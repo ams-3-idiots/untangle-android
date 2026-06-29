@@ -1,0 +1,148 @@
+---
+name: untangle-architecture-orchestrator
+description: "Untangle Android 멀티모듈 아키텍처 구성을 에이전트 팀으로 조율하는 오케스트레이터. build-logic·core·feature 모듈 스캐폴딩/구현, 모듈 간 의존성 배선·검증, vertical slice 경계 강제를 총괄한다. '아키텍처 구성', '모듈 만들어', '멀티모듈 스캐폴딩', '모듈 추가', 'core/feature 구현', '의존성 배선/검증', 'build-logic 셋업' 요청 시 사용. 후속 작업: 모듈 추가/수정/보완, 부분 재실행, 이전 결과 기반 개선, 다시 빌드, 의존성 규칙 변경 시에도 반드시 이 스킬을 사용."
+---
+
+# Untangle Architecture Orchestrator
+
+Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처를 에이전트 팀으로 구축·확장·검증하는 통합 스킬. 리더(이 스킬을 실행하는 메인)가 팀을 구성하고, 팀원들이 공유 작업 목록과 SendMessage로 자체 조율한다.
+
+## 실행 모드: 에이전트 팀
+
+## 팀 구성
+
+| 팀원 | agent_type | model | 담당 | 스킬 | 출력 contracts |
+|------|-----------|-------|------|------|------|
+| gradle-architect | gradle-architect | opus | build-logic·카탈로그·settings·의존성 그래프 권위 | gradle-convention-setup, module-dependency-contract | `gradle-contracts.md` |
+| core-foundation-engineer | core-foundation-engineer | opus | model·common·designsystem·ui·navigation·analytics | core-module-scaffold, module-dependency-contract | `core-foundation-api.md` |
+| core-data-engineer | core-data-engineer | opus | database·datastore·network·data(공통 API) | core-module-scaffold, module-dependency-contract | `core-data-api.md` |
+| feature-engineer | feature-engineer | opus | inbox·chat·todo + app 조립 | feature-module-scaffold, module-dependency-contract | `feature-nav.md` |
+| integration-qa | general-purpose | opus | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract | `qa/qa-report-*.md` |
+
+> 모든 Agent/TeamCreate 호출에 `model: "opus"`를 명시한다. 각 팀원은 자신의 `.claude/agents/{name}.md` 정의로 스폰된다.
+
+## 워크플로우
+
+### Phase 0: 컨텍스트 확인 (후속 작업 지원)
+1. `_workspace/` 존재 여부 확인.
+2. 실행 모드 결정:
+   - **`_workspace/` 미존재** → 초기 구축. Phase 1로.
+   - **존재 + 부분 수정 요청**(예: "todo에 화면 추가", "core:data에 메서드 추가") → 부분 재실행. 해당 팀원만 스폰, 관련 contracts/모듈만 갱신.
+   - **존재 + 새 모듈/큰 변경** → 확장 실행. 기존 `_workspace/`는 보존, 변경 대상 tier만 재실행.
+3. 부분 재실행 시 이전 contracts 경로를 팀원 프롬프트에 포함하여 기존 결과를 읽고 호환성을 지키게 한다.
+
+### Phase 1: 준비
+1. 사용자 요청에서 대상(전체 구축 / 특정 모듈 / 의존성 변경) 파악.
+2. `_workspace/`, `_workspace/contracts/`, `_workspace/qa/` 생성.
+3. 확정 스택·모듈 목록·의존성 규칙을 `_workspace/00_spec.md`에 기록(팀 공용 입력). **지금 확정된 것은 기술 스택·모듈 구조·의존성 규칙뿐 — 도메인 모델과 피처 동작은 미확정이므로 placeholder 범위임을 명시.** 정본 의존성은 `module-dependency-contract` 스킬.
+
+### Phase 2: 팀 구성
+1. 팀 생성:
+   ```
+   TeamCreate(team_name: "untangle-arch", members: [
+     { name: "gradle-architect",         agent_type: "gradle-architect",         model: "opus", prompt: "토대(build-logic/카탈로그/settings) 구축 + 의존성 그래프 권위. gradle-convention-setup 스킬을 따른다. 완료 시 contracts/gradle-contracts.md 기록 후 엔지니어들에게 알림." },
+     { name: "core-foundation-engineer", agent_type: "core-foundation-engineer", model: "opus", prompt: "core 토대(model·common·designsystem·ui·navigation·analytics) 구현. 토대 신호 대기 후 시작. core:model 최우선(데이터 엔지니어 선행)." },
+     { name: "core-data-engineer",       agent_type: "core-data-engineer",       model: "opus", prompt: "데이터 계층(database·datastore·network·data) 구현. core:model 완료 신호 후 시작. Repository 공통 API 계약을 contracts에 기록." },
+     { name: "feature-engineer",         agent_type: "feature-engineer",         model: "opus", prompt: "vertical slice 피처(inbox·chat·todo) 구조 + app 조립. core 계약 준비 후 시작. 3개 피처는 독립 병렬. 동작은 미확정이므로 placeholder 골격만." },
+     { name: "integration-qa",           agent_type: "general-purpose",          model: "opus", prompt: "module-integration-qa 스킬로 각 tier 직후 점진 검증. 위반은 책임 엔지니어에게 SendMessage. 양쪽 동시 읽기 원칙." }
+   ])
+   ```
+2. 작업 등록 (tier 의존성 명시):
+   ```
+   TaskCreate(tasks: [
+     { title: "T0 토대 구축",            assignee: "gradle-architect" },
+     { title: "T1 core:model",          assignee: "core-foundation-engineer", depends_on: ["T0 토대 구축"] },
+     { title: "T2 core 토대 나머지",     assignee: "core-foundation-engineer", depends_on: ["T1 core:model"] },
+     { title: "T3 데이터 계층",          assignee: "core-data-engineer",       depends_on: ["T1 core:model"] },
+     { title: "QA tier-core",           assignee: "integration-qa",           depends_on: ["T2 core 토대 나머지","T3 데이터 계층"] },
+     { title: "T4 피처 inbox/chat/todo", assignee: "feature-engineer",       depends_on: ["T3 데이터 계층","T2 core 토대 나머지"] },
+     { title: "QA tier-feature",        assignee: "integration-qa",           depends_on: ["T4 피처 inbox/chat/todo"] },
+     { title: "T5 app 조립",            assignee: "feature-engineer",         depends_on: ["T4 피처 inbox/chat/todo"] },
+     { title: "QA tier-app(전체빌드)",   assignee: "integration-qa",           depends_on: ["T5 app 조립"] }
+   ])
+   ```
+   > `core:model`이 데이터 계층의 선행이므로 분리. core 토대 나머지와 데이터 계층은 model 이후 **병렬**. 피처 3개는 서로 독립이라 feature-engineer가 병렬 진행. QA는 tier마다 삽입(누적 방지).
+
+### Phase 3: tier별 실행 (팀원 자체 조율)
+**실행 방식:** 팀원들이 공유 작업 목록에서 작업을 claim하고 의존성을 존중하며 진행. 리더는 모니터링.
+
+**파이프라인 + 팬아웃 흐름:**
+```
+T0(gradle) ─→ T1(model) ─┬─→ T2(core 토대 나머지) ─┐
+                          └─→ T3(데이터 계층) ───────┴─→ QA(core)
+                                                          └─→ T4(피처 ×3 병렬) ─→ QA(feature) ─→ T5(app) ─→ QA(app/전체빌드)
+```
+
+**팀 통신 규칙:**
+- gradle-architect: T0 완료 시 `core-*`/`feature-engineer`에게 "토대 준비 + contracts 경로" SendMessage.
+- core-foundation-engineer: `core:model` 완료 즉시 `core-data-engineer`에게 SendMessage(T3 해제). MVI base/NavKey/designsystem 규약을 `feature-engineer`에게 공유.
+- core-data-engineer: Repository 공통 API 확정 시 `feature-engineer`에게 시그니처 SendMessage.
+- feature-engineer: 공통 API/컴포넌트 부족 시 해당 core 엔지니어에게 "이 시그니처 필요" 요청(우회 구현 금지).
+- integration-qa: 위반 발견 즉시 책임 엔지니어(경계면이면 양쪽)에게 SendMessage. tier QA 리포트를 리더에게 요약.
+
+**산출물 경로:**
+| 팀원 | 출력 |
+|------|------|
+| gradle-architect | `build-logic/`, `gradle/libs.versions.toml`, `settings.gradle.kts`, `_workspace/contracts/gradle-contracts.md` |
+| core-foundation-engineer | `core/{model,common,designsystem,ui,navigation,analytics}/`, `_workspace/contracts/core-foundation-api.md` |
+| core-data-engineer | `core/{database,datastore,network,data}/`, `_workspace/contracts/core-data-api.md` |
+| feature-engineer | `feature/{inbox,chat,todo}/`, `app/`, `_workspace/contracts/feature-nav.md` |
+| integration-qa | `_workspace/qa/qa-report-{tier}.md` |
+
+**리더 모니터링:** 팀원 유휴 알림 수신, 막힌 팀원에 SendMessage 개입/재할당, TaskGet으로 진행률 확인.
+
+### Phase 4: 통합 검증
+1. 모든 작업 완료 대기(TaskGet).
+2. 최종 QA 리포트(`qa-report-app.md`)와 전체 빌드 결과 Read.
+3. 미해소 위반이 있으면 책임 엔지니어에게 1회 추가 수정 요청.
+4. 결과 요약: 생성된 모듈, 의존성 그래프 준수 여부, 빌드 상태, 미검증/잔여 위반.
+
+### Phase 5: 정리
+1. 팀원 종료 요청(SendMessage) 후 TeamDelete.
+2. `_workspace/` 보존(감사 추적).
+3. 사용자에게 요약 보고 + 피드백 요청(Phase 7 진화 트리거).
+4. CLAUDE.md 변경 이력 갱신.
+
+## 데이터 흐름
+```
+[리더] TeamCreate + TaskCreate
+   gradle-architect → gradle-contracts.md ─┐
+                                            ↓ (SendMessage 해제)
+   core-foundation → core-foundation-api.md ┐
+   core-data       → core-data-api.md ──────┤→ feature-engineer → feature-nav.md
+                                            ↓
+                          integration-qa (각 tier Read + 교차검증 + 빌드)
+                                            ↓
+                              [리더] 통합 리포트 + 빌드 상태
+```
+
+## 에러 핸들링
+| 상황 | 전략 |
+|------|------|
+| 팀원 1명 실패/중지 | 리더 감지 → SendMessage 상태 확인 → 재시작 또는 작업 재할당 |
+| 토대(gradle) 실패 | 전체 블로킹이므로 최우선. AGP/Kotlin 버전 불일치면 빌드 에러에 맞춰 수정. 해결까지 하위 tier 보류 |
+| 계약 불일치(Repository/NavKey 시그니처) | 우회 금지. 생산자 엔지니어가 정정, QA가 재검증 |
+| 빌드 환경 없음(SDK/네트워크) | 정적 의존성·계약 검증으로 대체, "빌드 미검증" 명시 |
+| 팀원 간 데이터 충돌 | 출처 병기, 삭제 금지. 의존성 규칙은 `module-dependency-contract`가 정본 |
+| 무한 수정 루프 | tier당 QA 재검증 2회 한도. 초과 시 잔여 위반을 리포트에 남기고 진행 |
+
+## 테스트 시나리오
+### 정상 흐름
+1. 사용자가 "아키텍처 구성/모듈 만들어" 요청.
+2. Phase 1에서 스펙·모듈 목록 확정, `_workspace/` 생성.
+3. Phase 2에서 5인 팀 + tier 의존 작업 등록.
+4. Phase 3에서 T0→T1→(T2∥T3)→피처→app 진행, QA가 tier마다 검증, 위반은 즉시 교정.
+5. Phase 4에서 전체 빌드 + 의존성 그래프 준수 확인.
+6. 예상 결과: 13개 모듈 + build-logic + app이 의존성 규칙을 지키며 컴파일(또는 빌드 미가능 환경이면 정적 검증 통과).
+
+### 에러 흐름
+1. T3에서 core-data-engineer가 Room/KSP 에러로 중지.
+2. 리더가 유휴 알림 수신 → SendMessage 상태 확인 → 1회 재시작.
+3. 재실패 시 에러를 gradle-architect와 공유(버전 정렬 가능성).
+4. 데이터 계층 부분 미완 상태로 피처는 가능한 부분까지 진행, QA가 "core:data 일부 미검증" 명시.
+5. 최종 리포트에 미완 항목과 원인 기록.
+
+## 후속 작업 (부분 재실행) 예시
+- "feature에 settings 모듈 추가" → gradle-architect(등록) + feature-engineer(구현) + integration-qa(검증)만 스폰. `module-dependency-contract`에 새 행 추가.
+- "core:data에 검색 메서드 추가" → core-data-engineer + 영향받는 feature-engineer + QA.
+- "의존성 규칙 변경(피처가 X 직접 의존 허용)" → gradle-architect가 매트릭스/convention 수정 후 QA 전체 재검증.

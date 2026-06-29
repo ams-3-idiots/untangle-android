@@ -1,0 +1,13 @@
+package com.untangle.feature.todo.presentation
+
+import com.untangle.core.common.mvi.UiState
+
+/**
+ * Todo screen state — immutable snapshot the screen renders from.
+ *
+ * Minimal placeholder: only [isLoading] for now. Real fields land with the
+ * product spec. Stays `internal` (vertical slice).
+ */
+internal data class TodoState(
+    val isLoading: Boolean = false,
+) : UiState

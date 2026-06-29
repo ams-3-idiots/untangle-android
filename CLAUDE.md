@@ -1,0 +1,30 @@
+# Untangle
+
+ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
+멀티모듈 + vertical slice 아키텍처. 피처 모듈: **inbox · chat · todo** (동작은 미확정, 구조만 확정).
+
+## 하네스: Android 멀티모듈 아키텍처
+
+**목표:** core/feature 모듈을 vertical slice(+공통 API는 core)로 스캐폴딩·구현하고, 모듈 간 의존성을 에이전트 팀으로 관리·검증한다.
+
+**트리거:** 아키텍처 구성·모듈 추가/수정·의존성 배선/검증·build-logic·core/feature 구현 요청 시 `untangle-architecture-orchestrator` 스킬을 사용하라. 단일 파일 질문이나 사소한 편집은 직접 응답 가능.
+
+**의존성 정본:** 모듈 경계·허용 의존성은 `module-dependency-contract` 스킬이 단일 출처다. build.gradle.kts에 의존성을 선언하기 전 반드시 이 계약을 따른다. 핵심 불변(절대 위반 금지):
+- 방향: `app → feature/* → core/*`
+- `feature ↛ feature`, `core ↛ feature/app`
+- 피처는 `core:database`/`core:datastore` 직접 의존 금지 → `core:data`(공통 API) 경유
+- 피처 내부는 `ui/domain/data` 패키지, 진입점 Route만 `public` 나머지 `internal`
+
+**팀:** gradle-architect · core-foundation-engineer · core-data-engineer · feature-engineer · integration-qa (정의: `.claude/agents/`)
+
+**스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit+OkHttp+kotlinx.serialization · 자체 서버리스 · build-logic convention plugins · minSdk 28 / compileSdk 36 / Java 17.
+
+**변경 이력:**
+| 날짜 | 변경 내용 | 대상 | 사유 |
+|------|----------|------|------|
+| 2026-06-29 | 초기 하네스 구성 (에이전트 5 + 스킬 6 + 오케스트레이터) | 전체 | - |
+| 2026-06-29 | feature:capture→inbox 리네임, chat→core:network 의존 제거(원격은 core:data 경유), 도메인/동작을 placeholder 범위로 완화(확정=기술스택·모듈구조·의존성규칙뿐) | contract·feature·core 전반 | 사용자 검토 피드백 |
+| 2026-06-29 | 토대 구현: build-logic(convention 8) + 카탈로그 + 13모듈 stub, compileSdk 36(core-ktx 1.18.0·lifecycle 2.10.0로 정렬), JDK17 daemon toolchain(포터블), android 모듈 manifest 구비, `:app:assembleDebug` green | 토대 전반 | "토대만 먼저" |
+| 2026-06-29 | 피처 vertical slice(presentation/domain/data) + 최소 MVI flow 골격(inbox/chat/todo), core:common MVI base 실체화, app NavDisplay 조립. **Orbit 미사용**(자체 base). 하네스 문서 ui→presentation·Nav3 1.1.3 API(EntryProviderScope) 동기화 | feature·core:common·app·하네스 | SixPack(17th-team6) 참고, "패키지만" |
+
+**실행 방식:** 사용자 선호 — 모든 substantive 작업은 subagent(Agent 도구)로 위임하여 빠르고 효율적으로 진행. 메인 컨텍스트는 조율·종합에 집중.

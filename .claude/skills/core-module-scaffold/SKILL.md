@@ -1,0 +1,88 @@
+---
+name: core-module-scaffold
+description: "Untangle의 core 모듈(model, common, designsystem, ui, navigation, analytics, database, datastore, network, data)을 스캐폴딩/구현하는 절차. android library convention plugin 적용, 패키지 구조, Hilt 모듈, Room/Retrofit/DataStore 설정, 공통 API(Repository) 설계 규칙을 담는다. core 모듈을 만들거나 데이터/네트워크/저장소 계층을 구현할 때 사용."
+---
+
+# Core Module Scaffold — core 모듈 구현 절차
+
+`core-foundation-engineer`와 `core-data-engineer`가 따르는 절차. 시작 전 `module-dependency-contract` 스킬과 `_workspace/contracts/gradle-contracts.md`를 Read한다.
+
+## 확정 범위 (중요)
+**확정된 것은 모듈 구조·의존성 규칙·기술 스택뿐.** 도메인 데이터 모델(Item 필드, enum 값)과 Repository API의 *구체*는 미확정이다. 아래 모듈별 지침에 나오는 타입/메서드는 전부 **컴파일 가능한 최소 placeholder 예시**일 뿐 확정이 아니다. 구조(Room/Retrofit/DataStore 배선, Hilt provides, ACL 패턴)는 세우되, 도메인 형태는 최소 골격으로 두고 제품 스펙 확정 시 채운다.
+
+## 공통 절차 (모든 core 모듈)
+1. 디렉토리: `core/{name}/`
+2. `core/{name}/build.gradle.kts` — 적합한 convention plugin 한 줄 + §contract가 허용한 의존성만:
+   ```kotlin
+   plugins { id("untangle.android.library") }   // 또는 .compose / hilt / room 추가
+   android { namespace = "com.untangle.core.{name}" }
+   dependencies { implementation(projects.core.model) /* 허용된 것만 */ }
+   ```
+3. 패키지 루트: `core/{name}/src/main/kotlin/com/untangle/core/{name}/`
+4. Hilt를 쓰면 `untangle.android.hilt` 적용 + `@Module @InstallIn(SingletonComponent::class)` 제공자 작성.
+5. **공개 표면을 최소화**한다 — 외부가 쓸 인터페이스/타입만 public.
+
+## 모듈별 구현 지침
+
+### core:model (`untangle.kotlin.library` — 순수 JVM)
+- 내부 의존 0. 순수 도메인 타입만. **android 타입 사용 금지.**
+- 도메인 모델은 미확정 → 지금은 최소 placeholder만(예: 빈 `Item` data class 골격). enum/필드 구성은 제품 스펙 확정 시 정한다.
+- 직렬화가 필요해지면 `@Serializable`(kotlinx), 시간 타입이 필요해지면 `kotlinx.datetime.Instant` 사용(확정 시).
+
+### core:common (`untangle.android.library`)
+- 경량 MVI base:
+  ```kotlin
+  interface UiState; interface UiIntent; interface UiEffect
+  abstract class MviViewModel<S: UiState, I: UiIntent, E: UiEffect>(initial: S): ViewModel() {
+    val state: StateFlow<S>            // setState로 갱신
+    val effect: Flow<E>               // sendEffect로 일회성 방출(Channel)
+    fun onIntent(intent: I)           // 추상 handleIntent로 위임
+    protected fun setState(reduce: S.() -> S)
+    protected fun sendEffect(e: E)
+  }
+  ```
+- `Result`/`Outcome` 래퍼, `DispatcherProvider`(io/default/main), 공용 확장. lifecycle 의존만, compose 의존 금지(가벼움 유지).
+
+### core:designsystem (`untangle.android.library.compose`)
+- 다른 core에 의존하지 않는다(순수 디자인). `UntangleTheme`, 색/타이포/모양, atom 컴포넌트(Button/Card/TextField/Chip). 미니멀·저인지부하 기조.
+
+### core:ui (`untangle.android.library.compose`)
+- designsystem+model+common 의존. 여러 피처가 공유하는 stateful 컴포넌트(ItemRow, EmptyState, 캡처 피드백 햅틱 훅 등). 한 피처 전용이면 여기 두지 말 것.
+
+### core:navigation (`untangle.android.library`)
+- model 의존(+nav3 runtime, serialization). 피처 간 이동 목적지를 `NavKey`로 정의:
+  ```kotlin
+  @Serializable data object InboxRoute : NavKey
+  @Serializable data class ChatRoute(val itemId: String) : NavKey
+  @Serializable data object TodoRoute : NavKey
+  ```
+- 실제 화면 등록(entryProvider)은 각 피처가, 조립은 app이 한다. 여기엔 키 정의만.
+
+### core:analytics (`untangle.android.library` + hilt)
+- `AnalyticsHelper` 인터페이스 + `logEvent`. North Star 계측 이벤트(할 일 세분화, 우선순위 정렬) 상수 정의. no-op 기본 구현 + Hilt 바인딩. 실제 백엔드 연동은 추후.
+
+### core:datastore (`untangle.android.library` + hilt)
+- Preference DataStore 배선. `Flow`로 노출, Hilt provides. model+common 의존. 저장할 구체 키(설정값·draft 등)는 미확정 → 최소 골격만.
+
+### core:database (`untangle.android.library` + room + hilt)
+- Room 배선: `UntangleDatabase` + 최소 placeholder Entity/DAO(Flow 반환). **ACL 패턴 유지**: Entity ↔ 도메인(`core:model`) 매핑을 이 모듈 내부에. Hilt로 DB/DAO 제공. 실제 스키마는 도메인 모델 확정 시.
+
+### core:network (`untangle.android.library` + hilt + serialization)
+- Retrofit+OkHttp+kotlinx.serialization 배선: `UntangleApi` 인터페이스(자체 서버리스), Auth 인터셉터, baseUrl. **ACL 패턴 유지**: 백엔드 DTO → Mapper → 도메인. Hilt로 Retrofit/Api 제공. 구체 엔드포인트(동기화·AI 등)는 백엔드 계약 확정 시 — 지금은 placeholder.
+
+### core:data (`untangle.android.library` + hilt) — 공통 API
+- database+datastore+network+model+common 의존. Repository 인터페이스 + 구현 + `SyncManager`. **AI/원격도 여기 뒤에 숨긴다**(피처는 network 직접 의존 금지 → core:data 메서드로 AI 호출 노출).
+- **오프라인 우선(아키텍처 의도)**: 읽기는 Room `Flow` 반환(반응형 단일 진실 공급원), 쓰기는 로컬 즉시 커밋 후 sync 큐잉. 이 원칙은 유지하되 구체 메서드는 미확정.
+- Repository 공개 메서드가 피처와의 핵심 계약이다. **메서드 시그니처는 제품 스펙 확정 시 정의** — 지금은 최소 placeholder(예: `observeItems(): Flow<List<Item>>` 정도)만 두고, 피처가 필요로 할 때 합의하여 추가.
+- Hilt `@Binds`로 인터페이스↔구현 바인딩.
+
+## 마치고
+- 구현한 공개 API를 contracts 파일에 기록:
+  - foundation 엔지니어 → `_workspace/contracts/core-foundation-api.md`(도메인 타입, MVI base, NavKey, designsystem 진입점)
+  - data 엔지니어 → `_workspace/contracts/core-data-api.md`(Repository 메서드, UntangleApi, 서버리스 DTO 가정)
+- 해당 core 모듈 `compileDebugKotlin`이 통과하는지 확인(가능 시). 실패하면 카탈로그/convention 문제는 `gradle-architect`에 요청.
+
+## 함정
+- 피처가 쓸 것을 `internal`로 막지 말 것(공개해야 할 Repository 인터페이스는 public).
+- 반대로 구현 디테일(DAO, DTO, Mapper)은 `internal`로 가둘 것 — 피처는 Repository만 본다.
+- model에 android 의존을 들이지 말 것(순수 유지).
