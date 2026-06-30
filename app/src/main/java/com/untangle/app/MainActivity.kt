@@ -5,15 +5,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.navigation.InboxRoute
-import com.untangle.feature.chat.chatEntry
+import com.untangle.core.navigation.ChatRoute
+import com.untangle.core.navigation.TodoRoute
+import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.inbox.inboxEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
@@ -26,7 +34,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             UntangleTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    UntangleNavDisplay()
+                    UntangleApp()
                 }
             }
         }
@@ -34,20 +42,50 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Single integration point for the whole app. The app owns the back stack (Nav3
- * state) and aggregates every feature's entry-provider helper; each feature stays
- * isolated and only emits neutral core:navigation [androidx.navigation3.runtime.NavKey]s
- * back through its `onNavigate` callback.
+ * Single integration point for the whole app. **One-tab navigation** — no bottom bar,
+ * no multiple back stacks. The app owns the Nav3 back stack (home = [TodoRoute];
+ * destinations = Todo / Inbox) and aggregates each feature's entry-provider helper.
+ *
+ * The unified `onNavigate: (NavKey) -> Unit` callback is hoisted to every feature; the
+ * **app router** is the only place that knows ChatRoute is an overlay rather than a
+ * destination: a [ChatRoute] opens an app-owned [ModalBottomSheet] (feature:chat
+ * supplies the sheet *content* via [ChatSheet], not a NavDisplay entry), while every
+ * other key is pushed onto the back stack. Features stay isolated and only emit
+ * neutral core:navigation [NavKey]s.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UntangleNavDisplay() {
-    val backStack = rememberNavBackStack(InboxRoute)
+private fun UntangleApp() {
+    val backStack = rememberNavBackStack(TodoRoute)
+
+    var showChat by rememberSaveable { mutableStateOf(false) }
+    var chatItemId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val onNavigate: (NavKey) -> Unit = { key ->
+        when (key) {
+            is ChatRoute -> {
+                chatItemId = key.itemId
+                showChat = true
+            }
+
+            else -> backStack.add(key)
+        }
+    }
+
     NavDisplay(
         backStack = backStack,
         entryProvider = entryProvider {
-            inboxEntry(onNavigate = { backStack.add(it) })
-            chatEntry(onNavigate = { backStack.add(it) })
-            todoEntry(onNavigate = { backStack.add(it) })
+            todoEntry(onNavigate = onNavigate)
+            inboxEntry(onNavigate = onNavigate)
         },
     )
+
+    if (showChat) {
+        ModalBottomSheet(onDismissRequest = { showChat = false }) {
+            ChatSheet(
+                itemId = chatItemId,
+                onDismiss = { showChat = false },
+            )
+        }
+    }
 }

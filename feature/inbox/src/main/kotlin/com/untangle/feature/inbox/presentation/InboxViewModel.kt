@@ -25,7 +25,7 @@ internal class InboxViewModel @Inject constructor(
                 setState { copy(isLoading = false) }
 
             InboxIntent.OpenChatClicked ->
-                sendEffect(InboxSideEffect.Navigate(ChatRoute))
+                sendEffect(InboxSideEffect.Navigate(ChatRoute()))
         }
     }
 }
