@@ -34,6 +34,9 @@ dependencies {
 
     implementation(projects.core.designsystem)
     implementation(projects.core.navigation)
+    // Shared UI foundation: also api-exposes JankStats (metrics-performance), giving
+    // JankStatsModule + MainActivity the JankStats type without a direct lib coordinate.
+    implementation(projects.core.ui)
 
     // Nav3 host: the app owns the back stack + NavDisplay. core:navigation api-exposes
     // navigation3-runtime (NavKey); NavDisplay lives in navigation3-ui, added here.
