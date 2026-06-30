@@ -15,7 +15,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 - 피처는 `core:database`/`core:datastore` 직접 의존 금지 → `core:data`(공통 API) 경유
 - 피처 내부는 `ui/domain/data` 패키지, 진입점 Route만 `public` 나머지 `internal`
 
-**팀:** gradle-architect · core-foundation-engineer · core-data-engineer · feature-engineer · integration-qa (정의: `.claude/agents/`)
+**팀:** gradle-architect · core-foundation-engineer · core-data-engineer · network-engineer · analytics-engineer · jankstats-engineer · feature-engineer · integration-qa (정의: `.claude/agents/`)
 
 **스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit+OkHttp+kotlinx.serialization · 자체 서버리스 · build-logic convention plugins · minSdk 28 / compileSdk 36 / Java 17.
 
@@ -26,5 +26,6 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 | 2026-06-29 | feature:capture→inbox 리네임, chat→core:network 의존 제거(원격은 core:data 경유), 도메인/동작을 placeholder 범위로 완화(확정=기술스택·모듈구조·의존성규칙뿐) | contract·feature·core 전반 | 사용자 검토 피드백 |
 | 2026-06-29 | 토대 구현: build-logic(convention 8) + 카탈로그 + 13모듈 stub, compileSdk 36(core-ktx 1.18.0·lifecycle 2.10.0로 정렬), JDK17 daemon toolchain(포터블), android 모듈 manifest 구비, `:app:assembleDebug` green | 토대 전반 | "토대만 먼저" |
 | 2026-06-29 | 피처 vertical slice(presentation/domain/data) + 최소 MVI flow 골격(inbox/chat/todo), core:common MVI base 실체화, app NavDisplay 조립. **Orbit 미사용**(자체 base). 하네스 문서 ui→presentation·Nav3 1.1.3 API(EntryProviderScope) 동기화 | feature·core:common·app·하네스 | SixPack(17th-team6) 참고, "패키지만" |
+| 2026-06-30 | 전담 에이전트 3 추가(network-engineer·analytics-engineer·jankstats-engineer) + core-data-engineer에서 network 분리·core-foundation-engineer에서 analytics 분리, 오케스트레이터(팀·작업·경로·트리거) 반영 | agents·orchestrator | NIA network/analytics/JankStats 패턴 기반 도메인 전담화 요청 |
 
 **실행 방식:** 사용자 선호 — 모든 substantive 작업은 subagent(Agent 도구)로 위임하여 빠르고 효율적으로 진행. 메인 컨텍스트는 조율·종합에 집중.

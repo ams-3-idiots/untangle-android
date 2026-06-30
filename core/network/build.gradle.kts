@@ -6,6 +6,10 @@ plugins {
 
 android {
     namespace = "com.untangle.core.network"
+    buildFeatures {
+        // Needed for BuildConfig.DEBUG (HttpLoggingInterceptor level gate).
+        buildConfig = true
+    }
 }
 
 dependencies {

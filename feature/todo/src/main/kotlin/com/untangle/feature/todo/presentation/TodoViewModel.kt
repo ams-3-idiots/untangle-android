@@ -1,17 +1,20 @@
 package com.untangle.feature.todo.presentation
 
 import com.untangle.core.common.mvi.MviViewModel
+import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.InboxRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
 /**
- * Todo MVI ViewModel. Inherits the project's own [MviViewModel] (core:common) — no
- * external MVI library.
+ * Todo (home) MVI ViewModel. Inherits the project's own [MviViewModel] (core:common)
+ * — no external MVI library.
  *
  * The loop is wired but behaviourless: intents reduce state or emit a one-shot
- * navigation effect. Real logic (via injected [com.untangle.feature.todo.domain]
- * use cases over core:data) lands with the product spec.
+ * navigation effect carrying a neutral core:navigation [NavKey]. The host decides
+ * how to honour it (back-stack push for [InboxRoute], overlay sheet for [ChatRoute]).
+ * Real logic (via injected [com.untangle.feature.todo.domain] use cases over
+ * core:data) lands with the product spec.
  */
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
@@ -25,6 +28,9 @@ internal class TodoViewModel @Inject constructor(
 
             TodoIntent.OpenInboxClicked ->
                 sendEffect(TodoSideEffect.Navigate(InboxRoute))
+
+            TodoIntent.OpenChatClicked ->
+                sendEffect(TodoSideEffect.Navigate(ChatRoute()))
         }
     }
 }

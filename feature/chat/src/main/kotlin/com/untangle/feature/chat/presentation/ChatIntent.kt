@@ -11,6 +11,6 @@ internal sealed interface ChatIntent : UiIntent {
     /** Screen entered or refresh requested. */
     data object Refresh : ChatIntent
 
-    /** User asked to open the todo destination (sample cross-feature navigation). */
-    data object OpenTodoClicked : ChatIntent
+    /** User asked to close the chat sheet (sample one-shot effect). */
+    data object CloseClicked : ChatIntent
 }
