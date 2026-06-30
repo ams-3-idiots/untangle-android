@@ -1,6 +1,6 @@
 ---
 name: untangle-architecture-orchestrator
-description: "Untangle Android 멀티모듈 아키텍처 구성을 에이전트 팀으로 조율하는 오케스트레이터. build-logic·core·feature 모듈 스캐폴딩/구현, 모듈 간 의존성 배선·검증, vertical slice 경계 강제를 총괄한다. '아키텍처 구성', '모듈 만들어', '멀티모듈 스캐폴딩', '모듈 추가', 'core/feature 구현', '의존성 배선/검증', 'build-logic 셋업' 요청 시 사용. 후속 작업: 모듈 추가/수정/보완, 부분 재실행, 이전 결과 기반 개선, 다시 빌드, 의존성 규칙 변경 시에도 반드시 이 스킬을 사용."
+description: "Untangle Android 멀티모듈 아키텍처 구성을 에이전트 팀으로 조율하는 오케스트레이터. build-logic·core·feature 모듈 스캐폴딩/구현, 모듈 간 의존성 배선·검증, vertical slice 경계 강제를 총괄한다. '아키텍처 구성', '모듈 만들어', '멀티모듈 스캐폴딩', '모듈 추가', 'core/feature 구현', '의존성 배선/검증', 'build-logic 셋업', 'network/analytics/jankstats(성능·jank·프레임) 구현' 요청 시 사용. 후속 작업: 모듈/에이전트 추가·수정·보완, 부분 재실행, 이전 결과 기반 개선, 다시 빌드, 의존성 규칙 변경 시에도 반드시 이 스킬을 사용."
 ---
 
 # Untangle Architecture Orchestrator
@@ -14,12 +14,16 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 | 팀원 | agent_type | model | 담당 | 스킬 | 출력 contracts |
 |------|-----------|-------|------|------|------|
 | gradle-architect | gradle-architect | opus | build-logic·카탈로그·settings·의존성 그래프 권위 | gradle-convention-setup, module-dependency-contract | `gradle-contracts.md` |
-| core-foundation-engineer | core-foundation-engineer | opus | model·common·designsystem·ui·navigation·analytics | core-module-scaffold, module-dependency-contract | `core-foundation-api.md` |
-| core-data-engineer | core-data-engineer | opus | database·datastore·network·data(공통 API) | core-module-scaffold, module-dependency-contract | `core-data-api.md` |
+| core-foundation-engineer | core-foundation-engineer | opus | model·common·designsystem·ui·navigation | core-module-scaffold, module-dependency-contract | `core-foundation-api.md` |
+| core-data-engineer | core-data-engineer | opus | database·datastore·data(공통 API) | core-module-scaffold, module-dependency-contract | `core-data-api.md` |
+| network-engineer | network-engineer | opus | core:network(Retrofit3·서버리스·ACL·NetworkDataSource) | core-module-scaffold, module-dependency-contract | `core-network-api.md` |
+| analytics-engineer | analytics-engineer | opus | core:analytics(logEvent·이벤트·Stub/실구현) + core:ui analytics 확장 | core-module-scaffold, module-dependency-contract | `core-analytics-api.md` |
+| jankstats-engineer | jankstats-engineer | opus | jank/프레임 성능(:app JankStatsModule + core:ui jank 확장) | module-dependency-contract | `jankstats-setup.md` |
 | feature-engineer | feature-engineer | opus | inbox·chat·todo + app 조립 | feature-module-scaffold, module-dependency-contract | `feature-nav.md` |
 | integration-qa | general-purpose | opus | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract | `qa/qa-report-*.md` |
 
 > 모든 Agent/TeamCreate 호출에 `model: "opus"`를 명시한다. 각 팀원은 자신의 `.claude/agents/{name}.md` 정의로 스폰된다.
+> **8개 전부를 매번 띄우지 않는다.** 작업 스코프에 맞는 팀원만 스폰한다 — 풀 빌드면 토대팀(foundation+data+network+analytics)+feature, 특정 도메인만 손볼 땐 해당 전담 + gradle-architect + QA. 활성 팀 크기는 5~7을 목표로 스코프로 조절(analytics/jankstats는 cross-cutting이라 최소 빌드엔 생략 가능).
 
 ## 워크플로우
 
@@ -41,8 +45,11 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
    ```
    TeamCreate(team_name: "untangle-arch", members: [
      { name: "gradle-architect",         agent_type: "gradle-architect",         model: "opus", prompt: "토대(build-logic/카탈로그/settings) 구축 + 의존성 그래프 권위. gradle-convention-setup 스킬을 따른다. 완료 시 contracts/gradle-contracts.md 기록 후 엔지니어들에게 알림." },
-     { name: "core-foundation-engineer", agent_type: "core-foundation-engineer", model: "opus", prompt: "core 토대(model·common·designsystem·ui·navigation·analytics) 구현. 토대 신호 대기 후 시작. core:model 최우선(데이터 엔지니어 선행)." },
-     { name: "core-data-engineer",       agent_type: "core-data-engineer",       model: "opus", prompt: "데이터 계층(database·datastore·network·data) 구현. core:model 완료 신호 후 시작. Repository 공통 API 계약을 contracts에 기록." },
+     { name: "core-foundation-engineer", agent_type: "core-foundation-engineer", model: "opus", prompt: "core 토대(model·common·designsystem·ui·navigation) 구현. 토대 신호 대기 후 시작. core:model 최우선(데이터·네트워크 엔지니어 선행)." },
+     { name: "core-data-engineer",       agent_type: "core-data-engineer",       model: "opus", prompt: "데이터 계층(database·datastore·data) 구현. core:model 후 시작. network-engineer의 UntangleNetworkDataSource를 소비해 ACL 매핑. Repository 공통 API 계약을 contracts에 기록." },
+     { name: "network-engineer",         agent_type: "network-engineer",         model: "opus", prompt: "core:network(Retrofit3·OkHttp·serialization, NIA식 공개 NetworkDataSource + private Retrofit Api) 구현. core:model 후 시작. 인터페이스/DTO 계약을 contracts에 기록 후 core-data-engineer에 공유." },
+     { name: "analytics-engineer",       agent_type: "analytics-engineer",       model: "opus", prompt: "core:analytics(단일 logEvent + Stub/실구현 @Binds) + core:ui의 analytics 확장 구현. core:ui 셸 후 시작. core:ui→core:analytics 매트릭스 추가를 gradle-architect에 요청." },
+     { name: "jankstats-engineer",       agent_type: "jankstats-engineer",       model: "opus", prompt: "JankStats 성능 모니터링(:app JankStatsModule + core:ui jank 확장) 구현. core:ui·app 셸 후 시작. MainActivity 편집은 feature-engineer와 조율." },
      { name: "feature-engineer",         agent_type: "feature-engineer",         model: "opus", prompt: "vertical slice 피처(inbox·chat·todo) 구조 + app 조립. core 계약 준비 후 시작. 3개 피처는 독립 병렬. 동작은 미확정이므로 placeholder 골격만." },
      { name: "integration-qa",           agent_type: "general-purpose",          model: "opus", prompt: "module-integration-qa 스킬로 각 tier 직후 점진 검증. 위반은 책임 엔지니어에게 SendMessage. 양쪽 동시 읽기 원칙." }
    ])
@@ -53,12 +60,15 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
      { title: "T0 토대 구축",            assignee: "gradle-architect" },
      { title: "T1 core:model",          assignee: "core-foundation-engineer", depends_on: ["T0 토대 구축"] },
      { title: "T2 core 토대 나머지",     assignee: "core-foundation-engineer", depends_on: ["T1 core:model"] },
-     { title: "T3 데이터 계층",          assignee: "core-data-engineer",       depends_on: ["T1 core:model"] },
-     { title: "QA tier-core",           assignee: "integration-qa",           depends_on: ["T2 core 토대 나머지","T3 데이터 계층"] },
+     { title: "T3n core:network",        assignee: "network-engineer",         depends_on: ["T1 core:model"] },
+     { title: "T3 데이터 계층",          assignee: "core-data-engineer",       depends_on: ["T1 core:model","T3n core:network"] },
+     { title: "T3a core:analytics(+ui확장)", assignee: "analytics-engineer",   depends_on: ["T2 core 토대 나머지"] },
+     { title: "QA tier-core",           assignee: "integration-qa",           depends_on: ["T2 core 토대 나머지","T3 데이터 계층","T3n core:network","T3a core:analytics(+ui확장)"] },
      { title: "T4 피처 inbox/chat/todo", assignee: "feature-engineer",       depends_on: ["T3 데이터 계층","T2 core 토대 나머지"] },
      { title: "QA tier-feature",        assignee: "integration-qa",           depends_on: ["T4 피처 inbox/chat/todo"] },
      { title: "T5 app 조립",            assignee: "feature-engineer",         depends_on: ["T4 피처 inbox/chat/todo"] },
-     { title: "QA tier-app(전체빌드)",   assignee: "integration-qa",           depends_on: ["T5 app 조립"] }
+     { title: "T6 JankStats 성능 모니터링", assignee: "jankstats-engineer",     depends_on: ["T5 app 조립","T2 core 토대 나머지"] },
+     { title: "QA tier-app(전체빌드)",   assignee: "integration-qa",           depends_on: ["T5 app 조립","T6 JankStats 성능 모니터링"] }
    ])
    ```
    > `core:model`이 데이터 계층의 선행이므로 분리. core 토대 나머지와 데이터 계층은 model 이후 **병렬**. 피처 3개는 서로 독립이라 feature-engineer가 병렬 진행. QA는 tier마다 삽입(누적 방지).
@@ -84,8 +94,11 @@ T0(gradle) ─→ T1(model) ─┬─→ T2(core 토대 나머지) ─┐
 | 팀원 | 출력 |
 |------|------|
 | gradle-architect | `build-logic/`, `gradle/libs.versions.toml`, `settings.gradle.kts`, `_workspace/contracts/gradle-contracts.md` |
-| core-foundation-engineer | `core/{model,common,designsystem,ui,navigation,analytics}/`, `_workspace/contracts/core-foundation-api.md` |
-| core-data-engineer | `core/{database,datastore,network,data}/`, `_workspace/contracts/core-data-api.md` |
+| core-foundation-engineer | `core/{model,common,designsystem,ui,navigation}/`, `_workspace/contracts/core-foundation-api.md` |
+| core-data-engineer | `core/{database,datastore,data}/`, `_workspace/contracts/core-data-api.md` |
+| network-engineer | `core/network/`, `_workspace/contracts/core-network-api.md` |
+| analytics-engineer | `core/analytics/`, `core/ui/**/AnalyticsExtensions.kt`, `_workspace/contracts/core-analytics-api.md` |
+| jankstats-engineer | `app/**/JankStatsModule.kt`, `core/ui/**/JankStatsExtensions.kt`, `MainActivity`(jank 훅), `_workspace/contracts/jankstats-setup.md` |
 | feature-engineer | `feature/{inbox,chat,todo}/`, `app/`, `_workspace/contracts/feature-nav.md` |
 | integration-qa | `_workspace/qa/qa-report-{tier}.md` |
 
@@ -130,7 +143,7 @@ T0(gradle) ─→ T1(model) ─┬─→ T2(core 토대 나머지) ─┐
 ### 정상 흐름
 1. 사용자가 "아키텍처 구성/모듈 만들어" 요청.
 2. Phase 1에서 스펙·모듈 목록 확정, `_workspace/` 생성.
-3. Phase 2에서 5인 팀 + tier 의존 작업 등록.
+3. Phase 2에서 스코프별 팀(최소 코어 5인 ~ 최대 8인) + tier 의존 작업 등록.
 4. Phase 3에서 T0→T1→(T2∥T3)→피처→app 진행, QA가 tier마다 검증, 위반은 즉시 교정.
 5. Phase 4에서 전체 빌드 + 의존성 그래프 준수 확인.
 6. 예상 결과: 13개 모듈 + build-logic + app이 의존성 규칙을 지키며 컴파일(또는 빌드 미가능 환경이면 정적 검증 통과).
