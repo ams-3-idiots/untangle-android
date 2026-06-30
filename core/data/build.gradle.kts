@@ -10,7 +10,9 @@ android {
 dependencies {
     implementation(projects.core.model)
     implementation(projects.core.common)
-    implementation(projects.core.datastore)
     implementation(projects.core.database)
-    implementation(projects.core.network)
+    implementation(libs.kotlinx.coroutines.android)
+    // NOTE: core:network (TEA-236) and core:datastore are intentionally NOT
+    // dependencies yet. The remote-sync boundary is a TODO seam inside
+    // OfflineFirstNoteRepository; they get wired in their own tickets.
 }
