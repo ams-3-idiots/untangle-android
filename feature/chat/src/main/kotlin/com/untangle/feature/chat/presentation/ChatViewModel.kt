@@ -6,24 +6,49 @@ import javax.inject.Inject
 
 /**
  * Chat MVI ViewModel. Inherits the project's own [BaseViewModel] (core:common) — no
- * external MVI library. Any AI / remote work also flows through core:data (behind
- * this feature's `data/` layer), never core:network directly.
+ * external MVI library, and no data layer: the conversation is a fixed mock script
+ * (DESIGN-SPEC §3), so intents only reduce [ChatState] or emit the one-shot
+ * [ChatSideEffect.Dismiss] that asks the app-owned sheet to close.
  *
- * Chat is a navigation leaf (rendered inside an app-owned sheet): it does not
- * navigate. The loop is wired but behaviourless — intents reduce state or emit the
- * one-shot Dismiss effect. Real logic lands with the product spec.
+ * Chat is a navigation leaf (rendered inside an app-owned sheet): it never navigates
+ * and never references another feature.
  */
 @HiltViewModel
-internal class ChatViewModel @Inject constructor(
-    // private val chatUseCase: ChatUseCase,  // feature domain seam — injected when the spec lands
-) : BaseViewModel<ChatState, ChatIntent, ChatSideEffect>(ChatState()) {
+internal class ChatViewModel @Inject constructor() :
+    BaseViewModel<ChatState, ChatIntent, ChatSideEffect>(ChatState()) {
 
     override fun handleIntent(intent: ChatIntent) {
         when (intent) {
-            ChatIntent.Refresh ->
-                updateState { copy(isLoading = false) }
+            is ChatIntent.PickTask ->
+                updateState {
+                    copy(currentFlow = intent.flow, splitAnswered = false, splitAnswer = null)
+                }
 
-            ChatIntent.CloseClicked ->
+            is ChatIntent.Send ->
+                // Mock: typing from the idle picker kicks off a brain dump; otherwise inert.
+                if (currentState.currentFlow == ChatFlow.None) {
+                    updateState { copy(currentFlow = ChatFlow.Brain, userDump = intent.text) }
+                }
+
+            is ChatIntent.SplitAnswer ->
+                updateState { copy(splitAnswered = true, splitAnswer = intent.answer) }
+
+            ChatIntent.Soften ->
+                updateState { copy(splitAnswered = false, splitAnswer = null) }
+
+            ChatIntent.Reset ->
+                updateState {
+                    copy(
+                        currentFlow = ChatFlow.None,
+                        splitAnswered = false,
+                        splitAnswer = null,
+                        userDump = null,
+                    )
+                }
+
+            ChatIntent.ApplySplit,
+            ChatIntent.Apply,
+            ChatIntent.Close ->
                 setSideEffect(ChatSideEffect.Dismiss)
         }
     }

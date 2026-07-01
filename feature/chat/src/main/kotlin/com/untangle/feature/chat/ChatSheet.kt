@@ -21,6 +21,9 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * public rule preserved — everything under `presentation/` stays `internal`.
  *
  * @param itemId optional item the chat is opened for (null = a fresh conversation).
+ *   Chat is a mock with no data layer, so the id is not resolved to a title here; the
+ *   context defaults to the design's P1 todo. The parameter is kept for the app's
+ *   `ChatRoute.itemId` contract and future data wiring.
  * @param onDismiss host callback to close the sheet.
  */
 @Composable
@@ -42,6 +45,5 @@ fun ChatSheet(
     ChatScreen(
         state = state,
         onIntent = viewModel::handleIntent,
-        itemId = itemId,
     )
 }

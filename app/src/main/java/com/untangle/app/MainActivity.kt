@@ -36,7 +36,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             UntangleTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = UntangleTheme.colors.paper,
+                ) {
                     UntangleApp()
                 }
             }
