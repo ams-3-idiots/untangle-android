@@ -7,8 +7,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import com.untangle.feature.todo.presentation.TodoContract
 import com.untangle.feature.todo.presentation.TodoScreen
-import com.untangle.feature.todo.presentation.TodoSideEffect
 import com.untangle.feature.todo.presentation.TodoViewModel
 import com.untangle.core.navigation.TodoRoute as TodoNavKey
 
@@ -30,7 +30,7 @@ fun TodoRoute(
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                is TodoSideEffect.Navigate -> onNavigate(effect.key)
+                is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
             }
         }
     }

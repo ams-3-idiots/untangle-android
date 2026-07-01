@@ -68,9 +68,28 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 
 ## 4. Vertical Slice 내부 규칙 (피처 모듈)
 
-- 피처 내부는 `presentation/`·`domain/`·`data/` **패키지**(모듈 아님)로 self-contained. (피처 내부 `presentation/`은 공유 UI 모듈 `core:ui`와 별개)
-- **진입점 Route(예: `TodoRoute`)만 `public`.** ViewModel·UseCase·Repository(피처 `data/`)·Screen은 전부 `internal`.
+- 피처 내부는 `presentation/`·`domain/`·`data/`·`di/` **패키지**(모듈 아님)로 self-contained. (피처 내부 `presentation/`은 공유 UI 모듈 `core:ui`와 별개)
+- **`di/` = Hilt `@Module` 위치 [TEA-246].** 피처의 Hilt `@Module`(예: Repository `@Binds`, `@Provides`)은 `data/`가 아니라 별도 `di/` 패키지에 둔다(core 모듈들이 이미 `di/`를 쓰는 것과 일관). `data/`는 Repository **구현**·ACL 매퍼·datasource 조합만, `di/`는 `@Module`(`@Binds`/`@Provides`)만.
+- **진입점 Route(예: `TodoRoute`)만 `public`.** ViewModel·UseCase·Repository(인터페이스·구현)·Screen·`XxxContract`는 전부 `internal`.
 - 이유: 피처의 내부 구현을 외부(app 포함)에 노출하지 않아야 변경이 모듈 안에 갇힌다. app은 Route만 알면 된다.
+
+### 4-A. presentation — State/Intent/SideEffect는 단일 `XxxContract`로 통합 [TEA-246]
+- 화면당 파일 **하나**(`XxxContract.kt`)에 `internal interface XxxContract`를 두고, 그 안에 세 nested 타입을 중첩한다:
+  - `data class State(...) : BaseContract.State`
+  - `sealed interface Intent : BaseContract.Intent`
+  - `sealed interface SideEffect : BaseContract.SideEffect`
+- ViewModel은 `BaseViewModel<XxxContract.State, XxxContract.Intent, XxxContract.SideEffect>`를 상속한다.
+- **개별 `XxxState.kt`/`XxxIntent.kt`/`XxxSideEffect.kt` 파일을 만들지 않는다.** (이전 3파일 분리 컨벤션 폐기)
+
+### 4-B. Repository — 인터페이스=`domain`, 구현=`data` [TEA-246]
+- **정정:** 기존 "Repository=`data`" 서술을 폐기하고, **인터페이스=`domain` / 구현=`data`**로 나눈다.
+- Repository **인터페이스**는 피처 `domain/`에 둔다. domain UseCase는 이 인터페이스에만 의존한다(구현을 모른다).
+- Repository **구현체**는 피처 `data/`에 두고, 이를 domain 인터페이스에 바인딩하는 `@Binds` **`@Module`은 `di/`에 둔다**(§4 `di/` 규칙, [TEA-246]). 구현체가 하위 datasource(local=`core:database` DAO / remote=`core:network` `UntangleNetworkDataSource` / prefs=`core:datastore` DataStore)를 **조합**하고 offline-first·Entity/DTO↔domain ACL 매핑·동기화를 담당한다.
+- 의존 방향: `domain UseCase → domain Repository 인터페이스 ← data 구현체(@Binds)`.
+
+### 4-C. 화면 전용 컴포저블은 Screen 파일 내부에 private [TEA-246]
+- 한 화면에서만 쓰는(비공유) 컴포저블은 별도 파일로 빼지 않고 그 `XxxScreen.kt` 안에서 `XxxScreen` 아래에 `private @Composable`로 선언한다.
+- **여러 화면/피처가 공유하는 컴포넌트만** `core:designsystem`(무상태 디자인 요소)·`core:ui`(공유 stateful 컴포넌트)로 승격한다.
 
 ## 5. 위반 탐지 방법 (QA용)
 

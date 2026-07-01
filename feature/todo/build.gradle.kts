@@ -7,9 +7,13 @@ android {
 }
 
 dependencies {
-    // Shared core deps (model/common/designsystem/ui/navigation/analytics) come from the feature
-    // convention plugin. Datasources (core:database / core:datastore / core:network) are called
-    // directly from this module's data/ package and declared here ONLY when actually used.
-    // No shared Repository layer right now (core:data removed — YAGNI). While this feature is a
-    // placeholder with no real datasource wiring, it declares no extra dependencies.
+    // Shared core deps (model/common/designsystem/ui/navigation/analytics) + Hilt come from the
+    // feature convention plugin (untangle.android.feature applies untangle.android.hilt), so
+    // @HiltViewModel + Repository injection works with no extra plugin here.
+    //
+    // core:database (Room DAO=local SSOT) is a datasource consumed directly from this module's
+    // data/ package — declared here per the module-dependency-contract (features may depend on
+    // core:database directly and only when actually used). The Repository maps TodoEntity<->domain
+    // (ACL) inside data/. TodoDao is injected via the Hilt graph provided by core:database.
+    implementation(projects.core.database)
 }

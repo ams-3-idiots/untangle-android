@@ -5,8 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatScreen
-import com.untangle.feature.chat.presentation.ChatSideEffect
 import com.untangle.feature.chat.presentation.ChatViewModel
 
 /**
@@ -21,6 +21,9 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * public rule preserved — everything under `presentation/` stays `internal`.
  *
  * @param itemId optional item the chat is opened for (null = a fresh conversation).
+ *   Chat is a mock with no data layer, so the id is not resolved to a title here; the
+ *   context defaults to the design's P1 todo. The parameter is kept for the app's
+ *   `ChatRoute.itemId` contract and future data wiring.
  * @param onDismiss host callback to close the sheet.
  */
 @Composable
@@ -34,7 +37,7 @@ fun ChatSheet(
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                ChatSideEffect.Dismiss -> onDismiss()
+                ChatContract.SideEffect.Dismiss -> onDismiss()
             }
         }
     }
@@ -42,6 +45,5 @@ fun ChatSheet(
     ChatScreen(
         state = state,
         onIntent = viewModel::handleIntent,
-        itemId = itemId,
     )
 }

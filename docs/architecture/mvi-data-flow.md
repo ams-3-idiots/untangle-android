@@ -10,13 +10,13 @@ base 계약은 DPlay-Android의 `BaseContract`/`BaseViewModel` 패턴을 이식�
 
 ## 1. 3요소 — State · Intent · SideEffect
 
-`sealed interface BaseContract`의 세 마커를 피처가 자기 화면 타입으로 구현한다.
+`sealed interface BaseContract`의 세 마커를 피처가 자기 화면 타입으로 구현하되, **화면당 단일 `XxxContract` 인터페이스**(파일 1개, 예: `TodoContract.kt`)에 nested 타입으로 묶는다 — `XxxContract.State`(data class)·`XxxContract.Intent`(sealed)·`XxxContract.SideEffect`(sealed). 개별 `XxxState`/`XxxIntent`/`XxxSideEffect` 파일은 두지 않는다. ViewModel은 `BaseViewModel<XxxContract.State, XxxContract.Intent, XxxContract.SideEffect>`를 상속한다. (TEA-246)
 
 | 요소 | 계약 | 성격 | 스트림 | 예 |
 |------|------|------|--------|-----|
-| **State** | `BaseContract.State` | 화면을 그리는 **immutable 스냅샷** (보통 `data class`) | `StateFlow` — 항상 최신값 보유, 재구독 시 즉시 재방출 | `TodoState(isLoading = false)` |
-| **Intent** | `BaseContract.Intent` | 사용자/시스템이 유발하는 **단발 입력** (보통 `sealed interface`) | (스트림 아님) `handleIntent`로 진입 | `TodoIntent.OpenChatClicked` |
-| **SideEffect** | `BaseContract.SideEffect` | **정확히 한 번** 소비되는 일회성 효과 (보통 `sealed interface`) | `Channel` → `receiveAsFlow()` — 단일 수신자에게 1회 | `TodoSideEffect.Navigate(key)` |
+| **State** | `BaseContract.State` | 화면을 그리는 **immutable 스냅샷** (보통 `data class`) | `StateFlow` — 항상 최신값 보유, 재구독 시 즉시 재방출 | `TodoContract.State(isLoading = false)` |
+| **Intent** | `BaseContract.Intent` | 사용자/시스템이 유발하는 **단발 입력** (보통 `sealed interface`) | (스트림 아님) `handleIntent`로 진입 | `TodoContract.Intent.OpenChatClicked` |
+| **SideEffect** | `BaseContract.SideEffect` | **정확히 한 번** 소비되는 일회성 효과 (보통 `sealed interface`) | `Channel` → `receiveAsFlow()` — 단일 수신자에게 1회 | `TodoContract.SideEffect.Navigate(key)` |
 
 > **State vs SideEffect 판단 기준** — 화면을 다시 그리면 반영돼야 하는가? → **State**.
 > 네비게이션·토스트·햅틱·다이얼로그 dismiss처럼 *한 번만* 일어나고 재구성 시 재실행되면 안 되는가? → **SideEffect**.
@@ -136,7 +136,7 @@ fun TodoRoute(onNavigate: (NavKey) -> Unit) {
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                is TodoSideEffect.Navigate -> onNavigate(effect.key)
+                is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
             }
         }
     }
@@ -145,14 +145,28 @@ fun TodoRoute(onNavigate: (NavKey) -> Unit) {
 ```
 
 ```kotlin
+// TodoContract.kt — State/Intent/SideEffect를 단일 interface로 통합 (파일 1개, 개별 파일 없음)
+internal interface TodoContract {
+    data class State(val isLoading: Boolean = false) : BaseContract.State
+    sealed interface Intent : BaseContract.Intent {
+        data object Refresh : Intent
+        data object OpenChatClicked : Intent
+    }
+    sealed interface SideEffect : BaseContract.SideEffect {
+        data class Navigate(val key: NavKey) : SideEffect   // core:navigation NavKey만
+    }
+}
+```
+
+```kotlin
 // TodoViewModel.kt — reduce / effect
 @HiltViewModel
 internal class TodoViewModel @Inject constructor() :
-    BaseViewModel<TodoState, TodoIntent, TodoSideEffect>(TodoState()) {
+    BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.SideEffect>(TodoContract.State()) {
 
-    override fun handleIntent(intent: TodoIntent) = when (intent) {
-        TodoIntent.Refresh         -> updateState { copy(isLoading = false) }
-        TodoIntent.OpenChatClicked -> setSideEffect(TodoSideEffect.Navigate(ChatRoute()))
+    override fun handleIntent(intent: TodoContract.Intent) = when (intent) {
+        TodoContract.Intent.Refresh         -> updateState { copy(isLoading = false) }
+        TodoContract.Intent.OpenChatClicked -> setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
     }
 }
 ```
@@ -165,8 +179,11 @@ SideEffect는 **다른 피처 타입을 참조하지 않는다.** 목적지는 �
 실제 네비게이션은 host(app의 `NavDisplay`, 또는 chat의 경우 app이 소유한 `ModalBottomSheet`)가 결정한다.
 
 ```kotlin
-internal sealed interface TodoSideEffect : BaseContract.SideEffect {
-    data class Navigate(val key: NavKey) : TodoSideEffect   // core:navigation NavKey만
+internal interface TodoContract {
+    // State, Intent 생략 — 같은 파일에 nested
+    sealed interface SideEffect : BaseContract.SideEffect {
+        data class Navigate(val key: NavKey) : SideEffect   // core:navigation NavKey만
+    }
 }
 ```
 
@@ -201,6 +218,7 @@ flowchart LR
 
 ## 8. 불변식 (체크리스트)
 
+- [ ] State/Intent/SideEffect는 화면당 단일 `XxxContract` 인터페이스에 nested로 묶는다 (개별 파일 분리 금지).
 - [ ] State는 immutable `data class`, 갱신은 `updateState { copy(...) }`만.
 - [ ] 일회성 동작(네비/토스트/dismiss)은 State가 아니라 **SideEffect**로.
 - [ ] `uiState`는 `collectAsStateWithLifecycle`, `sideEffect`는 `LaunchedEffect`로 구독.

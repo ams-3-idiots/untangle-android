@@ -3,6 +3,8 @@
 ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
 멀티모듈 + vertical slice 아키텍처. 피처 모듈: **chat · todo** (동작은 미확정, 구조만 확정).
 
+> ⚠️ **현재 구현된 오늘(Today)·AI 대화 화면은 claude.ai/design 목업의 "예시 구현"**이다 — 디자인·아키텍처 시연 + 데모/seed 데이터. 실제 제품 동작·AI·원격 연동은 미확정이며, 이 UI는 최종 스펙이 아니라 레퍼런스다. [TEA-246]
+
 ## 하네스: Android 멀티모듈 아키텍처
 
 **목표:** core/feature 모듈을 vertical slice(+공통 API는 core)로 스캐폴딩·구현하고, 모듈 간 의존성을 에이전트 팀으로 관리·검증한다.
@@ -33,5 +35,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 | 2026-07-01 | NIA Navigator/NavigationState 패턴을 `core:navigation`에 **one-tab 위상**으로 이식(다중 top-level 스택→단일 백스택+Chat 오버레이로 축약): `NavigationState`(단일 `NavBackStack<NavKey>` start=TodoRoute + 오버레이 state) + `Navigator`(navigate/goBack/dismissChat, ChatRoute 오버레이 가로채기) + `rememberNavigator()`. app `UntangleApp()` 재배선(onNavigate 분기·오버레이 판단을 Navigator로 이관, app은 렌더만). core:navigation `library`→`library.compose`(상태 홀더용 compose-runtime, 프로젝트 의존 불변). `:app:assembleDebug` green [TEA-241] | core:navigation·app | NIA Navigator 이식 요청 |
 | 2026-07-01 | Chat 오버레이 상태 모델 정리 — `NavigationState`의 `isChatVisible: Boolean`+`chatItemId: String?` 두 낱개 필드를 단일 `chatOverlay: ChatRoute?`(internal set)로 접어 "닫힘인데 itemId 잔존" illegal state 제거. `isChatVisible`은 `chatOverlay != null` 파생 getter(하위호환). `Navigator` navigate/goBack/dismissChat를 `chatOverlay` 세팅·클리어로 재배선(원자적), app은 `chatOverlay?.let`로 소비. 프로세스 데스 생존 위해 kotlinx JSON 기반 `ChatOverlaySaver`(rememberSaveable)로 저장(기본 autoSaver가 `@Serializable` 타입 Bundle 불가 → 회귀 방지). 의존성 그래프 불변, `:app:assembleDebug` green [TEA-244] | core:navigation·app | 오버레이 상태 책임/형태 검토 |
 | 2026-07-01 | feature:inbox 제거 — 제품을 todo·chat 2피처로 축소(settings/app build/디렉토리 + 코드 참조·문서·다이어그램·하네스 정리) [TEA-245] | settings·app·feature·docs·하네스 | inbox 제외 결정 |
+| 2026-07-01 | **Untangle App 디자인 구현 (예시/데모)** — claude.ai/design 목업(오늘/Today 우선순위 todo · AI 대화)을 Compose로: core:designsystem untangle 테마(warm-paper·Nunito·pill/16dp)+아톰, core:model Todo/Priority, core:database Todo seed(offline-first·Room=SSOT), feature:todo 데이터→화면·feature:chat 스크립트 mock, app UntangleTheme. **현 UI는 디자인·아키텍처 시연용 예시**(실제 동작·AI·원격 미확정, 최종 스펙 아님). `:app:assembleDebug` green + 에뮬 스크린샷 확인 [TEA-246] | designsystem·model·database·feature·app | 디자인 예시 구현 요청 |
+| 2026-07-01 | MVI 컨벤션 정련 — presentation State/Intent/SideEffect를 XxxContract로 통합, Repository 인터페이스=domain·구현=data, 화면전용 컴포저블은 Screen 파일 내부 [TEA-246] | module-dependency-contract·feature-module-scaffold·mvi-data-flow·core:common | MVI 컨벤션 정련 요청 |
 
 **실행 방식:** 사용자 선호 — 모든 substantive 작업은 subagent(Agent 도구)로 위임하여 빠르고 효율적으로 진행. 메인 컨텍스트는 조율·종합에 집중.

@@ -8,7 +8,7 @@
 - 피처가 상속하는 **공개 시그니처이므로 안정성 최우선** — 시그니처 변경은 신중히.
 
 ## 여기 두는 것
-- `base/BaseContract`(sealed interface): 마커 `State` / `Intent` / `SideEffect`. 피처가 이 셋을 sealed로 구현.
+- `base/BaseContract`(sealed interface): 마커 `State` / `Intent` / `SideEffect`. 피처가 이 셋을 화면당 단일 `XxxContract`(파일 1개, nested `State`/`Intent`/`SideEffect`)로 통합해 구현. (TEA-246)
 - `base/BaseViewModel<STATE, INTENT, SIDE_EFFECT>(initialState)`:
   - 노출: `uiState: StateFlow<STATE>`, `sideEffect: Flow<SIDE_EFFECT>`(receiveAsFlow, 정확히 1회 소비).
   - 추상: `handleIntent(intent)` — 화면의 단일 진입점.
