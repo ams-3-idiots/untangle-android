@@ -11,7 +11,7 @@
 - `UntangleApplication` — `@HiltAndroidApp`, DI 그래프 루트.
 - `MainActivity` — `@AndroidEntryPoint`, `enableEdgeToEdge`, `UntangleTheme` + `Surface` 아래 `UntangleApp()` 세팅.
 - `UntangleApp()` 조립 — `core:navigation`의 `rememberNavigator()`를 **소비**([TEA-241]). 백스택/오버레이 state와 조작(`onNavigate` 람다·`showChat`)은 더 이상 app이 소유하지 않고 `Navigator`/`NavigationState`가 소유. app은 `navigator.state.backStack`을 `NavDisplay`에, `navigator::navigate`를 각 피처 helper(`todoEntry`, `inboxEntry`)에 전달할 뿐.
-- **앱 라우터(얇음)** — Chat 오버레이 렌더만 담당: `navigator.state.isChatVisible`이면 앱 소유 `ModalBottomSheet`(`onDismissRequest = navigator::dismissChat`)로 `ChatSheet(itemId = navigator.state.chatItemId)` 표시. "ChatRoute는 백스택이 아닌 오버레이"라는 **분기 판단은 `Navigator.navigate`로 이관**됨(app은 상태만 보고 그림).
+- **앱 라우터(얇음)** — Chat 오버레이 렌더만 담당: `navigator.state.chatOverlay?.let { chat -> ... }`로 열려 있을 때만 앱 소유 `ModalBottomSheet`(`onDismissRequest = navigator::dismissChat`)를 세우고 `ChatSheet(itemId = chat.itemId)` 표시(가시성+인자를 단일 `ChatRoute?` 필드에서 함께 읽음). "ChatRoute는 백스택이 아닌 오버레이"라는 **분기 판단은 `Navigator.navigate`로 이관**됨(app은 상태만 보고 그림).
 - `di/JankStatsModule` — `@InstallIn(ActivityComponent)` JankStats 설치(`dagger.Lazy<JankStats>`, Window·OnFrameListener·`createAndTrack`).
 - google-services 플러그인 적용(`google-services.json`은 여기), 앱 매니페스트·아이콘·테마 리소스.
 

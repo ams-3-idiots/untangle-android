@@ -14,7 +14,7 @@
   - `ChatRoute(itemId)` — 백스택 아님. app 라우터가 가로채 ModalBottomSheet로 오버레이(내용은 feature:chat).
   - 모두 `@Serializable` + `NavKey` 구현.
 - **네비 상태 홀더/조작 API(one-tab 위상)** — NIA `Navigator`/`NavigationState`를 단일 백스택 + Chat 오버레이로 축약(NIA의 top-level/sub 스택 구분 **제거**):
-  - `NavigationState.kt` — `backStack: NavBackStack<NavKey>`(start=`TodoRoute`) + 오버레이 상태(`isChatVisible`/`chatItemId`, compose state, internal set) + `startKey`/`currentKey`. `@Composable rememberNavigationState()`(백스택=rememberNavBackStack, 오버레이=rememberSaveable로 config change 생존, `remember(backStack)`로 인스턴스 안정화).
+  - `NavigationState.kt` — `backStack: NavBackStack<NavKey>`(start=`TodoRoute`) + 오버레이 상태를 **단일** `chatOverlay: ChatRoute?`(compose state, internal set; `null`=닫힘, non-null=열림+itemId 내장)로 보유해 "닫힘인데 itemId 잔존" illegal state를 표현 불가능하게 함. `isChatVisible: Boolean`은 `chatOverlay != null` **파생 getter**(저장 안 함, 하위호환). + `startKey`/`currentKey`. `@Composable rememberNavigationState()`(백스택=rememberNavBackStack, 오버레이=rememberSaveable + kotlinx `Saver`로 config change/process death 생존, `remember(backStack)`로 인스턴스 안정화).
   - `Navigator.kt` — plain class(`Navigator(state)`). `navigate(NavKey)`(ChatRoute→오버레이, TodoRoute→루트까지 pop, 이미 스택에 있으면 최상단으로, else push), `goBack()`(오버레이 우선 닫기→size≤1이면 no-op→else pop, **throw 금지**), `dismissChat()`. `@Composable rememberNavigator()`.
   - 가시성: `Navigator`/`NavigationState`/`rememberNavigator`/`rememberNavigationState`는 **public**(app 소비), setter만 internal.
 
