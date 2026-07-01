@@ -16,7 +16,7 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * owns the sheet state; chat never owns a back stack and never references another
  * feature. The single outward signal is [onDismiss].
  *
- * Stateful: obtains [ChatViewModel] via Hilt, subscribes to `state`, collects the
+ * Stateful: obtains [ChatViewModel] via Hilt, subscribes to `uiState`, collects the
  * one-shot `Dismiss` effect, and renders the stateless [ChatScreen]. Route-only-
  * public rule preserved — everything under `presentation/` stays `internal`.
  *
@@ -29,10 +29,10 @@ fun ChatSheet(
     onDismiss: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
-        viewModel.effect.collect { effect ->
+        viewModel.sideEffect.collect { effect ->
             when (effect) {
                 ChatSideEffect.Dismiss -> onDismiss()
             }
@@ -41,7 +41,7 @@ fun ChatSheet(
 
     ChatScreen(
         state = state,
-        onIntent = viewModel::onIntent,
+        onIntent = viewModel::handleIntent,
         itemId = itemId,
     )
 }

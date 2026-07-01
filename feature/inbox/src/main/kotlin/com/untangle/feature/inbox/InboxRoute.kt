@@ -15,8 +15,8 @@ import com.untangle.core.navigation.InboxRoute as InboxNavKey
 /**
  * Public entry point for the inbox feature — the only public composable surface.
  *
- * Stateful: obtains the [InboxViewModel] via Hilt, subscribes to `state`, collects
- * one-shot `effect`s, and renders the stateless [InboxScreen]. Navigation is
+ * Stateful: obtains the [InboxViewModel] via Hilt, subscribes to `uiState`, collects
+ * one-shot `sideEffect`s, and renders the stateless [InboxScreen]. Navigation is
  * hoisted: destination keys are emitted through [onNavigate]; this feature owns no
  * back stack and never references another feature.
  */
@@ -25,10 +25,10 @@ fun InboxRoute(
     onNavigate: (NavKey) -> Unit,
 ) {
     val viewModel: InboxViewModel = hiltViewModel()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
-        viewModel.effect.collect { effect ->
+        viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is InboxSideEffect.Navigate -> onNavigate(effect.key)
             }
@@ -37,7 +37,7 @@ fun InboxRoute(
 
     InboxScreen(
         state = state,
-        onIntent = viewModel::onIntent,
+        onIntent = viewModel::handleIntent,
     )
 }
 

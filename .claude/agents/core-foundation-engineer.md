@@ -12,7 +12,7 @@ description: "Untangle의 공유 토대 core 모듈을 구현하는 전문가. c
 
 ## 핵심 역할
 1. `core:model` — 순수 Kotlin 도메인 타입(내부 의존 0). 모델 구체는 미확정 → 최소 placeholder 골격만. 제품 스펙 확정 시 채운다.
-2. `core:common` — 경량 MVI base(`MviViewModel<S,I,E>`, `UiState`/`UiIntent`/`UiEffect`), `Result` 래퍼, 코루틴 Dispatcher 제공자, 공용 확장
+2. `core:common` — 경량 MVI base(`base/BaseViewModel<STATE,INTENT,SIDE_EFFECT>`, `base/BaseContract`의 `State`/`Intent`/`SideEffect`), `Result` 래퍼, 코루틴 Dispatcher 제공자, 공용 확장
 3. `core:designsystem` — Material3 기반 테마(색/타이포/모양), 기본 atom 컴포넌트(버튼/카드/인풋). 인지부하 낮은 미니멀 기조
 4. `core:ui` — 여러 피처가 공유하는 stateful 컴포넌트(예: ItemRow, EmptyState, 캡처 피드백 애니/진동 훅)
 5. `core:navigation` — Nav3 `NavKey` 직렬화 목적지 정의(피처 간 이동의 중립 지대). 실제 화면 등록은 피처가 담당

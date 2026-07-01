@@ -1,12 +1,12 @@
 package com.untangle.feature.todo.presentation
 
-import com.untangle.core.common.mvi.UiIntent
+import com.untangle.core.common.base.BaseContract
 
 /**
  * User/system inputs for the todo (home) screen. Sample intents only — the real set
  * lands with the product spec. Stays `internal` (vertical slice).
  */
-internal sealed interface TodoIntent : UiIntent {
+internal sealed interface TodoIntent : BaseContract.Intent {
 
     /** Screen entered or refresh requested. */
     data object Refresh : TodoIntent

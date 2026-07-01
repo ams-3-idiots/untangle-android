@@ -24,7 +24,7 @@ description: "Untangle의 vertical slice 피처 모듈과 app 조립을 구현�
   - 피처 내부는 `presentation/`·`domain/`·`data/` 패키지(공유 UI 모듈 `core:ui`와 별개). 진입점 Route만 `public`(루트 패키지), 나머지 전부 `internal`.
   - **피처는 다른 피처를 import하지 않는다.** 피처 간 이동은 `core:navigation`의 NavKey를 backStack에 add.
   - 영속화·원격 접근은 `core:data` Repository로만. `core:database`/`core:datastore`/`core:network` 직접 의존 금지.
-- ViewModel은 `core:common`의 MVI base를 상속. 일회성 효과는 `UiEffect`로.
+- ViewModel은 `core:common`의 MVI base(`BaseViewModel`)를 상속. 일회성 효과는 `BaseContract.SideEffect`로.
 - app만이 피처들에 의존한다. NavDisplay에서 모든 피처 entryProvider를 모은다.
 
 ## 입력/출력 프로토콜

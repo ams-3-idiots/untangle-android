@@ -15,8 +15,8 @@ import com.untangle.core.navigation.TodoRoute as TodoNavKey
 /**
  * Public entry point for the todo feature — the only public composable surface.
  *
- * Stateful: obtains the [TodoViewModel] via Hilt, subscribes to `state`, collects
- * one-shot `effect`s, and renders the stateless [TodoScreen]. Navigation is hoisted
+ * Stateful: obtains the [TodoViewModel] via Hilt, subscribes to `uiState`, collects
+ * one-shot `sideEffect`s, and renders the stateless [TodoScreen]. Navigation is hoisted
  * through [onNavigate]; this feature owns no back stack and never references another
  * feature.
  */
@@ -25,10 +25,10 @@ fun TodoRoute(
     onNavigate: (NavKey) -> Unit,
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
-        viewModel.effect.collect { effect ->
+        viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is TodoSideEffect.Navigate -> onNavigate(effect.key)
             }
@@ -37,7 +37,7 @@ fun TodoRoute(
 
     TodoScreen(
         state = state,
-        onIntent = viewModel::onIntent,
+        onIntent = viewModel::handleIntent,
     )
 }
 

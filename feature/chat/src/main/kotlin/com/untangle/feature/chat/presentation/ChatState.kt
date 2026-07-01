@@ -1,6 +1,6 @@
 package com.untangle.feature.chat.presentation
 
-import com.untangle.core.common.mvi.UiState
+import com.untangle.core.common.base.BaseContract
 
 /**
  * Chat screen state — immutable snapshot the screen renders from.
@@ -10,4 +10,4 @@ import com.untangle.core.common.mvi.UiState
  */
 internal data class ChatState(
     val isLoading: Boolean = false,
-) : UiState
+) : BaseContract.State
