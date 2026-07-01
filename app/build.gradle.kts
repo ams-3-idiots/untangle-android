@@ -31,7 +31,6 @@ android {
 
 dependencies {
     // The only module that depends on features — collects the Hilt graph + UI entry points.
-    implementation(projects.feature.inbox)
     implementation(projects.feature.chat)
     implementation(projects.feature.todo)
 

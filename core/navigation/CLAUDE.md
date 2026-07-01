@@ -10,7 +10,7 @@
 
 ## 여기 두는 것
 - 직렬화 가능한 top-level 목적지 키. `TopLevelRoutes.kt`:
-  - `TodoRoute`(home/start), `InboxRoute`(todo archive) — 백스택 목적지.
+  - `TodoRoute`(home/start) — 유일한 백스택 목적지.
   - `ChatRoute(itemId)` — 백스택 아님. app 라우터가 가로채 ModalBottomSheet로 오버레이(내용은 feature:chat).
   - 모두 `@Serializable` + `NavKey` 구현.
 - **네비 상태 홀더/조작 API(one-tab 위상)** — NIA `Navigator`/`NavigationState`를 단일 백스택 + Chat 오버레이로 축약(NIA의 top-level/sub 스택 구분 **제거**):
@@ -39,4 +39,4 @@
 
 ## 관련 모듈
 - `:app` — 이 키를 실제 NavEntry/오버레이로 조립하는 유일한 곳.
-- `:feature:inbox/chat/todo` — 이 키를 방출·소비(서로 직접 참조 금지).
+- `:feature:todo/chat` — 이 키를 방출·소비(서로 직접 참조 금지).

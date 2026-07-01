@@ -151,9 +151,8 @@ internal class TodoViewModel @Inject constructor() :
     BaseViewModel<TodoState, TodoIntent, TodoSideEffect>(TodoState()) {
 
     override fun handleIntent(intent: TodoIntent) = when (intent) {
-        TodoIntent.Refresh          -> updateState { copy(isLoading = false) }
-        TodoIntent.OpenInboxClicked -> setSideEffect(TodoSideEffect.Navigate(InboxRoute))
-        TodoIntent.OpenChatClicked  -> setSideEffect(TodoSideEffect.Navigate(ChatRoute()))
+        TodoIntent.Refresh         -> updateState { copy(isLoading = false) }
+        TodoIntent.OpenChatClicked -> setSideEffect(TodoSideEffect.Navigate(ChatRoute()))
     }
 }
 ```
@@ -171,7 +170,7 @@ internal sealed interface TodoSideEffect : BaseContract.SideEffect {
 }
 ```
 
-- `feature/todo`, `feature/inbox` → back stack push용 `Navigate(NavKey)` 방출 → app이 push.
+- `feature/todo` → back stack push용 `Navigate(NavKey)` 방출 → app이 push.
 - `feature/chat` → 네비게이션 leaf. `Navigate` 없이 `Dismiss`만 방출 → app이 sheet 닫음.
 
 > vertical slice 불변: `feature ↛ feature`. 목적지 전달은 항상 `core:navigation` 경유. (계약: `module-dependency-contract`)

@@ -18,7 +18,7 @@ import kotlinx.coroutines.CoroutineScope
  *
  * These let any screen/scroll surface tag the frames it produces so that janky frames
  * reported by the app's `JankStats` instance can be attributed to a named UI state
- * (e.g. "Inbox:Scrolling"). Tracking itself is enabled/disabled by the Activity; these
+ * (e.g. "Todo:Scrolling"). Tracking itself is enabled/disabled by the Activity; these
  * extensions only annotate the metrics state while a composable is on screen.
  */
 

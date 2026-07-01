@@ -52,7 +52,6 @@ description: "Untangle의 core 모듈(model, common, designsystem, ui, navigatio
 ### core:navigation (`untangle.android.library`)
 - model 의존(+nav3 runtime, serialization). 피처 간 이동 목적지를 `NavKey`로 정의:
   ```kotlin
-  @Serializable data object InboxRoute : NavKey
   @Serializable data class ChatRoute(val itemId: String) : NavKey
   @Serializable data object TodoRoute : NavKey
   ```

@@ -88,7 +88,6 @@
 <script>
 const NODES = [
   { id:"app",           label:":app",          x:560, y:40,  w:180, h:44, fill:"#1e2f4d", stroke:"#6c8ebf" },
-  { id:"f_inbox",       label:"feature:inbox", sub:"data/ = Repository", x:330, y:150, w:170, h:50, fill:"#22371f", stroke:"#82b366" },
   { id:"f_chat",        label:"feature:chat",  sub:"data/ = Repository", x:560, y:150, w:170, h:50, fill:"#22371f", stroke:"#82b366" },
   { id:"f_todo",        label:"feature:todo",  sub:"data/ = Repository", x:800, y:150, w:170, h:50, fill:"#22371f", stroke:"#82b366" },
   { id:"c_db",          label:"core:database", sub:"Room · local DS", x:330, y:430, w:170, h:50, fill:"#4a4419", stroke:"#d6b656" },
@@ -102,10 +101,9 @@ const NODES = [
   { id:"c_model",       label:"core:model",    x:490, y:700, w:160, h:44, fill:"#39304a", stroke:"#9673a6" },
 ];
 const EDGES = [
-  ["app","f_inbox"],["app","f_chat"],["app","f_todo"],
+  ["app","f_chat"],["app","f_todo"],
   ["app","c_ui"],["app","c_nav"],["app","c_designsystem"],
   // 피처 data/ 패키지의 Repository가 하위 datasource를 조합 — 계약 허용, 아직 미배선(placeholder)
-  ["f_inbox","c_db",{planned:true}],["f_inbox","c_datastore",{planned:true}],["f_inbox","c_net",{planned:true}],
   ["f_chat","c_db",{planned:true}],["f_chat","c_datastore",{planned:true}],["f_chat","c_net",{planned:true}],
   ["f_todo","c_db",{planned:true}],["f_todo","c_datastore",{planned:true}],["f_todo","c_net",{planned:true}],
   ["c_db","c_common"],["c_db","c_model"],

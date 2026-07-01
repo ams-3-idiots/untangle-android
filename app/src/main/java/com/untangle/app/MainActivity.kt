@@ -17,7 +17,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.rememberNavigator
 import com.untangle.feature.chat.ChatSheet
-import com.untangle.feature.inbox.inboxEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -60,8 +59,8 @@ class MainActivity : ComponentActivity() {
  * Single integration point for the whole app. **One-tab navigation** — no bottom bar,
  * no multiple back stacks. All navigation state and verbs live in core:navigation's
  * [Navigator] (obtained via [rememberNavigator]); the app shell only *renders* what the
- * navigator exposes — a [NavDisplay] over the shared back stack (home = Todo,
- * destinations = Todo / Inbox) plus a [ModalBottomSheet] for the Chat overlay.
+ * navigator exposes — a [NavDisplay] over the shared back stack (home = Todo, the
+ * only back-stack destination) plus a [ModalBottomSheet] for the Chat overlay.
  *
  * Each feature receives the neutral `navigator::navigate` callback and emits only
  * core:navigation `NavKey`s. The [Navigator] is the single place that knows Chat is an
@@ -79,7 +78,6 @@ private fun UntangleApp() {
         backStack = navigator.state.backStack,
         entryProvider = entryProvider {
             todoEntry(onNavigate = navigator::navigate)
-            inboxEntry(onNavigate = navigator::navigate)
         },
     )
 
