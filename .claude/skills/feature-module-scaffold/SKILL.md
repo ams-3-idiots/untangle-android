@@ -24,10 +24,10 @@ feature/{name}/
     ├── {Name}Route.kt        # public 진입점(루트 패키지 유지 = SSOT). entry 헬퍼 + ViewModel 연결
     ├── presentation/
     │   ├── {Name}Screen.kt     internal @Composable (state, onIntent 받음) — placeholder 본문
-    │   ├── {Name}ViewModel.kt  internal: MviViewModel 상속, @HiltViewModel
-    │   ├── {Name}State.kt      internal: UiState 구현
-    │   ├── {Name}Intent.kt     internal: UiIntent 구현 (샘플 인텐트)
-    │   └── {Name}SideEffect.kt internal: UiEffect 구현 (예: Navigate(NavKey))
+    │   ├── {Name}ViewModel.kt  internal: BaseViewModel 상속, @HiltViewModel
+    │   ├── {Name}State.kt      internal: BaseContract.State 구현
+    │   ├── {Name}Intent.kt     internal: BaseContract.Intent 구현 (샘플 인텐트)
+    │   └── {Name}SideEffect.kt internal: BaseContract.SideEffect 구현 (예: Navigate(NavKey))
     ├── domain/               internal: 피처 전용 UseCase (지금은 비움)
     └── data/                 internal: 피처 전용 오케스트레이션 (필요 시 core:data 호출)
 ```
@@ -38,16 +38,16 @@ feature/{name}/
 @HiltViewModel
 internal class InboxViewModel @Inject constructor(
     // private val itemRepository: ItemRepository,   // core:data 공통 API — 스펙 확정 시 주입
-) : MviViewModel<InboxState, InboxIntent, InboxSideEffect>(InboxState()) {
+) : BaseViewModel<InboxState, InboxIntent, InboxSideEffect>(InboxState()) {
     override fun handleIntent(intent: InboxIntent) { /* TODO: 제품 스펙 확정 시 */ }
 }
-// core:common 의 com.untangle.core.common.mvi.{UiState,UiIntent,UiEffect} 구현
-internal data class InboxState(val loading: Boolean = false) : UiState
-internal sealed interface InboxIntent : UiIntent
-internal sealed interface InboxSideEffect : UiEffect
+// core:common 의 com.untangle.core.common.base.BaseContract.{State,Intent,SideEffect} 구현
+internal data class InboxState(val loading: Boolean = false) : BaseContract.State
+internal sealed interface InboxIntent : BaseContract.Intent
+internal sealed interface InboxSideEffect : BaseContract.SideEffect
 ```
-- 일회성 효과(네비게이션 요청 등)는 `UiEffect`로 방출 → Screen에서 수집.
-- 상태는 `state: StateFlow`를 `collectAsStateWithLifecycle()`로 구독.
+- 일회성 효과(네비게이션 요청 등)는 `BaseContract.SideEffect`로 방출 → Screen에서 수집.
+- 상태는 `uiState: StateFlow`를 `collectAsStateWithLifecycle()`로 구독.
 
 ## Nav3 진입점 (Route) 패턴
 각 피처는 자신의 `NavEntry`를 제공하고, app이 모은다:
@@ -57,8 +57,8 @@ internal sealed interface InboxSideEffect : UiEffect
 fun EntryProviderScope<NavKey>.inboxEntry(onNavigate: (NavKey) -> Unit) {
     entry<InboxRoute> {
         val vm: InboxViewModel = hiltViewModel()
-        val state by vm.state.collectAsStateWithLifecycle()
-        InboxScreen(state = state, onIntent = vm::onIntent)
+        val state by vm.uiState.collectAsStateWithLifecycle()
+        InboxScreen(state = state, onIntent = vm::handleIntent)
         // 다른 피처로 이동: onNavigate(ChatRoute(...)) — NavKey만 사용
     }
 }

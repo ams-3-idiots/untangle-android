@@ -1,6 +1,6 @@
 package com.untangle.feature.inbox.presentation
 
-import com.untangle.core.common.mvi.UiState
+import com.untangle.core.common.base.BaseContract
 
 /**
  * Inbox screen state — immutable snapshot the screen renders from.
@@ -10,4 +10,4 @@ import com.untangle.core.common.mvi.UiState
  */
 internal data class InboxState(
     val isLoading: Boolean = false,
-) : UiState
+) : BaseContract.State

@@ -1,11 +1,11 @@
 package com.untangle.feature.chat.presentation
 
-import com.untangle.core.common.mvi.MviViewModel
+import com.untangle.core.common.base.BaseViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 
 /**
- * Chat MVI ViewModel. Inherits the project's own [MviViewModel] (core:common) — no
+ * Chat MVI ViewModel. Inherits the project's own [BaseViewModel] (core:common) — no
  * external MVI library. Any AI / remote work also flows through core:data (behind
  * this feature's `data/` layer), never core:network directly.
  *
@@ -16,15 +16,15 @@ import javax.inject.Inject
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
     // private val chatUseCase: ChatUseCase,  // feature domain seam — injected when the spec lands
-) : MviViewModel<ChatState, ChatIntent, ChatSideEffect>(ChatState()) {
+) : BaseViewModel<ChatState, ChatIntent, ChatSideEffect>(ChatState()) {
 
     override fun handleIntent(intent: ChatIntent) {
         when (intent) {
             ChatIntent.Refresh ->
-                setState { copy(isLoading = false) }
+                updateState { copy(isLoading = false) }
 
             ChatIntent.CloseClicked ->
-                sendEffect(ChatSideEffect.Dismiss)
+                setSideEffect(ChatSideEffect.Dismiss)
         }
     }
 }

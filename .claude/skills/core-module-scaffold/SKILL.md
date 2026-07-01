@@ -30,15 +30,15 @@ description: "Untangle의 core 모듈(model, common, designsystem, ui, navigatio
 - 직렬화가 필요해지면 `@Serializable`(kotlinx), 시간 타입이 필요해지면 `kotlinx.datetime.Instant` 사용(확정 시).
 
 ### core:common (`untangle.android.library`)
-- 경량 MVI base:
+- 경량 MVI base (DPlay-Android 이식, 패키지 `com.untangle.core.common.base`):
   ```kotlin
-  interface UiState; interface UiIntent; interface UiEffect
-  abstract class MviViewModel<S: UiState, I: UiIntent, E: UiEffect>(initial: S): ViewModel() {
-    val state: StateFlow<S>            // setState로 갱신
-    val effect: Flow<E>               // sendEffect로 일회성 방출(Channel)
-    fun onIntent(intent: I)           // 추상 handleIntent로 위임
-    protected fun setState(reduce: S.() -> S)
-    protected fun sendEffect(e: E)
+  sealed interface BaseContract { interface State; interface Intent; interface SideEffect }
+  abstract class BaseViewModel<STATE: BaseContract.State, INTENT: BaseContract.Intent, SIDE_EFFECT: BaseContract.SideEffect>(initialState: STATE): ViewModel() {
+    val uiState: StateFlow<STATE>       // updateState로 갱신
+    val sideEffect: Flow<SIDE_EFFECT>   // setSideEffect로 일회성 방출(Channel)
+    abstract fun handleIntent(intent: INTENT)  // 피처가 override (public 진입점)
+    protected fun updateState(reducer: STATE.() -> STATE)
+    protected fun setSideEffect(effect: SIDE_EFFECT)
   }
   ```
 - `Result`/`Outcome` 래퍼, `DispatcherProvider`(io/default/main), 공용 확장. lifecycle 의존만, compose 의존 금지(가벼움 유지).
