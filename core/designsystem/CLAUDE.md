@@ -1,0 +1,31 @@
+# :core:designsystem — Material3 테마 + stateless 아톰 컴포넌트
+
+> 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
+
+## 역할
+- Material3 기반 **테마(색·타이포·모양)** 와 **stateless 아톰 컴포넌트**(버튼/카드/인풋 등)를 제공한다.
+- ADHD 사용자를 위한 **인지부하 낮은 미니멀 기조**. 도메인·데이터·상태를 **전혀 모른다**.
+- 현재 `theme/Theme.kt`의 `UntangleTheme`은 최소 Material3 래퍼 → 색/타이포 스킴으로 확장 예정.
+
+## 여기 두는 것
+- `theme/` — `UntangleTheme`, 색상/타이포그래피/셰이프 스킴, 디자인 토큰.
+- stateless atom Composable — 상태를 안 가지고 파라미터로만 그린다(hoisting).
+
+## 여기 두지 않는 것
+- **stateful/도메인을 그리는 컴포넌트** → `core:ui` (예: ItemRow, EmptyState).
+- ViewModel·MVI·비즈니스 로직 → `core:common`/피처.
+- 한 피처 전용 컴포넌트 → 그 피처의 `presentation/`.
+
+## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
+- 의존 가능: **없음(다른 core 의존 0)**. 계약 §2에서 designsystem 행은 전부 빈칸.
+- 외부: Compose(BOM/Material3) — `untangle.android.library.compose` convention이 제공.
+- 금지: `:core:model`/`:core:common`/`:core:ui`/`:core:navigation` 등 **모든 내부 모듈**. 최하위 UI 토대라 도메인을 몰라야 재사용된다.
+
+## 관례
+- 플러그인: `untangle.android.library.compose` (namespace `com.untangle.core.designsystem`).
+- 모든 컴포넌트는 **stateless** + slot API. Preview 동반 권장.
+- 색/치수 하드코딩 금지 → 테마 토큰 경유.
+
+## 관련 모듈
+- `:core:ui` — 이 테마·아톰을 조합해 stateful 공유 컴포넌트를 만든다.
+- `:app`·`:feature:*` — `UntangleTheme`으로 앱 전체를 감싸고 아톰을 소비.

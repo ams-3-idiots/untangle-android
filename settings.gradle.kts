@@ -38,7 +38,6 @@ include(":core:analytics")
 include(":core:datastore")
 include(":core:database")
 include(":core:network")
-include(":core:data")
 
 include(":feature:inbox")
 include(":feature:chat")

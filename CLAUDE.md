@@ -12,7 +12,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 **의존성 정본:** 모듈 경계·허용 의존성은 `module-dependency-contract` 스킬이 단일 출처다. build.gradle.kts에 의존성을 선언하기 전 반드시 이 계약을 따른다. 핵심 불변(절대 위반 금지):
 - 방향: `app → feature/* → core/*`
 - `feature ↛ feature`, `core ↛ feature/app`
-- 피처는 `core:database`/`core:datastore` 직접 의존 금지 → `core:data`(공통 API) 경유
+- 피처는 `core:database`/`core:datastore`/`core:network`를 **직접 의존**(자기 `data/` 패키지 datasource에서 접근); 공유 Repository 계층은 현재 없음(중복 커지면 추후 `core:data` 재도입)
 - 피처 내부는 `ui/domain/data` 패키지, 진입점 Route만 `public` 나머지 `internal`
 
 **팀:** gradle-architect · core-foundation-engineer · core-data-engineer · network-engineer · analytics-engineer · jankstats-engineer · feature-engineer · integration-qa (정의: `.claude/agents/`)
@@ -29,5 +29,6 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 | 2026-06-30 | 전담 에이전트 3 추가(network-engineer·analytics-engineer·jankstats-engineer) + core-data-engineer에서 network 분리·core-foundation-engineer에서 analytics 분리, 오케스트레이터(팀·작업·경로·트리거) 반영 | agents·orchestrator | NIA network/analytics/JankStats 패턴 기반 도메인 전담화 요청 |
 | 2026-07-01 | MVI base를 DPlay-Android 패턴으로 이식: core:common `mvi/UiContract`+`MviViewModel` → `base/BaseContract`(sealed: State/Intent/SideEffect)+`BaseViewModel`(uiState·sideEffect·updateState·setSideEffect·handleIntent), 3피처 마이그레이션 [TEA-234] | core:common·feature 전반 | DPlay basecontract 이식 요청 |
 | 2026-07-01 | 백엔드 Firebase 전환 착수 — **Analytics만** 실배선: google-services 4.5.0 + firebase-bom 34.15.0(analytics 23.2.0), google-services.json(untangle-a5c8e/com.untangle.app) app 배치, core:analytics에 FirebaseAnalyticsHelper + 빌드타입 @Binds 분리(debug=Stub logcat, release=Firebase). 양 variant clean 빌드 green, firebase 피처 누설 없음(implementation 캡슐화). Google Sign-in/Auth/Firestore는 보류 | 카탈로그·root·app·core:analytics | Firebase Analytics 세팅 요청 |
+| 2026-07-01 | **core:data 제거** — 피처가 자기 `data/` 패키지에서 datasource(core:database/datastore/network)를 직접 접근하는 구조로 전환, 공유 Repository 계층 삭제(YAGNI). 계약 §1.6 반전(경유→직접), 매트릭스 core:data 열/행 제거·피처 행 database/datastore/network 허용(✓). settings include·core/data 디렉토리·3피처 build의 projects.core.data 제거(미사용 의존 미추가). core:database(Note Entity/DAO/DB)는 공유 persistence로 유지 [TEA-239] | 계약·settings·feature build·root | core:data 제거 요청 |
 
 **실행 방식:** 사용자 선호 — 모든 substantive 작업은 subagent(Agent 도구)로 위임하여 빠르고 효율적으로 진행. 메인 컨텍스트는 조율·종합에 집중.
