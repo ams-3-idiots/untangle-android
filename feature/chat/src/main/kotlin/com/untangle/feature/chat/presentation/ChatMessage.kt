@@ -8,7 +8,7 @@ package com.untangle.feature.chat.presentation
 internal enum class ChatFlow { None, Brain, Specify, Split, Organize }
 
 /**
- * One item in the chat transcript. The list is **derived** from [ChatState] (see
+ * One item in the chat transcript. The list is **derived** from [ChatContract.State] (see
  * [chatScript]); the screen renders each item with a matching composable. Rich flow
  * widgets ([BrainResult]/[SpecifySummary]/[Split]/[OrganizeSuggestion]) are markers
  * the screen expands into cards. Feature-local, `internal`.
@@ -55,10 +55,10 @@ internal val SPLIT_ANSWERS: List<String> = listOf("어디서 시작할지 모르
 
 /**
  * Pure reducer: builds the scripted transcript for the current [state]. Deterministic
- * (same state -> same list), so the derived `ChatState.messages` recomputes safely on
+ * (same state -> same list), so the derived `ChatContract.State.messages` recomputes safely on
  * every render. All copy is mock (DESIGN-SPEC §3).
  */
-internal fun chatScript(state: ChatState): List<ChatMessage> = buildList {
+internal fun chatScript(state: ChatContract.State): List<ChatMessage> = buildList {
     add(ChatMessage.Ai("무엇을 같이 해볼까요? 머릿속이 복잡하면 그냥 다 쏟아내도 돼요 😊"))
 
     when (state.currentFlow) {

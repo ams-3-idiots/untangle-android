@@ -5,8 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatScreen
-import com.untangle.feature.chat.presentation.ChatSideEffect
 import com.untangle.feature.chat.presentation.ChatViewModel
 
 /**
@@ -37,7 +37,7 @@ fun ChatSheet(
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                ChatSideEffect.Dismiss -> onDismiss()
+                ChatContract.SideEffect.Dismiss -> onDismiss()
             }
         }
     }

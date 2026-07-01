@@ -14,7 +14,7 @@ description: "Untangle의 vertical slice 피처 모듈(chat, todo 등)과 app �
 - 피처 내부는 **패키지**로 self-contained: `presentation/`·`domain/`·`data/`. (모듈로 쪼개지 않음). 주의: 피처 내부 `presentation/`은 화면계층 패키지이고, 공유 UI 모듈 `core:ui`와는 별개다.
 - **진입점 Route만 `public`. 나머지(Screen·ViewModel·UseCase·Repository)는 전부 `internal`.**
 - **피처는 다른 피처를 import하지 않는다.** 이동은 `core:navigation` NavKey를 backStack에 add.
-- 영속화·원격 접근은 `core:data` Repository로만. `core:database`/`core:datastore`/`core:network` 직접 의존 금지. (AI/네트워크도 core:data 뒤에 있음 — 피처는 자기 `data/`에서 core:data만 호출)
+- 영속화·원격 접근: **Repository 인터페이스는 피처 `domain/`, 구현체는 피처 `data/`**. 구현체를 domain 인터페이스에 바인딩하는 `@Binds` **`@Module`은 별도 `di/` 패키지**(core 모듈들과 일관, `data/` 아님). 구현체가 하위 datasource(local=`core:database` DAO / remote=`core:network` `UntangleNetworkDataSource` / prefs=`core:datastore` DataStore)를 **조합**한다. domain UseCase는 domain Repository 인터페이스에만 의존(구현을 모름). 공유 core Repository 계층 없음(계약 §1·§4·§4-B). [TEA-246]
 
 ## 피처 모듈 구조
 ```
@@ -23,28 +23,31 @@ feature/{name}/
 └── src/main/kotlin/com/untangle/feature/{name}/
     ├── {Name}Route.kt        # public 진입점(루트 패키지 유지 = SSOT). entry 헬퍼 + ViewModel 연결
     ├── presentation/
-    │   ├── {Name}Screen.kt     internal @Composable (state, onIntent 받음) — placeholder 본문
-    │   ├── {Name}ViewModel.kt  internal: BaseViewModel 상속, @HiltViewModel
-    │   ├── {Name}State.kt      internal: BaseContract.State 구현
-    │   ├── {Name}Intent.kt     internal: BaseContract.Intent 구현 (샘플 인텐트)
-    │   └── {Name}SideEffect.kt internal: BaseContract.SideEffect 구현 (예: Navigate(NavKey))
-    ├── domain/               internal: 피처 전용 UseCase (지금은 비움)
-    └── data/                 internal: 피처 전용 오케스트레이션 (필요 시 core:data 호출)
+    │   ├── {Name}Screen.kt     internal @Composable (state, onIntent 받음) — placeholder 본문. 화면 전용(비공유) 컴포저블은 별도 파일 대신 이 파일 안 Screen 아래에 private로 선언 [TEA-246]
+    │   ├── {Name}ViewModel.kt  internal: BaseViewModel<{Name}Contract.State, .Intent, .SideEffect> 상속, @HiltViewModel
+    │   └── {Name}Contract.kt   internal interface {Name}Contract — nested State(data class : BaseContract.State)·Intent(sealed : BaseContract.Intent)·SideEffect(sealed : BaseContract.SideEffect). 개별 State/Intent/SideEffect 파일 없음 [TEA-246]
+    ├── domain/               internal: Repository 인터페이스 + 피처 전용 UseCase(UseCase는 domain Repository 인터페이스에 의존; 지금은 비움)
+    ├── data/                 internal: Repository 구현체(+ ACL 매퍼) — 하위 datasource(core:database DAO / core:network / core:datastore) 조합. @Module은 여기 두지 않음
+    └── di/                   internal: Hilt @Module(@Binds로 data 구현체 → domain 인터페이스 바인딩, @Provides). core 모듈들과 일관 [TEA-246]
 ```
-`untangle.android.feature` convention이 core:ui/designsystem/common/model/navigation/analytics + hilt + nav3 + lifecycle-viewmodel-compose를 자동 주입하므로 build.gradle.kts는 얇다. `core:data`만 명시 추가(`implementation(projects.core.data)`).
+`untangle.android.feature` convention이 core:ui/designsystem/common/model/navigation/analytics + hilt + nav3 + lifecycle-viewmodel-compose를 자동 주입하므로 build.gradle.kts는 얇다. 데이터가 필요하면 `core:database`/`core:datastore`/`core:network`를 명시 추가한다(placeholder 단계엔 미선언).
 
 ## MVI ViewModel 골격 (placeholder)
 ```kotlin
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
-    // private val todoRepository: TodoRepository,   // core:data 공통 API — 스펙 확정 시 주입
-) : BaseViewModel<TodoState, TodoIntent, TodoSideEffect>(TodoState()) {
-    override fun handleIntent(intent: TodoIntent) { /* TODO: 제품 스펙 확정 시 */ }
+    // private val todoRepository: TodoRepository,   // domain Repository 인터페이스 — 스펙 확정 시 주입
+) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.SideEffect>(TodoContract.State()) {
+    override fun handleIntent(intent: TodoContract.Intent) { /* TODO: 제품 스펙 확정 시 */ }
 }
-// core:common 의 com.untangle.core.common.base.BaseContract.{State,Intent,SideEffect} 구현
-internal data class TodoState(val loading: Boolean = false) : BaseContract.State
-internal sealed interface TodoIntent : BaseContract.Intent
-internal sealed interface TodoSideEffect : BaseContract.SideEffect
+
+// TodoContract.kt — State/Intent/SideEffect를 단일 interface로 통합 (파일 1개, 개별 파일 없음)
+// core:common 의 com.untangle.core.common.base.BaseContract.{State,Intent,SideEffect} 를 nested 타입이 구현
+internal interface TodoContract {
+    data class State(val loading: Boolean = false) : BaseContract.State
+    sealed interface Intent : BaseContract.Intent
+    sealed interface SideEffect : BaseContract.SideEffect      // 예: data class Navigate(val key: NavKey) : SideEffect
+}
 ```
 - 일회성 효과(네비게이션 요청 등)는 `BaseContract.SideEffect`로 방출 → Screen에서 수집.
 - 상태는 `uiState: StateFlow`를 `collectAsStateWithLifecycle()`로 구독.

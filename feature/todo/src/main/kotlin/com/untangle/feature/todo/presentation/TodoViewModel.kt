@@ -17,18 +17,18 @@ import javax.inject.Inject
  * — no external MVI library.
  *
  * On init it subscribes to the priority-grouped todos (Room = SSOT) and reduces each
- * emission into [TodoState]. Writes (toggle / delete) go through use cases and surface
- * back via that same Flow (offline-first, unidirectional). Navigation to the AI chat is
- * a one-shot [TodoSideEffect.Navigate] carrying a neutral core:navigation [ChatRoute];
- * the app router turns that into the overlay sheet. Splitting passes the target todo's
- * title as [ChatRoute.itemId] so chat can show it as context.
+ * emission into [TodoContract.State]. Writes (toggle / delete) go through use cases and
+ * surface back via that same Flow (offline-first, unidirectional). Navigation to the AI
+ * chat is a one-shot [TodoContract.SideEffect.Navigate] carrying a neutral core:navigation
+ * [ChatRoute]; the app router turns that into the overlay sheet. Splitting passes the
+ * target todo's title as [ChatRoute.itemId] so chat can show it as context.
  */
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
     observeGroupedTodos: ObserveGroupedTodosUseCase,
     private val toggleTodo: ToggleTodoUseCase,
     private val deleteTodo: DeleteTodoUseCase,
-) : BaseViewModel<TodoState, TodoIntent, TodoSideEffect>(TodoState()) {
+) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.SideEffect>(TodoContract.State()) {
 
     init {
         observeGroupedTodos()
@@ -36,35 +36,35 @@ internal class TodoViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    override fun handleIntent(intent: TodoIntent) {
+    override fun handleIntent(intent: TodoContract.Intent) {
         when (intent) {
-            is TodoIntent.ToggleDone ->
+            is TodoContract.Intent.ToggleDone ->
                 viewModelScope.launch { toggleTodo(intent.todo.id, !intent.todo.done) }
 
-            is TodoIntent.LongPress ->
+            is TodoContract.Intent.LongPress ->
                 updateState { copy(sheetTarget = intent.todo) }
 
-            TodoIntent.CloseSheet ->
+            TodoContract.Intent.CloseSheet ->
                 updateState { copy(sheetTarget = null) }
 
-            TodoIntent.SheetSplit -> {
+            TodoContract.Intent.SheetSplit -> {
                 val target = currentState.sheetTarget
                 updateState { copy(sheetTarget = null) }
-                setSideEffect(TodoSideEffect.Navigate(ChatRoute(itemId = target?.title)))
+                setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = target?.title)))
             }
 
-            TodoIntent.SheetEdit ->
+            TodoContract.Intent.SheetEdit ->
                 // Edit flow is out of scope (TEA-246 renders Today only) — just close.
                 updateState { copy(sheetTarget = null) }
 
-            TodoIntent.SheetDelete -> {
+            TodoContract.Intent.SheetDelete -> {
                 val target = currentState.sheetTarget
                 updateState { copy(sheetTarget = null) }
                 target?.let { todo -> viewModelScope.launch { deleteTodo(todo.id) } }
             }
 
-            TodoIntent.OpenChatFab ->
-                setSideEffect(TodoSideEffect.Navigate(ChatRoute()))
+            TodoContract.Intent.OpenChatFab ->
+                setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
         }
     }
 }

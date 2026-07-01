@@ -1,13 +1,16 @@
-package com.untangle.feature.todo.data
+package com.untangle.feature.todo.domain
 
 import com.untangle.core.model.Todo
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Feature-scoped repository for the Today (오늘) slice. Composes the local datasource
- * (core:database `TodoDao` = offline-first SSOT) and performs the Entity<->domain ACL
- * mapping entirely inside this `data/` package — presentation/domain only ever see
- * pure [Todo] domain values, never `TodoEntity`.
+ * Feature-scoped repository abstraction for the Today (오늘) slice. Declared in `domain/`
+ * so use cases depend only on this interface; the offline-first implementation
+ * ([com.untangle.feature.todo.data.OfflineFirstTodoRepository]) lives in `data/` and is
+ * bound via `@Binds`. That implementation composes the local datasource (core:database
+ * `TodoDao` = offline-first SSOT) and performs the Entity<->domain ACL mapping entirely
+ * inside `data/` — presentation/domain only ever see pure [Todo] domain values, never
+ * `TodoEntity`.
  *
  * Reads are reactive [Flow] (Room re-emits on every write); writes are `suspend`.
  * Stays `internal` — the vertical slice never exposes its data layer.

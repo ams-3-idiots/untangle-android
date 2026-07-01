@@ -7,36 +7,36 @@ import javax.inject.Inject
 /**
  * Chat MVI ViewModel. Inherits the project's own [BaseViewModel] (core:common) — no
  * external MVI library, and no data layer: the conversation is a fixed mock script
- * (DESIGN-SPEC §3), so intents only reduce [ChatState] or emit the one-shot
- * [ChatSideEffect.Dismiss] that asks the app-owned sheet to close.
+ * (DESIGN-SPEC §3), so intents only reduce [ChatContract.State] or emit the one-shot
+ * [ChatContract.SideEffect.Dismiss] that asks the app-owned sheet to close.
  *
  * Chat is a navigation leaf (rendered inside an app-owned sheet): it never navigates
  * and never references another feature.
  */
 @HiltViewModel
 internal class ChatViewModel @Inject constructor() :
-    BaseViewModel<ChatState, ChatIntent, ChatSideEffect>(ChatState()) {
+    BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.SideEffect>(ChatContract.State()) {
 
-    override fun handleIntent(intent: ChatIntent) {
+    override fun handleIntent(intent: ChatContract.Intent) {
         when (intent) {
-            is ChatIntent.PickTask ->
+            is ChatContract.Intent.PickTask ->
                 updateState {
                     copy(currentFlow = intent.flow, splitAnswered = false, splitAnswer = null)
                 }
 
-            is ChatIntent.Send ->
+            is ChatContract.Intent.Send ->
                 // Mock: typing from the idle picker kicks off a brain dump; otherwise inert.
                 if (currentState.currentFlow == ChatFlow.None) {
                     updateState { copy(currentFlow = ChatFlow.Brain, userDump = intent.text) }
                 }
 
-            is ChatIntent.SplitAnswer ->
+            is ChatContract.Intent.SplitAnswer ->
                 updateState { copy(splitAnswered = true, splitAnswer = intent.answer) }
 
-            ChatIntent.Soften ->
+            ChatContract.Intent.Soften ->
                 updateState { copy(splitAnswered = false, splitAnswer = null) }
 
-            ChatIntent.Reset ->
+            ChatContract.Intent.Reset ->
                 updateState {
                     copy(
                         currentFlow = ChatFlow.None,
@@ -46,10 +46,10 @@ internal class ChatViewModel @Inject constructor() :
                     )
                 }
 
-            ChatIntent.ApplySplit,
-            ChatIntent.Apply,
-            ChatIntent.Close ->
-                setSideEffect(ChatSideEffect.Dismiss)
+            ChatContract.Intent.ApplySplit,
+            ChatContract.Intent.Apply,
+            ChatContract.Intent.Close ->
+                setSideEffect(ChatContract.SideEffect.Dismiss)
         }
     }
 }

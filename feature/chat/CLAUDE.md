@@ -9,7 +9,7 @@
 
 ## 여기 두는 것
 - `ChatSheet.kt` — **유일한 public** 진입점. 시트 state는 app이 소유, chat은 content만 제공.
-- `presentation/` — `ChatScreen`·`ChatViewModel`·`ChatState/Intent/SideEffect`(`Dismiss` 일회성 효과).
+- `presentation/` — `ChatScreen`·`ChatViewModel`·`ChatContract`. State/Intent/SideEffect는 **`ChatContract` 하나**로 통합(`ChatContract.State`/`.Intent`/`.SideEffect`, `Dismiss` 일회성 효과). 화면 전용 컴포저블(챗 버블·플로우 카드 등)은 `ChatScreen.kt` 내부 `private` 선언(공유 아톰은 core:designsystem). 대화 transcript 모델/리듀서(`ChatMessage`·`chatScript`)는 컴포저블이 아니라 별도 `ChatMessage.kt` 유지. chat은 mock이라 실 Repository 없음(data는 placeholder).
 - `domain/` — 대화 화면 전용 UseCase(`ChatUseCase` placeholder).
 - `data/` — **Repository**가 하위 datasource들(core:network NetworkDataSource=remote, core:database DAO=local, core:datastore DataStore=prefs)을 조합 + DTO/Entity↔domain 매핑(`ChatRepository` placeholder).
 
@@ -27,7 +27,7 @@
 - `itemId: String?` = 어떤 항목에 대한 대화인지(null = 새 대화). app이 `ChatRoute.itemId`에서 전달.
 
 ## 내부 패키지 (vertical slice — 모듈 아님, 패키지)
-- `presentation/` — Screen · ViewModel · State · Intent · SideEffect (MVI, core:common Base 기반). **진입점 Sheet만 public, 나머지 전부 internal.**
+- `presentation/` — Screen · ViewModel · **Contract**(MVI, core:common Base 기반). State/Intent/SideEffect는 `ChatContract` 한 파일로 통합. 화면 전용 컴포저블은 Screen 파일 내부 `private` 선언(공유는 core:designsystem/ui). 실 Repository=domain·구현=data(@Binds) 규칙은 실 데이터가 생길 때 적용 — 현재 chat은 mock이라 해당 없음. **진입점 Sheet만 public, 나머지 전부 internal.**
 - `domain/` — 이 화면 전용 규칙·조합 UseCase. 여러 core repository를 "대화 화면 목적"으로 조합. UI 없이 테스트 가능.
 - `data/` — **Repository**가 하위 datasource들(core:network NetworkDataSource=remote, core:database DAO=local·SSOT, core:datastore DataStore=prefs)을 **조합**. offline-first(Room=SSOT)·DTO/Entity↔domain 매핑·sync를 Repository가 담당하고, `domain`(UseCase)이 이 Repository에 의존. AI/원격 오케스트레이션도 여기서 수행하고 **DTO↔domain·Entity↔domain 매핑(ACL)을 여기서** 끝낸다. ⛔ DTO/Entity를 presentation/domain으로 누설 금지.
 

@@ -56,8 +56,8 @@ import java.util.Locale
  */
 @Composable
 internal fun TodoScreen(
-    state: TodoState,
-    onIntent: (TodoIntent) -> Unit,
+    state: TodoContract.State,
+    onIntent: (TodoContract.Intent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
@@ -97,8 +97,8 @@ internal fun TodoScreen(
                         items(items = todos, key = { it.id }) { todo ->
                             TodoRow(
                                 todo = todo,
-                                onToggle = { onIntent(TodoIntent.ToggleDone(todo)) },
-                                onLongPress = { onIntent(TodoIntent.LongPress(todo)) },
+                                onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
+                                onLongPress = { onIntent(TodoContract.Intent.LongPress(todo)) },
                                 modifier = Modifier.padding(bottom = 9.dp),
                             )
                         }
@@ -109,7 +109,7 @@ internal fun TodoScreen(
         }
 
         UntangleFab(
-            onClick = { onIntent(TodoIntent.OpenChatFab) },
+            onClick = { onIntent(TodoContract.Intent.OpenChatFab) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
@@ -195,12 +195,12 @@ private fun TodoRow(
 @Composable
 private fun TodoOptionsSheet(
     target: Todo,
-    onIntent: (TodoIntent) -> Unit,
+    onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val typography = UntangleTheme.typography
 
-    UntangleBottomSheet(onDismissRequest = { onIntent(TodoIntent.CloseSheet) }) {
+    UntangleBottomSheet(onDismissRequest = { onIntent(TodoContract.Intent.CloseSheet) }) {
         Text(
             text = target.title,
             style = typography.titleLarge,
@@ -219,21 +219,21 @@ private fun TodoOptionsSheet(
             label = "할 일 쪼개기",
             iconTint = colors.lavender,
             textColor = colors.lavenderInk,
-            onClick = { onIntent(TodoIntent.SheetSplit) },
+            onClick = { onIntent(TodoContract.Intent.SheetSplit) },
         )
         SheetOption(
             icon = Icons.Filled.Edit,
             label = "할 일 수정",
             iconTint = colors.ink,
             textColor = colors.ink,
-            onClick = { onIntent(TodoIntent.SheetEdit) },
+            onClick = { onIntent(TodoContract.Intent.SheetEdit) },
         )
         SheetOption(
             icon = Icons.Outlined.DeleteOutline,
             label = "할 일 삭제",
             iconTint = colors.danger,
             textColor = colors.danger,
-            onClick = { onIntent(TodoIntent.SheetDelete) },
+            onClick = { onIntent(TodoContract.Intent.SheetDelete) },
         )
     }
 }

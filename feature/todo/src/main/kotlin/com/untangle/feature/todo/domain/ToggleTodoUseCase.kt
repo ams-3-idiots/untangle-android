@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.domain
 
-import com.untangle.feature.todo.data.TodoRepository
 import javax.inject.Inject
 
 /**

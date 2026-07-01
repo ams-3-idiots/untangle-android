@@ -9,9 +9,10 @@
 
 ## 여기 두는 것
 - `TodoRoute.kt` / `todoEntry` — **유일한 public** 진입점 + Nav3 entry helper.
-- `presentation/` — `TodoScreen`·`TodoViewModel`·`TodoState/Intent/SideEffect`. Intent는 `OpenChatClicked` → `SideEffect.Navigate(NavKey)` 방출.
-- `domain/` — 할일 화면 전용 UseCase(`TodoUseCase` placeholder).
-- `data/` — **Repository**가 하위 datasource들(core:database DAO=local, core:network NetworkDataSource=remote, core:datastore DataStore=prefs)을 조합 + Entity/DTO↔domain 매핑(`TodoRepository` placeholder).
+- `presentation/` — `TodoScreen`·`TodoViewModel`·`TodoContract`. State/Intent/SideEffect는 **`TodoContract` 하나**로 통합(`TodoContract.State`/`.Intent`/`.SideEffect`). Intent는 예: `SheetSplit`·`OpenChatFab` → `TodoContract.SideEffect.Navigate(NavKey)` 방출. 화면 전용 컴포저블(`TodoRow`·옵션시트)은 `TodoScreen.kt` 내부 `private` 선언(공유 아톰은 core:designsystem).
+- `domain/` — 할일 화면 전용 UseCase + **Repository 인터페이스**(`TodoRepository`가 여기 산다). UseCase는 이 인터페이스에만 의존.
+- `data/` — Repository **구현**(`OfflineFirstTodoRepository`)이 하위 datasource들(core:database DAO=local, core:network NetworkDataSource=remote, core:datastore DataStore=prefs)을 조합 + Entity/DTO↔domain 매핑. **구현·매핑만** — Hilt `@Module`은 여기 두지 않는다.
+- `di/` — Hilt `@Module`. `TodoDataModule`(package `...feature.todo.di`)의 `@Binds`가 `OfflineFirstTodoRepository`(data) → `TodoRepository`(domain)를 바인딩(core 모듈들이 `di/`를 쓰는 것과 일관, [TEA-246]).
 
 ## 여기 두지 않는 것
 - 다른 피처 import 금지 — `ChatRoute`는 `core:navigation`의 **NavKey**로만 참조(피처 클래스 아님). 이동 방식(오버레이 시트)은 app 라우터가 결정.
@@ -27,9 +28,10 @@
 - start destination이므로 앱 첫 화면. 여기서 방출한 `ChatRoute`는 app이 시트로 처리.
 
 ## 내부 패키지 (vertical slice — 모듈 아님, 패키지)
-- `presentation/` — Screen · ViewModel · State · Intent · SideEffect (MVI, core:common Base 기반). **진입점 Route만 public, 나머지 전부 internal.**
-- `domain/` — 이 화면 전용 규칙·조합 UseCase. 여러 core repository를 "할일 화면 목적"으로 조합. UI 없이 테스트 가능.
-- `data/` — **Repository**가 하위 datasource들(core:database DAO=local·Room·SSOT, core:network NetworkDataSource=remote, core:datastore DataStore=prefs)을 **조합**. offline-first(Room=SSOT)·Entity/DTO↔domain 매핑·sync를 Repository가 담당하고, `domain`(UseCase)이 이 Repository에 의존. **ACL(Entity↔domain, DTO↔domain) 매핑을 여기서** 수행. ⛔ Entity/DTO를 presentation/domain으로 누설 금지.
+- `presentation/` — Screen · ViewModel · **Contract**(MVI, core:common Base 기반). State/Intent/SideEffect는 `TodoContract` 한 파일로 통합. 화면 전용 컴포저블은 Screen 파일 내부 `private` 선언(공유 stateful/atom은 core:ui / core:designsystem). **진입점 Route만 public, 나머지 전부 internal.**
+- `domain/` — 이 화면 전용 규칙·조합 UseCase + **Repository 인터페이스**(`TodoRepository`). UseCase는 이 인터페이스에만 의존(구현은 모름). UI 없이 테스트 가능.
+- `data/` — Repository **구현**(`OfflineFirstTodoRepository`)이 하위 datasource들(core:database DAO=local·Room·SSOT, core:network NetworkDataSource=remote, core:datastore DataStore=prefs)을 **조합**. offline-first(Room=SSOT)·Entity/DTO↔domain 매핑·sync를 구현이 담당. **ACL(Entity↔domain, DTO↔domain) 매핑을 여기서** 수행. **구현·매핑만 — Hilt `@Module`(`@Binds`)은 `di/`에 둔다.** ⛔ Entity/DTO를 presentation/domain으로 누설 금지.
+- `di/` — Hilt `@Module`(`TodoDataModule`, package `...feature.todo.di`). `@Binds`로 `OfflineFirstTodoRepository`(data) → `TodoRepository`(domain) 바인딩. core 모듈들이 이미 `di/`를 쓰는 것과 일관 [TEA-246].
 
 ## 데이터 흐름 (write path)
 Intent → `TodoViewModel.handleIntent` → UseCase(규칙) → **Repository(피처 data, 하위 datasource 조합) → core:database DAO(SSOT) + core:network(+ Entity/DTO↔domain 매핑)** → Room(SSOT).
