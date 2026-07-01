@@ -9,19 +9,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.metrics.performance.JankStats
-import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.navigation.ChatRoute
-import com.untangle.core.navigation.TodoRoute
+import com.untangle.core.navigation.Navigator
+import com.untangle.core.navigation.rememberNavigator
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.inbox.inboxEntry
 import com.untangle.feature.todo.todoEntry
@@ -64,48 +58,36 @@ class MainActivity : ComponentActivity() {
 
 /**
  * Single integration point for the whole app. **One-tab navigation** — no bottom bar,
- * no multiple back stacks. The app owns the Nav3 back stack (home = [TodoRoute];
- * destinations = Todo / Inbox) and aggregates each feature's entry-provider helper.
+ * no multiple back stacks. All navigation state and verbs live in core:navigation's
+ * [Navigator] (obtained via [rememberNavigator]); the app shell only *renders* what the
+ * navigator exposes — a [NavDisplay] over the shared back stack (home = Todo,
+ * destinations = Todo / Inbox) plus a [ModalBottomSheet] for the Chat overlay.
  *
- * The unified `onNavigate: (NavKey) -> Unit` callback is hoisted to every feature; the
- * **app router** is the only place that knows ChatRoute is an overlay rather than a
- * destination: a [ChatRoute] opens an app-owned [ModalBottomSheet] (feature:chat
- * supplies the sheet *content* via [ChatSheet], not a NavDisplay entry), while every
- * other key is pushed onto the back stack. Features stay isolated and only emit
- * neutral core:navigation [NavKey]s.
+ * Each feature receives the neutral `navigator::navigate` callback and emits only
+ * core:navigation `NavKey`s. The [Navigator] is the single place that knows Chat is an
+ * overlay rather than a back-stack destination (feature:chat supplies the sheet
+ * *content* via [ChatSheet], not a NavDisplay entry). Features stay isolated and never
+ * reference each other.
+ * TODO 네트워크 모니터 통해서 사용자 오프라인 온라인 체크하기 -> AI 기능
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UntangleApp() {
-    val backStack = rememberNavBackStack(TodoRoute)
-
-    var showChat by rememberSaveable { mutableStateOf(false) }
-    var chatItemId by rememberSaveable { mutableStateOf<String?>(null) }
-
-    val onNavigate: (NavKey) -> Unit = { key ->
-        when (key) {
-            is ChatRoute -> {
-                chatItemId = key.itemId
-                showChat = true
-            }
-
-            else -> backStack.add(key)
-        }
-    }
+    val navigator = rememberNavigator()
 
     NavDisplay(
-        backStack = backStack,
+        backStack = navigator.state.backStack,
         entryProvider = entryProvider {
-            todoEntry(onNavigate = onNavigate)
-            inboxEntry(onNavigate = onNavigate)
+            todoEntry(onNavigate = navigator::navigate)
+            inboxEntry(onNavigate = navigator::navigate)
         },
     )
 
-    if (showChat) {
-        ModalBottomSheet(onDismissRequest = { showChat = false }) {
+    if (navigator.state.isChatVisible) {
+        ModalBottomSheet(onDismissRequest = navigator::dismissChat) {
             ChatSheet(
-                itemId = chatItemId,
-                onDismiss = { showChat = false },
+                itemId = navigator.state.chatItemId,
+                onDismiss = navigator::dismissChat,
             )
         }
     }
