@@ -31,4 +31,4 @@
 
 ## 관련 모듈
 - `:core:model` — 유일한 내부 의존.
-- `:feature:inbox/chat/todo` — BaseViewModel/BaseContract를 상속·구현하는 소비자.
+- `:feature:todo/chat` — BaseViewModel/BaseContract를 상속·구현하는 소비자.

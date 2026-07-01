@@ -19,7 +19,7 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 | network-engineer | network-engineer | opus | core:network(Retrofit3·서버리스·ACL·NetworkDataSource) | core-module-scaffold, module-dependency-contract | `core-network-api.md` |
 | analytics-engineer | analytics-engineer | opus | core:analytics(logEvent·이벤트·Stub/실구현) + core:ui analytics 확장 | core-module-scaffold, module-dependency-contract | `core-analytics-api.md` |
 | jankstats-engineer | jankstats-engineer | opus | jank/프레임 성능(:app JankStatsModule + core:ui jank 확장) | module-dependency-contract | `jankstats-setup.md` |
-| feature-engineer | feature-engineer | opus | inbox·chat·todo + app 조립 | feature-module-scaffold, module-dependency-contract | `feature-nav.md` |
+| feature-engineer | feature-engineer | opus | chat·todo + app 조립 | feature-module-scaffold, module-dependency-contract | `feature-nav.md` |
 | integration-qa | general-purpose | opus | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract | `qa/qa-report-*.md` |
 
 > 모든 Agent/TeamCreate 호출에 `model: "opus"`를 명시한다. 각 팀원은 자신의 `.claude/agents/{name}.md` 정의로 스폰된다.
@@ -50,7 +50,7 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
      { name: "network-engineer",         agent_type: "network-engineer",         model: "opus", prompt: "core:network(Retrofit3·OkHttp·serialization, NIA식 공개 NetworkDataSource + private Retrofit Api) 구현. core:model 후 시작. 인터페이스/DTO 계약을 contracts에 기록 후 core-data-engineer에 공유." },
      { name: "analytics-engineer",       agent_type: "analytics-engineer",       model: "opus", prompt: "core:analytics(단일 logEvent + Stub/실구현 @Binds) + core:ui의 analytics 확장 구현. core:ui 셸 후 시작. core:ui→core:analytics 매트릭스 추가를 gradle-architect에 요청." },
      { name: "jankstats-engineer",       agent_type: "jankstats-engineer",       model: "opus", prompt: "JankStats 성능 모니터링(:app JankStatsModule + core:ui jank 확장) 구현. core:ui·app 셸 후 시작. MainActivity 편집은 feature-engineer와 조율." },
-     { name: "feature-engineer",         agent_type: "feature-engineer",         model: "opus", prompt: "vertical slice 피처(inbox·chat·todo) 구조 + app 조립. core 계약 준비 후 시작. 3개 피처는 독립 병렬. 동작은 미확정이므로 placeholder 골격만." },
+     { name: "feature-engineer",         agent_type: "feature-engineer",         model: "opus", prompt: "vertical slice 피처(chat·todo) 구조 + app 조립. core 계약 준비 후 시작. 2개 피처는 독립 병렬. 동작은 미확정이므로 placeholder 골격만." },
      { name: "integration-qa",           agent_type: "general-purpose",          model: "opus", prompt: "module-integration-qa 스킬로 각 tier 직후 점진 검증. 위반은 책임 엔지니어에게 SendMessage. 양쪽 동시 읽기 원칙." }
    ])
    ```
@@ -64,14 +64,14 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
      { title: "T3 데이터 계층",          assignee: "core-data-engineer",       depends_on: ["T1 core:model","T3n core:network"] },
      { title: "T3a core:analytics(+ui확장)", assignee: "analytics-engineer",   depends_on: ["T2 core 토대 나머지"] },
      { title: "QA tier-core",           assignee: "integration-qa",           depends_on: ["T2 core 토대 나머지","T3 데이터 계층","T3n core:network","T3a core:analytics(+ui확장)"] },
-     { title: "T4 피처 inbox/chat/todo", assignee: "feature-engineer",       depends_on: ["T3 데이터 계층","T2 core 토대 나머지"] },
-     { title: "QA tier-feature",        assignee: "integration-qa",           depends_on: ["T4 피처 inbox/chat/todo"] },
-     { title: "T5 app 조립",            assignee: "feature-engineer",         depends_on: ["T4 피처 inbox/chat/todo"] },
+     { title: "T4 피처 chat/todo", assignee: "feature-engineer",       depends_on: ["T3 데이터 계층","T2 core 토대 나머지"] },
+     { title: "QA tier-feature",        assignee: "integration-qa",           depends_on: ["T4 피처 chat/todo"] },
+     { title: "T5 app 조립",            assignee: "feature-engineer",         depends_on: ["T4 피처 chat/todo"] },
      { title: "T6 JankStats 성능 모니터링", assignee: "jankstats-engineer",     depends_on: ["T5 app 조립","T2 core 토대 나머지"] },
      { title: "QA tier-app(전체빌드)",   assignee: "integration-qa",           depends_on: ["T5 app 조립","T6 JankStats 성능 모니터링"] }
    ])
    ```
-   > `core:model`이 데이터 계층의 선행이므로 분리. core 토대 나머지와 데이터 계층은 model 이후 **병렬**. 피처 3개는 서로 독립이라 feature-engineer가 병렬 진행. QA는 tier마다 삽입(누적 방지).
+   > `core:model`이 데이터 계층의 선행이므로 분리. core 토대 나머지와 데이터 계층은 model 이후 **병렬**. 피처 2개는 서로 독립이라 feature-engineer가 병렬 진행. QA는 tier마다 삽입(누적 방지).
 
 ### Phase 3: tier별 실행 (팀원 자체 조율)
 **실행 방식:** 팀원들이 공유 작업 목록에서 작업을 claim하고 의존성을 존중하며 진행. 리더는 모니터링.
@@ -80,7 +80,7 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 ```
 T0(gradle) ─→ T1(model) ─┬─→ T2(core 토대 나머지) ─┐
                           └─→ T3(데이터 계층) ───────┴─→ QA(core)
-                                                          └─→ T4(피처 ×3 병렬) ─→ QA(feature) ─→ T5(app) ─→ QA(app/전체빌드)
+                                                          └─→ T4(피처 ×2 병렬) ─→ QA(feature) ─→ T5(app) ─→ QA(app/전체빌드)
 ```
 
 **팀 통신 규칙:**
@@ -99,7 +99,7 @@ T0(gradle) ─→ T1(model) ─┬─→ T2(core 토대 나머지) ─┐
 | network-engineer | `core/network/`, `_workspace/contracts/core-network-api.md` |
 | analytics-engineer | `core/analytics/`, `core/ui/**/AnalyticsExtensions.kt`, `_workspace/contracts/core-analytics-api.md` |
 | jankstats-engineer | `app/**/JankStatsModule.kt`, `core/ui/**/JankStatsExtensions.kt`, `MainActivity`(jank 훅), `_workspace/contracts/jankstats-setup.md` |
-| feature-engineer | `feature/{inbox,chat,todo}/`, `app/`, `_workspace/contracts/feature-nav.md` |
+| feature-engineer | `feature/{chat,todo}/`, `app/`, `_workspace/contracts/feature-nav.md` |
 | integration-qa | `_workspace/qa/qa-report-{tier}.md` |
 
 **리더 모니터링:** 팀원 유휴 알림 수신, 막힌 팀원에 SendMessage 개입/재할당, TaskGet으로 진행률 확인.

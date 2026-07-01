@@ -15,7 +15,6 @@
         <!-- ===== Nodes ===== -->
         <mxCell id="app" value=":app" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1" vertex="1" parent="1"><mxGeometry x="560" y="40" width="180" height="40" as="geometry"/></mxCell>
 
-        <mxCell id="f_inbox" value="feature:inbox&#10;(data/ = Repository)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366" vertex="1" parent="1"><mxGeometry x="340" y="150" width="160" height="50" as="geometry"/></mxCell>
         <mxCell id="f_chat" value="feature:chat&#10;(data/ = Repository)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366" vertex="1" parent="1"><mxGeometry x="570" y="150" width="160" height="50" as="geometry"/></mxCell>
         <mxCell id="f_todo" value="feature:todo&#10;(data/ = Repository)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366" vertex="1" parent="1"><mxGeometry x="800" y="150" width="160" height="50" as="geometry"/></mxCell>
 
@@ -34,7 +33,6 @@
         <mxCell id="c_model" value="core:model" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1" vertex="1" parent="1"><mxGeometry x="490" y="700" width="160" height="40" as="geometry"/></mxCell>
 
         <!-- ===== Edges: app (solid) ===== -->
-        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#6c8ebf" edge="1" parent="1" source="app" target="f_inbox"><mxGeometry relative="1" as="geometry"/></mxCell>
         <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#6c8ebf" edge="1" parent="1" source="app" target="f_chat"><mxGeometry relative="1" as="geometry"/></mxCell>
         <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#6c8ebf" edge="1" parent="1" source="app" target="f_todo"><mxGeometry relative="1" as="geometry"/></mxCell>
         <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#6c8ebf;exitX=0;exitY=1" edge="1" parent="1" source="app" target="c_ui"><mxGeometry relative="1" as="geometry"/></mxCell>
@@ -42,9 +40,6 @@
         <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#6c8ebf" edge="1" parent="1" source="app" target="c_designsystem"><mxGeometry relative="1" as="geometry"/></mxCell>
 
         <!-- ===== Edges: feature data/ Repository가 datasource 조합 (계약 허용, 미배선 → dashed) ===== -->
-        <mxCell id="r1" value="data/ Repo" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;strokeColor=#b85450;fontColor=#b85450;fontSize=10" edge="1" parent="1" source="f_inbox" target="c_db"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="r2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;strokeColor=#b85450" edge="1" parent="1" source="f_inbox" target="c_datastore"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="r3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;strokeColor=#b85450" edge="1" parent="1" source="f_inbox" target="c_net"><mxGeometry relative="1" as="geometry"/></mxCell>
         <mxCell id="r4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;strokeColor=#b85450" edge="1" parent="1" source="f_chat" target="c_db"><mxGeometry relative="1" as="geometry"/></mxCell>
         <mxCell id="r5" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;strokeColor=#b85450" edge="1" parent="1" source="f_chat" target="c_datastore"><mxGeometry relative="1" as="geometry"/></mxCell>
         <mxCell id="r6" value="AI/remote" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;dashed=1;strokeColor=#b85450;fontColor=#b85450;fontSize=10" edge="1" parent="1" source="f_chat" target="c_net"><mxGeometry relative="1" as="geometry"/></mxCell>

@@ -18,9 +18,9 @@ import kotlinx.coroutines.launch
  *
  * ```
  * @HiltViewModel
- * class InboxViewModel @Inject constructor(...) :
- *     BaseViewModel<InboxState, InboxIntent, InboxSideEffect>(InboxState()) {
- *     override fun handleIntent(intent: InboxIntent) = when (intent) { ... }
+ * class TodoViewModel @Inject constructor(...) :
+ *     BaseViewModel<TodoState, TodoIntent, TodoSideEffect>(TodoState()) {
+ *     override fun handleIntent(intent: TodoIntent) = when (intent) { ... }
  * }
  * ```
  *

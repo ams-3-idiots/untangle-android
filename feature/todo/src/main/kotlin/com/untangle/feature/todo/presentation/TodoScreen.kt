@@ -13,9 +13,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Stateless todo (home) screen. Renders purely from [state] and forwards user input
- * via [onIntent]. The two placeholder buttons demo the one-tab router: "보관함"
- * pushes [com.untangle.core.navigation.InboxRoute] onto the back stack, "AI 채팅"
- * opens the app-owned chat overlay sheet. Stays `internal` (vertical slice).
+ * via [onIntent]. The placeholder button demos the one-tab router: "AI 채팅" opens the
+ * app-owned chat overlay sheet. Stays `internal` (vertical slice).
  */
 @Composable
 internal fun TodoScreen(
@@ -31,9 +30,6 @@ internal fun TodoScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
         Text(text = if (state.isLoading) "할일…" else "할일")
-        Button(onClick = { onIntent(TodoIntent.OpenInboxClicked) }) {
-            Text(text = "보관함")
-        }
         Button(onClick = { onIntent(TodoIntent.OpenChatClicked) }) {
             Text(text = "AI 채팅")
         }

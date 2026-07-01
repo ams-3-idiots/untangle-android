@@ -91,7 +91,7 @@ include(":app")
 include(":core:model", ":core:common", ":core:designsystem", ":core:ui")
 include(":core:navigation", ":core:analytics")
 include(":core:datastore", ":core:database", ":core:network", ":core:data")
-include(":feature:inbox", ":feature:chat", ":feature:todo")
+include(":feature:chat", ":feature:todo")
 ```
 (실제로는 각 모듈 디렉토리에 최소 `build.gradle.kts`가 있어야 sync 통과 — 엔지니어가 채우기 전이라면 빈 모듈이 sync를 깨지 않도록 등록 시점을 조율하거나, 각 모듈 stub `build.gradle.kts`를 먼저 깔아준다.)
 

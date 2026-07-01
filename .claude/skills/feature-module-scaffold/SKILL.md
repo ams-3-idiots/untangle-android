@@ -1,6 +1,6 @@
 ---
 name: feature-module-scaffold
-description: "Untangle의 vertical slice 피처 모듈(inbox, chat, todo 등)과 app 조립을 스캐폴딩하는 절차. ui/domain/data 패키지 self-contained 구조, internal 가시성(Route만 public), Nav3 NavEntry 등록, core:common MVI ViewModel, Hilt 주입, app의 NavDisplay 조립을 담는다. 피처 모듈/화면/ViewModel을 만들거나 네비게이션을 배선할 때 사용."
+description: "Untangle의 vertical slice 피처 모듈(chat, todo 등)과 app 조립을 스캐폴딩하는 절차. ui/domain/data 패키지 self-contained 구조, internal 가시성(Route만 public), Nav3 NavEntry 등록, core:common MVI ViewModel, Hilt 주입, app의 NavDisplay 조립을 담는다. 피처 모듈/화면/ViewModel을 만들거나 네비게이션을 배선할 때 사용."
 ---
 
 # Feature Module Scaffold — Vertical Slice 피처 구조 절차
@@ -36,15 +36,15 @@ feature/{name}/
 ## MVI ViewModel 골격 (placeholder)
 ```kotlin
 @HiltViewModel
-internal class InboxViewModel @Inject constructor(
-    // private val itemRepository: ItemRepository,   // core:data 공통 API — 스펙 확정 시 주입
-) : BaseViewModel<InboxState, InboxIntent, InboxSideEffect>(InboxState()) {
-    override fun handleIntent(intent: InboxIntent) { /* TODO: 제품 스펙 확정 시 */ }
+internal class TodoViewModel @Inject constructor(
+    // private val todoRepository: TodoRepository,   // core:data 공통 API — 스펙 확정 시 주입
+) : BaseViewModel<TodoState, TodoIntent, TodoSideEffect>(TodoState()) {
+    override fun handleIntent(intent: TodoIntent) { /* TODO: 제품 스펙 확정 시 */ }
 }
 // core:common 의 com.untangle.core.common.base.BaseContract.{State,Intent,SideEffect} 구현
-internal data class InboxState(val loading: Boolean = false) : BaseContract.State
-internal sealed interface InboxIntent : BaseContract.Intent
-internal sealed interface InboxSideEffect : BaseContract.SideEffect
+internal data class TodoState(val loading: Boolean = false) : BaseContract.State
+internal sealed interface TodoIntent : BaseContract.Intent
+internal sealed interface TodoSideEffect : BaseContract.SideEffect
 ```
 - 일회성 효과(네비게이션 요청 등)는 `BaseContract.SideEffect`로 방출 → Screen에서 수집.
 - 상태는 `uiState: StateFlow`를 `collectAsStateWithLifecycle()`로 구독.
@@ -52,26 +52,27 @@ internal sealed interface InboxSideEffect : BaseContract.SideEffect
 ## Nav3 진입점 (Route) 패턴
 각 피처는 자신의 `NavEntry`를 제공하고, app이 모은다:
 ```kotlin
-// InboxRoute.kt (public). Nav3 1.1.3: 수신 타입은 EntryProviderScope<NavKey>
+// TodoRoute.kt (public). Nav3 1.1.3: 수신 타입은 EntryProviderScope<NavKey>
 // (EntryProviderBuilder 아님). entry<T>는 EntryProviderScope의 inline reified 멤버라 별도 import 불필요.
-fun EntryProviderScope<NavKey>.inboxEntry(onNavigate: (NavKey) -> Unit) {
-    entry<InboxRoute> {
-        val vm: InboxViewModel = hiltViewModel()
+fun EntryProviderScope<NavKey>.todoEntry(onNavigate: (NavKey) -> Unit) {
+    entry<TodoRoute> {
+        val vm: TodoViewModel = hiltViewModel()
         val state by vm.uiState.collectAsStateWithLifecycle()
-        InboxScreen(state = state, onIntent = vm::handleIntent)
+        TodoScreen(state = state, onIntent = vm::handleIntent)
         // 다른 피처로 이동: onNavigate(ChatRoute(...)) — NavKey만 사용
     }
 }
 ```
-- 피처는 `core:navigation`의 NavKey(`InboxRoute`, `ChatRoute`, `TodoRoute`)만 안다. 대상 피처를 import하지 않는다.
+- 피처는 `core:navigation`의 NavKey(`ChatRoute`, `TodoRoute`)만 안다. 대상 피처를 import하지 않는다.
 - NavKey 클래스는 `core:navigation` 소유(중립 지대)이므로 다른 피처의 키를 참조해도 피처 간 의존이 아니다.
 
 ## 피처별 (지금은 구조만)
 | 모듈 | 진입점 | 비고 |
 |---|---|---|
-| feature:inbox | `InboxRoute` | 동작 미확정 — placeholder 화면 |
-| feature:chat | `ChatRoute` | 동작 미확정. 원격/AI는 core:data 경유(network 직접 의존 금지) |
-| feature:todo | `TodoRoute` | 동작 미확정 — placeholder 화면 |
+| feature:todo | `TodoRoute` | 동작 미확정 — placeholder 화면. start destination(백스택 홈) |
+| feature:chat | `ChatRoute` | 동작 미확정. 원격/AI는 core:data 경유(network 직접 의존 금지). app이 오버레이 시트로 렌더 |
+
+> **[TEA-245] feature:inbox 제거됨.** 현재 피처는 chat·todo 2개다.
 
 > 화면 본문·도메인 로직·Repository 호출은 제품 스펙이 확정되면 채운다. 지금은 빈 골격이 컴파일되고 네비게이션으로 서로 오갈 수 있으면 충분하다.
 
@@ -79,14 +80,13 @@ fun EntryProviderScope<NavKey>.inboxEntry(onNavigate: (NavKey) -> Unit) {
 - `untangle.android.application.compose` + hilt. `@HiltAndroidApp Application`, `MainActivity`(`@AndroidEntryPoint`).
 - Nav3 `NavDisplay`로 백스택(state) 소유 + 모든 피처 entry 통합:
   ```kotlin
-  val backStack = rememberNavBackStack(InboxRoute)
+  val backStack = rememberNavBackStack(TodoRoute)   // start destination
   NavDisplay(backStack = backStack, entryProvider = entryProvider {
-      inboxEntry(onNavigate = { backStack.add(it) })
-      chatEntry(onNavigate = { backStack.add(it) })
       todoEntry(onNavigate = { backStack.add(it) })
   })
+  // ChatRoute는 백스택 entry가 아니라 app 소유 ModalBottomSheet(ChatSheet)로 렌더.
   ```
-- app은 `feature:inbox/chat/todo` + `core:navigation/designsystem/ui/common/model/analytics/data`만 의존(§contract).
+- app은 `feature:chat/todo` + `core:navigation/designsystem/ui/common/model/analytics/data`만 의존(§contract).
 
 ## 마치고
 - NavKey 정의/소비 현황과 entryProvider 조립을 `_workspace/contracts/feature-nav.md`에 기록.
