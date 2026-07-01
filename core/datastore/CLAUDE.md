@@ -1,0 +1,31 @@
+# :core:datastore — Preference DataStore (설정/토글 영속화)
+
+> 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
+
+## 역할
+- Preference DataStore로 **사용자 설정·토글·플래그** 같은 key-value 영속화를 담당한다.
+- Room(엔티티 데이터)과 별개의 영속화 축. 읽기는 `Flow`로 반응형 노출, 쓰기는 `suspend`(edit)로 예정.
+- **현재 상태:** 배선 전. `DatastorePlaceholder`(internal object) 스텁만 존재 — 실제 DataStore/키/`@Provides`는 이후 티켓에서 채운다.
+
+## 여기 두는 것
+- Preference DataStore 인스턴스 배선(Hilt `@Provides`) — 이 모듈이 제공하는 **prefs datasource**. `Flow` 노출 API, 저장 키 정의.
+- (예정) 설정 읽기/쓰기 메서드. 키 구체는 미확정 → 필요할 때 합의 후 추가.
+
+## 여기 두지 않는 것
+- 엔티티/목록 데이터 영속화 → `core:database`(Room, SSOT).
+- 설정을 도메인 관점으로 조합·해석 → 소비자 피처 `data/` 패키지의 Repository(이 prefs datasource를 local/remote와 함께 조합).
+- UI 상태(rememberSaveable 등)나 화면 전용 로직 → 피처 `presentation/`.
+
+## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
+- plugins: `untangle.android.library`, `untangle.android.hilt`.
+- 의존 가능: `core:model`, `core:common` + `androidx.datastore.preferences`.
+- 금지: 다른 core(database/network)·app 의존. **피처는 실제 사용 시 build에 `projects.core.datastore`를 추가해 직접 의존**(피처 `data/` 패키지의 Repository가 이 DataStore(prefs datasource)를 local/remote와 함께 조합). 영속화는 한 피처 전용이라도 저장소 자체는 항상 core(가이드 §3).
+
+## 관례
+- **읽기=Flow, 쓰기=suspend.** DataStore 예외는 `Flow`로 잡아 안전 기본값 방출.
+- 인스턴스·Module은 `internal`, 노출 API만 필요한 만큼 `public`.
+- 저장 키·기본값은 한곳(단일 파일)에 모아 오배치 방지.
+
+## 관련 모듈
+- **각 피처 `data/` 패키지의 Repository** — 이 prefs datasource의 소비자. Repository가 DataStore Flow를 (local/remote와 함께) 조합. 공유 Repository 계층은 현재 없음(겹치면 `core:data` 재도입).
+- `:core:database` — 나란한 영속화 축(엔티티 데이터 담당). 역할이 겹치지 않게 구분.
