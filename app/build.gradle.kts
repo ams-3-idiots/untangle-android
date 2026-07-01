@@ -1,6 +1,9 @@
 plugins {
     id("untangle.android.application.compose")
     id("untangle.android.hilt")
+    // Processes app/google-services.json → firebase config resource. Analytics is pulled in
+    // transitively via feature → core:analytics; no direct firebase dependency is added here.
+    alias(libs.plugins.google.services)
 }
 
 android {
