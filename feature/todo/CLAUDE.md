@@ -11,7 +11,7 @@
 - `TodoRoute.kt` / `todoEntry` — **유일한 public** 진입점 + Nav3 entry helper.
 - `presentation/` — `TodoScreen`·`TodoViewModel`·`TodoState/Intent/SideEffect`. Intent는 `OpenInboxClicked`/`OpenChatClicked` → `SideEffect.Navigate(NavKey)` 방출.
 - `domain/` — 할일 화면 전용 UseCase(`TodoUseCase` placeholder).
-- `data/` — datasource가 core:database DAO / core:datastore / core:network를 직접 호출 + Entity/DTO↔domain 매핑(`TodoFeatureData` placeholder).
+- `data/` — **Repository**가 하위 datasource들(core:database DAO=local, core:network NetworkDataSource=remote, core:datastore DataStore=prefs)을 조합 + Entity/DTO↔domain 매핑(`TodoRepository` placeholder).
 
 ## 여기 두지 않는 것
 - 다른 피처 import 금지 — `InboxRoute`/`ChatRoute`는 `core:navigation`의 **NavKey**로만 참조(피처 클래스 아님). 이동 방식(push vs 시트)은 app 라우터가 결정.
@@ -29,10 +29,10 @@
 ## 내부 패키지 (vertical slice — 모듈 아님, 패키지)
 - `presentation/` — Screen · ViewModel · State · Intent · SideEffect (MVI, core:common Base 기반). **진입점 Route만 public, 나머지 전부 internal.**
 - `domain/` — 이 화면 전용 규칙·조합 UseCase. 여러 core repository를 "할일 화면 목적"으로 조합. UI 없이 테스트 가능.
-- `data/` — datasource가 **core:database DAO(Room, SSOT)·core:datastore·core:network를 직접 호출**하고, 화면 컨텍스트로 도메인 객체 조립. **ACL(Entity↔domain, DTO↔domain) 매핑을 여기서** 수행. ⛔ Entity/DTO를 presentation/domain으로 누설 금지.
+- `data/` — **Repository**가 하위 datasource들(core:database DAO=local·Room·SSOT, core:network NetworkDataSource=remote, core:datastore DataStore=prefs)을 **조합**. offline-first(Room=SSOT)·Entity/DTO↔domain 매핑·sync를 Repository가 담당하고, `domain`(UseCase)이 이 Repository에 의존. **ACL(Entity↔domain, DTO↔domain) 매핑을 여기서** 수행. ⛔ Entity/DTO를 presentation/domain으로 누설 금지.
 
 ## 데이터 흐름 (write path)
-Intent → `TodoViewModel.handleIntent` → UseCase(규칙) → **data 패키지 datasource → core:database DAO 직접 호출(+ Entity↔domain 매핑)** → Room(SSOT).
+Intent → `TodoViewModel.handleIntent` → UseCase(규칙) → **Repository(피처 data, 하위 datasource 조합) → core:database DAO(SSOT) + core:network(+ Entity/DTO↔domain 매핑)** → Room(SSOT).
 화면 갱신은 리턴값이 아니라 **DAO가 노출한 Flow의 재방출**로(offline-first 단방향). presentation/domain엔 순수 `core:model` 타입만 건너온다 — Entity/DTO는 `data/` 안에 갇힌다.
 
 ## 관련 모듈

@@ -12,10 +12,10 @@
 - 향후: `Item`/`Task`, 상태·우선순위 enum 등 2+ 모듈이 쓰는 순수 데이터 클래스.
 
 ## 여기 두지 않는 것
-- **Room/Android 애노테이션·타입** → 영속화 형태는 `core:database`의 Entity. Entity↔domain 매핑은 피처 `data` 패키지.
-- **직렬화 애노테이션(@Serializable)** → 전송 형태는 `core:network`의 DTO. DTO↔domain 매핑도 피처 `data` 패키지.
+- **Room/Android 애노테이션·타입** → 영속화 형태는 `core:database`의 Entity. Entity↔domain 매핑은 피처 `data` 패키지의 Repository.
+- **직렬화 애노테이션(@Serializable)** → 전송 형태는 `core:network`의 DTO. DTO↔domain 매핑도 피처 `data` 패키지의 Repository.
   - 주의: build.gradle에 serialization 플러그인/의존이 붙어 있으나 **도메인 타입 자체는 애노테이션-free 유지**가 원칙.
-- 데이터 접근(datasource)·UseCase·UI → 각각 피처 `data` / 피처 `domain` / core:ui.
+- 데이터 접근(Repository)·UseCase·UI → 각각 피처 `data` / 피처 `domain` / core:ui.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존 가능: **없음(내부 모듈 의존 0)**. 계약 §1.5 불변.
@@ -28,6 +28,6 @@
 - 공개 API. 필드 추가 요청은 데이터/피처 엔지니어가 여기로 올린다(피처 특화 형태는 거절).
 
 ## 관련 모듈
-- `:core:database` — 이 타입의 영속화 Entity를 소유(매핑은 피처 `data` 패키지).
-- `:core:network` — 이 타입의 전송 DTO를 소유(매핑은 피처 `data` 패키지).
+- `:core:database` — 이 타입의 영속화 Entity를 소유(매핑은 피처 `data` 패키지의 Repository).
+- `:core:network` — 이 타입의 전송 DTO를 소유(매핑은 피처 `data` 패키지의 Repository).
 - `:core:common`·`:core:ui`·`:core:navigation` — 모두 이 모듈을 의존한다.

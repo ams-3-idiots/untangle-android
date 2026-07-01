@@ -19,7 +19,7 @@
 
 ## 여기 두지 않는 것
 - stateless 아톰·테마 → `core:designsystem`. 한 피처 전용 컴포넌트 → 그 피처 `presentation/`.
-- ViewModel/도메인 규칙/데이터 접근 → `core:common`/피처 `domain`/피처 `data`(datasource).
+- ViewModel/도메인 규칙/데이터 접근 → `core:common`/피처 `domain`/피처 `data`(Repository).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존 가능: `:core:model`, `:core:common`, `:core:designsystem` (계약 §2).

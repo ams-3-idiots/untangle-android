@@ -18,7 +18,7 @@
 ## 여기 두지 않는 것
 - 화면 UI·MVI·UseCase·데이터 접근 → 해당 `feature/*`.
 - NavKey 정의 → `core:navigation`. 테마/컴포넌트 → `core:designsystem`/`core:ui`.
-- 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` 패키지(app은 데이터 계층을 직접 만지지 않는다).
+- 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` 패키지 **Repository**(app은 데이터 계층을 직접 만지지 않는다).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존(실제 선언): `feature:inbox`·`feature:chat`·`feature:todo`, `core:designsystem`·`core:navigation`·`core:ui`, Nav3 `navigation3-runtime`+`navigation3-ui`. (`core:common`·`core:analytics`는 피처/`core:ui` 통해 transitive, JankStats 타입은 `core:ui`가 api-expose.)

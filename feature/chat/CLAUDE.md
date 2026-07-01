@@ -11,10 +11,10 @@
 - `ChatSheet.kt` — **유일한 public** 진입점. 시트 state는 app이 소유, chat은 content만 제공.
 - `presentation/` — `ChatScreen`·`ChatViewModel`·`ChatState/Intent/SideEffect`(`Dismiss` 일회성 효과).
 - `domain/` — 대화 화면 전용 UseCase(`ChatUseCase` placeholder).
-- `data/` — datasource가 core:network / core:database DAO / core:datastore를 직접 호출 + DTO/Entity↔domain 매핑(`ChatFeatureDataSource` placeholder).
+- `data/` — **Repository**가 하위 datasource들(core:network NetworkDataSource=remote, core:database DAO=local, core:datastore DataStore=prefs)을 조합 + DTO/Entity↔domain 매핑(`ChatRepository` placeholder).
 
 ## 여기 두지 않는 것
-- **AI/원격 접근을 특별대우하지 않는다.** 원격(AI 구체화·분해 포함)은 이 피처 `data/` datasource가 `core:network`를 직접 호출하고, DTO↔domain 매핑을 여기서 끝낸다. Retrofit/OkHttp raw 타입·DTO는 `data/` 밖으로 누설 금지.
+- **AI/원격 접근을 특별대우하지 않는다.** 원격(AI 구체화·분해 포함)은 이 피처 `data/` **Repository**가 하위 `core:network` datasource(`UntangleNetworkDataSource`)를 호출하고, DTO↔domain 매핑을 여기서 끝낸다. Retrofit/OkHttp raw 타입·DTO는 `data/` 밖으로 누설 금지.
 - 다른 피처 import 금지. 시트 개폐 결정(오버레이 라우팅)은 chat이 아니라 app 라우터.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
@@ -29,10 +29,10 @@
 ## 내부 패키지 (vertical slice — 모듈 아님, 패키지)
 - `presentation/` — Screen · ViewModel · State · Intent · SideEffect (MVI, core:common Base 기반). **진입점 Sheet만 public, 나머지 전부 internal.**
 - `domain/` — 이 화면 전용 규칙·조합 UseCase. 여러 core repository를 "대화 화면 목적"으로 조합. UI 없이 테스트 가능.
-- `data/` — datasource가 **core:network·core:database DAO·core:datastore를 직접 호출**. AI/원격 오케스트레이션도 여기서 수행하고 **DTO↔domain·Entity↔domain 매핑(ACL)을 여기서** 끝낸다. ⛔ DTO/Entity를 presentation/domain으로 누설 금지.
+- `data/` — **Repository**가 하위 datasource들(core:network NetworkDataSource=remote, core:database DAO=local·SSOT, core:datastore DataStore=prefs)을 **조합**. offline-first(Room=SSOT)·DTO/Entity↔domain 매핑·sync를 Repository가 담당하고, `domain`(UseCase)이 이 Repository에 의존. AI/원격 오케스트레이션도 여기서 수행하고 **DTO↔domain·Entity↔domain 매핑(ACL)을 여기서** 끝낸다. ⛔ DTO/Entity를 presentation/domain으로 누설 금지.
 
 ## 데이터 흐름 (write path)
-Intent → `ChatViewModel.handleIntent` → UseCase(규칙) → **data 패키지 datasource → core:network(AI 요청) + core:database DAO 직접 호출(+ DTO/Entity↔domain 매핑)** → Room(SSOT).
+Intent → `ChatViewModel.handleIntent` → UseCase(규칙) → **Repository(피처 data, 하위 datasource 조합) → core:network(AI 요청, NetworkDataSource) + core:database DAO(SSOT)(+ DTO/Entity↔domain 매핑)** → Room(SSOT).
 화면 갱신은 리턴값이 아니라 **DAO가 노출한 Flow의 재방출**로(offline-first 단방향). presentation/domain엔 순수 `core:model` 타입만 건너온다 — DTO/Entity는 `data/` 안에 갇힌다.
 
 ## 관련 모듈

@@ -18,9 +18,9 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 3. **`feature ↛ app`** — 피처는 app을 모른다.
 4. **`app`만이 `feature/*`를 의존한다.**
 5. **`core:model`은 내부 모듈 의존 0** — 순수 도메인 타입.
-6. **피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존할 수 있다** — 피처는 자기 `data/` 패키지의 datasource에서 이 저장/원격 core 모듈에 직접 접근한다(Entity/DTO↔domain ACL 매핑도 피처 `data/`에서). **공유 Repository 계층은 현재 없다**(`core:data` 제거, YAGNI). 여러 피처가 같은 데이터 접근을 중복하기 시작하면 그때 `core:data`(공통 Repository API)를 재도입한다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때 build.gradle.kts에 추가한다.
+6. **피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존할 수 있다** — 피처는 자기 `data/` 패키지의 **Repository**가 하위 datasource들을 **조합(compose)**한다: local datasource=`core:database`의 DAO, remote datasource=`core:network`의 `UntangleNetworkDataSource`, prefs datasource=`core:datastore`의 DataStore. 이 Repository가 offline-first(Room=SSOT)·Entity↔domain·DTO↔domain ACL 매핑·동기화를 담당하고, 피처 `domain/`(UseCase)이 이 Repository에 의존한다. **공유(core 레벨) Repository 계층은 현재 없다**(`core:data` 제거, YAGNI) — NIA `OfflineFirst*Repository` 패턴을 core:data가 아닌 각 피처 `data/`에 둔 형태다. 여러 피처가 같은 데이터 접근을 중복하기 시작하면 그때 `core:data`(공통 Repository API)를 재도입한다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때 build.gradle.kts에 추가한다.
 
-> **이번 개정(2026-07-01, core:data 제거)으로도 유지되는 불변:** `app → feature/* → core/*` 방향, `feature ↛ feature`, `core ↛ feature/app`, `core:model` 내부 의존 0, vertical slice 가시성(진입점 Route만 `public`). 바뀐 것은 규칙 6 하나뿐 — 피처의 데이터 접근 경로가 `core:data` 경유에서 datasource 직접 접근으로 반전됐다.
+> **이번 개정(2026-07-01, core:data 제거)으로도 유지되는 불변:** `app → feature/* → core/*` 방향, `feature ↛ feature`, `core ↛ feature/app`, `core:model` 내부 의존 0, vertical slice 가시성(진입점 Route만 `public`). 바뀐 것은 규칙 6 하나뿐 — 피처의 데이터 접근 경로가 `core:data`(공유 Repository) 경유에서 **피처 `data/`의 Repository가 하위 datasource(core:database DAO / core:network `UntangleNetworkDataSource` / core:datastore DataStore)를 직접 조합**하는 방식으로 반전됐다.
 
 ## 2. 모듈별 허용 의존성 매트릭스
 
@@ -42,7 +42,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | **feature:todo** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **app** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
 
-**피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/` 패키지 datasource가 해당 core 모듈을 직접 호출한다(Entity/DTO↔domain ACL 매핑도 피처 `data/`에서). **공유 Repository 계층(`core:data`)은 현재 없다.** 세 피처의 허용 의존성은 동일하다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(placeholder 단계에선 `core:database`/`core:datastore`/`core:network` 미선언, 매트릭스는 "허용"이지 "필수"가 아니다).
+**피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/` 패키지의 **Repository**가 하위 datasource(local=`core:database` DAO / remote=`core:network` `UntangleNetworkDataSource` / prefs=`core:datastore` DataStore)를 **조합**해 처리한다(offline-first·Entity/DTO↔domain ACL 매핑·동기화는 이 Repository가 담당). **공유(core 레벨) Repository 계층(`core:data`)은 현재 없다.** 세 피처의 허용 의존성은 동일하다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(placeholder 단계에선 `core:database`/`core:datastore`/`core:network` 미선언, 매트릭스는 "허용"이지 "필수"가 아니다).
 
 `app`은 위 core 외에 `feature:inbox`/`feature:chat`/`feature:todo` 3개를 의존한다(유일한 피처 의존자). app은 **조립 전용**이라 데이터 계층(`database`/`datastore`/`network`)을 직접 의존하지 않는다.
 
@@ -56,9 +56,9 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | 무엇 | 위치 | 근거 |
 |---|---|---|
 | `Item`/`Task`/enum | `core:model` | 전 피처 공유 |
-| Item 저장·조회·동기화 | 피처 `data/` 패키지 datasource | `core:database`/`core:datastore`/`core:network`를 **직접 호출**; Entity/DTO↔domain ACL 매핑도 피처 `data/`에서. 공유 Repository 없음 |
-| Room Entity/DAO/DB | `core:database` | 공유 영속화(피처 `data/`가 DAO를 직접 호출) |
-| 서버리스 클라이언트·Auth | `core:network` | 공유 전송(피처 `data/`가 직접 호출) |
+| Item 저장·조회·동기화 | 피처 `data/` 패키지 **Repository** | 하위 datasource(local=`core:database` DAO·remote=`core:network` `UntangleNetworkDataSource`·prefs=`core:datastore` DataStore)를 **조합**; offline-first·Entity/DTO↔domain ACL 매핑·sync는 이 Repository가 담당. 공유(core) Repository 없음 |
+| Room Entity/DAO/DB | `core:database` | 공유 영속화(피처 `data/`의 Repository가 local datasource=DAO로 소비) |
+| 서버리스 클라이언트·Auth | `core:network` | 공유 전송(피처 `data/`의 Repository가 remote datasource=`UntangleNetworkDataSource`로 소비) |
 | 한 피처 전용 화면 로직 | `feature:chat/data` 등 | 그 피처만 사용 (예시) |
 | 한 피처 전용 도메인 로직 | `feature:todo/domain` 등 | 그 피처만 사용 (예시) |
 | 한 피처 전용 입력 처리 | `feature:inbox` 등 | 그 피처만 사용 (예시) |
@@ -70,7 +70,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 ## 4. Vertical Slice 내부 규칙 (피처 모듈)
 
 - 피처 내부는 `presentation/`·`domain/`·`data/` **패키지**(모듈 아님)로 self-contained. (피처 내부 `presentation/`은 공유 UI 모듈 `core:ui`와 별개)
-- **진입점 Route(예: `InboxRoute`)만 `public`.** ViewModel·UseCase·DataSource(피처 `data/`)·Screen은 전부 `internal`.
+- **진입점 Route(예: `InboxRoute`)만 `public`.** ViewModel·UseCase·Repository(피처 `data/`)·Screen은 전부 `internal`.
 - 이유: 피처의 내부 구현을 외부(app 포함)에 노출하지 않아야 변경이 모듈 안에 갇힌다. app은 Route만 알면 된다.
 
 ## 5. 위반 탐지 방법 (QA용)

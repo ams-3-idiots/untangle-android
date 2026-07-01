@@ -10,19 +10,19 @@
 
 ## 여기 두는 것
 - `model/NoteEntity` — `@Entity(tableName="notes")`. Room 저장 shape. **public**(소비자 피처 `data/` 패키지 ACL이 참조).
-- `dao/NoteDao` — `@Dao` **public**. 읽기=`Flow` 반환(`observeNotes`/`observeNote`), 쓰기=`suspend`(`upsert`/`delete`/`deleteById`).
+- `dao/NoteDao` — `@Dao` **public**. 이 모듈이 제공하는 **local datasource**. 읽기=`Flow` 반환(`observeNotes`/`observeNote`), 쓰기=`suspend`(`upsert`/`delete`/`deleteById`).
 - `UntangleDatabase` — `@Database(version=1, exportSchema=true)` **internal abstract**. DI만 생성.
 - `di/DatabaseModule` — Hilt `@Provides`로 DB 싱글톤 + 각 DAO 제공(**internal**).
 
 ## 여기 두지 않는 것
-- 도메인 모델 `Note` → `core:model`. Entity↔domain 매핑 → **소비자 피처 `data/` 패키지**(ACL).
+- 도메인 모델 `Note` → `core:model`. Entity↔domain 매핑 → **소비자 피처 `data/` 패키지의 Repository**(ACL).
 - Repository·동기화·비즈니스 규칙 → 현재 공유 계층 없음(각 피처 `data/`가 소유). 겹치는 코드 커지면 `core:data` 재도입(YAGNI).
 - 설정/토글 영속화 → `core:datastore`. 원격 DTO → `core:network`.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - plugins: `untangle.android.library`, `untangle.android.room`, `untangle.android.hilt`.
 - 의존 가능: `core:model`, `core:common` + `kotlinx.coroutines.android`(Flow 반환 DAO).
-- 금지: 다른 core(datastore/network)·app 의존. **피처는 실제 사용 시 build에 `projects.core.database`를 추가해 직접 의존**(피처 `data/` datasource가 DAO를 직접 호출·ACL 매핑).
+- 금지: 다른 core(datastore/network)·app 의존. **피처는 실제 사용 시 build에 `projects.core.database`를 추가해 직접 의존**(피처 `data/` 패키지의 Repository가 이 DAO(local datasource)를 remote/prefs와 함께 조합, Entity↔domain ACL 매핑은 그 Repository).
 
 ## 관례
 - **읽기=Flow(반응형), 쓰기=suspend.** 새 테이블도 이 패턴 준수.
@@ -31,4 +31,4 @@
 
 ## 관련 모듈
 - `:core:model` — Entity가 매핑될 순수 도메인 타입(매핑은 소비자 피처 `data/`가 수행).
-- **각 피처 `data/` 패키지** — 이 DAO의 소비자. datasource가 DAO를 직접 호출하고 Entity↔domain ACL을 여기서 수행. 공유 Repository 계층은 현재 없음(겹치면 `core:data` 재도입).
+- **각 피처 `data/` 패키지의 Repository** — 이 DAO(local datasource)의 소비자. Repository가 이 DAO를 (remote/prefs와 함께) 조합하고 Entity↔domain ACL을 여기서 수행. 공유 Repository 계층은 현재 없음(겹치면 `core:data` 재도입).

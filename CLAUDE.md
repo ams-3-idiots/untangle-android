@@ -12,7 +12,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 **의존성 정본:** 모듈 경계·허용 의존성은 `module-dependency-contract` 스킬이 단일 출처다. build.gradle.kts에 의존성을 선언하기 전 반드시 이 계약을 따른다. 핵심 불변(절대 위반 금지):
 - 방향: `app → feature/* → core/*`
 - `feature ↛ feature`, `core ↛ feature/app`
-- 피처는 `core:database`/`core:datastore`/`core:network`를 **직접 의존**(자기 `data/` 패키지 datasource에서 접근); 공유 Repository 계층은 현재 없음(중복 커지면 추후 `core:data` 재도입)
+- 피처는 `core:database`/`core:datastore`/`core:network`를 **직접 의존**(자기 `data/` 패키지의 **Repository**가 하위 datasource(local=database DAO / remote=network `UntangleNetworkDataSource` / prefs=datastore DataStore)를 조합; offline-first·ACL 매핑·sync 담당); 공유(core) Repository 계층은 현재 없음(중복 커지면 추후 `core:data` 재도입)
 - 피처 내부는 `ui/domain/data` 패키지, 진입점 Route만 `public` 나머지 `internal`
 
 **팀:** gradle-architect · core-foundation-engineer · core-data-engineer · network-engineer · analytics-engineer · jankstats-engineer · feature-engineer · integration-qa (정의: `.claude/agents/`)

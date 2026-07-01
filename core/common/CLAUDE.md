@@ -17,7 +17,7 @@
 
 ## 여기 두지 않는 것
 - Compose/테마/컴포넌트 → `core:designsystem`·`core:ui`.
-- 데이터 접근·DB·네트워크 → 피처 `data`(datasource)/`core:database`/`core:network`.
+- 데이터 접근·DB·네트워크 → 피처 `data`(Repository)/`core:database`/`core:network`.
 - 특정 화면 전용 상태/인텐트 → 그 피처의 `presentation/` 패키지.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
