@@ -83,10 +83,10 @@ private fun UntangleApp() {
         },
     )
 
-    if (navigator.state.isChatVisible) {
+    navigator.state.chatOverlay?.let { chat ->
         ModalBottomSheet(onDismissRequest = navigator::dismissChat) {
             ChatSheet(
-                itemId = navigator.state.chatItemId,
+                itemId = chat.itemId,
                 onDismiss = navigator::dismissChat,
             )
         }

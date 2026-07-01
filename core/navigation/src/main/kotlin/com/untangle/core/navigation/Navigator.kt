@@ -34,10 +34,8 @@ class Navigator(val state: NavigationState) {
      */
     fun navigate(key: NavKey) {
         when {
-            key is ChatRoute -> {
-                state.chatItemId = key.itemId
-                state.isChatVisible = true
-            }
+            // Store the whole ChatRoute (smart-cast) — carries visibility + itemId in one field.
+            key is ChatRoute -> state.chatOverlay = key
 
             key == state.startKey -> {
                 // Return home: drop everything stacked above the root TodoRoute.
@@ -66,15 +64,19 @@ class Navigator(val state: NavigationState) {
      */
     fun goBack() {
         when {
-            state.isChatVisible -> state.isChatVisible = false
+            state.chatOverlay != null -> state.chatOverlay = null
             state.backStack.size <= 1 -> Unit
             else -> state.backStack.removeLastOrNull()
         }
     }
 
-    /** Close the Chat overlay (e.g. on sheet dismiss). */
+    /**
+     * Close the Chat overlay (e.g. on sheet dismiss). Clearing the single
+     * [NavigationState.chatOverlay] field drops visibility **and** its itemId
+     * argument atomically — no illegal "closed but item lingers" state.
+     */
     fun dismissChat() {
-        state.isChatVisible = false
+        state.chatOverlay = null
     }
 }
 
