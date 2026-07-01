@@ -1,0 +1,35 @@
+# :core:ui — 여러 피처가 공유하는 stateful 컴포넌트
+
+> 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
+
+## 역할
+- 2+ 피처가 공유하는 **stateful 컴포넌트**와 **도메인 모델을 그리는 컴포넌트**의 자리.
+- designsystem 아톰을 조합해 상위 UI를 만든다(예: ItemRow, EmptyState, 캡처 피드백 애니/진동 훅).
+- 현재는 `UiPlaceholder` + JankStats 확장만 존재 → 공유 컴포넌트는 스펙 확정 시 채운다.
+
+## 여기 두는 것
+- 공유 stateful Composable(피처 2개 이상이 쓰는 것). `core:model` 타입을 파라미터로 받아 렌더.
+- **JankStats 확장** `JankStatsExtensions.kt`: `TrackScrollJank`·`rememberMetricsStateHolder`·`TrackJank`·`TrackDisposableJank`.
+- (예정) **analytics 확장** `AnalyticsExtensions.kt`: `logXxx`·`TrackScreenViewEvent`.
+
+## 경계 — 모듈은 소유하되 아래 파일은 건드리지 않는다
+- `JankStatsExtensions.kt` → **jankstats-engineer** 소유.
+- `AnalyticsExtensions.kt`(생기면) → **analytics-engineer** 소유.
+- 모듈(build.gradle·나머지 컴포넌트)은 core-foundation-engineer 소유. 위 확장 파일 내용은 전담 엔지니어가 작성.
+
+## 여기 두지 않는 것
+- stateless 아톰·테마 → `core:designsystem`. 한 피처 전용 컴포넌트 → 그 피처 `presentation/`.
+- ViewModel/도메인 규칙/데이터 접근 → `core:common`/피처 `domain`/피처 `data`(Repository).
+
+## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
+- 의존 가능: `:core:model`, `:core:common`, `:core:designsystem` (계약 §2).
+- 외부: `androidx.metrics.performance`를 **api**로 노출 → JankStats 타입/확장이 소비자(피처·app)에 전이 가시.
+- 금지: `:core:navigation`, data 계층, `:core:analytics`(확장은 여기 두되 모듈 의존은 아님), 모든 `:feature:*`·`:app`.
+
+## 관례
+- 플러그인: `untangle.android.library.compose` (namespace `com.untangle.core.ui`).
+- 컴포넌트는 상태를 hoisting하되 필요한 재사용 로직만 내부에 캡슐화.
+
+## 관련 모듈
+- `:core:designsystem` — 아톰·테마 공급원.
+- `:feature:*`·`:app` — JankStats/analytics 확장과 공유 컴포넌트의 소비자.

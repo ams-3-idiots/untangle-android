@@ -1,0 +1,34 @@
+# :core:common — 경량 MVI base + 공유 유틸 (UI·데이터 없음)
+
+> 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
+
+## 역할
+- 피처 ViewModel이 상속하는 **자체 MVI base**(DPlay-Android 패턴 이식, 외부 MVI 라이브러리 없음)를 제공한다.
+- Result 래퍼·Dispatcher 제공자·공용 확장 등 UI/데이터에 독립적인 경량 유틸의 자리.
+- 피처가 상속하는 **공개 시그니처이므로 안정성 최우선** — 시그니처 변경은 신중히.
+
+## 여기 두는 것
+- `base/BaseContract`(sealed interface): 마커 `State` / `Intent` / `SideEffect`. 피처가 이 셋을 sealed로 구현.
+- `base/BaseViewModel<STATE, INTENT, SIDE_EFFECT>(initialState)`:
+  - 노출: `uiState: StateFlow<STATE>`, `sideEffect: Flow<SIDE_EFFECT>`(receiveAsFlow, 정확히 1회 소비).
+  - 추상: `handleIntent(intent)` — 화면의 단일 진입점.
+  - protected: `currentState`, `updateState { reducer }`, `setSideEffect(effect)`.
+  - base엔 `@Inject`/`@HiltViewModel` 없음 → 피처가 서브클래스에 직접 단다.
+
+## 여기 두지 않는 것
+- Compose/테마/컴포넌트 → `core:designsystem`·`core:ui`.
+- 데이터 접근·DB·네트워크 → 피처 `data`(Repository)/`core:database`/`core:network`.
+- 특정 화면 전용 상태/인텐트 → 그 피처의 `presentation/` 패키지.
+
+## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
+- 의존 가능: `:core:model` (계약 §2). 그 외 core 의존 금지.
+- 외부: `kotlinx.coroutines.android`, `androidx.lifecycle.viewmodel`(ViewModel + viewModelScope).
+- 금지: `:core:designsystem`/`:core:ui`/`:core:navigation`/data 계층, 모든 `:feature:*`·`:app`.
+
+## 관례
+- 플러그인: `untangle.android.library` (namespace `com.untangle.core.common`).
+- MVI base는 공개 API — 하위 호환 유지. 유틸은 필요 최소로, 표면적 작게.
+
+## 관련 모듈
+- `:core:model` — 유일한 내부 의존.
+- `:feature:inbox/chat/todo` — BaseViewModel/BaseContract를 상속·구현하는 소비자.

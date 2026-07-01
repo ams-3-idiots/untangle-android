@@ -1,0 +1,36 @@
+# :app — Composition root(전체 조립 전용, 화면/비즈니스 로직 0)
+
+> 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
+
+## 역할
+- 앱을 하나로 **조립하는 유일한 지점**. 피처들을 모아 Nav3 host를 세우고, Hilt 최상위 그래프와 `Application`을 소유한다.
+- 제품 로직은 여기 없다 — 전부 피처로 내린다. app은 "어떻게 배선하느냐"만 안다.
+- 유일하게 `feature:*`를 의존하는 모듈(계약 §1.4).
+
+## 여기 두는 것
+- `UntangleApplication` — `@HiltAndroidApp`, DI 그래프 루트.
+- `MainActivity` — `@AndroidEntryPoint`, `enableEdgeToEdge`, `UntangleTheme` + `Surface` 아래 `UntangleApp()` 세팅.
+- `UntangleApp()` 조립 — `core:navigation`의 `rememberNavigator()`를 **소비**([TEA-241]). 백스택/오버레이 state와 조작(`onNavigate` 람다·`showChat`)은 더 이상 app이 소유하지 않고 `Navigator`/`NavigationState`가 소유. app은 `navigator.state.backStack`을 `NavDisplay`에, `navigator::navigate`를 각 피처 helper(`todoEntry`, `inboxEntry`)에 전달할 뿐.
+- **앱 라우터(얇음)** — Chat 오버레이 렌더만 담당: `navigator.state.isChatVisible`이면 앱 소유 `ModalBottomSheet`(`onDismissRequest = navigator::dismissChat`)로 `ChatSheet(itemId = navigator.state.chatItemId)` 표시. "ChatRoute는 백스택이 아닌 오버레이"라는 **분기 판단은 `Navigator.navigate`로 이관**됨(app은 상태만 보고 그림).
+- `di/JankStatsModule` — `@InstallIn(ActivityComponent)` JankStats 설치(`dagger.Lazy<JankStats>`, Window·OnFrameListener·`createAndTrack`).
+- google-services 플러그인 적용(`google-services.json`은 여기), 앱 매니페스트·아이콘·테마 리소스.
+
+## 여기 두지 않는 것
+- 화면 UI·MVI·UseCase·데이터 접근 → 해당 `feature/*`.
+- NavKey 정의 → `core:navigation`. 테마/컴포넌트 → `core:designsystem`/`core:ui`.
+- 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` 패키지 **Repository**(app은 데이터 계층을 직접 만지지 않는다).
+
+## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
+- 의존(실제 선언): `feature:inbox`·`feature:chat`·`feature:todo`, `core:designsystem`·`core:navigation`·`core:ui`, Nav3 `navigation3-runtime`+`navigation3-ui`. (`core:common`·`core:analytics`는 피처/`core:ui` 통해 transitive, JankStats 타입은 `core:ui`가 api-expose.)
+- 매트릭스상 추가 허용이지만 조립에 불필요해 **미선언**: `core:model`·`core:common`·`core:analytics`.
+- 금지: 다른 어떤 것도 app을 의존 못함(최상위). app→core 방향만 유효.
+
+## 관례
+- Composition root는 얇게 유지 — 로직이 늘면 피처로 밀어낸다.
+- 피처는 서로 모른다. 피처 간 이동은 `NavDisplay`가 모은 entryProvider + `onNavigate(NavKey)`로만 성립.
+- 백스택 홈 = `TodoRoute`(start), 목적지 = Todo/Inbox, Chat = 오버레이 시트.
+
+## 관련 모듈
+- `:feature:{todo,inbox,chat}` — 각 진입점(`todoEntry`/`inboxEntry`/`ChatSheet`)을 여기서 통합.
+- `:core:navigation` — 조립이 소비하는 `NavKey`(`TodoRoute`/`InboxRoute`/`ChatRoute`) 정본.
+- `:core:designsystem`·`:core:ui` — 앱 셸 테마·JankStats 토대.
