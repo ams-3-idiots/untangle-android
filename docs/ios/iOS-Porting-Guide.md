@@ -1,0 +1,881 @@
+# Untangle iOS 이식 가이드 (Android 멀티모듈 → SwiftUI + TCA)
+
+> **이 문서의 목적 (두 가지로 쓴다)**
+> 1. **iOS 앱을 새로 만들 때의 아키텍처 청사진** — Android의 멀티모듈 + vertical slice 구조/철학을 iOS에 1:1로 이식하기 위한 매핑·결정·학습 가이드.
+> 2. **나중에 Kotlin 코드를 Swift로 옮길 때의 이식 참조서** — 모듈별·계층별로 "이 Kotlin 구성요소는 이 Swift 구성요소가 된다"를 못박아, 포팅을 기계적으로 만든다.
+>
+> 대상 독자: 이 저장소의 아키텍처를 아는 사람(=Android 쪽 정본은 `module-dependency-contract` 스킬과 루트 `CLAUDE.md`). **iOS 저장소는 이미 존재**(`/Users/beom/Documents/IOS/Untangle`, SwiftUI·TCA·Tuist)하며 그쪽 `CLAUDE.md`가 iOS 정본이다. **본 문서는 두 저장소를 잇는 크로스플랫폼 매핑 정본**(Android↔iOS 대응표·포팅 참조서)으로 유지한다.
+
+> **Android↔iOS Parity 프로토콜 (정본 방향 = Android → iOS)**
+> Android 저장소의 아키텍처 정본(`module-dependency-contract` 스킬 · 루트 `CLAUDE.md`)이 상위 소스이고, iOS는 이를 미러링한다. Android에서 **구조 변경**(모듈 추가/제거/리네임 · 의존성 방향·매트릭스 변경 · 계약 §변경 · 하네스 에이전트/스킬 변경 = 루트 `CLAUDE.md` "변경 이력"에 행이 추가되는 수준)이 생기면 반드시:
+> 1. **본 문서**의 해당 매핑·계약(§1·§11 등)·아래 변경 이력을 갱신,
+> 2. **iOS 저장소**(`/Users/beom/Documents/IOS/Untangle`)의 `CLAUDE.md`·의존성 계약(iOS 판)·하네스에 동일 변경을 미러링(그쪽 변경 이력 행 추가).
+>
+> 순수 Android 구현 디테일(디자인 예시·seed 데이터 등 iOS 무관)은 스킵 가능하되 근거를 남긴다. iOS 미러링은 iOS 저장소의 `ios-architecture-orchestrator` 하네스로 위임한다.
+
+---
+
+## 0. 확정된 축 (이 문서 전체가 여기서 갈린다)
+
+| 축 | 결정 | 함의 |
+|----|------|------|
+| **코드 전략** | **Native Swift 재작성** — 아키텍처 "철학·구조"만 이식, 로직은 Swift로 재구현 | KMP 아님. 툴체인 단순, 완전한 네이티브 UX. 도메인 규칙은 두 플랫폼이 각자 구현하되 **같은 계약**을 공유 |
+| **최소 iOS** | **iOS 17+** | SwiftData·`@Observable`(Observation)·성숙한 `NavigationStack`·TCA `@ObservableState` 무보일러플레이트 경로 전부 사용 가능 |
+| **아키텍처 패턴** | **TCA (The Composable Architecture)** | 현재 자체 MVI(`BaseContract`/`BaseViewModel`)를 TCA `@Reducer`(State/Action/Effect)로 이식. Hilt는 `swift-dependencies`로 대체 |
+| **빌드/모듈 도구** | **Tuist (확정 2026-07-01)** | convention plugin 자산 이식을 위해 확정. 서드파티지만 표준 `.xcodeproj`를 생성해 락인 낮음(이젝트 가능). Apple 순정 SPM은 convention 재사용 불가·app 타깃 못 빌드. 상세 §19 |
+
+> **왜 TCA가 자체 MVI의 자연스러운 후계인가:** `BaseContract`의 sealed `State/Intent/SideEffect` → TCA의 `@ObservableState struct State` + `enum Action` + `Effect`로 거의 기계적으로 대응된다. `handleIntent(intent)`의 `when` 블록이 그대로 `Reduce { state, action in switch action { … } }`가 된다. Hilt의 interface+`@Binds`+빌드타입 스왑도 `swift-dependencies`의 `DependencyKey`(`liveValue`/`previewValue`/`testValue`)로 대응된다.
+
+---
+
+## 1. 마스터 매핑 테이블 (Android → iOS)
+
+포팅할 때 이 표를 먼저 본다. 이후 각 절에서 상세화한다.
+
+### 1.1 기술 스택
+
+| 영역 | Android (현재) | iOS (이식 대상, 2026) | 성격 |
+|------|----------------|------------------------|------|
+| 언어 | Kotlin 2.2 | Swift 6 (language mode는 점진 도입) | — |
+| UI | Jetpack Compose | **SwiftUI** | 선언형, 거의 1:1 사고방식 |
+| 아키텍처 | 자체 MVI (`BaseViewModel`) | **TCA `@Reducer`** | State/Action/Effect |
+| DI | Hilt (Dagger) | **swift-dependencies** (`@Dependency`) | 런타임 DI(컴파일 검증 아님) |
+| 네비게이션 | Navigation 3 (`NavKey`) | **TCA stack-based** (`StackState`+`NavigationStack`) | 타입드 백스택 |
+| 로컬 DB | Room (Entity→DAO→DB) | **GRDB** (또는 SQLiteData) | 오프라인 SSOT |
+| 환경설정 | Preference DataStore | **`@Shared(.appStorage/.fileStorage)`** | swift-sharing |
+| 네트워크 | Retrofit3+OkHttp+kotlinx.serialization | **URLSession + async/await + Codable** | 전송 요소(구성된 URLSession 전송 `@Dependency`(**throws**) + `checkResponse` 언랩 헬퍼/에러 타입 + `TokenProvider` seam), datasource 아님 — 결과 래퍼 없음(TEA-250) |
+| 직렬화 | kotlinx.serialization | **Codable** | — |
+| 분석 | Firebase Analytics (Stub/Firebase `@Binds`) | **Firebase Analytics** + `AnalyticsClient` `@Dependency` | 인터페이스/구현 분리 동일 |
+| 성능 | JankStats (androidx.metrics) | **MetricKit + Firebase Perf + CADisplayLink + Instruments** | 단일 대체 없음(§10) |
+| 빌드/모듈 | Gradle + build-logic convention plugins | **Tuist** (ProjectDescriptionHelpers) | convention plugin의 진짜 대응물 |
+| 버전 카탈로그 | `libs.versions.toml` | **단일 `Tuist/Package.swift` + `Package.resolved`** | 버전 단일 출처 |
+| 가시성 | Kotlin `internal`/`public` | Swift `internal`/`package`/`public` | `package`=Swift 5.9+ |
+| 백엔드 | Firebase (Analytics만 배선) | Firebase (동일 프로젝트 untangle-a5c8e) | 크로스플랫폼 공유 |
+
+### 1.2 모듈 인벤토리 (13모듈 → iOS 모듈)
+
+| Android 모듈 | iOS 모듈 | 이식 메모 |
+|--------------|----------|-----------|
+| `:app` | **App** (composition root) | 유일하게 모든 feature를 import. `AppFeature` 리듀서 합성 + `NavigationStack` + DI 라이브값 등록 + `FirebaseApp.configure()` + MetricKit 구독 |
+| `:core:common` | **(대부분 소멸)** → 얇은 **Common** | MVI base(`BaseContract`/`BaseViewModel`)는 **TCA가 대체**하므로 사라짐. 남는 순수 유틸만 `Common`에 |
+| `:core:designsystem` | **DesignSystem** | `UntangleTheme` → SwiftUI 테마(Color/Font/spacing 토큰 + 컴포넌트) |
+| `:core:ui` | **UI** | 공유 stateful SwiftUI 컴포넌트 + 성능 확장(`.trackScroll` 등) |
+| `:core:navigation` | **Navigation** (route-by-value) | `NavKey`(TodoRoute/ChatRoute) → `AppRoute` 값 타입 enum. feature 간 직접 import 없이 값으로 이동 |
+| `:core:analytics` | **Analytics** (인터페이스) + Firebase 구현 타깃 | `AnalyticsHelper` → `AnalyticsClient` `@Dependency`, Stub vs Firebase 스왑 |
+| `:core:datastore` | **Preferences** (또는 `@Shared`로 흡수) | 키 정의 + `@Shared` 전략. imperative 접근용 `UserDefaultsClient`만 별도 |
+| `:core:database` | **Database** | `NoteEntity`/`NoteDao`/`UntangleDatabase` → GRDB `Note` record + `AppDatabase` + `NoteDatabase` 클라이언트 |
+| `:core:network` | **Network** | 전송 요소 제공자 → 구성된 URLSession 전송 `@Dependency`(baseURL+헤더/auth/logging, **throws**) + `checkResponse` throws 언랩 헬퍼 + `HttpResponseError`/`HttpResponseStatus`/`HttpErrorType` seam + `public TokenProvider` seam. 결과 래퍼(`ApiResult`)·datasource·성공 래퍼·공유 DTO 없음(TEA-250) |
+| `:feature:chat` | **ChatFeature** | `ChatSheet`(오버레이 leaf) → `@Presents` 시트로 표시(백스택 아님) |
+| `:feature:todo` | **TodoFeature** | `TodoRoute`(홈/시작) → 루트 화면 |
+
+> **주의(현재 코드 상태 반영):** `core:data`(공유 Repository 계층)는 **이미 제거됨**. 피처는 자기 `data/` 패키지에서 `core:database`/`core:datastore`/`core:network` 전송/저장 요소를 **직접** 소비한다. iOS도 동일하게 간다 — 공유 Repository 모듈 없이, 각 feature가 `@Dependency`로 DB/전송 클라이언트를 직접 주입받는다. (중복이 ≥2 feature에서 커지면 그때 `Repository` 코어 모듈 재도입.)
+>
+> **`core:model` 제거(#23):** 공유 도메인 버킷 폐기 — `Model` 모듈은 **없다**. 도메인 타입(`Todo`/`Priority`/`Note`)은 각 피처 `Sources/<Feature>/Domain/`에 `internal` 값 타입(`struct`/`enum`, `Sendable`, `Equatable`)으로 소유(비공유). 진짜 공유 도메인(크로스피처 `User` 등)만 스코프 `<Feature>Common` 모듈(Android `:feature:<name>:common:domain` 미러)로 제한적 접근 — 일반 버킷 아님.
+>
+> **`Network` 재설계(#25):** `Network`는 서버와 직접 대화하지 않고 datasource도 없다 — 피처에 주입되는 **공유 전송 요소만** 제공(구성된 URLSession 전송 `@Dependency` + `checkResponse` throws 언랩 헬퍼/에러 타입 + `TokenProvider` seam — 당시 도입된 `ApiResult<T>` 결과 래퍼는 **TEA-250으로 폐기**, §8). 각 피처가 자기 `Data/`에 own 엔드포인트 서비스·DTO·ACL·예외→도메인 에러 번역을 소유(§8). 교차 sync는 **예정된 `Sync` 모듈**(App → Sync → Network + Database, 미구축)이 소유한다.
+
+### 1.3 계층/패턴
+
+| Android | iOS (TCA) |
+|---------|-----------|
+| `sealed interface XxxState : BaseContract.State` | `@ObservableState struct State: Equatable` |
+| `sealed interface XxxIntent : BaseContract.Intent` | `enum Action` (`@CasePathable` 자동) |
+| `sealed interface XxxSideEffect : BaseContract.SideEffect` | Effect(`.run`) + one-off는 **delegate action** 또는 `@Presents` |
+| `handleIntent(intent)` when 블록 | `var body: some ReducerOf<Self> { Reduce { state, action in switch action {…} } }` |
+| `updateState { copy(...) }` | `state.field = ...` (직접 `inout` 변이) |
+| `setSideEffect(effect)` | `return .run { send in await send(.x) }` / delegate |
+| `viewModelScope.launch { }` | `return .run { send in … }` (Effect) |
+| `uiState: StateFlow` + `collectAsStateWithLifecycle()` | `let store: StoreOf<Feature>` → `store.count` 직접 읽기(Observation 자동) |
+| `sideEffect: Channel(receiveAsFlow)` in `LaunchedEffect` | one-off는 상태화(`@Presents`) 또는 delegate action |
+| `@HiltViewModel @Inject constructor(...)` | `@Dependency(\.x) var x` (리듀서 프로퍼티) |
+| `hiltViewModel()` in Route | 부모가 `store.scope(...)`로 자식 Store 주입 |
+
+---
+
+## 2. 모듈 시스템 & 빌드 토대 (Gradle convention plugins → Tuist)
+
+**권장: Tuist.** Gradle 모듈 + convention plugins에 크게 투자한 이 팀에게 유일하게 진짜 대응물을 주는 도구다. 랭킹: **Tuist ≫ SPM 로컬 패키지 > XcodeGen > 순수 .xcodeproj.**
+
+- **왜 Tuist인가:** `Tuist/ProjectDescriptionHelpers/`에 둔 팩토리 함수가 **컴파일되어 모든 `Project.swift`에 import**된다 — 이게 정확히 convention plugin이 모든 모듈에 적용되는 방식이다. Tuist는 의존성 그래프를 생성 시점에 검증(사이클/불법 엣지 거부)하고 `tuist graph`로 시각화한다.
+- **SPM 단독의 한계:** SPM은 **app 타깃을 빌드하지 못하고**(별도 `.xcodeproj` 필요), 각 `Package.swift`가 고립되어 **convention 로직 공유 수단이 없다**(모듈마다 설정 복붙). 13모듈에서 Android와 같은 스케일 통증.
+
+### 2.1 convention plugin 대응물 — `Module` 팩토리
+
+```swift
+// Tuist/ProjectDescriptionHelpers/Module.swift  ← AndroidFeature/AndroidLibrary convention plugin 대응
+import ProjectDescription
+
+public enum Module {
+    /// == untangle.android.feature ==  (feature가 공통으로 받는 core 의존 자동 주입)
+    public static func feature(name: String, coreDeps: [TargetDependency] = []) -> Project {
+        base(name: name, product: .staticFramework,
+             dependencies: coreDeps + [
+                .external(name: "ComposableArchitecture"),
+                .target(name: "DesignSystem"),
+                .target(name: "UI"),
+                .target(name: "Navigation"),
+                .target(name: "Analytics"),
+             ])
+    }
+    /// == untangle.android.library ==
+    public static func core(name: String, dependencies: [TargetDependency] = []) -> Project {
+        base(name: name, product: .staticFramework, dependencies: dependencies)
+    }
+    private static func base(name: String, product: Product, dependencies: [TargetDependency]) -> Project {
+        Project(
+            name: name,
+            settings: .settings(base: ["SWIFT_VERSION": "6.0"]),   // 공통 빌드설정 한 곳
+            targets: [
+                .target(name: name, destinations: .iOS, product: product,
+                        bundleId: "com.untangle.\(name.lowercased())",
+                        deploymentTargets: .iOS("17.0"),            // minSdk 28 대응(단일 출처)
+                        sources: ["Sources/**"], dependencies: dependencies),
+                .target(name: "\(name)Tests", destinations: .iOS, product: .unitTests,
+                        bundleId: "com.untangle.\(name.lowercased())Tests",
+                        deploymentTargets: .iOS("17.0"),
+                        sources: ["Tests/**"], dependencies: [.target(name: name)]),
+            ])
+    }
+}
+```
+
+```swift
+// feature/Todo/Project.swift  ← Gradle feature 모듈처럼 한 줄로 유지
+import ProjectDescription
+import ProjectDescriptionHelpers
+// 도메인은 피처 소유(Sources/Todo/Domain/) — 공유 Model 모듈 없음(#23).
+// DB/Network 등 데이터 계층 core 의존만 coreDeps 로 추가.
+let project = Module.feature(name: "Todo", coreDeps: [.target(name: "Database"), .target(name: "Network")])
+```
+
+### 2.2 버전 카탈로그 대응물 — 단일 `Package.swift`
+
+외부 버전은 **오직 한 파일**에서 핀한다(`libs.versions.toml` 대응). 생성되는 `Package.resolved`가 잠금파일.
+
+```swift
+// Tuist/Package.swift  ← 외부 의존 버전의 유일한 출처
+// swift-tools-version: 6.0
+import PackageDescription
+#if TUIST
+import ProjectDescription
+let packageSettings = PackageSettings(productTypes: ["ComposableArchitecture": .framework])
+#endif
+let package = Package(name: "Untangle", dependencies: [
+    .package(url: "https://github.com/pointfreeco/swift-composable-architecture", from: "1.26.0"),
+    .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.14.1"),
+    .package(url: "https://github.com/groue/GRDB.swift", from: "7.11.1"),
+    // 선택: .package(url: "https://github.com/pointfreeco/sqlite-data", from: "1.0.0"),
+    .package(url: "https://github.com/firebase/firebase-ios-sdk", from: "12.15.0"),
+])
+```
+
+내부 모듈 식별자(=어떤 모듈이 존재하는가)는 타입드 상수로:
+
+```swift
+// Tuist/ProjectDescriptionHelpers/Modules.swift  ← 계약의 소스이기도 함(§11)
+public enum Core: String { case common, designSystem, ui, navigation, analytics, database, datastore, network }
+public enum Feature: String { case chat, todo }
+```
+
+### 2.3 툴체인 핀
+
+`mise.toml`(또는 `.tuist-version`)로 Tuist·Swift 툴체인을 핀 — Android의 JDK toolchain 규율과 동일. `Package.resolved` 커밋 → 재현 가능한 CI.
+
+---
+
+## 3. 아키텍처: 자체 MVI → TCA
+
+### 3.1 최소 완전 피처 (현재 TCA 1.26 문법)
+
+```swift
+import ComposableArchitecture
+import SwiftUI
+
+@Reducer
+struct TodoFeature {
+  @ObservableState
+  struct State: Equatable {                 // ← TodoState : BaseContract.State
+    var isLoading = false
+  }
+  enum Action {                             // ← TodoIntent + 효과결과 + delegate 를 모두 포함
+    case refreshTapped
+    case openChatTapped
+    case delegate(Delegate)                 // ← SideEffect.Navigate 대응(부모가 듣는다)
+    enum Delegate: Equatable { case navigate(AppRoute) }
+  }
+  @Dependency(\.analytics) var analytics    // ← @Inject constructor 대응
+
+  var body: some ReducerOf<Self> {          // ← handleIntent(intent) 대응
+    Reduce { state, action in
+      switch action {
+      case .refreshTapped:
+        state.isLoading = false
+        return .none
+      case .openChatTapped:
+        return .run { _ in analytics.logEvent(.chatOpened) }   // fire-and-forget 효과
+          .concatenate(with: .send(.delegate(.navigate(.chat(itemId: nil)))))   // ← setSideEffect(Navigate(ChatRoute))
+      case .delegate:
+        return .none                        // 부모가 처리, 자식은 무시
+      }
+    }
+  }
+}
+```
+
+```swift
+struct TodoView: View {                     // ← TodoScreen (stateless)
+  let store: StoreOf<TodoFeature>           // ViewStore/WithViewStore 불필요(iOS 17 Observation)
+  var body: some View {
+    VStack {
+      if store.isLoading { ProgressView() }
+      Button("Chat")  { store.send(.openChatTapped) }    // ← onIntent(OpenChatClicked)
+    }
+  }
+}
+```
+
+### 3.2 "SideEffect(one-off)" 개념은 어디로 가나
+
+MVI가 별도 `SideEffect` 스트림을 둔 이유 = Compose가 재구성 시 재방출되면 안 되는 1회성 이벤트(네비게이션/토스트)를 다루기 위함. TCA는 같은 문제를 **다르게** 푼다:
+
+- **네비게이션/결과 반환** → **delegate action 패턴**: 자식이 `enum Action { case delegate(Delegate) }`를 노출, 부모가 `.child(.delegate(.navigate(...)))`를 듣는다. (§3.1의 `Delegate.navigate`)
+- **순수 fire-and-forget**(분석·햅틱) → `return .run { _ in await client.log(...) }` (액션 콜백 없음)
+- **알럿/시트 등 표시성 이벤트** → **상태화**: `@Presents var alert` — 그래서 테스트 가능해진다.
+
+즉 3분할 정신모델은 이렇게 생존한다: **State(그대로) · Intent→Action(상위집합, 효과결과도 포함) · SideEffect→(작업은 Effect)+(1회성 이벤트는 delegate action/`@Presents`).**
+
+### 3.3 폼 바인딩(MVI의 OnXxxChanged)
+
+텍스트필드마다 Intent 하나씩 만들지 말고 `BindableAction`+`BindingReducer()`+`@Bindable var store` → `$store.query` 바인딩.
+
+---
+
+## 4. DI: Hilt → swift-dependencies
+
+`swift-dependencies`는 TCA에 번들·재노출됨(`import ComposableArchitecture`로 `@Dependency` 사용). **런타임 DI**(Dagger 같은 컴파일 그래프 아님) — "missing binding" 컴파일 에러가 없다는 점을 반드시 인지.
+
+| Hilt | swift-dependencies |
+|------|--------------------|
+| `interface AnalyticsHelper` | `struct AnalyticsClient` (클로저 묶음) — 관용적. protocol도 가능 |
+| `@Module @Binds fun bind(impl): Helper` | `extension AnalyticsClient: DependencyKey { static let liveValue = … }` |
+| `@Inject constructor(helper)` | 리듀서에 `@Dependency(\.analytics) var analytics` |
+| `@Singleton` | `liveValue`는 프로세스당 1회 생성·캐시. 서브트리 스코프는 `withDependencies{}` |
+| `@TestInstallIn` / 테스트 더블 | `testValue`(미구현이면 테스트 실패로 강제) + `withDependencies{ $0.x = … }` |
+| Preview | `previewValue` |
+| **debug=Stub / release=Firebase `@Binds` 스왑** | 빌드변이 축이 **없음** → `#if DEBUG` in `liveValue` **또는** app 진입점 `prepareDependencies{}` (§4.1) |
+
+> **유일하게 1:1이 아닌 지점:** `previewValue`/`testValue`는 "Xcode 프리뷰/테스트" 컨텍스트용이지 debug 디바이스 빌드용이 아니다. Android의 빌드타입 스왑은 아래 둘 중 하나로 매핑.
+
+### 4.1 클라이언트-as-dependency (interface+@Binds의 관용적 대체)
+
+```swift
+import Dependencies
+import DependenciesMacros
+
+@DependencyClient
+struct AnalyticsClient: Sendable {
+  var logEvent: @Sendable (_ event: AnalyticsEvent) -> Void
+  var setUserId: @Sendable (_ id: String?) -> Void
+}
+
+extension AnalyticsClient: DependencyKey {
+  static var liveValue: AnalyticsClient {
+    #if DEBUG
+    return .stub                    // debug 디바이스 = logcat 스텁(Android debug @Binds 대응)
+    #else
+    return .firebase                // release = Firebase(Android release @Binds 대응)
+    #endif
+  }
+  static let previewValue = AnalyticsClient(logEvent: { print("📊 \($0.name)") }, setUserId: { _ in })
+  // testValue 는 @DependencyClient 가 "미구현(호출 시 실패)"으로 자동 생성 → 테스트 안전망
+}
+extension DependencyValues {
+  var analytics: AnalyticsClient {
+    get { self[AnalyticsClient.self] }; set { self[AnalyticsClient.self] = newValue }
+  }
+}
+```
+
+```swift
+// 대안: app 진입점에서 런타임 오버라이드(더 유연·테스트 친화)
+@main struct UntangleApp: App {
+  init() { prepareDependencies { $0.analytics = .liveValue } }  // 여기서 그래프 한 번 선택
+  var body: some Scene { WindowGroup { AppView(store: Self.store) } }
+}
+```
+
+**핵심 결정:** protocol보다 **struct-of-closures 클라이언트**를 기본으로(부분 의존 `@Dependency(\.analytics.logEvent)`·엔드포인트별 테스트 오버라이드 가능). `@DependencyClient` 채택으로 미구현 `testValue` 자동 생성.
+
+---
+
+## 5. 네비게이션: Nav3 → TCA stack-based
+
+Nav3의 타입드 `NavKey` 백스택 → **TCA stack-based** (`StackState` + `NavigationStack`)가 직접 대응. 현재 앱은 **단일 탭 토폴로지**(NIA식 다중 스택 없음)라 더 단순하다. **현재 위상: Todo(루트) + Chat(오버레이 `@Presents` 시트).** 현재 피처는 Todo·Chat 2개뿐이고 Chat은 오버레이라 **백스택에 push되는 피처 목적지는 지금 없다**. `StackState`/`Path` 기계는 폐기하지 않고 **향후 pushed 피처용으로 비운 채 보존**한다.
+
+- `NavKey`(TodoRoute) → 루트 화면(push 아님). 향후 push 목적지가 생기면 `@Reducer enum Path`의 케이스로 추가
+- app의 `NavDisplay`/`EntryProvider` switch → `NavigationStack`의 `destination:`(현재 `Path` 비어 있음)
+- `NavBackStack<NavKey>` → `StackState<Path.State>` (진짜 `Collection` — 지금은 비어 있으나 검사·변이·딥링크 준비됨)
+- **`ChatRoute` 오버레이(백스택에 안 올라감, `ModalBottomSheet`)** → **tree-based `@Presents` 시트**로 표시(스택 아님)
+
+```swift
+// core:navigation 의 route 값 — 현재 위상은 루트 Todo + 오버레이 Chat 뿐
+public enum AppRoute: Equatable {
+  case todo                       // 시작/루트
+  case chat(itemId: String?)      // 오버레이(시트)
+}
+
+@Reducer
+struct AppFeature {                        // ← :app 의 NavDisplay 조립 대응
+  @Reducer enum Path {                     // 백스택에 push 가능한 목적지들(=NavKey)
+    // 현재 push 목적지 없음 — 피처는 Todo(루트)·Chat(오버레이)뿐.
+    // 기계는 보존: 향후 pushed 피처가 생기면 여기 케이스 추가(예: case detail(DetailFeature)).
+  }
+  @ObservableState struct State: Equatable {
+    var todo = TodoFeature.State()          // 루트(시작=TodoRoute)
+    var path = StackState<Path.State>()     // 현재 항상 비어 있음(향후 대비 보존)
+    @Presents var chat: ChatFeature.State?  // ← ChatRoute 오버레이(시트)
+  }
+  enum Action {
+    case todo(TodoFeature.Action)
+    case path(StackActionOf<Path>)
+    case chat(PresentationAction<ChatFeature.Action>)
+  }
+  var body: some ReducerOf<Self> {
+    Scope(state: \.todo, action: \.todo) { TodoFeature() }
+    Reduce { state, action in
+      switch action {
+      // 자식 delegate 를 듣고 라우팅(feature↛feature 유지: feature는 서로 모른다)
+      case let .todo(.delegate(.navigate(route))):
+        switch route {
+        case let .chat(itemId): state.chat = ChatFeature.State(itemId: itemId)   // 오버레이
+        case .todo: state.path.removeAll()   // 시작키로 → 루트로 pop
+        }
+        return .none
+      default: return .none
+      }
+    }
+    .forEach(\.path, action: \.path)         // Path 비어도 기계는 준비됨(향후 pushed 피처)
+    .ifLet(\.$chat, action: \.chat) { ChatFeature() }
+  }
+}
+```
+
+```swift
+struct AppView: View {                     // NavDisplay + ModalBottomSheet 조립 대응
+  @Bindable var store: StoreOf<AppFeature>
+  var body: some View {
+    NavigationStack(path: $store.scope(state: \.path, action: \.path)) {
+      TodoView(store: store.scope(state: \.todo, action: \.todo))
+    } destination: { _ in
+      // 현재 push 목적지 없음(Path 비어 있음) — 향후 pushed 피처 추가 시 여기서 switch store.case
+      EmptyView()
+    }
+    .sheet(item: $store.scope(state: \.chat, action: \.chat)) { store in
+      ChatView(store: store)               // ← ChatSheet 오버레이 leaf
+    }
+  }
+}
+```
+
+**결정:** 주 흐름은 stack-based(Nav3 대응, 현재 push 목적지 없음이나 기계 보존), 모달/알럿은 tree-based `@Presents`. 혼용을 피처마다 즉흥적으로 하지 말고 이 규칙을 못박는다.
+
+---
+
+## 6. 데이터: Room → GRDB (SwiftData 아님)
+
+**권장: GRDB**(직접 `@Dependency` DB 클라이언트 뒤) 또는 Point-Free의 **SQLiteData**(`@FetchAll`). Point-Free는 공개적으로 SwiftData보다 GRDB 기반을 권장한다.
+
+> **TCA와 SwiftData의 긴장:** TCA는 뷰 레벨 `@Query`보다 `@Dependency` 주입 클라이언트를 선호한다 — `@Query`는 뷰 안에서 돌아 리듀서/스토어를 우회하고 `TestStore`에서 오버라이드/검증 불가. SwiftData의 `@Model`은 non-`Sendable` 참조타입, `ModelContext`도 non-`Sendable`이라 Swift 6 strict concurrency·TCA 결정론과 충돌. → **GRDB를 택한다.**
+
+Android 매핑: Room `@Entity` → GRDB record `struct`; `@Dao` → 클라이언트 클로저/쿼리; `RoomDatabase`+migration → `DatabaseQueue`+`DatabaseMigrator`; Room `Flow<List<T>>`(반응형 SSOT) → `ValueObservation.values`(AsyncStream); Repository → TCA `@Dependency` 클라이언트.
+
+```swift
+struct Note: Codable, FetchableRecord, MutablePersistableRecord, Identifiable, Sendable {
+  var id: Int64?; var content: String; var updatedAt: Date     // ← NoteEntity
+}
+
+@DependencyClient
+struct NoteDatabase: Sendable {                                 // ← NoteDao + Repository
+  var observeAll: @Sendable () -> AsyncStream<[Note]> = { .finished }   // Flow<List<Note>> 대응
+  var upsert:     @Sendable (_ note: Note) async throws -> Void
+  var delete:     @Sendable (_ id: Int64) async throws -> Void
+}
+
+extension NoteDatabase: DependencyKey {
+  static func make(_ writer: any DatabaseWriter) -> NoteDatabase {
+    NoteDatabase(
+      observeAll: {
+        AsyncStream(ValueObservation
+          .tracking { try Note.order(Column("updatedAt").desc).fetchAll($0) }
+          .values(in: writer))     // 스트림당 구독자 1개 — 매 호출 새로 vend
+      },
+      upsert: { note in var n = note; try await writer.write { try n.save($0) } },
+      delete: { id in _ = try await writer.write { try Note.deleteOne($0, key: id) } })
+  }
+  static var liveValue: NoteDatabase { make(try! AppDatabase.makeShared()) }
+  static var testValue: NoteDatabase {                          // 인메모리·마이그레이션·디스크 무접촉
+    let q = try! DatabaseQueue(); try! AppDatabase.migrator.migrate(q); return make(q)
+  }
+}
+```
+
+마이그레이션은 GRDB `DatabaseMigrator`(Room 마이그레이션 대응). Writer는 `DatabaseQueue`(직렬·인메모리 가능, "모르겠으면 이것") vs `DatabasePool`(WAL 동시읽기, 인메모리 불가).
+
+**결정:** (A) 자체 GRDB 클라이언트(완전한 `TestStore` 소진 테스트, 코드 多) vs (B) SQLiteData `@FetchAll`(코드 少, Point-Free 축복, 단 fetch된 프로퍼티의 소진 검증 포기). CloudKit 동기화 필요하면 SQLiteData `SyncEngine`(iOS 17+).
+
+---
+
+## 7. 환경설정: DataStore → `@Shared`
+
+```swift
+@ObservableState struct State: Equatable {
+  @Shared(.appStorage("soundsOn")) var soundsOn = true            // ← Preference DataStore(원시/enum)
+  @Shared(.appStorage("theme"))    var theme: AppTheme = .system  // RawRepresentable enum
+  @Shared(.fileStorage(.settingsURL)) var advanced: AdvancedSettings = .init()  // 구조체(=Proto DataStore)
+}
+// 변이(Sharing 2.0): state.$soundsOn.withLock { $0.toggle() }
+```
+
+- `.appStorage`(UserDefaults) ≈ Preference DataStore, `.fileStorage`(Codable→파일) ≈ Typed/Proto DataStore, `.inMemory` ≈ 비영속 `MutableStateFlow`.
+- 테스트: `defaultAppStorage`의 `testValue`는 실행마다 임시 `UserDefaults`(누수 없음). imperative 접근만 필요하면 `UserDefaultsClient` `@Dependency` 별도.
+- **민감정보/토큰은 `@Shared` 대상 아님**(Keychain 아님) → 커스텀 `SharedKey` 필요.
+
+---
+
+## 8. 네트워크: Retrofit → 전송 요소 제공자 (URLSession `@Dependency`)
+
+**권장: 순수 URLSession + async/await + Codable**(Alamofire 아님). **`Network` 모듈은 서버와 직접 대화하지 않고 datasource도 없다** — 피처에 주입되는 **공유 전송 요소만** 선언·관리한다(구성된 `Retrofit`의 iOS 대응물, #25 미러). 인터셉터·인증·멀티파트가 많으면 Alamofire를 **같은 전송 경계 뒤에서** 나중에 스왑.
+
+> **에러 계약 전환(TEA-250):** #25 당시의 `ApiResult<T>` 결과 래퍼(+Android의 에러 `CallAdapter`)는 **폐기**됐다. 원격 호출은 이제 **throwing 함수**다 — Android에서 피처 service가 `Response<Dto>`를 반환하고 `checkResponse`로 언랩하듯, iOS에서 전송 `send`는 raw `(Data, URLResponse)`를 `throws`로 반환하고 피처가 `checkResponse`로 언랩한다. 오프라인/전송 실패(`URLError` = Android `IOException` 대응)는 **공유 계층에서 매핑하지 않고 표준 예외로 전파** — 3계열(HTTP/오프라인/기타)→도메인 에러 번역은 **피처 `Data/`의 단일 지점**(Android Repository `runCatching` 3분기 미러)이 소유한다.
+
+`Network`가 제공하는 것은 **오직 3가지**:
+
+1. **구성된 전송 요소** — 구성된 `Retrofit` 싱글톤의 iOS 대응물: URLSession 위에 baseURL + 공통 헤더 주입 + auth 토큰 부착 + 로깅을 얹은, 주입 가능한 공유 전송. `@Dependency`로 노출(`\.httpClient`), **throwing**. 결과는 raw `(Data, URLResponse)`이고 **비2xx를 실패로 매핑하지 않는다**(상태 판정은 피처가 `checkResponse`로) — 전송/연결 실패(`URLError`)만 그대로 throw. **전송 요소이지 엔드포인트/datasource 클라이언트가 아니다.**
+2. **`checkResponse` throws 언랩 헬퍼 + 에러 타입** — Android `checkResponse`/`HttpResponseException` 미러: 2xx는 body를 반환, 비2xx는 `HttpResponseError`(coarse `HttpResponseStatus` + 정확한 `rawCode` + 요청 `url` + 서버 에러 본문 `errorBody`) throw. 변환 오버로드 포함. 피처별 에러 enum이 구현하는 `HttpErrorType` seam(`type` 키 관례 `api.<feature>.<reason>`) + `matchErrorTypeOrNil`/`isCommonErrorHandling`(401/404/5xx)도 여기서 제공.
+3. **`public TokenProvider` seam** — auth seam, 기본 no-op(`nil`=미인증). 실제 auth 소스 생기면 app/피처가 override — non-nil이면 `Authorization: Bearer <token>` 부착.
+
+내부 전용(모듈 뒤 은닉): 헤더 주입·auth 부착·로깅 — URLSession `send` 래퍼 / `URLProtocol` / `URLSessionDelegate`로 구현(OkHttp 인터셉터 대응).
+
+```swift
+// Network 모듈 공개 API — 전송 요소만(엔드포인트·datasource·성공/결과 래퍼·공유 DTO 없음)
+public struct HttpResponseError: Error, Sendable {        // ← Android HttpResponseException 미러
+  public let status: HttpResponseStatus                   // coarse 분류(미모델 코드는 .unknown 폴백)
+  public let rawCode: Int                                  // 정확한 숫자 코드(정보 손실 없음)
+  public let url: String?                                  // 실패 요청 URL(로그/디버그)
+  public let errorBody: String?                            // 서버 에러 본문(Android cause?.message 대응) — HttpErrorType 매칭 대상
+}
+
+public enum HttpResponseStatus: Int, Sendable {            // ← Android HttpResponseStatus enum 미러
+  case ok = 200, created = 201, accepted = 202, noContent = 204
+  case badRequest = 400, unauthorized = 401, forbidden = 403, notFound = 404
+  case conflict = 409, unprocessableEntity = 422, tooManyRequests = 429
+  case internalServerError = 500, badGateway = 502, serviceUnavailable = 503, gatewayTimeout = 504
+  case unknown = -1
+  public init(code: Int) { self = Self(rawValue: code) ?? .unknown }
+}
+
+public protocol HttpErrorType: Sendable {                  // ← 피처 소유 에러 enum seam(공유 에러 enum 없음)
+  var type: String { get }                                 // 서버 에러 키 — 관례 "api.<feature>.<reason>"
+  var errorMsg: String { get }                             // 개발자용 설명(유저 카피는 Presentation 소관)
+  var isHandledOnDomain: Bool { get }                      // 피처가 명시 처리하는 항목만 매칭 참여
+}
+public extension HttpResponseError {                       // ← matchErrorTypeOrNull/isCommonErrorHandling 미러
+  func matchErrorTypeOrNil<E: HttpErrorType & CaseIterable>() -> E? {
+    E.allCases.first { $0.isHandledOnDomain && $0.type == errorBody }
+  }
+  var isCommonErrorHandling: Bool { rawCode == 401 || rawCode == 404 || rawCode >= 500 }
+}
+
+// 언랩 헬퍼 — Android checkResponse 미러: 2xx→body 반환 / 비2xx→HttpResponseError throw.
+// URLError(오프라인/전송)는 여기 오기 전에 send 에서 이미 전파됨 — 어디서도 매핑하지 않는다.
+public func checkResponse(_ data: Data, _ response: URLResponse) throws -> Data { /* … */ }
+public func checkResponse<T>(_ data: Data, _ response: URLResponse,
+                             transform: (Data) throws -> T) throws -> T {        // 변환 오버로드
+  try transform(checkResponse(data, response))
+}
+
+public protocol TokenProvider: Sendable {                // ← Auth 토큰 seam
+  func currentToken() async -> String?                   // nil = 미인증
+}
+public struct NoOpTokenProvider: TokenProvider {         // 기본값(no-op)
+  public init() {}
+  public func currentToken() async -> String? { nil }
+}
+
+// 구성된 공유 전송 — 구성된 Retrofit 대응(baseURL+공통 헤더+auth+logging 을 은닉). throws — 결과 래퍼 없음.
+@DependencyClient public struct HTTPClient: Sendable {
+  // "구성된 전송 한 번" — 피처 서비스가 이걸 주입받아 자기 엔드포인트를 만든다.
+  // path 는 구성된 baseURL 에 상대. 헤더/auth(Bearer)/로깅은 전송이 적용.
+  // 반환은 raw (Data, URLResponse) — Retrofit 의 Response<Dto> 반환 대응(상태 판정은 피처의 checkResponse).
+  // URLError(=IOException 대응)는 매핑 없이 그대로 throw.
+  public var send: @Sendable (_ path: String, _ method: String, _ body: Data?) async throws -> (Data, URLResponse)
+}
+extension HTTPClient: DependencyKey {
+  public static var liveValue: HTTPClient {
+    let transport = ConfiguredTransport(base: URL(string: "https://api.untangle.app")!,
+                                        tokenProvider: NoOpTokenProvider())   // seam(기본 no-op)
+    return HTTPClient(send: { try await transport.send(path: $0, method: $1, body: $2) })
+  }
+}
+extension DependencyValues {
+  public var httpClient: HTTPClient {
+    get { self[HTTPClient.self] }; set { self[HTTPClient.self] = newValue }
+  }
+}
+```
+
+각 **피처**는 자기 `Data/` 폴더에 **own 엔드포인트 서비스 + Codable DTO + DTO→Domain ACL + 예외→도메인 에러 번역**을 소유한다(주입된 전송 사용, **throwing** — 결과 래퍼 없음):
+
+```swift
+// feature/Todo/Sources/Todo/Data/TodoRemoteSource.swift — 피처 소유(Network 모듈 아님)
+struct TodoDto: Decodable, Sendable { let id: Int64; let title: String; let priority: Int }  // 피처 DTO
+
+struct TodoRemoteSource: Sendable {                       // ← 피처 소유 Retrofit service 대응
+  @Dependency(\.httpClient) var http                      // 구성된 전송 주입(baseURL·헤더·auth 내장)
+  func fetchTodos() async throws -> [TodoDto] {           // throws — Response<Dto> + checkResponse 언랩 대응
+    let (data, response) = try await http.send("/todos", "GET", nil)  // URLError 는 그대로 전파
+    return try checkResponse(data, response) { try JSONDecoder().decode([TodoDto].self, from: $0) }
+  }
+}
+// DTO→Domain ACL 은 피처 Data/ 에서: TodoDto → 피처 Domain 의 Todo(internal 값 타입, Sources/Todo/Domain/)
+extension Todo { init(dto: TodoDto) { self.init(id: dto.id, title: dto.title,
+                                                 priority: Priority(rawValue: dto.priority) ?? .normal) } }
+
+// 3계열(HTTP/오프라인/기타)→도메인 에러 번역의 단일 지점 — 피처 Data/(Android Repository runCatching 3분기 미러)
+enum TodoErrorType: String, HttpErrorType, CaseIterable {  // 피처 소유 에러 enum(HttpErrorType seam 구현)
+  case duplicate
+  var type: String { "api.todo.duplicate" }                // 키 관례 api.<feature>.<reason>
+  var errorMsg: String { "Todo already exists" }
+  var isHandledOnDomain: Bool { true }
+}
+do { let todos = try await remote.fetchTodos().map(Todo.init(dto:)) /* … */ }
+catch let e as HttpResponseError {                         // ① 서버 거절: status·rawCode·errorBody
+  if let known: TodoErrorType = e.matchErrorTypeOrNil() { /* 피처 도메인 에러로 번역 */ }
+  else if e.isCommonErrorHandling { /* 401/404/5xx 공통 정책으로 라우팅 */ }
+}
+catch is URLError { /* ② 오프라인/전송(IOException 대응) — 공유 계층 무매핑, 여기서 번역 */ }
+catch { /* ③ 기타(디코딩 버그 등) */ }
+```
+
+> 백엔드가 응답을 `data`로 감싸면 그 **피처가 자기 DTO**에 그 형태를 모델링한다 — `Network`에 공통 `NetworkResponse<T>` 성공 래퍼(`.data` 언랩)는 두지 않는다(제거됨).
+
+**Firebase/Firestore 백엔드:** 같은 전송 `@Dependency` seam 뒤에 Firestore를 숨긴다 — `liveValue`만 URLSession↔Firestore로 바뀌고 테스트/프리뷰는 여전히 가짜 주입(TCA 헤르메틱성 보존). **SDK > REST**(오프라인 영속·실시간 리스너·`getDocument(as:)` Codable). 리스너는 `AsyncThrowingStream`으로 브릿지. 주의: `FirebaseFirestore`를 **테스트 타깃에도 링크**해야 "Missing FirebaseCore" 회피. Firestore 타입을 절대 TCA `State`에 누설 금지(DTO는 edge에만).
+
+**교차 sync:** 여러 피처에 걸친 동기화는 **예정된 `Sync` 모듈**(App → Sync → Network + Database, 미구축)이 소유한다 — Android `:sync` 미러. 피처 단위 원격은 위처럼 각 피처 `Data/`가 직접.
+
+---
+
+## 9. 분석: Firebase Analytics → `AnalyticsClient` `@Dependency`
+
+Android NIA `AnalyticsHelper` + Stub/Firebase `@Binds`의 직접 대응. **2026 사실:** `FirebaseAnalyticsSwift`는 Firebase 11에서 제거됨 → `.analyticsScreen(...)` 포함 모든 Swift API가 **`FirebaseAnalytics`** 모듈에 있음(추가할 SPM product는 그것 하나).
+
+```swift
+// 인터페이스 모듈(Firebase import 없음) — Analytics 코어
+struct AnalyticsEvent: Equatable, Sendable { var name: String; var parameters: [String: String] }
+extension AnalyticsEvent {                                         // ← logXxx 확장
+  static func screenView(_ name: String, class c: String = "View") -> Self {
+    .init(name: "screen_view", parameters: ["screen_name": name, "screen_class": c]) }
+}
+@DependencyClient struct AnalyticsClient: Sendable {              // ← 단일 logEvent 인터페이스
+  var logEvent: @Sendable (_ e: AnalyticsEvent) -> Void
+  var setUserId: @Sendable (_ id: String?) -> Void
+}
+extension AnalyticsClient: TestDependencyKey {
+  static let testValue = Self()                                   // 미구현 → 예기치 못한 호출 시 실패
+  static let previewValue = Self(logEvent: { print("[Analytics] \($0.name)") }, setUserId: { _ in }) // Stub
+}
+```
+
+```swift
+// 구현 모듈(유일하게 Firebase import — Gradle implementation 캡슐화 대응)
+import FirebaseAnalytics
+extension AnalyticsClient: DependencyKey {                        // ← release @Binds → Firebase
+  static let liveValue = Self(
+    logEvent:  { Analytics.logEvent($0.name, parameters: $0.parameters) },
+    setUserId: { Analytics.setUserID($0) })
+}
+```
+
+**화면추적(`TrackScreenViewEvent` 대응):** Firebase는 UIKit만 자동 스위즐, **SwiftUI 화면은 자동 수집 안 됨** → 수동 로깅. 커스텀 modifier로 뷰 레이어에서 Firebase 격리:
+
+```swift
+private struct TrackScreenModifier: ViewModifier {
+  let name: String; @Dependency(\.analytics) var analytics
+  func body(content: Content) -> some View { content.onAppear { analytics.logEvent(.screenView(name)) } }
+}
+extension View { func trackScreen(_ n: String) -> some View { modifier(TrackScreenModifier(name: n)) } }
+// TodoView().trackScreen("todo")
+```
+
+**캡슐화:** 인터페이스 모듈은 `Dependencies`만 import, `liveValue`(retroactive conformance)는 `FirebaseAnalytics`를 링크하는 별도 타깃에만 → Gradle `implementation`의 타깃 대응. **debug=Stub 의도 정확 재현:** debug 빌드에서 `prepareDependencies`로 `previewValue`(no-op) 오버라이드.
+
+---
+
+## 10. 성능: JankStats → (단일 대체 없음)
+
+**iOS엔 JankStats처럼 실시간·프레임별·프로덕션 콜백이 하나로 없다.** 4개로 나뉜다:
+
+| 도구 | 역할 | JankStats 대비 |
+|------|------|----------------|
+| **MetricKit** (`MXMetricManager`) | 프로덕션 집계. `MXAnimationMetric.scrollHitchTimeRatio`(ms/s) = "구간당 jank" 개념 대응 | 정확하지만 **~하루 1회 집계**(실시간 아님). 앱 실행/응답성/종료/진단도 |
+| **Firebase Performance** | 자동 slow(>16ms)/frozen(>700ms) 프레임, 화면별 | 가장 턴키. 단 **60Hz 가정** → ProMotion 왜곡. 이미 Firebase 사용 중 |
+| **CADisplayLink** | 유일한 실시간 프로덕션 프레임 신호 | 실시간이지만 집계/업로드는 직접(JankStats가 공짜로 주던 것) |
+| **Instruments** | 개발용: Animation Hitches / Time Profiler / SwiftUI instrument | 개발 시점만 |
+
+`OSSignposter`(iOS 15+)로 커스텀 구간(todo 로드, chat 전송) 마킹 = JankStats 커스텀 상태 주석 대응. Sentry는 실제 리프레시레이트 감지(120Hz 정확)라는 대안.
+
+**결정:** 대부분 앱은 **MetricKit(무료·정확·일일) + Firebase Perf(자동 slow/frozen)**로 충분. 실시간 프레임이 꼭 필요하면 CADisplayLink 모니터를 **debug 또는 샘플%**로 게이트(`.main`만, 백그라운드 중지). 두 지표축(hitch ms/s vs slow/frozen frame %)을 리포팅에서 화해시킬 것.
+
+> **연구 교정 2건:** (1) MetricKit엔 `hangTimeRatio` 없음 → `histogrammedApplicationHangTime`(히스토그램). (2) `FirebaseAnalyticsSwift` 없음(Firebase 11 제거) → `FirebaseAnalytics`.
+
+---
+
+## 11. 의존성 계약 (iOS 판)
+
+Android 계약을 그대로 이식한다. **방향: `App → Feature/* → Core/*`**, `Feature ↛ Feature`, `Core ↛ Feature/App`.
+
+### 11.1 매트릭스 (소비 행 → 생산 열, ✓=허용)
+
+| 소비 \ 생산 | Common | DesignSystem | UI | Navigation | Analytics | Preferences | Database | Network |
+|---|---|---|---|---|---|---|---|---|
+| Common | — | | | | | | | |
+| DesignSystem | | — | | | | | | |
+| UI | ✓ | ✓ | — | | | | | |
+| Navigation | | | | — | | | | |
+| Analytics | | | | | — | | | |
+| Preferences | ✓ | | | | | — | | |
+| Database | ✓ | | | | | | — | |
+| Network | ✓ | | | | | | | — |
+| Chat | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Todo | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| App | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
+
+- 도메인은 각 피처(Chat/Todo) `Domain/` 소유 — 공유 `Model` 모듈 없음(#23). App은 조립 전용이라 데이터 계층(Database/Preferences/Network)은 feature 통해 전이만(+ Chat·Todo 2피처 직접 의존).
+- `Network`/`Database`는 `Common`에만 의존(전송 요소·영속 요소; 공유 도메인 없음). 피처(Chat/Todo)가 `Database`/`Network`를 직접 주입받아 자기 `Data/`에서 조합.
+- **feature↛feature 유지 장치:** feature 간 이동은 `Navigation`의 `AppRoute` **값**으로만(§5의 delegate→AppFeature 라우팅). 어떤 feature도 다른 feature를 import하지 않는다.
+- **예정 `Sync` 모듈:** 교차 피처 동기화는 `Sync`(App → Sync → Network + Database, 미구축)가 소유 — Android `:sync` 미러.
+
+### 11.2 계약 강제(3중 방어)
+
+1. **타입드 팩토리(예방):** `Module.feature`는 `coreDeps`만 받고 `feature` 파라미터가 없음 → 불법 엣지가 **표현 불가**. Tuist가 생성 시 그래프 검증(사이클/불법 거부).
+2. **CI 게이트(탐지):** `tuist inspect dependencies --only implicit`(선언 안 된 import 발견 시 non-zero exit). 단 `#if` 뒤 import는 못 봄.
+3. **SwiftLint 커스텀 룰(벨트+멜빵):** 경로별 금지 import 정규식(`severity: error`). Tuist 없어도 동작.
+
+```yaml
+# .swiftlint.yml
+custom_rules:
+  feature_no_cross_feature_import:
+    regex: 'import\s+(Chat|Todo)'
+    included: ["feature/.*/Sources/.*"]
+    message: "Feature ↛ Feature (App→Feature→Core 만)"; severity: error
+  core_no_feature_import:
+    regex: 'import\s+(Chat|Todo)'
+    included: ["core/.*/Sources/.*"]
+    message: "Core ↛ Feature"; severity: error
+```
+
+### 11.3 가시성 (vertical slice)
+
+- **모듈 = 1타깃 + 내부 폴더**(`Sources/Todo/{Presentation,Domain,Data}`) 권장 — Kotlin 패키지 레이아웃과 동일. 폴더는 경계 아님(내부에서 `internal` 상호 참조 자유). **진입점(`TodoView`+`@Reducer TodoFeature`)만 `public`**, 나머지 `internal`(도메인 타입 포함).
+- 더 엄격히 가려면 **TMA 다중 타깃**(`TodoInterface`/`Todo`/`TodoTesting`) + `package` 접근수준(Swift 5.9+, "같은 패키지 내 공유, 밖에선 은닉"). 컴파일 격리까지 얻지만 의식(ceremony) 증가.
+- TCA 특성상 `State`/`Action`은 App이 합성하려면 `public`이어야 함 — 단 `State` **필드**는 최대한 `internal`/`package`로.
+
+---
+
+## 12. 제안 디렉토리 구조
+
+```
+UntangleiOS/
+├─ Tuist/
+│  ├─ Package.swift                      # 외부 버전 단일 출처(§2.2)
+│  └─ ProjectDescriptionHelpers/
+│     ├─ Module.swift                    # convention plugin 대응(§2.1)
+│     └─ Modules.swift                   # Core/Feature enum(계약 소스)
+├─ mise.toml                             # Tuist/Swift 툴체인 핀
+├─ .swiftlint.yml                        # 계약 강제(§11.2)
+├─ Workspace.swift
+├─ App/                                  # composition root(AppFeature/AppView/UntangleApp)
+│  └─ Sources/App/ ...
+├─ core/
+│  ├─ Common/      Sources/Common/
+│  ├─ DesignSystem/Sources/DesignSystem/
+│  ├─ UI/          Sources/UI/
+│  ├─ Navigation/  Sources/Navigation/   # AppRoute 값 타입
+│  ├─ Analytics/   Sources/Analytics/    # 인터페이스 + Firebase 구현 타깃
+│  ├─ Preferences/ Sources/Preferences/
+│  ├─ Database/    Sources/Database/     # GRDB Note/AppDatabase/NoteDatabase
+│  └─ Network/     Sources/Network/      # 전송 요소: HTTPClient/checkResponse/HttpResponseError/TokenProvider
+└─ feature/
+   ├─ Chat/  Sources/Chat/{Presentation,Domain,Data}/  Tests/   # Domain=피처 소유 도메인, Data=DTO·서비스·ACL
+   └─ Todo/  Sources/Todo/{Presentation,Domain,Data}/  Tests/
+```
+
+각 모듈 `Project.swift`는 `Module.feature(...)`/`Module.core(...)` 한 줄. `.xcodeproj`는 **커밋하지 않음**(`tuist generate`로 생성).
+
+---
+
+## 13. 이식 절차 (마이그레이션 플레이북)
+
+Kotlin→Swift를 옮길 때 이 순서로. **하위(의존 없는) 모듈부터, feature는 마지막.**
+
+1. **툴체인** — `mise` + Tuist 설치, 레포 스캐폴드, `Tuist/Package.swift`에 버전 핀.
+2. **convention 계층** — `Module` 팩토리 + `Modules` enum 작성(§2.1). 빈 모듈들 `tuist generate` green 확인. (공유 `Model` 모듈 없음 — 도메인은 피처 소유(#23).)
+3. **DesignSystem + UI** — `UntangleTheme` → SwiftUI 테마 토큰/컴포넌트, 성능 확장(`.trackScroll`).
+4. **Navigation** — `NavKey`(TodoRoute/ChatRoute) → `AppRoute` 값 enum(현재 위상: 루트 Todo + 오버레이 Chat, pushed 목적지 없음). (feature가 값으로 이동.)
+5. **Database** — `NoteEntity`/`NoteDao`/`UntangleDatabase` → GRDB `Note` record + `AppDatabase`(migrator) + `NoteDatabase` `@Dependency` 클라이언트(§6).
+6. **Network** — 전송 요소 제공자 → 구성된 전송 `HTTPClient` `@Dependency`(baseURL+헤더/auth/logging, **throws**) + `checkResponse` throws 언랩 헬퍼 + `HttpResponseError`(status·rawCode·url·에러 본문)/`HttpErrorType` seam + `public TokenProvider` seam. 결과 래퍼(`ApiResult`)·datasource·성공 래퍼·공유 DTO 없음(TEA-250) — 엔드포인트 서비스·DTO·ACL·예외→도메인 에러 번역은 각 피처 `Data/` 소유(§8).
+7. **Analytics** — `AnalyticsHelper` → `AnalyticsClient`(인터페이스 모듈) + Firebase 구현 타깃, `.trackScreen`(§9).
+8. **Preferences** — DataStore → `@Shared` 전략 + 키 정의(§7).
+9. **Features(하나씩, Todo 먼저=홈/시작, 그다음 Chat=오버레이)** — 아래 "피처 이식 레시피". 각 피처가 자기 `Domain/`(도메인 값 타입)·`Data/`(DTO·서비스·ACL) 소유.
+10. **App** — `AppFeature` 합성 + `NavigationStack`/`.sheet`(Chat) + DI 라이브값 등록 + `FirebaseApp.configure()`(AppDelegate) + MetricKit 구독 + Firebase Perf.
+11. **CI 계약 강제** — `tuist inspect dependencies --only implicit` + `swiftlint --strict`를 PR 게이트로.
+12. **(예정) Sync** — 교차 피처 동기화가 필요해지면 `Sync` 모듈(App → Sync → Network + Database) 추가 — Android `:sync` 미러, 후속.
+
+### 피처 이식 레시피 (Kotlin feature 1개 → Swift)
+
+| Kotlin | Swift |
+|--------|-------|
+| `TodoContract`(State/Intent/SideEffect) | `@ObservableState struct State` + `enum Action`(+`Delegate`) |
+| `TodoViewModel.handleIntent` when | `@Reducer var body { Reduce { state, action in switch … } }` |
+| `updateState { copy(...) }` | `state.field = ...` |
+| `setSideEffect(Navigate(key))` | `.send(.delegate(.navigate(route)))` |
+| `TodoScreen(state, onIntent)` | `struct TodoView { let store; store.send(...) }` |
+| `hiltViewModel()` in `TodoRoute` | 부모 `AppFeature`가 `store.scope`로 주입 |
+| `data/`·`domain/`(`@Inject`) | `@Dependency` 클라이언트(DB/Network) |
+| `internal` 나머지 / `public` Route | `internal` 나머지 / `public` View+Reducer |
+
+---
+
+## 14. 공부해야 할 것 (학습 로드맵, 순서대로)
+
+1. **TCA 코어 루프** — `@Reducer` + `@ObservableState` + `Reduce` + `Effect.run`. "효과 결과도 Action이다"(리듀서 안에서 `updateState` 호출이 아니라 액션을 `send`하고 리듀서에서 변이)라는 **가장 큰 재프레이밍**.
+2. **swift-dependencies** — `@Dependency`/`DependencyKey`/struct 클라이언트/`withDependencies`. DI가 **런타임**이고 컴파일 검증이 아님을 체득(`testValue` 미구현이 안전망).
+3. **iOS 17 Observation** — `@Bindable var store` / `$store` 바인딩(팀이 내재화할 유일한 "새 문법").
+4. **TestStore** — 소진(exhaustive) vs `.exhaustivity = .off`, `withDependencies` 오버라이드, controlled clock(실제 `Task.sleep` 금지). **swift-testing**(`@Test`/`@MainActor`) 채택.
+5. **네비게이션** — stack-based(`StackState`/`.forEach`) 먼저, 그다음 tree-based(`@Presents`). 부모↔자식 delegate 패턴("결과 반환하며 pop").
+6. **Effect 취소** — `viewModelScope` 자동취소와 달리 TCA 효과는 끝까지 실행. `.cancellable(id:)`/`.cancel(id:)`, 디바운스는 `cancelInFlight: true`.
+7. **폼 바인딩** — `BindingReducer`/`@Bindable`(안 배우면 필드마다 Action).
+8. **Tuist** — 생성형 워크플로(`tuist generate`, `.xcodeproj` 커밋 안 함), ProjectDescriptionHelpers, `tuist graph`/`inspect`.
+9. **GRDB** — record 프로토콜(`FetchableRecord`/`PersistableRecord`), `ValueObservation`→`AsyncStream` 브릿지, `DatabaseMigrator`, `DatabaseQueue` vs `Pool`.
+10. **Swift 6 동시성** — `Sendable`, `@Sendable` 클로저, actor, strict concurrency(Firebase/GRDB 경계에서 특히).
+11. **Firebase iOS** — SPM 통합(`-ObjC` 링커 플래그), `GoogleService-Info.plist` per-config, `PrivacyInfo.xcprivacy`(앱 자체 것 필수), App Check.
+12. **성능** — MetricKit `MXMetricManagerSubscriber`, Firebase Perf, (선택) CADisplayLink, `OSSignposter`, Instruments Animation Hitches.
+
+---
+
+## 15. 결정해야 할 것 (오픈 결정 목록 · 권장안 포함)
+
+| # | 결정 | 권장 | 대안/주의 |
+|---|------|------|-----------|
+| D1 | 프로젝트 생성 도구 | **Tuist (✅확정)** | SPM 단독(convention 공유 불가·app 타깃 못 빌드), XcodeGen(로직 없음). 락인/탈출 가드레일 §19 |
+| D2 | 모듈 = 1타깃+폴더 vs TMA 다중타깃 | **1타깃+폴더**(Kotlin 유사, 단순) | TMA(컴파일 격리·`package` 활용, 의식 증가) |
+| D3 | Stub/Firebase 스왑 방식 | `#if DEBUG` in `liveValue` **또는** `prepareDependencies` | 빌드변이 축이 없음을 인지 |
+| D4 | 로컬 DB | **GRDB + 자체 `@Dependency` 클라이언트**(소진 테스트) | SQLiteData `@FetchAll`(코드 少, 소진검증 포기) / SwiftData(TCA와 충돌) |
+| D5 | DB writer | `DatabaseQueue`(인메모리 가능) | `DatabasePool`(WAL 동시읽기) |
+| D6 | 네트워크 라이브러리 | **URLSession** | Alamofire(인터셉터/멀티파트 많을 때, 경계 뒤 스왑) |
+| D7 | 백엔드 접근 | **Firestore SDK**(오프라인·실시간·Codable), `@Dependency` 뒤 은닉 | REST(3가지 상실) |
+| D8 | 환경설정 | **`@Shared`** 기본 | 토큰/민감정보는 Keychain(커스텀 `SharedKey`) |
+| D9 | 성능 텔레메트리 | **MetricKit + Firebase Perf** | +CADisplayLink(실시간 필요 시, 게이트) / Sentry(120Hz 정확) |
+| D10 | 테스트 프레임워크 | **swift-testing**(`@Test`) | XCTest도 지원 |
+| D11 | `core:common` 처리 | MVI base 소멸 → **얇은 Common** 또는 제거 | TCA가 base 대체 |
+| D12 | CloudKit 동기화 | 필요 시 SQLiteData `SyncEngine`(iOS 17+) | 지금은 보류 |
+| D13 | CI | GitHub Actions + Tuist(+fastlane) vs Xcode Cloud | Android와 동일한 이슈→PR 워크플로 유지 |
+
+---
+
+## 16. 버전 핀 (2026-07 검증)
+
+| 패키지 | 버전 | 비고 |
+|--------|------|------|
+| swift-composable-architecture | **1.26.0** | 2.0은 beta preview만; 1.26 stable 위에 구축 |
+| swift-dependencies | **1.14.1** | TCA에 번들·재노출 |
+| swift-sharing | **2.9.0** | `@Shared`(TCA 1.17.1에서 분리) |
+| swift-navigation | 2.10.2 | — |
+| GRDB.swift | **7.11.1** | Swift 6.1+/Xcode 16.3+, iOS 13+ |
+| SQLiteData | 1.0 | GRDB+sharing+StructuredQueries 포함, CloudKit iOS 17+ |
+| firebase-ios-sdk | **12.15.0** | Xcode 26.2+, iOS 15+ 배포타깃, SPM(`-ObjC`), CocoaPods 2026-10 sunset |
+| Alamofire | 5.12.0 | 선택 |
+
+---
+
+## 17. 핵심 참고 자료
+
+- **TCA:** repo/README, DocC(Tree/StackBasedNavigation, TestingTCA), 2.0 beta preview — github.com/pointfreeco/swift-composable-architecture
+- **swift-dependencies:** DesigningDependencies, live/preview/test — github.com/pointfreeco/swift-dependencies
+- **모듈화:** Tuist docs(dependencies, TMA, inspect implicit), jsorge/tuist-modules(Module 팩토리 예), Swift SE-0386(`package`)
+- **DB:** pointfree.co/blog/168·184(SQLiteData=SwiftData 대안), github.com/pointfreeco/sqlite-data, github.com/groue/GRDB.swift(Migrations)
+- **설정:** github.com/pointfreeco/swift-sharing, pointfree.co/blog/159
+- **네트워크/Firestore+TCA:** developer.apple.com URLSession, github.com/yyokii/RelNet(TCA×Firestore 실앱)
+- **분석:** firebase.google.com/docs/analytics/screenviews, firebase-ios-sdk#12092(AnalyticsSwift 제거)
+- **성능:** developer.apple.com MXAnimationMetric·CADisplayLink·OSSignposter, nshipster.com/metrickit, firebase.google.com/docs/perf-mon/screen-traces
+- **Firebase 셋업:** firebase.google.com/docs/ios/setup·installation-methods, FirebaseCore PrivacyInfo.xcprivacy
+
+## 18. Apple 공식 정합성 감사 (2026-07 검증)
+
+Apple 공식 문서(developer.apple.com·swift.org·WWDC) 기준으로 이 가이드의 선택을 대조한 결과. **토대 계층은 100% Apple 공식, 아키텍처 계층은 의도적으로 서드파티(Android 미러링 목적).**
+
+### 18.1 토대 계층 — 6/6 Apple 공식 (이탈 없음)
+
+| 선택 | Apple 공식 근거 | 판정 |
+|------|------------------|------|
+| SwiftUI (선언형 UI) | "새 앱엔 SwiftUI가 옳은 도구"(WWDC24 SwiftUI essentials) | ✅ APPLE-OFFICIAL |
+| NavigationStack + 타입드 path | 공식 API + 권장 패턴("Migrating to new navigation types") | ✅ APPLE-OFFICIAL (TCA 래퍼는 neutral) |
+| URLSession + async/await + Codable | 1st-party 스택, Alamofire 불필요 | ✅ APPLE-OFFICIAL |
+| Swift Concurrency (async/await·actor·Sendable·@MainActor) | Apple 동시성 모델, GCD보다 권장 | ✅ APPLE-OFFICIAL |
+| Swift Testing (@Test/#expect) | "새 테스트 권장 프레임워크"(WWDC24), XCTest는 UI·성능용 | ✅ APPLE-OFFICIAL |
+| MetricKit·Instruments·os_signpost·CADisplayLink | 전부 1st-party, hitch-time-ratio가 Apple 공식 지표 | ✅ APPLE-OFFICIAL |
+
+토대 주의점(Apple 자체 권고): UIKit interop 기대할 것 · Swift 6 language mode는 **점진 도입**(모듈 단위) · XCTest는 UI 자동화/성능 테스트용으로 유지.
+
+### 18.2 아키텍처 계층 — 5/5 의도적 이탈
+
+| 선택 | Apple 기본 default | 이탈 성격 |
+|------|--------------------|-----------|
+| **TCA** | 정해진 아키텍처 없음 + `@Observable` 모델 + 순정 SwiftUI(Scrumdinger·Backyard Birds) | 구조적. 단 TCA `@ObservableState`는 Apple Observation 위에 지어짐(충돌 아님) |
+| **swift-dependencies** | SwiftUI Environment(`@Environment`/`@Entry`) | **Apple 메커니즘의 복제**(뷰 밖에서 쓰려 확장) — 가벼운 이탈 |
+| **GRDB (SwiftData 대신)** | **SwiftData(`@Model`/`@Query`)** 신규 앱 1순위, Core Data 폴백 | **가장 날카로운 이탈** — Apple #1 권장을 의식적으로 거부(이유: `@Query`가 TCA 단방향과 충돌) |
+| **Tuist (SPM 대신)** | SPM 로컬 패키지 | 구조적이지만 SPM의 app-타깃 공백을 메움(§19 확정) |
+| **@Shared** | `@AppStorage`/`@SceneStorage` | **Apple 메커니즘의 복제**(뷰 밖 접근) — 가벼운 이탈 |
+
+정리: 5개 중 **swift-dependencies·@Shared는 Apple 네이티브(@Environment/@AppStorage)를 뷰 밖으로 확장한 복제**라 가벼운 이탈, **TCA·GRDB·Tuist는 구조적 이탈**, 그중 **GRDB가 Apple 권장과 가장 정면 충돌**. 배관(네트워크·동시성·UI·네비·테스트·성능)은 전부 Apple 순정이고, 오피니언 계층만 Android 대칭성·테스트성·하네스 자산을 위해 Point-Free·Tuist를 택함 — **어느 것도 "Apple이 권장한다"고 표기하지 말 것.**
+
+> **순정 Apple 대안(참고):** `@Observable` 모델 + `@Environment` DI + SwiftData + SPM 로컬 패키지 + `@AppStorage`. 100% Apple 공식(Apple 샘플앱 스택)이지만 Android 아키텍처 대칭성·하네스 재사용·포팅 기계성을 포기.
+
+---
+
+## 19. Tuist 확정 & 락인/탈출 가드레일
+
+**결정(2026-07-01): 빌드/모듈 도구 = Tuist 확정.** 이유: Android 하네스의 핵심 자산(convention plugin·의존성 계약 자동화)을 iOS에서 재현할 유일한 대응물. SPM 로컬 패키지는 Apple 순정이나 convention 재사용이 약하고 **app 타깃을 빌드하지 못함**(SPM엔 application product 타입 없음 → 서명/entitlement/Info.plist/asset을 표현 못 함, `.xcodeproj` app 껍데기 필요).
+
+### 19.1 왜 락인이 낮은가
+- Tuist는 **표준 `.xcodeproj`를 생성**할 뿐 독자 포맷·런타임 의존이 없음(출시 앱은 Tuist에 무의존).
+- **소스 코드에 무침투** — `Project.swift` 매니페스트만 Tuist-specific.
+- 외부 의존은 표준 `Tuist/Package.swift`(SPM 문법)로 관리 → 이미 포터블.
+- **이젝트 경로 상시 개방:** `tuist generate` → 나온 `.xcodeproj` 커밋 → 매니페스트 삭제 → Tuist 제거.
+
+### 19.2 탈출 비용(13모듈 기준)
+- 이젝트(→ 커밋된 `.xcodeproj`): **시간 단위**.
+- → SPM 로컬 패키지 전환: **며칠**(매니페스트 번역 + 얇은 app 타깃 재설정, 소스·그래프 불변).
+- 진짜 비용 = convention DRY 상실 + Tuist 전용 유료기능(Cloud·바이너리 캐시·Registry)에 엮인 워크플로.
+- **락인 순위: TCA > GRDB > Tuist** — Tuist가 스택에서 가장 가벼운 베팅(TCA가 소스에 침투해 가장 무거움).
+
+### 19.3 탈출을 싸게 유지하는 가드레일 (day-one, 반드시 지킬 것)
+1. 표준 `Sources/**`·`Tests/**` 레이아웃 유지 → SPM drop-in 가능.
+2. 외부 의존은 `Tuist/Package.swift`에만(표준 SPM 문법).
+3. `Project.swift`는 얇게, 커스텀 로직은 `ProjectDescriptionHelpers` 한 곳에 → 번역 지점 최소화.
+4. 의존성 계약을 **SwiftLint 룰로도** 강제(=`tuist inspect`에만 의존 금지) → 툴 교체해도 계약 생존.
+5. 유료/독자 기능(Cloud·캐시·Registry)은 **의식적으로만** 도입 → 락인 핵심 지점.
+
+---
+
+## 변경 이력
+
+| 날짜 | 변경 | 사유 |
+|------|------|------|
+| 2026-07-01 | 초안 작성 — Android 멀티모듈(13모듈, vertical slice, 자체 MVI, NIA network/analytics, JankStats)의 iOS 이식 청사진. 확정 축: Native Swift · iOS 17+ · TCA. Tuist·GRDB·swift-dependencies·`@Shared`·Firebase(iOS)·MetricKit 매핑 + 계약(iOS 판) + 학습/결정 목록 + 이식 플레이북 | 사용자 요청: "아키텍처를 iOS(Xcode)에 이식, 공부/결정거리 정리, 추후 코드 포팅에도 사용" |
+| 2026-07-01 | §18 Apple 공식 정합성 감사 추가(토대 6/6 Apple 공식, 아키텍처 계층 5/5 의도적 이탈, GRDB 최다) · §19 Tuist 빌드도구 확정 + 락인/탈출 가드레일 · §0 확정축·D1 갱신 | 사용자 검증 요청 + Tuist 확정 |
+| 2026-07-01 | iOS 하네스 드롭인 패키지 생성(`docs/ios/harness/`): iOS `CLAUDE.md` + `.claude/agents`(8) + `.claude/skills`(6) + `bootstrap.sh` — 새 Xcode 저장소에서 컨텍스트 자동 로드용 | 사용자 요청: 하네스 이식 + 프롬프트 시 컨텍스트 공유 |
+| 2026-07-02 | core:model 제거(도메인 피처 소유)[#23] + core:network 전송 요소 제공자로 재설계(NetworkDataSource·성공 래퍼·공유 DTO 폐기, ApiResult/TokenProvider seam)[#25] + inbox 제거 반영(chat·todo 2피처)[TEA-245] — Android 하네스 미러링. §1.1·§1.2·§2.1·§2.2·§3.1·§5·§8·§9·§10·§11.1·§11.2·§11.3·§12·§13 갱신 | Android 구조 변경 3건 반영 |
+| 2026-07-02 | 상단 목적 블록에 **Android↔iOS Parity 프로토콜** 명문화(정본 방향 Android→iOS, 구조 변경 시 본 문서+iOS 저장소 필수 미러링) + "iOS 저장소 이미 존재(`/Users/beom/Documents/IOS/Untangle`)·본 문서=크로스플랫폼 매핑 정본"으로 대상 독자 문구 갱신. Android 루트 `CLAUDE.md`에도 대응 parity 절/이력 추가 | Android 변경의 iOS 전파 경로를 문서 정본으로 고정 |
+| 2026-07-02 | **네트워크 에러 계약 전환(TEA-250 미러)** — 결과 래퍼(`ApiResult<T>`)+에러 CallAdapter 폐기: 원격 호출은 **throwing**. iOS 번안: `HTTPClient.send`는 raw `(Data, URLResponse)`를 `throws`로 반환(`URLError`=Android `IOException` 대응, 무매핑 전파) + `checkResponse` throws 언랩 헬퍼(2xx→body / 비2xx→`HttpResponseError`: `HttpResponseStatus`·rawCode·url·서버 에러 본문 = Android `checkResponse`/`HttpResponseException` 미러, 변환 오버로드 포함) + 3계열(HTTP/오프라인/기타)→도메인 에러 번역은 피처 `Data/` 단일 지점 + `HttpErrorType` seam(키 관례 `api.<feature>.<reason>`·`matchErrorTypeOrNil`·`isCommonErrorHandling` 401/404/5xx). 매트릭스·전송 요소 소유권(전송=Network, 엔드포인트/DTO/ACL=피처) 불변. §1.1·§1.2·§8·§12·§13 갱신 — iOS가 역피드백한 §8 편차(중첩 `Failure`→최상위 `ApiFailure` 필요)는 래퍼 자체 폐기로 해소 | Android TEA-250 [#32] 반영(에러 처리 AndroidArchi 방식 전환) |
+| 2026-07-02 | **하네스 스킬 parity — Android 8종(TEA-248/TEA-249) iOS 미러** — Android가 AndroidArchi/디자인 파이프라인에서 이식한 스킬 8종을 iOS 하네스(iOS 저장소 `.claude/skills/` + 본 저장소 스냅샷 `docs/ios/harness/.claude/skills/`)에 번안 추가: `navigation-conventions`(§5)·`api-dto-code-gen`(§8)·`performance-measurement`(§10)·`build-check`(Android `gradle-build-check`→`tuist`/`xcodebuild`)·`verify-screen`(에뮬→시뮬레이터 `simctl`)·`swiftui-component`(Android `compose-component`→SwiftUI)·`design-token-sync`·`design-to-feature`. 절차 지식의 iOS 대응은 본 가이드 §5/§8/§10에 이미 존재하므로 **매핑 본문 변경 없음(이력만)**. `ios-architecture-orchestrator` 팀-스킬 매핑 갱신 + iOS 저장소 CLAUDE.md 이력 행 추가. **TEA-252(:baselineprofile) §2-A는 iOS 미반영(사용자 결정)** — Baseline Profile은 Android ART 전용 AOT라 iOS 대응물 없음(iOS 시작 최적화는 dyld/order-file/prewarming 등 상이) | docs/ios/harness, iOS 저장소 하네스·CLAUDE.md | Android 하네스 스킬 parity 미러(사용자 승인) |
