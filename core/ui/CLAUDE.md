@@ -5,15 +5,16 @@
 ## 역할
 - 2+ 피처가 공유하는 **stateful 컴포넌트**와 **도메인 모델을 그리는 컴포넌트**의 자리.
 - designsystem 아톰을 조합해 상위 UI를 만든다(예: ItemRow, EmptyState, 캡처 피드백 애니/진동 훅).
-- 현재는 `UiPlaceholder` + JankStats 확장만 존재 → 공유 컴포넌트는 스펙 확정 시 채운다.
+- 현재는 `UiPlaceholder` + JankStats 확장 + **집계형 jank 수집기(`jank/` 패키지, TEA-251)** 존재 → 공유 컴포넌트는 스펙 확정 시 채운다.
 
 ## 여기 두는 것
 - 공유 stateful Composable(피처 2개 이상이 쓰는 것). **피처 도메인 타입 or 원시값**을 파라미터로 받아 렌더(공유 `core:model` 없음 — #23).
-- **JankStats 확장** `JankStatsExtensions.kt`: `TrackScrollJank`·`rememberMetricsStateHolder`·`TrackJank`·`TrackDisposableJank`.
+- **JankStats 확장** `JankStatsExtensions.kt`: `TrackScrollJank`·`TrackPageJank`·`rememberMetricsStateHolder`·`TrackJank`·`TrackDisposableJank`.
+- **집계형 jank 수집기** `jank/` 패키지(TEA-251): `JankReporter`(@Singleton 버킷 집계)·`JankSnapshot`·`JankReport` sink(`src/debug`=logcat `@Binds` / `src/release`=no-op seam `@Binds` — core:analytics와 동일 분리)·`LocalJankReporter`(CompositionLocal). 이 때문에 이 모듈은 `untangle.android.hilt`를 적용한다.
 - (예정) **analytics 확장** `AnalyticsExtensions.kt`: `logXxx`·`TrackScreenViewEvent`.
 
 ## 경계 — 모듈은 소유하되 아래 파일은 건드리지 않는다
-- `JankStatsExtensions.kt` → **jankstats-engineer** 소유.
+- `JankStatsExtensions.kt` + `jank/` 패키지(빌드타입 소스셋 포함) → **jankstats-engineer** 소유.
 - `AnalyticsExtensions.kt`(생기면) → **analytics-engineer** 소유.
 - 모듈(build.gradle·나머지 컴포넌트)은 core-foundation-engineer 소유. 위 확장 파일 내용은 전담 엔지니어가 작성.
 
@@ -27,7 +28,7 @@
 - 금지: `:core:navigation`, data 계층, `:core:analytics`(확장은 여기 두되 모듈 의존은 아님), 모든 `:feature:*`·`:app`.
 
 ## 관례
-- 플러그인: `untangle.android.library.compose` (namespace `com.untangle.core.ui`).
+- 플러그인: `untangle.android.library.compose` + `untangle.android.hilt`(jank 수집기용, TEA-251) (namespace `com.untangle.core.ui`).
 - 컴포넌트는 상태를 hoisting하되 필요한 재사용 로직만 내부에 캡슐화.
 
 ## 관련 모듈

@@ -11,6 +11,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalView
 import androidx.metrics.performance.PerformanceMetricsState
 import androidx.metrics.performance.PerformanceMetricsState.Holder
+import com.untangle.core.ui.jank.LocalJankReporter
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -20,6 +21,10 @@ import kotlinx.coroutines.CoroutineScope
  * reported by the app's `JankStats` instance can be attributed to a named UI state
  * (e.g. "Todo:Scrolling"). Tracking itself is enabled/disabled by the Activity; these
  * extensions only annotate the metrics state while a composable is on screen.
+ *
+ * Since TEA-251 they additionally notify the aggregating [com.untangle.core.ui.jank.JankReporter]
+ * (via [LocalJankReporter]) at segment boundaries — page enter/exit and scroll
+ * start/end — so buckets are flushed and attributed per page/scroll segment.
  */
 
 /**
@@ -39,11 +44,17 @@ fun rememberMetricsStateHolder(): Holder {
  * While [scrollableState] is scrolling, a `Scrolling=true` state is attached under
  * [stateName]; it is removed once scrolling stops, so jank during a scroll is attributed
  * to that surface.
+ *
+ * Also drives the aggregating reporter's scroll segmentation: `onScrollStart` cuts the
+ * idle bucket when a gesture begins and `onScrollEnd` flushes the scroll segment when it
+ * stops. The initial (non-scrolling) emission never triggers a spurious flush.
  */
 @Composable
 fun TrackScrollJank(scrollableState: ScrollableState, stateName: String) {
     val metricsStateHolder = rememberMetricsStateHolder()
-    LaunchedEffect(metricsStateHolder, scrollableState) {
+    val jankReporter = LocalJankReporter.current
+    LaunchedEffect(metricsStateHolder, scrollableState, jankReporter) {
+        var wasScrolling = false
         snapshotFlow { scrollableState.isScrollInProgress }.collect { isScrollInProgress ->
             metricsStateHolder.state?.apply {
                 if (isScrollInProgress) {
@@ -52,6 +63,41 @@ fun TrackScrollJank(scrollableState: ScrollableState, stateName: String) {
                     removeState(stateName)
                 }
             }
+            if (isScrollInProgress) {
+                jankReporter.onScrollStart()
+                wasScrolling = true
+            } else if (wasScrolling) {
+                jankReporter.onScrollEnd()
+                wasScrolling = false
+            }
+        }
+    }
+}
+
+/**
+ * Tags every frame produced while this composable is on screen with a `page` state
+ * ([pageName] — by convention the core:navigation NavKey simple name, e.g. `"TodoRoute"`),
+ * and drives the aggregating reporter's page segmentation (`onPageEnter` on entering the
+ * composition / `onPageExit` on dispose), re-running when [pageName] changes.
+ *
+ * Call sites (app-owned): the NavDisplay back-stack top and the Chat overlay's
+ * ModalBottomSheet content. Note the sheet renders in its **own window**, so its
+ * `putState` lands on the sheet hierarchy's metrics holder (not tracked by the
+ * Activity-window JankStats instance) — reporter-side attribution still works because
+ * the page stack, not the state tag, decides the bucket's page.
+ */
+@Composable
+fun TrackPageJank(pageName: String) {
+    val jankReporter = LocalJankReporter.current
+    TrackDisposableJank(pageName, jankReporter) { metricsHolder ->
+        metricsHolder.state?.putState("page", pageName)
+        jankReporter.onPageEnter(pageName)
+        onDispose {
+            jankReporter.onPageExit(pageName)
+            // NOTE: with enter-before-dispose transition ordering this could drop the
+            // incoming page's tag; harmless in the current one-tab topology (single
+            // back-stack destination + separate-window overlay).
+            metricsHolder.state?.removeState("page")
         }
     }
 }
