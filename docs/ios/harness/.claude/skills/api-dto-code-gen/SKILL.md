@@ -1,15 +1,15 @@
 ---
 name: api-dto-code-gen
-description: "예시 JSON 응답 → 피처 데이터 레이어(iOS) 생성 절차의 정본. 방어적 DTO(Codable, decode-tolerant·전 필드 Optional) · 피처 소유 엔드포인트 서비스(주입된 HTTPClient로 throwing 호출) · checkResponse 언랩(실패 시 HttpResponseError throw) · DTO→도메인 ACL 매핑(init(dto:)) · offline-first 피처 Data/(do-catch 단일 에러 번역 지점) · @Dependency 배선 · 피처별 ErrorType enum(HttpErrorType)까지 한 번에 만든다. '이 JSON으로 DTO 만들어줘', '이 API 배선해줘', '네트워크 연동 붙여줘', '원격 datasource 추가', 'API 연동/엔드포인트 추가' 요청 시 반드시 사용. 후속 작업 — 생성물 수정/보완/재실행, 다른 피처에 API 추가, DTO 필드 변경, 에러 처리 조정 — 에도 반드시 이 스킬을 사용. 단, 피처 모듈 자체의 스캐폴딩(Presentation/Domain/Data 골격·View·Reducer·TCA 사중주·Navigation)은 feature-module-scaffold 소관 — 이 스킬은 'JSON→데이터 레이어' 절차만 담당한다."
+description: "예시 JSON 응답 → 피처 데이터 레이어(iOS) 생성 절차의 정본. 방어적 DTO(Codable, decode-tolerant·전 필드 Optional, Data/Remote/DTO) · 피처 소유 엔드포인트 서비스(Data/Remote/Service, 주입된 HTTPClient로 throwing 호출) · RemoteDataSource(Data/Remote/DataSource: send+checkResponse 언랩→DTO 반환) · DTO→도메인 ACL 매핑(init(dto:), Data/Remote/DTO) · offline-first Repository 구현(Data/Repository/, do-catch 단일 에러 번역 지점·DependencyKey liveValue) · @Dependency 배선 · 피처별 ErrorType enum(HttpErrorType, Domain/Model)까지 한 번에 만든다[TEA-258]. '이 JSON으로 DTO 만들어줘', '이 API 배선해줘', '네트워크 연동 붙여줘', '원격 datasource 추가', 'API 연동/엔드포인트 추가' 요청 시 반드시 사용. 후속 작업 — 생성물 수정/보완/재실행, 다른 피처에 API 추가, DTO 필드 변경, 에러 처리 조정 — 에도 반드시 이 스킬을 사용. 단, 피처 모듈 자체의 스캐폴딩(Presentation/Domain/Data(Remote·Repository) 골격·View·Reducer·TCA 사중주·Navigation)은 feature-module-scaffold 소관 — 이 스킬은 'JSON→데이터 레이어' 절차만 담당한다."
 ---
 
 # API DTO Code Gen (iOS) — 예시 JSON → 피처 데이터 레이어 절차
 
-Android `api-dto-code-gen`의 iOS 대응. Retrofit `Response<Dto>`/`@GET` → 피처 소유 URLSession 엔드포인트 서비스(throwing), kotlinx `@Serializable` all-nullable DTO → Swift `Codable` decode-tolerant DTO, DTO→도메인 ACL → `init(dto:)`, Repository `runCatching` 3분기 → 피처 `Data/`의 `catch HttpResponseError`/`catch URLError`/`catch` 단일 번역 지점, Hilt 배선 → `@Dependency` 배선으로 옮긴다.
+Android `api-dto-code-gen`의 iOS 대응. Retrofit `Response<Dto>`/`@GET` → 피처 소유 URLSession 엔드포인트 서비스(`Data/Remote/Service`, throwing) + RemoteDataSource(`Data/Remote/DataSource`, send+checkResponse 언랩), kotlinx `@Serializable` all-nullable DTO → Swift `Codable` decode-tolerant DTO(`Data/Remote/DTO`), DTO→도메인 ACL → `init(dto:)`(`Data/Remote/DTO`), Repository `runCatching` 3분기 → 피처 `Data/Repository/`(구현)의 `catch HttpResponseError`/`catch URLError`/`catch` 단일 번역 지점, Hilt 배선 → `@Dependency` 배선(no di 폴더)으로 옮긴다. 원격 3계층(`Data/Remote/`)+`Data/Repository/`+`Domain/{Model,Repository,UseCase}` 폴더 재편은 TEA-258 — 모듈 경계·의존성 매트릭스·`checkResponse` 에러 계약(TEA-250)은 불변.
 
 > **상위 정본: `module-dependency-contract` 스킬(iOS)** (§1.6 피처의 하위 요소 직접 조합, §3 "어디에 두는가", §4 vertical slice 가시성). 이 스킬과 충돌하면 계약이 우선. 시작 전 반드시 Read.
 > **정본 예제: `docs/ios/iOS-Porting-Guide.md` §8(네트워크)** — `HTTPClient`/`checkResponse`/`HttpResponseError`/`HttpErrorType`/`TokenProvider`와 피처 `TodoRemoteSource` 패턴의 Swift 예시가 여기 있다. 시작 전 §8을 Read하라.
-> **골든 슬라이스: `feature/Todo/Sources/Todo/{Domain,Data}/`** — Repository/UseCase/에러 enum/DTO 스타일은 이 슬라이스를 따른다(현재 피처 코드는 placeholder — 스펙 확정 시 이 절차로 채운다).
+> **골든 슬라이스: `feature/Todo/Sources/Todo/{Domain/{Model,Repository,UseCase},Data/{Remote/{DTO,Service,DataSource},Repository}}/`** — Repository/UseCase/에러 enum/DTO 스타일은 이 슬라이스를 따른다[TEA-258](현재 피처 코드는 placeholder — 스펙 확정 시 이 절차로 채운다). Chat은 `Domain/`+`Data/Repository/`만, `Data/Remote/`는 백엔드 확정 전까지 유보.
 
 ## 0. 시작 게이트 — 추론 금지, 질문 후 대기
 
@@ -42,15 +42,15 @@ Android `api-dto-code-gen`의 iOS 대응. Retrofit `Response<Dto>`/`@GET` → �
   ```
   - 2xx → body(`Data`) 반환
   - 비2xx → **`HttpResponseError`** throw: `status: HttpResponseStatus`(주요 코드 enum + `.unknown` 폴백)·`rawCode: Int`(정확한 코드)·`url: String?`·`errorBody: String?`(서버 에러 본문 — Android `cause?.message` 대응, `HttpErrorType` 매칭 대상)
-  - **오프라인/전송 실패(`URLError`)는 여기 오기 전에 `send`에서 이미 전파** — 어디서도 매핑하지 않는다. 구분은 피처 `Data/`의 do/catch 한 곳에서(§7).
+  - **오프라인/전송 실패(`URLError`)는 여기 오기 전에 `send`에서 이미 전파** — 어디서도 매핑하지 않는다. 구분은 피처 `Data/Repository/`(구현)의 do/catch 한 곳에서(§7).
 - **에러 타입** (public) — `HttpResponseError`, `HttpResponseStatus`, `HttpErrorType`(피처 소유 에러 enum이 구현하는 seam: `type`·`errorMsg`·`isHandledOnDomain`), `HttpResponseError.matchErrorTypeOrNil<E>()`(에러 본문↔피처 enum 매칭), `HttpResponseError.isCommonErrorHandling`(401/404/5xx 공통 정책 신호).
 - **`TokenProvider`** (public protocol, `func currentToken() async -> String?`) — auth seam. 기본 `NoOpTokenProvider`(`nil`=미인증). 피처가 건드릴 일 없음.
 
 **공통 성공 래퍼(`NetworkResponse`)·공유 DTO·network datasource·결과 래퍼(`ApiResult` 류)는 없다(#25·TEA-250).** 백엔드가 `data` envelope로 감싸면 **그 피처 DTO에 명시적으로 모델링**한다 — 공통 언랩을 발명하지 말 것.
 
-> **디코딩 경계 차이(Android와 다름):** Retrofit은 kotlinx `Converter`가 **core:network 전송 계층**에서 역직렬화하지만, iOS 전송은 raw `Data`만 돌려준다 — **JSON 디코딩(`JSONDecoder`)은 피처 `Data/`의 몫**(ACL의 일부)이다. 따라서 피처가 자기 `JSONDecoder`를 쓰는 것은 정상이다(Android의 "Json 인스턴스 새로 만들지 말라"는 iOS엔 적용 안 됨). 전송 요소(baseURL·헤더·auth)만 `Networking` 소유.
+> **디코딩 경계 차이(Android와 다름):** Retrofit은 kotlinx `Converter`가 **core:network 전송 계층**에서 역직렬화하지만, iOS 전송은 raw `Data`만 돌려준다 — **JSON 디코딩(`JSONDecoder`)은 피처 `Data/Remote/DataSource`의 몫**(ACL의 일부)이다. 따라서 피처가 자기 `JSONDecoder`를 쓰는 것은 정상이다(Android의 "Json 인스턴스 새로 만들지 말라"는 iOS엔 적용 안 됨). 전송 요소(baseURL·헤더·auth)만 `Networking` 소유.
 
-**피처가 소유하는 것** (전부 그 피처 안, `internal`): Codable DTO(`Data/`) · 엔드포인트 서비스(`Data/`) · DTO→도메인/도메인→record 매퍼(`Data/`) · 예외→도메인 에러 번역(`Data/`) · 피처별 ErrorType enum(`HttpErrorType` 구현) · Repository 구현(`Data/`) · Repository 계약+도메인 값 타입+UseCase(`Domain/`) · `@Dependency` 등록(`Data/`). 도메인 타입은 공유 `Model` 모듈로 올리지 않는다(계약 §1.5 — `Model` 폐기, 도메인은 피처 `Domain/` 소유).
+**피처가 소유하는 것** (전부 그 피처 안, `internal`)[TEA-258]: Codable DTO(`Data/Remote/DTO`) · 엔드포인트 서비스(`Data/Remote/Service`) · RemoteDataSource seam(`Data/Remote/DataSource`) · DTO→도메인 매퍼(`Data/Remote/DTO`) · 도메인↔record 매퍼(`Data/Repository/`) · 예외→도메인 에러 번역(`Data/Repository/`) · Repository 구현(`Data/Repository/`) · 피처별 ErrorType enum(`HttpErrorType` 구현, `Domain/Model`) · 도메인 값 타입(`Domain/Model`) · Repository 계약(`Domain/Repository`) · UseCase(`Domain/UseCase`) · `@Dependency` 등록(`Data/Repository/`의 `DependencyKey`/`liveValue` — iOS엔 `di/` 폴더 없음). 도메인 타입은 공유 `Model` 모듈로 올리지 않는다(계약 §1.5 — `Model` 폐기, 도메인은 피처 `Domain/Model` 소유).
 
 ## 2. 빌드 배선 — 피처 `Project.swift`
 
@@ -77,7 +77,7 @@ let project = Module.feature(name: "Todo", coreDeps: [
 > **Swift Codable 특성:** ① **모르는 키는 기본으로 무시**된다(kotlinx `ignoreUnknownKeys=true`가 필요 없음 — 자동). ② **빠진 키/null 값** 방어는 필드를 `Optional`로 선언하면 합성 `init(from:)`이 `decodeIfPresent`로 처리해 nil이 된다. 따라서 방어의 핵심은 **전 필드 Optional + 기본값은 `init(dto:)`에서 일괄 적용**(§5).
 
 ```swift
-// Data/<Feature>Dto.swift
+// Data/Remote/DTO/<Feature>Dto.swift
 import Foundation
 
 /// 서버 응답 형태 그대로. 전 필드 Optional — 방어는 init(dto:)에서 일괄 수행한다.
@@ -111,36 +111,60 @@ struct <Feature>Dto: Decodable, Sendable {
 | 중첩 객체 | `AuthorDto?` | 도메인 VO | `.flatMap(Author.init(dto:)) ?? .default` 또는 항목 폐기 |
 | 배열 | `[<Feature>Dto]?` | `[...]` | `(dto.items ?? []).compactMap(X.init(dto:))` |
 
-## 4. 엔드포인트 서비스 — 피처 소유 (`Data/`)
+## 4. 엔드포인트 서비스 + RemoteDataSource — 피처 소유 (`Data/Remote/`)
 
-메서드명은 **`{동사}{리소스}`**(동사=HTTP 메서드와 일치: get/post/put/delete/patch). 서비스는 **throwing** — 주입된 `HTTPClient`로 `send` → `checkResponse`로 언랩 → 디코딩까지 한다(Android는 service가 `Response<Dto>`만 반환하고 언랩을 호출부에서 했지만, iOS는 전송이 raw `Data`를 주므로 언랩+디코딩이 자연히 서비스에 온다). **do/catch 번역은 여기 두지 않는다** — 예외는 그대로 전파하고 Repository 한 곳에서 번역(§6·§7).
+원격 계층은 **두 조각**으로 나뉜다[TEA-258] — Android `data/remote/service` + `data/remote/datasource` 미러:
+
+- **엔드포인트 서비스 (`Data/Remote/Service`)** — 주입된 `HTTPClient`로 각 엔드포인트의 `send`만 실행하고 **raw `(Data, URLResponse)`를 반환**한다(Android Retrofit service `@GET ...: Response<Dto>` 반환 대응). 상태 판정·디코딩·번역을 하지 않는다.
+- **RemoteDataSource (`Data/Remote/DataSource`)** — 서비스를 호출한 결과를 `checkResponse`로 **언랩 + 디코딩**해 **DTO를 돌려주는 얇은 seam**(Android RemoteDataSource 대응). **do/catch 번역은 여기 두지 않는다** — 예외는 그대로 전파하고 `Data/Repository/` 한 곳에서 번역(§6·§7).
+
+메서드명은 **`{동사}{리소스}`**(동사=HTTP 메서드와 일치: get/post/put/delete/patch). 둘 다 **throwing**.
 
 ```swift
-// Data/<Feature>RemoteSource.swift — 피처 소유 remote datasource(Networking 모듈 아님)
+// Data/Remote/Service/<Feature>Service.swift — 엔드포인트 정의(주입 transport로 send, raw 반환)
 import Foundation
 import Dependencies
 import Networking
 
-/// 이 피처 소유 remote datasource. Networking이 제공한 구성된 HTTPClient로 엔드포인트를 만든다(§8).
-struct <Feature>RemoteSource: Sendable {
+/// 피처 소유 엔드포인트 서비스. Networking이 준 구성된 HTTPClient로 각 엔드포인트의 send만 실행(§8).
+/// Android Retrofit service 대응 — 상태 판정/디코딩 없이 raw (Data, URLResponse) 반환.
+struct <Feature>Service: Sendable {
     @Dependency(\.httpClient) var http           // 구성된 전송 주입(baseURL·헤더·auth 내장)
 
+    /// throws — URLError(오프라인/전송)는 그대로 전파. 비2xx도 여기선 실패로 보지 않음(판정은 checkResponse).
+    func get<Feature>s() async throws -> (Data, URLResponse) {
+        try await http.send("/<feature>s", "GET", nil)
+    }
+    func get<Feature>(id: Int64) async throws -> (Data, URLResponse) {
+        try await http.send("/<feature>s/\(id)", "GET", nil)
+    }
+    func post<Feature>(_ body: Create<Feature>Request) async throws -> (Data, URLResponse) {
+        try await http.send("/<feature>s", "POST", JSONEncoder().encode(body))
+    }
+}
+```
+
+```swift
+// Data/Remote/DataSource/<Feature>RemoteDataSource.swift — 얇은 seam: send(서비스) + checkResponse 언랩 → DTO
+import Foundation
+import Networking
+
+/// RemoteDataSource — 서비스 결과를 checkResponse로 언랩·디코딩해 DTO만 돌려준다. 번역은 여기 없음(§6·§7).
+struct <Feature>RemoteDataSource: Sendable {
+    private let service = <Feature>Service()      // 내부에서 \.httpClient 주입
     private let decoder = JSONDecoder()           // 디코딩은 피처 몫(§1 경계 차이)
 
-    /// throws — Android Response<Dto> + checkResponse 언랩 대응. URLError(오프라인/전송)는 그대로 전파.
+    /// throws — Android Response<Dto> + checkResponse 언랩 대응. URLError는 매핑 없이 그대로 전파.
     func get<Feature>s() async throws -> [<Feature>Dto] {
-        let (data, response) = try await http.send("/<feature>s", "GET", nil)
+        let (data, response) = try await service.get<Feature>s()
         return try checkResponse(data, response) { try decoder.decode([<Feature>Dto].self, from: $0) }
     }
-
     func get<Feature>(id: Int64) async throws -> <Feature>Dto {
-        let (data, response) = try await http.send("/<feature>s/\(id)", "GET", nil)
+        let (data, response) = try await service.get<Feature>(id: id)
         return try checkResponse(data, response) { try decoder.decode(<Feature>Dto.self, from: $0) }
     }
-
     func post<Feature>(_ body: Create<Feature>Request) async throws -> <Feature>Dto {
-        let payload = try JSONEncoder().encode(body)
-        let (data, response) = try await http.send("/<feature>s", "POST", payload)
+        let (data, response) = try await service.post<Feature>(body)
         return try checkResponse(data, response) { try decoder.decode(<Feature>Dto.self, from: $0) }
     }
 }
@@ -153,7 +177,7 @@ struct <Feature>RemoteSource: Sendable {
 도메인 값 타입은 피처 `Domain/`에 `internal`, **non-optional + 의미 있는 기본값**, `Sendable`+`Equatable`(+필요 시 `Identifiable`). **DTO/Codable 누출 금지** — 도메인 타입은 절대 `Codable`을 채택하지 않는다(ACL이 깨진다).
 
 ```swift
-// Domain/<Feature>.swift — 피처 소유(공유 Model 모듈 없음, #23)
+// Domain/Model/<Feature>.swift — 피처 소유(공유 Model 모듈 없음, #23)
 struct <Feature>: Equatable, Sendable, Identifiable {
     let id: Int64
     let title: String
@@ -169,10 +193,10 @@ enum Priority: String, CaseIterable, Sendable {
 }
 ```
 
-매핑은 **`Data/`에만** 둔다(실패 가능 `init?(dto:)` — 필수 식별자 없으면 nil로 그 **항목만** 폐기, Android `toDomain(): <Feature>?` 미러). 도메인이 DTO를 아는 순간 ACL이 깨진다.
+매핑은 **`Data/Remote/DTO`에만** 둔다(실패 가능 `init?(dto:)` — 필수 식별자 없으면 nil로 그 **항목만** 폐기, Android `toDomain(): <Feature>?` 미러). 도메인이 DTO를 아는 순간 ACL이 깨진다.
 
 ```swift
-// Data/<Feature>Dto+Domain.swift — ACL은 Data/ 전용
+// Data/Remote/DTO/<Feature>Dto+Domain.swift — DTO→도메인 ACL은 Data/Remote/DTO 전용
 import Foundation
 
 extension <Feature> {
@@ -190,19 +214,19 @@ extension <Feature> {
 }
 ```
 
-GRDB 캐싱 대상이면 도메인↔record 매퍼(`init(record:)` / `var record`)도 같은 `Data/`에. record 타입은 `core:Database` 소유(§6은 `NoteDatabase` 클라이언트로 소비 — 필요 메서드가 없으면 `core-data-engineer`(iOS: Database 담당)에 요청).
+GRDB 캐싱 대상이면 도메인↔record 매퍼(`init(record:)` / `var record`)는 **`Data/Repository/`(구현, local+remote 조합·ACL/merge 지점)** 에 둔다(DTO→도메인은 `Data/Remote/DTO`, record↔도메인은 `Data/Repository/`). record 타입은 `core:Database` 소유(§6은 `NoteDatabase` 클라이언트로 소비 — 필요 메서드가 없으면 `core-data-engineer`(iOS: Database 담당)에 요청).
 
-## 6. Repository — 계약=`Domain` / 구현=`Data` (계약 §4-B 미러)
+## 6. Repository — 계약=`Domain/Repository` / 구현=`Data/Repository/` (계약 §4-B 미러)
 
-에러 분류도 피처 소유다(공통 에러 버킷 금지). `Domain/`에 함께 선언한다:
+에러 분류도 피처 소유다(공통 에러 버킷 금지). `Domain/Model`에 함께 선언한다:
 
 ```swift
-// Domain/<Feature>SyncError.swift — 피처 도메인 관점의 원격 실패 분류
+// Domain/Model/<Feature>SyncError.swift — 피처 도메인 관점의 원격 실패 분류
 enum SyncError: Equatable, Sendable { case unauthorized, temporary, offline, duplicate, unknown }
 ```
 
 ```swift
-// Domain/<Feature>Repository.swift — 계약(struct-of-closures = Android interface 대응)
+// Domain/Repository/<Feature>Repository.swift — 계약(struct-of-closures = Android interface 대응)
 import Dependencies
 import DependenciesMacros
 
@@ -216,7 +240,7 @@ struct <Feature>Repository: Sendable {
 ```
 
 ```swift
-// Data/<Feature>Repository+Live.swift — 구현(Android impl=data 대응) + @Dependency 등록
+// Data/Repository/<Feature>Repository+Live.swift — 구현(Android impl=data/repository/ 대응) + @Dependency 등록
 import Foundation
 import Dependencies
 import Networking
@@ -230,7 +254,7 @@ extension <Feature>Repository: DependencyKey {
         },
         refresh: {
             @Dependency(\.noteDatabase) var db
-            let remote = <Feature>RemoteSource()             // 내부에서 \.httpClient 주입
+            let remote = <Feature>RemoteDataSource()          // Data/Remote/DataSource — 내부에서 \.httpClient 주입
             do {
                 let items = try await remote.get<Feature>s().compactMap(<Feature>.init(dto:))
                 try await db.upsert(items.map(\.record))       // GRDB 커밋 → observe 스트림 재방출 → 화면 갱신
@@ -267,14 +291,14 @@ private extension HttpResponseError {
 UseCase는 골든 스타일(thin pass-through). **TCA에서는 UseCase를 생략하고 Reducer가 `@Dependency(\.<feature>Repository)`를 직접 호출하는 것도 관용**이다 — 얇은 래퍼가 값을 더하지 않으면 만들지 않는다:
 
 ```swift
-// Domain/Refresh<Feature>sUseCase.swift — (선택) thin pass-through
+// Domain/UseCase/Refresh<Feature>sUseCase.swift — (선택) thin pass-through
 struct Refresh<Feature>sUseCase: Sendable {
     @Dependency(\.<feature>Repository) var repository
     func callAsFunction() async -> SyncError? { await repository.refresh() }
 }
 ```
 
-GRDB 캐싱 비대상(단순 조회 API)이면 `refresh() -> SyncError?` 대신 `func fetch<Feature>s() async -> Result<[<Feature>], SyncError>` 형태의 피처 소유 결과 타입을 써도 된다 — 단 전송 예외/DTO를 `Domain` 위로 올리지 않는 원칙은 동일(전송 예외는 `Data/` 밖으로 새 나가지 않는다).
+GRDB 캐싱 비대상(단순 조회 API)이면 `refresh() -> SyncError?` 대신 `func fetch<Feature>s() async -> Result<[<Feature>], SyncError>` 형태의 피처 소유 결과 타입을 써도 된다 — 단 전송 예외/DTO를 `Domain` 위로 올리지 않는 원칙은 동일(전송 예외는 `Data/Remote/`·`Data/Repository/` 밖으로 새 나가지 않는다).
 
 ## 7. 에러 처리 규약 (전용)
 

@@ -1,5 +1,7 @@
-package com.untangle.feature.todo.domain
+package com.untangle.feature.todo.domain.usecase
 
+import com.untangle.feature.todo.domain.model.SyncError
+import com.untangle.feature.todo.domain.repository.TodoRepository
 import javax.inject.Inject
 
 /**

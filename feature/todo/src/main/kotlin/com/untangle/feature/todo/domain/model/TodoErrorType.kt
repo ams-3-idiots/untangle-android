@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain
+package com.untangle.feature.todo.domain.model
 
 import com.untangle.core.network.error.HttpErrorType
 
