@@ -16,7 +16,7 @@
 - 서버리스 전송 계층(client/Auth) → 실전송을 서버리스로 바꾸면 `core:network` 재사용(직접 OkHttp 중복 금지).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존 가능: `core:model`만(매트릭스 core:analytics 행 = model ✓). 외부: firebase-bom + firebase-analytics를 **`implementation`으로 캡슐화**(api 아님 → 피처로 전이 누설 금지).
+- 의존 가능: **없음**(내부 core 의존 0 — #23로 `core:model` 제거). 외부: firebase-bom + firebase-analytics를 **`implementation`으로 캡슐화**(api 아님 → 피처로 전이 누설 금지).
 - plugins: `untangle.android.library` + `untangle.android.hilt`.
 - 금지: `core:common`/`ui`/`data` 등 다른 core·모든 feature·app 의존(계약: core↛상위). CompositionLocal용 `compose.runtime`은 확장이 core:ui에 있으므로 **여기 불필요**.
 
@@ -26,7 +26,7 @@
 - 소비 두 경로: (A) UI = `TrackScreenViewEvent()`/`LocalAnalyticsHelper.current`(core:ui), (B) ViewModel = `@Inject AnalyticsHelper`.
 
 ## 관련 모듈
-- `:core:model` — 유일한 내부 의존.
+- 내부 core 의존 없음(#23, `core:model` 제거) — 계측 seam은 도메인 타입을 몰라도 된다.
 - `:core:ui` — logXxx·TrackScreenViewEvent 확장 위치(foundation 소유 모듈, 파일만 협조 편집). 이 확장 도입 시 매트릭스에 **core:ui → core:analytics 추가 필요**(현재 미등록) → gradle-architect 요청 대상.
 - `:core:network` — 실전송을 서버리스로 전환 시 전송 계층 공유(network-engineer 협의).
 - `feature:*` / `app` — 소비자(ViewModel 주입·TrackScreenViewEvent). analytics를 의존하되 Firebase는 못 본다.

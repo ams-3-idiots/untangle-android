@@ -19,7 +19,7 @@ description: "Untangle 멀티모듈의 의존성 규칙 위반, 모듈 간 API �
 - `feature:*` → 다른 `feature:*`
 - `core:*` → `feature:*` 또는 `app`
 - `feature:*` → `core:database` 또는 `core:datastore`(직접)
-- `core:model` → 임의의 내부 모듈
+- 공유 도메인 타입 모듈(`core:model`류) 재등장 또는 `core`/`common`에 도메인 버킷 등장(#23 이후 금지 — 도메인=피처 `domain/` 소유)
 - `app` 외 모듈 → `feature:*`
 
 보강: `grep -rn "import com.untangle.feature" feature/*/src` 로 피처 간 import 누설을 잡는다(build.gradle엔 없어도 소스에 있을 수 있음).

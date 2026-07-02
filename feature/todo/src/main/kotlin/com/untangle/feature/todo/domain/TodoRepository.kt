@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.domain
 
-import com.untangle.core.model.Todo
 import kotlinx.coroutines.flow.Flow
 
 /**

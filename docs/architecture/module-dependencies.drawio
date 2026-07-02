@@ -9,8 +9,8 @@
         <mxCell id="lbl_app" value="app (installer)" style="text;html=1;align=left;verticalAlign=middle;fontStyle=2;fontColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="1080" y="50" width="200" height="30" as="geometry"/></mxCell>
         <mxCell id="lbl_feature" value="feature/* (vertical slice · data/ = Repository)" style="text;html=1;align=left;verticalAlign=middle;fontStyle=2;fontColor=#82b366;" vertex="1" parent="1"><mxGeometry x="1080" y="170" width="260" height="30" as="geometry"/></mxCell>
         <mxCell id="lbl_source" value="core datasources (feature Repository가 조합)" style="text;html=1;align=left;verticalAlign=middle;fontStyle=2;fontColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="1080" y="430" width="270" height="30" as="geometry"/></mxCell>
-        <mxCell id="lbl_found" value="core foundation" style="text;html=1;align=left;verticalAlign=middle;fontStyle=2;fontColor=#9673a6;" vertex="1" parent="1"><mxGeometry x="1080" y="570" width="200" height="30" as="geometry"/></mxCell>
-        <mxCell id="lbl_model" value="pure Kotlin domain" style="text;html=1;align=left;verticalAlign=middle;fontStyle=2;fontColor=#9673a6;" vertex="1" parent="1"><mxGeometry x="1080" y="710" width="200" height="30" as="geometry"/></mxCell>
+        <mxCell id="lbl_found" value="core foundation (도메인은 피처 domain/ 소유)" style="text;html=1;align=left;verticalAlign=middle;fontStyle=2;fontColor=#9673a6;" vertex="1" parent="1"><mxGeometry x="1080" y="570" width="300" height="30" as="geometry"/></mxCell>
+        <!-- lbl_model 'pure Kotlin domain' 제거됨 (#23): 공유 도메인 모델 폐기 — 도메인은 각 피처 domain/ 소유 -->
 
         <!-- ===== Nodes ===== -->
         <mxCell id="app" value=":app" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontStyle=1" vertex="1" parent="1"><mxGeometry x="560" y="40" width="180" height="40" as="geometry"/></mxCell>
@@ -30,7 +30,7 @@
         <mxCell id="c_analytics" value="core:analytics" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6" vertex="1" parent="1"><mxGeometry x="670" y="560" width="150" height="40" as="geometry"/></mxCell>
         <mxCell id="c_common" value="core:common&#10;(MVI base)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6" vertex="1" parent="1"><mxGeometry x="880" y="560" width="150" height="40" as="geometry"/></mxCell>
 
-        <mxCell id="c_model" value="core:model" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontStyle=1" vertex="1" parent="1"><mxGeometry x="490" y="700" width="160" height="40" as="geometry"/></mxCell>
+        <!-- c_model 'core:model' 노드 제거됨 (#23): 공유 도메인 모델 폐기 — 도메인은 각 피처 domain/ 소유. core 토대 수렴점은 core:common, navigation/analytics/designsystem은 내부 의존 0 leaf -->
 
         <!-- ===== Edges: app (solid) ===== -->
         <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#6c8ebf" edge="1" parent="1" source="app" target="f_chat"><mxGeometry relative="1" as="geometry"/></mxCell>
@@ -51,20 +51,15 @@
         <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#d6b656" edge="1" parent="1" source="c_db" target="c_common"><mxGeometry relative="1" as="geometry"/></mxCell>
         <mxCell id="e14" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#d6b656" edge="1" parent="1" source="c_datastore" target="c_common"><mxGeometry relative="1" as="geometry"/></mxCell>
         <mxCell id="e15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#d6b656" edge="1" parent="1" source="c_net" target="c_common"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e16" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#d6b656" edge="1" parent="1" source="c_datastore" target="c_model"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e17" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#d6b656" edge="1" parent="1" source="c_net" target="c_model"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e18" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#d6b656" edge="1" parent="1" source="c_db" target="c_model"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <!-- e16/e17/e18 (datastore/net/db → core:model) 제거됨 (#23): datasource는 common만 의존, Entity/DTO↔도메인 매핑은 소비자 피처 data/의 Repository가 수행 -->
 
         <!-- ===== Edges: foundation (solid) ===== -->
         <mxCell id="e19" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#9673a6" edge="1" parent="1" source="c_ui" target="c_designsystem"><mxGeometry relative="1" as="geometry"/></mxCell>
         <mxCell id="e20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#9673a6" edge="1" parent="1" source="c_ui" target="c_common"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#9673a6" edge="1" parent="1" source="c_ui" target="c_model"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e22" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#9673a6" edge="1" parent="1" source="c_nav" target="c_model"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#9673a6" edge="1" parent="1" source="c_analytics" target="c_model"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <mxCell id="e24" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#9673a6" edge="1" parent="1" source="c_common" target="c_model"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <!-- e21/e22/e23/e24 (ui/nav/analytics/common → core:model) 제거됨 (#23): core:model 폐기 — ui→designsystem+common만, nav/analytics/common은 내부 의존 0 leaf -->
 
         <!-- ===== Legend ===== -->
-        <mxCell id="leg" value="Legend&#10;— solid: 현재 build.gradle.kts 의존&#10;— dashed red: 계약상 허용, 아직 미배선 (피처 data/의 Repository가 조합)&#10;Rule: app → feature/* → core/*  (feature ↛ feature, core ↛ feature)&#10;피처 data/ 패키지의 Repository가 하위 datasource(local=database / prefs=datastore / remote=network)를 직접 조합.&#10;공유 Repository 계층(core:data)은 없음 — 중복 커지면 재도입(YAGNI). Room = 단일 진실 공급원(offline-first)." style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11" vertex="1" parent="1"><mxGeometry x="40" y="720" width="470" height="140" as="geometry"/></mxCell>
+        <mxCell id="leg" value="Legend&#10;— solid: 현재 build.gradle.kts 의존&#10;— dashed red: 계약상 허용, 아직 미배선 (피처 data/의 Repository가 조합)&#10;Rule: app → feature/* → core/*  (feature ↛ feature, core ↛ feature)&#10;피처 data/ 패키지의 Repository가 하위 datasource(local=database / prefs=datastore / remote=network)를 직접 조합.&#10;공유 Repository 계층(core:data)은 없음 — 중복 커지면 재도입(YAGNI). Room = 단일 진실 공급원(offline-first).&#10;공유 도메인 모델(core:model)도 없음(#23) — 도메인은 각 피처 domain/ 소유(internal)." style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11" vertex="1" parent="1"><mxGeometry x="40" y="720" width="470" height="160" as="geometry"/></mxCell>
 
       </root>
     </mxGraphModel>

@@ -21,7 +21,7 @@
 - 특정 화면 전용 상태/인텐트 → 그 피처의 `presentation/` 패키지.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존 가능: `:core:model` (계약 §2). 그 외 core 의존 금지.
+- 의존 가능: **없음** — 내부 core 의존 0, 이제 leaf 모듈이다(#23, `core:model` 제거). 그 외 core 의존 금지.
 - 외부: `kotlinx.coroutines.android`, `androidx.lifecycle.viewmodel`(ViewModel + viewModelScope).
 - 금지: `:core:designsystem`/`:core:ui`/`:core:navigation`/data 계층, 모든 `:feature:*`·`:app`.
 
@@ -30,5 +30,5 @@
 - MVI base는 공개 API — 하위 호환 유지. 유틸은 필요 최소로, 표면적 작게.
 
 ## 관련 모듈
-- `:core:model` — 유일한 내부 의존.
+- 내부 의존 없음(leaf) — 도메인 타입은 각 피처 `domain/`이 소유(#23, `core:model` 제거).
 - `:feature:todo/chat` — BaseViewModel/BaseContract를 상속·구현하는 소비자.

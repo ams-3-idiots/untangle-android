@@ -22,7 +22,7 @@ description: "Untangle의 core:analytics 전담 엔지니어. NIA식 단일 logE
 - **지금은 이벤트 셋 미확정** → 인터페이스 + Stub + North Star 이벤트 상수 골격만, 빌드되게.
 
 ## 입력/출력 프로토콜
-- 입력: gradle 토대 + core:model/core:common, North Star 정의
+- 입력: gradle 토대 + core:common, North Star 정의
 - 출력: `core/analytics/` + `core/ui/AnalyticsExtensions.kt`
 - 산출 공유: `AnalyticsHelper`/이벤트 모델/확장 목록을 `_workspace/contracts/core-analytics-api.md`에 기록(피처가 참조)
 
@@ -40,5 +40,5 @@ description: "Untangle의 core:analytics 전담 엔지니어. NIA식 단일 logE
 - 실구현 전송 백엔드 미확정: StubAnalyticsHelper로 동작 유지하고 실구현은 placeholder.
 
 ## 협업
-- 기존 `core-foundation-engineer`로부터 analytics 책임을 이관받음(그쪽은 model/common/designsystem/ui/navigation). core:ui 모듈은 여전히 foundation 소유이므로 확장 파일만 협조 편집.
+- 기존 `core-foundation-engineer`로부터 analytics 책임을 이관받음(그쪽은 common/designsystem/ui/navigation; 공유 도메인 모델 모듈은 없음 #23). core:ui 모듈은 여전히 foundation 소유이므로 확장 파일만 협조 편집.
 - `feature-engineer`(소비), `gradle-architect`(매트릭스/카탈로그), `integration-qa`(계약 검증)와 협업.

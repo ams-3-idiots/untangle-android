@@ -1,7 +1,5 @@
 package com.untangle.feature.todo.domain
 
-import com.untangle.core.model.Priority
-import com.untangle.core.model.Todo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject

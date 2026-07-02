@@ -30,7 +30,7 @@ description: "Untangle 멀티모듈의 의존성 규칙·모듈 간 계약 정�
 - `feature:*`가 다른 `feature:*`를 의존하면 **위반**
 - `core:*`가 `feature:*` 또는 `app`을 의존하면 **위반**
 - `feature:*`가 `core:database`/`core:datastore`를 직접 의존하면 **위반**(반드시 `core:data` 경유)
-- `core:model`이 다른 내부 모듈을 의존하면 **위반**
+- 공유 `core:model`은 제거됨(#23) — 피처 `domain/` 밖에 공유 도메인 타입 모듈이 재등장하거나 `core`/`common`에 도메인 버킷이 생기면 **위반**(도메인=피처 소유)
 - `app` 외 모듈이 `feature:*`를 의존하면 **위반**
 - 정본은 `module-dependency-contract` 스킬의 매트릭스. 시작 시 Read한다.
 

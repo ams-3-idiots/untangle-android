@@ -14,7 +14,7 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 | 팀원 | agent_type | model | 담당 | 스킬 | 출력 contracts |
 |------|-----------|-------|------|------|------|
 | gradle-architect | gradle-architect | opus | build-logic·카탈로그·settings·의존성 그래프 권위 | gradle-convention-setup, module-dependency-contract | `gradle-contracts.md` |
-| core-foundation-engineer | core-foundation-engineer | opus | model·common·designsystem·ui·navigation | core-module-scaffold, module-dependency-contract | `core-foundation-api.md` |
+| core-foundation-engineer | core-foundation-engineer | opus | common·designsystem·ui·navigation (공유 도메인 모델 없음 #23) | core-module-scaffold, module-dependency-contract | `core-foundation-api.md` |
 | core-data-engineer | core-data-engineer | opus | database·datastore·data(공통 API) | core-module-scaffold, module-dependency-contract | `core-data-api.md` |
 | network-engineer | network-engineer | opus | core:network(Retrofit3·서버리스·ACL·NetworkDataSource) | core-module-scaffold, module-dependency-contract | `core-network-api.md` |
 | analytics-engineer | analytics-engineer | opus | core:analytics(logEvent·이벤트·Stub/실구현) + core:ui analytics 확장 | core-module-scaffold, module-dependency-contract | `core-analytics-api.md` |
@@ -45,9 +45,9 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
    ```
    TeamCreate(team_name: "untangle-arch", members: [
      { name: "gradle-architect",         agent_type: "gradle-architect",         model: "opus", prompt: "토대(build-logic/카탈로그/settings) 구축 + 의존성 그래프 권위. gradle-convention-setup 스킬을 따른다. 완료 시 contracts/gradle-contracts.md 기록 후 엔지니어들에게 알림." },
-     { name: "core-foundation-engineer", agent_type: "core-foundation-engineer", model: "opus", prompt: "core 토대(model·common·designsystem·ui·navigation) 구현. 토대 신호 대기 후 시작. core:model 최우선(데이터·네트워크 엔지니어 선행)." },
-     { name: "core-data-engineer",       agent_type: "core-data-engineer",       model: "opus", prompt: "데이터 계층(database·datastore·data) 구현. core:model 후 시작. network-engineer의 UntangleNetworkDataSource를 소비해 ACL 매핑. Repository 공통 API 계약을 contracts에 기록." },
-     { name: "network-engineer",         agent_type: "network-engineer",         model: "opus", prompt: "core:network(Retrofit3·OkHttp·serialization, NIA식 공개 NetworkDataSource + private Retrofit Api) 구현. core:model 후 시작. 인터페이스/DTO 계약을 contracts에 기록 후 core-data-engineer에 공유." },
+     { name: "core-foundation-engineer", agent_type: "core-foundation-engineer", model: "opus", prompt: "core 토대(common·designsystem·ui·navigation) 구현. 토대 신호 대기 후 시작. 공유 도메인 모델 없음(#23) — 데이터·네트워크 엔지니어와 병렬." },
+     { name: "core-data-engineer",       agent_type: "core-data-engineer",       model: "opus", prompt: "데이터 계층(database·datastore·data) 구현. 토대(gradle) 후 시작(공유 도메인 모델 선행 없음). network-engineer의 UntangleNetworkDataSource를 소비해 ACL 매핑. Repository 공통 API 계약을 contracts에 기록." },
+     { name: "network-engineer",         agent_type: "network-engineer",         model: "opus", prompt: "core:network(Retrofit3·OkHttp·serialization, NIA식 공개 NetworkDataSource + private Retrofit Api) 구현. 토대(gradle) 후 시작(공유 도메인 모델 선행 없음). 인터페이스/DTO 계약을 contracts에 기록 후 core-data-engineer에 공유." },
      { name: "analytics-engineer",       agent_type: "analytics-engineer",       model: "opus", prompt: "core:analytics(단일 logEvent + Stub/실구현 @Binds) + core:ui의 analytics 확장 구현. core:ui 셸 후 시작. core:ui→core:analytics 매트릭스 추가를 gradle-architect에 요청." },
      { name: "jankstats-engineer",       agent_type: "jankstats-engineer",       model: "opus", prompt: "JankStats 성능 모니터링(:app JankStatsModule + core:ui jank 확장) 구현. core:ui·app 셸 후 시작. MainActivity 편집은 feature-engineer와 조율." },
      { name: "feature-engineer",         agent_type: "feature-engineer",         model: "opus", prompt: "vertical slice 피처(chat·todo) 구조 + app 조립. core 계약 준비 후 시작. 2개 피처는 독립 병렬. 동작은 미확정이므로 placeholder 골격만." },
@@ -58,34 +58,35 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
    ```
    TaskCreate(tasks: [
      { title: "T0 토대 구축",            assignee: "gradle-architect" },
-     { title: "T1 core:model",          assignee: "core-foundation-engineer", depends_on: ["T0 토대 구축"] },
-     { title: "T2 core 토대 나머지",     assignee: "core-foundation-engineer", depends_on: ["T1 core:model"] },
-     { title: "T3n core:network",        assignee: "network-engineer",         depends_on: ["T1 core:model"] },
-     { title: "T3 데이터 계층",          assignee: "core-data-engineer",       depends_on: ["T1 core:model","T3n core:network"] },
-     { title: "T3a core:analytics(+ui확장)", assignee: "analytics-engineer",   depends_on: ["T2 core 토대 나머지"] },
-     { title: "QA tier-core",           assignee: "integration-qa",           depends_on: ["T2 core 토대 나머지","T3 데이터 계층","T3n core:network","T3a core:analytics(+ui확장)"] },
-     { title: "T4 피처 chat/todo", assignee: "feature-engineer",       depends_on: ["T3 데이터 계층","T2 core 토대 나머지"] },
+     { title: "T1 core 토대",           assignee: "core-foundation-engineer", depends_on: ["T0 토대 구축"] },
+     { title: "T3n core:network",        assignee: "network-engineer",         depends_on: ["T0 토대 구축"] },
+     { title: "T3 데이터 계층",          assignee: "core-data-engineer",       depends_on: ["T0 토대 구축","T3n core:network"] },
+     { title: "T3a core:analytics(+ui확장)", assignee: "analytics-engineer",   depends_on: ["T1 core 토대"] },
+     { title: "QA tier-core",           assignee: "integration-qa",           depends_on: ["T1 core 토대","T3 데이터 계층","T3n core:network","T3a core:analytics(+ui확장)"] },
+     { title: "T4 피처 chat/todo", assignee: "feature-engineer",       depends_on: ["T3 데이터 계층","T1 core 토대"] },
      { title: "QA tier-feature",        assignee: "integration-qa",           depends_on: ["T4 피처 chat/todo"] },
      { title: "T5 app 조립",            assignee: "feature-engineer",         depends_on: ["T4 피처 chat/todo"] },
-     { title: "T6 JankStats 성능 모니터링", assignee: "jankstats-engineer",     depends_on: ["T5 app 조립","T2 core 토대 나머지"] },
+     { title: "T6 JankStats 성능 모니터링", assignee: "jankstats-engineer",     depends_on: ["T5 app 조립","T1 core 토대"] },
      { title: "QA tier-app(전체빌드)",   assignee: "integration-qa",           depends_on: ["T5 app 조립","T6 JankStats 성능 모니터링"] }
    ])
    ```
-   > `core:model`이 데이터 계층의 선행이므로 분리. core 토대 나머지와 데이터 계층은 model 이후 **병렬**. 피처 2개는 서로 독립이라 feature-engineer가 병렬 진행. QA는 tier마다 삽입(누적 방지).
+   > 공유 도메인 모델이 없어(#23) core 토대·네트워크·데이터 계층은 T0(gradle) 이후 서로 **병렬**로 진행한다(선행 model 없음). 피처 2개는 서로 독립이라 feature-engineer가 병렬 진행. QA는 tier마다 삽입(누적 방지).
 
 ### Phase 3: tier별 실행 (팀원 자체 조율)
 **실행 방식:** 팀원들이 공유 작업 목록에서 작업을 claim하고 의존성을 존중하며 진행. 리더는 모니터링.
 
 **파이프라인 + 팬아웃 흐름:**
 ```
-T0(gradle) ─→ T1(model) ─┬─→ T2(core 토대 나머지) ─┐
-                          └─→ T3(데이터 계층) ───────┴─→ QA(core)
-                                                          └─→ T4(피처 ×2 병렬) ─→ QA(feature) ─→ T5(app) ─→ QA(app/전체빌드)
+T0(gradle) ─┬─→ T1(core 토대) ───────────────┐
+            ├─→ T3n(network) ─→ T3(데이터 계층) ┤
+            └─────────────────────────────────┴─→ QA(core)
+                                                   └─→ T4(피처 ×2 병렬) ─→ QA(feature) ─→ T5(app) ─→ QA(app/전체빌드)
 ```
+> 공유 도메인 모델이 없어(#23) T0 직후 core 토대·network·데이터 계층이 서로 **병렬**로 열린다(선행 model 없음).
 
 **팀 통신 규칙:**
 - gradle-architect: T0 완료 시 `core-*`/`feature-engineer`에게 "토대 준비 + contracts 경로" SendMessage.
-- core-foundation-engineer: `core:model` 완료 즉시 `core-data-engineer`에게 SendMessage(T3 해제). MVI base/NavKey/designsystem 규약을 `feature-engineer`에게 공유.
+- core-foundation-engineer: MVI base/NavKey/designsystem 규약 확정 시 `feature-engineer`에게 공유. (공유 도메인 모델이 없어 데이터/네트워크 엔지니어는 T0 후 곧바로 병렬 시작 — model 완료 대기 없음.)
 - core-data-engineer: Repository 공통 API 확정 시 `feature-engineer`에게 시그니처 SendMessage.
 - feature-engineer: 공통 API/컴포넌트 부족 시 해당 core 엔지니어에게 "이 시그니처 필요" 요청(우회 구현 금지).
 - integration-qa: 위반 발견 즉시 책임 엔지니어(경계면이면 양쪽)에게 SendMessage. tier QA 리포트를 리더에게 요약.
@@ -94,7 +95,7 @@ T0(gradle) ─→ T1(model) ─┬─→ T2(core 토대 나머지) ─┐
 | 팀원 | 출력 |
 |------|------|
 | gradle-architect | `build-logic/`, `gradle/libs.versions.toml`, `settings.gradle.kts`, `_workspace/contracts/gradle-contracts.md` |
-| core-foundation-engineer | `core/{model,common,designsystem,ui,navigation}/`, `_workspace/contracts/core-foundation-api.md` |
+| core-foundation-engineer | `core/{common,designsystem,ui,navigation}/`, `_workspace/contracts/core-foundation-api.md` |
 | core-data-engineer | `core/{database,datastore,data}/`, `_workspace/contracts/core-data-api.md` |
 | network-engineer | `core/network/`, `_workspace/contracts/core-network-api.md` |
 | analytics-engineer | `core/analytics/`, `core/ui/**/AnalyticsExtensions.kt`, `_workspace/contracts/core-analytics-api.md` |

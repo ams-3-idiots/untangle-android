@@ -24,7 +24,7 @@
 - 화면 UI·ViewModel → 피처 `presentation/`.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존 가능: `:core:model` (계약 §2 — 키가 도메인 식별자를 참조할 수 있으므로). 그 외 core 의존 금지.
+- 의존 가능: **없음** — 내부 core 의존 0(#23, `core:model` 제거). NavKey는 도메인 타입이 아니라 원시 식별자(String/Long id 등)만 실어 나른다. 그 외 core 의존 금지.
 - 외부: `androidx.navigation3.runtime`를 **api**로 노출(NavKey 타입을 피처·app이 참조), `kotlinx.serialization.json`.
 - **compose-runtime(TEA-241):** `untangle.android.library.compose` convention이 compose-ui를 통해
   `androidx.compose.runtime`(mutableStateOf/SnapshotStateList/remember) + `androidx.compose.runtime.saveable`

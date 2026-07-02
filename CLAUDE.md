@@ -15,6 +15,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 - 방향: `app → feature/* → core/*`
 - `feature ↛ feature`, `core ↛ feature/app`
 - 피처는 `core:database`/`core:datastore`/`core:network`를 **직접 의존**(자기 `data/` 패키지의 **Repository**가 하위 datasource(local=database DAO / remote=network `UntangleNetworkDataSource` / prefs=datastore DataStore)를 조합; offline-first·ACL 매핑·sync 담당); 공유(core) Repository 계층은 현재 없음(중복 커지면 추후 `core:data` 재도입)
+- 공통 도메인 버킷 없음 — 도메인은 피처 `domain/` 소유(`internal`), 공유 `core:model` 폐기(#23); 진짜 공유 도메인(예: User)만 `:feature:<name>:common:domain` 스코프 서브모듈로 제한적 접근
 - 피처 내부는 `ui/domain/data` 패키지, 진입점 Route만 `public` 나머지 `internal`
 
 **팀:** gradle-architect · core-foundation-engineer · core-data-engineer · network-engineer · analytics-engineer · jankstats-engineer · feature-engineer · integration-qa (정의: `.claude/agents/`)
@@ -37,5 +38,6 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 | 2026-07-01 | feature:inbox 제거 — 제품을 todo·chat 2피처로 축소(settings/app build/디렉토리 + 코드 참조·문서·다이어그램·하네스 정리) [TEA-245] | settings·app·feature·docs·하네스 | inbox 제외 결정 |
 | 2026-07-01 | **Untangle App 디자인 구현 (예시/데모)** — claude.ai/design 목업(오늘/Today 우선순위 todo · AI 대화)을 Compose로: core:designsystem untangle 테마(warm-paper·Nunito·pill/16dp)+아톰, core:model Todo/Priority, core:database Todo seed(offline-first·Room=SSOT), feature:todo 데이터→화면·feature:chat 스크립트 mock, app UntangleTheme. **현 UI는 디자인·아키텍처 시연용 예시**(실제 동작·AI·원격 미확정, 최종 스펙 아님). `:app:assembleDebug` green + 에뮬 스크린샷 확인 [TEA-246] | designsystem·model·database·feature·app | 디자인 예시 구현 요청 |
 | 2026-07-01 | MVI 컨벤션 정련 — presentation State/Intent/SideEffect를 XxxContract로 통합, Repository 인터페이스=domain·구현=data, 화면전용 컴포저블은 Screen 파일 내부 [TEA-246] | module-dependency-contract·feature-module-scaffold·mvi-data-flow·core:common | MVI 컨벤션 정련 요청 |
+| 2026-07-02 | **core:model 제거** — 공유 도메인 버킷 폐기(도메인/모델 공통화 지양, `core`/`common`에 공통이 몰리면 결합도↑). `Todo`/`Priority`→`feature:todo/domain`(`internal`), 7 core 모듈(common·ui·navigation·analytics·datastore·database·network) + feature convention plugin의 core:model 의존 제거. DataStore 소유 원칙(피처 전용 prefs=피처 `data/` + 진짜 공유(세션/인증)만 `core:datastore` 최소 + 로그아웃 `Clearable`/`DataStoreCleaner` clear-all seam = 문서화 패턴·미배선)·`:feature:<name>:common:domain` 스코프 공유 패턴을 계약(§1.5·§2·§3·§3-A)에 명시 [#23] | 계약·CLAUDE.md·feature·core build·settings·convention | 구조 리뷰 피드백(도메인/DataStore 공통화 지양) |
 
 **실행 방식:** 사용자 선호 — 모든 substantive 작업은 subagent(Agent 도구)로 위임하여 빠르고 효율적으로 진행. 메인 컨텍스트는 조율·종합에 집중.

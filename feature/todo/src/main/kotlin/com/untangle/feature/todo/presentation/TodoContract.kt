@@ -2,8 +2,8 @@ package com.untangle.feature.todo.presentation
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
-import com.untangle.core.model.Priority
-import com.untangle.core.model.Todo
+import com.untangle.feature.todo.domain.Priority
+import com.untangle.feature.todo.domain.Todo
 
 /**
  * MVI contract for the Today (오늘) screen — State, Intent and one-shot SideEffect unified
