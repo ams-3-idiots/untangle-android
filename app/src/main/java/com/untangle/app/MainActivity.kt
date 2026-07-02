@@ -10,7 +10,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.metrics.performance.JankStats
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
@@ -43,6 +47,7 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var jankReporter: JankReporter
 
+    @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -50,7 +55,11 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalJankReporter provides jankReporter) {
                 UntangleTheme {
                     Surface(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            // Exposes every Compose testTag below this root as a resource id so
+                            // UiAutomator (:baselineprofile) can find nodes via By.res(tag) [TEA-252].
+                            .semantics { testTagsAsResourceId = true },
                         color = UntangleTheme.colors.paper,
                     ) {
                         UntangleApp()
@@ -93,7 +102,7 @@ class MainActivity : ComponentActivity() {
  * reference each other.
  * TODO 네트워크 모니터 통해서 사용자 오프라인 온라인 체크하기 -> AI 기능
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun UntangleApp() {
     val navigator = rememberNavigator()
@@ -115,7 +124,15 @@ private fun UntangleApp() {
     )
 
     navigator.state.chatOverlay?.let { chat ->
-        ModalBottomSheet(onDismissRequest = navigator::dismissChat) {
+        ModalBottomSheet(
+            onDismissRequest = navigator::dismissChat,
+            // The sheet renders in its own window, so the main-window root's
+            // testTagsAsResourceId flag does not reach it — set it again on the sheet
+            // root together with the benchmark tag [TEA-252].
+            modifier = Modifier
+                .semantics { testTagsAsResourceId = true }
+                .testTag(CHAT_SHEET_TEST_TAG),
+        ) {
             // Overlay page attribution: while the sheet is up, jank belongs to Chat.
             // Pushes "ChatRoute" onto the reporter's page stack; dismissing pops back
             // to the underlying page without re-entering it.
@@ -127,3 +144,11 @@ private fun UntangleApp() {
         }
     }
 }
+
+/**
+ * UiAutomator tag for the opened Chat overlay sheet (found via single-arg `By.res(tag)`
+ * thanks to `testTagsAsResourceId`). :baselineprofile is a com.android.test module that
+ * cannot depend on any project module, so `BaselineProfileGenerator.kt` keeps a hardcoded
+ * copy of this string — keep them in sync when renaming [TEA-252].
+ */
+private const val CHAT_SHEET_TEST_TAG = "chat_sheet"

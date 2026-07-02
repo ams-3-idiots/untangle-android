@@ -14,11 +14,11 @@ description: "Untangle 성능 측정 3축(JankStats 집계 · Baseline Profile/M
 | JankStats 프레임 수집 | ✅ 구현됨 — per-frame logcat을 **집계형으로 대체**(TEA-251) | `app/.../di/JankStatsModule.kt`(리스너→reporter) + `MainActivity`(토글·onStop flush) |
 | core:ui Compose 확장 | ✅ 배선됨 — `TrackScrollJank`(feature:todo `TodoScreen` "todo:list") · `TrackPageJank`(app `UntangleApp` 백스택 top + Chat 오버레이) | `core/ui/.../JankStatsExtensions.kt` |
 | 집계형 JankReporter | ✅ 구현됨 (§A-2, TEA-251) | `core/ui/.../jank/`(`JankReporter`·`JankSnapshot`·`JankReport`·Debug/Release sink·`LocalJankReporter`) |
-| Baseline Profile / Macrobenchmark | ⛔ 미구축 (도입 절차 §B) | — |
+| Baseline Profile / Macrobenchmark | ✅ 구축됨 [TEA-252] (§B) | `:baselineprofile` + app `benchmark` buildType + testTag 4종 |
 | TTI seam | ⛔ **도입 보류 — 사용자 결정(2026-07-02), 재논의 전 구현 금지** (§C) | — |
 | Compose 컴파일러 메트릭 | ⛔ 미구성 (도입 시 §D) | — |
 
-카탈로그(`gradle/libs.versions.toml`)의 성능 관련 별칭은 `androidx-metrics-performance`(androidx.metrics:metrics-performance 1.0.0-beta01) **하나뿐**이다. benchmark/uiautomator/profileinstaller/baselineprofile 계열은 전부 미등록.
+카탈로그(`gradle/libs.versions.toml`)의 성능 관련 별칭: `androidx-metrics-performance`(androidx.metrics:metrics-performance 1.0.0-beta01) + [TEA-252]로 등록된 benchmark 계열(`androidx-benchmark-macro-junit4`·`androidx-test-uiautomator`·`androidx-profileinstaller`·`androidx-test-runner`, 플러그인 `android-test`·`androidx-baselineprofile`) — 버전 근거는 §B-2.
 
 ## A. JankStats 운영 규약
 
@@ -69,143 +69,57 @@ per-frame `Log.v`(프레임당 1건 = 스팸·비용)를 **집계기**로 교체
 - **페이지 태깅**: `TrackPageJank`가 `putState("page", <NavKey 이름>)` + reporter 페이지 스택 유지. 페이지 식별자는 **NavKey 이름**(`TodoRoute`/`ChatRoute`). one-tab + 오버레이 위상: 오버레이 표시 중엔 `"ChatRoute"`가 스택 top → dismiss 시 자동으로 밑 페이지로 복귀(재-enter 불필요).
 - **배치(결정)**: core:ui `jank/` 패키지 — jank 확장·metrics-performance `api` 노출을 이미 core:ui가 소유하고, 확장(`TrackScrollJank`)이 reporter를 직접 불러야 하므로(app 배치면 core:ui가 app 타입을 못 봄) core:ui에 `untangle.android.hilt`를 적용해 배치. Compose 쪽 접근은 `LocalJankReporter`(CompositionLocal, 기본값=no-op sink reporter — 프리뷰/테스트 안전). 원격 sink 실배선은 원격 연동 미확정이므로 no-op seam까지만 — 전송은 network-engineer와 협의.
 
-## B. Baseline Profile / Macrobenchmark 도입 플레이북 (⛔ 현재 미구축)
+## B. Baseline Profile / Macrobenchmark (✅ 구축됨 [TEA-252] — 재작성 금지, 여정·태그 확장만)
 
-> **경고: 구조 변경이다.** 신규 `:baselineprofile` 모듈 추가는 (1) `module-dependency-contract` 갱신, (2) 루트 CLAUDE.md 변경 이력 행 추가, (3) iOS parity 미러링(포팅 가이드 + iOS 저장소)이 **필수 동반**된다. 반드시 `untangle-architecture-orchestrator` 경유로 진행하라.
+### B-1. 구성 요소 (실코드 경로)
 
-### B-1. 카탈로그 추가 항목 (전부 현재 미등록 → 추가 필요, gradle-architect 소관)
+| 요소 | 위치 |
+|---|---|
+| 계측 모듈 | `baselineprofile/build.gradle.kts` — `com.android.test` + `androidx.baselineprofile`, `targetProjectPath = ":app"`. **제품 의존성 그래프 밖**(app이 이 모듈에 의존하지 않고, 이 모듈은 어떤 프로젝트 모듈에도 의존 불가) |
+| 프로필 생성기 | `baselineprofile/src/main/kotlin/com/untangle/baselineprofile/BaselineProfileGenerator.kt` |
+| 시작 벤치마크 | `baselineprofile/src/main/kotlin/com/untangle/baselineprofile/StartupBenchmarks.kt` |
+| app 소비 배선 | `app/build.gradle.kts` — `androidx.baselineprofile` 플러그인 + `benchmark` buildType(release initWith·**debug 서명**(release 서명 미구성)·`isProfileable=true`·`matchingFallbacks=["release"]`) + `profileinstaller` + `"baselineProfile"(project(":baselineprofile"))`(artifact-only 구성) |
+| GMD | `pixel6Api34` — Pixel 6 · API 34 · **aosp 이미지**(프로필 캡처의 root 접근에 Play Services 없는 이미지 필수) |
 
-```toml
-[versions]  # 도입 시점의 최신 안정 버전 확인 후 핀
-benchmarkMacroJunit4 = "..."
-uiautomator = "..."
-profileinstaller = "..."
-baselineprofile = "..."
+**소스셋 주의**: `com.android.test` 모듈은 테스트 클래스가 **`src/main/kotlin`**에 있다(androidTest 아님). Kotlin은 AGP 9 built-in — 별도 kotlin 플러그인 없음. 또한 이 모듈은 `androidx.test.ext:junit` 미의존 — 테스트 클래스에 `@RunWith(AndroidJUnit4::class)`를 **붙이지 않는다**(AndroidJUnitRunner가 순수 JUnit4 클래스를 기본 러너로 실행).
 
-[libraries]
-androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmarkMacroJunit4" }
-androidx-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
-androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
+### B-2. 버전 선택 근거 (카탈로그 핀)
 
-[plugins]
-android-test = { id = "com.android.test", version.ref = "agp" }        # agp = 기존 버전 재사용
-androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }
-```
+`benchmark = "1.5.0-alpha07"` — `androidx.baselineprofile` gradle 플러그인과 `benchmark-macro-junit4`를 **한 버전으로 동시 핀**. 안정판 **benchmark 1.4.x는 AGP 9.1.1과 비호환**이라 1.5.0-alpha 계열이 강제된 선택이다(AGP 9 지원은 1.5.0-alpha부터). AGP를 올리거나 benchmark 안정판이 AGP 9을 지원하게 되면 핀을 재검토하라. `uiautomator = 2.3.0` 선언은 benchmark의 transitive로 2.4.0-beta02로 상향 해석된다(정상).
 
-### B-2. 신규 `:baselineprofile` 모듈 (AndroidArchi 구성 번안)
+### B-3. testTag 계측 4종 (드리프트 주의 — 하드코딩 복제 계약)
 
-`settings.gradle.kts`에 `include(":baselineprofile")` 추가 후, `baselineprofile/build.gradle.kts`:
+| 태그 | 원본 (상수) | 부착 지점 |
+|---|---|---|
+| `today_list` | `TODAY_LIST_TEST_TAG` — `feature/todo/.../presentation/TodoScreen.kt` | Today LazyColumn |
+| `todo_item` | `TODO_ITEM_TEST_TAG` — 〃 | `TodoRow` 호출부 modifier |
+| `chat_fab` | `CHAT_FAB_TEST_TAG` — 〃 | `UntangleFab` 호출부 modifier |
+| `chat_sheet` | `CHAT_SHEET_TEST_TAG` — `app/.../MainActivity.kt` | Chat `ModalBottomSheet` modifier |
 
-```kotlin
-plugins {
-    alias(libs.plugins.android.test)
-    alias(libs.plugins.androidx.baselineprofile)
-    // + kotlin (프로젝트 컨벤션에 맞춰 built-in kotlin 확인)
-}
+- **루트 플래그 2곳**: `MainActivity`의 루트 `Surface`에 `Modifier.semantics { testTagsAsResourceId = true }` + Chat `ModalBottomSheet`에도 재설정(시트는 **별도 window**라 메인 루트의 플래그가 닿지 않는다).
+- UiAutomator 탐색은 **단일 인자 `By.res(tag)`**(`pkg:id/name` 오버로드 아님) — testTagsAsResourceId 경유 시 raw 태그 문자열이 곧 리소스 이름.
+- **드리프트 함정**: `com.android.test`는 타 모듈 의존 불가 → `BaselineProfileGenerator.kt`의 companion 상수는 위 원본의 **문자열 하드코딩 복제**다. 태그 변경 시 양쪽 동시 수정(원본·복제 양쪽에 상호 참조 주석 있음).
 
-android {
-    namespace = "com.untangle.baselineprofile"
-    targetProjectPath = ":app"
+### B-4. 프로필 여정 (BaselineProfileGenerator — 구현됨)
 
-    testOptions.managedDevices.allDevices {
-        create<com.android.build.api.dsl.ManagedVirtualDevice>("pixel6Api34") {
-            device = "Pixel 6"
-            apiLevel = 34
-            systemImageSource = "aosp"
-        }
-    }
-}
+`rule.collect(packageName = "com.untangle.app", includeInStartupProfile = true)`:
+cold start → `today_list` 대기(`Until.hasObject`, 10s) → 리스트 fling DOWN 3회(`By.scrollable(true)` **null-safe** — seed 데이터가 작아 스크롤 불가면 no-op 스킵, `gestureMargin = displayWidth/5`) → `chat_fab` 클릭 → `chat_sheet` 대기 → back으로 시트 닫기(반복 iteration 상태 동일화). 상수(패키지/태그/타임아웃/횟수)는 companion object.
 
-baselineProfile {
-    managedDevices += "pixel6Api34"
-    useConnectedDevices = false   // 실기기로 돌리려면 true (벤치마크 절대치는 실기기가 정확)
-}
+### B-5. 시작 벤치마크 (StartupBenchmarks — 구현됨)
 
-dependencies {
-    implementation(libs.androidx.benchmark.macro.junit4)
-    implementation(libs.androidx.uiautomator)
-    implementation(libs.junit)
-}
-```
-
-### B-3. app 소비 배선
-
-`app/build.gradle.kts`:
-
-```kotlin
-plugins { /* 기존 */ alias(libs.plugins.androidx.baselineprofile) }
-
-android.buildTypes {
-    create("benchmark") {
-        initWith(getByName("release"))
-        signingConfig = signingConfigs.getByName("debug")  // 이 프로젝트는 release 서명 미구성 — 필수
-        isProfileable = true
-        matchingFallbacks += listOf("release")
-    }
-}
-
-dependencies {
-    implementation(libs.androidx.profileinstaller)
-    "baselineProfile"(project(":baselineprofile"))
-}
-```
-
-주의: app에는 현재 `release` buildType만 커스텀되어 있다(benchmark 없음). google-services 플러그인이 적용돼 있으므로 benchmark variant에서 `google-services.json` 처리 에러가 나면 variant별 비활성화를 검토.
-
-### B-4. BaselineProfileGenerator 템플릿 (Untangle 여정으로 번안)
-
-대표 사용자 여정 = **앱 시작 → Today 리스트 스크롤 → FAB 탭으로 Chat 오버레이 열기**.
-
-```kotlin
-@RunWith(AndroidJUnit4::class)
-class BaselineProfileGenerator {
-    @get:Rule val rule = BaselineProfileRule()
-
-    @Test fun generate() = rule.collect(
-        packageName = "com.untangle.app",
-        includeInStartupProfile = true,
-    ) {
-        pressHome(); startActivityAndWait()
-        // Today 리스트 스크롤 → Chat 오버레이 열기 (testTag 기반 UiAutomator 탐색)
-    }
-}
-```
-
-**Compose testTag 함정 2가지(반드시 명시적으로 처리):**
-1. UiAutomator가 Compose 노드를 리소스 id로 찾으려면 화면에 `Modifier.testTag(...)` + 루트에 `testTagsAsResourceId = true` semantics가 필요하다. **현재 Untangle 코드에는 testTag가 한 곳도 없다**(grep 확인) — 도입 시 대상 화면에 태그부터 부여해야 한다.
-2. `com.android.test` 모듈은 **타 모듈에 의존할 수 없다** → core:ui 등의 testTag 상수를 import하지 못하고 **문자열을 하드코딩 복제**하게 된다. 태그 문자열 변경 시 조용히 어긋나는 드리프트 함정 — 생성기 파일 상단에 원본 위치 주석을 남겨라.
-
-### B-5. StartupBenchmarks 템플릿
-
-```kotlin
-@RunWith(AndroidJUnit4::class)
-class StartupBenchmarks {
-    @get:Rule val rule = MacrobenchmarkRule()
-
-    @Test fun startupWithoutProfile() = startup(CompilationMode.None())
-    @Test fun startupWithProfile() =
-        startup(CompilationMode.Partial(BaselineProfileMode.Require))
-
-    private fun startup(mode: CompilationMode) = rule.measureRepeated(
-        packageName = "com.untangle.app",
-        metrics = listOf(StartupTimingMetric()),
-        compilationMode = mode,
-        startupMode = StartupMode.COLD,
-        iterations = 10,
-    ) { pressHome(); startActivityAndWait() }
-}
-```
-
-None vs Partial(Require) 비교로 프로필 효과(timeToInitialDisplay 개선)를 정량화한다.
+`startupCompilationNone()` = `CompilationMode.None()` vs `startupCompilationBaselineProfile()` = `CompilationMode.Partial(BaselineProfileMode.Require)`(프로필 없으면 조용히 오염된 측정 대신 **실패**). `StartupTimingMetric` · `StartupMode.COLD` · iterations 10 · setupBlock `pressHome()`. 두 모드의 `timeToInitialDisplay` 비교 = 프로필 효과 정량화.
 
 ### B-6. 실행 명령
 
 ```bash
-./gradlew :app:generateReleaseBaselineProfile          # 프로필 생성 → app/src/release/generated/baselineProfiles
-./gradlew :baselineprofile:connectedBenchmarkAndroidTest  # 연결 기기에서 시작 벤치마크
+./gradlew :app:generateReleaseBaselineProfile             # GMD(pixel6Api34)에서 프로필 생성 → app/src/release/generated/baselineProfiles
+./gradlew :baselineprofile:connectedBenchmarkAndroidTest  # 연결 기기에서 시작 벤치마크 (useConnectedDevices=true)
+./gradlew :baselineprofile:assemble                       # 벤치마크 클래스 컴파일만 검증 (기기 불필요)
 ```
 
-에뮬레이터 벤치마크 절대치는 신뢰 불가(경고만 참고) — 비교/회귀 감지는 실기기.
+- GMD 최초 실행은 aosp 시스템 이미지 다운로드가 필요하다(대용량·장시간) — CI/로컬 환경 준비 없이 트리거하지 마라.
+- 에뮬레이터 벤치마크 절대치는 신뢰 불가(경고만 참고) — 비교/회귀 감지는 실기기.
+- google-services 플러그인이 app에 적용돼 있다 — benchmark/nonMinifiedRelease variant에서 `google-services.json` 처리 에러가 나면 variant별 비활성화를 검토(현재는 문제 없음).
 
 ## C. TTI(페이지 로딩 타임라인) seam 패턴 (⛔ 도입 보류 — 사용자 결정(2026-07-02), **재논의 전 구현 금지**)
 

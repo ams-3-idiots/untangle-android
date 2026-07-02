@@ -47,12 +47,22 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | **feature:chat** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **feature:todo** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **app** | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
+| **baselineprofile** | | | | | | | | |
 
 > **`core:model` 열/행은 제거됐다(#23).** 공유 순수 도메인 타입 모듈이 없어졌다 — 도메인은 피처 `domain/` 소유가 기본, 진짜 공유는 `:feature:<name>:common:domain` 스코프 서브모듈로만(§1.5·§3). 이 매트릭스의 core 토대 leaf는 이제 `core:common`(MVI base)·`core:designsystem`이며, `core:navigation`/`core:analytics`는 내부 의존 0(외부 nav3/compose.runtime만).
 
 **피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/` 패키지의 **Repository**가 하위 datasource(local=`core:database` DAO / remote=**피처 소유 Retrofit service**(`core:network` 제공 `Retrofit`로 생성, `Response<FeatureDto>` 반환 → `checkResponse` 언랩) / prefs=`core:datastore` DataStore)를 **조합**해 처리한다(offline-first·Entity/DTO↔domain ACL 매핑·동기화는 이 Repository가 담당). **공유(core 레벨) Repository 계층(`core:data`)은 현재 없다.** 두 피처의 허용 의존성은 동일하다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(placeholder 단계에선 `core:database`/`core:datastore`/`core:network` 미선언, 매트릭스는 "허용"이지 "필수"가 아니다).
 
 `app`은 위 core 외에 `feature:chat`/`feature:todo` 2개를 의존한다(유일한 피처 의존자). app은 **조립 전용**이라 데이터 계층(`database`/`datastore`/`network`)을 직접 의존하지 않는다.
+
+### 2-A. `:baselineprofile` — 제품 그래프 밖의 계측 모듈 [TEA-252]
+
+`:baselineprofile`은 `com.android.test` 계측 모듈로, **제품 의존 그래프(`app → feature/* → core/*`) 밖**에 위치한다. 위 매트릭스 행이 전부 빈칸인 이유:
+
+- **app을 의존하지 않고, app도 이를 의존하지 않는다.** `targetProjectPath = ":app"`은 "app을 계측 대상으로 삼는다"는 AGP 배선이지 컴파일 의존이 아니다. app 쪽의 `"baselineProfile"(project(":baselineprofile"))` 선언도 `androidx.baselineprofile` 플러그인이 만든 **프로파일 아티팩트 소비 전용 컨피규레이션**이며 컴파일 클래스패스에 오르지 않는다(= 그래프 화살표 아님).
+- **어떤 프로젝트 모듈도 의존할 수 없다.** `com.android.test` 모듈은 외부 라이브러리(uiautomator·benchmark-macro-junit4·test-runner·junit)만 의존한다. 이 제약 때문에 core:ui 등의 testTag 상수를 import하지 못하고 문자열을 복제한다(드리프트 주의 — `performance-measurement` §B-4).
+- **역방향 금지:** `feature/*`·`core/*`가 `:baselineprofile`을 알면(참조·의존 모두) 위반이다. app조차 `implementation`으로는 참조하지 않는다.
+- 빌드 배선 소유: 카탈로그 별칭(`benchmark`/`uiautomator`/`profileinstaller`/`testRunner` versions, `androidx-benchmark-macro-junit4`·`androidx-test-uiautomator`·`androidx-profileinstaller`·`androidx-test-runner` libraries, `android-test`·`androidx-baselineprofile` plugins) + settings include + 루트 `apply false` 등록 = `gradle-architect`. 벤치마크/생성기 테스트 클래스와 실행 절차 = `performance-measurement` 스킬(§B) 소관.
 
 ## 3. "어디에 두는가" 결정 규칙
 
