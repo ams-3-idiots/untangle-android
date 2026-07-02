@@ -11,11 +11,11 @@ description: "Untangle 성능 측정 3축(JankStats 집계 · Baseline Profile/M
 
 | 축 | 상태 | 위치 |
 |---|---|---|
-| JankStats per-frame logcat | ✅ 구현됨 | `app/.../di/JankStatsModule.kt` + `MainActivity` |
-| core:ui Compose 확장 | ✅ 정의됨 (피처 호출부는 아직 0곳) | `core/ui/.../JankStatsExtensions.kt` |
-| 집계형 JankReporter | ⛔ 미구현 (도입 시 패턴 §A-2) | — |
+| JankStats 프레임 수집 | ✅ 구현됨 — per-frame logcat을 **집계형으로 대체**(TEA-251) | `app/.../di/JankStatsModule.kt`(리스너→reporter) + `MainActivity`(토글·onStop flush) |
+| core:ui Compose 확장 | ✅ 배선됨 — `TrackScrollJank`(feature:todo `TodoScreen` "todo:list") · `TrackPageJank`(app `UntangleApp` 백스택 top + Chat 오버레이) | `core/ui/.../JankStatsExtensions.kt` |
+| 집계형 JankReporter | ✅ 구현됨 (§A-2, TEA-251) | `core/ui/.../jank/`(`JankReporter`·`JankSnapshot`·`JankReport`·Debug/Release sink·`LocalJankReporter`) |
 | Baseline Profile / Macrobenchmark | ⛔ 미구축 (도입 절차 §B) | — |
-| TTI seam | ⛔ 미구축 (문서화만, §C) | — |
+| TTI seam | ⛔ **도입 보류 — 사용자 결정(2026-07-02), 재논의 전 구현 금지** (§C) | — |
 | Compose 컴파일러 메트릭 | ⛔ 미구성 (도입 시 §D) | — |
 
 카탈로그(`gradle/libs.versions.toml`)의 성능 관련 별칭은 `androidx-metrics-performance`(androidx.metrics:metrics-performance 1.0.0-beta01) **하나뿐**이다. benchmark/uiautomator/profileinstaller/baselineprofile 계열은 전부 미등록.
@@ -24,16 +24,12 @@ description: "Untangle 성능 측정 3축(JankStats 집계 · Baseline Profile/M
 
 ### A-1. 현재 배선 (✅ 구현됨 — 재작성 금지, 확장만)
 
-`app/src/main/java/com/untangle/app/di/JankStatsModule.kt` — `@Module @InstallIn(ActivityComponent::class)`(JankStats가 Activity 소유 `Window` 단위이므로):
+`app/src/main/java/com/untangle/app/di/JankStatsModule.kt` — `@Module @InstallIn(ActivityComponent::class)`(JankStats가 Activity 소유 `Window` 단위이므로). **TEA-251부터 리스너 본문은 per-frame 로깅이 아니라 집계기 위임이다:**
 
 ```kotlin
 @Provides
-fun providesOnFrameListener(): JankStats.OnFrameListener =
-    JankStats.OnFrameListener { frameData ->
-        if (frameData.isJank) {
-            Log.v("UntangleJank", frameData.toString())   // janky 프레임만 per-frame 로깅
-        }
-    }
+fun providesOnFrameListener(jankReporter: JankReporter): JankStats.OnFrameListener =
+    JankStats.OnFrameListener { frameData -> jankReporter.onFrame(frameData) }  // 매 프레임 → 버킷 누적
 
 @Provides fun providesWindow(activity: Activity): Window = activity.window
 
@@ -42,32 +38,36 @@ fun providesJankStats(window: Window, frameListener: JankStats.OnFrameListener):
     JankStats.createAndTrack(window, frameListener)
 ```
 
-`MainActivity`(`app/src/main/java/com/untangle/app/MainActivity.kt`) — 지연 생성 + 생명주기 토글:
+`MainActivity`(`app/src/main/java/com/untangle/app/MainActivity.kt`) — 지연 생성 + 생명주기 토글 + 백그라운드 flush + CompositionLocal 제공:
 
 ```kotlin
 @Inject lateinit var lazyStats: dagger.Lazy<JankStats>
+@Inject lateinit var jankReporter: JankReporter
 override fun onResume() { super.onResume(); lazyStats.get().isTrackingEnabled = true }
 override fun onPause() { super.onPause(); lazyStats.get().isTrackingEnabled = false }
+override fun onStop() { super.onStop(); jankReporter.onAppBackground() }  // 잔여 버킷 강제 flush
+// setContent { CompositionLocalProvider(LocalJankReporter provides jankReporter) { ... } }
 ```
 
-`core/ui/src/main/kotlin/com/untangle/core/ui/JankStatsExtensions.kt` — Compose 태깅 확장 4종:
+`core/ui/src/main/kotlin/com/untangle/core/ui/JankStatsExtensions.kt` — Compose 태깅 확장 5종:
 - `rememberMetricsStateHolder()`: `PerformanceMetricsState.getHolderForHierarchy(LocalView.current)`
-- `TrackScrollJank(scrollableState, stateName)`: `isScrollInProgress` 동안 `putState(stateName, "Scrolling=true")` / 종료 시 `removeState(stateName)`
+- `TrackScrollJank(scrollableState, stateName)`: `isScrollInProgress` 동안 `putState(stateName, "Scrolling=true")` / 종료 시 `removeState(stateName)` + **reporter의 `onScrollStart`/`onScrollEnd` 호출**(초기 false 방출은 flush를 유발하지 않음)
+- `TrackPageJank(pageName)`: `putState("page", pageName)` + `DisposableEffect`로 reporter `onPageEnter`/`onPageExit` 훅 (TEA-251 신설)
 - `TrackJank(vararg keys) { holder -> }` / `TrackDisposableJank(vararg keys) { holder -> }`
 
-**주의: 이 확장들은 정의만 되어 있고 feature/app 어디에서도 아직 호출하지 않는다**(grep 확인). 즉시 가능한 최소 개선 = Today 리스트(feature:todo `TodoScreen`)의 스크롤 상태에 `TrackScrollJank(listState, "todo:list")` 부착. 라이브러리는 core:ui에 `api`로 선언되어 있어 피처에 transitive 노출 — 좌표 추가 불필요.
+**호출부(실배선, TEA-251):** feature:todo `TodoScreen`이 `rememberLazyListState()` + `TrackScrollJank(listState, "todo:list")`, app `UntangleApp()`이 백스택 top NavKey 이름으로 `TrackPageJank` + Chat 오버레이(`ModalBottomSheet` 내부)에서 `TrackPageJank("ChatRoute")`. 라이브러리는 core:ui에 `api`로 선언되어 있어 피처에 transitive 노출 — 좌표 추가 불필요. (오버레이 시트는 **별도 window**라 시트 내부 `putState`는 Activity JankStats에 안 잡히지만, reporter의 페이지 스택이 귀속을 담당하므로 무해 — `TrackPageJank` KDoc 참조.)
 
-### A-2. 집계형 JankReporter (⛔ 현재 미구현 — 도입 시 권장 패턴, AndroidArchi 번안)
+### A-2. 집계형 JankReporter (✅ 구현됨 — TEA-251, AndroidArchi 번안)
 
-현재 per-frame `Log.v`는 프로덕션 수집에 부적합(프레임당 1건 = 스팸·비용). 도입 시 `OnFrameListener` 본문을 **집계기**로 교체한다:
+per-frame `Log.v`(프레임당 1건 = 스팸·비용)를 **집계기**로 교체 완료. 구현 위치: `core/ui/src/main/kotlin/com/untangle/core/ui/jank/`.
 
-- **Bucket 누적**: `totalFrames / jankFrames / frozenFrames / maxFrameMillis / sumFrameMillis`를 페이지 단위로 누적.
-- **frozen frame 즉시 보고**: 프레임 duration ≥ **700ms**(Android Vitals frozen 기준)는 버킷과 별개로 즉시 1건 보고.
-- **threshold 보고**: 표본 `totalFrames ≥ 120` **이고** `jankRatio ≥ 5%`일 때만 보고 후 버킷 reset — 정상 구간에서의 보고 스팸 방지.
-- **flush 시점**: 페이지 이탈 · 스크롤 종료 · 앱 백그라운드 진입(onPause) 시 잔여 버킷 강제 보고.
-- **데이터/싱크 분리**: `JankSnapshot(page, reason, totalFrames, jankFrames, frozenFrames, maxFrameMillis, ...)` 데이터 클래스 + `JankReport` sink 인터페이스. 빌드타입 `@Binds` 분리 — **debug=logcat 구현, release=원격 seam no-op**. 이는 Untangle core:analytics의 Stub(debug logcat)/Firebase(release) `@Binds` 분리와 동일 철학이다 — 같은 모양으로 만들어라.
-- **페이지 태깅**: `PerformanceMetricsState`에 `putState("page", ...)`로 현재 페이지를 태깅해 jank를 귀속. Untangle의 페이지 식별자는 **NavKey 이름**(`core:navigation` `TopLevelRoutes.kt`의 `TodoRoute` / `ChatRoute`)을 쓴다. 현 위상은 one-tab + 오버레이: 백스택 목적지는 Todo뿐, Chat은 `chatOverlay: ChatRoute?` 오버레이 — 오버레이 표시 중엔 page를 `"ChatRoute"`로 태깅.
-- **배치**: 집계기는 현 `JankStatsModule` 인접(app) 또는 core:ui. 원격 sink 실배선은 원격 연동 미확정이므로 no-op seam까지만 — 전송은 network-engineer와 협의.
+- **Bucket 누적** (`JankReporter`, `@Singleton`): `totalFrames / jankFrames / frozenFrames / maxFrameDurationNanos / sumFrameDurationNanos` + janky 프레임의 states 태그(`"key=value"`→건수). 프레임은 JankStats 전용 스레드, 훅은 main 스레드에서 오므로 전 메서드 `@Synchronized`.
+- **frozen frame 즉시 보고**: 프레임 duration ≥ **700ms**(Android Vitals frozen 기준)는 버킷과 별개로 즉시 1건(단일 프레임 스냅샷, reason=`FROZEN_FRAME`) 보고 — 버킷은 계속 누적.
+- **threshold 보고**: 표본 `totalFrames ≥ 120` **이고** `jankRatio ≥ 5%`일 때만 보고(reason=`THRESHOLD_EXCEEDED`) 후 버킷 reset — 정상 구간에서의 보고 스팸 방지.
+- **flush 시점**: `onPageEnter`(이전 페이지 잔여 안전망)/`onPageExit`(reason=`PAGE_EXIT`) · `onScrollStart`(스크롤 전 idle 구간 절단, reason=`PAGE_EXIT`)/`onScrollEnd`(reason=`SCROLL_END`) · `onAppBackground`(**MainActivity `onStop`**, reason=`BACKGROUND`) 시 잔여 버킷 강제 보고. idle 절단과 실제 페이지 이탈은 states 맵(스크롤 태그 유무)으로 구분.
+- **데이터/싱크 분리**: `JankSnapshot(page, reason, totalFrames, jankFrames, frozenFrames, maxFrameDurationMs, sumFrameDurationMs, states)` + 파생 `jankRatio`/`avgFrameDurationMs` — sink는 `JankReport` 인터페이스. 빌드타입 `@Binds` 분리(core:analytics의 Stub/Firebase 분리와 동일 모양): impls는 `src/main`(`DebugJankReport`=Log.d `"UntangleJank"` 한 줄 요약 / `ReleaseJankReport`=no-op seam·원격 전송 TODO), `@Binds` `JankReportModule`은 `src/debug`·`src/release` 소스셋에 미러로만 존재.
+- **페이지 태깅**: `TrackPageJank`가 `putState("page", <NavKey 이름>)` + reporter 페이지 스택 유지. 페이지 식별자는 **NavKey 이름**(`TodoRoute`/`ChatRoute`). one-tab + 오버레이 위상: 오버레이 표시 중엔 `"ChatRoute"`가 스택 top → dismiss 시 자동으로 밑 페이지로 복귀(재-enter 불필요).
+- **배치(결정)**: core:ui `jank/` 패키지 — jank 확장·metrics-performance `api` 노출을 이미 core:ui가 소유하고, 확장(`TrackScrollJank`)이 reporter를 직접 불러야 하므로(app 배치면 core:ui가 app 타입을 못 봄) core:ui에 `untangle.android.hilt`를 적용해 배치. Compose 쪽 접근은 `LocalJankReporter`(CompositionLocal, 기본값=no-op sink reporter — 프리뷰/테스트 안전). 원격 sink 실배선은 원격 연동 미확정이므로 no-op seam까지만 — 전송은 network-engineer와 협의.
 
 ## B. Baseline Profile / Macrobenchmark 도입 플레이북 (⛔ 현재 미구축)
 
@@ -207,7 +207,9 @@ None vs Partial(Require) 비교로 프로필 효과(timeToInitialDisplay 개선)
 
 에뮬레이터 벤치마크 절대치는 신뢰 불가(경고만 참고) — 비교/회귀 감지는 실기기.
 
-## C. TTI(페이지 로딩 타임라인) seam 패턴 (⛔ 선택 도입 — 지금은 문서화만, 코드 없음)
+## C. TTI(페이지 로딩 타임라인) seam 패턴 (⛔ 도입 보류 — 사용자 결정(2026-07-02), **재논의 전 구현 금지**)
+
+> **상태: 도입 보류.** 2026-07-02 사용자 결정으로 보류 확정 — 사용자와 재논의해 보류가 해제되기 전에는 어떤 형태로도 구현하지 마라(문서화만 유지).
 
 AndroidArchi `:tti` = **순수 Kotlin JVM 모듈** 패턴:
 - `TTIHelper` 인터페이스: 페이지별 start/end tracking + 타임라인 이벤트 기록 + metadata 첨부.
@@ -216,7 +218,7 @@ AndroidArchi `:tti` = **순수 Kotlin JVM 모듈** 패턴:
 - **20s 타임아웃 강제 flush**(끝나지 않은 추적 유실 방지) + **bounce 판정**(로딩 완료 전 이탈).
 - Reporter/Logger seam: Debug=println/logcat, Remote=no-op — "얇은 seam + 빌드타입 sink 교체"로 Untangle core:analytics 철학과 일치.
 
-**도입 판단 기준**: 실사용자 로딩 성능 데이터가 필요해질 때(= 원격 연동·실데이터 로딩이 확정된 후). 현재는 로컬 Room seed뿐이라 측정할 원격 로딩이 없다 — 조기 도입 금지.
+**도입 판단 기준**: 실사용자 로딩 성능 데이터가 필요해질 때(= 원격 연동·실데이터 로딩이 확정된 후). 현재는 로컬 Room seed뿐이라 측정할 원격 로딩이 없다 — 조기 도입 금지. **또한 위 보류 결정(2026-07-02)에 따라, 조건이 충족되더라도 사용자 재논의 없이는 착수하지 않는다.**
 **배치 권장**: 신규 `:core:tti`(순수 Kotlin — 기존 `KotlinLibraryConventionPlugin` 재사용) 또는 core:analytics 인접. 모듈 신설이므로 §B와 동일하게 계약 갱신 + iOS parity 필수.
 
 ## D. Compose 컴파일러 메트릭 (⛔ 현재 미구성 — 도입 시)

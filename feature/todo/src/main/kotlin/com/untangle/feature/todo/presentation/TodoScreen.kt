@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Edit
@@ -42,6 +43,7 @@ import com.untangle.core.designsystem.component.UntangleFab
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.TrackScrollJank
 import com.untangle.feature.todo.domain.Priority
 import com.untangle.feature.todo.domain.Todo
 import java.time.LocalDate
@@ -62,6 +64,11 @@ internal fun TodoScreen(
 ) {
     val colors = UntangleTheme.colors
 
+    // Jank instrumentation [TEA-251]: attribute frames produced while the Today list is
+    // scrolling to the "todo:list" state (drives scroll-segment flushes in the reporter).
+    val listState = rememberLazyListState()
+    TrackScrollJank(scrollableState = listState, stateName = "todo:list")
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -75,6 +82,7 @@ internal fun TodoScreen(
             TodayHeader()
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),

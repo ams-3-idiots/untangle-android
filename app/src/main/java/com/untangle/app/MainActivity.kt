@@ -9,6 +9,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.metrics.performance.JankStats
 import androidx.navigation3.runtime.entryProvider
@@ -16,6 +17,9 @@ import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.rememberNavigator
+import com.untangle.core.ui.TrackPageJank
+import com.untangle.core.ui.jank.JankReporter
+import com.untangle.core.ui.jank.LocalJankReporter
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
@@ -31,16 +35,26 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var lazyStats: dagger.Lazy<JankStats>
 
+    /**
+     * Singleton aggregation bucket fed by the JankStats listener (TEA-251). Exposed to
+     * the composition via [LocalJankReporter] so core:ui's `TrackPageJank` /
+     * `TrackScrollJank` can flush segments at page/scroll boundaries.
+     */
+    @Inject
+    lateinit var jankReporter: JankReporter
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            UntangleTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = UntangleTheme.colors.paper,
-                ) {
-                    UntangleApp()
+            CompositionLocalProvider(LocalJankReporter provides jankReporter) {
+                UntangleTheme {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = UntangleTheme.colors.paper,
+                    ) {
+                        UntangleApp()
+                    }
                 }
             }
         }
@@ -55,6 +69,13 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         lazyStats.get().isTrackingEnabled = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // App is going to the background — force-flush the residual jank bucket so the
+        // last segment isn't lost (frames stopped flowing at onPause's toggle anyway).
+        jankReporter.onAppBackground()
     }
 }
 
@@ -77,6 +98,15 @@ class MainActivity : ComponentActivity() {
 private fun UntangleApp() {
     val navigator = rememberNavigator()
 
+    // Jank page attribution [TEA-251]: tag frames with the back-stack top's NavKey name
+    // ("page" state) and drive the reporter's page segmentation. Keyed on the name, so a
+    // top change re-runs enter/exit. The Chat overlay is tagged separately below — it is
+    // an overlay, never a back-stack destination.
+    val topPageName = navigator.state.backStack.lastOrNull()
+        ?.let { key -> key::class.simpleName }
+        ?: "Unknown"
+    TrackPageJank(pageName = topPageName)
+
     NavDisplay(
         backStack = navigator.state.backStack,
         entryProvider = entryProvider {
@@ -86,6 +116,10 @@ private fun UntangleApp() {
 
     navigator.state.chatOverlay?.let { chat ->
         ModalBottomSheet(onDismissRequest = navigator::dismissChat) {
+            // Overlay page attribution: while the sheet is up, jank belongs to Chat.
+            // Pushes "ChatRoute" onto the reporter's page stack; dismissing pops back
+            // to the underlying page without re-entering it.
+            TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
             ChatSheet(
                 itemId = chat.itemId,
                 onDismiss = navigator::dismissChat,

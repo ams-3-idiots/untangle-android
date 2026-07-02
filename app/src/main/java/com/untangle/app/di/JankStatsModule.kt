@@ -1,9 +1,9 @@
 package com.untangle.app.di
 
 import android.app.Activity
-import android.util.Log
 import android.view.Window
 import androidx.metrics.performance.JankStats
+import com.untangle.core.ui.jank.JankReporter
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -22,16 +22,19 @@ import dagger.hilt.android.components.ActivityComponent
 object JankStatsModule {
 
     /**
-     * Listener invoked once per frame. We only act on janky frames; for now we log them
-     * to logcat. A later production change can replace this body with a batched upload to
-     * the serverless backend (gated behind debug/sampling).
+     * Listener invoked once per frame. Every frame is folded into the singleton
+     * [JankReporter]'s aggregation bucket (TEA-251) — no per-frame logging. The reporter
+     * emits one `JankSnapshot` per segment (page/scroll boundary, background, threshold,
+     * frozen frame) into the build-type `JankReport` sink (debug=logcat, release=no-op
+     * seam for a later batched serverless upload).
+     *
+     * The passed `FrameData` is volatile (reused by JankStats); the reporter reads it
+     * synchronously and never retains it.
      */
     @Provides
-    fun providesOnFrameListener(): JankStats.OnFrameListener =
+    fun providesOnFrameListener(jankReporter: JankReporter): JankStats.OnFrameListener =
         JankStats.OnFrameListener { frameData ->
-            if (frameData.isJank) {
-                Log.v("UntangleJank", frameData.toString())
-            }
+            jankReporter.onFrame(frameData)
         }
 
     @Provides

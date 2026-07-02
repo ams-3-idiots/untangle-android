@@ -1,5 +1,8 @@
 plugins {
     id("untangle.android.library.compose")
+    // Hilt: the aggregating JankReporter (jank/ package) is an @Singleton with
+    // build-type @Binds sinks (src/debug=logcat, src/release=no-op seam) [TEA-251].
+    id("untangle.android.hilt")
 }
 
 android {
