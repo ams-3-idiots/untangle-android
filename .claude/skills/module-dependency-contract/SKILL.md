@@ -18,11 +18,15 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 3. **`feature ↛ app`** — 피처는 app을 모른다.
 4. **`app`만이 `feature/*`를 의존한다.**
 5. **공통 도메인 버킷 금지 — 도메인은 피처 소유.** 전 피처가 공유하는 순수 도메인 타입 모듈(`core:model`)은 두지 않는다(2026-07-02 제거, #23). 도메인/모델의 공통 사용을 지양한다 — `core`/`common`에 공통이 몰리면 결합도가 급격히 커지고 "쉬운 선택"을 유도한다. 각 피처는 자기 도메인 객체를 자기 `domain/` 패키지에 `internal`로 정의·사용한다(피처끼리 동일 모델을 강제 공유하지 않는다). 정말 여러 피처가 공유해야 하는 도메인(예: User)이라면 `core`/`common`이 아니라 `:feature:<name>:common:domain` 같은 **스코프된 서브모듈**로 두고 다른 피처가 **제한적으로** 접근한다(User처럼 singleton 관리가 아니라면 굳이 공통 제공할 필요도 없다).
-6. **피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존할 수 있다** — 피처는 자기 `data/` 패키지의 **Repository**가 하위 datasource들을 **조합(compose)**한다: local datasource=`core:database`의 DAO, remote datasource=`core:network`의 `UntangleNetworkDataSource`, prefs datasource=`core:datastore`의 DataStore. 이 Repository가 offline-first(Room=SSOT)·Entity↔domain·DTO↔domain ACL 매핑·동기화를 담당하고, 피처 `domain/`(UseCase)이 이 Repository에 의존한다. **공유(core 레벨) Repository 계층은 현재 없다**(`core:data` 제거, YAGNI) — NIA `OfflineFirst*Repository` 패턴을 core:data가 아닌 각 피처 `data/`에 둔 형태다. 여러 피처가 같은 데이터 접근을 중복하기 시작하면 그때 `core:data`(공통 Repository API)를 재도입한다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때 build.gradle.kts에 추가한다.
+6. **피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존할 수 있다** — 피처는 자기 `data/` 패키지의 **Repository**가 하위 datasource들을 **조합(compose)**한다: local datasource=`core:database`의 DAO, remote datasource=**피처 소유 Retrofit service interface**(`core:network`가 제공하는 구성된 `Retrofit`로 피처 `data/`에서 생성; `@GET ...: ApiResult<FeatureDto>` + 피처 소유 DTO), prefs datasource=`core:datastore`의 DataStore. `core:network`는 **전송 요소**(구성된 `Retrofit` + OkHttp 인터셉터[공통 Header·Auth 토큰 seam·logging] + kotlinx `Converter` + `ApiResult` 에러 `CallAdapter` + `TokenProvider` auth seam)만 제공하고 **서버와 직접 대화하지 않는다** — 공유 network datasource(`UntangleNetworkDataSource`)·공통 성공 래퍼(`NetworkResponse<data>`)·공유 DTO(`NetworkItem`)는 없다(2026-07-02, #25 재설계; 성공 본문은 피처 자신의 DTO라 공통 envelope 없음, 실패는 CallAdapter가 만든 균일한 `ApiResult.Error`). 이 Repository가 offline-first(Room=SSOT)·Entity↔domain·DTO↔domain ACL 매핑·동기화를 담당하고, 피처 `domain/`(UseCase)이 이 Repository에 의존한다. **공유(core 레벨) Repository 계층은 현재 없다**(`core:data` 제거, YAGNI) — NIA `OfflineFirst*Repository` 패턴을 core:data가 아닌 각 피처 `data/`에 둔 형태다. 여러 피처가 같은 데이터 접근을 중복하기 시작하면 그때 `core:data`(공통 Repository API)를 재도입한다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때 build.gradle.kts에 추가한다.
 
-> **이번 개정(2026-07-01, core:data 제거)으로도 유지되는 불변:** `app → feature/* → core/*` 방향, `feature ↛ feature`, `core ↛ feature/app`, vertical slice 가시성(진입점 Route만 `public`). 바뀐 것은 규칙 6 하나뿐 — 피처의 데이터 접근 경로가 `core:data`(공유 Repository) 경유에서 **피처 `data/`의 Repository가 하위 datasource(core:database DAO / core:network `UntangleNetworkDataSource` / core:datastore DataStore)를 직접 조합**하는 방식으로 반전됐다.
+> **이번 개정(2026-07-01, core:data 제거)으로도 유지되는 불변:** `app → feature/* → core/*` 방향, `feature ↛ feature`, `core ↛ feature/app`, vertical slice 가시성(진입점 Route만 `public`). 바뀐 것은 규칙 6 하나뿐 — 피처의 데이터 접근 경로가 `core:data`(공유 Repository) 경유에서 **피처 `data/`의 Repository가 하위 datasource(core:database DAO / core:network가 제공한 `Retrofit`로 만든 피처 소유 Retrofit service / core:datastore DataStore)를 직접 조합**하는 방식으로 반전됐다.
 
 > **2026-07-02 (#23): `core:model` 제거.** 전 피처 공유 순수 도메인 타입 버킷은 더 이상 없다 — 도메인/모델 공통화가 결합도를 키우고 "쉬운 선택"을 유도하므로 폐기(§1.5, Principle A). `Todo`/`Priority`는 `feature:todo/domain`으로 이관(`internal`). 7개 core 모듈(common·ui·navigation·analytics·datastore·database·network) + feature convention plugin의 `core:model` 의존이 전부 제거됐다. 도메인은 이제 **피처 소유가 기본**이며, 진짜 공유가 필요한 도메인만 `:feature:<name>:common:domain` 스코프 서브모듈로 제한적으로 제공한다. 함께 DataStore 소유 원칙(§3-A, Principle B)을 명문화했다.
+
+> **2026-07-02 (#25): `core:network` 재설계 — 전송 요소 제공자로.** `core:network`는 이제 **서버와 대화하지 않고**, 피처에 주입되는 **공유 전송 요소를 선언·관리**한다: 구성된 `Retrofit` 싱글톤(baseUrl + OkHttp[공통 Header 인터셉터 + Auth 토큰 seam + logging] + kotlinx `Converter` + 에러 `CallAdapter`), 공개 `ApiResult<T>` sealed 타입(`Success(data: T)` / `Error{ Http(code, body)·Offline·Unknown(throwable) }`), 공개 `TokenProvider` auth seam(기본 no-op). **제거:** network datasource(`UntangleNetworkDataSource`)·공통 성공 래퍼(`NetworkResponse<data>`)·공유 DTO(`NetworkItem`) — NIA식 "3중 datasource" 구조와 `.data` 언랩은 없다. **각 피처가 자기 서버 통신을 소유한다:** `implementation(projects.core.network)` 추가 → 공유 `Retrofit` 주입 → 자기 `data/`에 **자기 Retrofit service interface**(`@GET ...: ApiResult<FeatureDto>`)와 DTO를 정의. 성공 본문은 피처 자신의 DTO(공통 envelope 없음), 실패는 CallAdapter가 만든 균일한 `ApiResult.Error`로 돌아온다. **매트릭스 행/열은 불변**(core:network는 여전히 core:common만 의존, 피처는 여전히 core:network를 의존 가능) — 바뀐 것은 *무엇을 제공하고 피처가 원격을 어떻게 얻는가*의 프로즈뿐(§1.6·§2·§3).
+
+> **예정(후속 PR): `:sync` 모듈 — 아직 미구축.** 교차/공통 sync API는 별도 후속 PR의 `:sync` 모듈이 소유한다: `app → :sync → core:network + core:database`. sync 전용 API는 `:sync`만 알고, `:sync`가 Room(SSOT)을 갱신하며, 피처는 Room `Flow`만 관찰하고 sync를 전혀 모른다. **이 PR(#25)에서는 만들지 않는다** — core:network 재설계만 반영한 forward-reference다.
 
 ## 2. 모듈별 허용 의존성 매트릭스
 
@@ -44,7 +48,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 
 > **`core:model` 열/행은 제거됐다(#23).** 공유 순수 도메인 타입 모듈이 없어졌다 — 도메인은 피처 `domain/` 소유가 기본, 진짜 공유는 `:feature:<name>:common:domain` 스코프 서브모듈로만(§1.5·§3). 이 매트릭스의 core 토대 leaf는 이제 `core:common`(MVI base)·`core:designsystem`이며, `core:navigation`/`core:analytics`는 내부 의존 0(외부 nav3/compose.runtime만).
 
-**피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/` 패키지의 **Repository**가 하위 datasource(local=`core:database` DAO / remote=`core:network` `UntangleNetworkDataSource` / prefs=`core:datastore` DataStore)를 **조합**해 처리한다(offline-first·Entity/DTO↔domain ACL 매핑·동기화는 이 Repository가 담당). **공유(core 레벨) Repository 계층(`core:data`)은 현재 없다.** 두 피처의 허용 의존성은 동일하다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(placeholder 단계에선 `core:database`/`core:datastore`/`core:network` 미선언, 매트릭스는 "허용"이지 "필수"가 아니다).
+**피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/` 패키지의 **Repository**가 하위 datasource(local=`core:database` DAO / remote=**피처 소유 Retrofit service**(`core:network` 제공 `Retrofit`로 생성, `ApiResult<FeatureDto>` 반환) / prefs=`core:datastore` DataStore)를 **조합**해 처리한다(offline-first·Entity/DTO↔domain ACL 매핑·동기화는 이 Repository가 담당). **공유(core 레벨) Repository 계층(`core:data`)은 현재 없다.** 두 피처의 허용 의존성은 동일하다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(placeholder 단계에선 `core:database`/`core:datastore`/`core:network` 미선언, 매트릭스는 "허용"이지 "필수"가 아니다).
 
 `app`은 위 core 외에 `feature:chat`/`feature:todo` 2개를 의존한다(유일한 피처 의존자). app은 **조립 전용**이라 데이터 계층(`database`/`datastore`/`network`)을 직접 의존하지 않는다.
 
@@ -53,16 +57,16 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 새 코드/타입을 어디에 둘지 판단할 때:
 
 > **2개 이상의 피처가 읽거나 쓰면 → `core`. 한 피처만 쓰면 → 그 피처의 `data`/`domain` 패키지.**
-> **전송 계층(Retrofit client·Auth·baseUrl)은 항상 `core:network`. "무엇을 요청·조합할지"는 피처.**
+> **전송 요소(구성된 Retrofit·인터셉터[Header·Auth]·`ApiResult` CallAdapter·`TokenProvider` seam·baseUrl)는 항상 `core:network`. "무엇을 요청하는 service interface·DTO"는 피처 `data/` 소유.**
 > **도메인 타입은 예외 — 공유돼도 `core`/`common`으로 올리지 않는다(Principle A).** 기본은 각 피처 `domain/`(그 피처 전용, `internal`). 정말 여러 피처가 공유하는 도메인만 `:feature:<name>:common:domain` 스코프 서브모듈로 두고 제한적으로 접근한다.
 
 | 무엇 | 위치 | 근거 |
 |---|---|---|
 | 피처 도메인 타입(`Todo`/`Priority`/enum 등) | 그 피처 `domain/`(전용, `internal`) | 공통 도메인 버킷 폐기 — 도메인은 피처 소유(§1.5). 공유 `core:model` 없음(#23) |
 | 여러 피처가 진짜 공유하는 도메인(예: User) | `:feature:<name>:common:domain` 스코프 서브모듈(제한적 접근) | `core`/`common`이 아니라 스코프 서브모듈로. singleton 관리(예: User)가 아니면 공통 제공도 지양 |
-| Item 저장·조회·동기화 | 피처 `data/` 패키지 **Repository** | 하위 datasource(local=`core:database` DAO·remote=`core:network` `UntangleNetworkDataSource`·prefs=`core:datastore` DataStore)를 **조합**; offline-first·Entity/DTO↔domain ACL 매핑·sync는 이 Repository가 담당. 공유(core) Repository 없음 |
+| Item 저장·조회·동기화 | 피처 `data/` 패키지 **Repository** | 하위 datasource(local=`core:database` DAO·remote=**피처 소유 Retrofit service**(`core:network` 제공 `Retrofit`로 생성)·prefs=`core:datastore` DataStore)를 **조합**; offline-first·Entity/DTO↔domain ACL 매핑·sync는 이 Repository가 담당. 공유(core) Repository 없음 |
 | Room Entity/DAO/DB | `core:database` | 공유 영속화(피처 `data/`의 Repository가 local datasource=DAO로 소비). 현 단계 기반이 Database 중심이라 공유 유지(§3-A) |
-| 서버리스 클라이언트·Auth | `core:network` | 공유 전송(피처 `data/`의 Repository가 remote datasource=`UntangleNetworkDataSource`로 소비) |
+| 전송 요소(구성된 Retrofit·인터셉터[Header/Auth]·`ApiResult` CallAdapter·`TokenProvider` seam) | `core:network` | 공유 전송 요소만 제공; 실제 서버 통신(피처 소유 Retrofit service interface·DTO)은 피처 `data/`가 소유(#25) |
 | 진짜 공유 prefs(세션·인증 등) | `core:datastore`(최소) | 진짜 공유(세션/인증)만 최소한 유지(§3-A, Principle B) |
 | 피처 전용 prefs | 그 피처 `data/` | 피처 전용 저장은 피처 소유(도메인과 같은 "피처 소유" 원칙) |
 | 로그아웃 시 전 DataStore 일괄 clear | `Clearable`/`DataStoreCleaner` seam (문서화 패턴 · 미배선) | 각 DataStore 소유자가 `Clearable` 기여, 로그아웃 UseCase가 원자적 clear-all. 현재 소비자 0 → dead code 미배선(§3-A) |
@@ -101,7 +105,7 @@ DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 
 ### 4-B. Repository — 인터페이스=`domain`, 구현=`data` [TEA-246]
 - **정정:** 기존 "Repository=`data`" 서술을 폐기하고, **인터페이스=`domain` / 구현=`data`**로 나눈다.
 - Repository **인터페이스**는 피처 `domain/`에 둔다. domain UseCase는 이 인터페이스에만 의존한다(구현을 모른다).
-- Repository **구현체**는 피처 `data/`에 두고, 이를 domain 인터페이스에 바인딩하는 `@Binds` **`@Module`은 `di/`에 둔다**(§4 `di/` 규칙, [TEA-246]). 구현체가 하위 datasource(local=`core:database` DAO / remote=`core:network` `UntangleNetworkDataSource` / prefs=`core:datastore` DataStore)를 **조합**하고 offline-first·Entity/DTO↔domain ACL 매핑·동기화를 담당한다.
+- Repository **구현체**는 피처 `data/`에 두고, 이를 domain 인터페이스에 바인딩하는 `@Binds` **`@Module`은 `di/`에 둔다**(§4 `di/` 규칙, [TEA-246]). 구현체가 하위 datasource(local=`core:database` DAO / remote=**피처 소유 Retrofit service**(`core:network` 제공 `Retrofit`로 생성, `ApiResult<Dto>` 반환) / prefs=`core:datastore` DataStore)를 **조합**하고 offline-first·Entity/DTO↔domain ACL 매핑·동기화를 담당한다.
 - 의존 방향: `domain UseCase → domain Repository 인터페이스 ← data 구현체(@Binds)`.
 
 ### 4-C. 화면 전용 컴포저블은 Screen 파일 내부에 private [TEA-246]
