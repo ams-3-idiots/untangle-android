@@ -352,6 +352,32 @@ internal abstract class <FeatureUpper>DataModule {
 - [ ] service에 `@Headers`(특히 Authorization)가 없는가
 - [ ] 의존성 선언이 계약 §2 매트릭스 안인가 (의심되면 `module-integration-qa`로 검증)
 
+## 10. 실 서버 없이 검증 — MockFixture 등록 (debug 전용) [TEA-256]
+
+baseUrl이 placeholder인 동안에도 §4~§7 파이프라인(service `Response<Dto>` → `checkResponse` → `runCatching` 번역)을 debug 빌드에서 실제로 돌려볼 수 있다. `core:network`의 debug 전용 mock 전송 요소에 가짜 응답을 등록한다 (**개발용 — 제품 계약 아님**, release엔 mock 미개입):
+
+```kotlin
+// feature/<featureLower>/src/debug/kotlin/.../di/<FeatureUpper>MockFixtureModule.kt — 피처 debug 소스셋 권장
+import com.untangle.core.network.mock.MockFixture
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal object <FeatureUpper>MockFixtureModule {
+    @Provides
+    @IntoSet
+    fun provides<FeatureUpper>sFixture(): MockFixture = MockFixture(
+        path = "/<featureLower>s",       // 쿼리 제외 encoded path, 선행 `/` 필수 (@GET("todos") → "/todos")
+        bodyJson = """[{"id":1,"title":"mock"}]""",   // §0에서 받은 예시 JSON 그대로
+        delayMillis = 400,               // 지연 시뮬레이션 — isSyncing 로딩 상태 확인용
+    )
+    // 에러 경로 리허설: statusCode = 500 fixture를 추가해 §7 번역(HttpResponseException → SyncError) 확인
+}
+```
+
+- 매칭: method(기본 `"GET"`, 대소문자 무시) + encoded path. **미매칭 요청은 실서버로 나가** placeholder baseUrl에서 실패한다 — 데모가 두드리는 엔드포인트엔 전부 fixture 등록
+- 관찰: logcat 태그 `UntangleMock`(HIT/MISS 한 줄) + okhttp BODY 로그(mock 교환도 실제처럼 찍힌다)
+- 백엔드 확정 시 fixture 모듈만 삭제 — service/DTO/Repository는 불변. 상세 규약: `core/network/CLAUDE.md` "Mock 전송 요소" 절
+
 ## 함정 (반복 위반 지점)
 
 - **결과 래퍼/CallAdapter를 발명하지 마라** — `ApiResult` 류 sealed 래퍼와 CallAdapter 등록은 TEA-250으로 폐기됐다. 실패는 예외(`HttpResponseException`/`IOException`)로 전파되고 Repository의 `runCatching` 한 곳에서 번역하는 것이 정본.
