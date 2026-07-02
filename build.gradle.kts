@@ -11,4 +11,9 @@ plugins {
     alias(libs.plugins.hilt) apply false
     alias(libs.plugins.room) apply false
     alias(libs.plugins.google.services) apply false
+    // Baseline Profile / Macrobenchmark [TEA-252]: com.android.test ships inside the AGP
+    // artifact but needs its own version marker resolved here for :baselineprofile's
+    // versioned alias request to succeed.
+    alias(libs.plugins.android.test) apply false
+    alias(libs.plugins.androidx.baselineprofile) apply false
 }

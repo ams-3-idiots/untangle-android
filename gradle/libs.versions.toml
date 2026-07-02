@@ -33,6 +33,18 @@ metricsPerformance = "1.0.0-beta01"
 # the firebase-analytics version so the artifact below omits an explicit version.
 googleServices = "4.5.0"
 firebaseBom = "34.15.0"
+# Baseline Profile / Macrobenchmark (:baselineprofile com.android.test module) [TEA-252].
+# benchmark pins BOTH the androidx.baselineprofile gradle plugin and benchmark-macro-junit4.
+# 1.4.1 (latest stable) is NOT AGP 9-compatible — its app-target plugin fails with
+# "Module `:app` is not a supported android module" (verified in this repo against AGP 9.1.1).
+# 1.5.0-alpha07 = latest on Google Maven, AGP 9-era; verified green here via
+# :app:assembleDebug + :app:assembleBenchmark. Revisit when 1.5.0 goes stable.
+benchmark = "1.5.0-alpha07"
+uiautomator = "2.3.0"
+profileinstaller = "1.4.1"
+# androidx.test:runner — instrumentation runner artifact for the benchmark module
+# (app modules get it transitively; com.android.test modules declare it explicitly).
+testRunner = "1.7.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -99,6 +111,13 @@ androidx-metrics-performance = { group = "androidx.metrics", name = "metrics-per
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
 
+# Baseline Profile / Macrobenchmark [TEA-252] — consumed by :baselineprofile (test/uiautomator/
+# macro-junit4/runner) and :app (profileinstaller, required so the OS installs the generated profile).
+androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "benchmark" }
+androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
+androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "testRunner" }
+
 # Gradle plugin artifacts (compileOnly, consumed by build-logic convention plugins)
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -116,3 +135,6 @@ ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 room = { id = "androidx.room", version.ref = "room" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+# Baseline Profile / Macrobenchmark [TEA-252]
+android-test = { id = "com.android.test", version.ref = "agp" }
+androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }

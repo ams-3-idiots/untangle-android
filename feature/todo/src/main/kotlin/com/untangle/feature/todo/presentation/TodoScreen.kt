@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,17 @@ import com.untangle.feature.todo.domain.Todo
 import java.time.LocalDate
 import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
+
+/**
+ * UiAutomator tags for the Baseline Profile / Macrobenchmark journey (found via single-arg
+ * `By.res(tag)` — the app root sets `testTagsAsResourceId`, so the raw tag string *is* the
+ * resource name). :baselineprofile is a com.android.test module that cannot depend on any
+ * project module, so `BaselineProfileGenerator.kt` keeps hardcoded copies of these strings —
+ * keep them in sync when renaming [TEA-252].
+ */
+internal const val TODAY_LIST_TEST_TAG = "today_list"
+internal const val TODO_ITEM_TEST_TAG = "todo_item"
+internal const val CHAT_FAB_TEST_TAG = "chat_fab"
 
 /**
  * Stateless Today (오늘) screen. Renders purely from [state] and hoists every user input
@@ -85,7 +97,8 @@ internal fun TodoScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .testTag(TODAY_LIST_TEST_TAG),
                 contentPadding = PaddingValues(
                     start = 20.dp,
                     end = 20.dp,
@@ -107,7 +120,9 @@ internal fun TodoScreen(
                                 todo = todo,
                                 onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
                                 onLongPress = { onIntent(TodoContract.Intent.LongPress(todo)) },
-                                modifier = Modifier.padding(bottom = 9.dp),
+                                modifier = Modifier
+                                    .padding(bottom = 9.dp)
+                                    .testTag(TODO_ITEM_TEST_TAG),
                             )
                         }
                         item(key = "gap-$priority") { Spacer(Modifier.height(11.dp)) }
@@ -121,7 +136,8 @@ internal fun TodoScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(end = 20.dp, bottom = 28.dp),
+                .padding(end = 20.dp, bottom = 28.dp)
+                .testTag(CHAT_FAB_TEST_TAG),
         )
     }
 
