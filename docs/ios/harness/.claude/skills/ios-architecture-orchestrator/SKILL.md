@@ -19,7 +19,7 @@ Untangle iOS 멀티모듈(vertical slice + 공통 API는 core, SwiftUI+TCA+Tuist
 | network-engineer | network-engineer | opus | Networking 전송 요소(HTTPClient throwing·checkResponse 언랩·HttpErrorType/TokenProvider seam; 엔드포인트/DTO/ACL·에러 번역은 피처 소유 TEA-250) | module-dependency-contract, api-dto-code-gen(피처 배선 자문) | `core-network-api.md` |
 | analytics-engineer | analytics-engineer | opus | AnalyticsKit(단일 `AnalyticsClient` + Stub/Firebase 구현 타깃) + UI의 `.trackScreen` 확장 | module-dependency-contract | `core-analytics-api.md` |
 | performance-engineer | performance-engineer | opus | 성능(App: MetricKit 구독·Firebase Perf·CADisplayLink 게이트 + UI: `.trackScroll`·OSSignposter) | module-dependency-contract, performance-measurement | `perf-setup.md` |
-| feature-engineer | feature-engineer | opus | Inbox·Chat·Todo(TCA `@Reducer`+View) + App 합성 | feature-module-scaffold, module-dependency-contract, navigation-conventions, api-dto-code-gen | `feature-nav.md` |
+| feature-engineer | feature-engineer | opus | Chat·Todo(TCA `@Reducer`+View) + App 합성 | feature-module-scaffold, module-dependency-contract, navigation-conventions, api-dto-code-gen | `feature-nav.md` |
 | integration-qa | integration-qa | opus | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract, build-check, verify-screen(화면 시각 검증 시) | `qa/qa-report-*.md` |
 
 > 모든 Agent/TeamCreate 호출에 `model: "opus"`를 명시한다.
@@ -49,10 +49,10 @@ Untangle iOS 멀티모듈(vertical slice + 공통 API는 core, SwiftUI+TCA+Tuist
      { name: "tuist-architect",           agent_type: "tuist-architect",           model: "opus", prompt: "Tuist 토대(ProjectDescriptionHelpers/Module.swift·Modules.swift + Tuist/Package.swift + Workspace.swift + mise.toml + .swiftlint.yml) 구축 + 의존성 그래프 권위. Module.feature/Module.core 팩토리로 convention 대응. tuist generate green 후 contracts/tuist-contracts.md 기록·엔지니어에 알림." },
      { name: "core-foundation-engineer",  agent_type: "core-foundation-engineer",  model: "opus", prompt: "core 토대(Common·DesignSystem·UI·Navigation) 구현. 토대 신호 대기 후 시작. 공유 Model 없음(#23) — 도메인은 피처 Domain/ 소유. Navigation은 AppRoute 값 enum(chat·todo, feature 간 값 이동)." },
      { name: "core-data-engineer",        agent_type: "core-data-engineer",        model: "opus", prompt: "Database(GRDB record + AppDatabase migrator + @DependencyClient, ValueObservation→AsyncStream; record는 Database 소유·record↔도메인 ACL은 피처 Data/) + Preferences(@Shared 키/전략) 구현. T0 후 착수(공유 Model 없음). liveValue/testValue(인메모리 DatabaseQueue) 계약을 contracts에 기록." },
-     { name: "network-engineer",          agent_type: "network-engineer",          model: "opus", prompt: "Network(전송 요소 제공자, #25): 주입 가능한 구성된 transport @Dependency + 공개 ApiResult<T>(.success/.failure(.http/.offline/.unknown)) + TokenProvider seam. datasource·NetworkResponse 엔벨로프·공유 DTO 없음 — 엔드포인트 서비스/DTO/ACL은 피처 Data/ 소유. T0 후 착수. transport·ApiResult·TokenProvider 계약을 contracts에 기록·feature에 공유." },
+     { name: "network-engineer",          agent_type: "network-engineer",          model: "opus", prompt: "Networking 전송 요소(#25·TEA-250): HTTPClient @DependencyClient throws — baseURL/헤더/auth/logging 은닉, raw (Data, URLResponse) 반환 + checkResponse throws 언랩 헬퍼 + HttpResponseError/HttpResponseStatus/HttpErrorType seam + TokenProvider seam; 결과 래퍼(ApiResult)·datasource·엔벨로프·공유 DTO 없음, URLError 무매핑 전파. 엔드포인트/DTO/ACL/에러 번역은 피처 Data/ 소유. T0 후 착수. 전송 계약만 contracts에 기록·feature에 공유." },
      { name: "analytics-engineer",        agent_type: "analytics-engineer",        model: "opus", prompt: "Analytics(단일 AnalyticsClient 인터페이스 + screenView 확장 + Stub previewValue/미구현 testValue + Firebase 구현 타깃 liveValue) + UI의 .trackScreen 확장 구현. UI 셸 후 시작. UI→Analytics 매트릭스 추가를 tuist-architect에 요청." },
      { name: "performance-engineer",      agent_type: "performance-engineer",      model: "opus", prompt: "성능(App: MXMetricManagerSubscriber 구독·Firebase Perf·CADisplayLink 게이트 + UI: .trackScroll·OSSignposter 확장) 구현. UI·App 셸 후 시작. UntangleApp/AppDelegate 편집은 feature-engineer와 조율." },
-     { name: "feature-engineer",          agent_type: "feature-engineer",          model: "opus", prompt: "vertical slice 피처(Chat·Todo TCA @Reducer+View, Presentation/Domain/Data 폴더; 도메인은 피처 Domain/ 소유, 원격은 Data/ own 서비스가 주입 transport로 ApiResult<Dto>) + App 합성(AppFeature: Todo 루트 + Chat 시트(@Presents), StackState는 향후 pushed 피처용 빈 준비 + DI liveValue + FirebaseApp.configure). core 계약 준비 후 시작. 2피처 독립 병렬. 동작 미확정이므로 placeholder 골격만." },
+     { name: "feature-engineer",          agent_type: "feature-engineer",          model: "opus", prompt: "vertical slice 피처(Chat·Todo TCA @Reducer+View, Presentation/Domain/Data 폴더; 도메인은 피처 Domain/ 소유, 원격은 Data/ own 서비스가 주입 transport(HTTPClient throws)로 checkResponse 언랩) + App 합성(AppFeature: Todo 루트 + Chat 시트(@Presents), StackState는 향후 pushed 피처용 빈 준비 + DI liveValue + FirebaseApp.configure). core 계약 준비 후 시작. 2피처 독립 병렬. 동작 미확정이므로 placeholder 골격만." },
      { name: "integration-qa",            agent_type: "integration-qa",            model: "opus", prompt: "module-integration-qa 스킬로 각 tier 직후 점진 검증(tuist graph·inspect implicit·swiftlint --strict·tuist build). 위반은 책임 엔지니어에 SendMessage. 양쪽 동시 읽기 원칙." }
    ])
    ```
@@ -88,7 +88,7 @@ T0(tuist) ─┬─→ T1(core 토대) ────┐
 **팀 통신 규칙:**
 - tuist-architect: T0(`tuist generate` green) 시 `core-*`/`feature-engineer`에 "토대 준비 + contracts 경로" SendMessage.
 - core-foundation-engineer: TCA reducer 규약·`AppRoute` enum(chat·todo)·DesignSystem 토큰을 `feature-engineer`에 공유. (데이터·네트워크는 공유 Model이 없어 T0 후 병렬 착수 — #23.)
-- core-data-engineer / network-engineer: `@DependencyClient`·transport(`ApiResult`/`TokenProvider`) 계약 확정 시 `feature-engineer`에 시그니처(클로저 파라미터/반환, 서비스는 피처 Data/ 소유) SendMessage.
+- core-data-engineer / network-engineer: `@DependencyClient`·transport(`HTTPClient` throws/`checkResponse`/`HttpResponseError`/`TokenProvider`) 계약 확정 시 `feature-engineer`에 시그니처(클로저 파라미터/반환, 서비스는 피처 Data/ 소유) SendMessage.
 - feature-engineer: 공통 클라이언트/컴포넌트 부족 시 해당 core 엔지니어에 "이 시그니처 필요" 요청(우회 구현 금지).
 - integration-qa: 위반 발견 즉시 책임 엔지니어(경계면이면 양쪽)에 SendMessage. tier QA 리포트를 리더에 요약.
 

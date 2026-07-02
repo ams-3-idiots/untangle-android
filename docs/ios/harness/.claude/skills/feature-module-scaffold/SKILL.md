@@ -1,6 +1,6 @@
 ---
 name: feature-module-scaffold
-description: "Untangle iOS의 vertical slice TCA 피처 모듈(Chat, Todo 등)과 App 조립을 스캐폴딩하는 절차. Module.feature 팩토리, Sources/<Feature>/{Presentation,Domain,Data} 폴더 구조, TCA 사중주(@Reducer + @ObservableState State + Action(+Delegate) + Reduce body + SwiftUI View), 진입점만 public(View+Reducer)·나머지 internal, Navigation AppRoute 값으로 delegate 라우팅(feature↛feature), 피처 Domain/ 소유 도메인 + Data/ 소유 엔드포인트 서비스·DTO·ACL(주입 transport로 ApiResult<Dto> 반환), App의 Scope+NavigationStack+@Presents(Chat 시트) 합성을 담는다. iOS 피처 모듈/화면/Reducer를 만들거나 네비게이션을 배선할 때 사용."
+description: "Untangle iOS의 vertical slice TCA 피처 모듈(Chat, Todo 등)과 App 조립을 스캐폴딩하는 절차. Module.feature 팩토리, Sources/<Feature>/{Presentation,Domain,Data} 폴더 구조, TCA 사중주(@Reducer + @ObservableState State + Action(+Delegate) + Reduce body + SwiftUI View), 진입점만 public(View+Reducer)·나머지 internal, Navigation AppRoute 값으로 delegate 라우팅(feature↛feature), 피처 Domain/ 소유 도메인 + Data/ 소유 엔드포인트 서비스·DTO·ACL(주입 transport로 throwing 호출 + checkResponse 언랩), App의 Scope+NavigationStack+@Presents(Chat 시트) 합성을 담는다. iOS 피처 모듈/화면/Reducer를 만들거나 네비게이션을 배선할 때 사용."
 ---
 
 # Feature Module Scaffold — iOS Vertical Slice TCA 피처 절차
@@ -14,25 +14,25 @@ Android `feature-module-scaffold`의 iOS 대응. 시작 전 iOS 이식 가이드
 - 피처 내부는 **폴더**로 self-contained: `Sources/<Feature>/{Presentation,Domain,Data}`. (모듈로 쪼개지 않음, Kotlin 패키지 레이아웃 동일. 폴더는 경계 아님 — 내부 `internal` 상호참조 자유.)
 - **진입점(`public struct <Feature>View` + `@Reducer public struct <Feature>Feature`)만 `public`. 나머지(하위 View·자식 Reducer·클라이언트 호출)는 전부 `internal`.** (Route 진입점만 public이던 규칙의 대응.)
 - **피처는 다른 피처를 import하지 않는다.** 이동은 `Navigation`의 `AppRoute` **값**을 delegate action으로 방출 → App이 라우팅.
-- 영속화·원격 접근은 **자기 `Data/` 폴더**에서: 로컬은 `@Dependency`로 `Database` 클라이언트 직접 주입, 원격은 `Network`가 주입한 **공유 transport로 own 엔드포인트 서비스**를 정의(자기 `Codable` DTO + DTO→Domain ACL 소유, `ApiResult<FeatureDto>` 반환 — 공유 NetworkDataSource·`NetworkResponse` 엔벨로프 없음, #25). 공유 Repository 모듈 없음(가이드 §1.2). `core:Database`/`core:Network`를 `coreDeps`로 명시 추가.
+- 영속화·원격 접근은 **자기 `Data/` 폴더**에서: 로컬은 `@Dependency`로 `Database` 클라이언트 직접 주입, 원격은 `Network`가 주입한 **공유 transport(`HTTPClient`, throwing)로 own 엔드포인트 서비스**를 정의(자기 `Codable` DTO + DTO→Domain ACL 소유, `checkResponse`로 언랩 — 실패 시 `HttpResponseError` throw; 공유 NetworkDataSource·`NetworkResponse` 엔벨로프·결과 래퍼 `ApiResult` 없음, #25·TEA-250). 공유 Repository 모듈 없음(가이드 §1.2). `core:Database`/`core:Network`를 `coreDeps`로 명시 추가.
 
 ## 피처 모듈 구조
 ```
 feature/{Name}/
-├── Project.swift             # Module.feature(name: "{Name}", coreDeps: [.target(name: "Database"), .target(name: "Network")])
+├── Project.swift             # Module.feature(name: "{Name}", coreDeps: [Core.database.dependency, Core.network.dependency])
 └── Sources/{Name}/
     ├── {Name}Feature.swift   # public @Reducer(진입점) — State/Action/Delegate/body
     ├── {Name}View.swift      # public struct {Name}View: View (진입점) — store 소비
     ├── Presentation/         # internal 하위 View·컴포넌트
     ├── Domain/               # internal 피처 전용 도메인 값 타입(Todo/Priority 등) + 로직(#23, 지금은 최소)
-    └── Data/                 # internal: Database @Dependency + own 엔드포인트 서비스(주입 transport, ApiResult<Dto>) + Codable DTO + DTO→Domain ACL
+    └── Data/                 # internal: Database @Dependency + own 엔드포인트 서비스(주입 transport, throwing + checkResponse) + Codable DTO + DTO→Domain ACL
 ```
-`Module.feature`가 TCA + DesignSystem/UI/Navigation/Analytics를 자동 주입하므로 `Project.swift`는 얇다. **Database/Network만 `coreDeps`로 명시 추가**(피처가 자기 Data 폴더에서 직접 소비 — 공유 Model 없음, 도메인은 이 피처 `Domain/` 소유, #23).
+`Module.feature`가 TCA + DesignSystem/UI/Navigation/AnalyticsKit을 자동 주입하므로 `Project.swift`는 얇다. **Database/Networking만 `coreDeps`로 명시 추가**(피처가 자기 Data 폴더에서 직접 소비 — 공유 Model 없음, 도메인은 이 피처 `Domain/` 소유, #23).
 
-### 피처가 원격을 하는 법 (#25)
-- `Network`는 **전송 요소만** 제공한다: 주입 가능한 구성된 transport(`\.httpClient`) + 공개 `ApiResult<T>`(`.success(T)`/`.failure(.http/.offline/.unknown)`) + `TokenProvider` seam. **공유 `*NetworkDataSource`·성공 래퍼(`NetworkResponse`)·공유 DTO는 없다.**
-- 피처는 `Network`를 `coreDeps`에 추가하고 → **주입받은 transport로 자기 `Data/`에 own 서비스**를 정의한다: `func getTodos() async -> ApiResult<[TodoDto]>`. `TodoDto`도 피처 `Data/` 소유(`Codable`).
-- 성공 본문은 **피처 자신의 DTO**(공통 envelope 없음, `.data` 언랩 없음), 실패는 균일한 `ApiResult.failure`. 서비스가 `ApiResult`를 피처 `Domain/` 타입으로 매핑(ACL) → GRDB(SSOT)에 커밋. transport/DTO는 `Data/` 밖으로 누설 금지.
+### 피처가 원격을 하는 법 (#25·TEA-250)
+- `Network`는 **전송 요소만** 제공한다: 주입 가능한 구성된 transport(`\.httpClient`, **throwing** — raw `(Data, URLResponse)` 반환) + 공개 `checkResponse` 언랩 헬퍼(2xx→body / 비2xx→`HttpResponseError` throw) + `HttpResponseError`/`HttpResponseStatus`/`HttpErrorType` seam + `TokenProvider` seam. **공유 `*NetworkDataSource`·성공 래퍼(`NetworkResponse`)·결과 래퍼(`ApiResult`)·공유 DTO는 없다(TEA-250).**
+- 피처는 `Network`를 `coreDeps`에 추가하고 → **주입받은 transport로 자기 `Data/`에 own 서비스**를 정의한다(throwing): `func getTodos() async throws -> [TodoDto]` — 내부에서 `try await http.send(...)` → `try checkResponse(...) { decode }`. `TodoDto`도 피처 `Data/` 소유(`Codable`).
+- 성공 본문은 **피처 자신의 DTO**(공통 envelope 없음, `.data` 언랩 없음). 실패는 예외로 전파된다: 비2xx는 `checkResponse`가 던지는 `HttpResponseError`, 오프라인/전송은 무매핑 전파되는 `URLError`. 피처 `Data/`가 `do-catch` 3계열(HTTP/오프라인/기타)로 도메인 에러를 번역하는 **단일 지점** → 도메인 타입으로 ACL 매핑 → GRDB(SSOT)에 커밋. transport/DTO/예외는 `Data/` 밖으로 누설 금지(상세 절차는 `api-dto-code-gen`).
 - 교차/공통 sync는 예정된 **`Sync`** 모듈(App → Sync → Network + Database)이 소유하고 GRDB를 갱신하며, 피처는 `AsyncStream`만 관찰한다(후속, 미구축).
 
 ## TCA 사중주 골격 (placeholder)
@@ -99,7 +99,7 @@ public struct TodoView: View {                  // ← TodoScreen(stateless) 대
 | 모듈 | 진입점 | 표시 방식 | 비고 |
 |---|---|---|---|
 | feature:Todo | `TodoFeature`+`TodoView` | 루트(홈/시작) | placeholder 화면 |
-| feature:Chat | `ChatFeature`+`ChatView` | **`@Presents` 시트**(백스택 아님) | 원격/AI는 자기 `Data/` 서비스가 주입 transport로(`ApiResult<Dto>` 반환) |
+| feature:Chat | `ChatFeature`+`ChatView` | **`@Presents` 시트**(백스택 아님) | 원격/AI는 자기 `Data/` 서비스가 주입 transport로(throwing + `checkResponse`) |
 
 > **[TEA-245] feature:Inbox 제거됨.** 현재 피처는 chat·todo 2개다. 지금 스택에 push되는 피처 목적지는 **없다**(Todo=루트, Chat=시트) — `StackState`/`Path` 기계는 향후 pushed 피처용으로 준비만 해 둔다.
 
