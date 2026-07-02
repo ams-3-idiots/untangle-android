@@ -11,7 +11,7 @@
 - `TodoRoute.kt` / `todoEntry` — **유일한 public** 진입점 + Nav3 entry helper.
 - `presentation/` — `TodoScreen`·`TodoViewModel`·`TodoContract`. State/Intent/SideEffect는 **`TodoContract` 하나**로 통합(`TodoContract.State`/`.Intent`/`.SideEffect`). Intent는 예: `SheetSplit`·`OpenChatFab` → `TodoContract.SideEffect.Navigate(NavKey)` 방출. 화면 전용 컴포저블(`TodoRow`·옵션시트)은 `TodoScreen.kt` 내부 `private` 선언(공유 아톰은 core:designsystem).
 - `domain/` — 할일 화면 전용 UseCase + **Repository 인터페이스**(`TodoRepository`가 여기 산다). UseCase는 이 인터페이스에만 의존.
-- `data/` — Repository **구현**(`OfflineFirstTodoRepository`)이 하위 datasource들(local=core:database DAO, remote=**자기 Retrofit service**(core:network 제공 `Retrofit`로 생성, `ApiResult<Dto>`), prefs=core:datastore DataStore)을 조합 + Entity/DTO↔domain 매핑. 자기 service interface·DTO도 여기 소유. **구현·매핑만** — Hilt `@Module`은 여기 두지 않는다.
+- `data/` — Repository **구현**(`OfflineFirstTodoRepository`)이 하위 datasource들(local=core:database DAO, remote=**자기 Retrofit service**(core:network 제공 `Retrofit`로 생성, `Response<Dto>` 반환 → `checkResponse` 언랩), prefs=core:datastore DataStore)을 조합 + Entity/DTO↔domain 매핑 + 예외(`HttpResponseException`/`IOException`/기타)→도메인 에러 번역. 자기 service interface·DTO도 여기 소유. **구현·매핑만** — Hilt `@Module`은 여기 두지 않는다.
 - `di/` — Hilt `@Module`. `TodoDataModule`(package `...feature.todo.di`)의 `@Binds`가 `OfflineFirstTodoRepository`(data) → `TodoRepository`(domain)를 바인딩(core 모듈들이 `di/`를 쓰는 것과 일관, [TEA-246]).
 
 ## 여기 두지 않는 것
@@ -30,11 +30,11 @@
 ## 내부 패키지 (vertical slice — 모듈 아님, 패키지)
 - `presentation/` — Screen · ViewModel · **Contract**(MVI, core:common Base 기반). State/Intent/SideEffect는 `TodoContract` 한 파일로 통합. 화면 전용 컴포저블은 Screen 파일 내부 `private` 선언(공유 stateful/atom은 core:ui / core:designsystem). **진입점 Route만 public, 나머지 전부 internal.**
 - `domain/` — 이 화면 전용 규칙·조합 UseCase + **Repository 인터페이스**(`TodoRepository`). UseCase는 이 인터페이스에만 의존(구현은 모름). UI 없이 테스트 가능.
-- `data/` — Repository **구현**(`OfflineFirstTodoRepository`)이 하위 datasource들(local=core:database DAO·Room·SSOT, remote=**자기 Retrofit service**(core:network 제공 `Retrofit`로 생성, `ApiResult<Dto>`), prefs=core:datastore DataStore)을 **조합**. offline-first(Room=SSOT)·Entity/DTO↔domain 매핑·sync를 구현이 담당. **ACL(Entity↔domain, DTO↔domain) 매핑을 여기서** 수행. 자기 service interface·`@Serializable` DTO도 이 패키지 소유(공유 network datasource·성공 래퍼 없음, #25). **구현·매핑만 — Hilt `@Module`(`@Binds`)은 `di/`에 둔다.** ⛔ Entity/DTO를 presentation/domain으로 누설 금지.
+- `data/` — Repository **구현**(`OfflineFirstTodoRepository`)이 하위 datasource들(local=core:database DAO·Room·SSOT, remote=**자기 Retrofit service**(core:network 제공 `Retrofit`로 생성, `Response<Dto>` → `checkResponse` 언랩), prefs=core:datastore DataStore)을 **조합**. offline-first(Room=SSOT)·Entity/DTO↔domain 매핑·예외→도메인 에러 번역(`runCatching`)·sync를 구현이 담당. **ACL(Entity↔domain, DTO↔domain) 매핑을 여기서** 수행. 자기 service interface·`@Serializable` DTO도 이 패키지 소유(공유 network datasource·성공 래퍼·CallAdapter 없음, #25·TEA-250). **구현·매핑만 — Hilt `@Module`(`@Binds`)은 `di/`에 둔다.** ⛔ Entity/DTO/전송 예외를 presentation/domain으로 누설 금지.
 - `di/` — Hilt `@Module`(`TodoDataModule`, package `...feature.todo.di`). `@Binds`로 `OfflineFirstTodoRepository`(data) → `TodoRepository`(domain) 바인딩. core 모듈들이 이미 `di/`를 쓰는 것과 일관 [TEA-246].
 
 ## 데이터 흐름 (write path)
-Intent → `TodoViewModel.handleIntent` → UseCase(규칙) → **Repository(피처 data, 하위 datasource 조합) → core:database DAO(SSOT) + 자기 Retrofit service(core:network 제공 `Retrofit`, `ApiResult` 반환)(+ Entity/DTO↔domain 매핑)** → Room(SSOT).
+Intent → `TodoViewModel.handleIntent` → UseCase(규칙) → **Repository(피처 data, 하위 datasource 조합) → core:database DAO(SSOT) + 자기 Retrofit service(core:network 제공 `Retrofit`, `Response` 반환 → `checkResponse` 언랩)(+ Entity/DTO↔domain 매핑)** → Room(SSOT).
 화면 갱신은 리턴값이 아니라 **DAO가 노출한 Flow의 재방출**로(offline-first 단방향). presentation/domain엔 순수 **피처 domain 타입**(`Todo`/`Priority` 등)만 건너온다 — Entity/DTO는 `data/` 안에 갇힌다.
 
 ## 관련 모듈
