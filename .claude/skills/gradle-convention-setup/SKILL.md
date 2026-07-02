@@ -28,7 +28,7 @@ build-logic/
         ├── AndroidApplicationComposeConventionPlugin.kt
         ├── AndroidHiltConventionPlugin.kt
         ├── AndroidRoomConventionPlugin.kt
-        └── KotlinLibraryConventionPlugin.kt   # 순수 JVM (core:model)
+        └── KotlinLibraryConventionPlugin.kt   # 순수 JVM (core:model 제거로 현재 소비 모듈 없음, #23)
 ```
 
 `build-logic/settings.gradle.kts`는 루트 카탈로그를 재사용하도록 설정한다:
@@ -49,12 +49,12 @@ include(":convention")
 |---|---|---|
 | `untangle.android.library` | 모든 android core 라이브러리 | AGP library + Kotlin, compileSdk 36, minSdk 28, Java 17, 기본 코루틴/core-ktx |
 | `untangle.android.library.compose` | designsystem, ui, 피처 | 위 + Compose buildFeatures + composeBom + compose deps |
-| `untangle.android.feature` | feature:* | library.compose + hilt + lifecycle-viewmodel-compose + nav3 + **core:ui/designsystem/common/model/navigation/analytics 자동 의존** |
+| `untangle.android.feature` | feature:* | library.compose + hilt + lifecycle-viewmodel-compose + nav3 + **core:ui/designsystem/common/navigation/analytics 자동 의존**(core:model 제거 #23 — 도메인은 피처 domain/ 소유) |
 | `untangle.android.hilt` | hilt 쓰는 모듈 | hilt-android + hilt-compiler(ksp) |
 | `untangle.android.room` | core:database | room-runtime/ktx + room-compiler(ksp) + schema export |
 | `untangle.android.application` | app | AGP application + Kotlin, applicationId, 동일 sdk/java |
 | `untangle.android.application.compose` | app | + Compose |
-| `untangle.kotlin.library` | core:model | 순수 JVM kotlin library (android 의존 없음) |
+| `untangle.kotlin.library` | (현재 소비 모듈 없음) | 순수 JVM kotlin library (android 의존 없음) — core:model 제거(#23)로 미사용, 순수 JVM 모듈 필요 시 재활용 |
 
 > `untangle.android.feature`가 피처 공통 의존성을 자동 주입하므로 피처 `build.gradle.kts`는 매우 얇아진다. 단 §dependency-contract의 허용 범위만 주입한다(피처 간 의존 금지 유지).
 
@@ -88,7 +88,7 @@ include(":convention")
 엔지니어가 블로킹 없이 병렬 작업하도록 전체 모듈을 미리 include 한다:
 ```kotlin
 include(":app")
-include(":core:model", ":core:common", ":core:designsystem", ":core:ui")
+include(":core:common", ":core:designsystem", ":core:ui")   // core:model 제거됨(#23)
 include(":core:navigation", ":core:analytics")
 include(":core:datastore", ":core:database", ":core:network", ":core:data")
 include(":feature:chat", ":feature:todo")

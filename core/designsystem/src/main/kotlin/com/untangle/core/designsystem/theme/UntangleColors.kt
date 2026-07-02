@@ -72,7 +72,7 @@ data class UntangleColors(
 
 /**
  * Visual priority levels. A pure design-system token mirroring the four Today
- * sections. Kept separate from `core:model`'s `Priority` so `core:designsystem`
+ * sections. Kept separate from `feature:todo/domain`'s `Priority` so `core:designsystem`
  * stays free of domain dependencies (dependency matrix: designsystem -> nothing).
  * Features bridge with `PriorityLevel.entries[todo.priority.ordinal]`.
  */

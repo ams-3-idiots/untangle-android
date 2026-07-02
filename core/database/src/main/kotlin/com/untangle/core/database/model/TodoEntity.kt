@@ -6,8 +6,8 @@ import androidx.room.PrimaryKey
 /**
  * Room persistence shape for a todo (the "오늘" screen's unit of work).
  *
- * `priority` is stored as a String whose value is a [com.untangle.core.model.Priority]
- * enum `name` ("P1"|"P2"|"P3"|"P4"). Keeping it a plain String means this module has
+ * `priority` is stored as a String whose value is a `Priority` enum `name`
+ * ("P1"|"P2"|"P3"|"P4"). Keeping it a plain String means this module has
  * no dependency on the domain enum: the String↔Priority mapping lives in the
  * consuming feature's `data/` ACL (feature:todo). String order also happens to match
  * priority order (P1 < P2 < P3 < P4), so `ORDER BY priority` sorts correctly.

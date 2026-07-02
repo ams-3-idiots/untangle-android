@@ -22,7 +22,7 @@
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존(실제 선언): `feature:chat`·`feature:todo`, `core:designsystem`·`core:navigation`·`core:ui`, Nav3 `navigation3-runtime`+`navigation3-ui`. (`core:common`·`core:analytics`는 피처/`core:ui` 통해 transitive, JankStats 타입은 `core:ui`가 api-expose.)
-- 매트릭스상 추가 허용이지만 조립에 불필요해 **미선언**: `core:model`·`core:common`·`core:analytics`.
+- 매트릭스상 추가 허용이지만 조립에 불필요해 **미선언**: `core:common`·`core:analytics` (#23로 `core:model` 제거).
 - 금지: 다른 어떤 것도 app을 의존 못함(최상위). app→core 방향만 유효.
 
 ## 관례

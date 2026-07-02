@@ -40,7 +40,7 @@ internal class SeedDatabaseCallback(
 /**
  * Initial "오늘" screen content (DESIGN-SPEC §2). Insertion order = ascending `id`,
  * which is the tie-breaker within each priority bucket in `observeAll`.
- * `priority` values are [com.untangle.core.model.Priority] enum names.
+ * `priority` values are `Priority` enum names ("P1"|"P2"|"P3"|"P4").
  */
 private val SEED_TODOS: List<TodoEntity> = listOf(
     TodoEntity(title = "포트폴리오 사이트 리뉴얼하기", priority = "P1", done = false),

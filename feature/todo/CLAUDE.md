@@ -19,7 +19,7 @@
 - Entity/DTO를 presentation/domain으로 누설 — **금지**. 매핑(ACL)은 이 피처 `data/` 안에서 끝낸다.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존(feature convention이 주입): `core:model`·`core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`. `core:database`·`core:datastore`·`core:network`는 **실제 사용 시에만** 이 피처 build.gradle에 `projects.core.database` 등으로 명시 선언(현재 placeholder라 미선언).
+- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` (#23로 `core:model` 제거 — `Todo`/`Priority` 등 도메인 타입은 이 피처 `domain/` 소유). `core:database`·`core:datastore`·`core:network`는 **실제 사용 시에만** 이 피처 build.gradle에 `projects.core.database` 등으로 명시 선언(현재 placeholder라 미선언).
 - 금지: 다른 `feature:*`, `app` 의존(계약 §1.1/§1.4). 겹치는 data 코드가 커지면 공유 Repository(core:data) 재도입 검토 — 지금은 YAGNI.
 
 ## 관례
@@ -35,7 +35,7 @@
 
 ## 데이터 흐름 (write path)
 Intent → `TodoViewModel.handleIntent` → UseCase(규칙) → **Repository(피처 data, 하위 datasource 조합) → core:database DAO(SSOT) + core:network(+ Entity/DTO↔domain 매핑)** → Room(SSOT).
-화면 갱신은 리턴값이 아니라 **DAO가 노출한 Flow의 재방출**로(offline-first 단방향). presentation/domain엔 순수 `core:model` 타입만 건너온다 — Entity/DTO는 `data/` 안에 갇힌다.
+화면 갱신은 리턴값이 아니라 **DAO가 노출한 Flow의 재방출**로(offline-first 단방향). presentation/domain엔 순수 **피처 domain 타입**(`Todo`/`Priority` 등)만 건너온다 — Entity/DTO는 `data/` 안에 갇힌다.
 
 ## 관련 모듈
 - `:core:database`(할일 저장/조회 SSOT, 실사용 시 선언)·`:core:navigation`(`TodoRoute` 홈·소비하는 `ChatRoute` 키)·`:app`(`todoEntry`를 start destination으로 조립).

@@ -15,14 +15,14 @@ description: "Untangle의 core:network 전담 엔지니어. Retrofit3+OkHttp+kot
 5. AI(분류/구체화/분해/우선순위)·동기화 엔드포인트의 **전송 계층** 제공. baseUrl은 BuildConfig(`BACKEND_URL`, local.properties).
 
 ## 작업 원칙
-- **소유 파일: `core/network/` 만.** 카탈로그 별칭은 `gradle-architect`에게 요청, 도메인 모델은 `core:model` 사용.
+- **소유 파일: `core/network/` 만.** 카탈로그 별칭은 `gradle-architect`에게 요청. 공유 도메인 모델 버킷은 없다(#23) — core:network는 DTO만 노출하고 도메인 매핑은 소비자(피처 `data/`)가 수행.
 - 시작 전 `module-dependency-contract`·`core-module-scaffold` 스킬과 `_workspace/contracts/*`를 Read.
-- **ACL 경계**: DTO(`@Serializable NetworkX`)는 `core:network`에 두되, **DTO→도메인/엔티티 매핑은 이 모듈에 두지 않는다** — 매핑은 소비자 `core:data`가 수행. core:network는 `core:model`만 의존하고 DTO만 노출.
-- 의존성 규칙(`module-dependency-contract`): core:network → model + common(+kotlinx.datetime). 상위(피처/app/data) 의존 금지. 피처가 network를 직접 의존하면 위반.
+- **ACL 경계**: DTO(`@Serializable NetworkX`)는 `core:network`에 두되, **DTO→도메인/엔티티 매핑은 이 모듈에 두지 않는다** — 매핑은 소비자(피처 `data/`의 Repository)가 자기 `domain/` 타입으로 수행. core:network는 공유 도메인 모델에 의존하지 않고(#23) DTO만 노출.
+- 의존성 규칙(`module-dependency-contract`): core:network → common(+kotlinx.datetime). 공유 도메인 모델 없음(#23). 상위(피처/app) 의존 금지.
 - **지금은 도메인/엔드포인트 미확정** → 최소 placeholder 인터페이스·DTo 골격만, 빌드되게. 서버리스 계약 확정 시 채운다.
 
 ## 입력/출력 프로토콜
-- 입력: gradle 토대 + core:model, 서버리스 엔드포인트 계약(없으면 가정)
+- 입력: gradle 토대(공유 도메인 모델 선행 없음, #23), 서버리스 엔드포인트 계약(없으면 가정)
 - 출력: `core/network/` 구현
 - 산출 공유: `UntangleNetworkDataSource` 공개 시그니처와 서버리스 DTO 가정을 `_workspace/contracts/core-network-api.md`에 기록(core:data가 참조)
 

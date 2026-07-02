@@ -1,6 +1,6 @@
 ---
 name: core-module-scaffold
-description: "Untangle의 core 모듈(model, common, designsystem, ui, navigation, analytics, database, datastore, network, data)을 스캐폴딩/구현하는 절차. android library convention plugin 적용, 패키지 구조, Hilt 모듈, Room/Retrofit/DataStore 설정, 공통 API(Repository) 설계 규칙을 담는다. core 모듈을 만들거나 데이터/네트워크/저장소 계층을 구현할 때 사용."
+description: "Untangle의 core 모듈(common, designsystem, ui, navigation, analytics, database, datastore, network, data)을 스캐폴딩/구현하는 절차. android library convention plugin 적용, 패키지 구조, Hilt 모듈, Room/Retrofit/DataStore 설정, 공통 API(Repository) 설계 규칙을 담는다. **공유 도메인 모델 모듈(core:model)은 제거됨(#23) — 도메인은 피처 domain/ 소유.** core 모듈을 만들거나 데이터/네트워크/저장소 계층을 구현할 때 사용."
 ---
 
 # Core Module Scaffold — core 모듈 구현 절차
@@ -16,7 +16,7 @@ description: "Untangle의 core 모듈(model, common, designsystem, ui, navigatio
    ```kotlin
    plugins { id("untangle.android.library") }   // 또는 .compose / hilt / room 추가
    android { namespace = "com.untangle.core.{name}" }
-   dependencies { implementation(projects.core.model) /* 허용된 것만 */ }
+   dependencies { implementation(projects.core.common) /* 허용된 것만 */ }
    ```
 3. 패키지 루트: `core/{name}/src/main/kotlin/com/untangle/core/{name}/`
 4. Hilt를 쓰면 `untangle.android.hilt` 적용 + `@Module @InstallIn(SingletonComponent::class)` 제공자 작성.
@@ -24,10 +24,9 @@ description: "Untangle의 core 모듈(model, common, designsystem, ui, navigatio
 
 ## 모듈별 구현 지침
 
-### core:model (`untangle.kotlin.library` — 순수 JVM)
-- 내부 의존 0. 순수 도메인 타입만. **android 타입 사용 금지.**
-- 도메인 모델은 미확정 → 지금은 최소 placeholder만(예: 빈 `Item` data class 골격). enum/필드 구성은 제품 스펙 확정 시 정한다.
-- 직렬화가 필요해지면 `@Serializable`(kotlinx), 시간 타입이 필요해지면 `kotlinx.datetime.Instant` 사용(확정 시).
+### 도메인 모델 (공유 `core:model` 없음 — #23)
+- **공유 도메인 타입 모듈(`core:model`)은 제거됐다.** 도메인/모델의 공통화가 결합도를 키우므로 폐기(Principle A). 도메인은 각 피처가 자기 `domain/` 패키지에 `internal`로 소유한다(피처끼리 강제 공유하지 않음, 계약 §1.5). **core 모듈은 도메인 타입 버킷을 만들지 않는다.**
+- 정말 여러 피처가 공유해야 하는 도메인(예: User)만 `core`/`common`이 아니라 `:feature:<name>:common:domain` 스코프 서브모듈로(제한적 접근). 도메인 타입은 순수 유지(android 의존 회피); 직렬화가 필요하면 `@Serializable`(kotlinx), 시간 타입이 필요하면 `kotlinx.datetime.Instant`. 배치 규칙은 `feature-module-scaffold` 스킬 참조.
 
 ### core:common (`untangle.android.library`)
 - 경량 MVI base (DPlay-Android 이식, 패키지 `com.untangle.core.common.base`):
@@ -47,10 +46,10 @@ description: "Untangle의 core 모듈(model, common, designsystem, ui, navigatio
 - 다른 core에 의존하지 않는다(순수 디자인). `UntangleTheme`, 색/타이포/모양, atom 컴포넌트(Button/Card/TextField/Chip). 미니멀·저인지부하 기조.
 
 ### core:ui (`untangle.android.library.compose`)
-- designsystem+model+common 의존. 여러 피처가 공유하는 stateful 컴포넌트(ItemRow, EmptyState, 캡처 피드백 햅틱 훅 등). 한 피처 전용이면 여기 두지 말 것.
+- designsystem+common 의존(공유 도메인 모델 없음, #23). 여러 피처가 공유하는 stateful 컴포넌트(ItemRow, EmptyState, 캡처 피드백 햅틱 훅 등). 한 피처 전용이면 여기 두지 말 것.
 
 ### core:navigation (`untangle.android.library`)
-- model 의존(+nav3 runtime, serialization). 피처 간 이동 목적지를 `NavKey`로 정의:
+- 내부 의존 0(+nav3 runtime, serialization; 공유 도메인 모델 없음, #23). 피처 간 이동 목적지를 `NavKey`로 정의:
   ```kotlin
   @Serializable data class ChatRoute(val itemId: String) : NavKey
   @Serializable data object TodoRoute : NavKey
@@ -61,16 +60,16 @@ description: "Untangle의 core 모듈(model, common, designsystem, ui, navigatio
 - `AnalyticsHelper` 인터페이스 + `logEvent`. North Star 계측 이벤트(할 일 세분화, 우선순위 정렬) 상수 정의. no-op 기본 구현 + Hilt 바인딩. 실제 백엔드 연동은 추후.
 
 ### core:datastore (`untangle.android.library` + hilt)
-- Preference DataStore 배선. `Flow`로 노출, Hilt provides. model+common 의존. 저장할 구체 키(설정값·draft 등)는 미확정 → 최소 골격만.
+- Preference DataStore 배선. `Flow`로 노출, Hilt provides. common 의존(공유 도메인 모델 없음, #23). **진짜 공유(세션/인증) prefs만 최소한** 둔다 — 피처 전용 prefs는 각 피처 `data/`가 소유(계약 §3-A, Principle B). 로그아웃 일괄 clear는 `Clearable` seam(문서화 패턴·미배선). 저장할 구체 키는 미확정 → 최소 골격만.
 
 ### core:database (`untangle.android.library` + room + hilt)
-- Room 배선: `UntangleDatabase` + 최소 placeholder Entity/DAO(Flow 반환). **ACL 패턴 유지**: Entity ↔ 도메인(`core:model`) 매핑을 이 모듈 내부에. Hilt로 DB/DAO 제공. 실제 스키마는 도메인 모델 확정 시.
+- Room 배선: `UntangleDatabase` + 최소 placeholder Entity/DAO(Flow 반환). common 의존. 공유 도메인 모델이 없으므로(#23) Entity↔도메인 매핑은 이 모듈이 아니라 소비자 피처 `data/`의 Repository가 자기 `domain/` 타입으로 수행 — 이 모듈은 Entity/DAO만 노출. Hilt로 DB/DAO 제공. 실제 스키마는 제품 스펙 확정 시.
 
 ### core:network (`untangle.android.library` + hilt + serialization)
 - Retrofit+OkHttp+kotlinx.serialization 배선: `UntangleApi` 인터페이스(자체 서버리스), Auth 인터셉터, baseUrl. **ACL 패턴 유지**: 백엔드 DTO → Mapper → 도메인. Hilt로 Retrofit/Api 제공. 구체 엔드포인트(동기화·AI 등)는 백엔드 계약 확정 시 — 지금은 placeholder.
 
 ### core:data (`untangle.android.library` + hilt) — 공통 API
-- database+datastore+network+model+common 의존. Repository 인터페이스 + 구현 + `SyncManager`. **AI/원격도 여기 뒤에 숨긴다**(피처는 network 직접 의존 금지 → core:data 메서드로 AI 호출 노출).
+- database+datastore+network+common 의존(공유 도메인 모델 없음, #23). Repository 인터페이스 + 구현 + `SyncManager`. **AI/원격도 여기 뒤에 숨긴다**(피처는 network 직접 의존 금지 → core:data 메서드로 AI 호출 노출).
 - **오프라인 우선(아키텍처 의도)**: 읽기는 Room `Flow` 반환(반응형 단일 진실 공급원), 쓰기는 로컬 즉시 커밋 후 sync 큐잉. 이 원칙은 유지하되 구체 메서드는 미확정.
 - Repository 공개 메서드가 피처와의 핵심 계약이다. **메서드 시그니처는 제품 스펙 확정 시 정의** — 지금은 최소 placeholder(예: `observeItems(): Flow<List<Item>>` 정도)만 두고, 피처가 필요로 할 때 합의하여 추가.
 - Hilt `@Binds`로 인터페이스↔구현 바인딩.
@@ -84,4 +83,4 @@ description: "Untangle의 core 모듈(model, common, designsystem, ui, navigatio
 ## 함정
 - 피처가 쓸 것을 `internal`로 막지 말 것(공개해야 할 Repository 인터페이스는 public).
 - 반대로 구현 디테일(DAO, DTO, Mapper)은 `internal`로 가둘 것 — 피처는 Repository만 본다.
-- model에 android 의존을 들이지 말 것(순수 유지).
+- (구) 공유 `core:model` 모듈은 제거됨(#23) — core 모듈에 도메인 타입 버킷을 다시 만들지 말 것. 도메인은 피처 `domain/` 소유(순수 유지, android 의존 회피).

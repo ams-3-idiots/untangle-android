@@ -5,6 +5,7 @@
 ## 역할
 - Preference DataStore로 **사용자 설정·토글·플래그** 같은 key-value 영속화를 담당한다.
 - Room(엔티티 데이터)과 별개의 영속화 축. 읽기는 `Flow`로 반응형 노출, 쓰기는 `suspend`(edit)로 예정.
+- **소유 원칙:** 여기엔 **진짜 공유(세션/인증 등) 최소 prefs**만 둔다. 피처 전용 prefs는 각 피처 `data/`가 소유. 로그아웃 시 전체 clear는 `Clearable`/`DataStoreCleaner` seam으로 (문서화 패턴, 미배선 — 계약 §3-A 참조).
 - **현재 상태:** 배선 전. `DatastorePlaceholder`(internal object) 스텁만 존재 — 실제 DataStore/키/`@Provides`는 이후 티켓에서 채운다.
 
 ## 여기 두는 것
@@ -18,7 +19,7 @@
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - plugins: `untangle.android.library`, `untangle.android.hilt`.
-- 의존 가능: `core:model`, `core:common` + `androidx.datastore.preferences`.
+- 의존 가능: `core:common` + `androidx.datastore.preferences` (#23로 `core:model` 제거).
 - 금지: 다른 core(database/network)·app 의존. **피처는 실제 사용 시 build에 `projects.core.datastore`를 추가해 직접 의존**(피처 `data/` 패키지의 Repository가 이 DataStore(prefs datasource)를 local/remote와 함께 조합). 영속화는 한 피처 전용이라도 저장소 자체는 항상 core(가이드 §3).
 
 ## 관례

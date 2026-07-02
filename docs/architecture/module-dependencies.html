@@ -48,7 +48,7 @@
 <body>
 <div class="wrap">
   <h1>Untangle · 모듈 의존성 그래프</h1>
-  <p class="sub">build.gradle.kts 실제 배선 기준 · 노드에 마우스를 올리면 나가는 의존성이 강조됩니다 · 방향: <b>app → feature/* → core/*</b> · core:data 제거(TEA-239)</p>
+  <p class="sub">build.gradle.kts 실제 배선 기준 · 노드에 마우스를 올리면 나가는 의존성이 강조됩니다 · 방향: <b>app → feature/* → core/*</b> · core:data 제거(TEA-239) · core:model 제거(#23)</p>
 
   <div class="board">
     <svg id="graph" viewBox="0 0 1060 780" role="img" aria-label="Untangle module dependency graph"></svg>
@@ -69,7 +69,7 @@
       <div class="rule">① <div><b>단방향 하강.</b> <code>app → feature/* → core/*</code>. <code>feature ↛ feature</code>, <code>core ↛ feature/app</code>. 위로 가는 화살표·피처 간 화살표가 존재하지 않음 → 순환 불가능한 DAG.</div></div>
       <div class="rule">② <div><b>피처가 저장소를 직접 조합.</b> 각 피처 <code>data/</code> 패키지의 <b>Repository</b>가 하위 datasource(<code>core:database</code>=local · <code>core:datastore</code>=prefs · <code>core:network</code>=remote)를 직접 조합. Room = 단일 진실 공급원(오프라인 우선). 공유 Repository 계층(<code>core:data</code>)은 없음 — 중복 커지면 재도입(YAGNI).</div></div>
       <div class="rule">③ <div><b>Vertical slice.</b> 각 피처 안에 <code>ui/domain/data</code>, 진입점 <code>Route</code>만 public·나머지 internal → 옆 피처가 남의 상태를 못 봄. MVI는 <code>core:common</code> base 공통화.</div></div>
-      <div class="rule">④ <div><b>토대 수렴.</b> 모든 화살표가 결국 <code>core:model</code>(순수 Kotlin)로 수렴. <code>:app</code>이 유일한 조립자(Hilt 그래프 + Nav3 NavDisplay).</div></div>
+      <div class="rule">④ <div><b>토대 수렴.</b> 공유 도메인 모델 모듈(<code>core:model</code>)은 제거됨(#23) — 도메인은 피처 <code>domain/</code> 소유. core 토대의 공유 수렴점은 <code>core:common</code>(MVI base)이고, <code>navigation</code>/<code>analytics</code>/<code>designsystem</code>은 내부 의존 0인 leaf. <code>:app</code>이 유일한 조립자(Hilt 그래프 + Nav3 NavDisplay).</div></div>
     </div>
 
     <div class="card">
@@ -98,7 +98,7 @@ const NODES = [
   { id:"c_nav",         label:"core:navigation", x:370, y:580, w:150, h:40, fill:"#39304a", stroke:"#9673a6" },
   { id:"c_analytics",   label:"core:analytics",x:560, y:580, w:150, h:40, fill:"#39304a", stroke:"#9673a6" },
   { id:"c_common",      label:"core:common",   sub:"MVI base", x:740, y:580, w:150, h:44, fill:"#39304a", stroke:"#9673a6" },
-  { id:"c_model",       label:"core:model",    x:490, y:700, w:160, h:44, fill:"#39304a", stroke:"#9673a6" },
+  // core:model 노드 제거됨 (#23): 공유 도메인 모델 폐기 — 도메인은 각 피처 domain/ 소유
 ];
 const EDGES = [
   ["app","f_chat"],["app","f_todo"],
@@ -106,11 +106,11 @@ const EDGES = [
   // 피처 data/ 패키지의 Repository가 하위 datasource를 조합 — 계약 허용, 아직 미배선(placeholder)
   ["f_chat","c_db",{planned:true}],["f_chat","c_datastore",{planned:true}],["f_chat","c_net",{planned:true}],
   ["f_todo","c_db",{planned:true}],["f_todo","c_datastore",{planned:true}],["f_todo","c_net",{planned:true}],
-  ["c_db","c_common"],["c_db","c_model"],
-  ["c_datastore","c_common"],["c_datastore","c_model"],
-  ["c_net","c_common"],["c_net","c_model"],
-  ["c_ui","c_designsystem"],["c_ui","c_common"],["c_ui","c_model"],
-  ["c_nav","c_model"],["c_analytics","c_model"],["c_common","c_model"],
+  ["c_db","c_common"],
+  ["c_datastore","c_common"],
+  ["c_net","c_common"],
+  ["c_ui","c_designsystem"],["c_ui","c_common"],
+  // core:model 제거(#23): navigation·analytics·common·designsystem은 내부 의존 0 leaf
 ];
 
 const SVGNS = "http://www.w3.org/2000/svg";

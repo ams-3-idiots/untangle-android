@@ -1,4 +1,4 @@
-package com.untangle.core.model
+package com.untangle.feature.todo.domain
 
 /**
  * Task priority buckets shown as the four sections on the "오늘"(Today) screen.
@@ -9,7 +9,7 @@ package com.untangle.core.model
  *
  * Pure Kotlin — no Room/serialization annotations. The persistence shape lives in
  * core:database (stored as its ordinal or name) and the UI colour/label mapping
- * lives in core:designsystem (`PriorityLevel`); the feature's data layer maps
+ * lives in core:designsystem (`PriorityLevel`); this feature's data layer maps
  * between them.
  */
-enum class Priority { P1, P2, P3, P4 }
+internal enum class Priority { P1, P2, P3, P4 }

@@ -8,7 +8,7 @@
 - 현재는 `UiPlaceholder` + JankStats 확장만 존재 → 공유 컴포넌트는 스펙 확정 시 채운다.
 
 ## 여기 두는 것
-- 공유 stateful Composable(피처 2개 이상이 쓰는 것). `core:model` 타입을 파라미터로 받아 렌더.
+- 공유 stateful Composable(피처 2개 이상이 쓰는 것). **피처 도메인 타입 or 원시값**을 파라미터로 받아 렌더(공유 `core:model` 없음 — #23).
 - **JankStats 확장** `JankStatsExtensions.kt`: `TrackScrollJank`·`rememberMetricsStateHolder`·`TrackJank`·`TrackDisposableJank`.
 - (예정) **analytics 확장** `AnalyticsExtensions.kt`: `logXxx`·`TrackScreenViewEvent`.
 
@@ -22,7 +22,7 @@
 - ViewModel/도메인 규칙/데이터 접근 → `core:common`/피처 `domain`/피처 `data`(Repository).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존 가능: `:core:model`, `:core:common`, `:core:designsystem` (계약 §2).
+- 의존 가능: `:core:common`, `:core:designsystem` (계약 §2, #23로 `core:model` 제거).
 - 외부: `androidx.metrics.performance`를 **api**로 노출 → JankStats 타입/확장이 소비자(피처·app)에 전이 가시.
 - 금지: `:core:navigation`, data 계층, `:core:analytics`(확장은 여기 두되 모듈 의존은 아님), 모든 `:feature:*`·`:app`.
 

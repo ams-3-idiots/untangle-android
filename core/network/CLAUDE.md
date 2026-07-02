@@ -14,12 +14,12 @@ Untangle 자체 서버리스 백엔드의 **전송 계층**만 책임진다(HTTP
 
 ## 여기 두지 않는 것
 - **DTO↔domain 매핑(`asExternalModel` 등)** → 소비자 **피처 `data/` 패키지의 Repository**가 소유(ACL 경계는 거기 한 곳)
-- 도메인 모델(`Task`/`Item`/enum) → `core:model` / Room Entity → `core:database`
+- 도메인 모델(`Task`/`Item`/enum) → **소비자 피처 `domain/`이 소유**(#23, 공유 `core:model` 없음) / Room Entity → `core:database`
 - 공유 Repository·offline-first sync 정책 → 현재 없음(YAGNI; 여러 피처가 겹치면 그때 `core:data` 재도입)
 - "이 화면이 뭘 요청할지" 오케스트레이션 → 피처 `data/` 패키지의 **Repository**(이 remote datasource를 local DAO·prefs와 함께 조합)
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존 가능: `core:model`, `core:common` (매트릭스 §2와 일치). 라이브러리: retrofit-core, retrofit-kotlinx-serialization, okhttp-bom/core, logging-interceptor, kotlinx-serialization-json
+- 의존 가능: `core:common` (매트릭스 §2와 일치, #23로 `core:model` 제거). 라이브러리: retrofit-core, retrofit-kotlinx-serialization, okhttp-bom/core, logging-interceptor, kotlinx-serialization-json
 - 금지: `core:database`/`datastore`/`ui`/`navigation`/`analytics`, 모든 `feature:*`·`app` (core↛상위). kotlinx.datetime은 계약상 허용이나 현재 미사용
 - **피처는 core:network를 직접 의존 가능** — 자기 `data/` 패키지의 **Repository**가 이 remote datasource를 주입받아 호출(실제 사용 시 그 피처 build에 `projects.core.network` 추가). 현재는 피처가 placeholder라 미선언
 
@@ -36,6 +36,5 @@ Untangle 자체 서버리스 백엔드의 **전송 계층**만 책임진다(HTTP
 - Auth 인터셉터 TODO. 백엔드 확정 시 이 모듈 전송부 + 피처 `data/` 매퍼만 손대면 됨
 
 ## 관련 모듈
-- `feature:*` `data/` — **소비자.** 이 패키지의 **Repository**가 `UntangleNetworkDataSource`(remote datasource)를 core:database DAO(local)·core:datastore(prefs)와 함께 조합하고 DTO→domain 매핑을 수행(공유 Repository 계층 없음)
-- `:core:model` — DTO가 참조할 수 있는 순수 도메인 타입 출처
+- `feature:*` `data/` — **소비자.** 이 패키지의 **Repository**가 `UntangleNetworkDataSource`(remote datasource)를 core:database DAO(local)·core:datastore(prefs)와 함께 조합하고 DTO→domain 매핑을 수행(공유 Repository 계층 없음). 도메인 타입은 각 피처 `domain/` 소유(#23, `core:model` 없음)
 - `:core:analytics` — 서버리스 배치 전송이 필요하면 전송 계층 공유 논의(analytics-engineer)

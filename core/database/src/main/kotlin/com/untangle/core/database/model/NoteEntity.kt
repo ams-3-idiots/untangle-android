@@ -4,7 +4,7 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * Room persistence shape for the sample [com.untangle.core.model.Note].
+ * Room persistence shape for a sample note.
  *
  * Public so the ACL/mapper in core:data can reference it; features must never see
  * this type (they go through core:data's repository). Establishes the Entity half

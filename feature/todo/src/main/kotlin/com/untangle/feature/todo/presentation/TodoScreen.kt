@@ -42,8 +42,8 @@ import com.untangle.core.designsystem.component.UntangleFab
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.model.Priority
-import com.untangle.core.model.Todo
+import com.untangle.feature.todo.domain.Priority
+import com.untangle.feature.todo.domain.Todo
 import java.time.LocalDate
 import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale

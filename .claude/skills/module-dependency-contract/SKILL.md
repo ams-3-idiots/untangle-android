@@ -17,29 +17,32 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 2. **`core ↛ feature`, `core ↛ app`** — core는 상위 계층을 절대 모른다.
 3. **`feature ↛ app`** — 피처는 app을 모른다.
 4. **`app`만이 `feature/*`를 의존한다.**
-5. **`core:model`은 내부 모듈 의존 0** — 순수 도메인 타입.
+5. **공통 도메인 버킷 금지 — 도메인은 피처 소유.** 전 피처가 공유하는 순수 도메인 타입 모듈(`core:model`)은 두지 않는다(2026-07-02 제거, #23). 도메인/모델의 공통 사용을 지양한다 — `core`/`common`에 공통이 몰리면 결합도가 급격히 커지고 "쉬운 선택"을 유도한다. 각 피처는 자기 도메인 객체를 자기 `domain/` 패키지에 `internal`로 정의·사용한다(피처끼리 동일 모델을 강제 공유하지 않는다). 정말 여러 피처가 공유해야 하는 도메인(예: User)이라면 `core`/`common`이 아니라 `:feature:<name>:common:domain` 같은 **스코프된 서브모듈**로 두고 다른 피처가 **제한적으로** 접근한다(User처럼 singleton 관리가 아니라면 굳이 공통 제공할 필요도 없다).
 6. **피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존할 수 있다** — 피처는 자기 `data/` 패키지의 **Repository**가 하위 datasource들을 **조합(compose)**한다: local datasource=`core:database`의 DAO, remote datasource=`core:network`의 `UntangleNetworkDataSource`, prefs datasource=`core:datastore`의 DataStore. 이 Repository가 offline-first(Room=SSOT)·Entity↔domain·DTO↔domain ACL 매핑·동기화를 담당하고, 피처 `domain/`(UseCase)이 이 Repository에 의존한다. **공유(core 레벨) Repository 계층은 현재 없다**(`core:data` 제거, YAGNI) — NIA `OfflineFirst*Repository` 패턴을 core:data가 아닌 각 피처 `data/`에 둔 형태다. 여러 피처가 같은 데이터 접근을 중복하기 시작하면 그때 `core:data`(공통 Repository API)를 재도입한다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때 build.gradle.kts에 추가한다.
 
-> **이번 개정(2026-07-01, core:data 제거)으로도 유지되는 불변:** `app → feature/* → core/*` 방향, `feature ↛ feature`, `core ↛ feature/app`, `core:model` 내부 의존 0, vertical slice 가시성(진입점 Route만 `public`). 바뀐 것은 규칙 6 하나뿐 — 피처의 데이터 접근 경로가 `core:data`(공유 Repository) 경유에서 **피처 `data/`의 Repository가 하위 datasource(core:database DAO / core:network `UntangleNetworkDataSource` / core:datastore DataStore)를 직접 조합**하는 방식으로 반전됐다.
+> **이번 개정(2026-07-01, core:data 제거)으로도 유지되는 불변:** `app → feature/* → core/*` 방향, `feature ↛ feature`, `core ↛ feature/app`, vertical slice 가시성(진입점 Route만 `public`). 바뀐 것은 규칙 6 하나뿐 — 피처의 데이터 접근 경로가 `core:data`(공유 Repository) 경유에서 **피처 `data/`의 Repository가 하위 datasource(core:database DAO / core:network `UntangleNetworkDataSource` / core:datastore DataStore)를 직접 조합**하는 방식으로 반전됐다.
+
+> **2026-07-02 (#23): `core:model` 제거.** 전 피처 공유 순수 도메인 타입 버킷은 더 이상 없다 — 도메인/모델 공통화가 결합도를 키우고 "쉬운 선택"을 유도하므로 폐기(§1.5, Principle A). `Todo`/`Priority`는 `feature:todo/domain`으로 이관(`internal`). 7개 core 모듈(common·ui·navigation·analytics·datastore·database·network) + feature convention plugin의 `core:model` 의존이 전부 제거됐다. 도메인은 이제 **피처 소유가 기본**이며, 진짜 공유가 필요한 도메인만 `:feature:<name>:common:domain` 스코프 서브모듈로 제한적으로 제공한다. 함께 DataStore 소유 원칙(§3-A, Principle B)을 명문화했다.
 
 ## 2. 모듈별 허용 의존성 매트릭스
 
 `✓` = 의존 허용. 빈칸 = 금지. 가로(소비자)가 세로(생산자)를 의존.
 
-| 소비자 \ 생산자 | model | common | designsystem | ui | navigation | analytics | datastore | database | network |
+| 소비자 \ 생산자 | common | designsystem | ui | navigation | analytics | datastore | database | network |
 |---|---|---|---|---|---|---|---|---|---|
-| **core:model** | — | | | | | | | | |
-| **core:common** | ✓ | — | | | | | | | |
-| **core:designsystem** | | | — | | | | | | |
-| **core:ui** | ✓ | ✓ | ✓ | — | | | | | |
-| **core:navigation** | ✓ | | | | — | | | | |
-| **core:analytics** | ✓ | | | | | — | | | |
-| **core:datastore** | ✓ | ✓ | | | | | — | | |
-| **core:database** | ✓ | ✓ | | | | | | — | |
-| **core:network** | ✓ | ✓ | | | | | | | — |
-| **feature:chat** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **feature:todo** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **app** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
+| **core:common** | — | | | | | | | |
+| **core:designsystem** | | — | | | | | | |
+| **core:ui** | ✓ | ✓ | — | | | | | |
+| **core:navigation** | | | | — | | | | |
+| **core:analytics** | | | | | — | | | |
+| **core:datastore** | ✓ | | | | | — | | |
+| **core:database** | ✓ | | | | | | — | |
+| **core:network** | ✓ | | | | | | | — |
+| **feature:chat** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **feature:todo** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **app** | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
+
+> **`core:model` 열/행은 제거됐다(#23).** 공유 순수 도메인 타입 모듈이 없어졌다 — 도메인은 피처 `domain/` 소유가 기본, 진짜 공유는 `:feature:<name>:common:domain` 스코프 서브모듈로만(§1.5·§3). 이 매트릭스의 core 토대 leaf는 이제 `core:common`(MVI base)·`core:designsystem`이며, `core:navigation`/`core:analytics`는 내부 의존 0(외부 nav3/compose.runtime만).
 
 **피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/` 패키지의 **Repository**가 하위 datasource(local=`core:database` DAO / remote=`core:network` `UntangleNetworkDataSource` / prefs=`core:datastore` DataStore)를 **조합**해 처리한다(offline-first·Entity/DTO↔domain ACL 매핑·동기화는 이 Repository가 담당). **공유(core 레벨) Repository 계층(`core:data`)은 현재 없다.** 두 피처의 허용 의존성은 동일하다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(placeholder 단계에선 `core:database`/`core:datastore`/`core:network` 미선언, 매트릭스는 "허용"이지 "필수"가 아니다).
 
@@ -51,13 +54,18 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 
 > **2개 이상의 피처가 읽거나 쓰면 → `core`. 한 피처만 쓰면 → 그 피처의 `data`/`domain` 패키지.**
 > **전송 계층(Retrofit client·Auth·baseUrl)은 항상 `core:network`. "무엇을 요청·조합할지"는 피처.**
+> **도메인 타입은 예외 — 공유돼도 `core`/`common`으로 올리지 않는다(Principle A).** 기본은 각 피처 `domain/`(그 피처 전용, `internal`). 정말 여러 피처가 공유하는 도메인만 `:feature:<name>:common:domain` 스코프 서브모듈로 두고 제한적으로 접근한다.
 
 | 무엇 | 위치 | 근거 |
 |---|---|---|
-| `Item`/`Task`/enum | `core:model` | 전 피처 공유 |
+| 피처 도메인 타입(`Todo`/`Priority`/enum 등) | 그 피처 `domain/`(전용, `internal`) | 공통 도메인 버킷 폐기 — 도메인은 피처 소유(§1.5). 공유 `core:model` 없음(#23) |
+| 여러 피처가 진짜 공유하는 도메인(예: User) | `:feature:<name>:common:domain` 스코프 서브모듈(제한적 접근) | `core`/`common`이 아니라 스코프 서브모듈로. singleton 관리(예: User)가 아니면 공통 제공도 지양 |
 | Item 저장·조회·동기화 | 피처 `data/` 패키지 **Repository** | 하위 datasource(local=`core:database` DAO·remote=`core:network` `UntangleNetworkDataSource`·prefs=`core:datastore` DataStore)를 **조합**; offline-first·Entity/DTO↔domain ACL 매핑·sync는 이 Repository가 담당. 공유(core) Repository 없음 |
-| Room Entity/DAO/DB | `core:database` | 공유 영속화(피처 `data/`의 Repository가 local datasource=DAO로 소비) |
+| Room Entity/DAO/DB | `core:database` | 공유 영속화(피처 `data/`의 Repository가 local datasource=DAO로 소비). 현 단계 기반이 Database 중심이라 공유 유지(§3-A) |
 | 서버리스 클라이언트·Auth | `core:network` | 공유 전송(피처 `data/`의 Repository가 remote datasource=`UntangleNetworkDataSource`로 소비) |
+| 진짜 공유 prefs(세션·인증 등) | `core:datastore`(최소) | 진짜 공유(세션/인증)만 최소한 유지(§3-A, Principle B) |
+| 피처 전용 prefs | 그 피처 `data/` | 피처 전용 저장은 피처 소유(도메인과 같은 "피처 소유" 원칙) |
+| 로그아웃 시 전 DataStore 일괄 clear | `Clearable`/`DataStoreCleaner` seam (문서화 패턴 · 미배선) | 각 DataStore 소유자가 `Clearable` 기여, 로그아웃 UseCase가 원자적 clear-all. 현재 소비자 0 → dead code 미배선(§3-A) |
 | 한 피처 전용 화면 로직 | `feature:chat/data` 등 | 그 피처만 사용 (예시) |
 | 한 피처 전용 도메인 로직 | `feature:todo/domain` 등 | 그 피처만 사용 (예시) |
 | 한 피처 전용 입력 처리 | `feature:chat` 등 | 그 피처만 사용 (예시) |
@@ -65,6 +73,15 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | 한 피처 전용 컴포넌트 | 그 피처 `ui/` | 피처 소유 |
 
 > **재도입 신호:** 같은 데이터 접근(예: Item 저장/조회 + ACL 매핑)이 2개 이상 피처 `data/`에서 중복되기 시작하면 → `core:data`(공통 Repository) 재도입 신호. 지금은 중복이 없어 YAGNI로 두지 않는다. 재도입 시 피처는 다시 `core:database`/`core:network` 직접 의존을 걷고 `core:data` 경유로 전환한다.
+
+### 3-A. DataStore 소유 원칙 + 로그아웃 clear-all `Clearable` seam (Principle B) [#23]
+
+DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 지양이 기본이되, `core:database`만 예외적으로 공유한다.
+
+- **`core:database`는 공유 유지.** 현 단계 기반이 Database 중심이라 공유 persistence로 수용한다(피처 `data/`의 Repository가 local datasource=DAO로 소비).
+- **`core:datastore`는 진짜 공유(세션/인증 등)만 최소한** 유지한다. 피처 전용 prefs(초안·화면 설정 등)는 각 피처 `data/`가 소유한다 — `core:datastore`에 몰아넣지 않는다.
+- **로그아웃 시 전 모듈의 DataStore를 한 번에 clear**하는 좌표가 필요하다 → **`Clearable`(또는 `DataStoreCleaner`) seam 멀티바인딩 패턴**: 각 DataStore 소유자(`core:datastore`의 공유 prefs, 각 피처 `data/`의 전용 prefs)가 `Clearable`을 구현·기여하고(Hilt `@IntoSet`), 로그아웃 UseCase가 주입받은 `Set<Clearable>`을 전부 **원자적으로 clear-all**한다. 소유는 분산돼도 초기화는 한 좌표에서 일괄 수행된다.
+- **⚠️ 지금은 문서화된 패턴일 뿐 미배선이다(YAGNI).** 현재 DataStore 소비자가 0이므로 dead code(빈 `Clearable` 구현·멀티바인딩 `@Module`)를 만들지 않는다 — 실제로 prefs를 소비하기 시작할 때 이 seam을 배선한다. 원칙과 패턴만 여기 남긴다.
 
 ## 4. Vertical Slice 내부 규칙 (피처 모듈)
 

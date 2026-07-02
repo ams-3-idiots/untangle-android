@@ -19,7 +19,7 @@
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존 가능: **없음(다른 core 의존 0)**. 계약 §2에서 designsystem 행은 전부 빈칸.
 - 외부: Compose(BOM/Material3) — `untangle.android.library.compose` convention이 제공.
-- 금지: `:core:model`/`:core:common`/`:core:ui`/`:core:navigation` 등 **모든 내부 모듈**. 최하위 UI 토대라 도메인을 몰라야 재사용된다.
+- 금지: `:core:common`/`:core:ui`/`:core:navigation` 등 **모든 내부 모듈**. 최하위 UI 토대라 도메인을 몰라야 재사용된다.
 
 ## 관례
 - 플러그인: `untangle.android.library.compose` (namespace `com.untangle.core.designsystem`).

@@ -30,7 +30,7 @@ feature/{name}/
     ├── data/                 internal: Repository 구현체(+ ACL 매퍼) — 하위 datasource(core:database DAO / core:network / core:datastore) 조합. @Module은 여기 두지 않음
     └── di/                   internal: Hilt @Module(@Binds로 data 구현체 → domain 인터페이스 바인딩, @Provides). core 모듈들과 일관 [TEA-246]
 ```
-`untangle.android.feature` convention이 core:ui/designsystem/common/model/navigation/analytics + hilt + nav3 + lifecycle-viewmodel-compose를 자동 주입하므로 build.gradle.kts는 얇다. 데이터가 필요하면 `core:database`/`core:datastore`/`core:network`를 명시 추가한다(placeholder 단계엔 미선언).
+`untangle.android.feature` convention이 core:ui/designsystem/common/navigation/analytics + hilt + nav3 + lifecycle-viewmodel-compose를 자동 주입하므로 build.gradle.kts는 얇다(공유 도메인 모델 모듈 없음 — 도메인은 이 피처 `domain/` 소유, #23). 데이터가 필요하면 `core:database`/`core:datastore`/`core:network`를 명시 추가한다(placeholder 단계엔 미선언).
 
 ## MVI ViewModel 골격 (placeholder)
 ```kotlin
@@ -89,7 +89,7 @@ fun EntryProviderScope<NavKey>.todoEntry(onNavigate: (NavKey) -> Unit) {
   })
   // ChatRoute는 백스택 entry가 아니라 app 소유 ModalBottomSheet(ChatSheet)로 렌더.
   ```
-- app은 `feature:chat/todo` + `core:navigation/designsystem/ui/common/model/analytics/data`만 의존(§contract).
+- app은 `feature:chat/todo` + `core:navigation/designsystem/ui/common/analytics`만 의존(§contract; 공유 도메인 모델 모듈 없음 #23).
 
 ## 마치고
 - NavKey 정의/소비 현황과 entryProvider 조립을 `_workspace/contracts/feature-nav.md`에 기록.

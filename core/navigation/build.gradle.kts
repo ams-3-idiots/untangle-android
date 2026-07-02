@@ -14,8 +14,6 @@ android {
 }
 
 dependencies {
-    implementation(projects.core.model)
-
     // NavKey lives in navigation3-runtime; expose it so app/features can
     // reference the top-level destination keys.
     api(libs.androidx.navigation3.runtime)

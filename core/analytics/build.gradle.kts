@@ -8,8 +8,6 @@ android {
 }
 
 dependencies {
-    implementation(projects.core.model)
-
     // Firebase Analytics — encapsulated as `implementation` (not api) so it stays an internal
     // detail of core:analytics and never leaks transitively to feature modules.
     implementation(platform(libs.firebase.bom))
