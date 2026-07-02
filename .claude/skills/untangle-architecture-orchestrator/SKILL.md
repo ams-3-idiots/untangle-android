@@ -14,16 +14,17 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 | 팀원 | agent_type | model | 담당 | 스킬 | 출력 contracts |
 |------|-----------|-------|------|------|------|
 | gradle-architect | gradle-architect | opus | build-logic·카탈로그·settings·의존성 그래프 권위 | gradle-convention-setup, module-dependency-contract | `gradle-contracts.md` |
-| core-foundation-engineer | core-foundation-engineer | opus | common·designsystem·ui·navigation (공유 도메인 모델 없음 #23) | core-module-scaffold, module-dependency-contract | `core-foundation-api.md` |
+| core-foundation-engineer | core-foundation-engineer | opus | common·designsystem·ui·navigation (공유 도메인 모델 없음 #23) | core-module-scaffold, module-dependency-contract, navigation-conventions | `core-foundation-api.md` |
 | core-data-engineer | core-data-engineer | opus | database·datastore·data(공통 API) | core-module-scaffold, module-dependency-contract | `core-data-api.md` |
-| network-engineer | network-engineer | opus | core:network 전송 요소(구성된 Retrofit·인터셉터[Header/Auth]·ApiResult·에러 CallAdapter·TokenProvider seam; 서버 통신은 피처 소유) | core-module-scaffold, module-dependency-contract | `core-network-api.md` |
+| network-engineer | network-engineer | opus | core:network 전송 요소(구성된 Retrofit·인터셉터[Header/Auth]·ApiResult·에러 CallAdapter·TokenProvider seam; 서버 통신은 피처 소유) | core-module-scaffold, module-dependency-contract, api-dto-code-gen(피처 배선 자문) | `core-network-api.md` |
 | analytics-engineer | analytics-engineer | opus | core:analytics(logEvent·이벤트·Stub/실구현) + core:ui analytics 확장 | core-module-scaffold, module-dependency-contract | `core-analytics-api.md` |
-| jankstats-engineer | jankstats-engineer | opus | jank/프레임 성능(:app JankStatsModule + core:ui jank 확장) | module-dependency-contract | `jankstats-setup.md` |
-| feature-engineer | feature-engineer | opus | chat·todo + app 조립 | feature-module-scaffold, module-dependency-contract | `feature-nav.md` |
-| integration-qa | general-purpose | opus | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract | `qa/qa-report-*.md` |
+| jankstats-engineer | jankstats-engineer | opus | jank/프레임 성능(:app JankStatsModule + core:ui jank 확장) | module-dependency-contract, performance-measurement | `jankstats-setup.md` |
+| feature-engineer | feature-engineer | opus | chat·todo + app 조립 | feature-module-scaffold, module-dependency-contract, navigation-conventions, api-dto-code-gen | `feature-nav.md` |
+| integration-qa | general-purpose | opus | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract, gradle-build-check, verify-screen(화면 시각 검증 시) | `qa/qa-report-*.md` |
 
 > 모든 Agent/TeamCreate 호출에 `model: "opus"`를 명시한다. 각 팀원은 자신의 `.claude/agents/{name}.md` 정의로 스폰된다.
 > **8개 전부를 매번 띄우지 않는다.** 작업 스코프에 맞는 팀원만 스폰한다 — 풀 빌드면 토대팀(foundation+data+network+analytics)+feature, 특정 도메인만 손볼 땐 해당 전담 + gradle-architect + QA. 활성 팀 크기는 5~7을 목표로 스코프로 조절(analytics/jankstats는 cross-cutting이라 최소 빌드엔 생략 가능).
+> **보조 스킬(AndroidArchi 이식, TEA-248):** 코드 수정 턴의 경량 빌드 검증은 `gradle-build-check`(전체 정합성 QA는 module-integration-qa), 화면 시각 검증은 `verify-screen`, 런타임 네비게이션 불변식·딥링크 정본은 `navigation-conventions`, JSON→피처 데이터 레이어는 `api-dto-code-gen`, 성능 측정 플레이북은 `performance-measurement`.
 
 ## 워크플로우
 

@@ -1,0 +1,66 @@
+---
+name: gradle-build-check
+description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코드를 고친 뒤, 커밋/PR 전, 작업 완료 보고 전에는 반드시 이 절차로 컴파일을 확인하라. '빌드 확인', '컴파일 체크', '빌드 돌려', '되는지 확인', 코딩 완료 직후 + 후속(다시 빌드/재검증/에러 고친 뒤 재확인) 시 사용. 경계: 의존성 그래프·모듈 계약 정합성의 전체 QA는 module-integration-qa 소관 — 이 스킬은 '컴파일/조립이 되는가'만 빠르게 답한다."
+---
+
+# Gradle Build Check — 경량 빌드 검증
+
+코드 수정 → 완료 보고 사이의 최소 관문. **프로젝트 불변: `:app:assembleDebug`는 항상 green** — 이걸 깨뜨린 채로 작업을 끝내지 마라.
+
+## 0. 실행 환경 (그대로 믿어라 — 손대지 말 것)
+
+- **JAVA_HOME 수동 설정 불필요.** 데몬 JVM은 `gradle/gradle-daemon-jvm.properties`(`toolchainVersion=17`)로 핀되어 있고, JDK 17이 없으면 `settings.gradle.kts`의 foojay resolver가 자동 프로비저닝한다(`gradle.properties` 주석 참조). 시스템 기본 JDK가 22여도 상관없다 — 환경변수를 건드리지 마라.
+- **SDK 경로**: 본 저장소 루트의 `local.properties`(`sdk.dir`)가 정본. 없는 체크아웃(워크트리 등)에서는 `ANDROID_HOME="$HOME/Library/Android/sdk"` 를 명령 앞에 붙인다.
+- 모듈 경로 문법은 **콜론 계층**이다(`settings.gradle.kts` 확인): `:app`, `:feature:todo`, `:feature:chat`, `:core:common|designsystem|ui|navigation|analytics|datastore|database|network`. `:feature-todo` 같은 하이픈 표기는 존재하지 않는다.
+
+## 1. 빠른 검증 (수정 모듈만)
+
+수정한 모듈만 컴파일 — KSP(Hilt/Room)도 이 태스크에 딸려 돈다:
+
+```bash
+./gradlew :feature:todo:compileDebugKotlin     # 예: feature:todo만 고쳤을 때
+./gradlew :core:navigation:compileDebugKotlin
+```
+
+(태스크명은 dry-run으로 실존 확인됨. "task not found"가 나오면 `./gradlew :<module>:tasks`로 실제 이름 확인 — AGP 9 built-in Kotlin 환경.)
+
+단, 모듈 단독 컴파일 성공 ≠ 앱 조립 성공(app의 entryProvider/DI 조립은 별개). 소비자 쪽(app 또는 의존하는 상위)이 영향권이면 곧장 §2로.
+
+## 2. 기본 검증 (대부분의 경우 이걸로 충분)
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+- 전 모듈 컴파일 + KSP + APK 조립까지 한 번에 검증. **작업 완료 보고 전 최소 1회 필수.**
+- 첫 빌드/콜드 데몬은 수 분 걸릴 수 있다 → `run_in_background`로 실행하고 다른 정리를 진행. 이후 incremental은 빠르다.
+
+## 3. 전체 검증 (PR 직전)
+
+```bash
+./gradlew :app:assembleDebug :app:lintDebug
+```
+
+- 이 프로젝트에 **별도 lint 설정은 없다**(build-logic·모듈 build.gradle.kts 어디에도 `lint {}` 블록 없음) — `:app:lintDebug`는 AGP 기본 태스크로 동작한다(dry-run 확인됨). 결과는 `app/build/reports/lint-results-debug.html`.
+- 테스트 코드가 실체화되면 `testDebugUnitTest`를 추가(현재 스캐폴드 수준).
+
+## 4. 결과 처리
+
+- **성공 = 한 줄 보고**("`:app:assembleDebug` green"). 로그를 길게 인용하지 마라.
+- **실패 = 첫 에러에 집중.** Gradle/Kotlin은 첫 에러 뒤로 연쇄 에러를 쏟아낸다 — 출력에서 **첫 번째** `e: file://.../Foo.kt:12:34` 를 `[경로:라인]`으로 특정해 고치고 재실행. 뒤쪽 에러를 따라가며 헤매지 마라.
+
+## 5. 흔한 함정 → 처방
+
+| 증상 | 원인 | 처방 |
+|---|---|---|
+| `Unresolved reference: libs.xxx` (build.gradle.kts) | 카탈로그 미등록 | `gradle/libs.versions.toml`에 별칭 추가(gradle-architect 소관) |
+| `Unresolved reference` (다른 모듈의 타입) | 모듈 의존 미선언 또는 `internal` 가시성 | **먼저 `module-dependency-contract` 스킬로 허용 여부 확인** 후에만 `implementation(projects.xxx)` 선언. 금지 방향이면 설계를 고쳐라(의존을 추가하지 말 것) |
+| `[Dagger/MissingBinding]`, KSP 실패 | `@Module`/`@Binds`/`@Provides` 배선 누락, `@AndroidEntryPoint`/`@HiltViewModel` 누락 | 에러 메시지의 요구 타입 기준으로 제공처 배선 |
+| `SDK location not found` | `local.properties` 없는 체크아웃 | `ANDROID_HOME="$HOME/Library/Android/sdk" ./gradlew ...` |
+| 유령 같은 캐시성 실패(방금 지운 심볼 참조 등) | KSP/incremental 캐시 오염 | **이때만** `./gradlew clean` — 평소엔 incremental을 신뢰하고 clean 남발 금지 |
+
+## 6. 이 스킬이 하지 않는 것
+
+- 의존성 방향 위반·vertical slice 가시성 누설·모듈 간 계약 불일치 탐지 → **module-integration-qa** (빌드는 방향 위반을 잡지 못한다 — 통과해도 위반일 수 있음).
+- 에뮬레이터 실행·화면 확인 → **verify-screen**.
+- 성능 측정 → **performance-measurement**.
