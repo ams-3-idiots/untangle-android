@@ -59,6 +59,8 @@ internal interface TodoContract {
 - 상태는 `uiState: StateFlow`를 `collectAsStateWithLifecycle()`로 구독.
 
 ## Nav3 진입점 (Route) 패턴
+> **런타임 네비게이션 규칙(백스택/오버레이/딥링크)의 정본은 `navigation-conventions` 스킬**이다. 여기는 스캐폴딩(Route 파일·entry 헬퍼·배선) 절차만 다룬다 — Navigator/NavigationState 수정, 오버레이 동작, 백스택 정책, 딥링크 도입은 그 스킬을 먼저 Read하라.
+
 각 피처는 자신의 `NavEntry`를 제공하고, app이 모은다:
 ```kotlin
 // TodoRoute.kt (public). Nav3 1.1.3: 수신 타입은 EntryProviderScope<NavKey>
