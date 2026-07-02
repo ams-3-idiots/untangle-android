@@ -14,7 +14,7 @@ description: "Untangle의 vertical slice 피처 모듈(chat, todo 등)과 app �
 - 피처 내부는 **패키지**로 self-contained: `presentation/`·`domain/`·`data/`. (모듈로 쪼개지 않음). 주의: 피처 내부 `presentation/`은 화면계층 패키지이고, 공유 UI 모듈 `core:ui`와는 별개다.
 - **진입점 Route만 `public`. 나머지(Screen·ViewModel·UseCase·Repository)는 전부 `internal`.**
 - **피처는 다른 피처를 import하지 않는다.** 이동은 `core:navigation` NavKey를 backStack에 add.
-- 영속화·원격 접근: **Repository 인터페이스는 피처 `domain/`, 구현체는 피처 `data/`**. 구현체를 domain 인터페이스에 바인딩하는 `@Binds` **`@Module`은 별도 `di/` 패키지**(core 모듈들과 일관, `data/` 아님). 구현체가 하위 datasource(local=`core:database` DAO / remote=**피처 소유 Retrofit service**(`core:network` 제공 `Retrofit`로 생성, `@GET ...: ApiResult<Dto>`) / prefs=`core:datastore` DataStore)를 **조합**한다. domain UseCase는 domain Repository 인터페이스에만 의존(구현을 모름). 공유 core Repository 계층 없음(계약 §1·§4·§4-B). [TEA-246]
+- 영속화·원격 접근: **Repository 인터페이스는 피처 `domain/`, 구현체는 피처 `data/`**. 구현체를 domain 인터페이스에 바인딩하는 `@Binds` **`@Module`은 별도 `di/` 패키지**(core 모듈들과 일관, `data/` 아님). 구현체가 하위 datasource(local=`core:database` DAO / remote=**피처 소유 Retrofit service**(`core:network` 제공 `Retrofit`로 생성, `@GET ...: Response<Dto>` → `checkResponse` 언랩) / prefs=`core:datastore` DataStore)를 **조합**한다. domain UseCase는 domain Repository 인터페이스에만 의존(구현을 모름). 공유 core Repository 계층 없음(계약 §1·§4·§4-B). [TEA-246]
 
 ## 피처 모듈 구조
 ```
@@ -27,15 +27,15 @@ feature/{name}/
     │   ├── {Name}ViewModel.kt  internal: BaseViewModel<{Name}Contract.State, .Intent, .SideEffect> 상속, @HiltViewModel
     │   └── {Name}Contract.kt   internal interface {Name}Contract — nested State(data class : BaseContract.State)·Intent(sealed : BaseContract.Intent)·SideEffect(sealed : BaseContract.SideEffect). 개별 State/Intent/SideEffect 파일 없음 [TEA-246]
     ├── domain/               internal: Repository 인터페이스 + 피처 전용 UseCase(UseCase는 domain Repository 인터페이스에 의존; 지금은 비움)
-    ├── data/                 internal: Repository 구현체(+ ACL 매퍼) + 피처 소유 Retrofit service(@GET…: ApiResult<Dto>)·DTO — 하위 datasource(core:database DAO / core:network Retrofit / core:datastore) 조합. @Module은 여기 두지 않음
+    ├── data/                 internal: Repository 구현체(+ ACL 매퍼 + checkResponse 언랩·예외→도메인 에러 번역) + 피처 소유 Retrofit service(@GET…: Response<Dto>)·DTO — 하위 datasource(core:database DAO / core:network Retrofit / core:datastore) 조합. @Module은 여기 두지 않음
     └── di/                   internal: Hilt @Module(@Binds로 data 구현체 → domain 인터페이스 바인딩, @Provides). core 모듈들과 일관 [TEA-246]
 ```
 `untangle.android.feature` convention이 core:ui/designsystem/common/navigation/analytics + hilt + nav3 + lifecycle-viewmodel-compose를 자동 주입하므로 build.gradle.kts는 얇다(공유 도메인 모델 모듈 없음 — 도메인은 이 피처 `domain/` 소유, #23). 데이터가 필요하면 `core:database`/`core:datastore`/`core:network`를 명시 추가한다(placeholder 단계엔 미선언).
 
-### 피처가 원격을 하는 법 (#25)
-- `core:network`는 **전송 요소만** 제공한다: 구성된 `Retrofit`(baseUrl + OkHttp 인터셉터[Header/Auth] + kotlinx `Converter` + 에러 `CallAdapter`) + 공개 `ApiResult<T>`(`Success(data)`/`Error{Http·Offline·Unknown}`) + `TokenProvider` seam. **공유 `UntangleNetworkDataSource`·공통 성공 래퍼(`NetworkResponse`)·공유 DTO(`NetworkItem`)는 없다.**
-- 피처는 `implementation(projects.core.network)`를 추가하고 → **주입받은 `Retrofit`으로 자기 `data/`에 own service interface를 정의**한다: `@GET("...") suspend fun getX(): ApiResult<XDto>`. `XDto`도 피처 `data/` 소유(`@Serializable`).
-- 성공 본문은 **피처 자신의 DTO**(공통 envelope 없음, `.data` 언랩 없음), 실패는 CallAdapter가 만든 균일한 `ApiResult.Error`. Repository가 `ApiResult`를 domain 타입으로 매핑(ACL) → Room(SSOT)에 커밋. Retrofit/DTO는 `data/` 밖으로 누설 금지.
+### 피처가 원격을 하는 법 (#25·TEA-250)
+- `core:network`는 **전송 요소만** 제공한다: 구성된 `Retrofit`(baseUrl + OkHttp 인터셉터[Header/Auth] + kotlinx `Converter`) + 공개 `checkResponse` 언랩 헬퍼(비2xx→`HttpResponseException` throw) + 공개 `error/` 타입(`HttpResponseException`·`HttpResponseStatus`·`HttpErrorType`·파서) + `TokenProvider` seam. **CallAdapter·결과 래퍼(`ApiResult`)·공유 `UntangleNetworkDataSource`·공통 성공 래퍼(`NetworkResponse`)·공유 DTO(`NetworkItem`)는 없다.**
+- 피처는 `implementation(projects.core.network)`를 추가하고 → **주입받은 `Retrofit`으로 자기 `data/`에 own service interface를 정의**한다: `@GET("...") suspend fun getX(): Response<XDto>`. `XDto`도 피처 `data/` 소유(`@Serializable`).
+- 성공 본문은 **피처 자신의 DTO**(공통 envelope 없음, `.data` 언랩 없음) — `checkResponse(service.getX())`로 언랩. 실패는 예외로 전파: 비2xx=`HttpResponseException`, 오프라인=`IOException`(표준 전파, core:network가 매핑하지 않음), 기타=해당 예외 — Repository의 `runCatching` 한 곳에서 domain 에러로 번역(상세 절차는 `api-dto-code-gen` §7). Repository가 DTO를 domain 타입으로 매핑(ACL) → Room(SSOT)에 커밋. Retrofit/DTO/전송 예외는 `data/` 밖으로 누설 금지.
 - 교차/공통 sync는 향후 `:sync` 모듈(app → :sync → core:network + core:database)이 소유하고 Room을 갱신하며, 피처는 Room `Flow`만 관찰한다(후속 PR·미구축).
 
 ## MVI ViewModel 골격 (placeholder)

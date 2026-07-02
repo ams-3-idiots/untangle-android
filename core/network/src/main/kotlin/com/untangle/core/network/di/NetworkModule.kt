@@ -1,6 +1,5 @@
 package com.untangle.core.network.di
 
-import com.untangle.core.network.ApiResultCallAdapterFactory
 import com.untangle.core.network.BuildConfig
 import com.untangle.core.network.NoOpTokenProvider
 import com.untangle.core.network.TokenProvider
@@ -32,12 +31,20 @@ private const val UNTANGLE_BASE_URL = "https://example.com/"
 /**
  * Provides the transport **elements** shared across features.
  *
- * The public surface leaving this module is: [com.untangle.core.network.ApiResult],
- * [TokenProvider], and the injectable [Retrofit]. Everything else — the OkHttp
- * stack, interceptors, the [ApiResultCallAdapterFactory] and [Json] — stays internal.
+ * The public surface leaving this module is: the injectable [Retrofit],
+ * [TokenProvider], the [com.untangle.core.network.checkResponse] unwrap helpers and
+ * the `error/` package ([com.untangle.core.network.error.HttpResponseException],
+ * [com.untangle.core.network.error.HttpResponseStatus],
+ * [com.untangle.core.network.error.HttpErrorType] + error parser). Everything else —
+ * the OkHttp stack, interceptors and [Json] — stays internal.
+ *
+ * There is **no CallAdapter** in this stack (TEA-250): features declare their
+ * services as `suspend fun ...: Response<FeatureDto>` and unwrap each call with
+ * `checkResponse(...)`, which throws `HttpResponseException` on non-2xx. Transport
+ * failures ([java.io.IOException]) propagate as standard exceptions from the call.
  *
  * `:core:network` does NOT talk to the server: features inject the configured
- * [Retrofit], declare their own `@GET ...: ApiResult<FeatureDto>` service + DTOs,
+ * [Retrofit], declare their own `@GET ...: Response<FeatureDto>` service + DTOs,
  * and own their server comms in their `data/`.
  */
 @Module
@@ -87,7 +94,6 @@ internal object NetworkModule {
         .addConverterFactory(
             networkJson.asConverterFactory("application/json".toMediaType()),
         )
-        .addCallAdapterFactory(ApiResultCallAdapterFactory())
         .build()
 }
 
