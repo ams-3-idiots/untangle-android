@@ -24,4 +24,15 @@ internal interface TodoRepository {
 
     /** Permanently remove a todo. */
     suspend fun delete(id: Long)
+
+    /**
+     * [TEA-256] 예시/데모 — 제품 동작·서버 계약 미확정.
+     *
+     * Remote → Room sync: fetches todos from the server (mock fixture in debug) and merges
+     * them into the local SSOT. Returns `null` on success and a [SyncError] otherwise —
+     * errors travel **as values**, never as transport exceptions (those are translated once,
+     * inside the data implementation). Screen data is unaffected either way: the observed
+     * Flow re-emits after the Room commit (offline-first).
+     */
+    suspend fun refreshTodos(): SyncError?
 }

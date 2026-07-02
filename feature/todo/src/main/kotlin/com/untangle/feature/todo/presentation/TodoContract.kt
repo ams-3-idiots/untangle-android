@@ -64,5 +64,14 @@ internal interface TodoContract {
          * the feature never references another feature's types.
          */
         data class Navigate(val key: NavKey) : SideEffect
+
+        /**
+         * [TEA-256] 예시/데모 — 제품 동작·서버 계약 미확정.
+         *
+         * One-shot user notice (snackbar) — currently only the remote-sync failure path
+         * emits it, with the already-translated user copy. Success is deliberately silent:
+         * refreshed todos arrive through the Room Flow (offline-first).
+         */
+        data class ShowMessage(val message: String) : SideEffect
     }
 }
