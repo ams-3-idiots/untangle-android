@@ -1,40 +1,41 @@
-# :core:network — 서버리스 전송 계층(Retrofit+OkHttp+kotlinx.serialization) + DTO
+# :core:network — 공유 전송 ELEMENTS(Retrofit+OkHttp+kotlinx.serialization)
 
 > 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
 
 ## 역할
-Untangle 자체 서버리스 백엔드의 **전송 계층**만 책임진다(HTTP client·Auth·baseUrl·직렬화). NIA식 3중 구조로 공개 `UntangleNetworkDataSource`(suspend) 하나만 밖으로 내보내고, Retrofit `*Api`와 응답 래퍼는 모듈 안에 가둔다. `UntangleNetworkDataSource`는 이 모듈이 제공하는 **remote datasource**다 — 소비자는 이것을 조합하는 **피처 `data/` 패키지의 Repository**다. **AI(분류/구체화/분해/우선순위)·동기화 호출도 특별대우 없이 여기 전송으로만 존재**하고, "무엇을 요청/조합할지"는 소비자(피처 `data/` 패키지의 Repository) 몫이다.
+Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·관리한다. 이 모듈은 **서버와 직접 통신하지 않는다** — "무엇을 어떤 엔드포인트로 요청/조합할지"는 각 피처가 자기 `data/`에서 소유한다. 여기가 제공하는 것은 설정 완료된 `Retrofit`(공유 OkHttp 스택 + 인터셉터[Header/Auth] + `ApiResult` 에러 CallAdapter + `Json`)뿐이다. **네트워크 DataSource·공통 성공 래퍼·공유 DTO는 없다.**
 
 ## 여기 두는 것
-- `UntangleNetworkDataSource` (public 인터페이스 = 이 모듈이 제공하는 **remote datasource**, 유일한 외부 노출 타입)
-- `retrofit/RetrofitUntangleNetwork.kt` — **private** `RetrofitUntangleApi`(@GET/@POST + @Query) + internal 구현체(응답 `.data` 언랩)
-- `demo/DemoUntangleNetworkDataSource` — 인메모리 가짜 데이터소스(기본 미바인딩)
-- `model/Network*` DTO(`@Serializable`) + `NetworkResponse<T>(data)` 제네릭 래퍼
-- `di/NetworkModule`(Json + Call.Factory 제공), `di/DataSourceModule`(@Binds 교체)
+- `ApiResult<T>` (public) — 한 번의 HTTP 호출 결과 sealed 계층. `Success(data: T)` / `Error.Http(code, body)` / `Error.Offline` / `Error.Unknown(throwable)`. 피처가 자기 서비스 시그니처(`suspend fun ...: ApiResult<FeatureDto>`)에서 직접 참조 → **public**
+- `TokenProvider` (public, `fun interface`) — Auth seam. **non-suspend**(동기 OkHttp `Interceptor`에서 `runBlocking` 없이 읽기). 기본은 내부 no-op(`NoOpTokenProvider`, null 반환)로 바인딩 → app/피처가 나중에 override
+- `ApiResultCallAdapterFactory` (internal) — `suspend fun ...: ApiResult<T>`를 어댑트하는 Retrofit CallAdapter. 2xx→`Success(body)`, 비2xx→`Error.Http`, `IOException`→`Offline`, 그 외→`Unknown`. 절대 throw하지 않음(합성 200 `Response`로 래핑해 suspend await가 값으로 재개)
+- `interceptor/HeaderInterceptor`, `interceptor/AuthInterceptor` (internal) — 공통 헤더 / `Authorization: Bearer <token>`
+- `di/NetworkModule`(internal) — `@Singleton`으로 `Json` + `Call.Factory`(OkHttp) + **설정 완료된 `Retrofit`** 제공. `TokenProviderModule`이 `TokenProvider`→`NoOpTokenProvider` @Binds
 
 ## 여기 두지 않는 것
-- **DTO↔domain 매핑(`asExternalModel` 등)** → 소비자 **피처 `data/` 패키지의 Repository**가 소유(ACL 경계는 거기 한 곳)
-- 도메인 모델(`Task`/`Item`/enum) → **소비자 피처 `domain/`이 소유**(#23, 공유 `core:model` 없음) / Room Entity → `core:database`
-- 공유 Repository·offline-first sync 정책 → 현재 없음(YAGNI; 여러 피처가 겹치면 그때 `core:data` 재도입)
-- "이 화면이 뭘 요청할지" 오케스트레이션 → 피처 `data/` 패키지의 **Repository**(이 remote datasource를 local DAO·prefs와 함께 조합)
+- **네트워크 DataSource / `*NetworkDataSource` 인터페이스** → 없음(폐기). 각 피처가 자기 Retrofit 서비스 인터페이스를 소유
+- **공통 성공 래퍼(공유 `data` 엔벨로프)·`.data` 언랩** → 없음. `ApiResult.Success`는 피처 DTO를 직접 담는다. 백엔드가 `data`로 감싸면 그 피처가 자기 DTO에 모델링
+- **공유 DTO(`Network*`)** → 없음. DTO는 각 피처 `data/` 소유
+- **DTO↔domain 매핑(ACL)** → 소비자 피처 `data/`의 Repository 소유. 도메인 타입은 각 피처 `domain/` 소유(#23, 공유 `core:model` 없음)
+- baseUrl/엔드포인트 오케스트레이션 → 피처 `data/`
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존 가능: `core:common` (매트릭스 §2와 일치, #23로 `core:model` 제거). 라이브러리: retrofit-core, retrofit-kotlinx-serialization, okhttp-bom/core, logging-interceptor, kotlinx-serialization-json
-- 금지: `core:database`/`datastore`/`ui`/`navigation`/`analytics`, 모든 `feature:*`·`app` (core↛상위). kotlinx.datetime은 계약상 허용이나 현재 미사용
-- **피처는 core:network를 직접 의존 가능** — 자기 `data/` 패키지의 **Repository**가 이 remote datasource를 주입받아 호출(실제 사용 시 그 피처 build에 `projects.core.network` 추가). 현재는 피처가 placeholder라 미선언
+- 의존 가능: `core:common`. 라이브러리: retrofit-core, retrofit-kotlinx-serialization, okhttp-bom/core, logging-interceptor, kotlinx-serialization-json
+- 금지: `core:database`/`datastore`/`ui`/`navigation`/`analytics`, 모든 `feature:*`·`app` (core↛상위)
+- **피처는 core:network를 직접 의존** — 자기 `data/`에서 주입된 `Retrofit`으로 `retrofit.create(FeatureApi::class.java)` 해 서비스를 만들고 호출. 실제 사용 시 그 피처 build에 `projects.core.network` + 자기 `retrofit`(서비스 선언용)을 추가. 현재 소비자 없음(retrofit은 `implementation` 유지, NIA style)
 
 ## 관례
-- 구현체·`RetrofitUntangleApi`·DTO·DI 모듈 전부 `internal`/private, 공개 API는 `UntangleNetworkDataSource`뿐
-- DI는 **`Json`과 `Call.Factory`만 @Provides** — Retrofit/OkHttpClient는 그래프 미노출. Retrofit은 구현체에서 `dagger.Lazy<Call.Factory>`로 지연 빌드(메인스레드 초기화 회피)
+- 공개 API는 `ApiResult` + `TokenProvider` + 주입 가능한 `Retrofit`뿐. 인터셉터·CallAdapter 팩토리·`Json`·`NoOpTokenProvider`는 전부 `internal`
 - `Json { ignoreUnknownKeys = true }`, `asConverterFactory("application/json".toMediaType())`
+- `Retrofit`은 `dagger.Lazy<Call.Factory>`로 지연 빌드(`.callFactory { lazy.get().newCall(it) }`) → OkHttp가 첫 요청에서만 생성(메인스레드 초기화 회피)
 - `HttpLoggingInterceptor` level은 `BuildConfig.DEBUG` 게이트(BODY/NONE) — 그래서 `buildConfig = true`
-- demo↔prod 교체는 build flavor 대신 **BuildConfig 게이트 / debug `@TestInstallIn`**로
+- 피처 서비스 예시: `@GET("todos") suspend fun getTodos(): ApiResult<List<TodoDto>>`
 
 ## 현재 구현 상태 (스캐폴딩 — 백엔드 계약 미확정)
-- `getItems()` = placeholder 엔드포인트, `NetworkItem`은 가정 DTO
-- baseUrl은 `https://example.com/` 하드코딩 → 계약 확정 시 `BuildConfig.BACKEND_URL`(local.properties)로 교체 예정
-- Auth 인터셉터 TODO. 백엔드 확정 시 이 모듈 전송부 + 피처 `data/` 매퍼만 손대면 됨
+- baseUrl은 `https://example.com/` placeholder → 계약 확정 시 `BuildConfig.BACKEND_URL`(local.properties)로 교체 예정
+- `TokenProvider`는 no-op 기본 바인딩. 실제 auth 소스 생기면 override
+- 소비자 피처 없음 → 이 모듈은 element만 노출하고 빌드만 보장
 
 ## 관련 모듈
-- `feature:*` `data/` — **소비자.** 이 패키지의 **Repository**가 `UntangleNetworkDataSource`(remote datasource)를 core:database DAO(local)·core:datastore(prefs)와 함께 조합하고 DTO→domain 매핑을 수행(공유 Repository 계층 없음). 도메인 타입은 각 피처 `domain/` 소유(#23, `core:model` 없음)
-- `:core:analytics` — 서버리스 배치 전송이 필요하면 전송 계층 공유 논의(analytics-engineer)
+- `feature:*` `data/` — **소비자.** 주입된 `Retrofit`으로 자기 서비스(`ApiResult<FeatureDto>`)·DTO·매퍼(DTO→domain)를 소유. core:database DAO(local)·core:datastore(prefs)와 조합
+- **`:sync` (예정, 별도 PR)** — 교차/공통 sync API를 소유할 모듈. 배선: `app → :sync → core:network + core:database`. sync API는 `:sync`에 격리, Room=SSOT(피처는 Room을 관찰). 이 모듈은 그 전송 element를 그대로 제공

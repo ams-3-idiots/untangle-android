@@ -17,7 +17,7 @@
 ## 여기 두지 않는 것
 - 공유 도메인 타입 모듈은 없다(#23, `core:model` 제거) — `NoteEntity`의 domain 매핑은 그것을 소비하는 피처 `data/`가 **자기 도메인 타입**으로 수행(ACL). 공유 `Note` 도메인 타입은 더 이상 존재하지 않는다(현재 `NoteEntity` 소비자 없음).
 - Repository·동기화·비즈니스 규칙 → 현재 공유 계층 없음(각 피처 `data/`가 소유). 겹치는 코드 커지면 `core:data` 재도입(YAGNI).
-- 설정/토글 영속화 → `core:datastore`. 원격 DTO → `core:network`.
+- 설정/토글 영속화 → `core:datastore`. 원격 접근(Retrofit service·DTO)은 각 피처 `data/` 소유(`core:network`가 제공하는 `Retrofit`로 생성; core:network 자체는 전송 요소만 — network datasource·DTO 미보유, #25).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - plugins: `untangle.android.library`, `untangle.android.room`, `untangle.android.hilt`.
