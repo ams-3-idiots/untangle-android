@@ -9,6 +9,8 @@ Android의 멀티모듈 + vertical slice 아키텍처를 이식. 피처 모듈: 
 
 **트리거:** 아키텍처 구성·모듈 추가/수정·의존성 배선/검증·Tuist 셋업·Core/Feature(TCA) 구현 요청 시 `ios-architecture-orchestrator` 스킬을 사용하라. 단일 파일 질문이나 사소한 편집은 직접 응답 가능.
 
+**작업 브리핑:** substantive 작업 시작 전 `task-briefing` 스킬로 작업 방식·산출물 계약을 브리프로 확정하고, 종료 시 계약과 대조한다.
+
 **의존성 정본:** 모듈 경계·허용 의존성은 `module-dependency-contract` 스킬이 단일 출처다. 매니페스트(`Project.swift`)에 의존성을 선언하기 전 반드시 이 계약을 따른다. 핵심 불변(절대 위반 금지):
 - 방향: `App → Feature/* → Core/*`
 - `feature ↛ feature`, `core ↛ feature/App`
