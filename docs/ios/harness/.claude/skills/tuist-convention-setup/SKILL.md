@@ -5,7 +5,7 @@ description: "Untangle iOS의 Tuist 빌드 토대(ProjectDescriptionHelpers Modu
 
 # Tuist Convention Setup — iOS 빌드 토대 구축 절차
 
-Android `gradle-convention-setup`의 iOS 대응. 목표: 13+ 모듈이 `Project.swift`에서 `Module.feature/core` 한 줄 + 공통 빌드설정만으로 동작하게 하는 토대. **Gradle의 build-logic convention plugin → Tuist의 `ProjectDescriptionHelpers`**가 진짜 대응물(팩토리가 컴파일되어 모든 `Project.swift`에 import된다).
+Android `gradle-convention-setup`의 iOS 대응. 목표: 11개 모듈(core 8 + feature 2 + App)이 `Project.swift`에서 `Module.feature/core` 한 줄 + 공통 빌드설정만으로 동작하게 하는 토대. **Gradle의 build-logic convention plugin → Tuist의 `ProjectDescriptionHelpers`**가 진짜 대응물(팩토리가 컴파일되어 모든 `Project.swift`에 import된다).
 
 ## 핵심 원칙
 - **버전을 추측하지 않는다.** 정본은 `Tuist/Package.swift`(외부 핀)와 `Package.resolved`(잠금)다. 버전은 iOS 이식 가이드 §16의 검증된 핀을 쓴다: TCA 1.26.0, swift-dependencies 1.14.1, GRDB 7.11.1, firebase-ios-sdk 12.15.0.
@@ -26,7 +26,7 @@ UntangleiOS/
 ├─ .swiftlint.yml                        # 계약 강제
 ├─ Workspace.swift                       # 전체 워크스페이스 조립
 ├─ App/           Sources/App/           # composition root
-├─ core/{Common,DesignSystem,UI,Navigation,Analytics,Preferences,Database,Network}/  # 공유 Model 없음(#23)
+├─ core/{Common,DesignSystem,UI,Navigation,AnalyticsKit,Preferences,Database,Networking}/  # 공유 Model 없음(#23); rename: Network→Networking·Analytics→AnalyticsKit
 └─ feature/{Chat,Todo}/                  # Sources/<Feature>/{Presentation,Domain,Data} — 도메인은 피처 Domain/ 소유
 ```
 `.xcodeproj`/`.xcworkspace`는 **커밋하지 않는다**(`tuist generate`로 생성).
@@ -45,11 +45,11 @@ public enum Module {
         base(name: name, product: .staticFramework,
              dependencies: coreDeps + [
                 .external(name: "ComposableArchitecture"),
-                .target(name: "DesignSystem"),
-                .target(name: "UI"),
-                .target(name: "Navigation"),
-                .target(name: "Analytics"),
-             ])
+                Core.designSystem.dependency,
+                Core.ui.dependency,
+                Core.navigation.dependency,
+                Core.analytics.dependency,   // targetName="AnalyticsKit"(이슈 #3 rename), case 는 .analytics 유지
+             ])                              // Model 자동 주입 없음(#23) — 도메인은 피처 Domain/ 소유
     }
     /// == untangle.android.library ==
     public static func core(name: String, dependencies: [TargetDependency] = []) -> Project {
@@ -73,15 +73,15 @@ public enum Module {
 }
 ```
 
-> `Module.feature`는 `coreDeps`만 받고 `feature` 파라미터가 없다 → 불법 엣지(feature↛feature)가 **표현 불가**. 이게 계약의 1차 예방선(§module-dependency-contract 대응). 데이터 계층(Database/Preferences/Network)은 피처가 자기 `coreDeps`로 명시 추가한다(공유 Repository 없음).
+> `Module.feature`는 `coreDeps`만 받고 `feature` 파라미터가 없다 → 불법 엣지(feature↛feature)가 **표현 불가**. 이게 계약의 1차 예방선(§module-dependency-contract 대응). 데이터 계층(Database/Preferences/Network)은 피처가 자기 `coreDeps`로 명시 추가한다(공유 Repository 없음). 모듈 간 의존은 cross-project라 `.target(name:)`이 아니라 `Core.<모듈>.dependency`(=`.project(target:path:)`, §5)로 선언한다.
 
 ## 3. 팩토리 id 목록 (제공할 것)
 
 | 팩토리 호출 | 적용 대상 | 내용 |
 |---|---|---|
 | `Module.core(name:)` | 모든 core 모듈 | staticFramework, iOS 17, Swift 6, 테스트 타깃, 명시 의존만 |
-| `Module.feature(name:coreDeps:)` | feature:* | 위 + TCA + DesignSystem/UI/Navigation/Analytics **자동 주입** |
-| `Module.core(name: "Analytics")` + 별도 Firebase 타깃 | Analytics | 인터페이스 타깃(Firebase import 없음) + `FirebaseAnalytics` 링크 구현 타깃 분리 |
+| `Module.feature(name:coreDeps:)` | feature:* | 위 + TCA + DesignSystem/UI/Navigation/AnalyticsKit **자동 주입** |
+| `Module.core(name: "AnalyticsKit")` + 별도 Firebase 타깃 | AnalyticsKit | 인터페이스 타깃(Firebase import 없음) + `FirebaseAnalytics` 링크 구현 타깃 분리 |
 | App `Project`(수동) | App | .app product, 모든 feature import, `FirebaseApp.configure()`, Info.plist |
 
 > Gradle `untangle.android.feature`가 얇은 build.gradle.kts를 만든 것처럼, `Module.feature`가 공통 의존을 주입하므로 피처 `Project.swift`는 한 줄이 된다. §contract 허용 범위만 주입(피처 간 의존 금지 유지).
@@ -111,23 +111,62 @@ let package = Package(name: "Untangle", dependencies: [
 
 ## 5. 내부 모듈 식별자 — `Modules.swift`
 
-어떤 모듈이 존재하는가를 타입드 상수로(계약의 소스이기도 함):
+어떤 모듈이 존재하는가를 타입드 상수로(계약의 소스이기도 함). **enum case 는 개념명을 유지**하되 두 모듈만 target/디렉토리/import 이름을 rename한다 — `.network → "Networking"`(Apple 시스템 `Network` 충돌 회피), `.analytics → "AnalyticsKit"`(Firebase `Analytics` 클래스 충돌 회피, 이슈 #3):
 
 ```swift
-// Tuist/ProjectDescriptionHelpers/Modules.swift
-public enum Core: String { case common, designSystem, ui, navigation, analytics, database, datastore, network }  // 공유 Model 없음(#23)
-public enum Feature: String { case chat, todo }  // inbox 제거(TEA-245)
+// Tuist/ProjectDescriptionHelpers/Modules.swift  ← 존재 모듈의 계약 소스(§module-dependency-contract §2 매트릭스와 1:1)
+import ProjectDescription
+
+public enum Core: String, CaseIterable {
+    // core:model 폐기(#23) — 공유 도메인 버킷 없음. 도메인은 피처 Sources/<Feature>/Domain/ 이 internal 로 소유.
+    case common, designSystem, ui, navigation, analytics, preferences, database, network
+
+    public var path: String { "core/\(targetName)" }
+
+    /// target/디렉토리/import 이름(PascalCase). enum case 는 유지, 두 모듈만 rename.
+    public var targetName: String {
+        switch self {
+        case .common:       return "Common"
+        case .designSystem: return "DesignSystem"
+        case .ui:           return "UI"
+        case .navigation:   return "Navigation"
+        case .analytics:    return "AnalyticsKit"   // case 는 .analytics 유지, 이름만 rename(Firebase 충돌 회피)
+        case .preferences:  return "Preferences"
+        case .database:     return "Database"
+        case .network:      return "Networking"     // case 는 .network 유지, 이름만 rename(시스템 Network 충돌 회피)
+        }
+    }
+
+    /// 모듈 간 의존은 cross-project 라 `.project(target:path:)`(root 기준 절대경로)로 선언한다.
+    /// (멀티프로젝트 워크스페이스에서 `.target(name:)`은 같은 Project 내부 타깃만 참조 → `.project` 필수.)
+    public var dependency: TargetDependency { .project(target: targetName, path: .relativeToRoot(path)) }
+}
+
+public enum Feature: String, CaseIterable {   // inbox 제거(TEA-245) — MVP 는 Chat·Todo 2종
+    case chat, todo
+
+    public var path: String { "feature/\(targetName)" }
+    public var targetName: String {
+        switch self {
+        case .chat: return "Chat"
+        case .todo: return "Todo"
+        }
+    }
+    /// App 만이 feature 를 의존(feature↛feature 는 `Module.feature`에 feature 파라미터가 없어 표현 불가).
+    public var dependency: TargetDependency { .project(target: targetName, path: .relativeToRoot(path)) }
+}
 ```
 
 ## 6. 얇은 per-module `Project.swift`
 
-각 모듈 `Project.swift`는 팩토리 한 줄(Gradle feature 모듈이 plugin id 한 줄인 것과 동일):
+각 모듈 `Project.swift`는 팩토리 한 줄(Gradle feature 모듈이 plugin id 한 줄인 것과 동일). 의존은 §5의 `Core.<모듈>.dependency` 타입드 헬퍼로 선언한다(cross-project):
 
 ```swift
 // feature/Todo/Project.swift
 import ProjectDescription
 import ProjectDescriptionHelpers
-let project = Module.feature(name: "Todo", coreDeps: [.target(name: "Database"), .target(name: "Network")])
+// .network 케이스 → 타깃/디렉토리 "Networking"(rename). coreDeps 는 미사용 의존 미선언 원칙.
+let project = Module.feature(name: "Todo", coreDeps: [Core.database.dependency, Core.network.dependency])
 ```
 ```swift
 // core/Navigation/Project.swift  ← 내부 의존 0

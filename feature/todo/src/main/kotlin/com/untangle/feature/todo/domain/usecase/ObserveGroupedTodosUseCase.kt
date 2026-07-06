@@ -1,5 +1,8 @@
-package com.untangle.feature.todo.domain
+package com.untangle.feature.todo.domain.usecase
 
+import com.untangle.feature.todo.domain.model.Priority
+import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject

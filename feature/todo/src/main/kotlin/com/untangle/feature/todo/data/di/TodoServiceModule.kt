@@ -1,6 +1,6 @@
-package com.untangle.feature.todo.di
+package com.untangle.feature.todo.data.di
 
-import com.untangle.feature.todo.data.remote.TodoSyncService
+import com.untangle.feature.todo.data.remote.service.TodoSyncService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,12 +14,12 @@ import javax.inject.Singleton
  * Creates this feature's own [TodoSyncService] from the **shared, configured [Retrofit]**
  * that core:network's NetworkModule provides (baseUrl + Header/Auth interceptors +
  * kotlinx converter + debug-only mock seam). The feature owns the service; core:network
- * owns only the transport elements (#25). Hilt `@Module`s live in `di/`, not `data/`
- * (contract §4).
+ * owns only the transport elements (#25). Hilt `@Module`s live in `data/di/`
+ * (contract §4). `TodoRemoteDataSource` is constructor-injected, so it needs no module here.
  */
 @Module
 @InstallIn(SingletonComponent::class)
-internal object TodoNetworkModule {
+internal object TodoServiceModule {
 
     @Provides
     @Singleton
