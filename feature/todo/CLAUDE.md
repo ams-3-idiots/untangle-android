@@ -1,16 +1,16 @@
-# :feature:todo — 할일(start destination) 화면 vertical slice (동작 미확정, 구조만)
+# :feature:todo — 할 일(홈, start destination) 화면 vertical slice [TEA-295 실구현]
 
 > 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
 
 ## 역할
-- 정리된 할일을 보여주는 **홈 화면**을 담는 세로 슬라이스. 원탭 네비게이션의 **start destination**(백스택 홈 = `TodoRoute`).
+- 정리된 할 일을 보여주는 **홈 화면**을 담는 세로 슬라이스. 원탭 네비게이션의 **start destination**(백스택 홈 = `TodoRoute`).
 - 진입점 `TodoRoute(onNavigate)` — 백스택 목적지. `todoEntry`로 app entryProvider에 등록.
-- 지금은 컴파일되는 placeholder(빈 MVI 골격). 여기서 Chat(오버레이)으로 진입하는 허브.
+- [TEA-295] 홈 화면 실구현: 3섹션(활성 "할 일"/완료/보관함) + 카드(중요도 배지·예상 시간·하위작업 진행률·"↳ 다음") + 수동 추가 시트 + 롱프레스 옵션(보관/삭제). 여기서 Chat(오버레이)으로 진입하는 허브. **제품 동작·AI·원격은 여전히 미확정 예시 지위**([TEA-246]) — mock 동기화·데모 seed 기반.
 
 ## 여기 두는 것
 - `TodoRoute.kt` / `todoEntry` — **유일한 public** 진입점 + Nav3 entry helper.
-- `presentation/` — `TodoScreen`·`TodoViewModel`·`TodoContract`. State/Intent/SideEffect는 **`TodoContract` 하나**로 통합(`TodoContract.State`/`.Intent`/`.SideEffect`). Intent는 예: `SheetSplit`·`OpenChatFab` → `TodoContract.SideEffect.Navigate(NavKey)` 방출. 화면 전용 컴포저블(`TodoRow`·옵션시트)은 `TodoScreen.kt` 내부 `private` 선언(공유 아톰은 core:designsystem).
-- `domain/` — `model/`(도메인 값 타입 `Todo`/`Priority` + 에러 타입 `SyncError`/`TodoErrorType`) · `usecase/`(할일 화면 전용 UseCase) · `repository/`(**Repository 인터페이스** `TodoRepository`가 여기 산다). UseCase는 이 인터페이스에만 의존.
+- `presentation/` — `TodoScreen`·`TodoViewModel`·`TodoContract`. State/Intent/SideEffect는 **`TodoContract` 하나**로 통합(`TodoContract.State`/`.Intent`/`.SideEffect`). Intent는 예: `ToggleDone`·`OpenAddSheet`·`SubmitNewTodo`·`OpenChatFab` → `TodoContract.SideEffect.Navigate(NavKey)`/`ShowMessage` 방출. 화면 전용 컴포저블(`TodoCard`·`SectionHeader`·`AddTodoSheet`·옵션시트·`ImportanceBadge`)은 `TodoScreen.kt` 내부 `private` 선언(공유 아톰은 core:designsystem, 공유 stateful은 core:ui `UntangleInputBar`).
+- `domain/` — `model/`(도메인 값 타입 `Todo`/`Importance`/`TaskStatus`/`SubtaskProgress`/`TodoHome` + 에러 타입 `SyncError`/`TodoErrorType`) · `usecase/`(홈 화면 전용 UseCase: `ObserveHomeTodos`·`AddTodo`·`ToggleTodo`·`ArchiveTodo`·`RestoreTodo`·`DeleteTodo`·`RefreshTodos`) · `repository/`(**Repository 인터페이스** `TodoRepository`가 여기 산다). UseCase는 이 인터페이스에만 의존.
 - `data/repository/` — Repository **구현**(`OfflineFirstTodoRepository`)이 하위 datasource들(local=core:database DAO(주입), remote=`data/remote/datasource`의 **RemoteDataSource**, prefs=core:datastore DataStore)을 조합 + Entity/DTO↔domain 매핑 + 예외(`HttpResponseException`/`IOException`/기타)→도메인 에러 번역(`runCatching` **단일 지점**). **구현·매핑만** — Hilt `@Module`은 여기 두지 않는다.
 - `data/remote/` — `service/`(자기 Retrofit service `@GET…: Response<Dto>`) · `dto/`(`@Serializable` DTO + DTO→Entity 매퍼) · `datasource/`(**RemoteDataSource** — service 호출 + `checkResponse` 언랩만, DTO를 `data/repository/`에 반환). **`data/di/`**(`remote/`·`repository/`의 형제) — Hilt `@Module`: `TodoServiceModule`이 공유 `Retrofit`→service `@Provides`, `TodoRepositoryModule`이 `@Binds`로 `OfflineFirstTodoRepository`(repository) → `TodoRepository`(domain) 바인딩; debug 소스셋의 mock @Module도 여기, [TEA-258].
 
@@ -19,7 +19,7 @@
 - Entity/DTO를 presentation/domain으로 누설 — **금지**. 매핑(ACL)은 이 피처 `data/remote/`·`data/repository/` 안에서 끝낸다.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` (#23로 `core:model` 제거 — `Todo`/`Priority` 등 도메인 타입은 이 피처 `domain/` 소유). `core:database`·`core:datastore`·`core:network`는 **실제 사용 시에만** 이 피처 build.gradle에 `projects.core.database` 등으로 명시 선언(현재 placeholder라 미선언).
+- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` (#23로 `core:model` 제거 — `Todo`/`Importance`/`TaskStatus` 등 도메인 타입은 이 피처 `domain/` 소유). `core:database`·`core:network`는 이 피처 build.gradle에 `projects.core.database`/`projects.core.network`로 **명시 선언**(홈 SSOT·mock sync 실사용). `core:datastore`는 미사용(미선언).
 - 금지: 다른 `feature:*`, `app` 의존(계약 §1.1/§1.4). 겹치는 `data/repository/` 코드가 커지면 공유 Repository(core:data) 재도입 검토 — 지금은 YAGNI.
 
 ## 관례
@@ -29,19 +29,21 @@
 
 ## 내부 패키지 (vertical slice — 모듈 아님, 패키지)
 - `presentation/` — Screen · ViewModel · **Contract**(MVI, core:common Base 기반). State/Intent/SideEffect는 `TodoContract` 한 파일로 통합. 화면 전용 컴포저블은 Screen 파일 내부 `private` 선언(공유 stateful/atom은 core:ui / core:designsystem). **진입점 Route만 public, 나머지 전부 internal.**
-- `domain/` — `model/`(도메인 값 타입 `Todo`/`Priority` + 에러 타입 `SyncError`/`TodoErrorType`) · `usecase/`(이 화면 전용 규칙·조합 UseCase) · `repository/`(**Repository 인터페이스** `TodoRepository`). UseCase는 이 인터페이스에만 의존(구현은 모름). UI 없이 테스트 가능.
+- `domain/` — `model/`(도메인 값 타입 `Todo`/`Importance`/`TaskStatus`/`SubtaskProgress`/`TodoHome` + 에러 타입 `SyncError`/`TodoErrorType`) · `usecase/`(이 화면 전용 규칙·조합 UseCase) · `repository/`(**Repository 인터페이스** `TodoRepository`). UseCase는 이 인터페이스에만 의존(구현은 모름). UI 없이 테스트 가능.
 - `data/repository/` — Repository **구현**(`OfflineFirstTodoRepository`)이 하위 datasource들(local=core:database DAO·Room·SSOT(주입), remote=`data/remote/datasource`의 **RemoteDataSource**, prefs=core:datastore DataStore)을 **조합**. offline-first(Room=SSOT)·Entity/DTO↔domain 매핑·예외→도메인 에러 번역(`runCatching` **단일 지점**)·sync를 구현이 담당. **ACL(Entity↔domain, DTO↔domain) 매핑을 여기·`data/remote/`에서** 수행. **구현·매핑만 — Hilt `@Module`(`@Binds`)은 `data/di`에 둔다.** ⛔ Entity/DTO/전송 예외를 presentation/domain으로 누설 금지.
 - `data/remote/` — `service/`(자기 Retrofit service, `@GET…: Response<Dto>`) · `dto/`(`@Serializable` DTO + DTO→Entity 매퍼) · `datasource/`(**RemoteDataSource** — service 호출 + `checkResponse` 언랩만, DTO를 `data/repository/`에 반환; 공유 network datasource·성공 래퍼·CallAdapter 없음, #25·TEA-250). **`data/di/`**(`remote/`·`repository/`의 형제) — Hilt `@Module`: `TodoServiceModule` `@Provides`(공유 `Retrofit`→service) + `TodoRepositoryModule` `@Binds`; debug 소스셋 mock @Module도 여기. core 모듈들이 이미 `di/`를 쓰는 것과 일관 [TEA-258·TEA-246 계승].
 
 ## 데이터 흐름 (write path)
 Intent → `TodoViewModel.handleIntent` → UseCase(규칙) → **Repository(피처 `data/repository/`, 하위 datasource 조합) → core:database DAO(SSOT) + RemoteDataSource(`data/remote/datasource` — 자기 Retrofit service 호출 + `checkResponse` 언랩; service는 core:network 제공 `Retrofit`로 생성)(+ Entity/DTO↔domain 매핑)** → Room(SSOT).
-화면 갱신은 리턴값이 아니라 **DAO가 노출한 Flow의 재방출**로(offline-first 단방향). presentation/domain엔 순수 **피처 domain 타입**(`Todo`/`Priority` 등)만 건너온다 — Entity/DTO는 `data/remote/`·`data/repository/` 안에 갇힌다.
+화면 갱신은 리턴값이 아니라 **DAO가 노출한 Flow의 재방출**로(offline-first 단방향). presentation/domain엔 순수 **피처 domain 타입**(`Todo`/`Importance`/`TaskStatus`/`TodoHome` 등)만 건너온다 — Entity/DTO는 `data/remote/`·`data/repository/` 안에 갇힌다.
+- **홈 관찰(read path, TEA-295)**: `observeHome()`가 DAO 4스트림(`observeActive`/`observeDone`/`observeArchived`/`observeSubtaskProgress`)을 `combine`으로 조합하고 `parentId`로 진행률(`SubtaskProgress`)·첫 미완료 하위 제목(`nextStep`)을 각 부모에 조인해 `TodoHome`(active/done/archived) 도메인 값을 방출. 중요도 정렬(높음→낮음)은 DAO `CASE`가 소유.
+- **중요도/상태 ACL**: Entity `importance`/`status`는 enum `name` String. 피처 `Importance{HIGH,MEDIUM,LOW}`·`TaskStatus{ACTIVE,DONE,ARCHIVED}`의 `name`이 canonical 문자열과 일치 → `valueOf`/`.name` 왕복. 화면 중요도 색은 `PriorityLevel.entries[importance.ordinal]` 브리지(designsystem).
 
 ## 원격 데모 — mock 데이터로 실동작하는 sync 파이프라인 [TEA-256]
 
 > **전부 예시/데모 지위** — 제품 동작·서버 계약 미확정. 실 서버 없이 TEA-250 파이프라인(service `Response<Dto>` → `checkResponse` → `runCatching` 번역 → Room 병합)을 debug 빌드에서 실제로 돌리기 위한 배선이다. 정본 절차: `api-dto-code-gen` 스킬(§10 포함).
 
-- **remote 소유물** (`data/remote/`): `TodoSyncService`(`data/remote/service`, `@GET("todos"): Response<TodoListDto>`) · 방어적 DTO `TodoListDto`/`TodoDto`(`data/remote/dto`, 전 필드 nullable+기본값, `@SerialName` 명시) · `TodoDto.toEntity()`(`data/remote/dto`, null 방어: id/제목 없으면 그 항목만 skip, priority는 P4 fallback) · **RemoteDataSource**(`data/remote/datasource`, service 호출 + `checkResponse` 언랩 → DTO 반환).
+- **remote 소유물** (`data/remote/`): `TodoSyncService`(`data/remote/service`, `@GET("todos"): Response<TodoListDto>`) · 방어적 DTO `TodoListDto`/`TodoDto`(`data/remote/dto`, 전 필드 nullable+기본값, `@SerialName` 명시; TEA-295 스키마: `importance`(3단계)+`estimated_minutes`, 구 `priority`/`done` 제거) · `TodoDto.toEntity()`(`data/remote/dto`, null 방어: id/제목 없으면 그 항목만 skip, importance는 MEDIUM fallback·status는 ACTIVE 고정) · **RemoteDataSource**(`data/remote/datasource`, service 호출 + `checkResponse` 언랩 → DTO 반환).
 - **id 병합 스킴(데모 전용)**: 서버 id `"server-N"` → Room id `1_000_000 + N` 예약 대역으로 upsert — seed/로컬 행과 충돌 없음, refresh 멱등, **병합이지 교체가 아님**(기존 행 삭제 없음). 실 id 정합은 백엔드 계약 확정 시 재결정.
 - **에러 번역 단일 지점**: `OfflineFirstTodoRepository.refreshTodos()`(`data/repository/`)의 `runCatching { remoteDataSource.getTodos() }`가 유일한 예외 번역 지점(service 호출+`checkResponse` 언랩은 RemoteDataSource가 수행, 예외는 그대로 전파). `HttpResponseException`(→`matchErrorTypeOrNull<TodoErrorType>` 매칭 → `isCommonErrorHandling` 401/5xx/404 분기) / `IOException`→`OFFLINE` / 기타→`UNKNOWN` — 결과는 `domain/SyncError` **값**으로만 위로 전달. 각 분기 `Log.d("UntangleSync", ...)` 1줄(교보재).
 - **domain**: `SyncError`(OFFLINE/SERVER/UNAUTHORIZED/UNKNOWN, `domain/model`) · `TodoErrorType`(`HttpErrorType` 구현 예시, placeholder 키 `api.todo.unknown`, `domain/model`) · `TodoRepository.refreshTodos(): SyncError?`(`domain/repository`) · `RefreshTodosUseCase`(`domain/usecase`).

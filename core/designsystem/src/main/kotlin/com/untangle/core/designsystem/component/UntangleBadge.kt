@@ -19,8 +19,9 @@ import com.untangle.core.designsystem.theme.defaultBadgeLabel
 /**
  * The generic static pill label (TEA-293 atom restructure — generalises the old
  * `PriorityBadge`). A tinted pill around a `caption1` label, horizontal padding 10 /
- * vertical 4. Not clickable — purely a status/category marker. Priority badges are a
- * call-site mapping: `UntangleBadge(text = level.defaultBadgeLabel(),
+ * vertical 4. Not clickable — purely a status/category marker. Importance badges
+ * (중요도 3단계 높음/중간/낮음, TEA-295) are a call-site mapping:
+ * `UntangleBadge(text = level.defaultBadgeLabel(),
  * backgroundColor = colors.priority(level).badgeBackground,
  * contentColor = colors.priority(level).badgeForeground)`.
  */
@@ -52,11 +53,13 @@ private fun UntangleBadgePreview() {
             modifier = Modifier.padding(8.dp),
         ) {
             UntangleBadge(text = "AI 제안")
-            UntangleBadge(
-                text = PriorityLevel.P1.defaultBadgeLabel(),
-                backgroundColor = UntangleTheme.colors.priority(PriorityLevel.P1).badgeBackground,
-                contentColor = UntangleTheme.colors.priority(PriorityLevel.P1).badgeForeground,
-            )
+            PriorityLevel.entries.forEach { level ->
+                UntangleBadge(
+                    text = level.defaultBadgeLabel(),
+                    backgroundColor = UntangleTheme.colors.priority(level).badgeBackground,
+                    contentColor = UntangleTheme.colors.priority(level).badgeForeground,
+                )
+            }
         }
     }
 }

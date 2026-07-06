@@ -25,14 +25,15 @@ internal data class TodoListDto(
  * A single server-shaped todo. All fields nullable + defaulted (defensive DTO);
  * the null-defense itself happens in one place, the `toEntity()` mapper
  * ([TodoSyncDtoMappers]). `@SerialName` is always explicit (snake_case ↔ camelCase
- * mapping + rename safety).
+ * mapping + rename safety). TEA-295 schema: `importance` (3-step) replaces `priority`,
+ * `estimated_minutes` is new, and there is no `done` flag (synced rows land as ACTIVE).
  */
 @Serializable
 internal data class TodoDto(
     /** Server-side identifier, e.g. `"server-1"` in the demo fixture. */
     @SerialName("id") val id: String? = null,
     @SerialName("title") val title: String? = null,
-    /** Priority bucket as an enum string ("P1".."P4") — mapped with a P4 fallback. */
-    @SerialName("priority") val priority: String? = null,
-    @SerialName("done") val done: Boolean? = null,
+    /** Importance bucket as an enum string ("HIGH"/"MEDIUM"/"LOW") — mapped with a MEDIUM fallback. */
+    @SerialName("importance") val importance: String? = null,
+    @SerialName("estimated_minutes") val estimatedMinutes: Int? = null,
 )

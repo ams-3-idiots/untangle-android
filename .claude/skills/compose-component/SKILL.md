@@ -18,7 +18,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 | **한 화면 전용** | 그 피처 `presentation/`의 **Screen 파일 내부에 `private`** — 별도 파일 금지(계약 §4-C, [TEA-246]). 파일 분리는 같은 피처의 여러 화면이 재사용할 때만 | feature-engineer |
 
 - 정본 규칙(module-dependency-contract §3): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 designsystem/core:ui로 올린다.
-- designsystem은 **도메인 타입 import 금지**(의존 0). 도메인 결합이 필요하면 `PriorityLevel`처럼 디자인 토큰 enum으로 분리하고 피처가 `PriorityLevel.entries[todo.priority.ordinal]`로 브리지한다(UntangleColors.kt 주석 참조).
+- designsystem은 **도메인 타입 import 금지**(의존 0). 도메인 결합이 필요하면 `PriorityLevel`(중요도 3단계 High/Medium/Low, TEA-295)처럼 디자인 토큰 enum으로 분리하고 피처가 `PriorityLevel.entries[importance.ordinal]`로 브리지한다(UntangleColors.kt 주석 참조).
 
 ## 2. 기존 아톰 재사용 우선 — 범용 프리미티브 10종 인벤토리 (실코드 시그니처, TEA-293 아토믹 재구조화)
 
@@ -29,7 +29,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 | `UntangleButton` | `(text, onClick, modifier, style: Solid|Outlined|Text = Solid, role: Primary|Secondary|Assistive = Primary, size: Large|Medium|Small = Large, leadingIcon: ImageVector? = null, enabled = true)` | pill 버튼 — 3축 변형. size: Large 56/button1 · Medium 48/button2 · Small 40/subtitle2. 구현 spec은 사용 조합만(Solid/Primary·Solid/Assistive[+헤어라인]·Solid/Secondary·Text/Assistive), 미사용 조합은 폴백+`TODO(디자이너 컴포넌트 시트)` |
 | `UntangleIconButton` | `(icon, onClick, modifier, contentDescription = null, style: UntangleIconButtonStyle = Neutral, size = 40.dp, enabled = true)` | 원형 아이콘 버튼. Solid(primary+white)·Deep(primaryDeep+white, send류)·Neutral(paperSunk+ink)·Plain(투명). **FAB는 별도 컴포넌트가 아니라 Solid + `dimens.fabSize` + 호출부 글로우 섀도 modifier 사례**(TodoScreen 참고) |
 | `UntangleTextField` | `(value, onValueChange, modifier, placeholder = "", textStyle = typography.body2, shape = shapes.pill, backgroundColor = colors.paperSunk, keyboardOptions, keyboardActions, singleLine = true, enabled = true)` | 완전 hoisted 단일행 입력 필드(draft 상태는 소비처 소유) |
-| `UntangleBadge` | `(text, modifier, backgroundColor = colors.primaryTint, contentColor = colors.primaryDeep, textStyle = typography.caption1)` | 정적 pill 라벨. 우선순위 배지는 피처 wrapper가 `colors.priority(level)`+`defaultBadgeLabel()`로 조합(TodoScreen 참고) |
+| `UntangleBadge` | `(text, modifier, backgroundColor = colors.primaryTint, contentColor = colors.primaryDeep, textStyle = typography.caption1)` | 정적 pill 라벨. 중요도 배지(3단계 High/Medium/Low, TEA-295)는 피처 wrapper가 `colors.priority(level)`+`defaultBadgeLabel()`(높음/중간/낮음)로 조합(TodoScreen 참고) |
 | `UntangleChip` | `(text, onClick, modifier, style: UntangleChipStyle = Primary, leadingIcon = null, iconTint = null, enabled = true)` | 선택/답변 칩. 스타일: Primary(활성: primaryTint+primaryLight)·Neutral(비활성: white+borderStrong)·Lavender·Mint·Dark |
 | `UntangleCheckbox` | `(checked, onToggle, modifier, size = dimens.checkCircle)` | 28dp 원형 토글(checkUnchecked 2dp 링 ↔ checkChecked(primary) fill + white 체크) |
 | `UntangleCard` | `(modifier, onClick?, onLongClick?, shape = shapes.card, backgroundColor = colors.white, borderColor = colors.border, leftAccentColor: Color? = null, contentPadding, content: ColumnScope.() -> Unit)` | 흰 서피스 카드(24dp·헤어라인·소프트 섀도) + 옵션 3dp 좌측 우선순위 스트라이프 |
