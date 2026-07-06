@@ -2,7 +2,6 @@ package com.untangle.core.designsystem.theme
 
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
@@ -12,8 +11,7 @@ import androidx.compose.ui.unit.dp
  * sheets at 32dp top-only, and controls/avatars/fabs fully `pill` (circle motif).
  * Read via `UntangleTheme.shapes`.
  *
- * Typed as [CornerBasedShape] so they slot directly into Material3 [Shapes] and are
- * still usable anywhere a `Shape` is expected.
+ * Typed as [CornerBasedShape] so they are usable anywhere a `Shape` is expected.
  */
 @Immutable
 data class UntangleShapes(
@@ -26,15 +24,6 @@ data class UntangleShapes(
     val sheet: CornerBasedShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
     /** Fully rounded pill (chips, tabs, fab, avatars, buttons). */
     val pill: CornerBasedShape = RoundedCornerShape(percent = 50),
-)
-
-/** Map the brand shape tokens onto the Material3 [Shapes] slots for stock M3 widgets. */
-fun UntangleShapes.toM3Shapes(): Shapes = Shapes(
-    extraSmall = sm,
-    small = md,
-    medium = card,
-    large = xl,
-    extraLarge = sheet,
 )
 
 val LocalUntangleShapes = staticCompositionLocalOf { UntangleShapes() }

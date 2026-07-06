@@ -1,7 +1,5 @@
 package com.untangle.core.designsystem.theme
 
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -10,10 +8,9 @@ import androidx.compose.ui.graphics.Color
  * Untangle's "Serene Productivity" palette (DESIGN-SPEC(TEA-293) §1): a cool-gray
  * paper surface with a periwinkle-purple primary ramp. This is a custom token set that
  * does NOT map 1:1 to Material3 slots, so it is exposed as its own [UntangleColors]
- * value via [LocalUntangleColors] and consumed through `UntangleTheme.colors`.
- *
- * A derived Material3 [ColorScheme] ([toColorScheme]) is still fed to `MaterialTheme`
- * so stock M3 components (ripples, text selection, etc.) render on-brand.
+ * value via [LocalUntangleColors] and consumed through `UntangleTheme.colors` —
+ * brand colours never route through `MaterialTheme`'s ColorScheme slots. M3-native
+ * widgets (e.g. ModalBottomSheet) must be passed explicit colours at the call site.
  *
  * All values are opaque unless a token is explicitly translucent (border / scrim).
  */
@@ -159,42 +156,6 @@ val UntangleLightColors: UntangleColors = UntangleColors(
     checkUnchecked = Color(0xFFE1E2E4),
     checkChecked = Color(0xFF6F64DB),
     doneText = Color(0xFF787584),
-)
-
-/**
- * Derive a Material3 [ColorScheme] from the brand palette so stock M3 components
- * (ripple, selection handles, [androidx.compose.material3.ModalBottomSheet], etc.)
- * render on-brand. Untangle atoms use [UntangleColors] tokens directly; this is the
- * fallback bridge for M3-native widgets.
- */
-fun UntangleColors.toColorScheme(): ColorScheme = lightColorScheme(
-    primary = primary,
-    onPrimary = white,
-    primaryContainer = primaryTint,
-    onPrimaryContainer = primaryDeep,
-    secondary = lavender,
-    onSecondary = white,
-    secondaryContainer = lavenderSurface,
-    onSecondaryContainer = lavenderInk,
-    tertiary = mint,
-    onTertiary = white,
-    tertiaryContainer = mintSurface,
-    onTertiaryContainer = mintInk,
-    background = paper,
-    onBackground = ink,
-    surface = white,
-    onSurface = ink,
-    surfaceVariant = paperSunk,
-    onSurfaceVariant = inkSoft,
-    surfaceContainerLowest = white,
-    surfaceContainerLow = paper,
-    surfaceContainer = paperSunk,
-    surfaceContainerHigh = paperEdge,
-    outline = inkSoft,
-    outlineVariant = paperEdge,
-    scrim = Color(0xFF000000),
-    error = danger,
-    onError = white,
 )
 
 /** Theme access point for the brand palette. Read via `UntangleTheme.colors`. */

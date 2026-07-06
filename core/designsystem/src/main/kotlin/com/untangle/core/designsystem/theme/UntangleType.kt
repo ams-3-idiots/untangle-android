@@ -1,6 +1,7 @@
 package com.untangle.core.designsystem.theme
 
-import androidx.compose.material3.Typography
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -41,12 +42,34 @@ private val trim = LineHeightStyle(
 )
 
 /**
- * Type scale (DESIGN-SPEC(TEA-293) §2) mapped onto Material3 slots, all in Plus Jakarta
- * Sans. The hierarchy comes from weight shifts (SemiBold 600 / Bold 700 headers vs
- * Regular/Medium body) rather than Nunito's old w800 convention.
- * Read via `UntangleTheme.typography`.
+ * Type-scale tokens (DESIGN-SPEC(TEA-293) §2). Slot names mirror Material3's
+ * `Typography` so call sites read familiarly, but this is a custom token class
+ * provided via [LocalUntangleTypography] — typography never routes through
+ * `MaterialTheme` slots. Read via `UntangleTheme.typography`.
  */
-val UntangleTypography: Typography = Typography(
+@Immutable
+data class UntangleTypography(
+    val displaySmall: TextStyle,
+    val headlineLarge: TextStyle,
+    val headlineMedium: TextStyle,
+    val headlineSmall: TextStyle,
+    val titleLarge: TextStyle,
+    val titleMedium: TextStyle,
+    val titleSmall: TextStyle,
+    val bodyLarge: TextStyle,
+    val bodyMedium: TextStyle,
+    val bodySmall: TextStyle,
+    val labelLarge: TextStyle,
+    val labelMedium: TextStyle,
+    val labelSmall: TextStyle,
+)
+
+/**
+ * The single default scale, all in Plus Jakarta Sans. The hierarchy comes from weight
+ * shifts (SemiBold 600 / Bold 700 headers vs Regular/Medium body) rather than Nunito's
+ * old w800 convention.
+ */
+val UntangleDefaultTypography: UntangleTypography = UntangleTypography(
     // 화면 헤더 ("할 일" 32)
     displaySmall = TextStyle(
         fontFamily = PlusJakartaSans, fontWeight = FontWeight.Bold,
@@ -117,3 +140,6 @@ val UntangleTypography: Typography = Typography(
         fontSize = 11.sp, lineHeight = 14.sp, lineHeightStyle = trim,
     ),
 )
+
+/** Theme access point for the type scale. Read via `UntangleTheme.typography`. */
+val LocalUntangleTypography = staticCompositionLocalOf { UntangleDefaultTypography }
