@@ -3,65 +3,115 @@ package com.untangle.feature.chat.presentation
 import com.untangle.core.common.base.BaseContract
 
 /**
- * MVI contract for the chat screen (DESIGN-SPEC §3) — State, Intent and one-shot SideEffect
- * unified in a single file. Stays `internal` (vertical slice); only
+ * MVI contract for the Chat overlay (product spec v1 §4~7) — State, Intent and one-shot
+ * SideEffect unified in a single file. Stays `internal` (vertical slice); only
  * [com.untangle.feature.chat.ChatSheet] is public.
+ *
+ * The overlay hosts the four AI modes ([ChatMode]) + the common confirmation UI. Chat is a
+ * scripted mock (no real AI, no data layer): intents only reduce [State] or ask the host to
+ * dismiss the sheet ([SideEffect.Dismiss]).
  */
 internal interface ChatContract {
 
     /**
-     * Immutable snapshot the screen renders from.
+     * Immutable snapshot the screen renders from. The visible transcript ([messages]) is
+     * **derived** from these primitives via [chatScript]; only the primitives live in the
+     * constructor so `StateFlow` re-emits on any meaningful change.
      *
-     * The visible transcript ([messages]) is **derived** from these primitive fields via
-     * [chatScript]; only the primitives live in the constructor so `StateFlow` re-emits on
-     * any meaningful change. Chat is a mock — no data layer, no persistence.
-     *
-     * @param currentFlow active scripted co-planning flow (or [ChatFlow.None] = picker).
-     * @param context the item under discussion, shown in the header context card.
-     * @param splitAnswered whether the split flow's "가장 막히는 부분" chip was chosen.
-     * @param splitAnswer the chosen split answer (rendered as a user bubble); null until answered.
-     * @param userDump text typed into the input bar to start a brain dump (mock).
+     * @param mode active AI mode (or [ChatMode.None] = the mode-chip picker).
+     * @param splitTarget Split (§5) target task title; null = show the target picker.
+     * @param fromContext Split entered via `ChatRoute.itemId` (context card mounted, picker
+     *   skipped — §5 (b)). Distinguishes the auto-mounted target from a picker choice.
+     * @param questionResolved Split clarify question answered or skipped (§5 skippable).
+     * @param splitAnswer the chosen clarify answer, rendered as a user bubble; null when skipped.
+     * @param userText the user's submitted turn (dump/sentence/situation) for BD/AD/CV; null
+     *   until submitted. Also used as the QuickAdd card title.
+     * @param thinking whether the typing indicator is shown (transient, before the result).
+     * @param resultVisible whether the result (confirmation cards / WhatNow pick) is shown.
+     * @param uncheckedCardIds confirmation cards the user unchecked (default = all checked).
+     * @param excludedCardIds confirmation cards the user 제외'd (removed from the list →
+     *   보관함 concept; distinct from unchecking — §0.4-2). Mock: no persistence.
+     * @param cvRejectedFirst WhatNow (§7) asked for "다른 제안" once (the first pick is excluded).
      */
     data class State(
-        val currentFlow: ChatFlow = ChatFlow.None,
-        val context: String = DEFAULT_CONTEXT,
-        val splitAnswered: Boolean = false,
+        val mode: ChatMode = ChatMode.None,
+        val splitTarget: String? = null,
+        val fromContext: Boolean = false,
+        val questionResolved: Boolean = false,
         val splitAnswer: String? = null,
-        val userDump: String? = null,
+        val userText: String? = null,
+        val thinking: Boolean = false,
+        val resultVisible: Boolean = false,
+        val uncheckedCardIds: Set<String> = emptySet(),
+        val excludedCardIds: Set<String> = emptySet(),
+        val cvRejectedFirst: Boolean = false,
     ) : BaseContract.State {
 
-        /** Derived scripted transcript for the current flow. */
+        /** Derived scripted transcript for the current state. */
         val messages: List<ChatMessage> get() = chatScript(this)
+
+        /** Confirmation cards still in play (not excluded), in flow order. */
+        val visibleCards: List<SuggestionCard>
+            get() = suggestionCards(mode, userText).filter { it.id !in excludedCardIds }
+
+        /** Whether a confirmation card is currently checked (default checked). */
+        fun isChecked(id: String): Boolean = id !in uncheckedCardIds && id !in excludedCardIds
+
+        /** Number of cards that will be committed by [Intent.Commit] (checked & not excluded). */
+        val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
+
+        /** Whether the pinned 담기 CTA footer should be shown (BD/SP/AD result phase). */
+        val showCommitBar: Boolean
+            get() = resultVisible && mode in setOf(ChatMode.BrainDump, ChatMode.Split, ChatMode.QuickAdd)
     }
 
     /**
-     * User inputs for the chat screen. All flows are mock scripts, so intents just reduce
-     * state ([State.currentFlow]/[State.splitAnswered]) or ask the host to dismiss the overlay.
+     * User inputs for the Chat overlay. All flows are mock scripts, so intents just reduce
+     * [State] or ask the host to dismiss the overlay.
      */
     sealed interface Intent : BaseContract.Intent {
 
-        /** Task picker (or specify's "쪼개기" button): switch to a scripted flow. */
-        data class PickTask(val flow: ChatFlow) : Intent
+        /**
+         * Sheet entered (fired once by [com.untangle.feature.chat.ChatSheet]); a non-null
+         * [itemId] means Split-with-context (§5 (b) — picker skipped, target mounted, SP
+         * auto-selected).
+         */
+        data class Enter(val itemId: String?) : Intent
 
-        /** Input-bar send (mock): from the picker this starts a brain dump; otherwise inert. */
+        /** Mode chip tapped: switch to one of the four AI flows (§0.2). */
+        data class SelectMode(val mode: ChatMode) : Intent
+
+        /** Input-bar send: starts/advances the current mode's user turn (BD/AD/CV); inert otherwise. */
         data class Send(val text: String) : Intent
 
-        /** Split flow: user picked "가장 막히는 부분" → reveal the first-step card. */
-        data class SplitAnswer(val answer: String) : Intent
+        /** Split: chose the target task from the picker (§5 (a)). */
+        data class PickSplitTarget(val title: String) : Intent
 
-        /** Split flow: "첫 단계만 시작" → apply (mock) and dismiss the overlay. */
-        data object ApplySplit : Intent
+        /** Split: answered the clarify question (§5). */
+        data class AnswerQuestion(val answer: String) : Intent
 
-        /** Any flow's primary/save button (오늘에 올리기 · 정리함에 저장 · 이대로 적용) → dismiss. */
-        data object Apply : Intent
+        /** Split: skipped the clarify question (§5 skippable). */
+        data object SkipQuestion : Intent
 
-        /** Split "더 가볍게": re-open the answer chips (clear the chosen answer). */
-        data object Soften : Intent
+        /** Confirmation: toggled a card's check (§0.4 확정 UI). */
+        data class ToggleCard(val id: String) : Intent
 
-        /** Header reset (or a flow's "수정"): return to the intro/task picker. */
+        /** Confirmation: 제외'd a card (removed from list → 보관함 concept — §0.4-2, mock). */
+        data class ExcludeCard(val id: String) : Intent
+
+        /** Confirmation: [담기 (n)] — commit checked cards (mock) and dismiss (§0.4 확정 원칙). */
+        data object Commit : Intent
+
+        /** WhatNow: 수락 the current pick (§7) → dismiss. */
+        data object AcceptPick : Intent
+
+        /** WhatNow: 다른 제안 — exclude this pick and re-suggest once (§7). */
+        data object RequestAnotherPick : Intent
+
+        /** Header reset: return to the mode-chip picker. */
         data object Reset : Intent
 
-        /** Header back: dismiss the overlay. */
+        /** Header/host close: dismiss the overlay. */
         data object Close : Intent
     }
 
@@ -72,7 +122,7 @@ internal interface ChatContract {
      */
     sealed interface SideEffect : BaseContract.SideEffect {
 
-        /** Ask the host (app-owned sheet) to dismiss the chat sheet. */
+        /** Ask the host (app-owned sheet) to dismiss the Chat overlay. */
         data object Dismiss : SideEffect
     }
 }

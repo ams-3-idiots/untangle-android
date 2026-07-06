@@ -4,9 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,9 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.unit.dp
 import androidx.metrics.performance.JankStats
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.rememberNavigator
@@ -124,7 +126,7 @@ private fun UntangleApp() {
     )
 
     navigator.state.chatOverlay?.let { chat ->
-        ModalBottomSheet(
+        UntangleBottomSheet(
             onDismissRequest = navigator::dismissChat,
             // The sheet renders in its own window, so the main-window root's
             // testTagsAsResourceId flag does not reach it — set it again on the sheet
@@ -132,6 +134,8 @@ private fun UntangleApp() {
             modifier = Modifier
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_SHEET_TEST_TAG),
+            // Full-bleed: ChatScreen owns its own header / list / input-strip padding.
+            contentPadding = PaddingValues(0.dp),
         ) {
             // Overlay page attribution: while the sheet is up, jank belongs to Chat.
             // Pushes "ChatRoute" onto the reporter's page stack; dismissing pops back
