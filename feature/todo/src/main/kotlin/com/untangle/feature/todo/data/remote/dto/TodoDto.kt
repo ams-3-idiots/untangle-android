@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.data.remote
+package com.untangle.feature.todo.data.remote.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -12,7 +12,7 @@ import kotlinx.serialization.Serializable
  * neither a missing key nor an explicit `null` can crash deserialization while the
  * server contract is fluid. Unknown keys are already ignored by the shared
  * `Json { ignoreUnknownKeys = true }` (core:network) — the nullable defaults guard the
- * *other* direction (absent/null values). Stays `internal` and never leaves `data/`.
+ * *other* direction (absent/null values). Stays `internal` and never leaves `data/remote/dto/`.
  */
 @Serializable
 internal data class TodoListDto(

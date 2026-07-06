@@ -3,7 +3,7 @@
 > 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
 
 ## 역할
-Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·관리한다. 이 모듈은 **서버와 직접 통신하지 않는다** — "무엇을 어떤 엔드포인트로 요청/조합할지"는 각 피처가 자기 `data/`에서 소유한다. 여기가 제공하는 것은 설정 완료된 `Retrofit`(공유 OkHttp 스택 + 인터셉터[Header/Auth] + `Json`) + **응답 언랩 헬퍼 `checkResponse`** + **에러 타입(`error/` 패키지)**이다. **CallAdapter는 없다**(TEA-250, AndroidArchi 방식 도입) — 피처 service는 `Response<T>`를 반환하고, 실패는 `checkResponse`가 던지는 예외로 전파된다. **네트워크 DataSource·공통 성공 래퍼·공유 DTO는 없다.**
+Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·관리한다. 이 모듈은 **서버와 직접 통신하지 않는다** — "무엇을 어떤 엔드포인트로 요청/조합할지"는 각 피처가 자기 `data/remote/`(service·dto·datasource)에서 소유한다(계약 §4·§4-D). 여기가 제공하는 것은 설정 완료된 `Retrofit`(공유 OkHttp 스택 + 인터셉터[Header/Auth] + `Json`) + **응답 언랩 헬퍼 `checkResponse`** + **에러 타입(`error/` 패키지)**이다. **CallAdapter는 없다**(TEA-250, AndroidArchi 방식 도입) — 피처 service는 `Response<T>`를 반환하고, 실패는 `checkResponse`가 던지는 예외로 전파된다. **네트워크 DataSource·공통 성공 래퍼·공유 DTO는 없다.**
 
 ## 여기 두는 것
 - `checkResponse(response)` / `checkResponse(response) { body -> ... }` (public, top-level, `ResponseUnwrapper.kt`) — Retrofit `Response<T>` 언랩 헬퍼. 2xx+body→body 반환(변환 람다 오버로드는 매핑까지), 2xx+null body→`IllegalStateException`, 비2xx→**`HttpResponseException` throw**. AndroidArchi `BaseRemoteDataSource.checkResponse` 번안(Untangle은 base 클래스 상속 문화가 없어 top-level 함수)
@@ -22,18 +22,18 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - **네트워크 DataSource / `*NetworkDataSource` 인터페이스** → 없음(폐기). 각 피처가 자기 Retrofit 서비스 인터페이스를 소유
 - **공통 성공 래퍼(공유 `data` 엔벨로프)·`.data` 언랩** → 없음. `checkResponse`는 피처 DTO를 직접 반환한다. 백엔드가 `data`로 감싸면 그 피처가 자기 DTO에 모델링
 - **공유 DTO(`Network*`)·공유 에러 enum** → 없음. DTO·`HttpErrorType` 구현 enum은 각 피처 소유
-- **DTO↔domain 매핑(ACL)·예외→도메인 에러 번역** → 소비자 피처 `data/`의 Repository 소유. 도메인 타입은 각 피처 `domain/` 소유(#23, 공유 `core:model` 없음)
-- baseUrl/엔드포인트 오케스트레이션 → 피처 `data/`
+- **DTO↔domain 매핑(ACL)** → 소비자 피처 `data/remote/`(dto 매퍼)·**예외→도메인 에러 번역** → 피처 `data/repository/`의 Repository 구현(`runCatching` 단일 지점). 도메인 타입은 각 피처 `domain/model` 소유(#23, 공유 `core:model` 없음)
+- baseUrl/엔드포인트 오케스트레이션 → 피처 `data/remote/`
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존 가능: `core:common`. 라이브러리: retrofit-core, retrofit-kotlinx-serialization, okhttp-bom/core, logging-interceptor, kotlinx-serialization-json
 - 금지: `core:database`/`datastore`/`ui`/`navigation`/`analytics`, 모든 `feature:*`·`app` (core↛상위)
-- **피처는 core:network를 직접 의존** — 자기 `data/`에서 주입된 `Retrofit`으로 `retrofit.create(FeatureApi::class.java)` 해 서비스를 만들고 호출. 실제 사용 시 그 피처 build에 `projects.core.network` + 자기 `retrofit`(서비스 선언용)을 추가. 현재 소비자 없음(retrofit은 `implementation` 유지, NIA style)
+- **피처는 core:network를 직접 의존** — 자기 `data/di`의 `ServiceModule`이 주입된 `Retrofit`으로 `retrofit.create(FeatureApi::class.java)` 해 서비스를 만들고, `data/remote/datasource`의 RemoteDataSource가 호출·`checkResponse` 언랩. 실제 사용 시 그 피처 build에 `projects.core.network` + 자기 `retrofit`(서비스 선언용)을 추가. (retrofit은 `implementation` 유지, NIA style)
 
 ## Mock 전송 요소 — debug 전용 가짜 서버 [TEA-256]
 실 서버가 없는 동안 TEA-250 파이프라인(피처 service `Response<Dto>` → `checkResponse` → `runCatching` 번역)을 실제로 돌려보기 위한 **개발용 교보재**다. **제품 계약이 아니다** — 백엔드 확정 시 fixture만 지우면 되고 피처 service/DTO/Repository는 불변.
 
-- **등록(피처 몫):** 피처 `di/` 모듈에서 `@Provides @IntoSet fun f(): MockFixture = MockFixture(path = "/todos", bodyJson = """...""")` (여러 개면 `@ElementsIntoSet`도 가능). import: `com.untangle.core.network.mock.MockFixture`. **피처 `src/debug` 소스셋 권장**(release에 fixture 데이터도 안 남음; main에 둬도 동작상 안전 — release엔 소비자 `MockInterceptor`가 없어 inert data)
+- **등록(피처 몫):** 피처 `data/di` 모듈에서 `@Provides @IntoSet fun f(): MockFixture = MockFixture(path = "/todos", bodyJson = """...""")` (여러 개면 `@ElementsIntoSet`도 가능). import: `com.untangle.core.network.mock.MockFixture`. **피처 `data/di`의 `src/debug` 소스셋 권장**(release에 fixture 데이터도 안 남음; main에 둬도 동작상 안전 — release엔 소비자 `MockInterceptor`가 없어 inert data)
 - **매칭:** method(대소문자 무시, 기본 `"GET"`) + URL encoded path(**쿼리 제외**, 선행 `/` 포함 — `@GET("todos")` → `"/todos"`). 동일 (method, path) 중복 등록 금지(multibinding 순서 비보장). `statusCode = 4xx/5xx` fixture로 에러 경로(`HttpResponseException` → 피처 도메인 에러 번역) 리허설 가능, `delayMillis`로 지연/로딩 상태 시뮬레이션
 - **미매칭 = 실서버 시도:** `chain.proceed`로 실 네트워크로 나간다 — baseUrl이 placeholder(`https://example.com/`)라 실패하므로, mock-only 단계에선 데모가 두드리는 모든 엔드포인트에 fixture가 필요하다
 - **체인 위치:** Header → Auth → logging → **Mock(최내곽)**. Header/Auth 뒤라 mock도 실서버와 동일한 최종 장식된 요청을 받고, logging **안쪽**이라 `HttpLoggingInterceptor`가 mock 교환도 실제처럼 찍는다(mock이 logging 바깥이면 매칭 시 short-circuit 되어 로그가 아예 안 남는다). 근거 KDoc: `NetworkModule.providesOkHttpCallFactory`·`MockInterceptor`
@@ -45,7 +45,7 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - `Json { ignoreUnknownKeys = true }`, `asConverterFactory("application/json".toMediaType())`
 - `Retrofit`은 `dagger.Lazy<Call.Factory>`로 지연 빌드(`.callFactory { lazy.get().newCall(it) }`) → OkHttp가 첫 요청에서만 생성(메인스레드 초기화 회피)
 - `HttpLoggingInterceptor` level은 `BuildConfig.DEBUG` 게이트(BODY/NONE) — 그래서 `buildConfig = true`
-- 피처 서비스 예시: `@GET("todos") suspend fun getTodos(): Response<List<TodoDto>>` → data 레이어에서 `checkResponse(service.getTodos())`로 언랩(실패 시 throw, `runCatching`으로 `HttpResponseException`/`IOException`/기타 구분)
+- 피처 서비스 예시: `@GET("todos") suspend fun getTodos(): Response<List<TodoDto>>` → `data/remote/datasource`의 RemoteDataSource가 `checkResponse(service.getTodos())`로 언랩(실패 시 throw, 그대로 전파) → `data/repository/`의 `runCatching`이 `HttpResponseException`/`IOException`/기타를 구분·번역(단일 지점)
 
 ## 현재 구현 상태 (스캐폴딩 — 백엔드 계약 미확정)
 - baseUrl은 `https://example.com/` placeholder → 계약 확정 시 `BuildConfig.BACKEND_URL`(local.properties)로 교체 예정
@@ -54,5 +54,5 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - 소비자 피처 없음 → 이 모듈은 element만 노출하고 빌드만 보장
 
 ## 관련 모듈
-- `feature:*` `data/` — **소비자.** 주입된 `Retrofit`으로 자기 서비스(`Response<FeatureDto>` 반환)·DTO·매퍼(DTO→domain)를 소유하고, `checkResponse`로 언랩 + `runCatching`으로 예외(HttpResponseException/IOException/기타)를 피처 도메인 에러로 번역. core:database DAO(local)·core:datastore(prefs)와 조합
+- `feature:*` `data/remote/`·`data/repository/` — **소비자.** `data/remote/`가 주입된 `Retrofit`으로 자기 서비스(`Response<FeatureDto>` 반환)·DTO·매퍼(DTO→domain)·RemoteDataSource(`checkResponse` 언랩)를 소유하고, `data/repository/`가 `runCatching`으로 예외(HttpResponseException/IOException/기타)를 피처 도메인 에러로 번역(단일 지점) + core:database DAO(local)·core:datastore(prefs)와 조합
 - **`:sync` (예정, 별도 PR)** — 교차/공통 sync API를 소유할 모듈. 배선: `app → :sync → core:network + core:database`. sync API는 `:sync`에 격리, Room=SSOT(피처는 Room을 관찰). 이 모듈은 그 전송 element를 그대로 제공

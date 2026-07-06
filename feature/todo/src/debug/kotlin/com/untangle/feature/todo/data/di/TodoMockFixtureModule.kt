@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.di
+package com.untangle.feature.todo.data.di
 
 import com.untangle.core.network.mock.MockFixture
 import dagger.Module
