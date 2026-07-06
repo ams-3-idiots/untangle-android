@@ -5,7 +5,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 
 # Compose Component — Composable 추가 규약
 
-새 Composable 하나를 만들기 전에 이 규약을 통과시켜라. 골든 예제: 아톰은 `core/designsystem/src/main/kotlin/com/untangle/core/designsystem/component/`의 9종, 화면 컴포저블은 `feature/todo/.../presentation/TodoScreen.kt`.
+새 Composable 하나를 만들기 전에 이 규약을 통과시켜라. 골든 예제: 아톰은 `core/designsystem/src/main/kotlin/com/untangle/core/designsystem/component/`의 12종, 화면 컴포저블은 `feature/todo/.../presentation/TodoScreen.kt`.
 
 ## 1. 배치 결정 (먼저 답하라: 누가 쓰는가?)
 
@@ -18,35 +18,38 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 - 정본 규칙(module-dependency-contract §3): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 designsystem/core:ui로 올린다.
 - designsystem은 **도메인 타입 import 금지**(의존 0). 도메인 결합이 필요하면 `PriorityLevel`처럼 디자인 토큰 enum으로 분리하고 피처가 `PriorityLevel.entries[todo.priority.ordinal]`로 브리지한다(UntangleColors.kt 주석 참조).
 
-## 2. 기존 아톰 재사용 우선 — 9종 인벤토리 (실코드 시그니처)
+## 2. 기존 아톰 재사용 우선 — 12종 인벤토리 (실코드 시그니처, TEA-293 "Serene Productivity" 스펙)
 
 새로 만들기 전에 이 표에서 조합 가능한지 먼저 확인하라:
 
 | 아톰 | 핵심 시그니처 | 용도 |
 |---|---|---|
-| `UntanglePillButton` | `(text, onClick, modifier, style: UntanglePillButtonStyle = Sage, leadingIcon: ImageVector? = null, enabled = true)` | pill CTA. 스타일: Sage·Lavender·Sky·Neutral·Dark |
-| `UntangleFab` | `(onClick, modifier, icon = Icons.Filled.AutoAwesome, contentDescription = "AI 코플래너 열기")` | 60dp sage 원형 FAB + 글로우 섀도 |
-| `UntangleChip` | `(text, onClick, modifier, style: UntangleChipStyle = Sage, leadingIcon = null, iconTint = null, enabled = true)` | 선택/답변 칩. 스타일: Sage·Lavender·Sky·Dark |
-| `UntangleInputBar` | `(onSend: (String) -> Unit, modifier, placeholder = "", enabled = true)` | 채팅 입력바. draft 텍스트는 내부 `rememberSaveable` 소유(전송 시 trim+clear) |
-| `UntangleCard` | `(modifier, onClick?, onLongClick?, shape = shapes.card, backgroundColor = colors.white, borderColor = colors.border, leftAccentColor: Color? = null, contentPadding, content: ColumnScope.() -> Unit)` | 흰 서피스 카드(16dp·헤어라인·소프트 섀도) + 옵션 3dp 좌측 우선순위 스트라이프 |
+| `UntanglePillButton` | `(text, onClick, modifier, style: UntanglePillButtonStyle = Primary, leadingIcon: ImageVector? = null, enabled = true)` | pill CTA. 스타일: Primary·Lavender·Mint·Neutral·Dark |
+| `UntangleFab` | `(onClick, modifier, icon = Icons.Filled.AutoAwesome, contentDescription = "AI 코플래너 열기")` | 64dp primary 원형 FAB + 퍼플 글로우 섀도 |
+| `UntangleChip` | `(text, onClick, modifier, style: UntangleChipStyle = Primary, leadingIcon = null, iconTint = null, enabled = true)` | 선택/답변 칩. 스타일: Primary(활성: primaryTint+primaryLight)·Neutral(비활성: white+borderStrong)·Lavender·Mint·Dark |
+| `UntangleInputBar` | `(onSend: (String) -> Unit, modifier, placeholder = "", onLeadingClick: (() -> Unit)? = null, enabled = true)` | 채팅 입력바(paperSunk pill 필드 + 좌 Neutral 원형 버튼 + 우 primaryDeep send 48). draft 텍스트는 내부 `rememberSaveable` 소유(전송 시 trim+clear) |
+| `UntangleCard` | `(modifier, onClick?, onLongClick?, shape = shapes.card, backgroundColor = colors.white, borderColor = colors.border, leftAccentColor: Color? = null, contentPadding, content: ColumnScope.() -> Unit)` | 흰 서피스 카드(24dp·헤어라인·소프트 섀도) + 옵션 3dp 좌측 우선순위 스트라이프 |
 | `PriorityBadge` | `(priority: PriorityLevel, modifier, label = priority.defaultBadgeLabel())` | 우선순위 섹션 pill 라벨(P1~P4 마이크로카피 기본) |
-| `CheckCircle` | `(checked, onToggle, modifier, size = dimens.checkCircle)` | 20dp 토글 체크 서클(hollow↔sage filled) |
-| `UntangleBottomSheet` | `(onDismissRequest, modifier, sheetState = rememberModalBottomSheetState(), content: ColumnScope.() -> Unit)` | 테마드 ModalBottomSheet(24dp 상단 코너·38x4 핸들·warm 스크림). 호출부에 `@OptIn(ExperimentalMaterial3Api::class)` 필요 |
+| `CheckCircle` | `(checked, onToggle, modifier, size = dimens.checkCircle)` | 28dp 토글 체크 서클(checkUnchecked 2dp 링 ↔ checkChecked(primary) fill + white 체크) |
+| `UntangleBottomSheet` | `(onDismissRequest, modifier, sheetState = rememberModalBottomSheetState(), content: ColumnScope.() -> Unit)` | 테마드 ModalBottomSheet(32dp 상단 코너·48×6 핸들·**명시 `containerColor`/`scrimColor` 전달** — bare MaterialTheme이라 필수). 호출부에 `@OptIn(ExperimentalMaterial3Api::class)` 필요 |
+| `UntangleProgressBar` | `(progress: Float, modifier, trackColor = colors.paperSunk, fillColor = colors.primary)` | 6dp(`dimens.progressTrack`) 리니어 프로그레스, pill 라운드, 0f..1f coerce |
+| `UntangleIconCircle` | `(modifier, backgroundColor = colors.lavenderSurface, contentColor = colors.lavender, size = dimens.iconTile, content)` | 48dp 틴트 원형 아이콘 배경("soft spot" — lavender/peach/mint 계열 틴트) |
+| `UntangleCircleIconButton` | `(icon, onClick, modifier, contentDescription = null, style: UntangleCircleIconButtonStyle = Neutral, size = 40.dp, enabled = true)` | 원형 아이콘 버튼. 스타일: Neutral(paperSunk+ink)·Primary(primaryDeep+white, send류) |
 | `pressScale` / `pressScaleClickable` | `Modifier.pressScale(pressedScale = 0.95f, enabled, onClick?, onLongClick?)` · `Modifier.pressScaleClickable(onClick, pressedScale = 0.95f, enabled = true, role = Role.Button)` | press-shrink 모션. 컨트롤 0.95(`PRESS_SCALE_CONTROL`)·카드 0.98(`PRESS_SCALE_CARD`). **ripple 대신 이걸 쓴다**(pressScaleClickable이 indication=null로 억제) |
 
 ## 3. 토큰 하드 규칙 (실코드 접근 표현 — 이대로만)
 
-테마는 `UntangleTheme(content)` 함수 + 동명 object 접근자다(M3 래핑 + CompositionLocal, `theme/UntangleTheme.kt`). **light-only** — 다크 분기를 만들지 마라.
+테마는 `UntangleTheme(content)` 함수 + 동명 object 접근자다(**bare MaterialTheme + 전 토큰 CompositionLocal 직행**, BBANGZIP 패턴 — `theme/UntangleTheme.kt`). **light-only** — 다크 분기를 만들지 마라.
 
-- **색**: `UntangleTheme.colors.<슬롯>` (예: `.sage`, `.paper`, `.ink`, `.border`, `.priority(level).leftBorder`). `LocalUntangleColors` 기반 커스텀 팔레트다. **raw `Color(0xFF...)` 절대 금지.** `MaterialTheme.colorScheme.*`도 금지 — 그건 stock M3 위젯용 fallback 브리지(`toColorScheme()`)일 뿐, 우리 컴포넌트는 `UntangleTheme.colors` 직통이다.
-- **타이포**: `UntangleTheme.typography.<M3슬롯>` (Nunito 매핑: `labelLarge`=버튼 14 w700, `titleSmall`=카드 타이틀 15, `bodyMedium`=본문 14 등 — `UntangleType.kt` 슬롯 주석이 정본). 새 `TextStyle`/raw `.sp` 창작 금지. 슬롯 `.copy(fontSize = ...)` 인라인 오버라이드는 디자인 스펙이 명시한 예외에서만(예: TodoScreen 헤더 25sp — UntangleType.kt 주석에 예고된 케이스).
+- **색**: `UntangleTheme.colors.<슬롯>` (예: `.primary`, `.paper`, `.ink`, `.border`, `.priority(level).leftBorder`). `LocalUntangleColors` 기반 커스텀 팔레트다. **raw `Color(0xFF...)` 절대 금지.** `MaterialTheme.colorScheme.*`도 금지 — MaterialTheme은 bare(스톡 기본값)라 브랜드값이 없다. M3-native 위젯을 쓰면 호출부에서 명시 색을 전달하라(`UntangleBottomSheet`의 `containerColor`/`scrimColor` 참고).
+- **타이포**: `UntangleTheme.typography.<슬롯>` — M3 슬롯명을 미러한 커스텀 `UntangleTypography`다(`LocalUntangleTypography`, Plus Jakarta Sans 매핑: `labelLarge`=칩/버튼 14 w600, `titleSmall`=강조 본문 15, `bodyMedium`=본문 15 w400, `headlineMedium`=카드 타이틀 20, `displaySmall`=화면 헤더 32 등 — `UntangleType.kt` 슬롯 주석이 정본). 새 `TextStyle`/raw `.sp` 창작 금지. 슬롯 `.copy(...)` 인라인 오버라이드는 디자인 스펙이 명시한 예외에서만.
 - **쉐이프**: `UntangleTheme.shapes.<sm|md|lg|card|xl|sheet|pill>`. raw `RoundedCornerShape(n.dp)` 금지. 완전 원형(FAB·send 버튼·CheckCircle)만 `CircleShape` 관례 허용.
-- **간격/크기**: `UntangleTheme.dimens.<슬롯>` 우선 — `space1~7`(4dp 그리드)·`gutter`(20)·`hairline`·`accentStripe`·엘리베이션(`cardElevation`·`popElevation`·`fabElevation`·`sheetElevation`)·크기(`checkCircle`·`fabSize`·`sendButton`·`iconTile`·`avatar`·`handleWidth/Height`). 대응 슬롯이 없는 1회성 미세 패딩만 리터럴 `.dp` 허용(골든 예제 관례) — 같은 값이 반복되면 dimens 슬롯 승격 후보다.
+- **간격/크기**: `UntangleTheme.dimens.<슬롯>` 우선 — `space1~8`(4dp 그리드, space8=32 섹션 리듬)·`gutter`(20)·`hairline`·`accentStripe`·엘리베이션(`cardElevation`·`popElevation`·`fabElevation`·`sheetElevation`)·크기(`checkCircle 28`·`fabSize 64`·`sendButton 48`·`iconTile 48`·`avatar`·`handleWidth/Height 48×6`·`progressTrack 6`). 대응 슬롯이 없는 1회성 미세 패딩만 리터럴 `.dp` 허용(골든 예제 관례) — 같은 값이 반복되면 dimens 슬롯 승격 후보다.
 - **필요한 토큰 슬롯이 없으면 STOP.** 값을 하드코딩해 때우지 말고 `design-token-sync`를 먼저 실행해 토큰을 확장(슬롯 구조 변경은 사용자 확인)한 뒤 복귀하라.
 
 ## 4. 구조 규약
 
-- **파라미터 순서**(아톰 9종 전부 이 순서): ①필수 콘텐츠/상태(`text`·`checked`·`priority`) → ②필수 콜백(`onClick`·`onToggle`·`onSend`·`onDismissRequest`) → ③`modifier: Modifier = Modifier` → ④기본값 있는 선택 파라미터(`style`·`leadingIcon`·색/쉐이프 오버라이드) → ⑤`enabled: Boolean = true` → ⑥trailing `content` 슬롯 람다(`ColumnScope.() -> Unit`).
+- **파라미터 순서**(아톰 12종 전부 이 순서): ①필수 콘텐츠/상태(`text`·`checked`·`priority`) → ②필수 콜백(`onClick`·`onToggle`·`onSend`·`onDismissRequest`) → ③`modifier: Modifier = Modifier` → ④기본값 있는 선택 파라미터(`style`·`leadingIcon`·색/쉐이프 오버라이드) → ⑤`enabled: Boolean = true` → ⑥trailing `content` 슬롯 람다(`ColumnScope.() -> Unit`).
 - **stateless 기본 + hoisting**: 상태는 파라미터로 받고 이벤트는 `on...` 콜백으로 올린다. 예외는 순수 UI-로컬 상태뿐(UntangleInputBar의 draft처럼 — 도메인 상태는 절대 내부 소유 금지).
 - **variant는 enum + private spec 함수**: `UntanglePillButtonStyle` → `private fun ...spec(c: UntangleColors)` 패턴(UntanglePillButton.kt·UntangleChip.kt). Boolean 플래그 증식 금지.
 - **KDoc**: 아톰에는 DESIGN-SPEC § 참조 + 파라미터 의도를 한 문단으로(기존 아톰 톤 유지).
