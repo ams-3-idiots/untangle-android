@@ -1,34 +1,36 @@
 package com.untangle.core.designsystem.theme
 
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Untangle's warm-paper palette (DESIGN-SPEC §1). This is a custom token set that
- * does NOT map 1:1 to Material3 slots, so it is exposed as its own [UntangleColors]
- * value via [LocalUntangleColors] and consumed through `UntangleTheme.colors`.
+ * Untangle's semantic colour slots — the public layer of the 2-tier token system
+ * whose source of truth is the "[Design] UX-UI" Figma design system
+ * (raw scales in [UntanglePalette] → semantic slots here, TEA-293 designer re-sync).
+ * Slot names are stable; only their palette mappings change on designer syncs, so
+ * consumers never churn. This is a custom token set that does NOT map 1:1 to
+ * Material3 slots: it is exposed as its own [UntangleColors] value via
+ * [LocalUntangleColors] and consumed through `UntangleTheme.colors` — brand colours
+ * never route through `MaterialTheme`'s ColorScheme slots. M3-native widgets
+ * (e.g. ModalBottomSheet) must be passed explicit colours at the call site.
  *
- * A derived Material3 [ColorScheme] ([toColorScheme]) is still fed to `MaterialTheme`
- * so stock M3 components (ripples, text selection, etc.) render on-brand.
- *
- * All values are opaque unless a token is explicitly translucent (borders / sky surface).
+ * All values are opaque unless a token is explicitly translucent (border / scrim).
  */
 @Immutable
 data class UntangleColors(
-    // Neutrals / paper
+    // Neutrals / paper (cool gray)
     val paper: Color,
     val paperSunk: Color,
     val paperEdge: Color,
     val ink: Color,
     val inkSoft: Color,
     val white: Color,
-    // Brand
-    val sage: Color,
-    val sageTint: Color,
-    val sageDeep: Color,
+    // Brand (periwinkle purple ramp)
+    val primary: Color,
+    val primaryDeep: Color,
+    val primaryLight: Color,
+    val primaryTint: Color,
     // Secondary
     val lavender: Color,
     val lavenderSurface: Color,
@@ -37,10 +39,10 @@ data class UntangleColors(
     val peach: Color,
     val peachTint: Color,
     val peachInk: Color,
-    // 4th category
-    val sky: Color,
-    val skySurface: Color,
-    val skyInk: Color,
+    // 4th category (green icon circles)
+    val mint: Color,
+    val mintSurface: Color,
+    val mintInk: Color,
     // Emphasis / dark
     val noteYellow: Color,
     val slab1: Color,
@@ -78,7 +80,7 @@ data class UntangleColors(
  */
 enum class PriorityLevel { P1, P2, P3, P4 }
 
-/** Left-border / badge colours for one priority section (DESIGN-SPEC §1). */
+/** Left-border / badge colours for one priority section (DESIGN-SPEC(TEA-293) §1). */
 @Immutable
 data class PriorityColors(
     val leftBorder: Color,
@@ -94,92 +96,173 @@ fun PriorityLevel.defaultBadgeLabel(): String = when (this) {
     PriorityLevel.P4 -> "언젠가 · 가벼움"
 }
 
-/** The single light palette. Untangle is intentionally light-only (warm paper). */
-val UntangleLightColors: UntangleColors = UntangleColors(
-    paper = Color(0xFFF7F4EF),
-    paperSunk = Color(0xFFF0EBE3),
-    paperEdge = Color(0xFFE8E4DD),
-    ink = Color(0xFF2D2A26),
-    inkSoft = Color(0xFF968C84),
-    white = Color(0xFFFFFFFF),
-    sage = Color(0xFF68A084),
-    sageTint = Color(0xFFE1ECE6),
-    sageDeep = Color(0xFF4F8169),
-    lavender = Color(0xFF9B8DC4),
-    lavenderSurface = Color(0xFFEDE8F5),
-    lavenderInk = Color(0xFF5B4E89),
-    peach = Color(0xFFF4A87B),
-    peachTint = Color(0xFFFBE7DA),
-    peachInk = Color(0xFF6B3412),
-    sky = Color(0xFF8AB4C8),
-    skySurface = Color(0x338AB4C8), // rgba(138,180,200,0.20)
-    skyInk = Color(0xFF3E6E82),
-    noteYellow = Color(0xFFFAE84B),
-    slab1 = Color(0xFF1A1A1A),
-    slab2 = Color(0xFF2D2D2D),
-    danger = Color(0xFFD4183D),
-    border = Color(0x1F786E64), // rgba(120,110,100,0.12)
-    borderStrong = Color(0x38786E64), // rgba(120,110,100,0.22)
-    scrim = Color(0x4D000000), // rgba(0,0,0,0.30)
-    priorityP1 = PriorityColors(
-        leftBorder = Color(0xFFD9634A),
-        badgeBackground = Color(0xFFFBE3DC),
-        badgeForeground = Color(0xFFC2503A),
-    ),
-    priorityP2 = PriorityColors(
-        leftBorder = Color(0xFFE2924F),
-        badgeBackground = Color(0xFFFBEFE6),
-        badgeForeground = Color(0xFFC77A45),
-    ),
-    priorityP3 = PriorityColors(
-        leftBorder = Color(0xFF8AB4C8),
-        badgeBackground = Color(0x388AB4C8), // rgba(138,180,200,0.22)
-        badgeForeground = Color(0xFF3E6E82),
-    ),
-    priorityP4 = PriorityColors(
-        leftBorder = Color(0xFFC7BEB3),
-        badgeBackground = Color(0xFFF0EBE3),
-        badgeForeground = Color(0xFF968C84),
-    ),
-    checkUnchecked = Color(0xFFC7BEB3),
-    checkChecked = Color(0xFF68A084),
-    doneText = Color(0xFFA89F94),
-)
+/**
+ * Designer primitive colour scales — the raw layer of Untangle's 2-tier token system
+ * (Palette → semantic [UntangleColors] slots).
+ *
+ * Source of truth: "[Design] UX-UI" Figma file `a7p9FjlvcQ9rLmElx7ovBv`,
+ * page "Design System (🔺07/06)" — values taken from the Figma **variable definitions**
+ * (get_variable_defs), not eyeballed from mockups. Do not edit values here without a
+ * designer sync; semantic re-mappings happen in [UntangleLightColors] instead.
+ *
+ * `private` on purpose: features (and even other designsystem files) must never pick
+ * raw scale steps directly — the semantic slots on [UntangleColors] are the only
+ * public colour surface, and [UntangleLightColors] below is the palette's sole
+ * consumer. Every scale is declared in full (Cyan included) even where no semantic
+ * slot consumes it yet, so this object stays a faithful mirror of the designer palette.
+ */
+private object UntanglePalette {
+    // Common
+    val Common0 = Color(0xFFFFFFFF)
+    val Common100 = Color(0xFF121212)
+
+    // Gray
+    val Gray50 = Color(0xFFF9F9FB)
+    val Gray100 = Color(0xFFF1F1F5)
+    val Gray200 = Color(0xFFE4E4E9)
+    val Gray300 = Color(0xFFD0D0DA)
+    val Gray400 = Color(0xFFB2B2C0)
+    val Gray500 = Color(0xFF8C8CA0)
+    val Gray600 = Color(0xFF6A6A7D)
+    val Gray700 = Color(0xFF4C4C5A)
+    val Gray800 = Color(0xFF313140)
+    val Gray900 = Color(0xFF1A1A24)
+
+    // Violet (brand)
+    val Violet50 = Color(0xFFF4F2FF)
+    val Violet100 = Color(0xFFEAE4FF)
+    val Violet200 = Color(0xFFD5C9FF)
+    val Violet300 = Color(0xFFB9A6FE)
+    val Violet400 = Color(0xFF9D80FC)
+    val Violet500 = Color(0xFF7C5CFC)
+    val Violet600 = Color(0xFF6A45E7)
+    val Violet700 = Color(0xFF5734C4)
+    val Violet800 = Color(0xFF452799)
+    val Violet900 = Color(0xFF301A6B)
+
+    // Cyan (no semantic consumer yet — kept for palette fidelity)
+    val Cyan50 = Color(0xFFE9FBFE)
+    val Cyan100 = Color(0xFFC8F4FB)
+    val Cyan200 = Color(0xFF93E7F5)
+    val Cyan300 = Color(0xFF57D6EC)
+    val Cyan400 = Color(0xFF2BC6E3)
+    val Cyan500 = Color(0xFF15BAD8)
+    val Cyan600 = Color(0xFF0B97B4)
+    val Cyan700 = Color(0xFF0C7789)
+    val Cyan800 = Color(0xFF0B6270)
+    val Cyan900 = Color(0xFF084B56)
+
+    // Red
+    val Red50 = Color(0xFFF8EBEB)
+    val Red100 = Color(0xFFEFD5D6)
+    val Red200 = Color(0xFFE5B4B4)
+    val Red300 = Color(0xFFD68E8E)
+    val Red400 = Color(0xFFCE7272)
+    val Red500 = Color(0xFFC75D5D)
+    val Red600 = Color(0xFFAC4B4C)
+    val Red700 = Color(0xFF8C393B)
+    val Red800 = Color(0xFF6A2C2D)
+    val Red900 = Color(0xFF481F20)
+
+    // Yellow
+    val Yellow50 = Color(0xFFF8EFDF)
+    val Yellow100 = Color(0xFFF0DFC0)
+    val Yellow200 = Color(0xFFE3C994)
+    val Yellow300 = Color(0xFFD6AE65)
+    val Yellow400 = Color(0xFFCB9B50)
+    val Yellow500 = Color(0xFFBE8A42)
+    val Yellow600 = Color(0xFFA2762E)
+    val Yellow700 = Color(0xFF7C591F)
+    val Yellow800 = Color(0xFF5C4318)
+    val Yellow900 = Color(0xFF3E2D10)
+
+    // Green
+    val Green50 = Color(0xFFE9F0EE)
+    val Green100 = Color(0xFFD4E2DE)
+    val Green200 = Color(0xFFB5CCC5)
+    val Green300 = Color(0xFF94B3AA)
+    val Green400 = Color(0xFF7EA298)
+    val Green500 = Color(0xFF6F958B)
+    val Green600 = Color(0xFF587A71)
+    val Green700 = Color(0xFF3E5A53)
+    val Green800 = Color(0xFF2F443E)
+    val Green900 = Color(0xFF1F302B)
+}
 
 /**
- * Derive a Material3 [ColorScheme] from the brand palette so stock M3 components
- * (ripple, selection handles, [androidx.compose.material3.ModalBottomSheet], etc.)
- * render on-brand. Untangle atoms use [UntangleColors] tokens directly; this is the
- * fallback bridge for M3-native widgets.
+ * The single light palette. Untangle is intentionally light-only.
+ *
+ * Every value references [UntanglePalette] (no literal hex — the palette is the single
+ * source of designer values); this initializer is the semantic-mapping table agreed in
+ * the TEA-293 designer re-sync contract (§2). Translucent slots (border / scrim) are
+ * alpha-composited from palette colours and carry an rgba comment by convention.
  */
-fun UntangleColors.toColorScheme(): ColorScheme = lightColorScheme(
-    primary = sage,
-    onPrimary = white,
-    primaryContainer = sageTint,
-    onPrimaryContainer = sageDeep,
-    secondary = lavender,
-    onSecondary = white,
-    secondaryContainer = lavenderSurface,
-    onSecondaryContainer = lavenderInk,
-    tertiary = sky,
-    onTertiary = white,
-    tertiaryContainer = skySurface,
-    onTertiaryContainer = skyInk,
-    background = paper,
-    onBackground = ink,
-    surface = white,
-    onSurface = ink,
-    surfaceVariant = paperSunk,
-    onSurfaceVariant = inkSoft,
-    surfaceContainerLowest = white,
-    surfaceContainerLow = paper,
-    surfaceContainer = paperSunk,
-    surfaceContainerHigh = paperEdge,
-    outline = inkSoft,
-    outlineVariant = paperEdge,
-    scrim = Color(0xFF000000),
-    error = danger,
-    onError = white,
+val UntangleLightColors: UntangleColors = UntangleColors(
+    // background / surface
+    paper = UntanglePalette.Gray50,
+    // surface-container-low: 입력바·원형 버튼·액션 필 배경
+    paperSunk = UntanglePalette.Gray100,
+    // surface-variant: 체크 서클 테두리
+    paperEdge = UntanglePalette.Gray200,
+    // on-surface
+    ink = UntanglePalette.Gray900,
+    // 보조 텍스트 (섹션 헤더·완료 텍스트·카운터)
+    inkSoft = UntanglePalette.Gray500,
+    white = UntanglePalette.Common0,
+    // 지배 액션색: FAB·체크 완료·프로그레스 fill·헤더 + 버튼
+    primary = UntanglePalette.Violet500,
+    // send 버튼
+    primaryDeep = UntanglePalette.Violet700,
+    // 액티브 칩 텍스트·매직 버튼 텍스트
+    primaryLight = UntanglePalette.Violet400,
+    // 액티브 칩/매직 버튼 배경
+    primaryTint = UntanglePalette.Violet100,
+    // 퍼플 아이콘 서클 아이콘색 (주: primaryLight와 동일값이나 역할 분리 유지)
+    lavender = UntanglePalette.Violet400,
+    lavenderSurface = UntanglePalette.Violet50,
+    lavenderInk = UntanglePalette.Violet700,
+    // 디자이너 팔레트에 오렌지 스케일 없음 → Yellow 계열로 대체 (디자이너 확인 항목)
+    peach = UntanglePalette.Yellow500,
+    peachTint = UntanglePalette.Yellow50,
+    peachInk = UntanglePalette.Yellow700,
+    mint = UntanglePalette.Green500,
+    mintSurface = UntanglePalette.Green50,
+    mintInk = UntanglePalette.Green700,
+    // 용도 미정 — 스케일 내 근사값
+    noteYellow = UntanglePalette.Yellow300,
+    slab1 = UntanglePalette.Common100,
+    slab2 = UntanglePalette.Gray800,
+    // 구 #BA1A1A(선명) → 뮤트 톤 (디자이너 확인 항목)
+    danger = UntanglePalette.Red500,
+    // Gray300 30% — 액션 칩 헤어라인
+    border = UntanglePalette.Gray300.copy(alpha = 0.3f), // rgba(208,208,218,0.30)
+    // 비활성 칩 테두리·서브태스크 입력 테두리·드래그 핸들
+    borderStrong = UntanglePalette.Gray300,
+    // Common100 30% — 바텀시트 오버레이
+    scrim = UntanglePalette.Common100.copy(alpha = 0.3f), // rgba(18,18,18,0.30)
+    priorityP1 = PriorityColors(
+        leftBorder = UntanglePalette.Red500,
+        badgeBackground = UntanglePalette.Red50,
+        badgeForeground = UntanglePalette.Red600,
+    ),
+    priorityP2 = PriorityColors(
+        leftBorder = UntanglePalette.Yellow500,
+        badgeBackground = UntanglePalette.Yellow50,
+        badgeForeground = UntanglePalette.Yellow700,
+    ),
+    priorityP3 = PriorityColors(
+        leftBorder = UntanglePalette.Violet400,
+        badgeBackground = UntanglePalette.Violet100,
+        badgeForeground = UntanglePalette.Violet700,
+    ),
+    priorityP4 = PriorityColors(
+        leftBorder = UntanglePalette.Gray400,
+        badgeBackground = UntanglePalette.Gray100,
+        badgeForeground = UntanglePalette.Gray600,
+    ),
+    checkUnchecked = UntanglePalette.Gray200,
+    checkChecked = UntanglePalette.Violet500,
+    doneText = UntanglePalette.Gray500,
 )
 
 /** Theme access point for the brand palette. Read via `UntangleTheme.colors`. */

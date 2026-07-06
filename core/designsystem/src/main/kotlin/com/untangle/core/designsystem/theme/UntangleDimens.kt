@@ -6,7 +6,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Spacing / elevation / motion tokens on a 4dp grid (DESIGN-SPEC §1).
+ * Spacing / elevation / motion tokens on a 4dp grid (DESIGN-SPEC(TEA-293) §4).
  * Read via `UntangleTheme.dimens`.
  */
 @Immutable
@@ -19,6 +19,8 @@ data class UntangleDimens(
     val space5: Dp = 20.dp,
     val space6: Dp = 24.dp,
     val space7: Dp = 28.dp,
+    /** section-margin: 태스크 그룹 간 수직 리듬. */
+    val space8: Dp = 32.dp,
     /** Standard screen side padding. */
     val gutter: Dp = 20.dp,
     /** Hairline border thickness (paired with `colors.border`). */
@@ -31,13 +33,15 @@ data class UntangleDimens(
     val fabElevation: Dp = 10.dp,
     val sheetElevation: Dp = 16.dp,
     // Component sizing
-    val checkCircle: Dp = 20.dp,
-    val fabSize: Dp = 60.dp,
-    val sendButton: Dp = 44.dp,
-    val iconTile: Dp = 30.dp,
+    val checkCircle: Dp = 28.dp,
+    val fabSize: Dp = 64.dp,
+    val sendButton: Dp = 48.dp,
+    val iconTile: Dp = 48.dp,
     val avatar: Dp = 24.dp,
-    val handleWidth: Dp = 38.dp,
-    val handleHeight: Dp = 4.dp,
+    val handleWidth: Dp = 48.dp,
+    val handleHeight: Dp = 6.dp,
+    /** Linear progress bar track height. */
+    val progressTrack: Dp = 6.dp,
 ) {
     companion object {
         /** press-shrink scale for small controls (DESIGN-SPEC §1 motion). */

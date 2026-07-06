@@ -1,38 +1,52 @@
 package com.untangle.core.designsystem.theme
 
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 
 /**
- * Root theme for Untangle. Wraps [MaterialTheme] (so stock M3 widgets stay on-brand)
- * and provides the custom brand tokens via composition locals.
+ * Root theme for Untangle. Every brand token (colors / typography / shapes / dimens)
+ * is provided through its own composition local and read via the [UntangleTheme]
+ * accessors — nothing routes through `MaterialTheme` slots (BBANGZIP-style pattern).
  *
- * The app and every feature theme through this. Access tokens with the [UntangleTheme]
- * object accessors, e.g. `UntangleTheme.colors.sage`, `UntangleTheme.shapes.card`.
+ * [MaterialTheme] is still called, but bare (stock defaults): it only exists so
+ * M3-native widgets (ripple, ModalBottomSheet scaffolding) have a theme to resolve
+ * against. Any M3 widget we use must be passed explicit Untangle colours at the call
+ * site (e.g. `UntangleBottomSheet` sets `containerColor`/`scrimColor`). Two locals
+ * that `MaterialTheme` itself provides are re-provided INSIDE it (nearest-wins) so
+ * they come from brand tokens instead of the M3 baseline scheme: the default text
+ * style (unstyled [androidx.compose.material3.Text] renders in Pretendard `body1`)
+ * and the text-selection colours (cursor/handles/highlight follow `primary`).
  *
- * Untangle is intentionally light-only (warm paper), so there is no dark-scheme param.
+ * Untangle is intentionally light-only, so there is no dark-scheme param.
  */
 @Composable
 fun UntangleTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = UntangleLightColors
+    val typography = UntangleDefaultTypography
     val shapes = UntangleShapes()
     val dimens = UntangleDimens()
     CompositionLocalProvider(
         LocalUntangleColors provides colors,
+        LocalUntangleTypography provides typography,
         LocalUntangleShapes provides shapes,
         LocalUntangleDimens provides dimens,
     ) {
-        MaterialTheme(
-            colorScheme = colors.toColorScheme(),
-            typography = UntangleTypography,
-            shapes = shapes.toM3Shapes(),
-            content = content,
-        )
+        MaterialTheme {
+            val selectionColors = TextSelectionColors(
+                handleColor = colors.primary,
+                backgroundColor = colors.primary.copy(alpha = 0.4f), // M3 관례 불투명도
+            )
+            CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
+                ProvideTextStyle(value = typography.body1, content = content)
+            }
+        }
     }
 }
 
@@ -46,8 +60,8 @@ object UntangleTheme {
     val colors: UntangleColors
         @Composable @ReadOnlyComposable get() = LocalUntangleColors.current
 
-    val typography: Typography
-        @Composable @ReadOnlyComposable get() = MaterialTheme.typography
+    val typography: UntangleTypography
+        @Composable @ReadOnlyComposable get() = LocalUntangleTypography.current
 
     val shapes: UntangleShapes
         @Composable @ReadOnlyComposable get() = LocalUntangleShapes.current

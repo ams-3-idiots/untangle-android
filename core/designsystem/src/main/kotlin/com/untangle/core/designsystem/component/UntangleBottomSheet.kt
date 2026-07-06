@@ -17,9 +17,9 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Themed [ModalBottomSheet] wrapper (DESIGN-SPEC §2 options sheet): white surface,
- * 24dp top corners, warm scrim, and the 38x4 pill handle. Content is laid out in a
- * [ColumnScope] with the spec's side/bottom padding.
+ * Themed [ModalBottomSheet] wrapper (DESIGN-SPEC(TEA-293) §5): white surface, 32dp
+ * top corners, scrim, and the 48x6 pill handle in `borderStrong`. Content is laid out
+ * in a [ColumnScope] with the spec's side/bottom padding.
  *
  * Feature owns the sheet's visibility (renders this only when open) and dismissal.
  */
@@ -50,14 +50,14 @@ fun UntangleBottomSheet(
     }
 }
 
-/** The 38x4 rounded pill drag handle (DESIGN-SPEC §2). */
+/** The 48x6 rounded pill drag handle (DESIGN-SPEC(TEA-293) §5). */
 @Composable
 private fun UntangleSheetHandle() {
     Box(
         modifier = Modifier
             .padding(vertical = 10.dp)
             .clip(UntangleTheme.shapes.pill)
-            .background(UntangleTheme.colors.paperEdge)
+            .background(UntangleTheme.colors.borderStrong)
             .size(width = UntangleTheme.dimens.handleWidth, height = UntangleTheme.dimens.handleHeight),
     )
 }

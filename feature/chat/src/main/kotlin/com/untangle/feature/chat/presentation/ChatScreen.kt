@@ -20,8 +20,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -32,26 +36,36 @@ import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleButton
+import com.untangle.core.designsystem.component.UntangleButtonRole
+import com.untangle.core.designsystem.component.UntangleButtonSize
+import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleChip
 import com.untangle.core.designsystem.component.UntangleChipStyle
-import com.untangle.core.designsystem.component.UntangleInputBar
-import com.untangle.core.designsystem.component.UntanglePillButton
-import com.untangle.core.designsystem.component.UntanglePillButtonStyle
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 
@@ -97,9 +111,84 @@ internal fun ChatScreen(
             }
         }
 
-        UntangleInputBar(
+        ChatInputBar(
             onSend = { onIntent(ChatContract.Intent.Send(it)) },
             placeholder = "편하게 말해요... 짧게도 괜찮아요",
+        )
+    }
+}
+
+/**
+ * Screen-local chat input bar (TEA-293 §4-C — the old designsystem input-bar atom
+ * inlined here): an [UntangleTextField] pill between a `paperSunk` Neutral circle
+ * (attach/plus) and a 48dp `primaryDeep` Deep send circle, on a white strip with a top
+ * hairline. Owns its ephemeral draft text ([rememberSaveable], survives process death);
+ * [onSend] receives the trimmed text and the field clears (blank input is ignored).
+ *
+ * @param onLeadingClick optional action for the leading circle button; when null the
+ * button is shown disabled (visual parity with the mockup until a feature wires it).
+ */
+@Composable
+private fun ChatInputBar(
+    onSend: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    onLeadingClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val colors = UntangleTheme.colors
+    val submit: () -> Unit = {
+        val trimmed = text.trim()
+        if (trimmed.isNotEmpty()) {
+            onSend(trimmed)
+            text = ""
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .background(colors.white)
+            .drawBehind {
+                drawLine(
+                    color = colors.border,
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+    ) {
+        UntangleIconButton(
+            icon = Icons.Filled.Add,
+            onClick = onLeadingClick ?: {},
+            contentDescription = "추가",
+            style = UntangleIconButtonStyle.Neutral,
+            size = UntangleTheme.dimens.sendButton,
+            enabled = enabled && onLeadingClick != null,
+        )
+
+        UntangleTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp),
+            placeholder = placeholder,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { submit() }),
+            enabled = enabled,
+        )
+
+        UntangleIconButton(
+            icon = Icons.AutoMirrored.Filled.Send,
+            onClick = submit,
+            contentDescription = "보내기",
+            style = UntangleIconButtonStyle.Deep,
+            size = UntangleTheme.dimens.sendButton,
+            enabled = enabled,
         )
     }
 }
@@ -123,7 +212,7 @@ private fun ChatHeader(
             IconPill(icon = Icons.Filled.ChevronLeft, contentDescription = "뒤로", onClick = onBack)
             Text(
                 text = "AI와의 대화",
-                style = UntangleTheme.typography.headlineMedium,
+                style = UntangleTheme.typography.title2,
                 color = UntangleTheme.colors.ink,
                 modifier = Modifier.weight(1f),
             )
@@ -178,25 +267,25 @@ private fun ContextCard(context: String) {
                 modifier = Modifier
                     .size(UntangleTheme.dimens.iconTile)
                     .clip(UntangleTheme.shapes.sm)
-                    .background(colors.sageTint),
+                    .background(colors.primaryTint),
             ) {
                 Icon(
                     imageVector = Icons.Filled.TrackChanges,
                     contentDescription = null,
-                    tint = colors.sageDeep,
+                    tint = colors.primaryDeep,
                     modifier = Modifier.size(16.dp),
                 )
             }
             Column {
                 Text(
                     text = "대화 중인 항목",
-                    style = UntangleTheme.typography.labelSmall,
+                    style = UntangleTheme.typography.caption2,
                     color = colors.inkSoft,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = context,
-                    style = UntangleTheme.typography.bodySmall,
+                    style = UntangleTheme.typography.body3,
                     color = colors.ink,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -270,18 +359,18 @@ private fun AiMessage(
                 modifier = Modifier
                     .size(UntangleTheme.dimens.avatar)
                     .clip(UntangleTheme.shapes.pill)
-                    .background(colors.sageTint),
+                    .background(colors.primaryTint),
             ) {
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
                     contentDescription = null,
-                    tint = colors.sageDeep,
+                    tint = colors.primaryDeep,
                     modifier = Modifier.size(14.dp),
                 )
             }
             Text(
                 text = "AI 코플래너",
-                style = UntangleTheme.typography.labelMedium,
+                style = UntangleTheme.typography.caption1,
                 color = colors.inkSoft,
                 fontWeight = FontWeight.Bold,
             )
@@ -299,7 +388,7 @@ private fun AiMessage(
         ) {
             Text(
                 text = text,
-                style = UntangleTheme.typography.bodyMedium,
+                style = UntangleTheme.typography.body2,
                 color = colors.ink,
             )
         }
@@ -325,12 +414,12 @@ private fun UserMessage(
             modifier = Modifier
                 .widthIn(max = 300.dp)
                 .clip(bubbleShape)
-                .background(colors.sage)
+                .background(colors.primary)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Text(
                 text = text,
-                style = UntangleTheme.typography.bodyMedium,
+                style = UntangleTheme.typography.body2,
                 color = colors.white,
             )
         }
@@ -360,12 +449,12 @@ private fun TaskPickerRow(onIntent: (ChatContract.Intent) -> Unit) {
         UntangleChip(
             text = "✂️ 쪼개기",
             onClick = { onIntent(ChatContract.Intent.PickTask(ChatFlow.Split)) },
-            style = UntangleChipStyle.Sage,
+            style = UntangleChipStyle.Primary,
         )
         UntangleChip(
             text = "🗂️ 생각 정리",
             onClick = { onIntent(ChatContract.Intent.PickTask(ChatFlow.Organize)) },
-            style = UntangleChipStyle.Sky,
+            style = UntangleChipStyle.Mint,
         )
     }
 }
@@ -403,7 +492,7 @@ private fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.dp): M
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        style = UntangleTheme.typography.labelSmall,
+        style = UntangleTheme.typography.caption2,
         color = UntangleTheme.colors.inkSoft,
         fontWeight = FontWeight.Bold,
     )
@@ -441,13 +530,13 @@ private fun BrainResultCard(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "뭐부터 해야 할지 모르겠어요",
-                            style = UntangleTheme.typography.bodySmall,
+                            style = UntangleTheme.typography.body3,
                             color = colors.inkSoft,
                             textDecoration = TextDecoration.LineThrough,
                         )
                         Text(
                             text = "→ 포트폴리오 화면 하나만 30분 손보기",
-                            style = UntangleTheme.typography.bodySmall,
+                            style = UntangleTheme.typography.body3,
                             color = colors.ink,
                             fontWeight = FontWeight.Bold,
                         )
@@ -466,7 +555,7 @@ private fun BrainResultCard(
                 ) {
                     Text(
                         text = "머리가 터질 것 같은 기분 — 지금은 그냥 느껴도 괜찮아요.",
-                        style = UntangleTheme.typography.bodySmall,
+                        style = UntangleTheme.typography.body3,
                         color = colors.inkSoft,
                     )
                 }
@@ -481,11 +570,19 @@ private fun BrainResultCard(
             }
 
             ActionRow {
-                UntanglePillButton(text = "오늘에 올리기", onClick = onApply, style = UntanglePillButtonStyle.Sage)
-                UntanglePillButton(
+                UntangleButton(
+                    text = "오늘에 올리기",
+                    onClick = onApply,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Primary,
+                    size = UntangleButtonSize.Large,
+                )
+                UntangleButton(
                     text = "정리함에 저장",
                     onClick = onSave,
-                    style = UntanglePillButtonStyle.Lavender,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Secondary,
+                    size = UntangleButtonSize.Large,
                     leadingIcon = Icons.Filled.BookmarkAdd,
                 )
             }
@@ -500,13 +597,13 @@ private fun TaskTile(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(11.dp))
-            .background(colors.sageTint)
+            .background(colors.primaryTint)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(
             text = text,
-            style = UntangleTheme.typography.bodySmall,
-            color = colors.sageDeep,
+            style = UntangleTheme.typography.body3,
+            color = colors.primaryDeep,
             fontWeight = FontWeight.Bold,
         )
     }
@@ -536,18 +633,30 @@ private fun SpecifySummaryCard(
             ) {
                 Text(
                     text = "이번 주말까지, 프로젝트 3개를 먼저 보여주는 포트폴리오 만들기",
-                    style = UntangleTheme.typography.titleSmall,
+                    style = UntangleTheme.typography.subtitle2,
                     color = colors.ink,
                     fontWeight = FontWeight.Bold,
                 )
             }
             ActionRow {
-                UntanglePillButton(text = "이대로 적용", onClick = onApply, style = UntanglePillButtonStyle.Sage)
-                UntanglePillButton(text = "수정", onClick = onEdit, style = UntanglePillButtonStyle.Neutral)
+                UntangleButton(
+                    text = "이대로 적용",
+                    onClick = onApply,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Primary,
+                    size = UntangleButtonSize.Large,
+                )
+                UntangleButton(
+                    text = "수정",
+                    onClick = onEdit,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Assistive,
+                    size = UntangleButtonSize.Large,
+                )
                 UntangleChip(
                     text = "쪼개기",
                     onClick = onSplit,
-                    style = UntangleChipStyle.Sage,
+                    style = UntangleChipStyle.Primary,
                     leadingIcon = Icons.Filled.ContentCut,
                 )
             }
@@ -577,7 +686,7 @@ private fun SplitWidget(
                 UntangleChip(
                     text = option,
                     onClick = { onAnswer(option) },
-                    style = UntangleChipStyle.Sage,
+                    style = UntangleChipStyle.Primary,
                 )
             }
         }
@@ -597,27 +706,27 @@ private fun SplitWidget(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(13.dp))
-                .background(colors.sageTint)
-                .border(1.5.dp, colors.sage, RoundedCornerShape(13.dp))
+                .background(colors.primaryTint)
+                .border(1.5.dp, colors.primary, RoundedCornerShape(13.dp))
                 .padding(14.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
                         .clip(UntangleTheme.shapes.pill)
-                        .background(colors.sage)
+                        .background(colors.primary)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
                         text = "지금 첫 단계",
-                        style = UntangleTheme.typography.labelSmall,
+                        style = UntangleTheme.typography.caption2,
                         color = colors.white,
                         fontWeight = FontWeight.Bold,
                     )
                 }
                 Text(
                     text = "메모장을 열고 보여주고 싶은 프로젝트 3개 이름만 적기",
-                    style = UntangleTheme.typography.titleSmall,
+                    style = UntangleTheme.typography.subtitle2,
                     color = colors.ink,
                     fontWeight = FontWeight.Bold,
                 )
@@ -632,8 +741,20 @@ private fun SplitWidget(
         }
 
         ActionRow {
-            UntanglePillButton(text = "첫 단계만 시작", onClick = onStart, style = UntanglePillButtonStyle.Sage)
-            UntanglePillButton(text = "더 가볍게", onClick = onSoften, style = UntanglePillButtonStyle.Neutral)
+            UntangleButton(
+                text = "첫 단계만 시작",
+                onClick = onStart,
+                style = UntangleButtonStyle.Solid,
+                role = UntangleButtonRole.Primary,
+                size = UntangleButtonSize.Large,
+            )
+            UntangleButton(
+                text = "더 가볍게",
+                onClick = onSoften,
+                style = UntangleButtonStyle.Solid,
+                role = UntangleButtonRole.Assistive,
+                size = UntangleButtonSize.Large,
+            )
         }
     }
 }
@@ -652,13 +773,13 @@ private fun FollowUpStep(number: Int, text: String) {
     ) {
         Text(
             text = "$number",
-            style = UntangleTheme.typography.labelMedium,
+            style = UntangleTheme.typography.caption1,
             color = colors.inkSoft,
             fontWeight = FontWeight.Bold,
         )
         Text(
             text = text,
-            style = UntangleTheme.typography.bodySmall,
+            style = UntangleTheme.typography.body3,
             color = colors.inkSoft,
         )
     }
@@ -681,14 +802,28 @@ private fun OrganizeSuggestionCard(
             ReassignRow("자기소개서 초안 쓰기", "중요", "지금 가장 중요")
             ReassignRow("방 정리해야지", "언젠가 · 가벼움", "여유 될 때")
             ActionRow {
-                UntanglePillButton(text = "이대로 적용", onClick = onApply, style = UntanglePillButtonStyle.Sage)
-                UntanglePillButton(
+                UntangleButton(
+                    text = "이대로 적용",
+                    onClick = onApply,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Primary,
+                    size = UntangleButtonSize.Large,
+                )
+                UntangleButton(
                     text = "정리함에 저장",
                     onClick = onSave,
-                    style = UntanglePillButtonStyle.Lavender,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Secondary,
+                    size = UntangleButtonSize.Large,
                     leadingIcon = Icons.Filled.BookmarkAdd,
                 )
-                UntanglePillButton(text = "수정", onClick = onEdit, style = UntanglePillButtonStyle.Neutral)
+                UntangleButton(
+                    text = "수정",
+                    onClick = onEdit,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Assistive,
+                    size = UntangleButtonSize.Large,
+                )
             }
         }
     }
@@ -708,18 +843,18 @@ private fun ReassignRow(title: String, from: String, to: String) {
     ) {
         Text(
             text = title,
-            style = UntangleTheme.typography.bodySmall,
+            style = UntangleTheme.typography.body3,
             color = colors.ink,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(end = 4.dp),
         )
-        Text(text = from, style = UntangleTheme.typography.labelSmall, color = colors.inkSoft)
+        Text(text = from, style = UntangleTheme.typography.caption2, color = colors.inkSoft)
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = "→",
-            tint = colors.sageDeep,
+            tint = colors.primaryDeep,
             modifier = Modifier.size(14.dp),
         )
-        Text(text = to, style = UntangleTheme.typography.labelSmall, color = colors.sageDeep, fontWeight = FontWeight.Bold)
+        Text(text = to, style = UntangleTheme.typography.caption2, color = colors.primaryDeep, fontWeight = FontWeight.Bold)
     }
 }
