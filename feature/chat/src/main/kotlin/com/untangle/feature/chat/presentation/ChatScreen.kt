@@ -123,7 +123,7 @@ private fun ChatHeader(
             IconPill(icon = Icons.Filled.ChevronLeft, contentDescription = "뒤로", onClick = onBack)
             Text(
                 text = "AI와의 대화",
-                style = UntangleTheme.typography.headlineMedium,
+                style = UntangleTheme.typography.title2,
                 color = UntangleTheme.colors.ink,
                 modifier = Modifier.weight(1f),
             )
@@ -190,13 +190,13 @@ private fun ContextCard(context: String) {
             Column {
                 Text(
                     text = "대화 중인 항목",
-                    style = UntangleTheme.typography.labelSmall,
+                    style = UntangleTheme.typography.caption2,
                     color = colors.inkSoft,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = context,
-                    style = UntangleTheme.typography.bodySmall,
+                    style = UntangleTheme.typography.body3,
                     color = colors.ink,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -281,7 +281,7 @@ private fun AiMessage(
             }
             Text(
                 text = "AI 코플래너",
-                style = UntangleTheme.typography.labelMedium,
+                style = UntangleTheme.typography.caption1,
                 color = colors.inkSoft,
                 fontWeight = FontWeight.Bold,
             )
@@ -299,7 +299,7 @@ private fun AiMessage(
         ) {
             Text(
                 text = text,
-                style = UntangleTheme.typography.bodyMedium,
+                style = UntangleTheme.typography.body2,
                 color = colors.ink,
             )
         }
@@ -330,7 +330,7 @@ private fun UserMessage(
         ) {
             Text(
                 text = text,
-                style = UntangleTheme.typography.bodyMedium,
+                style = UntangleTheme.typography.body2,
                 color = colors.white,
             )
         }
@@ -403,7 +403,7 @@ private fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.dp): M
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        style = UntangleTheme.typography.labelSmall,
+        style = UntangleTheme.typography.caption2,
         color = UntangleTheme.colors.inkSoft,
         fontWeight = FontWeight.Bold,
     )
@@ -441,13 +441,13 @@ private fun BrainResultCard(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = "뭐부터 해야 할지 모르겠어요",
-                            style = UntangleTheme.typography.bodySmall,
+                            style = UntangleTheme.typography.body3,
                             color = colors.inkSoft,
                             textDecoration = TextDecoration.LineThrough,
                         )
                         Text(
                             text = "→ 포트폴리오 화면 하나만 30분 손보기",
-                            style = UntangleTheme.typography.bodySmall,
+                            style = UntangleTheme.typography.body3,
                             color = colors.ink,
                             fontWeight = FontWeight.Bold,
                         )
@@ -466,7 +466,7 @@ private fun BrainResultCard(
                 ) {
                     Text(
                         text = "머리가 터질 것 같은 기분 — 지금은 그냥 느껴도 괜찮아요.",
-                        style = UntangleTheme.typography.bodySmall,
+                        style = UntangleTheme.typography.body3,
                         color = colors.inkSoft,
                     )
                 }
@@ -505,7 +505,7 @@ private fun TaskTile(text: String) {
     ) {
         Text(
             text = text,
-            style = UntangleTheme.typography.bodySmall,
+            style = UntangleTheme.typography.body3,
             color = colors.primaryDeep,
             fontWeight = FontWeight.Bold,
         )
@@ -536,7 +536,7 @@ private fun SpecifySummaryCard(
             ) {
                 Text(
                     text = "이번 주말까지, 프로젝트 3개를 먼저 보여주는 포트폴리오 만들기",
-                    style = UntangleTheme.typography.titleSmall,
+                    style = UntangleTheme.typography.subtitle2,
                     color = colors.ink,
                     fontWeight = FontWeight.Bold,
                 )
@@ -610,14 +610,14 @@ private fun SplitWidget(
                 ) {
                     Text(
                         text = "지금 첫 단계",
-                        style = UntangleTheme.typography.labelSmall,
+                        style = UntangleTheme.typography.caption2,
                         color = colors.white,
                         fontWeight = FontWeight.Bold,
                     )
                 }
                 Text(
                     text = "메모장을 열고 보여주고 싶은 프로젝트 3개 이름만 적기",
-                    style = UntangleTheme.typography.titleSmall,
+                    style = UntangleTheme.typography.subtitle2,
                     color = colors.ink,
                     fontWeight = FontWeight.Bold,
                 )
@@ -652,13 +652,13 @@ private fun FollowUpStep(number: Int, text: String) {
     ) {
         Text(
             text = "$number",
-            style = UntangleTheme.typography.labelMedium,
+            style = UntangleTheme.typography.caption1,
             color = colors.inkSoft,
             fontWeight = FontWeight.Bold,
         )
         Text(
             text = text,
-            style = UntangleTheme.typography.bodySmall,
+            style = UntangleTheme.typography.body3,
             color = colors.inkSoft,
         )
     }
@@ -708,18 +708,18 @@ private fun ReassignRow(title: String, from: String, to: String) {
     ) {
         Text(
             text = title,
-            style = UntangleTheme.typography.bodySmall,
+            style = UntangleTheme.typography.body3,
             color = colors.ink,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(end = 4.dp),
         )
-        Text(text = from, style = UntangleTheme.typography.labelSmall, color = colors.inkSoft)
+        Text(text = from, style = UntangleTheme.typography.caption2, color = colors.inkSoft)
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = "→",
             tint = colors.primaryDeep,
             modifier = Modifier.size(14.dp),
         )
-        Text(text = to, style = UntangleTheme.typography.labelSmall, color = colors.primaryDeep, fontWeight = FontWeight.Bold)
+        Text(text = to, style = UntangleTheme.typography.caption2, color = colors.primaryDeep, fontWeight = FontWeight.Bold)
     }
 }

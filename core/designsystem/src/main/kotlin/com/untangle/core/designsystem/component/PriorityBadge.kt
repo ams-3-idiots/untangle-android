@@ -30,7 +30,7 @@ fun PriorityBadge(
     Text(
         text = label,
         color = colors.badgeForeground,
-        style = UntangleTheme.typography.labelMedium,
+        style = UntangleTheme.typography.caption1,
         fontWeight = FontWeight.Bold,
         modifier = modifier
             .clip(UntangleTheme.shapes.pill)

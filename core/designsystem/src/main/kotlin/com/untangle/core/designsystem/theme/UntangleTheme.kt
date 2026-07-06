@@ -19,7 +19,7 @@ import androidx.compose.runtime.ReadOnlyComposable
  * site (e.g. `UntangleBottomSheet` sets `containerColor`/`scrimColor`). Two locals
  * that `MaterialTheme` itself provides are re-provided INSIDE it (nearest-wins) so
  * they come from brand tokens instead of the M3 baseline scheme: the default text
- * style (unstyled [androidx.compose.material3.Text] renders in Plus Jakarta Sans)
+ * style (unstyled [androidx.compose.material3.Text] renders in Pretendard `body1`)
  * and the text-selection colours (cursor/handles/highlight follow `primary`).
  *
  * Untangle is intentionally light-only, so there is no dark-scheme param.
@@ -44,7 +44,7 @@ fun UntangleTheme(
                 backgroundColor = colors.primary.copy(alpha = 0.4f), // M3 관례 불투명도
             )
             CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
-                ProvideTextStyle(value = typography.bodyLarge, content = content)
+                ProvideTextStyle(value = typography.body1, content = content)
             }
         }
     }

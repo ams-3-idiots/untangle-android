@@ -67,7 +67,7 @@ fun UntanglePillButton(
         Text(
             text = text,
             color = spec.foreground,
-            style = UntangleTheme.typography.labelLarge,
+            style = UntangleTheme.typography.button1,
         )
     }
 }

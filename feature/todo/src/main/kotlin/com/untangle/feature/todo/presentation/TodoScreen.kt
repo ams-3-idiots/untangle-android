@@ -162,12 +162,12 @@ private fun TodayHeader() {
     ) {
         Text(
             text = "오늘",
-            style = typography.headlineLarge.copy(fontSize = 25.sp),
+            style = typography.title1.copy(fontSize = 25.sp),
             color = colors.ink,
         )
         Text(
             text = dateLabel,
-            style = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            style = typography.caption1.copy(fontWeight = FontWeight.SemiBold),
             color = colors.inkSoft,
         )
     }
@@ -200,7 +200,7 @@ private fun TodoRow(
             CheckCircle(checked = todo.done, onToggle = onToggle)
             Text(
                 text = todo.title,
-                style = UntangleTheme.typography.titleSmall,
+                style = UntangleTheme.typography.subtitle2,
                 color = if (todo.done) colors.doneText else colors.ink,
                 textDecoration = if (todo.done) TextDecoration.LineThrough else null,
             )
@@ -227,13 +227,13 @@ private fun TodoOptionsSheet(
     UntangleBottomSheet(onDismissRequest = { onIntent(TodoContract.Intent.CloseSheet) }) {
         Text(
             text = target.title,
-            style = typography.titleLarge,
+            style = typography.title3,
             color = colors.ink,
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = "이 할 일로 무엇을 할까요?",
-            style = typography.bodySmall,
+            style = typography.body3,
             color = colors.inkSoft,
         )
         Spacer(Modifier.height(10.dp))
@@ -291,7 +291,7 @@ private fun SheetOption(
         )
         Text(
             text = label,
-            style = UntangleTheme.typography.titleSmall,
+            style = UntangleTheme.typography.subtitle2,
             fontWeight = FontWeight.Bold,
             color = textColor,
         )

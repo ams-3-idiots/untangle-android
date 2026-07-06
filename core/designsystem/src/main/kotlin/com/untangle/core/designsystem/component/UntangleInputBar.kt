@@ -92,7 +92,7 @@ fun UntangleInputBar(
                 onValueChange = { text = it },
                 enabled = enabled,
                 singleLine = true,
-                textStyle = UntangleTheme.typography.bodyMedium.copy(color = colors.ink),
+                textStyle = UntangleTheme.typography.body2.copy(color = colors.ink),
                 cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { submit() }),
@@ -102,7 +102,7 @@ fun UntangleInputBar(
                         Text(
                             text = placeholder,
                             color = colors.inkSoft,
-                            style = UntangleTheme.typography.bodyMedium,
+                            style = UntangleTheme.typography.body2,
                         )
                     }
                     inner()

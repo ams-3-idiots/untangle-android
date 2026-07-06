@@ -69,7 +69,7 @@ fun UntangleChip(
         Text(
             text = text,
             color = spec.foreground,
-            style = UntangleTheme.typography.labelLarge,
+            style = UntangleTheme.typography.subtitle2,
         )
     }
 }
