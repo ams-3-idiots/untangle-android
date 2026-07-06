@@ -24,12 +24,13 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Toggleable check circle (DESIGN-SPEC(TEA-293) §5): unchecked = hollow ring with a
- * 2dp `checkUnchecked` border; checked = `checkChecked` (primary) filled disc with a
- * white check glyph. 28dp by default; tapping anywhere on it fires [onToggle].
+ * Untangle's circular checkbox (TEA-293 atom restructure — renamed from `CheckCircle`,
+ * rendering unchanged): unchecked = hollow ring with a 2dp `checkUnchecked` border;
+ * checked = `checkChecked` (primary) filled disc with a white check glyph.
+ * 28dp by default; tapping anywhere on it fires [onToggle].
  */
 @Composable
-fun CheckCircle(
+fun UntangleCheckbox(
     checked: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
@@ -63,11 +64,11 @@ fun CheckCircle(
 
 @Preview(showBackground = true)
 @Composable
-private fun CheckCirclePreview() {
+private fun UntangleCheckboxPreview() {
     UntangleTheme {
         Row(modifier = Modifier.padding(8.dp)) {
-            CheckCircle(checked = false, onToggle = {})
-            CheckCircle(checked = true, onToggle = {}, modifier = Modifier.padding(start = 8.dp))
+            UntangleCheckbox(checked = false, onToggle = {})
+            UntangleCheckbox(checked = true, onToggle = {}, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

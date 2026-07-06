@@ -11,8 +11,8 @@ description: "디자인 소스의 토큰(색·타이포·간격·쉐이프)을 U
 
 | 파일 | 구조 (실코드) | 편집 규칙 |
 |---|---|---|
-| `UntangleColors.kt` | `data class UntangleColors`(시맨틱 슬롯: `paper/paperSunk/paperEdge/ink/inkSoft/white`·브랜드 퍼플 램프 `primary/primaryDeep/primaryLight/primaryTint`·아이콘 서클 계열 `lavender*`·`peach*`·`mint*`·`noteYellow/slab1/slab2/danger`·`border/borderStrong/scrim`·`priorityP1~P4: PriorityColors(leftBorder/badgeBackground/badgeForeground)`·`checkUnchecked/checkChecked/doneText`) + **단일 라이트 팔레트 `UntangleLightColors`** ("Serene Productivity", TEA-293) | 값은 `UntangleLightColors` 이니셜라이저에서만 갱신. 반투명 토큰은 ARGB hex + `// rgba(...)` 주석 관례 유지(예: `Color(0x4DC8C4D5) // rgba(200,196,213,0.30)`). **light-only 의도 — 다크 팔레트를 발명하지 마라.** M3 브리지 없음 — 브랜드 축이 바뀌면 소비 아톰(Chip/PillButton enum 스펙 등)을 재점검 |
-| `UntangleType.kt` | 다운로더블 GoogleFont **Plus Jakarta Sans**(w400/500/600/700/800, `font_certs.xml`) + `@Immutable data class UntangleTypography`(M3 슬롯명을 미러한 13 TextStyle: displaySmall~labelSmall) + `UntangleDefaultTypography` + `LocalUntangleTypography` — M3 `Typography` 아님, 슬롯마다 역할 주석 | 슬롯 내부의 `fontSize/lineHeight/fontWeight/letterSpacing`만 갱신. 슬롯 구성 고정 — 새 스타일은 가장 가까운 슬롯에 매핑하고 역할 주석을 갱신한다. 폰트 교체는 `GoogleFont("...")` 이름 + weight 목록 갱신(certs 배선은 유지) |
+| `UntangleColors.kt` | **2계층**: 파일 내부 `private object UntanglePalette`(디자이너 원시 스케일 — Common 0/100 · Gray/Violet/Cyan/Red/Yellow/Green 각 50~900, 정본="[Design] UX-UI" Figma 변수 정의) → `data class UntangleColors` 시맨틱 슬롯(`paper/paperSunk/paperEdge/ink/inkSoft/white`·브랜드 램프 `primary/primaryDeep/primaryLight/primaryTint`·아이콘 서클 계열 `lavender*`·`peach*`·`mint*`·`noteYellow/slab1/slab2/danger`·`border/borderStrong/scrim`·`priorityP1~P4: PriorityColors`·`checkUnchecked/checkChecked/doneText`)를 `UntangleLightColors`가 팔레트 참조로 채움 | 디자이너 스케일 값 변경 → **팔레트 hex만** 갱신. 역할 재지정(예: primary를 Violet600으로) → **이니셜라이저의 팔레트 참조만** 변경. 리터럴 hex 금지(팔레트가 단일 출처). 반투명 토큰은 `팔레트색.copy(alpha=…)` + `// rgba(...)` 주석. **light-only — 다크 팔레트를 발명하지 마라.** M3 브리지 없음 — 브랜드 축이 바뀌면 소비 아톰(Button/Chip spec)을 재점검. 시맨틱 매핑 근거는 `docs/design/designer-token-mapping-confirmation.md`(디자이너 확인 문서) |
+| `UntangleType.kt` | **Pretendard 가변 폰트 번들**(`res/font/pretendard_variable.ttf` + `FontVariation.weight` 400/500/600/700, `@OptIn(ExperimentalTextApi)`) + `@Immutable data class UntangleTypography`(**디자이너 명명 16슬롯**: `display1`·`title1~3`·`subtitle1~2`·`body1~4`·`button1~2`·`label1~2`·`caption1~2` — 정본="[Design] UX-UI" Figma 변수 정의, %lineHeight→정수 sp 환산) + `UntangleDefaultTypography` + `LocalUntangleTypography` | 슬롯 내부의 `fontSize/lineHeight/fontWeight/letterSpacing`만 갱신. 슬롯 구성은 디자이너 스케일과 1:1 고정 — 디자이너가 스타일을 추가/삭제하면 그때 구조 변경(사용자 확인). 폰트 교체는 번들 파일 + FontFamily 갱신 |
 | `UntangleShapes.kt` | `data class UntangleShapes`(`sm 8/md 12/lg 16/card 24/xl 24/sheet 32(top-only)/pill 50%`) | radius 값만 갱신. `sheet`의 top-only·`pill`의 percent 형태 유지 |
 | `UntangleDimens.kt` | `data class UntangleDimens`(4dp 그리드 `space1~8`·`gutter 20`·`hairline`·`accentStripe`·엘리베이션 4종·컴포넌트 크기: `checkCircle 28`·`fabSize 64`·`sendButton 48`·`iconTile 48`·`avatar 24`·`handle 48×6`·`progressTrack 6`) + companion `PRESS_SCALE_CONTROL/CARD` | 값만 갱신, 4dp 그리드 유지. 새 크기 슬롯 추가는 구조 변경 → 사용자 확인 |
 
@@ -27,7 +27,7 @@ description: "디자인 소스의 토큰(색·타이포·간격·쉐이프)을 U
 
 **(b) 이미지/PDF/claude.ai/design 목업 스크린샷** — `Read`로 이미지를 직접 보고 추출:
 - **role 기반으로 읽는다**: "배경은 무슨 색인가, 본문 텍스트는, 브랜드 강조는" — 픽셀 스포이드가 없으므로 hex는 근사치다. 근사 추출임을 보고에 명시하고, 정확 hex가 중요한 축(브랜드색)은 사용자에게 확정값을 요청하라.
-- 타이포: 상대 크기·굵기 위계로 스케일을 역산(현 스케일 11/13/14/15/16/17/18/20/24/32 기준 대조, 위계는 weight 시프트 600/700 헤더 vs 400/500 본문).
+- 타이포: 상대 크기·굵기 위계로 스케일을 역산(현 16슬롯 스케일 12/14/16/18/20/24/32 기준 대조, 위계는 weight 시프트 600/700 헤더 vs 400/500 본문).
 
 ## 2. 네이밍 매핑 표 (작성 필수 — 적용 전 사용자에게 보여라)
 

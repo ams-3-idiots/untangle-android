@@ -20,8 +20,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -32,26 +36,36 @@ import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleButton
+import com.untangle.core.designsystem.component.UntangleButtonRole
+import com.untangle.core.designsystem.component.UntangleButtonSize
+import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleChip
 import com.untangle.core.designsystem.component.UntangleChipStyle
-import com.untangle.core.designsystem.component.UntangleInputBar
-import com.untangle.core.designsystem.component.UntanglePillButton
-import com.untangle.core.designsystem.component.UntanglePillButtonStyle
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 
@@ -97,9 +111,84 @@ internal fun ChatScreen(
             }
         }
 
-        UntangleInputBar(
+        ChatInputBar(
             onSend = { onIntent(ChatContract.Intent.Send(it)) },
             placeholder = "편하게 말해요... 짧게도 괜찮아요",
+        )
+    }
+}
+
+/**
+ * Screen-local chat input bar (TEA-293 §4-C — the old designsystem input-bar atom
+ * inlined here): an [UntangleTextField] pill between a `paperSunk` Neutral circle
+ * (attach/plus) and a 48dp `primaryDeep` Deep send circle, on a white strip with a top
+ * hairline. Owns its ephemeral draft text ([rememberSaveable], survives process death);
+ * [onSend] receives the trimmed text and the field clears (blank input is ignored).
+ *
+ * @param onLeadingClick optional action for the leading circle button; when null the
+ * button is shown disabled (visual parity with the mockup until a feature wires it).
+ */
+@Composable
+private fun ChatInputBar(
+    onSend: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    onLeadingClick: (() -> Unit)? = null,
+    enabled: Boolean = true,
+) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val colors = UntangleTheme.colors
+    val submit: () -> Unit = {
+        val trimmed = text.trim()
+        if (trimmed.isNotEmpty()) {
+            onSend(trimmed)
+            text = ""
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .background(colors.white)
+            .drawBehind {
+                drawLine(
+                    color = colors.border,
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+    ) {
+        UntangleIconButton(
+            icon = Icons.Filled.Add,
+            onClick = onLeadingClick ?: {},
+            contentDescription = "추가",
+            style = UntangleIconButtonStyle.Neutral,
+            size = UntangleTheme.dimens.sendButton,
+            enabled = enabled && onLeadingClick != null,
+        )
+
+        UntangleTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp),
+            placeholder = placeholder,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { submit() }),
+            enabled = enabled,
+        )
+
+        UntangleIconButton(
+            icon = Icons.AutoMirrored.Filled.Send,
+            onClick = submit,
+            contentDescription = "보내기",
+            style = UntangleIconButtonStyle.Deep,
+            size = UntangleTheme.dimens.sendButton,
+            enabled = enabled,
         )
     }
 }
@@ -481,11 +570,19 @@ private fun BrainResultCard(
             }
 
             ActionRow {
-                UntanglePillButton(text = "오늘에 올리기", onClick = onApply, style = UntanglePillButtonStyle.Primary)
-                UntanglePillButton(
+                UntangleButton(
+                    text = "오늘에 올리기",
+                    onClick = onApply,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Primary,
+                    size = UntangleButtonSize.Large,
+                )
+                UntangleButton(
                     text = "정리함에 저장",
                     onClick = onSave,
-                    style = UntanglePillButtonStyle.Lavender,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Secondary,
+                    size = UntangleButtonSize.Large,
                     leadingIcon = Icons.Filled.BookmarkAdd,
                 )
             }
@@ -542,8 +639,20 @@ private fun SpecifySummaryCard(
                 )
             }
             ActionRow {
-                UntanglePillButton(text = "이대로 적용", onClick = onApply, style = UntanglePillButtonStyle.Primary)
-                UntanglePillButton(text = "수정", onClick = onEdit, style = UntanglePillButtonStyle.Neutral)
+                UntangleButton(
+                    text = "이대로 적용",
+                    onClick = onApply,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Primary,
+                    size = UntangleButtonSize.Large,
+                )
+                UntangleButton(
+                    text = "수정",
+                    onClick = onEdit,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Assistive,
+                    size = UntangleButtonSize.Large,
+                )
                 UntangleChip(
                     text = "쪼개기",
                     onClick = onSplit,
@@ -632,8 +741,20 @@ private fun SplitWidget(
         }
 
         ActionRow {
-            UntanglePillButton(text = "첫 단계만 시작", onClick = onStart, style = UntanglePillButtonStyle.Primary)
-            UntanglePillButton(text = "더 가볍게", onClick = onSoften, style = UntanglePillButtonStyle.Neutral)
+            UntangleButton(
+                text = "첫 단계만 시작",
+                onClick = onStart,
+                style = UntangleButtonStyle.Solid,
+                role = UntangleButtonRole.Primary,
+                size = UntangleButtonSize.Large,
+            )
+            UntangleButton(
+                text = "더 가볍게",
+                onClick = onSoften,
+                style = UntangleButtonStyle.Solid,
+                role = UntangleButtonRole.Assistive,
+                size = UntangleButtonSize.Large,
+            )
         }
     }
 }
@@ -681,14 +802,28 @@ private fun OrganizeSuggestionCard(
             ReassignRow("자기소개서 초안 쓰기", "중요", "지금 가장 중요")
             ReassignRow("방 정리해야지", "언젠가 · 가벼움", "여유 될 때")
             ActionRow {
-                UntanglePillButton(text = "이대로 적용", onClick = onApply, style = UntanglePillButtonStyle.Primary)
-                UntanglePillButton(
+                UntangleButton(
+                    text = "이대로 적용",
+                    onClick = onApply,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Primary,
+                    size = UntangleButtonSize.Large,
+                )
+                UntangleButton(
                     text = "정리함에 저장",
                     onClick = onSave,
-                    style = UntanglePillButtonStyle.Lavender,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Secondary,
+                    size = UntangleButtonSize.Large,
                     leadingIcon = Icons.Filled.BookmarkAdd,
                 )
-                UntanglePillButton(text = "수정", onClick = onEdit, style = UntanglePillButtonStyle.Neutral)
+                UntangleButton(
+                    text = "수정",
+                    onClick = onEdit,
+                    style = UntangleButtonStyle.Solid,
+                    role = UntangleButtonRole.Assistive,
+                    size = UntangleButtonSize.Large,
+                )
             }
         }
     }

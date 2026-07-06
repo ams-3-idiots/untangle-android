@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -29,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -36,14 +39,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.untangle.core.designsystem.component.CheckCircle
-import com.untangle.core.designsystem.component.PriorityBadge
+import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleCard
-import com.untangle.core.designsystem.component.UntangleFab
+import com.untangle.core.designsystem.component.UntangleCheckbox
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.designsystem.theme.defaultBadgeLabel
 import com.untangle.core.ui.TrackScrollJank
 import com.untangle.feature.todo.domain.Priority
 import com.untangle.feature.todo.domain.Todo
@@ -111,7 +116,7 @@ internal fun TodoScreen(
                     if (todos.isNotEmpty()) {
                         item(key = "badge-$priority") {
                             PriorityBadge(
-                                priority = PriorityLevel.entries[priority.ordinal],
+                                level = PriorityLevel.entries[priority.ordinal],
                                 modifier = Modifier.padding(bottom = 9.dp),
                             )
                         }
@@ -131,13 +136,26 @@ internal fun TodoScreen(
             }
         }
 
-        UntangleFab(
+        UntangleIconButton(
+            icon = Icons.Filled.AutoAwesome,
             onClick = { onIntent(TodoContract.Intent.OpenChatFab) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(end = 20.dp, bottom = 28.dp)
+                // Periwinkle glow ported verbatim from the old designsystem FAB atom
+                // (TEA-293): the glow shadow is a call-site concern now — the
+                // IconButton primitive has none.
+                .shadow(
+                    elevation = UntangleTheme.dimens.fabElevation,
+                    shape = CircleShape,
+                    spotColor = colors.primary,
+                    ambientColor = colors.primary,
+                )
                 .testTag(CHAT_FAB_TEST_TAG),
+            contentDescription = "AI 코플래너 열기",
+            style = UntangleIconButtonStyle.Solid,
+            size = UntangleTheme.dimens.fabSize,
         )
     }
 
@@ -174,6 +192,26 @@ private fun TodayHeader() {
 }
 
 /**
+ * Screen-local priority section pill (TEA-293 §4-C — the old designsystem `PriorityBadge`
+ * specialised here): an [UntangleBadge] tinted with the section's badge colours and
+ * labelled with the spec microcopy ([defaultBadgeLabel]). Plain caption1 (the old Bold
+ * override was dropped with the generic primitive).
+ */
+@Composable
+private fun PriorityBadge(
+    level: PriorityLevel,
+    modifier: Modifier = Modifier,
+) {
+    val palette = UntangleTheme.colors.priority(level)
+    UntangleBadge(
+        text = level.defaultBadgeLabel(),
+        modifier = modifier,
+        backgroundColor = palette.badgeBackground,
+        contentColor = palette.badgeForeground,
+    )
+}
+
+/**
  * Feature-local Today row: a white card with the priority left-accent stripe, a toggle
  * check circle, and the title (line-through + muted when done). Long-press opens the
  * options sheet.
@@ -197,7 +235,7 @@ private fun TodoRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            CheckCircle(checked = todo.done, onToggle = onToggle)
+            UntangleCheckbox(checked = todo.done, onToggle = onToggle)
             Text(
                 text = todo.title,
                 style = UntangleTheme.typography.subtitle2,
