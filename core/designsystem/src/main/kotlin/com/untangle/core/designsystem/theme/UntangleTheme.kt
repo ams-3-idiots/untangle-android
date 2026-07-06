@@ -1,5 +1,7 @@
 package com.untangle.core.designsystem.theme
 
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
@@ -14,9 +16,11 @@ import androidx.compose.runtime.ReadOnlyComposable
  * [MaterialTheme] is still called, but bare (stock defaults): it only exists so
  * M3-native widgets (ripple, ModalBottomSheet scaffolding) have a theme to resolve
  * against. Any M3 widget we use must be passed explicit Untangle colours at the call
- * site (e.g. `UntangleBottomSheet` sets `containerColor`/`scrimColor`). The default
- * text style is re-provided so unstyled [androidx.compose.material3.Text] renders in
- * Plus Jakarta Sans rather than the M3 default.
+ * site (e.g. `UntangleBottomSheet` sets `containerColor`/`scrimColor`). Two locals
+ * that `MaterialTheme` itself provides are re-provided INSIDE it (nearest-wins) so
+ * they come from brand tokens instead of the M3 baseline scheme: the default text
+ * style (unstyled [androidx.compose.material3.Text] renders in Plus Jakarta Sans)
+ * and the text-selection colours (cursor/handles/highlight follow `primary`).
  *
  * Untangle is intentionally light-only, so there is no dark-scheme param.
  */
@@ -35,7 +39,13 @@ fun UntangleTheme(
         LocalUntangleDimens provides dimens,
     ) {
         MaterialTheme {
-            ProvideTextStyle(value = typography.bodyLarge, content = content)
+            val selectionColors = TextSelectionColors(
+                handleColor = colors.primary,
+                backgroundColor = colors.primary.copy(alpha = 0.4f), // M3 관례 불투명도
+            )
+            CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
+                ProvideTextStyle(value = typography.bodyLarge, content = content)
+            }
         }
     }
 }
