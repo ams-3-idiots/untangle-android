@@ -1,6 +1,6 @@
 ---
 name: feature-module-scaffold
-description: "Untangle iOS의 vertical slice TCA 피처 모듈(Chat, Todo 등)과 App 조립을 스캐폴딩하는 절차. Module.feature 팩토리, Sources/<Feature>/{Presentation,Domain,Data} 폴더 구조, TCA 사중주(@Reducer + @ObservableState State + Action(+Delegate) + Reduce body + SwiftUI View), 진입점만 public(View+Reducer)·나머지 internal, Navigation AppRoute 값으로 delegate 라우팅(feature↛feature), 피처 Domain/ 소유 도메인 + Data/ 소유 엔드포인트 서비스·DTO·ACL(주입 transport로 ApiResult<Dto> 반환), App의 Scope+NavigationStack+@Presents(Chat 시트) 합성을 담는다. iOS 피처 모듈/화면/Reducer를 만들거나 네비게이션을 배선할 때 사용."
+description: "Untangle iOS의 vertical slice TCA 피처 모듈(Chat, Todo 등)과 App 조립을 스캐폴딩하는 절차. Module.feature 팩토리, Sources/<Feature>/{Presentation, Domain(Model·UseCase·Repository 인터페이스), Data(Remote(DTO·Service·DataSource), Repository(구현))} 폴더 self-contained 구조[TEA-258], TCA 사중주(@Reducer + @ObservableState State + Action(+Delegate) + Reduce body + SwiftUI View), 진입점만 public(View+Reducer)·나머지 internal, Navigation AppRoute 값으로 delegate 라우팅(feature↛feature), 피처 Domain/ 소유 도메인 + Data/Remote/ 소유 엔드포인트 서비스·RemoteDataSource·DTO·ACL(주입 transport로 throwing 호출 + checkResponse 언랩) + Data/Repository/ offline-first 구현(local+remote 조합·단일 do-catch 에러 번역·DependencyKey liveValue), App의 Scope+NavigationStack+@Presents(Chat 시트) 합성을 담는다. iOS 피처 모듈/화면/Reducer를 만들거나 네비게이션을 배선할 때 사용."
 ---
 
 # Feature Module Scaffold — iOS Vertical Slice TCA 피처 절차
@@ -8,31 +8,41 @@ description: "Untangle iOS의 vertical slice TCA 피처 모듈(Chat, Todo 등)�
 Android `feature-module-scaffold`의 iOS 대응. 시작 전 iOS 이식 가이드 §11(계약) + contracts 2종을 Read한다. **자체 MVI → TCA `@Reducer`**, **Hilt → swift-dependencies**, **Nav3 NavKey → `AppRoute` 값 + TCA stack-based**.
 
 ## 확정 범위 (중요)
-**확정된 것은 모듈 구조·의존성 규칙·기술 스택뿐.** 각 피처의 *동작*은 미확정이다. 이 절차의 목표는 **구조와 배선**: `public` 진입점(View+Reducer), `{Presentation,Domain,Data}` 폴더, TCA 사중주 골격, App 합성. 화면 본문과 도메인 로직은 컴파일 가능한 **placeholder**(빈 View + 빈 Reduce)로 둔다. 제품 스펙 확정 시 채운다.
+**확정된 것은 모듈 구조·의존성 규칙·기술 스택뿐.** 각 피처의 *동작*은 미확정이다. 이 절차의 목표는 **구조와 배선**: `public` 진입점(View+Reducer), `Presentation/`·`Domain/{Model,UseCase,Repository}`·`Data/{Remote/{DTO,Service,DataSource}, Repository}` 폴더[TEA-258], TCA 사중주 골격, App 합성. 화면 본문과 도메인 로직은 컴파일 가능한 **placeholder**(빈 View + 빈 Reduce)로 둔다. 제품 스펙 확정 시 채운다.
 
 ## Vertical Slice 불변 규칙
-- 피처 내부는 **폴더**로 self-contained: `Sources/<Feature>/{Presentation,Domain,Data}`. (모듈로 쪼개지 않음, Kotlin 패키지 레이아웃 동일. 폴더는 경계 아님 — 내부 `internal` 상호참조 자유.)
+- 피처 내부는 **폴더**로 self-contained: `Sources/<Feature>/{Presentation, Domain/{Model,UseCase,Repository}, Data/{Remote/{DTO,Service,DataSource}, Repository}}`[TEA-258]. (모듈로 쪼개지 않음, Kotlin 패키지 레이아웃 동일. 폴더는 경계 아님 — 내부 `internal` 상호참조 자유. iOS엔 `di/` 폴더 없음 — Hilt ServiceModule/RepositoryModule = `@Dependency`(`DependencyKey`/`liveValue`) 등록.)
 - **진입점(`public struct <Feature>View` + `@Reducer public struct <Feature>Feature`)만 `public`. 나머지(하위 View·자식 Reducer·클라이언트 호출)는 전부 `internal`.** (Route 진입점만 public이던 규칙의 대응.)
 - **피처는 다른 피처를 import하지 않는다.** 이동은 `Navigation`의 `AppRoute` **값**을 delegate action으로 방출 → App이 라우팅.
-- 영속화·원격 접근은 **자기 `Data/` 폴더**에서: 로컬은 `@Dependency`로 `Database` 클라이언트 직접 주입, 원격은 `Network`가 주입한 **공유 transport로 own 엔드포인트 서비스**를 정의(자기 `Codable` DTO + DTO→Domain ACL 소유, `ApiResult<FeatureDto>` 반환 — 공유 NetworkDataSource·`NetworkResponse` 엔벨로프 없음, #25). 공유 Repository 모듈 없음(가이드 §1.2). `core:Database`/`core:Network`를 `coreDeps`로 명시 추가.
+- 영속화·원격 접근은 피처 `Data/Repository/`(구현)가 **소유·조합**한다[TEA-258]: 로컬 datasource는 `@Dependency`로 `Database`의 `NoteDatabase` 클라이언트 직접 주입(core 소유 — 피처 폴더 아님), 원격은 `Data/Remote/`가 `Network` 주입 transport(`HTTPClient`, throwing)로 own 엔드포인트 서비스(`Data/Remote/Service`) + `RemoteDataSource`(`Data/Remote/DataSource` — 얇은 seam: `send`+`checkResponse` 언랩→DTO) + `Codable` DTO·DTO→Domain ACL(`Data/Remote/DTO`)을 정의(실패 시 `HttpResponseError` throw; 공유 NetworkDataSource·`NetworkResponse` 엔벨로프·결과 래퍼 `ApiResult` 없음, #25·TEA-250). `Data/Repository/` 구현이 local+remote를 조합하고 예외→도메인 에러 번역의 **단일 do-catch 지점**을 소유(swift-dependencies `DependencyKey`/`liveValue`로 등록), Repository 인터페이스는 `Domain/Repository`. 공유 Repository 모듈 없음(가이드 §1.2). `core:Database`/`core:Network`를 `coreDeps`로 명시 추가.
 
 ## 피처 모듈 구조
 ```
 feature/{Name}/
-├── Project.swift             # Module.feature(name: "{Name}", coreDeps: [.target(name: "Database"), .target(name: "Network")])
+├── Project.swift             # Module.feature(name: "{Name}", coreDeps: [Core.database.dependency, Core.network.dependency])
 └── Sources/{Name}/
     ├── {Name}Feature.swift   # public @Reducer(진입점) — State/Action/Delegate/body
     ├── {Name}View.swift      # public struct {Name}View: View (진입점) — store 소비
-    ├── Presentation/         # internal 하위 View·컴포넌트
-    ├── Domain/               # internal 피처 전용 도메인 값 타입(Todo/Priority 등) + 로직(#23, 지금은 최소)
-    └── Data/                 # internal: Database @Dependency + own 엔드포인트 서비스(주입 transport, ApiResult<Dto>) + Codable DTO + DTO→Domain ACL
+    ├── Presentation/         # internal 하위 View·컴포넌트 (UNCHANGED — TCA View/Reducer 세부)
+    ├── Domain/               # internal 피처 전용 도메인 (공유 Model 없음, #23)
+    │   ├── Model/            #   도메인 값 타입(Todo/Priority 등) + 피처 에러 타입(SyncError·ErrorType; struct/enum, Sendable, Equatable; Codable 금지)
+    │   ├── UseCase/          #   thin UseCase(struct) — TCA는 Reducer가 Repository @Dependency 직접 호출도 관용(값 없으면 생략)
+    │   └── Repository/       #   Repository 인터페이스(protocol 또는 @DependencyClient struct-of-closures)
+    └── Data/                 # internal 데이터 레이어 — Remote + Repository 구현을 nest (Chat은 Remote 유보)
+        ├── Remote/           # internal 원격 계층 (Chat은 백엔드 미정으로 유보)
+        │   ├── DTO/          #   Codable DTO(decode-tolerant·전 필드 Optional) + DTO→도메인 매퍼(ACL)
+        │   ├── Service/      #   피처 소유 엔드포인트 서비스(주입 transport HTTPClient, throwing)
+        │   └── DataSource/   #   RemoteDataSource — 얇은 seam: send + checkResponse 언랩 → DTO 반환
+        └── Repository/       # internal Repository 구현 — offline-first, local+remote 조합, ACL/merge, 단일 do-catch 에러 번역; DependencyKey/liveValue 등록
+    # local datasource = Database의 GRDB NoteDatabase 클라이언트(@Dependency 주입) — 피처 폴더 아님(core 소유)
+    # iOS엔 di/ 폴더 없음 — @Dependency 등록(DependencyKey/liveValue)이 Hilt ServiceModule/RepositoryModule 대응
 ```
-`Module.feature`가 TCA + DesignSystem/UI/Navigation/Analytics를 자동 주입하므로 `Project.swift`는 얇다. **Database/Network만 `coreDeps`로 명시 추가**(피처가 자기 Data 폴더에서 직접 소비 — 공유 Model 없음, 도메인은 이 피처 `Domain/` 소유, #23).
+`Module.feature`가 TCA + DesignSystem/UI/Navigation/AnalyticsKit을 자동 주입하므로 `Project.swift`는 얇다. **Database/Networking만 `coreDeps`로 명시 추가**(피처가 자기 `Data/Repository/`·`Data/Remote/`에서 직접 소비 — 공유 Model 없음, 도메인은 이 피처 `Domain/Model` 소유, #23). 이는 순수 내부 폴더 재편[TEA-258]으로 **모듈 경계·의존성 매트릭스·`App→Feature→Core` 방향·`checkResponse` 에러 계약(TEA-250)은 전부 불변**이다.
 
-### 피처가 원격을 하는 법 (#25)
-- `Network`는 **전송 요소만** 제공한다: 주입 가능한 구성된 transport(`\.httpClient`) + 공개 `ApiResult<T>`(`.success(T)`/`.failure(.http/.offline/.unknown)`) + `TokenProvider` seam. **공유 `*NetworkDataSource`·성공 래퍼(`NetworkResponse`)·공유 DTO는 없다.**
-- 피처는 `Network`를 `coreDeps`에 추가하고 → **주입받은 transport로 자기 `Data/`에 own 서비스**를 정의한다: `func getTodos() async -> ApiResult<[TodoDto]>`. `TodoDto`도 피처 `Data/` 소유(`Codable`).
-- 성공 본문은 **피처 자신의 DTO**(공통 envelope 없음, `.data` 언랩 없음), 실패는 균일한 `ApiResult.failure`. 서비스가 `ApiResult`를 피처 `Domain/` 타입으로 매핑(ACL) → GRDB(SSOT)에 커밋. transport/DTO는 `Data/` 밖으로 누설 금지.
+### 피처가 원격을 하는 법 (#25·TEA-250·TEA-258)
+- `Network`는 **전송 요소만** 제공한다: 주입 가능한 구성된 transport(`\.httpClient`, **throwing** — raw `(Data, URLResponse)` 반환) + 공개 `checkResponse` 언랩 헬퍼(2xx→body / 비2xx→`HttpResponseError` throw) + `HttpResponseError`/`HttpResponseStatus`/`HttpErrorType` seam + `TokenProvider` seam. **공유 `*NetworkDataSource`·성공 래퍼(`NetworkResponse`)·결과 래퍼(`ApiResult`)·공유 DTO는 없다(TEA-250).**
+- 피처는 `Network`를 `coreDeps`에 추가하고 → 원격 3계층을 `Data/Remote/`에 둔다[TEA-258]: **엔드포인트 서비스**(`Data/Remote/Service`) = 주입 transport로 send를 실행하고 raw `(Data, URLResponse)`(Android `Response<Dto>` 대응)를 반환하는 throwing struct → **RemoteDataSource**(`Data/Remote/DataSource`) = 서비스를 호출해 `try checkResponse(...) { decode }`로 언랩·디코딩만 하는 얇은 seam(DTO 반환, 여기서 번역하지 않음) → **DTO·ACL**(`Data/Remote/DTO`) = `Codable` DTO + `init?(dto:)` DTO→도메인 매퍼. 전부 피처 `Data/Remote/` 소유.
+- 성공 본문은 **피처 자신의 DTO**(공통 envelope 없음, `.data` 언랩 없음). 실패는 예외로 전파된다: 비2xx는 `checkResponse`가 던지는 `HttpResponseError`, 오프라인/전송은 무매핑 전파되는 `URLError`. 피처 **`Data/Repository/`(구현)** 가 `do-catch` 3계열(HTTP/오프라인/기타)로 도메인 에러를 번역하는 **단일 지점** → RemoteDataSource의 DTO를 도메인 타입으로 ACL 매핑 → GRDB(SSOT)에 커밋 → `DependencyKey`/`liveValue`로 등록. transport/DTO/예외는 `Data/Remote/`·`Data/Repository/` 밖으로 누설 금지(상세 절차는 `api-dto-code-gen`).
 - 교차/공통 sync는 예정된 **`Sync`** 모듈(App → Sync → Network + Database)이 소유하고 GRDB를 갱신하며, 피처는 `AsyncStream`만 관찰한다(후속, 미구축).
 
 ## TCA 사중주 골격 (placeholder)
@@ -54,7 +64,7 @@ public struct TodoFeature {                     // ← TodoContract + ViewModel 
         case delegate(Delegate)                 // ← SideEffect.Navigate 대응(부모가 듣는다)
         public enum Delegate: Equatable { case navigate(AppRoute) }
     }
-    @Dependency(\.todoDatabase) var todos       // ← @Inject constructor 대응(자기 Data에서 주입)
+    @Dependency(\.todoRepository) var todos     // ← @Inject constructor 대응(Data/Repository/ 구현이 local+remote 조합)
     @Dependency(\.analytics) var analytics
     public init() {}
 
@@ -98,8 +108,8 @@ public struct TodoView: View {                  // ← TodoScreen(stateless) 대
 ## 피처별 (지금은 구조만)
 | 모듈 | 진입점 | 표시 방식 | 비고 |
 |---|---|---|---|
-| feature:Todo | `TodoFeature`+`TodoView` | 루트(홈/시작) | placeholder 화면 |
-| feature:Chat | `ChatFeature`+`ChatView` | **`@Presents` 시트**(백스택 아님) | 원격/AI는 자기 `Data/` 서비스가 주입 transport로(`ApiResult<Dto>` 반환) |
+| feature:Todo | `TodoFeature`+`TodoView` | 루트(홈/시작) | placeholder 화면. 원격 3계층(`Data/Remote/`+`Data/Repository/`)의 **골든 슬라이스** |
+| feature:Chat | `ChatFeature`+`ChatView` | **`@Presents` 시트**(백스택 아님) | `Domain/`+`Data/Repository/` 컨벤션만 적용, **`Data/Remote/`는 유보**(백엔드 미정, TEA-258). 원격/AI 확정 시 Todo 슬라이스대로 채운다 |
 
 > **[TEA-245] feature:Inbox 제거됨.** 현재 피처는 chat·todo 2개다. 지금 스택에 push되는 피처 목적지는 **없다**(Todo=루트, Chat=시트) — `StackState`/`Path` 기계는 향후 pushed 피처용으로 준비만 해 둔다.
 
@@ -170,7 +180,8 @@ struct AppView: View {                          // NavDisplay + ModalBottomSheet
 | `setSideEffect(Navigate(key))` | `.send(.delegate(.navigate(route)))` |
 | `TodoScreen(state, onIntent)` | `struct TodoView { let store; store.send(...) }` |
 | `hiltViewModel()` in `TodoRoute` | 부모 `AppFeature`가 `store.scope`로 주입 |
-| `data/`·`domain/`(`@Inject`) | `@Dependency` 클라이언트(DB/Network, 자기 Data 폴더) |
+| `data/`(`@Inject`) | `Data/{Remote/{DTO,Service,DataSource}, Repository}`(Repository=구현·DependencyKey liveValue)가 `@Dependency` 클라이언트(DB/Network) 조합 |
+| `domain/` | `Domain/{Model,UseCase,Repository 인터페이스}` |
 | `internal` 나머지 / `public` Route | `internal` 나머지 / `public` View+Reducer |
 
 ## 마치고

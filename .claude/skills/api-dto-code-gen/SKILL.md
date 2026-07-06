@@ -1,12 +1,12 @@
 ---
 name: api-dto-code-gen
-description: "예시 JSON 응답 → 피처 데이터 레이어 생성 절차의 정본. 방어적 DTO(@Serializable, 전 필드 nullable) · 피처 소유 Retrofit service(Response<Dto> 반환) · checkResponse 언랩(실패 시 HttpResponseException throw) · DTO→도메인 ACL 매핑 · offline-first Repository(runCatching 단일 에러 번역 지점) · Hilt 배선 · 피처별 ErrorType enum(HttpErrorType)까지 한 번에 만든다. '이 JSON으로 DTO 만들어줘', '이 API 배선해줘', '네트워크 연동 붙여줘', '원격 datasource 추가', 'API 연동/엔드포인트 추가' 요청 시 반드시 사용. 후속 작업 — 생성물 수정/보완/재실행, 다른 피처에 API 추가, DTO 필드 변경, 에러 처리 조정 — 에도 반드시 이 스킬을 사용. 단, 피처 모듈 자체의 스캐폴딩(presentation/domain/data/di 골격·Route·Nav3·MVI 뼈대)은 feature-module-scaffold 소관 — 이 스킬은 'JSON→데이터 레이어' 절차만 담당한다."
+description: "예시 JSON 응답 → 피처 데이터 레이어 생성 절차의 정본. 방어적 DTO(@Serializable, 전 필드 nullable) · 피처 소유 Retrofit service(Response<Dto> 반환) · checkResponse 언랩(실패 시 HttpResponseException throw) · DTO→도메인 ACL 매핑 · offline-first Repository(runCatching 단일 에러 번역 지점) · Hilt 배선 · 피처별 ErrorType enum(HttpErrorType)까지 한 번에 만든다. '이 JSON으로 DTO 만들어줘', '이 API 배선해줘', '네트워크 연동 붙여줘', '원격 datasource 추가', 'API 연동/엔드포인트 추가' 요청 시 반드시 사용. 후속 작업 — 생성물 수정/보완/재실행, 다른 피처에 API 추가, DTO 필드 변경, 에러 처리 조정 — 에도 반드시 이 스킬을 사용. 단, 피처 모듈 자체의 스캐폴딩(presentation/data(remote·di·repository)/domain 골격·Route·Nav3·MVI 뼈대)은 feature-module-scaffold 소관 — 이 스킬은 'JSON→데이터 레이어' 절차만 담당한다."
 ---
 
 # API DTO Code Gen — 예시 JSON → 피처 데이터 레이어 절차
 
-> **상위 정본: `module-dependency-contract` 스킬** (특히 §1.6 피처의 datasource 직접 조합, §3 "어디에 두는가", §4-B Repository 인터페이스=domain/구현=data). 이 스킬과 충돌하면 계약이 우선한다. 시작 전 반드시 Read하라.
-> **골든 예제: `feature/todo/`** — Repository/UseCase/Contract/di 스타일은 전부 이 슬라이스를 따른다.
+> **상위 정본: `module-dependency-contract` 스킬** (특히 §1.6 피처의 datasource 직접 조합, §3 "어디에 두는가", §4 내부 패키지 레이아웃[presentation·data/{remote/{dto,service,datasource},di,repository}·domain/{model,usecase,repository}], §4-B Repository 인터페이스=`domain/repository`·구현=`data/repository/`, §4-D RemoteDataSource seam). 이 스킬과 충돌하면 계약이 우선한다. 시작 전 반드시 Read하라.
+> **골든 예제: `feature/todo/`** — Repository/UseCase/Contract/data(remote·di) 스타일은 전부 이 슬라이스를 따른다.
 
 ## 0. 시작 게이트 — 추론 금지, 질문 후 대기
 
@@ -40,7 +40,7 @@ description: "예시 JSON 응답 → 피처 데이터 레이어 생성 절차의
 
 **공통 성공 래퍼·공유 DTO·network datasource·결과 래퍼(`ApiResult` 류)·CallAdapter는 없다(#25·TEA-250).** 백엔드가 `data` envelope로 감싸면 **그 피처 DTO에 명시적으로 모델링**한다 — 공통 언랩을 발명하지 말 것.
 
-**피처가 소유하는 것** (전부 그 피처 안, `internal`): DTO(`data/`) · Retrofit service interface(`data/`) · DTO→도메인/DTO→Entity 매퍼(`data/`) · 예외→도메인 에러 번역(`data/` Repository) · 피처별 ErrorType enum(`HttpErrorType` 구현) · Repository 구현(`data/`) · Repository 인터페이스+도메인 모델+UseCase(`domain/`) · Hilt `@Module`(`di/`). 도메인 모델은 공통 버킷으로 올리지 않는다(계약 §1.5).
+**피처가 소유하는 것** (전부 그 피처 안, `internal`, 패키지 배치는 계약 §4·§4-D): DTO(`data/remote/dto`) · Retrofit service interface(`data/remote/service`) · **RemoteDataSource**(`data/remote/datasource` — service 호출 + `checkResponse` 언랩) · DTO→도메인/DTO→Entity 매퍼(`data/remote/dto`) · 예외→도메인 에러 번역(`data/repository/` Repository 구현) · 피처별 ErrorType enum(`HttpErrorType` 구현, `domain/model`) · Repository 구현(`data/repository/`) · Repository 인터페이스(`domain/repository`)+도메인 모델(`domain/model`)+UseCase(`domain/usecase`) · Hilt `@Module`(`data/di`). 도메인 모델은 공통 버킷으로 올리지 않는다(계약 §1.5).
 
 ## 2. 빌드 배선 — 피처 build.gradle.kts
 
@@ -67,13 +67,13 @@ dependencies {
 
 카탈로그 별칭은 `gradle/libs.versions.toml`에 이미 있다: `kotlin-serialization`(플러그인), `retrofit-core`, `kotlinx-serialization-json`. 새 별칭 등록 불필요. **미사용 의존은 선언 금지**(계약) — core:database는 실제로 캐싱할 때만.
 
-## 3. DTO — 방어적 규칙 (`data/`)
+## 3. DTO — 방어적 규칙 (`data/remote/dto`)
 
 **응답 DTO는 전 필드 nullable + 기본값 `null`.** 서버 스펙이 미확정/유동적이므로 필드 누락·명시적 null 어느 쪽에도 크래시하지 않아야 한다. (`ignoreUnknownKeys = true`는 core:network의 `Json`이 이미 처리 — **모르는 키**는 무시된다. nullable+기본값은 **빠진 키/null 값** 방어로, 역할이 다르다. 피처에서 별도 `Json` 인스턴스를 만들지 말 것.)
 
 ```kotlin
-// data/<FeatureUpper>Dto.kt
-package com.untangle.feature.<featureLower>.data
+// data/remote/dto/<FeatureUpper>Dto.kt
+package com.untangle.feature.<featureLower>.data.remote.dto
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -105,21 +105,22 @@ internal data class <FeatureUpper>Dto(
 | 중첩 객체 | `AuthorDto? = null` | 도메인 VO | `?.toDomain() ?: <기본 VO>` 또는 항목 폐기 |
 | 배열 | `List<<FeatureUpper>Dto>? = null` | `List<...>` | `.orEmpty().mapNotNull { it.toDomain() }` |
 
-## 4. Retrofit service — 피처 소유 (`data/`)
+## 4. Retrofit service — 피처 소유 (`data/remote/service`)
 
-메서드명은 **`{동사}{리소스}`**(동사=HTTP 메서드와 일치: get/post/put/delete/patch). 반환은 **반드시 `Response<XxxDto>`**(`retrofit2.Response`) — 생 DTO 반환 금지(비2xx에서 Retrofit이 `HttpException`을 던져 규격이 갈라진다), `Call<T>` 금지. 언랩·에러 변환은 service가 아니라 data 레이어의 `checkResponse` 호출부에서 한다(§6).
+메서드명은 **`{동사}{리소스}`**(동사=HTTP 메서드와 일치: get/post/put/delete/patch). 반환은 **반드시 `Response<XxxDto>`**(`retrofit2.Response`) — 생 DTO 반환 금지(비2xx에서 Retrofit이 `HttpException`을 던져 규격이 갈라진다), `Call<T>` 금지. 언랩은 service가 아니라 `data/remote/datasource`의 **RemoteDataSource**가 `checkResponse`로 하고(§4.5), 예외→도메인 에러 번역은 `data/repository/`가 한다(§6).
 
 ```kotlin
-// data/<FeatureUpper>Service.kt
-package com.untangle.feature.<featureLower>.data
+// data/remote/service/<FeatureUpper>Service.kt
+package com.untangle.feature.<featureLower>.data.remote.service
 
+import com.untangle.feature.<featureLower>.data.remote.dto.<FeatureUpper>Dto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
 
-/** 이 피처 소유 remote datasource. core:network가 제공한 공유 Retrofit으로 생성된다(§8). */
+/** 이 피처 소유 remote service. core:network가 제공한 공유 Retrofit으로 생성된다(§8). RemoteDataSource(§4.5)가 호출·언랩한다. */
 internal interface <FeatureUpper>Service {
 
     @GET("<featureLower>s")
@@ -135,14 +136,39 @@ internal interface <FeatureUpper>Service {
 
 **`@Headers` 직접 지정 금지** — `Accept`는 HeaderInterceptor, `Authorization`은 AuthInterceptor+TokenProvider(core:network) 소관. service에 auth 헤더가 보이면 위반.
 
-## 5. 도메인 모델 + ACL 매핑
+## 4.5 RemoteDataSource — service 호출 + `checkResponse` 언랩 seam (`data/remote/datasource`)
 
-도메인 모델은 피처 `domain/`에 `internal`, **non-null + 의미 있는 기본값**(golden: `feature/todo/domain/Todo.kt`). DTO/어노테이션 누출 금지 — 순수 Kotlin 값.
-
-매핑 함수는 **`data/`에만** 둔다(`toDomain()` 확장, `private` 또는 파일 internal). 도메인이 DTO를 아는 순간 ACL이 깨진다. Room 캐싱 대상이면 DTO→Entity 매퍼(`toEntity()`)도 같은 곳에.
+service를 직접 Repository에서 부르지 않고, `data/remote/datasource`의 **RemoteDataSource**가 얇은 seam으로 감싼다: service 호출 + `checkResponse` 언랩까지만 하고 **DTO를 Repository에 돌려준다**. 에러 번역(when-분기)은 **여기 두지 않는다** — 예외(`HttpResponseException`/`IOException`)는 그대로 전파하고, `data/repository/` 구현의 `runCatching` 한 곳이 유일한 번역 지점이다(§6·§7, TEA-250 계약 불변).
 
 ```kotlin
-// data/<FeatureUpper>DtoMappers.kt (또는 Repository 구현 파일 하단)
+// data/remote/datasource/<FeatureUpper>RemoteDataSource.kt
+package com.untangle.feature.<featureLower>.data.remote.datasource
+
+import com.untangle.core.network.checkResponse
+import com.untangle.feature.<featureLower>.data.remote.dto.<FeatureUpper>Dto
+import com.untangle.feature.<featureLower>.data.remote.service.<FeatureUpper>Service
+import javax.inject.Inject
+
+/** service 호출 + checkResponse 언랩만. DTO를 반환하고 예외는 그대로 전파(번역은 data/repository/). */
+internal class <FeatureUpper>RemoteDataSource @Inject constructor(
+    private val service: <FeatureUpper>Service,   // data/di ServiceModule이 공유 Retrofit으로 생성해 주입
+) {
+    // checkResponse: 2xx+body → body 반환, 비2xx → HttpResponseException throw. IOException은 표준 전파.
+    suspend fun get<FeatureUpper>s(): List<<FeatureUpper>Dto> = checkResponse(service.get<FeatureUpper>s())
+}
+```
+
+- RemoteDataSource는 `@Inject constructor` 순수 클래스 — 별도 `@Provides` 불필요(생성자 주입). service만 `data/di`의 `ServiceModule`이 제공한다(§8).
+- `checkResponse`의 변환 람다 오버로드로 언랩+DTO→Entity 매핑을 여기서 함께 해도 된다(`checkResponse(service.getX()) { it.mapNotNull(Dto::toEntity) }`) — 단 매핑을 Repository에서 하는 것도 무방하다(ACL은 `data/remote/`·`data/repository/` 안이면 됨).
+
+## 5. 도메인 모델 + ACL 매핑
+
+도메인 모델은 피처 `domain/model`에 `internal`, **non-null + 의미 있는 기본값**(golden: `feature/todo/domain/model/Todo.kt`). DTO/어노테이션 누출 금지 — 순수 Kotlin 값.
+
+매핑 함수는 **`data/remote/dto`에만** 둔다(`toDomain()` 확장, `private` 또는 파일 internal). 도메인이 DTO를 아는 순간 ACL이 깨진다. Room 캐싱 대상이면 DTO→Entity 매퍼(`toEntity()`)도 같은 곳에.
+
+```kotlin
+// data/remote/dto/<FeatureUpper>DtoMappers.kt (또는 data/repository/ 구현 파일 하단)
 private fun <FeatureUpper>Dto.toDomain(): <FeatureUpper>? {
     val id = id ?: return null                       // 필수 식별자 없으면 그 항목만 버린다 — 전체 실패 금지
     return <FeatureUpper>(
@@ -156,18 +182,25 @@ private fun <FeatureUpper>Dto.toDomain(): <FeatureUpper>? {
 }
 ```
 
-## 6. Repository — 인터페이스=`domain` / 구현=`data` (계약 §4-B)
+## 6. Repository — 인터페이스=`domain/repository` / 구현=`data/repository/` (계약 §4-B)
 
-에러 분류도 피처 소유다(공통 에러 버킷 금지). `domain/`에 함께 선언한다:
+에러 분류도 피처 소유다(공통 에러 버킷 금지). 도메인 에러 타입은 `domain/model`, Repository 인터페이스는 `domain/repository`에 둔다:
 
 ```kotlin
-// domain/<FeatureUpper>Repository.kt
-package com.untangle.feature.<featureLower>.domain
+// domain/model/<FeatureUpper>SyncError.kt
+package com.untangle.feature.<featureLower>.domain.model
 
-import kotlinx.coroutines.flow.Flow
-
-/** 피처 도메인 관점의 원격 실패 분류. 전송 예외(HttpResponseException/IOException)를 data/가 이걸로 번역한다(§7). */
+/** 피처 도메인 관점의 원격 실패 분류. 전송 예외(HttpResponseException/IOException)를 data/repository/가 이걸로 번역한다(§7). */
 internal enum class SyncError { UNAUTHORIZED, TEMPORARY, OFFLINE, UNKNOWN }
+```
+
+```kotlin
+// domain/repository/<FeatureUpper>Repository.kt
+package com.untangle.feature.<featureLower>.domain.repository
+
+import com.untangle.feature.<featureLower>.domain.model.<FeatureUpper>
+import com.untangle.feature.<featureLower>.domain.model.SyncError
+import kotlinx.coroutines.flow.Flow
 
 internal interface <FeatureUpper>Repository {
     /** Room=SSOT. 화면은 항상 이 Flow만 본다 — 원격 성공/실패와 무관하게 캐시가 화면을 지탱한다. */
@@ -179,22 +212,22 @@ internal interface <FeatureUpper>Repository {
 ```
 
 ```kotlin
-// data/OfflineFirst<FeatureUpper>Repository.kt
-package com.untangle.feature.<featureLower>.data
+// data/repository/OfflineFirst<FeatureUpper>Repository.kt
+package com.untangle.feature.<featureLower>.data.repository
 
-import com.untangle.core.network.checkResponse
 import com.untangle.core.network.error.HttpResponseException
-import com.untangle.feature.<featureLower>.domain.<FeatureUpper>
-import com.untangle.feature.<featureLower>.domain.<FeatureUpper>Repository
-import com.untangle.feature.<featureLower>.domain.SyncError
+import com.untangle.feature.<featureLower>.domain.model.<FeatureUpper>
+import com.untangle.feature.<featureLower>.domain.model.SyncError
+import com.untangle.feature.<featureLower>.domain.repository.<FeatureUpper>Repository
+import com.untangle.feature.<featureLower>.data.remote.datasource.<FeatureUpper>RemoteDataSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
 
 internal class OfflineFirst<FeatureUpper>Repository @Inject constructor(
-    private val dao: <FeatureUpper>Dao,             // local SSOT (core:database — 필요 메서드 없으면 core-data-engineer에 요청)
-    private val service: <FeatureUpper>Service,     // 피처 소유 remote (§4)
+    private val dao: <FeatureUpper>Dao,                     // local SSOT (core:database — 필요 메서드 없으면 core-data-engineer에 요청)
+    private val remote: <FeatureUpper>RemoteDataSource,     // remote seam (§4.5) — service 호출 + checkResponse 언랩까지
 ) : <FeatureUpper>Repository {
 
     override fun observe<FeatureUpper>s(): Flow<List<<FeatureUpper>>> =
@@ -202,9 +235,9 @@ internal class OfflineFirst<FeatureUpper>Repository @Inject constructor(
 
     override suspend fun refresh(): SyncError? =
         runCatching {
-            // checkResponse: 2xx+body → body 반환, 비2xx → HttpResponseException throw.
-            // 변환 람다 오버로드로 언랩+매핑을 한 번에 해도 된다: checkResponse(...) { it.mapNotNull(Dto::toEntity) }
-            checkResponse(service.get<FeatureUpper>s())
+            // RemoteDataSource가 service 호출 + checkResponse 언랩을 수행하고 DTO를 돌려준다(§4.5).
+            // 예외(HttpResponseException/IOException)는 그대로 전파 — 번역은 아래 fold에서만.
+            remote.get<FeatureUpper>s()
         }.fold(
             onSuccess = { dtos ->
                 // Room 커밋 → observe Flow가 재방출 → 화면 갱신. 원격 응답을 화면에 직접 흘리지 않는다.
@@ -230,7 +263,13 @@ private fun Throwable.toSyncError(): SyncError = when (this) {
 UseCase는 골든 예제 스타일(thin pass-through, `operator fun invoke`):
 
 ```kotlin
-// domain/Refresh<FeatureUpper>sUseCase.kt
+// domain/usecase/Refresh<FeatureUpper>sUseCase.kt
+package com.untangle.feature.<featureLower>.domain.usecase
+
+import com.untangle.feature.<featureLower>.domain.model.SyncError
+import com.untangle.feature.<featureLower>.domain.repository.<FeatureUpper>Repository
+import javax.inject.Inject
+
 internal class Refresh<FeatureUpper>sUseCase @Inject constructor(
     private val repository: <FeatureUpper>Repository,
 ) {
@@ -244,12 +283,12 @@ Room 캐싱 비대상(단순 조회 API)이면 `refresh(): SyncError?` 대신 `s
 
 **계층별 단일 책임 — 이 구조를 벗어나지 마라:**
 
-1. **service (data)**: `Response<Dto>`를 반환할 뿐 아무것도 처리하지 않는다. 언랩·분기·try/catch 전부 금지 — service는 선언만.
-2. **data 레이어 언랩**: 모든 호출은 `checkResponse(...)`를 통과한다(생 `response.body()!!` 금지). 실패 시 던져지는 예외 3계열: **`HttpResponseException`**(비2xx — `rawCode`/`status`/에러 본문=`cause?.message`), **`IOException`**(오프라인/전송 — CallAdapter가 없어 표준 예외로 그대로 전파), **기타**(역직렬화 실패·null body 등).
-3. **Repository (data)**: `runCatching`으로 예외 3계열을 도메인 에러(`SyncError`)로 번역하는 **유일한 지점**(위 `toSyncError()`). when-분기는 여기 한 곳에만 존재한다. UseCase/ViewModel/화면에 `HttpResponseException`/`IOException`이 보이면 위반. 분류 도우미: `isCommonErrorHandling()`(401/404/5xx이면 공통 정책으로 빠지는 AndroidArchi 관례)를 써도 되고, 위처럼 rawCode를 직접 분기해도 된다 — 피처가 선택하되 한 곳에서만.
+1. **service (`data/remote/service`)**: `Response<Dto>`를 반환할 뿐 아무것도 처리하지 않는다. 언랩·분기·try/catch 전부 금지 — service는 선언만.
+2. **RemoteDataSource 언랩 (`data/remote/datasource`)**: 모든 service 호출은 `checkResponse(...)`를 통과한다(생 `response.body()!!` 금지). RemoteDataSource는 DTO를 돌려줄 뿐 **예외를 잡지 않고 그대로 전파**한다(when-분기 없음). 이때 던져지는 예외 3계열: **`HttpResponseException`**(비2xx — `rawCode`/`status`/에러 본문=`cause?.message`), **`IOException`**(오프라인/전송 — CallAdapter가 없어 표준 예외로 그대로 전파), **기타**(역직렬화 실패·null body 등).
+3. **Repository (`data/repository/`)**: `runCatching`으로 예외 3계열을 도메인 에러(`SyncError`)로 번역하는 **유일한 지점**(위 `toSyncError()`). when-분기는 여기 한 곳에만 존재한다. UseCase/ViewModel/화면에 `HttpResponseException`/`IOException`이 보이면 위반. 분류 도우미: `isCommonErrorHandling()`(401/404/5xx이면 공통 정책으로 빠지는 AndroidArchi 관례)를 써도 되고, 위처럼 rawCode를 직접 분기해도 된다 — 피처가 선택하되 한 곳에서만.
 4. **피처별 ErrorType enum (선택)**: 서버가 에러 본문에 **에러 키**를 내려주고 피처가 특정 키에 도메인 반응을 해야 하면, 피처가 `HttpErrorType` 구현 enum을 선언하고(`type` 키 관례: **`api.<feature>.<reason>`**) `matchErrorTypeOrNull<E>()`로 매칭한다. 매칭도 Repository 번역 지점 안에서:
    ```kotlin
-   // data/ 또는 domain/ — 피처 소유
+   // domain/model — 피처 소유(도메인 에러 타입)
    internal enum class <FeatureUpper>ErrorType(
        override val type: String,
        override val errorMsg: String,
@@ -296,15 +335,15 @@ sealed interface SideEffect : BaseContract.SideEffect {
 
 > 401/404/5xx는 `isCommonErrorHandling()`가 true — 피처별 특수 처리 대상이 아니라 공통 정책 후보다. 피처 고유 반응이 필요한 에러만 `HttpErrorType` enum으로 승격한다.
 
-## 8. Hilt 배선 (`di/`)
+## 8. Hilt 배선 (`data/di`)
 
-`@Module`은 `data/`가 아니라 **`di/` 패키지**(계약 §4). 주입받은 공유 `Retrofit`으로 service를 생성한다:
+`@Module`은 `data/repository/`·`data/remote/{service,dto,datasource}`가 아니라 **`data/di` 패키지**(계약 §4·§4-D). `ServiceModule`(공유 `Retrofit`→피처 service `@Provides`) + `RepositoryModule`(`@Binds`) 둘로 나눈다. RemoteDataSource는 `@Inject constructor` 순수 클래스라 별도 provider 불필요(§4.5).
 
 ```kotlin
-// di/<FeatureUpper>NetworkModule.kt
-package com.untangle.feature.<featureLower>.di
+// data/di/<FeatureUpper>ServiceModule.kt
+package com.untangle.feature.<featureLower>.data.di
 
-import com.untangle.feature.<featureLower>.data.<FeatureUpper>Service
+import com.untangle.feature.<featureLower>.data.remote.service.<FeatureUpper>Service
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -314,7 +353,7 @@ import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
-internal object <FeatureUpper>NetworkModule {
+internal object <FeatureUpper>ServiceModule {
 
     /** core:network의 NetworkModule이 제공하는 구성된 공유 [Retrofit]으로 이 피처의 service를 만든다. */
     @Provides
@@ -324,12 +363,22 @@ internal object <FeatureUpper>NetworkModule {
 }
 ```
 
-Repository 바인딩은 기존 `<FeatureUpper>DataModule`(golden: `feature/todo/di/TodoDataModule.kt`)에 `@Binds` 추가/재사용:
+Repository 바인딩은 `<FeatureUpper>RepositoryModule`(golden: `feature/todo/data/di/TodoRepositoryModule.kt`)의 `@Binds`로 `data/repository/` 구현을 `domain/repository` 인터페이스에 바인딩:
 
 ```kotlin
+// data/di/<FeatureUpper>RepositoryModule.kt
+package com.untangle.feature.<featureLower>.data.di
+
+import com.untangle.feature.<featureLower>.domain.repository.<FeatureUpper>Repository
+import com.untangle.feature.<featureLower>.data.repository.OfflineFirst<FeatureUpper>Repository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
 @Module
 @InstallIn(SingletonComponent::class)
-internal abstract class <FeatureUpper>DataModule {
+internal abstract class <FeatureUpper>RepositoryModule {
     @Binds
     abstract fun bind<FeatureUpper>Repository(impl: OfflineFirst<FeatureUpper>Repository): <FeatureUpper>Repository
 }
@@ -345,8 +394,8 @@ internal abstract class <FeatureUpper>DataModule {
 체크리스트:
 - [ ] 최초 `@Serializable` 도입 피처에 `alias(libs.plugins.kotlin.serialization)` + `libs.kotlinx.serialization.json` 추가됐는가 (§2 — convention이 안 준다)
 - [ ] `libs.retrofit.core`를 피처가 직접 선언했는가 (core:network에서 전이 안 됨 — `Response<T>` 타입도 여기서 온다)
-- [ ] Route 외 전부 `internal`인가 (DTO·service·Repository·매퍼·ErrorType enum·@Module 포함)
-- [ ] `data/` 밖에서 `Dto`/`retrofit2`/`checkResponse`/`HttpResponseException` import가 없는가 — `grep -rn "Dto\|retrofit2\|checkResponse\|HttpResponseException" feature/<featureLower>/src --include="*.kt"`로 `data/`·`di/` 외 히트 0 확인
+- [ ] Route 외 전부 `internal`인가 (DTO·service·RemoteDataSource·Repository·매퍼·ErrorType enum·@Module 포함)
+- [ ] `data/remote/`·`data/repository/` 밖(presentation/domain)에서 `Dto`/`retrofit2`/`checkResponse`/`HttpResponseException` import가 없는가 — `grep -rn "Dto\|retrofit2\|checkResponse\|HttpResponseException" feature/<featureLower>/src --include="*.kt"`로 `data/remote/`·`data/repository/` 외 히트 0 확인
 - [ ] 모든 service 호출이 `checkResponse`를 통과하는가 (생 `body()` 접근 0)
 - [ ] 예외→도메인 에러 번역(when-분기)이 Repository 한 곳뿐인가
 - [ ] service에 `@Headers`(특히 Authorization)가 없는가
@@ -357,7 +406,7 @@ internal abstract class <FeatureUpper>DataModule {
 baseUrl이 placeholder인 동안에도 §4~§7 파이프라인(service `Response<Dto>` → `checkResponse` → `runCatching` 번역)을 debug 빌드에서 실제로 돌려볼 수 있다. `core:network`의 debug 전용 mock 전송 요소에 가짜 응답을 등록한다 (**개발용 — 제품 계약 아님**, release엔 mock 미개입):
 
 ```kotlin
-// feature/<featureLower>/src/debug/kotlin/.../di/<FeatureUpper>MockFixtureModule.kt — 피처 debug 소스셋 권장
+// feature/<featureLower>/src/debug/kotlin/.../data/di/<FeatureUpper>MockFixtureModule.kt — 피처 debug 소스셋 권장
 import com.untangle.core.network.mock.MockFixture
 
 @Module
@@ -387,7 +436,7 @@ internal object <FeatureUpper>MockFixtureModule {
 - **`IOException`을 core:network에서 매핑해달라고 요청하지 마라** — 오프라인은 표준 예외 전파가 계약이다(KDoc 명시). Repository가 구분한다.
 - **공통 성공 래퍼/`.data` 언랩을 발명하지 마라** — envelope는 그 피처 DTO에 명시적으로 모델링(#25).
 - **공유 에러 enum을 만들지 마라** — `HttpErrorType`은 seam(interface)만 공유, enum은 피처 소유(`api.<feature>.<reason>` 키).
-- **DTO→도메인 매핑을 domain/presentation에 두지 마라** — ACL은 `data/` 전용. 도메인 모델에 `@Serializable`이 붙는 순간 위반.
+- **DTO→도메인 매핑을 domain/presentation에 두지 마라** — ACL은 `data/remote/`·`data/repository/` 전용. 도메인 모델에 `@Serializable`이 붙는 순간 위반.
 - **금액을 Double로 받지 마라** — String? → BigDecimal (§3 표).
 - **피처에서 `Json`/OkHttp/baseUrl을 새로 만들지 마라** — 전송 요소는 core:network 소유. 필요한 설정 변경(타임아웃 등)은 network-engineer 소관.
 - **미사용 의존 선언 금지** — service만 만들고 Room 캐싱이 없으면 core:database를 추가하지 않는다.

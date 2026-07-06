@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain
+package com.untangle.feature.todo.domain.model
 
 /**
  * Task priority buckets shown as the four sections on the "오늘"(Today) screen.

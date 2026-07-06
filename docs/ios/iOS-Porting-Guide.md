@@ -90,6 +90,26 @@
 | `@HiltViewModel @Inject constructor(...)` | `@Dependency(\.x) var x` (리듀서 프로퍼티) |
 | `hiltViewModel()` in Route | 부모가 `store.scope(...)`로 자식 Store 주입 |
 
+### 1.4 피처 내부 폴더 (feature-internal layout — TEA-258)
+
+Android 피처 내부 패키지 컨벤션이 flat `presentation/domain/data`(+`di/`)에서 **데이터 레이어(remote + repository 구현)를 `data/` 아래로 묶고 `domain`을 형제로 두는 구조 + RemoteDataSource seam**으로 재편됐다(TEA-258). iOS는 폴더명만 동일하게 미러한다(`Presentation` · `Data/{Remote/{DTO,Service,DataSource}, Repository}` · `Domain/{Model,UseCase,Repository}`) — **모듈 경계·의존성 매트릭스·`App→Feature→Core` 방향·`checkResponse` 에러 계약(TEA-250)·단일 에러 번역 지점은 전부 불변**(순수 내부 패키지 리네임, 그래프 변화 없음).
+
+| Android (`feature/<name>/`) | iOS (`Sources/<Feature>/`) | 내용 |
+|---|---|---|
+| `<Name>Route.kt` (root package) | `<Name>View` + `@Reducer <Name>Feature` (root) | 유일 public 진입점 |
+| `presentation/` (Contract/Screen/ViewModel) | `Presentation/` (State/Action/Reducer/View) | **UNCHANGED** — MVI→TCA |
+| `domain/model/` | `Domain/Model/` | 도메인 값 타입 + 피처 에러 타입(`struct`/`enum`, `Sendable`, `Equatable`; `Codable` 금지) |
+| `domain/usecase/` | `Domain/UseCase/` | thin UseCase(`struct`). TCA는 Reducer가 Repository `@Dependency`를 직접 호출하는 것도 관용 — 값 없으면 생략 |
+| `domain/repository/` (인터페이스) | `Domain/Repository/` | Repository **계약**: protocol 또는 `@DependencyClient` struct-of-closures |
+| `data/repository/` (구현) | `Data/Repository/` | Repository **구현** — offline-first, local+remote 조합, ACL/merge 소유, 예외→도메인 에러 번역 단일 지점. swift-dependencies `DependencyKey`/`liveValue`로 등록 |
+| `data/remote/dto/` | `Data/Remote/DTO/` | Codable DTO(decode-tolerant·전 필드 Optional) + DTO→도메인 매퍼 |
+| `data/remote/service/` | `Data/Remote/Service/` | 피처 소유 엔드포인트 서비스(주입된 `HTTPClient` transport, throwing) |
+| `data/remote/datasource/` | `Data/Remote/DataSource/` | **RemoteDataSource** — 얇은 seam: `send` + `checkResponse` 언랩 → DTO 반환 |
+| `data/di/` (Hilt ServiceModule/RepositoryModule; `remote/`·`repository/`의 형제) | *(폴더 없음)* → `@Dependency` 등록 | iOS엔 `di/` 폴더가 없다 — `DependencyKey`/`liveValue` 등록이 대응(RemoteDataSource는 `@Dependency(\.httpClient)`를 쓰는 순수 struct, Repository 구현은 `DependencyKey.liveValue`) |
+| local datasource = `core:database` DAO | `Database`(GRDB `NoteDatabase` 클라이언트, `@Dependency` 주입) | core 소유 — 피처 폴더 아님 |
+
+> **Chat 예외:** `feature:Chat`은 `Domain/`+`Data/Repository/` 컨벤션만 적용하고 `Data/Remote/`는 유보한다(백엔드 미정). Todo가 원격 3계층의 골든 슬라이스.
+
 ---
 
 ## 2. 모듈 시스템 & 빌드 토대 (Gradle convention plugins → Tuist)
@@ -676,7 +696,7 @@ custom_rules:
 
 ### 11.3 가시성 (vertical slice)
 
-- **모듈 = 1타깃 + 내부 폴더**(`Sources/Todo/{Presentation,Domain,Data}`) 권장 — Kotlin 패키지 레이아웃과 동일. 폴더는 경계 아님(내부에서 `internal` 상호 참조 자유). **진입점(`TodoView`+`@Reducer TodoFeature`)만 `public`**, 나머지 `internal`(도메인 타입 포함).
+- **모듈 = 1타깃 + 내부 폴더**(`Sources/Todo/{Presentation, Domain/{Model,UseCase,Repository}, Data/{Remote/{DTO,Service,DataSource}, Repository}}`, TEA-258·§1.4) 권장 — Kotlin 패키지 레이아웃과 동일. 폴더는 경계 아님(내부에서 `internal` 상호 참조 자유). **진입점(`TodoView`+`@Reducer TodoFeature`)만 `public`**, 나머지(Domain·Data(Remote·Repository) 전부, 도메인 타입 포함) `internal`. 로컬 datasource는 `Database`(core) 클라이언트를 `@Dependency`로 주입하고, `data/di`(Android에선 `remote/`·`repository/`의 형제)는 iOS에서 `@Dependency`(`DependencyKey`/`liveValue`) 등록으로 대응(별도 폴더 없음). Chat은 `Domain/`+`Data/Repository/`만·`Data/Remote/` 유보(백엔드 미정).
 - 더 엄격히 가려면 **TMA 다중 타깃**(`TodoInterface`/`Todo`/`TodoTesting`) + `package` 접근수준(Swift 5.9+, "같은 패키지 내 공유, 밖에선 은닉"). 컴파일 격리까지 얻지만 의식(ceremony) 증가.
 - TCA 특성상 `State`/`Action`은 App이 합성하려면 `public`이어야 함 — 단 `State` **필드**는 최대한 `internal`/`package`로.
 
@@ -705,9 +725,10 @@ UntangleiOS/
 │  ├─ Preferences/ Sources/Preferences/
 │  ├─ Database/    Sources/Database/     # GRDB Note/AppDatabase/NoteDatabase
 │  └─ Network/     Sources/Network/      # 전송 요소: HTTPClient/checkResponse/HttpResponseError/TokenProvider
-└─ feature/
-   ├─ Chat/  Sources/Chat/{Presentation,Domain,Data}/  Tests/   # Domain=피처 소유 도메인, Data=DTO·서비스·ACL
-   └─ Todo/  Sources/Todo/{Presentation,Domain,Data}/  Tests/
+└─ feature/                                  # 피처 내부 폴더(TEA-258·§1.4): Presentation + Domain/{Model,UseCase,Repository} + Data/{Remote/{DTO,Service,DataSource}, Repository(구현)}
+   ├─ Chat/  Sources/Chat/{Presentation, Domain/{Model,UseCase,Repository}, Data/{Repository}}/  Tests/     # Data/Remote/ 유보(백엔드 미정)
+   └─ Todo/  Sources/Todo/{Presentation, Domain/{Model,UseCase,Repository}, Data/{Remote/{DTO,Service,DataSource}, Repository}}/  Tests/
+        # local datasource=Database(core) 클라이언트 @Dependency 주입 · data/di→@Dependency(DependencyKey/liveValue) 등록(별도 di/ 폴더 없음)
 ```
 
 각 모듈 `Project.swift`는 `Module.feature(...)`/`Module.core(...)` 한 줄. `.xcodeproj`는 **커밋하지 않음**(`tuist generate`로 생성).
@@ -723,10 +744,10 @@ Kotlin→Swift를 옮길 때 이 순서로. **하위(의존 없는) 모듈부터
 3. **DesignSystem + UI** — `UntangleTheme` → SwiftUI 테마 토큰/컴포넌트, 성능 확장(`.trackScroll`).
 4. **Navigation** — `NavKey`(TodoRoute/ChatRoute) → `AppRoute` 값 enum(현재 위상: 루트 Todo + 오버레이 Chat, pushed 목적지 없음). (feature가 값으로 이동.)
 5. **Database** — `NoteEntity`/`NoteDao`/`UntangleDatabase` → GRDB `Note` record + `AppDatabase`(migrator) + `NoteDatabase` `@Dependency` 클라이언트(§6).
-6. **Network** — 전송 요소 제공자 → 구성된 전송 `HTTPClient` `@Dependency`(baseURL+헤더/auth/logging, **throws**) + `checkResponse` throws 언랩 헬퍼 + `HttpResponseError`(status·rawCode·url·에러 본문)/`HttpErrorType` seam + `public TokenProvider` seam. 결과 래퍼(`ApiResult`)·datasource·성공 래퍼·공유 DTO 없음(TEA-250) — 엔드포인트 서비스·DTO·ACL·예외→도메인 에러 번역은 각 피처 `Data/` 소유(§8).
+6. **Network** — 전송 요소 제공자 → 구성된 전송 `HTTPClient` `@Dependency`(baseURL+헤더/auth/logging, **throws**) + `checkResponse` throws 언랩 헬퍼 + `HttpResponseError`(status·rawCode·url·에러 본문)/`HttpErrorType` seam + `public TokenProvider` seam. 결과 래퍼(`ApiResult`)·datasource·성공 래퍼·공유 DTO 없음(TEA-250) — 엔드포인트 서비스(`Data/Remote/Service/`)·RemoteDataSource(`Data/Remote/DataSource/`)·DTO(`Data/Remote/DTO/`)·ACL·예외→도메인 에러 번역(`Data/Repository/`)은 각 피처 소유(§8; 폴더는 §1.4·TEA-258).
 7. **Analytics** — `AnalyticsHelper` → `AnalyticsClient`(인터페이스 모듈) + Firebase 구현 타깃, `.trackScreen`(§9).
 8. **Preferences** — DataStore → `@Shared` 전략 + 키 정의(§7).
-9. **Features(하나씩, Todo 먼저=홈/시작, 그다음 Chat=오버레이)** — 아래 "피처 이식 레시피". 각 피처가 자기 `Domain/`(도메인 값 타입)·`Data/`(DTO·서비스·ACL) 소유.
+9. **Features(하나씩, Todo 먼저=홈/시작, 그다음 Chat=오버레이)** — 아래 "피처 이식 레시피". 각 피처가 자기 `Domain/{Model,UseCase,Repository}`·`Data/{Remote/{DTO,Service,DataSource}, Repository}`(Repository=구현) 소유(TEA-258·§1.4). Chat은 `Data/Remote/` 유보(백엔드 미정).
 10. **App** — `AppFeature` 합성 + `NavigationStack`/`.sheet`(Chat) + DI 라이브값 등록 + `FirebaseApp.configure()`(AppDelegate) + MetricKit 구독 + Firebase Perf.
 11. **CI 계약 강제** — `tuist inspect dependencies --only implicit` + `swiftlint --strict`를 PR 게이트로.
 12. **(예정) Sync** — 교차 피처 동기화가 필요해지면 `Sync` 모듈(App → Sync → Network + Database) 추가 — Android `:sync` 미러, 후속.
@@ -741,7 +762,7 @@ Kotlin→Swift를 옮길 때 이 순서로. **하위(의존 없는) 모듈부터
 | `setSideEffect(Navigate(key))` | `.send(.delegate(.navigate(route)))` |
 | `TodoScreen(state, onIntent)` | `struct TodoView { let store; store.send(...) }` |
 | `hiltViewModel()` in `TodoRoute` | 부모 `AppFeature`가 `store.scope`로 주입 |
-| `data/`·`domain/`(`@Inject`) | `@Dependency` 클라이언트(DB/Network) |
+| `data/{remote,repository}`·`domain/`(`@Inject`) | `Data/{Remote/{DTO,Service,DataSource}, Repository}`(Repository=구현)·`Domain/{Model,UseCase,Repository}` (`@Dependency` 등록이 `di/` 대응) |
 | `internal` 나머지 / `public` Route | `internal` 나머지 / `public` View+Reducer |
 
 ---
@@ -879,5 +900,6 @@ Apple 공식 문서(developer.apple.com·swift.org·WWDC) 기준으로 이 가�
 | 2026-07-02 | 상단 목적 블록에 **Android↔iOS Parity 프로토콜** 명문화(정본 방향 Android→iOS, 구조 변경 시 본 문서+iOS 저장소 필수 미러링) + "iOS 저장소 이미 존재(`/Users/beom/Documents/IOS/Untangle`)·본 문서=크로스플랫폼 매핑 정본"으로 대상 독자 문구 갱신. Android 루트 `CLAUDE.md`에도 대응 parity 절/이력 추가 | Android 변경의 iOS 전파 경로를 문서 정본으로 고정 |
 | 2026-07-02 | **네트워크 에러 계약 전환(TEA-250 미러)** — 결과 래퍼(`ApiResult<T>`)+에러 CallAdapter 폐기: 원격 호출은 **throwing**. iOS 번안: `HTTPClient.send`는 raw `(Data, URLResponse)`를 `throws`로 반환(`URLError`=Android `IOException` 대응, 무매핑 전파) + `checkResponse` throws 언랩 헬퍼(2xx→body / 비2xx→`HttpResponseError`: `HttpResponseStatus`·rawCode·url·서버 에러 본문 = Android `checkResponse`/`HttpResponseException` 미러, 변환 오버로드 포함) + 3계열(HTTP/오프라인/기타)→도메인 에러 번역은 피처 `Data/` 단일 지점 + `HttpErrorType` seam(키 관례 `api.<feature>.<reason>`·`matchErrorTypeOrNil`·`isCommonErrorHandling` 401/404/5xx). 매트릭스·전송 요소 소유권(전송=Network, 엔드포인트/DTO/ACL=피처) 불변. §1.1·§1.2·§8·§12·§13 갱신 — iOS가 역피드백한 §8 편차(중첩 `Failure`→최상위 `ApiFailure` 필요)는 래퍼 자체 폐기로 해소 | Android TEA-250 [#32] 반영(에러 처리 AndroidArchi 방식 전환) |
 | 2026-07-02 | **하네스 스킬 parity — Android 8종(TEA-248/TEA-249) iOS 미러** — Android가 AndroidArchi/디자인 파이프라인에서 이식한 스킬 8종을 iOS 하네스(iOS 저장소 `.claude/skills/` + 본 저장소 스냅샷 `docs/ios/harness/.claude/skills/`)에 번안 추가: `navigation-conventions`(§5)·`api-dto-code-gen`(§8)·`performance-measurement`(§10)·`build-check`(Android `gradle-build-check`→`tuist`/`xcodebuild`)·`verify-screen`(에뮬→시뮬레이터 `simctl`)·`swiftui-component`(Android `compose-component`→SwiftUI)·`design-token-sync`·`design-to-feature`. 절차 지식의 iOS 대응은 본 가이드 §5/§8/§10에 이미 존재하므로 **매핑 본문 변경 없음(이력만)**. `ios-architecture-orchestrator` 팀-스킬 매핑 갱신 + iOS 저장소 CLAUDE.md 이력 행 추가. **TEA-252(:baselineprofile) §2-A는 iOS 미반영(사용자 결정)** — Baseline Profile은 Android ART 전용 AOT라 iOS 대응물 없음(iOS 시작 최적화는 dyld/order-file/prewarming 등 상이) | docs/ios/harness, iOS 저장소 하네스·CLAUDE.md | Android 하네스 스킬 parity 미러(사용자 승인) |
+| 2026-07-02 | **피처 내부 폴더 3계층 미러(TEA-258)** — Android 피처 내부 컨벤션이 flat `presentation/domain/data`+`di/`에서 `Presentation` + `Domain/{Model,UseCase,Repository}` + `Data/{Remote/{DTO,Service,DataSource}, Repository(구현)}` + **RemoteDataSource seam**으로 재편된 것을 iOS 매핑에 반영: §1.4(신설 매핑 표)·§11.3·§12·§13·하네스 스냅샷 스킬 갱신. iOS 번안: `data/di`(Hilt ServiceModule/RepositoryModule; Android에선 `remote/`·`repository/`의 형제)→`@Dependency`(`DependencyKey`/`liveValue`) 등록(별도 폴더 없음), local datasource=`Database`(GRDB) 클라이언트, RemoteDataSource=`@Dependency(\.httpClient)` 순수 struct, Repository 구현=`DependencyKey.liveValue`, 도메인 에러 타입=`Domain/Model`. **매트릭스·`App→Feature→Core`·에러 계약(TEA-250)·단일 번역 지점 불변**(순수 폴더 리네임). **iOS 코드 미러는 연기** — iOS 저장소의 Note→TaskItem 미커밋 WIP 이후로 Repository+UseCase 계층 추가·폴더 재편을 미루고, 지금은 본 가이드/매핑·하네스 스냅샷 문서만 갱신 | docs/ios(가이드/매핑·하네스 스냅샷) | Android TEA-258 반영(피처 내부 3계층 정식화) |
 | 2026-07-06 | **`task-briefing` 스킬 미러(TEA-344/#51)** — Android가 mattpocock productivity 스킬(grilling·handoff·writing-great-skills)에서 이식한 `task-briefing`(substantive 작업 시작 전 셀프 조사→잔여 결정 질문→브리프[작업 방식·산출물 계약(코드/문서/프로세스/검증 4범주)·체크 가능 완료 기준·parity 판정]→확인 게이트→Linear 티켓 기록→종료 대조의 절차 정본)을 iOS 하네스(iOS 저장소 `.claude/skills/` + 본 저장소 스냅샷 `docs/ios/harness/.claude/skills/`)에 번안 추가(스킬 14→15). iOS 번안: `build-check`·`swiftui-component`·`ios-architecture-orchestrator`·`Project.swift`/`Tuist/Package.swift`/`mise.toml` 참조, "iOS parity 판정"→"Android parity 판정"(Android 정본 추종 + 역반영 필요 여부). `ios-architecture-orchestrator`에 브리핑 게이트(Phase 0 선행)+공통 스킬 매핑, iOS 저장소 CLAUDE.md 하네스 절 "작업 브리핑" 한 줄+이력 행 추가. 플랫폼 중립 절차 스킬(양 플랫폼 공통) | docs/ios/harness, iOS 저장소 하네스·CLAUDE.md | Android 하네스 스킬 parity 미러 |
 | 2026-07-06 | **iOS parity 프로토콜 개정 미러(TEA-345/#54)** — Android가 parity 정책을 "구조 변경 시 iOS 저장소 동반 미러 실행" → "Android 완료(PR 생성) 시 iOS 저장소에 **미러 issue** 생성, 실행은 그 issue가 트리거하는 별도 작업(`ios-architecture-orchestrator` 위임)"으로 개정. 본 가이드 상단 Parity 프로토콜 블록을 동조 개정: 1) 본 문서 갱신은 동반(같은 PR) 유지, 2) iOS 저장소 미러링은 미러 issue(4요소: Android PR 링크·산출물 계약 iOS 번안·번안 포인트·선행 조건)로 이행하고 `docs/ios/harness/` 스냅샷 동기화는 미러 실행 작업 산출물로 이동(iOS 최종본 선행). 근거 압축: 머지된 PR diff+task-briefing 계약=최고 이식 스펙(머지 전 복제 드리프트)·동반 실행 세션 ~70%(TEA-344)·iOS WIP 충돌 선례(TEA-250/258 연기). 매핑 본문 변경 없음(상단 프로토콜 블록+이력만) | 상단 Parity 프로토콜 블록·변경 이력 | Android parity 프로토콜 개정 반영(사용자 결정) |

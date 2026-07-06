@@ -19,14 +19,14 @@ description: "Untangle iOS(SwiftUI+TCA+Tuist) 멀티모듈의 의존성 규칙 �
 - `Feature` → 다른 `Feature`
 - `Core` → `Feature` 또는 `App`
 - `Feature` → `App`
-- 공유 도메인 타입 모듈(`Model`류) 재등장 또는 `Core`에 도메인 버킷 등장(#23 이후 금지 — 도메인=피처 `Domain/` 소유)
+- `Model` → 임의의 내부 모듈
 - `App` 외 모듈 → `Feature`
 
 3중 방어 실행(guide §11.2):
 - `tuist inspect dependencies --only implicit` — 선언 안 된 `import` 있으면 non-zero exit(`#if` 뒤 import는 못 봄에 유의).
 - `tuist graph` — 그래프 시각화로 불법 엣지/사이클 육안 확인.
 - `swiftlint --strict` — `feature_no_cross_feature_import`/`core_no_feature_import` 커스텀 룰(§11.2 정규식) 발화 확인.
-- 보강: `grep -rnE 'import\s+(Chat|Todo)' feature/*/Sources core/*/Sources`로 target 의존엔 없어도 소스에 있는 피처 간/core→feature import 누설을 잡는다.
+- 보강: `grep -rnE 'import\s+(Inbox|Chat|Todo)' feature/*/Sources core/*/Sources`로 target 의존엔 없어도 소스에 있는 피처 간/core→feature import 누설을 잡는다.
 
 ## 검증 2: API 계약 경계면 (양쪽 동시 읽기)
 | 경계면 | 왼쪽(생산자) | 오른쪽(소비자) | 점검 |
@@ -34,7 +34,7 @@ description: "Untangle iOS(SwiftUI+TCA+Tuist) 멀티모듈의 의존성 규칙 �
 | `@Dependency` 클라이언트 | `Database`/`Network`의 `@DependencyClient` 클로저 시그니처 | 피처 `Data/`·Reducer의 `@Dependency(\.x)` 호출부 | 클로저 파라미터/반환 타입 일치, `async throws` vs `AsyncStream` 구분, `DependencyValues` 확장 등록 여부 |
 | `AppRoute`(delegate) | `Navigation`의 `AppRoute` enum 케이스 | 피처 `.delegate(.navigate(route))` send / `AppFeature` 라우팅 switch | 케이스·연관값 일치, `AppFeature`가 모든 route를 push/`.sheet`로 처리했는가 |
 | TCA 합성 | 자식 `@Reducer` `State`/`Action`(`public`) | 부모 `Scope`/`.forEach`/`.ifLet` + `store.scope(state:action:)` | `State`/`Action` public 노출, KeyPath·CasePath 정합, `@Presents`↔`PresentationAction` 짝 |
-| 네트워크(전송 요소, #25) | `Network`: 주입 transport `@Dependency` + `ApiResult<T>` + `TokenProvider`(datasource 아님) | 피처 `Data/`: own 서비스(`ApiResult<Dto>` 반환) + DTO→피처 `Domain/` ACL | `Network`가 datasource/공유 DTO/`NetworkResponse` 엔벨로프를 노출하지 않는가; DTO→도메인 매핑이 피처 `Data/`에 있고 DTO(Firestore/URLSession)가 `State`에 새지 않는가 |
+| 네트워크 ACL | `Network` DTO→도메인 매퍼 | 피처가 기대하는 `Model` 도메인 타입 | DTO(Firestore/URLSession)가 도메인으로 매핑되어 `State`에 새지 않는가 |
 
 특히 주의:
 - 클라이언트가 `AsyncStream<[Note]>`(반응형 SSOT) 반환인데 소비자가 `async throws -> [Note]`로 기대 → 불일치.
