@@ -65,7 +65,7 @@ description: "디자인 스펙 → 완전한 피처 화면 end-to-end 오케스�
 
 - **의존성 계약 절대 준수**: `feature ↛ feature`·`core ↛ feature/app`·매트릭스 밖 의존 금지(`module-dependency-contract` §1·§2). 디자인이 다른 피처 화면 요소를 직접 요구해도 import 금지 — NavKey 이동 또는 designsystem/core:ui 승격으로 푼다.
 - **raw hex/`.sp` 금지, 토큰 경유**(compose-component §3) — 디자인 값이 토큰과 다르면 §1 STOP 규칙으로 돌아가 토큰을 고친다. 화면에서 덮어쓰지 않는다.
-- **Route만 `public`**, Contract/Screen/ViewModel/domain/data 전부 `internal`.
+- **Route만 `public`**, Contract/Screen/ViewModel/`domain`/`data`(`remote`·`di`·`repository`) 전부 `internal`.
 - **디자인 vs 아키텍처 충돌 시 아키텍처 우선 + 보고**: 규칙 때문에 디자인과 달라진 지점(예: 피처 간 직접 전환 → NavKey 경유, 공유 도메인 요구 → 피처별 소유)을 최종 보고에 명시해 사용자가 디자인을 조정할 수 있게 한다.
 - 미확정 제품 동작(AI 응답·동기화 시점·인증)을 임의 확정하지 않는다 — placeholder + TODO 주석 + 보고.
 

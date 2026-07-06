@@ -1,15 +1,15 @@
-package com.untangle.feature.todo.data.remote
+package com.untangle.feature.todo.data.remote.dto
 
 import com.untangle.core.database.model.TodoEntity
-import com.untangle.feature.todo.domain.Priority
+import com.untangle.feature.todo.domain.model.Priority
 
 /**
  * [TEA-256] 예시/데모 — 제품 동작·서버 계약 미확정.
  *
  * ACL mapping for the sync write path: defensive DTO → Room [TodoEntity]. Lives in
- * `data/` only (api-dto-code-gen §5) — the DTO never crosses this file upward. The read
- * path stays unchanged: screen observes Room, and Entity → domain mapping remains in
- * `OfflineFirstTodoRepository`. (No `TodoDto.toDomain()` exists on purpose — in the
+ * `data/remote/dto/` only (api-dto-code-gen §5) — the DTO never crosses this file upward. The
+ * read path stays unchanged: screen observes Room, and Entity → domain mapping remains in
+ * `OfflineFirstTodoRepository` (`data/repository/`). (No `TodoDto.toDomain()` exists on purpose — in the
  * offline-first pipeline the server response only ever flows *into* Room, never straight
  * to the screen, so a DTO→domain mapper would be dead code.)
  *

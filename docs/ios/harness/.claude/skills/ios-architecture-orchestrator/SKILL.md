@@ -19,15 +19,18 @@ Untangle iOS 멀티모듈(vertical slice + 공통 API는 core, SwiftUI+TCA+Tuist
 | network-engineer | network-engineer | opus | Networking 전송 요소(HTTPClient throwing·checkResponse 언랩·HttpErrorType/TokenProvider seam; 엔드포인트/DTO/ACL·에러 번역은 피처 소유 TEA-250) | module-dependency-contract, api-dto-code-gen(피처 배선 자문) | `core-network-api.md` |
 | analytics-engineer | analytics-engineer | opus | AnalyticsKit(단일 `AnalyticsClient` + Stub/Firebase 구현 타깃) + UI의 `.trackScreen` 확장 | module-dependency-contract | `core-analytics-api.md` |
 | performance-engineer | performance-engineer | opus | 성능(App: MetricKit 구독·Firebase Perf·CADisplayLink 게이트 + UI: `.trackScroll`·OSSignposter) | module-dependency-contract, performance-measurement | `perf-setup.md` |
-| feature-engineer | feature-engineer | opus | Inbox·Chat·Todo(TCA `@Reducer`+View) + App 합성 | feature-module-scaffold, module-dependency-contract, navigation-conventions, api-dto-code-gen | `feature-nav.md` |
+| feature-engineer | feature-engineer | opus | Chat·Todo(TCA `@Reducer`+View) + App 합성 | feature-module-scaffold, module-dependency-contract, navigation-conventions, api-dto-code-gen | `feature-nav.md` |
 | integration-qa | integration-qa | opus | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract, build-check, verify-screen(화면 시각 검증 시) | `qa/qa-report-*.md` |
 
 > 모든 Agent/TeamCreate 호출에 `model: "opus"`를 명시한다.
 > **8개 전부를 매번 띄우지 않는다.** 작업 스코프에 맞는 팀원만 스폰한다 — 풀 빌드면 토대팀(foundation+data+network+analytics)+feature, 특정 도메인만 손볼 땐 해당 전담 + tuist-architect + QA. 활성 팀 크기는 5~7을 목표로 조절(analytics/performance는 cross-cutting이라 최소 빌드엔 생략 가능).
 
+> **공통 스킬(전 에이전트·오케스트레이터 공용):** substantive 작업 시작 전 작업 방식·산출물 계약을 브리프로 확정하고 종료 시 대조하는 `task-briefing`(아래 브리핑 게이트 참조). 팀별 매핑 밖의, 팀 전체가 공유하는 절차.
 > **보조 스킬(Android 하네스 미러):** 코드 수정 턴의 경량 빌드 검증은 `build-check`(전체 정합성 QA는 module-integration-qa), 시뮬레이터 화면 시각 검증은 `verify-screen`, 런타임 네비게이션 불변식(AppRoute·@Presents 오버레이·delegate 라우팅)·딥링크 정본은 `navigation-conventions`, 예시 JSON→피처 데이터 레이어(URLSession service·checkResponse·Codable DTO·ACL·에러 번역)는 `api-dto-code-gen`, 성능 측정 플레이북(MetricKit·Firebase Perf·CADisplayLink·OSSignposter)은 `performance-measurement`. **디자인 파이프라인:** 컴포넌트 1개는 `swiftui-component`, 토큰 값 동기화는 `design-token-sync`, 디자인→피처 end-to-end 오케스트레이션은 `design-to-feature`(내부에서 위 스킬들을 순서 배선).
 
 ## 워크플로우
+
+> **브리핑 게이트 (Phase 0 선행):** substantive 요청인데 확정된 브리프(`task-briefing`)가 없으면, 팀을 스폰하기 **전에** `task-briefing` 절차를 먼저 수행한다 — 작업 방식·산출물 계약(코드·문서·프로세스·검증 증거)·체크 가능 완료 기준·Android parity 판정을 브리프로 고정하고 Linear 티켓에 기록한다. 이미 확정 브리프가 있는 후속/부분 재실행이면 그 브리프를 따르고, 방식·산출물이 바뀔 때만 갱신한다. Phase 5 종료 보고 시 산출물 계약의 모든 행을 실제 결과와 **대조**(✅/❌)한다.
 
 ### Phase 0: 컨텍스트 확인 (후속 작업 지원)
 1. `_workspace/` 존재 여부 확인.
@@ -49,10 +52,10 @@ Untangle iOS 멀티모듈(vertical slice + 공통 API는 core, SwiftUI+TCA+Tuist
      { name: "tuist-architect",           agent_type: "tuist-architect",           model: "opus", prompt: "Tuist 토대(ProjectDescriptionHelpers/Module.swift·Modules.swift + Tuist/Package.swift + Workspace.swift + mise.toml + .swiftlint.yml) 구축 + 의존성 그래프 권위. Module.feature/Module.core 팩토리로 convention 대응. tuist generate green 후 contracts/tuist-contracts.md 기록·엔지니어에 알림." },
      { name: "core-foundation-engineer",  agent_type: "core-foundation-engineer",  model: "opus", prompt: "core 토대(Common·DesignSystem·UI·Navigation) 구현. 토대 신호 대기 후 시작. 공유 Model 없음(#23) — 도메인은 피처 Domain/ 소유. Navigation은 AppRoute 값 enum(chat·todo, feature 간 값 이동)." },
      { name: "core-data-engineer",        agent_type: "core-data-engineer",        model: "opus", prompt: "Database(GRDB record + AppDatabase migrator + @DependencyClient, ValueObservation→AsyncStream; record는 Database 소유·record↔도메인 ACL은 피처 Data/) + Preferences(@Shared 키/전략) 구현. T0 후 착수(공유 Model 없음). liveValue/testValue(인메모리 DatabaseQueue) 계약을 contracts에 기록." },
-     { name: "network-engineer",          agent_type: "network-engineer",          model: "opus", prompt: "Network(전송 요소 제공자, #25): 주입 가능한 구성된 transport @Dependency + 공개 ApiResult<T>(.success/.failure(.http/.offline/.unknown)) + TokenProvider seam. datasource·NetworkResponse 엔벨로프·공유 DTO 없음 — 엔드포인트 서비스/DTO/ACL은 피처 Data/ 소유. T0 후 착수. transport·ApiResult·TokenProvider 계약을 contracts에 기록·feature에 공유." },
+     { name: "network-engineer",          agent_type: "network-engineer",          model: "opus", prompt: "Networking 전송 요소(#25·TEA-250): HTTPClient @DependencyClient throws — baseURL/헤더/auth/logging 은닉, raw (Data, URLResponse) 반환 + checkResponse throws 언랩 헬퍼 + HttpResponseError/HttpResponseStatus/HttpErrorType seam + TokenProvider seam; 결과 래퍼(ApiResult)·datasource·엔벨로프·공유 DTO 없음, URLError 무매핑 전파. 엔드포인트/DTO/ACL/에러 번역은 피처 Data/ 소유. T0 후 착수. 전송 계약만 contracts에 기록·feature에 공유." },
      { name: "analytics-engineer",        agent_type: "analytics-engineer",        model: "opus", prompt: "Analytics(단일 AnalyticsClient 인터페이스 + screenView 확장 + Stub previewValue/미구현 testValue + Firebase 구현 타깃 liveValue) + UI의 .trackScreen 확장 구현. UI 셸 후 시작. UI→Analytics 매트릭스 추가를 tuist-architect에 요청." },
      { name: "performance-engineer",      agent_type: "performance-engineer",      model: "opus", prompt: "성능(App: MXMetricManagerSubscriber 구독·Firebase Perf·CADisplayLink 게이트 + UI: .trackScroll·OSSignposter 확장) 구현. UI·App 셸 후 시작. UntangleApp/AppDelegate 편집은 feature-engineer와 조율." },
-     { name: "feature-engineer",          agent_type: "feature-engineer",          model: "opus", prompt: "vertical slice 피처(Chat·Todo TCA @Reducer+View, Presentation/Domain/Data 폴더; 도메인은 피처 Domain/ 소유, 원격은 Data/ own 서비스가 주입 transport로 ApiResult<Dto>) + App 합성(AppFeature: Todo 루트 + Chat 시트(@Presents), StackState는 향후 pushed 피처용 빈 준비 + DI liveValue + FirebaseApp.configure). core 계약 준비 후 시작. 2피처 독립 병렬. 동작 미확정이므로 placeholder 골격만." },
+     { name: "feature-engineer",          agent_type: "feature-engineer",          model: "opus", prompt: "vertical slice 피처(Chat·Todo TCA @Reducer+View, Presentation/Domain/Data 폴더; 도메인은 피처 Domain/ 소유, 원격은 Data/ own 서비스가 주입 transport(HTTPClient throws)로 checkResponse 언랩) + App 합성(AppFeature: Todo 루트 + Chat 시트(@Presents), StackState는 향후 pushed 피처용 빈 준비 + DI liveValue + FirebaseApp.configure). core 계약 준비 후 시작. 2피처 독립 병렬. 동작 미확정이므로 placeholder 골격만." },
      { name: "integration-qa",            agent_type: "integration-qa",            model: "opus", prompt: "module-integration-qa 스킬로 각 tier 직후 점진 검증(tuist graph·inspect implicit·swiftlint --strict·tuist build). 위반은 책임 엔지니어에 SendMessage. 양쪽 동시 읽기 원칙." }
    ])
    ```
@@ -88,7 +91,7 @@ T0(tuist) ─┬─→ T1(core 토대) ────┐
 **팀 통신 규칙:**
 - tuist-architect: T0(`tuist generate` green) 시 `core-*`/`feature-engineer`에 "토대 준비 + contracts 경로" SendMessage.
 - core-foundation-engineer: TCA reducer 규약·`AppRoute` enum(chat·todo)·DesignSystem 토큰을 `feature-engineer`에 공유. (데이터·네트워크는 공유 Model이 없어 T0 후 병렬 착수 — #23.)
-- core-data-engineer / network-engineer: `@DependencyClient`·transport(`ApiResult`/`TokenProvider`) 계약 확정 시 `feature-engineer`에 시그니처(클로저 파라미터/반환, 서비스는 피처 Data/ 소유) SendMessage.
+- core-data-engineer / network-engineer: `@DependencyClient`·transport(`HTTPClient` throws/`checkResponse`/`HttpResponseError`/`TokenProvider`) 계약 확정 시 `feature-engineer`에 시그니처(클로저 파라미터/반환, 서비스는 피처 Data/ 소유) SendMessage.
 - feature-engineer: 공통 클라이언트/컴포넌트 부족 시 해당 core 엔지니어에 "이 시그니처 필요" 요청(우회 구현 금지).
 - integration-qa: 위반 발견 즉시 책임 엔지니어(경계면이면 양쪽)에 SendMessage. tier QA 리포트를 리더에 요약.
 

@@ -50,8 +50,8 @@ import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.designsystem.theme.defaultBadgeLabel
 import com.untangle.core.ui.TrackScrollJank
-import com.untangle.feature.todo.domain.Priority
-import com.untangle.feature.todo.domain.Todo
+import com.untangle.feature.todo.domain.model.Priority
+import com.untangle.feature.todo.domain.model.Todo
 import java.time.LocalDate
 import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale

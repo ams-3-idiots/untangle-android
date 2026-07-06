@@ -1,6 +1,6 @@
 ---
 name: core-module-scaffold
-description: "Untangle iOS의 core 모듈(Common, DesignSystem, UI, Navigation, Analytics, Preferences, Database, Network)을 스캐폴딩/구현하는 절차. Module.core 팩토리 적용, Sources/Tests 패키지 구조, 접근제어(public 진입점만·나머지 internal/package), 그리고 모듈별 패턴(GRDB Database record 클라이언트, @Shared Preferences, Network 전송 요소 제공자(주입 가능한 transport @Dependency + ApiResult<T> + TokenProvider seam), AnalyticsClient 인터페이스+Firebase 구현, AppRoute Navigation)을 담는다. **공유 도메인 모델 모듈(Model)은 제거됨(#23) — 도메인은 피처 Domain/ 소유.** iOS core 모듈을 만들거나 데이터/네트워크/저장소 계층을 구현할 때 사용."
+description: "Untangle iOS의 core 모듈(Common, DesignSystem, UI, Navigation, AnalyticsKit, Preferences, Database, Networking)을 스캐폴딩/구현하는 절차. Module.core 팩토리 적용, Sources/Tests 패키지 구조, 접근제어(public 진입점만·나머지 internal/package), 그리고 모듈별 패턴(GRDB Database record 클라이언트, @Shared Preferences, Networking 전송 요소 제공자(주입 가능한 throwing transport @Dependency[HTTPClient] + checkResponse 언랩 + HttpResponseError/HttpErrorType/TokenProvider seam), AnalyticsClient 인터페이스+Firebase 구현, AppRoute Navigation)을 담는다. **공유 도메인 모델 모듈(Model)은 제거됨(#23) — 도메인은 피처 Domain/ 소유.** iOS core 모듈을 만들거나 데이터/네트워크/저장소 계층을 구현할 때 사용."
 ---
 
 # Core Module Scaffold — iOS core 모듈 구현 절차
@@ -113,35 +113,40 @@ Android `core-module-scaffold`의 iOS 대응. 시작 전 iOS 이식 가이드 §
   ```
 - 마이그레이션은 `AppDatabase.migrator`(GRDB `DatabaseMigrator`, Room 마이그레이션 대응). Writer는 `DatabaseQueue`(직렬·인메모리 가능, "모르겠으면 이것") vs `DatabasePool`(WAL 동시읽기, 인메모리 불가). **record 소유·ACL은 피처 Data/**(#23): `Database`는 자기 GRDB **record** struct(영속 타입, 자기 관심사)를 소유하고 공유 Model에 의존하지 않는다 — record↔도메인 매핑(ACL)은 이 모듈이 아니라 소비 피처의 `Data/`가 자기 `Domain/` 타입으로 수행한다. record/migrator는 `internal`, 클라이언트만 `@Dependency`로 노출.
 
-### core:Network (`Module.core(name: "Network", dependencies: [.target(name: "Common")])` — 전송 요소 제공자, #25)
-- **`Network`는 서버와 직접 대화하지 않는다 — network datasource가 아니다.** 구성된 `Retrofit`의 iOS 대응으로, 피처에 주입되는 **공유 전송 요소만** 선언·관리한다. 오직 다음 3가지만 제공:
-  1. **구성된 전송(주입 가능한 `@Dependency`)** — URLSession 위에 baseURL + 공통 헤더 주입 + auth 토큰 부착 + 로깅 + JSON(Codable) 디코딩 + `ApiResult` 에러 매핑을 얹은, 주입 가능한 공유 transport(예: `\.httpClient`). 구성된 `Retrofit` 싱글톤의 대응물 — **전송 요소이지 엔드포인트/datasource 클라이언트가 아니다.**
-  2. **`public enum ApiResult<T>`** — 한 번의 호출의 전송 레벨 결과. `.success(T)`(피처 DTO를 직접 담음 — 엔벨로프 없음) / `.failure(.http(code:body:) | .offline | .unknown)`. 호출자에게 절대 throw 안 함.
-  3. **`public TokenProvider` seam** — auth seam, 기본 no-op(`nil` = 미인증). 실제 auth 소스 생기면 app/피처가 override. 내부 auth 부착이 non-nil일 때 `Authorization: Bearer <token>`.
+### core:Network (target/import는 `Networking` — 시스템 `Network` 충돌 회피. 의존: `Common` + 외부 `Dependencies`/`DependenciesMacros`)
+- **전송 요소 제공자(#25·TEA-250)** — 서버와 직접 대화하지 않고 datasource도 없다. **Retrofit → URLSession + async/await**(Alamofire 아님 — 경계 뒤 나중 스왑 가능). 공개 API는 전송 요소만:
   ```swift
-  public enum ApiResult<T: Sendable>: Sendable {                        // ← 전송 레벨 결과(공용)
-      case success(T)                                                   // 피처 DTO를 직접 담음(엔벨로프 없음)
-      case failure(Failure)
-      public enum Failure: Sendable, Equatable {
-          case http(code: Int, body: String?)                          // 서버 4xx/5xx
-          case offline                                                 // URLSession 전송/연결 실패
-          case unknown(String)                                         // 예: 디코딩
-      }
+  // 구성된 공유 전송 — baseURL+공통 헤더+auth+logging 은닉. throws — 결과 래퍼(ApiResult) 없음(TEA-250).
+  @DependencyClient public struct HTTPClient: Sendable {
+      // 비2xx를 실패로 매핑하지 않는다(상태 판정은 피처의 checkResponse). URLError(오프라인/전송)는 무매핑 그대로 throw.
+      public var send: @Sendable (_ path: String, _ method: String, _ body: Data?) async throws -> (Data, URLResponse)
   }
-  public protocol TokenProvider: Sendable { func token() async -> String? }  // 기본 no-op → nil
+  // 언랩 헬퍼 — Android checkResponse 미러: 2xx→body 반환 / 비2xx→HttpResponseError throw (+변환 오버로드)
+  public func checkResponse(_ data: Data, _ response: URLResponse) throws -> Data
+  public func checkResponse<T>(_ data: Data, _ response: URLResponse, transform: (Data) throws -> T) throws -> T
+
+  public struct HttpResponseError: Error, Sendable {        // ← Android HttpResponseException 미러
+      public let status: HttpResponseStatus                  // coarse enum(미모델 코드는 .unknown 폴백)
+      public let rawCode: Int; public let url: String?
+      public let errorBody: String?                          // 서버 에러 본문 — HttpErrorType 매칭 대상
+  }
+  public protocol HttpErrorType: Sendable {                  // 피처 소유 에러 enum seam(공유 에러 enum 없음)
+      var type: String { get }                               // 키 관례 "api.<feature>.<reason>"
+      var errorMsg: String { get }
+      var isHandledOnDomain: Bool { get }
+  }  // + HttpResponseError.matchErrorTypeOrNil<E>() 매칭 · isCommonErrorHandling(401/404/5xx 공통 정책)
+  public protocol TokenProvider: Sendable { func currentToken() async -> String? }  // 기본 NoOpTokenProvider
   ```
-- 내부 전용(모듈 뒤 은닉): 헤더 주입·auth 부착·로깅·`ApiResult` 에러 매핑 — URLSession `send` 래퍼 / `URLProtocol` / `URLSessionDelegate`로 구현. **제거**(등장하는 곳 전부): `APIClient`/`*NetworkDataSource`(datasource framing), `NetworkResponse<T>` 성공 래퍼·`.data` 언랩, 모듈 내 공유 `Network*`/DTO(#25).
-- **엔드포인트 서비스·DTO·ACL은 피처 소유**: 각 피처가 자기 `Data/`에 주입된 transport로 own 서비스(`func getTodos() async -> ApiResult<[TodoDto]>`) + `Codable` DTO + DTO→Domain 매핑을 둔다. 백엔드가 `data`로 감싸면 그 피처가 자기 DTO에 모델링. **Firebase/Firestore 백엔드**를 쓰면 그 피처 서비스의 `liveValue`만 바뀌고 transport 계약·test/preview는 불변 — Firestore/DTO 타입은 State에 누설 금지(edge에만).
-- 교차/공통 sync는 예정된 **`Sync`** 모듈(App → Sync → Network + Database)이 소유한다(후속, 미구축).
+- **소유 경계**: 엔드포인트 서비스·Codable DTO·DTO→도메인 ACL·**3계열(HttpResponseError/URLError/기타)→도메인 에러 번역**은 전부 **피처 `Data/` 소유** — 이 모듈에 두지 않는다(공유 성공 래퍼 `NetworkResponse`·공유 DTO 없음). `ConfiguredTransport`는 `internal`. `testValue`/`previewValue`는 `@DependencyClient` 미구현(throwing 클로저라 기본값 불요 — 호출 시 issue+throw). **Firebase/Firestore 백엔드**는 같은 전송 `@Dependency` 뒤에 숨긴다 — `liveValue`만 URLSession↔Firestore로 바뀌고 test/preview는 여전히 가짜 주입. Firestore 타입을 절대 State에 누설 금지(DTO는 피처 edge에만). 구체 엔드포인트는 백엔드 계약 확정 시 피처가 소유.
 
 ## 마치고
 - 구현한 공개 API를 contracts 파일에 기록:
   - foundation(Common/DesignSystem/UI/Navigation) → `_workspace/contracts/core-foundation-api.md`(AppRoute, DesignSystem 진입점)
-  - data(Database/Network/Preferences) → `_workspace/contracts/core-data-api.md`(`@DependencyClient`·transport 시그니처, `ApiResult`/`TokenProvider`, GRDB record)
+  - data(Database/Network/Preferences) → `_workspace/contracts/core-data-api.md`(`@DependencyClient`·transport 시그니처, `checkResponse`/`HttpResponseError`/`TokenProvider`, GRDB record)
 - 해당 모듈 `tuist generate` 후 빌드/`swift build` 통과 확인(가능 시). 팩토리/카탈로그 문제는 `gradle-architect`(iOS: tuist 담당)에 요청.
 
 ## 함정
-- **피처가 쓸 것을 과하게 `internal`로 막지 말 것** — `@DependencyClient`/`AppRoute`/`AnalyticsEvent`/`ApiResult`/`TokenProvider`는 `public`. 반대로 구현 디테일(record, transport 래퍼, migrator)은 `internal`/`package`로 가둘 것. DTO는 core가 아니라 **피처 `Data/`** 소유.
+- **피처가 쓸 것을 과하게 `internal`로 막지 말 것** — `@DependencyClient`/`AppRoute`/`AnalyticsEvent`/`HTTPClient`/`checkResponse`/`HttpResponseError`/`HttpErrorType`/`TokenProvider`는 `public`. 반대로 구현 디테일(record, transport 래퍼, migrator)은 `internal`/`package`로 가둘 것. DTO는 core가 아니라 **피처 `Data/`** 소유.
 - 피처 `Domain/` 도메인 타입에 Firebase/GRDB/Foundation-heavy 의존을 들이지 말 것(순수 값 타입 유지, `Sendable`). 공유 `Model` 모듈은 제거됨(#23) — core에 도메인 버킷을 다시 만들지 말 것.
 - `previewValue`/`testValue`는 Xcode 프리뷰/테스트용이지 debug 디바이스 빌드용이 아니다 — 빌드타입 스왑은 `#if DEBUG` 또는 `prepareDependencies`로.
 - `FirebaseFirestore`/`FirebaseAnalytics`를 **테스트 타깃에도 링크**해야 "Missing FirebaseCore" 회피.
