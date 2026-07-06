@@ -25,9 +25,12 @@ Untangle iOS 멀티모듈(vertical slice + 공통 API는 core, SwiftUI+TCA+Tuist
 > 모든 Agent/TeamCreate 호출에 `model: "opus"`를 명시한다.
 > **8개 전부를 매번 띄우지 않는다.** 작업 스코프에 맞는 팀원만 스폰한다 — 풀 빌드면 토대팀(foundation+data+network+analytics)+feature, 특정 도메인만 손볼 땐 해당 전담 + tuist-architect + QA. 활성 팀 크기는 5~7을 목표로 조절(analytics/performance는 cross-cutting이라 최소 빌드엔 생략 가능).
 
+> **공통 스킬(전 에이전트·오케스트레이터 공용):** substantive 작업 시작 전 작업 방식·산출물 계약을 브리프로 확정하고 종료 시 대조하는 `task-briefing`(아래 브리핑 게이트 참조). 팀별 매핑 밖의, 팀 전체가 공유하는 절차.
 > **보조 스킬(Android 하네스 미러):** 코드 수정 턴의 경량 빌드 검증은 `build-check`(전체 정합성 QA는 module-integration-qa), 시뮬레이터 화면 시각 검증은 `verify-screen`, 런타임 네비게이션 불변식(AppRoute·@Presents 오버레이·delegate 라우팅)·딥링크 정본은 `navigation-conventions`, 예시 JSON→피처 데이터 레이어(URLSession service·checkResponse·Codable DTO·ACL·에러 번역)는 `api-dto-code-gen`, 성능 측정 플레이북(MetricKit·Firebase Perf·CADisplayLink·OSSignposter)은 `performance-measurement`. **디자인 파이프라인:** 컴포넌트 1개는 `swiftui-component`, 토큰 값 동기화는 `design-token-sync`, 디자인→피처 end-to-end 오케스트레이션은 `design-to-feature`(내부에서 위 스킬들을 순서 배선).
 
 ## 워크플로우
+
+> **브리핑 게이트 (Phase 0 선행):** substantive 요청인데 확정된 브리프(`task-briefing`)가 없으면, 팀을 스폰하기 **전에** `task-briefing` 절차를 먼저 수행한다 — 작업 방식·산출물 계약(코드·문서·프로세스·검증 증거)·체크 가능 완료 기준·Android parity 판정을 브리프로 고정하고 Linear 티켓에 기록한다. 이미 확정 브리프가 있는 후속/부분 재실행이면 그 브리프를 따르고, 방식·산출물이 바뀔 때만 갱신한다. Phase 5 종료 보고 시 산출물 계약의 모든 행을 실제 결과와 **대조**(✅/❌)한다.
 
 ### Phase 0: 컨텍스트 확인 (후속 작업 지원)
 1. `_workspace/` 존재 여부 확인.
