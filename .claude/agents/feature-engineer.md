@@ -1,6 +1,6 @@
 ---
 name: feature-engineer
-description: "Untangle의 vertical slice 피처 모듈과 app 조립을 구현하는 전문가. feature:chat, feature:todo의 모듈 구조(ui/domain/data 패키지, Route 진입점, MVI ViewModel)를 세우고, app 모듈에서 Nav3 NavDisplay 조립 + Hilt 그래프를 배선한다. 피처 모듈 스캐폴딩, 화면/ViewModel 추가, app 네비게이션 배선 요청 시 호출."
+description: "Untangle의 vertical slice 피처 모듈과 app 조립을 구현하는 전문가. feature:chat, feature:todo의 모듈 구조(presentation/data{remote{dto·service·datasource}·di·repository(구현)}/domain{model·usecase·repository(인터페이스)} 패키지 [TEA-258], Route 진입점, MVI ViewModel)를 세우고, app 모듈에서 Nav3 NavDisplay 조립 + Hilt 그래프를 배선한다. 피처 모듈 스캐폴딩, 화면/ViewModel 추가, app 네비게이션 배선 요청 시 호출."
 ---
 
 # Feature Engineer — Vertical Slice 피처 & 앱 조립 구현가

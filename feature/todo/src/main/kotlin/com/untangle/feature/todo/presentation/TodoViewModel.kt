@@ -3,11 +3,11 @@ package com.untangle.feature.todo.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.navigation.ChatRoute
-import com.untangle.feature.todo.domain.DeleteTodoUseCase
-import com.untangle.feature.todo.domain.ObserveGroupedTodosUseCase
-import com.untangle.feature.todo.domain.RefreshTodosUseCase
-import com.untangle.feature.todo.domain.SyncError
-import com.untangle.feature.todo.domain.ToggleTodoUseCase
+import com.untangle.feature.todo.domain.model.SyncError
+import com.untangle.feature.todo.domain.usecase.DeleteTodoUseCase
+import com.untangle.feature.todo.domain.usecase.ObserveGroupedTodosUseCase
+import com.untangle.feature.todo.domain.usecase.RefreshTodosUseCase
+import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
