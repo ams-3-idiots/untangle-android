@@ -14,7 +14,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 | 판정 | 위치 | 소유 |
 |---|---|---|
 | 여러 피처가 쓰는 **stateless 디자인 아톰** | `core/designsystem/component/` (도메인·상태를 모름) | core-foundation-engineer |
-| 여러 피처가 쓰는 **stateful/도메인 인지 컴포넌트** | `core:ui` | core-foundation-engineer |
+| 여러 피처가 쓰는 **stateful/도메인 인지 컴포넌트** | `core:ui` (현재 2종: `UntangleInputBar`·`UntangleCheckRow` @ `core/ui/.../component/`, TEA-326) | core-foundation-engineer |
 | **한 화면 전용** | 그 피처 `presentation/`의 **Screen 파일 내부에 `private`** — 별도 파일 금지(계약 §4-C, [TEA-246]). 파일 분리는 같은 피처의 여러 화면이 재사용할 때만 | feature-engineer |
 
 - 정본 규칙(module-dependency-contract §3): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 designsystem/core:ui로 올린다.
