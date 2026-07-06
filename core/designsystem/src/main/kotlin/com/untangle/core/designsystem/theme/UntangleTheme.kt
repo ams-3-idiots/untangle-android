@@ -11,9 +11,9 @@ import androidx.compose.runtime.ReadOnlyComposable
  * and provides the custom brand tokens via composition locals.
  *
  * The app and every feature theme through this. Access tokens with the [UntangleTheme]
- * object accessors, e.g. `UntangleTheme.colors.sage`, `UntangleTheme.shapes.card`.
+ * object accessors, e.g. `UntangleTheme.colors.primary`, `UntangleTheme.shapes.card`.
  *
- * Untangle is intentionally light-only (warm paper), so there is no dark-scheme param.
+ * Untangle is intentionally light-only, so there is no dark-scheme param.
  */
 @Composable
 fun UntangleTheme(

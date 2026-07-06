@@ -20,8 +20,9 @@ import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Base white surface card: radius 16, hairline border, soft warm card shadow, and an
- * optional 3dp priority left-accent stripe (used by the Today todo rows).
+ * Base white surface card (DESIGN-SPEC(TEA-293) §5): `shapes.card` radius (24dp),
+ * hairline border, soft card shadow, and an optional 3dp priority left-accent stripe
+ * (used by the Today todo rows).
  *
  * Stateless: caller supplies the content and (optionally) tap / long-press handlers.
  * When [onClick]/[onLongClick] are provided the card gets the 0.98 press-shrink.

@@ -5,14 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,23 +21,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Chat input bar (DESIGN-SPEC §3): a white rounded field on the warm paper strip with
- * a top hairline and a 44dp sage send button. Owns its ephemeral draft text; [onSend]
- * receives the trimmed text and the field clears (blank input is ignored).
+ * Chat input bar (DESIGN-SPEC(TEA-293) §5): a `paperSunk` pill text field between a
+ * `paperSunk` circular leading button (attach/plus) and a 48dp `primaryDeep` circular
+ * send button, on a white strip with a top hairline. Owns its ephemeral draft text;
+ * [onSend] receives the trimmed text and the field clears (blank input is ignored).
+ *
+ * @param onLeadingClick optional action for the leading circle button; when null the
+ * button is shown disabled (visual parity with the mockup until a feature wires it).
  */
 @Composable
 fun UntangleInputBar(
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "",
+    onLeadingClick: (() -> Unit)? = null,
     enabled: Boolean = true,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
@@ -56,7 +59,7 @@ fun UntangleInputBar(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.paper)
+            .background(colors.white)
             .drawBehind {
                 drawLine(
                     color = colors.border,
@@ -67,14 +70,22 @@ fun UntangleInputBar(
             }
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
     ) {
+        UntangleCircleIconButton(
+            icon = Icons.Filled.Add,
+            onClick = onLeadingClick ?: {},
+            contentDescription = "추가",
+            size = UntangleTheme.dimens.sendButton,
+            enabled = enabled && onLeadingClick != null,
+        )
+
         Box(
             contentAlignment = Alignment.CenterStart,
             modifier = Modifier
                 .weight(1f)
-                .shadow(UntangleTheme.dimens.cardElevation, UntangleTheme.shapes.card, clip = false)
-                .clip(UntangleTheme.shapes.card)
-                .background(colors.white)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 8.dp)
+                .clip(UntangleTheme.shapes.pill)
+                .background(colors.paperSunk)
+                .padding(horizontal = 18.dp, vertical = 13.dp),
         ) {
             BasicTextField(
                 value = text,
@@ -82,7 +93,7 @@ fun UntangleInputBar(
                 enabled = enabled,
                 singleLine = true,
                 textStyle = UntangleTheme.typography.bodyMedium.copy(color = colors.ink),
-                cursorBrush = SolidColor(colors.sage),
+                cursorBrush = SolidColor(colors.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { submit() }),
                 modifier = Modifier.fillMaxWidth(),
@@ -99,21 +110,21 @@ fun UntangleInputBar(
             )
         }
 
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .padding(start = 8.dp)
-                .pressScaleClickable(onClick = submit, enabled = enabled)
-                .size(UntangleTheme.dimens.sendButton)
-                .clip(CircleShape)
-                .background(colors.sage),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Send,
-                contentDescription = "보내기",
-                tint = colors.white,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        UntangleCircleIconButton(
+            icon = Icons.AutoMirrored.Filled.Send,
+            onClick = submit,
+            contentDescription = "보내기",
+            style = UntangleCircleIconButtonStyle.Primary,
+            size = UntangleTheme.dimens.sendButton,
+            enabled = enabled,
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun UntangleInputBarPreview() {
+    UntangleTheme {
+        UntangleInputBar(onSend = {}, placeholder = "메시지를 입력하세요")
     }
 }

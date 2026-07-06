@@ -7,28 +7,30 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Untangle's warm-paper palette (DESIGN-SPEC §1). This is a custom token set that
+ * Untangle's "Serene Productivity" palette (DESIGN-SPEC(TEA-293) §1): a cool-gray
+ * paper surface with a periwinkle-purple primary ramp. This is a custom token set that
  * does NOT map 1:1 to Material3 slots, so it is exposed as its own [UntangleColors]
  * value via [LocalUntangleColors] and consumed through `UntangleTheme.colors`.
  *
  * A derived Material3 [ColorScheme] ([toColorScheme]) is still fed to `MaterialTheme`
  * so stock M3 components (ripples, text selection, etc.) render on-brand.
  *
- * All values are opaque unless a token is explicitly translucent (borders / sky surface).
+ * All values are opaque unless a token is explicitly translucent (border / scrim).
  */
 @Immutable
 data class UntangleColors(
-    // Neutrals / paper
+    // Neutrals / paper (cool gray)
     val paper: Color,
     val paperSunk: Color,
     val paperEdge: Color,
     val ink: Color,
     val inkSoft: Color,
     val white: Color,
-    // Brand
-    val sage: Color,
-    val sageTint: Color,
-    val sageDeep: Color,
+    // Brand (periwinkle purple ramp)
+    val primary: Color,
+    val primaryDeep: Color,
+    val primaryLight: Color,
+    val primaryTint: Color,
     // Secondary
     val lavender: Color,
     val lavenderSurface: Color,
@@ -37,10 +39,10 @@ data class UntangleColors(
     val peach: Color,
     val peachTint: Color,
     val peachInk: Color,
-    // 4th category
-    val sky: Color,
-    val skySurface: Color,
-    val skyInk: Color,
+    // 4th category (green icon circles)
+    val mint: Color,
+    val mintSurface: Color,
+    val mintInk: Color,
     // Emphasis / dark
     val noteYellow: Color,
     val slab1: Color,
@@ -78,7 +80,7 @@ data class UntangleColors(
  */
 enum class PriorityLevel { P1, P2, P3, P4 }
 
-/** Left-border / badge colours for one priority section (DESIGN-SPEC §1). */
+/** Left-border / badge colours for one priority section (DESIGN-SPEC(TEA-293) §1). */
 @Immutable
 data class PriorityColors(
     val leftBorder: Color,
@@ -94,56 +96,69 @@ fun PriorityLevel.defaultBadgeLabel(): String = when (this) {
     PriorityLevel.P4 -> "언젠가 · 가벼움"
 }
 
-/** The single light palette. Untangle is intentionally light-only (warm paper). */
+/** The single light palette. Untangle is intentionally light-only. */
 val UntangleLightColors: UntangleColors = UntangleColors(
-    paper = Color(0xFFF7F4EF),
-    paperSunk = Color(0xFFF0EBE3),
-    paperEdge = Color(0xFFE8E4DD),
-    ink = Color(0xFF2D2A26),
-    inkSoft = Color(0xFF968C84),
+    // background / surface
+    paper = Color(0xFFF8F9FB),
+    // surface-container-low: 입력바·원형 버튼·액션 필 배경
+    paperSunk = Color(0xFFF2F4F6),
+    // surface-variant: 체크 서클 테두리
+    paperEdge = Color(0xFFE1E2E4),
+    // on-surface
+    ink = Color(0xFF191C1E),
+    // 보조 텍스트 (섹션 헤더·완료 텍스트·카운터)
+    inkSoft = Color(0xFF787584),
     white = Color(0xFFFFFFFF),
-    sage = Color(0xFF68A084),
-    sageTint = Color(0xFFE1ECE6),
-    sageDeep = Color(0xFF4F8169),
-    lavender = Color(0xFF9B8DC4),
-    lavenderSurface = Color(0xFFEDE8F5),
-    lavenderInk = Color(0xFF5B4E89),
-    peach = Color(0xFFF4A87B),
-    peachTint = Color(0xFFFBE7DA),
-    peachInk = Color(0xFF6B3412),
-    sky = Color(0xFF8AB4C8),
-    skySurface = Color(0x338AB4C8), // rgba(138,180,200,0.20)
-    skyInk = Color(0xFF3E6E82),
+    // 지배 액션색: FAB·체크 완료·프로그레스 fill·헤더 + 버튼
+    primary = Color(0xFF6F64DB),
+    // send 버튼
+    primaryDeep = Color(0xFF564AC0),
+    // 액티브 칩 텍스트·매직 버튼 텍스트
+    primaryLight = Color(0xFF8B80F9),
+    // 액티브 칩/매직 버튼 배경
+    primaryTint = Color(0xFFE8E5FD),
+    // 퍼플 아이콘 서클 아이콘색 (주: primaryLight와 동일값이나 역할 분리 유지)
+    lavender = Color(0xFF8B80F9),
+    lavenderSurface = Color(0xFFEDEAFF),
+    lavenderInk = Color(0xFF564AC0),
+    peach = Color(0xFFF2946B),
+    peachTint = Color(0xFFFFEBE0),
+    peachInk = Color(0xFFC05621),
+    mint = Color(0xFF4CAF8E),
+    mintSurface = Color(0xFFE0F2E9),
+    mintInk = Color(0xFF2F7D5F),
     noteYellow = Color(0xFFFAE84B),
     slab1 = Color(0xFF1A1A1A),
     slab2 = Color(0xFF2D2D2D),
-    danger = Color(0xFFD4183D),
-    border = Color(0x1F786E64), // rgba(120,110,100,0.12)
-    borderStrong = Color(0x38786E64), // rgba(120,110,100,0.22)
+    danger = Color(0xFFBA1A1A),
+    // outline-variant 30% — 액션 칩 헤어라인
+    border = Color(0x4DC8C4D5), // rgba(200,196,213,0.30)
+    // 비활성 칩 테두리·서브태스크 입력 테두리·드래그 핸들
+    borderStrong = Color(0xFFCACACA),
     scrim = Color(0x4D000000), // rgba(0,0,0,0.30)
     priorityP1 = PriorityColors(
-        leftBorder = Color(0xFFD9634A),
-        badgeBackground = Color(0xFFFBE3DC),
-        badgeForeground = Color(0xFFC2503A),
+        leftBorder = Color(0xFFE05A4E),
+        badgeBackground = Color(0xFFFDE7E4),
+        badgeForeground = Color(0xFFBA1A1A),
     ),
     priorityP2 = PriorityColors(
-        leftBorder = Color(0xFFE2924F),
-        badgeBackground = Color(0xFFFBEFE6),
+        leftBorder = Color(0xFFF2A65A),
+        badgeBackground = Color(0xFFFFEBE0),
         badgeForeground = Color(0xFFC77A45),
     ),
     priorityP3 = PriorityColors(
-        leftBorder = Color(0xFF8AB4C8),
-        badgeBackground = Color(0x388AB4C8), // rgba(138,180,200,0.22)
-        badgeForeground = Color(0xFF3E6E82),
+        leftBorder = Color(0xFF8B80F9),
+        badgeBackground = Color(0xFFE8E5FD),
+        badgeForeground = Color(0xFF564AC0),
     ),
     priorityP4 = PriorityColors(
-        leftBorder = Color(0xFFC7BEB3),
-        badgeBackground = Color(0xFFF0EBE3),
-        badgeForeground = Color(0xFF968C84),
+        leftBorder = Color(0xFFC8C4D5),
+        badgeBackground = Color(0xFFEDEEF0),
+        badgeForeground = Color(0xFF787584),
     ),
-    checkUnchecked = Color(0xFFC7BEB3),
-    checkChecked = Color(0xFF68A084),
-    doneText = Color(0xFFA89F94),
+    checkUnchecked = Color(0xFFE1E2E4),
+    checkChecked = Color(0xFF6F64DB),
+    doneText = Color(0xFF787584),
 )
 
 /**
@@ -153,18 +168,18 @@ val UntangleLightColors: UntangleColors = UntangleColors(
  * fallback bridge for M3-native widgets.
  */
 fun UntangleColors.toColorScheme(): ColorScheme = lightColorScheme(
-    primary = sage,
+    primary = primary,
     onPrimary = white,
-    primaryContainer = sageTint,
-    onPrimaryContainer = sageDeep,
+    primaryContainer = primaryTint,
+    onPrimaryContainer = primaryDeep,
     secondary = lavender,
     onSecondary = white,
     secondaryContainer = lavenderSurface,
     onSecondaryContainer = lavenderInk,
-    tertiary = sky,
+    tertiary = mint,
     onTertiary = white,
-    tertiaryContainer = skySurface,
-    onTertiaryContainer = skyInk,
+    tertiaryContainer = mintSurface,
+    onTertiaryContainer = mintInk,
     background = paper,
     onBackground = ink,
     surface = white,

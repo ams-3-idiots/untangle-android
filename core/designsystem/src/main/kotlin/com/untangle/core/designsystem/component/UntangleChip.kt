@@ -1,6 +1,7 @@
 package com.untangle.core.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -13,60 +14,87 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/** Colour variants for [UntangleChip] (DESIGN-SPEC §3 task-picker chips). */
-enum class UntangleChipStyle { Sage, Lavender, Sky, Dark }
+/**
+ * Colour variants for [UntangleChip] (DESIGN-SPEC(TEA-293) §5).
+ * [Primary] is the active/selected look (primaryTint fill + primaryLight text, no border);
+ * [Neutral] is the inactive look (white fill + borderStrong hairline + ink text).
+ */
+enum class UntangleChipStyle { Primary, Lavender, Mint, Dark, Neutral }
 
 /**
- * Pill chip used for selectable actions (task picker, answer chips). Tinted per [style],
- * with 0.95 press-shrink. Optional [leadingIcon]; [iconTint] overrides the icon colour
- * (e.g. the yellow brain glyph on the dark "브레인덤프" chip).
+ * Pill chip used for selectable actions (task picker, answer chips, filters). Tinted
+ * per [style], with 0.95 press-shrink. Optional [leadingIcon]; [iconTint] overrides
+ * the icon colour (e.g. the yellow brain glyph on the dark "브레인덤프" chip).
  */
 @Composable
 fun UntangleChip(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    style: UntangleChipStyle = UntangleChipStyle.Sage,
+    style: UntangleChipStyle = UntangleChipStyle.Primary,
     leadingIcon: ImageVector? = null,
     iconTint: Color? = null,
     enabled: Boolean = true,
 ) {
-    val (background, foreground) = style.colors(UntangleTheme.colors)
+    val spec = style.spec(UntangleTheme.colors)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
             .pressScaleClickable(onClick = onClick, enabled = enabled)
             .clip(UntangleTheme.shapes.pill)
-            .background(background)
+            .background(spec.background)
+            .then(
+                if (spec.border != null) {
+                    Modifier.border(UntangleTheme.dimens.hairline, spec.border, UntangleTheme.shapes.pill)
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = 15.dp, vertical = 8.dp),
     ) {
         if (leadingIcon != null) {
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                tint = iconTint ?: foreground,
+                tint = iconTint ?: spec.foreground,
                 modifier = Modifier.size(16.dp),
             )
         }
         Text(
             text = text,
-            color = foreground,
-            style = UntangleTheme.typography.bodySmall,
-            fontWeight = FontWeight.Bold,
+            color = spec.foreground,
+            style = UntangleTheme.typography.labelLarge,
         )
     }
 }
 
-/** Resolve (background, foreground) for a chip style. */
-internal fun UntangleChipStyle.colors(c: UntangleColors): Pair<Color, Color> = when (this) {
-    UntangleChipStyle.Sage -> c.sageTint to c.sageDeep
-    UntangleChipStyle.Lavender -> c.lavenderSurface to c.lavenderInk
-    UntangleChipStyle.Sky -> c.skySurface to c.skyInk
-    UntangleChipStyle.Dark -> c.slab1 to c.white
+private data class ChipSpec(val background: Color, val foreground: Color, val border: Color?)
+
+/** Resolve the colour spec for a chip style. */
+private fun UntangleChipStyle.spec(c: UntangleColors): ChipSpec = when (this) {
+    UntangleChipStyle.Primary -> ChipSpec(c.primaryTint, c.primaryLight, null)
+    UntangleChipStyle.Lavender -> ChipSpec(c.lavenderSurface, c.lavenderInk, null)
+    UntangleChipStyle.Mint -> ChipSpec(c.mintSurface, c.mintInk, null)
+    UntangleChipStyle.Dark -> ChipSpec(c.slab1, c.white, null)
+    UntangleChipStyle.Neutral -> ChipSpec(c.white, c.ink, c.borderStrong)
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun UntangleChipPreview() {
+    UntangleTheme {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(8.dp),
+        ) {
+            UntangleChip(text = "활성", onClick = {})
+            UntangleChip(text = "비활성", onClick = {}, style = UntangleChipStyle.Neutral)
+        }
+    }
 }

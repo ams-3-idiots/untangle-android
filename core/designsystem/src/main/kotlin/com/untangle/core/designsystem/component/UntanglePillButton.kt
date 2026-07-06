@@ -14,24 +14,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/** Colour variants for [UntanglePillButton] (DESIGN-SPEC §2/§3 action buttons). */
-enum class UntanglePillButtonStyle { Sage, Lavender, Sky, Neutral, Dark }
+/**
+ * Colour variants for [UntanglePillButton] (DESIGN-SPEC(TEA-293) §5 action buttons).
+ * [Primary]/[Mint] resolve to the primary (periwinkle) and mint ramps respectively.
+ */
+enum class UntanglePillButtonStyle { Primary, Lavender, Mint, Neutral, Dark }
 
 /**
- * Pill-shaped action button (sheet actions, flow CTAs). Primary = [UntanglePillButtonStyle.Sage].
- * Neutral is the muted "secondary" (수정 / 더 가볍게) on `paperSunk`. 0.95 press-shrink.
+ * Pill-shaped action button (sheet actions, large CTAs). Primary = [UntanglePillButtonStyle.Primary]
+ * (`primary` fill + white text). Neutral is the muted "secondary" (수정 / 더 가볍게) on
+ * `paperSunk`. 0.95 press-shrink.
  */
 @Composable
 fun UntanglePillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    style: UntanglePillButtonStyle = UntanglePillButtonStyle.Sage,
+    style: UntanglePillButtonStyle = UntanglePillButtonStyle.Primary,
     leadingIcon: ImageVector? = null,
     enabled: Boolean = true,
 ) {
@@ -64,7 +68,6 @@ fun UntanglePillButton(
             text = text,
             color = spec.foreground,
             style = UntangleTheme.typography.labelLarge,
-            fontWeight = FontWeight.Bold,
         )
     }
 }
@@ -72,9 +75,23 @@ fun UntanglePillButton(
 private data class PillSpec(val background: Color, val foreground: Color, val border: Color?)
 
 private fun UntanglePillButtonStyle.spec(c: UntangleColors): PillSpec = when (this) {
-    UntanglePillButtonStyle.Sage -> PillSpec(c.sage, c.white, null)
+    UntanglePillButtonStyle.Primary -> PillSpec(c.primary, c.white, null)
     UntanglePillButtonStyle.Lavender -> PillSpec(c.lavenderSurface, c.lavenderInk, null)
-    UntanglePillButtonStyle.Sky -> PillSpec(c.skySurface, c.skyInk, null)
+    UntanglePillButtonStyle.Mint -> PillSpec(c.mintSurface, c.mintInk, null)
     UntanglePillButtonStyle.Neutral -> PillSpec(c.paperSunk, c.ink, c.border)
     UntanglePillButtonStyle.Dark -> PillSpec(c.slab1, c.white, null)
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun UntanglePillButtonPreview() {
+    UntangleTheme {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(8.dp),
+        ) {
+            UntanglePillButton(text = "이대로 적용", onClick = {})
+            UntanglePillButton(text = "수정", onClick = {}, style = UntanglePillButtonStyle.Neutral)
+        }
+    }
 }
