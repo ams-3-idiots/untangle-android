@@ -22,10 +22,11 @@ feature/{name}/
 ├── build.gradle.kts          # plugins { id("untangle.android.feature") }; namespace = "com.untangle.feature.{name}"
 └── src/main/kotlin/com/untangle/feature/{name}/
     ├── {Name}Route.kt        # public 진입점(루트 패키지 유지 = SSOT). entry 헬퍼 + ViewModel 연결
-    ├── presentation/         internal: Screen·ViewModel·Contract (MVI, 불변 §4-A·§4-C)
-    │   ├── {Name}Screen.kt     internal @Composable (state, onIntent 받음) — placeholder 본문. 화면 전용(비공유) 컴포저블은 별도 파일 대신 이 파일 안 Screen 아래에 private로 선언 [TEA-246]
+    ├── presentation/         internal: Screen·ViewModel·Contract (+ component/) (MVI, 불변 §4-A·§4-C)
+    │   ├── {Name}Screen.kt     internal @Composable (state, onIntent 받음) — 화면 조립. 화면 전용(비공유) 컴포저블은 작으면 이 파일 안, 파일이 커지면 아래 component/로 분리 [TEA-246 · #75]
     │   ├── {Name}ViewModel.kt  internal: BaseViewModel<{Name}Contract.State, .Intent, .SideEffect> 상속, @HiltViewModel
-    │   └── {Name}Contract.kt   internal interface {Name}Contract — nested State(data class : BaseContract.State)·Intent(sealed : BaseContract.Intent)·SideEffect(sealed : BaseContract.SideEffect). 개별 State/Intent/SideEffect 파일 없음 [TEA-246]
+    │   ├── {Name}Contract.kt   internal interface {Name}Contract — nested State(data class : BaseContract.State)·Intent(sealed : BaseContract.Intent)·SideEffect(sealed : BaseContract.SideEffect). 개별 State/Intent/SideEffect 파일 없음 [TEA-246]
+    │   └── component/          internal: 화면 전용 컴포저블 논리 그룹 sibling 파일(예: {Name}Card.kt·{Name}Sheets.kt) — 전부 internal, domain 타입 참조 OK·Entity/DTO 누설 금지. 별도 모듈 아님(계약 §4-C, #75)
     ├── data/                 internal: 데이터 레이어 — remote(원격 seam) + di(Hilt @Module) + repository(구현)
     │   ├── remote/
     │   │   ├── dto/          internal: @Serializable DTO + DTO→Entity 매퍼
