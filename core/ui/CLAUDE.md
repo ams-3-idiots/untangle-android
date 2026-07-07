@@ -5,7 +5,7 @@
 ## 역할
 - 2+ 피처가 공유하는 **stateful 컴포넌트**와 **도메인 모델을 그리는 컴포넌트**의 자리.
 - designsystem 아톰을 조합해 상위 UI를 만든다(예: ItemRow, EmptyState, 캡처 피드백 애니/진동 훅).
-- 공유 조합 컴포넌트 `component/` 패키지(TEA-326): `UntangleInputBar`(stateful — draft 소유·trim+clear, chat/todo 입력바)·`UntangleCheckRow`(stateless — 체크박스+제목+옵션 trailing 슬롯). designsystem 아톰을 조합하되 도메인 타입은 import하지 않는다. `UiPlaceholder`는 실컴포넌트 도입과 함께 제거됨.
+- 공유 조합 컴포넌트 `component/` 패키지(TEA-326): `UntangleInputBar`(입력바 — 기본 uncontrolled[draft 소유·trim+clear], `value`/`onValueChange` 둘 다 주면 **controlled**[필드 hoist·클리어는 호출측, TEA-295 §4-C]; chat/todo 입력바)·`UntangleCheckRow`(stateless — 체크박스+제목+옵션 trailing 슬롯). designsystem 아톰을 조합하되 도메인 타입은 import하지 않는다. `UiPlaceholder`는 실컴포넌트 도입과 함께 제거됨.
 - JankStats 확장 + **집계형 jank 수집기(`jank/` 패키지, TEA-251)** 존재.
 
 ## 여기 두는 것
