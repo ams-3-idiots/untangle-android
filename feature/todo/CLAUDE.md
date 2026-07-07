@@ -4,7 +4,7 @@
 
 ## 역할
 - 정리된 할 일을 보여주는 **홈 화면**을 담는 세로 슬라이스. 원탭 네비게이션의 **start destination**(백스택 홈 = `TodoRoute`).
-- 진입점 `TodoRoute(onNavigate)` — 백스택 목적지. `todoEntry`로 app entryProvider에 등록.
+- 진입점 `TodoRoute(onNavigate, onShowSnackbar)` — 백스택 목적지. `todoEntry`로 app entryProvider에 등록. 스낵바는 **직접 호스팅하지 않고** app 소유 host에 `onShowSnackbar: suspend (String, String?) -> Boolean`로 hoist(NIA 형태, issue #71).
 - [TEA-295] 홈 화면 실구현: 3섹션(활성 "할 일"/완료/보관함) + 카드(중요도 배지·예상 시간·하위작업 진행률·"↳ 다음") + 수동 추가 시트 + 롱프레스 옵션(보관/삭제). 여기서 Chat(오버레이)으로 진입하는 허브. **제품 동작·AI·원격은 여전히 미확정 예시 지위**([TEA-246]) — mock 동기화·데모 seed 기반.
 
 ## 여기 두는 것
@@ -47,7 +47,7 @@ Intent → `TodoViewModel.handleIntent` → UseCase(규칙) → **Repository(피
 - **id 병합 스킴(데모 전용)**: 서버 id `"server-N"` → Room id `1_000_000 + N` 예약 대역으로 upsert — seed/로컬 행과 충돌 없음, refresh 멱등, **병합이지 교체가 아님**(기존 행 삭제 없음). 실 id 정합은 백엔드 계약 확정 시 재결정.
 - **에러 번역 단일 지점**: `OfflineFirstTodoRepository.refreshTodos()`(`data/repository/`)의 `runCatching { remoteDataSource.getTodos() }`가 유일한 예외 번역 지점(service 호출+`checkResponse` 언랩은 RemoteDataSource가 수행, 예외는 그대로 전파). `HttpResponseException`(→`matchErrorTypeOrNull<TodoErrorType>` 매칭 → `isCommonErrorHandling` 401/5xx/404 분기) / `IOException`→`OFFLINE` / 기타→`UNKNOWN` — 결과는 `domain/SyncError` **값**으로만 위로 전달. 각 분기 `Log.d("UntangleSync", ...)` 1줄(교보재).
 - **domain**: `SyncError`(OFFLINE/SERVER/UNAUTHORIZED/UNKNOWN, `domain/model`) · `TodoErrorType`(`HttpErrorType` 구현 예시, placeholder 키 `api.todo.unknown`, `domain/model`) · `TodoRepository.refreshTodos(): SyncError?`(`domain/repository`) · `RefreshTodosUseCase`(`domain/usecase`).
-- **presentation**: `TodoViewModel` init에서 **1회** refresh(init = 중복 방지 가드). 실패만 `SideEffect.ShowMessage`(스낵바, `TodoRoute`의 `SnackbarHost`) — 성공은 무알림(Room Flow 재방출이 화면 갱신, offline-first 교보재). 사용자 문구 매핑은 presentation(`SyncError.toUserMessage()`).
+- **presentation**: `TodoViewModel` init에서 **1회** refresh(init = 중복 방지 가드). 실패만 `SideEffect.ShowMessage` → `TodoRoute`가 app hoist 콜백 `onShowSnackbar(message, null)`로 위임(스낵바 host는 app Scaffold 소유, issue #71 — 피처는 host 미소유) — 성공은 무알림(Room Flow 재방출이 화면 갱신, offline-first 교보재). 사용자 문구 매핑은 presentation(`SyncError.toUserMessage()`).
 - **data/di**: `TodoServiceModule`(`src/main`) — 공유 `Retrofit` 주입 → `retrofit.create(TodoSyncService)`; `TodoRepositoryModule` — `@Binds` `OfflineFirstTodoRepository`→`TodoRepository`. `TodoMockFixtureModule`(**`data/di`의 `src/debug` 소스셋**) — `@Provides @IntoSet MockFixture(GET /todos, 200, delay 800ms)`. release엔 fixture 코드 자체가 없음.
 - **에러 리허설**: fixture `statusCode`를 500→`SERVER`, 401→`UNAUTHORIZED`, 422+`bodyJson="api.todo.unknown"`→피처 에러 키 매칭, fixture 주석 처리→MISS→placeholder 실서버 실패→`OFFLINE`/`UNKNOWN`. 관찰: logcat `UntangleMock`(HIT/MISS) + `UntangleSync`(번역 분기) + okhttp BODY.
 - **백엔드 확정 시**: `TodoMockFixtureModule`만 삭제 — service/DTO/Repository/에러 번역은 불변.
