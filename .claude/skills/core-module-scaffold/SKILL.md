@@ -29,17 +29,19 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 - 정말 여러 피처가 공유해야 하는 도메인(예: User)만 `core`/`common`이 아니라 `:feature:<name>:common:domain` 스코프 서브모듈로(제한적 접근). 도메인 타입은 순수 유지(android 의존 회피); 직렬화가 필요하면 `@Serializable`(kotlinx), 시간 타입이 필요하면 `kotlinx.datetime.Instant`. 배치 규칙은 `feature-module-scaffold` 스킬 참조.
 
 ### core:common (`untangle.android.library`)
-- 경량 MVI base (DPlay-Android 이식, 패키지 `com.untangle.core.common.base`):
+- 경량 MVI base (DPlay-Android 이식 + AndroidArchi reducer 도입, 패키지 `com.untangle.core.common.base`, [#71]):
   ```kotlin
-  sealed interface BaseContract { interface State; interface Intent; interface SideEffect }
-  abstract class BaseViewModel<STATE: BaseContract.State, INTENT: BaseContract.Intent, SIDE_EFFECT: BaseContract.SideEffect>(initialState: STATE): ViewModel() {
-    val uiState: StateFlow<STATE>       // updateState로 갱신
+  sealed interface BaseContract { interface State; interface Intent; interface ReducerEvent; interface SideEffect }
+  abstract class BaseViewModel<STATE: BaseContract.State, INTENT: BaseContract.Intent, EVENT: BaseContract.ReducerEvent, SIDE_EFFECT: BaseContract.SideEffect>(initialState: STATE): ViewModel() {
+    val uiState: StateFlow<STATE>       // dispatch(event)→reduce로만 갱신
     val sideEffect: Flow<SIDE_EFFECT>   // setSideEffect로 일회성 방출(Channel)
-    abstract fun handleIntent(intent: INTENT)  // 피처가 override (public 진입점)
-    protected fun updateState(reducer: STATE.() -> STATE)
+    abstract fun handleIntent(intent: INTENT)                     // 피처가 override (public 진입점) — 인텐트를 dispatch/setSideEffect로 라우팅
+    protected abstract fun reduce(state: STATE, event: EVENT): STATE  // 순수 함수 — 상태 전이의 유일한 선언 장소(부수효과 금지)
+    protected fun dispatch(event: EVENT)                          // 상태 변이의 유일한 경로: _uiState.update { reduce(it, event) }
     protected fun setSideEffect(effect: SIDE_EFFECT)
   }
   ```
+  - **상태 변이는 `dispatch(event)` → `reduce` 한 경로뿐.** collector·코루틴 콜백에서 `uiState`를 직접 update 하지 않는다. 피처는 `XxxContract`에 nested `sealed interface Event : BaseContract.ReducerEvent`(과거형 사실 명명 — HomeLoaded·SheetOpened)를 두고 ViewModel이 `reduce`를 override 한다.
 - `Result`/`Outcome` 래퍼, `DispatcherProvider`(io/default/main), 공용 확장. lifecycle 의존만, compose 의존 금지(가벼움 유지).
 
 ### core:designsystem (`untangle.android.library.compose`)

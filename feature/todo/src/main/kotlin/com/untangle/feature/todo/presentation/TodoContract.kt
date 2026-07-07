@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.domain.model.TodoHome
 
 /**
  * MVI contract for the "할 일"(홈) screen (TEA-295) — State, Intent and one-shot SideEffect
@@ -97,6 +98,44 @@ internal interface TodoContract {
 
         /** FAB tapped — open a fresh AI chat overlay (no context). */
         data object OpenChatFab : Intent
+    }
+
+    /**
+     * Reducer events — the "already happened" facts [TodoViewModel.reduce] turns into the next
+     * [State]. Every state transition of the home screen is declared here and applied only through
+     * `dispatch`; nothing else mutates `uiState`. Names are past-tense facts, not commands.
+     */
+    sealed interface Event : BaseContract.ReducerEvent {
+
+        /** A fresh home aggregate arrived from Room (the SSOT Flow re-emitted). */
+        data class HomeLoaded(val home: TodoHome) : Event
+
+        /** The long-press options sheet opened for [todo]. */
+        data class OptionsOpened(val todo: Todo) : Event
+
+        /** The options sheet closed (dismiss / archive / delete acted). */
+        data object OptionsClosed : Event
+
+        /** The "할 일" section expand/collapse flipped. */
+        data object ActiveSectionToggled : Event
+
+        /** The "완료" section expand/collapse flipped. */
+        data object DoneSectionToggled : Event
+
+        /** The "보관함" section expand/collapse flipped. */
+        data object ArchivedSectionToggled : Event
+
+        /** The manual-add ("할 일 입력") sheet opened. */
+        data object AddSheetOpened : Event
+
+        /** The manual-add sheet closed (dismiss / submit). */
+        data object AddSheetClosed : Event
+
+        /** The header overflow (⋯) menu opened. */
+        data object OverflowMenuOpened : Event
+
+        /** The header overflow menu closed (dismiss / auto-classify / settings). */
+        data object OverflowMenuClosed : Event
     }
 
     /** One-shot effects (navigation, snackbar) collected once by the Route. */

@@ -309,18 +309,29 @@ Room 캐싱 비대상(단순 조회 API)이면 `refresh(): SyncError?` 대신 `s
 6. **ViewModel (presentation)**: 도메인 에러를 MVI **`SideEffect`**(스낵바/토스트 — 일회성)로 노출한다. `UiState`에는 `isSyncing` 같은 최소 플래그만. `BaseViewModel`(core:common `base/BaseViewModel.kt`)의 `setSideEffect(...)`를 사용한다 — 별도 메시지 채널을 만들지 않는다.
 
 ```kotlin
-// presentation/<FeatureUpper>Contract.kt — SideEffect에 추가
+// presentation/<FeatureUpper>Contract.kt — Event(리듀서 사실)·SideEffect에 추가
+sealed interface Event : BaseContract.ReducerEvent {
+    data object SyncStarted : Event      // 과거형 사실
+    data object SyncFinished : Event
+}
 sealed interface SideEffect : BaseContract.SideEffect {
     data class ShowMessage(val message: String) : SideEffect
 }
 
-// presentation/<FeatureUpper>ViewModel.kt — handleIntent 분기에 추가
+// presentation/<FeatureUpper>ViewModel.kt — handleIntent 분기에 추가 (상태 변이는 dispatch 한 경로뿐)
 <FeatureUpper>Contract.Intent.Refresh -> viewModelScope.launch {
-    updateState { copy(isSyncing = true) }
+    dispatch(<FeatureUpper>Contract.Event.SyncStarted)
     val error = refresh<FeatureUpper>s()          // UseCase 주입 (§6)
-    updateState { copy(isSyncing = false) }
+    dispatch(<FeatureUpper>Contract.Event.SyncFinished)
     error?.let { setSideEffect(<FeatureUpper>Contract.SideEffect.ShowMessage(it.toUserMessage())) }
 }
+
+// presentation/<FeatureUpper>ViewModel.kt — reduce override (상태 전이의 유일한 선언 장소, 순수 함수)
+override fun reduce(state: <FeatureUpper>Contract.State, event: <FeatureUpper>Contract.Event) =
+    when (event) {
+        <FeatureUpper>Contract.Event.SyncStarted -> state.copy(isSyncing = true)
+        <FeatureUpper>Contract.Event.SyncFinished -> state.copy(isSyncing = false)
+    }
 ```
 
 ### 에러 분류 정책 시트 — **권장 기본값** (제품 동작 미확정, 확정 시 갱신)

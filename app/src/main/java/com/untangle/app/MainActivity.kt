@@ -4,14 +4,25 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -100,12 +111,30 @@ class MainActivity : ComponentActivity() {
  * overlay rather than a back-stack destination (feature:chat supplies the sheet
  * *content* via [ChatSheet], not a NavDisplay entry). Features stay isolated and never
  * reference each other.
+ *
+ * **Snackbar hosting (NIA shape):** the app owns the single [SnackbarHostState] and hosts
+ * it on a transparent [Scaffold] (containerColor transparent so the parent [Surface]'s
+ * paper background still shows through; `contentWindowInsets = WindowInsets(0)` because the
+ * content is drawn edge-to-edge and owns its own insets). Features never host their own
+ * snackbar — they receive the `onShowSnackbar: suspend (String, String?) -> Boolean`
+ * callback (e.g. [todoEntry]) and emit messages through it.
  * TODO 네트워크 모니터 통해서 사용자 오프라인 온라인 체크하기 -> AI 기능
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun UntangleApp() {
     val navigator = rememberNavigator()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // Single app-level snackbar entry point handed to features (NIA shape). Returns true
+    // when the optional action was tapped; features currently pass a null action.
+    val onShowSnackbar: suspend (String, String?) -> Boolean = { message, actionLabel ->
+        snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = actionLabel,
+            duration = SnackbarDuration.Short,
+        ) == SnackbarResult.ActionPerformed
+    }
 
     // Jank page attribution [TEA-251]: tag frames with the back-stack top's NavKey name
     // ("page" state) and drive the reporter's page segmentation. Keyed on the name, so a
@@ -116,12 +145,32 @@ private fun UntangleApp() {
         ?: "Unknown"
     TrackPageJank(pageName = topPageName)
 
-    NavDisplay(
-        backStack = navigator.state.backStack,
-        entryProvider = entryProvider {
-            todoEntry(onNavigate = navigator::navigate)
+    Scaffold(
+        // Transparent so the parent Surface's paper background shows through; content is
+        // edge-to-edge and owns its own insets, so the Scaffold adds none (NIA shape).
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            // Keep the snackbar clear of the gesture-nav bar (visual parity with the old
+            // feature-local host that used navigationBarsPadding).
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.navigationBarsPadding(),
+            )
         },
-    )
+    ) { padding ->
+        Box(modifier = Modifier.padding(padding)) {
+            NavDisplay(
+                backStack = navigator.state.backStack,
+                entryProvider = entryProvider {
+                    todoEntry(
+                        onNavigate = navigator::navigate,
+                        onShowSnackbar = onShowSnackbar,
+                    )
+                },
+            )
+        }
+    }
 
     navigator.state.chatOverlay?.let { chat ->
         ModalBottomSheet(

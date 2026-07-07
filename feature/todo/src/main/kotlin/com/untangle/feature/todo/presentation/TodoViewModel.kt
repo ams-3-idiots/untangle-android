@@ -42,20 +42,11 @@ internal class TodoViewModel @Inject constructor(
     private val archiveTodo: ArchiveTodoUseCase,
     private val restoreTodo: RestoreTodoUseCase,
     private val deleteTodo: DeleteTodoUseCase,
-) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.SideEffect>(TodoContract.State()) {
+) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
     init {
         observeHomeTodos()
-            .onEach { home ->
-                updateState {
-                    copy(
-                        active = home.active,
-                        done = home.done,
-                        archived = home.archived,
-                        isLoading = false,
-                    )
-                }
-            }
+            .onEach { home -> dispatch(TodoContract.Event.HomeLoaded(home)) }
             .launchIn(viewModelScope)
 
         // One-shot sync on entry [TEA-256]. Errors come back as SyncError values (never transport
@@ -73,20 +64,20 @@ internal class TodoViewModel @Inject constructor(
                 viewModelScope.launch { toggleTodo(intent.todo) }
 
             is TodoContract.Intent.LongPress ->
-                updateState { copy(optionsTarget = intent.todo) }
+                dispatch(TodoContract.Event.OptionsOpened(intent.todo))
 
             TodoContract.Intent.CloseOptions ->
-                updateState { copy(optionsTarget = null) }
+                dispatch(TodoContract.Event.OptionsClosed)
 
             TodoContract.Intent.ArchiveTarget -> {
                 val target = currentState.optionsTarget
-                updateState { copy(optionsTarget = null) }
+                dispatch(TodoContract.Event.OptionsClosed)
                 target?.let { todo -> viewModelScope.launch { archiveTodo(todo.id) } }
             }
 
             TodoContract.Intent.DeleteTarget -> {
                 val target = currentState.optionsTarget
-                updateState { copy(optionsTarget = null) }
+                dispatch(TodoContract.Event.OptionsClosed)
                 target?.let { todo -> viewModelScope.launch { deleteTodo(todo.id) } }
             }
 
@@ -94,38 +85,38 @@ internal class TodoViewModel @Inject constructor(
                 viewModelScope.launch { restoreTodo(intent.todo.id) }
 
             TodoContract.Intent.ToggleActiveSection ->
-                updateState { copy(activeExpanded = !activeExpanded) }
+                dispatch(TodoContract.Event.ActiveSectionToggled)
 
             TodoContract.Intent.ToggleDoneSection ->
-                updateState { copy(doneExpanded = !doneExpanded) }
+                dispatch(TodoContract.Event.DoneSectionToggled)
 
             TodoContract.Intent.ToggleArchivedSection ->
-                updateState { copy(archivedExpanded = !archivedExpanded) }
+                dispatch(TodoContract.Event.ArchivedSectionToggled)
 
             TodoContract.Intent.OpenAddSheet ->
-                updateState { copy(isAddSheetOpen = true) }
+                dispatch(TodoContract.Event.AddSheetOpened)
 
             TodoContract.Intent.CloseAddSheet ->
-                updateState { copy(isAddSheetOpen = false) }
+                dispatch(TodoContract.Event.AddSheetClosed)
 
             is TodoContract.Intent.SubmitNewTodo -> {
-                updateState { copy(isAddSheetOpen = false) }
+                dispatch(TodoContract.Event.AddSheetClosed)
                 viewModelScope.launch { addTodo(intent.title, intent.estimatedMinutes) }
             }
 
             TodoContract.Intent.OpenOverflowMenu ->
-                updateState { copy(isOverflowMenuOpen = true) }
+                dispatch(TodoContract.Event.OverflowMenuOpened)
 
             TodoContract.Intent.CloseOverflowMenu ->
-                updateState { copy(isOverflowMenuOpen = false) }
+                dispatch(TodoContract.Event.OverflowMenuClosed)
 
             TodoContract.Intent.AutoClassify -> {
-                updateState { copy(isOverflowMenuOpen = false) }
+                dispatch(TodoContract.Event.OverflowMenuClosed)
                 setSideEffect(TodoContract.SideEffect.ShowMessage("우선순위 자동 분류는 준비 중이에요"))
             }
 
             TodoContract.Intent.OpenSettings -> {
-                updateState { copy(isOverflowMenuOpen = false) }
+                dispatch(TodoContract.Event.OverflowMenuClosed)
                 setSideEffect(TodoContract.SideEffect.ShowMessage("설정은 준비 중이에요"))
             }
 
@@ -133,6 +124,29 @@ internal class TodoViewModel @Inject constructor(
                 setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
         }
     }
+
+    override fun reduce(state: TodoContract.State, event: TodoContract.Event): TodoContract.State =
+        when (event) {
+            is TodoContract.Event.HomeLoaded -> state.copy(
+                active = event.home.active,
+                done = event.home.done,
+                archived = event.home.archived,
+                isLoading = false,
+            )
+
+            is TodoContract.Event.OptionsOpened -> state.copy(optionsTarget = event.todo)
+            TodoContract.Event.OptionsClosed -> state.copy(optionsTarget = null)
+
+            TodoContract.Event.ActiveSectionToggled -> state.copy(activeExpanded = !state.activeExpanded)
+            TodoContract.Event.DoneSectionToggled -> state.copy(doneExpanded = !state.doneExpanded)
+            TodoContract.Event.ArchivedSectionToggled -> state.copy(archivedExpanded = !state.archivedExpanded)
+
+            TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetOpen = true)
+            TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetOpen = false)
+
+            TodoContract.Event.OverflowMenuOpened -> state.copy(isOverflowMenuOpen = true)
+            TodoContract.Event.OverflowMenuClosed -> state.copy(isOverflowMenuOpen = false)
+        }
 }
 
 /**
