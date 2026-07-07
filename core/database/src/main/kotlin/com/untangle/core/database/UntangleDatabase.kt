@@ -19,13 +19,16 @@ import com.untangle.core.database.model.TodoEntity
  *  - v1: notes
  *  - v2: + todos (TEA-246). Dev stage → destructive fallback (see DatabaseModule),
  *        so no hand-written Migration; KSP regenerates the exported schema.
+ *  - v3: todos reshaped (TEA-295) — priority(P1..P4)→importance(HIGH/MEDIUM/LOW),
+ *        done(Boolean)→status(ACTIVE/DONE/ARCHIVED), + estimatedMinutes/raw/parentId/memo
+ *        (+ index on parentId). Still demo stage → destructive fallback wipes & re-seeds.
  */
 @Database(
     entities = [
         NoteEntity::class,
         TodoEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 internal abstract class UntangleDatabase : RoomDatabase() {

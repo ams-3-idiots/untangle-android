@@ -1,7 +1,8 @@
 package com.untangle.feature.todo.data.remote.dto
 
 import com.untangle.core.database.model.TodoEntity
-import com.untangle.feature.todo.domain.model.Priority
+import com.untangle.feature.todo.domain.model.Importance
+import com.untangle.feature.todo.domain.model.TaskStatus
 
 /**
  * [TEA-256] 예시/데모 — 제품 동작·서버 계약 미확정.
@@ -25,16 +26,18 @@ internal fun TodoDto.toEntity(): TodoEntity? {
     // Required identity/content missing → drop this item only, never the whole payload.
     val serverId = id?.removePrefix("server-")?.toLongOrNull() ?: return null
     val title = title?.takeIf(String::isNotBlank) ?: return null
+    // Unknown/missing importance strings degrade to the default MEDIUM bucket; normalizing
+    // through the enum keeps the stored String a valid Importance name for the read path.
+    val importance = Importance.entries
+        .firstOrNull { it.name.equals(importance, ignoreCase = true) }
+        ?: Importance.MEDIUM
     return TodoEntity(
         id = SERVER_ID_OFFSET + serverId,
         title = title,
-        // Unknown/missing priority strings degrade to the lightest bucket, and normalizing
-        // through the enum keeps the stored String a valid Priority name for the read path.
-        priority = (
-            Priority.entries.firstOrNull { it.name.equals(priority, ignoreCase = true) }
-                ?: Priority.P4
-            ).name,
-        done = done ?: false,
+        importance = importance.name,
+        // Synced rows always arrive as ACTIVE — the server sends work to do, not history.
+        status = TaskStatus.ACTIVE.name,
+        estimatedMinutes = estimatedMinutes,
     )
 }
 

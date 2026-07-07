@@ -53,34 +53,33 @@ data class UntangleColors(
     val borderStrong: Color,
     // Scrim (bottom-sheet overlay)
     val scrim: Color,
-    // Priority section colours
-    val priorityP1: PriorityColors,
-    val priorityP2: PriorityColors,
-    val priorityP3: PriorityColors,
-    val priorityP4: PriorityColors,
+    // Importance colours (중요도 3단계 — TEA-295; slot family keeps the "priority" name)
+    val priorityHigh: PriorityColors,
+    val priorityMedium: PriorityColors,
+    val priorityLow: PriorityColors,
     // Check circle
     val checkUnchecked: Color,
     val checkChecked: Color,
     val doneText: Color,
 ) {
-    /** Resolve the colour triple for a priority section. */
+    /** Resolve the colour triple for an importance level. */
     fun priority(level: PriorityLevel): PriorityColors = when (level) {
-        PriorityLevel.P1 -> priorityP1
-        PriorityLevel.P2 -> priorityP2
-        PriorityLevel.P3 -> priorityP3
-        PriorityLevel.P4 -> priorityP4
+        PriorityLevel.High -> priorityHigh
+        PriorityLevel.Medium -> priorityMedium
+        PriorityLevel.Low -> priorityLow
     }
 }
 
 /**
- * Visual priority levels. A pure design-system token mirroring the four Today
- * sections. Kept separate from `feature:todo/domain`'s `Priority` so `core:designsystem`
- * stays free of domain dependencies (dependency matrix: designsystem -> nothing).
- * Features bridge with `PriorityLevel.entries[todo.priority.ordinal]`.
+ * Visual importance levels — 중요도 3단계 높음/중간/낮음 (screen-flow-v1 §0.3, TEA-295;
+ * replaces the old four-step P1~P4 token). A pure design-system token kept separate from
+ * `feature:todo/domain`'s importance type so `core:designsystem` stays free of domain
+ * dependencies (dependency matrix: designsystem -> nothing). Features bridge with
+ * `PriorityLevel.entries[importance.ordinal]` (declaration order HIGH/MEDIUM/LOW matches).
  */
-enum class PriorityLevel { P1, P2, P3, P4 }
+enum class PriorityLevel { High, Medium, Low }
 
-/** Left-border / badge colours for one priority section (DESIGN-SPEC(TEA-293) §1). */
+/** Left-border / badge colours for one importance level (TEA-293 triples, 3-step since TEA-295). */
 @Immutable
 data class PriorityColors(
     val leftBorder: Color,
@@ -88,12 +87,11 @@ data class PriorityColors(
     val badgeForeground: Color,
 )
 
-/** Default microcopy for each priority badge (DESIGN-SPEC §1). Override at call site if needed. */
+/** Default badge microcopy per importance level (screen-flow-v1 §0.3). Override at call site if needed. */
 fun PriorityLevel.defaultBadgeLabel(): String = when (this) {
-    PriorityLevel.P1 -> "지금 가장 중요"
-    PriorityLevel.P2 -> "중요"
-    PriorityLevel.P3 -> "여유 될 때"
-    PriorityLevel.P4 -> "언젠가 · 가벼움"
+    PriorityLevel.High -> "높음"
+    PriorityLevel.Medium -> "중간"
+    PriorityLevel.Low -> "낮음"
 }
 
 /**
@@ -240,22 +238,20 @@ val UntangleLightColors: UntangleColors = UntangleColors(
     borderStrong = UntanglePalette.Gray300,
     // Common100 30% — 바텀시트 오버레이
     scrim = UntanglePalette.Common100.copy(alpha = 0.3f), // rgba(18,18,18,0.30)
-    priorityP1 = PriorityColors(
+    // 높음: 구 P1(긴급) 트리플 승계 — 경각용 뮤트 레드(REQ-TD-7 실패감 금지와 정합)
+    priorityHigh = PriorityColors(
         leftBorder = UntanglePalette.Red500,
         badgeBackground = UntanglePalette.Red50,
         badgeForeground = UntanglePalette.Red600,
     ),
-    priorityP2 = PriorityColors(
+    // 중간(기본값): 구 P2(중요) 트리플 승계 — 웜 뉴트럴. 구 P3 Violet 트리플은 브랜드 primary 충돌 회피로 은퇴
+    priorityMedium = PriorityColors(
         leftBorder = UntanglePalette.Yellow500,
         badgeBackground = UntanglePalette.Yellow50,
         badgeForeground = UntanglePalette.Yellow700,
     ),
-    priorityP3 = PriorityColors(
-        leftBorder = UntanglePalette.Violet400,
-        badgeBackground = UntanglePalette.Violet100,
-        badgeForeground = UntanglePalette.Violet700,
-    ),
-    priorityP4 = PriorityColors(
+    // 낮음: 구 P4(가벼움) 트리플 승계 — 시각적으로 후퇴
+    priorityLow = PriorityColors(
         leftBorder = UntanglePalette.Gray400,
         badgeBackground = UntanglePalette.Gray100,
         badgeForeground = UntanglePalette.Gray600,

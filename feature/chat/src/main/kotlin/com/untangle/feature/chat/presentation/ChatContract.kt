@@ -66,6 +66,29 @@ internal interface ChatContract {
     }
 
     /**
+     * Reducer events — the "already happened" facts [ChatViewModel.reduce] turns into the next
+     * [State]. Every state transition of the chat mock is declared here and applied only through
+     * `dispatch`; nothing else mutates `uiState`. Names are past-tense facts, not commands.
+     */
+    sealed interface Event : BaseContract.ReducerEvent {
+
+        /** A scripted flow was chosen from the task picker (resets the split answer). */
+        data class FlowPicked(val flow: ChatFlow) : Event
+
+        /** A brain dump began from the idle picker (mock: input-bar send with no active flow). */
+        data class BrainDumpStarted(val text: String) : Event
+
+        /** The split flow's "가장 막히는 부분" chip was answered → reveal the first-step card. */
+        data class SplitAnswered(val answer: String) : Event
+
+        /** The split flow's "더 가볍게" re-opened the answer chips (cleared the chosen answer). */
+        data object SplitSoftened : Event
+
+        /** The header reset (or a flow's "수정") returned to the intro/task picker. */
+        data object FlowReset : Event
+    }
+
+    /**
      * One-shot effects collected once by [com.untangle.feature.chat.ChatSheet]. Chat is a
      * navigation leaf — it carries **no** NavKey and never references another feature; its
      * only outward effect is asking the host to dismiss the sheet.

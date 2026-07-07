@@ -21,6 +21,11 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * top corners, scrim, and the 48x6 pill handle in `borderStrong`. Content is laid out
  * in a [ColumnScope] with the spec's side/bottom padding.
  *
+ * The default [sheetState] uses `skipPartiallyExpanded = true`: sheets whose content is
+ * taller than half the screen (e.g. the 할 일 수정 sheet) expand fully on open instead of
+ * resting at the half-height partial detent — which otherwise cuts off the lower content
+ * until the user drags the sheet up. Callers needing the partial detent pass their own state.
+ *
  * Feature owns the sheet's visibility (renders this only when open) and dismissal.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -28,7 +33,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 fun UntangleBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(),
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(

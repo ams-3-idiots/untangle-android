@@ -15,36 +15,27 @@ import javax.inject.Inject
  */
 @HiltViewModel
 internal class ChatViewModel @Inject constructor() :
-    BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.SideEffect>(ChatContract.State()) {
+    BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(ChatContract.State()) {
 
     override fun handleIntent(intent: ChatContract.Intent) {
         when (intent) {
             is ChatContract.Intent.PickTask ->
-                updateState {
-                    copy(currentFlow = intent.flow, splitAnswered = false, splitAnswer = null)
-                }
+                dispatch(ChatContract.Event.FlowPicked(intent.flow))
 
             is ChatContract.Intent.Send ->
                 // Mock: typing from the idle picker kicks off a brain dump; otherwise inert.
                 if (currentState.currentFlow == ChatFlow.None) {
-                    updateState { copy(currentFlow = ChatFlow.Brain, userDump = intent.text) }
+                    dispatch(ChatContract.Event.BrainDumpStarted(intent.text))
                 }
 
             is ChatContract.Intent.SplitAnswer ->
-                updateState { copy(splitAnswered = true, splitAnswer = intent.answer) }
+                dispatch(ChatContract.Event.SplitAnswered(intent.answer))
 
             ChatContract.Intent.Soften ->
-                updateState { copy(splitAnswered = false, splitAnswer = null) }
+                dispatch(ChatContract.Event.SplitSoftened)
 
             ChatContract.Intent.Reset ->
-                updateState {
-                    copy(
-                        currentFlow = ChatFlow.None,
-                        splitAnswered = false,
-                        splitAnswer = null,
-                        userDump = null,
-                    )
-                }
+                dispatch(ChatContract.Event.FlowReset)
 
             ChatContract.Intent.ApplySplit,
             ChatContract.Intent.Apply,
@@ -52,4 +43,27 @@ internal class ChatViewModel @Inject constructor() :
                 setSideEffect(ChatContract.SideEffect.Dismiss)
         }
     }
+
+    override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
+        when (event) {
+            is ChatContract.Event.FlowPicked ->
+                state.copy(currentFlow = event.flow, splitAnswered = false, splitAnswer = null)
+
+            is ChatContract.Event.BrainDumpStarted ->
+                state.copy(currentFlow = ChatFlow.Brain, userDump = event.text)
+
+            is ChatContract.Event.SplitAnswered ->
+                state.copy(splitAnswered = true, splitAnswer = event.answer)
+
+            ChatContract.Event.SplitSoftened ->
+                state.copy(splitAnswered = false, splitAnswer = null)
+
+            ChatContract.Event.FlowReset ->
+                state.copy(
+                    currentFlow = ChatFlow.None,
+                    splitAnswered = false,
+                    splitAnswer = null,
+                    userDump = null,
+                )
+        }
 }
