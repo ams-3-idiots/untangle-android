@@ -2,7 +2,8 @@ package com.untangle.feature.chat.presentation
 
 /**
  * The four AI co-planning **modes** the Chat overlay offers (product spec v1 §4~7) plus the
- * idle [None] state (mode chips shown). Each mode runs a fixed scripted flow — there is no
+ * idle [None] state (empty transcript — the greeting title + mode chips render as a panel
+ * pinned above the input bar, see `ChatScreen`). Each mode runs a fixed scripted flow — there is no
  * real AI and no data layer; the content is a mock script that demonstrates the *shape* of
  * each product flow (BD/SP/AD/CV). Feature-local, `internal`.
  *
@@ -16,9 +17,11 @@ internal enum class ChatMode { None, BrainDump, Split, QuickAdd, WhatNow }
 /**
  * One item in the chat transcript. The list is **derived** from [ChatContract.State] (see
  * [chatScript]); the screen renders each item with a matching composable. The rich markers
- * ([Confirmation]/[WhatNowPick]/[ModePicker]/[SplitPicker]/[SplitQuestion]/[Typing]/
- * [ProcessingBadge]) carry no data — the screen expands them by reading the current
- * [ChatContract.State] (checked/excluded sets, mode). Feature-local, `internal`.
+ * ([Confirmation]/[WhatNowPick]/[Typing]/[ProcessingBadge]) carry no data — the screen
+ * expands them by reading the current [ChatContract.State] (checked/excluded sets, mode).
+ * Interactive option pickers (idle mode chips, Split target/answer rows) are **not**
+ * transcript items: they render as a state-derived panel pinned above the input bar
+ * (see `ChatScreen`). Feature-local, `internal`.
  */
 internal sealed interface ChatMessage {
 
@@ -28,9 +31,6 @@ internal sealed interface ChatMessage {
     /** User bubble (right-aligned, `primaryTint` lavender). */
     data class User(val text: String) : ChatMessage
 
-    /** The four mode chips shown while [ChatMode.None] (§0.2 진입 시 인사 + 칩 4개). */
-    data object ModePicker : ChatMessage
-
     /** Animated "…" typing indicator bubble (design wireframe chat2). */
     data object Typing : ChatMessage
 
@@ -39,12 +39,6 @@ internal sealed interface ChatMessage {
 
     /** The common confirmation UI: suggestion cards + per-card check/제외 (§0.4 확정 UI). */
     data object Confirmation : ChatMessage
-
-    /** Split target picker (§5 (a) 활성 목록 3건에서 선택 — mock). */
-    data object SplitPicker : ChatMessage
-
-    /** Split clarify question: answer chips + [건너뛰기] (§5 구체화 질문, skippable). */
-    data object SplitQuestion : ChatMessage
 
     /** WhatNow "지금 할 일" pick card + reason + 수락 / 다른 제안 (§7). */
     data object WhatNowPick : ChatMessage
@@ -69,10 +63,10 @@ internal data class WhatNowRecommendation(
     val firstStep: String?,
 )
 
-/** Mock active-task titles offered by the Split picker (§5 (a), mock 활성 목록 3건). */
+/** Mock active-task titles offered as Split target rows above the input bar (§5 (a), mock 활성 목록 3건). */
 internal val SPLIT_TARGETS: List<String> = listOf("발표 자료 준비", "이력서 업데이트", "포트폴리오 리뉴얼")
 
-/** Split clarify-question answer chips (§5 구체화 질문 — 각 질문 건너뛰기 가능). */
+/** Split clarify-question answer rows above the input bar (§5 구체화 질문 — 각 질문 건너뛰기 가능). */
 internal val SPLIT_ANSWERS: List<String> = listOf("어디서 시작할지 모르겠어요", "시간이 부족해요", "완벽하게 하려다 멈춰요")
 
 /**
@@ -140,13 +134,14 @@ internal fun estimateLabel(minutes: Int?): String? {
  * The interactive result markers ([ChatMessage.Confirmation] etc.) are appended once the
  * flow reaches its result; the screen renders them by reading [state] (checked/excluded
  * sets, mode) so the transcript model stays free of transient UI selection state.
+ * Option pickers (idle mode chips, Split target/answer rows) are not part of the
+ * transcript — `ChatScreen` derives them from [state] as a panel pinned above the input
+ * bar, so [ChatMode.None] yields an empty list (§0.2 진입 시 인사 + 칩 4개 = pinned panel).
  */
 internal fun chatScript(state: ChatContract.State): List<ChatMessage> = buildList {
     when (state.mode) {
-        ChatMode.None -> {
-            add(ChatMessage.Ai("안녕하세요! 오늘 할 일을 함께 정리해 볼까요? 무엇을 도와드릴까요?"))
-            add(ChatMessage.ModePicker)
-        }
+        // Idle: empty transcript — the greeting + mode chips are the pinned bottom panel.
+        ChatMode.None -> Unit
 
         ChatMode.BrainDump -> {
             add(ChatMessage.Ai("머릿속에 있는 생각을 편하게 쏟아내 보세요. 제가 할 일로 정리해 드릴게요."))
@@ -165,15 +160,15 @@ internal fun chatScript(state: ChatContract.State): List<ChatMessage> = buildLis
 
         ChatMode.Split -> {
             if (state.splitTarget == null) {
+                // Target rows render in the pinned bottom panel (§5 (a)).
                 add(ChatMessage.Ai("어떤 할 일을 잘게 쪼개 볼까요? 아래에서 골라주세요."))
-                add(ChatMessage.SplitPicker)
             } else {
                 if (!state.fromContext) {
                     add(ChatMessage.User("‘${state.splitTarget}’를 더 작은 단계로 나눠줘요."))
                 }
                 if (!state.questionResolved) {
+                    // Answer rows + 건너뛰기 render in the pinned bottom panel (§5).
                     add(ChatMessage.Ai("좋아요. 시작 전에 하나만요 — 지금 가장 막히는 부분이 있나요? 건너뛰어도 괜찮아요."))
-                    add(ChatMessage.SplitQuestion)
                 } else {
                     state.splitAnswer?.let { add(ChatMessage.User(it)) }
                     if (state.thinking) {

@@ -26,13 +26,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Icon
@@ -67,6 +65,7 @@ import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.core.ui.component.UntangleInputBar
 
 /**
@@ -78,10 +77,15 @@ import com.untangle.core.ui.component.UntangleInputBar
  *
  * The wireframe supplies only the **visual language** (bubble tone, suggestion-card layout,
  * "✨ 처리 완료" badge, input bar, full-width CTA). Structure/semantics follow the product
- * spec: sheet overlay (no bottom tab bar), four mode chips, cards carry title + estimate
- * only (no date/time), and confirmation = per-card check/제외 + a bottom [담기 (n)] (§0.4).
+ * spec: sheet overlay (no bottom tab bar), cards carry title + estimate only (no
+ * date/time), and confirmation = per-card check/제외 + a bottom [담기 (n)] (§0.4).
  *
- * Screen-only composables (bubbles, chip rows, cards, typing indicator, CTA bar) are
+ * Interactive option pickers are **not** transcript items — they render as a state-derived
+ * panel pinned above the input bar: the idle ([ChatMode.None]) greeting title + four
+ * neutral mode chips, and the Split target / clarify-answer rows (core:ui
+ * [UntangleCheckRow] inside a tappable card).
+ *
+ * Screen-only composables (bubbles, panels, cards, typing indicator, CTA bar) are
  * `private` below — chat-specific and not shared. Shared atoms come from core:designsystem;
  * the input bar is core:ui's [UntangleInputBar]; the transcript model/reducer lives in
  * `ChatMessage.kt`.
@@ -125,6 +129,8 @@ internal fun ChatScreen(
                 ChatMessageItem(message = state.messages[index], state = state, onIntent = onIntent)
             }
         }
+
+        ChatBottomPanel(state = state, onIntent = onIntent)
 
         if (state.showCommitBar) {
             CommitBar(count = state.commitCount, onCommit = { onIntent(ChatContract.Intent.Commit) })
@@ -260,11 +266,8 @@ private fun ChatMessageItem(
     when (message) {
         is ChatMessage.Ai -> AiMessage(message.text)
         is ChatMessage.User -> UserMessage(message.text)
-        ChatMessage.ModePicker -> ModePickerRow(onIntent)
         ChatMessage.Typing -> TypingIndicator()
         ChatMessage.ProcessingBadge -> ProcessingBadgeRow()
-        ChatMessage.SplitPicker -> SplitPickerRow(onIntent)
-        ChatMessage.SplitQuestion -> SplitQuestionRow(onIntent)
         ChatMessage.Confirmation -> ConfirmationList(state = state, onIntent = onIntent)
         ChatMessage.WhatNowPick -> WhatNowPickCard(state = state, onIntent = onIntent)
     }
@@ -380,82 +383,114 @@ private fun ProcessingBadgeRow() {
 }
 
 /* --------------------------------------------------------------------------------------
- * Chip rows
+ * Pinned bottom panel (above the input bar) — idle greeting + mode chips, Split option rows
  * ------------------------------------------------------------------------------------ */
 
-/** The four mode chips (§0.2 진입 시 칩 4개). */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * State-derived panel pinned between the transcript and the input bar. Design: option
+ * pickers stack above the input bar instead of living inside the conversation. Three
+ * phases render a panel; every other phase renders nothing:
+ * - [ChatMode.None] → greeting title + the four mode chips (§0.2 진입 시 인사 + 칩 4개).
+ * - Split before a target → [SPLIT_TARGETS] check rows (§5 (a)).
+ * - Split before the clarify answer → [SPLIT_ANSWERS] check rows + [건너뛰기] (§5 skippable).
+ */
 @Composable
-private fun ModePickerRow(onIntent: (ChatContract.Intent) -> Unit) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        UntangleChip(
-            text = "생각 쏟아내기",
-            onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump)) },
-            style = UntangleChipStyle.Dark,
-            leadingIcon = Icons.Filled.Psychology,
-            iconTint = UntangleTheme.colors.noteYellow,
-        )
-        UntangleChip(
-            text = "쪼개기",
-            onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.Split)) },
-            style = UntangleChipStyle.Primary,
-            leadingIcon = Icons.Filled.ContentCut,
-        )
-        UntangleChip(
-            text = "빠른 추가",
-            onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.QuickAdd)) },
-            style = UntangleChipStyle.Mint,
-            leadingIcon = Icons.Filled.FlashOn,
-        )
-        UntangleChip(
-            text = "지금 뭐하지",
-            onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.WhatNow)) },
-            style = UntangleChipStyle.Lavender,
-            leadingIcon = Icons.Filled.Bolt,
-        )
+private fun ChatBottomPanel(
+    state: ChatContract.State,
+    onIntent: (ChatContract.Intent) -> Unit,
+) {
+    when {
+        state.mode == ChatMode.None -> IdleGreetingPanel(onIntent)
+        state.mode == ChatMode.Split && state.splitTarget == null -> SplitTargetPanel(onIntent)
+        state.mode == ChatMode.Split && state.splitTarget != null && !state.questionResolved ->
+            SplitAnswerPanel(onIntent)
+        else -> Unit
     }
 }
 
-/** Split target picker (§5 (a) — mock 활성 목록 3건). */
+/** Idle greeting: bottom-anchored, left-aligned title + four neutral mode chips (design). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SplitPickerRow(onIntent: (ChatContract.Intent) -> Unit) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+private fun IdleGreetingPanel(onIntent: (ChatContract.Intent) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = UntangleTheme.dimens.gutter)
+            .padding(bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        SPLIT_TARGETS.forEach { target ->
-            UntangleChip(
-                text = target,
-                onClick = { onIntent(ChatContract.Intent.PickSplitTarget(target)) },
-                style = UntangleChipStyle.Neutral,
-            )
-        }
-    }
-}
-
-/** Split clarify question: answer chips + [건너뛰기] (§5 skippable). */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SplitQuestionRow(onIntent: (ChatContract.Intent) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "일정을 관리해볼까요?",
+            style = UntangleTheme.typography.title1,
+            color = UntangleTheme.colors.ink,
+        )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SPLIT_ANSWERS.forEach { answer ->
-                UntangleChip(
-                    text = answer,
-                    onClick = { onIntent(ChatContract.Intent.AnswerQuestion(answer)) },
-                    style = UntangleChipStyle.Primary,
-                )
-            }
+            UntangleChip(
+                text = "할일 추가",
+                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.QuickAdd)) },
+                style = UntangleChipStyle.Neutral,
+                leadingIcon = Icons.Filled.Edit,
+            )
+            UntangleChip(
+                text = "할일 쏟아내기",
+                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump)) },
+                style = UntangleChipStyle.Neutral,
+                leadingIcon = Icons.Filled.Celebration,
+            )
+            UntangleChip(
+                text = "지금 한개 정하기",
+                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.WhatNow)) },
+                style = UntangleChipStyle.Neutral,
+                leadingIcon = Icons.Filled.TrackChanges,
+            )
+            UntangleChip(
+                text = "쪼개기",
+                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.Split)) },
+                style = UntangleChipStyle.Neutral,
+                leadingIcon = Icons.Filled.ContentCut,
+            )
+        }
+    }
+}
+
+/** Split target rows (§5 (a) — mock 활성 목록 3건), one tap/check selects the target. */
+@Composable
+private fun SplitTargetPanel(onIntent: (ChatContract.Intent) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = UntangleTheme.dimens.gutter)
+            .padding(bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SPLIT_TARGETS.forEach { target ->
+            OptionCheckRow(
+                text = target,
+                onSelect = { onIntent(ChatContract.Intent.PickSplitTarget(target)) },
+            )
+        }
+    }
+}
+
+/** Split clarify-answer rows + [건너뛰기] (§5 skippable). */
+@Composable
+private fun SplitAnswerPanel(onIntent: (ChatContract.Intent) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = UntangleTheme.dimens.gutter)
+            .padding(bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SPLIT_ANSWERS.forEach { answer ->
+            OptionCheckRow(
+                text = answer,
+                onSelect = { onIntent(ChatContract.Intent.AnswerQuestion(answer)) },
+            )
         }
         UntangleButton(
             text = "건너뛰기",
@@ -463,6 +498,27 @@ private fun SplitQuestionRow(onIntent: (ChatContract.Intent) -> Unit) {
             style = UntangleButtonStyle.Text,
             role = UntangleButtonRole.Assistive,
             size = UntangleButtonSize.Small,
+        )
+    }
+}
+
+/**
+ * One full-width option row: a white rounded ([UntangleTheme.shapes.lg]) card holding a
+ * core:ui [UntangleCheckRow]. Selection is single-shot (the flow advances immediately),
+ * so `checked` is always false; both the whole card and the checkbox fire [onSelect].
+ */
+@Composable
+private fun OptionCheckRow(text: String, onSelect: () -> Unit) {
+    UntangleCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onSelect,
+        shape = UntangleTheme.shapes.lg,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        UntangleCheckRow(
+            text = text,
+            checked = false,
+            onToggle = onSelect,
         )
     }
 }
