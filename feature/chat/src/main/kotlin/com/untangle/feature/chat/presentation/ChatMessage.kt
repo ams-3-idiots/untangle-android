@@ -1,96 +1,216 @@
 package com.untangle.feature.chat.presentation
 
 /**
- * The four scripted co-planning flows plus the idle [None] state (task picker shown).
- * Each flow renders a fixed sequence of messages/widgets — there is no real AI; the
- * content is a mock script (DESIGN-SPEC §3). Feature-local, `internal`.
+ * The four AI co-planning **modes** the Chat overlay offers (product spec v1 §4~7) plus the
+ * idle [None] state (empty transcript — the greeting title + mode chips render as a panel
+ * pinned above the input bar, see `ChatScreen`). Each mode runs a fixed scripted flow — there is no
+ * real AI and no data layer; the content is a mock script that demonstrates the *shape* of
+ * each product flow (BD/SP/AD/CV). Feature-local, `internal`.
+ *
+ * - [BrainDump] 생각 쏟아내기 (§4): free dump → candidate cards → 담기.
+ * - [Split] 쪼개기 (§5): target task → skippable clarify question → ordered step cards → 담기.
+ * - [QuickAdd] 빠른 추가 (§6): one sentence → single task card (+clarify) → 담기.
+ * - [WhatNow] 지금 뭐하지 (§7): situation → one "now" pick + reason → 수락 / 다른 제안.
  */
-internal enum class ChatFlow { None, Brain, Specify, Split, Organize }
+internal enum class ChatMode { None, BrainDump, Split, QuickAdd, WhatNow }
 
 /**
  * One item in the chat transcript. The list is **derived** from [ChatContract.State] (see
- * [chatScript]); the screen renders each item with a matching composable. Rich flow
- * widgets ([BrainResult]/[SpecifySummary]/[Split]/[OrganizeSuggestion]) are markers
- * the screen expands into cards. Feature-local, `internal`.
+ * [chatScript]); the screen renders each item with a matching composable. The rich markers
+ * ([Confirmation]/[WhatNowPick]/[Typing]/[ProcessingBadge]) carry no data — the screen
+ * expands them by reading the current [ChatContract.State] (checked/excluded sets, mode).
+ * Interactive option pickers (idle mode chips, Split target/answer rows) are **not**
+ * transcript items: they render as a state-derived panel pinned above the input bar
+ * (see `ChatScreen`). Feature-local, `internal`.
  */
 internal sealed interface ChatMessage {
 
-    /** AI co-planner bubble (avatar row + white bubble). */
+    /** AI co-planner bubble (left-aligned, `paperSunk` grey). */
     data class Ai(val text: String) : ChatMessage
 
-    /** User bubble (right-aligned, sage). */
+    /** User bubble (right-aligned, `primaryTint` lavender). */
     data class User(val text: String) : ChatMessage
 
-    /** Task-picker chips shown while [ChatFlow.None] (브레인덤프 / 쪼개기 / 생각 정리). */
-    data object Picker : ChatMessage
+    /** Animated "…" typing indicator bubble (design wireframe chat2). */
+    data object Typing : ChatMessage
 
-    /** Inert lavender answer chips (specify flow options — mock, no state change). */
-    data class LavenderChips(val options: List<String>) : ChatMessage
+    /** "✨ 처리 완료" status badge above the result summary (design wireframe chat3). */
+    data object ProcessingBadge : ChatMessage
 
-    /** Brain-dump result: 3-part 걱정/생각/할 일 card + apply buttons. */
-    data object BrainResult : ChatMessage
+    /** The common confirmation UI: suggestion cards + per-card check/제외 (§0.4 확정 UI). */
+    data object Confirmation : ChatMessage
 
-    /** Specify one-line summary card + apply/edit/split buttons. */
-    data object SpecifySummary : ChatMessage
-
-    /**
-     * Split flow. Before [answered]: 3 sage answer chips. After: the chosen [answer]
-     * bubble + "지금 첫 단계" emphasis card + follow-up steps + start/soften buttons.
-     */
-    data class Split(val answered: Boolean, val answer: String?) : ChatMessage
-
-    /** Organize flow: priority-reassignment suggestion tiles + apply/save/edit buttons. */
-    data object OrganizeSuggestion : ChatMessage
+    /** WhatNow "지금 할 일" pick card + reason + 수락 / 다른 제안 (§7). */
+    data object WhatNowPick : ChatMessage
 }
 
-/** Default conversation context — matches the design mock's P1 todo. */
-internal const val DEFAULT_CONTEXT: String = "포트폴리오 사이트 리뉴얼하기"
+/**
+ * One AI-suggested task card in the confirmation UI (§0.5 — AI fills **title + estimated
+ * minutes only**, no date/time attributes). For [ChatMode.Split] the [order] carries the
+ * 1-based step number (배열 순서 = 실행 순서). Feature-local, `internal`.
+ */
+internal data class SuggestionCard(
+    val id: String,
+    val title: String,
+    val estimateMinutes: Int?,
+    val order: Int? = null,
+)
 
-/** Mock brain-dump used when the user hasn't typed their own into the input bar. */
-internal const val DEFAULT_DUMP: String =
-    "해야 할 게 너무 많아서 머리가 터질 것 같아요. 포트폴리오도 고쳐야 하고, 이력서도, 자소서도… 뭐부터 해야 할지 모르겠어요."
+/** The single "지금 할 일" recommendation for the WhatNow flow (§7 — pick + reason + first step). */
+internal data class WhatNowRecommendation(
+    val taskTitle: String,
+    val reason: String,
+    val firstStep: String?,
+)
 
-/** Split-flow answer options (sage chips). */
-internal val SPLIT_ANSWERS: List<String> = listOf("어디서 시작할지 모르겠어요", "시간이 없어요", "완벽하게 하려다 멈춰요")
+/** Mock active-task titles offered as Split target rows above the input bar (§5 (a), mock 활성 목록 3건). */
+internal val SPLIT_TARGETS: List<String> = listOf("발표 자료 준비", "이력서 업데이트", "포트폴리오 리뉴얼")
+
+/** Split clarify-question answer rows above the input bar (§5 구체화 질문 — 각 질문 건너뛰기 가능). */
+internal val SPLIT_ANSWERS: List<String> = listOf("어디서 시작할지 모르겠어요", "시간이 부족해요", "완벽하게 하려다 멈춰요")
+
+/**
+ * The mock suggestion cards for a result-bearing mode (§4·§5·§6). Deterministic and pure:
+ * BrainDump → 3 candidates, Split → 4 ordered steps, QuickAdd → 1 card echoing the user's
+ * sentence. Estimated minutes are mock. No date/time attributes (spec §0.3 — 날짜·시간 없음).
+ */
+internal fun suggestionCards(mode: ChatMode, userText: String?): List<SuggestionCard> = when (mode) {
+    ChatMode.BrainDump -> listOf(
+        SuggestionCard("bd1", "이번 주 세일 상품 확인하기", estimateMinutes = 10),
+        SuggestionCard("bd2", "팀 회의 자료 정리하기", estimateMinutes = 30),
+        SuggestionCard("bd3", "추천받은 유튜브 영상 보기", estimateMinutes = 20),
+    )
+
+    ChatMode.Split -> listOf(
+        SuggestionCard("sp1", "전체 그림 그리기 — 목차·범위 정하기", estimateMinutes = 15, order = 1),
+        SuggestionCard("sp2", "핵심 부분 먼저 만들기", estimateMinutes = 40, order = 2),
+        SuggestionCard("sp3", "초안 완성하고 빈 곳 채우기", estimateMinutes = 30, order = 3),
+        SuggestionCard("sp4", "가볍게 한 번 점검·리허설하기", estimateMinutes = 20, order = 4),
+    )
+
+    ChatMode.QuickAdd -> listOf(
+        SuggestionCard("ad1", userText?.trim().orEmpty().ifEmpty { "새 할 일" }, estimateMinutes = 30),
+    )
+
+    else -> emptyList()
+}
+
+/**
+ * The WhatNow pick (§7). Before [rejectedFirst] the primary recommendation; after one
+ * "다른 제안" the alternate (the first pick is excluded — §7 직전 제외 재제안 1회). Pure/mock.
+ */
+internal fun whatNowRecommendation(rejectedFirst: Boolean): WhatNowRecommendation =
+    if (!rejectedFirst) {
+        WhatNowRecommendation(
+            taskTitle = "발표 자료 준비",
+            reason = "마감이 가장 가깝고, 5분이면 첫 단추를 끼울 수 있어요.",
+            firstStep = "발표 목차 3줄만 적어보기",
+        )
+    } else {
+        WhatNowRecommendation(
+            taskTitle = "이력서 업데이트",
+            reason = "짧게 끝낼 수 있어 지금 부담이 가장 적어요.",
+            firstStep = "가장 최근 경력 한 줄 추가하기",
+        )
+    }
+
+/** "예상 N분" / "예상 N시간 M분" label for a card (§0.5 예상 소요 시간). Null when unknown. */
+internal fun estimateLabel(minutes: Int?): String? {
+    if (minutes == null) return null
+    val h = minutes / 60
+    val m = minutes % 60
+    return when {
+        h > 0 && m > 0 -> "예상 ${h}시간 ${m}분"
+        h > 0 -> "예상 ${h}시간"
+        else -> "예상 ${m}분"
+    }
+}
 
 /**
  * Pure reducer: builds the scripted transcript for the current [state]. Deterministic
- * (same state -> same list), so the derived `ChatContract.State.messages` recomputes safely on
- * every render. All copy is mock (DESIGN-SPEC §3).
+ * (same state → same list), so the derived `ChatContract.State.messages` recomputes safely
+ * on every render. All copy is mock and demonstrates the product flow shapes (§4~7).
+ *
+ * The interactive result markers ([ChatMessage.Confirmation] etc.) are appended once the
+ * flow reaches its result; the screen renders them by reading [state] (checked/excluded
+ * sets, mode) so the transcript model stays free of transient UI selection state.
+ * Option pickers (idle mode chips, Split target/answer rows) are not part of the
+ * transcript — `ChatScreen` derives them from [state] as a panel pinned above the input
+ * bar, so [ChatMode.None] yields an empty list (§0.2 진입 시 인사 + 칩 4개 = pinned panel).
  */
 internal fun chatScript(state: ChatContract.State): List<ChatMessage> = buildList {
-    add(ChatMessage.Ai("무엇을 같이 해볼까요? 머릿속이 복잡하면 그냥 다 쏟아내도 돼요 😊"))
+    when (state.mode) {
+        // Idle: empty transcript — the greeting + mode chips are the pinned bottom panel.
+        ChatMode.None -> Unit
 
-    when (state.currentFlow) {
-        ChatFlow.None -> {
-            add(ChatMessage.Picker)
+        ChatMode.BrainDump -> {
+            add(ChatMessage.Ai("머릿속에 있는 생각을 편하게 쏟아내 보세요. 제가 할 일로 정리해 드릴게요."))
+            state.userText?.let { add(ChatMessage.User(it)) }
+            if (state.thinking) {
+                add(ChatMessage.Ai("말씀하신 내용을 정리하고 있어요… 흩어진 생각들을 할 일 카드로 만들고 있으니 잠시만 기다려 주세요."))
+                add(ChatMessage.Typing)
+            }
+            if (state.resultVisible) {
+                val count = suggestionCards(state.mode, state.userText).size
+                add(ChatMessage.ProcessingBadge)
+                add(ChatMessage.Ai("말씀하신 내용을 ${count}개의 할 일 카드로 정리했어요. 확인 후 담아주세요."))
+                add(ChatMessage.Confirmation)
+            }
         }
 
-        ChatFlow.Brain -> {
-            add(ChatMessage.User(state.userDump ?: DEFAULT_DUMP))
-            add(ChatMessage.Ai("쏟아내줘서 고마워요. 제가 걱정 · 생각 · 할 일로 나눠볼게요 🤍"))
-            add(ChatMessage.BrainResult)
+        ChatMode.Split -> {
+            if (state.splitTarget == null) {
+                // Target rows render in the pinned bottom panel (§5 (a)).
+                add(ChatMessage.Ai("어떤 할 일을 잘게 쪼개 볼까요? 아래에서 골라주세요."))
+            } else {
+                if (!state.fromContext) {
+                    add(ChatMessage.User("‘${state.splitTarget}’를 더 작은 단계로 나눠줘요."))
+                }
+                if (!state.questionResolved) {
+                    // Answer rows + 건너뛰기 render in the pinned bottom panel (§5).
+                    add(ChatMessage.Ai("좋아요. 시작 전에 하나만요 — 지금 가장 막히는 부분이 있나요? 건너뛰어도 괜찮아요."))
+                } else {
+                    state.splitAnswer?.let { add(ChatMessage.User(it)) }
+                    if (state.thinking) {
+                        add(ChatMessage.Ai("‘${state.splitTarget}’를 작은 단계로 쪼개고 있어요…"))
+                        add(ChatMessage.Typing)
+                    }
+                    if (state.resultVisible) {
+                        val count = suggestionCards(state.mode, state.userText).size
+                        add(ChatMessage.ProcessingBadge)
+                        add(ChatMessage.Ai("‘${state.splitTarget}’를 ${count}단계로 나눴어요. 순서대로 하나씩 해봐요."))
+                        add(ChatMessage.Confirmation)
+                    }
+                }
+            }
         }
 
-        ChatFlow.Specify -> {
-            add(ChatMessage.User("${state.context} — 근데 뭘 어떻게 해야 할지 막막해요."))
-            add(ChatMessage.Ai("좋아요, 두 가지만 여쭤볼게요. 먼저, 언제까지 끝내고 싶으세요?"))
-            add(ChatMessage.LavenderChips(listOf("이번 주말까지", "다음 주", "아직 몰라요")))
-            add(ChatMessage.Ai("가장 먼저 보여주고 싶은 건 무엇인가요?"))
-            add(ChatMessage.LavenderChips(listOf("프로젝트 3개", "소개 페이지", "연락처")))
-            add(ChatMessage.SpecifySummary)
+        ChatMode.QuickAdd -> {
+            add(ChatMessage.Ai("한 문장으로 말해주세요. 제가 할 일로 만들어 드릴게요."))
+            state.userText?.let { add(ChatMessage.User(it)) }
+            if (state.thinking) {
+                add(ChatMessage.Ai("정리하고 있어요…"))
+                add(ChatMessage.Typing)
+            }
+            if (state.resultVisible) {
+                add(ChatMessage.ProcessingBadge)
+                add(ChatMessage.Ai("이렇게 담아뒀어요. 예상 시간만 맞는지 확인하고 담아주세요."))
+                add(ChatMessage.Confirmation)
+            }
         }
 
-        ChatFlow.Split -> {
-            add(ChatMessage.User("${state.context} — 여기서 자꾸 멈춰요."))
-            add(ChatMessage.Ai("어떤 부분이 가장 막히세요? 편하게 골라도 괜찮아요."))
-            add(ChatMessage.Split(answered = state.splitAnswered, answer = state.splitAnswer))
-        }
-
-        ChatFlow.Organize -> {
-            add(ChatMessage.User("할 일이 뒤죽박죽이라 뭐부터 볼지 모르겠어요."))
-            add(ChatMessage.Ai("제가 우선순위를 다시 배치해볼게요. 이렇게 옮기면 어떨까요?"))
-            add(ChatMessage.OrganizeSuggestion)
+        ChatMode.WhatNow -> {
+            add(ChatMessage.Ai("지금 상황을 편하게 말해주세요. 새로 생긴 일이나 막히는 상황도 좋아요."))
+            state.userText?.let { add(ChatMessage.User(it)) }
+            if (state.thinking) {
+                add(ChatMessage.Ai("지금 할 만한 일을 골라볼게요…"))
+                add(ChatMessage.Typing)
+            }
+            if (state.resultVisible) {
+                add(ChatMessage.ProcessingBadge)
+                add(ChatMessage.Ai("지금은 이거 하나면 충분해요."))
+                add(ChatMessage.WhatNowPick)
+            }
         }
     }
 }

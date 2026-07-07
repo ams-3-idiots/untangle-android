@@ -11,19 +11,20 @@ import com.untangle.feature.chat.presentation.ChatViewModel
 
 /**
  * Public surface of the chat feature — the only public composable. Chat is a
- * navigation **leaf**: it is rendered as the *content* of an app-owned
- * ModalBottomSheet (NIA SettingsDialog style), not as a NavDisplay entry. The app
- * owns the sheet state; chat never owns a back stack and never references another
- * feature. The single outward signal is [onDismiss].
+ * navigation **leaf**: it is rendered as the *content* of an app-owned bottom sheet
+ * (NIA SettingsDialog style), not as a NavDisplay entry. The app owns the sheet state;
+ * chat never owns a back stack and never references another feature. The single outward
+ * signal is [onDismiss].
  *
  * Stateful: obtains [ChatViewModel] via Hilt, subscribes to `uiState`, collects the
- * one-shot `Dismiss` effect, and renders the stateless [ChatScreen]. Route-only-
- * public rule preserved — everything under `presentation/` stays `internal`.
+ * one-shot `Dismiss` effect, and renders the stateless [ChatScreen]. Route-only-public
+ * rule preserved — everything under `presentation/` stays `internal`.
  *
- * @param itemId optional item the chat is opened for (null = a fresh conversation).
- *   Chat is a mock with no data layer, so the id is not resolved to a title here; the
- *   context defaults to the design's P1 todo. The parameter is kept for the app's
- *   `ChatRoute.itemId` contract and future data wiring.
+ * @param itemId optional todo this chat was opened for (null = a fresh conversation). A
+ *   non-null id means the user tapped [쪼개기] on a todo (§5 (b)): it is handed to the
+ *   ViewModel once via [ChatContract.Intent.Enter] so Split is auto-selected with the
+ *   target mounted (the overlay is not a NavDisplay entry, so there is no SavedStateHandle
+ *   carrying it). Chat is a mock, so the id is treated as the target's title.
  * @param onDismiss host callback to close the sheet.
  */
 @Composable
@@ -35,6 +36,8 @@ fun ChatSheet(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
+        // One-time init (guarded in the ViewModel) — context-aware Split when itemId != null.
+        viewModel.handleIntent(ChatContract.Intent.Enter(itemId))
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 ChatContract.SideEffect.Dismiss -> onDismiss()

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -19,7 +20,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 /**
  * Themed [ModalBottomSheet] wrapper (DESIGN-SPEC(TEA-293) §5): white surface, 32dp
  * top corners, scrim, and the 48x6 pill handle in `borderStrong`. Content is laid out
- * in a [ColumnScope] with the spec's side/bottom padding.
+ * in a [ColumnScope] with [contentPadding].
  *
  * The default [sheetState] uses `skipPartiallyExpanded = true`: sheets whose content is
  * taller than half the screen (e.g. the 할 일 수정 sheet) expand fully on open instead of
@@ -27,6 +28,11 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * until the user drags the sheet up. Callers needing the partial detent pass their own state.
  *
  * Feature owns the sheet's visibility (renders this only when open) and dismissal.
+ *
+ * @param contentPadding padding around the [content] column. Defaults to the spec's
+ * side/bottom inset (22dp sides, 30dp bottom) for compact option sheets; pass
+ * `PaddingValues(0.dp)` for full-bleed content that owns its own insets (e.g. the Chat
+ * overlay's edge-to-edge transcript + input strip).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,6 +40,7 @@ fun UntangleBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    contentPadding: PaddingValues = PaddingValues(start = 22.dp, end = 22.dp, bottom = 30.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
@@ -47,9 +54,7 @@ fun UntangleBottomSheet(
         dragHandle = { UntangleSheetHandle() },
     ) {
         Column(
-            modifier = Modifier
-                .padding(horizontal = 22.dp)
-                .padding(bottom = 30.dp),
+            modifier = Modifier.padding(contentPadding),
             content = content,
         )
     }
