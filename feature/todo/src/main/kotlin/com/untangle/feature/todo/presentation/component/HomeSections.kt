@@ -4,11 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -18,7 +16,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -31,7 +28,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
-import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
@@ -241,36 +237,5 @@ internal fun SectionHeader(
             Spacer(Modifier.weight(1f))
             trailing()
         }
-    }
-}
-
-/** Empty state (spec §1 edge): neutral copy + a gentle "쏟아내기" nudge, no negative framing. */
-@Composable
-internal fun EmptyState(modifier: Modifier = Modifier) {
-    val colors = UntangleTheme.colors
-    Column(
-        modifier = modifier.padding(horizontal = UntangleTheme.dimens.gutter),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        UntangleIconCircle(
-            backgroundColor = colors.primaryTint,
-            contentColor = colors.lavender,
-            size = 72.dp,
-        ) {
-            Icon(imageVector = Icons.Filled.WavingHand, contentDescription = null)
-        }
-        Spacer(Modifier.height(UntangleTheme.dimens.space5))
-        Text(
-            text = "아직 할 일이 없어요",
-            style = UntangleTheme.typography.title2,
-            color = colors.ink,
-        )
-        Spacer(Modifier.height(UntangleTheme.dimens.space2))
-        Text(
-            text = "머릿속에 떠오르는 걸 편하게 쏟아내 보세요",
-            style = UntangleTheme.typography.body3,
-            color = colors.inkSoft,
-        )
     }
 }

@@ -14,19 +14,26 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScrollJank
+import com.untangle.core.ui.component.UntangleEmptyState
+import com.untangle.core.ui.component.UntangleErrorState
+import com.untangle.core.ui.component.UntangleLoadingState
+import com.untangle.feature.todo.domain.model.SyncError
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.EditTodoSheet
-import com.untangle.feature.todo.presentation.component.EmptyState
 import com.untangle.feature.todo.presentation.component.HomeHeader
 import com.untangle.feature.todo.presentation.component.TodoOptionsSheet
 import com.untangle.feature.todo.presentation.component.homeSections
@@ -79,14 +86,41 @@ internal fun TodoScreen(
                 onIntent = onIntent,
             )
 
-            if (state.isEmpty && !state.isLoading) {
-                EmptyState(
+            // Body [#77]: initial load → spinner; cold sync failure (empty + errored) → full-screen
+            // error/offline view with a working retry; genuinely empty → the shared empty state;
+            // otherwise the three-section list. The warm case (cached data + a failed sync) falls
+            // through to the list here — the error is a transient snackbar, never a screen swap
+            // (offline-first: data is never replaced by an error view).
+            when {
+                state.isLoading -> UntangleLoadingState(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
                 )
-            } else {
-                LazyColumn(
+
+                state.isEmpty && state.syncError != null -> {
+                    val cold = state.syncError.toColdContent()
+                    UntangleErrorState(
+                        icon = cold.icon,
+                        title = cold.title,
+                        description = cold.description,
+                        onRetry = { onIntent(TodoContract.Intent.RetrySync) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    )
+                }
+
+                state.isEmpty -> UntangleEmptyState(
+                    icon = Icons.Filled.WavingHand,
+                    title = "아직 할 일이 없어요",
+                    description = "머릿속에 떠오르는 걸 편하게 쏟아내 보세요",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                )
+
+                else -> LazyColumn(
                     state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -148,4 +182,44 @@ internal fun TodoScreen(
     state.editTarget?.let { target ->
         EditTodoSheet(target = target, onIntent = onIntent)
     }
+}
+
+/** Copy + glyph for the full-screen cold error/offline view [#77]. */
+private data class ColdErrorContent(
+    val icon: ImageVector,
+    val title: String,
+    val description: String,
+)
+
+/**
+ * [SyncError] → cold-state (icon, title, description) [#77]. Only reached when there is **no**
+ * cached data to show (the warm path keeps the list + a transient snackbar via
+ * [SyncError.toUserMessage] instead), so the copy is framed for a standalone screen with a retry.
+ * Offline gets a distinct connectivity glyph/tone; server/auth/unknown share the generic error
+ * glyph + "다시 시도해 주세요" — tone kept in step with the snackbar copy in TodoViewModel.
+ */
+private fun SyncError.toColdContent(): ColdErrorContent = when (this) {
+    SyncError.OFFLINE -> ColdErrorContent(
+        icon = Icons.Filled.CloudOff,
+        title = "오프라인이에요",
+        description = "연결되면 다시 불러올게요",
+    )
+
+    SyncError.SERVER -> ColdErrorContent(
+        icon = Icons.Filled.ErrorOutline,
+        title = "서버가 잠시 불안정해요",
+        description = "다시 시도해 주세요",
+    )
+
+    SyncError.UNAUTHORIZED -> ColdErrorContent(
+        icon = Icons.Filled.ErrorOutline,
+        title = "로그인이 필요해요",
+        description = "다시 시도해 주세요",
+    )
+
+    SyncError.UNKNOWN -> ColdErrorContent(
+        icon = Icons.Filled.ErrorOutline,
+        title = "할 일을 불러오지 못했어요",
+        description = "다시 시도해 주세요",
+    )
 }
