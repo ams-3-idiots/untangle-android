@@ -1,7 +1,12 @@
 package com.untangle.feature.chat.presentation
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,67 +23,73 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleButtonRole
 import com.untangle.core.designsystem.component.UntangleButtonSize
 import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleCard
+import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleChip
 import com.untangle.core.designsystem.component.UntangleChipStyle
-import com.untangle.core.designsystem.component.UntangleIconButton
-import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.UntangleCheckRow
+import com.untangle.core.ui.component.UntangleInputBar
 
 /**
- * Stateless AI-conversation screen (DESIGN-SPEC §3). Renders the header + context card,
- * the scripted message transcript ([ChatContract.State.messages]) and the input bar,
- * forwarding every user action through [onIntent]. All content is mock — no real AI, no
- * data layer. Stays `internal` (vertical slice).
+ * Stateless AI-conversation screen (product spec v1 §4~7). Renders the "AI Co-Planner"
+ * header + optional Split context card, the scripted transcript ([ChatContract.State.messages])
+ * with the common confirmation UI, an optional pinned 담기 CTA, and the shared input bar —
+ * forwarding every user action through [onIntent]. All content is mock (no real AI, no data
+ * layer). Stays `internal` (vertical slice).
  *
- * Screen-only composables (chat bubbles, task/answer chip rows and the flow result cards)
- * are declared `private` below — they are chat-specific and not shared, so they live in
- * this Screen file rather than in a separate widget file. Shared atoms come from
- * core:designsystem; the transcript model/reducer lives in `ChatMessage.kt`.
+ * The wireframe supplies only the **visual language** (bubble tone, suggestion-card layout,
+ * "✨ 처리 완료" badge, input bar, full-width CTA). Structure/semantics follow the product
+ * spec: sheet overlay (no bottom tab bar), cards carry title + estimate only (no
+ * date/time), and confirmation = per-card check/제외 + a bottom [담기 (n)] (§0.4).
+ *
+ * Interactive option pickers are **not** transcript items — they render as a state-derived
+ * panel pinned above the input bar: the idle ([ChatMode.None]) greeting title + four
+ * neutral mode chips, and the Split target / clarify-answer rows (core:ui
+ * [UntangleCheckRow] inside a tappable card).
+ *
+ * Screen-only composables (bubbles, panels, cards, typing indicator, CTA bar) are
+ * `private` below — chat-specific and not shared. Shared atoms come from core:designsystem;
+ * the input bar is core:ui's [UntangleInputBar]; the transcript model/reducer lives in
+ * `ChatMessage.kt`.
  */
 @Composable
 internal fun ChatScreen(
@@ -86,6 +97,29 @@ internal fun ChatScreen(
     onIntent: (ChatContract.Intent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
+    val focusManager = LocalFocusManager.current
+
+    // Keep the latest message (typing indicator / result) in view as the flow advances.
+    LaunchedEffect(state.messages.size) {
+        if (state.messages.isNotEmpty()) {
+            listState.animateScrollToItem(state.messages.lastIndex)
+        }
+    }
+
+    // Split's option rows (target picker / clarify answers) ask the user to pick, not type —
+    // drop the keyboard each time a set appears so the three rows aren't hidden behind the
+    // IME. Keyed per panel so target→answer counts as a fresh appearance and re-dismisses.
+    val optionPanel: String? = when {
+        state.mode != ChatMode.Split -> null
+        state.splitTarget == null -> "target"
+        !state.questionResolved -> "answer"
+        else -> null
+    }
+    LaunchedEffect(optionPanel) {
+        if (optionPanel != null) focusManager.clearFocus()
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -94,164 +128,102 @@ internal fun ChatScreen(
             .imePadding(),
     ) {
         ChatHeader(
-            context = state.context,
-            onBack = { onIntent(ChatContract.Intent.Close) },
+            state = state,
             onReset = { onIntent(ChatContract.Intent.Reset) },
         )
 
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = UntangleTheme.dimens.gutter, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            itemsIndexed(state.messages) { _, message ->
-                ChatMessageItem(message = message, onIntent = onIntent)
+            items(count = state.messages.size) { index ->
+                ChatMessageItem(message = state.messages[index], state = state, onIntent = onIntent)
             }
         }
 
-        ChatInputBar(
-            onSend = { onIntent(ChatContract.Intent.Send(it)) },
-            placeholder = "편하게 말해요... 짧게도 괜찮아요",
-        )
-    }
-}
+        ChatBottomPanel(state = state, onIntent = onIntent)
 
-/**
- * Screen-local chat input bar (TEA-293 §4-C — the old designsystem input-bar atom
- * inlined here): an [UntangleTextField] pill between a `paperSunk` Neutral circle
- * (attach/plus) and a 48dp `primaryDeep` Deep send circle, on a white strip with a top
- * hairline. Owns its ephemeral draft text ([rememberSaveable], survives process death);
- * [onSend] receives the trimmed text and the field clears (blank input is ignored).
- *
- * @param onLeadingClick optional action for the leading circle button; when null the
- * button is shown disabled (visual parity with the mockup until a feature wires it).
- */
-@Composable
-private fun ChatInputBar(
-    onSend: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = "",
-    onLeadingClick: (() -> Unit)? = null,
-    enabled: Boolean = true,
-) {
-    var text by rememberSaveable { mutableStateOf("") }
-    val colors = UntangleTheme.colors
-    val submit: () -> Unit = {
-        val trimmed = text.trim()
-        if (trimmed.isNotEmpty()) {
-            onSend(trimmed)
-            text = ""
+        if (state.showCommitBar) {
+            CommitBar(count = state.commitCount, onCommit = { onIntent(ChatContract.Intent.Commit) })
         }
-    }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .background(colors.white)
-            .drawBehind {
-                drawLine(
-                    color = colors.border,
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, 0f),
-                    strokeWidth = 1.dp.toPx(),
-                )
-            }
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
-    ) {
-        UntangleIconButton(
-            icon = Icons.Filled.Add,
-            onClick = onLeadingClick ?: {},
-            contentDescription = "추가",
-            style = UntangleIconButtonStyle.Neutral,
-            size = UntangleTheme.dimens.sendButton,
-            enabled = enabled && onLeadingClick != null,
-        )
-
-        UntangleTextField(
-            value = text,
-            onValueChange = { text = it },
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 8.dp),
-            placeholder = placeholder,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { submit() }),
-            enabled = enabled,
-        )
-
-        UntangleIconButton(
-            icon = Icons.AutoMirrored.Filled.Send,
-            onClick = submit,
-            contentDescription = "보내기",
-            style = UntangleIconButtonStyle.Deep,
-            size = UntangleTheme.dimens.sendButton,
-            enabled = enabled,
-        )
+        ChatInputStrip(state = state, onIntent = onIntent)
     }
 }
 
-/** Header: back pill + title + reset pill, then the context card. */
+/* --------------------------------------------------------------------------------------
+ * Header
+ * ------------------------------------------------------------------------------------ */
+
+/** "AI Co-Planner" title + reset control (when a mode is active) + Split context card. */
 @Composable
 private fun ChatHeader(
-    context: String,
-    onBack: () -> Unit,
+    state: ChatContract.State,
     onReset: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+            .padding(horizontal = UntangleTheme.dimens.gutter)
+            .padding(top = 16.dp, bottom = 8.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            IconPill(icon = Icons.Filled.ChevronLeft, contentDescription = "뒤로", onClick = onBack)
             Text(
-                text = "AI와의 대화",
-                style = UntangleTheme.typography.title2,
+                text = "AI Co-Planner",
+                style = UntangleTheme.typography.title1,
                 color = UntangleTheme.colors.ink,
                 modifier = Modifier.weight(1f),
             )
-            IconPill(icon = Icons.Filled.Refresh, contentDescription = "대화 초기화", onClick = onReset)
+            if (state.mode != ChatMode.None) {
+                IconPill(
+                    icon = Icons.Filled.Refresh,
+                    contentDescription = "처음으로",
+                    onClick = onReset,
+                )
+            }
         }
 
-        Spacer(Modifier.height(12.dp))
-        ContextCard(context = context)
+        if (state.mode == ChatMode.Split && state.splitTarget != null) {
+            Spacer(Modifier.height(12.dp))
+            ContextCard(title = state.splitTarget)
+        }
     }
 }
 
-/** 38dp round paper-sunk pill holding a single icon (header controls). */
+/** 38dp round paper-sunk pill holding a single icon (header control). */
 @Composable
 private fun IconPill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    val colors = UntangleTheme.colors
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .pressScaleClickable(onClick = onClick)
             .size(38.dp)
             .clip(UntangleTheme.shapes.pill)
-            .background(colors.paperSunk),
+            .background(UntangleTheme.colors.paperSunk),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = colors.ink,
+            tint = UntangleTheme.colors.ink,
             modifier = Modifier.size(20.dp),
         )
     }
 }
 
-/** "대화 중인 항목" card: sage icon tile + label/value. */
+/** "대화 중인 항목" context card mounted for a context-entered Split (§5 (b)). */
 @Composable
-private fun ContextCard(context: String) {
+private fun ContextCard(title: String) {
     val colors = UntangleTheme.colors
     UntangleCard(
         modifier = Modifier.fillMaxWidth(),
@@ -278,13 +250,13 @@ private fun ContextCard(context: String) {
             }
             Column {
                 Text(
-                    text = "대화 중인 항목",
+                    text = "쪼갤 항목",
                     style = UntangleTheme.typography.caption2,
                     color = colors.inkSoft,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = context,
+                    text = title,
                     style = UntangleTheme.typography.body3,
                     color = colors.ink,
                     fontWeight = FontWeight.Bold,
@@ -296,565 +268,528 @@ private fun ContextCard(context: String) {
     }
 }
 
-/** Dispatch one transcript item to its composable. */
+/* --------------------------------------------------------------------------------------
+ * Transcript dispatch
+ * ------------------------------------------------------------------------------------ */
+
 @Composable
 private fun ChatMessageItem(
     message: ChatMessage,
+    state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     when (message) {
         is ChatMessage.Ai -> AiMessage(message.text)
         is ChatMessage.User -> UserMessage(message.text)
-        ChatMessage.Picker -> TaskPickerRow(onIntent)
-        is ChatMessage.LavenderChips -> LavenderChipsRow(message.options)
-        ChatMessage.BrainResult -> BrainResultCard(
-            onApply = { onIntent(ChatContract.Intent.Apply) },
-            onSave = { onIntent(ChatContract.Intent.Apply) },
-        )
-        ChatMessage.SpecifySummary -> SpecifySummaryCard(
-            onApply = { onIntent(ChatContract.Intent.Apply) },
-            onEdit = { onIntent(ChatContract.Intent.Reset) },
-            onSplit = { onIntent(ChatContract.Intent.PickTask(ChatFlow.Split)) },
-        )
-        is ChatMessage.Split -> SplitWidget(
-            answered = message.answered,
-            answer = message.answer,
-            onAnswer = { onIntent(ChatContract.Intent.SplitAnswer(it)) },
-            onStart = { onIntent(ChatContract.Intent.ApplySplit) },
-            onSoften = { onIntent(ChatContract.Intent.Soften) },
-        )
-        ChatMessage.OrganizeSuggestion -> OrganizeSuggestionCard(
-            onApply = { onIntent(ChatContract.Intent.Apply) },
-            onSave = { onIntent(ChatContract.Intent.Apply) },
-            onEdit = { onIntent(ChatContract.Intent.Reset) },
-        )
+        ChatMessage.Typing -> TypingIndicator()
+        ChatMessage.ProcessingBadge -> ProcessingBadgeRow()
+        ChatMessage.Confirmation -> ConfirmationList(state = state, onIntent = onIntent)
+        ChatMessage.WhatNowPick -> WhatNowPickCard(state = state, onIntent = onIntent)
     }
 }
 
 /* --------------------------------------------------------------------------------------
- * Chat bubbles (screen-only — chat-specific, so inlined here rather than in designsystem)
+ * Bubbles
  * ------------------------------------------------------------------------------------ */
 
-/**
- * AI co-planner message: a small avatar row ("AI 코플래너") above a white bubble with a
- * hairline, soft card shadow and a radius-16 shape whose top-left corner is tightened
- * to 6dp (DESIGN-SPEC §3).
- */
+/** AI co-planner bubble: left-aligned grey (`paperSunk`) bubble (design wireframe chat1/2). */
 @Composable
-private fun AiMessage(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
+private fun AiMessage(text: String) {
     val colors = UntangleTheme.colors
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(UntangleTheme.dimens.avatar)
-                    .clip(UntangleTheme.shapes.pill)
-                    .background(colors.primaryTint),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = null,
-                    tint = colors.primaryDeep,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
-            Text(
-                text = "AI 코플래너",
-                style = UntangleTheme.typography.caption1,
-                color = colors.inkSoft,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-
-        val bubbleShape = RoundedCornerShape(topStart = 6.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 16.dp)
+    Row(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .widthIn(max = 300.dp)
-                .shadow(UntangleTheme.dimens.cardElevation, bubbleShape, clip = false)
-                .clip(bubbleShape)
-                .background(colors.white)
-                .border(UntangleTheme.dimens.hairline, colors.border, bubbleShape)
-                .padding(horizontal = 16.dp, vertical = 13.dp),
+                .clip(UntangleTheme.shapes.lg)
+                .background(colors.paperSunk)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Text(
-                text = text,
-                style = UntangleTheme.typography.body2,
-                color = colors.ink,
-            )
+            Text(text = text, style = UntangleTheme.typography.body2, color = colors.ink)
         }
     }
 }
 
-/**
- * User message: right-aligned sage bubble with white text and a radius-16 shape whose
- * bottom-right corner is tightened to 6dp (DESIGN-SPEC §3).
- */
+/** User bubble: right-aligned lavender (`primaryTint`) bubble with dark ink (wireframe). */
 @Composable
-private fun UserMessage(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
+private fun UserMessage(text: String) {
     val colors = UntangleTheme.colors
-    val bubbleShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 6.dp, bottomStart = 16.dp)
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
     ) {
         Box(
             modifier = Modifier
                 .widthIn(max = 300.dp)
-                .clip(bubbleShape)
-                .background(colors.primary)
+                .clip(UntangleTheme.shapes.lg)
+                .background(colors.primaryTint)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Text(
-                text = text,
-                style = UntangleTheme.typography.body2,
-                color = colors.white,
+            Text(text = text, style = UntangleTheme.typography.body2, color = colors.ink)
+        }
+    }
+}
+
+/* --------------------------------------------------------------------------------------
+ * Typing indicator (design wireframe chat2)
+ * ------------------------------------------------------------------------------------ */
+
+@Composable
+private fun TypingIndicator() {
+    val colors = UntangleTheme.colors
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(UntangleTheme.shapes.lg)
+                .background(colors.paperSunk)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            repeat(3) { index -> TypingDot(delayMillis = index * 160) }
+        }
+    }
+}
+
+/** One pulsing dot of the typing indicator (staggered by [delayMillis]). */
+@Composable
+private fun TypingDot(delayMillis: Int) {
+    val transition = rememberInfiniteTransition(label = "typing-dot")
+    val dotAlpha by transition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 500, delayMillis = delayMillis, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "dot-alpha",
+    )
+    Box(
+        modifier = Modifier
+            .size(UntangleTheme.dimens.space2)
+            .clip(UntangleTheme.shapes.pill)
+            .background(UntangleTheme.colors.inkSoft)
+            .alpha(dotAlpha),
+    )
+}
+
+/* --------------------------------------------------------------------------------------
+ * "처리 완료" status badge (design wireframe chat3)
+ * ------------------------------------------------------------------------------------ */
+
+@Composable
+private fun ProcessingBadgeRow() {
+    val colors = UntangleTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.AutoAwesome,
+            contentDescription = null,
+            tint = colors.primaryLight,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = "처리 완료",
+            style = UntangleTheme.typography.subtitle2,
+            color = colors.primaryLight,
+        )
+    }
+}
+
+/* --------------------------------------------------------------------------------------
+ * Pinned bottom panel (above the input bar) — idle greeting + mode chips, Split option rows
+ * ------------------------------------------------------------------------------------ */
+
+/**
+ * State-derived panel pinned between the transcript and the input bar. Design: option
+ * pickers stack above the input bar instead of living inside the conversation. Three
+ * phases render a panel; every other phase renders nothing:
+ * - [ChatMode.None] → greeting title + the four mode chips (§0.2 진입 시 인사 + 칩 4개).
+ * - Split before a target → [SPLIT_TARGETS] check rows (§5 (a)).
+ * - Split before the clarify answer → [SPLIT_ANSWERS] check rows + [건너뛰기] (§5 skippable).
+ */
+@Composable
+private fun ChatBottomPanel(
+    state: ChatContract.State,
+    onIntent: (ChatContract.Intent) -> Unit,
+) {
+    when {
+        state.mode == ChatMode.None -> IdleGreetingPanel(onIntent)
+        state.mode == ChatMode.Split && state.splitTarget == null -> SplitTargetPanel(onIntent)
+        state.mode == ChatMode.Split && state.splitTarget != null && !state.questionResolved ->
+            SplitAnswerPanel(onIntent)
+        else -> Unit
+    }
+}
+
+/** Idle greeting: bottom-anchored, left-aligned title + four neutral mode chips (design). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IdleGreetingPanel(onIntent: (ChatContract.Intent) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = UntangleTheme.dimens.gutter)
+            .padding(bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(
+            text = "일정을 관리해볼까요?",
+            style = UntangleTheme.typography.title1,
+            color = UntangleTheme.colors.ink,
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            UntangleChip(
+                text = "할일 추가",
+                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.QuickAdd)) },
+                style = UntangleChipStyle.Neutral,
+                leadingIcon = Icons.Filled.Edit,
+            )
+            UntangleChip(
+                text = "할일 쏟아내기",
+                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump)) },
+                style = UntangleChipStyle.Neutral,
+                leadingIcon = Icons.Filled.Celebration,
+            )
+            UntangleChip(
+                text = "지금 한개 정하기",
+                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.WhatNow)) },
+                style = UntangleChipStyle.Neutral,
+                leadingIcon = Icons.Filled.TrackChanges,
+            )
+            UntangleChip(
+                text = "쪼개기",
+                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.Split)) },
+                style = UntangleChipStyle.Neutral,
+                leadingIcon = Icons.Filled.ContentCut,
             )
         }
     }
 }
 
-/* --------------------------------------------------------------------------------------
- * Chip rows
- * ------------------------------------------------------------------------------------ */
-
-/** Task picker chips shown while idle (브레인덤프 / 쪼개기 / 생각 정리). */
-@OptIn(ExperimentalLayoutApi::class)
+/** Split target rows (§5 (a) — mock 활성 목록 3건), one tap/check selects the target. */
 @Composable
-private fun TaskPickerRow(onIntent: (ChatContract.Intent) -> Unit) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+private fun SplitTargetPanel(onIntent: (ChatContract.Intent) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = UntangleTheme.dimens.gutter)
+            .padding(bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        UntangleChip(
-            text = "브레인덤프",
-            onClick = { onIntent(ChatContract.Intent.PickTask(ChatFlow.Brain)) },
-            style = UntangleChipStyle.Dark,
-            leadingIcon = Icons.Filled.Psychology,
-            iconTint = UntangleTheme.colors.noteYellow,
-        )
-        UntangleChip(
-            text = "✂️ 쪼개기",
-            onClick = { onIntent(ChatContract.Intent.PickTask(ChatFlow.Split)) },
-            style = UntangleChipStyle.Primary,
-        )
-        UntangleChip(
-            text = "🗂️ 생각 정리",
-            onClick = { onIntent(ChatContract.Intent.PickTask(ChatFlow.Organize)) },
-            style = UntangleChipStyle.Mint,
-        )
-    }
-}
-
-/** Inert lavender answer chips (specify options — mock, no state change). */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LavenderChipsRow(options: List<String>) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        options.forEach { option ->
-            UntangleChip(text = option, onClick = {}, style = UntangleChipStyle.Lavender)
+        SPLIT_TARGETS.forEach { target ->
+            OptionCheckRow(
+                text = target,
+                onSelect = { onIntent(ChatContract.Intent.PickSplitTarget(target)) },
+            )
         }
     }
 }
 
+/** Split clarify-answer rows + [건너뛰기] (§5 skippable). */
+@Composable
+private fun SplitAnswerPanel(onIntent: (ChatContract.Intent) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = UntangleTheme.dimens.gutter)
+            .padding(bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        SPLIT_ANSWERS.forEach { answer ->
+            OptionCheckRow(
+                text = answer,
+                onSelect = { onIntent(ChatContract.Intent.AnswerQuestion(answer)) },
+            )
+        }
+        UntangleButton(
+            text = "건너뛰기",
+            onClick = { onIntent(ChatContract.Intent.SkipQuestion) },
+            style = UntangleButtonStyle.Text,
+            role = UntangleButtonRole.Assistive,
+            size = UntangleButtonSize.Small,
+        )
+    }
+}
+
+/**
+ * One full-width option row: a white rounded ([UntangleTheme.shapes.lg]) card holding a
+ * core:ui [UntangleCheckRow]. Selection is single-shot (the flow advances immediately),
+ * so `checked` is always false; both the whole card and the checkbox fire [onSelect].
+ */
+@Composable
+private fun OptionCheckRow(text: String, onSelect: () -> Unit) {
+    UntangleCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onSelect,
+        shape = UntangleTheme.shapes.lg,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        UntangleCheckRow(
+            text = text,
+            checked = false,
+            onToggle = onSelect,
+        )
+    }
+}
+
 /* --------------------------------------------------------------------------------------
- * Flow result cards (screen-only) — small building blocks
+ * Common confirmation UI (§0.4 확정 UI)
  * ------------------------------------------------------------------------------------ */
 
-/** Dashed rounded border (used by the "생각 · 그대로 둘게요" tile). */
-private fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.dp): Modifier = drawBehind {
-    drawRoundRect(
-        color = color,
-        cornerRadius = CornerRadius(radius.toPx()),
-        style = Stroke(width = width.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 7f))),
-    )
+/** The suggestion cards still in play, each with check/수정/제외. */
+@Composable
+private fun ConfirmationList(
+    state: ChatContract.State,
+    onIntent: (ChatContract.Intent) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        state.visibleCards.forEach { card ->
+            key(card.id) {
+                ConfirmationCard(
+                    card = card,
+                    checked = state.isChecked(card.id),
+                    onToggle = { onIntent(ChatContract.Intent.ToggleCard(card.id)) },
+                    onExclude = { onIntent(ChatContract.Intent.ExcludeCard(card.id)) },
+                )
+            }
+        }
+    }
 }
 
-/** Muted section caption inside a result card. */
+/**
+ * One AI suggestion card: round check toggle + title + "N단계 · 예상 M분" meta, with 수정
+ * (inline cosmetic rename — mock, §0.4 수정은 mock 수준) and 제외 (removes the card → 보관함
+ * concept, distinct from unchecking — §0.4-2) actions. Title/estimate only (§0.5, no date).
+ */
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = UntangleTheme.typography.caption2,
-        color = UntangleTheme.colors.inkSoft,
-        fontWeight = FontWeight.Bold,
-    )
-}
-
-/** Row of flow action buttons (wraps content, left-aligned, 8dp gap). */
-@Composable
-private fun ActionRow(content: @Composable () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
-}
-
-/* --------------------------------------------------------------------------------------
- * Brain dump result — 걱정 / 생각 / 할 일 three-part card
- * ------------------------------------------------------------------------------------ */
-
-@Composable
-private fun BrainResultCard(
-    onApply: () -> Unit,
-    onSave: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun ConfirmationCard(
+    card: SuggestionCard,
+    checked: Boolean,
+    onToggle: () -> Unit,
+    onExclude: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    UntangleCard(modifier = modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // 걱정 → 할 일로 변환
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionLabel("걱정 → 할 일로 바꿨어요")
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(colors.paper)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+    // Inline-edit draft is ephemeral UI-local state (cosmetic mock — 담기 just dismisses).
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf(card.title) }
+
+    val meta = listOfNotNull(
+        card.order?.let { "${it}단계" },
+        estimateLabel(card.estimateMinutes),
+    ).joinToString(" · ")
+
+    UntangleCard(modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+            ) {
+                UntangleCheckbox(checked = checked, onToggle = onToggle)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "뭐부터 해야 할지 모르겠어요",
-                            style = UntangleTheme.typography.body3,
-                            color = colors.inkSoft,
-                            textDecoration = TextDecoration.LineThrough,
+                    if (editing) {
+                        UntangleTextField(
+                            value = draft,
+                            onValueChange = { draft = it },
+                            placeholder = "제목 수정",
                         )
+                    } else {
                         Text(
-                            text = "→ 포트폴리오 화면 하나만 30분 손보기",
-                            style = UntangleTheme.typography.body3,
+                            text = draft,
+                            style = UntangleTheme.typography.subtitle1,
                             color = colors.ink,
-                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    if (meta.isNotEmpty()) {
+                        Text(text = meta, style = UntangleTheme.typography.caption1, color = colors.inkSoft)
                     }
                 }
             }
 
-            // 생각 · 그대로 둘게요 (dashed)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionLabel("생각 · 그대로 둘게요 💭")
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .dashedBorder(colors.borderStrong, radius = 11.dp)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Text(
-                        text = "머리가 터질 것 같은 기분 — 지금은 그냥 느껴도 괜찮아요.",
-                        style = UntangleTheme.typography.body3,
-                        color = colors.inkSoft,
-                    )
-                }
-            }
-
-            // 할 일
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SectionLabel("할 일 ✅")
-                listOf("이력서에 최신 경력 추가하기", "자기소개서 초안 쓰기").forEach { task ->
-                    TaskTile(task)
-                }
-            }
-
-            ActionRow {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 UntangleButton(
-                    text = "오늘에 올리기",
-                    onClick = onApply,
-                    style = UntangleButtonStyle.Solid,
-                    role = UntangleButtonRole.Primary,
-                    size = UntangleButtonSize.Large,
+                    text = if (editing) "완료" else "수정",
+                    onClick = { editing = !editing },
+                    style = UntangleButtonStyle.Text,
+                    role = UntangleButtonRole.Assistive,
+                    size = UntangleButtonSize.Small,
+                    leadingIcon = Icons.Filled.Edit,
                 )
                 UntangleButton(
-                    text = "정리함에 저장",
-                    onClick = onSave,
-                    style = UntangleButtonStyle.Solid,
-                    role = UntangleButtonRole.Secondary,
-                    size = UntangleButtonSize.Large,
-                    leadingIcon = Icons.Filled.BookmarkAdd,
+                    text = "제외",
+                    onClick = onExclude,
+                    style = UntangleButtonStyle.Text,
+                    role = UntangleButtonRole.Assistive,
+                    size = UntangleButtonSize.Small,
+                    leadingIcon = Icons.Filled.Close,
                 )
             }
         }
     }
 }
 
+/**
+ * The pinned 담기 CTA footer (§0.4 확정 원칙). Full-width primary button with the checked
+ * count + a caption clarifying the 담기 / 보관함 semantics (replaces the wireframe's
+ * "자동 추가" caption, which contradicts the 확정 원칙).
+ */
 @Composable
-private fun TaskTile(text: String) {
+private fun CommitBar(count: Int, onCommit: () -> Unit) {
     val colors = UntangleTheme.colors
-    Box(
+    val hairline = UntangleTheme.dimens.hairline
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
-            .background(colors.primaryTint)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .background(colors.white)
+            .drawBehind {
+                drawLine(
+                    color = colors.border,
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = hairline.toPx(),
+                )
+            }
+            .padding(horizontal = UntangleTheme.dimens.gutter, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        UntangleButton(
+            text = "담기 ($count)",
+            onClick = onCommit,
+            modifier = Modifier.fillMaxWidth(),
+            style = UntangleButtonStyle.Solid,
+            role = UntangleButtonRole.Primary,
+            size = UntangleButtonSize.Large,
+            leadingIcon = Icons.Filled.Check,
+            enabled = count > 0,
+        )
         Text(
-            text = text,
-            style = UntangleTheme.typography.body3,
-            color = colors.primaryDeep,
-            fontWeight = FontWeight.Bold,
+            text = "체크한 항목이 리스트에 담겨요 · 제외한 항목은 보관함에 보관돼요 (유실 없음)",
+            style = UntangleTheme.typography.caption2,
+            color = colors.inkSoft,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
 
 /* --------------------------------------------------------------------------------------
- * Specify — one-line summary card
+ * WhatNow (§7) — one pick + reason + 수락 / 다른 제안
  * ------------------------------------------------------------------------------------ */
 
 @Composable
-private fun SpecifySummaryCard(
-    onApply: () -> Unit,
-    onEdit: () -> Unit,
-    onSplit: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun WhatNowPickCard(
+    state: ChatContract.State,
+    onIntent: (ChatContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    UntangleCard(modifier = modifier.fillMaxWidth()) {
+    val pick = whatNowRecommendation(state.cvRejectedFirst)
+
+    UntangleCard(modifier = Modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionLabel("한 줄로 정리하면")
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(colors.paper)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-            ) {
-                Text(
-                    text = "이번 주말까지, 프로젝트 3개를 먼저 보여주는 포트폴리오 만들기",
-                    style = UntangleTheme.typography.subtitle2,
-                    color = colors.ink,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            ActionRow {
+            UntangleBadge(text = "지금 이거 하나")
+            Text(
+                text = pick.taskTitle,
+                style = UntangleTheme.typography.title3,
+                color = colors.ink,
+            )
+            SoftTile(label = "이유", value = pick.reason, emphasised = false)
+            pick.firstStep?.let { SoftTile(label = "첫 단계", value = it, emphasised = true) }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 UntangleButton(
-                    text = "이대로 적용",
-                    onClick = onApply,
+                    text = "수락",
+                    onClick = { onIntent(ChatContract.Intent.AcceptPick) },
                     style = UntangleButtonStyle.Solid,
                     role = UntangleButtonRole.Primary,
                     size = UntangleButtonSize.Large,
+                    leadingIcon = Icons.Filled.Check,
                 )
-                UntangleButton(
-                    text = "수정",
-                    onClick = onEdit,
-                    style = UntangleButtonStyle.Solid,
-                    role = UntangleButtonRole.Assistive,
-                    size = UntangleButtonSize.Large,
-                )
-                UntangleChip(
-                    text = "쪼개기",
-                    onClick = onSplit,
-                    style = UntangleChipStyle.Primary,
-                    leadingIcon = Icons.Filled.ContentCut,
-                )
+                if (!state.cvRejectedFirst) {
+                    UntangleButton(
+                        text = "다른 제안",
+                        onClick = { onIntent(ChatContract.Intent.RequestAnotherPick) },
+                        style = UntangleButtonStyle.Solid,
+                        role = UntangleButtonRole.Assistive,
+                        size = UntangleButtonSize.Large,
+                    )
+                }
             }
         }
     }
 }
 
-/* --------------------------------------------------------------------------------------
- * Split — first-step emphasis + follow-up steps
- * ------------------------------------------------------------------------------------ */
-
+/** A soft rounded tile with a muted label + value (WhatNow reason / first step). */
 @Composable
-private fun SplitWidget(
-    answered: Boolean,
-    answer: String?,
-    onAnswer: (String) -> Unit,
-    onStart: () -> Unit,
-    onSoften: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (!answered) {
-        Column(
-            modifier = modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SPLIT_ANSWERS.forEach { option ->
-                UntangleChip(
-                    text = option,
-                    onClick = { onAnswer(option) },
-                    style = UntangleChipStyle.Primary,
-                )
-            }
-        }
-        return
-    }
-
+private fun SoftTile(label: String, value: String, emphasised: Boolean) {
     val colors = UntangleTheme.colors
     Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        answer?.let { UserMessage(it) }
-        AiMessage("좋아요. 딱 하나, 지금 할 수 있는 첫 단계부터 시작해요.")
-
-        // 지금 첫 단계 emphasis card
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
-                .background(colors.primaryTint)
-                .border(1.5.dp, colors.primary, RoundedCornerShape(13.dp))
-                .padding(14.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .clip(UntangleTheme.shapes.pill)
-                        .background(colors.primary)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = "지금 첫 단계",
-                        style = UntangleTheme.typography.caption2,
-                        color = colors.white,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Text(
-                    text = "메모장을 열고 보여주고 싶은 프로젝트 3개 이름만 적기",
-                    style = UntangleTheme.typography.subtitle2,
-                    color = colors.ink,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-
-        // 후속 단계 (muted, numbered)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("그 다음엔 천천히")
-            FollowUpStep(1, "각 프로젝트에서 자랑하고 싶은 화면 1개 고르기")
-            FollowUpStep(2, "소개 문장 한 줄씩 쓰기")
-        }
-
-        ActionRow {
-            UntangleButton(
-                text = "첫 단계만 시작",
-                onClick = onStart,
-                style = UntangleButtonStyle.Solid,
-                role = UntangleButtonRole.Primary,
-                size = UntangleButtonSize.Large,
-            )
-            UntangleButton(
-                text = "더 가볍게",
-                onClick = onSoften,
-                style = UntangleButtonStyle.Solid,
-                role = UntangleButtonRole.Assistive,
-                size = UntangleButtonSize.Large,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FollowUpStep(number: Int, text: String) {
-    val colors = UntangleTheme.colors
-    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
-            .background(colors.paper)
+            .clip(UntangleTheme.shapes.md)
+            .background(if (emphasised) colors.primaryTint else colors.paper)
             .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
-            text = "$number",
-            style = UntangleTheme.typography.caption1,
-            color = colors.inkSoft,
+            text = label,
+            style = UntangleTheme.typography.caption2,
+            color = if (emphasised) colors.primaryDeep else colors.inkSoft,
             fontWeight = FontWeight.Bold,
         )
         Text(
-            text = text,
+            text = value,
             style = UntangleTheme.typography.body3,
-            color = colors.inkSoft,
+            color = if (emphasised) colors.primaryDeep else colors.ink,
+            fontWeight = if (emphasised) FontWeight.Bold else FontWeight.Normal,
         )
     }
 }
 
 /* --------------------------------------------------------------------------------------
- * Organize — priority reassignment suggestions
+ * Input bar (core:ui UntangleInputBar wrapped in a white strip with a top hairline)
  * ------------------------------------------------------------------------------------ */
 
 @Composable
-private fun OrganizeSuggestionCard(
-    onApply: () -> Unit,
-    onSave: () -> Unit,
-    onEdit: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun ChatInputStrip(
+    state: ChatContract.State,
+    onIntent: (ChatContract.Intent) -> Unit,
 ) {
-    UntangleCard(modifier = modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SectionLabel("이렇게 옮겨봤어요")
-            ReassignRow("자기소개서 초안 쓰기", "중요", "지금 가장 중요")
-            ReassignRow("방 정리해야지", "언젠가 · 가벼움", "여유 될 때")
-            ActionRow {
-                UntangleButton(
-                    text = "이대로 적용",
-                    onClick = onApply,
-                    style = UntangleButtonStyle.Solid,
-                    role = UntangleButtonRole.Primary,
-                    size = UntangleButtonSize.Large,
-                )
-                UntangleButton(
-                    text = "정리함에 저장",
-                    onClick = onSave,
-                    style = UntangleButtonStyle.Solid,
-                    role = UntangleButtonRole.Secondary,
-                    size = UntangleButtonSize.Large,
-                    leadingIcon = Icons.Filled.BookmarkAdd,
-                )
-                UntangleButton(
-                    text = "수정",
-                    onClick = onEdit,
-                    style = UntangleButtonStyle.Solid,
-                    role = UntangleButtonRole.Assistive,
-                    size = UntangleButtonSize.Large,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReassignRow(title: String, from: String, to: String) {
     val colors = UntangleTheme.colors
-    Row(
+    val hairline = UntangleTheme.dimens.hairline
+    UntangleInputBar(
+        onSend = { onIntent(ChatContract.Intent.Send(it)) },
+        placeholder = placeholderFor(state),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
-            .background(colors.paper)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = UntangleTheme.typography.body3,
-            color = colors.ink,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(end = 4.dp),
-        )
-        Text(text = from, style = UntangleTheme.typography.caption2, color = colors.inkSoft)
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-            contentDescription = "→",
-            tint = colors.primaryDeep,
-            modifier = Modifier.size(14.dp),
-        )
-        Text(text = to, style = UntangleTheme.typography.caption2, color = colors.primaryDeep, fontWeight = FontWeight.Bold)
-    }
+            .background(colors.white)
+            .drawBehind {
+                drawLine(
+                    color = colors.border,
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = hairline.toPx(),
+                )
+            }
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+    )
+}
+
+/** Mode/phase-aware input placeholder (wireframe: "…입력하세요"; confirm: "수정할 내용…"). */
+private fun placeholderFor(state: ChatContract.State): String = when {
+    state.resultVisible -> "수정할 내용을 입력하세요…"
+    state.mode == ChatMode.BrainDump -> "머릿속 생각을 그대로 쏟아내 보세요…"
+    state.mode == ChatMode.QuickAdd -> "한 문장으로 할 일을 적어주세요…"
+    state.mode == ChatMode.WhatNow -> "지금 상황을 편하게 말해주세요…"
+    state.mode == ChatMode.Split -> "메시지를 입력하세요…"
+    else -> "무엇이든 편하게 적어보세요…"
 }

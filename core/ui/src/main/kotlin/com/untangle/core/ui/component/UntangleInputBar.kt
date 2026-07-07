@@ -54,11 +54,10 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * has wired it); otherwise it is omitted entirely. The send button is always the
  * `Solid` primary circle.
  *
- * Re-promotion note: this was a designsystem atom (`UntangleInputBar`) demoted to a
- * screen-private `ChatInputBar` in TEA-293 (single consumer). The final design confirms a
- * second consumer (the todo 할 일 입력 sheet), so it is re-promoted to core:ui [TEA-326].
- * chat's `ChatInputBar` still exists as a temporary duplicate — it is slated to be
- * replaced by this component when the chat UI is re-implemented (UI3).
+ * History: this was a designsystem atom demoted to a screen-private `ChatInputBar` in
+ * TEA-293 (single consumer), then re-promoted to core:ui when a second consumer was
+ * confirmed (the todo 할 일 입력 sheet) [TEA-326]. As of the Chat UI re-implementation
+ * [TEA-296] both consumers use this component — the chat `ChatInputBar` duplicate is gone.
  *
  * @param onSend invoked with the trimmed, non-blank draft when the user submits.
  * @param value controlled field text; when non-null (together with [onValueChange]) the
