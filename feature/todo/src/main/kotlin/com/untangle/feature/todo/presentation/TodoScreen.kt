@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.presentation
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,22 +23,32 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,19 +58,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleBottomSheet
+import com.untangle.core.designsystem.component.UntangleButton
+import com.untangle.core.designsystem.component.UntangleButtonRole
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleChip
@@ -67,12 +85,16 @@ import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.component.UntangleProgressBar
+import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.designsystem.theme.defaultBadgeLabel
 import com.untangle.core.ui.TrackScrollJank
+import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.core.ui.component.UntangleInputBar
+import com.untangle.feature.todo.domain.model.Importance
+import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 
@@ -179,6 +201,13 @@ internal fun TodoScreen(
 
     state.optionsTarget?.let { target ->
         TodoOptionsSheet(target = target, onIntent = onIntent)
+    }
+
+    // Edit sheet (§4-B ③): rendered from the LIVE resolved target — Room re-emissions keep the
+    // subtask list / check states fresh while the sheet is open, and a deleted target simply
+    // stops rendering (the derived editTarget goes null).
+    state.editTarget?.let { target ->
+        EditTodoSheet(target = target, onIntent = onIntent)
     }
 }
 
@@ -288,8 +317,11 @@ private fun LazyListScope.homeSections(
                 todo = todo,
                 onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
                 onLongPress = { onIntent(TodoContract.Intent.LongPress(todo)) },
+                expanded = todo.id in state.expandedIds,
+                onToggleExpand = { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) },
+                onToggleSubtask = { subtask -> onIntent(TodoContract.Intent.ToggleSubtask(subtask)) },
                 modifier = Modifier
-                    .padding(bottom = UntangleTheme.dimens.space3)
+                    .padding(bottom = UntangleTheme.dimens.space2)
                     .testTag(TODO_ITEM_TEST_TAG),
             )
         }
@@ -311,7 +343,7 @@ private fun LazyListScope.homeSections(
                 TodoCard(
                     todo = todo,
                     onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
-                    modifier = Modifier.padding(bottom = UntangleTheme.dimens.space3),
+                    modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
                 )
             }
         }
@@ -333,7 +365,7 @@ private fun LazyListScope.homeSections(
                 TodoCard(
                     todo = todo,
                     onCardClick = { onIntent(TodoContract.Intent.RestoreArchived(todo)) },
-                    modifier = Modifier.padding(bottom = UntangleTheme.dimens.space3),
+                    modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
                 )
             }
         }
@@ -387,10 +419,14 @@ private fun SectionHeader(
 }
 
 /**
- * A single home card (spec §3). Layout adapts to [Todo.status]:
+ * A single home card (spec §3, density per §4-B ① — the compact observed values from the user's
+ * device photo: default card padding 14/13, icon circle 28 with a 16dp glyph, subtitle1 title,
+ * 24dp check, 4dp progress track). Layout adapts to [Todo.status]:
  *  - ACTIVE  — icon circle + title + check(unchecked); meta row (importance badge + 예상 시간);
- *    progress bar + "n/m" + "↳ 다음:" when the parent has subtasks. Long-press opens the options
- *    sheet; the card body itself is not tappable yet (detail screen is a follow-up).
+ *    progress bar + "n/m" + a REAL chevron button (§4-B ②) when the parent has subtasks —
+ *    tapping the progress row expands the inline subtask list below (chevron rotates 180°),
+ *    where each row's check toggles for real. Long-press opens the options sheet; the card body
+ *    itself is not tappable yet (detail screen is a follow-up).
  *  - DONE    — icon circle + muted/strikethrough title + check(checked); unchecking restores it.
  *  - ARCHIVED — icon circle + muted title + restore hint; tapping the card restores it.
  *
@@ -403,6 +439,9 @@ private fun TodoCard(
     onToggle: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null,
     onCardClick: (() -> Unit)? = null,
+    expanded: Boolean = false,
+    onToggleExpand: (() -> Unit)? = null,
+    onToggleSubtask: ((Subtask) -> Unit)? = null,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
@@ -415,7 +454,7 @@ private fun TodoCard(
         modifier = modifier.fillMaxWidth(),
         onClick = onCardClick,
         onLongClick = onLongPress,
-        contentPadding = PaddingValues(dimens.space5),
+        // §4-B ① compact: the atom's default padding (14h/13v) sits inside the observed 12~14.
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -424,12 +463,19 @@ private fun TodoCard(
             UntangleIconCircle(
                 backgroundColor = circleBackground,
                 contentColor = circleForeground,
+                // §4-B ① 28~32 → reuse the 28dp checkCircle token (slot reuse over a literal).
+                size = dimens.checkCircle,
             ) {
-                Icon(imageVector = iconFor(todo.id), contentDescription = null)
+                Icon(
+                    imageVector = iconFor(todo.id),
+                    contentDescription = null,
+                    // One-off micro adjustment: ~16dp glyph inside the 28dp disc (§4-B ①).
+                    modifier = Modifier.size(16.dp),
+                )
             }
             Text(
                 text = todo.title,
-                style = typography.title2,
+                style = typography.subtitle1,
                 color = if (done || archived) colors.doneText else colors.ink,
                 textDecoration = if (done) TextDecoration.LineThrough else null,
                 modifier = Modifier.weight(1f),
@@ -439,17 +485,19 @@ private fun TodoCard(
                     imageVector = Icons.Filled.Unarchive,
                     contentDescription = "복원",
                     tint = colors.inkSoft,
-                    modifier = Modifier.size(dimens.checkCircle),
+                    // One-off micro adjustment: 24dp, matching the compact check (§4-B ①).
+                    modifier = Modifier.size(24.dp),
                 )
 
-                onToggle != null -> UntangleCheckbox(checked = done, onToggle = onToggle)
+                // One-off micro adjustment: 24dp check (§4-B ① — no matching dimens slot).
+                onToggle != null -> UntangleCheckbox(checked = done, onToggle = onToggle, size = 24.dp)
             }
         }
 
         // ACTIVE-only meta + progress (완료/보관함 stay minimal).
         if (!done && !archived) {
             val level = PriorityLevel.entries[todo.importance.ordinal]
-            Spacer(Modifier.height(dimens.space3))
+            Spacer(Modifier.height(dimens.space2))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(dimens.space2),
@@ -465,14 +513,34 @@ private fun TodoCard(
             }
 
             todo.subtaskProgress?.let { progress ->
-                Spacer(Modifier.height(dimens.space3))
+                val chevronRotation by animateFloatAsState(
+                    targetValue = if (expanded) 180f else 0f,
+                    label = "subtaskChevron",
+                )
+                Spacer(Modifier.height(dimens.space2))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(dimens.space2),
+                    // §4-B ②: the whole progress row is the expand toggle (a comfortably large
+                    // target — the chevron alone would be a ~16dp tap island).
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (onToggleExpand != null) {
+                                Modifier.pressScaleClickable(onClick = onToggleExpand)
+                            } else {
+                                Modifier
+                            },
+                        ),
                 ) {
                     UntangleProgressBar(
                         progress = progress.fraction,
-                        modifier = Modifier.weight(1f),
+                        // §4-B ① track 6→4: the outer height constraint clamps the atom's
+                        // internal 6dp (progressTrack) — plain `height` cannot exceed incoming
+                        // constraints, so no core change is needed for this density tweak.
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(4.dp),
                     )
                     Text(
                         text = "${progress.done}/${progress.total}",
@@ -481,22 +549,63 @@ private fun TodoCard(
                     )
                     Icon(
                         imageVector = Icons.Filled.ExpandMore,
-                        contentDescription = null,
+                        contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
                         tint = colors.inkSoft,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier
+                            .size(16.dp)
+                            .rotate(chevronRotation),
                     )
                 }
-                todo.nextStep?.let { next ->
-                    Spacer(Modifier.height(dimens.space2))
-                    Text(
-                        text = "↳ 다음: $next",
-                        style = typography.caption1,
-                        color = colors.inkSoft,
-                    )
+                if (!expanded) {
+                    todo.nextStep?.let { next ->
+                        Spacer(Modifier.height(dimens.space2))
+                        Text(
+                            text = "↳ 다음: $next",
+                            style = typography.caption1,
+                            color = colors.inkSoft,
+                        )
+                    }
+                }
+            }
+
+            // §4-B ② inline subtask list — real rows, real toggles; the shared UntangleCheckRow
+            // (core:ui) IS this shape (leading check + title), reversing the TEA-295 no-consumer
+            // call which was about the home card's row 1 (trailing check), not these rows.
+            if (expanded && todo.subtasks.isNotEmpty() && onToggleSubtask != null) {
+                Spacer(Modifier.height(dimens.space2))
+                Column(verticalArrangement = Arrangement.spacedBy(dimens.space1)) {
+                    todo.subtasks.forEach { subtask ->
+                        SubtaskRow(subtask = subtask, onToggle = { onToggleSubtask(subtask) })
+                    }
                 }
             }
         }
     }
+}
+
+/**
+ * One subtask row (§4-B ② inline expand + ③ edit sheet의 하위 작업 목록 — same component in both):
+ * the shared core:ui [UntangleCheckRow] with the done look expressed via textStyle (its contract).
+ */
+@Composable
+private fun SubtaskRow(
+    subtask: Subtask,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val typography = UntangleTheme.typography
+    val colors = UntangleTheme.colors
+    UntangleCheckRow(
+        text = subtask.title,
+        checked = subtask.isDone,
+        onToggle = onToggle,
+        textStyle = if (subtask.isDone) {
+            typography.body4.copy(color = colors.doneText, textDecoration = TextDecoration.LineThrough)
+        } else {
+            typography.body4
+        },
+        modifier = modifier,
+    )
 }
 
 /**
@@ -572,8 +681,8 @@ private fun AddTodoSheet(
 }
 
 /**
- * Long-press options sheet (spec §3): the todo title, then the two actions — 보관 / 삭제.
- * (The old 쪼개기/수정 items are removed for TEA-295.)
+ * Long-press options sheet (spec §3 + §4-B ③): the todo title, then the three actions —
+ * 수정 / 보관 / 삭제. 수정 hands off to the edit sheet ([EditTodoSheet]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -591,6 +700,13 @@ private fun TodoOptionsSheet(
         Spacer(Modifier.height(UntangleTheme.dimens.space3))
 
         SheetOption(
+            icon = Icons.Outlined.Edit,
+            label = "수정",
+            iconTint = colors.ink,
+            textColor = colors.ink,
+            onClick = { onIntent(TodoContract.Intent.EditTarget) },
+        )
+        SheetOption(
             icon = Icons.Filled.Archive,
             label = "보관함에 넣기",
             iconTint = colors.ink,
@@ -605,6 +721,295 @@ private fun TodoOptionsSheet(
             onClick = { onIntent(TodoContract.Intent.DeleteTarget) },
         )
     }
+}
+
+/**
+ * Edit sheet (§4-B ③ — 목업 "할 일 상세 (재구성)" 22:348 번안): handle + header actions
+ * (X close 40 / ⋯ 40 with a {보관, 삭제} dropdown), 28dp check + inline title editor (title1 —
+ * the 24sp slot), the action-chip row [메모|중요도|예상 시간] (the mockup's 미리 알림·태그 are
+ * excluded — no such fields in the §0.3 schema), the full-width lavender [할 일 쪼개기] button
+ * ("준비 중" until the AI path exists), and the 하위 작업 section (same [SubtaskRow] as the
+ * card's inline expand + an add field inserting immediately with `parentId`).
+ *
+ * Save model: **즉시 반영** (§2 zero-latency grammar) — every field change dispatches
+ * [TodoContract.Intent.UpdateDetails] with the sheet's full current draft; X just closes.
+ * Drafts are sheet-local (`rememberSaveable` keyed by [target] id) so Room re-emissions refresh
+ * the subtask list/check states without ever clobbering in-progress typing.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun EditTodoSheet(
+    target: Todo,
+    onIntent: (TodoContract.Intent) -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    val typography = UntangleTheme.typography
+
+    var titleDraft by rememberSaveable(target.id) { mutableStateOf(target.title) }
+    var memoDraft by rememberSaveable(target.id) { mutableStateOf(target.memo.orEmpty()) }
+    var importanceDraft by rememberSaveable(target.id) { mutableStateOf(target.importance) }
+    var minutesDraft by rememberSaveable(target.id) { mutableStateOf(target.estimatedMinutes) }
+    var openEditor by rememberSaveable(target.id) { mutableStateOf(EditField.NONE) }
+
+    /** 즉시 반영: push the whole current draft — partial UPDATE, status/raw/parentId preserved. */
+    fun pushUpdate() = onIntent(
+        TodoContract.Intent.UpdateDetails(
+            id = target.id,
+            title = titleDraft,
+            memo = memoDraft,
+            importance = importanceDraft,
+            estimatedMinutes = minutesDraft,
+        ),
+    )
+
+    UntangleBottomSheet(onDismissRequest = { onIntent(TodoContract.Intent.CloseEdit) }) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .imePadding(),
+        ) {
+            // Header: X (close, edits are already saved) — ⋯ ({보관, 삭제} re-surfaced).
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                UntangleIconButton(
+                    icon = Icons.Filled.Close,
+                    onClick = { onIntent(TodoContract.Intent.CloseEdit) },
+                    contentDescription = "닫기",
+                    style = UntangleIconButtonStyle.Neutral,
+                )
+                Box {
+                    var menuOpen by remember { mutableStateOf(false) }
+                    UntangleIconButton(
+                        icon = Icons.Filled.MoreHoriz,
+                        onClick = { menuOpen = true },
+                        contentDescription = "더 보기",
+                        style = UntangleIconButtonStyle.Neutral,
+                    )
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        modifier = Modifier.background(colors.white),
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("보관함에 넣기", style = typography.body1, color = colors.ink) },
+                            onClick = {
+                                menuOpen = false
+                                onIntent(TodoContract.Intent.ArchiveFromEdit)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("삭제", style = typography.body1, color = colors.danger) },
+                            onClick = {
+                                menuOpen = false
+                                onIntent(TodoContract.Intent.DeleteFromEdit)
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(dimens.space4))
+
+            // Check 28 + inline title editor (24sp — title1, the 시트/상세 타이틀 slot).
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(dimens.space3),
+            ) {
+                UntangleCheckbox(
+                    checked = target.status == TaskStatus.DONE,
+                    onToggle = { onIntent(TodoContract.Intent.ToggleDone(target)) },
+                )
+                BasicTextField(
+                    value = titleDraft,
+                    onValueChange = {
+                        titleDraft = it
+                        pushUpdate()
+                    },
+                    textStyle = typography.title1.copy(color = colors.ink),
+                    cursorBrush = SolidColor(colors.primary),
+                    modifier = Modifier.weight(1f),
+                    decorationBox = { inner ->
+                        if (titleDraft.isEmpty()) {
+                            Text(text = "할 일 제목", color = colors.inkSoft, style = typography.title1)
+                        }
+                        inner()
+                    },
+                )
+            }
+            Spacer(Modifier.height(dimens.space4))
+
+            // Action chips [메모|중요도|예상 시간] — tap opens that editor below; the open chip
+            // gets the primary-tint look (mockup's active 설명 chip).
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(dimens.space2),
+                verticalArrangement = Arrangement.spacedBy(dimens.space2),
+            ) {
+                EditField.entries.filter { it != EditField.NONE }.forEach { field ->
+                    UntangleChip(
+                        text = field.label,
+                        leadingIcon = field.icon,
+                        onClick = { openEditor = if (openEditor == field) EditField.NONE else field },
+                        style = if (openEditor == field) UntangleChipStyle.Primary else UntangleChipStyle.Neutral,
+                    )
+                }
+            }
+
+            when (openEditor) {
+                EditField.NONE -> Unit
+
+                EditField.MEMO -> {
+                    Spacer(Modifier.height(dimens.space3))
+                    UntangleTextField(
+                        value = memoDraft,
+                        onValueChange = {
+                            memoDraft = it
+                            pushUpdate()
+                        },
+                        placeholder = "메모를 남겨보세요",
+                        shape = UntangleTheme.shapes.lg,
+                        singleLine = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                EditField.IMPORTANCE -> {
+                    Spacer(Modifier.height(dimens.space3))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dimens.space2)) {
+                        Importance.entries.forEach { level ->
+                            UntangleChip(
+                                text = PriorityLevel.entries[level.ordinal].defaultBadgeLabel(),
+                                onClick = {
+                                    importanceDraft = level
+                                    pushUpdate()
+                                },
+                                style = if (importanceDraft == level) {
+                                    UntangleChipStyle.Primary
+                                } else {
+                                    UntangleChipStyle.Neutral
+                                },
+                            )
+                        }
+                    }
+                }
+
+                EditField.ESTIMATE -> {
+                    Spacer(Modifier.height(dimens.space3))
+                    Row(horizontalArrangement = Arrangement.spacedBy(dimens.space2)) {
+                        ESTIMATE_PRESETS.forEach { (label, minutes) ->
+                            val selected = minutesDraft == minutes
+                            UntangleChip(
+                                text = label,
+                                onClick = {
+                                    minutesDraft = if (selected) null else minutes
+                                    pushUpdate()
+                                },
+                                style = if (selected) UntangleChipStyle.Primary else UntangleChipStyle.Neutral,
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(dimens.space4))
+
+            // [할 일 쪼개기] — full-width lavender (Solid/Secondary), AI path not built yet:
+            // tapping closes the sheet and surfaces the "준비 중" notice on the app snackbar
+            // host (the open sheet window would otherwise cover it — issue #71 hoisting).
+            UntangleButton(
+                text = "할 일 쪼개기",
+                onClick = { onIntent(TodoContract.Intent.SplitTodo) },
+                role = UntangleButtonRole.Secondary,
+                leadingIcon = Icons.Filled.AutoAwesome,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(dimens.space5))
+
+            // 하위 작업 — same row component as the card's inline expand (§4-B ②/③ 공유).
+            Text(
+                text = "하위 작업",
+                style = typography.subtitle1,
+                color = colors.ink,
+            )
+            if (target.subtasks.isNotEmpty()) {
+                Spacer(Modifier.height(dimens.space2))
+                Column(verticalArrangement = Arrangement.spacedBy(dimens.space1)) {
+                    target.subtasks.forEach { subtask ->
+                        SubtaskRow(
+                            subtask = subtask,
+                            onToggle = { onIntent(TodoContract.Intent.ToggleSubtask(subtask)) },
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(dimens.space3))
+            AddSubtaskField(onSubmit = { title -> onIntent(TodoContract.Intent.AddSubtask(title)) })
+        }
+    }
+}
+
+/**
+ * The [+ 하위 작업 추가] input (§4-B ③ — mockup's bordered rounded field, no send button):
+ * a leading + glyph and a plain field; IME Done inserts immediately with `parentId` and clears.
+ * Screen-private on purpose — the 1-consumer shape (bordered, sendless) is this sheet's own.
+ */
+@Composable
+private fun AddSubtaskField(
+    onSubmit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val typography = UntangleTheme.typography
+    var draft by rememberSaveable { mutableStateOf("") }
+    val submit: () -> Unit = {
+        val trimmed = draft.trim()
+        if (trimmed.isNotEmpty()) {
+            onSubmit(trimmed)
+            draft = ""
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(UntangleTheme.shapes.pill)
+            .border(UntangleTheme.dimens.hairline, colors.borderStrong, UntangleTheme.shapes.pill)
+            .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space3),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Add,
+            contentDescription = null,
+            tint = colors.inkSoft,
+            modifier = Modifier.size(18.dp),
+        )
+        BasicTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            singleLine = true,
+            textStyle = typography.body3.copy(color = colors.ink),
+            cursorBrush = SolidColor(colors.primary),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.weight(1f),
+            decorationBox = { inner ->
+                if (draft.isEmpty()) {
+                    Text(text = "하위 작업 추가", color = colors.inkSoft, style = typography.body3)
+                }
+                inner()
+            },
+        )
+    }
+}
+
+/** The edit sheet's three action-chip editors (§4-B ③) — label + chip glyph per field. */
+private enum class EditField(val label: String, val icon: ImageVector) {
+    NONE("", Icons.Filled.Add),
+    MEMO("메모", Icons.AutoMirrored.Filled.Notes),
+    IMPORTANCE("중요도", Icons.Filled.Flag),
+    ESTIMATE("예상 시간", Icons.Filled.Schedule),
 }
 
 /** One row in the options sheet: hairline top divider + icon + label, press-shrink. */

@@ -13,7 +13,7 @@
 - `model/TodoEntity` — `@Entity(tableName="todos")`. 홈 화면 unit of work. **public**. enum 값은 `name` String 저장(`importance`=HIGH/MEDIUM/LOW, `status`=ACTIVE/DONE/ARCHIVED) — 도메인 enum 미의존, String↔enum 매핑은 피처 ACL. `parentId`(1단계 하위작업, 인덱스)·`estimatedMinutes`/`raw`/`memo` 선택 컬럼. 아이콘/틴트·날짜/시간 컬럼 없음. 공개 계약: `_workspace/contracts/core-data-api.md`.
 - `model/SubtaskProgress` — DAO 집계 쿼리 projection POJO(non-@Entity, **public**). 부모별 done/total + 첫 미완료 하위 제목.
 - `dao/NoteDao` — `@Dao` **public**. 읽기=`Flow`(`observeNotes`/`observeNote`), 쓰기=`suspend`(`upsert`/`delete`/`deleteById`).
-- `dao/TodoDao` — `@Dao` **public**. 홈 섹션 스트림 3종(`observeActive`/`observeDone`/`observeArchived`, 모두 부모만) + 집계(`observeSubtaskProgress`) + 쓰기(`upsert`/`setStatus`/`deleteById`). 읽기=`Flow`, 쓰기=`suspend`.
+- `dao/TodoDao` — `@Dao` **public**. 홈 섹션 스트림 3종(`observeActive`/`observeDone`/`observeArchived`, 모두 부모만) + 집계(`observeSubtaskProgress`) + 하위작업 실 행 관찰(`observeSubtasks()` 전 자식·`observeSubtasks(parentId)` 단일 부모 오버로드 — 홈 인라인 펼침·수정 시트, #61) + 쓰기(`upsert`/`updateDetails` 부분 편집[status/raw/parentId 보존]·`setStatus`/`deleteById`). 읽기=`Flow`, 쓰기=`suspend`.
 - `UntangleDatabase` — `@Database(version=3, exportSchema=true)` **internal abstract**. DI만 생성. destructive fallback(데모 지위).
 - `di/DatabaseModule`·`di/SeedDatabaseCallback` — Hilt `@Provides`(DB 싱글톤 + 각 DAO) + 최초 생성 시 데모 seed(**internal**).
 

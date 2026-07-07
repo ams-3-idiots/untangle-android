@@ -11,6 +11,7 @@ import com.untangle.feature.todo.data.remote.datasource.TodoRemoteDataSource
 import com.untangle.feature.todo.data.remote.dto.TodoDto
 import com.untangle.feature.todo.data.remote.dto.toEntity
 import com.untangle.feature.todo.domain.model.Importance
+import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.SubtaskProgress
 import com.untangle.feature.todo.domain.model.SyncError
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -33,9 +34,13 @@ import javax.inject.Inject
  * `data/repository/`.
  *
  * [observeHome] `combine`s the DAO's three section streams (active/done/archived — all parents
- * only) with the subtask-progress aggregate, joining each parent to its roll-up by `parentId`.
- * Splitting into four Flows keeps the queries trivial (no @Relation graph) while the join here
- * builds the [Todo.subtaskProgress] + [Todo.nextStep] the home card needs.
+ * only) with the subtask-progress aggregate **and the actual child rows** (`observeSubtasks()`,
+ * §4-B follow-up), joining each parent to its roll-up and its id-ordered [Subtask] list by
+ * `parentId`. Splitting into five Flows keeps the queries trivial (no @Relation graph) while the
+ * join here builds the [Todo.subtaskProgress] + [Todo.nextStep] + [Todo.subtasks] the home card's
+ * inline expand and the edit sheet need. (The DAO's parameterized `observeSubtasks(parentId)`
+ * overload stays unconsumed for now — the edit sheet resolves its live target from this same home
+ * stream via the screen state, so a second per-parent subscription would be redundant.)
  *
  * [TEA-256] 예시/데모 — 제품 동작·서버 계약 미확정: [refreshTodos] orchestrates the remote leg of
  * the pipeline. The network call + `checkResponse` unwrap live in [TodoRemoteDataSource]; this
@@ -54,25 +59,44 @@ internal class OfflineFirstTodoRepository @Inject constructor(
         dao.observeDone(),
         dao.observeArchived(),
         dao.observeSubtaskProgress(),
-    ) { active, done, archived, progress ->
+        dao.observeSubtasks(),
+    ) { active, done, archived, progress, children ->
         val progressByParent: Map<Long, SubtaskProgressEntity> = progress.associateBy { it.parentId }
+        // Child rows arrive (parentId, id)-ordered, so each group is already id-ordered (§5).
+        val childrenByParent: Map<Long?, List<TodoEntity>> = children.groupBy { it.parentId }
+        fun TodoEntity.joined(): Todo = toDomain(progressByParent[id], childrenByParent[id].orEmpty())
         TodoHome(
-            active = active.map { it.toDomain(progressByParent[it.id]) },
-            done = done.map { it.toDomain(progressByParent[it.id]) },
-            archived = archived.map { it.toDomain(progressByParent[it.id]) },
+            active = active.map { it.joined() },
+            done = done.map { it.joined() },
+            archived = archived.map { it.joined() },
         )
     }
 
-    override suspend fun add(title: String, importance: Importance, estimatedMinutes: Int?) {
+    override suspend fun add(title: String, importance: Importance, estimatedMinutes: Int?, parentId: Long?) {
         dao.upsert(
             TodoEntity(
                 title = title,
                 importance = importance.name,
                 status = TaskStatus.ACTIVE.name,
                 estimatedMinutes = estimatedMinutes,
+                parentId = parentId,
             ),
         )
     }
+
+    override suspend fun updateDetails(
+        id: Long,
+        title: String,
+        memo: String?,
+        importance: Importance,
+        estimatedMinutes: Int?,
+    ) = dao.updateDetails(
+        id = id,
+        title = title,
+        memo = memo,
+        importance = importance.name,
+        estimatedMinutes = estimatedMinutes,
+    )
 
     override suspend fun setStatus(id: Long, status: TaskStatus) = dao.setStatus(id, status.name)
 
@@ -104,11 +128,13 @@ internal class OfflineFirstTodoRepository @Inject constructor(
 }
 
 /**
- * ACL mapping: Room persistence shape (+ its subtask aggregate) → pure domain value. `importance`
- * and `status` are stored as the enum `name`, so [Importance.valueOf]/[TaskStatus.valueOf] restore
- * them. Confined to `data/repository/` — nothing above this layer references [TodoEntity].
+ * ACL mapping: Room persistence shape (+ its subtask aggregate + child rows) → pure domain value.
+ * `importance` and `status` are stored as the enum `name`, so [Importance.valueOf]/
+ * [TaskStatus.valueOf] restore them. Child entities collapse to the lean [Subtask]
+ * (id/title/isDone) — the expanded list needs nothing more. Confined to `data/repository/` —
+ * nothing above this layer references [TodoEntity].
  */
-private fun TodoEntity.toDomain(progress: SubtaskProgressEntity?): Todo = Todo(
+private fun TodoEntity.toDomain(progress: SubtaskProgressEntity?, children: List<TodoEntity>): Todo = Todo(
     id = id,
     title = title,
     importance = Importance.valueOf(importance),
@@ -118,6 +144,13 @@ private fun TodoEntity.toDomain(progress: SubtaskProgressEntity?): Todo = Todo(
     raw = raw,
     subtaskProgress = progress?.let { SubtaskProgress(done = it.doneCount, total = it.totalCount) },
     nextStep = progress?.nextTitle,
+    subtasks = children.map { child ->
+        Subtask(
+            id = child.id,
+            title = child.title,
+            isDone = TaskStatus.valueOf(child.status) == TaskStatus.DONE,
+        )
+    },
 )
 
 /**

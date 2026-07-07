@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.feature.todo.domain.model.SyncError
+import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ArchiveTodoUseCase
 import com.untangle.feature.todo.domain.usecase.DeleteTodoUseCase
@@ -11,6 +12,7 @@ import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.RefreshTodosUseCase
 import com.untangle.feature.todo.domain.usecase.RestoreTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
+import com.untangle.feature.todo.domain.usecase.UpdateTodoUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -38,7 +40,9 @@ internal class TodoViewModel @Inject constructor(
     observeHomeTodos: ObserveHomeTodosUseCase,
     refreshTodos: RefreshTodosUseCase,
     private val addTodo: AddTodoUseCase,
+    private val addSubtask: AddSubtaskUseCase,
     private val toggleTodo: ToggleTodoUseCase,
+    private val updateTodo: UpdateTodoUseCase,
     private val archiveTodo: ArchiveTodoUseCase,
     private val restoreTodo: RestoreTodoUseCase,
     private val deleteTodo: DeleteTodoUseCase,
@@ -122,6 +126,51 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.OpenChatFab ->
                 setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
+
+            is TodoContract.Intent.ToggleExpand ->
+                dispatch(TodoContract.Event.ExpandToggled(intent.id))
+
+            is TodoContract.Intent.ToggleSubtask ->
+                viewModelScope.launch { toggleTodo(intent.subtask.id, intent.subtask.isDone) }
+
+            TodoContract.Intent.EditTarget -> {
+                val target = currentState.optionsTarget
+                dispatch(TodoContract.Event.OptionsClosed)
+                target?.let { todo -> dispatch(TodoContract.Event.EditOpened(todo.id)) }
+            }
+
+            TodoContract.Intent.CloseEdit ->
+                dispatch(TodoContract.Event.EditClosed)
+
+            is TodoContract.Intent.UpdateDetails ->
+                viewModelScope.launch {
+                    updateTodo(intent.id, intent.title, intent.memo, intent.importance, intent.estimatedMinutes)
+                }
+
+            is TodoContract.Intent.AddSubtask ->
+                currentState.editTargetId?.let { parentId ->
+                    viewModelScope.launch { addSubtask(parentId, intent.title) }
+                } ?: Unit
+
+            TodoContract.Intent.SplitTodo -> {
+                // Close the sheet BEFORE the notice: the snackbar lives on the app Scaffold
+                // (issue #71), and an open ModalBottomSheet is a separate window that would
+                // cover it — an invisible notice is no notice.
+                dispatch(TodoContract.Event.EditClosed)
+                setSideEffect(TodoContract.SideEffect.ShowMessage("할 일 쪼개기는 준비 중이에요"))
+            }
+
+            TodoContract.Intent.ArchiveFromEdit -> {
+                val id = currentState.editTargetId
+                dispatch(TodoContract.Event.EditClosed)
+                id?.let { viewModelScope.launch { archiveTodo(it) } }
+            }
+
+            TodoContract.Intent.DeleteFromEdit -> {
+                val id = currentState.editTargetId
+                dispatch(TodoContract.Event.EditClosed)
+                id?.let { viewModelScope.launch { deleteTodo(it) } }
+            }
         }
     }
 
@@ -146,6 +195,17 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Event.OverflowMenuOpened -> state.copy(isOverflowMenuOpen = true)
             TodoContract.Event.OverflowMenuClosed -> state.copy(isOverflowMenuOpen = false)
+
+            is TodoContract.Event.ExpandToggled -> state.copy(
+                expandedIds = if (event.id in state.expandedIds) {
+                    state.expandedIds - event.id
+                } else {
+                    state.expandedIds + event.id
+                },
+            )
+
+            is TodoContract.Event.EditOpened -> state.copy(editTargetId = event.id)
+            TodoContract.Event.EditClosed -> state.copy(editTargetId = null)
         }
 }
 

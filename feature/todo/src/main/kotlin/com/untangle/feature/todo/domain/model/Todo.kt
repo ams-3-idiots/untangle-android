@@ -19,6 +19,9 @@ package com.untangle.feature.todo.domain.model
  *   + "n/m" counter (spec §3 row 3); null otherwise.
  * @param nextStep title of the first still-active subtask — drives the "↳ 다음:" row
  *   (REQ-TD-6, spec §3 row 4); null when there is no remaining active subtask.
+ * @param subtasks the actual child rows, id-ordered (§4-B follow-up) — the home card's inline
+ *   expand and the edit sheet's 하위 작업 list render these; empty when the parent has none.
+ *   Done children are included (struck-through), matching what [subtaskProgress] aggregates.
  */
 internal data class Todo(
     val id: Long = 0L,
@@ -30,4 +33,5 @@ internal data class Todo(
     val raw: String? = null,
     val subtaskProgress: SubtaskProgress? = null,
     val nextStep: String? = null,
+    val subtasks: List<Subtask> = emptyList(),
 )

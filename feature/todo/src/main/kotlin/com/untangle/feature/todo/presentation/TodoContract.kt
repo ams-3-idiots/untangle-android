@@ -2,6 +2,8 @@ package com.untangle.feature.todo.presentation
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
+import com.untangle.feature.todo.domain.model.Importance
+import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.model.TodoHome
 
@@ -27,6 +29,11 @@ internal interface TodoContract {
      * @param optionsTarget the active todo whose long-press options sheet is open, or `null`.
      *   Folding visibility + argument into one nullable field makes a "sheet closed but a target
      *   lingers" state unrepresentable.
+     * @param expandedIds ids of the active cards whose inline subtask list is expanded (§4-B
+     *   follow-up ② — chevron toggle). Presentation-only, never persisted.
+     * @param editTargetId id of the todo whose edit sheet (§4-B follow-up ③) is open, or `null`.
+     *   An **id**, not a [Todo] snapshot — the sheet resolves [editTarget] from the live sections
+     *   on every Room re-emission, so subtask adds/toggles refresh while the sheet stays open.
      */
     data class State(
         val active: List<Todo> = emptyList(),
@@ -39,10 +46,25 @@ internal interface TodoContract {
         val isAddSheetOpen: Boolean = false,
         val isOverflowMenuOpen: Boolean = false,
         val optionsTarget: Todo? = null,
+        val expandedIds: Set<Long> = emptySet(),
+        val editTargetId: Long? = null,
     ) : BaseContract.State {
 
         /** True when there is nothing at all to show (drives the empty-state copy). */
         val isEmpty: Boolean get() = active.isEmpty() && done.isEmpty() && archived.isEmpty()
+
+        /**
+         * The live todo behind the open edit sheet, resolved by [editTargetId] across all three
+         * sections (an edit-sheet check toggle may move it between 할 일↔완료 without closing the
+         * sheet). `null` when no sheet is open — or when the target vanished (deleted), which
+         * makes the sheet dismiss itself.
+         */
+        val editTarget: Todo?
+            get() = editTargetId?.let { id ->
+                active.firstOrNull { it.id == id }
+                    ?: done.firstOrNull { it.id == id }
+                    ?: archived.firstOrNull { it.id == id }
+            }
     }
 
     /** User/system inputs for the home screen. */
@@ -98,6 +120,43 @@ internal interface TodoContract {
 
         /** FAB tapped — open a fresh AI chat overlay (no context). */
         data object OpenChatFab : Intent
+
+        /** Card progress-row chevron tapped — expand/collapse the inline subtask list (§4-B ②). */
+        data class ToggleExpand(val id: Long) : Intent
+
+        /** Subtask check tapped (inline expand or edit sheet) — flips ACTIVE↔DONE (persisted). */
+        data class ToggleSubtask(val subtask: Subtask) : Intent
+
+        /** Options sheet "수정" — close the options sheet and open the edit sheet (§4-B ③). */
+        data object EditTarget : Intent
+
+        /** Dismiss the edit sheet (X / scrim) — edits are already persisted, nothing to save. */
+        data object CloseEdit : Intent
+
+        /**
+         * An edit-sheet field changed — persist immediately (즉시 반영, §4-B ③). Carries the
+         * sheet's full current draft (all four editable fields) so the partial update never
+         * regresses a sibling field.
+         */
+        data class UpdateDetails(
+            val id: Long,
+            val title: String,
+            val memo: String?,
+            val importance: Importance,
+            val estimatedMinutes: Int?,
+        ) : Intent
+
+        /** Edit sheet [+ 하위 작업 추가] submitted — inserts a subtask under the edit target. */
+        data class AddSubtask(val title: String) : Intent
+
+        /** Edit sheet [할 일 쪼개기] — AI not built yet (§5 SP), shows a "준비 중" snackbar. */
+        data object SplitTodo : Intent
+
+        /** Edit sheet ⋯ menu "보관" — archive the edit target and close the sheet. */
+        data object ArchiveFromEdit : Intent
+
+        /** Edit sheet ⋯ menu "삭제" — delete the edit target and close the sheet. */
+        data object DeleteFromEdit : Intent
     }
 
     /**
@@ -136,6 +195,15 @@ internal interface TodoContract {
 
         /** The header overflow menu closed (dismiss / auto-classify / settings). */
         data object OverflowMenuClosed : Event
+
+        /** A card's inline subtask list expand/collapse flipped (§4-B ②). */
+        data class ExpandToggled(val id: Long) : Event
+
+        /** The edit sheet opened for the todo with [id] (§4-B ③). */
+        data class EditOpened(val id: Long) : Event
+
+        /** The edit sheet closed (dismiss / archive / delete acted). */
+        data object EditClosed : Event
     }
 
     /** One-shot effects (navigation, snackbar) collected once by the Route. */

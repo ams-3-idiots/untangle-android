@@ -31,8 +31,18 @@ internal interface TodoRepository {
     /**
      * Manually add a todo (§2 — AI-free, no network, zero latency). Always inserted as
      * [TaskStatus.ACTIVE]; [importance] defaults to [Importance.MEDIUM] at the use-case layer.
+     * Pass a non-null [parentId] to insert a **subtask** of that parent (edit sheet's
+     * [+ 하위 작업 추가], §4-B follow-up) — top-level todos leave it `null`.
      */
-    suspend fun add(title: String, importance: Importance, estimatedMinutes: Int?)
+    suspend fun add(title: String, importance: Importance, estimatedMinutes: Int?, parentId: Long? = null)
+
+    /**
+     * Partially edit the user-editable detail fields (edit sheet, §4-B follow-up): title / memo /
+     * importance / estimatedMinutes only. Lifecycle `status`, the non-destructive AI `raw` and
+     * `parentId` are preserved — this is deliberately NOT an upsert (whole-row replace would
+     * clobber fields the domain model doesn't carry).
+     */
+    suspend fun updateDetails(id: Long, title: String, memo: String?, importance: Importance, estimatedMinutes: Int?)
 
     /** Move a single todo to a new lifecycle [status] (check-toggle / archive / restore). */
     suspend fun setStatus(id: Long, status: TaskStatus)

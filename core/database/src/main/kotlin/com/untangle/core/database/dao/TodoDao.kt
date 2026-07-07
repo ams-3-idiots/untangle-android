@@ -16,9 +16,10 @@ import kotlinx.coroutines.flow.Flow
  * ([observeActive]/[observeDone]/[observeArchived], each **parents only**, i.e.
  * `parentId IS NULL`) plus one aggregate stream ([observeSubtaskProgress]) that the
  * feature's Repository joins by `parentId` to render each card's progress and the
- * "↳ 다음" row. Splitting into separate Flows (rather than one @Relation graph) keeps
- * each query trivial to `combine` in the Repository and avoids loading child rows the
- * home screen never displays.
+ * "↳ 다음" row. Actual child **rows** (for the home card's inline expand and the edit
+ * sheet's subtask list) come from [observeSubtasks] — the section streams stay
+ * parents-only. Splitting into separate Flows (rather than one @Relation graph) keeps
+ * each query trivial to `combine` in the Repository.
  *
  * Importance is stored as the enum `name` ("HIGH"|"MEDIUM"|"LOW"), whose lexicographic
  * order is NOT importance order, so [observeActive] sorts via an explicit `CASE`
@@ -89,8 +90,65 @@ interface TodoDao {
     )
     fun observeSubtaskProgress(): Flow<List<SubtaskProgress>>
 
+    /**
+     * Every subtask **row** (`parentId IS NOT NULL`) across all parents, ordered by
+     * `(parentId, id)` so the Repository can `groupBy { it.parentId }` into id-ordered
+     * lists and attach them to each parent's home item (the card's inline expand). No
+     * status filter — the returned set matches what [observeSubtaskProgress] aggregates,
+     * so the expanded list and the "n/m" progress stay consistent (done children render
+     * struck-through, they are not dropped). This is the stream consumer (a) — the home
+     * join across **all** parents — which a parameterized query cannot serve cleanly.
+     */
+    @Query(
+        """
+        SELECT * FROM todos
+        WHERE parentId IS NOT NULL
+        ORDER BY parentId, id
+        """,
+    )
+    fun observeSubtasks(): Flow<List<TodoEntity>>
+
+    /**
+     * The subtask rows of a single [parentId], id-ordered (§5: array order = run order).
+     * Consumer (b) — the edit sheet's focused, decoupled stream so add-subtask / check
+     * toggles reflect responsively without depending on the whole-app home re-emission.
+     * Overload of [observeSubtasks]; Room dispatches on signature.
+     */
+    @Query(
+        """
+        SELECT * FROM todos
+        WHERE parentId = :parentId
+        ORDER BY id
+        """,
+    )
+    fun observeSubtasks(parentId: Long): Flow<List<TodoEntity>>
+
     @Upsert
     suspend fun upsert(todo: TodoEntity): Long
+
+    /**
+     * Partial update of the user-editable detail fields for the edit sheet
+     * (title / memo / importance / estimatedMinutes). Deliberately does NOT touch
+     * [TodoEntity.status], [TodoEntity.raw] or [TodoEntity.parentId], so lifecycle
+     * state and the non-destructive AI original survive an edit even when the feature's
+     * domain model doesn't carry them — avoiding the whole-row-replace footgun of
+     * `@Upsert` fed by a lossy domain→Entity mapping. `importance` is the enum `name`
+     * String ("HIGH"|"MEDIUM"|"LOW"), same convention as the rest of this DAO.
+     */
+    @Query(
+        """
+        UPDATE todos
+        SET title = :title, memo = :memo, importance = :importance, estimatedMinutes = :estimatedMinutes
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateDetails(
+        id: Long,
+        title: String,
+        memo: String?,
+        importance: String,
+        estimatedMinutes: Int?,
+    )
 
     /** Change a single row's lifecycle status ("ACTIVE"|"DONE"|"ARCHIVED"). */
     @Query("UPDATE todos SET status = :status WHERE id = :id")
