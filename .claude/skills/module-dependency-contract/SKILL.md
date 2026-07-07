@@ -155,9 +155,12 @@ feature/<name>/
 - **`data/di/`**: `ServiceModule`(공유 `Retrofit`→피처 service `@Provides`) + `RepositoryModule`(`@Binds`). `di/`는 `data/remote/`·`data/repository/`의 형제(`data/`의 직계 자식). debug 전용 `MockFixture` @Module도 debug 소스셋으로 여기(TEA-256).
 - **local datasource는 `data/remote/`가 아니다** — `core:database` DAO가 local datasource이며 `data/repository/` 구현에 직접 주입된다(core 소유).
 
-### 4-C. 화면 전용 컴포저블은 Screen 파일 내부에 private [TEA-246]
-- 한 화면에서만 쓰는(비공유) 컴포저블은 별도 파일로 빼지 않고 그 `XxxScreen.kt` 안에서 `XxxScreen` 아래에 `private @Composable`로 선언한다.
+### 4-C. 화면 전용 컴포저블은 `presentation/component/` 서브패키지에 `internal` sibling 파일 [TEA-246 · #75]
+- 한 화면에서만 쓰는(비공유) 컴포저블은 그 화면의 `presentation/component/` 서브패키지에 **논리 그룹별 sibling 파일**(예: `TodoCard.kt`·`HomeSections.kt`·`TodoSheets.kt`·`AttributePicker.kt`)로 두고 전부 **`internal`**로 선언한다(진입점 Route만 `public`). `XxxScreen.kt`에는 화면 조립(진입 composable)만 남긴다.
+- 파일이 작을 땐 `XxxScreen.kt` 내부에 두어도 되지만, **파일이 커지면 분리**한다(#75 계기: `TodoScreen.kt` 1184줄 → Screen 151줄 + component 4파일). 별도 모듈이 아니라 같은 피처 내부 패키지다(모듈 경계·매트릭스 불변).
+- **경계 불변:** 이 컴포저블들은 presentation 계층이라 **피처 domain 타입(예: `Todo`·`Subtask`) 참조는 정상**(presentation→domain 단방향)이되, **Entity/DTO 누설은 금지**한다(ACL은 `data/`에 갇힌다, §4-D). 새 `public` 심볼 0 — Route만 `public`.
 - **여러 화면/피처가 공유하는 컴포넌트만** `core:designsystem`(무상태 디자인 요소)·`core:ui`(공유 stateful 컴포넌트)로 승격한다.
+- 근거(#75): 단일 Screen 파일이 1000줄+로 비대해지면 탐색·리뷰가 어렵다 — 논리 그룹 sibling 파일이 가시성(전부 `internal`)과 vertical slice 경계를 유지하면서 가독성을 회복한다.
 
 ## 5. 위반 탐지 방법 (QA용)
 

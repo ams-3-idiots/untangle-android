@@ -7,7 +7,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 
 새 Composable 하나를 만들기 전에 이 규약을 통과시켜라. 골든 예제: 아톰은 `core/designsystem/src/main/kotlin/com/untangle/core/designsystem/component/`의 범용 프리미티브 10종, 화면 컴포저블은 `feature/todo/.../presentation/TodoScreen.kt`.
 
-**아토믹 원칙(TEA-293 재구조화)**: designsystem에는 화면에서 역산된 특화물이 아니라 **정말 기본(atomic) 컴포넌트만** 둔다. 특화 조합물(채팅 입력바·우선순위 배지 등)은 소비 화면의 Screen 파일 내부 `private`로 조합한다(예: ChatScreen의 `ChatInputBar` = TextField+IconButton, TodoScreen의 `PriorityBadge` = Badge+`colors.priority(level)`).
+**아토믹 원칙(TEA-293 재구조화)**: designsystem에는 화면에서 역산된 특화물이 아니라 **정말 기본(atomic) 컴포넌트만** 둔다. 특화 조합물(채팅 입력바·우선순위 배지 등)은 소비 화면의 `presentation/component/` 서브패키지에 `internal`로(작으면 Screen 파일 내부) 조합한다(예: ChatScreen의 `ChatInputBar` = TextField+IconButton, TodoScreen의 `PriorityBadge` = Badge+`colors.priority(level)`).
 
 ## 1. 배치 결정 (먼저 답하라: 누가 쓰는가?)
 
@@ -15,7 +15,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 |---|---|---|
 | 여러 피처가 쓰는 **stateless 디자인 아톰** | `core/designsystem/component/` (도메인·상태를 모름) | core-foundation-engineer |
 | 여러 피처가 쓰는 **stateful/도메인 인지 컴포넌트** | `core:ui` (현재 2종: `UntangleInputBar`·`UntangleCheckRow` @ `core/ui/.../component/`, TEA-326) | core-foundation-engineer |
-| **한 화면 전용** | 그 피처 `presentation/`의 **Screen 파일 내부에 `private`** — 별도 파일 금지(계약 §4-C, [TEA-246]). 파일 분리는 같은 피처의 여러 화면이 재사용할 때만 | feature-engineer |
+| **한 화면 전용** | 그 피처 `presentation/component/` 서브패키지의 **`internal` sibling 파일**(작으면 Screen 파일 내부) — 파일이 커지면 논리 그룹으로 분리(계약 §4-C, [TEA-246 · #75]). 별도 모듈 아님·Route만 public | feature-engineer |
 
 - 정본 규칙(module-dependency-contract §3): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 designsystem/core:ui로 올린다.
 - designsystem은 **도메인 타입 import 금지**(의존 0). 도메인 결합이 필요하면 `PriorityLevel`(중요도 3단계 High/Medium/Low, TEA-295)처럼 디자인 토큰 enum으로 분리하고 피처가 `PriorityLevel.entries[importance.ordinal]`로 브리지한다(UntangleColors.kt 주석 참조).
@@ -78,5 +78,5 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 - 색을 "임시로" 하드코딩 — 임시는 없다. 토큰이 없으면 design-token-sync가 선행이다.
 - designsystem 아톰에 `feature.*`/도메인 import — 즉시 위반. 토큰 enum으로 분리하라(§1).
 - Material ripple 복원(`clickable` 기본 indication) — Untangle 모션은 press-shrink다. `pressScaleClickable`을 써라.
-- 한 화면 전용 컴포저블을 별도 파일/모듈로 분리 — Screen 파일 내부 `private`가 기본(계약 §4-C).
+- 한 화면 전용 컴포저블을 `core`로 승격하거나 별도 **모듈**로 분리 — 같은 피처 `presentation/component/`의 `internal` sibling 파일이 기본(계약 §4-C). `public` 노출 금지(Route만 public).
 - 기존 아톰 시그니처 변경(파라미터 순서/기본값) — 전 피처가 소비하므로 호환성 유지, 변경 필요 시 사용자 확인.
