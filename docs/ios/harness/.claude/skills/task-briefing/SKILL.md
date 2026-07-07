@@ -67,7 +67,9 @@ substantive 작업은 코드를 만지기 전에 **무엇을 남길지**를 먼�
 | (코드) 예: NoteRemoteSource | feature/Todo/…/Data | App scheme `tuist build` green |
 | (문서) CLAUDE.md 변경 이력 행 | CLAUDE.md | 행 추가 diff |
 | (문서) 계약/포팅 가이드 갱신 | module-dependency-contract / docs/ios/iOS-Porting-Guide.md | 해당 § diff |
+| (문서) Android `docs/ios/harness/` 스냅샷 동기화 (Android발 미러 issue 실행 작업 시) | Android 저장소 docs/ios/harness/ | 동기화 PR |
 | (프로세스) GitHub 이슈·브랜치·PR | #xx | PR 생성·이슈 연결 |
+| (프로세스) Android 미러 issue (역반영 대상 시) | Android 저장소 issue | iOS PR 링크·산출물 계약 번안·번안 포인트·선행 조건 담아 생성 |
 | (검증 증거) 빌드·화면·로그 | — | build-check green / verify-screen 스크린샷 |
 
 **완료 기준** — 체크 가능한 항목만.
@@ -76,8 +78,11 @@ substantive 작업은 코드를 만지기 전에 **무엇을 남길지**를 먼�
 - [ ] PR 생성·이슈 연결
   (금지: "잘 동작한다", "품질이 좋다" 류 — 체크 불가한 서술)
 
-**Android parity** — 이 변경의 출처(Android 정본 미러 vs iOS 고유) 판정 + Android 역반영 필요 여부 + 근거.
-  (Android가 아키텍처 정본이다 — CLAUDE.md/`iOS-Porting-Guide.md` parity 규칙 기준. iOS 고유 구조 변경이면 Android 저장소·정본 가이드에 역반영이 필요한지 판정하고, 스킵이면 근거를 변경 이력에 남길 것.)
+**Android parity** — 판정 3분기(Android가 아키텍처 정본 — CLAUDE.md/`iOS-Porting-Guide.md` parity 규칙 기준):
+  - **비대상** — 구조 변경 아님(변경 이력 행 미추가 수준).
+  - **스킵** — 순수 iOS 구현 디테일(Android 무관). 근거를 변경 이력에 남길 것(미러 issue 미생성).
+  - **대상** — iOS 고유 구조 변경(역반영). 산출물 계약 **프로세스** 범주에 "Android 미러 issue 생성"(iOS 완료 시점, 동반 실행 아님) 행을 추가한다.
+  (Android발 미러 issue를 실행하는 작업이면: 그 issue의 산출물 계약이 브리프의 기반이 되고, Android 저장소 `docs/ios/harness/` 스냅샷 동기화가 산출물에 포함된다 — iOS 최종본 확정 후.)
 
 **스코프 제외** — 이번에 하지 않는 것.
 
@@ -88,7 +93,7 @@ substantive 작업은 코드를 만지기 전에 **무엇을 남길지**를 먼�
 
 1. **코드** — 수정/신규 모듈·파일.
 2. **문서** — CLAUDE.md 변경 이력, `module-dependency-contract`, `docs/ios/iOS-Porting-Guide.md` 등 갱신 대상.
-3. **프로세스** — GitHub 이슈(브리프 본문=단일 저장처) · 전용 브랜치 · PR(Issue→PR 워크플로우; 머지는 사용자 승인 후).
+3. **프로세스** — GitHub 이슈(브리프 본문=단일 저장처) · 전용 브랜치 · PR(Issue→PR 워크플로우; 머지는 사용자 승인 후) · Android parity 대상(역반영)이면 iOS 완료 시 **Android 미러 issue**(iOS PR 링크 · 산출물 계약 번안 · 번안 포인트 · 선행 조건 포함; 실행은 별도 작업).
 4. **검증 증거** — `build-check` 빌드 green · `verify-screen` 스크린샷 · `simctl`/OSLog 로그 등.
 
 **완료 기준**은 체크 가능(checkable)해야 하고, 산출물이 여러 범주에 걸치면 망라적(exhaustive)이어야 한다 — 이것이 premature completion("다 된 것 같다")을 막는 장치다.
@@ -111,7 +116,7 @@ substantive 작업은 코드를 만지기 전에 **무엇을 남길지**를 먼�
 
 - **완료 기준은 "모든 행이 전부 ✅"가 아니라 "모든 행이 설명됨"이다.** 누락(❌)을 숨기지 말고 사유와 함께 명시하라(예: "❌ verify-screen — 시뮬레이터 부재로 후속 처리, 사유 issue 기록").
 - 망라적 대조가 premature completion을 막는다 — 한 행이라도 언급 없이 넘어가면 그 행이 조용히 유실된다.
-- Android parity 행이 "iOS 고유 → Android 역반영 수행"이면 역반영(Android 저장소·정본 가이드)의 완료를, "미러(정본 추종)"이거나 "역반영 스킵"이면 근거가 CLAUDE.md 변경 이력에 남았는지를 대조에 포함한다.
+- Android parity 행이 "대상"이면 Android 미러 issue가 생성되어 URL이 존재하는지를(실행 완료가 아니라 issue 생성이 종료 기준), "스킵"이면 근거가 CLAUDE.md 변경 이력에 남았는지를 대조에 포함한다. Android발 미러 issue 실행 작업이면 `docs/ios/harness/` 스냅샷 동기화 행도 대조한다.
 
 ## 9. 경계 — 이 스킬이 하지 않는 것
 
