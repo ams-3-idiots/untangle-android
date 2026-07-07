@@ -98,6 +98,7 @@ Android 피처 내부 패키지 컨벤션이 flat `presentation/domain/data`(+`d
 |---|---|---|
 | `<Name>Route.kt` (root package) | `<Name>View` + `@Reducer <Name>Feature` (root) | 유일 public 진입점 |
 | `presentation/` (Contract/Screen/ViewModel) | `Presentation/` (State/Action/Reducer/View) | **UNCHANGED** — MVI→TCA |
+| `presentation/component/` (화면 전용 컴포저블 `internal` sibling 파일 — 파일 커지면 분리, #75) | `Presentation/Component/` (화면 전용 SwiftUI subview — `View`가 커지면 분리, `internal`/파일-스코프) | 화면 조립 View만 진입점에 남기고 하위 뷰는 sibling 파일로. transcript 모델/State/Reducer는 컴포넌트 아님(별도 유지) |
 | `domain/model/` | `Domain/Model/` | 도메인 값 타입 + 피처 에러 타입(`struct`/`enum`, `Sendable`, `Equatable`; `Codable` 금지) |
 | `domain/usecase/` | `Domain/UseCase/` | thin UseCase(`struct`). TCA는 Reducer가 Repository `@Dependency`를 직접 호출하는 것도 관용 — 값 없으면 생략 |
 | `domain/repository/` (인터페이스) | `Domain/Repository/` | Repository **계약**: protocol 또는 `@DependencyClient` struct-of-closures |
