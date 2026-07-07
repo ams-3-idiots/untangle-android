@@ -116,6 +116,47 @@ internal interface ChatContract {
     }
 
     /**
+     * Reducer events — the "already happened" facts [ChatViewModel.reduce] turns into the next
+     * [State]. Every state transition of the chat mock is declared here and applied only through
+     * `dispatch`; nothing else mutates `uiState`. Names are past-tense facts, not commands.
+     */
+    sealed interface Event : BaseContract.ReducerEvent {
+
+        /** A mode chip was selected (or reset to [ChatMode.None]) — restarts that mode's flow. */
+        data class ModeSelected(val mode: ChatMode) : Event
+
+        /** The sheet was entered with a context itemId → Split with the target mounted (§5 (b)). */
+        data class ContextEntered(val itemId: String) : Event
+
+        /** An input-bar turn (dump/sentence/situation) was submitted for BD/AD/CV (§4·§6·§7). */
+        data class TurnSubmitted(val text: String) : Event
+
+        /** A Split target task was chosen from the picker (§5 (a)). */
+        data class SplitTargetPicked(val title: String) : Event
+
+        /** The Split clarify question was answered ([answer]) or skipped (null) — §5 skippable. */
+        data class QuestionAnswered(val answer: String?) : Event
+
+        /** A confirmation card's check was toggled (§0.4 확정 UI). */
+        data class CardToggled(val id: String) : Event
+
+        /** A confirmation card was 제외'd → removed from the list → 보관함 concept (§0.4-2). */
+        data class CardExcluded(val id: String) : Event
+
+        /** WhatNow asked for "다른 제안" once — the first pick is excluded (§7). */
+        data object AnotherPickRequested : Event
+
+        /** The header reset returned to the idle mode-chip picker. */
+        data object FlowReset : Event
+
+        /** The typing indicator was shown (transient, before the result reveal). */
+        data object ThinkingStarted : Event
+
+        /** The scripted result (confirmation cards / WhatNow pick) was revealed. */
+        data object ResultRevealed : Event
+    }
+
+    /**
      * One-shot effects collected once by [com.untangle.feature.chat.ChatSheet]. Chat is a
      * navigation leaf — it carries **no** NavKey and never references another feature; its
      * only outward effect is asking the host to dismiss the sheet.

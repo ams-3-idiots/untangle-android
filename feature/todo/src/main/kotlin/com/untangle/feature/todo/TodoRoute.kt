@@ -1,16 +1,8 @@
 package com.untangle.feature.todo
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
@@ -28,47 +20,48 @@ import com.untangle.core.navigation.TodoRoute as TodoNavKey
  * through [onNavigate]; this feature owns no back stack and never references another
  * feature.
  *
- * [TEA-256] 예시/데모: a minimal [SnackbarHost] overlays the stateless screen to consume
- * the one-shot [TodoContract.SideEffect.ShowMessage] (remote-sync failure notice) —
- * [TodoScreen] itself stays stateless and Scaffold-free.
+ * User-facing messages (e.g. the [TEA-256] remote-sync failure notice) are hoisted through
+ * [onShowSnackbar] — the app owns the single [androidx.compose.material3.SnackbarHostState]
+ * on its Scaffold (NIA shape); this feature only maps the one-shot
+ * [TodoContract.SideEffect.ShowMessage] onto the callback and stays Scaffold-free.
+ *
+ * @param onShowSnackbar suspending host callback `(message, actionLabel?) -> actionPerformed`;
+ * returns `true` when the optional action was tapped (unused here — passed `null` action).
  */
 @Composable
 fun TodoRoute(
     onNavigate: (NavKey) -> Unit,
+    onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
                 is TodoContract.SideEffect.ShowMessage ->
-                    snackbarHostState.showSnackbar(effect.message)
+                    onShowSnackbar(effect.message, null)
             }
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        TodoScreen(
-            state = state,
-            onIntent = viewModel::handleIntent,
-        )
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding(),
-        )
-    }
+    TodoScreen(
+        state = state,
+        onIntent = viewModel::handleIntent,
+    )
 }
 
 /**
- * Registers the todo destination in the app's Nav3 entry provider.
+ * Registers the todo destination in the app's Nav3 entry provider. The app threads its
+ * shared snackbar host through [onShowSnackbar] so this back-stack destination can surface
+ * messages on the app-level Scaffold host.
  */
-fun EntryProviderScope<NavKey>.todoEntry(onNavigate: (NavKey) -> Unit) {
+fun EntryProviderScope<NavKey>.todoEntry(
+    onNavigate: (NavKey) -> Unit,
+    onShowSnackbar: suspend (String, String?) -> Boolean,
+) {
     entry<TodoNavKey> {
-        TodoRoute(onNavigate = onNavigate)
+        TodoRoute(onNavigate = onNavigate, onShowSnackbar = onShowSnackbar)
     }
 }
