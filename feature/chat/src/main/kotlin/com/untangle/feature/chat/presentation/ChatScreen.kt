@@ -49,6 +49,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,12 +98,26 @@ internal fun ChatScreen(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    val focusManager = LocalFocusManager.current
 
     // Keep the latest message (typing indicator / result) in view as the flow advances.
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
             listState.animateScrollToItem(state.messages.lastIndex)
         }
+    }
+
+    // Split's option rows (target picker / clarify answers) ask the user to pick, not type —
+    // drop the keyboard each time a set appears so the three rows aren't hidden behind the
+    // IME. Keyed per panel so target→answer counts as a fresh appearance and re-dismisses.
+    val optionPanel: String? = when {
+        state.mode != ChatMode.Split -> null
+        state.splitTarget == null -> "target"
+        !state.questionResolved -> "answer"
+        else -> null
+    }
+    LaunchedEffect(optionPanel) {
+        if (optionPanel != null) focusManager.clearFocus()
     }
 
     Column(
