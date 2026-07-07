@@ -33,8 +33,11 @@ internal interface TodoRepository {
      * [TaskStatus.ACTIVE]; [importance] defaults to [Importance.MEDIUM] at the use-case layer.
      * Pass a non-null [parentId] to insert a **subtask** of that parent (edit sheet's
      * [+ 하위 작업 추가], §4-B follow-up) — top-level todos leave it `null`.
+     *
+     * Returns the new row id (Room `@Upsert` rowid) so the add sheet's [⋯] handoff can jump
+     * straight to the edit sheet for the just-inserted todo (§4-C ③). Subtask inserts ignore it.
      */
-    suspend fun add(title: String, importance: Importance, estimatedMinutes: Int?, parentId: Long? = null)
+    suspend fun add(title: String, importance: Importance, estimatedMinutes: Int?, parentId: Long? = null): Long
 
     /**
      * Partially edit the user-editable detail fields (edit sheet, §4-B follow-up): title / memo /

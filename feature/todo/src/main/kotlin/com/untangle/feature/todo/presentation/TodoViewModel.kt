@@ -105,7 +105,18 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.SubmitNewTodo -> {
                 dispatch(TodoContract.Event.AddSheetClosed)
-                viewModelScope.launch { addTodo(intent.title, intent.estimatedMinutes) }
+                viewModelScope.launch { addTodo(intent.title, intent.importance, intent.estimatedMinutes) }
+            }
+
+            is TodoContract.Intent.AddThenEdit -> {
+                // §4-C ③: close the add sheet, insert the draft, then open the *new* todo's edit
+                // sheet by its returned row id. editTargetId resolves live against the sections —
+                // the sheet renders once the Room Flow re-emits with the inserted row (a few ms).
+                dispatch(TodoContract.Event.AddSheetClosed)
+                viewModelScope.launch {
+                    val newId = addTodo(intent.title, intent.importance, intent.estimatedMinutes)
+                    dispatch(TodoContract.Event.EditOpened(newId))
+                }
             }
 
             TodoContract.Intent.OpenOverflowMenu ->

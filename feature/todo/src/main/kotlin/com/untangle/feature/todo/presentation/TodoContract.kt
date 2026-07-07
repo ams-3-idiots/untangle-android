@@ -103,8 +103,26 @@ internal interface TodoContract {
         /** Dismiss the manual-add sheet. */
         data object CloseAddSheet : Intent
 
-        /** Submit the manual-add sheet — inserts immediately (§2, AI-free) and closes the sheet. */
-        data class SubmitNewTodo(val title: String, val estimatedMinutes: Int?) : Intent
+        /**
+         * Submit the manual-add sheet (send button / IME) — inserts immediately (§2, AI-free)
+         * with the sheet's picked [importance]/[estimatedMinutes] and closes the sheet (§4-C ③).
+         */
+        data class SubmitNewTodo(
+            val title: String,
+            val importance: Importance,
+            val estimatedMinutes: Int?,
+        ) : Intent
+
+        /**
+         * Manual-add sheet [⋯] — insert the draft immediately (with picked [importance]/
+         * [estimatedMinutes]) and hand off to that new todo's edit sheet (§4-C ③). A blank draft
+         * is ignored (the screen only sends this when the title is non-blank).
+         */
+        data class AddThenEdit(
+            val title: String,
+            val importance: Importance,
+            val estimatedMinutes: Int?,
+        ) : Intent
 
         /** Open the header overflow (⋯) menu. */
         data object OpenOverflowMenu : Intent

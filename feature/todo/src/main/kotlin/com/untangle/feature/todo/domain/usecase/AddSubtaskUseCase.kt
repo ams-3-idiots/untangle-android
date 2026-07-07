@@ -17,11 +17,12 @@ import javax.inject.Inject
 internal class AddSubtaskUseCase @Inject constructor(
     private val repository: TodoRepository,
 ) {
-    suspend operator fun invoke(parentId: Long, title: String) =
+    suspend operator fun invoke(parentId: Long, title: String) {
         repository.add(
             title = title.trim(),
             importance = Importance.MEDIUM,
             estimatedMinutes = null,
             parentId = parentId,
         )
+    }
 }

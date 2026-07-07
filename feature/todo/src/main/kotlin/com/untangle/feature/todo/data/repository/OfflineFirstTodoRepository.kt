@@ -72,7 +72,7 @@ internal class OfflineFirstTodoRepository @Inject constructor(
         )
     }
 
-    override suspend fun add(title: String, importance: Importance, estimatedMinutes: Int?, parentId: Long?) {
+    override suspend fun add(title: String, importance: Importance, estimatedMinutes: Int?, parentId: Long?): Long =
         dao.upsert(
             TodoEntity(
                 title = title,
@@ -82,7 +82,6 @@ internal class OfflineFirstTodoRepository @Inject constructor(
                 parentId = parentId,
             ),
         )
-    }
 
     override suspend fun updateDetails(
         id: Long,
