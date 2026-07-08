@@ -20,11 +20,11 @@ internal interface TodoContract {
      *
      * @param active active parents, already importance high→low (the "할 일" section).
      * @param done completed parents (the collapsed "완료" section).
-     * @param archived archived parents (the collapsed "보관함" section).
+     * @param archived archived parents (the collapsed "나중에" section).
      * @param isLoading true until the first Room emission arrives.
      * @param activeExpanded whether the "할 일" section is expanded (default open).
      * @param doneExpanded whether the "완료" section is expanded (default collapsed).
-     * @param archivedExpanded whether the "보관함" section is expanded (default collapsed).
+     * @param archivedExpanded whether the "나중에" section is expanded (default collapsed).
      * @param isAddSheetOpen whether the manual-add ("할 일 입력") sheet is shown.
      * @param isOverflowMenuOpen whether the header overflow (⋯) menu is shown.
      * @param optionsTarget the active todo whose long-press options sheet is open, or `null`.
@@ -100,7 +100,7 @@ internal interface TodoContract {
         /** Collapse/expand the "완료" section. */
         data object ToggleDoneSection : Intent
 
-        /** Collapse/expand the "보관함" section. */
+        /** Collapse/expand the "나중에" section. */
         data object ToggleArchivedSection : Intent
 
         /** Open the manual-add ("할 일 입력") sheet (header + or section +). */
@@ -211,7 +211,7 @@ internal interface TodoContract {
         /** The "완료" section expand/collapse flipped. */
         data object DoneSectionToggled : Event
 
-        /** The "보관함" section expand/collapse flipped. */
+        /** The "나중에" section expand/collapse flipped. */
         data object ArchivedSectionToggled : Event
 
         /** The manual-add ("할 일 입력") sheet opened. */

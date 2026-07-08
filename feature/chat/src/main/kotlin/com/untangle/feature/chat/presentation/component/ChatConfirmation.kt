@@ -67,7 +67,7 @@ internal fun ConfirmationList(
 
 /**
  * One AI suggestion card: round check toggle + title + "N단계 · 예상 M분" meta, with 수정
- * (inline cosmetic rename — mock, §0.4 수정은 mock 수준) and 제외 (removes the card → 보관함
+ * (inline cosmetic rename — mock, §0.4 수정은 mock 수준) and 제외 (removes the card → 나중에
  * concept, distinct from unchecking — §0.4-2) actions. Title/estimate only (§0.5, no date).
  */
 @Composable
@@ -143,7 +143,7 @@ internal fun ConfirmationCard(
 
 /**
  * The pinned 담기 CTA footer (§0.4 확정 원칙). Full-width primary button with the checked
- * count + a caption clarifying the 담기 / 보관함 semantics (replaces the wireframe's
+ * count + a caption clarifying the 담기 / 나중에 semantics (replaces the wireframe's
  * "자동 추가" caption, which contradicts the 확정 원칙).
  */
 @Composable
@@ -176,7 +176,7 @@ internal fun CommitBar(count: Int, onCommit: () -> Unit) {
             enabled = count > 0,
         )
         Text(
-            text = "체크한 항목이 리스트에 담겨요 · 제외한 항목은 보관함에 보관돼요 (유실 없음)",
+            text = "체크한 항목이 리스트에 담겨요 · 제외한 항목은 나중에로 가요 (유실 없음)",
             style = UntangleTheme.typography.caption2,
             color = colors.inkSoft,
             textAlign = TextAlign.Center,
