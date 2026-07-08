@@ -32,8 +32,9 @@ import javax.inject.Inject
  * [TEA-256] 예시/데모 — 제품 동작·서버 계약 미확정: init also kicks off exactly one remote → Room
  * sync ([RefreshTodosUseCase]). The `init` block is the dedup guard — it runs once per ViewModel
  * instance, so recompositions and configuration changes never re-trigger the refresh. Success is
- * silent (the Room Flow re-emits the merged todos); failure surfaces once as a
- * [TodoContract.SideEffect.ShowMessage] snackbar while the cached todos stay on screen.
+ * silent (the Room Flow re-emits the merged todos); failure routing is offline-aware [#83] — see
+ * [runSync]: offline is a warm-only snackbar (the offline-first home stays usable), while
+ * server/auth/unknown fall back to the cold error view only when there is nothing cached to show.
  */
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
@@ -58,27 +59,40 @@ internal class TodoViewModel @Inject constructor(
     }
 
     /**
-     * Runs one remote → Room sync [TEA-256] and folds the outcome into state [#77].
+     * Runs one remote → Room sync [TEA-256] and folds the outcome into state [#77, #83].
      *
      * The result is a [SyncError] value (never a transport exception — the repository already
-     * translated it). On failure it is **always** stored in `state.syncError` (via [dispatch]) so
-     * the cold error/offline view can appear when there is nothing else to show. The transient
-     * snackbar is a **separate**, warm-only signal: it fires only when cached todos are already on
-     * screen (`!currentState.isEmpty`), so the cold view is never doubled by a snackbar. The
-     * `isEmpty` read happens after [dispatch] returns — dispatch mutates `uiState` synchronously, so
-     * this reads the just-reduced snapshot (no interleaving with the Room Flow's own dispatch).
-     * On success it clears any lingering `syncError`.
+     * translated it). Routing depends on the kind of failure (iOS PR #36 back-feed, #83):
+     *
+     * - **[SyncError.OFFLINE]** never blocks the offline-first home. The local Room cache keeps the
+     *   list / empty state fully valid with no network, so offline is surfaced **only** as a warm
+     *   snackbar (when cached todos are already on screen) and **never** stored in `state.syncError`
+     *   — so it can never drive the cold error view. On an empty offline start it is silent (the
+     *   empty state stands alone); the snackbar is meant for a later network action, not a cold boot.
+     * - **server / auth / unknown** keep the original warm-gated split: stored in `state.syncError`
+     *   → cold error view when there is nothing cached to show ([TodoContract.State.isEmpty]);
+     *   otherwise a transient warm snackbar over the retained list (never both).
+     *
+     * The `isEmpty` read happens after any [dispatch] returns — dispatch mutates `uiState`
+     * synchronously, so this reads the just-reduced snapshot. On success it clears any lingering
+     * `syncError`.
      */
     private fun runSync() {
         viewModelScope.launch {
             when (val error = refreshTodos()) {
                 null -> dispatch(TodoContract.Event.SyncSucceeded)
-                else -> {
-                    dispatch(TodoContract.Event.SyncFailed(error))
+
+                SyncError.OFFLINE ->
                     if (!currentState.isEmpty) {
                         setSideEffect(TodoContract.SideEffect.ShowMessage(error.toUserMessage()))
                     }
-                }
+
+                else ->
+                    if (currentState.isEmpty) {
+                        dispatch(TodoContract.Event.SyncFailed(error))
+                    } else {
+                        setSideEffect(TodoContract.SideEffect.ShowMessage(error.toUserMessage()))
+                    }
             }
         }
     }
