@@ -139,6 +139,11 @@ internal fun LazyListScope.homeSections(
                 todo = todo,
                 onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
                 onLongPress = { onIntent(TodoContract.Intent.LongPress(todo)) },
+                // #80 (iOS PR #34 back-feed): a single tap on an active card opens the same
+                // {수정·보관·삭제} options sheet as a long-press — both gestures reuse the
+                // LongPress intent. The inner check-circle / progress-row clickables consume their
+                // own taps first, so this only fires on the card body. Long-press stays wired.
+                onCardClick = { onIntent(TodoContract.Intent.LongPress(todo)) },
                 expanded = todo.id in state.expandedIds,
                 onToggleExpand = { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) },
                 onToggleSubtask = { subtask -> onIntent(TodoContract.Intent.ToggleSubtask(subtask)) },
