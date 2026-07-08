@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.presentation.component
+package com.untangle.core.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -25,10 +25,21 @@ import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.designsystem.theme.defaultBadgeLabel
-import com.untangle.feature.todo.domain.model.Importance
+
+/*
+ * Shared attribute picker chips + dropdown (core:ui, TEA-326 승격 [#84]).
+ *
+ * 전부 **도메인-free**: 값은 `PriorityLevel`(designsystem 토큰 enum) / `Int?`(분) / 임의 제네릭 `T`만
+ * 다루고 어떤 feature 도메인 타입도 참조하지 않는다. 각 피처는 자기 도메인(예: Importance)↔`PriorityLevel`
+ * 매핑을 **호출부에서** 수행한 뒤 이 칩들에 넘긴다.
+ *
+ * 소비자: core:ui `UntangleDetailSheet`(chip row) + feature add/edit 시트(피처가 직접 조합).
+ * 이전 원본: feature:todo `presentation/component/AttributePicker.kt`의 `ImportancePickerChip`/
+ * `EstimatePickerChip`/`AttributeDropdownMenu`/`PickerOption` — 이 파일이 도메인-free 정본.
+ */
 
 /** One [사진4]-dropdown option: a value, its label, a leading glyph, and an optional glyph tint. */
-internal class PickerOption<T>(
+class PickerOption<T>(
     val value: T,
     val label: String,
     val icon: ImageVector,
@@ -36,12 +47,12 @@ internal class PickerOption<T>(
 )
 
 /**
- * The [사진4]-style attribute dropdown (§4-C ②③ — shared by the edit + add sheets): a white,
- * rounded [DropdownMenu] whose rows are `icon + label + a trailing ✓ when current`. Anchored by
- * the [Box] the caller wraps around its picker chip.
+ * The [사진4]-style attribute dropdown (shared by the detail sheet + feature add/edit sheets): a
+ * white, rounded [DropdownMenu] whose rows are `icon + label + a trailing ✓ when current`. Anchored
+ * by the [Box] the caller wraps around its picker chip. Generic + domain-free — any option type [T].
  */
 @Composable
-internal fun <T> AttributeDropdownMenu(
+fun <T> AttributeDropdownMenu(
     expanded: Boolean,
     options: List<PickerOption<T>>,
     selected: T?,
@@ -85,23 +96,20 @@ internal fun <T> AttributeDropdownMenu(
 }
 
 /**
- * 우선순위 picker chip (§4-C ②③): tapping opens the [사진4] dropdown 높음/중간/낮음, each with its
- * priority-coloured flag. When [reflectValue] the picked level shows in the chip label (add sheet);
- * otherwise the chip stays "우선순위" (edit sheet — the current value is the dropdown's ✓).
+ * 우선순위 picker chip (도메인-free — `PriorityLevel` 기반): tapping opens the [사진4] dropdown
+ * 높음/중간/낮음, each with its priority-coloured flag. When [reflectValue] the picked level shows in
+ * the chip label (add sheet); otherwise the chip stays "우선순위" (edit/detail sheet — the current
+ * value is the dropdown's ✓). Each feature maps its own domain enum ↔ [PriorityLevel] at the call site.
  */
 @Composable
-internal fun ImportancePickerChip(
-    importance: Importance?,
+fun PriorityPickerChip(
+    priority: PriorityLevel?,
     reflectValue: Boolean,
-    onSelect: (Importance) -> Unit,
+    onSelect: (PriorityLevel) -> Unit,
 ) {
     val colors = UntangleTheme.colors
     var open by remember { mutableStateOf(false) }
-    val label = if (reflectValue && importance != null) {
-        importance.toPriorityLevel().defaultBadgeLabel()
-    } else {
-        "우선순위"
-    }
+    val label = if (reflectValue && priority != null) priority.defaultBadgeLabel() else "우선순위"
     Box {
         UntangleChip(
             text = label,
@@ -111,11 +119,10 @@ internal fun ImportancePickerChip(
         )
         AttributeDropdownMenu(
             expanded = open,
-            options = Importance.entries.map { level ->
-                val pl = level.toPriorityLevel()
-                PickerOption(level, pl.defaultBadgeLabel(), Icons.Filled.Flag, colors.priority(pl).leftBorder)
+            options = PriorityLevel.entries.map { pl ->
+                PickerOption(pl, pl.defaultBadgeLabel(), Icons.Filled.Flag, colors.priority(pl).leftBorder)
             },
-            selected = importance,
+            selected = priority,
             onSelect = onSelect,
             onDismiss = { open = false },
         )
@@ -123,12 +130,12 @@ internal fun ImportancePickerChip(
 }
 
 /**
- * 걸리는 시간 picker chip (§4-C ②③): tapping opens the [사진4] dropdown 5분/15분/30분/1시간 (+ 없음
- * to clear). When [reflectValue] the picked estimate shows in the chip label (add sheet); otherwise
- * the chip stays "걸리는 시간" (edit sheet).
+ * 걸리는 시간 picker chip (도메인-free — `Int?` 분 기반): tapping opens the [사진4] dropdown
+ * 5분/15분/30분/1시간 (+ 없음 to clear). When [reflectValue] the picked estimate shows in the chip
+ * label (add sheet); otherwise the chip stays "걸리는 시간" (edit/detail sheet).
  */
 @Composable
-internal fun EstimatePickerChip(
+fun EstimatePickerChip(
     minutes: Int?,
     reflectValue: Boolean,
     onSelect: (Int?) -> Unit,
@@ -154,20 +161,9 @@ internal fun EstimatePickerChip(
     }
 }
 
-/** Human estimate label — 60의 배수는 "N시간", 그 외 "N분" (§4-C ②③ chip/dropdown). */
-internal fun estimateLabel(minutes: Int): String =
+/** Human estimate label — 60의 배수는 "N시간", 그 외 "N분" (chip/dropdown). */
+fun estimateLabel(minutes: Int): String =
     if (minutes >= 60 && minutes % 60 == 0) "${minutes / 60}시간" else "${minutes}분"
 
-/**
- * Domain [Importance] → designsystem [PriorityLevel] bridge. Explicit `when` (not an ordinal
- * index) so adding/reordering either enum is a compile error here rather than a silent colour
- * mis-map — the check-circle tint (§4-C ①) and both picker dropdowns route through this.
- */
-internal fun Importance.toPriorityLevel(): PriorityLevel = when (this) {
-    Importance.HIGH -> PriorityLevel.High
-    Importance.MEDIUM -> PriorityLevel.Medium
-    Importance.LOW -> PriorityLevel.Low
-}
-
-/** 걸리는 시간 preset minutes (§4-C ②③ dropdown) — labels derived via [estimateLabel] (single source). */
-internal val ESTIMATE_PRESETS: List<Int> = listOf(5, 15, 30, 60)
+/** 걸리는 시간 preset minutes (dropdown) — labels derived via [estimateLabel] (single source). */
+val ESTIMATE_PRESETS: List<Int> = listOf(5, 15, 30, 60)

@@ -3,6 +3,9 @@ package com.untangle.feature.chat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.feature.chat.presentation.ChatContract
@@ -20,26 +23,43 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * one-shot `Dismiss` effect, and renders the stateless [ChatScreen]. Route-only-public
  * rule preserved — everything under `presentation/` stays `internal`.
  *
- * @param itemId optional todo this chat was opened for (null = a fresh conversation). A
- *   non-null id means the user tapped [쪼개기] on a todo (§5 (b)): it is handed to the
- *   ViewModel once via [ChatContract.Intent.Enter] so Split is auto-selected with the
- *   target mounted (the overlay is not a NavDisplay entry, so there is no SavedStateHandle
- *   carrying it). Chat is a mock, so the id is treated as the target's title.
+ * @param itemId optional todo this chat was opened for (null = a fresh conversation). A non-null id
+ *   is **the target todo's id** (§5 (b) 쪼개기 진입): it is handed to the ViewModel once via
+ *   [ChatContract.Intent.Enter] so Split is auto-selected — the ViewModel looks the id up in Room to
+ *   resolve the target task's title for the context card (the overlay is not a NavDisplay entry, so
+ *   there is no SavedStateHandle carrying it). Committed subtasks are filed under this id.
+ * @param onShowMessage host callback to surface a snackbar (담기 confirmation) [#84].
  * @param onDismiss host callback to close the sheet.
  */
 @Composable
 fun ChatSheet(
     itemId: String?,
+    onShowMessage: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // Enter fires once per sheet open. The overlay VM is Activity-scoped and persists across
+    // open/close (Chat is an app-owned sheet, not a NavDisplay entry), so this guard — not a VM
+    // field — is what makes "reset per open" correct: rememberSaveable survives a config change
+    // (conversation preserved) but leaves the composition on dismiss, so re-opening re-fires Enter
+    // and onEnter() resets state fresh. This kills BUG-1 (re-shown committed cards → duplicate
+    // commit) and BUG-2 (stale context on 2nd+ entry).
+    var initialized by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!initialized) {
+            initialized = true
+            viewModel.handleIntent(ChatContract.Intent.Enter(itemId))
+        }
+    }
     LaunchedEffect(viewModel) {
-        // One-time init (guarded in the ViewModel) — context-aware Split when itemId != null.
-        viewModel.handleIntent(ChatContract.Intent.Enter(itemId))
         viewModel.sideEffect.collect { effect ->
             when (effect) {
+                is ChatContract.SideEffect.CommitDone -> {
+                    onShowMessage(effect.message)
+                    onDismiss()
+                }
                 ChatContract.SideEffect.Dismiss -> onDismiss()
             }
         }

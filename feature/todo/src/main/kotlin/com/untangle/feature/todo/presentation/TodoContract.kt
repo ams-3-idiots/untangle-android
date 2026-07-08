@@ -182,7 +182,7 @@ internal interface TodoContract {
         /** Edit sheet [+ 하위 작업 추가] submitted — inserts a subtask under the edit target. */
         data class AddSubtask(val title: String) : Intent
 
-        /** Edit sheet [할 일 쪼개기] — AI not built yet (§5 SP), shows a "준비 중" snackbar. */
+        /** Edit sheet [할 일 쪼개기] — open the Chat 쪼개기 overlay with this todo as context (§5 (b), picker skipped). */
         data object SplitTodo : Intent
 
         /** Edit sheet ⋯ menu "보관" — archive the edit target and close the sheet. */

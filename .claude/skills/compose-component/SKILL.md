@@ -14,7 +14,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 | 판정 | 위치 | 소유 |
 |---|---|---|
 | 여러 피처가 쓰는 **stateless 디자인 아톰** | `core/designsystem/component/` (도메인·상태를 모름) | core-foundation-engineer |
-| 여러 피처가 쓰는 **stateful/도메인 인지 컴포넌트** | `core:ui` (현재 5종: `UntangleInputBar`·`UntangleCheckRow`·`UntangleEmptyState`·`UntangleErrorState`·`UntangleLoadingState` @ `core/ui/.../component/`, TEA-326·#77) | core-foundation-engineer |
+| 여러 피처가 쓰는 **stateful/도메인 인지 컴포넌트** | `core:ui` (현재 6종 + picker chips: `UntangleInputBar`·`UntangleCheckRow`·`UntangleEmptyState`·`UntangleErrorState`·`UntangleLoadingState`·`UntangleDetailSheet`(도메인-free slot 상세 편집 시트, #84) + `AttributePicker.kt`의 `PriorityPickerChip`·`EstimatePickerChip`·`AttributeDropdownMenu<T>`·`PickerOption<T>`(도메인-free — `PriorityLevel`/`Int?` 기반) @ `core/ui/.../component/`, TEA-326·#77·#84) | core-foundation-engineer |
 | **한 화면 전용** | 그 피처 `presentation/component/` 서브패키지의 **`internal` sibling 파일**(작으면 Screen 파일 내부) — 파일이 커지면 논리 그룹으로 분리(계약 §4-C, [TEA-246 · #75]). 별도 모듈 아님·Route만 public | feature-engineer |
 
 - 정본 규칙(module-dependency-contract §3): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 designsystem/core:ui로 올린다.

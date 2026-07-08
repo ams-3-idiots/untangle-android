@@ -1,41 +1,43 @@
-# :feature:chat — AI 생각정리 bottom sheet vertical slice (동작 미확정, 구조만)
+# :feature:chat — AI 생각정리 bottom sheet vertical slice (AI 대화=mock, 담기=실 저장)
 
 > 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
 
 ## 역할
 - 캡처한 생각을 AI로 풀어주는 **대화 화면**을 담는 세로 슬라이스.
-- 진입점 `ChatSheet(itemId, onDismiss)` — 다른 두 피처와 달리 **백스택 목적지가 아니라 네비게이션 leaf**. app 소유 `ModalBottomSheet`의 *content*로만 렌더(NIA SettingsDialog 스타일). 그래서 `EntryProviderScope` helper가 없고 `ChatRoute`는 백스택에 add되지 않는다.
-- 지금은 컴파일되는 placeholder(빈 MVI 골격, 유일한 외부 신호 = `onDismiss`).
+- 진입점 `ChatSheet(itemId, onShowMessage, onDismiss)` — 다른 두 피처와 달리 **백스택 목적지가 아니라 네비게이션 leaf**. app 소유 `ModalBottomSheet`의 *content*로만 렌더(NIA SettingsDialog 스타일). 그래서 `EntryProviderScope` helper가 없고 `ChatRoute`는 백스택에 add되지 않는다.
+- [#84] **AI 분해 transcript는 여전히 mock 스크립트**지만, **담기(`Commit`)는 실제 `TodoEntity` 저장**으로 전환 — chat이 첫 데이터 레이어를 가진다. 담긴 결과는 Today(홈) 목록에 반영된다. BD/빠른추가 → 최상위 할일, 쪼개기 → 대상 할일의 하위(리스트 순서=실행 순서). Split 대상 picker는 실제 활성 할일(`observeActive()`)을 노출.
+- [#84 연장] **확정 카드 수정 = 상세 시트** — 확정 "수정 카드"의 corner 연필이 **인라인 제목 편집 대신 core:ui `UntangleDetailSheet`를 연다**(제목·메모·우선순위·예상시간 편집). 편집값은 `State.cardDrafts`(id별 `CardDraft`)에 쌓이고 **담기 시 그 값으로 저장**(`CommittedTask`에 `memo`·`importance` 추가 → `TodoEntity`; 하드코딩 MEDIUM 제거). 상세 시트는 자체 window(`ModalBottomSheet`)라 Chat 오버레이 위에 nested. `Importance`↔`PriorityLevel` 매핑은 `presentation/component/ImportanceBridge.kt`(feature↛feature — 자기 enum+브리지 소유).
 
 ## 여기 두는 것
 - `ChatSheet.kt` — **유일한 public** 진입점. 시트 state는 app이 소유, chat은 content만 제공.
-- `presentation/` — `ChatScreen`·`ChatViewModel`·`ChatContract` + **`component/`**(화면 전용 컴포저블). State/Intent/SideEffect는 **`ChatContract` 하나**로 통합(`ChatContract.State`/`.Intent`/`.SideEffect`, `Dismiss` 일회성 효과). 화면 전용 컴포저블(챗 버블·확정 카드·모드 칩 패널·타이핑 인디케이터·입력 스트립 등)은 `presentation/component/` 서브패키지의 **`internal` sibling 파일**(`ChatHeader.kt`=헤더/컨텍스트 카드·`ChatTranscript.kt`=transcript 디스패치+말풍선+타이핑+처리 배지·`ChatConfirmation.kt`=확정 UI+CommitBar+WhatNow 픽·`ChatBottomBar.kt`=진입 인사/모드 칩 패널+Split 옵션 행+입력 스트립; #75)로 분리 — `ChatScreen.kt`엔 화면 조립(진입 composable)만 남는다(공유 아톰은 core:designsystem, 공유 stateful은 core:ui `UntangleInputBar`·`UntangleCheckRow`). 대화 transcript 모델/리듀서(`ChatMessage`·`SuggestionCard`·`chatScript`·`SPLIT_TARGETS` 등)는 컴포저블이 아니라 `presentation/` 루트의 `ChatMessage.kt` 유지(이동 대상 아님). chat은 mock이라 실 Repository 없음(`data/repository/`·`data/remote/`는 placeholder — 백엔드 없어 `data/remote/` **연기**).
-- `domain/` — `model/`(대화 도메인 값 타입·에러 타입 — 실 데이터 확정 시) · `usecase/`(대화 화면 전용 UseCase, `ChatUseCase` placeholder) · `repository/`(Repository 인터페이스 `ChatRepository` placeholder).
-- `data/repository/` — Repository **구현**이 하위 datasource들(local=core:database DAO, prefs=core:datastore DataStore, 원격이 붙으면 `data/remote/datasource`의 RemoteDataSource)을 조합 + DTO/Entity↔domain 매핑 + 예외(`HttpResponseException`/`IOException`/기타)→도메인 에러 번역(`runCatching` 단일 지점). **현재 placeholder**.
-- `data/remote/`(**연기**) — 백엔드가 없어 아직 배선하지 않는다. 실 AI/원격이 생기면 `service/`·`dto/`·`datasource/`(RemoteDataSource)와 형제 패키지 `data/di/`(ServiceModule·RepositoryModule)를 todo와 동일 레이아웃으로 채운다(계약 §4·§4-D).
+- `presentation/` — `ChatScreen`·`ChatViewModel`·`ChatContract` + **`component/`**(화면 전용 컴포저블). State/Intent/SideEffect는 **`ChatContract` 하나**로 통합(`ChatContract.State`/`.Intent`/`.SideEffect`; 일회성 효과 = `Dismiss` + `CommitDone(message)`[#84 담기 성공→스낵바 후 dismiss]). 화면 전용 컴포저블(챗 버블·확정 "수정 카드"·모드 칩 패널·타이핑 인디케이터·입력 스트립 등)은 `presentation/component/` 서브패키지의 **`internal` sibling 파일**(`ChatHeader.kt`=헤더/컨텍스트 카드·`ChatTranscript.kt`=transcript 디스패치+말풍선+타이핑+처리 배지·`ChatConfirmation.kt`=확정 UI+CommitBar+WhatNow 픽·`ChatBottomBar.kt`=진입 인사/모드 칩 패널+Split 옵션 행+입력 스트립·`ChatCardDetailSheet.kt`=확정 카드 상세 시트(core:ui `UntangleDetailSheet` 소비, #84 연장)·`ImportanceBridge.kt`=`Importance↔PriorityLevel` 매핑; #75)로 분리 — `ChatScreen.kt`엔 화면 조립(진입 composable)+0개 담기 재확인 다이얼로그+상세 시트 렌더만 남는다(공유 아톰은 core:designsystem, 공유 stateful은 core:ui `UntangleInputBar`·`UntangleCheckRow`·`UntangleDetailSheet`). 대화 transcript 모델/리듀서(`ChatMessage`·`SuggestionCard`·`chatScript`·`SPLIT_ANSWERS` 등)는 컴포저블이 아니라 `presentation/` 루트의 `ChatMessage.kt` 유지(이동 대상 아님). ViewModel은 `ChatRepository`를 직접 주입받아 담기 write·Split 후보·컨텍스트 제목을 처리(mock 스크립트 = AI transcript뿐).
+- `domain/` — `model/`(`Importance`·`TaskStatus`[enum name = canonical 저장 문자열, todo와 동일 관례]·`SplitCandidate`[활성 할일 후보]·`CommittedTask`[담기 도메인 입력값 — `title`·`memo`·`importance`·`estimatedMinutes`, #84 연장]) · `repository/`(**Repository 인터페이스** `ChatRepository` — `observeSplitCandidates()`·`getSplitTargetTitle(id)`·`commit(items, parentId, rawInput)`). `usecase/`는 현재 비어 있음(ViewModel이 `ChatRepository`를 직접 주입 — 얇은 조작이라 UseCase 불필요, `ChatUseCase` placeholder 폐기 #84).
+- `data/repository/` — Repository **구현** `ChatRepositoryImpl`(`OfflineFirstTodoRepository` 구조 미러)이 core:database `TodoDao`(local SSOT, 주입)를 조합: `observeActive()`→`SplitCandidate` 매핑(read), `getTodo(id)?.title`, 담기=`CommittedTask`→`TodoEntity`(importance/memo=카드 상세 draft·status=ACTIVE·raw=userText·parentId, #84 연장 — 구 하드코딩 MEDIUM 제거) 순차 upsert(자동증가 id 오름차순=실행 순서 보존). **ACL(Entity↔domain)이 이 파일에서 종료**. 원격은 아직 없음(`data/remote/` 연기).
+- `data/di/` — `ChatRepositoryModule`(`TodoRepositoryModule` 미러): `@Binds` `ChatRepositoryImpl`→`ChatRepository`.
+- `data/remote/`(**연기**) — 백엔드가 없어 아직 배선하지 않는다(AI 분해는 mock). 실 AI/원격이 생기면 `service/`·`dto/`·`datasource/`(RemoteDataSource)와 형제 패키지 `data/di/`(ServiceModule)를 todo와 동일 레이아웃으로 채운다(계약 §4·§4-D).
 
 ## 여기 두지 않는 것
 - **AI/원격 접근을 특별대우하지 않는다.** 원격(AI 구체화·분해 포함)은 이 피처 `data/repository/` **Repository 구현**이 `data/remote/datasource`의 **RemoteDataSource**(자기 Retrofit service `data/remote/service`(`@GET …: Response<Dto>`)를 호출해 `checkResponse`로 언랩)를 통해 DTO를 받고, DTO↔domain 매핑·예외→도메인 에러 번역(`runCatching` 단일 지점)을 `data/repository/`에서 끝낸다(현재 미배선 — `data/remote/` 연기). core:network는 전송 요소(구성된 `Retrofit`·인터셉터[Header/Auth]·`checkResponse`·`error/` 타입·`TokenProvider` seam)만 제공 — CallAdapter/결과 래퍼·공유 network datasource·공통 성공 래퍼 없음(#25·TEA-250). Retrofit/OkHttp raw 타입·DTO·전송 예외는 `data/remote/`·`data/repository/` 밖으로 누설 금지.
 - 다른 피처 import 금지. 시트 개폐 결정(오버레이 라우팅)은 chat이 아니라 app 라우터.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` (#23로 `core:model` 제거 — 도메인 타입은 이 피처 `domain/` 소유). `core:network`(AI/원격)·`core:database`·`core:datastore`는 **실제 사용 시에만** `projects.core.network` 등으로 명시 선언(현재 placeholder라 미선언).
-- 금지: 다른 `feature:*`, `app` 의존(계약 §1.1/§1.4). DTO/Entity를 presentation/domain으로 누설 금지. (겹치는 원격 코드 커지면 공유 core:data 재도입 검토 — 지금은 YAGNI.)
+- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` (#23로 `core:model` 제거 — 도메인 타입은 이 피처 `domain/` 소유). **`core:database`는 `implementation(projects.core.database)`로 명시 선언**(담기 SSOT·Split 후보 실사용 — TodoDao 직접 소비, 계약 허용 셀 = todo 선례, #84). `core:network`(AI/원격)·`core:datastore`는 **실제 사용 시에만** 선언(현재 미사용 — `data/remote/` 연기).
+- 금지: 다른 `feature:*`, `app` 의존(계약 §1.1/§1.4). Entity/DTO를 presentation/domain으로 누설 금지(ACL은 `data/repository/`에서 종료). (겹치는 원격 코드 커지면 공유 core:data 재도입 검토 — 지금은 YAGNI.)
 
 ## 관례
 - **Sheet만 public, 나머지 전부 `internal`**(계약 §4). `presentation/` 전부 internal 유지.
-- ViewModel은 `core:common`의 `BaseViewModel` 상속. chat은 네비게이션 leaf라 이동 없음 — `SideEffect`는 `Dismiss`뿐(`onDismiss`로 hoist).
-- `itemId: String?` = 어떤 항목에 대한 대화인지(null = 새 대화). app이 `ChatRoute.itemId`에서 전달.
+- ViewModel은 `core:common`의 `BaseViewModel` 상속. chat은 네비게이션 leaf라 이동 없음 — `SideEffect` = `Dismiss`(Close/AcceptPick/0개 닫기) + `CommitDone(message)`(담기 성공 → app 스낵바 후 dismiss). 스낵바는 `onShowMessage`로 hoist, dismiss는 `onDismiss`로 hoist.
+- `itemId: String?` = **할일 id 문자열**(§5 (b) 쪼개기 진입, null = 새 대화). ViewModel이 이 id로 대상 할일 제목을 조회해 컨텍스트 카드에 렌더하고, 담긴 하위 할일의 parentId로 사용. app이 `ChatRoute.itemId`에서 전달.
 
 ## 내부 패키지 (vertical slice — 모듈 아님, 패키지)
-- `presentation/` — Screen · ViewModel · **Contract**(MVI, core:common Base 기반) · **`component/`**(화면 전용 컴포저블). State/Intent/SideEffect는 `ChatContract` 한 파일로 통합. 화면 전용 컴포저블은 `presentation/component/` 서브패키지의 `internal` sibling 파일로(파일이 커지면 분리, #75; 공유 stateful/atom은 core:ui / core:designsystem). 실 Repository 인터페이스=`domain/repository`·구현=`data/repository/`(@Binds는 `data/di`) 규칙은 실 데이터가 생길 때 적용 — 현재 chat은 mock이라 `data/remote/` 연기. **진입점 Sheet만 public, 나머지 전부 internal.**
-- `domain/` — `model/`(대화 도메인 값 타입·에러 타입) · `usecase/`(이 화면 전용 규칙·조합 UseCase) · `repository/`(Repository 인터페이스). UI 없이 테스트 가능.
-- `data/repository/` — Repository **구현**이 하위 datasource들(local=core:database DAO·SSOT, prefs=core:datastore DataStore, 원격이 붙으면 `data/remote/datasource`의 RemoteDataSource)을 **조합**. offline-first(Room=SSOT)·DTO/Entity↔domain 매핑·예외→도메인 에러 번역(`runCatching` 단일 지점)·sync를 구현이 담당하고, `domain/usecase`가 `domain/repository` 인터페이스에 의존. **ACL(DTO↔domain·Entity↔domain)을 여기·`data/remote/`에서** 끝낸다. Hilt `@Module`은 `data/di`. ⛔ DTO/Entity/전송 예외를 presentation/domain으로 누설 금지. **현재 placeholder**.
-- `data/remote/`(**연기**) — `service/`(자기 Retrofit service, `@GET…: Response<Dto>`) · `dto/`(`@Serializable` DTO + 매퍼) · `datasource/`(RemoteDataSource — service 호출 + `checkResponse` 언랩). 형제 패키지 **`data/di/`**(ServiceModule·RepositoryModule; 공유 network datasource·성공 래퍼·CallAdapter 없음, #25·TEA-250). 백엔드 없어 미배선 — 실 AI/원격이 생기면 todo와 동일 레이아웃으로 채운다.
+- `presentation/` — Screen · ViewModel · **Contract**(MVI, core:common Base 기반) · **`component/`**(화면 전용 컴포저블). State/Intent/SideEffect는 `ChatContract` 한 파일로 통합. 화면 전용 컴포저블은 `presentation/component/` 서브패키지의 `internal` sibling 파일로(파일이 커지면 분리, #75; 공유 stateful/atom은 core:ui / core:designsystem). Repository 인터페이스=`domain/repository`·구현=`data/repository/`(@Binds는 `data/di`) — 담기 경로는 실배선됨(#84), 원격(AI)만 `data/remote/` 연기. **진입점 Sheet만 public, 나머지 전부 internal.**
+- `domain/` — `model/`(`Importance`·`TaskStatus`·`SplitCandidate`·`CommittedTask`) · `repository/`(Repository 인터페이스 `ChatRepository`). `usecase/`는 비어 있음(ViewModel이 Repository 직접 주입). UI 없이 테스트 가능.
+- `data/repository/` — Repository **구현** `ChatRepositoryImpl`이 core:database `TodoDao`(local SSOT, 주입)를 조합. offline-first(Room=SSOT)·Entity↔domain 매핑을 구현이 담당. **ACL(Entity↔domain)을 여기서** 끝낸다. Hilt `@Module`은 `data/di`. ⛔ Entity를 presentation/domain으로 누설 금지. (원격 붙으면 DTO↔domain·예외→도메인 에러 번역[`runCatching` 단일 지점]도 여기.)
+- `data/remote/`(**연기**) — `service/`(자기 Retrofit service, `@GET…: Response<Dto>`) · `dto/`(`@Serializable` DTO + 매퍼) · `datasource/`(RemoteDataSource — service 호출 + `checkResponse` 언랩). 형제 패키지 **`data/di/`**(ServiceModule; 공유 network datasource·성공 래퍼·CallAdapter 없음, #25·TEA-250). 백엔드 없어 미배선 — 실 AI/원격이 생기면 todo와 동일 레이아웃으로 채운다.
 
-## 데이터 흐름 (write path)
-Intent → `ChatViewModel.handleIntent` → UseCase(규칙) → **Repository(피처 `data/repository/`, 하위 datasource 조합) → RemoteDataSource(`data/remote/datasource`, AI 요청 service 호출 + `checkResponse` 언랩; service는 core:network 제공 `Retrofit`로 생성) + core:database DAO(SSOT)(+ DTO/Entity↔domain 매핑)** → Room(SSOT). *(원격 경로는 `data/remote/` 배선 시 — 현재 연기)*
-화면 갱신은 리턴값이 아니라 **DAO가 노출한 Flow의 재방출**로(offline-first 단방향). presentation/domain엔 순수 **피처 domain 타입**만 건너온다 — DTO/Entity는 `data/remote/`·`data/repository/` 안에 갇힌다.
+## 데이터 흐름 (write path, 담기 #84)
+Intent(`Commit`) → `ChatViewModel.onCommit`(체크·수정 반영·순서 정렬) → **`ChatRepository`(`data/repository/`, `TodoDao` 조합; `CommittedTask`→`TodoEntity` ACL)** → Room(SSOT). 완료 후 단일 `CommitDone(message)` 방출 → `ChatSheet`가 스낵바(`onShowMessage`) + `onDismiss` 처리.
+읽기(Split 후보)는 `observeSplitCandidates()`(=`observeActive()` Flow의 ACL)로 재방출. presentation/domain엔 순수 **피처 domain 타입**(`SplitCandidate` 등)만 건너온다 — `TodoEntity`는 `data/repository/` 안에 갇힌다. *(AI 분해 자체는 여전히 mock 스크립트 — presentation `chatScript`.)*
 
 ## 관련 모듈
-- `:core:network`(AI/원격, 실사용 시 선언)·`:core:database`(SSOT)·`:core:navigation`(`ChatRoute(itemId)` 오버레이 키)·`:app`(`ChatSheet`를 `ModalBottomSheet` content로 조립, entry 아님).
+- `:core:database`(담기 SSOT·Split 후보, 실사용으로 선언 #84)·`:core:network`(AI/원격, 실사용 시 선언 — 현재 연기)·`:core:navigation`(`ChatRoute(itemId)` 오버레이 키)·`:app`(`ChatSheet`를 `ModalBottomSheet` content로 조립, entry 아님).

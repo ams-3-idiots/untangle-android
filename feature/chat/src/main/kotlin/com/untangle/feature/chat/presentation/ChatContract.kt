@@ -1,15 +1,18 @@
 package com.untangle.feature.chat.presentation
 
 import com.untangle.core.common.base.BaseContract
+import com.untangle.feature.chat.domain.model.Importance
+import com.untangle.feature.chat.domain.model.SplitCandidate
 
 /**
  * MVI contract for the Chat overlay (product spec v1 §4~7) — State, Intent and one-shot
  * SideEffect unified in a single file. Stays `internal` (vertical slice); only
  * [com.untangle.feature.chat.ChatSheet] is public.
  *
- * The overlay hosts the four AI modes ([ChatMode]) + the common confirmation UI. Chat is a
- * scripted mock (no real AI, no data layer): intents only reduce [State] or ask the host to
- * dismiss the sheet ([SideEffect.Dismiss]).
+ * The overlay hosts the four AI modes ([ChatMode]) + the common confirmation UI. The AI transcript
+ * is still a scripted mock (no real AI), but **담기 now persists** the checked cards as real todos
+ * via [ChatViewModel]'s [com.untangle.feature.chat.domain.repository.ChatRepository] [#84]: intents
+ * reduce [State], persist through the repository, or ask the host to dismiss ([SideEffect.Dismiss]).
  */
 internal interface ChatContract {
 
@@ -20,6 +23,10 @@ internal interface ChatContract {
      *
      * @param mode active AI mode (or [ChatMode.None] = the mode-chip picker).
      * @param splitTarget Split (§5) target task title; null = show the target picker.
+     * @param splitTargetId id of the Split target todo (§5) — the `parentId` committed subtasks are
+     *   filed under; null for a fresh (non-context) chat until a candidate is picked.
+     * @param splitCandidates the real active top-level todos offered as Split targets (§5 (a)),
+     *   loaded from the repository on init and kept fresh; empty when there are none.
      * @param fromContext Split entered via `ChatRoute.itemId` (context card mounted, picker
      *   skipped — §5 (b)). Distinguishes the auto-mounted target from a picker choice.
      * @param questionResolved Split clarify question answered or skipped (§5 skippable).
@@ -29,13 +36,18 @@ internal interface ChatContract {
      * @param thinking whether the typing indicator is shown (transient, before the result).
      * @param resultVisible whether the result (confirmation cards / WhatNow pick) is shown.
      * @param uncheckedCardIds confirmation cards the user unchecked (default = all checked).
-     * @param excludedCardIds confirmation cards the user 제외'd (removed from the list →
-     *   나중에 concept; distinct from unchecking — §0.4-2). Mock: no persistence.
+     * @param cardDrafts per-card detail edits (§0.4 수정, #84 연장) keyed by card id — title + memo +
+     *   importance + estimate; the committed values are [effectiveDraft] (draft ?: scripted card).
+     *   Replaces the old title-only `editedTitles`.
+     * @param detailCardId the confirmation card whose detail sheet is open (연필 tapped); null when
+     *   no sheet is open.
      * @param cvRejectedFirst WhatNow (§7) asked for "다른 제안" once (the first pick is excluded).
      */
     data class State(
         val mode: ChatMode = ChatMode.None,
         val splitTarget: String? = null,
+        val splitTargetId: Long? = null,
+        val splitCandidates: List<SplitCandidate> = emptyList(),
         val fromContext: Boolean = false,
         val questionResolved: Boolean = false,
         val splitAnswer: String? = null,
@@ -43,22 +55,38 @@ internal interface ChatContract {
         val thinking: Boolean = false,
         val resultVisible: Boolean = false,
         val uncheckedCardIds: Set<String> = emptySet(),
-        val excludedCardIds: Set<String> = emptySet(),
+        val cardDrafts: Map<String, CardDraft> = emptyMap(),
+        val detailCardId: String? = null,
         val cvRejectedFirst: Boolean = false,
     ) : BaseContract.State {
 
         /** Derived scripted transcript for the current state. */
         val messages: List<ChatMessage> get() = chatScript(this)
 
-        /** Confirmation cards still in play (not excluded), in flow order. */
+        /** The confirmation cards for the current mode, in flow order. */
         val visibleCards: List<SuggestionCard>
-            get() = suggestionCards(mode, userText).filter { it.id !in excludedCardIds }
+            get() = suggestionCards(mode, userText)
 
         /** Whether a confirmation card is currently checked (default checked). */
-        fun isChecked(id: String): Boolean = id !in uncheckedCardIds && id !in excludedCardIds
+        fun isChecked(id: String): Boolean = id !in uncheckedCardIds
 
-        /** Number of cards that will be committed by [Intent.Commit] (checked & not excluded). */
+        /** Number of cards that will be committed by [Intent.Commit] (checked). */
         val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
+
+        /**
+         * The values a card commits with — the user's detail draft if any, else the scripted card
+         * seeded with an empty memo + MEDIUM importance (§0.4 수정, #84 연장).
+         */
+        fun effectiveDraft(card: SuggestionCard): CardDraft = cardDrafts[card.id]
+            ?: CardDraft(
+                title = card.title,
+                memo = "",
+                importance = Importance.MEDIUM,
+                minutes = card.estimateMinutes,
+            )
+
+        /** The title a card commits with — the detail draft's title if any, else the scripted title. */
+        fun effectiveTitle(card: SuggestionCard): String = effectiveDraft(card).title
 
         /** Whether the pinned 담기 CTA footer should be shown (BD/SP/AD result phase). */
         val showCommitBar: Boolean
@@ -84,8 +112,8 @@ internal interface ChatContract {
         /** Input-bar send: starts/advances the current mode's user turn (BD/AD/CV); inert otherwise. */
         data class Send(val text: String) : Intent
 
-        /** Split: chose the target task from the picker (§5 (a)). */
-        data class PickSplitTarget(val title: String) : Intent
+        /** Split: chose the target task from the picker (§5 (a)) — carries the real active todo. */
+        data class PickSplitTarget(val candidate: SplitCandidate) : Intent
 
         /** Split: answered the clarify question (§5). */
         data class AnswerQuestion(val answer: String) : Intent
@@ -96,10 +124,22 @@ internal interface ChatContract {
         /** Confirmation: toggled a card's check (§0.4 확정 UI). */
         data class ToggleCard(val id: String) : Intent
 
-        /** Confirmation: 제외'd a card (removed from list → 나중에 concept — §0.4-2, mock). */
-        data class ExcludeCard(val id: String) : Intent
+        /** Confirmation: 연필 tapped on a card — open its detail sheet (§0.4 수정, #84 연장). */
+        data class OpenCardDetail(val id: String) : Intent
 
-        /** Confirmation: [담기 (n)] — commit checked cards (mock) and dismiss (§0.4 확정 원칙). */
+        /** Confirmation: the card detail sheet was dismissed (§0.4 수정, #84 연장). */
+        data object CloseCardDetail : Intent
+
+        /** Confirmation: a card's detail draft changed (title/memo/importance/estimate — the committed values). */
+        data class UpdateCardDraft(
+            val id: String,
+            val title: String,
+            val memo: String,
+            val importance: Importance,
+            val minutes: Int?,
+        ) : Intent
+
+        /** Confirmation: [담기 (n)] — persist the checked cards as real todos and dismiss (§0.4 확정 원칙). */
         data object Commit : Intent
 
         /** WhatNow: 수락 the current pick (§7) → dismiss. */
@@ -125,14 +165,17 @@ internal interface ChatContract {
         /** A mode chip was selected (or reset to [ChatMode.None]) — restarts that mode's flow. */
         data class ModeSelected(val mode: ChatMode) : Event
 
-        /** The sheet was entered with a context itemId → Split with the target mounted (§5 (b)). */
-        data class ContextEntered(val itemId: String) : Event
+        /** The sheet was entered with a context id → Split with the target ([id]/[title]) mounted (§5 (b)). */
+        data class ContextEntered(val id: Long, val title: String) : Event
+
+        /** The Split target candidates (active todos) were (re)loaded from the repository (§5 (a)). */
+        data class SplitCandidatesLoaded(val candidates: List<SplitCandidate>) : Event
 
         /** An input-bar turn (dump/sentence/situation) was submitted for BD/AD/CV (§4·§6·§7). */
         data class TurnSubmitted(val text: String) : Event
 
-        /** A Split target task was chosen from the picker (§5 (a)). */
-        data class SplitTargetPicked(val title: String) : Event
+        /** A Split target task was chosen from the picker (§5 (a)) — [id] becomes the commit parentId. */
+        data class SplitTargetPicked(val id: Long, val title: String) : Event
 
         /** The Split clarify question was answered ([answer]) or skipped (null) — §5 skippable. */
         data class QuestionAnswered(val answer: String?) : Event
@@ -140,8 +183,14 @@ internal interface ChatContract {
         /** A confirmation card's check was toggled (§0.4 확정 UI). */
         data class CardToggled(val id: String) : Event
 
-        /** A confirmation card was 제외'd → removed from the list → 나중에 concept (§0.4-2). */
-        data class CardExcluded(val id: String) : Event
+        /** A card's detail sheet was opened (§0.4 수정, #84 연장). */
+        data class CardDetailOpened(val id: String) : Event
+
+        /** The card detail sheet was closed (§0.4 수정, #84 연장). */
+        data object CardDetailClosed : Event
+
+        /** A card's detail draft was updated (§0.4 수정, #84 연장) — the committed values. */
+        data class CardDraftUpdated(val id: String, val draft: CardDraft) : Event
 
         /** WhatNow asked for "다른 제안" once — the first pick is excluded (§7). */
         data object AnotherPickRequested : Event
@@ -165,5 +214,11 @@ internal interface ChatContract {
 
         /** Ask the host (app-owned sheet) to dismiss the Chat overlay. */
         data object Dismiss : SideEffect
+
+        /**
+         * 담기 persisted the checked cards [#84] — the host shows [message] on the app snackbar and
+         * dismisses the sheet in one shot (emitted after the repository write completes).
+         */
+        data class CommitDone(val message: String) : SideEffect
     }
 }
