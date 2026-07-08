@@ -2,36 +2,50 @@ package com.untangle.feature.chat.presentation
 
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.feature.chat.domain.model.CommittedTask
+import com.untangle.feature.chat.domain.repository.ChatRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * Chat MVI ViewModel (product spec v1 §4~7). Inherits the project's own [BaseViewModel]
- * (core:common) — no external MVI library, and no data layer: every flow is a fixed mock
- * script ([chatScript]), so intents route to reducer [ChatContract.Event]s (applied through
- * [dispatch]) or emit the one-shot [ChatContract.SideEffect.Dismiss] that asks the app-owned
- * sheet to close. Dependency-free (`@Inject constructor()`), as chat has no repository.
+ * (core:common) — no external MVI library. The AI transcript is still a fixed mock script
+ * ([chatScript]), but 담기 now **persists real todos** [#84]: it is backed by [ChatRepository]
+ * (Room = SSOT), which supplies the live Split target candidates (§5 (a)), resolves a
+ * context-entered target's title (§5 (b)), and writes the checked confirmation cards.
  *
- * State transitions live only in [reduce] — the single mutation point (#71); [handleIntent]
- * just routes each intent to a past-tense fact. Chat is a navigation leaf (rendered inside an
- * app-owned sheet): it never navigates and never references another feature. The `itemId` for
- * a context-aware Split (§5 (b)) arrives once via [ChatContract.Intent.Enter] (the overlay is
- * not a NavDisplay entry, so there is no SavedStateHandle to read it from) — [entered] guards
- * against re-init on config change.
+ * State transitions live only in [reduce] — the single mutation point (#71); [handleIntent] routes
+ * each intent to a past-tense fact or a repository call. Chat is a navigation leaf (rendered inside
+ * an app-owned sheet): it never navigates and never references another feature. The `itemId` for a
+ * context-aware Split arrives once via [ChatContract.Intent.Enter] (the overlay is not a NavDisplay
+ * entry, so there is no SavedStateHandle to read it from) — [entered] guards against re-init on
+ * config change.
  *
- * The typing indicator → result transition is a short [viewModelScope] delay; the reveal is
- * guarded so a [ChatContract.Intent.Reset]/mode change during the delay cancels it cleanly.
+ * The typing indicator → result transition is a short [viewModelScope] delay; the reveal is guarded
+ * so a [ChatContract.Intent.Reset]/mode change during the delay cancels it cleanly.
  */
 @HiltViewModel
-internal class ChatViewModel @Inject constructor() :
-    BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
-        ChatContract.State(),
-    ) {
+internal class ChatViewModel @Inject constructor(
+    private val repository: ChatRepository,
+) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
+    ChatContract.State(),
+) {
 
     /** One-time init guard: survives config changes (ViewModel instance persists). */
     private var entered = false
+
+    init {
+        // Keep the Split target picker fed with the live active todos (§5 (a)) — the SSOT Flow
+        // re-emits, so a just-committed subtask parent still shows up in a later Split.
+        viewModelScope.launch {
+            repository.observeSplitCandidates().collect { candidates ->
+                dispatch(ChatContract.Event.SplitCandidatesLoaded(candidates))
+            }
+        }
+    }
 
     override fun handleIntent(intent: ChatContract.Intent) {
         when (intent) {
@@ -43,7 +57,7 @@ internal class ChatViewModel @Inject constructor() :
             is ChatContract.Intent.Send -> onSend(intent.text)
 
             is ChatContract.Intent.PickSplitTarget ->
-                dispatch(ChatContract.Event.SplitTargetPicked(intent.title))
+                dispatch(ChatContract.Event.SplitTargetPicked(intent.candidate.id, intent.candidate.title))
 
             is ChatContract.Intent.AnswerQuestion -> {
                 dispatch(ChatContract.Event.QuestionAnswered(intent.answer))
@@ -58,8 +72,8 @@ internal class ChatViewModel @Inject constructor() :
             is ChatContract.Intent.ToggleCard ->
                 dispatch(ChatContract.Event.CardToggled(intent.id))
 
-            is ChatContract.Intent.ExcludeCard ->
-                dispatch(ChatContract.Event.CardExcluded(intent.id))
+            is ChatContract.Intent.EditCardTitle ->
+                dispatch(ChatContract.Event.CardTitleEdited(intent.id, intent.text))
 
             ChatContract.Intent.RequestAnotherPick ->
                 dispatch(ChatContract.Event.AnotherPickRequested)
@@ -67,7 +81,8 @@ internal class ChatViewModel @Inject constructor() :
             ChatContract.Intent.Reset ->
                 dispatch(ChatContract.Event.FlowReset)
 
-            ChatContract.Intent.Commit,
+            ChatContract.Intent.Commit -> onCommit()
+
             ChatContract.Intent.AcceptPick,
             ChatContract.Intent.Close ->
                 setSideEffect(ChatContract.SideEffect.Dismiss)
@@ -76,22 +91,37 @@ internal class ChatViewModel @Inject constructor() :
 
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
-            // A mode chip (or reset to None) restarts that mode's flow from a clean slate.
-            is ChatContract.Event.ModeSelected -> ChatContract.State(mode = event.mode)
+            // A mode chip (or reset to None) restarts that mode's flow — but the loaded Split
+            // candidates are session data, not flow state, so they are preserved across the reset.
+            is ChatContract.Event.ModeSelected ->
+                ChatContract.State(mode = event.mode, splitCandidates = state.splitCandidates)
 
             is ChatContract.Event.ContextEntered ->
-                ChatContract.State(mode = ChatMode.Split, splitTarget = event.itemId, fromContext = true)
+                ChatContract.State(
+                    mode = ChatMode.Split,
+                    splitTarget = event.title,
+                    splitTargetId = event.id,
+                    fromContext = true,
+                    splitCandidates = state.splitCandidates,
+                )
+
+            is ChatContract.Event.SplitCandidatesLoaded ->
+                state.copy(splitCandidates = event.candidates)
 
             // From idle, typing starts a brain dump (§4); mid-flow it fills the current turn.
             is ChatContract.Event.TurnSubmitted ->
                 if (state.mode == ChatMode.None) {
-                    ChatContract.State(mode = ChatMode.BrainDump, userText = event.text)
+                    ChatContract.State(
+                        mode = ChatMode.BrainDump,
+                        userText = event.text,
+                        splitCandidates = state.splitCandidates,
+                    )
                 } else {
                     state.copy(userText = event.text)
                 }
 
             is ChatContract.Event.SplitTargetPicked ->
-                state.copy(splitTarget = event.title, fromContext = false)
+                state.copy(splitTarget = event.title, splitTargetId = event.id, fromContext = false)
 
             is ChatContract.Event.QuestionAnswered ->
                 state.copy(questionResolved = true, splitAnswer = event.answer)
@@ -99,23 +129,57 @@ internal class ChatViewModel @Inject constructor() :
             is ChatContract.Event.CardToggled ->
                 state.copy(uncheckedCardIds = state.uncheckedCardIds.toggle(event.id))
 
-            is ChatContract.Event.CardExcluded ->
-                state.copy(excludedCardIds = state.excludedCardIds + event.id)
+            is ChatContract.Event.CardTitleEdited ->
+                state.copy(editedTitles = state.editedTitles + (event.id to event.text))
 
             ChatContract.Event.AnotherPickRequested -> state.copy(cvRejectedFirst = true)
 
-            ChatContract.Event.FlowReset -> ChatContract.State()
+            ChatContract.Event.FlowReset -> ChatContract.State(splitCandidates = state.splitCandidates)
 
             ChatContract.Event.ThinkingStarted -> state.copy(thinking = true, resultVisible = false)
 
             ChatContract.Event.ResultRevealed -> state.copy(thinking = false, resultVisible = true)
         }
 
-    /** First-composition init. Context entry (§5 (b)) → Split with the target mounted. */
+    /**
+     * First-composition init. A non-null [itemId] means the user tapped [쪼개기] on a todo (§5 (b)):
+     * it is the target todo's id, so resolve its title from the repository and mount the context
+     * card. A null id (or an unparseable one) is a fresh chat — nothing to mount.
+     */
     private fun onEnter(itemId: String?) {
         if (entered) return
         entered = true
-        if (itemId != null) dispatch(ChatContract.Event.ContextEntered(itemId))
+        val id = itemId?.toLongOrNull() ?: return
+        viewModelScope.launch {
+            val title = repository.getSplitTargetTitle(id) ?: "이 할 일"
+            dispatch(ChatContract.Event.ContextEntered(id, title))
+        }
+    }
+
+    /**
+     * 담기 [#84] — persist the checked confirmation cards as real todos, then dismiss with a
+     * snackbar in one shot. BrainDump/QuickAdd commit top-level tasks; Split commits subtasks under
+     * [ChatContract.State.splitTargetId] (list order = run order, `sortedBy` the card order). The
+     * committed title is the inline edit if any ([ChatContract.State.effectiveTitle]). The write
+     * runs in [viewModelScope]; only after it completes is the single [ChatContract.SideEffect.CommitDone]
+     * emitted, so the host's snackbar + dismiss can't race the persistence. An empty check set is a
+     * defensive dismiss (the UI dialog handles the 0-card case first).
+     */
+    private fun onCommit() {
+        val s = currentState
+        val checked = s.visibleCards.filter { s.isChecked(it.id) }
+        if (checked.isEmpty()) {
+            setSideEffect(ChatContract.SideEffect.Dismiss)
+            return
+        }
+        val parentId = if (s.mode == ChatMode.Split) s.splitTargetId else null
+        val items = checked.sortedBy { it.order ?: 0 }
+            .map { CommittedTask(title = s.effectiveTitle(it), estimatedMinutes = it.estimateMinutes) }
+        val raw = s.userText
+        viewModelScope.launch {
+            repository.commit(items, parentId, raw)
+            setSideEffect(ChatContract.SideEffect.CommitDone("할 일 ${items.size}개를 담았어요"))
+        }
     }
 
     /**

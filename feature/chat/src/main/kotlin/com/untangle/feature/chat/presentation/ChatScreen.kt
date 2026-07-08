@@ -9,8 +9,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
@@ -53,6 +60,9 @@ internal fun ChatScreen(
 ) {
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
+    // 담기 with 0 cards checked asks for confirmation before discarding the result (no silent
+    // dead-end): 삭제하고 닫기 closes the sheet (nothing saved), 취소 returns to editing.
+    var showEmptyConfirm by remember { mutableStateOf(false) }
 
     // Keep the latest message (typing indicator / result) in view as the flow advances.
     LaunchedEffect(state.messages.size) {
@@ -102,9 +112,53 @@ internal fun ChatScreen(
         ChatBottomPanel(state = state, onIntent = onIntent)
 
         if (state.showCommitBar) {
-            CommitBar(count = state.commitCount, onCommit = { onIntent(ChatContract.Intent.Commit) })
+            CommitBar(
+                count = state.commitCount,
+                onCommit = {
+                    if (state.commitCount == 0) {
+                        showEmptyConfirm = true
+                    } else {
+                        onIntent(ChatContract.Intent.Commit)
+                    }
+                },
+            )
         }
 
         ChatInputStrip(state = state, onIntent = onIntent)
+    }
+
+    if (showEmptyConfirm) {
+        val colors = UntangleTheme.colors
+        AlertDialog(
+            onDismissRequest = { showEmptyConfirm = false },
+            containerColor = colors.white,
+            title = {
+                Text(
+                    text = "담을 항목이 없어요",
+                    style = UntangleTheme.typography.title3,
+                    color = colors.ink,
+                )
+            },
+            text = {
+                Text(
+                    text = "모두 삭제하고 닫을까요?",
+                    style = UntangleTheme.typography.body2,
+                    color = colors.inkSoft,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showEmptyConfirm = false
+                    onIntent(ChatContract.Intent.Close)
+                }) {
+                    Text(text = "삭제하고 닫기", color = colors.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEmptyConfirm = false }) {
+                    Text(text = "취소", color = colors.ink)
+                }
+            },
+        )
     }
 }

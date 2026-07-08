@@ -187,8 +187,8 @@ internal fun TodoOptionsSheet(
  * ⋯ 40 with a {보관, 삭제} dropdown), an importance-tinted 28dp check + inline title editor
  * (title1 — the 24sp slot), an **always-visible inline 메모 field** (§4-C ② — the old [메모] chip
  * is removed), the chip row [⚑ 우선순위][⏰ 걸리는 시간] whose taps open the shared [사진4] dropdown
- * (immediate apply), the full-width lavender [할 일 쪼개기] button ("준비 중" until the AI path
- * exists), and the 하위 작업 section (same [SubtaskRow] as the card's inline expand + an add field
+ * (immediate apply), the full-width lavender [할 일 쪼개기] button (opens the Chat 쪼개기 overlay with
+ * this todo as context — §5 (b), #84), and the 하위 작업 section (same [SubtaskRow] as the card's inline expand + an add field
  * inserting immediately with `parentId`). The mockup's 미리 알림·태그 stay excluded — no such
  * fields in the §0.3 schema.
  *
@@ -346,9 +346,9 @@ internal fun EditTodoSheet(
             }
             Spacer(Modifier.height(dimens.space4))
 
-            // [할 일 쪼개기] — full-width lavender (Solid/Secondary), AI path not built yet:
-            // tapping closes the sheet and surfaces the "준비 중" notice on the app snackbar
-            // host (the open sheet window would otherwise cover it — issue #71 hoisting).
+            // [할 일 쪼개기] — full-width lavender (Solid/Secondary): closes this sheet and opens the
+            // Chat 쪼개기 overlay with this todo as context (§5 (b), picker skipped, #84). The AI
+            // breakdown is still a scripted mock, but committed steps persist as real subtasks.
             UntangleButton(
                 text = "할 일 쪼개기",
                 onClick = { onIntent(TodoContract.Intent.SplitTodo) },

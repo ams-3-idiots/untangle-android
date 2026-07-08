@@ -32,7 +32,6 @@ import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.SPLIT_ANSWERS
-import com.untangle.feature.chat.presentation.SPLIT_TARGETS
 
 /* --------------------------------------------------------------------------------------
  * Pinned bottom panel (above the input bar) — idle greeting + mode chips, Split option rows —
@@ -45,7 +44,7 @@ import com.untangle.feature.chat.presentation.SPLIT_TARGETS
  * pickers stack above the input bar instead of living inside the conversation. Three
  * phases render a panel; every other phase renders nothing:
  * - [ChatMode.None] → greeting title + the four mode chips (§0.2 진입 시 인사 + 칩 4개).
- * - Split before a target → [SPLIT_TARGETS] check rows (§5 (a)).
+ * - Split before a target → the real active-todo check rows (§5 (a), `state.splitCandidates`).
  * - Split before the clarify answer → [SPLIT_ANSWERS] check rows + [건너뛰기] (§5 skippable).
  */
 @Composable
@@ -55,7 +54,7 @@ internal fun ChatBottomPanel(
 ) {
     when {
         state.mode == ChatMode.None -> IdleGreetingPanel(onIntent)
-        state.mode == ChatMode.Split && state.splitTarget == null -> SplitTargetPanel(onIntent)
+        state.mode == ChatMode.Split && state.splitTarget == null -> SplitTargetPanel(state, onIntent)
         state.mode == ChatMode.Split && state.splitTarget != null && !state.questionResolved ->
             SplitAnswerPanel(onIntent)
         else -> Unit
@@ -111,9 +110,16 @@ internal fun IdleGreetingPanel(onIntent: (ChatContract.Intent) -> Unit) {
     }
 }
 
-/** Split target rows (§5 (a) — mock 활성 목록 3건), one tap/check selects the target. */
+/**
+ * Split target rows (§5 (a)) — the **real active todos** (`state.splitCandidates`), one tap/check
+ * selects the target (its id becomes the commit parentId). When there are none, a caption guides
+ * the user to add a todo first.
+ */
 @Composable
-internal fun SplitTargetPanel(onIntent: (ChatContract.Intent) -> Unit) {
+internal fun SplitTargetPanel(
+    state: ChatContract.State,
+    onIntent: (ChatContract.Intent) -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -121,11 +127,19 @@ internal fun SplitTargetPanel(onIntent: (ChatContract.Intent) -> Unit) {
             .padding(bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SPLIT_TARGETS.forEach { target ->
-            OptionCheckRow(
-                text = target,
-                onSelect = { onIntent(ChatContract.Intent.PickSplitTarget(target)) },
+        if (state.splitCandidates.isEmpty()) {
+            Text(
+                text = "쪼갤 활성 할 일이 없어요. 먼저 할 일을 추가해 주세요.",
+                style = UntangleTheme.typography.caption1,
+                color = UntangleTheme.colors.inkSoft,
             )
+        } else {
+            state.splitCandidates.forEach { candidate ->
+                OptionCheckRow(
+                    text = candidate.title,
+                    onSelect = { onIntent(ChatContract.Intent.PickSplitTarget(candidate)) },
+                )
+            }
         }
     }
 }

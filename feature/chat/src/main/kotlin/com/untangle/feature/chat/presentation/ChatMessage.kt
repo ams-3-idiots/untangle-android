@@ -37,7 +37,7 @@ internal sealed interface ChatMessage {
     /** "✨ 처리 완료" status badge above the result summary (design wireframe chat3). */
     data object ProcessingBadge : ChatMessage
 
-    /** The common confirmation UI: suggestion cards + per-card check/제외 (§0.4 확정 UI). */
+    /** The common confirmation UI: suggestion cards + per-card check/수정 (§0.4 확정 UI). */
     data object Confirmation : ChatMessage
 
     /** WhatNow "지금 할 일" pick card + reason + 수락 / 다른 제안 (§7). */
@@ -62,9 +62,6 @@ internal data class WhatNowRecommendation(
     val reason: String,
     val firstStep: String?,
 )
-
-/** Mock active-task titles offered as Split target rows above the input bar (§5 (a), mock 활성 목록 3건). */
-internal val SPLIT_TARGETS: List<String> = listOf("발표 자료 준비", "이력서 업데이트", "포트폴리오 리뉴얼")
 
 /** Split clarify-question answer rows above the input bar (§5 구체화 질문 — 각 질문 건너뛰기 가능). */
 internal val SPLIT_ANSWERS: List<String> = listOf("어디서 시작할지 모르겠어요", "시간이 부족해요", "완벽하게 하려다 멈춰요")

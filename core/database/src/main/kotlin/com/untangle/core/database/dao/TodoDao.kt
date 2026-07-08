@@ -123,6 +123,15 @@ interface TodoDao {
     )
     fun observeSubtasks(parentId: Long): Flow<List<TodoEntity>>
 
+    /**
+     * A single row by [id], or null if it doesn't exist. Suspend one-shot read (not a Flow):
+     * consumed by feature:chat's Split-with-context path (§5 (b)) to resolve the target task's
+     * title for the context card. Mirrors the existing suspend-write convention; reads that need
+     * reactivity still return Flow.
+     */
+    @Query("SELECT * FROM todos WHERE id = :id")
+    suspend fun getTodo(id: Long): TodoEntity?
+
     @Upsert
     suspend fun upsert(todo: TodoEntity): Long
 

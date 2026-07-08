@@ -188,11 +188,13 @@ internal class TodoViewModel @Inject constructor(
                 } ?: Unit
 
             TodoContract.Intent.SplitTodo -> {
-                // Close the sheet BEFORE the notice: the snackbar lives on the app Scaffold
-                // (issue #71), and an open ModalBottomSheet is a separate window that would
-                // cover it — an invisible notice is no notice.
+                // Open the Chat overlay in 쪼개기 with this todo as context (§5 (b), picker skipped):
+                // close the edit sheet first (an open ModalBottomSheet is a separate window that
+                // would sit over the overlay), then navigate carrying the target id as ChatRoute
+                // itemId. Chat looks the id up to mount the context card and files subtasks under it.
+                val id = currentState.editTargetId
                 dispatch(TodoContract.Event.EditClosed)
-                setSideEffect(TodoContract.SideEffect.ShowMessage("할 일 쪼개기는 준비 중이에요"))
+                id?.let { setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = it.toString()))) }
             }
 
             TodoContract.Intent.ArchiveFromEdit -> {

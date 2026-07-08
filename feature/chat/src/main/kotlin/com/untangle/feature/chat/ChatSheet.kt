@@ -20,16 +20,18 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * one-shot `Dismiss` effect, and renders the stateless [ChatScreen]. Route-only-public
  * rule preserved — everything under `presentation/` stays `internal`.
  *
- * @param itemId optional todo this chat was opened for (null = a fresh conversation). A
- *   non-null id means the user tapped [쪼개기] on a todo (§5 (b)): it is handed to the
- *   ViewModel once via [ChatContract.Intent.Enter] so Split is auto-selected with the
- *   target mounted (the overlay is not a NavDisplay entry, so there is no SavedStateHandle
- *   carrying it). Chat is a mock, so the id is treated as the target's title.
+ * @param itemId optional todo this chat was opened for (null = a fresh conversation). A non-null id
+ *   is **the target todo's id** (§5 (b) 쪼개기 진입): it is handed to the ViewModel once via
+ *   [ChatContract.Intent.Enter] so Split is auto-selected — the ViewModel looks the id up in Room to
+ *   resolve the target task's title for the context card (the overlay is not a NavDisplay entry, so
+ *   there is no SavedStateHandle carrying it). Committed subtasks are filed under this id.
+ * @param onShowMessage host callback to surface a snackbar (담기 confirmation) [#84].
  * @param onDismiss host callback to close the sheet.
  */
 @Composable
 fun ChatSheet(
     itemId: String?,
+    onShowMessage: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
@@ -40,6 +42,10 @@ fun ChatSheet(
         viewModel.handleIntent(ChatContract.Intent.Enter(itemId))
         viewModel.sideEffect.collect { effect ->
             when (effect) {
+                is ChatContract.SideEffect.CommitDone -> {
+                    onShowMessage(effect.message)
+                    onDismiss()
+                }
                 ChatContract.SideEffect.Dismiss -> onDismiss()
             }
         }

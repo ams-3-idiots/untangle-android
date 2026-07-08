@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +32,8 @@ import com.untangle.core.designsystem.component.UntangleButtonSize
 import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.ChatContract
@@ -45,7 +46,7 @@ import com.untangle.feature.chat.presentation.whatNowRecommendation
  * for the Chat overlay (presentation/component, TEA-296 · #75). Dispatched from ChatMessageItem.
  * ------------------------------------------------------------------------------------ */
 
-/** The suggestion cards still in play, each with check/수정/제외. */
+/** The suggestion cards, each an editable "수정 카드" (check + inline-editable title). */
 @Composable
 internal fun ConfirmationList(
     state: ChatContract.State,
@@ -56,9 +57,10 @@ internal fun ConfirmationList(
             key(card.id) {
                 ConfirmationCard(
                     card = card,
+                    title = state.effectiveTitle(card),
                     checked = state.isChecked(card.id),
                     onToggle = { onIntent(ChatContract.Intent.ToggleCard(card.id)) },
-                    onExclude = { onIntent(ChatContract.Intent.ExcludeCard(card.id)) },
+                    onEditTitle = { onIntent(ChatContract.Intent.EditCardTitle(card.id, it)) },
                 )
             }
         }
@@ -66,21 +68,25 @@ internal fun ConfirmationList(
 }
 
 /**
- * One AI suggestion card: round check toggle + title + "N단계 · 예상 M분" meta, with 수정
- * (inline cosmetic rename — mock, §0.4 수정은 mock 수준) and 제외 (removes the card → 나중에
- * concept, distinct from unchecking — §0.4-2) actions. Title/estimate only (§0.5, no date).
+ * One AI suggestion card as a "수정 카드" (§0.4 확정 UI): a round check toggle + the [title]
+ * column + a corner [UntangleIconButton] (연필) that toggles inline title editing. While editing,
+ * the title column becomes a [UntangleTextField] wired straight to [onEditTitle] (the edit lives in
+ * `state.editedTitles`, so it is the value committed by 담기); otherwise it is a plain [Text]. The
+ * "N단계 · 예상 M분" meta stays below. Title/estimate only (§0.5, no date). The old [수정][제외] Row
+ * is gone — 제외 no longer exists; unchecking a card is how it is left out of 담기.
  */
 @Composable
 internal fun ConfirmationCard(
     card: SuggestionCard,
+    title: String,
     checked: Boolean,
     onToggle: () -> Unit,
-    onExclude: () -> Unit,
+    onEditTitle: (String) -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    // Inline-edit draft is ephemeral UI-local state (cosmetic mock — 담기 just dismisses).
+    // Whether the title column shows the inline editor. Ephemeral UI-local state; the edited text
+    // itself lives in state.editedTitles (survives config change via the ViewModel).
     var editing by rememberSaveable { mutableStateOf(false) }
-    var draft by rememberSaveable { mutableStateOf(card.title) }
 
     val meta = listOfNotNull(
         card.order?.let { "${it}단계" },
@@ -88,63 +94,49 @@ internal fun ConfirmationCard(
     ).joinToString(" · ")
 
     UntangleCard(modifier = Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+        ) {
+            UntangleCheckbox(checked = checked, onToggle = onToggle)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                UntangleCheckbox(checked = checked, onToggle = onToggle)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (editing) {
-                        UntangleTextField(
-                            value = draft,
-                            onValueChange = { draft = it },
-                            placeholder = "제목 수정",
-                        )
-                    } else {
-                        Text(
-                            text = draft,
-                            style = UntangleTheme.typography.subtitle1,
-                            color = colors.ink,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (meta.isNotEmpty()) {
-                        Text(text = meta, style = UntangleTheme.typography.caption1, color = colors.inkSoft)
-                    }
+                if (editing) {
+                    UntangleTextField(
+                        value = title,
+                        onValueChange = onEditTitle,
+                        placeholder = "제목 수정",
+                    )
+                } else {
+                    Text(
+                        text = title,
+                        style = UntangleTheme.typography.subtitle1,
+                        color = colors.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (meta.isNotEmpty()) {
+                    Text(text = meta, style = UntangleTheme.typography.caption1, color = colors.inkSoft)
                 }
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                UntangleButton(
-                    text = if (editing) "완료" else "수정",
-                    onClick = { editing = !editing },
-                    style = UntangleButtonStyle.Text,
-                    role = UntangleButtonRole.Assistive,
-                    size = UntangleButtonSize.Small,
-                    leadingIcon = Icons.Filled.Edit,
-                )
-                UntangleButton(
-                    text = "제외",
-                    onClick = onExclude,
-                    style = UntangleButtonStyle.Text,
-                    role = UntangleButtonRole.Assistive,
-                    size = UntangleButtonSize.Small,
-                    leadingIcon = Icons.Filled.Close,
-                )
-            }
+            UntangleIconButton(
+                icon = Icons.Filled.Edit,
+                onClick = { editing = !editing },
+                contentDescription = if (editing) "수정 완료" else "제목 수정",
+                style = UntangleIconButtonStyle.Neutral,
+            )
         }
     }
 }
 
 /**
- * The pinned 담기 CTA footer (§0.4 확정 원칙). Full-width primary button with the checked
- * count + a caption clarifying the 담기 / 나중에 semantics (replaces the wireframe's
- * "자동 추가" caption, which contradicts the 확정 원칙).
+ * The pinned 담기 CTA footer (§0.4 확정 원칙). Full-width primary button with the checked count.
+ * Always enabled — a 0-card tap is caught by the screen's re-confirm dialog (담을 항목이 없어요),
+ * so the button never dead-ends silently. The caption states the 담기 semantics (unchecked cards
+ * are simply not saved).
  */
 @Composable
 internal fun CommitBar(count: Int, onCommit: () -> Unit) {
@@ -173,10 +165,9 @@ internal fun CommitBar(count: Int, onCommit: () -> Unit) {
             role = UntangleButtonRole.Primary,
             size = UntangleButtonSize.Large,
             leadingIcon = Icons.Filled.Check,
-            enabled = count > 0,
         )
         Text(
-            text = "체크한 항목이 리스트에 담겨요 · 제외한 항목은 나중에로 가요 (유실 없음)",
+            text = "체크한 항목만 할 일에 담겨요 · 나머지는 저장되지 않아요",
             style = UntangleTheme.typography.caption2,
             color = colors.inkSoft,
             textAlign = TextAlign.Center,
