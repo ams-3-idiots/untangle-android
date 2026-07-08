@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.component.ChatBottomPanel
+import com.untangle.feature.chat.presentation.component.ChatCardDetailSheet
 import com.untangle.feature.chat.presentation.component.ChatHeader
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
@@ -125,6 +126,30 @@ internal fun ChatScreen(
         }
 
         ChatInputStrip(state = state, onIntent = onIntent)
+    }
+
+    // Card detail sheet (§0.4 수정, #84 연장) — nested above the Chat overlay sheet (it is its own
+    // ModalBottomSheet window). Rendered only while a card's 연필 is active; its edits push into
+    // state.cardDrafts and 담기 persists them.
+    state.detailCardId?.let { id ->
+        state.visibleCards.find { it.id == id }?.let { card ->
+            ChatCardDetailSheet(
+                card = card,
+                draft = state.effectiveDraft(card),
+                onUpdate = {
+                    onIntent(
+                        ChatContract.Intent.UpdateCardDraft(
+                            id = card.id,
+                            title = it.title,
+                            memo = it.memo,
+                            importance = it.importance,
+                            minutes = it.minutes,
+                        ),
+                    )
+                },
+                onDismiss = { onIntent(ChatContract.Intent.CloseCardDetail) },
+            )
+        }
     }
 
     if (showEmptyConfirm) {

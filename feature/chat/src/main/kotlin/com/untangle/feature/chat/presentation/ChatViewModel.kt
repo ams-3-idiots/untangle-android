@@ -71,8 +71,19 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Intent.ToggleCard ->
                 dispatch(ChatContract.Event.CardToggled(intent.id))
 
-            is ChatContract.Intent.EditCardTitle ->
-                dispatch(ChatContract.Event.CardTitleEdited(intent.id, intent.text))
+            is ChatContract.Intent.OpenCardDetail ->
+                dispatch(ChatContract.Event.CardDetailOpened(intent.id))
+
+            ChatContract.Intent.CloseCardDetail ->
+                dispatch(ChatContract.Event.CardDetailClosed)
+
+            is ChatContract.Intent.UpdateCardDraft ->
+                dispatch(
+                    ChatContract.Event.CardDraftUpdated(
+                        id = intent.id,
+                        draft = CardDraft(intent.title, intent.memo, intent.importance, intent.minutes),
+                    ),
+                )
 
             ChatContract.Intent.RequestAnotherPick ->
                 dispatch(ChatContract.Event.AnotherPickRequested)
@@ -128,8 +139,14 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.CardToggled ->
                 state.copy(uncheckedCardIds = state.uncheckedCardIds.toggle(event.id))
 
-            is ChatContract.Event.CardTitleEdited ->
-                state.copy(editedTitles = state.editedTitles + (event.id to event.text))
+            is ChatContract.Event.CardDetailOpened ->
+                state.copy(detailCardId = event.id)
+
+            ChatContract.Event.CardDetailClosed ->
+                state.copy(detailCardId = null)
+
+            is ChatContract.Event.CardDraftUpdated ->
+                state.copy(cardDrafts = state.cardDrafts + (event.id to event.draft))
 
             ChatContract.Event.AnotherPickRequested -> state.copy(cvRejectedFirst = true)
 
@@ -164,7 +181,8 @@ internal class ChatViewModel @Inject constructor(
      * 담기 [#84] — persist the checked confirmation cards as real todos, then dismiss with a
      * snackbar in one shot. BrainDump/QuickAdd commit top-level tasks; Split commits subtasks under
      * [ChatContract.State.splitTargetId] (list order = run order, `sortedBy` the card order). The
-     * committed title is the inline edit if any ([ChatContract.State.effectiveTitle]). The write
+     * committed values (title/memo/importance/estimate) are the card's detail draft if any
+     * ([ChatContract.State.effectiveDraft], #84 연장). The write
      * runs in [viewModelScope]; only after it completes is the single [ChatContract.SideEffect.CommitDone]
      * emitted, so the host's snackbar + dismiss can't race the persistence. An empty check set is a
      * defensive dismiss (the UI dialog handles the 0-card case first).
@@ -178,7 +196,15 @@ internal class ChatViewModel @Inject constructor(
         }
         val parentId = if (s.mode == ChatMode.Split) s.splitTargetId else null
         val items = checked.sortedBy { it.order ?: 0 }
-            .map { CommittedTask(title = s.effectiveTitle(it), estimatedMinutes = it.estimateMinutes) }
+            .map { card ->
+                val d = s.effectiveDraft(card)
+                CommittedTask(
+                    title = d.title,
+                    memo = d.memo.ifBlank { null },
+                    importance = d.importance,
+                    estimatedMinutes = d.minutes,
+                )
+            }
         val raw = s.userText
         viewModelScope.launch {
             repository.commit(items, parentId, raw)

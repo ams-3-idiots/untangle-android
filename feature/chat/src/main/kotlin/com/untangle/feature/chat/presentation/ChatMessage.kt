@@ -1,5 +1,7 @@
 package com.untangle.feature.chat.presentation
 
+import com.untangle.feature.chat.domain.model.Importance
+
 /**
  * The four AI co-planning **modes** the Chat overlay offers (product spec v1 §4~7) plus the
  * idle [None] state (empty transcript — the greeting title + mode chips render as a panel
@@ -54,6 +56,21 @@ internal data class SuggestionCard(
     val title: String,
     val estimateMinutes: Int?,
     val order: Int? = null,
+)
+
+/**
+ * The user's per-card edits in the confirmation UI (§0.4 수정) [#84 연장]. Replaces the old
+ * title-only `editedTitles` map: the corner 연필 now opens a full detail sheet
+ * ([com.untangle.feature.chat.presentation.component.ChatCardDetailSheet]) that edits title + memo +
+ * importance + estimate, and 담기 persists these values ([ChatViewModel] → `CommittedTask`). A card
+ * with no draft falls back to the scripted card (see [ChatContract.State.effectiveDraft]).
+ * Feature-local, `internal`.
+ */
+internal data class CardDraft(
+    val title: String,
+    val memo: String,
+    val importance: Importance,
+    val minutes: Int?,
 )
 
 /** The single "지금 할 일" recommendation for the WhatNow flow (§7 — pick + reason + first step). */

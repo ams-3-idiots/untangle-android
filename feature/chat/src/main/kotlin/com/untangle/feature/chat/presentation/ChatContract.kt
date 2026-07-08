@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.presentation
 
 import com.untangle.core.common.base.BaseContract
+import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.SplitCandidate
 
 /**
@@ -35,8 +36,11 @@ internal interface ChatContract {
      * @param thinking whether the typing indicator is shown (transient, before the result).
      * @param resultVisible whether the result (confirmation cards / WhatNow pick) is shown.
      * @param uncheckedCardIds confirmation cards the user unchecked (default = all checked).
-     * @param editedTitles per-card inline title edits (§0.4 수정) keyed by card id; the committed
-     *   title is [effectiveTitle] (edit ?: original).
+     * @param cardDrafts per-card detail edits (§0.4 수정, #84 연장) keyed by card id — title + memo +
+     *   importance + estimate; the committed values are [effectiveDraft] (draft ?: scripted card).
+     *   Replaces the old title-only `editedTitles`.
+     * @param detailCardId the confirmation card whose detail sheet is open (연필 tapped); null when
+     *   no sheet is open.
      * @param cvRejectedFirst WhatNow (§7) asked for "다른 제안" once (the first pick is excluded).
      */
     data class State(
@@ -51,7 +55,8 @@ internal interface ChatContract {
         val thinking: Boolean = false,
         val resultVisible: Boolean = false,
         val uncheckedCardIds: Set<String> = emptySet(),
-        val editedTitles: Map<String, String> = emptyMap(),
+        val cardDrafts: Map<String, CardDraft> = emptyMap(),
+        val detailCardId: String? = null,
         val cvRejectedFirst: Boolean = false,
     ) : BaseContract.State {
 
@@ -68,8 +73,20 @@ internal interface ChatContract {
         /** Number of cards that will be committed by [Intent.Commit] (checked). */
         val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
 
-        /** The title a card commits with — the inline edit if any, else the scripted title (§0.4 수정). */
-        fun effectiveTitle(card: SuggestionCard): String = editedTitles[card.id] ?: card.title
+        /**
+         * The values a card commits with — the user's detail draft if any, else the scripted card
+         * seeded with an empty memo + MEDIUM importance (§0.4 수정, #84 연장).
+         */
+        fun effectiveDraft(card: SuggestionCard): CardDraft = cardDrafts[card.id]
+            ?: CardDraft(
+                title = card.title,
+                memo = "",
+                importance = Importance.MEDIUM,
+                minutes = card.estimateMinutes,
+            )
+
+        /** The title a card commits with — the detail draft's title if any, else the scripted title. */
+        fun effectiveTitle(card: SuggestionCard): String = effectiveDraft(card).title
 
         /** Whether the pinned 담기 CTA footer should be shown (BD/SP/AD result phase). */
         val showCommitBar: Boolean
@@ -107,8 +124,20 @@ internal interface ChatContract {
         /** Confirmation: toggled a card's check (§0.4 확정 UI). */
         data class ToggleCard(val id: String) : Intent
 
-        /** Confirmation: inline-edited a card's title (§0.4 수정) — the committed title. */
-        data class EditCardTitle(val id: String, val text: String) : Intent
+        /** Confirmation: 연필 tapped on a card — open its detail sheet (§0.4 수정, #84 연장). */
+        data class OpenCardDetail(val id: String) : Intent
+
+        /** Confirmation: the card detail sheet was dismissed (§0.4 수정, #84 연장). */
+        data object CloseCardDetail : Intent
+
+        /** Confirmation: a card's detail draft changed (title/memo/importance/estimate — the committed values). */
+        data class UpdateCardDraft(
+            val id: String,
+            val title: String,
+            val memo: String,
+            val importance: Importance,
+            val minutes: Int?,
+        ) : Intent
 
         /** Confirmation: [담기 (n)] — persist the checked cards as real todos and dismiss (§0.4 확정 원칙). */
         data object Commit : Intent
@@ -154,8 +183,14 @@ internal interface ChatContract {
         /** A confirmation card's check was toggled (§0.4 확정 UI). */
         data class CardToggled(val id: String) : Event
 
-        /** A confirmation card's title was inline-edited (§0.4 수정). */
-        data class CardTitleEdited(val id: String, val text: String) : Event
+        /** A card's detail sheet was opened (§0.4 수정, #84 연장). */
+        data class CardDetailOpened(val id: String) : Event
+
+        /** The card detail sheet was closed (§0.4 수정, #84 연장). */
+        data object CardDetailClosed : Event
+
+        /** A card's detail draft was updated (§0.4 수정, #84 연장) — the committed values. */
+        data class CardDraftUpdated(val id: String, val draft: CardDraft) : Event
 
         /** WhatNow asked for "다른 제안" once — the first pick is excluded (§7). */
         data object AnotherPickRequested : Event

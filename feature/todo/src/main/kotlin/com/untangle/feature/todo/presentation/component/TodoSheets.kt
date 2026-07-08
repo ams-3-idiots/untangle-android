@@ -11,19 +11,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -50,14 +46,15 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleButtonRole
-import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleChip
 import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
-import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.EstimatePickerChip
+import com.untangle.core.ui.component.PriorityPickerChip
+import com.untangle.core.ui.component.UntangleDetailSheet
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.todo.domain.model.Importance
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -70,9 +67,11 @@ import com.untangle.feature.todo.presentation.TodoContract
  * (the input bar is consumed controlled — `value`/`onValueChange`) so the [⋯] chip can read it:
  * with a non-blank draft it inserts immediately (with the picked importance/estimate) and hands off
  * to that new todo's edit sheet ([onMore] → [TodoContract.Intent.AddThenEdit]); a blank draft is
- * ignored. The 우선순위/걸리는 시간 chips open the shared [사진4] dropdown; their picks are
- * sheet-local (`Importance?`/`Int?`, null = untouched → MEDIUM/none on submit). Send / IME inserts
- * immediately (§2, zero latency, [onSubmit]) and closes the sheet.
+ * ignored. The 우선순위/걸리는 시간 chips are the shared **domain-free** core:ui pickers
+ * ([PriorityPickerChip]/[EstimatePickerChip], #84 연장): the feature maps its own [Importance] ↔
+ * `PriorityLevel` at the call site ([toPriorityLevel]/[toImportance]). Their picks are sheet-local
+ * (`Importance?`/`Int?`, null = untouched → MEDIUM/none on submit). Send / IME inserts immediately
+ * (§2, zero latency, [onSubmit]) and closes the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -112,10 +111,11 @@ internal fun AddTodoSheet(
             horizontalArrangement = Arrangement.spacedBy(dimens.space2),
             verticalArrangement = Arrangement.spacedBy(dimens.space2),
         ) {
-            ImportancePickerChip(
-                importance = importanceDraft,
+            // Shared core:ui pickers (domain-free): map Importance ↔ PriorityLevel at the call site.
+            PriorityPickerChip(
+                priority = importanceDraft?.toPriorityLevel(),
                 reflectValue = true,
-                onSelect = { importanceDraft = it },
+                onSelect = { importanceDraft = it.toImportance() },
             )
             EstimatePickerChip(
                 minutes = minutesDraft,
@@ -183,29 +183,32 @@ internal fun TodoOptionsSheet(
 }
 
 /**
- * Edit sheet (§4-B ③ + §4-C ② re-composition, [사진3]): handle + header actions (X close 40 /
- * ⋯ 40 with a {보관, 삭제} dropdown), an importance-tinted 28dp check + inline title editor
- * (title1 — the 24sp slot), an **always-visible inline 메모 field** (§4-C ② — the old [메모] chip
- * is removed), the chip row [⚑ 우선순위][⏰ 걸리는 시간] whose taps open the shared [사진4] dropdown
- * (immediate apply), the full-width lavender [할 일 쪼개기] button (opens the Chat 쪼개기 overlay with
- * this todo as context — §5 (b), #84), and the 하위 작업 section (same [SubtaskRow] as the card's inline expand + an add field
- * inserting immediately with `parentId`). The mockup's 미리 알림·태그 stay excluded — no such
- * fields in the §0.3 schema.
+ * Edit sheet (§4-B ③ + §4-C ② re-composition, [사진3]) — now the shared core:ui [UntangleDetailSheet]
+ * (#84 연장): the header X (built into the shell), an importance-tinted check + inline title editor,
+ * an always-visible inline 메모 field, and the chip row [⚑ 우선순위][⏰ 걸리는 시간] all come from the
+ * shell; the feature supplies the [UntangleDetailSheet.headerMenu] slot (⋯ {나중으로, 삭제}) and the
+ * [UntangleDetailSheet.content] slot (the full-width lavender [할 일 쪼개기] button + the 하위 작업
+ * section — same [SubtaskRow] as the card's inline expand + an add field inserting immediately with
+ * `parentId`). The check-circle tint and both picker dropdowns map [Importance] ↔ `PriorityLevel`
+ * via [toPriorityLevel]/[toImportance]. The mockup's 미리 알림·태그 stay excluded — no such fields
+ * in the §0.3 schema.
  *
  * Save model: **즉시 반영** (§2 zero-latency grammar) — every field change (title / memo / the two
  * dropdown picks) dispatches [TodoContract.Intent.UpdateDetails] with the sheet's full current
- * draft; X just closes. Drafts are sheet-local (`rememberSaveable` keyed by [target] id) so Room
- * re-emissions refresh the subtask list/check states without ever clobbering in-progress typing.
+ * draft; the header X just closes. Drafts are sheet-local (`rememberSaveable` keyed by [target] id)
+ * so Room re-emissions refresh the subtask list/check states without ever clobbering in-progress
+ * typing. A blank title falls back to the last persisted [target] title so clearing the field
+ * mid-edit still lets the sibling fields persist.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EditTodoSheet(
     target: Todo,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
-    val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
+    val colors = UntangleTheme.colors
 
     var titleDraft by rememberSaveable(target.id) { mutableStateOf(target.title) }
     var memoDraft by rememberSaveable(target.id) { mutableStateOf(target.memo.orEmpty()) }
@@ -214,9 +217,9 @@ internal fun EditTodoSheet(
 
     /**
      * 즉시 반영: push the whole current draft — partial UPDATE, status/raw/parentId preserved.
-     * A blank title falls back to the last persisted [target.title] so clearing the field
-     * mid-edit still lets the sibling fields (memo/importance/estimate) persist instead of the
-     * whole update being vetoed and lost on close.
+     * A blank title falls back to the last persisted [target.title] so clearing the field mid-edit
+     * still lets the sibling fields (memo/importance/estimate) persist instead of the whole update
+     * being vetoed and lost on close.
      */
     fun pushUpdate() = onIntent(
         TodoContract.Intent.UpdateDetails(
@@ -228,155 +231,104 @@ internal fun EditTodoSheet(
         ),
     )
 
-    UntangleBottomSheet(onDismissRequest = { onIntent(TodoContract.Intent.CloseEdit) }) {
-        Column(
-            modifier = Modifier
-                .verticalScroll(rememberScrollState())
-                .imePadding(),
-        ) {
-            // Header: X (close, edits are already saved) — ⋯ ({보관, 삭제} re-surfaced).
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UntangleIconButton(
-                    icon = Icons.Filled.Close,
-                    onClick = { onIntent(TodoContract.Intent.CloseEdit) },
-                    contentDescription = "닫기",
-                    style = UntangleIconButtonStyle.Neutral,
-                )
-                Box {
-                    var menuOpen by remember { mutableStateOf(false) }
-                    UntangleIconButton(
-                        icon = Icons.Filled.MoreHoriz,
-                        onClick = { menuOpen = true },
-                        contentDescription = "더 보기",
-                        style = UntangleIconButtonStyle.Neutral,
+    UntangleDetailSheet(
+        onDismissRequest = { onIntent(TodoContract.Intent.CloseEdit) },
+        title = titleDraft,
+        onTitleChange = {
+            titleDraft = it
+            pushUpdate()
+        },
+        memo = memoDraft,
+        onMemoChange = {
+            memoDraft = it
+            pushUpdate()
+        },
+        priority = importanceDraft.toPriorityLevel(),
+        onPriorityChange = {
+            importanceDraft = it.toImportance()
+            pushUpdate()
+        },
+        minutes = minutesDraft,
+        onMinutesChange = {
+            minutesDraft = it
+            pushUpdate()
+        },
+        checked = target.status == TaskStatus.DONE,
+        onToggleChecked = { onIntent(TodoContract.Intent.ToggleDone(target)) },
+        headerMenu = { EditHeaderMenu(onIntent = onIntent) },
+    ) {
+        // §5 (b), #84: [할 일 쪼개기] — full-width lavender (Solid/Secondary): closes this sheet and
+        // opens the Chat 쪼개기 overlay with this todo as context (picker skipped). The AI breakdown
+        // is still a scripted mock, but committed steps persist as real subtasks.
+        UntangleButton(
+            text = "할 일 쪼개기",
+            onClick = { onIntent(TodoContract.Intent.SplitTodo) },
+            role = UntangleButtonRole.Secondary,
+            leadingIcon = Icons.Filled.AutoAwesome,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(dimens.space5))
+
+        // 하위 작업 — same row component as the card's inline expand (§4-B ②/③ 공유).
+        Text(
+            text = "하위 작업",
+            style = typography.subtitle1,
+            color = colors.ink,
+        )
+        if (target.subtasks.isNotEmpty()) {
+            Spacer(Modifier.height(dimens.space2))
+            Column(verticalArrangement = Arrangement.spacedBy(dimens.space1)) {
+                target.subtasks.forEach { subtask ->
+                    SubtaskRow(
+                        subtask = subtask,
+                        onToggle = { onIntent(TodoContract.Intent.ToggleSubtask(subtask)) },
                     )
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
-                        modifier = Modifier.background(colors.white),
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("나중으로", style = typography.body1, color = colors.ink) },
-                            onClick = {
-                                menuOpen = false
-                                onIntent(TodoContract.Intent.ArchiveFromEdit)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("삭제", style = typography.body1, color = colors.danger) },
-                            onClick = {
-                                menuOpen = false
-                                onIntent(TodoContract.Intent.DeleteFromEdit)
-                            },
-                        )
-                    }
                 }
             }
-            Spacer(Modifier.height(dimens.space4))
+        }
+        Spacer(Modifier.height(dimens.space3))
+        AddSubtaskField(onSubmit = { title -> onIntent(TodoContract.Intent.AddSubtask(title)) })
+    }
+}
 
-            // Check 28 (§4-C ① — importance-tinted, reflecting the live draft) + inline title
-            // editor (24sp — title1, the 시트/상세 타이틀 slot).
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(dimens.space3),
-            ) {
-                UntangleCheckbox(
-                    checked = target.status == TaskStatus.DONE,
-                    onToggle = { onIntent(TodoContract.Intent.ToggleDone(target)) },
-                    color = colors.priority(importanceDraft.toPriorityLevel()).leftBorder,
-                )
-                BasicTextField(
-                    value = titleDraft,
-                    onValueChange = {
-                        titleDraft = it
-                        pushUpdate()
-                    },
-                    textStyle = typography.title1.copy(color = colors.ink),
-                    cursorBrush = SolidColor(colors.primary),
-                    modifier = Modifier.weight(1f),
-                    decorationBox = { inner ->
-                        if (titleDraft.isEmpty()) {
-                            Text(text = "할 일 제목", color = colors.inkSoft, style = typography.title1)
-                        }
-                        inner()
-                    },
-                )
-            }
-            Spacer(Modifier.height(dimens.space4))
-
-            // §4-C ②: inline 메모 field, always visible (the old [메모] chip is removed).
-            UntangleTextField(
-                value = memoDraft,
-                onValueChange = {
-                    memoDraft = it
-                    pushUpdate()
+/**
+ * The edit sheet's header trailing slot (fed to [UntangleDetailSheet.headerMenu]): the ⋯ overflow
+ * [UntangleIconButton] + its {나중으로, 삭제} [DropdownMenu]. Screen-local — the shell owns the
+ * header X (close); this only re-surfaces the two destructive actions.
+ */
+@Composable
+private fun EditHeaderMenu(
+    onIntent: (TodoContract.Intent) -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    val typography = UntangleTheme.typography
+    Box {
+        var menuOpen by remember { mutableStateOf(false) }
+        UntangleIconButton(
+            icon = Icons.Filled.MoreHoriz,
+            onClick = { menuOpen = true },
+            contentDescription = "더 보기",
+            style = UntangleIconButtonStyle.Neutral,
+        )
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            modifier = Modifier.background(colors.white),
+        ) {
+            DropdownMenuItem(
+                text = { Text("나중으로", style = typography.body1, color = colors.ink) },
+                onClick = {
+                    menuOpen = false
+                    onIntent(TodoContract.Intent.ArchiveFromEdit)
                 },
-                placeholder = "메모",
-                shape = UntangleTheme.shapes.lg,
-                singleLine = false,
-                modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(dimens.space3))
-
-            // §4-C ②: chip row [⚑ 우선순위][⏰ 걸리는 시간] → shared [사진4] dropdown, immediate apply.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(dimens.space2),
-                verticalArrangement = Arrangement.spacedBy(dimens.space2),
-            ) {
-                ImportancePickerChip(
-                    importance = importanceDraft,
-                    reflectValue = false,
-                    onSelect = {
-                        importanceDraft = it
-                        pushUpdate()
-                    },
-                )
-                EstimatePickerChip(
-                    minutes = minutesDraft,
-                    reflectValue = false,
-                    onSelect = {
-                        minutesDraft = it
-                        pushUpdate()
-                    },
-                )
-            }
-            Spacer(Modifier.height(dimens.space4))
-
-            // [할 일 쪼개기] — full-width lavender (Solid/Secondary): closes this sheet and opens the
-            // Chat 쪼개기 overlay with this todo as context (§5 (b), picker skipped, #84). The AI
-            // breakdown is still a scripted mock, but committed steps persist as real subtasks.
-            UntangleButton(
-                text = "할 일 쪼개기",
-                onClick = { onIntent(TodoContract.Intent.SplitTodo) },
-                role = UntangleButtonRole.Secondary,
-                leadingIcon = Icons.Filled.AutoAwesome,
-                modifier = Modifier.fillMaxWidth(),
+            DropdownMenuItem(
+                text = { Text("삭제", style = typography.body1, color = colors.danger) },
+                onClick = {
+                    menuOpen = false
+                    onIntent(TodoContract.Intent.DeleteFromEdit)
+                },
             )
-            Spacer(Modifier.height(dimens.space5))
-
-            // 하위 작업 — same row component as the card's inline expand (§4-B ②/③ 공유).
-            Text(
-                text = "하위 작업",
-                style = typography.subtitle1,
-                color = colors.ink,
-            )
-            if (target.subtasks.isNotEmpty()) {
-                Spacer(Modifier.height(dimens.space2))
-                Column(verticalArrangement = Arrangement.spacedBy(dimens.space1)) {
-                    target.subtasks.forEach { subtask ->
-                        SubtaskRow(
-                            subtask = subtask,
-                            onToggle = { onIntent(TodoContract.Intent.ToggleSubtask(subtask)) },
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(dimens.space3))
-            AddSubtaskField(onSubmit = { title -> onIntent(TodoContract.Intent.AddSubtask(title)) })
         }
     }
 }

@@ -11,11 +11,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,7 +30,6 @@ import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
-import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.SuggestionCard
@@ -46,7 +41,7 @@ import com.untangle.feature.chat.presentation.whatNowRecommendation
  * for the Chat overlay (presentation/component, TEA-296 · #75). Dispatched from ChatMessageItem.
  * ------------------------------------------------------------------------------------ */
 
-/** The suggestion cards, each an editable "수정 카드" (check + inline-editable title). */
+/** The suggestion cards, each a "수정 카드" (check + title + a 연필 that opens the detail sheet). */
 @Composable
 internal fun ConfirmationList(
     state: ChatContract.State,
@@ -55,12 +50,14 @@ internal fun ConfirmationList(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         state.visibleCards.forEach { card ->
             key(card.id) {
+                val draft = state.effectiveDraft(card)
                 ConfirmationCard(
                     card = card,
-                    title = state.effectiveTitle(card),
+                    title = draft.title,
+                    estimateMinutes = draft.minutes,
                     checked = state.isChecked(card.id),
                     onToggle = { onIntent(ChatContract.Intent.ToggleCard(card.id)) },
-                    onEditTitle = { onIntent(ChatContract.Intent.EditCardTitle(card.id, it)) },
+                    onOpenDetail = { onIntent(ChatContract.Intent.OpenCardDetail(card.id)) },
                 )
             }
         }
@@ -68,29 +65,27 @@ internal fun ConfirmationList(
 }
 
 /**
- * One AI suggestion card as a "수정 카드" (§0.4 확정 UI): a round check toggle + the [title]
- * column + a corner [UntangleIconButton] (연필) that toggles inline title editing. While editing,
- * the title column becomes a [UntangleTextField] wired straight to [onEditTitle] (the edit lives in
- * `state.editedTitles`, so it is the value committed by 담기); otherwise it is a plain [Text]. The
- * "N단계 · 예상 M분" meta stays below. Title/estimate only (§0.5, no date). The old [수정][제외] Row
- * is gone — 제외 no longer exists; unchecking a card is how it is left out of 담기.
+ * One AI suggestion card as a "수정 카드" (§0.4 확정 UI, #84 연장): a round check toggle + the
+ * [title] column + a corner [UntangleIconButton] (연필) that opens the detail sheet ([onOpenDetail]
+ * → [ChatContract.Intent.OpenCardDetail], rendered by `ChatScreen`). Inline title editing is gone —
+ * title/memo/importance/estimate are now all edited in the shared [UntangleDetailSheet], and the
+ * committed values live in `state.cardDrafts`. The "N단계 · 예상 M분" meta below reflects the
+ * draft's [estimateMinutes]. Title/estimate only (§0.5, no date). Unchecking a card is how it is
+ * left out of 담기.
  */
 @Composable
 internal fun ConfirmationCard(
     card: SuggestionCard,
     title: String,
+    estimateMinutes: Int?,
     checked: Boolean,
     onToggle: () -> Unit,
-    onEditTitle: (String) -> Unit,
+    onOpenDetail: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    // Whether the title column shows the inline editor. Ephemeral UI-local state; the edited text
-    // itself lives in state.editedTitles (survives config change via the ViewModel).
-    var editing by rememberSaveable { mutableStateOf(false) }
-
     val meta = listOfNotNull(
         card.order?.let { "${it}단계" },
-        estimateLabel(card.estimateMinutes),
+        estimateLabel(estimateMinutes),
     ).joinToString(" · ")
 
     UntangleCard(modifier = Modifier.fillMaxWidth()) {
@@ -103,29 +98,21 @@ internal fun ConfirmationCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (editing) {
-                    UntangleTextField(
-                        value = title,
-                        onValueChange = onEditTitle,
-                        placeholder = "제목 수정",
-                    )
-                } else {
-                    Text(
-                        text = title,
-                        style = UntangleTheme.typography.subtitle1,
-                        color = colors.ink,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = title,
+                    style = UntangleTheme.typography.subtitle1,
+                    color = colors.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (meta.isNotEmpty()) {
                     Text(text = meta, style = UntangleTheme.typography.caption1, color = colors.inkSoft)
                 }
             }
             UntangleIconButton(
                 icon = Icons.Filled.Edit,
-                onClick = { editing = !editing },
-                contentDescription = if (editing) "수정 완료" else "제목 수정",
+                onClick = onOpenDetail,
+                contentDescription = "상세 수정",
                 style = UntangleIconButtonStyle.Neutral,
             )
         }
