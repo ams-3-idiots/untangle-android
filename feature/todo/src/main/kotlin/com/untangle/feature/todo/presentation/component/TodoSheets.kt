@@ -167,7 +167,7 @@ internal fun TodoOptionsSheet(
         )
         SheetOption(
             icon = Icons.Filled.Archive,
-            label = "보관함에 넣기",
+            label = "나중으로",
             iconTint = colors.ink,
             textColor = colors.ink,
             onClick = { onIntent(TodoContract.Intent.ArchiveTarget) },
@@ -260,7 +260,7 @@ internal fun EditTodoSheet(
                         modifier = Modifier.background(colors.white),
                     ) {
                         DropdownMenuItem(
-                            text = { Text("보관함에 넣기", style = typography.body1, color = colors.ink) },
+                            text = { Text("나중으로", style = typography.body1, color = colors.ink) },
                             onClick = {
                                 menuOpen = false
                                 onIntent(TodoContract.Intent.ArchiveFromEdit)

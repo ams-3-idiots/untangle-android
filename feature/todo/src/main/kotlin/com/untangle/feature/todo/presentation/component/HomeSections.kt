@@ -149,7 +149,29 @@ internal fun LazyListScope.homeSections(
         }
     }
 
-    // 2) 완료 — collapsed secondary section; unchecking a card restores it (REQ-TD-3).
+    // 2) 나중에 — collapsed secondary section; tapping a card restores it (REQ-ED-3).
+    if (state.archived.isNotEmpty()) {
+        item(key = "header-archived") {
+            SectionHeader(
+                label = "나중에",
+                count = state.archived.size,
+                expanded = state.archivedExpanded,
+                onToggle = { onIntent(TodoContract.Intent.ToggleArchivedSection) },
+                modifier = Modifier.padding(top = UntangleTheme.dimens.space5),
+            )
+        }
+        if (state.archivedExpanded) {
+            items(items = state.archived, key = { "archived-${it.id}" }) { todo ->
+                TodoCard(
+                    todo = todo,
+                    onCardClick = { onIntent(TodoContract.Intent.RestoreArchived(todo)) },
+                    modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
+                )
+            }
+        }
+    }
+
+    // 3) 완료 — collapsed secondary section; unchecking a card restores it (REQ-TD-3).
     if (state.done.isNotEmpty()) {
         item(key = "header-done") {
             SectionHeader(
@@ -165,28 +187,6 @@ internal fun LazyListScope.homeSections(
                 TodoCard(
                     todo = todo,
                     onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
-                    modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
-                )
-            }
-        }
-    }
-
-    // 3) 보관함 — collapsed secondary section; tapping a card restores it (REQ-ED-3).
-    if (state.archived.isNotEmpty()) {
-        item(key = "header-archived") {
-            SectionHeader(
-                label = "보관함",
-                count = state.archived.size,
-                expanded = state.archivedExpanded,
-                onToggle = { onIntent(TodoContract.Intent.ToggleArchivedSection) },
-                modifier = Modifier.padding(top = UntangleTheme.dimens.space5),
-            )
-        }
-        if (state.archivedExpanded) {
-            items(items = state.archived, key = { "archived-${it.id}" }) { todo ->
-                TodoCard(
-                    todo = todo,
-                    onCardClick = { onIntent(TodoContract.Intent.RestoreArchived(todo)) },
                     modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
                 )
             }

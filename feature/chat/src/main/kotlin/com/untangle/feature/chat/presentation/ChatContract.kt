@@ -30,7 +30,7 @@ internal interface ChatContract {
      * @param resultVisible whether the result (confirmation cards / WhatNow pick) is shown.
      * @param uncheckedCardIds confirmation cards the user unchecked (default = all checked).
      * @param excludedCardIds confirmation cards the user 제외'd (removed from the list →
-     *   보관함 concept; distinct from unchecking — §0.4-2). Mock: no persistence.
+     *   나중에 concept; distinct from unchecking — §0.4-2). Mock: no persistence.
      * @param cvRejectedFirst WhatNow (§7) asked for "다른 제안" once (the first pick is excluded).
      */
     data class State(
@@ -96,7 +96,7 @@ internal interface ChatContract {
         /** Confirmation: toggled a card's check (§0.4 확정 UI). */
         data class ToggleCard(val id: String) : Intent
 
-        /** Confirmation: 제외'd a card (removed from list → 보관함 concept — §0.4-2, mock). */
+        /** Confirmation: 제외'd a card (removed from list → 나중에 concept — §0.4-2, mock). */
         data class ExcludeCard(val id: String) : Intent
 
         /** Confirmation: [담기 (n)] — commit checked cards (mock) and dismiss (§0.4 확정 원칙). */
@@ -140,7 +140,7 @@ internal interface ChatContract {
         /** A confirmation card's check was toggled (§0.4 확정 UI). */
         data class CardToggled(val id: String) : Event
 
-        /** A confirmation card was 제외'd → removed from the list → 보관함 concept (§0.4-2). */
+        /** A confirmation card was 제외'd → removed from the list → 나중에 concept (§0.4-2). */
         data class CardExcluded(val id: String) : Event
 
         /** WhatNow asked for "다른 제안" once — the first pick is excluded (§7). */
