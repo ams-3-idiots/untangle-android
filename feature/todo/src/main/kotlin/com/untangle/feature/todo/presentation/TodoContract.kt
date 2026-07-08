@@ -35,10 +35,13 @@ internal interface TodoContract {
      * @param editTargetId id of the todo whose edit sheet (§4-B follow-up ③) is open, or `null`.
      *   An **id**, not a [Todo] snapshot — the sheet resolves [editTarget] from the live sections
      *   on every Room re-emission, so subtask adds/toggles refresh while the sheet stays open.
-     * @param syncError the last remote-sync failure classification, or `null` when the last sync
-     *   succeeded (or none has run) [#77]. Drives the **cold** full-screen error/offline view — but
-     *   only when there is also no cached data to show ([isEmpty]); when cached todos exist the
-     *   error is a transient snackbar instead and the list stays visible (offline-first).
+     * @param syncError the last **cold-worthy** remote-sync failure classification, or `null` when
+     *   the last sync succeeded, none has run, or the failure was offline [#77, #83]. Drives the
+     *   **cold** full-screen error view — but only when there is also no cached data to show
+     *   ([isEmpty]); when cached todos exist the error is a transient snackbar instead and the list
+     *   stays visible (offline-first). [SyncError.OFFLINE] is never stored here (it is a warm-only
+     *   snackbar — the offline-first home works without a network); only server/auth/unknown land
+     *   here. See [TodoViewModel.runSync].
      */
     data class State(
         val active: List<Todo> = emptyList(),
