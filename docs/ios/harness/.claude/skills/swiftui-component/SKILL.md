@@ -17,7 +17,7 @@ Android `compose-component`의 iOS 대응 — **형상 1:1 미러**(TEA-293, 사
 |---|---|---|
 | 여러 피처가 쓰는 **stateless 디자인 아톰** | `core/DesignSystem/Sources/DesignSystem/Component/` (도메인·상태를 모름, leaf·의존 0) | core-foundation-engineer |
 | 여러 피처가 쓰는 **stateful/도메인 인지 컴포넌트** | `core/UI` (현재 2종: `UntangleInputBar`·`UntangleCheckRow` @ `core/UI/Sources/UI/Component/`, TEA-326) | core-foundation-engineer |
-| **한 화면 전용** | 그 피처 `Sources/<Feature>/Presentation/`의 **`internal`/`private` 하위 View**(View 파일 내부 nested 또는 Presentation 폴더 파일) — 별도 모듈 금지. 파일 분리는 같은 피처의 여러 화면이 재사용할 때만 | feature-engineer |
+| **한 화면 전용** | 그 피처 `Sources/<Feature>/Presentation/`의 **`internal`/파일-스코프 `private` 하위 View** — 진입 View엔 화면 조립만 남기고, 화면 전용(비공유) subview는 **`Presentation/Component/` 폴더의 논리 그룹별 sibling 파일(`internal`)**로 분리(#30, Android `compose-component` 미러). 작은 View는 진입 파일 내부 nested도 허용 — View가 커질 때 분리. 별도 모듈 금지 | feature-engineer |
 
 - 정본 규칙(module-dependency-contract): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 DesignSystem/UI로 올린다. 특화물(입력바·배지·세그먼트·챗버블 등)은 소비 화면 `private`가 기본이며, 디자인시스템 승격은 이 2-소비자 기준을 넘을 때만이다.
 - DesignSystem은 **도메인 타입 import 금지**(leaf, 의존 0 — `import SwiftUI`만). 도메인 결합이 필요하면 `PriorityLevel`처럼 순수 디자인 토큰 enum으로 분리하고(색·라벨만, 도메인 아님) 피처가 `PriorityLevel.allCases[todo.priority.ordinal]`로 도메인→표현을 브리지한다. 우선순위 배지 = `UntangleBadge` + `colors.priority(level)` 매핑.
@@ -82,7 +82,7 @@ Android `compose-component`의 iOS 대응 — **형상 1:1 미러**(TEA-293, 사
       }
   }
   ```
-- **가시성**: DesignSystem/UI 프리미티브는 `public struct`(진입점), 내부 구현(`PressShrinkButtonStyle`·`PressableModifier`·`UntangleSheetMetric`·`ColorSpec`/`spec(...)` 계산)은 `internal`/`private`. 피처 화면 전용 컴포넌트는 `internal`(Presentation 폴더) 또는 View 파일 내부 `private`.
+- **가시성**: DesignSystem/UI 프리미티브는 `public struct`(진입점), 내부 구현(`PressShrinkButtonStyle`·`PressableModifier`·`UntangleSheetMetric`·`ColorSpec`/`spec(...)` 계산)은 `internal`/`private`. 피처 화면 전용 컴포넌트는 `internal`(`Presentation/Component/` sibling 파일, #30) 또는 진입 View 파일 내부 `private`.
 
 ## 5. 검증
 

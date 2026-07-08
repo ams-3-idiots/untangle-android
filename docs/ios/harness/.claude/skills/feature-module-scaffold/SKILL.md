@@ -24,6 +24,7 @@ feature/{Name}/
     ├── {Name}Feature.swift   # public @Reducer(진입점) — State/Action/Delegate/body
     ├── {Name}View.swift      # public struct {Name}View: View (진입점) — store 소비
     ├── Presentation/         # internal 하위 View·컴포넌트 (UNCHANGED — TCA View/Reducer 세부)
+    │   └── Component/         #   화면 전용 subview sibling 파일(internal) — 진입 View엔 화면 조립만, View가 커질 때 분리(#30)
     ├── Domain/               # internal 피처 전용 도메인 (공유 Model 없음, #23)
     │   ├── Model/            #   도메인 값 타입(Todo/Priority 등) + 피처 에러 타입(SyncError·ErrorType; struct/enum, Sendable, Equatable; Codable 금지)
     │   ├── UseCase/          #   thin UseCase(struct) — TCA는 Reducer가 Repository @Dependency 직접 호출도 관용(값 없으면 생략)
