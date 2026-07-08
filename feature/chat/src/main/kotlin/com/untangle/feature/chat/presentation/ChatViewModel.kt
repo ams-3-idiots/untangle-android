@@ -20,9 +20,11 @@ import javax.inject.Inject
  * State transitions live only in [reduce] — the single mutation point (#71); [handleIntent] routes
  * each intent to a past-tense fact or a repository call. Chat is a navigation leaf (rendered inside
  * an app-owned sheet): it never navigates and never references another feature. The `itemId` for a
- * context-aware Split arrives once via [ChatContract.Intent.Enter] (the overlay is not a NavDisplay
- * entry, so there is no SavedStateHandle to read it from) — [entered] guards against re-init on
- * config change.
+ * context-aware Split arrives via [ChatContract.Intent.Enter] (the overlay is not a NavDisplay
+ * entry, so there is no SavedStateHandle to read it from). Because this overlay VM persists across
+ * sheet open/close, [onEnter] resets state on every open (see the once-per-open guard in
+ * [com.untangle.feature.chat.ChatSheet]) — a config change keeps the conversation, a re-open starts
+ * fresh.
  *
  * The typing indicator → result transition is a short [viewModelScope] delay; the reveal is guarded
  * so a [ChatContract.Intent.Reset]/mode change during the delay cancels it cleanly.
@@ -33,9 +35,6 @@ internal class ChatViewModel @Inject constructor(
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
     ChatContract.State(),
 ) {
-
-    /** One-time init guard: survives config changes (ViewModel instance persists). */
-    private var entered = false
 
     init {
         // Keep the Split target picker fed with the live active todos (§5 (a)) — the SSOT Flow
@@ -142,17 +141,22 @@ internal class ChatViewModel @Inject constructor(
         }
 
     /**
-     * First-composition init. A non-null [itemId] means the user tapped [쪼개기] on a todo (§5 (b)):
-     * it is the target todo's id, so resolve its title from the repository and mount the context
-     * card. A null id (or an unparseable one) is a fresh chat — nothing to mount.
+     * Sheet-open init (fired once per open by [com.untangle.feature.chat.ChatSheet]). The overlay VM
+     * persists across open/close (Chat is an app-owned sheet, not a NavDisplay entry), so each open
+     * starts by clearing leftover state from the previous conversation with [ChatContract.Event.FlowReset]
+     * (which preserves the ambient `splitCandidates` active-task flow) — this is what prevents a
+     * committed card set / stale context from re-appearing on re-entry. A non-null [itemId] means the
+     * user tapped [쪼개기] on a todo (§5 (b)): it is the target todo's id, so resolve its title from
+     * the repository and mount the context card. A null (or unparseable) id is a fresh chat.
      */
     private fun onEnter(itemId: String?) {
-        if (entered) return
-        entered = true
-        val id = itemId?.toLongOrNull() ?: return
-        viewModelScope.launch {
-            val title = repository.getSplitTargetTitle(id) ?: "이 할 일"
-            dispatch(ChatContract.Event.ContextEntered(id, title))
+        dispatch(ChatContract.Event.FlowReset)
+        val id = itemId?.toLongOrNull()
+        if (id != null) {
+            viewModelScope.launch {
+                val title = repository.getSplitTargetTitle(id) ?: "이 할 일"
+                dispatch(ChatContract.Event.ContextEntered(id, title))
+            }
         }
     }
 

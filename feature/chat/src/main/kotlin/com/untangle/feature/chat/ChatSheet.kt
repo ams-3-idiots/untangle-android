@@ -3,6 +3,9 @@ package com.untangle.feature.chat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.feature.chat.presentation.ChatContract
@@ -37,9 +40,20 @@ fun ChatSheet(
     val viewModel: ChatViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    // Enter fires once per sheet open. The overlay VM is Activity-scoped and persists across
+    // open/close (Chat is an app-owned sheet, not a NavDisplay entry), so this guard — not a VM
+    // field — is what makes "reset per open" correct: rememberSaveable survives a config change
+    // (conversation preserved) but leaves the composition on dismiss, so re-opening re-fires Enter
+    // and onEnter() resets state fresh. This kills BUG-1 (re-shown committed cards → duplicate
+    // commit) and BUG-2 (stale context on 2nd+ entry).
+    var initialized by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!initialized) {
+            initialized = true
+            viewModel.handleIntent(ChatContract.Intent.Enter(itemId))
+        }
+    }
     LaunchedEffect(viewModel) {
-        // One-time init (guarded in the ViewModel) — context-aware Split when itemId != null.
-        viewModel.handleIntent(ChatContract.Intent.Enter(itemId))
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is ChatContract.SideEffect.CommitDone -> {
