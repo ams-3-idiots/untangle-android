@@ -5,7 +5,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 
 # Compose Component — Composable 추가 규약
 
-새 Composable 하나를 만들기 전에 이 규약을 통과시켜라. 골든 예제: 아톰은 `core/designsystem/src/main/kotlin/com/untangle/core/designsystem/component/`의 범용 프리미티브 10종, 화면 컴포저블은 `feature/todo/.../presentation/TodoScreen.kt`.
+새 Composable 하나를 만들기 전에 이 규약을 통과시켜라. 골든 예제: 아톰은 `core/designsystem/src/main/kotlin/com/untangle/core/designsystem/component/`의 범용 프리미티브 11종, 화면 컴포저블은 `feature/todo/.../presentation/TodoScreen.kt`.
 
 **아토믹 원칙(TEA-293 재구조화)**: designsystem에는 화면에서 역산된 특화물이 아니라 **정말 기본(atomic) 컴포넌트만** 둔다. 특화 조합물(채팅 입력바·우선순위 배지 등)은 소비 화면의 `presentation/component/` 서브패키지에 `internal`로(작으면 Screen 파일 내부) 조합한다(예: ChatScreen의 `ChatInputBar` = TextField+IconButton, TodoScreen의 `PriorityBadge` = Badge+`colors.priority(level)`).
 
@@ -14,13 +14,13 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 | 판정 | 위치 | 소유 |
 |---|---|---|
 | 여러 피처가 쓰는 **stateless 디자인 아톰** | `core/designsystem/component/` (도메인·상태를 모름) | core-foundation-engineer |
-| 여러 피처가 쓰는 **stateful/도메인 인지 컴포넌트** | `core:ui` (현재 2종: `UntangleInputBar`·`UntangleCheckRow` @ `core/ui/.../component/`, TEA-326) | core-foundation-engineer |
+| 여러 피처가 쓰는 **stateful/도메인 인지 컴포넌트** | `core:ui` (현재 5종: `UntangleInputBar`·`UntangleCheckRow`·`UntangleEmptyState`·`UntangleErrorState`·`UntangleLoadingState` @ `core/ui/.../component/`, TEA-326·#77) | core-foundation-engineer |
 | **한 화면 전용** | 그 피처 `presentation/component/` 서브패키지의 **`internal` sibling 파일**(작으면 Screen 파일 내부) — 파일이 커지면 논리 그룹으로 분리(계약 §4-C, [TEA-246 · #75]). 별도 모듈 아님·Route만 public | feature-engineer |
 
 - 정본 규칙(module-dependency-contract §3): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 designsystem/core:ui로 올린다.
 - designsystem은 **도메인 타입 import 금지**(의존 0). 도메인 결합이 필요하면 `PriorityLevel`(중요도 3단계 High/Medium/Low, TEA-295)처럼 디자인 토큰 enum으로 분리하고 피처가 `PriorityLevel.entries[importance.ordinal]`로 브리지한다(UntangleColors.kt 주석 참조).
 
-## 2. 기존 아톰 재사용 우선 — 범용 프리미티브 10종 인벤토리 (실코드 시그니처, TEA-293 아토믹 재구조화)
+## 2. 기존 아톰 재사용 우선 — 범용 프리미티브 11종 인벤토리 (실코드 시그니처, TEA-293 아토믹 재구조화)
 
 새로 만들기 전에 이 표에서 조합 가능한지 먼저 확인하라:
 
@@ -35,6 +35,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 | `UntangleCard` | `(modifier, onClick?, onLongClick?, shape = shapes.card, backgroundColor = colors.white, borderColor = colors.border, leftAccentColor: Color? = null, contentPadding, content: ColumnScope.() -> Unit)` | 흰 서피스 카드(24dp·헤어라인·소프트 섀도) + 옵션 3dp 좌측 우선순위 스트라이프 |
 | `UntangleBottomSheet` | `(onDismissRequest, modifier, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), content: ColumnScope.() -> Unit)` | 테마드 ModalBottomSheet(32dp 상단 코너·48×6 핸들·**명시 `containerColor`/`scrimColor` 전달** — bare MaterialTheme이라 필수). 기본 `skipPartiallyExpanded=true`(TEA-295 §4-C): 긴 콘텐츠 시트가 반-높이 부분확장 지점에 멈춰 하단이 잘리지 않고 열릴 때 바로 완전확장. 호출부에 `@OptIn(ExperimentalMaterial3Api::class)` 필요 |
 | `UntangleProgressBar` | `(progress: Float, modifier, trackColor = colors.paperSunk, fillColor = colors.primary)` | 6dp(`dimens.progressTrack`) 리니어 프로그레스, pill 라운드, 0f..1f coerce |
+| `UntangleSpinner` | `(modifier, color = colors.primary, size = 32.dp, strokeWidth = 3.dp)` | 무한 원형 스피너(M3 `CircularProgressIndicator` 테마 래퍼, track 투명) — `UntangleProgressBar`의 무한형 짝. 로딩 상태는 core:ui `UntangleLoadingState`가 이걸 조합(#77) |
 | `UntangleIconCircle` | `(modifier, backgroundColor = colors.lavenderSurface, contentColor = colors.lavender, size = dimens.iconTile, content)` | 48dp 틴트 원형 아이콘 배경("soft spot" — lavender/peach/mint 계열 틴트) |
 | `pressScale` / `pressScaleClickable` | `Modifier.pressScale(pressedScale = 0.95f, enabled, onClick?, onLongClick?)` · `Modifier.pressScaleClickable(onClick, pressedScale = 0.95f, enabled = true, role = Role.Button)` | press-shrink 모션 modifier(아톰 아님). 컨트롤 0.95(`PRESS_SCALE_CONTROL`)·카드 0.98(`PRESS_SCALE_CARD`). **ripple 대신 이걸 쓴다**(pressScaleClickable이 indication=null로 억제) |
 

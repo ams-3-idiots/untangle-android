@@ -38,7 +38,7 @@ import javax.inject.Inject
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
     observeHomeTodos: ObserveHomeTodosUseCase,
-    refreshTodos: RefreshTodosUseCase,
+    private val refreshTodos: RefreshTodosUseCase,
     private val addTodo: AddTodoUseCase,
     private val addSubtask: AddSubtaskUseCase,
     private val toggleTodo: ToggleTodoUseCase,
@@ -53,11 +53,32 @@ internal class TodoViewModel @Inject constructor(
             .onEach { home -> dispatch(TodoContract.Event.HomeLoaded(home)) }
             .launchIn(viewModelScope)
 
-        // One-shot sync on entry [TEA-256]. Errors come back as SyncError values (never transport
-        // exceptions) — map to user copy here, presentation's job.
+        // One-shot sync on entry [TEA-256]. The retry button re-runs the exact same path.
+        runSync()
+    }
+
+    /**
+     * Runs one remote → Room sync [TEA-256] and folds the outcome into state [#77].
+     *
+     * The result is a [SyncError] value (never a transport exception — the repository already
+     * translated it). On failure it is **always** stored in `state.syncError` (via [dispatch]) so
+     * the cold error/offline view can appear when there is nothing else to show. The transient
+     * snackbar is a **separate**, warm-only signal: it fires only when cached todos are already on
+     * screen (`!currentState.isEmpty`), so the cold view is never doubled by a snackbar. The
+     * `isEmpty` read happens after [dispatch] returns — dispatch mutates `uiState` synchronously, so
+     * this reads the just-reduced snapshot (no interleaving with the Room Flow's own dispatch).
+     * On success it clears any lingering `syncError`.
+     */
+    private fun runSync() {
         viewModelScope.launch {
-            refreshTodos()?.let { error ->
-                setSideEffect(TodoContract.SideEffect.ShowMessage(error.toUserMessage()))
+            when (val error = refreshTodos()) {
+                null -> dispatch(TodoContract.Event.SyncSucceeded)
+                else -> {
+                    dispatch(TodoContract.Event.SyncFailed(error))
+                    if (!currentState.isEmpty) {
+                        setSideEffect(TodoContract.SideEffect.ShowMessage(error.toUserMessage()))
+                    }
+                }
             }
         }
     }
@@ -138,6 +159,9 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.OpenChatFab ->
                 setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
 
+            TodoContract.Intent.RetrySync ->
+                runSync()
+
             is TodoContract.Intent.ToggleExpand ->
                 dispatch(TodoContract.Event.ExpandToggled(intent.id))
 
@@ -217,6 +241,9 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Event.EditOpened -> state.copy(editTargetId = event.id)
             TodoContract.Event.EditClosed -> state.copy(editTargetId = null)
+
+            is TodoContract.Event.SyncFailed -> state.copy(syncError = event.error)
+            TodoContract.Event.SyncSucceeded -> state.copy(syncError = null)
         }
 }
 
