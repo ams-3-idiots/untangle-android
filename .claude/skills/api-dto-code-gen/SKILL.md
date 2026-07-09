@@ -6,7 +6,7 @@ description: "예시 JSON 응답 → 피처 데이터 레이어 생성 절차의
 # API DTO Code Gen — 예시 JSON → 피처 데이터 레이어 절차
 
 > **상위 정본: `module-dependency-contract` 스킬** (특히 §1.6 피처의 datasource 직접 조합, §3 "어디에 두는가", §4 내부 패키지 레이아웃[presentation·data/{remote/{dto,service,datasource},di,repository}·domain/{model,usecase,repository}], §4-B Repository 인터페이스=`domain/repository`·구현=`data/repository/`, §4-D RemoteDataSource seam). 이 스킬과 충돌하면 계약이 우선한다. 시작 전 반드시 Read하라.
-> **골든 예제: `feature/todo/`** — Repository/UseCase/Contract/data(remote·di) 스타일은 전부 이 슬라이스를 따른다.
+> **골든 예제: `feature/todo/`** — Repository/UseCase/Contract/domain·`data/{repository,di}` 구조 스타일은 이 슬라이스를 따른다. **단 todo는 offline-only(#92)라 `data/remote/` 계층이 없다** — 아래 remote(service·dto·datasource·`checkResponse`·에러 번역) 코드는 **템플릿**이며, 실제 이를 소비하는 피처는 백엔드 확정 시 chat(AI)이 첫 사례가 된다. 골격 스캐폴딩은 `feature-module-scaffold` 참조.
 
 ## 0. 시작 게이트 — 추론 금지, 질문 후 대기
 
@@ -163,7 +163,7 @@ internal class <FeatureUpper>RemoteDataSource @Inject constructor(
 
 ## 5. 도메인 모델 + ACL 매핑
 
-도메인 모델은 피처 `domain/model`에 `internal`, **non-null + 의미 있는 기본값**(golden: `feature/todo/domain/model/Todo.kt`). DTO/어노테이션 누출 금지 — 순수 Kotlin 값.
+도메인 모델은 피처 `domain/model`에 `internal`, **non-null + 의미 있는 기본값**(golden: `feature/todo/domain/model/todo/Todo.kt`). DTO/어노테이션 누출 금지 — 순수 Kotlin 값.
 
 매핑 함수는 **`data/remote/dto`에만** 둔다(`toDomain()` 확장, `private` 또는 파일 internal). 도메인이 DTO를 아는 순간 ACL이 깨진다. Room 캐싱 대상이면 DTO→Entity 매퍼(`toEntity()`)도 같은 곳에.
 
