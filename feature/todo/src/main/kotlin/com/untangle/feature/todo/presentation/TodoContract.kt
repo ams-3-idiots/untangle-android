@@ -2,11 +2,10 @@ package com.untangle.feature.todo.presentation
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
-import com.untangle.feature.todo.domain.model.Importance
-import com.untangle.feature.todo.domain.model.Subtask
-import com.untangle.feature.todo.domain.model.SyncError
-import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.model.TodoHome
+import com.untangle.feature.todo.domain.model.todo.Importance
+import com.untangle.feature.todo.domain.model.todo.Subtask
+import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.todo.TodoHome
 
 /**
  * MVI contract for the "할 일"(홈) screen (TEA-295) — State, Intent and one-shot SideEffect
@@ -35,13 +34,6 @@ internal interface TodoContract {
      * @param editTargetId id of the todo whose edit sheet (§4-B follow-up ③) is open, or `null`.
      *   An **id**, not a [Todo] snapshot — the sheet resolves [editTarget] from the live sections
      *   on every Room re-emission, so subtask adds/toggles refresh while the sheet stays open.
-     * @param syncError the last **cold-worthy** remote-sync failure classification, or `null` when
-     *   the last sync succeeded, none has run, or the failure was offline [#77, #83]. Drives the
-     *   **cold** full-screen error view — but only when there is also no cached data to show
-     *   ([isEmpty]); when cached todos exist the error is a transient snackbar instead and the list
-     *   stays visible (offline-first). [SyncError.OFFLINE] is never stored here (it is a warm-only
-     *   snackbar — the offline-first home works without a network); only server/auth/unknown land
-     *   here. See [TodoViewModel.runSync].
      */
     data class State(
         val active: List<Todo> = emptyList(),
@@ -56,7 +48,6 @@ internal interface TodoContract {
         val optionsTarget: Todo? = null,
         val expandedIds: Set<Long> = emptySet(),
         val editTargetId: Long? = null,
-        val syncError: SyncError? = null,
     ) : BaseContract.State {
 
         /** True when there is nothing at all to show (drives the empty-state copy). */
@@ -114,23 +105,26 @@ internal interface TodoContract {
 
         /**
          * Submit the manual-add sheet (send button / IME) — inserts immediately (§2, AI-free)
-         * with the sheet's picked [importance]/[estimatedMinutes] and closes the sheet (§4-C ③).
+         * with the sheet's picked [importance]/[estimatedMinutes] and optional [memo], then closes
+         * the sheet (§4-C ③).
          */
         data class SubmitNewTodo(
             val title: String,
             val importance: Importance,
             val estimatedMinutes: Int?,
+            val memo: String?,
         ) : Intent
 
         /**
          * Manual-add sheet [⋯] — insert the draft immediately (with picked [importance]/
-         * [estimatedMinutes]) and hand off to that new todo's edit sheet (§4-C ③). A blank draft
-         * is ignored (the screen only sends this when the title is non-blank).
+         * [estimatedMinutes] and optional [memo]) and hand off to that new todo's edit sheet
+         * (§4-C ③). A blank draft is ignored (the screen only sends this when the title is non-blank).
          */
         data class AddThenEdit(
             val title: String,
             val importance: Importance,
             val estimatedMinutes: Int?,
+            val memo: String?,
         ) : Intent
 
         /** Open the header overflow (⋯) menu. */
@@ -147,12 +141,6 @@ internal interface TodoContract {
 
         /** FAB tapped — open a fresh AI chat overlay (no context). */
         data object OpenChatFab : Intent
-
-        /**
-         * Cold error/offline view "다시 시도" tapped [#77] — re-runs the same remote → Room sync
-         * the init block runs, dispatching [Event.SyncFailed] / [Event.SyncSucceeded] on the result.
-         */
-        data object RetrySync : Intent
 
         /** Card progress-row chevron tapped — expand/collapse the inline subtask list (§4-B ②). */
         data class ToggleExpand(val id: Long) : Intent
@@ -237,16 +225,6 @@ internal interface TodoContract {
 
         /** The edit sheet closed (dismiss / archive / delete acted). */
         data object EditClosed : Event
-
-        /**
-         * A remote → Room sync failed with [error] [#77]. Always stored in `state.syncError`; the
-         * cold error view (empty + this non-null) or a transient snackbar (warm) is decided by the
-         * ViewModel, not this reduce.
-         */
-        data class SyncFailed(val error: SyncError) : Event
-
-        /** A remote → Room sync completed (init or retry) — clears any lingering `syncError` [#77]. */
-        data object SyncSucceeded : Event
     }
 
     /** One-shot effects (navigation, snackbar) collected once by the Route. */
@@ -259,8 +237,8 @@ internal interface TodoContract {
         data class Navigate(val key: NavKey) : SideEffect
 
         /**
-         * One-shot user notice (snackbar). Used for the remote-sync failure path
-         * ([TEA-256] 예시/데모) and the "준비 중" placeholders (auto-classify / settings).
+         * One-shot user notice (snackbar). Used for the "준비 중" placeholders
+         * (auto-classify / settings).
          */
         data class ShowMessage(val message: String) : SideEffect
     }

@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain.model
+package com.untangle.feature.todo.domain.model.todo
 
 /**
  * Lifecycle status of a todo (screen-flow-v1 §0.3, TEA-295; replaces the old `done` Boolean):

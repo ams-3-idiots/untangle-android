@@ -50,39 +50,43 @@ import com.untangle.core.designsystem.component.UntangleChip
 import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimatePickerChip
 import com.untangle.core.ui.component.PriorityPickerChip
 import com.untangle.core.ui.component.UntangleDetailSheet
 import com.untangle.core.ui.component.UntangleInputBar
-import com.untangle.feature.todo.domain.model.Importance
-import com.untangle.feature.todo.domain.model.TaskStatus
-import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.domain.model.todo.Importance
+import com.untangle.feature.todo.domain.model.todo.TaskStatus
+import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.presentation.TodoContract
 
 /**
  * Manual-add sheet (spec §4 + §4-C ③): title + the shared **controlled** [UntangleInputBar]
- * (core:ui, TEA-326) + a chip row [우선순위][걸리는 시간][⋯]. The title draft is hoisted **here**
- * (the input bar is consumed controlled — `value`/`onValueChange`) so the [⋯] chip can read it:
- * with a non-blank draft it inserts immediately (with the picked importance/estimate) and hands off
- * to that new todo's edit sheet ([onMore] → [TodoContract.Intent.AddThenEdit]); a blank draft is
- * ignored. The 우선순위/걸리는 시간 chips are the shared **domain-free** core:ui pickers
- * ([PriorityPickerChip]/[EstimatePickerChip], #84 연장): the feature maps its own [Importance] ↔
- * `PriorityLevel` at the call site ([toPriorityLevel]/[toImportance]). Their picks are sheet-local
- * (`Importance?`/`Int?`, null = untouched → MEDIUM/none on submit). Send / IME inserts immediately
- * (§2, zero latency, [onSubmit]) and closes the sheet.
+ * (core:ui, TEA-326) + an optional 메모 field + a chip row [우선순위][걸리는 시간][⋯]. The title
+ * draft is hoisted **here** (the input bar is consumed controlled — `value`/`onValueChange`) so the
+ * [⋯] chip can read it: with a non-blank draft it inserts immediately (with the picked importance/
+ * estimate + memo) and hands off to that new todo's edit sheet ([onAddThenEdit] →
+ * [TodoContract.Intent.AddThenEdit]); a blank draft is ignored. The optional 메모 stays unobtrusive
+ * (quick-add stays quick) — its raw text is passed straight through; the use case normalises it
+ * (trim, blank → null). The 우선순위/걸리는 시간 chips are the shared **domain-free** core:ui
+ * pickers ([PriorityPickerChip]/[EstimatePickerChip], #84 연장): the feature maps its own
+ * [Importance] ↔ `PriorityLevel` at the call site ([toPriorityLevel]/[toImportance]). Their picks
+ * are sheet-local (`Importance?`/`Int?`, null = untouched → MEDIUM/none on submit). Send / IME
+ * inserts immediately (§2, zero latency, [onSubmit]) and closes the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AddTodoSheet(
-    onSubmit: (title: String, importance: Importance, minutes: Int?) -> Unit,
-    onMore: (title: String, importance: Importance, minutes: Int?) -> Unit,
+    onSubmit: (title: String, importance: Importance, minutes: Int?, memo: String?) -> Unit,
+    onAddThenEdit: (title: String, importance: Importance, minutes: Int?, memo: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     var titleDraft by rememberSaveable { mutableStateOf("") }
+    var memoDraft by rememberSaveable { mutableStateOf("") }
     var importanceDraft by rememberSaveable { mutableStateOf<Importance?>(null) }
     var minutesDraft by rememberSaveable { mutableStateOf<Int?>(null) }
 
@@ -100,10 +104,21 @@ internal fun AddTodoSheet(
             value = titleDraft,
             onValueChange = { titleDraft = it },
             onSend = { title ->
-                onSubmit(title, importanceDraft ?: Importance.MEDIUM, minutesDraft)
+                onSubmit(title, importanceDraft ?: Importance.MEDIUM, minutesDraft, memoDraft)
                 titleDraft = ""
+                memoDraft = ""
             },
             placeholder = "할 일을 빠르게 적어보세요",
+        )
+        Spacer(Modifier.height(dimens.space2))
+
+        // Optional 메모 — unobtrusive multiline field; raw text passes through (use case normalises).
+        UntangleTextField(
+            value = memoDraft,
+            onValueChange = { memoDraft = it },
+            placeholder = "메모 (선택)",
+            singleLine = false,
+            modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(dimens.space3))
 
@@ -129,8 +144,9 @@ internal fun AddTodoSheet(
                 onClick = {
                     val title = titleDraft.trim()
                     if (title.isNotEmpty()) {
-                        onMore(title, importanceDraft ?: Importance.MEDIUM, minutesDraft)
+                        onAddThenEdit(title, importanceDraft ?: Importance.MEDIUM, minutesDraft, memoDraft)
                         titleDraft = ""
+                        memoDraft = ""
                     }
                 },
                 style = UntangleChipStyle.Neutral,

@@ -18,7 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
@@ -26,25 +28,34 @@ import com.untangle.core.designsystem.component.UntangleProgressBar
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleCheckRow
-import com.untangle.feature.todo.domain.model.Subtask
-import com.untangle.feature.todo.domain.model.TaskStatus
-import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.domain.model.todo.Subtask
+import com.untangle.feature.todo.domain.model.todo.SubtaskProgress
+import com.untangle.feature.todo.domain.model.todo.TaskStatus
+import com.untangle.feature.todo.domain.model.todo.Todo
+
+// "One-off micro adjustment" dimensions specific to the compact home card (§4-B ①). Named here
+// rather than left as bare literals; none maps cleanly onto a UntangleDimens slot (checkCircle=28,
+// while the card deliberately uses a tighter 24 for its compact density).
+private val CardCheckSize = 24.dp // compact check-circle / restore icon
+private val ChevronSize = 16.dp // progress-row expand chevron
+private val ProgressTrackHeight = 4.dp // §4-B ① track 6→4 (clamps the atom's internal 6dp)
 
 /**
  * A single home card (spec §3, §4-B ① compact density, §4-C ① re-composition). Layout adapts to
  * [Todo.status]:
- *  - ACTIVE  — title (+ an ultra-compact "5분" time caption directly beneath, when set) + a 24dp
- *    check-circle **tinted by importance** (ring unchecked / fill checked = `colors.priority`);
- *    a progress bar + "n/m" + a REAL chevron button (§4-B ②) when the parent has subtasks —
- *    tapping the progress row expands the inline subtask list below (chevron rotates 180°),
- *    where each row's check toggles for real. Long-press opens the options sheet; the card body
- *    itself is not tappable yet (detail screen is a follow-up).
+ *  - ACTIVE  — title (+ an ultra-compact "5분" time caption + an optional memo line directly
+ *    beneath, when set) + a check-circle **tinted by importance** (ring unchecked / fill checked =
+ *    `colors.priority`); a progress bar + "n/m" + a REAL chevron button (§4-B ②) when the parent
+ *    has subtasks — tapping the progress row expands the inline subtask list below (chevron rotates
+ *    180°), where each row's check toggles for real. Long-press opens the options sheet; a body tap
+ *    reuses the same options sheet (#80).
  *  - DONE    — muted/strikethrough title + importance-tinted filled check; unchecking restores it.
  *  - ARCHIVED — muted title + restore hint; tapping the card restores it.
  *
  * §4-C ①: the leading icon circle and the "높음 · n분" meta row are **removed** — importance now
  * lives on the check-circle colour, and the estimate on the compact caption. No overdue/late/
- * warning affordances anywhere (REQ-TD-7).
+ * warning affordances anywhere (REQ-TD-7). The status-dependent trailing control, the progress row
+ * and the inline subtask list are extracted into the sibling sub-composables below.
  */
 @Composable
 internal fun TodoCard(
@@ -77,7 +88,7 @@ internal fun TodoCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(dimens.space3),
         ) {
-            // §4-C ①: title + an optional ultra-compact time caption ("5분", caption2·inkSoft),
+            // §4-C ①: title + optional ultra-compact captions ("5분" + memo, caption2·inkSoft),
             // ACTIVE only (완료/보관함 stay minimal). No leading icon circle.
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -94,73 +105,35 @@ internal fun TodoCard(
                             color = colors.inkSoft,
                         )
                     }
+                    // §92: memo surfaced as a muted secondary line (2-line clamp).
+                    todo.memo?.takeIf { it.isNotBlank() }?.let { memo ->
+                        Text(
+                            text = memo,
+                            style = typography.caption2,
+                            color = colors.inkSoft,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
-            when {
-                archived -> Icon(
-                    imageVector = Icons.Filled.Unarchive,
-                    contentDescription = "복원",
-                    tint = colors.inkSoft,
-                    // One-off micro adjustment: 24dp, matching the compact check (§4-B ①).
-                    modifier = Modifier.size(24.dp),
-                )
-
-                // §4-C ①: 24dp check tinted by importance (ring/fill = priority colour).
-                onToggle != null -> UntangleCheckbox(
-                    checked = done,
-                    onToggle = onToggle,
-                    size = 24.dp,
-                    color = colors.priority(level).leftBorder,
-                )
-            }
+            TodoCardTrailing(
+                archived = archived,
+                done = done,
+                onToggle = onToggle,
+                checkColor = colors.priority(level).leftBorder,
+            )
         }
 
         // ACTIVE-only progress + inline subtasks (완료/보관함 stay minimal).
         if (!done && !archived) {
             todo.subtaskProgress?.let { progress ->
-                val chevronRotation by animateFloatAsState(
-                    targetValue = if (expanded) 180f else 0f,
-                    label = "subtaskChevron",
-                )
                 Spacer(Modifier.height(dimens.space2))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(dimens.space2),
-                    // §4-B ②: the whole progress row is the expand toggle (a comfortably large
-                    // target — the chevron alone would be a ~16dp tap island).
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(
-                            if (onToggleExpand != null) {
-                                Modifier.pressScaleClickable(onClick = onToggleExpand)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                ) {
-                    UntangleProgressBar(
-                        progress = progress.fraction,
-                        // §4-B ① track 6→4: the outer height constraint clamps the atom's
-                        // internal 6dp (progressTrack) — plain `height` cannot exceed incoming
-                        // constraints, so no core change is needed for this density tweak.
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(4.dp),
-                    )
-                    Text(
-                        text = "${progress.done}/${progress.total}",
-                        style = typography.caption1,
-                        color = colors.inkSoft,
-                    )
-                    Icon(
-                        imageVector = Icons.Filled.ExpandMore,
-                        contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
-                        tint = colors.inkSoft,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .rotate(chevronRotation),
-                    )
-                }
+                TodoProgressRow(
+                    progress = progress,
+                    expanded = expanded,
+                    onToggleExpand = onToggleExpand,
+                )
                 if (!expanded) {
                     todo.nextStep?.let { next ->
                         Spacer(Modifier.height(dimens.space2))
@@ -173,20 +146,117 @@ internal fun TodoCard(
                 }
             }
 
-            // §4-B ② inline subtask list — real rows, real toggles; the shared UntangleCheckRow
-            // (core:ui) IS this shape (leading check + title), reversing the TEA-295 no-consumer
-            // call which was about the home card's row 1 (trailing check), not these rows.
             if (expanded && todo.subtasks.isNotEmpty() && onToggleSubtask != null) {
                 Spacer(Modifier.height(dimens.space2))
-                Column(verticalArrangement = Arrangement.spacedBy(dimens.space1)) {
-                    todo.subtasks.forEach { subtask ->
-                        SubtaskRow(subtask = subtask, onToggle = { onToggleSubtask(subtask) })
-                    }
-                }
+                TodoSubtaskList(subtasks = todo.subtasks, onToggleSubtask = onToggleSubtask)
             }
         }
     }
 }
+
+/**
+ * The card's status-dependent trailing control: a restore hint (archived) or an importance-tinted
+ * check-circle (§4-C ①). Renders nothing when the card is neither archived nor toggle-able.
+ */
+@Composable
+private fun TodoCardTrailing(
+    archived: Boolean,
+    done: Boolean,
+    onToggle: (() -> Unit)?,
+    checkColor: Color,
+) {
+    val colors = UntangleTheme.colors
+    when {
+        archived -> Icon(
+            imageVector = Icons.Filled.Unarchive,
+            contentDescription = "복원",
+            tint = colors.inkSoft,
+            modifier = Modifier.size(CardCheckSize),
+        )
+
+        onToggle != null -> UntangleCheckbox(
+            checked = done,
+            onToggle = onToggle,
+            size = CardCheckSize,
+            color = checkColor,
+        )
+    }
+}
+
+/**
+ * The progress row (§4-B ②): a progress bar + "n/m" + a chevron that rotates 180° when [expanded].
+ * The whole row is the expand toggle when [onToggleExpand] is non-null (a comfortably large target
+ * — the chevron alone would be a ~16dp tap island).
+ */
+@Composable
+private fun TodoProgressRow(
+    progress: SubtaskProgress,
+    expanded: Boolean,
+    onToggleExpand: (() -> Unit)?,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    val typography = UntangleTheme.typography
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "subtaskChevron",
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dimens.space2),
+        modifier = Modifier
+            .fillMaxWidth()
+            .optionalPressClickable(onToggleExpand),
+    ) {
+        UntangleProgressBar(
+            progress = progress.fraction,
+            // §4-B ① track 6→4: the outer height constraint clamps the atom's internal 6dp
+            // (progressTrack) — plain `height` cannot exceed incoming constraints, so no core
+            // change is needed for this density tweak.
+            modifier = Modifier
+                .weight(1f)
+                .height(ProgressTrackHeight),
+        )
+        Text(
+            text = "${progress.done}/${progress.total}",
+            style = typography.caption1,
+            color = colors.inkSoft,
+        )
+        Icon(
+            imageVector = Icons.Filled.ExpandMore,
+            contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
+            tint = colors.inkSoft,
+            modifier = Modifier
+                .size(ChevronSize)
+                .rotate(chevronRotation),
+        )
+    }
+}
+
+/**
+ * §4-B ② inline subtask list — real rows, real toggles. The shared core:ui [UntangleCheckRow] IS
+ * this shape (leading check + title), the same component the edit sheet's 하위 작업 section reuses.
+ */
+@Composable
+private fun TodoSubtaskList(
+    subtasks: List<Subtask>,
+    onToggleSubtask: (Subtask) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
+        subtasks.forEach { subtask ->
+            SubtaskRow(subtask = subtask, onToggle = { onToggleSubtask(subtask) })
+        }
+    }
+}
+
+/**
+ * Applies [pressScaleClickable] only when [onClick] is non-null — the cleaner replacement for the
+ * `.then(if (…) Modifier.pressScaleClickable(…) else Modifier)` idiom (structurally identical: the
+ * composable clickable is still only wired in the non-null branch).
+ */
+@Composable
+private fun Modifier.optionalPressClickable(onClick: (() -> Unit)?): Modifier =
+    if (onClick != null) this.pressScaleClickable(onClick = onClick) else this
 
 /**
  * One subtask row (§4-B ② inline expand + ③ edit sheet의 하위 작업 목록 — same component in both):

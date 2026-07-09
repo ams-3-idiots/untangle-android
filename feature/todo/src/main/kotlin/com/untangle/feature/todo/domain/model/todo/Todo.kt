@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain.model
+package com.untangle.feature.todo.domain.model.todo
 
 /**
  * A single actionable item on the "할 일"(홈) screen (TEA-295).
