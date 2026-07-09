@@ -1,7 +1,7 @@
 package com.untangle.feature.todo.presentation.component
 
 import com.untangle.core.designsystem.theme.PriorityLevel
-import com.untangle.feature.todo.domain.model.Importance
+import com.untangle.feature.todo.domain.model.todo.Importance
 
 /*
  * Domain [Importance] ↔ designsystem [PriorityLevel] bridge (feature:todo presentation).

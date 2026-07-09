@@ -1,6 +1,6 @@
 package com.untangle.feature.todo.domain.usecase
 
-import com.untangle.feature.todo.domain.model.Importance
+import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import javax.inject.Inject
 

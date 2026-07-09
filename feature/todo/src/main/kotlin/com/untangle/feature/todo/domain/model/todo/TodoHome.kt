@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain.model
+package com.untangle.feature.todo.domain.model.todo
 
 /**
  * The home ("할 일") screen's data in one snapshot (TEA-295, spec §3): the three sections the

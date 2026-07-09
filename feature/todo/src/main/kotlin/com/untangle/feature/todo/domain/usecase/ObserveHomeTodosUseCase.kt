@@ -1,6 +1,6 @@
 package com.untangle.feature.todo.domain.usecase
 
-import com.untangle.feature.todo.domain.model.TodoHome
+import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject

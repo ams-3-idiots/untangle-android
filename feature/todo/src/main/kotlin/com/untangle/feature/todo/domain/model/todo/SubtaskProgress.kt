@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain.model
+package com.untangle.feature.todo.domain.model.todo
 
 /**
  * A parent todo's subtask roll-up as the home card renders it (TEA-295, spec §3 rows 3–4).

@@ -10,17 +10,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
@@ -28,9 +27,7 @@ import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScrollJank
 import com.untangle.core.ui.component.UntangleEmptyState
-import com.untangle.core.ui.component.UntangleErrorState
 import com.untangle.core.ui.component.UntangleLoadingState
-import com.untangle.feature.todo.domain.model.SyncError
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
@@ -50,11 +47,11 @@ internal const val CHAT_FAB_TEST_TAG = "chat_fab"
 
 /**
  * Stateless "할 일"(홈) screen (TEA-295). Renders purely from [state] and hoists every user input
- * through [onIntent]. Paper background, a header (display1 title + action pill), three sections
- * (활성 "할 일" / collapsed "완료" / collapsed "보관함") of [com.untangle.feature.todo.presentation.component.TodoCard]s,
- * the primary AI FAB, and — on demand — the manual-add sheet and the long-press options sheet.
- * Stays `internal` (vertical slice). Screen-only composables live in the sibling
- * `presentation/component/` package (`internal`).
+ * through [onIntent]. Paper background, a header (display1 title + action pill), a body that is one
+ * of loading / empty / the three-section list, the primary AI FAB, and — on demand — the manual-add
+ * sheet, the long-press options sheet and the edit sheet. Todo is offline-only (Room = SSOT), so
+ * there is no sync-error body. Stays `internal` (vertical slice); the body branches and every
+ * screen-only composable live in the sibling `presentation/component/` package (`internal`).
  */
 @Composable
 internal fun TodoScreen(
@@ -85,55 +82,20 @@ internal fun TodoScreen(
                 onIntent = onIntent,
             )
 
-            // Body [#77, #83]: initial load → spinner; cold sync failure (empty + a *cold-worthy*
-            // error) → full-screen error view with a working retry; genuinely empty → the shared
-            // empty state; otherwise the three-section list. The warm case (cached data + a failed
-            // sync) falls through to the list here — the error is a transient snackbar, never a
-            // screen swap (offline-first: data is never replaced by an error view). Offline is not
-            // cold-worthy (#83): [SyncError.toColdContent] returns null for it, so an empty + offline
-            // sync lands on the empty state, not a full-screen block (the local home works offline).
-            val cold = state.syncError?.toColdContent()
+            // Body: initial load → spinner; genuinely empty → the shared empty state; otherwise
+            // the three-section list. Offline-only (Room = SSOT), so there is no sync-error branch.
+            val bodyModifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
             when {
-                state.isLoading -> UntangleLoadingState(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                state.isLoading -> TodoLoadingBody(modifier = bodyModifier)
+                state.isEmpty -> TodoEmptyBody(modifier = bodyModifier)
+                else -> TodoListBody(
+                    state = state,
+                    onIntent = onIntent,
+                    listState = listState,
+                    modifier = bodyModifier,
                 )
-
-                state.isEmpty && cold != null -> UntangleErrorState(
-                    icon = cold.icon,
-                    title = cold.title,
-                    description = cold.description,
-                    onRetry = { onIntent(TodoContract.Intent.RetrySync) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                )
-
-                state.isEmpty -> UntangleEmptyState(
-                    icon = Icons.Filled.WavingHand,
-                    title = "아직 할 일이 없어요",
-                    description = "머릿속에 떠오르는 걸 편하게 쏟아내 보세요",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                )
-
-                else -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .testTag(TODAY_LIST_TEST_TAG),
-                    contentPadding = PaddingValues(
-                        start = dimens.gutter,
-                        end = dimens.gutter,
-                        top = dimens.space2,
-                        bottom = 96.dp, // room for the FAB
-                    ),
-                ) {
-                    homeSections(state = state, onIntent = onIntent)
-                }
             }
         }
 
@@ -161,11 +123,11 @@ internal fun TodoScreen(
 
     if (state.isAddSheetOpen) {
         AddTodoSheet(
-            onSubmit = { title, importance, minutes ->
-                onIntent(TodoContract.Intent.SubmitNewTodo(title, importance, minutes))
+            onSubmit = { title, importance, minutes, memo ->
+                onIntent(TodoContract.Intent.SubmitNewTodo(title, importance, minutes, memo))
             },
-            onMore = { title, importance, minutes ->
-                onIntent(TodoContract.Intent.AddThenEdit(title, importance, minutes))
+            onAddThenEdit = { title, importance, minutes, memo ->
+                onIntent(TodoContract.Intent.AddThenEdit(title, importance, minutes, memo))
             },
             onDismiss = { onIntent(TodoContract.Intent.CloseAddSheet) },
         )
@@ -183,43 +145,42 @@ internal fun TodoScreen(
     }
 }
 
-/** Copy + glyph for the full-screen cold error/offline view [#77]. */
-private data class ColdErrorContent(
-    val icon: ImageVector,
-    val title: String,
-    val description: String,
-)
+/** Initial-load body: the shared centered spinner (until the first Room emission arrives). */
+@Composable
+private fun TodoLoadingBody(modifier: Modifier = Modifier) {
+    UntangleLoadingState(modifier = modifier)
+}
 
-/**
- * [SyncError] → cold-state (icon, title, description), or `null` when the error must not take over
- * the screen [#77, #83]. Only reached when there is **no** cached data to show (the warm path keeps
- * the list + a transient snackbar via [SyncError.toUserMessage] instead), so the copy is framed for
- * a standalone screen with a retry.
- *
- * [SyncError.OFFLINE] returns `null` (iOS PR #36 back-feed, #83): the "할 일" home is offline-first
- * (local Room = SSOT), so it stays fully usable with no network — a full-screen offline block would
- * wrongly signal "unusable without a connection". Offline is surfaced only as a warm snackbar
- * (TodoViewModel.runSync); the cold view is reserved for server/auth/unknown, which share the
- * generic error glyph + "다시 시도해 주세요".
- */
-private fun SyncError.toColdContent(): ColdErrorContent? = when (this) {
-    SyncError.OFFLINE -> null
-
-    SyncError.SERVER -> ColdErrorContent(
-        icon = Icons.Filled.ErrorOutline,
-        title = "서버가 잠시 불안정해요",
-        description = "다시 시도해 주세요",
+/** Empty-state body: shown when there is nothing at all in any section. */
+@Composable
+private fun TodoEmptyBody(modifier: Modifier = Modifier) {
+    UntangleEmptyState(
+        icon = Icons.Filled.WavingHand,
+        title = "아직 할 일이 없어요",
+        description = "머릿속에 떠오르는 걸 편하게 쏟아내 보세요",
+        modifier = modifier,
     )
+}
 
-    SyncError.UNAUTHORIZED -> ColdErrorContent(
-        icon = Icons.Filled.ErrorOutline,
-        title = "로그인이 필요해요",
-        description = "다시 시도해 주세요",
-    )
-
-    SyncError.UNKNOWN -> ColdErrorContent(
-        icon = Icons.Filled.ErrorOutline,
-        title = "할 일을 불러오지 못했어요",
-        description = "다시 시도해 주세요",
-    )
+/** The three-section home list (활성 "할 일" / "나중에" / "완료"). Carries the [TODAY_LIST_TEST_TAG]. */
+@Composable
+private fun TodoListBody(
+    state: TodoContract.State,
+    onIntent: (TodoContract.Intent) -> Unit,
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    val dimens = UntangleTheme.dimens
+    LazyColumn(
+        state = listState,
+        modifier = modifier.testTag(TODAY_LIST_TEST_TAG),
+        contentPadding = PaddingValues(
+            start = dimens.gutter,
+            end = dimens.gutter,
+            top = dimens.space2,
+            bottom = 96.dp, // room for the FAB
+        ),
+    ) {
+        homeSections(state = state, onIntent = onIntent)
+    }
 }

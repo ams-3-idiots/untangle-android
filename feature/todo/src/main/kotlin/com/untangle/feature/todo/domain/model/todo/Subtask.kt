@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain.model
+package com.untangle.feature.todo.domain.model.todo
 
 /**
  * One child row of a parent [Todo] (§4-B follow-up, issue #61): the actual subtask rows behind
