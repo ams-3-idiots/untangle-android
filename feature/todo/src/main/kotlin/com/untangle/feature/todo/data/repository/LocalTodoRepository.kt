@@ -186,16 +186,17 @@ private fun Importance.toCode(): Int = when (this) {
 }
 
 /**
- * Column→domain importance. A stored `NULL` (미지정) falls back to [Importance.MEDIUM] — no
- * current write path stores NULL (the domain enum is non-null); revisit a nullable domain
- * promotion when AI/서버 paths start producing 미지정. Out-of-domain codes degrade to MEDIUM
- * defensively (CHECKs are not enforced by Room).
+ * Column→domain importance. A stored `NULL` (미지정) falls back to [Importance.LOW] — 미지정 기본
+ * Low로 통일 (#99/#100, 구 MEDIUM 폴백에서 변경; 일치: 수동 추가 기본도 Low). No current write path
+ * stores NULL (the domain enum is non-null), so this only affects future AI/서버 rows; revisit a
+ * nullable domain promotion when those paths start producing 미지정. Out-of-domain codes degrade to
+ * LOW defensively as well (CHECKs are not enforced by Room).
  */
 private fun Int?.toImportance(): Importance = when (this) {
     1 -> Importance.HIGH
-    2, null -> Importance.MEDIUM
-    3 -> Importance.LOW
-    else -> Importance.MEDIUM
+    2 -> Importance.MEDIUM
+    // 3 | null(미지정) | 범위 밖 — 미지정/불명은 Low로 통일 (기본 Low, #99/#100).
+    else -> Importance.LOW
 }
 
 /**

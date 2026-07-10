@@ -5,14 +5,15 @@ import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.SplitCandidate
 
 /**
- * MVI contract for the Chat overlay (product spec v1 §4~7) — State, Intent and one-shot
- * SideEffect unified in a single file. Stays `internal` (vertical slice); only
+ * MVI contract for the Chat overlay (product spec v1 §4~7 · Figma 정본 [Chat] flows) — State, Intent
+ * and one-shot SideEffect unified in a single file. Stays `internal` (vertical slice); only
  * [com.untangle.feature.chat.ChatSheet] is public.
  *
- * The overlay hosts the four AI modes ([ChatMode]) + the common confirmation UI. The AI transcript
- * is still a scripted mock (no real AI), but **담기 now persists** the checked cards as real todos
- * via [ChatViewModel]'s [com.untangle.feature.chat.domain.repository.ChatRepository] [#84]: intents
- * reduce [State], persist through the repository, or ask the host to dismiss ([SideEffect.Dismiss]).
+ * The overlay hosts the four AI modes ([ChatMode]) + the common confirmation card. The AI transcript
+ * is still a scripted mock (no real AI), but **저장/담기 persists** the result cards as real todos via
+ * [ChatViewModel]'s [com.untangle.feature.chat.domain.repository.ChatRepository] [#84]. Per the Figma
+ * 정본 the flow **continues in-conversation after saving** (echo bubble + "저장했어요" + "더 필요한 일이
+ * 있으신가요?") instead of dismissing with a snackbar — [committed] gates that post-save phase.
  */
 internal interface ChatContract {
 
@@ -21,34 +22,40 @@ internal interface ChatContract {
      * **derived** from these primitives via [chatScript]; only the primitives live in the
      * constructor so `StateFlow` re-emits on any meaningful change.
      *
-     * @param mode active AI mode (or [ChatMode.None] = the mode-chip picker).
-     * @param splitTarget Split (§5) target task title; null = show the target picker.
-     * @param splitTargetId id (UUID string, #95) of the Split target todo (§5) — the `parentId`
-     *   committed subtasks are filed under; null for a fresh (non-context) chat until a candidate
-     *   is picked.
+     * @param mode active AI mode (or [ChatMode.None] = the idle greeting + mode-chip picker).
+     * @param splitTarget confirmed Split (§5) target task title; null = show the target picker card.
+     * @param splitTargetId id (UUID string, #95) of the confirmed Split target todo — the `parentId`
+     *   committed subtasks are filed under; null until a target is confirmed.
      * @param splitCandidates the real active top-level todos offered as Split targets (§5 (a)),
      *   loaded from the repository on init and kept fresh; empty when there are none.
-     * @param fromContext Split entered via `ChatRoute.itemId` (context card mounted, picker
-     *   skipped — §5 (b)). Distinguishes the auto-mounted target from a picker choice.
-     * @param questionResolved Split clarify question answered or skipped (§5 skippable).
-     * @param splitAnswer the chosen clarify answer, rendered as a user bubble; null when skipped.
-     * @param userText the user's submitted turn (dump/sentence/situation) for BD/AD/CV; null
-     *   until submitted. Also used as the QuickAdd card title.
-     * @param thinking whether the typing indicator is shown (transient, before the result).
-     * @param resultVisible whether the result (confirmation cards / WhatNow pick) is shown.
-     * @param uncheckedCardIds confirmation cards the user unchecked (default = all checked).
-     * @param cardDrafts per-card detail edits (§0.4 수정, #84 연장) keyed by card id — title + memo +
-     *   importance + estimate; the committed values are [effectiveDraft] (draft ?: scripted card).
-     *   Replaces the old title-only `editedTitles`.
-     * @param detailCardId the confirmation card whose detail sheet is open (연필 tapped); null when
-     *   no sheet is open.
+     * @param splitPickSelectionId the candidate tentatively **checked** in the picker card, before the
+     *   user confirms with [Intent.ConfirmSplitTarget]; null = nothing checked yet (single-select).
+     * @param fromContext Split entered via `ChatRoute.itemId` (context target mounted, picker
+     *   skipped — §5 (b)). Distinguishes an auto-mounted target from a picker choice.
+     * @param questionResolved Split schedule question answered (typed via the input bar — §5 정본).
+     * @param splitAnswer the typed schedule answer, rendered as a user bubble; null until answered.
+     * @param userText the user's submitted turn (dump/sentence/situation) for BD/AD/CV; null until
+     *   submitted. Also seeds the QuickAdd card title.
+     * @param thinking whether the typing indicator is shown (transient, before the result reveal).
+     * @param resultVisible whether the result (confirmation card / WhatNow pick) is shown.
+     * @param uncheckedCardIds BrainDump confirmation cards the user unchecked (default = all checked;
+     *   QuickAdd/Split cards have no checkbox and are always saved).
+     * @param deletedCardIds confirmation cards removed via the ⋯ 삭제하기 menu (§ Figma 196:21754).
+     * @param cardDrafts per-card detail edits (§0.4 수정) keyed by card id — title + memo + importance
+     *   + estimate; the committed values are [effectiveDraft] (draft ?: scripted card).
+     * @param detailCardId the confirmation card whose edit sheet is open (연필 / ⋯ 수정); null when none.
      * @param cvRejectedFirst WhatNow (§7) asked for "다른 제안" once (the first pick is excluded).
+     * @param committed the result was saved to Room; the flow now shows the post-save turns and the
+     *   card is read-only (no double-save).
+     * @param savedCount how many cards were saved (BrainDump/Split subtask count — post-save copy).
+     * @param savedTitle the saved task's title (QuickAdd) or the Split target's title — post-save copy.
      */
     data class State(
         val mode: ChatMode = ChatMode.None,
         val splitTarget: String? = null,
         val splitTargetId: String? = null,
         val splitCandidates: List<SplitCandidate> = emptyList(),
+        val splitPickSelectionId: String? = null,
         val fromContext: Boolean = false,
         val questionResolved: Boolean = false,
         val splitAnswer: String? = null,
@@ -56,27 +63,35 @@ internal interface ChatContract {
         val thinking: Boolean = false,
         val resultVisible: Boolean = false,
         val uncheckedCardIds: Set<String> = emptySet(),
+        val deletedCardIds: Set<String> = emptySet(),
         val cardDrafts: Map<String, CardDraft> = emptyMap(),
         val detailCardId: String? = null,
         val cvRejectedFirst: Boolean = false,
+        val committed: Boolean = false,
+        val savedCount: Int = 0,
+        val savedTitle: String? = null,
     ) : BaseContract.State {
 
         /** Derived scripted transcript for the current state. */
         val messages: List<ChatMessage> get() = chatScript(this)
 
-        /** The confirmation cards for the current mode, in flow order. */
+        /** The confirmation cards for the current mode, in flow order, minus any 삭제된 cards. */
         val visibleCards: List<SuggestionCard>
-            get() = suggestionCards(mode, userText)
+            get() = suggestionCards(mode, userText).filter { it.id !in deletedCardIds }
 
-        /** Whether a confirmation card is currently checked (default checked). */
+        /** Whether a confirmation card is currently checked (default checked; BrainDump only). */
         fun isChecked(id: String): Boolean = id !in uncheckedCardIds
 
-        /** Number of cards that will be committed by [Intent.Commit] (checked). */
+        /** Number of cards that will be committed by [Intent.Commit] (checked & not deleted). */
         val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
+
+        /** The candidate tentatively checked in the Split picker (before confirming), if any. */
+        val splitPickSelection: SplitCandidate?
+            get() = splitCandidates.firstOrNull { it.id == splitPickSelectionId }
 
         /**
          * The values a card commits with — the user's detail draft if any, else the scripted card
-         * seeded with an empty memo + MEDIUM importance (§0.4 수정, #84 연장).
+         * seeded with an empty memo + MEDIUM importance (§0.4 수정).
          */
         fun effectiveDraft(card: SuggestionCard): CardDraft = cardDrafts[card.id]
             ?: CardDraft(
@@ -88,50 +103,48 @@ internal interface ChatContract {
 
         /** The title a card commits with — the detail draft's title if any, else the scripted title. */
         fun effectiveTitle(card: SuggestionCard): String = effectiveDraft(card).title
-
-        /** Whether the pinned 담기 CTA footer should be shown (BD/SP/AD result phase). */
-        val showCommitBar: Boolean
-            get() = resultVisible && mode in setOf(ChatMode.BrainDump, ChatMode.Split, ChatMode.QuickAdd)
     }
 
     /**
      * User inputs for the Chat overlay. All flows are mock scripts, so intents just reduce
-     * [State] or ask the host to dismiss the overlay.
+     * [State], persist through the repository, or ask the host to dismiss the overlay.
      */
     sealed interface Intent : BaseContract.Intent {
 
         /**
-         * Sheet entered (fired once by [com.untangle.feature.chat.ChatSheet]); a non-null
-         * [itemId] means Split-with-context (§5 (b) — picker skipped, target mounted, SP
-         * auto-selected).
+         * Sheet entered (fired once by [com.untangle.feature.chat.ChatSheet]); a non-null [itemId]
+         * means Split-with-context (§5 (b) — picker skipped, target mounted, SP auto-selected).
          */
         data class Enter(val itemId: String?) : Intent
 
         /** Mode chip tapped: switch to one of the four AI flows (§0.2). */
         data class SelectMode(val mode: ChatMode) : Intent
 
-        /** Input-bar send: starts/advances the current mode's user turn (BD/AD/CV); inert otherwise. */
+        /**
+         * Input-bar send: starts/advances the current mode's user turn (BD/AD/CV dump·sentence·
+         * situation, or the Split schedule answer). Inert once a turn is already submitted.
+         */
         data class Send(val text: String) : Intent
 
-        /** Split: chose the target task from the picker (§5 (a)) — carries the real active todo. */
-        data class PickSplitTarget(val candidate: SplitCandidate) : Intent
+        /** Split: tentatively **checked** a candidate in the picker card (§5 (a) — single-select). */
+        data class SelectSplitCandidate(val candidate: SplitCandidate) : Intent
 
-        /** Split: answered the clarify question (§5). */
-        data class AnswerQuestion(val answer: String) : Intent
+        /** Split: [이 할 일 쪼개기] — confirm the checked candidate as the target (§5 (a)). */
+        data object ConfirmSplitTarget : Intent
 
-        /** Split: skipped the clarify question (§5 skippable). */
-        data object SkipQuestion : Intent
-
-        /** Confirmation: toggled a card's check (§0.4 확정 UI). */
+        /** Confirmation: toggled a BrainDump card's check (§0.4 확정 UI). */
         data class ToggleCard(val id: String) : Intent
 
-        /** Confirmation: 연필 tapped on a card — open its detail sheet (§0.4 수정, #84 연장). */
+        /** Confirmation: ⋯ 삭제하기 removed a card from the result (Figma 196:21754). */
+        data class DeleteCard(val id: String) : Intent
+
+        /** Confirmation: 연필 / ⋯ 수정하기 on a card — open its edit sheet (§0.4 수정). */
         data class OpenCardDetail(val id: String) : Intent
 
-        /** Confirmation: the card detail sheet was dismissed (§0.4 수정, #84 연장). */
+        /** Confirmation: the card edit sheet was dismissed. */
         data object CloseCardDetail : Intent
 
-        /** Confirmation: a card's detail draft changed (title/memo/importance/estimate — the committed values). */
+        /** Confirmation: a card's edit draft changed (title/memo/importance/estimate — committed values). */
         data class UpdateCardDraft(
             val id: String,
             val title: String,
@@ -140,7 +153,10 @@ internal interface ChatContract {
             val minutes: Int?,
         ) : Intent
 
-        /** Confirmation: [담기 (n)] — persist the checked cards as real todos and dismiss (§0.4 확정 원칙). */
+        /** Result: 다시 정리하기 / 다시 작성하기 / 다시 쪼개기 — clear the result and re-run this mode. */
+        data object Regenerate : Intent
+
+        /** Result: [이대로 저장하기] — persist the result cards as real todos, then continue in-conversation. */
         data object Commit : Intent
 
         /** WhatNow: 수락 the current pick (§7) → dismiss. */
@@ -149,10 +165,10 @@ internal interface ChatContract {
         /** WhatNow: 다른 제안 — exclude this pick and re-suggest once (§7). */
         data object RequestAnotherPick : Intent
 
-        /** Header reset: return to the mode-chip picker. */
+        /** Header reset (처음으로): return to the idle greeting + mode-chip picker. */
         data object Reset : Intent
 
-        /** Header/host close: dismiss the overlay. */
+        /** Header/host close (X): dismiss the overlay. */
         data object Close : Intent
     }
 
@@ -175,51 +191,59 @@ internal interface ChatContract {
         /** An input-bar turn (dump/sentence/situation) was submitted for BD/AD/CV (§4·§6·§7). */
         data class TurnSubmitted(val text: String) : Event
 
-        /** A Split target task was chosen from the picker (§5 (a)) — [id] becomes the commit parentId. */
-        data class SplitTargetPicked(val id: String, val title: String) : Event
+        /** A Split candidate was tentatively checked in the picker (§5 (a) — single-select). */
+        data class SplitCandidateSelected(val id: String) : Event
 
-        /** The Split clarify question was answered ([answer]) or skipped (null) — §5 skippable. */
-        data class QuestionAnswered(val answer: String?) : Event
+        /** The checked Split candidate was confirmed as the target (§5 (a)) — [id] becomes the commit parentId. */
+        data class SplitTargetConfirmed(val id: String, val title: String) : Event
 
-        /** A confirmation card's check was toggled (§0.4 확정 UI). */
+        /** The Split schedule question was answered by free text ([text]) — §5 정본. */
+        data class ScheduleAnswered(val text: String) : Event
+
+        /** A BrainDump card's check was toggled (§0.4 확정 UI). */
         data class CardToggled(val id: String) : Event
 
-        /** A card's detail sheet was opened (§0.4 수정, #84 연장). */
+        /** A card was removed via the ⋯ 삭제하기 menu (Figma 196:21754). */
+        data class CardDeleted(val id: String) : Event
+
+        /** A card's edit sheet was opened (§0.4 수정). */
         data class CardDetailOpened(val id: String) : Event
 
-        /** The card detail sheet was closed (§0.4 수정, #84 연장). */
+        /** The card edit sheet was closed. */
         data object CardDetailClosed : Event
 
-        /** A card's detail draft was updated (§0.4 수정, #84 연장) — the committed values. */
+        /** A card's edit draft was updated (§0.4 수정) — the committed values. */
         data class CardDraftUpdated(val id: String, val draft: CardDraft) : Event
 
         /** WhatNow asked for "다른 제안" once — the first pick is excluded (§7). */
         data object AnotherPickRequested : Event
 
-        /** The header reset returned to the idle mode-chip picker. */
+        /** The header reset returned to the idle greeting + mode-chip picker. */
         data object FlowReset : Event
+
+        /** The result was cleared to re-run the current mode (다시 정리/작성/쪼개기). */
+        data object Regenerated : Event
 
         /** The typing indicator was shown (transient, before the result reveal). */
         data object ThinkingStarted : Event
 
-        /** The scripted result (confirmation cards / WhatNow pick) was revealed. */
+        /** The scripted result (confirmation card / WhatNow pick) was revealed. */
         data object ResultRevealed : Event
+
+        /** The result cards were persisted — the flow continues in the post-save phase (§ 정본). */
+        data class Committed(val count: Int, val title: String?) : Event
     }
 
     /**
      * One-shot effects collected once by [com.untangle.feature.chat.ChatSheet]. Chat is a
      * navigation leaf — it carries **no** NavKey and never references another feature; its
-     * only outward effect is asking the host to dismiss the sheet.
+     * only outward effect is asking the host to dismiss the sheet. Since the Figma 정본 keeps the
+     * conversation open after 저장 (in-conversation confirmation), 담기 no longer emits a dismiss —
+     * only Close / AcceptPick / the 0-card discard do.
      */
     sealed interface SideEffect : BaseContract.SideEffect {
 
         /** Ask the host (app-owned sheet) to dismiss the Chat overlay. */
         data object Dismiss : SideEffect
-
-        /**
-         * 담기 persisted the checked cards [#84] — the host shows [message] on the app snackbar and
-         * dismisses the sheet in one shot (emitted after the repository write completes).
-         */
-        data class CommitDone(val message: String) : SideEffect
     }
 }

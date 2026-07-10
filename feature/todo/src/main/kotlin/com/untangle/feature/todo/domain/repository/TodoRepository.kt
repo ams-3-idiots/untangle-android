@@ -38,7 +38,8 @@ internal interface TodoRepository {
 
     /**
      * Manually add a todo (§2 — AI-free, no network, zero latency). Always inserted as
-     * [TaskStatus.ACTIVE]; [importance] defaults to [Importance.MEDIUM] at the use-case layer.
+     * [TaskStatus.ACTIVE]; [importance] defaults to [Importance.LOW] at the use-case layer
+     * (미지정 기본 Low, #99/#100).
      * An optional [memo] is stored on the new row (normalised at the use-case layer). Pass a
      * non-null [parentId] to insert a **subtask** of that parent (edit sheet's [+ 하위 작업 추가],
      * §4-B follow-up) — top-level todos leave it `null`. The implementation generates the UUID id,

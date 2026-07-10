@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.presentation.component
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +14,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -133,7 +136,13 @@ internal fun TodoCard(
                                 hasTime -> TimeLabel(minutes = todo.estimatedMinutes!!)
                             }
                             if (hasNext) {
-                                todo.nextStep?.let { next -> NextTaskRow(next = next) }
+                                todo.nextStep?.let { next ->
+                                    NextTaskRow(
+                                        next = next,
+                                        expanded = expanded,
+                                        onToggleExpand = onToggleExpand,
+                                    )
+                                }
                             }
                             if (showSubtasks) {
                                 TodoSubtaskList(subtasks = todo.subtasks, onToggleSubtask = onToggleSubtask!!)
@@ -235,19 +244,32 @@ private fun Dot() {
 
 /**
  * The filled "다음 작업 ▸ {next}" pill (Figma 201:10277): a full-width gray row (`background.gray`,
- * `shapes.xs` r5) with the label, a ▸ arrow, and the first active subtask title.
+ * `shapes.xs` r5) with the label, a ▸ arrow, the first active subtask title, and — for
+ * discoverability (사용자 요청 #99/#100) — a trailing ▽ disclosure chevron ([UntangleIcons.ArrowDown]).
+ * Tapping anywhere on the row is the primary expand affordance: it fires [onToggleExpand], which
+ * reveals the inline subtask list (this pill hides while expanded, so the progress row stays the
+ * collapse affordance). The chevron rotates 180° on expand ([animateFloatAsState]).
  */
 @Composable
-private fun NextTaskRow(next: String) {
+private fun NextTaskRow(
+    next: String,
+    expanded: Boolean,
+    onToggleExpand: (() -> Unit)?,
+) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "nextTaskChevron",
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dimens.space1),
         modifier = Modifier
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.xs)
+            .optionalPressClickable(onToggleExpand)
             .background(colors.background.gray)
             .padding(horizontal = dimens.space3, vertical = dimens.space2),
     ) {
@@ -266,6 +288,17 @@ private fun NextTaskRow(next: String) {
             text = next,
             style = typography.body3,
             color = colors.label.normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = UntangleIcons.ArrowDown,
+            contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
+            tint = colors.label.neutral,
+            modifier = Modifier
+                .size(MetaIconSize)
+                .rotate(chevronRotation),
         )
     }
 }
