@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma “[Design] UX-UI” Icon/X — [Icon] sheet 31:1011. Geometry is verbatim from the SVG
+     export (frame decorations stripped); colour normalised to black for Icon-tint colouring. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="20"
+    android:viewportHeight="20">
+    <path
+        android:pathData="M15.7152 4.32109C16.1078 4.71507 16.1073 5.3532 15.7139 5.74626L11.4382 10.0155L15.693 14.275C16.0861 14.6685 16.0861 15.3066 15.693 15.7002C15.2999 16.0937 14.6625 16.0937 14.2694 15.7002L10.0125 11.4386L5.73537 15.7092C5.34176 16.1022 4.70438 16.1018 4.31176 15.7078C3.91922 15.3138 3.91975 14.6757 4.31315 14.2826L8.58885 10.0134L4.30412 5.72399C3.911 5.33044 3.911 4.69237 4.30412 4.29882C4.69724 3.90527 5.33461 3.90527 5.72773 4.29882L10.0145 8.59033L14.2916 4.3197C14.6852 3.92667 15.3226 3.92706 15.7152 4.32109Z"
+        android:fillColor="#FF000000" />
+</vector>

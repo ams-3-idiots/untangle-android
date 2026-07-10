@@ -15,9 +15,12 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Linear progress bar (DESIGN-SPEC(TEA-293) §5): a 6dp pill track in `background.darkgray` with
- * a `primary` fill — the "오늘의 진행" indicator next to the "10/10" counter. Stateless:
- * the caller owns the [progress] fraction.
+ * Linear progress bar (Figma [Component] Etc/Progress `110:1291`, #97): a pill track in
+ * `background.gray` with a `primary.normal` fill. Stateless: the caller owns the
+ * [progress] fraction.
+ *
+ * NOTE(#97): the design track is 8dp tall but `dimens.progressTrack` is still 6dp —
+ * kept on the token (value update is token-owner territory; reported as a deviation).
  *
  * @param progress fill fraction in `0f..1f` (values outside are coerced).
  */
@@ -25,7 +28,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 fun UntangleProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
-    trackColor: Color = UntangleTheme.colors.background.darkgray,
+    trackColor: Color = UntangleTheme.colors.background.gray,
     fillColor: Color = UntangleTheme.colors.primary.normal,
 ) {
     Box(
