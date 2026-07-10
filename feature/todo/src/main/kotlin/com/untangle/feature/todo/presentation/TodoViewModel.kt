@@ -153,10 +153,11 @@ internal class TodoViewModel @Inject constructor(
                 // Open the Chat overlay in 쪼개기 with this todo as context (§5 (b), picker skipped):
                 // close the edit sheet first (an open ModalBottomSheet is a separate window that
                 // would sit over the overlay), then navigate carrying the target id as ChatRoute
-                // itemId. Chat looks the id up to mount the context card and files subtasks under it.
+                // itemId (the UUID string as-is, #95 — no conversion). Chat looks the id up to
+                // mount the context card and files subtasks under it.
                 val id = currentState.editTargetId
                 dispatch(TodoContract.Event.EditClosed)
-                id?.let { setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = it.toString()))) }
+                id?.let { setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = it))) }
             }
 
             TodoContract.Intent.ArchiveFromEdit -> {

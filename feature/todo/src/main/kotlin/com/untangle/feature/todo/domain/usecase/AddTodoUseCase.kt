@@ -12,7 +12,7 @@ import javax.inject.Inject
  * by `UntangleInputBar` before it reaches here. An optional [memo] is normalised the same way
  * [UpdateTodoUseCase] does — trimmed, and a blank memo stored as `null` (no empty-string memos).
  *
- * Returns the new row id (Room `@Upsert` rowid) so the add sheet's [⋯] handoff can immediately
+ * Returns the new row's generated UUID id (#95) so the add sheet's [⋯] handoff can immediately
  * open the edit sheet for the just-inserted todo (§4-C ③).
  */
 internal class AddTodoUseCase @Inject constructor(
@@ -23,7 +23,7 @@ internal class AddTodoUseCase @Inject constructor(
         importance: Importance = Importance.MEDIUM,
         estimatedMinutes: Int?,
         memo: String? = null,
-    ): Long =
+    ): String =
         repository.add(
             title = title.trim(),
             importance = importance,
