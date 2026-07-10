@@ -40,8 +40,8 @@ data class UntangleDimens(
     val avatar: Dp = 24.dp,
     val handleWidth: Dp = 48.dp,
     val handleHeight: Dp = 6.dp,
-    /** Linear progress bar track height. */
-    val progressTrack: Dp = 6.dp,
+    /** Linear progress bar track height — Etc/Progress 실측 8 (#97 재피닝, 구 6). */
+    val progressTrack: Dp = 8.dp,
 ) {
     companion object {
         /** press-shrink scale for small controls (DESIGN-SPEC §1 motion). */

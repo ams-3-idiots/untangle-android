@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma “[Design] UX-UI” Icon/Memo — [Icon] sheet 31:1011. Geometry is verbatim from the SVG
+     export (frame decorations stripped); colour normalised to black for Icon-tint colouring. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M8.00954 6.99314L16.01 7.00801M8.00153 10.993L16.0022 11.0088M7.9945 14.9926L12.9946 15.0029M3.98682 18.9854L4.0133 4.98579C4.01371 4.72309 4.06587 4.46305 4.16679 4.22051C4.26772 3.97797 4.41544 3.75769 4.60151 3.57226C4.78759 3.38682 5.00837 3.23986 5.25125 3.13976C5.49413 3.03967 5.75436 2.9884 6.01705 2.9889L18.0175 3.01276C18.548 3.01385 19.0562 3.22558 19.4305 3.60138C19.8048 3.97718 20.0145 4.48628 20.0135 5.01669L19.987 19.0163C19.9866 19.279 19.9344 19.5391 19.8335 19.7816C19.7326 20.0242 19.5848 20.2444 19.3988 20.4299C19.2127 20.6153 18.9919 20.7623 18.749 20.8624C18.5061 20.9625 18.2459 21.0137 17.9832 21.0132L5.98273 20.9894C5.45233 20.9883 4.94407 20.7766 4.56977 20.4008C4.19547 20.025 3.98578 19.5159 3.98682 18.9854Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round" />
+</vector>

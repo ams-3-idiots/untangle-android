@@ -7,11 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,12 +17,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
  * Colour variants for [UntangleIconButton] (TEA-293 atom restructure, contract §2):
- * [Solid] `primary.normal`+`staticWhite` (FAB-type), [Deep] `primary.dark`+`staticWhite` (send-type),
+ * [Solid] `primary.normal`+`staticWhite` (FAB/send-type — Btn/Send `112:716` Default가
+ * `primary.normal`이라 디자인상 send는 Solid 대응), [Deep] `primary.dark`+`staticWhite`,
  * [Neutral] `background.darkgray`+`label.strong` (quiet attach/utility), [Plain] transparent+`label.neutral`.
  */
 enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain }
@@ -37,6 +34,13 @@ enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain }
  * `UntangleCircleIconButton` and `UntangleFab`). Circle shape, 0.95 press-shrink,
  * glyph sized to half the diameter.
  *
+ * `enabled = false` now renders the Btn/Send `112:716` State=Disable treatment (#97):
+ * coloured solids ([Solid]/[Deep]) swap the background to `label.disable` and keep the
+ * `staticWhite` glyph; [Neutral]/[Plain] have no designed disable state yet and fall
+ * back to muting only the glyph to `label.disable`. Design also colours Pressed
+ * (`primary.strong`) — the atom intentionally keeps the press-shrink motion instead
+ * (Untangle motion convention, #97 판단).
+ *
  * Glow shadows are intentionally NOT part of this primitive — FAB-type usages add
  * one at the call site, e.g. the old FAB's periwinkle glow was
  * `Modifier.shadow(elevation = dimens.fabElevation, shape = CircleShape,
@@ -45,8 +49,9 @@ enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain }
  * @param icon the glyph to centre inside the circle.
  * @param onClick invoked on tap.
  * @param contentDescription a11y label for the glyph (null for decorative use).
- * @param size circle diameter; defaults to 40dp — pass `dimens.sendButton` (48) for
- * the send circle or `dimens.fabSize` (64) for the FAB usage.
+ * @param size circle diameter; defaults to 40dp (= Btn/Send `112:716`) — pass
+ * `dimens.sendButton` (48) for the send circle or `dimens.fabSize` (64) for the FAB usage.
+ * @param enabled when false, blocks clicks and renders the disable colour spec above.
  */
 @Composable
 fun UntangleIconButton(
@@ -58,7 +63,7 @@ fun UntangleIconButton(
     size: Dp = 40.dp,
     enabled: Boolean = true,
 ) {
-    val (background, foreground) = style.spec(UntangleTheme.colors)
+    val (background, foreground) = style.spec(UntangleTheme.colors, enabled)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -76,12 +81,25 @@ fun UntangleIconButton(
     }
 }
 
-/** Resolve (background, foreground) for an icon button style. */
-private fun UntangleIconButtonStyle.spec(c: UntangleColors): Pair<Color, Color> = when (this) {
-    UntangleIconButtonStyle.Solid -> c.primary.normal to c.staticWhite
-    UntangleIconButtonStyle.Deep -> c.primary.dark to c.staticWhite
-    UntangleIconButtonStyle.Neutral -> c.background.darkgray to c.label.strong
-    UntangleIconButtonStyle.Plain -> Color.Transparent to c.label.neutral
+/**
+ * Resolve (background, foreground) for an icon button style. Disabled specs (#97):
+ * Btn/Send `112:716` State=Disable defines the coloured-solid treatment
+ * (`label.disable` 배경 + `staticWhite` 글리프) — applied to [UntangleIconButtonStyle.Solid]
+ * (send의 디자인 대응) and, 동일 유채색 solid이므로, [UntangleIconButtonStyle.Deep].
+ */
+private fun UntangleIconButtonStyle.spec(c: UntangleColors, enabled: Boolean): Pair<Color, Color> = when (this) {
+    UntangleIconButtonStyle.Solid ->
+        if (enabled) c.primary.normal to c.staticWhite else c.label.disable to c.staticWhite
+
+    UntangleIconButtonStyle.Deep ->
+        if (enabled) c.primary.dark to c.staticWhite else c.label.disable to c.staticWhite
+
+    // TODO(디자이너 컴포넌트 시트): Neutral/Plain의 Disable은 미정의 — 글리프만 label.disable로 뮤트 폴백.
+    UntangleIconButtonStyle.Neutral ->
+        if (enabled) c.background.darkgray to c.label.strong else c.background.darkgray to c.label.disable
+
+    UntangleIconButtonStyle.Plain ->
+        if (enabled) Color.Transparent to c.label.neutral else Color.Transparent to c.label.disable
 }
 
 @Preview(showBackground = true)
@@ -94,28 +112,41 @@ private fun UntangleIconButtonPreview() {
             modifier = Modifier.padding(8.dp),
         ) {
             UntangleIconButton(
-                icon = Icons.Filled.AutoAwesome,
+                icon = UntangleIcons.Star,
                 onClick = {},
                 contentDescription = "AI 코플래너 열기",
                 style = UntangleIconButtonStyle.Solid,
                 size = UntangleTheme.dimens.fabSize,
             )
             UntangleIconButton(
-                icon = Icons.AutoMirrored.Filled.Send,
+                icon = UntangleIcons.Send,
                 onClick = {},
                 contentDescription = "보내기",
                 style = UntangleIconButtonStyle.Deep,
                 size = UntangleTheme.dimens.sendButton,
             )
             UntangleIconButton(
-                icon = Icons.Filled.Add,
+                icon = UntangleIcons.Plus,
                 onClick = {},
                 contentDescription = "추가",
             )
             UntangleIconButton(
-                icon = Icons.Filled.MoreHoriz,
+                icon = UntangleIcons.MeatballHorizontal,
                 onClick = {},
                 style = UntangleIconButtonStyle.Plain,
+            )
+            // Disabled (#97 Btn/Send State=Disable) — label.disable 배경 + staticWhite 글리프.
+            UntangleIconButton(
+                icon = UntangleIcons.Send,
+                onClick = {},
+                contentDescription = "보내기",
+                style = UntangleIconButtonStyle.Solid,
+                enabled = false,
+            )
+            UntangleIconButton(
+                icon = UntangleIcons.Plus,
+                onClick = {},
+                enabled = false,
             )
         }
     }
