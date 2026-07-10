@@ -9,16 +9,25 @@ import kotlinx.serialization.Serializable
  * callback and never reference each other directly.
  *
  * One-tab navigation: the app owns a single back stack whose sole start
- * destination is [TodoRoute] (home). [SettingsRoute] is an ordinary back-stack
- * destination pushed on top of home (navigation-conventions §A "shape 1" — a
- * full-screen page you leave with back), so [Navigator.navigate] routes it through
- * the generic bring-to-front / push branches with no special casing. [ChatRoute],
- * by contrast, is **not** a back-stack destination — it is an overlay key: the
- * app's router intercepts it and opens an app-owned ModalBottomSheet (feature:chat
- * supplies the content), so [ChatRoute] is never added to the back stack.
+ * destination is [TodoRoute] (home). [ArchiveRoute] (보관함) and [SettingsRoute]
+ * are ordinary **back-stack destinations** — full-screen pages reached from the
+ * home hamburger menu and popped by back (navigation-conventions §A "shape 1").
+ * They ride the default `Navigator.navigate` push / bring-to-front branch, so no
+ * navigator change is needed to add them (#99, #91). [ChatRoute], by contrast, is
+ * **not** a back-stack destination — it is an overlay key: the app's router
+ * intercepts it and opens an app-owned ModalBottomSheet (feature:chat supplies the
+ * content), so [ChatRoute] is never added to the back stack.
  */
 @Serializable
 data object TodoRoute : NavKey
+
+/**
+ * 보관함 — the archived-tasks page. A back-stack destination (not an overlay): the
+ * home header's hamburger menu navigates here, and back returns to home. feature:todo
+ * owns the screen (`archiveEntry`); the app registers it in the NavDisplay.
+ */
+@Serializable
+data object ArchiveRoute : NavKey
 
 @Serializable
 data class ChatRoute(val itemId: String? = null) : NavKey

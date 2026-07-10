@@ -9,8 +9,9 @@ package com.untangle.feature.todo.domain.model.todo
  * `TaskEntity.importance` (#95 — the old enum-`name` string storage is retired). The
  * `data/repository/` ACL maps both directions through an **explicit `when`** (never
  * `.ordinal`/`.name`/`valueOf`), so reordering this enum is a compile-time no-op for storage.
- * A stored `NULL` (미지정) reads back as [MEDIUM] — no current write path stores NULL; revisit a
- * nullable domain promotion when AI/서버 paths start producing 미지정.
+ * A stored `NULL` (미지정) reads back as [LOW] — 미지정 기본 Low로 통일 (#99/#100, 수동 추가 기본과
+ * 일치); no current write path stores NULL; revisit a nullable domain promotion when AI/서버 paths
+ * start producing 미지정.
  *
  * Presentation bridges this domain enum to the design-system
  * [com.untangle.core.designsystem.theme.PriorityLevel] through an **explicit `when`** — not an

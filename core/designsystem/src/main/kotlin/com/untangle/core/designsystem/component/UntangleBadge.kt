@@ -29,8 +29,8 @@ import com.untangle.core.designsystem.theme.defaultBadgeLabel
  * backgroundColor = colors.priority(level).light,
  * contentColor = colors.priority(level).strong)`.
  *
- * NOTE(#97): the design's 5dp corner radius now has a token (`shapes.xs` — Round 재피닝);
- * switching the badge off `pill` is deferred to the consuming-screen rebuilds (#99/#100).
+ * The container uses `shapes.xs` (5dp) — the design's Level-chip corner radius (#99/#100,
+ * switched off `pill` now that the consuming screens are being rebuilt).
  */
 @Composable
 fun UntangleBadge(
@@ -45,7 +45,7 @@ fun UntangleBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = modifier
-            .clip(UntangleTheme.shapes.pill)
+            .clip(UntangleTheme.shapes.xs)
             .background(backgroundColor)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {

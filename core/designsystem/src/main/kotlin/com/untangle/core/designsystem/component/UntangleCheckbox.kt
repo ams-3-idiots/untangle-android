@@ -45,8 +45,9 @@ enum class UntangleCheckboxShape { Circle, Box }
  * ([pressScaleClickable], `Role.Checkbox`), and the fill/ring cross-fades on
  * toggle so the transition reads as a settle rather than a hard swap.
  *
- * Two shapes (#97): the default [UntangleCheckboxShape.Circle] keeps the original
- * 2dp-ring circle, and [UntangleCheckboxShape.Box] renders the Btn/Checkbox_b rounded
+ * Two shapes (#97): the default [UntangleCheckboxShape.Circle] draws a 1px `dimens.hairline`
+ * ring (repinned from 2dp per designer Btn/Checkbox_r 24×24·1px, #99/#100), and
+ * [UntangleCheckboxShape.Box] renders the Btn/Checkbox_b rounded
  * square (hairline `label.disable` outline ↔ `primary.normal` fill). The design draws
  * the box at 22dp — [size] defaults to `dimens.checkCircle` (28dp) for signature
  * compatibility, so box call sites pass the design size explicitly.
@@ -113,14 +114,15 @@ private data class CheckboxShapeSpec(val container: Shape, val ringWidth: Dp, va
 
 /**
  * Resolve shape / unchecked-ring width / glyph proportion per shape axis value.
- * Circle keeps the pre-#97 rendering untouched; Box follows Btn/Checkbox_b `110:876`
+ * Circle uses a 1px `dimens.hairline` ring (repinned from 2dp — designer Btn/Checkbox_r
+ * 24×24·1px, #99/#100); Box follows Btn/Checkbox_b `110:876`
  * (rx5 → `shapes.xs`, 1px ring → `dimens.hairline`, 12px glyph in a 22px box → 12/22).
  */
 private fun UntangleCheckboxShape.spec(shapes: UntangleShapes, dimens: UntangleDimens): CheckboxShapeSpec =
     when (this) {
         UntangleCheckboxShape.Circle -> CheckboxShapeSpec(
             container = CircleShape,
-            ringWidth = 2.dp,
+            ringWidth = dimens.hairline,
             glyphFraction = 0.6f,
         )
 

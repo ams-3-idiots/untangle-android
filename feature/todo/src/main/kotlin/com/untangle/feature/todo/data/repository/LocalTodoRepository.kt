@@ -12,6 +12,7 @@ import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -55,10 +56,9 @@ internal class LocalTodoRepository @Inject constructor(
     override fun observeHome(): Flow<TodoHome> = combine(
         dao.observeActive(),
         dao.observeDone(),
-        dao.observeArchived(),
         dao.observeSubtaskProgress(),
         dao.observeSubtasks(),
-    ) { active, done, archived, progress, children ->
+    ) { active, done, progress, children ->
         val progressByParent: Map<String, SubtaskProgressEntity> = progress.associateBy { it.parentId }
         // Child rows arrive (parent_id, sort_order)-ordered, so each group is already
         // run-ordered (§5: array order = run order).
@@ -67,9 +67,13 @@ internal class LocalTodoRepository @Inject constructor(
         TodoHome(
             active = active.map { it.joined() },
             done = done.map { it.joined() },
-            archived = archived.map { it.joined() },
         )
     }
+
+    // 보관함 page (#99): a lean list — archived cards render title-only (restore on tap), so no
+    // subtask-progress / child-row join is needed. Maps each row through the same ACL as the home.
+    override fun observeArchived(): Flow<List<Todo>> =
+        dao.observeArchived().map { rows -> rows.map { it.toDomain(progress = null, children = emptyList()) } }
 
     override suspend fun add(
         title: String,
@@ -182,16 +186,17 @@ private fun Importance.toCode(): Int = when (this) {
 }
 
 /**
- * Column→domain importance. A stored `NULL` (미지정) falls back to [Importance.MEDIUM] — no
- * current write path stores NULL (the domain enum is non-null); revisit a nullable domain
- * promotion when AI/서버 paths start producing 미지정. Out-of-domain codes degrade to MEDIUM
- * defensively (CHECKs are not enforced by Room).
+ * Column→domain importance. A stored `NULL` (미지정) falls back to [Importance.LOW] — 미지정 기본
+ * Low로 통일 (#99/#100, 구 MEDIUM 폴백에서 변경; 일치: 수동 추가 기본도 Low). No current write path
+ * stores NULL (the domain enum is non-null), so this only affects future AI/서버 rows; revisit a
+ * nullable domain promotion when those paths start producing 미지정. Out-of-domain codes degrade to
+ * LOW defensively as well (CHECKs are not enforced by Room).
  */
 private fun Int?.toImportance(): Importance = when (this) {
     1 -> Importance.HIGH
-    2, null -> Importance.MEDIUM
-    3 -> Importance.LOW
-    else -> Importance.MEDIUM
+    2 -> Importance.MEDIUM
+    // 3 | null(미지정) | 범위 밖 — 미지정/불명은 Low로 통일 (기본 Low, #99/#100).
+    else -> Importance.LOW
 }
 
 /**

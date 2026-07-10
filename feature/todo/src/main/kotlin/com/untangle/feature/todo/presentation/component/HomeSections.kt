@@ -5,17 +5,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -24,23 +18,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.untangle.core.designsystem.component.UntangleIconButton
-import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.presentation.HomeSection
 import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
 import com.untangle.feature.todo.presentation.TodoContract
 
 /**
- * Header: "할 일" (display1) on the left, and a rounded action pill on the right holding the
- * overflow (⋯) button — its dropdown menu offers 우선순위 자동 분류 ("준비 중") / 설정 (navigates to
- * SettingsRoute, #91) — and the primary + circle that opens the manual-add sheet.
+ * Home header (#99): a dynamic two-line title on the left, and — on the right — the two 44×44
+ * rounded-square action buttons from the Figma [Home] frames: a lavender [+] (opens the manual-add
+ * sheet) and a white [≡] hamburger whose dropdown offers {보관함, 설정} (설정 navigates to
+ * SettingsRoute, #91). The title copy branches on [isEmpty]: the calm "어떤 것부터 해야 할지 함께
+ * 정리해볼까요?" invitation when there is nothing to show, otherwise the "가장 중요한 일부터
+ * 시작해보세요" focus line.
  */
 @Composable
 internal fun HomeHeader(
-    isOverflowMenuOpen: Boolean,
+    isEmpty: Boolean,
+    isMenuOpen: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -50,99 +51,158 @@ internal fun HomeHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = dimens.gutter, end = dimens.gutter, top = dimens.space5, bottom = dimens.space3),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dimens.space3),
+        verticalAlignment = Alignment.Top,
     ) {
         Text(
-            text = "할 일",
-            style = UntangleTheme.typography.display1,
+            text = if (isEmpty) "어떤 것부터 해야 할지\n함께 정리해볼까요?" else "가장 중요한 일부터\n시작해보세요",
+            style = UntangleTheme.typography.title1,
             color = colors.label.strong,
+            modifier = Modifier.weight(1f),
         )
 
-        Row(
-            modifier = Modifier
-                .clip(UntangleTheme.shapes.pill)
-                .background(colors.background.darkgray)
-                .border(dimens.hairline, colors.border, UntangleTheme.shapes.pill)
-                .padding(dimens.space1),
-            horizontalArrangement = Arrangement.spacedBy(dimens.space1),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box {
-                UntangleIconButton(
-                    icon = Icons.Filled.MoreHoriz,
-                    onClick = { onIntent(TodoContract.Intent.OpenOverflowMenu) },
-                    contentDescription = "더 보기",
-                    style = UntangleIconButtonStyle.Plain,
-                )
-                OverflowMenu(expanded = isOverflowMenuOpen, onIntent = onIntent)
-            }
-            UntangleIconButton(
-                icon = Icons.Filled.Add,
-                onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
-                contentDescription = "할 일 추가",
-                style = UntangleIconButtonStyle.Solid,
+        // [+] — lavender rounded-square (Figma Btn 174:5371): background.lightViolet + primary glyph.
+        HeaderActionButton(
+            icon = UntangleIcons.Plus,
+            contentDescription = "할 일 추가",
+            background = colors.background.lightViolet,
+            contentColor = colors.primary.normal,
+            onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
+        )
+
+        // [≡] — white rounded-square (Figma Btn 174:5372): background.basic + assistive hairline +
+        // dark glyph, anchoring the {보관함, 설정} dropdown.
+        Box {
+            HeaderActionButton(
+                icon = UntangleIcons.Menu,
+                contentDescription = "메뉴",
+                background = colors.background.basic,
+                contentColor = colors.label.strong,
+                borderColor = colors.label.assistive,
+                onClick = { onIntent(TodoContract.Intent.OpenMenu) },
             )
+            HamburgerMenu(expanded = isMenuOpen, onIntent = onIntent)
         }
     }
 }
 
-/** The header overflow dropdown: 우선순위 자동 분류 ("준비 중" snackbar) / 설정 (navigates, #91). */
+/**
+ * One 44×44 rounded-square (`shapes.sm` r10) header action button (#99 Btn/Icon). The [background]
+ * fill, glyph [contentColor] and optional [borderColor] hairline are call-site driven so the same
+ * shape renders both the lavender [+] and the white bordered [≡]. Not the shared
+ * [com.untangle.core.designsystem.component.UntangleIconButton] Box variant because that is fixed
+ * white — the [+] needs the lavender fill from the design.
+ */
 @Composable
-internal fun OverflowMenu(
+private fun HeaderActionButton(
+    icon: ImageVector,
+    contentDescription: String,
+    background: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    borderColor: Color? = null,
+) {
+    val shape = UntangleTheme.shapes.sm
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(44.dp)
+            .pressScaleClickable(onClick = onClick)
+            .clip(shape)
+            .background(background)
+            .then(
+                if (borderColor != null) {
+                    Modifier.border(UntangleTheme.dimens.hairline, borderColor, shape)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = contentColor,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** The header hamburger dropdown (#99): 보관함 → the archive page, 설정 → the settings page (SettingsRoute, #91). */
+@Composable
+internal fun HamburgerMenu(
     expanded: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
+    val typography = UntangleTheme.typography
     DropdownMenu(
         expanded = expanded,
-        onDismissRequest = { onIntent(TodoContract.Intent.CloseOverflowMenu) },
+        onDismissRequest = { onIntent(TodoContract.Intent.CloseMenu) },
         modifier = Modifier.background(colors.background.basic),
     ) {
         DropdownMenuItem(
-            text = { Text("우선순위 자동 분류", style = UntangleTheme.typography.body1, color = colors.label.strong) },
-            onClick = { onIntent(TodoContract.Intent.AutoClassify) },
+            text = { Text("보관함", style = typography.body1, color = colors.label.strong) },
+            leadingIcon = {
+                Icon(UntangleIcons.Box, contentDescription = null, tint = colors.label.normal, modifier = Modifier.size(20.dp))
+            },
+            onClick = { onIntent(TodoContract.Intent.OpenArchive) },
         )
         DropdownMenuItem(
-            text = { Text("설정", style = UntangleTheme.typography.body1, color = colors.label.strong) },
+            text = { Text("설정", style = typography.body1, color = colors.label.strong) },
+            leadingIcon = {
+                Icon(UntangleIcons.Setting, contentDescription = null, tint = colors.label.normal, modifier = Modifier.size(20.dp))
+            },
             onClick = { onIntent(TodoContract.Intent.OpenSettings) },
         )
     }
 }
 
-/** Builds the three home sections into the [androidx.compose.foundation.lazy.LazyColumn]. */
+/**
+ * Builds the four home sections into the [androidx.compose.foundation.lazy.LazyColumn] (#99):
+ * the active list bucketed by importance into 지금 / 이어서 / 나중에 할 일, then the collapsed 완료
+ * section. Each section is rendered only when its bucket is non-empty (no empty "(0)" headers).
+ * "지금 할 일" is expanded by default; the rest collapse (see [TodoContract.State.expandedSections]).
+ */
 internal fun LazyListScope.homeSections(
     state: TodoContract.State,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
-    // 1) 할 일 (활성) — always shown; header carries the small + and a collapse chevron.
-    item(key = "header-active") {
+    importanceSection(state, onIntent, HomeSection.NOW, "지금 할 일", state.now)
+    importanceSection(state, onIntent, HomeSection.NEXT, "이어서 할 일", state.next)
+    importanceSection(state, onIntent, HomeSection.LATER, "나중에 할 일", state.later)
+    doneSection(state, onIntent)
+}
+
+/**
+ * One importance section (지금 / 이어서 / 나중에 할 일). The active cards keep their full behaviour:
+ * check-toggle, tap/long-press → options sheet (#80), inline subtask expand (§4-B ②).
+ */
+private fun LazyListScope.importanceSection(
+    state: TodoContract.State,
+    onIntent: (TodoContract.Intent) -> Unit,
+    section: HomeSection,
+    label: String,
+    todos: List<Todo>,
+) {
+    if (todos.isEmpty()) return
+    val expanded = section in state.expandedSections
+    item(key = "header-${section.name}") {
         SectionHeader(
-            label = "할 일",
-            count = state.active.size,
-            expanded = state.activeExpanded,
-            onToggle = { onIntent(TodoContract.Intent.ToggleActiveSection) },
-            trailing = {
-                UntangleIconButton(
-                    icon = Icons.Filled.Add,
-                    onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
-                    contentDescription = "할 일 추가",
-                    style = UntangleIconButtonStyle.Plain,
-                    size = UntangleTheme.dimens.checkCircle,
-                )
-            },
+            label = label,
+            count = todos.size,
+            expanded = expanded,
+            onToggle = { onIntent(TodoContract.Intent.ToggleSection(section)) },
         )
     }
-    if (state.activeExpanded) {
-        items(items = state.active, key = { "active-${it.id}" }) { todo ->
+    if (expanded) {
+        items(items = todos, key = { "${section.name}-${it.id}" }) { todo ->
             TodoCard(
                 todo = todo,
                 onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
                 onLongPress = { onIntent(TodoContract.Intent.LongPress(todo)) },
-                // #80 (iOS PR #34 back-feed): a single tap on an active card opens the same
-                // {수정·보관·삭제} options sheet as a long-press — both gestures reuse the
-                // LongPress intent. The inner check-circle / progress-row clickables consume their
-                // own taps first, so this only fires on the card body. Long-press stays wired.
+                // #80: a tap on the active card body opens the same options sheet as long-press;
+                // the inner check-circle / progress-row clickables consume their own taps first.
                 onCardClick = { onIntent(TodoContract.Intent.LongPress(todo)) },
                 expanded = todo.id in state.expandedIds,
                 onToggleExpand = { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) },
@@ -153,56 +213,39 @@ internal fun LazyListScope.homeSections(
             )
         }
     }
+}
 
-    // 2) 나중에 — collapsed secondary section; tapping a card restores it (REQ-ED-3).
-    if (state.archived.isNotEmpty()) {
-        item(key = "header-archived") {
-            SectionHeader(
-                label = "나중에",
-                count = state.archived.size,
-                expanded = state.archivedExpanded,
-                onToggle = { onIntent(TodoContract.Intent.ToggleArchivedSection) },
-                modifier = Modifier.padding(top = UntangleTheme.dimens.space5),
-            )
-        }
-        if (state.archivedExpanded) {
-            items(items = state.archived, key = { "archived-${it.id}" }) { todo ->
-                TodoCard(
-                    todo = todo,
-                    onCardClick = { onIntent(TodoContract.Intent.RestoreArchived(todo)) },
-                    modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
-                )
-            }
-        }
+/** The collapsed "완료" section — unchecking a card restores it (REQ-TD-3). Kept on home (#99). */
+private fun LazyListScope.doneSection(
+    state: TodoContract.State,
+    onIntent: (TodoContract.Intent) -> Unit,
+) {
+    if (state.done.isEmpty()) return
+    val expanded = HomeSection.DONE in state.expandedSections
+    item(key = "header-${HomeSection.DONE.name}") {
+        SectionHeader(
+            label = "완료",
+            count = state.done.size,
+            expanded = expanded,
+            onToggle = { onIntent(TodoContract.Intent.ToggleSection(HomeSection.DONE)) },
+            modifier = Modifier.padding(top = UntangleTheme.dimens.space5),
+        )
     }
-
-    // 3) 완료 — collapsed secondary section; unchecking a card restores it (REQ-TD-3).
-    if (state.done.isNotEmpty()) {
-        item(key = "header-done") {
-            SectionHeader(
-                label = "완료",
-                count = state.done.size,
-                expanded = state.doneExpanded,
-                onToggle = { onIntent(TodoContract.Intent.ToggleDoneSection) },
-                modifier = Modifier.padding(top = UntangleTheme.dimens.space5),
+    if (expanded) {
+        items(items = state.done, key = { "done-${it.id}" }) { todo ->
+            TodoCard(
+                todo = todo,
+                onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
+                modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
             )
-        }
-        if (state.doneExpanded) {
-            items(items = state.done, key = { "done-${it.id}" }) { todo ->
-                TodoCard(
-                    todo = todo,
-                    onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
-                    modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
-                )
-            }
         }
     }
 }
 
 /**
- * Section header row: a leading collapse chevron, the label + count, and an optional [trailing]
- * slot (the active section's small +). Tapping anywhere on the row toggles collapse. Muted
- * (label.neutral) to keep the sections calm.
+ * Section header row (#99): a leading disclosure chevron (down when expanded, up when collapsed —
+ * open points down, matching the Figma frames) + the label + count. Tapping anywhere toggles
+ * collapse. The old trailing "+" slot is gone — adding a todo now lives in the app header.
  */
 @Composable
 internal fun SectionHeader(
@@ -211,7 +254,6 @@ internal fun SectionHeader(
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = UntangleTheme.colors
     Row(
@@ -223,24 +265,15 @@ internal fun SectionHeader(
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
     ) {
         Icon(
-            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            imageVector = if (expanded) UntangleIcons.ArrowDown else UntangleIcons.ArrowUp,
             contentDescription = if (expanded) "접기" else "펼치기",
             tint = colors.label.neutral,
             modifier = Modifier.size(20.dp),
         )
         Text(
-            text = label,
-            style = UntangleTheme.typography.subtitle2,
+            text = "$label ($count)",
+            style = UntangleTheme.typography.subtitle1,
             color = colors.label.neutral,
         )
-        Text(
-            text = "($count)",
-            style = UntangleTheme.typography.subtitle2,
-            color = colors.label.neutral,
-        )
-        if (trailing != null) {
-            Spacer(Modifier.weight(1f))
-            trailing()
-        }
     }
 }

@@ -35,7 +35,19 @@ internal class ChatRepositoryImpl @Inject constructor(
 ) : ChatRepository {
 
     override fun observeSplitCandidates(): Flow<List<SplitCandidate>> =
-        dao.observeActive().map { rows -> rows.map { SplitCandidate(it.id, it.title) } }
+        dao.observeActive().map { rows ->
+            rows.map {
+                SplitCandidate(
+                    id = it.id,
+                    title = it.title,
+                    // Best-effort meta for the picker card badge/time (§5 (a)): a stored NULL
+                    // importance reads back as MEDIUM (the schema's 미지정 default), estimate stays
+                    // null (time chip hidden) — explicit `when`, never ordinal.
+                    importance = it.importance.fromCode(),
+                    estimatedMinutes = it.estimatedMinutes,
+                )
+            }
+        }
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
 
@@ -86,6 +98,13 @@ private fun Importance.toCode(): Int = when (this) {
     Importance.HIGH -> 1
     Importance.MEDIUM -> 2
     Importance.LOW -> 3
+}
+
+/** Column→domain: importance code 1|2|3 (null = 미지정 → MEDIUM) — explicit `when`, never index. */
+private fun Int?.fromCode(): Importance = when (this) {
+    1 -> Importance.HIGH
+    3 -> Importance.LOW
+    else -> Importance.MEDIUM // 2 or null (미지정)
 }
 
 /**

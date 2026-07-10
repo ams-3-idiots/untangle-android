@@ -15,23 +15,19 @@ import java.util.UUID
 import javax.inject.Inject
 
 /**
- * Chat MVI ViewModel (product spec v1 §4~7). Inherits the project's own [BaseViewModel]
- * (core:common) — no external MVI library. The AI transcript is still a fixed mock script
- * ([chatScript]), but 담기 now **persists real todos** [#84]: it is backed by [ChatRepository]
+ * Chat MVI ViewModel (product spec v1 §4~7 · Figma 정본 [Chat] flows). Inherits the project's own
+ * [BaseViewModel] (core:common) — no external MVI library. The AI transcript is a fixed mock script
+ * ([chatScript]), but 저장/담기 **persists real todos** [#84]: it is backed by [ChatRepository]
  * (Room = SSOT), which supplies the live Split target candidates (§5 (a)), resolves a
- * context-entered target's title (§5 (b)), and writes the checked confirmation cards.
+ * context-entered target's title (§5 (b)), and writes the result cards. Per the Figma 정본 the
+ * conversation **continues after saving** ([ChatContract.Event.Committed]) rather than dismissing.
  *
  * State transitions live only in [reduce] — the single mutation point (#71); [handleIntent] routes
  * each intent to a past-tense fact or a repository call. Chat is a navigation leaf (rendered inside
  * an app-owned sheet): it never navigates and never references another feature. The `itemId` for a
- * context-aware Split arrives via [ChatContract.Intent.Enter] (the overlay is not a NavDisplay
- * entry, so there is no SavedStateHandle to read it from). Because this overlay VM persists across
- * sheet open/close, [onEnter] resets state on every open (see the once-per-open guard in
- * [com.untangle.feature.chat.ChatSheet]) — a config change keeps the conversation, a re-open starts
- * fresh.
- *
- * The typing indicator → result transition is a short [viewModelScope] delay; the reveal is guarded
- * so a [ChatContract.Intent.Reset]/mode change during the delay cancels it cleanly.
+ * context-aware Split arrives via [ChatContract.Intent.Enter]. Because this overlay VM persists
+ * across sheet open/close, [onEnter] resets state on every open (see the once-per-open guard in
+ * [com.untangle.feature.chat.ChatSheet]).
  */
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
@@ -61,21 +57,16 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Intent.Send -> onSend(intent.text)
 
-            is ChatContract.Intent.PickSplitTarget ->
-                dispatch(ChatContract.Event.SplitTargetPicked(intent.candidate.id, intent.candidate.title))
+            is ChatContract.Intent.SelectSplitCandidate ->
+                dispatch(ChatContract.Event.SplitCandidateSelected(intent.candidate.id))
 
-            is ChatContract.Intent.AnswerQuestion -> {
-                dispatch(ChatContract.Event.QuestionAnswered(intent.answer))
-                revealAfterThinking(ChatMode.Split)
-            }
-
-            ChatContract.Intent.SkipQuestion -> {
-                dispatch(ChatContract.Event.QuestionAnswered(null))
-                revealAfterThinking(ChatMode.Split)
-            }
+            ChatContract.Intent.ConfirmSplitTarget -> onConfirmSplitTarget()
 
             is ChatContract.Intent.ToggleCard ->
                 dispatch(ChatContract.Event.CardToggled(intent.id))
+
+            is ChatContract.Intent.DeleteCard ->
+                dispatch(ChatContract.Event.CardDeleted(intent.id))
 
             is ChatContract.Intent.OpenCardDetail ->
                 dispatch(ChatContract.Event.CardDetailOpened(intent.id))
@@ -90,6 +81,9 @@ internal class ChatViewModel @Inject constructor(
                         draft = CardDraft(intent.title, intent.memo, intent.importance, intent.minutes),
                     ),
                 )
+
+            ChatContract.Intent.Regenerate ->
+                dispatch(ChatContract.Event.Regenerated)
 
             ChatContract.Intent.RequestAnotherPick ->
                 dispatch(ChatContract.Event.AnotherPickRequested)
@@ -153,14 +147,25 @@ internal class ChatViewModel @Inject constructor(
                     state.copy(userText = event.text)
                 }
 
-            is ChatContract.Event.SplitTargetPicked ->
-                state.copy(splitTarget = event.title, splitTargetId = event.id, fromContext = false)
+            is ChatContract.Event.SplitCandidateSelected ->
+                state.copy(splitPickSelectionId = event.id)
 
-            is ChatContract.Event.QuestionAnswered ->
-                state.copy(questionResolved = true, splitAnswer = event.answer)
+            is ChatContract.Event.SplitTargetConfirmed ->
+                state.copy(
+                    splitTarget = event.title,
+                    splitTargetId = event.id,
+                    fromContext = false,
+                    splitPickSelectionId = null,
+                )
+
+            is ChatContract.Event.ScheduleAnswered ->
+                state.copy(questionResolved = true, splitAnswer = event.text)
 
             is ChatContract.Event.CardToggled ->
                 state.copy(uncheckedCardIds = state.uncheckedCardIds.toggle(event.id))
+
+            is ChatContract.Event.CardDeleted ->
+                state.copy(deletedCardIds = state.deletedCardIds + event.id, detailCardId = null)
 
             is ChatContract.Event.CardDetailOpened ->
                 state.copy(detailCardId = event.id)
@@ -185,20 +190,51 @@ internal class ChatViewModel @Inject constructor(
             ChatContract.Event.FlowReset ->
                 ChatContract.State(splitCandidates = state.splitCandidates, sessionId = state.sessionId)
 
+            // 다시 정리/작성/쪼개기 — clear the result (and the per-card edits) and re-run this mode.
+            ChatContract.Event.Regenerated -> when (state.mode) {
+                ChatMode.BrainDump, ChatMode.QuickAdd, ChatMode.WhatNow ->
+                    state.copy(
+                        userText = null,
+                        thinking = false,
+                        resultVisible = false,
+                        committed = false,
+                        uncheckedCardIds = emptySet(),
+                        deletedCardIds = emptySet(),
+                        cardDrafts = emptyMap(),
+                        cvRejectedFirst = false,
+                    )
+                ChatMode.Split ->
+                    state.copy(
+                        splitAnswer = null,
+                        questionResolved = false,
+                        thinking = false,
+                        resultVisible = false,
+                        committed = false,
+                        deletedCardIds = emptySet(),
+                        cardDrafts = emptyMap(),
+                    )
+                ChatMode.None -> state
+            }
+
             ChatContract.Event.ThinkingStarted -> state.copy(thinking = true, resultVisible = false)
 
             ChatContract.Event.ResultRevealed -> state.copy(thinking = false, resultVisible = true)
+
+            is ChatContract.Event.Committed ->
+                state.copy(
+                    committed = true,
+                    savedCount = event.count,
+                    savedTitle = event.title,
+                    detailCardId = null,
+                )
         }
 
     /**
      * Sheet-open init (fired once per open by [com.untangle.feature.chat.ChatSheet]). The overlay VM
-     * persists across open/close (Chat is an app-owned sheet, not a NavDisplay entry), so each open
-     * starts by clearing leftover state from the previous conversation with [ChatContract.Event.FlowReset]
-     * (which preserves the ambient `splitCandidates` active-task flow) — this is what prevents a
-     * committed card set / stale context from re-appearing on re-entry. A non-null [itemId] means the
-     * user tapped [쪼개기] on a todo (§5 (b)): it IS the target todo's UUID id (#95 — used as-is, no
-     * parsing), so resolve its title from the repository and mount the context card. A null id is a
-     * fresh chat.
+     * persists across open/close, so each open starts by clearing leftover state with
+     * [ChatContract.Event.FlowReset] (which preserves the ambient `splitCandidates`). A non-null
+     * [itemId] means the user tapped [쪼개기] on a todo (§5 (b)): it IS the target todo's UUID id
+     * (#95), so resolve its title and mount the context card. A null id is a fresh chat.
      */
     private fun onEnter(itemId: String?) {
         dispatch(ChatContract.Event.FlowReset)
@@ -211,6 +247,12 @@ internal class ChatViewModel @Inject constructor(
                 dispatch(ChatContract.Event.ContextEntered(itemId, title))
             }
         }
+    }
+
+    /** Split: [이 할 일 쪼개기] — commit the tentatively-checked candidate as the target (§5 (a)). */
+    private fun onConfirmSplitTarget() {
+        val sel = currentState.splitPickSelection ?: return
+        dispatch(ChatContract.Event.SplitTargetConfirmed(sel.id, sel.title))
     }
 
     /**
@@ -247,22 +289,17 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 담기 [#84] — persist the checked confirmation cards as real todos, then dismiss with a
-     * snackbar in one shot. BrainDump/QuickAdd commit top-level tasks; Split commits subtasks under
-     * [ChatContract.State.splitTargetId] (list order = run order, `sortedBy` the card order). The
-     * committed values (title/memo/importance/estimate) are the card's detail draft if any
-     * ([ChatContract.State.effectiveDraft], #84 연장). The write
-     * runs in [viewModelScope]; only after it completes is the single [ChatContract.SideEffect.CommitDone]
-     * emitted, so the host's snackbar + dismiss can't race the persistence. An empty check set is a
-     * defensive dismiss (the UI dialog handles the 0-card case first).
+     * 저장/담기 [#84] — persist the result cards as real todos, then continue in-conversation (Figma
+     * 정본: no dismiss/snackbar [#100]). BrainDump/QuickAdd commit top-level tasks; Split commits
+     * subtasks under [ChatContract.State.splitTargetId] (list order = run order). The committed values
+     * come from each card's detail draft (§0.4 수정). The write runs in [viewModelScope]; only after it
+     * completes is [ChatContract.Event.Committed] dispatched, so the post-save turns can't race the
+     * persistence. An empty check set is a defensive no-op (the 0-card dialog handles it first).
      */
     private fun onCommit() {
         val s = currentState
         val checked = s.visibleCards.filter { s.isChecked(it.id) }
-        if (checked.isEmpty()) {
-            setSideEffect(ChatContract.SideEffect.Dismiss)
-            return
-        }
+        if (checked.isEmpty()) return
         val parentId = if (s.mode == ChatMode.Split) s.splitTargetId else null
         val items = checked.sortedBy { it.order ?: 0 }
             .map { card ->
@@ -274,40 +311,54 @@ internal class ChatViewModel @Inject constructor(
                     estimatedMinutes = d.minutes,
                 )
             }
-        val raw = s.userText
+        val raw = if (s.mode == ChatMode.Split) s.splitAnswer else s.userText
+        // Post-save copy: QuickAdd echoes the saved title; Split names the parent; BrainDump the count.
+        val savedTitle = when (s.mode) {
+            ChatMode.QuickAdd -> items.firstOrNull()?.title
+            ChatMode.Split -> s.splitTarget
+            else -> null
+        }
         viewModelScope.launch {
             repository.commit(items, parentId, raw)
-            setSideEffect(ChatContract.SideEffect.CommitDone("할 일 ${items.size}개를 담았어요"))
+            dispatch(ChatContract.Event.Committed(items.size, savedTitle))
         }
     }
 
     /**
-     * Input-bar send. From the idle picker or a BD/AD/CV awaiting state this submits the
-     * user's turn and kicks off the typing-indicator → result reveal. In every other phase
-     * (Split, or an already-submitted turn) it is inert.
+     * Input-bar send. From the idle picker / a BD·AD·CV awaiting state this submits the user's turn;
+     * during Split's schedule question it submits the typed answer (§5 정본). After a save, typing a
+     * new line starts a fresh brain dump (더 필요한 일 → 새 대화). Otherwise inert.
      */
     private fun onSend(text: String) {
-        val mode = currentState.mode
-        val alreadySubmitted = currentState.userText != null
+        val s = currentState
         when {
-            mode == ChatMode.None -> {
-                // Typing from idle starts a brain dump with the typed text (§4).
+            // Post-save "더 필요한 일" → a fresh brain dump with the typed text.
+            s.committed -> {
+                dispatch(ChatContract.Event.FlowReset)
                 dispatch(ChatContract.Event.TurnSubmitted(text))
                 revealAfterThinking(ChatMode.BrainDump)
             }
-            mode == ChatMode.BrainDump && !alreadySubmitted -> {
+            s.mode == ChatMode.None -> {
                 dispatch(ChatContract.Event.TurnSubmitted(text))
                 revealAfterThinking(ChatMode.BrainDump)
             }
-            mode == ChatMode.QuickAdd && !alreadySubmitted -> {
+            s.mode == ChatMode.BrainDump && s.userText == null -> {
+                dispatch(ChatContract.Event.TurnSubmitted(text))
+                revealAfterThinking(ChatMode.BrainDump)
+            }
+            s.mode == ChatMode.QuickAdd && s.userText == null -> {
                 dispatch(ChatContract.Event.TurnSubmitted(text))
                 revealAfterThinking(ChatMode.QuickAdd)
             }
-            mode == ChatMode.WhatNow && !alreadySubmitted -> {
+            s.mode == ChatMode.WhatNow && s.userText == null -> {
                 dispatch(ChatContract.Event.TurnSubmitted(text))
                 revealAfterThinking(ChatMode.WhatNow)
             }
-            // Split (chip-driven) and post-result edits: inert.
+            // Split: typing answers the schedule question (target chosen, not yet answered).
+            s.mode == ChatMode.Split && s.splitTarget != null && !s.questionResolved -> {
+                dispatch(ChatContract.Event.ScheduleAnswered(text))
+                revealAfterThinking(ChatMode.Split)
+            }
             else -> Unit
         }
     }

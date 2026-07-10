@@ -10,49 +10,35 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
-import com.untangle.feature.chat.presentation.component.ChatBottomPanel
 import com.untangle.feature.chat.presentation.component.ChatCardDetailSheet
 import com.untangle.feature.chat.presentation.component.ChatHeader
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
-import com.untangle.feature.chat.presentation.component.CommitBar
+import com.untangle.feature.chat.presentation.component.ChatStepEditSheet
+import com.untangle.feature.chat.presentation.component.GreetingTurn
 
 /**
- * Stateless AI-conversation screen (product spec v1 §4~7). Renders the "AI Co-Planner"
- * header + optional Split context card, the scripted transcript ([ChatContract.State.messages])
- * with the common confirmation UI, an optional pinned 담기 CTA, and the shared input bar —
- * forwarding every user action through [onIntent]. All content is mock (no real AI, no data
- * layer). Stays `internal` (vertical slice).
+ * Stateless AI-conversation screen (product spec v1 §4~7 · Figma 정본 [Chat] flows). The top is a
+ * chat conversation, not a titled header: the greeting is the transcript's **first AI turn** (avatar
+ * + bubble + inline mode chips, `GreetingTurn`, #100), followed by the scripted transcript
+ * ([ChatContract.State.messages]) — each mode's result confirmation card is nested in the transcript
+ * (QuickAdd fields / BrainDump rows / Split steps, with its 저장 CTA inside the card) — and the shared
+ * input bar. A compact top bar keeps 처음으로 reset + close accessible (`ChatHeader`). All content is
+ * mock (no real AI); only 저장/담기 persists real todos, and the Figma 정본 keeps the conversation open
+ * after saving (in-conversation 저장했어요 + "더 필요한 일이 있으신가요?"), so there is no snackbar/dismiss
+ * on save. Stays `internal` (vertical slice).
  *
- * The wireframe supplies only the **visual language** (bubble tone, suggestion-card layout,
- * "✨ 처리 완료" badge, input bar, full-width CTA). Structure/semantics follow the product
- * spec: sheet overlay (no bottom tab bar), cards carry title + estimate only (no
- * date/time), and confirmation = per-card check/제외 + a bottom [담기 (n)] (§0.4).
- *
- * Interactive option pickers are **not** transcript items — they render as a state-derived
- * panel pinned above the input bar: the idle ([ChatMode.None]) greeting title + four
- * neutral mode chips, and the Split target / clarify-answer rows (core:ui UntangleCheckRow
- * inside a tappable card).
- *
- * Screen-only composables (bubbles, panels, cards, typing indicator, CTA bar) live in the
- * sibling `presentation/component/` package (`internal`) — chat-specific and not shared:
- * `ChatHeader.kt` (header), `ChatTranscript.kt` (transcript dispatch + bubbles),
- * `ChatConfirmation.kt` (확정 UI + WhatNow pick), `ChatBottomBar.kt` (pinned panel + input strip).
+ * Screen-only composables (bubbles, greeting turn, result cards, picker, typing indicator, CTA,
+ * input strip, edit sheets) live in the sibling `presentation/component/` package (`internal`).
  * Shared atoms come from core:designsystem; the input bar is core:ui's UntangleInputBar; the
  * transcript model/reducer lives in `ChatMessage.kt`.
  */
@@ -64,28 +50,21 @@ internal fun ChatScreen(
 ) {
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
-    // 담기 with 0 cards checked asks for confirmation before discarding the result (no silent
-    // dead-end): 삭제하고 닫기 closes the sheet (nothing saved), 취소 returns to editing.
-    var showEmptyConfirm by remember { mutableStateOf(false) }
 
-    // Keep the latest message (typing indicator / result) in view as the flow advances.
+    // Keep the latest message (typing / result) in view as the flow advances. The greeting turn is
+    // the leading LazyColumn item (index 0), so message i sits at index i+1 — scroll to
+    // `messages.size` (the last message's LazyColumn index) rather than its list index.
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
-            listState.animateScrollToItem(state.messages.lastIndex)
+            listState.animateScrollToItem(state.messages.size)
         }
     }
 
-    // Split's option rows (target picker / clarify answers) ask the user to pick, not type —
-    // drop the keyboard each time a set appears so the three rows aren't hidden behind the
-    // IME. Keyed per panel so target→answer counts as a fresh appearance and re-dismisses.
-    val optionPanel: String? = when {
-        state.mode != ChatMode.Split -> null
-        state.splitTarget == null -> "target"
-        !state.questionResolved -> "answer"
-        else -> null
-    }
-    LaunchedEffect(optionPanel) {
-        if (optionPanel != null) focusManager.clearFocus()
+    // When the Split target picker card appears, drop the keyboard so the card is fully visible
+    // (the schedule answer that follows is typed, so focus is only dropped for the picker phase).
+    val pickerVisible = state.mode == ChatMode.Split && state.splitTarget == null
+    LaunchedEffect(pickerVisible) {
+        if (pickerVisible) focusManager.clearFocus()
     }
 
     Column(
@@ -98,6 +77,7 @@ internal fun ChatScreen(
         ChatHeader(
             state = state,
             onReset = { onIntent(ChatContract.Intent.Reset) },
+            onClose = { onIntent(ChatContract.Intent.Close) },
         )
 
         LazyColumn(
@@ -108,27 +88,15 @@ internal fun ChatScreen(
             contentPadding = PaddingValues(horizontal = UntangleTheme.dimens.gutter, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // First AI turn: greeting bubble + inline mode chips (§0.2 진입 시 인사 + 칩 4개, #100).
+            item { GreetingTurn(state = state, onIntent = onIntent) }
             items(count = state.messages.size) { index ->
                 ChatMessageItem(message = state.messages[index], state = state, onIntent = onIntent)
             }
         }
 
-        ChatBottomPanel(state = state, onIntent = onIntent)
-
-        if (state.showCommitBar) {
-            CommitBar(
-                count = state.commitCount,
-                onCommit = {
-                    if (state.commitCount == 0) {
-                        showEmptyConfirm = true
-                    } else {
-                        onIntent(ChatContract.Intent.Commit)
-                    }
-                },
-            )
-        }
-
-        // C3 — always-on AI disclosure caption directly above the input bar (#91).
+        // C3 — always-on AI disclosure caption directly above the input bar (#91). The 저장 CTA and
+        // the 0-card discard dialog live inside the in-transcript confirmation card (#100), not here.
         Text(
             text = "Untangle은 AI이며 실수할 수 있습니다",
             style = UntangleTheme.typography.caption2,
@@ -142,27 +110,41 @@ internal fun ChatScreen(
         ChatInputStrip(state = state, onIntent = onIntent)
     }
 
-    // Card detail sheet (§0.4 수정, #84 연장) — nested above the Chat overlay sheet (it is its own
-    // ModalBottomSheet window). Rendered only while a card's 연필 is active; its edits push into
-    // state.cardDrafts and 담기 persists them.
+    // Card edit sheet (§0.4 수정) — nested above the Chat overlay sheet (its own ModalBottomSheet
+    // window). Split steps use the title-only [ChatStepEditSheet] (Figma 196:22139); BrainDump /
+    // QuickAdd cards use the full [ChatCardDetailSheet] (title + memo + importance + estimate). Edits
+    // push into state.cardDrafts and 저장 persists them.
     state.detailCardId?.let { id ->
         state.visibleCards.find { it.id == id }?.let { card ->
-            ChatCardDetailSheet(
-                card = card,
-                draft = state.effectiveDraft(card),
-                onUpdate = {
-                    onIntent(
-                        ChatContract.Intent.UpdateCardDraft(
-                            id = card.id,
-                            title = it.title,
-                            memo = it.memo,
-                            importance = it.importance,
-                            minutes = it.minutes,
-                        ),
-                    )
-                },
-                onDismiss = { onIntent(ChatContract.Intent.CloseCardDetail) },
-            )
+            val draft = state.effectiveDraft(card)
+            val onUpdate: (CardDraft) -> Unit = { d ->
+                onIntent(
+                    ChatContract.Intent.UpdateCardDraft(
+                        id = card.id,
+                        title = d.title,
+                        memo = d.memo,
+                        importance = d.importance,
+                        minutes = d.minutes,
+                    ),
+                )
+            }
+            val onDismiss = { onIntent(ChatContract.Intent.CloseCardDetail) }
+            if (state.mode == ChatMode.Split) {
+                ChatStepEditSheet(
+                    parentTitle = state.splitTarget ?: "하위 단계",
+                    card = card,
+                    draft = draft,
+                    onUpdate = onUpdate,
+                    onDismiss = onDismiss,
+                )
+            } else {
+                ChatCardDetailSheet(
+                    card = card,
+                    draft = draft,
+                    onUpdate = onUpdate,
+                    onDismiss = onDismiss,
+                )
+            }
         }
     }
 
@@ -179,41 +161,6 @@ internal fun ChatScreen(
                 onIntent(ChatContract.Intent.SubmitReport(typeIndex, detailText))
             },
             onDismissRequest = { onIntent(ChatContract.Intent.DismissReport) },
-        )
-    }
-
-    if (showEmptyConfirm) {
-        val colors = UntangleTheme.colors
-        AlertDialog(
-            onDismissRequest = { showEmptyConfirm = false },
-            containerColor = colors.background.basic,
-            title = {
-                Text(
-                    text = "담을 항목이 없어요",
-                    style = UntangleTheme.typography.title3,
-                    color = colors.label.strong,
-                )
-            },
-            text = {
-                Text(
-                    text = "모두 삭제하고 닫을까요?",
-                    style = UntangleTheme.typography.body2,
-                    color = colors.label.neutral,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showEmptyConfirm = false
-                    onIntent(ChatContract.Intent.Close)
-                }) {
-                    Text(text = "삭제하고 닫기", color = colors.priorityHigh.strong)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEmptyConfirm = false }) {
-                    Text(text = "취소", color = colors.label.strong)
-                }
-            },
         )
     }
 }

@@ -11,58 +11,69 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
-import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonShape
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
 
 /* --------------------------------------------------------------------------------------
- * Header — screen-only composables for the Chat overlay (presentation/component, TEA-296 · #75).
+ * Header — screen-only composable for the Chat overlay (presentation/component, TEA-296 · #75).
  * ------------------------------------------------------------------------------------ */
 
-/** "AI Co-Planner" title + reset control (when a mode is active) + Split context card. */
+/**
+ * Compact top bar (Figma [Chat] frames — two top-right buttons). The design has no big
+ * "AI Co-Planner" title — the greeting is the transcript's first AI turn (`GreetingTurn`); this
+ * header keeps the 처음으로 reset (when a mode is active) and the always-present close (X). The close
+ * matters now that 저장 continues in-conversation instead of dismissing. Mounts the Split context card.
+ */
 @Composable
 internal fun ChatHeader(
     state: ChatContract.State,
     onReset: () -> Unit,
+    onClose: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = UntangleTheme.dimens.gutter)
-            .padding(top = 16.dp, bottom = 8.dp),
+            .padding(top = 8.dp, bottom = 4.dp),
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         ) {
-            Text(
-                text = "AI Co-Planner",
-                style = UntangleTheme.typography.title1,
-                color = UntangleTheme.colors.label.strong,
-                modifier = Modifier.weight(1f),
-            )
             if (state.mode != ChatMode.None) {
-                IconPill(
-                    icon = Icons.Filled.Refresh,
-                    contentDescription = "처음으로",
+                // 처음으로 reset — a quiet utility control (Btn/Icon square).
+                UntangleIconButton(
+                    icon = UntangleIcons.Refresh,
                     onClick = onReset,
+                    contentDescription = "처음으로",
+                    style = UntangleIconButtonStyle.Neutral,
+                    shape = UntangleIconButtonShape.Box,
                 )
             }
+            // Close (X) — always available so the sheet is dismissible from within the conversation.
+            UntangleIconButton(
+                icon = UntangleIcons.X,
+                onClick = onClose,
+                contentDescription = "닫기",
+                style = UntangleIconButtonStyle.Neutral,
+                shape = UntangleIconButtonShape.Box,
+            )
         }
 
         if (state.mode == ChatMode.Split && state.splitTarget != null) {
@@ -72,31 +83,7 @@ internal fun ChatHeader(
     }
 }
 
-/** 38dp round paper-sunk pill holding a single icon (header control). */
-@Composable
-internal fun IconPill(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .pressScaleClickable(onClick = onClick)
-            .size(38.dp)
-            .clip(UntangleTheme.shapes.pill)
-            .background(UntangleTheme.colors.background.darkgray),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = UntangleTheme.colors.label.strong,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-/** "대화 중인 항목" context card mounted for a context-entered Split (§5 (b)). */
+/** "쪼갤 항목" context card mounted for a context-entered Split (§5 (b)). */
 @Composable
 internal fun ContextCard(title: String) {
     val colors = UntangleTheme.colors
@@ -117,7 +104,7 @@ internal fun ContextCard(title: String) {
                     .background(colors.primary.lighter),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.TrackChanges,
+                    imageVector = UntangleIcons.Target,
                     contentDescription = null,
                     tint = colors.primary.dark,
                     modifier = Modifier.size(16.dp),
