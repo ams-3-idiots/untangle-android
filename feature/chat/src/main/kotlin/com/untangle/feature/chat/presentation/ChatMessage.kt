@@ -44,6 +44,9 @@ internal sealed interface ChatMessage {
 
     /** WhatNow "지금 할 일" pick card + reason + 수락 / 다른 제안 (§7). */
     data object WhatNowPick : ChatMessage
+
+    /** "✨ {label} 모드 전환" label shown right after a mode chip is picked (Figma 189:13470). */
+    data class ModeSwitch(val label: String) : ChatMessage
 }
 
 /**
@@ -82,6 +85,19 @@ internal data class WhatNowRecommendation(
 
 /** Split clarify-question answer rows above the input bar (§5 구체화 질문 — 각 질문 건너뛰기 가능). */
 internal val SPLIT_ANSWERS: List<String> = listOf("어디서 시작할지 모르겠어요", "시간이 부족해요", "완벽하게 하려다 멈춰요")
+
+/**
+ * The chip label for each mode — the single source of truth shared by the greeting chips
+ * ([com.untangle.feature.chat.presentation.component.GreetingTurn]) and the mode-entry echo bubble +
+ * "✨ 모드 전환" label in [chatScript], so the two can never drift (Figma 189:13470).
+ */
+internal fun ChatMode.chipLabel(): String = when (this) {
+    ChatMode.None -> ""
+    ChatMode.QuickAdd -> "할 일 추가"
+    ChatMode.BrainDump -> "할 일 쏟아내기"
+    ChatMode.WhatNow -> "지금 한 개 정하기"
+    ChatMode.Split -> "쪼개기"
+}
 
 /**
  * The mock suggestion cards for a result-bearing mode (§4·§5·§6). Deterministic and pure:
@@ -153,6 +169,13 @@ internal fun estimateLabel(minutes: Int?): String? {
  * pinned above the input bar — so [ChatMode.None] yields an empty script list here (§0.2).
  */
 internal fun chatScript(state: ChatContract.State): List<ChatMessage> = buildList {
+    // On mode entry, echo the picked chip as a right-aligned user bubble + a "✨ {label} 모드 전환"
+    // label before the mode's AI intro — the dev-mockup pattern applied uniformly to all four
+    // modes (Figma 189:13470), so every chip yields the same conversational shape (#100).
+    if (state.mode != ChatMode.None) {
+        add(ChatMessage.User(state.mode.chipLabel()))
+        add(ChatMessage.ModeSwitch(state.mode.chipLabel()))
+    }
     when (state.mode) {
         // Idle: empty script — the greeting + mode chips are the transcript's leading turn
         // (`GreetingTurn`, rendered by ChatScreen), so nothing is added here (#100).
@@ -201,7 +224,7 @@ internal fun chatScript(state: ChatContract.State): List<ChatMessage> = buildLis
         }
 
         ChatMode.QuickAdd -> {
-            add(ChatMessage.Ai("한 문장으로 말해주세요. 제가 할 일로 만들어 드릴게요."))
+            add(ChatMessage.Ai("해야 할 일을 한 문장으로 입력하면 제목과 예상 시간을 자동으로 정리해드릴게요 :)"))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) {
                 add(ChatMessage.Ai("정리하고 있어요…"))

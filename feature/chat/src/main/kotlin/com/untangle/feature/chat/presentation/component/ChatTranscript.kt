@@ -29,6 +29,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMessage
 import com.untangle.feature.chat.presentation.ChatMode
+import com.untangle.feature.chat.presentation.chipLabel
 
 /* --------------------------------------------------------------------------------------
  * Transcript dispatch — routes each derived [ChatMessage] to its matching composable
@@ -54,6 +55,7 @@ internal fun ChatMessageItem(
         ChatMessage.ProcessingBadge -> ProcessingBadgeRow()
         ChatMessage.Confirmation -> ConfirmationList(state = state, onIntent = onIntent)
         ChatMessage.WhatNowPick -> WhatNowPickCard(state = state, onIntent = onIntent)
+        is ChatMessage.ModeSwitch -> ModeSwitchRow(message.label)
     }
 }
 
@@ -128,23 +130,22 @@ private fun ModeChipsRow(mode: ChatMode, onIntent: (ChatContract.Intent) -> Unit
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ModeChip("할 일 추가", UntangleIcons.Plus, ChatMode.QuickAdd, mode, onIntent)
-        ModeChip("할 일 쏟아내기", UntangleIcons.Message, ChatMode.BrainDump, mode, onIntent)
-        ModeChip("지금 한 개 정하기", UntangleIcons.Target, ChatMode.WhatNow, mode, onIntent)
-        ModeChip("쪼개기", UntangleIcons.Scissors, ChatMode.Split, mode, onIntent)
+        ModeChip(UntangleIcons.Plus, ChatMode.QuickAdd, mode, onIntent)
+        ModeChip(UntangleIcons.Message, ChatMode.BrainDump, mode, onIntent)
+        ModeChip(UntangleIcons.Target, ChatMode.WhatNow, mode, onIntent)
+        ModeChip(UntangleIcons.Scissors, ChatMode.Split, mode, onIntent)
     }
 }
 
 @Composable
 private fun ModeChip(
-    text: String,
     icon: ImageVector,
     target: ChatMode,
     current: ChatMode,
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     UntangleChip(
-        text = text,
+        text = target.chipLabel(),
         onClick = { onIntent(ChatContract.Intent.SelectMode(target)) },
         style = if (current == target) UntangleChipStyle.Primary else UntangleChipStyle.Neutral,
         leadingIcon = icon,
@@ -230,6 +231,31 @@ internal fun ProcessingBadgeRow() {
         )
         Text(
             text = "처리 완료",
+            style = UntangleTheme.typography.subtitle2,
+            color = colors.primary.normal,
+        )
+    }
+}
+
+/* --------------------------------------------------------------------------------------
+ * "✨ {label} 모드 전환" label — shown right after a mode chip is picked (Figma 189:13470)
+ * ------------------------------------------------------------------------------------ */
+
+@Composable
+private fun ModeSwitchRow(label: String) {
+    val colors = UntangleTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = UntangleIcons.Star,
+            contentDescription = null,
+            tint = colors.primary.normal,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = "$label 모드 전환",
             style = UntangleTheme.typography.subtitle2,
             color = colors.primary.normal,
         )
