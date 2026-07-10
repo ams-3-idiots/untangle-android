@@ -22,10 +22,15 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * The generic pill text field (TEA-293 atom restructure — generalises the field part
- * of the old `UntangleInputBar`). [BasicTextField] on a tinted pill surface:
- * `label.neutral` placeholder, `primary.normal` cursor, `label.strong` text (unless [textStyle] carries its
- * own colour), horizontal padding 20 / vertical 12.
+ * The generic text field atom (Figma [Component] Text Field — TF/Aichat `127:6705` ·
+ * TF/Memo `189:12834` · TF/Taskplus `196:18339`, #97). [BasicTextField] with the common
+ * TF text treatment: `body2` type, `label.assistive` placeholder, `primary.normal` cursor,
+ * `label.normal` input text (unless [textStyle] carries its own colour — TF/Memo·Taskplus
+ * render *resting* filled values in `label.neutral` at the composition level).
+ * Container styling ([shape]/[backgroundColor]) is per-composition: the three TF variants
+ * disagree (Aichat white pill + primary.light border · Memo gray `md` box · Taskplus
+ * underline) so the composed fields in core:ui (#98) own their surfaces; the atom keeps
+ * its legacy pill/darkgray defaults for existing consumers (reported, #97).
  *
  * Fully hoisted — this atom owns NO draft state; [value]/[onValueChange] belong to
  * the caller (e.g. a screen-private input bar holding its draft in `rememberSaveable`).
@@ -45,7 +50,7 @@ fun UntangleTextField(
     enabled: Boolean = true,
 ) {
     val colors = UntangleTheme.colors
-    val resolvedStyle = if (textStyle.color.isUnspecified) textStyle.copy(color = colors.label.strong) else textStyle
+    val resolvedStyle = if (textStyle.color.isUnspecified) textStyle.copy(color = colors.label.normal) else textStyle
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
@@ -67,7 +72,7 @@ fun UntangleTextField(
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
-                        color = colors.label.neutral,
+                        color = colors.label.assistive,
                         style = textStyle,
                     )
                 }
