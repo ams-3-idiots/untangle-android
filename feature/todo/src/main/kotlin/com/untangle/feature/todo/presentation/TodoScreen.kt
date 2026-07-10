@@ -70,7 +70,7 @@ internal fun TodoScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.paper),
+            .background(colors.background.gray),
     ) {
         Column(
             modifier = Modifier
@@ -111,8 +111,8 @@ internal fun TodoScreen(
                 .shadow(
                     elevation = dimens.fabElevation,
                     shape = CircleShape,
-                    spotColor = colors.primary,
-                    ambientColor = colors.primary,
+                    spotColor = colors.primary.normal,
+                    ambientColor = colors.primary.normal,
                 )
                 .testTag(CHAT_FAB_TEST_TAG),
             contentDescription = "AI 코플래너 열기",

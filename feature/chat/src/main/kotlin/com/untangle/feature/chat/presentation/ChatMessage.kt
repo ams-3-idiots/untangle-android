@@ -27,10 +27,10 @@ internal enum class ChatMode { None, BrainDump, Split, QuickAdd, WhatNow }
  */
 internal sealed interface ChatMessage {
 
-    /** AI co-planner bubble (left-aligned, `paperSunk` grey). */
+    /** AI co-planner bubble (left-aligned, `background.darkgray` grey). */
     data class Ai(val text: String) : ChatMessage
 
-    /** User bubble (right-aligned, `primaryTint` lavender). */
+    /** User bubble (right-aligned, `primary.lighter` lavender). */
     data class User(val text: String) : ChatMessage
 
     /** Animated "…" typing indicator bubble (design wireframe chat2). */

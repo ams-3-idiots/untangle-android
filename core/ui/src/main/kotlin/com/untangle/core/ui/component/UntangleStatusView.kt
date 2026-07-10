@@ -57,14 +57,14 @@ internal fun StatusColumn(
         Text(
             text = title,
             style = typography.title2,
-            color = colors.ink,
+            color = colors.label.strong,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(dimens.space2))
         Text(
             text = description,
             style = typography.body3,
-            color = colors.inkSoft,
+            color = colors.label.neutral,
             textAlign = TextAlign.Center,
         )
         if (below != null) {

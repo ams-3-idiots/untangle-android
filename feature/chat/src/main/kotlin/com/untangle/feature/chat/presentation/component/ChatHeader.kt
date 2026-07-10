@@ -53,7 +53,7 @@ internal fun ChatHeader(
             Text(
                 text = "AI Co-Planner",
                 style = UntangleTheme.typography.title1,
-                color = UntangleTheme.colors.ink,
+                color = UntangleTheme.colors.label.strong,
                 modifier = Modifier.weight(1f),
             )
             if (state.mode != ChatMode.None) {
@@ -85,12 +85,12 @@ internal fun IconPill(
             .pressScaleClickable(onClick = onClick)
             .size(38.dp)
             .clip(UntangleTheme.shapes.pill)
-            .background(UntangleTheme.colors.paperSunk),
+            .background(UntangleTheme.colors.background.darkgray),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = UntangleTheme.colors.ink,
+            tint = UntangleTheme.colors.label.strong,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -114,12 +114,12 @@ internal fun ContextCard(title: String) {
                 modifier = Modifier
                     .size(UntangleTheme.dimens.iconTile)
                     .clip(UntangleTheme.shapes.sm)
-                    .background(colors.primaryTint),
+                    .background(colors.primary.lighter),
             ) {
                 Icon(
                     imageVector = Icons.Filled.TrackChanges,
                     contentDescription = null,
-                    tint = colors.primaryDeep,
+                    tint = colors.primary.dark,
                     modifier = Modifier.size(16.dp),
                 )
             }
@@ -127,13 +127,13 @@ internal fun ContextCard(title: String) {
                 Text(
                     text = "쪼갤 항목",
                     style = UntangleTheme.typography.caption2,
-                    color = colors.inkSoft,
+                    color = colors.label.neutral,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = title,
                     style = UntangleTheme.typography.body3,
-                    color = colors.ink,
+                    color = colors.label.strong,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

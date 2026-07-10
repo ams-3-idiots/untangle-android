@@ -55,7 +55,7 @@ internal fun ChatMessageItem(
  * Bubbles
  * ------------------------------------------------------------------------------------ */
 
-/** AI co-planner bubble: left-aligned grey (`paperSunk`) bubble (design wireframe chat1/2). */
+/** AI co-planner bubble: left-aligned grey (`background.darkgray`) bubble (design wireframe chat1/2). */
 @Composable
 internal fun AiMessage(text: String) {
     val colors = UntangleTheme.colors
@@ -64,15 +64,15 @@ internal fun AiMessage(text: String) {
             modifier = Modifier
                 .widthIn(max = 300.dp)
                 .clip(UntangleTheme.shapes.lg)
-                .background(colors.paperSunk)
+                .background(colors.background.darkgray)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Text(text = text, style = UntangleTheme.typography.body2, color = colors.ink)
+            Text(text = text, style = UntangleTheme.typography.body2, color = colors.label.strong)
         }
     }
 }
 
-/** User bubble: right-aligned lavender (`primaryTint`) bubble with dark ink (wireframe). */
+/** User bubble: right-aligned lavender (`primary.lighter`) bubble with dark ink (wireframe). */
 @Composable
 internal fun UserMessage(text: String) {
     val colors = UntangleTheme.colors
@@ -84,10 +84,10 @@ internal fun UserMessage(text: String) {
             modifier = Modifier
                 .widthIn(max = 300.dp)
                 .clip(UntangleTheme.shapes.lg)
-                .background(colors.primaryTint)
+                .background(colors.primary.lighter)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Text(text = text, style = UntangleTheme.typography.body2, color = colors.ink)
+            Text(text = text, style = UntangleTheme.typography.body2, color = colors.label.strong)
         }
     }
 }
@@ -105,7 +105,7 @@ internal fun TypingIndicator() {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .clip(UntangleTheme.shapes.lg)
-                .background(colors.paperSunk)
+                .background(colors.background.darkgray)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             repeat(3) { index -> TypingDot(delayMillis = index * 160) }
@@ -130,7 +130,7 @@ internal fun TypingDot(delayMillis: Int) {
         modifier = Modifier
             .size(UntangleTheme.dimens.space2)
             .clip(UntangleTheme.shapes.pill)
-            .background(UntangleTheme.colors.inkSoft)
+            .background(UntangleTheme.colors.label.neutral)
             .alpha(dotAlpha),
     )
 }
@@ -149,13 +149,13 @@ internal fun ProcessingBadgeRow() {
         Icon(
             imageVector = Icons.Filled.AutoAwesome,
             contentDescription = null,
-            tint = colors.primaryLight,
+            tint = colors.primary.normal,
             modifier = Modifier.size(16.dp),
         )
         Text(
             text = "처리 완료",
             style = UntangleTheme.typography.subtitle2,
-            color = colors.primaryLight,
+            color = colors.primary.normal,
         )
     }
 }

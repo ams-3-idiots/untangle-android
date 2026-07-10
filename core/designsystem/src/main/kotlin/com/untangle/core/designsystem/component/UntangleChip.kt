@@ -21,8 +21,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
  * Colour variants for [UntangleChip] (DESIGN-SPEC(TEA-293) §5).
- * [Primary] is the active/selected look (primaryTint fill + primaryLight text, no border);
- * [Neutral] is the inactive look (white fill + borderStrong hairline + ink text).
+ * [Primary] is the active/selected look (primary.lighter fill + primary.normal text, no border);
+ * [Neutral] is the inactive look (background.basic fill + label.assistive hairline + label.strong text).
  */
 enum class UntangleChipStyle { Primary, Lavender, Mint, Dark, Neutral }
 
@@ -78,11 +78,11 @@ private data class ChipSpec(val background: Color, val foreground: Color, val bo
 
 /** Resolve the colour spec for a chip style. */
 private fun UntangleChipStyle.spec(c: UntangleColors): ChipSpec = when (this) {
-    UntangleChipStyle.Primary -> ChipSpec(c.primaryTint, c.primaryLight, null)
-    UntangleChipStyle.Lavender -> ChipSpec(c.lavenderSurface, c.lavenderInk, null)
-    UntangleChipStyle.Mint -> ChipSpec(c.mintSurface, c.mintInk, null)
-    UntangleChipStyle.Dark -> ChipSpec(c.slab1, c.white, null)
-    UntangleChipStyle.Neutral -> ChipSpec(c.white, c.ink, c.borderStrong)
+    UntangleChipStyle.Primary -> ChipSpec(c.primary.lighter, c.primary.normal, null)
+    UntangleChipStyle.Lavender -> ChipSpec(c.background.lightViolet, c.primary.dark, null)
+    UntangleChipStyle.Mint -> ChipSpec(c.priorityLow.light, c.priorityLow.strong, null)
+    UntangleChipStyle.Dark -> ChipSpec(c.staticBlack, c.staticWhite, null)
+    UntangleChipStyle.Neutral -> ChipSpec(c.background.basic, c.label.strong, c.label.assistive)
 }
 
 @Preview(showBackground = true)

@@ -1,9 +1,47 @@
-# 디자이너 확인 요청 — 시맨틱 토큰 매핑 (TEA-293)
+# 디자이너 확인 요청 — 시맨틱 토큰 매핑 (TEA-293 → #96)
 
-> "[Design] UX-UI" Figma의 Font/Palette 시스템을 앱 토큰에 반영하면서, **시맨틱 층(역할→스케일 단계)이 디자인 시스템에 없어서 개발이 판단한 매핑**입니다.
-> 아래 표를 검토해서 단계 선택이 의도와 다르면 알려주세요 — 값 교체는 저비용입니다(코드 1곳).
+> "[Design] UX-UI" Figma의 Font/Palette 시스템을 앱 토큰에 반영하면서 개발이 판단했던 매핑 문서입니다.
+> **#96 갱신(2026-07-10)**: Figma에 **Color 시맨틱 레이어(🔺07/10)가 추가**되어, 아래 TEA-293 표의 "개발 판단 시맨틱"을 폐기하고 **디자이너 시맨틱 구조를 그대로 채택**했습니다(코드 `UntangleColors`가 Static/Label/Line/Background/Primary/Secondary/Priority 그룹을 1:1 미러). 아래 §#96 절이 현행 정본이고, 그 아래 TEA-293/TEA-295 표는 **이력 보존용**입니다.
 
-## 색 매핑 (검토 요청)
+## #96 시맨틱 레이어 재구조 (2026-07-10) — 현행 정본
+
+원시 팔레트는 변경 없음(Figma 변수 정의와 완전 동일 확인). 시맨틱 슬롯을 디자이너 그룹 구조로 재편하면서 **값이 실제로 바뀐 역할**은 아래와 같습니다:
+
+| 역할(구 슬롯 → 새 슬롯) | 구 값 → 새 값 | 근거 |
+|---|---|---|
+| **기본 액션색 (primary → primary.normal)** — FAB·체크 완료·프로그레스 fill·커서 | **Violet 500 → Violet 400** | 디자이너 Primary/Nomal 채택(사용자 결정). 구 500은 `primary.strong`으로 존치 |
+| 체크 완료 fill (checkChecked → primary.normal) | Violet 500 → Violet 400 | primary 결정에 연동 |
+| 진한 브랜드 변형 (primaryDeep·lavenderInk → primary.dark) — send 버튼·배지 글자 | Violet 700 → Violet 600 | 램프 dark=600 (디자이너 5단 램프 lighter/light/normal/strong/dark) |
+| 보조 텍스트 (inkSoft → label.neutral) — 섹션 헤더·카운터 | Gray 500 → Gray 600 | 디자이너 Label 사다리에 500 없음 → Neutral(600) 채택 |
+| 완료 텍스트 (doneText → label.neutral) | Gray 500 → Gray 600 | 위와 동일 |
+| 중요도 배지 글자 (badgeForeground → priority*.strong) | High Red600·Medium Yellow700·Low Gray600 → **각 500** | Priority 트리플이 light/normal/strong = 50/300/500으로 단일화 |
+| **중요도 낮음 (priorityLow)** | **Gray 400/100/600 → Green 50/300/500** | **헤드라인 변경** — Figma Priority/Low가 Green 계열로 정의됨(구 "그레이 후퇴" 판단 폐기) |
+| 시트 스크림 base (scrim) | Common100(#121212) @30% → **Background/Dim=Gray900(#1A1A24) @30%** | 디자이너 Dim 슬롯 기준으로 교체 |
+| 아이콘 서클 웜/그린 계열 글자 (peachInk·mintInk) | Yellow 700·Green 700 → 각 500 | priorityMedium/Low `.strong` 재사용으로 흡수 |
+
+값 등가 remap(전수)과 새 구조 정의는 GitHub issue #96 및 `core/designsystem/.../theme/UntangleColors.kt` 참조. 삭제된 앱 발명 슬롯: paper*·ink*·white·primaryDeep/Light/Tint·lavender*·peach*·mint*·noteYellow·slab1/2·danger·borderStrong·check*·doneText (반투명 합성 `border`/`scrim`만 앱 전용 extra로 생존).
+
+### 디자이너 확인 필요 (#96 신규 질문)
+
+| # | 질문 |
+|---|---|
+| 1 | **기본 액션색을 Primary/Nomal(V400 #9D80FC)로 채택**했습니다(구 V500). FAB·체크·프로그레스가 모두 한 단계 밝아지는데 의도와 맞나요? (Strong V500이 기본이면 이니셜라이저 1곳 교체) |
+| 2 | 보조·완료 텍스트를 Label/Neutral(**Gray600**)로 올렸습니다(구 Gray500 — Label 사다리에 500이 없음). 의도 맞나요? |
+| 3 | **중요도 낮음을 Green 계열로 전환**했습니다(Figma Priority/Low). 구 "그레이로 시각 후퇴" 방향과 상충하는데 Green이 정본 맞나요? |
+| 4 | 에러/위험색은 별도 슬롯 없이 `priorityHigh.strong`(Red500 뮤트)을 재사용합니다 — TEA-293 질문 승계: 에러에도 이 톤인가요, 별도 시스템 레드가 생기나요? |
+| 5 | Secondary(Cyan) 램프를 시맨틱 그룹으로 실체화했지만 아직 소비 UI가 없습니다 — 어떤 용도로 설계하셨나요? (TEA-293 Cyan 질문 승계) |
+| 6 | Figma 변수 표기 "Nomal"(Label·Primary)·"Lighviolet"(Background) 오탈자로 보입니다 — 코드는 `normal`/`lightViolet`로 명명했습니다. Figma 쪽 정정 가능한가요? |
+| 7 | 웜(구 피치) 계열 아이콘 서클은 여전히 Yellow(오커) 대체입니다(팔레트에 오렌지 없음) — TEA-293 질문 승계. |
+
+## 타이포 싱크 (#96)
+
+Figma Font 정본(🔺07/10) 대조 결과 델타 1건만 반영: `subtitle1` letter spacing 0% → **-1%**. 나머지 15슬롯 변경 없음.
+
+---
+
+# 이하 이력 보존 (TEA-293/TEA-295 — #96로 대체됨)
+
+## 색 매핑 (TEA-293 — 대체됨)
 
 | 역할(앱 시맨틱 토큰) | 선택한 스케일 | 값 | 질문/비고 |
 |---|---|---|---|
@@ -29,7 +67,7 @@
 | 시트 스크림 (scrim) | Common 100 @30% | | |
 | **Cyan 스케일** | (미사용) | | 현재 소비하는 역할이 없습니다 — 어떤 용도로 설계하셨나요? |
 
-## 중요도 3단계 매핑 (TEA-295 — 검토 요청)
+## 중요도 3단계 매핑 (TEA-295 — 대체됨: #96에서 트리플이 light/normal/strong=50/300/500으로 재정의, Low는 Green 전환)
 
 > 제품 정본(`docs/product/screen-flow-v1.md` §0.3)이 할 일의 중요도를 **높음/중간/낮음 3단계**로 확정하면서, 위 표의 "우선순위 P1~P4" 4행을 아래 3행이 **대체**합니다(토큰 슬롯 `priorityP1~P4` → `priorityHigh/Medium/Low`). 색 트리플(좌보더/배지배경/배지글자)은 TEA-293에서 이미 검토 요청드린 조합을 재사용했고, 새 팔레트 단계 조합은 만들지 않았습니다 — 개발 판단 매핑이므로 단계 선택이 의도와 다르면 알려주세요.
 
@@ -42,10 +80,10 @@
 
 배지 기본 라벨은 **높음/중간/낮음**으로 교체했습니다(구 "지금 가장 중요/중요/여유 될 때/언젠가 · 가벼움" 마이크로카피 폐기).
 
-## 타이포 (정보 공유 — 변수 정의 그대로 적용, 확인만)
+## 타이포 (TEA-293 — 정보 공유; #96에서 subtitle1 -1% 델타만 추가 반영)
 
 Pretendard(가변 폰트 번들) + Display1~Caption2 16종을 Figma 변수 정의 그대로 코드 슬롯화했습니다(`typography.title2` 식 1:1). Button1/2의 line-height 100%는 단일행 버튼 전제로 적용했습니다.
 
 ## 회신 방법
 
-이 문서에 코멘트하거나 Linear TEA-293에 답글로. 확정되면 `design-token-sync` 절차로 값만 재조정합니다(구조 변경 없음).
+이 문서에 코멘트하거나 GitHub issue #96에 답글로. 확정되면 `design-token-sync` 절차로 값만 재조정합니다(구조 변경 없음 — `UntangleLightColors` 이니셜라이저의 팔레트 참조만 교체).

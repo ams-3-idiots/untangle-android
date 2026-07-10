@@ -19,7 +19,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
  * Themed [ModalBottomSheet] wrapper (DESIGN-SPEC(TEA-293) §5): white surface, 32dp
- * top corners, scrim, and the 48x6 pill handle in `borderStrong`. Content is laid out
+ * top corners, scrim, and the 48x6 pill handle in `label.assistive`. Content is laid out
  * in a [ColumnScope] with [contentPadding].
  *
  * The default [sheetState] uses `skipPartiallyExpanded = true`: sheets whose content is
@@ -48,8 +48,8 @@ fun UntangleBottomSheet(
         modifier = modifier,
         sheetState = sheetState,
         shape = UntangleTheme.shapes.sheet,
-        containerColor = UntangleTheme.colors.white,
-        contentColor = UntangleTheme.colors.ink,
+        containerColor = UntangleTheme.colors.background.basic,
+        contentColor = UntangleTheme.colors.label.strong,
         scrimColor = UntangleTheme.colors.scrim,
         dragHandle = { UntangleSheetHandle() },
     ) {
@@ -67,7 +67,7 @@ private fun UntangleSheetHandle() {
         modifier = Modifier
             .padding(vertical = 10.dp)
             .clip(UntangleTheme.shapes.pill)
-            .background(UntangleTheme.colors.borderStrong)
+            .background(UntangleTheme.colors.label.assistive)
             .size(width = UntangleTheme.dimens.handleWidth, height = UntangleTheme.dimens.handleHeight),
     )
 }

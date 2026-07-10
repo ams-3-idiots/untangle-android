@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Linear progress bar (DESIGN-SPEC(TEA-293) §5): a 6dp pill track in `paperSunk` with
+ * Linear progress bar (DESIGN-SPEC(TEA-293) §5): a 6dp pill track in `background.darkgray` with
  * a `primary` fill — the "오늘의 진행" indicator next to the "10/10" counter. Stateless:
  * the caller owns the [progress] fraction.
  *
@@ -25,8 +25,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 fun UntangleProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
-    trackColor: Color = UntangleTheme.colors.paperSunk,
-    fillColor: Color = UntangleTheme.colors.primary,
+    trackColor: Color = UntangleTheme.colors.background.darkgray,
+    fillColor: Color = UntangleTheme.colors.primary.normal,
 ) {
     Box(
         modifier = modifier

@@ -63,16 +63,16 @@ fun <T> AttributeDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.background(colors.white),
+        modifier = Modifier.background(colors.background.basic),
     ) {
         options.forEach { option ->
             DropdownMenuItem(
-                text = { Text(option.label, style = UntangleTheme.typography.body1, color = colors.ink) },
+                text = { Text(option.label, style = UntangleTheme.typography.body1, color = colors.label.strong) },
                 leadingIcon = {
                     Icon(
                         imageVector = option.icon,
                         contentDescription = null,
-                        tint = option.iconTint ?: colors.inkSoft,
+                        tint = option.iconTint ?: colors.label.neutral,
                         modifier = Modifier.size(20.dp),
                     )
                 },
@@ -81,7 +81,7 @@ fun <T> AttributeDropdownMenu(
                         Icon(
                             imageVector = Icons.Filled.Check,
                             contentDescription = "선택됨",
-                            tint = colors.primary,
+                            tint = colors.primary.normal,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -120,7 +120,7 @@ fun PriorityPickerChip(
         AttributeDropdownMenu(
             expanded = open,
             options = PriorityLevel.entries.map { pl ->
-                PickerOption(pl, pl.defaultBadgeLabel(), Icons.Filled.Flag, colors.priority(pl).leftBorder)
+                PickerOption(pl, pl.defaultBadgeLabel(), Icons.Filled.Flag, colors.priority(pl).strong)
             },
             selected = priority,
             onSelect = onSelect,

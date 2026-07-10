@@ -27,8 +27,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
  * Colour variants for [UntangleIconButton] (TEA-293 atom restructure, contract §2):
- * [Solid] `primary`+white (FAB-type), [Deep] `primaryDeep`+white (send-type),
- * [Neutral] `paperSunk`+`ink` (quiet attach/utility), [Plain] transparent+`inkSoft`.
+ * [Solid] `primary.normal`+`staticWhite` (FAB-type), [Deep] `primary.dark`+`staticWhite` (send-type),
+ * [Neutral] `background.darkgray`+`label.strong` (quiet attach/utility), [Plain] transparent+`label.neutral`.
  */
 enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain }
 
@@ -40,7 +40,7 @@ enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain }
  * Glow shadows are intentionally NOT part of this primitive — FAB-type usages add
  * one at the call site, e.g. the old FAB's periwinkle glow was
  * `Modifier.shadow(elevation = dimens.fabElevation, shape = CircleShape,
- * spotColor = colors.primary, ambientColor = colors.primary)` before `size`/`clip`.
+ * spotColor = colors.primary.normal, ambientColor = colors.primary.normal)` before `size`/`clip`.
  *
  * @param icon the glyph to centre inside the circle.
  * @param onClick invoked on tap.
@@ -78,10 +78,10 @@ fun UntangleIconButton(
 
 /** Resolve (background, foreground) for an icon button style. */
 private fun UntangleIconButtonStyle.spec(c: UntangleColors): Pair<Color, Color> = when (this) {
-    UntangleIconButtonStyle.Solid -> c.primary to c.white
-    UntangleIconButtonStyle.Deep -> c.primaryDeep to c.white
-    UntangleIconButtonStyle.Neutral -> c.paperSunk to c.ink
-    UntangleIconButtonStyle.Plain -> Color.Transparent to c.inkSoft
+    UntangleIconButtonStyle.Solid -> c.primary.normal to c.staticWhite
+    UntangleIconButtonStyle.Deep -> c.primary.dark to c.staticWhite
+    UntangleIconButtonStyle.Neutral -> c.background.darkgray to c.label.strong
+    UntangleIconButtonStyle.Plain -> Color.Transparent to c.label.neutral
 }
 
 @Preview(showBackground = true)

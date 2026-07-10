@@ -36,13 +36,13 @@ fun UntangleCard(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     shape: Shape = UntangleTheme.shapes.card,
-    backgroundColor: Color = UntangleTheme.colors.white,
+    backgroundColor: Color = UntangleTheme.colors.background.basic,
     borderColor: Color = UntangleTheme.colors.border,
     leftAccentColor: Color? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 13.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val ink = UntangleTheme.colors.ink
+    val ink = UntangleTheme.colors.label.strong
     val stripeWidth = UntangleTheme.dimens.accentStripe
     val pressable = onClick != null || onLongClick != null
 

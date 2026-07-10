@@ -19,9 +19,9 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  *
  * @param icon the illustrative glyph shown inside the [iconBackground] circle.
  * @param title the primary line (`title2` / `ink`).
- * @param description the supporting line (`body3` / `inkSoft`).
+ * @param description the supporting line (`body3` / `label.neutral`).
  * @param iconTint the glyph colour; defaults to `lavender`.
- * @param iconBackground the circle tint; defaults to `primaryTint`.
+ * @param iconBackground the circle tint; defaults to `primary.lighter`.
  * @param action optional content rendered below the copy with a `space5` gap above it.
  */
 @Composable
@@ -30,8 +30,8 @@ fun UntangleEmptyState(
     title: String,
     description: String,
     modifier: Modifier = Modifier,
-    iconTint: Color = UntangleTheme.colors.lavender,
-    iconBackground: Color = UntangleTheme.colors.primaryTint,
+    iconTint: Color = UntangleTheme.colors.primary.normal,
+    iconBackground: Color = UntangleTheme.colors.primary.lighter,
     action: (@Composable () -> Unit)? = null,
 ) {
     StatusColumn(

@@ -109,10 +109,10 @@ val UntangleDefaultTypography: UntangleTypography = UntangleTypography(
         fontSize = 18.sp, lineHeight = 25.sp, letterSpacing = (-0.01).em,
         lineHeightStyle = trim,
     ),
-    // 강조 본문/인라인 헤딩 (16 SemiBold)
+    // 강조 본문/인라인 헤딩 (16 SemiBold, letter spacing -1% — Figma Font 정본 07/10 싱크)
     subtitle1 = TextStyle(
         fontFamily = Pretendard, fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.em,
+        fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = (-0.01).em,
         lineHeightStyle = trim,
     ),
     // 소형 강조 라벨·칩 텍스트 (14 SemiBold)
