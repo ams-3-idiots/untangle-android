@@ -1,5 +1,6 @@
 package com.untangle.core.ui.component
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
@@ -45,14 +46,17 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * Passing only one of [value]/[onValueChange] is an illegal combination (controlled needs
  * both) and fails a `require` at composition time — no silent half-controlled fallback.
  *
- * Surface-agnostic on purpose: the mockups wrap this row in different strips (white bar
- * with a top shadow, a translucent blurred bar with a top hairline, or a sunk rounded
- * container). That wrapping surface is a call-site concern — pass it through [modifier]
- * (background / border / padding); this composable renders only the inner row.
+ * The inner field carries the TF/Aichat surface (Figma [Component] Text Field `127:6653`):
+ * a white pill (`background.basic`) with a `primary.light` (violet/300) hairline. The *outer*
+ * strip that wraps the whole row (white bar with a top shadow, a translucent blurred bar, a
+ * sunk rounded container) stays a call-site concern — pass it through [modifier]; this
+ * composable renders only the inner row.
  *
  * The leading option button is shown only when [onLeadingClick] is non-null (a feature
- * has wired it); otherwise it is omitted entirely. The send button is always the
- * `Solid` primary circle.
+ * has wired it); otherwise it is omitted entirely. The send button mirrors the TF/Aichat
+ * send states: the `Solid` primary circle once the field has text (Typing/Filled) and the
+ * muted disabled look (`label.disable` fill + white glyph) while it is blank
+ * (Default/Placeholder) — a blank submit would no-op anyway.
  *
  * History: this was a designsystem atom demoted to a screen-private `ChatInputBar` in
  * TEA-293 (single consumer), then re-promoted to core:ui when a second consumer was
@@ -117,30 +121,41 @@ fun UntangleInputBar(
             )
         }
 
+        // TF/Aichat surface (Figma 127:6653): white pill + primary.light (violet/300) hairline.
         UntangleTextField(
             value = fieldValue,
             onValueChange = onFieldChange,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .border(
+                    width = UntangleTheme.dimens.hairline,
+                    color = UntangleTheme.colors.primary.light,
+                    shape = UntangleTheme.shapes.pill,
+                ),
             placeholder = placeholder,
+            backgroundColor = UntangleTheme.colors.background.basic,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { submit() }),
             enabled = enabled,
         )
 
+        // Send mirrors the TF/Aichat states: muted (label.disable) when blank like
+        // Default/Placeholder, active primary.normal once there's text like Typing/Filled.
         UntangleIconButton(
-            icon = Icons.AutoMirrored.Filled.Send,
+            icon = UntangleIcons.Send,
             onClick = submit,
             contentDescription = "보내기",
             style = UntangleIconButtonStyle.Solid,
             size = UntangleTheme.dimens.sendButton,
-            enabled = enabled,
+            enabled = enabled && fieldValue.isNotBlank(),
         )
     }
 }
 
+// Empty field → muted (disabled-look) send, like TF/Aichat Default/Placeholder.
 @Preview(showBackground = true)
 @Composable
-private fun UntangleInputBarPreview() {
+private fun UntangleInputBarEmptyPreview() {
     UntangleTheme {
         UntangleInputBar(
             onSend = {},
@@ -151,13 +166,16 @@ private fun UntangleInputBarPreview() {
     }
 }
 
+// Field with text → active primary send, like TF/Aichat Typing/Filled.
 @Preview(showBackground = true)
 @Composable
-private fun UntangleInputBarNoLeadingPreview() {
+private fun UntangleInputBarTypingPreview() {
     UntangleTheme {
         UntangleInputBar(
             onSend = {},
-            placeholder = "메시지 입력",
+            value = "병원 예약하기",
+            onValueChange = {},
+            placeholder = "해야 할 일이 무엇인가요?",
             modifier = Modifier.padding(16.dp),
         )
     }

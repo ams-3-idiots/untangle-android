@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +24,7 @@ import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
 
@@ -34,13 +33,14 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * 레이아웃을 slot 기반으로 일반화한 공유 셸.
  *
  * 렌더 순서 (모두 [UntangleBottomSheet] 안 `verticalScroll` + `imePadding` Column):
- * 1. **Header Row**(SpaceBetween): 좌측 X `UntangleIconButton`(Close, Neutral) → [onDismissRequest],
+ * 1. **Header Row**(SpaceBetween): 좌측 X `UntangleIconButton`(`UntangleIcons.X`, Neutral) → [onDismissRequest],
  *    우측 [headerMenu] (null이면 미배치 — X만 좌측에 남음).
  * 2. **Check + inline title Row**: [checked]/[onToggleChecked]가 둘 다 non-null이면 importance-tint
  *    `UntangleCheckbox`(색 = `colors.priority(priority).strong`) 표시(둘 중 하나라도 null이면 생략 —
  *    chat 드래프트 등 체크 개념이 없는 소비자), 그 옆 `BasicTextField`(title1, weight(1f), 빈값
  *    placeholder = [titlePlaceholder]).
- * 3. **inline 메모**: `UntangleTextField`(multiline, shape = shapes.lg).
+ * 3. **inline 메모**: `UntangleTextField`(multiline, Figma TF/Memo — `background.gray` box, shape = shapes.md,
+ *    resting 값은 `label.neutral`).
  * 4. **Chip row**(FlowRow): [PriorityPickerChip] + [EstimatePickerChip] (둘 다 `reflectValue=false` —
  *    현재값은 dropdown ✓로 표시하는 상세/편집 관례).
  * 5. **[content]**: feature-specific 하단 섹션(예: todo = [할 일 쪼개기] + 하위작업 / chat = 없음).
@@ -104,7 +104,7 @@ fun UntangleDetailSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 UntangleIconButton(
-                    icon = Icons.Filled.Close,
+                    icon = UntangleIcons.X,
                     onClick = onDismissRequest,
                     contentDescription = "닫기",
                     style = UntangleIconButtonStyle.Neutral,
@@ -133,7 +133,7 @@ fun UntangleDetailSheet(
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
                         if (title.isEmpty()) {
-                            Text(text = titlePlaceholder, color = colors.label.neutral, style = typography.title1)
+                            Text(text = titlePlaceholder, color = colors.label.assistive, style = typography.title1)
                         }
                         inner()
                     },
@@ -141,12 +141,15 @@ fun UntangleDetailSheet(
             }
             Spacer(Modifier.height(dimens.space4))
 
-            // 3. Inline 메모 field, always visible (multiline).
+            // 3. Inline 메모 field, always visible (multiline) — Figma TF/Memo `189:12834`:
+            //    gray `md` box, assistive placeholder, resting value muted to label.neutral.
             UntangleTextField(
                 value = memo,
                 onValueChange = onMemoChange,
-                placeholder = "메모",
-                shape = UntangleTheme.shapes.lg,
+                placeholder = "필요한 내용을 메모하세요",
+                textStyle = typography.body2.copy(color = colors.label.neutral),
+                shape = UntangleTheme.shapes.md,
+                backgroundColor = colors.background.gray,
                 singleLine = false,
                 modifier = Modifier.fillMaxWidth(),
             )
