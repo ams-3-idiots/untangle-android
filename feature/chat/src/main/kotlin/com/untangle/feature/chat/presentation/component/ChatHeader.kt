@@ -11,21 +11,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
-import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonShape
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
@@ -57,10 +56,13 @@ internal fun ChatHeader(
                 modifier = Modifier.weight(1f),
             )
             if (state.mode != ChatMode.None) {
-                IconPill(
-                    icon = Icons.Filled.Refresh,
-                    contentDescription = "처음으로",
+                // 처음으로 reset — a quiet utility control → Btn/Icon square (44×44 white r10).
+                UntangleIconButton(
+                    icon = UntangleIcons.Refresh,
                     onClick = onReset,
+                    contentDescription = "처음으로",
+                    style = UntangleIconButtonStyle.Neutral,
+                    shape = UntangleIconButtonShape.Box,
                 )
             }
         }
@@ -69,30 +71,6 @@ internal fun ChatHeader(
             Spacer(Modifier.height(12.dp))
             ContextCard(title = state.splitTarget)
         }
-    }
-}
-
-/** 38dp round paper-sunk pill holding a single icon (header control). */
-@Composable
-internal fun IconPill(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .pressScaleClickable(onClick = onClick)
-            .size(38.dp)
-            .clip(UntangleTheme.shapes.pill)
-            .background(UntangleTheme.colors.background.darkgray),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = UntangleTheme.colors.label.strong,
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 
@@ -117,7 +95,7 @@ internal fun ContextCard(title: String) {
                     .background(colors.primary.lighter),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.TrackChanges,
+                    imageVector = UntangleIcons.Target,
                     contentDescription = null,
                     tint = colors.primary.dark,
                     modifier = Modifier.size(16.dp),

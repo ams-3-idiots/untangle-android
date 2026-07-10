@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +23,7 @@ import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleProgressBar
 import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.feature.todo.domain.model.todo.Subtask
@@ -168,7 +166,7 @@ private fun TodoCardTrailing(
     val colors = UntangleTheme.colors
     when {
         archived -> Icon(
-            imageVector = Icons.Filled.Unarchive,
+            imageVector = UntangleIcons.Refresh,
             contentDescription = "복원",
             tint = colors.label.neutral,
             modifier = Modifier.size(CardCheckSize),
@@ -223,7 +221,7 @@ private fun TodoProgressRow(
             color = colors.label.neutral,
         )
         Icon(
-            imageVector = Icons.Filled.ExpandMore,
+            imageVector = UntangleIcons.ArrowDown,
             contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
             tint = colors.label.neutral,
             modifier = Modifier

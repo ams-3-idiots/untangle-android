@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -28,10 +25,14 @@ import com.untangle.core.designsystem.component.UntangleButtonSize
 import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
+import com.untangle.core.designsystem.component.UntangleCheckboxShape
 import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonShape
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.ChatContract
+import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.SuggestionCard
 import com.untangle.feature.chat.presentation.estimateLabel
 import com.untangle.feature.chat.presentation.whatNowRecommendation
@@ -56,6 +57,9 @@ internal fun ConfirmationList(
                     title = draft.title,
                     estimateMinutes = draft.minutes,
                     checked = state.isChecked(card.id),
+                    // Split (쪼개기 생성 후 최종 반영) cards use the Box checkbox (Btn/Checkbox_b);
+                    // every other mode keeps the default round check.
+                    boxCheckbox = state.mode == ChatMode.Split,
                     onToggle = { onIntent(ChatContract.Intent.ToggleCard(card.id)) },
                     onOpenDetail = { onIntent(ChatContract.Intent.OpenCardDetail(card.id)) },
                 )
@@ -79,6 +83,7 @@ internal fun ConfirmationCard(
     title: String,
     estimateMinutes: Int?,
     checked: Boolean,
+    boxCheckbox: Boolean,
     onToggle: () -> Unit,
     onOpenDetail: () -> Unit,
 ) {
@@ -93,7 +98,11 @@ internal fun ConfirmationCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         ) {
-            UntangleCheckbox(checked = checked, onToggle = onToggle)
+            UntangleCheckbox(
+                checked = checked,
+                onToggle = onToggle,
+                shape = if (boxCheckbox) UntangleCheckboxShape.Box else UntangleCheckboxShape.Circle,
+            )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -110,10 +119,11 @@ internal fun ConfirmationCard(
                 }
             }
             UntangleIconButton(
-                icon = Icons.Filled.Edit,
+                icon = UntangleIcons.Pen,
                 onClick = onOpenDetail,
                 contentDescription = "상세 수정",
                 style = UntangleIconButtonStyle.Neutral,
+                shape = UntangleIconButtonShape.Box,
             )
         }
     }
@@ -151,7 +161,7 @@ internal fun CommitBar(count: Int, onCommit: () -> Unit) {
             style = UntangleButtonStyle.Solid,
             role = UntangleButtonRole.Primary,
             size = UntangleButtonSize.Large,
-            leadingIcon = Icons.Filled.Check,
+            leadingIcon = UntangleIcons.Check,
         )
         Text(
             text = "체크한 항목만 할 일에 담겨요 · 나머지는 저장되지 않아요",
@@ -193,7 +203,7 @@ internal fun WhatNowPickCard(
                     style = UntangleButtonStyle.Solid,
                     role = UntangleButtonRole.Primary,
                     size = UntangleButtonSize.Large,
-                    leadingIcon = Icons.Filled.Check,
+                    leadingIcon = UntangleIcons.Check,
                 )
                 if (!state.cvRejectedFirst) {
                     UntangleButton(

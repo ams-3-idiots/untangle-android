@@ -11,11 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -29,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
 import com.untangle.feature.todo.presentation.TodoContract
@@ -70,7 +66,7 @@ internal fun HomeHeader(
         ) {
             Box {
                 UntangleIconButton(
-                    icon = Icons.Filled.MoreHoriz,
+                    icon = UntangleIcons.MeatballHorizontal,
                     onClick = { onIntent(TodoContract.Intent.OpenOverflowMenu) },
                     contentDescription = "더 보기",
                     style = UntangleIconButtonStyle.Plain,
@@ -78,7 +74,7 @@ internal fun HomeHeader(
                 OverflowMenu(expanded = isOverflowMenuOpen, onIntent = onIntent)
             }
             UntangleIconButton(
-                icon = Icons.Filled.Add,
+                icon = UntangleIcons.Plus,
                 onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
                 contentDescription = "할 일 추가",
                 style = UntangleIconButtonStyle.Solid,
@@ -124,7 +120,7 @@ internal fun LazyListScope.homeSections(
             onToggle = { onIntent(TodoContract.Intent.ToggleActiveSection) },
             trailing = {
                 UntangleIconButton(
-                    icon = Icons.Filled.Add,
+                    icon = UntangleIcons.Plus,
                     onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
                     contentDescription = "할 일 추가",
                     style = UntangleIconButtonStyle.Plain,
@@ -223,7 +219,7 @@ internal fun SectionHeader(
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
     ) {
         Icon(
-            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+            imageVector = if (expanded) UntangleIcons.ArrowUp else UntangleIcons.ArrowDown,
             contentDescription = if (expanded) "접기" else "펼치기",
             tint = colors.label.neutral,
             modifier = Modifier.size(20.dp),

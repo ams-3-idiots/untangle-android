@@ -16,13 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,11 +42,14 @@ import com.untangle.core.designsystem.component.UntangleButtonRole
 import com.untangle.core.designsystem.component.UntangleChip
 import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonShape
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimatePickerChip
+import com.untangle.core.ui.component.MemoToggleChip
 import com.untangle.core.ui.component.PriorityPickerChip
 import com.untangle.core.ui.component.UntangleDetailSheet
 import com.untangle.core.ui.component.UntangleInputBar
@@ -89,6 +85,10 @@ internal fun AddTodoSheet(
     var memoDraft by rememberSaveable { mutableStateOf("") }
     var importanceDraft by rememberSaveable { mutableStateOf<Importance?>(null) }
     var minutesDraft by rememberSaveable { mutableStateOf<Int?>(null) }
+    // §4 + #99: memo is hidden by default (quick-add stays quick) and revealed by the [MemoToggleChip]
+    // in the chip row. Sheet-local visibility; the draft itself stays the consumer's, so toggling the
+    // field off KEEPS any typed text (least surprising — it still submits, and re-opening restores it).
+    var memoVisible by rememberSaveable { mutableStateOf(false) }
 
     UntangleBottomSheet(onDismissRequest = onDismiss) {
         Text(
@@ -110,16 +110,19 @@ internal fun AddTodoSheet(
             },
             placeholder = "할 일을 빠르게 적어보세요",
         )
-        Spacer(Modifier.height(dimens.space2))
 
-        // Optional 메모 — unobtrusive multiline field; raw text passes through (use case normalises).
-        UntangleTextField(
-            value = memoDraft,
-            onValueChange = { memoDraft = it },
-            placeholder = "메모 (선택)",
-            singleLine = false,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // Optional 메모 — hidden until the [MemoToggleChip] reveals it; unobtrusive multiline field,
+        // raw text passes through (use case normalises).
+        if (memoVisible) {
+            Spacer(Modifier.height(dimens.space2))
+            UntangleTextField(
+                value = memoDraft,
+                onValueChange = { memoDraft = it },
+                placeholder = "메모 (선택)",
+                singleLine = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         Spacer(Modifier.height(dimens.space3))
 
         FlowRow(
@@ -136,6 +139,12 @@ internal fun AddTodoSheet(
                 minutes = minutesDraft,
                 reflectValue = true,
                 onSelect = { minutesDraft = it },
+            )
+            // 메모 toggle (#99): Active look once the field is shown OR a memo was already typed
+            // (so a hidden-but-non-blank memo still reads as attached). Tap toggles the field.
+            MemoToggleChip(
+                hasMemo = memoVisible || memoDraft.isNotBlank(),
+                onClick = { memoVisible = !memoVisible },
             )
             // [⋯] — insert the current draft immediately + hand off to its edit sheet (§4-C ③).
             // Blank draft is ignored (mirrors the input bar's blank-submit filter).
@@ -175,21 +184,21 @@ internal fun TodoOptionsSheet(
         Spacer(Modifier.height(UntangleTheme.dimens.space3))
 
         SheetOption(
-            icon = Icons.Outlined.Edit,
+            icon = UntangleIcons.Pen,
             label = "수정",
             iconTint = colors.label.strong,
             textColor = colors.label.strong,
             onClick = { onIntent(TodoContract.Intent.EditTarget) },
         )
         SheetOption(
-            icon = Icons.Filled.Archive,
+            icon = UntangleIcons.Box,
             label = "나중으로",
             iconTint = colors.label.strong,
             textColor = colors.label.strong,
             onClick = { onIntent(TodoContract.Intent.ArchiveTarget) },
         )
         SheetOption(
-            icon = Icons.Outlined.DeleteOutline,
+            icon = UntangleIcons.Trash,
             label = "삭제",
             iconTint = colors.priorityHigh.strong,
             textColor = colors.priorityHigh.strong,
@@ -280,7 +289,7 @@ internal fun EditTodoSheet(
             text = "할 일 쪼개기",
             onClick = { onIntent(TodoContract.Intent.SplitTodo) },
             role = UntangleButtonRole.Secondary,
-            leadingIcon = Icons.Filled.AutoAwesome,
+            leadingIcon = UntangleIcons.Scissors,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(dimens.space5))
@@ -320,11 +329,14 @@ private fun EditHeaderMenu(
     val typography = UntangleTheme.typography
     Box {
         var menuOpen by remember { mutableStateOf(false) }
+        // #99 (Task 5): a standalone utility overflow button in the detail-sheet header trailing
+        // slot → the Btn/Icon 44×44 white rounded-square (Box); the Neutral style tints the glyph.
         UntangleIconButton(
-            icon = Icons.Filled.MoreHoriz,
+            icon = UntangleIcons.MeatballHorizontal,
             onClick = { menuOpen = true },
             contentDescription = "더 보기",
             style = UntangleIconButtonStyle.Neutral,
+            shape = UntangleIconButtonShape.Box,
         )
         DropdownMenu(
             expanded = menuOpen,
@@ -380,7 +392,7 @@ internal fun AddSubtaskField(
             .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space3),
     ) {
         Icon(
-            imageVector = Icons.Filled.Add,
+            imageVector = UntangleIcons.Plus,
             contentDescription = null,
             tint = colors.label.neutral,
             modifier = Modifier.size(18.dp),

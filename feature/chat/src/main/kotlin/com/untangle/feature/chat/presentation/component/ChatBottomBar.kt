@@ -8,11 +8,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Celebration
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -26,8 +21,10 @@ import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleChip
 import com.untangle.core.designsystem.component.UntangleChipStyle
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleCheckRow
+import com.untangle.core.ui.component.UntangleEmptyState
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
@@ -86,25 +83,25 @@ internal fun IdleGreetingPanel(onIntent: (ChatContract.Intent) -> Unit) {
                 text = "할일 추가",
                 onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.QuickAdd)) },
                 style = UntangleChipStyle.Neutral,
-                leadingIcon = Icons.Filled.Edit,
+                leadingIcon = UntangleIcons.Pen,
             )
             UntangleChip(
                 text = "할일 쏟아내기",
                 onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump)) },
                 style = UntangleChipStyle.Neutral,
-                leadingIcon = Icons.Filled.Celebration,
+                leadingIcon = UntangleIcons.Star,
             )
             UntangleChip(
                 text = "지금 한개 정하기",
                 onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.WhatNow)) },
                 style = UntangleChipStyle.Neutral,
-                leadingIcon = Icons.Filled.TrackChanges,
+                leadingIcon = UntangleIcons.Target,
             )
             UntangleChip(
                 text = "쪼개기",
                 onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.Split)) },
                 style = UntangleChipStyle.Neutral,
-                leadingIcon = Icons.Filled.ContentCut,
+                leadingIcon = UntangleIcons.Scissors,
             )
         }
     }
@@ -128,10 +125,11 @@ internal fun SplitTargetPanel(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (state.splitCandidates.isEmpty()) {
-            Text(
-                text = "쪼갤 활성 할 일이 없어요. 먼저 할 일을 추가해 주세요.",
-                style = UntangleTheme.typography.caption1,
-                color = UntangleTheme.colors.label.neutral,
+            UntangleEmptyState(
+                icon = UntangleIcons.Scissors,
+                title = "쪼갤 할 일이 없어요",
+                description = "먼저 할 일을 추가하면 여기서 잘게 쪼갤 수 있어요",
+                modifier = Modifier.fillMaxWidth(),
             )
         } else {
             state.splitCandidates.forEach { candidate ->

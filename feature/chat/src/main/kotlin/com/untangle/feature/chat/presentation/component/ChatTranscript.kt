@@ -1,11 +1,5 @@
 package com.untangle.feature.chat.presentation.component
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,17 +8,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleLoadingDots
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMessage
@@ -100,39 +92,15 @@ internal fun UserMessage(text: String) {
 internal fun TypingIndicator() {
     val colors = UntangleTheme.colors
     Row(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
             modifier = Modifier
                 .clip(UntangleTheme.shapes.lg)
                 .background(colors.background.darkgray)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            repeat(3) { index -> TypingDot(delayMillis = index * 160) }
+            UntangleLoadingDots()
         }
     }
-}
-
-/** One pulsing dot of the typing indicator (staggered by [delayMillis]). */
-@Composable
-internal fun TypingDot(delayMillis: Int) {
-    val transition = rememberInfiniteTransition(label = "typing-dot")
-    val dotAlpha by transition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 500, delayMillis = delayMillis, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "dot-alpha",
-    )
-    Box(
-        modifier = Modifier
-            .size(UntangleTheme.dimens.space2)
-            .clip(UntangleTheme.shapes.pill)
-            .background(UntangleTheme.colors.label.neutral)
-            .alpha(dotAlpha),
-    )
 }
 
 /* --------------------------------------------------------------------------------------
@@ -147,7 +115,7 @@ internal fun ProcessingBadgeRow() {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
-            imageVector = Icons.Filled.AutoAwesome,
+            imageVector = UntangleIcons.Star,
             contentDescription = null,
             tint = colors.primary.normal,
             modifier = Modifier.size(16.dp),

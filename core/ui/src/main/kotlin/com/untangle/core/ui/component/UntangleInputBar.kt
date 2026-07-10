@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +67,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * @param onValueChange controlled edit callback; required (and only allowed) when [value]
  * is non-null. Null (default) = uncontrolled.
  * @param placeholder hint shown while the field is empty.
- * @param leadingIcon glyph for the optional leading option button (defaults to a plus).
+ * @param leadingIcon glyph for the optional leading option button; `null` (default) resolves
+ * to the custom `UntangleIcons.Plus` (a `@Composable` getter, so it can't be a default value).
  * @param onLeadingClick action for the leading option button; when null the button is
  * not shown at all.
  * @param enabled when false, the field and buttons are inert.
@@ -81,7 +80,7 @@ fun UntangleInputBar(
     value: String? = null,
     onValueChange: ((String) -> Unit)? = null,
     placeholder: String = "",
-    leadingIcon: ImageVector = Icons.Filled.Add,
+    leadingIcon: ImageVector? = null,
     onLeadingClick: (() -> Unit)? = null,
     enabled: Boolean = true,
 ) {
@@ -111,8 +110,10 @@ fun UntangleInputBar(
         modifier = modifier.fillMaxWidth(),
     ) {
         if (onLeadingClick != null) {
+            // UntangleIcons.Plus is a @Composable getter → resolve here, not as a default arg.
+            val leading = leadingIcon ?: UntangleIcons.Plus
             UntangleIconButton(
-                icon = leadingIcon,
+                icon = leading,
                 onClick = onLeadingClick,
                 contentDescription = "추가",
                 style = UntangleIconButtonStyle.Neutral,

@@ -8,22 +8,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.WavingHand
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.untangle.core.designsystem.component.UntangleIconButton
-import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.component.TangleFace
+import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScrollJank
 import com.untangle.core.ui.component.UntangleEmptyState
@@ -99,26 +101,30 @@ internal fun TodoScreen(
             }
         }
 
-        UntangleIconButton(
-            icon = Icons.Filled.AutoAwesome,
-            onClick = { onIntent(TodoContract.Intent.OpenChatFab) },
+        // Primary AI FAB (#99): the 탱글 마스코트 [TangleFace] in a circular 64dp surface. The
+        // mascot draws its own periwinkle gradient fill, so no background is needed — clip it to a
+        // circle and keep the call-site periwinkle glow (the shadow is a call-site concern — TEA-293)
+        // plus the press-shrink feedback used elsewhere. eyesUp = the friendly resting look.
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(end = dimens.gutter, bottom = dimens.space7)
-                // Periwinkle glow: the glow shadow is a call-site concern — the IconButton
-                // primitive has none (TEA-293).
                 .shadow(
                     elevation = dimens.fabElevation,
                     shape = CircleShape,
                     spotColor = colors.primary.normal,
                     ambientColor = colors.primary.normal,
                 )
+                .clip(CircleShape)
+                .size(dimens.fabSize)
+                .pressScaleClickable(onClick = { onIntent(TodoContract.Intent.OpenChatFab) })
+                .semantics { contentDescription = "AI 코플래너 열기" }
                 .testTag(CHAT_FAB_TEST_TAG),
-            contentDescription = "AI 코플래너 열기",
-            style = UntangleIconButtonStyle.Solid,
-            size = dimens.fabSize,
-        )
+        ) {
+            TangleFace(eyesUp = true, size = dimens.fabSize)
+        }
     }
 
     if (state.isAddSheetOpen) {
@@ -155,7 +161,9 @@ private fun TodoLoadingBody(modifier: Modifier = Modifier) {
 @Composable
 private fun TodoEmptyBody(modifier: Modifier = Modifier) {
     UntangleEmptyState(
-        icon = Icons.Filled.WavingHand,
+        // useMascot defaults true, so the 탱글 마스코트 renders and [icon] is only the fallback;
+        // UntangleIcons.Checkboard keeps the fallback on-brand and drops the Material import (#99).
+        icon = UntangleIcons.Checkboard,
         title = "아직 할 일이 없어요",
         description = "머릿속에 떠오르는 걸 편하게 쏟아내 보세요",
         modifier = modifier,
