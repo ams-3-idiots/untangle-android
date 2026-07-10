@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
                             // Exposes every Compose testTag below this root as a resource id so
                             // UiAutomator (:baselineprofile) can find nodes via By.res(tag) [TEA-252].
                             .semantics { testTagsAsResourceId = true },
-                        color = UntangleTheme.colors.paper,
+                        color = UntangleTheme.colors.background.gray,
                     ) {
                         UntangleApp()
                     }

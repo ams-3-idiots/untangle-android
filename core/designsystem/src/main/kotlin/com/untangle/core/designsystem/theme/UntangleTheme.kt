@@ -40,8 +40,8 @@ fun UntangleTheme(
     ) {
         MaterialTheme {
             val selectionColors = TextSelectionColors(
-                handleColor = colors.primary,
-                backgroundColor = colors.primary.copy(alpha = 0.4f), // M3 관례 불투명도
+                handleColor = colors.primary.normal,
+                backgroundColor = colors.primary.normal.copy(alpha = 0.4f), // M3 관례 불투명도
             )
             CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
                 ProvideTextStyle(value = typography.body1, content = content)

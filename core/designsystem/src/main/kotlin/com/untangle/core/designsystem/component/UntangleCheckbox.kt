@@ -36,7 +36,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * toggle so the transition reads as a settle rather than a hard swap.
  *
  * [color] tints the control: when `null` the checkbox uses the neutral default slots
- * (`checkUnchecked` ring / `checkChecked` fill); when set, both the unchecked ring and
+ * (`label.disable` ring / `primary.normal` fill); when set, both the unchecked ring and
  * the checked fill use that colour (the check glyph stays white). This is the seam
  * feature:todo uses to encode importance on the checkbox itself (TEA-295 §4-C —
  * `colors.priority(level)` family), so the atom stays domain-free.
@@ -54,8 +54,8 @@ fun UntangleCheckbox(
     size: Dp = UntangleTheme.dimens.checkCircle,
     color: Color? = null,
 ) {
-    val fillColor = color ?: UntangleTheme.colors.checkChecked
-    val ringColor = color ?: UntangleTheme.colors.checkUnchecked
+    val fillColor = color ?: UntangleTheme.colors.primary.normal
+    val ringColor = color ?: UntangleTheme.colors.label.disable
 
     // Cross-fade the fill (transparent ↔ solid) and the border colour so a toggle settles
     // instead of hard-swapping; when checked the border matches the fill → a solid disc.
@@ -82,7 +82,7 @@ fun UntangleCheckbox(
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = UntangleTheme.colors.white,
+                tint = UntangleTheme.colors.staticWhite,
                 modifier = Modifier.size(size * 0.6f),
             )
         }
@@ -97,14 +97,14 @@ private fun UntangleCheckboxPreview() {
             modifier = Modifier.padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Default neutral slots (checkUnchecked ring / checkChecked fill).
+            // Default neutral slots (label.disable ring / primary.normal fill).
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 UntangleCheckbox(checked = false, onToggle = {})
                 UntangleCheckbox(checked = true, onToggle = {})
             }
             // Importance-coloured (TEA-295 §4-C) — ring + fill tinted per level.
             PriorityLevel.entries.forEach { level ->
-                val tint = UntangleTheme.colors.priority(level).leftBorder
+                val tint = UntangleTheme.colors.priority(level).strong
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     UntangleCheckbox(checked = false, onToggle = {}, color = tint)
                     UntangleCheckbox(checked = true, onToggle = {}, color = tint)

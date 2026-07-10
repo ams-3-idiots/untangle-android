@@ -89,7 +89,7 @@ internal fun ChatScreen(
         modifier = modifier
             .fillMaxWidth()
             .fillMaxHeight(0.94f)
-            .background(UntangleTheme.colors.paper)
+            .background(UntangleTheme.colors.background.gray)
             .imePadding(),
     ) {
         ChatHeader(
@@ -156,19 +156,19 @@ internal fun ChatScreen(
         val colors = UntangleTheme.colors
         AlertDialog(
             onDismissRequest = { showEmptyConfirm = false },
-            containerColor = colors.white,
+            containerColor = colors.background.basic,
             title = {
                 Text(
                     text = "담을 항목이 없어요",
                     style = UntangleTheme.typography.title3,
-                    color = colors.ink,
+                    color = colors.label.strong,
                 )
             },
             text = {
                 Text(
                     text = "모두 삭제하고 닫을까요?",
                     style = UntangleTheme.typography.body2,
-                    color = colors.inkSoft,
+                    color = colors.label.neutral,
                 )
             },
             confirmButton = {
@@ -176,12 +176,12 @@ internal fun ChatScreen(
                     showEmptyConfirm = false
                     onIntent(ChatContract.Intent.Close)
                 }) {
-                    Text(text = "삭제하고 닫기", color = colors.danger)
+                    Text(text = "삭제하고 닫기", color = colors.priorityHigh.strong)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showEmptyConfirm = false }) {
-                    Text(text = "취소", color = colors.ink)
+                    Text(text = "취소", color = colors.label.strong)
                 }
             },
         )

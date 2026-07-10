@@ -11,7 +11,7 @@ description: "디자인 소스의 토큰(색·타이포·간격·쉐이프)을 U
 
 | 파일 | 구조 (실코드) | 편집 규칙 |
 |---|---|---|
-| `UntangleColors.kt` | **2계층**: 파일 내부 `private object UntanglePalette`(디자이너 원시 스케일 — Common 0/100 · Gray/Violet/Cyan/Red/Yellow/Green 각 50~900, 정본="[Design] UX-UI" Figma 변수 정의) → `data class UntangleColors` 시맨틱 슬롯(`paper/paperSunk/paperEdge/ink/inkSoft/white`·브랜드 램프 `primary/primaryDeep/primaryLight/primaryTint`·아이콘 서클 계열 `lavender*`·`peach*`·`mint*`·`noteYellow/slab1/slab2/danger`·`border/borderStrong/scrim`·중요도 3단계 `priorityHigh/priorityMedium/priorityLow: PriorityColors`(TEA-295, 구 P1~P4 대체)·`checkUnchecked/checkChecked/doneText`)를 `UntangleLightColors`가 팔레트 참조로 채움 | 디자이너 스케일 값 변경 → **팔레트 hex만** 갱신. 역할 재지정(예: primary를 Violet600으로) → **이니셜라이저의 팔레트 참조만** 변경. 리터럴 hex 금지(팔레트가 단일 출처). 반투명 토큰은 `팔레트색.copy(alpha=…)` + `// rgba(...)` 주석. **light-only — 다크 팔레트를 발명하지 마라.** M3 브리지 없음 — 브랜드 축이 바뀌면 소비 아톰(Button/Chip spec)을 재점검. 시맨틱 매핑 근거는 `docs/design/designer-token-mapping-confirmation.md`(디자이너 확인 문서) |
+| `UntangleColors.kt` | **2계층**: 파일 내부 `private object UntanglePalette`(디자이너 원시 스케일 — Common 0/100 · Gray/Violet/Cyan/Red/Yellow/Green 각 50~900, 정본="[Design] UX-UI" Figma 변수 정의) → `data class UntangleColors` **중첩 시맨틱 그룹**(#96 — Figma Color 시맨틱 레이어 🔺07/10 1:1 미러): `staticWhite/staticBlack`(Static/*)·`label: LabelColors`(`strong/normal/neutral/alternative/assistive/disable`)·`line: LineColors`(`light/lighter`)·`background: BackgroundColors`(`basic/gray/darkgray/lightViolet/dim`)·브랜드 램프 `primary/secondary: BrandRamp`(`lighter/light/normal/strong/dark` — primary=Violet·secondary=Cyan)·중요도 3단계 `priorityHigh/priorityMedium/priorityLow: PriorityColors`(`light/normal/strong` = 50/300/500 스텝) + 앱 전용 extra `border/scrim`(반투명 합성 — Figma 레이어 밖, 근거 주석 필수)를 `UntangleLightColors`가 팔레트 참조로 채움 | 디자이너 스케일 값 변경 → **팔레트 hex만** 갱신. 역할 재지정(예: primary.normal을 Violet500으로) → **이니셜라이저의 팔레트 참조만** 변경. 리터럴 hex 금지(팔레트가 단일 출처). 반투명 토큰은 `팔레트색.copy(alpha=…)` + `// rgba(...)` 주석. **light-only — 다크 팔레트를 발명하지 마라.** M3 브리지 없음 — 브랜드 축이 바뀌면 소비 아톰(Button/Chip spec)을 재점검. 시맨틱 매핑 근거는 `docs/design/designer-token-mapping-confirmation.md`(디자이너 확인 문서) |
 | `UntangleType.kt` | **Pretendard 가변 폰트 번들**(`res/font/pretendard_variable.ttf` + `FontVariation.weight` 400/500/600/700, `@OptIn(ExperimentalTextApi)`) + `@Immutable data class UntangleTypography`(**디자이너 명명 16슬롯**: `display1`·`title1~3`·`subtitle1~2`·`body1~4`·`button1~2`·`label1~2`·`caption1~2` — 정본="[Design] UX-UI" Figma 변수 정의, %lineHeight→정수 sp 환산) + `UntangleDefaultTypography` + `LocalUntangleTypography` | 슬롯 내부의 `fontSize/lineHeight/fontWeight/letterSpacing`만 갱신. 슬롯 구성은 디자이너 스케일과 1:1 고정 — 디자이너가 스타일을 추가/삭제하면 그때 구조 변경(사용자 확인). 폰트 교체는 번들 파일 + FontFamily 갱신 |
 | `UntangleShapes.kt` | `data class UntangleShapes`(`sm 8/md 12/lg 16/card 24/xl 24/sheet 32(top-only)/pill 50%`) | radius 값만 갱신. `sheet`의 top-only·`pill`의 percent 형태 유지 |
 | `UntangleDimens.kt` | `data class UntangleDimens`(4dp 그리드 `space1~8`·`gutter 20`·`hairline`·`accentStripe`·엘리베이션 4종·컴포넌트 크기: `checkCircle 28`·`fabSize 64`·`sendButton 48`·`iconTile 48`·`avatar 24`·`handle 48×6`·`progressTrack 6`) + companion `PRESS_SCALE_CONTROL/CARD` | 값만 갱신, 4dp 그리드 유지. 새 크기 슬롯 추가는 구조 변경 → 사용자 확인 |
@@ -35,13 +35,13 @@ description: "디자인 소스의 토큰(색·타이포·간격·쉐이프)을 U
 
 | role 힌트(디자인 소스) | Untangle 프로퍼티 |
 |---|---|
-| background / surface / canvas | `paper`·`paperSunk`·`paperEdge`·`white` |
-| text-primary / text-secondary / disabled | `ink`·`inkSoft`·`doneText` |
-| brand / primary 램프 | `primary`·`primaryDeep`·`primaryLight`·`primaryTint` |
-| secondary / accent 계열(아이콘 서클 틴트) | `lavender*`·`mint*`·`peach*` |
-| highlight / emphasis / error | `noteYellow`·`slab1/slab2`·`danger` |
-| divider / outline / overlay | `border`·`borderStrong`·`scrim` |
-| importance/severity 색 세트(중요도 높음/중간/낮음) | `priorityHigh/priorityMedium/priorityLow`(`PriorityColors` 3색), `checkUnchecked/checkChecked` |
+| background / surface / canvas | `background.basic/gray/darkgray/lightViolet/dim` |
+| text-primary / text-secondary / disabled | `label.strong/normal/neutral/alternative/assistive/disable` |
+| brand / primary 램프 | `primary.lighter/light/normal/strong/dark`(`BrandRamp`) |
+| secondary / accent 램프 | `secondary.lighter/light/normal/strong/dark`(`BrandRamp`, Cyan) |
+| static / on-color(유색 배경 위 글리프) | `staticWhite`·`staticBlack` |
+| divider / outline / overlay | `line.light/lighter`·`border`(반투명 extra)·`scrim`(반투명 extra) |
+| importance/severity / error 색 세트(중요도 높음/중간/낮음) | `priorityHigh/priorityMedium/priorityLow`(`PriorityColors` `light/normal/strong`) — 에러/위험도 `priorityHigh.strong` 재사용(별도 danger 슬롯 없음) |
 | radius-s/m/l / full | `shapes.sm/md/lg/card/xl/sheet/pill` |
 | spacing 스케일 / 화면 마진 | `dimens.space1~8` / `dimens.gutter` |
 
@@ -49,8 +49,8 @@ description: "디자인 소스의 토큰(색·타이포·간격·쉐이프)을 U
 
 | 디자인 토큰(소스) | 소스 값 | → Untangle 프로퍼티 | 현재 값 | 판정 |
 |---|---|---|---|---|
-| 예: `color/background` | `#F8F9FB` | `colors.paper` | `0xFFF8F9FB` | 동일 — 변경 없음 |
-| 예: `color/cta` | `#5B4FC9` | `colors.primary` | `0xFF6F64DB` | 값 갱신 |
+| 예: `Background/Gray` | `#F9F9FB` | `colors.background.gray` | `0xFFF9F9FB` | 동일 — 변경 없음 |
+| 예: `Primary/Nomal` | `#5B4FC9` | `colors.primary.normal` | `0xFF9D80FC` | 값 갱신 |
 | 예: `color/info-badge` | `#...` | **대응 슬롯 없음** | — | **구조 변경 — 사용자 확인 대기** |
 
 ## 3. 적용

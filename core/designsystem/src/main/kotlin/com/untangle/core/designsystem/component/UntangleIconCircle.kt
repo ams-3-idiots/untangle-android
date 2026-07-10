@@ -20,8 +20,9 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
  * Tinted icon circle (DESIGN-SPEC(TEA-293) §5): the 48dp category circle on task rows —
- * a soft tinted disc with a coloured glyph (purple `lavenderSurface`/`lavender` by
- * default; pass `peachTint`/`peach` or `mintSurface`/`mint` for the other categories).
+ * a soft tinted disc with a coloured glyph (purple `background.lightViolet`/`primary.normal`
+ * by default; pass `priorityMedium.light`/`priorityMedium.strong` or
+ * `priorityLow.light`/`priorityLow.strong` for the other categories).
  * Purely decorative and non-interactive; [contentColor] is provided to the [content]
  * slot via [LocalContentColor] so a plain `Icon` picks it up.
  *
@@ -33,8 +34,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 @Composable
 fun UntangleIconCircle(
     modifier: Modifier = Modifier,
-    backgroundColor: Color = UntangleTheme.colors.lavenderSurface,
-    contentColor: Color = UntangleTheme.colors.lavender,
+    backgroundColor: Color = UntangleTheme.colors.background.lightViolet,
+    contentColor: Color = UntangleTheme.colors.primary.normal,
     size: Dp = UntangleTheme.dimens.iconTile,
     content: @Composable () -> Unit,
 ) {

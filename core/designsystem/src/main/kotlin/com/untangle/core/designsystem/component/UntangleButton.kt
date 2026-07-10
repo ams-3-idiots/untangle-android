@@ -105,19 +105,19 @@ private data class ButtonColorSpec(val background: Color, val foreground: Color,
 private fun spec(style: UntangleButtonStyle, role: UntangleButtonRole, c: UntangleColors): ButtonColorSpec =
     when (style) {
         UntangleButtonStyle.Solid -> when (role) {
-            UntangleButtonRole.Primary -> ButtonColorSpec(c.primary, c.white, null)
-            UntangleButtonRole.Secondary -> ButtonColorSpec(c.lavenderSurface, c.lavenderInk, null)
-            UntangleButtonRole.Assistive -> ButtonColorSpec(c.paperSunk, c.ink, c.border)
+            UntangleButtonRole.Primary -> ButtonColorSpec(c.primary.normal, c.staticWhite, null)
+            UntangleButtonRole.Secondary -> ButtonColorSpec(c.background.lightViolet, c.primary.dark, null)
+            UntangleButtonRole.Assistive -> ButtonColorSpec(c.background.darkgray, c.label.strong, c.border)
         }
 
         // TODO(디자이너 컴포넌트 시트): Outlined 전열은 아직 사용처가 없다 — 시트 확정 전까지 Solid spec 폴백.
         UntangleButtonStyle.Outlined -> spec(UntangleButtonStyle.Solid, role, c)
 
         UntangleButtonStyle.Text -> when (role) {
-            UntangleButtonRole.Assistive -> ButtonColorSpec(Color.Transparent, c.inkSoft, null)
+            UntangleButtonRole.Assistive -> ButtonColorSpec(Color.Transparent, c.label.neutral, null)
             // TODO(디자이너 컴포넌트 시트): Text/Primary·Text/Secondary는 아직 사용처가 없다 — Text/Assistive spec 폴백.
             UntangleButtonRole.Primary, UntangleButtonRole.Secondary ->
-                ButtonColorSpec(Color.Transparent, c.inkSoft, null)
+                ButtonColorSpec(Color.Transparent, c.label.neutral, null)
         }
     }
 

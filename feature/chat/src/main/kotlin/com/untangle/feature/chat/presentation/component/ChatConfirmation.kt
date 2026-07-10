@@ -101,12 +101,12 @@ internal fun ConfirmationCard(
                 Text(
                     text = title,
                     style = UntangleTheme.typography.subtitle1,
-                    color = colors.ink,
+                    color = colors.label.strong,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (meta.isNotEmpty()) {
-                    Text(text = meta, style = UntangleTheme.typography.caption1, color = colors.inkSoft)
+                    Text(text = meta, style = UntangleTheme.typography.caption1, color = colors.label.neutral)
                 }
             }
             UntangleIconButton(
@@ -132,7 +132,7 @@ internal fun CommitBar(count: Int, onCommit: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.white)
+            .background(colors.background.basic)
             .drawBehind {
                 drawLine(
                     color = colors.border,
@@ -156,7 +156,7 @@ internal fun CommitBar(count: Int, onCommit: () -> Unit) {
         Text(
             text = "체크한 항목만 할 일에 담겨요 · 나머지는 저장되지 않아요",
             style = UntangleTheme.typography.caption2,
-            color = colors.inkSoft,
+            color = colors.label.neutral,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -181,7 +181,7 @@ internal fun WhatNowPickCard(
             Text(
                 text = pick.taskTitle,
                 style = UntangleTheme.typography.title3,
-                color = colors.ink,
+                color = colors.label.strong,
             )
             SoftTile(label = "이유", value = pick.reason, emphasised = false)
             pick.firstStep?.let { SoftTile(label = "첫 단계", value = it, emphasised = true) }
@@ -217,20 +217,20 @@ internal fun SoftTile(label: String, value: String, emphasised: Boolean) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.md)
-            .background(if (emphasised) colors.primaryTint else colors.paper)
+            .background(if (emphasised) colors.primary.lighter else colors.background.gray)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
             text = label,
             style = UntangleTheme.typography.caption2,
-            color = if (emphasised) colors.primaryDeep else colors.inkSoft,
+            color = if (emphasised) colors.primary.dark else colors.label.neutral,
             fontWeight = FontWeight.Bold,
         )
         Text(
             text = value,
             style = UntangleTheme.typography.body3,
-            color = if (emphasised) colors.primaryDeep else colors.ink,
+            color = if (emphasised) colors.primary.dark else colors.label.strong,
             fontWeight = if (emphasised) FontWeight.Bold else FontWeight.Normal,
         )
     }

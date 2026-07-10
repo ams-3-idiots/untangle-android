@@ -94,7 +94,7 @@ internal fun AddTodoSheet(
         Text(
             text = "다음은 뭘 해야 할까요?",
             style = UntangleTheme.typography.title2,
-            color = colors.ink,
+            color = colors.label.strong,
         )
         Spacer(Modifier.height(dimens.space4))
 
@@ -170,29 +170,29 @@ internal fun TodoOptionsSheet(
         Text(
             text = target.title,
             style = UntangleTheme.typography.title3,
-            color = colors.ink,
+            color = colors.label.strong,
         )
         Spacer(Modifier.height(UntangleTheme.dimens.space3))
 
         SheetOption(
             icon = Icons.Outlined.Edit,
             label = "수정",
-            iconTint = colors.ink,
-            textColor = colors.ink,
+            iconTint = colors.label.strong,
+            textColor = colors.label.strong,
             onClick = { onIntent(TodoContract.Intent.EditTarget) },
         )
         SheetOption(
             icon = Icons.Filled.Archive,
             label = "나중으로",
-            iconTint = colors.ink,
-            textColor = colors.ink,
+            iconTint = colors.label.strong,
+            textColor = colors.label.strong,
             onClick = { onIntent(TodoContract.Intent.ArchiveTarget) },
         )
         SheetOption(
             icon = Icons.Outlined.DeleteOutline,
             label = "삭제",
-            iconTint = colors.danger,
-            textColor = colors.danger,
+            iconTint = colors.priorityHigh.strong,
+            textColor = colors.priorityHigh.strong,
             onClick = { onIntent(TodoContract.Intent.DeleteTarget) },
         )
     }
@@ -289,7 +289,7 @@ internal fun EditTodoSheet(
         Text(
             text = "하위 작업",
             style = typography.subtitle1,
-            color = colors.ink,
+            color = colors.label.strong,
         )
         if (target.subtasks.isNotEmpty()) {
             Spacer(Modifier.height(dimens.space2))
@@ -329,17 +329,17 @@ private fun EditHeaderMenu(
         DropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
-            modifier = Modifier.background(colors.white),
+            modifier = Modifier.background(colors.background.basic),
         ) {
             DropdownMenuItem(
-                text = { Text("나중으로", style = typography.body1, color = colors.ink) },
+                text = { Text("나중으로", style = typography.body1, color = colors.label.strong) },
                 onClick = {
                     menuOpen = false
                     onIntent(TodoContract.Intent.ArchiveFromEdit)
                 },
             )
             DropdownMenuItem(
-                text = { Text("삭제", style = typography.body1, color = colors.danger) },
+                text = { Text("삭제", style = typography.body1, color = colors.priorityHigh.strong) },
                 onClick = {
                     menuOpen = false
                     onIntent(TodoContract.Intent.DeleteFromEdit)
@@ -376,27 +376,27 @@ internal fun AddSubtaskField(
         modifier = modifier
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.pill)
-            .border(UntangleTheme.dimens.hairline, colors.borderStrong, UntangleTheme.shapes.pill)
+            .border(UntangleTheme.dimens.hairline, colors.label.assistive, UntangleTheme.shapes.pill)
             .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space3),
     ) {
         Icon(
             imageVector = Icons.Filled.Add,
             contentDescription = null,
-            tint = colors.inkSoft,
+            tint = colors.label.neutral,
             modifier = Modifier.size(18.dp),
         )
         BasicTextField(
             value = draft,
             onValueChange = { draft = it },
             singleLine = true,
-            textStyle = typography.body3.copy(color = colors.ink),
-            cursorBrush = SolidColor(colors.primary),
+            textStyle = typography.body3.copy(color = colors.label.strong),
+            cursorBrush = SolidColor(colors.primary.normal),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.weight(1f),
             decorationBox = { inner ->
                 if (draft.isEmpty()) {
-                    Text(text = "하위 작업 추가", color = colors.inkSoft, style = typography.body3)
+                    Text(text = "하위 작업 추가", color = colors.label.neutral, style = typography.body3)
                 }
                 inner()
             },
