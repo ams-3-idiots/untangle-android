@@ -13,7 +13,7 @@ import dagger.hilt.components.SingletonComponent
  * Feature Hilt `@Module`s live in the `data/di/` package.
  *
  * `internal` + `@InstallIn(SingletonComponent)`: the binding is available app-wide for constructor
- * injection into `ChatViewModel`, but the types stay inside the feature (vertical slice). `TodoDao`
+ * injection into `ChatViewModel`, but the types stay inside the feature (vertical slice). `TaskDao`
  * itself is provided by core:database's own module.
  */
 @Module

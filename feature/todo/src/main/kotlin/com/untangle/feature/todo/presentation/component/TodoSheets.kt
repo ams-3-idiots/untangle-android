@@ -232,7 +232,7 @@ internal fun EditTodoSheet(
     var minutesDraft by rememberSaveable(target.id) { mutableStateOf(target.estimatedMinutes) }
 
     /**
-     * 즉시 반영: push the whole current draft — partial UPDATE, status/raw/parentId preserved.
+     * 즉시 반영: push the whole current draft — partial UPDATE, status/sourceExcerpt/parentId preserved.
      * A blank title falls back to the last persisted [target.title] so clearing the field mid-edit
      * still lets the sibling fields (memo/importance/estimate) persist instead of the whole update
      * being vetoed and lost on close.

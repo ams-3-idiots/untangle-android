@@ -12,5 +12,5 @@ import javax.inject.Inject
 internal class ArchiveTodoUseCase @Inject constructor(
     private val repository: TodoRepository,
 ) {
-    suspend operator fun invoke(id: Long) = repository.setStatus(id, TaskStatus.ARCHIVED)
+    suspend operator fun invoke(id: String) = repository.setStatus(id, TaskStatus.ARCHIVED)
 }

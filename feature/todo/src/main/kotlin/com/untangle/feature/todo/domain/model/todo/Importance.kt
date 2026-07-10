@@ -5,9 +5,12 @@ package com.untangle.feature.todo.domain.model.todo
  * `Priority` P1~P4). Declaration order is significant: `HIGH` is the most important and `LOW`
  * the least, matching the home screen's high→low sort.
  *
- * The enum **name** is the canonical persistence string (`"HIGH"`/`"MEDIUM"`/`"LOW"`) that
- * `TodoEntity.importance` stores, so the `data/repository/` ACL round-trips with
- * `Importance.valueOf(entity.importance)` / `importance.name`.
+ * Persistence is the **integer code** `1`(HIGH) | `2`(MEDIUM) | `3`(LOW) on
+ * `TaskEntity.importance` (#95 — the old enum-`name` string storage is retired). The
+ * `data/repository/` ACL maps both directions through an **explicit `when`** (never
+ * `.ordinal`/`.name`/`valueOf`), so reordering this enum is a compile-time no-op for storage.
+ * A stored `NULL` (미지정) reads back as [MEDIUM] — no current write path stores NULL; revisit a
+ * nullable domain promotion when AI/서버 paths start producing 미지정.
  *
  * Presentation bridges this domain enum to the design-system
  * [com.untangle.core.designsystem.theme.PriorityLevel] through an **explicit `when`** — not an

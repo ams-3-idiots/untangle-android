@@ -12,5 +12,5 @@ import javax.inject.Inject
 internal class RestoreTodoUseCase @Inject constructor(
     private val repository: TodoRepository,
 ) {
-    suspend operator fun invoke(id: Long) = repository.setStatus(id, TaskStatus.ACTIVE)
+    suspend operator fun invoke(id: String) = repository.setStatus(id, TaskStatus.ACTIVE)
 }

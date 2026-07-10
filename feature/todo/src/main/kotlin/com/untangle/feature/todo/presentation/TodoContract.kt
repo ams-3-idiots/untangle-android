@@ -46,8 +46,8 @@ internal interface TodoContract {
         val isAddSheetOpen: Boolean = false,
         val isOverflowMenuOpen: Boolean = false,
         val optionsTarget: Todo? = null,
-        val expandedIds: Set<Long> = emptySet(),
-        val editTargetId: Long? = null,
+        val expandedIds: Set<String> = emptySet(),
+        val editTargetId: String? = null,
     ) : BaseContract.State {
 
         /** True when there is nothing at all to show (drives the empty-state copy). */
@@ -143,7 +143,7 @@ internal interface TodoContract {
         data object OpenChatFab : Intent
 
         /** Card progress-row chevron tapped — expand/collapse the inline subtask list (§4-B ②). */
-        data class ToggleExpand(val id: Long) : Intent
+        data class ToggleExpand(val id: String) : Intent
 
         /** Subtask check tapped (inline expand or edit sheet) — flips ACTIVE↔DONE (persisted). */
         data class ToggleSubtask(val subtask: Subtask) : Intent
@@ -160,7 +160,7 @@ internal interface TodoContract {
          * regresses a sibling field.
          */
         data class UpdateDetails(
-            val id: Long,
+            val id: String,
             val title: String,
             val memo: String?,
             val importance: Importance,
@@ -218,10 +218,10 @@ internal interface TodoContract {
         data object OverflowMenuClosed : Event
 
         /** A card's inline subtask list expand/collapse flipped (§4-B ②). */
-        data class ExpandToggled(val id: Long) : Event
+        data class ExpandToggled(val id: String) : Event
 
         /** The edit sheet opened for the todo with [id] (§4-B ③). */
-        data class EditOpened(val id: Long) : Event
+        data class EditOpened(val id: String) : Event
 
         /** The edit sheet closed (dismiss / archive / delete acted). */
         data object EditClosed : Event

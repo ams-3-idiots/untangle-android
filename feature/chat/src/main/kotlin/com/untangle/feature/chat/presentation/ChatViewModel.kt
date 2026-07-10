@@ -163,16 +163,16 @@ internal class ChatViewModel @Inject constructor(
      * starts by clearing leftover state from the previous conversation with [ChatContract.Event.FlowReset]
      * (which preserves the ambient `splitCandidates` active-task flow) — this is what prevents a
      * committed card set / stale context from re-appearing on re-entry. A non-null [itemId] means the
-     * user tapped [쪼개기] on a todo (§5 (b)): it is the target todo's id, so resolve its title from
-     * the repository and mount the context card. A null (or unparseable) id is a fresh chat.
+     * user tapped [쪼개기] on a todo (§5 (b)): it IS the target todo's UUID id (#95 — used as-is, no
+     * parsing), so resolve its title from the repository and mount the context card. A null id is a
+     * fresh chat.
      */
     private fun onEnter(itemId: String?) {
         dispatch(ChatContract.Event.FlowReset)
-        val id = itemId?.toLongOrNull()
-        if (id != null) {
+        if (itemId != null) {
             viewModelScope.launch {
-                val title = repository.getSplitTargetTitle(id) ?: "이 할 일"
-                dispatch(ChatContract.Event.ContextEntered(id, title))
+                val title = repository.getSplitTargetTitle(itemId) ?: "이 할 일"
+                dispatch(ChatContract.Event.ContextEntered(itemId, title))
             }
         }
     }

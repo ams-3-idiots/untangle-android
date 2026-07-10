@@ -6,8 +6,10 @@ package com.untangle.feature.todo.domain.model.todo
  *  - [DONE]: shown in the collapsed "완료" section (unchecking restores it, REQ-TD-3),
  *  - [ARCHIVED]: shown in the collapsed "나중에" section (tapping restores it, REQ-ED-3).
  *
- * The enum **name** is the canonical persistence string (`"ACTIVE"`/`"DONE"`/`"ARCHIVED"`) that
- * `TodoEntity.status` stores; the `data/repository/` ACL round-trips with
- * `TaskStatus.valueOf(entity.status)` / `status.name`. Pure Kotlin — no persistence annotations.
+ * Persistence is the **canonical lowercase string** `'active'` | `'done'` | `'archived'` on
+ * `TaskEntity.status` (#95 — the old uppercase enum-`name` storage is retired). The
+ * `data/repository/` ACL maps both directions through an **explicit `when`** (never
+ * `valueOf`/`.name`), so the domain enum names stay Kotlin-conventional uppercase while the
+ * stored strings follow the mobile-agreed DDL. Pure Kotlin — no persistence annotations.
  */
 internal enum class TaskStatus { ACTIVE, DONE, ARCHIVED }

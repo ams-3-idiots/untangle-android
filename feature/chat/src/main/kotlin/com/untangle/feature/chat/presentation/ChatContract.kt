@@ -23,8 +23,9 @@ internal interface ChatContract {
      *
      * @param mode active AI mode (or [ChatMode.None] = the mode-chip picker).
      * @param splitTarget Split (§5) target task title; null = show the target picker.
-     * @param splitTargetId id of the Split target todo (§5) — the `parentId` committed subtasks are
-     *   filed under; null for a fresh (non-context) chat until a candidate is picked.
+     * @param splitTargetId id (UUID string, #95) of the Split target todo (§5) — the `parentId`
+     *   committed subtasks are filed under; null for a fresh (non-context) chat until a candidate
+     *   is picked.
      * @param splitCandidates the real active top-level todos offered as Split targets (§5 (a)),
      *   loaded from the repository on init and kept fresh; empty when there are none.
      * @param fromContext Split entered via `ChatRoute.itemId` (context card mounted, picker
@@ -46,7 +47,7 @@ internal interface ChatContract {
     data class State(
         val mode: ChatMode = ChatMode.None,
         val splitTarget: String? = null,
-        val splitTargetId: Long? = null,
+        val splitTargetId: String? = null,
         val splitCandidates: List<SplitCandidate> = emptyList(),
         val fromContext: Boolean = false,
         val questionResolved: Boolean = false,
@@ -166,7 +167,7 @@ internal interface ChatContract {
         data class ModeSelected(val mode: ChatMode) : Event
 
         /** The sheet was entered with a context id → Split with the target ([id]/[title]) mounted (§5 (b)). */
-        data class ContextEntered(val id: Long, val title: String) : Event
+        data class ContextEntered(val id: String, val title: String) : Event
 
         /** The Split target candidates (active todos) were (re)loaded from the repository (§5 (a)). */
         data class SplitCandidatesLoaded(val candidates: List<SplitCandidate>) : Event
@@ -175,7 +176,7 @@ internal interface ChatContract {
         data class TurnSubmitted(val text: String) : Event
 
         /** A Split target task was chosen from the picker (§5 (a)) — [id] becomes the commit parentId. */
-        data class SplitTargetPicked(val id: Long, val title: String) : Event
+        data class SplitTargetPicked(val id: String, val title: String) : Event
 
         /** The Split clarify question was answered ([answer]) or skipped (null) — §5 skippable. */
         data class QuestionAnswered(val answer: String?) : Event
