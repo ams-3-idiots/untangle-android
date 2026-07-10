@@ -143,7 +143,7 @@ internal interface TodoContract {
         /** Hamburger "보관함" — navigate to the archive page ([com.untangle.core.navigation.ArchiveRoute]). */
         data object OpenArchive : Intent
 
-        /** Hamburger "설정" — not built yet, shows a "준비 중" snackbar. */
+        /** Hamburger "설정" — navigate to the settings page ([com.untangle.core.navigation.SettingsRoute], #91). */
         data object OpenSettings : Intent
 
         /** FAB tapped — open a fresh AI chat overlay (no context). */
@@ -238,7 +238,9 @@ internal interface TodoContract {
         data class Navigate(val key: NavKey) : SideEffect
 
         /**
-         * One-shot user notice (snackbar). Used for the "준비 중" placeholder (설정).
+         * One-shot user notice (snackbar) — routed to the app-owned host via `onShowSnackbar`
+         * (handled by [com.untangle.feature.todo.TodoRoute]). Kept as a general-purpose notice
+         * seam for "준비 중" style placeholders.
          */
         data class ShowMessage(val message: String) : SideEffect
     }

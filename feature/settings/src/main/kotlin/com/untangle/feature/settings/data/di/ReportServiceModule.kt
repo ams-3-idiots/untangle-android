@@ -1,0 +1,24 @@
+package com.untangle.feature.settings.data.di
+
+import com.untangle.feature.settings.data.remote.service.ReportService
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import retrofit2.Retrofit
+import javax.inject.Singleton
+
+/**
+ * Creates this feature's [ReportService] from the shared [Retrofit] that core:network's
+ * NetworkModule provides (api-dto-code-gen §8). The RemoteDataSource is a plain
+ * `@Inject constructor` class, so it needs no provider here.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+internal object ReportServiceModule {
+
+    @Provides
+    @Singleton
+    fun providesReportService(retrofit: Retrofit): ReportService =
+        retrofit.create(ReportService::class.java)
+}

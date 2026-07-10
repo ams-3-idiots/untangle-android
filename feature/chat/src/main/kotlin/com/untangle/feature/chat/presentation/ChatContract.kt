@@ -49,6 +49,12 @@ internal interface ChatContract {
      *   card is read-only (no double-save).
      * @param savedCount how many cards were saved (BrainDump/Split subtask count — post-save copy).
      * @param savedTitle the saved task's title (QuickAdd) or the Split target's title — post-save copy.
+     * @param sessionId chat session id [#91], generated once per sheet open ([Event.SessionStarted]
+     *   from `onEnter`) and preserved across mode switches / flow resets (like [splitCandidates]).
+     *   Sent with a report so the server can correlate it with the session.
+     * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only).
+     * @param reportTargetId the AI message id whose report modal is open (👎 tapped) [#91]; non-null
+     *   renders [com.untangle.core.ui.component.UntangleReportSheet] in `ChatScreen`, null = closed.
      */
     data class State(
         val mode: ChatMode = ChatMode.None,
@@ -70,6 +76,9 @@ internal interface ChatContract {
         val committed: Boolean = false,
         val savedCount: Int = 0,
         val savedTitle: String? = null,
+        val sessionId: String = "",
+        val thumbsUpIds: Set<String> = emptySet(),
+        val reportTargetId: String? = null,
     ) : BaseContract.State {
 
         /** Derived scripted transcript for the current state. */
@@ -165,6 +174,22 @@ internal interface ChatContract {
         /** WhatNow: 다른 제안 — exclude this pick and re-suggest once (§7). */
         data object RequestAnotherPick : Intent
 
+        /** Feedback: 👍 tapped on an AI message ([id]) — toggle the thumbs-up visual state [#91]. */
+        data class ThumbsUp(val id: String) : Intent
+
+        /** Feedback: 👎 tapped on an AI message ([id]) — open the report modal for it [#91]. */
+        data class ReportMessage(val id: String) : Intent
+
+        /**
+         * Report modal 제출 [#91] — [typeIndex] indexes the report reason (aligned with
+         * [com.untangle.feature.chat.domain.model.ReportType] order), [detailText] the optional
+         * free-text (null when blank). Submits to the server and closes the modal.
+         */
+        data class SubmitReport(val typeIndex: Int, val detailText: String?) : Intent
+
+        /** Report modal dismissed without submitting (스와이프/스크림/취소) [#91]. */
+        data object DismissReport : Intent
+
         /** Header reset (처음으로): return to the idle greeting + mode-chip picker. */
         data object Reset : Intent
 
@@ -218,6 +243,18 @@ internal interface ChatContract {
         /** WhatNow asked for "다른 제안" once — the first pick is excluded (§7). */
         data object AnotherPickRequested : Event
 
+        /** A fresh chat session started (sheet opened) — carries the generated session id [#91]. */
+        data class SessionStarted(val id: String) : Event
+
+        /** An AI message's 👍 was toggled (added/removed from [State.thumbsUpIds]) [#91]. */
+        data class ThumbsUpToggled(val id: String) : Event
+
+        /** The report modal was opened for AI message [id] (👎 tapped) [#91]. */
+        data class ReportOpened(val id: String) : Event
+
+        /** The report modal was closed (submitted or dismissed) [#91]. */
+        data object ReportClosed : Event
+
         /** The header reset returned to the idle greeting + mode-chip picker. */
         data object FlowReset : Event
 
@@ -236,14 +273,22 @@ internal interface ChatContract {
 
     /**
      * One-shot effects collected once by [com.untangle.feature.chat.ChatSheet]. Chat is a
-     * navigation leaf — it carries **no** NavKey and never references another feature; its
-     * only outward effect is asking the host to dismiss the sheet. Since the Figma 정본 keeps the
-     * conversation open after 저장 (in-conversation confirmation), 담기 no longer emits a dismiss —
-     * only Close / AcceptPick / the 0-card discard do.
+     * navigation leaf — it carries **no** NavKey and never references another feature. Since the
+     * Figma 정본 keeps the conversation open after 저장 (in-conversation confirmation), 담기 no longer
+     * emits a dismiss (no [CommitDone] — the post-save phase is state-driven [#100]); only
+     * Close / AcceptPick / the 0-card discard emit [Dismiss]. A submitted report surfaces a snackbar
+     * via [ReportDone] **without** dismissing (the modal already closed via state) [#91].
      */
     sealed interface SideEffect : BaseContract.SideEffect {
 
         /** Ask the host (app-owned sheet) to dismiss the Chat overlay. */
         data object Dismiss : SideEffect
+
+        /**
+         * A report finished submitting [#91] — the host shows [message] on the app snackbar
+         * (success or failure). Does **not** dismiss the sheet: the modal already closed via state
+         * ([Event.ReportClosed]); the conversation stays open.
+         */
+        data class ReportDone(val message: String) : SideEffect
     }
 }
