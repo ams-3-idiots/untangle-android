@@ -1,0 +1,182 @@
+package com.untangle.feature.settings.presentation
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Feedback
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.untangle.core.designsystem.component.UntangleCard
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.UntangleReportSheet
+
+/**
+ * Feedback category labels for the report modal. **Index-aligned** with
+ * [com.untangle.feature.settings.domain.model.ReportType] declaration order — the sheet emits the
+ * picked option's index and the ViewModel resolves it back via `ReportType.entries[index]`.
+ */
+private val FEEDBACK_TYPE_OPTIONS = listOf(
+    "유해하거나 불쾌한 콘텐츠",
+    "사실과 다른 정보",
+    "불완전한 응답",
+    "UI 버그",
+    "기타",
+)
+
+private const val REPORT_NOTICE =
+    "제출 시 작성 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다."
+
+/**
+ * Stateless settings screen (#91). Renders purely from [state] and hoists every input through
+ * [onIntent]. A minimal screen: a back header, a single "피드백 보내기" row that opens the shared
+ * [UntangleReportSheet], and an app-version caption pinned to the bottom.
+ */
+@Composable
+internal fun SettingsScreen(
+    state: SettingsContract.State,
+    onIntent: (SettingsContract.Intent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    val typography = UntangleTheme.typography
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background.gray),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
+            SettingsHeader(onBack = { onIntent(SettingsContract.Intent.Back) })
+
+            FeedbackRow(
+                onClick = { onIntent(SettingsContract.Intent.OpenReportSheet) },
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+            )
+
+            Spacer(Modifier.weight(1f))
+
+            Text(
+                text = appVersionCaption(),
+                style = typography.caption1,
+                color = colors.label.neutral,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = dimens.space5),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+    }
+
+    if (state.isReportSheetOpen) {
+        UntangleReportSheet(
+            title = "피드백 보내기",
+            typeOptions = FEEDBACK_TYPE_OPTIONS,
+            notice = REPORT_NOTICE,
+            onSubmit = { typeIndex, detailText ->
+                onIntent(SettingsContract.Intent.SubmitFeedback(typeIndex, detailText))
+            },
+            onDismissRequest = { onIntent(SettingsContract.Intent.CloseReportSheet) },
+        )
+    }
+}
+
+/** Top header: back button + "설정" title. */
+@Composable
+private fun SettingsHeader(onBack: () -> Unit) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = dimens.space2, end = dimens.gutter, top = dimens.space3, bottom = dimens.space3),
+        horizontalArrangement = Arrangement.spacedBy(dimens.space1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        UntangleIconButton(
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            onClick = onBack,
+            contentDescription = "뒤로",
+            style = UntangleIconButtonStyle.Plain,
+        )
+        Text(
+            text = "설정",
+            style = UntangleTheme.typography.title2,
+            color = colors.label.strong,
+        )
+    }
+}
+
+/** The single "피드백 보내기" list row (opens the report modal). */
+@Composable
+private fun FeedbackRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+
+    UntangleCard(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Outlined.Feedback,
+                contentDescription = null,
+                tint = colors.label.neutral,
+                modifier = Modifier.size(dimens.avatar),
+            )
+            Spacer(Modifier.width(dimens.space3))
+            Text(
+                text = "피드백 보내기",
+                style = UntangleTheme.typography.body1,
+                color = colors.label.strong,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.label.alternative,
+            )
+        }
+    }
+}
+
+/** "버전 x.y" caption resolved from the platform's [android.content.pm.PackageManager]. */
+@Composable
+private fun appVersionCaption(): String {
+    val context = LocalContext.current
+    val versionName = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty()
+    }
+    return if (versionName.isBlank()) "" else "버전 $versionName"
+}

@@ -60,6 +60,9 @@ fun ChatSheet(
                     onShowMessage(effect.message)
                     onDismiss()
                 }
+                // Report result (#91): snackbar only — the modal already closed via state and the
+                // conversation stays open (unlike 담기, no dismiss).
+                is ChatContract.SideEffect.ReportDone -> onShowMessage(effect.message)
                 ChatContract.SideEffect.Dismiss -> onDismiss()
             }
         }

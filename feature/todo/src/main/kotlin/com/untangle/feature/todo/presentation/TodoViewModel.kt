@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.navigation.ChatRoute
+import com.untangle.core.navigation.SettingsRoute
 import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ArchiveTodoUseCase
@@ -117,8 +118,11 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.OpenSettings -> {
+                // Close the overflow menu, then navigate to the settings back-stack destination
+                // (#91). Carries the neutral core:navigation [SettingsRoute] NavKey — the app router
+                // pushes it on top of home (feature:todo never references feature:settings).
                 dispatch(TodoContract.Event.OverflowMenuClosed)
-                setSideEffect(TodoContract.SideEffect.ShowMessage("설정은 준비 중이에요"))
+                setSideEffect(TodoContract.SideEffect.Navigate(SettingsRoute))
             }
 
             TodoContract.Intent.OpenChatFab ->

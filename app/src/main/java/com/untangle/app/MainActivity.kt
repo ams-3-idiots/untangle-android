@@ -39,6 +39,7 @@ import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import com.untangle.feature.chat.ChatSheet
+import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -171,6 +172,13 @@ private fun UntangleApp() {
                 entryProvider = entryProvider {
                     todoEntry(
                         onNavigate = navigator::navigate,
+                        onShowSnackbar = onShowSnackbar,
+                    )
+                    // Settings: an ordinary back-stack destination pushed on top of home (#91).
+                    // Navigator.navigate handles the generic push; back pops via NavDisplay /
+                    // navigator.goBack.
+                    settingsEntry(
+                        onBack = navigator::goBack,
                         onShowSnackbar = onShowSnackbar,
                     )
                 },

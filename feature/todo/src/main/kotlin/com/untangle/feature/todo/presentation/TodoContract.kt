@@ -136,7 +136,7 @@ internal interface TodoContract {
         /** Overflow "우선순위 자동 분류" — not built yet, shows a "준비 중" snackbar. */
         data object AutoClassify : Intent
 
-        /** Overflow "설정" — not built yet, shows a "준비 중" snackbar. */
+        /** Overflow "설정" — navigates to the settings screen (SettingsRoute, #91). */
         data object OpenSettings : Intent
 
         /** FAB tapped — open a fresh AI chat overlay (no context). */

@@ -1,5 +1,7 @@
 plugins {
     id("untangle.android.feature")
+    // Report request DTOs are @Serializable — the feature owns its own Retrofit service (#91).
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -18,5 +20,13 @@ dependencies {
     // to read the Split target/candidates; the Entity<->domain mapping (ACL) ends in data/repository/
     // so TodoEntity never leaks past it. [#84]
     implementation(projects.core.database)
-    // core:network (AI/remote) stays undeclared — data/remote/ is still deferred (no AI backend).
+
+    // core:network (AI-response reporting, #91): chat now owns its first data/remote/ layer — a
+    // feature-owned Retrofit ReportService (@POST ...: Response<Unit>) built from the shared
+    // Retrofit core:network injects, unwrapped via checkResponse. The AI *conversation* transcript
+    // is still a mock script; only reporting talks to the server. retrofit-core and
+    // kotlinx-serialization-json are declared directly (not transitive from core:network).
+    implementation(projects.core.network)
+    implementation(libs.retrofit.core)
+    implementation(libs.kotlinx.serialization.json)
 }
