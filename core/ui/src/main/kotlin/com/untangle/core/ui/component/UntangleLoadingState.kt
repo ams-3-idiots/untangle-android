@@ -10,15 +10,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.untangle.core.designsystem.component.UntangleSpinner
+import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Centred indeterminate loading state — an [UntangleSpinner] with an optional [message]
- * caption below it [#77]. Sizing / centring comes from the caller's [modifier] (pass
- * `Modifier.fillMaxSize()` to centre in the available space).
+ * Centred indeterminate loading state — the design's three-dot hopping loader
+ * ([UntangleLoadingDots] / Figma Etc/Loading, #98) with an optional [message] caption
+ * below it [#77]. The dots are the brand's "still thinking" motion (used inline for AI
+ * waits too), so the full-screen loading state reuses them for one consistent language.
+ * Sizing / centring comes from the caller's [modifier] (pass `Modifier.fillMaxSize()` to
+ * centre in the available space).
  *
- * @param message optional caption shown under the spinner (`body3` / `label.neutral`).
+ * @param message optional caption shown under the dots (`body3` / `label.neutral`).
  */
 @Composable
 fun UntangleLoadingState(
@@ -30,7 +33,7 @@ fun UntangleLoadingState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        UntangleSpinner()
+        UntangleLoadingDots()
         message?.let {
             Spacer(Modifier.height(UntangleTheme.dimens.space4))
             Text(

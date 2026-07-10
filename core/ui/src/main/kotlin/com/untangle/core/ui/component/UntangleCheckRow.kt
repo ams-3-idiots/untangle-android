@@ -18,20 +18,20 @@ import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * The shared "toggle + title" row: a leading [UntangleCheckbox] (28dp circle), a weighted
- * title, and an optional [trailing] slot. Fully stateless — [checked]/[onToggle] and all
- * text styling are hoisted, so 2+ features (the Today list rows and the task-detail title)
- * render one consistent check row.
+ * The shared "toggle + title" row: a leading round [UntangleCheckbox] (Figma Btn/Checkbox_r
+ * `110:658` — `dimens.checkCircle` 28dp), a weighted title, and an optional [trailing] slot.
+ * Fully stateless — [checked]/[onToggle] and all text styling are hoisted, so 2+ features
+ * (the Today list rows and the task-detail title) render one consistent check row.
  *
  * Deliberately domain-free: it takes a plain [text] + [textStyle] and knows nothing about
  * "done" semantics. Consumers express the completed look themselves by passing a styled
  * [textStyle] (e.g. `subtitle2.copy(color = colors.label.neutral,
  * textDecoration = TextDecoration.LineThrough)`) — no `Todo`/`Priority` types cross this
- * boundary. When [textStyle] carries no colour it defaults to `ink`.
+ * boundary. When [textStyle] carries no colour it defaults to `label.strong`.
  *
- * The mockups also show a right-aligned check and a square check inside larger cards; those
- * are card-specific composites (todo home card, chat 담기 card) and stay in their features
- * — this primitive covers only the leading-circle-check row [TEA-326].
+ * Scope: this primitive is the leading-**circle**-check row only. The square check
+ * (Btn/Checkbox_b — AI 쪼개기 확정) and the right-aligned card checks live in feature
+ * composites (todo home card, chat 담기 card) — they are not this row [TEA-326 · #98].
  *
  * @param text the title shown next to the checkbox.
  * @param checked whether the checkbox is currently on.
@@ -96,6 +96,26 @@ private fun UntangleCheckRowDonePreview() {
                 color = UntangleTheme.colors.label.neutral,
                 textDecoration = TextDecoration.LineThrough,
             ),
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun UntangleCheckRowTrailingPreview() {
+    UntangleTheme {
+        UntangleCheckRow(
+            text = "PPT 초안 작성",
+            checked = false,
+            onToggle = {},
+            trailing = {
+                Text(
+                    text = "25분",
+                    style = UntangleTheme.typography.caption1,
+                    color = UntangleTheme.colors.label.neutral,
+                )
+            },
             modifier = Modifier.padding(16.dp),
         )
     }
