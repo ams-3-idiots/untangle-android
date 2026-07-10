@@ -18,7 +18,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * caption below it [#77]. Sizing / centring comes from the caller's [modifier] (pass
  * `Modifier.fillMaxSize()` to centre in the available space).
  *
- * @param message optional caption shown under the spinner (`body3` / `inkSoft`).
+ * @param message optional caption shown under the spinner (`body3` / `label.neutral`).
  */
 @Composable
 fun UntangleLoadingState(
@@ -36,7 +36,7 @@ fun UntangleLoadingState(
             Text(
                 text = it,
                 style = UntangleTheme.typography.body3,
-                color = UntangleTheme.colors.inkSoft,
+                color = UntangleTheme.colors.label.neutral,
             )
         }
     }

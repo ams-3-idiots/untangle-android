@@ -25,7 +25,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  *
  * Deliberately domain-free: it takes a plain [text] + [textStyle] and knows nothing about
  * "done" semantics. Consumers express the completed look themselves by passing a styled
- * [textStyle] (e.g. `subtitle2.copy(color = colors.doneText,
+ * [textStyle] (e.g. `subtitle2.copy(color = colors.label.neutral,
  * textDecoration = TextDecoration.LineThrough)`) — no `Todo`/`Priority` types cross this
  * boundary. When [textStyle] carries no colour it defaults to `ink`.
  *
@@ -51,7 +51,7 @@ fun UntangleCheckRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val colors = UntangleTheme.colors
-    val resolvedStyle = if (textStyle.color.isUnspecified) textStyle.copy(color = colors.ink) else textStyle
+    val resolvedStyle = if (textStyle.color.isUnspecified) textStyle.copy(color = colors.label.strong) else textStyle
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -93,7 +93,7 @@ private fun UntangleCheckRowDonePreview() {
             checked = true,
             onToggle = {},
             textStyle = UntangleTheme.typography.subtitle2.copy(
-                color = UntangleTheme.colors.doneText,
+                color = UntangleTheme.colors.label.neutral,
                 textDecoration = TextDecoration.LineThrough,
             ),
             modifier = Modifier.padding(16.dp),

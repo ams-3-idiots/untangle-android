@@ -23,11 +23,11 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  *
  * @param icon the illustrative glyph shown inside the [iconBackground] circle.
  * @param title the primary line (`title2` / `ink`).
- * @param description the supporting line (`body3` / `inkSoft`).
+ * @param description the supporting line (`body3` / `label.neutral`).
  * @param onRetry invoked when the retry button is tapped.
  * @param retryLabel the retry button label; defaults to "다시 시도".
  * @param iconTint the glyph colour; defaults to `danger`.
- * @param iconBackground the circle tint; defaults to `paperSunk`.
+ * @param iconBackground the circle tint; defaults to `background.darkgray`.
  * @param action optional extra content rendered below the retry button.
  */
 @Composable
@@ -38,8 +38,8 @@ fun UntangleErrorState(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     retryLabel: String = "다시 시도",
-    iconTint: Color = UntangleTheme.colors.danger,
-    iconBackground: Color = UntangleTheme.colors.paperSunk,
+    iconTint: Color = UntangleTheme.colors.priorityHigh.strong,
+    iconBackground: Color = UntangleTheme.colors.background.darkgray,
     action: (@Composable () -> Unit)? = null,
 ) {
     StatusColumn(

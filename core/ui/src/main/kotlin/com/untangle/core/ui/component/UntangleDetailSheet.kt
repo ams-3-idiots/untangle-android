@@ -37,7 +37,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * 1. **Header Row**(SpaceBetween): 좌측 X `UntangleIconButton`(Close, Neutral) → [onDismissRequest],
  *    우측 [headerMenu] (null이면 미배치 — X만 좌측에 남음).
  * 2. **Check + inline title Row**: [checked]/[onToggleChecked]가 둘 다 non-null이면 importance-tint
- *    `UntangleCheckbox`(색 = `colors.priority(priority).leftBorder`) 표시(둘 중 하나라도 null이면 생략 —
+ *    `UntangleCheckbox`(색 = `colors.priority(priority).strong`) 표시(둘 중 하나라도 null이면 생략 —
  *    chat 드래프트 등 체크 개념이 없는 소비자), 그 옆 `BasicTextField`(title1, weight(1f), 빈값
  *    placeholder = [titlePlaceholder]).
  * 3. **inline 메모**: `UntangleTextField`(multiline, shape = shapes.lg).
@@ -122,18 +122,18 @@ fun UntangleDetailSheet(
                     UntangleCheckbox(
                         checked = checked,
                         onToggle = onToggleChecked,
-                        color = colors.priority(priority).leftBorder,
+                        color = colors.priority(priority).strong,
                     )
                 }
                 BasicTextField(
                     value = title,
                     onValueChange = onTitleChange,
-                    textStyle = typography.title1.copy(color = colors.ink),
-                    cursorBrush = SolidColor(colors.primary),
+                    textStyle = typography.title1.copy(color = colors.label.strong),
+                    cursorBrush = SolidColor(colors.primary.normal),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
                         if (title.isEmpty()) {
-                            Text(text = titlePlaceholder, color = colors.inkSoft, style = typography.title1)
+                            Text(text = titlePlaceholder, color = colors.label.neutral, style = typography.title1)
                         }
                         inner()
                     },

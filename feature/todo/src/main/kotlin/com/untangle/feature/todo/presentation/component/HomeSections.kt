@@ -56,13 +56,13 @@ internal fun HomeHeader(
         Text(
             text = "할 일",
             style = UntangleTheme.typography.display1,
-            color = colors.ink,
+            color = colors.label.strong,
         )
 
         Row(
             modifier = Modifier
                 .clip(UntangleTheme.shapes.pill)
-                .background(colors.paperSunk)
+                .background(colors.background.darkgray)
                 .border(dimens.hairline, colors.border, UntangleTheme.shapes.pill)
                 .padding(dimens.space1),
             horizontalArrangement = Arrangement.spacedBy(dimens.space1),
@@ -97,14 +97,14 @@ internal fun OverflowMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = { onIntent(TodoContract.Intent.CloseOverflowMenu) },
-        modifier = Modifier.background(colors.white),
+        modifier = Modifier.background(colors.background.basic),
     ) {
         DropdownMenuItem(
-            text = { Text("우선순위 자동 분류", style = UntangleTheme.typography.body1, color = colors.ink) },
+            text = { Text("우선순위 자동 분류", style = UntangleTheme.typography.body1, color = colors.label.strong) },
             onClick = { onIntent(TodoContract.Intent.AutoClassify) },
         )
         DropdownMenuItem(
-            text = { Text("설정", style = UntangleTheme.typography.body1, color = colors.ink) },
+            text = { Text("설정", style = UntangleTheme.typography.body1, color = colors.label.strong) },
             onClick = { onIntent(TodoContract.Intent.OpenSettings) },
         )
     }
@@ -202,7 +202,7 @@ internal fun LazyListScope.homeSections(
 /**
  * Section header row: a leading collapse chevron, the label + count, and an optional [trailing]
  * slot (the active section's small +). Tapping anywhere on the row toggles collapse. Muted
- * (inkSoft) to keep the sections calm.
+ * (label.neutral) to keep the sections calm.
  */
 @Composable
 internal fun SectionHeader(
@@ -225,18 +225,18 @@ internal fun SectionHeader(
         Icon(
             imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
             contentDescription = if (expanded) "접기" else "펼치기",
-            tint = colors.inkSoft,
+            tint = colors.label.neutral,
             modifier = Modifier.size(20.dp),
         )
         Text(
             text = label,
             style = UntangleTheme.typography.subtitle2,
-            color = colors.inkSoft,
+            color = colors.label.neutral,
         )
         Text(
             text = "($count)",
             style = UntangleTheme.typography.subtitle2,
-            color = colors.inkSoft,
+            color = colors.label.neutral,
         )
         if (trailing != null) {
             Spacer(Modifier.weight(1f))

@@ -22,15 +22,15 @@ import com.untangle.core.designsystem.theme.defaultBadgeLabel
  * vertical 4. Not clickable — purely a status/category marker. Importance badges
  * (중요도 3단계 높음/중간/낮음, TEA-295) are a call-site mapping:
  * `UntangleBadge(text = level.defaultBadgeLabel(),
- * backgroundColor = colors.priority(level).badgeBackground,
- * contentColor = colors.priority(level).badgeForeground)`.
+ * backgroundColor = colors.priority(level).light,
+ * contentColor = colors.priority(level).strong)`.
  */
 @Composable
 fun UntangleBadge(
     text: String,
     modifier: Modifier = Modifier,
-    backgroundColor: Color = UntangleTheme.colors.primaryTint,
-    contentColor: Color = UntangleTheme.colors.primaryDeep,
+    backgroundColor: Color = UntangleTheme.colors.primary.lighter,
+    contentColor: Color = UntangleTheme.colors.primary.dark,
     textStyle: TextStyle = UntangleTheme.typography.caption1,
 ) {
     Text(
@@ -56,8 +56,8 @@ private fun UntangleBadgePreview() {
             PriorityLevel.entries.forEach { level ->
                 UntangleBadge(
                     text = level.defaultBadgeLabel(),
-                    backgroundColor = UntangleTheme.colors.priority(level).badgeBackground,
-                    contentColor = UntangleTheme.colors.priority(level).badgeForeground,
+                    backgroundColor = UntangleTheme.colors.priority(level).light,
+                    contentColor = UntangleTheme.colors.priority(level).strong,
                 )
             }
         }

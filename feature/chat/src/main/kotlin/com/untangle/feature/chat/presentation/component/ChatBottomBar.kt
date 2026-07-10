@@ -75,7 +75,7 @@ internal fun IdleGreetingPanel(onIntent: (ChatContract.Intent) -> Unit) {
         Text(
             text = "일정을 관리해볼까요?",
             style = UntangleTheme.typography.title1,
-            color = UntangleTheme.colors.ink,
+            color = UntangleTheme.colors.label.strong,
         )
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
@@ -131,7 +131,7 @@ internal fun SplitTargetPanel(
             Text(
                 text = "쪼갤 활성 할 일이 없어요. 먼저 할 일을 추가해 주세요.",
                 style = UntangleTheme.typography.caption1,
-                color = UntangleTheme.colors.inkSoft,
+                color = UntangleTheme.colors.label.neutral,
             )
         } else {
             state.splitCandidates.forEach { candidate ->
@@ -207,7 +207,7 @@ internal fun ChatInputStrip(
         placeholder = placeholderFor(state),
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.white)
+            .background(colors.background.basic)
             .drawBehind {
                 drawLine(
                     color = colors.border,

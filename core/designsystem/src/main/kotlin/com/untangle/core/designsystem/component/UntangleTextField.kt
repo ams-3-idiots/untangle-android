@@ -24,7 +24,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 /**
  * The generic pill text field (TEA-293 atom restructure — generalises the field part
  * of the old `UntangleInputBar`). [BasicTextField] on a tinted pill surface:
- * `inkSoft` placeholder, `primary` cursor, `ink` text (unless [textStyle] carries its
+ * `label.neutral` placeholder, `primary.normal` cursor, `label.strong` text (unless [textStyle] carries its
  * own colour), horizontal padding 20 / vertical 12.
  *
  * Fully hoisted — this atom owns NO draft state; [value]/[onValueChange] belong to
@@ -38,14 +38,14 @@ fun UntangleTextField(
     placeholder: String = "",
     textStyle: TextStyle = UntangleTheme.typography.body2,
     shape: Shape = UntangleTheme.shapes.pill,
-    backgroundColor: Color = UntangleTheme.colors.paperSunk,
+    backgroundColor: Color = UntangleTheme.colors.background.darkgray,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = true,
     enabled: Boolean = true,
 ) {
     val colors = UntangleTheme.colors
-    val resolvedStyle = if (textStyle.color.isUnspecified) textStyle.copy(color = colors.ink) else textStyle
+    val resolvedStyle = if (textStyle.color.isUnspecified) textStyle.copy(color = colors.label.strong) else textStyle
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
@@ -59,7 +59,7 @@ fun UntangleTextField(
             enabled = enabled,
             singleLine = singleLine,
             textStyle = resolvedStyle,
-            cursorBrush = SolidColor(colors.primary),
+            cursorBrush = SolidColor(colors.primary.normal),
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
             modifier = Modifier.fillMaxWidth(),
@@ -67,7 +67,7 @@ fun UntangleTextField(
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
-                        color = colors.inkSoft,
+                        color = colors.label.neutral,
                         style = textStyle,
                     )
                 }

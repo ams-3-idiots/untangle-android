@@ -88,13 +88,13 @@ internal fun TodoCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(dimens.space3),
         ) {
-            // §4-C ①: title + optional ultra-compact captions ("5분" + memo, caption2·inkSoft),
+            // §4-C ①: title + optional ultra-compact captions ("5분" + memo, caption2·label.neutral),
             // ACTIVE only (완료/보관함 stay minimal). No leading icon circle.
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = todo.title,
                     style = typography.subtitle1,
-                    color = if (done || archived) colors.doneText else colors.ink,
+                    color = if (done || archived) colors.label.neutral else colors.label.strong,
                     textDecoration = if (done) TextDecoration.LineThrough else null,
                 )
                 if (!done && !archived) {
@@ -102,7 +102,7 @@ internal fun TodoCard(
                         Text(
                             text = "${minutes}분",
                             style = typography.caption2,
-                            color = colors.inkSoft,
+                            color = colors.label.neutral,
                         )
                     }
                     // §92: memo surfaced as a muted secondary line (2-line clamp).
@@ -110,7 +110,7 @@ internal fun TodoCard(
                         Text(
                             text = memo,
                             style = typography.caption2,
-                            color = colors.inkSoft,
+                            color = colors.label.neutral,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -121,7 +121,7 @@ internal fun TodoCard(
                 archived = archived,
                 done = done,
                 onToggle = onToggle,
-                checkColor = colors.priority(level).leftBorder,
+                checkColor = colors.priority(level).strong,
             )
         }
 
@@ -140,7 +140,7 @@ internal fun TodoCard(
                         Text(
                             text = "↳ 다음: $next",
                             style = typography.caption1,
-                            color = colors.inkSoft,
+                            color = colors.label.neutral,
                         )
                     }
                 }
@@ -170,7 +170,7 @@ private fun TodoCardTrailing(
         archived -> Icon(
             imageVector = Icons.Filled.Unarchive,
             contentDescription = "복원",
-            tint = colors.inkSoft,
+            tint = colors.label.neutral,
             modifier = Modifier.size(CardCheckSize),
         )
 
@@ -220,12 +220,12 @@ private fun TodoProgressRow(
         Text(
             text = "${progress.done}/${progress.total}",
             style = typography.caption1,
-            color = colors.inkSoft,
+            color = colors.label.neutral,
         )
         Icon(
             imageVector = Icons.Filled.ExpandMore,
             contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
-            tint = colors.inkSoft,
+            tint = colors.label.neutral,
             modifier = Modifier
                 .size(ChevronSize)
                 .rotate(chevronRotation),
@@ -275,7 +275,7 @@ internal fun SubtaskRow(
         checked = subtask.isDone,
         onToggle = onToggle,
         textStyle = if (subtask.isDone) {
-            typography.body4.copy(color = colors.doneText, textDecoration = TextDecoration.LineThrough)
+            typography.body4.copy(color = colors.label.neutral, textDecoration = TextDecoration.LineThrough)
         } else {
             typography.body4
         },

@@ -24,7 +24,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 @Composable
 fun UntangleSpinner(
     modifier: Modifier = Modifier,
-    color: Color = UntangleTheme.colors.primary,
+    color: Color = UntangleTheme.colors.primary.normal,
     size: Dp = 32.dp,
     strokeWidth: Dp = 3.dp,
 ) {
