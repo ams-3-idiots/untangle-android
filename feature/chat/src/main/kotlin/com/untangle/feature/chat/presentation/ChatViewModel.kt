@@ -1,13 +1,17 @@
 package com.untangle.feature.chat.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.feature.chat.domain.model.CommittedTask
+import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.repository.ChatRepository
+import com.untangle.feature.chat.domain.repository.ReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 /**
@@ -32,6 +36,8 @@ import javax.inject.Inject
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
     private val repository: ChatRepository,
+    private val reportRepository: ReportRepository,
+    private val analyticsHelper: AnalyticsHelper,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
     ChatContract.State(),
 ) {
@@ -88,6 +94,16 @@ internal class ChatViewModel @Inject constructor(
             ChatContract.Intent.RequestAnotherPick ->
                 dispatch(ChatContract.Event.AnotherPickRequested)
 
+            is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.id)
+
+            is ChatContract.Intent.ReportMessage ->
+                dispatch(ChatContract.Event.ReportOpened(intent.id))
+
+            is ChatContract.Intent.SubmitReport -> onSubmitReport(intent.typeIndex, intent.detailText)
+
+            ChatContract.Intent.DismissReport ->
+                dispatch(ChatContract.Event.ReportClosed)
+
             ChatContract.Intent.Reset ->
                 dispatch(ChatContract.Event.FlowReset)
 
@@ -102,9 +118,14 @@ internal class ChatViewModel @Inject constructor(
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
             // A mode chip (or reset to None) restarts that mode's flow — but the loaded Split
-            // candidates are session data, not flow state, so they are preserved across the reset.
+            // candidates and the session id are session data, not flow state, so they are preserved
+            // across the reset (thumbs-up / report state resets with the flow, by default).
             is ChatContract.Event.ModeSelected ->
-                ChatContract.State(mode = event.mode, splitCandidates = state.splitCandidates)
+                ChatContract.State(
+                    mode = event.mode,
+                    splitCandidates = state.splitCandidates,
+                    sessionId = state.sessionId,
+                )
 
             is ChatContract.Event.ContextEntered ->
                 ChatContract.State(
@@ -113,6 +134,7 @@ internal class ChatViewModel @Inject constructor(
                     splitTargetId = event.id,
                     fromContext = true,
                     splitCandidates = state.splitCandidates,
+                    sessionId = state.sessionId,
                 )
 
             is ChatContract.Event.SplitCandidatesLoaded ->
@@ -125,6 +147,7 @@ internal class ChatViewModel @Inject constructor(
                         mode = ChatMode.BrainDump,
                         userText = event.text,
                         splitCandidates = state.splitCandidates,
+                        sessionId = state.sessionId,
                     )
                 } else {
                     state.copy(userText = event.text)
@@ -150,7 +173,17 @@ internal class ChatViewModel @Inject constructor(
 
             ChatContract.Event.AnotherPickRequested -> state.copy(cvRejectedFirst = true)
 
-            ChatContract.Event.FlowReset -> ChatContract.State(splitCandidates = state.splitCandidates)
+            is ChatContract.Event.SessionStarted -> state.copy(sessionId = event.id)
+
+            is ChatContract.Event.ThumbsUpToggled ->
+                state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
+
+            is ChatContract.Event.ReportOpened -> state.copy(reportTargetId = event.id)
+
+            ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null)
+
+            ChatContract.Event.FlowReset ->
+                ChatContract.State(splitCandidates = state.splitCandidates, sessionId = state.sessionId)
 
             ChatContract.Event.ThinkingStarted -> state.copy(thinking = true, resultVisible = false)
 
@@ -169,11 +202,47 @@ internal class ChatViewModel @Inject constructor(
      */
     private fun onEnter(itemId: String?) {
         dispatch(ChatContract.Event.FlowReset)
+        // A fresh session id per sheet open [#91] — generated after the reset (which preserves the
+        // old id) so it overwrites it, and before any ContextEntered (which preserves the new id).
+        dispatch(ChatContract.Event.SessionStarted(UUID.randomUUID().toString()))
         if (itemId != null) {
             viewModelScope.launch {
                 val title = repository.getSplitTargetTitle(itemId) ?: "이 할 일"
                 dispatch(ChatContract.Event.ContextEntered(itemId, title))
             }
+        }
+    }
+
+    /**
+     * 👍 tapped on an AI message [#91]: toggle its visual thumbs-up state and, **only when turning
+     * on** (not when un-toggling), log a single analytics event. `core:analytics` is injected by the
+     * feature convention plugin, so the [AnalyticsHelper] seam is reachable without extra wiring.
+     */
+    private fun onThumbsUp(id: String) {
+        val turningOn = id !in currentState.thumbsUpIds
+        dispatch(ChatContract.Event.ThumbsUpToggled(id))
+        if (turningOn) analyticsHelper.logEvent(EVENT_THUMBS_UP)
+    }
+
+    /**
+     * Report modal 제출 [#91] — fire-and-forget POST to the server (no retry queue). The transcript
+     * is serialized at submit time with the reported line flagged ([serializeTranscript]); the modal
+     * closes immediately ([ChatContract.Event.ReportClosed], optimistic) and the write's success or
+     * failure surfaces as a single snackbar via [ChatContract.SideEffect.ReportDone] — the sheet
+     * itself stays open. All three failure families collapse to the one failure message
+     * ([ReportRepository.submit] returns a Boolean).
+     */
+    private fun onSubmitReport(typeIndex: Int, detailText: String?) {
+        val s = currentState
+        val targetId = s.reportTargetId ?: return
+        val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
+        val conversationText = serializeTranscript(s.messages, targetId)
+        val sessionId = s.sessionId
+        dispatch(ChatContract.Event.ReportClosed)
+        viewModelScope.launch {
+            val ok = reportRepository.submit(sessionId, conversationText, reportType, detailText)
+            val message = if (ok) REPORT_SUCCESS_MESSAGE else REPORT_FAILURE_MESSAGE
+            setSideEffect(ChatContract.SideEffect.ReportDone(message))
         }
     }
 
@@ -264,5 +333,11 @@ internal class ChatViewModel @Inject constructor(
     private companion object {
         /** Mock "AI is thinking" dwell before the result appears. */
         const val THINKING_MILLIS = 1100L
+
+        /** Analytics event for a 👍 on an AI message [#91] (≤40 chars, alnum+underscore, letter-first). */
+        const val EVENT_THUMBS_UP = "chat_ai_thumbs_up"
+
+        const val REPORT_SUCCESS_MESSAGE = "신고가 접수됐어요. 소중한 의견 감사합니다"
+        const val REPORT_FAILURE_MESSAGE = "전송에 실패했어요. 잠시 후 다시 시도해주세요"
     }
 }

@@ -27,8 +27,13 @@ internal enum class ChatMode { None, BrainDump, Split, QuickAdd, WhatNow }
  */
 internal sealed interface ChatMessage {
 
-    /** AI co-planner bubble (left-aligned, `background.darkgray` grey). */
-    data class Ai(val text: String) : ChatMessage
+    /**
+     * AI co-planner bubble (left-aligned, `background.darkgray` grey). Carries a **deterministic**
+     * [id] (mode + step, e.g. `"bd_result"`) so the 👍/👎 feedback actions [#91] have a stable key
+     * even though the transcript is a derived list [chatScript] recomputed on every render — the
+     * thumbs-up toggle set and the report target key off this [id] (never an index or random value).
+     */
+    data class Ai(val id: String, val text: String) : ChatMessage
 
     /** User bubble (right-aligned, `primary.lighter` lavender). */
     data class User(val text: String) : ChatMessage
@@ -158,16 +163,16 @@ internal fun chatScript(state: ChatContract.State): List<ChatMessage> = buildLis
         ChatMode.None -> Unit
 
         ChatMode.BrainDump -> {
-            add(ChatMessage.Ai("머릿속에 있는 생각을 편하게 쏟아내 보세요. 제가 할 일로 정리해 드릴게요."))
+            add(ChatMessage.Ai("bd_intro", "머릿속에 있는 생각을 편하게 쏟아내 보세요. 제가 할 일로 정리해 드릴게요."))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) {
-                add(ChatMessage.Ai("말씀하신 내용을 정리하고 있어요… 흩어진 생각들을 할 일 카드로 만들고 있으니 잠시만 기다려 주세요."))
+                add(ChatMessage.Ai("bd_thinking", "말씀하신 내용을 정리하고 있어요… 흩어진 생각들을 할 일 카드로 만들고 있으니 잠시만 기다려 주세요."))
                 add(ChatMessage.Typing)
             }
             if (state.resultVisible) {
                 val count = suggestionCards(state.mode, state.userText).size
                 add(ChatMessage.ProcessingBadge)
-                add(ChatMessage.Ai("말씀하신 내용을 ${count}개의 할 일 카드로 정리했어요. 확인 후 담아주세요."))
+                add(ChatMessage.Ai("bd_result", "말씀하신 내용을 ${count}개의 할 일 카드로 정리했어요. 확인 후 담아주세요."))
                 add(ChatMessage.Confirmation)
             }
         }
@@ -175,24 +180,24 @@ internal fun chatScript(state: ChatContract.State): List<ChatMessage> = buildLis
         ChatMode.Split -> {
             if (state.splitTarget == null) {
                 // Target rows render in the pinned bottom panel (§5 (a)).
-                add(ChatMessage.Ai("어떤 할 일을 잘게 쪼개 볼까요? 아래에서 골라주세요."))
+                add(ChatMessage.Ai("sp_target_prompt", "어떤 할 일을 잘게 쪼개 볼까요? 아래에서 골라주세요."))
             } else {
                 if (!state.fromContext) {
                     add(ChatMessage.User("‘${state.splitTarget}’를 더 작은 단계로 나눠줘요."))
                 }
                 if (!state.questionResolved) {
                     // Answer rows + 건너뛰기 render in the pinned bottom panel (§5).
-                    add(ChatMessage.Ai("좋아요. 시작 전에 하나만요 — 지금 가장 막히는 부분이 있나요? 건너뛰어도 괜찮아요."))
+                    add(ChatMessage.Ai("sp_question", "좋아요. 시작 전에 하나만요 — 지금 가장 막히는 부분이 있나요? 건너뛰어도 괜찮아요."))
                 } else {
                     state.splitAnswer?.let { add(ChatMessage.User(it)) }
                     if (state.thinking) {
-                        add(ChatMessage.Ai("‘${state.splitTarget}’를 작은 단계로 쪼개고 있어요…"))
+                        add(ChatMessage.Ai("sp_thinking", "‘${state.splitTarget}’를 작은 단계로 쪼개고 있어요…"))
                         add(ChatMessage.Typing)
                     }
                     if (state.resultVisible) {
                         val count = suggestionCards(state.mode, state.userText).size
                         add(ChatMessage.ProcessingBadge)
-                        add(ChatMessage.Ai("‘${state.splitTarget}’를 ${count}단계로 나눴어요. 순서대로 하나씩 해봐요."))
+                        add(ChatMessage.Ai("sp_result", "‘${state.splitTarget}’를 ${count}단계로 나눴어요. 순서대로 하나씩 해봐요."))
                         add(ChatMessage.Confirmation)
                     }
                 }
@@ -200,31 +205,51 @@ internal fun chatScript(state: ChatContract.State): List<ChatMessage> = buildLis
         }
 
         ChatMode.QuickAdd -> {
-            add(ChatMessage.Ai("한 문장으로 말해주세요. 제가 할 일로 만들어 드릴게요."))
+            add(ChatMessage.Ai("ad_intro", "한 문장으로 말해주세요. 제가 할 일로 만들어 드릴게요."))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) {
-                add(ChatMessage.Ai("정리하고 있어요…"))
+                add(ChatMessage.Ai("ad_thinking", "정리하고 있어요…"))
                 add(ChatMessage.Typing)
             }
             if (state.resultVisible) {
                 add(ChatMessage.ProcessingBadge)
-                add(ChatMessage.Ai("이렇게 담아뒀어요. 예상 시간만 맞는지 확인하고 담아주세요."))
+                add(ChatMessage.Ai("ad_result", "이렇게 담아뒀어요. 예상 시간만 맞는지 확인하고 담아주세요."))
                 add(ChatMessage.Confirmation)
             }
         }
 
         ChatMode.WhatNow -> {
-            add(ChatMessage.Ai("지금 상황을 편하게 말해주세요. 새로 생긴 일이나 막히는 상황도 좋아요."))
+            add(ChatMessage.Ai("cv_intro", "지금 상황을 편하게 말해주세요. 새로 생긴 일이나 막히는 상황도 좋아요."))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) {
-                add(ChatMessage.Ai("지금 할 만한 일을 골라볼게요…"))
+                add(ChatMessage.Ai("cv_thinking", "지금 할 만한 일을 골라볼게요…"))
                 add(ChatMessage.Typing)
             }
             if (state.resultVisible) {
                 add(ChatMessage.ProcessingBadge)
-                add(ChatMessage.Ai("지금은 이거 하나면 충분해요."))
+                add(ChatMessage.Ai("cv_result", "지금은 이거 하나면 충분해요."))
                 add(ChatMessage.WhatNowPick)
             }
         }
     }
 }
+
+/**
+ * Serializes the transcript into the human-readable text sent with a report [#91] — one line per
+ * text turn (`"AI: …"` / `"사용자: …"`), the reported AI line prefixed with `"[신고 대상] "`.
+ * Non-text markers (typing indicator, processing badge, confirmation / WhatNow cards) are omitted.
+ * Pure — the ViewModel calls it at submit time with the current [messages] and [targetId].
+ */
+internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?): String =
+    messages.mapNotNull { message ->
+        when (message) {
+            is ChatMessage.Ai ->
+                (if (message.id == targetId) "[신고 대상] " else "") + "AI: ${message.text}"
+            is ChatMessage.User -> "사용자: ${message.text}"
+            ChatMessage.Typing,
+            ChatMessage.ProcessingBadge,
+            ChatMessage.Confirmation,
+            ChatMessage.WhatNowPick,
+            -> null
+        }
+    }.joinToString("\n")

@@ -43,6 +43,12 @@ internal interface ChatContract {
      * @param detailCardId the confirmation card whose detail sheet is open (연필 tapped); null when
      *   no sheet is open.
      * @param cvRejectedFirst WhatNow (§7) asked for "다른 제안" once (the first pick is excluded).
+     * @param sessionId chat session id [#91], generated once per sheet open ([Event.SessionStarted]
+     *   from `onEnter`) and preserved across mode switches / flow resets (like [splitCandidates]).
+     *   Sent with a report so the server can correlate it with the session.
+     * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only).
+     * @param reportTargetId the AI message id whose report modal is open (👎 tapped) [#91]; non-null
+     *   renders [com.untangle.core.ui.component.UntangleReportSheet] in `ChatScreen`, null = closed.
      */
     data class State(
         val mode: ChatMode = ChatMode.None,
@@ -59,6 +65,9 @@ internal interface ChatContract {
         val cardDrafts: Map<String, CardDraft> = emptyMap(),
         val detailCardId: String? = null,
         val cvRejectedFirst: Boolean = false,
+        val sessionId: String = "",
+        val thumbsUpIds: Set<String> = emptySet(),
+        val reportTargetId: String? = null,
     ) : BaseContract.State {
 
         /** Derived scripted transcript for the current state. */
@@ -149,6 +158,22 @@ internal interface ChatContract {
         /** WhatNow: 다른 제안 — exclude this pick and re-suggest once (§7). */
         data object RequestAnotherPick : Intent
 
+        /** Feedback: 👍 tapped on an AI message ([id]) — toggle the thumbs-up visual state [#91]. */
+        data class ThumbsUp(val id: String) : Intent
+
+        /** Feedback: 👎 tapped on an AI message ([id]) — open the report modal for it [#91]. */
+        data class ReportMessage(val id: String) : Intent
+
+        /**
+         * Report modal 제출 [#91] — [typeIndex] indexes the report reason (aligned with
+         * [com.untangle.feature.chat.domain.model.ReportType] order), [detailText] the optional
+         * free-text (null when blank). Submits to the server and closes the modal.
+         */
+        data class SubmitReport(val typeIndex: Int, val detailText: String?) : Intent
+
+        /** Report modal dismissed without submitting (스와이프/스크림/취소) [#91]. */
+        data object DismissReport : Intent
+
         /** Header reset: return to the mode-chip picker. */
         data object Reset : Intent
 
@@ -196,6 +221,18 @@ internal interface ChatContract {
         /** WhatNow asked for "다른 제안" once — the first pick is excluded (§7). */
         data object AnotherPickRequested : Event
 
+        /** A fresh chat session started (sheet opened) — carries the generated session id [#91]. */
+        data class SessionStarted(val id: String) : Event
+
+        /** An AI message's 👍 was toggled (added/removed from [State.thumbsUpIds]) [#91]. */
+        data class ThumbsUpToggled(val id: String) : Event
+
+        /** The report modal was opened for AI message [id] (👎 tapped) [#91]. */
+        data class ReportOpened(val id: String) : Event
+
+        /** The report modal was closed (submitted or dismissed) [#91]. */
+        data object ReportClosed : Event
+
         /** The header reset returned to the idle mode-chip picker. */
         data object FlowReset : Event
 
@@ -221,5 +258,12 @@ internal interface ChatContract {
          * dismisses the sheet in one shot (emitted after the repository write completes).
          */
         data class CommitDone(val message: String) : SideEffect
+
+        /**
+         * A report finished submitting [#91] — the host shows [message] on the app snackbar
+         * (success or failure). Unlike [CommitDone] this does **not** dismiss the sheet: the modal
+         * already closed via state ([Event.ReportClosed]); the conversation stays open.
+         */
+        data class ReportDone(val message: String) : SideEffect
     }
 }

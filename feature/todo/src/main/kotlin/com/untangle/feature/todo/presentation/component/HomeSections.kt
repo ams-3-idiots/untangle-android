@@ -35,8 +35,8 @@ import com.untangle.feature.todo.presentation.TodoContract
 
 /**
  * Header: "할 일" (display1) on the left, and a rounded action pill on the right holding the
- * overflow (⋯) button — its dropdown menu offers 우선순위 자동 분류 / 설정 ("준비 중") — and the
- * primary + circle that opens the manual-add sheet.
+ * overflow (⋯) button — its dropdown menu offers 우선순위 자동 분류 ("준비 중") / 설정 (navigates to
+ * SettingsRoute, #91) — and the primary + circle that opens the manual-add sheet.
  */
 @Composable
 internal fun HomeHeader(
@@ -87,7 +87,7 @@ internal fun HomeHeader(
     }
 }
 
-/** The header overflow dropdown: 우선순위 자동 분류 / 설정 — both surface a "준비 중" snackbar. */
+/** The header overflow dropdown: 우선순위 자동 분류 ("준비 중" snackbar) / 설정 (navigates, #91). */
 @Composable
 internal fun OverflowMenu(
     expanded: Boolean,
