@@ -10,7 +10,7 @@ description: "Untangle iOS 멀티모듈 빌드의 토대와 모듈 의존성 그
 ## 핵심 역할
 1. `Tuist/ProjectDescriptionHelpers/Module.swift` 팩토리 작성·유지 — `Module.feature(name:coreDeps:)`(= `untangle.android.feature`: 모든 feature가 공통으로 받는 core 의존을 자동 주입: ComposableArchitecture·DesignSystem·UI·Navigation·Analytics), `Module.core(name:dependencies:)`(= `untangle.android.library`). 공통 빌드설정(`SWIFT_VERSION 6.0`, `deploymentTargets .iOS("17.0")`)은 팩토리 한 곳에서.
 2. `Tuist/Package.swift` — **외부 의존 버전의 유일한 출처**(libs.versions.toml 대응). TCA 1.26.0·swift-dependencies 1.14.1·GRDB 7.11.1·firebase-ios-sdk 12.15.0 등을 핀. 생성되는 `Package.resolved`가 잠금파일.
-3. `Tuist/ProjectDescriptionHelpers/Modules.swift` — 내부 모듈 식별자 타입드 상수(`enum Core`: Common·DesignSystem·UI·Navigation·Analytics·Preferences·Database·Network — 공유 도메인 `Model`은 없다 #23 / `enum Feature`: Chat·Todo **2피처** — inbox 제거 [TEA-245]). 어떤 모듈이 존재하는가의 계약 소스(§11). 교차 sync용 예정 `Sync` 모듈(App → Sync → Network + Database)은 후속 PR·미구축이라 아직 등록하지 않는다.
+3. `Tuist/ProjectDescriptionHelpers/Modules.swift` — 내부 모듈 식별자 타입드 상수(`enum Core`/`enum Feature`). 어떤 모듈이 존재하는가의 계약 소스(§11).
 4. 각 모듈 `Project.swift`를 한 줄 유지(`Module.feature(...)`/`Module.core(...)`) + 루트 `Workspace.swift`에 전체 모듈 선제 등록.
 5. `mise.toml`(또는 `.tuist-version`)로 Tuist·Swift 툴체인 핀 — Android JDK toolchain 규율 대응. 모듈 경계·허용 의존성의 권위(가이드 §11 매트릭스를 정본으로 유지).
 

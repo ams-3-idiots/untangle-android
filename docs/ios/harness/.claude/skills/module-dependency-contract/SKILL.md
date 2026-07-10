@@ -24,7 +24,7 @@ Untangle iOS의 모든 모듈 의존성은 이 계약을 따른다. `tuist gener
 
 ## 2. 모듈별 허용 의존성 매트릭스
 
-`✓` = 의존 허용. 빈칸 = 금지. 가로(소비자)가 세로(생산자)를 의존. (iOS-Porting-Guide §11.1 재현 — 2026-07-02: core:model 폐기[#23]로 Model 행/열 제거, Inbox 는 MVP 제외.)
+`✓` = 의존 허용. 빈칸 = 금지. 가로(소비자)가 세로(생산자)를 의존. (iOS-Porting-Guide §11.1 재현 — 2026-07-02: core:model 폐기[#23]로 Model 행/열 제거, Inbox 는 MVP 제외. 2026-07-11: Settings 행 추가[#50] — 허용 셀은 Chat·Todo 와 동일.)
 
 | 소비 \ 생산 | Common | DesignSystem | UI | Navigation | AnalyticsKit | Preferences | Database | Network |
 |---|---|---|---|---|---|---|---|---|
@@ -38,15 +38,16 @@ Untangle iOS의 모든 모듈 의존성은 이 계약을 따른다. `tuist gener
 | **Network** | ✓ | | | | | | | — |
 | **Chat** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **Todo** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **Settings** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **App** | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
 
 - **공유 `Model` 모듈 없음(#23):** 도메인은 각 피처 `Domain/` 소유. 위 매트릭스에 Model 행/열 없음.
 - **모듈명 rename 2건(개념명↔target/import 이름):** `Network` → target **`Networking`**(Apple 시스템 `Network` 모듈 충돌 회피) / `Analytics` → target **`AnalyticsKit`**(이슈 #3, 2026-07-02 — Firebase iOS SDK 의 `Analytics` 클래스와 충돌 예방; `Analytics.logEvent` 가 로컬 모듈명에 가로채짐). 둘 다 `Modules.swift` 의 enum case(`.network`/`.analytics`)는 유지 — targetName·디렉토리·`import` 이름만 변경(guide §11.1 은 개념명 Network/Analytics 표기).
 - **`Network`/`Database`는 `Common`에만 의존**(전송 요소·영속 요소; 공유 도메인 없음). `Navigation`·`AnalyticsKit`는 내부 의존 0(외부 패키지만). 피처(Chat/Todo)가 `Database`/`Network`를 직접 주입받아 자기 `Data/`에서 조합.
 
-**피처는 필요 시 `Database`/`Preferences`/`Network`를 직접 의존한다.** 모든 영속화·원격 접근은 피처 자신의 `Data/` 폴더가 하위 요소(local=`Database`의 `NoteDatabase` / remote=`Network`의 구성된 `HTTPClient`(throws)+`checkResponse`/`HttpResponseError`+`TokenProvider` / prefs=`Preferences`)를 `@Dependency`로 **조합**해 처리한다(오프라인-우선·record/DTO↔도메인 ACL·엔드포인트 서비스·예외→도메인 에러 번역은 이 `Data/`가 소유). **공유 Repository 모듈·공유 DTO·공유 성공 래퍼·결과 래퍼(`ApiResult`)는 없다(TEA-250).** 두 피처의 허용 의존성은 동일하다. 단, **미사용 의존은 선언하지 않는다**(매트릭스는 "허용"이지 "필수"가 아니다) — 현행: Chat·Todo 는 `coreDeps` 로 `Database`·`Networking` 을 명시 선언(각자 `Data/` 에서 `@Dependency(\.noteDatabase)`·`@Dependency(\.httpClient)` 조합), `Preferences` 는 미사용이라 미선언. 공통 core(DesignSystem/UI/Navigation/AnalyticsKit)는 `Module.feature` 팩토리가 자동 주입(§4) — **Model 은 폐기되어 자동 주입 목록에서 제외**.
+**피처는 필요 시 `Database`/`Preferences`/`Network`를 직접 의존한다.** 모든 영속화·원격 접근은 피처 자신의 `Data/` 폴더가 하위 요소(local=`Database`의 `NoteDatabase` / remote=`Network`의 구성된 `HTTPClient`(throws)+`checkResponse`/`HttpResponseError`+`TokenProvider` / prefs=`Preferences`)를 `@Dependency`로 **조합**해 처리한다(오프라인-우선·record/DTO↔도메인 ACL·엔드포인트 서비스·예외→도메인 에러 번역은 이 `Data/`가 소유). **공유 Repository 모듈·공유 DTO·공유 성공 래퍼·결과 래퍼(`ApiResult`)는 없다(TEA-250).** 세 피처(Chat·Todo·Settings)의 허용 의존성은 동일하다. 단, **미사용 의존은 선언하지 않는다**(매트릭스는 "허용"이지 "필수"가 아니다) — 현행: **Todo 는 `coreDeps` 로 `Database` 만 명시 선언**(자기 `Data/` 에서 `@Dependency(\.noteDatabase)` 조합) — offline-only(로컬 GRDB=SSOT), 원격 통신(AI)은 chat 만 담당해 `Networking` 은 실사용 중단→미선언(issue #41, Android #92 미러; **매트릭스 Todo→Networking 허용은 불변** — 규칙이 아니라 실사용만 바뀜). **Chat 은 `Database` + `Network`**(담기 실저장·쪼개기 후보[#39·#45] + 응답 신고 제출 `POST /reports` — chat 첫 원격 계층[#50]). **Settings 는 `Network` 만**(피드백/신고 제출이 remote-only fire-and-forget — `Database` 의도적 미선언, #50). `Preferences` 는 전 피처 미사용이라 미선언. 공통 core(DesignSystem/UI/Navigation/AnalyticsKit)는 `Module.feature` 팩토리가 자동 주입(§4) — **Model 은 폐기되어 자동 주입 목록에서 제외**.
 
-`App`은 위 core 외에 `Chat`/`Todo` 2개를 의존한다(유일한 피처 의존자). App은 **조립 전용**이라 데이터 계층(`Database`/`Preferences`/`Network`)을 직접 의존하지 않고 feature 통해 전이만 한다. 교차 피처 동기화는 예정된 `Sync` 모듈(App → Sync → Network + Database, 미구축)이 소유.
+`App`은 위 core 외에 `Chat`/`Todo`/`Settings` 3개를 의존한다(유일한 피처 의존자). App은 **조립 전용**이라 데이터 계층(`Database`/`Preferences`/`Network`)을 직접 의존하지 않고 feature 통해 전이만 한다. 교차 피처 동기화는 예정된 `Sync` 모듈(App → Sync → Network + Database, 미구축)이 소유.
 
 ## 3. "어디에 두는가" 결정 규칙
 
@@ -86,20 +87,20 @@ Untangle iOS의 모든 모듈 의존성은 이 계약을 따른다. `tuist gener
 # .swiftlint.yml
 custom_rules:
   feature_no_cross_feature_import:
-    regex: 'import\s+(Chat|Todo)'
+    regex: 'import\s+(Chat|Todo|Settings)'
     included: ["feature/.*/Sources/.*"]
     message: "Feature ↛ Feature (App→Feature→Core 만)"
     severity: error
   core_no_feature_import:
-    regex: 'import\s+(Chat|Todo)'
+    regex: 'import\s+(Chat|Todo|Settings)'
     included: ["core/.*/Sources/.*"]
     message: "Core ↛ Feature"
     severity: error
 ```
 
-> Inbox 는 MVP 제외라 정규식에서 제외(재도입 시 `(Inbox|Chat|Todo)` 로 복원). 공유 `Model` 모듈이 없으므로 `import Model` 위반 룰도 불필요(#23).
+> 정규식은 존재하는 피처 전수를 열거한다(현행 `(Chat|Todo|Settings)` — Settings 는 #50 추가). Inbox 는 MVP 제외라 정규식에서 제외(재도입 시 `(Inbox|Chat|Todo|Settings)` 로 복원). 공유 `Model` 모듈이 없으므로 `import Model` 위반 룰도 불필요(#23).
 
-수동 대조: 각 모듈 `Project.swift`의 `dependencies`에서 `.target(name:)`/`.project(...)` 선언을 수집해 §2 매트릭스와 대조. 매트릭스에 없는 화살표가 있으면 위반. 보강: `grep -rnE 'import\s+(Chat|Todo)' feature/*/Sources core/*/Sources`로 target 의존엔 없어도 소스에 있는 `import` 누설을 잡는다.
+수동 대조: 각 모듈 `Project.swift`의 `dependencies`에서 `.target(name:)`/`.project(...)` 선언을 수집해 §2 매트릭스와 대조. 매트릭스에 없는 화살표가 있으면 위반. 보강: `grep -rnE 'import\s+(Chat|Todo|Settings)' feature/*/Sources core/*/Sources`로 target 의존엔 없어도 소스에 있는 `import` 누설을 잡는다.
 
 ## 6. 새 모듈 추가 시 절차
 

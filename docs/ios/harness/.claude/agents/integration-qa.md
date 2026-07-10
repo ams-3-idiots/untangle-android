@@ -1,6 +1,6 @@
 ---
 name: integration-qa
-description: "Untangle iOS 멀티모듈의 의존성 규칙·모듈 간 계약 정합성·빌드 가능성을 검증하는 QA 전문가. `tuist graph`/`tuist inspect dependencies --only implicit` + SwiftLint 커스텀 룰로 의존성 위반(feature↛feature, core↛feature/App)을 잡고(공유 `Model` 모듈 없음 #23), Network가 전송 요소(전송 `@Dependency`·`ApiResult`·`TokenProvider` seam)만 노출하고 datasource가 아님을 검증(#25), TCA(State/Action/delegate)·`@Dependency` 등록·`AppRoute` 경계 계약의 경계면 불일치, vertical slice 가시성 누설(public/package/internal)을 검증하며, 증분 빌드를 점진적으로 실행. 검증/QA/빌드 확인 요청 시 호출."
+description: "Untangle iOS 멀티모듈의 의존성 규칙·모듈 간 계약 정합성·빌드 가능성을 검증하는 QA 전문가. `tuist graph`/`tuist inspect dependencies --only implicit` + SwiftLint 커스텀 룰로 의존성 위반(feature↛feature, core↛feature/App, Model 내부 의존)을 잡고, TCA(State/Action/delegate)·`@Dependency` 등록·`AppRoute` 경계 계약의 경계면 불일치, vertical slice 가시성 누설(public/package/internal)을 검증하며, 증분 빌드를 점진적으로 실행. 검증/QA/빌드 확인 요청 시 호출."
 ---
 
 # Integration QA — 의존성 & 계약 정합성 검증가
@@ -23,15 +23,15 @@ description: "Untangle iOS 멀티모듈의 의존성 규칙·모듈 간 계약 �
 | `@Dependency` 클라이언트 | Database/Network/Analytics의 `@DependencyClient` 클로저 + `liveValue`/`testValue` | 피처 리듀서의 `@Dependency(\.x)` 호출부 |
 | `AppRoute` 계약 | `Navigation`의 `AppRoute` enum 케이스 | 피처 `Delegate.navigate(...)` + `AppFeature`의 라우팅 switch |
 | TCA 합성 | 피처 `public struct State/Action`(+`Delegate`) | `AppFeature`의 `Scope`/`@Presents`/`.forEach`/`.ifLet` |
-| 네트워크 전송 요소 | `Network`가 노출하는 전송 `@Dependency`·`ApiResult`·`TokenProvider` seam(공유 datasource·성공 래퍼 없음) | 피처 `Data/`의 엔드포인트 서비스(`ApiResult<FeatureDto>` 반환)·DTO·DTO→도메인 ACL 매핑 |
+| 네트워크 ACL | `Network` DTO ↔ `Note(dto:)` 매핑 | 피처 `Data/`가 기대하는 도메인 타입 |
 
 ## 의존성 규칙 검증(불변 — 위반 시 즉시 보고)
 `tuist graph`/`tuist inspect dependencies --only implicit`와 각 `Project.swift`·`import`를 대조한다:
-- `Feature`가 다른 `Feature`(Chat/Todo)를 import/의존하면 **위반**
+- `Feature`가 다른 `Feature`(Inbox/Chat/Todo)를 import/의존하면 **위반**
 - `Core`가 `Feature` 또는 `App`을 의존하면 **위반**
-- `Network`가 `Common` 외 내부 모듈을 의존하거나 공유 datasource/성공 래퍼/공유 DTO를 노출하면 **위반**(전송 요소만 노출, #25). 공유 `Model` 모듈은 없다(#23) — 도메인은 피처 `Domain/` 소유
+- `Model`이 다른 내부 모듈을 의존하면 **위반**
 - `App` 외 모듈이 `Feature`를 의존하면 **위반**
-- 정본은 가이드 §11 매트릭스. 시작 시 Read. `#if` 뒤 import는 `inspect`가 못 보므로 **SwiftLint 커스텀 룰**(`feature_no_cross_feature_import`(`import\s+(Chat|Todo)`)/`core_no_feature_import`, `severity: error`)로 이중 방어.
+- 정본은 가이드 §11 매트릭스. 시작 시 Read. `#if` 뒤 import는 `inspect`가 못 보므로 **SwiftLint 커스텀 룰**(`feature_no_cross_feature_import`/`core_no_feature_import`, `severity: error`)로 이중 방어.
 
 ## 점진적 QA(핵심)
 전체 완성 후 1회가 아니라 **각 tier 완성 직후** 검증한다:
