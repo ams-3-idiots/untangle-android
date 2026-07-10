@@ -33,38 +33,37 @@ import com.untangle.feature.chat.presentation.ChatMode
  * Header — screen-only composables for the Chat overlay (presentation/component, TEA-296 · #75).
  * ------------------------------------------------------------------------------------ */
 
-/** "AI Co-Planner" title + reset control (when a mode is active) + Split context card. */
+/**
+ * Compact top bar for an active conversation (Figma `118:1446`, #100). The design has no big
+ * "AI Co-Planner" title — the greeting is the transcript's first AI turn (`GreetingTurn`); this
+ * header just keeps the 처음으로 reset accessible (top-right) and mounts the Split context card.
+ * Renders nothing in the idle ([ChatMode.None]) state so the empty screen is just the greeting.
+ */
 @Composable
 internal fun ChatHeader(
     state: ChatContract.State,
     onReset: () -> Unit,
 ) {
+    if (state.mode == ChatMode.None) return
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = UntangleTheme.dimens.gutter)
-            .padding(top = 16.dp, bottom = 8.dp),
+            .padding(top = 8.dp, bottom = 4.dp),
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.End,
         ) {
-            Text(
-                text = "AI Co-Planner",
-                style = UntangleTheme.typography.title1,
-                color = UntangleTheme.colors.label.strong,
-                modifier = Modifier.weight(1f),
+            // 처음으로 reset — a quiet utility control (compact top bar) → Btn/Icon square (44×44 white r10).
+            UntangleIconButton(
+                icon = UntangleIcons.Refresh,
+                onClick = onReset,
+                contentDescription = "처음으로",
+                style = UntangleIconButtonStyle.Neutral,
+                shape = UntangleIconButtonShape.Box,
             )
-            if (state.mode != ChatMode.None) {
-                // 처음으로 reset — a quiet utility control → Btn/Icon square (44×44 white r10).
-                UntangleIconButton(
-                    icon = UntangleIcons.Refresh,
-                    onClick = onReset,
-                    contentDescription = "처음으로",
-                    style = UntangleIconButtonStyle.Neutral,
-                    shape = UntangleIconButtonShape.Box,
-                )
-            }
         }
 
         if (state.mode == ChatMode.Split && state.splitTarget != null) {

@@ -3,12 +3,9 @@ package com.untangle.feature.chat.presentation.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -19,8 +16,6 @@ import com.untangle.core.designsystem.component.UntangleButtonRole
 import com.untangle.core.designsystem.component.UntangleButtonSize
 import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleCard
-import com.untangle.core.designsystem.component.UntangleChip
-import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleCheckRow
@@ -31,16 +26,16 @@ import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.SPLIT_ANSWERS
 
 /* --------------------------------------------------------------------------------------
- * Pinned bottom panel (above the input bar) — idle greeting + mode chips, Split option rows —
- * plus the input strip. Screen-only composables for the Chat overlay (presentation/component,
- * TEA-296 · #75).
+ * Pinned bottom panel (above the input bar) — Split option rows — plus the input strip.
+ * Screen-only composables for the Chat overlay (presentation/component, TEA-296 · #75).
+ * The entry greeting + mode chips are no longer a pinned panel: they are the transcript's
+ * first AI turn (`GreetingTurn`, ChatTranscript.kt, #100).
  * ------------------------------------------------------------------------------------ */
 
 /**
- * State-derived panel pinned between the transcript and the input bar. Design: option
- * pickers stack above the input bar instead of living inside the conversation. Three
+ * State-derived panel pinned between the transcript and the input bar. Design: the Split
+ * pickers stack above the input bar instead of living inside the conversation. Two Split
  * phases render a panel; every other phase renders nothing:
- * - [ChatMode.None] → greeting title + the four mode chips (§0.2 진입 시 인사 + 칩 4개).
  * - Split before a target → the real active-todo check rows (§5 (a), `state.splitCandidates`).
  * - Split before the clarify answer → [SPLIT_ANSWERS] check rows + [건너뛰기] (§5 skippable).
  */
@@ -50,60 +45,10 @@ internal fun ChatBottomPanel(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     when {
-        state.mode == ChatMode.None -> IdleGreetingPanel(onIntent)
         state.mode == ChatMode.Split && state.splitTarget == null -> SplitTargetPanel(state, onIntent)
         state.mode == ChatMode.Split && state.splitTarget != null && !state.questionResolved ->
             SplitAnswerPanel(onIntent)
         else -> Unit
-    }
-}
-
-/** Idle greeting: bottom-anchored, left-aligned title + four neutral mode chips (design). */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun IdleGreetingPanel(onIntent: (ChatContract.Intent) -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = UntangleTheme.dimens.gutter)
-            .padding(bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text(
-            text = "일정을 관리해볼까요?",
-            style = UntangleTheme.typography.title1,
-            color = UntangleTheme.colors.label.strong,
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            UntangleChip(
-                text = "할일 추가",
-                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.QuickAdd)) },
-                style = UntangleChipStyle.Neutral,
-                leadingIcon = UntangleIcons.Pen,
-            )
-            UntangleChip(
-                text = "할일 쏟아내기",
-                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump)) },
-                style = UntangleChipStyle.Neutral,
-                leadingIcon = UntangleIcons.Star,
-            )
-            UntangleChip(
-                text = "지금 한개 정하기",
-                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.WhatNow)) },
-                style = UntangleChipStyle.Neutral,
-                leadingIcon = UntangleIcons.Target,
-            )
-            UntangleChip(
-                text = "쪼개기",
-                onClick = { onIntent(ChatContract.Intent.SelectMode(ChatMode.Split)) },
-                style = UntangleChipStyle.Neutral,
-                leadingIcon = UntangleIcons.Scissors,
-            )
-        }
     }
 }
 

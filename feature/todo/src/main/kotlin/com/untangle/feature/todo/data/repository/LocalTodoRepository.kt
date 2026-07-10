@@ -12,6 +12,7 @@ import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -55,10 +56,9 @@ internal class LocalTodoRepository @Inject constructor(
     override fun observeHome(): Flow<TodoHome> = combine(
         dao.observeActive(),
         dao.observeDone(),
-        dao.observeArchived(),
         dao.observeSubtaskProgress(),
         dao.observeSubtasks(),
-    ) { active, done, archived, progress, children ->
+    ) { active, done, progress, children ->
         val progressByParent: Map<String, SubtaskProgressEntity> = progress.associateBy { it.parentId }
         // Child rows arrive (parent_id, sort_order)-ordered, so each group is already
         // run-ordered (§5: array order = run order).
@@ -67,9 +67,13 @@ internal class LocalTodoRepository @Inject constructor(
         TodoHome(
             active = active.map { it.joined() },
             done = done.map { it.joined() },
-            archived = archived.map { it.joined() },
         )
     }
+
+    // 보관함 page (#99): a lean list — archived cards render title-only (restore on tap), so no
+    // subtask-progress / child-row join is needed. Maps each row through the same ACL as the home.
+    override fun observeArchived(): Flow<List<Todo>> =
+        dao.observeArchived().map { rows -> rows.map { it.toDomain(progress = null, children = emptyList()) } }
 
     override suspend fun add(
         title: String,

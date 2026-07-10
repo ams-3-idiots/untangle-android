@@ -2,6 +2,7 @@ package com.untangle.feature.todo.domain.repository
 
 import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
+import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 import kotlinx.coroutines.flow.Flow
 
@@ -22,11 +23,18 @@ import kotlinx.coroutines.flow.Flow
 internal interface TodoRepository {
 
     /**
-     * Observe the whole home screen: active (importance high→low) + done + archived sections,
-     * with each parent's subtask progress + first active subtask joined in. Re-emits on any
-     * write to the underlying table.
+     * Observe the home screen: active (importance high→low) + done, with each parent's subtask
+     * progress + first active subtask joined in. Re-emits on any write to the underlying table.
+     * Archived tasks are excluded — they are served separately by [observeArchived] (#99).
      */
     fun observeHome(): Flow<TodoHome>
+
+    /**
+     * Observe the 보관함 page: archived (status = 'archived') top-level tasks in sibling run order
+     * (#99). A lean list — the 보관함 cards render title-only (restore on tap), so no
+     * subtask-progress join is needed here. Re-emits when a task is archived / restored.
+     */
+    fun observeArchived(): Flow<List<Todo>>
 
     /**
      * Manually add a todo (§2 — AI-free, no network, zero latency). Always inserted as

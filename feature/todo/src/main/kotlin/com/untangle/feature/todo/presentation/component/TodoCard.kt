@@ -15,16 +15,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleProgressBar
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.designsystem.theme.defaultBadgeLabel
 import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.SubtaskProgress
@@ -71,9 +72,8 @@ internal fun TodoCard(
     val typography = UntangleTheme.typography
     val done = todo.status == TaskStatus.DONE
     val archived = todo.status == TaskStatus.ARCHIVED
-    // §4-C ①: importance is carried by the check-circle colour (ring unchecked / fill checked),
-    // the `colors.priority(level)` family — no separate badge. Low keeps its Gray400 slot so it
-    // still reads distinct from the neutral default check.
+    // #99: importance is carried by the ⚑ badge in the meta row (High=red / Medium=yellow /
+    // Low=green — `colors.priority(level)` family); the check-circle is neutral again.
     val level = todo.importance.toPriorityLevel()
 
     UntangleCard(
@@ -86,8 +86,8 @@ internal fun TodoCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(dimens.space3),
         ) {
-            // §4-C ①: title + optional ultra-compact captions ("5분" + memo, caption2·label.neutral),
-            // ACTIVE only (완료/보관함 stay minimal). No leading icon circle.
+            // #99: title + a meta row (importance ⚑ badge + optional 예상 시간) + an optional memo
+            // line, ACTIVE only (완료/보관함 stay minimal). No leading icon circle.
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = todo.title,
@@ -96,15 +96,41 @@ internal fun TodoCard(
                     textDecoration = if (done) TextDecoration.LineThrough else null,
                 )
                 if (!done && !archived) {
-                    todo.estimatedMinutes?.let { minutes ->
-                        Text(
-                            text = "${minutes}분",
-                            style = typography.caption2,
-                            color = colors.label.neutral,
+                    Spacer(Modifier.height(dimens.space1))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(dimens.space2),
+                    ) {
+                        // 우선순위 배지 (#99): ⚑ + 높음/중간/낮음, tinted per importance level
+                        // (High=red / Medium=yellow / Low=green — colors.priority family).
+                        UntangleBadge(
+                            text = level.defaultBadgeLabel(),
+                            leadingIcon = UntangleIcons.Flag,
+                            backgroundColor = colors.priority(level).light,
+                            contentColor = colors.priority(level).strong,
                         )
+                        todo.estimatedMinutes?.let { minutes ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(dimens.space1),
+                            ) {
+                                Icon(
+                                    imageVector = UntangleIcons.Time,
+                                    contentDescription = null,
+                                    tint = colors.label.neutral,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text = "${minutes}분",
+                                    style = typography.caption2,
+                                    color = colors.label.neutral,
+                                )
+                            }
+                        }
                     }
                     // §92: memo surfaced as a muted secondary line (2-line clamp).
                     todo.memo?.takeIf { it.isNotBlank() }?.let { memo ->
+                        Spacer(Modifier.height(dimens.space1))
                         Text(
                             text = memo,
                             style = typography.caption2,
@@ -119,7 +145,6 @@ internal fun TodoCard(
                 archived = archived,
                 done = done,
                 onToggle = onToggle,
-                checkColor = colors.priority(level).strong,
             )
         }
 
@@ -136,7 +161,7 @@ internal fun TodoCard(
                     todo.nextStep?.let { next ->
                         Spacer(Modifier.height(dimens.space2))
                         Text(
-                            text = "↳ 다음: $next",
+                            text = "다음 작업 · $next",
                             style = typography.caption1,
                             color = colors.label.neutral,
                         )
@@ -153,15 +178,16 @@ internal fun TodoCard(
 }
 
 /**
- * The card's status-dependent trailing control: a restore hint (archived) or an importance-tinted
- * check-circle (§4-C ①). Renders nothing when the card is neither archived nor toggle-able.
+ * The card's status-dependent trailing control: a restore hint (archived) or a neutral round
+ * check-circle (#99 — importance now reads off the ⚑ badge, so the check is the plain
+ * Btn/Checkbox_r rather than importance-tinted). Renders nothing when the card is neither archived
+ * nor toggle-able.
  */
 @Composable
 private fun TodoCardTrailing(
     archived: Boolean,
     done: Boolean,
     onToggle: (() -> Unit)?,
-    checkColor: Color,
 ) {
     val colors = UntangleTheme.colors
     when {
@@ -176,7 +202,6 @@ private fun TodoCardTrailing(
             checked = done,
             onToggle = onToggle,
             size = CardCheckSize,
-            color = checkColor,
         )
     }
 }

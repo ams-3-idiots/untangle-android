@@ -4,8 +4,8 @@ import com.untangle.feature.chat.domain.model.Importance
 
 /**
  * The four AI co-planning **modes** the Chat overlay offers (product spec v1 §4~7) plus the
- * idle [None] state (empty transcript — the greeting title + mode chips render as a panel
- * pinned above the input bar, see `ChatScreen`). Each mode runs a fixed scripted flow — there is no
+ * idle [None] state (empty script — the greeting + mode chips are the transcript's leading AI
+ * turn `GreetingTurn`, always visible, #100). Each mode runs a fixed scripted flow — there is no
  * real AI and no data layer; the content is a mock script that demonstrates the *shape* of
  * each product flow (BD/SP/AD/CV). Feature-local, `internal`.
  *
@@ -21,9 +21,9 @@ internal enum class ChatMode { None, BrainDump, Split, QuickAdd, WhatNow }
  * [chatScript]); the screen renders each item with a matching composable. The rich markers
  * ([Confirmation]/[WhatNowPick]/[Typing]/[ProcessingBadge]) carry no data — the screen
  * expands them by reading the current [ChatContract.State] (checked/excluded sets, mode).
- * Interactive option pickers (idle mode chips, Split target/answer rows) are **not**
- * transcript items: they render as a state-derived panel pinned above the input bar
- * (see `ChatScreen`). Feature-local, `internal`.
+ * The greeting + mode chips are the transcript's leading turn (`GreetingTurn`, #100); the Split
+ * target/answer rows are **not** transcript items — they render as a state-derived panel pinned
+ * above the input bar (see `ChatScreen`). Feature-local, `internal`.
  */
 internal sealed interface ChatMessage {
 
@@ -148,13 +148,14 @@ internal fun estimateLabel(minutes: Int?): String? {
  * The interactive result markers ([ChatMessage.Confirmation] etc.) are appended once the
  * flow reaches its result; the screen renders them by reading [state] (checked/excluded
  * sets, mode) so the transcript model stays free of transient UI selection state.
- * Option pickers (idle mode chips, Split target/answer rows) are not part of the
- * transcript — `ChatScreen` derives them from [state] as a panel pinned above the input
- * bar, so [ChatMode.None] yields an empty list (§0.2 진입 시 인사 + 칩 4개 = pinned panel).
+ * The greeting + mode chips are the transcript's leading turn (`GreetingTurn`, rendered by
+ * `ChatScreen`, not part of this script), and the Split target/answer rows render as a panel
+ * pinned above the input bar — so [ChatMode.None] yields an empty script list here (§0.2).
  */
 internal fun chatScript(state: ChatContract.State): List<ChatMessage> = buildList {
     when (state.mode) {
-        // Idle: empty transcript — the greeting + mode chips are the pinned bottom panel.
+        // Idle: empty script — the greeting + mode chips are the transcript's leading turn
+        // (`GreetingTurn`, rendered by ChatScreen), so nothing is added here (#100).
         ChatMode.None -> Unit
 
         ChatMode.BrainDump -> {

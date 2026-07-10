@@ -48,12 +48,13 @@ internal const val TODO_ITEM_TEST_TAG = "todo_item"
 internal const val CHAT_FAB_TEST_TAG = "chat_fab"
 
 /**
- * Stateless "할 일"(홈) screen (TEA-295). Renders purely from [state] and hoists every user input
- * through [onIntent]. Paper background, a header (display1 title + action pill), a body that is one
- * of loading / empty / the three-section list, the primary AI FAB, and — on demand — the manual-add
- * sheet, the long-press options sheet and the edit sheet. Todo is offline-only (Room = SSOT), so
- * there is no sync-error body. Stays `internal` (vertical slice); the body branches and every
- * screen-only composable live in the sibling `presentation/component/` package (`internal`).
+ * Stateless "할 일"(홈) screen (TEA-295, home IA overhaul #99). Renders purely from [state] and
+ * hoists every user input through [onIntent]. Paper background, a header (dynamic title1 copy + the
+ * [+]/[≡] action buttons), a body that is one of loading / empty / the importance-bucketed section
+ * list (지금/이어서/나중에 할 일 + 완료), the primary AI FAB, and — on demand — the manual-add sheet,
+ * the options sheet and the edit sheet. Todo is offline-only (Room = SSOT), so there is no
+ * sync-error body. Stays `internal` (vertical slice); the body branches and every screen-only
+ * composable live in the sibling `presentation/component/` package (`internal`).
  */
 @Composable
 internal fun TodoScreen(
@@ -80,7 +81,8 @@ internal fun TodoScreen(
                 .statusBarsPadding(),
         ) {
             HomeHeader(
-                isOverflowMenuOpen = state.isOverflowMenuOpen,
+                isEmpty = state.isEmpty,
+                isMenuOpen = state.isMenuOpen,
                 onIntent = onIntent,
             )
 
@@ -165,12 +167,15 @@ private fun TodoEmptyBody(modifier: Modifier = Modifier) {
         // UntangleIcons.Checkboard keeps the fallback on-brand and drops the Material import (#99).
         icon = UntangleIcons.Checkboard,
         title = "아직 할 일이 없어요",
-        description = "머릿속에 떠오르는 걸 편하게 쏟아내 보세요",
+        description = "머릿속에 떠오르는 할 일들을 탱글이에게 편하게 쏟아내보세요",
         modifier = modifier,
     )
 }
 
-/** The three-section home list (활성 "할 일" / "나중에" / "완료"). Carries the [TODAY_LIST_TEST_TAG]. */
+/**
+ * The home list (#99): the active tasks bucketed by importance into 지금 / 이어서 / 나중에 할 일,
+ * then the collapsed 완료 section. Carries the [TODAY_LIST_TEST_TAG].
+ */
 @Composable
 private fun TodoListBody(
     state: TodoContract.State,

@@ -2,13 +2,13 @@ package com.untangle.feature.todo.presentation
 
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ArchiveTodoUseCase
 import com.untangle.feature.todo.domain.usecase.DeleteTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
-import com.untangle.feature.todo.domain.usecase.RestoreTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.domain.usecase.UpdateTodoUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -36,7 +36,6 @@ internal class TodoViewModel @Inject constructor(
     private val toggleTodo: ToggleTodoUseCase,
     private val updateTodo: UpdateTodoUseCase,
     private val archiveTodo: ArchiveTodoUseCase,
-    private val restoreTodo: RestoreTodoUseCase,
     private val deleteTodo: DeleteTodoUseCase,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
@@ -69,17 +68,8 @@ internal class TodoViewModel @Inject constructor(
                 target?.let { todo -> viewModelScope.launch { deleteTodo(todo.id) } }
             }
 
-            is TodoContract.Intent.RestoreArchived ->
-                viewModelScope.launch { restoreTodo(intent.todo.id) }
-
-            TodoContract.Intent.ToggleActiveSection ->
-                dispatch(TodoContract.Event.ActiveSectionToggled)
-
-            TodoContract.Intent.ToggleDoneSection ->
-                dispatch(TodoContract.Event.DoneSectionToggled)
-
-            TodoContract.Intent.ToggleArchivedSection ->
-                dispatch(TodoContract.Event.ArchivedSectionToggled)
+            is TodoContract.Intent.ToggleSection ->
+                dispatch(TodoContract.Event.SectionToggled(intent.section))
 
             TodoContract.Intent.OpenAddSheet ->
                 dispatch(TodoContract.Event.AddSheetOpened)
@@ -105,19 +95,19 @@ internal class TodoViewModel @Inject constructor(
                 }
             }
 
-            TodoContract.Intent.OpenOverflowMenu ->
-                dispatch(TodoContract.Event.OverflowMenuOpened)
+            TodoContract.Intent.OpenMenu ->
+                dispatch(TodoContract.Event.MenuOpened)
 
-            TodoContract.Intent.CloseOverflowMenu ->
-                dispatch(TodoContract.Event.OverflowMenuClosed)
+            TodoContract.Intent.CloseMenu ->
+                dispatch(TodoContract.Event.MenuClosed)
 
-            TodoContract.Intent.AutoClassify -> {
-                dispatch(TodoContract.Event.OverflowMenuClosed)
-                setSideEffect(TodoContract.SideEffect.ShowMessage("우선순위 자동 분류는 준비 중이에요"))
+            TodoContract.Intent.OpenArchive -> {
+                dispatch(TodoContract.Event.MenuClosed)
+                setSideEffect(TodoContract.SideEffect.Navigate(ArchiveRoute))
             }
 
             TodoContract.Intent.OpenSettings -> {
-                dispatch(TodoContract.Event.OverflowMenuClosed)
+                dispatch(TodoContract.Event.MenuClosed)
                 setSideEffect(TodoContract.SideEffect.ShowMessage("설정은 준비 중이에요"))
             }
 
@@ -179,22 +169,25 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.HomeLoaded -> state.copy(
                 active = event.home.active,
                 done = event.home.done,
-                archived = event.home.archived,
                 isLoading = false,
             )
 
             is TodoContract.Event.OptionsOpened -> state.copy(optionsTarget = event.todo)
             TodoContract.Event.OptionsClosed -> state.copy(optionsTarget = null)
 
-            TodoContract.Event.ActiveSectionToggled -> state.copy(activeExpanded = !state.activeExpanded)
-            TodoContract.Event.DoneSectionToggled -> state.copy(doneExpanded = !state.doneExpanded)
-            TodoContract.Event.ArchivedSectionToggled -> state.copy(archivedExpanded = !state.archivedExpanded)
+            is TodoContract.Event.SectionToggled -> state.copy(
+                expandedSections = if (event.section in state.expandedSections) {
+                    state.expandedSections - event.section
+                } else {
+                    state.expandedSections + event.section
+                },
+            )
 
             TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetOpen = true)
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetOpen = false)
 
-            TodoContract.Event.OverflowMenuOpened -> state.copy(isOverflowMenuOpen = true)
-            TodoContract.Event.OverflowMenuClosed -> state.copy(isOverflowMenuOpen = false)
+            TodoContract.Event.MenuOpened -> state.copy(isMenuOpen = true)
+            TodoContract.Event.MenuClosed -> state.copy(isMenuOpen = false)
 
             is TodoContract.Event.ExpandToggled -> state.copy(
                 expandedIds = if (event.id in state.expandedIds) {

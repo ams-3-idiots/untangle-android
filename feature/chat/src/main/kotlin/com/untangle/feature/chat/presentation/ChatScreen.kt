@@ -28,30 +28,33 @@ import com.untangle.feature.chat.presentation.component.ChatHeader
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.CommitBar
+import com.untangle.feature.chat.presentation.component.GreetingTurn
 
 /**
- * Stateless AI-conversation screen (product spec v1 §4~7). Renders the "AI Co-Planner"
- * header + optional Split context card, the scripted transcript ([ChatContract.State.messages])
- * with the common confirmation UI, an optional pinned 담기 CTA, and the shared input bar —
- * forwarding every user action through [onIntent]. All content is mock (no real AI, no data
- * layer). Stays `internal` (vertical slice).
+ * Stateless AI-conversation screen (product spec v1 §4~7). The top is a chat conversation, not
+ * a titled header: the greeting is the transcript's **first AI turn** (avatar + bubble + inline
+ * mode chips, `GreetingTurn`, Figma `112:759`/`118:1446`, #100), followed by the scripted
+ * transcript ([ChatContract.State.messages]) with the common confirmation UI, an optional pinned
+ * 담기 CTA, and the shared input bar — forwarding every user action through [onIntent]. A compact
+ * top bar keeps the 처음으로 reset accessible while a mode is active (`ChatHeader`). All content is
+ * mock (no real AI, no data layer). Stays `internal` (vertical slice).
  *
- * The wireframe supplies only the **visual language** (bubble tone, suggestion-card layout,
- * "✨ 처리 완료" badge, input bar, full-width CTA). Structure/semantics follow the product
- * spec: sheet overlay (no bottom tab bar), cards carry title + estimate only (no
- * date/time), and confirmation = per-card check/제외 + a bottom [담기 (n)] (§0.4).
+ * The wireframe supplies the **visual language** (탱글 avatar on each AI bubble, bubble tone,
+ * suggestion-card layout, "✨ 처리 완료" badge, input bar, full-width CTA). Structure/semantics
+ * follow the product spec: sheet overlay (no bottom tab bar), cards carry title + estimate only
+ * (no date/time), and confirmation = per-card check/제외 + a bottom [담기 (n)] (§0.4).
  *
- * Interactive option pickers are **not** transcript items — they render as a state-derived
- * panel pinned above the input bar: the idle ([ChatMode.None]) greeting title + four
- * neutral mode chips, and the Split target / clarify-answer rows (core:ui UntangleCheckRow
- * inside a tappable card).
+ * The greeting + four mode chips are the leading transcript item (so 인사말 = the first AI turn);
+ * the Split target / clarify-answer pickers are **not** transcript items — they render as a
+ * state-derived panel pinned above the input bar (core:ui UntangleCheckRow inside a tappable card).
  *
- * Screen-only composables (bubbles, panels, cards, typing indicator, CTA bar) live in the
- * sibling `presentation/component/` package (`internal`) — chat-specific and not shared:
- * `ChatHeader.kt` (header), `ChatTranscript.kt` (transcript dispatch + bubbles),
- * `ChatConfirmation.kt` (확정 UI + WhatNow pick), `ChatBottomBar.kt` (pinned panel + input strip).
- * Shared atoms come from core:designsystem; the input bar is core:ui's UntangleInputBar; the
- * transcript model/reducer lives in `ChatMessage.kt`.
+ * Screen-only composables (bubbles, greeting turn, panels, cards, typing indicator, CTA bar) live
+ * in the sibling `presentation/component/` package (`internal`) — chat-specific and not shared:
+ * `ChatHeader.kt` (compact top bar + context card), `ChatTranscript.kt` (transcript dispatch +
+ * avatar/bubbles + greeting turn), `ChatConfirmation.kt` (확정 UI + WhatNow pick), `ChatBottomBar.kt`
+ * (Split option panel + input strip). Shared atoms come from core:designsystem (탱글 avatar =
+ * `TangleFace`); the input bar is core:ui's UntangleInputBar; the transcript model/reducer lives
+ * in `ChatMessage.kt`.
  */
 @Composable
 internal fun ChatScreen(
@@ -65,10 +68,12 @@ internal fun ChatScreen(
     // dead-end): 삭제하고 닫기 closes the sheet (nothing saved), 취소 returns to editing.
     var showEmptyConfirm by remember { mutableStateOf(false) }
 
-    // Keep the latest message (typing indicator / result) in view as the flow advances.
+    // Keep the latest message (typing indicator / result) in view as the flow advances. The
+    // greeting turn is the leading LazyColumn item (index 0), so message i sits at index i+1 —
+    // scroll to `messages.size` (the last message's LazyColumn index) rather than its list index.
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
-            listState.animateScrollToItem(state.messages.lastIndex)
+            listState.animateScrollToItem(state.messages.size)
         }
     }
 
@@ -105,6 +110,8 @@ internal fun ChatScreen(
             contentPadding = PaddingValues(horizontal = UntangleTheme.dimens.gutter, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // First AI turn: greeting bubble + inline mode chips (§0.2 진입 시 인사 + 칩 4개, #100).
+            item { GreetingTurn(state = state, onIntent = onIntent) }
             items(count = state.messages.size) { index ->
                 ChatMessageItem(message = state.messages[index], state = state, onIntent = onIntent)
             }

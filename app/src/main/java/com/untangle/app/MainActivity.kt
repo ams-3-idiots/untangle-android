@@ -39,6 +39,7 @@ import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import com.untangle.feature.chat.ChatSheet
+import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -170,6 +171,11 @@ private fun UntangleApp() {
                 backStack = navigator.state.backStack,
                 entryProvider = entryProvider {
                     todoEntry(
+                        onNavigate = navigator::navigate,
+                        onShowSnackbar = onShowSnackbar,
+                    )
+                    // 보관함 (#99) — a back-stack destination reached from the home hamburger menu.
+                    archiveEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
                     )
