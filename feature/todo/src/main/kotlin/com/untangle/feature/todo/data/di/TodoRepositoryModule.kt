@@ -13,7 +13,7 @@ import dagger.hilt.components.SingletonComponent
  *
  * `internal` + `@InstallIn(SingletonComponent)`: the binding is available app-wide for
  * constructor injection into this slice's use cases, but the types stay inside the feature
- * (vertical slice). `TodoDao` itself is provided by core:database's own module.
+ * (vertical slice). `TaskDao` itself is provided by core:database's own module.
  */
 @Module
 @InstallIn(SingletonComponent::class)

@@ -25,6 +25,6 @@ internal class ToggleTodoUseCase @Inject constructor(
      * Flips the row's current completion state: [currentlyDone] `true` means the row is DONE now,
      * so this sets it back to [TaskStatus.ACTIVE]; otherwise it completes the row ([TaskStatus.DONE]).
      */
-    suspend operator fun invoke(id: Long, currentlyDone: Boolean) =
+    suspend operator fun invoke(id: String, currentlyDone: Boolean) =
         repository.setStatus(id, if (currentlyDone) TaskStatus.ACTIVE else TaskStatus.DONE)
 }

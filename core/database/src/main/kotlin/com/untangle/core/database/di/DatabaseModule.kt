@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.dao.NoteDao
-import com.untangle.core.database.dao.TodoDao
+import com.untangle.core.database.dao.TaskDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -43,7 +43,7 @@ internal object DatabaseModule {
     fun provideNoteDao(database: UntangleDatabase): NoteDao = database.noteDao()
 
     @Provides
-    fun provideTodoDao(database: UntangleDatabase): TodoDao = database.todoDao()
+    fun provideTaskDao(database: UntangleDatabase): TaskDao = database.taskDao()
 
     private const val DATABASE_NAME = "untangle-database"
 }
