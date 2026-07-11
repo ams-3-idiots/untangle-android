@@ -34,29 +34,33 @@ import com.untangle.feature.chat.presentation.ChatMode
  * ------------------------------------------------------------------------------------ */
 
 /**
- * Compact top bar (Figma [Chat] frames — two top-right buttons). The design has no big
- * "AI Co-Planner" title — the greeting is the transcript's first AI turn (`GreetingTurn`); this
- * header keeps the 처음으로 reset (when a mode is active) and the always-present close (X). The close
- * matters now that 저장 continues in-conversation instead of dismissing. Mounts the Split context card.
+ * Compact top bar (Figma [Chat] frames). The design has no big "AI Co-Planner" title — the greeting
+ * is the transcript's first AI turn — and no close (X): the app-owned sheet is dismissed by
+ * swipe/scrim, and 저장 continues in-conversation (#117 §2). So the header holds only the 처음으로 reset
+ * (when a mode is active) and the Split context card (context-entered Split). When neither applies
+ * (idle greeting), the header renders nothing.
  */
 @Composable
 internal fun ChatHeader(
     state: ChatContract.State,
     onReset: () -> Unit,
-    onClose: () -> Unit,
 ) {
+    val showReset = state.mode != ChatMode.None
+    val showContext = state.mode == ChatMode.Split && state.splitTarget != null
+    if (!showReset && !showContext) return // Idle: no header chrome above the greeting.
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = UntangleTheme.dimens.gutter)
             .padding(top = 8.dp, bottom = 4.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-        ) {
-            if (state.mode != ChatMode.None) {
+        if (showReset) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
                 // 처음으로 reset — a quiet utility control (Btn/Icon square).
                 UntangleIconButton(
                     icon = UntangleIcons.Refresh,
@@ -66,19 +70,11 @@ internal fun ChatHeader(
                     shape = UntangleIconButtonShape.Box,
                 )
             }
-            // Close (X) — always available so the sheet is dismissible from within the conversation.
-            UntangleIconButton(
-                icon = UntangleIcons.X,
-                onClick = onClose,
-                contentDescription = "닫기",
-                style = UntangleIconButtonStyle.Neutral,
-                shape = UntangleIconButtonShape.Box,
-            )
         }
 
-        if (state.mode == ChatMode.Split && state.splitTarget != null) {
-            Spacer(Modifier.height(12.dp))
-            ContextCard(title = state.splitTarget)
+        if (showContext) {
+            if (showReset) Spacer(Modifier.height(12.dp))
+            ContextCard(title = state.splitTarget!!)
         }
     }
 }

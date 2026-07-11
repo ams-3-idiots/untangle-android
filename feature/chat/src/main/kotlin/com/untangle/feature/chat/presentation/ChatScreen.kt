@@ -24,23 +24,23 @@ import com.untangle.feature.chat.presentation.component.ChatHeader
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChatStepEditSheet
-import com.untangle.feature.chat.presentation.component.GreetingTurn
 
 /**
  * Stateless AI-conversation screen (product spec v1 §4~7 · Figma 정본 [Chat] flows). The top is a
- * chat conversation, not a titled header: the greeting is the transcript's **first AI turn** (avatar
- * + bubble + inline mode chips, `GreetingTurn`, #100), followed by the scripted transcript
- * ([ChatContract.State.messages]) — each mode's result confirmation card is nested in the transcript
- * (QuickAdd fields / BrainDump rows / Split steps, with its 저장 CTA inside the card) — and the shared
- * input bar. A compact top bar keeps 처음으로 reset + close accessible (`ChatHeader`). All content is
+ * chat conversation, not a titled header: the greeting (avatar + bubble + inline mode chips) is the
+ * leading turn of the append-only transcript ([ChatContract.State.messages] = frozen history + the
+ * live segment, #9) — each mode's result confirmation card is nested in the transcript (QuickAdd
+ * card / BrainDump rows / Split steps, with its 저장 CTA inside the card), and the shared input bar
+ * sits below. A compact top bar keeps 처음으로 reset accessible when a mode is active (`ChatHeader`);
+ * there is no close (X) — the app-owned sheet is dismissed by swipe/scrim (#117). All content is
  * mock (no real AI); only 저장/담기 persists real todos, and the Figma 정본 keeps the conversation open
- * after saving (in-conversation 저장했어요 + "더 필요한 일이 있으신가요?"), so there is no snackbar/dismiss
- * on save. Stays `internal` (vertical slice).
+ * after saving (in-conversation 저장했어요 + "더 필요한 일이 있으신가요?" + re-pick chips), so there is no
+ * snackbar/dismiss on save. Stays `internal` (vertical slice).
  *
- * Screen-only composables (bubbles, greeting turn, result cards, picker, typing indicator, CTA,
- * input strip, edit sheets) live in the sibling `presentation/component/` package (`internal`).
- * Shared atoms come from core:designsystem; the input bar is core:ui's UntangleInputBar; the
- * transcript model/reducer lives in `ChatMessage.kt`.
+ * Screen-only composables (bubbles, mode chips, feedback row, result cards, picker, typing
+ * indicator, CTA, input strip, edit sheets) live in the sibling `presentation/component/` package
+ * (`internal`). Shared atoms come from core:designsystem; the input bar is core:ui's UntangleInputBar;
+ * the transcript model/reducer lives in `ChatMessage.kt`.
  */
 @Composable
 internal fun ChatScreen(
@@ -51,12 +51,12 @@ internal fun ChatScreen(
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
 
-    // Keep the latest message (typing / result) in view as the flow advances. The greeting turn is
-    // the leading LazyColumn item (index 0), so message i sits at index i+1 — scroll to
-    // `messages.size` (the last message's LazyColumn index) rather than its list index.
+    // Keep the latest message (typing / result) in view as the flow advances. The greeting is now
+    // the leading item of `messages` (history), so message i is LazyColumn item i — scroll to the
+    // last message's index.
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
-            listState.animateScrollToItem(state.messages.size)
+            listState.animateScrollToItem(state.messages.lastIndex)
         }
     }
 
@@ -77,7 +77,6 @@ internal fun ChatScreen(
         ChatHeader(
             state = state,
             onReset = { onIntent(ChatContract.Intent.Reset) },
-            onClose = { onIntent(ChatContract.Intent.Close) },
         )
 
         LazyColumn(
@@ -88,8 +87,8 @@ internal fun ChatScreen(
             contentPadding = PaddingValues(horizontal = UntangleTheme.dimens.gutter, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // First AI turn: greeting bubble + inline mode chips (§0.2 진입 시 인사 + 칩 4개, #100).
-            item { GreetingTurn(state = state, onIntent = onIntent) }
+            // The greeting (Ai + mode chips) is the leading history turn (#9); the whole transcript
+            // — history + the live segment — renders as one list.
             items(count = state.messages.size) { index ->
                 ChatMessageItem(message = state.messages[index], state = state, onIntent = onIntent)
             }

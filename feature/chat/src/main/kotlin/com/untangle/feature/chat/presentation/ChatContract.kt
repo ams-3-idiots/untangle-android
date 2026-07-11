@@ -18,11 +18,17 @@ import com.untangle.feature.chat.domain.model.SplitCandidate
 internal interface ChatContract {
 
     /**
-     * Immutable snapshot the screen renders from. The visible transcript ([messages]) is
-     * **derived** from these primitives via [chatScript]; only the primitives live in the
-     * constructor so `StateFlow` re-emits on any meaningful change.
+     * Immutable snapshot the screen renders from. The visible transcript ([messages]) is the
+     * append-only [history] (frozen scrollback) followed by the current mode's [activeSegment]
+     * (#9); only the primitives live in the constructor so `StateFlow` re-emits on any change.
      *
-     * @param mode active AI mode (or [ChatMode.None] = the idle greeting + mode-chip picker).
+     * @param history append-only log of **frozen** non-interactive turns (greeting + past mode
+     *   segments' Ai/User/ModeSwitch/ModeChips), accumulated by [ChatContract.Event] reduce via
+     *   [freeze]; survives process death (serialized to `SavedStateHandle`, #9). Never holds a live
+     *   marker (Typing/Confirmation/SplitPicker/WhatNowPick/Feedback).
+     * @param chipEntered the current mode was entered by tapping a mode chip (so its entry echo +
+     *   "모드 전환" label show, #9); false for a typed-into BrainDump or a context-entered Split.
+     * @param mode active AI mode (or [ChatMode.None] = idle: only the greeting history is shown).
      * @param splitTarget confirmed Split (§5) target task title; null = show the target picker card.
      * @param splitTargetId id (UUID string, #95) of the confirmed Split target todo — the `parentId`
      *   committed subtasks are filed under; null until a target is confirmed.
@@ -40,11 +46,9 @@ internal interface ChatContract {
      * @param resultVisible whether the result (confirmation card / WhatNow pick) is shown.
      * @param uncheckedCardIds BrainDump confirmation cards the user unchecked (default = all checked;
      *   QuickAdd/Split cards have no checkbox and are always saved).
-     * @param deletedCardIds confirmation cards removed via the ⋯ 삭제하기 menu (§ Figma 196:21754).
      * @param cardDrafts per-card detail edits (§0.4 수정) keyed by card id — title + memo + importance
      *   + estimate; the committed values are [effectiveDraft] (draft ?: scripted card).
-     * @param detailCardId the confirmation card whose edit sheet is open (연필 / ⋯ 수정); null when none.
-     * @param cvRejectedFirst WhatNow (§7) asked for "다른 제안" once (the first pick is excluded).
+     * @param detailCardId the confirmation card whose edit sheet is open (연필 수정); null when none.
      * @param committed the result was saved to Room; the flow now shows the post-save turns and the
      *   card is read-only (no double-save).
      * @param savedCount how many cards were saved (BrainDump/Split subtask count — post-save copy).
@@ -57,6 +61,8 @@ internal interface ChatContract {
      *   renders [com.untangle.core.ui.component.UntangleReportSheet] in `ChatScreen`, null = closed.
      */
     data class State(
+        val history: List<ChatMessage> = emptyList(),
+        val chipEntered: Boolean = false,
         val mode: ChatMode = ChatMode.None,
         val splitTarget: String? = null,
         val splitTargetId: String? = null,
@@ -69,10 +75,8 @@ internal interface ChatContract {
         val thinking: Boolean = false,
         val resultVisible: Boolean = false,
         val uncheckedCardIds: Set<String> = emptySet(),
-        val deletedCardIds: Set<String> = emptySet(),
         val cardDrafts: Map<String, CardDraft> = emptyMap(),
         val detailCardId: String? = null,
-        val cvRejectedFirst: Boolean = false,
         val committed: Boolean = false,
         val savedCount: Int = 0,
         val savedTitle: String? = null,
@@ -81,17 +85,17 @@ internal interface ChatContract {
         val reportTargetId: String? = null,
     ) : BaseContract.State {
 
-        /** Derived scripted transcript for the current state. */
-        val messages: List<ChatMessage> get() = chatScript(this)
+        /** The visible transcript: the append-only frozen [history] + the current mode's [activeSegment] (#9). */
+        val messages: List<ChatMessage> get() = history + activeSegment(this)
 
-        /** The confirmation cards for the current mode, in flow order, minus any 삭제된 cards. */
+        /** The confirmation cards for the current mode, in flow order. */
         val visibleCards: List<SuggestionCard>
-            get() = suggestionCards(mode, userText).filter { it.id !in deletedCardIds }
+            get() = suggestionCards(mode, userText)
 
         /** Whether a confirmation card is currently checked (default checked; BrainDump only). */
         fun isChecked(id: String): Boolean = id !in uncheckedCardIds
 
-        /** Number of cards that will be committed by [Intent.Commit] (checked & not deleted). */
+        /** Number of cards that will be committed by [Intent.Commit] (checked). */
         val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
 
         /** The candidate tentatively checked in the Split picker (before confirming), if any. */
@@ -116,7 +120,8 @@ internal interface ChatContract {
 
     /**
      * User inputs for the Chat overlay. All flows are mock scripts, so intents just reduce
-     * [State], persist through the repository, or ask the host to dismiss the overlay.
+     * [State] or persist through the repository. Chat no longer dismisses itself — the host closes
+     * the app-owned sheet on swipe/scrim; 저장 keeps the conversation open (#100).
      */
     sealed interface Intent : BaseContract.Intent {
 
@@ -144,10 +149,7 @@ internal interface ChatContract {
         /** Confirmation: toggled a BrainDump card's check (§0.4 확정 UI). */
         data class ToggleCard(val id: String) : Intent
 
-        /** Confirmation: ⋯ 삭제하기 removed a card from the result (Figma 196:21754). */
-        data class DeleteCard(val id: String) : Intent
-
-        /** Confirmation: 연필 / ⋯ 수정하기 on a card — open its edit sheet (§0.4 수정). */
+        /** Confirmation: 연필 수정 on a card — open its edit sheet (§0.4 수정). */
         data class OpenCardDetail(val id: String) : Intent
 
         /** Confirmation: the card edit sheet was dismissed. */
@@ -165,14 +167,8 @@ internal interface ChatContract {
         /** Result: 다시 정리하기 / 다시 작성하기 / 다시 쪼개기 — clear the result and re-run this mode. */
         data object Regenerate : Intent
 
-        /** Result: [이대로 저장하기] — persist the result cards as real todos, then continue in-conversation. */
+        /** Result: [저장하기] — persist the result cards as real todos, then continue in-conversation. */
         data object Commit : Intent
-
-        /** WhatNow: 수락 the current pick (§7) → dismiss. */
-        data object AcceptPick : Intent
-
-        /** WhatNow: 다른 제안 — exclude this pick and re-suggest once (§7). */
-        data object RequestAnotherPick : Intent
 
         /** Feedback: 👍 tapped on an AI message ([id]) — toggle the thumbs-up visual state [#91]. */
         data class ThumbsUp(val id: String) : Intent
@@ -192,9 +188,6 @@ internal interface ChatContract {
 
         /** Header reset (처음으로): return to the idle greeting + mode-chip picker. */
         data object Reset : Intent
-
-        /** Header/host close (X): dismiss the overlay. */
-        data object Close : Intent
     }
 
     /**
@@ -228,9 +221,6 @@ internal interface ChatContract {
         /** A BrainDump card's check was toggled (§0.4 확정 UI). */
         data class CardToggled(val id: String) : Event
 
-        /** A card was removed via the ⋯ 삭제하기 menu (Figma 196:21754). */
-        data class CardDeleted(val id: String) : Event
-
         /** A card's edit sheet was opened (§0.4 수정). */
         data class CardDetailOpened(val id: String) : Event
 
@@ -239,9 +229,6 @@ internal interface ChatContract {
 
         /** A card's edit draft was updated (§0.4 수정) — the committed values. */
         data class CardDraftUpdated(val id: String, val draft: CardDraft) : Event
-
-        /** WhatNow asked for "다른 제안" once — the first pick is excluded (§7). */
-        data object AnotherPickRequested : Event
 
         /** A fresh chat session started (sheet opened) — carries the generated session id [#91]. */
         data class SessionStarted(val id: String) : Event
@@ -273,16 +260,13 @@ internal interface ChatContract {
 
     /**
      * One-shot effects collected once by [com.untangle.feature.chat.ChatSheet]. Chat is a
-     * navigation leaf — it carries **no** NavKey and never references another feature. Since the
-     * Figma 정본 keeps the conversation open after 저장 (in-conversation confirmation), 담기 no longer
-     * emits a dismiss (no [CommitDone] — the post-save phase is state-driven [#100]); only
-     * Close / AcceptPick / the 0-card discard emit [Dismiss]. A submitted report surfaces a snackbar
-     * via [ReportDone] **without** dismissing (the modal already closed via state) [#91].
+     * navigation leaf — it carries **no** NavKey and never references another feature. It no longer
+     * emits a dismiss: 저장 keeps the conversation open (state-driven post-save phase, #100) and the
+     * host closes the app-owned sheet on swipe/scrim (#117). The only effect left is [ReportDone] —
+     * a submitted report surfaces a snackbar **without** dismissing (the modal already closed via
+     * state) [#91].
      */
     sealed interface SideEffect : BaseContract.SideEffect {
-
-        /** Ask the host (app-owned sheet) to dismiss the Chat overlay. */
-        data object Dismiss : SideEffect
 
         /**
          * A report finished submitting [#91] — the host shows [message] on the app snackbar

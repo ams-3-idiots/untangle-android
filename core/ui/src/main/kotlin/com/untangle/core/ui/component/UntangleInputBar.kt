@@ -1,9 +1,11 @@
 package com.untangle.core.ui.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -14,6 +16,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
@@ -25,8 +29,8 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * The shared input bar — a `[leading?] [pill field] [send]` row that composes
- * core:designsystem atoms ([UntangleTextField] + two [UntangleIconButton]s) so 2+
+ * The shared input bar — a `[leading?] [ pill: field + inset send ]` row that composes
+ * core:designsystem atoms ([UntangleTextField] + [UntangleIconButton]s) so 2+
  * features can share one input bar with identical send behaviour.
  *
  * **Two draft-ownership modes:**
@@ -44,17 +48,21 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * Passing only one of [value]/[onValueChange] is an illegal combination (controlled needs
  * both) and fails a `require` at composition time — no silent half-controlled fallback.
  *
- * The inner field carries the TF/Aichat surface (Figma [Component] Text Field `127:6653`):
- * a white pill (`background.basic`) with a `primary.light` (violet/300) hairline. The *outer*
- * strip that wraps the whole row (white bar with a top shadow, a translucent blurred bar, a
- * sunk rounded container) stays a call-site concern — pass it through [modifier]; this
- * composable renders only the inner row.
+ * Surface: the field and the send button live inside **one pill** (Figma TF/Aichat `196:20892`).
+ * That pill — a nested `Row` — owns the whole surface: the white fill (`background.basic`),
+ * the `primary.light` (violet/300) hairline, and the rounded corners (`shapes.pill`). The
+ * [UntangleTextField] inside is **transparent and border-less** (it no longer carries its own
+ * pill); its built-in horizontal padding supplies the left text inset, so the pill adds no
+ * start padding — only a small trailing gap before the inset send. The *outer* strip that
+ * wraps the whole row (white bar with a top shadow, a translucent blurred bar, a sunk rounded
+ * container) stays a call-site concern — pass it through [modifier].
  *
- * The leading option button is shown only when [onLeadingClick] is non-null (a feature
- * has wired it); otherwise it is omitted entirely. The send button mirrors the TF/Aichat
- * send states: the `Solid` primary circle once the field has text (Typing/Filled) and the
- * muted disabled look (`label.disable` fill + white glyph) while it is blank
- * (Default/Placeholder) — a blank submit would no-op anyway.
+ * The leading option button is the one element that stays **outside** the pill (to its left)
+ * and is shown only when [onLeadingClick] is non-null (a feature has wired it); otherwise it is
+ * omitted entirely. The **inset** send button mirrors the TF/Aichat send states: the `Solid`
+ * primary circle once the field has text (Typing/Filled) and the muted disabled look
+ * (`label.disable` fill + white glyph) while it is blank (Default/Placeholder) — a blank
+ * submit would no-op anyway.
  *
  * History: this was a designsystem atom demoted to a screen-private `ChatInputBar` in
  * TEA-293 (single consumer), then re-promoted to core:ui when a second consumer was
@@ -122,34 +130,49 @@ fun UntangleInputBar(
             )
         }
 
-        // TF/Aichat surface (Figma 127:6653): white pill + primary.light (violet/300) hairline.
-        UntangleTextField(
-            value = fieldValue,
-            onValueChange = onFieldChange,
+        // Single TF/Aichat pill (Figma 196:20892): the pill container owns the white fill,
+        // the primary.light (violet/300) hairline and the rounded corners; the field + the
+        // inset send sit inside it. No start padding — the field's own space5 (20) horizontal
+        // inset provides the left text gap; only a small trailing gap before the send.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .weight(1f)
+                .height(56.dp)
+                .clip(UntangleTheme.shapes.pill)
+                .background(UntangleTheme.colors.background.basic)
                 .border(
                     width = UntangleTheme.dimens.hairline,
                     color = UntangleTheme.colors.primary.light,
                     shape = UntangleTheme.shapes.pill,
-                ),
-            placeholder = placeholder,
-            backgroundColor = UntangleTheme.colors.background.basic,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { submit() }),
-            enabled = enabled,
-        )
+                )
+                .padding(end = 8.dp),
+        ) {
+            // Transparent, border-less field — the pill above owns the surface.
+            UntangleTextField(
+                value = fieldValue,
+                onValueChange = onFieldChange,
+                modifier = Modifier.weight(1f),
+                placeholder = placeholder,
+                backgroundColor = Color.Transparent,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { submit() }),
+                enabled = enabled,
+            )
 
-        // Send mirrors the TF/Aichat states: muted (label.disable) when blank like
-        // Default/Placeholder, active primary.normal once there's text like Typing/Filled.
-        UntangleIconButton(
-            icon = UntangleIcons.Send,
-            onClick = submit,
-            contentDescription = "보내기",
-            style = UntangleIconButtonStyle.Solid,
-            size = UntangleTheme.dimens.sendButton,
-            enabled = enabled && fieldValue.isNotBlank(),
-        )
+            // Inset send mirrors the TF/Aichat states: muted (label.disable) when blank like
+            // Default/Placeholder, active primary.normal once there's text like Typing/Filled.
+            // Sized 40dp at the call site (smaller than the 48 dimens.sendButton token) so it
+            // sits comfortably inside the pill without changing the shared token.
+            UntangleIconButton(
+                icon = UntangleIcons.Send,
+                onClick = submit,
+                contentDescription = "보내기",
+                style = UntangleIconButtonStyle.Solid,
+                size = 40.dp,
+                enabled = enabled && fieldValue.isNotBlank(),
+            )
+        }
     }
 }
 

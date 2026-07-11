@@ -131,4 +131,12 @@ object UntangleIcons {
     /** Figma Icon/Send `112:679` — up arrow (chat send). */
     val Send: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_send)
+
+    /** Designer-provided 좋아요 glyph (#117 AI 응답 피드백). 24×24 designer base (like [Memo]). */
+    val ThumbsUp: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_up)
+
+    /** Designer-provided 신고 glyph (#117 AI 응답 피드백). 24×24 designer base (like [Memo]). */
+    val ThumbsDown: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down)
 }
