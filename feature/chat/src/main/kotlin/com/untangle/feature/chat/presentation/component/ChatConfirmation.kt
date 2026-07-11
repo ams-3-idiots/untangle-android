@@ -21,7 +21,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.untangle.core.common.model.Importance
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
@@ -302,114 +301,6 @@ private fun SplitStepRow(
             overflow = TextOverflow.Ellipsis,
         )
         if (!readOnly) RowEditButton(onEdit)
-    }
-}
-
-/* ===== Split target picker card (§5 (a), Figma 196:20213) ===== */
-
-/**
- * The Split target picker card: the real active todos (check + title + ⚑중요도 배지 + 🕐예상 시간),
- * single-select, then [이 할 일 쪼개기]. When there are none, guides the user to add a todo first.
- */
-@Composable
-internal fun SplitTargetPicker(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    AiAttachmentRow {
-        UntangleCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = UntangleTheme.shapes.sm,
-            contentPadding = PaddingValues(16.dp),
-        ) {
-            if (state.splitCandidates.isEmpty()) {
-                Text(
-                    text = "쪼갤 할 일이 없어요. 먼저 할 일을 추가하면 여기서 잘게 쪼갤 수 있어요.",
-                    style = UntangleTheme.typography.body3,
-                    color = UntangleTheme.colors.label.neutral,
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    Column {
-                        state.splitCandidates.forEachIndexed { index, candidate ->
-                            key(candidate.id) {
-                                if (index > 0) FieldDivider()
-                                SplitCandidateRow(
-                                    title = candidate.title,
-                                    importance = candidate.importance,
-                                    minutes = candidate.estimatedMinutes,
-                                    selected = state.splitPickSelectionId == candidate.id,
-                                    onSelect = { onIntent(ChatContract.Intent.SelectSplitCandidate(candidate)) },
-                                )
-                            }
-                        }
-                    }
-                    CardSaveButton(
-                        text = "이 할 일 쪼개기",
-                        onClick = { onIntent(ChatContract.Intent.ConfirmSplitTarget) },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = state.splitPickSelectionId != null,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SplitCandidateRow(
-    title: String,
-    importance: Importance,
-    minutes: Int?,
-    selected: Boolean,
-    onSelect: () -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-    ) {
-        UntangleCheckbox(checked = selected, onToggle = onSelect, size = 24.dp)
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = title,
-                style = UntangleTheme.typography.body1,
-                color = colors.label.strong,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                UntangleBadge(
-                    text = importance.label,
-                    leadingIcon = UntangleIcons.Flag,
-                    backgroundColor = colors.priority(importance).light,
-                    contentColor = colors.priority(importance).strong,
-                )
-                minutesText(minutes)?.let {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Icon(
-                            imageVector = UntangleIcons.Time,
-                            contentDescription = null,
-                            tint = colors.label.neutral,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(text = it, style = UntangleTheme.typography.caption1, color = colors.label.neutral)
-                    }
-                }
-            }
-        }
     }
 }
 

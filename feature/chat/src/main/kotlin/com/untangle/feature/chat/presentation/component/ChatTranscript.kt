@@ -69,7 +69,6 @@ internal fun ChatMessageItem(
         is ChatMessage.User -> UserMessage(message.text)
         ChatMessage.Typing -> TypingIndicator()
         ChatMessage.Confirmation -> ConfirmationList(state = state, onIntent = onIntent)
-        ChatMessage.SplitPicker -> SplitTargetPicker(state = state, onIntent = onIntent)
         ChatMessage.WhatNowPick -> WhatNowPickCard(state = state, onIntent = onIntent)
         is ChatMessage.ModeSwitch -> ModeSwitchRow(message.label)
         ChatMessage.ModeChips -> AiAttachmentRow { ModeChipsRow(onIntent) }
@@ -185,9 +184,10 @@ internal fun AiMessage(text: String) {
 
 /**
  * Terminal 👍/👎 feedback row (#4) — an [AiAttachmentRow] under the segment's last AI bubble with
- * outline thumbs glyphs (`UntangleIcons.ThumbsUp`/`ThumbsDown`). 👍 toggles the thumbs-up visual
- * (active = `primary.normal` tint, else `label.assistive`) and 👎 opens the report modal; both carry
- * the message [id]. Outline-only — the glyphs are stroke icons, active state is tint (no fill swap).
+ * outline thumbs glyphs (`UntangleIcons.ThumbsUp`/`ThumbsDown`, 16dp). 👍 and 👎 are symmetric
+ * toggles (active = `primary.normal` tint, else `label.assistive`) keyed by the message [id]; the AI
+ * transcript is a fixed mock, so 👎 is a plain dislike, not a report (#117). Outline-only — the
+ * glyphs are stroke icons, active state is tint (no fill swap).
  */
 @Composable
 private fun FeedbackRow(
@@ -197,6 +197,7 @@ private fun FeedbackRow(
 ) {
     val colors = UntangleTheme.colors
     val thumbedUp = id in state.thumbsUpIds
+    val thumbedDown = id in state.thumbsDownIds
     AiAttachmentRow {
         Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
             Icon(
@@ -204,16 +205,16 @@ private fun FeedbackRow(
                 contentDescription = "도움이 됐어요",
                 tint = if (thumbedUp) colors.primary.normal else colors.label.assistive,
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(16.dp)
                     .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.ThumbsUp(id)) }),
             )
             Icon(
                 imageVector = UntangleIcons.ThumbsDown,
-                contentDescription = "응답 신고하기",
-                tint = colors.label.assistive,
+                contentDescription = "도움이 안 됐어요",
+                tint = if (thumbedDown) colors.primary.normal else colors.label.assistive,
                 modifier = Modifier
-                    .size(24.dp)
-                    .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.ReportMessage(id)) }),
+                    .size(16.dp)
+                    .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.ThumbsDown(id)) }),
             )
         }
     }

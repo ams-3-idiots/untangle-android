@@ -6,9 +6,7 @@ import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.Importance
 import com.untangle.feature.chat.domain.model.CommittedTask
-import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.repository.ChatRepository
-import com.untangle.feature.chat.domain.repository.ReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
@@ -42,9 +40,10 @@ private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
  * Chat MVI ViewModel (product spec v1 §4~7 · Figma 정본 [Chat] flows). Inherits the project's own
  * [BaseViewModel] (core:common) — no external MVI library. The AI transcript is a fixed mock script
  * ([activeSegment]), but 저장/담기 **persists real todos** [#84]: it is backed by [ChatRepository]
- * (Room = SSOT), which supplies the live Split target candidates (§5 (a)), resolves a
- * context-entered target's title (§5 (b)), and writes the result cards. Per the Figma 정본 the
- * conversation **continues after saving** ([ChatContract.Event.Committed]) rather than dismissing.
+ * (Room = SSOT), which writes the result cards and, for a chip-entered Split, writes the typed
+ * task-to-split as a new todo target (§5 write-first, #117); a context-entered Split resolves the
+ * target's title (§5 (b)). Per the Figma 정본 the conversation **continues after saving**
+ * ([ChatContract.Event.Committed]) rather than dismissing.
  *
  * The transcript is **append-only** (#9): the frozen scrollback lives in
  * [ChatContract.State.history] and each new segment (mode switch / 다시 작성하기 / 저장 후 새 대화)
@@ -61,7 +60,6 @@ private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
     private val repository: ChatRepository,
-    private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
@@ -69,13 +67,6 @@ internal class ChatViewModel @Inject constructor(
 ) {
 
     init {
-        // Keep the Split target picker fed with the live active todos (§5 (a)) — the SSOT Flow
-        // re-emits, so a just-committed subtask parent still shows up in a later Split.
-        viewModelScope.launch {
-            repository.observeSplitCandidates().collect { candidates ->
-                dispatch(ChatContract.Event.SplitCandidatesLoaded(candidates))
-            }
-        }
         // Persist the frozen scrollback so it survives process death (#9). Only history matters —
         // the live segment is derived and intentionally not restored.
         viewModelScope.launch {
@@ -93,11 +84,6 @@ internal class ChatViewModel @Inject constructor(
                 dispatch(ChatContract.Event.ModeSelected(intent.mode))
 
             is ChatContract.Intent.Send -> onSend(intent.text)
-
-            is ChatContract.Intent.SelectSplitCandidate ->
-                dispatch(ChatContract.Event.SplitCandidateSelected(intent.candidate.id))
-
-            ChatContract.Intent.ConfirmSplitTarget -> onConfirmSplitTarget()
 
             is ChatContract.Intent.ToggleCard ->
                 dispatch(ChatContract.Event.CardToggled(intent.id))
@@ -121,13 +107,7 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.id)
 
-            is ChatContract.Intent.ReportMessage ->
-                dispatch(ChatContract.Event.ReportOpened(intent.id))
-
-            is ChatContract.Intent.SubmitReport -> onSubmitReport(intent.typeIndex, intent.detailText)
-
-            ChatContract.Intent.DismissReport ->
-                dispatch(ChatContract.Event.ReportClosed)
+            is ChatContract.Intent.ThumbsDown -> onThumbsDown(intent.id)
 
             ChatContract.Intent.Reset ->
                 dispatch(ChatContract.Event.FlowReset)
@@ -140,15 +120,15 @@ internal class ChatViewModel @Inject constructor(
         when (event) {
             // A mode chip freezes the current segment into history and starts a fresh segment for the
             // picked mode with the chip-entry echo shown (chipEntered = true). Session data
-            // (splitCandidates / sessionId) and the thumbs-up set persist across the switch.
+            // (sessionId) and the thumbs sets persist across the switch.
             is ChatContract.Event.ModeSelected ->
                 ChatContract.State(
                     history = state.freeze(),
                     mode = event.mode,
                     chipEntered = true,
-                    splitCandidates = state.splitCandidates,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    thumbsDownIds = state.thumbsDownIds,
                 )
 
             // A context-entered Split (from a todo's 쪼개기) freezes the current segment and mounts the
@@ -161,13 +141,19 @@ internal class ChatViewModel @Inject constructor(
                     splitTargetId = event.id,
                     fromContext = true,
                     chipEntered = false,
-                    splitCandidates = state.splitCandidates,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    thumbsDownIds = state.thumbsDownIds,
                 )
 
-            is ChatContract.Event.SplitCandidatesLoaded ->
-                state.copy(splitCandidates = event.candidates)
+            // Chip-entered Split write-first (#117): the typed task-to-split was persisted → it
+            // becomes the target, so the schedule question follows (fromContext = false).
+            is ChatContract.Event.SplitTargetCreated ->
+                state.copy(
+                    splitTarget = event.title,
+                    splitTargetId = event.id,
+                    fromContext = false,
+                )
 
             // From idle OR after a save, a typed turn freezes the current segment and starts a fresh
             // brain dump (§4 · 더 필요한 일 → 새 대화). Mid-flow it just fills the current turn.
@@ -178,24 +164,13 @@ internal class ChatViewModel @Inject constructor(
                         mode = ChatMode.BrainDump,
                         chipEntered = false,
                         userText = event.text,
-                        splitCandidates = state.splitCandidates,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        thumbsDownIds = state.thumbsDownIds,
                     )
                 } else {
                     state.copy(userText = event.text)
                 }
-
-            is ChatContract.Event.SplitCandidateSelected ->
-                state.copy(splitPickSelectionId = event.id)
-
-            is ChatContract.Event.SplitTargetConfirmed ->
-                state.copy(
-                    splitTarget = event.title,
-                    splitTargetId = event.id,
-                    fromContext = false,
-                    splitPickSelectionId = null,
-                )
 
             is ChatContract.Event.ScheduleAnswered ->
                 state.copy(questionResolved = true, splitAnswer = event.text)
@@ -214,18 +189,31 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Event.SessionStarted -> state.copy(sessionId = event.id)
 
+            // 👍/👎 are mutually exclusive: toggling one on clears the other for the same message.
             is ChatContract.Event.ThumbsUpToggled ->
-                state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
+                state.copy(
+                    thumbsUpIds = state.thumbsUpIds.toggle(event.id),
+                    thumbsDownIds = if (event.id !in state.thumbsUpIds) {
+                        state.thumbsDownIds - event.id
+                    } else {
+                        state.thumbsDownIds
+                    },
+                )
 
-            is ChatContract.Event.ReportOpened -> state.copy(reportTargetId = event.id)
+            is ChatContract.Event.ThumbsDownToggled ->
+                state.copy(
+                    thumbsDownIds = state.thumbsDownIds.toggle(event.id),
+                    thumbsUpIds = if (event.id !in state.thumbsDownIds) {
+                        state.thumbsUpIds - event.id
+                    } else {
+                        state.thumbsUpIds
+                    },
+                )
 
-            ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null)
-
-            // 처음으로 — full reset back to the idle greeting (history = greeting only, thumbs-up cleared).
+            // 처음으로 — full reset back to the idle greeting (history = greeting only, thumbs cleared).
             ChatContract.Event.FlowReset ->
                 ChatContract.State(
                     history = greetingHistory(),
-                    splitCandidates = state.splitCandidates,
                     sessionId = state.sessionId,
                 )
 
@@ -237,9 +225,9 @@ internal class ChatViewModel @Inject constructor(
                         history = state.freeze(),
                         mode = state.mode,
                         chipEntered = false,
-                        splitCandidates = state.splitCandidates,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        thumbsDownIds = state.thumbsDownIds,
                     )
                 ChatMode.Split ->
                     ChatContract.State(
@@ -249,9 +237,9 @@ internal class ChatViewModel @Inject constructor(
                         splitTarget = state.splitTarget,
                         splitTargetId = state.splitTargetId,
                         fromContext = state.fromContext,
-                        splitCandidates = state.splitCandidates,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        thumbsDownIds = state.thumbsDownIds,
                     )
                 ChatMode.None -> state
             }
@@ -272,10 +260,9 @@ internal class ChatViewModel @Inject constructor(
     /**
      * Sheet-open init (fired once per open by [com.untangle.feature.chat.ChatSheet]). The overlay VM
      * persists across open/close, so each open starts by clearing leftover state with
-     * [ChatContract.Event.FlowReset] (which resets to the greeting and preserves the ambient
-     * `splitCandidates`). A non-null [itemId] means the user tapped [쪼개기] on a todo (§5 (b)): it IS
-     * the target todo's UUID id (#95), so resolve its title and mount the context card. A null id is
-     * a fresh chat.
+     * [ChatContract.Event.FlowReset] (which resets to the greeting). A non-null [itemId] means the
+     * user tapped [쪼개기] on a todo (§5 (b)): it IS the target todo's UUID id (#95), so resolve its
+     * title and mount the context card. A null id is a fresh chat.
      */
     private fun onEnter(itemId: String?) {
         dispatch(ChatContract.Event.FlowReset)
@@ -290,12 +277,6 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /** Split: [이 할 일 쪼개기] — commit the tentatively-checked candidate as the target (§5 (a)). */
-    private fun onConfirmSplitTarget() {
-        val sel = currentState.splitPickSelection ?: return
-        dispatch(ChatContract.Event.SplitTargetConfirmed(sel.id, sel.title))
-    }
-
     /**
      * 👍 tapped on an AI message [#91]: toggle its visual thumbs-up state and, **only when turning
      * on** (not when un-toggling), log a single analytics event. `core:analytics` is injected by the
@@ -308,25 +289,14 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * Report modal 제출 [#91] — fire-and-forget POST to the server (no retry queue). The transcript
-     * is serialized at submit time with the reported line flagged ([serializeTranscript]); the modal
-     * closes immediately ([ChatContract.Event.ReportClosed], optimistic) and the write's success or
-     * failure surfaces as a single snackbar via [ChatContract.SideEffect.ReportDone] — the sheet
-     * itself stays open. All three failure families collapse to the one failure message
-     * ([ReportRepository.submit] returns a Boolean).
+     * 👎 tapped on an AI message (#117): toggle its dislike state (symmetric with 👍) and, **only
+     * when turning on**, log a single analytics event. The AI transcript is a fixed mock, so 👎 is a
+     * plain dislike — not a report.
      */
-    private fun onSubmitReport(typeIndex: Int, detailText: String?) {
-        val s = currentState
-        val targetId = s.reportTargetId ?: return
-        val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
-        val conversationText = serializeTranscript(s.messages, targetId)
-        val sessionId = s.sessionId
-        dispatch(ChatContract.Event.ReportClosed)
-        viewModelScope.launch {
-            val ok = reportRepository.submit(sessionId, conversationText, reportType, detailText)
-            val message = if (ok) REPORT_SUCCESS_MESSAGE else REPORT_FAILURE_MESSAGE
-            setSideEffect(ChatContract.SideEffect.ReportDone(message))
-        }
+    private fun onThumbsDown(id: String) {
+        val turningOn = id !in currentState.thumbsDownIds
+        dispatch(ChatContract.Event.ThumbsDownToggled(id))
+        if (turningOn) analyticsHelper.logEvent(EVENT_THUMBS_DOWN)
     }
 
     /**
@@ -384,9 +354,10 @@ internal class ChatViewModel @Inject constructor(
 
     /**
      * Input-bar send. From the idle picker / a BD·AD·CV awaiting state this submits the user's turn;
-     * during Split's schedule question it submits the typed answer (§5 정본). After a save, typing a
-     * new line starts a fresh brain dump (더 필요한 일 → 새 대화) — the [ChatContract.Event.TurnSubmitted]
-     * reduce freezes the finished segment into history. Otherwise inert.
+     * for a chip-entered Split it first submits the typed task to split (write-first, #117 — persist
+     * it as a new todo target); during Split's schedule question it submits the typed answer (§5
+     * 정본). After a save, typing a new line starts a fresh brain dump (더 필요한 일 → 새 대화) — the
+     * [ChatContract.Event.TurnSubmitted] reduce freezes the finished segment into history. Otherwise inert.
      */
     private fun onSend(text: String) {
         val s = currentState
@@ -407,6 +378,15 @@ internal class ChatViewModel @Inject constructor(
             s.mode == ChatMode.WhatNow && s.userText == null -> {
                 dispatch(ChatContract.Event.TurnSubmitted(text))
                 revealAfterThinking(ChatMode.WhatNow)
+            }
+            // Split write-first (#117): no target yet → the typed text is the task to split. Persist
+            // it as a new active top-level todo; the SplitTargetCreated reduce sets it as the target,
+            // so the schedule question appears next (no revealAfterThinking here).
+            s.mode == ChatMode.Split && s.splitTarget == null -> {
+                viewModelScope.launch {
+                    val id = repository.addSplitTarget(text)
+                    dispatch(ChatContract.Event.SplitTargetCreated(id, text))
+                }
             }
             // Split: typing answers the schedule question (target chosen, not yet answered).
             s.mode == ChatMode.Split && s.splitTarget != null && !s.questionResolved -> {
@@ -442,7 +422,7 @@ internal class ChatViewModel @Inject constructor(
         /** Analytics event for a 👍 on an AI message [#91] (≤40 chars, alnum+underscore, letter-first). */
         const val EVENT_THUMBS_UP = "chat_ai_thumbs_up"
 
-        const val REPORT_SUCCESS_MESSAGE = "신고가 접수됐어요. 소중한 의견 감사합니다"
-        const val REPORT_FAILURE_MESSAGE = "전송에 실패했어요. 잠시 후 다시 시도해주세요"
+        /** Analytics event for a 👎 on an AI message (#117). */
+        const val EVENT_THUMBS_DOWN = "chat_ai_thumbs_down"
     }
 }

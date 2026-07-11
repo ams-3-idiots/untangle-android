@@ -11,15 +11,15 @@ import kotlinx.serialization.Serializable
  * - [QuickAdd] 할 일 추가 (§6, Figma 127:7487): one sentence → single task card (제목·중요도·예상시간) → 저장.
  * - [BrainDump] 할 일 쏟아내기 (§4, Figma 118:1446~127:6124): free dump → candidate cards → 저장.
  * - [WhatNow] 지금 한 개 정하기 (§7): situation → one "now" pick + reason → 저장(최상위 할일로 담기).
- * - [Split] 쪼개기 (§5, Figma 196:20213~196:22744): target picker → schedule question → ordered step
- *   cards (드래그 핸들 + 연필 수정) → 저장.
+ * - [Split] 쪼개기 (§5, Figma 196:20213~196:22744): write the task to split (or context target) →
+ *   schedule question → ordered step cards (드래그 핸들 + 연필 수정) → 저장.
  */
 internal enum class ChatMode { None, BrainDump, Split, QuickAdd, WhatNow }
 
 /**
  * One item in the chat transcript. The visible list ([ChatContract.State.messages]) is the
  * append-only [ChatContract.State.history] (frozen non-interactive turns) followed by the current
- * mode's [activeSegment] (#9). The rich markers ([Confirmation]/[SplitPicker]/[WhatNowPick]/[Typing])
+ * mode's [activeSegment] (#9). The rich markers ([Confirmation]/[WhatNowPick]/[Typing])
  * carry no data — the screen expands them by reading the current [ChatContract.State]. The greeting +
  * mode chips are the transcript's leading turn ([greetingHistory]). Feature-local, `internal`.
  *
@@ -35,7 +35,7 @@ internal sealed interface ChatMessage {
      * AI co-planner bubble (left-aligned, white speech bubble with a sharp top-start corner, #100).
      * Carries a **deterministic** [id] (mode + step, e.g. `"bd_result"`) so the terminal [Feedback]
      * marker keys off a stable value even though the transcript is a derived list ([activeSegment])
-     * recomputed on every render — the thumbs-up set and the report target key off this [id].
+     * recomputed on every render — the thumbs-up/down sets key off this [id].
      */
     @Serializable
     data class Ai(val id: String, val text: String) : ChatMessage
@@ -51,10 +51,6 @@ internal sealed interface ChatMessage {
     /** The result confirmation card: QuickAdd card / BrainDump rows / Split steps + CTA (§0.4). */
     @Serializable
     data object Confirmation : ChatMessage
-
-    /** The Split target picker card: active-todo rows (check + title + badge + time) + [이 할 일 쪼개기] (§5 (a)). */
-    @Serializable
-    data object SplitPicker : ChatMessage
 
     /** WhatNow "지금 할 일" pick card + reason + 저장 / 다시 작성하기 (§7). */
     @Serializable
@@ -138,7 +134,7 @@ internal fun greetingHistory(): List<ChatMessage> = listOf(
  * Freeze the current mode segment into [ChatContract.State.history] (#9): keep only the
  * non-interactive turns ([ChatMessage.Ai]/[ChatMessage.User]/[ChatMessage.ModeSwitch]/
  * [ChatMessage.ModeChips]) and drop the live markers ([ChatMessage.Typing]/[ChatMessage.Confirmation]
- * / [ChatMessage.SplitPicker]/[ChatMessage.WhatNowPick]/[ChatMessage.Feedback]) — this is what stops
+ * / [ChatMessage.WhatNowPick]/[ChatMessage.Feedback]) — this is what stops
  * a frozen marker from re-expanding against a new state. Called by [ChatViewModel.reduce] whenever a
  * new segment starts (mode switch / 다시 작성하기 / 저장 후 새 대화).
  */
@@ -256,11 +252,14 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
 
         ChatMode.Split -> {
             if (state.splitTarget == null) {
-                // (a) Target picker card (§5 (a)).
-                add(ChatMessage.Ai("sp_target_prompt", "기존 할 일 중, 쪼개고 싶은 것이 무엇인가요?"))
-                add(ChatMessage.SplitPicker)
+                // (a) Write-first (#117): prompt the user to type the task to split (the typed text
+                // is persisted as a new todo target — no existing-todo picker).
+                add(ChatMessage.Ai("sp_write_prompt", "쪼개고 싶은 일을 작성해주세요"))
             } else {
-                if (!state.fromContext) add(ChatMessage.User("이 할 일 쪼개기"))
+                // Write-first (#117): a chip-entered Split (not fromContext) echoes the task the
+                // user typed — now the confirmed [splitTarget] — as their bubble; a context-entered
+                // Split (from a todo's 쪼개기) has no typed input, so no echo.
+                if (!state.fromContext) add(ChatMessage.User(state.splitTarget!!))
                 if (!state.questionResolved) {
                     // (b) Schedule question — answered by free text via the input bar (§5 정본).
                     add(
@@ -310,26 +309,3 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
         }
     }
 }
-
-/**
- * Serializes the transcript into the human-readable text sent with a report [#91] — one line per
- * text turn (`"AI: …"` / `"사용자: …"`), the reported AI line prefixed with `"[신고 대상] "`.
- * Non-text markers (typing indicator, cards, "모드 전환" label, mode chips, feedback) are omitted.
- * Pure — the ViewModel calls it at submit time with the current [messages] and [targetId].
- */
-internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?): String =
-    messages.mapNotNull { message ->
-        when (message) {
-            is ChatMessage.Ai ->
-                (if (message.id == targetId) "[신고 대상] " else "") + "AI: ${message.text}"
-            is ChatMessage.User -> "사용자: ${message.text}"
-            ChatMessage.Typing,
-            ChatMessage.Confirmation,
-            ChatMessage.SplitPicker,
-            ChatMessage.WhatNowPick,
-            ChatMessage.ModeChips,
-            -> null
-            is ChatMessage.ModeSwitch -> null
-            is ChatMessage.Feedback -> null
-        }
-    }.joinToString("\n")

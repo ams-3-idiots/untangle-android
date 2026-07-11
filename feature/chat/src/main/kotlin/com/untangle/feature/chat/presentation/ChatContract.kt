@@ -2,7 +2,6 @@ package com.untangle.feature.chat.presentation
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.model.Importance
-import com.untangle.feature.chat.domain.model.SplitCandidate
 
 /**
  * MVI contract for the Chat overlay (product spec v1 §4~7 · Figma 정본 [Chat] flows) — State, Intent
@@ -25,19 +24,16 @@ internal interface ChatContract {
      * @param history append-only log of **frozen** non-interactive turns (greeting + past mode
      *   segments' Ai/User/ModeSwitch/ModeChips), accumulated by [ChatContract.Event] reduce via
      *   [freeze]; survives process death (serialized to `SavedStateHandle`, #9). Never holds a live
-     *   marker (Typing/Confirmation/SplitPicker/WhatNowPick/Feedback).
+     *   marker (Typing/Confirmation/WhatNowPick/Feedback).
      * @param chipEntered the current mode was entered by tapping a mode chip (so its entry echo +
      *   "모드 전환" label show, #9); false for a typed-into BrainDump or a context-entered Split.
      * @param mode active AI mode (or [ChatMode.None] = idle: only the greeting history is shown).
-     * @param splitTarget confirmed Split (§5) target task title; null = show the target picker card.
+     * @param splitTarget confirmed Split (§5) target task title; null = prompt the user to write the
+     *   task to split (write-first, #117 — no existing-todo picker).
      * @param splitTargetId id (UUID string, #95) of the confirmed Split target todo — the `parentId`
-     *   committed subtasks are filed under; null until a target is confirmed.
-     * @param splitCandidates the real active top-level todos offered as Split targets (§5 (a)),
-     *   loaded from the repository on init and kept fresh; empty when there are none.
-     * @param splitPickSelectionId the candidate tentatively **checked** in the picker card, before the
-     *   user confirms with [Intent.ConfirmSplitTarget]; null = nothing checked yet (single-select).
-     * @param fromContext Split entered via `ChatRoute.itemId` (context target mounted, picker
-     *   skipped — §5 (b)). Distinguishes an auto-mounted target from a picker choice.
+     *   committed subtasks are filed under; null until a target is created/confirmed.
+     * @param fromContext Split entered via `ChatRoute.itemId` (context target mounted, write prompt
+     *   skipped — §5 (b)). Distinguishes an auto-mounted target from a chip-entered write.
      * @param questionResolved Split schedule question answered (typed via the input bar — §5 정본).
      * @param splitAnswer the typed schedule answer, rendered as a user bubble; null until answered.
      * @param userText the user's submitted turn (dump/sentence/situation) for BD/AD/CV; null until
@@ -54,11 +50,11 @@ internal interface ChatContract {
      * @param savedCount how many cards were saved (BrainDump/Split subtask count — post-save copy).
      * @param savedTitle the saved task's title (QuickAdd) or the Split target's title — post-save copy.
      * @param sessionId chat session id [#91], generated once per sheet open ([Event.SessionStarted]
-     *   from `onEnter`) and preserved across mode switches / flow resets (like [splitCandidates]).
-     *   Sent with a report so the server can correlate it with the session.
-     * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only).
-     * @param reportTargetId the AI message id whose report modal is open (👎 tapped) [#91]; non-null
-     *   renders [com.untangle.core.ui.component.UntangleReportSheet] in `ChatScreen`, null = closed.
+     *   from `onEnter`) and preserved across mode switches / flow resets (like the thumbs sets).
+     * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only). 👍/👎 are
+     *   mutually exclusive — a message is up XOR down XOR neither.
+     * @param thumbsDownIds AI message ids the user thumbed down (👎 dislike toggle, #117 — the AI
+     *   transcript is a fixed mock so 👎 no longer opens a report, it is just a symmetric dislike).
      */
     data class State(
         val history: List<ChatMessage> = emptyList(),
@@ -66,8 +62,6 @@ internal interface ChatContract {
         val mode: ChatMode = ChatMode.None,
         val splitTarget: String? = null,
         val splitTargetId: String? = null,
-        val splitCandidates: List<SplitCandidate> = emptyList(),
-        val splitPickSelectionId: String? = null,
         val fromContext: Boolean = false,
         val questionResolved: Boolean = false,
         val splitAnswer: String? = null,
@@ -82,7 +76,7 @@ internal interface ChatContract {
         val savedTitle: String? = null,
         val sessionId: String = "",
         val thumbsUpIds: Set<String> = emptySet(),
-        val reportTargetId: String? = null,
+        val thumbsDownIds: Set<String> = emptySet(),
     ) : BaseContract.State {
 
         /** The visible transcript: the append-only frozen [history] + the current mode's [activeSegment] (#9). */
@@ -97,10 +91,6 @@ internal interface ChatContract {
 
         /** Number of cards that will be committed by [Intent.Commit] (checked). */
         val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
-
-        /** The candidate tentatively checked in the Split picker (before confirming), if any. */
-        val splitPickSelection: SplitCandidate?
-            get() = splitCandidates.firstOrNull { it.id == splitPickSelectionId }
 
         /**
          * The values a card commits with — the user's detail draft if any, else the scripted card
@@ -127,7 +117,7 @@ internal interface ChatContract {
 
         /**
          * Sheet entered (fired once by [com.untangle.feature.chat.ChatSheet]); a non-null [itemId]
-         * means Split-with-context (§5 (b) — picker skipped, target mounted, SP auto-selected).
+         * means Split-with-context (§5 (b) — write prompt skipped, target mounted, SP auto-selected).
          */
         data class Enter(val itemId: String?) : Intent
 
@@ -136,15 +126,10 @@ internal interface ChatContract {
 
         /**
          * Input-bar send: starts/advances the current mode's user turn (BD/AD/CV dump·sentence·
-         * situation, or the Split schedule answer). Inert once a turn is already submitted.
+         * situation, the Split task-to-split write, or the Split schedule answer). Inert once a turn
+         * is already submitted.
          */
         data class Send(val text: String) : Intent
-
-        /** Split: tentatively **checked** a candidate in the picker card (§5 (a) — single-select). */
-        data class SelectSplitCandidate(val candidate: SplitCandidate) : Intent
-
-        /** Split: [이 할 일 쪼개기] — confirm the checked candidate as the target (§5 (a)). */
-        data object ConfirmSplitTarget : Intent
 
         /** Confirmation: toggled a BrainDump card's check (§0.4 확정 UI). */
         data class ToggleCard(val id: String) : Intent
@@ -173,18 +158,8 @@ internal interface ChatContract {
         /** Feedback: 👍 tapped on an AI message ([id]) — toggle the thumbs-up visual state [#91]. */
         data class ThumbsUp(val id: String) : Intent
 
-        /** Feedback: 👎 tapped on an AI message ([id]) — open the report modal for it [#91]. */
-        data class ReportMessage(val id: String) : Intent
-
-        /**
-         * Report modal 제출 [#91] — [typeIndex] indexes the report reason (aligned with
-         * [com.untangle.feature.chat.domain.model.ReportType] order), [detailText] the optional
-         * free-text (null when blank). Submits to the server and closes the modal.
-         */
-        data class SubmitReport(val typeIndex: Int, val detailText: String?) : Intent
-
-        /** Report modal dismissed without submitting (스와이프/스크림/취소) [#91]. */
-        data object DismissReport : Intent
+        /** Feedback: 👎 tapped on an AI message ([id]) — toggle the dislike visual state (#117). */
+        data class ThumbsDown(val id: String) : Intent
 
         /** Header reset (처음으로): return to the idle greeting + mode-chip picker. */
         data object Reset : Intent
@@ -203,17 +178,11 @@ internal interface ChatContract {
         /** The sheet was entered with a context id → Split with the target ([id]/[title]) mounted (§5 (b)). */
         data class ContextEntered(val id: String, val title: String) : Event
 
-        /** The Split target candidates (active todos) were (re)loaded from the repository (§5 (a)). */
-        data class SplitCandidatesLoaded(val candidates: List<SplitCandidate>) : Event
+        /** The chip-entered Split target was written by the user and persisted (§5 · #117 write-first). */
+        data class SplitTargetCreated(val id: String, val title: String) : Event
 
         /** An input-bar turn (dump/sentence/situation) was submitted for BD/AD/CV (§4·§6·§7). */
         data class TurnSubmitted(val text: String) : Event
-
-        /** A Split candidate was tentatively checked in the picker (§5 (a) — single-select). */
-        data class SplitCandidateSelected(val id: String) : Event
-
-        /** The checked Split candidate was confirmed as the target (§5 (a)) — [id] becomes the commit parentId. */
-        data class SplitTargetConfirmed(val id: String, val title: String) : Event
 
         /** The Split schedule question was answered by free text ([text]) — §5 정본. */
         data class ScheduleAnswered(val text: String) : Event
@@ -236,11 +205,8 @@ internal interface ChatContract {
         /** An AI message's 👍 was toggled (added/removed from [State.thumbsUpIds]) [#91]. */
         data class ThumbsUpToggled(val id: String) : Event
 
-        /** The report modal was opened for AI message [id] (👎 tapped) [#91]. */
-        data class ReportOpened(val id: String) : Event
-
-        /** The report modal was closed (submitted or dismissed) [#91]. */
-        data object ReportClosed : Event
+        /** An AI message's 👎 was toggled (added/removed from [State.thumbsDownIds]) (#117). */
+        data class ThumbsDownToggled(val id: String) : Event
 
         /** The header reset returned to the idle greeting + mode-chip picker. */
         data object FlowReset : Event
@@ -259,20 +225,11 @@ internal interface ChatContract {
     }
 
     /**
-     * One-shot effects collected once by [com.untangle.feature.chat.ChatSheet]. Chat is a
-     * navigation leaf — it carries **no** NavKey and never references another feature. It no longer
-     * emits a dismiss: 저장 keeps the conversation open (state-driven post-save phase, #100) and the
-     * host closes the app-owned sheet on swipe/scrim (#117). The only effect left is [ReportDone] —
-     * a submitted report surfaces a snackbar **without** dismissing (the modal already closed via
-     * state) [#91].
+     * One-shot effects collected once by [com.untangle.feature.chat.ChatSheet]. Chat has no one-shot
+     * effects (save = in-conversation, no report, no dismiss): 저장 keeps the conversation open
+     * (state-driven post-save phase, #100), the host closes the app-owned sheet on swipe/scrim
+     * (#117), and 👎 is now a plain dislike toggle rather than a report (#117). Kept as an empty
+     * marker so the [BaseViewModel] type parameter stays satisfied.
      */
-    sealed interface SideEffect : BaseContract.SideEffect {
-
-        /**
-         * A report finished submitting [#91] — the host shows [message] on the app snackbar
-         * (success or failure). Does **not** dismiss the sheet: the modal already closed via state
-         * ([Event.ReportClosed]); the conversation stays open.
-         */
-        data class ReportDone(val message: String) : SideEffect
-    }
+    sealed interface SideEffect : BaseContract.SideEffect
 }
