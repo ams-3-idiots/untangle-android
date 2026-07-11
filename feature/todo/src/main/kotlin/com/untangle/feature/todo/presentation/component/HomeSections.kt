@@ -4,12 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleExpandVisibility
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -31,16 +32,13 @@ import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
 import com.untangle.feature.todo.presentation.TodoContract
 
 /**
- * Home header (#99): a dynamic two-line title on the left, and — on the right — the two 44×44
+ * Home header (#99): the static "할 일" title on the left, and — on the right — the two 44×44
  * rounded-square action buttons from the Figma [Home] frames: a lavender [+] (opens the manual-add
- * sheet) and a white [≡] hamburger whose dropdown offers {보관함, 설정} (설정 navigates to
- * SettingsRoute, #91). The title copy branches on [isEmpty]: the calm "어떤 것부터 해야 할지 함께
- * 정리해볼까요?" invitation when there is nothing to show, otherwise the "가장 중요한 일부터
- * 시작해보세요" focus line.
+ * sheet) and a borderless low-contrast [≡] hamburger whose dropdown offers {보관함, 설정} (설정
+ * navigates to SettingsRoute, #91).
  */
 @Composable
 internal fun HomeHeader(
-    isEmpty: Boolean,
     isMenuOpen: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
@@ -55,7 +53,7 @@ internal fun HomeHeader(
         verticalAlignment = Alignment.Top,
     ) {
         Text(
-            text = if (isEmpty) "어떤 것부터 해야 할지\n함께 정리해볼까요?" else "가장 중요한 일부터\n시작해보세요",
+            text = "할 일",
             style = UntangleTheme.typography.title1,
             color = colors.label.strong,
             modifier = Modifier.weight(1f),
@@ -70,15 +68,14 @@ internal fun HomeHeader(
             onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
         )
 
-        // [≡] — white rounded-square (Figma Btn 174:5372): background.basic + assistive hairline +
-        // dark glyph, anchoring the {보관함, 설정} dropdown.
+        // [≡] — borderless white rounded-square (Figma Btn 174:5372): background.basic + a
+        // low-contrast assistive glyph, anchoring the {보관함, 설정} dropdown.
         Box {
             HeaderActionButton(
                 icon = UntangleIcons.Menu,
                 contentDescription = "메뉴",
                 background = colors.background.basic,
-                contentColor = colors.label.strong,
-                borderColor = colors.label.assistive,
+                contentColor = colors.label.assistive,
                 onClick = { onIntent(TodoContract.Intent.OpenMenu) },
             )
             HamburgerMenu(expanded = isMenuOpen, onIntent = onIntent)
@@ -139,7 +136,9 @@ internal fun HamburgerMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = { onIntent(TodoContract.Intent.CloseMenu) },
-        modifier = Modifier.background(colors.background.basic),
+        shape = UntangleTheme.shapes.card,
+        containerColor = colors.background.basic,
+        tonalElevation = 0.dp,
     ) {
         DropdownMenuItem(
             text = { Text("보관함", style = typography.body1, color = colors.label.strong) },
@@ -176,7 +175,7 @@ internal fun LazyListScope.homeSections(
 
 /**
  * One importance section (지금 / 이어서 / 나중에 할 일). The active cards keep their full behaviour:
- * check-toggle, tap/long-press → options sheet (#80), inline subtask expand (§4-B ②).
+ * check-toggle, a body tap → the edit/detail sheet (#116 C-1), inline subtask expand (§4-B ②).
  */
 private fun LazyListScope.importanceSection(
     state: TodoContract.State,
@@ -195,22 +194,30 @@ private fun LazyListScope.importanceSection(
             onToggle = { onIntent(TodoContract.Intent.ToggleSection(section)) },
         )
     }
-    if (expanded) {
-        items(items = todos, key = { "${section.name}-${it.id}" }) { todo ->
-            TodoCard(
-                todo = todo,
-                onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
-                onLongPress = { onIntent(TodoContract.Intent.LongPress(todo)) },
-                // #80: a tap on the active card body opens the same options sheet as long-press;
-                // the inner check-circle / progress-row clickables consume their own taps first.
-                onCardClick = { onIntent(TodoContract.Intent.LongPress(todo)) },
-                expanded = todo.id in state.expandedIds,
-                onToggleExpand = { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) },
-                onToggleSubtask = { subtask -> onIntent(TodoContract.Intent.ToggleSubtask(subtask)) },
-                modifier = Modifier
-                    .padding(bottom = UntangleTheme.dimens.space2)
-                    .testTag(TODO_ITEM_TEST_TAG),
-            )
+    // #116: the cards live inside a single body item wrapped in [UntangleExpandVisibility] so the
+    // whole group slides down/up together (vertical expand/shrink) instead of the per-card fade the
+    // old `items { animateItem() }` produced. Home-scale buckets (a handful per importance) make one
+    // grouped item a safe trade-off for the group-level expand animation.
+    item(key = "body-${section.name}") {
+        UntangleExpandVisibility(visible = expanded) {
+            Column {
+                todos.forEach { todo ->
+                    TodoCard(
+                        todo = todo,
+                        onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
+                        // #116 C-1: a tap on the active card body opens the edit/detail sheet directly
+                        // (the options sheet is gone — 나중으로/삭제 live in that sheet's ⋯ menu). The inner
+                        // check-circle / progress-row clickables consume their own taps first.
+                        onCardClick = { onIntent(TodoContract.Intent.EditTodo(todo.id)) },
+                        expanded = todo.id in state.expandedIds,
+                        onToggleExpand = { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) },
+                        onToggleSubtask = { subtask -> onIntent(TodoContract.Intent.ToggleSubtask(subtask)) },
+                        modifier = Modifier
+                            .padding(bottom = UntangleTheme.dimens.space2)
+                            .testTag(TODO_ITEM_TEST_TAG),
+                    )
+                }
+            }
         }
     }
 }
@@ -231,13 +238,17 @@ private fun LazyListScope.doneSection(
             modifier = Modifier.padding(top = UntangleTheme.dimens.space5),
         )
     }
-    if (expanded) {
-        items(items = state.done, key = { "done-${it.id}" }) { todo ->
-            TodoCard(
-                todo = todo,
-                onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
-                modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
-            )
+    item(key = "body-${HomeSection.DONE.name}") {
+        UntangleExpandVisibility(visible = expanded) {
+            Column {
+                state.done.forEach { todo ->
+                    TodoCard(
+                        todo = todo,
+                        onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
+                        modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
+                    )
+                }
+            }
         }
     }
 }

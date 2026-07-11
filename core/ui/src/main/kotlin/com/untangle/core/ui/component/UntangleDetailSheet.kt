@@ -35,10 +35,10 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  *    non-null일 때만 — chat 드래프트/신 todo 상세는 `null`로 미표시), inline title(title1, weight(1f),
  *    빈값 placeholder = [titlePlaceholder]), 우측 [headerMenu] 슬롯(예: ⋯ {나중으로, 삭제} — `null`이면 미배치).
  *    정본 `196:18938`엔 X(닫기)가 없어 제거 — dismiss는 스와이프/스크림([onDismissRequest]).
- * 2. **Chip row**(FlowRow): [PriorityPickerChip] + [EstimatePickerChip] — 정본대로 **현재값 반영**
- *    (`reflectValue=true`): 우선순위=⚑배지형(priority tint), 걸리는 시간=Active("N분" gray). 탭 시 각 dropdown.
- * 3. **메모**: "메모" 라벨(label2/label.neutral) + inline `UntangleTextField`(multiline, Figma TF/Memo
+ * 2. **메모**: 제목 바로 아래 inline `UntangleTextField`(라벨 없이, multiline, Figma TF/Memo
  *    `189:12834` — `background.gray` box, shape = shapes.md, placeholder "필요한 내용을 메모하세요").
+ * 3. **Chip row**(FlowRow): [PriorityPickerChip] + [EstimatePickerChip] — 정본대로 **현재값 반영**
+ *    (`reflectValue=true`): 우선순위=⚑배지형(priority tint), 걸리는 시간=Active("N분" gray). 탭 시 각 dropdown.
  * 4. **[content]**: feature-specific 하단 섹션(예: todo = [할 일 쪼개기] + 하위작업 섹션 / chat = 없음).
  *
  * **모든 값은 hoisted** — [title]/[memo]/[priority]/[minutes]와 그 `onXxxChange` 콜백을 호출부가 소유한다.
@@ -126,7 +126,21 @@ fun UntangleDetailSheet(
             }
             Spacer(Modifier.height(dimens.space5))
 
-            // 2. Chip row [⚑ 우선순위][⏰ 걸리는 시간] — 정본대로 현재값 반영(reflectValue=true), 탭 시 dropdown.
+            // 2. 메모 inline 필드(제목 바로 아래, 라벨 없이 항상 노출, multiline) — Figma TF/Memo
+            //    `189:12834`: gray `md` box, assistive placeholder.
+            UntangleTextField(
+                value = memo,
+                onValueChange = onMemoChange,
+                placeholder = "필요한 내용을 메모하세요",
+                textStyle = typography.body2.copy(color = colors.label.normal),
+                shape = UntangleTheme.shapes.md,
+                backgroundColor = colors.background.gray,
+                singleLine = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(dimens.space5))
+
+            // 3. Chip row [⚑ 우선순위][⏰ 걸리는 시간] — 정본대로 현재값 반영(reflectValue=true), 탭 시 dropdown.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(dimens.space2),
                 verticalArrangement = Arrangement.spacedBy(dimens.space2),
@@ -142,26 +156,6 @@ fun UntangleDetailSheet(
                     onSelect = onMinutesChange,
                 )
             }
-            Spacer(Modifier.height(dimens.space5))
-
-            // 3. 메모 라벨 + inline 필드(항상 노출, multiline) — Figma TF/Memo `189:12834`:
-            //    gray `md` box, assistive placeholder.
-            Text(
-                text = "메모",
-                style = typography.label2,
-                color = colors.label.neutral,
-            )
-            Spacer(Modifier.height(dimens.space2))
-            UntangleTextField(
-                value = memo,
-                onValueChange = onMemoChange,
-                placeholder = "필요한 내용을 메모하세요",
-                textStyle = typography.body2.copy(color = colors.label.normal),
-                shape = UntangleTheme.shapes.md,
-                backgroundColor = colors.background.gray,
-                singleLine = false,
-                modifier = Modifier.fillMaxWidth(),
-            )
             Spacer(Modifier.height(dimens.space5))
 
             // 4. Feature-specific section (todo: 쪼개기 + 하위작업 / chat: none).

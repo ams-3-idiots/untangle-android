@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.presentation.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,9 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -41,13 +38,10 @@ import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleButtonRole
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
-import com.untangle.core.designsystem.component.UntangleChip
-import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonShape
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
-import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimatePickerChip
@@ -61,25 +55,21 @@ import com.untangle.feature.todo.presentation.TodoContract
 
 /**
  * Manual-add sheet (spec §4 + §4-C ③): title + the shared **controlled** [UntangleInputBar]
- * (core:ui, TEA-326) + a chip row [우선순위][걸리는 시간][메모][⋯], and — once the [MemoToggleChip]
+ * (core:ui, TEA-326) + a chip row [우선순위][걸리는 시간][메모], and — once the [MemoToggleChip]
  * is tapped — a 메모 field revealed **at the bottom** (사용자 요청 #99/#100: quick-add stays quick;
  * memo is written below on demand). The title draft is hoisted **here** (the input bar is consumed
- * controlled — `value`/`onValueChange`) so the [⋯] chip can read it: with a non-blank draft it
- * inserts immediately (with the picked importance/estimate + memo) and hands off to that new todo's
- * edit sheet ([onAddThenEdit] → [TodoContract.Intent.AddThenEdit]); a blank draft is ignored. The
- * optional 메모 stays unobtrusive — its raw text is passed straight through; the use case normalises
- * it (trim, blank → null). The 우선순위/걸리는 시간 chips are the shared **domain-free** core:ui
- * pickers ([PriorityPickerChip]/[EstimatePickerChip]) — the shared [Importance] (core:common, #110)
- * is passed straight to/from them (no bridge). The importance pick starts at [Importance.LOW]
- * (미지정 기본 Low, #99/#100 — the chip shows "낮음"); the estimate pick stays sheet-local
- * (`Int?`, null = none on submit). Send / IME inserts immediately (§2, zero latency, [onSubmit])
- * and closes the sheet.
+ * controlled — `value`/`onValueChange`). The optional 메모 stays unobtrusive — its raw text is
+ * passed straight through; the use case normalises it (trim, blank → null). The 우선순위/걸리는 시간
+ * chips are the shared **domain-free** core:ui pickers ([PriorityPickerChip]/[EstimatePickerChip]) —
+ * the shared [Importance] (core:common, #110) is passed straight to/from them (no bridge). The
+ * importance pick starts at [Importance.LOW] (미지정 기본 Low, #99/#100 — the chip shows "낮음"); the
+ * estimate pick stays sheet-local (`Int?`, null = none on submit). Send / IME inserts immediately
+ * (§2, zero latency, [onSubmit]) and closes the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AddTodoSheet(
     onSubmit: (title: String, importance: Importance, minutes: Int?, memo: String?) -> Unit,
-    onAddThenEdit: (title: String, importance: Importance, minutes: Int?, memo: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -140,20 +130,6 @@ internal fun AddTodoSheet(
                 hasMemo = memoVisible || memoDraft.isNotBlank(),
                 onClick = { memoVisible = !memoVisible },
             )
-            // [⋯] — insert the current draft immediately + hand off to its edit sheet (§4-C ③).
-            // Blank draft is ignored (mirrors the input bar's blank-submit filter).
-            UntangleChip(
-                text = "⋯",
-                onClick = {
-                    val title = titleDraft.trim()
-                    if (title.isNotEmpty()) {
-                        onAddThenEdit(title, importanceDraft ?: Importance.LOW, minutesDraft, memoDraft)
-                        titleDraft = ""
-                        memoDraft = ""
-                    }
-                },
-                style = UntangleChipStyle.Neutral,
-            )
         }
 
         // 메모 필드 — [MemoToggleChip] 탭 시 하단에서 노출(Figma TF/Memo 결·gray md box). raw text passes
@@ -171,49 +147,6 @@ internal fun AddTodoSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-    }
-}
-
-/**
- * Long-press options sheet (spec §3 + §4-B ③): the todo title, then the three actions —
- * 수정 / 나중으로 / 삭제. 수정 hands off to the edit sheet ([EditTodoSheet]).
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun TodoOptionsSheet(
-    target: Todo,
-    onIntent: (TodoContract.Intent) -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    UntangleBottomSheet(onDismissRequest = { onIntent(TodoContract.Intent.CloseOptions) }) {
-        Text(
-            text = target.title,
-            style = UntangleTheme.typography.title3,
-            color = colors.label.strong,
-        )
-        Spacer(Modifier.height(UntangleTheme.dimens.space3))
-
-        SheetOption(
-            icon = UntangleIcons.Pen,
-            label = "수정",
-            iconTint = colors.label.strong,
-            textColor = colors.label.strong,
-            onClick = { onIntent(TodoContract.Intent.EditTarget) },
-        )
-        SheetOption(
-            icon = UntangleIcons.Box,
-            label = "나중으로",
-            iconTint = colors.label.strong,
-            textColor = colors.label.strong,
-            onClick = { onIntent(TodoContract.Intent.ArchiveTarget) },
-        )
-        SheetOption(
-            icon = UntangleIcons.Trash,
-            label = "삭제",
-            iconTint = colors.priorityHigh.strong,
-            textColor = colors.priorityHigh.strong,
-            onClick = { onIntent(TodoContract.Intent.DeleteTarget) },
-        )
     }
 }
 
@@ -295,17 +228,20 @@ internal fun EditTodoSheet(
         // 정본 상세엔 제목 옆 완료 체크가 없음(완료 토글은 카드에서) — checked/onToggleChecked 미전달(null).
         headerMenu = { EditHeaderMenu(onIntent = onIntent) },
     ) {
-        // §5 (b), #84: [할 일 쪼개기] — full-width lavender (Solid/Secondary): closes this sheet and
-        // opens the Chat 쪼개기 overlay with this todo as context (picker skipped). Not drawn in the
-        // 196:18938 mockup, but kept — it is a core entry to the AI split flow.
-        UntangleButton(
-            text = "할 일 쪼개기",
-            onClick = { onIntent(TodoContract.Intent.SplitTodo) },
-            role = UntangleButtonRole.Secondary,
-            leadingIcon = UntangleIcons.Scissors,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(dimens.space5))
+        // §5 (b), #84 / #116 C-3: [할 일 쪼개기] — full-width lavender (Solid/Secondary): closes this
+        // sheet and opens the Chat 쪼개기 overlay with this todo as context (picker skipped). Only
+        // shown when the todo has **no subtasks yet** — splitting an already broken-down todo is
+        // redundant. Not drawn in the 196:18938 mockup, but kept — a core entry to the AI split flow.
+        if (target.subtasks.isEmpty()) {
+            UntangleButton(
+                text = "할 일 쪼개기",
+                onClick = { onIntent(TodoContract.Intent.SplitTodo) },
+                role = UntangleButtonRole.Secondary,
+                leadingIcon = UntangleIcons.Scissors,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(dimens.space5))
+        }
 
         // 하위 작업 섹션 (정본 196:18938): "하위 작업" 라벨 + 우측 "n / m" 위에 hairline divider →
         // 평면 "+ 하위 작업 추가하기" 행 → 체크(사각)+드래그핸들 하위 작업 행 리스트.
@@ -348,8 +284,12 @@ internal fun EditTodoSheet(
 
 /**
  * The edit sheet's header trailing slot (fed to [UntangleDetailSheet.headerMenu]): the ⋯ overflow
- * [UntangleIconButton] + its {나중으로, 삭제} [DropdownMenu]. Screen-local — the shell owns the
- * inline title; this re-surfaces the two destructive actions (정본 196:18938 우측 ⋯).
+ * [UntangleIconButton] + its {할 일 쪼개기, 보관함, 삭제} [DropdownMenu] (each with a 20dp leading icon,
+ * #116 C-4 + follow-up). Screen-local — the shell owns the inline title; this surfaces the split /
+ * archive-page / delete actions (정본 196:18938 우측 ⋯). 할 일 쪼개기 opens the Chat 쪼개기 overlay
+ * ([TodoContract.Intent.SplitTodo]); 보관함 closes the sheet then navigates to the archive page (its
+ * leading icon is the archive box). The prior "나중으로" (archive-this-todo) row was replaced by
+ * 할 일 쪼개기 per 사용자 요청 — [TodoContract.Intent.ArchiveFromEdit] is no longer surfaced here.
  */
 @Composable
 private fun EditHeaderMenu(
@@ -371,17 +311,36 @@ private fun EditHeaderMenu(
         DropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
-            modifier = Modifier.background(colors.background.basic),
+            shape = UntangleTheme.shapes.card,
+            containerColor = colors.background.basic,
+            tonalElevation = 0.dp,
         ) {
             DropdownMenuItem(
-                text = { Text("나중으로", style = typography.body1, color = colors.label.strong) },
+                text = { Text("할 일 쪼개기", style = typography.body1, color = colors.label.strong) },
+                leadingIcon = {
+                    Icon(UntangleIcons.Scissors, contentDescription = null, tint = colors.label.neutral, modifier = Modifier.size(20.dp))
+                },
                 onClick = {
                     menuOpen = false
-                    onIntent(TodoContract.Intent.ArchiveFromEdit)
+                    onIntent(TodoContract.Intent.SplitTodo)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("보관함", style = typography.body1, color = colors.label.strong) },
+                leadingIcon = {
+                    Icon(UntangleIcons.Box, contentDescription = null, tint = colors.label.neutral, modifier = Modifier.size(20.dp))
+                },
+                onClick = {
+                    menuOpen = false
+                    onIntent(TodoContract.Intent.CloseEdit)
+                    onIntent(TodoContract.Intent.OpenArchive)
                 },
             )
             DropdownMenuItem(
                 text = { Text("삭제", style = typography.body1, color = colors.priorityHigh.strong) },
+                leadingIcon = {
+                    Icon(UntangleIcons.Trash, contentDescription = null, tint = colors.priorityHigh.strong, modifier = Modifier.size(20.dp))
+                },
                 onClick = {
                     menuOpen = false
                     onIntent(TodoContract.Intent.DeleteFromEdit)
@@ -489,37 +448,3 @@ internal fun AddSubtaskField(
     }
 }
 
-/** One row in the options sheet: hairline top divider + icon + label, press-shrink. */
-@Composable
-internal fun SheetOption(
-    icon: ImageVector,
-    label: String,
-    iconTint: Color,
-    textColor: Color,
-    onClick: () -> Unit,
-) {
-    HorizontalDivider(
-        thickness = UntangleTheme.dimens.hairline,
-        color = UntangleTheme.colors.border,
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pressScaleClickable(onClick = onClick)
-            .padding(vertical = 15.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = label,
-            style = UntangleTheme.typography.subtitle1,
-            color = textColor,
-        )
-    }
-}

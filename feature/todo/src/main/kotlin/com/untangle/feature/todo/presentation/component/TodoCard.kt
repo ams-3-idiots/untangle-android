@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
+import com.untangle.core.designsystem.component.UntangleExpandVisibility
 import com.untangle.core.designsystem.component.UntangleProgressBar
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
@@ -37,9 +39,9 @@ import com.untangle.feature.todo.domain.model.todo.Todo
 // "One-off micro adjustment" sizes specific to the home card (Figma 201:10255). None maps cleanly
 // onto a UntangleDimens slot (the card deliberately runs a tighter 24 check than the atom's 28).
 private val CardCheckSize = 24.dp // leading priority-tinted check-circle / restore icon
-private val MetaIconSize = 16.dp // checkboard / clock icon in the progress row
+private val MetaIconSize = 16.dp // checkboard / clock / chevron icon in the progress row
+private val DotSize = 4.dp // separator dot between the time label and the checkboard/count
 private val NextArrowSize = 12.dp // "다음 작업" ▸ arrow
-private val DotSize = 4.dp // progress↔time separator dot
 private val MetaGroupGap = 10.dp // gap between the progress row and the "다음 작업" pill
 
 /**
@@ -47,10 +49,10 @@ private val MetaGroupGap = 10.dp // gap between the progress row and the "다음
  *  - ACTIVE  — a **leading priority-tinted check-circle** (ring; the ⚑ badge is gone — importance
  *    now reads off the circle's colour: High=red / Medium=yellow / Low=green =
  *    `colors.priority(importance).strong`) + a content column: title (+ an optional memo line), a
- *    progress row (checkboard + "n/m" + bar + a • dot + "n분") when the parent has subtasks — or a
- *    lean time row otherwise — and a filled "다음 작업 ▸ {next}" pill. Tapping the progress row
- *    expands the inline subtask list (which replaces the pill); a body tap / long-press opens the
- *    options sheet (#80).
+ *    progress row ("n분" + · + checkboard + "n/m" + bar + a ▽ chevron) when the parent has subtasks —
+ *    or a lean time row otherwise — and a filled "다음 작업 ▸ {next}" pill. Tapping the progress row
+ *    expands the inline subtask list (which replaces the pill); a body tap opens the edit/detail
+ *    sheet (#116 C-1).
  *  - DONE    — filled priority-tinted check + muted/strikethrough title; unchecking restores it.
  *  - ARCHIVED — muted title + a trailing ↻ restore hint; tapping the card restores it.
  *
@@ -125,29 +127,43 @@ internal fun TodoCard(
                     val hasProgress = progress != null
                     val hasTime = todo.estimatedMinutes != null
                     val hasNext = nextTitle != null && !expanded
-                    val showSubtasks = expanded && todo.subtasks.isNotEmpty() && onToggleSubtask != null
-                    if (hasProgress || hasTime || hasNext || showSubtasks) {
-                        Column(verticalArrangement = Arrangement.spacedBy(MetaGroupGap)) {
+                    val canExpand = todo.subtasks.isNotEmpty() && onToggleSubtask != null
+                    if (hasProgress || hasTime || hasNext || canExpand) {
+                        // Inter-block gaps are explicit Spacers (not spacedBy) so the collapsed
+                        // subtask animation contributes no stray trailing gap.
+                        Column {
                             when {
                                 progress != null -> TodoProgressRow(
                                     progress = progress,
                                     estimatedMinutes = todo.estimatedMinutes,
+                                    expanded = expanded,
                                     onToggleExpand = onToggleExpand,
                                 )
 
                                 hasTime -> TimeLabel(minutes = todo.estimatedMinutes!!)
                             }
+                            // Collapsed "다음 작업 ▸" preview pill (only while collapsed).
                             if (hasNext) {
                                 nextTitle?.let { next ->
-                                    NextTaskRow(
-                                        next = next,
-                                        expanded = expanded,
-                                        onToggleExpand = onToggleExpand,
-                                    )
+                                    Spacer(Modifier.height(MetaGroupGap))
+                                    NextTaskRow(next = next, onToggleExpand = onToggleExpand)
                                 }
                             }
-                            if (showSubtasks) {
-                                TodoSubtaskList(subtasks = todo.subtasks, onToggleSubtask = onToggleSubtask!!)
+                            // #116 후속: the inline subtask list slides open/closed on expand (reusing
+                            // the shared [UntangleExpandVisibility]). Its leading gap lives inside the
+                            // animated content, so a collapsed card adds no extra spacing.
+                            if (canExpand) {
+                                // Expand animates (slide down); collapse is instant (사용자 요청
+                                // #116 후속 — no exit animation on the subtask list).
+                                UntangleExpandVisibility(visible = expanded, animateCollapse = false) {
+                                    Column {
+                                        Spacer(Modifier.height(MetaGroupGap))
+                                        TodoSubtaskList(
+                                            subtasks = todo.subtasks,
+                                            onToggleSubtask = onToggleSubtask!!,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -168,19 +184,26 @@ internal fun TodoCard(
 }
 
 /**
- * The progress row (Figma 201:10260): a checkboard icon + "n/m" + progress bar + a • dot + "n분".
- * The whole row is the inline-expand toggle when [onToggleExpand] is non-null — the design carries
- * no chevron, so the row itself (a comfortably large target) is the affordance (§4-B ②).
+ * The progress row (홈 삽입 카드 196:23317): a "n분" time label + a · separator dot + a checkboard
+ * icon + "n/m" + the progress bar + a trailing ▽ disclosure chevron. Time leads (with the dot only
+ * drawn when there IS a time), then the checkboard/count, then the bar. The whole row is the
+ * inline-expand toggle when [onToggleExpand] is non-null (a comfortably large target); the chevron
+ * only renders in that case and mirrors the state, rotating 180° on [expanded] (§4-B ②).
  */
 @Composable
 private fun TodoProgressRow(
     progress: SubtaskProgress,
     estimatedMinutes: Int?,
+    expanded: Boolean,
     onToggleExpand: (() -> Unit)?,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "progressChevron",
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dimens.space2),
@@ -188,6 +211,11 @@ private fun TodoProgressRow(
             .fillMaxWidth()
             .optionalPressClickable(onToggleExpand),
     ) {
+        // Figma 홈 삽입 카드 196:23317: [시계 n분] · [체크보드][n/m] [bar] [▽]
+        estimatedMinutes?.let { minutes ->
+            TimeLabel(minutes = minutes)
+            Dot()
+        }
         Icon(
             imageVector = UntangleIcons.Checkboard,
             contentDescription = null,
@@ -205,11 +233,27 @@ private fun TodoProgressRow(
                 .weight(1f)
                 .height(dimens.progressTrack),
         )
-        estimatedMinutes?.let { minutes ->
-            Dot()
-            TimeLabel(minutes = minutes)
+        if (onToggleExpand != null) {
+            Icon(
+                imageVector = UntangleIcons.ArrowDown,
+                contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
+                tint = colors.label.alternative,
+                modifier = Modifier
+                    .size(MetaIconSize)
+                    .rotate(chevronRotation),
+            )
         }
     }
+}
+
+/** A tiny separator dot (Figma 196:23317) between the time label and the checkboard/count. */
+@Composable
+private fun Dot() {
+    Box(
+        modifier = Modifier
+            .size(DotSize)
+            .background(UntangleTheme.colors.label.assistive, CircleShape),
+    )
 }
 
 /** A clock icon + "n분" label (Figma 201:10263), muted. Reused for the no-subtask lean row. */
@@ -234,37 +278,21 @@ private fun TimeLabel(minutes: Int) {
     }
 }
 
-/** The 4dp separator dot between the progress bar and the time (Figma 201:10268). */
-@Composable
-private fun Dot() {
-    Box(
-        modifier = Modifier
-            .size(DotSize)
-            .background(UntangleTheme.colors.label.assistive, CircleShape),
-    )
-}
-
 /**
  * The filled "다음 작업 ▸ {next}" pill (Figma 201:10277): a full-width gray row (`background.gray`,
- * `shapes.xs` r5) with the label, a ▸ arrow, the first active subtask title, and — for
- * discoverability (사용자 요청 #99/#100) — a trailing ▽ disclosure chevron ([UntangleIcons.ArrowDown]).
- * Tapping anywhere on the row is the primary expand affordance: it fires [onToggleExpand], which
- * reveals the inline subtask list (this pill hides while expanded, so the progress row stays the
- * collapse affordance). The chevron rotates 180° on expand ([animateFloatAsState]).
+ * `shapes.xs` r5) with the label, a ▸ arrow and the first active subtask title. Tapping anywhere on
+ * the row fires [onToggleExpand] — the same expand affordance as the progress row — which reveals
+ * the inline subtask list (this pill hides while expanded). The disclosure chevron now lives on the
+ * progress row (홈 삽입 카드 196:23317), so this row no longer carries its own.
  */
 @Composable
 private fun NextTaskRow(
     next: String,
-    expanded: Boolean,
     onToggleExpand: (() -> Unit)?,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        label = "nextTaskChevron",
-    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dimens.space1),
@@ -293,14 +321,6 @@ private fun NextTaskRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = UntangleIcons.ArrowDown,
-            contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
-            tint = colors.label.neutral,
-            modifier = Modifier
-                .size(MetaIconSize)
-                .rotate(chevronRotation),
         )
     }
 }
@@ -346,6 +366,7 @@ internal fun SubtaskRow(
         text = subtask.title,
         checked = subtask.isDone,
         onToggle = onToggle,
+        checkSize = 24.dp,
         textStyle = if (subtask.isDone) {
             typography.body4.copy(color = colors.label.neutral, textDecoration = TextDecoration.LineThrough)
         } else {

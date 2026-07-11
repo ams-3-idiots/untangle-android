@@ -52,23 +52,8 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.ToggleDone ->
                 viewModelScope.launch { toggleTodo(intent.todo) }
 
-            is TodoContract.Intent.LongPress ->
-                dispatch(TodoContract.Event.OptionsOpened(intent.todo))
-
-            TodoContract.Intent.CloseOptions ->
-                dispatch(TodoContract.Event.OptionsClosed)
-
-            TodoContract.Intent.ArchiveTarget -> {
-                val target = currentState.optionsTarget
-                dispatch(TodoContract.Event.OptionsClosed)
-                target?.let { todo -> viewModelScope.launch { repository.setStatus(todo.id, TaskStatus.ARCHIVED) } }
-            }
-
-            TodoContract.Intent.DeleteTarget -> {
-                val target = currentState.optionsTarget
-                dispatch(TodoContract.Event.OptionsClosed)
-                target?.let { todo -> viewModelScope.launch { repository.delete(todo.id) } }
-            }
+            is TodoContract.Intent.EditTodo ->
+                dispatch(TodoContract.Event.EditOpened(intent.id))
 
             is TodoContract.Intent.ToggleSection ->
                 dispatch(TodoContract.Event.SectionToggled(intent.section))
@@ -83,17 +68,6 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.AddSheetClosed)
                 viewModelScope.launch {
                     addTodo(intent.title, intent.importance, intent.estimatedMinutes, intent.memo)
-                }
-            }
-
-            is TodoContract.Intent.AddThenEdit -> {
-                // §4-C ③: close the add sheet, insert the draft, then open the *new* todo's edit
-                // sheet by its returned row id. editTargetId resolves live against the sections —
-                // the sheet renders once the Room Flow re-emits with the inserted row (a few ms).
-                dispatch(TodoContract.Event.AddSheetClosed)
-                viewModelScope.launch {
-                    val newId = addTodo(intent.title, intent.importance, intent.estimatedMinutes, intent.memo)
-                    dispatch(TodoContract.Event.EditOpened(newId))
                 }
             }
 
@@ -124,12 +98,6 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.ToggleSubtask ->
                 viewModelScope.launch { toggleTodo(intent.subtask.id, intent.subtask.isDone) }
-
-            TodoContract.Intent.EditTarget -> {
-                val target = currentState.optionsTarget
-                dispatch(TodoContract.Event.OptionsClosed)
-                target?.let { todo -> dispatch(TodoContract.Event.EditOpened(todo.id)) }
-            }
 
             TodoContract.Intent.CloseEdit ->
                 dispatch(TodoContract.Event.EditClosed)
@@ -176,9 +144,6 @@ internal class TodoViewModel @Inject constructor(
                 done = event.home.done,
                 isLoading = false,
             )
-
-            is TodoContract.Event.OptionsOpened -> state.copy(optionsTarget = event.todo)
-            TodoContract.Event.OptionsClosed -> state.copy(optionsTarget = null)
 
             is TodoContract.Event.SectionToggled -> state.copy(
                 expandedSections = if (event.section in state.expandedSections) {
