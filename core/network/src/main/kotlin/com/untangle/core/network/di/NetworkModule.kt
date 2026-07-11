@@ -1,17 +1,18 @@
 package com.untangle.core.network.di
 
 import com.untangle.core.network.BuildConfig
-import com.untangle.core.network.NoOpTokenProvider
 import com.untangle.core.network.TokenProvider
+import com.untangle.core.network.TokenRefresher
 import com.untangle.core.network.interceptor.AuthInterceptor
 import com.untangle.core.network.interceptor.HeaderInterceptor
-import dagger.Binds
+import com.untangle.core.network.interceptor.TokenAuthenticator
 import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
+import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -32,8 +33,9 @@ private const val UNTANGLE_BASE_URL = "https://example.com/"
 /**
  * Provides the transport **elements** shared across features.
  *
- * The public surface leaving this module is: the injectable [Retrofit],
- * [TokenProvider], the [com.untangle.core.network.checkResponse] unwrap helpers and
+ * The public surface leaving this module is: the injectable [Retrofit], the auth
+ * seams [TokenProvider] + [TokenRefresher] (real bindings supplied by `feature:auth`
+ * — this module binds no default), the [com.untangle.core.network.checkResponse] unwrap helpers and
  * the `error/` package ([com.untangle.core.network.error.HttpResponseException],
  * [com.untangle.core.network.error.HttpResponseStatus],
  * [com.untangle.core.network.error.HttpErrorType] + error parser) and the
@@ -61,6 +63,16 @@ internal object NetworkModule {
     }
 
     /**
+     * The reactive 401 handler installed on the OkHttp stack. Delegates to the
+     * [TokenRefresher] seam (provided by `feature:auth`) to obtain a fresh token
+     * and retry the failed request once (see [TokenAuthenticator]).
+     */
+    @Provides
+    @Singleton
+    fun providesAuthenticator(refresher: TokenRefresher): Authenticator =
+        TokenAuthenticator(refresher)
+
+    /**
      * Application interceptor order (outermost → innermost):
      * Header → Auth → logging → [mockInterceptors].
      *
@@ -81,6 +93,7 @@ internal object NetworkModule {
     @Singleton
     fun providesOkHttpCallFactory(
         tokenProvider: TokenProvider,
+        authenticator: Authenticator,
         @MockTransport mockInterceptors: Set<@JvmSuppressWildcards Interceptor>,
     ): Call.Factory = OkHttpClient.Builder()
         // Common headers for every backend request.
@@ -99,6 +112,8 @@ internal object NetworkModule {
         )
         // Debug-only mock seam (empty set in release) — see KDoc above for order.
         .apply { mockInterceptors.forEach(::addInterceptor) }
+        // Reactive 401 → single-flight refresh + retry (off the main thread).
+        .authenticator(authenticator)
         .build()
 
     /**
@@ -118,17 +133,4 @@ internal object NetworkModule {
             networkJson.asConverterFactory("application/json".toMediaType()),
         )
         .build()
-}
-
-/**
- * Binds the default no-op [TokenProvider] so the Hilt graph is satisfiable today.
- * Override this binding when a real auth source exists.
- */
-@Module
-@InstallIn(SingletonComponent::class)
-internal abstract class TokenProviderModule {
-
-    @Binds
-    @Singleton
-    abstract fun bindsTokenProvider(impl: NoOpTokenProvider): TokenProvider
 }

@@ -1,0 +1,5 @@
+<resources>
+    <!-- TODO: Firebase 콘솔에서 Google 로그인 활성화 후 발급되는 OAuth **Web Client ID**로 교체.
+         (app google-services.json의 oauth_client가 채워지면 그 web client id 값) -->
+    <string name="google_web_client_id" translatable="false">REPLACE_WITH_WEB_CLIENT_ID</string>
+</resources>

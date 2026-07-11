@@ -6,11 +6,13 @@
 - Preference DataStore로 **사용자 설정·토글·플래그** 같은 key-value 영속화를 담당한다.
 - Room(엔티티 데이터)과 별개의 영속화 축. 읽기는 `Flow`로 반응형 노출, 쓰기는 `suspend`(edit)로 예정.
 - **소유 원칙:** 여기엔 **진짜 공유(세션/인증 등) 최소 prefs**만 둔다. 피처 전용 prefs는 각 피처 `data/`가 소유. 로그아웃 시 전체 clear는 `Clearable`/`DataStoreCleaner` seam으로 (문서화 패턴, 미배선 — 계약 §3-A 참조).
-- **현재 상태:** 배선 전. `DatastorePlaceholder`(internal object) 스텁만 존재 — 실제 DataStore/키/`@Provides`는 이후 티켓에서 채운다.
+- **현재 상태:** 세션/인증 prefs **구현됨**(계약 §3-A "진짜 공유(세션/인증)" 실현). `session/SessionPreferencesDataSource`(access/refresh 토큰 + 절대 만료 시각)를 노출하며, feature:auth의 session manager가 소비한다.
 
 ## 여기 두는 것
-- Preference DataStore 인스턴스 배선(Hilt `@Provides`) — 이 모듈이 제공하는 **prefs datasource**. `Flow` 노출 API, 저장 키 정의.
-- (예정) 설정 읽기/쓰기 메서드. 키 구체는 미확정 → 필요할 때 합의 후 추가.
+- `di/DataStoreModule`(internal object) — Hilt `@Provides @Singleton`으로 세션 전용 `DataStore<Preferences>`(파일명 `untangle_session`) 제공. `PreferenceDataStoreFactory.create`.
+- `session/SessionPreferencesDataSource`(public, `@Singleton`, `@Inject`) — 이 모듈이 제공하는 **prefs datasource**. `session: Flow<StoredSession?>`(미저장 시 null·읽기 `IOException`은 `emptyPreferences`로 흡수→null)·`update(session)`(3키 원자적 `edit`)·`clear()`(로그아웃).
+- `session/StoredSession`(public data class) — `accessToken`·`refreshToken`·`expiresAtEpochSec`(절대 만료=epoch 초; feature:auth가 `now + expiresInSeconds`로 계산). 저장 키: `accessToken`/`refreshToken`(string)·`expiresAt`(long).
+- (예정) 그 외 설정 읽기/쓰기 메서드. 키 구체는 미확정 → 필요할 때 합의 후 추가.
 
 ## 여기 두지 않는 것
 - 엔티티/목록 데이터 영속화 → `core:database`(Room, SSOT).

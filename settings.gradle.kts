@@ -38,6 +38,7 @@ include(":core:datastore")
 include(":core:database")
 include(":core:network")
 
+include(":feature:auth")
 include(":feature:chat")
 include(":feature:todo")
 include(":feature:settings")

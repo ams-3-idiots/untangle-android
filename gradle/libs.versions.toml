@@ -33,6 +33,11 @@ metricsPerformance = "1.0.0-beta01"
 # the firebase-analytics version so the artifact below omits an explicit version.
 googleServices = "4.5.0"
 firebaseBom = "34.15.0"
+# Google Sign-In via Credential Manager (feature:auth) — NOT Firebase Auth.
+# androidx.credentials 1.3.0 = stable Credential Manager (CredentialManager + play-services-auth
+# helper); works on minSdk 28 / compileSdk 36. googleid 1.1.1 = GetGoogleIdOption / GoogleIdTokenCredential.
+androidxCredentials = "1.3.0"
+googleid = "1.1.1"
 # Baseline Profile / Macrobenchmark (:baselineprofile com.android.test module) [TEA-252].
 # benchmark pins BOTH the androidx.baselineprofile gradle plugin and benchmark-macro-junit4.
 # 1.4.1 (latest stable) is NOT AGP 9-compatible — its app-target plugin fails with
@@ -110,6 +115,11 @@ androidx-metrics-performance = { group = "androidx.metrics", name = "metrics-per
 # so firebase never leaks transitively to features. Version managed by firebase-bom.
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
+
+# Google Sign-In via Credential Manager (consumed by feature:auth) — NOT Firebase Auth.
+androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "androidxCredentials" }
+androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "androidxCredentials" }
+googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
 
 # Baseline Profile / Macrobenchmark [TEA-252] — consumed by :baselineprofile (test/uiautomator/
 # macro-junit4/runner) and :app (profileinstaller, required so the OS installs the generated profile).

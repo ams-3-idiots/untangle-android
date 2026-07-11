@@ -11,11 +11,14 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - `error/HttpResponseStatus` (public enum) — 주요 HTTP 코드 + `Unknown(-1)`, `create(code)` 팩토리
 - `error/HttpErrorType` (public interface) — **피처 소유 에러 enum**의 계약(`type`(관례 `api.<feature>.<reason>`)·`errorMsg`·`isHandledOnDomain`). 공유 에러 enum은 없음 — seam만 공유
 - `error/ErrorParser.kt` (public) — `HttpResponseException.matchErrorTypeOrNull<E>()`(에러 본문↔피처 ErrorType enum 매칭, AndroidArchi `handlingErrorOnUseCase` 번안·중립 명명) + `isCommonErrorHandling()`(401/404/5xx 공통 정책 신호)
-- `TokenProvider` (public, `fun interface`) — Auth seam. **non-suspend**(동기 OkHttp `Interceptor`에서 `runBlocking` 없이 읽기). 기본은 내부 no-op(`NoOpTokenProvider`, null 반환)로 바인딩 → app/피처가 나중에 override
+- `TokenProvider` (public, `fun interface`) — Auth seam(`token(): String?`). **non-suspend**(동기 OkHttp `Interceptor`에서 `runBlocking` 없이 읽기). Auth 인터셉터가 매 요청에서 읽어 non-null이면 `Authorization: Bearer <token>` 부착(null=미인증). **기본 바인딩 없음** — `feature:auth`가 실제 구현을 항상 제공(로그인 필수 피처). 전체 Hilt 그래프는 `@HiltAndroidApp` app(= feature:auth 포함)에서 검증 — 이 모듈은 라이브러리로 단독 컴파일됨
+- `TokenRefresher` (public, `fun interface`) — Refresh seam(`refresh(staleAccessToken: String?): String?`). **non-suspend**(OkHttp `Authenticator`가 네트워킹 디스패처에서 **메인스레드 밖** 동기 실행 → 블로킹 허용). 내부 `TokenAuthenticator`가 `401` 시 호출해 새 토큰을 받아 재시도, `null` 반환 = 포기(세션 이미 클리어 → 강제 재로그인). **기본 바인딩 없음** — `feature:auth`가 `TokenProvider`와 함께 제공
+- `AUTH_SKIP_HEADER` (public, top-level `const val` = `"X-Untangle-Auth-Skip"`, `AuthHeaders.kt`) — 재귀 방지 sentinel. auth 엔드포인트(로그인/토큰 갱신) 요청이 이 헤더를 달면 `AuthInterceptor`가 **헤더를 제거**하고 미인증으로 내보내며(서버에 sentinel 미도달), `TokenAuthenticator`는 이 헤더가 달린 401엔 refresh를 **건너뛴다**(refresh 실패를 또 refresh하는 무한 재귀 차단). 부착은 `feature:auth` 몫(자기 login/refresh service의 per-request 헤더)
 - `mock/MockFixture` (public, main) — **debug 전용 mock 전송 요소의 등록 seam** [TEA-256]. 피처가 Hilt multibinding(`@Provides @IntoSet` → `Set<MockFixture>`)으로 가짜 응답(method·path·statusCode·bodyJson·delayMillis)을 등록하면 debug 소스셋 전용 `MockInterceptor`가 응대한다. 개발용 — **제품 계약 아님.** 규약은 아래 "Mock 전송 요소" 절
-- `interceptor/HeaderInterceptor`, `interceptor/AuthInterceptor` (internal) — 공통 헤더 / `Authorization: Bearer <token>`
+- `interceptor/HeaderInterceptor`, `interceptor/AuthInterceptor` (internal) — 공통 헤더 / `Authorization: Bearer <token>`(+ `AUTH_SKIP_HEADER` 처리: sentinel 제거·미인증 통과)
+- `interceptor/TokenAuthenticator` (internal, `okhttp3.Authenticator` 구현) — 반응형 401 핸들러. `TokenRefresher` seam에 위임해 새 토큰으로 요청 1회 재시도(메인스레드 밖 블로킹 허용). 재귀/재시도 폭주 방지 2중 가드: ① 요청이 `AUTH_SKIP_HEADER`를 달면 refresh 스킵 ② `priorResponse` 존재(이미 1회 재시도) 시 포기. `refresher.refresh(...)==null`도 포기(세션 클리어 → 강제 재로그인). OkHttp 빌더에 `.authenticator(...)`로 설치(인터셉터 체인과 별개 축)
 - `src/debug/.../mock/MockInterceptor`, `mock/MockTransportModule` (internal, **debug 소스셋 전용**) — fixture 매칭 시 조작된 응답을 돌려주는 가짜 서버 + `@MockTransport Set<Interceptor>`에의 `@IntoSet` 기여. release엔 파일 자체가 없다
-- `di/NetworkModule`(internal) — `@Singleton`으로 `Json` + `Call.Factory`(OkHttp) + **설정 완료된 `Retrofit`** 제공(CallAdapter 등록 없음). `TokenProviderModule`이 `TokenProvider`→`NoOpTokenProvider` @Binds. `MockSeamModule`이 `Set<MockFixture>`·`@MockTransport Set<Interceptor>`를 `@Multibinds` 빈 세트 기본값으로 선언(main엔 BuildConfig 분기·mock 클래스 참조 없음)
+- `di/NetworkModule`(internal) — `@Singleton`으로 `Json` + `Authenticator`(= `TokenAuthenticator`) + `Call.Factory`(OkHttp, `.authenticator(...)` 설치) + **설정 완료된 `Retrofit`** 제공(CallAdapter 등록 없음). `TokenProvider`/`TokenRefresher` 기본 바인딩 없음(no-op 폐기 — `feature:auth`가 항상 제공). `MockSeamModule`이 `Set<MockFixture>`·`@MockTransport Set<Interceptor>`를 `@Multibinds` 빈 세트 기본값으로 선언(main엔 BuildConfig 분기·mock 클래스 참조 없음)
 
 ## 여기 두지 않는 것
 - **CallAdapter / 결과 래퍼 타입(`ApiResult` 류)** → 없음(TEA-250 폐기). 실패는 예외로 전파: 비2xx=`HttpResponseException`(checkResponse가 throw), **오프라인/전송 실패=`IOException`이 suspend 호출에서 표준 예외로 그대로 전파**(여기서 매핑하지 않음), 그 외(역직렬화 등)=해당 예외. 구분은 피처 Repository가 `runCatching`으로 수행
@@ -41,17 +44,17 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - **관찰:** logcat 태그 `UntangleMock`(요청당 HIT/MISS 한 줄) + okhttp BODY 로그(mock 응답 본문 포함 전체 교환) — 로그가 파이프라인 이해의 교보재다
 
 ## 관례
-- 공개 API는 `checkResponse`(2 오버로드) + `error/`(HttpResponseException·HttpResponseStatus·HttpErrorType·matchErrorTypeOrNull·isCommonErrorHandling) + `TokenProvider` + 주입 가능한 `Retrofit` + `mock/MockFixture`(debug 전용 seam, TEA-256)뿐. 인터셉터·`Json`·`NoOpTokenProvider`·`MockInterceptor`는 전부 `internal`
+- 공개 API는 `checkResponse`(2 오버로드) + `error/`(HttpResponseException·HttpResponseStatus·HttpErrorType·matchErrorTypeOrNull·isCommonErrorHandling) + `TokenProvider` + `TokenRefresher` + `AUTH_SKIP_HEADER` + 주입 가능한 `Retrofit` + `mock/MockFixture`(debug 전용 seam, TEA-256)뿐. 인터셉터(`AuthInterceptor`·`HeaderInterceptor`·`TokenAuthenticator`)·`Json`·`MockInterceptor`는 전부 `internal`
 - `Json { ignoreUnknownKeys = true }`, `asConverterFactory("application/json".toMediaType())`
 - `Retrofit`은 `dagger.Lazy<Call.Factory>`로 지연 빌드(`.callFactory { lazy.get().newCall(it) }`) → OkHttp가 첫 요청에서만 생성(메인스레드 초기화 회피)
 - `HttpLoggingInterceptor` level은 `BuildConfig.DEBUG` 게이트(BODY/NONE) — 그래서 `buildConfig = true`
 - 피처 서비스 예시: `@GET("todos") suspend fun getTodos(): Response<List<TodoDto>>` → `data/remote/datasource`의 RemoteDataSource가 `checkResponse(service.getTodos())`로 언랩(실패 시 throw, 그대로 전파) → `data/repository/`의 `runCatching`이 `HttpResponseException`/`IOException`/기타를 구분·번역(단일 지점)
 
 ## 현재 구현 상태 (스캐폴딩 — 백엔드 계약 미확정)
-- baseUrl은 `https://example.com/` placeholder → 계약 확정 시 `BuildConfig.BACKEND_URL`(local.properties)로 교체 예정
-- `TokenProvider`는 no-op 기본 바인딩. 실제 auth 소스 생기면 override
+- baseUrl은 `https://example.com/` placeholder → 계약 확정 시 `BuildConfig.BACKEND_URL`(local.properties)로 교체 예정(실 백엔드 URL은 외부 사용자 선행 조건)
+- `TokenProvider`/`TokenRefresher`는 이 모듈이 기본 바인딩을 두지 않음 — 로그인이 필수 피처가 되어 `feature:auth`가 실 바인딩을 항상 제공(no-op 기본 폐기, Hilt 중복 바인딩 방지). 401 반응형 refresh·rotation·강제 재로그인은 `TokenAuthenticator`(내부)가 담당
 - mock 전송 요소(TEA-256)로 실 서버 없이도 debug 빌드에서 파이프라인 데모 가능 — fixture 등록은 소비자 피처 몫
-- 소비자 피처 없음 → 이 모듈은 element만 노출하고 빌드만 보장
+- 이 모듈은 전송 element만 노출하고 라이브러리로 단독 컴파일됨(전체 그래프 검증은 app)
 
 ## 관련 모듈
 - `feature:*` `data/remote/`·`data/repository/` — **소비자.** `data/remote/`가 주입된 `Retrofit`으로 자기 서비스(`Response<FeatureDto>` 반환)·DTO·매퍼(DTO→domain)·RemoteDataSource(`checkResponse` 언랩)를 소유하고, `data/repository/`가 `runCatching`으로 예외(HttpResponseException/IOException/기타)를 피처 도메인 에러로 번역(단일 지점) + core:database DAO(local)·core:datastore(prefs)와 조합
