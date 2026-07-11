@@ -33,9 +33,10 @@ import com.untangle.feature.todo.presentation.TodoContract
 /**
  * Home header (#99): a dynamic two-line title on the left, and — on the right — the two 44×44
  * rounded-square action buttons from the Figma [Home] frames: a lavender [+] (opens the manual-add
- * sheet) and a white [≡] hamburger whose dropdown offers {보관함, 설정}. The title copy branches on
- * [isEmpty]: the calm "어떤 것부터 해야 할지 함께 정리해볼까요?" invitation when there is nothing to
- * show, otherwise the "가장 중요한 일부터 시작해보세요" focus line.
+ * sheet) and a white [≡] hamburger whose dropdown offers {보관함, 설정} (설정 navigates to
+ * SettingsRoute, #91). The title copy branches on [isEmpty]: the calm "어떤 것부터 해야 할지 함께
+ * 정리해볼까요?" invitation when there is nothing to show, otherwise the "가장 중요한 일부터
+ * 시작해보세요" focus line.
  */
 @Composable
 internal fun HomeHeader(
@@ -127,7 +128,7 @@ private fun HeaderActionButton(
     }
 }
 
-/** The header hamburger dropdown (#99): 보관함 → the archive page, 설정 → a "준비 중" snackbar. */
+/** The header hamburger dropdown (#99): 보관함 → the archive page, 설정 → the settings page (SettingsRoute, #91). */
 @Composable
 internal fun HamburgerMenu(
     expanded: Boolean,

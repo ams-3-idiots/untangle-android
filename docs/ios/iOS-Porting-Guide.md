@@ -63,7 +63,7 @@
 | `:app` | **App** (composition root) | 유일하게 모든 feature를 import. `AppFeature` 리듀서 합성 + `NavigationStack` + DI 라이브값 등록 + `FirebaseApp.configure()` + MetricKit 구독 |
 | `:core:common` | **(대부분 소멸)** → 얇은 **Common** | MVI base(`BaseContract`/`BaseViewModel`)는 **TCA가 대체**하므로 사라짐. 남는 순수 유틸만 `Common`에 |
 | `:core:designsystem` | **DesignSystem** | `UntangleTheme`(bare MaterialTheme + 토큰 CompositionLocal 직행) → SwiftUI 테마(Color/Font/spacing 토큰 + 컴포넌트). **테마 전달 형상(#69 확정)**: 토큰=`struct` 인스턴스 + **`EnvironmentValues`(커스텀 `EnvironmentKey`) 4키**(`\.untangleColors`·`\.untangleTypography`·`\.untangleShapes`·`\.untangleDimens` = CompositionLocal 대응) + **`UntangleTheme { }` 래퍼**(ProvideTextStyle·전역 tint 미러) + 콜사이트 `@Environment` 4키. **정적 토큰 네임스페이스 아님**(형상 1:1). 테마 파일도 Android `theme/*.kt` 동명 5분할 미러(`UntangleColors`/`UntangleType`/`UntangleShapes`/`UntangleDimens`/`UntangleTheme`) |
-| `:core:ui` | **UI** | 공유 stateful SwiftUI 컴포넌트 + 성능 확장(`.trackScroll` 등) |
+| `:core:ui` | **UI** | 공유 stateful SwiftUI 컴포넌트 + 성능 확장(`.trackScroll` 등). **`UntangleReportSheet`**(도메인-free 공용 신고/피드백 모달, 소비자 chat·settings, Android #91) → iOS `UI/Components`의 SwiftUI `.sheet` 번안 — 형상 1:1 원칙(#69, 유형 드롭다운 필수·세부 입력·취소/제출·title 진입점별 구분) |
 | `:core:navigation` | **Navigation** (route-by-value) | `NavKey`(TodoRoute/ChatRoute) → `AppRoute` 값 타입 enum. feature 간 직접 import 없이 값으로 이동 |
 | `:core:analytics` | **Analytics** (인터페이스) + Firebase 구현 타깃 | `AnalyticsHelper` → `AnalyticsClient` `@Dependency`, Stub vs Firebase 스왑 |
 | `:core:datastore` | **Preferences** (또는 `@Shared`로 흡수) | 키 정의 + `@Shared` 전략. imperative 접근용 `UserDefaultsClient`만 별도 |
@@ -71,6 +71,7 @@
 | `:core:network` | **Network** | 전송 요소 제공자 → 구성된 URLSession 전송 `@Dependency`(baseURL+헤더/auth/logging, **throws**) + `checkResponse` throws 언랩 헬퍼 + `HttpResponseError`/`HttpResponseStatus`/`HttpErrorType` seam + `public TokenProvider` seam. 결과 래퍼(`ApiResult`)·datasource·성공 래퍼·공유 DTO 없음(TEA-250) |
 | `:feature:chat` | **ChatFeature** | `ChatSheet`(오버레이 leaf) → `@Presents` 시트로 표시(백스택 아님) |
 | `:feature:todo` | **TodoFeature** | `TodoRoute`(홈/시작) → 루트 화면 |
+| `:feature:settings` | **SettingsFeature** | 신규(Android #91). 최소 설정 화면(피드백 보내기 행+앱 버전) + 자체 신고/피드백 전송(`Data/Remote`: `ReportRequest` DTO·`ReportService` POST `/reports`·`RemoteDataSource`·`Repository`, `Network` 전송 의존). `SettingsRoute`(루트 아님) → **백스택 push 목적지** = `Path.settings(SettingsFeature)`(§5) |
 
 > **주의(현재 코드 상태 반영):** `core:data`(공유 Repository 계층)는 **이미 제거됨**. 피처는 자기 `data/` 패키지에서 `core:database`/`core:datastore`/`core:network` 전송/저장 요소를 **직접** 소비한다. iOS도 동일하게 간다 — 공유 Repository 모듈 없이, 각 feature가 `@Dependency`로 DB/전송 클라이언트를 직접 주입받는다. (중복이 ≥2 feature에서 커지면 그때 `Repository` 코어 모듈 재도입.)
 >
@@ -335,12 +336,13 @@ extension DependencyValues {
 
 ## 5. 네비게이션: Nav3 → TCA stack-based
 
-Nav3의 타입드 `NavKey` 백스택 → **TCA stack-based** (`StackState` + `NavigationStack`)가 직접 대응. 현재 앱은 **단일 탭 토폴로지**(NIA식 다중 스택 없음)라 더 단순하다. **현재 위상: Todo(루트) + Chat(오버레이 `@Presents` 시트).** 현재 피처는 Todo·Chat 2개뿐이고 Chat은 오버레이라 **백스택에 push되는 피처 목적지는 지금 없다**. `StackState`/`Path` 기계는 폐기하지 않고 **향후 pushed 피처용으로 비운 채 보존**한다.
+Nav3의 타입드 `NavKey` 백스택 → **TCA stack-based** (`StackState` + `NavigationStack`)가 직접 대응. 현재 앱은 **단일 탭 토폴로지**(NIA식 다중 스택 없음)라 더 단순하다. **현재 위상: Todo(루트) + Chat(오버레이 `@Presents` 시트) + Settings(백스택 push).** Chat은 오버레이지만 **`SettingsRoute`(Android #91)가 첫 백스택 push 피처 목적지**다(todo 홈 오버플로 "설정"→일반 백스택 push, 오버레이 아님) — 그간 비워 두었던 `StackState`/`Path` 기계의 **첫 실사용**이며, iOS는 이를 `Path.settings` 케이스 + `state.path.append(.settings(...))`로 미러한다.
 
 - `NavKey`(TodoRoute) → 루트 화면(push 아님). 향후 push 목적지가 생기면 `@Reducer enum Path`의 케이스로 추가
 - app의 `NavDisplay`/`EntryProvider` switch → `NavigationStack`의 `destination:`(현재 `Path` 비어 있음)
 - `NavBackStack<NavKey>` → `StackState<Path.State>` (진짜 `Collection` — 지금은 비어 있으나 검사·변이·딥링크 준비됨)
 - **`ChatRoute` 오버레이(백스택에 안 올라감, `ModalBottomSheet`)** → **tree-based `@Presents` 시트**로 표시(스택 아님)
+- **`SettingsRoute`(백스택 push 목적지, Android #91)** → `@Reducer enum Path`의 `case settings(SettingsFeature)` + `state.path.append(.settings(...))`(Nav3 백스택 push ↔ TCA `StackState` path append). Chat 오버레이(`@Presents` 시트)와 대비되는 **첫 stack(tree 아님) 목적지** — app entryProvider `settingsEntry` ↔ `NavigationStack`의 `destination:`(`Path.settings`)
 
 ```swift
 // core:navigation 의 route 값 — 현재 위상은 루트 Todo + 오버레이 Chat 뿐
@@ -352,12 +354,12 @@ public enum AppRoute: Equatable {
 @Reducer
 struct AppFeature {                        // ← :app 의 NavDisplay 조립 대응
   @Reducer enum Path {                     // 백스택에 push 가능한 목적지들(=NavKey)
-    // 현재 push 목적지 없음 — 피처는 Todo(루트)·Chat(오버레이)뿐.
-    // 기계는 보존: 향후 pushed 피처가 생기면 여기 케이스 추가(예: case detail(DetailFeature)).
+    case settings(SettingsFeature)         // 첫 push 목적지(=SettingsRoute, Android #91)
+    // 향후 pushed 피처가 더 생기면 여기 케이스 추가(예: case detail(DetailFeature)).
   }
   @ObservableState struct State: Equatable {
     var todo = TodoFeature.State()          // 루트(시작=TodoRoute)
-    var path = StackState<Path.State>()     // 현재 항상 비어 있음(향후 대비 보존)
+    var path = StackState<Path.State>()     // SettingsRoute push 시 .settings append
     @Presents var chat: ChatFeature.State?  // ← ChatRoute 오버레이(시트)
   }
   enum Action {
@@ -391,9 +393,10 @@ struct AppView: View {                     // NavDisplay + ModalBottomSheet 조�
   var body: some View {
     NavigationStack(path: $store.scope(state: \.path, action: \.path)) {
       TodoView(store: store.scope(state: \.todo, action: \.todo))
-    } destination: { _ in
-      // 현재 push 목적지 없음(Path 비어 있음) — 향후 pushed 피처 추가 시 여기서 switch store.case
-      EmptyView()
+    } destination: { store in
+      switch store.case {                    // ← app entryProvider(settingsEntry) 대응
+      case let .settings(store): SettingsView(store: store)   // SettingsRoute push
+      }
     }
     .sheet(item: $store.scope(state: \.chat, action: \.chat)) { store in
       ChatView(store: store)               // ← ChatSheet 오버레이 leaf
@@ -402,7 +405,7 @@ struct AppView: View {                     // NavDisplay + ModalBottomSheet 조�
 }
 ```
 
-**결정:** 주 흐름은 stack-based(Nav3 대응, 현재 push 목적지 없음이나 기계 보존), 모달/알럿은 tree-based `@Presents`. 혼용을 피처마다 즉흥적으로 하지 말고 이 규칙을 못박는다.
+**결정:** 주 흐름은 stack-based(Nav3 대응, `SettingsRoute`가 첫 push 목적지 = `Path.settings`), 모달/알럿은 tree-based `@Presents`(Chat 오버레이). 혼용을 피처마다 즉흥적으로 하지 말고 이 규칙을 못박는다.
 
 ---
 
@@ -912,3 +915,4 @@ Apple 공식 문서(developer.apple.com·swift.org·WWDC) 기준으로 이 가�
 | 2026-07-07 | **iOS-di 매핑 stale 정정(TEA-258 후속 역반영)** — "iOS엔 `di/` 폴더 없음 → `@Dependency` 등록" 서술을 iOS 확정 매핑으로 정정: iOS도 `Data/DI/` 폴더(형제)를 두고 `DependencyValues` 등록 + `DependencyKey.liveValue` 바인딩을 배치. iOS TEA-258 미러 때 **사용자 결정**("따로 빼줘", iOS 커밋 8aa7270)으로 확정 — iOS 실코드·`feature-nav` 계약·iOS 가이드 사본은 이미 `Data/DI/`로 정착(본 정본만 stale였음). di 배선은 플랫폼별 확정 매핑이 서로 다름을 §1.4 di 행에 부기(Android `data/di`=Hilt `@Module`/`@Binds`, iOS `Data/DI/`=swift-dependencies 등록 파일 배치 — 프레임워크 DI 아님). §1.4(intro·repository/di 행)·§11.3·§12 폴더 트리·§11 이식 순서 9·§13 레시피 갱신 — 문서 정정만, 구조·매트릭스 불변 | §1.4·§11.3·§12·§13·변경 이력 | iOS TEA-258 미러 결과 역반영(정본 stale 해소) |
 | 2026-07-08 | **parity 형상 기준 개정 (Android #69 — iOS #23/#26 역반영)** — 상단 Parity 프로토콜 블록에 **미러 형상 기준** 추가: 미러는 값·계약뿐 아니라 **타입·파일 구조·전달 메커니즘까지 최대한 1:1**(플랫폼 제약 지점만 편차 허용+기록), "상대 저장소 기존 관례 우선" 폐기(정본 형상 우선 — TEA-293 실측: 정적 네임스페이스 수렴·`UntangleTheme`/`Shapes`/`Dimens` 구조 누락). §1.2 DesignSystem 행에 테마 전달 형상 매핑 확정: CompositionLocal 직행 → `EnvironmentValues`(커스텀 `EnvironmentKey`) 4키 + `UntangleTheme { }` 래퍼 + 테마 파일 5분할 미러(정적 토큰 네임스페이스 아님). Android 루트 `CLAUDE.md` parity 절·`task-briefing` 스킬 동조. 상단 블록+§1.2+이력만(매핑 골격 불변) | 상단 Parity 블록·§1.2·변경 이력 | iOS 저장소 결정(untangle-ios#23/#26) 역반영 |
 | 2026-07-10 | **iOS 반영 issue 자동 생성 규칙 신설(Android #102)** — 상단 Parity 프로토콜 블록에 판정 3분기 추가: 구조 변경=**미러 issue**(기존) / 구조 아닌 제품·데이터 변경(화면·UX 동작·DB 스키마/저장 계약·도메인 규칙·공유 계약 값)=**구현 issue 신설**(동일 4요소+플랫폼 완료 현황, 과거 "iOS는 별도 구현 이슈" 수동 서술의 의무 자동화 — TEA-295/296 산개 방지) / 순수 Android 플랫폼 디테일=issue 없음+근거. 생성 시점=Android PR 생성, 자동(사용자 지시 불요), 애매하면 생성이 기본. Android 루트 `CLAUDE.md` parity 절·`task-briefing` 스킬(판정 3분기+예외 스킵) 동조. 첫 적용: tasks 스키마 구현 issue untangle-ios#45(Android #95/PR #101). 매핑 본문 변경 없음(상단 블록+이력만) | 상단 Parity 블록·변경 이력 | 사용자 결정(iOS 반영 issue 자동 생성) |
+| 2026-07-10 | **feature:settings 신설 + 인앱 신고/피드백 매핑(Android #91) — 구조 변경 동반 갱신** — Android가 신규 피처 모듈 `feature:settings`(최소 설정 화면[피드백 보내기 행+앱 버전] + 자체 신고/피드백 `data/remote` 3계층[`ReportRequest`·`ReportService` POST `/reports`·datasource·repository], `core:network` 의존)를 추가하고 `SettingsRoute`(백스택 push 목적지)·`UntangleReportSheet`(core:ui 승격, 소비자 chat·settings)·feature:chat `data/remote` 첫 개설(👍/👎 AI 응답 피드백·`checkResponse`·runCatching 3분기·POST `/reports`)로 Play·App Store 생성형 AI 정책 C1(인앱 신고)·C3(AI 고지)에 대응. 본 가이드 동반 갱신(같은 PR): §1.2에 `:feature:settings`→**SettingsFeature** 행 + `:core:ui` 행에 `UntangleReportSheet`→SwiftUI `.sheet`(형상 1:1 #69) 매핑, §5에 `SettingsRoute`(Nav3 백스택 push ↔ TCA `StackState` path append = `Path.settings` 첫 stack 목적지) 추가·"push 목적지 없음" stale 서술 정정. 구조 변경(모듈 신설) → Android PR 생성 시 **iOS 미러 issue**(TEA-345·#102 판정 ①) 별도 생성 | §1.2·§5·변경 이력 | Android #91 구조 변경 반영(feature:settings 신설) |

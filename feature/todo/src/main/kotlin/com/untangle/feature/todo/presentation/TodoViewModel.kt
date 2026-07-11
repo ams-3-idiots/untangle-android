@@ -5,6 +5,7 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
+import com.untangle.core.navigation.SettingsRoute
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
@@ -108,8 +109,11 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.OpenSettings -> {
+                // Close the hamburger menu, then navigate to the settings back-stack destination
+                // (#91). Carries the neutral core:navigation [SettingsRoute] NavKey — the app router
+                // pushes it on top of home (feature:todo never references feature:settings).
                 dispatch(TodoContract.Event.MenuClosed)
-                setSideEffect(TodoContract.SideEffect.ShowMessage("설정은 준비 중이에요"))
+                setSideEffect(TodoContract.SideEffect.Navigate(SettingsRoute))
             }
 
             TodoContract.Intent.OpenChatFab ->

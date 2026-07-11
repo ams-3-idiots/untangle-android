@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleChip
 import com.untangle.core.designsystem.component.UntangleChipStyle
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -65,7 +71,12 @@ internal fun ChatMessageItem(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     when (message) {
-        is ChatMessage.Ai -> AiMessage(message.text)
+        is ChatMessage.Ai -> AiMessage(
+            text = message.text,
+            thumbedUp = message.id in state.thumbsUpIds,
+            onThumbsUp = { onIntent(ChatContract.Intent.ThumbsUp(message.id)) },
+            onReport = { onIntent(ChatContract.Intent.ReportMessage(message.id)) },
+        )
         is ChatMessage.User -> UserMessage(message.text)
         ChatMessage.Typing -> TypingIndicator()
         ChatMessage.Confirmation -> ConfirmationList(state = state, onIntent = onIntent)
@@ -194,10 +205,40 @@ private fun AiBubble(text: String) {
     }
 }
 
-/** AI co-planner bubble: avatar + left-aligned white bubble (Figma `112:993`). */
+/**
+ * AI co-planner turn: the 탱글 avatar + a left white speech bubble (Figma `112:993`, #100) with a
+ * 👍/👎 feedback action row underneath the bubble [#91]. 👍 toggles a thumbs-up visual ([thumbedUp]
+ * → filled glyph) and 👎 opens the report modal; both are small `Plain` [UntangleIconButton]s
+ * (neutral tint, no raw colors), carrying the message id from the caller ([onThumbsUp]/[onReport]).
+ */
 @Composable
-internal fun AiMessage(text: String) {
-    AiRow { AiBubble(text) }
+internal fun AiMessage(
+    text: String,
+    thumbedUp: Boolean,
+    onThumbsUp: () -> Unit,
+    onReport: () -> Unit,
+) {
+    AiRow {
+        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
+            AiBubble(text)
+            Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
+                UntangleIconButton(
+                    icon = if (thumbedUp) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                    onClick = onThumbsUp,
+                    contentDescription = "도움이 됐어요",
+                    style = UntangleIconButtonStyle.Plain,
+                    size = 32.dp,
+                )
+                UntangleIconButton(
+                    icon = Icons.Outlined.ThumbDown,
+                    onClick = onReport,
+                    contentDescription = "응답 신고하기",
+                    style = UntangleIconButtonStyle.Plain,
+                    size = 32.dp,
+                )
+            }
+        }
+    }
 }
 
 /** User bubble: right-aligned violet (`primary.normal`) bubble with white text (Figma `118:1544`). */

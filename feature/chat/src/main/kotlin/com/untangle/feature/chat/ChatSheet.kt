@@ -28,12 +28,12 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  *   [ChatContract.Intent.Enter] so Split is auto-selected — the ViewModel looks the id up in Room to
  *   resolve the target task's title for the context card (the overlay is not a NavDisplay entry, so
  *   there is no SavedStateHandle carrying it). Committed subtasks are filed under this id.
- * @param onShowMessage host snackbar callback. **Unused since the Figma 정본 keeps the conversation
- *   open after 저장** (the "저장했어요 · 더 필요한 일이 있으신가요?" confirmation is in-conversation, not a
- *   snackbar-then-dismiss); kept in the signature so the app call site is unchanged.
+ * @param onShowMessage host snackbar callback. 담기 no longer uses it (the Figma 정본 keeps the
+ *   conversation open after 저장 — an in-conversation confirmation, not a snackbar-then-dismiss, #100);
+ *   it now carries the **report result** notice ([ChatContract.SideEffect.ReportDone], #91) without
+ *   dismissing the sheet.
  * @param onDismiss host callback to close the sheet (Close / 수락 / 0-card discard).
  */
-@Suppress("UNUSED_PARAMETER")
 @Composable
 fun ChatSheet(
     itemId: String?,
@@ -59,6 +59,10 @@ fun ChatSheet(
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
+                // Report result (#91): snackbar only — the report modal already closed via state and
+                // the conversation stays open (unlike a dismiss, the sheet is kept). 담기 no longer
+                // emits a SideEffect (저장=대화 지속, #100) — it is state-driven in-conversation.
+                is ChatContract.SideEffect.ReportDone -> onShowMessage(effect.message)
                 ChatContract.SideEffect.Dismiss -> onDismiss()
             }
         }

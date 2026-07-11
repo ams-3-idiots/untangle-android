@@ -48,14 +48,15 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | **core:network** | ✓ | | | | | | | — |
 | **feature:chat** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **feature:todo** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **feature:settings** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **app** | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
 | **baselineprofile** | | | | | | | | |
 
 > **`core:model` 열/행은 제거됐다(#23).** 공유 순수 도메인 타입 모듈이 없어졌다 — 도메인은 피처 `domain/` 소유가 기본, 진짜 공유는 `:feature:<name>:common:domain` 스코프 서브모듈로만(§1.5·§3). 이 매트릭스의 core 토대 leaf는 이제 `core:common`(MVI base)·`core:designsystem`이며, `core:navigation`/`core:analytics`는 내부 의존 0(외부 nav3/compose.runtime만).
 
-**피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource(local=`core:database` DAO / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service(`data/remote/service`, `Response<FeatureDto>` 반환) 호출 + `checkResponse` 언랩; service·DTO는 `core:network` 제공 `Retrofit`로 `data/remote/`에서 생성) / prefs=`core:datastore` DataStore)를 **조합**해 처리한다(offline-first·Entity/DTO↔domain ACL 매핑·동기화는 이 Repository가 담당; 내부 패키지 구조는 §4). **공유(core 레벨) Repository 계층(`core:data`)은 현재 없다.** 두 피처의 허용 의존성은 동일하다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(placeholder 단계에선 `core:database`/`core:datastore`/`core:network` 미선언, 매트릭스는 "허용"이지 "필수"가 아니다).
+**피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource(local=`core:database` DAO / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service(`data/remote/service`, `Response<FeatureDto>` 반환) 호출 + `checkResponse` 언랩; service·DTO는 `core:network` 제공 `Retrofit`로 `data/remote/`에서 생성) / prefs=`core:datastore` DataStore)를 **조합**해 처리한다(offline-first·Entity/DTO↔domain ACL 매핑·동기화는 이 Repository가 담당; 내부 패키지 구조는 §4). **공유(core 레벨) Repository 계층(`core:data`)은 현재 없다.** 세 피처(chat·todo·settings)의 허용 의존성은 동일하다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(placeholder 단계에선 `core:database`/`core:datastore`/`core:network` 미선언, 매트릭스는 "허용"이지 "필수"가 아니다). **예외적으로 `feature:settings`(#91)는 아직 소스가 비었지만 자체 신고/피드백 전송 계층을 소유할 것이 확정돼 있어 `core:network` + retrofit + kotlinx-serialization을 선제 선언한다**(병렬 wave에서 feature-engineer가 빌드 토대를 건드리지 않고 `data/remote/`를 배선하도록; `core:database`는 오프라인 영속화가 불필요하여 미선언).
 
-`app`은 위 core 외에 `feature:chat`/`feature:todo` 2개를 의존한다(유일한 피처 의존자). app은 **조립 전용**이라 데이터 계층(`database`/`datastore`/`network`)을 직접 의존하지 않는다.
+`app`은 위 core 외에 `feature:chat`/`feature:todo`를 의존한다(유일한 피처 의존자이며, `feature:settings` 화면이 배선되면 `feature:settings`도 추가된다 — todo 홈 오버플로 "설정" → `SettingsRoute`, #91). app은 **조립 전용**이라 데이터 계층(`database`/`datastore`/`network`)을 직접 의존하지 않는다.
 
 ### 2-A. `:baselineprofile` — 제품 그래프 밖의 계측 모듈 [TEA-252]
 
