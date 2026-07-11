@@ -1,0 +1,50 @@
+# :feature:login — Google 로그인 필수 게이트 vertical slice
+
+> 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
+
+## 역할
+- **필수 로그인 게이트**. app이 전체 UI를 `LoginGate { UntangleApp() }`로 감싸고, **세션이 있을 때만** 앱 콘텐츠를 그린다. 세션이 없으면 로그인 화면, 콜드 스타트 세션 복원 중엔 스플래시.
+- 진입점 `LoginGate(content)` — 다른 피처와 달리 **백스택 목적지도 오버레이도 아니다.** 전체 nav host **위에** 얹혀(chat의 `ChatSheet`가 NavDisplay entry가 아닌 것과 유사) 전역 세션 상태를 관찰하며 스플래시/로그인/앱 콘텐츠를 교체한다. 그래서 `EntryProviderScope` helper가 없고 NavKey를 정의·소비하지 않는다.
+- **로그아웃은 DataStore가 흐르게 한다(single source of truth)**: `SessionManager`가 공유 세션 스토어(`core:datastore` `SessionPreferencesDataSource.session`)를 **지속 관찰**하므로, 스토어가 비면(누가 비웠든) 인메모리 스냅샷이 null이 되고 `loginState`가 `Unauthenticated`로 전환돼 게이트가 로그인 화면으로 복귀한다. 두 경로가 모두 이 게이트로 자동 흐른다: ① **강제 로그아웃** — refresh 재사용/실패 시 `SessionManager`가 세션 클리어. ② **수동 로그아웃** — `feature:settings`가 `core:datastore` 세션 스토어를 직접 비운다(§3-A 로그아웃 seam; app-hoist 콜백·재시작 없음). 로그아웃은 이 피처의 **UI 소유가 아니다** — 진입점은 설정 화면이고 이 피처는 스토어를 관찰만 한다.
+- Google 로그인은 **Credential Manager**(androidx.credentials + googleid)로 idToken을 받아 백엔드(`POST api/v1/auth/login`)에 교환한다. AI 대화 전송처럼 이 피처가 실제 원격 통신을 소유한다.
+
+## 공개 표면
+- **`LoginGate`만 public** (루트 패키지 `com.untangle.feature.login`). 나머지(ViewModel·Screen·Route·UseCase·Repository·RemoteDataSource·service·DTO·SessionManager)는 전부 `internal`.
+
+## 여기 두는 것
+- `LoginGate.kt` — **유일한 public** 진입점. 세 상태(Loading→스플래시 / Unauthenticated→로그인 / Authenticated→content)를 스위칭.
+- `presentation/` — `LoginGateViewModel`(게이트 신호만 노출, plain `ViewModel`), `SplashScreen`, `login/`(MVI: `LoginContract`·`LoginViewModel`[`BaseViewModel`]·`LoginScreen`[stateless]·`LoginRoute`[스낵바 로컬 호스팅 — 게이트가 app Scaffold 위라 자체 Scaffold]·`GoogleSignInHelper`[Credential Manager]). 화면 전용 컴포저블이 커지면 `presentation/component/`로 분리(#75 규약).
+- `domain/` — `model/`(`LoginState`·`LoginProvider`·`LoginErrorType`[`HttpErrorType` 구현]) · `usecase/`(`LoginWithGoogle`·`Logout`·`ObserveAuthState`) · `repository/`(**인터페이스** `LoginRepository`).
+- `data/remote/` — `dto/`(`@Serializable` 방어적 all-nullable 응답 DTO), `service/LoginApi`(피처 소유 Retrofit, `Response<Dto>` 반환; refresh/logout에 `X-Untangle-Auth-Skip` 헤더), `datasource/LoginRemoteDataSource`(service 호출 + `checkResponse` 언랩 seam; logout은 204라 언랩 안 함).
+- `data/repository/` — `InMemorySessionStore`(동기 토큰 스냅샷 + `loginState`), `SessionTokenProvider`(core:network **`TokenProvider` 실 바인딩**), `SessionManager`(**모든 토큰 수명주기의 단일 소유** — 로그인 persist·로그아웃 clear·single-flight refresh; core:network **`TokenRefresher` 실 바인딩**), `LoginRepositoryImpl`(`runCatching` **단일 에러 번역 지점** — HttpResponseException/IOException/기타 → 한국어 사용자 메시지).
+- `data/di/` — `LoginServiceModule`(`@Provides` 공유 `Retrofit`→`LoginApi`), `LoginNetworkModule`(`@Binds` `TokenProvider`·`TokenRefresher`·`LoginRepository`).
+
+## core:network / core:datastore 배선
+- **core:network 실 바인딩 제공처**: core:network는 `TokenProvider`/`TokenRefresher` 기본 바인딩이 없다(로그인 필수 피처가 항상 제공). 이 피처의 `LoginNetworkModule`이 `SessionTokenProvider`(→`TokenProvider`)·`SessionManager`(→`TokenRefresher`)를 `@Binds`로 제공해 공유 OkHttp 스택을 완성한다. `@HiltAndroidApp` app(= feature:auth 포함)에서 전체 그래프가 검증된다.
+- **DI 사이클 없음**: `SessionManager → LoginRemoteDataSource → LoginApi → Retrofit`이지만, core:network가 `Retrofit`을 `dagger.Lazy<Call.Factory>`로 지연 빌드하므로 OkHttp `Authenticator`(=`TokenRefresher`=SessionManager)는 **첫 요청 때** 생성된다(싱글턴 생성 이후). Lazy가 사이클을 끊는다.
+- **core:datastore 세션 저장 소비**: 영속 세션(access/refresh 토큰 + 절대 만료 시각)은 `SessionPreferencesDataSource`에 저장된다. `SessionManager`는 로그인/로그아웃/rotation에서 이 스토어에 쓰고(메모리 우선 기록으로 로그인 직후 stale 토큰 읽기 방지 후 prefs 갱신), **`session` Flow를 지속 관찰**한다 — 첫 방출은 콜드 스타트 하이드레이션, 이후 방출은 **외부 clear**(예: `feature:settings` 로그아웃)를 인메모리 스냅샷에 반영해 게이트를 로그인으로 되돌린다.
+
+## 외부 선행조건 (교체 필요)
+- `res/values/strings.xml`의 `google_web_client_id`는 **placeholder(`REPLACE_WITH_WEB_CLIENT_ID`)**. Firebase 콘솔에서 Google 로그인 활성화 후 발급되는 OAuth **Web Client ID**(app `google-services.json`의 `oauth_client`)로 교체해야 실제 로그인이 동작한다.
+- 백엔드 auth 엔드포인트(`/api/v1/auth/{login,refresh,logout}`)와 baseUrl(현재 core:network placeholder `https://example.com/`)이 확정돼야 E2E 동작.
+
+## 로그아웃 (DataStore 기반, Napzak식)
+- **public 표면은 `LoginGate`뿐이다** — 별도 `AuthController`(app-hoist 로그아웃 콜백) 같은 것은 없다(그 아이디어는 폐기됨). 로그아웃 UI/트리거는 이 피처가 소유하지 않는다.
+- **수동 로그아웃 = DataStore clear**: `feature:settings`가 로그아웃 확정 시 `core:datastore` `SessionPreferencesDataSource.clear()`를 **직접** 호출한다(feature ↛ feature이므로 `feature:login` 심볼을 import하지 않는다). `SessionManager`가 그 스토어를 관찰하고 있으므로 clear → 인메모리 스냅샷 null → `loginState`=`Unauthenticated` → 게이트가 로그인 화면 교체. app-hoist 콜백·재시작 없음.
+- **강제 로그아웃**(refresh 재사용/실패)도 같은 경로: `SessionManager`가 스토어를 비우고 관찰자가 반영. `SessionManager.logout()`(best-effort 원격 revoke 후 clear) 역량은 배선 완료·준비됨.
+- 이 피처의 로그아웃 **역량**(`LogoutUseCase`/`repository.logout`/`SessionManager.logout`)은 원격 revoke가 필요한 경우를 위해 유지된다 — 현재 설정 화면의 로그아웃은 스토어 clear만으로 게이트를 뒤집는 최소 경로를 쓴다.
+
+## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
+- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` + Hilt.
+- 명시 선언: `projects.core.network`(전송 요소 + Auth seam 제공처) · `projects.core.datastore`(세션 저장) · `libs.retrofit.core` · `libs.kotlinx.serialization.json`(service·DTO) · `libs.kotlinx.coroutines.android`(SessionManager scope/Mutex/runBlocking) · `libs.androidx.credentials`·`libs.androidx.credentials.play.services.auth`·`libs.googleid`(Google 로그인). serialization 플러그인.
+- 금지: 다른 `feature:*`, `app` 의존(계약 §1.1/§1.4). DTO/전송 예외를 presentation/domain으로 누설 금지(ACL·에러 번역은 `data/`에서 종료).
+
+## 관례
+- **Gate만 public, 나머지 전부 `internal`**(계약 §4).
+- 로그인 성공은 **전역 loginState를 뒤집을 뿐** — 네비게이션 효과 없음(게이트가 콘텐츠 교체). 실패만 `SideEffect.ShowMessage` 스낵바.
+- ViewModel은 `core:common` `BaseViewModel` 상속(로그인). 게이트 VM은 상태만 반영하는 plain `ViewModel`.
+- 색/문구 하드코딩 금지 — 스크린은 `UntangleTheme` 토큰·한국어 카피.
+
+## 관련 모듈
+- `:core:network`(전송 요소·Auth seam 계약 — 이 피처가 실 바인딩 제공)·`:core:datastore`(세션 영속)·`:core:designsystem`(스플래시/로그인 아톰: `TangleFace`·`UntangleButton`·`UntangleLoadingDots`)·`:app`(`LoginGate`로 `UntangleApp()`을 감싸 게이트 조립).
+```

@@ -38,7 +38,7 @@ import com.untangle.core.navigation.rememberNavigator
 import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
-import com.untangle.feature.auth.AuthGate
+import com.untangle.feature.login.LoginGate
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.todo.todoEntry
@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
                         // Mandatory Google login gate — the app content is composed only once a
                         // session exists (splash while hydrating, login screen otherwise). The
                         // forced-logout path flows through this gate automatically.
-                        AuthGate {
+                        LoginGate {
                             UntangleApp()
                         }
                     }

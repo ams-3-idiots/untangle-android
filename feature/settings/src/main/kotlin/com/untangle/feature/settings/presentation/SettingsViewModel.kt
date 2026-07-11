@@ -2,6 +2,7 @@ package com.untangle.feature.settings.presentation
 
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.usecase.SubmitFeedbackUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,6 +19,7 @@ import javax.inject.Inject
 @HiltViewModel
 internal class SettingsViewModel @Inject constructor(
     private val submitFeedback: SubmitFeedbackUseCase,
+    private val sessionPreferences: SessionPreferencesDataSource,
 ) : BaseViewModel<SettingsContract.State, SettingsContract.Intent, SettingsContract.Event, SettingsContract.SideEffect>(
     SettingsContract.State(),
 ) {
@@ -45,6 +47,9 @@ internal class SettingsViewModel @Inject constructor(
                     setSideEffect(SettingsContract.SideEffect.ShowMessage(message))
                 }
             }
+
+            SettingsContract.Intent.Logout ->
+                viewModelScope.launch { sessionPreferences.clear() }
         }
     }
 

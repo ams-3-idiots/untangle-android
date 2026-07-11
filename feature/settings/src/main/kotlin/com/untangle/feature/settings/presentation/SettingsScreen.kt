@@ -16,15 +16,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.untangle.core.designsystem.component.UntangleCard
+import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -61,6 +66,8 @@ internal fun SettingsScreen(
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
 
+    var showLogoutDialog by remember { mutableStateOf(false) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -75,6 +82,11 @@ internal fun SettingsScreen(
 
             FeedbackRow(
                 onClick = { onIntent(SettingsContract.Intent.OpenReportSheet) },
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+            )
+
+            LogoutRow(
+                onClick = { showLogoutDialog = true },
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
             )
 
@@ -102,6 +114,20 @@ internal fun SettingsScreen(
                 onIntent(SettingsContract.Intent.SubmitFeedback(typeIndex, detailText))
             },
             onDismissRequest = { onIntent(SettingsContract.Intent.CloseReportSheet) },
+        )
+    }
+
+    if (showLogoutDialog) {
+        UntangleDialog(
+            title = "로그아웃할까요?",
+            text = "다시 사용하려면 Google 로그인이 필요해요.",
+            confirmLabel = "로그아웃",
+            destructive = true,
+            onConfirm = {
+                showLogoutDialog = false
+                onIntent(SettingsContract.Intent.Logout)
+            },
+            onDismissRequest = { showLogoutDialog = false },
         )
     }
 }
@@ -164,6 +190,37 @@ private fun FeedbackRow(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = colors.label.alternative,
+            )
+        }
+    }
+}
+
+/** The "로그아웃" list row — destructive tone, no chevron (opens the confirm dialog). */
+@Composable
+private fun LogoutRow(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+
+    UntangleCard(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Logout,
+                contentDescription = null,
+                tint = colors.priorityHigh.strong,
+                modifier = Modifier.size(dimens.avatar),
+            )
+            Spacer(Modifier.width(dimens.space3))
+            Text(
+                text = "로그아웃",
+                style = UntangleTheme.typography.body1,
+                color = colors.priorityHigh.strong,
+                modifier = Modifier.weight(1f),
             )
         }
     }
