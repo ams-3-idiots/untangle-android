@@ -153,7 +153,9 @@ internal fun TodoCard(
                             // the shared [UntangleExpandVisibility]). Its leading gap lives inside the
                             // animated content, so a collapsed card adds no extra spacing.
                             if (canExpand) {
-                                UntangleExpandVisibility(visible = expanded) {
+                                // Expand animates (slide down); collapse is instant (사용자 요청
+                                // #116 후속 — no exit animation on the subtask list).
+                                UntangleExpandVisibility(visible = expanded, animateCollapse = false) {
                                     Column {
                                         Spacer(Modifier.height(MetaGroupGap))
                                         TodoSubtaskList(
