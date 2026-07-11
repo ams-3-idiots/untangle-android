@@ -33,9 +33,9 @@ internal sealed interface ChatMessage {
 
     /**
      * AI co-planner bubble (left-aligned, white speech bubble with a sharp top-start corner, #100).
-     * Carries a **deterministic** [id] (mode + step, e.g. `"bd_result"`) so the terminal [Feedback]
+     * Carries a **deterministic** [id] (mode + step, e.g. `"bd_result"`) so the result card's [Feedback]
      * marker keys off a stable value even though the transcript is a derived list ([activeSegment])
-     * recomputed on every render — the thumbs-up/down sets key off this [id].
+     * recomputed on every render — the thumbs-up set + report target key off this [id].
      */
     @Serializable
     data class Ai(val id: String, val text: String) : ChatMessage
@@ -65,8 +65,10 @@ internal sealed interface ChatMessage {
     data object ModeChips : ChatMessage
 
     /**
-     * Terminal 👍/👎 feedback marker (#4) — appended once at the end of a mode segment, keyed by the
-     * segment's **last AI message [id]**. Never frozen into history (only the live segment shows it).
+     * 👍/👎 feedback marker (#4) — appended once **directly under a mode's result card** (keyed to
+     * that result's AI [id], e.g. `"bd_result"`), so feedback shows on the substantive AI answer only,
+     * not on intros / prompts / saved / "더 필요한 일" turns (#117). Never frozen into history (only the
+     * live segment shows it).
      */
     @Serializable
     data class Feedback(val id: String) : ChatMessage
@@ -206,8 +208,9 @@ internal fun minutesText(minutes: Int?): String? {
  * right-aligned user bubble + a "✨ {label} 모드 전환" label before the mode's AI intro (Figma
  * 189:13470). A **context-entered Split** ([ChatContract.State.fromContext]) and a typed-into
  * BrainDump skip that echo (no chip was tapped). After 저장 ([ChatContract.State.committed]) the flow
- * shows the post-save turns + a re-pick [ChatMessage.ModeChips] (#6). The segment ends with a single
- * terminal [ChatMessage.Feedback] marker keyed to the last AI message (#4), unless still thinking.
+ * shows the post-save turns + a re-pick [ChatMessage.ModeChips] (#6). The 👍/👎 [ChatMessage.Feedback]
+ * marker is appended **only under a mode's result card** (keyed to that result's AI id), so it shows
+ * on the substantive AI answer and never on an intro / prompt / saved / "더 필요한 일" turn (#117).
  */
 internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = buildList {
     // Mode-entry echo — only for a chip-tapped, non-context mode (§chipEntered).
@@ -225,6 +228,8 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
             if (state.resultVisible) {
                 add(ChatMessage.Ai("bd_result", "해야 할 일을 이렇게 정리해 봤어요. 확인하고 담아주시면 할 일로 저장할게요."))
                 add(ChatMessage.Confirmation)
+                // Feedback attaches to the result answer only (#117), never the intro/saved/more turns.
+                add(ChatMessage.Feedback("bd_result"))
             }
             if (state.committed) {
                 add(ChatMessage.User("저장하기"))
@@ -241,6 +246,7 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
             if (state.resultVisible) {
                 add(ChatMessage.Ai("ad_result", "말씀하신 내용을 바탕으로 할 일을 정리했어요. 확인해주시면 할 일 목록에 저장할게요."))
                 add(ChatMessage.Confirmation)
+                add(ChatMessage.Feedback("ad_result"))
             }
             if (state.committed) {
                 add(ChatMessage.User("저장하기"))
@@ -275,6 +281,7 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                     if (state.resultVisible) {
                         add(ChatMessage.Ai("sp_result", "일정에 맞춰 아래와 같은 단계로 나눠봤어요. 확인하고 수정하시면 하위 항목으로 저장할게요."))
                         add(ChatMessage.Confirmation)
+                        add(ChatMessage.Feedback("sp_result"))
                     }
                     if (state.committed) {
                         add(ChatMessage.User("저장하기"))
@@ -293,6 +300,7 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
             if (state.resultVisible) {
                 add(ChatMessage.Ai("cv_result", "아래 할일을 추천해봤어요."))
                 add(ChatMessage.WhatNowPick)
+                add(ChatMessage.Feedback("cv_result"))
             }
             if (state.committed) {
                 add(ChatMessage.User("저장하기"))
@@ -302,10 +310,26 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
             }
         }
     }
-    // Terminal feedback marker (#4): key it to the segment's last AI bubble, once, below any card.
-    if (state.mode != ChatMode.None && !state.thinking) {
-        (lastOrNull { it is ChatMessage.Ai } as? ChatMessage.Ai)?.let {
-            add(ChatMessage.Feedback(it.id))
-        }
-    }
 }
+
+/**
+ * Serializes the transcript into the human-readable text sent with a report [#91] — one line per
+ * text turn (`"AI: …"` / `"사용자: …"`), the reported AI line prefixed with `"[신고 대상] "`.
+ * Non-text markers (typing indicator, cards, "모드 전환" label, mode chips, feedback) are omitted.
+ * Pure — the ViewModel calls it at submit time with the current [messages] and [targetId].
+ */
+internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?): String =
+    messages.mapNotNull { message ->
+        when (message) {
+            is ChatMessage.Ai ->
+                (if (message.id == targetId) "[신고 대상] " else "") + "AI: ${message.text}"
+            is ChatMessage.User -> "사용자: ${message.text}"
+            ChatMessage.Typing,
+            ChatMessage.Confirmation,
+            ChatMessage.WhatNowPick,
+            ChatMessage.ModeChips,
+            -> null
+            is ChatMessage.ModeSwitch -> null
+            is ChatMessage.Feedback -> null
+        }
+    }.joinToString("\n")

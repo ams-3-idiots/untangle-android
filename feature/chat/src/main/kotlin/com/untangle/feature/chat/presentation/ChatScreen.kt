@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.presentation.component.ChatCardDetailSheet
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
@@ -158,4 +159,38 @@ internal fun ChatScreen(
             }
         }
     }
+
+    // Report modal (#91) — nested above the Chat overlay sheet (its own ModalBottomSheet window),
+    // shown while an AI message's 👎 is active. The shared shell owns the type/detail draft; submit
+    // and dismiss are routed back as intents (the sheet never closes itself). Title distinguishes it
+    // from the settings feedback entry ("피드백 보내기").
+    if (state.reportTargetId != null) {
+        UntangleReportSheet(
+            title = "응답 신고하기",
+            typeOptions = REPORT_TYPE_OPTIONS,
+            notice = REPORT_NOTICE,
+            onSubmit = { typeIndex, detailText ->
+                onIntent(ChatContract.Intent.SubmitReport(typeIndex, detailText))
+            },
+            onDismissRequest = { onIntent(ChatContract.Intent.DismissReport) },
+        )
+    }
 }
+
+/**
+ * Report-reason labels for the report modal (#91), **index-aligned** with the declaration order of
+ * [com.untangle.feature.chat.domain.model.ReportType]
+ * (`HARMFUL_CONTENT, INACCURATE, INCOMPLETE, UI_BUG, OTHER`): the picked index round-trips through
+ * `ReportType.entries[typeIndex]` in [ChatViewModel]. Keep the two in lock-step.
+ */
+internal val REPORT_TYPE_OPTIONS: List<String> = listOf(
+    "유해하거나 불쾌한 콘텐츠", // HARMFUL_CONTENT
+    "사실과 다른 정보", // INACCURATE
+    "불완전한 응답", // INCOMPLETE
+    "UI 버그", // UI_BUG
+    "기타", // OTHER
+)
+
+/** The report modal's data-transfer notice (#91) — shown above the submit button. */
+private const val REPORT_NOTICE =
+    "제출 시 신고 내용과 이 대화 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다."

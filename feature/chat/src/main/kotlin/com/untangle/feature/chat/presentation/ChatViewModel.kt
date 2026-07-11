@@ -6,7 +6,9 @@ import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.Importance
 import com.untangle.feature.chat.domain.model.CommittedTask
+import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.repository.ChatRepository
+import com.untangle.feature.chat.domain.repository.ReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
@@ -60,6 +62,7 @@ private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
     private val repository: ChatRepository,
+    private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
@@ -107,7 +110,13 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.id)
 
-            is ChatContract.Intent.ThumbsDown -> onThumbsDown(intent.id)
+            is ChatContract.Intent.ReportMessage ->
+                dispatch(ChatContract.Event.ReportOpened(intent.id))
+
+            is ChatContract.Intent.SubmitReport -> onSubmitReport(intent.typeIndex, intent.detailText)
+
+            ChatContract.Intent.DismissReport ->
+                dispatch(ChatContract.Event.ReportClosed)
 
             ChatContract.Intent.Reset ->
                 dispatch(ChatContract.Event.FlowReset)
@@ -120,7 +129,7 @@ internal class ChatViewModel @Inject constructor(
         when (event) {
             // A mode chip freezes the current segment into history and starts a fresh segment for the
             // picked mode with the chip-entry echo shown (chipEntered = true). Session data
-            // (sessionId) and the thumbs sets persist across the switch.
+            // (sessionId) and the thumbs-up set persist across the switch.
             is ChatContract.Event.ModeSelected ->
                 ChatContract.State(
                     history = state.freeze(),
@@ -128,7 +137,6 @@ internal class ChatViewModel @Inject constructor(
                     chipEntered = true,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
-                    thumbsDownIds = state.thumbsDownIds,
                 )
 
             // A context-entered Split (from a todo's 쪼개기) freezes the current segment and mounts the
@@ -143,7 +151,6 @@ internal class ChatViewModel @Inject constructor(
                     chipEntered = false,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
-                    thumbsDownIds = state.thumbsDownIds,
                 )
 
             // Chip-entered Split write-first (#117): the typed task-to-split was persisted → it
@@ -166,7 +173,6 @@ internal class ChatViewModel @Inject constructor(
                         userText = event.text,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
-                        thumbsDownIds = state.thumbsDownIds,
                     )
                 } else {
                     state.copy(userText = event.text)
@@ -189,28 +195,14 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Event.SessionStarted -> state.copy(sessionId = event.id)
 
-            // 👍/👎 are mutually exclusive: toggling one on clears the other for the same message.
             is ChatContract.Event.ThumbsUpToggled ->
-                state.copy(
-                    thumbsUpIds = state.thumbsUpIds.toggle(event.id),
-                    thumbsDownIds = if (event.id !in state.thumbsUpIds) {
-                        state.thumbsDownIds - event.id
-                    } else {
-                        state.thumbsDownIds
-                    },
-                )
+                state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
 
-            is ChatContract.Event.ThumbsDownToggled ->
-                state.copy(
-                    thumbsDownIds = state.thumbsDownIds.toggle(event.id),
-                    thumbsUpIds = if (event.id !in state.thumbsDownIds) {
-                        state.thumbsUpIds - event.id
-                    } else {
-                        state.thumbsUpIds
-                    },
-                )
+            is ChatContract.Event.ReportOpened -> state.copy(reportTargetId = event.id)
 
-            // 처음으로 — full reset back to the idle greeting (history = greeting only, thumbs cleared).
+            ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null)
+
+            // 처음으로 — full reset back to the idle greeting (history = greeting only, thumbs-up cleared).
             ChatContract.Event.FlowReset ->
                 ChatContract.State(
                     history = greetingHistory(),
@@ -227,7 +219,6 @@ internal class ChatViewModel @Inject constructor(
                         chipEntered = false,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
-                        thumbsDownIds = state.thumbsDownIds,
                     )
                 ChatMode.Split ->
                     ChatContract.State(
@@ -239,7 +230,6 @@ internal class ChatViewModel @Inject constructor(
                         fromContext = state.fromContext,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
-                        thumbsDownIds = state.thumbsDownIds,
                     )
                 ChatMode.None -> state
             }
@@ -289,14 +279,25 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 👎 tapped on an AI message (#117): toggle its dislike state (symmetric with 👍) and, **only
-     * when turning on**, log a single analytics event. The AI transcript is a fixed mock, so 👎 is a
-     * plain dislike — not a report.
+     * Report modal 제출 [#91] — fire-and-forget POST to the server (no retry queue). The transcript
+     * is serialized at submit time with the reported line flagged ([serializeTranscript]); the modal
+     * closes immediately ([ChatContract.Event.ReportClosed], optimistic) and the write's success or
+     * failure surfaces as a single snackbar via [ChatContract.SideEffect.ReportDone] — the sheet
+     * itself stays open. All three failure families collapse to the one failure message
+     * ([ReportRepository.submit] returns a Boolean).
      */
-    private fun onThumbsDown(id: String) {
-        val turningOn = id !in currentState.thumbsDownIds
-        dispatch(ChatContract.Event.ThumbsDownToggled(id))
-        if (turningOn) analyticsHelper.logEvent(EVENT_THUMBS_DOWN)
+    private fun onSubmitReport(typeIndex: Int, detailText: String?) {
+        val s = currentState
+        val targetId = s.reportTargetId ?: return
+        val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
+        val conversationText = serializeTranscript(s.messages, targetId)
+        val sessionId = s.sessionId
+        dispatch(ChatContract.Event.ReportClosed)
+        viewModelScope.launch {
+            val ok = reportRepository.submit(sessionId, conversationText, reportType, detailText)
+            val message = if (ok) REPORT_SUCCESS_MESSAGE else REPORT_FAILURE_MESSAGE
+            setSideEffect(ChatContract.SideEffect.ReportDone(message))
+        }
     }
 
     /**
@@ -422,7 +423,7 @@ internal class ChatViewModel @Inject constructor(
         /** Analytics event for a 👍 on an AI message [#91] (≤40 chars, alnum+underscore, letter-first). */
         const val EVENT_THUMBS_UP = "chat_ai_thumbs_up"
 
-        /** Analytics event for a 👎 on an AI message (#117). */
-        const val EVENT_THUMBS_DOWN = "chat_ai_thumbs_down"
+        const val REPORT_SUCCESS_MESSAGE = "신고가 접수됐어요. 소중한 의견 감사합니다"
+        const val REPORT_FAILURE_MESSAGE = "전송에 실패했어요. 잠시 후 다시 시도해주세요"
     }
 }

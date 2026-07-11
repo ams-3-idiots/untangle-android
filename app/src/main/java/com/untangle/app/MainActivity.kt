@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +43,7 @@ import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -129,6 +131,8 @@ class MainActivity : ComponentActivity() {
 private fun UntangleApp() {
     val navigator = rememberNavigator()
     val snackbarHostState = remember { SnackbarHostState() }
+    // Survives the Chat sheet leaving the composition (see the onShowMessage below).
+    val appScope = rememberCoroutineScope()
 
     // Single app-level snackbar entry point handed to features (NIA shape). Returns true
     // when the optional action was tapped; features currently pass a null action.
@@ -206,6 +210,11 @@ private fun UntangleApp() {
             TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
             ChatSheet(
                 itemId = chat.itemId,
+                // 담기 shows this the instant it dismisses the sheet — so this composable leaves the
+                // composition. Launch on the durable app scope (not the sheet's) as fire-and-forget
+                // so the snackbar isn't cancelled with it. onShowSnackbar is the app-owned suspend
+                // callback defined above.
+                onShowMessage = { msg -> appScope.launch { onShowSnackbar(msg, null) } },
                 onDismiss = navigator::dismissChat,
             )
         }
