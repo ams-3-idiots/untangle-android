@@ -3,7 +3,6 @@ package com.untangle.core.database.di
 import android.content.Context
 import androidx.room.Room
 import com.untangle.core.database.UntangleDatabase
-import com.untangle.core.database.dao.NoteDao
 import com.untangle.core.database.dao.TaskDao
 import dagger.Module
 import dagger.Provides
@@ -38,9 +37,6 @@ internal object DatabaseModule {
         // recreates (which re-triggers onCreate → re-seeds). Revisit before ship.
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
-
-    @Provides
-    fun provideNoteDao(database: UntangleDatabase): NoteDao = database.noteDao()
 
     @Provides
     fun provideTaskDao(database: UntangleDatabase): TaskDao = database.taskDao()

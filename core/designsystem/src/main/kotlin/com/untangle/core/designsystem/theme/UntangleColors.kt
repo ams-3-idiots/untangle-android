@@ -38,7 +38,9 @@ data class UntangleColors(
     val primary: BrandRamp,
     /** Figma "Secondary" group (Cyan) — first semantic consumer of the Cyan scale. */
     val secondary: BrandRamp,
-    // Importance colours (중요도 3단계 — TEA-295; slot family keeps the "priority" name)
+    // Importance colours (중요도 3단계 — TEA-295; slot family keeps the "priority" name).
+    // Importance→색 매핑은 core:ui `priority(Importance)` 확장이 소유 — 이 모듈은 도메인 타입을
+    // 참조하지 않는다(dependency matrix: designsystem -> nothing, #110).
     val priorityHigh: PriorityColors,
     val priorityMedium: PriorityColors,
     val priorityLow: PriorityColors,
@@ -47,14 +49,7 @@ data class UntangleColors(
     val border: Color, // rgba(208,208,218,0.30)
     /** Background/Dim (Gray900) @ 30% alpha — bottom-sheet overlay. */
     val scrim: Color, // rgba(26,26,36,0.30)
-) {
-    /** Resolve the colour triple for an importance level. */
-    fun priority(level: PriorityLevel): PriorityColors = when (level) {
-        PriorityLevel.High -> priorityHigh
-        PriorityLevel.Medium -> priorityMedium
-        PriorityLevel.Low -> priorityLow
-    }
-}
+)
 
 /** Figma "Label" group — text/icon foreground ladder. */
 @Immutable
@@ -109,16 +104,6 @@ data class BrandRamp(
 )
 
 /**
- * Visual importance levels — 중요도 3단계 높음/중간/낮음 (screen-flow-v1 §0.3, TEA-295;
- * replaces the old four-step P1~P4 token). A pure design-system token kept separate from
- * each feature's domain importance type so `core:designsystem` stays free of domain
- * dependencies (dependency matrix: designsystem -> nothing). Features bridge with an
- * **explicit `when`** mapping in their own `presentation/component/ImportanceBridge.kt`
- * (`toPriorityLevel()` / `toImportance()`), never by ordinal indexing.
- */
-enum class PriorityLevel { High, Medium, Low }
-
-/**
  * Colour triple for one importance level — Figma Priority/(High|Medium|Low)/(light|normal|strong),
  * i.e. the 50/300/500 scale steps (#96; replaces the old leftBorder/badgeBackground/badgeForeground
  * role names: badge background → [light], accent/stripe/badge foreground → [strong]).
@@ -132,13 +117,6 @@ data class PriorityColors(
     /** 500 step — stripe, badge foreground, importance-tinted check. */
     val strong: Color,
 )
-
-/** Default badge microcopy per importance level (screen-flow-v1 §0.3). Override at call site if needed. */
-fun PriorityLevel.defaultBadgeLabel(): String = when (this) {
-    PriorityLevel.High -> "높음"
-    PriorityLevel.Medium -> "중간"
-    PriorityLevel.Low -> "낮음"
-}
 
 /**
  * Designer primitive colour scales — the raw layer of Untangle's 2-tier token system

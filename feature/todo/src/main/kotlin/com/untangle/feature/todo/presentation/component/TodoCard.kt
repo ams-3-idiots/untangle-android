@@ -28,10 +28,10 @@ import com.untangle.core.designsystem.component.UntangleProgressBar
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.ui.component.UntangleCheckRow
+import com.untangle.core.ui.component.priority
 import com.untangle.feature.todo.domain.model.todo.Subtask
-import com.untangle.feature.todo.domain.model.todo.SubtaskProgress
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
 
 // "One-off micro adjustment" sizes specific to the home card (Figma 201:10255). None maps cleanly
@@ -46,7 +46,7 @@ private val MetaGroupGap = 10.dp // gap between the progress row and the "다음
  * A single home card (spec §3, Figma 201:10255). Layout adapts to [Todo.status]:
  *  - ACTIVE  — a **leading priority-tinted check-circle** (ring; the ⚑ badge is gone — importance
  *    now reads off the circle's colour: High=red / Medium=yellow / Low=green =
- *    `colors.priority(level).strong`) + a content column: title (+ an optional memo line), a
+ *    `colors.priority(importance).strong`) + a content column: title (+ an optional memo line), a
  *    progress row (checkboard + "n/m" + bar + a • dot + "n분") when the parent has subtasks — or a
  *    lean time row otherwise — and a filled "다음 작업 ▸ {next}" pill. Tapping the progress row
  *    expands the inline subtask list (which replaces the pill); a body tap / long-press opens the
@@ -73,7 +73,6 @@ internal fun TodoCard(
     val typography = UntangleTheme.typography
     val done = todo.status == TaskStatus.DONE
     val archived = todo.status == TaskStatus.ARCHIVED
-    val level = todo.importance.toPriorityLevel()
 
     UntangleCard(
         modifier = modifier.fillMaxWidth(),
@@ -90,7 +89,7 @@ internal fun TodoCard(
                     checked = done,
                     onToggle = onToggle,
                     size = CardCheckSize,
-                    color = colors.priority(level).strong,
+                    color = colors.priority(todo.importance).strong,
                 )
             }
             Column(
@@ -118,17 +117,20 @@ internal fun TodoCard(
                     }
                 }
 
-                // ACTIVE-only progress / time / next (완료·보관함 stay title-only).
+                // ACTIVE-only progress / time / next (완료·보관함 stay title-only). Progress + the
+                // "다음 작업" title are derived in presentation from the child rows (#108).
                 if (!done && !archived) {
-                    val hasProgress = todo.subtaskProgress != null
+                    val progress = todo.subtasks.progress()
+                    val nextTitle = todo.subtasks.nextActiveTitle()
+                    val hasProgress = progress != null
                     val hasTime = todo.estimatedMinutes != null
-                    val hasNext = todo.nextStep != null && !expanded
+                    val hasNext = nextTitle != null && !expanded
                     val showSubtasks = expanded && todo.subtasks.isNotEmpty() && onToggleSubtask != null
                     if (hasProgress || hasTime || hasNext || showSubtasks) {
                         Column(verticalArrangement = Arrangement.spacedBy(MetaGroupGap)) {
                             when {
-                                hasProgress -> TodoProgressRow(
-                                    progress = todo.subtaskProgress!!,
+                                progress != null -> TodoProgressRow(
+                                    progress = progress,
                                     estimatedMinutes = todo.estimatedMinutes,
                                     onToggleExpand = onToggleExpand,
                                 )
@@ -136,7 +138,7 @@ internal fun TodoCard(
                                 hasTime -> TimeLabel(minutes = todo.estimatedMinutes!!)
                             }
                             if (hasNext) {
-                                todo.nextStep?.let { next ->
+                                nextTitle?.let { next ->
                                     NextTaskRow(
                                         next = next,
                                         expanded = expanded,

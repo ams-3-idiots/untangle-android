@@ -1,7 +1,7 @@
 package com.untangle.feature.chat.presentation
 
 import com.untangle.core.common.base.BaseContract
-import com.untangle.feature.chat.domain.model.Importance
+import com.untangle.core.common.model.Importance
 import com.untangle.feature.chat.domain.model.SplitCandidate
 
 /**

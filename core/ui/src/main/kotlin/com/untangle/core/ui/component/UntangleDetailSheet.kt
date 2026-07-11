@@ -19,10 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import com.untangle.core.common.model.Importance
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleTextField
-import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
@@ -55,7 +55,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * @param onTitleChange 제목 편집 콜백.
  * @param memo inline 메모 필드 텍스트(hoisted).
  * @param onMemoChange 메모 편집 콜백.
- * @param priority 우선순위 chip(및 옵션 체크서클 tint)의 현재값 — chip은 이 값을 ⚑배지로 반영.
+ * @param priority 우선순위 chip(및 옵션 체크서클 tint)의 현재값(`Importance` — core:common 공유 enum #110);
+ *   chip은 이 값을 ⚑배지로 반영. 색 매핑은 core:ui `priority(Importance)` 확장.
  * @param onPriorityChange 우선순위 dropdown 선택 콜백.
  * @param minutes 예상 시간(분, `null` = 미설정); 걸리는 시간 chip의 현재값.
  * @param onMinutesChange 예상 시간 dropdown 선택 콜백(`null` = 없음/해제).
@@ -74,8 +75,8 @@ fun UntangleDetailSheet(
     onTitleChange: (String) -> Unit,
     memo: String,
     onMemoChange: (String) -> Unit,
-    priority: PriorityLevel,
-    onPriorityChange: (PriorityLevel) -> Unit,
+    priority: Importance,
+    onPriorityChange: (Importance) -> Unit,
     minutes: Int?,
     onMinutesChange: (Int?) -> Unit,
     modifier: Modifier = Modifier,

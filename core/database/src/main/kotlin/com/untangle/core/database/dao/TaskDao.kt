@@ -3,7 +3,6 @@ package com.untangle.core.database.dao
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
-import com.untangle.core.database.model.SubtaskProgress
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -26,11 +25,11 @@ import kotlinx.coroutines.flow.Flow
  *    caller-supplied UTC ISO-8601 ms strings (never computed here).
  *
  * The home screen is fed by three top-level section streams ([observeActive]/
- * [observeDone]/[observeArchived], each **parents only**, i.e. `parent_id IS NULL`)
- * plus one aggregate stream ([observeSubtaskProgress]) that the feature's Repository
- * joins by `parentId`. Actual child **rows** (inline expand, edit sheet) come from
- * [observeSubtasks]. Splitting into separate Flows (rather than one @Relation graph)
- * keeps each query trivial to `combine` in the Repository.
+ * [observeDone]/[observeArchived], each **parents only**, i.e. `parent_id IS NULL`).
+ * Child **rows** (inline expand, edit sheet) come from [observeSubtasks]; the feature
+ * joins them to each parent by `parentId` and derives progress in presentation.
+ * Splitting into separate Flows (rather than one @Relation graph) keeps each query
+ * trivial to `combine` in the feature layer.
  *
  * Public so it can be provided by Hilt and consumed by feature Repositories, which
  * compose this DAO and map Entity↔domain (ACL) in their own `data/` packages.
@@ -72,39 +71,11 @@ interface TaskDao {
     fun observeArchived(): Flow<List<TaskEntity>>
 
     /**
-     * One [SubtaskProgress] row per parent that has ≥1 non-deleted subtask: total/done
-     * counts plus the first still-'active' subtask title (lowest `sort_order`) for the
-     * "↳ 다음" row. Soft-deleted children are excluded from the aggregate AND the next
-     * title. Parents with no subtasks yield no row (the Repository treats a missing key
-     * as "no subtasks").
-     */
-    @Query(
-        """
-        SELECT
-            parent_id AS parentId,
-            COUNT(*) AS totalCount,
-            IFNULL(SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END), 0) AS doneCount,
-            (
-                SELECT child.title FROM tasks AS child
-                WHERE child.parent_id = tasks.parent_id
-                    AND child.status = 'active'
-                    AND child.deleted_at IS NULL
-                ORDER BY child.sort_order LIMIT 1
-            ) AS nextTitle
-        FROM tasks
-        WHERE parent_id IS NOT NULL AND deleted_at IS NULL
-        GROUP BY parent_id
-        """,
-    )
-    fun observeSubtaskProgress(): Flow<List<SubtaskProgress>>
-
-    /**
      * Every non-deleted subtask **row** (`parent_id IS NOT NULL`) across all parents,
-     * ordered by `(parent_id, sort_order)` so the Repository can `groupBy { it.parentId }`
+     * ordered by `(parent_id, sort_order)` so the feature can `groupBy { it.parentId }`
      * into run-ordered lists and attach them to each parent's home item (the card's
-     * inline expand). No status filter — the returned set matches what
-     * [observeSubtaskProgress] aggregates, so the expanded list and the "n/m" progress
-     * stay consistent (done children render struck-through, they are not dropped).
+     * inline expand). No status filter — done children render struck-through, they are
+     * not dropped, so the expanded list and the derived "n/m" progress stay consistent.
      */
     @Query(
         """

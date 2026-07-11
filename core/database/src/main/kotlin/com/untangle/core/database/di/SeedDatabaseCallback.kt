@@ -2,15 +2,13 @@ package com.untangle.core.database.di
 
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
 import javax.inject.Provider
 
 /**
@@ -40,12 +38,6 @@ internal class SeedDatabaseCallback(
         }
     }
 }
-
-/** Now, as the pinned timestamp format: UTC ISO-8601 with milliseconds (24 chars). */
-private fun utcNowIsoMillis(): String = TIMESTAMP_FORMAT.format(Instant.now())
-
-private val TIMESTAMP_FORMAT: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
 
 // Fixed seed UUIDs (same on every install): the demo card icon is derived from the id
 // (abs(id.hashCode()) cycling), so ids must be deterministic — never Random UUIDs here.

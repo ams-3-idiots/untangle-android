@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.untangle.core.common.model.Importance
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleButtonRole
@@ -54,7 +55,6 @@ import com.untangle.core.ui.component.MemoToggleChip
 import com.untangle.core.ui.component.PriorityPickerChip
 import com.untangle.core.ui.component.UntangleDetailSheet
 import com.untangle.core.ui.component.UntangleInputBar
-import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.presentation.TodoContract
@@ -69,10 +69,11 @@ import com.untangle.feature.todo.presentation.TodoContract
  * edit sheet ([onAddThenEdit] → [TodoContract.Intent.AddThenEdit]); a blank draft is ignored. The
  * optional 메모 stays unobtrusive — its raw text is passed straight through; the use case normalises
  * it (trim, blank → null). The 우선순위/걸리는 시간 chips are the shared **domain-free** core:ui
- * pickers ([PriorityPickerChip]/[EstimatePickerChip]): the feature maps its own [Importance] ↔
- * `PriorityLevel` at the call site ([toPriorityLevel]/[toImportance]). Their picks are sheet-local
- * (`Importance?`/`Int?`, null = untouched → LOW / none on submit — 미지정 기본 Low, #99/#100).
- * Send / IME inserts immediately (§2, zero latency, [onSubmit]) and closes the sheet.
+ * pickers ([PriorityPickerChip]/[EstimatePickerChip]) — the shared [Importance] (core:common, #110)
+ * is passed straight to/from them (no bridge). The importance pick starts at [Importance.LOW]
+ * (미지정 기본 Low, #99/#100 — the chip shows "낮음"); the estimate pick stays sheet-local
+ * (`Int?`, null = none on submit). Send / IME inserts immediately (§2, zero latency, [onSubmit])
+ * and closes the sheet.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -85,7 +86,9 @@ internal fun AddTodoSheet(
     val dimens = UntangleTheme.dimens
     var titleDraft by rememberSaveable { mutableStateOf("") }
     var memoDraft by rememberSaveable { mutableStateOf("") }
-    var importanceDraft by rememberSaveable { mutableStateOf<Importance?>(null) }
+    // Initial LOW (미지정 기본 Low, #99/#100/#110): the picker chip reflects "낮음" from the start;
+    // the submit `?: LOW` fallback below is kept for safety though the pick can no longer be null.
+    var importanceDraft by rememberSaveable { mutableStateOf<Importance?>(Importance.LOW) }
     var minutesDraft by rememberSaveable { mutableStateOf<Int?>(null) }
     // #99/#100: memo is hidden by default (quick-add stays quick) and revealed by the [MemoToggleChip]
     // in the chip row — the field then appears **below** the chip row (사용자 요청 "메모 누르면 하단에서
@@ -119,11 +122,12 @@ internal fun AddTodoSheet(
             horizontalArrangement = Arrangement.spacedBy(dimens.space2),
             verticalArrangement = Arrangement.spacedBy(dimens.space2),
         ) {
-            // Shared core:ui pickers (domain-free): map Importance ↔ PriorityLevel at the call site.
+            // Shared core:ui pickers (domain-free) — the shared Importance passes straight through
+            // (no bridge, #110): the picker's onSelect yields an Importance directly.
             PriorityPickerChip(
-                priority = importanceDraft?.toPriorityLevel(),
+                priority = importanceDraft,
                 reflectValue = true,
-                onSelect = { importanceDraft = it.toImportance() },
+                onSelect = { importanceDraft = it },
             )
             EstimatePickerChip(
                 minutes = minutesDraft,
@@ -224,7 +228,8 @@ internal fun TodoOptionsSheet(
  * the Chat 쪼개기 overlay) + the **하위 작업 섹션** rebuilt to the mockup — a "하위 작업" label with a
  * right-aligned "n / m" count over a hairline divider, the plain "+ 하위 작업 추가하기" row, then the
  * subtask rows ([DetailSubtaskRow]: a Btn/Checkbox_b square check + title + a trailing drag handle).
- * Both picker dropdowns map [Importance] ↔ `PriorityLevel` via [toPriorityLevel]/[toImportance].
+ * The shared [Importance] (core:common, #110) is passed straight to/from the shell's priority
+ * dropdown — no bridge.
  *
  * Save model: **즉시 반영** (§2 zero-latency grammar) — every field change (title / memo / the two
  * dropdown picks) dispatches [TodoContract.Intent.UpdateDetails] with the sheet's full current
@@ -277,9 +282,9 @@ internal fun EditTodoSheet(
             memoDraft = it
             pushUpdate()
         },
-        priority = importanceDraft.toPriorityLevel(),
+        priority = importanceDraft,
         onPriorityChange = {
-            importanceDraft = it.toImportance()
+            importanceDraft = it
             pushUpdate()
         },
         minutes = minutesDraft,

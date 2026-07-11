@@ -19,8 +19,8 @@ import com.untangle.feature.chat.presentation.SuggestionCard
  *
  * The shell is a `ModalBottomSheet` (its own window), so it nests cleanly above the app-owned Chat
  * overlay sheet — no check-circle (`checked = null`), no header menu, no feature-specific `content`.
- * The feature maps its own [com.untangle.feature.chat.domain.model.Importance] ↔ `PriorityLevel` at
- * the call site ([toPriorityLevel]/[toImportance]).
+ * Importance is the shared core:common [com.untangle.core.common.model.Importance] passed straight
+ * through to the domain-free sheet (#110 — the local importance↔level bridge is retired).
  *
  * Save model mirrors feature:todo's edit sheet: sheet-local drafts (`rememberSaveable` keyed by
  * [card] id) seeded from [draft], and every field change pushes the whole current draft up via
@@ -54,9 +54,9 @@ internal fun ChatCardDetailSheet(
             memoDraft = it
             push()
         },
-        priority = importanceDraft.toPriorityLevel(),
+        priority = importanceDraft,
         onPriorityChange = {
-            importanceDraft = it.toImportance()
+            importanceDraft = it
             push()
         },
         minutes = minutesDraft,

@@ -1,5 +1,7 @@
 package com.untangle.feature.chat.domain.model
 
+import com.untangle.core.common.model.Importance
+
 /**
  * One active top-level todo offered as a Split target (§5 (a)) — the real active-task list the
  * picker card renders (Figma `196:20213`: 체크박스 + 제목 + ⚑중요도 배지 + 🕐예상 시간). A lean

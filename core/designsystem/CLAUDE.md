@@ -9,10 +9,12 @@
 
 ## 여기 두는 것
 - `theme/` — `UntangleTheme`, 색상/타이포그래피/셰이프 스킴, 디자인 토큰.
+- **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플 슬롯)은 여기 유지 — 순수 색 슬롯이라 도메인을 모른다.
 - stateless atom Composable — 상태를 안 가지고 파라미터로만 그린다(hoisting).
 
 ## 여기 두지 않는 것
 - **stateful/도메인을 그리는 컴포넌트** → `core:ui` (예: ItemRow, EmptyState).
+- **도메인 enum ↔ 색 매핑** → `core:ui`. designsystem은 도메인 타입(`Importance`)을 참조하지 않으므로(매트릭스: designsystem → nothing) 색 트리플 슬롯만 노출하고, `Importance` → `PriorityColors` 매핑은 도메인을 볼 수 있는 `core:ui`의 `UntangleColors.priority(Importance)` 확장(`component/PriorityColorMapping.kt`)이 소유한다(#110). **삭제(#110):** `enum PriorityLevel`·`UntangleColors.priority(PriorityLevel)` 멤버·`PriorityLevel.defaultBadgeLabel()` — 도메인 enum이 core:common `Importance`로 합쳐지며 designsystem 밖으로 나갔다(색 토큰 슬롯 `priorityHigh/Medium/Low`는 그대로).
 - ViewModel·MVI·비즈니스 로직 → `core:common`/피처.
 - 한 피처 전용 컴포넌트 → 그 피처의 `presentation/`.
 

@@ -2,13 +2,13 @@ package com.untangle.feature.todo.presentation
 
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
-import com.untangle.feature.todo.domain.usecase.ArchiveTodoUseCase
-import com.untangle.feature.todo.domain.usecase.DeleteTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.domain.usecase.UpdateTodoUseCase
@@ -36,8 +36,9 @@ internal class TodoViewModel @Inject constructor(
     private val addSubtask: AddSubtaskUseCase,
     private val toggleTodo: ToggleTodoUseCase,
     private val updateTodo: UpdateTodoUseCase,
-    private val archiveTodo: ArchiveTodoUseCase,
-    private val deleteTodo: DeleteTodoUseCase,
+    // Archive/delete are one-liner status/soft-delete flips with no feature rule of their own, so
+    // (#108) the ViewModel calls the repository directly instead of via dedicated use cases.
+    private val repository: TodoRepository,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
     init {
@@ -60,13 +61,13 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.ArchiveTarget -> {
                 val target = currentState.optionsTarget
                 dispatch(TodoContract.Event.OptionsClosed)
-                target?.let { todo -> viewModelScope.launch { archiveTodo(todo.id) } }
+                target?.let { todo -> viewModelScope.launch { repository.setStatus(todo.id, TaskStatus.ARCHIVED) } }
             }
 
             TodoContract.Intent.DeleteTarget -> {
                 val target = currentState.optionsTarget
                 dispatch(TodoContract.Event.OptionsClosed)
-                target?.let { todo -> viewModelScope.launch { deleteTodo(todo.id) } }
+                target?.let { todo -> viewModelScope.launch { repository.delete(todo.id) } }
             }
 
             is TodoContract.Intent.ToggleSection ->
@@ -157,13 +158,13 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.ArchiveFromEdit -> {
                 val id = currentState.editTargetId
                 dispatch(TodoContract.Event.EditClosed)
-                id?.let { viewModelScope.launch { archiveTodo(it) } }
+                id?.let { viewModelScope.launch { repository.setStatus(it, TaskStatus.ARCHIVED) } }
             }
 
             TodoContract.Intent.DeleteFromEdit -> {
                 val id = currentState.editTargetId
                 dispatch(TodoContract.Event.EditClosed)
-                id?.let { viewModelScope.launch { deleteTodo(it) } }
+                id?.let { viewModelScope.launch { repository.delete(it) } }
             }
         }
     }

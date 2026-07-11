@@ -25,20 +25,20 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.untangle.core.common.model.Importance
 import com.untangle.core.designsystem.component.UntangleChip
 import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
-import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.designsystem.theme.defaultBadgeLabel
 
 /*
  * Shared attribute picker chips + dropdown (core:ui, TEA-326 승격 [#84]).
  *
- * 전부 **도메인-free**: 값은 `PriorityLevel`(designsystem 토큰 enum) / `Int?`(분) / 임의 제네릭 `T`만
- * 다루고 어떤 feature 도메인 타입도 참조하지 않는다. 각 피처는 자기 도메인(예: Importance)↔`PriorityLevel`
- * 매핑을 **호출부에서** 수행한 뒤 이 칩들에 넘긴다.
+ * 값 타입: 우선순위 = `Importance`(core:common 공유 enum, #110) / 걸리는 시간 = `Int?`(분) /
+ * `AttributeDropdownMenu`는 임의 제네릭 `T`. 어떤 **feature** 도메인 타입도 참조하지 않으며, 우선순위→색
+ * 매핑은 같은 패키지 `priority(Importance)` 확장(PriorityColorMapping.kt)이 담당하므로 별도 브리지 없이
+ * 피처가 자기 `Importance` 값을 그대로 넘긴다.
  *
  * 소비자: core:ui `UntangleDetailSheet`(chip row) + feature add/edit 시트(피처가 직접 조합).
  *
@@ -156,18 +156,18 @@ fun <T> AttributeDropdownMenu(
 }
 
 /**
- * 우선순위 picker chip (도메인-free — `PriorityLevel` 기반; Figma Btn/Priority Disable/High/Medium/Low):
- * tapping opens the Window dropdown 높음/중간/낮음, each with its priority-coloured flag. When
- * [reflectValue] and a level is set the chip takes the level's tint (`.light` fill + `.strong`
- * flag/label — the High/Medium/Low states); otherwise it stays the neutral "우선순위" Disable look
- * (edit/detail sheet — the current value is the dropdown's ✓). Each feature maps its own domain
- * enum ↔ [PriorityLevel] at the call site.
+ * 우선순위 picker chip (`Importance` 기반 — core:common 공유 enum #110; Figma Btn/Priority
+ * Disable/High/Medium/Low): tapping opens the Window dropdown 높음/중간/낮음, each with its
+ * priority-coloured flag. When [reflectValue] and a value is set the chip takes that level's
+ * tint (`.light` fill + `.strong` flag/label — the High/Medium/Low states); otherwise it stays
+ * the neutral "우선순위" Disable look (edit/detail sheet — the current value is the dropdown's ✓).
+ * 색 매핑은 같은 패키지 `priority(Importance)` 확장(PriorityColorMapping.kt).
  */
 @Composable
 fun PriorityPickerChip(
-    priority: PriorityLevel?,
+    priority: Importance?,
     reflectValue: Boolean,
-    onSelect: (PriorityLevel) -> Unit,
+    onSelect: (Importance) -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val flag = UntangleIcons.Flag
@@ -176,7 +176,7 @@ fun PriorityPickerChip(
         if (reflectValue && priority != null) {
             val pc = colors.priority(priority)
             AttributeChip(
-                label = priority.defaultBadgeLabel(),
+                label = priority.label,
                 icon = flag,
                 onClick = { open = true },
                 background = pc.light,
@@ -196,8 +196,8 @@ fun PriorityPickerChip(
         }
         AttributeDropdownMenu(
             expanded = open,
-            options = PriorityLevel.entries.map { pl ->
-                PickerOption(pl, pl.defaultBadgeLabel(), flag, colors.priority(pl).strong)
+            options = Importance.entries.map { pl ->
+                PickerOption(pl, pl.label, flag, colors.priority(pl).strong)
             },
             selected = priority,
             onSelect = onSelect,
@@ -300,9 +300,9 @@ private fun AttributePickerChipsPreview() {
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PriorityPickerChip(priority = null, reflectValue = true, onSelect = {})
-                PriorityPickerChip(priority = PriorityLevel.High, reflectValue = true, onSelect = {})
-                PriorityPickerChip(priority = PriorityLevel.Medium, reflectValue = true, onSelect = {})
-                PriorityPickerChip(priority = PriorityLevel.Low, reflectValue = true, onSelect = {})
+                PriorityPickerChip(priority = Importance.HIGH, reflectValue = true, onSelect = {})
+                PriorityPickerChip(priority = Importance.MEDIUM, reflectValue = true, onSelect = {})
+                PriorityPickerChip(priority = Importance.LOW, reflectValue = true, onSelect = {})
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EstimatePickerChip(minutes = null, reflectValue = true, onSelect = {})
