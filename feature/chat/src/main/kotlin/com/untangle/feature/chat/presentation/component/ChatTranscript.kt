@@ -3,7 +3,6 @@ package com.untangle.feature.chat.presentation.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -13,10 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.outlined.ThumbDown
-import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,9 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleChip
 import com.untangle.core.designsystem.component.UntangleChipStyle
-import com.untangle.core.designsystem.component.UntangleIconButton
-import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleLoadingDots
+import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.ChatContract
@@ -40,14 +34,14 @@ import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.chipLabel
 
 /* --------------------------------------------------------------------------------------
- * Transcript dispatch — routes each derived [ChatMessage] to its matching composable
- * (presentation/component, TEA-296 · #75). The rich result markers ([ChatMessage.Confirmation]/
- * [ChatMessage.SplitPicker]/[ChatMessage.WhatNowPick]) render their cards in ChatConfirmation.kt.
+ * Transcript dispatch — routes each [ChatMessage] to its matching composable (presentation/component,
+ * TEA-296 · #75). The visible list is the append-only history + the live segment (#9); the greeting
+ * turn is now just the leading history items ([ChatMessage.Ai] greeting + [ChatMessage.ModeChips]).
+ * The rich result markers render their cards in ChatConfirmation.kt.
  *
  * Every AI turn is a [TangleAvatar] (마스코트, core:designsystem [TangleFace]) + a left bubble
- * ([AiRow], #100). The first turn is the [GreetingTurn]: the greeting bubble followed by the four
- * inline mode chips (Figma `112:759`/`118:1446`). Speech-bubble corners follow the Figma Chat/Basic
- * (AI) / Chat/User components — 10dp on all corners except the one nearest the sender (sharp tail).
+ * ([AiRow], #100). Speech-bubble corners follow the Figma Chat/Basic (AI) / Chat/User components —
+ * 10dp on all corners except the one nearest the sender (sharp tail).
  * ------------------------------------------------------------------------------------ */
 
 /**
@@ -71,18 +65,14 @@ internal fun ChatMessageItem(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     when (message) {
-        is ChatMessage.Ai -> AiMessage(
-            text = message.text,
-            thumbedUp = message.id in state.thumbsUpIds,
-            onThumbsUp = { onIntent(ChatContract.Intent.ThumbsUp(message.id)) },
-            onReport = { onIntent(ChatContract.Intent.ReportMessage(message.id)) },
-        )
+        is ChatMessage.Ai -> AiMessage(message.text)
         is ChatMessage.User -> UserMessage(message.text)
         ChatMessage.Typing -> TypingIndicator()
         ChatMessage.Confirmation -> ConfirmationList(state = state, onIntent = onIntent)
-        ChatMessage.SplitPicker -> SplitTargetPicker(state = state, onIntent = onIntent)
         ChatMessage.WhatNowPick -> WhatNowPickCard(state = state, onIntent = onIntent)
         is ChatMessage.ModeSwitch -> ModeSwitchRow(message.label)
+        ChatMessage.ModeChips -> AiAttachmentRow { ModeChipsRow(onIntent) }
+        is ChatMessage.Feedback -> FeedbackRow(id = message.id, state = state, onIntent = onIntent)
     }
 }
 
@@ -94,13 +84,13 @@ internal fun ChatMessageItem(
 @Composable
 private fun TangleAvatar() {
     TangleFace(
-        eyesUp = true,
+        eyesUp = false,
         modifier = Modifier.clip(CircleShape),
         size = 40.dp,
     )
 }
 
-/** One AI turn: the avatar on the left, then the bubble (or greeting + chips) content column. */
+/** One AI turn: the avatar on the left, then the bubble (or attachment) content column. */
 @Composable
 internal fun AiRow(content: @Composable () -> Unit) {
     Row(
@@ -114,8 +104,9 @@ internal fun AiRow(content: @Composable () -> Unit) {
 }
 
 /**
- * An AI **attachment** row (result cards) — aligned under the AI bubble (avatar-width start indent)
- * without a duplicate avatar, so the preceding AI text bubble + this card read as one AI turn.
+ * An AI **attachment** row (result cards, mode chips, feedback) — aligned under the AI bubble
+ * (avatar-width start indent) without a duplicate avatar, so the preceding AI text bubble + this
+ * attachment read as one AI turn.
  */
 @Composable
 internal fun AiAttachmentRow(content: @Composable () -> Unit) {
@@ -130,44 +121,25 @@ internal fun AiAttachmentRow(content: @Composable () -> Unit) {
 }
 
 /* --------------------------------------------------------------------------------------
- * Greeting turn — the first AI turn: greeting bubble + inline mode chips (Figma `112:759`, #100)
+ * Mode chips — the greeting picker and the post-save "더 필요한 일" re-picker (Figma `112:759`, #6/#9)
  * ------------------------------------------------------------------------------------ */
 
 /**
- * The conversation's first AI turn: the greeting bubble with an avatar, then the four mode chips
- * inline underneath (§0.2 진입 시 인사 + 칩 4개). Always visible as the transcript's leading item; the
- * chip matching the active [ChatContract.State.mode] takes the Primary (violet) look. Greeting copy
- * per the Figma 정본 Chat/Basic default ("안녕하세요! AI 어시스턴트 탱글이에요 …").
+ * The four mode chips ([ChatMessage.ModeChips] renderer). All Neutral — the chips are a static picker
+ * (no active highlight) whether at the greeting or frozen into history after a save. Tapping one
+ * selects that mode (§0.2), which freezes the current segment and starts the mode below it (#9).
  */
-@Composable
-internal fun GreetingTurn(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    AiRow {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            AiBubble(
-                text = "안녕하세요! AI 어시스턴트 탱글이에요\n" +
-                    "생각나는 할 일을 말씀해주시면 바로 실행 가능한 할 일로 정리해드릴게요.\n" +
-                    "어떤 것부터 해야 할지 함께 정리해볼까요?",
-            )
-            ModeChipsRow(mode = state.mode, onIntent = onIntent)
-        }
-    }
-}
-
-/** The four inline mode chips; the active mode's chip is Primary (violet), the rest Neutral. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ModeChipsRow(mode: ChatMode, onIntent: (ChatContract.Intent) -> Unit) {
+internal fun ModeChipsRow(onIntent: (ChatContract.Intent) -> Unit) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ModeChip(UntangleIcons.Plus, ChatMode.QuickAdd, mode, onIntent)
-        ModeChip(UntangleIcons.Message, ChatMode.BrainDump, mode, onIntent)
-        ModeChip(UntangleIcons.Target, ChatMode.WhatNow, mode, onIntent)
-        ModeChip(UntangleIcons.Scissors, ChatMode.Split, mode, onIntent)
+        ModeChip(UntangleIcons.Plus, ChatMode.QuickAdd, onIntent)
+        ModeChip(UntangleIcons.Message, ChatMode.BrainDump, onIntent)
+        ModeChip(UntangleIcons.Target, ChatMode.WhatNow, onIntent)
+        ModeChip(UntangleIcons.Scissors, ChatMode.Split, onIntent)
     }
 }
 
@@ -175,13 +147,12 @@ private fun ModeChipsRow(mode: ChatMode, onIntent: (ChatContract.Intent) -> Unit
 private fun ModeChip(
     icon: ImageVector,
     target: ChatMode,
-    current: ChatMode,
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     UntangleChip(
         text = target.chipLabel(),
         onClick = { onIntent(ChatContract.Intent.SelectMode(target)) },
-        style = if (current == target) UntangleChipStyle.Primary else UntangleChipStyle.Neutral,
+        style = UntangleChipStyle.Neutral,
         leadingIcon = icon,
     )
 }
@@ -205,38 +176,44 @@ private fun AiBubble(text: String) {
     }
 }
 
+/** AI co-planner turn: the 탱글 avatar + a left white speech bubble (Figma `112:993`, #100). */
+@Composable
+internal fun AiMessage(text: String) {
+    AiRow { AiBubble(text) }
+}
+
 /**
- * AI co-planner turn: the 탱글 avatar + a left white speech bubble (Figma `112:993`, #100) with a
- * 👍/👎 feedback action row underneath the bubble [#91]. 👍 toggles a thumbs-up visual ([thumbedUp]
- * → filled glyph) and 👎 opens the report modal; both are small `Plain` [UntangleIconButton]s
- * (neutral tint, no raw colors), carrying the message id from the caller ([onThumbsUp]/[onReport]).
+ * 👍/👎 feedback row (#4) — an [AiAttachmentRow] under the result AI bubble with outline thumbs
+ * glyphs (`UntangleIcons.ThumbsUp`/`ThumbsDown`, 16dp). 👍 toggles the thumbs-up visual (active =
+ * `primary.normal` tint, else `label.assistive`) and 👎 opens the report modal; both carry the
+ * message [id]. Outline-only — the glyphs are stroke icons, active state is tint (no fill swap).
  */
 @Composable
-internal fun AiMessage(
-    text: String,
-    thumbedUp: Boolean,
-    onThumbsUp: () -> Unit,
-    onReport: () -> Unit,
+private fun FeedbackRow(
+    id: String,
+    state: ChatContract.State,
+    onIntent: (ChatContract.Intent) -> Unit,
 ) {
-    AiRow {
-        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
-            AiBubble(text)
-            Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
-                UntangleIconButton(
-                    icon = if (thumbedUp) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-                    onClick = onThumbsUp,
-                    contentDescription = "도움이 됐어요",
-                    style = UntangleIconButtonStyle.Plain,
-                    size = 32.dp,
-                )
-                UntangleIconButton(
-                    icon = Icons.Outlined.ThumbDown,
-                    onClick = onReport,
-                    contentDescription = "응답 신고하기",
-                    style = UntangleIconButtonStyle.Plain,
-                    size = 32.dp,
-                )
-            }
+    val colors = UntangleTheme.colors
+    val thumbedUp = id in state.thumbsUpIds
+    AiAttachmentRow {
+        Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
+            Icon(
+                imageVector = UntangleIcons.ThumbsUp,
+                contentDescription = "도움이 됐어요",
+                tint = if (thumbedUp) colors.primary.normal else colors.label.assistive,
+                modifier = Modifier
+                    .size(16.dp)
+                    .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.ThumbsUp(id)) }),
+            )
+            Icon(
+                imageVector = UntangleIcons.ThumbsDown,
+                contentDescription = "응답 신고하기",
+                tint = colors.label.assistive,
+                modifier = Modifier
+                    .size(16.dp)
+                    .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.ReportMessage(id)) }),
+            )
         }
     }
 }

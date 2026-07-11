@@ -1,8 +1,6 @@
 package com.untangle.feature.chat.domain.repository
 
 import com.untangle.feature.chat.domain.model.CommittedTask
-import com.untangle.feature.chat.domain.model.SplitCandidate
-import kotlinx.coroutines.flow.Flow
 
 /**
  * The chat slice's first real data seam [#84]: persists committed cards as todos and reads the
@@ -17,14 +15,19 @@ import kotlinx.coroutines.flow.Flow
  */
 internal interface ChatRepository {
 
-    /** Active top-level todos (§5 (a) Split target candidates). ACL mapping of `observeActive()`. */
-    fun observeSplitCandidates(): Flow<List<SplitCandidate>>
-
     /**
      * The target todo's title by [id] (the task's UUID string — §5 (b) context card); `null` when
      * the row doesn't exist.
      */
     suspend fun getSplitTargetTitle(id: String): String?
+
+    /**
+     * Write-first Split (§5 · #117): the user typed the task they want to split (chip entry), so
+     * persist it as a **new active top-level todo** and return its generated UUID id. That id becomes
+     * the Split target ([parentId] for the committed subtasks). The "send to server" is mock — the
+     * scripted schedule question / step cards are the mock AI response, so there is no remote call.
+     */
+    suspend fun addSplitTarget(title: String): String
 
     /**
      * Persist the checked confirmation cards as real todos. BrainDump / QuickAdd commit top-level

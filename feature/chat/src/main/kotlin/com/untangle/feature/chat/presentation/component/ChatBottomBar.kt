@@ -17,9 +17,9 @@ import com.untangle.feature.chat.presentation.ChatMode
  * Input strip (core:ui UntangleInputBar wrapped in a white strip with a top hairline).
  * Screen-only composable for the Chat overlay (presentation/component, TEA-296 · #75).
  *
- * The Split target picker and schedule answer are no longer a pinned bottom panel — per the Figma
- * 정본 they live in the transcript (the picker card `SplitPicker` and a free-text schedule answer),
- * so this file is just the input strip now.
+ * The Split task-to-split write and schedule answer are no longer a pinned bottom panel — per the
+ * Figma 정본 they are typed in the transcript's input bar (write-first, #117), so this file is just
+ * the input strip now.
  * ------------------------------------------------------------------------------------ */
 
 @Composable
@@ -52,7 +52,7 @@ private fun placeholderFor(state: ChatContract.State): String = when {
     state.committed -> "무엇이든 편하게 적어보세요…"
     state.mode == ChatMode.Split && state.splitTarget != null && !state.questionResolved ->
         "언제까지 끝내야 하나요?"
-    state.mode == ChatMode.Split -> "쪼개야 하는 일이 무엇인가요?"
+    state.mode == ChatMode.Split && state.splitTarget == null -> "쪼개고 싶은 일을 입력해주세요"
     state.mode == ChatMode.QuickAdd -> "해야 할 일이 무엇인가요?"
     state.mode == ChatMode.BrainDump -> "해야 할 일이 무엇인가요?"
     state.mode == ChatMode.WhatNow -> "지금 상황을 편하게 말해주세요…"

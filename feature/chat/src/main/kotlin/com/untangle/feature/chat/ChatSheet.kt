@@ -19,9 +19,9 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * chat never owns a back stack and never references another feature. The single outward
  * signal is [onDismiss].
  *
- * Stateful: obtains [ChatViewModel] via Hilt, subscribes to `uiState`, collects the
- * one-shot `Dismiss` effect, and renders the stateless [ChatScreen]. Route-only-public
- * rule preserved — everything under `presentation/` stays `internal`.
+ * Stateful: obtains [ChatViewModel] via Hilt, subscribes to `uiState`, collects the one-shot
+ * `ReportDone` effect, and renders the stateless [ChatScreen]. Route-only-public rule preserved —
+ * everything under `presentation/` stays `internal`.
  *
  * @param itemId optional todo this chat was opened for (null = a fresh conversation). A non-null id
  *   is **the target todo's id** (§5 (b) 쪼개기 진입): it is handed to the ViewModel once via
@@ -32,7 +32,9 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  *   conversation open after 저장 — an in-conversation confirmation, not a snackbar-then-dismiss, #100);
  *   it now carries the **report result** notice ([ChatContract.SideEffect.ReportDone], #91) without
  *   dismissing the sheet.
- * @param onDismiss host callback to close the sheet (Close / 수락 / 0-card discard).
+ * @param onDismiss host callback to close the sheet. Chat no longer triggers it from within
+ *   (저장 continues the conversation, #100; there is no close button, #117) — the app wires it to the
+ *   sheet's swipe/scrim `onDismissRequest`. Kept for the host's sheet-dismiss plumbing.
  */
 @Composable
 fun ChatSheet(
@@ -60,10 +62,9 @@ fun ChatSheet(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 // Report result (#91): snackbar only — the report modal already closed via state and
-                // the conversation stays open (unlike a dismiss, the sheet is kept). 담기 no longer
-                // emits a SideEffect (저장=대화 지속, #100) — it is state-driven in-conversation.
+                // the conversation stays open (the sheet is kept). This is now the only side effect:
+                // 담기 is state-driven (저장=대화 지속, #100) and there is no dismiss from within (#117).
                 is ChatContract.SideEffect.ReportDone -> onShowMessage(effect.message)
-                ChatContract.SideEffect.Dismiss -> onDismiss()
             }
         }
     }

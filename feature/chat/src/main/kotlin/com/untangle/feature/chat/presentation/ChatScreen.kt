@@ -2,9 +2,11 @@ package com.untangle.feature.chat.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -13,34 +15,36 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.presentation.component.ChatCardDetailSheet
-import com.untangle.feature.chat.presentation.component.ChatHeader
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
+import com.untangle.feature.chat.presentation.component.ChatResetButton
 import com.untangle.feature.chat.presentation.component.ChatStepEditSheet
-import com.untangle.feature.chat.presentation.component.GreetingTurn
 
 /**
  * Stateless AI-conversation screen (product spec v1 §4~7 · Figma 정본 [Chat] flows). The top is a
- * chat conversation, not a titled header: the greeting is the transcript's **first AI turn** (avatar
- * + bubble + inline mode chips, `GreetingTurn`, #100), followed by the scripted transcript
- * ([ChatContract.State.messages]) — each mode's result confirmation card is nested in the transcript
- * (QuickAdd fields / BrainDump rows / Split steps, with its 저장 CTA inside the card) — and the shared
- * input bar. A compact top bar keeps 처음으로 reset + close accessible (`ChatHeader`). All content is
+ * chat conversation, not a titled header: the greeting (avatar + bubble + inline mode chips) is the
+ * leading turn of the append-only transcript ([ChatContract.State.messages] = frozen history + the
+ * live segment, #9) — each mode's result confirmation card is nested in the transcript (QuickAdd
+ * card / BrainDump rows / Split steps, with its 저장 CTA inside the card), and the shared input bar
+ * sits below. A 처음으로 reset ([ChatResetButton]) is a **fixed floating** button overlaid at the
+ * top-left when a mode is active — it reserves no header row and never covers the transcript as a
+ * sticky bar (#117 후속); there is no close (X) — the app-owned sheet is dismissed by swipe/scrim, and
+ * no pinned "쪼갤 항목" card (the Split target is conveyed by the AI's question). All content is
  * mock (no real AI); only 저장/담기 persists real todos, and the Figma 정본 keeps the conversation open
- * after saving (in-conversation 저장했어요 + "더 필요한 일이 있으신가요?"), so there is no snackbar/dismiss
- * on save. Stays `internal` (vertical slice).
+ * after saving (in-conversation 저장했어요 + "더 필요한 일이 있으신가요?" + re-pick chips), so there is no
+ * snackbar/dismiss on save. Stays `internal` (vertical slice).
  *
- * Screen-only composables (bubbles, greeting turn, result cards, picker, typing indicator, CTA,
- * input strip, edit sheets) live in the sibling `presentation/component/` package (`internal`).
- * Shared atoms come from core:designsystem; the input bar is core:ui's UntangleInputBar; the
- * transcript model/reducer lives in `ChatMessage.kt`.
+ * Screen-only composables (bubbles, mode chips, feedback row, result cards, picker, typing
+ * indicator, CTA, input strip, edit sheets) live in the sibling `presentation/component/` package
+ * (`internal`). Shared atoms come from core:designsystem; the input bar is core:ui's UntangleInputBar;
+ * the transcript model/reducer lives in `ChatMessage.kt`.
  */
 @Composable
 internal fun ChatScreen(
@@ -49,65 +53,73 @@ internal fun ChatScreen(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    val focusManager = LocalFocusManager.current
 
-    // Keep the latest message (typing / result) in view as the flow advances. The greeting turn is
-    // the leading LazyColumn item (index 0), so message i sits at index i+1 — scroll to
-    // `messages.size` (the last message's LazyColumn index) rather than its list index.
+    // Keep the latest message (typing / result) in view as the flow advances. The greeting is now
+    // the leading item of `messages` (history), so message i is LazyColumn item i — scroll to the
+    // last message's index.
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) {
-            listState.animateScrollToItem(state.messages.size)
+            listState.animateScrollToItem(state.messages.lastIndex)
         }
     }
 
-    // When the Split target picker card appears, drop the keyboard so the card is fully visible
-    // (the schedule answer that follows is typed, so focus is only dropped for the picker phase).
-    val pickerVisible = state.mode == ChatMode.Split && state.splitTarget == null
-    LaunchedEffect(pickerVisible) {
-        if (pickerVisible) focusManager.clearFocus()
-    }
-
-    Column(
+    // 처음으로 reset is a FIXED floating button overlaid at the top-right (see below), so it reserves
+    // no header row; when it is shown the transcript reserves matching top padding so its first turn
+    // isn't hidden under the button (the list still scrolls freely beneath it, #117 후속).
+    val resetShown = state.mode != ChatMode.None
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .fillMaxHeight(0.94f)
             .background(UntangleTheme.colors.background.gray)
             .imePadding(),
     ) {
-        ChatHeader(
-            state = state,
-            onReset = { onIntent(ChatContract.Intent.Reset) },
-            onClose = { onIntent(ChatContract.Intent.Close) },
-        )
-
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(horizontal = UntangleTheme.dimens.gutter, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // First AI turn: greeting bubble + inline mode chips (§0.2 진입 시 인사 + 칩 4개, #100).
-            item { GreetingTurn(state = state, onIntent = onIntent) }
-            items(count = state.messages.size) { index ->
-                ChatMessageItem(message = state.messages[index], state = state, onIntent = onIntent)
+        Column(modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentPadding = PaddingValues(
+                    start = UntangleTheme.dimens.gutter,
+                    end = UntangleTheme.dimens.gutter,
+                    top = if (resetShown) 56.dp else 8.dp,
+                    bottom = 8.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // The greeting (Ai + mode chips) is the leading history turn (#9); the whole transcript
+                // — history + the live segment — renders as one list.
+                items(count = state.messages.size) { index ->
+                    ChatMessageItem(message = state.messages[index], state = state, onIntent = onIntent)
+                }
             }
+
+            // C3 — always-on AI disclosure caption directly above the input bar (#91). The 저장 CTA and
+            // the 0-card discard dialog live inside the in-transcript confirmation card (#100), not here.
+            Text(
+                text = "Untangle은 AI이며 실수할 수 있습니다",
+                style = UntangleTheme.typography.caption2,
+                color = UntangleTheme.colors.label.neutral,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = UntangleTheme.dimens.gutter, vertical = UntangleTheme.dimens.space1),
+            )
+
+            ChatInputStrip(state = state, onIntent = onIntent)
         }
 
-        // C3 — always-on AI disclosure caption directly above the input bar (#91). The 저장 CTA and
-        // the 0-card discard dialog live inside the in-transcript confirmation card (#100), not here.
-        Text(
-            text = "Untangle은 AI이며 실수할 수 있습니다",
-            style = UntangleTheme.typography.caption2,
-            color = UntangleTheme.colors.label.neutral,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = UntangleTheme.dimens.gutter, vertical = UntangleTheme.dimens.space1),
-        )
-
-        ChatInputStrip(state = state, onIntent = onIntent)
+        // 처음으로 reset — fixed floating button, top-left, shown only when a mode is active. Overlaid
+        // (not a layout header row) so it never covers the transcript as a sticky bar (#117 후속).
+        if (resetShown) {
+            ChatResetButton(
+                onReset = { onIntent(ChatContract.Intent.Reset) },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 8.dp, start = UntangleTheme.dimens.gutter),
+            )
+        }
     }
 
     // Card edit sheet (§0.4 수정) — nested above the Chat overlay sheet (its own ModalBottomSheet
