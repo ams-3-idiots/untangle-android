@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
+import com.untangle.core.designsystem.component.UntangleExpandVisibility
 import com.untangle.core.designsystem.component.UntangleProgressBar
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
@@ -125,9 +127,11 @@ internal fun TodoCard(
                     val hasProgress = progress != null
                     val hasTime = todo.estimatedMinutes != null
                     val hasNext = nextTitle != null && !expanded
-                    val showSubtasks = expanded && todo.subtasks.isNotEmpty() && onToggleSubtask != null
-                    if (hasProgress || hasTime || hasNext || showSubtasks) {
-                        Column(verticalArrangement = Arrangement.spacedBy(MetaGroupGap)) {
+                    val canExpand = todo.subtasks.isNotEmpty() && onToggleSubtask != null
+                    if (hasProgress || hasTime || hasNext || canExpand) {
+                        // Inter-block gaps are explicit Spacers (not spacedBy) so the collapsed
+                        // subtask animation contributes no stray trailing gap.
+                        Column {
                             when {
                                 progress != null -> TodoProgressRow(
                                     progress = progress,
@@ -138,16 +142,26 @@ internal fun TodoCard(
 
                                 hasTime -> TimeLabel(minutes = todo.estimatedMinutes!!)
                             }
+                            // Collapsed "다음 작업 ▸" preview pill (only while collapsed).
                             if (hasNext) {
                                 nextTitle?.let { next ->
-                                    NextTaskRow(
-                                        next = next,
-                                        onToggleExpand = onToggleExpand,
-                                    )
+                                    Spacer(Modifier.height(MetaGroupGap))
+                                    NextTaskRow(next = next, onToggleExpand = onToggleExpand)
                                 }
                             }
-                            if (showSubtasks) {
-                                TodoSubtaskList(subtasks = todo.subtasks, onToggleSubtask = onToggleSubtask!!)
+                            // #116 후속: the inline subtask list slides open/closed on expand (reusing
+                            // the shared [UntangleExpandVisibility]). Its leading gap lives inside the
+                            // animated content, so a collapsed card adds no extra spacing.
+                            if (canExpand) {
+                                UntangleExpandVisibility(visible = expanded) {
+                                    Column {
+                                        Spacer(Modifier.height(MetaGroupGap))
+                                        TodoSubtaskList(
+                                            subtasks = todo.subtasks,
+                                            onToggleSubtask = onToggleSubtask!!,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
