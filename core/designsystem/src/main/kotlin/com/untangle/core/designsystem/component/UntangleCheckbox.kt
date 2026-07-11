@@ -25,7 +25,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.icon.UntangleIcons
-import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleShapes
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -56,7 +55,8 @@ enum class UntangleCheckboxShape { Circle, Box }
  * (`label.disable` ring / `primary.normal` fill); when set, both the unchecked ring and
  * the checked fill use that colour (the check glyph stays white). This is the seam
  * feature:todo uses to encode importance on the checkbox itself (TEA-295 §4-C —
- * `colors.priority(level)` family), so the atom stays domain-free.
+ * the `colors.priority(importance)` family, mapping owned by core:ui #110), so the atom
+ * stays domain-free.
  *
  * @param checked whether the box is currently ticked.
  * @param onToggle fired on tap (hoisted — the atom owns no state).
@@ -147,8 +147,12 @@ private fun UntangleCheckboxPreview() {
                 UntangleCheckbox(checked = true, onToggle = {})
             }
             // Importance-coloured (TEA-295 §4-C) — ring + fill tinted per level.
-            PriorityLevel.entries.forEach { level ->
-                val tint = UntangleTheme.colors.priority(level).strong
+            listOf(
+                UntangleTheme.colors.priorityHigh,
+                UntangleTheme.colors.priorityMedium,
+                UntangleTheme.colors.priorityLow,
+            ).forEach { pc ->
+                val tint = pc.strong
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     UntangleCheckbox(checked = false, onToggle = {}, color = tint)
                     UntangleCheckbox(checked = true, onToggle = {}, color = tint)

@@ -66,7 +66,7 @@ internal data class SuggestionCard(
 internal data class CardDraft(
     val title: String,
     val memo: String,
-    val importance: com.untangle.feature.chat.domain.model.Importance,
+    val importance: com.untangle.core.common.model.Importance,
     val minutes: Int?,
 )
 

@@ -1,5 +1,7 @@
 package com.untangle.feature.chat.domain.model
 
+import com.untangle.core.common.model.Importance
+
 /**
  * The domain input for one card the user commits ([담기]) to the todo list [#84].
  *

@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.untangle.core.common.model.Importance
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleButtonRole
@@ -37,7 +38,7 @@ import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.designsystem.theme.defaultBadgeLabel
+import com.untangle.core.ui.component.priority
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.minutesText
@@ -373,13 +374,12 @@ internal fun SplitTargetPicker(
 @Composable
 private fun SplitCandidateRow(
     title: String,
-    importance: com.untangle.feature.chat.domain.model.Importance,
+    importance: Importance,
     minutes: Int?,
     selected: Boolean,
     onSelect: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    val level = importance.toPriorityLevel()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -404,10 +404,10 @@ private fun SplitCandidateRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 UntangleBadge(
-                    text = level.defaultBadgeLabel(),
+                    text = importance.label,
                     leadingIcon = UntangleIcons.Flag,
-                    backgroundColor = colors.priority(level).light,
-                    contentColor = colors.priority(level).strong,
+                    backgroundColor = colors.priority(importance).light,
+                    contentColor = colors.priority(importance).strong,
                 )
                 minutesText(minutes)?.let {
                     Row(
