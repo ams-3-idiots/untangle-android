@@ -26,8 +26,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.model.Importance
-import com.untangle.core.designsystem.component.UntangleChip
-import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -60,9 +58,10 @@ class PickerOption<T>(
  * shape = the design's rounded-20 at chip height, 0.95 press-shrink). Every colour is
  * hoisted so each state — Disable resting (white + [line.light] hairline + muted content)
  * vs the tinted/active look (priority-coloured or Gray50 fill, no border) — is a pure
- * token choice. Private: only this file's picker chips render through it. Composed from
- * designsystem tokens (not [UntangleChip]) because the atom's fixed style enum can't
- * express the per-value priority tints / Gray50 active fill without an atom API change.
+ * token choice. Private: only this file's picker chips (and the memo toggle) render through
+ * it. Composed from designsystem tokens (not the UntangleChip atom) because the atom's fixed
+ * style enum can't express the per-value priority tints / Gray50 active fill without an atom
+ * API change.
  */
 @Composable
 private fun AttributeChip(
@@ -255,15 +254,11 @@ fun EstimatePickerChip(
 }
 
 /**
- * 메모 추가/토글 chip (도메인-free — `Boolean` 상태; Figma Btn/Memo `196:16119` Disable/Active).
- * Built from the [UntangleChip] atom (per #98 scope): Neutral = the "메모 추가" Disable resting
- * look, Primary = Active once a memo exists. Reusable core:ui component — wiring into the
- * add/detail sheets is a follow-up (#99/#100).
- *
- * NOTE: the design's Active fill is Gray50; [UntangleChip]'s only "selected" style is Primary
- * (lightViolet), so Active reads violet rather than Gray50 here (atom-fidelity trade-off — see
- * the #98 file summary; unifying with the sibling chips' Gray50 active would need a UntangleChip
- * colour-override or routing memo through the private `AttributeChip`).
+ * 메모 토글 chip (도메인-free — `Boolean` 상태; Figma Btn/Memo `196:16119` Disable/Active). Composed
+ * from the sibling private [AttributeChip] so its two states line up with the Priority/Time picker
+ * chips: Disable(=no memo) is **identical** to their Disable resting look (white + [line.light]
+ * hairline + muted content), and Active(=memo exists) keeps the violet tinted-fill/no-border pattern
+ * of the sibling active states (`background.lightViolet` + `primary.normal`). Label is always "메모".
  *
  * @param hasMemo whether a memo is already attached (Active vs Disable look).
  * @param onClick invoked on tap (opens/focuses the memo field at the call site).
@@ -274,13 +269,29 @@ fun MemoToggleChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    UntangleChip(
-        text = if (hasMemo) "메모" else "메모 추가",
-        onClick = onClick,
-        modifier = modifier,
-        style = if (hasMemo) UntangleChipStyle.Primary else UntangleChipStyle.Neutral,
-        leadingIcon = UntangleIcons.Memo,
-    )
+    val colors = UntangleTheme.colors
+    if (hasMemo) {
+        AttributeChip(
+            label = "메모",
+            icon = UntangleIcons.Memo,
+            onClick = onClick,
+            modifier = modifier,
+            background = colors.background.lightViolet,
+            contentColor = colors.primary.normal,
+            textStyle = UntangleTheme.typography.label2,
+        )
+    } else {
+        AttributeChip(
+            label = "메모",
+            icon = UntangleIcons.Memo,
+            onClick = onClick,
+            modifier = modifier,
+            background = colors.background.basic,
+            contentColor = colors.label.alternative,
+            textStyle = UntangleTheme.typography.label2,
+            borderColor = colors.line.light,
+        )
+    }
 }
 
 /** Human estimate label — 60의 배수는 "N시간", 그 외 "N분" (chip/dropdown). */

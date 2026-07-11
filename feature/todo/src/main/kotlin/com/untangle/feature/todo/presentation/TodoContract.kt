@@ -38,9 +38,6 @@ internal interface TodoContract {
      *   just [HomeSection.NOW] ("지금 할 일" 펼침 기본, others 접힘 기본, #99).
      * @param isAddSheetOpen whether the manual-add ("할 일 입력") sheet is shown.
      * @param isMenuOpen whether the header hamburger (≡) menu {보관함, 설정} is shown.
-     * @param optionsTarget the active todo whose long-press/tap options sheet is open, or `null`.
-     *   Folding visibility + argument into one nullable field makes a "sheet closed but a target
-     *   lingers" state unrepresentable.
      * @param expandedIds ids of the active cards whose inline subtask list is expanded (§4-B
      *   follow-up ② — chevron toggle). Presentation-only, never persisted.
      * @param editTargetId id of the todo whose edit sheet (§4-B follow-up ③) is open, or `null`.
@@ -54,7 +51,6 @@ internal interface TodoContract {
         val expandedSections: Set<HomeSection> = setOf(HomeSection.NOW),
         val isAddSheetOpen: Boolean = false,
         val isMenuOpen: Boolean = false,
-        val optionsTarget: Todo? = null,
         val expandedIds: Set<String> = emptySet(),
         val editTargetId: String? = null,
     ) : BaseContract.State {
@@ -89,17 +85,8 @@ internal interface TodoContract {
         /** Card check-circle tapped — flips ACTIVE↔DONE (persisted). */
         data class ToggleDone(val todo: Todo) : Intent
 
-        /** Active card tapped or long-pressed — opens the {수정, 나중으로, 삭제} options sheet for [todo]. */
-        data class LongPress(val todo: Todo) : Intent
-
-        /** Dismiss the options sheet without acting. */
-        data object CloseOptions : Intent
-
-        /** Options sheet "나중으로" — archive the sheet's target (persisted, moves it to 보관함). */
-        data object ArchiveTarget : Intent
-
-        /** Options sheet "삭제" — delete the sheet's target (persisted). */
-        data object DeleteTarget : Intent
+        /** 활성 카드 탭 — 상세/편집 시트 직행(#116 C-1). */
+        data class EditTodo(val id: String) : Intent
 
         /** Collapse/expand one of the four home [section]s. */
         data class ToggleSection(val section: HomeSection) : Intent
@@ -116,18 +103,6 @@ internal interface TodoContract {
          * the sheet (§4-C ③).
          */
         data class SubmitNewTodo(
-            val title: String,
-            val importance: Importance,
-            val estimatedMinutes: Int?,
-            val memo: String?,
-        ) : Intent
-
-        /**
-         * Manual-add sheet [⋯] — insert the draft immediately (with picked [importance]/
-         * [estimatedMinutes] and optional [memo]) and hand off to that new todo's edit sheet
-         * (§4-C ③). A blank draft is ignored (the screen only sends this when the title is non-blank).
-         */
-        data class AddThenEdit(
             val title: String,
             val importance: Importance,
             val estimatedMinutes: Int?,
@@ -154,9 +129,6 @@ internal interface TodoContract {
 
         /** Subtask check tapped (inline expand or edit sheet) — flips ACTIVE↔DONE (persisted). */
         data class ToggleSubtask(val subtask: Subtask) : Intent
-
-        /** Options sheet "수정" — close the options sheet and open the edit sheet (§4-B ③). */
-        data object EditTarget : Intent
 
         /** Dismiss the edit sheet (X / scrim) — edits are already persisted, nothing to save. */
         data object CloseEdit : Intent
@@ -196,12 +168,6 @@ internal interface TodoContract {
 
         /** A fresh home aggregate arrived from Room (the SSOT Flow re-emitted). */
         data class HomeLoaded(val home: TodoHome) : Event
-
-        /** The long-press/tap options sheet opened for [todo]. */
-        data class OptionsOpened(val todo: Todo) : Event
-
-        /** The options sheet closed (dismiss / archive / delete acted). */
-        data object OptionsClosed : Event
 
         /** One home [section]'s expand/collapse flipped. */
         data class SectionToggled(val section: HomeSection) : Event

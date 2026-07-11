@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.isUnspecified
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -36,6 +37,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * @param text the title shown next to the checkbox.
  * @param checked whether the checkbox is currently on.
  * @param onToggle invoked when the checkbox is tapped (ignored while [enabled] is false).
+ * @param checkSize 리딩 체크박스 지름, 기본 `dimens.checkCircle`(28dp).
  * @param textStyle style for the title; `ink` colour is applied when the style has none.
  * @param enabled when false, taps on the checkbox are ignored.
  * @param trailing optional content pinned to the row's end (e.g. a small action button).
@@ -46,6 +48,7 @@ fun UntangleCheckRow(
     checked: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    checkSize: Dp = UntangleTheme.dimens.checkCircle,
     textStyle: TextStyle = UntangleTheme.typography.subtitle2,
     enabled: Boolean = true,
     trailing: (@Composable RowScope.() -> Unit)? = null,
@@ -61,6 +64,7 @@ fun UntangleCheckRow(
         UntangleCheckbox(
             checked = checked,
             onToggle = { if (enabled) onToggle() },
+            size = checkSize,
         )
         Text(
             text = text,

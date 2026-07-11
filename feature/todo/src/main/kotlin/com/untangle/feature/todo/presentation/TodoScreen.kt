@@ -33,7 +33,6 @@ import com.untangle.core.ui.component.UntangleLoadingState
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
-import com.untangle.feature.todo.presentation.component.TodoOptionsSheet
 import com.untangle.feature.todo.presentation.component.homeSections
 
 /**
@@ -49,12 +48,13 @@ internal const val CHAT_FAB_TEST_TAG = "chat_fab"
 
 /**
  * Stateless "할 일"(홈) screen (TEA-295, home IA overhaul #99). Renders purely from [state] and
- * hoists every user input through [onIntent]. Paper background, a header (dynamic title1 copy + the
+ * hoists every user input through [onIntent]. Paper background, a header (static "할 일" title1 + the
  * [+]/[≡] action buttons), a body that is one of loading / empty / the importance-bucketed section
- * list (지금/이어서/나중에 할 일 + 완료), the primary AI FAB, and — on demand — the manual-add sheet,
- * the options sheet and the edit sheet. Todo is offline-only (Room = SSOT), so there is no
- * sync-error body. Stays `internal` (vertical slice); the body branches and every screen-only
- * composable live in the sibling `presentation/component/` package (`internal`).
+ * list (지금/이어서/나중에 할 일 + 완료), the primary AI FAB, and — on demand — the manual-add sheet and
+ * the edit/detail sheet (a card tap opens it directly; 나중으로/삭제 live in its ⋯ menu, #116 C-1).
+ * Todo is offline-only (Room = SSOT), so there is no sync-error body. Stays `internal` (vertical
+ * slice); the body branches and every screen-only composable live in the sibling
+ * `presentation/component/` package (`internal`).
  */
 @Composable
 internal fun TodoScreen(
@@ -81,7 +81,6 @@ internal fun TodoScreen(
                 .statusBarsPadding(),
         ) {
             HomeHeader(
-                isEmpty = state.isEmpty,
                 isMenuOpen = state.isMenuOpen,
                 onIntent = onIntent,
             )
@@ -134,15 +133,8 @@ internal fun TodoScreen(
             onSubmit = { title, importance, minutes, memo ->
                 onIntent(TodoContract.Intent.SubmitNewTodo(title, importance, minutes, memo))
             },
-            onAddThenEdit = { title, importance, minutes, memo ->
-                onIntent(TodoContract.Intent.AddThenEdit(title, importance, minutes, memo))
-            },
             onDismiss = { onIntent(TodoContract.Intent.CloseAddSheet) },
         )
-    }
-
-    state.optionsTarget?.let { target ->
-        TodoOptionsSheet(target = target, onIntent = onIntent)
     }
 
     // Edit sheet (§4-B ③): rendered from the LIVE resolved target — Room re-emissions keep the
