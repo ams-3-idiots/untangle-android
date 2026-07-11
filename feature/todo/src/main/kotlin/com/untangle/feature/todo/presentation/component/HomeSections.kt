@@ -4,12 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleExpandVisibility
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -135,9 +136,9 @@ internal fun HamburgerMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = { onIntent(TodoContract.Intent.CloseMenu) },
-        modifier = Modifier
-            .clip(UntangleTheme.shapes.card)
-            .background(colors.background.basic),
+        shape = UntangleTheme.shapes.card,
+        containerColor = colors.background.basic,
+        tonalElevation = 0.dp,
     ) {
         DropdownMenuItem(
             text = { Text("보관함", style = typography.body1, color = colors.label.strong) },
@@ -193,23 +194,30 @@ private fun LazyListScope.importanceSection(
             onToggle = { onIntent(TodoContract.Intent.ToggleSection(section)) },
         )
     }
-    if (expanded) {
-        items(items = todos, key = { "${section.name}-${it.id}" }) { todo ->
-            TodoCard(
-                todo = todo,
-                onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
-                // #116 C-1: a tap on the active card body opens the edit/detail sheet directly
-                // (the options sheet is gone — 나중으로/삭제 live in that sheet's ⋯ menu). The inner
-                // check-circle / progress-row clickables consume their own taps first.
-                onCardClick = { onIntent(TodoContract.Intent.EditTodo(todo.id)) },
-                expanded = todo.id in state.expandedIds,
-                onToggleExpand = { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) },
-                onToggleSubtask = { subtask -> onIntent(TodoContract.Intent.ToggleSubtask(subtask)) },
-                modifier = Modifier
-                    .animateItem()
-                    .padding(bottom = UntangleTheme.dimens.space2)
-                    .testTag(TODO_ITEM_TEST_TAG),
-            )
+    // #116: the cards live inside a single body item wrapped in [UntangleExpandVisibility] so the
+    // whole group slides down/up together (vertical expand/shrink) instead of the per-card fade the
+    // old `items { animateItem() }` produced. Home-scale buckets (a handful per importance) make one
+    // grouped item a safe trade-off for the group-level expand animation.
+    item(key = "body-${section.name}") {
+        UntangleExpandVisibility(visible = expanded) {
+            Column {
+                todos.forEach { todo ->
+                    TodoCard(
+                        todo = todo,
+                        onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
+                        // #116 C-1: a tap on the active card body opens the edit/detail sheet directly
+                        // (the options sheet is gone — 나중으로/삭제 live in that sheet's ⋯ menu). The inner
+                        // check-circle / progress-row clickables consume their own taps first.
+                        onCardClick = { onIntent(TodoContract.Intent.EditTodo(todo.id)) },
+                        expanded = todo.id in state.expandedIds,
+                        onToggleExpand = { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) },
+                        onToggleSubtask = { subtask -> onIntent(TodoContract.Intent.ToggleSubtask(subtask)) },
+                        modifier = Modifier
+                            .padding(bottom = UntangleTheme.dimens.space2)
+                            .testTag(TODO_ITEM_TEST_TAG),
+                    )
+                }
+            }
         }
     }
 }
@@ -230,15 +238,17 @@ private fun LazyListScope.doneSection(
             modifier = Modifier.padding(top = UntangleTheme.dimens.space5),
         )
     }
-    if (expanded) {
-        items(items = state.done, key = { "done-${it.id}" }) { todo ->
-            TodoCard(
-                todo = todo,
-                onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
-                modifier = Modifier
-                    .animateItem()
-                    .padding(bottom = UntangleTheme.dimens.space2),
-            )
+    item(key = "body-${HomeSection.DONE.name}") {
+        UntangleExpandVisibility(visible = expanded) {
+            Column {
+                state.done.forEach { todo ->
+                    TodoCard(
+                        todo = todo,
+                        onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
+                        modifier = Modifier.padding(bottom = UntangleTheme.dimens.space2),
+                    )
+                }
+            }
         }
     }
 }

@@ -3,12 +3,14 @@ package com.untangle.feature.todo.presentation.component
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +38,7 @@ import com.untangle.feature.todo.domain.model.todo.Todo
 // onto a UntangleDimens slot (the card deliberately runs a tighter 24 check than the atom's 28).
 private val CardCheckSize = 24.dp // leading priority-tinted check-circle / restore icon
 private val MetaIconSize = 16.dp // checkboard / clock / chevron icon in the progress row
+private val DotSize = 4.dp // separator dot between the time label and the checkboard/count
 private val NextArrowSize = 12.dp // "다음 작업" ▸ arrow
 private val MetaGroupGap = 10.dp // gap between the progress row and the "다음 작업" pill
 
@@ -44,8 +47,8 @@ private val MetaGroupGap = 10.dp // gap between the progress row and the "다음
  *  - ACTIVE  — a **leading priority-tinted check-circle** (ring; the ⚑ badge is gone — importance
  *    now reads off the circle's colour: High=red / Medium=yellow / Low=green =
  *    `colors.priority(importance).strong`) + a content column: title (+ an optional memo line), a
- *    progress row (checkboard + "n분" + bar + "n/m" + a ▽ chevron) when the parent has subtasks — or
- *    a lean time row otherwise — and a filled "다음 작업 ▸ {next}" pill. Tapping the progress row
+ *    progress row ("n분" + · + checkboard + "n/m" + bar + a ▽ chevron) when the parent has subtasks —
+ *    or a lean time row otherwise — and a filled "다음 작업 ▸ {next}" pill. Tapping the progress row
  *    expands the inline subtask list (which replaces the pill); a body tap opens the edit/detail
  *    sheet (#116 C-1).
  *  - DONE    — filled priority-tinted check + muted/strikethrough title; unchecking restores it.
@@ -165,10 +168,11 @@ internal fun TodoCard(
 }
 
 /**
- * The progress row (홈 삽입 카드 196:23317): a checkboard icon + a "n분" time label + the progress
- * bar + "n/m" + a trailing ▽ disclosure chevron. The whole row is the inline-expand toggle when
- * [onToggleExpand] is non-null (a comfortably large target); the chevron only renders in that case
- * and mirrors the state, rotating 180° on [expanded] (§4-B ②).
+ * The progress row (홈 삽입 카드 196:23317): a "n분" time label + a · separator dot + a checkboard
+ * icon + "n/m" + the progress bar + a trailing ▽ disclosure chevron. Time leads (with the dot only
+ * drawn when there IS a time), then the checkboard/count, then the bar. The whole row is the
+ * inline-expand toggle when [onToggleExpand] is non-null (a comfortably large target); the chevron
+ * only renders in that case and mirrors the state, rotating 180° on [expanded] (§4-B ②).
  */
 @Composable
 private fun TodoProgressRow(
@@ -191,23 +195,27 @@ private fun TodoProgressRow(
             .fillMaxWidth()
             .optionalPressClickable(onToggleExpand),
     ) {
+        // Figma 홈 삽입 카드 196:23317: [시계 n분] · [체크보드][n/m] [bar] [▽]
+        estimatedMinutes?.let { minutes ->
+            TimeLabel(minutes = minutes)
+            Dot()
+        }
         Icon(
             imageVector = UntangleIcons.Checkboard,
             contentDescription = null,
             tint = colors.label.alternative,
             modifier = Modifier.size(MetaIconSize),
         )
-        estimatedMinutes?.let { minutes -> TimeLabel(minutes = minutes) }
+        Text(
+            text = "${progress.done}/${progress.total}",
+            style = typography.caption2,
+            color = colors.label.alternative,
+        )
         UntangleProgressBar(
             progress = progress.fraction,
             modifier = Modifier
                 .weight(1f)
                 .height(dimens.progressTrack),
-        )
-        Text(
-            text = "${progress.done}/${progress.total}",
-            style = typography.caption2,
-            color = colors.label.alternative,
         )
         if (onToggleExpand != null) {
             Icon(
@@ -220,6 +228,16 @@ private fun TodoProgressRow(
             )
         }
     }
+}
+
+/** A tiny separator dot (Figma 196:23317) between the time label and the checkboard/count. */
+@Composable
+private fun Dot() {
+    Box(
+        modifier = Modifier
+            .size(DotSize)
+            .background(UntangleTheme.colors.label.assistive, CircleShape),
+    )
 }
 
 /** A clock icon + "n분" label (Figma 201:10263), muted. Reused for the no-subtask lean row. */

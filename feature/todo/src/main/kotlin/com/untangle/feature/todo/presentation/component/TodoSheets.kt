@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.presentation.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
@@ -286,9 +284,12 @@ internal fun EditTodoSheet(
 
 /**
  * The edit sheet's header trailing slot (fed to [UntangleDetailSheet.headerMenu]): the ⋯ overflow
- * [UntangleIconButton] + its {나중으로, 보관함, 삭제} [DropdownMenu] (each with a 20dp leading icon,
- * #116 C-4). Screen-local — the shell owns the inline title; this re-surfaces the archive / navigate
- * / delete actions (정본 196:18938 우측 ⋯). 보관함 closes the sheet then navigates to the archive page.
+ * [UntangleIconButton] + its {할 일 쪼개기, 보관함, 삭제} [DropdownMenu] (each with a 20dp leading icon,
+ * #116 C-4 + follow-up). Screen-local — the shell owns the inline title; this surfaces the split /
+ * archive-page / delete actions (정본 196:18938 우측 ⋯). 할 일 쪼개기 opens the Chat 쪼개기 overlay
+ * ([TodoContract.Intent.SplitTodo]); 보관함 closes the sheet then navigates to the archive page (its
+ * leading icon is the archive box). The prior "나중으로" (archive-this-todo) row was replaced by
+ * 할 일 쪼개기 per 사용자 요청 — [TodoContract.Intent.ArchiveFromEdit] is no longer surfaced here.
  */
 @Composable
 private fun EditHeaderMenu(
@@ -310,24 +311,24 @@ private fun EditHeaderMenu(
         DropdownMenu(
             expanded = menuOpen,
             onDismissRequest = { menuOpen = false },
-            modifier = Modifier
-                .clip(UntangleTheme.shapes.card)
-                .background(colors.background.basic),
+            shape = UntangleTheme.shapes.card,
+            containerColor = colors.background.basic,
+            tonalElevation = 0.dp,
         ) {
             DropdownMenuItem(
-                text = { Text("나중으로", style = typography.body1, color = colors.label.strong) },
+                text = { Text("할 일 쪼개기", style = typography.body1, color = colors.label.strong) },
                 leadingIcon = {
-                    Icon(UntangleIcons.Box, contentDescription = null, tint = colors.label.neutral, modifier = Modifier.size(20.dp))
+                    Icon(UntangleIcons.Scissors, contentDescription = null, tint = colors.label.neutral, modifier = Modifier.size(20.dp))
                 },
                 onClick = {
                     menuOpen = false
-                    onIntent(TodoContract.Intent.ArchiveFromEdit)
+                    onIntent(TodoContract.Intent.SplitTodo)
                 },
             )
             DropdownMenuItem(
                 text = { Text("보관함", style = typography.body1, color = colors.label.strong) },
                 leadingIcon = {
-                    Icon(UntangleIcons.ArrowRight, contentDescription = null, tint = colors.label.neutral, modifier = Modifier.size(20.dp))
+                    Icon(UntangleIcons.Box, contentDescription = null, tint = colors.label.neutral, modifier = Modifier.size(20.dp))
                 },
                 onClick = {
                     menuOpen = false

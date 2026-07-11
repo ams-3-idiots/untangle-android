@@ -120,9 +120,9 @@ fun <T> AttributeDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier
-            .clip(UntangleTheme.shapes.card)
-            .background(colors.background.basic),
+        shape = UntangleTheme.shapes.card,
+        containerColor = colors.background.basic,
+        tonalElevation = 0.dp,
     ) {
         options.forEach { option ->
             DropdownMenuItem(
