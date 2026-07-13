@@ -32,7 +32,7 @@ feature/{name}/
     │   │   ├── dto/          internal: @Serializable DTO + DTO→Entity 매퍼
     │   │   ├── service/      internal: 피처 소유 Retrofit service (@GET…: Response<Dto>)
     │   │   └── datasource/   internal: RemoteDataSource — service 호출 + checkResponse 언랩만 담당하는 얇은 seam. data/repository/에 DTO 반환
-    │   ├── di/               internal: Hilt @Module — ServiceModule(@Provides 공유 Retrofit→피처 service) + RepositoryModule(@Binds repository 구현→domain 인터페이스). debug 소스셋의 MockFixture @Module도 여기. di/는 remote/·repository/의 형제(data/ 직계 자식) [TEA-258·TEA-246 계승]
+    │   ├── di/               internal: Hilt @Module — ServiceModule(@Provides 공유 Retrofit→피처 service) + RepositoryModule(@Binds repository 구현→domain 인터페이스). di/는 remote/·repository/의 형제(data/ 직계 자식) [TEA-258·TEA-246 계승]
     │   └── repository/       internal: Repository 구현체(offline-first; local DAO + remote RemoteDataSource 조합, Entity/DTO↔domain ACL, checkResponse 언랩 결과 소비 + runCatching 예외→도메인 에러 번역 단일 지점). @Module은 여기 두지 않음
     └── domain/               internal: data/·presentation/의 형제
         ├── model/            internal: 도메인 값 타입 + 피처 에러 타입 (Todo·Priority·SyncError·{Name}ErrorType 등)

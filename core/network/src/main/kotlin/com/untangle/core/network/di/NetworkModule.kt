@@ -11,7 +11,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.Call
-import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -27,9 +26,7 @@ import javax.inject.Singleton
  * [TokenProvider], the [com.untangle.core.network.checkResponse] unwrap helpers and
  * the `error/` package ([com.untangle.core.network.error.HttpResponseException],
  * [com.untangle.core.network.error.HttpResponseStatus],
- * [com.untangle.core.network.error.HttpErrorType] + error parser) and the
- * debug-only [com.untangle.core.network.mock.MockFixture] registration seam
- * (TEA-256 — a development aid, not a product contract). Everything else —
+ * [com.untangle.core.network.error.HttpErrorType] + error parser). Everything else —
  * the OkHttp stack, interceptors and [Json] — stays internal.
  *
  * There is **no CallAdapter** in this stack (TEA-250): features declare their
@@ -53,26 +50,12 @@ internal object NetworkModule {
 
     /**
      * Application interceptor order (outermost → innermost):
-     * Header → Auth → logging → [mockInterceptors].
-     *
-     * The mock seam (TEA-256) is installed **last = innermost** on purpose:
-     *  - after Header/Auth, so a mocked exchange carries the exact final request
-     *    a real server would receive (Accept/Authorization already applied);
-     *  - inside HttpLoggingInterceptor, so the logger wraps the mock and prints
-     *    mocked exchanges exactly like real ones — placed outside logging, a
-     *    matched request would short-circuit before reaching the logger and
-     *    nothing would be logged.
-     *
-     * [mockInterceptors] is the `@MockTransport` multibound set: contributed only
-     * by the debug source set (`MockInterceptor` serving feature-registered
-     * `MockFixture`s), **empty in release** via the `@Multibinds` default — this
-     * method stays free of build-type branching and mock class references.
+     * Header → Auth → logging.
      */
     @Provides
     @Singleton
     fun providesOkHttpCallFactory(
         tokenProvider: TokenProvider,
-        @MockTransport mockInterceptors: Set<@JvmSuppressWildcards Interceptor>,
     ): Call.Factory = OkHttpClient.Builder()
         // AI endpoints (classify/refine/split/prioritize) run through an upstream LLM and
         // routinely take several seconds to tens of seconds; the OkHttp 10s defaults would
@@ -94,8 +77,6 @@ internal object NetworkModule {
                 }
             },
         )
-        // Debug-only mock seam (empty set in release) — see KDoc above for order.
-        .apply { mockInterceptors.forEach(::addInterceptor) }
         .build()
 
     /**

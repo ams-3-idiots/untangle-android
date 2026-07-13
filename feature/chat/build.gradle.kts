@@ -21,10 +21,12 @@ dependencies {
     // so TodoEntity never leaks past it. [#84]
     implementation(projects.core.database)
 
-    // core:network (#91 report/feedback + #120 AI co-planning): chat's data/remote/ owns feature-owned
-    // Retrofit services (ReportService @POST reports; the AI dump/single-add/decompose/suggest
-    // endpoints) built from the shared Retrofit core:network injects, unwrapped via checkResponse.
-    // retrofit-core and kotlinx-serialization-json are declared directly (not transitive from core:network).
+    // core:network (#91 AI-response reporting + #120 AI co-planning): chat owns its data/remote/
+    // layer of feature-owned Retrofit services (ChatSessionService for the four AI flows,
+    // ReportService for reports) built from the shared Retrofit core:network injects and unwrapped
+    // via checkResponse. Both the AI *conversation* (ai-sessions/*, #120) and reporting now talk to
+    // the real backend. retrofit-core and kotlinx-serialization-json are declared directly (not
+    // transitive from core:network).
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)

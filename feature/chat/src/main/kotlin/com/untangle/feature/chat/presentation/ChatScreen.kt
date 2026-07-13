@@ -36,7 +36,9 @@ import com.untangle.feature.chat.presentation.component.ChatStepEditSheet
  * sits below. A 처음으로 reset ([ChatResetButton]) is a **fixed floating** button overlaid at the
  * top-left when a mode is active — it reserves no header row and never covers the transcript as a
  * sticky bar (#117 후속); there is no close (X) — the app-owned sheet is dismissed by swipe/scrim, and
- * no pinned "쪼갤 항목" card (the Split target is conveyed by the AI's question). Only 저장/담기 persists real todos, and the Figma 정본 keeps the conversation open
+ * no pinned "쪼갤 항목" card (the Split target is conveyed by the AI's question). The AI conversation
+ * is a **real backend** one (#120) — only the fixed framing copy is client-owned static text; 저장/담기
+ * persists real todos, and the Figma 정본 keeps the conversation open
  * after saving (in-conversation 저장했어요 + "더 필요한 일이 있으신가요?" + re-pick chips), so there is no
  * snackbar/dismiss on save. Stays `internal` (vertical slice).
  *
