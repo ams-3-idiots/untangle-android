@@ -26,7 +26,7 @@
 - 다른 피처 import 금지. 시트 개폐 결정(오버레이 라우팅)은 chat이 아니라 app 라우터.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` (#23로 `core:model` 제거 — 피처 고유 도메인 타입은 이 피처 `domain/` 소유; **진짜 공유 값 타입 `Importance`/`TaskStatus`(+시각 유틸 `utcNowIsoMillis`)는 core:common 소유** #110·#108, todo와 동일). **`core:database`는 `implementation(projects.core.database)`로 명시 선언**(담기 SSOT·Split 후보 실사용 — TaskDao 직접 소비, 계약 허용 셀 = todo 선례, #84). `core:network`(AI/원격)·`core:datastore`는 **실제 사용 시에만** 선언(현재 미사용 — `data/remote/` 연기).
+- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` (#23로 `core:model` 제거 — 피처 고유 도메인 타입은 이 피처 `domain/` 소유; **진짜 공유 값 타입 `Importance`/`TaskStatus`(+시각 유틸 `utcNowIsoMillis`)는 core:common 소유** #110·#108, todo와 동일). `core:analytics`의 **`CrashReporter` non-fatal seam**은 `ChatRepositoryImpl.callAi`의 **예상 못한 종단 실패**(오프라인 `IOException`·구조화 서버 에러 `HttpResponseException` 제외 = 역직렬화·null body·`missing sessionId` 등 residual)만 `recordException`으로 보고 — fatal(uncaught)은 app 빌드 배선(Crashlytics 플러그인)이 자동 캡처(#86, todo offline-only 전환으로 원 배선처가 사라져 chat 원격 경로로 재배치). **`core:database`는 `implementation(projects.core.database)`로 명시 선언**(담기 SSOT·Split 후보 실사용 — TaskDao 직접 소비, 계약 허용 셀 = todo 선례, #84). `core:network`(AI/원격)·`core:datastore`는 **실제 사용 시에만** 선언(현재 미사용 — `data/remote/` 연기).
 - 금지: 다른 `feature:*`, `app` 의존(계약 §1.1/§1.4). Entity/DTO를 presentation/domain으로 누설 금지(ACL은 `data/repository/`에서 종료). (겹치는 원격 코드 커지면 공유 core:data 재도입 검토 — 지금은 YAGNI.)
 
 ## 관례
