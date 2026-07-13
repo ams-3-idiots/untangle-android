@@ -18,7 +18,7 @@ import com.untangle.feature.chat.domain.model.SuggestResult
  *
  * Interface in `domain/repository/`, implementation in `data/repository/`. The implementation owns
  * both boundaries: the Entity↔domain ACL (+ UUID id / timestamp / `sort_order`, #95) for 담기, and the
- * DTO↔domain ACL + Idempotency-Key + single `runCatching` exception→[com.untangle.feature.chat.domain.model.ChatError]
+ * DTO↔domain ACL + Idempotency-Key + single `runCatching` exception→[com.untangle.core.network.error.HttpResponseStatus]
  * translation for the AI calls — so no persistence or transport type leaks past `data/`. `internal`.
  */
 internal interface ChatRepository {

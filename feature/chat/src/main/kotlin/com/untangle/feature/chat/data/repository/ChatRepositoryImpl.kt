@@ -5,7 +5,7 @@ import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
-import com.untangle.core.network.error.matchErrorTypeOrNull
+import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.DecomposeMessageRequest
@@ -21,8 +21,6 @@ import com.untangle.feature.chat.data.remote.dto.toSingleAddResult
 import com.untangle.feature.chat.data.remote.dto.toSuggestResult
 import com.untangle.feature.chat.data.remote.dto.toTodayTaskDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
-import com.untangle.feature.chat.domain.model.ChatError
-import com.untangle.feature.chat.domain.model.ChatErrorType
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
@@ -52,7 +50,7 @@ import javax.inject.Inject
  * #120) go through the injected [ChatRemoteDataSource] (feature-owned Retrofit service unwrapped via
  * `checkResponse`). This class is their single translation point too: it owns the DTO↔domain ACL
  * (delegated to `ChatDtoMappers.kt`), the per-request `Idempotency-Key`, the bounded retry on transient
- * failures (503 / socket timeout, same key), and the one `runCatching`→[ChatError] fold — so no
+ * failures (503 / socket timeout, same key), and the one `runCatching`→[HttpResponseStatus] classification — so no
  * transport type (`HttpResponseException` / DTO) leaks past `data/repository/`.
  */
 internal class ChatRepositoryImpl @Inject constructor(
@@ -151,8 +149,8 @@ internal class ChatRepositoryImpl @Inject constructor(
     /**
      * The single AI-call wrapper: allocates one `Idempotency-Key` (reused across retries so a retried
      * request is deduplicated server-side), runs [block], and on a **retriable** failure (503 / socket
-     * timeout) retries up to [MAX_RETRIES] with linear backoff. Any terminal failure is translated to a
-     * domain [ChatError] here (the only `runCatching`/error-translation point — api-dto-code-gen §7).
+     * timeout) retries up to [MAX_RETRIES] with linear backoff. Any terminal failure is classified by
+     * its HTTP status here (the only `runCatching`/error-translation point) — no per-feature error enum.
      */
     private suspend fun <T> callAi(block: suspend (String) -> T): ChatOutcome<T> {
         val key = UUID.randomUUID().toString()
@@ -166,7 +164,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                 delay(RETRY_DELAY_MILLIS * attempt)
                 continue
             }
-            return ChatOutcome.Failure(e.toChatAiError())
+            return ChatOutcome.Failure(e.toFailureStatus())
         }
     }
 
@@ -176,23 +174,13 @@ internal class ChatRepositoryImpl @Inject constructor(
         else -> false
     }
 
-    /** Transport exception → domain [ChatError]. The single classification point (§7). */
-    private fun Throwable.toChatAiError(): ChatError = when (this) {
-        is HttpResponseException -> when (matchErrorTypeOrNull<ChatErrorType>()) {
-            ChatErrorType.QUOTA -> ChatError.QUOTA
-            ChatErrorType.UPSTREAM -> ChatError.UPSTREAM
-            ChatErrorType.VALIDATION -> ChatError.VALIDATION
-            ChatErrorType.SESSION -> ChatError.SESSION_EXPIRED
-            null -> when (rawCode) {
-                429 -> ChatError.QUOTA
-                503 -> ChatError.UPSTREAM
-                422 -> ChatError.VALIDATION
-                404 -> ChatError.SESSION_EXPIRED
-                else -> ChatError.UNKNOWN
-            }
-        }
-        is java.io.IOException -> ChatError.OFFLINE
-        else -> ChatError.UNKNOWN
+    /**
+     * Transport exception → the coarse [HttpResponseStatus] (`null` = offline / transport failure, no
+     * HTTP response). The single classification point — the ViewModel maps the status to a message.
+     */
+    private fun Throwable.toFailureStatus(): HttpResponseStatus? = when (this) {
+        is HttpResponseException -> status
+        else -> null // IOException (offline) / deserialization / other — no HTTP status
     }
 
     /** Local wall-clock ISO-8601 with offset (the `clientNow` the dump/single-add endpoints expect). */

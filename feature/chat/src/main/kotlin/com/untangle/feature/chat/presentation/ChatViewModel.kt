@@ -5,9 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.Importance
+import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.Task
-import com.untangle.feature.chat.domain.model.ChatError
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.ReportType
@@ -504,7 +504,7 @@ internal class ChatViewModel @Inject constructor(
                     )
                 }
             }
-            is ChatOutcome.Failure -> failAi(ChatMode.BrainDump, outcome.error)
+            is ChatOutcome.Failure -> failAi(ChatMode.BrainDump, outcome.status)
         }
     }
 
@@ -521,7 +521,7 @@ internal class ChatViewModel @Inject constructor(
                     )
                 }
             }
-            is ChatOutcome.Failure -> failAi(ChatMode.QuickAdd, outcome.error)
+            is ChatOutcome.Failure -> failAi(ChatMode.QuickAdd, outcome.status)
         }
     }
 
@@ -541,7 +541,7 @@ internal class ChatViewModel @Inject constructor(
                     )
                 }
             }
-            is ChatOutcome.Failure -> failAi(ChatMode.WhatNow, outcome.error)
+            is ChatOutcome.Failure -> failAi(ChatMode.WhatNow, outcome.status)
         }
     }
 
@@ -561,7 +561,7 @@ internal class ChatViewModel @Inject constructor(
                     )
                 }
             }
-            is ChatOutcome.Failure -> failAi(ChatMode.Split, outcome.error)
+            is ChatOutcome.Failure -> failAi(ChatMode.Split, outcome.status)
         }
     }
 
@@ -575,10 +575,10 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /** Drop the indicator and show the error snackbar — guarded like [reveal]. */
-    private fun failAi(mode: ChatMode, error: ChatError) {
+    private fun failAi(mode: ChatMode, status: HttpResponseStatus?) {
         if (currentState.mode != mode || !currentState.thinking) return
         dispatch(ChatContract.Event.AiFailed)
-        setSideEffect(ChatContract.SideEffect.ShowMessage(error.toUserMessage()))
+        setSideEffect(ChatContract.SideEffect.ShowMessage(status.toUserMessage()))
     }
 
     /** Map the AI drafts to presentation cards with stable per-turn ids (`"<prefix><index>"`). */
@@ -594,14 +594,15 @@ internal class ChatViewModel @Inject constructor(
             )
         }
 
-    /** Domain error → user-facing snackbar copy (#120). */
-    private fun ChatError.toUserMessage(): String = when (this) {
-        ChatError.QUOTA -> "지금은 AI 사용량이 많아요. 잠시 후 다시 시도해주세요"
-        ChatError.UPSTREAM -> "AI가 잠시 붐비고 있어요. 잠시 후 다시 시도해주세요"
-        ChatError.VALIDATION -> "요청을 처리하지 못했어요. 내용을 확인해주세요"
-        ChatError.SESSION_EXPIRED -> "대화 세션이 만료됐어요. 다시 시도해주세요"
-        ChatError.OFFLINE -> "네트워크에 연결되어 있지 않아요. 연결을 확인해주세요"
-        ChatError.UNKNOWN -> "문제가 발생했어요. 잠시 후 다시 시도해주세요"
+    /** HTTP status (`null` = offline / transport failure) → user-facing snackbar copy (#120). */
+    private fun HttpResponseStatus?.toUserMessage(): String = when {
+        this == null -> "네트워크에 연결되어 있지 않아요. 연결을 확인해주세요"
+        code == 429 -> "지금은 AI 사용량이 많아요. 잠시 후 다시 시도해주세요"
+        code in 500..599 -> "AI가 잠시 붐비고 있어요. 잠시 후 다시 시도해주세요"
+        code == 422 || code == 400 -> "요청을 처리하지 못했어요. 내용을 확인해주세요"
+        code == 404 -> "대화 세션이 만료됐어요. 다시 시도해주세요"
+        code == 401 || code == 403 -> "인증이 필요해요. 다시 시도해주세요"
+        else -> "문제가 발생했어요. 잠시 후 다시 시도해주세요"
     }
 
     private fun Set<String>.toggle(id: String): Set<String> =
