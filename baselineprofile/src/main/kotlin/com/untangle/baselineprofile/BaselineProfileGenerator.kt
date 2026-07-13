@@ -51,12 +51,12 @@ class BaselineProfileGenerator {
     ) {
         pressHome()
         // 1) Cold start → wait until the Today list is composed (first frame alone is not
-        //    enough: the list appears after the Room seed flow emits).
+        //    enough: wait until the Today list container is laid out).
         startActivityAndWait()
         device.wait(Until.hasObject(By.res(TODAY_LIST_TAG)), FIND_TIMEOUT_MS)
 
         // 2) Fling the Today list to capture scroll-path compilation (LazyColumn item
-        //    composition, prefetch, card drawing). The seed data set is small, so the list
+        //    composition, prefetch, card drawing). The list may be empty or short, so it
         //    may not be scrollable at all — By.scrollable(true) is matched null-safely and
         //    a no-op fling iteration is simply skipped (AndroidArchi pattern).
         repeat(FLING_COUNT) {

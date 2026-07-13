@@ -8,8 +8,9 @@ android {
 }
 
 dependencies {
-    // Firebase Analytics — encapsulated as `implementation` (not api) so it stays an internal
-    // detail of core:analytics and never leaks transitively to feature modules.
+    // Firebase Analytics + Crashlytics — both encapsulated as `implementation` (not api) so they
+    // stay internal details of core:analytics and never leak transitively to feature modules.
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)
+    implementation(libs.firebase.crashlytics)
 }

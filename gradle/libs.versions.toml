@@ -26,13 +26,17 @@ kotlinxCoroutines = "1.11.0"
 datastore = "1.1.7"
 # JankStats (frame/jank performance monitoring) — NIA baseline coordinate.
 metricsPerformance = "1.0.0-beta01"
-# Firebase — Analytics ONLY (Auth/Firestore/Sign-in intentionally excluded).
+# Firebase — Analytics + Crashlytics (Auth/Firestore/Sign-in intentionally excluded).
 # googleServices 4.5.0 = latest stable google-services gradle plugin (Google Maven, 2026-06-16),
 # published in the AGP 9.x era → compatible with AGP 9.1.1.
 # firebaseBom 34.15.0 = latest stable Firebase Android BoM (Google Maven, 2026-06-16); it pins
-# the firebase-analytics version so the artifact below omits an explicit version.
+# the firebase-analytics + firebase-crashlytics versions so the artifacts below omit explicit versions.
 googleServices = "4.5.0"
 firebaseBom = "34.15.0"
+# firebaseCrashlyticsPlugin 3.0.6 = NIA baseline for the com.google.firebase.crashlytics Gradle plugin
+# (Google Maven); it uploads the mapping file / build-id at app-assembly time. AGP 9.1.1 compat
+# verified here via configuration evaluation + QA assemble.
+firebaseCrashlyticsPlugin = "3.0.6"
 # Baseline Profile / Macrobenchmark (:baselineprofile com.android.test module) [TEA-252].
 # benchmark pins BOTH the androidx.baselineprofile gradle plugin and benchmark-macro-junit4.
 # 1.4.1 (latest stable) is NOT AGP 9-compatible — its app-target plugin fails with
@@ -118,10 +122,11 @@ androidx-datastore-preferences = { group = "androidx.datastore", name = "datasto
 # JankStats — frame-drop / jank performance metrics (declared api in core:ui).
 androidx-metrics-performance = { group = "androidx.metrics", name = "metrics-performance", version.ref = "metricsPerformance" }
 
-# Firebase — Analytics only. Encapsulated as `implementation` inside core:analytics (not api),
-# so firebase never leaks transitively to features. Version managed by firebase-bom.
+# Firebase — Analytics + Crashlytics. Encapsulated as `implementation` inside core:analytics (not
+# api), so firebase never leaks transitively to features. Versions managed by firebase-bom.
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
+firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 
 # Baseline Profile / Macrobenchmark [TEA-252] — consumed by :baselineprofile (test/uiautomator/
 # macro-junit4/runner) and :app (profileinstaller, required so the OS installs the generated profile).
@@ -159,6 +164,7 @@ ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 room = { id = "androidx.room", version.ref = "room" }
 google-services = { id = "com.google.gms.google-services", version.ref = "googleServices" }
+firebase-crashlytics = { id = "com.google.firebase.crashlytics", version.ref = "firebaseCrashlyticsPlugin" }
 # Baseline Profile / Macrobenchmark [TEA-252]
 android-test = { id = "com.android.test", version.ref = "agp" }
 androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
