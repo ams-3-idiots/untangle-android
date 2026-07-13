@@ -1,5 +1,6 @@
 package com.untangle.feature.chat.data.repository
 
+import com.untangle.core.analytics.CrashReporter
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
@@ -29,6 +30,7 @@ import com.untangle.feature.chat.domain.model.SuggestResult
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 
@@ -56,6 +58,7 @@ import javax.inject.Inject
 internal class ChatRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
     private val remote: ChatRemoteDataSource,
+    private val crashReporter: CrashReporter,
 ) : ChatRepository {
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
@@ -164,6 +167,15 @@ internal class ChatRepositoryImpl @Inject constructor(
                 attempt++
                 delay(RETRY_DELAY_MILLIS * attempt)
                 continue
+            }
+            // Non-fatal report: only genuinely unexpected terminal failures. Routine offline
+            // (IOException — includes the socket timeout retried above) and structured server
+            // errors (HttpResponseException, already classified by toFailureStatus below) are
+            // expected — reporting them would flood Crashlytics with noise. The residual bucket
+            // (deserialization, null body, the missing-sessionId error, programming errors) is
+            // what we want remote visibility on.
+            if (e !is IOException && e !is HttpResponseException) {
+                crashReporter.recordException(e)
             }
             return ChatOutcome.Failure(e.toFailureStatus())
         }
