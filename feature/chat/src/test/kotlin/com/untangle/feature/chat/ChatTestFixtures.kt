@@ -1,0 +1,87 @@
+package com.untangle.feature.chat
+
+import com.untangle.core.common.model.Importance
+import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.network.error.HttpResponseException
+import com.untangle.core.network.error.HttpResponseStatus
+import com.untangle.feature.chat.domain.model.CommittedTask
+import com.untangle.feature.chat.presentation.CardDraft
+import com.untangle.feature.chat.presentation.SuggestionCard
+
+/*
+ * Shared fixture builders for the feature:chat unit tests. Every constructor here is pinned to the
+ * REAL production definitions (read from source, never guessed) so a schema/param drift breaks
+ * compilation instead of silently passing. Feature-local `internal` symbols are reachable because the
+ * test source set lives in the same Gradle module.
+ */
+
+/** A confirmation [SuggestionCard] with sensible defaults; override only what a test asserts on. */
+internal fun card(
+    id: String,
+    title: String = "제목-$id",
+    memo: String? = null,
+    importance: Importance = Importance.MEDIUM,
+    estimateMinutes: Int? = null,
+    order: Int? = null,
+): SuggestionCard = SuggestionCard(
+    id = id,
+    title = title,
+    memo = memo,
+    importance = importance,
+    estimateMinutes = estimateMinutes,
+    order = order,
+)
+
+/** A per-card edit [CardDraft]. */
+internal fun draft(
+    title: String,
+    memo: String = "",
+    importance: Importance = Importance.MEDIUM,
+    minutes: Int? = null,
+): CardDraft = CardDraft(title = title, memo = memo, importance = importance, minutes = minutes)
+
+/** A [CommittedTask] (담기 domain input). */
+internal fun committed(
+    title: String,
+    memo: String? = null,
+    importance: Importance = Importance.MEDIUM,
+    estimatedMinutes: Int? = null,
+): CommittedTask = CommittedTask(
+    title = title,
+    memo = memo,
+    importance = importance,
+    estimatedMinutes = estimatedMinutes,
+)
+
+/** A live [TaskEntity] row (only the 5 non-default columns are required). */
+internal fun taskEntity(
+    id: String,
+    title: String = "task-$id",
+    memo: String? = null,
+    importance: Int? = null,
+    estimatedMinutes: Int? = null,
+    sortOrder: Long = 1024L,
+    createdAt: String = "2026-07-13T00:00:00.000Z",
+    updatedAt: String = "2026-07-13T00:00:00.000Z",
+): TaskEntity = TaskEntity(
+    id = id,
+    title = title,
+    memo = memo,
+    importance = importance,
+    estimatedMinutes = estimatedMinutes,
+    sortOrder = sortOrder,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+)
+
+/** An [HttpResponseException] carrying [status] (rawCode defaults to the status code). */
+internal fun httpError(
+    status: HttpResponseStatus,
+    rawCode: Int = status.code,
+): HttpResponseException = HttpResponseException(
+    status = status,
+    rawCode = rawCode,
+    errorRequestUrl = "https://api.example/api/v1/x",
+    msg = "boom",
+    cause = null,
+)
