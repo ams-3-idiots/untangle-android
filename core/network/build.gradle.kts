@@ -56,4 +56,10 @@ dependencies {
     implementation(libs.okhttp.core)
     implementation(libs.okhttp.logging.interceptor)
     implementation(libs.kotlinx.serialization.json)
+
+    // Unit test harness [test/unit-test-harness]. Test sources are added separately.
+    // retrofit-core is already an `implementation` dep above, so it is visible here without
+    // re-declaring (used to build feature-style services against a MockWebServer in tests).
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
 }
