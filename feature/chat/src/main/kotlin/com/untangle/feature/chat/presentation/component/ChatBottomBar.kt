@@ -50,9 +50,8 @@ internal fun ChatInputStrip(
 /** Mode/phase-aware input placeholder (Figma 정본 per-flow copy). */
 private fun placeholderFor(state: ChatContract.State): String = when {
     state.committed -> "무엇이든 편하게 적어보세요…"
-    state.mode == ChatMode.Split && state.splitTarget != null && !state.questionResolved ->
-        "언제까지 끝내야 하나요?"
     state.mode == ChatMode.Split && state.splitTarget == null -> "쪼개고 싶은 일을 입력해주세요"
+    state.mode == ChatMode.Split -> "답변을 입력하거나 위에서 선택해주세요"
     state.mode == ChatMode.QuickAdd -> "해야 할 일이 무엇인가요?"
     state.mode == ChatMode.BrainDump -> "해야 할 일이 무엇인가요?"
     state.mode == ChatMode.WhatNow -> "지금 상황을 편하게 말해주세요…"

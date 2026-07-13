@@ -12,13 +12,15 @@ internal interface ReportRepository {
 
     /**
      * Fire-and-forget submit of a settings feedback report. The settings path always sends a
-     * `null` sessionId / conversationText (those fields exist for the chat report path); only the
-     * category and free-text detail are meaningful here.
+     * `null` sessionId / sessionText (those fields exist for the chat report path); only the
+     * category and body content are meaningful here.
      *
      * @param reportType the picked feedback category.
-     * @param reportText optional free-text detail (already trimmed; `null` when blank).
-     * @return `true` on a 2xx submit, `false` on any failure (HTTP / offline / other) — the caller
-     *   surfaces a success/failure snackbar and does not distinguish the failure family.
+     * @param content the required non-blank report body — the server rejects empty content, so the
+     *   caller passes the user's free-text detail, or the category label as a fallback when the
+     *   detail is blank.
+     * @return `true` on a 2xx/204 submit, `false` on any failure (HTTP / offline / other) — the
+     *   caller surfaces a success/failure snackbar and does not distinguish the failure family.
      */
-    suspend fun submitFeedback(reportType: ReportType, reportText: String?): Boolean
+    suspend fun submitFeedback(reportType: ReportType, content: String): Boolean
 }

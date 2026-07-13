@@ -1,11 +1,9 @@
 package com.untangle.core.network.di
 
 import com.untangle.core.network.BuildConfig
-import com.untangle.core.network.NoOpTokenProvider
 import com.untangle.core.network.TokenProvider
 import com.untangle.core.network.interceptor.AuthInterceptor
 import com.untangle.core.network.interceptor.HeaderInterceptor
-import dagger.Binds
 import dagger.Lazy
 import dagger.Module
 import dagger.Provides
@@ -19,15 +17,8 @@ import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
-
-/**
- * Placeholder base URL for the shared [Retrofit].
- *
- * TODO: Replace with `BuildConfig.BACKEND_URL` (sourced from `local.properties`)
- *  once the backend contract is finalized.
- */
-private const val UNTANGLE_BASE_URL = "https://example.com/"
 
 /**
  * Provides the transport **elements** shared across features.
@@ -83,6 +74,14 @@ internal object NetworkModule {
         tokenProvider: TokenProvider,
         @MockTransport mockInterceptors: Set<@JvmSuppressWildcards Interceptor>,
     ): Call.Factory = OkHttpClient.Builder()
+        // AI endpoints (classify/refine/split/prioritize) run through an upstream LLM and
+        // routinely take several seconds to tens of seconds; the OkHttp 10s defaults would
+        // spuriously time out. Generous read/call ceilings keep long AI calls alive while
+        // still bounding a truly stuck request.
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
         // Common headers for every backend request.
         .addInterceptor(HeaderInterceptor())
         // Attaches `Authorization: Bearer <token>` when TokenProvider yields one.
@@ -112,23 +111,13 @@ internal object NetworkModule {
         networkJson: Json,
         okhttpCallFactory: Lazy<Call.Factory>,
     ): Retrofit = Retrofit.Builder()
-        .baseUrl(UNTANGLE_BASE_URL)
+        // BASE_URL ends in `/api/v1/` (sourced from local.properties, see build.gradle.kts),
+        // so feature services use relative paths WITHOUT a leading slash — e.g.
+        // `@POST("reports")` resolves to `<base>/api/v1/reports`.
+        .baseUrl(BuildConfig.BASE_URL)
         .callFactory { okhttpCallFactory.get().newCall(it) }
         .addConverterFactory(
             networkJson.asConverterFactory("application/json".toMediaType()),
         )
         .build()
-}
-
-/**
- * Binds the default no-op [TokenProvider] so the Hilt graph is satisfiable today.
- * Override this binding when a real auth source exists.
- */
-@Module
-@InstallIn(SingletonComponent::class)
-internal abstract class TokenProviderModule {
-
-    @Binds
-    @Singleton
-    abstract fun bindsTokenProvider(impl: NoOpTokenProvider): TokenProvider
 }

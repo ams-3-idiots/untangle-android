@@ -23,16 +23,16 @@ internal class ReportRepositoryImpl @Inject constructor(
 ) : ReportRepository {
 
     override suspend fun submit(
-        sessionId: String,
-        conversationText: String,
+        sessionId: String?,
+        sessionText: String?,
         reportType: ReportType,
-        reportText: String?,
+        content: String,
     ): Boolean {
         val request = ReportRequest(
             sessionId = sessionId,
-            conversationText = conversationText,
+            sessionText = sessionText?.take(20000),
             reportType = reportType.toWire(),
-            reportText = reportText,
+            content = content.take(2000),
         )
         return runCatching { remote.submitReport(request) }.fold(
             onSuccess = { true },
@@ -52,9 +52,8 @@ internal class ReportRepositoryImpl @Inject constructor(
 
 /** Domain→wire: the stable API string for the report reason (explicit `when`, never `.name`). */
 private fun ReportType.toWire(): String = when (this) {
-    ReportType.HARMFUL_CONTENT -> "harmful_content"
-    ReportType.INACCURATE -> "inaccurate"
-    ReportType.INCOMPLETE -> "incomplete"
-    ReportType.UI_BUG -> "ui_bug"
-    ReportType.OTHER -> "other"
+    ReportType.INACCURATE -> "INACCURATE"
+    ReportType.INCOMPLETE_RESPONSE -> "INCOMPLETE_RESPONSE"
+    ReportType.CONTENT_REPORT -> "CONTENT_REPORT"
+    ReportType.OTHER -> "OTHER"
 }

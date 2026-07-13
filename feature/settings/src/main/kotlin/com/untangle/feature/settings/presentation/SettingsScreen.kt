@@ -35,12 +35,11 @@ import com.untangle.core.ui.component.UntangleReportSheet
  * [com.untangle.feature.settings.domain.model.ReportType] declaration order — the sheet emits the
  * picked option's index and the ViewModel resolves it back via `ReportType.entries[index]`.
  */
-private val FEEDBACK_TYPE_OPTIONS = listOf(
-    "유해하거나 불쾌한 콘텐츠",
-    "사실과 다른 정보",
-    "불완전한 응답",
-    "UI 버그",
-    "기타",
+internal val FEEDBACK_TYPE_OPTIONS = listOf(
+    "부정확",          // INACCURATE
+    "불완전한 응답",    // INCOMPLETE_RESPONSE
+    "콘텐츠 신고",      // CONTENT_REPORT
+    "기타",            // OTHER
 )
 
 private const val REPORT_NOTICE =

@@ -178,16 +178,16 @@ internal fun ChatScreen(
 }
 
 /**
- * Report-reason labels for the report modal (#91), **index-aligned** with the declaration order of
+ * Report-reason labels for the report modal (#91), re-aligned to the real 4-way server taxonomy
+ * (#120), **index-aligned** with the declaration order of
  * [com.untangle.feature.chat.domain.model.ReportType]
- * (`HARMFUL_CONTENT, INACCURATE, INCOMPLETE, UI_BUG, OTHER`): the picked index round-trips through
+ * (`INACCURATE, INCOMPLETE_RESPONSE, CONTENT_REPORT, OTHER`): the picked index round-trips through
  * `ReportType.entries[typeIndex]` in [ChatViewModel]. Keep the two in lock-step.
  */
 internal val REPORT_TYPE_OPTIONS: List<String> = listOf(
-    "유해하거나 불쾌한 콘텐츠", // HARMFUL_CONTENT
-    "사실과 다른 정보", // INACCURATE
-    "불완전한 응답", // INCOMPLETE
-    "UI 버그", // UI_BUG
+    "부정확", // INACCURATE
+    "불완전한 응답", // INCOMPLETE_RESPONSE
+    "콘텐츠 신고", // CONTENT_REPORT
     "기타", // OTHER
 )
 

@@ -10,9 +10,9 @@ import java.io.IOException
 import javax.inject.Inject
 
 /**
- * [ReportRepository] implementation (#91). Builds the [ReportRequest] (settings path fixes
- * `sessionId` / `conversationText` to `null`), hands it to the remote seam, and translates the
- * outcome to a success/failure boolean.
+ * [ReportRepository] implementation (#91, re-synced to the real backend #120). Builds the
+ * [ReportRequest] (settings path fixes `sessionId` / `sessionText` to `null`), hands it to the
+ * remote seam, and translates the outcome to a success/failure boolean.
  *
  * `runCatching` is the **single** transport-error translation point (contract §4-B, TEA-250):
  * the three failure families — `HttpResponseException` (non-2xx), `IOException` (offline), and
@@ -23,14 +23,14 @@ internal class ReportRepositoryImpl @Inject constructor(
     private val remote: ReportRemoteDataSource,
 ) : ReportRepository {
 
-    override suspend fun submitFeedback(reportType: ReportType, reportText: String?): Boolean =
+    override suspend fun submitFeedback(reportType: ReportType, content: String): Boolean =
         runCatching {
             remote.submitReport(
                 ReportRequest(
                     sessionId = null,
-                    conversationText = null,
+                    sessionText = null,
                     reportType = reportType.toWire(),
-                    reportText = reportText,
+                    content = content.take(MAX_CONTENT_LENGTH),
                 ),
             )
         }.fold(
@@ -50,17 +50,17 @@ internal class ReportRepositoryImpl @Inject constructor(
 
     private companion object {
         const val TAG = "UntangleReport"
+        const val MAX_CONTENT_LENGTH = 2000
     }
 }
 
 /**
- * Domain→wire ACL for the report category. `POST /reports` is shared with the chat report path,
- * so the wire codes must stay aligned with feature:chat's `ReportType.toWire()` (#91 QA LOW-1).
+ * Domain→wire ACL for the report category. `POST report` is shared with the chat report path, so
+ * the wire codes must stay aligned with feature:chat's `ReportType.toWire()` (4-way contract #120).
  */
 private fun ReportType.toWire(): String = when (this) {
-    ReportType.HARMFUL_CONTENT -> "harmful_content"
-    ReportType.INACCURATE -> "inaccurate"
-    ReportType.INCOMPLETE -> "incomplete"
-    ReportType.UI_BUG -> "ui_bug"
-    ReportType.OTHER -> "other"
+    ReportType.INACCURATE -> "INACCURATE"
+    ReportType.INCOMPLETE_RESPONSE -> "INCOMPLETE_RESPONSE"
+    ReportType.CONTENT_REPORT -> "CONTENT_REPORT"
+    ReportType.OTHER -> "OTHER"
 }

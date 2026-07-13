@@ -1,5 +1,6 @@
 package com.untangle.feature.chat.presentation
 
+import com.untangle.core.common.model.Importance
 import kotlinx.serialization.Serializable
 
 /**
@@ -65,6 +66,14 @@ internal sealed interface ChatMessage {
     data object ModeChips : ChatMessage
 
     /**
+     * Split **question-turn** reply chips [#120] — the AI asked a clarifying question, so this marker
+     * renders [ChatContract.State.splitOptions] as tappable chips (a picked chip continues the
+     * decompose). Only on a question turn (items==null); never frozen into history.
+     */
+    @Serializable
+    data object SplitOptions : ChatMessage
+
+    /**
      * 👍/👎 feedback marker (#4) — appended once **directly under a mode's result card** (keyed to
      * that result's AI [id], e.g. `"bd_result"`), so feedback shows on the substantive AI answer only,
      * not on intros / prompts / saved / "더 필요한 일" turns (#117). Never frozen into history (only the
@@ -75,13 +84,17 @@ internal sealed interface ChatMessage {
 }
 
 /**
- * One AI-suggested task card in the confirmation card (§0.5 — AI fills **title + estimated
- * minutes only**, no date/time attributes). For [ChatMode.Split] the [order] carries the
- * 1-based step number (배열 순서 = 실행 순서). Feature-local, `internal`.
+ * One AI-suggested task card in the confirmation card [#120]. The AI service fills [title], [memo],
+ * [importance] and [estimateMinutes] (mapped from the server `TaskDraft` — date/time attributes are
+ * not surfaced yet, #95). For [ChatMode.Split] the [order] carries the 1-based step number (배열 순서 =
+ * 실행 순서). The [id] is a stable per-turn key (`"<mode><index>"`) so the [ChatMessage.Feedback] set +
+ * per-card drafts key off it. Feature-local, `internal`.
  */
 internal data class SuggestionCard(
     val id: String,
     val title: String,
+    val memo: String?,
+    val importance: Importance,
     val estimateMinutes: Int?,
     val order: Int? = null,
 )
@@ -99,9 +112,13 @@ internal data class CardDraft(
     val minutes: Int?,
 )
 
-/** The single "지금 할 일" recommendation for the WhatNow flow (§7 — pick + reason + first step). */
+/**
+ * The single "지금 할 일" recommendation for the WhatNow flow [#120] (§7 — pick + reason + first step).
+ * [taskTitle] is null when the server declined to pick a "now" task (the card then shows the reason
+ * only). Mapped from the suggest call's `nowTask`.
+ */
 internal data class WhatNowRecommendation(
-    val taskTitle: String,
+    val taskTitle: String?,
     val reason: String,
     val firstStep: String?,
 )
@@ -126,6 +143,19 @@ internal const val GREETING_ID = "greeting"
 internal const val GREETING_TEXT =
     "안녕하세요! AI 어시스턴트 탱글이에요. 어떤 도움이 필요하신가요?"
 
+/*
+ * Fixed prompt copy [#120] — the scripted, non-AI bubbles: the mode intros, the Split write prompt,
+ * the post-save "더 필요한 일" prompt, and the 저장 echo. Only the *result* bubbles ([ChatContract.State
+ * .assistantText]) and result cards come from the AI; these framing prompts stay client-owned (per
+ * #117 they carry no 👍/👎 — they are not AI answers).
+ */
+internal const val BD_INTRO = "머릿속에 떠오르는 것들을 그대로 말해주세요. 실행하기 쉬운 할 일로 정리해드릴게요."
+internal const val AD_INTRO = "해야 할 일을 한 문장으로 입력하면 제목과 예상 시간을 자동으로 정리해드릴게요 :)"
+internal const val CV_INTRO = "지금 상황을 편하게 말해주세요. 새로 생긴 일이나 막히는 상황도 좋아요."
+internal const val SP_WRITE_PROMPT = "쪼개고 싶은 일을 작성해주세요"
+internal const val MORE_PROMPT = "더 필요한 일이 있으신가요?"
+internal const val SAVE_LABEL = "저장하기"
+
 /** The transcript's leading turn: the greeting bubble + the four mode chips (the idle picker, #9). */
 internal fun greetingHistory(): List<ChatMessage> = listOf(
     ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
@@ -146,46 +176,6 @@ internal fun ChatContract.State.freeze(): List<ChatMessage> =
             it is ChatMessage.ModeSwitch || it is ChatMessage.ModeChips
     }
 
-/**
- * The mock suggestion cards for a result-bearing mode (§4·§5·§6, Figma 정본 카피). Deterministic and
- * pure: BrainDump → 5 candidates, Split → 5 ordered steps, QuickAdd → 1 card echoing the user's
- * sentence. Estimated minutes are mock. No date/time attributes (spec §0.3 — 날짜·시간 없음).
- */
-internal fun suggestionCards(mode: ChatMode, userText: String?): List<SuggestionCard> = when (mode) {
-    // Figma 127:6124 result cards.
-    ChatMode.BrainDump -> listOf(
-        SuggestionCard("bd1", "회의 자료 준비", estimateMinutes = 60),
-        SuggestionCard("bd2", "엄마에게 전화하기", estimateMinutes = 5),
-        SuggestionCard("bd3", "약국에서 약 받기", estimateMinutes = 20),
-        SuggestionCard("bd4", "가볍게 운동하기", estimateMinutes = 30),
-        SuggestionCard("bd5", "세금 신고 확인", estimateMinutes = 50),
-    )
-
-    // Figma 196:22139 step list (드래그 핸들 · 연필 수정 · 시간 없음).
-    ChatMode.Split -> listOf(
-        SuggestionCard("sp1", "발표 가이드라인 확인", estimateMinutes = null, order = 1),
-        SuggestionCard("sp2", "작업물 파일 찾기", estimateMinutes = null, order = 2),
-        SuggestionCard("sp3", "레퍼런스 3개 찾기", estimateMinutes = null, order = 3),
-        SuggestionCard("sp4", "자료 디자인 다듬기", estimateMinutes = null, order = 4),
-        SuggestionCard("sp5", "PDF 용량 압축하기", estimateMinutes = null, order = 5),
-    )
-
-    // Figma 127:7487 — the single card echoes the user's sentence as a task title (예상 시간 mock).
-    ChatMode.QuickAdd -> listOf(
-        SuggestionCard("ad1", userText?.trim().orEmpty().ifEmpty { "새 할 일" }, estimateMinutes = 20),
-    )
-
-    else -> emptyList()
-}
-
-/** The single WhatNow pick (§7 — pick + reason + first step). Pure/mock, no alternate. */
-internal fun whatNowRecommendation(): WhatNowRecommendation =
-    WhatNowRecommendation(
-        taskTitle = "발표 자료 준비",
-        reason = "마감이 가장 가깝고, 5분이면 첫 단추를 끼울 수 있어요.",
-        firstStep = "발표 목차 3줄만 적어보기",
-    )
-
 /** Plain "N분" / "N시간 M분" time text for a card row/field (Figma "60분" — no "예상" prefix). Null when unknown. */
 internal fun minutesText(minutes: Int?): String? {
     if (minutes == null) return null
@@ -202,15 +192,18 @@ internal fun minutesText(minutes: Int?): String? {
  * Pure reducer: builds the **current mode segment** of the transcript for [state] (#9). The
  * append-only scrollback lives in [ChatContract.State.history]; this function produces only the live
  * segment (with its markers) which [ChatContract.State.messages] appends to history. Deterministic
- * (same state → same list), so the derived list recomputes safely on every render. All copy is mock.
+ * (same state → same list), so the derived list recomputes safely on every render.
  *
- * On mode entry, a chip-tapped mode ([ChatContract.State.chipEntered]) echoes the picked chip as a
- * right-aligned user bubble + a "✨ {label} 모드 전환" label before the mode's AI intro (Figma
- * 189:13470). A **context-entered Split** ([ChatContract.State.fromContext]) and a typed-into
- * BrainDump skip that echo (no chip was tapped). After 저장 ([ChatContract.State.committed]) the flow
- * shows the post-save turns + a re-pick [ChatMessage.ModeChips] (#6). The 👍/👎 [ChatMessage.Feedback]
- * marker is appended **only under a mode's result card** (keyed to that result's AI id), so it shows
- * on the substantive AI answer and never on an intro / prompt / saved / "더 필요한 일" turn (#117).
+ * The framing prompts (intro / write prompt / saved / "더 필요한 일" / 모드 전환) are scripted; the
+ * **result bubbles** ([ChatContract.State.assistantText]) and **result cards**
+ * ([ChatContract.State.resultCards]) come from the real AI [#120]. On mode entry, a chip-tapped mode
+ * ([ChatContract.State.chipEntered]) echoes the picked chip as a right-aligned user bubble + a
+ * "✨ {label} 모드 전환" label before the mode's AI intro (Figma 189:13470); a context-entered Split
+ * ([ChatContract.State.fromContext]) and a typed-into BrainDump skip that echo. After 저장
+ * ([ChatContract.State.committed]) the flow shows the post-save turns + a re-pick
+ * [ChatMessage.ModeChips] (#6). The 👍/👎 [ChatMessage.Feedback] marker is appended **only under a
+ * mode's result card** (keyed to that result's AI id), so it shows on the substantive AI answer and
+ * never on an intro / prompt / saved / "더 필요한 일" turn (#117).
  */
 internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = buildList {
     // Mode-entry echo — only for a chip-tapped, non-context mode (§chipEntered).
@@ -222,90 +215,84 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
         ChatMode.None -> Unit // Idle: the greeting + chips live in history (greetingHistory()).
 
         ChatMode.BrainDump -> {
-            add(ChatMessage.Ai("bd_intro", "머릿속에 떠오르는 것들을 그대로 말해주세요. 실행하기 쉬운 할 일로 정리해드릴게요."))
+            add(ChatMessage.Ai("bd_intro", BD_INTRO))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) add(ChatMessage.Typing)
-            if (state.resultVisible) {
-                add(ChatMessage.Ai("bd_result", "해야 할 일을 이렇게 정리해 봤어요. 확인하고 담아주시면 할 일로 저장할게요."))
-                add(ChatMessage.Confirmation)
-                // Feedback attaches to the result answer only (#117), never the intro/saved/more turns.
-                add(ChatMessage.Feedback("bd_result"))
+            state.assistantText?.let { text ->
+                add(ChatMessage.Ai("bd_result", text))
+                if (state.resultCards.isNotEmpty()) {
+                    add(ChatMessage.Confirmation)
+                    // Feedback attaches to the result answer only (#117), never the intro/saved/more turns.
+                    add(ChatMessage.Feedback("bd_result"))
+                }
             }
             if (state.committed) {
-                add(ChatMessage.User("저장하기"))
+                add(ChatMessage.User(SAVE_LABEL))
                 add(ChatMessage.Ai("bd_saved", "${state.savedCount}개 항목을 할 일 목록으로 저장했어요."))
-                add(ChatMessage.Ai("bd_more", "더 필요한 일이 있으신가요?"))
+                add(ChatMessage.Ai("bd_more", MORE_PROMPT))
                 add(ChatMessage.ModeChips)
             }
         }
 
         ChatMode.QuickAdd -> {
-            add(ChatMessage.Ai("ad_intro", "해야 할 일을 한 문장으로 입력하면 제목과 예상 시간을 자동으로 정리해드릴게요 :)"))
+            add(ChatMessage.Ai("ad_intro", AD_INTRO))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) add(ChatMessage.Typing)
-            if (state.resultVisible) {
-                add(ChatMessage.Ai("ad_result", "말씀하신 내용을 바탕으로 할 일을 정리했어요. 확인해주시면 할 일 목록에 저장할게요."))
-                add(ChatMessage.Confirmation)
-                add(ChatMessage.Feedback("ad_result"))
+            state.assistantText?.let { text ->
+                add(ChatMessage.Ai("ad_result", text))
+                if (state.resultCards.isNotEmpty()) {
+                    add(ChatMessage.Confirmation)
+                    add(ChatMessage.Feedback("ad_result"))
+                }
             }
             if (state.committed) {
-                add(ChatMessage.User("저장하기"))
-                add(ChatMessage.Ai("ad_saved", "‘${state.savedTitle.orEmpty()}’를 할 일 목록으로 저장했어요."))
-                add(ChatMessage.Ai("ad_more", "더 필요한 일이 있으신가요?"))
+                add(ChatMessage.User(SAVE_LABEL))
+                add(ChatMessage.Ai("ad_saved", "'${state.savedTitle.orEmpty()}'를 할 일 목록으로 저장했어요."))
+                add(ChatMessage.Ai("ad_more", MORE_PROMPT))
                 add(ChatMessage.ModeChips)
             }
         }
 
         ChatMode.Split -> {
             if (state.splitTarget == null) {
-                // (a) Write-first (#117): prompt the user to type the task to split (the typed text
-                // is persisted as a new todo target — no existing-todo picker).
-                add(ChatMessage.Ai("sp_write_prompt", "쪼개고 싶은 일을 작성해주세요"))
+                // Write-first (#117): prompt the user to type the task to split (no existing-todo picker).
+                add(ChatMessage.Ai("sp_write_prompt", SP_WRITE_PROMPT))
             } else {
-                // Write-first (#117): a chip-entered Split (not fromContext) echoes the task the
-                // user typed — now the confirmed [splitTarget] — as their bubble; a context-entered
-                // Split (from a todo's 쪼개기) has no typed input, so no echo.
-                if (!state.fromContext) add(ChatMessage.User(state.splitTarget!!))
-                if (!state.questionResolved) {
-                    // (b) Schedule question — answered by free text via the input bar (§5 정본).
-                    add(
-                        ChatMessage.Ai(
-                            "sp_question",
-                            "‘${state.splitTarget}’을 더 쉽게 시작할 수 있도록 작은 단계로 쪼개볼게요. " +
-                                "할 일을 마무리해야 하는 일정이 어떻게 되나요?",
-                        ),
-                    )
+                // The typed-target echo (chip entry) and each answered question are frozen into
+                // history by the reducer, so the live segment is just the current AI turn: a
+                // question turn (assistantText + option chips) or a decompose turn (steps + 저장).
+                if (state.thinking) {
+                    add(ChatMessage.Typing)
                 } else {
-                    state.splitAnswer?.let { add(ChatMessage.User(it)) }
-                    if (state.thinking) add(ChatMessage.Typing)
-                    if (state.resultVisible) {
-                        add(ChatMessage.Ai("sp_result", "일정에 맞춰 아래와 같은 단계로 나눠봤어요. 확인하고 수정하시면 하위 항목으로 저장할게요."))
+                    state.assistantText?.let { add(ChatMessage.Ai("sp_turn", it)) }
+                    if (state.splitOptions.isNotEmpty()) add(ChatMessage.SplitOptions)
+                    if (state.resultVisible && state.resultCards.isNotEmpty()) {
                         add(ChatMessage.Confirmation)
-                        add(ChatMessage.Feedback("sp_result"))
+                        add(ChatMessage.Feedback("sp_turn"))
                     }
-                    if (state.committed) {
-                        add(ChatMessage.User("저장하기"))
-                        add(ChatMessage.Ai("sp_saved", "‘${state.splitTarget}’ 할 일에 ${state.savedCount}가지의 하위 항목을 추가했어요."))
-                        add(ChatMessage.Ai("sp_more", "더 필요한 일이 있으신가요?"))
-                        add(ChatMessage.ModeChips)
-                    }
+                }
+                if (state.committed) {
+                    add(ChatMessage.User(SAVE_LABEL))
+                    add(ChatMessage.Ai("sp_saved", "'${state.splitTarget}' 할 일에 ${state.savedCount}가지의 하위 항목을 추가했어요."))
+                    add(ChatMessage.Ai("sp_more", MORE_PROMPT))
+                    add(ChatMessage.ModeChips)
                 }
             }
         }
 
         ChatMode.WhatNow -> {
-            add(ChatMessage.Ai("cv_intro", "지금 상황을 편하게 말해주세요. 새로 생긴 일이나 막히는 상황도 좋아요."))
+            add(ChatMessage.Ai("cv_intro", CV_INTRO))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) add(ChatMessage.Typing)
-            if (state.resultVisible) {
-                add(ChatMessage.Ai("cv_result", "아래 할일을 추천해봤어요."))
+            if (state.whatNowRec != null) {
+                state.assistantText?.let { add(ChatMessage.Ai("cv_result", it)) }
                 add(ChatMessage.WhatNowPick)
                 add(ChatMessage.Feedback("cv_result"))
             }
             if (state.committed) {
-                add(ChatMessage.User("저장하기"))
-                add(ChatMessage.Ai("cv_saved", "‘${state.savedTitle.orEmpty()}’를 할 일 목록으로 저장했어요."))
-                add(ChatMessage.Ai("cv_more", "더 필요한 일이 있으신가요?"))
+                add(ChatMessage.User(SAVE_LABEL))
+                add(ChatMessage.Ai("cv_saved", "'${state.savedTitle.orEmpty()}'를 할 일 목록으로 저장했어요."))
+                add(ChatMessage.Ai("cv_more", MORE_PROMPT))
                 add(ChatMessage.ModeChips)
             }
         }
@@ -328,6 +315,7 @@ internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?)
             ChatMessage.Confirmation,
             ChatMessage.WhatNowPick,
             ChatMessage.ModeChips,
+            ChatMessage.SplitOptions,
             -> null
             is ChatMessage.ModeSwitch -> null
             is ChatMessage.Feedback -> null

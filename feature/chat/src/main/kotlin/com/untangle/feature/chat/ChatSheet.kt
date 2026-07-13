@@ -61,10 +61,12 @@ fun ChatSheet(
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                // Report result (#91): snackbar only — the report modal already closed via state and
-                // the conversation stays open (the sheet is kept). This is now the only side effect:
-                // 담기 is state-driven (저장=대화 지속, #100) and there is no dismiss from within (#117).
+                // Snackbar only — the sheet stays open in every case: 담기 is state-driven
+                // (저장=대화 지속, #100) and there is no dismiss from within (#117).
+                //  - ReportDone (#91): the report result; the modal already closed via state.
+                //  - ShowMessage (#120): an AI call failed; the conversation stays open so the user retries.
                 is ChatContract.SideEffect.ReportDone -> onShowMessage(effect.message)
+                is ChatContract.SideEffect.ShowMessage -> onShowMessage(effect.message)
             }
         }
     }

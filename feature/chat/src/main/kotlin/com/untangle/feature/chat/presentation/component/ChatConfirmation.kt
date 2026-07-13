@@ -32,7 +32,6 @@ import com.untangle.core.ui.component.priority
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.minutesText
-import com.untangle.feature.chat.presentation.whatNowRecommendation
 
 /* --------------------------------------------------------------------------------------
  * Result cards for the Chat overlay (presentation/component) — the single card the design nests
@@ -402,7 +401,7 @@ internal fun WhatNowPickCard(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    val pick = whatNowRecommendation()
+    val pick = state.whatNowRec ?: return
 
     AiAttachmentRow {
         UntangleCard(
@@ -412,7 +411,7 @@ internal fun WhatNowPickCard(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = pick.taskTitle,
+                    text = pick.taskTitle ?: "지금 하면 좋은 일",
                     style = UntangleTheme.typography.title3,
                     color = colors.label.strong,
                 )

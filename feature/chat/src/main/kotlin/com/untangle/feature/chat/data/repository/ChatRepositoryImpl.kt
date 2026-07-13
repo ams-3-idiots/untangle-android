@@ -4,9 +4,33 @@ import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.network.error.HttpResponseException
+import com.untangle.core.network.error.matchErrorTypeOrNull
 import com.untangle.feature.chat.data.mapper.toCode
+import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
+import com.untangle.feature.chat.data.remote.dto.DecomposeMessageRequest
+import com.untangle.feature.chat.data.remote.dto.DecomposeStartRequest
+import com.untangle.feature.chat.data.remote.dto.DecomposeTargetDto
+import com.untangle.feature.chat.data.remote.dto.DumpRequest
+import com.untangle.feature.chat.data.remote.dto.SingleAddRequest
+import com.untangle.feature.chat.data.remote.dto.SuggestRequest
+import com.untangle.feature.chat.data.remote.dto.TodayTaskDto
+import com.untangle.feature.chat.data.remote.dto.toDecomposeResult
+import com.untangle.feature.chat.data.remote.dto.toDumpResult
+import com.untangle.feature.chat.data.remote.dto.toSingleAddResult
+import com.untangle.feature.chat.data.remote.dto.toSuggestResult
+import com.untangle.feature.chat.data.remote.dto.toTodayTaskDto
+import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatError
+import com.untangle.feature.chat.domain.model.ChatErrorType
 import com.untangle.feature.chat.domain.model.CommittedTask
+import com.untangle.feature.chat.domain.model.DecomposeResult
+import com.untangle.feature.chat.domain.model.DumpResult
+import com.untangle.feature.chat.domain.model.SingleAddResult
+import com.untangle.feature.chat.domain.model.SuggestResult
 import com.untangle.feature.chat.domain.repository.ChatRepository
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 import javax.inject.Inject
 
@@ -23,9 +47,17 @@ import javax.inject.Inject
  * **UUID id generation** and **`sort_order` slot claiming** on every insert; the pinned **UTC
  * ISO-8601-ms timestamp stamping** now uses the shared core:common [utcNowIsoMillis] (the per-feature
  * copy was deduplicated in #108).
+ *
+ * The four AI co-planning flows ([dump]/[singleAdd]/[startDecompose]+[continueDecompose]/[suggest],
+ * #120) go through the injected [ChatRemoteDataSource] (feature-owned Retrofit service unwrapped via
+ * `checkResponse`). This class is their single translation point too: it owns the DTO↔domain ACL
+ * (delegated to `ChatDtoMappers.kt`), the per-request `Idempotency-Key`, the bounded retry on transient
+ * failures (503 / socket timeout, same key), and the one `runCatching`→[ChatError] fold — so no
+ * transport type (`HttpResponseException` / DTO) leaks past `data/repository/`.
  */
 internal class ChatRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
+    private val remote: ChatRemoteDataSource,
 ) : ChatRepository {
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
@@ -84,8 +116,105 @@ internal class ChatRepositoryImpl @Inject constructor(
         }
     }
 
+    // ---- AI co-planning [#120] ----------------------------------------------------------------
+    // Each flow calls [callAi] (fresh Idempotency-Key + bounded retry + single error translation);
+    // dump/single-add/suggest need a session first ([withSession]), decompose creates its own.
+
+    override suspend fun dump(text: String): ChatOutcome<DumpResult> = withSession { sid ->
+        callAi { key -> remote.dump(sid, DumpRequest(text, existingTitles(), clientNow()), key).toDumpResult(sid) }
+    }
+
+    override suspend fun singleAdd(text: String): ChatOutcome<SingleAddResult> = withSession { sid ->
+        callAi { key -> remote.singleAdd(sid, SingleAddRequest(text, clientNow()), key).toSingleAddResult(sid) }
+    }
+
+    override suspend fun startDecompose(title: String, instruction: String?): ChatOutcome<DecomposeResult> =
+        callAi { key -> remote.startDecompose(DecomposeStartRequest(DecomposeTargetDto(title), instruction), key).toDecomposeResult() }
+
+    override suspend fun continueDecompose(sessionId: String, message: String): ChatOutcome<DecomposeResult> =
+        callAi { key -> remote.continueDecompose(sessionId, DecomposeMessageRequest(message), key).toDecomposeResult() }
+
+    override suspend fun suggest(situation: String): ChatOutcome<SuggestResult> = withSession { sid ->
+        callAi { key -> remote.suggest(sid, SuggestRequest(situation, todayTaskDtos()), key).toSuggestResult(sid) }
+    }
+
+    /** Create a session, then run [block] with its id — propagating a session-create failure verbatim. */
+    private suspend fun <T> withSession(block: suspend (String) -> ChatOutcome<T>): ChatOutcome<T> =
+        when (val s = createSession()) {
+            is ChatOutcome.Success -> block(s.value)
+            is ChatOutcome.Failure -> s
+        }
+
+    private suspend fun createSession(): ChatOutcome<String> =
+        callAi { key -> remote.createSession(key).sessionId ?: error("missing sessionId") }
+
+    /**
+     * The single AI-call wrapper: allocates one `Idempotency-Key` (reused across retries so a retried
+     * request is deduplicated server-side), runs [block], and on a **retriable** failure (503 / socket
+     * timeout) retries up to [MAX_RETRIES] with linear backoff. Any terminal failure is translated to a
+     * domain [ChatError] here (the only `runCatching`/error-translation point — api-dto-code-gen §7).
+     */
+    private suspend fun <T> callAi(block: suspend (String) -> T): ChatOutcome<T> {
+        val key = UUID.randomUUID().toString()
+        var attempt = 0
+        while (true) {
+            val r = runCatching { block(key) }
+            if (r.isSuccess) return ChatOutcome.Success(r.getOrThrow())
+            val e = r.exceptionOrNull()!!
+            if (isRetriable(e) && attempt < MAX_RETRIES) {
+                attempt++
+                delay(RETRY_DELAY_MILLIS * attempt)
+                continue
+            }
+            return ChatOutcome.Failure(e.toChatAiError())
+        }
+    }
+
+    private fun isRetriable(e: Throwable): Boolean = when (e) {
+        is HttpResponseException -> e.rawCode == 503
+        is java.net.SocketTimeoutException -> true
+        else -> false
+    }
+
+    /** Transport exception → domain [ChatError]. The single classification point (§7). */
+    private fun Throwable.toChatAiError(): ChatError = when (this) {
+        is HttpResponseException -> when (matchErrorTypeOrNull<ChatErrorType>()) {
+            ChatErrorType.QUOTA -> ChatError.QUOTA
+            ChatErrorType.UPSTREAM -> ChatError.UPSTREAM
+            ChatErrorType.VALIDATION -> ChatError.VALIDATION
+            ChatErrorType.SESSION -> ChatError.SESSION_EXPIRED
+            null -> when (rawCode) {
+                429 -> ChatError.QUOTA
+                503 -> ChatError.UPSTREAM
+                422 -> ChatError.VALIDATION
+                404 -> ChatError.SESSION_EXPIRED
+                else -> ChatError.UNKNOWN
+            }
+        }
+        is java.io.IOException -> ChatError.OFFLINE
+        else -> ChatError.UNKNOWN
+    }
+
+    /** Local wall-clock ISO-8601 with offset (the `clientNow` the dump/single-add endpoints expect). */
+    private fun clientNow(): String = java.time.OffsetDateTime.now().toString()
+
+    /** Active todo titles for de-duplication in a dump request (capped so the payload stays bounded). */
+    private suspend fun existingTitles(): List<String> =
+        dao.observeActive().first().map { it.title }.take(200)
+
+    /** Today's tasks (active + done) for a WhatNow suggest request. */
+    private suspend fun todayTaskDtos(): List<TodayTaskDto> =
+        dao.observeActive().first().map { it.toTodayTaskDto(done = false) } +
+            dao.observeDone().first().map { it.toTodayTaskDto(done = true) }
+
     private companion object {
         /** Sibling gap between consecutive committed cards — the schema-wide 1024 gap (#95). */
         const val SORT_ORDER_GAP = 1024L
+
+        /** Max automatic retries for a retriable AI failure (503 / socket timeout), same Idempotency-Key. */
+        const val MAX_RETRIES = 2
+
+        /** Base backoff (ms) between retries — multiplied by the attempt number (linear). */
+        const val RETRY_DELAY_MILLIS = 600L
     }
 }
