@@ -38,9 +38,9 @@ package com.untangle.core.network.mock
  *   always declare the fixture path with the leading `/`).
  * - Register at most one fixture per (method, path) pair — duplicates resolve
  *   in unspecified multibinding order.
- * - Unmatched requests proceed to the real network; with the placeholder
- *   baseUrl (`https://example.com/`) that call will fail, so every endpoint a
- *   demo exercises needs a fixture until the real backend lands.
+ * - Unmatched requests proceed to the real network — now the live backend
+ *   (baseUrl = `BuildConfig.BASE_URL`, #120), so a fixture only stubs an
+ *   endpoint you deliberately want to intercept.
  *
  * This seam is a **development aid, not a product contract**: it asserts nothing
  * about the future backend. When the real server arrives, fixtures are simply

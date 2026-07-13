@@ -63,8 +63,8 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun addSplitTarget(title: String): String {
         // Write-first Split (§5 · #117): the user typed the task to split (chip entry), so persist
         // it as a new active top-level todo — it becomes the Split target the subtasks are filed
-        // under. TODO(real AI): send to split endpoint — for now the scripted schedule question /
-        // step cards are the mock server response, so there is no remote call here.
+        // under. This only persists the target locally; the AI decomposition itself runs through the
+        // real backend ([startDecompose]/[continueDecompose], #120), not this write.
         val id = UUID.randomUUID().toString()
         val now = utcNowIsoMillis()
         dao.upsert(

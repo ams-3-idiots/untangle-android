@@ -88,7 +88,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Only track frames while the Activity is visible.
         lazyStats.get().isTrackingEnabled = true
     }
 

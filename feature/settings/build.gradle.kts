@@ -14,11 +14,10 @@ dependencies {
     // directly from this module's data/ package and declared here per the module-dependency-contract
     // (features may depend on core:network directly — the same allowed cell chat/todo hold).
     //
-    // settings owns an in-app report/feedback transport layer (#91): its data/remote/ will define a
+    // settings owns an in-app report/feedback transport layer (#91): its data/remote/ has a
     // feature-owned Retrofit service (@POST ...: Response<Dto>) built from the shared Retrofit that
-    // core:network injects, with @Serializable DTOs unwrapped via checkResponse. These transport
-    // coordinates are pre-declared so the feature-engineer can wire that layer without touching the
-    // build foundation. core:database is intentionally NOT declared (offline persistence unneeded).
+    // core:network injects, with @Serializable DTOs unwrapped via checkResponse. core:database is
+    // intentionally NOT declared (offline persistence unneeded).
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)

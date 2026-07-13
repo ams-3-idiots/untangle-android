@@ -82,11 +82,9 @@ internal object NetworkModule {
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
-        // Common headers for every backend request.
         .addInterceptor(HeaderInterceptor())
         // Attaches `Authorization: Bearer <token>` when TokenProvider yields one.
         .addInterceptor(AuthInterceptor(tokenProvider))
-        // Body logging in debug only.
         .addInterceptor(
             HttpLoggingInterceptor().apply {
                 level = if (BuildConfig.DEBUG) {

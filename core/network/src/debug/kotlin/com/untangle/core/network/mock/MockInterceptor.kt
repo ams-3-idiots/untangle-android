@@ -20,9 +20,9 @@ import okhttp3.ResponseBody.Companion.toResponseBody
  *    executes interceptors off the main thread, so blocking here is fine), then
  *    returns a fabricated [Response] with the fixture's status code and
  *    `Content-Type: application/json` body. The real network is never touched.
- *  - **Miss**: `chain.proceed(request)` — the request goes to the real network.
- *    With the placeholder baseUrl (`https://example.com/`) that attempt fails,
- *    so during the mock-only phase every exercised endpoint needs a fixture.
+ *  - **Miss**: `chain.proceed(request)` — the request goes to the real network,
+ *    now the live backend (baseUrl = `BuildConfig.BASE_URL`, #120), so a fixture
+ *    only short-circuits an endpoint you deliberately want to stub.
  *
  * Every decision is logged in one line under the `UntangleMock` tag — the logs
  * are the teaching aid: filter logcat by `UntangleMock` (+ `okhttp` for the
