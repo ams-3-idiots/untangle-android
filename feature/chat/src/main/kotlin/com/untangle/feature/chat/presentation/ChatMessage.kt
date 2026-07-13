@@ -5,9 +5,10 @@ import kotlinx.serialization.Serializable
 
 /**
  * The four AI co-planning **modes** the Chat overlay offers (product spec v1 §4~7 · Figma 정본 [Chat]
- * flows) plus the idle [None] state. Each mode runs a fixed scripted flow — there is no real AI and
- * the AI transcript is a mock script; only 저장/담기 persists real todos (#84). Feature-local,
- * `internal`.
+ * flows) plus the idle [None] state. Each mode drives a **real backend AI conversation** (#120): the
+ * result bubbles/cards come from the AI service (feature `data/`). Only the fixed framing copy
+ * (greeting / mode intros / 저장 labels) is client-owned static text, not an AI answer; 저장/담기
+ * persists the result cards as real todos (#84). Feature-local, `internal`.
  *
  * - [QuickAdd] 할 일 추가 (§6, Figma 127:7487): one sentence → single task card (제목·중요도·예상시간) → 저장.
  * - [BrainDump] 할 일 쏟아내기 (§4, Figma 118:1446~127:6124): free dump → candidate cards → 저장.

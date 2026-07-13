@@ -16,7 +16,7 @@ description: "디자인 스펙 → 완전한 피처 화면 end-to-end 오케스�
    - **Figma URL** → MCP 도구: `get_screenshot`(전체 인상) + `get_design_context`(구조·값) + `get_variable_defs`(토큰).
    - **이미지/PDF** → `Read`로 직접 본다(PDF는 `pages`로).
    - **claude.ai/design 목업 스크린샷** → `Read`. (현 예시 UI와 같은 출처 — 기존 화면과의 일관성 판단에 유리)
-3. **API 샘플 JSON (선택)** — 있으면 §3에서 `api-dto-code-gen` 투입. **없으면 원격을 지어내지 말고** Room seed 또는 스크립트 mock으로 구현하고 원격 접점마다 `// TODO-API-SPEC` 주석을 남긴다(원격 서버 미확정 — baseUrl placeholder 상태).
+3. **API 샘플 JSON (선택)** — 있으면 §3에서 `api-dto-code-gen` 투입. **없으면 원격을 지어내지 말고** 로컬 Room 저장 또는 스크립트 mock으로 구현하고 원격 접점마다 `// TODO-API-SPEC` 주석을 남긴다(해당 원격 스펙 미확정).
 
 ## §1. 디자인 분석 → 스크린 인벤토리 (구현 전 산출물)
 
@@ -53,7 +53,7 @@ description: "디자인 스펙 → 완전한 피처 화면 end-to-end 오케스�
 3. **모든 상태 렌더** — `State`가 표현하는 content/loading/empty/error 4종이 실제로 그려지는지 확인. 디자인에 있는 상태만 만들고 끝내지 마라(§1에서 확인받은 초안대로).
 4. **데이터** —
    - API 샘플 JSON 있음 → **`api-dto-code-gen`** 절차 전체(방어적 DTO·피처 소유 service·ACL·offline-first Repository·di).
-   - 없음 + 영속 필요 → Room seed 패턴(`core:database`의 `SeedDatabaseCallback` 동형 — Entity/DAO 추가는 core-data-engineer 소관 요청) + 피처 `data/` Repository가 DAO 조합.
+   - 없음 + 영속 필요 → 피처 `data/` Repository가 `core:database` DAO를 조합해 로컬 저장(Entity/DAO 추가는 core-data-engineer 소관 요청). 데모 seed로 리스트를 미리 채우지 않는다 — 실 데이터/사용자 입력만(#123).
    - 없음 + 일시 데이터 → chat식 스크립트 mock. 원격 접점엔 `// TODO-API-SPEC`.
 
 ## §4. 검증 체인 (순서 고정)
