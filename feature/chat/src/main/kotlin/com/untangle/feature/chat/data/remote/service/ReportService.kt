@@ -7,8 +7,8 @@ import retrofit2.http.POST
 
 /**
  * The chat feature's own Retrofit service for report submission [#91], created from the shared
- * [retrofit2.Retrofit] core:network injects (see `ChatServiceModule`). Reports go to the same
- * baseUrl as the (future) AI conversation backend — the self-hosted AI proxy.
+ * [retrofit2.Retrofit] core:network injects (see `ChatServiceModule`). Reports go to `POST report`
+ * on the same baseUrl as the AI conversation backend — the self-hosted AI proxy ([#120]).
  *
  * Returns `Response<Unit>` (no meaningful response body — the server only acks): non-2xx surfaces as
  * an [com.untangle.core.network.error.HttpResponseException] when the datasource unwraps it via
@@ -17,6 +17,6 @@ import retrofit2.http.POST
  */
 internal interface ReportService {
 
-    @POST("reports")
+    @POST("report")
     suspend fun submitReport(@Body body: ReportRequest): Response<Unit>
 }

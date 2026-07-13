@@ -36,11 +36,13 @@ internal class SettingsViewModel @Inject constructor(
             is SettingsContract.Intent.SubmitFeedback -> {
                 // Close the sheet, then submit fire-and-forget. typeIndex is always a valid
                 // selection (the sheet disables 제출 until a type is picked); fall back to OTHER
-                // defensively.
+                // defensively. The server requires a non-blank content, so fall back to the picked
+                // category label when the free-text detail is blank.
                 dispatch(SettingsContract.Event.ReportSheetClosed)
                 val reportType = ReportType.entries.getOrNull(intent.typeIndex) ?: ReportType.OTHER
+                val content = intent.detailText ?: FEEDBACK_TYPE_OPTIONS.getOrElse(intent.typeIndex) { "기타" }
                 viewModelScope.launch {
-                    val success = submitFeedback(reportType, intent.detailText)
+                    val success = submitFeedback(reportType, content)
                     val message = if (success) SUBMIT_SUCCESS_MESSAGE else SUBMIT_FAILURE_MESSAGE
                     setSideEffect(SettingsContract.SideEffect.ShowMessage(message))
                 }

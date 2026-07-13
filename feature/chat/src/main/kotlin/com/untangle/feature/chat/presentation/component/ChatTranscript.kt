@@ -72,7 +72,36 @@ internal fun ChatMessageItem(
         ChatMessage.WhatNowPick -> WhatNowPickCard(state = state, onIntent = onIntent)
         is ChatMessage.ModeSwitch -> ModeSwitchRow(message.label)
         ChatMessage.ModeChips -> AiAttachmentRow { ModeChipsRow(onIntent) }
+        ChatMessage.SplitOptions -> SplitOptionsRow(state = state, onIntent = onIntent)
         is ChatMessage.Feedback -> FeedbackRow(id = message.id, state = state, onIntent = onIntent)
+    }
+}
+
+/**
+ * Split **question-turn** reply chips (#120, [ChatMessage.SplitOptions]) — the AI asked a clarifying
+ * question, so its [ChatContract.State.splitOptions] render as an [AiAttachmentRow] of tappable
+ * chips; picking one continues the decompose (sent as the chip's label). Free text via the input bar
+ * is always available too.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SplitOptionsRow(
+    state: ChatContract.State,
+    onIntent: (ChatContract.Intent) -> Unit,
+) {
+    AiAttachmentRow {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            state.splitOptions.forEach { option ->
+                UntangleChip(
+                    text = option,
+                    onClick = { onIntent(ChatContract.Intent.Send(option)) },
+                    style = UntangleChipStyle.Neutral,
+                )
+            }
+        }
     }
 }
 

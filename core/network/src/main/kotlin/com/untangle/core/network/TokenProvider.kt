@@ -8,8 +8,12 @@ package com.untangle.core.network
  * on purpose so it can be read inside a synchronous OkHttp `Interceptor` without
  * `runBlocking`.
  *
- * `:core:network` binds an internal no-op default (returns `null` → unauthenticated).
- * The app (or a feature) overrides this binding once a real auth source exists.
+ * Binding is split by build type (core:analytics `@Binds` precedent): **release** binds
+ * the internal no-op default ([NoOpTokenProvider], returns `null` → unauthenticated),
+ * while **debug** binds `DebugTokenProvider`, which bootstraps a `TEST_KEY` test-login
+ * session so authenticated endpoints can be exercised during development. A real auth
+ * source (refresh / token rotation) is tracked in #113; consumers override the binding
+ * once it lands.
  */
 fun interface TokenProvider {
     fun token(): String?

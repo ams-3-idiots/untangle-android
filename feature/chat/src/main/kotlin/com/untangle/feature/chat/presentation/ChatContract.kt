@@ -9,10 +9,12 @@ import com.untangle.core.common.model.Importance
  * [com.untangle.feature.chat.ChatSheet] is public.
  *
  * The overlay hosts the four AI modes ([ChatMode]) + the common confirmation card. The AI transcript
- * is still a scripted mock (no real AI), but **저장/담기 persists** the result cards as real todos via
+ * is a **real backend conversation** [#120]: each mode's result bubble ([assistantText]) and result
+ * cards ([resultCards]) come from the AI service (feature `data/`), replacing the old mock scripts;
+ * only the fixed prompts (greeting / intro / "쪼개고 싶은 일을 작성해주세요" / 저장 확인 / "더 필요한 일"
+ * / 모드 전환) stay scripted. 저장/담기 still persists the result cards as real todos via
  * [ChatViewModel]'s [com.untangle.feature.chat.domain.repository.ChatRepository] [#84]. Per the Figma
- * 정본 the flow **continues in-conversation after saving** (echo bubble + "저장했어요" + "더 필요한 일이
- * 있으신가요?") instead of dismissing with a snackbar — [committed] gates that post-save phase.
+ * 정본 the flow **continues in-conversation after saving** — [committed] gates that post-save phase.
  */
 internal interface ChatContract {
 
@@ -24,7 +26,7 @@ internal interface ChatContract {
      * @param history append-only log of **frozen** non-interactive turns (greeting + past mode
      *   segments' Ai/User/ModeSwitch/ModeChips), accumulated by [ChatContract.Event] reduce via
      *   [freeze]; survives process death (serialized to `SavedStateHandle`, #9). Never holds a live
-     *   marker (Typing/Confirmation/WhatNowPick/Feedback).
+     *   marker (Typing/Confirmation/WhatNowPick/Feedback/SplitOptions).
      * @param chipEntered the current mode was entered by tapping a mode chip (so its entry echo +
      *   "모드 전환" label show, #9); false for a typed-into BrainDump or a context-entered Split.
      * @param mode active AI mode (or [ChatMode.None] = idle: only the greeting history is shown).
@@ -34,24 +36,32 @@ internal interface ChatContract {
      *   committed subtasks are filed under; null until a target is created/confirmed.
      * @param fromContext Split entered via `ChatRoute.itemId` (context target mounted, write prompt
      *   skipped — §5 (b)). Distinguishes an auto-mounted target from a chip-entered write.
-     * @param questionResolved Split schedule question answered (typed via the input bar — §5 정본).
-     * @param splitAnswer the typed schedule answer, rendered as a user bubble; null until answered.
      * @param userText the user's submitted turn (dump/sentence/situation) for BD/AD/CV; null until
-     *   submitted. Also seeds the QuickAdd card title.
-     * @param thinking whether the typing indicator is shown (transient, before the result reveal).
+     *   submitted (also drives the input-awaiting guard in [ChatViewModel]).
+     * @param thinking whether the typing indicator is shown (a real AI call is in flight).
      * @param resultVisible whether the result (confirmation card / WhatNow pick) is shown.
+     * @param assistantText the AI's result-bubble copy for the current turn [#120] (from the service;
+     *   null while awaiting/thinking). The fixed intro/prompt bubbles are scripted, not this.
+     * @param resultCards the AI-produced result cards for the current turn [#120] (BrainDump
+     *   candidates / QuickAdd single card / Split ordered steps). Empty until a result arrives.
+     * @param splitOptions Split **question-turn** reply chips [#120] (the AI asked a clarifying
+     *   question — items==null); empty on a decompose turn. Tapping one continues the decompose.
+     * @param whatNowRec the WhatNow "지금 할 일" recommendation [#120] (from the suggest call); null
+     *   until revealed.
+     * @param aiSessionId the server AI session id for the current flow [#120] — the decompose session
+     *   to continue, kept across a 다시 쪼개기; distinct from the client-generated report [sessionId].
      * @param uncheckedCardIds BrainDump confirmation cards the user unchecked (default = all checked;
      *   QuickAdd/Split cards have no checkbox and are always saved).
      * @param cardDrafts per-card detail edits (§0.4 수정) keyed by card id — title + memo + importance
-     *   + estimate; the committed values are [effectiveDraft] (draft ?: scripted card).
+     *   + estimate; the committed values are [effectiveDraft] (draft ?: AI card values).
      * @param detailCardId the confirmation card whose edit sheet is open (연필 수정); null when none.
      * @param committed the result was saved to Room; the flow now shows the post-save turns and the
      *   card is read-only (no double-save).
      * @param savedCount how many cards were saved (BrainDump/Split subtask count — post-save copy).
      * @param savedTitle the saved task's title (QuickAdd) or the Split target's title — post-save copy.
-     * @param sessionId chat session id [#91], generated once per sheet open ([Event.SessionStarted]
-     *   from `onEnter`) and preserved across mode switches / flow resets (like [thumbsUpIds]).
-     *   Sent with a report so the server can correlate it with the session.
+     * @param sessionId chat **report** session id [#91], generated once per sheet open
+     *   ([Event.SessionStarted] from `onEnter`) and preserved across mode switches / flow resets (like
+     *   [thumbsUpIds]); sent with a report so the server can correlate it. Not the AI session id.
      * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only).
      * @param reportTargetId the AI message id whose report modal is open (👎 tapped) [#91]; non-null
      *   renders [com.untangle.core.ui.component.UntangleReportSheet] in `ChatScreen`, null = closed.
@@ -63,11 +73,14 @@ internal interface ChatContract {
         val splitTarget: String? = null,
         val splitTargetId: String? = null,
         val fromContext: Boolean = false,
-        val questionResolved: Boolean = false,
-        val splitAnswer: String? = null,
         val userText: String? = null,
         val thinking: Boolean = false,
         val resultVisible: Boolean = false,
+        val assistantText: String? = null,
+        val resultCards: List<SuggestionCard> = emptyList(),
+        val splitOptions: List<String> = emptyList(),
+        val whatNowRec: WhatNowRecommendation? = null,
+        val aiSessionId: String? = null,
         val uncheckedCardIds: Set<String> = emptySet(),
         val cardDrafts: Map<String, CardDraft> = emptyMap(),
         val detailCardId: String? = null,
@@ -82,9 +95,8 @@ internal interface ChatContract {
         /** The visible transcript: the append-only frozen [history] + the current mode's [activeSegment] (#9). */
         val messages: List<ChatMessage> get() = history + activeSegment(this)
 
-        /** The confirmation cards for the current mode, in flow order. */
-        val visibleCards: List<SuggestionCard>
-            get() = suggestionCards(mode, userText)
+        /** The confirmation cards for the current mode — the AI's result cards [#120]. */
+        val visibleCards: List<SuggestionCard> get() = resultCards
 
         /** Whether a confirmation card is currently checked (default checked; BrainDump only). */
         fun isChecked(id: String): Boolean = id !in uncheckedCardIds
@@ -93,31 +105,30 @@ internal interface ChatContract {
         val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
 
         /**
-         * The values a card commits with — the user's detail draft if any, else the scripted card
-         * seeded with an empty memo + MEDIUM importance (§0.4 수정).
+         * The values a card commits with — the user's detail draft if any, else the AI card's own
+         * values (title + memo + importance + estimate, §0.4 수정, #120).
          */
         fun effectiveDraft(card: SuggestionCard): CardDraft = cardDrafts[card.id]
             ?: CardDraft(
                 title = card.title,
-                memo = "",
-                importance = Importance.MEDIUM,
+                memo = card.memo.orEmpty(),
+                importance = card.importance,
                 minutes = card.estimateMinutes,
             )
 
-        /** The title a card commits with — the detail draft's title if any, else the scripted title. */
+        /** The title a card commits with — the detail draft's title if any, else the AI card's title. */
         fun effectiveTitle(card: SuggestionCard): String = effectiveDraft(card).title
     }
 
     /**
-     * User inputs for the Chat overlay. All flows are mock scripts, so intents just reduce
-     * [State] or persist through the repository. Chat no longer dismisses itself — the host closes
-     * the app-owned sheet on swipe/scrim; 저장 keeps the conversation open (#100).
+     * User inputs for the Chat overlay. Chat no longer dismisses itself — the host closes the
+     * app-owned sheet on swipe/scrim; 저장 keeps the conversation open (#100).
      */
     sealed interface Intent : BaseContract.Intent {
 
         /**
          * Sheet entered (fired once by [com.untangle.feature.chat.ChatSheet]); a non-null [itemId]
-         * means Split-with-context (§5 (b) — write prompt skipped, target mounted, SP auto-selected).
+         * means Split-with-context (§5 (b) — write prompt skipped, target mounted, decompose started).
          */
         data class Enter(val itemId: String?) : Intent
 
@@ -125,9 +136,9 @@ internal interface ChatContract {
         data class SelectMode(val mode: ChatMode) : Intent
 
         /**
-         * Input-bar send: starts/advances the current mode's user turn (BD/AD/CV dump·sentence·
-         * situation, the Split task-to-split write, or the Split schedule answer). Inert once a turn
-         * is already submitted.
+         * Input-bar send / option chip tap: starts or advances the current mode's turn (BD/AD/CV
+         * dump·sentence·situation, the Split task-to-split write, or a Split decompose continue —
+         * a picked option chip sends its label). Inert while a call is in flight or a result is shown.
          */
         data class Send(val text: String) : Intent
 
@@ -149,7 +160,7 @@ internal interface ChatContract {
             val minutes: Int?,
         ) : Intent
 
-        /** Result: 다시 정리하기 / 다시 작성하기 / 다시 쪼개기 — clear the result and re-run this mode. */
+        /** Result: 다시 정리하기 / 다시 작성하기 / 다시 쪼개기 — re-run this mode's AI call. */
         data object Regenerate : Intent
 
         /** Result: [저장하기] — persist the result cards as real todos, then continue in-conversation. */
@@ -177,8 +188,8 @@ internal interface ChatContract {
 
     /**
      * Reducer events — the "already happened" facts [ChatViewModel.reduce] turns into the next
-     * [State]. Every state transition of the chat mock is declared here and applied only through
-     * `dispatch`; nothing else mutates `uiState`. Names are past-tense facts, not commands.
+     * [State]. Every state transition is declared here and applied only through `dispatch`; nothing
+     * else mutates `uiState`. Names are past-tense facts, not commands.
      */
     sealed interface Event : BaseContract.ReducerEvent {
 
@@ -194,8 +205,8 @@ internal interface ChatContract {
         /** An input-bar turn (dump/sentence/situation) was submitted for BD/AD/CV (§4·§6·§7). */
         data class TurnSubmitted(val text: String) : Event
 
-        /** The Split schedule question was answered by free text ([text]) — §5 정본. */
-        data class ScheduleAnswered(val text: String) : Event
+        /** A Split decompose was continued by the user ([text] = picked option / typed answer / 더 잘게). */
+        data class SplitContinued(val text: String) : Event
 
         /** A BrainDump card's check was toggled (§0.4 확정 UI). */
         data class CardToggled(val id: String) : Event
@@ -209,7 +220,7 @@ internal interface ChatContract {
         /** A card's edit draft was updated (§0.4 수정) — the committed values. */
         data class CardDraftUpdated(val id: String, val draft: CardDraft) : Event
 
-        /** A fresh chat session started (sheet opened) — carries the generated session id [#91]. */
+        /** A fresh chat report session started (sheet opened) — carries the generated session id [#91]. */
         data class SessionStarted(val id: String) : Event
 
         /** An AI message's 👍 was toggled (added/removed from [State.thumbsUpIds]) [#91]. */
@@ -227,31 +238,53 @@ internal interface ChatContract {
         /** The result was cleared to re-run the current mode (다시 정리/작성/쪼개기). */
         data object Regenerated : Event
 
-        /** The typing indicator was shown (transient, before the result reveal). */
+        /** The typing indicator was shown — a real AI call is in flight (clears any prior result). */
         data object ThinkingStarted : Event
 
-        /** The scripted result (confirmation card / WhatNow pick) was revealed. */
-        data object ResultRevealed : Event
+        /**
+         * A card-bearing AI result arrived [#120] — [assistantText] bubble + [cards] confirmation +
+         * (Split question turn) [options] chips. Used by BrainDump / QuickAdd / Split.
+         */
+        data class AiCardsRevealed(
+            val assistantText: String,
+            val cards: List<SuggestionCard>,
+            val options: List<String>,
+            val sessionId: String?,
+        ) : Event
+
+        /** The WhatNow recommendation arrived [#120] — [assistantText] bubble + the [rec] pick card. */
+        data class WhatNowRevealed(
+            val assistantText: String,
+            val rec: WhatNowRecommendation,
+            val sessionId: String?,
+        ) : Event
+
+        /** The AI call failed [#120] — drop the typing indicator so the user can retry. */
+        data object AiFailed : Event
 
         /** The result cards were persisted — the flow continues in the post-save phase (§ 정본). */
         data class Committed(val count: Int, val title: String?) : Event
     }
 
     /**
-     * One-shot effects collected once by [com.untangle.feature.chat.ChatSheet]. Chat is a
-     * navigation leaf — it carries **no** NavKey and never references another feature. It no longer
-     * emits a dismiss: 저장 keeps the conversation open (state-driven post-save phase, #100) and the
-     * host closes the app-owned sheet on swipe/scrim (#117). The only effect left is [ReportDone] —
-     * a submitted report surfaces a snackbar **without** dismissing (the modal already closed via
-     * state) [#91].
+     * One-shot effects collected once by [com.untangle.feature.chat.ChatSheet]. Chat is a navigation
+     * leaf — it carries **no** NavKey and never references another feature. It never emits a dismiss:
+     * 저장 keeps the conversation open (state-driven, #100) and the host closes the app-owned sheet on
+     * swipe/scrim (#117). Both remaining effects surface a snackbar via the host **without** dismissing.
      */
     sealed interface SideEffect : BaseContract.SideEffect {
 
         /**
          * A report finished submitting [#91] — the host shows [message] on the app snackbar
-         * (success or failure). Does **not** dismiss the sheet: the modal already closed via state
-         * ([Event.ReportClosed]); the conversation stays open.
+         * (success or failure). The modal already closed via state ([Event.ReportClosed]); the
+         * conversation stays open.
          */
         data class ReportDone(val message: String) : SideEffect
+
+        /**
+         * A general one-shot notice [#120] — an AI call failed and the host shows [message] on the
+         * app snackbar (the conversation stays open so the user can retry).
+         */
+        data class ShowMessage(val message: String) : SideEffect
     }
 }

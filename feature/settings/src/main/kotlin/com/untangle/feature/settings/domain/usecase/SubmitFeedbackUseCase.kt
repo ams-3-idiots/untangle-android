@@ -11,6 +11,6 @@ import javax.inject.Inject
 internal class SubmitFeedbackUseCase @Inject constructor(
     private val repository: ReportRepository,
 ) {
-    suspend operator fun invoke(reportType: ReportType, reportText: String?): Boolean =
-        repository.submitFeedback(reportType, reportText)
+    suspend operator fun invoke(reportType: ReportType, content: String): Boolean =
+        repository.submitFeedback(reportType, content)
 }
