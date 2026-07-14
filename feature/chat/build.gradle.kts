@@ -30,4 +30,12 @@ dependencies {
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
+
+    // Unit test harness [test/unit-test-harness]. Test sources are added separately.
+    // mockk to fake ChatRepository/TaskDao, coroutines-test + turbine for ViewModel Flow tests.
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
 }
