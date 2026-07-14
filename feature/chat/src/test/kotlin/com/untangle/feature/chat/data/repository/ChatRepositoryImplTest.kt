@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.data.repository
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.CrashReporter
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseStatus
@@ -38,7 +39,11 @@ class ChatRepositoryImplTest {
 
     private val dao: TaskDao = mockk()
     private val remote: ChatRemoteDataSource = mockk()
-    private val repo = ChatRepositoryImpl(dao, remote)
+    // #86: callAi records only *residual* failures (not IOException/HttpResponseException) to
+    // CrashReporter; the retry/error-classification paths under test never touch it, so a relaxed
+    // no-op mock keeps current behaviour.
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
+    private val repo = ChatRepositoryImpl(dao, remote, crashReporter)
 
     // ---- commit() -----------------------------------------------------------------------------
 
