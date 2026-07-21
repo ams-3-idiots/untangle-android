@@ -41,25 +41,53 @@ class ChatContractStateTest {
     }
 
     @Test
-    fun `isChecked is true by default and false once the id is unchecked`() {
-        val state = ChatContract.State(uncheckedCardIds = setOf("c1"))
-        assertThat(state.isChecked("c0")).isTrue()
-        assertThat(state.isChecked("c1")).isFalse()
+    fun `isChecked in BrainDump is false by default and true only for a checked id`() {
+        // #131: BD picks are opt-in (default unchecked).
+        val state = ChatContract.State(mode = ChatMode.BrainDump, checkedCardIds = setOf("c1"))
+        assertThat(state.isChecked("c0")).isFalse()
+        assertThat(state.isChecked("c1")).isTrue()
     }
 
     @Test
-    fun `commitCount counts only the checked visible cards`() {
+    fun `isChecked is always true outside BrainDump regardless of checkedCardIds`() {
+        // 핵심 회귀 방지 (#131): onCommit의 isChecked 필터가 QuickAdd/Split/WhatNow 카드를 떨구면 안 된다.
+        for (mode in listOf(ChatMode.QuickAdd, ChatMode.Split, ChatMode.WhatNow, ChatMode.None)) {
+            val state = ChatContract.State(mode = mode, checkedCardIds = emptySet())
+            assertThat(state.isChecked("any")).isTrue()
+        }
+    }
+
+    @Test
+    fun `commitCount counts only the checked visible cards in BrainDump`() {
         val state = ChatContract.State(
+            mode = ChatMode.BrainDump,
             resultCards = listOf(card("c0"), card("c1"), card("c2")),
-            uncheckedCardIds = setOf("c1"),
+            checkedCardIds = setOf("c0", "c2"),
         )
         assertThat(state.commitCount).isEqualTo(2)
     }
 
     @Test
-    fun `commitCount is the full card count when nothing is unchecked`() {
-        val state = ChatContract.State(resultCards = listOf(card("c0"), card("c1")))
+    fun `commitCount is the full card count outside BrainDump (no checkboxes)`() {
+        val state = ChatContract.State(
+            mode = ChatMode.Split,
+            resultCards = listOf(card("c0"), card("c1")),
+        )
         assertThat(state.commitCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `canStartPick is true only between one and the pick limit`() {
+        fun bdState(checked: Set<String>) = ChatContract.State(
+            mode = ChatMode.BrainDump,
+            resultCards = listOf(card("c0"), card("c1"), card("c2"), card("c3"), card("c4")),
+            checkedCardIds = checked,
+        )
+        assertThat(bdState(emptySet()).canStartPick).isFalse() // 0 → disabled
+        assertThat(bdState(setOf("c0")).canStartPick).isTrue() // 1
+        assertThat(bdState(setOf("c0", "c1", "c2")).canStartPick).isTrue() // BD_PICK_LIMIT(3)
+        // 4+ is unreachable through the reducer cap but the property itself stays defensive.
+        assertThat(bdState(setOf("c0", "c1", "c2", "c3")).canStartPick).isFalse()
     }
 
     @Test
