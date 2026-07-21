@@ -26,6 +26,8 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
+import com.untangle.feature.chat.domain.model.OnboardingProgress
+import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
 import com.untangle.feature.chat.domain.repository.ChatRepository
@@ -99,7 +101,11 @@ internal class ChatRepositoryImpl @Inject constructor(
         return id
     }
 
-    override suspend fun commit(items: List<CommittedTask>, parentId: String?, rawInput: String?) {
+    override suspend fun commit(
+        items: List<CommittedTask>,
+        parentId: String?,
+        rawInput: String?,
+    ): List<SavedTodo> {
         // One gap slot for the batch head, then +1024 per item: list order (= run order) is
         // carried by sort_order — the old reliance on ascending autoincrement rowids is retired
         // (#95: UUID PKs have no meaningful order). BrainDump/QuickAdd → top-level (parentId
@@ -107,12 +113,17 @@ internal class ChatRepositoryImpl @Inject constructor(
         // draft (§0.4 수정, #84 연장; stored as the integer code / plain text), ACTIVE (lowercase
         // canonical) so it lands in the home "할 일" section, sourceExcerpt=[rawInput] (the
         // non-destructive original, REQ-AI-0b — the old `raw` column renamed).
+        //
+        // #131: the pre-generated UUID is echoed back as a [SavedTodo] in insertion order, so the
+        // caller can offer the just-saved rows as split-pick candidates / persist them for the
+        // onboarding resume without re-querying Room.
         val baseSortOrder = dao.nextSortOrder(parentId)
         val now = utcNowIsoMillis()
-        items.forEachIndexed { index, item ->
+        return items.mapIndexed { index, item ->
+            val id = UUID.randomUUID().toString()
             dao.upsert(
                 TaskEntity(
-                    id = UUID.randomUUID().toString(),
+                    id = id,
                     title = item.title,
                     memo = item.memo,
                     importance = item.importance.toCode(),
@@ -125,7 +136,39 @@ internal class ChatRepositoryImpl @Inject constructor(
                     updatedAt = now,
                 ),
             )
+            SavedTodo(id = id, title = item.title, estimatedMinutes = item.estimatedMinutes)
         }
+    }
+
+    // ---- 온보딩 챗 stage (#131) ----------------------------------------------------------------
+    // 온보딩 진행 상태의 SSOT는 공유 user prefs(onboardingSavedTaskIds / onboardingChatDone,
+    // core:datastore §3-A) + Room이다 — transcript를 저장/복원하지 않고, 진입 때마다 이 stage를
+    // 재조회해 대화를 재구성한다(단일 경로).
+
+    override suspend fun onboardingProgress(): OnboardingProgress {
+        val ids = userPreferences.onboardingSavedTaskIds.first()
+        if (ids.isEmpty()) return OnboardingProgress.NotStarted
+        // 저장 순서 그대로 각 id를 단건 조회(#84 seam)로 복원 — soft-delete/유실된 행은 떨군다.
+        val alive = ids.mapNotNull { id ->
+            dao.getTask(id)?.let { SavedTodo(id = it.id, title = it.title, estimatedMinutes = it.estimatedMinutes) }
+        }
+        if (alive.isEmpty()) {
+            // 전부 소실: stale 마커를 지우고 처음부터 다시 시작한다.
+            userPreferences.clearOnboardingSavedTaskIds()
+            return OnboardingProgress.NotStarted
+        }
+        return OnboardingProgress.TasksSaved(alive)
+    }
+
+    override suspend fun markOnboardingTasksSaved(ids: List<String>) {
+        userPreferences.setOnboardingSavedTaskIds(ids)
+    }
+
+    override suspend fun setOnboardingChatDone() {
+        // done 기록 + 중간 stage 마커 클리어 — 이후 onboardingProgress()는 NotStarted를 돌려주지만
+        // 게이트(onboardingChatDone)가 온보딩 챗 자체를 다시 열지 않는다.
+        userPreferences.setOnboardingChatDone()
+        userPreferences.clearOnboardingSavedTaskIds()
     }
 
     // ---- AI co-planning [#120] ----------------------------------------------------------------
