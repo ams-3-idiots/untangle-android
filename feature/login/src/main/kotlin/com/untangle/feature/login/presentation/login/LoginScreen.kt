@@ -21,6 +21,7 @@ import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.presentation.component.GoogleSignInButton
+import com.untangle.feature.login.presentation.component.LegalConsentNotice
 
 /**
  * Stateless login screen (the mandatory gate). Branding (원형 탱글 mascot + title/subtitle) with the
@@ -89,6 +90,8 @@ internal fun LoginScreen(
             onClick = onGoogleSignInClick,
             enabled = !state.isLoading,
         )
+        Spacer(Modifier.height(UntangleTheme.dimens.space4))
+        LegalConsentNotice()
         Spacer(Modifier.height(UntangleTheme.dimens.space8))
     }
 }
