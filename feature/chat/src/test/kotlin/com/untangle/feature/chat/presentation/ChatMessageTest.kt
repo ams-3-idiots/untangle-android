@@ -116,19 +116,21 @@ class ChatMessageTest {
     }
 
     @Test
-    fun `activeSegment BrainDump with a result bubble but no cards shows no Confirmation or Feedback`() {
+    fun `activeSegment BrainDump with zero cards shows the server clarify text instead of the pick prompt`() {
+        // AI가 실행할 일을 못 뽑은 턴 — 픽 카피("뽑아 봤어요")면 카드 없는 모순 화면이 되므로
+        // 서버의 재입력 안내를 그대로 노출한다(실기기 발견 #131 후속).
         val segment = activeSegment(
             ChatContract.State(
                 mode = ChatMode.BrainDump,
                 userText = "짧게",
-                assistantText = "정리할 게 없네요",
+                assistantText = "입력 내용이 잘 파악되지 않아요. 조금만 더 구체적으로 적어주세요.",
                 resultCards = emptyList(),
             ),
         )
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("짧게"),
-            ChatMessage.Ai("bd_result", BD_PICK_PROMPT),
+            ChatMessage.Ai("bd_result", "입력 내용이 잘 파악되지 않아요. 조금만 더 구체적으로 적어주세요."),
         ).inOrder()
         assertThat(segment.filterIsInstance<ChatMessage.Feedback>()).isEmpty()
     }

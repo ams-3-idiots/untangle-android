@@ -318,12 +318,17 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                 state.userText?.let { add(ChatMessage.User(it)) }
                 if (state.thinking) add(ChatMessage.Typing)
                 if (state.assistantText != null) {
-                    // BD 결과 버블은 스크립트 고정 (#131) — 서버 assistantText는 reveal 트리거로만.
-                    add(ChatMessage.Ai("bd_result", BD_PICK_PROMPT))
                     if (state.resultCards.isNotEmpty()) {
+                        // BD 결과 버블은 스크립트 고정 (#131) — 서버 assistantText는 reveal 트리거로만.
+                        add(ChatMessage.Ai("bd_result", BD_PICK_PROMPT))
                         add(ChatMessage.Confirmation)
                         // Feedback attaches to the result answer only (#117), never the intro/saved turns.
                         add(ChatMessage.Feedback("bd_result"))
+                    } else {
+                        // 카드 0개 = AI가 실행할 일을 못 뽑은 턴 — 픽 카피("뽑아 봤어요")를 쓰면
+                        // 카드 없는 모순 화면이 되므로 서버의 재입력 안내를 그대로 노출한다.
+                        // resultVisible=false로 남아 입력바 재전송이 새 dump를 시작한다.
+                        add(ChatMessage.Ai("bd_result", state.assistantText))
                     }
                 }
                 if (state.committed) {
