@@ -20,13 +20,14 @@
 - `data/di/` — `LoginServiceModule`(`@Provides` 공유 `Retrofit`→`LoginApi`), `LoginNetworkModule`(`@Binds` `TokenProvider`·`TokenRefresher`·`LoginRepository`).
 
 ## core:network / core:datastore 배선
-- **core:network 실 바인딩 제공처**: core:network는 `TokenProvider`/`TokenRefresher` 기본 바인딩이 없다(로그인 필수 피처가 항상 제공). 이 피처의 `LoginNetworkModule`이 `SessionTokenProvider`(→`TokenProvider`)·`SessionManager`(→`TokenRefresher`)를 `@Binds`로 제공해 공유 OkHttp 스택을 완성한다. `@HiltAndroidApp` app(= feature:auth 포함)에서 전체 그래프가 검증된다.
+- **core:network 실 바인딩 제공처**: core:network는 `TokenProvider`/`TokenRefresher` 기본 바인딩이 없다(로그인 필수 피처가 항상 제공). 이 피처의 `LoginNetworkModule`이 `SessionTokenProvider`(→`TokenProvider`)·`SessionManager`(→`TokenRefresher`)를 `@Binds`로 제공해 공유 OkHttp 스택을 완성한다. `@HiltAndroidApp` app(= feature:login 포함)에서 전체 그래프가 검증된다.
 - **DI 사이클 없음**: `SessionManager → LoginRemoteDataSource → LoginApi → Retrofit`이지만, core:network가 `Retrofit`을 `dagger.Lazy<Call.Factory>`로 지연 빌드하므로 OkHttp `Authenticator`(=`TokenRefresher`=SessionManager)는 **첫 요청 때** 생성된다(싱글턴 생성 이후). Lazy가 사이클을 끊는다.
 - **core:datastore 세션 저장 소비**: 영속 세션(access/refresh 토큰 + 절대 만료 시각)은 `SessionPreferencesDataSource`에 저장된다. `SessionManager`는 로그인/로그아웃/rotation에서 이 스토어에 쓰고(메모리 우선 기록으로 로그인 직후 stale 토큰 읽기 방지 후 prefs 갱신), **`session` Flow를 지속 관찰**한다 — 첫 방출은 콜드 스타트 하이드레이션, 이후 방출은 **외부 clear**(예: `feature:settings` 로그아웃)를 인메모리 스냅샷에 반영해 게이트를 로그인으로 되돌린다.
 
-## 외부 선행조건 (교체 필요)
-- `res/values/strings.xml`의 `google_web_client_id`는 **placeholder(`REPLACE_WITH_WEB_CLIENT_ID`)**. Firebase 콘솔에서 Google 로그인 활성화 후 발급되는 OAuth **Web Client ID**(app `google-services.json`의 `oauth_client`)로 교체해야 실제 로그인이 동작한다.
-- 백엔드 auth 엔드포인트(`/api/v1/auth/{login,refresh,logout}`)와 baseUrl(현재 core:network placeholder `https://example.com/`)이 확정돼야 E2E 동작.
+## 외부 선행조건
+- **완료** — `res/values/strings.xml`의 `google_web_client_id`에 실제 OAuth **Web Client ID**(`app/google-services.json`의 `oauth_client[client_type=3]`)가 배선됐다. Firebase 프로젝트 `untangle-a5c8e`에 Google 로그인 활성화 + **debug 키스토어 SHA-1 지문 등록** 완료(`336a2b57…4cf2`).
+- **완료** — baseUrl은 core:network `BuildConfig.BASE_URL`(root `local.properties`의 실 백엔드, #120). auth 엔드포인트는 `/api/v1/auth/{login,refresh,logout}`.
+- **남음** — 인증서 지문은 **서명 인증서마다 다르다**: release 키스토어(아직 서명 구성 없음)와 Play App Signing(Google 재서명) 지문은 각각 Firebase에 **추가 등록**해야 그 빌드에서 로그인이 동작한다. 현재 등록된 debug 지문으로는 debug 빌드만 유효.
 
 ## 로그아웃 (DataStore 기반, Napzak식)
 - **public 표면은 `LoginGate`뿐이다** — 별도 `AuthController`(app-hoist 로그아웃 콜백) 같은 것은 없다(그 아이디어는 폐기됨). 로그아웃 UI/트리거는 이 피처가 소유하지 않는다.
