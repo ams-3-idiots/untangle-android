@@ -13,8 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -37,6 +36,7 @@ internal class SessionManager @Inject constructor(
     private val store: InMemorySessionStore,
     private val prefs: SessionPreferencesDataSource,
     private val remote: LoginRemoteDataSource,
+    private val autoLogin: StartupAutoLogin,
 ) : TokenRefresher {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -47,7 +47,25 @@ internal class SessionManager @Inject constructor(
         // loginState) always mirror it. The first emission does cold-start hydration
         // (Loading → Authenticated/Unauthenticated); later emissions react to EXTERNAL clears — e.g.
         // logout from feature:settings clears the shared session store, which flips the gate to login.
-        prefs.session.onEach { store.set(it) }.launchIn(scope)
+        scope.launch {
+            var autoLoginTried = false
+            prefs.session.collect { stored ->
+                // Debug-only bypass: on the FIRST empty emission, try to obtain a session before
+                // publishing Unauthenticated — otherwise the gate would flash the login screen while
+                // the request is in flight. No-op (immediate null) in release and with the flag off,
+                // so the normal path pays nothing. Once per process: a later external clear (logout)
+                // must reach the login screen, not silently log back in.
+                if (stored == null && !autoLoginTried) {
+                    autoLoginTried = true
+                    val session = runCatching { autoLogin.attempt() }.getOrNull()
+                    if (session != null) {
+                        // persist() writes memory first, then DataStore — which re-emits here.
+                        runCatching { persist(session) }.onSuccess { return@collect }
+                    }
+                }
+                store.set(stored)
+            }
+        }
     }
 
     /** The gate signal, delegated to the in-memory store (recomputed on every mutation). */

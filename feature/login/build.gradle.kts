@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("untangle.android.feature")
     // Auth request/response DTOs are @Serializable — this feature owns its own Retrofit
@@ -5,8 +7,36 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Debug-only sign-in bypass config, read from the (gitignored) root local.properties — same
+// mechanism core:network uses for BASE_URL. Values there are already quoted string literals, so
+// they are passed to buildConfigField verbatim (re-quoting would produce a broken `""..."""`).
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { load(it) }
+    }
+}
+val testKeyField: String = localProperties.getProperty("TEST_KEY") ?: "\"\""
+// Opt-in: absent → false → debug behaves exactly like release (real Google sign-in).
+val authBypassField: String = localProperties.getProperty("AUTH_BYPASS") ?: "false"
+
 android {
     namespace = "com.untangle.feature.login"
+
+    buildFeatures {
+        // For the debug-only AUTH_BYPASS / TEST_KEY fields below.
+        buildConfig = true
+    }
+
+    buildTypes {
+        // Emitted in debug ONLY — neither the switch nor the test key exists in the release
+        // artifact, so the bypass cannot be flipped on in a shipped build and the secret
+        // never ships (core:analytics build-type @Binds precedent).
+        getByName("debug") {
+            buildConfigField("String", "TEST_KEY", testKeyField)
+            buildConfigField("boolean", "AUTH_BYPASS", authBypassField)
+        }
+    }
 }
 
 dependencies {

@@ -29,6 +29,12 @@
 - **완료** — baseUrl은 core:network `BuildConfig.BASE_URL`(root `local.properties`의 실 백엔드, #120). auth 엔드포인트는 `/api/v1/auth/{login,refresh,logout}`.
 - **남음** — 인증서 지문은 **서명 인증서마다 다르다**: release 키스토어(아직 서명 구성 없음)와 Play App Signing(Google 재서명) 지문은 각각 Firebase에 **추가 등록**해야 그 빌드에서 로그인이 동작한다. 현재 등록된 debug 지문으로는 debug 빌드만 유효.
 
+## debug 로그인 우회 (개발 편의 — 제품 계약 아님)
+- **목적**: debug 빌드에서 매번 Google 로그인을 거치지 않고 앱을 연다. `StartupAutoLogin` seam(`data/repository/`)을 `SessionManager`가 **콜드스타트 첫 빈 세션 방출 시 1회** 조회하고, 세션을 얻으면 `persist()`한다(게이트가 Unauthenticated로 넘어가기 **전**에 시도 → 로그인 화면 깜빡임 없음).
+- **바인딩은 buildType 분리**(core:analytics `@Binds` 선례): **release**=no-op(`{ null }` — 실 Google 로그인만이 유일 경로) / **debug**=`DebugStartupAutoLogin`(`POST auth/test-login`으로 **실 세션** 발급). 가짜 인증 상태가 아니라 서버 발급 토큰이라 chat AI·신고·401 rotation까지 프로덕션과 동일하게 동작한다.
+- **스위치**: gitignore된 root `local.properties`의 `AUTH_BYPASS=true`(+`TEST_KEY`). **둘 다 debug buildType에만 `buildConfigField`로 방출** — release 아티팩트엔 필드도 클래스도 없다(dex 검증 0건). 기본값 `false`라 플래그를 안 넣으면 debug도 실 로그인 경로 그대로 → **로그인 플로우 테스트에 코드 수정 불필요**.
+- **실패는 항상 로그인 화면으로 degrade**(오프라인·서버 다운·키 없음/오배치) — 예외를 삼키지 않고 `UntangleAuth` 태그로 로깅. 우회는 **프로세스당 1회**만 시도하므로 로그아웃 후에는 다시 로그인 화면이 뜬다(자동 재로그인 아님).
+
 ## 로그아웃 (DataStore 기반, Napzak식)
 - **public 표면은 `LoginGate`뿐이다** — 별도 `AuthController`(app-hoist 로그아웃 콜백) 같은 것은 없다(그 아이디어는 폐기됨). 로그아웃 UI/트리거는 이 피처가 소유하지 않는다.
 - **수동 로그아웃 = DataStore clear**: `feature:settings`가 로그아웃 확정 시 `core:datastore` `SessionPreferencesDataSource.clear()`를 **직접** 호출한다(feature ↛ feature이므로 `feature:login` 심볼을 import하지 않는다). `SessionManager`가 그 스토어를 관찰하고 있으므로 clear → 인메모리 스냅샷 null → `loginState`=`Unauthenticated` → 게이트가 로그인 화면 교체. app-hoist 콜백·재시작 없음.
