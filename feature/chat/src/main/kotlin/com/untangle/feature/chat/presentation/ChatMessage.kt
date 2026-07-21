@@ -144,6 +144,20 @@ internal const val GREETING_ID = "greeting"
 internal const val GREETING_TEXT =
     "안녕하세요! AI 어시스턴트 탱글이에요. 어떤 도움이 필요하신가요?"
 
+/**
+ * 인사 버블 카피 (#129 이름 개인화) — 저장된 이름이 있으면 "안녕하세요! {이름}님! …", 없으면
+ * [GREETING_TEXT] 그대로. **렌더 시점 치환**이다: 히스토리에는 여전히 [GREETING_ID] +
+ * [GREETING_TEXT]가 시드되고([greetingHistory] 불변 — 구조/seed 방식 유지), `ChatMessageItem`이
+ * [GREETING_ID] 버블만 이 함수로 카피를 바꿔 그린다 — 이름이 인사 시드 이후(비동기 DataStore
+ * 로드)에 도착해도 반영되고, 히스토리 재작성이 없다(#117 append-only 보존).
+ */
+internal fun greetingText(userName: String?): String =
+    if (userName.isNullOrBlank()) {
+        GREETING_TEXT
+    } else {
+        "안녕하세요! ${userName}님! AI 어시스턴트 탱글이에요. 어떤 도움이 필요하신가요?"
+    }
+
 /*
  * Fixed prompt copy [#120] — the scripted, non-AI bubbles: the mode intros, the Split write prompt,
  * the post-save "더 필요한 일" prompt, and the 저장 echo. Only the *result* bubbles ([ChatContract.State

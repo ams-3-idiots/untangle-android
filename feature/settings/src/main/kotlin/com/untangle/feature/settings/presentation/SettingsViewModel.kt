@@ -3,6 +3,7 @@ package com.untangle.feature.settings.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
+import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.usecase.SubmitFeedbackUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,6 +21,7 @@ import javax.inject.Inject
 internal class SettingsViewModel @Inject constructor(
     private val submitFeedback: SubmitFeedbackUseCase,
     private val sessionPreferences: SessionPreferencesDataSource,
+    private val userPreferences: UserPreferencesDataSource,
 ) : BaseViewModel<SettingsContract.State, SettingsContract.Intent, SettingsContract.Event, SettingsContract.SideEffect>(
     SettingsContract.State(),
 ) {
@@ -51,7 +53,13 @@ internal class SettingsViewModel @Inject constructor(
             }
 
             SettingsContract.Intent.Logout ->
-                viewModelScope.launch { sessionPreferences.clear() }
+                viewModelScope.launch {
+                    // 세션을 먼저 비워 게이트를 로그인 화면으로 되돌린 뒤 user prefs(이름)를 비운다
+                    // (#129 — §3-A 로그아웃 seam). 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가
+                    // 온보딩 화면을 스쳐 지나간다.
+                    sessionPreferences.clear()
+                    userPreferences.clear()
+                }
         }
     }
 

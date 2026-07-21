@@ -31,6 +31,12 @@ dependencies {
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
 
+    // core:datastore (#129 온보딩 이름 → 인사말 개인화): chat consumes the shared
+    // UserPreferencesDataSource (진짜 공유 prefs — login이 이름을 쓰고 chat이 인사말에서 읽음,
+    // 계약 §3-A) from its data/ package. Declared only because actually used (allowed matrix
+    // cell — same rule as core:database above).
+    implementation(projects.core.datastore)
+
     // Unit test harness [test/unit-test-harness]. Test sources are added separately.
     // mockk to fake ChatRepository/TaskDao, coroutines-test + turbine for ViewModel Flow tests.
     testImplementation(libs.junit)

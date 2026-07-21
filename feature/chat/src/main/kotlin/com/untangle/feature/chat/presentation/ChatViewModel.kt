@@ -83,6 +83,14 @@ internal class ChatViewModel @Inject constructor(
                 savedStateHandle[KEY_HISTORY] = Json.encodeToString(history)
             }
         }
+
+        // 사용자 이름은 datastore가 SSOT (#129 인사말 개인화): Flow 관찰만으로 상태에 반영한다 —
+        // 인사 버블은 렌더 시점에 이 값으로 카피만 치환한다(히스토리 시드 불변, greetingText 참조).
+        viewModelScope.launch {
+            repository.observeUserName().collect { name ->
+                dispatch(ChatContract.Event.UserNameChanged(name))
+            }
+        }
     }
 
     override fun handleIntent(intent: ChatContract.Intent) {
@@ -134,7 +142,9 @@ internal class ChatViewModel @Inject constructor(
         when (event) {
             // A mode chip freezes the current segment into history and starts a fresh segment for the
             // picked mode with the chip-entry echo shown (chipEntered = true). Session data
-            // (sessionId) and the thumbs-up set persist across the switch.
+            // (sessionId), the thumbs-up set and the userName snapshot (#129) persist across the
+            // switch — every fresh-State construction below carries userName so a segment restart
+            // can never silently drop the loaded name (greeting personalization).
             is ChatContract.Event.ModeSelected ->
                 ChatContract.State(
                     history = state.freeze(),
@@ -142,6 +152,7 @@ internal class ChatViewModel @Inject constructor(
                     chipEntered = true,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    userName = state.userName,
                 )
 
             // A context-entered Split (from a todo's 쪼개기) freezes the current segment, mounts the
@@ -157,6 +168,7 @@ internal class ChatViewModel @Inject constructor(
                     thinking = true,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    userName = state.userName,
                 )
 
             // Chip-entered Split write-first (#117): the typed task-to-split was persisted → freeze the
@@ -173,6 +185,7 @@ internal class ChatViewModel @Inject constructor(
                     thinking = true,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    userName = state.userName,
                 )
 
             // From idle OR after a save, a typed turn freezes the current segment and starts a fresh
@@ -186,6 +199,7 @@ internal class ChatViewModel @Inject constructor(
                         userText = event.text,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        userName = state.userName,
                     )
                 } else {
                     state.copy(userText = event.text)
@@ -224,11 +238,14 @@ internal class ChatViewModel @Inject constructor(
 
             ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null)
 
-            // 처음으로 — full reset back to the idle greeting (history = greeting only, thumbs-up cleared).
+            // 처음으로 — full reset back to the idle greeting (history = greeting only, thumbs-up
+            // cleared). The userName snapshot survives (#129) — onEnter dispatches this every open,
+            // and dropping it would momentarily de-personalize the greeting until the flow re-emits.
             ChatContract.Event.FlowReset ->
                 ChatContract.State(
                     history = greetingHistory(),
                     sessionId = state.sessionId,
+                    userName = state.userName,
                 )
 
             // 다시 작성/정리/쪼개기 — freeze the current result into history and re-run the mode below it.
@@ -242,6 +259,7 @@ internal class ChatViewModel @Inject constructor(
                         chipEntered = false,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        userName = state.userName,
                     )
                 ChatMode.Split ->
                     ChatContract.State(
@@ -255,6 +273,7 @@ internal class ChatViewModel @Inject constructor(
                         thinking = true,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        userName = state.userName,
                     )
                 ChatMode.None -> state
             }
@@ -301,6 +320,9 @@ internal class ChatViewModel @Inject constructor(
                     savedTitle = event.title,
                     detailCardId = null,
                 )
+
+            // datastore SSOT의 사용자 이름이 방출/변경됐다 (#129) — 인사말 렌더 카피에 반영.
+            is ChatContract.Event.UserNameChanged -> state.copy(userName = event.name)
         }
 
     /**

@@ -19,8 +19,13 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -33,6 +38,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.rememberNavigator
 import com.untangle.core.ui.TrackPageJank
@@ -40,6 +46,7 @@ import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import com.untangle.feature.login.LoginGate
 import com.untangle.feature.chat.ChatSheet
+import com.untangle.feature.onboarding.OnboardingNameRoute
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
@@ -81,10 +88,17 @@ class MainActivity : ComponentActivity() {
                         color = UntangleTheme.colors.background.gray,
                     ) {
                         // Mandatory Google login gate — the app content is composed only once a
-                        // session exists (splash while hydrating, login screen otherwise). The
-                        // forced-logout path flows through this gate automatically.
-                        LoginGate {
-                            UntangleApp()
+                        // session exists AND the onboarding name step is done (splash while
+                        // hydrating, login screen / name screen otherwise). The forced-logout
+                        // path flows through this gate automatically. The onboarding name screen
+                        // is owned by feature:onboarding and injected here as the gate's slot
+                        // (feature↛feature — login never imports onboarding; only the app, the
+                        // sole module that depends on features, wires the two together).
+                        // justOnboarded is true only right after finishing the name step this
+                        // session (#129) — the app uses it to auto-open the chat overlay exactly
+                        // once.
+                        LoginGate(onboarding = { OnboardingNameRoute() }) { justOnboarded ->
+                            UntangleApp(autoOpenChat = justOnboarded)
                         }
                     }
                 }
@@ -133,11 +147,24 @@ class MainActivity : ComponentActivity() {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun UntangleApp() {
+private fun UntangleApp(autoOpenChat: Boolean) {
     val navigator = rememberNavigator()
     val snackbarHostState = remember { SnackbarHostState() }
     // Survives the Chat sheet leaving the composition (see the onShowMessage below).
     val appScope = rememberCoroutineScope()
+
+    // 온보딩 확인 직후 이번 세션 1회만 빈 챗 오버레이를 자동 오픈(#129). login은 ChatRoute를
+    // 모르므로(feature↛feature) 게이트는 justOnboarded 신호만 넘기고, 실제 오픈은 여기서
+    // navigation-conventions의 chatOverlay 가로채기(navigate가 ChatRoute를 오버레이로 라우팅)
+    // 그대로 수행한다. rememberSaveable 가드라 회전·프로세스 데스 재생성에 중복 오픈이 없고,
+    // 이름이 이미 저장된 재실행은 autoOpenChat=false라 아무것도 하지 않는다.
+    var chatAutoOpened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(autoOpenChat) {
+        if (autoOpenChat && !chatAutoOpened) {
+            chatAutoOpened = true
+            navigator.navigate(ChatRoute())
+        }
+    }
 
     // Single app-level snackbar entry point handed to features (NIA shape). Returns true
     // when the optional action was tapped; features currently pass a null action.

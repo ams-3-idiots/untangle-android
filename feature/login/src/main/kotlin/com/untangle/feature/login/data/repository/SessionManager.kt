@@ -2,6 +2,7 @@ package com.untangle.feature.login.data.repository
 
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.core.datastore.session.StoredSession
+import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.TokenRefresher
 import com.untangle.feature.login.data.remote.datasource.LoginRemoteDataSource
 import com.untangle.feature.login.data.remote.dto.LoginRequestDto
@@ -35,6 +36,7 @@ import javax.inject.Singleton
 internal class SessionManager @Inject constructor(
     private val store: InMemorySessionStore,
     private val prefs: SessionPreferencesDataSource,
+    private val userPrefs: UserPreferencesDataSource,
     private val remote: LoginRemoteDataSource,
     private val autoLogin: StartupAutoLogin,
 ) : TokenRefresher {
@@ -48,15 +50,18 @@ internal class SessionManager @Inject constructor(
         // (Loading → Authenticated/Unauthenticated); later emissions react to EXTERNAL clears — e.g.
         // logout from feature:settings clears the shared session store, which flips the gate to login.
         scope.launch {
-            var autoLoginTried = false
+            var firstEmission = true
             prefs.session.collect { stored ->
-                // Debug-only bypass: on the FIRST empty emission, try to obtain a session before
-                // publishing Unauthenticated — otherwise the gate would flash the login screen while
-                // the request is in flight. No-op (immediate null) in release and with the flag off,
-                // so the normal path pays nothing. Once per process: a later external clear (logout)
-                // must reach the login screen, not silently log back in.
-                if (stored == null && !autoLoginTried) {
-                    autoLoginTried = true
+                // Debug-only bypass: only when the process's FIRST emission (cold-start hydration)
+                // is empty, try to obtain a session before publishing Unauthenticated — otherwise
+                // the gate would flash the login screen while the request is in flight. No-op
+                // (immediate null) in release and with the flag off. Disarmed on the first emission
+                // REGARDLESS of emptiness: a later external clear (logout) must reach the login
+                // screen, not silently log back in — the old `first empty emission` guard stayed
+                // armed when cold start already had a session and misfired on logout (#129).
+                val attemptBypass = firstEmission && stored == null
+                firstEmission = false
+                if (attemptBypass) {
                     val session = runCatching { autoLogin.attempt() }.getOrNull()
                     if (session != null) {
                         // persist() writes memory first, then DataStore — which re-emits here.
@@ -89,6 +94,8 @@ internal class SessionManager @Inject constructor(
         if (rt != null) runCatching { remote.logout(RefreshRequestDto(rt)) }
         store.set(null)
         prefs.clear()
+        // 다른 계정 재로그인 대비 — 이름·AI 동의 user prefs도 세션과 함께 초기화(#129).
+        userPrefs.clear()
     }
 
     /**
@@ -136,6 +143,8 @@ internal class SessionManager @Inject constructor(
     private suspend fun forceLogout(): String? {
         store.set(null)
         prefs.clear()
+        // 강제 로그아웃도 수동과 동일하게 user prefs(이름·AI 동의)까지 초기화(#129).
+        userPrefs.clear()
         return null
     }
 
