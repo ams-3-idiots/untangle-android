@@ -6,12 +6,13 @@
 - Preference DataStore로 **사용자 설정·토글·플래그** 같은 key-value 영속화를 담당한다.
 - Room(엔티티 데이터)과 별개의 영속화 축. 읽기는 `Flow`로 반응형 노출, 쓰기는 `suspend`(edit)로 예정.
 - **소유 원칙:** 여기엔 **진짜 공유(세션/인증 등) 최소 prefs**만 둔다. 피처 전용 prefs는 각 피처 `data/`가 소유. 로그아웃 시 전체 clear는 `Clearable`/`DataStoreCleaner` seam으로 (문서화 패턴, 미배선 — 계약 §3-A 참조).
-- **현재 상태:** 세션/인증 prefs **구현됨**(계약 §3-A "진짜 공유(세션/인증)" 실현). `session/SessionPreferencesDataSource`(access/refresh 토큰 + 절대 만료 시각)를 노출하며, feature:auth의 session manager가 소비한다.
+- **현재 상태:** 세션/인증 prefs **구현됨**(계약 §3-A "진짜 공유(세션/인증)" 실현). `session/SessionPreferencesDataSource`(access/refresh 토큰 + 절대 만료 시각)를 노출하며, feature:auth의 session manager가 소비한다. 사용자 prefs(온보딩 이름)도 **구현됨**(#129) — `user/UserPreferencesDataSource`.
 
 ## 여기 두는 것
-- `di/DataStoreModule`(internal object) — Hilt `@Provides @Singleton`으로 세션 전용 `DataStore<Preferences>`(파일명 `untangle_session`) 제공. `PreferenceDataStoreFactory.create`.
+- `di/DataStoreModule`(internal object) — Hilt `@Provides @Singleton`으로 파일별 `DataStore<Preferences>` 제공(`PreferenceDataStoreFactory.create`). 관심사별 전용 파일 + internal qualifier: `@SessionDataStore`→`untangle_session`, `@UserDataStore`→`untangle_user`.
 - `session/SessionPreferencesDataSource`(public, `@Singleton`, `@Inject`) — 이 모듈이 제공하는 **prefs datasource**. `session: Flow<StoredSession?>`(미저장 시 null·읽기 `IOException`은 `emptyPreferences`로 흡수→null)·`update(session)`(3키 원자적 `edit`)·`clear()`(로그아웃).
 - `session/StoredSession`(public data class) — `accessToken`·`refreshToken`·`expiresAtEpochSec`(절대 만료=epoch 초; feature:auth가 `now + expiresInSeconds`로 계산). 저장 키: `accessToken`/`refreshToken`(string)·`expiresAt`(long).
+- `user/UserPreferencesDataSource`(public, `@Singleton`, `@Inject`) — 온보딩 사용자 이름(#129). `userName: Flow<String?>`(미설정/blank→null)·`setUserName`·`clear()`(로그아웃 시 세션 clear와 함께 호출). feature:login이 이름을 쓰고 feature:chat이 이름(인사말)을 소비. AI 데이터 전송 동의는 Android 정책상 불필요 판정으로 미구현(#129, iOS만 별도 구현).
 - (예정) 그 외 설정 읽기/쓰기 메서드. 키 구체는 미확정 → 필요할 때 합의 후 추가.
 
 ## 여기 두지 않는 것
