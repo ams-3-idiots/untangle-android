@@ -13,6 +13,10 @@ import retrofit2.http.POST
  * core:network injects (see `LoginServiceModule`). Returns `Response<Dto>` per the TEA-250 contract —
  * `checkResponse` unwraps (non-2xx → HttpResponseException), the datasource is the only unwrap point.
  *
+ * Paths are **relative with no leading slash** and carry **no `api/v1` prefix** — `BuildConfig.BASE_URL`
+ * already ends in `/api/v1/` (#120), so `"auth/login"` resolves to `<host>/api/v1/auth/login`. Adding
+ * the prefix here doubles it (`/api/v1/api/v1/...` → 401 from the proxy).
+ *
  * `refresh`/`logout` carry the recursion-guard sentinel header
  * ([com.untangle.core.network.AUTH_SKIP_HEADER] = `"X-Untangle-Auth-Skip"`, a literal here because
  * `@Headers` needs a compile-time constant) so the auth machinery never tries to authenticate or
@@ -21,14 +25,14 @@ import retrofit2.http.POST
  */
 internal interface LoginApi {
 
-    @POST("api/v1/auth/login")
+    @POST("auth/login")
     suspend fun login(@Body body: LoginRequestDto): Response<TokenResponseDto>
 
     @Headers("X-Untangle-Auth-Skip: 1") // = AUTH_SKIP_HEADER (literal required in @Headers)
-    @POST("api/v1/auth/refresh")
+    @POST("auth/refresh")
     suspend fun refresh(@Body body: RefreshRequestDto): Response<TokenResponseDto>
 
     @Headers("X-Untangle-Auth-Skip: 1")
-    @POST("api/v1/auth/logout")
+    @POST("auth/logout")
     suspend fun logout(@Body body: RefreshRequestDto): Response<Unit>
 }
