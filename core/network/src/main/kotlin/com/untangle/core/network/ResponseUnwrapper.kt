@@ -64,3 +64,29 @@ fun <T> checkResponse(response: Response<T>): T {
  */
 inline fun <T, R> checkResponse(response: Response<T>, transform: (T) -> R): R =
     transform(checkResponse(response))
+
+/**
+ * [checkResponse] for **body-less** success responses — e.g. HTTP 204 No Content, as
+ * returned by report submission (`POST reports` → `Response<Unit>`).
+ *
+ *  - HTTP 2xx (body present or not) → returns [Unit]
+ *  - non-2xx → throws [HttpResponseException] (status + rawCode + request URL; raw error
+ *    body carried as `cause?.message`), identical to the generic overload
+ *
+ * This exists because the generic `checkResponse<T>` treats a 2xx response with a null
+ * body as an [IllegalStateException] — which would misfire on a legitimate 204. A
+ * `Response<Unit>` argument resolves to this more-specific non-generic overload rather
+ * than the generic `Response<T>`, so `checkResponse(service.submitReport(...))` is
+ * unambiguous and 204-safe.
+ */
+fun checkResponse(response: Response<Unit>) {
+    if (response.isSuccessful) return
+    val errorBody = response.errorBody()?.string()
+    throw HttpResponseException(
+        status = HttpResponseStatus.create(response.code()),
+        rawCode = response.code(),
+        errorRequestUrl = response.raw().request.url.toString(),
+        msg = "Http Request Failed (${response.code()}) ${response.message()}, $errorBody",
+        cause = errorBody?.let(::Throwable),
+    )
+}

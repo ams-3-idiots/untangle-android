@@ -2,14 +2,27 @@ package com.untangle.feature.todo.presentation
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
-import com.untangle.feature.todo.domain.model.todo.Importance
+import com.untangle.core.common.model.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 
 /**
- * MVI contract for the "할 일"(홈) screen (TEA-295) — State, Intent and one-shot SideEffect
- * unified in a single file. Stays `internal` (vertical slice); only
+ * The four collapsible home sections (#99). The active list is bucketed by [Importance] into three
+ * importance sections (a **presentation grouping** — the DAO already hands back active tasks sorted
+ * importance high→low), plus the completed "완료" section that stays on home (사용자 결정):
+ *  - [NOW]   "지금 할 일"  — High importance, **expanded by default**.
+ *  - [NEXT]  "이어서 할 일" — Medium importance, collapsed by default.
+ *  - [LATER] "나중에 할 일" — Low importance, collapsed by default.
+ *  - [DONE]  "완료"        — completed tasks, collapsed by default.
+ *
+ * Archived tasks are NOT a home section — they live on the separate 보관함 page (#99).
+ */
+internal enum class HomeSection { NOW, NEXT, LATER, DONE }
+
+/**
+ * MVI contract for the "할 일"(홈) screen (TEA-295, home IA overhaul #99) — State, Intent and
+ * one-shot SideEffect unified in a single file. Stays `internal` (vertical slice); only
  * [com.untangle.feature.todo.TodoRoute] is public.
  */
 internal interface TodoContract {
@@ -17,18 +30,14 @@ internal interface TodoContract {
     /**
      * Immutable snapshot the home screen renders from.
      *
-     * @param active active parents, already importance high→low (the "할 일" section).
+     * @param active active parents, already importance high→low (bucketed into the 지금/이어서/
+     *   나중에 할 일 sections in presentation via [now]/[next]/[later]).
      * @param done completed parents (the collapsed "완료" section).
-     * @param archived archived parents (the collapsed "나중에" section).
      * @param isLoading true until the first Room emission arrives.
-     * @param activeExpanded whether the "할 일" section is expanded (default open).
-     * @param doneExpanded whether the "완료" section is expanded (default collapsed).
-     * @param archivedExpanded whether the "나중에" section is expanded (default collapsed).
+     * @param expandedSections which of the four [HomeSection]s are currently expanded — defaults to
+     *   just [HomeSection.NOW] ("지금 할 일" 펼침 기본, others 접힘 기본, #99).
      * @param isAddSheetOpen whether the manual-add ("할 일 입력") sheet is shown.
-     * @param isOverflowMenuOpen whether the header overflow (⋯) menu is shown.
-     * @param optionsTarget the active todo whose long-press options sheet is open, or `null`.
-     *   Folding visibility + argument into one nullable field makes a "sheet closed but a target
-     *   lingers" state unrepresentable.
+     * @param isMenuOpen whether the header hamburger (≡) menu {보관함, 설정} is shown.
      * @param expandedIds ids of the active cards whose inline subtask list is expanded (§4-B
      *   follow-up ② — chevron toggle). Presentation-only, never persisted.
      * @param editTargetId id of the todo whose edit sheet (§4-B follow-up ③) is open, or `null`.
@@ -38,32 +47,35 @@ internal interface TodoContract {
     data class State(
         val active: List<Todo> = emptyList(),
         val done: List<Todo> = emptyList(),
-        val archived: List<Todo> = emptyList(),
         val isLoading: Boolean = true,
-        val activeExpanded: Boolean = true,
-        val doneExpanded: Boolean = false,
-        val archivedExpanded: Boolean = false,
+        val expandedSections: Set<HomeSection> = setOf(HomeSection.NOW),
         val isAddSheetOpen: Boolean = false,
-        val isOverflowMenuOpen: Boolean = false,
-        val optionsTarget: Todo? = null,
+        val isMenuOpen: Boolean = false,
         val expandedIds: Set<String> = emptySet(),
         val editTargetId: String? = null,
     ) : BaseContract.State {
 
-        /** True when there is nothing at all to show (drives the empty-state copy). */
-        val isEmpty: Boolean get() = active.isEmpty() && done.isEmpty() && archived.isEmpty()
+        /** "지금 할 일" — High importance active tasks (order preserved from [active]). */
+        val now: List<Todo> get() = active.filter { it.importance == Importance.HIGH }
+
+        /** "이어서 할 일" — Medium importance active tasks. */
+        val next: List<Todo> get() = active.filter { it.importance == Importance.MEDIUM }
+
+        /** "나중에 할 일" — Low importance active tasks. */
+        val later: List<Todo> get() = active.filter { it.importance == Importance.LOW }
+
+        /** True when there is nothing at all to show on home (drives the header + empty-state copy). */
+        val isEmpty: Boolean get() = active.isEmpty() && done.isEmpty()
 
         /**
-         * The live todo behind the open edit sheet, resolved by [editTargetId] across all three
-         * sections (an edit-sheet check toggle may move it between 할 일↔완료 without closing the
-         * sheet). `null` when no sheet is open — or when the target vanished (deleted), which
-         * makes the sheet dismiss itself.
+         * The live todo behind the open edit sheet, resolved by [editTargetId] across the two home
+         * sections (an edit-sheet check toggle may move it 할 일↔완료 without closing the sheet).
+         * `null` when no sheet is open — or when the target vanished (archived/deleted), which makes
+         * the sheet dismiss itself.
          */
         val editTarget: Todo?
             get() = editTargetId?.let { id ->
-                active.firstOrNull { it.id == id }
-                    ?: done.firstOrNull { it.id == id }
-                    ?: archived.firstOrNull { it.id == id }
+                active.firstOrNull { it.id == id } ?: done.firstOrNull { it.id == id }
             }
     }
 
@@ -73,31 +85,13 @@ internal interface TodoContract {
         /** Card check-circle tapped — flips ACTIVE↔DONE (persisted). */
         data class ToggleDone(val todo: Todo) : Intent
 
-        /** Active card long-pressed — opens the {보관, 삭제} options sheet for [todo]. */
-        data class LongPress(val todo: Todo) : Intent
+        /** 활성 카드 탭 — 상세/편집 시트 직행(#116 C-1). */
+        data class EditTodo(val id: String) : Intent
 
-        /** Dismiss the options sheet without acting. */
-        data object CloseOptions : Intent
+        /** Collapse/expand one of the four home [section]s. */
+        data class ToggleSection(val section: HomeSection) : Intent
 
-        /** Options sheet "보관" — archive the sheet's target (persisted). */
-        data object ArchiveTarget : Intent
-
-        /** Options sheet "삭제" — delete the sheet's target (persisted). */
-        data object DeleteTarget : Intent
-
-        /** Archived card tapped — restore it to the active list (REQ-ED-3, persisted). */
-        data class RestoreArchived(val todo: Todo) : Intent
-
-        /** Collapse/expand the "할 일" section. */
-        data object ToggleActiveSection : Intent
-
-        /** Collapse/expand the "완료" section. */
-        data object ToggleDoneSection : Intent
-
-        /** Collapse/expand the "나중에" section. */
-        data object ToggleArchivedSection : Intent
-
-        /** Open the manual-add ("할 일 입력") sheet (header + or section +). */
+        /** Open the manual-add ("할 일 입력") sheet (header +). */
         data object OpenAddSheet : Intent
 
         /** Dismiss the manual-add sheet. */
@@ -115,28 +109,16 @@ internal interface TodoContract {
             val memo: String?,
         ) : Intent
 
-        /**
-         * Manual-add sheet [⋯] — insert the draft immediately (with picked [importance]/
-         * [estimatedMinutes] and optional [memo]) and hand off to that new todo's edit sheet
-         * (§4-C ③). A blank draft is ignored (the screen only sends this when the title is non-blank).
-         */
-        data class AddThenEdit(
-            val title: String,
-            val importance: Importance,
-            val estimatedMinutes: Int?,
-            val memo: String?,
-        ) : Intent
+        /** Open the header hamburger (≡) menu {보관함, 설정}. */
+        data object OpenMenu : Intent
 
-        /** Open the header overflow (⋯) menu. */
-        data object OpenOverflowMenu : Intent
+        /** Dismiss the header hamburger menu. */
+        data object CloseMenu : Intent
 
-        /** Dismiss the header overflow menu. */
-        data object CloseOverflowMenu : Intent
+        /** Hamburger "보관함" — navigate to the archive page ([com.untangle.core.navigation.ArchiveRoute]). */
+        data object OpenArchive : Intent
 
-        /** Overflow "우선순위 자동 분류" — not built yet, shows a "준비 중" snackbar. */
-        data object AutoClassify : Intent
-
-        /** Overflow "설정" — navigates to the settings screen (SettingsRoute, #91). */
+        /** Hamburger "설정" — navigate to the settings page ([com.untangle.core.navigation.SettingsRoute], #91). */
         data object OpenSettings : Intent
 
         /** FAB tapped — open a fresh AI chat overlay (no context). */
@@ -147,9 +129,6 @@ internal interface TodoContract {
 
         /** Subtask check tapped (inline expand or edit sheet) — flips ACTIVE↔DONE (persisted). */
         data class ToggleSubtask(val subtask: Subtask) : Intent
-
-        /** Options sheet "수정" — close the options sheet and open the edit sheet (§4-B ③). */
-        data object EditTarget : Intent
 
         /** Dismiss the edit sheet (X / scrim) — edits are already persisted, nothing to save. */
         data object CloseEdit : Intent
@@ -173,7 +152,7 @@ internal interface TodoContract {
         /** Edit sheet [할 일 쪼개기] — open the Chat 쪼개기 overlay with this todo as context (§5 (b), picker skipped). */
         data object SplitTodo : Intent
 
-        /** Edit sheet ⋯ menu "보관" — archive the edit target and close the sheet. */
+        /** Edit sheet ⋯ menu "나중으로" — archive the edit target and close the sheet. */
         data object ArchiveFromEdit : Intent
 
         /** Edit sheet ⋯ menu "삭제" — delete the edit target and close the sheet. */
@@ -190,20 +169,8 @@ internal interface TodoContract {
         /** A fresh home aggregate arrived from Room (the SSOT Flow re-emitted). */
         data class HomeLoaded(val home: TodoHome) : Event
 
-        /** The long-press options sheet opened for [todo]. */
-        data class OptionsOpened(val todo: Todo) : Event
-
-        /** The options sheet closed (dismiss / archive / delete acted). */
-        data object OptionsClosed : Event
-
-        /** The "할 일" section expand/collapse flipped. */
-        data object ActiveSectionToggled : Event
-
-        /** The "완료" section expand/collapse flipped. */
-        data object DoneSectionToggled : Event
-
-        /** The "나중에" section expand/collapse flipped. */
-        data object ArchivedSectionToggled : Event
+        /** One home [section]'s expand/collapse flipped. */
+        data class SectionToggled(val section: HomeSection) : Event
 
         /** The manual-add ("할 일 입력") sheet opened. */
         data object AddSheetOpened : Event
@@ -211,11 +178,11 @@ internal interface TodoContract {
         /** The manual-add sheet closed (dismiss / submit). */
         data object AddSheetClosed : Event
 
-        /** The header overflow (⋯) menu opened. */
-        data object OverflowMenuOpened : Event
+        /** The header hamburger (≡) menu opened. */
+        data object MenuOpened : Event
 
-        /** The header overflow menu closed (dismiss / auto-classify / settings). */
-        data object OverflowMenuClosed : Event
+        /** The header hamburger menu closed (dismiss / archive / settings). */
+        data object MenuClosed : Event
 
         /** A card's inline subtask list expand/collapse flipped (§4-B ②). */
         data class ExpandToggled(val id: String) : Event
@@ -237,8 +204,9 @@ internal interface TodoContract {
         data class Navigate(val key: NavKey) : SideEffect
 
         /**
-         * One-shot user notice (snackbar). Used for the "준비 중" placeholders
-         * (auto-classify / settings).
+         * One-shot user notice (snackbar) — routed to the app-owned host via `onShowSnackbar`
+         * (handled by [com.untangle.feature.todo.TodoRoute]). Kept as a general-purpose notice
+         * seam for "준비 중" style placeholders.
          */
         data class ShowMessage(val message: String) : SideEffect
     }

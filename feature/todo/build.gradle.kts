@@ -17,4 +17,12 @@ dependencies {
     // (ACL) inside data/. TodoDao is injected via the Hilt graph provided by core:database.
     // Todo is offline-only (Room = SSOT) — no core:network / remote layer (#92).
     implementation(projects.core.database)
+
+    // Unit test harness [test/unit-test-harness]. Test sources are added separately.
+    // mockk to fake TodoRepository/TaskDao, coroutines-test + turbine for ViewModel/UseCase Flow.
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
 }

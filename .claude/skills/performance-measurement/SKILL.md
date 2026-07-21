@@ -103,7 +103,7 @@ per-frame `Log.v`(프레임당 1건 = 스팸·비용)를 **집계기**로 교체
 ### B-4. 프로필 여정 (BaselineProfileGenerator — 구현됨)
 
 `rule.collect(packageName = "com.untangle.app", includeInStartupProfile = true)`:
-cold start → `today_list` 대기(`Until.hasObject`, 10s) → 리스트 fling DOWN 3회(`By.scrollable(true)` **null-safe** — seed 데이터가 작아 스크롤 불가면 no-op 스킵, `gestureMargin = displayWidth/5`) → `chat_fab` 클릭 → `chat_sheet` 대기 → back으로 시트 닫기(반복 iteration 상태 동일화). 상수(패키지/태그/타임아웃/횟수)는 companion object.
+cold start → `today_list` 대기(`Until.hasObject`, 10s) → 리스트 fling DOWN 3회(`By.scrollable(true)` **null-safe** — 리스트가 비었거나 짧아 스크롤 불가면 no-op 스킵, `gestureMargin = displayWidth/5`) → `chat_fab` 클릭 → `chat_sheet` 대기 → back으로 시트 닫기(반복 iteration 상태 동일화). 상수(패키지/태그/타임아웃/횟수)는 companion object.
 
 ### B-5. 시작 벤치마크 (StartupBenchmarks — 구현됨)
 
@@ -132,7 +132,7 @@ AndroidArchi `:tti` = **순수 Kotlin JVM 모듈** 패턴:
 - **20s 타임아웃 강제 flush**(끝나지 않은 추적 유실 방지) + **bounce 판정**(로딩 완료 전 이탈).
 - Reporter/Logger seam: Debug=println/logcat, Remote=no-op — "얇은 seam + 빌드타입 sink 교체"로 Untangle core:analytics 철학과 일치.
 
-**도입 판단 기준**: 실사용자 로딩 성능 데이터가 필요해질 때(= 원격 연동·실데이터 로딩이 확정된 후). 현재는 로컬 Room seed뿐이라 측정할 원격 로딩이 없다 — 조기 도입 금지. **또한 위 보류 결정(2026-07-02)에 따라, 조건이 충족되더라도 사용자 재논의 없이는 착수하지 않는다.**
+**도입 판단 기준**: 실사용자 로딩 성능 데이터가 필요해질 때(= 원격 연동·실데이터 로딩이 확정된 후). 현재는 로컬 Room 데이터뿐이라 측정할 원격 로딩이 없다 — 조기 도입 금지. **또한 위 보류 결정(2026-07-02)에 따라, 조건이 충족되더라도 사용자 재논의 없이는 착수하지 않는다.**
 **배치 권장**: 신규 `:core:tti`(순수 Kotlin — 기존 `KotlinLibraryConventionPlugin` 재사용) 또는 core:analytics 인접. 모듈 신설이므로 §B와 동일하게 계약 갱신 + iOS parity 필수.
 
 ## D. Compose 컴파일러 메트릭 (⛔ 현재 미구성 — 도입 시)

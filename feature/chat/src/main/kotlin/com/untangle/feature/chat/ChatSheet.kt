@@ -19,17 +19,22 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * chat never owns a back stack and never references another feature. The single outward
  * signal is [onDismiss].
  *
- * Stateful: obtains [ChatViewModel] via Hilt, subscribes to `uiState`, collects the
- * one-shot `Dismiss` effect, and renders the stateless [ChatScreen]. Route-only-public
- * rule preserved — everything under `presentation/` stays `internal`.
+ * Stateful: obtains [ChatViewModel] via Hilt, subscribes to `uiState`, collects the one-shot
+ * `ReportDone` effect, and renders the stateless [ChatScreen]. Route-only-public rule preserved —
+ * everything under `presentation/` stays `internal`.
  *
  * @param itemId optional todo this chat was opened for (null = a fresh conversation). A non-null id
  *   is **the target todo's id** (§5 (b) 쪼개기 진입): it is handed to the ViewModel once via
  *   [ChatContract.Intent.Enter] so Split is auto-selected — the ViewModel looks the id up in Room to
  *   resolve the target task's title for the context card (the overlay is not a NavDisplay entry, so
  *   there is no SavedStateHandle carrying it). Committed subtasks are filed under this id.
- * @param onShowMessage host callback to surface a snackbar (담기 confirmation) [#84].
- * @param onDismiss host callback to close the sheet.
+ * @param onShowMessage host snackbar callback. 담기 no longer uses it (the Figma 정본 keeps the
+ *   conversation open after 저장 — an in-conversation confirmation, not a snackbar-then-dismiss, #100);
+ *   it now carries the **report result** notice ([ChatContract.SideEffect.ReportDone], #91) without
+ *   dismissing the sheet.
+ * @param onDismiss host callback to close the sheet. Chat no longer triggers it from within
+ *   (저장 continues the conversation, #100; there is no close button, #117) — the app wires it to the
+ *   sheet's swipe/scrim `onDismissRequest`. Kept for the host's sheet-dismiss plumbing.
  */
 @Composable
 fun ChatSheet(
@@ -56,14 +61,12 @@ fun ChatSheet(
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                is ChatContract.SideEffect.CommitDone -> {
-                    onShowMessage(effect.message)
-                    onDismiss()
-                }
-                // Report result (#91): snackbar only — the modal already closed via state and the
-                // conversation stays open (unlike 담기, no dismiss).
+                // Snackbar only — the sheet stays open in every case: 담기 is state-driven
+                // (저장=대화 지속, #100) and there is no dismiss from within (#117).
+                //  - ReportDone (#91): the report result; the modal already closed via state.
+                //  - ShowMessage (#120): an AI call failed; the conversation stays open so the user retries.
                 is ChatContract.SideEffect.ReportDone -> onShowMessage(effect.message)
-                ChatContract.SideEffect.Dismiss -> onDismiss()
+                is ChatContract.SideEffect.ShowMessage -> onShowMessage(effect.message)
             }
         }
     }

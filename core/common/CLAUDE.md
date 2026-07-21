@@ -1,11 +1,13 @@
-# :core:common — 경량 MVI base + 공유 유틸 (UI·데이터 없음)
+# :core:common — 경량 MVI base + 최소 공유 도메인 enum + 공유 유틸 (UI·데이터 없음)
 
 > 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
 
 ## 역할
 - 피처 ViewModel이 상속하는 **자체 MVI base**(DPlay-Android 패턴 이식, 외부 MVI 라이브러리 없음)를 제공한다.
+- **최소 공유 도메인 enum**(`model/Importance`·`model/TaskStatus`, compose-free) — 2피처(todo·chat) + core:ui(배지/색)에 걸쳐 쓰이는 순수 값 enum의 자리(#110, §"공유 도메인 enum" 참조).
+- **공유 시각 스탬프 유틸**(`time/utcNowIsoMillis`) — DB `tasks` 시각 컬럼용 표준 UTC ISO-8601 포맷 유틸(#108).
 - Result 래퍼·Dispatcher 제공자·공용 확장 등 UI/데이터에 독립적인 경량 유틸의 자리.
-- 피처가 상속하는 **공개 시그니처이므로 안정성 최우선** — 시그니처 변경은 신중히.
+- 피처가 상속·import하는 **공개 시그니처이므로 안정성 최우선** — 시그니처 변경은 신중히.
 
 ## 여기 두는 것
 - `base/BaseContract`(sealed interface): 마커 `State` / `Intent` / `ReducerEvent` / `SideEffect`. 피처가 이 넷을 화면당 단일 `XxxContract`(파일 1개, nested `State`/`Intent`/`Event`/`SideEffect`)로 통합해 구현. (TEA-246, `ReducerEvent`는 #71 도입)
@@ -15,10 +17,13 @@
   - protected: `currentState`, `dispatch(event)`(상태 변이의 **유일한 경로** = `_uiState.update { reduce(it, event) }`), `setSideEffect(effect)`.
   - **`updateState` 삭제(#71)** — collector·코루틴 곳곳에서 `uiState`를 직접 update 하지 않고, 전이를 유발하는 사실(`Event`)을 `dispatch` 한다. 상태 전이는 `reduce` 한 곳에 모인다.
   - base엔 `@Inject`/`@HiltViewModel` 없음 → 피처가 서브클래스에 직접 단다.
+- `model/Importance`(`val label: String` — HIGH("높음")/MEDIUM("중간")/LOW("낮음"))·`model/TaskStatus`(ACTIVE/DONE/ARCHIVED): **피처 공유 도메인 enum**(#110). compose-free(Color 의존 없음) — 색 매핑은 도메인을 볼 수 있는 `core:ui`의 `UntangleColors.priority(Importance)` 확장이, DB 정수/문자열 ↔ enum 변환(ACL)은 각 피처 `data/mapper`가 소유한다(enum 자체는 색·저장 표현을 모른다).
+- `time/utcNowIsoMillis()`(+private `TIMESTAMP_FORMAT`): DB `tasks` 시각 컬럼용 표준 UTC ISO-8601 밀리초 포맷(`yyyy-MM-dd'T'HH:mm:ss.SSS'Z'`, 사전순=시간순, 스키마 v5 시각 포맷 핀). todo·chat Repository·seed 콜백이 이 함수 하나를 공유한다(#108).
 
 ## 여기 두지 않는 것
-- Compose/테마/컴포넌트 → `core:designsystem`·`core:ui`.
+- Compose/테마/컴포넌트 → `core:designsystem`·`core:ui`. **공유 enum도 compose 의존을 두지 않는다** — 색 매핑은 `core:ui`.
 - 데이터 접근·DB·네트워크 → 피처 `data`(Repository)/`core:database`/`core:network`.
+- **임의 도메인 타입은 여전히 피처 소유**(#23·#92) — core:common의 공유 도메인은 순수하고 안정적인 값 enum(`Importance`/`TaskStatus`)에 한정된 **좁은 예외**다. 나머지 도메인 값 타입은 각 피처 `domain/model/`에.
 - 특정 화면 전용 상태/인텐트 → 그 피처의 `presentation/` 패키지.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
@@ -28,8 +33,15 @@
 
 ## 관례
 - 플러그인: `untangle.android.library` (namespace `com.untangle.core.common`).
-- MVI base는 공개 API — 하위 호환 유지. 유틸은 필요 최소로, 표면적 작게.
+- MVI base·공유 enum·시각 유틸은 공개 API — 하위 호환 유지. 유틸은 필요 최소로, 표면적 작게.
+- 공유 enum은 **compose-free**(색·저장 표현 미포함) + **순수 값**만 — 로직·의존이 붙으면 승격 재검토.
+
+## 역할 확장 근거 (#110/#108)
+- **#23/#92 개정:** "공통 도메인 버킷 없음 / 도메인=피처 소유"가 원칙이되(§module-dependency-contract §1.5), 순수하고 안정적인 값 enum(`Importance`/`TaskStatus`)이 todo·chat + core:ui에 걸쳐 쓰여 각 피처가 중복 정의 + `ImportanceBridge`로 서로 변환하던 것을 폐기하고 core:common 단일 타입으로 합쳤다. core:common 역할이 **"순수 인프라"→"인프라 + 최소 공유 도메인 enum"**으로 확장. `:feature:<name>:common:domain` 스코프 서브모듈보다 가벼운 형태(이미 전 모듈이 의존하는 leaf에 얹음).
+- **#92의 피처-소유 timestamp 개정:** todo·chat Repository와 seed 콜백이 각자 복사하던 `utcNowIsoMillis` 구현을 core:common `time/`으로 합쳤다.
+- **매트릭스·방향 불변** — core:common은 이미 전 모듈이 의존하는 leaf라 새 화살표가 없다(§rule revision only).
 
 ## 관련 모듈
-- 내부 의존 없음(leaf) — 도메인 타입은 각 피처 `domain/`이 소유(#23, `core:model` 제거).
-- `:feature:todo/chat` — BaseViewModel/BaseContract를 상속·구현하는 소비자.
+- 내부 의존 없음(leaf) — 임의 도메인 타입은 각 피처 `domain/`이 소유(#23, `core:model` 제거). 공유 enum은 좁은 예외(#110).
+- `:core:ui` — `UntangleColors.priority(Importance)` 확장으로 공유 enum ↔ 색을 매핑(compose 의존은 여기).
+- `:feature:todo/chat` — BaseViewModel/BaseContract 상속 + `Importance`/`TaskStatus`/`utcNowIsoMillis` 소비자.

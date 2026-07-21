@@ -21,12 +21,21 @@ dependencies {
     // so TodoEntity never leaks past it. [#84]
     implementation(projects.core.database)
 
-    // core:network (AI-response reporting, #91): chat now owns its first data/remote/ layer — a
-    // feature-owned Retrofit ReportService (@POST ...: Response<Unit>) built from the shared
-    // Retrofit core:network injects, unwrapped via checkResponse. The AI *conversation* transcript
-    // is still a mock script; only reporting talks to the server. retrofit-core and
-    // kotlinx-serialization-json are declared directly (not transitive from core:network).
+    // core:network (#91 AI-response reporting + #120 AI co-planning): chat owns its data/remote/
+    // layer of feature-owned Retrofit services (ChatSessionService for the four AI flows,
+    // ReportService for reports) built from the shared Retrofit core:network injects and unwrapped
+    // via checkResponse. Both the AI *conversation* (ai-sessions/*, #120) and reporting now talk to
+    // the real backend. retrofit-core and kotlinx-serialization-json are declared directly (not
+    // transitive from core:network).
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
+
+    // Unit test harness [test/unit-test-harness]. Test sources are added separately.
+    // mockk to fake ChatRepository/TaskDao, coroutines-test + turbine for ViewModel Flow tests.
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
 }

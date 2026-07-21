@@ -1,19 +1,22 @@
 package com.untangle.feature.todo.domain.repository
 
-import com.untangle.feature.todo.domain.model.todo.Importance
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.TodoHome
+import com.untangle.core.common.model.Importance
+import com.untangle.core.common.model.TaskStatus
+import com.untangle.feature.todo.domain.model.todo.Subtask
+import com.untangle.feature.todo.domain.model.todo.Todo
 import kotlinx.coroutines.flow.Flow
 
 /**
  * Feature-scoped repository abstraction for the "할 일"(홈) slice (TEA-295). Declared in
  * `domain/repository/` so use cases depend only on this interface; the local-only implementation
- * ([com.untangle.feature.todo.data.repository.LocalTodoRepository]) lives in `data/repository/`
- * and is bound via `@Binds`. That implementation wraps the local datasource (core:database
- * `TaskDao` = offline-first SSOT over the mobile-agreed `tasks` schema, #95), performing the
- * Entity↔domain ACL mapping — plus UUID id generation and the pinned UTC ISO-8601-ms timestamp
- * stamping — entirely inside `data/repository/`. presentation/domain only ever see pure
- * [TodoHome]/[com.untangle.feature.todo.domain.model.todo.Todo] domain values, never `TaskEntity`.
+ * ([com.untangle.feature.todo.data.repository.TodoRepositoryImpl]) lives in `data/repository/`
+ * and is bound via `@Binds`. That implementation is **thin** (#108): it just maps each raw
+ * `TaskDao` stream through the `data/mapper/` ACL — the sectioning/join into a home snapshot moved
+ * up to [com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase]. It still owns the
+ * write-side concerns the #95 contract makes the feature responsible for: Entity↔domain mapping,
+ * UUID id generation, the pinned UTC ISO-8601-ms timestamp stamping and soft delete. presentation/
+ * domain only ever see pure [Todo]/[Subtask] domain values, never `TaskEntity`. [Importance]/
+ * [TaskStatus] are the shared core:common types (#110).
  *
  * Todo is **offline-only**: Room is the single source of truth and there is no server sync. Reads
  * are reactive [Flow] (Room re-emits on every write); writes are `suspend`. Stays `internal` —
@@ -22,15 +25,33 @@ import kotlinx.coroutines.flow.Flow
 internal interface TodoRepository {
 
     /**
-     * Observe the whole home screen: active (importance high→low) + done + archived sections,
-     * with each parent's subtask progress + first active subtask joined in. Re-emits on any
-     * write to the underlying table.
+     * Active top-level tasks (parents only), already ordered importance high→low (DAO `CASE`).
+     * Each [Todo] carries `subtasks = emptyList()` — the children are joined on in
+     * [com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase]. Re-emits on any write.
      */
-    fun observeHome(): Flow<TodoHome>
+    fun observeActiveTasks(): Flow<List<Todo>>
+
+    /** Completed top-level tasks (the "완료" section), parents only, `subtasks = emptyList()`. */
+    fun observeDoneTasks(): Flow<List<Todo>>
+
+    /**
+     * Every subtask row (`parent_id IS NOT NULL`) across all parents, each carrying its
+     * [Subtask.parentId] so the use case can `groupBy` and attach children to their parent.
+     */
+    fun observeSubtasks(): Flow<List<Subtask>>
+
+    /**
+     * Observe the 보관함 page: archived (status = 'archived') top-level tasks in sibling run order
+     * (#99). A lean list — the 보관함 cards render title-only (restore on tap), so no subtask join
+     * is needed here (each [Todo] carries `subtasks = emptyList()`). Re-emits when a task is
+     * archived / restored.
+     */
+    fun observeArchived(): Flow<List<Todo>>
 
     /**
      * Manually add a todo (§2 — AI-free, no network, zero latency). Always inserted as
-     * [TaskStatus.ACTIVE]; [importance] defaults to [Importance.MEDIUM] at the use-case layer.
+     * [TaskStatus.ACTIVE]; [importance] defaults to [Importance.LOW] at the use-case layer
+     * (미지정 기본 Low, #99/#100).
      * An optional [memo] is stored on the new row (normalised at the use-case layer). Pass a
      * non-null [parentId] to insert a **subtask** of that parent (edit sheet's [+ 하위 작업 추가],
      * §4-B follow-up) — top-level todos leave it `null`. The implementation generates the UUID id,

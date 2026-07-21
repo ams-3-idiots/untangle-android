@@ -13,7 +13,7 @@ import retrofit2.http.POST
  */
 internal interface ReportService {
 
-    /** Submit a report/feedback. Success = 2xx (body is irrelevant → [Unit]). */
-    @POST("reports")
+    /** Submit a report/feedback. Success = 204 No Content (body is irrelevant → [Unit]). */
+    @POST("report")
     suspend fun postReport(@Body body: ReportRequest): Response<Unit>
 }

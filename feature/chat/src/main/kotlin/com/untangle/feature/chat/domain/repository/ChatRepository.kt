@@ -1,30 +1,74 @@
 package com.untangle.feature.chat.domain.repository
 
+import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
-import com.untangle.feature.chat.domain.model.SplitCandidate
-import kotlinx.coroutines.flow.Flow
+import com.untangle.feature.chat.domain.model.DecomposeResult
+import com.untangle.feature.chat.domain.model.DumpResult
+import com.untangle.feature.chat.domain.model.SingleAddResult
+import com.untangle.feature.chat.domain.model.SuggestResult
 
 /**
- * The chat slice's first real data seam [#84]: persists committed cards as todos and reads the
- * Split context. The AI transcript stays a scripted mock (presentation), but 담기 now writes real
- * `TaskEntity` rows (the mobile-agreed `tasks` schema, #95) that surface on the home screen.
+ * The chat slice's data seam. Two responsibilities:
+ *  - **담기 write** [#84]: persists committed cards as real `TaskEntity` rows (the mobile-agreed
+ *    `tasks` schema, #95) that surface on the home screen — offline over the Room
+ *    [com.untangle.core.database.dao.TaskDao].
+ *  - **AI co-planning** [#120]: the four flows (dump / single-add / decompose / suggest) now call the
+ *    real backend (`data/remote/` — feature-owned Retrofit service unwrapped via `checkResponse`),
+ *    returning domain [ChatOutcome]s. The mock scripts they replaced are gone.
  *
- * Interface in `domain/repository/`, implementation in `data/repository/` (offline-first over the
- * Room [com.untangle.core.database.dao.TaskDao]); the Entity↔domain mapping (ACL) — plus UUID id
- * generation, timestamp stamping and `sort_order` slot claiming (#95) — lives in the
- * implementation so no persistence type leaks past it. `internal` — the domain never escapes the
- * feature.
+ * Interface in `domain/repository/`, implementation in `data/repository/`. The implementation owns
+ * both boundaries: the Entity↔domain ACL (+ UUID id / timestamp / `sort_order`, #95) for 담기, and the
+ * DTO↔domain ACL + Idempotency-Key + single `runCatching` exception→[com.untangle.core.network.error.HttpResponseStatus]
+ * translation for the AI calls — so no persistence or transport type leaks past `data/`. `internal`.
  */
 internal interface ChatRepository {
-
-    /** Active top-level todos (§5 (a) Split target candidates). ACL mapping of `observeActive()`. */
-    fun observeSplitCandidates(): Flow<List<SplitCandidate>>
 
     /**
      * The target todo's title by [id] (the task's UUID string — §5 (b) context card); `null` when
      * the row doesn't exist.
      */
     suspend fun getSplitTargetTitle(id: String): String?
+
+    /**
+     * Write-first Split (§5 · #117): the user typed the task they want to split (chip entry), so
+     * persist it as a **new active top-level todo** and return its generated UUID id. That id becomes
+     * the Split target ([parentId] for the committed subtasks). This is the local todo the AI-produced
+     * steps are filed under — the AI decomposition itself goes through [startDecompose].
+     */
+    suspend fun addSplitTarget(title: String): String
+
+    /**
+     * 생각쏟아내기 (BrainDump) — create an AI session and structure the user's free [text] into tasks.
+     * The implementation supplies `existingTaskTitles` (active todo titles, for de-duplication) and
+     * `clientNow` itself; the caller passes only the user's text.
+     */
+    suspend fun dump(text: String): ChatOutcome<DumpResult>
+
+    /**
+     * 빠른추가 (QuickAdd) — create an AI session and distil the user's one-line [text] into a single
+     * task draft.
+     */
+    suspend fun singleAdd(text: String): ChatOutcome<SingleAddResult>
+
+    /**
+     * 쪼개기 (Split) start — begin a decompose session for [title] (the task to split) with an
+     * optional [instruction] (e.g. a schedule/how-fine hint). This call **creates** the AI session
+     * (its [DecomposeResult.sessionId]); the response is either a question turn (options) or the
+     * decomposed steps.
+     */
+    suspend fun startDecompose(title: String, instruction: String?): ChatOutcome<DecomposeResult>
+
+    /**
+     * 쪼개기 continue — send the user's [message] (a picked option, a typed answer, or "더 잘게") to an
+     * existing decompose [sessionId], returning the next question turn or the decomposed steps.
+     */
+    suspend fun continueDecompose(sessionId: String, message: String): ChatOutcome<DecomposeResult>
+
+    /**
+     * 지금뭐하지 (WhatNow) — create an AI session and recommend one "now" pick for the user's
+     * [situation]. The implementation supplies the current `todayTasks` (from Room) itself.
+     */
+    suspend fun suggest(situation: String): ChatOutcome<SuggestResult>
 
     /**
      * Persist the checked confirmation cards as real todos. BrainDump / QuickAdd commit top-level

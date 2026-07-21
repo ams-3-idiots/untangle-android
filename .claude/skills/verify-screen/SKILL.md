@@ -37,7 +37,7 @@ ADB="$SDK/platform-tools/adb"; EMU="$SDK/emulator/emulator"
 
 - applicationId = `com.untangle.app`, 런처 액티비티 FQCN = `com.untangle.app.MainActivity`(매니페스트 `.MainActivity`) — 둘이 같은 접두라 위 축약형이 그대로 동작한다.
 - **딥링크 없음** — 화면 이동은 UI 조작(`adb shell input tap x y`)뿐이다.
-- 첫 설치 시 Room seed 데이터(core:database `SeedDatabaseCallback`)가 Today 리스트에 표시된다. 초기 상태로 되돌리려면 `"$ADB" shell pm clear com.untangle.app` 후 재실행.
+- 첫 설치 시 Today 리스트는 **빈 상태**다(#123에서 데모 seed 제거 — 빈 상태 UI가 렌더된다). 화면에 데이터가 필요하면 앱에서 직접 할 일을 추가하거나 chat으로 담는다. 초기 상태로 되돌리려면 `"$ADB" shell pm clear com.untangle.app` 후 재실행.
 
 ## 4. 화면 진입 방법 (실제 앱 구조 기준)
 

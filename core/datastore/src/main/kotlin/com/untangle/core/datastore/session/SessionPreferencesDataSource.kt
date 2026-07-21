@@ -23,7 +23,7 @@ import javax.inject.Singleton
  *
  * This is a thin persistence seam only — it does **not** interpret the session
  * (freshness, refresh scheduling, "logged in" domain state). That belongs to
- * feature:auth's session manager, which consumes this datasource (contract §3-A:
+ * feature:login's session manager, which consumes this datasource (contract §3-A:
  * only genuinely shared session/auth prefs live in core:datastore).
  */
 @Singleton

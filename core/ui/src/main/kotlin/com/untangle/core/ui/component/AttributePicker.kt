@@ -25,20 +25,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.untangle.core.designsystem.component.UntangleChip
-import com.untangle.core.designsystem.component.UntangleChipStyle
+import com.untangle.core.common.model.Importance
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
-import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.designsystem.theme.defaultBadgeLabel
 
 /*
  * Shared attribute picker chips + dropdown (core:ui, TEA-326 승격 [#84]).
  *
- * 전부 **도메인-free**: 값은 `PriorityLevel`(designsystem 토큰 enum) / `Int?`(분) / 임의 제네릭 `T`만
- * 다루고 어떤 feature 도메인 타입도 참조하지 않는다. 각 피처는 자기 도메인(예: Importance)↔`PriorityLevel`
- * 매핑을 **호출부에서** 수행한 뒤 이 칩들에 넘긴다.
+ * 값 타입: 우선순위 = `Importance`(core:common 공유 enum, #110) / 걸리는 시간 = `Int?`(분) /
+ * `AttributeDropdownMenu`는 임의 제네릭 `T`. 어떤 **feature** 도메인 타입도 참조하지 않으며, 우선순위→색
+ * 매핑은 같은 패키지 `priority(Importance)` 확장(PriorityColorMapping.kt)이 담당하므로 별도 브리지 없이
+ * 피처가 자기 `Importance` 값을 그대로 넘긴다.
  *
  * 소비자: core:ui `UntangleDetailSheet`(chip row) + feature add/edit 시트(피처가 직접 조합).
  *
@@ -60,9 +58,10 @@ class PickerOption<T>(
  * shape = the design's rounded-20 at chip height, 0.95 press-shrink). Every colour is
  * hoisted so each state — Disable resting (white + [line.light] hairline + muted content)
  * vs the tinted/active look (priority-coloured or Gray50 fill, no border) — is a pure
- * token choice. Private: only this file's picker chips render through it. Composed from
- * designsystem tokens (not [UntangleChip]) because the atom's fixed style enum can't
- * express the per-value priority tints / Gray50 active fill without an atom API change.
+ * token choice. Private: only this file's picker chips (and the memo toggle) render through
+ * it. Composed from designsystem tokens (not the UntangleChip atom) because the atom's fixed
+ * style enum can't express the per-value priority tints / Gray50 active fill without an atom
+ * API change.
  */
 @Composable
 private fun AttributeChip(
@@ -121,9 +120,9 @@ fun <T> AttributeDropdownMenu(
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier
-            .clip(UntangleTheme.shapes.card)
-            .background(colors.background.basic),
+        shape = UntangleTheme.shapes.card,
+        containerColor = colors.background.basic,
+        tonalElevation = 0.dp,
     ) {
         options.forEach { option ->
             DropdownMenuItem(
@@ -156,18 +155,18 @@ fun <T> AttributeDropdownMenu(
 }
 
 /**
- * 우선순위 picker chip (도메인-free — `PriorityLevel` 기반; Figma Btn/Priority Disable/High/Medium/Low):
- * tapping opens the Window dropdown 높음/중간/낮음, each with its priority-coloured flag. When
- * [reflectValue] and a level is set the chip takes the level's tint (`.light` fill + `.strong`
- * flag/label — the High/Medium/Low states); otherwise it stays the neutral "우선순위" Disable look
- * (edit/detail sheet — the current value is the dropdown's ✓). Each feature maps its own domain
- * enum ↔ [PriorityLevel] at the call site.
+ * 우선순위 picker chip (`Importance` 기반 — core:common 공유 enum #110; Figma Btn/Priority
+ * Disable/High/Medium/Low): tapping opens the Window dropdown 높음/중간/낮음, each with its
+ * priority-coloured flag. When [reflectValue] and a value is set the chip takes that level's
+ * tint (`.light` fill + `.strong` flag/label — the High/Medium/Low states); otherwise it stays
+ * the neutral "우선순위" Disable look (edit/detail sheet — the current value is the dropdown's ✓).
+ * 색 매핑은 같은 패키지 `priority(Importance)` 확장(PriorityColorMapping.kt).
  */
 @Composable
 fun PriorityPickerChip(
-    priority: PriorityLevel?,
+    priority: Importance?,
     reflectValue: Boolean,
-    onSelect: (PriorityLevel) -> Unit,
+    onSelect: (Importance) -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val flag = UntangleIcons.Flag
@@ -176,7 +175,7 @@ fun PriorityPickerChip(
         if (reflectValue && priority != null) {
             val pc = colors.priority(priority)
             AttributeChip(
-                label = priority.defaultBadgeLabel(),
+                label = priority.label,
                 icon = flag,
                 onClick = { open = true },
                 background = pc.light,
@@ -196,8 +195,8 @@ fun PriorityPickerChip(
         }
         AttributeDropdownMenu(
             expanded = open,
-            options = PriorityLevel.entries.map { pl ->
-                PickerOption(pl, pl.defaultBadgeLabel(), flag, colors.priority(pl).strong)
+            options = Importance.entries.map { pl ->
+                PickerOption(pl, pl.label, flag, colors.priority(pl).strong)
             },
             selected = priority,
             onSelect = onSelect,
@@ -255,15 +254,11 @@ fun EstimatePickerChip(
 }
 
 /**
- * 메모 추가/토글 chip (도메인-free — `Boolean` 상태; Figma Btn/Memo `196:16119` Disable/Active).
- * Built from the [UntangleChip] atom (per #98 scope): Neutral = the "메모 추가" Disable resting
- * look, Primary = Active once a memo exists. Reusable core:ui component — wiring into the
- * add/detail sheets is a follow-up (#99/#100).
- *
- * NOTE: the design's Active fill is Gray50; [UntangleChip]'s only "selected" style is Primary
- * (lightViolet), so Active reads violet rather than Gray50 here (atom-fidelity trade-off — see
- * the #98 file summary; unifying with the sibling chips' Gray50 active would need a UntangleChip
- * colour-override or routing memo through the private `AttributeChip`).
+ * 메모 토글 chip (도메인-free — `Boolean` 상태; Figma Btn/Memo `196:16119` Disable/Active). Composed
+ * from the sibling private [AttributeChip] so its two states line up with the Priority/Time picker
+ * chips: Disable(=no memo) is **identical** to their Disable resting look (white + [line.light]
+ * hairline + muted content), and Active(=memo exists) keeps the violet tinted-fill/no-border pattern
+ * of the sibling active states (`background.lightViolet` + `primary.normal`). Label is always "메모".
  *
  * @param hasMemo whether a memo is already attached (Active vs Disable look).
  * @param onClick invoked on tap (opens/focuses the memo field at the call site).
@@ -274,13 +269,29 @@ fun MemoToggleChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    UntangleChip(
-        text = if (hasMemo) "메모" else "메모 추가",
-        onClick = onClick,
-        modifier = modifier,
-        style = if (hasMemo) UntangleChipStyle.Primary else UntangleChipStyle.Neutral,
-        leadingIcon = UntangleIcons.Memo,
-    )
+    val colors = UntangleTheme.colors
+    if (hasMemo) {
+        AttributeChip(
+            label = "메모",
+            icon = UntangleIcons.Memo,
+            onClick = onClick,
+            modifier = modifier,
+            background = colors.background.lightViolet,
+            contentColor = colors.primary.normal,
+            textStyle = UntangleTheme.typography.label2,
+        )
+    } else {
+        AttributeChip(
+            label = "메모",
+            icon = UntangleIcons.Memo,
+            onClick = onClick,
+            modifier = modifier,
+            background = colors.background.basic,
+            contentColor = colors.label.alternative,
+            textStyle = UntangleTheme.typography.label2,
+            borderColor = colors.line.light,
+        )
+    }
 }
 
 /** Human estimate label — 60의 배수는 "N시간", 그 외 "N분" (chip/dropdown). */
@@ -300,9 +311,9 @@ private fun AttributePickerChipsPreview() {
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PriorityPickerChip(priority = null, reflectValue = true, onSelect = {})
-                PriorityPickerChip(priority = PriorityLevel.High, reflectValue = true, onSelect = {})
-                PriorityPickerChip(priority = PriorityLevel.Medium, reflectValue = true, onSelect = {})
-                PriorityPickerChip(priority = PriorityLevel.Low, reflectValue = true, onSelect = {})
+                PriorityPickerChip(priority = Importance.HIGH, reflectValue = true, onSelect = {})
+                PriorityPickerChip(priority = Importance.MEDIUM, reflectValue = true, onSelect = {})
+                PriorityPickerChip(priority = Importance.LOW, reflectValue = true, onSelect = {})
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EstimatePickerChip(minutes = null, reflectValue = true, onSelect = {})

@@ -1,43 +1,93 @@
 package com.untangle.feature.chat.data.repository
 
+import com.untangle.core.analytics.CrashReporter
+import com.untangle.core.common.model.TaskStatus
+import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.network.error.HttpResponseException
+import com.untangle.core.network.error.HttpResponseStatus
+import com.untangle.feature.chat.data.mapper.toCode
+import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
+import com.untangle.feature.chat.data.remote.dto.DecomposeMessageRequest
+import com.untangle.feature.chat.data.remote.dto.DecomposeStartRequest
+import com.untangle.feature.chat.data.remote.dto.DecomposeTargetDto
+import com.untangle.feature.chat.data.remote.dto.DumpRequest
+import com.untangle.feature.chat.data.remote.dto.SingleAddRequest
+import com.untangle.feature.chat.data.remote.dto.SuggestRequest
+import com.untangle.feature.chat.data.remote.dto.TodayTaskDto
+import com.untangle.feature.chat.data.remote.dto.toDecomposeResult
+import com.untangle.feature.chat.data.remote.dto.toDumpResult
+import com.untangle.feature.chat.data.remote.dto.toSingleAddResult
+import com.untangle.feature.chat.data.remote.dto.toSuggestResult
+import com.untangle.feature.chat.data.remote.dto.toTodayTaskDto
+import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
-import com.untangle.feature.chat.domain.model.Importance
-import com.untangle.feature.chat.domain.model.SplitCandidate
-import com.untangle.feature.chat.domain.model.TaskStatus
+import com.untangle.feature.chat.domain.model.DecomposeResult
+import com.untangle.feature.chat.domain.model.DumpResult
+import com.untangle.feature.chat.domain.model.SingleAddResult
+import com.untangle.feature.chat.domain.model.SuggestResult
 import com.untangle.feature.chat.domain.repository.ChatRepository
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
-import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
 
 /**
  * Offline-first [ChatRepository] backed by the Room [TaskDao] (single source of truth), mirroring
- * feature:todo's `LocalTodoRepository` structure [#84] on the mobile-agreed `tasks` schema (#95).
+ * feature:todo's `TodoRepositoryImpl` structure [#84] on the mobile-agreed `tasks` schema (#95).
  * The [TaskDao] is injected from the Hilt graph provided by core:database; this feature declares
  * `implementation(projects.core.database)` per the module-dependency-contract (features may depend
  * on core:database directly, and only when actually used).
  *
- * This is the chat slice's ACL boundary: the Entity↔domain mapping ([TaskEntity]→[SplitCandidate]
- * on read, [CommittedTask]→[TaskEntity] on write) is confined here, so `TaskEntity` never leaks
- * past `data/repository/`. Per the #95 contract the consuming feature also owns **UUID id
- * generation**, the pinned **UTC ISO-8601-ms timestamp stamping** ([utcNowIsoMillis] — chat's own
- * copy, feature-owned like the ImportanceBridge duplication) and **`sort_order` slot claiming**
- * on every insert.
+ * This is the chat slice's ACL boundary: the Entity↔domain mapping ([CommittedTask]→[TaskEntity] on
+ * write) is confined here, so `TaskEntity` never leaks past `data/repository/`; the column↔domain
+ * code mappers live in `data/mapper/TaskMapper.kt`. Per the #95 contract the consuming feature owns
+ * **UUID id generation** and **`sort_order` slot claiming** on every insert; the pinned **UTC
+ * ISO-8601-ms timestamp stamping** now uses the shared core:common [utcNowIsoMillis] (the per-feature
+ * copy was deduplicated in #108).
+ *
+ * The four AI co-planning flows ([dump]/[singleAdd]/[startDecompose]+[continueDecompose]/[suggest],
+ * #120) go through the injected [ChatRemoteDataSource] (feature-owned Retrofit service unwrapped via
+ * `checkResponse`). This class is their single translation point too: it owns the DTO↔domain ACL
+ * (delegated to `ChatDtoMappers.kt`), the per-request `Idempotency-Key`, the bounded retry on transient
+ * failures (503 / socket timeout, same key), and the one `runCatching`→[HttpResponseStatus] classification — so no
+ * transport type (`HttpResponseException` / DTO) leaks past `data/repository/`.
  */
 internal class ChatRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
+    private val remote: ChatRemoteDataSource,
+    private val crashReporter: CrashReporter,
 ) : ChatRepository {
 
-    override fun observeSplitCandidates(): Flow<List<SplitCandidate>> =
-        dao.observeActive().map { rows -> rows.map { SplitCandidate(it.id, it.title) } }
-
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
+
+    override suspend fun addSplitTarget(title: String): String {
+        // Write-first Split (§5 · #117): the user typed the task to split (chip entry), so persist
+        // it as a new active top-level todo — it becomes the Split target the subtasks are filed
+        // under. This method only does the local Room write; the actual AI decomposition is a
+        // separate real backend call the ViewModel makes via [startDecompose] (#120), so there is
+        // no remote call here.
+        val id = UUID.randomUUID().toString()
+        val now = utcNowIsoMillis()
+        dao.upsert(
+            TaskEntity(
+                id = id,
+                title = title,
+                memo = null,
+                importance = null,
+                estimatedMinutes = null,
+                sourceExcerpt = null,
+                status = TaskStatus.ACTIVE.toCode(),
+                parentId = null,
+                sortOrder = dao.nextSortOrder(null),
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
+        return id
+    }
 
     override suspend fun commit(items: List<CommittedTask>, parentId: String?, rawInput: String?) {
         // One gap slot for the batch head, then +1024 per item: list order (= run order) is
@@ -68,34 +118,104 @@ internal class ChatRepositoryImpl @Inject constructor(
         }
     }
 
+    // ---- AI co-planning [#120] ----------------------------------------------------------------
+    // Each flow calls [callAi] (fresh Idempotency-Key + bounded retry + single error translation);
+    // dump/single-add/suggest need a session first ([withSession]), decompose creates its own.
+
+    override suspend fun dump(text: String): ChatOutcome<DumpResult> = withSession { sid ->
+        callAi { key -> remote.dump(sid, DumpRequest(text, existingTitles(), clientNow()), key).toDumpResult(sid) }
+    }
+
+    override suspend fun singleAdd(text: String): ChatOutcome<SingleAddResult> = withSession { sid ->
+        callAi { key -> remote.singleAdd(sid, SingleAddRequest(text, clientNow()), key).toSingleAddResult(sid) }
+    }
+
+    override suspend fun startDecompose(title: String, instruction: String?): ChatOutcome<DecomposeResult> =
+        callAi { key -> remote.startDecompose(DecomposeStartRequest(DecomposeTargetDto(title), instruction), key).toDecomposeResult() }
+
+    override suspend fun continueDecompose(sessionId: String, message: String): ChatOutcome<DecomposeResult> =
+        callAi { key -> remote.continueDecompose(sessionId, DecomposeMessageRequest(message), key).toDecomposeResult() }
+
+    override suspend fun suggest(situation: String): ChatOutcome<SuggestResult> = withSession { sid ->
+        callAi { key -> remote.suggest(sid, SuggestRequest(situation, todayTaskDtos()), key).toSuggestResult(sid) }
+    }
+
+    /** Create a session, then run [block] with its id — propagating a session-create failure verbatim. */
+    private suspend fun <T> withSession(block: suspend (String) -> ChatOutcome<T>): ChatOutcome<T> =
+        when (val s = createSession()) {
+            is ChatOutcome.Success -> block(s.value)
+            is ChatOutcome.Failure -> s
+        }
+
+    private suspend fun createSession(): ChatOutcome<String> =
+        callAi { key -> remote.createSession(key).sessionId ?: error("missing sessionId") }
+
+    /**
+     * The single AI-call wrapper: allocates one `Idempotency-Key` (reused across retries so a retried
+     * request is deduplicated server-side), runs [block], and on a **retriable** failure (503 / socket
+     * timeout) retries up to [MAX_RETRIES] with linear backoff. Any terminal failure is classified by
+     * its HTTP status here (the only `runCatching`/error-translation point) — no per-feature error enum.
+     */
+    private suspend fun <T> callAi(block: suspend (String) -> T): ChatOutcome<T> {
+        val key = UUID.randomUUID().toString()
+        var attempt = 0
+        while (true) {
+            val r = runCatching { block(key) }
+            if (r.isSuccess) return ChatOutcome.Success(r.getOrThrow())
+            val e = r.exceptionOrNull()!!
+            if (isRetriable(e) && attempt < MAX_RETRIES) {
+                attempt++
+                delay(RETRY_DELAY_MILLIS * attempt)
+                continue
+            }
+            // Non-fatal report: only genuinely unexpected terminal failures. Routine offline
+            // (IOException — includes the socket timeout retried above) and structured server
+            // errors (HttpResponseException, already classified by toFailureStatus below) are
+            // expected — reporting them would flood Crashlytics with noise. The residual bucket
+            // (deserialization, null body, the missing-sessionId error, programming errors) is
+            // what we want remote visibility on.
+            if (e !is IOException && e !is HttpResponseException) {
+                crashReporter.recordException(e)
+            }
+            return ChatOutcome.Failure(e.toFailureStatus())
+        }
+    }
+
+    private fun isRetriable(e: Throwable): Boolean = when (e) {
+        is HttpResponseException -> e.rawCode == 503
+        is java.net.SocketTimeoutException -> true
+        else -> false
+    }
+
+    /**
+     * Transport exception → the coarse [HttpResponseStatus] (`null` = offline / transport failure, no
+     * HTTP response). The single classification point — the ViewModel maps the status to a message.
+     */
+    private fun Throwable.toFailureStatus(): HttpResponseStatus? = when (this) {
+        is HttpResponseException -> status
+        else -> null // IOException (offline) / deserialization / other — no HTTP status
+    }
+
+    /** Local wall-clock ISO-8601 with offset (the `clientNow` the dump/single-add endpoints expect). */
+    private fun clientNow(): String = java.time.OffsetDateTime.now().toString()
+
+    /** Active todo titles for de-duplication in a dump request (capped so the payload stays bounded). */
+    private suspend fun existingTitles(): List<String> =
+        dao.observeActive().first().map { it.title }.take(200)
+
+    /** Today's tasks (active + done) for a WhatNow suggest request. */
+    private suspend fun todayTaskDtos(): List<TodayTaskDto> =
+        dao.observeActive().first().map { it.toTodayTaskDto(done = false) } +
+            dao.observeDone().first().map { it.toTodayTaskDto(done = true) }
+
     private companion object {
         /** Sibling gap between consecutive committed cards — the schema-wide 1024 gap (#95). */
         const val SORT_ORDER_GAP = 1024L
+
+        /** Max automatic retries for a retriable AI failure (503 / socket timeout), same Idempotency-Key. */
+        const val MAX_RETRIES = 2
+
+        /** Base backoff (ms) between retries — multiplied by the attempt number (linear). */
+        const val RETRY_DELAY_MILLIS = 600L
     }
 }
-
-/** Domain→column: the canonical lowercase status string (#95) — explicit `when`, never `.name`. */
-private fun TaskStatus.toCode(): String = when (this) {
-    TaskStatus.ACTIVE -> "active"
-    TaskStatus.DONE -> "done"
-    TaskStatus.ARCHIVED -> "archived"
-}
-
-/** Domain→column: the integer importance code 1|2|3 (#95) — explicit `when`, never `.ordinal`. */
-private fun Importance.toCode(): Int = when (this) {
-    Importance.HIGH -> 1
-    Importance.MEDIUM -> 2
-    Importance.LOW -> 3
-}
-
-/**
- * Now, in the mobile-pinned timestamp format: **UTC ISO-8601 with fixed 3-digit milliseconds**
- * (`YYYY-MM-DDTHH:mm:ss.SSS'Z'`, always 24 chars — lexicographic order == chronological order;
- * same pin as the `TaskEntity` KDoc). `.SSS` always renders exactly three digits (`ISO_INSTANT`
- * would drop trailing zeros) and [Locale.ROOT] keeps the digits ASCII on every device locale.
- * Chat's own copy on purpose (강한 디커플링 — feature-owned helpers, #92 precedent).
- */
-private fun utcNowIsoMillis(): String = TIMESTAMP_FORMAT.format(Instant.now())
-
-private val TIMESTAMP_FORMAT: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT).withZone(ZoneOffset.UTC)

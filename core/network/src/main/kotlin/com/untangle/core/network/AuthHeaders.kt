@@ -12,7 +12,7 @@ package com.untangle.core.network
  *  - the [com.untangle.core.network.interceptor.TokenAuthenticator] **skips**
  *    refresh when a 401 response carries a request bearing this header.
  *
- * `feature:auth` attaches it on its own login/refresh calls (e.g. via a
+ * `feature:login` attaches it on its own login/refresh calls (e.g. via a
  * per-request header on that feature's Retrofit service).
  */
 const val AUTH_SKIP_HEADER = "X-Untangle-Auth-Skip"

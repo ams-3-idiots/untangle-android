@@ -1,0 +1,362 @@
+package com.untangle.feature.chat.presentation
+
+import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.chat.card
+import kotlinx.serialization.json.Json
+import org.junit.Test
+
+/**
+ * Tier 1 — pure functions in `presentation/ChatMessage.kt` (mock-free). These pin the current
+ * transcript-building behavior: mode-entry echo, intro→result→confirmation→feedback ordering, the
+ * "Feedback only under a result card" rule (#117), `freeze()` marker-dropping, and the small pure
+ * helpers (`minutesText`, `chipLabel`, `serializeTranscript`, `greetingHistory`).
+ */
+class ChatMessageTest {
+
+    // ---- ChatMode.chipLabel() -----------------------------------------------------------------
+
+    @Test
+    fun `chipLabel returns the canonical label for every mode`() {
+        assertThat(ChatMode.None.chipLabel()).isEqualTo("")
+        assertThat(ChatMode.QuickAdd.chipLabel()).isEqualTo("할 일 추가")
+        assertThat(ChatMode.BrainDump.chipLabel()).isEqualTo("할 일 쏟아내기")
+        assertThat(ChatMode.WhatNow.chipLabel()).isEqualTo("지금 한 개 정하기")
+        assertThat(ChatMode.Split.chipLabel()).isEqualTo("쪼개기")
+    }
+
+    // ---- minutesText() ------------------------------------------------------------------------
+
+    @Test
+    fun `minutesText formats null, minutes, and hours-with-minutes at the boundaries`() {
+        assertThat(minutesText(null)).isNull()
+        assertThat(minutesText(0)).isEqualTo("0분")
+        assertThat(minutesText(59)).isEqualTo("59분")
+        assertThat(minutesText(60)).isEqualTo("1시간")
+        assertThat(minutesText(90)).isEqualTo("1시간 30분")
+        assertThat(minutesText(120)).isEqualTo("2시간")
+    }
+
+    // ---- greetingHistory() --------------------------------------------------------------------
+
+    @Test
+    fun `greetingHistory seeds the greeting bubble followed by the mode chips`() {
+        assertThat(greetingHistory()).containsExactly(
+            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
+            ChatMessage.ModeChips,
+        ).inOrder()
+    }
+
+    // ---- activeSegment(): None ----------------------------------------------------------------
+
+    @Test
+    fun `activeSegment is empty in the idle None mode`() {
+        assertThat(activeSegment(ChatContract.State(mode = ChatMode.None))).isEmpty()
+    }
+
+    // ---- activeSegment(): mode-entry echo -----------------------------------------------------
+
+    @Test
+    fun `activeSegment prepends the user echo plus mode-switch label for a chip-entered mode`() {
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.BrainDump, chipEntered = true, fromContext = false),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.User("할 일 쏟아내기"),
+            ChatMessage.ModeSwitch("할 일 쏟아내기"),
+            ChatMessage.Ai("bd_intro", BD_INTRO),
+        ).inOrder()
+    }
+
+    @Test
+    fun `activeSegment omits the echo for a typed-into (non chip-entered) mode`() {
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.BrainDump, chipEntered = false, userText = "빨래 개기"),
+        )
+        // First message is the intro, NOT a User echo / ModeSwitch.
+        assertThat(segment.first()).isEqualTo(ChatMessage.Ai("bd_intro", BD_INTRO))
+        assertThat(segment).doesNotContain(ChatMessage.ModeSwitch("할 일 쏟아내기"))
+    }
+
+    // ---- activeSegment(): BrainDump full flow -------------------------------------------------
+
+    @Test
+    fun `activeSegment BrainDump thinking shows intro, user turn, then typing`() {
+        val segment = activeSegment(
+            ChatContract.State(
+                mode = ChatMode.BrainDump,
+                userText = "정리할 것 많아요",
+                thinking = true,
+            ),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai("bd_intro", BD_INTRO),
+            ChatMessage.User("정리할 것 많아요"),
+            ChatMessage.Typing,
+        ).inOrder()
+    }
+
+    @Test
+    fun `activeSegment BrainDump result attaches Feedback directly after the confirmation card`() {
+        val segment = activeSegment(
+            ChatContract.State(
+                mode = ChatMode.BrainDump,
+                userText = "정리할 것 많아요",
+                assistantText = "3가지로 정리했어요",
+                resultCards = listOf(card("bd0"), card("bd1")),
+            ),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai("bd_intro", BD_INTRO),
+            ChatMessage.User("정리할 것 많아요"),
+            ChatMessage.Ai("bd_result", "3가지로 정리했어요"),
+            ChatMessage.Confirmation,
+            ChatMessage.Feedback("bd_result"),
+        ).inOrder()
+    }
+
+    @Test
+    fun `activeSegment BrainDump with a result bubble but no cards shows no Confirmation or Feedback`() {
+        val segment = activeSegment(
+            ChatContract.State(
+                mode = ChatMode.BrainDump,
+                userText = "짧게",
+                assistantText = "정리할 게 없네요",
+                resultCards = emptyList(),
+            ),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai("bd_intro", BD_INTRO),
+            ChatMessage.User("짧게"),
+            ChatMessage.Ai("bd_result", "정리할 게 없네요"),
+        ).inOrder()
+        assertThat(segment.filterIsInstance<ChatMessage.Feedback>()).isEmpty()
+    }
+
+    @Test
+    fun `activeSegment BrainDump committed appends saved copy, more-prompt, mode chips and keeps a single Feedback`() {
+        val segment = activeSegment(
+            ChatContract.State(
+                mode = ChatMode.BrainDump,
+                userText = "정리할 것 많아요",
+                assistantText = "3가지로 정리했어요",
+                resultCards = listOf(card("bd0")),
+                committed = true,
+                savedCount = 3,
+            ),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai("bd_intro", BD_INTRO),
+            ChatMessage.User("정리할 것 많아요"),
+            ChatMessage.Ai("bd_result", "3가지로 정리했어요"),
+            ChatMessage.Confirmation,
+            ChatMessage.Feedback("bd_result"),
+            ChatMessage.User(SAVE_LABEL),
+            ChatMessage.Ai("bd_saved", "3개 항목을 할 일 목록으로 저장했어요."),
+            ChatMessage.Ai("bd_more", MORE_PROMPT),
+            ChatMessage.ModeChips,
+        ).inOrder()
+        // #117: Feedback attaches ONLY to the result card — not to the intro / saved / more turns.
+        assertThat(segment.filterIsInstance<ChatMessage.Feedback>()).hasSize(1)
+    }
+
+    // ---- activeSegment(): QuickAdd ------------------------------------------------------------
+
+    @Test
+    fun `activeSegment QuickAdd result uses the ad_result id for the Feedback marker`() {
+        val segment = activeSegment(
+            ChatContract.State(
+                mode = ChatMode.QuickAdd,
+                userText = "치과 예약하기",
+                assistantText = "정리했어요",
+                resultCards = listOf(card("ad0")),
+            ),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai("ad_intro", AD_INTRO),
+            ChatMessage.User("치과 예약하기"),
+            ChatMessage.Ai("ad_result", "정리했어요"),
+            ChatMessage.Confirmation,
+            ChatMessage.Feedback("ad_result"),
+        ).inOrder()
+    }
+
+    // ---- activeSegment(): WhatNow -------------------------------------------------------------
+
+    @Test
+    fun `activeSegment WhatNow shows the pick card and Feedback when a recommendation is present`() {
+        val segment = activeSegment(
+            ChatContract.State(
+                mode = ChatMode.WhatNow,
+                userText = "뭐부터 하죠",
+                assistantText = "이걸 추천해요",
+                whatNowRec = WhatNowRecommendation(taskTitle = "설거지", reason = "가장 급해요", firstStep = "그릇 담그기"),
+            ),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai("cv_intro", CV_INTRO),
+            ChatMessage.User("뭐부터 하죠"),
+            ChatMessage.Ai("cv_result", "이걸 추천해요"),
+            ChatMessage.WhatNowPick,
+            ChatMessage.Feedback("cv_result"),
+        ).inOrder()
+    }
+
+    // ---- activeSegment(): Split ---------------------------------------------------------------
+
+    @Test
+    fun `activeSegment Split with no target shows the write prompt`() {
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.Split, chipEntered = true, splitTarget = null),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.User("쪼개기"),
+            ChatMessage.ModeSwitch("쪼개기"),
+            ChatMessage.Ai("sp_write_prompt", SP_WRITE_PROMPT),
+        ).inOrder()
+    }
+
+    @Test
+    fun `activeSegment Split question turn shows the AI turn plus the reply-chip marker (context entry skips echo)`() {
+        val segment = activeSegment(
+            ChatContract.State(
+                mode = ChatMode.Split,
+                fromContext = true, // context-entered → no chip echo even if chipEntered were true
+                chipEntered = true,
+                splitTarget = "이사 준비",
+                splitTargetId = "id-1",
+                assistantText = "언제까지 끝내야 하나요?",
+                splitOptions = listOf("오늘", "이번 주"),
+                resultVisible = false,
+            ),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai("sp_turn", "언제까지 끝내야 하나요?"),
+            ChatMessage.SplitOptions,
+        ).inOrder()
+    }
+
+    @Test
+    fun `activeSegment Split decompose turn shows the steps confirmation and Feedback keyed to sp_turn`() {
+        val segment = activeSegment(
+            ChatContract.State(
+                mode = ChatMode.Split,
+                fromContext = true,
+                splitTarget = "이사 준비",
+                splitTargetId = "id-1",
+                assistantText = "이렇게 쪼갰어요",
+                splitOptions = emptyList(),
+                resultVisible = true,
+                resultCards = listOf(card("sp0"), card("sp1")),
+            ),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai("sp_turn", "이렇게 쪼갰어요"),
+            ChatMessage.Confirmation,
+            ChatMessage.Feedback("sp_turn"),
+        ).inOrder()
+    }
+
+    @Test
+    fun `activeSegment Split thinking shows only the typing indicator`() {
+        val segment = activeSegment(
+            ChatContract.State(
+                mode = ChatMode.Split,
+                fromContext = true,
+                splitTarget = "이사 준비",
+                splitTargetId = "id-1",
+                thinking = true,
+            ),
+        )
+        assertThat(segment).containsExactly(ChatMessage.Typing)
+    }
+
+    // ---- freeze() -----------------------------------------------------------------------------
+
+    @Test
+    fun `freeze keeps history and the non-interactive turns while dropping the live markers`() {
+        val state = ChatContract.State(
+            history = greetingHistory(),
+            mode = ChatMode.BrainDump,
+            userText = "정리할 것 많아요",
+            assistantText = "3가지로 정리했어요",
+            resultCards = listOf(card("bd0")),
+            committed = true,
+            savedCount = 3,
+        )
+        val frozen = state.freeze()
+
+        // History is preserved at the front.
+        assertThat(frozen.take(2)).containsExactly(
+            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
+            ChatMessage.ModeChips,
+        ).inOrder()
+        // Live markers are dropped.
+        assertThat(frozen).doesNotContain(ChatMessage.Typing)
+        assertThat(frozen).doesNotContain(ChatMessage.Confirmation)
+        assertThat(frozen.filterIsInstance<ChatMessage.Feedback>()).isEmpty()
+        // The frozen result kept only Ai / User / ModeSwitch / ModeChips turns.
+        assertThat(frozen.all {
+            it is ChatMessage.Ai || it is ChatMessage.User ||
+                it is ChatMessage.ModeSwitch || it is ChatMessage.ModeChips
+        }).isTrue()
+        // And it still carries the substantive turns.
+        assertThat(frozen).contains(ChatMessage.Ai("bd_result", "3가지로 정리했어요"))
+        assertThat(frozen).contains(ChatMessage.User(SAVE_LABEL))
+    }
+
+    @Test
+    fun `freeze on an idle None state returns exactly the history`() {
+        val history = greetingHistory()
+        val state = ChatContract.State(history = history, mode = ChatMode.None)
+        assertThat(state.freeze()).isEqualTo(history)
+    }
+
+    // ---- serializeTranscript() ----------------------------------------------------------------
+
+    @Test
+    fun `serializeTranscript renders one line per text turn and flags the reported AI line`() {
+        val messages = listOf(
+            ChatMessage.Ai("a", "안녕하세요"),
+            ChatMessage.User("도와주세요"),
+            ChatMessage.Typing,
+            ChatMessage.ModeSwitch("할 일 추가"),
+            ChatMessage.Ai("b", "이렇게 정리했어요"),
+            ChatMessage.Confirmation,
+            ChatMessage.Feedback("b"),
+            ChatMessage.ModeChips,
+            ChatMessage.SplitOptions,
+        )
+        val text = serializeTranscript(messages, targetId = "b")
+        assertThat(text).isEqualTo(
+            "AI: 안녕하세요\n" +
+                "사용자: 도와주세요\n" +
+                "[신고 대상] AI: 이렇게 정리했어요",
+        )
+    }
+
+    @Test
+    fun `serializeTranscript adds no report prefix when targetId is null`() {
+        val messages = listOf(ChatMessage.Ai("a", "안녕하세요"), ChatMessage.User("네"))
+        assertThat(serializeTranscript(messages, targetId = null))
+            .isEqualTo("AI: 안녕하세요\n사용자: 네")
+    }
+
+    // ---- @Serializable round-trip -------------------------------------------------------------
+
+    @Test
+    fun `ChatMessage subtypes survive a kotlinx JSON round-trip (closed polymorphism)`() {
+        val samples: List<ChatMessage> = listOf(
+            ChatMessage.Ai("bd_result", "정리 완료"),
+            ChatMessage.User("사용자 입력"),
+            ChatMessage.ModeSwitch("쪼개기"),
+            ChatMessage.Feedback("cv_result"),
+            ChatMessage.Typing,
+            ChatMessage.ModeChips,
+        )
+        for (original in samples) {
+            val encoded = Json.encodeToString(ChatMessage.serializer(), original)
+            val decoded = Json.decodeFromString(ChatMessage.serializer(), encoded)
+            assertThat(decoded).isEqualTo(original)
+        }
+    }
+}

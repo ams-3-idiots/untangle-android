@@ -5,11 +5,10 @@
 ## 역할
 - Room `Entity`/`DAO`/`Database`로 앱의 **공유 로컬 영속화**를 담당한다. offline-first의 **단일 진실 공급원(SSOT)**.
 - 순수 저장/조회 메커니즘(HOW)만 안다. "무엇을·왜 저장하는지"(도메인 규칙)는 여기 없다.
-- 현재 테이블: `notes`(샘플 레일) + `tasks`(홈 화면 SSOT — **모바일 Android·iOS 공동 확정 DDL**, #95). 이후 테이블은 같은 패턴으로 추가.
+- 현재 테이블: `tasks`(홈 화면 SSOT — **모바일 Android·iOS 공동 확정 DDL**, #95). 구 `notes` 샘플 레일은 제거됨(미소비 dead rail, #108). 이후 테이블은 같은 패턴으로 추가.
 - **app 그래프 편입됨**: `feature:todo`·`feature:chat`이 `implementation(projects.core.database)`로 직접 의존(TaskDao 소비). settings 포함·독립 컴파일 유지.
 
 ## 여기 두는 것
-- `model/NoteEntity` — `@Entity(tableName="notes")`. Room 저장 shape. **public**(소비자 피처 `data/repository/`·`data/remote/dto` ACL이 참조).
 - `model/TaskEntity` — `@Entity(tableName="tasks")`. 홈 화면 unit of work, **컬럼 계약은 모바일 확정 DDL 1:1**(이름·타입·NULL 여부 — `@ColumnInfo` snake_case 핀, #95). **public**. 핵심 계약:
   - `id: String` — **UUID 문자열 PK**(생성은 소비자 피처 Repository 책임, 이 모듈은 저장만).
   - `importance: Int?` — 정수 코드 1(높음)|2(중간)|3(낮음), NULL=미지정(구 name String 저장 폐기 — 도메인 enum 미의존, 코드↔enum 매핑은 피처 ACL).
@@ -18,10 +17,9 @@
   - 시각 4종(`created_at`/`updated_at`/`edited_at`/`deleted_at`) = **UTC ISO-8601 밀리초 고정 포맷 `YYYY-MM-DDTHH:mm:ss.SSS'Z'`**(사전순=시간순). 값 세팅은 소비자 Repository 책임. `due_date`(`'YYYY-MM-DD'`)/`due_time`(`'HH:MM'`, due_date 있을 때만 의미)은 로컬 벽시계 텍스트.
   - `deleted_at` = **soft delete**(하드 DELETE 금지) · `source_excerpt`(AI 원문, 구 raw 승계)·`source_session_id`·`reminder_minutes_before`(10|30|60|180|1440).
   - CHECK 제약은 Room 미표현 → status/importance/reminder 유효값·"due_time은 due_date 있을 때만" 불변식 강제는 피처 ACL/UseCase 소관.
-- `model/SubtaskProgress` — DAO 집계 쿼리 projection POJO(non-@Entity, **public**). `parentId: String`, 부모별 done/total + 첫 미완료 하위 제목(soft-deleted 제외).
-- `dao/TaskDao` — `@Dao` **public**. **모든 읽기 쿼리에 `deleted_at IS NULL` 가드**(soft delete 불변식). 홈 섹션 스트림 3종(`observeActive`[importance 1→2→3·NULL 마지막, sort_order]·`observeDone`/`observeArchived`[sort_order], 모두 부모만·소문자 status 필터) + 집계(`observeSubtaskProgress` — COUNT/SUM에도 deleted 제외, "다음"=active 중 sort_order 첫 행) + 하위작업 실 행 관찰(`observeSubtasks()` 전 자식·`observeSubtasks(parentId: String)` 오버로드) + 단건 조회(`getTask(id): TaskEntity?` suspend 1회성) + 쓰기(`upsert`[String PK라 Unit 반환]·`nextSortOrder(parentId?)` gap 슬롯 헬퍼[MAX+1024, deleted 포함 — 슬롯 재사용 금지]·`updateDetails` 부분 편집[status/sourceExcerpt/parentId/sortOrder 보존, **edited_at+updated_at 스탬프**]·`setStatus`[updated_at만 — 콘텐츠 편집 아님]·`softDelete(id, deletedAt, updatedAt)`[구 deleteById 폐기, DELETE 문 금지]). 읽기=`Flow`(반응형)·`getTask`만 예외적 suspend 단건, 쓰기=`suspend`. **updated_at 규율**: 모든 write가 갱신, `edited_at`은 사용자 콘텐츠 편집(updateDetails)만(AI locked 판별용). 시각 값은 호출자(피처 Repository)가 공급.
-- `UntangleDatabase` — `@Database(version=4, exportSchema=true)` **internal abstract**. DI만 생성. destructive fallback(데모 지위 — v4 재편도 손마이그레이션 없음).
-- `di/DatabaseModule`·`di/SeedDatabaseCallback` — Hilt `@Provides`(DB 싱글톤 + 각 DAO) + 최초 생성 시 데모 seed(**internal**). seed는 **고정 UUID 리터럴**(id 파생 데모 아이콘 결정성)·정수 importance·소문자 status·형제별 1024 gap sort_order·seed 시점 타임스탬프, 부모 먼저 insert(FK 정합).
+- `dao/TaskDao` — `@Dao` **public**. **모든 읽기 쿼리에 `deleted_at IS NULL` 가드**(soft delete 불변식). 홈 섹션 스트림 3종(`observeActive`[importance 1→2→3·NULL 마지막, sort_order]·`observeDone`/`observeArchived`[sort_order], 모두 부모만·소문자 status 필터) + 하위작업 실 행 관찰(`observeSubtasks()` 전 자식·`observeSubtasks(parentId: String)` 오버로드) + 단건 조회(`getTask(id): TaskEntity?` suspend 1회성) + 쓰기(`upsert`[String PK라 Unit 반환]·`nextSortOrder(parentId?)` gap 슬롯 헬퍼[MAX+1024, deleted 포함 — 슬롯 재사용 금지]·`updateDetails` 부분 편집[status/sourceExcerpt/parentId/sortOrder 보존, **edited_at+updated_at 스탬프**]·`setStatus`[updated_at만 — 콘텐츠 편집 아님]·`softDelete(id, deletedAt, updatedAt)`[구 deleteById 폐기, DELETE 문 금지]). 읽기=`Flow`(반응형)·`getTask`만 예외적 suspend 단건, 쓰기=`suspend`. **updated_at 규율**: 모든 write가 갱신, `edited_at`은 사용자 콘텐츠 편집(updateDetails)만(AI locked 판별용). 시각 값은 호출자(피처 Repository)가 공급. **하위작업 진행률/다음 집계는 DAO가 소유하지 않는다** — 구 `SubtaskProgress` projection POJO + `observeSubtaskProgress()` 집계 쿼리는 제거되고(#108), 진행률(done/total)·"다음" 계산은 피처 presentation이 `observeSubtasks()` 실 행 스트림에서 파생한다(집계 로직을 SQL에서 화면으로 이동).
+- `UntangleDatabase` — `@Database(version=5, exportSchema=true)` **internal abstract**. DI만 생성. destructive fallback(데모 지위 — v5[notes 레일 제거 #108] 재편도 손마이그레이션 없음).
+- `di/DatabaseModule` — Hilt `@Provides`(DB 싱글톤 + 각 DAO).
 
 ## 여기 두지 않는 것
 - 공유 도메인 타입 모듈은 없다(#23, `core:model` 제거) — Entity의 domain 매핑은 그것을 소비하는 피처 `data/repository/`(구현)가 **자기 `domain/model` 타입**으로 수행(ACL). UUID 생성·시각 스탬프·유효값 강제도 피처 Repository/UseCase 소관.

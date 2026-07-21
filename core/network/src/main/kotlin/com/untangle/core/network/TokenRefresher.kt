@@ -10,7 +10,7 @@ package com.untangle.core.network
  * networking dispatcher, so blocking (a real token refresh network call, mutex,
  * etc.) is allowed here.
  *
- * `:core:network` binds **no default** — `feature:auth` always provides the real
+ * `:core:network` binds **no default** — `feature:login` always provides the real
  * refresher (alongside the real [TokenProvider]) once login exists.
  */
 fun interface TokenRefresher {

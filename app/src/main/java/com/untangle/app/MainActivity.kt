@@ -41,6 +41,7 @@ import com.untangle.core.ui.jank.LocalJankReporter
 import com.untangle.feature.login.LoginGate
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.settings.settingsEntry
+import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -93,7 +94,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Only track frames while the Activity is visible.
         lazyStats.get().isTrackingEnabled = true
     }
 
@@ -180,9 +180,14 @@ private fun UntangleApp() {
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
                     )
-                    // Settings: an ordinary back-stack destination pushed on top of home (#91).
-                    // Navigator.navigate handles the generic push; back pops via NavDisplay /
-                    // navigator.goBack.
+                    // 보관함 (#99) — a back-stack destination reached from the home hamburger menu.
+                    archiveEntry(
+                        onNavigate = navigator::navigate,
+                        onShowSnackbar = onShowSnackbar,
+                    )
+                    // Settings (#91): an ordinary back-stack destination pushed on top of home,
+                    // reached from the home hamburger menu. Navigator.navigate handles the generic
+                    // push; back pops via NavDisplay / navigator.goBack.
                     settingsEntry(
                         onBack = navigator::goBack,
                         onShowSnackbar = onShowSnackbar,

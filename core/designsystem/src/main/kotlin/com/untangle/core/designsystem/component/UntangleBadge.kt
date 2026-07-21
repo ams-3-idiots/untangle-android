@@ -16,21 +16,20 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.untangle.core.designsystem.theme.PriorityLevel
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.designsystem.theme.defaultBadgeLabel
 
 /**
  * The generic static pill label (Figma [Component] Chip — Chip(Btn)/Level `82:932`, #97).
  * A tinted pill around a `caption2` label, horizontal padding 10 / vertical 6, with an
  * optional 12dp [leadingIcon] (the Level chips' ⚑ flag). Not clickable — purely a
  * status/category marker. Importance badges (중요도 3단계 높음/중간/낮음, TEA-295) are a
- * call-site mapping: `UntangleBadge(text = level.defaultBadgeLabel(),
- * backgroundColor = colors.priority(level).light,
- * contentColor = colors.priority(level).strong)`.
+ * call-site mapping: `UntangleBadge(text = importance.label,
+ * backgroundColor = colors.priority(importance).light,
+ * contentColor = colors.priority(importance).strong)` (the `priority(Importance)` colour
+ * mapping lives in core:ui, #110).
  *
- * NOTE(#97): the design's 5dp corner radius now has a token (`shapes.xs` — Round 재피닝);
- * switching the badge off `pill` is deferred to the consuming-screen rebuilds (#99/#100).
+ * The container uses `shapes.xs` (5dp) — the design's Level-chip corner radius (#99/#100,
+ * switched off `pill` now that the consuming screens are being rebuilt).
  */
 @Composable
 fun UntangleBadge(
@@ -45,7 +44,7 @@ fun UntangleBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = modifier
-            .clip(UntangleTheme.shapes.pill)
+            .clip(UntangleTheme.shapes.xs)
             .background(backgroundColor)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
@@ -70,16 +69,21 @@ fun UntangleBadge(
 @Composable
 private fun UntangleBadgePreview() {
     UntangleTheme {
+        val colors = UntangleTheme.colors
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(8.dp),
         ) {
             UntangleBadge(text = "AI 제안")
-            PriorityLevel.entries.forEach { level ->
+            listOf(
+                "높음" to colors.priorityHigh,
+                "중간" to colors.priorityMedium,
+                "낮음" to colors.priorityLow,
+            ).forEach { (label, pc) ->
                 UntangleBadge(
-                    text = level.defaultBadgeLabel(),
-                    backgroundColor = UntangleTheme.colors.priority(level).light,
-                    contentColor = UntangleTheme.colors.priority(level).strong,
+                    text = label,
+                    backgroundColor = pc.light,
+                    contentColor = pc.strong,
                 )
             }
         }

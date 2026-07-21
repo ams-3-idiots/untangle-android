@@ -24,8 +24,8 @@
 | # | 질문 |
 |---|---|
 | 1 | **Level 칩 Medium 글자색**이 High/Low(각 Priority `strong`=500)와 달리 **Nomal(Yellow300)** 로 정의돼 있습니다 — 의도인가요, 오기인가요? |
-| 2 | **Btn/Icon** 프레임 설명은 40×40인데 실노드는 **44×44 흰 사각 r10**입니다 — 어느 쪽이 정본인가요? (사각 스타일 아이콘 버튼 Btn/Box·Btn/Icon 코드 반영은 **#99로 이연** — 답변 확정 후 진행) |
-| 3 | **Btn/Checkbox_r** 디자인은 24×24·1px 링인데 현행 구현은 28dp·2dp 링입니다 — 홈 카드 재구현(#99) 때 24/1px로 맞출까요? |
+| 2 | **Btn/Icon** 프레임 설명은 40×40인데 실노드는 **44×44 흰 사각 r10**입니다 — 어느 쪽이 정본인가요? ~~(사각 스타일 아이콘 버튼 Btn/Box·Btn/Icon 코드 반영은 #99로 이연 — 답변 확정 후 진행)~~ **→ 사용자 결정으로 확정(#99/#100): 44×44 흰 사각 r10 채택.** `UntangleIconButton`에 `UntangleIconButtonShape { Circle, Box }` shape 축 신설(Box=44dp·`shapes.sm` r10·`background.basic`, 유틸 아이콘 버튼 배선). 디자이너 40 vs 44 최종 확인은 여전히 환영. |
+| 3 | **Btn/Checkbox_r** 디자인은 24×24·1px 링인데 현행 구현은 28dp·2dp 링입니다 — 홈 카드 재구현(#99) 때 24/1px로 맞출까요? **→ 사용자 결정으로 확정(#99): Circle 링 2dp→1px(`dimens.hairline`) 재피닝.** 기본 `size`는 `dimens.checkCircle`(28dp) 유지(전역 리사이즈 회피) — todo 카드는 이미 `size=24dp` 명시 전달이라 24×24·1px 정본 정합. |
 | 4 | **확인 다이얼로그(제목/본문/버튼) 디자인이 없습니다** — 앱에 필요해 시스템 토큰 정합의 임의 설계(`UntangleDialog`)를 사용자 승인 하에 도입했습니다(#97). 디자인 제작을 요청드립니다(도착 시 재정합). |
 | 5 | **Etc/Dialogue**의 backdrop blur 4dp는 Compose 표준으로 표현이 없어 미적용(플랫폼 편차)이고, 오버레이 알파가 **50%** 로 scrim(30%)과 다릅니다 — 별도 시맨틱 슬롯이 필요한 값인지 확인 부탁드립니다. |
 | 6 | **Btn/Send Pressed 색(primary.strong)** 은 코드에서 press-shrink 모션(0.95 스케일)으로 대체 중입니다 — 색 스왑 대신 모션 유지로 괜찮은가요? |
