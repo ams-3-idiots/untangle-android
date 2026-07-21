@@ -39,6 +39,7 @@ include(":core:database")
 include(":core:network")
 
 include(":feature:login")
+include(":feature:onboarding")
 include(":feature:chat")
 include(":feature:todo")
 include(":feature:settings")
