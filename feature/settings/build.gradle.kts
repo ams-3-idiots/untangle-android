@@ -21,4 +21,6 @@ dependencies {
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
+    // core:datastore — 로그아웃 시 공유 세션 스토어(SessionPreferencesDataSource)를 비운다(§3-A 로그아웃 seam).
+    implementation(projects.core.datastore)
 }

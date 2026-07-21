@@ -37,6 +37,9 @@ internal interface SettingsContract {
          * order); [detailText] is the optional free-text detail (`null` when blank).
          */
         data class SubmitFeedback(val typeIndex: Int, val detailText: String?) : Intent
+
+        /** 로그아웃 확인 다이얼로그에서 "로그아웃" 확정 — 공유 세션 스토어를 비워 로그인 게이트로 복귀시킨다. */
+        data object Logout : Intent
     }
 
     /** Reducer events — the only facts [SettingsViewModel.reduce] turns into the next [State]. */

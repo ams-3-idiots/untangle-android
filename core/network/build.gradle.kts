@@ -19,14 +19,12 @@ val localProperties = Properties().apply {
 }
 val baseUrlField: String = localProperties.getProperty("BASE_URL")
     ?: "\"https://api.gbstudio.kr/api/v1/\""
-val testKeyField: String = localProperties.getProperty("TEST_KEY")
-    ?: "\"\""
 
 android {
     namespace = "com.untangle.core.network"
     buildFeatures {
         // Needed for BuildConfig.DEBUG (HttpLoggingInterceptor level gate) + the
-        // BASE_URL / TEST_KEY fields sourced below.
+        // BASE_URL field sourced below.
         buildConfig = true
     }
 
@@ -35,15 +33,6 @@ android {
         // feature services declare relative paths WITHOUT a leading slash. Emitted in
         // both debug and release.
         buildConfigField("String", "BASE_URL", baseUrlField)
-    }
-
-    buildTypes {
-        // Debug-only test-login key: DebugTokenProvider (debug source set) bootstraps a
-        // session with it. Deliberately NOT emitted in release — the secret never ships
-        // in the release artifact.
-        getByName("debug") {
-            buildConfigField("String", "TEST_KEY", testKeyField)
-        }
     }
 }
 

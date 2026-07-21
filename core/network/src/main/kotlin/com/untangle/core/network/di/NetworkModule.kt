@@ -2,14 +2,17 @@ package com.untangle.core.network.di
 
 import com.untangle.core.network.BuildConfig
 import com.untangle.core.network.TokenProvider
+import com.untangle.core.network.TokenRefresher
 import com.untangle.core.network.interceptor.AuthInterceptor
 import com.untangle.core.network.interceptor.HeaderInterceptor
+import com.untangle.core.network.interceptor.TokenAuthenticator
 import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
+import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -22,8 +25,9 @@ import javax.inject.Singleton
 /**
  * Provides the transport **elements** shared across features.
  *
- * The public surface leaving this module is: the injectable [Retrofit],
- * [TokenProvider], the [com.untangle.core.network.checkResponse] unwrap helpers and
+ * The public surface leaving this module is: the injectable [Retrofit], the auth
+ * seams [TokenProvider] + [TokenRefresher] (real bindings supplied by `feature:login`
+ * — this module binds no default), the [com.untangle.core.network.checkResponse] unwrap helpers and
  * the `error/` package ([com.untangle.core.network.error.HttpResponseException],
  * [com.untangle.core.network.error.HttpResponseStatus],
  * [com.untangle.core.network.error.HttpErrorType] + error parser). Everything else —
@@ -49,6 +53,16 @@ internal object NetworkModule {
     }
 
     /**
+     * The reactive 401 handler installed on the OkHttp stack. Delegates to the
+     * [TokenRefresher] seam (provided by `feature:login`) to obtain a fresh token
+     * and retry the failed request once (see [TokenAuthenticator]).
+     */
+    @Provides
+    @Singleton
+    fun providesAuthenticator(refresher: TokenRefresher): Authenticator =
+        TokenAuthenticator(refresher)
+
+    /**
      * Application interceptor order (outermost → innermost):
      * Header → Auth → logging.
      */
@@ -56,6 +70,7 @@ internal object NetworkModule {
     @Singleton
     fun providesOkHttpCallFactory(
         tokenProvider: TokenProvider,
+        authenticator: Authenticator,
     ): Call.Factory = OkHttpClient.Builder()
         // AI endpoints (classify/refine/split/prioritize) run through an upstream LLM and
         // routinely take several seconds to tens of seconds; the OkHttp 10s defaults would
@@ -77,6 +92,8 @@ internal object NetworkModule {
                 }
             },
         )
+        // Reactive 401 → single-flight refresh + retry (off the main thread).
+        .authenticator(authenticator)
         .build()
 
     /**

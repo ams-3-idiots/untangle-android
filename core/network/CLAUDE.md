@@ -11,9 +11,12 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - `error/HttpResponseStatus` (public enum) — 주요 HTTP 코드 + `Unknown(-1)`, `create(code)` 팩토리
 - `error/HttpErrorType` (public interface) — **피처 소유 에러 enum**의 계약(`type`(관례 `api.<feature>.<reason>`)·`errorMsg`·`isHandledOnDomain`). 공유 에러 enum은 없음 — seam만 공유
 - `error/ErrorParser.kt` (public) — `HttpResponseException.matchErrorTypeOrNull<E>()`(에러 본문↔피처 ErrorType enum 매칭, AndroidArchi `handlingErrorOnUseCase` 번안·중립 명명) + `isCommonErrorHandling()`(401/404/5xx 공통 정책 신호)
-- `TokenProvider` (public, `fun interface`) — Auth seam. **non-suspend**(동기 OkHttp `Interceptor`에서 `runBlocking` 없이 읽기). 바인딩은 **buildType 소스셋별**(core:analytics @Binds 선례, #120): **release**=`NoOpTokenProvider`(null 반환·무인증), **debug**=`DebugTokenProvider`(`TEST_KEY`로 `POST auth/test-login` 1회 부트스트랩·`accessToken` 캐시). app/피처가 실 인증 붙일 때 이 바인딩 override(#113)
-- `interceptor/HeaderInterceptor`, `interceptor/AuthInterceptor` (internal) — 공통 헤더 / `Authorization: Bearer <token>`
-- `di/NetworkModule`(internal, main) — `@Singleton`으로 `Json` + `Call.Factory`(OkHttp, AI 대응 timeout connect15/read60/write30/call60s) + **설정 완료된 `Retrofit`**(baseUrl=`BuildConfig.BASE_URL`, CallAdapter 없음) 제공. `TokenProvider` 바인딩은 main이 아니라 **buildType 소스셋별 `di/TokenProviderModule`**(debug=`DebugTokenProvider`·release=`NoOpTokenProvider` @Binds — main에 두면 이중 바인딩)
+- `TokenProvider` (public, `fun interface`) — Auth seam(`token(): String?`). **non-suspend**(동기 OkHttp `Interceptor`에서 `runBlocking` 없이 읽기). Auth 인터셉터가 매 요청에서 읽어 non-null이면 `Authorization: Bearer <token>` 부착(null=미인증). **기본 바인딩 없음** — `feature:login`이 실제 구현을 항상 제공(로그인 필수 피처). buildType별 `TokenProviderModule`(debug=`DebugTokenProvider` `TEST_KEY` 부트스트랩 / release=`NoOpTokenProvider`)은 실 인증 도입으로 **폐기**(#120 → #113, 이중 바인딩 방지). 전체 Hilt 그래프는 `@HiltAndroidApp` app(= feature:login 포함)에서 검증 — 이 모듈은 라이브러리로 단독 컴파일됨
+- `TokenRefresher` (public, `fun interface`) — Refresh seam(`refresh(staleAccessToken: String?): String?`). **non-suspend**(OkHttp `Authenticator`가 네트워킹 디스패처에서 **메인스레드 밖** 동기 실행 → 블로킹 허용). 내부 `TokenAuthenticator`가 `401` 시 호출해 새 토큰을 받아 재시도, `null` 반환 = 포기(세션 이미 클리어 → 강제 재로그인). **기본 바인딩 없음** — `feature:login`이 `TokenProvider`와 함께 제공
+- `AUTH_SKIP_HEADER` (public, top-level `const val` = `"X-Untangle-Auth-Skip"`, `AuthHeaders.kt`) — 재귀 방지 sentinel. auth 엔드포인트(로그인/토큰 갱신) 요청이 이 헤더를 달면 `AuthInterceptor`가 **헤더를 제거**하고 미인증으로 내보내며(서버에 sentinel 미도달), `TokenAuthenticator`는 이 헤더가 달린 401엔 refresh를 **건너뛴다**(refresh 실패를 또 refresh하는 무한 재귀 차단). 부착은 `feature:login` 몫(자기 login/refresh service의 per-request 헤더)
+- `interceptor/HeaderInterceptor`, `interceptor/AuthInterceptor` (internal) — 공통 헤더 / `Authorization: Bearer <token>`(+ `AUTH_SKIP_HEADER` 처리: sentinel 제거·미인증 통과)
+- `interceptor/TokenAuthenticator` (internal, `okhttp3.Authenticator` 구현) — 반응형 401 핸들러. `TokenRefresher` seam에 위임해 새 토큰으로 요청 1회 재시도(메인스레드 밖 블로킹 허용). 재귀/재시도 폭주 방지 2중 가드: ① 요청이 `AUTH_SKIP_HEADER`를 달면 refresh 스킵 ② `priorResponse` 존재(이미 1회 재시도) 시 포기. `refresher.refresh(...)==null`도 포기(세션 클리어 → 강제 재로그인). OkHttp 빌더에 `.authenticator(...)`로 설치(인터셉터 체인과 별개 축)
+- `di/NetworkModule`(internal) — `@Singleton`으로 `Json` + `Authenticator`(= `TokenAuthenticator`) + `Call.Factory`(OkHttp, AI 대응 timeout connect15/read60/write30/call60s + `.authenticator(...)` 설치) + **설정 완료된 `Retrofit`**(baseUrl=`BuildConfig.BASE_URL`, CallAdapter 없음) 제공. `TokenProvider`/`TokenRefresher` 기본 바인딩 없음(no-op·debug 부트스트랩 폐기 — `feature:login`이 항상 제공)
 
 ## 여기 두지 않는 것
 - **CallAdapter / 결과 래퍼 타입(`ApiResult` 류)** → 없음(TEA-250 폐기). 실패는 예외로 전파: 비2xx=`HttpResponseException`(checkResponse가 throw), **오프라인/전송 실패=`IOException`이 suspend 호출에서 표준 예외로 그대로 전파**(여기서 매핑하지 않음), 그 외(역직렬화 등)=해당 예외. 구분은 피처 Repository가 `runCatching`으로 수행
@@ -29,18 +32,20 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - **피처는 core:network를 직접 의존** — 자기 `data/di`의 `ServiceModule`이 주입된 `Retrofit`으로 `retrofit.create(FeatureApi::class.java)` 해 서비스를 만들고, `data/remote/datasource`의 RemoteDataSource가 호출·`checkResponse` 언랩. 실제 사용 시 그 피처 build에 `projects.core.network` + 자기 `retrofit`(서비스 선언용)을 추가. (retrofit은 `implementation` 유지, NIA style)
 
 ## 관례
-- 공개 API는 `checkResponse`(3 오버로드: `Response<T>`→T·변환 람다·**`Response<Unit>`→Unit[204 No Content, #120]**) + `error/`(HttpResponseException·HttpResponseStatus·HttpErrorType·matchErrorTypeOrNull·isCommonErrorHandling) + `TokenProvider` + 주입 가능한 `Retrofit`뿐. 인터셉터·`Json`·`NoOpTokenProvider`·`DebugTokenProvider`는 전부 `internal`
+- 공개 API는 `checkResponse`(3 오버로드: `Response<T>`→T·변환 람다·**`Response<Unit>`→Unit[204 No Content, #120]**) + `error/`(HttpResponseException·HttpResponseStatus·HttpErrorType·matchErrorTypeOrNull·isCommonErrorHandling) + `TokenProvider` + `TokenRefresher` + `AUTH_SKIP_HEADER` + 주입 가능한 `Retrofit`뿐. 인터셉터(`AuthInterceptor`·`HeaderInterceptor`·`TokenAuthenticator`)·`Json`은 전부 `internal`
 - `Json { ignoreUnknownKeys = true }`, `asConverterFactory("application/json".toMediaType())`
 - `Retrofit`은 `dagger.Lazy<Call.Factory>`로 지연 빌드(`.callFactory { lazy.get().newCall(it) }`) → OkHttp가 첫 요청에서만 생성(메인스레드 초기화 회피)
 - `HttpLoggingInterceptor` level은 `BuildConfig.DEBUG` 게이트(BODY/NONE) — 그래서 `buildConfig = true`
 - 피처 서비스 예시: `@GET("todos") suspend fun getTodos(): Response<List<TodoDto>>` → `data/remote/datasource`의 RemoteDataSource가 `checkResponse(service.getTodos())`로 언랩(실패 시 throw, 그대로 전파) → `data/repository/`의 `runCatching`이 `HttpResponseException`/`IOException`/기타를 구분·번역(단일 지점)
 
-## 현재 구현 상태 (실 백엔드 배선 — #120)
+## 현재 구현 상태 (실 백엔드 배선 #120 + 실 인증 #113)
 - baseUrl = **`BuildConfig.BASE_URL`**(양 variant) — `build.gradle.kts`가 root `local.properties`의 `BASE_URL`(예: `https://api.gbstudio.kr/api/v1/`, `/api/v1/`까지 포함)을 읽어 노출. local.properties 값은 이미 따옴표 포함 리터럴 → `buildConfigField` verbatim(재-따옴표 금지). 부재 시 폴백 기본값. **피처 service는 앞슬래시 없는 상대경로**(`@POST("reports")` → `<base>/api/v1/reports`)
-- **`BuildConfig.TEST_KEY`**(debug buildType 전용) — `local.properties`의 `TEST_KEY`, release엔 필드 미생성(시크릿 미유출). `DebugTokenProvider`가 소비
+- `TokenProvider`/`TokenRefresher`는 이 모듈이 기본 바인딩을 두지 않음 — 로그인이 필수 피처가 되어 `feature:login`이 실 바인딩을 항상 제공(no-op 기본·debug `TEST_KEY` 부트스트랩 모두 폐기, Hilt 중복 바인딩 방지). 401 반응형 refresh·rotation·강제 재로그인은 `TokenAuthenticator`(내부)가 담당
+- **`BuildConfig.TEST_KEY` 제거(#113)** — 소비자였던 `DebugTokenProvider`가 실 Google 로그인으로 대체되며 debug 인증도 실 로그인 경로를 탄다
 - OkHttp timeout 상향(AI 엔드포인트 대응): connect15/read60/write30/call60s
 - `HttpResponseStatus`에 422·429·503(+400/401/403/404/500 등) 이미 포함 — #120 서버 코드 커버(추가 없음). `isCommonErrorHandling`(401/404/5xx)은 429·422를 피처 도메인 처리로 남김
 - 계약: `_workspace/contracts/core-network-api.md`
+- 이 모듈은 전송 element만 노출하고 라이브러리로 단독 컴파일됨(전체 그래프 검증은 app)
 
 ## 관련 모듈
 - `feature:*` `data/remote/`·`data/repository/` — **소비자.** `data/remote/`가 주입된 `Retrofit`으로 자기 서비스(`Response<FeatureDto>` 반환)·DTO·매퍼(DTO→domain)·RemoteDataSource(`checkResponse` 언랩)를 소유하고, `data/repository/`가 `runCatching`으로 예외(HttpResponseException/IOException/기타)를 피처 도메인 에러로 번역(단일 지점) + core:database DAO(local)·core:datastore(prefs)와 조합

@@ -1,0 +1,8 @@
+<resources>
+    <!-- Credential Manager(GetGoogleIdOption)에 넘기는 OAuth **Web Client ID**(client_type 3).
+         Android 클라이언트 ID(type 1)가 아니라 Web 쪽을 써야 서버가 검증할 수 있는 ID 토큰의
+         audience가 맞는다. 출처: app/google-services.json의 oauth_client[client_type=3].
+         지문 등록된 인증서로 서명된 빌드에서만 유효(debug 키스토어 SHA-1 등록됨; release
+         키스토어·Play App Signing 지문은 서명 구성 후 Firebase에 추가 등록 필요). -->
+    <string name="google_web_client_id" translatable="false">507198988361-uk6472p8tk4fafrgoc6sg3bmm60j7had.apps.googleusercontent.com</string>
+</resources>

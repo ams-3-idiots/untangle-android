@@ -6,14 +6,13 @@ package com.untangle.core.network
  * The internal Auth interceptor calls [token] on every request and, when the
  * value is non-null, attaches `Authorization: Bearer <token>`. Kept **non-suspend**
  * on purpose so it can be read inside a synchronous OkHttp `Interceptor` without
- * `runBlocking`.
+ * `runBlocking`. Returning `null` sends the request unauthenticated (e.g. logged out).
  *
- * Binding is split by build type (core:analytics `@Binds` precedent): **release** binds
- * the internal no-op default ([NoOpTokenProvider], returns `null` → unauthenticated),
- * while **debug** binds `DebugTokenProvider`, which bootstraps a `TEST_KEY` test-login
- * session so authenticated endpoints can be exercised during development. A real auth
- * source (refresh / token rotation) is tracked in #113; consumers override the binding
- * once it lands.
+ * `:core:network` binds **no default** — `feature:login` always provides the real
+ * binding (alongside [TokenRefresher]), since login is a mandatory gate. This supersedes
+ * the build-type `TEST_KEY` test-login bootstrap that stood in before real auth existed
+ * (#120 → #113). The full Hilt graph is validated in the `@HiltAndroidApp` app, which
+ * includes `feature:login`; this module compiles fine as a library without the binding.
  */
 fun interface TokenProvider {
     fun token(): String?
