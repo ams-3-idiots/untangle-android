@@ -1,0 +1,57 @@
+package com.untangle.feature.login.presentation.onboarding
+
+import androidx.lifecycle.viewModelScope
+import com.untangle.core.common.base.BaseViewModel
+import com.untangle.feature.login.domain.usecase.LogoutUseCase
+import com.untangle.feature.login.domain.usecase.SetUserNameUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * 온보딩 이름 입력 화면의 MVI ViewModel(#129). [OnboardingContract.Intent.Confirm]에서 이름을
+ * 저장하면 게이트가 userName Flow로 감지해 앱으로 교체하므로 성공 시 할 일이 없다 — 실패만
+ * 스낵바로 알리고 재시도 가능 상태로 되돌린다. 뒤로가기는 로그아웃(게이트가 로그인 화면 복귀).
+ */
+@HiltViewModel
+internal class OnboardingViewModel @Inject constructor(
+    private val setUserName: SetUserNameUseCase,
+    private val logout: LogoutUseCase,
+) : BaseViewModel<OnboardingContract.State, OnboardingContract.Intent, OnboardingContract.Event, OnboardingContract.SideEffect>(
+    OnboardingContract.State(),
+) {
+
+    override fun handleIntent(intent: OnboardingContract.Intent) {
+        when (intent) {
+            is OnboardingContract.Intent.NameChanged ->
+                dispatch(OnboardingContract.Event.NameEdited(intent.value))
+
+            OnboardingContract.Intent.Confirm -> {
+                if (!currentState.canConfirm) return
+                dispatch(OnboardingContract.Event.SaveStarted)
+                viewModelScope.launch {
+                    // 성공 시 isSaving을 유지한 채 게이트 전환을 기다린다(전환 직전 재탭 방지).
+                    runCatching { setUserName(currentState.name) }
+                        .onFailure {
+                            dispatch(OnboardingContract.Event.SaveFailed)
+                            setSideEffect(
+                                OnboardingContract.SideEffect.ShowMessage("이름 저장에 실패했어요. 다시 시도해주세요"),
+                            )
+                        }
+                }
+            }
+
+            OnboardingContract.Intent.Back ->
+                viewModelScope.launch { logout() }
+        }
+    }
+
+    override fun reduce(
+        state: OnboardingContract.State,
+        event: OnboardingContract.Event,
+    ): OnboardingContract.State = when (event) {
+        is OnboardingContract.Event.NameEdited -> state.copy(name = event.value)
+        OnboardingContract.Event.SaveStarted -> state.copy(isSaving = true)
+        OnboardingContract.Event.SaveFailed -> state.copy(isSaving = false)
+    }
+}
