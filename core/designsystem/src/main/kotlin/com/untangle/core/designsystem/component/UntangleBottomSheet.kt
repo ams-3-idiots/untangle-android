@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -33,6 +34,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * side/bottom inset (22dp sides, 30dp bottom) for compact option sheets; pass
  * `PaddingValues(0.dp)` for full-bleed content that owns its own insets (e.g. the Chat
  * overlay's edge-to-edge transcript + input strip).
+ * @param properties 시트 동작 속성(기본값 불변) — 온보딩 강제 시트가 백 프레스 dismiss를
+ * 차단할 때 쓰는 시임(#131).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,12 +44,14 @@ fun UntangleBottomSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     contentPadding: PaddingValues = PaddingValues(start = 22.dp, end = 22.dp, bottom = 30.dp),
+    properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
+        properties = properties,
         shape = UntangleTheme.shapes.sheet,
         containerColor = UntangleTheme.colors.background.basic,
         contentColor = UntangleTheme.colors.label.strong,
