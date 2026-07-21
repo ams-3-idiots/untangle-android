@@ -50,15 +50,18 @@ internal class SessionManager @Inject constructor(
         // (Loading → Authenticated/Unauthenticated); later emissions react to EXTERNAL clears — e.g.
         // logout from feature:settings clears the shared session store, which flips the gate to login.
         scope.launch {
-            var autoLoginTried = false
+            var firstEmission = true
             prefs.session.collect { stored ->
-                // Debug-only bypass: on the FIRST empty emission, try to obtain a session before
-                // publishing Unauthenticated — otherwise the gate would flash the login screen while
-                // the request is in flight. No-op (immediate null) in release and with the flag off,
-                // so the normal path pays nothing. Once per process: a later external clear (logout)
-                // must reach the login screen, not silently log back in.
-                if (stored == null && !autoLoginTried) {
-                    autoLoginTried = true
+                // Debug-only bypass: only when the process's FIRST emission (cold-start hydration)
+                // is empty, try to obtain a session before publishing Unauthenticated — otherwise
+                // the gate would flash the login screen while the request is in flight. No-op
+                // (immediate null) in release and with the flag off. Disarmed on the first emission
+                // REGARDLESS of emptiness: a later external clear (logout) must reach the login
+                // screen, not silently log back in — the old `first empty emission` guard stayed
+                // armed when cold start already had a session and misfired on logout (#129).
+                val attemptBypass = firstEmission && stored == null
+                firstEmission = false
+                if (attemptBypass) {
                     val session = runCatching { autoLogin.attempt() }.getOrNull()
                     if (session != null) {
                         // persist() writes memory first, then DataStore — which re-emits here.

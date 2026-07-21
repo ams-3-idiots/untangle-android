@@ -54,10 +54,11 @@ internal class SettingsViewModel @Inject constructor(
 
             SettingsContract.Intent.Logout ->
                 viewModelScope.launch {
-                    // 다른 계정 재로그인 대비 user prefs(이름·AI 동의)를 먼저 비우고, 세션을 비워
-                    // 게이트를 로그인 화면으로 되돌린다(#129 — §3-A 로그아웃 seam).
-                    userPreferences.clear()
+                    // 세션을 먼저 비워 게이트를 로그인 화면으로 되돌린 뒤 user prefs(이름)를 비운다
+                    // (#129 — §3-A 로그아웃 seam). 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가
+                    // 온보딩 화면을 스쳐 지나간다.
                     sessionPreferences.clear()
+                    userPreferences.clear()
                 }
         }
     }
