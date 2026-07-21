@@ -31,6 +31,11 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.priority
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
+import com.untangle.feature.chat.presentation.HOME_CTA_LABEL
+import com.untangle.feature.chat.presentation.PICK_LIMIT_NOTICE
+import com.untangle.feature.chat.presentation.SPLIT_PICK_CTA
+import com.untangle.feature.chat.presentation.SPLIT_SKIP_LABEL
+import com.untangle.feature.chat.presentation.START_LABEL
 import com.untangle.feature.chat.presentation.minutesText
 
 /* --------------------------------------------------------------------------------------
@@ -156,9 +161,10 @@ private fun QuickAddResultCard(
 }
 
 /**
- * BrainDump result card (Figma 127:6124): a row per candidate (네모 체크 + 제목 + 시간 + 연필 수정), then
- * [저장하기] / [다시 정리하기]. Only checked cards are saved (§0.4); [저장하기] is disabled with nothing
- * checked so it never dead-ends. Rows edit only (no 삭제 — #117 §2); unchecking excludes a row.
+ * BrainDump result card (신 정본 Figma 413:11443, #131): a row per candidate (네모 체크 + 제목 + 시간 +
+ * 연필 수정), then [이대로 시작하기] / [다시 정리하기]. Checks are **opt-in picks** (default unchecked,
+ * 최대 3개 — [ChatContract.State.canStartPick] gates the CTA to 1..3); trying a 4th pick shows the
+ * in-card limit caption ([PICK_LIMIT_NOTICE], no snackbar). Rows edit only (no 삭제 — #117 §2).
  */
 @Composable
 private fun BrainDumpResultCard(
@@ -183,11 +189,19 @@ private fun BrainDumpResultCard(
                 }
             }
         }
+        // 3개 상한 안내 (#131) — 카드 내 캡션(스낵바 금지); 성공 토글/새 턴에 리듀서가 지운다.
+        if (!readOnly && state.pickLimitHit) {
+            Text(
+                text = PICK_LIMIT_NOTICE,
+                style = UntangleTheme.typography.caption2,
+                color = UntangleTheme.colors.label.neutral,
+            )
+        }
         if (!readOnly) {
             CtaSection(
-                saveText = "저장하기",
+                saveText = START_LABEL,
                 retryText = "다시 정리하기",
-                saveEnabled = state.commitCount > 0,
+                saveEnabled = state.canStartPick,
                 onSave = { onIntent(ChatContract.Intent.Commit) },
                 onRetry = { onIntent(ChatContract.Intent.Regenerate) },
             )
@@ -429,6 +443,97 @@ internal fun WhatNowPickCard(
                 }
             }
         }
+    }
+}
+
+/* ===== Split pick (#131) — 저장 직후 "이 중에 더 작게 나눠보고 싶은 일이 있나요?" 선택 카드 ===== */
+
+/**
+ * Split-pick card ([ChatMessage.SplitPick] renderer, 신 정본 Figma 413:11585 · #131): the just-saved
+ * todos ([ChatContract.State.savedTasks], insertion order) as **single-select** Box-check rows
+ * (제목 + "n분"), then [이거 쪼개 볼래] (enabled only with a selection). The quiet [아직 없어] skip
+ * shows **only outside onboarding** — the onboarding flow requires one split. Confirming mounts the
+ * pick as the Split context target (no re-add: the task is already in Room).
+ */
+@Composable
+internal fun SplitPickCard(
+    state: ChatContract.State,
+    onIntent: (ChatContract.Intent) -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    AiAttachmentRow {
+        ResultCard {
+            Column {
+                state.savedTasks.forEachIndexed { index, task ->
+                    key(task.id) {
+                        if (index > 0) FieldDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+                        ) {
+                            UntangleCheckbox(
+                                checked = task.id == state.splitPickId,
+                                onToggle = { onIntent(ChatContract.Intent.ToggleSplitPick(task.id)) },
+                                size = 24.dp,
+                                shape = UntangleCheckboxShape.Box,
+                            )
+                            Text(
+                                text = task.title,
+                                style = UntangleTheme.typography.body1,
+                                color = colors.label.strong,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            minutesText(task.estimatedMinutes)?.let {
+                                Text(text = it, style = UntangleTheme.typography.body3, color = colors.label.neutral)
+                            }
+                        }
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CardSaveButton(
+                    text = SPLIT_PICK_CTA,
+                    onClick = { onIntent(ChatContract.Intent.ConfirmSplitPick) },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = state.splitPickId != null,
+                )
+                if (!state.onboarding) {
+                    Text(
+                        text = SPLIT_SKIP_LABEL,
+                        style = UntangleTheme.typography.caption2,
+                        color = colors.label.alternative,
+                        modifier = Modifier.pressScaleClickable(
+                            onClick = { onIntent(ChatContract.Intent.DeclineSplit) },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 온보딩 완주 CTA ([ChatMessage.HomeCta] renderer, #131) — the [홈으로 가기] primary button under the
+ * onb_done bubble. Emits [ChatContract.Intent.GoHome] → `SideEffect.NavigateHome` → the host closes
+ * the sheet (the single explicit dismiss exception, #117).
+ */
+@Composable
+internal fun HomeCtaButton(onIntent: (ChatContract.Intent) -> Unit) {
+    AiAttachmentRow {
+        CardSaveButton(
+            text = HOME_CTA_LABEL,
+            onClick = { onIntent(ChatContract.Intent.GoHome) },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

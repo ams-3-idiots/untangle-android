@@ -79,6 +79,9 @@ internal fun ChatMessageItem(
         ChatMessage.ModeChips -> AiAttachmentRow { ModeChipsRow(onIntent) }
         ChatMessage.SplitOptions -> SplitOptionsRow(state = state, onIntent = onIntent)
         is ChatMessage.Feedback -> FeedbackRow(id = message.id, state = state, onIntent = onIntent)
+        // #131 — BD 저장 후 쪼개기 선택 카드 / 온보딩 완주 [홈으로 가기] CTA (ChatConfirmation.kt).
+        ChatMessage.SplitPick -> SplitPickCard(state = state, onIntent = onIntent)
+        ChatMessage.HomeCta -> HomeCtaButton(onIntent = onIntent)
     }
 }
 

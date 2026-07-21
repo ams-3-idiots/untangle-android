@@ -49,6 +49,10 @@ internal fun ChatInputStrip(
 
 /** Mode/phase-aware input placeholder (Figma 정본 per-flow copy). */
 private fun placeholderFor(state: ChatContract.State): String = when {
+    // BD 저장 후 쪼개기 질문 단계 (#131): 진행은 선택 카드로 — 온보딩에선 자유 입력이 no-op이므로
+    // placeholder가 그 이유를 안내한다 (일반 챗도 동일 카피, 새 BD 입력 자체는 허용).
+    state.committed && state.mode == ChatMode.BrainDump && state.savedTasks.isNotEmpty() ->
+        "쪼갤 일을 위에서 선택해주세요"
     state.committed -> "무엇이든 편하게 적어보세요…"
     state.mode == ChatMode.Split && state.splitTarget == null -> "쪼개고 싶은 일을 입력해주세요"
     state.mode == ChatMode.Split -> "답변을 입력하거나 위에서 선택해주세요"
