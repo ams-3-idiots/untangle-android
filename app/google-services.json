@@ -37,6 +37,13 @@
             {
               "client_id": "507198988361-uk6472p8tk4fafrgoc6sg3bmm60j7had.apps.googleusercontent.com",
               "client_type": 3
+            },
+            {
+              "client_id": "507198988361-pq2t6ovugri2ims3n1qej3kj224rkqur.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.untangle.app"
+              }
             }
           ]
         }
