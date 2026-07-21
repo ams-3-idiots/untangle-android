@@ -65,6 +65,8 @@ internal interface ChatContract {
      * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only).
      * @param reportTargetId the AI message id whose report modal is open (👎 tapped) [#91]; non-null
      *   renders [com.untangle.core.ui.component.UntangleReportSheet] in `ChatScreen`, null = closed.
+     * @param userName 온보딩에서 저장된 사용자 이름 (#129 인사말 개인화); null/blank = 미설정 →
+     *   기존 인사 카피 그대로. 인사 버블은 렌더 시점에 이 값으로 카피만 치환한다(히스토리 시드 불변).
      */
     data class State(
         val history: List<ChatMessage> = emptyList(),
@@ -90,6 +92,7 @@ internal interface ChatContract {
         val sessionId: String = "",
         val thumbsUpIds: Set<String> = emptySet(),
         val reportTargetId: String? = null,
+        val userName: String? = null,
     ) : BaseContract.State {
 
         /** The visible transcript: the append-only frozen [history] + the current mode's [activeSegment] (#9). */
@@ -264,6 +267,9 @@ internal interface ChatContract {
 
         /** The result cards were persisted — the flow continues in the post-save phase (§ 정본). */
         data class Committed(val count: Int, val title: String?) : Event
+
+        /** datastore SSOT의 사용자 이름이 방출/변경됐다 (#129) — 인사말 렌더 카피에 반영. */
+        data class UserNameChanged(val name: String?) : Event
     }
 
     /**

@@ -6,6 +6,7 @@ import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
+import kotlinx.coroutines.flow.Flow
 
 /**
  * The chat slice's data seam. Two responsibilities:
@@ -22,6 +23,12 @@ import com.untangle.feature.chat.domain.model.SuggestResult
  * translation for the AI calls — so no persistence or transport type leaks past `data/`. `internal`.
  */
 internal interface ChatRepository {
+
+    /**
+     * 온보딩에서 저장된 사용자 이름 스트림 (#129 인사말 개인화) — 미설정/blank는 `null`.
+     * feature:login이 쓰고 chat은 읽기만 한다(공유 prefs SSOT = core:datastore, 계약 §3-A).
+     */
+    fun observeUserName(): Flow<String?>
 
     /**
      * The target todo's title by [id] (the task's UUID string — §5 (b) context card); `null` when

@@ -5,6 +5,7 @@ import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.mapper.toCode
@@ -29,6 +30,7 @@ import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 import java.util.UUID
@@ -59,7 +61,15 @@ internal class ChatRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
     private val remote: ChatRemoteDataSource,
     private val crashReporter: CrashReporter,
+    private val userPreferences: UserPreferencesDataSource,
 ) : ChatRepository {
+
+    // ---- 공유 user prefs (#129) ----------------------------------------------------------------
+    // core:datastore의 UserPreferencesDataSource(SSOT)에서 온보딩 이름을 읽어(인사말 개인화)
+    // 그대로 노출한다 — 이미 String? 도메인 표현이라 별도 번역이 필요 없고, datasource 타입은
+    // `data/` 밖으로 새지 않는다(login StoredSession 소비 선례).
+
+    override fun observeUserName(): Flow<String?> = userPreferences.userName
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
 

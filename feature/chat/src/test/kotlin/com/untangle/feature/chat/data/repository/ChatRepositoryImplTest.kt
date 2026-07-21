@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.CrashReporter
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.committed
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
@@ -43,7 +44,10 @@ class ChatRepositoryImplTest {
     // CrashReporter; the retry/error-classification paths under test never touch it, so a relaxed
     // no-op mock keeps current behaviour.
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val repo = ChatRepositoryImpl(dao, remote, crashReporter)
+    // #129: shared user prefs (onboarding name → greeting personalization). The commit/AI paths
+    // under test never read it, so a relaxed mock suffices.
+    private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
+    private val repo = ChatRepositoryImpl(dao, remote, crashReporter, userPreferences)
 
     // ---- commit() -----------------------------------------------------------------------------
 

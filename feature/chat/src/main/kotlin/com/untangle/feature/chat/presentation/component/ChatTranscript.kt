@@ -31,7 +31,9 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMessage
 import com.untangle.feature.chat.presentation.ChatMode
+import com.untangle.feature.chat.presentation.GREETING_ID
 import com.untangle.feature.chat.presentation.chipLabel
+import com.untangle.feature.chat.presentation.greetingText
 
 /* --------------------------------------------------------------------------------------
  * Transcript dispatch — routes each [ChatMessage] to its matching composable (presentation/component,
@@ -65,7 +67,10 @@ internal fun ChatMessageItem(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     when (message) {
-        is ChatMessage.Ai -> AiMessage(message.text)
+        // 인사 버블(GREETING_ID)만 렌더 시점에 저장된 이름으로 카피를 치환한다 (#129 개인화 —
+        // 히스토리 시드는 GREETING_TEXT 그대로, greetingText() 참조).
+        is ChatMessage.Ai ->
+            AiMessage(if (message.id == GREETING_ID) greetingText(state.userName) else message.text)
         is ChatMessage.User -> UserMessage(message.text)
         ChatMessage.Typing -> TypingIndicator()
         ChatMessage.Confirmation -> ConfirmationList(state = state, onIntent = onIntent)
