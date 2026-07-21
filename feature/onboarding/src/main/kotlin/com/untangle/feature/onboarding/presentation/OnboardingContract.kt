@@ -1,4 +1,4 @@
-package com.untangle.feature.login.presentation.onboarding
+package com.untangle.feature.onboarding.presentation
 
 import com.untangle.core.common.base.BaseContract
 

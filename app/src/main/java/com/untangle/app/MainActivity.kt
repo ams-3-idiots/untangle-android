@@ -46,6 +46,7 @@ import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import com.untangle.feature.login.LoginGate
 import com.untangle.feature.chat.ChatSheet
+import com.untangle.feature.onboarding.OnboardingNameRoute
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
@@ -89,10 +90,14 @@ class MainActivity : ComponentActivity() {
                         // Mandatory Google login gate — the app content is composed only once a
                         // session exists AND the onboarding name step is done (splash while
                         // hydrating, login screen / name screen otherwise). The forced-logout
-                        // path flows through this gate automatically. justOnboarded is true only
-                        // right after finishing the name step this session (#129) — the app uses
-                        // it to auto-open the chat overlay exactly once.
-                        LoginGate { justOnboarded ->
+                        // path flows through this gate automatically. The onboarding name screen
+                        // is owned by feature:onboarding and injected here as the gate's slot
+                        // (feature↛feature — login never imports onboarding; only the app, the
+                        // sole module that depends on features, wires the two together).
+                        // justOnboarded is true only right after finishing the name step this
+                        // session (#129) — the app uses it to auto-open the chat overlay exactly
+                        // once.
+                        LoginGate(onboarding = { OnboardingNameRoute() }) { justOnboarded ->
                             UntangleApp(autoOpenChat = justOnboarded)
                         }
                     }

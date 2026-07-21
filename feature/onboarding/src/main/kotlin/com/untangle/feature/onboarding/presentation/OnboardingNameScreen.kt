@@ -1,4 +1,4 @@
-package com.untangle.feature.login.presentation.onboarding
+package com.untangle.feature.onboarding.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
