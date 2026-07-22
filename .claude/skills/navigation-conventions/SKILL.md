@@ -97,11 +97,11 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 ### 5. 매니페스트·검증
 - App Links intent-filter(`android.intent.action.VIEW` + `autoVerify`)는 **app 매니페스트 소유**(피처에 두지 않는다). 도메인은 제품 미확정이므로 도입 시 확정해 기입.
 - 에뮬레이터에서 VIEW 암시 인텐트는 verified 도메인이 없으면 앱으로 라우팅되지 않는다 — **explicit component `-n` 지정이 필요**하다.
-- 스모크 테스트 템플릿(applicationId = `com.untangle.app`, `app/build.gradle.kts`에서 검증):
+- 스모크 테스트 템플릿(applicationId = `untangle.ai.kr`, 런처 FQCN = `com.untangle.app.MainActivity` — 소스 패키지는 유지하고 namespace만 전환했으므로 축약형 불가, `app/build.gradle.kts`에서 검증):
   ```bash
   adb shell am start -W -a android.intent.action.VIEW \
     -d "https://<도메인>/todo/abc123" \
-    -n com.untangle.app/.MainActivity
+    -n untangle.ai.kr/com.untangle.app.MainActivity
   ```
   콜드/웜 각각 검증: 앱 종료 후 실행(콜드 → synthetic 스택 확인), 홈 화면 띄운 채 재실행(웜 → 스택 보존+bring-to-front 확인), 이후 back 눌러 부모 체인 순서 확인.
 
