@@ -12,8 +12,9 @@ import kotlinx.coroutines.flow.Flow
  *  - writes are `suspend`.
  *
  * Contract invariants (issue #95 — see [TaskEntity] for the column contract):
- *  - **Soft delete**: every read query guards with `deleted_at IS NULL`; there is no
- *    hard-DELETE method — [softDelete] stamps `deleted_at` instead.
+ *  - **Soft delete**: every read query guards with `deleted_at IS NULL`; per-row deletion
+ *    is [softDelete], which stamps `deleted_at` instead of issuing a DELETE. The single
+ *    documented exception is [deleteAll] (account deletion, #150).
  *  - **Sort axis = `sort_order`**: ids are UUIDs, so `ORDER BY id` is meaningless.
  *    Insertion order is carried by gap-allocated `sort_order` (1024 apart per sibling
  *    group — [nextSortOrder] hands out the next slot).
@@ -189,4 +190,21 @@ interface TaskDao {
      */
     @Query("UPDATE tasks SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun softDelete(id: String, deletedAt: String, updatedAt: String)
+
+    /**
+     * Hard-deletes **every** row — the on-device wipe that follows a successful account
+     * deletion (`DELETE me`, #150). This is the **one documented exception** to the
+     * soft-delete rule (#95), and it exists only for that caller.
+     *
+     * The rule exists so a deleted row can still be reconciled with the server (tombstone
+     * semantics: the sync layer needs to know *that* something was deleted). Once the
+     * server-side account is gone there is nothing left to reconcile with, and keeping
+     * tombstones would mean the user's task titles survive on the device after they asked
+     * for the account to be erased — the opposite of what the action promises. So the
+     * account-deletion path drops the rows physically instead of stamping `deleted_at`.
+     *
+     * Not for per-row deletion (use [softDelete]) and not for "clear the list" UX.
+     */
+    @Query("DELETE FROM tasks")
+    suspend fun deleteAll()
 }
