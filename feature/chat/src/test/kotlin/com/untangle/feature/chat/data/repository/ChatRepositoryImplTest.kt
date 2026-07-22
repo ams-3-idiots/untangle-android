@@ -215,6 +215,43 @@ class ChatRepositoryImplTest {
         assertThat(captured.single().plannedFor).isEqualTo(logicalTodayKey())
     }
 
+    // ---- homeSnapshot() (#148) -----------------------------------------------------------------
+
+    @Test
+    fun `homeSnapshot folds today's two home streams into the entry-policy input`() = runTest {
+        coEvery { dao.observeActive(any()) } returns flowOf(
+            listOf(
+                taskEntity("a0", title = "빨래", estimatedMinutes = 10),
+                taskEntity("a1", title = "설거지"),
+            ),
+        )
+        coEvery { dao.observeDone(any()) } returns flowOf(listOf(taskEntity("d0"), taskEntity("d1")))
+
+        val snapshot = repo.homeSnapshot()
+
+        // 미완료는 쪼개기 후보로 그대로 쓰이므로 DAO 정렬 순서를 보존한다.
+        assertThat(snapshot.activeTasks.map { it.id }).containsExactly("a0", "a1").inOrder()
+        assertThat(snapshot.activeTasks.map { it.title }).containsExactly("빨래", "설거지").inOrder()
+        assertThat(snapshot.activeTasks.first().estimatedMinutes).isEqualTo(10)
+        assertThat(snapshot.doneCount).isEqualTo(2)
+        assertThat(snapshot.total).isEqualTo(4)
+    }
+
+    @Test
+    fun `homeSnapshot reads both streams scoped to the logical today`() = runTest {
+        // 진입 정책이 세는 "오늘 N개"는 홈 카드 개수와 같은 수여야 한다 — 축이 어긋나면 안 된다.
+        val activeDay = slot<String>()
+        val doneDay = slot<String>()
+        coEvery { dao.observeActive(capture(activeDay)) } returns flowOf(emptyList())
+        coEvery { dao.observeDone(capture(doneDay)) } returns flowOf(emptyList())
+
+        val snapshot = repo.homeSnapshot()
+
+        assertThat(activeDay.captured).isEqualTo(logicalTodayKey())
+        assertThat(doneDay.captured).isEqualTo(logicalTodayKey())
+        assertThat(snapshot.total).isEqualTo(0)
+    }
+
     // ---- onboardingProgress() (#131) -----------------------------------------------------------
 
     @Test

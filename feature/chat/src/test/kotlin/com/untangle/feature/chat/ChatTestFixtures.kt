@@ -5,6 +5,7 @@ import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.CommittedTask
+import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.presentation.CardDraft
 import com.untangle.feature.chat.presentation.SuggestionCard
@@ -53,6 +54,15 @@ internal fun savedTodo(
     title: String = "saved-$id",
     estimatedMinutes: Int? = null,
 ): SavedTodo = SavedTodo(id = id, title = title, estimatedMinutes = estimatedMinutes)
+
+/**
+ * A [HomeSnapshot] (#148 — 오늘 배정된 최상위 할 일의 한 컷). 진입 정책 분기는 오직 이 두 축
+ * (미완료 목록 / 완료 개수)만 읽으므로 테스트도 그것만 조립한다.
+ */
+internal fun homeSnapshot(
+    active: List<SavedTodo> = emptyList(),
+    doneCount: Int = 0,
+): HomeSnapshot = HomeSnapshot(activeTasks = active, doneCount = doneCount)
 
 /** A [CommittedTask] (담기 domain input). */
 internal fun committed(

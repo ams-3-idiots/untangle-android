@@ -40,11 +40,10 @@ class ChatMessageTest {
     // ---- greetingHistory() --------------------------------------------------------------------
 
     @Test
-    fun `greetingHistory seeds the greeting bubble followed by the mode chips`() {
-        assertThat(greetingHistory()).containsExactly(
-            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
-            ChatMessage.ModeChips,
-        ).inOrder()
+    fun `greetingHistory seeds only the greeting bubble`() {
+        // #148 — 4모드 칩 시드 제거: 인사 다음에 오는 것은 진입 판정이 얹는 안내([entryTurns])다.
+        assertThat(greetingHistory()).containsExactly(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(greetingHistory()).doesNotContain(ChatMessage.ModeChips)
     }
 
     // ---- greeting copy + render substitution (#129 · #131 후속) --------------------------------
@@ -401,7 +400,7 @@ class ChatMessageTest {
     // ---- activeSegment(): Split ---------------------------------------------------------------
 
     @Test
-    fun `activeSegment Split with no target shows the write prompt`() {
+    fun `activeSegment Split with no target and no candidates shows the write prompt`() {
         val segment = activeSegment(
             ChatContract.State(mode = ChatMode.Split, chipEntered = true, splitTarget = null),
         )
@@ -410,6 +409,43 @@ class ChatMessageTest {
             ChatMessage.ModeSwitch("쪼개기"),
             ChatMessage.Ai("sp_write_prompt", SP_WRITE_PROMPT),
         ).inOrder()
+    }
+
+    @Test
+    fun `activeSegment Split with candidates shows the pick card instead of the write prompt`() {
+        // #148 — 오늘 이미 정해진 할 일이 있으면 같은 일을 다시 적게 하지 않는다.
+        val segment = activeSegment(
+            ChatContract.State(
+                mode = ChatMode.Split,
+                chipEntered = true,
+                splitTarget = null,
+                pickTargets = listOf(savedTodo("t1"), savedTodo("t2")),
+            ),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.User("쪼개기"),
+            ChatMessage.ModeSwitch("쪼개기"),
+            ChatMessage.Ai("sp_pick_prompt", SPLIT_PICK_PROMPT),
+            ChatMessage.SplitPick,
+        ).inOrder()
+        assertThat(segment).doesNotContain(ChatMessage.Ai("sp_write_prompt", SP_WRITE_PROMPT))
+    }
+
+    @Test
+    fun `activeSegment Split entered by the policy renders the pick card without repeating the question`() {
+        // 진입 판정(SplitOnly)으로 열린 경우 안내 버블은 이미 히스토리(entryTurns)에 있다 —
+        // 세그먼트가 또 물으면 같은 질문이 두 번 나온다.
+        val segment = activeSegment(
+            ChatContract.State(
+                history = greetingHistory() + entryTurns(ChatEntry.SplitOnly),
+                mode = ChatMode.Split,
+                chipEntered = false,
+                splitTarget = null,
+                entry = ChatEntry.SplitOnly,
+                pickTargets = listOf(savedTodo("t1")),
+            ),
+        )
+        assertThat(segment).containsExactly(ChatMessage.SplitPick)
     }
 
     @Test
@@ -468,7 +504,7 @@ class ChatMessageTest {
     }
 
     @Test
-    fun `activeSegment Split committed keeps the more-prompt plus mode chips outside onboarding`() {
+    fun `activeSegment Split committed ends at the saved copy outside onboarding`() {
         val segment = activeSegment(
             splitCommittedState(onboarding = false),
         )
@@ -478,9 +514,11 @@ class ChatMessageTest {
             ChatMessage.Feedback(resultId(SP_TURN_BASE, 0)),
             ChatMessage.User(SAVE_LABEL),
             ChatMessage.Ai("sp_saved", "'이사 준비' 할 일에 2가지의 하위 항목을 추가했어요."),
-            ChatMessage.Ai("sp_more", MORE_PROMPT),
-            ChatMessage.ModeChips,
         ).inOrder()
+        // #148 — 다음 안내는 저장 후 재판정([Event.EntryResolved])이 붙인다. 옛 "더 필요한 일" +
+        // 4모드 칩 마무리는 진입점 은퇴와 함께 제거됐다.
+        assertThat(segment).doesNotContain(ChatMessage.Ai("sp_more", MORE_PROMPT))
+        assertThat(segment).doesNotContain(ChatMessage.ModeChips)
         assertThat(segment).doesNotContain(ChatMessage.HomeCta)
     }
 
@@ -533,19 +571,17 @@ class ChatMessageTest {
         val frozen = state.freeze()
 
         // History is preserved at the front.
-        assertThat(frozen.take(2)).containsExactly(
-            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
-            ChatMessage.ModeChips,
-        ).inOrder()
+        assertThat(frozen.first()).isEqualTo(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
         // Live markers are dropped — including the #131 split-pick card.
         assertThat(frozen).doesNotContain(ChatMessage.Typing)
         assertThat(frozen).doesNotContain(ChatMessage.Confirmation)
         assertThat(frozen).doesNotContain(ChatMessage.SplitPick)
         assertThat(frozen.filterIsInstance<ChatMessage.Feedback>()).isEmpty()
-        // The frozen result kept only Ai / User / ModeSwitch / ModeChips turns.
+        // The frozen result kept only Ai / User / ModeSwitch / ModeChips / EntryChips turns.
         assertThat(frozen.all {
             it is ChatMessage.Ai || it is ChatMessage.User ||
-                it is ChatMessage.ModeSwitch || it is ChatMessage.ModeChips
+                it is ChatMessage.ModeSwitch || it is ChatMessage.ModeChips ||
+                it is ChatMessage.EntryChips
         }).isTrue()
         // And it still carries the substantive turns (#131 카피).
         assertThat(frozen).contains(ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_PICK_PROMPT))
@@ -574,6 +610,20 @@ class ChatMessageTest {
     }
 
     @Test
+    fun `freeze keeps the entry chips like the mode chips (static picker, #148)`() {
+        // 진입 칩은 히스토리에 남아야 위로 스크롤했을 때 "여기서 이걸 골랐다"가 보인다 — 정적
+        // 피커라 현재 상태를 다시 읽어 확장될 위험이 없다.
+        val history = greetingHistory() + entryTurns(
+            ChatEntry.Refill(titles = listOf("빨래"), remaining = 2, canSplit = true),
+        )
+        val state = ChatContract.State(history = history, mode = ChatMode.None)
+        assertThat(state.freeze()).containsAtLeast(
+            ChatMessage.Ai(ENTRY_REFILL_ID, refillPrompt(listOf("빨래"), 2)),
+            ChatMessage.EntryChips(canSplit = true),
+        ).inOrder()
+    }
+
+    @Test
     fun `freeze on an idle None state returns exactly the history`() {
         val history = greetingHistory()
         val state = ChatContract.State(history = history, mode = ChatMode.None)
@@ -597,6 +647,8 @@ class ChatMessageTest {
             // #131 markers are non-text — ignored like the other markers.
             ChatMessage.SplitPick,
             ChatMessage.HomeCta,
+            // #148 진입 칩도 마커라 신고 본문에 실리지 않는다.
+            ChatMessage.EntryChips(canSplit = true),
         )
         val text = serializeTranscript(messages, targetId = "b")
         assertThat(text).isEqualTo(
@@ -627,6 +679,8 @@ class ChatMessageTest {
             ChatMessage.ModeChips,
             ChatMessage.SplitPick,
             ChatMessage.HomeCta,
+            // #148 — 히스토리에 얼려지므로 프로세스 데스 복원 경로를 탄다.
+            ChatMessage.EntryChips(canSplit = false),
         )
         for (original in samples) {
             val encoded = Json.encodeToString(ChatMessage.serializer(), original)

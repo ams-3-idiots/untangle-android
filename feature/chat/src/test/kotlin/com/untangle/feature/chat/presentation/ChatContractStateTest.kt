@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.model.Importance
 import com.untangle.feature.chat.card
 import com.untangle.feature.chat.draft
+import com.untangle.feature.chat.savedTodo
 import org.junit.Test
 
 /**
@@ -78,16 +79,61 @@ class ChatContractStateTest {
 
     @Test
     fun `canStartPick is true only between one and the pick limit`() {
-        fun bdState(checked: Set<String>) = ChatContract.State(
-            mode = ChatMode.BrainDump,
-            resultCards = listOf(card("c0"), card("c1"), card("c2"), card("c3"), card("c4")),
-            checkedCardIds = checked,
-        )
         assertThat(bdState(emptySet()).canStartPick).isFalse() // 0 → disabled
         assertThat(bdState(setOf("c0")).canStartPick).isTrue() // 1
         assertThat(bdState(setOf("c0", "c1", "c2")).canStartPick).isTrue() // BD_PICK_LIMIT(3)
         // 4+ is unreachable through the reducer cap but the property itself stays defensive.
         assertThat(bdState(setOf("c0", "c1", "c2", "c3")).canStartPick).isFalse()
+    }
+
+    @Test
+    fun `canStartPick follows the session's own pick limit, not the constant`() {
+        // #148 — 오늘 이미 1개를 정해 뒀다면 이번 세션 상한은 2다. 상수(3)에 고정돼 있으면 정원을
+        // 넘겨 저장할 수 있게 된다.
+        val limited = { checked: Set<String> -> bdState(checked).copy(pickLimit = 2) }
+        assertThat(limited(setOf("c0", "c1")).canStartPick).isTrue()
+        assertThat(limited(setOf("c0", "c1", "c2")).canStartPick).isFalse()
+    }
+
+    private fun bdState(checked: Set<String>) = ChatContract.State(
+        mode = ChatMode.BrainDump,
+        resultCards = listOf(card("c0"), card("c1"), card("c2"), card("c3"), card("c4")),
+        checkedCardIds = checked,
+    )
+
+    // ---- inputEnabled (#148) --------------------------------------------------------------------
+
+    @Test
+    fun `inputEnabled is true in every ordinary conversation state`() {
+        assertThat(ChatContract.State().inputEnabled).isTrue() // idle
+        assertThat(ChatContract.State(mode = ChatMode.BrainDump).inputEnabled).isTrue()
+        // Split write-first: 후보가 없으니 직접 적어야 한다 → 입력이 열려 있어야 한다.
+        assertThat(
+            ChatContract.State(mode = ChatMode.Split, splitTarget = null).inputEnabled,
+        ).isTrue()
+        // 대상이 정해진 뒤(질문 답변·더 쪼개기)에는 후보가 남아 있어도 다시 열린다.
+        assertThat(
+            ChatContract.State(
+                mode = ChatMode.Split,
+                splitTarget = "이사 준비",
+                pickTargets = listOf(savedTodo("t1")),
+            ).inputEnabled,
+        ).isTrue()
+    }
+
+    @Test
+    fun `inputEnabled is false while the user must pick a split target from the card`() {
+        val state = ChatContract.State(
+            mode = ChatMode.Split,
+            splitTarget = null,
+            pickTargets = listOf(savedTodo("t1")),
+        )
+        assertThat(state.inputEnabled).isFalse()
+    }
+
+    @Test
+    fun `inputEnabled is false once today is finished`() {
+        assertThat(ChatContract.State(entry = ChatEntry.AllDone).inputEnabled).isFalse()
     }
 
     @Test
