@@ -1,6 +1,14 @@
 package com.untangle.core.designsystem.component
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -42,7 +50,8 @@ enum class UntangleCheckboxShape { Circle, Box }
  * unchecked = hollow outline; checked = filled container with a white check glyph.
  * Tapping anywhere on it fires [onToggle] with a press-shrink feedback
  * ([pressScaleClickable], `Role.Checkbox`), and the fill/ring cross-fades on
- * toggle so the transition reads as a settle rather than a hard swap.
+ * toggle while the ✓ glyph springs in (#147) so the transition reads as a settle
+ * rather than a hard swap.
  *
  * Two shapes (#97): the default [UntangleCheckboxShape.Circle] draws a 1px `dimens.hairline`
  * ring (repinned from 2dp per designer Btn/Checkbox_r 24×24·1px, #99/#100), and
@@ -103,7 +112,21 @@ fun UntangleCheckbox(
             .background(animatedFill, spec.container)
             .border(spec.ringWidth, animatedBorder, spec.container),
     ) {
-        if (checked) {
+        // The glyph springs in rather than popping (#147) — paired with the fill cross-fade this is
+        // what makes a check read as "차오른다". Exit is a short scale-out so un-checking still
+        // feels immediate.
+        AnimatedVisibility(
+            visible = checked,
+            enter = scaleIn(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+                initialScale = 0.4f,
+            ) + fadeIn(tween(durationMillis = 90)),
+            exit = scaleOut(tween(durationMillis = 90), targetScale = 0.6f) +
+                fadeOut(tween(durationMillis = 90)),
+        ) {
             Icon(
                 imageVector = UntangleIcons.Check,
                 contentDescription = null,
