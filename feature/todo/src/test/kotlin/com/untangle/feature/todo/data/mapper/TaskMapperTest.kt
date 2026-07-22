@@ -149,4 +149,31 @@ class TaskMapperTest {
         // attaches it (rather than crashing).
         assertThat(taskEntity(parentId = null).toSubtask().parentId).isEqualTo("")
     }
+
+    // ---- TaskEntity.toRevisitEntry() (#141) ----
+
+    @Test
+    fun toRevisitEntry_carriesOnlyIdTitleAndDoneState() {
+        // 회고 화면이라 중요도/예상 시간/하위작업은 일부러 싣지 않는다(toDomain과 다른 이유).
+        val entry = taskEntity(
+            id = "row-7",
+            title = "쓰레기 버리기",
+            importance = 1,
+            estimatedMinutes = 15,
+            plannedFor = "2026-07-20",
+            status = "done",
+        ).toRevisitEntry()
+
+        assertThat(entry.id).isEqualTo("row-7")
+        assertThat(entry.title).isEqualTo("쓰레기 버리기")
+        assertThat(entry.isDone).isTrue()
+    }
+
+    @Test
+    fun toRevisitEntry_isDoneOnlyWhenStatusDone() {
+        assertThat(taskEntity(status = "done").toRevisitEntry().isDone).isTrue()
+        assertThat(taskEntity(status = "active").toRevisitEntry().isDone).isFalse()
+        // 보관·삭제 행은 애초에 DAO 쿼리가 걸러내지만, 매핑 자체는 'done'만 완료로 본다.
+        assertThat(taskEntity(status = "archived").toRevisitEntry().isDone).isFalse()
+    }
 }

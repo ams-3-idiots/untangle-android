@@ -67,13 +67,20 @@ internal fun committed(
     estimatedMinutes = estimatedMinutes,
 )
 
-/** A live [TaskEntity] row (only the 5 non-default columns are required). */
+/**
+ * A live [TaskEntity] row (only the 5 non-default columns are required).
+ *
+ * [plannedFor] (`'YYYY-MM-DD'`, the logical day a task is assigned to — #141) defaults to `null`
+ * (미배정): rows handed back by a *stubbed* DAO are already the answer to a day-scoped query, so the
+ * column only matters for tests that assert on the day axis itself.
+ */
 internal fun taskEntity(
     id: String,
     title: String = "task-$id",
     memo: String? = null,
     importance: Int? = null,
     estimatedMinutes: Int? = null,
+    plannedFor: String? = null,
     sortOrder: Long = 1024L,
     createdAt: String = "2026-07-13T00:00:00.000Z",
     updatedAt: String = "2026-07-13T00:00:00.000Z",
@@ -83,6 +90,7 @@ internal fun taskEntity(
     memo = memo,
     importance = importance,
     estimatedMinutes = estimatedMinutes,
+    plannedFor = plannedFor,
     sortOrder = sortOrder,
     createdAt = createdAt,
     updatedAt = updatedAt,
