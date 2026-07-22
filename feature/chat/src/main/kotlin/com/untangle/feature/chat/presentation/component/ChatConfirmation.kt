@@ -32,11 +32,11 @@ import com.untangle.core.ui.component.priority
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.HOME_CTA_LABEL
-import com.untangle.feature.chat.presentation.PICK_LIMIT_NOTICE
 import com.untangle.feature.chat.presentation.SAVE_LABEL
 import com.untangle.feature.chat.presentation.SPLIT_PICK_CTA
 import com.untangle.feature.chat.presentation.SPLIT_SKIP_LABEL
 import com.untangle.feature.chat.presentation.minutesText
+import com.untangle.feature.chat.presentation.pickLimitNotice
 import com.untangle.feature.chat.presentation.startLabel
 
 /* --------------------------------------------------------------------------------------
@@ -164,8 +164,10 @@ private fun QuickAddResultCard(
 /**
  * BrainDump result card (신 정본 Figma 413:11443, #131): a row per candidate (네모 체크 + 제목 + 시간 +
  * 연필 수정), then [{n}가지 저장하기] / [다시 정리하기]. Checks are **opt-in picks** (default unchecked,
- * 최대 3개 — [ChatContract.State.canStartPick] gates the CTA to 1..3); trying a 4th pick shows the
- * in-card limit caption ([PICK_LIMIT_NOTICE], no snackbar). Rows edit only (no 삭제 — #117 §2).
+ * 최대 [ChatContract.State.pickLimit]개 — [ChatContract.State.canStartPick] gates the CTA); trying one
+ * pick past the limit shows the in-card caption ([pickLimitNotice], no snackbar) — the limit is
+ * per-flow (#148), so the copy is built from the current limit rather than a fixed constant. Rows
+ * edit only (no 삭제 — #117 §2).
  */
 @Composable
 private fun BrainDumpResultCard(
@@ -190,10 +192,11 @@ private fun BrainDumpResultCard(
                 }
             }
         }
-        // 3개 상한 안내 (#131) — 카드 내 캡션(스낵바 금지); 성공 토글/새 턴에 리듀서가 지운다.
+        // 선택 상한 안내 (#131 · 상한 파라미터화 #148) — 카드 내 캡션(스낵바 금지); 성공 토글/새 턴에
+        // 리듀서가 지운다.
         if (!readOnly && state.pickLimitHit) {
             Text(
-                text = PICK_LIMIT_NOTICE,
+                text = pickLimitNotice(state.pickLimit),
                 style = UntangleTheme.typography.caption2,
                 color = UntangleTheme.colors.label.neutral,
             )
@@ -250,9 +253,14 @@ private fun BrainDumpRow(
 }
 
 /**
- * Split step result card (Figma 196:22139): a row per step (드래그 핸들 + 제목 + 연필 수정), then
- * [저장하기] / [더 쪼개기]. Steps have no checkbox — all steps are saved as ordered subtasks; the
- * handle is decorative (visual reorder affordance only). The 연필 opens [ChatStepEditSheet].
+ * Split step result card (Figma 196:22139): the **쪼갠 대상 제목** header, then a row per step (드래그
+ * 핸들 + 제목 + 연필 수정), then [저장하기] / [더 쪼개기]. Steps have no checkbox — all steps are saved as
+ * ordered subtasks; the handle is decorative (visual reorder affordance only). The 연필 opens
+ * [ChatStepEditSheet].
+ *
+ * 대상 제목은 [ChatContract.State.splitTarget] — "무엇을 쪼갠 결과인지"가 카드만 봐도 드러나야 한다
+ * (#148, 사용자 제공 디자인: [제목] → [구분선] → [단계 행들]). 아직 타깃이 없는 턴(질문 단계 등)이면
+ * 헤더는 생략한다.
  */
 @Composable
 private fun SplitStepsResultCard(
@@ -262,6 +270,19 @@ private fun SplitStepsResultCard(
     val readOnly = state.committed
     ResultCard {
         Column {
+            state.splitTarget?.let { target ->
+                Text(
+                    text = target,
+                    style = UntangleTheme.typography.subtitle1,
+                    color = UntangleTheme.colors.label.strong,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                )
+                FieldDivider()
+            }
             state.visibleCards.forEachIndexed { index, card ->
                 key(card.id) {
                     if (index > 0) FieldDivider()
@@ -451,11 +472,15 @@ internal fun WhatNowPickCard(
 /* ===== Split pick (#131) — 저장 직후 "이 중에 더 작게 나눠보고 싶은 일이 있나요?" 선택 카드 ===== */
 
 /**
- * Split-pick card ([ChatMessage.SplitPick] renderer, 신 정본 Figma 413:11585 · #131): the just-saved
- * todos ([ChatContract.State.savedTasks], insertion order) as **single-select** Box-check rows
- * (제목 + "n분"), then [세분화하기] (enabled only with a selection). The quiet [아직 없어] skip
- * shows **only outside onboarding** — the onboarding flow requires one split. Confirming mounts the
- * pick as the Split context target (no re-add: the task is already in Room).
+ * Split-pick card ([ChatMessage.SplitPick] renderer, 신 정본 Figma 413:11585 · #131): the candidate
+ * todos ([ChatContract.State.pickTargets]) as **single-select** Box-check rows (제목 + "n분"), then
+ * [세분화하기] (enabled only with a selection). Confirming mounts the pick as the Split context
+ * target (no re-add: the task is already in Room).
+ *
+ * The quiet [아직 없어] skip shows **only outside onboarding and only after a save**
+ * (`!onboarding && committed`, #148): 저장 직후의 "이 중에 더 나눠볼까요?" 턴은 건너뛸 수 있어야 하지만,
+ * 진입하자마자 뜨는 쪼개기 선택 카드에는 스킵이 없다(그 카드가 곧 그 플로우의 본 작업이라 건너뛸
+ * 대상이 아니다). 온보딩은 어느 경우에도 한 번의 쪼개기를 요구한다.
  */
 @Composable
 internal fun SplitPickCard(
@@ -466,7 +491,7 @@ internal fun SplitPickCard(
     AiAttachmentRow {
         ResultCard {
             Column {
-                state.savedTasks.forEachIndexed { index, task ->
+                state.pickTargets.forEachIndexed { index, task ->
                     key(task.id) {
                         if (index > 0) FieldDivider()
                         Row(
@@ -508,7 +533,8 @@ internal fun SplitPickCard(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = state.splitPickId != null,
                 )
-                if (!state.onboarding) {
+                // 스킵은 "저장 직후" 턴에서만 (#148 — 진입 직후 카드엔 미노출), 온보딩은 항상 미노출.
+                if (!state.onboarding && state.committed) {
                     Text(
                         text = SPLIT_SKIP_LABEL,
                         style = UntangleTheme.typography.caption2,

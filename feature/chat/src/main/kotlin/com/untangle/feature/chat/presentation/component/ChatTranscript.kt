@@ -76,6 +76,8 @@ internal fun ChatMessageItem(
         ChatMessage.WhatNowPick -> WhatNowPickCard(state = state, onIntent = onIntent)
         is ChatMessage.ModeSwitch -> ModeSwitchRow(message.label)
         ChatMessage.ModeChips -> AiAttachmentRow { ModeChipsRow(onIntent) }
+        // #148 — 재방문 진입 2칩(4모드 picker 대체).
+        is ChatMessage.EntryChips -> AiAttachmentRow { EntryChipsRow(message.canSplit, onIntent) }
         ChatMessage.SplitOptions -> SplitOptionsRow(state = state, onIntent = onIntent)
         is ChatMessage.Feedback -> FeedbackRow(id = message.id, state = state, onIntent = onIntent)
         // #131 — BD 저장 후 쪼개기 선택 카드 / 온보딩 완주 [홈으로 가기] CTA (ChatConfirmation.kt).
@@ -164,6 +166,10 @@ internal fun AiAttachmentRow(content: @Composable () -> Unit) {
  * The four mode chips ([ChatMessage.ModeChips] renderer). All Neutral — the chips are a static picker
  * (no active highlight) whether at the greeting or frozen into history after a save. Tapping one
  * selects that mode (§0.2), which freezes the current segment and starts the mode below it (#9).
+ *
+ * **진입점 은퇴 (#148)** — 새 대화에 이 마커는 더 이상 시드되지 않는다(재방문은
+ * [ChatMessage.EntryChips] 2칩). 도달 불가가 된 QuickAdd/WhatNow 저장 후 분기와 옛 히스토리 복원을
+ * 위해 렌더러는 남겨 둔다.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -176,6 +182,26 @@ internal fun ModeChipsRow(onIntent: (ChatContract.Intent) -> Unit) {
         ModeChip(UntangleIcons.Message, ChatMode.BrainDump, onIntent)
         ModeChip(UntangleIcons.Target, ChatMode.WhatNow, onIntent)
         ModeChip(UntangleIcons.Scissors, ChatMode.Split, onIntent)
+    }
+}
+
+/**
+ * 재방문 진입 칩 ([ChatMessage.EntryChips] renderer, #148) — 오늘 할 일이 1~2개 남았을 때 안내 버블
+ * 아래에 붙는 **2개짜리** 선택지. 4모드 picker와 달리 지금 상황에서 말이 되는 것만 남긴다:
+ * [쏟아내기]는 항상, [쪼개기]는 쪼갤 대상(미완료 할 일)이 있을 때만([canSplit]).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EntryChipsRow(
+    canSplit: Boolean,
+    onIntent: (ChatContract.Intent) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ModeChip(UntangleIcons.Message, ChatMode.BrainDump, onIntent)
+        if (canSplit) ModeChip(UntangleIcons.Scissors, ChatMode.Split, onIntent)
     }
 }
 

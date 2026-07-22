@@ -6,7 +6,11 @@ import com.untangle.core.navigation.ChatStartMode
 import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.SavedTodo
 
-/** BD 확정 카드에서 고를 수 있는 최대 개수 (#131 — "오늘 반드시 끝낼 3가지"). */
+/**
+ * "오늘 할 일"의 정원 (#131 — "오늘 반드시 끝낼 3가지"). BD 확정 카드의 기본 픽 상한이자, #148에서
+ * **제품 전역 규칙**으로 승격돼 재방문 진입 분기([ChatEntry])의 기준선이 됐다. 오늘 이미 배정된
+ * 만큼을 뺀 값이 그 세션의 실제 상한이다([ChatContract.State.pickLimit]).
+ */
 internal const val BD_PICK_LIMIT = 3
 
 /**
@@ -82,8 +86,9 @@ internal interface ChatContract {
      * @param pickLimitHit the user tried to check a [BD_PICK_LIMIT]+1-th BrainDump card (#131) —
      *   renders the in-card limit caption (no snackbar); cleared on any successful toggle / new turn.
      * @param savedTasks the todos saved by the latest BrainDump commit (#131, insertion order —
-     *   [ChatContract.Event.Committed]); the split-pick card offers them as candidates. Also seeded
-     *   by an onboarding resume ([OnboardingProgress.TasksSaved]).
+     *   [ChatContract.Event.Committed]). Also seeded by an onboarding resume
+     *   ([OnboardingProgress.TasksSaved]). 온보딩 진행 기록·저장 후 단계 판별용이며, 쪼개기 선택
+     *   카드가 **렌더하는** 목록은 [pickTargets]다 (#148 — 저장 직후엔 둘의 값이 같다).
      * @param splitPickId the single selected split-pick candidate id (#131); null = none selected
      *   ([Intent.ConfirmSplitPick] disabled).
      * @param cardDrafts per-card detail edits (§0.4 수정) keyed by card id — title + memo + importance
@@ -105,6 +110,17 @@ internal interface ChatContract {
      *   renders [com.untangle.core.ui.component.UntangleReportSheet] in `ChatScreen`, null = closed.
      * @param userName 온보딩에서 저장된 사용자 이름 (#129 인사말 개인화); null/blank = 미설정 →
      *   기존 인사 카피 그대로. 인사 버블은 렌더 시점에 이 값으로 카피만 치환한다(히스토리 시드 불변).
+     * @param entry 이 세션이 어떤 상황으로 열렸는지 (#148) — 오늘 배정 개수로 판정된 진입 분기
+     *   ([ChatEntry], [Event.EntryResolved]가 세팅). 저장/스킵으로 한 단계가 끝나면 같은 경로로
+     *   다시 판정돼 갱신된다. 기본값 [ChatEntry.Standard] = 정책이 개입하지 않는 진입(온보딩·
+     *   컨텍스트·`startMode`)이자 판정 도착 전의 자리.
+     * @param pickLimit 이 세션에서 BD 확정 카드가 허용하는 픽 개수 (#148) = [BD_PICK_LIMIT] − 오늘
+     *   이미 배정된 수(1..3으로 클램프). 남은 자리가 2개면 카드에서도 2개까지만 고를 수 있어
+     *   "오늘 3개"라는 정원이 대화 어디서 시작하든 같은 뜻을 갖는다.
+     * @param pickTargets 쪼개기 **대상 선택 카드**([ChatMessage.SplitPick])가 렌더하는 후보 목록
+     *   (#148). 두 출처가 같은 자리에 들어온다 — 진입 판정이 실은 오늘의 미완료 할 일
+     *   ([Event.EntryResolved]), BD 저장 직후엔 방금 저장한 항목들([Event.Committed]). 카드 입장에선
+     *   "지금 고를 수 있는 것들"이라는 한 가지 의미라 필드를 나누지 않는다.
      */
     data class State(
         val history: List<ChatMessage> = emptyList(),
@@ -112,6 +128,9 @@ internal interface ChatContract {
         val introShown: Boolean = false,
         val turnSeq: Int = 0,
         val onboarding: Boolean = false,
+        val entry: ChatEntry = ChatEntry.Standard,
+        val pickLimit: Int = BD_PICK_LIMIT,
+        val pickTargets: List<SavedTodo> = emptyList(),
         val mode: ChatMode = ChatMode.None,
         val splitTarget: String? = null,
         val splitTargetId: String? = null,
@@ -157,8 +176,21 @@ internal interface ChatContract {
         /** Number of cards that will be committed by [Intent.Commit] (checked). */
         val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
 
-        /** Whether the BD save CTA ([{n}가지 저장하기]) is enabled (#131): 1..[BD_PICK_LIMIT] BrainDump cards checked. */
-        val canStartPick: Boolean get() = commitCount in 1..BD_PICK_LIMIT
+        /**
+         * Whether the BD save CTA ([{n}가지 저장하기]) is enabled (#131): 1..[pickLimit] BrainDump
+         * cards checked. 상한이 상수가 아니라 [pickLimit]인 이유는 #148 — 오늘 이미 배정된 만큼
+         * 자리가 줄기 때문이다(1개 남아 있으면 이번엔 2개까지).
+         */
+        val canStartPick: Boolean get() = commitCount in 1..pickLimit
+
+        /**
+         * 입력바를 쓸 수 있는가 (#148). 자유 입력이 무의미한 두 상황에서만 막는다 — 오늘 할 일을
+         * 다 끝낸 [ChatEntry.AllDone](대화를 열지 않는다), 그리고 쪼갤 대상을 **위 카드에서 골라야**
+         * 하는 단계(Split인데 대상 미확정 + 후보가 떠 있음). 그 외에는 항상 열려 있다.
+         */
+        val inputEnabled: Boolean
+            get() = entry != ChatEntry.AllDone &&
+                !(mode == ChatMode.Split && splitTarget == null && pickTargets.isNotEmpty())
 
         /**
          * The values a card commits with — the user's detail draft if any, else the AI card's own
@@ -188,8 +220,9 @@ internal interface ChatContract {
          * [onboarding] = the forced onboarding chat (#131): the stage is re-queried from prefs+Room
          * ([ChatRepository.onboardingProgress]) instead of a [Event.FlowReset].
          *
-         * [startMode] (#141) = 열자마자 진입할 플로우(Revisit의 [오늘 할 일 정하기]). null이면 기존
-         * 동작(인사 + 4모드 칩 대기). 지정 시 **모드 칩을 탭한 것과 같은** [Event.ModeSelected]를
+         * [startMode] (#141) = 열자마자 진입할 플로우(Revisit의 [오늘 할 일 정하기]). null이면 오늘
+         * 배정 개수로 대화가 자동 결정된다(#148 — [Event.EntryResolved]). 지정 시 그 판정을
+         * [ChatEntry.Standard]로 눌러 두고 **모드 칩을 탭한 것과 같은** [Event.ModeSelected]를
          * 그대로 태운다 — 별도 스크립트 분기가 아니라 같은 경로라 transcript 형상이 칩 진입과
          * 구별되지 않는다. [onboarding]/[itemId]가 있으면 무시된다(각각 stage 재조회·컨텍스트 진입이
          * 우선 — [com.untangle.feature.chat.presentation.ChatViewModel] 진입 처리 참조).
@@ -268,9 +301,6 @@ internal interface ChatContract {
 
         /** Report modal dismissed without submitting (스와이프/스크림/취소) [#91]. */
         data object DismissReport : Intent
-
-        /** Header reset (처음으로): return to the idle greeting + mode-chip picker. */
-        data object Reset : Intent
     }
 
     /**
@@ -279,6 +309,24 @@ internal interface ChatContract {
      * else mutates `uiState`. Names are past-tense facts, not commands.
      */
     sealed interface Event : BaseContract.ReducerEvent {
+
+        /**
+         * 오늘 배정 개수를 읽어 이 세션의 진입 분기가 정해졌다 (#148) — 진입 직후와 저장/스킵으로
+         * 한 단계가 끝났을 때 **같은 경로**로 들어온다(그래서 "다음 안내"가 진입 안내와 한 벌이다).
+         *
+         * 리듀서는 현재 세그먼트를 얼린 뒤 [entry]가 정의하는 안내 턴([entryTurns])을 붙이고 그
+         * 상황의 모드로 갈아탄다. 조회 자체는 순수하지 않으므로(prefs/Room) ViewModel이 미리 끝내고
+         * 결과만 실어 보낸다.
+         *
+         * @param entry 판정된 진입 분기.
+         * @param candidates 쪼개기 대상 후보(오늘의 미완료 할 일) → [State.pickTargets].
+         * @param pickLimit 이 세션의 BD 픽 상한 → [State.pickLimit].
+         */
+        data class EntryResolved(
+            val entry: ChatEntry,
+            val candidates: List<SavedTodo>,
+            val pickLimit: Int,
+        ) : Event
 
         /** A mode chip was selected (or reset to [ChatMode.None]) — restarts that mode's flow. */
         data class ModeSelected(val mode: ChatMode) : Event
@@ -324,7 +372,8 @@ internal interface ChatContract {
 
         /**
          * The user declined to split ([아직 없어], non-onboarding only, #131) — freeze the committed
-         * segment, echo the decline and return to the idle "더 필요한 일" re-picker.
+         * segment and echo the decline. 여기서 대화를 끝맺지 않는다 (#148): 다음 안내는 곧이어
+         * 오는 [EntryResolved] 재판정이 붙인다(진입과 같은 코드 경로).
          */
         data object SplitSkipped : Event
 
@@ -352,7 +401,11 @@ internal interface ChatContract {
          */
         data class ReportSubmitted(val id: String) : Event
 
-        /** The header reset returned to the idle greeting + mode-chip picker. */
+        /**
+         * 대화를 인사 한 줄만 남기고 처음부터 세운다 — 매 진입(`onEnter`)의 첫 걸음. 뒤이어
+         * [EntryResolved]가 그 상황의 안내를 얹는다 (#148 — 4모드 칩 picker는 은퇴했으므로 이
+         * 이벤트만으로는 아무 선택지도 그려지지 않는다).
+         */
         data object FlowReset : Event
 
         /** The result was cleared to re-run the current mode (다시 정리/작성/쪼개기). */
