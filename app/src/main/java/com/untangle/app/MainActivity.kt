@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,6 +53,7 @@ import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -226,6 +228,20 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
         // 렌더한다(Navigator/NavigationState 불변식 보존 — 오버레이 상태 모델 무수정). 첫
         // 쪼개기 완료 전까지 스크림 탭·스와이프 다운·백 프레스를 전부 차단하고, 완료 후
         // [홈으로 가기] 탭 시 ChatSheet이 내부적으로 onDismiss를 호출할 때만 닫힌다.
+        val onboardingSheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            // 2차 방어: 제스처를 껐어도 어떤 경로로든 Hidden 전이가 시도되면 거부한다.
+            confirmValueChange = { it != SheetValue.Hidden },
+        )
+        // 3차 방어(스턱 방지): 그럼에도 Hidden으로 안착하면 시트가 화면에서 사라진 채
+        // 온보딩이 미완으로 남아 사용자가 갇힌다 → 다시 띄운다. 등장 전 초기 Hidden은
+        // dropWhile로 건너뛰고, [홈으로 가기]로 닫는 정상 경로는 이 분기 자체가
+        // 컴포지션에서 빠지면서 effect가 취소되므로 영향받지 않는다.
+        LaunchedEffect(onboardingSheetState) {
+            snapshotFlow { onboardingSheetState.currentValue }
+                .dropWhile { it == SheetValue.Hidden }
+                .collect { if (it == SheetValue.Hidden) onboardingSheetState.show() }
+        }
         UntangleBottomSheet(
             onDismissRequest = {}, // 스크림 탭 무시
             // The sheet renders in its own window, so the main-window root's
@@ -234,13 +250,13 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
             modifier = Modifier
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_SHEET_TEST_TAG),
-            sheetState = rememberModalBottomSheetState(
-                skipPartiallyExpanded = true,
-                confirmValueChange = { it != SheetValue.Hidden }, // 스와이프 다운 차단
-            ),
+            sheetState = onboardingSheetState,
             // Full-bleed: ChatScreen owns its own header / list / input-strip padding.
             contentPadding = PaddingValues(0.dp),
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false), // 백 프레스 차단
+            // 1차(주) 방어: 드래그 입력 자체를 붙이지 않는다 — confirmValueChange는 최종 상태만
+            // 거부해 제스처는 살아 있었고, 실기기에서 시트가 내려갔다.
+            sheetGesturesEnabled = false,
         ) {
             // Overlay page attribution: while the sheet is up, jank belongs to the
             // onboarding chat.

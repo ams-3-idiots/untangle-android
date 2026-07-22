@@ -36,6 +36,10 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * overlay's edge-to-edge transcript + input strip).
  * @param properties 시트 동작 속성(기본값 불변) — 온보딩 강제 시트가 백 프레스 dismiss를
  * 차단할 때 쓰는 시임(#131).
+ * @param sheetGesturesEnabled 시트 드래그 제스처 허용 여부(기본 true = 기존 동작). `false`면
+ * 스와이프 입력 자체가 붙지 않는다 — 온보딩 강제 시트처럼 **닫을 수 없어야** 하는 시트용(#131).
+ * `sheetState`의 `confirmValueChange`로 Hidden을 거부하는 방식은 최종 상태만 막고 드래그
+ * 제스처는 살아 있어(실기기에서 내려감) 확실한 차단이 되지 않는다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,12 +49,14 @@ fun UntangleBottomSheet(
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     contentPadding: PaddingValues = PaddingValues(start = 22.dp, end = 22.dp, bottom = 30.dp),
     properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
+    sheetGesturesEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
+        sheetGesturesEnabled = sheetGesturesEnabled,
         properties = properties,
         shape = UntangleTheme.shapes.sheet,
         containerColor = UntangleTheme.colors.background.basic,
