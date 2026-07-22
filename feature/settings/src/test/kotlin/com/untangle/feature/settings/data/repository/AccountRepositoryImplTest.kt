@@ -97,6 +97,19 @@ class AccountRepositoryImplTest {
         assertLocalDataUntouched()
     }
 
+    @Test
+    fun `deleteAccount still clears the session and returns true when the local task wipe fails`() = runTest {
+        // 서버 계정은 이미 사라진 뒤라 되돌릴 수 없다: 한 단계가 실패해도 나머지 정리는 계속돼야
+        // 하고(특히 세션 clear = 로그인 게이트 복귀), 예외가 호출자까지 올라가 크래시가 되어선 안 된다.
+        coEvery { remote.deleteAccount() } just Runs
+        coEvery { taskDao.deleteAll() } throws IllegalStateException("db is gone")
+
+        assertThat(repo.deleteAccount()).isTrue()
+
+        coVerify(exactly = 1) { sessionPreferences.clear() }
+        coVerify(exactly = 1) { userPreferences.clear() }
+    }
+
     /** No failure family may wipe anything on device. */
     private fun assertLocalDataUntouched() {
         coVerify(exactly = 0) { taskDao.deleteAll() }

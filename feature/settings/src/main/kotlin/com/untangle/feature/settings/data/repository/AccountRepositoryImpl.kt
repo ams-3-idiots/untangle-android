@@ -63,11 +63,22 @@ internal class AccountRepositoryImpl @Inject constructor(
             },
         )
 
-    /** Erases every on-device trace of the account. Order matters — see the class KDoc. */
+    /**
+     * Erases every on-device trace of the account. Order matters — see the class KDoc.
+     *
+     * 각 단계를 **개별적으로** 감싸는 이유: 이 지점에선 서버 계정이 이미 사라졌으므로 되돌릴
+     * 방법이 없다. 한 단계(예: Room)가 실패했다고 예외를 위로 던지면 ① 뒤따르는 세션 clear가
+     * 실행되지 않아 사용자가 죽은 토큰을 들고 앱에 갇히고 ② `runCatching`의 `onSuccess` 안이라
+     * 그 예외는 잡히지 않은 채 `viewModelScope`까지 올라가 크래시가 된다. 그래서 실패는 남기되
+     * 나머지 단계는 계속 진행하고, 반환값은 여전히 성공(true)이다 — 계정은 실제로 삭제됐다.
+     */
     private suspend fun wipeLocalData() {
-        taskDao.deleteAll()
-        sessionPreferences.clear()
-        userPreferences.clear()
+        runCatching { taskDao.deleteAll() }
+            .onFailure { Log.w(TAG, "local task wipe failed — account is already deleted", it) }
+        runCatching { sessionPreferences.clear() }
+            .onFailure { Log.w(TAG, "session clear failed — account is already deleted", it) }
+        runCatching { userPreferences.clear() }
+            .onFailure { Log.w(TAG, "user prefs clear failed — account is already deleted", it) }
     }
 
     private companion object {
