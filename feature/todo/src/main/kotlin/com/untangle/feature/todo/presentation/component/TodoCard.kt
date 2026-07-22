@@ -476,8 +476,9 @@ private fun SubtaskDivider() {
  * @param completing 체크됐지만 아직 커밋 전 (#147) — 저장된 `isDone`과 무관하게 완료된 모습으로
  *   그린다. 홈은 미완료 행만 나열하므로, 이 유예가 없으면 행이 손가락 아래에서 즉시 사라진다.
  *
- * #157: AI 쪼개기가 채운 예상 시간이 있으면 행 끝(trailing 슬롯)에 읽기 전용으로 붙는다 — 제목은
- * 그대로 `weight(1f)`(셸 소유)라 긴 제목은 여전히 자기 폭을 다 쓰고 시간만 뒤에 밀린다.
+ * #157: `Subtask.estimatedMinutes`를 여기서는 **그리지 않는다**(사용자 결정) — 홈 카드는 오늘 할 일을
+ * 훑는 자리라 부모의 예상 시간 한 줄이면 충분하고, 하위 행마다 시간을 달면 카드가 표로 읽힌다.
+ * 하위 단계별 시간은 상세 시트(`TodoSheets.kt`의 `DetailSubtaskRow`)에서 본다.
  */
 @Composable
 internal fun SubtaskRow(
@@ -489,7 +490,6 @@ internal fun SubtaskRow(
     val typography = UntangleTheme.typography
     val colors = UntangleTheme.colors
     val done = subtask.isDone || completing
-    val estimate = subtask.estimatedMinutes
     UntangleCheckRow(
         text = subtask.title,
         checked = done,
@@ -499,11 +499,6 @@ internal fun SubtaskRow(
             typography.body3.copy(color = colors.label.neutral, textDecoration = TextDecoration.LineThrough)
         } else {
             typography.body3.copy(color = colors.label.normal)
-        },
-        trailing = if (estimate != null) {
-            { SubtaskEstimateLabel(minutes = estimate, done = done) }
-        } else {
-            null
         },
         modifier = modifier.padding(
             start = CardContentIndent,
@@ -520,8 +515,9 @@ internal fun SubtaskRow(
  * `caption1` 텍스트만 붙이고, 완료로 읽히는 행은 제목과 같은 방향으로 한 단계 더 뮤트한다(취소선은
  * 제목만 — 시간은 메타데이터라 긋지 않는다).
  *
- * 홈 카드([SubtaskRow])와 상세 시트(`TodoSheets.kt`의 `DetailSubtaskRow`)가 함께 쓴다 — 두 행이
- * 같은 값을 다르게 그리지 않도록.
+ * 소비처는 **상세 시트 하위 행 하나**(`TodoSheets.kt`의 `DetailSubtaskRow`)다 — 홈 카드 인라인 행은
+ * 사용자 결정으로 시간을 그리지 않는다([SubtaskRow]). 카드 메타 행과 표기를 공유해야 하므로
+ * 그 표기를 소유한 이 파일에 남는다.
  */
 @Composable
 internal fun SubtaskEstimateLabel(minutes: Int, done: Boolean) {
