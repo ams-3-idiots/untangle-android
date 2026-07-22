@@ -50,9 +50,9 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  *   sheet with `onboarding = true` until the onboarding run completes). The ViewModel then rebuilds
  *   the transcript from the persisted onboarding stage instead of resetting to the idle greeting.
  * @param startMode 열자마자 진입할 플로우 (#141 — Revisit의 [오늘 할 일 정하기]가 `ChatRoute
- *   .startMode`로 전달). null = 기존 동작(인사 + 4모드 칩 대기). 지정하면 그 **모드 칩을 탭한 것과
- *   똑같은** 상태로 시작한다(같은 코드 경로 — [ChatContract.Intent.Enter] 참조). [onboarding]이 참일
- *   때는 무시된다.
+ *   .startMode`로 전달). 지정하면 그 **모드 칩을 탭한 것과 똑같은** 상태로 시작한다(같은 코드 경로 —
+ *   [ChatContract.Intent.Enter] 참조). null이면 **오늘 할 일 개수로 진입 플로우를 자동 판정**한다
+ *   (#148 — 4모드 칩 picker는 은퇴했다). [onboarding]이 참일 때는 무시된다.
  * @param onDismiss host callback to close the sheet. Chat normally never triggers it from within
  *   (저장 continues the conversation, #100; there is no close button, #117) — the app wires it to the
  *   sheet's swipe/scrim `onDismissRequest`. The **single explicit exception** (#131): the onboarding
