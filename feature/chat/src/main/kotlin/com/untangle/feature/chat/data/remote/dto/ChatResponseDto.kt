@@ -21,9 +21,9 @@ internal data class CreateSessionResponse(
 )
 
 /**
- * One AI-proposed task, the server's `TaskDraft`. The chat flows only surface title/memo/importance/
- * estimate today (date/time/reminder/sourceExcerpt columns are carried by the schema #95 but not shown
- * yet), but all are modeled so the DTO stays faithful to the wire.
+ * One AI-proposed task, the server's `TaskDraft`. **8필드 전부가 도메인 [com.untangle.feature.chat
+ * .domain.model.Task]로 lift되어 담기 시 `tasks` 행에 기록된다** (#157) — 화면에 보이는 것은 여전히
+ * title/memo/importance/estimate뿐이고 date/time/reminder는 저장만 한다(#141 마감 축 백로그 유지).
  */
 @Serializable
 internal data class TaskDraftDto(

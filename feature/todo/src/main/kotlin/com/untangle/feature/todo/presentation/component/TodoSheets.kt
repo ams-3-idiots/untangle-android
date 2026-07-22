@@ -534,6 +534,10 @@ private fun SubtaskSection(
  *
  * The pre-#138 trailing `≡` drag handle is gone: reordering was never wired, so the affordance
  * promised something the row could not do.
+ *
+ * #157: AI 쪼개기가 채운 `estimatedMinutes`는 도메인까지 올라오지만 **어느 행에서도 그리지 않는다**
+ * (사용자 결정 — 홈 카드에 이어 여기서도 제외). 값은 `tasks` 컬럼과 [Subtask]에 살아 있으므로,
+ * 노출 결정이 서면 매퍼가 아니라 이 렌더만 되살리면 된다.
  */
 @Composable
 private fun DetailSubtaskRow(

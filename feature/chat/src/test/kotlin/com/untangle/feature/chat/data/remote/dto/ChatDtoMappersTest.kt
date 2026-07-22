@@ -56,6 +56,43 @@ class ChatDtoMappersTest {
         assertThat(nullTitle.estimatedMinutes).isNull()
     }
 
+    @Test
+    fun `toTask lifts the due, reminder and sourceExcerpt fields the mapper used to drop`() {
+        // #157: 예전에는 이 4개가 매퍼에서 버려져 AI가 채운 값이 DB 컬럼(#95)에 닿지 못했다.
+        val task = TaskDraftDto(
+            title = "치과 예약하기",
+            dueDate = "2026-07-25",
+            dueTime = "14:30",
+            reminderMinutesBefore = 30,
+            sourceExcerpt = "다음 주에 치과 예약해야 하는데",
+        ).toTask()
+        assertThat(task.dueDate).isEqualTo("2026-07-25")
+        assertThat(task.dueTime).isEqualTo("14:30")
+        assertThat(task.reminderMinutesBefore).isEqualTo(30)
+        assertThat(task.sourceExcerpt).isEqualTo("다음 주에 치과 예약해야 하는데")
+    }
+
+    @Test
+    fun `toTask keeps a server null null and maps blank due-excerpt strings to null`() {
+        // 서버가 키를 아예 안 주는 경우 → 도메인도 null (담기 시 sourceExcerpt는 rawInput 폴백).
+        val absent = TaskDraftDto(title = "제목").toTask()
+        assertThat(absent.dueDate).isNull()
+        assertThat(absent.dueTime).isNull()
+        assertThat(absent.reminderMinutesBefore).isNull()
+        assertThat(absent.sourceExcerpt).isNull()
+
+        // 빈 문자열은 "값 없음"이지 빈 마감일이 아니다 — memo의 방어 관례를 승계한다.
+        val blank = TaskDraftDto(
+            title = "제목",
+            dueDate = "",
+            dueTime = "   ",
+            sourceExcerpt = " ",
+        ).toTask()
+        assertThat(blank.dueDate).isNull()
+        assertThat(blank.dueTime).isNull()
+        assertThat(blank.sourceExcerpt).isNull()
+    }
+
     // ---- DumpResponse.toDumpResult() ----------------------------------------------------------
 
     @Test

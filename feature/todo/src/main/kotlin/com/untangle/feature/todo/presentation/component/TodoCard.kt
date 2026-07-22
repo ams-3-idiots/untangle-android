@@ -472,6 +472,9 @@ private fun SubtaskDivider() {
  *
  * @param completing 체크됐지만 아직 커밋 전 (#147) — 저장된 `isDone`과 무관하게 완료된 모습으로
  *   그린다. 홈은 미완료 행만 나열하므로, 이 유예가 없으면 행이 손가락 아래에서 즉시 사라진다.
+ *
+ * #157: `Subtask.estimatedMinutes`는 도메인까지 올라오지만 **그리지 않는다**(사용자 결정 — 상세 시트
+ * 하위 행도 마찬가지). 값은 살아 있으니 노출 결정이 서면 이 렌더만 되살리면 된다.
  */
 @Composable
 internal fun SubtaskRow(
@@ -500,3 +503,4 @@ internal fun SubtaskRow(
         ),
     )
 }
+

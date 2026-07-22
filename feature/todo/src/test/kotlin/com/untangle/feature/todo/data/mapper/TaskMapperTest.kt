@@ -144,6 +144,20 @@ class TaskMapperTest {
     }
 
     @Test
+    fun toSubtask_carriesEstimatedMinutes() {
+        // #157: AI 쪼개기가 채워 저장한 `estimated_minutes`는 하위작업에서도 화면까지 올라와야 한다
+        // (이 매퍼가 값을 버리던 유일한 지점 — 부모 toDomain은 처음부터 매핑하고 있었다).
+        val subtask = taskEntity(id = "child-9", estimatedMinutes = 25, parentId = "parent-1").toSubtask()
+        assertThat(subtask.estimatedMinutes).isEqualTo(25)
+    }
+
+    @Test
+    fun toSubtask_nullEstimatedMinutesStaysNull() {
+        // 미지정은 그대로 미지정 — importance와 달리 지어낼 폴백이 없다(행이 시간 없이 그려질 뿐).
+        assertThat(taskEntity(estimatedMinutes = null).toSubtask().estimatedMinutes).isNull()
+    }
+
+    @Test
     fun toSubtask_nullParentIdDegradesToEmptyString() {
         // An unexpected null parent_id degrades to "" so the use case's groupBy simply never
         // attaches it (rather than crashing).
