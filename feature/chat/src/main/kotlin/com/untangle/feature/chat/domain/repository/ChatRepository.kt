@@ -5,7 +5,6 @@ import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
-import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
@@ -97,28 +96,17 @@ internal interface ChatRepository {
      *
      * Returns the saved rows as [SavedTodo]s **in insertion order** (#131) — each carries the
      * repository-generated UUID id, so the BD flow can offer the just-saved todos as split-pick
-     * candidates and onboarding can persist their ids for resume.
+     * candidates.
      */
     suspend fun commit(items: List<CommittedTask>, parentId: String?, rawInput: String?): List<SavedTodo>
 
     /**
-     * Resolve the onboarding chat stage (#131) from the shared user prefs
-     * (`onboardingSavedTaskIds`, core:datastore §3-A) + Room: no saved ids →
-     * [OnboardingProgress.NotStarted]; saved ids → each is re-hydrated via the single-row DAO read
-     * (soft-deleted/missing rows dropped) into [OnboardingProgress.TasksSaved]. If **none** survive,
-     * the stale ids are cleared and the stage collapses to [OnboardingProgress.NotStarted].
-     */
-    suspend fun onboardingProgress(): OnboardingProgress
-
-    /**
-     * Record the onboarding brain-dump save (#131): persist the saved task [ids] (selection order)
-     * to the shared prefs so a re-entry resumes at the split question ([onboardingProgress]).
-     */
-    suspend fun markOnboardingTasksSaved(ids: List<String>)
-
-    /**
-     * Mark the onboarding chat completed (#131): sets the shared `onboardingChatDone` flag (the
-     * login gate stops forcing the sheet) and clears the intermediate saved-ids marker.
+     * 온보딩 챗 **진입을 1회 기록한다** (#131 · 의미 개정 #152) — 공유 prefs의 `onboardingChatDone`
+     * 플래그를 세워, 게이트가 **다음 실행부터** 시트를 강제하지 않게 한다.
+     *
+     * 완주가 아니라 진입 시점에 쓰는 이유: 완료 조건(첫 쪼개기 저장)이 AI 호출에 걸려 있어 호출이
+     * 계속 실패하면 dismiss 불가 시트를 빠져나갈 방법이 없었다. 강제는 **최초 1회 세션**으로
+     * 소진되고, 그 세션 자체는 app의 시트 래치가 끝까지 끌고 간다.
      */
     suspend fun setOnboardingChatDone()
 }

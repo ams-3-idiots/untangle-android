@@ -28,7 +28,6 @@ import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
-import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
@@ -172,35 +171,13 @@ internal class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    // ---- 온보딩 챗 stage (#131) ----------------------------------------------------------------
-    // 온보딩 진행 상태의 SSOT는 공유 user prefs(onboardingSavedTaskIds / onboardingChatDone,
-    // core:datastore §3-A) + Room이다 — transcript를 저장/복원하지 않고, 진입 때마다 이 stage를
-    // 재조회해 대화를 재구성한다(단일 경로).
-
-    override suspend fun onboardingProgress(): OnboardingProgress {
-        val ids = userPreferences.onboardingSavedTaskIds.first()
-        if (ids.isEmpty()) return OnboardingProgress.NotStarted
-        // 저장 순서 그대로 각 id를 단건 조회(#84 seam)로 복원 — soft-delete/유실된 행은 떨군다.
-        val alive = ids.mapNotNull { id ->
-            dao.getTask(id)?.let { SavedTodo(id = it.id, title = it.title, estimatedMinutes = it.estimatedMinutes) }
-        }
-        if (alive.isEmpty()) {
-            // 전부 소실: stale 마커를 지우고 처음부터 다시 시작한다.
-            userPreferences.clearOnboardingSavedTaskIds()
-            return OnboardingProgress.NotStarted
-        }
-        return OnboardingProgress.TasksSaved(alive)
-    }
-
-    override suspend fun markOnboardingTasksSaved(ids: List<String>) {
-        userPreferences.setOnboardingSavedTaskIds(ids)
-    }
+    // ---- 온보딩 챗 진입 기록 (#131 · 의미 개정 #152) -----------------------------------------
+    // 온보딩 강제 여부의 SSOT는 공유 user prefs(onboardingChatDone, core:datastore §3-A) 한 키뿐이다.
+    // 중간 stage(저장된 task ids) 재개 기계는 #152에서 은퇴했다 — 강제가 최초 1회 세션으로 끝나므로
+    // "어디까지 했는지"를 기억해 다음 실행에 이어 붙일 이유가 없다(다음 실행은 홈 직행).
 
     override suspend fun setOnboardingChatDone() {
-        // done 기록 + 중간 stage 마커 클리어 — 이후 onboardingProgress()는 NotStarted를 돌려주지만
-        // 게이트(onboardingChatDone)가 온보딩 챗 자체를 다시 열지 않는다.
         userPreferences.setOnboardingChatDone()
-        userPreferences.clearOnboardingSavedTaskIds()
     }
 
     // ---- AI co-planning [#120] ----------------------------------------------------------------

@@ -1,7 +1,6 @@
 package com.untangle.feature.chat.presentation
 
 import com.untangle.core.common.model.Importance
-import com.untangle.feature.chat.domain.model.SavedTodo
 import kotlinx.serialization.Serializable
 
 /**
@@ -387,25 +386,14 @@ internal fun greetingHistory(): List<ChatMessage> = listOf(
 )
 
 /**
- * 온보딩 첫 진입(NotStarted) 히스토리 시드 (#131): 인사 1버블뿐, 모드 칩 없음 — 이어지는 BD 인트로
+ * 온보딩 진입 히스토리 시드 (#131 — 재개 분기 은퇴 #152라 온보딩의 **유일한** 시드): 인사
+ * 1버블뿐, 모드 칩 없음 — 이어지는 BD 인트로
  * 버블은 [activeSegment]의 기존 `bd_intro` 경로가 그린다(mode = BrainDump로 시드됨). 인사 id는
  * [ONB_GREETING_ID](모드 칩 없는 온보딩 시드를 일반 인사와 구분) — 이름 개인화 치환은 일반 인사와
  * **동일하게** 적용된다([GREETING_IDS], #131 후속).
  */
 internal fun onboardingGreetingHistory(): List<ChatMessage> = listOf(
     ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT),
-)
-
-/**
- * 온보딩 이어하기(TasksSaved) 히스토리 시드 (#131): 인사 → 저장 확인(bd_saved) → 쪼개기 모드 전환
- * 라벨 → 쪼개기 질문(bd_split_q). 유저 echo 없음(과거 세션의 입력은 재구성하지 않는다) —
- * [ChatMessage.SplitPick] 마커는 [activeSegment]가 라이브로 렌더한다.
- */
-internal fun onboardingResumeHistory(saved: List<SavedTodo>): List<ChatMessage> = listOf(
-    ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT),
-    ChatMessage.Ai("bd_saved", bdSavedText(saved.size)),
-    ChatMessage.ModeSwitch(ChatMode.Split.chipLabel()),
-    ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT),
 )
 
 /**
@@ -471,46 +459,37 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
         ChatMode.None -> Unit // Idle: the greeting + chips live in history (greetingHistory()).
 
         ChatMode.BrainDump -> {
-            // 온보딩 이어하기 판별 (#131): committed인데 이 세그먼트에서 dump가 오간 적이 없다
-            // (userText·assistantText 둘 다 null) = TasksSaved 재구성 — committed 턴들(인사·
-            // bd_saved·모드 전환·bd_split_q)은 이미 onboardingResumeHistory()로 history에 실려
-            // 있으므로 라이브 세그먼트는 쪼개기 선택 카드만 그린다.
-            val resumed = state.committed && state.userText == null && state.assistantText == null
-            if (resumed) {
+            // 인트로는 세션당 1번 (#131 후속): 같은 세션에서 새 턴을 이어 붙일 때
+            // ([ChatContract.Event.TurnSubmitted] mid-flow)는 직전 세그먼트가 이미 얼려져
+            // 히스토리에 인트로가 있으므로 introShown = true로 스킵한다.
+            if (!state.introShown) add(ChatMessage.Ai("bd_intro", BD_INTRO))
+            state.userText?.let { add(ChatMessage.User(it)) }
+            if (state.thinking) add(ChatMessage.Typing)
+            if (state.assistantText != null) {
+                // 결과 버블 ↔ Feedback 마커가 같은 턴 스코프 id를 공유한다 (#131 후속).
+                val bdResultId = resultId(BD_RESULT_BASE, state.turnSeq)
+                if (state.resultCards.isNotEmpty()) {
+                    // BD 결과 버블은 스크립트 고정 (#131) — 서버 assistantText는 reveal 트리거로만.
+                    add(ChatMessage.Ai(bdResultId, BD_PICK_PROMPT))
+                    add(ChatMessage.Confirmation)
+                    // Feedback attaches to the result answer only (#117), never the intro/saved turns.
+                    add(ChatMessage.Feedback(bdResultId))
+                } else {
+                    // 카드 0개 = AI가 실행할 일을 못 뽑은 턴 — 픽 카피("…골라볼까요?")를 쓰면
+                    // 카드 없는 모순 화면이 되므로 서버의 재입력 안내를 그대로 노출한다.
+                    // resultVisible=false로 남아 입력바 재전송이 새 dump를 시작한다.
+                    add(ChatMessage.Ai(bdResultId, state.assistantText))
+                }
+            }
+            if (state.committed) {
+                // 저장 후 쪼개기 질문 단계 (#131): echo → 저장 확인 → 쪼개기 모드 전환 라벨 →
+                // 쪼개기 질문 → 선택 카드. "더 필요한 일" 프롬프트·ModeChips는 이 분기에 없다 —
+                // 스킵([아직 없어], 일반 챗)이 SplitSkipped로 그 턴을 만든다.
+                add(ChatMessage.User(startLabel(state.savedCount)))
+                add(ChatMessage.Ai("bd_saved", bdSavedText(state.savedCount)))
+                add(ChatMessage.ModeSwitch(ChatMode.Split.chipLabel()))
+                add(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
                 add(ChatMessage.SplitPick)
-            } else {
-                // 인트로는 세션당 1번 (#131 후속): 같은 세션에서 새 턴을 이어 붙일 때
-                // ([ChatContract.Event.TurnSubmitted] mid-flow)는 직전 세그먼트가 이미 얼려져
-                // 히스토리에 인트로가 있으므로 introShown = true로 스킵한다.
-                if (!state.introShown) add(ChatMessage.Ai("bd_intro", BD_INTRO))
-                state.userText?.let { add(ChatMessage.User(it)) }
-                if (state.thinking) add(ChatMessage.Typing)
-                if (state.assistantText != null) {
-                    // 결과 버블 ↔ Feedback 마커가 같은 턴 스코프 id를 공유한다 (#131 후속).
-                    val bdResultId = resultId(BD_RESULT_BASE, state.turnSeq)
-                    if (state.resultCards.isNotEmpty()) {
-                        // BD 결과 버블은 스크립트 고정 (#131) — 서버 assistantText는 reveal 트리거로만.
-                        add(ChatMessage.Ai(bdResultId, BD_PICK_PROMPT))
-                        add(ChatMessage.Confirmation)
-                        // Feedback attaches to the result answer only (#117), never the intro/saved turns.
-                        add(ChatMessage.Feedback(bdResultId))
-                    } else {
-                        // 카드 0개 = AI가 실행할 일을 못 뽑은 턴 — 픽 카피("…골라볼까요?")를 쓰면
-                        // 카드 없는 모순 화면이 되므로 서버의 재입력 안내를 그대로 노출한다.
-                        // resultVisible=false로 남아 입력바 재전송이 새 dump를 시작한다.
-                        add(ChatMessage.Ai(bdResultId, state.assistantText))
-                    }
-                }
-                if (state.committed) {
-                    // 저장 후 쪼개기 질문 단계 (#131): echo → 저장 확인 → 쪼개기 모드 전환 라벨 →
-                    // 쪼개기 질문 → 선택 카드. "더 필요한 일" 프롬프트·ModeChips는 이 분기에 없다 —
-                    // 스킵([아직 없어], 일반 챗)이 SplitSkipped로 그 턴을 만든다.
-                    add(ChatMessage.User(startLabel(state.savedCount)))
-                    add(ChatMessage.Ai("bd_saved", bdSavedText(state.savedCount)))
-                    add(ChatMessage.ModeSwitch(ChatMode.Split.chipLabel()))
-                    add(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
-                    add(ChatMessage.SplitPick)
-                }
             }
         }
 

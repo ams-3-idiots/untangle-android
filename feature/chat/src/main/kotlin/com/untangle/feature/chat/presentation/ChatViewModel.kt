@@ -11,7 +11,6 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
-import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
@@ -30,8 +29,13 @@ private const val KEY_HISTORY = "chat_history"
 
 /**
  * SavedStateHandle key marking an onboarding-chat run (#131) — written by `Enter(onboarding = true)`
- * so a process-death VM recreation can re-run the onboarding stage query (the sheet's once-per-open
- * guard survives the death and won't re-fire Enter).
+ * so a process-death VM recreation can re-seed the onboarding transcript. **stage 재조회가 아니라
+ * 순수 시드 재구성**이다 (#152 — 재개 기계 은퇴).
+ *
+ * 이 플래그가 없으면 새로운 락이 생긴다: 진입 시 기록하는 완료 플래그가 착지하기 전에 프로세스가
+ * 죽으면 게이트는 여전히 시트를 강제하는데, [com.untangle.feature.chat.ChatSheet]의
+ * `rememberSaveable initialized` 가드는 복원되어 `Enter`를 다시 쏘지 않는다 → 온보딩 시드가 없는
+ * dismiss 불가 시트만 남는다.
  */
 private const val KEY_ONBOARDING = "chat.onboarding"
 
@@ -50,9 +54,9 @@ private const val KEY_TURN_SEQ = "chat.turn_seq"
  * back to the greeting). The live segment (in-progress mode) is intentionally not persisted, so a
  * process death keeps the scrollback but resets any in-progress turn.
  *
- * 온보딩 세션(#131)은 JSON 복원을 **하지 않는다** — transcript는 항상 stage 재조회
- * ([ChatContract.Event.OnboardingStarted], init의 재진입 경로)로 재구성한다(단일 경로); 조회가
- * 도착할 때까지의 자리는 온보딩 인사 시드다.
+ * 온보딩 세션(#131)은 JSON 복원을 **하지 않는다** — transcript는 항상
+ * [ChatContract.Event.OnboardingStarted](init의 재진입 경로)가 **순수 재구성**한다(단일 경로,
+ * #152 — 조회가 없으므로 시드와 결과가 같다).
  */
 private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
     if (handle.get<Boolean>(KEY_ONBOARDING) == true) return onboardingGreetingHistory()
@@ -124,9 +128,9 @@ internal class ChatViewModel @Inject constructor(
         }
 
         // 온보딩 재구성 (#131): 프로세스 데스 후 VM 재생성 시 ChatSheet의 rememberSaveable 가드가
-        // Enter를 재발화하지 않으므로, 기록된 플래그로 stage(onboardingProgress)를 재조회해 동일
-        // 경로로 재구성한다 — transcript JSON 복원 대신 항상 stage 재조회 단일 경로
-        // (restoreInitialHistory도 온보딩이면 JSON을 읽지 않는다).
+        // Enter를 재발화하지 않으므로, 기록된 플래그로 같은 재구성을 다시 태운다 — transcript JSON
+        // 복원 대신 항상 순수 시드 단일 경로(#152; restoreInitialHistory도 온보딩이면 JSON을 읽지
+        // 않는다).
         if (savedStateHandle.get<Boolean>(KEY_ONBOARDING) == true) {
             enterOnboarding()
         }
@@ -366,35 +370,19 @@ internal class ChatViewModel @Inject constructor(
                     state.copy(checkedCardIds = state.checkedCardIds + event.id, pickLimitHit = false)
             }
 
-            // 온보딩 stage 재구성 (#131) — 진입/리셋/프로세스 데스 공용 단일 경로. userName
-            // 스냅샷만 유지하고 나머지는 stage가 정의하는 초기 상태로 재구성한다. turnSeq는 0으로
-            // 리셋(#131 후속): 대화를 처음부터 다시 세우고 피드백 세트(👍/신고 완료)도 함께 비우므로
-            // 재사용될 id에 딸린 유령 표시가 없다.
-            is ChatContract.Event.OnboardingStarted -> when (val progress = event.progress) {
-                OnboardingProgress.NotStarted ->
-                    ChatContract.State(
-                        history = onboardingGreetingHistory(),
-                        mode = ChatMode.BrainDump,
-                        chipEntered = false,
-                        onboarding = true,
-                        userName = state.userName,
-                    )
-                is OnboardingProgress.TasksSaved ->
-                    // 쪼개기 질문 단계로 직행: committed 턴들은 history 시드에, SplitPick 마커는
-                    // activeSegment(resumed 분기)가 라이브로 렌더한다. 유저 echo 없음.
-                    ChatContract.State(
-                        history = onboardingResumeHistory(progress.saved),
-                        mode = ChatMode.BrainDump,
-                        chipEntered = false,
-                        onboarding = true,
-                        committed = true,
-                        savedTasks = progress.saved,
-                        // 재개 지점의 선택 카드가 렌더하는 후보 (#148 — 카드는 pickTargets를 읽는다).
-                        pickTargets = progress.saved,
-                        savedCount = progress.saved.size,
-                        userName = state.userName,
-                    )
-            }
+            // 온보딩 재구성 (#131 · 재개 기계 은퇴 #152) — 진입/리셋/프로세스 데스 공용 단일 경로.
+            // 조회 없는 **순수** 재구성이다: 온보딩 인사 시드 + BrainDump로 항상 같은 지점에서
+            // 시작한다. userName 스냅샷만 유지하고 나머지는 기본값. turnSeq는 0으로 리셋(#131 후속):
+            // 대화를 처음부터 다시 세우고 피드백 세트(👍/신고 완료)도 함께 비우므로 재사용될 id에
+            // 딸린 유령 표시가 없다.
+            ChatContract.Event.OnboardingStarted ->
+                ChatContract.State(
+                    history = onboardingGreetingHistory(),
+                    mode = ChatMode.BrainDump,
+                    chipEntered = false,
+                    onboarding = true,
+                    userName = state.userName,
+                )
 
             // Split-pick 단일 선택 (#131): 같은 행 재탭 = 해제, 다른 행 = 교체.
             is ChatContract.Event.SplitPickToggled ->
@@ -564,8 +552,8 @@ internal class ChatViewModel @Inject constructor(
      * start the decompose. A null id is a fresh chat.
      *
      * [onboarding] = true (#131) routes to [enterOnboarding] instead: no [ChatContract.Event
-     * .FlowReset] — the transcript is rebuilt from the persisted stage
-     * ([ChatRepository.onboardingProgress]), the single reconstruction path.
+     * .FlowReset] — the transcript is rebuilt by [ChatContract.Event.OnboardingStarted] (조회 없는
+     * 순수 재구성, #152), the single reconstruction path.
      *
      * [startMode] (#141) = Revisit이 [오늘 할 일 정하기]로 연 진입: 리셋 직후 그 모드의
      * [ChatContract.Event.ModeSelected]를 **모드 칩 탭과 똑같이** 태워, 인사 화면 대신 해당
@@ -636,17 +624,23 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 온보딩 진입/재구성 (#131) — fresh open, reset and process-death recreation all run this one
-     * path: flag the run in [SavedStateHandle], then re-query the
-     * persisted stage and rebuild the transcript from it ([ChatContract.Event.OnboardingStarted]).
-     * No transcript restore, ever — the stage (prefs ids + Room rows) is the SSOT.
+     * 온보딩 진입/재구성 (#131 · 강제 정책 개정 #152) — fresh open, reset and process-death
+     * recreation all run this one path: flag the run in [SavedStateHandle], seed the transcript
+     * ([ChatContract.Event.OnboardingStarted] — 조회 없는 순수 재구성이라 즉시 반영된다), then
+     * **record the completion flag right here**.
+     *
+     * 이 write가 "강제를 이번 세션으로 소진"하는 지점이다: 게이트의 pending은 곧 false로 흐르지만
+     * app의 `onboardingSheetHeldOpen` 래치가 이미 [androidx.compose.runtime.LaunchedEffect]로 서
+     * 있어 이번 세션은 끝까지 잡아 두므로 조기 폐쇄가 없다. 다음 실행부터는 홈 직행 —
+     * AI 호출이 계속 실패해도 dismiss 불가 시트에 갇히지 않는다(#152의 본질).
+     *
+     * `runCatching`으로 감싼 fire-and-forget인 이유: prefs 기록 실패가 대화를 막아선 안 되고,
+     * 최악의 결과는 다음 실행에 한 번 더 강제되는 것뿐이다.
      */
     private fun enterOnboarding() {
         savedStateHandle[KEY_ONBOARDING] = true
-        viewModelScope.launch {
-            val progress = repository.onboardingProgress()
-            dispatch(ChatContract.Event.OnboardingStarted(progress))
-        }
+        dispatch(ChatContract.Event.OnboardingStarted)
+        viewModelScope.launch { runCatching { repository.setOnboardingChatDone() } }
     }
 
     /**
@@ -779,17 +773,9 @@ internal class ChatViewModel @Inject constructor(
         val onboarding = s.onboarding
         viewModelScope.launch {
             val saved = repository.commit(items, parentId, raw)
-            // 온보딩 progress 기록 (#131) — best-effort: prefs 기록 실패가 방금 성공한 Room 저장의
-            // 대화 지속(Committed)을 막아선 안 된다 (최악은 재진입 시 stage 미복원 = 처음부터).
-            if (onboarding) {
-                when (mode) {
-                    ChatMode.BrainDump ->
-                        runCatching { repository.markOnboardingTasksSaved(saved.map { it.id }) }
-                    ChatMode.Split ->
-                        runCatching { repository.setOnboardingChatDone() }
-                    else -> Unit
-                }
-            }
+            // 온보딩 prefs write는 여기 없다 (#152) — 완료 플래그는 **진입 한 지점**에서만 쓴다
+            // ([enterOnboarding]). 저장 단계마다 기록하던 stage(저장 ids)·완주 표시는 강제가 최초
+            // 1회 세션으로 끝나면서 읽을 사람이 사라졌다.
             dispatch(
                 ChatContract.Event.Committed(
                     count = items.size,

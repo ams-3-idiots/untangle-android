@@ -16,17 +16,17 @@ import javax.inject.Singleton
 
 /**
  * The **prefs datasource** for shared user preferences: the onboarding-captured
- * user name (#129), the onboarding chat progress (#131) and the Revisit
- * last-shown day (#141).
+ * user name (#129), the onboarding chat 진입 기록 (#131 · 의미 개정 #152) and the
+ * Revisit last-shown day (#141).
  *
  * Reads expose a reactive [Flow], writes are `suspend` + atomic via `edit {}`.
  * Cross-feature by design — feature:login writes the name at onboarding and reads
- * the onboarding-chat-done flag (gate signal), while feature:chat reads the name
- * (greeting) and writes/reads the onboarding chat progress (save/complete, resume)
- * — hence core:datastore placement (contract §3-A: only genuinely shared prefs
- * live here). The Revisit marker is written and read by feature:todo alone, but it
- * shares this store's account lifetime (it is cleared on logout together with the
- * rest), so it lives here rather than in a feature-owned store.
+ * the onboarding-chat flag (gate signal), while feature:chat reads the name
+ * (greeting) and records the onboarding chat entry — hence core:datastore placement
+ * (contract §3-A: only genuinely shared prefs live here). The Revisit marker is
+ * written and read by feature:todo alone, but it shares this store's account
+ * lifetime (it is cleared on logout together with the rest), so it lives here
+ * rather than in a feature-owned store.
  */
 @Singleton
 class UserPreferencesDataSource @Inject constructor(
@@ -52,10 +52,16 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
-     * Whether the forced onboarding chat has been completed (#131) — feature:chat
-     * writes `true` when the first split step is saved; feature:login's gate reads
-     * it to keep the onboarding chat sheet pending. Missing key or a read
-     * [IOException] → `false`, so a fresh/corrupt store safely re-onboards.
+     * 온보딩 챗을 **한 번 열었는가** (#131 — 의미 개정 #152). feature:chat이 강제 온보딩 챗에
+     * **진입하는 순간** `true`를 기록하고, feature:login의 게이트가 이 값을 읽어 시트를 강제할지
+     * 정한다.
+     *
+     * "완주"가 아니라 "진입"이 기준인 이유(#152): 완료 조건(첫 쪼개기 저장)이 AI 호출에 걸려
+     * 있어 호출이 계속 실패하면 dismiss 불가 시트에서 홈으로 갈 방법이 없었고, 앱을 강제 종료해도
+     * 같은 시트가 다시 떠 락이 반복됐다. 강제는 **최초 1회 세션**으로 소진되고, 그 세션을 끝까지
+     * 끌고 가는 것은 app의 시트 래치가 맡는다.
+     *
+     * Missing key or a read [IOException] → `false`, so a fresh/corrupt store safely re-onboards.
      */
     val onboardingChatDone: Flow<Boolean> = dataStore.data
         .catch { throwable ->
@@ -63,47 +69,10 @@ class UserPreferencesDataSource @Inject constructor(
         }
         .map { prefs -> prefs[ONBOARDING_CHAT_DONE] ?: false }
 
-    /** Persists onboarding chat completion (`true` — there is no un-complete path). */
+    /** 온보딩 챗 진입을 기록한다 (`true` — 되돌리는 경로는 없고, 로그아웃 [clear]만 지운다). */
     suspend fun setOnboardingChatDone() {
         dataStore.edit { prefs ->
             prefs[ONBOARDING_CHAT_DONE] = true
-        }
-    }
-
-    /**
-     * Task ids saved from the onboarding brain-dump, **in selection order** (#131).
-     * `done == false && ids != empty` marks the intermediate stage: on relaunch the
-     * onboarding chat resumes from the split question instead of restarting.
-     *
-     * Stored as a single comma-joined string rather than a `Set` key because a
-     * `stringSetPreferencesKey` would lose the save order (ids are UUIDs, so they
-     * never contain commas). Missing key or empty string → [emptyList]; a read
-     * [IOException] is swallowed the same way as [userName].
-     *
-     * Written by feature:chat (onboarding save), read by feature:chat (resume).
-     */
-    val onboardingSavedTaskIds: Flow<List<String>> = dataStore.data
-        .catch { throwable ->
-            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
-        }
-        .map { prefs ->
-            prefs[ONBOARDING_SAVED_TASK_IDS]
-                ?.takeIf { it.isNotEmpty() }
-                ?.split(',')
-                ?: emptyList()
-        }
-
-    /** Persists the onboarding-saved task ids (comma-joined — order preserved). */
-    suspend fun setOnboardingSavedTaskIds(ids: List<String>) {
-        dataStore.edit { prefs ->
-            prefs[ONBOARDING_SAVED_TASK_IDS] = ids.joinToString(separator = ",")
-        }
-    }
-
-    /** Drops the intermediate stage marker (onboarding chat completed or restarted). */
-    suspend fun clearOnboardingSavedTaskIds() {
-        dataStore.edit { prefs ->
-            prefs.remove(ONBOARDING_SAVED_TASK_IDS)
         }
     }
 
@@ -131,14 +100,13 @@ class UserPreferencesDataSource @Inject constructor(
 
     /**
      * Removes all user prefs (called alongside the session clear on logout) — the
-     * name, the onboarding chat progress and the Revisit marker share the account's
+     * name, the onboarding chat 진입 기록 and the Revisit marker share the account's
      * lifetime, so a re-login re-onboards from scratch and re-evaluates Revisit.
      */
     suspend fun clear() {
         dataStore.edit { prefs ->
             prefs.remove(USER_NAME)
             prefs.remove(ONBOARDING_CHAT_DONE)
-            prefs.remove(ONBOARDING_SAVED_TASK_IDS)
             prefs.remove(LAST_REVISIT_DAY)
         }
     }
@@ -146,7 +114,6 @@ class UserPreferencesDataSource @Inject constructor(
     private companion object {
         val USER_NAME = stringPreferencesKey("userName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
-        val ONBOARDING_SAVED_TASK_IDS = stringPreferencesKey("onboardingSavedTaskIds")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
     }
 }
