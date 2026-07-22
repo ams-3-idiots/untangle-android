@@ -142,7 +142,7 @@ internal fun TodoScreen(
     // subtask list / check states fresh while the sheet is open, and a deleted target simply
     // stops rendering (the derived editTarget goes null).
     state.editTarget?.let { target ->
-        EditTodoSheet(target = target, onIntent = onIntent)
+        EditTodoSheet(target = target, onIntent = onIntent, completingIds = state.completingIds)
     }
 }
 

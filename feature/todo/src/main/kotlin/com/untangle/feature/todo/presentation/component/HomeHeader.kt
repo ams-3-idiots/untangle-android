@@ -39,8 +39,10 @@ private val HeaderButtonIconSize = 24.dp
 private val MenuIconSize = 20.dp
 
 /**
- * Home header (#133, design mock "4. 오늘 할 일 (홈)"): a three-line title column —
- * 타이틀 "오늘 할 일" → 날짜 줄 "M월 d일 · 오늘 꼭 끝낼 N가지" → [TodayProgressSegments] 진행률 칸 —
+ * Home header (#133, design mock "4. 오늘 할 일 (홈)"): three stacked lines —
+ * 타이틀 "오늘 할 일" → 날짜 줄 "M월 d일 · 오늘 꼭 끝낼 N가지" → [TodayProgressSegments] 진행률 칸.
+ * 앞의 두 줄만 액션 버튼과 같은 Row에 들어가고, **진행률 칸은 그 Row 밖**에서 gutter↔gutter 전폭을
+ * 차지한다(버튼 폭만큼 짧게 잘리던 것을 사용자 피드백으로 분리, #147) —
  * plus the two 44×44 rounded-square action buttons kept from #99 (사용자 결정 D3: the mock frame has
  * no buttons, but dropping them would remove the only entry points to 추가/보관함/설정): a lavender
  * [+] (manual-add sheet) and a low-contrast [≡] hamburger whose dropdown offers {보관함, 설정}.
@@ -70,65 +72,71 @@ internal fun HomeHeader(
         logicalToday().format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
     }
 
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = dimens.gutter, end = dimens.gutter, top = dimens.space5, bottom = dimens.space3),
-        horizontalArrangement = Arrangement.spacedBy(dimens.space3),
-        verticalAlignment = Alignment.Top,
     ) {
-        // Weighted title column so the date line / progress segments can grow downwards without
-        // shifting the action buttons (which stay top-aligned).
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "오늘 할 일",
-                style = UntangleTheme.typography.title1,
-                color = colors.label.strong,
-            )
-
-            // 타이틀↔날짜줄 4dp (목업 3px 근사).
-            Text(
-                text = if (state.totalCount > 0) "$today · 오늘 꼭 끝낼 ${state.totalCount}가지" else today,
-                style = UntangleTheme.typography.body3,
-                color = colors.label.neutral,
-                modifier = Modifier.padding(top = dimens.space1),
-            )
-
-            // 날짜줄↔진행률 칸 12dp (목업 14px 근사). 할 일이 하나도 없으면 칸 자체를 그리지 않는다.
-            if (state.totalCount > 0) {
-                TodayProgressSegments(
-                    total = state.totalCount,
-                    completed = state.completedCount,
-                    modifier = Modifier.padding(top = dimens.space3),
+        // 상단 줄: 텍스트 2단 + 액션 버튼. 진행률 칸은 이 Row **밖**에 두어 버튼 폭에 눌리지 않고
+        // gutter↔gutter 전폭을 쓴다(사용자 피드백).
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(dimens.space3),
+            verticalAlignment = Alignment.Top,
+        ) {
+            // Weighted title column so the date line can grow downwards without shifting the
+            // action buttons (which stay top-aligned).
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "오늘 할 일",
+                    style = UntangleTheme.typography.title1,
+                    color = colors.label.strong,
                 )
+
+                // 타이틀↔날짜줄 4dp (목업 3px 근사).
+                Text(
+                    text = if (state.totalCount > 0) "$today · 오늘 꼭 끝낼 ${state.totalCount}가지" else today,
+                    style = UntangleTheme.typography.body3,
+                    color = colors.label.neutral,
+                    modifier = Modifier.padding(top = dimens.space1),
+                )
+            }
+
+            // [+] — lavender rounded-square (Figma Btn 174:5371): background.lightViolet + primary glyph.
+            //
+            // 오늘 배정분이 상한(3개)에 차면 **버튼 자체를 감춘다** (#148, 사용자 결정 — 비활성 버튼도
+            // 안내 스낵바도 아니다). 햄버거 [≡]는 그대로 남으므로 보관함·설정 진입은 잃지 않는다.
+            if (!state.isAtDailyCap) {
+                HeaderActionButton(
+                    icon = UntangleIcons.Plus,
+                    contentDescription = "할 일 추가",
+                    background = colors.background.lightViolet,
+                    contentColor = colors.primary.normal,
+                    onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
+                )
+            }
+
+            // [≡] — borderless white rounded-square (Figma Btn 174:5372): background.basic + a
+            // low-contrast assistive glyph, anchoring the {보관함, 설정} dropdown.
+            Box {
+                HeaderActionButton(
+                    icon = UntangleIcons.Menu,
+                    contentDescription = "메뉴",
+                    background = colors.background.basic,
+                    contentColor = colors.label.assistive,
+                    onClick = { onIntent(TodoContract.Intent.OpenMenu) },
+                )
+                HamburgerMenu(expanded = state.isMenuOpen, onIntent = onIntent)
             }
         }
 
-        // [+] — lavender rounded-square (Figma Btn 174:5371): background.lightViolet + primary glyph.
-        //
-        // 오늘 배정분이 상한(3개)에 차면 **버튼 자체를 감춘다** (#148, 사용자 결정 — 비활성 버튼도
-        // 안내 스낵바도 아니다). 햄버거 [≡]는 그대로 남으므로 보관함·설정 진입은 잃지 않는다.
-        if (!state.isAtDailyCap) {
-            HeaderActionButton(
-                icon = UntangleIcons.Plus,
-                contentDescription = "할 일 추가",
-                background = colors.background.lightViolet,
-                contentColor = colors.primary.normal,
-                onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
+        // 날짜줄↔진행률 칸 12dp (목업 14px 근사). 할 일이 하나도 없으면 칸 자체를 그리지 않는다.
+        if (state.totalCount > 0) {
+            TodayProgressSegments(
+                total = state.totalCount,
+                completed = state.completedCount,
+                modifier = Modifier.padding(top = dimens.space3),
             )
-        }
-
-        // [≡] — borderless white rounded-square (Figma Btn 174:5372): background.basic + a
-        // low-contrast assistive glyph, anchoring the {보관함, 설정} dropdown.
-        Box {
-            HeaderActionButton(
-                icon = UntangleIcons.Menu,
-                contentDescription = "메뉴",
-                background = colors.background.basic,
-                contentColor = colors.label.assistive,
-                onClick = { onIntent(TodoContract.Intent.OpenMenu) },
-            )
-            HamburgerMenu(expanded = state.isMenuOpen, onIntent = onIntent)
         }
     }
 }

@@ -32,6 +32,7 @@ import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
 
@@ -52,8 +53,12 @@ private const val REPORT_NOTICE =
 
 /**
  * Stateless settings screen (#91). Renders purely from [state] and hoists every input through
- * [onIntent]. A minimal screen: a back header, a single "피드백 보내기" row that opens the shared
- * [UntangleReportSheet], and an app-version caption pinned to the bottom.
+ * [onIntent]. A minimal screen: a back header, a "피드백 보내기" row that opens the shared
+ * [UntangleReportSheet], destructive 로그아웃 / 계정 삭제 rows (#150), and an app-version caption
+ * pinned to the bottom.
+ *
+ * Both destructive rows gate on a confirm dialog whose open/closed flag is screen-local
+ * ([remember]) rather than MVI state — it is pure view affordance with no reducer meaning.
  */
 @Composable
 internal fun SettingsScreen(
@@ -66,6 +71,7 @@ internal fun SettingsScreen(
     val typography = UntangleTheme.typography
 
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
@@ -86,6 +92,14 @@ internal fun SettingsScreen(
 
             LogoutRow(
                 onClick = { showLogoutDialog = true },
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+            )
+
+            DeleteAccountRow(
+                // 진행 중이면 탭을 흘려보내 두 번째 DELETE를 막는다(ViewModel도 같은 가드를
+                // 갖지만, 다이얼로그를 다시 띄우지 않는 편이 화면상 자연스럽다).
+                onClick = { if (!state.isDeletingAccount) showDeleteAccountDialog = true },
+                enabled = !state.isDeletingAccount,
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
             )
 
@@ -127,6 +141,20 @@ internal fun SettingsScreen(
                 onIntent(SettingsContract.Intent.Logout)
             },
             onDismissRequest = { showLogoutDialog = false },
+        )
+    }
+
+    if (showDeleteAccountDialog) {
+        UntangleDialog(
+            title = "계정을 삭제할까요?",
+            text = "모든 할 일과 기록이 영구 삭제되며 되돌릴 수 없어요.",
+            confirmLabel = "계정 삭제",
+            destructive = true,
+            onConfirm = {
+                showDeleteAccountDialog = false
+                onIntent(SettingsContract.Intent.DeleteAccount)
+            },
+            onDismissRequest = { showDeleteAccountDialog = false },
         )
     }
 }
@@ -219,6 +247,43 @@ private fun LogoutRow(
                 text = "로그아웃",
                 style = UntangleTheme.typography.body1,
                 color = colors.priorityHigh.strong,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/**
+ * The "계정 삭제" list row (#150) — same destructive tone as [LogoutRow], no chevron (opens the
+ * confirm dialog). While a deletion is in flight [enabled] is `false`: the row dims to the
+ * disabled label token and the caller swallows the tap, so a second `DELETE me` cannot be fired.
+ */
+@Composable
+private fun DeleteAccountRow(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    val contentColor = if (enabled) colors.priorityHigh.strong else colors.label.disable
+
+    UntangleCard(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = UntangleIcons.Trash,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(dimens.avatar),
+            )
+            Spacer(Modifier.width(dimens.space3))
+            Text(
+                text = "계정 삭제",
+                style = UntangleTheme.typography.body1,
+                color = contentColor,
                 modifier = Modifier.weight(1f),
             )
         }

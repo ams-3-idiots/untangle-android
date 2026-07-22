@@ -879,4 +879,36 @@ class TaskDaoTest {
         assertThat(dao.observeArchived().first().map { it.id }).containsExactly("b")
         assertThat(dao.getTask("b")!!.plannedFor).isEqualTo(DAY_PREV)
     }
+
+    // ---- 12. deleteAll: account-deletion hard wipe (#150) ------------------
+
+    /**
+     * The account-deletion wipe must physically clear the table — including rows that a
+     * soft delete would have kept — and must not trip the self-referencing `parent_id`
+     * foreign key (declared NO ACTION on the assumption that parents are never
+     * hard-deleted). Parents are seeded **before** their children so the row order the
+     * bulk DELETE walks is the constraint-hostile one.
+     */
+    @Test
+    fun deleteAll_removesEveryRowIncludingParentsWithChildrenAndSoftDeletedOnes() = runTest {
+        seed(
+            task(id = "p1", sortOrder = 1024),
+            task(id = "p2", status = "done", sortOrder = 2048),
+            task(id = "p3", status = "archived", sortOrder = 3072),
+            task(id = "c1a", parentId = "p1", sortOrder = 1024),
+            task(id = "c1b", parentId = "p1", sortOrder = 2048, deletedAt = T1),
+            task(id = "c2a", parentId = "p2", sortOrder = 1024),
+        )
+
+        dao.deleteAll()
+
+        assertThat(dao.observeActive(DAY).first()).isEmpty()
+        assertThat(dao.observeDone(DAY).first()).isEmpty()
+        assertThat(dao.observeArchived().first()).isEmpty()
+        assertThat(dao.observeSubtasks().first()).isEmpty()
+        // Physically gone, not soft-deleted: getTask() filters on deleted_at, so probe the
+        // sort_order allocator instead — it counts every row, soft-deleted ones included.
+        assertThat(dao.nextSortOrder(null)).isEqualTo(1024L)
+        assertThat(dao.nextSortOrder("p1")).isEqualTo(1024L)
+    }
 }
