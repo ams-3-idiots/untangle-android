@@ -32,7 +32,17 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 (#158). `proguard-android-optimize.txt` is the AGP-shipped baseline; the
+            // library-specific keeps this app needs (kotlinx.serialization, Retrofit, Room,
+            // Hilt, OkHttp, Compose, Credential Manager) travel inside those artifacts as
+            // consumer rules and are merged automatically — `proguard-rules.pro` only holds
+            // what nothing else supplies. See that file, and inspect the merged result in
+            // build/outputs/mapping/release/configuration.txt.
+            isMinifyEnabled = true
+            // Resource shrinking runs in its default "safe" mode: Firebase reads its
+            // google-services strings via Resources.getIdentifier, so res/raw/keep.xml
+            // pins those explicitly rather than trusting the shrinker's heuristic.
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
