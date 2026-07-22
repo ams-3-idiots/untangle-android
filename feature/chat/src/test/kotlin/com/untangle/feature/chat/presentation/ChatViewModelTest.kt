@@ -176,6 +176,88 @@ class ChatViewModelTest {
         assertThat(state.onboarding).isTrue() // 스냅샷 보존 — commit을 거쳐도 온보딩 run 유지
     }
 
+    // ---- mid-flow re-send (#131 후속 — 이전 대화 소실 방지) -------------------------------------
+
+    /** A dump turn where the AI produced no actionable task (카드 0개 → 입력바 재전송이 열린다). */
+    private fun stubClarifyDump(text: String) {
+        coEvery { repository.dump(any()) } returns ChatOutcome.Success(
+            DumpResult(sessionId = "ai-1", tasks = emptyList(), assistantText = text),
+        )
+    }
+
+    @Test
+    fun `mid-flow re-send freezes the previous exchange into history instead of overwriting it`() {
+        val clarify = "입력 내용이 잘 파악되지 않아요. 조금만 더 구체적으로 적어주세요."
+        stubClarifyDump(clarify)
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump))
+        vm.handleIntent(ChatContract.Intent.Send("짧게"))
+
+        vm.handleIntent(ChatContract.Intent.Send("자세히 다시 적을게요"))
+
+        // ① 직전 유저 턴 + AI 답변이 히스토리에 남는다(예전엔 통째로 사라졌다).
+        assertThat(state.history).contains(ChatMessage.User("짧게"))
+        assertThat(state.history).contains(ChatMessage.Ai("bd_result", clarify))
+        // ② 새 턴이 아래에 이어 붙는다.
+        assertThat(state.userText).isEqualTo("자세히 다시 적을게요")
+        assertThat(state.introShown).isTrue()
+        assertThat(activeSegment(state)).contains(ChatMessage.User("자세히 다시 적을게요"))
+        coVerify(exactly = 2) { repository.dump(any()) }
+    }
+
+    @Test
+    fun `mid-flow re-send does not repeat the mode intro or the chip-entry preamble`() {
+        stubClarifyDump("조금만 더 구체적으로 적어주세요.")
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump)) // 칩 진입 = echo + 모드 전환 라벨
+        vm.handleIntent(ChatContract.Intent.Send("짧게"))
+
+        vm.handleIntent(ChatContract.Intent.Send("자세히 다시 적을게요"))
+
+        val intro = ChatMessage.Ai("bd_intro", BD_INTRO)
+        assertThat(activeSegment(state)).doesNotContain(intro)
+        assertThat(state.messages.count { it == intro }).isEqualTo(1)
+        // 칩 echo / "모드 전환" 라벨도 한 번씩만.
+        assertThat(state.messages.count { it == ChatMessage.User(ChatMode.BrainDump.chipLabel()) })
+            .isEqualTo(1)
+        assertThat(state.messages.count { it == ChatMessage.ModeSwitch(ChatMode.BrainDump.chipLabel()) })
+            .isEqualTo(1)
+    }
+
+    @Test
+    fun `the first send after entering a mode fills the current segment without freezing`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump))
+        val historyBefore = state.history
+
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+
+        assertThat(state.history).isEqualTo(historyBefore) // freeze 없음 — 기존 동작 유지
+        assertThat(state.introShown).isFalse()
+        assertThat(state.userText).isEqualTo("정리할 것")
+        assertThat(activeSegment(state)).contains(ChatMessage.Ai("bd_intro", BD_INTRO))
+        assertThat(activeSegment(state)).contains(ChatMessage.User("정리할 것"))
+    }
+
+    @Test
+    fun `a send after saving starts a new session with the intro shown again`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
+        vm.handleIntent(ChatContract.Intent.Commit)
+
+        vm.handleIntent(ChatContract.Intent.Send("새로 생각난 일"))
+
+        assertThat(state.committed).isFalse()
+        assertThat(state.introShown).isFalse() // 새 세션이라 인트로 재노출이 맞다
+        assertThat(state.userText).isEqualTo("새로 생각난 일")
+        assertThat(activeSegment(state)).contains(ChatMessage.Ai("bd_intro", BD_INTRO))
+    }
+
     // ---- split pick (#131) --------------------------------------------------------------------
 
     @Test
@@ -196,6 +278,23 @@ class ChatViewModelTest {
         assertThat(state.splitTargetId).isEqualTo("saved-0")
         assertThat(state.splitTarget).isEqualTo("빨래")
         assertThat(state.resultCards).isNotEmpty() // decompose 결과 도착
+        // #131 후속: 고른 할 일 제목이 유저 말풍선으로 남아야 "골랐다"는 사실이 대화에 보인다.
+        assertThat(state.history.last()).isEqualTo(ChatMessage.User("빨래"))
+    }
+
+    @Test
+    fun `context entry via itemId mounts the target without echoing its title`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        assertThat(state.mode).isEqualTo(ChatMode.Split)
+        assertThat(state.splitTarget).isEqualTo("이사 준비")
+        assertThat(state.splitTargetId).isEqualTo("task-1")
+        // todo 화면발 진입은 대화 턴이 아니라 진입 파라미터 — echo 없음(기존 동작 불변, #131 후속).
+        assertThat(state.history.filterIsInstance<ChatMessage.User>()).isEmpty()
+        coVerify(exactly = 1) { repository.startDecompose("이사 준비", null) }
     }
 
     @Test

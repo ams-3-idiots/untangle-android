@@ -47,6 +47,39 @@ class ChatMessageTest {
         ).inOrder()
     }
 
+    // ---- greeting copy + render substitution (#129 · #131 후속) --------------------------------
+
+    @Test
+    fun `greetingText personalizes with the stored name and keeps the two-line copy`() {
+        assertThat(greetingText("beom")).isEqualTo("안녕하세요. beom 님!\nAI 어시스턴트 탱글이에요")
+        assertThat(greetingText(null)).isEqualTo("안녕하세요!\nAI 어시스턴트 탱글이에요")
+        // blank = 미설정과 같은 취급, 그리고 시드 상수와 일치한다.
+        assertThat(greetingText("   ")).isEqualTo(greetingText(null))
+        assertThat(greetingText(null)).isEqualTo(GREETING_TEXT)
+    }
+
+    @Test
+    fun `displayText substitutes the personalized greeting for BOTH the regular and onboarding greeting bubbles`() {
+        // #131 후속: 온보딩 인사에도 이름이 나와야 한다 (이전엔 GREETING_ID만 치환됐다).
+        assertThat(GREETING_IDS).containsExactly(GREETING_ID, ONB_GREETING_ID)
+        assertThat(ChatMessage.Ai(GREETING_ID, GREETING_TEXT).displayText("beom"))
+            .isEqualTo(greetingText("beom"))
+        assertThat(ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT).displayText("beom"))
+            .isEqualTo(greetingText("beom"))
+        // 이름이 없으면 시드 카피 그대로.
+        assertThat(ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT).displayText(null))
+            .isEqualTo(ONB_GREETING_TEXT)
+        // 인사가 아닌 버블은 절대 치환하지 않는다.
+        assertThat(ChatMessage.Ai("bd_intro", BD_INTRO).displayText("beom")).isEqualTo(BD_INTRO)
+        assertThat(ChatMessage.Ai("bd_result", "AI 답변").displayText("beom")).isEqualTo("AI 답변")
+    }
+
+    @Test
+    fun `BrainDump prompt copy matches the confirmed script including the line break`() {
+        assertThat(BD_INTRO).isEqualTo("오늘 해야하는 일을 모두 쏟아내주세요! 제가 정리해드릴게요!")
+        assertThat(BD_PICK_PROMPT).isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
+    }
+
     // ---- activeSegment(): None ----------------------------------------------------------------
 
     @Test
@@ -66,6 +99,29 @@ class ChatMessageTest {
             ChatMessage.ModeSwitch("할 일 쏟아내기"),
             ChatMessage.Ai("bd_intro", BD_INTRO),
         ).inOrder()
+    }
+
+    @Test
+    fun `activeSegment omits the mode intro once it is already frozen into history (introShown)`() {
+        // #131 후속: 같은 세션에서 새 턴을 이어 붙이면 직전 세그먼트가 freeze로 히스토리에 실리므로
+        // 인트로가 이미 위에 있다 — 다시 붙이면 인트로가 두 번 보인다.
+        assertThat(
+            activeSegment(
+                ChatContract.State(mode = ChatMode.BrainDump, introShown = true, userText = "다시 적을게요"),
+            ),
+        ).containsExactly(ChatMessage.User("다시 적을게요"))
+
+        assertThat(
+            activeSegment(
+                ChatContract.State(mode = ChatMode.QuickAdd, introShown = true, userText = "치과 예약"),
+            ),
+        ).containsExactly(ChatMessage.User("치과 예약"))
+
+        assertThat(
+            activeSegment(
+                ChatContract.State(mode = ChatMode.WhatNow, introShown = true, userText = "막막해요"),
+            ),
+        ).containsExactly(ChatMessage.User("막막해요"))
     }
 
     @Test
@@ -117,7 +173,7 @@ class ChatMessageTest {
 
     @Test
     fun `activeSegment BrainDump with zero cards shows the server clarify text instead of the pick prompt`() {
-        // AI가 실행할 일을 못 뽑은 턴 — 픽 카피("뽑아 봤어요")면 카드 없는 모순 화면이 되므로
+        // AI가 실행할 일을 못 뽑은 턴 — 픽 카피("…골라볼까요?")면 카드 없는 모순 화면이 되므로
         // 서버의 재입력 안내를 그대로 노출한다(실기기 발견 #131 후속).
         val segment = activeSegment(
             ChatContract.State(
