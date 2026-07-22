@@ -5,6 +5,7 @@ import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.CommittedTask
+import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.presentation.CardDraft
 import com.untangle.feature.chat.presentation.SuggestionCard
 
@@ -15,7 +16,13 @@ import com.untangle.feature.chat.presentation.SuggestionCard
  * test source set lives in the same Gradle module.
  */
 
-/** A confirmation [SuggestionCard] with sensible defaults; override only what a test asserts on. */
+/**
+ * A confirmation [SuggestionCard] with sensible defaults; override only what a test asserts on.
+ *
+ * [id] is opaque here — production ids are turn-scoped (`"bd0#3"`, `cardId()` #131 후속) but every
+ * consumer (`cardDrafts`/`checkedCardIds`/`detailCardId`) treats it as a plain key, so pure-function
+ * tests may pass any stable string. ViewModel tests must read the real id off the state instead.
+ */
 internal fun card(
     id: String,
     title: String = "제목-$id",
@@ -39,6 +46,13 @@ internal fun draft(
     importance: Importance = Importance.MEDIUM,
     minutes: Int? = null,
 ): CardDraft = CardDraft(title = title, memo = memo, importance = importance, minutes = minutes)
+
+/** A [SavedTodo] (#131 — a committed row echoed back with its generated id). */
+internal fun savedTodo(
+    id: String,
+    title: String = "saved-$id",
+    estimatedMinutes: Int? = null,
+): SavedTodo = SavedTodo(id = id, title = title, estimatedMinutes = estimatedMinutes)
 
 /** A [CommittedTask] (담기 domain input). */
 internal fun committed(

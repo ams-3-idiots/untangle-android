@@ -67,7 +67,9 @@ internal fun ChatScreen(
     // 처음으로 reset is a FIXED floating button overlaid at the top-right (see below), so it reserves
     // no header row; when it is shown the transcript reserves matching top padding so its first turn
     // isn't hidden under the button (the list still scrolls freely beneath it, #117 후속).
-    val resetShown = state.mode != ChatMode.None
+    // 온보딩(#131)엔 노출하지 않는다 — 스킵 불가 플로우라 "처음으로" 되돌리는 탈출 어포던스가
+    // 맞지 않고, 디자인 정본 온보딩 프레임에도 없다.
+    val resetShown = state.mode != ChatMode.None && !state.onboarding
     Box(
         modifier = modifier
             .fillMaxWidth()

@@ -28,17 +28,22 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  *   [ChatContract.Intent.Enter] so Split is auto-selected — the ViewModel looks the id up in Room to
  *   resolve the target task's title for the context card (the overlay is not a NavDisplay entry, so
  *   there is no SavedStateHandle carrying it). Committed subtasks are filed under this id.
+ * @param onboarding this open is the forced onboarding chat (#131 — the app's login gate opens the
+ *   sheet with `onboarding = true` until the onboarding run completes). The ViewModel then rebuilds
+ *   the transcript from the persisted onboarding stage instead of resetting to the idle greeting.
  * @param onShowMessage host snackbar callback. 담기 no longer uses it (the Figma 정본 keeps the
  *   conversation open after 저장 — an in-conversation confirmation, not a snackbar-then-dismiss, #100);
  *   it now carries the **report result** notice ([ChatContract.SideEffect.ReportDone], #91) without
  *   dismissing the sheet.
- * @param onDismiss host callback to close the sheet. Chat no longer triggers it from within
+ * @param onDismiss host callback to close the sheet. Chat normally never triggers it from within
  *   (저장 continues the conversation, #100; there is no close button, #117) — the app wires it to the
- *   sheet's swipe/scrim `onDismissRequest`. Kept for the host's sheet-dismiss plumbing.
+ *   sheet's swipe/scrim `onDismissRequest`. The **single explicit exception** (#131): the onboarding
+ *   [홈으로 가기] CTA emits [ChatContract.SideEffect.NavigateHome], which this sheet routes here.
  */
 @Composable
 fun ChatSheet(
     itemId: String?,
+    onboarding: Boolean = false,
     onShowMessage: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -55,18 +60,21 @@ fun ChatSheet(
     LaunchedEffect(Unit) {
         if (!initialized) {
             initialized = true
-            viewModel.handleIntent(ChatContract.Intent.Enter(itemId))
+            viewModel.handleIntent(ChatContract.Intent.Enter(itemId, onboarding))
         }
     }
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                // Snackbar only — the sheet stays open in every case: 담기 is state-driven
-                // (저장=대화 지속, #100) and there is no dismiss from within (#117).
+                // Snackbar cases — the sheet stays open: 담기 is state-driven (저장=대화 지속, #100)
+                // and there is no dismiss from within (#117).
                 //  - ReportDone (#91): the report result; the modal already closed via state.
                 //  - ShowMessage (#120): an AI call failed; the conversation stays open so the user retries.
                 is ChatContract.SideEffect.ReportDone -> onShowMessage(effect.message)
                 is ChatContract.SideEffect.ShowMessage -> onShowMessage(effect.message)
+                // 온보딩 완주 [홈으로 가기] (#131) — the one explicit dismiss exception (#117 계약의
+                // 온보딩 전용 예외): route to the host's close callback.
+                ChatContract.SideEffect.NavigateHome -> onDismiss()
             }
         }
     }

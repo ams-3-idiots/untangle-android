@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -24,8 +27,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,7 +41,6 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.rememberNavigator
 import com.untangle.core.ui.TrackPageJank
@@ -51,6 +53,7 @@ import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -94,11 +97,11 @@ class MainActivity : ComponentActivity() {
                         // is owned by feature:onboarding and injected here as the gate's slot
                         // (feature↛feature — login never imports onboarding; only the app, the
                         // sole module that depends on features, wires the two together).
-                        // justOnboarded is true only right after finishing the name step this
-                        // session (#129) — the app uses it to auto-open the chat overlay exactly
-                        // once.
-                        LoginGate(onboarding = { OnboardingNameRoute() }) { justOnboarded ->
-                            UntangleApp(autoOpenChat = justOnboarded)
+                        // onboardingChatPending is true while the onboarding chat (first 쪼개기)
+                        // is not yet completed — the app renders the un-dismissable onboarding
+                        // chat sheet over home until it is (#131).
+                        LoginGate(onboarding = { OnboardingNameRoute() }) { pending ->
+                            UntangleApp(onboardingChatPending = pending)
                         }
                     }
                 }
@@ -147,24 +150,20 @@ class MainActivity : ComponentActivity() {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun UntangleApp(autoOpenChat: Boolean) {
+private fun UntangleApp(onboardingChatPending: Boolean) {
     val navigator = rememberNavigator()
     val snackbarHostState = remember { SnackbarHostState() }
     // Survives the Chat sheet leaving the composition (see the onShowMessage below).
     val appScope = rememberCoroutineScope()
 
-    // 온보딩 확인 직후 이번 세션 1회만 빈 챗 오버레이를 자동 오픈(#129). login은 ChatRoute를
-    // 모르므로(feature↛feature) 게이트는 justOnboarded 신호만 넘기고, 실제 오픈은 여기서
-    // navigation-conventions의 chatOverlay 가로채기(navigate가 ChatRoute를 오버레이로 라우팅)
-    // 그대로 수행한다. rememberSaveable 가드라 회전·프로세스 데스 재생성에 중복 오픈이 없고,
-    // 이름이 이미 저장된 재실행은 autoOpenChat=false라 아무것도 하지 않는다.
-    var chatAutoOpened by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(autoOpenChat) {
-        if (autoOpenChat && !chatAutoOpened) {
-            chatAutoOpened = true
-            navigator.navigate(ChatRoute())
-        }
+    // 온보딩 챗 강제 시트: 완료 플래그는 쪼개기 저장 시점(=CTA 이전)에 이미 true가 되므로
+    // pending만으로 렌더하면 시트가 조기 폐쇄된다 → 한 번 열리면 [홈으로 가기]까지 잡아두는 래치.
+    // plain remember 의도: 저장 성공~CTA 사이 프로세스 데스 시 재트랩 없이 홈으로(#131).
+    var onboardingSheetHeldOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(onboardingChatPending) {
+        if (onboardingChatPending) onboardingSheetHeldOpen = true
     }
+    val showOnboardingChat = onboardingChatPending || onboardingSheetHeldOpen
 
     // Single app-level snackbar entry point handed to features (NIA shape). Returns true
     // when the optional action was tapped; features currently pass a null action.
@@ -224,31 +223,82 @@ private fun UntangleApp(autoOpenChat: Boolean) {
         }
     }
 
-    navigator.state.chatOverlay?.let { chat ->
+    if (showOnboardingChat) {
+        // 온보딩 챗 강제 시트(#131): navigator/chatOverlay를 거치지 않고 app 레벨에서 무조건
+        // 렌더한다(Navigator/NavigationState 불변식 보존 — 오버레이 상태 모델 무수정). 첫
+        // 쪼개기 완료 전까지 스크림 탭·스와이프 다운·백 프레스를 전부 차단하고, 완료 후
+        // [홈으로 가기] 탭 시 ChatSheet이 내부적으로 onDismiss를 호출할 때만 닫힌다.
+        val onboardingSheetState = rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            // 2차 방어: 제스처를 껐어도 어떤 경로로든 Hidden 전이가 시도되면 거부한다.
+            confirmValueChange = { it != SheetValue.Hidden },
+        )
+        // 3차 방어(스턱 방지): 그럼에도 Hidden으로 안착하면 시트가 화면에서 사라진 채
+        // 온보딩이 미완으로 남아 사용자가 갇힌다 → 다시 띄운다. 등장 전 초기 Hidden은
+        // dropWhile로 건너뛰고, [홈으로 가기]로 닫는 정상 경로는 이 분기 자체가
+        // 컴포지션에서 빠지면서 effect가 취소되므로 영향받지 않는다.
+        LaunchedEffect(onboardingSheetState) {
+            snapshotFlow { onboardingSheetState.currentValue }
+                .dropWhile { it == SheetValue.Hidden }
+                .collect { if (it == SheetValue.Hidden) onboardingSheetState.show() }
+        }
         UntangleBottomSheet(
-            onDismissRequest = navigator::dismissChat,
+            onDismissRequest = {}, // 스크림 탭 무시
             // The sheet renders in its own window, so the main-window root's
             // testTagsAsResourceId flag does not reach it — set it again on the sheet
             // root together with the benchmark tag [TEA-252].
             modifier = Modifier
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_SHEET_TEST_TAG),
+            sheetState = onboardingSheetState,
             // Full-bleed: ChatScreen owns its own header / list / input-strip padding.
             contentPadding = PaddingValues(0.dp),
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false), // 백 프레스 차단
+            // 1차(주) 방어: 드래그 입력 자체를 붙이지 않는다 — confirmValueChange는 최종 상태만
+            // 거부해 제스처는 살아 있었고, 실기기에서 시트가 내려갔다.
+            sheetGesturesEnabled = false,
         ) {
-            // Overlay page attribution: while the sheet is up, jank belongs to Chat.
-            // Pushes "ChatRoute" onto the reporter's page stack; dismissing pops back
-            // to the underlying page without re-entering it.
-            TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
+            // Overlay page attribution: while the sheet is up, jank belongs to the
+            // onboarding chat.
+            TrackPageJank(pageName = "OnboardingChat")
             ChatSheet(
-                itemId = chat.itemId,
+                itemId = null,
+                onboarding = true,
                 // 담기 shows this the instant it dismisses the sheet — so this composable leaves the
                 // composition. Launch on the durable app scope (not the sheet's) as fire-and-forget
                 // so the snackbar isn't cancelled with it. onShowSnackbar is the app-owned suspend
                 // callback defined above.
                 onShowMessage = { msg -> appScope.launch { onShowSnackbar(msg, null) } },
-                onDismiss = navigator::dismissChat,
+                onDismiss = { onboardingSheetHeldOpen = false },
             )
+        }
+    } else {
+        navigator.state.chatOverlay?.let { chat ->
+            UntangleBottomSheet(
+                onDismissRequest = navigator::dismissChat,
+                // The sheet renders in its own window, so the main-window root's
+                // testTagsAsResourceId flag does not reach it — set it again on the sheet
+                // root together with the benchmark tag [TEA-252].
+                modifier = Modifier
+                    .semantics { testTagsAsResourceId = true }
+                    .testTag(CHAT_SHEET_TEST_TAG),
+                // Full-bleed: ChatScreen owns its own header / list / input-strip padding.
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                // Overlay page attribution: while the sheet is up, jank belongs to Chat.
+                // Pushes "ChatRoute" onto the reporter's page stack; dismissing pops back
+                // to the underlying page without re-entering it.
+                TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
+                ChatSheet(
+                    itemId = chat.itemId,
+                    // 담기 shows this the instant it dismisses the sheet — so this composable leaves the
+                    // composition. Launch on the durable app scope (not the sheet's) as fire-and-forget
+                    // so the snackbar isn't cancelled with it. onShowSnackbar is the app-owned suspend
+                    // callback defined above.
+                    onShowMessage = { msg -> appScope.launch { onShowSnackbar(msg, null) } },
+                    onDismiss = navigator::dismissChat,
+                )
+            }
         }
     }
 }
