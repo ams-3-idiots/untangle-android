@@ -6,7 +6,9 @@ import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
@@ -111,7 +113,7 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.ExpandToggled(intent.id))
 
             is TodoContract.Intent.ToggleSubtask ->
-                viewModelScope.launch { toggleTodo(intent.subtask.id, intent.subtask.isDone) }
+                onToggleSubtask(intent.subtask)
 
             TodoContract.Intent.CloseEdit ->
                 dispatch(TodoContract.Event.EditClosed)
@@ -180,37 +182,57 @@ internal class TodoViewModel @Inject constructor(
     }
 
     /**
-     * Card check tapped (#147) — completion is **deferred** so it is observable.
-     *
-     * Completing an active todo would otherwise be invisible: the write lands, the SSOT Flow
-     * re-emits, and the same frame both ticks the check and moves the card to the completed run.
-     * Instead we mark the card [TodoContract.State.completingIds] (it renders as done *in place*),
-     * hold for [COMPLETION_HOLD_MS], and only then commit — the Room emission is what finally moves
-     * it, animated by `animateItem`.
-     *
-     * Two escapes: a second tap inside the window **cancels** the completion (no write ever
-     * happened, so there is nothing to roll back), and un-checking a done todo commits immediately —
-     * making a correction wait would read as lag, not as feedback.
+     * Card check tapped (#147) — completing an active card is [deferred][deferCompletion],
+     * un-checking a done one commits immediately.
      */
     private fun onToggleDone(todo: Todo) {
         if (todo.status != TaskStatus.ACTIVE) {
             viewModelScope.launch { toggleTodo(todo) }
             return
         }
+        deferCompletion(todo.id) { toggleTodo(todo) }
+    }
 
-        completionJobs.remove(todo.id)?.let { pending ->
+    /**
+     * Subtask check tapped — the same deal as [onToggleDone] (#147). A subtask needs it just as
+     * much: home lists **미완료 rows only**, so committing straight away made the row vanish under
+     * the finger, and in the detail sheet it jumped to the 완료 partition just as instantly.
+     */
+    private fun onToggleSubtask(subtask: Subtask) {
+        if (subtask.isDone) {
+            viewModelScope.launch { toggleTodo(subtask.id, currentlyDone = true) }
+            return
+        }
+        deferCompletion(subtask.id) { toggleTodo(subtask.id, currentlyDone = false) }
+    }
+
+    /**
+     * Hold a completion on screen before writing it (#147) — the shared mechanism behind both the
+     * card check and the subtask check.
+     *
+     * Committing straight away is invisible: the write lands, the SSOT Flow re-emits, and the same
+     * frame both ticks the check and moves (or removes) the row. Instead we mark [id] in
+     * [TodoContract.State.completingIds] — the row renders as done *in place* — hold for
+     * [COMPLETION_HOLD_MS], and only then run [commit]. The Room emission is what finally moves the
+     * row, animated by `animateItem`.
+     *
+     * A second tap inside the window **cancels**: nothing was ever written, so there is nothing to
+     * roll back (and a process death inside the window is the same story — the row stays active).
+     */
+    private fun deferCompletion(id: String, commit: suspend () -> Unit) {
+        completionJobs.remove(id)?.let { pending ->
             pending.cancel()
-            dispatch(TodoContract.Event.CompletionCancelled(todo.id))
+            dispatch(TodoContract.Event.CompletionCancelled(id))
             return
         }
 
-        dispatch(TodoContract.Event.CompletionStarted(todo.id))
-        completionJobs[todo.id] = viewModelScope.launch {
+        dispatch(TodoContract.Event.CompletionStarted(id))
+        completionJobs[id] = viewModelScope.launch {
             delay(COMPLETION_HOLD_MS)
-            // The commit itself clears the mark: the next HomeLoaded no longer lists this id under
-            // active, and reduce prunes it (see [TodoContract.Event.CompletionStarted]).
-            toggleTodo(todo)
-            completionJobs -= todo.id
+            // The commit itself clears the mark: the next HomeLoaded no longer reports this id as
+            // pending, and reduce prunes it (see [TodoContract.Event.CompletionStarted]).
+            commit()
+            completionJobs -= id
         }
     }
 
@@ -220,10 +242,10 @@ internal class TodoViewModel @Inject constructor(
                 active = event.home.active,
                 done = event.home.done,
                 isLoading = false,
-                // A pending completion is "settled" the moment its id stops being active — that
-                // emission *is* the commit (#147). Intersecting also drops ids whose todo vanished
-                // (deleted/archived from the sheet) so the set can never leak.
-                completingIds = state.completingIds.intersect(event.home.active.mapTo(HashSet()) { it.id }),
+                // A pending completion is "settled" the moment its row stops being incomplete —
+                // that emission *is* the commit (#147). Intersecting also drops ids whose row
+                // vanished (deleted/archived from the sheet) so the set can never leak.
+                completingIds = state.completingIds.intersect(event.home.incompleteIds()),
             )
 
             is TodoContract.Event.CompletionStarted ->
@@ -251,6 +273,20 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.EditOpened -> state.copy(editTargetId = event.id)
             TodoContract.Event.EditClosed -> state.copy(editTargetId = null)
         }
+
+    /**
+     * Every id in this aggregate that is **still not done** — active parents plus the unchecked
+     * subtasks under any parent. A pending completion (#147) survives exactly as long as its id is
+     * in here; the emission that drops it out *is* the commit that moves the row.
+     */
+    private fun TodoHome.incompleteIds(): Set<String> = buildSet {
+        active.forEach { add(it.id) }
+        // Children of done parents count too: the detail sheet can stay open on a parent that was
+        // just completed, and its subtasks remain checkable there.
+        (active + done).forEach { parent ->
+            parent.subtasks.forEach { if (!it.isDone) add(it.id) }
+        }
+    }
 
     internal companion object {
         /**
