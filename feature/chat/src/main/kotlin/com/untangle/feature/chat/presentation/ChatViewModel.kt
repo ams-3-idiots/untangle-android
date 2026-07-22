@@ -727,8 +727,10 @@ internal class ChatViewModel @Inject constructor(
      * 정본: no dismiss/snackbar [#100]). BrainDump/QuickAdd commit top-level tasks; WhatNow commits its
      * single recommended pick as a top-level task (§8c); Split commits subtasks under
      * [ChatContract.State.splitTargetId] (list order = run order). For card modes the committed values
-     * come from each checked card's detail draft (§0.4 수정) seeded with the AI card's own values;
-     * WhatNow uses the recommendation directly. The write runs in [viewModelScope]; only after it
+     * come from each checked card's detail draft (§0.4 수정) seeded with the AI card's own values,
+     * **plus the card's carry-through server metadata** (due/reminder/sourceExcerpt — no edit surface,
+     * so it is read off the card itself, #157); WhatNow uses the recommendation directly (its wire type
+     * carries no such metadata). The write runs in [viewModelScope]; only after it
      * completes is [ChatContract.Event.Committed] dispatched. An empty check set / missing pick is a
      * defensive no-op.
      */
@@ -743,6 +745,12 @@ internal class ChatViewModel @Inject constructor(
                         memo = null,
                         importance = Importance.MEDIUM,
                         estimatedMinutes = null,
+                        // WhatNow의 `nowTask`(#120)는 제목·이유·첫 걸음만 주는 다른 wire 타입이라
+                        // 실어 올 서버 메타데이터가 없다 (#157 스코프 제외).
+                        dueDate = null,
+                        dueTime = null,
+                        reminderMinutesBefore = null,
+                        sourceExcerpt = null,
                     ),
                 )
             }
@@ -751,11 +759,17 @@ internal class ChatViewModel @Inject constructor(
                 if (checked.isEmpty()) return
                 checked.sortedBy { it.order ?: 0 }.map { card ->
                     val d = s.effectiveDraft(card)
+                    // 두 출처를 합친다 (#157): 사용자가 고친 값은 draft에서, AI가 채운 메타데이터는
+                    // 카드 원본에서 — 후자는 편집 표면이 없으므로 draft에 존재하지 않는다.
                     CommittedTask(
                         title = d.title,
                         memo = d.memo.ifBlank { null },
                         importance = d.importance,
                         estimatedMinutes = d.minutes,
+                        dueDate = card.dueDate,
+                        dueTime = card.dueTime,
+                        reminderMinutesBefore = card.reminderMinutesBefore,
+                        sourceExcerpt = card.sourceExcerpt,
                     )
                 }
             }
@@ -1001,6 +1015,12 @@ internal class ChatViewModel @Inject constructor(
                 importance = draft.importance,
                 estimateMinutes = draft.estimatedMinutes,
                 order = index + 1,
+                // 서버 메타데이터는 편집 대상이 아니라 carry-through다 (#157) — 카드에 실어 두었다가
+                // [onCommit]이 draft 편집값과 합쳐 저장한다.
+                dueDate = draft.dueDate,
+                dueTime = draft.dueTime,
+                reminderMinutesBefore = draft.reminderMinutesBefore,
+                sourceExcerpt = draft.sourceExcerpt,
             )
         }
 

@@ -178,6 +178,74 @@ class ChatRepositoryImplTest {
         assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
     }
 
+    // ---- commit(): 서버가 준 필드 전수 기록 (#157) ------------------------------------------------
+
+    @Test
+    fun `commit writes the AI-provided due, time and reminder columns`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.nextSortOrder(null) } returns 1024L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        repo.commit(
+            items = listOf(
+                committed(
+                    title = "치과 예약하기",
+                    dueDate = "2026-07-25",
+                    dueTime = "14:30",
+                    reminderMinutesBefore = 30,
+                ),
+                committed(title = "빨래"), // 서버가 마감을 안 준 항목은 그대로 null
+            ),
+            parentId = null,
+            rawInput = null,
+        )
+
+        assertThat(captured.map { it.dueDate }).containsExactly("2026-07-25", null).inOrder()
+        assertThat(captured.map { it.dueTime }).containsExactly("14:30", null).inOrder()
+        assertThat(captured.map { it.reminderMinutesBefore }).containsExactly(30, null).inOrder()
+        // 마감 축은 저장만 하고 배정일은 건드리지 않는다 (#141 유지 — 서로 다른 축).
+        assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
+    }
+
+    @Test
+    fun `commit prefers the item's server sourceExcerpt over the raw input`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.nextSortOrder(null) } returns 1024L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        repo.commit(
+            items = listOf(
+                committed(title = "치과 예약하기", sourceExcerpt = "다음 주에 치과 예약해야 하는데"),
+                committed(title = "빨래", sourceExcerpt = "빨래도 밀렸고"),
+            ),
+            parentId = null,
+            rawInput = "다음 주에 치과 예약해야 하는데 빨래도 밀렸고 정신이 없어",
+        )
+
+        // 항목별 발췌가 원문 전체보다 정밀하다 (#157 D2).
+        assertThat(captured.map { it.sourceExcerpt })
+            .containsExactly("다음 주에 치과 예약해야 하는데", "빨래도 밀렸고").inOrder()
+    }
+
+    @Test
+    fun `commit falls back to the raw input when the server sent no sourceExcerpt`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.nextSortOrder(null) } returns 1024L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        repo.commit(
+            items = listOf(
+                committed(title = "치과 예약하기", sourceExcerpt = "치과 예약"),
+                committed(title = "빨래", sourceExcerpt = null),
+            ),
+            parentId = null,
+            rawInput = "원본 입력",
+        )
+
+        // 폴백은 항목 단위다 — 발췌가 온 항목만 그 값을 쓰고, 없는 항목은 기존 동작(rawInput) 그대로다.
+        assertThat(captured.map { it.sourceExcerpt }).containsExactly("치과 예약", "원본 입력").inOrder()
+    }
+
     // ---- addSplitTarget() ---------------------------------------------------------------------
 
     @Test

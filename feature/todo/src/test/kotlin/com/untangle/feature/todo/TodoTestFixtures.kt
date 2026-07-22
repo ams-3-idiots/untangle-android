@@ -80,13 +80,23 @@ internal fun todo(
     subtasks = subtasks,
 )
 
-/** A domain [Subtask] child row. */
+/**
+ * A domain [Subtask] child row. [estimatedMinutes] defaults to `null` (미지정 — 사용자가 직접 추가한
+ * 하위작업의 현행 동작); AI 쪼개기가 채운 값을 다루는 테스트만 명시한다 (#157).
+ */
 internal fun subtask(
     id: String = "sub-1",
     title: String = "Step",
     isDone: Boolean = false,
     parentId: String = "id-1",
-): Subtask = Subtask(id = id, title = title, isDone = isDone, parentId = parentId)
+    estimatedMinutes: Int? = null,
+): Subtask = Subtask(
+    id = id,
+    title = title,
+    isDone = isDone,
+    parentId = parentId,
+    estimatedMinutes = estimatedMinutes,
+)
 
 /** A home-screen [TodoContract.State] snapshot. */
 internal fun todoState(

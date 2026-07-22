@@ -289,6 +289,10 @@ private fun SplitStepsResultCard(
                     val draft = state.effectiveDraft(card)
                     SplitStepRow(
                         title = draft.title,
+                        // 시간은 **카드 원본**에서 읽는다 (#157): Split 단계는 제목만 편집할 수 있어
+                        // (`ChatStepEditSheet`) draft의 minutes는 시드값 그대로이고, 편집 대상이 아닌
+                        // 값을 draft 경유로 읽으면 "어디가 정본인지"가 흐려진다.
+                        minutes = card.estimateMinutes,
                         readOnly = readOnly,
                         onEdit = { onIntent(ChatContract.Intent.OpenCardDetail(card.id)) },
                     )
@@ -307,9 +311,14 @@ private fun SplitStepsResultCard(
     }
 }
 
+/**
+ * One Split step row. 예상 시간은 [BrainDumpRow]와 **같은 형상**으로 제목 뒤에 붙는다 (#157 D4) —
+ * AI가 단계마다 채워 보내고 저장까지 되는 값인데 카드에서만 보이지 않아 흐름이 두 번 끊겨 있었다.
+ */
 @Composable
 private fun SplitStepRow(
     title: String,
+    minutes: Int?,
     readOnly: Boolean,
     onEdit: () -> Unit,
 ) {
@@ -336,6 +345,9 @@ private fun SplitStepRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        minutesText(minutes)?.let {
+            Text(text = it, style = UntangleTheme.typography.body3, color = colors.label.neutral)
+        }
         if (!readOnly) RowEditButton(onEdit)
     }
 }
