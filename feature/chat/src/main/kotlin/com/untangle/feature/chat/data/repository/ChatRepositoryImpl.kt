@@ -27,6 +27,7 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
+import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SingleAddResult
@@ -77,6 +78,25 @@ internal class ChatRepositoryImpl @Inject constructor(
     override fun observeUserName(): Flow<String?> = userPreferences.userName
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
+
+    /**
+     * 오늘 홈의 1회성 스냅샷 (#148). 홈이 보는 것과 **똑같은 두 스트림**(오늘 배정 최상위 미완료 /
+     * 완료)의 현재 값을 [first]로 한 번씩만 떠서 접는다 — 새 쿼리를 만들지 않는 이유가 여기 있다:
+     * 진입 정책이 세는 "오늘 할 일 N개"는 홈 카드 개수와 **정의상 같은 수**여야 하므로 소스를
+     * 나누면 언젠가 어긋난다.
+     *
+     * 미완료는 쪼개기 후보로 그대로 쓰이므로 DAO 정렬 순서(중요도 → `sort_order`)를 보존한 채
+     * [SavedTodo]로 매핑하고, 완료는 개수만 필요해 세기만 한다.
+     */
+    override suspend fun homeSnapshot(): HomeSnapshot {
+        val today = logicalTodayKey()
+        return HomeSnapshot(
+            activeTasks = dao.observeActive(today).first().map {
+                SavedTodo(id = it.id, title = it.title, estimatedMinutes = it.estimatedMinutes)
+            },
+            doneCount = dao.observeDone(today).first().size,
+        )
+    }
 
     override suspend fun addSplitTarget(title: String): String {
         // Write-first Split (§5 · #117): the user typed the task to split (chip entry), so persist
