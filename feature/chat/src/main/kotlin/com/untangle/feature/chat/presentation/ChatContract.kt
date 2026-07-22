@@ -85,8 +85,11 @@ internal interface ChatContract {
      * @param splitPickId the single selected split-pick candidate id (#131); null = none selected
      *   ([Intent.ConfirmSplitPick] disabled).
      * @param cardDrafts per-card detail edits (§0.4 수정) keyed by card id — title + memo + importance
-     *   + estimate; the committed values are [effectiveDraft] (draft ?: AI card values).
+     *   + estimate; the committed values are [effectiveDraft] (draft ?: AI card values). 카드 id는
+     *   **턴 스코프**([cardId], #131 후속)라 직전 턴의 편집값이 새 턴의 같은 인덱스 카드에 붙을 수
+     *   없고, 새 턴을 시작하는 분기에서 맵 자체도 비운다(누적 방지).
      * @param detailCardId the confirmation card whose edit sheet is open (연필 수정); null when none.
+     *   새 턴이 시작되면 그 카드가 사라지므로 함께 null로 정리한다(#131 후속).
      * @param committed the result was saved to Room; the flow now shows the post-save turns and the
      *   card is read-only (no double-save).
      * @param savedCount how many cards were saved (BrainDump/Split subtask count — post-save copy).

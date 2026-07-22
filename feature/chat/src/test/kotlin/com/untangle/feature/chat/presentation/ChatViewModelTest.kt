@@ -146,8 +146,8 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd2"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(2)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         val committedTitles = mutableListOf<List<CommittedTask>>()
@@ -168,8 +168,8 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd1"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd3"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(1)))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(3)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         coVerify(exactly = 1) { repository.markOnboardingTasksSaved(listOf("saved-0", "saved-1")) }
@@ -249,7 +249,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         vm.handleIntent(ChatContract.Intent.Send("새로 생각난 일"))
@@ -265,6 +265,13 @@ class ChatViewModelTest {
     /** The live segment's single feedback marker id (= that turn's result bubble id). */
     private val liveResultId: String
         get() = state.messages.filterIsInstance<ChatMessage.Feedback>().single().id
+
+    /**
+     * The [index]-th visible card's id in the **current** turn. Card ids are turn-scoped
+     * (`"bd0#3"` — [cardId], #131 후속) so tests must read them off the state instead of hardcoding
+     * `"bd0"`; this also keeps every toggle/edit test expressing "the n-th card of this turn".
+     */
+    private fun cardIdAt(index: Int): String = state.visibleCards[index].id
 
     @Test
     fun `regenerate starts a new turn whose result id is not the previous turn's thumbs-up`() {
@@ -346,6 +353,94 @@ class ChatViewModelTest {
         assertThat(state.reportTargetId).isNull()
     }
 
+    // ---- turn-scoped card ids / drafts (#131 후속 — 카드 편집값 누수 차단) ----------------------
+
+    @Test
+    fun `a new Split turn does not inherit the previous turn's card drafts`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        coEvery { repository.continueDecompose(any(), any()) } returns ChatOutcome.Success(
+            DecomposeResult(
+                sessionId = "dec-1",
+                items = listOf(aiTask("1단계"), aiTask("2단계")),
+                options = emptyList(),
+                firstStep = null,
+                assistantText = "다시 쪼갰어요",
+            ),
+        )
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        // 1턴: 첫 단계 카드를 연필로 편집.
+        val firstCardId = cardIdAt(0)
+        vm.handleIntent(
+            ChatContract.Intent.UpdateCardDraft(
+                id = firstCardId,
+                title = "내가 고친 단계",
+                memo = "내 메모",
+                importance = Importance.HIGH,
+                minutes = 45,
+            ),
+        )
+        assertThat(state.effectiveTitle(state.visibleCards[0])).isEqualTo("내가 고친 단계")
+
+        // 2턴: 이어가기(SplitContinued — state.copy 경로라 예전엔 편집값이 그대로 붙었다).
+        vm.handleIntent(ChatContract.Intent.Send("오늘까지요"))
+
+        assertThat(cardIdAt(0)).isNotEqualTo(firstCardId) // 턴 스코프 id
+        assertThat(state.cardDrafts).isEmpty() // 위생 처리: 새 턴에서 비운다
+        assertThat(state.effectiveTitle(state.visibleCards[0])).isEqualTo("1단계") // AI 값 그대로
+    }
+
+    @Test
+    fun `card drafts survive within the same turn and are committed`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+
+        val id0 = cardIdAt(0)
+        vm.handleIntent(
+            ChatContract.Intent.UpdateCardDraft(
+                id = id0,
+                title = "내가 고친 제목",
+                memo = "내 메모",
+                importance = Importance.HIGH,
+                minutes = 45,
+            ),
+        )
+        vm.handleIntent(ChatContract.Intent.ToggleCard(id0))
+        // 같은 턴 안에서는 편집값이 유지된다(카드 체크·확인 사이에 사라지면 안 된다).
+        assertThat(state.cardDrafts.keys).containsExactly(id0)
+
+        vm.handleIntent(ChatContract.Intent.Commit)
+
+        val captured = mutableListOf<List<CommittedTask>>()
+        coVerify(exactly = 1) { repository.commit(capture(captured), null, "정리할 것") }
+        val committedItem = captured.single().single()
+        assertThat(committedItem.title).isEqualTo("내가 고친 제목") // #84 계약 회귀 방지
+        assertThat(committedItem.memo).isEqualTo("내 메모")
+        assertThat(committedItem.importance).isEqualTo(Importance.HIGH)
+        assertThat(committedItem.estimatedMinutes).isEqualTo(45)
+    }
+
+    @Test
+    fun `card ids are unique per turn, stable within it, and change on the next turn`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+
+        val firstTurnIds = state.visibleCards.map { it.id }
+        assertThat(firstTurnIds).isEqualTo(state.visibleCards.map { it.id }) // 같은 State → 같은 id
+        assertThat(firstTurnIds.toSet()).hasSize(firstTurnIds.size) // 한 턴 안에서는 유일
+        assertThat(firstTurnIds.first()).startsWith("bd0#")
+        // 결과 버블과 같은 턴 접미사를 공유한다(같은 turnSeq에서 생성).
+        val turnSuffix = "#" + firstTurnIds.first().substringAfterLast('#')
+        assertThat(liveResultId).endsWith(turnSuffix)
+
+        vm.handleIntent(ChatContract.Intent.Regenerate)
+
+        assertThat(state.visibleCards.map { it.id }).containsNoneIn(firstTurnIds)
+    }
+
     // ---- split pick (#131) --------------------------------------------------------------------
 
     @Test
@@ -353,7 +448,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))
@@ -390,7 +485,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         vm.handleIntent(ChatContract.Intent.ConfirmSplitPick)
@@ -404,7 +499,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
         vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))
         vm.handleIntent(ChatContract.Intent.ConfirmSplitPick)
@@ -427,7 +522,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
         vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))
         vm.handleIntent(ChatContract.Intent.ConfirmSplitPick)
@@ -445,7 +540,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         vm.handleIntent(ChatContract.Intent.DeclineSplit)
@@ -463,7 +558,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         vm.handleIntent(ChatContract.Intent.DeclineSplit)
@@ -481,7 +576,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         vm.handleIntent(ChatContract.Intent.Send("새로 생각난 일"))
@@ -496,7 +591,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         vm.handleIntent(ChatContract.Intent.Send("새로 생각난 일"))
@@ -513,23 +608,23 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
 
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd1"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd2"))
-        assertThat(state.checkedCardIds).containsExactly("bd0", "bd1", "bd2")
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(1)))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(2)))
+        assertThat(state.checkedCardIds).containsExactly(cardIdAt(0), cardIdAt(1), cardIdAt(2))
         assertThat(state.pickLimitHit).isFalse()
         assertThat(state.canStartPick).isTrue()
 
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd3")) // 4번째 — no-op + 캡션
-        assertThat(state.checkedCardIds).containsExactly("bd0", "bd1", "bd2")
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(3))) // 4번째 — no-op + 캡션
+        assertThat(state.checkedCardIds).containsExactly(cardIdAt(0), cardIdAt(1), cardIdAt(2))
         assertThat(state.pickLimitHit).isTrue()
 
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd1")) // 해제 — 캡션 해제
-        assertThat(state.checkedCardIds).containsExactly("bd0", "bd2")
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(1))) // 해제 — 캡션 해제
+        assertThat(state.checkedCardIds).containsExactly(cardIdAt(0), cardIdAt(2))
         assertThat(state.pickLimitHit).isFalse()
 
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd3")) // 재체크 성공
-        assertThat(state.checkedCardIds).containsExactly("bd0", "bd2", "bd3")
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(3))) // 재체크 성공
+        assertThat(state.checkedCardIds).containsExactly(cardIdAt(0), cardIdAt(2), cardIdAt(3))
     }
 
     @Test
@@ -537,8 +632,8 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd0"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard("bd1"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(1)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))

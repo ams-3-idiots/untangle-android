@@ -306,6 +306,11 @@ internal class ChatViewModel @Inject constructor(
                     thinking = true,
                     // 새 decompose 턴 (#131 후속) — 직전 sp_turn의 👍/신고 대상과 분리된다.
                     turnSeq = state.turnSeq + 1,
+                    // 직전 턴의 카드 편집 상태 정리 (#131 후속): 카드 id가 턴 스코프라 stale draft는
+                    // 이미 매칭되지 않지만, 맵에 남겨두면 세션 내내 쌓이기만 한다. 열려 있던 편집 시트도
+                    // 그 카드가 사라지므로 함께 닫는다(Committed 분기와 동일 처리).
+                    cardDrafts = emptyMap(),
+                    detailCardId = null,
                 )
 
             // BD 픽 토글 (#131): 기본 미체크·최대 BD_PICK_LIMIT개. 4번째 체크 시도는 상태를 바꾸지
@@ -446,12 +451,17 @@ internal class ChatViewModel @Inject constructor(
                     resultCards = emptyList(),
                     splitOptions = emptyList(),
                     whatNowRec = null,
-                    // #131: 새 턴은 픽 상태를 이어받지 않는다 — 카드 id가 턴마다 "bd0…"으로 재사용되므로
-                    // 이전 턴의 체크/선택이 새 결과에 유령처럼 남지 않게 전부 클리어.
+                    // #131: 새 턴은 픽 상태를 이어받지 않는다 — 이전 턴의 체크/선택이 새 결과에
+                    // 유령처럼 남지 않게 전부 클리어(#131 후속으로 카드 id가 턴 스코프가 됐지만,
+                    // 상태를 명시적으로 비우는 쪽이 읽는 사람에게 분명하다).
                     checkedCardIds = emptySet(),
                     pickLimitHit = false,
                     splitPickId = null,
                     savedTasks = emptyList(),
+                    // 카드 편집값·열린 편집 시트도 턴과 함께 정리 (#131 후속) — 턴 스코프 id라 stale
+                    // draft가 새 카드에 매칭되진 않지만 맵이 계속 쌓이는 것을 막는다.
+                    cardDrafts = emptyMap(),
+                    detailCardId = null,
                 )
 
             // A card-bearing AI result arrived (BrainDump/QuickAdd/Split). A Split question turn has
@@ -795,7 +805,7 @@ internal class ChatViewModel @Inject constructor(
                 reveal(ChatMode.BrainDump) {
                     ChatContract.Event.AiCardsRevealed(
                         assistantText = r.assistantText.ifBlank { BD_RESULT_FALLBACK },
-                        cards = r.tasks.toCards("bd"),
+                        cards = r.tasks.toCards("bd", currentState.turnSeq),
                         options = emptyList(),
                         sessionId = r.sessionId,
                     )
@@ -812,7 +822,7 @@ internal class ChatViewModel @Inject constructor(
                 reveal(ChatMode.QuickAdd) {
                     ChatContract.Event.AiCardsRevealed(
                         assistantText = r.assistantText.ifBlank { AD_RESULT_FALLBACK },
-                        cards = r.task?.let { listOf(it).toCards("ad") } ?: emptyList(),
+                        cards = r.task?.let { listOf(it).toCards("ad", currentState.turnSeq) } ?: emptyList(),
                         options = emptyList(),
                         sessionId = r.sessionId,
                     )
@@ -848,7 +858,9 @@ internal class ChatViewModel @Inject constructor(
                 val r = outcome.value
                 // items == null → question turn (options only); items != null → decompose turn: the
                 // separate firstStep is prepended to the steps so 담기 files it as the first subtask.
-                val cards = r.items?.let { (listOfNotNull(r.firstStep) + it).toCards("sp") } ?: emptyList()
+                val cards = r.items
+                    ?.let { (listOfNotNull(r.firstStep) + it).toCards("sp", currentState.turnSeq) }
+                    ?: emptyList()
                 reveal(ChatMode.Split) {
                     ChatContract.Event.AiCardsRevealed(
                         assistantText = r.assistantText.ifBlank { SP_RESULT_FALLBACK },
@@ -878,11 +890,18 @@ internal class ChatViewModel @Inject constructor(
         setSideEffect(ChatContract.SideEffect.ShowMessage(status.toUserMessage()))
     }
 
-    /** Map the AI drafts to presentation cards with stable per-turn ids (`"<prefix><index>"`). */
-    private fun List<Task>.toCards(prefix: String): List<SuggestionCard> =
+    /**
+     * Map the AI drafts to presentation cards with **턴 스코프** ids (`"<prefix><index>#<turnSeq>"`,
+     * #131 후속 — [cardId]). [turnSeq] is always read as `currentState.turnSeq` at the call site: every
+     * AI call is launched **after** its turn-starting event (`TurnSubmitted`/`ContextEntered`/
+     * `SplitTargetCreated`/`SplitContinued`/`Regenerated`) already dispatched the `+1`, and nothing
+     * suspends between reading it and the reveal — so it is exactly the turn these cards belong to
+     * (the same value [activeSegment] uses for the result bubble id).
+     */
+    private fun List<Task>.toCards(prefix: String, turnSeq: Int): List<SuggestionCard> =
         mapIndexed { index, draft ->
             SuggestionCard(
-                id = "$prefix$index",
+                id = cardId(prefix, index, turnSeq),
                 title = draft.title,
                 memo = draft.memo,
                 importance = draft.importance,

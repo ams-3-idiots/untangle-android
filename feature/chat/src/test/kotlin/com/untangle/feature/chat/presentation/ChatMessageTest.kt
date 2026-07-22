@@ -96,6 +96,16 @@ class ChatMessageTest {
     }
 
     @Test
+    fun `cardId scopes the per-card key to the turn and reuses the resultId format`() {
+        assertThat(cardId("bd", 0, 3)).isEqualTo("bd0#3")
+        assertThat(cardId("sp", 2, 7)).isEqualTo(resultId("sp2", 7)) // 포맷 단일 출처
+        // 턴이 다르거나 인덱스가 다르면 키가 다르다 — 카드 편집값(cardDrafts)이 섞이지 않는 근거.
+        assertThat(cardId("bd", 0, 3)).isNotEqualTo(cardId("bd", 0, 4))
+        assertThat(cardId("bd", 0, 3)).isNotEqualTo(cardId("bd", 1, 3))
+        assertThat(cardId("bd", 0, 3)).isEqualTo(cardId("bd", 0, 3)) // 결정적
+    }
+
+    @Test
     fun `each mode's result bubble and its Feedback marker share the same turn-scoped id`() {
         for ((state, base) in resultStatesByMode(turnSeq = 5)) {
             val segment = activeSegment(state)

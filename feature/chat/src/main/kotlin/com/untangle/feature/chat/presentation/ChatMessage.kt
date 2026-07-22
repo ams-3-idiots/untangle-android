@@ -111,8 +111,9 @@ internal sealed interface ChatMessage {
  * One AI-suggested task card in the confirmation card [#120]. The AI service fills [title], [memo],
  * [importance] and [estimateMinutes] (mapped from the server `TaskDraft` — date/time attributes are
  * not surfaced yet, #95). For [ChatMode.Split] the [order] carries the 1-based step number (배열 순서 =
- * 실행 순서). The [id] is a stable per-turn key (`"<mode><index>"`) so the [ChatMessage.Feedback] set +
- * per-card drafts key off it. Feature-local, `internal`.
+ * 실행 순서). The [id] is a **턴 스코프** key (`"<mode><index>#<turnSeq>"` — [cardId], #131 후속) so the
+ * per-card state (drafts / checks / open edit sheet) can never bleed from one turn into the next.
+ * Feature-local, `internal`.
  */
 internal data class SuggestionCard(
     val id: String,
@@ -286,6 +287,19 @@ internal const val CV_RESULT_BASE = "cv_result"
  * 공유하도록 [activeSegment]가 지역 변수 하나로 묶어 쓴다(둘이 어긋날 수 없게).
  */
 internal fun resultId(base: String, turnSeq: Int): String = "$base#$turnSeq"
+
+/**
+ * 결과 **카드** id — `"<prefix><index>#<turnSeq>"` (#131 후속). [resultId]를 그대로 재사용해 포맷이
+ * 두 군데로 갈라지지 않게 한다.
+ *
+ * 카드 id는 [ChatContract.State.cardDrafts](연필 편집값)·[ChatContract.State.checkedCardIds](BD 체크)
+ * ·[ChatContract.State.detailCardId](편집 시트)의 키다. 예전엔 `"sp0"`처럼 턴마다 재사용돼
+ * [ChatContract.Event.SplitContinued]처럼 `copy`로 이어지는 경로에서 **직전 턴의 편집값이 새 턴의 같은
+ * 인덱스 카드에 그대로 붙었다**(사용자가 편집한 적 없는 카드에 남의 값). 턴 스코프로 올려 그 매칭을
+ * 원천 차단한다.
+ */
+internal fun cardId(prefix: String, index: Int, turnSeq: Int): String =
+    resultId("$prefix$index", turnSeq)
 
 /** The transcript's leading turn: the greeting bubble + the four mode chips (the idle picker, #9). */
 internal fun greetingHistory(): List<ChatMessage> = listOf(
