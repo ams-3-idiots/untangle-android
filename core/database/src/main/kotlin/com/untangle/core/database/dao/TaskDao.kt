@@ -21,8 +21,8 @@ import kotlinx.coroutines.flow.Flow
  *  - **Integer importance**: `1(높음) < 2(중간) < 3(낮음)` sorts naturally ASC; `NULL`
  *    (미지정) is pushed last via a NULL-check CASE (the old name-based CASE is retired).
  *  - **Timestamp discipline**: every write refreshes `updated_at`; `edited_at` is set
- *    only by user content edits ([updateDetails]) — the AI "locked" marker. Values are
- *    caller-supplied UTC ISO-8601 ms strings (never computed here).
+ *    only by user content edits ([updateDetails]·[updateTitle]) — the AI "locked" marker.
+ *    Values are caller-supplied UTC ISO-8601 ms strings (never computed here).
  *
  * The home screen is fed by three top-level section streams ([observeActive]/
  * [observeDone]/[observeArchived], each **parents only**, i.e. `parent_id IS NULL`).
@@ -132,19 +132,23 @@ interface TaskDao {
     suspend fun nextSortOrder(parentId: String?): Long
 
     /**
-     * Partial update of the user-editable detail fields for the edit sheet
-     * (title / memo / importance / estimatedMinutes). Deliberately does NOT touch
+     * Partial update of the user-editable detail fields for the detail sheet
+     * (title / memo / estimatedMinutes). Deliberately does NOT touch
      * [TaskEntity.status], [TaskEntity.sourceExcerpt], [TaskEntity.parentId] or
      * [TaskEntity.sortOrder], so lifecycle state and the non-destructive AI original
      * survive an edit — avoiding the whole-row-replace footgun of [upsert] fed by a
      * lossy domain→Entity mapping. This is a **user content edit**, so it stamps both
-     * [editedAt] (the "locked" marker) and [updatedAt]; [importance] is the integer
-     * code (1|2|3, null = 미지정), same convention as the rest of this DAO.
+     * [editedAt] (the "locked" marker) and [updatedAt].
+     *
+     * **`importance` is not written (#138):** the detail sheet no longer edits 우선순위
+     * (UI 은퇴 — 컬럼·서버 계약은 그대로 유지), so this partial update leaves the column
+     * alone entirely rather than overwriting whatever the AI/server put there with a
+     * client-side default.
      */
     @Query(
         """
         UPDATE tasks
-        SET title = :title, memo = :memo, importance = :importance,
+        SET title = :title, memo = :memo,
             estimated_minutes = :estimatedMinutes,
             edited_at = :editedAt, updated_at = :updatedAt
         WHERE id = :id
@@ -154,11 +158,21 @@ interface TaskDao {
         id: String,
         title: String,
         memo: String?,
-        importance: Int?,
         estimatedMinutes: Int?,
         editedAt: String,
         updatedAt: String,
     )
+
+    /**
+     * Narrow partial update for inline title editing (하위작업 행 인라인 편집, #138):
+     * writes the title only. `memo` / `importance` / `estimated_minutes` / `status` /
+     * `parent_id` / `sort_order` are untouched — this is deliberately narrower than
+     * [updateDetails] so a row whose other fields the caller doesn't have in hand can
+     * still be renamed safely. It is a **user content edit**, so it stamps both
+     * `edited_at` and `updated_at` (#95 규율).
+     */
+    @Query("UPDATE tasks SET title = :title, edited_at = :editedAt, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateTitle(id: String, title: String, editedAt: String, updatedAt: String)
 
     /**
      * Change a single row's lifecycle status (lowercase 'active'|'done'|'archived').
