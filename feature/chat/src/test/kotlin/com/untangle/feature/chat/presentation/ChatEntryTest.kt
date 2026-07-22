@@ -23,14 +23,14 @@ class ChatEntryTest {
     fun `one or two tasks ask the user to top today up`() {
         val one = homeSnapshot(active = listOf(savedTodo("t1", title = "빨래"))).toChatEntry()
         assertThat(one).isEqualTo(
-            ChatEntry.Refill(titles = listOf("빨래"), remaining = 2, canSplit = true),
+            ChatEntry.Refill(remaining = 2, canSplit = true),
         )
 
         val two = homeSnapshot(
             active = listOf(savedTodo("t1", title = "빨래"), savedTodo("t2", title = "설거지")),
         ).toChatEntry()
         assertThat(two).isEqualTo(
-            ChatEntry.Refill(titles = listOf("빨래", "설거지"), remaining = 1, canSplit = true),
+            ChatEntry.Refill(remaining = 1, canSplit = true),
         )
     }
 
@@ -38,7 +38,7 @@ class ChatEntryTest {
     fun `a refill with everything already done offers no split (nothing to split)`() {
         // 1~2개인데 전부 완료 = 채우기는 맞지만 쪼갤 대상이 없다 → [쏟아내기] 칩만.
         val entry = homeSnapshot(active = emptyList(), doneCount = 2).toChatEntry()
-        assertThat(entry).isEqualTo(ChatEntry.Refill(titles = emptyList(), remaining = 1, canSplit = false))
+        assertThat(entry).isEqualTo(ChatEntry.Refill(remaining = 1, canSplit = false))
     }
 
     @Test
@@ -97,13 +97,13 @@ class ChatEntryTest {
 
     @Test
     fun `entryTurns pairs the refill prompt with the two-chip picker`() {
-        val turns = entryTurns(ChatEntry.Refill(titles = listOf("빨래"), remaining = 2, canSplit = true))
+        val turns = entryTurns(ChatEntry.Refill(remaining = 2, canSplit = true))
         assertThat(turns).containsExactly(
-            ChatMessage.Ai(ENTRY_REFILL_ID, refillPrompt(listOf("빨래"), 2)),
+            ChatMessage.Ai(ENTRY_REFILL_ID, refillPrompt(remaining = 2, allDone = false)),
             ChatMessage.EntryChips(canSplit = true),
         ).inOrder()
 
-        val noSplit = entryTurns(ChatEntry.Refill(titles = emptyList(), remaining = 1, canSplit = false))
+        val noSplit = entryTurns(ChatEntry.Refill(remaining = 1, canSplit = false))
         assertThat(noSplit.last()).isEqualTo(ChatMessage.EntryChips(canSplit = false))
     }
 
@@ -118,21 +118,20 @@ class ChatEntryTest {
     // ---- 카피 ------------------------------------------------------------------------------------
 
     @Test
-    fun `refillPrompt quotes the remaining titles and asks for the open slots`() {
-        assertThat(refillPrompt(listOf("빨래"), 2))
-            .isEqualTo("지금 '빨래'가 남아 있어요.\n오늘 끝낼 일을 2개 더 골라볼까요?")
-        assertThat(refillPrompt(listOf("빨래", "설거지"), 1))
-            .isEqualTo("지금 '빨래', '설거지'가 남아 있어요.\n오늘 끝낼 일을 1개 더 골라볼까요?")
+    fun `refillPrompt asks only for the open slots`() {
+        // 남은 할 일 목록은 홈에서 방금 보고 온 것이라 다시 읊지 않는다 (#148 사용자 피드백).
+        assertThat(refillPrompt(remaining = 2, allDone = false))
+            .isEqualTo("오늘 끝낼 일 2개를 더 골라볼까요?")
+        assertThat(refillPrompt(remaining = 1, allDone = false))
+            .isEqualTo("오늘 끝낼 일 1개를 더 골라볼까요?")
     }
 
     @Test
-    fun `refillPrompt folds a long list and switches copy when nothing is left`() {
-        // 방어적 상한(1~2개 상황이라 실제로는 잘 안 걸린다).
-        assertThat(refillPrompt(listOf("a", "b", "c", "d"), 1)).contains("외 2개")
-        // 남은 일이 없으면(전부 완료) 남은 일을 언급하지 않는다 — 빈 따옴표가 새지 않는다.
-        val allDoneRefill = refillPrompt(emptyList(), 2)
-        assertThat(allDoneRefill).doesNotContain("''")
-        assertThat(allDoneRefill).contains("2개 더 골라볼까요?")
+    fun `refillPrompt notes the all-done case before asking`() {
+        // 정한 일을 다 끝낸 상황(쪼갤 대상이 없어 칩도 하나뿐)에는 그 맥락을 한 줄 덧붙인다.
+        val allDoneRefill = refillPrompt(remaining = 2, allDone = true)
+        assertThat(allDoneRefill).startsWith("지금까지 정한 일은 모두 끝냈어요.")
+        assertThat(allDoneRefill).endsWith("오늘 끝낼 일 2개를 더 골라볼까요?")
     }
 
     @Test

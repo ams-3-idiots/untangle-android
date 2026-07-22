@@ -25,15 +25,16 @@ internal sealed interface ChatEntry {
     data object FreshStart : ChatEntry
 
     /**
-     * 오늘 배정이 **1~2개** — 남은 일을 되짚어주고 [remaining]개를 더 고르도록 권한다.
+     * 오늘 배정이 **1~2개** — [remaining]개를 더 고르도록 권한다.
      *
-     * @param titles 아직 끝내지 않은 할 일 제목(안내 문구용, DAO 정렬 순서).
+     * 남은 할 일 **제목은 담지 않는다**(#148 사용자 피드백): 안내 문구가 목록을 다시 읊지 않고
+     * "몇 개를 더 고를지"만 묻는다 — 목록은 방금 홈에서 보고 온 것이다.
+     *
      * @param remaining 3개를 채우기까지 더 고를 수 있는 수 = 그대로 이 세션의 BD 픽 상한.
      * @param canSplit 미완료가 하나라도 있어 [쪼개기] 칩을 띄울 수 있는가(전부 완료면 쪼갤 대상이
-     *   없으므로 [쏟아내기] 칩만 남긴다).
+     *   없으므로 [쏟아내기] 칩만 남기고, 안내 문구도 그 사실을 한 줄로 짚어준다).
      */
     data class Refill(
-        val titles: List<String>,
         val remaining: Int,
         val canSplit: Boolean,
     ) : ChatEntry
@@ -58,7 +59,6 @@ internal fun HomeSnapshot.toChatEntry(): ChatEntry = when {
     total >= BD_PICK_LIMIT && activeTasks.isEmpty() -> ChatEntry.AllDone
     total >= BD_PICK_LIMIT -> ChatEntry.SplitOnly
     else -> ChatEntry.Refill(
-        titles = activeTasks.map { it.title },
         remaining = BD_PICK_LIMIT - total,
         canSplit = activeTasks.isNotEmpty(),
     )

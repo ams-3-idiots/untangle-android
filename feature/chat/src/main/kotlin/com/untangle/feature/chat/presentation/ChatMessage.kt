@@ -262,21 +262,16 @@ internal const val SPLIT_SKIP_LABEL = "아직 없어"
  * "지금 뭘 하면 되는지"를 문장으로 알려준다. 개행(`\n`)은 카피의 일부다.
  */
 
-/** 안내 문구에 이름을 나열할 최대 개수 — 넘치면 "외 N개"로 접는다(1~2개 상황이라 방어적 상한). */
-private const val ENTRY_TITLE_PREVIEW = 2
-
 /**
- * [ChatEntry.Refill] 안내 (#148) — 남은 할 일을 되짚고 [remaining]개를 더 고르자고 권한다.
- * [titles]가 비면(1~2개가 전부 완료된 상황) 남은 일 대신 완료를 짚어준다.
+ * [ChatEntry.Refill] 안내 (#148) — [remaining]개를 더 고르자고 곧바로 권한다.
+ *
+ * 남은 할 일 **제목을 나열하지 않는다**(사용자 결정): 홈에서 방금 보고 온 목록을 챗이 다시 읊는 것이
+ * 어색하고, 물어야 할 것은 "몇 개를 더 고를지"뿐이다. [allDone]일 때만 한 줄을 덧붙여 "정한 일을 다
+ * 끝낸 상태"라는 맥락을 짚어준다(그 경우 [쪼개기] 칩도 없으므로 왜 선택지가 하나뿐인지가 설명된다).
  */
-internal fun refillPrompt(titles: List<String>, remaining: Int): String {
-    if (titles.isEmpty()) {
-        return "지금까지 정한 일은 모두 끝냈어요.\n오늘 끝낼 일을 ${remaining}개 더 골라볼까요?"
-    }
-    val shown = titles.take(ENTRY_TITLE_PREVIEW).joinToString(", ") { "'$it'" }
-    val rest = titles.size - ENTRY_TITLE_PREVIEW
-    val more = if (rest > 0) " 외 ${rest}개" else ""
-    return "지금 ${shown}${more}가 남아 있어요.\n오늘 끝낼 일을 ${remaining}개 더 골라볼까요?"
+internal fun refillPrompt(remaining: Int, allDone: Boolean): String {
+    val ask = "오늘 끝낼 일 ${remaining}개를 더 골라볼까요?"
+    return if (allDone) "지금까지 정한 일은 모두 끝냈어요.\n$ask" else ask
 }
 
 /** [ChatEntry.SplitOnly] 안내 (#148) — 정원이 찼으니 담기 대신 하나를 골라 쪼개자고 권한다. */
@@ -298,7 +293,7 @@ internal const val ALL_DONE_PROMPT =
 internal fun entryTurns(entry: ChatEntry): List<ChatMessage> = when (entry) {
     ChatEntry.Standard, ChatEntry.FreshStart -> emptyList()
     is ChatEntry.Refill -> listOf(
-        ChatMessage.Ai(ENTRY_REFILL_ID, refillPrompt(entry.titles, entry.remaining)),
+        ChatMessage.Ai(ENTRY_REFILL_ID, refillPrompt(entry.remaining, allDone = !entry.canSplit)),
         ChatMessage.EntryChips(canSplit = entry.canSplit),
     )
     ChatEntry.SplitOnly -> listOf(ChatMessage.Ai(ENTRY_SPLIT_ID, SPLIT_ONLY_PROMPT))

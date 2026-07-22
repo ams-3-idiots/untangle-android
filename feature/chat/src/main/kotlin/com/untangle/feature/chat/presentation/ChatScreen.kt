@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
@@ -79,23 +79,23 @@ internal fun ChatScreen(
     // 메시지 i = LazyColumn 아이템 i다.
     //  (a) 새 턴(타이핑/결과)이 붙을 때.
     LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
-        }
+        listState.animateScrollToEnd(messages.size)
     }
     //  (b) 키보드가 **올라올** 때 — 보이는 영역이 줄어 마지막 턴이 가려지므로 다시 끌어내린다.
     //      내려갈 때는 스크롤하지 않는다: 위쪽 스크롤백을 읽다가 키보드를 닫았을 뿐인데 대화가
     //      맨 아래로 튀는 것은 사용자가 요청한 동작이 아니다(두 트리거를 한 effect에 묶으면
     //      `imeVisible`이 false로 바뀔 때도 함께 발화한다).
     LaunchedEffect(imeVisible) {
-        if (imeVisible && messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
-        }
+        if (imeVisible) listState.animateScrollToEnd(messages.size)
     }
 
     Column(
         modifier = modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            // 시트가 화면을 **전부** 덮지 않도록 가용 높이의 일부만 차지한다 (#148 실기기 피드백).
+            // 화면 절대값이 아니라 **시트가 준 가용 높이의 비율**이라, 키보드가 올라와 영역이 줄면
+            // 여백도 함께 줄어든다(위쪽 스크림이 항상 조금 보인다 = 이 화면이 오버레이라는 신호).
+            .fillMaxHeight(SHEET_HEIGHT_FRACTION)
             .background(UntangleTheme.colors.background.gray)
             // 이 화면의 **유일한** IME 인셋 소유 지점 (#148 — ChatSheet의 스낵바는 별도 적용하지 않는다).
             .imePadding(),
@@ -198,6 +198,28 @@ internal fun ChatScreen(
         )
     }
 }
+
+/**
+ * 시트가 차지하는 세로 비율 (#148). 100%면 오버레이가 화면을 통째로 덮어 "뒤에 홈이 있다"는 신호가
+ * 사라진다 — 실기기에서 그렇게 보였다. 가용 높이 기준이라 키보드가 올라와도 비율은 유지된다.
+ */
+private const val SHEET_HEIGHT_FRACTION = 0.94f
+
+/**
+ * 대화의 **끝**으로 스크롤한다 (#148 실기기 피드백).
+ *
+ * `animateScrollToItem(lastIndex)`는 마지막 **아이템의 위쪽**을 뷰포트 상단에 맞춘다. 마지막 항목이
+ * 짧은 마커(피드백 행·칩)일 때는 그 위에 있던 AI 답변이 화면 밖으로 밀려나 "탱글이 말이 잘려서 다시
+ * 올려야" 했다. 큰 [scrollOffset]을 함께 넘기면 스크롤 위치가 콘텐츠 끝에서 clamp되므로, 아이템
+ * 높이를 모르고도 **항상 마지막 픽셀까지** 내려간다.
+ */
+private suspend fun LazyListState.animateScrollToEnd(messageCount: Int) {
+    if (messageCount == 0) return
+    animateScrollToItem(index = messageCount - 1, scrollOffset = SCROLL_TO_END_OFFSET)
+}
+
+/** 콘텐츠 끝에서 clamp되도록 넉넉히 잡은 스크롤 오프셋(px) — [animateScrollToEnd] 참조. */
+private const val SCROLL_TO_END_OFFSET = 100_000
 
 /**
  * Transcript ↔ 시트 드래그 핸드오프 가드 (#148).

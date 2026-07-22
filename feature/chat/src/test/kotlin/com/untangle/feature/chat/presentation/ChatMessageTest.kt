@@ -614,11 +614,11 @@ class ChatMessageTest {
         // 진입 칩은 히스토리에 남아야 위로 스크롤했을 때 "여기서 이걸 골랐다"가 보인다 — 정적
         // 피커라 현재 상태를 다시 읽어 확장될 위험이 없다.
         val history = greetingHistory() + entryTurns(
-            ChatEntry.Refill(titles = listOf("빨래"), remaining = 2, canSplit = true),
+            ChatEntry.Refill(remaining = 2, canSplit = true),
         )
         val state = ChatContract.State(history = history, mode = ChatMode.None)
         assertThat(state.freeze()).containsAtLeast(
-            ChatMessage.Ai(ENTRY_REFILL_ID, refillPrompt(listOf("빨래"), 2)),
+            ChatMessage.Ai(ENTRY_REFILL_ID, refillPrompt(remaining = 2, allDone = false)),
             ChatMessage.EntryChips(canSplit = true),
         ).inOrder()
     }

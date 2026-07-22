@@ -622,7 +622,7 @@ class ChatViewModelTest {
         assertThat(state.history).doesNotContain(ChatMessage.ModeChips)
         assertThat(state.history.last()).isEqualTo(ChatMessage.EntryChips(canSplit = true))
         assertThat(state.entry).isEqualTo(
-            ChatEntry.Refill(titles = listOf("빨래"), remaining = 2, canSplit = true),
+            ChatEntry.Refill(remaining = 2, canSplit = true),
         )
         // SplitPick 마커는 freeze가 떨궈 history에 남지 않는다.
         assertThat(state.history).doesNotContain(ChatMessage.SplitPick)
@@ -794,7 +794,7 @@ class ChatViewModelTest {
         enterWith(active = listOf(savedTodo("t1", title = "빨래")))
 
         assertThat(state.entry).isEqualTo(
-            ChatEntry.Refill(titles = listOf("빨래"), remaining = 2, canSplit = true),
+            ChatEntry.Refill(remaining = 2, canSplit = true),
         )
         assertThat(state.mode).isEqualTo(ChatMode.None) // 칩 선택 대기
         assertThat(state.pickLimit).isEqualTo(2) // 남은 자리만큼만 고를 수 있다
@@ -810,7 +810,7 @@ class ChatViewModelTest {
         enterWith(active = emptyList(), doneCount = 2)
 
         assertThat(state.entry).isEqualTo(
-            ChatEntry.Refill(titles = emptyList(), remaining = 1, canSplit = false),
+            ChatEntry.Refill(remaining = 1, canSplit = false),
         )
         assertThat(state.history.last()).isEqualTo(ChatMessage.EntryChips(canSplit = false))
     }
