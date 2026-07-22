@@ -14,6 +14,12 @@ internal interface LoginContract {
 
     data class State(
         val isLoading: Boolean = false,
+        /**
+         * Whether the debug dev sign-in entry point exists in this build — set once from the
+         * seam when the ViewModel is created (no event flips it). Always `false` in release, so
+         * the button is never rendered there.
+         */
+        val devLoginAvailable: Boolean = false,
     ) : BaseContract.State
 
     sealed interface Intent : BaseContract.Intent {
@@ -22,6 +28,9 @@ internal interface LoginContract {
 
         /** The Credential Manager flow failed or was cancelled (message = its cause). */
         data class SignInFailed(val message: String?) : Intent
+
+        /** "개발 계정으로 로그인" tapped (debug only — see [State.devLoginAvailable]). */
+        data object DevSignIn : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
