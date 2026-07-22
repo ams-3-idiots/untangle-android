@@ -28,6 +28,21 @@ internal class LoginRepositoryImpl @Inject constructor(
     override suspend fun loginWithGoogle(idToken: String): Result<Unit> =
         runCatching { sessionManager.login(idToken) }.mapErrorToUserMessage()
 
+    override val isDevLoginAvailable: Boolean get() = sessionManager.isDevLoginAvailable
+
+    /**
+     * The dev seam degrades to `false` instead of throwing (transport failures are handled inside
+     * it), so that case gets its own dev-facing message; anything that *does* throw
+     * (e.g. an empty token response) goes through the same [toUserMessage] translation as login.
+     */
+    override suspend fun devLogin(): Result<Unit> =
+        runCatching { sessionManager.devLogin() }.fold(
+            onSuccess = { acquired ->
+                if (acquired) Result.success(Unit) else Result.failure(Throwable(DEV_LOGIN_MESSAGE))
+            },
+            onFailure = { Result.failure(Throwable(it.toUserMessage())) },
+        )
+
     override suspend fun logout() = sessionManager.logout()
 
     /**
@@ -71,6 +86,7 @@ internal class LoginRepositoryImpl @Inject constructor(
 
     private companion object {
         const val GENERIC_MESSAGE = "로그인에 실패했어요. 잠시 후 다시 시도해주세요."
+        const val DEV_LOGIN_MESSAGE = "개발 계정으로 로그인하지 못했어요. TEST_KEY와 서버 상태를 확인해주세요."
         val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
     }
 }

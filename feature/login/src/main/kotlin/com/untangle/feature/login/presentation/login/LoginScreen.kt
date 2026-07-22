@@ -18,6 +18,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleFace
+import com.untangle.core.designsystem.component.UntangleButton
+import com.untangle.core.designsystem.component.UntangleButtonRole
+import com.untangle.core.designsystem.component.UntangleButtonSize
+import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.presentation.component.GoogleSignInButton
@@ -28,11 +32,15 @@ import com.untangle.feature.login.presentation.component.LegalConsentNotice
  * [GoogleSignInButton] CTA near the bottom; the button is disabled and a loading indicator
  * shows while [LoginContract.State.isLoading]. Tokens only — the sole raw-colour exception is the
  * Google-branded CTA itself (see [GoogleSignInButton]).
+ *
+ * Below the CTA, debug builds additionally offer a low-emphasis "개발 계정으로 로그인" text button
+ * ([LoginContract.State.devLoginAvailable] — always `false` in release, so it never renders there).
  */
 @Composable
 internal fun LoginScreen(
     state: LoginContract.State,
     onGoogleSignInClick: () -> Unit,
+    onDevSignInClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -90,6 +98,20 @@ internal fun LoginScreen(
             onClick = onGoogleSignInClick,
             enabled = !state.isLoading,
         )
+
+        // 개발 편의용 진입점(debug 전용) — 실 CTA보다 확실히 낮은 위계로 Text/Assistive·Small.
+        if (state.devLoginAvailable) {
+            Spacer(Modifier.height(UntangleTheme.dimens.space2))
+            UntangleButton(
+                text = "개발 계정으로 로그인",
+                onClick = onDevSignInClick,
+                style = UntangleButtonStyle.Text,
+                role = UntangleButtonRole.Assistive,
+                size = UntangleButtonSize.Small,
+                enabled = !state.isLoading,
+            )
+        }
+
         Spacer(Modifier.height(UntangleTheme.dimens.space4))
         LegalConsentNotice()
         Spacer(Modifier.height(UntangleTheme.dimens.space8))
@@ -103,7 +125,11 @@ private val MASCOT_SIZE = 120.dp
 @Composable
 private fun LoginScreenPreview() {
     UntangleTheme {
-        LoginScreen(state = LoginContract.State(), onGoogleSignInClick = {})
+        LoginScreen(
+            state = LoginContract.State(),
+            onGoogleSignInClick = {},
+            onDevSignInClick = {},
+        )
     }
 }
 
@@ -111,6 +137,23 @@ private fun LoginScreenPreview() {
 @Composable
 private fun LoginScreenLoadingPreview() {
     UntangleTheme {
-        LoginScreen(state = LoginContract.State(isLoading = true), onGoogleSignInClick = {})
+        LoginScreen(
+            state = LoginContract.State(isLoading = true),
+            onGoogleSignInClick = {},
+            onDevSignInClick = {},
+        )
+    }
+}
+
+/** Debug 빌드에서만 나타나는 개발 계정 진입점 포함 상태. */
+@Preview(showBackground = true)
+@Composable
+private fun LoginScreenDevLoginPreview() {
+    UntangleTheme {
+        LoginScreen(
+            state = LoginContract.State(devLoginAvailable = true),
+            onGoogleSignInClick = {},
+            onDevSignInClick = {},
+        )
     }
 }

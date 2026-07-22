@@ -39,6 +39,7 @@ internal class SessionManager @Inject constructor(
     private val userPrefs: UserPreferencesDataSource,
     private val remote: LoginRemoteDataSource,
     private val autoLogin: StartupAutoLogin,
+    private val devLoginSeam: DevLogin,
 ) : TokenRefresher {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -86,6 +87,23 @@ internal class SessionManager @Inject constructor(
             ),
         )
         persist(dto)
+    }
+
+    /**
+     * Whether this build offers the manual dev sign-in entry point ([DevLogin] — debug convenience).
+     * Always `false` in release, where the login screen therefore renders no dev button.
+     */
+    val isDevLoginAvailable: Boolean get() = devLoginSeam.isAvailable
+
+    /**
+     * Manual dev sign-in (debug only): asks the [DevLogin] seam for a session and persists it here,
+     * keeping this class the single point of token mutation. `false` = unavailable or the attempt
+     * degraded (the seam never throws; [persist] still can, on an empty token response).
+     */
+    suspend fun devLogin(): Boolean {
+        val dto = devLoginSeam.attempt() ?: return false
+        persist(dto)
+        return true
     }
 
     /** Best-effort remote revoke, then always clear local (→ gate returns to login). */

@@ -20,6 +20,18 @@ internal interface LoginRepository {
      */
     suspend fun loginWithGoogle(idToken: String): Result<Unit>
 
+    /**
+     * Whether this build offers the manual **dev sign-in** shortcut (debug convenience only).
+     * Always `false` in release — the login screen renders its dev entry point only when true.
+     */
+    val isDevLoginAvailable: Boolean
+
+    /**
+     * Debug-only dev sign-in: obtains a real session without the Google flow and persists it.
+     * Same contract as [loginWithGoogle] — [Result.failure] carries a **user-facing Korean message**.
+     */
+    suspend fun devLogin(): Result<Unit>
+
     /** Best-effort remote revocation, then always clears the local session (→ back to login). */
     suspend fun logout()
 }
