@@ -10,13 +10,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
@@ -80,6 +84,9 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * @param onLeadingClick action for the leading option button; when null the button is
  * not shown at all.
  * @param enabled when false, the field and buttons are inert.
+ * @param autoFocus when true, the bar focuses its field once on first composition so the
+ * keyboard comes up by itself (#138 — 시트가 열리자마자 바로 타이핑해야 하는 호출부, 예:
+ * 할 일 추가 바텀시트). Default false, so long-lived bars (chat) are untouched.
  */
 @Composable
 fun UntangleInputBar(
@@ -91,11 +98,22 @@ fun UntangleInputBar(
     leadingIcon: ImageVector? = null,
     onLeadingClick: (() -> Unit)? = null,
     enabled: Boolean = true,
+    autoFocus: Boolean = false,
 ) {
     require((value == null) == (onValueChange == null)) {
         "UntangleInputBar controlled mode requires both value and onValueChange (or neither)."
     }
     val controlled = value != null
+
+    val focusRequester = remember { FocusRequester() }
+    if (autoFocus) {
+        LaunchedEffect(Unit) {
+            // ModalBottomSheet 진입 애니메이션과의 경합 회피(한 프레임 양보) — 첫 프레임에
+            // 바로 requestFocus 하면 시트가 아직 자리를 잡는 중이라 포커스가 유실될 수 있다.
+            withFrameNanos {}
+            focusRequester.requestFocus()
+        }
+    }
 
     // Always declared (composition rules forbid conditional remember); read/written only
     // in uncontrolled mode. In controlled mode the caller's [value] is the source of truth.
@@ -158,6 +176,7 @@ fun UntangleInputBar(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { submit() }),
                 enabled = enabled,
+                focusRequester = focusRequester,
             )
 
             // Inset send mirrors the TF/Aichat states: muted (label.disable) when blank like
