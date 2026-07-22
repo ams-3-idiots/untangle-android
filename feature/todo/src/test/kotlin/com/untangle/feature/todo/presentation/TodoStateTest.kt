@@ -8,43 +8,79 @@ import org.junit.Test
 
 /**
  * Pure derived getters on [TodoContract.State] (no ViewModel, no mocks — just a State instance):
- * the importance section buckets [now]/[next]/[later], the [isEmpty] flag, and [editTarget]
- * resolution across the active/done sections. `reduce` (the ViewModel's `protected` state machine)
- * is intentionally out of scope — these getters cover the derivations without a Hilt/ViewModel host.
+ * the flat [items] list (#133), its [completedCount]/[totalCount] roll-ups, the [isEmpty] flag, and
+ * [editTarget] resolution across the active/done sections. `reduce` (the ViewModel's `protected`
+ * state machine) is intentionally out of scope — these getters cover the derivations without a
+ * Hilt/ViewModel host.
  */
 class TodoStateTest {
 
-    // ---- now / next / later importance buckets ----
+    // ---- items (flat home list, #133) ----
 
     @Test
-    fun sections_bucketActiveByImportance() {
+    fun items_appendsDoneAfterActive() {
+        val active1 = todo(id = "a1")
+        val active2 = todo(id = "a2")
+        val done1 = todo(id = "d1")
+        val state = todoState(active = listOf(active1, active2), done = listOf(done1))
+
+        assertThat(state.items).containsExactly(active1, active2, done1).inOrder()
+    }
+
+    @Test
+    fun items_preserveDaoImportanceOrderOfActive() {
+        // The DAO hands active tasks back importance high→low; the flat list must not re-sort them.
         val high = todo(id = "h", importance = Importance.HIGH)
         val medium = todo(id = "m", importance = Importance.MEDIUM)
         val low = todo(id = "l", importance = Importance.LOW)
-        val state = todoState(active = listOf(high, medium, low))
+        val state = todoState(active = listOf(high, medium, low), done = listOf(todo(id = "d")))
 
-        assertThat(state.now).containsExactly(high)
-        assertThat(state.next).containsExactly(medium)
-        assertThat(state.later).containsExactly(low)
+        assertThat(state.items.take(3)).containsExactly(high, medium, low).inOrder()
     }
 
     @Test
-    fun sections_preserveActiveOrderWithinBucket() {
-        val first = todo(id = "h1", importance = Importance.HIGH)
-        val second = todo(id = "h2", importance = Importance.HIGH)
-        val state = todoState(active = listOf(first, second))
-
-        assertThat(state.now).containsExactly(first, second).inOrder()
-        assertThat(state.next).isEmpty()
-        assertThat(state.later).isEmpty()
+    fun items_emptyWhenNothingLoaded() {
+        assertThat(todoState().items).isEmpty()
     }
 
     @Test
-    fun sections_emptyActive_allBucketsEmpty() {
-        val state = todoState(active = emptyList())
-        assertThat(state.now).isEmpty()
-        assertThat(state.next).isEmpty()
-        assertThat(state.later).isEmpty()
+    fun items_onlyDone_isJustDone() {
+        val done1 = todo(id = "d1")
+        assertThat(todoState(done = listOf(done1)).items).containsExactly(done1)
+    }
+
+    // ---- completedCount / totalCount (header 진행률 칸) ----
+
+    @Test
+    fun counts_completedIsDoneSize_totalIsBothSections() {
+        val state = todoState(
+            active = listOf(todo(id = "a1"), todo(id = "a2"), todo(id = "a3")),
+            done = listOf(todo(id = "d1"), todo(id = "d2")),
+        )
+
+        assertThat(state.completedCount).isEqualTo(2)
+        assertThat(state.totalCount).isEqualTo(5)
+    }
+
+    @Test
+    fun counts_zeroWhenEmpty() {
+        val state = todoState()
+        assertThat(state.completedCount).isEqualTo(0)
+        assertThat(state.totalCount).isEqualTo(0)
+    }
+
+    @Test
+    fun counts_allDone_completedEqualsTotal() {
+        val state = todoState(done = listOf(todo(id = "d1"), todo(id = "d2")))
+        assertThat(state.completedCount).isEqualTo(2)
+        assertThat(state.totalCount).isEqualTo(2)
+    }
+
+    @Test
+    fun counts_noneDone_completedIsZero() {
+        val state = todoState(active = listOf(todo(id = "a1"), todo(id = "a2")))
+        assertThat(state.completedCount).isEqualTo(0)
+        assertThat(state.totalCount).isEqualTo(2)
     }
 
     // ---- isEmpty ----
