@@ -45,6 +45,10 @@ private val MenuIconSize = 20.dp
  * no buttons, but dropping them would remove the only entry points to 추가/보관함/설정): a lavender
  * [+] (manual-add sheet) and a low-contrast [≡] hamburger whose dropdown offers {보관함, 설정}.
  *
+ * [+]는 **오늘 몫이 다 차면 사라진다** (#148 — [TodoContract.State.isAtDailyCap]): 오늘 배정된 할 일이
+ * 상한([com.untangle.feature.todo.presentation.MAX_TODAY_TODOS])에 닿으면 수동 추가 진입점 자체를
+ * 감춘다.
+ *
  * The summary line the mock also shows ("N개 완료 · M개 남음") is intentionally NOT implemented
  * (사용자 결정 D5) — the header ends at the progress segments.
  */
@@ -101,13 +105,18 @@ internal fun HomeHeader(
         }
 
         // [+] — lavender rounded-square (Figma Btn 174:5371): background.lightViolet + primary glyph.
-        HeaderActionButton(
-            icon = UntangleIcons.Plus,
-            contentDescription = "할 일 추가",
-            background = colors.background.lightViolet,
-            contentColor = colors.primary.normal,
-            onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
-        )
+        //
+        // 오늘 배정분이 상한(3개)에 차면 **버튼 자체를 감춘다** (#148, 사용자 결정 — 비활성 버튼도
+        // 안내 스낵바도 아니다). 햄버거 [≡]는 그대로 남으므로 보관함·설정 진입은 잃지 않는다.
+        if (!state.isAtDailyCap) {
+            HeaderActionButton(
+                icon = UntangleIcons.Plus,
+                contentDescription = "할 일 추가",
+                background = colors.background.lightViolet,
+                contentColor = colors.primary.normal,
+                onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
+            )
+        }
 
         // [≡] — borderless white rounded-square (Figma Btn 174:5372): background.basic + a
         // low-contrast assistive glyph, anchoring the {보관함, 설정} dropdown.

@@ -21,7 +21,7 @@ import com.untangle.feature.todo.presentation.revisit.RevisitViewModel
  *
  * **NavKey도 백스택 목적지도 아니다.** feature:login의 `LoginGate`와 같은 슬롯 게이트 형상으로,
  * 앱 콘텐츠 전체를 감싸고 조건이 맞을 때만 그 위를 전체화면으로 덮는다:
- * `RevisitHost(enabled, onNavigate) { UntangleApp(...) }`.
+ * `RevisitHost(enabled, onNavigate) { covering -> UntangleApp(...) }`.
  *
  * ### 컴포지션 구조가 계약이다
  * [content]는 **항상 같은 한 자리에서** 컴포즈되고, 회고는 그 위에 덮인다. `when`의 서로 다른
@@ -39,13 +39,16 @@ import com.untangle.feature.todo.presentation.revisit.RevisitViewModel
  *   `false`여야 하며, 그때는 판정 자체가 돌지 않는다(회고가 조용히 소비되는 것을 막는다).
  * @param onNavigate CTA가 방출한 중립 [NavKey]를 앱 라우터로 올려보내는 콜백(피처는 백스택을
  *   소유하지 않는다).
- * @param content 앱 콘텐츠 슬롯 — app이 주입한다(feature ↛ feature 유지).
+ * @param content 앱 콘텐츠 슬롯 — app이 주입한다(feature ↛ feature 유지). 인자는 **회고가 지금 앱
+ *   콘텐츠를 덮고 있는지**(판정 중 포함)로, 그 아래 화면이 스스로 뜨는 표면(예: 오늘 0개일 때의
+ *   챗 자동 오픈 #148)을 잠시 눌러 두는 데 쓴다 — 회고 CTA도 챗을 열기 때문에 겹치면 서로의
+ *   진입을 덮어쓴다. 인자만 늘렸을 뿐 **호출 자리는 여전히 한 곳**이다(위 "컴포지션 구조가 계약").
  */
 @Composable
 fun RevisitHost(
     enabled: Boolean,
     onNavigate: (NavKey) -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable (revisitCovering: Boolean) -> Unit,
 ) {
     val viewModel: RevisitViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -63,10 +66,15 @@ fun RevisitHost(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        content()
+    // 회고가 지금 앱 콘텐츠를 덮고 있는가 — 판정 중(Deciding)도 "덮은" 상태다. 아래 오버레이
+    // 렌더 조건과 **같은 식**을 쓴다(두 곳이 갈라지면 덮여 있는데 안 덮였다고 알리는 상태가
+    // 생긴다). CTA로 닫으면 `Event.Closed`가 phase를 Skip으로 내려 곧바로 false가 된다.
+    val covering = enabled && state.phase != RevisitContract.State.Phase.Skip
 
-        if (enabled && state.phase != RevisitContract.State.Phase.Skip) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        content(covering)
+
+        if (covering) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = UntangleTheme.colors.background.gray,
