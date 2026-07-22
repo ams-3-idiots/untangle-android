@@ -53,7 +53,7 @@ class StartupBenchmarks {
 
     companion object {
         /** Target application id (`:app` defaultConfig.applicationId). */
-        private const val PACKAGE_NAME = "com.untangle.app"
+        private const val PACKAGE_NAME = "untangle.ai.kr"
 
         /** 10 cold starts per compilation mode — enough for a stable median. */
         private const val ITERATIONS = 10
