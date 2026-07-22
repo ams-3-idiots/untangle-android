@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -239,7 +240,6 @@ internal fun EditTodoSheet(
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val dimens = UntangleTheme.dimens
-    val focusManager = LocalFocusManager.current
 
     var titleDraft by rememberSaveable(target.id) { mutableStateOf(target.title) }
     var memoDraft by rememberSaveable(target.id) { mutableStateOf(target.memo.orEmpty()) }
@@ -283,7 +283,6 @@ internal fun EditTodoSheet(
             EditHeaderMenu(
                 onIntent = onIntent,
                 onDeleteRequest = { confirmDelete = true },
-                onBeforeOpen = { focusManager.clearFocus() },
             )
         },
     ) {
@@ -337,17 +336,19 @@ internal fun EditTodoSheet(
  * Reaching the archive *page* stays on the home ≡ menu. 삭제 is routed through [onDeleteRequest] so
  * the caller can confirm first.
  *
- * @param onBeforeOpen invoked right before the menu opens — the sheet drops the keyboard so the
- *   dropdown isn't shoved around by the IME (#138 §E).
+ * 메뉴를 열기 직전 키보드를 내린다(#138 §E — 드롭다운이 IME에 밀리지 않게). 포커스 핸들은 이 컴포저블
+ * **안에서** 읽는다: 이 슬롯은 시트 window의 컴포지션에서 렌더되므로, 바깥에서 읽어 넘긴 핸들은 메인
+ * window를 가리켜 아무 것도 하지 않는다(#145 실측).
  */
 @Composable
 private fun EditHeaderMenu(
     onIntent: (TodoContract.Intent) -> Unit,
     onDeleteRequest: () -> Unit,
-    onBeforeOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val typography = UntangleTheme.typography
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     Box {
         var menuOpen by remember { mutableStateOf(false) }
         // A standalone utility overflow button in the detail-sheet header trailing slot → the
@@ -355,7 +356,8 @@ private fun EditHeaderMenu(
         UntangleIconButton(
             icon = UntangleIcons.MeatballHorizontal,
             onClick = {
-                onBeforeOpen()
+                keyboardController?.hide()
+                focusManager.clearFocus(force = true)
                 menuOpen = true
             },
             contentDescription = "더 보기",

@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleCheckbox
@@ -96,9 +97,19 @@ fun UntangleDetailSheet(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
-    val focusManager = LocalFocusManager.current
-
     UntangleBottomSheet(onDismissRequest = onDismissRequest, modifier = modifier) {
+        // ⚠️ 포커스·키보드 핸들은 **반드시 시트 콘텐츠 안에서** 읽는다. `ModalBottomSheet`은 자체
+        // window(별도 `AndroidComposeView`)에 그려지므로, 바깥 컴포지션에서 읽은 `LocalFocusManager`·
+        // `LocalSoftwareKeyboardController`는 메인 window를 가리켜 IME를 내리지 못한다
+        // (#145 실측: `hideSoftInputFromWindow` = false·`isActive` = false, 서브되는 뷰가 다른 뷰였다).
+        val focusManager = LocalFocusManager.current
+        val keyboardController = LocalSoftwareKeyboardController.current
+        // 순서 주의: `hide()`는 현재 입력 세션에 위임하므로 포커스를 먼저 풀면 no-op이 된다.
+        val dismissKeyboard: () -> Unit = {
+            keyboardController?.hide()
+            focusManager.clearFocus(force = true)
+        }
+
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
@@ -109,7 +120,7 @@ fun UntangleDetailSheet(
             // 아니라 **안쪽 래퍼**에 다는 이유: 스크롤 드래그와 탭 감지가 같은 노드에서 경합하지 않게.
             Column(
                 modifier = Modifier.pointerInput(Unit) {
-                    detectTapGestures { focusManager.clearFocus() }
+                    detectTapGestures { dismissKeyboard() }
                 },
             ) {
                 // 1. Header: [옵션 체크] + inline title(title1, weight 1f) + [headerMenu] (정본 196:18938 — X 없음).
@@ -124,12 +135,15 @@ fun UntangleDetailSheet(
                     }
                     BasicTextField(
                         value = title,
-                        onValueChange = onTitleChange,
+                        // 제목엔 줄바꿈을 담지 않는다(#145). 소프트 키보드는 아래 `Done`으로 이미
+                        // 개행 대신 ✓를 내보내지만, 물리 키보드 Enter·여러 줄 붙여넣기는 그 경로를
+                        // 지나지 않아 여기서 공백으로 접는다(저장 시 UseCase가 trim).
+                        onValueChange = { onTitleChange(it.replace("\n", " ")) },
                         textStyle = typography.title1.copy(color = colors.label.strong),
                         cursorBrush = SolidColor(colors.primary.normal),
                         // Enter = ✓(완료), 줄바꿈 아님(#145). singleLine은 건드리지 않아 긴 제목은 계속 wrap.
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                        keyboardActions = KeyboardActions(onDone = { dismissKeyboard() }),
                         modifier = Modifier.weight(1f),
                         decorationBox = { inner ->
                             if (title.isEmpty()) {
