@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.presentation.component
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +20,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,14 +31,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -61,6 +63,7 @@ import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.presentation.TodoContract
+import kotlinx.coroutines.flow.first
 
 /** 하위 작업 행의 사각 체크(Btn/Checkbox_b) 지름 — 상세 시트 전용(홈 카드의 원형 18과 구분). */
 private val SubtaskCheckSize = 22.dp
@@ -83,9 +86,18 @@ private val RowMenuButtonSize = 28.dp
  * - **우선순위 칩 제거** — the home list stopped bucketing by importance (#133 flat IA), so the app
  *   no longer has a user-facing priority. New todos are stored at the repository's fixed default;
  *   the `importance` column itself stays (mobile-agreed schema, the AI still writes it).
- * - **자동 키보드** — the sheet opens with the field focused (`autoFocus = true`; quick capture
- *   shouldn't need a second tap) and the content column carries `imePadding()` so the chips / 메모
- *   field ride above the IME instead of hiding behind it.
+ * - **자동 키보드** — quick capture shouldn't need a second tap, so the sheet focuses its title
+ *   field itself, and the content column carries `imePadding()` so the chips / 메모 field ride
+ *   above the IME instead of hiding behind it.
+ *
+ * #145 changes (실기기 키보드 피드백):
+ * - **키보드는 시트가 안착한 뒤에** — the focus request used to fire on the first frame (the shared
+ *   bar's old `autoFocus`), so the IME animated *into* the sheet's enter animation and the sheet
+ *   read as 시트 → 키보드 → 시트. The sheet now owns its [SheetState] and waits for
+ *   `currentValue == Expanded` before focusing, making the order always [시트 상승] → [키보드 상승].
+ * - **메모는 칩 행 위** (상세 시트와 같은 제목 → 메모 → 칩 순서) and tapping the [MemoToggleChip]
+ *   moves the caret into the memo field — previously it only revealed the field, leaving the caret
+ *   in the title so a second tap was needed.
  *
  * Send / IME inserts immediately (§2, zero latency, [onSubmit]) and closes the sheet.
  */
@@ -100,13 +112,36 @@ internal fun AddTodoSheet(
     var titleDraft by rememberSaveable { mutableStateOf("") }
     var memoDraft by rememberSaveable { mutableStateOf("") }
     var minutesDraft by rememberSaveable { mutableStateOf<Int?>(null) }
-    // #99/#100: memo is hidden by default (quick-add stays quick) and revealed by the [MemoToggleChip]
-    // in the chip row — the field then appears **below** the chip row (사용자 요청 "메모 누르면 하단에서
-    // 작성"). Sheet-local visibility; the draft itself stays the consumer's, so toggling the field off
-    // KEEPS any typed text (least surprising — it still submits, and re-opening restores it).
+    // #99/#100: memo is hidden by default (quick-add stays quick) and revealed by the
+    // [MemoToggleChip] — since #145 the field appears **above** the chip row, matching the detail
+    // sheet's 제목 → 메모 → 칩 order. Sheet-local visibility; the draft itself stays the consumer's,
+    // so toggling the field off KEEPS any typed text (least surprising — it still submits).
     var memoVisible by rememberSaveable { mutableStateOf(false) }
 
-    UntangleBottomSheet(onDismissRequest = onDismiss) {
+    // #145: the sheet owns its state so it can tell when the enter animation has settled, and owns
+    // both focus requesters so the caret can move between the two fields without a keyboard round trip.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val titleFocus = remember { FocusRequester() }
+    val memoFocus = remember { FocusRequester() }
+    // One-shot request set by the chip tap only. A LaunchedEffect keyed on memoVisible would also
+    // fire when rememberSaveable restores `true` after process death and fight the title focus below.
+    var pendingMemoFocus by remember { mutableStateOf(false) }
+
+    LaunchedEffect(sheetState) {
+        // Focus **after** the sheet lands (Hidden → Expanded; skipPartiallyExpanded leaves no third
+        // value). Requesting on the first frame made the IME animate into the sheet's own animation.
+        snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
+        titleFocus.requestFocus()
+    }
+    LaunchedEffect(pendingMemoFocus) {
+        if (pendingMemoFocus) {
+            // Runs after the memo field is composed (the chip flipped memoVisible this frame).
+            memoFocus.requestFocus()
+            pendingMemoFocus = false
+        }
+    }
+
+    UntangleBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(modifier = Modifier.imePadding()) {
             Text(
                 text = "다음은 뭘 해야 할까요?",
@@ -127,8 +162,25 @@ internal fun AddTodoSheet(
                     memoDraft = ""
                 },
                 placeholder = "할 일을 빠르게 적어보세요",
-                autoFocus = true,
+                focusRequester = titleFocus,
             )
+
+            // 메모 필드 — [MemoToggleChip] 탭 시 **칩 행 위**에 노출(Figma TF/Memo 결·gray md box).
+            // raw text passes through (the use case normalises trim·blank→null). Enter = 줄바꿈(#145).
+            if (memoVisible) {
+                Spacer(Modifier.height(dimens.space2))
+                UntangleTextField(
+                    value = memoDraft,
+                    onValueChange = { memoDraft = it },
+                    placeholder = "메모 (선택)",
+                    textStyle = UntangleTheme.typography.body2.copy(color = colors.label.normal),
+                    shape = UntangleTheme.shapes.md,
+                    backgroundColor = colors.background.gray,
+                    singleLine = false,
+                    focusRequester = memoFocus,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Spacer(Modifier.height(dimens.space3))
 
             FlowRow(
@@ -142,26 +194,15 @@ internal fun AddTodoSheet(
                     onSelect = { minutesDraft = it },
                 )
                 // 메모 toggle (#99/#100): Active look once the field is shown OR a memo was already
-                // typed (so a hidden-but-non-blank memo still reads as attached).
+                // typed (so a hidden-but-non-blank memo still reads as attached). #145: opening moves
+                // the caret into the memo; closing hands it back to the title so the keyboard stays up
+                // (letting focus die with the removed field would collapse the IME and re-grow the sheet).
                 MemoToggleChip(
                     hasMemo = memoVisible || memoDraft.isNotBlank(),
-                    onClick = { memoVisible = !memoVisible },
-                )
-            }
-
-            // 메모 필드 — [MemoToggleChip] 탭 시 하단에서 노출(Figma TF/Memo 결·gray md box). raw text
-            // passes through (the use case normalises trim·blank→null).
-            if (memoVisible) {
-                Spacer(Modifier.height(dimens.space2))
-                UntangleTextField(
-                    value = memoDraft,
-                    onValueChange = { memoDraft = it },
-                    placeholder = "메모 (선택)",
-                    textStyle = UntangleTheme.typography.body2.copy(color = colors.label.normal),
-                    shape = UntangleTheme.shapes.md,
-                    backgroundColor = colors.background.gray,
-                    singleLine = false,
-                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        memoVisible = !memoVisible
+                        if (memoVisible) pendingMemoFocus = true else titleFocus.requestFocus()
+                    },
                 )
             }
         }
@@ -201,7 +242,6 @@ internal fun EditTodoSheet(
     completingIds: Set<String> = emptySet(),
 ) {
     val dimens = UntangleTheme.dimens
-    val focusManager = LocalFocusManager.current
 
     var titleDraft by rememberSaveable(target.id) { mutableStateOf(target.title) }
     var memoDraft by rememberSaveable(target.id) { mutableStateOf(target.memo.orEmpty()) }
@@ -245,17 +285,12 @@ internal fun EditTodoSheet(
             EditHeaderMenu(
                 onIntent = onIntent,
                 onDeleteRequest = { confirmDelete = true },
-                onBeforeOpen = { focusManager.clearFocus() },
             )
         },
     ) {
-        // Tapping the sheet's empty space drops the keyboard (#138 §E). Children (fields, rows,
-        // buttons) consume their own taps first, so this only fires on the blank gaps.
-        Column(
-            modifier = Modifier.pointerInput(Unit) {
-                detectTapGestures { focusManager.clearFocus() }
-            },
-        ) {
+        // 빈 영역 탭 → 키보드 내림은 #145에서 셸(UntangleDetailSheet)로 올라갔다 — 헤더/메모/칩 영역까지
+        // 함께 덮고 chat 카드 상세 시트도 같은 동작을 얻는다. 여기서는 중복으로 달지 않는다.
+        Column {
             SubtaskSection(target = target, completingIds = completingIds, onIntent = onIntent)
 
             Spacer(Modifier.height(dimens.space5))
@@ -303,17 +338,19 @@ internal fun EditTodoSheet(
  * Reaching the archive *page* stays on the home ≡ menu. 삭제 is routed through [onDeleteRequest] so
  * the caller can confirm first.
  *
- * @param onBeforeOpen invoked right before the menu opens — the sheet drops the keyboard so the
- *   dropdown isn't shoved around by the IME (#138 §E).
+ * 메뉴를 열기 직전 키보드를 내린다(#138 §E — 드롭다운이 IME에 밀리지 않게). 포커스 핸들은 이 컴포저블
+ * **안에서** 읽는다: 이 슬롯은 시트 window의 컴포지션에서 렌더되므로, 바깥에서 읽어 넘긴 핸들은 메인
+ * window를 가리켜 아무 것도 하지 않는다(#145 실측).
  */
 @Composable
 private fun EditHeaderMenu(
     onIntent: (TodoContract.Intent) -> Unit,
     onDeleteRequest: () -> Unit,
-    onBeforeOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val typography = UntangleTheme.typography
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     Box {
         var menuOpen by remember { mutableStateOf(false) }
         // A standalone utility overflow button in the detail-sheet header trailing slot → the
@@ -321,7 +358,8 @@ private fun EditHeaderMenu(
         UntangleIconButton(
             icon = UntangleIcons.MeatballHorizontal,
             onClick = {
-                onBeforeOpen()
+                keyboardController?.hide()
+                focusManager.clearFocus(force = true)
                 menuOpen = true
             },
             contentDescription = "더 보기",
