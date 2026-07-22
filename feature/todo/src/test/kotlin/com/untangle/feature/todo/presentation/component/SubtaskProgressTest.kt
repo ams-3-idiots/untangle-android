@@ -6,8 +6,8 @@ import org.junit.Test
 
 /**
  * Pure presentation roll-up helpers derived from a parent's `List<Subtask>` (#108 moved these out of
- * `domain/`): `progress()`, `SubtaskProgress.fraction` and `nextActiveTitle()`. No mocks — the
- * helpers are `internal` in this same package.
+ * `domain/`): `progress()` and `SubtaskProgress.fraction`. No mocks — the helpers are `internal` in
+ * this same package. (`nextActiveTitle()` went away with the "다음 작업 ▸" row, #133.)
  */
 class SubtaskProgressTest {
 
@@ -57,37 +57,5 @@ class SubtaskProgressTest {
         // done > 0 with a non-positive total must not divide — the `total <= 0` guard returns 0f.
         assertThat(SubtaskProgress(done = 5, total = 0).fraction).isEqualTo(0f)
         assertThat(SubtaskProgress(done = 1, total = -1).fraction).isEqualTo(0f)
-    }
-
-    // ---- List<Subtask>.nextActiveTitle() ----
-
-    @Test
-    fun nextActiveTitle_returnsFirstIncompleteTitle() {
-        val subtasks = listOf(
-            subtask(id = "a", title = "1단계", isDone = true),
-            subtask(id = "b", title = "2단계", isDone = false),
-            subtask(id = "c", title = "3단계", isDone = false),
-        )
-        assertThat(subtasks.nextActiveTitle()).isEqualTo("2단계")
-    }
-
-    @Test
-    fun nextActiveTitle_firstIsActive_returnsIt() {
-        val subtasks = listOf(
-            subtask(id = "a", title = "먼저", isDone = false),
-            subtask(id = "b", title = "다음", isDone = false),
-        )
-        assertThat(subtasks.nextActiveTitle()).isEqualTo("먼저")
-    }
-
-    @Test
-    fun nextActiveTitle_allDone_isNull() {
-        val subtasks = listOf(subtask(id = "a", isDone = true), subtask(id = "b", isDone = true))
-        assertThat(subtasks.nextActiveTitle()).isNull()
-    }
-
-    @Test
-    fun nextActiveTitle_empty_isNull() {
-        assertThat(emptyList<com.untangle.feature.todo.domain.model.todo.Subtask>().nextActiveTitle()).isNull()
     }
 }

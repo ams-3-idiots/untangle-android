@@ -153,4 +153,14 @@ object UntangleIcons {
      */
     val ThumbsDownBold: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down_bold)
+
+    /**
+     * 홈 카드 하위작업 개수 `n/m` 선행 체인 글리프 (#133).
+     *
+     * 출처는 Figma `[Icon]` 시트가 아니라 **claude.ai/design 목업
+     * `Tangle Prototype.dc.html` 홈 화면**(카드 메타 행)이라 node id가 없다.
+     * 16×16 design base (목업 렌더 크기는 13 — 호출부 `Modifier.size(...)` 소관).
+     */
+    val Link: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_link)
 }

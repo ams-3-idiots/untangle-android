@@ -33,7 +33,7 @@ import com.untangle.core.ui.component.UntangleLoadingState
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
-import com.untangle.feature.todo.presentation.component.homeSections
+import com.untangle.feature.todo.presentation.component.homeItems
 
 /**
  * UiAutomator tags for the Baseline Profile / Macrobenchmark journey (found via single-arg
@@ -47,14 +47,14 @@ internal const val TODO_ITEM_TEST_TAG = "todo_item"
 internal const val CHAT_FAB_TEST_TAG = "chat_fab"
 
 /**
- * Stateless "할 일"(홈) screen (TEA-295, home IA overhaul #99). Renders purely from [state] and
- * hoists every user input through [onIntent]. Paper background, a header (static "할 일" title1 + the
- * [+]/[≡] action buttons), a body that is one of loading / empty / the importance-bucketed section
- * list (지금/이어서/나중에 할 일 + 완료), the primary AI FAB, and — on demand — the manual-add sheet and
- * the edit/detail sheet (a card tap opens it directly; 나중으로/삭제 live in its ⋯ menu, #116 C-1).
- * Todo is offline-only (Room = SSOT), so there is no sync-error body. Stays `internal` (vertical
- * slice); the body branches and every screen-only composable live in the sibling
- * `presentation/component/` package (`internal`).
+ * Stateless "오늘 할 일"(홈) screen (#133 design sync). Renders purely from [state] and hoists every
+ * user input through [onIntent]. Paper background, a header ("오늘 할 일" + 날짜줄 + 진행률 칸, plus
+ * the [+]/[≡] action buttons), a body that is one of loading / empty / the **flat card list**
+ * (active first, completed last — the #99 importance sections are gone), the primary AI FAB, and —
+ * on demand — the manual-add sheet and the edit/detail sheet (a card tap opens it directly;
+ * 나중으로/삭제 live in its ⋯ menu, #116 C-1). Todo is offline-only (Room = SSOT), so there is no
+ * sync-error body. Stays `internal` (vertical slice); the body branches and every screen-only
+ * composable live in the sibling `presentation/component/` package (`internal`).
  */
 @Composable
 internal fun TodoScreen(
@@ -81,12 +81,12 @@ internal fun TodoScreen(
                 .statusBarsPadding(),
         ) {
             HomeHeader(
-                isMenuOpen = state.isMenuOpen,
+                state = state,
                 onIntent = onIntent,
             )
 
             // Body: initial load → spinner; genuinely empty → the shared empty state; otherwise
-            // the three-section list. Offline-only (Room = SSOT), so there is no sync-error branch.
+            // the flat card list. Offline-only (Room = SSOT), so there is no sync-error branch.
             val bodyModifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -165,8 +165,8 @@ private fun TodoEmptyBody(modifier: Modifier = Modifier) {
 }
 
 /**
- * The home list (#99): the active tasks bucketed by importance into 지금 / 이어서 / 나중에 할 일,
- * then the collapsed 완료 section. Carries the [TODAY_LIST_TEST_TAG].
+ * The home list (#133): one flat stack of cards — active tasks (importance high→low) followed by
+ * the completed ones, no section headers. Carries the [TODAY_LIST_TEST_TAG].
  */
 @Composable
 private fun TodoListBody(
@@ -186,6 +186,6 @@ private fun TodoListBody(
             bottom = 96.dp, // room for the FAB
         ),
     ) {
-        homeSections(state = state, onIntent = onIntent)
+        homeItems(state = state, onIntent = onIntent)
     }
 }

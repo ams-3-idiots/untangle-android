@@ -8,38 +8,30 @@ import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 
 /**
- * The four collapsible home sections (#99). The active list is bucketed by [Importance] into three
- * importance sections (a **presentation grouping** — the DAO already hands back active tasks sorted
- * importance high→low), plus the completed "완료" section that stays on home (사용자 결정):
- *  - [NOW]   "지금 할 일"  — High importance, **expanded by default**.
- *  - [NEXT]  "이어서 할 일" — Medium importance, collapsed by default.
- *  - [LATER] "나중에 할 일" — Low importance, collapsed by default.
- *  - [DONE]  "완료"        — completed tasks, collapsed by default.
+ * MVI contract for the "오늘 할 일"(홈) screen — State, Intent and one-shot SideEffect unified in a
+ * single file. Stays `internal` (vertical slice); only [com.untangle.feature.todo.TodoRoute] is
+ * public.
  *
- * Archived tasks are NOT a home section — they live on the separate 보관함 page (#99).
- */
-internal enum class HomeSection { NOW, NEXT, LATER, DONE }
-
-/**
- * MVI contract for the "할 일"(홈) screen (TEA-295, home IA overhaul #99) — State, Intent and
- * one-shot SideEffect unified in a single file. Stays `internal` (vertical slice); only
- * [com.untangle.feature.todo.TodoRoute] is public.
+ * #133 flat 리스트: the #99 importance sections (지금/이어서/나중에 할 일) and the trailing 완료
+ * section are gone — the design mock renders **one flat card list** (active first, then completed)
+ * under a 타이틀 → 날짜줄 → 진행률 칸 header. There is no section header, so no per-section
+ * expand state either.
  */
 internal interface TodoContract {
 
     /**
      * Immutable snapshot the home screen renders from.
      *
-     * @param active active parents, already importance high→low (bucketed into the 지금/이어서/
-     *   나중에 할 일 sections in presentation via [now]/[next]/[later]).
-     * @param done completed parents (the collapsed "완료" section).
+     * @param active active parents, already importance high→low (the DAO's `CASE` ordering — the
+     *   flat list preserves it verbatim, see [items]).
+     * @param done completed parents, appended after [active] in [items].
      * @param isLoading true until the first Room emission arrives.
-     * @param expandedSections which of the four [HomeSection]s are currently expanded — defaults to
-     *   just [HomeSection.NOW] ("지금 할 일" 펼침 기본, others 접힘 기본, #99).
      * @param isAddSheetOpen whether the manual-add ("할 일 입력") sheet is shown.
      * @param isMenuOpen whether the header hamburger (≡) menu {보관함, 설정} is shown.
-     * @param expandedIds ids of the active cards whose inline subtask list is expanded (§4-B
-     *   follow-up ② — chevron toggle). Presentation-only, never persisted.
+     * @param collapsedIds ids of the cards whose inline subtask list is **collapsed**. Inverted in
+     *   #133 (was `expandedIds`): the design opens every card's subtask list by default (`c1open`),
+     *   so the empty default set = 전부 펼침 and the chevron only records deviations from it.
+     *   Presentation-only, never persisted.
      * @param editTargetId id of the todo whose edit sheet (§4-B follow-up ③) is open, or `null`.
      *   An **id**, not a [Todo] snapshot — the sheet resolves [editTarget] from the live sections
      *   on every Room re-emission, so subtask adds/toggles refresh while the sheet stays open.
@@ -48,21 +40,23 @@ internal interface TodoContract {
         val active: List<Todo> = emptyList(),
         val done: List<Todo> = emptyList(),
         val isLoading: Boolean = true,
-        val expandedSections: Set<HomeSection> = setOf(HomeSection.NOW),
         val isAddSheetOpen: Boolean = false,
         val isMenuOpen: Boolean = false,
-        val expandedIds: Set<String> = emptySet(),
+        val collapsedIds: Set<String> = emptySet(),
         val editTargetId: String? = null,
     ) : BaseContract.State {
 
-        /** "지금 할 일" — High importance active tasks (order preserved from [active]). */
-        val now: List<Todo> get() = active.filter { it.importance == Importance.HIGH }
+        /**
+         * The flat home list (#133): [active] — already sorted importance high→low by the DAO
+         * `CASE`, order preserved — followed by [done]. Archived tasks are not on home (보관함 page).
+         */
+        val items: List<Todo> get() = active + done
 
-        /** "이어서 할 일" — Medium importance active tasks. */
-        val next: List<Todo> get() = active.filter { it.importance == Importance.MEDIUM }
+        /** Completed count — the number of filled 진행률 칸 in the header. */
+        val completedCount: Int get() = done.size
 
-        /** "나중에 할 일" — Low importance active tasks. */
-        val later: List<Todo> get() = active.filter { it.importance == Importance.LOW }
+        /** Total count — one 진행률 칸 per home item (#133 D6, no cap). */
+        val totalCount: Int get() = items.size
 
         /** True when there is nothing at all to show on home (drives the header + empty-state copy). */
         val isEmpty: Boolean get() = active.isEmpty() && done.isEmpty()
@@ -87,9 +81,6 @@ internal interface TodoContract {
 
         /** 활성 카드 탭 — 상세/편집 시트 직행(#116 C-1). */
         data class EditTodo(val id: String) : Intent
-
-        /** Collapse/expand one of the four home [section]s. */
-        data class ToggleSection(val section: HomeSection) : Intent
 
         /** Open the manual-add ("할 일 입력") sheet (header +). */
         data object OpenAddSheet : Intent
@@ -124,7 +115,10 @@ internal interface TodoContract {
         /** FAB tapped — open a fresh AI chat overlay (no context). */
         data object OpenChatFab : Intent
 
-        /** Card progress-row chevron tapped — expand/collapse the inline subtask list (§4-B ②). */
+        /**
+         * Card title-row chevron tapped — expand/collapse the inline subtask list. Name kept from
+         * §4-B ②; the state it drives is now the inverted [State.collapsedIds] (#133).
+         */
         data class ToggleExpand(val id: String) : Intent
 
         /** Subtask check tapped (inline expand or edit sheet) — flips ACTIVE↔DONE (persisted). */
@@ -169,9 +163,6 @@ internal interface TodoContract {
         /** A fresh home aggregate arrived from Room (the SSOT Flow re-emitted). */
         data class HomeLoaded(val home: TodoHome) : Event
 
-        /** One home [section]'s expand/collapse flipped. */
-        data class SectionToggled(val section: HomeSection) : Event
-
         /** The manual-add ("할 일 입력") sheet opened. */
         data object AddSheetOpened : Event
 
@@ -184,7 +175,7 @@ internal interface TodoContract {
         /** The header hamburger menu closed (dismiss / archive / settings). */
         data object MenuClosed : Event
 
-        /** A card's inline subtask list expand/collapse flipped (§4-B ②). */
+        /** A card's inline subtask list expand/collapse flipped — toggles [State.collapsedIds] (#133). */
         data class ExpandToggled(val id: String) : Event
 
         /** The edit sheet opened for the todo with [id] (§4-B ③). */

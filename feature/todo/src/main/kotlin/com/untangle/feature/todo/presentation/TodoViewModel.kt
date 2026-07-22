@@ -23,7 +23,8 @@ import javax.inject.Inject
  * — no external MVI library.
  *
  * On init it subscribes to the home aggregate (Room = SSOT) and reduces each emission into the
- * three sections of [TodoContract.State]. Writes (toggle / archive / restore / delete / add) go
+ * active/done lists of [TodoContract.State], which the screen renders as one **flat** card list
+ * (#133 — the #99 importance sections are gone). Writes (toggle / archive / restore / delete / add) go
  * through use cases and surface back via that same Flow (offline-first, unidirectional). Todo is
  * **offline-only** — Room is the single source of truth, there is no remote sync (#92). Navigation
  * to the AI chat is a one-shot [TodoContract.SideEffect.Navigate] carrying a neutral
@@ -54,9 +55,6 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.EditTodo ->
                 dispatch(TodoContract.Event.EditOpened(intent.id))
-
-            is TodoContract.Intent.ToggleSection ->
-                dispatch(TodoContract.Event.SectionToggled(intent.section))
 
             TodoContract.Intent.OpenAddSheet ->
                 dispatch(TodoContract.Event.AddSheetOpened)
@@ -145,25 +143,19 @@ internal class TodoViewModel @Inject constructor(
                 isLoading = false,
             )
 
-            is TodoContract.Event.SectionToggled -> state.copy(
-                expandedSections = if (event.section in state.expandedSections) {
-                    state.expandedSections - event.section
-                } else {
-                    state.expandedSections + event.section
-                },
-            )
-
             TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetOpen = true)
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetOpen = false)
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuOpen = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuOpen = false)
 
+            // #133: the set records the **collapsed** cards (default = every card expanded), so the
+            // toggle logic is unchanged — only the field's meaning is inverted.
             is TodoContract.Event.ExpandToggled -> state.copy(
-                expandedIds = if (event.id in state.expandedIds) {
-                    state.expandedIds - event.id
+                collapsedIds = if (event.id in state.collapsedIds) {
+                    state.collapsedIds - event.id
                 } else {
-                    state.expandedIds + event.id
+                    state.collapsedIds + event.id
                 },
             )
 
