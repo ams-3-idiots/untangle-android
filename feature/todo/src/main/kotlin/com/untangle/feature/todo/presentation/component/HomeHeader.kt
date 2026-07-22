@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
@@ -22,25 +21,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.presentation.TodoContract
-import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // "One-off micro adjustments" measured off the design mock (claude.ai/design
 // `Tangle Prototype.dc.html`, "4. 오늘 할 일 (홈)"). None maps onto a UntangleDimens slot.
-/**
- * 진행률 칸 높이 — 목업 실측 6dp. `dimens.progressTrack`(8)은 카드 진행률 바 제거로 홈에 소비처가
- * 남지 않아, 홈 전용 실측값을 여기 두고 토큰은 건드리지 않는다.
- */
-private val SegmentHeight = 6.dp
-
-/** 진행률 칸 사이 간격 — 목업 실측 5px(4dp grid 밖이라 리터럴). */
-private val SegmentGap = 5.dp
-
 /** 헤더 액션 버튼 한 변(#99 Btn/Icon 44) + 글리프 24 — 디자인 시스템 슬롯 없음. */
 private val HeaderButtonSize = 44.dp
 private val HeaderButtonIconSize = 24.dp
@@ -68,8 +58,12 @@ internal fun HomeHeader(
 
     // "7월 20일" — java.time is native from API 26 and minSdk is 28, so no desugaring is needed.
     // Remembered because the home screen recomposes on every Room emission.
+    //
+    // **논리적 날짜를 쓴다(#141)**: 리스트는 `logicalTodayKey()`(새벽 4시 경계)로 필터되므로,
+    // 헤더가 `LocalDate.now()`를 쓰면 00:00~04:00 사이에 날짜 줄과 목록의 기준일이 하루 어긋난다
+    // (02시에 "7월 23일"이라 적어놓고 목록은 7월 22일 배정분을 보여주는 상태).
     val today = remember {
-        LocalDate.now().format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
+        logicalToday().format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
     }
 
     Row(
@@ -126,39 +120,6 @@ internal fun HomeHeader(
                 onClick = { onIntent(TodoContract.Intent.OpenMenu) },
             )
             HamburgerMenu(expanded = state.isMenuOpen, onIntent = onIntent)
-        }
-    }
-}
-
-/**
- * 오늘 진행률 칸 (#133 D6): **할 일 1개당 칸 1개**(상한 없음), each an equal-weight 6dp pill —
- * filled `primary.normal` when done, `label.disable` otherwise.
- *
- * The mock paints "칸 i = 할 일 i의 완료 여부", but the flat home list orders active tasks first and
- * completed ones last, so filling the *leading* segments would read backwards against the list.
- * We therefore fill from the **end** (`index >= total - completed`), keeping 칸 순서 = 리스트 순서.
- */
-@Composable
-private fun TodayProgressSegments(
-    total: Int,
-    completed: Int,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SegmentGap),
-    ) {
-        repeat(total) { index ->
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(SegmentHeight)
-                    .clip(UntangleTheme.shapes.pill)
-                    .background(
-                        if (index >= total - completed) colors.primary.normal else colors.label.disable,
-                    ),
-            )
         }
     }
 }
