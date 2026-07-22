@@ -118,7 +118,6 @@ class ChatViewModelTest {
         assertThat(state.history).doesNotContain(ChatMessage.ModeChips)
         // BD 인트로는 activeSegment의 기존 bd_intro 경로 재사용.
         assertThat(state.messages).contains(ChatMessage.Ai("bd_intro", BD_INTRO))
-        assertThat(state.sessionId).isNotEmpty()
     }
 
     @Test
@@ -351,6 +350,58 @@ class ChatViewModelTest {
         // 새 id로도 신고 대상 라인이 정확히 표시된다(serializeTranscript는 id로 매칭).
         assertThat(sessionText.captured).contains("[신고 대상] AI: $BD_PICK_PROMPT")
         assertThat(state.reportTargetId).isNull()
+    }
+
+    /**
+     * #134 회귀 — 신고의 correlation id는 **서버 AI 세션 id**여야 한다. 클라이언트가 만든 uuid를
+     * 보내던 시절 서버가 `404 ai session not found`로 모든 신고를 거절했다(성공 표시가 뜰 수 없었다).
+     */
+    @Test
+    fun `report submits the server AI session id and marks the message on success`() {
+        coEvery { reportRepository.submit(any(), any(), any(), any()) } returns true
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        val targetId = liveResultId
+
+        vm.handleIntent(ChatContract.Intent.ReportMessage(targetId))
+        vm.handleIntent(ChatContract.Intent.SubmitReport(typeIndex = 0, detailText = null))
+
+        // dump()의 세션 id — State.aiSessionId로 들어와 신고에 그대로 실린다.
+        coVerify(exactly = 1) { reportRepository.submit("ai-1", any(), any(), any()) }
+        assertThat(state.reportedIds).contains(targetId)
+    }
+
+    /** #134 — 서버가 접수하지 못한 신고는 완료 표시를 남기지 않는다(재신고 가능). */
+    @Test
+    fun `a rejected report leaves the message unmarked`() {
+        coEvery { reportRepository.submit(any(), any(), any(), any()) } returns false
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        val targetId = liveResultId
+
+        vm.handleIntent(ChatContract.Intent.ReportMessage(targetId))
+        vm.handleIntent(ChatContract.Intent.SubmitReport(typeIndex = 0, detailText = null))
+
+        assertThat(state.reportedIds).isEmpty()
+        assertThat(state.reportTargetId).isNull()
+    }
+
+    /** #134 — 모드 전환으로 세그먼트가 재구성돼도 이미 남긴 신고 완료 표시는 유지된다. */
+    @Test
+    fun `report marks survive a mode switch`() {
+        coEvery { reportRepository.submit(any(), any(), any(), any()) } returns true
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        val targetId = liveResultId
+        vm.handleIntent(ChatContract.Intent.ReportMessage(targetId))
+        vm.handleIntent(ChatContract.Intent.SubmitReport(typeIndex = 0, detailText = null))
+
+        vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.QuickAdd))
+
+        assertThat(state.reportedIds).contains(targetId)
     }
 
     // ---- turn-scoped card ids / drafts (#131 후속 — 카드 편집값 누수 차단) ----------------------

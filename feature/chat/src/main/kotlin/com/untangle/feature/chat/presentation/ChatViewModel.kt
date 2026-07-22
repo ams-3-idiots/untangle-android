@@ -22,7 +22,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.util.UUID
 import javax.inject.Inject
 
 /** SavedStateHandle key for the frozen transcript scrollback (#9 — process-death survival). */
@@ -189,11 +188,12 @@ internal class ChatViewModel @Inject constructor(
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
             // A mode chip freezes the current segment into history and starts a fresh segment for the
-            // picked mode with the chip-entry echo shown (chipEntered = true). Session data
-            // (sessionId), the thumbs-up set, the turn sequence (#131 후속), the userName snapshot
-            // (#129) AND the onboarding flag (#131) persist across the switch — every fresh-State
-            // construction below carries them so a segment restart can never silently drop the loaded
-            // name / the onboarding run / the turn counter (a reset counter would re-issue result ids).
+            // picked mode with the chip-entry echo shown (chipEntered = true). The feedback sets
+            // (👍 thumbsUpIds + 신고 완료 reportedIds, #134), the turn sequence (#131 후속), the
+            // userName snapshot (#129) AND the onboarding flag (#131) persist across the switch —
+            // every fresh-State construction below carries them so a segment restart can never
+            // silently drop the loaded name / the onboarding run / the turn counter (a reset counter
+            // would re-issue result ids) or un-mark feedback the user already gave on frozen turns.
             // 모드 전환 자체는 AI 턴이 아니므로 +1 하지 않는다 — 이어지는 send가 올린다.
             is ChatContract.Event.ModeSelected ->
                 ChatContract.State(
@@ -201,8 +201,8 @@ internal class ChatViewModel @Inject constructor(
                     mode = event.mode,
                     chipEntered = true,
                     turnSeq = state.turnSeq,
-                    sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    reportedIds = state.reportedIds,
                     userName = state.userName,
                     onboarding = state.onboarding,
                 )
@@ -225,8 +225,8 @@ internal class ChatViewModel @Inject constructor(
                     thinking = true,
                     // decompose 호출이 곧바로 뜬다 = 새 AI 턴 (#131 후속).
                     turnSeq = state.turnSeq + 1,
-                    sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    reportedIds = state.reportedIds,
                     userName = state.userName,
                     onboarding = state.onboarding,
                 )
@@ -245,8 +245,8 @@ internal class ChatViewModel @Inject constructor(
                     thinking = true,
                     // decompose 호출이 곧바로 뜬다 = 새 AI 턴 (#131 후속).
                     turnSeq = state.turnSeq + 1,
-                    sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    reportedIds = state.reportedIds,
                     userName = state.userName,
                     onboarding = state.onboarding,
                 )
@@ -261,8 +261,8 @@ internal class ChatViewModel @Inject constructor(
                         chipEntered = false,
                         userText = event.text,
                         turnSeq = state.turnSeq + 1,
-                        sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        reportedIds = state.reportedIds,
                         userName = state.userName,
                         onboarding = state.onboarding,
                     )
@@ -284,8 +284,8 @@ internal class ChatViewModel @Inject constructor(
                         introShown = true,
                         userText = event.text,
                         turnSeq = state.turnSeq + 1,
-                        sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        reportedIds = state.reportedIds,
                         userName = state.userName,
                         onboarding = state.onboarding,
                     )
@@ -324,10 +324,10 @@ internal class ChatViewModel @Inject constructor(
                     state.copy(checkedCardIds = state.checkedCardIds + event.id, pickLimitHit = false)
             }
 
-            // 온보딩 stage 재구성 (#131) — 진입/리셋/프로세스 데스 공용 단일 경로. userName·sessionId
+            // 온보딩 stage 재구성 (#131) — 진입/리셋/프로세스 데스 공용 단일 경로. userName
             // 스냅샷만 유지하고 나머지는 stage가 정의하는 초기 상태로 재구성한다. turnSeq는 0으로
-            // 리셋(#131 후속): 대화를 처음부터 다시 세우고 thumbsUpIds도 함께 비우므로 재사용될 id에
-            // 딸린 유령 👍가 없다.
+            // 리셋(#131 후속): 대화를 처음부터 다시 세우고 피드백 세트(👍/신고 완료)도 함께 비우므로
+            // 재사용될 id에 딸린 유령 표시가 없다.
             is ChatContract.Event.OnboardingStarted -> when (val progress = event.progress) {
                 OnboardingProgress.NotStarted ->
                     ChatContract.State(
@@ -335,7 +335,6 @@ internal class ChatViewModel @Inject constructor(
                         mode = ChatMode.BrainDump,
                         chipEntered = false,
                         onboarding = true,
-                        sessionId = state.sessionId,
                         userName = state.userName,
                     )
                 is OnboardingProgress.TasksSaved ->
@@ -349,7 +348,6 @@ internal class ChatViewModel @Inject constructor(
                         committed = true,
                         savedTasks = progress.saved,
                         savedCount = progress.saved.size,
-                        sessionId = state.sessionId,
                         userName = state.userName,
                     )
             }
@@ -371,8 +369,8 @@ internal class ChatViewModel @Inject constructor(
                     mode = ChatMode.None,
                     // AI 턴이 아니므로 +1 없이 승계만 (#131 후속) — 리셋하면 다음 모드가 id를 재사용한다.
                     turnSeq = state.turnSeq,
-                    sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    reportedIds = state.reportedIds,
                     userName = state.userName,
                     onboarding = state.onboarding,
                 )
@@ -386,8 +384,6 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.CardDraftUpdated ->
                 state.copy(cardDrafts = state.cardDrafts + (event.id to event.draft))
 
-            is ChatContract.Event.SessionStarted -> state.copy(sessionId = event.id)
-
             is ChatContract.Event.ThumbsUpToggled ->
                 state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
 
@@ -395,15 +391,19 @@ internal class ChatViewModel @Inject constructor(
 
             ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null)
 
-            // 처음으로 — full reset back to the idle greeting (history = greeting only, thumbs-up
-            // cleared). The userName snapshot survives (#129) — onEnter dispatches this every open,
-            // and dropping it would momentarily de-personalize the greeting until the flow re-emits.
-            // turnSeq도 0으로 리셋(#131 후속): 대화를 처음부터 세우고 thumbsUpIds를 함께 비우므로
-            // 재사용될 결과 id에 딸린 유령 👍가 없다.
+            // 신고가 서버에 접수됐다 (#134) — 그 메시지의 👎를 완료(검정 bold)로 표시한다. 실패한
+            // 제출은 이 이벤트를 내지 않으므로 행은 그대로 남아 재시도할 수 있다.
+            is ChatContract.Event.ReportSubmitted ->
+                state.copy(reportedIds = state.reportedIds + event.id)
+
+            // 처음으로 — full reset back to the idle greeting (history = greeting only, 피드백 세트
+            // [👍/신고 완료] cleared). The userName snapshot survives (#129) — onEnter dispatches this
+            // every open, and dropping it would momentarily de-personalize the greeting until the
+            // flow re-emits. turnSeq도 0으로 리셋(#131 후속): 대화를 처음부터 세우고 피드백 세트를
+            // 함께 비우므로 재사용될 결과 id에 딸린 유령 👍/신고 완료 표시가 없다.
             ChatContract.Event.FlowReset ->
                 ChatContract.State(
                     history = greetingHistory(),
-                    sessionId = state.sessionId,
                     userName = state.userName,
                 )
 
@@ -419,8 +419,8 @@ internal class ChatViewModel @Inject constructor(
                         mode = state.mode,
                         chipEntered = false,
                         turnSeq = state.turnSeq + 1,
-                        sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        reportedIds = state.reportedIds,
                         userName = state.userName,
                         onboarding = state.onboarding,
                     )
@@ -435,8 +435,8 @@ internal class ChatViewModel @Inject constructor(
                         aiSessionId = state.aiSessionId,
                         thinking = true,
                         turnSeq = state.turnSeq + 1,
-                        sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        reportedIds = state.reportedIds,
                         userName = state.userName,
                         onboarding = state.onboarding,
                     )
@@ -522,9 +522,6 @@ internal class ChatViewModel @Inject constructor(
         // 경로(stage 재조회)로 새지 않게 (#131).
         savedStateHandle[KEY_ONBOARDING] = false
         dispatch(ChatContract.Event.FlowReset)
-        // A fresh report session id per sheet open [#91] — generated after the reset (which preserves
-        // the old id) so it overwrites it, and before any ContextEntered (which preserves the new id).
-        dispatch(ChatContract.Event.SessionStarted(UUID.randomUUID().toString()))
         if (itemId != null) {
             viewModelScope.launch {
                 val title = repository.getSplitTargetTitle(itemId) ?: "이 할 일"
@@ -536,15 +533,12 @@ internal class ChatViewModel @Inject constructor(
 
     /**
      * 온보딩 진입/재구성 (#131) — fresh open, reset and process-death recreation all run this one
-     * path: flag the run in [SavedStateHandle], ensure a report session id exists, then re-query the
+     * path: flag the run in [SavedStateHandle], then re-query the
      * persisted stage and rebuild the transcript from it ([ChatContract.Event.OnboardingStarted]).
      * No transcript restore, ever — the stage (prefs ids + Room rows) is the SSOT.
      */
     private fun enterOnboarding() {
         savedStateHandle[KEY_ONBOARDING] = true
-        if (currentState.sessionId.isBlank()) {
-            dispatch(ChatContract.Event.SessionStarted(UUID.randomUUID().toString()))
-        }
         viewModelScope.launch {
             val progress = repository.onboardingProgress()
             dispatch(ChatContract.Event.OnboardingStarted(progress))
@@ -613,6 +607,16 @@ internal class ChatViewModel @Inject constructor(
      * the user's detail, or the reason label as a fallback (the server rejects an empty content). The
      * modal closes immediately ([ChatContract.Event.ReportClosed], optimistic) and the result surfaces
      * as one snackbar via [ChatContract.SideEffect.ReportDone] — the sheet itself stays open.
+     *
+     * The correlation id sent as `sessionId` is the **server AI session**
+     * ([ChatContract.State.aiSessionId], #120): the backend looks it up and answers `404 ai session
+     * not found` for anything else, so the client-generated per-open uuid this used to send (#91,
+     * written before the real backend existed) made **every** report fail. Null when no AI turn has
+     * happened yet — the settings feedback path sends null too, and the server accepts it (#134).
+     *
+     * On a **server-accepted** submit the reported message id is also marked
+     * ([ChatContract.Event.ReportSubmitted], #134) so its 👎 renders the 완료 표시; a failed submit
+     * marks nothing and only shows the failure snackbar, leaving the row tappable for a retry.
      */
     private fun onSubmitReport(typeIndex: Int, detailText: String?) {
         val s = currentState
@@ -620,10 +624,11 @@ internal class ChatViewModel @Inject constructor(
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
         val sessionText = serializeTranscript(s.messages, targetId)
         val content = detailText ?: REPORT_TYPE_OPTIONS.getOrElse(typeIndex) { "기타" }
-        val sessionId = s.sessionId.ifBlank { null }
+        val sessionId = s.aiSessionId?.takeIf { it.isNotBlank() }
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, content)
+            if (ok) dispatch(ChatContract.Event.ReportSubmitted(targetId))
             val message = if (ok) REPORT_SUCCESS_MESSAGE else REPORT_FAILURE_MESSAGE
             setSideEffect(ChatContract.SideEffect.ReportDone(message))
         }

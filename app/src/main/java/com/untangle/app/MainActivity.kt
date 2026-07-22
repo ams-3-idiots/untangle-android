@@ -26,7 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -54,7 +54,6 @@ import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -145,7 +144,9 @@ class MainActivity : ComponentActivity() {
  * paper background still shows through; `contentWindowInsets = WindowInsets(0)` because the
  * content is drawn edge-to-edge and owns its own insets). Features never host their own
  * snackbar — they receive the `onShowSnackbar: suspend (String, String?) -> Boolean`
- * callback (e.g. [todoEntry]) and emit messages through it.
+ * callback (e.g. [todoEntry]) and emit messages through it. **Documented exception (#134):**
+ * the Chat overlay sheet lives in its own window, which draws over this host, so [ChatSheet]
+ * hosts its own snackbar internally and takes no message callback.
  * TODO 네트워크 모니터 통해서 사용자 오프라인 온라인 체크하기 -> AI 기능
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
@@ -153,8 +154,6 @@ class MainActivity : ComponentActivity() {
 private fun UntangleApp(onboardingChatPending: Boolean) {
     val navigator = rememberNavigator()
     val snackbarHostState = remember { SnackbarHostState() }
-    // Survives the Chat sheet leaving the composition (see the onShowMessage below).
-    val appScope = rememberCoroutineScope()
 
     // 온보딩 챗 강제 시트: 완료 플래그는 쪼개기 저장 시점(=CTA 이전)에 이미 true가 되므로
     // pending만으로 렌더하면 시트가 조기 폐쇄된다 → 한 번 열리면 [홈으로 가기]까지 잡아두는 래치.
@@ -261,14 +260,12 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
             // Overlay page attribution: while the sheet is up, jank belongs to the
             // onboarding chat.
             TrackPageJank(pageName = "OnboardingChat")
+            // Chat hosts its own snackbar (#134): the sheet renders in a separate window, so the
+            // app-owned SnackbarHost is drawn behind it and would never be seen. Every other
+            // feature still hoists notices through onShowSnackbar.
             ChatSheet(
                 itemId = null,
                 onboarding = true,
-                // 담기 shows this the instant it dismisses the sheet — so this composable leaves the
-                // composition. Launch on the durable app scope (not the sheet's) as fire-and-forget
-                // so the snackbar isn't cancelled with it. onShowSnackbar is the app-owned suspend
-                // callback defined above.
-                onShowMessage = { msg -> appScope.launch { onShowSnackbar(msg, null) } },
                 onDismiss = { onboardingSheetHeldOpen = false },
             )
         }
@@ -289,13 +286,11 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
                 // Pushes "ChatRoute" onto the reporter's page stack; dismissing pops back
                 // to the underlying page without re-entering it.
                 TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
+                // Chat hosts its own snackbar (#134): the sheet renders in a separate window, so
+                // the app-owned SnackbarHost is drawn behind it and would never be seen. Every
+                // other feature still hoists notices through onShowSnackbar.
                 ChatSheet(
                     itemId = chat.itemId,
-                    // 담기 shows this the instant it dismisses the sheet — so this composable leaves the
-                    // composition. Launch on the durable app scope (not the sheet's) as fire-and-forget
-                    // so the snackbar isn't cancelled with it. onShowSnackbar is the app-owned suspend
-                    // callback defined above.
-                    onShowMessage = { msg -> appScope.launch { onShowSnackbar(msg, null) } },
                     onDismiss = navigator::dismissChat,
                 )
             }
