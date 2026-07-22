@@ -13,7 +13,8 @@ import javax.inject.Inject
  * done parents / the flat subtask stream) and attaches each parent's children by id — the
  * repository stays a thin stream-mapper. Groups the flat subtask stream once (`groupBy` parentId)
  * so both sections share the same lookup. The high→low active ordering is still the DAO's `CASE`;
- * presentation buckets [TodoHome.active] into the three importance sections. Testable without UI.
+ * presentation renders [TodoHome.active] then [TodoHome.done] as one flat list (#133 — the earlier
+ * three importance sections are gone). Testable without UI.
  *
  * **오늘만 본다 (#141)**: 두 부모 스트림은 논리적 오늘(`logicalTodayKey()` — 새벽 4시 경계)에
  * 배정된(`planned_for`) 행만 흘린다. 어제 못 끝낸 할 일은 홈에서 사라지고(보관은 Revisit의

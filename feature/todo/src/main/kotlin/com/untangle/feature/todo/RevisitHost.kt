@@ -16,7 +16,8 @@ import com.untangle.feature.todo.presentation.revisit.RevisitScreen
 import com.untangle.feature.todo.presentation.revisit.RevisitViewModel
 
 /**
- * Revisit(하루 리셋 회고) 게이트 (#141) — feature:todo의 두 번째 public 진입점.
+ * Revisit(하루 리셋 회고) 게이트 (#141) — feature:todo의 세 번째 public 진입점
+ * (`TodoRoute`/`todoEntry`, `ArchiveRoute`/`archiveEntry`에 이어).
  *
  * **NavKey도 백스택 목적지도 아니다.** feature:login의 `LoginGate`와 같은 슬롯 게이트 형상으로,
  * 앱 콘텐츠 전체를 감싸고 조건이 맞을 때만 그 위를 전체화면으로 덮는다:
