@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.presentation.component
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +88,9 @@ private val SubtaskCheckSize = 18.dp
  *
  * @param expanded 하위작업 인라인 펼침 여부. 호출부가 `id !in collapsedIds`로 넘긴다 — 홈 기본은
  *   **펼침**(#133, 목업 `c1open: true`).
+ * @param completing 완료가 체크됐지만 아직 커밋되지 않은 상태 (#147). 카드는 여전히 (A)/(B) 활성
+ *   레이아웃으로 **제자리에** 있으면서 체크·취소선·뮤트된 제목만 완료된 모습으로 바뀐다 — 그 뒤
+ *   Room 방출이 카드를 완료 자리로 옮긴다.
  */
 @Composable
 internal fun TodoCard(
@@ -96,6 +102,7 @@ internal fun TodoCard(
     expanded: Boolean = false,
     onToggleExpand: (() -> Unit)? = null,
     onToggleSubtask: ((Subtask) -> Unit)? = null,
+    completing: Boolean = false,
 ) {
     val dimens = UntangleTheme.dimens
     val active = todo.status == TaskStatus.ACTIVE
@@ -123,12 +130,13 @@ internal fun TodoCard(
                 todo = todo,
                 pendingSubtasks = pendingSubtasks,
                 expanded = expanded,
+                completing = completing,
                 onToggle = onToggle,
                 onToggleExpand = onToggleExpand,
                 onToggleSubtask = onToggleSubtask,
             )
 
-            else -> ActiveSimpleCard(todo = todo, onToggle = onToggle)
+            else -> ActiveSimpleCard(todo = todo, completing = completing, onToggle = onToggle)
         }
     }
 }
@@ -143,6 +151,7 @@ private fun ActiveWithSubtasksCard(
     todo: Todo,
     pendingSubtasks: List<Subtask>,
     expanded: Boolean,
+    completing: Boolean,
     onToggle: (() -> Unit)?,
     onToggleExpand: (() -> Unit)?,
     onToggleSubtask: ((Subtask) -> Unit)?,
@@ -153,8 +162,9 @@ private fun ActiveWithSubtasksCard(
     Column {
         CardTitleRow(
             title = todo.title,
-            titleColor = UntangleTheme.colors.label.strong,
-            leading = { CardCheck(checked = false, onToggle = onToggle) },
+            titleColor = completingTitleColor(completing),
+            strikethrough = completing,
+            leading = { CardCheck(checked = completing, onToggle = onToggle) },
             trailing = onToggleExpand?.let { toggle ->
                 { ExpandChevron(expanded = expanded, onToggle = toggle) }
             },
@@ -194,14 +204,16 @@ private fun ActiveWithSubtasksCard(
 @Composable
 private fun ActiveSimpleCard(
     todo: Todo,
+    completing: Boolean,
     onToggle: (() -> Unit)?,
 ) {
     val dimens = UntangleTheme.dimens
     Column {
         CardTitleRow(
             title = todo.title,
-            titleColor = UntangleTheme.colors.label.strong,
-            leading = { CardCheck(checked = false, onToggle = onToggle) },
+            titleColor = completingTitleColor(completing),
+            strikethrough = completing,
+            leading = { CardCheck(checked = completing, onToggle = onToggle) },
             trailing = null,
         )
 
@@ -283,10 +295,26 @@ private fun CardTitleRow(
 }
 
 /**
+ * 활성 카드 제목 색 — 완료 대기(#147) 동안 `label.strong` → `label.neutral`로 넘어간다. 취소선이
+ * 즉시 그어지는 것과 함께, 카드가 아직 제자리에 있는 동안 "완료됨"으로 읽히게 하는 절반이다.
+ */
+@Composable
+private fun completingTitleColor(completing: Boolean): Color {
+    val colors = UntangleTheme.colors
+    val color by animateColorAsState(
+        targetValue = if (completing) colors.label.neutral else colors.label.strong,
+        label = "cardTitleCompleting",
+    )
+    return color
+}
+
+/**
  * The leading check-circle. **#138에서 우선순위 UI가 은퇴** — 체크서클은 더 이상 중요도를 인코딩하지
  * 않고 아톰 기본 중립색(ring `label.disable` / fill `primary.normal`)으로 그린다(#99의
  * `colors.priority(importance).strong` 틴트 폐기; 저장된 importance 값·컬럼은 그대로 유지된다).
  * Renders nothing without an [onToggle] — the check is the toggle.
+ *
+ * 탭에는 가벼운 햅틱을 붙인다(#147): 완료는 화면을 보지 않고도 확정감이 필요한 유일한 카드 동작이다.
  */
 @Composable
 private fun CardCheck(
@@ -294,9 +322,13 @@ private fun CardCheck(
     onToggle: (() -> Unit)?,
 ) {
     if (onToggle == null) return
+    val haptic = LocalHapticFeedback.current
     UntangleCheckbox(
         checked = checked,
-        onToggle = onToggle,
+        onToggle = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onToggle()
+        },
         size = CardCheckSize,
     )
 }

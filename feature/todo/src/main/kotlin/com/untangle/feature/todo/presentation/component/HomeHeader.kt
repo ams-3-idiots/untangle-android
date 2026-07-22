@@ -1,5 +1,7 @@
 package com.untangle.feature.todo.presentation.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +17,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +43,9 @@ private val SegmentHeight = 6.dp
 
 /** 진행률 칸 사이 간격 — 목업 실측 5px(4dp grid 밖이라 리터럴). */
 private val SegmentGap = 5.dp
+
+/** 진행률 칸 채움 전환 시간 (#147) — 카드가 하단으로 내려앉는 스프링과 대략 같은 체감 길이. */
+private const val SegmentFillDurationMillis = 320
 
 /** 헤더 액션 버튼 한 변(#99 Btn/Icon 44) + 글리프 24 — 디자인 시스템 슬롯 없음. */
 private val HeaderButtonSize = 44.dp
@@ -145,6 +151,10 @@ internal fun HomeHeader(
  * The mock paints "칸 i = 할 일 i의 완료 여부", but the flat home list orders active tasks first and
  * completed ones last, so filling the *leading* segments would read backwards against the list.
  * We therefore fill from the **end** (`index >= total - completed`), keeping 칸 순서 = 리스트 순서.
+ *
+ * #147: the fill **transitions** instead of swapping instantly, so a completion visibly advances the
+ * bar. The card's deferred commit means this fires as the card starts sliding down — the two reads
+ * as one motion.
  */
 @Composable
 private fun TodayProgressSegments(
@@ -158,14 +168,17 @@ private fun TodayProgressSegments(
         horizontalArrangement = Arrangement.spacedBy(SegmentGap),
     ) {
         repeat(total) { index ->
+            val fill by animateColorAsState(
+                targetValue = if (index >= total - completed) colors.primary.normal else colors.label.disable,
+                animationSpec = tween(durationMillis = SegmentFillDurationMillis),
+                label = "progressSegment",
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(SegmentHeight)
                     .clip(UntangleTheme.shapes.pill)
-                    .background(
-                        if (index >= total - completed) colors.primary.normal else colors.label.disable,
-                    ),
+                    .background(fill),
             )
         }
     }

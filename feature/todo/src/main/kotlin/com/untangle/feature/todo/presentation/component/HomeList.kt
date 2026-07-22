@@ -1,10 +1,14 @@
 package com.untangle.feature.todo.presentation.component
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
@@ -18,6 +22,9 @@ import com.untangle.feature.todo.presentation.TodoContract
  * Active cards keep their full behaviour (check toggle, body tap → the edit/detail sheet #116 C-1,
  * inline subtask expand). Completed cards stay **check-only** — no card tap, no expand — preserving
  * the pre-#133 behaviour of the old 완료 section, which passed nothing but `onToggle`.
+ *
+ * #147: the move down to the completed run is the payoff of the deferred completion, so it is
+ * animated with an explicit spring `placementSpec` — `animateItem`'s default tween is easy to miss.
  */
 internal fun LazyListScope.homeItems(
     state: TodoContract.State,
@@ -28,6 +35,8 @@ internal fun LazyListScope.homeItems(
         TodoCard(
             todo = todo,
             onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
+            // Checked in place while the write is still pending (#147).
+            completing = todo.id in state.completingIds,
             onCardClick = if (active) {
                 { onIntent(TodoContract.Intent.EditTodo(todo.id)) }
             } else {
@@ -46,7 +55,12 @@ internal fun LazyListScope.homeItems(
                 null
             },
             modifier = Modifier
-                .animateItem()
+                .animateItem(
+                    placementSpec = spring(
+                        stiffness = Spring.StiffnessMediumLow,
+                        visibilityThreshold = IntOffset.VisibilityThreshold,
+                    ),
+                )
                 .padding(bottom = UntangleTheme.dimens.space3)
                 .testTag(TODO_ITEM_TEST_TAG),
         )
