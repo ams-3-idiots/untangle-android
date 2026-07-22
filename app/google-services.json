@@ -7,17 +7,17 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:507198988361:android:5bf43438ef1db819e71f98",
+        "mobilesdk_app_id": "1:507198988361:android:5c6867905cdb100be71f98",
         "android_client_info": {
-          "package_name": "com.untangle.app"
+          "package_name": "untangle.ai.kr"
         }
       },
       "oauth_client": [
         {
-          "client_id": "507198988361-9iscrqfsgbkpa3odiol8smegr0uf5beq.apps.googleusercontent.com",
+          "client_id": "507198988361-bheia1pr9ekhjivt6ggj67i1eplflt9u.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.untangle.app",
+            "package_name": "untangle.ai.kr",
             "certificate_hash": "336a2b57dd8016037875660e1d9e21b182364cf2"
           }
         },
@@ -39,10 +39,10 @@
               "client_type": 3
             },
             {
-              "client_id": "507198988361-pq2t6ovugri2ims3n1qej3kj224rkqur.apps.googleusercontent.com",
+              "client_id": "507198988361-m827mmj9409bg944df4hvut0veer4ufs.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.untangle.app"
+                "bundle_id": "untangle.ai.kr"
               }
             }
           ]
