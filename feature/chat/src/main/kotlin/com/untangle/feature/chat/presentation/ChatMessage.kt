@@ -130,11 +130,16 @@ internal sealed interface ChatMessage {
 
 /**
  * One AI-suggested task card in the confirmation card [#120]. The AI service fills [title], [memo],
- * [importance] and [estimateMinutes] (mapped from the server `TaskDraft` — date/time attributes are
- * not surfaced yet, #95). For [ChatMode.Split] the [order] carries the 1-based step number (배열 순서 =
- * 실행 순서). The [id] is a **턴 스코프** key (`"<mode><index>#<turnSeq>"` — [cardId], #131 후속) so the
- * per-card state (drafts / checks / open edit sheet) can never bleed from one turn into the next.
- * Feature-local, `internal`.
+ * [importance] and [estimateMinutes] (mapped from the server `TaskDraft`). For [ChatMode.Split] the
+ * [order] carries the 1-based step number (배열 순서 = 실행 순서). The [id] is a **턴 스코프** key
+ * (`"<mode><index>#<turnSeq>"` — [cardId], #131 후속) so the per-card state (drafts / checks / open
+ * edit sheet) can never bleed from one turn into the next. Feature-local, `internal`.
+ *
+ * **서버 메타데이터 carry** (#157): [dueDate]·[dueTime]·[reminderMinutesBefore]·[sourceExcerpt]는 화면에
+ * 그리지도, 사용자가 편집하지도 않는다([CardDraft] 대상 아님) — 카드가 담기까지 **원본 그대로 실어
+ * 나르는** 값이다(`ChatViewModel.onCommit`이 편집값[draft]과 이 원본값을 합쳐 `CommittedTask`를 만든다).
+ * 카드에 두는 이유는 체크·정렬·편집이 전부 카드 단위라 "그 카드의 서버 값"이 여기 말고는 남을 곳이 없기
+ * 때문이다.
  */
 internal data class SuggestionCard(
     val id: String,
@@ -143,6 +148,10 @@ internal data class SuggestionCard(
     val importance: Importance,
     val estimateMinutes: Int?,
     val order: Int? = null,
+    val dueDate: String? = null,
+    val dueTime: String? = null,
+    val reminderMinutesBefore: Int? = null,
+    val sourceExcerpt: String? = null,
 )
 
 /**

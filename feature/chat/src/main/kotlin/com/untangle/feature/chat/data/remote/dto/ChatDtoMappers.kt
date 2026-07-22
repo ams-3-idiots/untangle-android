@@ -28,12 +28,22 @@ internal fun Int?.toImportanceOrLow(): Importance = when (this) {
     else -> Importance.LOW
 }
 
-/** One server [TaskDraftDto] → the domain [Task] (title required, blank memo → null). */
+/**
+ * One server [TaskDraftDto] → the domain [Task] (title required, blank memo → null).
+ *
+ * **전 필드 lift** (#157): 예전에는 title/memo/importance/estimate 4개만 올리고 마감·알림·원문 발췌를
+ * 여기서 버렸다 — 저장 컬럼은 #95에 이미 있는데도 AI가 준 값이 DB에 닿지 못했다. 문자열 필드는 memo와
+ * 같은 방어 관례(`ifBlank { null }`)를 따른다: 서버가 빈 문자열을 보내면 "값 없음"이지 빈 마감일이 아니다.
+ */
 internal fun TaskDraftDto.toTask(): Task = Task(
     title = title.orEmpty(),
     memo = memo?.ifBlank { null },
     importance = importance.toImportanceOrLow(),
     estimatedMinutes = estimatedMinutes,
+    dueDate = dueDate?.ifBlank { null },
+    dueTime = dueTime?.ifBlank { null },
+    reminderMinutesBefore = reminderMinutesBefore,
+    sourceExcerpt = sourceExcerpt?.ifBlank { null },
 )
 
 /** BrainDump response → domain. [sessionId] is threaded in from the session the repository created. */

@@ -137,8 +137,14 @@ internal class ChatRepositoryImpl @Inject constructor(
         // (#95: UUID PKs have no meaningful order). BrainDump/QuickAdd → top-level (parentId
         // null), Split → children under [parentId]. importance/memo come from the card's detail
         // draft (§0.4 수정, #84 연장; stored as the integer code / plain text), ACTIVE (lowercase
-        // canonical) so it lands in the home "할 일" section, sourceExcerpt=[rawInput] (the
-        // non-destructive original, REQ-AI-0b — the old `raw` column renamed).
+        // canonical) so it lands in the home "할 일" section.
+        //
+        // #157: due/dueTime/reminder는 AI가 채워 보낸 값을 그대로 기록한다(컬럼은 #95에 이미 있었고
+        // UI 노출은 아직 없다 — 마감 축 백로그 #141 유지, D1 "저장만"). sourceExcerpt는
+        // **항목별 서버 발췌 우선, 없으면 [rawInput] 폴백**(D2): AI가 지목한 발췌가 항목마다 더
+        // 정밀하고(원문 전체가 아니라 그 할 일의 근거 문장), 서버가 주지 않는 경로(쪼개기 단계·구버전
+        // 응답)에서는 기존처럼 사용자 입력 원본(비파괴 보존, REQ-AI-0b — 구 `raw` 컬럼)이 실려
+        // 회귀가 없다.
         //
         // #131: the pre-generated UUID is echoed back as a [SavedTodo] in insertion order, so the
         // caller can offer the just-saved rows as split-pick candidates / persist them for the
@@ -159,8 +165,11 @@ internal class ChatRepositoryImpl @Inject constructor(
                     memo = item.memo,
                     importance = item.importance.toCode(),
                     estimatedMinutes = item.estimatedMinutes,
+                    dueDate = item.dueDate,
+                    dueTime = item.dueTime,
+                    reminderMinutesBefore = item.reminderMinutesBefore,
                     plannedFor = today,
-                    sourceExcerpt = rawInput,
+                    sourceExcerpt = item.sourceExcerpt ?: rawInput,
                     status = TaskStatus.ACTIVE.toCode(),
                     parentId = parentId,
                     sortOrder = baseSortOrder + index * SORT_ORDER_GAP,

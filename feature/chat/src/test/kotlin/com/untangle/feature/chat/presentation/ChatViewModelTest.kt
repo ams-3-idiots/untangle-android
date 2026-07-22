@@ -101,8 +101,26 @@ class ChatViewModelTest {
 
     private fun vm() = ChatViewModel(repository, reportRepository, analyticsHelper, savedStateHandle)
 
-    private fun aiTask(title: String) =
-        Task(title = title, memo = null, importance = Importance.LOW, estimatedMinutes = 15)
+    /**
+     * One AI draft. 서버 메타데이터 4종(#157)은 기본 null — AI가 채워 보낸 값이 담기까지 흘러가는지
+     * 보는 테스트만 채운다.
+     */
+    private fun aiTask(
+        title: String,
+        dueDate: String? = null,
+        dueTime: String? = null,
+        reminderMinutesBefore: Int? = null,
+        sourceExcerpt: String? = null,
+    ) = Task(
+        title = title,
+        memo = null,
+        importance = Importance.LOW,
+        estimatedMinutes = 15,
+        dueDate = dueDate,
+        dueTime = dueTime,
+        reminderMinutesBefore = reminderMinutesBefore,
+        sourceExcerpt = sourceExcerpt,
+    )
 
     private val state get() = latest!!.uiState.value
     private var latest: ChatViewModel? = null
@@ -485,6 +503,54 @@ class ChatViewModelTest {
         assertThat(committedItem.memo).isEqualTo("내 메모")
         assertThat(committedItem.importance).isEqualTo(Importance.HIGH)
         assertThat(committedItem.estimatedMinutes).isEqualTo(45)
+    }
+
+    @Test
+    fun `the AI's server metadata rides the card into the committed task, untouched by edits`() = runTest {
+        // #157: due/reminder/sourceExcerpt는 편집 표면이 없어 draft에 존재하지 않는다 — 카드 원본에서
+        // 곧장 CommittedTask로 건너가야 하고, 사용자가 제목·메모·시간을 고쳐도 살아남아야 한다.
+        coEvery { repository.dump(any()) } returns ChatOutcome.Success(
+            DumpResult(
+                sessionId = "ai-1",
+                tasks = listOf(
+                    aiTask(
+                        title = "치과 예약하기",
+                        dueDate = "2026-07-25",
+                        dueTime = "14:30",
+                        reminderMinutesBefore = 30,
+                        sourceExcerpt = "다음 주에 치과 예약해야 하는데",
+                    ),
+                ),
+                assistantText = "정리했어요",
+            ),
+        )
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+
+        val id0 = cardIdAt(0)
+        vm.handleIntent(
+            ChatContract.Intent.UpdateCardDraft(
+                id = id0,
+                title = "내가 고친 제목",
+                memo = "내 메모",
+                importance = Importance.HIGH,
+                minutes = 45,
+            ),
+        )
+        vm.handleIntent(ChatContract.Intent.ToggleCard(id0))
+        vm.handleIntent(ChatContract.Intent.Commit)
+
+        val captured = mutableListOf<List<CommittedTask>>()
+        coVerify(exactly = 1) { repository.commit(capture(captured), null, "정리할 것") }
+        val item = captured.single().single()
+        // 편집분(draft) + 서버 메타데이터(card 원본)가 한 값으로 합쳐진다.
+        assertThat(item.title).isEqualTo("내가 고친 제목")
+        assertThat(item.estimatedMinutes).isEqualTo(45)
+        assertThat(item.dueDate).isEqualTo("2026-07-25")
+        assertThat(item.dueTime).isEqualTo("14:30")
+        assertThat(item.reminderMinutesBefore).isEqualTo(30)
+        assertThat(item.sourceExcerpt).isEqualTo("다음 주에 치과 예약해야 하는데")
     }
 
     @Test

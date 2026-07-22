@@ -64,17 +64,30 @@ internal fun homeSnapshot(
     doneCount: Int = 0,
 ): HomeSnapshot = HomeSnapshot(activeTasks = active, doneCount = doneCount)
 
-/** A [CommittedTask] (담기 domain input). */
+/**
+ * A [CommittedTask] (담기 domain input).
+ *
+ * 서버 메타데이터 4종([dueDate]·[dueTime]·[reminderMinutesBefore]·[sourceExcerpt] — #157)은 기본 null:
+ * AI가 채워 보냈을 때만 실리는 값이라 대부분의 테스트는 건드리지 않는다.
+ */
 internal fun committed(
     title: String,
     memo: String? = null,
     importance: Importance = Importance.MEDIUM,
     estimatedMinutes: Int? = null,
+    dueDate: String? = null,
+    dueTime: String? = null,
+    reminderMinutesBefore: Int? = null,
+    sourceExcerpt: String? = null,
 ): CommittedTask = CommittedTask(
     title = title,
     memo = memo,
     importance = importance,
     estimatedMinutes = estimatedMinutes,
+    dueDate = dueDate,
+    dueTime = dueTime,
+    reminderMinutesBefore = reminderMinutesBefore,
+    sourceExcerpt = sourceExcerpt,
 )
 
 /**
