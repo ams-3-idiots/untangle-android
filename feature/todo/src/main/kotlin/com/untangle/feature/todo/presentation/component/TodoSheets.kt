@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -197,6 +198,7 @@ internal fun AddTodoSheet(
 internal fun EditTodoSheet(
     target: Todo,
     onIntent: (TodoContract.Intent) -> Unit,
+    completingIds: Set<String> = emptySet(),
 ) {
     val dimens = UntangleTheme.dimens
     val focusManager = LocalFocusManager.current
@@ -254,7 +256,7 @@ internal fun EditTodoSheet(
                 detectTapGestures { focusManager.clearFocus() }
             },
         ) {
-            SubtaskSection(target = target, onIntent = onIntent)
+            SubtaskSection(target = target, completingIds = completingIds, onIntent = onIntent)
 
             Spacer(Modifier.height(dimens.space5))
 
@@ -402,12 +404,15 @@ private fun EditHeaderMenu(
 @Composable
 private fun SubtaskSection(
     target: Todo,
+    completingIds: Set<String>,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val typography = UntangleTheme.typography
     val dimens = UntangleTheme.dimens
 
+    // Partition on the persisted flag only (#147): a row whose completion is still pending keeps
+    // its place in 미완료 while rendering as done, and slides into 완료 when the commit lands.
     val (pending, completed) = target.subtasks.partition { !it.isDone }
     val progress = target.subtasks.progress()
     var hideCompleted by rememberSaveable(target.id) { mutableStateOf(false) }
@@ -453,15 +458,26 @@ private fun SubtaskSection(
     HorizontalDivider(thickness = dimens.hairline, color = colors.line.light)
     Spacer(Modifier.height(dimens.space1))
 
+    // key(id) is load-bearing (#147): a row that completes leaves 미완료 and its successor takes the
+    // slot — without an identity that successor **inherits the checkbox animation state** and
+    // flashes checked for a frame.
     pending.forEach { subtask ->
-        DetailSubtaskRow(subtask = subtask, onIntent = onIntent)
+        key(subtask.id) {
+            DetailSubtaskRow(
+                subtask = subtask,
+                completing = subtask.id in completingIds,
+                onIntent = onIntent,
+            )
+        }
     }
 
     AddSubtaskField(onSubmit = { title -> onIntent(TodoContract.Intent.AddSubtask(title)) })
 
     if (!hideCompleted) {
         completed.forEach { subtask ->
-            DetailSubtaskRow(subtask = subtask, onIntent = onIntent)
+            key(subtask.id) {
+                DetailSubtaskRow(subtask = subtask, completing = false, onIntent = onIntent)
+            }
         }
     }
 }
@@ -484,6 +500,7 @@ private fun SubtaskSection(
 @Composable
 private fun DetailSubtaskRow(
     subtask: Subtask,
+    completing: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -522,8 +539,10 @@ private fun DetailSubtaskRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dimens.space2),
     ) {
+        // `|| completing` (#147): checked the moment it is tapped, before the deferred write lands.
+        val done = subtask.isDone || completing
         UntangleCheckbox(
-            checked = subtask.isDone,
+            checked = done,
             onToggle = { onIntent(TodoContract.Intent.ToggleSubtask(subtask)) },
             size = SubtaskCheckSize,
             shape = UntangleCheckboxShape.Box,
@@ -549,7 +568,7 @@ private fun DetailSubtaskRow(
         } else {
             Text(
                 text = subtask.title,
-                style = if (subtask.isDone) {
+                style = if (done) {
                     typography.body2.copy(color = colors.label.neutral, textDecoration = TextDecoration.LineThrough)
                 } else {
                     typography.body2.copy(color = colors.label.normal)

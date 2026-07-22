@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -88,9 +89,10 @@ private val SubtaskCheckSize = 18.dp
  *
  * @param expanded 하위작업 인라인 펼침 여부. 호출부가 `id !in collapsedIds`로 넘긴다 — 홈 기본은
  *   **펼침**(#133, 목업 `c1open: true`).
- * @param completing 완료가 체크됐지만 아직 커밋되지 않은 상태 (#147). 카드는 여전히 (A)/(B) 활성
- *   레이아웃으로 **제자리에** 있으면서 체크·취소선·뮤트된 제목만 완료된 모습으로 바뀐다 — 그 뒤
- *   Room 방출이 카드를 완료 자리로 옮긴다.
+ * @param completingIds 체크됐지만 아직 커밋되지 않은 행들의 id (#147, `State.completingIds` 그대로).
+ *   이 카드나 그 하위 행이 여기 들어 있으면 **제자리에** 있으면서 체크·취소선·뮤트된 제목만 완료된
+ *   모습으로 바뀐다 — 그 뒤 Room 방출이 카드를 완료 자리로 옮기거나(부모) 미완료 목록에서
+ *   빼낸다(하위). 부모/하위를 한 세트로 받는 이유는 하위 행이 이 카드 안에서 렌더되기 때문.
  */
 @Composable
 internal fun TodoCard(
@@ -102,10 +104,11 @@ internal fun TodoCard(
     expanded: Boolean = false,
     onToggleExpand: (() -> Unit)? = null,
     onToggleSubtask: ((Subtask) -> Unit)? = null,
-    completing: Boolean = false,
+    completingIds: Set<String> = emptySet(),
 ) {
     val dimens = UntangleTheme.dimens
     val active = todo.status == TaskStatus.ACTIVE
+    val completing = todo.id in completingIds
     val hasSubtasks = active && todo.subtasks.isNotEmpty()
     // The mock lists 미완료 하위작업만 (`cardSubs = dsubs.filter(!done)`).
     val pendingSubtasks = if (hasSubtasks) todo.subtasks.filter { !it.isDone } else emptyList()
@@ -131,6 +134,7 @@ internal fun TodoCard(
                 pendingSubtasks = pendingSubtasks,
                 expanded = expanded,
                 completing = completing,
+                completingIds = completingIds,
                 onToggle = onToggle,
                 onToggleExpand = onToggleExpand,
                 onToggleSubtask = onToggleSubtask,
@@ -152,6 +156,7 @@ private fun ActiveWithSubtasksCard(
     pendingSubtasks: List<Subtask>,
     expanded: Boolean,
     completing: Boolean,
+    completingIds: Set<String>,
     onToggle: (() -> Unit)?,
     onToggleExpand: (() -> Unit)?,
     onToggleSubtask: ((Subtask) -> Unit)?,
@@ -188,8 +193,20 @@ private fun ActiveWithSubtasksCard(
                     // 목업: 구분선 → 하위 행 → (행마다) 구분선.
                     SubtaskDivider()
                     pendingSubtasks.forEach { subtask ->
-                        SubtaskRow(subtask = subtask, onToggle = { onToggleSubtask(subtask) })
-                        SubtaskDivider()
+                        // key(id) is load-bearing (#147): when a completed row leaves this list its
+                        // successor slides into the same slot, and without an identity it would
+                        // **inherit that row's checkbox animation state** — the next step flashed
+                        // checked for a frame. Keying ties the animation to the subtask.
+                        key(subtask.id) {
+                            SubtaskRow(
+                                subtask = subtask,
+                                // Checked in place while its write is still pending — the row only
+                                // leaves this list once the commit flips `isDone`.
+                                completing = subtask.id in completingIds,
+                                onToggle = { onToggleSubtask(subtask) },
+                            )
+                            SubtaskDivider()
+                        }
                     }
                 }
             }
@@ -452,21 +469,26 @@ private fun SubtaskDivider() {
  * the mock's tighter 18dp check / 14 Medium label, indented to the title baseline. The done look is
  * expressed via `textStyle` (the row's contract) — home only lists 미완료 rows, but the branch keeps
  * the component honest for other callers.
+ *
+ * @param completing 체크됐지만 아직 커밋 전 (#147) — 저장된 `isDone`과 무관하게 완료된 모습으로
+ *   그린다. 홈은 미완료 행만 나열하므로, 이 유예가 없으면 행이 손가락 아래에서 즉시 사라진다.
  */
 @Composable
 internal fun SubtaskRow(
     subtask: Subtask,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    completing: Boolean = false,
 ) {
     val typography = UntangleTheme.typography
     val colors = UntangleTheme.colors
+    val done = subtask.isDone || completing
     UntangleCheckRow(
         text = subtask.title,
-        checked = subtask.isDone,
+        checked = done,
         onToggle = onToggle,
         checkSize = SubtaskCheckSize,
-        textStyle = if (subtask.isDone) {
+        textStyle = if (done) {
             typography.body3.copy(color = colors.label.neutral, textDecoration = TextDecoration.LineThrough)
         } else {
             typography.body3.copy(color = colors.label.normal)

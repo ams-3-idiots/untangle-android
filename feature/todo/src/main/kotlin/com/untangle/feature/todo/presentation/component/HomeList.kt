@@ -35,8 +35,9 @@ internal fun LazyListScope.homeItems(
         TodoCard(
             todo = todo,
             onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
-            // Checked in place while the write is still pending (#147).
-            completing = todo.id in state.completingIds,
+            // Checked in place while the write is still pending (#147) — covers both this card and
+            // its inline subtask rows.
+            completingIds = state.completingIds,
             onCardClick = if (active) {
                 { onIntent(TodoContract.Intent.EditTodo(todo.id)) }
             } else {
