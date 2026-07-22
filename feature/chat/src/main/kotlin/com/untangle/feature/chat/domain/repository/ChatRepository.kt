@@ -4,6 +4,8 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
+import com.untangle.feature.chat.domain.model.OnboardingProgress
+import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
 import kotlinx.coroutines.flow.Flow
@@ -83,6 +85,31 @@ internal interface ChatRepository {
      * carried by gap-allocated `sort_order` slots (#95 — UUID ids have no meaningful order). Every
      * card is stored `status = ACTIVE` with `sourceExcerpt = [rawInput]` (the non-destructive
      * original, REQ-AI-0b); title/memo/importance/estimate come from the card's detail draft.
+     *
+     * Returns the saved rows as [SavedTodo]s **in insertion order** (#131) — each carries the
+     * repository-generated UUID id, so the BD flow can offer the just-saved todos as split-pick
+     * candidates and onboarding can persist their ids for resume.
      */
-    suspend fun commit(items: List<CommittedTask>, parentId: String?, rawInput: String?)
+    suspend fun commit(items: List<CommittedTask>, parentId: String?, rawInput: String?): List<SavedTodo>
+
+    /**
+     * Resolve the onboarding chat stage (#131) from the shared user prefs
+     * (`onboardingSavedTaskIds`, core:datastore §3-A) + Room: no saved ids →
+     * [OnboardingProgress.NotStarted]; saved ids → each is re-hydrated via the single-row DAO read
+     * (soft-deleted/missing rows dropped) into [OnboardingProgress.TasksSaved]. If **none** survive,
+     * the stale ids are cleared and the stage collapses to [OnboardingProgress.NotStarted].
+     */
+    suspend fun onboardingProgress(): OnboardingProgress
+
+    /**
+     * Record the onboarding brain-dump save (#131): persist the saved task [ids] (selection order)
+     * to the shared prefs so a re-entry resumes at the split question ([onboardingProgress]).
+     */
+    suspend fun markOnboardingTasksSaved(ids: List<String>)
+
+    /**
+     * Mark the onboarding chat completed (#131): sets the shared `onboardingChatDone` flag (the
+     * login gate stops forcing the sheet) and clears the intermediate saved-ids marker.
+     */
+    suspend fun setOnboardingChatDone()
 }

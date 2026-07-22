@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.presentation
 
 import com.untangle.core.common.model.Importance
+import com.untangle.feature.chat.domain.model.SavedTodo
 import kotlinx.serialization.Serializable
 
 /**
@@ -35,9 +36,14 @@ internal sealed interface ChatMessage {
 
     /**
      * AI co-planner bubble (left-aligned, white speech bubble with a sharp top-start corner, #100).
-     * Carries a **deterministic** [id] (mode + step, e.g. `"bd_result"`) so the result card's [Feedback]
+     * Carries a **deterministic** [id] (mode + step, e.g. `"bd_intro"`) so the result card's [Feedback]
      * marker keys off a stable value even though the transcript is a derived list ([activeSegment])
      * recomputed on every render — the thumbs-up set + report target key off this [id].
+     *
+     * **결과 버블**의 id는 거기에 더해 **턴 스코프**다 — `"bd_result#3"`처럼 [resultId]가
+     * [ChatContract.State.turnSeq]를 붙인다(#131 후속): 고정 문자열이면 같은 세션의 다음 턴이 직전
+     * 턴의 👍/신고 대상을 그대로 물려받는다. 고정 프롬프트 버블(인트로·저장 확인 등)은 피드백이
+     * 붙지 않으므로 base 문자열 그대로다.
      */
     @Serializable
     data class Ai(val id: String, val text: String) : ChatMessage
@@ -76,20 +82,38 @@ internal sealed interface ChatMessage {
 
     /**
      * 👍/👎 feedback marker (#4) — appended once **directly under a mode's result card** (keyed to
-     * that result's AI [id], e.g. `"bd_result"`), so feedback shows on the substantive AI answer only,
+     * that result's **턴 스코프** AI [id], e.g. `"bd_result#3"` — [resultId], #131 후속), so a new turn
+     * never inherits the previous turn's thumbs-up; feedback shows on the substantive AI answer only,
      * not on intros / prompts / saved / "더 필요한 일" turns (#117). Never frozen into history (only the
      * live segment shows it).
      */
     @Serializable
     data class Feedback(val id: String) : ChatMessage
+
+    /**
+     * Split-pick card marker (#131) — after a BrainDump save, renders
+     * [ChatContract.State.savedTasks] as single-select rows + [세분화하기] (+ [아직 없어] when
+     * not onboarding). Live marker: [freeze] drops it (like [Confirmation]), so a confirmed pick /
+     * skip leaves only the text turns in history.
+     */
+    @Serializable
+    data object SplitPick : ChatMessage
+
+    /**
+     * Onboarding-done CTA marker (#131) — the [홈으로 가기] button under the onb_done bubble after
+     * the onboarding split saves. Live marker, never frozen into history.
+     */
+    @Serializable
+    data object HomeCta : ChatMessage
 }
 
 /**
  * One AI-suggested task card in the confirmation card [#120]. The AI service fills [title], [memo],
  * [importance] and [estimateMinutes] (mapped from the server `TaskDraft` — date/time attributes are
  * not surfaced yet, #95). For [ChatMode.Split] the [order] carries the 1-based step number (배열 순서 =
- * 실행 순서). The [id] is a stable per-turn key (`"<mode><index>"`) so the [ChatMessage.Feedback] set +
- * per-card drafts key off it. Feature-local, `internal`.
+ * 실행 순서). The [id] is a **턴 스코프** key (`"<mode><index>#<turnSeq>"` — [cardId], #131 후속) so the
+ * per-card state (drafts / checks / open edit sheet) can never bleed from one turn into the next.
+ * Feature-local, `internal`.
  */
 internal data class SuggestionCard(
     val id: String,
@@ -140,22 +164,28 @@ internal fun ChatMode.chipLabel(): String = when (this) {
 /** Deterministic id of the leading greeting AI bubble ([greetingHistory]). */
 internal const val GREETING_ID = "greeting"
 
-/** #3 single-line greeting copy (replaces the old 3-line intro). */
+/**
+ * 인사 버블 **시드** 카피 (#131 후속 카피 개정 — 2줄, 이름 없는 형태). 실제 렌더 카피는 항상
+ * [greetingText]가 결정하므로 이 상수는 "이름이 아직 안 왔을 때의 값"과 일치시켜 둔다.
+ */
 internal const val GREETING_TEXT =
-    "안녕하세요! AI 어시스턴트 탱글이에요. 어떤 도움이 필요하신가요?"
+    "안녕하세요!\nAI 어시스턴트 탱글이에요"
 
 /**
- * 인사 버블 카피 (#129 이름 개인화) — 저장된 이름이 있으면 "안녕하세요! {이름}님! …", 없으면
- * [GREETING_TEXT] 그대로. **렌더 시점 치환**이다: 히스토리에는 여전히 [GREETING_ID] +
- * [GREETING_TEXT]가 시드되고([greetingHistory] 불변 — 구조/seed 방식 유지), `ChatMessageItem`이
- * [GREETING_ID] 버블만 이 함수로 카피를 바꿔 그린다 — 이름이 인사 시드 이후(비동기 DataStore
- * 로드)에 도착해도 반영되고, 히스토리 재작성이 없다(#117 append-only 보존).
+ * 인사 버블 카피 (#129 이름 개인화 · #131 후속 카피 개정) — 저장된 이름이 있으면
+ * "안녕하세요. {이름} 님!\nAI 어시스턴트 탱글이에요", 없으면 [GREETING_TEXT] 그대로. 개행(`\n`)은
+ * 카피의 일부다(Compose `Text`가 그대로 개행 렌더).
+ *
+ * **렌더 시점 치환**이다: 히스토리에는 여전히 [GREETING_ID]/[ONB_GREETING_ID] + 시드 텍스트가
+ * 실리고([greetingHistory]·[onboardingGreetingHistory] 불변 — 구조/seed 방식 유지),
+ * `ChatMessageItem`이 인사 버블([GREETING_IDS])만 이 함수로 카피를 바꿔 그린다 — 이름이 인사 시드
+ * 이후(비동기 DataStore 로드)에 도착해도 반영되고, 히스토리 재작성이 없다(#117 append-only 보존).
  */
 internal fun greetingText(userName: String?): String =
     if (userName.isNullOrBlank()) {
         GREETING_TEXT
     } else {
-        "안녕하세요! ${userName}님! AI 어시스턴트 탱글이에요. 어떤 도움이 필요하신가요?"
+        "안녕하세요. ${userName} 님!\nAI 어시스턴트 탱글이에요"
     }
 
 /*
@@ -164,12 +194,112 @@ internal fun greetingText(userName: String?): String =
  * .assistantText]) and result cards come from the AI; these framing prompts stay client-owned (per
  * #117 they carry no 👍/👎 — they are not AI answers).
  */
-internal const val BD_INTRO = "머릿속에 떠오르는 것들을 그대로 말해주세요. 실행하기 쉬운 할 일로 정리해드릴게요."
+internal const val BD_INTRO = "오늘 해야하는 일을 모두 쏟아내주세요! 제가 정리해드릴게요!"
 internal const val AD_INTRO = "해야 할 일을 한 문장으로 입력하면 제목과 예상 시간을 자동으로 정리해드릴게요 :)"
 internal const val CV_INTRO = "지금 상황을 편하게 말해주세요. 새로 생긴 일이나 막히는 상황도 좋아요."
 internal const val SP_WRITE_PROMPT = "쪼개고 싶은 일을 작성해주세요"
 internal const val MORE_PROMPT = "더 필요한 일이 있으신가요?"
 internal const val SAVE_LABEL = "저장하기"
+
+/*
+ * 신 BD 플로우 카피 (#131 — Figma "Brain dump" 413:11443 · "Break down" 413:11585). 일반 챗과
+ * 온보딩이 공용으로 쓴다. BD 결과 버블은 서버 assistantText 대신 이 스크립트 고정 카피를 쓴다
+ * (서버 응답은 reveal 트리거로만).
+ */
+
+/** BD 결과 버블 — 스크립트 고정 (서버 assistantText 미사용, #131). 개행은 카피의 일부다. */
+internal const val BD_PICK_PROMPT = "오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?"
+
+/**
+ * BD 확정 CTA + 저장 echo 라벨 (#131 — BD 전용, 개수 파라미터화). 디자인 정본은 선택 개수를
+ * 라벨에 넣는다("3가지 저장하기"). [n]=0(=비활성 상태)이면 개수 없이 [SAVE_LABEL]로 폴백한다
+ * ("0가지 저장하기"는 어색하고, 그 상태에선 어차피 누를 수 없다). echo 말풍선도 같은 라벨을
+ * 쓴다(사용자 결정 — 누른 버튼과 말풍선 일치).
+ */
+internal fun startLabel(n: Int): String = if (n > 0) "${n}가지 저장하기" else SAVE_LABEL
+
+/** BD 카드 3개 상한 안내 캡션 (#131 — 카드 내 노출, 스낵바 금지). */
+internal const val PICK_LIMIT_NOTICE = "오늘 끝낼 일은 3개까지만 고를 수 있어요"
+
+/** BD 저장 확인 버블 카피 (#131). */
+internal fun bdSavedText(n: Int): String = "오늘 할 ${n}가지 일을 저장했어요."
+
+/** BD 저장 후 쪼개기 질문 버블 (#131). */
+internal const val SPLIT_PICK_PROMPT = "이 중에 더 작게 나눠보고 싶은 일이 있나요?"
+
+/** Split-pick 카드 CTA (#131). */
+internal const val SPLIT_PICK_CTA = "세분화하기"
+
+/** Split-pick 스킵 텍스트 버튼 + 그 echo (#131 — 일반 챗 전용, 온보딩 미노출). */
+internal const val SPLIT_SKIP_LABEL = "아직 없어"
+
+/**
+ * 온보딩 인사 버블 (#131 — 일반 인사와 달리 뒤에 질문·칩이 없다). 카피는 일반 인사와 **같고**
+ * ([GREETING_TEXT] 시드 → 렌더 시 [greetingText]로 이름 치환, #131 후속) id만 달라 온보딩 히스토리
+ * 시드([onboardingGreetingHistory])와 구분된다.
+ */
+internal const val ONB_GREETING_ID = "onb_greeting"
+internal const val ONB_GREETING_TEXT = GREETING_TEXT
+
+// TODO(#131): 디자인 확정 카피 대기 — 온보딩 완주 버블 문구는 임시본이다.
+internal const val ONB_DONE_TEXT = "좋아요, 오늘의 준비는 끝났어요! 이제 홈에서 하나씩 시작해볼까요?"
+
+/** 온보딩 완주 CTA 라벨 (#131). */
+internal const val HOME_CTA_LABEL = "홈으로 가기"
+
+/**
+ * 렌더 시점에 [greetingText]로 카피가 치환되는 인사 버블 id들 — 일반 챗([GREETING_ID])과
+ * **온보딩([ONB_GREETING_ID]) 둘 다**(#131 후속: 온보딩 인사에도 이름이 나와야 한다). 시드 텍스트는
+ * 건드리지 않고 표시만 바꾸므로 히스토리/직렬화 형상은 불변이다.
+ */
+internal val GREETING_IDS: Set<String> = setOf(GREETING_ID, ONB_GREETING_ID)
+
+/**
+ * The copy a [ChatMessage.Ai] bubble renders with: 인사 버블([GREETING_IDS])이면 [userName] 개인화
+ * 카피, 그 외에는 시드/AI 텍스트 그대로. 순수 함수라 `ChatMessageItem`(Composable) 없이 단위
+ * 테스트할 수 있다.
+ */
+internal fun ChatMessage.Ai.displayText(userName: String?): String =
+    if (id in GREETING_IDS) greetingText(userName) else text
+
+/*
+ * 결과 버블 id — 모드별 base + **턴 시퀀스**(#131 후속). 피드백(👍/👎)과 신고 대상이 이 id를 키로
+ * 쓰므로([ChatContract.State.thumbsUpIds]·[ChatContract.State.reportTargetId]) 턴마다 달라야 한다:
+ * 예전엔 모드별 고정 문자열이라 같은 세션의 새 턴(재입력·다시 정리하기·Split 이어가기)이 직전 턴의
+ * 👍를 그대로 물려받아 활성으로 보였다.
+ */
+
+internal const val BD_RESULT_BASE = "bd_result"
+internal const val AD_RESULT_BASE = "ad_result"
+internal const val SP_TURN_BASE = "sp_turn"
+internal const val CV_RESULT_BASE = "cv_result"
+
+/**
+ * 결과 AI 버블의 **턴 스코프 id** = `"<base>#<turnSeq>"`.
+ *
+ * - **결정적**: [activeSegment]는 매 렌더 재계산되는 순수 파생이라 난수·시각을 쓸 수 없다. 같은
+ *   State면 항상 같은 id.
+ * - **턴 중 불변**: [ChatContract.State.turnSeq]는 새 AI 턴이 시작될 때만 증가하므로(리듀서 규칙)
+ *   카드 표시~저장 사이에는 id가 고정된다 = 👍 토글 상태가 유지된다.
+ * - **턴 간 상이**: 새 턴이 시작되면 시퀀스가 올라 id가 반드시 달라진다.
+ *
+ * 결과 버블([ChatMessage.Ai])과 짝인 [ChatMessage.Feedback]이 **반드시 이 함수의 같은 호출 결과**를
+ * 공유하도록 [activeSegment]가 지역 변수 하나로 묶어 쓴다(둘이 어긋날 수 없게).
+ */
+internal fun resultId(base: String, turnSeq: Int): String = "$base#$turnSeq"
+
+/**
+ * 결과 **카드** id — `"<prefix><index>#<turnSeq>"` (#131 후속). [resultId]를 그대로 재사용해 포맷이
+ * 두 군데로 갈라지지 않게 한다.
+ *
+ * 카드 id는 [ChatContract.State.cardDrafts](연필 편집값)·[ChatContract.State.checkedCardIds](BD 체크)
+ * ·[ChatContract.State.detailCardId](편집 시트)의 키다. 예전엔 `"sp0"`처럼 턴마다 재사용돼
+ * [ChatContract.Event.SplitContinued]처럼 `copy`로 이어지는 경로에서 **직전 턴의 편집값이 새 턴의 같은
+ * 인덱스 카드에 그대로 붙었다**(사용자가 편집한 적 없는 카드에 남의 값). 턴 스코프로 올려 그 매칭을
+ * 원천 차단한다.
+ */
+internal fun cardId(prefix: String, index: Int, turnSeq: Int): String =
+    resultId("$prefix$index", turnSeq)
 
 /** The transcript's leading turn: the greeting bubble + the four mode chips (the idle picker, #9). */
 internal fun greetingHistory(): List<ChatMessage> = listOf(
@@ -178,10 +308,33 @@ internal fun greetingHistory(): List<ChatMessage> = listOf(
 )
 
 /**
+ * 온보딩 첫 진입(NotStarted) 히스토리 시드 (#131): 인사 1버블뿐, 모드 칩 없음 — 이어지는 BD 인트로
+ * 버블은 [activeSegment]의 기존 `bd_intro` 경로가 그린다(mode = BrainDump로 시드됨). 인사 id는
+ * [ONB_GREETING_ID](모드 칩 없는 온보딩 시드를 일반 인사와 구분) — 이름 개인화 치환은 일반 인사와
+ * **동일하게** 적용된다([GREETING_IDS], #131 후속).
+ */
+internal fun onboardingGreetingHistory(): List<ChatMessage> = listOf(
+    ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT),
+)
+
+/**
+ * 온보딩 이어하기(TasksSaved) 히스토리 시드 (#131): 인사 → 저장 확인(bd_saved) → 쪼개기 모드 전환
+ * 라벨 → 쪼개기 질문(bd_split_q). 유저 echo 없음(과거 세션의 입력은 재구성하지 않는다) —
+ * [ChatMessage.SplitPick] 마커는 [activeSegment]가 라이브로 렌더한다.
+ */
+internal fun onboardingResumeHistory(saved: List<SavedTodo>): List<ChatMessage> = listOf(
+    ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT),
+    ChatMessage.Ai("bd_saved", bdSavedText(saved.size)),
+    ChatMessage.ModeSwitch(ChatMode.Split.chipLabel()),
+    ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT),
+)
+
+/**
  * Freeze the current mode segment into [ChatContract.State.history] (#9): keep only the
  * non-interactive turns ([ChatMessage.Ai]/[ChatMessage.User]/[ChatMessage.ModeSwitch]/
  * [ChatMessage.ModeChips]) and drop the live markers ([ChatMessage.Typing]/[ChatMessage.Confirmation]
- * / [ChatMessage.WhatNowPick]/[ChatMessage.Feedback]) — this is what stops
+ * / [ChatMessage.WhatNowPick]/[ChatMessage.Feedback]/[ChatMessage.SplitPick]/[ChatMessage.HomeCta],
+ * #131 — the inclusion filter drops the new markers automatically) — this is what stops
  * a frozen marker from re-expanding against a new state. Called by [ChatViewModel.reduce] whenever a
  * new segment starts (mode switch / 다시 작성하기 / 저장 후 새 대화).
  */
@@ -219,6 +372,10 @@ internal fun minutesText(minutes: Int?): String? {
  * [ChatMessage.ModeChips] (#6). The 👍/👎 [ChatMessage.Feedback] marker is appended **only under a
  * mode's result card** (keyed to that result's AI id), so it shows on the substantive AI answer and
  * never on an intro / prompt / saved / "더 필요한 일" turn (#117).
+ *
+ * 모드 인트로(`bd_intro`/`ad_intro`/`cv_intro`)는 [ChatContract.State.introShown] 가드를 받는다
+ * (#131 후속): 같은 세션에서 새 턴을 이어 붙이면 직전 세그먼트가 [freeze]로 히스토리에 실려 인트로가
+ * 이미 위에 있으므로 다시 붙이지 않는다.
  */
 internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = buildList {
     // Mode-entry echo — only for a chip-tapped, non-context mode (§chipEntered).
@@ -230,34 +387,60 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
         ChatMode.None -> Unit // Idle: the greeting + chips live in history (greetingHistory()).
 
         ChatMode.BrainDump -> {
-            add(ChatMessage.Ai("bd_intro", BD_INTRO))
-            state.userText?.let { add(ChatMessage.User(it)) }
-            if (state.thinking) add(ChatMessage.Typing)
-            state.assistantText?.let { text ->
-                add(ChatMessage.Ai("bd_result", text))
-                if (state.resultCards.isNotEmpty()) {
-                    add(ChatMessage.Confirmation)
-                    // Feedback attaches to the result answer only (#117), never the intro/saved/more turns.
-                    add(ChatMessage.Feedback("bd_result"))
+            // 온보딩 이어하기 판별 (#131): committed인데 이 세그먼트에서 dump가 오간 적이 없다
+            // (userText·assistantText 둘 다 null) = TasksSaved 재구성 — committed 턴들(인사·
+            // bd_saved·모드 전환·bd_split_q)은 이미 onboardingResumeHistory()로 history에 실려
+            // 있으므로 라이브 세그먼트는 쪼개기 선택 카드만 그린다.
+            val resumed = state.committed && state.userText == null && state.assistantText == null
+            if (resumed) {
+                add(ChatMessage.SplitPick)
+            } else {
+                // 인트로는 세션당 1번 (#131 후속): 같은 세션에서 새 턴을 이어 붙일 때
+                // ([ChatContract.Event.TurnSubmitted] mid-flow)는 직전 세그먼트가 이미 얼려져
+                // 히스토리에 인트로가 있으므로 introShown = true로 스킵한다.
+                if (!state.introShown) add(ChatMessage.Ai("bd_intro", BD_INTRO))
+                state.userText?.let { add(ChatMessage.User(it)) }
+                if (state.thinking) add(ChatMessage.Typing)
+                if (state.assistantText != null) {
+                    // 결과 버블 ↔ Feedback 마커가 같은 턴 스코프 id를 공유한다 (#131 후속).
+                    val bdResultId = resultId(BD_RESULT_BASE, state.turnSeq)
+                    if (state.resultCards.isNotEmpty()) {
+                        // BD 결과 버블은 스크립트 고정 (#131) — 서버 assistantText는 reveal 트리거로만.
+                        add(ChatMessage.Ai(bdResultId, BD_PICK_PROMPT))
+                        add(ChatMessage.Confirmation)
+                        // Feedback attaches to the result answer only (#117), never the intro/saved turns.
+                        add(ChatMessage.Feedback(bdResultId))
+                    } else {
+                        // 카드 0개 = AI가 실행할 일을 못 뽑은 턴 — 픽 카피("…골라볼까요?")를 쓰면
+                        // 카드 없는 모순 화면이 되므로 서버의 재입력 안내를 그대로 노출한다.
+                        // resultVisible=false로 남아 입력바 재전송이 새 dump를 시작한다.
+                        add(ChatMessage.Ai(bdResultId, state.assistantText))
+                    }
                 }
-            }
-            if (state.committed) {
-                add(ChatMessage.User(SAVE_LABEL))
-                add(ChatMessage.Ai("bd_saved", "${state.savedCount}개 항목을 할 일 목록으로 저장했어요."))
-                add(ChatMessage.Ai("bd_more", MORE_PROMPT))
-                add(ChatMessage.ModeChips)
+                if (state.committed) {
+                    // 저장 후 쪼개기 질문 단계 (#131): echo → 저장 확인 → 쪼개기 모드 전환 라벨 →
+                    // 쪼개기 질문 → 선택 카드. "더 필요한 일" 프롬프트·ModeChips는 이 분기에 없다 —
+                    // 스킵([아직 없어], 일반 챗)이 SplitSkipped로 그 턴을 만든다.
+                    add(ChatMessage.User(startLabel(state.savedCount)))
+                    add(ChatMessage.Ai("bd_saved", bdSavedText(state.savedCount)))
+                    add(ChatMessage.ModeSwitch(ChatMode.Split.chipLabel()))
+                    add(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
+                    add(ChatMessage.SplitPick)
+                }
             }
         }
 
         ChatMode.QuickAdd -> {
-            add(ChatMessage.Ai("ad_intro", AD_INTRO))
+            // 인트로는 세션당 1번 (#131 후속 — BrainDump 분기 주석 참조).
+            if (!state.introShown) add(ChatMessage.Ai("ad_intro", AD_INTRO))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) add(ChatMessage.Typing)
             state.assistantText?.let { text ->
-                add(ChatMessage.Ai("ad_result", text))
+                val adResultId = resultId(AD_RESULT_BASE, state.turnSeq)
+                add(ChatMessage.Ai(adResultId, text))
                 if (state.resultCards.isNotEmpty()) {
                     add(ChatMessage.Confirmation)
-                    add(ChatMessage.Feedback("ad_result"))
+                    add(ChatMessage.Feedback(adResultId))
                 }
             }
             if (state.committed) {
@@ -279,30 +462,39 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                 if (state.thinking) {
                     add(ChatMessage.Typing)
                 } else {
-                    state.assistantText?.let { add(ChatMessage.Ai("sp_turn", it)) }
+                    val spTurnId = resultId(SP_TURN_BASE, state.turnSeq)
+                    state.assistantText?.let { add(ChatMessage.Ai(spTurnId, it)) }
                     if (state.splitOptions.isNotEmpty()) add(ChatMessage.SplitOptions)
                     if (state.resultVisible && state.resultCards.isNotEmpty()) {
                         add(ChatMessage.Confirmation)
-                        add(ChatMessage.Feedback("sp_turn"))
+                        add(ChatMessage.Feedback(spTurnId))
                     }
                 }
                 if (state.committed) {
                     add(ChatMessage.User(SAVE_LABEL))
                     add(ChatMessage.Ai("sp_saved", "'${state.splitTarget}' 할 일에 ${state.savedCount}가지의 하위 항목을 추가했어요."))
-                    add(ChatMessage.Ai("sp_more", MORE_PROMPT))
-                    add(ChatMessage.ModeChips)
+                    if (state.onboarding) {
+                        // 온보딩 완주 (#131): 홈 CTA로 종결 — "더 필요한 일"·모드 칩 미노출.
+                        add(ChatMessage.Ai("onb_done", ONB_DONE_TEXT))
+                        add(ChatMessage.HomeCta)
+                    } else {
+                        add(ChatMessage.Ai("sp_more", MORE_PROMPT))
+                        add(ChatMessage.ModeChips)
+                    }
                 }
             }
         }
 
         ChatMode.WhatNow -> {
-            add(ChatMessage.Ai("cv_intro", CV_INTRO))
+            // 인트로는 세션당 1번 (#131 후속 — BrainDump 분기 주석 참조).
+            if (!state.introShown) add(ChatMessage.Ai("cv_intro", CV_INTRO))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) add(ChatMessage.Typing)
             if (state.whatNowRec != null) {
-                state.assistantText?.let { add(ChatMessage.Ai("cv_result", it)) }
+                val cvResultId = resultId(CV_RESULT_BASE, state.turnSeq)
+                state.assistantText?.let { add(ChatMessage.Ai(cvResultId, it)) }
                 add(ChatMessage.WhatNowPick)
-                add(ChatMessage.Feedback("cv_result"))
+                add(ChatMessage.Feedback(cvResultId))
             }
             if (state.committed) {
                 add(ChatMessage.User(SAVE_LABEL))
@@ -331,6 +523,8 @@ internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?)
             ChatMessage.WhatNowPick,
             ChatMessage.ModeChips,
             ChatMessage.SplitOptions,
+            ChatMessage.SplitPick,
+            ChatMessage.HomeCta,
             -> null
             is ChatMessage.ModeSwitch -> null
             is ChatMessage.Feedback -> null
