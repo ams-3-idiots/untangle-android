@@ -17,14 +17,12 @@ import com.untangle.feature.chat.data.remote.dto.SuggestRequest
 import com.untangle.feature.chat.data.remote.dto.SuggestResponse
 import com.untangle.feature.chat.data.remote.dto.TaskDraftDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
-import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.httpError
 import com.untangle.core.common.model.Importance
 import com.untangle.feature.chat.taskEntity
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
@@ -180,6 +178,74 @@ class ChatRepositoryImplTest {
         assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
     }
 
+    // ---- commit(): 서버가 준 필드 전수 기록 (#157) ------------------------------------------------
+
+    @Test
+    fun `commit writes the AI-provided due, time and reminder columns`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.nextSortOrder(null) } returns 1024L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        repo.commit(
+            items = listOf(
+                committed(
+                    title = "치과 예약하기",
+                    dueDate = "2026-07-25",
+                    dueTime = "14:30",
+                    reminderMinutesBefore = 30,
+                ),
+                committed(title = "빨래"), // 서버가 마감을 안 준 항목은 그대로 null
+            ),
+            parentId = null,
+            rawInput = null,
+        )
+
+        assertThat(captured.map { it.dueDate }).containsExactly("2026-07-25", null).inOrder()
+        assertThat(captured.map { it.dueTime }).containsExactly("14:30", null).inOrder()
+        assertThat(captured.map { it.reminderMinutesBefore }).containsExactly(30, null).inOrder()
+        // 마감 축은 저장만 하고 배정일은 건드리지 않는다 (#141 유지 — 서로 다른 축).
+        assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
+    }
+
+    @Test
+    fun `commit prefers the item's server sourceExcerpt over the raw input`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.nextSortOrder(null) } returns 1024L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        repo.commit(
+            items = listOf(
+                committed(title = "치과 예약하기", sourceExcerpt = "다음 주에 치과 예약해야 하는데"),
+                committed(title = "빨래", sourceExcerpt = "빨래도 밀렸고"),
+            ),
+            parentId = null,
+            rawInput = "다음 주에 치과 예약해야 하는데 빨래도 밀렸고 정신이 없어",
+        )
+
+        // 항목별 발췌가 원문 전체보다 정밀하다 (#157 D2).
+        assertThat(captured.map { it.sourceExcerpt })
+            .containsExactly("다음 주에 치과 예약해야 하는데", "빨래도 밀렸고").inOrder()
+    }
+
+    @Test
+    fun `commit falls back to the raw input when the server sent no sourceExcerpt`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.nextSortOrder(null) } returns 1024L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        repo.commit(
+            items = listOf(
+                committed(title = "치과 예약하기", sourceExcerpt = "치과 예약"),
+                committed(title = "빨래", sourceExcerpt = null),
+            ),
+            parentId = null,
+            rawInput = "원본 입력",
+        )
+
+        // 폴백은 항목 단위다 — 발췌가 온 항목만 그 값을 쓰고, 없는 항목은 기존 동작(rawInput) 그대로다.
+        assertThat(captured.map { it.sourceExcerpt }).containsExactly("치과 예약", "원본 입력").inOrder()
+    }
+
     // ---- addSplitTarget() ---------------------------------------------------------------------
 
     @Test
@@ -252,64 +318,18 @@ class ChatRepositoryImplTest {
         assertThat(snapshot.total).isEqualTo(0)
     }
 
-    // ---- onboardingProgress() (#131) -----------------------------------------------------------
+    // ---- onboarding 진입 기록 (#131 · 재개 기계 은퇴 #152) ---------------------------------------
 
     @Test
-    fun `onboardingProgress is NotStarted when no ids are stored`() = runTest {
-        every { userPreferences.onboardingSavedTaskIds } returns flowOf(emptyList())
-
-        assertThat(repo.onboardingProgress()).isEqualTo(OnboardingProgress.NotStarted)
-        coVerify(exactly = 0) { dao.getTask(any()) }
-        coVerify(exactly = 0) { userPreferences.clearOnboardingSavedTaskIds() }
-    }
-
-    @Test
-    fun `onboardingProgress rehydrates the stored ids in order and drops dead rows`() = runTest {
-        every { userPreferences.onboardingSavedTaskIds } returns flowOf(listOf("a", "b", "c"))
-        coEvery { dao.getTask("a") } returns taskEntity("a", title = "빨래", estimatedMinutes = 10)
-        coEvery { dao.getTask("b") } returns null // soft-deleted/유실 — 떨군다
-        coEvery { dao.getTask("c") } returns taskEntity("c", title = "설거지", estimatedMinutes = null)
-
-        val progress = repo.onboardingProgress()
-
-        assertThat(progress).isInstanceOf(OnboardingProgress.TasksSaved::class.java)
-        val saved = (progress as OnboardingProgress.TasksSaved).saved
-        assertThat(saved.map { it.id }).containsExactly("a", "c").inOrder() // 저장 순서 보존
-        assertThat(saved.map { it.title }).containsExactly("빨래", "설거지").inOrder()
-        assertThat(saved.map { it.estimatedMinutes }).containsExactly(10, null).inOrder()
-        coVerify(exactly = 0) { userPreferences.clearOnboardingSavedTaskIds() }
-    }
-
-    @Test
-    fun `onboardingProgress clears the stale ids and restarts when every row is gone`() = runTest {
-        every { userPreferences.onboardingSavedTaskIds } returns flowOf(listOf("a", "b"))
-        coEvery { dao.getTask(any()) } returns null
-        coEvery { userPreferences.clearOnboardingSavedTaskIds() } just Runs
-
-        assertThat(repo.onboardingProgress()).isEqualTo(OnboardingProgress.NotStarted)
-        coVerify(exactly = 1) { userPreferences.clearOnboardingSavedTaskIds() }
-    }
-
-    // ---- onboarding prefs writes (#131) --------------------------------------------------------
-
-    @Test
-    fun `markOnboardingTasksSaved delegates the ordered ids to the prefs datasource`() = runTest {
-        coEvery { userPreferences.setOnboardingSavedTaskIds(any()) } just Runs
-
-        repo.markOnboardingTasksSaved(listOf("x", "y", "z"))
-
-        coVerify(exactly = 1) { userPreferences.setOnboardingSavedTaskIds(listOf("x", "y", "z")) }
-    }
-
-    @Test
-    fun `setOnboardingChatDone records done and clears the intermediate ids`() = runTest {
+    fun `setOnboardingChatDone only records the flag and touches nothing else`() = runTest {
         coEvery { userPreferences.setOnboardingChatDone() } just Runs
-        coEvery { userPreferences.clearOnboardingSavedTaskIds() } just Runs
 
         repo.setOnboardingChatDone()
 
+        // 중간 stage(저장 ids) 마커가 사라졌으므로 이 write는 플래그 한 번으로 끝난다 — 부수 클리어
+        // 호출이 다시 생기면 여기서 잡힌다(#152).
         coVerify(exactly = 1) { userPreferences.setOnboardingChatDone() }
-        coVerify(exactly = 1) { userPreferences.clearOnboardingSavedTaskIds() }
+        coVerify(exactly = 0) { dao.getTask(any()) }
     }
 
     // ---- callAi(): success (via startDecompose — direct call, no session) ----------------------

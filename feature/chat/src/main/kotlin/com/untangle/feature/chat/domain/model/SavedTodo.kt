@@ -7,9 +7,8 @@ package com.untangle.feature.chat.domain.model
  * (= list order = run order), so presentation can offer the just-saved rows back to the user as the
  * split-pick candidates (BD → "이 중에 더 작게 나눠보고 싶은 일이 있나요?") without re-querying Room.
  *
- * Also the onboarding resume unit: the saved ids are persisted to prefs
- * (`onboardingSavedTaskIds`) and re-hydrated into [SavedTodo]s by
- * [com.untangle.feature.chat.domain.repository.ChatRepository.onboardingProgress]. Feature-local,
+ * 재방문 진입 판정(#148)이 읽는 오늘의 미완료 할 일도 같은 타입으로 실려 온다
+ * ([HomeSnapshot.activeTasks]) — 카드 입장에선 둘 다 "지금 고를 수 있는 것들"이다. Feature-local,
  * `internal`.
  */
 internal data class SavedTodo(

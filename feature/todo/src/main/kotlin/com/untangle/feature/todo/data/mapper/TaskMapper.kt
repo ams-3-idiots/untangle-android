@@ -38,16 +38,23 @@ internal fun TaskEntity.toDomain(): Todo = Todo(
 )
 
 /**
- * Child row → the lean [Subtask] (id / title / isDone / parentId). Rows reaching this mapper come
- * from `TaskDao.observeSubtasks()` (`parent_id IS NOT NULL`), so [parentId] is non-null in
- * practice; an unexpected null degrades to `""` (the use case's `groupBy` then simply never
+ * Child row → the lean [Subtask] (id / title / isDone / parentId + 예상 시간). Rows reaching this
+ * mapper come from `TaskDao.observeSubtasks()` (`parent_id IS NOT NULL`), so [parentId] is non-null
+ * in practice; an unexpected null degrades to `""` (the use case's `groupBy` then simply never
  * attaches it, rather than crashing).
+ *
+ * `estimated_minutes` is carried since #157: AI 쪼개기 writes it on every step it produces and this
+ * mapper was the one place it got dropped, so the value reached the DB but never the screen (the
+ * parent [toDomain] mapped its own estimate all along — 부모만 쓰고 자식만 버리던 비대칭). Still a
+ * plain pass-through: NULL stays NULL (미지정) — unlike importance there is no fallback to invent,
+ * and the row simply renders without a time.
  */
 internal fun TaskEntity.toSubtask(): Subtask = Subtask(
     id = id,
     title = title,
     isDone = status.toTaskStatus() == TaskStatus.DONE,
     parentId = parentId.orEmpty(),
+    estimatedMinutes = estimatedMinutes,
 )
 
 /**

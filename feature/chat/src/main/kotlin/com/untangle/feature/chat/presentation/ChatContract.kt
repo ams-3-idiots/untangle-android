@@ -3,7 +3,6 @@ package com.untangle.feature.chat.presentation
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.model.Importance
 import com.untangle.core.navigation.ChatStartMode
-import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.SavedTodo
 
 /**
@@ -52,8 +51,8 @@ internal interface ChatContract {
      *   [Event.SplitTargetCreated]·[Event.Regenerated]) — 턴 진행 중(reveal·체크·저장)에는 불변이라
      *   👍 상태가 유지된다. 모드 전환·스킵 같은 fresh-State 분기는 **승계만**(리셋하면 그 모드로
      *   되돌아왔을 때 id가 재사용된다). 대화를 처음부터 세우는 [Event.FlowReset]·
-     *   [Event.OnboardingStarted]만 0으로 리셋한다 — 두 분기는 [thumbsUpIds]도 비우므로 재사용될
-     *   id에 딸린 유령 상태가 없다.
+     *   [Event.OnboardingStarted]만 0으로 리셋한다(두 분기 모두 새 `State`를 기본값으로 세운다) —
+     *   [thumbsUpIds]도 함께 비므로 재사용될 id에 딸린 유령 상태가 없다.
      * @param mode active AI mode (or [ChatMode.None] = idle: only the greeting history is shown).
      * @param splitTarget confirmed Split (§5) target task title; null = prompt the user to write the
      *   task to split (write-first, #117 — no existing-todo picker).
@@ -86,9 +85,9 @@ internal interface ChatContract {
      * @param pickLimitHit the user tried to check a [BD_PICK_LIMIT]+1-th BrainDump card (#131) —
      *   renders the in-card limit caption (no snackbar); cleared on any successful toggle / new turn.
      * @param savedTasks the todos saved by the latest BrainDump commit (#131, insertion order —
-     *   [ChatContract.Event.Committed]). Also seeded by an onboarding resume
-     *   ([OnboardingProgress.TasksSaved]). 온보딩 진행 기록·저장 후 단계 판별용이며, 쪼개기 선택
-     *   카드가 **렌더하는** 목록은 [pickTargets]다 (#148 — 저장 직후엔 둘의 값이 같다).
+     *   [ChatContract.Event.Committed]). 저장 후 단계 판별용(온보딩 쪼개기 질문 단계의 자유입력
+     *   가드)이며, 쪼개기 선택 카드가 **렌더하는** 목록은 [pickTargets]다 (#148 — 저장 직후엔 둘의
+     *   값이 같다).
      * @param splitPickId the single selected split-pick candidate id (#131); null = none selected
      *   ([Intent.ConfirmSplitPick] disabled).
      * @param cardDrafts per-card detail edits (§0.4 수정) keyed by card id — title + memo + importance
@@ -217,8 +216,9 @@ internal interface ChatContract {
         /**
          * Sheet entered (fired once by [com.untangle.feature.chat.ChatSheet]); a non-null [itemId]
          * means Split-with-context (§5 (b) — write prompt skipped, target mounted, decompose started).
-         * [onboarding] = the forced onboarding chat (#131): the stage is re-queried from prefs+Room
-         * ([ChatRepository.onboardingProgress]) instead of a [Event.FlowReset].
+         * [onboarding] = the forced onboarding chat (#131): the transcript is seeded by
+         * [Event.OnboardingStarted] (순수 재구성) instead of a [Event.FlowReset], and 진입 즉시
+         * 완료 플래그가 기록된다 (#152 — 강제는 최초 1회 세션).
          *
          * [startMode] (#141) = 열자마자 진입할 플로우(Revisit의 [오늘 할 일 정하기]). null이면 오늘
          * 배정 개수로 대화가 자동 결정된다(#148 — [Event.EntryResolved]). 지정 시 그 판정을
@@ -360,12 +360,14 @@ internal interface ChatContract {
         data class CardToggled(val id: String) : Event
 
         /**
-         * The onboarding chat was entered and its stage resolved (#131) — rebuilds the transcript
-         * from [progress] (NotStarted → onboarding greeting + BD flow; TasksSaved → resume at the
-         * split question). The single onboarding reconstruction path (fresh open / re-open /
-         * process death all land here).
+         * 온보딩 챗이 열렸다 (#131 — 재개 기계 은퇴 #152). 온보딩 인사 + BrainDump로 대화를
+         * **순수 재구성**한다: 조회할 stage가 없으므로(prefs/Room 접근 0) 파라미터도 없다.
+         *
+         * 온보딩의 단일 재구성 경로다 — 첫 진입·재진입·프로세스 데스 복원이 모두 여기로 온다.
+         * 셋 다 같은 결과를 내는 게 맞다: 강제는 최초 1회 세션이고, 그 세션 안에서 대화가 어디까지
+         * 갔는지는 다음 실행에 이어 붙일 대상이 아니다(다음 실행은 홈 직행).
          */
-        data class OnboardingStarted(val progress: OnboardingProgress) : Event
+        data object OnboardingStarted : Event
 
         /** A split-pick candidate row was toggled (#131) — single select (same id = deselect). */
         data class SplitPickToggled(val id: String) : Event

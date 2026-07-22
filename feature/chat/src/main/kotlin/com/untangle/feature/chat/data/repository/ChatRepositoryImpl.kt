@@ -28,7 +28,6 @@ import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
-import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
@@ -137,8 +136,14 @@ internal class ChatRepositoryImpl @Inject constructor(
         // (#95: UUID PKs have no meaningful order). BrainDump/QuickAdd → top-level (parentId
         // null), Split → children under [parentId]. importance/memo come from the card's detail
         // draft (§0.4 수정, #84 연장; stored as the integer code / plain text), ACTIVE (lowercase
-        // canonical) so it lands in the home "할 일" section, sourceExcerpt=[rawInput] (the
-        // non-destructive original, REQ-AI-0b — the old `raw` column renamed).
+        // canonical) so it lands in the home "할 일" section.
+        //
+        // #157: due/dueTime/reminder는 AI가 채워 보낸 값을 그대로 기록한다(컬럼은 #95에 이미 있었고
+        // UI 노출은 아직 없다 — 마감 축 백로그 #141 유지, D1 "저장만"). sourceExcerpt는
+        // **항목별 서버 발췌 우선, 없으면 [rawInput] 폴백**(D2): AI가 지목한 발췌가 항목마다 더
+        // 정밀하고(원문 전체가 아니라 그 할 일의 근거 문장), 서버가 주지 않는 경로(쪼개기 단계·구버전
+        // 응답)에서는 기존처럼 사용자 입력 원본(비파괴 보존, REQ-AI-0b — 구 `raw` 컬럼)이 실려
+        // 회귀가 없다.
         //
         // #131: the pre-generated UUID is echoed back as a [SavedTodo] in insertion order, so the
         // caller can offer the just-saved rows as split-pick candidates / persist them for the
@@ -159,8 +164,11 @@ internal class ChatRepositoryImpl @Inject constructor(
                     memo = item.memo,
                     importance = item.importance.toCode(),
                     estimatedMinutes = item.estimatedMinutes,
+                    dueDate = item.dueDate,
+                    dueTime = item.dueTime,
+                    reminderMinutesBefore = item.reminderMinutesBefore,
                     plannedFor = today,
-                    sourceExcerpt = rawInput,
+                    sourceExcerpt = item.sourceExcerpt ?: rawInput,
                     status = TaskStatus.ACTIVE.toCode(),
                     parentId = parentId,
                     sortOrder = baseSortOrder + index * SORT_ORDER_GAP,
@@ -172,35 +180,13 @@ internal class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    // ---- 온보딩 챗 stage (#131) ----------------------------------------------------------------
-    // 온보딩 진행 상태의 SSOT는 공유 user prefs(onboardingSavedTaskIds / onboardingChatDone,
-    // core:datastore §3-A) + Room이다 — transcript를 저장/복원하지 않고, 진입 때마다 이 stage를
-    // 재조회해 대화를 재구성한다(단일 경로).
-
-    override suspend fun onboardingProgress(): OnboardingProgress {
-        val ids = userPreferences.onboardingSavedTaskIds.first()
-        if (ids.isEmpty()) return OnboardingProgress.NotStarted
-        // 저장 순서 그대로 각 id를 단건 조회(#84 seam)로 복원 — soft-delete/유실된 행은 떨군다.
-        val alive = ids.mapNotNull { id ->
-            dao.getTask(id)?.let { SavedTodo(id = it.id, title = it.title, estimatedMinutes = it.estimatedMinutes) }
-        }
-        if (alive.isEmpty()) {
-            // 전부 소실: stale 마커를 지우고 처음부터 다시 시작한다.
-            userPreferences.clearOnboardingSavedTaskIds()
-            return OnboardingProgress.NotStarted
-        }
-        return OnboardingProgress.TasksSaved(alive)
-    }
-
-    override suspend fun markOnboardingTasksSaved(ids: List<String>) {
-        userPreferences.setOnboardingSavedTaskIds(ids)
-    }
+    // ---- 온보딩 챗 진입 기록 (#131 · 의미 개정 #152) -----------------------------------------
+    // 온보딩 강제 여부의 SSOT는 공유 user prefs(onboardingChatDone, core:datastore §3-A) 한 키뿐이다.
+    // 중간 stage(저장된 task ids) 재개 기계는 #152에서 은퇴했다 — 강제가 최초 1회 세션으로 끝나므로
+    // "어디까지 했는지"를 기억해 다음 실행에 이어 붙일 이유가 없다(다음 실행은 홈 직행).
 
     override suspend fun setOnboardingChatDone() {
-        // done 기록 + 중간 stage 마커 클리어 — 이후 onboardingProgress()는 NotStarted를 돌려주지만
-        // 게이트(onboardingChatDone)가 온보딩 챗 자체를 다시 열지 않는다.
         userPreferences.setOnboardingChatDone()
-        userPreferences.clearOnboardingSavedTaskIds()
     }
 
     // ---- AI co-planning [#120] ----------------------------------------------------------------
