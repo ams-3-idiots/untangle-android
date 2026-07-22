@@ -28,12 +28,15 @@ import com.untangle.core.database.model.TaskEntity
  *        + integer importance, FK `parent_id`→`id` + indices (parent_id, status).
  *        Still demo stage → destructive fallback wipes and recreates.
  *  - v5: notes 레일 제거 (#108)
+ *  - v6: + `planned_for` 축 신설 (#141) — 할 일이 배정된 논리적 날짜(04:00 경계) 컬럼 +
+ *        인덱스. 홈은 "오늘 배정분"만 읽고, 지난 날짜는 Revisit이 되짚는다. 데모 지위라
+ *        여전히 destructive fallback(손 마이그레이션 없음).
  */
 @Database(
     entities = [
         TaskEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 internal abstract class UntangleDatabase : RoomDatabase() {

@@ -7,6 +7,15 @@ import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 
 /**
+ * 하루에 배정할 수 있는 **최상위 할 일 수 상한** (#148) — "오늘 할 일 3개"는 제품 전역 규칙이라
+ * 화면마다 숫자를 흩뿌리지 않고 이름 붙인 이 상수 하나로만 센다.
+ *
+ * 상한에 닿으면 홈 헤더의 [+]는 **비활성이 아니라 사라진다**(사용자 결정) — 누를 수 있는데 거절
+ * 당하는 것보다, 오늘 몫이 다 찼다는 사실이 화면에 그대로 드러나는 편이 낫다.
+ */
+internal const val MAX_TODAY_TODOS = 3
+
+/**
  * MVI contract for the "오늘 할 일"(홈) screen — State, Intent and one-shot SideEffect unified in a
  * single file. Stays `internal` (vertical slice); only [com.untangle.feature.todo.TodoRoute] is
  * public.
@@ -69,6 +78,13 @@ internal interface TodoContract {
 
         /** Total count — one 진행률 칸 per home item (#133 D6, no cap). */
         val totalCount: Int get() = items.size
+
+        /**
+         * 오늘 배정분이 상한([MAX_TODAY_TODOS])에 찼는지 (#148) — 헤더 [+]를 감추는 **유일한**
+         * 판정 지점. [totalCount]가 이미 "오늘 배정된 active + done"이라(#141 날짜 필터) 상한을
+         * 위해 새 상태나 쿼리를 더할 필요가 없다.
+         */
+        val isAtDailyCap: Boolean get() = totalCount >= MAX_TODAY_TODOS
 
         /** True when there is nothing at all to show on home (drives the header + empty-state copy). */
         val isEmpty: Boolean get() = active.isEmpty() && done.isEmpty()
@@ -134,6 +150,16 @@ internal interface TodoContract {
 
         /** FAB tapped — open a fresh AI chat overlay (no context). */
         data object OpenChatFab : Intent
+
+        /**
+         * 자동 오픈 후보 상황이 갱신됐다 (#148) — 호스트가 "지금은 챗을 자동으로 띄워도 되는
+         * 상황"이라고 알릴 때, 그리고 그 뒤 홈 상태가 바뀔 때마다 들어온다.
+         *
+         * **여는 조건 판정과 프로세스당 1회 가드는 전부 [TodoViewModel]에 있다** — 호스트는 허용
+         * 신호만 주고(온보딩 챗·회고가 덮고 있으면 주지 않는다), 첫 Room 방출이 끝났는지·오늘이
+         * 비었는지·이미 띄웠는지는 ViewModel이 본다(UI 없이 테스트 가능하도록).
+         */
+        data object ConsiderAutoOpenChat : Intent
 
         /**
          * Card title-row chevron tapped — expand/collapse the inline subtask list. Name kept from

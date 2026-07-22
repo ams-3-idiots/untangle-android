@@ -5,6 +5,7 @@ import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.CommittedTask
+import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.presentation.CardDraft
 import com.untangle.feature.chat.presentation.SuggestionCard
@@ -54,6 +55,15 @@ internal fun savedTodo(
     estimatedMinutes: Int? = null,
 ): SavedTodo = SavedTodo(id = id, title = title, estimatedMinutes = estimatedMinutes)
 
+/**
+ * A [HomeSnapshot] (#148 — 오늘 배정된 최상위 할 일의 한 컷). 진입 정책 분기는 오직 이 두 축
+ * (미완료 목록 / 완료 개수)만 읽으므로 테스트도 그것만 조립한다.
+ */
+internal fun homeSnapshot(
+    active: List<SavedTodo> = emptyList(),
+    doneCount: Int = 0,
+): HomeSnapshot = HomeSnapshot(activeTasks = active, doneCount = doneCount)
+
 /** A [CommittedTask] (담기 domain input). */
 internal fun committed(
     title: String,
@@ -67,13 +77,20 @@ internal fun committed(
     estimatedMinutes = estimatedMinutes,
 )
 
-/** A live [TaskEntity] row (only the 5 non-default columns are required). */
+/**
+ * A live [TaskEntity] row (only the 5 non-default columns are required).
+ *
+ * [plannedFor] (`'YYYY-MM-DD'`, the logical day a task is assigned to — #141) defaults to `null`
+ * (미배정): rows handed back by a *stubbed* DAO are already the answer to a day-scoped query, so the
+ * column only matters for tests that assert on the day axis itself.
+ */
 internal fun taskEntity(
     id: String,
     title: String = "task-$id",
     memo: String? = null,
     importance: Int? = null,
     estimatedMinutes: Int? = null,
+    plannedFor: String? = null,
     sortOrder: Long = 1024L,
     createdAt: String = "2026-07-13T00:00:00.000Z",
     updatedAt: String = "2026-07-13T00:00:00.000Z",
@@ -83,6 +100,7 @@ internal fun taskEntity(
     memo = memo,
     importance = importance,
     estimatedMinutes = estimatedMinutes,
+    plannedFor = plannedFor,
     sortOrder = sortOrder,
     createdAt = createdAt,
     updatedAt = updatedAt,

@@ -3,9 +3,12 @@ package com.untangle.feature.todo
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.presentation.TodoContract
+import com.untangle.feature.todo.presentation.revisit.RevisitContract
+import java.time.LocalDate
 
 /**
  * Shared builders for the feature:todo unit tests. Test sources live in the **same Gradle module**
@@ -18,13 +21,19 @@ import com.untangle.feature.todo.presentation.TodoContract
  * return type does not compile).
  */
 
-/** A core:database [TaskEntity] row — the mobile-agreed `tasks` schema (#95). */
+/**
+ * A core:database [TaskEntity] row — the mobile-agreed `tasks` schema (#95).
+ *
+ * [plannedFor] is the day-assignment axis (#141, `'YYYY-MM-DD'` logical day); it defaults to `null`
+ * (미배정) because the read-side mappers ignore it — tests that care set it explicitly.
+ */
 internal fun taskEntity(
     id: String = "id-1",
     title: String = "Task",
     memo: String? = null,
     importance: Int? = 2,
     estimatedMinutes: Int? = null,
+    plannedFor: String? = null,
     sourceExcerpt: String? = null,
     status: String = "active",
     parentId: String? = null,
@@ -39,6 +48,7 @@ internal fun taskEntity(
     memo = memo,
     importance = importance,
     estimatedMinutes = estimatedMinutes,
+    plannedFor = plannedFor,
     sourceExcerpt = sourceExcerpt,
     status = status,
     parentId = parentId,
@@ -90,3 +100,28 @@ internal fun todoState(
     isLoading = isLoading,
     editTargetId = editTargetId,
 )
+
+// ---- Revisit (#141) -----------------------------------------------------------------------------
+
+/** One line of a past day's record — 제목·완료 여부만 든다(회고 화면이라). */
+internal fun revisitEntry(
+    id: String = "e-1",
+    title: String = "지난 할 일",
+    isDone: Boolean = false,
+): RevisitRecord.Entry = RevisitRecord.Entry(id = id, title = title, isDone = isDone)
+
+/**
+ * A past-day snapshot. [day]는 임의의 과거 날짜 — 화면 문구·정렬은 날짜와 무관하므로 대부분의
+ * 테스트가 그대로 둔다(entries만 바꾼다).
+ */
+internal fun revisitRecord(
+    day: LocalDate = LocalDate.of(2026, 7, 21),
+    entries: List<RevisitRecord.Entry> = emptyList(),
+): RevisitRecord = RevisitRecord(day = day, entries = entries)
+
+/** A [RevisitContract.State] snapshot — 화면 문구는 전부 이 값의 순수 파생이다. */
+internal fun revisitState(
+    phase: RevisitContract.State.Phase = RevisitContract.State.Phase.Show,
+    userName: String? = null,
+    record: RevisitRecord? = null,
+): RevisitContract.State = RevisitContract.State(phase = phase, userName = userName, record = record)

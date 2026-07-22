@@ -18,6 +18,12 @@ dependencies {
     // Todo is offline-only (Room = SSOT) — no core:network / remote layer (#92).
     implementation(projects.core.database)
 
+    // core:datastore (#141 Revisit): 공유 UserPreferencesDataSource(§3-A 진짜 공유 prefs)를 이
+    // 모듈 data/ 패키지에서 소비한다 — Revisit 인사말에 쓰는 온보딩 이름(읽기 전용)과 "Revisit을
+    // 마지막으로 보여준 논리 날짜"(읽기/쓰기). 실제로 쓰기 때문에만 선언한다(이미 허용된 매트릭스
+    // 셀 — 위 core:database와 같은 규칙, feature:chat 선례 #129).
+    implementation(projects.core.datastore)
+
     // Unit test harness [test/unit-test-harness]. Test sources are added separately.
     // mockk to fake TodoRepository/TaskDao, coroutines-test + turbine for ViewModel/UseCase Flow.
     testImplementation(libs.junit)

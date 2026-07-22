@@ -3,6 +3,7 @@ package com.untangle.feature.todo.data.mapper
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 
@@ -47,6 +48,17 @@ internal fun TaskEntity.toSubtask(): Subtask = Subtask(
     title = title,
     isDone = status.toTaskStatus() == TaskStatus.DONE,
     parentId = parentId.orEmpty(),
+)
+
+/**
+ * 지난 날짜에 배정됐던 행 → Revisit 한 줄 [RevisitRecord.Entry] (#141). Revisit은 회고 화면이라
+ * 제목·완료 여부만 필요해 [toDomain]과 달리 중요도/예상 시간/하위작업을 싣지 않는다. `isDone`은
+ * status가 `'done'`인지로 판정한다(보관·삭제 처리된 행은 애초에 DAO 쿼리가 걸러낸다).
+ */
+internal fun TaskEntity.toRevisitEntry(): RevisitRecord.Entry = RevisitRecord.Entry(
+    id = id,
+    title = title,
+    isDone = status.toTaskStatus() == TaskStatus.DONE,
 )
 
 /** Domain→column: the canonical lowercase status string (#95) — explicit `when`, never `.name`. */

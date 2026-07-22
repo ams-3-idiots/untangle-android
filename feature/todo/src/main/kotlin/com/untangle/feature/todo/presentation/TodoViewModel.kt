@@ -39,6 +39,11 @@ import javax.inject.Inject
  * **offline-only** — Room is the single source of truth, there is no remote sync (#92). Navigation
  * to the AI chat is a one-shot [TodoContract.SideEffect.Navigate] carrying a neutral
  * core:navigation [ChatRoute]; the app router turns that into the overlay sheet.
+ *
+ * 그 챗은 사용자가 FAB을 누르지 않아도 열릴 수 있다 (#148): 오늘 할 일이 0개면
+ * [TodoContract.Intent.ConsiderAutoOpenChat]을 받아 **프로세스당 1회**([ChatAutoOpenGate]) 같은
+ * `Navigate(ChatRoute())`를 방출한다. "지금 띄워도 되는 상황인가"는 호스트가([com.untangle.feature.todo.TodoRoute]
+ * 의 `autoOpenChatEnabled`) 알려주고, 나머지 판정은 여기서 한다.
  */
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
@@ -50,6 +55,8 @@ internal class TodoViewModel @Inject constructor(
     // Archive/delete are one-liner status/soft-delete flips with no feature rule of their own, so
     // (#108) the ViewModel calls the repository directly instead of via dedicated use cases.
     private val repository: TodoRepository,
+    // 오늘 0개일 때의 챗 자동 오픈을 프로세스당 1회로 묶는 @Singleton 가드 (#148).
+    private val chatAutoOpenGate: ChatAutoOpenGate,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
     /**
@@ -108,6 +115,21 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.OpenChatFab ->
                 setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
+
+            TodoContract.Intent.ConsiderAutoOpenChat -> {
+                // 오늘 할 일이 하나도 없으면 앱이 알아서 챗을 띄워 오늘 할 일을 정하게 한다 (#148).
+                // 세 조건이 모두 맞아야 한다: ① 첫 Room 방출이 끝났고(로딩 중의 빈 목록은 "0개"가
+                // 아니라 "아직 모른다") ② 오늘이 실제로 비었고 ③ 이 프로세스에서 아직 안 띄웠다.
+                // 게이트 소비를 **마지막**에 두는 것이 계약 — 앞 조건이 하나라도 어긋나면 소비하지
+                // 않아야 나중에 조건이 맞을 때 띄울 수 있다.
+                //
+                // ChatRoute()는 **인자 없이** 연다: 어떤 플로우로 시작할지는 챗이 스스로 판정한다
+                // (todo는 챗의 모드를 모른다 — feature ↛ feature).
+                val state = currentState
+                if (!state.isLoading && state.isEmpty && chatAutoOpenGate.tryConsume()) {
+                    setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
+                }
+            }
 
             is TodoContract.Intent.ToggleExpand ->
                 dispatch(TodoContract.Event.ExpandToggled(intent.id))

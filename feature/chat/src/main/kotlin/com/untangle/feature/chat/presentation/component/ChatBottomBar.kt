@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.presentation.ChatContract
+import com.untangle.feature.chat.presentation.ChatEntry
 import com.untangle.feature.chat.presentation.ChatMode
 
 /* --------------------------------------------------------------------------------------
@@ -32,6 +33,9 @@ internal fun ChatInputStrip(
     UntangleInputBar(
         onSend = { onIntent(ChatContract.Intent.Send(it)) },
         placeholder = placeholderFor(state),
+        // 자유 입력이 무의미한 단계에서는 필드를 닫는다 (#148) — 무엇을 적어도 아무 일이 일어나지
+        // 않는 상태에서 커서만 깜빡이면 "고장난 화면"으로 읽힌다. 이유는 placeholder가 말해 준다.
+        enabled = state.inputEnabled,
         modifier = Modifier
             .fillMaxWidth()
             .background(colors.background.basic)
@@ -49,6 +53,11 @@ internal fun ChatInputStrip(
 
 /** Mode/phase-aware input placeholder (Figma 정본 per-flow copy). */
 private fun placeholderFor(state: ChatContract.State): String = when {
+    // 입력바가 닫힌 두 상황 (#148) — 왜 못 쓰는지를 placeholder가 대신 말한다.
+    state.entry == ChatEntry.AllDone -> "오늘은 여기까지예요"
+    state.mode == ChatMode.Split && state.splitTarget == null && state.pickTargets.isNotEmpty() ->
+        "위에서 쪼갤 일을 골라주세요"
+
     // BD 저장 후 쪼개기 질문 단계 (#131): 진행은 선택 카드로 — 온보딩에선 자유 입력이 no-op이므로
     // placeholder가 그 이유를 안내한다 (일반 챗도 동일 카피, 새 BD 입력 자체는 허용).
     state.committed && state.mode == ChatMode.BrainDump && state.savedTasks.isNotEmpty() ->

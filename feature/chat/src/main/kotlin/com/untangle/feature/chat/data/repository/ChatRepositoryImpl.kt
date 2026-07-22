@@ -2,6 +2,7 @@ package com.untangle.feature.chat.data.repository
 
 import com.untangle.core.analytics.CrashReporter
 import com.untangle.core.common.model.TaskStatus
+import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
@@ -26,6 +27,7 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
+import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SingleAddResult
@@ -50,7 +52,9 @@ import javax.inject.Inject
  * code mappers live in `data/mapper/TaskMapper.kt`. Per the #95 contract the consuming feature owns
  * **UUID id generation** and **`sort_order` slot claiming** on every insert; the pinned **UTC
  * ISO-8601-ms timestamp stamping** now uses the shared core:common [utcNowIsoMillis] (the per-feature
- * copy was deduplicated in #108).
+ * copy was deduplicated in #108). 같은 규칙으로 **배정일(`planned_for`) 스탬프**도 여기서 찍는다
+ * (#141): 챗이 만드는 모든 행(담기·쪼개기 대상)은 논리적 오늘([logicalTodayKey], 04:00 경계)에
+ * 배정된다 — "지금 하려고 만든 일"이라는 뜻이고, 홈의 오늘 필터가 그 축을 읽는다.
  *
  * The four AI co-planning flows ([dump]/[singleAdd]/[startDecompose]+[continueDecompose]/[suggest],
  * #120) go through the injected [ChatRemoteDataSource] (feature-owned Retrofit service unwrapped via
@@ -75,6 +79,25 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
 
+    /**
+     * 오늘 홈의 1회성 스냅샷 (#148). 홈이 보는 것과 **똑같은 두 스트림**(오늘 배정 최상위 미완료 /
+     * 완료)의 현재 값을 [first]로 한 번씩만 떠서 접는다 — 새 쿼리를 만들지 않는 이유가 여기 있다:
+     * 진입 정책이 세는 "오늘 할 일 N개"는 홈 카드 개수와 **정의상 같은 수**여야 하므로 소스를
+     * 나누면 언젠가 어긋난다.
+     *
+     * 미완료는 쪼개기 후보로 그대로 쓰이므로 DAO 정렬 순서(중요도 → `sort_order`)를 보존한 채
+     * [SavedTodo]로 매핑하고, 완료는 개수만 필요해 세기만 한다.
+     */
+    override suspend fun homeSnapshot(): HomeSnapshot {
+        val today = logicalTodayKey()
+        return HomeSnapshot(
+            activeTasks = dao.observeActive(today).first().map {
+                SavedTodo(id = it.id, title = it.title, estimatedMinutes = it.estimatedMinutes)
+            },
+            doneCount = dao.observeDone(today).first().size,
+        )
+    }
+
     override suspend fun addSplitTarget(title: String): String {
         // Write-first Split (§5 · #117): the user typed the task to split (chip entry), so persist
         // it as a new active top-level todo — it becomes the Split target the subtasks are filed
@@ -90,6 +113,9 @@ internal class ChatRepositoryImpl @Inject constructor(
                 memo = null,
                 importance = null,
                 estimatedMinutes = null,
+                // 챗에서 만들어진 할 일은 **오늘 하려고** 만든 것이다 (#141) — 배정일을 논리적 오늘
+                // (04:00 경계)로 찍어야 홈의 "오늘 배정분" 필터에 바로 뜬다.
+                plannedFor = logicalTodayKey(),
                 sourceExcerpt = null,
                 status = TaskStatus.ACTIVE.toCode(),
                 parentId = null,
@@ -119,6 +145,11 @@ internal class ChatRepositoryImpl @Inject constructor(
         // onboarding resume without re-querying Room.
         val baseSortOrder = dao.nextSortOrder(parentId)
         val now = utcNowIsoMillis()
+        // 배정일 = 논리적 오늘 (#141, 04:00 경계) — 배치 전체가 한 값을 공유해 새벽 경계를 넘나드는
+        // 저장에서도 형제들이 갈라지지 않는다. **하위작업(parentId != null)도 동일하게 오늘**로
+        // 찍는다: 홈 쿼리는 부모만 필터하므로 화면 동작에는 영향이 없지만, 축에 빈 행(planned_for
+        // null)을 남기면 나중에 "배정된 날" 기준으로 훑을 때 하위만 누락된다.
+        val today = logicalTodayKey()
         return items.mapIndexed { index, item ->
             val id = UUID.randomUUID().toString()
             dao.upsert(
@@ -128,6 +159,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                     memo = item.memo,
                     importance = item.importance.toCode(),
                     estimatedMinutes = item.estimatedMinutes,
+                    plannedFor = today,
                     sourceExcerpt = rawInput,
                     status = TaskStatus.ACTIVE.toCode(),
                     parentId = parentId,
@@ -252,14 +284,27 @@ internal class ChatRepositoryImpl @Inject constructor(
     /** Local wall-clock ISO-8601 with offset (the `clientNow` the dump/single-add endpoints expect). */
     private fun clientNow(): String = java.time.OffsetDateTime.now().toString()
 
-    /** Active todo titles for de-duplication in a dump request (capped so the payload stays bounded). */
+    /**
+     * Active todo titles for de-duplication in a dump request (capped so the payload stays bounded).
+     *
+     * #141 오늘 축 적용 — **오늘 배정분**([logicalTodayKey])만 본다: 어제 남은 항목은 Revisit CTA가
+     * 보관 처리하므로 오늘 새로 쏟아낸 일과 겹칠 이유가 없다(전체를 보내면 이미 정리된 옛 제목까지
+     * 중복으로 걸러진다).
+     */
     private suspend fun existingTitles(): List<String> =
-        dao.observeActive().first().map { it.title }.take(200)
+        dao.observeActive(logicalTodayKey()).first().map { it.title }.take(200)
 
-    /** Today's tasks (active + done) for a WhatNow suggest request. */
-    private suspend fun todayTaskDtos(): List<TodayTaskDto> =
-        dao.observeActive().first().map { it.toTodayTaskDto(done = false) } +
-            dao.observeDone().first().map { it.toTodayTaskDto(done = true) }
+    /**
+     * Today's tasks (active + done) for a WhatNow suggest request.
+     *
+     * #141 오늘 축 적용 — 이름 그대로 **오늘 배정분**([logicalTodayKey])만 보낸다(그동안은 "오늘"
+     * 축이 없어 전체를 보내고 있었다).
+     */
+    private suspend fun todayTaskDtos(): List<TodayTaskDto> {
+        val today = logicalTodayKey()
+        return dao.observeActive(today).first().map { it.toTodayTaskDto(done = false) } +
+            dao.observeDone(today).first().map { it.toTodayTaskDto(done = true) }
+    }
 
     private companion object {
         /** Sibling gap between consecutive committed cards — the schema-wide 1024 gap (#95). */

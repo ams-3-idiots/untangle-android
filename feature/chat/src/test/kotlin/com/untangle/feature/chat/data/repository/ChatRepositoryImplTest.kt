@@ -2,6 +2,7 @@ package com.untangle.feature.chat.data.repository
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.CrashReporter
+import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
@@ -10,7 +11,9 @@ import com.untangle.feature.chat.committed
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import com.untangle.feature.chat.data.remote.dto.DecomposeResponse
+import com.untangle.feature.chat.data.remote.dto.DumpRequest
 import com.untangle.feature.chat.data.remote.dto.DumpResponse
+import com.untangle.feature.chat.data.remote.dto.SuggestRequest
 import com.untangle.feature.chat.data.remote.dto.SuggestResponse
 import com.untangle.feature.chat.data.remote.dto.TaskDraftDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
@@ -24,6 +27,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -127,6 +131,55 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 1) { dao.nextSortOrder("parent-1") }
     }
 
+    // ---- commit(): 배정일 스탬프 (#141) ----------------------------------------------------------
+
+    @Test
+    fun `commit stamps every row with today's logical planned_for`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.nextSortOrder(null) } returns 1024L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        repo.commit(
+            items = listOf(committed("첫째"), committed("둘째"), committed("셋째")),
+            parentId = null,
+            rawInput = null,
+        )
+
+        // 챗이 만드는 행은 "지금 하려고" 만든 것 — 배정일 = 논리적 오늘(04:00 경계). 규칙 자체는
+        // core:common `logicalTodayKey`가 정본이라 여기서 다시 구현하지 않고 그대로 대조한다.
+        assertThat(captured.map { it.plannedFor })
+            .containsExactly(logicalTodayKey(), logicalTodayKey(), logicalTodayKey())
+    }
+
+    @Test
+    fun `commit shares one planned_for across the whole batch`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.nextSortOrder(null) } returns 1024L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        repo.commit(
+            items = listOf(committed("첫째"), committed("둘째"), committed("셋째")),
+            parentId = null,
+            rawInput = null,
+        )
+
+        // 날짜는 배치당 한 번만 계산된다 — 저장 도중 04:00을 넘겨도 형제들이 두 날로 갈라지지 않는다.
+        assertThat(captured.map { it.plannedFor }.toSet()).hasSize(1)
+    }
+
+    @Test
+    fun `commit stamps subtasks with today too, leaving no holes on the day axis`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.nextSortOrder("parent-1") } returns 1024L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        repo.commit(items = listOf(committed("하위1"), committed("하위2")), parentId = "parent-1", rawInput = null)
+
+        // 홈 쿼리는 부모만 날짜로 거르지만, 하위에 빈 배정일을 남기면 "배정된 날"로 훑을 때 자식만 누락된다.
+        assertThat(captured.map { it.parentId }).containsExactly("parent-1", "parent-1")
+        assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
+    }
+
     // ---- addSplitTarget() ---------------------------------------------------------------------
 
     @Test
@@ -148,6 +201,55 @@ class ChatRepositoryImplTest {
         assertThat(entity.memo).isNull()
         assertThat(entity.sourceExcerpt).isNull()
         assertThat(entity.sortOrder).isEqualTo(5120L)
+    }
+
+    @Test
+    fun `addSplitTarget stamps today's logical planned_for`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.nextSortOrder(null) } returns 1024L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        repo.addSplitTarget("이사 준비")
+
+        // write-first Split 대상도 챗이 만든 행이다 — 만들자마자 홈의 "오늘 배정분"에 떠야 한다(#141).
+        assertThat(captured.single().plannedFor).isEqualTo(logicalTodayKey())
+    }
+
+    // ---- homeSnapshot() (#148) -----------------------------------------------------------------
+
+    @Test
+    fun `homeSnapshot folds today's two home streams into the entry-policy input`() = runTest {
+        coEvery { dao.observeActive(any()) } returns flowOf(
+            listOf(
+                taskEntity("a0", title = "빨래", estimatedMinutes = 10),
+                taskEntity("a1", title = "설거지"),
+            ),
+        )
+        coEvery { dao.observeDone(any()) } returns flowOf(listOf(taskEntity("d0"), taskEntity("d1")))
+
+        val snapshot = repo.homeSnapshot()
+
+        // 미완료는 쪼개기 후보로 그대로 쓰이므로 DAO 정렬 순서를 보존한다.
+        assertThat(snapshot.activeTasks.map { it.id }).containsExactly("a0", "a1").inOrder()
+        assertThat(snapshot.activeTasks.map { it.title }).containsExactly("빨래", "설거지").inOrder()
+        assertThat(snapshot.activeTasks.first().estimatedMinutes).isEqualTo(10)
+        assertThat(snapshot.doneCount).isEqualTo(2)
+        assertThat(snapshot.total).isEqualTo(4)
+    }
+
+    @Test
+    fun `homeSnapshot reads both streams scoped to the logical today`() = runTest {
+        // 진입 정책이 세는 "오늘 N개"는 홈 카드 개수와 같은 수여야 한다 — 축이 어긋나면 안 된다.
+        val activeDay = slot<String>()
+        val doneDay = slot<String>()
+        coEvery { dao.observeActive(capture(activeDay)) } returns flowOf(emptyList())
+        coEvery { dao.observeDone(capture(doneDay)) } returns flowOf(emptyList())
+
+        val snapshot = repo.homeSnapshot()
+
+        assertThat(activeDay.captured).isEqualTo(logicalTodayKey())
+        assertThat(doneDay.captured).isEqualTo(logicalTodayKey())
+        assertThat(snapshot.total).isEqualTo(0)
     }
 
     // ---- onboardingProgress() (#131) -----------------------------------------------------------
@@ -300,7 +402,9 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `dump creates a session then dumps, threading the session id into the result`() = runTest {
-        coEvery { dao.observeActive() } returns flowOf(listOf(taskEntity("t0", title = "기존 할 일")))
+        // 읽기가 날짜 인자를 받는다(#141) — 이 테스트의 관심은 세션 스레딩이라 날짜는 any()로 열어둔다
+        // (오늘 축 자체는 아래 "오늘 축" 절이 잡는다).
+        coEvery { dao.observeActive(any()) } returns flowOf(listOf(taskEntity("t0", title = "기존 할 일")))
         coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-42")
         coEvery { remote.dump(any(), any(), any()) } returns DumpResponse(
             tasks = listOf(TaskDraftDto(title = "A"), TaskDraftDto(title = "B")),
@@ -336,8 +440,8 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `suggest builds today tasks from active plus done and flattens the now-task pick`() = runTest {
-        coEvery { dao.observeActive() } returns flowOf(listOf(taskEntity("a0", title = "활성")))
-        coEvery { dao.observeDone() } returns flowOf(listOf(taskEntity("d0", title = "완료")))
+        coEvery { dao.observeActive(any()) } returns flowOf(listOf(taskEntity("a0", title = "활성")))
+        coEvery { dao.observeDone(any()) } returns flowOf(listOf(taskEntity("d0", title = "완료")))
         coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-7")
         coEvery { remote.suggest(any(), any(), any()) } returns SuggestResponse(
             nowTask = com.untangle.feature.chat.data.remote.dto.NowTaskDto(
@@ -356,5 +460,51 @@ class ChatRepositoryImplTest {
         assertThat(result.nowTaskTitle).isEqualTo("설거지")
         assertThat(result.nowTaskReason).isEqualTo("가장 급해요")
         coVerify(exactly = 1) { remote.suggest("sess-7", any(), any()) }
+    }
+
+    // ---- 오늘 축 (#141): the DAO reads are day-scoped -------------------------------------------
+
+    @Test
+    fun `existingTitles reads only today's active tasks (via dump)`() = runTest {
+        val day = slot<String>()
+        val body = slot<DumpRequest>()
+        // 스텁이 돌려주는 행은 "오늘 배정분" 질의의 답이므로 그 축으로 스탬프해 둔다.
+        val todayRow = taskEntity("t0", title = "오늘 것", plannedFor = logicalTodayKey())
+        coEvery { dao.observeActive(capture(day)) } returns flowOf(listOf(todayRow))
+        coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-1")
+        coEvery { remote.dump(any(), capture(body), any()) } returns DumpResponse(
+            tasks = emptyList(),
+            assistantText = "정리했어요",
+        )
+
+        repo.dump("정리할 것 많아요")
+
+        // de-dup 목록은 전체가 아니라 **오늘 배정분**만 본다 — 어제 남은 항목은 Revisit이 정리하므로
+        // 오늘 새로 쏟아낸 일과 겹칠 이유가 없다.
+        assertThat(day.captured).isEqualTo(logicalTodayKey())
+        // 그 날짜로 읽은 결과가 그대로 요청에 실린다.
+        assertThat(body.captured.existingTaskTitles).containsExactly("오늘 것")
+    }
+
+    @Test
+    fun `todayTaskDtos reads active and done with the same logical today (via suggest)`() = runTest {
+        val activeDay = slot<String>()
+        val doneDay = slot<String>()
+        val body = slot<SuggestRequest>()
+        val today = logicalTodayKey()
+        coEvery { dao.observeActive(capture(activeDay)) } returns
+            flowOf(listOf(taskEntity("a0", title = "활성", plannedFor = today)))
+        coEvery { dao.observeDone(capture(doneDay)) } returns
+            flowOf(listOf(taskEntity("d0", title = "완료", plannedFor = today)))
+        coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-8")
+        coEvery { remote.suggest(any(), capture(body), any()) } returns SuggestResponse(assistantText = "ok")
+
+        repo.suggest("뭐부터 하죠")
+
+        assertThat(activeDay.captured).isEqualTo(logicalTodayKey())
+        // 한 호출 안의 두 읽기가 같은 날을 봐야 한다 — 갈라지면 "오늘"의 완료분이 다른 날에서 온다.
+        assertThat(doneDay.captured).isEqualTo(activeDay.captured)
+        assertThat(body.captured.todayTasks.map { it.title }).containsExactly("활성", "완료").inOrder()
+        assertThat(body.captured.todayTasks.map { it.done }).containsExactly(false, true).inOrder()
     }
 }

@@ -4,6 +4,7 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
+import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SingleAddResult
@@ -37,6 +38,14 @@ internal interface ChatRepository {
      * the row doesn't exist.
      */
     suspend fun getSplitTargetTitle(id: String): String?
+
+    /**
+     * 오늘(논리적 하루, 04:00 경계) 홈의 한 컷 (#148) — 재방문 진입 정책이 읽는 **1회성 스냅샷**.
+     * 홈 스트림 2종의 현재 값을 각각 한 번씩 떠서 [HomeSnapshot]으로 접는다(관찰이 아니다: 진입·
+     * 저장/스킵 직후에 "지금 몇 개인가"만 물으면 되고, 대화 도중 개수가 흔들려 화면이 재구성되면
+     * 안 된다).
+     */
+    suspend fun homeSnapshot(): HomeSnapshot
 
     /**
      * Write-first Split (§5 · #117): the user typed the task they want to split (chip entry), so

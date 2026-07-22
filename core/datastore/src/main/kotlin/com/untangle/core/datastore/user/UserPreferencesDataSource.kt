@@ -16,14 +16,17 @@ import javax.inject.Singleton
 
 /**
  * The **prefs datasource** for shared user preferences: the onboarding-captured
- * user name (#129) and the onboarding chat progress (#131).
+ * user name (#129), the onboarding chat progress (#131) and the Revisit
+ * last-shown day (#141).
  *
  * Reads expose a reactive [Flow], writes are `suspend` + atomic via `edit {}`.
  * Cross-feature by design — feature:login writes the name at onboarding and reads
  * the onboarding-chat-done flag (gate signal), while feature:chat reads the name
  * (greeting) and writes/reads the onboarding chat progress (save/complete, resume)
  * — hence core:datastore placement (contract §3-A: only genuinely shared prefs
- * live here).
+ * live here). The Revisit marker is written and read by feature:todo alone, but it
+ * shares this store's account lifetime (it is cleared on logout together with the
+ * rest), so it lives here rather than in a feature-owned store.
  */
 @Singleton
 class UserPreferencesDataSource @Inject constructor(
@@ -105,15 +108,38 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
+     * The logical day (`'YYYY-MM-DD'`, 04:00 boundary) the Revisit screen was last
+     * shown for, or `null` when it never has been (#141). feature:todo compares it
+     * against today's key to decide the once-a-day showing: equal → already seen
+     * today, different (or null) → the day rolled over, show it.
+     *
+     * Missing key or a read [IOException] → `null`, i.e. a fresh/corrupt store errs
+     * toward showing Revisit rather than silently skipping it.
+     */
+    val lastRevisitDay: Flow<String?> = dataStore.data
+        .catch { throwable ->
+            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
+        }
+        .map { prefs -> prefs[LAST_REVISIT_DAY] }
+
+    /** Records the logical day Revisit was shown for (today's key). */
+    suspend fun setLastRevisitDay(day: String) {
+        dataStore.edit { prefs ->
+            prefs[LAST_REVISIT_DAY] = day
+        }
+    }
+
+    /**
      * Removes all user prefs (called alongside the session clear on logout) — the
-     * name and the onboarding chat progress share the account's lifetime, so a
-     * re-login re-onboards from scratch.
+     * name, the onboarding chat progress and the Revisit marker share the account's
+     * lifetime, so a re-login re-onboards from scratch and re-evaluates Revisit.
      */
     suspend fun clear() {
         dataStore.edit { prefs ->
             prefs.remove(USER_NAME)
             prefs.remove(ONBOARDING_CHAT_DONE)
             prefs.remove(ONBOARDING_SAVED_TASK_IDS)
+            prefs.remove(LAST_REVISIT_DAY)
         }
     }
 
@@ -121,5 +147,6 @@ class UserPreferencesDataSource @Inject constructor(
         val USER_NAME = stringPreferencesKey("userName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val ONBOARDING_SAVED_TASK_IDS = stringPreferencesKey("onboardingSavedTaskIds")
+        val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
     }
 }

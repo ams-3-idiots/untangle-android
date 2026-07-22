@@ -1,7 +1,5 @@
 package com.untangle.feature.todo.presentation.component
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
@@ -17,7 +14,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,28 +21,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.presentation.TodoContract
-import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 // "One-off micro adjustments" measured off the design mock (claude.ai/design
 // `Tangle Prototype.dc.html`, "4. 오늘 할 일 (홈)"). None maps onto a UntangleDimens slot.
-/**
- * 진행률 칸 높이 — 목업 실측 6dp. `dimens.progressTrack`(8)은 카드 진행률 바 제거로 홈에 소비처가
- * 남지 않아, 홈 전용 실측값을 여기 두고 토큰은 건드리지 않는다.
- */
-private val SegmentHeight = 6.dp
-
-/** 진행률 칸 사이 간격 — 목업 실측 5px(4dp grid 밖이라 리터럴). */
-private val SegmentGap = 5.dp
-
-/** 진행률 칸 채움 전환 시간 (#147) — 카드가 하단으로 내려앉는 스프링과 대략 같은 체감 길이. */
-private const val SegmentFillDurationMillis = 320
-
 /** 헤더 액션 버튼 한 변(#99 Btn/Icon 44) + 글리프 24 — 디자인 시스템 슬롯 없음. */
 private val HeaderButtonSize = 44.dp
 private val HeaderButtonIconSize = 24.dp
@@ -58,10 +42,14 @@ private val MenuIconSize = 20.dp
  * Home header (#133, design mock "4. 오늘 할 일 (홈)"): three stacked lines —
  * 타이틀 "오늘 할 일" → 날짜 줄 "M월 d일 · 오늘 꼭 끝낼 N가지" → [TodayProgressSegments] 진행률 칸.
  * 앞의 두 줄만 액션 버튼과 같은 Row에 들어가고, **진행률 칸은 그 Row 밖**에서 gutter↔gutter 전폭을
- * 차지한다(버튼 폭만큼 짧게 잘리던 것을 사용자 피드백으로 분리) —
+ * 차지한다(버튼 폭만큼 짧게 잘리던 것을 사용자 피드백으로 분리, #147) —
  * plus the two 44×44 rounded-square action buttons kept from #99 (사용자 결정 D3: the mock frame has
  * no buttons, but dropping them would remove the only entry points to 추가/보관함/설정): a lavender
  * [+] (manual-add sheet) and a low-contrast [≡] hamburger whose dropdown offers {보관함, 설정}.
+ *
+ * [+]는 **오늘 몫이 다 차면 사라진다** (#148 — [TodoContract.State.isAtDailyCap]): 오늘 배정된 할 일이
+ * 상한([com.untangle.feature.todo.presentation.MAX_TODAY_TODOS])에 닿으면 수동 추가 진입점 자체를
+ * 감춘다.
  *
  * The summary line the mock also shows ("N개 완료 · M개 남음") is intentionally NOT implemented
  * (사용자 결정 D5) — the header ends at the progress segments.
@@ -76,8 +64,12 @@ internal fun HomeHeader(
 
     // "7월 20일" — java.time is native from API 26 and minSdk is 28, so no desugaring is needed.
     // Remembered because the home screen recomposes on every Room emission.
+    //
+    // **논리적 날짜를 쓴다(#141)**: 리스트는 `logicalTodayKey()`(새벽 4시 경계)로 필터되므로,
+    // 헤더가 `LocalDate.now()`를 쓰면 00:00~04:00 사이에 날짜 줄과 목록의 기준일이 하루 어긋난다
+    // (02시에 "7월 23일"이라 적어놓고 목록은 7월 22일 배정분을 보여주는 상태).
     val today = remember {
-        LocalDate.now().format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
+        logicalToday().format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
     }
 
     Column(
@@ -111,13 +103,18 @@ internal fun HomeHeader(
             }
 
             // [+] — lavender rounded-square (Figma Btn 174:5371): background.lightViolet + primary glyph.
-            HeaderActionButton(
-                icon = UntangleIcons.Plus,
-                contentDescription = "할 일 추가",
-                background = colors.background.lightViolet,
-                contentColor = colors.primary.normal,
-                onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
-            )
+            //
+            // 오늘 배정분이 상한(3개)에 차면 **버튼 자체를 감춘다** (#148, 사용자 결정 — 비활성 버튼도
+            // 안내 스낵바도 아니다). 햄버거 [≡]는 그대로 남으므로 보관함·설정 진입은 잃지 않는다.
+            if (!state.isAtDailyCap) {
+                HeaderActionButton(
+                    icon = UntangleIcons.Plus,
+                    contentDescription = "할 일 추가",
+                    background = colors.background.lightViolet,
+                    contentColor = colors.primary.normal,
+                    onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
+                )
+            }
 
             // [≡] — borderless white rounded-square (Figma Btn 174:5372): background.basic + a
             // low-contrast assistive glyph, anchoring the {보관함, 설정} dropdown.
@@ -139,46 +136,6 @@ internal fun HomeHeader(
                 total = state.totalCount,
                 completed = state.completedCount,
                 modifier = Modifier.padding(top = dimens.space3),
-            )
-        }
-    }
-}
-
-/**
- * 오늘 진행률 칸 (#133 D6): **할 일 1개당 칸 1개**(상한 없음), each an equal-weight 6dp pill —
- * filled `primary.normal` when done, `label.disable` otherwise.
- *
- * The mock paints "칸 i = 할 일 i의 완료 여부", but the flat home list orders active tasks first and
- * completed ones last, so filling the *leading* segments would read backwards against the list.
- * We therefore fill from the **end** (`index >= total - completed`), keeping 칸 순서 = 리스트 순서.
- *
- * #147: the fill **transitions** instead of swapping instantly, so a completion visibly advances the
- * bar. The card's deferred commit means this fires as the card starts sliding down — the two reads
- * as one motion.
- */
-@Composable
-private fun TodayProgressSegments(
-    total: Int,
-    completed: Int,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(SegmentGap),
-    ) {
-        repeat(total) { index ->
-            val fill by animateColorAsState(
-                targetValue = if (index >= total - completed) colors.primary.normal else colors.label.disable,
-                animationSpec = tween(durationMillis = SegmentFillDurationMillis),
-                label = "progressSegment",
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(SegmentHeight)
-                    .clip(UntangleTheme.shapes.pill)
-                    .background(fill),
             )
         }
     }

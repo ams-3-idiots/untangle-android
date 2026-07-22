@@ -2,7 +2,6 @@ package com.untangle.feature.chat
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -19,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.navigation.ChatStartMode
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatScreen
 import com.untangle.feature.chat.presentation.ChatViewModel
@@ -49,6 +49,10 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * @param onboarding this open is the forced onboarding chat (#131 — the app's login gate opens the
  *   sheet with `onboarding = true` until the onboarding run completes). The ViewModel then rebuilds
  *   the transcript from the persisted onboarding stage instead of resetting to the idle greeting.
+ * @param startMode 열자마자 진입할 플로우 (#141 — Revisit의 [오늘 할 일 정하기]가 `ChatRoute
+ *   .startMode`로 전달). 지정하면 그 **모드 칩을 탭한 것과 똑같은** 상태로 시작한다(같은 코드 경로 —
+ *   [ChatContract.Intent.Enter] 참조). null이면 **오늘 할 일 개수로 진입 플로우를 자동 판정**한다
+ *   (#148 — 4모드 칩 picker는 은퇴했다). [onboarding]이 참일 때는 무시된다.
  * @param onDismiss host callback to close the sheet. Chat normally never triggers it from within
  *   (저장 continues the conversation, #100; there is no close button, #117) — the app wires it to the
  *   sheet's swipe/scrim `onDismissRequest`. The **single explicit exception** (#131): the onboarding
@@ -58,6 +62,7 @@ import com.untangle.feature.chat.presentation.ChatViewModel
 fun ChatSheet(
     itemId: String?,
     onboarding: Boolean = false,
+    startMode: ChatStartMode? = null,
     onDismiss: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
@@ -74,7 +79,7 @@ fun ChatSheet(
     LaunchedEffect(Unit) {
         if (!initialized) {
             initialized = true
-            viewModel.handleIntent(ChatContract.Intent.Enter(itemId, onboarding))
+            viewModel.handleIntent(ChatContract.Intent.Enter(itemId, onboarding, startMode))
         }
     }
     LaunchedEffect(viewModel) {
@@ -101,14 +106,16 @@ fun ChatSheet(
         )
         // Overlaid on the conversation and lifted clear of the input strip, so the notice never
         // covers the field the user types in (and the transcript doesn't reflow while it shows).
-        // imePadding keeps it riding the keyboard like the input strip does (ChatScreen applies the
-        // same inset).
+        // **인셋 소유권 일원화(#148)**: 예전엔 여기서도 `imePadding()`을 따로 걸었지만, 키보드
+        // 인셋은 이제 [ChatScreen]의 콘텐츠 Column 한 곳만 소유한다 — 이 호스트(M3
+        // `ModalBottomSheet`)가 이미 시트 컨테이너에 ime 패딩을 적용/소비해 시트 전체가 키보드
+        // 위로 올라오므로, 이 스낵바도 그 조정된 영역 안에서 함께 올라온다. 입력 스트립 위에
+        // 띄우는 위치(INPUT_STRIP_HEIGHT 오프셋) 의도는 그대로다.
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .imePadding()
                 .padding(horizontal = UntangleTheme.dimens.gutter)
                 .padding(bottom = INPUT_STRIP_HEIGHT + 8.dp),
         )
