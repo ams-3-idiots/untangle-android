@@ -19,8 +19,10 @@ import com.untangle.core.common.model.TaskStatus
  * @param id stable identity — the UUID string this feature's `data/` generated at insert (#95;
  *   there is no "not yet persisted" sentinel — a [Todo] always mirrors a stored row).
  * @param title user-facing task text.
- * @param importance which of the three importance buckets this belongs to (drives the badge +
- *   the active-section high→low sort).
+ * @param importance which of the three importance buckets this belongs to. **UI에 더 이상 노출되지
+ *   않는다 (#138 우선순위 UI 은퇴)** — 카드 체크서클 틴트(#99)도, 시트 picker도 사라졌고 사용자가
+ *   지정할 경로 자체가 없다(사용자 생성 행은 저장 시 LOW 고정). 남은 효과는 **활성 목록의
+ *   high→low 정렬**(DAO `CASE`)이며, 값 자체는 모바일 공동 스키마의 컬럼이라 AI/서버가 채운다.
  * @param status lifecycle bucket (활성/완료/보관) — decides which home section shows it.
  * @param estimatedMinutes optional "예상 소요 시간" shown as a card meta chip; null when unset.
  * @param memo optional free-form note (§0.3); surfaced as the card's muted secondary line.

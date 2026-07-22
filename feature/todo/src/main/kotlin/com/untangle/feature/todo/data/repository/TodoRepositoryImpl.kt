@@ -57,9 +57,13 @@ internal class TodoRepositoryImpl @Inject constructor(
     override fun observeArchived(): Flow<List<Todo>> =
         dao.observeArchived().map { rows -> rows.map(TaskEntity::toDomain) }
 
+    /**
+     * Inserts with a **fixed [Importance.LOW]** code (#138). 우선순위 UI가 은퇴해 사용자가 값을
+     * 지정할 경로가 없으므로 도메인 파라미터도 없앴다 — 컬럼 자체는 모바일 공동 스키마(#95)라
+     * 유지되고, 여기서 쓰는 LOW는 "사용자가 만든 할 일"을 뜻한다(AI/서버가 채우는 값과 구분).
+     */
     override suspend fun add(
         title: String,
-        importance: Importance,
         estimatedMinutes: Int?,
         parentId: String?,
         memo: String?,
@@ -71,7 +75,7 @@ internal class TodoRepositoryImpl @Inject constructor(
                 id = id,
                 title = title,
                 memo = memo,
-                importance = importance.toCode(),
+                importance = Importance.LOW.toCode(),
                 estimatedMinutes = estimatedMinutes,
                 status = TaskStatus.ACTIVE.toCode(),
                 parentId = parentId,
@@ -89,20 +93,28 @@ internal class TodoRepositoryImpl @Inject constructor(
         id: String,
         title: String,
         memo: String?,
-        importance: Importance,
         estimatedMinutes: Int?,
     ) {
         // A user content edit: stamp BOTH edited_at (the AI "locked" marker) and updated_at.
+        // importance is no longer part of the update (#138) — the stored code survives the edit.
         val now = utcNowIsoMillis()
         dao.updateDetails(
             id = id,
             title = title,
             memo = memo,
-            importance = importance.toCode(),
             estimatedMinutes = estimatedMinutes,
             editedAt = now,
             updatedAt = now,
         )
+    }
+
+    /**
+     * 하위작업 인라인 제목 편집 (#138): a narrow partial update that preserves memo / importance /
+     * estimate / status — same edited_at + updated_at stamping as any other user content edit.
+     */
+    override suspend fun updateTitle(id: String, title: String) {
+        val now = utcNowIsoMillis()
+        dao.updateTitle(id = id, title = title, editedAt = now, updatedAt = now)
     }
 
     override suspend fun setStatus(id: String, status: TaskStatus) =
