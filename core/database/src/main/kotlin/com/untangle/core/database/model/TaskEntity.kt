@@ -14,6 +14,10 @@ import androidx.room.PrimaryKey
  * snake_case column name. Indices and the FK declaration are platform-local
  * implementation details on top of the shared column contract.
  *
+ * [plannedFor] (`planned_for`) is an **addition beyond that original DDL** (issue #141,
+ * schema v6) — the day-assignment axis both platforms need for the daily reset; iOS
+ * mirrors it through its own implementation issue.
+ *
  * Value conventions (this module stays free of domain enums — the code↔enum mapping
  * (ACL) lives in the consuming feature's `data/repository/`):
  *  - [id]: UUID **String** PK. Generation is the consuming Repository's job; this
@@ -28,6 +32,13 @@ import androidx.room.PrimaryKey
  *    consuming Repository, never here.
  *  - [dueDate]/[dueTime]: local wall-clock text (`'YYYY-MM-DD'` / `'HH:MM'`);
  *    [dueTime] is only meaningful when [dueDate] is present.
+ *  - [plannedFor]: local wall-clock date text (`'YYYY-MM-DD'`) for the **day this task
+ *    is assigned to** — the axis the home screen filters on (issue #141). **Do not
+ *    conflate it with [dueDate]**: `planned_for` = "오늘의 목록"에 올라오는 배정일 (logical
+ *    day, 04:00 boundary — see `core:common`'s `logicalTodayKey`), while `due_date` = a
+ *    deadline (currently dormant, and the axis [dueTime]/[reminderMinutesBefore] hang
+ *    off). A task can be planned for today and due next week; the two never substitute
+ *    for each other. Like the timestamps, the value is set by the consuming Repository.
  *
  * SQLite CHECK constraints are not expressible in Room, so valid-value enforcement
  * (status/importance/reminder domains, the "due_time only with due_date" invariant)
@@ -56,6 +67,8 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["parent_id"]),
         Index(value = ["status"]),
+        // The home screen's primary filter (planned_for = today) — issue #141.
+        Index(value = ["planned_for"]),
     ],
 )
 data class TaskEntity(
@@ -79,6 +92,15 @@ data class TaskEntity(
     /** Reminder lead time in minutes (10|30|60|180|1440); null = 알림 없음. */
     @ColumnInfo(name = "reminder_minutes_before")
     val reminderMinutesBefore: Int? = null,
+    /**
+     * 이 할 일이 배정된 논리적 날짜 `'YYYY-MM-DD'`(로컬 벽시계, 04:00 경계). null = 미배정.
+     *
+     * 홈이 "오늘 배정분"만 보여주는 축이자 Revisit이 "어제 기록"을 되짚는 축(#141) — 마감일
+     * [dueDate]와는 **다른 축**이다(위 KDoc 참조). 값은 소비자 피처 Repository가 세팅한다
+     * (`core:common`의 `logicalTodayKey`).
+     */
+    @ColumnInfo(name = "planned_for")
+    val plannedFor: String? = null,
     /** Non-destructive original excerpt when created via AI; null for manual adds. */
     @ColumnInfo(name = "source_excerpt")
     val sourceExcerpt: String? = null,

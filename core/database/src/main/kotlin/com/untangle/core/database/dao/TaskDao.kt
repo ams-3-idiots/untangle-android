@@ -31,6 +31,13 @@ import kotlinx.coroutines.flow.Flow
  * Splitting into separate Flows (rather than one @Relation graph) keeps each query
  * trivial to `combine` in the feature layer.
  *
+ * **Day scoping (issue #141)**: `planned_for` carries the logical day (04:00 boundary)
+ * a task is assigned to, so today's home reads [observeActive]/[observeDone] with
+ * today's key while [observeArchived] stays all-time. Past days are reached through
+ * the Revisit trio ([lastRecordDay]/[getTasksPlannedFor]/[archiveStaleActive]). The
+ * caller supplies the key (`core:common`'s `logicalTodayKey`) — this DAO never asks
+ * the clock, exactly like the timestamp columns.
+ *
  * Public so it can be provided by Hilt and consumed by feature Repositories, which
  * compose this DAO and map Entity↔domain (ACL) in their own `data/` packages.
  */
@@ -38,29 +45,43 @@ import kotlinx.coroutines.flow.Flow
 interface TaskDao {
 
     /**
-     * Active top-level tasks: importance 1→2→3 with NULL (미지정) last, then sibling
-     * run order (`sort_order`).
+     * Active top-level tasks **planned for [day]** (`'YYYY-MM-DD'`, the logical day —
+     * see `core:common`'s `logicalTodayKey`): importance 1→2→3 with NULL (미지정) last,
+     * then sibling run order (`sort_order`).
+     *
+     * The day filter is exact-match, so unassigned rows (`planned_for IS NULL`) never
+     * surface here — the home screen shows today's assignment only (issue #141).
      */
     @Query(
         """
         SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'active' AND deleted_at IS NULL
+        WHERE parent_id IS NULL AND status = 'active' AND planned_for = :day
+          AND deleted_at IS NULL
         ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
         """,
     )
-    fun observeActive(): Flow<List<TaskEntity>>
+    fun observeActive(day: String): Flow<List<TaskEntity>>
 
-    /** Completed top-level tasks (the "완료" section), by sibling run order. */
+    /**
+     * Completed top-level tasks planned for [day] (the "완료" section), by sibling run
+     * order. Same day-scoping rationale as [observeActive].
+     */
     @Query(
         """
         SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'done' AND deleted_at IS NULL
+        WHERE parent_id IS NULL AND status = 'done' AND planned_for = :day
+          AND deleted_at IS NULL
         ORDER BY sort_order
         """,
     )
-    fun observeDone(): Flow<List<TaskEntity>>
+    fun observeDone(day: String): Flow<List<TaskEntity>>
 
-    /** Archived top-level tasks (the "보관함" section), by sibling run order. */
+    /**
+     * Archived top-level tasks (the "보관함" section), by sibling run order.
+     *
+     * Deliberately **not** day-scoped: the archive spans all time, so it keeps showing
+     * everything regardless of `planned_for` (issue #141).
+     */
     @Query(
         """
         SELECT * FROM tasks
@@ -76,6 +97,10 @@ interface TaskDao {
      * into run-ordered lists and attach them to each parent's home item (the card's
      * inline expand). No status filter — done children render struck-through, they are
      * not dropped, so the expanded list and the derived "n/m" progress stay consistent.
+     *
+     * No `planned_for` filter either (issue #141): the day axis lives on the parent, and
+     * children are attached by `parentId` — filter the parents and their children drop
+     * out of the join naturally, so day-scoping here would only duplicate the rule.
      */
     @Query(
         """
@@ -108,6 +133,43 @@ interface TaskDao {
      */
     @Query("SELECT * FROM tasks WHERE id = :id AND deleted_at IS NULL")
     suspend fun getTask(id: String): TaskEntity?
+
+    /**
+     * The last day **before** [today] that has any record (the most recent logical day
+     * with top-level rows), or null when there is none — a first-run user, or one whose
+     * only rows are today's (issue #141).
+     *
+     * Feeds the Revisit decision: "어제"는 달력상 하루 전이 아니라 *마지막으로 활동한 날*이라,
+     * 며칠 쉬었다 돌아와도 그때의 기록을 되짚는다. Archived rows are excluded — they were
+     * already dealt with, so they should not resurrect a Revisit — as are soft-deleted
+     * rows (module invariant).
+     */
+    @Query(
+        """
+        SELECT MAX(planned_for) FROM tasks
+        WHERE parent_id IS NULL AND planned_for < :today
+          AND status != 'archived' AND deleted_at IS NULL
+        """,
+    )
+    suspend fun lastRecordDay(today: String): String?
+
+    /**
+     * Every top-level task assigned to [day] (`'YYYY-MM-DD'`), in the home's order
+     * (importance 1→2→3, NULL last, then `sort_order`).
+     *
+     * Suspend one-shot rather than a [Flow] ([getTask] precedent): Revisit renders a
+     * **static snapshot** of a finished day, so it has nothing to stay reactive to.
+     * Archived rows are excluded for the same reason as in [lastRecordDay].
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE parent_id IS NULL AND planned_for = :day
+          AND status != 'archived' AND deleted_at IS NULL
+        ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
+        """,
+    )
+    suspend fun getTasksPlannedFor(day: String): List<TaskEntity>
 
     /**
      * Insert-or-replace by the UUID PK. Returns [Unit] — with a String PK there is no
@@ -167,6 +229,27 @@ interface TaskDao {
      */
     @Query("UPDATE tasks SET status = :status, updated_at = :updatedAt WHERE id = :id")
     suspend fun setStatus(id: String, status: String, updatedAt: String)
+
+    /**
+     * Bulk-archives every still-active top-level task left on a day before [today] —
+     * the Revisit CTA's "지난 것 정리" step (issue #141).
+     *
+     * `status = 'active'` is required, so **done rows are untouched** (a finished task
+     * stays finished in its own day's record) and already-archived rows are no-ops.
+     * Like [setStatus] this is a lifecycle flip, not a content edit: it refreshes
+     * [updatedAt] only and **never touches `edited_at`** (the AI "locked" marker).
+     * `planned_for` is left as it was — the row keeps belonging to the day it was
+     * planned for; only its status moves. Unassigned rows (`planned_for IS NULL`) fall
+     * outside the comparison (SQL NULL) and are likewise left alone.
+     */
+    @Query(
+        """
+        UPDATE tasks SET status = 'archived', updated_at = :updatedAt
+        WHERE parent_id IS NULL AND status = 'active'
+          AND planned_for < :today AND deleted_at IS NULL
+        """,
+    )
+    suspend fun archiveStaleActive(today: String, updatedAt: String)
 
     /**
      * Soft delete: stamps [deletedAt] (and [updatedAt]) — the row stays in the table
