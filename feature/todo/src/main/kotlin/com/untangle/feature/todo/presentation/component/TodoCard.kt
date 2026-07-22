@@ -52,10 +52,10 @@ private val CardContentIndent = CardCheckSize + 12.dp
 /** 메타 행 글리프(시계·체인) 한 변 — 목업 실측 16. */
 private val MetaIconSize = 16.dp
 
-/** 하위작업 펼침 chevron 한 변 — 목업 실측 16. */
-private val ChevronSize = 16.dp
+/** 하위작업 펼침 chevron 한 변 — 목업 실측 16에서 22로 키움(실기기 대조, #138). */
+private val ChevronSize = 22.dp
 
-/** 16dp 글리프를 24dp 터치 타깃으로 넓히는 여백(4dp×2) — 시각 크기는 그대로. */
+/** 22dp 글리프를 30dp 터치 타깃으로 넓히는 여백(4dp×2) — 시각 크기는 그대로. */
 private val ChevronTouchPadding = 4.dp
 
 /** 메타 항목 사이 구분 점 — 목업 실측 3(구 4에서 축소). */
