@@ -157,9 +157,10 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
     val navigator = rememberNavigator()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // 온보딩 챗 강제 시트: 완료 플래그는 쪼개기 저장 시점(=CTA 이전)에 이미 true가 되므로
-    // pending만으로 렌더하면 시트가 조기 폐쇄된다 → 한 번 열리면 [홈으로 가기]까지 잡아두는 래치.
-    // plain remember 의도: 저장 성공~CTA 사이 프로세스 데스 시 재트랩 없이 홈으로(#131).
+    // 온보딩 챗 강제 시트: 완료 플래그는 이제 **시트 진입 시점**에 선다(#152) — pending만으로
+    // 렌더하면 대화 도중 시트가 사라지므로, 한 번 열리면 [홈으로 가기]까지 잡아두는 래치가 필요하다.
+    // plain remember(≠rememberSaveable)는 이제 정책 그 자체다: 프로세스가 죽으면 래치가 사라지고
+    // 플래그는 이미 true라 홈으로 간다 — 강제는 **최초 1회 세션**으로 소진된다(#131 → #152).
     var onboardingSheetHeldOpen by remember { mutableStateOf(false) }
     LaunchedEffect(onboardingChatPending) {
         if (onboardingChatPending) onboardingSheetHeldOpen = true
