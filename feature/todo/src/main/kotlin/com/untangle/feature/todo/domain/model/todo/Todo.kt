@@ -11,10 +11,10 @@ import com.untangle.core.common.model.TaskStatus
  * feature's `data/` layer maps `TaskEntity` ↔ [Todo] through `data/mapper/TaskMapper.kt` (#108).
  * [Importance]/[TaskStatus] are the **shared** core:common types (#110), not feature-local enums.
  *
- * Progress ("n/m") and the "다음 작업" title are no longer domain fields — they are **derived in
- * presentation** from [subtasks] (`List<Subtask>.progress()` / `nextActiveTitle()` in
- * `presentation/component/SubtaskProgress.kt`, #108). The domain only carries the raw child rows;
- * the roll-up is a view concern.
+ * Progress ("n/m") is not a domain field — it is **derived in presentation** from [subtasks]
+ * (`List<Subtask>.progress()` in `presentation/component/SubtaskProgress.kt`, #108). The domain
+ * only carries the raw child rows; the roll-up is a view concern. (The "다음 작업" title used to be
+ * derived here too; that row was dropped from the card in #133.)
  *
  * @param id stable identity — the UUID string this feature's `data/` generated at insert (#95;
  *   there is no "not yet persisted" sentinel — a [Todo] always mirrors a stored row).
@@ -28,7 +28,7 @@ import com.untangle.core.common.model.TaskStatus
  *   `source_excerpt` column, the old `raw` renamed in #95); not surfaced yet.
  * @param subtasks the actual child rows in sibling run order (`sort_order`, §4-B follow-up) — the
  *   home card's inline expand and the edit sheet's 하위 작업 list render these, and presentation
- *   derives the progress bar + "n/m" + "다음 작업" from them. Empty when the parent has none; done
+ *   derives the "n/m" count from them (#133 — the card's progress bar is gone). Empty when the parent has none; done
  *   children are included (struck-through). The `data/` layer maps parents with an empty list and
  *   [com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase] attaches the children by id.
  */
