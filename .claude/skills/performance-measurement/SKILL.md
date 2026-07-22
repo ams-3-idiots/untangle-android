@@ -102,7 +102,7 @@ per-frame `Log.v`(프레임당 1건 = 스팸·비용)를 **집계기**로 교체
 
 ### B-4. 프로필 여정 (BaselineProfileGenerator — 구현됨)
 
-`rule.collect(packageName = "com.untangle.app", includeInStartupProfile = true)`:
+`rule.collect(packageName = "untangle.ai.kr", includeInStartupProfile = true)`:
 cold start → `today_list` 대기(`Until.hasObject`, 10s) → 리스트 fling DOWN 3회(`By.scrollable(true)` **null-safe** — 리스트가 비었거나 짧아 스크롤 불가면 no-op 스킵, `gestureMargin = displayWidth/5`) → `chat_fab` 클릭 → `chat_sheet` 대기 → back으로 시트 닫기(반복 iteration 상태 동일화). 상수(패키지/태그/타임아웃/횟수)는 companion object.
 
 ### B-5. 시작 벤치마크 (StartupBenchmarks — 구현됨)
