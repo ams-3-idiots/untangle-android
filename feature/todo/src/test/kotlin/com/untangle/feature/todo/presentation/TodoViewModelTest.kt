@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
+import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase
@@ -261,6 +262,73 @@ class TodoViewModelTest {
 
         assertThat(vm.uiState.value.completingIds).isEmpty()
     }
+
+    @Test
+    fun toggleSubtask_isDeferredLikeAParentCard() = runTest {
+        val vm = vm()
+
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask(step("sub-1")))
+
+        // Home only lists 미완료 rows, so without the hold the row would vanish under the finger.
+        assertThat(vm.uiState.value.completingIds).containsExactly("sub-1")
+        advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS - 1)
+        coVerify(exactly = 0) { repository.setStatus(any(), any()) }
+
+        advanceUntilIdle()
+        coVerify(exactly = 1) { repository.setStatus("sub-1", TaskStatus.DONE) }
+    }
+
+    @Test
+    fun toggleSubtask_tappedAgainInsideTheWindow_cancelsWithoutWriting() = runTest {
+        val vm = vm()
+        val step = step("sub-1")
+
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask(step))
+        advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS / 2)
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask(step))
+
+        assertThat(vm.uiState.value.completingIds).isEmpty()
+        advanceUntilIdle()
+        coVerify(exactly = 0) { repository.setStatus(any(), any()) }
+    }
+
+    @Test
+    fun toggleSubtask_uncheckingADoneStep_isImmediate() = runTest {
+        val vm = vm()
+
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask(step("sub-1", done = true)))
+
+        coVerify(exactly = 1) { repository.setStatus("sub-1", TaskStatus.ACTIVE) }
+        assertThat(vm.uiState.value.completingIds).isEmpty()
+    }
+
+    @Test
+    fun pendingSubtaskMark_survivesEmissionsUntilItsOwnCommit() = runTest {
+        // The prune keys off "still incomplete", so an unrelated Room emission must not clear a
+        // pending subtask — only the emission where that row turns done may.
+        val step = step("sub-1")
+        val parents = MutableStateFlow(listOf(activeTodo("t1")))
+        val steps = MutableStateFlow(listOf(step))
+        every { repository.observeActiveTasks() } returns parents
+        every { repository.observeSubtasks() } returns steps
+        val vm = vm()
+
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask(step))
+        advanceUntilIdle()
+        // An unrelated re-emission (e.g. the parent's memo changed) leaves the mark alone.
+        parents.value = listOf(activeTodo("t1").copy(memo = "메모"))
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.completingIds).containsExactly("sub-1")
+
+        steps.value = listOf(step.copy(isDone = true)) // the commit lands
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.completingIds).isEmpty()
+    }
+
+    /** A child row under `t1` — only id/isDone matter to the completion path. */
+    private fun step(id: String, done: Boolean = false) =
+        Subtask(id = id, parentId = "t1", title = "단계 $id", isDone = done)
 
     /** A minimal ACTIVE parent — only id/status matter to the completion path. */
     private fun activeTodo(id: String) = Todo(
