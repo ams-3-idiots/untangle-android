@@ -423,8 +423,11 @@ private fun Dot() {
 /**
  * Renders the estimate the way the mock does: 60분 미만은 분, 그 이상은 시간(+나머지 분).
  * "90 → 1시간 30분", "120 → 2시간", "25 → 25분".
+ *
+ * `internal`(파일 밖으로 한 칸) — 하위 행 시간(#157)이 홈 카드와 상세 시트 양쪽에서 같은 표기를
+ * 써야 하므로, `TodoSheets.kt`도 이 포맷을 소비한다(피처 내부 한 곳에서만 정의).
  */
-private fun formatMinutes(minutes: Int): String {
+internal fun formatMinutes(minutes: Int): String {
     if (minutes < 60) return "${minutes}분"
     val hours = minutes / 60
     val rest = minutes % 60
@@ -472,6 +475,9 @@ private fun SubtaskDivider() {
  *
  * @param completing 체크됐지만 아직 커밋 전 (#147) — 저장된 `isDone`과 무관하게 완료된 모습으로
  *   그린다. 홈은 미완료 행만 나열하므로, 이 유예가 없으면 행이 손가락 아래에서 즉시 사라진다.
+ *
+ * #157: AI 쪼개기가 채운 예상 시간이 있으면 행 끝(trailing 슬롯)에 읽기 전용으로 붙는다 — 제목은
+ * 그대로 `weight(1f)`(셸 소유)라 긴 제목은 여전히 자기 폭을 다 쓰고 시간만 뒤에 밀린다.
  */
 @Composable
 internal fun SubtaskRow(
@@ -483,6 +489,7 @@ internal fun SubtaskRow(
     val typography = UntangleTheme.typography
     val colors = UntangleTheme.colors
     val done = subtask.isDone || completing
+    val estimate = subtask.estimatedMinutes
     UntangleCheckRow(
         text = subtask.title,
         checked = done,
@@ -493,10 +500,36 @@ internal fun SubtaskRow(
         } else {
             typography.body3.copy(color = colors.label.normal)
         },
+        trailing = if (estimate != null) {
+            { SubtaskEstimateLabel(minutes = estimate, done = done) }
+        } else {
+            null
+        },
         modifier = modifier.padding(
             start = CardContentIndent,
             top = SubtaskRowVerticalPadding,
             bottom = SubtaskRowVerticalPadding,
         ),
+    )
+}
+
+/**
+ * 하위 행 예상 시간 (#157) — AI 쪼개기가 저장한 `estimated_minutes`를 **읽기 전용 텍스트**로만
+ * 보여준다(D3: 하위 행에는 편집 UI가 없다). 표기는 부모 카드 메타 행([TimeLabel])과 같은
+ * [formatMinutes]를 쓰되, 하위 행이 한 단계 낮은 위계(체크 18dp · `body3` 제목)라 시계 글리프 없이
+ * `caption1` 텍스트만 붙이고, 완료로 읽히는 행은 제목과 같은 방향으로 한 단계 더 뮤트한다(취소선은
+ * 제목만 — 시간은 메타데이터라 긋지 않는다).
+ *
+ * 홈 카드([SubtaskRow])와 상세 시트(`TodoSheets.kt`의 `DetailSubtaskRow`)가 함께 쓴다 — 두 행이
+ * 같은 값을 다르게 그리지 않도록.
+ */
+@Composable
+internal fun SubtaskEstimateLabel(minutes: Int, done: Boolean) {
+    val colors = UntangleTheme.colors
+    Text(
+        text = formatMinutes(minutes),
+        style = UntangleTheme.typography.caption1,
+        color = if (done) colors.label.assistive else colors.label.neutral,
+        maxLines = 1,
     )
 }
