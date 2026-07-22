@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.navigation.ChatStartMode
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatScreen
 import com.untangle.feature.chat.presentation.ChatViewModel
@@ -49,6 +50,10 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * @param onboarding this open is the forced onboarding chat (#131 — the app's login gate opens the
  *   sheet with `onboarding = true` until the onboarding run completes). The ViewModel then rebuilds
  *   the transcript from the persisted onboarding stage instead of resetting to the idle greeting.
+ * @param startMode 열자마자 진입할 플로우 (#141 — Revisit의 [오늘 할 일 정하기]가 `ChatRoute
+ *   .startMode`로 전달). null = 기존 동작(인사 + 4모드 칩 대기). 지정하면 그 **모드 칩을 탭한 것과
+ *   똑같은** 상태로 시작한다(같은 코드 경로 — [ChatContract.Intent.Enter] 참조). [onboarding]이 참일
+ *   때는 무시된다.
  * @param onDismiss host callback to close the sheet. Chat normally never triggers it from within
  *   (저장 continues the conversation, #100; there is no close button, #117) — the app wires it to the
  *   sheet's swipe/scrim `onDismissRequest`. The **single explicit exception** (#131): the onboarding
@@ -58,6 +63,7 @@ import com.untangle.feature.chat.presentation.ChatViewModel
 fun ChatSheet(
     itemId: String?,
     onboarding: Boolean = false,
+    startMode: ChatStartMode? = null,
     onDismiss: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
@@ -74,7 +80,7 @@ fun ChatSheet(
     LaunchedEffect(Unit) {
         if (!initialized) {
             initialized = true
-            viewModel.handleIntent(ChatContract.Intent.Enter(itemId, onboarding))
+            viewModel.handleIntent(ChatContract.Intent.Enter(itemId, onboarding, startMode))
         }
     }
     LaunchedEffect(viewModel) {

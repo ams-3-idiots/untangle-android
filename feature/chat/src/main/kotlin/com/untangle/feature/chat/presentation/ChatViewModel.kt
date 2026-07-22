@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.Importance
+import com.untangle.core.navigation.ChatStartMode
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.Task
@@ -133,7 +134,7 @@ internal class ChatViewModel @Inject constructor(
 
     override fun handleIntent(intent: ChatContract.Intent) {
         when (intent) {
-            is ChatContract.Intent.Enter -> onEnter(intent.itemId, intent.onboarding)
+            is ChatContract.Intent.Enter -> onEnter(intent.itemId, intent.onboarding, intent.startMode)
 
             is ChatContract.Intent.SelectMode ->
                 dispatch(ChatContract.Event.ModeSelected(intent.mode))
@@ -512,8 +513,19 @@ internal class ChatViewModel @Inject constructor(
      * [onboarding] = true (#131) routes to [enterOnboarding] instead: no [ChatContract.Event
      * .FlowReset] — the transcript is rebuilt from the persisted stage
      * ([ChatRepository.onboardingProgress]), the single reconstruction path.
+     *
+     * [startMode] (#141) = Revisit이 [오늘 할 일 정하기]로 연 진입: 리셋 직후 그 모드의
+     * [ChatContract.Event.ModeSelected]를 **모드 칩 탭과 똑같이** 태워, 인사 + 칩 화면 대신 해당
+     * 플로우로 바로 시작한다(칩 echo + "✨ 모드 전환" 라벨 + 인트로 = 칩 진입과 구별 불가).
+     * 우선순위: `onboarding`(stage 재조회 단일 경로 — #131 계약 보존) > `itemId`(쪼개기 컨텍스트
+     * 진입) > `startMode`. 앞의 둘이 있으면 [startMode]는 무시된다 — 셋은 서로 다른 진입 계약이라
+     * 겹쳐 실행하면 세그먼트가 두 벌로 갈라진다.
+     *
+     * 프로세스 데스 복원은 칩 진입과 **동일 규칙**이다: 진입 사실을 따로 기억하지 않으므로
+     * (온보딩만 [KEY_ONBOARDING] 플래그를 둔다) 스크롤백만 복원되고 진행 중이던 턴은 리셋된다 —
+     * 칩으로 들어간 세션과 형상이 같다.
      */
-    private fun onEnter(itemId: String?, onboarding: Boolean) {
+    private fun onEnter(itemId: String?, onboarding: Boolean, startMode: ChatStartMode?) {
         if (onboarding) {
             enterOnboarding()
             return
@@ -528,7 +540,19 @@ internal class ChatViewModel @Inject constructor(
                 dispatch(ChatContract.Event.ContextEntered(itemId, title))
                 handleDecompose { repository.startDecompose(title, instruction = null) }
             }
+            return
         }
+        // 칩 탭이 만드는 것과 정확히 같은 이벤트 (#141) — `Intent.SelectMode` 라우팅과 동일.
+        startMode?.let { dispatch(ChatContract.Event.ModeSelected(it.toChatMode())) }
+    }
+
+    /**
+     * 중립 진입 키([ChatStartMode], core:navigation) → 이 슬라이스의 모드 (#141). 모드 enum은
+     * `internal`이라 밖으로 내보낼 수 없으므로 번역은 여기서 끝난다. 명시 `when`이라 진입 키가
+     * 늘면 컴파일 에러로 드러난다(조용한 누락 금지).
+     */
+    private fun ChatStartMode.toChatMode(): ChatMode = when (this) {
+        ChatStartMode.BRAIN_DUMP -> ChatMode.BrainDump
     }
 
     /**

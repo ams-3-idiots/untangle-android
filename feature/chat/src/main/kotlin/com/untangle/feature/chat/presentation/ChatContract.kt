@@ -2,6 +2,7 @@ package com.untangle.feature.chat.presentation
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.model.Importance
+import com.untangle.core.navigation.ChatStartMode
 import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.SavedTodo
 
@@ -186,8 +187,18 @@ internal interface ChatContract {
          * means Split-with-context (§5 (b) — write prompt skipped, target mounted, decompose started).
          * [onboarding] = the forced onboarding chat (#131): the stage is re-queried from prefs+Room
          * ([ChatRepository.onboardingProgress]) instead of a [Event.FlowReset].
+         *
+         * [startMode] (#141) = 열자마자 진입할 플로우(Revisit의 [오늘 할 일 정하기]). null이면 기존
+         * 동작(인사 + 4모드 칩 대기). 지정 시 **모드 칩을 탭한 것과 같은** [Event.ModeSelected]를
+         * 그대로 태운다 — 별도 스크립트 분기가 아니라 같은 경로라 transcript 형상이 칩 진입과
+         * 구별되지 않는다. [onboarding]/[itemId]가 있으면 무시된다(각각 stage 재조회·컨텍스트 진입이
+         * 우선 — [com.untangle.feature.chat.presentation.ChatViewModel] 진입 처리 참조).
          */
-        data class Enter(val itemId: String?, val onboarding: Boolean = false) : Intent
+        data class Enter(
+            val itemId: String?,
+            val onboarding: Boolean = false,
+            val startMode: ChatStartMode? = null,
+        ) : Intent
 
         /** Mode chip tapped: switch to one of the four AI flows (§0.2). */
         data class SelectMode(val mode: ChatMode) : Intent
