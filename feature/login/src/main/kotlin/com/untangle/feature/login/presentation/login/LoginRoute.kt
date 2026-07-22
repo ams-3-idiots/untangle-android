@@ -69,6 +69,7 @@ internal fun LoginRoute() {
                         .onFailure { viewModel.handleIntent(LoginContract.Intent.SignInFailed(it.message)) }
                 }
             },
+            onDevSignInClick = { viewModel.handleIntent(LoginContract.Intent.DevSignIn) },
             modifier = Modifier.padding(padding),
         )
     }

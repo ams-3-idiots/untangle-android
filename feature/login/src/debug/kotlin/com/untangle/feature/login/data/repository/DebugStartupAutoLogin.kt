@@ -1,11 +1,9 @@
 package com.untangle.feature.login.data.repository
 
 import android.util.Log
-import com.untangle.core.network.checkResponse
 import com.untangle.feature.login.BuildConfig
 import com.untangle.feature.login.data.remote.dto.TokenResponseDto
 import com.untangle.feature.login.data.remote.service.DebugTestLoginApi
-import com.untangle.feature.login.data.remote.service.DebugTestLoginRequestDto
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,7 +20,8 @@ import javax.inject.Singleton
  * real Google sign-in flow stays testable without touching code.
  *
  * Never throws: any failure (offline, server down, bad/missing key) degrades to `null` → the normal
- * login screen. Failures are logged, not silently swallowed.
+ * login screen. Failures are logged, not silently swallowed. The request itself lives in the shared
+ * [acquireTestSession] helper, which the manual [DebugDevLogin] entry point reuses.
  */
 @Singleton
 internal class DebugStartupAutoLogin @Inject constructor(
@@ -34,33 +33,10 @@ internal class DebugStartupAutoLogin @Inject constructor(
 
         val testKey = BuildConfig.TEST_KEY
         if (testKey.isBlank()) {
-            Log.w(TAG, "auth bypass on but TEST_KEY is empty — set it in local.properties")
+            Log.w(AUTH_LOG_TAG, "auth bypass on but TEST_KEY is empty — set it in local.properties")
             return null
         }
 
-        return runCatching {
-            checkResponse(
-                api.testLogin(
-                    DebugTestLoginRequestDto(
-                        testKey = testKey,
-                        deviceInfo = "Android ${android.os.Build.VERSION.RELEASE} / ${android.os.Build.MODEL}",
-                    ),
-                ),
-            )
-        }.fold(
-            onSuccess = { dto ->
-                Log.i(TAG, "auth bypass: test-login session acquired")
-                dto
-            },
-            onFailure = { e ->
-                // Message may carry request/response detail — log the type only.
-                Log.w(TAG, "auth bypass: test-login failed (${e.javaClass.simpleName}) → login screen")
-                null
-            },
-        )
-    }
-
-    private companion object {
-        const val TAG = "UntangleAuth"
+        return api.acquireTestSession(testKey, label = "auth bypass")
     }
 }
