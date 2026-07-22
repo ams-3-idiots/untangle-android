@@ -10,7 +10,6 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
-import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.repository.ChatRepository
@@ -26,6 +25,7 @@ import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -43,10 +43,10 @@ import org.junit.Test
  * each intent's resulting state is assertable immediately.
  *
  * Pinned behaviours: BD commit filters to the checked picks and stores the returned [SavedTodo]s ·
- * onboarding-only prefs writes (mark ids / set done) · ConfirmSplitPick reuses the Split flow with
- * **no** `addSplitTarget` (중복 저장 금지) · the DeclineSplit onboarding guard · the onboarding
- * split-question send no-op · the 3-pick cap · single-select split pick · onboarding snapshot
- * preservation across fresh-State reduces.
+ * **온보딩 완료 플래그는 진입에서 딱 한 번**(#152 — 저장 단계는 더 쓰지 않는다) · ConfirmSplitPick
+ * reuses the Split flow with **no** `addSplitTarget` (중복 저장 금지) · the DeclineSplit onboarding
+ * guard · the onboarding split-question send no-op · the 3-pick cap · single-select split pick ·
+ * onboarding snapshot preservation across fresh-State reduces.
  */
 class ChatViewModelTest {
 
@@ -64,7 +64,6 @@ class ChatViewModelTest {
         every { savedStateHandle.get<Any>(any()) } returns null
         justRun { savedStateHandle.set(any(), any<Any>()) }
         every { repository.observeUserName() } returns emptyFlow()
-        coEvery { repository.onboardingProgress() } returns OnboardingProgress.NotStarted
         // #148 — 기본은 "오늘 아무것도 정하지 않은 날"(FreshStart): 진입하면 곧바로 BD가 열린다.
         // 개수에 의존하는 테스트만 이 스텁을 덮어쓴다.
         coEvery { repository.homeSnapshot() } returns homeSnapshot()
@@ -81,7 +80,6 @@ class ChatViewModelTest {
                 SavedTodo(id = "saved-$index", title = item.title, estimatedMinutes = item.estimatedMinutes)
             }
         }
-        coEvery { repository.markOnboardingTasksSaved(any()) } just Runs
         coEvery { repository.setOnboardingChatDone() } just Runs
         coEvery { repository.startDecompose(any(), any()) } returns ChatOutcome.Success(
             DecomposeResult(
@@ -127,13 +125,15 @@ class ChatViewModelTest {
 
     private fun startVm(): ChatViewModel = vm().also { latest = it }
 
-    // ---- onboarding enter (#131) --------------------------------------------------------------
+    // ---- onboarding enter (#131 · 강제 = 최초 1회 세션 #152) -----------------------------------
 
     @Test
-    fun `onboarding enter with NotStarted seeds the greeting-only history in BrainDump mode`() {
+    fun `onboarding enter seeds the greeting-only history and burns the force flag once`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
 
+        // 진입 자체가 "강제를 이번 세션으로 소진"하는 지점 (#152) — 다음 실행은 홈 직행이다.
+        coVerify(exactly = 1) { repository.setOnboardingChatDone() }
         assertThat(state.onboarding).isTrue()
         assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
         assertThat(state.committed).isFalse()
@@ -144,21 +144,37 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `onboarding enter with TasksSaved resumes committed at the split question`() {
-        val saved = listOf(savedTodo("t1", title = "빨래", estimatedMinutes = 10), savedTodo("t2", title = "설거지"))
-        coEvery { repository.onboardingProgress() } returns OnboardingProgress.TasksSaved(saved)
+    fun `onboarding enter seeds without waiting on any suspend read`() {
+        // #152: 재개 stage 조회가 사라져 진입 재구성은 **순수**하다. 유일한 suspend 호출(완료 플래그
+        // 기록)을 영원히 매달아 두어도 시드가 이미 서 있어야 한다 — prefs/Room 재조회에 얹혀 있었다면
+        // 여기서 빈 화면으로 드러난다.
+        coEvery { repository.setOnboardingChatDone() } coAnswers { awaitCancellation() }
+
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
+
+        assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
+        assertThat(state.history).isEqualTo(onboardingGreetingHistory())
+        coVerify(exactly = 0) { repository.homeSnapshot() } // 진입 판정도 타지 않는다 (#148)
+    }
+
+    @Test
+    fun `onboarding enter survives a failing flag write and keeps the conversation usable`() {
+        // 플래그 기록은 fire-and-forget(runCatching)이다 (#152): 실패해도 대화를 막지 않는다 —
+        // 최악의 결과는 다음 실행에 한 번 더 강제되는 것뿐이다.
+        coEvery { repository.setOnboardingChatDone() } throws IllegalStateException("prefs down")
 
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
 
         assertThat(state.onboarding).isTrue()
         assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
-        assertThat(state.committed).isTrue()
-        assertThat(state.savedTasks).isEqualTo(saved)
-        assertThat(state.history).isEqualTo(onboardingResumeHistory(saved))
-        // 유저 echo 없음 + 라이브 세그먼트는 선택 카드만.
-        assertThat(state.messages.filterIsInstance<ChatMessage.User>()).isEmpty()
-        assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
+        assertThat(state.history).isEqualTo(onboardingGreetingHistory())
+
+        // 이후 대화도 정상 진행된다.
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        assertThat(state.resultVisible).isTrue()
+        assertThat(state.visibleCards).isNotEmpty()
     }
 
     // ---- BD commit (#131) ---------------------------------------------------------------------
@@ -179,14 +195,14 @@ class ChatViewModelTest {
         assertThat(state.savedTasks.map { it.id }).containsExactly("saved-0", "saved-1").inOrder()
         assertThat(state.savedTasks.map { it.title }).containsExactly("빨래", "청소").inOrder()
         // 일반 챗: 온보딩 prefs는 건드리지 않는다.
-        coVerify(exactly = 0) { repository.markOnboardingTasksSaved(any()) }
+        coVerify(exactly = 0) { repository.setOnboardingChatDone() }
         // 저장 후 쪼개기 질문 단계의 transcript 형상.
         assertThat(state.messages).contains(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
         assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
     }
 
     @Test
-    fun `onboarding BD commit records the saved ids to prefs in order`() {
+    fun `onboarding BD commit writes no onboarding prefs of its own`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
@@ -194,8 +210,10 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(3)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
-        coVerify(exactly = 1) { repository.markOnboardingTasksSaved(listOf("saved-0", "saved-1")) }
-        coVerify(exactly = 0) { repository.setOnboardingChatDone() }
+        // #152: 저장 단계가 남기던 중간 stage 마커(저장된 task ids)는 은퇴했고, 완료 플래그도 여기서
+        // 다시 쓰지 않는다 — 진입분 1회가 전부다.
+        coVerify(exactly = 1) { repository.setOnboardingChatDone() }
+        assertThat(state.savedTasks.map { it.id }).containsExactly("saved-0", "saved-1").inOrder()
         assertThat(state.onboarding).isTrue() // 스냅샷 보존 — commit을 거쳐도 온보딩 run 유지
     }
 
@@ -626,7 +644,7 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `onboarding Split commit marks onboarding done`() {
+    fun `onboarding Split commit does not re-write the force flag`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
@@ -637,6 +655,8 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.Commit) // Split 단계 저장
 
+        // #152: 플래그 write 지점은 진입 하나뿐이다 — 완주가 기준이던 시절엔 여기가 유일한 write라
+        // AI가 계속 실패하면 영원히 기록되지 않았다(락의 원인). 전체 호출은 여전히 진입분 1회.
         coVerify(exactly = 1) { repository.setOnboardingChatDone() }
         // Split 커밋은 2번째 commit 호출 — 하위 단계가 pick 아래로 파일된다.
         coVerify(exactly = 1) { repository.commit(any(), "saved-0", any()) }
@@ -661,7 +681,6 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.Commit)
 
         coVerify(exactly = 0) { repository.setOnboardingChatDone() }
-        coVerify(exactly = 0) { repository.markOnboardingTasksSaved(any()) }
     }
 
     // ---- DeclineSplit guard (#131) ------------------------------------------------------------

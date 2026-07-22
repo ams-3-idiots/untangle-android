@@ -316,24 +316,7 @@ class ChatMessageTest {
         assertThat(segment.filterIsInstance<ChatMessage.Feedback>()).hasSize(1)
     }
 
-    @Test
-    fun `activeSegment BrainDump onboarding resume renders only the split-pick card`() {
-        // TasksSaved 재구성 (#131): committed인데 이 세그먼트에 dump가 없다(userText·assistantText null)
-        // → committed 턴들은 history(onboardingResumeHistory)에 있고 라이브 세그먼트는 카드만.
-        val segment = activeSegment(
-            ChatContract.State(
-                history = onboardingResumeHistory(listOf(savedTodo("t1"), savedTodo("t2"))),
-                mode = ChatMode.BrainDump,
-                onboarding = true,
-                committed = true,
-                savedCount = 2,
-                savedTasks = listOf(savedTodo("t1"), savedTodo("t2")),
-            ),
-        )
-        assertThat(segment).containsExactly(ChatMessage.SplitPick)
-    }
-
-    // ---- onboarding histories (#131) ----------------------------------------------------------
+    // ---- onboarding history (#131 · 재개 시드 은퇴 #152) ---------------------------------------
 
     @Test
     fun `onboardingGreetingHistory seeds a single greeting bubble with no mode chips`() {
@@ -341,18 +324,6 @@ class ChatMessageTest {
             ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT),
         )
         assertThat(onboardingGreetingHistory()).doesNotContain(ChatMessage.ModeChips)
-    }
-
-    @Test
-    fun `onboardingResumeHistory seeds greeting, saved copy, split switch and split question without a user echo`() {
-        val saved = listOf(savedTodo("t1"), savedTodo("t2"), savedTodo("t3"))
-        assertThat(onboardingResumeHistory(saved)).containsExactly(
-            ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT),
-            ChatMessage.Ai("bd_saved", "오늘 할 3가지 일을 저장했어요."),
-            ChatMessage.ModeSwitch("쪼개기"),
-            ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT),
-        ).inOrder()
-        assertThat(onboardingResumeHistory(saved).filterIsInstance<ChatMessage.User>()).isEmpty()
     }
 
     // ---- activeSegment(): QuickAdd ------------------------------------------------------------
