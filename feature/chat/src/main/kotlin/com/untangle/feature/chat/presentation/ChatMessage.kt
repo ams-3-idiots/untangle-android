@@ -157,22 +157,28 @@ internal fun ChatMode.chipLabel(): String = when (this) {
 /** Deterministic id of the leading greeting AI bubble ([greetingHistory]). */
 internal const val GREETING_ID = "greeting"
 
-/** #3 single-line greeting copy (replaces the old 3-line intro). */
+/**
+ * 인사 버블 **시드** 카피 (#131 후속 카피 개정 — 2줄, 이름 없는 형태). 실제 렌더 카피는 항상
+ * [greetingText]가 결정하므로 이 상수는 "이름이 아직 안 왔을 때의 값"과 일치시켜 둔다.
+ */
 internal const val GREETING_TEXT =
-    "안녕하세요! AI 어시스턴트 탱글이에요. 어떤 도움이 필요하신가요?"
+    "안녕하세요!\nAI 어시스턴트 탱글이에요"
 
 /**
- * 인사 버블 카피 (#129 이름 개인화) — 저장된 이름이 있으면 "안녕하세요! {이름}님! …", 없으면
- * [GREETING_TEXT] 그대로. **렌더 시점 치환**이다: 히스토리에는 여전히 [GREETING_ID] +
- * [GREETING_TEXT]가 시드되고([greetingHistory] 불변 — 구조/seed 방식 유지), `ChatMessageItem`이
- * [GREETING_ID] 버블만 이 함수로 카피를 바꿔 그린다 — 이름이 인사 시드 이후(비동기 DataStore
- * 로드)에 도착해도 반영되고, 히스토리 재작성이 없다(#117 append-only 보존).
+ * 인사 버블 카피 (#129 이름 개인화 · #131 후속 카피 개정) — 저장된 이름이 있으면
+ * "안녕하세요. {이름} 님!\nAI 어시스턴트 탱글이에요", 없으면 [GREETING_TEXT] 그대로. 개행(`\n`)은
+ * 카피의 일부다(Compose `Text`가 그대로 개행 렌더).
+ *
+ * **렌더 시점 치환**이다: 히스토리에는 여전히 [GREETING_ID]/[ONB_GREETING_ID] + 시드 텍스트가
+ * 실리고([greetingHistory]·[onboardingGreetingHistory] 불변 — 구조/seed 방식 유지),
+ * `ChatMessageItem`이 인사 버블([GREETING_IDS])만 이 함수로 카피를 바꿔 그린다 — 이름이 인사 시드
+ * 이후(비동기 DataStore 로드)에 도착해도 반영되고, 히스토리 재작성이 없다(#117 append-only 보존).
  */
 internal fun greetingText(userName: String?): String =
     if (userName.isNullOrBlank()) {
         GREETING_TEXT
     } else {
-        "안녕하세요! ${userName}님! AI 어시스턴트 탱글이에요. 어떤 도움이 필요하신가요?"
+        "안녕하세요. ${userName} 님!\nAI 어시스턴트 탱글이에요"
     }
 
 /*
@@ -181,7 +187,7 @@ internal fun greetingText(userName: String?): String =
  * .assistantText]) and result cards come from the AI; these framing prompts stay client-owned (per
  * #117 they carry no 👍/👎 — they are not AI answers).
  */
-internal const val BD_INTRO = "머릿속에 맴도는 할 일들을 편하게 쏟아내 주세요. 정리는 제가 도와드릴게요."
+internal const val BD_INTRO = "오늘 해야하는 일을 모두 쏟아내주세요! 제가 정리해드릴게요!"
 internal const val AD_INTRO = "해야 할 일을 한 문장으로 입력하면 제목과 예상 시간을 자동으로 정리해드릴게요 :)"
 internal const val CV_INTRO = "지금 상황을 편하게 말해주세요. 새로 생긴 일이나 막히는 상황도 좋아요."
 internal const val SP_WRITE_PROMPT = "쪼개고 싶은 일을 작성해주세요"
@@ -194,8 +200,8 @@ internal const val SAVE_LABEL = "저장하기"
  * (서버 응답은 reveal 트리거로만).
  */
 
-/** BD 결과 버블 — 스크립트 고정 (서버 assistantText 미사용, #131). */
-internal const val BD_PICK_PROMPT = "머릿속에 있는 일들을 이렇게 뽑아 봤어요. 오늘 반드시 끝낼 3가지만 골라볼까요?"
+/** BD 결과 버블 — 스크립트 고정 (서버 assistantText 미사용, #131). 개행은 카피의 일부다. */
+internal const val BD_PICK_PROMPT = "오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?"
 
 /**
  * BD 확정 CTA + 저장 echo 라벨 (#131 — BD 전용, 개수 파라미터화). 디자인 정본은 선택 개수를
@@ -220,15 +226,34 @@ internal const val SPLIT_PICK_CTA = "세분화하기"
 /** Split-pick 스킵 텍스트 버튼 + 그 echo (#131 — 일반 챗 전용, 온보딩 미노출). */
 internal const val SPLIT_SKIP_LABEL = "아직 없어"
 
-/** 온보딩 인사 버블 (#131 — 일반 인사와 달리 뒤에 질문·칩이 없다). */
+/**
+ * 온보딩 인사 버블 (#131 — 일반 인사와 달리 뒤에 질문·칩이 없다). 카피는 일반 인사와 **같고**
+ * ([GREETING_TEXT] 시드 → 렌더 시 [greetingText]로 이름 치환, #131 후속) id만 달라 온보딩 히스토리
+ * 시드([onboardingGreetingHistory])와 구분된다.
+ */
 internal const val ONB_GREETING_ID = "onb_greeting"
-internal const val ONB_GREETING_TEXT = "안녕하세요! AI 어시스턴트 탱글이에요"
+internal const val ONB_GREETING_TEXT = GREETING_TEXT
 
 // TODO(#131): 디자인 확정 카피 대기 — 온보딩 완주 버블 문구는 임시본이다.
 internal const val ONB_DONE_TEXT = "좋아요, 오늘의 준비는 끝났어요! 이제 홈에서 하나씩 시작해볼까요?"
 
 /** 온보딩 완주 CTA 라벨 (#131). */
 internal const val HOME_CTA_LABEL = "홈으로 가기"
+
+/**
+ * 렌더 시점에 [greetingText]로 카피가 치환되는 인사 버블 id들 — 일반 챗([GREETING_ID])과
+ * **온보딩([ONB_GREETING_ID]) 둘 다**(#131 후속: 온보딩 인사에도 이름이 나와야 한다). 시드 텍스트는
+ * 건드리지 않고 표시만 바꾸므로 히스토리/직렬화 형상은 불변이다.
+ */
+internal val GREETING_IDS: Set<String> = setOf(GREETING_ID, ONB_GREETING_ID)
+
+/**
+ * The copy a [ChatMessage.Ai] bubble renders with: 인사 버블([GREETING_IDS])이면 [userName] 개인화
+ * 카피, 그 외에는 시드/AI 텍스트 그대로. 순수 함수라 `ChatMessageItem`(Composable) 없이 단위
+ * 테스트할 수 있다.
+ */
+internal fun ChatMessage.Ai.displayText(userName: String?): String =
+    if (id in GREETING_IDS) greetingText(userName) else text
 
 /** The transcript's leading turn: the greeting bubble + the four mode chips (the idle picker, #9). */
 internal fun greetingHistory(): List<ChatMessage> = listOf(
@@ -239,7 +264,8 @@ internal fun greetingHistory(): List<ChatMessage> = listOf(
 /**
  * 온보딩 첫 진입(NotStarted) 히스토리 시드 (#131): 인사 1버블뿐, 모드 칩 없음 — 이어지는 BD 인트로
  * 버블은 [activeSegment]의 기존 `bd_intro` 경로가 그린다(mode = BrainDump로 시드됨). 인사 id는
- * [ONB_GREETING_ID] — [GREETING_ID] 개인화 치환(#129)과 충돌하지 않는 별도 id다.
+ * [ONB_GREETING_ID](모드 칩 없는 온보딩 시드를 일반 인사와 구분) — 이름 개인화 치환은 일반 인사와
+ * **동일하게** 적용된다([GREETING_IDS], #131 후속).
  */
 internal fun onboardingGreetingHistory(): List<ChatMessage> = listOf(
     ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT),
@@ -300,6 +326,10 @@ internal fun minutesText(minutes: Int?): String? {
  * [ChatMessage.ModeChips] (#6). The 👍/👎 [ChatMessage.Feedback] marker is appended **only under a
  * mode's result card** (keyed to that result's AI id), so it shows on the substantive AI answer and
  * never on an intro / prompt / saved / "더 필요한 일" turn (#117).
+ *
+ * 모드 인트로(`bd_intro`/`ad_intro`/`cv_intro`)는 [ChatContract.State.introShown] 가드를 받는다
+ * (#131 후속): 같은 세션에서 새 턴을 이어 붙이면 직전 세그먼트가 [freeze]로 히스토리에 실려 인트로가
+ * 이미 위에 있으므로 다시 붙이지 않는다.
  */
 internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = buildList {
     // Mode-entry echo — only for a chip-tapped, non-context mode (§chipEntered).
@@ -319,7 +349,10 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
             if (resumed) {
                 add(ChatMessage.SplitPick)
             } else {
-                add(ChatMessage.Ai("bd_intro", BD_INTRO))
+                // 인트로는 세션당 1번 (#131 후속): 같은 세션에서 새 턴을 이어 붙일 때
+                // ([ChatContract.Event.TurnSubmitted] mid-flow)는 직전 세그먼트가 이미 얼려져
+                // 히스토리에 인트로가 있으므로 introShown = true로 스킵한다.
+                if (!state.introShown) add(ChatMessage.Ai("bd_intro", BD_INTRO))
                 state.userText?.let { add(ChatMessage.User(it)) }
                 if (state.thinking) add(ChatMessage.Typing)
                 if (state.assistantText != null) {
@@ -330,7 +363,7 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                         // Feedback attaches to the result answer only (#117), never the intro/saved turns.
                         add(ChatMessage.Feedback("bd_result"))
                     } else {
-                        // 카드 0개 = AI가 실행할 일을 못 뽑은 턴 — 픽 카피("뽑아 봤어요")를 쓰면
+                        // 카드 0개 = AI가 실행할 일을 못 뽑은 턴 — 픽 카피("…골라볼까요?")를 쓰면
                         // 카드 없는 모순 화면이 되므로 서버의 재입력 안내를 그대로 노출한다.
                         // resultVisible=false로 남아 입력바 재전송이 새 dump를 시작한다.
                         add(ChatMessage.Ai("bd_result", state.assistantText))
@@ -350,7 +383,8 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
         }
 
         ChatMode.QuickAdd -> {
-            add(ChatMessage.Ai("ad_intro", AD_INTRO))
+            // 인트로는 세션당 1번 (#131 후속 — BrainDump 분기 주석 참조).
+            if (!state.introShown) add(ChatMessage.Ai("ad_intro", AD_INTRO))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) add(ChatMessage.Typing)
             state.assistantText?.let { text ->
@@ -402,7 +436,8 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
         }
 
         ChatMode.WhatNow -> {
-            add(ChatMessage.Ai("cv_intro", CV_INTRO))
+            // 인트로는 세션당 1번 (#131 후속 — BrainDump 분기 주석 참조).
+            if (!state.introShown) add(ChatMessage.Ai("cv_intro", CV_INTRO))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) add(ChatMessage.Typing)
             if (state.whatNowRec != null) {
