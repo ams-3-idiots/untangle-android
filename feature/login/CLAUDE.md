@@ -14,7 +14,7 @@
 ## 여기 두는 것
 - `LoginGate.kt` — **유일한 public** 진입점. 네 상태(Loading→스플래시 / Unauthenticated→로그인 / Onboarding→`onboarding()` 슬롯[화면은 feature:onboarding 소유·app이 주입] / App→content)를 스위칭. `content`는 `onboardingChatPending: Boolean`을 받는다 — **온보딩 챗 미완이면 true**(#131, DataStore `onboardingChatDone` 파생 — 세션·이름은 있는데 완료 플래그가 false). true면 app이 온보딩 챗 시트를 강제 렌더(dismiss 불가)하고, feature:chat이 완료 플래그를 true로 영속하면 자연히 false로 흐른다. 인메모리 세션 신호(#129 `justOnboarded` 폐기)가 아니라 프로세스 데스·재실행에도 유지.
 - `presentation/` — `LoginGateViewModel`(게이트 신호만 노출, plain `ViewModel` — auth × userName × onboardingChatDone `combine` 3원 파생), `SplashScreen`, `login/`(MVI: `LoginContract`·`LoginViewModel`[`BaseViewModel`]·`LoginScreen`[stateless]·`LoginRoute`[스낵바 로컬 호스팅 — 게이트가 app Scaffold 위라 자체 Scaffold]·`GoogleSignInHelper`[Credential Manager]). 화면 전용 컴포저블이 커지면 `presentation/component/`로 분리(#75 규약).
-- `domain/` — `model/`(`LoginState`·`LoginProvider`·`LoginErrorType`[`HttpErrorType` 구현]) · `usecase/`(`LoginWithGoogle`·`Logout`·`ObserveAuthState`·`ObserveUserName`[#129 게이트 신호 — 이름 **저장**(`SetUserName`)은 feature:onboarding 소유]·`ObserveOnboardingChatDone`[#131 게이트 신호 — 완료 **기록**은 feature:chat 소유]) · `repository/`(**인터페이스** `LoginRepository`).
+- `domain/` — `model/`(`LoginState`·`LoginProvider`·`LoginErrorType`[`HttpErrorType` 구현]) · `usecase/`(`LoginWithGoogle`·`DevLogin`[#137 debug 전용 수동 진입점 — `isAvailable`로 버튼 노출 여부까지 노출]·`Logout`·`ObserveAuthState`·`ObserveUserName`[#129 게이트 신호 — 이름 **저장**(`SetUserName`)은 feature:onboarding 소유]·`ObserveOnboardingChatDone`[#131 게이트 신호 — 완료 **기록**은 feature:chat 소유]) · `repository/`(**인터페이스** `LoginRepository`).
 - `data/remote/` — `dto/`(`@Serializable` 방어적 all-nullable 응답 DTO), `service/LoginApi`(피처 소유 Retrofit, `Response<Dto>` 반환; refresh/logout에 `X-Untangle-Auth-Skip` 헤더), `datasource/LoginRemoteDataSource`(service 호출 + `checkResponse` 언랩 seam; logout은 204라 언랩 안 함).
 - `data/repository/` — `InMemorySessionStore`(동기 토큰 스냅샷 + `loginState`), `SessionTokenProvider`(core:network **`TokenProvider` 실 바인딩**), `SessionManager`(**모든 토큰 수명주기의 단일 소유** — 로그인 persist·로그아웃 clear·single-flight refresh; core:network **`TokenRefresher` 실 바인딩**), `LoginRepositoryImpl`(`runCatching` **단일 에러 번역 지점** — HttpResponseException/IOException/기타 → 한국어 사용자 메시지).
 - `data/di/` — `LoginServiceModule`(`@Provides` 공유 `Retrofit`→`LoginApi`), `LoginNetworkModule`(`@Binds` `TokenProvider`·`TokenRefresher`·`LoginRepository`).
@@ -30,10 +30,20 @@
 - **남음** — 인증서 지문은 **서명 인증서마다 다르다**: release 키스토어(아직 서명 구성 없음)와 Play App Signing(Google 재서명) 지문은 각각 Firebase에 **추가 등록**해야 그 빌드에서 로그인이 동작한다. 현재 등록된 debug 지문으로는 debug 빌드만 유효.
 
 ## debug 로그인 우회 (개발 편의 — 제품 계약 아님)
+진입점은 **두 개**이고 서로 독립이다: 콜드스타트 **자동 우회**(`StartupAutoLogin`)와 로그인 화면의 **수동 버튼**(`DevLogin`, #137). 둘 다 같은 `POST auth/test-login` 지름길을 쓰고(요청 조립은 debug 소스셋 공용 헬퍼 `acquireTestSession`), 토큰을 **반환만** 해서 `SessionManager`가 `persist()`한다(토큰 변이 단일 지점).
+
+### ① 자동 우회 — `StartupAutoLogin`
 - **목적**: debug 빌드에서 매번 Google 로그인을 거치지 않고 앱을 연다. `StartupAutoLogin` seam(`data/repository/`)을 `SessionManager`가 **콜드스타트 첫 빈 세션 방출 시 1회** 조회하고, 세션을 얻으면 `persist()`한다(게이트가 Unauthenticated로 넘어가기 **전**에 시도 → 로그인 화면 깜빡임 없음).
 - **바인딩은 buildType 분리**(core:analytics `@Binds` 선례): **release**=no-op(`{ null }` — 실 Google 로그인만이 유일 경로) / **debug**=`DebugStartupAutoLogin`(`POST auth/test-login`으로 **실 세션** 발급). 가짜 인증 상태가 아니라 서버 발급 토큰이라 chat AI·신고·401 rotation까지 프로덕션과 동일하게 동작한다.
 - **스위치**: gitignore된 root `local.properties`의 `AUTH_BYPASS=true`(+`TEST_KEY`). **둘 다 debug buildType에만 `buildConfigField`로 방출** — release 아티팩트엔 필드도 클래스도 없다(dex 검증 0건). 기본값 `false`라 플래그를 안 넣으면 debug도 실 로그인 경로 그대로 → **로그인 플로우 테스트에 코드 수정 불필요**.
 - **실패는 항상 로그인 화면으로 degrade**(오프라인·서버 다운·키 없음/오배치) — 예외를 삼키지 않고 `UntangleAuth` 태그로 로깅. 우회는 **프로세스당 1회**만 시도하므로 로그아웃 후에는 다시 로그인 화면이 뜬다(자동 재로그인 아님).
+
+### ② 수동 진입점 — 로그인 화면 "개발 계정으로 로그인" 버튼(#137)
+- **목적**: 자동 우회를 꺼둔 채 실 Google 플로우를 기본으로 두면서도, 필요할 때 **한 탭으로** dev 세션에 들어간다(로그아웃 후 재진입·다른 기기/계정 상태 확인 등 자동 우회 1회 제한을 보완).
+- **노출 규칙**: `DevLogin.isAvailable`이 `LoginContract.State.devLoginAvailable`로 흘러 **true일 때만 렌더**. debug 구현은 **`TEST_KEY` 존재만** 본다 — **`AUTH_BYPASS`는 보지 않는다**(버튼 자체가 opt-in이라 자동 우회와 독립). release 바인딩은 `isAvailable=false`·`attempt()=null` no-op이라 버튼이 존재할 수 없다.
+- **위계**: Google CTA **바로 아래**의 낮은 위계 텍스트 버튼(`UntangleButton` Text/Assistive/Small) — 실 CTA와 혼동되지 않게. 토큰만 사용.
+- **흐름은 Google 경로와 동일 규약**: `Intent.DevSignIn` → `LoginStarted` → `DevLoginUseCase` → `LoginFinished`, 성공은 아무것도 하지 않고(게이트가 세션 관찰로 전환) 실패만 `SideEffect.ShowMessage` 스낵바(메시지 번역은 `LoginRepositoryImpl` 단일 지점).
+- **release 안전성**: `DebugDevLogin`·`DebugTestLoginApi`·`acquireTestSession`·`auth/test-login`·`AUTH_BYPASS` 전부 debug 소스셋에만 존재 — release APK dex 검증 0건. 단 `LoginScreen`/`LoginRepositoryImpl`이 `src/main`이라 **버튼 라벨·실패 메시지 문자열 리터럴은 release dex에 dead string으로 남는다**(도달 불가 분기 — 실행 경로·엔드포인트·키는 없음).
 
 ## 로그아웃 (DataStore 기반, Napzak식)
 - **public 표면은 `LoginGate`뿐이다** — 별도 `AuthController`(app-hoist 로그아웃 콜백) 같은 것은 없다(그 아이디어는 폐기됨). 로그아웃 UI/트리거는 이 피처가 소유하지 않는다.
