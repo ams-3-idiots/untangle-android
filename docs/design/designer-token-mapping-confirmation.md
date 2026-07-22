@@ -3,6 +3,24 @@
 > "[Design] UX-UI" Figma의 Font/Palette 시스템을 앱 토큰에 반영하면서 개발이 판단했던 매핑 문서입니다.
 > **#96 갱신(2026-07-10)**: Figma에 **Color 시맨틱 레이어(🔺07/10)가 추가**되어, 아래 TEA-293 표의 "개발 판단 시맨틱"을 폐기하고 **디자이너 시맨틱 구조를 그대로 채택**했습니다(코드 `UntangleColors`가 Static/Label/Line/Background/Primary/Secondary/Priority 그룹을 1:1 미러). 아래 §#96 절이 현행 정본이고, 그 아래 TEA-293/TEA-295 표는 **이력 보존용**입니다.
 
+## #138 우선순위 UI 은퇴 — 우선순위 색 토큰 존치 여부 (2026-07-22)
+
+#135(#133 홈 디자인 싱크)로 홈이 flat 리스트가 되며 중요도 3섹션(지금/이어서/나중에)이 사라졌고, 이어진 #138에서 **우선순위를 조작·표시하는 UI가 제품에서 전부 은퇴**했습니다: 할 일 추가/상세 시트의 우선순위 칩(core:ui `PriorityPickerChip`) 삭제 · 상세 시트 헤더 체크서클의 중요도 틴트 제거 · 홈 카드 리딩 체크서클 중립색 복귀. 데이터는 그대로입니다 — `tasks.importance` 컬럼·서버 계약은 불변이고 AI/서버가 계속 값을 채웁니다(사용자가 만든 할 일은 `LOW` 고정).
+
+**토큰은 이번에 하나도 바꾸지 않았습니다.** 다만 소비 지형이 크게 줄었습니다:
+
+| 토큰 | #138 이전 소비처 | 현재 소비처 |
+|---|---|---|
+| core:ui `UntangleColors.priority(Importance)` 확장 | todo 홈 카드 체크서클 틴트 · todo/chat 상세 시트 우선순위 칩 · chat 확정 카드 배지 | **chat 확정 카드 ⚑ 배지 하나뿐** |
+| designsystem `priorityHigh`/`priorityMedium`/`priorityLow` 트리플 슬롯 | 위 + danger 톤 재사용 | 위 배지 + **danger 톤 재사용**(`UntangleDialog(destructive)`·`UntangleErrorState` 기본 아이콘 틴트·삭제 메뉴 글자/글리프 — 전부 `priorityHigh.strong`) · `UntangleChip.Mint`(`priorityLow`) · `UntangleIconCircle` 계열 예시 |
+
+### 디자이너 확인 필요 (#138 신규 질문)
+
+| # | 질문 |
+|---|---|
+| 1 | **우선순위 개념을 제품에서 완전히 뺄 예정인가요?** 지금은 "UI만 은퇴, 데이터는 유지"(AI가 붙인 중요도를 chat 확정 카드 배지에서만 보여줌) 상태입니다. 완전히 뺀다면 `priorityHigh/Medium/Low` **색 3종의 존치 여부**를 결정해야 합니다 — 배지가 사라져도 `priorityHigh`는 사실상 **danger(경고·삭제·에러) 톤**으로 쓰이고 있어서, 그 경우엔 "우선순위 색"이 아니라 **`danger`/`warning` 시맨틱 슬롯으로 리네임**하는 편이 정확합니다(현재 앱엔 별도 danger 슬롯이 없습니다 — #96 절 참고). |
+| 2 | 반대로 **우선순위 UI를 되살릴 계획**이 있다면(예: 정렬·필터·배지 복귀) 알려주세요. 색 토큰과 `Importance`→색 매핑(core:ui 확장)은 지우지 않고 남겨 뒀으므로 되살리는 비용은 낮습니다. |
+
 ## #133 홈("오늘 할 일") 화면 목업 정합 — 편차 기록 + 질문 (2026-07-22)
 
 claude.ai/design 목업(`Tangle Prototype.dc.html`, `data-screen-label="4. 오늘 할 일 (홈)"`)대로 홈 화면을 재구현하면서(#133) 목업 값과 현행 토큰이 어긋난 지점입니다. **색·타이포·shape 토큰 값은 이번에 하나도 바꾸지 않았고**(신설은 목업 체인 글리프 `UntangleIcons.Link` 아이콘 1종뿐), 아래는 전부 "어떻게 처리했는지 + 확인 요청"입니다.

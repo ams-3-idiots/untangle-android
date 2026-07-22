@@ -53,10 +53,15 @@ enum class UntangleCheckboxShape { Circle, Box }
  *
  * [color] tints the control: when `null` the checkbox uses the neutral default slots
  * (`label.disable` ring / `primary.normal` fill); when set, both the unchecked ring and
- * the checked fill use that colour (the check glyph stays white). This is the seam
- * feature:todo uses to encode importance on the checkbox itself (TEA-295 §4-C —
- * the `colors.priority(importance)` family, mapping owned by core:ui #110), so the atom
- * stays domain-free.
+ * the checked fill use that colour (the check glyph stays white). It is a generic
+ * caller-supplied tint seam, so the atom stays domain-free — it never names a domain
+ * concept. It was introduced for feature:todo's importance encoding (TEA-295 §4-C —
+ * `colors.priority(importance)`, mapping owned by core:ui #110), but **that consumer is
+ * gone since #138**: 우선순위 UI가 제품에서 은퇴하며 홈 카드·상세 시트 체크가 전부 중립색으로
+ * 돌아가 현재 실호출부는 없다(preview만). The seam — and the `priority*` colour slots it
+ * used to read — stay: feature:chat still renders importance through
+ * `colors.priority(importance)` on its confirmation-card badge, so a tinted checkbox can
+ * come back without an atom change.
  *
  * @param checked whether the box is currently ticked.
  * @param onToggle fired on tap (hoisted — the atom owns no state).
