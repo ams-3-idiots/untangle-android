@@ -311,7 +311,6 @@ class TaskDaoTest {
             id = "c",
             title = "new title",
             memo = "new memo",
-            importance = 1,
             estimatedMinutes = 99,
             editedAt = E1,
             updatedAt = T1,
@@ -321,7 +320,6 @@ class TaskDaoTest {
         // Edited fields changed.
         assertThat(row.title).isEqualTo("new title")
         assertThat(row.memo).isEqualTo("new memo")
-        assertThat(row.importance).isEqualTo(1)
         assertThat(row.estimatedMinutes).isEqualTo(99)
         // Both stamps set (this is a user content edit).
         assertThat(row.editedAt).isEqualTo(E1)
@@ -331,6 +329,83 @@ class TaskDaoTest {
         assertThat(row.sourceExcerpt).isEqualTo("AI-EXCERPT")
         assertThat(row.parentId).isEqualTo("p")
         assertThat(row.sortOrder).isEqualTo(4096L)
+        assertThat(row.createdAt).isEqualTo(T0)
+    }
+
+    /**
+     * Regression guard for #138: the detail sheet no longer edits 우선순위, so `updateDetails`
+     * must leave the `importance` column completely alone — whatever the AI/server wrote
+     * survives a user content edit (the column and the server contract are unchanged; only
+     * the client-side edit path went away).
+     */
+    @Test
+    fun updateDetails_preservesImportance() = runTest {
+        seed(
+            task(
+                id = "imp",
+                title = "old title",
+                importance = 1, // HIGH
+                estimatedMinutes = 15,
+                sortOrder = 1024,
+            ),
+        )
+
+        dao.updateDetails(
+            id = "imp",
+            title = "new title",
+            memo = "new memo",
+            estimatedMinutes = 30,
+            editedAt = E1,
+            updatedAt = T1,
+        )
+
+        val row = dao.getTask("imp")!!
+        assertThat(row.importance).isEqualTo(1) // untouched by the partial update
+        assertThat(row.title).isEqualTo("new title") // sanity: the update did run
+    }
+
+    // ---- 5-A. updateTitle: title + stamps only -----------------------------
+
+    /**
+     * The narrow inline-rename write (#138): title + both stamps, nothing else. Everything
+     * the caller did *not* hand over — memo / importance / estimate / lifecycle / structure —
+     * must survive, which is the whole point of having it next to [TaskDao.updateDetails].
+     */
+    @Test
+    fun updateTitle_changesTitleAndStampsOnly_preservingEveryOtherField() = runTest {
+        seed(
+            task(id = "p", sortOrder = 1024), // parent for the FK
+            task(
+                id = "c",
+                title = "old title",
+                memo = "keep memo",
+                importance = 2,
+                estimatedMinutes = 45,
+                sourceExcerpt = "AI-EXCERPT",
+                status = "done",
+                parentId = "p",
+                sortOrder = 4096,
+                editedAt = null,
+                createdAt = T0,
+                updatedAt = T0,
+            ),
+        )
+
+        dao.updateTitle(id = "c", title = "renamed", editedAt = E1, updatedAt = T1)
+
+        val row = dao.getTask("c")!!
+        assertThat(row.title).isEqualTo("renamed")
+        // User content edit -> both stamps (#95 규율).
+        assertThat(row.editedAt).isEqualTo(E1)
+        assertThat(row.updatedAt).isEqualTo(T1)
+        // Everything else untouched.
+        assertThat(row.memo).isEqualTo("keep memo")
+        assertThat(row.importance).isEqualTo(2)
+        assertThat(row.estimatedMinutes).isEqualTo(45)
+        assertThat(row.status).isEqualTo("done")
+        assertThat(row.parentId).isEqualTo("p")
+        assertThat(row.sortOrder).isEqualTo(4096L)
+        assertThat(row.sourceExcerpt).isEqualTo("AI-EXCERPT")
         assertThat(row.createdAt).isEqualTo(T0)
     }
 

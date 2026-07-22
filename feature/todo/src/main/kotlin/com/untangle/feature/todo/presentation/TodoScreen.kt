@@ -130,8 +130,9 @@ internal fun TodoScreen(
 
     if (state.isAddSheetOpen) {
         AddTodoSheet(
-            onSubmit = { title, importance, minutes, memo ->
-                onIntent(TodoContract.Intent.SubmitNewTodo(title, importance, minutes, memo))
+            // 우선순위는 #138에서 시트에서 사라졌다 — 제목·걸리는 시간·메모만 넘어온다.
+            onSubmit = { title, minutes, memo ->
+                onIntent(TodoContract.Intent.SubmitNewTodo(title, minutes, memo))
             },
             onDismiss = { onIntent(TodoContract.Intent.CloseAddSheet) },
         )

@@ -62,8 +62,9 @@ internal interface TodoRepository {
 
     /**
      * Manually add a todo (§2 — AI-free, no network, zero latency). Always inserted as
-     * [TaskStatus.ACTIVE]; [importance] defaults to [Importance.LOW] at the use-case layer
-     * (미지정 기본 Low, #99/#100).
+     * [TaskStatus.ACTIVE] with a **fixed [Importance.LOW]** — there is no importance parameter since
+     * #138: 우선순위 UI가 은퇴해 사용자가 지정할 경로가 자체가 없다(컬럼은 모바일 공동 스키마라
+     * 유지되며, AI/서버가 넣는 값과 구분된다).
      * An optional [memo] is stored on the new row (normalised at the use-case layer). Pass a
      * non-null [parentId] to insert a **subtask** of that parent (edit sheet's [+ 하위 작업 추가],
      * §4-B follow-up) — top-level todos leave it `null`. The implementation generates the UUID id,
@@ -74,7 +75,6 @@ internal interface TodoRepository {
      */
     suspend fun add(
         title: String,
-        importance: Importance,
         estimatedMinutes: Int?,
         parentId: String? = null,
         memo: String? = null,
@@ -82,12 +82,21 @@ internal interface TodoRepository {
 
     /**
      * Partially edit the user-editable detail fields (edit sheet, §4-B follow-up): title / memo /
-     * importance / estimatedMinutes only. Lifecycle `status`, the non-destructive AI
-     * `sourceExcerpt` and `parentId` are preserved — this is deliberately NOT an upsert
+     * estimatedMinutes only (**importance dropped in #138** — the sheet has no priority control, so
+     * the stored value must survive an edit). Lifecycle `status`, `importance`, the non-destructive
+     * AI `sourceExcerpt` and `parentId` are preserved — this is deliberately NOT an upsert
      * (whole-row replace would clobber fields the domain model doesn't carry). Being a user
      * content edit, it stamps both `edited_at` (the AI "locked" marker) and `updated_at` (#95).
      */
-    suspend fun updateDetails(id: String, title: String, memo: String?, importance: Importance, estimatedMinutes: Int?)
+    suspend fun updateDetails(id: String, title: String, memo: String?, estimatedMinutes: Int?)
+
+    /**
+     * 하위작업 인라인 제목 편집 (#138) — an even narrower partial update than [updateDetails]:
+     * **title only**, preserving memo / importance / estimatedMinutes / status. Like any user
+     * content edit it stamps both `edited_at` and `updated_at` (#95). Blank titles are filtered
+     * upstream (presentation), so the seam itself just writes what it is given.
+     */
+    suspend fun updateTitle(id: String, title: String)
 
     /** Move a single todo to a new lifecycle [status] (check-toggle / archive). */
     suspend fun setStatus(id: String, status: TaskStatus)

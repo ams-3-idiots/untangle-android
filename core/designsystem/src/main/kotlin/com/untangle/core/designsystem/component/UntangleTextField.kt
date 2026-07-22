@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
@@ -34,6 +36,9 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  *
  * Fully hoisted — this atom owns NO draft state; [value]/[onValueChange] belong to
  * the caller (e.g. a screen-private input bar holding its draft in `rememberSaveable`).
+ *
+ * [focusRequester]는 호출부가 포커스를 프로그래매틱하게 요청할 때 쓰는 옵션 seam(#138 추가 시트
+ * 자동 키보드) — 기본 `null`이라 기존 호출부 동작은 그대로다.
  */
 @Composable
 fun UntangleTextField(
@@ -48,6 +53,7 @@ fun UntangleTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = true,
     enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
 ) {
     val colors = UntangleTheme.colors
     val resolvedStyle = if (textStyle.color.isUnspecified) textStyle.copy(color = colors.label.normal) else textStyle
@@ -67,7 +73,9 @@ fun UntangleTextField(
             cursorBrush = SolidColor(colors.primary.normal),
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
             decorationBox = { inner ->
                 if (value.isEmpty()) {
                     Text(

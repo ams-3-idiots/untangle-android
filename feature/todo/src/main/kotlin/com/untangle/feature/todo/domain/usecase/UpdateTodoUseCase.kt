@@ -1,12 +1,12 @@
 package com.untangle.feature.todo.domain.usecase
 
-import com.untangle.core.common.model.Importance
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import javax.inject.Inject
 
 /**
  * Applies an edit-sheet field change immediately (§4-B follow-up — 즉시 반영, the §2 zero-latency
- * grammar): partial update of title / memo / importance / estimatedMinutes only. `status`,
+ * grammar): partial update of title / memo / estimatedMinutes only (**importance dropped in #138**
+ * — 상세 시트에 우선순위 컨트롤이 없어 편집으로 바뀔 수 없다). `status`, `importance`,
  * `sourceExcerpt` and `parentId` are preserved by the repository seam — an edit never touches
  * lifecycle state or the non-destructive AI original.
  *
@@ -21,7 +21,6 @@ internal class UpdateTodoUseCase @Inject constructor(
         id: String,
         title: String,
         memo: String?,
-        importance: Importance,
         estimatedMinutes: Int?,
     ) {
         val trimmedTitle = title.trim()
@@ -30,7 +29,6 @@ internal class UpdateTodoUseCase @Inject constructor(
             id = id,
             title = trimmedTitle,
             memo = memo?.trim()?.takeIf(String::isNotEmpty),
-            importance = importance,
             estimatedMinutes = estimatedMinutes,
         )
     }

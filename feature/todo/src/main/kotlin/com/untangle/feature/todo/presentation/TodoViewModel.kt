@@ -24,8 +24,11 @@ import javax.inject.Inject
  *
  * On init it subscribes to the home aggregate (Room = SSOT) and reduces each emission into the
  * active/done lists of [TodoContract.State], which the screen renders as one **flat** card list
- * (#133 — the #99 importance sections are gone). Writes (toggle / archive / restore / delete / add) go
- * through use cases and surface back via that same Flow (offline-first, unidirectional). Todo is
+ * (#133 — the #99 importance sections are gone). Writes that carry a feature rule (add / update /
+ * toggle) go through use cases, thin ones (archive / restore / delete / subtask rename) call
+ * [TodoRepository] directly (#108); either way the result surfaces back via that same Flow
+ * (offline-first, unidirectional). Archiving additionally emits an undoable notice
+ * ([TodoContract.SideEffect.ShowUndoMessage] carrying [TodoContract.Intent.RestoreTodo], #138). Todo is
  * **offline-only** — Room is the single source of truth, there is no remote sync (#92). Navigation
  * to the AI chat is a one-shot [TodoContract.SideEffect.Navigate] carrying a neutral
  * core:navigation [ChatRoute]; the app router turns that into the overlay sheet.
@@ -65,7 +68,7 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.SubmitNewTodo -> {
                 dispatch(TodoContract.Event.AddSheetClosed)
                 viewModelScope.launch {
-                    addTodo(intent.title, intent.importance, intent.estimatedMinutes, intent.memo)
+                    addTodo(intent.title, intent.estimatedMinutes, intent.memo)
                 }
             }
 
@@ -102,8 +105,26 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.UpdateDetails ->
                 viewModelScope.launch {
-                    updateTodo(intent.id, intent.title, intent.memo, intent.importance, intent.estimatedMinutes)
+                    updateTodo(intent.id, intent.title, intent.memo, intent.estimatedMinutes)
                 }
+
+            is TodoContract.Intent.UpdateSubtaskTitle -> {
+                // A one-column write with no feature rule beyond "빈 제목은 저장하지 않는다", so the
+                // ViewModel talks to the repository directly (#108, same as archive/restore/delete)
+                // instead of growing a pass-through use case.
+                val title = intent.title.trim()
+                if (title.isNotEmpty()) {
+                    viewModelScope.launch { repository.updateTitle(intent.id, title) }
+                }
+            }
+
+            is TodoContract.Intent.DeleteSubtask ->
+                // Soft delete, no confirmation (#138) — the row is a single check-off step.
+                viewModelScope.launch { repository.delete(intent.id) }
+
+            is TodoContract.Intent.RestoreTodo ->
+                // 보관 실행취소 (#138): the snackbar action fires this back through the Route.
+                viewModelScope.launch { repository.setStatus(intent.id, TaskStatus.ACTIVE) }
 
             is TodoContract.Intent.AddSubtask ->
                 currentState.editTargetId?.let { parentId ->
@@ -124,7 +145,17 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.ArchiveFromEdit -> {
                 val id = currentState.editTargetId
                 dispatch(TodoContract.Event.EditClosed)
-                id?.let { viewModelScope.launch { repository.setStatus(it, TaskStatus.ARCHIVED) } }
+                id?.let {
+                    viewModelScope.launch { repository.setStatus(it, TaskStatus.ARCHIVED) }
+                    // 보관은 되돌릴 수 있어야 한다 (#138): the notice carries its own reverse
+                    // operation, which the Route fires back if the user taps "실행취소".
+                    setSideEffect(
+                        TodoContract.SideEffect.ShowUndoMessage(
+                            message = "보관함으로 옮겼어요",
+                            undo = TodoContract.Intent.RestoreTodo(it),
+                        ),
+                    )
+                }
             }
 
             TodoContract.Intent.DeleteFromEdit -> {
