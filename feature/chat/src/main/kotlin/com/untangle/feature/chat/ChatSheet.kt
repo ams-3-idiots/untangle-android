@@ -1,13 +1,24 @@
 package com.untangle.feature.chat
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatScreen
 import com.untangle.feature.chat.presentation.ChatViewModel
@@ -23,15 +34,18 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * `ReportDone` effect, and renders the stateless [ChatScreen]. Route-only-public rule preserved —
  * everything under `presentation/` stays `internal`.
  *
+ * **Snackbar hosting (documented exception, #134):** every other feature hoists notices to the app's
+ * single `SnackbarHost` (NIA shape), but this overlay renders inside a `ModalBottomSheet` — its own
+ * window — so an app-window snackbar is drawn *behind* the sheet and is never seen. Chat therefore
+ * owns a sheet-local [SnackbarHostState] and overlays the host on top of [ChatScreen]. Its lifetime is
+ * the sheet's, which is exactly right: the notices (신고 결과 · AI 호출 실패) only make sense while the
+ * conversation is on screen.
+ *
  * @param itemId optional todo this chat was opened for (null = a fresh conversation). A non-null id
  *   is **the target todo's id** (§5 (b) 쪼개기 진입): it is handed to the ViewModel once via
  *   [ChatContract.Intent.Enter] so Split is auto-selected — the ViewModel looks the id up in Room to
  *   resolve the target task's title for the context card (the overlay is not a NavDisplay entry, so
  *   there is no SavedStateHandle carrying it). Committed subtasks are filed under this id.
- * @param onShowMessage host snackbar callback. 담기 no longer uses it (the Figma 정본 keeps the
- *   conversation open after 저장 — an in-conversation confirmation, not a snackbar-then-dismiss, #100);
- *   it now carries the **report result** notice ([ChatContract.SideEffect.ReportDone], #91) without
- *   dismissing the sheet.
  * @param onDismiss host callback to close the sheet. Chat no longer triggers it from within
  *   (저장 continues the conversation, #100; there is no close button, #117) — the app wires it to the
  *   sheet's swipe/scrim `onDismissRequest`. Kept for the host's sheet-dismiss plumbing.
@@ -39,11 +53,11 @@ import com.untangle.feature.chat.presentation.ChatViewModel
 @Composable
 fun ChatSheet(
     itemId: String?,
-    onShowMessage: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     // Enter fires once per sheet open. The overlay VM is Activity-scoped and persists across
     // open/close (Chat is an app-owned sheet, not a NavDisplay entry), so this guard — not a VM
@@ -60,19 +74,34 @@ fun ChatSheet(
     }
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
-            when (effect) {
-                // Snackbar only — the sheet stays open in every case: 담기 is state-driven
-                // (저장=대화 지속, #100) and there is no dismiss from within (#117).
-                //  - ReportDone (#91): the report result; the modal already closed via state.
-                //  - ShowMessage (#120): an AI call failed; the conversation stays open so the user retries.
-                is ChatContract.SideEffect.ReportDone -> onShowMessage(effect.message)
-                is ChatContract.SideEffect.ShowMessage -> onShowMessage(effect.message)
+            // Snackbar only — the sheet stays open in every case: 담기 is state-driven
+            // (저장=대화 지속, #100) and there is no dismiss from within (#117). Shown on the
+            // sheet-local host below, because the app-window one is hidden behind this sheet (#134).
+            //  - ReportDone (#91): the report result; the modal already closed via state.
+            //  - ShowMessage (#120): an AI call failed; the conversation stays open so the user retries.
+            val message = when (effect) {
+                is ChatContract.SideEffect.ReportDone -> effect.message
+                is ChatContract.SideEffect.ShowMessage -> effect.message
             }
+            snackbarHostState.showSnackbar(message)
         }
     }
 
-    ChatScreen(
-        state = state,
-        onIntent = viewModel::handleIntent,
-    )
+    Box {
+        ChatScreen(
+            state = state,
+            onIntent = viewModel::handleIntent,
+        )
+        // Overlaid on the conversation, just above the input bar; imePadding keeps it riding the
+        // keyboard like the input strip does (ChatScreen applies the same inset).
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = UntangleTheme.dimens.gutter)
+                .padding(bottom = 8.dp),
+        )
+    }
 }
