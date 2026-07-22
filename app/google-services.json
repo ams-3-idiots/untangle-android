@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "507198988361-g0t4p8fnro4ul968q7a7ihb5pqrba9la.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "untangle.ai.kr",
+            "certificate_hash": "74303d0e6c20d2cc5100867120adffc4ce8a0e9a"
+          }
+        },
+        {
           "client_id": "507198988361-uk6472p8tk4fafrgoc6sg3bmm60j7had.apps.googleusercontent.com",
           "client_type": 3
         }
