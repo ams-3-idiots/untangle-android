@@ -139,4 +139,18 @@ object UntangleIcons {
     /** Designer-provided 신고 glyph (#117 AI 응답 피드백). 24×24 designer base (like [Memo]). */
     val ThumbsDown: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down)
+
+    /**
+     * [ThumbsUp]의 weight 변형 (#134) — path는 동일하고 strokeWidth만 2 → 2.6으로 굵다. 피드백 행이
+     * 좋아요 **활성** 상태를 검정 bold로 표시할 때 쓴다.
+     */
+    val ThumbsUpBold: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_up_bold)
+
+    /**
+     * [ThumbsDown]의 weight 변형 (#134) — path는 동일하고 strokeWidth만 2 → 2.6으로 굵다. 신고가
+     * **접수 완료**된 메시지의 완료 표시를 검정 bold로 그릴 때 쓴다.
+     */
+    val ThumbsDownBold: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down_bold)
 }
