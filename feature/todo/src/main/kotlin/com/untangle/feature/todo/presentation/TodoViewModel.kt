@@ -6,6 +6,7 @@ import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
@@ -13,6 +14,8 @@ import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.domain.usecase.UpdateTodoUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -27,7 +30,9 @@ import javax.inject.Inject
  * (#133 — the #99 importance sections are gone). Writes that carry a feature rule (add / update /
  * toggle) go through use cases, thin ones (archive / restore / delete / subtask rename) call
  * [TodoRepository] directly (#108); either way the result surfaces back via that same Flow
- * (offline-first, unidirectional). Archiving additionally emits an undoable notice
+ * (offline-first, unidirectional). The one write that is **not** immediate is completing a card
+ * ([onToggleDone], #147): it is held for [COMPLETION_HOLD_MS] so the check is visible before the
+ * Room emission moves the card down. Archiving additionally emits an undoable notice
  * ([TodoContract.SideEffect.ShowUndoMessage] carrying [TodoContract.Intent.RestoreTodo], #138). Todo is
  * **offline-only** — Room is the single source of truth, there is no remote sync (#92). Navigation
  * to the AI chat is a one-shot [TodoContract.SideEffect.Navigate] carrying a neutral
@@ -45,6 +50,14 @@ internal class TodoViewModel @Inject constructor(
     private val repository: TodoRepository,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
+    /**
+     * In-flight deferred completions, keyed by todo id (#147) — see [onToggleDone]. Plain map: every
+     * access happens on the main dispatcher (intents arrive from the UI, the jobs' bodies resume on
+     * `viewModelScope`'s main dispatcher). Entries remove themselves after committing; a second tap
+     * cancels one.
+     */
+    private val completionJobs = mutableMapOf<String, Job>()
+
     init {
         observeHomeTodos()
             .onEach { home -> dispatch(TodoContract.Event.HomeLoaded(home)) }
@@ -54,7 +67,7 @@ internal class TodoViewModel @Inject constructor(
     override fun handleIntent(intent: TodoContract.Intent) {
         when (intent) {
             is TodoContract.Intent.ToggleDone ->
-                viewModelScope.launch { toggleTodo(intent.todo) }
+                onToggleDone(intent.todo)
 
             is TodoContract.Intent.EditTodo ->
                 dispatch(TodoContract.Event.EditOpened(intent.id))
@@ -166,13 +179,58 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Card check tapped (#147) — completion is **deferred** so it is observable.
+     *
+     * Completing an active todo would otherwise be invisible: the write lands, the SSOT Flow
+     * re-emits, and the same frame both ticks the check and moves the card to the completed run.
+     * Instead we mark the card [TodoContract.State.completingIds] (it renders as done *in place*),
+     * hold for [COMPLETION_HOLD_MS], and only then commit — the Room emission is what finally moves
+     * it, animated by `animateItem`.
+     *
+     * Two escapes: a second tap inside the window **cancels** the completion (no write ever
+     * happened, so there is nothing to roll back), and un-checking a done todo commits immediately —
+     * making a correction wait would read as lag, not as feedback.
+     */
+    private fun onToggleDone(todo: Todo) {
+        if (todo.status != TaskStatus.ACTIVE) {
+            viewModelScope.launch { toggleTodo(todo) }
+            return
+        }
+
+        completionJobs.remove(todo.id)?.let { pending ->
+            pending.cancel()
+            dispatch(TodoContract.Event.CompletionCancelled(todo.id))
+            return
+        }
+
+        dispatch(TodoContract.Event.CompletionStarted(todo.id))
+        completionJobs[todo.id] = viewModelScope.launch {
+            delay(COMPLETION_HOLD_MS)
+            // The commit itself clears the mark: the next HomeLoaded no longer lists this id under
+            // active, and reduce prunes it (see [TodoContract.Event.CompletionStarted]).
+            toggleTodo(todo)
+            completionJobs -= todo.id
+        }
+    }
+
     override fun reduce(state: TodoContract.State, event: TodoContract.Event): TodoContract.State =
         when (event) {
             is TodoContract.Event.HomeLoaded -> state.copy(
                 active = event.home.active,
                 done = event.home.done,
                 isLoading = false,
+                // A pending completion is "settled" the moment its id stops being active — that
+                // emission *is* the commit (#147). Intersecting also drops ids whose todo vanished
+                // (deleted/archived from the sheet) so the set can never leak.
+                completingIds = state.completingIds.intersect(event.home.active.mapTo(HashSet()) { it.id }),
             )
+
+            is TodoContract.Event.CompletionStarted ->
+                state.copy(completingIds = state.completingIds + event.id)
+
+            is TodoContract.Event.CompletionCancelled ->
+                state.copy(completingIds = state.completingIds - event.id)
 
             TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetOpen = true)
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetOpen = false)
@@ -193,4 +251,14 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.EditOpened -> state.copy(editTargetId = event.id)
             TodoContract.Event.EditClosed -> state.copy(editTargetId = null)
         }
+
+    internal companion object {
+        /**
+         * How long a completion is held on screen before it is written (#147). Measured off the
+         * reference recording the user supplied (체크 채움 ~0.2s + 유지 ~0.3s before the row leaves),
+         * rounded to 450ms: long enough to read as "완료됐다", short enough that the card reaching
+         * the completed run never feels delayed.
+         */
+        const val COMPLETION_HOLD_MS = 450L
+    }
 }

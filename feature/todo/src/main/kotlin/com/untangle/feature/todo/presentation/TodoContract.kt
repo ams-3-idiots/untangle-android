@@ -40,6 +40,12 @@ internal interface TodoContract {
      * @param editTargetId id of the todo whose edit sheet (§4-B follow-up ③) is open, or `null`.
      *   An **id**, not a [Todo] snapshot — the sheet resolves [editTarget] from the live sections
      *   on every Room re-emission, so subtask adds/toggles refresh while the sheet stays open.
+     * @param completingIds ids of the cards the user just checked whose completion has **not been
+     *   committed to Room yet** (#147). While an id sits here the card stays in [active] but renders
+     *   as done (filled check, strikethrough) *in place*, which is the whole point: the write is
+     *   deferred by [TodoViewModel.COMPLETION_HOLD_MS] so the completion is observable before the
+     *   card slides down to the completed run. Presentation-only, never persisted — a process death
+     *   inside the window simply leaves the todo active (nothing was written).
      */
     data class State(
         val active: List<Todo> = emptyList(),
@@ -49,6 +55,7 @@ internal interface TodoContract {
         val isMenuOpen: Boolean = false,
         val collapsedIds: Set<String> = emptySet(),
         val editTargetId: String? = null,
+        val completingIds: Set<String> = emptySet(),
     ) : BaseContract.State {
 
         /**
@@ -81,7 +88,15 @@ internal interface TodoContract {
     /** User/system inputs for the home screen. */
     sealed interface Intent : BaseContract.Intent {
 
-        /** Card check-circle tapped — flips ACTIVE↔DONE (persisted). */
+        /**
+         * Card check-circle tapped — flips ACTIVE↔DONE (persisted).
+         *
+         * Completing an active todo is **deferred** (#147): the ViewModel marks it
+         * [State.completingIds] first and only writes after the hold window, so the check fills in
+         * place before the card moves. Tapping again inside that window cancels the completion
+         * outright. Un-checking a done todo commits immediately (undoing should not make the user
+         * wait).
+         */
         data class ToggleDone(val todo: Todo) : Intent
 
         /** 활성 카드 탭 — 상세/편집 시트 직행(#116 C-1). */
@@ -207,6 +222,18 @@ internal interface TodoContract {
 
         /** A card's inline subtask list expand/collapse flipped — toggles [State.collapsedIds] (#133). */
         data class ExpandToggled(val id: String) : Event
+
+        /**
+         * A card's completion animation started (#147) — the card is checked on screen but the
+         * Room write is still pending. There is deliberately **no** "completion committed" event:
+         * the commit is observed through [HomeLoaded] (the id leaves `home.active`), which keeps
+         * the checked look on screen right up to the emission that moves the card — a separate
+         * settle event would drop the mark one frame early and flash the card back to unchecked.
+         */
+        data class CompletionStarted(val id: String) : Event
+
+        /** A pending completion was cancelled by a second tap inside the hold window (#147). */
+        data class CompletionCancelled(val id: String) : Event
 
         /** The edit sheet opened for the todo with [id] (§4-B ③). */
         data class EditOpened(val id: String) : Event
