@@ -8,8 +8,8 @@ description: "예시 JSON 응답 → 피처 데이터 레이어(iOS) 생성 절�
 Android `api-dto-code-gen`의 iOS 대응. Retrofit `Response<Dto>`/`@GET` → 피처 소유 URLSession 엔드포인트 서비스(`Data/Remote/Service`, throwing) + RemoteDataSource(`Data/Remote/DataSource`, send+checkResponse 언랩), kotlinx `@Serializable` all-nullable DTO → Swift `Codable` decode-tolerant DTO(`Data/Remote/DTO`), DTO→도메인 ACL → `init(dto:)`(`Data/Remote/DTO`), Repository `runCatching` 3분기 → 피처 `Data/Repository/`(구현)의 `catch HttpResponseError`/`catch URLError`/`catch` 단일 번역 지점, Hilt 배선(ServiceModule/RepositoryModule) → `Data/DI/`의 `DependencyValues` 등록 + `DependencyKey.liveValue` 바인딩으로 옮긴다(offline-first Repository 구현(impl factory)은 `Data/Repository/`). 원격 3계층(`Data/Remote/`)+`Data/Repository/`+`Domain/{Model,Repository,UseCase}` 폴더 재편은 TEA-258 — 모듈 경계·의존성 매트릭스·`checkResponse` 에러 계약(TEA-250)은 불변.
 
 > **상위 정본: `module-dependency-contract` 스킬(iOS)** (§1.6 피처의 하위 요소 직접 조합, §3 "어디에 두는가", §4 vertical slice 가시성). 이 스킬과 충돌하면 계약이 우선. 시작 전 반드시 Read.
-> **정본 예제: `docs/ios/iOS-Porting-Guide.md` §8(네트워크)** — `HTTPClient`/`checkResponse`/`HttpResponseError`/`HttpErrorType`/`TokenProvider`와 피처 `TodoRemoteSource` 패턴의 Swift 예시가 여기 있다. 시작 전 §8을 Read하라.
-> **골든 슬라이스: `feature/Todo/Sources/Todo/{Domain/{Model,Repository,UseCase},Data/{Remote/{DTO,Service,DataSource},DI,Repository}}/`** — Repository/UseCase/에러 enum/DTO 스타일은 이 슬라이스를 따른다[TEA-258](현재 피처 코드는 placeholder — 스펙 확정 시 이 절차로 채운다). Chat은 `Domain/`+`Data/Repository/`만, `Data/Remote/`는 백엔드 확정 전까지 유보.
+> **정본 예제: `docs/ios/iOS-Porting-Guide.md` §8(네트워크)** — `HTTPClient`/`checkResponse`/`HttpResponseError`/`HttpErrorType`/`TokenProvider`와 피처 원격 소스 패턴의 Swift 예시가 여기 있다. 시작 전 §8을 Read하라.
+> **골든 슬라이스: `feature/Todo/Sources/Todo/{Domain/{Model,Repository,UseCase},Data/{DI,Repository}}/`** — Repository/UseCase/DI/도메인·`Data/{DI,Repository}` 구조 스타일은 이 슬라이스를 따른다[TEA-258]. **단 Todo 는 offline-only(#41 — Android #92/PR #93)라 `Data/Remote/` 계층이 없다** — 아래 remote(service·dto·datasource·`checkResponse`·에러 번역) 코드는 **레이아웃 템플릿**이며, 이를 실제로 소비하는 첫 피처는 백엔드 확정 시 chat(AI)이 된다. 골격 스캐폴딩은 `feature-module-scaffold` 참조. Chat 도 현재 `Domain/`+`Data/Repository/`만·`Data/Remote/` 유보.
 
 ## 0. 시작 게이트 — 추론 금지, 질문 후 대기
 
@@ -54,13 +54,13 @@ Android `api-dto-code-gen`의 iOS 대응. Retrofit `Response<Dto>`/`@GET` → �
 
 ## 2. 빌드 배선 — 피처 `Project.swift`
 
-`Module.feature` 팩토리는 TCA + DesignSystem/UI/Navigation/AnalyticsKit만 자동 주입한다. 원격 배선에는 `Networking`(+ 캐싱 대상이면 `Database`)을 `coreDeps`로 명시 선언한다(미선언 상태면 추가). 골든 `feature/Todo/Project.swift`:
+`Module.feature` 팩토리는 TCA + DesignSystem/UI/Navigation/AnalyticsKit만 자동 주입한다. 원격 배선에는 `Networking`(+ 캐싱 대상이면 `Database`)을 `coreDeps`로 명시 선언한다(미선언 상태면 추가). *(주의: `feature/Todo` 는 #41에서 offline-only 로 전환돼 `Networking` 을 더 이상 사용하지 않는다 — 아래는 원격을 실제로 붙일 때의 배선 예시다.)* 예:
 
 ```swift
 import ProjectDescription
 import ProjectDescriptionHelpers
 
-let project = Module.feature(name: "Todo", coreDeps: [
+let project = Module.feature(name: "Chat", coreDeps: [
     Core.database.dependency,     // offline-first 캐싱(GRDB=SSOT) 대상일 때만
     Core.network.dependency,      // 구성된 HTTPClient + checkResponse + 에러 타입 (target/import = Networking)
 ])

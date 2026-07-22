@@ -88,6 +88,12 @@ T0(tuist) ─┬─→ T1(core 토대) ────┐
                                       └─→ T3(피처 Chat·Todo ×2 병렬) ─→ QA(feature) ─→ T4(App) ─→ QA(app/전체빌드)
 ```
 
+**병렬화 규칙 (#45 — 의존성이 안 꼬이는 한 최대 병렬):**
+1. **계약 선행(contract-first) 병렬화** — 미러 issue처럼 스펙/브리프가 생산자-소비자 경계 시그니처를 **선확정**한 작업은, 생산자(core) 구현 완료를 기다리지 말고 소비자(feature) 재배선을 동시에 시작할 수 있다. 이때 계약의 정본은 스펙/브리프(issue 본문)이고, 생산자 완료 시 시그니처 드리프트는 QA가 대조한다. 스펙이 시그니처를 못 박지 못한 신규 설계는 기존 tier 순서 유지.
+2. **피처 슬라이스 분할 스폰** — 독립 피처(Chat·Todo)가 둘 다 대상이면 feature-engineer를 **슬라이스당 1인** 병렬 스폰. 스폰 프롬프트에 파일 소유권을 명시: 각자 자기 `feature/<F>/**`만 수정, `App/`·공유 계약 문서(`feature-nav.md`)는 **단일 작성자**를 리더가 지정(나머지는 delta 텍스트 반환 → 지정 작성자/리더가 병합).
+3. **동일 파일 2-작성자 금지** — 병렬 에이전트 간 공유 표면(`App/`, `_workspace/contracts/`, `CLAUDE.md`, 하네스 스킬)은 소유권 표를 스폰 프롬프트에 박는다. 소유권 없는 병렬화는 충돌로 역효과.
+4. **리더 작업의 병렬화** — 에이전트 실행 중 리더가 할 문서 작업(CLAUDE.md 변경 이력 초안·contracts 병합 준비·미러 issue 초안)은 대기하지 말고 병행한다. QA 점진 검증(기존)도 완료된 tier부터 즉시.
+
 **팀 통신 규칙:**
 - tuist-architect: T0(`tuist generate` green) 시 `core-*`/`feature-engineer`에 "토대 준비 + contracts 경로" SendMessage.
 - core-foundation-engineer: TCA reducer 규약·`AppRoute` enum(chat·todo)·DesignSystem 토큰을 `feature-engineer`에 공유. (데이터·네트워크는 공유 Model이 없어 T0 후 병렬 착수 — #23.)

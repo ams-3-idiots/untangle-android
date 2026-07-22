@@ -60,12 +60,14 @@ public enum Module {
             name: name,
             settings: .settings(base: ["SWIFT_VERSION": "6.0"]),   // 공통 빌드설정 한 곳
             targets: [
+                // 번들 ID(#87): App 은 정확히 `untangle.ai.kr`, 그 외는 `untangle.ai.kr.<name소문자>`
+                // (Apple App ID 전역 유일 — `com.untangle.app` 타 팀 선점으로 전환. 테스트는 `…Tests` 접미).
                 .target(name: name, destinations: .iOS, product: product,
-                        bundleId: "com.untangle.\(name.lowercased())",
+                        bundleId: name == "App" ? "untangle.ai.kr" : "untangle.ai.kr.\(name.lowercased())",
                         deploymentTargets: .iOS("17.0"),            // minSdk 28 대응(단일 출처)
                         sources: ["Sources/**"], dependencies: dependencies),
                 .target(name: "\(name)Tests", destinations: .iOS, product: .unitTests,
-                        bundleId: "com.untangle.\(name.lowercased())Tests",
+                        bundleId: "untangle.ai.kr.\(name.lowercased())Tests",
                         deploymentTargets: .iOS("17.0"),
                         sources: ["Tests/**"], dependencies: [.target(name: name)]),
             ])

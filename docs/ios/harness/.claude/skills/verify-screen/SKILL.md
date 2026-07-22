@@ -15,12 +15,19 @@ Android `verify-screen`의 iOS 대응. 구현 화면 vs 디자인 레퍼런스�
 
 ## 1. 시뮬레이터 부팅/재사용
 
+> **iPad 시뮬레이터는 쓰지 않는다(사용자 확정).** 검증은 **iPhone 기기로만** 한다 — 이 앱의 디자인 정본은
+> iPhone 폭 기준이고, iPad 는 레이아웃·시트 프레젠테이션(`.sheet` 가 폼시트로 뜨는 등)이 달라 비교가 성립하지
+> 않는다. 부팅된 기기를 재사용할 때도 **iPad 면 재사용하지 말고** iPhone 기기를 골라 부팅한다.
+
 ```bash
-xcrun simctl list devices booted                 # 이미 부팅된 기기가 있으면 그대로 재사용 (재부팅 금지)
-xcrun simctl list devices available | grep iPhone # 없을 때만: 사용 가능한 기기 확인
-xcrun simctl boot "<UDID 또는 기기명>"            # 부팅
-open -a Simulator                                 # 시뮬레이터 창 표시(수동 조작·확인용)
+xcrun simctl list devices booted | grep iPhone    # 부팅된 iPhone 이 있으면 그대로 재사용 (재부팅 금지)
+xcrun simctl list devices available | grep iPhone # 없을 때만: 사용 가능한 iPhone 확인 (iPad 제외)
+xcrun simctl boot "<iPhone UDID>"                 # 부팅 — 반드시 iPhone
+open -a Simulator --args -CurrentDeviceUDID <UDID> # 시뮬레이터 창을 그 기기로 표시
 ```
+
+**기기가 둘 이상 부팅돼 있으면 `booted` 별칭을 쓰지 말고 UDID 를 명시한다** — `booted` 는 임의의 한 대를
+고르므로 엉뚱한 기기(구 빌드가 깔린 기기·iPad)에 설치·실행돼 검증이 거짓이 된다.
 
 ## 2. 빌드 → 설치 → 실행
 
@@ -32,12 +39,12 @@ xcodebuild -workspace Untangle.xcworkspace -scheme App \
   -derivedDataPath build build | tail -3
 APP=$(/usr/bin/find build/Build/Products -maxdepth 3 -name 'App.app' | head -1)
 xcrun simctl install booted "$APP"
-xcrun simctl launch booted com.untangle.app
+xcrun simctl launch booted untangle.ai.kr
 ```
 
-- bundleId = `com.untangle.app`(홈화면 표시명은 `Untangle`이지만 식별자는 그대로). 앱 종료는 `xcrun simctl terminate booted com.untangle.app`.
+- bundleId = `untangle.ai.kr`(홈화면 표시명은 `Untangle`이지만 식별자는 그대로). 앱 종료는 `xcrun simctl terminate booted untangle.ai.kr`.
 - **딥링크 없음** — 화면 이동은 시뮬레이터 창에서의 **수동 조작(탭/스와이프)**뿐이다. adb의 `input tap` 같은 CLI 좌표 주입이 iOS `simctl`엔 없다 — 오버레이/시트 진입은 창에서 직접 탭한 뒤 캡처한다(자동화가 꼭 필요하면 XCUITest, 이 스킬 범위 밖).
-- 앱 데이터(GRDB 등)를 초기 상태로 되돌리려면 `xcrun simctl uninstall booted com.untangle.app` 후 재설치, 또는 `xcrun simctl erase booted`(기기 전체 초기화).
+- 앱 데이터(GRDB 등)를 초기 상태로 되돌리려면 `xcrun simctl uninstall booted untangle.ai.kr` 후 재설치, 또는 `xcrun simctl erase booted`(기기 전체 초기화).
 
 ## 3. 화면 진입 방법 (실제 앱 구조 기준)
 
@@ -67,7 +74,7 @@ xcrun simctl io booted screenshot <스크래치패드>/screen_today.png
 
 ## 6. Fix 루프 (최대 2회)
 
-수정 → build-check(green) → `xcodebuild … build` 재빌드 → `xcrun simctl install booted "$APP"` → `xcrun simctl launch booted com.untangle.app` → 재캡처 → 재비교. **2회 반복 후에도 남는 차이는 스스로 계속 돌지 말고** 표와 스크린샷을 첨부해 사용자 판단으로 넘긴다(목업이 "예시"라 의도적 차이일 수 있음 — 디자인 확정 스펙이 아니다).
+수정 → build-check(green) → `xcodebuild … build` 재빌드 → `xcrun simctl install booted "$APP"` → `xcrun simctl launch booted untangle.ai.kr` → 재캡처 → 재비교. **2회 반복 후에도 남는 차이는 스스로 계속 돌지 말고** 표와 스크린샷을 첨부해 사용자 판단으로 넘긴다(목업이 "예시"라 의도적 차이일 수 있음 — 디자인 확정 스펙이 아니다).
 
 ## 주의
 

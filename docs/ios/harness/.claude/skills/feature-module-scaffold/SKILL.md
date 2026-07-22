@@ -110,8 +110,8 @@ public struct TodoView: View {                  // ← TodoScreen(stateless) 대
 ## 피처별 (지금은 구조만)
 | 모듈 | 진입점 | 표시 방식 | 비고 |
 |---|---|---|---|
-| feature:Todo | `TodoFeature`+`TodoView` | 루트(홈/시작) | placeholder 화면. 원격 3계층(`Data/Remote/`+`Data/Repository/`)의 **골든 슬라이스** |
-| feature:Chat | `ChatFeature`+`ChatView` | **`@Presents` 시트**(백스택 아님) | `Domain/`+`Data/Repository/` 컨벤션만 적용, **`Data/Remote/`는 유보**(백엔드 미정, TEA-258). 원격/AI 확정 시 Todo 슬라이스대로 채운다 |
+| feature:Todo | `TodoFeature`+`TodoView` | 루트(홈/시작) | **offline-only(#41 — Android #92/PR #93 미러)**: `Data/Remote/` 없음, `Data/Repository/LocalTaskItemRepository` 가 로컬 SSOT(core Database)만 조합. `Domain/{Model/Todo/,UseCase,Repository}`+`Data/{DI,Repository}` 구조의 골든 예제 |
+| feature:Chat | `ChatFeature`+`ChatView` | **`@Presents` 시트**(백스택 아님) | `Domain/`+`Data/{DI,Repository}` 적용(#39 담기 실저장), **`Data/Remote/`는 유보**(백엔드 미정, TEA-258). 위 원격 3계층 서술(§트리·§Network 소비)은 **레이아웃 템플릿** — 백엔드 확정 시 chat 이 첫 소비 사례(절차는 `api-dto-code-gen`) |
 
 > **[TEA-245] feature:Inbox 제거됨.** 현재 피처는 chat·todo 2개다. 지금 스택에 push되는 피처 목적지는 **없다**(Todo=루트, Chat=시트) — `StackState`/`Path` 기계는 향후 pushed 피처용으로 준비만 해 둔다.
 
