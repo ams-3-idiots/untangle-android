@@ -21,7 +21,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.util.UUID
 import javax.inject.Inject
 
 /** SavedStateHandle key for the frozen transcript scrollback (#9 — process-death survival). */
@@ -141,8 +140,8 @@ internal class ChatViewModel @Inject constructor(
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
             // A mode chip freezes the current segment into history and starts a fresh segment for the
-            // picked mode with the chip-entry echo shown (chipEntered = true). Session data
-            // (sessionId), the feedback sets (👍 thumbsUpIds + 신고 완료 reportedIds, #134) and the
+            // picked mode with the chip-entry echo shown (chipEntered = true). The feedback sets
+            // (👍 thumbsUpIds + 신고 완료 reportedIds, #134) and the
             // userName snapshot (#129) persist across the switch — every fresh-State construction
             // below carries them, so a segment restart can never silently drop the loaded name
             // (greeting personalization) or un-mark feedback the user already gave on frozen turns.
@@ -151,7 +150,6 @@ internal class ChatViewModel @Inject constructor(
                     history = state.freeze(),
                     mode = event.mode,
                     chipEntered = true,
-                    sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
                     userName = state.userName,
@@ -168,7 +166,6 @@ internal class ChatViewModel @Inject constructor(
                     fromContext = true,
                     chipEntered = false,
                     thinking = true,
-                    sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
                     userName = state.userName,
@@ -186,7 +183,6 @@ internal class ChatViewModel @Inject constructor(
                     fromContext = false,
                     chipEntered = false,
                     thinking = true,
-                    sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
                     userName = state.userName,
@@ -201,8 +197,7 @@ internal class ChatViewModel @Inject constructor(
                         mode = ChatMode.BrainDump,
                         chipEntered = false,
                         userText = event.text,
-                        sessionId = state.sessionId,
-                        thumbsUpIds = state.thumbsUpIds,
+                            thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
                         userName = state.userName,
                     )
@@ -234,8 +229,6 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.CardDraftUpdated ->
                 state.copy(cardDrafts = state.cardDrafts + (event.id to event.draft))
 
-            is ChatContract.Event.SessionStarted -> state.copy(sessionId = event.id)
-
             is ChatContract.Event.ThumbsUpToggled ->
                 state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
 
@@ -255,7 +248,6 @@ internal class ChatViewModel @Inject constructor(
             ChatContract.Event.FlowReset ->
                 ChatContract.State(
                     history = greetingHistory(),
-                    sessionId = state.sessionId,
                     userName = state.userName,
                 )
 
@@ -268,8 +260,7 @@ internal class ChatViewModel @Inject constructor(
                         history = state.freeze(),
                         mode = state.mode,
                         chipEntered = false,
-                        sessionId = state.sessionId,
-                        thumbsUpIds = state.thumbsUpIds,
+                            thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
                         userName = state.userName,
                     )
@@ -283,8 +274,7 @@ internal class ChatViewModel @Inject constructor(
                         fromContext = state.fromContext,
                         aiSessionId = state.aiSessionId,
                         thinking = true,
-                        sessionId = state.sessionId,
-                        thumbsUpIds = state.thumbsUpIds,
+                            thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
                         userName = state.userName,
                     )
@@ -347,9 +337,6 @@ internal class ChatViewModel @Inject constructor(
      */
     private fun onEnter(itemId: String?) {
         dispatch(ChatContract.Event.FlowReset)
-        // A fresh report session id per sheet open [#91] — generated after the reset (which preserves
-        // the old id) so it overwrites it, and before any ContextEntered (which preserves the new id).
-        dispatch(ChatContract.Event.SessionStarted(UUID.randomUUID().toString()))
         if (itemId != null) {
             viewModelScope.launch {
                 val title = repository.getSplitTargetTitle(itemId) ?: "이 할 일"
@@ -377,6 +364,12 @@ internal class ChatViewModel @Inject constructor(
      * modal closes immediately ([ChatContract.Event.ReportClosed], optimistic) and the result surfaces
      * as one snackbar via [ChatContract.SideEffect.ReportDone] — the sheet itself stays open.
      *
+     * The correlation id sent as `sessionId` is the **server AI session**
+     * ([ChatContract.State.aiSessionId], #120): the backend looks it up and answers `404 ai session
+     * not found` for anything else, so the client-generated per-open uuid this used to send (#91,
+     * written before the real backend existed) made **every** report fail. Null when no AI turn has
+     * happened yet — the settings feedback path sends null too, and the server accepts it (#134).
+     *
      * On a **server-accepted** submit the reported message id is also marked
      * ([ChatContract.Event.ReportSubmitted], #134) so its 👎 renders the 완료 표시; a failed submit
      * marks nothing and only shows the failure snackbar, leaving the row tappable for a retry.
@@ -387,7 +380,7 @@ internal class ChatViewModel @Inject constructor(
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
         val sessionText = serializeTranscript(s.messages, targetId)
         val content = detailText ?: REPORT_TYPE_OPTIONS.getOrElse(typeIndex) { "기타" }
-        val sessionId = s.sessionId.ifBlank { null }
+        val sessionId = s.aiSessionId?.takeIf { it.isNotBlank() }
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, content)

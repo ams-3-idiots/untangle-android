@@ -49,7 +49,8 @@ internal interface ChatContract {
      * @param whatNowRec the WhatNow "지금 할 일" recommendation [#120] (from the suggest call); null
      *   until revealed.
      * @param aiSessionId the server AI session id for the current flow [#120] — the decompose session
-     *   to continue, kept across a 다시 쪼개기; distinct from the client-generated report [sessionId].
+     *   to continue, kept across a 다시 쪼개기. Also the correlation id a report is submitted with
+     *   (#134): the backend resolves it and rejects anything else with `404 ai session not found`.
      * @param uncheckedCardIds BrainDump confirmation cards the user unchecked (default = all checked;
      *   QuickAdd/Split cards have no checkbox and are always saved).
      * @param cardDrafts per-card detail edits (§0.4 수정) keyed by card id — title + memo + importance
@@ -59,9 +60,6 @@ internal interface ChatContract {
      *   card is read-only (no double-save).
      * @param savedCount how many cards were saved (BrainDump/Split subtask count — post-save copy).
      * @param savedTitle the saved task's title (QuickAdd) or the Split target's title — post-save copy.
-     * @param sessionId chat **report** session id [#91], generated once per sheet open
-     *   ([Event.SessionStarted] from `onEnter`) and preserved across mode switches / flow resets (like
-     *   [thumbsUpIds]); sent with a report so the server can correlate it. Not the AI session id.
      * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only).
      * @param reportedIds AI message ids whose report was **successfully submitted** [#134] — drives the
      *   👎 완료 표시 (검정 bold). Only a server-accepted submit marks an id (a failed submit leaves the
@@ -92,7 +90,6 @@ internal interface ChatContract {
         val committed: Boolean = false,
         val savedCount: Int = 0,
         val savedTitle: String? = null,
-        val sessionId: String = "",
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
         val reportTargetId: String? = null,
@@ -226,9 +223,6 @@ internal interface ChatContract {
 
         /** A card's edit draft was updated (§0.4 수정) — the committed values. */
         data class CardDraftUpdated(val id: String, val draft: CardDraft) : Event
-
-        /** A fresh chat report session started (sheet opened) — carries the generated session id [#91]. */
-        data class SessionStarted(val id: String) : Event
 
         /** An AI message's 👍 was toggled (added/removed from [State.thumbsUpIds]) [#91]. */
         data class ThumbsUpToggled(val id: String) : Event

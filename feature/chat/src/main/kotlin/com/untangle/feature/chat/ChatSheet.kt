@@ -92,8 +92,10 @@ fun ChatSheet(
             state = state,
             onIntent = viewModel::handleIntent,
         )
-        // Overlaid on the conversation, just above the input bar; imePadding keeps it riding the
-        // keyboard like the input strip does (ChatScreen applies the same inset).
+        // Overlaid on the conversation and lifted clear of the input strip, so the notice never
+        // covers the field the user types in (and the transcript doesn't reflow while it shows).
+        // imePadding keeps it riding the keyboard like the input strip does (ChatScreen applies the
+        // same inset).
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
@@ -101,7 +103,14 @@ fun ChatSheet(
                 .fillMaxWidth()
                 .imePadding()
                 .padding(horizontal = UntangleTheme.dimens.gutter)
-                .padding(bottom = 8.dp),
+                .padding(bottom = INPUT_STRIP_HEIGHT + 8.dp),
         )
     }
 }
+
+/**
+ * Height of `ChatInputStrip` — the shared input bar (56dp) plus its 8/14 vertical padding. Kept
+ * here so the sheet-local snackbar can float directly above the strip without reflowing the
+ * transcript; keep it in sync if the strip's paddings change.
+ */
+private val INPUT_STRIP_HEIGHT = 78.dp
