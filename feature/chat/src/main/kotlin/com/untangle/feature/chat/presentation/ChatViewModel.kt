@@ -478,6 +478,9 @@ internal class ChatViewModel @Inject constructor(
      * 처음으로 reset. 일반 챗은 [ChatContract.Event.FlowReset] (idle 인사 + 칩); 온보딩(#131)은
      * 리듀서로 stage를 재현할 수 없으므로(리듀서는 순수 — prefs를 못 읽는다) [enterOnboarding]으로
      * stage를 재조회해 같은 단일 경로로 재구성한다.
+     *
+     * 온보딩에선 리셋 버튼을 노출하지 않으므로(스킵 불가 플로우 — `ChatScreen`의 `resetShown`)
+     * 그 분기는 현재 도달하지 않지만, 인텐트가 들어오면 stage 정합을 지키도록 남겨 둔다.
      */
     private fun onReset() {
         if (currentState.onboarding) {
