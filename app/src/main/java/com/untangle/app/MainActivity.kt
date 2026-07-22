@@ -50,6 +50,7 @@ import com.untangle.feature.login.LoginGate
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.onboarding.OnboardingNameRoute
 import com.untangle.feature.settings.settingsEntry
+import com.untangle.feature.todo.RevisitHost
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
@@ -183,42 +184,54 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
         ?: "Unknown"
     TrackPageJank(pageName = topPageName)
 
-    Scaffold(
-        // Transparent so the parent Surface's paper background shows through; content is
-        // edge-to-edge and owns its own insets, so the Scaffold adds none (NIA shape).
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = {
-            // Keep the snackbar clear of the gesture-nav bar (visual parity with the old
-            // feature-local host that used navigationBarsPadding).
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.navigationBarsPadding(),
-            )
-        },
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding)) {
-            NavDisplay(
-                backStack = navigator.state.backStack,
-                entryProvider = entryProvider {
-                    todoEntry(
-                        onNavigate = navigator::navigate,
-                        onShowSnackbar = onShowSnackbar,
-                    )
-                    // 보관함 (#99) — a back-stack destination reached from the home hamburger menu.
-                    archiveEntry(
-                        onNavigate = navigator::navigate,
-                        onShowSnackbar = onShowSnackbar,
-                    )
-                    // Settings (#91): an ordinary back-stack destination pushed on top of home,
-                    // reached from the home hamburger menu. Navigator.navigate handles the generic
-                    // push; back pops via NavDisplay / navigator.goBack.
-                    settingsEntry(
-                        onBack = navigator::goBack,
-                        onShowSnackbar = onShowSnackbar,
-                    )
-                },
-            )
+    // Revisit 게이트(#141): 새벽 4시 경계를 넘긴 첫 진입이고 지난 활동일 기록이 있으면, 앱 콘텐츠
+    // 위에 어제 기록 화면을 덮는다. feature:todo가 화면과 판정을 소유하고 app은 슬롯만 주입한다
+    // (feature↛feature — LoginGate와 같은 형상). navigator/백스택은 건드리지 않으므로
+    // navigation-conventions 불변식은 그대로다.
+    //
+    // 온보딩 챗이 강제로 떠 있는 동안은 끈다: 신규 유저는 지난 기록이 없어 어차피 Skip이지만,
+    // 두 강제 표면이 겹칠 여지 자체를 없앤다.
+    RevisitHost(
+        enabled = !showOnboardingChat,
+        onNavigate = navigator::navigate,
+    ) {
+        Scaffold(
+            // Transparent so the parent Surface's paper background shows through; content is
+            // edge-to-edge and owns its own insets, so the Scaffold adds none (NIA shape).
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                // Keep the snackbar clear of the gesture-nav bar (visual parity with the old
+                // feature-local host that used navigationBarsPadding).
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.navigationBarsPadding(),
+                )
+            },
+        ) { padding ->
+            Box(modifier = Modifier.padding(padding)) {
+                NavDisplay(
+                    backStack = navigator.state.backStack,
+                    entryProvider = entryProvider {
+                        todoEntry(
+                            onNavigate = navigator::navigate,
+                            onShowSnackbar = onShowSnackbar,
+                        )
+                        // 보관함 (#99) — a back-stack destination reached from the home hamburger menu.
+                        archiveEntry(
+                            onNavigate = navigator::navigate,
+                            onShowSnackbar = onShowSnackbar,
+                        )
+                        // Settings (#91): an ordinary back-stack destination pushed on top of home,
+                        // reached from the home hamburger menu. Navigator.navigate handles the generic
+                        // push; back pops via NavDisplay / navigator.goBack.
+                        settingsEntry(
+                            onBack = navigator::goBack,
+                            onShowSnackbar = onShowSnackbar,
+                        )
+                    },
+                )
+            }
         }
     }
 
@@ -291,6 +304,10 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
                 // other feature still hoists notices through onShowSnackbar.
                 ChatSheet(
                     itemId = chat.itemId,
+                    // 진입 모드(#141): Revisit의 [오늘 할 일 정하기]는 BRAIN_DUMP를 실어 보내
+                    // 모드 칩 화면 대신 생각 쏟아내기로 바로 시작한다. 기존 진입(FAB·쪼개기
+                    // 컨텍스트)은 null이라 동작이 그대로다.
+                    startMode = chat.startMode,
                     onDismiss = navigator::dismissChat,
                 )
             }
