@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import com.untangle.core.common.model.Importance
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleTextField
@@ -31,17 +30,18 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  *
  * 렌더 순서 (모두 [UntangleBottomSheet] 안 `verticalScroll` + `imePadding` Column — 하위작업이 많아
  * 시트가 화면보다 길어도 내부 스크롤로 잘리지 않는다; 시트는 `skipPartiallyExpanded=true`로 완전확장):
- * 1. **Header Row**: 좌측 옵션 importance-tint `UntangleCheckbox`([checked]/[onToggleChecked]가 둘 다
+ * 1. **Header Row**: 좌측 옵션 `UntangleCheckbox`([checked]/[onToggleChecked]가 둘 다
  *    non-null일 때만 — chat 드래프트/신 todo 상세는 `null`로 미표시), inline title(title1, weight(1f),
  *    빈값 placeholder = [titlePlaceholder]), 우측 [headerMenu] 슬롯(예: ⋯ {나중으로, 삭제} — `null`이면 미배치).
  *    정본 `196:18938`엔 X(닫기)가 없어 제거 — dismiss는 스와이프/스크림([onDismissRequest]).
  * 2. **메모**: 제목 바로 아래 inline `UntangleTextField`(라벨 없이, multiline, Figma TF/Memo
  *    `189:12834` — `background.gray` box, shape = shapes.md, placeholder "필요한 내용을 메모하세요").
- * 3. **Chip row**(FlowRow): [PriorityPickerChip] + [EstimatePickerChip] — 정본대로 **현재값 반영**
- *    (`reflectValue=true`): 우선순위=⚑배지형(priority tint), 걸리는 시간=Active("N분" gray). 탭 시 각 dropdown.
+ * 3. **Chip row**(FlowRow): [EstimatePickerChip] 하나 — 정본대로 **현재값 반영**(`reflectValue=true`,
+ *    Active "N분" gray). 탭 시 dropdown. **우선순위 chip은 제거됨(#138)** — 우선순위 UI는 제품에서
+ *    은퇴했고(`tasks.importance` 컬럼·서버 계약은 그대로 유지, 저장만 계속), 편집 경로만 끊었다.
  * 4. **[content]**: feature-specific 하단 섹션(예: todo = [할 일 쪼개기] + 하위작업 섹션 / chat = 없음).
  *
- * **모든 값은 hoisted** — [title]/[memo]/[priority]/[minutes]와 그 `onXxxChange` 콜백을 호출부가 소유한다.
+ * **모든 값은 hoisted** — [title]/[memo]/[minutes]와 그 `onXxxChange` 콜백을 호출부가 소유한다.
  * **저장 정책은 호출부 소관**: todo는 매 onChange마다 즉시 `UpdateDetails`(§2 zero-latency), chat 카드
  * 상세는 드래프트 상태만 갱신. 이 컴포넌트는 상태를 담지 않는다(도메인-free — feature 타입 미참조).
  *
@@ -55,13 +55,11 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * @param onTitleChange 제목 편집 콜백.
  * @param memo inline 메모 필드 텍스트(hoisted).
  * @param onMemoChange 메모 편집 콜백.
- * @param priority 우선순위 chip(및 옵션 체크서클 tint)의 현재값(`Importance` — core:common 공유 enum #110);
- *   chip은 이 값을 ⚑배지로 반영. 색 매핑은 core:ui `priority(Importance)` 확장.
- * @param onPriorityChange 우선순위 dropdown 선택 콜백.
  * @param minutes 예상 시간(분, `null` = 미설정); 걸리는 시간 chip의 현재값.
  * @param onMinutesChange 예상 시간 dropdown 선택 콜백(`null` = 없음/해제).
- * @param checked non-null이면 header에 importance-tint 체크서클을 표시(하위호환 슬롯 — 현재 두 소비자 모두
- *   `null`을 넘겨 정본대로 체크 없는 헤더); `null`이면 체크서클 미표시.
+ * @param checked non-null이면 header에 체크서클을 표시(하위호환 슬롯 — 현재 두 소비자 모두
+ *   `null`을 넘겨 정본대로 체크 없는 헤더); `null`이면 체크서클 미표시. 틴트는 아톰 기본 중립색
+ *   (#138에서 importance tint 제거).
  * @param onToggleChecked 체크서클 토글 콜백; [checked]와 함께 non-null이어야 체크서클이 렌더된다.
  * @param titlePlaceholder 제목이 빈 동안 표시할 힌트.
  * @param headerMenu 헤더 우측 슬롯(예: todo ⋯ {나중으로,삭제} `DropdownMenu` 래핑); `null`이면 미배치(chat).
@@ -75,8 +73,6 @@ fun UntangleDetailSheet(
     onTitleChange: (String) -> Unit,
     memo: String,
     onMemoChange: (String) -> Unit,
-    priority: Importance,
-    onPriorityChange: (Importance) -> Unit,
     minutes: Int?,
     onMinutesChange: (Int?) -> Unit,
     modifier: Modifier = Modifier,
@@ -103,11 +99,8 @@ fun UntangleDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(dimens.space2),
             ) {
                 if (checked != null && onToggleChecked != null) {
-                    UntangleCheckbox(
-                        checked = checked,
-                        onToggle = onToggleChecked,
-                        color = colors.priority(priority).strong,
-                    )
+                    // 아톰 기본(중립) 색 — 우선순위 tint는 #138에서 제거.
+                    UntangleCheckbox(checked = checked, onToggle = onToggleChecked)
                 }
                 BasicTextField(
                     value = title,
@@ -140,16 +133,13 @@ fun UntangleDetailSheet(
             )
             Spacer(Modifier.height(dimens.space5))
 
-            // 3. Chip row [⚑ 우선순위][⏰ 걸리는 시간] — 정본대로 현재값 반영(reflectValue=true), 탭 시 dropdown.
+            // 3. Chip row [⏰ 걸리는 시간] — 정본대로 현재값 반영(reflectValue=true), 탭 시 dropdown.
+            //    우선순위 chip은 #138에서 제거(UI 은퇴, 저장 계약은 불변). FlowRow는 후속 chip
+            //    추가 여지를 남겨 유지.
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(dimens.space2),
                 verticalArrangement = Arrangement.spacedBy(dimens.space2),
             ) {
-                PriorityPickerChip(
-                    priority = priority,
-                    reflectValue = true,
-                    onSelect = onPriorityChange,
-                )
                 EstimatePickerChip(
                     minutes = minutes,
                     reflectValue = true,

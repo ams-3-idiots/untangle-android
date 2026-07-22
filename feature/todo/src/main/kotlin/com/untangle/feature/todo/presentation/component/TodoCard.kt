@@ -34,14 +34,13 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleCheckRow
-import com.untangle.core.ui.component.priority
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 
 // "One-off micro adjustment" sizes measured off the design mock (claude.ai/design
 // `Tangle Prototype.dc.html`, "4. 오늘 할 일 (홈)"). None maps cleanly onto a UntangleDimens slot
 // (the card deliberately runs a tighter 24 check than the atom's 28).
-/** 리딩 우선순위 틴트 체크서클 / 보관함 복원 아이콘 지름. */
+/** 리딩 체크서클 / 보관함 복원 아이콘 지름 (#138에서 우선순위 틴트 은퇴 — 중립색). */
 private val CardCheckSize = 24.dp
 
 /**
@@ -53,10 +52,10 @@ private val CardContentIndent = CardCheckSize + 12.dp
 /** 메타 행 글리프(시계·체인) 한 변 — 목업 실측 16. */
 private val MetaIconSize = 16.dp
 
-/** 하위작업 펼침 chevron 한 변 — 목업 실측 16. */
-private val ChevronSize = 16.dp
+/** 하위작업 펼침 chevron 한 변 — 목업 실측 16에서 22로 키움(실기기 대조, #138). */
+private val ChevronSize = 22.dp
 
-/** 16dp 글리프를 24dp 터치 타깃으로 넓히는 여백(4dp×2) — 시각 크기는 그대로. */
+/** 22dp 글리프를 30dp 터치 타깃으로 넓히는 여백(4dp×2) — 시각 크기는 그대로. */
 private val ChevronTouchPadding = 4.dp
 
 /** 메타 항목 사이 구분 점 — 목업 실측 3(구 4에서 축소). */
@@ -72,14 +71,17 @@ private val SubtaskCheckSize = 18.dp
  * A single home card (#133, design mock "4. 오늘 할 일 (홈)"). One entry point, three clearly
  * separated layouts (D7 — 하위작업 유무로 분기):
  *
- *  - **(A) ACTIVE + 하위작업 있음** — [ActiveWithSubtasksCard]: 제목 행(우선순위 틴트 체크 + 제목 +
+ *  - **(A) ACTIVE + 하위작업 있음** — [ActiveWithSubtasksCard]: 제목 행(체크 + 제목 +
  *    펼침 chevron) → 메타 행(🕐 예상 시간 · 🔗 완료/전체) → 구분선 + 미완료 하위 행 목록.
  *    진행률 바는 없다(체인 카운트가 대신한다).
  *  - **(B) ACTIVE + 하위작업 없음** — [ActiveSimpleCard]: 체크 + 제목, 예상 시간이 있을 때만 메타 한 줄.
  *    chevron·구분선·하위목록 없음.
  *  - **(C) DONE / ARCHIVED** — [CompletedCard]: #133 D1로 **현행 룩 유지**(목업의 라벤더 배경·보라
- *    제목 미채택). DONE = 중요도 틴트 채움 체크 + `label.neutral` 취소선 제목, ARCHIVED = 체크 없이
+ *    제목 미채택). DONE = 채움 체크 + `label.neutral` 취소선 제목, ARCHIVED = 체크 없이
  *    trailing ↻ 복원 힌트. 메모·메타·하위 행은 그리지 않는다.
+ *
+ * #138: 카드는 더 이상 중요도를 인코딩하지 않는다 — 체크서클의 우선순위 틴트
+ * (`colors.priority(importance).strong`, #99)가 은퇴하고 아톰 기본 중립색으로 그린다.
  *
  * @param expanded 하위작업 인라인 펼침 여부. 호출부가 `id !in collapsedIds`로 넘긴다 — 홈 기본은
  *   **펼침**(#133, 목업 `c1open: true`).
@@ -152,7 +154,7 @@ private fun ActiveWithSubtasksCard(
         CardTitleRow(
             title = todo.title,
             titleColor = UntangleTheme.colors.label.strong,
-            leading = { PriorityCheck(todo = todo, checked = false, onToggle = onToggle) },
+            leading = { CardCheck(checked = false, onToggle = onToggle) },
             trailing = onToggleExpand?.let { toggle ->
                 { ExpandChevron(expanded = expanded, onToggle = toggle) }
             },
@@ -199,7 +201,7 @@ private fun ActiveSimpleCard(
         CardTitleRow(
             title = todo.title,
             titleColor = UntangleTheme.colors.label.strong,
-            leading = { PriorityCheck(todo = todo, checked = false, onToggle = onToggle) },
+            leading = { CardCheck(checked = false, onToggle = onToggle) },
             trailing = null,
         )
 
@@ -213,8 +215,9 @@ private fun ActiveSimpleCard(
 }
 
 /**
- * (C) DONE / ARCHIVED — **현행 룩 그대로**(#133 D1): 흰 카드 위에 DONE = 중요도 틴트 **채움** 체크 +
- * `label.neutral` 취소선 제목, ARCHIVED = 체크 없이 trailing ↻ 복원 힌트 + `label.neutral` 제목.
+ * (C) DONE / ARCHIVED — **현행 룩 그대로**(#133 D1): 흰 카드 위에 DONE = **채움** 체크(#138에서
+ * 중요도 틴트 은퇴 — 아톰 기본색) + `label.neutral` 취소선 제목, ARCHIVED = 체크 없이 trailing ↻
+ * 복원 힌트 + `label.neutral` 제목.
  * 메모·메타·하위 행은 렌더하지 않는다.
  */
 @Composable
@@ -230,7 +233,7 @@ private fun CompletedCard(
         titleColor = colors.label.neutral,
         strikethrough = !archived,
         leading = if (!archived) {
-            { PriorityCheck(todo = todo, checked = true, onToggle = onToggle) }
+            { CardCheck(checked = true, onToggle = onToggle) }
         } else {
             null
         },
@@ -280,13 +283,13 @@ private fun CardTitleRow(
 }
 
 /**
- * Priority = the leading check-circle's colour (High=red / Medium=yellow / Low=green =
- * `colors.priority(importance).strong`; the ⚑ badge is gone). Renders nothing without an
- * [onToggle] — the check is the toggle.
+ * The leading check-circle. **#138에서 우선순위 UI가 은퇴** — 체크서클은 더 이상 중요도를 인코딩하지
+ * 않고 아톰 기본 중립색(ring `label.disable` / fill `primary.normal`)으로 그린다(#99의
+ * `colors.priority(importance).strong` 틴트 폐기; 저장된 importance 값·컬럼은 그대로 유지된다).
+ * Renders nothing without an [onToggle] — the check is the toggle.
  */
 @Composable
-private fun PriorityCheck(
-    todo: Todo,
+private fun CardCheck(
     checked: Boolean,
     onToggle: (() -> Unit)?,
 ) {
@@ -295,7 +298,6 @@ private fun PriorityCheck(
         checked = checked,
         onToggle = onToggle,
         size = CardCheckSize,
-        color = UntangleTheme.colors.priority(todo.importance).strong,
     )
 }
 

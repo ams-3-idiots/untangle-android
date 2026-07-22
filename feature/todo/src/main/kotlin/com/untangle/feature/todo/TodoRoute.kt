@@ -20,13 +20,15 @@ import com.untangle.core.navigation.TodoRoute as TodoNavKey
  * through [onNavigate]; this feature owns no back stack and never references another
  * feature.
  *
- * User-facing messages (e.g. the [TEA-256] remote-sync failure notice) are hoisted through
- * [onShowSnackbar] — the app owns the single [androidx.compose.material3.SnackbarHostState]
- * on its Scaffold (NIA shape); this feature only maps the one-shot
- * [TodoContract.SideEffect.ShowMessage] onto the callback and stays Scaffold-free.
+ * User-facing messages are hoisted through [onShowSnackbar] — the app owns the single
+ * [androidx.compose.material3.SnackbarHostState] on its Scaffold (NIA shape); this feature only maps
+ * the one-shot notices ([TodoContract.SideEffect.ShowMessage] /
+ * [TodoContract.SideEffect.ShowUndoMessage]) onto the callback and stays Scaffold-free.
  *
  * @param onShowSnackbar suspending host callback `(message, actionLabel?) -> actionPerformed`;
- * returns `true` when the optional action was tapped (unused here — passed `null` action).
+ * returns `true` when the optional action was tapped. Both parts are used: plain notices pass a
+ * `null` action, while [TodoContract.SideEffect.ShowUndoMessage] passes "실행취소" and, on a `true`
+ * return, fires the effect's `undo` intent back into the ViewModel (#138).
  */
 @Composable
 fun TodoRoute(
@@ -42,6 +44,10 @@ fun TodoRoute(
                 is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
                 is TodoContract.SideEffect.ShowMessage ->
                     onShowSnackbar(effect.message, null)
+                // 실행취소 (#138): the effect carries its own reverse intent — show it with the
+                // action label and, when tapped, send that intent straight back.
+                is TodoContract.SideEffect.ShowUndoMessage ->
+                    if (onShowSnackbar(effect.message, "실행취소")) viewModel.handleIntent(effect.undo)
             }
         }
     }

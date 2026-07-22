@@ -2,7 +2,6 @@ package com.untangle.feature.todo.presentation
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
-import com.untangle.core.common.model.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoHome
@@ -16,6 +15,12 @@ import com.untangle.feature.todo.domain.model.todo.TodoHome
  * section are gone — the design mock renders **one flat card list** (active first, then completed)
  * under a 타이틀 → 날짜줄 → 진행률 칸 header. There is no section header, so no per-section
  * expand state either.
+ *
+ * #138 우선순위 UI 은퇴: neither sheet lets the user pick an importance any more, so no intent
+ * carries one (the column and the stored value stay — see
+ * [com.untangle.feature.todo.domain.repository.TodoRepository.add]). The 상세 시트 grew two subtask
+ * seams instead ([Intent.UpdateSubtaskTitle] / [Intent.DeleteSubtask]) and archiving is undoable
+ * ([SideEffect.ShowUndoMessage] → [Intent.RestoreTodo]).
  */
 internal interface TodoContract {
 
@@ -90,12 +95,12 @@ internal interface TodoContract {
 
         /**
          * Submit the manual-add sheet (send button / IME) — inserts immediately (§2, AI-free)
-         * with the sheet's picked [importance]/[estimatedMinutes] and optional [memo], then closes
-         * the sheet (§4-C ③).
+         * with the sheet's picked [estimatedMinutes] and optional [memo], then closes the sheet
+         * (§4-C ③). No importance: 우선순위 UI가 은퇴해(#138) 사용자가 고를 경로가 없다 — the stored
+         * value is fixed by the repository.
          */
         data class SubmitNewTodo(
             val title: String,
-            val importance: Importance,
             val estimatedMinutes: Int?,
             val memo: String?,
         ) : Intent
@@ -129,24 +134,49 @@ internal interface TodoContract {
 
         /**
          * An edit-sheet field changed — persist immediately (즉시 반영, §4-B ③). Carries the
-         * sheet's full current draft (all four editable fields) so the partial update never
-         * regresses a sibling field.
+         * sheet's full current draft (all three editable fields — 우선순위는 #138에서 은퇴) so the
+         * partial update never regresses a sibling field.
          */
         data class UpdateDetails(
             val id: String,
             val title: String,
             val memo: String?,
-            val importance: Importance,
             val estimatedMinutes: Int?,
         ) : Intent
 
         /** Edit sheet [+ 하위 작업 추가] submitted — inserts a subtask under the edit target. */
         data class AddSubtask(val title: String) : Intent
 
+        /**
+         * 상세 시트 하위 행의 인라인 제목 편집 커밋 (#138) — the row's own title only. A narrow
+         * write: memo / estimate / status / parentId of the subtask row are untouched (a subtask is
+         * a check-off step, it has no other editable field). A blank title is ignored by the
+         * ViewModel (the row keeps its last real name).
+         */
+        data class UpdateSubtaskTitle(val id: String, val title: String) : Intent
+
+        /**
+         * 하위 행 ⋯ 메뉴 "삭제" (#138) — soft-deletes that single subtask **without a confirmation
+         * dialog** (하위작업은 되돌리기 비용이 낮은 한 줄짜리 단계라 확인 게이트를 두지 않는다;
+         * 부모 삭제는 여전히 시트가 확인 다이얼로그를 띄운다).
+         */
+        data class DeleteSubtask(val id: String) : Intent
+
+        /**
+         * 보관 실행취소 (#138) — puts an archived todo back to [com.untangle.core.common.model.TaskStatus.ACTIVE].
+         * Not surfaced by any button: it travels inside [SideEffect.ShowUndoMessage] and is fired
+         * back by [com.untangle.feature.todo.TodoRoute] when the snackbar's "실행취소" is tapped.
+         */
+        data class RestoreTodo(val id: String) : Intent
+
         /** Edit sheet [할 일 쪼개기] — open the Chat 쪼개기 overlay with this todo as context (§5 (b), picker skipped). */
         data object SplitTodo : Intent
 
-        /** Edit sheet ⋯ menu "나중으로" — archive the edit target and close the sheet. */
+        /**
+         * Edit sheet ⋯ menu "나중으로" — archive the edit target and close the sheet. Emits an
+         * undoable notice ([SideEffect.ShowUndoMessage] carrying [RestoreTodo]) so a mis-tap is one
+         * tap away from being reverted (#138).
+         */
         data object ArchiveFromEdit : Intent
 
         /** Edit sheet ⋯ menu "삭제" — delete the edit target and close the sheet. */
@@ -197,8 +227,18 @@ internal interface TodoContract {
         /**
          * One-shot user notice (snackbar) — routed to the app-owned host via `onShowSnackbar`
          * (handled by [com.untangle.feature.todo.TodoRoute]). Kept as a general-purpose notice
-         * seam for "준비 중" style placeholders.
+         * seam for "준비 중" style placeholders. No action button (the Route passes `null`).
          */
         data class ShowMessage(val message: String) : SideEffect
+
+        /**
+         * An **undoable** one-shot notice (#138). [com.untangle.feature.todo.TodoRoute] shows
+         * [message] on the app-owned snackbar host with a "실행취소" action label and, if the user
+         * taps it (`onShowSnackbar` returns `true`), fires [undo] straight back into
+         * [TodoViewModel.handleIntent]. That is the whole contract: the effect carries the reverse
+         * operation as data, so the Route stays a dumb wire and the "무엇을 되돌리는가" decision
+         * lives in the ViewModel that emitted it (e.g. 보관 → [Intent.RestoreTodo]).
+         */
+        data class ShowUndoMessage(val message: String, val undo: Intent) : SideEffect
     }
 }

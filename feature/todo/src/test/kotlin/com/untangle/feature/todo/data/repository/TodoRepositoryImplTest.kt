@@ -23,6 +23,10 @@ import org.junit.Test
  * claim (before upsert) and soft delete, plus the Entity↔domain read mapping. [TaskDao] is a mockk;
  * the assembled [TaskEntity] is captured with `slot` and the non-deterministic UUID/timestamps are
  * asserted at the shape level.
+ *
+ * #138 pins two more things here: `add` always stores the **LOW** importance code (우선순위 UI가
+ * 은퇴해 호출부가 값을 전달할 수 없다) and the new narrow `updateTitle` seam stamps the same
+ * edited/updated pair as any other content edit.
  */
 class TodoRepositoryImplTest {
 
@@ -45,7 +49,6 @@ class TodoRepositoryImplTest {
 
         val id = repository.add(
             title = "우유 사기",
-            importance = Importance.HIGH,
             estimatedMinutes = 25,
             parentId = null,
             memo = "메모",
@@ -54,8 +57,8 @@ class TodoRepositoryImplTest {
         val entity = entitySlot.captured
         // status is ALWAYS ACTIVE ("active") on insert.
         assertThat(entity.status).isEqualTo("active")
-        // importance mapped through the ACL toCode(): HIGH -> 1.
-        assertThat(entity.importance).isEqualTo(1)
+        // importance is fixed to LOW (#138) and mapped through the ACL toCode(): LOW -> 3.
+        assertThat(entity.importance).isEqualTo(3)
         assertThat(entity.title).isEqualTo("우유 사기")
         assertThat(entity.memo).isEqualTo("메모")
         assertThat(entity.estimatedMinutes).isEqualTo(25)
@@ -87,7 +90,6 @@ class TodoRepositoryImplTest {
 
         repository.add(
             title = "하위 단계",
-            importance = Importance.LOW,
             estimatedMinutes = null,
             parentId = "parent-1",
             memo = null,
@@ -99,30 +101,47 @@ class TodoRepositoryImplTest {
         coVerify(exactly = 1) { dao.nextSortOrder("parent-1") }
     }
 
+    @Test
+    fun add_alwaysStoresLowImportanceCode() = runTest {
+        // #138: 우선순위 UI가 은퇴해 호출부가 중요도를 전달할 수 없다 — every user-created row is
+        // written with the LOW code (3). The column stays for AI/서버가 채우는 값.
+        val entitySlot = slot<TaskEntity>()
+        coEvery { dao.nextSortOrder(any()) } returns 1024L
+        coEvery { dao.upsert(capture(entitySlot)) } returns Unit
+
+        repository.add(title = "제목만", estimatedMinutes = null)
+        assertThat(entitySlot.captured.importance).isEqualTo(3)
+
+        repository.add(title = "메모까지", estimatedMinutes = 45, memo = "메모")
+        assertThat(entitySlot.captured.importance).isEqualTo(3)
+
+        repository.add(title = "하위", estimatedMinutes = null, parentId = "p1")
+        assertThat(entitySlot.captured.importance).isEqualTo(3)
+    }
+
     // ---- updateDetails ----
 
     @Test
-    fun updateDetails_stampsEditedAndUpdated_mapsImportanceCode() = runTest {
+    fun updateDetails_stampsEditedAndUpdated_withoutImportance() = runTest {
         val editedSlot = slot<String>()
         val updatedSlot = slot<String>()
         coEvery {
-            dao.updateDetails(any(), any(), any(), any(), any(), capture(editedSlot), capture(updatedSlot))
+            dao.updateDetails(any(), any(), any(), any(), capture(editedSlot), capture(updatedSlot))
         } returns Unit
 
         repository.updateDetails(
             id = "id1",
             title = "새 제목",
             memo = "메모",
-            importance = Importance.MEDIUM,
             estimatedMinutes = 10,
         )
 
+        // #138: importance is NOT part of the update — the stored code survives a detail edit.
         coVerify(exactly = 1) {
             dao.updateDetails(
                 id = "id1",
                 title = "새 제목",
                 memo = "메모",
-                importance = 2, // MEDIUM -> 2
                 estimatedMinutes = 10,
                 editedAt = any(),
                 updatedAt = any(),
@@ -131,6 +150,28 @@ class TodoRepositoryImplTest {
         // A user content edit stamps BOTH edited_at (the AI "locked" marker) and updated_at.
         assertThat(editedSlot.captured).isEqualTo(updatedSlot.captured)
         assertThat(isoMillis.matches(editedSlot.captured)).isTrue()
+    }
+
+    // ---- updateTitle (#138 하위작업 인라인 제목 편집) ----
+
+    @Test
+    fun updateTitle_stampsSameEditedAndUpdated_inIsoFormat() = runTest {
+        val editedSlot = slot<String>()
+        val updatedSlot = slot<String>()
+        coEvery {
+            dao.updateTitle(any(), any(), capture(editedSlot), capture(updatedSlot))
+        } returns Unit
+
+        repository.updateTitle(id = "sub-1", title = "1단계 다시")
+
+        coVerify(exactly = 1) {
+            dao.updateTitle(id = "sub-1", title = "1단계 다시", editedAt = any(), updatedAt = any())
+        }
+        // Same single `now` for both stamps, in the pinned UTC ISO-8601-ms format.
+        assertThat(editedSlot.captured).isEqualTo(updatedSlot.captured)
+        assertThat(isoMillis.matches(editedSlot.captured)).isTrue()
+        // The narrow seam never touches the wider detail update.
+        coVerify(exactly = 0) { dao.updateDetails(any(), any(), any(), any(), any(), any()) }
     }
 
     // ---- setStatus ----
