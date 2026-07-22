@@ -188,9 +188,14 @@ internal class ChatViewModel @Inject constructor(
 
             // A context-entered Split (from a todo's 쪼개기) freezes the current segment, mounts the
             // target and starts thinking (the decompose call fires from onEnter) — no chip echo.
+            // #131 후속: split-pick 확정([세분화하기])만 echoTitle = true로 들어와 고른 할 일 제목을
+            // 유저 말풍선으로 남긴다 — 그래야 "골랐다"는 사실이 대화에 보인다. todo 화면발 컨텍스트
+            // 진입(itemId)은 대화 턴이 아니므로 echo 없음(기존 동작 불변).
             is ChatContract.Event.ContextEntered ->
                 ChatContract.State(
-                    history = state.freeze(),
+                    history = state.freeze() + listOfNotNull(
+                        ChatMessage.User(event.title).takeIf { event.echoTitle },
+                    ),
                     mode = ChatMode.Split,
                     splitTarget = event.title,
                     splitTargetId = event.id,
@@ -222,9 +227,9 @@ internal class ChatViewModel @Inject constructor(
                 )
 
             // From idle OR after a save, a typed turn freezes the current segment and starts a fresh
-            // brain dump (§4 · 더 필요한 일 → 새 대화). Mid-flow it just fills the current turn.
-            is ChatContract.Event.TurnSubmitted ->
-                if (state.mode == ChatMode.None || state.committed) {
+            // brain dump (§4 · 더 필요한 일 → 새 대화).
+            is ChatContract.Event.TurnSubmitted -> when {
+                state.mode == ChatMode.None || state.committed ->
                     ChatContract.State(
                         history = state.freeze(),
                         mode = ChatMode.BrainDump,
@@ -235,9 +240,32 @@ internal class ChatViewModel @Inject constructor(
                         userName = state.userName,
                         onboarding = state.onboarding,
                     )
-                } else {
-                    state.copy(userText = event.text)
-                }
+
+                // 같은 모드 세션의 **두 번째 이후** 턴 (#131 후속): 직전 교환(유저 입력 + AI 답변)을
+                // 히스토리로 얼려 위에 남기고 새 턴을 그 아래에 잇는다. 예전에는 userText를 덮어썼고
+                // 이어지는 ThinkingStarted가 assistantText·resultCards를 지워 직전 교환이 통째로
+                // 사라졌다(AI가 할 일을 못 뽑아 재입력을 안내한 경로에서 실측). fresh-State라 직전
+                // 결과 잔재(카드·체크·픽·옵션·추천)는 기본값으로 함께 클리어된다.
+                // chipEntered = false · introShown = true 로 세그먼트 프리앰블(칩 echo + 모드 전환
+                // 라벨 · 모드 인트로)이 두 번 그려지는 것을 막는다 — 그 턴들은 방금 얼린 히스토리에
+                // 이미 있다. aiSessionId는 이어받지 않는다(BD/AD/CV는 매 턴 새 호출 — Regenerated와
+                // 동일한 형상).
+                state.userText != null ->
+                    ChatContract.State(
+                        history = state.freeze(),
+                        mode = state.mode,
+                        chipEntered = false,
+                        introShown = true,
+                        userText = event.text,
+                        sessionId = state.sessionId,
+                        thumbsUpIds = state.thumbsUpIds,
+                        userName = state.userName,
+                        onboarding = state.onboarding,
+                    )
+
+                // 모드 진입 후 첫 입력: 현재 세그먼트의 턴을 채우기만 한다.
+                else -> state.copy(userText = event.text)
+            }
 
             // A Split decompose was continued: freeze the answered question turn, echo the user's
             // answer into history, clear the result and start thinking for the next turn.
@@ -496,11 +524,15 @@ internal class ChatViewModel @Inject constructor(
      * in Room (it was just committed); re-adding would store a duplicate. [ChatContract.Event
      * .ContextEntered] carries `splitTargetId = pick.id`, so the committed steps file under it —
      * the whole existing Split flow (schedule question → step list → 저장) is reused as-is.
+     *
+     * `echoTitle = true` (#131 후속): 고른 할 일 제목을 유저 말풍선으로 남긴다 — 카드에서 고르고
+     * 버튼을 눌렀는데 대화에 아무 흔적이 없어 "반응이 없다"고 읽히던 문제(디자인 정본 418:22293도
+     * 카드 아래 유저 말풍선을 보여준다).
      */
     private fun onConfirmSplitPick() {
         val s = currentState
         val pick = s.savedTasks.find { it.id == s.splitPickId } ?: return
-        dispatch(ChatContract.Event.ContextEntered(pick.id, pick.title))
+        dispatch(ChatContract.Event.ContextEntered(pick.id, pick.title, echoTitle = true))
         viewModelScope.launch {
             handleDecompose { repository.startDecompose(pick.title, instruction = null) }
         }

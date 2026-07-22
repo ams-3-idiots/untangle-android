@@ -34,6 +34,12 @@ internal interface ChatContract {
      *   marker (Typing/Confirmation/WhatNowPick/Feedback/SplitOptions).
      * @param chipEntered the current mode was entered by tapping a mode chip (so its entry echo +
      *   "모드 전환" label show, #9); false for a typed-into BrainDump or a context-entered Split.
+     * @param introShown 이 모드의 인트로 버블(`bd_intro`/`ad_intro`/`cv_intro`)이 **이미 히스토리에
+     *   얼려져 있다**(#131 후속) — 같은 모드 세션 안에서 새 턴을 이어 붙일 때([Event.TurnSubmitted]
+     *   mid-flow 분기) 직전 교환을 [freeze]로 얼리므로, 새 세그먼트가 인트로를 **다시** 붙이면 화면에
+     *   인트로가 두 번 보인다. true면 [activeSegment]가 인트로 add를 건너뛴다. 새 세션을 여는
+     *   fresh-State 분기(모드 선택·저장 후 새 대화·리셋·온보딩 재구성·다시 작성하기)는 기본값
+     *   false를 유지한다 — 그쪽은 인트로 재노출이 맞다.
      * @param mode active AI mode (or [ChatMode.None] = idle: only the greeting history is shown).
      * @param splitTarget confirmed Split (§5) target task title; null = prompt the user to write the
      *   task to split (write-first, #117 — no existing-todo picker).
@@ -88,6 +94,7 @@ internal interface ChatContract {
     data class State(
         val history: List<ChatMessage> = emptyList(),
         val chipEntered: Boolean = false,
+        val introShown: Boolean = false,
         val onboarding: Boolean = false,
         val mode: ChatMode = ChatMode.None,
         val splitTarget: String? = null,
@@ -250,8 +257,21 @@ internal interface ChatContract {
         /** A mode chip was selected (or reset to [ChatMode.None]) — restarts that mode's flow. */
         data class ModeSelected(val mode: ChatMode) : Event
 
-        /** The sheet was entered with a context id → Split with the target ([id]/[title]) mounted (§5 (b)). */
-        data class ContextEntered(val id: String, val title: String) : Event
+        /**
+         * The sheet was entered with a context id → Split with the target ([id]/[title]) mounted
+         * (§5 (b)).
+         *
+         * [echoTitle] (#131 후속) = 고른 할 일 제목을 **유저 말풍선으로 히스토리에 남긴다**. 같은
+         * 이벤트를 두 경로가 쓰기 때문에 플래그로 구분한다(별도 이벤트를 신설하면 동일한
+         * fresh-State 재구성이 두 벌로 갈라진다): split-pick 카드 [세분화하기]는 사용자가 대화 중에
+         * **고른 답**이라 echo가 있어야 반응이 보이고(디자인 정본 418:22293), todo 화면에서
+         * `ChatRoute.itemId`로 들어오는 컨텍스트 진입은 대화 턴이 아니라 진입 파라미터라 echo가 없다.
+         */
+        data class ContextEntered(
+            val id: String,
+            val title: String,
+            val echoTitle: Boolean = false,
+        ) : Event
 
         /** The chip-entered Split target was written by the user and persisted (§5 · #117 write-first). */
         data class SplitTargetCreated(val id: String, val title: String) : Event
