@@ -231,6 +231,26 @@ interface TaskDao {
     suspend fun setStatus(id: String, status: String, updatedAt: String)
 
     /**
+     * Restores a row to `'active'` **and re-stamps [plannedFor]** — the 보관함 "되돌리기"
+     * path (issue #141).
+     *
+     * This deliberately is not [setStatus]: since the home list matches `planned_for`
+     * exactly against today, flipping only the status would strand the row on its
+     * original past day — invisible on the home (wrong day) *and* gone from 보관함
+     * (no longer archived). Restoring means "bring it to today", so the day axis moves
+     * with the status. Like [setStatus] it is a lifecycle change, not a content edit:
+     * `edited_at` stays untouched.
+     */
+    @Query(
+        """
+        UPDATE tasks
+        SET status = 'active', planned_for = :plannedFor, updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun restore(id: String, plannedFor: String, updatedAt: String)
+
+    /**
      * Bulk-archives every still-active top-level task left on a day before [today] —
      * the Revisit CTA's "지난 것 정리" step (issue #141).
      *

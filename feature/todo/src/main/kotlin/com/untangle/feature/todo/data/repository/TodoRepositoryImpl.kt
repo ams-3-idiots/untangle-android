@@ -125,6 +125,10 @@ internal class TodoRepositoryImpl @Inject constructor(
         // A status flip is not a content edit: refresh updated_at only (edited_at untouched).
         dao.setStatus(id, status.toCode(), utcNowIsoMillis())
 
+    override suspend fun restore(id: String) =
+        // 되돌리기는 상태 + 배정일을 함께 옮긴다 — 자세한 근거는 인터페이스 KDoc 참조 (#141).
+        dao.restore(id, plannedFor = logicalTodayKey(), updatedAt = utcNowIsoMillis())
+
     override suspend fun delete(id: String) {
         // Soft delete (#95): stamp deleted_at (+ updated_at) — the row stays, reads filter it out.
         val now = utcNowIsoMillis()

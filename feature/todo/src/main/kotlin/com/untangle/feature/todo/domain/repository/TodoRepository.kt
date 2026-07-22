@@ -89,8 +89,18 @@ internal interface TodoRepository {
      */
     suspend fun updateDetails(id: String, title: String, memo: String?, importance: Importance, estimatedMinutes: Int?)
 
-    /** Move a single todo to a new lifecycle [status] (check-toggle / archive / restore). */
+    /** Move a single todo to a new lifecycle [status] (check-toggle / archive). */
     suspend fun setStatus(id: String, status: TaskStatus)
+
+    /**
+     * 보관함에서 되돌리기 — 상태를 [TaskStatus.ACTIVE]로 되돌리면서 **배정일을 오늘로 다시
+     * 찍는다**(#141).
+     *
+     * [setStatus]로 상태만 뒤집으면 안 된다: 홈은 `planned_for`를 오늘과 정확 일치로 보므로,
+     * 지난 날짜에 묶인 채 활성이 된 행은 홈에도(날짜 불일치) 보관함에도(더 이상 archived 아님)
+     * 없는 미아가 된다. 되돌리기의 의미가 "오늘 다시 하겠다"이므로 날짜 축이 상태와 함께 움직인다.
+     */
+    suspend fun restore(id: String)
 
     /**
      * Remove a todo — a **soft delete** (#95): the implementation stamps `deleted_at` and every
