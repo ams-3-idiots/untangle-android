@@ -86,7 +86,7 @@ internal sealed interface ChatMessage {
 
     /**
      * Split-pick card marker (#131) — after a BrainDump save, renders
-     * [ChatContract.State.savedTasks] as single-select rows + [이거 쪼개 볼래] (+ [아직 없어] when
+     * [ChatContract.State.savedTasks] as single-select rows + [세분화하기] (+ [아직 없어] when
      * not onboarding). Live marker: [freeze] drops it (like [Confirmation]), so a confirmed pick /
      * skip leaves only the text turns in history.
      */
@@ -197,8 +197,13 @@ internal const val SAVE_LABEL = "저장하기"
 /** BD 결과 버블 — 스크립트 고정 (서버 assistantText 미사용, #131). */
 internal const val BD_PICK_PROMPT = "머릿속에 있는 일들을 이렇게 뽑아 봤어요. 오늘 반드시 끝낼 3가지만 골라볼까요?"
 
-/** BD 확정 CTA + 저장 echo 라벨 (#131 — 구 "저장하기" 대체, BD 전용). */
-internal const val START_LABEL = "이대로 시작하기"
+/**
+ * BD 확정 CTA + 저장 echo 라벨 (#131 — BD 전용, 개수 파라미터화). 디자인 정본은 선택 개수를
+ * 라벨에 넣는다("3가지 저장하기"). [n]=0(=비활성 상태)이면 개수 없이 [SAVE_LABEL]로 폴백한다
+ * ("0가지 저장하기"는 어색하고, 그 상태에선 어차피 누를 수 없다). echo 말풍선도 같은 라벨을
+ * 쓴다(사용자 결정 — 누른 버튼과 말풍선 일치).
+ */
+internal fun startLabel(n: Int): String = if (n > 0) "${n}가지 저장하기" else SAVE_LABEL
 
 /** BD 카드 3개 상한 안내 캡션 (#131 — 카드 내 노출, 스낵바 금지). */
 internal const val PICK_LIMIT_NOTICE = "오늘 끝낼 일은 3개까지만 고를 수 있어요"
@@ -210,7 +215,7 @@ internal fun bdSavedText(n: Int): String = "오늘 할 ${n}가지 일을 저장�
 internal const val SPLIT_PICK_PROMPT = "이 중에 더 작게 나눠보고 싶은 일이 있나요?"
 
 /** Split-pick 카드 CTA (#131). */
-internal const val SPLIT_PICK_CTA = "이거 쪼개 볼래"
+internal const val SPLIT_PICK_CTA = "세분화하기"
 
 /** Split-pick 스킵 텍스트 버튼 + 그 echo (#131 — 일반 챗 전용, 온보딩 미노출). */
 internal const val SPLIT_SKIP_LABEL = "아직 없어"
@@ -335,7 +340,7 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                     // 저장 후 쪼개기 질문 단계 (#131): echo → 저장 확인 → 쪼개기 모드 전환 라벨 →
                     // 쪼개기 질문 → 선택 카드. "더 필요한 일" 프롬프트·ModeChips는 이 분기에 없다 —
                     // 스킵([아직 없어], 일반 챗)이 SplitSkipped로 그 턴을 만든다.
-                    add(ChatMessage.User(START_LABEL))
+                    add(ChatMessage.User(startLabel(state.savedCount)))
                     add(ChatMessage.Ai("bd_saved", bdSavedText(state.savedCount)))
                     add(ChatMessage.ModeSwitch(ChatMode.Split.chipLabel()))
                     add(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))

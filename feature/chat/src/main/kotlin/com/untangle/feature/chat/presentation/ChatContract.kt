@@ -54,7 +54,7 @@ internal interface ChatContract {
      * @param whatNowRec the WhatNow "지금 할 일" recommendation [#120] (from the suggest call); null
      *   until revealed.
      * @param aiSessionId the server AI session id for the current flow [#120] — the decompose session
-     *   to continue, kept across a 다시 쪼개기; distinct from the client-generated report [sessionId].
+     *   to continue, kept across a 더 쪼개기; distinct from the client-generated report [sessionId].
      * @param onboarding this sheet run is the forced onboarding chat (#131 — entered via
      *   `ChatSheet(onboarding = true)`); gates the onboarding-only turns (onb_done + 홈 CTA), the
      *   split-skip guard and the prefs progress writes. Preserved by every fresh-State reduce branch
@@ -134,7 +134,7 @@ internal interface ChatContract {
         /** Number of cards that will be committed by [Intent.Commit] (checked). */
         val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
 
-        /** Whether [이대로 시작하기] is enabled (#131): 1..[BD_PICK_LIMIT] BrainDump cards checked. */
+        /** Whether the BD save CTA ([{n}가지 저장하기]) is enabled (#131): 1..[BD_PICK_LIMIT] BrainDump cards checked. */
         val canStartPick: Boolean get() = commitCount in 1..BD_PICK_LIMIT
 
         /**
@@ -195,14 +195,14 @@ internal interface ChatContract {
             val minutes: Int?,
         ) : Intent
 
-        /** Result: 다시 정리하기 / 다시 작성하기 / 다시 쪼개기 — re-run this mode's AI call. */
+        /** Result: 다시 정리하기 / 다시 작성하기 / 더 쪼개기 — re-run this mode's AI call. */
         data object Regenerate : Intent
 
         /** Split-pick card (#131): a saved-task row was tapped — single select (same id = deselect). */
         data class ToggleSplitPick(val id: String) : Intent
 
         /**
-         * Split-pick card (#131): [이거 쪼개 볼래] — mount the selected saved task as the Split
+         * Split-pick card (#131): [세분화하기] — mount the selected saved task as the Split
          * context target and start the decompose (**no** `addSplitTarget`: the task is already in
          * Room; re-adding would duplicate it).
          */

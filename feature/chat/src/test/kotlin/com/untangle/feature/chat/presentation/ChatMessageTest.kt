@@ -136,6 +136,14 @@ class ChatMessageTest {
     }
 
     @Test
+    fun `startLabel carries the pick count and falls back to the plain save label at zero`() {
+        // 디자인 정본: 버튼·echo 모두 선택 개수를 담는다("3가지 저장하기"). 0개(비활성)만 폴백.
+        assertThat(startLabel(3)).isEqualTo("3가지 저장하기")
+        assertThat(startLabel(1)).isEqualTo("1가지 저장하기")
+        assertThat(startLabel(0)).isEqualTo(SAVE_LABEL)
+    }
+
+    @Test
     fun `activeSegment BrainDump committed appends start-echo, saved copy, split switch, split question and the pick card`() {
         val segment = activeSegment(
             ChatContract.State(
@@ -154,7 +162,7 @@ class ChatMessageTest {
             ChatMessage.Ai("bd_result", BD_PICK_PROMPT),
             ChatMessage.Confirmation,
             ChatMessage.Feedback("bd_result"),
-            ChatMessage.User(START_LABEL),
+            ChatMessage.User(startLabel(3)),
             ChatMessage.Ai("bd_saved", "오늘 할 3가지 일을 저장했어요."),
             ChatMessage.ModeSwitch("쪼개기"),
             ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT),
@@ -399,7 +407,7 @@ class ChatMessageTest {
         }).isTrue()
         // And it still carries the substantive turns (#131 카피).
         assertThat(frozen).contains(ChatMessage.Ai("bd_result", BD_PICK_PROMPT))
-        assertThat(frozen).contains(ChatMessage.User(START_LABEL))
+        assertThat(frozen).contains(ChatMessage.User(startLabel(3)))
         assertThat(frozen).contains(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
     }
 

@@ -488,7 +488,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * Split-pick [이거 쪼개 볼래] (#131): mount the selected just-saved todo as the Split context
+     * Split-pick [세분화하기] (#131): mount the selected just-saved todo as the Split context
      * target and start the decompose. **No [ChatRepository.addSplitTarget]** — the task is already
      * in Room (it was just committed); re-adding would store a duplicate. [ChatContract.Event
      * .ContextEntered] carries `splitTargetId = pick.id`, so the committed steps file under it —
@@ -844,7 +844,7 @@ internal class ChatViewModel @Inject constructor(
         const val SP_RESULT_FALLBACK = "아래와 같은 단계로 나눠봤어요."
         const val CV_REASON_FALLBACK = "지금 시작하기 좋은 일이에요."
 
-        /** The "make it finer" hint sent when the user taps 다시 쪼개기 on a Split result. */
+        /** The "make it finer" hint sent when the user taps 더 쪼개기 on a Split result. */
         const val REGEN_SPLIT_MESSAGE = "더 잘게 쪼개주세요"
     }
 }

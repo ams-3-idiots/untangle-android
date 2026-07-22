@@ -33,10 +33,11 @@ import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.HOME_CTA_LABEL
 import com.untangle.feature.chat.presentation.PICK_LIMIT_NOTICE
+import com.untangle.feature.chat.presentation.SAVE_LABEL
 import com.untangle.feature.chat.presentation.SPLIT_PICK_CTA
 import com.untangle.feature.chat.presentation.SPLIT_SKIP_LABEL
-import com.untangle.feature.chat.presentation.START_LABEL
 import com.untangle.feature.chat.presentation.minutesText
+import com.untangle.feature.chat.presentation.startLabel
 
 /* --------------------------------------------------------------------------------------
  * Result cards for the Chat overlay (presentation/component) — the single card the design nests
@@ -162,7 +163,7 @@ private fun QuickAddResultCard(
 
 /**
  * BrainDump result card (신 정본 Figma 413:11443, #131): a row per candidate (네모 체크 + 제목 + 시간 +
- * 연필 수정), then [이대로 시작하기] / [다시 정리하기]. Checks are **opt-in picks** (default unchecked,
+ * 연필 수정), then [{n}가지 저장하기] / [다시 정리하기]. Checks are **opt-in picks** (default unchecked,
  * 최대 3개 — [ChatContract.State.canStartPick] gates the CTA to 1..3); trying a 4th pick shows the
  * in-card limit caption ([PICK_LIMIT_NOTICE], no snackbar). Rows edit only (no 삭제 — #117 §2).
  */
@@ -199,7 +200,8 @@ private fun BrainDumpResultCard(
         }
         if (!readOnly) {
             CtaSection(
-                saveText = START_LABEL,
+                // 라벨에 선택 개수가 들어간다("3가지 저장하기") — 0개(비활성)면 개수 없이 폴백.
+                saveText = startLabel(state.commitCount),
                 retryText = "다시 정리하기",
                 saveEnabled = state.canStartPick,
                 onSave = { onIntent(ChatContract.Intent.Commit) },
@@ -249,7 +251,7 @@ private fun BrainDumpRow(
 
 /**
  * Split step result card (Figma 196:22139): a row per step (드래그 핸들 + 제목 + 연필 수정), then
- * [저장하기] / [다시 쪼개기]. Steps have no checkbox — all steps are saved as ordered subtasks; the
+ * [저장하기] / [더 쪼개기]. Steps have no checkbox — all steps are saved as ordered subtasks; the
  * handle is decorative (visual reorder affordance only). The 연필 opens [ChatStepEditSheet].
  */
 @Composable
@@ -274,8 +276,8 @@ private fun SplitStepsResultCard(
         }
         if (!readOnly) {
             CtaSection(
-                saveText = "저장하기",
-                retryText = "다시 쪼개기",
+                saveText = SAVE_LABEL,
+                retryText = "더 쪼개기",
                 saveEnabled = state.visibleCards.isNotEmpty(),
                 onSave = { onIntent(ChatContract.Intent.Commit) },
                 onRetry = { onIntent(ChatContract.Intent.Regenerate) },
@@ -383,7 +385,7 @@ private fun CardSaveButton(
     }
 }
 
-/** In-card quiet retry (↻ + grey caption): 다시 작성하기 / 다시 정리하기 / 다시 쪼개기. */
+/** In-card quiet retry (↻ + grey caption): 다시 작성하기 / 다시 정리하기 / 더 쪼개기. */
 @Composable
 private fun CardRetryButton(text: String, onClick: () -> Unit) {
     val colors = UntangleTheme.colors
@@ -451,7 +453,7 @@ internal fun WhatNowPickCard(
 /**
  * Split-pick card ([ChatMessage.SplitPick] renderer, 신 정본 Figma 413:11585 · #131): the just-saved
  * todos ([ChatContract.State.savedTasks], insertion order) as **single-select** Box-check rows
- * (제목 + "n분"), then [이거 쪼개 볼래] (enabled only with a selection). The quiet [아직 없어] skip
+ * (제목 + "n분"), then [세분화하기] (enabled only with a selection). The quiet [아직 없어] skip
  * shows **only outside onboarding** — the onboarding flow requires one split. Confirming mounts the
  * pick as the Split context target (no re-add: the task is already in Room).
  */
