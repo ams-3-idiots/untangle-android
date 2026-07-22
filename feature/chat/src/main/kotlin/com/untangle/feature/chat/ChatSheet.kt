@@ -2,7 +2,6 @@ package com.untangle.feature.chat
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -107,14 +106,16 @@ fun ChatSheet(
         )
         // Overlaid on the conversation and lifted clear of the input strip, so the notice never
         // covers the field the user types in (and the transcript doesn't reflow while it shows).
-        // imePadding keeps it riding the keyboard like the input strip does (ChatScreen applies the
-        // same inset).
+        // **인셋 소유권 일원화(#148)**: 예전엔 여기서도 `imePadding()`을 따로 걸었지만, 키보드
+        // 인셋은 이제 [ChatScreen]의 콘텐츠 Column 한 곳만 소유한다 — 이 호스트(M3
+        // `ModalBottomSheet`)가 이미 시트 컨테이너에 ime 패딩을 적용/소비해 시트 전체가 키보드
+        // 위로 올라오므로, 이 스낵바도 그 조정된 영역 안에서 함께 올라온다. 입력 스트립 위에
+        // 띄우는 위치(INPUT_STRIP_HEIGHT 오프셋) 의도는 그대로다.
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .imePadding()
                 .padding(horizontal = UntangleTheme.dimens.gutter)
                 .padding(bottom = INPUT_STRIP_HEIGHT + 8.dp),
         )
