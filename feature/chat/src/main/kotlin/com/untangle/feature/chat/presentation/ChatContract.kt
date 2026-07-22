@@ -63,6 +63,9 @@ internal interface ChatContract {
      *   ([Event.SessionStarted] from `onEnter`) and preserved across mode switches / flow resets (like
      *   [thumbsUpIds]); sent with a report so the server can correlate it. Not the AI session id.
      * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only).
+     * @param reportedIds AI message ids whose report was **successfully submitted** [#134] — drives the
+     *   👎 완료 표시 (검정 bold). Only a server-accepted submit marks an id (a failed submit leaves the
+     *   row untouched so the user can retry); re-reporting an already-marked message stays allowed.
      * @param reportTargetId the AI message id whose report modal is open (👎 tapped) [#91]; non-null
      *   renders [com.untangle.core.ui.component.UntangleReportSheet] in `ChatScreen`, null = closed.
      * @param userName 온보딩에서 저장된 사용자 이름 (#129 인사말 개인화); null/blank = 미설정 →
@@ -91,6 +94,7 @@ internal interface ChatContract {
         val savedTitle: String? = null,
         val sessionId: String = "",
         val thumbsUpIds: Set<String> = emptySet(),
+        val reportedIds: Set<String> = emptySet(),
         val reportTargetId: String? = null,
         val userName: String? = null,
     ) : BaseContract.State {
@@ -234,6 +238,12 @@ internal interface ChatContract {
 
         /** The report modal was closed (submitted or dismissed) [#91]. */
         data object ReportClosed : Event
+
+        /**
+         * A report for AI message [id] was **accepted by the server** [#134] — adds it to
+         * [State.reportedIds] so the 👎 renders its 완료 표시. A failed submit dispatches nothing.
+         */
+        data class ReportSubmitted(val id: String) : Event
 
         /** The header reset returned to the idle greeting + mode-chip picker. */
         data object FlowReset : Event

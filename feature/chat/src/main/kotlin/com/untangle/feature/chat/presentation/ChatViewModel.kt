@@ -142,9 +142,10 @@ internal class ChatViewModel @Inject constructor(
         when (event) {
             // A mode chip freezes the current segment into history and starts a fresh segment for the
             // picked mode with the chip-entry echo shown (chipEntered = true). Session data
-            // (sessionId), the thumbs-up set and the userName snapshot (#129) persist across the
-            // switch — every fresh-State construction below carries userName so a segment restart
-            // can never silently drop the loaded name (greeting personalization).
+            // (sessionId), the feedback sets (👍 thumbsUpIds + 신고 완료 reportedIds, #134) and the
+            // userName snapshot (#129) persist across the switch — every fresh-State construction
+            // below carries them, so a segment restart can never silently drop the loaded name
+            // (greeting personalization) or un-mark feedback the user already gave on frozen turns.
             is ChatContract.Event.ModeSelected ->
                 ChatContract.State(
                     history = state.freeze(),
@@ -152,6 +153,7 @@ internal class ChatViewModel @Inject constructor(
                     chipEntered = true,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    reportedIds = state.reportedIds,
                     userName = state.userName,
                 )
 
@@ -168,6 +170,7 @@ internal class ChatViewModel @Inject constructor(
                     thinking = true,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    reportedIds = state.reportedIds,
                     userName = state.userName,
                 )
 
@@ -185,6 +188,7 @@ internal class ChatViewModel @Inject constructor(
                     thinking = true,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
+                    reportedIds = state.reportedIds,
                     userName = state.userName,
                 )
 
@@ -199,6 +203,7 @@ internal class ChatViewModel @Inject constructor(
                         userText = event.text,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        reportedIds = state.reportedIds,
                         userName = state.userName,
                     )
                 } else {
@@ -238,9 +243,15 @@ internal class ChatViewModel @Inject constructor(
 
             ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null)
 
-            // 처음으로 — full reset back to the idle greeting (history = greeting only, thumbs-up
-            // cleared). The userName snapshot survives (#129) — onEnter dispatches this every open,
-            // and dropping it would momentarily de-personalize the greeting until the flow re-emits.
+            // 신고가 서버에 접수됐다 (#134) — 그 메시지의 👎를 완료(검정 bold)로 표시한다. 실패한
+            // 제출은 이 이벤트를 내지 않으므로 행은 그대로 남아 재시도할 수 있다.
+            is ChatContract.Event.ReportSubmitted ->
+                state.copy(reportedIds = state.reportedIds + event.id)
+
+            // 처음으로 — full reset back to the idle greeting (history = greeting only, 피드백 세트
+            // [👍/신고 완료] cleared). The userName snapshot survives (#129) — onEnter dispatches this
+            // every open, and dropping it would momentarily de-personalize the greeting until the
+            // flow re-emits.
             ChatContract.Event.FlowReset ->
                 ChatContract.State(
                     history = greetingHistory(),
@@ -259,6 +270,7 @@ internal class ChatViewModel @Inject constructor(
                         chipEntered = false,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        reportedIds = state.reportedIds,
                         userName = state.userName,
                     )
                 ChatMode.Split ->
@@ -273,6 +285,7 @@ internal class ChatViewModel @Inject constructor(
                         thinking = true,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
+                        reportedIds = state.reportedIds,
                         userName = state.userName,
                     )
                 ChatMode.None -> state
@@ -363,6 +376,10 @@ internal class ChatViewModel @Inject constructor(
      * the user's detail, or the reason label as a fallback (the server rejects an empty content). The
      * modal closes immediately ([ChatContract.Event.ReportClosed], optimistic) and the result surfaces
      * as one snackbar via [ChatContract.SideEffect.ReportDone] — the sheet itself stays open.
+     *
+     * On a **server-accepted** submit the reported message id is also marked
+     * ([ChatContract.Event.ReportSubmitted], #134) so its 👎 renders the 완료 표시; a failed submit
+     * marks nothing and only shows the failure snackbar, leaving the row tappable for a retry.
      */
     private fun onSubmitReport(typeIndex: Int, detailText: String?) {
         val s = currentState
@@ -374,6 +391,7 @@ internal class ChatViewModel @Inject constructor(
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, content)
+            if (ok) dispatch(ChatContract.Event.ReportSubmitted(targetId))
             val message = if (ok) REPORT_SUCCESS_MESSAGE else REPORT_FAILURE_MESSAGE
             setSideEffect(ChatContract.SideEffect.ReportDone(message))
         }
