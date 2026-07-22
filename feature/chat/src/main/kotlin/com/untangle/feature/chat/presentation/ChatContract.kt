@@ -2,6 +2,11 @@ package com.untangle.feature.chat.presentation
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.model.Importance
+import com.untangle.feature.chat.domain.model.OnboardingProgress
+import com.untangle.feature.chat.domain.model.SavedTodo
+
+/** BD 확정 카드에서 고를 수 있는 최대 개수 (#131 — "오늘 반드시 끝낼 3가지"). */
+internal const val BD_PICK_LIMIT = 3
 
 /**
  * MVI contract for the Chat overlay (product spec v1 §4~7 · Figma 정본 [Chat] flows) — State, Intent
@@ -29,6 +34,21 @@ internal interface ChatContract {
      *   marker (Typing/Confirmation/WhatNowPick/Feedback/SplitOptions).
      * @param chipEntered the current mode was entered by tapping a mode chip (so its entry echo +
      *   "모드 전환" label show, #9); false for a typed-into BrainDump or a context-entered Split.
+     * @param introShown 이 모드의 인트로 버블(`bd_intro`/`ad_intro`/`cv_intro`)이 **이미 히스토리에
+     *   얼려져 있다**(#131 후속) — 같은 모드 세션 안에서 새 턴을 이어 붙일 때([Event.TurnSubmitted]
+     *   mid-flow 분기) 직전 교환을 [freeze]로 얼리므로, 새 세그먼트가 인트로를 **다시** 붙이면 화면에
+     *   인트로가 두 번 보인다. true면 [activeSegment]가 인트로 add를 건너뛴다. 새 세션을 여는
+     *   fresh-State 분기(모드 선택·저장 후 새 대화·리셋·온보딩 재구성·다시 작성하기)는 기본값
+     *   false를 유지한다 — 그쪽은 인트로 재노출이 맞다.
+     * @param turnSeq **AI 턴 시퀀스** (#131 후속) — 결과 버블/피드백 마커의 턴 스코프 키. [resultId]가
+     *   `"bd_result#<turnSeq>"`처럼 붙여 쓰므로 [thumbsUpIds]·[reportTargetId]가 턴을 구분한다(예전엔
+     *   모드별 고정 문자열이라 새 턴이 직전 턴의 👍를 물려받았다). 규칙: **새 AI 턴을 시작하는 reduce
+     *   분기에서만 +1**([Event.TurnSubmitted] 3분기·[Event.SplitContinued]·[Event.ContextEntered]·
+     *   [Event.SplitTargetCreated]·[Event.Regenerated]) — 턴 진행 중(reveal·체크·저장)에는 불변이라
+     *   👍 상태가 유지된다. 모드 전환·스킵 같은 fresh-State 분기는 **승계만**(리셋하면 그 모드로
+     *   되돌아왔을 때 id가 재사용된다). 대화를 처음부터 세우는 [Event.FlowReset]·
+     *   [Event.OnboardingStarted]만 0으로 리셋한다 — 두 분기는 [thumbsUpIds]도 비우므로 재사용될
+     *   id에 딸린 유령 상태가 없다.
      * @param mode active AI mode (or [ChatMode.None] = idle: only the greeting history is shown).
      * @param splitTarget confirmed Split (§5) target task title; null = prompt the user to write the
      *   task to split (write-first, #117 — no existing-todo picker).
@@ -49,12 +69,27 @@ internal interface ChatContract {
      * @param whatNowRec the WhatNow "지금 할 일" recommendation [#120] (from the suggest call); null
      *   until revealed.
      * @param aiSessionId the server AI session id for the current flow [#120] — the decompose session
-     *   to continue, kept across a 다시 쪼개기; distinct from the client-generated report [sessionId].
-     * @param uncheckedCardIds BrainDump confirmation cards the user unchecked (default = all checked;
-     *   QuickAdd/Split cards have no checkbox and are always saved).
+     *   to continue, kept across a 더 쪼개기; distinct from the client-generated report [sessionId].
+     * @param onboarding this sheet run is the forced onboarding chat (#131 — entered via
+     *   `ChatSheet(onboarding = true)`); gates the onboarding-only turns (onb_done + 홈 CTA), the
+     *   split-skip guard and the prefs progress writes. Preserved by every fresh-State reduce branch
+     *   (like [userName], #129 규율).
+     * @param checkedCardIds BrainDump confirmation cards the user **checked** (#131 — default =
+     *   none checked, 최대 [BD_PICK_LIMIT]개; QuickAdd/Split cards have no checkbox and are always
+     *   saved — see [isChecked]).
+     * @param pickLimitHit the user tried to check a [BD_PICK_LIMIT]+1-th BrainDump card (#131) —
+     *   renders the in-card limit caption (no snackbar); cleared on any successful toggle / new turn.
+     * @param savedTasks the todos saved by the latest BrainDump commit (#131, insertion order —
+     *   [ChatContract.Event.Committed]); the split-pick card offers them as candidates. Also seeded
+     *   by an onboarding resume ([OnboardingProgress.TasksSaved]).
+     * @param splitPickId the single selected split-pick candidate id (#131); null = none selected
+     *   ([Intent.ConfirmSplitPick] disabled).
      * @param cardDrafts per-card detail edits (§0.4 수정) keyed by card id — title + memo + importance
-     *   + estimate; the committed values are [effectiveDraft] (draft ?: AI card values).
+     *   + estimate; the committed values are [effectiveDraft] (draft ?: AI card values). 카드 id는
+     *   **턴 스코프**([cardId], #131 후속)라 직전 턴의 편집값이 새 턴의 같은 인덱스 카드에 붙을 수
+     *   없고, 새 턴을 시작하는 분기에서 맵 자체도 비운다(누적 방지).
      * @param detailCardId the confirmation card whose edit sheet is open (연필 수정); null when none.
+     *   새 턴이 시작되면 그 카드가 사라지므로 함께 null로 정리한다(#131 후속).
      * @param committed the result was saved to Room; the flow now shows the post-save turns and the
      *   card is read-only (no double-save).
      * @param savedCount how many cards were saved (BrainDump/Split subtask count — post-save copy).
@@ -62,7 +97,8 @@ internal interface ChatContract {
      * @param sessionId chat **report** session id [#91], generated once per sheet open
      *   ([Event.SessionStarted] from `onEnter`) and preserved across mode switches / flow resets (like
      *   [thumbsUpIds]); sent with a report so the server can correlate it. Not the AI session id.
-     * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only).
+     * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only) — 결과
+     *   버블은 턴 스코프 id라 턴마다 별개 항목이 된다([turnSeq], #131 후속).
      * @param reportTargetId the AI message id whose report modal is open (👎 tapped) [#91]; non-null
      *   renders [com.untangle.core.ui.component.UntangleReportSheet] in `ChatScreen`, null = closed.
      * @param userName 온보딩에서 저장된 사용자 이름 (#129 인사말 개인화); null/blank = 미설정 →
@@ -71,6 +107,9 @@ internal interface ChatContract {
     data class State(
         val history: List<ChatMessage> = emptyList(),
         val chipEntered: Boolean = false,
+        val introShown: Boolean = false,
+        val turnSeq: Int = 0,
+        val onboarding: Boolean = false,
         val mode: ChatMode = ChatMode.None,
         val splitTarget: String? = null,
         val splitTargetId: String? = null,
@@ -83,7 +122,10 @@ internal interface ChatContract {
         val splitOptions: List<String> = emptyList(),
         val whatNowRec: WhatNowRecommendation? = null,
         val aiSessionId: String? = null,
-        val uncheckedCardIds: Set<String> = emptySet(),
+        val checkedCardIds: Set<String> = emptySet(),
+        val pickLimitHit: Boolean = false,
+        val savedTasks: List<SavedTodo> = emptyList(),
+        val splitPickId: String? = null,
         val cardDrafts: Map<String, CardDraft> = emptyMap(),
         val detailCardId: String? = null,
         val committed: Boolean = false,
@@ -101,11 +143,20 @@ internal interface ChatContract {
         /** The confirmation cards for the current mode — the AI's result cards [#120]. */
         val visibleCards: List<SuggestionCard> get() = resultCards
 
-        /** Whether a confirmation card is currently checked (default checked; BrainDump only). */
-        fun isChecked(id: String): Boolean = id !in uncheckedCardIds
+        /**
+         * Whether a confirmation card is currently checked. Only BrainDump cards carry a checkbox
+         * (#131 — default **unchecked**, opt-in picks); every other mode's cards are always saved,
+         * so they read as checked here — [ChatViewModel.onCommit]'s isChecked filter runs for all
+         * card modes and must never drop a QuickAdd/Split/WhatNow card (핵심 회귀 방지).
+         */
+        fun isChecked(id: String): Boolean =
+            if (mode == ChatMode.BrainDump) id in checkedCardIds else true
 
         /** Number of cards that will be committed by [Intent.Commit] (checked). */
         val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
+
+        /** Whether the BD save CTA ([{n}가지 저장하기]) is enabled (#131): 1..[BD_PICK_LIMIT] BrainDump cards checked. */
+        val canStartPick: Boolean get() = commitCount in 1..BD_PICK_LIMIT
 
         /**
          * The values a card commits with — the user's detail draft if any, else the AI card's own
@@ -132,8 +183,10 @@ internal interface ChatContract {
         /**
          * Sheet entered (fired once by [com.untangle.feature.chat.ChatSheet]); a non-null [itemId]
          * means Split-with-context (§5 (b) — write prompt skipped, target mounted, decompose started).
+         * [onboarding] = the forced onboarding chat (#131): the stage is re-queried from prefs+Room
+         * ([ChatRepository.onboardingProgress]) instead of a [Event.FlowReset].
          */
-        data class Enter(val itemId: String?) : Intent
+        data class Enter(val itemId: String?, val onboarding: Boolean = false) : Intent
 
         /** Mode chip tapped: switch to one of the four AI flows (§0.2). */
         data class SelectMode(val mode: ChatMode) : Intent
@@ -163,8 +216,27 @@ internal interface ChatContract {
             val minutes: Int?,
         ) : Intent
 
-        /** Result: 다시 정리하기 / 다시 작성하기 / 다시 쪼개기 — re-run this mode's AI call. */
+        /** Result: 다시 정리하기 / 다시 작성하기 / 더 쪼개기 — re-run this mode's AI call. */
         data object Regenerate : Intent
+
+        /** Split-pick card (#131): a saved-task row was tapped — single select (same id = deselect). */
+        data class ToggleSplitPick(val id: String) : Intent
+
+        /**
+         * Split-pick card (#131): [세분화하기] — mount the selected saved task as the Split
+         * context target and start the decompose (**no** `addSplitTarget`: the task is already in
+         * Room; re-adding would duplicate it).
+         */
+        data object ConfirmSplitPick : Intent
+
+        /**
+         * Split-pick card (#131): [아직 없어] — skip splitting and return to the "더 필요한 일"
+         * re-picker. Ignored during onboarding (the onboarding flow requires one split).
+         */
+        data object DeclineSplit : Intent
+
+        /** Onboarding done card (#131): [홈으로 가기] — ask the host to close the sheet. */
+        data object GoHome : Intent
 
         /** Result: [저장하기] — persist the result cards as real todos, then continue in-conversation. */
         data object Commit : Intent
@@ -199,8 +271,21 @@ internal interface ChatContract {
         /** A mode chip was selected (or reset to [ChatMode.None]) — restarts that mode's flow. */
         data class ModeSelected(val mode: ChatMode) : Event
 
-        /** The sheet was entered with a context id → Split with the target ([id]/[title]) mounted (§5 (b)). */
-        data class ContextEntered(val id: String, val title: String) : Event
+        /**
+         * The sheet was entered with a context id → Split with the target ([id]/[title]) mounted
+         * (§5 (b)).
+         *
+         * [echoTitle] (#131 후속) = 고른 할 일 제목을 **유저 말풍선으로 히스토리에 남긴다**. 같은
+         * 이벤트를 두 경로가 쓰기 때문에 플래그로 구분한다(별도 이벤트를 신설하면 동일한
+         * fresh-State 재구성이 두 벌로 갈라진다): split-pick 카드 [세분화하기]는 사용자가 대화 중에
+         * **고른 답**이라 echo가 있어야 반응이 보이고(디자인 정본 418:22293), todo 화면에서
+         * `ChatRoute.itemId`로 들어오는 컨텍스트 진입은 대화 턴이 아니라 진입 파라미터라 echo가 없다.
+         */
+        data class ContextEntered(
+            val id: String,
+            val title: String,
+            val echoTitle: Boolean = false,
+        ) : Event
 
         /** The chip-entered Split target was written by the user and persisted (§5 · #117 write-first). */
         data class SplitTargetCreated(val id: String, val title: String) : Event
@@ -211,8 +296,25 @@ internal interface ChatContract {
         /** A Split decompose was continued by the user ([text] = picked option / typed answer / 더 잘게). */
         data class SplitContinued(val text: String) : Event
 
-        /** A BrainDump card's check was toggled (§0.4 확정 UI). */
+        /** A BrainDump card's check was toggled (§0.4 확정 UI; #131 — capped at [BD_PICK_LIMIT]). */
         data class CardToggled(val id: String) : Event
+
+        /**
+         * The onboarding chat was entered and its stage resolved (#131) — rebuilds the transcript
+         * from [progress] (NotStarted → onboarding greeting + BD flow; TasksSaved → resume at the
+         * split question). The single onboarding reconstruction path (fresh open / re-open /
+         * process death all land here).
+         */
+        data class OnboardingStarted(val progress: OnboardingProgress) : Event
+
+        /** A split-pick candidate row was toggled (#131) — single select (same id = deselect). */
+        data class SplitPickToggled(val id: String) : Event
+
+        /**
+         * The user declined to split ([아직 없어], non-onboarding only, #131) — freeze the committed
+         * segment, echo the decline and return to the idle "더 필요한 일" re-picker.
+         */
+        data object SplitSkipped : Event
 
         /** A card's edit sheet was opened (§0.4 수정). */
         data class CardDetailOpened(val id: String) : Event
@@ -265,8 +367,16 @@ internal interface ChatContract {
         /** The AI call failed [#120] — drop the typing indicator so the user can retry. */
         data object AiFailed : Event
 
-        /** The result cards were persisted — the flow continues in the post-save phase (§ 정본). */
-        data class Committed(val count: Int, val title: String?) : Event
+        /**
+         * The result cards were persisted — the flow continues in the post-save phase (§ 정본).
+         * [savedTasks] (#131, BrainDump only) carries the saved rows (insertion order, with their
+         * generated ids) so the split-pick card can offer them as candidates.
+         */
+        data class Committed(
+            val count: Int,
+            val title: String?,
+            val savedTasks: List<SavedTodo> = emptyList(),
+        ) : Event
 
         /** datastore SSOT의 사용자 이름이 방출/변경됐다 (#129) — 인사말 렌더 카피에 반영. */
         data class UserNameChanged(val name: String?) : Event
@@ -292,5 +402,13 @@ internal interface ChatContract {
          * app snackbar (the conversation stays open so the user can retry).
          */
         data class ShowMessage(val message: String) : SideEffect
+
+        /**
+         * 온보딩 완주 [홈으로 가기] (#131) — the host closes the sheet (`ChatSheet` routes it to
+         * `onDismiss`). This is the **only, explicit onboarding exception** to the "chat never
+         * emits a dismiss" contract (#117 — 저장=대화 지속, 닫기=스와이프/스크림): the onboarding
+         * flow ends on a CTA, not a swipe, so chat asks the host to close exactly once here.
+         */
+        data object NavigateHome : SideEffect
     }
 }

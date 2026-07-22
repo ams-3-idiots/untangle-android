@@ -2,6 +2,7 @@ package com.untangle.feature.chat.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.card
+import com.untangle.feature.chat.savedTodo
 import kotlinx.serialization.json.Json
 import org.junit.Test
 
@@ -46,6 +47,124 @@ class ChatMessageTest {
         ).inOrder()
     }
 
+    // ---- greeting copy + render substitution (#129 · #131 후속) --------------------------------
+
+    @Test
+    fun `greetingText personalizes with the stored name and keeps the two-line copy`() {
+        assertThat(greetingText("beom")).isEqualTo("안녕하세요. beom 님!\nAI 어시스턴트 탱글이에요")
+        assertThat(greetingText(null)).isEqualTo("안녕하세요!\nAI 어시스턴트 탱글이에요")
+        // blank = 미설정과 같은 취급, 그리고 시드 상수와 일치한다.
+        assertThat(greetingText("   ")).isEqualTo(greetingText(null))
+        assertThat(greetingText(null)).isEqualTo(GREETING_TEXT)
+    }
+
+    @Test
+    fun `displayText substitutes the personalized greeting for BOTH the regular and onboarding greeting bubbles`() {
+        // #131 후속: 온보딩 인사에도 이름이 나와야 한다 (이전엔 GREETING_ID만 치환됐다).
+        assertThat(GREETING_IDS).containsExactly(GREETING_ID, ONB_GREETING_ID)
+        assertThat(ChatMessage.Ai(GREETING_ID, GREETING_TEXT).displayText("beom"))
+            .isEqualTo(greetingText("beom"))
+        assertThat(ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT).displayText("beom"))
+            .isEqualTo(greetingText("beom"))
+        // 이름이 없으면 시드 카피 그대로.
+        assertThat(ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT).displayText(null))
+            .isEqualTo(ONB_GREETING_TEXT)
+        // 인사가 아닌 버블은 절대 치환하지 않는다.
+        assertThat(ChatMessage.Ai("bd_intro", BD_INTRO).displayText("beom")).isEqualTo(BD_INTRO)
+        assertThat(ChatMessage.Ai("bd_result", "AI 답변").displayText("beom")).isEqualTo("AI 답변")
+    }
+
+    @Test
+    fun `BrainDump prompt copy matches the confirmed script including the line break`() {
+        assertThat(BD_INTRO).isEqualTo("오늘 해야하는 일을 모두 쏟아내주세요! 제가 정리해드릴게요!")
+        assertThat(BD_PICK_PROMPT).isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
+    }
+
+    // ---- resultId() / turn-scoped result ids (#131 후속) ---------------------------------------
+
+    @Test
+    fun `resultId scopes a base id to the turn sequence and is deterministic`() {
+        assertThat(resultId(BD_RESULT_BASE, 0)).isEqualTo("bd_result#0")
+        assertThat(resultId(BD_RESULT_BASE, 3)).isEqualTo("bd_result#3")
+        // 같은 입력 → 같은 출력(순수·결정적: activeSegment가 매 렌더 재계산해도 id가 흔들리면 안 된다).
+        assertThat(resultId(BD_RESULT_BASE, 3)).isEqualTo(resultId(BD_RESULT_BASE, 3))
+        // 턴이 다르면 id가 다르고, 모드가 다르면 base가 다르다.
+        assertThat(resultId(BD_RESULT_BASE, 3)).isNotEqualTo(resultId(BD_RESULT_BASE, 4))
+        assertThat(resultId(AD_RESULT_BASE, 1)).isNotEqualTo(resultId(BD_RESULT_BASE, 1))
+        assertThat(resultId(SP_TURN_BASE, 1)).isEqualTo("sp_turn#1")
+        assertThat(resultId(CV_RESULT_BASE, 1)).isEqualTo("cv_result#1")
+    }
+
+    @Test
+    fun `cardId scopes the per-card key to the turn and reuses the resultId format`() {
+        assertThat(cardId("bd", 0, 3)).isEqualTo("bd0#3")
+        assertThat(cardId("sp", 2, 7)).isEqualTo(resultId("sp2", 7)) // 포맷 단일 출처
+        // 턴이 다르거나 인덱스가 다르면 키가 다르다 — 카드 편집값(cardDrafts)이 섞이지 않는 근거.
+        assertThat(cardId("bd", 0, 3)).isNotEqualTo(cardId("bd", 0, 4))
+        assertThat(cardId("bd", 0, 3)).isNotEqualTo(cardId("bd", 1, 3))
+        assertThat(cardId("bd", 0, 3)).isEqualTo(cardId("bd", 0, 3)) // 결정적
+    }
+
+    @Test
+    fun `each mode's result bubble and its Feedback marker share the same turn-scoped id`() {
+        for ((state, base) in resultStatesByMode(turnSeq = 5)) {
+            val segment = activeSegment(state)
+            val feedback = segment.filterIsInstance<ChatMessage.Feedback>().single()
+            val aiIds = segment.filterIsInstance<ChatMessage.Ai>().map { it.id }
+            // 짝이 어긋나면 👍/신고가 엉뚱한 버블에 붙는다.
+            assertThat(aiIds).contains(feedback.id)
+            assertThat(feedback.id).isEqualTo(resultId(base, 5))
+        }
+    }
+
+    @Test
+    fun `activeSegment result ids are stable across repeated calls and change with the turn`() {
+        for ((state, base) in resultStatesByMode(turnSeq = 2)) {
+            // 결정적: 같은 State로 두 번 만들어도 완전히 동일한 리스트.
+            assertThat(activeSegment(state)).isEqualTo(activeSegment(state))
+            assertThat(activeSegment(state)).contains(ChatMessage.Feedback(resultId(base, 2)))
+            // 새 턴(시퀀스 +1)이면 반드시 다른 id.
+            val next = activeSegment(state.copy(turnSeq = 3))
+            assertThat(next).contains(ChatMessage.Feedback(resultId(base, 3)))
+            assertThat(next).doesNotContain(ChatMessage.Feedback(resultId(base, 2)))
+        }
+    }
+
+    /** One "result shown" state per mode, paired with the result bubble's base id. */
+    private fun resultStatesByMode(turnSeq: Int): List<Pair<ChatContract.State, String>> = listOf(
+        ChatContract.State(
+            mode = ChatMode.BrainDump,
+            turnSeq = turnSeq,
+            userText = "정리할 것 많아요",
+            assistantText = "정리했어요",
+            resultCards = listOf(card("bd0")),
+        ) to BD_RESULT_BASE,
+        ChatContract.State(
+            mode = ChatMode.QuickAdd,
+            turnSeq = turnSeq,
+            userText = "치과 예약하기",
+            assistantText = "정리했어요",
+            resultCards = listOf(card("ad0")),
+        ) to AD_RESULT_BASE,
+        ChatContract.State(
+            mode = ChatMode.Split,
+            turnSeq = turnSeq,
+            fromContext = true,
+            splitTarget = "이사 준비",
+            splitTargetId = "id-1",
+            assistantText = "이렇게 쪼갰어요",
+            resultVisible = true,
+            resultCards = listOf(card("sp0")),
+        ) to SP_TURN_BASE,
+        ChatContract.State(
+            mode = ChatMode.WhatNow,
+            turnSeq = turnSeq,
+            userText = "뭐부터 하죠",
+            assistantText = "이걸 추천해요",
+            whatNowRec = WhatNowRecommendation(taskTitle = "설거지", reason = "가장 급해요", firstStep = null),
+        ) to CV_RESULT_BASE,
+    )
+
     // ---- activeSegment(): None ----------------------------------------------------------------
 
     @Test
@@ -65,6 +184,29 @@ class ChatMessageTest {
             ChatMessage.ModeSwitch("할 일 쏟아내기"),
             ChatMessage.Ai("bd_intro", BD_INTRO),
         ).inOrder()
+    }
+
+    @Test
+    fun `activeSegment omits the mode intro once it is already frozen into history (introShown)`() {
+        // #131 후속: 같은 세션에서 새 턴을 이어 붙이면 직전 세그먼트가 freeze로 히스토리에 실리므로
+        // 인트로가 이미 위에 있다 — 다시 붙이면 인트로가 두 번 보인다.
+        assertThat(
+            activeSegment(
+                ChatContract.State(mode = ChatMode.BrainDump, introShown = true, userText = "다시 적을게요"),
+            ),
+        ).containsExactly(ChatMessage.User("다시 적을게요"))
+
+        assertThat(
+            activeSegment(
+                ChatContract.State(mode = ChatMode.QuickAdd, introShown = true, userText = "치과 예약"),
+            ),
+        ).containsExactly(ChatMessage.User("치과 예약"))
+
+        assertThat(
+            activeSegment(
+                ChatContract.State(mode = ChatMode.WhatNow, introShown = true, userText = "막막해요"),
+            ),
+        ).containsExactly(ChatMessage.User("막막해요"))
     }
 
     @Test
@@ -96,67 +238,122 @@ class ChatMessageTest {
     }
 
     @Test
-    fun `activeSegment BrainDump result attaches Feedback directly after the confirmation card`() {
+    fun `activeSegment BrainDump result uses the fixed pick-prompt copy and attaches Feedback after the card`() {
         val segment = activeSegment(
             ChatContract.State(
                 mode = ChatMode.BrainDump,
                 userText = "정리할 것 많아요",
-                assistantText = "3가지로 정리했어요",
+                assistantText = "서버가 보낸 자유 문구", // reveal 트리거로만 쓰이고 버블 카피는 스크립트 고정 (#131)
                 resultCards = listOf(card("bd0"), card("bd1")),
             ),
         )
+        // 결과 버블 id는 턴 스코프 (#131 후속) — 기본 State는 turnSeq = 0.
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
-            ChatMessage.Ai("bd_result", "3가지로 정리했어요"),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_PICK_PROMPT),
             ChatMessage.Confirmation,
-            ChatMessage.Feedback("bd_result"),
+            ChatMessage.Feedback(resultId(BD_RESULT_BASE, 0)),
         ).inOrder()
     }
 
     @Test
-    fun `activeSegment BrainDump with a result bubble but no cards shows no Confirmation or Feedback`() {
+    fun `activeSegment BrainDump with zero cards shows the server clarify text instead of the pick prompt`() {
+        // AI가 실행할 일을 못 뽑은 턴 — 픽 카피("…골라볼까요?")면 카드 없는 모순 화면이 되므로
+        // 서버의 재입력 안내를 그대로 노출한다(실기기 발견 #131 후속).
         val segment = activeSegment(
             ChatContract.State(
                 mode = ChatMode.BrainDump,
                 userText = "짧게",
-                assistantText = "정리할 게 없네요",
+                assistantText = "입력 내용이 잘 파악되지 않아요. 조금만 더 구체적으로 적어주세요.",
                 resultCards = emptyList(),
             ),
         )
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("짧게"),
-            ChatMessage.Ai("bd_result", "정리할 게 없네요"),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), "입력 내용이 잘 파악되지 않아요. 조금만 더 구체적으로 적어주세요."),
         ).inOrder()
         assertThat(segment.filterIsInstance<ChatMessage.Feedback>()).isEmpty()
     }
 
     @Test
-    fun `activeSegment BrainDump committed appends saved copy, more-prompt, mode chips and keeps a single Feedback`() {
+    fun `startLabel carries the pick count and falls back to the plain save label at zero`() {
+        // 디자인 정본: 버튼·echo 모두 선택 개수를 담는다("3가지 저장하기"). 0개(비활성)만 폴백.
+        assertThat(startLabel(3)).isEqualTo("3가지 저장하기")
+        assertThat(startLabel(1)).isEqualTo("1가지 저장하기")
+        assertThat(startLabel(0)).isEqualTo(SAVE_LABEL)
+    }
+
+    @Test
+    fun `activeSegment BrainDump committed appends start-echo, saved copy, split switch, split question and the pick card`() {
         val segment = activeSegment(
             ChatContract.State(
                 mode = ChatMode.BrainDump,
                 userText = "정리할 것 많아요",
-                assistantText = "3가지로 정리했어요",
+                assistantText = "정리했어요",
                 resultCards = listOf(card("bd0")),
                 committed = true,
                 savedCount = 3,
+                savedTasks = listOf(savedTodo("t1"), savedTodo("t2"), savedTodo("t3")),
             ),
         )
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
-            ChatMessage.Ai("bd_result", "3가지로 정리했어요"),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_PICK_PROMPT),
             ChatMessage.Confirmation,
-            ChatMessage.Feedback("bd_result"),
-            ChatMessage.User(SAVE_LABEL),
-            ChatMessage.Ai("bd_saved", "3개 항목을 할 일 목록으로 저장했어요."),
-            ChatMessage.Ai("bd_more", MORE_PROMPT),
-            ChatMessage.ModeChips,
+            ChatMessage.Feedback(resultId(BD_RESULT_BASE, 0)),
+            ChatMessage.User(startLabel(3)),
+            ChatMessage.Ai("bd_saved", "오늘 할 3가지 일을 저장했어요."),
+            ChatMessage.ModeSwitch("쪼개기"),
+            ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT),
+            ChatMessage.SplitPick,
         ).inOrder()
-        // #117: Feedback attaches ONLY to the result card — not to the intro / saved / more turns.
+        // #131: "더 필요한 일" 프롬프트·모드 칩은 이 분기에서 제거됐다.
+        assertThat(segment).doesNotContain(ChatMessage.Ai("bd_more", MORE_PROMPT))
+        assertThat(segment).doesNotContain(ChatMessage.ModeChips)
+        // #117: Feedback attaches ONLY to the result card — not to the intro / saved turns.
         assertThat(segment.filterIsInstance<ChatMessage.Feedback>()).hasSize(1)
+    }
+
+    @Test
+    fun `activeSegment BrainDump onboarding resume renders only the split-pick card`() {
+        // TasksSaved 재구성 (#131): committed인데 이 세그먼트에 dump가 없다(userText·assistantText null)
+        // → committed 턴들은 history(onboardingResumeHistory)에 있고 라이브 세그먼트는 카드만.
+        val segment = activeSegment(
+            ChatContract.State(
+                history = onboardingResumeHistory(listOf(savedTodo("t1"), savedTodo("t2"))),
+                mode = ChatMode.BrainDump,
+                onboarding = true,
+                committed = true,
+                savedCount = 2,
+                savedTasks = listOf(savedTodo("t1"), savedTodo("t2")),
+            ),
+        )
+        assertThat(segment).containsExactly(ChatMessage.SplitPick)
+    }
+
+    // ---- onboarding histories (#131) ----------------------------------------------------------
+
+    @Test
+    fun `onboardingGreetingHistory seeds a single greeting bubble with no mode chips`() {
+        assertThat(onboardingGreetingHistory()).containsExactly(
+            ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT),
+        )
+        assertThat(onboardingGreetingHistory()).doesNotContain(ChatMessage.ModeChips)
+    }
+
+    @Test
+    fun `onboardingResumeHistory seeds greeting, saved copy, split switch and split question without a user echo`() {
+        val saved = listOf(savedTodo("t1"), savedTodo("t2"), savedTodo("t3"))
+        assertThat(onboardingResumeHistory(saved)).containsExactly(
+            ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT),
+            ChatMessage.Ai("bd_saved", "오늘 할 3가지 일을 저장했어요."),
+            ChatMessage.ModeSwitch("쪼개기"),
+            ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT),
+        ).inOrder()
+        assertThat(onboardingResumeHistory(saved).filterIsInstance<ChatMessage.User>()).isEmpty()
     }
 
     // ---- activeSegment(): QuickAdd ------------------------------------------------------------
@@ -174,9 +371,9 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("ad_intro", AD_INTRO),
             ChatMessage.User("치과 예약하기"),
-            ChatMessage.Ai("ad_result", "정리했어요"),
+            ChatMessage.Ai(resultId(AD_RESULT_BASE, 0), "정리했어요"),
             ChatMessage.Confirmation,
-            ChatMessage.Feedback("ad_result"),
+            ChatMessage.Feedback(resultId(AD_RESULT_BASE, 0)),
         ).inOrder()
     }
 
@@ -195,9 +392,9 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("cv_intro", CV_INTRO),
             ChatMessage.User("뭐부터 하죠"),
-            ChatMessage.Ai("cv_result", "이걸 추천해요"),
+            ChatMessage.Ai(resultId(CV_RESULT_BASE, 0), "이걸 추천해요"),
             ChatMessage.WhatNowPick,
-            ChatMessage.Feedback("cv_result"),
+            ChatMessage.Feedback(resultId(CV_RESULT_BASE, 0)),
         ).inOrder()
     }
 
@@ -230,7 +427,7 @@ class ChatMessageTest {
             ),
         )
         assertThat(segment).containsExactly(
-            ChatMessage.Ai("sp_turn", "언제까지 끝내야 하나요?"),
+            ChatMessage.Ai(resultId(SP_TURN_BASE, 0), "언제까지 끝내야 하나요?"),
             ChatMessage.SplitOptions,
         ).inOrder()
     }
@@ -250,9 +447,9 @@ class ChatMessageTest {
             ),
         )
         assertThat(segment).containsExactly(
-            ChatMessage.Ai("sp_turn", "이렇게 쪼갰어요"),
+            ChatMessage.Ai(resultId(SP_TURN_BASE, 0), "이렇게 쪼갰어요"),
             ChatMessage.Confirmation,
-            ChatMessage.Feedback("sp_turn"),
+            ChatMessage.Feedback(resultId(SP_TURN_BASE, 0)),
         ).inOrder()
     }
 
@@ -270,6 +467,55 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(ChatMessage.Typing)
     }
 
+    @Test
+    fun `activeSegment Split committed keeps the more-prompt plus mode chips outside onboarding`() {
+        val segment = activeSegment(
+            splitCommittedState(onboarding = false),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai(resultId(SP_TURN_BASE, 0), "이렇게 쪼갰어요"),
+            ChatMessage.Confirmation,
+            ChatMessage.Feedback(resultId(SP_TURN_BASE, 0)),
+            ChatMessage.User(SAVE_LABEL),
+            ChatMessage.Ai("sp_saved", "'이사 준비' 할 일에 2가지의 하위 항목을 추가했어요."),
+            ChatMessage.Ai("sp_more", MORE_PROMPT),
+            ChatMessage.ModeChips,
+        ).inOrder()
+        assertThat(segment).doesNotContain(ChatMessage.HomeCta)
+    }
+
+    @Test
+    fun `activeSegment Split committed during onboarding ends with onb_done plus the home CTA and no chips`() {
+        val segment = activeSegment(
+            splitCommittedState(onboarding = true),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai(resultId(SP_TURN_BASE, 0), "이렇게 쪼갰어요"),
+            ChatMessage.Confirmation,
+            ChatMessage.Feedback(resultId(SP_TURN_BASE, 0)),
+            ChatMessage.User(SAVE_LABEL),
+            ChatMessage.Ai("sp_saved", "'이사 준비' 할 일에 2가지의 하위 항목을 추가했어요."),
+            ChatMessage.Ai("onb_done", ONB_DONE_TEXT),
+            ChatMessage.HomeCta,
+        ).inOrder()
+        assertThat(segment).doesNotContain(ChatMessage.Ai("sp_more", MORE_PROMPT))
+        assertThat(segment).doesNotContain(ChatMessage.ModeChips)
+    }
+
+    /** A committed Split state (steps shown + saved) — [onboarding] toggles the #131 ending. */
+    private fun splitCommittedState(onboarding: Boolean) = ChatContract.State(
+        mode = ChatMode.Split,
+        fromContext = true,
+        onboarding = onboarding,
+        splitTarget = "이사 준비",
+        splitTargetId = "id-1",
+        assistantText = "이렇게 쪼갰어요",
+        resultVisible = true,
+        resultCards = listOf(card("sp0"), card("sp1")),
+        committed = true,
+        savedCount = 2,
+    )
+
     // ---- freeze() -----------------------------------------------------------------------------
 
     @Test
@@ -278,10 +524,11 @@ class ChatMessageTest {
             history = greetingHistory(),
             mode = ChatMode.BrainDump,
             userText = "정리할 것 많아요",
-            assistantText = "3가지로 정리했어요",
+            assistantText = "정리했어요",
             resultCards = listOf(card("bd0")),
             committed = true,
             savedCount = 3,
+            savedTasks = listOf(savedTodo("t1")),
         )
         val frozen = state.freeze()
 
@@ -290,18 +537,40 @@ class ChatMessageTest {
             ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
             ChatMessage.ModeChips,
         ).inOrder()
-        // Live markers are dropped.
+        // Live markers are dropped — including the #131 split-pick card.
         assertThat(frozen).doesNotContain(ChatMessage.Typing)
         assertThat(frozen).doesNotContain(ChatMessage.Confirmation)
+        assertThat(frozen).doesNotContain(ChatMessage.SplitPick)
         assertThat(frozen.filterIsInstance<ChatMessage.Feedback>()).isEmpty()
         // The frozen result kept only Ai / User / ModeSwitch / ModeChips turns.
         assertThat(frozen.all {
             it is ChatMessage.Ai || it is ChatMessage.User ||
                 it is ChatMessage.ModeSwitch || it is ChatMessage.ModeChips
         }).isTrue()
-        // And it still carries the substantive turns.
-        assertThat(frozen).contains(ChatMessage.Ai("bd_result", "3가지로 정리했어요"))
-        assertThat(frozen).contains(ChatMessage.User(SAVE_LABEL))
+        // And it still carries the substantive turns (#131 카피).
+        assertThat(frozen).contains(ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_PICK_PROMPT))
+        assertThat(frozen).contains(ChatMessage.User(startLabel(3)))
+        assertThat(frozen).contains(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
+    }
+
+    @Test
+    fun `freeze drops the onboarding home CTA marker`() {
+        val state = ChatContract.State(
+            history = onboardingGreetingHistory(),
+            mode = ChatMode.Split,
+            fromContext = true,
+            onboarding = true,
+            splitTarget = "이사 준비",
+            splitTargetId = "id-1",
+            assistantText = "이렇게 쪼갰어요",
+            resultVisible = true,
+            resultCards = listOf(card("sp0")),
+            committed = true,
+            savedCount = 1,
+        )
+        val frozen = state.freeze()
+        assertThat(frozen).doesNotContain(ChatMessage.HomeCta)
+        assertThat(frozen).contains(ChatMessage.Ai("onb_done", ONB_DONE_TEXT))
     }
 
     @Test
@@ -325,6 +594,9 @@ class ChatMessageTest {
             ChatMessage.Feedback("b"),
             ChatMessage.ModeChips,
             ChatMessage.SplitOptions,
+            // #131 markers are non-text — ignored like the other markers.
+            ChatMessage.SplitPick,
+            ChatMessage.HomeCta,
         )
         val text = serializeTranscript(messages, targetId = "b")
         assertThat(text).isEqualTo(
@@ -346,12 +618,15 @@ class ChatMessageTest {
     @Test
     fun `ChatMessage subtypes survive a kotlinx JSON round-trip (closed polymorphism)`() {
         val samples: List<ChatMessage> = listOf(
-            ChatMessage.Ai("bd_result", "정리 완료"),
+            // 히스토리에 실리는 결과 버블은 턴 스코프 id("bd_result#2") — 직렬화도 평범한 문자열이다.
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 2), "정리 완료"),
             ChatMessage.User("사용자 입력"),
             ChatMessage.ModeSwitch("쪼개기"),
-            ChatMessage.Feedback("cv_result"),
+            ChatMessage.Feedback(resultId(CV_RESULT_BASE, 1)),
             ChatMessage.Typing,
             ChatMessage.ModeChips,
+            ChatMessage.SplitPick,
+            ChatMessage.HomeCta,
         )
         for (original in samples) {
             val encoded = Json.encodeToString(ChatMessage.serializer(), original)
