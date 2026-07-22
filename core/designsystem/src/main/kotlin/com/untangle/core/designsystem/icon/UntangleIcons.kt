@@ -141,6 +141,20 @@ object UntangleIcons {
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down)
 
     /**
+     * [ThumbsUp]의 weight 변형 (#134) — path는 동일하고 strokeWidth만 2 → 2.6으로 굵다. 피드백 행이
+     * 좋아요 **활성** 상태를 검정 bold로 표시할 때 쓴다.
+     */
+    val ThumbsUpBold: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_up_bold)
+
+    /**
+     * [ThumbsDown]의 weight 변형 (#134) — path는 동일하고 strokeWidth만 2 → 2.6으로 굵다. 신고가
+     * **접수 완료**된 메시지의 완료 표시를 검정 bold로 그릴 때 쓴다.
+     */
+    val ThumbsDownBold: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down_bold)
+
+    /**
      * 홈 카드 하위작업 개수 `n/m` 선행 체인 글리프 (#133).
      *
      * 출처는 Figma `[Icon]` 시트가 아니라 **claude.ai/design 목업

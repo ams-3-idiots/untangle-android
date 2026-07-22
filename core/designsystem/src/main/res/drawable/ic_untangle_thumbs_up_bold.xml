@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Untangle Icon/ThumbsUp (Bold) — 기존 글리프의 weight 변형(활성·완료 상태용). path는 디자이너 원본
+     (ic_untangle_thumbs_up)과 **동일**하고 strokeWidth만 2 → 2.6으로 상향한 굵은 변형이다. 피드백 행이
+     활성 상태를 검정 bold로 표현할 때 이 리소스를 쓴다(#134). 원본 path가 바뀌면 이 파일도 함께 고칠 것. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M7,22V11M2,13V20C2,21.1046 2.89543,22 4,22H17.4262C18.907,22 20.1662,20.9197 20.3914,19.4562L21.4683,12.4562C21.7479,10.6389 20.3418,9 18.5032,9H15C14.4477,9 14,8.55228 14,8V4.46584C14,3.10399 12.896,2 11.5342,2C11.2093,2 10.915,2.1913 10.7831,2.48812L7.26394,10.4061C7.10344,10.7673 6.74532,11 6.35013,11H4C2.89543,11 2,11.8954 2,13Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
