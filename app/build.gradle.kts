@@ -14,10 +14,15 @@ plugins {
 }
 
 android {
-    namespace = "com.untangle.app"
+    // Team-wide app identity, shared verbatim with iOS (2026-07-22, #143): `com.untangle.app`
+    // could not be registered as an Apple App ID (globally unique, taken by another team), so
+    // both platforms moved to `untangle.ai.kr`. Not reverse-DNS — the literal string is the
+    // contract. Source packages stay `com.untangle.*` (namespace-only switch), so the manifest
+    // spells its component classes out in full instead of using namespace-relative `.Name`.
+    namespace = "untangle.ai.kr"
 
     defaultConfig {
-        applicationId = "com.untangle.app"
+        applicationId = "untangle.ai.kr"
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
