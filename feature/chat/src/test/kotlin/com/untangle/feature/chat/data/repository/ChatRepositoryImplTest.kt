@@ -17,14 +17,12 @@ import com.untangle.feature.chat.data.remote.dto.SuggestRequest
 import com.untangle.feature.chat.data.remote.dto.SuggestResponse
 import com.untangle.feature.chat.data.remote.dto.TaskDraftDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
-import com.untangle.feature.chat.domain.model.OnboardingProgress
 import com.untangle.feature.chat.httpError
 import com.untangle.core.common.model.Importance
 import com.untangle.feature.chat.taskEntity
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
@@ -252,64 +250,18 @@ class ChatRepositoryImplTest {
         assertThat(snapshot.total).isEqualTo(0)
     }
 
-    // ---- onboardingProgress() (#131) -----------------------------------------------------------
+    // ---- onboarding 진입 기록 (#131 · 재개 기계 은퇴 #152) ---------------------------------------
 
     @Test
-    fun `onboardingProgress is NotStarted when no ids are stored`() = runTest {
-        every { userPreferences.onboardingSavedTaskIds } returns flowOf(emptyList())
-
-        assertThat(repo.onboardingProgress()).isEqualTo(OnboardingProgress.NotStarted)
-        coVerify(exactly = 0) { dao.getTask(any()) }
-        coVerify(exactly = 0) { userPreferences.clearOnboardingSavedTaskIds() }
-    }
-
-    @Test
-    fun `onboardingProgress rehydrates the stored ids in order and drops dead rows`() = runTest {
-        every { userPreferences.onboardingSavedTaskIds } returns flowOf(listOf("a", "b", "c"))
-        coEvery { dao.getTask("a") } returns taskEntity("a", title = "빨래", estimatedMinutes = 10)
-        coEvery { dao.getTask("b") } returns null // soft-deleted/유실 — 떨군다
-        coEvery { dao.getTask("c") } returns taskEntity("c", title = "설거지", estimatedMinutes = null)
-
-        val progress = repo.onboardingProgress()
-
-        assertThat(progress).isInstanceOf(OnboardingProgress.TasksSaved::class.java)
-        val saved = (progress as OnboardingProgress.TasksSaved).saved
-        assertThat(saved.map { it.id }).containsExactly("a", "c").inOrder() // 저장 순서 보존
-        assertThat(saved.map { it.title }).containsExactly("빨래", "설거지").inOrder()
-        assertThat(saved.map { it.estimatedMinutes }).containsExactly(10, null).inOrder()
-        coVerify(exactly = 0) { userPreferences.clearOnboardingSavedTaskIds() }
-    }
-
-    @Test
-    fun `onboardingProgress clears the stale ids and restarts when every row is gone`() = runTest {
-        every { userPreferences.onboardingSavedTaskIds } returns flowOf(listOf("a", "b"))
-        coEvery { dao.getTask(any()) } returns null
-        coEvery { userPreferences.clearOnboardingSavedTaskIds() } just Runs
-
-        assertThat(repo.onboardingProgress()).isEqualTo(OnboardingProgress.NotStarted)
-        coVerify(exactly = 1) { userPreferences.clearOnboardingSavedTaskIds() }
-    }
-
-    // ---- onboarding prefs writes (#131) --------------------------------------------------------
-
-    @Test
-    fun `markOnboardingTasksSaved delegates the ordered ids to the prefs datasource`() = runTest {
-        coEvery { userPreferences.setOnboardingSavedTaskIds(any()) } just Runs
-
-        repo.markOnboardingTasksSaved(listOf("x", "y", "z"))
-
-        coVerify(exactly = 1) { userPreferences.setOnboardingSavedTaskIds(listOf("x", "y", "z")) }
-    }
-
-    @Test
-    fun `setOnboardingChatDone records done and clears the intermediate ids`() = runTest {
+    fun `setOnboardingChatDone only records the flag and touches nothing else`() = runTest {
         coEvery { userPreferences.setOnboardingChatDone() } just Runs
-        coEvery { userPreferences.clearOnboardingSavedTaskIds() } just Runs
 
         repo.setOnboardingChatDone()
 
+        // 중간 stage(저장 ids) 마커가 사라졌으므로 이 write는 플래그 한 번으로 끝난다 — 부수 클리어
+        // 호출이 다시 생기면 여기서 잡힌다(#152).
         coVerify(exactly = 1) { userPreferences.setOnboardingChatDone() }
-        coVerify(exactly = 1) { userPreferences.clearOnboardingSavedTaskIds() }
+        coVerify(exactly = 0) { dao.getTask(any()) }
     }
 
     // ---- callAi(): success (via startDecompose — direct call, no session) ----------------------
