@@ -40,6 +40,15 @@ internal interface ChatContract {
      *   인트로가 두 번 보인다. true면 [activeSegment]가 인트로 add를 건너뛴다. 새 세션을 여는
      *   fresh-State 분기(모드 선택·저장 후 새 대화·리셋·온보딩 재구성·다시 작성하기)는 기본값
      *   false를 유지한다 — 그쪽은 인트로 재노출이 맞다.
+     * @param turnSeq **AI 턴 시퀀스** (#131 후속) — 결과 버블/피드백 마커의 턴 스코프 키. [resultId]가
+     *   `"bd_result#<turnSeq>"`처럼 붙여 쓰므로 [thumbsUpIds]·[reportTargetId]가 턴을 구분한다(예전엔
+     *   모드별 고정 문자열이라 새 턴이 직전 턴의 👍를 물려받았다). 규칙: **새 AI 턴을 시작하는 reduce
+     *   분기에서만 +1**([Event.TurnSubmitted] 3분기·[Event.SplitContinued]·[Event.ContextEntered]·
+     *   [Event.SplitTargetCreated]·[Event.Regenerated]) — 턴 진행 중(reveal·체크·저장)에는 불변이라
+     *   👍 상태가 유지된다. 모드 전환·스킵 같은 fresh-State 분기는 **승계만**(리셋하면 그 모드로
+     *   되돌아왔을 때 id가 재사용된다). 대화를 처음부터 세우는 [Event.FlowReset]·
+     *   [Event.OnboardingStarted]만 0으로 리셋한다 — 두 분기는 [thumbsUpIds]도 비우므로 재사용될
+     *   id에 딸린 유령 상태가 없다.
      * @param mode active AI mode (or [ChatMode.None] = idle: only the greeting history is shown).
      * @param splitTarget confirmed Split (§5) target task title; null = prompt the user to write the
      *   task to split (write-first, #117 — no existing-todo picker).
@@ -85,7 +94,8 @@ internal interface ChatContract {
      * @param sessionId chat **report** session id [#91], generated once per sheet open
      *   ([Event.SessionStarted] from `onEnter`) and preserved across mode switches / flow resets (like
      *   [thumbsUpIds]); sent with a report so the server can correlate it. Not the AI session id.
-     * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only).
+     * @param thumbsUpIds AI message ids the user thumbed up [#91] (👍 toggle, visual only) — 결과
+     *   버블은 턴 스코프 id라 턴마다 별개 항목이 된다([turnSeq], #131 후속).
      * @param reportTargetId the AI message id whose report modal is open (👎 tapped) [#91]; non-null
      *   renders [com.untangle.core.ui.component.UntangleReportSheet] in `ChatScreen`, null = closed.
      * @param userName 온보딩에서 저장된 사용자 이름 (#129 인사말 개인화); null/blank = 미설정 →
@@ -95,6 +105,7 @@ internal interface ChatContract {
         val history: List<ChatMessage> = emptyList(),
         val chipEntered: Boolean = false,
         val introShown: Boolean = false,
+        val turnSeq: Int = 0,
         val onboarding: Boolean = false,
         val mode: ChatMode = ChatMode.None,
         val splitTarget: String? = null,

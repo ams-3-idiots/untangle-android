@@ -36,6 +36,14 @@ private const val KEY_HISTORY = "chat_history"
 private const val KEY_ONBOARDING = "chat.onboarding"
 
 /**
+ * SavedStateHandle key for the AI turn sequence (#131 후속). Persisted next to [KEY_HISTORY] so a
+ * process-death recreation keeps issuing **fresh** result ids: the restored scrollback still holds
+ * the pre-death `"bd_result#n"` bubbles, and restarting the counter at 0 would let a new turn reuse
+ * one of those ids (a report would then flag two lines as the target).
+ */
+private const val KEY_TURN_SEQ = "chat.turn_seq"
+
+/**
  * Restore the frozen transcript scrollback from [SavedStateHandle] on VM (re)creation (#9). On a
  * fresh open this is empty → seed the greeting so the screen never renders blank; on process-death
  * recreation it decodes the persisted [ChatMessage] history (best-effort — a decode failure falls
@@ -85,7 +93,10 @@ internal class ChatViewModel @Inject constructor(
     private val analyticsHelper: AnalyticsHelper,
     private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
-    ChatContract.State(history = restoreInitialHistory(savedStateHandle)),
+    ChatContract.State(
+        history = restoreInitialHistory(savedStateHandle),
+        turnSeq = savedStateHandle.get<Int>(KEY_TURN_SEQ) ?: 0,
+    ),
 ) {
 
     init {
@@ -94,6 +105,13 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             uiState.map { it.history }.distinctUntilChanged().collect { history ->
                 savedStateHandle[KEY_HISTORY] = Json.encodeToString(history)
+            }
+        }
+
+        // 턴 시퀀스도 함께 저장 (#131 후속) — 복원된 스크롤백의 결과 id와 겹치지 않게 이어서 발급한다.
+        viewModelScope.launch {
+            uiState.map { it.turnSeq }.distinctUntilChanged().collect { turnSeq ->
+                savedStateHandle[KEY_TURN_SEQ] = turnSeq
             }
         }
 
@@ -172,14 +190,17 @@ internal class ChatViewModel @Inject constructor(
         when (event) {
             // A mode chip freezes the current segment into history and starts a fresh segment for the
             // picked mode with the chip-entry echo shown (chipEntered = true). Session data
-            // (sessionId), the thumbs-up set, the userName snapshot (#129) AND the onboarding flag
-            // (#131) persist across the switch — every fresh-State construction below carries them
-            // so a segment restart can never silently drop the loaded name / the onboarding run.
+            // (sessionId), the thumbs-up set, the turn sequence (#131 후속), the userName snapshot
+            // (#129) AND the onboarding flag (#131) persist across the switch — every fresh-State
+            // construction below carries them so a segment restart can never silently drop the loaded
+            // name / the onboarding run / the turn counter (a reset counter would re-issue result ids).
+            // 모드 전환 자체는 AI 턴이 아니므로 +1 하지 않는다 — 이어지는 send가 올린다.
             is ChatContract.Event.ModeSelected ->
                 ChatContract.State(
                     history = state.freeze(),
                     mode = event.mode,
                     chipEntered = true,
+                    turnSeq = state.turnSeq,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
                     userName = state.userName,
@@ -202,6 +223,8 @@ internal class ChatViewModel @Inject constructor(
                     fromContext = true,
                     chipEntered = false,
                     thinking = true,
+                    // decompose 호출이 곧바로 뜬다 = 새 AI 턴 (#131 후속).
+                    turnSeq = state.turnSeq + 1,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
                     userName = state.userName,
@@ -220,6 +243,8 @@ internal class ChatViewModel @Inject constructor(
                     fromContext = false,
                     chipEntered = false,
                     thinking = true,
+                    // decompose 호출이 곧바로 뜬다 = 새 AI 턴 (#131 후속).
+                    turnSeq = state.turnSeq + 1,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
                     userName = state.userName,
@@ -235,6 +260,7 @@ internal class ChatViewModel @Inject constructor(
                         mode = ChatMode.BrainDump,
                         chipEntered = false,
                         userText = event.text,
+                        turnSeq = state.turnSeq + 1,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
                         userName = state.userName,
@@ -257,14 +283,15 @@ internal class ChatViewModel @Inject constructor(
                         chipEntered = false,
                         introShown = true,
                         userText = event.text,
+                        turnSeq = state.turnSeq + 1,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
                         userName = state.userName,
                         onboarding = state.onboarding,
                     )
 
-                // 모드 진입 후 첫 입력: 현재 세그먼트의 턴을 채우기만 한다.
-                else -> state.copy(userText = event.text)
+                // 모드 진입 후 첫 입력: 현재 세그먼트의 턴을 채우기만 한다(새 AI 턴이므로 시퀀스는 +1).
+                else -> state.copy(userText = event.text, turnSeq = state.turnSeq + 1)
             }
 
             // A Split decompose was continued: freeze the answered question turn, echo the user's
@@ -277,6 +304,8 @@ internal class ChatViewModel @Inject constructor(
                     splitOptions = emptyList(),
                     resultVisible = false,
                     thinking = true,
+                    // 새 decompose 턴 (#131 후속) — 직전 sp_turn의 👍/신고 대상과 분리된다.
+                    turnSeq = state.turnSeq + 1,
                 )
 
             // BD 픽 토글 (#131): 기본 미체크·최대 BD_PICK_LIMIT개. 4번째 체크 시도는 상태를 바꾸지
@@ -291,7 +320,9 @@ internal class ChatViewModel @Inject constructor(
             }
 
             // 온보딩 stage 재구성 (#131) — 진입/리셋/프로세스 데스 공용 단일 경로. userName·sessionId
-            // 스냅샷만 유지하고 나머지는 stage가 정의하는 초기 상태로 재구성한다.
+            // 스냅샷만 유지하고 나머지는 stage가 정의하는 초기 상태로 재구성한다. turnSeq는 0으로
+            // 리셋(#131 후속): 대화를 처음부터 다시 세우고 thumbsUpIds도 함께 비우므로 재사용될 id에
+            // 딸린 유령 👍가 없다.
             is ChatContract.Event.OnboardingStarted -> when (val progress = event.progress) {
                 OnboardingProgress.NotStarted ->
                     ChatContract.State(
@@ -333,6 +364,8 @@ internal class ChatViewModel @Inject constructor(
                             ChatMessage.ModeChips,
                         ),
                     mode = ChatMode.None,
+                    // AI 턴이 아니므로 +1 없이 승계만 (#131 후속) — 리셋하면 다음 모드가 id를 재사용한다.
+                    turnSeq = state.turnSeq,
                     sessionId = state.sessionId,
                     thumbsUpIds = state.thumbsUpIds,
                     userName = state.userName,
@@ -360,6 +393,8 @@ internal class ChatViewModel @Inject constructor(
             // 처음으로 — full reset back to the idle greeting (history = greeting only, thumbs-up
             // cleared). The userName snapshot survives (#129) — onEnter dispatches this every open,
             // and dropping it would momentarily de-personalize the greeting until the flow re-emits.
+            // turnSeq도 0으로 리셋(#131 후속): 대화를 처음부터 세우고 thumbsUpIds를 함께 비우므로
+            // 재사용될 결과 id에 딸린 유령 👍가 없다.
             ChatContract.Event.FlowReset ->
                 ChatContract.State(
                     history = greetingHistory(),
@@ -369,13 +404,16 @@ internal class ChatViewModel @Inject constructor(
 
             // 다시 작성/정리/쪼개기 — freeze the current result into history and re-run the mode below it.
             // BD/AD/CV reset to awaiting input (the re-send re-runs the AI); Split re-runs the decompose
-            // immediately (thinking = true; onRegenerate fires the continue call).
+            // immediately (thinking = true; onRegenerate fires the continue call). 두 분기 모두 새 AI
+            // 턴이라 turnSeq +1 (#131 후속) — BD/AD/CV는 뒤따르는 TurnSubmitted가 한 번 더 올리지만
+            // 시퀀스는 단조 증가 카운터일 뿐이라 값이 건너뛰어도 무방하다.
             ChatContract.Event.Regenerated -> when (state.mode) {
                 ChatMode.BrainDump, ChatMode.QuickAdd, ChatMode.WhatNow ->
                     ChatContract.State(
                         history = state.freeze(),
                         mode = state.mode,
                         chipEntered = false,
+                        turnSeq = state.turnSeq + 1,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
                         userName = state.userName,
@@ -391,6 +429,7 @@ internal class ChatViewModel @Inject constructor(
                         fromContext = state.fromContext,
                         aiSessionId = state.aiSessionId,
                         thinking = true,
+                        turnSeq = state.turnSeq + 1,
                         sessionId = state.sessionId,
                         thumbsUpIds = state.thumbsUpIds,
                         userName = state.userName,

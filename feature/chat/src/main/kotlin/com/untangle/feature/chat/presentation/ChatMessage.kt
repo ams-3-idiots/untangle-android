@@ -36,9 +36,14 @@ internal sealed interface ChatMessage {
 
     /**
      * AI co-planner bubble (left-aligned, white speech bubble with a sharp top-start corner, #100).
-     * Carries a **deterministic** [id] (mode + step, e.g. `"bd_result"`) so the result card's [Feedback]
+     * Carries a **deterministic** [id] (mode + step, e.g. `"bd_intro"`) so the result card's [Feedback]
      * marker keys off a stable value even though the transcript is a derived list ([activeSegment])
      * recomputed on every render — the thumbs-up set + report target key off this [id].
+     *
+     * **결과 버블**의 id는 거기에 더해 **턴 스코프**다 — `"bd_result#3"`처럼 [resultId]가
+     * [ChatContract.State.turnSeq]를 붙인다(#131 후속): 고정 문자열이면 같은 세션의 다음 턴이 직전
+     * 턴의 👍/신고 대상을 그대로 물려받는다. 고정 프롬프트 버블(인트로·저장 확인 등)은 피드백이
+     * 붙지 않으므로 base 문자열 그대로다.
      */
     @Serializable
     data class Ai(val id: String, val text: String) : ChatMessage
@@ -77,7 +82,8 @@ internal sealed interface ChatMessage {
 
     /**
      * 👍/👎 feedback marker (#4) — appended once **directly under a mode's result card** (keyed to
-     * that result's AI [id], e.g. `"bd_result"`), so feedback shows on the substantive AI answer only,
+     * that result's **턴 스코프** AI [id], e.g. `"bd_result#3"` — [resultId], #131 후속), so a new turn
+     * never inherits the previous turn's thumbs-up; feedback shows on the substantive AI answer only,
      * not on intros / prompts / saved / "더 필요한 일" turns (#117). Never frozen into history (only the
      * live segment shows it).
      */
@@ -255,6 +261,32 @@ internal val GREETING_IDS: Set<String> = setOf(GREETING_ID, ONB_GREETING_ID)
 internal fun ChatMessage.Ai.displayText(userName: String?): String =
     if (id in GREETING_IDS) greetingText(userName) else text
 
+/*
+ * 결과 버블 id — 모드별 base + **턴 시퀀스**(#131 후속). 피드백(👍/👎)과 신고 대상이 이 id를 키로
+ * 쓰므로([ChatContract.State.thumbsUpIds]·[ChatContract.State.reportTargetId]) 턴마다 달라야 한다:
+ * 예전엔 모드별 고정 문자열이라 같은 세션의 새 턴(재입력·다시 정리하기·Split 이어가기)이 직전 턴의
+ * 👍를 그대로 물려받아 활성으로 보였다.
+ */
+
+internal const val BD_RESULT_BASE = "bd_result"
+internal const val AD_RESULT_BASE = "ad_result"
+internal const val SP_TURN_BASE = "sp_turn"
+internal const val CV_RESULT_BASE = "cv_result"
+
+/**
+ * 결과 AI 버블의 **턴 스코프 id** = `"<base>#<turnSeq>"`.
+ *
+ * - **결정적**: [activeSegment]는 매 렌더 재계산되는 순수 파생이라 난수·시각을 쓸 수 없다. 같은
+ *   State면 항상 같은 id.
+ * - **턴 중 불변**: [ChatContract.State.turnSeq]는 새 AI 턴이 시작될 때만 증가하므로(리듀서 규칙)
+ *   카드 표시~저장 사이에는 id가 고정된다 = 👍 토글 상태가 유지된다.
+ * - **턴 간 상이**: 새 턴이 시작되면 시퀀스가 올라 id가 반드시 달라진다.
+ *
+ * 결과 버블([ChatMessage.Ai])과 짝인 [ChatMessage.Feedback]이 **반드시 이 함수의 같은 호출 결과**를
+ * 공유하도록 [activeSegment]가 지역 변수 하나로 묶어 쓴다(둘이 어긋날 수 없게).
+ */
+internal fun resultId(base: String, turnSeq: Int): String = "$base#$turnSeq"
+
 /** The transcript's leading turn: the greeting bubble + the four mode chips (the idle picker, #9). */
 internal fun greetingHistory(): List<ChatMessage> = listOf(
     ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
@@ -356,17 +388,19 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                 state.userText?.let { add(ChatMessage.User(it)) }
                 if (state.thinking) add(ChatMessage.Typing)
                 if (state.assistantText != null) {
+                    // 결과 버블 ↔ Feedback 마커가 같은 턴 스코프 id를 공유한다 (#131 후속).
+                    val bdResultId = resultId(BD_RESULT_BASE, state.turnSeq)
                     if (state.resultCards.isNotEmpty()) {
                         // BD 결과 버블은 스크립트 고정 (#131) — 서버 assistantText는 reveal 트리거로만.
-                        add(ChatMessage.Ai("bd_result", BD_PICK_PROMPT))
+                        add(ChatMessage.Ai(bdResultId, BD_PICK_PROMPT))
                         add(ChatMessage.Confirmation)
                         // Feedback attaches to the result answer only (#117), never the intro/saved turns.
-                        add(ChatMessage.Feedback("bd_result"))
+                        add(ChatMessage.Feedback(bdResultId))
                     } else {
                         // 카드 0개 = AI가 실행할 일을 못 뽑은 턴 — 픽 카피("…골라볼까요?")를 쓰면
                         // 카드 없는 모순 화면이 되므로 서버의 재입력 안내를 그대로 노출한다.
                         // resultVisible=false로 남아 입력바 재전송이 새 dump를 시작한다.
-                        add(ChatMessage.Ai("bd_result", state.assistantText))
+                        add(ChatMessage.Ai(bdResultId, state.assistantText))
                     }
                 }
                 if (state.committed) {
@@ -388,10 +422,11 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) add(ChatMessage.Typing)
             state.assistantText?.let { text ->
-                add(ChatMessage.Ai("ad_result", text))
+                val adResultId = resultId(AD_RESULT_BASE, state.turnSeq)
+                add(ChatMessage.Ai(adResultId, text))
                 if (state.resultCards.isNotEmpty()) {
                     add(ChatMessage.Confirmation)
-                    add(ChatMessage.Feedback("ad_result"))
+                    add(ChatMessage.Feedback(adResultId))
                 }
             }
             if (state.committed) {
@@ -413,11 +448,12 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                 if (state.thinking) {
                     add(ChatMessage.Typing)
                 } else {
-                    state.assistantText?.let { add(ChatMessage.Ai("sp_turn", it)) }
+                    val spTurnId = resultId(SP_TURN_BASE, state.turnSeq)
+                    state.assistantText?.let { add(ChatMessage.Ai(spTurnId, it)) }
                     if (state.splitOptions.isNotEmpty()) add(ChatMessage.SplitOptions)
                     if (state.resultVisible && state.resultCards.isNotEmpty()) {
                         add(ChatMessage.Confirmation)
-                        add(ChatMessage.Feedback("sp_turn"))
+                        add(ChatMessage.Feedback(spTurnId))
                     }
                 }
                 if (state.committed) {
@@ -441,9 +477,10 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) add(ChatMessage.Typing)
             if (state.whatNowRec != null) {
-                state.assistantText?.let { add(ChatMessage.Ai("cv_result", it)) }
+                val cvResultId = resultId(CV_RESULT_BASE, state.turnSeq)
+                state.assistantText?.let { add(ChatMessage.Ai(cvResultId, it)) }
                 add(ChatMessage.WhatNowPick)
-                add(ChatMessage.Feedback("cv_result"))
+                add(ChatMessage.Feedback(cvResultId))
             }
             if (state.committed) {
                 add(ChatMessage.User(SAVE_LABEL))

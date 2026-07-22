@@ -80,6 +80,81 @@ class ChatMessageTest {
         assertThat(BD_PICK_PROMPT).isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
     }
 
+    // ---- resultId() / turn-scoped result ids (#131 후속) ---------------------------------------
+
+    @Test
+    fun `resultId scopes a base id to the turn sequence and is deterministic`() {
+        assertThat(resultId(BD_RESULT_BASE, 0)).isEqualTo("bd_result#0")
+        assertThat(resultId(BD_RESULT_BASE, 3)).isEqualTo("bd_result#3")
+        // 같은 입력 → 같은 출력(순수·결정적: activeSegment가 매 렌더 재계산해도 id가 흔들리면 안 된다).
+        assertThat(resultId(BD_RESULT_BASE, 3)).isEqualTo(resultId(BD_RESULT_BASE, 3))
+        // 턴이 다르면 id가 다르고, 모드가 다르면 base가 다르다.
+        assertThat(resultId(BD_RESULT_BASE, 3)).isNotEqualTo(resultId(BD_RESULT_BASE, 4))
+        assertThat(resultId(AD_RESULT_BASE, 1)).isNotEqualTo(resultId(BD_RESULT_BASE, 1))
+        assertThat(resultId(SP_TURN_BASE, 1)).isEqualTo("sp_turn#1")
+        assertThat(resultId(CV_RESULT_BASE, 1)).isEqualTo("cv_result#1")
+    }
+
+    @Test
+    fun `each mode's result bubble and its Feedback marker share the same turn-scoped id`() {
+        for ((state, base) in resultStatesByMode(turnSeq = 5)) {
+            val segment = activeSegment(state)
+            val feedback = segment.filterIsInstance<ChatMessage.Feedback>().single()
+            val aiIds = segment.filterIsInstance<ChatMessage.Ai>().map { it.id }
+            // 짝이 어긋나면 👍/신고가 엉뚱한 버블에 붙는다.
+            assertThat(aiIds).contains(feedback.id)
+            assertThat(feedback.id).isEqualTo(resultId(base, 5))
+        }
+    }
+
+    @Test
+    fun `activeSegment result ids are stable across repeated calls and change with the turn`() {
+        for ((state, base) in resultStatesByMode(turnSeq = 2)) {
+            // 결정적: 같은 State로 두 번 만들어도 완전히 동일한 리스트.
+            assertThat(activeSegment(state)).isEqualTo(activeSegment(state))
+            assertThat(activeSegment(state)).contains(ChatMessage.Feedback(resultId(base, 2)))
+            // 새 턴(시퀀스 +1)이면 반드시 다른 id.
+            val next = activeSegment(state.copy(turnSeq = 3))
+            assertThat(next).contains(ChatMessage.Feedback(resultId(base, 3)))
+            assertThat(next).doesNotContain(ChatMessage.Feedback(resultId(base, 2)))
+        }
+    }
+
+    /** One "result shown" state per mode, paired with the result bubble's base id. */
+    private fun resultStatesByMode(turnSeq: Int): List<Pair<ChatContract.State, String>> = listOf(
+        ChatContract.State(
+            mode = ChatMode.BrainDump,
+            turnSeq = turnSeq,
+            userText = "정리할 것 많아요",
+            assistantText = "정리했어요",
+            resultCards = listOf(card("bd0")),
+        ) to BD_RESULT_BASE,
+        ChatContract.State(
+            mode = ChatMode.QuickAdd,
+            turnSeq = turnSeq,
+            userText = "치과 예약하기",
+            assistantText = "정리했어요",
+            resultCards = listOf(card("ad0")),
+        ) to AD_RESULT_BASE,
+        ChatContract.State(
+            mode = ChatMode.Split,
+            turnSeq = turnSeq,
+            fromContext = true,
+            splitTarget = "이사 준비",
+            splitTargetId = "id-1",
+            assistantText = "이렇게 쪼갰어요",
+            resultVisible = true,
+            resultCards = listOf(card("sp0")),
+        ) to SP_TURN_BASE,
+        ChatContract.State(
+            mode = ChatMode.WhatNow,
+            turnSeq = turnSeq,
+            userText = "뭐부터 하죠",
+            assistantText = "이걸 추천해요",
+            whatNowRec = WhatNowRecommendation(taskTitle = "설거지", reason = "가장 급해요", firstStep = null),
+        ) to CV_RESULT_BASE,
+    )
+
     // ---- activeSegment(): None ----------------------------------------------------------------
 
     @Test
@@ -162,12 +237,13 @@ class ChatMessageTest {
                 resultCards = listOf(card("bd0"), card("bd1")),
             ),
         )
+        // 결과 버블 id는 턴 스코프 (#131 후속) — 기본 State는 turnSeq = 0.
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
-            ChatMessage.Ai("bd_result", BD_PICK_PROMPT),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_PICK_PROMPT),
             ChatMessage.Confirmation,
-            ChatMessage.Feedback("bd_result"),
+            ChatMessage.Feedback(resultId(BD_RESULT_BASE, 0)),
         ).inOrder()
     }
 
@@ -186,7 +262,7 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("짧게"),
-            ChatMessage.Ai("bd_result", "입력 내용이 잘 파악되지 않아요. 조금만 더 구체적으로 적어주세요."),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), "입력 내용이 잘 파악되지 않아요. 조금만 더 구체적으로 적어주세요."),
         ).inOrder()
         assertThat(segment.filterIsInstance<ChatMessage.Feedback>()).isEmpty()
     }
@@ -215,9 +291,9 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
-            ChatMessage.Ai("bd_result", BD_PICK_PROMPT),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_PICK_PROMPT),
             ChatMessage.Confirmation,
-            ChatMessage.Feedback("bd_result"),
+            ChatMessage.Feedback(resultId(BD_RESULT_BASE, 0)),
             ChatMessage.User(startLabel(3)),
             ChatMessage.Ai("bd_saved", "오늘 할 3가지 일을 저장했어요."),
             ChatMessage.ModeSwitch("쪼개기"),
@@ -285,9 +361,9 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("ad_intro", AD_INTRO),
             ChatMessage.User("치과 예약하기"),
-            ChatMessage.Ai("ad_result", "정리했어요"),
+            ChatMessage.Ai(resultId(AD_RESULT_BASE, 0), "정리했어요"),
             ChatMessage.Confirmation,
-            ChatMessage.Feedback("ad_result"),
+            ChatMessage.Feedback(resultId(AD_RESULT_BASE, 0)),
         ).inOrder()
     }
 
@@ -306,9 +382,9 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("cv_intro", CV_INTRO),
             ChatMessage.User("뭐부터 하죠"),
-            ChatMessage.Ai("cv_result", "이걸 추천해요"),
+            ChatMessage.Ai(resultId(CV_RESULT_BASE, 0), "이걸 추천해요"),
             ChatMessage.WhatNowPick,
-            ChatMessage.Feedback("cv_result"),
+            ChatMessage.Feedback(resultId(CV_RESULT_BASE, 0)),
         ).inOrder()
     }
 
@@ -341,7 +417,7 @@ class ChatMessageTest {
             ),
         )
         assertThat(segment).containsExactly(
-            ChatMessage.Ai("sp_turn", "언제까지 끝내야 하나요?"),
+            ChatMessage.Ai(resultId(SP_TURN_BASE, 0), "언제까지 끝내야 하나요?"),
             ChatMessage.SplitOptions,
         ).inOrder()
     }
@@ -361,9 +437,9 @@ class ChatMessageTest {
             ),
         )
         assertThat(segment).containsExactly(
-            ChatMessage.Ai("sp_turn", "이렇게 쪼갰어요"),
+            ChatMessage.Ai(resultId(SP_TURN_BASE, 0), "이렇게 쪼갰어요"),
             ChatMessage.Confirmation,
-            ChatMessage.Feedback("sp_turn"),
+            ChatMessage.Feedback(resultId(SP_TURN_BASE, 0)),
         ).inOrder()
     }
 
@@ -387,9 +463,9 @@ class ChatMessageTest {
             splitCommittedState(onboarding = false),
         )
         assertThat(segment).containsExactly(
-            ChatMessage.Ai("sp_turn", "이렇게 쪼갰어요"),
+            ChatMessage.Ai(resultId(SP_TURN_BASE, 0), "이렇게 쪼갰어요"),
             ChatMessage.Confirmation,
-            ChatMessage.Feedback("sp_turn"),
+            ChatMessage.Feedback(resultId(SP_TURN_BASE, 0)),
             ChatMessage.User(SAVE_LABEL),
             ChatMessage.Ai("sp_saved", "'이사 준비' 할 일에 2가지의 하위 항목을 추가했어요."),
             ChatMessage.Ai("sp_more", MORE_PROMPT),
@@ -404,9 +480,9 @@ class ChatMessageTest {
             splitCommittedState(onboarding = true),
         )
         assertThat(segment).containsExactly(
-            ChatMessage.Ai("sp_turn", "이렇게 쪼갰어요"),
+            ChatMessage.Ai(resultId(SP_TURN_BASE, 0), "이렇게 쪼갰어요"),
             ChatMessage.Confirmation,
-            ChatMessage.Feedback("sp_turn"),
+            ChatMessage.Feedback(resultId(SP_TURN_BASE, 0)),
             ChatMessage.User(SAVE_LABEL),
             ChatMessage.Ai("sp_saved", "'이사 준비' 할 일에 2가지의 하위 항목을 추가했어요."),
             ChatMessage.Ai("onb_done", ONB_DONE_TEXT),
@@ -462,7 +538,7 @@ class ChatMessageTest {
                 it is ChatMessage.ModeSwitch || it is ChatMessage.ModeChips
         }).isTrue()
         // And it still carries the substantive turns (#131 카피).
-        assertThat(frozen).contains(ChatMessage.Ai("bd_result", BD_PICK_PROMPT))
+        assertThat(frozen).contains(ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_PICK_PROMPT))
         assertThat(frozen).contains(ChatMessage.User(startLabel(3)))
         assertThat(frozen).contains(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
     }
@@ -532,10 +608,11 @@ class ChatMessageTest {
     @Test
     fun `ChatMessage subtypes survive a kotlinx JSON round-trip (closed polymorphism)`() {
         val samples: List<ChatMessage> = listOf(
-            ChatMessage.Ai("bd_result", "정리 완료"),
+            // 히스토리에 실리는 결과 버블은 턴 스코프 id("bd_result#2") — 직렬화도 평범한 문자열이다.
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 2), "정리 완료"),
             ChatMessage.User("사용자 입력"),
             ChatMessage.ModeSwitch("쪼개기"),
-            ChatMessage.Feedback("cv_result"),
+            ChatMessage.Feedback(resultId(CV_RESULT_BASE, 1)),
             ChatMessage.Typing,
             ChatMessage.ModeChips,
             ChatMessage.SplitPick,

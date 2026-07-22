@@ -22,6 +22,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.justRun
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -198,7 +199,8 @@ class ChatViewModelTest {
 
         // ① 직전 유저 턴 + AI 답변이 히스토리에 남는다(예전엔 통째로 사라졌다).
         assertThat(state.history).contains(ChatMessage.User("짧게"))
-        assertThat(state.history).contains(ChatMessage.Ai("bd_result", clarify))
+        val frozenResult = state.history.filterIsInstance<ChatMessage.Ai>().single { it.text == clarify }
+        assertThat(frozenResult.id).startsWith("$BD_RESULT_BASE#") // 턴 스코프 id (#131 후속)
         // ② 새 턴이 아래에 이어 붙는다.
         assertThat(state.userText).isEqualTo("자세히 다시 적을게요")
         assertThat(state.introShown).isTrue()
@@ -256,6 +258,92 @@ class ChatViewModelTest {
         assertThat(state.introShown).isFalse() // 새 세션이라 인트로 재노출이 맞다
         assertThat(state.userText).isEqualTo("새로 생각난 일")
         assertThat(activeSegment(state)).contains(ChatMessage.Ai("bd_intro", BD_INTRO))
+    }
+
+    // ---- turn-scoped result ids (#131 후속 — 피드백 마커 id 충돌 분리) --------------------------
+
+    /** The live segment's single feedback marker id (= that turn's result bubble id). */
+    private val liveResultId: String
+        get() = state.messages.filterIsInstance<ChatMessage.Feedback>().single().id
+
+    @Test
+    fun `regenerate starts a new turn whose result id is not the previous turn's thumbs-up`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+
+        val firstId = liveResultId
+        vm.handleIntent(ChatContract.Intent.ThumbsUp(firstId))
+        assertThat(state.thumbsUpIds).containsExactly(firstId)
+
+        vm.handleIntent(ChatContract.Intent.Regenerate)
+
+        val secondId = liveResultId
+        assertThat(secondId).isNotEqualTo(firstId)
+        // 새 턴의 피드백은 비활성 — 예전엔 고정 id("bd_result")라 직전 턴의 👍를 그대로 물려받았다.
+        assertThat(state.thumbsUpIds).doesNotContain(secondId)
+        assertThat(state.thumbsUpIds).contains(firstId)
+        // 결과 버블과 피드백 마커의 id는 같은 턴 스코프 값을 공유한다.
+        assertThat(state.messages).contains(ChatMessage.Ai(secondId, BD_PICK_PROMPT))
+    }
+
+    @Test
+    fun `a mid-flow re-send gives the new turn a different result id`() {
+        val clarify = "조금만 더 구체적으로 적어주세요."
+        stubClarifyDump(clarify)
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("짧게"))
+        val firstId = state.messages.filterIsInstance<ChatMessage.Ai>().single { it.text == clarify }.id
+
+        vm.handleIntent(ChatContract.Intent.Send("자세히 다시 적을게요"))
+
+        val ids = state.messages.filterIsInstance<ChatMessage.Ai>().filter { it.text == clarify }.map { it.id }
+        assertThat(ids).hasSize(2) // 얼려진 직전 턴 + 새 턴
+        assertThat(ids[0]).isEqualTo(firstId)
+        assertThat(ids[0]).isNotEqualTo(ids[1])
+    }
+
+    @Test
+    fun `continuing a Split decompose starts a new turn id`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        coEvery { repository.continueDecompose(any(), any()) } returns ChatOutcome.Success(
+            DecomposeResult(
+                sessionId = "dec-1",
+                items = listOf(aiTask("1단계"), aiTask("2단계")),
+                options = emptyList(),
+                firstStep = null,
+                assistantText = "다시 쪼갰어요",
+            ),
+        )
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+        val firstId = liveResultId
+        vm.handleIntent(ChatContract.Intent.ThumbsUp(firstId))
+
+        vm.handleIntent(ChatContract.Intent.Send("오늘까지요"))
+
+        val secondId = liveResultId
+        assertThat(secondId).isNotEqualTo(firstId)
+        assertThat(state.thumbsUpIds).doesNotContain(secondId)
+    }
+
+    @Test
+    fun `report targets the turn-scoped result id and flags that line in the submitted transcript`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        val targetId = liveResultId
+
+        vm.handleIntent(ChatContract.Intent.ReportMessage(targetId))
+        assertThat(state.reportTargetId).isEqualTo(targetId)
+        vm.handleIntent(ChatContract.Intent.SubmitReport(typeIndex = 0, detailText = "이상해요"))
+
+        val sessionText = slot<String>()
+        coVerify(exactly = 1) { reportRepository.submit(any(), capture(sessionText), any(), "이상해요") }
+        // 새 id로도 신고 대상 라인이 정확히 표시된다(serializeTranscript는 id로 매칭).
+        assertThat(sessionText.captured).contains("[신고 대상] AI: $BD_PICK_PROMPT")
+        assertThat(state.reportTargetId).isNull()
     }
 
     // ---- split pick (#131) --------------------------------------------------------------------
