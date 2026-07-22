@@ -535,9 +535,9 @@ private fun SubtaskSection(
  * The pre-#138 trailing `≡` drag handle is gone: reordering was never wired, so the affordance
  * promised something the row could not do.
  *
- * #157: AI 쪼개기가 채운 예상 시간이 있으면 제목과 ⋯ 사이에 **비대화형 텍스트**로 붙는다
- * ([SubtaskEstimateLabel] — 홈 카드 하위 행과 같은 표기). 탭 타깃이 아니므로 제목 인라인 편집과
- * ⋯ 메뉴는 그대로고, 제목은 계속 `weight(1f)`를 쥔다.
+ * #157: AI 쪼개기가 채운 `estimatedMinutes`는 도메인까지 올라오지만 **어느 행에서도 그리지 않는다**
+ * (사용자 결정 — 홈 카드에 이어 여기서도 제외). 값은 `tasks` 컬럼과 [Subtask]에 살아 있으므로,
+ * 노출 결정이 서면 매퍼가 아니라 이 렌더만 되살리면 된다.
  */
 @Composable
 private fun DetailSubtaskRow(
@@ -619,12 +619,6 @@ private fun DetailSubtaskRow(
                     .weight(1f)
                     .pressScaleClickable(onClick = { startEditing() }),
             )
-        }
-
-        // 예상 시간 (#157) — 읽기 전용. 인라인 편집 중에도 그대로 남는다(편집 대상이 제목뿐이라
-        // 값이 사라졌다 돌아오지 않는다).
-        subtask.estimatedMinutes?.let { minutes ->
-            SubtaskEstimateLabel(minutes = minutes, done = done)
         }
 
         Box {

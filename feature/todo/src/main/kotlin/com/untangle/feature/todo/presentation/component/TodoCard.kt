@@ -423,11 +423,8 @@ private fun Dot() {
 /**
  * Renders the estimate the way the mock does: 60분 미만은 분, 그 이상은 시간(+나머지 분).
  * "90 → 1시간 30분", "120 → 2시간", "25 → 25분".
- *
- * `internal`(파일 밖으로 한 칸) — 하위 행 시간(#157)이 홈 카드와 상세 시트 양쪽에서 같은 표기를
- * 써야 하므로, `TodoSheets.kt`도 이 포맷을 소비한다(피처 내부 한 곳에서만 정의).
  */
-internal fun formatMinutes(minutes: Int): String {
+private fun formatMinutes(minutes: Int): String {
     if (minutes < 60) return "${minutes}분"
     val hours = minutes / 60
     val rest = minutes % 60
@@ -476,9 +473,8 @@ private fun SubtaskDivider() {
  * @param completing 체크됐지만 아직 커밋 전 (#147) — 저장된 `isDone`과 무관하게 완료된 모습으로
  *   그린다. 홈은 미완료 행만 나열하므로, 이 유예가 없으면 행이 손가락 아래에서 즉시 사라진다.
  *
- * #157: `Subtask.estimatedMinutes`를 여기서는 **그리지 않는다**(사용자 결정) — 홈 카드는 오늘 할 일을
- * 훑는 자리라 부모의 예상 시간 한 줄이면 충분하고, 하위 행마다 시간을 달면 카드가 표로 읽힌다.
- * 하위 단계별 시간은 상세 시트(`TodoSheets.kt`의 `DetailSubtaskRow`)에서 본다.
+ * #157: `Subtask.estimatedMinutes`는 도메인까지 올라오지만 **그리지 않는다**(사용자 결정 — 상세 시트
+ * 하위 행도 마찬가지). 값은 살아 있으니 노출 결정이 서면 이 렌더만 되살리면 된다.
  */
 @Composable
 internal fun SubtaskRow(
@@ -508,24 +504,3 @@ internal fun SubtaskRow(
     )
 }
 
-/**
- * 하위 행 예상 시간 (#157) — AI 쪼개기가 저장한 `estimated_minutes`를 **읽기 전용 텍스트**로만
- * 보여준다(D3: 하위 행에는 편집 UI가 없다). 표기는 부모 카드 메타 행([TimeLabel])과 같은
- * [formatMinutes]를 쓰되, 하위 행이 한 단계 낮은 위계(체크 18dp · `body3` 제목)라 시계 글리프 없이
- * `caption1` 텍스트만 붙이고, 완료로 읽히는 행은 제목과 같은 방향으로 한 단계 더 뮤트한다(취소선은
- * 제목만 — 시간은 메타데이터라 긋지 않는다).
- *
- * 소비처는 **상세 시트 하위 행 하나**(`TodoSheets.kt`의 `DetailSubtaskRow`)다 — 홈 카드 인라인 행은
- * 사용자 결정으로 시간을 그리지 않는다([SubtaskRow]). 카드 메타 행과 표기를 공유해야 하므로
- * 그 표기를 소유한 이 파일에 남는다.
- */
-@Composable
-internal fun SubtaskEstimateLabel(minutes: Int, done: Boolean) {
-    val colors = UntangleTheme.colors
-    Text(
-        text = formatMinutes(minutes),
-        style = UntangleTheme.typography.caption1,
-        color = if (done) colors.label.assistive else colors.label.neutral,
-        maxLines = 1,
-    )
-}
