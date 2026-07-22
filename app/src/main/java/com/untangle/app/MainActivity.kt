@@ -26,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -194,7 +195,16 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
     RevisitHost(
         enabled = !showOnboardingChat,
         onNavigate = navigator::navigate,
-    ) {
+    ) { revisitCovering ->
+        // 오늘 할 일이 0개면 홈이 스스로 챗을 띄운다 (#148). 앱만 아는 세 가지 이유로 잠근다:
+        //  ① 온보딩 챗이 강제로 떠 있는 동안 ② 회고가 화면을 덮고 있는 동안(회고 CTA가 직접
+        //  챗을 연다 — 겹치면 서로의 진입을 덮어쓴다) ③ 챗 오버레이가 이미 열려 있을 때(회고
+        //  CTA가 막 띄운 BRAIN_DUMP를 인자 없는 자동 오픈이 갈아치우는 경합 방지).
+        // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
+        val autoOpenChatEnabled = rememberUpdatedState(
+            !showOnboardingChat && !revisitCovering && navigator.state.chatOverlay == null,
+        )
+
         Scaffold(
             // Transparent so the parent Surface's paper background shows through; content is
             // edge-to-edge and owns its own insets, so the Scaffold adds none (NIA shape).
@@ -216,6 +226,7 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
                         todoEntry(
                             onNavigate = navigator::navigate,
                             onShowSnackbar = onShowSnackbar,
+                            autoOpenChatEnabled = autoOpenChatEnabled,
                         )
                         // 보관함 (#99) — a back-stack destination reached from the home hamburger menu.
                         archiveEntry(
