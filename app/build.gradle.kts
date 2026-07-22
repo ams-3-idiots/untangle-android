@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("untangle.android.application.compose")
     id("untangle.android.hilt")
@@ -12,6 +14,22 @@ plugins {
     // capture variants). NOT a module dependency — :baselineprofile stays outside the graph.
     alias(libs.plugins.androidx.baselineprofile)
 }
+
+// Release signing (#128). Credentials live in the gitignored root local.properties, the same
+// place BASE_URL / TEST_KEY are read from — note those two are stored *quoted* because they are
+// passed verbatim to buildConfigField, whereas these are plain strings and must NOT be quoted.
+//
+// The keystore is deliberately optional: CI and other developers have no copy of it, and a hard
+// requirement would break `assembleRelease` for them. When the file is absent the signing config
+// is never created and `release` falls back to signingConfig = null — exactly the behaviour this
+// project had before, producing an unsigned artifact rather than a build failure.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val uploadStoreFile = localProperties.getProperty("UNTANGLE_UPLOAD_STORE_FILE")
+    ?.let { rootProject.file(it) }
+    ?.takeIf { it.exists() }
 
 android {
     // Team-wide app identity, shared verbatim with iOS (2026-07-22, #143): `com.untangle.app`
@@ -30,8 +48,23 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // Only declared when the keystore is actually present — see the note above.
+        if (uploadStoreFile != null) {
+            create("upload") {
+                storeFile = uploadStoreFile
+                storePassword = localProperties.getProperty("UNTANGLE_UPLOAD_STORE_PASSWORD")
+                keyAlias = localProperties.getProperty("UNTANGLE_UPLOAD_KEY_ALIAS")
+                keyPassword = localProperties.getProperty("UNTANGLE_UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // findByName (not getByName): resolves to null when the keystore is absent, which is
+            // the pre-#128 behaviour rather than a configuration-time failure.
+            signingConfig = signingConfigs.findByName("upload")
             // R8 (#158). `proguard-android-optimize.txt` is the AGP-shipped baseline; the
             // library-specific keeps this app needs (kotlinx.serialization, Retrofit, Room,
             // Hilt, OkHttp, Compose, Credential Manager) travel inside those artifacts as
