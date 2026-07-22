@@ -392,7 +392,9 @@ private fun ExpandChevron(expanded: Boolean, onToggle: () -> Unit) {
     Icon(
         imageVector = UntangleIcons.ArrowDown,
         contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
-        tint = UntangleTheme.colors.primary.strong,
+        // 보통 색(회색 계열) — 22dp로 키우고 나니 보라가 과하게 튀어 카드 메타 행과 같은
+        // `label.neutral`로 맞췄다(사용자 피드백, #138).
+        tint = UntangleTheme.colors.label.neutral,
         modifier = Modifier
             .pressScaleClickable(onClick = onToggle)
             .padding(ChevronTouchPadding)
