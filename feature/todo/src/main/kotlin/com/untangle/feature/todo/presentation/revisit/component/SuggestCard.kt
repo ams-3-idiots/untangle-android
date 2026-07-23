@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -28,13 +28,14 @@ private val SuggestTitleGap = 6.dp
 /** 마스코트 한 변 — 정본 `418:16820` 68dp(= [TangleFace] 원저작 그리드). */
 private val MascotSize = 68.dp
 
-/**
- * 마스코트 모서리 — 정본 `418:16820`은 원이 아니라 **radius 18 스쿼클**이다. 앱의 다른 마스코트
- * 소비처(FAB·빈 상태·로그인 히어로)가 전부 원형 클립이라 여기도 원일 거라 넘겨짚기 쉽지만,
- * 이 카드에서는 정본이 명시적으로 둥근 사각을 그린다. 18은 `shapes` 스케일(xs5·sm10·lg15·xl20)
- * 어디에도 없어 이 화면 전용 실측값으로 둔다.
- */
-private val MascotCornerRadius = 18.dp
+// 정본 `418:16820`의 마스코트는 radius 18 **스쿼클**이지만 여기서는 **원형 클립**을 쓴다.
+// 공유 아톰 [TangleFace]는 자기 실루엣을 그리지 않는다 — 박스 **밖**(5, -9.5)을 중심으로 반지름
+// 100인 큰 사선 워시를 사각 전체에 칠하고, **모양은 호출부 클립이 만든다**(아톰 KDoc 명시).
+// 반면 정본 마스코트는 박스 **중심**에서 반지름 34로 퍼지는 대칭 글로우다. 그래서 우리 아톰을
+// 스쿼클로 자르면 정본 같은 발광체가 아니라 좌상단이 진한 **사선 그라디언트 사각**이 되고,
+// 카드 배경(`background.lightViolet`)과 만나는 우하단에 눈에 띄는 하드 엣지가 남는다(실기기 확인).
+// 중심 대칭 글로우 변형은 core:designsystem 변경이라 이번 스코프 밖 → 앱 전역 관례인 원형 클립을
+// 따르고, 스쿼클 실루엣 편차는 디자이너 확인 항목으로 등재한다.
 
 /**
  * 제안 카드 보더 `#E0D8FF` — 대응하는 시맨틱 슬롯이 없다(Violet100 `#EAE4FF`와 Violet200 `#D5C9FF`
@@ -47,9 +48,8 @@ private val SuggestBorderColor = Color(0xFFE0D8FF)
  * "탱글이의 제안" 카드 (#141, 디자인 정본 `418:22159`) — 연보라 면 + 얕은 보더 위에 제안 문구와
  * 마스코트를 나란히 놓는다. 문구 조립은 `RevisitContract.State.suggestion`이 하고 여기는 받아 그린다.
  *
- * [TangleFace]는 정사각을 가득 채우므로 모서리 클립은 **호출부 책임**이다(`TodoScreen` FAB·
- * `StatusMascot` 선례). 다만 그 선례들과 달리 여기는 원이 아니라 [MascotCornerRadius] 스쿼클이다.
- * eyesUp = false — 옆의 문장을 내려다보는 시선.
+ * [TangleFace]는 정사각을 가득 채우므로 원형 클립은 **호출부 책임**이다(`TodoScreen` FAB·
+ * `StatusMascot`·로그인 히어로와 같은 관례).
  */
 @Composable
 internal fun SuggestCard(
@@ -87,9 +87,11 @@ internal fun SuggestCard(
             )
         }
         TangleFace(
-            eyesUp = false,
+            // 정본 `418:16822`/`418:16823`의 눈은 (15,20)·(30,20) = **Eye=Up**이다.
+            // Down 변형은 눈이 (30,35)·(45,35)로 우하단에 붙어 정본과 다른 인상이 된다.
+            eyesUp = true,
             size = MascotSize,
-            modifier = Modifier.clip(RoundedCornerShape(MascotCornerRadius)),
+            modifier = Modifier.clip(CircleShape),
         )
     }
 }
