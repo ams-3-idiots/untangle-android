@@ -82,8 +82,8 @@ android {
             )
         }
         // Macrobenchmark target variant [TEA-252]: release-representative performance
-        // (not debuggable, profileable) but debug-signed — this project has no release
-        // signing config, so debug signing is required to install the APK on devices.
+        // (not debuggable, profileable) but debug-signed on purpose — benchmarking is a local
+        // developer loop, so it must not depend on the upload keystore (#128) being present.
         create("benchmark") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
