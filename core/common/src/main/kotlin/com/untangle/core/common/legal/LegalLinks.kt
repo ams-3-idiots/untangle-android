@@ -13,6 +13,11 @@ package com.untangle.core.common.legal
  * Policy URL"). 따라서 URL을 교체할 때는 **두 저장소 + 두 콘솔을 함께** 맞춰야 한다 — 앱만 고치면
  * 심사자가 보는 주소는 옛 문서로 남는다.
  *
+ * **어느 사본이 정본인지는 이미 정해졌다.** Notion에 내용이 같은 사본이 두 벌 있었고(#170 조사 —
+ * 본문 대조 결과 제목 띄어쓰기 외 동일) Android와 iOS가 서로 다른 쪽을 가리키고 있었다. 사용자 결정으로
+ * **`3a6d…` 사본**(iOS가 쓰던 쪽, 데이터베이스 안의 페이지)을 정본으로 확정하고 Android를 여기 맞췄다.
+ * 남은 `3a5d…` 사본을 다시 끌어오지 마라 — 내용이 같아 보여도 문서를 고치는 순간 갈린다.
+ *
  * 문서는 Notion에 작성·게시돼 있다(웹에 게시 = 로그인 없이 열람 가능). 워크스페이스 링크
  * (`app.notion.com/p/...`)가 아니라 **공개 사이트 도메인**(`*.notion.site`)을 쓴다 — 전자는 비로그인
  * 방문자를 공개 뷰로 리다이렉트시키는 앱 셸이라, 세션 없이 URL을 여는 심사자·정책 크롤러에게 불필요한
@@ -20,10 +25,10 @@ package com.untangle.core.common.legal
  */
 object LegalLinks {
     /** 서비스 이용약관. */
-    const val TERMS_OF_SERVICE_URL = "https://gb6105.notion.site/3a5d3a514461814fafdad8c8d2e5ae6d"
+    const val TERMS_OF_SERVICE_URL = "https://gb6105.notion.site/3a6d3a514461808b9a47efb8fb260e8f"
 
     /** 개인정보 처리방침. */
-    const val PRIVACY_POLICY_URL = "https://gb6105.notion.site/3a5d3a514461813f9c79fbc800bdcc67"
+    const val PRIVACY_POLICY_URL = "https://gb6105.notion.site/3a6d3a51446180f1b13fc3fe9aaaecb8"
 
     /**
      * 문의 채널 — 카카오톡 오픈채팅. 앱 안에서 답을 주지 못하는 문의(계정·결제·버그 재현 등)를
