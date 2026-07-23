@@ -24,39 +24,22 @@ import com.untangle.feature.chat.presentation.ChatScreen
 import com.untangle.feature.chat.presentation.ChatViewModel
 
 /**
- * Public surface of the chat feature — the only public composable. Chat is a
- * navigation **leaf**: it is rendered as the *content* of an app-owned bottom sheet
- * (NIA SettingsDialog style), not as a NavDisplay entry. The app owns the sheet state;
- * chat never owns a back stack and never references another feature. The single outward
- * signal is [onDismiss].
+ * The chat feature's only public composable. Chat is a navigation **leaf** — rendered as the
+ * *content* of an app-owned bottom sheet, not a NavDisplay entry; the app owns the sheet state and
+ * chat never references another feature. 모듈 계약 정본: feature/chat/CLAUDE.md.
  *
- * Stateful: obtains [ChatViewModel] via Hilt, subscribes to `uiState`, collects the one-shot
- * `ReportDone` effect, and renders the stateless [ChatScreen]. Route-only-public rule preserved —
- * everything under `presentation/` stays `internal`.
+ * **Snackbar hosting (documented exception):** this overlay renders inside a `ModalBottomSheet` —
+ * its own window — so an app-window snackbar is drawn *behind* the sheet and is never seen. Chat
+ * therefore owns a sheet-local [SnackbarHostState] and overlays the host on top of [ChatScreen];
+ * its lifetime is the sheet's (신고 결과·AI 실패 알림은 대화가 떠 있는 동안만 의미가 있다).
  *
- * **Snackbar hosting (documented exception, #134):** every other feature hoists notices to the app's
- * single `SnackbarHost` (NIA shape), but this overlay renders inside a `ModalBottomSheet` — its own
- * window — so an app-window snackbar is drawn *behind* the sheet and is never seen. Chat therefore
- * owns a sheet-local [SnackbarHostState] and overlays the host on top of [ChatScreen]. Its lifetime is
- * the sheet's, which is exactly right: the notices (신고 결과 · AI 호출 실패) only make sense while the
- * conversation is on screen.
- *
- * @param itemId optional todo this chat was opened for (null = a fresh conversation). A non-null id
- *   is **the target todo's id** (§5 (b) 쪼개기 진입): it is handed to the ViewModel once via
- *   [ChatContract.Intent.Enter] so Split is auto-selected — the ViewModel looks the id up in Room to
- *   resolve the target task's title for the context card (the overlay is not a NavDisplay entry, so
- *   there is no SavedStateHandle carrying it). Committed subtasks are filed under this id.
- * @param onboarding this open is the forced onboarding chat (#131 — the app's login gate opens the
- *   sheet with `onboarding = true` until the onboarding run completes). The ViewModel then rebuilds
- *   the transcript from the persisted onboarding stage instead of resetting to the idle greeting.
- * @param startMode 열자마자 진입할 플로우 (#141 — Revisit의 [오늘 할 일 정하기]가 `ChatRoute
- *   .startMode`로 전달). 지정하면 그 **모드 칩을 탭한 것과 똑같은** 상태로 시작한다(같은 코드 경로 —
- *   [ChatContract.Intent.Enter] 참조). null이면 **오늘 할 일 개수로 진입 플로우를 자동 판정**한다
- *   (#148 — 4모드 칩 picker는 은퇴했다). [onboarding]이 참일 때는 무시된다.
- * @param onDismiss host callback to close the sheet. Chat normally never triggers it from within
- *   (저장 continues the conversation, #100; there is no close button, #117) — the app wires it to the
- *   sheet's swipe/scrim `onDismissRequest`. The **single explicit exception** (#131): the onboarding
- *   [홈으로 가기] CTA emits [ChatContract.SideEffect.NavigateHome], which this sheet routes here.
+ * @param itemId 쪼개기 컨텍스트로 열린 대상 할일의 id(§5 (b)); null = 새 대화. Enter로 1회
+ *   전달된다(오버레이는 NavDisplay entry가 아니라 SavedStateHandle이 실어 오지 않는다).
+ * @param onboarding 강제 온보딩 챗 진입(app 로그인 게이트가 연다).
+ * @param startMode 열자마자 진입할 플로우 — 모드 칩 탭과 똑같은 코드 경로. null이면 오늘 할 일
+ *   개수로 자동 판정, [onboarding]이 참이면 무시된다.
+ * @param onDismiss 시트를 닫는 host 콜백. chat은 내부에서 발화하지 않는다(저장=대화 지속, 닫기=
+ *   스와이프/스크림) — 유일한 예외는 온보딩 [홈으로 가기]의 [ChatContract.SideEffect.NavigateHome].
  */
 @Composable
 fun ChatSheet(
@@ -69,12 +52,10 @@ fun ChatSheet(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Enter fires once per sheet open. The overlay VM is Activity-scoped and persists across
-    // open/close (Chat is an app-owned sheet, not a NavDisplay entry), so this guard — not a VM
-    // field — is what makes "reset per open" correct: rememberSaveable survives a config change
-    // (conversation preserved) but leaves the composition on dismiss, so re-opening re-fires Enter
-    // and onEnter() resets state fresh. This kills BUG-1 (re-shown committed cards → duplicate
-    // commit) and BUG-2 (stale context on 2nd+ entry).
+    // Enter fires once per sheet open. 오버레이 VM은 Activity 스코프라 open/close를 넘어 살아남으므로
+    // "오픈당 리셋"은 VM 필드가 아니라 이 가드가 만든다: rememberSaveable은 config change엔 살아남고
+    // dismiss엔 컴포지션과 함께 사라져, 재오픈이 Enter를 다시 쏘고 onEnter가 상태를 리셋한다(없으면
+    // 재담기 중복 저장·재진입 stale 컨텍스트가 생긴다).
     var initialized by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         if (!initialized) {
@@ -85,15 +66,8 @@ fun ChatSheet(
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                // Snackbar cases — the sheet stays open: 담기 is state-driven (저장=대화 지속, #100)
-                // and there is no dismiss from within (#117). Shown on the sheet-local host below,
-                // because the app-window one is hidden behind this sheet (#134).
-                //  - ReportDone (#91): the report result; the modal already closed via state.
-                //  - ShowMessage (#120): an AI call failed; the conversation stays open so the user retries.
                 is ChatContract.SideEffect.ReportDone -> snackbarHostState.showSnackbar(effect.message)
                 is ChatContract.SideEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
-                // 온보딩 완주 [홈으로 가기] (#131) — the one explicit dismiss exception (#117 계약의
-                // 온보딩 전용 예외): route to the host's close callback.
                 ChatContract.SideEffect.NavigateHome -> onDismiss()
             }
         }
@@ -104,13 +78,9 @@ fun ChatSheet(
             state = state,
             onIntent = viewModel::handleIntent,
         )
-        // Overlaid on the conversation and lifted clear of the input strip, so the notice never
-        // covers the field the user types in (and the transcript doesn't reflow while it shows).
-        // **인셋 소유권 일원화(#148)**: 예전엔 여기서도 `imePadding()`을 따로 걸었지만, 키보드
-        // 인셋은 이제 [ChatScreen]의 콘텐츠 Column 한 곳만 소유한다 — 이 호스트(M3
-        // `ModalBottomSheet`)가 이미 시트 컨테이너에 ime 패딩을 적용/소비해 시트 전체가 키보드
-        // 위로 올라오므로, 이 스낵바도 그 조정된 영역 안에서 함께 올라온다. 입력 스트립 위에
-        // 띄우는 위치(INPUT_STRIP_HEIGHT 오프셋) 의도는 그대로다.
+        // 입력 스트립 위에 띄워(INPUT_STRIP_HEIGHT 오프셋) 입력 필드를 가리지 않고 transcript도
+        // reflow하지 않는다. 여기에 `imePadding()`을 다시 걸지 않는다 — 키보드 인셋은 [ChatScreen]의
+        // 콘텐츠 Column 한 곳만 소유하며, 이 호스트는 시트의 ime 조정 영역 안이라 함께 올라온다.
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
