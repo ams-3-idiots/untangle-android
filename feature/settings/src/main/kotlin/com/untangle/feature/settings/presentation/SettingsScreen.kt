@@ -17,7 +17,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Feedback
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +29,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import com.untangle.core.common.legal.LegalLinks
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.component.UntangleIconButton
@@ -54,8 +59,12 @@ private const val REPORT_NOTICE =
 /**
  * Stateless settings screen (#91). Renders purely from [state] and hoists every input through
  * [onIntent]. A minimal screen: a back header, a "피드백 보내기" row that opens the shared
- * [UntangleReportSheet], destructive 로그아웃 / 계정 삭제 rows (#150), and an app-version caption
- * pinned to the bottom.
+ * [UntangleReportSheet], 문의/약관/개인정보 처리방침 external-link rows (#170), destructive
+ * 로그아웃 / 계정 삭제 rows (#150), and an app-version caption pinned to the bottom.
+ *
+ * 행 묶음은 성격순이다 — 지원(피드백·문의) → 법적 문서(약관·처리방침) → destructive(로그아웃·삭제).
+ * 법적 문서 두 행이 여기 있어야 **로그인한 사용자도 앱 안에서** 약관·처리방침에 닿는다(로그인 화면의
+ * 동의 고지는 로그인 전에만 보인다 — Apple 5.1.1(i)).
  *
  * Both destructive rows gate on a confirm dialog whose open/closed flag is screen-local
  * ([remember]) rather than MVI state — it is pure view affordance with no reducer meaning.
@@ -87,6 +96,27 @@ internal fun SettingsScreen(
 
             FeedbackRow(
                 onClick = { onIntent(SettingsContract.Intent.OpenReportSheet) },
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+            )
+
+            ExternalLinkRow(
+                title = "문의하기",
+                icon = UntangleIcons.Message,
+                url = LegalLinks.CONTACT_URL,
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+            )
+
+            ExternalLinkRow(
+                title = "이용약관",
+                icon = Icons.Outlined.Description,
+                url = LegalLinks.TERMS_OF_SERVICE_URL,
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+            )
+
+            ExternalLinkRow(
+                title = "개인정보 처리방침",
+                icon = Icons.Outlined.PrivacyTip,
+                url = LegalLinks.PRIVACY_POLICY_URL,
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
             )
 
@@ -209,6 +239,53 @@ private fun FeedbackRow(
             Spacer(Modifier.width(dimens.space3))
             Text(
                 text = "피드백 보내기",
+                style = UntangleTheme.typography.body1,
+                color = colors.label.strong,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.label.alternative,
+            )
+        }
+    }
+}
+
+/**
+ * 앱 밖 문서·채널로 나가는 링크 행(#170) — 문의하기 / 이용약관 / 개인정보 처리방침이 공유한다.
+ * 시각 형상은 [FeedbackRow]와 같다(leading 아이콘 + 제목 + chevron).
+ *
+ * 열기는 플랫폼 [androidx.compose.ui.platform.UriHandler]에 위임한다 — 피처가 `Intent`를 모르는 것이
+ * 이 저장소 규약이고, 로그인 화면의 `LinkAnnotation.Url`도 같은 핸들러를 쓴다(#113).
+ */
+@Composable
+private fun ExternalLinkRow(
+    title: String,
+    icon: ImageVector,
+    url: String,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    val uriHandler = LocalUriHandler.current
+
+    UntangleCard(
+        // openUri는 처리할 앱이 없으면 던진다(브라우저가 비활성화된 기기 등). 법적 문서로 가는 길에서
+        // 크래시가 나는 것이 최악이라 삼킨다 — 열리지 않을 뿐 화면은 그대로 남는다.
+        onClick = { runCatching { uriHandler.openUri(url) } },
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.label.neutral,
+                modifier = Modifier.size(dimens.avatar),
+            )
+            Spacer(Modifier.width(dimens.space3))
+            Text(
+                text = title,
                 style = UntangleTheme.typography.body1,
                 color = colors.label.strong,
                 modifier = Modifier.weight(1f),
