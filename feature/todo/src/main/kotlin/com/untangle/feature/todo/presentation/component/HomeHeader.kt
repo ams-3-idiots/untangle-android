@@ -29,9 +29,8 @@ import com.untangle.feature.todo.presentation.TodoContract
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// "One-off micro adjustments" measured off the design mock (claude.ai/design
-// `Tangle Prototype.dc.html`, "4. 오늘 할 일 (홈)"). None maps onto a UntangleDimens slot.
-/** 헤더 액션 버튼 한 변(#99 Btn/Icon 44) + 글리프 24 — 디자인 시스템 슬롯 없음. */
+// 목업 실측의 1회성 미세 치수 — UntangleDimens 슬롯에 대응하지 않는다.
+/** 헤더 액션 버튼 한 변(Btn/Icon 44) + 글리프 24. */
 private val HeaderButtonSize = 44.dp
 private val HeaderButtonIconSize = 24.dp
 
@@ -39,20 +38,10 @@ private val HeaderButtonIconSize = 24.dp
 private val MenuIconSize = 20.dp
 
 /**
- * Home header (#133, design mock "4. 오늘 할 일 (홈)"): three stacked lines —
- * 타이틀 "오늘 할 일" → 날짜 줄 "M월 d일 · 오늘 꼭 끝낼 N가지" → [TodayProgressSegments] 진행률 칸.
- * 앞의 두 줄만 액션 버튼과 같은 Row에 들어가고, **진행률 칸은 그 Row 밖**에서 gutter↔gutter 전폭을
- * 차지한다(버튼 폭만큼 짧게 잘리던 것을 사용자 피드백으로 분리, #147) —
- * plus the two 44×44 rounded-square action buttons kept from #99 (사용자 결정 D3: the mock frame has
- * no buttons, but dropping them would remove the only entry points to 추가/보관함/설정): a lavender
- * [+] (manual-add sheet) and a low-contrast [≡] hamburger whose dropdown offers {보관함, 설정}.
- *
- * [+]는 **오늘 몫이 다 차면 사라진다** (#148 — [TodoContract.State.isAtDailyCap]): 오늘 배정된 할 일이
- * 상한([com.untangle.feature.todo.presentation.MAX_TODAY_TODOS])에 닿으면 수동 추가 진입점 자체를
- * 감춘다.
- *
- * The summary line the mock also shows ("N개 완료 · M개 남음") is intentionally NOT implemented
- * (사용자 결정 D5) — the header ends at the progress segments.
+ * 홈 헤더 3단: 타이틀 → 날짜 줄 → [TodayProgressSegments]. 앞 두 줄만 액션 버튼과 같은 Row에 있고
+ * **진행률 칸은 Row 밖** gutter↔gutter 전폭(버튼 폭만큼 잘리지 않게). 목업 프레임에 없는 [+]/[≡]
+ * 버튼은 유지(사용자 결정 — 제거하면 추가/보관함/설정의 유일한 진입점이 사라진다). 목업의 요약 줄
+ * ("N개 완료 · M개 남음")은 미구현(사용자 결정).
  */
 @Composable
 internal fun HomeHeader(
@@ -62,12 +51,8 @@ internal fun HomeHeader(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
 
-    // "7월 20일" — java.time is native from API 26 and minSdk is 28, so no desugaring is needed.
-    // Remembered because the home screen recomposes on every Room emission.
-    //
-    // **논리적 날짜를 쓴다(#141)**: 리스트는 `logicalTodayKey()`(새벽 4시 경계)로 필터되므로,
-    // 헤더가 `LocalDate.now()`를 쓰면 00:00~04:00 사이에 날짜 줄과 목록의 기준일이 하루 어긋난다
-    // (02시에 "7월 23일"이라 적어놓고 목록은 7월 22일 배정분을 보여주는 상태).
+    // 리스트가 새벽 4시 경계로 필터되므로 헤더도 logicalToday()를 쓴다 — LocalDate.now()면
+    // 00:00~04:00에 날짜 줄과 목록 기준일이 하루 어긋난다. remember: 매 Room 방출마다 재계산 방지.
     val today = remember {
         logicalToday().format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
     }
@@ -77,15 +62,11 @@ internal fun HomeHeader(
             .fillMaxWidth()
             .padding(start = dimens.gutter, end = dimens.gutter, top = dimens.space5, bottom = dimens.space3),
     ) {
-        // 상단 줄: 텍스트 2단 + 액션 버튼. 진행률 칸은 이 Row **밖**에 두어 버튼 폭에 눌리지 않고
-        // gutter↔gutter 전폭을 쓴다(사용자 피드백).
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(dimens.space3),
             verticalAlignment = Alignment.Top,
         ) {
-            // Weighted title column so the date line can grow downwards without shifting the
-            // action buttons (which stay top-aligned).
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "오늘 할 일",
@@ -102,10 +83,8 @@ internal fun HomeHeader(
                 )
             }
 
-            // [+] — lavender rounded-square (Figma Btn 174:5371): background.lightViolet + primary glyph.
-            //
-            // 오늘 배정분이 상한(3개)에 차면 **버튼 자체를 감춘다** (#148, 사용자 결정 — 비활성 버튼도
-            // 안내 스낵바도 아니다). 햄버거 [≡]는 그대로 남으므로 보관함·설정 진입은 잃지 않는다.
+            // [+](Figma Btn 174:5371)는 오늘 몫이 차면 **버튼 자체를 감춘다**(사용자 결정 — 비활성
+            // 버튼도 안내 스낵바도 아니다). [≡]는 남아 보관함·설정 진입은 잃지 않는다.
             if (!state.isAtDailyCap) {
                 HeaderActionButton(
                     icon = UntangleIcons.Plus,
@@ -116,8 +95,6 @@ internal fun HomeHeader(
                 )
             }
 
-            // [≡] — borderless white rounded-square (Figma Btn 174:5372): background.basic + a
-            // low-contrast assistive glyph, anchoring the {보관함, 설정} dropdown.
             Box {
                 HeaderActionButton(
                     icon = UntangleIcons.Menu,
@@ -130,7 +107,7 @@ internal fun HomeHeader(
             }
         }
 
-        // 날짜줄↔진행률 칸 12dp (목업 14px 근사). 할 일이 하나도 없으면 칸 자체를 그리지 않는다.
+        // 날짜줄↔진행률 칸 12dp(목업 14px 근사). 할 일 0개면 칸 자체를 그리지 않는다.
         if (state.totalCount > 0) {
             TodayProgressSegments(
                 total = state.totalCount,
@@ -142,11 +119,8 @@ internal fun HomeHeader(
 }
 
 /**
- * One 44×44 rounded-square (`shapes.sm` r10) header action button (#99 Btn/Icon). The [background]
- * fill, glyph [contentColor] and optional [borderColor] hairline are call-site driven so the same
- * shape renders both the lavender [+] and the white bordered [≡]. Not the shared
- * [com.untangle.core.designsystem.component.UntangleIconButton] Box variant because that is fixed
- * white — the [+] needs the lavender fill from the design.
+ * 44×44 사각 헤더 액션 버튼 — 공유 UntangleIconButton Box 변형을 쓰지 않는 이유: 그쪽은 흰 배경
+ * 고정인데 [+]는 라벤더 채움이 필요하다. 배경·글리프색·보더는 호출부 주도.
  */
 @Composable
 private fun HeaderActionButton(
@@ -183,7 +157,6 @@ private fun HeaderActionButton(
     }
 }
 
-/** The header hamburger dropdown (#99): 보관함 → the archive page, 설정 → the settings page (SettingsRoute, #91). */
 @Composable
 internal fun HamburgerMenu(
     expanded: Boolean,

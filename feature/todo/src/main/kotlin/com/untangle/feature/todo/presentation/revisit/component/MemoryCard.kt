@@ -35,37 +35,25 @@ import com.untangle.feature.todo.presentation.revisit.RevisitContract
 /** 카드 헤더 아이콘 원 지름 — `418:22133` 26dp(반지름 13 = 정원). `dimens.iconTile`(48)보다 훨씬 작다. */
 private val HeaderCircleSize = 26.dp
 
-/** 헤더 스파클 글리프 — `418:22134` 15dp(디자이너 아이콘 사이즈 시스템 밖 값). */
 private val HeaderGlyphSize = 15.dp
 
-/** 목록 행 체크 원 지름 — `418:22147` 20dp. */
 private val EntryCheckSize = 20.dp
 
 /** 목록 행 체크 링 두께 — `418:22147` 2dp(`dimens.hairline` 1dp보다 굵다). */
 private val EntryCheckBorder = 2.dp
 
-/** 완료 체크 안 글리프 — `418:22148` 12dp. */
 private val EntryCheckGlyphSize = 12.dp
 
-/** 체크 ↔ 제목 간격 — `418:22146` 10dp(4dp 그리드 밖). */
 private val EntryGap = 10.dp
 
-/** 목록 행 상하 패딩 — `418:22146` 7dp(4dp 그리드 밖). */
 private val EntryVerticalPadding = 7.dp
 
-/** 목록 행 사이 간격 — `418:22145` 2dp. */
 private val EntrySpacing = 2.dp
 
 /**
- * "어제의 기록" 카드 (#141, 디자인 정본 `418:22131`) — Revisit 화면의 본문.
- *
- * 위에서부터 헤더(스파클 + "어제의 기록") → 진행률 칸 + 격려 한 줄 → 구분선 → 요약 한 줄 → 그 날의
- * 할 일 목록(미완료 우선 3개, 넘치면 "외 N개") 순. 문구는 전부 [state]의 순수 파생값이라 이 파일은
- * 조판만 한다.
- *
- * 목록은 **읽기 전용**이다 — 지난 날의 기록이라 여기서 체크를 바꿀 수 없다. 그래서 공용 아톰
- * `UntangleCheckbox`(탭 가능·press 피드백·1px 링·`Role.Checkbox` 시맨틱)를 쓰지 않고 정본 스펙
- * (20dp·2px 링·읽기 전용)을 그대로 그리는 화면 전용 [RevisitEntryRow]를 둔다(계약 §4-C).
+ * "어제의 기록" 카드(디자인 정본 `418:22131`) — 문구는 전부 [state]의 순수 파생값이라 이 파일은
+ * 조판만 한다. 목록은 **읽기 전용**(지난 날의 기록이라 체크를 바꿀 수 없다) — 탭 가능한 공용
+ * `UntangleCheckbox` 대신 정본 스펙(20dp·2px 링)을 그대로 그리는 화면 전용 [RevisitEntryRow]를 둔다.
  */
 @Composable
 internal fun MemoryCard(
@@ -78,16 +66,15 @@ internal fun MemoryCard(
     val shape = UntangleTheme.shapes.xl
 
     UntangleCard(
-        // 정본은 이 카드에만 얕은 그림자(0 2 7 rgba(26,26,36,0.07))를 준다 — #97에서 카드를 평평하게
-        // 만든 뒤라 아톰 기본값은 그림자가 없고, 여기서만 호출부 관심사로 얹는다(FAB 글로우 선례).
+        // 정본은 이 카드에만 얕은 그림자를 준다 — 아톰 기본은 그림자가 없어 호출부 관심사로만
+        // 얹는다(FAB 글로우 선례).
         modifier = modifier
             .fillMaxWidth()
             .shadow(elevation = dimens.cardElevation, shape = shape),
         shape = shape,
         contentPadding = PaddingValues(dimens.space5),
     ) {
-        // 카드 안 세로 리듬 12dp — UntangleCard의 ColumnScope는 arrangement를 노출하지 않아
-        // 간격 전용 Column을 한 겹 둔다(자식마다 padding을 흩뿌리지 않기 위해).
+        // UntangleCard의 ColumnScope는 arrangement를 노출하지 않아 간격 전용 Column을 한 겹 둔다.
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(dimens.space3),
@@ -166,12 +153,9 @@ internal fun MemoryCard(
 }
 
 /**
- * 기록 목록 한 줄 (`418:22146`) — 읽기 전용. 완료는 채운 원 + 흰 체크 + 흐린 제목, 미완료는 빈 원 +
- * 또렷한 제목.
- *
- * 완료 표시색 `#C75D5D`는 **우선순위 High 토큰과 같은 값**이라 새 슬롯을 만들지 않고 core:ui의
- * `UntangleColors.priority(Importance.HIGH).strong`을 쓴다(#110 매핑 소유처). 여기서의 의미는
- * "중요도 높음"이 아니라 정본이 지정한 회고 완료색이며, 값이 갈라지면 그때 슬롯을 분리한다.
+ * 기록 목록 한 줄(`418:22146`) — 읽기 전용. 완료색 `#C75D5D`는 우선순위 High 토큰과 같은 값이라 새
+ * 슬롯 없이 `UntangleColors.priority(Importance.HIGH).strong`을 쓴다 — 의미는 "중요도"가 아니라
+ * 정본이 지정한 회고 완료색이며, 값이 갈라지면 그때 슬롯을 분리한다.
  */
 @Composable
 private fun RevisitEntryRow(

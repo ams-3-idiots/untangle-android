@@ -13,13 +13,8 @@ import com.untangle.feature.todo.presentation.archive.ArchiveViewModel
 import com.untangle.core.navigation.ArchiveRoute as ArchiveNavKey
 
 /**
- * Public entry point for the 보관함 (archive) page (#99) — a back-stack destination reached from the
- * home header's hamburger menu.
- *
- * Stateful: obtains the [ArchiveViewModel] via Hilt, subscribes to `uiState`, collects one-shot
- * `sideEffect`s, and renders the stateless [ArchiveScreen]. Navigation (back → home) is hoisted
- * through [onNavigate]; this feature owns no back stack and never references another feature.
- * Restore confirmations are hoisted through [onShowSnackbar] (the app owns the single SnackbarHost).
+ * 보관함 페이지 public 진입점(백스택 목적지 — 홈 햄버거에서 진입). 상태 수집·SideEffect 배선 후
+ * stateless [ArchiveScreen]을 렌더하며, 네비게이션·스낵바는 hoist.
  */
 @Composable
 fun ArchiveRoute(
@@ -44,11 +39,7 @@ fun ArchiveRoute(
     )
 }
 
-/**
- * Registers the archive destination in the app's Nav3 entry provider. The app threads its shared
- * snackbar host through [onShowSnackbar] so this back-stack destination can surface the restore
- * confirmation on the app-level Scaffold host.
- */
+/** app entry provider에 보관함 목적지를 등록한다. */
 fun EntryProviderScope<NavKey>.archiveEntry(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,

@@ -68,38 +68,15 @@ import kotlinx.coroutines.flow.first
 /** 하위 작업 행의 사각 체크(Btn/Checkbox_b) 지름 — 상세 시트 전용(홈 카드의 원형 18과 구분). */
 private val SubtaskCheckSize = 22.dp
 
-/** 섹션 헤더·행의 20dp 글리프(+·연필·휴지통·⋯) 한 변. */
 private val RowGlyphSize = 20.dp
 
 /** 하위 작업 행 오버플로 버튼 한 변 — 헤더의 44 Box보다 작은 인라인 유틸 크기. */
 private val RowMenuButtonSize = 28.dp
 
 /**
- * Manual-add sheet (spec §4 + §4-C ③): title + the shared **controlled** [UntangleInputBar]
- * (core:ui, TEA-326) + a chip row [걸리는 시간][메모], and — once the [MemoToggleChip] is tapped —
- * a 메모 field revealed **at the bottom** (사용자 요청 #99/#100: quick-add stays quick; memo is
- * written below on demand). The title draft is hoisted **here** (the input bar is consumed
- * controlled — `value`/`onValueChange`). The optional 메모 stays unobtrusive — its raw text is
- * passed straight through; the use case normalises it (trim, blank → null).
- *
- * #138 changes:
- * - **우선순위 칩 제거** — the home list stopped bucketing by importance (#133 flat IA), so the app
- *   no longer has a user-facing priority. New todos are stored at the repository's fixed default;
- *   the `importance` column itself stays (mobile-agreed schema, the AI still writes it).
- * - **자동 키보드** — quick capture shouldn't need a second tap, so the sheet focuses its title
- *   field itself, and the content column carries `imePadding()` so the chips / 메모 field ride
- *   above the IME instead of hiding behind it.
- *
- * #145 changes (실기기 키보드 피드백):
- * - **키보드는 시트가 안착한 뒤에** — the focus request used to fire on the first frame (the shared
- *   bar's old `autoFocus`), so the IME animated *into* the sheet's enter animation and the sheet
- *   read as 시트 → 키보드 → 시트. The sheet now owns its [SheetState] and waits for
- *   `currentValue == Expanded` before focusing, making the order always [시트 상승] → [키보드 상승].
- * - **메모는 칩 행 위** (상세 시트와 같은 제목 → 메모 → 칩 순서) and tapping the [MemoToggleChip]
- *   moves the caret into the memo field — previously it only revealed the field, leaving the caret
- *   in the title so a second tap was needed.
- *
- * Send / IME inserts immediately (§2, zero latency, [onSubmit]) and closes the sheet.
+ * 수동 추가 시트. 제목 draft는 여기서 hoist(공유 [UntangleInputBar]를 controlled로 소비 — 시간/메모
+ * 픽과 함께 제출해야 한다). 메모는 기본 숨김 → [MemoToggleChip]으로 칩 행 **위**에 노출(상세 시트와
+ * 같은 제목 → 메모 → 칩 순서). raw 메모는 그대로 넘긴다(trim·blank→null 정규화는 use case 소관).
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -112,30 +89,25 @@ internal fun AddTodoSheet(
     var titleDraft by rememberSaveable { mutableStateOf("") }
     var memoDraft by rememberSaveable { mutableStateOf("") }
     var minutesDraft by rememberSaveable { mutableStateOf<Int?>(null) }
-    // #99/#100: memo is hidden by default (quick-add stays quick) and revealed by the
-    // [MemoToggleChip] — since #145 the field appears **above** the chip row, matching the detail
-    // sheet's 제목 → 메모 → 칩 order. Sheet-local visibility; the draft itself stays the consumer's,
-    // so toggling the field off KEEPS any typed text (least surprising — it still submits).
+    // 필드를 접어도 입력값은 보존·제출된다(접었다 펴면 그대로인 쪽이 덜 놀랍다).
     var memoVisible by rememberSaveable { mutableStateOf(false) }
 
-    // #145: the sheet owns its state so it can tell when the enter animation has settled, and owns
-    // both focus requesters so the caret can move between the two fields without a keyboard round trip.
+    // 시트가 자기 sheetState를 소유해야 진입 애니메이션 안착을 알 수 있다. 두 focus requester로 캐럿이 필드를 오간다.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocus = remember { FocusRequester() }
     val memoFocus = remember { FocusRequester() }
-    // One-shot request set by the chip tap only. A LaunchedEffect keyed on memoVisible would also
-    // fire when rememberSaveable restores `true` after process death and fight the title focus below.
+    // 칩 탭만 세우는 1회성 요청 — memoVisible 키의 LaunchedEffect였다면 프로세스 데스 복원 때도 발화해
+    // 아래 제목 포커스와 경합한다.
     var pendingMemoFocus by remember { mutableStateOf(false) }
 
     LaunchedEffect(sheetState) {
-        // Focus **after** the sheet lands (Hidden → Expanded; skipPartiallyExpanded leaves no third
-        // value). Requesting on the first frame made the IME animate into the sheet's own animation.
+        // 포커스는 시트 안착 후(Hidden → Expanded; skipPartiallyExpanded라 제3값 없음) — 첫 프레임에
+        // 요청하면 IME가 시트 진입 애니메이션과 겹쳐 시트 → 키보드 → 시트로 출렁인다.
         snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
         titleFocus.requestFocus()
     }
     LaunchedEffect(pendingMemoFocus) {
         if (pendingMemoFocus) {
-            // Runs after the memo field is composed (the chip flipped memoVisible this frame).
             memoFocus.requestFocus()
             pendingMemoFocus = false
         }
@@ -150,9 +122,7 @@ internal fun AddTodoSheet(
             )
             Spacer(Modifier.height(dimens.space4))
 
-            // Controlled consumption (TEA-326 확장, coordinator-approved): the sheet owns the draft
-            // so the estimate/memo picks submit alongside it; the caller clears on send (controlled
-            // mode does not auto-clear).
+            // controlled 모드는 self-clear가 없어 전송 시 호출부가 비운다.
             UntangleInputBar(
                 value = titleDraft,
                 onValueChange = { titleDraft = it },
@@ -165,8 +135,7 @@ internal fun AddTodoSheet(
                 focusRequester = titleFocus,
             )
 
-            // 메모 필드 — [MemoToggleChip] 탭 시 **칩 행 위**에 노출(Figma TF/Memo 결·gray md box).
-            // raw text passes through (the use case normalises trim·blank→null). Enter = 줄바꿈(#145).
+            // Enter = 줄바꿈 유지(사용자 결정 — 제목과 달리 IME Done 액션이 없다).
             if (memoVisible) {
                 Spacer(Modifier.height(dimens.space2))
                 UntangleTextField(
@@ -187,16 +156,13 @@ internal fun AddTodoSheet(
                 horizontalArrangement = Arrangement.spacedBy(dimens.space2),
                 verticalArrangement = Arrangement.spacedBy(dimens.space2),
             ) {
-                // Shared core:ui picker (domain-free). 우선순위 칩은 #138에서 제거 — 걸리는 시간만 남는다.
                 EstimatePickerChip(
                     minutes = minutesDraft,
                     reflectValue = true,
                     onSelect = { minutesDraft = it },
                 )
-                // 메모 toggle (#99/#100): Active look once the field is shown OR a memo was already
-                // typed (so a hidden-but-non-blank memo still reads as attached). #145: opening moves
-                // the caret into the memo; closing hands it back to the title so the keyboard stays up
-                // (letting focus die with the removed field would collapse the IME and re-grow the sheet).
+                // hasMemo: 숨긴 상태라도 입력값이 있으면 Active. 열면 캐럿을 메모로, 닫으면 제목으로 —
+                // 사라진 필드와 함께 포커스를 죽이면 IME가 접혔다 다시 올라와 시트가 출렁인다.
                 MemoToggleChip(
                     hasMemo = memoVisible || memoDraft.isNotBlank(),
                     onClick = {
@@ -210,29 +176,10 @@ internal fun AddTodoSheet(
 }
 
 /**
- * Edit / detail sheet — the shared core:ui [UntangleDetailSheet] (#84 연장, 정본 `196:18938`).
- * The shell owns the header (inline title + ⋯ menu), the [⏰ 걸리는 시간] chip and the always-visible
- * inline 메모 field; this feature supplies the [UntangleDetailSheet] `headerMenu` slot
- * ([EditHeaderMenu]) and its `content` slot: the **하위 작업 섹션** ([SubtaskSection]) followed by
- * the full-width [할 일 쪼개기 / 더 쪼개기] button.
- *
- * #138 changes:
- * - **우선순위 제거** — the priority chip is gone from the shell (the home list stopped bucketing by
- *   importance in #133), so the sheet edits title / memo / 걸리는 시간 only.
- * - **하위 작업 재구성** — 미완료 rows → `+ 하위 작업 추가하기` → 완료 rows(취소선, 하단) with a
- *   "완료된 작업 숨기기" toggle; rows are renameable (제목 탭) and deletable (⋯ 메뉴).
- * - **[할 일 쪼개기] 하단 이동** — always shown (label becomes "더 쪼개기" once subtasks exist)
- *   instead of only appearing on a childless todo.
- * - **보관/삭제** — the ⋯ menu now archives *this* todo ("보관함으로 보내기", undoable through the
- *   home snackbar) instead of navigating to the archive page; 삭제 goes through a confirm dialog.
- *
- * Save model: **즉시 반영** (§2 zero-latency grammar) — every field change (title / memo / the
- * estimate pick) dispatches [TodoContract.Intent.UpdateDetails] with the sheet's full current
- * draft. Drafts are sheet-local (`rememberSaveable` keyed by [target] id) so Room re-emissions
- * refresh the subtask list/check states without ever clobbering in-progress typing. A blank title
- * falls back to the last persisted [target] title so clearing the field mid-edit still lets the
- * sibling fields persist. Tall sheets scroll internally (the shell's `verticalScroll`) and the
- * sheet is `skipPartiallyExpanded` — many subtasks no longer clip on small phones.
+ * 상세/편집 시트 — 공유 셸 [UntangleDetailSheet] 소비(정본 `196:18938`), 이 피처는 `headerMenu`와
+ * `content`(하위 작업 섹션 + 쪼개기 버튼) 슬롯만 주입한다. 저장 모델 = 즉시 반영: 필드 변경마다 전체
+ * draft로 [TodoContract.Intent.UpdateDetails]. draft는 시트 로컬(`rememberSaveable`, [target] id 키)
+ * — Room 재방출이 하위 목록·체크는 갱신하되 입력 중 텍스트를 덮지 않는다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -249,10 +196,8 @@ internal fun EditTodoSheet(
     var confirmDelete by rememberSaveable(target.id) { mutableStateOf(false) }
 
     /**
-     * 즉시 반영: push the whole current draft — a partial UPDATE, so status / sourceExcerpt /
-     * parentId (and, since #138, importance) are preserved. A blank title falls back to the last
-     * persisted [Todo.title] so clearing the field mid-edit still lets the sibling fields
-     * (memo/estimate) persist instead of the whole update being vetoed and lost on close.
+     * 전체 draft를 미는 부분 UPDATE. 빈 제목은 마지막 저장 제목으로 폴백 — 제목을 지우던 중에도 형제
+     * 필드(memo/시간)가 저장되고, 업데이트가 통째로 거부·유실되지 않는다.
      */
     fun pushUpdate() = onIntent(
         TodoContract.Intent.UpdateDetails(
@@ -288,16 +233,12 @@ internal fun EditTodoSheet(
             )
         },
     ) {
-        // 빈 영역 탭 → 키보드 내림은 #145에서 셸(UntangleDetailSheet)로 올라갔다 — 헤더/메모/칩 영역까지
-        // 함께 덮고 chat 카드 상세 시트도 같은 동작을 얻는다. 여기서는 중복으로 달지 않는다.
+        // 빈 영역 탭 → 키보드 내림은 셸(UntangleDetailSheet)이 소유 — 여기 중복으로 달지 않는다.
         Column {
             SubtaskSection(target = target, completingIds = completingIds, onIntent = onIntent)
 
             Spacer(Modifier.height(dimens.space5))
 
-            // §5 (b), #84 / #116 C-3: closes this sheet and opens the Chat 쪼개기 overlay with this
-            // todo as context (picker skipped). #138 moved it **below** the subtask section and made
-            // it permanent — an already broken-down todo can still be split further ("더 쪼개기").
             UntangleButton(
                 text = if (target.subtasks.isEmpty()) "할 일 쪼개기" else "더 쪼개기",
                 onClick = { onIntent(TodoContract.Intent.SplitTodo) },
@@ -307,9 +248,8 @@ internal fun EditTodoSheet(
             )
         }
 
-        // Destructive confirm (#138 §F): a Dialog owns its own window, so it draws above this
-        // ModalBottomSheet — unlike a snackbar, which the sheet window hides (#134 실측). That is
-        // also why 삭제 confirms here instead of offering an undo snackbar.
+        // Dialog는 자체 window라 이 ModalBottomSheet 위에 그려진다 — 스낵바는 시트 window에 가려지므로,
+        // 삭제가 실행취소 스낵바 대신 확인 다이얼로그를 쓰는 이유이기도 하다.
         if (confirmDelete) {
             UntangleDialog(
                 title = "할 일을 삭제할까요?",
@@ -328,19 +268,9 @@ internal fun EditTodoSheet(
 }
 
 /**
- * The edit sheet's header trailing slot (fed to [UntangleDetailSheet]'s `headerMenu`): the ⋯
- * overflow [UntangleIconButton] + its {할 일 쪼개기, 보관함으로 보내기, 삭제} [DropdownMenu] (each
- * with a 20dp leading icon). Screen-local — the shell owns the inline title.
- *
- * #138: the old "보관함" row **navigated to the archive page**, which read as "archive this todo"
- * but did something else entirely; it is replaced by the real
- * [TodoContract.Intent.ArchiveFromEdit] ("보관함으로 보내기", undoable through the home snackbar).
- * Reaching the archive *page* stays on the home ≡ menu. 삭제 is routed through [onDeleteRequest] so
- * the caller can confirm first.
- *
- * 메뉴를 열기 직전 키보드를 내린다(#138 §E — 드롭다운이 IME에 밀리지 않게). 포커스 핸들은 이 컴포저블
- * **안에서** 읽는다: 이 슬롯은 시트 window의 컴포지션에서 렌더되므로, 바깥에서 읽어 넘긴 핸들은 메인
- * window를 가리켜 아무 것도 하지 않는다(#145 실측).
+ * 상세 시트 헤더 ⋯ 오버플로 드롭다운. 메뉴를 열기 직전 키보드를 내린다(드롭다운이 IME에 밀리지 않게)
+ * — 포커스 핸들은 이 컴포저블 **안에서** 읽는다: 이 슬롯은 시트 window의 컴포지션에서 렌더되므로,
+ * 바깥에서 읽어 넘긴 핸들은 메인 window를 가리켜 아무 것도 하지 않는다.
  */
 @Composable
 private fun EditHeaderMenu(
@@ -353,8 +283,6 @@ private fun EditHeaderMenu(
     val keyboardController = LocalSoftwareKeyboardController.current
     Box {
         var menuOpen by remember { mutableStateOf(false) }
-        // A standalone utility overflow button in the detail-sheet header trailing slot → the
-        // Btn/Icon 44×44 white rounded-square (Box); the Neutral style tints the glyph.
         UntangleIconButton(
             icon = UntangleIcons.MeatballHorizontal,
             onClick = {
@@ -423,21 +351,8 @@ private fun EditHeaderMenu(
 }
 
 /**
- * 하위 작업 섹션 (#138 — 사용자가 고른 두 시안의 혼합):
- *
- * ```
- * 하위 작업  🔗 2 / 5              완료된 작업 숨기기
- * ─────────────────────────────────────────────
- * ☐ 미완료 행                                  ⋯
- * +  하위 작업 추가하기
- * ☑ 완료 행 (취소선)                            ⋯
- * ```
- *
- * The rows are **partitioned in presentation** (미완료 먼저, 완료는 하단) rather than reordered in
- * storage — each group keeps its `sort_order` run order, so checking a row visually moves it to the
- * bottom without ever renumbering the table. The "완료된 작업 숨기기/보기" toggle is **sheet-local**
- * (`rememberSaveable` keyed by the parent id, default = 완료 보임): a viewing preference, not
- * persisted state. The `n / m` count comes from the shared presentation helper [progress].
+ * 하위 작업 섹션. 행은 **presentation에서 파티션**(미완료 → 추가 필드 → 완료 취소선 하단) — 저장
+ * `sort_order`는 재번호화하지 않는다. "완료된 작업 숨기기/보기"는 시트 로컬 보기 설정(비영속).
  */
 @Composable
 private fun SubtaskSection(
@@ -449,8 +364,7 @@ private fun SubtaskSection(
     val typography = UntangleTheme.typography
     val dimens = UntangleTheme.dimens
 
-    // Partition on the persisted flag only (#147): a row whose completion is still pending keeps
-    // its place in 미완료 while rendering as done, and slides into 완료 when the commit lands.
+    // 파티션은 저장된 isDone만 본다 — 지연 커밋 대기 행은 완료 룩으로 제자리를 지키다 커밋 때 이동.
     val (pending, completed) = target.subtasks.partition { !it.isDone }
     val progress = target.subtasks.progress()
     var hideCompleted by rememberSaveable(target.id) { mutableStateOf(false) }
@@ -468,7 +382,6 @@ private fun SubtaskSection(
             color = colors.label.neutral,
         )
         if (progress != null) {
-            // 🔗 n/m — the same chain count the home card meta row shows (#133).
             Icon(
                 imageVector = UntangleIcons.Link,
                 contentDescription = null,
@@ -496,9 +409,8 @@ private fun SubtaskSection(
     HorizontalDivider(thickness = dimens.hairline, color = colors.line.light)
     Spacer(Modifier.height(dimens.space1))
 
-    // key(id) is load-bearing (#147): a row that completes leaves 미완료 and its successor takes the
-    // slot — without an identity that successor **inherits the checkbox animation state** and
-    // flashes checked for a frame.
+    // key(id)가 하는 일: 완료된 행이 미완료를 떠나면 다음 행이 슬롯을 물려받는데, identity가 없으면
+    // 체크박스 애니메이션 상태까지 상속해 한 프레임 체크된 채 번쩍인다.
     pending.forEach { subtask ->
         key(subtask.id) {
             DetailSubtaskRow(
@@ -521,23 +433,10 @@ private fun SubtaskSection(
 }
 
 /**
- * One subtask row of the detail sheet: a Btn/Checkbox_b 사각 체크 + 제목 + 우측 ⋯ 오버플로. Distinct
- * from the home card's inline [SubtaskRow] (round check, read-only) — here a row is fully editable
- * (#138):
- *
- * - **제목 탭 → 인라인 편집**: the title turns into a [BasicTextField] focused on the spot. IME
- *   `Done` drops focus, and losing focus **commits** (trimmed; unchanged or blank text is a no-op),
- *   so tapping elsewhere saves instead of silently discarding the edit.
- * - **⋯ → {수정, 삭제}**: 수정 enters that same inline edit; 삭제 removes the row immediately (soft
- *   delete). No confirm/undo on purpose — a snackbar would be hidden behind this sheet's own window
- *   (#134 실측) and re-adding a step costs one tap.
- *
- * The pre-#138 trailing `≡` drag handle is gone: reordering was never wired, so the affordance
- * promised something the row could not do.
- *
- * #157: AI 쪼개기가 채운 `estimatedMinutes`는 도메인까지 올라오지만 **어느 행에서도 그리지 않는다**
- * (사용자 결정 — 홈 카드에 이어 여기서도 제외). 값은 `tasks` 컬럼과 [Subtask]에 살아 있으므로,
- * 노출 결정이 서면 매퍼가 아니라 이 렌더만 되살리면 된다.
+ * 상세 시트 하위 행. 제목 탭 = 인라인 편집 — 커밋 경로는 **포커스 상실 하나**(IME Done은 포커스만
+ * 내림; trim 후 빈 값·무변경 no-op — 다른 곳을 탭해도 편집이 조용히 버려지지 않는다). 삭제는
+ * 확인·실행취소 없음 — 스낵바는 이 시트의 자체 window에 가려진다. [Subtask.estimatedMinutes]는
+ * 그리지 않는다(사용자 결정) — 노출이 정해지면 매퍼가 아니라 이 렌더만 되살리면 된다.
  */
 @Composable
 private fun DetailSubtaskRow(
@@ -581,7 +480,7 @@ private fun DetailSubtaskRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dimens.space2),
     ) {
-        // `|| completing` (#147): checked the moment it is tapped, before the deferred write lands.
+        // 지연 커밋 대기 중이면 저장 전이라도 체크로 그린다.
         val done = subtask.isDone || completing
         UntangleCheckbox(
             checked = done,
@@ -598,7 +497,7 @@ private fun DetailSubtaskRow(
                 textStyle = typography.body2.copy(color = colors.label.normal),
                 cursorBrush = SolidColor(colors.primary.normal),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                // Done only drops focus; the focus-loss handler below is the single commit path.
+                // Done은 포커스만 내린다 — 커밋 경로는 아래 focus-loss 핸들러 하나다.
                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                 modifier = Modifier
                     .weight(1f)
@@ -675,15 +574,7 @@ private fun DetailSubtaskRow(
     }
 }
 
-/**
- * The "+ 하위 작업 추가하기" input (정본 196:18336 TF/Taskplus — a **plain** row, no border/pill,
- * no send button): a leading + glyph and a plain field; IME Done inserts immediately with `parentId`
- * and clears. Screen-internal on purpose — the 1-consumer shape (borderless, sendless) is this
- * sheet's own.
- *
- * #138: the field **keeps focus** after a submit so several steps can be typed in a row (the
- * keyboard no longer collapses between them).
- */
+/** "+ 하위 작업 추가하기"(정본 196:18336) — IME Done이 즉시 insert 후 비우되 **포커스는 유지**(연속 입력). */
 @Composable
 internal fun AddSubtaskField(
     onSubmit: (String) -> Unit,
@@ -719,8 +610,6 @@ internal fun AddSubtaskField(
             singleLine = true,
             textStyle = typography.body2.copy(color = colors.label.normal),
             cursorBrush = SolidColor(colors.primary.normal),
-            // Done inserts and clears **without** dropping focus (연속 추가) — the keyboard stays up
-            // for the next step.
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.weight(1f),

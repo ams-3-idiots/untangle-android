@@ -41,10 +41,8 @@ import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 
-// "One-off micro adjustment" sizes measured off the design mock (claude.ai/design
-// `Tangle Prototype.dc.html`, "4. 오늘 할 일 (홈)"). None maps cleanly onto a UntangleDimens slot
-// (the card deliberately runs a tighter 24 check than the atom's 28).
-/** 리딩 체크서클 / 보관함 복원 아이콘 지름 (#138에서 우선순위 틴트 은퇴 — 중립색). */
+// 목업(claude.ai/design `Tangle Prototype.dc.html`, "4. 오늘 할 일 (홈)") 실측의 1회성 미세 치수 —
+// UntangleDimens 슬롯에 대응하지 않는다(카드는 아톰 28보다 타이트한 24 체크를 의도).
 private val CardCheckSize = 24.dp
 
 /**
@@ -53,46 +51,28 @@ private val CardCheckSize = 24.dp
  */
 private val CardContentIndent = CardCheckSize + 12.dp
 
-/** 메타 행 글리프(시계·체인) 한 변 — 목업 실측 16. */
 private val MetaIconSize = 16.dp
 
-/** 하위작업 펼침 chevron 한 변 — 목업 실측 16에서 22로 키움(실기기 대조, #138). */
+/** 하위작업 펼침 chevron 한 변 — 목업 실측 16 대신 22(실기기 대조로 키움). */
 private val ChevronSize = 22.dp
 
 /** 22dp 글리프를 30dp 터치 타깃으로 넓히는 여백(4dp×2) — 시각 크기는 그대로. */
 private val ChevronTouchPadding = 4.dp
 
-/** 메타 항목 사이 구분 점 — 목업 실측 3(구 4에서 축소). */
 private val DotSize = 3.dp
 
-/** 하위 행 상하 여백 — 목업 실측 `padding: 10px 0`. */
 private val SubtaskRowVerticalPadding = 10.dp
 
-/** 하위 행 체크 지름 — 목업 실측 18(카드 체크 24보다 작다). */
 private val SubtaskCheckSize = 18.dp
 
 /**
- * A single home card (#133, design mock "4. 오늘 할 일 (홈)"). One entry point, three clearly
- * separated layouts (D7 — 하위작업 유무로 분기):
+ * 홈 카드 단일 진입점 — 상태·하위작업 유무로 3분기([ActiveWithSubtasksCard] / [ActiveSimpleCard] /
+ * [CompletedCard]). 카드는 중요도를 인코딩하지 않는다(체크서클은 아톰 기본 중립색).
  *
- *  - **(A) ACTIVE + 하위작업 있음** — [ActiveWithSubtasksCard]: 제목 행(체크 + 제목 +
- *    펼침 chevron) → 메타 행(🕐 예상 시간 · 🔗 완료/전체) → 구분선 + 미완료 하위 행 목록.
- *    진행률 바는 없다(체인 카운트가 대신한다).
- *  - **(B) ACTIVE + 하위작업 없음** — [ActiveSimpleCard]: 체크 + 제목, 예상 시간이 있을 때만 메타 한 줄.
- *    chevron·구분선·하위목록 없음.
- *  - **(C) DONE / ARCHIVED** — [CompletedCard]: #133 D1로 **현행 룩 유지**(목업의 라벤더 배경·보라
- *    제목 미채택). DONE = 채움 체크 + `label.neutral` 취소선 제목, ARCHIVED = 체크 없이
- *    trailing ↻ 복원 힌트. 메모·메타·하위 행은 그리지 않는다.
- *
- * #138: 카드는 더 이상 중요도를 인코딩하지 않는다 — 체크서클의 우선순위 틴트
- * (`colors.priority(importance).strong`, #99)가 은퇴하고 아톰 기본 중립색으로 그린다.
- *
- * @param expanded 하위작업 인라인 펼침 여부. 호출부가 `id !in collapsedIds`로 넘긴다 — 홈 기본은
- *   **펼침**(#133, 목업 `c1open: true`).
- * @param completingIds 체크됐지만 아직 커밋되지 않은 행들의 id (#147, `State.completingIds` 그대로).
- *   이 카드나 그 하위 행이 여기 들어 있으면 **제자리에** 있으면서 체크·취소선·뮤트된 제목만 완료된
- *   모습으로 바뀐다 — 그 뒤 Room 방출이 카드를 완료 자리로 옮기거나(부모) 미완료 목록에서
- *   빼낸다(하위). 부모/하위를 한 세트로 받는 이유는 하위 행이 이 카드 안에서 렌더되기 때문.
+ * @param expanded 하위작업 인라인 펼침 — 호출부가 `id !in collapsedIds`로 넘긴다(홈 기본 = 펼침).
+ * @param completingIds 체크됐지만 아직 커밋 전인 행 id(`State.completingIds` 그대로) — 들어 있으면
+ *   **제자리에서** 완료 룩으로만 바뀌고, 이동은 그 뒤 Room 방출이 한다. 부모/하위를 한 세트로 받는
+ *   이유는 하위 행이 이 카드 안에서 렌더되기 때문.
  */
 @Composable
 internal fun TodoCard(
@@ -110,7 +90,7 @@ internal fun TodoCard(
     val active = todo.status == TaskStatus.ACTIVE
     val completing = todo.id in completingIds
     val hasSubtasks = active && todo.subtasks.isNotEmpty()
-    // The mock lists 미완료 하위작업만 (`cardSubs = dsubs.filter(!done)`).
+    // 목업은 미완료 하위작업만 나열한다.
     val pendingSubtasks = if (hasSubtasks) todo.subtasks.filter { !it.isDone } else emptyList()
     val subtaskListOpen = hasSubtasks && expanded && onToggleSubtask != null && pendingSubtasks.isNotEmpty()
 
@@ -145,11 +125,7 @@ internal fun TodoCard(
     }
 }
 
-/**
- * (A) ACTIVE + 하위작업 있음. Title row carries the only chevron in the card; the meta row shows
- * 🕐 예상 시간 (있을 때) · 🔗 완료/전체 and is **not** clickable (the chevron owns the toggle).
- * The subtask list slides open (collapse is instant — 사용자 요청 #116 후속).
- */
+/** (A) ACTIVE + 하위작업 있음 — 펼침 토글은 제목 행 chevron 전용, 펼침만 애니메이션(접기 즉시 — 사용자 결정). */
 @Composable
 private fun ActiveWithSubtasksCard(
     todo: Todo,
@@ -180,7 +156,6 @@ private fun ActiveWithSubtasksCard(
         Spacer(Modifier.height(dimens.space2)) // 제목행↔메타행 (목업 6px 근사)
         CardMetaRow {
             val estimate = todo.estimatedMinutes
-            // 목업: [🕐 2시간] · [🔗 2/5] — 구분 점은 양쪽 항목이 다 있을 때만.
             if (estimate != null) TimeLabel(minutes = estimate)
             if (estimate != null && progress != null) Dot()
             if (progress != null) SubtaskCountLabel(progress = progress)
@@ -190,18 +165,14 @@ private fun ActiveWithSubtasksCard(
             UntangleExpandVisibility(visible = expanded, animateCollapse = false) {
                 Column {
                     Spacer(Modifier.height(dimens.space3))
-                    // 목업: 구분선 → 하위 행 → (행마다) 구분선.
                     SubtaskDivider()
                     pendingSubtasks.forEach { subtask ->
-                        // key(id) is load-bearing (#147): when a completed row leaves this list its
-                        // successor slides into the same slot, and without an identity it would
-                        // **inherit that row's checkbox animation state** — the next step flashed
-                        // checked for a frame. Keying ties the animation to the subtask.
+                        // key(id)가 하는 일: 완료된 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데,
+                        // identity가 없으면 체크박스 애니메이션 상태까지 상속해 한 프레임 체크로 번쩍인다.
                         key(subtask.id) {
                             SubtaskRow(
                                 subtask = subtask,
-                                // Checked in place while its write is still pending — the row only
-                                // leaves this list once the commit flips `isDone`.
+                                // 커밋 전에도 체크로 그린다 — 행은 커밋이 isDone을 뒤집을 때에야 목록을 떠난다.
                                 completing = subtask.id in completingIds,
                                 onToggle = { onToggleSubtask(subtask) },
                             )
@@ -214,10 +185,7 @@ private fun ActiveWithSubtasksCard(
     }
 }
 
-/**
- * (B) ACTIVE + 하위작업 없음 — 체크 + 제목뿐. 예상 시간이 없으면 메타 행 자체를 그리지 않아
- * 제목 한 줄짜리 카드가 된다.
- */
+/** (B) ACTIVE + 하위작업 없음 — 예상 시간이 없으면 메타 행 자체를 그리지 않는다(제목 한 줄 카드). */
 @Composable
 private fun ActiveSimpleCard(
     todo: Todo,
@@ -244,10 +212,8 @@ private fun ActiveSimpleCard(
 }
 
 /**
- * (C) DONE / ARCHIVED — **현행 룩 그대로**(#133 D1): 흰 카드 위에 DONE = **채움** 체크(#138에서
- * 중요도 틴트 은퇴 — 아톰 기본색) + `label.neutral` 취소선 제목, ARCHIVED = 체크 없이 trailing ↻
- * 복원 힌트 + `label.neutral` 제목.
- * 메모·메타·하위 행은 렌더하지 않는다.
+ * (C) DONE = 채움 체크 + 취소선 / ARCHIVED = 체크 없이 ↻ 복원 힌트. 메모·메타·하위 미렌더.
+ * 목업의 라벤더 완료 룩은 미채택(사용자 결정).
  */
 @Composable
 private fun CompletedCard(
@@ -266,7 +232,6 @@ private fun CompletedCard(
         } else {
             null
         },
-        // Archived cards restore on tap — a trailing ↻ hint (no leading check).
         trailing = if (archived) {
             {
                 Icon(
@@ -282,11 +247,6 @@ private fun CompletedCard(
     )
 }
 
-/**
- * The shared card title row: an optional [leading] control (the priority check), the weighted title
- * and an optional [trailing] slot (chevron / 복원 힌트). Gap 12dp, vertically centred — the mock's
- * `align-items: center`.
- */
 @Composable
 private fun CardTitleRow(
     title: String,
@@ -311,10 +271,7 @@ private fun CardTitleRow(
     }
 }
 
-/**
- * 활성 카드 제목 색 — 완료 대기(#147) 동안 `label.strong` → `label.neutral`로 넘어간다. 취소선이
- * 즉시 그어지는 것과 함께, 카드가 아직 제자리에 있는 동안 "완료됨"으로 읽히게 하는 절반이다.
- */
+/** 완료 대기 중 제목색 strong→neutral 전이 — 취소선과 함께, 카드가 제자리에 있는 동안 "완료됨"으로 읽히게 하는 절반. */
 @Composable
 private fun completingTitleColor(completing: Boolean): Color {
     val colors = UntangleTheme.colors
@@ -325,14 +282,7 @@ private fun completingTitleColor(completing: Boolean): Color {
     return color
 }
 
-/**
- * The leading check-circle. **#138에서 우선순위 UI가 은퇴** — 체크서클은 더 이상 중요도를 인코딩하지
- * 않고 아톰 기본 중립색(ring `label.disable` / fill `primary.normal`)으로 그린다(#99의
- * `colors.priority(importance).strong` 틴트 폐기; 저장된 importance 값·컬럼은 그대로 유지된다).
- * Renders nothing without an [onToggle] — the check is the toggle.
- *
- * 탭에는 가벼운 햅틱을 붙인다(#147): 완료는 화면을 보지 않고도 확정감이 필요한 유일한 카드 동작이다.
- */
+/** 리딩 체크서클 — [onToggle] 없으면 그리지 않는다(체크가 곧 토글). 탭 햅틱: 완료는 화면을 안 보고도 확정감이 필요하다. */
 @Composable
 private fun CardCheck(
     checked: Boolean,
@@ -350,7 +300,7 @@ private fun CardCheck(
     )
 }
 
-/** §92 memo — a muted secondary line under the title (2-line clamp), ACTIVE only. Null-safe. */
+/** 제목 아래 뮤트 메모(2줄 클램프) — ACTIVE 카드 전용. */
 @Composable
 private fun CardMemoLine(memo: String?) {
     val text = memo?.takeIf { it.isNotBlank() } ?: return
@@ -365,7 +315,6 @@ private fun CardMemoLine(memo: String?) {
     )
 }
 
-/** The meta row shell — indented under the title ([CardContentIndent] = mock `margin-left: 32px`). */
 @Composable
 private fun CardMetaRow(content: @Composable RowScope.() -> Unit) {
     Row(
@@ -376,7 +325,6 @@ private fun CardMetaRow(content: @Composable RowScope.() -> Unit) {
     )
 }
 
-/** One `[icon] [text]` meta item — the muted caption pair the meta row is built from. */
 @Composable
 private fun MetaLabel(icon: ImageVector, text: String) {
     val colors = UntangleTheme.colors
@@ -398,19 +346,16 @@ private fun MetaLabel(icon: ImageVector, text: String) {
     }
 }
 
-/** 🕐 예상 시간 ("2시간" / "1시간 30분" / "25분"). */
 @Composable
 private fun TimeLabel(minutes: Int) {
     MetaLabel(icon = UntangleIcons.Time, text = formatMinutes(minutes))
 }
 
-/** 🔗 하위작업 진행 ("2/5") — the mock's chain glyph + count (진행률 바를 대체한다). */
 @Composable
 private fun SubtaskCountLabel(progress: SubtaskProgress) {
     MetaLabel(icon = UntangleIcons.Link, text = "${progress.done}/${progress.total}")
 }
 
-/** A tiny separator dot between two meta items. */
 @Composable
 private fun Dot() {
     Box(
@@ -420,10 +365,7 @@ private fun Dot() {
     )
 }
 
-/**
- * Renders the estimate the way the mock does: 60분 미만은 분, 그 이상은 시간(+나머지 분).
- * "90 → 1시간 30분", "120 → 2시간", "25 → 25분".
- */
+/** 목업 표기: 60분 미만 "n분", 이상 "n시간(+m분)" — 90 → "1시간 30분". */
 private fun formatMinutes(minutes: Int): String {
     if (minutes < 60) return "${minutes}분"
     val hours = minutes / 60
@@ -441,8 +383,7 @@ private fun ExpandChevron(expanded: Boolean, onToggle: () -> Unit) {
     Icon(
         imageVector = UntangleIcons.ArrowDown,
         contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
-        // 보통 색(회색 계열) — 22dp로 키우고 나니 보라가 과하게 튀어 카드 메타 행과 같은
-        // `label.neutral`로 맞췄다(사용자 피드백, #138).
+        // 22dp로 키우니 보라가 과하게 튀어 메타 행과 같은 label.neutral(사용자 피드백).
         tint = UntangleTheme.colors.label.neutral,
         modifier = Modifier
             .pressScaleClickable(onClick = onToggle)
@@ -452,7 +393,6 @@ private fun ExpandChevron(expanded: Boolean, onToggle: () -> Unit) {
     )
 }
 
-/** 하위목록 구분선 — 제목 기준선부터 시작하는 1px 헤어라인(목업 `margin-left: 32px`). */
 @Composable
 private fun SubtaskDivider() {
     Box(
@@ -465,16 +405,10 @@ private fun SubtaskDivider() {
 }
 
 /**
- * One inline subtask row: the shared core:ui [UntangleCheckRow] (leading circle check + title) at
- * the mock's tighter 18dp check / 14 Medium label, indented to the title baseline. The done look is
- * expressed via `textStyle` (the row's contract) — home only lists 미완료 rows, but the branch keeps
- * the component honest for other callers.
+ * 홈 카드 인라인 하위 행 — [UntangleCheckRow] 소비. [Subtask.estimatedMinutes]는 그리지 않는다
+ * (사용자 결정 — 노출이 정해지면 이 렌더만 되살린다).
  *
- * @param completing 체크됐지만 아직 커밋 전 (#147) — 저장된 `isDone`과 무관하게 완료된 모습으로
- *   그린다. 홈은 미완료 행만 나열하므로, 이 유예가 없으면 행이 손가락 아래에서 즉시 사라진다.
- *
- * #157: `Subtask.estimatedMinutes`는 도메인까지 올라오지만 **그리지 않는다**(사용자 결정 — 상세 시트
- * 하위 행도 마찬가지). 값은 살아 있으니 노출 결정이 서면 이 렌더만 되살리면 된다.
+ * @param completing 커밋 전에도 완료 룩 — 홈은 미완료 행만 나열해, 유예 없이는 행이 손가락 아래에서 사라진다.
  */
 @Composable
 internal fun SubtaskRow(
