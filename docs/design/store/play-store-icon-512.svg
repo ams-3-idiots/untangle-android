@@ -5,8 +5,8 @@
   마스크가 씌워진 뒤 사용자가 보는 그림과 동일하다. Play가 자체적으로 라운드
   처리하므로 여기서는 모서리를 깎지 않고 사각 전면을 채운다(투명 픽셀 금지).
 
-  구성은 정본 SVG 그대로 "흰 여백 위의 원" — 흰 배경 + 안전 영역 66dp에 놓인
-  마스코트 원(512 기준 지름 469).
+  구성은 정본 SVG 그대로 "흰 여백 위의 원" — 흰 배경 + 지름 54dp 마스코트 원
+  (512 기준 지름 384). 앱 리소스와 같은 비율이므로 한쪽만 바꾸면 안 된다.
 
   정본: GUI (🔺07/10)/Btn/FAB.svg · 앱 리소스: app/src/main/res/drawable/ic_launcher_*.xml
   PNG 내보내기: qlmanage -t -s 512 -o . play-store-icon-512.svg → RGB로 평탄화
@@ -14,7 +14,7 @@
 <svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse"
-      gradientTransform="translate(55.84 -44.24) scale(692.0)">
+      gradientTransform="translate(92.24 10.35) scale(566.17)">
       <stop stop-color="#B9A6FE"/>
       <stop offset="0.375" stop-color="#D5C9FF"/>
       <stop offset="0.841346" stop-color="#F4F2FF"/>
@@ -22,7 +22,7 @@
     </radialGradient>
   </defs>
   <rect width="512" height="512" fill="#FFFFFF"/>
-  <circle cx="256" cy="256" r="234.67" fill="url(#glow)"/>
-  <rect x="124.86" y="166.27" width="55.22" height="89.73" rx="27.61" fill="#6A45E7"/>
-  <rect x="228.39" y="166.27" width="55.22" height="89.73" rx="27.61" fill="#6A45E7"/>
+  <circle cx="256" cy="256" r="192" fill="url(#glow)"/>
+  <rect x="148.71" y="182.59" width="45.17" height="73.42" rx="22.59" fill="#6A45E7"/>
+  <rect x="233.42" y="182.59" width="45.17" height="73.42" rx="22.59" fill="#6A45E7"/>
 </svg>
