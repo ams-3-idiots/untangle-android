@@ -2,14 +2,15 @@
 <!--
   탱글 마스코트 — 어댑티브 아이콘 전경 레이어(원 + 눈).
 
-  정본 `GUI (🔺07/10)/Btn/FAB.svg`의 68×68 구성을 **안전 영역 66dp**(중앙,
-  21..87)에 맞춰 s=66/68 축소 + (21,21) 이동한 것. 원본이 "투명 여백 위의 원"이라
-  그 구성을 그대로 유지한다 — 여백은 배경 레이어의 흰색이 담당한다.
+  정본 `GUI (🔺07/10)/Btn/FAB.svg`의 68×68 구성(투명 여백 위의 원)을 유지하되,
+  원을 **지름 54dp**로 놓는다(s=54/68, +27). 안전 영역 66dp에 꽉 채우면 보이는
+  영역 72dp 대비 흰 링이 3dp뿐이라 "여백 위의 원"으로 읽히지 않아서다 —
+  54면 링이 9dp가 되어 정본의 인상이 살아난다(사용자 결정).
 
-  - 원: 중심 (54,54) · r 33 · radial gradient(center (25.853, 11.779),
-    radius 97.313 — 원본 center (5,-9.5)·scale 100.262에 같은 변환 적용.
+  - 원: 중심 (54,54) · r 27 · radial gradient(center (30.971, 19.456),
+    radius 79.618 — 원본 center (5,-9.5)·scale 100.262에 같은 변환 적용.
     rotate(56.39°)는 원형 그라디언트라 no-op이므로 손실 없음)
-  - 눈: 8×13 rx4 캡슐 2개(원본 (15,21)·(30,21)) → 7.765×12.618 rx 3.882.
+  - 눈: 8×13 rx4 캡슐 2개(원본 (15,21)·(30,21)) → 6.353×10.324 rx 3.176.
     좌상단으로 치우친 배치가 원본의 Eye=Up 표정이다.
 
   원본의 드롭섀도(feGaussianBlur)는 이식하지 않는다 — VectorDrawable에 필터가
@@ -21,12 +22,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:pathData="M54,21a33,33 0 1 1 0,66a33,33 0 1 1 0,-66z">
+    <path android:pathData="M54,27a27,27 0 1 1 0,54a27,27 0 1 1 0,-54z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:centerX="25.853"
-                android:centerY="11.779"
-                android:gradientRadius="97.313"
+                android:centerX="30.971"
+                android:centerY="19.456"
+                android:gradientRadius="79.618"
                 android:type="radial">
                 <!-- Violet300 → Violet200 → Violet50 → Violet200 -->
                 <item
@@ -47,8 +48,8 @@
     <!-- Violet600 -->
     <path
         android:fillColor="#FF6A45E7"
-        android:pathData="M35.559,45.264a3.882,3.882 0 0 1 7.765,0v4.854a3.882,3.882 0 0 1 -7.765,0z" />
+        android:pathData="M38.912,46.852a3.176,3.176 0 0 1 6.353,0v3.972a3.176,3.176 0 0 1 -6.353,0z" />
     <path
         android:fillColor="#FF6A45E7"
-        android:pathData="M50.118,45.264a3.882,3.882 0 0 1 7.765,0v4.854a3.882,3.882 0 0 1 -7.765,0z" />
+        android:pathData="M50.824,46.852a3.176,3.176 0 0 1 6.353,0v3.972a3.176,3.176 0 0 1 -6.353,0z" />
 </vector>
