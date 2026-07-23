@@ -13,6 +13,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.untangle.core.common.legal.LegalLinks
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
@@ -39,11 +40,11 @@ internal fun LegalConsentNotice(
     Text(
         text = buildAnnotatedString {
             append("진행함으로써 ")
-            withLink(LinkAnnotation.Url(TERMS_OF_SERVICE_URL, linkStyles)) {
+            withLink(LinkAnnotation.Url(LegalLinks.TERMS_OF_SERVICE_URL, linkStyles)) {
                 append("서비스 이용약관")
             }
             append(" 및 ")
-            withLink(LinkAnnotation.Url(PRIVACY_POLICY_URL, linkStyles)) {
+            withLink(LinkAnnotation.Url(LegalLinks.PRIVACY_POLICY_URL, linkStyles)) {
                 append("개인정보 처리방침")
             }
             append("에 동의하게 됩니다.")
@@ -55,14 +56,8 @@ internal fun LegalConsentNotice(
     )
 }
 
-// 문서는 Notion에 작성·게시돼 있다(웹에 게시 = 로그인 없이 열람 가능). 스토어 콘솔에도 **같은 URL**을
-// 등록한다(Play Console "개인정보처리방침" 필드 / App Store Connect "Privacy Policy URL").
-//
-// 워크스페이스 링크(`app.notion.com/p/...`)가 아니라 **공개 사이트 도메인**(`*.notion.site`)을 쓴다 —
-// 전자는 비로그인 방문자를 공개 뷰로 리다이렉트시키는 앱 셸이라, 세션 없이 URL을 여는 심사자·정책 크롤러에게
-// 불필요한 왕복(경우에 따라 로그인 화면)을 준다. 후자가 공개 공유의 정본 주소다.
-private const val TERMS_OF_SERVICE_URL = "https://gb6105.notion.site/3a5d3a514461814fafdad8c8d2e5ae6d"
-private const val PRIVACY_POLICY_URL = "https://gb6105.notion.site/3a5d3a514461813f9c79fbc800bdcc67"
+// URL 값과 그 선택 근거(Notion 공개 도메인·스토어 콘솔 동기화)는 core:common `LegalLinks`가 소유한다
+// (#170 승격 — 설정 화면이 같은 문서를 가리키는 두 번째 소비처가 됐다).
 
 @Preview(showBackground = true)
 @Composable
