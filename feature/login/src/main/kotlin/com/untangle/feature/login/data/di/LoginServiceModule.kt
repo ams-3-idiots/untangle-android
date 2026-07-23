@@ -8,10 +8,7 @@ import dagger.hilt.components.SingletonComponent
 import retrofit2.Retrofit
 import javax.inject.Singleton
 
-/**
- * Creates the feature-owned [LoginApi] from the shared [Retrofit] core:network provides.
- * Feature Hilt `@Module`s live in the `data/di/` package.
- */
+/** Creates the feature-owned [LoginApi] from the shared [Retrofit] core:network provides. */
 @Module
 @InstallIn(SingletonComponent::class)
 internal object LoginServiceModule {

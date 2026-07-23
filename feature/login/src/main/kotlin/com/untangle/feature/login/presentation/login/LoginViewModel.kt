@@ -9,12 +9,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * MVI ViewModel for the login screen. On [LoginContract.Intent.SubmitIdToken] it exchanges the
- * idToken for a session; success flips the global auth state (the gate handles the swap — nothing
- * else needed here), failure surfaces the repository's user-facing message as a snackbar.
- *
- * [LoginContract.Intent.DevSignIn] (debug convenience) follows the exact same contract through
- * [DevLoginUseCase]. Its availability is a build fact, not an event, so it seeds the initial state.
+ * Login MVI ViewModel. Success flips the global auth state (the gate swaps — nothing else needed
+ * here); failure surfaces the repository's user-facing message as a snackbar. Dev availability is
+ * a build fact, not an event, so it seeds the initial state.
  */
 @HiltViewModel
 internal class LoginViewModel @Inject constructor(

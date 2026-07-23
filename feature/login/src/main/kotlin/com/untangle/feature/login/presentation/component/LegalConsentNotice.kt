@@ -17,13 +17,9 @@ import com.untangle.core.common.legal.LegalLinks
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * 로그인 CTA 아래에 상시 노출되는 법적 고지 — 로그인을 진행하면 약관·개인정보 처리방침에 동의한 것으로
- * 간주된다는 안내와, 두 문서로 가는 링크.
- *
- * 링크는 Compose의 [LinkAnnotation.Url]로 표현한다 — 클릭 처리를 플랫폼 `UriHandler`가 맡으므로 화면이
- * `Intent`를 알 필요가 없고(피처는 브라우저 실행 책임을 지지 않음), 접근성 서비스에도 링크로 노출된다.
- *
- * 링크는 색만으로 구분하지 않고 **밑줄**을 함께 준다(색각 이상 사용자도 구분 가능 — WCAG 1.4.1).
+ * 로그인 진행 = 약관·처리방침 동의 간주 고지 + 두 문서 링크. 링크는 [LinkAnnotation.Url] —
+ * 클릭은 플랫폼 `UriHandler` 몫이라 피처가 `Intent`를 모르고, 접근성 서비스에도 링크로 노출된다.
+ * 색만으로 구분하지 않고 **밑줄** 동반(색각 이상 사용자 구분 — WCAG 1.4.1).
  */
 @Composable
 internal fun LegalConsentNotice(
@@ -56,8 +52,7 @@ internal fun LegalConsentNotice(
     )
 }
 
-// URL 값과 그 선택 근거(Notion 공개 도메인·스토어 콘솔 동기화)는 core:common `LegalLinks`가 소유한다
-// (#170 승격 — 설정 화면이 같은 문서를 가리키는 두 번째 소비처가 됐다).
+// URL 값과 정본 사본 선택 근거(Notion 공개 도메인·스토어 콘솔 동기화)는 core:common `LegalLinks` 소유.
 
 @Preview(showBackground = true)
 @Composable

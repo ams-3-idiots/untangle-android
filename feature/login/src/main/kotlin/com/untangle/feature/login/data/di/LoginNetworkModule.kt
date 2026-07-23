@@ -12,12 +12,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
-/**
- * Binds the auth slice's implementations to their interfaces. Two of these are the **real
- * core:network seam bindings** the shared OkHttp stack needs (core:network binds no default):
- * [TokenProvider] (reads the current access token) and [TokenRefresher] (single-flight 401
- * refresh). Plus the feature's own [LoginRepository]. Feature Hilt `@Module`s live in `data/di/`.
- */
+/** [TokenProvider]/[TokenRefresher]는 공유 OkHttp 스택의 **실 seam 바인딩** — core:network엔 기본값이 없다. */
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class LoginNetworkModule {

@@ -24,12 +24,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.R
 import kotlinx.coroutines.launch
 
-/**
- * Stateful host for the login screen. Owns the [LoginViewModel], drives the Credential Manager
- * flow, and hosts its **own** [SnackbarHostState] — the gate sits ABOVE the app-level Scaffold,
- * so failure messages are surfaced on a local Scaffold here. The full-screen background comes from
- * the Scaffold's `containerColor` (a token) so it fills behind the system bars too.
- */
+// Stateful login host — 자체 SnackbarHostState: 게이트가 app Scaffold 위라 app 스낵바가 닿지 않는다.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LoginRoute() {
@@ -75,11 +70,7 @@ internal fun LoginRoute() {
     }
 }
 
-/**
- * Walks the [Context] wrapper chain to the hosting [Activity] — Credential Manager needs an
- * Activity context to show its UI. `LocalContext` inside an Activity-hosted composition is an
- * Activity (or wraps one).
- */
+/** Walks the [Context] chain to the hosting [Activity] — Credential Manager needs one for its UI. */
 internal tailrec fun Context.findActivity(): Activity = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()

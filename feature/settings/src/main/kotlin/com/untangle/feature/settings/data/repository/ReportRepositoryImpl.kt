@@ -10,14 +10,8 @@ import java.io.IOException
 import javax.inject.Inject
 
 /**
- * [ReportRepository] implementation (#91, re-synced to the real backend #120). Builds the
- * [ReportRequest] (settings path fixes `sessionId` / `sessionText` to `null`), hands it to the
- * remote seam, and translates the outcome to a success/failure boolean.
- *
- * `runCatching` is the **single** transport-error translation point (contract §4-B, TEA-250):
- * the three failure families — `HttpResponseException` (non-2xx), `IOException` (offline), and
- * any other throwable (null body, serialization) — are all logged distinctly but collapse to
- * `false`, since the settings feedback UX only shows a generic success/failure snackbar.
+ * Builds the [ReportRequest](`sessionId`/`sessionText`=null — chat 경로 필드). `runCatching`이
+ * 단일 에러 번역 지점: 3계열이 `false`로 수렴(UX는 일반 스낵바뿐), 로그는 구분.
  */
 internal class ReportRepositoryImpl @Inject constructor(
     private val remote: ReportRemoteDataSource,
@@ -54,10 +48,7 @@ internal class ReportRepositoryImpl @Inject constructor(
     }
 }
 
-/**
- * Domain→wire ACL for the report category. `POST report` is shared with the chat report path, so
- * the wire codes must stay aligned with feature:chat's `ReportType.toWire()` (4-way contract #120).
- */
+// Domain→wire ACL — `POST report`는 chat 신고 경로와 공유 계약: wire 코드는 feature:chat `toWire()`와 정렬 유지.
 private fun ReportType.toWire(): String = when (this) {
     ReportType.INACCURATE -> "INACCURATE"
     ReportType.INCOMPLETE_RESPONSE -> "INCOMPLETE_RESPONSE"

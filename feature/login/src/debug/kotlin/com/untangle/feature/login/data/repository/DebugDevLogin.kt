@@ -8,16 +8,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Debug [DevLogin]: the manual counterpart of [DebugStartupAutoLogin]. Trades
- * `BuildConfig.TEST_KEY` for a real session via `POST auth/test-login` when the developer taps
- * "개발 계정으로 로그인" on the login screen.
- *
- * Availability is keyed on the **test key only** — deliberately NOT on `BuildConfig.AUTH_BYPASS`:
- * the button *is* the opt-in, so the automatic cold-start bypass can stay off (real Google flow on
- * launch) while the dev entry point remains one tap away.
- *
- * Never throws: failures degrade to `null` → the screen stays on login and shows a snackbar
- * (`LoginRepositoryImpl` turns it into the user-facing message).
+ * Debug [DevLogin]. Availability is keyed on the **test key only** — deliberately NOT on
+ * `BuildConfig.AUTH_BYPASS`: the button *is* the opt-in, so the automatic cold-start bypass can
+ * stay off while the dev entry point remains one tap away. Never throws — failures degrade to
+ * `null` (login screen + snackbar).
  */
 @Singleton
 internal class DebugDevLogin @Inject constructor(
