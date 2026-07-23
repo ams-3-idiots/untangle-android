@@ -55,10 +55,14 @@ internal fun LegalConsentNotice(
     )
 }
 
-// TODO(#113): 실제 문서 URL로 교체 — 스토어 등록에도 동일 URL이 필요하다
-//  (Play Console "개인정보처리방침" 필드 / App Store Connect "Privacy Policy URL").
-private const val TERMS_OF_SERVICE_URL = "https://untangle.example.com/terms"
-private const val PRIVACY_POLICY_URL = "https://untangle.example.com/privacy"
+// 문서는 Notion에 작성·게시돼 있다(웹에 게시 = 로그인 없이 열람 가능). 스토어 콘솔에도 **같은 URL**을
+// 등록한다(Play Console "개인정보처리방침" 필드 / App Store Connect "Privacy Policy URL").
+//
+// 워크스페이스 링크(`app.notion.com/p/...`)가 아니라 **공개 사이트 도메인**(`*.notion.site`)을 쓴다 —
+// 전자는 비로그인 방문자를 공개 뷰로 리다이렉트시키는 앱 셸이라, 세션 없이 URL을 여는 심사자·정책 크롤러에게
+// 불필요한 왕복(경우에 따라 로그인 화면)을 준다. 후자가 공개 공유의 정본 주소다.
+private const val TERMS_OF_SERVICE_URL = "https://gb6105.notion.site/3a5d3a514461814fafdad8c8d2e5ae6d"
+private const val PRIVACY_POLICY_URL = "https://gb6105.notion.site/3a5d3a514461813f9c79fbc800bdcc67"
 
 @Preview(showBackground = true)
 @Composable

@@ -223,7 +223,7 @@ internal fun greetingText(userName: String?): String =
  * .assistantText]) and result cards come from the AI; these framing prompts stay client-owned (per
  * #117 they carry no 👍/👎 — they are not AI answers).
  */
-internal const val BD_INTRO = "오늘 해야하는 일을 모두 쏟아내주세요! 제가 정리해드릴게요!"
+internal const val BD_INTRO = "오늘 해야하는 일들을 모두 말씀해주세요.\n제가 정리해드릴게요"
 internal const val AD_INTRO = "해야 할 일을 한 문장으로 입력하면 제목과 예상 시간을 자동으로 정리해드릴게요 :)"
 internal const val CV_INTRO = "지금 상황을 편하게 말해주세요. 새로 생긴 일이나 막히는 상황도 좋아요."
 internal const val SP_WRITE_PROMPT = "쪼개고 싶은 일을 작성해주세요"

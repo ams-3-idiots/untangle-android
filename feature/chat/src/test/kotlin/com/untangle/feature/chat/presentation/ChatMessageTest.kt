@@ -75,7 +75,7 @@ class ChatMessageTest {
 
     @Test
     fun `BrainDump prompt copy matches the confirmed script including the line break`() {
-        assertThat(BD_INTRO).isEqualTo("오늘 해야하는 일을 모두 쏟아내주세요! 제가 정리해드릴게요!")
+        assertThat(BD_INTRO).isEqualTo("오늘 해야하는 일들을 모두 말씀해주세요.\n제가 정리해드릴게요")
         assertThat(BD_PICK_PROMPT).isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
     }
 
