@@ -16,8 +16,16 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * 로그인 CTA 아래에 상시 노출되는 법적 고지 — 로그인을 진행하면 약관·개인정보 처리방침에 동의한 것으로
- * 간주된다는 안내와, 두 문서로 가는 링크.
+ * 로그인 CTA 아래에 상시 노출되는 법적 고지 — 로그인을 진행하면 **만 14세 이상임을 확인**하고
+ * 약관·개인정보 처리방침에 동의한 것으로 간주된다는 안내와, 두 문서로 가는 링크.
+ *
+ * 연령 문구가 있는 이유: 이용약관·개인정보 처리방침이 **만 14세 이상**으로 이용을 제한한다(개인정보 보호법
+ * 제22조의2 — 만 14세 미만 아동의 개인정보를 처리하려면 법정대리인 동의와 그 확인 절차가 필요해, 그 장치를
+ * 두지 않는 대신 하한을 긋는다). 그런데 앱 안에는 그 사실을 알리는 표면이 하나도 없었다. 스토어 연령 등급은
+ * 13+(콘텐츠 적합성 기준)이라 약관 하한과 1년 차이가 나는데, 그 간극을 메우는 것이 이 문구다.
+ *
+ * 이건 **자기 확인(attestation)이지 연령 확인 메커니즘이 아니다** — 생년월일 입력이나 Declared Age Range
+ * API 같은 검증 수단이 아니므로, 스토어 연령 등급 설문의 "나이 확인" 항목은 계속 '아니요'다.
  *
  * 링크는 Compose의 [LinkAnnotation.Url]로 표현한다 — 클릭 처리를 플랫폼 `UriHandler`가 맡으므로 화면이
  * `Intent`를 알 필요가 없고(피처는 브라우저 실행 책임을 지지 않음), 접근성 서비스에도 링크로 노출된다.
@@ -38,7 +46,7 @@ internal fun LegalConsentNotice(
 
     Text(
         text = buildAnnotatedString {
-            append("진행함으로써 ")
+            append("진행함으로써 만 14세 이상임을 확인하고, ")
             withLink(LinkAnnotation.Url(TERMS_OF_SERVICE_URL, linkStyles)) {
                 append("서비스 이용약관")
             }
@@ -61,8 +69,8 @@ internal fun LegalConsentNotice(
 // 워크스페이스 링크(`app.notion.com/p/...`)가 아니라 **공개 사이트 도메인**(`*.notion.site`)을 쓴다 —
 // 전자는 비로그인 방문자를 공개 뷰로 리다이렉트시키는 앱 셸이라, 세션 없이 URL을 여는 심사자·정책 크롤러에게
 // 불필요한 왕복(경우에 따라 로그인 화면)을 준다. 후자가 공개 공유의 정본 주소다.
-private const val TERMS_OF_SERVICE_URL = "https://gb6105.notion.site/3a5d3a514461814fafdad8c8d2e5ae6d"
-private const val PRIVACY_POLICY_URL = "https://gb6105.notion.site/3a5d3a514461813f9c79fbc800bdcc67"
+private const val TERMS_OF_SERVICE_URL = "https://gb6105.notion.site/3a6d3a514461808b9a47efb8fb260e8f"
+private const val PRIVACY_POLICY_URL = "https://gb6105.notion.site/3a6d3a51446180f1b13fc3fe9aaaecb8"
 
 @Preview(showBackground = true)
 @Composable
