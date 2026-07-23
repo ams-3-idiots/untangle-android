@@ -4,10 +4,8 @@ import android.util.Log
 import javax.inject.Inject
 
 /**
- * Debug-build [AnalyticsHelper]. Does not send anything to Firebase; it only
- * echoes events to logcat so developers get local visibility while keeping the
- * production Google Analytics property clean. Bound in the `debug` build type
- * (see src/debug AnalyticsModule).
+ * Debug-build [AnalyticsHelper]: echoes events to logcat only, keeping the production
+ * Google Analytics property clean.
  */
 internal class StubAnalyticsHelper @Inject constructor() : AnalyticsHelper {
     override fun logEvent(type: String) {

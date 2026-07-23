@@ -8,12 +8,9 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 /**
- * Provides the [FirebaseCrashlytics] singleton. Kept in src/main (not src/release)
- * so both build variants share the same provider definition; the provider is
- * lazy, so in the debug variant — where the bound reporter is [StubCrashReporter]
- * and nothing injects [FirebaseCrashlytics] — this is never actually invoked.
- *
- * Unlike [FirebaseAnalytics], `FirebaseCrashlytics.getInstance()` takes no Context.
+ * Provides the [FirebaseCrashlytics] singleton. Kept in src/main so both variants share the
+ * definition; the provider is lazy, so under debug — where nothing injects
+ * [FirebaseCrashlytics] — it is never actually invoked.
  */
 @Module
 @InstallIn(SingletonComponent::class)

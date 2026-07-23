@@ -1,11 +1,9 @@
 package com.untangle.core.network.error
 
 /**
- * Well-known HTTP status codes, resolved from a raw response code.
- *
- * Adapted from the AndroidArchi reference (`HttpResponseStatus`). Codes not modeled
- * here resolve to [Unknown] — the exact numeric code is always preserved separately
- * on [HttpResponseException.rawCode], so no information is lost by the coarser enum.
+ * Well-known HTTP status codes, resolved from a raw response code. Codes not modeled here
+ * resolve to [Unknown] — the exact code is always preserved on
+ * [HttpResponseException.rawCode], so the coarser enum loses no information.
  */
 enum class HttpResponseStatus(val code: Int, val msg: String) {
     Ok(200, "Ok"),
