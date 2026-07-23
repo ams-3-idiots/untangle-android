@@ -6,6 +6,7 @@
 - 피처 ViewModel이 상속하는 **자체 MVI base**(DPlay-Android 패턴 이식, 외부 MVI 라이브러리 없음)를 제공한다.
 - **최소 공유 도메인 enum**(`model/Importance`·`model/TaskStatus`, compose-free) — 2피처(todo·chat) + core:ui(배지/색)에 걸쳐 쓰이는 순수 값 enum의 자리(#110, §"공유 도메인 enum" 참조).
 - **공유 시각 유틸**(`time/`) — DB `tasks` 시각 컬럼용 표준 UTC ISO-8601 포맷 유틸(`utcNowIsoMillis`, #108) + 앱의 하루 경계(새벽 4시) 정의(`LogicalDay`, #141).
+- **앱 밖 링크 상수**(`legal/LegalLinks`, #170) — 이용약관·개인정보 처리방침·문의 채널 URL의 단일 출처.
 - Result 래퍼·Dispatcher 제공자·공용 확장 등 UI/데이터에 독립적인 경량 유틸의 자리.
 - 피처가 상속·import하는 **공개 시그니처이므로 안정성 최우선** — 시그니처 변경은 신중히.
 
@@ -20,6 +21,8 @@
 - `model/Importance`(`val label: String` — HIGH("높음")/MEDIUM("중간")/LOW("낮음"))·`model/TaskStatus`(ACTIVE/DONE/ARCHIVED): **피처 공유 도메인 enum**(#110). compose-free(Color 의존 없음) — 색 매핑은 도메인을 볼 수 있는 `core:ui`의 `UntangleColors.priority(Importance)` 확장이, DB 정수/문자열 ↔ enum 변환(ACL)은 각 피처 `data/mapper`가 소유한다(enum 자체는 색·저장 표현을 모른다).
 - `time/utcNowIsoMillis()`(+private `TIMESTAMP_FORMAT`): DB `tasks` 시각 컬럼용 표준 UTC ISO-8601 밀리초 포맷(`yyyy-MM-dd'T'HH:mm:ss.SSS'Z'`, 사전순=시간순, 스키마 v5 시각 포맷 핀). todo·chat Repository·seed 콜백이 이 함수 하나를 공유한다(#108).
 - `time/LogicalDay.kt`: **하루 경계 = 새벽 4시**(#141). `DAY_START_HOUR`(=4) · `logicalToday(clock = Clock.systemDefaultZone()): LocalDate`(04:00 이전이면 전날) · `logicalTodayKey(clock = …): String`(`'YYYY-MM-DD'`, `ISO_LOCAL_DATE`). `utcNowIsoMillis`(UTC 스탬프)와 달리 **로컬 벽시계** 축 — DB `tasks`의 `planned_for`/`due_date`와 같은 축이다. `Clock` 기본 인자는 유닛 테스트가 03:59/04:00 경계를 고정하기 위한 seam(`Clock.fixed`). 소비: feature:todo(홈 "오늘 배정분" 필터·Revisit 판정·되돌리기 재배정)·feature:chat(담기 `planned_for` 스탬프·AI 컨텍스트 오늘 축), 배정 값 세팅은 각 피처 Repository.
+
+- `legal/LegalLinks.kt`: `TERMS_OF_SERVICE_URL`·`PRIVACY_POLICY_URL`·`CONTACT_URL`(카카오톡 오픈채팅). 소비 표면이 둘(feature:login 동의 고지 · feature:settings 문서 행)이라 한쪽만 교체되는 사고를 막으려고 여기 모았다(#170). **값은 양 플랫폼 공용**이고 스토어 콘솔(Play "개인정보처리방침" / ASC "Privacy Policy URL")에도 같은 URL이 들어가므로, 교체 시 두 저장소 + 두 콘솔을 함께 맞춘다. Notion 워크스페이스 링크가 아니라 공개 사이트 도메인(`*.notion.site`)을 쓰는 근거는 파일 KDoc에.
 
 ## 여기 두지 않는 것
 - Compose/테마/컴포넌트 → `core:designsystem`·`core:ui`. **공유 enum도 compose 의존을 두지 않는다** — 색 매핑은 `core:ui`.
