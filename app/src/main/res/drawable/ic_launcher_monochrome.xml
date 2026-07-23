@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  테마 아이콘(Android 13+) 레이어 — 시스템이 단색으로 틴트하므로 그라디언트도 눈 색도
+  살아남지 못한다. 전경(눈)만 넘기면 배경 위에 점 두 개만 떠서 마스코트로 읽히지 않으므로,
+  **얼굴 실루엣에서 눈을 도려낸(evenOdd) 한 덩어리**로 다시 그린다.
+
+  안전 영역 66dp에 맞춘 원(중심 54,54 · r 33)과, 그 축소(k=66/72)를 그대로 적용한 눈.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M54,21a33,33 0 1 1 0,66a33,33 0 1 1 0,-66zM35.558,45.264a3.882,3.882 0 0 1 7.765,0v4.854a3.882,3.882 0 0 1 -7.765,0zM50.118,45.264a3.882,3.882 0 0 1 7.765,0v4.854a3.882,3.882 0 0 1 -7.765,0z" />
+</vector>
