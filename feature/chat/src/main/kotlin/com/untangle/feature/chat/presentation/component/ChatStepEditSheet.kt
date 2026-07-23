@@ -20,14 +20,10 @@ import com.untangle.feature.chat.presentation.CardDraft
 import com.untangle.feature.chat.presentation.SuggestionCard
 
 /**
- * Split step edit sheet (Figma 196:22139 → 22557: ⋯ 수정하기 → keyboard). Matches the 정본's
- * **title-only** step editor: the parent task's title as a heading + one text field for the step
- * name — unlike [ChatCardDetailSheet] (title + memo + importance + estimate) used for BrainDump/
- * QuickAdd. Its own `ModalBottomSheet` window, so it nests above the app-owned Chat overlay sheet.
- *
- * Sheet-local draft (`rememberSaveable` keyed by [card] id) seeded from [draft]; every edit pushes
- * the whole current draft up via [onUpdate] (→ `State.cardDrafts`), preserving the seed's other
- * fields (memo/importance/estimate) so a subtask still commits sensibly.
+ * Split step edit sheet (Figma 196:22139 → 22557) — 정본의 **title-only** step editor
+ * ([ChatCardDetailSheet]와 달리 제목만). 자체 `ModalBottomSheet` window라 Chat 오버레이 위에 nested.
+ * Sheet-local draft는 [card] id당 1회 시드; [onUpdate]는 seed의 나머지 필드(memo/importance/estimate)
+ * 를 보존한 whole draft를 되민다 — 하위작업 commit이 온전하도록.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

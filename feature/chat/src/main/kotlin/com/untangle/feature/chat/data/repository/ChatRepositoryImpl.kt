@@ -40,27 +40,11 @@ import java.util.UUID
 import javax.inject.Inject
 
 /**
- * Offline-first [ChatRepository] backed by the Room [TaskDao] (single source of truth), mirroring
- * feature:todo's `TodoRepositoryImpl` structure [#84] on the mobile-agreed `tasks` schema (#95).
- * The [TaskDao] is injected from the Hilt graph provided by core:database; this feature declares
- * `implementation(projects.core.database)` per the module-dependency-contract (features may depend
- * on core:database directly, and only when actually used).
- *
- * This is the chat slice's ACL boundary: the Entity↔domain mapping ([CommittedTask]→[TaskEntity] on
- * write) is confined here, so `TaskEntity` never leaks past `data/repository/`; the column↔domain
- * code mappers live in `data/mapper/TaskMapper.kt`. Per the #95 contract the consuming feature owns
- * **UUID id generation** and **`sort_order` slot claiming** on every insert; the pinned **UTC
- * ISO-8601-ms timestamp stamping** now uses the shared core:common [utcNowIsoMillis] (the per-feature
- * copy was deduplicated in #108). 같은 규칙으로 **배정일(`planned_for`) 스탬프**도 여기서 찍는다
- * (#141): 챗이 만드는 모든 행(담기·쪼개기 대상)은 논리적 오늘([logicalTodayKey], 04:00 경계)에
- * 배정된다 — "지금 하려고 만든 일"이라는 뜻이고, 홈의 오늘 필터가 그 축을 읽는다.
- *
- * The four AI co-planning flows ([dump]/[singleAdd]/[startDecompose]+[continueDecompose]/[suggest],
- * #120) go through the injected [ChatRemoteDataSource] (feature-owned Retrofit service unwrapped via
- * `checkResponse`). This class is their single translation point too: it owns the DTO↔domain ACL
- * (delegated to `ChatDtoMappers.kt`), the per-request `Idempotency-Key`, the bounded retry on transient
- * failures (503 / socket timeout, same key), and the one `runCatching`→[HttpResponseStatus] classification — so no
- * transport type (`HttpResponseException` / DTO) leaks past `data/repository/`.
+ * Offline-first [ChatRepository] over the Room [TaskDao] (SSOT). 이 경계에서 끝나는 것: Entity↔domain
+ * ACL(`data/mapper/TaskMapper.kt`) · UUID 발급 · 시각 스탬프([utcNowIsoMillis]) · `sort_order` 슬롯 ·
+ * 배정일 `planned_for` 스탬프([logicalTodayKey], 04:00 경계 — 홈의 오늘 필터가 읽는 축). AI 4종은
+ * [ChatRemoteDataSource] 경유, [callAi]가 유일한 번역 지점 — 전송 타입은 여기를 넘지 않는다.
+ * 모듈 경계 정본: feature/chat/CLAUDE.md; behaviour pinned by ChatRepositoryImplTest.
  */
 internal class ChatRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
@@ -69,24 +53,14 @@ internal class ChatRepositoryImpl @Inject constructor(
     private val userPreferences: UserPreferencesDataSource,
 ) : ChatRepository {
 
-    // ---- 공유 user prefs (#129) ----------------------------------------------------------------
-    // core:datastore의 UserPreferencesDataSource(SSOT)에서 온보딩 이름을 읽어(인사말 개인화)
-    // 그대로 노출한다 — 이미 String? 도메인 표현이라 별도 번역이 필요 없고, datasource 타입은
-    // `data/` 밖으로 새지 않는다(login StoredSession 소비 선례).
+    // ---- 공유 user prefs ----------------------------------------------------------------------
 
     override fun observeUserName(): Flow<String?> = userPreferences.userName
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
 
-    /**
-     * 오늘 홈의 1회성 스냅샷 (#148). 홈이 보는 것과 **똑같은 두 스트림**(오늘 배정 최상위 미완료 /
-     * 완료)의 현재 값을 [first]로 한 번씩만 떠서 접는다 — 새 쿼리를 만들지 않는 이유가 여기 있다:
-     * 진입 정책이 세는 "오늘 할 일 N개"는 홈 카드 개수와 **정의상 같은 수**여야 하므로 소스를
-     * 나누면 언젠가 어긋난다.
-     *
-     * 미완료는 쪼개기 후보로 그대로 쓰이므로 DAO 정렬 순서(중요도 → `sort_order`)를 보존한 채
-     * [SavedTodo]로 매핑하고, 완료는 개수만 필요해 세기만 한다.
-     */
+    // 홈이 보는 **똑같은 두 스트림**의 [first]를 접는다 — 진입 정책이 세는 "오늘 N개"는 홈 카드
+    // 개수와 정의상 같은 수여야 하므로 쿼리를 나누면 어긋난다.
     override suspend fun homeSnapshot(): HomeSnapshot {
         val today = logicalTodayKey()
         return HomeSnapshot(
@@ -98,11 +72,8 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     override suspend fun addSplitTarget(title: String): String {
-        // Write-first Split (§5 · #117): the user typed the task to split (chip entry), so persist
-        // it as a new active top-level todo — it becomes the Split target the subtasks are filed
-        // under. This method only does the local Room write; the actual AI decomposition is a
-        // separate real backend call the ViewModel makes via [startDecompose] (#120), so there is
-        // no remote call here.
+        // Write-first Split: 입력된 제목을 새 활성 최상위 할일로 저장만 한다(하위 항목이 이 밑에
+        // 담긴다) — AI 분해는 ViewModel이 [startDecompose]로 따로 호출, 여기엔 원격 호출이 없다.
         val id = UUID.randomUUID().toString()
         val now = utcNowIsoMillis()
         dao.upsert(
@@ -112,8 +83,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                 memo = null,
                 importance = null,
                 estimatedMinutes = null,
-                // 챗에서 만들어진 할 일은 **오늘 하려고** 만든 것이다 (#141) — 배정일을 논리적 오늘
-                // (04:00 경계)로 찍어야 홈의 "오늘 배정분" 필터에 바로 뜬다.
+                // 배정일을 논리적 오늘로 찍어야 홈의 "오늘 배정분" 필터에 바로 뜬다.
                 plannedFor = logicalTodayKey(),
                 sourceExcerpt = null,
                 status = TaskStatus.ACTIVE.toCode(),
@@ -131,29 +101,13 @@ internal class ChatRepositoryImpl @Inject constructor(
         parentId: String?,
         rawInput: String?,
     ): List<SavedTodo> {
-        // One gap slot for the batch head, then +1024 per item: list order (= run order) is
-        // carried by sort_order — the old reliance on ascending autoincrement rowids is retired
-        // (#95: UUID PKs have no meaningful order). BrainDump/QuickAdd → top-level (parentId
-        // null), Split → children under [parentId]. importance/memo come from the card's detail
-        // draft (§0.4 수정, #84 연장; stored as the integer code / plain text), ACTIVE (lowercase
-        // canonical) so it lands in the home "할 일" section.
-        //
-        // #157: due/dueTime/reminder는 AI가 채워 보낸 값을 그대로 기록한다(컬럼은 #95에 이미 있었고
-        // UI 노출은 아직 없다 — 마감 축 백로그 #141 유지, D1 "저장만"). sourceExcerpt는
-        // **항목별 서버 발췌 우선, 없으면 [rawInput] 폴백**(D2): AI가 지목한 발췌가 항목마다 더
-        // 정밀하고(원문 전체가 아니라 그 할 일의 근거 문장), 서버가 주지 않는 경로(쪼개기 단계·구버전
-        // 응답)에서는 기존처럼 사용자 입력 원본(비파괴 보존, REQ-AI-0b — 구 `raw` 컬럼)이 실려
-        // 회귀가 없다.
-        //
-        // #131: the pre-generated UUID is echoed back as a [SavedTodo] in insertion order, so the
-        // caller can offer the just-saved rows as split-pick candidates / persist them for the
-        // onboarding resume without re-querying Room.
+        // 리스트 순서(=실행 순서)는 sort_order gap 슬롯이 싣는다(UUID PK에는 순서가 없다);
+        // sourceExcerpt = 항목별 서버 발췌 ?: rawInput(비파괴 원문 보존, REQ-AI-0b) — 둘 다
+        // ChatRepositoryImplTest가 고정.
         val baseSortOrder = dao.nextSortOrder(parentId)
         val now = utcNowIsoMillis()
-        // 배정일 = 논리적 오늘 (#141, 04:00 경계) — 배치 전체가 한 값을 공유해 새벽 경계를 넘나드는
-        // 저장에서도 형제들이 갈라지지 않는다. **하위작업(parentId != null)도 동일하게 오늘**로
-        // 찍는다: 홈 쿼리는 부모만 필터하므로 화면 동작에는 영향이 없지만, 축에 빈 행(planned_for
-        // null)을 남기면 나중에 "배정된 날" 기준으로 훑을 때 하위만 누락된다.
+        // 배정일 = 논리적 오늘, **배치당 1회 계산** — 항목마다 부르면 04:00 경계를 걸친 저장에서
+        // 형제가 다른 날로 갈린다. 하위작업도 오늘로: null 행을 남기면 "배정된 날" 조회에서 하위만 누락된다.
         val today = logicalTodayKey()
         return items.mapIndexed { index, item ->
             val id = UUID.randomUUID().toString()
@@ -180,18 +134,15 @@ internal class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    // ---- 온보딩 챗 진입 기록 (#131 · 의미 개정 #152) -----------------------------------------
-    // 온보딩 강제 여부의 SSOT는 공유 user prefs(onboardingChatDone, core:datastore §3-A) 한 키뿐이다.
-    // 중간 stage(저장된 task ids) 재개 기계는 #152에서 은퇴했다 — 강제가 최초 1회 세션으로 끝나므로
-    // "어디까지 했는지"를 기억해 다음 실행에 이어 붙일 이유가 없다(다음 실행은 홈 직행).
+    // ---- 온보딩 챗 진입 기록 -------------------------------------------------------------------
 
     override suspend fun setOnboardingChatDone() {
         userPreferences.setOnboardingChatDone()
     }
 
-    // ---- AI co-planning [#120] ----------------------------------------------------------------
-    // Each flow calls [callAi] (fresh Idempotency-Key + bounded retry + single error translation);
-    // dump/single-add/suggest need a session first ([withSession]), decompose creates its own.
+    // ---- AI co-planning -----------------------------------------------------------------------
+    // Each flow calls [callAi]; dump/single-add/suggest need a session first ([withSession]),
+    // decompose creates its own.
 
     override suspend fun dump(text: String): ChatOutcome<DumpResult> = withSession { sid ->
         callAi { key -> remote.dump(sid, DumpRequest(text, existingTitles(), clientNow()), key).toDumpResult(sid) }
@@ -211,7 +162,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         callAi { key -> remote.suggest(sid, SuggestRequest(situation, todayTaskDtos()), key).toSuggestResult(sid) }
     }
 
-    /** Create a session, then run [block] with its id — propagating a session-create failure verbatim. */
+    /** 세션 생성 후 그 id로 [block] 실행 — 세션 생성 실패는 그대로 전파. */
     private suspend fun <T> withSession(block: suspend (String) -> ChatOutcome<T>): ChatOutcome<T> =
         when (val s = createSession()) {
             is ChatOutcome.Success -> block(s.value)
@@ -221,12 +172,8 @@ internal class ChatRepositoryImpl @Inject constructor(
     private suspend fun createSession(): ChatOutcome<String> =
         callAi { key -> remote.createSession(key).sessionId ?: error("missing sessionId") }
 
-    /**
-     * The single AI-call wrapper: allocates one `Idempotency-Key` (reused across retries so a retried
-     * request is deduplicated server-side), runs [block], and on a **retriable** failure (503 / socket
-     * timeout) retries up to [MAX_RETRIES] with linear backoff. Any terminal failure is classified by
-     * its HTTP status here (the only `runCatching`/error-translation point) — no per-feature error enum.
-     */
+    // 유일한 runCatching/번역 지점(per-feature error enum 없음) — Idempotency-Key 재사용·재시도
+    // 규칙은 ChatRepositoryImplTest가 고정.
     private suspend fun <T> callAi(block: suspend (String) -> T): ChatOutcome<T> {
         val key = UUID.randomUUID().toString()
         var attempt = 0
@@ -239,12 +186,9 @@ internal class ChatRepositoryImpl @Inject constructor(
                 delay(RETRY_DELAY_MILLIS * attempt)
                 continue
             }
-            // Non-fatal report: only genuinely unexpected terminal failures. Routine offline
-            // (IOException — includes the socket timeout retried above) and structured server
-            // errors (HttpResponseException, already classified by toFailureStatus below) are
-            // expected — reporting them would flood Crashlytics with noise. The residual bucket
-            // (deserialization, null body, the missing-sessionId error, programming errors) is
-            // what we want remote visibility on.
+            // Non-fatal report: residual bucket only (deserialization, null body, missing
+            // sessionId, programming errors). Routine offline (IOException) and structured server
+            // errors (HttpResponseException) are expected — reporting them floods Crashlytics.
             if (e !is IOException && e !is HttpResponseException) {
                 crashReporter.recordException(e)
             }
@@ -258,10 +202,6 @@ internal class ChatRepositoryImpl @Inject constructor(
         else -> false
     }
 
-    /**
-     * Transport exception → the coarse [HttpResponseStatus] (`null` = offline / transport failure, no
-     * HTTP response). The single classification point — the ViewModel maps the status to a message.
-     */
     private fun Throwable.toFailureStatus(): HttpResponseStatus? = when (this) {
         is HttpResponseException -> status
         else -> null // IOException (offline) / deserialization / other — no HTTP status
@@ -270,22 +210,11 @@ internal class ChatRepositoryImpl @Inject constructor(
     /** Local wall-clock ISO-8601 with offset (the `clientNow` the dump/single-add endpoints expect). */
     private fun clientNow(): String = java.time.OffsetDateTime.now().toString()
 
-    /**
-     * Active todo titles for de-duplication in a dump request (capped so the payload stays bounded).
-     *
-     * #141 오늘 축 적용 — **오늘 배정분**([logicalTodayKey])만 본다: 어제 남은 항목은 Revisit CTA가
-     * 보관 처리하므로 오늘 새로 쏟아낸 일과 겹칠 이유가 없다(전체를 보내면 이미 정리된 옛 제목까지
-     * 중복으로 걸러진다).
-     */
+    /** Dump de-dup용 활성 제목(payload cap) — 오늘 배정분만: 전체를 보내면 Revisit가 정리한 옛 제목까지 걸러진다. */
     private suspend fun existingTitles(): List<String> =
         dao.observeActive(logicalTodayKey()).first().map { it.title }.take(200)
 
-    /**
-     * Today's tasks (active + done) for a WhatNow suggest request.
-     *
-     * #141 오늘 축 적용 — 이름 그대로 **오늘 배정분**([logicalTodayKey])만 보낸다(그동안은 "오늘"
-     * 축이 없어 전체를 보내고 있었다).
-     */
+    /** WhatNow suggest 요청용 오늘 배정분(active + done). */
     private suspend fun todayTaskDtos(): List<TodayTaskDto> {
         val today = logicalTodayKey()
         return dao.observeActive(today).first().map { it.toTodayTaskDto(done = false) } +
@@ -293,7 +222,7 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     private companion object {
-        /** Sibling gap between consecutive committed cards — the schema-wide 1024 gap (#95). */
+        /** Sibling gap between consecutive committed cards — the schema-wide 1024 gap. */
         const val SORT_ORDER_GAP = 1024L
 
         /** Max automatic retries for a retriable AI failure (503 / socket timeout), same Idempotency-Key. */
