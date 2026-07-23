@@ -5,33 +5,22 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Aggregating jank collector (AndroidArchi JankReporter pattern, TEA-251).
+ * Aggregating jank collector: frames from the app's `JankStats` are folded into a
+ * running bucket; only *segment summaries* ([JankSnapshot]) reach the [JankReport] sink.
  *
- * Replaces the previous per-frame `Log.v` with **bucketed aggregation**: every frame
- * delivered by the app's `JankStats` instance is folded into a running bucket
- * (total/jank/frozen counts, max/sum durations, jank-state tags), and only *segment
- * summaries* ([JankSnapshot]) are handed to the [JankReport] sink.
+ * Reporting rules: **frozen frames** (≥ 700ms, Android Vitals) report **immediately**
+ * as single-frame snapshots, separately from the running bucket · a bucket holding
+ * ≥ [MIN_SAMPLE_FRAMES] frames with jank ratio ≥ [JANK_RATIO_THRESHOLD] is reported
+ * and reset (sustained jank stays visible without spam) · page enter/exit, scroll
+ * boundaries and app background force-report the residual bucket.
  *
- * Reporting rules:
- * - **Frozen frame** (≥ 700ms, Android Vitals threshold): reported **immediately** as a
- *   single-frame snapshot, separately from the running bucket (which keeps going).
- * - **Threshold**: once the bucket holds ≥ [MIN_SAMPLE_FRAMES] frames **and** its jank
- *   ratio is ≥ [JANK_RATIO_THRESHOLD], it is reported ([JankSnapshot.Reason.THRESHOLD_EXCEEDED])
- *   and reset — keeps sustained jank visible without per-frame spam.
- * - **Flush points**: page enter/exit ([onPageEnter]/[onPageExit], wired through
- *   `TrackPageJank`), scroll boundaries ([onScrollStart]/[onScrollEnd], wired through
- *   `TrackScrollJank`), and app background ([onAppBackground], `MainActivity.onStop`)
- *   force-report the residual bucket so segments stay cleanly attributed.
+ * Page attribution uses a **page stack** rather than a single field so the Chat
+ * overlay attributes correctly: dismissing it falls back to the underlying page
+ * without requiring a "re-enter".
  *
- * Page attribution uses a small **page stack** rather than a single field so the Chat
- * overlay (`ModalBottomSheet` over the Todo page) attributes correctly: entering
- * `ChatRoute` pushes it on top of `TodoRoute`, and dismissing it falls back to
- * `TodoRoute` without requiring the underlying page to "re-enter".
- *
- * Threading: `JankStats` delivers frames on its own handler thread (API 24+) while the
- * page/scroll hooks arrive on the main thread, so all mutation is `@Synchronized`.
- * [FrameData] is volatile (reused by JankStats) — it is read synchronously and never
- * retained.
+ * Threading: `JankStats` delivers frames on its own handler thread while page/scroll
+ * hooks arrive on the main thread, so all mutation is `@Synchronized`. [FrameData] is
+ * volatile (reused by JankStats) — read synchronously, never retained.
  */
 @Singleton
 class JankReporter @Inject constructor(
@@ -93,8 +82,8 @@ class JankReporter @Inject constructor(
     }
 
     /**
-     * A page became current. Flushes the previous page's residual bucket (safety-net —
-     * usually already flushed by its own [onPageExit]) and pushes [page] on the stack.
+     * A page became current: flushes the previous page's residual bucket (safety-net)
+     * and pushes [page] on the stack.
      */
     @Synchronized
     fun onPageEnter(page: String) {
@@ -111,9 +100,8 @@ class JankReporter @Inject constructor(
     }
 
     /**
-     * A scroll gesture started. Cuts the current *idle* segment (reported as
-     * [JankSnapshot.Reason.PAGE_EXIT] with no scrolling state tags) so the scroll
-     * segment is measured in isolation.
+     * A scroll gesture started: cuts the current *idle* segment so the scroll segment
+     * is measured in isolation.
      */
     @Synchronized
     fun onScrollStart() {

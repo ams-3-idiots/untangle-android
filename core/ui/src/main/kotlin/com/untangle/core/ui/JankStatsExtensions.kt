@@ -15,21 +15,15 @@ import com.untangle.core.ui.jank.LocalJankReporter
 import kotlinx.coroutines.CoroutineScope
 
 /**
- * Compose helpers for attaching JankStats state to frames (NIA `JankStatsExtensions`).
- *
- * These let any screen/scroll surface tag the frames it produces so that janky frames
- * reported by the app's `JankStats` instance can be attributed to a named UI state
- * (e.g. "Todo:Scrolling"). Tracking itself is enabled/disabled by the Activity; these
- * extensions only annotate the metrics state while a composable is on screen.
- *
- * Since TEA-251 they additionally notify the aggregating [com.untangle.core.ui.jank.JankReporter]
- * (via [LocalJankReporter]) at segment boundaries — page enter/exit and scroll
- * start/end — so buckets are flushed and attributed per page/scroll segment.
+ * Compose helpers for attaching JankStats state to frames: screens/scroll surfaces tag
+ * the frames they produce so jank can be attributed to a named UI state (e.g.
+ * "Todo:Scrolling"). Tracking itself is enabled/disabled by the Activity; these
+ * extensions only annotate the metrics state while a composable is on screen, and
+ * notify the aggregating [com.untangle.core.ui.jank.JankReporter] (via
+ * [LocalJankReporter]) at segment boundaries.
  */
 
-/**
- * Retrieves the current [PerformanceMetricsState.Holder] from the current [LocalView].
- */
+/** Retrieves the [PerformanceMetricsState.Holder] for the current [LocalView] hierarchy. */
 @Composable
 fun rememberMetricsStateHolder(): Holder {
     val localView = LocalView.current
@@ -40,14 +34,10 @@ fun rememberMetricsStateHolder(): Holder {
 }
 
 /**
- * Manages the JankStats state, given a [stateName] and a corresponding [scrollableState].
- * While [scrollableState] is scrolling, a `Scrolling=true` state is attached under
- * [stateName]; it is removed once scrolling stops, so jank during a scroll is attributed
- * to that surface.
- *
- * Also drives the aggregating reporter's scroll segmentation: `onScrollStart` cuts the
- * idle bucket when a gesture begins and `onScrollEnd` flushes the scroll segment when it
- * stops. The initial (non-scrolling) emission never triggers a spurious flush.
+ * While [scrollableState] is scrolling, attaches a `Scrolling=true` state under
+ * [stateName] (removed when scrolling stops) and drives the reporter's scroll
+ * segmentation (`onScrollStart` cuts the idle bucket, `onScrollEnd` flushes the scroll
+ * segment). The initial (non-scrolling) emission never triggers a spurious flush.
  */
 @Composable
 fun TrackScrollJank(scrollableState: ScrollableState, stateName: String) {
@@ -76,15 +66,13 @@ fun TrackScrollJank(scrollableState: ScrollableState, stateName: String) {
 
 /**
  * Tags every frame produced while this composable is on screen with a `page` state
- * ([pageName] — by convention the core:navigation NavKey simple name, e.g. `"TodoRoute"`),
- * and drives the aggregating reporter's page segmentation (`onPageEnter` on entering the
- * composition / `onPageExit` on dispose), re-running when [pageName] changes.
+ * ([pageName] — by convention the core:navigation NavKey simple name) and drives the
+ * reporter's page segmentation, re-running when [pageName] changes.
  *
- * Call sites (app-owned): the NavDisplay back-stack top and the Chat overlay's
- * ModalBottomSheet content. Note the sheet renders in its **own window**, so its
- * `putState` lands on the sheet hierarchy's metrics holder (not tracked by the
- * Activity-window JankStats instance) — reporter-side attribution still works because
- * the page stack, not the state tag, decides the bucket's page.
+ * The Chat overlay sheet renders in its **own window**, so its `putState` lands on the
+ * sheet hierarchy's metrics holder (not the Activity-window JankStats instance) —
+ * attribution still works because the page stack, not the state tag, decides the
+ * bucket's page.
  */
 @Composable
 fun TrackPageJank(pageName: String) {
@@ -102,10 +90,7 @@ fun TrackPageJank(pageName: String) {
     }
 }
 
-/**
- * Tracks jank for the duration of a suspending [reportMetric], re-running whenever any
- * of [keys] changes. Use for state that maps cleanly to a coroutine/effect lifecycle.
- */
+/** Tracks jank for the duration of a suspending [reportMetric]; re-runs when [keys] change. */
 @Composable
 fun TrackJank(
     vararg keys: Any?,
@@ -118,8 +103,8 @@ fun TrackJank(
 }
 
 /**
- * Tracks jank using a [DisposableEffect], so the caller can attach a state on enter and
- * clean it up on dispose. Re-runs whenever any of [keys] changes.
+ * Tracks jank via [DisposableEffect] — attach a state on enter, clean up on dispose;
+ * re-runs when [keys] change.
  */
 @Composable
 fun TrackDisposableJank(

@@ -31,22 +31,18 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.designsystem.theme.UntangleTypography
 
 /**
- * Colour variants for [UntangleChip] (Figma [Component] Chip — Chip/Quick-Int `117:1287`, #97).
- * The design's Quick-chip state axis maps onto the existing style enum:
- * [Neutral] is the resting "Default" look (background.basic fill + label.disable hairline +
- * label.neutral text) and [Primary] is the selected "Active" look (background.lightViolet fill +
- * primary.light hairline + primary.normal text). The "Disable" state is expressed through
- * `enabled = false` (white fill, no border, label.disable content) and "Pressed" through the
- * per-style pressed fill (Neutral → background.gray) tracked while held.
- * [Lavender]/[Mint]/[Dark] are legacy variants outside the #97 component sheet (kept as-is).
+ * Colour variants for [UntangleChip] (Figma [Component] Chip — Chip/Quick-Int `117:1287`).
+ * The design's Quick-chip state axis maps onto the style enum: [Neutral] = resting
+ * "Default", [Primary] = selected "Active"; "Disable" is expressed through
+ * `enabled = false` and "Pressed" through the per-style pressed fill tracked while held.
+ * [Lavender]/[Mint]/[Dark]는 컴포넌트 시트 밖 변형.
  */
 enum class UntangleChipStyle { Primary, Lavender, Mint, Dark, Neutral }
 
 /**
- * Pill chip used for selectable actions (mode chips, task picker, answer chips). Tinted
- * per [style] with the Quick-chip metrics (12/10 padding, 4dp icon gap, 20dp icon — the
- * 40dp-tall pill renders the design's 20dp radius exactly), 0.95 press-shrink plus the
- * design's pressed fill where the spec defines one. Optional [leadingIcon]; [iconTint]
+ * Pill chip used for selectable actions (mode chips, task picker, answer chips).
+ * Tinted per [style] with the Quick-chip metrics, 0.95 press-shrink plus the design's
+ * pressed fill where the spec defines one. Optional [leadingIcon]; [iconTint]
  * overrides the icon colour.
  */
 @Composable
@@ -97,7 +93,7 @@ fun UntangleChip(
             .padding(horizontal = UntangleTheme.dimens.space3, vertical = 10.dp),
     ) {
         if (leadingIcon != null) {
-            // 모드 칩 글리프는 소비 화면(#99/#100)에서 UntangleIcons.<name>으로 전달 — 아톰은 ImageVector만 받는다.
+            // 아톰은 ImageVector만 받는다 — 글리프 선택은 소비 화면 소관.
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,

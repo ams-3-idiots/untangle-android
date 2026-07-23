@@ -14,12 +14,9 @@ import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.R
 
 /**
- * Pretendard Variable, bundled as a single variable-font file
- * (`res/font/pretendard_variable.ttf`) with the four weights the designer scale uses
- * pinned via [FontVariation.weight] (400/500/600/700). Korean glyphs are first-class
- * (Pretendard is a Korean-primary family — no system-font fallback involved).
- * Replaces the previous downloadable GoogleFont (Plus Jakarta Sans) wiring
- * (TEA-293 designer re-sync).
+ * Pretendard Variable, bundled as one variable-font file with the four weights the
+ * designer scale uses pinned via [FontVariation.weight] (400/500/600/700). Korean
+ * glyphs are first-class — no system-font fallback involved.
  */
 @OptIn(ExperimentalTextApi::class)
 val Pretendard: FontFamily = FontFamily(
@@ -51,12 +48,9 @@ private val trim = LineHeightStyle(
 )
 
 /**
- * Type-scale tokens. Slot names and values mirror the designer's 16-slot scale from
- * the "[Design] UX-UI" Figma design system (Figma variable definitions, TEA-293
- * designer re-sync) — `display1`, `title1..3`, `subtitle1..2`, `body1..4`,
- * `button1..2`, `label1..2`, `caption1..2`. This is a custom token class provided
- * via [LocalUntangleTypography] — typography never routes through `MaterialTheme`
- * slots. Read via `UntangleTheme.typography`.
+ * Type-scale tokens — the designer's 16-slot scale from the "[Design] UX-UI" Figma
+ * variable definitions. A custom token class; typography never routes through
+ * `MaterialTheme` slots. Read via `UntangleTheme.typography`.
  */
 @Immutable
 data class UntangleTypography(
@@ -79,10 +73,9 @@ data class UntangleTypography(
 )
 
 /**
- * The single default scale, all in [Pretendard]. Values come verbatim from the Figma
- * variable definitions; percentage line heights are converted to integer sp
- * (e.g. display1 130% of 32 → 41.6 → 42.sp), letter spacing stays in em.
- * button1/2 use a 100% line height on the assumption of single-line buttons.
+ * The single default scale, all in [Pretendard]. Values are verbatim from the Figma
+ * variable definitions; percentage line heights convert to integer sp, letter spacing
+ * stays in em. button1/2 use a 100% line height (single-line button assumption).
  */
 val UntangleDefaultTypography: UntangleTypography = UntangleTypography(
     // 화면 대제목 (32 Bold)
@@ -109,7 +102,7 @@ val UntangleDefaultTypography: UntangleTypography = UntangleTypography(
         fontSize = 18.sp, lineHeight = 25.sp, letterSpacing = (-0.01).em,
         lineHeightStyle = trim,
     ),
-    // 강조 본문/인라인 헤딩 (16 SemiBold, letter spacing -1% — Figma Font 정본 07/10 싱크)
+    // 강조 본문/인라인 헤딩 (16 SemiBold)
     subtitle1 = TextStyle(
         fontFamily = Pretendard, fontWeight = FontWeight.SemiBold,
         fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = (-0.01).em,

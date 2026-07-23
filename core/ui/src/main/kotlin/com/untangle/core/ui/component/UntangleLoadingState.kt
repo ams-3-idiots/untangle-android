@@ -14,14 +14,9 @@ import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Centred indeterminate loading state — the design's three-dot hopping loader
- * ([UntangleLoadingDots] / Figma Etc/Loading, #98) with an optional [message] caption
- * below it [#77]. The dots are the brand's "still thinking" motion (used inline for AI
- * waits too), so the full-screen loading state reuses them for one consistent language.
- * Sizing / centring comes from the caller's [modifier] (pass `Modifier.fillMaxSize()` to
- * centre in the available space).
- *
- * @param message optional caption shown under the dots (`body3` / `label.neutral`).
+ * Centred indeterminate loading state — the three-dot loader ([UntangleLoadingDots])
+ * with an optional [message] caption below it. Sizing / centring comes from the
+ * caller's [modifier] (pass `Modifier.fillMaxSize()` to centre in the available space).
  */
 @Composable
 fun UntangleLoadingState(

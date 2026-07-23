@@ -25,20 +25,15 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
  * The generic text field atom (Figma [Component] Text Field — TF/Aichat `127:6705` ·
- * TF/Memo `189:12834` · TF/Taskplus `196:18339`, #97). [BasicTextField] with the common
- * TF text treatment: `body2` type, `label.assistive` placeholder, `primary.normal` cursor,
- * `label.normal` input text (unless [textStyle] carries its own colour — TF/Memo·Taskplus
- * render *resting* filled values in `label.neutral` at the composition level).
- * Container styling ([shape]/[backgroundColor]) is per-composition: the three TF variants
- * disagree (Aichat white pill + primary.light border · Memo gray `md` box · Taskplus
- * underline) so the composed fields in core:ui (#98) own their surfaces; the atom keeps
- * its legacy pill/darkgray defaults for existing consumers (reported, #97).
+ * TF/Memo `189:12834` · TF/Taskplus `196:18339`). [BasicTextField] with the common TF
+ * text treatment: `body2` type, `label.assistive` placeholder, `primary.normal` cursor,
+ * `label.normal` input text (unless [textStyle] carries its own colour). Container
+ * styling ([shape]/[backgroundColor]) is per-composition — the three TF variants
+ * disagree on surfaces, so composed fields in core:ui own theirs; the atom keeps its
+ * pill/darkgray defaults.
  *
  * Fully hoisted — this atom owns NO draft state; [value]/[onValueChange] belong to
- * the caller (e.g. a screen-private input bar holding its draft in `rememberSaveable`).
- *
- * [focusRequester]는 호출부가 포커스를 프로그래매틱하게 요청할 때 쓰는 옵션 seam(#138 추가 시트
- * 자동 키보드) — 기본 `null`이라 기존 호출부 동작은 그대로다.
+ * the caller. [focusRequester]는 호출부가 포커스를 프로그래매틱하게 요청하는 옵션 seam.
  */
 @Composable
 fun UntangleTextField(

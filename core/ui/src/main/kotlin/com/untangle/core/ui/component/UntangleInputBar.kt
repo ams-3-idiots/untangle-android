@@ -30,63 +30,32 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * The shared input bar — a `[leading?] [ pill: field + inset send ]` row that composes
- * core:designsystem atoms ([UntangleTextField] + [UntangleIconButton]s) so 2+
- * features can share one input bar with identical send behaviour.
+ * The shared input bar — a `[leading?] [ pill: field + inset send ]` row composing
+ * core:designsystem atoms so 2+ features share one input bar.
  *
  * **Two draft-ownership modes:**
  * - **Uncontrolled (default)** — [value]/[onValueChange] both null. The bar owns its
- *   ephemeral draft (`rememberSaveable`, survives process death); on submit it fires
- *   [onSend] with the trimmed text and then **clears the field itself**. Blank input is
- *   ignored. This is the original behaviour — existing call sites are unchanged.
- * - **Controlled** — [value] and [onValueChange] both non-null. The field text is [value]
- *   and every edit is hoisted through [onValueChange]; the internal `rememberSaveable`
- *   draft is not used. On submit, [onSend] fires only when `value.trim()` is non-blank,
- *   and the bar does **not** clear — **clearing is the caller's responsibility** (the
- *   caller owns the state, e.g. to read the live draft before deciding what to do with
- *   it, then reset `value` when done).
+ *   draft (`rememberSaveable`); on submit it fires [onSend] with the trimmed text and
+ *   **clears the field itself**. Blank input is ignored.
+ * - **Controlled** — both non-null. Every edit is hoisted; on submit [onSend] fires
+ *   only when `value.trim()` is non-blank, and the bar does **not** clear —
+ *   **clearing is the caller's responsibility** (the caller owns the state).
  *
- * Passing only one of [value]/[onValueChange] is an illegal combination (controlled needs
- * both) and fails a `require` at composition time — no silent half-controlled fallback.
+ * Passing only one of [value]/[onValueChange] is illegal (controlled needs both) and
+ * fails a `require` at composition time — no silent half-controlled fallback.
  *
- * Surface: the field and the send button live inside **one pill** (Figma TF/Aichat `196:20892`).
- * That pill — a nested `Row` — owns the whole surface: the white fill (`background.basic`),
- * the `primary.light` (violet/300) hairline, and the rounded corners (`shapes.pill`). The
- * [UntangleTextField] inside is **transparent and border-less** (it no longer carries its own
- * pill); its built-in horizontal padding supplies the left text inset, so the pill adds no
- * start padding — only a small trailing gap before the inset send. The *outer* strip that
- * wraps the whole row (white bar with a top shadow, a translucent blurred bar, a sunk rounded
- * container) stays a call-site concern — pass it through [modifier].
- *
- * The leading option button is the one element that stays **outside** the pill (to its left)
- * and is shown only when [onLeadingClick] is non-null (a feature has wired it); otherwise it is
- * omitted entirely. The **inset** send button mirrors the TF/Aichat send states: the `Solid`
- * primary circle once the field has text (Typing/Filled) and the muted disabled look
- * (`label.disable` fill + white glyph) while it is blank (Default/Placeholder) — a blank
- * submit would no-op anyway.
- *
- * History: this was a designsystem atom demoted to a screen-private `ChatInputBar` in
- * TEA-293 (single consumer), then re-promoted to core:ui when a second consumer was
- * confirmed (the todo 할 일 입력 sheet) [TEA-326]. As of the Chat UI re-implementation
- * [TEA-296] both consumers use this component — the chat `ChatInputBar` duplicate is gone.
+ * Surface: field + send live inside **one pill** (Figma TF/Aichat `196:20892`); the
+ * *outer* strip wrapping the row stays a call-site concern ([modifier]). The leading
+ * button is shown only when [onLeadingClick] is non-null. The inset send mirrors the
+ * TF/Aichat states: muted while blank, `Solid` primary once the field has text.
  *
  * @param onSend invoked with the trimmed, non-blank draft when the user submits.
- * @param value controlled field text; when non-null (together with [onValueChange]) the
- * bar is controlled and does not own the draft. Null (default) = uncontrolled.
- * @param onValueChange controlled edit callback; required (and only allowed) when [value]
- * is non-null. Null (default) = uncontrolled.
- * @param placeholder hint shown while the field is empty.
- * @param leadingIcon glyph for the optional leading option button; `null` (default) resolves
- * to the custom `UntangleIcons.Plus` (a `@Composable` getter, so it can't be a default value).
- * @param onLeadingClick action for the leading option button; when null the button is
- * not shown at all.
- * @param enabled when false, the field and buttons are inert.
- * @param focusRequester optional seam letting the **caller** focus the field programmatically
- * (mirrors [UntangleTextField]'s own parameter). The bar deliberately owns no auto-focus policy:
- * *when* to focus depends on things only the call site knows — e.g. the 할 일 추가 시트 waits for
- * its `ModalBottomSheet` to settle before requesting focus, so the sheet and the keyboard don't
- * animate over each other (#145; the pre-#145 internal `autoFocus` fired on the first frame and
- * produced a 시트 → 키보드 → 시트 stutter). Null (default) = never focused programmatically.
+ * @param leadingIcon glyph for the leading button; `null` (default) resolves to
+ * `UntangleIcons.Plus` (a `@Composable` getter, so it can't be a default value).
+ * @param focusRequester optional seam letting the **caller** focus the field
+ * programmatically. The bar deliberately owns no auto-focus policy — 첫 프레임에
+ * 포커스하면 시트 진입 애니메이션과 키보드가 겹쳐 시트→키보드→시트로 보이므로,
+ * 시트 안착을 아는 호출부가 요청 시점을 정한다.
  */
 @Composable
 fun UntangleInputBar(
@@ -138,10 +107,8 @@ fun UntangleInputBar(
             )
         }
 
-        // Single TF/Aichat pill (Figma 196:20892): the pill container owns the white fill,
-        // the primary.light (violet/300) hairline and the rounded corners; the field + the
-        // inset send sit inside it. No start padding — the field's own space5 (20) horizontal
-        // inset provides the left text gap; only a small trailing gap before the send.
+        // Single TF/Aichat pill: no start padding — the field's own horizontal inset
+        // provides the left text gap; only a small trailing gap before the send.
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -169,10 +136,8 @@ fun UntangleInputBar(
                 focusRequester = focusRequester,
             )
 
-            // Inset send mirrors the TF/Aichat states: muted (label.disable) when blank like
-            // Default/Placeholder, active primary.normal once there's text like Typing/Filled.
-            // Sized 40dp at the call site (smaller than the 48 dimens.sendButton token) so it
-            // sits comfortably inside the pill without changing the shared token.
+            // Sized 40dp here (smaller than the 48 dimens.sendButton token) so it sits
+            // comfortably inside the pill without changing the shared token.
             UntangleIconButton(
                 icon = UntangleIcons.Send,
                 onClick = submit,
@@ -185,7 +150,6 @@ fun UntangleInputBar(
     }
 }
 
-// Empty field → muted (disabled-look) send, like TF/Aichat Default/Placeholder.
 @Preview(showBackground = true)
 @Composable
 private fun UntangleInputBarEmptyPreview() {
@@ -199,7 +163,6 @@ private fun UntangleInputBarEmptyPreview() {
     }
 }
 
-// Field with text → active primary send, like TF/Aichat Typing/Filled.
 @Preview(showBackground = true)
 @Composable
 private fun UntangleInputBarTypingPreview() {

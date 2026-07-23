@@ -19,17 +19,13 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * The generic static pill label (Figma [Component] Chip — Chip(Btn)/Level `82:932`, #97).
- * A tinted pill around a `caption2` label, horizontal padding 10 / vertical 6, with an
- * optional 12dp [leadingIcon] (the Level chips' ⚑ flag). Not clickable — purely a
- * status/category marker. Importance badges (중요도 3단계 높음/중간/낮음, TEA-295) are a
- * call-site mapping: `UntangleBadge(text = importance.label,
- * backgroundColor = colors.priority(importance).light,
- * contentColor = colors.priority(importance).strong)` (the `priority(Importance)` colour
- * mapping lives in core:ui, #110).
- *
- * The container uses `shapes.xs` (5dp) — the design's Level-chip corner radius (#99/#100,
- * switched off `pill` now that the consuming screens are being rebuilt).
+ * The generic static pill label (Figma [Component] Chip — Chip(Btn)/Level `82:932`).
+ * A tinted `shapes.xs` (5dp, the Level-chip radius) container around a `caption2`
+ * label, horizontal padding 10 / vertical 6, optional 12dp [leadingIcon]. Not
+ * clickable — purely a status/category marker. Importance badges are a call-site
+ * mapping: `UntangleBadge(text = importance.label, backgroundColor =
+ * colors.priority(importance).light, contentColor = colors.priority(importance).strong)`
+ * (the `priority(Importance)` colour mapping lives in core:ui).
  */
 @Composable
 fun UntangleBadge(
@@ -49,7 +45,7 @@ fun UntangleBadge(
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         if (leadingIcon != null) {
-            // 우선순위 배지의 ⚑ 글리프는 소비 화면(#99/#100)에서 UntangleIcons.Flag로 전달 — 아톰은 ImageVector만 받는다.
+            // 아톰은 ImageVector만 받는다 — 글리프 선택은 소비 화면 소관.
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,

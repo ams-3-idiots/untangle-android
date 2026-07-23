@@ -21,19 +21,16 @@ import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Base white surface card (Figma [Component] Card `110:901`, #97): a **flat**
- * `background.basic` surface — no border, no shadow (the design separates cards from the
- * `background.gray` screen purely by fill) — with 20/16 content padding and an optional
- * 3dp priority left-accent stripe. The default [shape] stays `shapes.card` (24dp) until
- * the design's 20dp radius gets a shape token (STOP item, #97 report — theme/ is
- * token-owner territory).
+ * Base white surface card (Figma [Component] Card `110:901`): a **flat**
+ * `background.basic` surface — no border, no shadow (the design separates cards from
+ * the `background.gray` screen purely by fill) — with 20/16 content padding and an
+ * optional 3dp left-accent stripe.
  *
  * Stateless: caller supplies the content and (optionally) tap / long-press handlers.
  * When [onClick]/[onLongClick] are provided the card gets the 0.98 press-shrink.
  *
  * @param borderColor opt-in hairline (pass e.g. `colors.border`); the design default is borderless.
- * @param leftAccentColor when non-null, paints the 3dp priority stripe on the left edge.
- * @param content laid out in a [ColumnScope] inside [contentPadding].
+ * @param leftAccentColor when non-null, paints the 3dp accent stripe on the left edge.
  */
 @Composable
 fun UntangleCard(

@@ -6,9 +6,7 @@ import javax.inject.Inject
 
 /**
  * Debug-build [JankReport]. Echoes each aggregated segment as a **single** logcat line
- * (tag `UntangleJank`) — replaces the old per-janky-frame `Log.v` spam. Bound in the
- * `debug` build type (see src/debug JankReportModule); mirrors core:analytics'
- * StubAnalyticsHelper role.
+ * (tag `UntangleJank`). Bound in the `debug` build type (src/debug JankReportModule).
  */
 internal class DebugJankReport @Inject constructor() : JankReport {
 
