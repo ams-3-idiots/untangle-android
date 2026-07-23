@@ -1,12 +1,20 @@
 <!--
   Play Console 스토어 아이콘 원본(512×512, 불투명).
 
-  런처 아이콘의 **가시 영역 72dp**(108 캔버스의 18..90)를 512로 확대한 것 —
-  마스크가 씌워진 뒤 사용자가 보는 그림과 동일하다. Play가 자체적으로 라운드
-  처리하므로 여기서는 모서리를 깎지 않고 사각 전면을 채운다(투명 픽셀 금지).
+  Play가 자체 라운드 마스크를 씌워 표시하므로 여기서는 모서리를 깎지 않고 사각
+  전면을 채운다(투명 픽셀 금지 — 직접 라운드하면 Play가 다시 마스크를 씌워
+  모서리가 이중으로 깎인다).
 
-  구성은 정본 SVG 그대로 "흰 여백 위의 원" — 흰 배경 + 지름 54dp 마스코트 원
-  (512 기준 지름 384). 앱 리소스와 같은 비율이므로 한쪽만 바꾸면 안 된다.
+  ⚠️ 원 비율이 앱 리소스와 **의도적으로 다르다**(사용자 결정).
+  - 앱 런처: 원 54dp / 가시영역 72dp = 75%
+  - 스토어:  원 416px / 512 = 81%
+  런처는 마스크가 네 귀퉁이를 잘라내지만 스토어 원본은 하드 사각이라, 같은
+  75%로 두면 귀퉁이 흰색이 더해져 원이 작아 보인다. Play가 라운드 처리한
+  상태에서 런처 스퀘어클과 채움 정도가 맞도록 스토어만 키웠다.
+  → 런처 아이콘 크기를 바꾸면 이 파일도 같이 재조정해야 한다.
+
+  구성(정본 SVG 그대로 "흰 여백 위의 원"): 흰 배경 + 중앙 원, 68 그리드를
+  s=416/68·+48로 확대(그라디언트 center (78.588,-10.118)·radius 613.37).
 
   정본: GUI (🔺07/10)/Btn/FAB.svg · 앱 리소스: app/src/main/res/drawable/ic_launcher_*.xml
   PNG 내보내기: qlmanage -t -s 512 -o . play-store-icon-512.svg → RGB로 평탄화
@@ -14,7 +22,7 @@
 <svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <radialGradient id="glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse"
-      gradientTransform="translate(92.24 10.35) scale(566.17)">
+      gradientTransform="translate(78.588 -10.118) scale(613.37)">
       <stop stop-color="#B9A6FE"/>
       <stop offset="0.375" stop-color="#D5C9FF"/>
       <stop offset="0.841346" stop-color="#F4F2FF"/>
@@ -22,7 +30,7 @@
     </radialGradient>
   </defs>
   <rect width="512" height="512" fill="#FFFFFF"/>
-  <circle cx="256" cy="256" r="192" fill="url(#glow)"/>
-  <rect x="148.71" y="182.59" width="45.17" height="73.42" rx="22.59" fill="#6A45E7"/>
-  <rect x="233.42" y="182.59" width="45.17" height="73.42" rx="22.59" fill="#6A45E7"/>
+  <circle cx="256" cy="256" r="208" fill="url(#glow)"/>
+  <rect x="139.765" y="176.471" width="48.941" height="79.529" rx="24.471" fill="#6A45E7"/>
+  <rect x="231.529" y="176.471" width="48.941" height="79.529" rx="24.471" fill="#6A45E7"/>
 </svg>
