@@ -2,6 +2,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools" >
 
+    <!-- 광고 미사용 앱 — Firebase Analytics(play-services-measurement)가 병합하는 광고 ID 권한을
+         제거한다. Play 데이터 보안 신고("광고 ID 미사용")와 매니페스트가 어긋나면 심사가 막힌다. -->
+    <uses-permission
+        android:name="com.google.android.gms.permission.AD_ID"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_ADSERVICES_AD_ID"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION"
+        tools:node="remove" />
+
     <application
         android:name="com.untangle.app.UntangleApplication"
         android:allowBackup="true"
@@ -12,6 +24,12 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Untangle" >
+
+        <!-- 권한 제거와 짝 — Analytics가 광고 ID 수집을 시도하지 않게 끈다. -->
+        <meta-data
+            android:name="google_analytics_adid_collection_enabled"
+            android:value="false" />
+
         <activity
             android:name="com.untangle.app.MainActivity"
             android:exported="true"
