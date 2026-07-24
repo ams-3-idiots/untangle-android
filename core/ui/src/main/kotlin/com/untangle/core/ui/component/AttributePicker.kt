@@ -30,18 +30,12 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /*
- * Shared attribute picker chips + dropdown (core:ui, TEA-326 승격 [#84]).
+ * Shared attribute picker chips + dropdown — 어떤 **feature** 도메인 타입도 참조하지
+ * 않는다(걸리는 시간 = `Int?` 분 / 메모 토글 = `Boolean` / dropdown은 제네릭 `T`).
+ * 우선순위 chip은 없다 — 우선순위 UI는 은퇴, 편집 경로만 끊겼다(저장 계약 불변;
+ * 정본: core/ui/CLAUDE.md).
  *
- * 값 타입: 걸리는 시간 = `Int?`(분) / 메모 토글 = `Boolean` / `AttributeDropdownMenu`는 임의 제네릭 `T`.
- * 어떤 **feature** 도메인 타입도 참조하지 않는다.
- *
- * **우선순위 chip은 없다(#138)** — `PriorityPickerChip`은 우선순위 UI 은퇴와 함께 삭제됐다(소비처 0).
- * `tasks.importance` 컬럼·서버 계약은 그대로라 저장은 계속되고, 편집/노출 경로만 끊긴 것이다. 우선순위
- * → 색 매핑 확장(`priority(Importance)`, PriorityColorMapping.kt)은 feature:chat이 계속 소비하므로 유지.
- *
- * 소비자: core:ui `UntangleDetailSheet`(chip row) + feature add/edit 시트(피처가 직접 조합).
- *
- * 정합 정본 (#98): Figma [Component] Btn — Btn/Time `182:12050` · Btn/Memo `196:16119`,
+ * 정합 정본: Figma [Component] Btn — Btn/Time `182:12050` · Btn/Memo `196:16119`,
  * [Component] Window `180:10727`.
  */
 
@@ -54,14 +48,11 @@ class PickerOption<T>(
 )
 
 /**
- * Shared picker/attribute chip surface (Figma [Component] Btn — Chip/Quick: Btn/Time
- * `182:12050`). A `20dp icon + label` pill (12/10 padding, `pill` shape = the design's
- * rounded-20 at chip height, 0.95 press-shrink). Every colour is hoisted so each state —
- * Disable resting (white + [line.light] hairline + muted content) vs the tinted/active look
- * (Gray50 or violet fill, no border) — is a pure token choice. Private: only this file's
- * picker chip (and the memo toggle) render through it. Composed from designsystem tokens
- * (not the UntangleChip atom) because the atom's fixed style enum can't express the
- * per-state fills without an atom API change.
+ * Shared picker/attribute chip surface (Figma Btn/Time `182:12050`): a `20dp icon +
+ * label` pill, every colour hoisted so each state is a pure token choice. Private:
+ * only this file's chips render through it. Composed from designsystem tokens (not the
+ * UntangleChip atom) because the atom's fixed style enum can't express the per-state
+ * fills without an atom API change.
  */
 @Composable
 private fun AttributeChip(
@@ -101,11 +92,10 @@ private fun AttributeChip(
 }
 
 /**
- * The Window/Basic dropdown (Figma [Component] Window `180:10727`): a white, `card`-rounded
- * [DropdownMenu] whose rows are `20dp icon + label2/label.neutral` (Btn/Window `180:10615`).
- * Anchored by the [Box] the caller wraps around its picker chip. Generic + domain-free —
- * any option type [T]. A trailing ✓ marks the current selection (a selection affordance the
- * static component sheet omits but the live menu needs).
+ * The Window/Basic dropdown (Figma [Component] Window `180:10727`): a white,
+ * `card`-rounded [DropdownMenu], anchored by the [Box] the caller wraps around its
+ * picker chip. Generic + domain-free — any option type [T]. A trailing ✓ marks the
+ * current selection (an affordance the static component sheet omits but the live menu needs).
  */
 @Composable
 fun <T> AttributeDropdownMenu(
@@ -155,10 +145,9 @@ fun <T> AttributeDropdownMenu(
 }
 
 /**
- * 걸리는 시간 picker chip (도메인-free — `Int?` 분 기반; Figma Btn/Time Disable/Active): tapping opens
- * the Window dropdown 5분/15분/30분/1시간 (+ 없음 to clear). When [reflectValue] and a value is set
- * the chip takes the Active look (Gray50 fill + `label.neutral`/label1, "N분"); otherwise it stays
- * the neutral "걸리는 시간" Disable look (edit/detail sheet).
+ * 걸리는 시간 picker chip (도메인-free — `Int?` 분 기반; Figma Btn/Time Disable/Active):
+ * tapping opens the Window dropdown (+ 없음 to clear). When [reflectValue] and a value
+ * is set the chip takes the Active look ("N분"); otherwise the neutral "걸리는 시간" look.
  */
 @Composable
 fun EstimatePickerChip(
@@ -203,13 +192,9 @@ fun EstimatePickerChip(
 }
 
 /**
- * 메모 토글 chip (도메인-free — `Boolean` 상태; Figma Btn/Memo `196:16119` Disable/Active). Composed
- * from the sibling private [AttributeChip] so its two states line up with the Time picker chip:
- * Disable(=no memo) is **identical** to its Disable resting look (white + [line.light]
- * hairline + muted content), and Active(=memo exists) keeps the violet tinted-fill/no-border pattern
- * of the sibling active states (`background.lightViolet` + `primary.normal`). Label is always "메모".
+ * 메모 토글 chip (Figma Btn/Memo `196:16119` Disable/Active) — the sibling private
+ * [AttributeChip]으로 조합해 Time picker chip과 상태 룩을 맞춘다. Label은 항상 "메모".
  *
- * @param hasMemo whether a memo is already attached (Active vs Disable look).
  * @param onClick invoked on tap (opens/focuses the memo field at the call site).
  */
 @Composable

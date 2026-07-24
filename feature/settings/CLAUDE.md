@@ -1,0 +1,40 @@
+# :feature:settings — 설정 화면 + 신고/계정 vertical slice
+
+> 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
+
+## 역할
+- 설정 화면 하나: 피드백 보내기(신고 모달) · 문의/이용약관/개인정보 처리방침 외부 링크 · 로그아웃 · 계정 삭제 + 앱 버전 캡션. 진입은 todo 홈 [≡] 메뉴 "설정" → **일반 백스택 push**(`core:navigation`의 `SettingsRoute` NavKey — 오버레이 아님).
+- **원격 신고/계정 슬라이스를 소유한다**: `data/remote/`에 피처 소유 Retrofit service 2종 — `ReportService`(`POST report`)·`AccountService`(`DELETE me`). 경로는 **앞슬래시 없는 상대 경로**가 규약이다 — 공유 Retrofit baseUrl이 이미 `/api/v1/`로 끝나므로, 앞슬래시를 붙이면 버전 프리픽스가 사라진다.
+
+## 공개 표면
+- **`SettingsRoute` + `settingsEntry`만 public**(루트 패키지). 나머지(Contract·ViewModel·Screen·data·domain)는 전부 `internal`.
+
+## 여기 두는 것
+- `SettingsRoute.kt` — public 진입점(stateful 호스트) + Nav3 `settingsEntry`. back·스낵바는 app 호스트로 hoist(`onBack`·`onShowSnackbar`).
+- `presentation/` — `SettingsContract`(State/Intent/Event/SideEffect 통합 파일)·`SettingsViewModel`(`BaseViewModel`)·`SettingsScreen`. 신고 모달은 core:ui `UntangleReportSheet` 소비, 외부 링크 열기는 `LocalUriHandler` 위임(피처는 `Intent`를 모른다)·`runCatching`(브라우저 부재 기기에서 크래시 금지, 무음 실패 허용).
+- `data/remote/` — `dto/ReportRequest`(`@Serializable`) · service 2종(`Response<Unit>` 반환) · RemoteDataSource 2종(`checkResponse` 언랩만, 예외는 그대로 전파). `data/di/` — Service 모듈 2종(공유 `Retrofit`으로 생성) + Repository `@Binds` 모듈 2종. `data/repository/` — 구현 2종: `runCatching` 3분기(HTTP/오프라인/기타)가 **단일 에러 번역 지점**, 경계 밖으로는 Boolean만(전송 타입 노출 없음).
+- `domain/` — `model/ReportType`(**선언 순서가 시트 라벨 리스트와 인덱스 정렬 — load-bearing**), Repository 인터페이스 2종, `SubmitFeedbackUseCase`·`DeleteAccountUseCase`(얇은 pass-through).
+
+## 계정 삭제 계약 (`DELETE me`)
+- **서버가 성공(2xx/204)으로 받았을 때만** 로컬 wipe를 실행한다. 순서 고정: ① `TaskDao.deleteAll()`(Room 할 일 — soft-delete 원칙의 유일한 문서화 예외) → ② `SessionPreferencesDataSource.clear()`(세션) → ③ `UserPreferencesDataSource.clear()`(이름·온보딩). 세션을 먼저 비우면 게이트가 즉시 로그인 화면으로 바뀌어 남은 wipe가 화면 전환과 경합한다.
+- wipe 각 단계는 **개별 `runCatching`** — 이 지점에선 서버 계정이 이미 사라져 되돌릴 수 없으므로, 한 단계 실패가 세션 clear를 건너뛰게 하거나(죽은 토큰에 갇힘) 위로 전파돼 크래시가 되어선 안 된다. 실패는 로그만 남기고 반환은 성공.
+- **원격 실패 시엔 로컬 무변경**(실패 스낵바만) — 계정이 서버에 살아 있는데 기기만 비우면 복구 불가.
+- 성공 시 상태 리셋·성공 스낵바 없음 — 세션 clear가 이 화면 자체를 걷어낸다. 진행 중엔 `isDeletingAccount`로 행 비활성 + ViewModel 이중 가드(중복 `DELETE` 차단).
+
+## 로그아웃 (§3-A seam)
+- `SessionPreferencesDataSource.clear()` → `UserPreferencesDataSource.clear()` **순서**(세션 먼저 — 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가 온보딩을 스쳐 지나간다). login `SessionManager`가 스토어를 관찰해 게이트가 로그인 화면으로 복귀한다(feature↛feature — settings는 core:datastore만 안다). 계정 삭제 wipe의 Room-먼저 순서와 목적이 달라 순서가 다르다.
+
+## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
+- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` + Hilt.
+- 명시 선언: `projects.core.network`(전송 요소·checkResponse) · `projects.core.datastore`(세션/유저 prefs clear) · `projects.core.database`(계정 삭제 로컬 wipe의 `TaskDao`) — 전부 이미 허용된 매트릭스 셀.
+- 금지: 다른 `feature:*`(특히 login·chat), `app` 의존.
+
+## 관례
+- 신고 wire 코드 4종(`INACCURATE`/`INCOMPLETE_RESPONSE`/`CONTENT_REPORT`/`OTHER`)은 feature:chat 신고 경로와 **같은 서버 계약** — enum 자체는 각자 소유(강한 디커플링)하되 wire 값은 정렬 유지.
+- 색/문구 하드코딩 금지 — 화면은 `UntangleTheme` 토큰·한국어 카피. 피드백 제출은 fire-and-forget(시트 즉시 닫고 결과는 스낵바).
+
+## 관련 모듈
+- `:core:navigation` — `SettingsRoute` NavKey(백스택 목적지) 정의처.
+- `:core:ui` — `UntangleReportSheet`(도메인-free 공용 신고/피드백 모달, chat과 공동 소비).
+- `:core:datastore` — 로그아웃·계정 삭제가 비우는 세션/유저 prefs. `:core:database` — 계정 삭제가 지우는 `TaskDao`.
+- `:feature:login` — 직접 의존 없음. 세션 스토어 관찰(게이트 복귀)로만 연결.

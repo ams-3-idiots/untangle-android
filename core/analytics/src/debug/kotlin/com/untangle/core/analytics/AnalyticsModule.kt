@@ -6,11 +6,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
 /**
- * Debug build type binding: [StubAnalyticsHelper] (logcat only, no Firebase).
- *
- * This @Binds module deliberately lives in the debug source set. The mirror in
- * src/release binds [FirebaseAnalyticsHelper]. It must NOT also exist in src/main,
- * otherwise each variant would have two competing bindings for [AnalyticsHelper].
+ * Debug binding: [StubAnalyticsHelper]. Mirrored in src/release ([FirebaseAnalyticsHelper]);
+ * must NOT also exist in src/main, or each variant would carry two competing bindings.
  */
 @Module
 @InstallIn(SingletonComponent::class)

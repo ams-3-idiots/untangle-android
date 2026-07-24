@@ -13,13 +13,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
  * Indeterminate circular spinner — the "still working" counterpart to
- * [UntangleProgressBar] (which is determinate-only and untouched). A thin themed
- * wrapper over M3 [CircularProgressIndicator] with a transparent track; the caller
- * controls the footprint via [size] / [modifier].
- *
- * @param color the sweeping arc colour; defaults to `primary`.
- * @param size the spinner diameter (default 32dp).
- * @param strokeWidth the arc thickness (default 3dp).
+ * [UntangleProgressBar]. A thin themed wrapper over M3 [CircularProgressIndicator]
+ * with a transparent track; the caller controls the footprint via [size] / [modifier].
  */
 @Composable
 fun UntangleSpinner(

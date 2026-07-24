@@ -25,16 +25,13 @@ private val MascotSize = 96.dp
 private val IconCircleSize = 72.dp
 
 /**
- * Shared centred status layout — an [illustration] slot on top (the 탱글 마스코트 for empty
- * states, a tinted [StatusIconCircle] for errors), a `title2` [title], a `body3`
- * [description], and an optional [below] slot (retry button / extra action) separated from
- * the copy by a `space5` gap. This is the single source of the illustration + title +
- * description column behind [UntangleEmptyState] and [UntangleErrorState], so the two
- * full-content states render with the same rhythm regardless of which illustration they show.
+ * Shared centred status layout — [illustration] slot, `title2` [title], `body3`
+ * [description], optional [below] slot. The single source behind [UntangleEmptyState]
+ * and [UntangleErrorState], so the two full-content states share one rhythm.
  *
- * `internal`, not `private`: it is shared across the two state files in this package but is
- * not part of `core:ui`'s public surface. Sizing / centring is delegated to the caller's
- * [modifier]; only horizontal `gutter` padding is applied here.
+ * `internal`, not `private`: shared across the state files in this package but not part
+ * of `core:ui`'s public surface. Sizing / centring is the caller's [modifier]; only
+ * horizontal `gutter` padding is applied here.
  */
 @Composable
 internal fun StatusColumn(
@@ -75,9 +72,8 @@ internal fun StatusColumn(
 }
 
 /**
- * The 탱글 마스코트 illustration used by [UntangleEmptyState] — a friendly [TangleFace]
- * clipped to a circle so it reads as a soft, contained hero blob (Figma **Etc/Tangle**).
- * A resting [eyesUp] look is the default; empty screens stay non-negative [#77].
+ * The 탱글 마스코트 illustration used by [UntangleEmptyState] — a [TangleFace] clipped
+ * to a circle. A resting [eyesUp] look is the default; empty screens stay non-negative.
  */
 @Composable
 internal fun StatusMascot(eyesUp: Boolean = true) {
@@ -90,8 +86,7 @@ internal fun StatusMascot(eyesUp: Boolean = true) {
 
 /**
  * The tinted icon-circle illustration used by [UntangleErrorState] (and by
- * [UntangleEmptyState] when the mascot is opted out) — a soft [UntangleIconCircle] disc
- * with a coloured glyph, matching the "soft spot" icon-tile language.
+ * [UntangleEmptyState] when the mascot is opted out).
  */
 @Composable
 internal fun StatusIconCircle(

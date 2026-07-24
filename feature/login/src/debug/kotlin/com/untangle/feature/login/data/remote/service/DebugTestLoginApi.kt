@@ -8,14 +8,9 @@ import retrofit2.http.Headers
 import retrofit2.http.POST
 
 /**
- * Debug-only service for the backend's `POST auth/test-login` shortcut — exchanges a shared
- * `TEST_KEY` for a real session so developers can skip the Google sign-in screen.
- *
- * Lives in `src/debug` so neither the endpoint nor the key reaches the release artifact.
- * Carries the auth-skip sentinel like the other auth calls: a 401 here must not spin up the
- * `TokenAuthenticator` (there is no refresh token to rotate at cold start).
- *
- * Path is relative with **no `api/v1` prefix** — `BASE_URL` already ends in `/api/v1/` (#120).
+ * Debug-only `POST auth/test-login` service — `src/debug`에만 있어 엔드포인트도 키도 release에
+ * 실리지 않는다. Auth-skip sentinel: a 401 here must not spin up the `TokenAuthenticator`
+ * (no refresh token at cold start). Path: no `api/v1` prefix — `BASE_URL`이 이미 `/api/v1/`.
  */
 internal interface DebugTestLoginApi {
 
@@ -24,7 +19,6 @@ internal interface DebugTestLoginApi {
     suspend fun testLogin(@Body body: DebugTestLoginRequestDto): Response<TokenResponseDto>
 }
 
-/** Request body for `POST auth/test-login`. Debug bootstrap only. */
 @Serializable
 internal data class DebugTestLoginRequestDto(
     val testKey: String,

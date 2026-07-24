@@ -3,15 +3,8 @@ package com.untangle.feature.todo.presentation.component
 import com.untangle.feature.todo.domain.model.todo.Subtask
 
 /**
- * A parent todo's subtask roll-up, **derived in presentation** (TEA-295, spec §3 rows 3–4). Moved
- * out of `domain/` in #108: progress is a view concern, so the domain [Subtask] list stays the
- * single source and the card/edit-sheet compute the "n/m" roll-up from it here — the repository no
- * longer joins an aggregate. The home card renders it as the 🔗 chain count (#133 dropped the bar);
- * [fraction] still drives the detail sheet's bar.
- *
- * @param done number of subtasks completed.
- * @param total number of subtasks in total (always ≥ 1 when this object is present; a parent with
- *   no subtasks yields `null` from [progress]).
+ * 부모의 하위작업 "n/m" 롤업 — 진행률은 view 관심사라 **presentation에서 파생**한다(도메인 [Subtask]
+ * 리스트가 단일 소스). 홈 카드는 🔗 카운트로, 상세 시트는 [fraction] 바로 소비한다.
  */
 internal data class SubtaskProgress(
     val done: Int,
@@ -22,9 +15,8 @@ internal data class SubtaskProgress(
 }
 
 /**
- * Rolls this parent's [Subtask] list up into a [SubtaskProgress], or `null` when the parent has no
- * subtasks (the card then shows a lean time-only row — #133 분기 (B)). Done children are counted,
- * so "2/5" reads against the full child list even though the card only lists the 미완료 rows.
+ * `null` = 하위작업 없음. 완료된 자식도 세므로, 카드가 미완료 행만 나열해도 "2/5"는 전체 자식
+ * 기준으로 읽힌다.
  */
 internal fun List<Subtask>.progress(): SubtaskProgress? =
     if (isEmpty()) null else SubtaskProgress(done = count { it.isDone }, total = size)

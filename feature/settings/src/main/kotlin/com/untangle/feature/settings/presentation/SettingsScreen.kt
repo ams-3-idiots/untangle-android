@@ -41,11 +41,7 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
 
-/**
- * Feedback category labels for the report modal. **Index-aligned** with
- * [com.untangle.feature.settings.domain.model.ReportType] declaration order — the sheet emits the
- * picked option's index and the ViewModel resolves it back via `ReportType.entries[index]`.
- */
+/** Report modal labels — **index-aligned** with `ReportType` declaration order(`entries[index]` 해석). */
 internal val FEEDBACK_TYPE_OPTIONS = listOf(
     "부정확",          // INACCURATE
     "불완전한 응답",    // INCOMPLETE_RESPONSE
@@ -57,17 +53,10 @@ private const val REPORT_NOTICE =
     "제출 시 작성 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다."
 
 /**
- * Stateless settings screen (#91). Renders purely from [state] and hoists every input through
- * [onIntent]. A minimal screen: a back header, a "피드백 보내기" row that opens the shared
- * [UntangleReportSheet], 문의/약관/개인정보 처리방침 external-link rows (#170), destructive
- * 로그아웃 / 계정 삭제 rows (#150), and an app-version caption pinned to the bottom.
- *
- * 행 묶음은 성격순이다 — 지원(피드백·문의) → 법적 문서(약관·처리방침) → destructive(로그아웃·삭제).
- * 법적 문서 두 행이 여기 있어야 **로그인한 사용자도 앱 안에서** 약관·처리방침에 닿는다(로그인 화면의
- * 동의 고지는 로그인 전에만 보인다 — Apple 5.1.1(i)).
- *
- * Both destructive rows gate on a confirm dialog whose open/closed flag is screen-local
- * ([remember]) rather than MVI state — it is pure view affordance with no reducer meaning.
+ * Stateless settings screen(행 묶음 성격순: 지원 → 법적 문서 → destructive). 법적 문서 두 행이
+ * 여기 있어야 **로그인한 사용자도 앱 안에서** 약관·처리방침에 닿는다(Apple 5.1.1(i) — 로그인
+ * 화면 고지는 로그인 전에만 보인다). 확인 다이얼로그 플래그는 reducer 의미 없는 view
+ * affordance라 screen-local [remember].
  */
 @Composable
 internal fun SettingsScreen(
@@ -126,8 +115,7 @@ internal fun SettingsScreen(
             )
 
             DeleteAccountRow(
-                // 진행 중이면 탭을 흘려보내 두 번째 DELETE를 막는다(ViewModel도 같은 가드를
-                // 갖지만, 다이얼로그를 다시 띄우지 않는 편이 화면상 자연스럽다).
+                // 진행 중 탭은 흘려보낸다 — 최종 가드는 ViewModel이지만 다이얼로그 재노출이 없는 편이 자연스럽다.
                 onClick = { if (!state.isDeletingAccount) showDeleteAccountDialog = true },
                 enabled = !state.isDeletingAccount,
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
@@ -189,7 +177,6 @@ internal fun SettingsScreen(
     }
 }
 
-/** Top header: back button + "설정" title. */
 @Composable
 private fun SettingsHeader(onBack: () -> Unit) {
     val colors = UntangleTheme.colors
@@ -216,7 +203,6 @@ private fun SettingsHeader(onBack: () -> Unit) {
     }
 }
 
-/** The single "피드백 보내기" list row (opens the report modal). */
 @Composable
 private fun FeedbackRow(
     onClick: () -> Unit,
@@ -252,13 +238,7 @@ private fun FeedbackRow(
     }
 }
 
-/**
- * 앱 밖 문서·채널로 나가는 링크 행(#170) — 문의하기 / 이용약관 / 개인정보 처리방침이 공유한다.
- * 시각 형상은 [FeedbackRow]와 같다(leading 아이콘 + 제목 + chevron).
- *
- * 열기는 플랫폼 [androidx.compose.ui.platform.UriHandler]에 위임한다 — 피처가 `Intent`를 모르는 것이
- * 이 저장소 규약이고, 로그인 화면의 `LinkAnnotation.Url`도 같은 핸들러를 쓴다(#113).
- */
+/** 외부 링크 행 — 열기는 플랫폼 `UriHandler` 위임(피처가 `Intent`를 모르는 저장소 규약). */
 @Composable
 private fun ExternalLinkRow(
     title: String,
@@ -271,8 +251,7 @@ private fun ExternalLinkRow(
     val uriHandler = LocalUriHandler.current
 
     UntangleCard(
-        // openUri는 처리할 앱이 없으면 던진다(브라우저가 비활성화된 기기 등). 법적 문서로 가는 길에서
-        // 크래시가 나는 것이 최악이라 삼킨다 — 열리지 않을 뿐 화면은 그대로 남는다.
+        // openUri는 처리할 앱이 없으면 던진다 — 법적 문서로 가는 길의 크래시가 최악이라 삼킨다(무음 실패 허용).
         onClick = { runCatching { uriHandler.openUri(url) } },
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -299,7 +278,6 @@ private fun ExternalLinkRow(
     }
 }
 
-/** The "로그아웃" list row — destructive tone, no chevron (opens the confirm dialog). */
 @Composable
 private fun LogoutRow(
     onClick: () -> Unit,
@@ -330,11 +308,7 @@ private fun LogoutRow(
     }
 }
 
-/**
- * The "계정 삭제" list row (#150) — same destructive tone as [LogoutRow], no chevron (opens the
- * confirm dialog). While a deletion is in flight [enabled] is `false`: the row dims to the
- * disabled label token and the caller swallows the tap, so a second `DELETE me` cannot be fired.
- */
+/** "계정 삭제" 행 — [enabled]=false(삭제 진행 중)면 뮤트되고 호출부가 탭을 흘려보낸다. */
 @Composable
 private fun DeleteAccountRow(
     onClick: () -> Unit,
@@ -367,7 +341,6 @@ private fun DeleteAccountRow(
     }
 }
 
-/** "버전 x.y" caption resolved from the platform's [android.content.pm.PackageManager]. */
 @Composable
 private fun appVersionCaption(): String {
     val context = LocalContext.current

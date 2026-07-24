@@ -19,28 +19,17 @@ import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * The shared "toggle + title" row: a leading round [UntangleCheckbox] (Figma Btn/Checkbox_r
- * `110:658` — `dimens.checkCircle` 28dp), a weighted title, and an optional [trailing] slot.
- * Fully stateless — [checked]/[onToggle] and all text styling are hoisted, so 2+ features
- * (the Today list rows and the task-detail title) render one consistent check row.
+ * The shared "toggle + title" row: a leading round [UntangleCheckbox] (Figma
+ * Btn/Checkbox_r `110:658`), a weighted title, and an optional [trailing] slot.
+ * Fully stateless — [checked]/[onToggle] and all text styling are hoisted.
  *
- * Deliberately domain-free: it takes a plain [text] + [textStyle] and knows nothing about
- * "done" semantics. Consumers express the completed look themselves by passing a styled
- * [textStyle] (e.g. `subtitle2.copy(color = colors.label.neutral,
- * textDecoration = TextDecoration.LineThrough)`) — no `Todo`/`Priority` types cross this
- * boundary. When [textStyle] carries no colour it defaults to `label.strong`.
+ * Deliberately domain-free: it knows nothing about "done" semantics — consumers express
+ * the completed look by passing a styled [textStyle] (e.g. `label.neutral` +
+ * `LineThrough`); when [textStyle] carries no colour it defaults to `label.strong`.
+ * Scope: the leading-**circle**-check row only — square checks and right-aligned card
+ * checks live in feature composites.
  *
- * Scope: this primitive is the leading-**circle**-check row only. The square check
- * (Btn/Checkbox_b — AI 쪼개기 확정) and the right-aligned card checks live in feature
- * composites (todo home card, chat 담기 card) — they are not this row [TEA-326 · #98].
- *
- * @param text the title shown next to the checkbox.
- * @param checked whether the checkbox is currently on.
  * @param onToggle invoked when the checkbox is tapped (ignored while [enabled] is false).
- * @param checkSize 리딩 체크박스 지름, 기본 `dimens.checkCircle`(28dp).
- * @param textStyle style for the title; `ink` colour is applied when the style has none.
- * @param enabled when false, taps on the checkbox are ignored.
- * @param trailing optional content pinned to the row's end (e.g. a small action button).
  */
 @Composable
 fun UntangleCheckRow(

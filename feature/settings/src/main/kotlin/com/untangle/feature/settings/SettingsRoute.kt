@@ -13,17 +13,9 @@ import com.untangle.feature.settings.presentation.SettingsViewModel
 import com.untangle.core.navigation.SettingsRoute as SettingsNavKey
 
 /**
- * Public entry point for the settings feature — the only public composable surface (vertical
- * slice; everything else is `internal`).
- *
- * Stateful: obtains the [SettingsViewModel] via Hilt, subscribes to `uiState`, collects one-shot
- * `sideEffect`s, and renders the stateless [SettingsScreen]. Back navigation is hoisted through
- * [onBack] (the app passes `navigator::goBack`); user notices (feedback submit result) go through
- * [onShowSnackbar], the app-owned Scaffold host (NIA shape, same as feature:todo).
- *
- * @param onBack pop this destination.
- * @param onShowSnackbar suspending host callback `(message, actionLabel?) -> actionPerformed`;
- *   returns `true` when the optional action was tapped (unused here — passed `null` action).
+ * Public entry point for the settings feature (everything else is `internal`). Stateful host;
+ * back navigation and snackbars are hoisted to the app-owned hosts.
+ * [onShowSnackbar]: `(message, actionLabel?) -> actionPerformed`.
  */
 @Composable
 fun SettingsRoute(
@@ -49,11 +41,7 @@ fun SettingsRoute(
     )
 }
 
-/**
- * Registers the settings destination in the app's Nav3 entry provider. A plain full-screen
- * back-stack destination (navigation-conventions §A "shape 1") — the app threads its shared
- * back/snackbar hosts through [onBack] / [onShowSnackbar].
- */
+/** Registers the settings destination — a plain back-stack destination(navigation-conventions §A), not an overlay. */
 fun EntryProviderScope<NavKey>.settingsEntry(
     onBack: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,

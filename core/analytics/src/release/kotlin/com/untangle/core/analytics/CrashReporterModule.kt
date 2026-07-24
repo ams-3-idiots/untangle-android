@@ -6,14 +6,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
 /**
- * Release build type binding: [FirebaseCrashReporter] (non-fatals go to Firebase).
- *
- * This @Binds module deliberately lives in the release source set. The mirror in
- * src/debug binds [StubCrashReporter]. It must NOT also exist in src/main,
- * otherwise each variant would have two competing bindings for [CrashReporter].
- *
- * Kept separate from AnalyticsModule so each seam owns its own binding module
- * (no name clash — this is CrashReporterModule).
+ * Release binding: [FirebaseCrashReporter]. Mirrored in src/debug ([StubCrashReporter]);
+ * must NOT also exist in src/main, or each variant would carry two competing bindings.
  */
 @Module
 @InstallIn(SingletonComponent::class)

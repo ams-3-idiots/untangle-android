@@ -4,15 +4,9 @@ import com.untangle.feature.todo.domain.repository.TodoRepository
 import javax.inject.Inject
 
 /**
- * Applies an edit-sheet field change immediately (§4-B follow-up — 즉시 반영, the §2 zero-latency
- * grammar): partial update of title / memo / estimatedMinutes only (**importance dropped in #138**
- * — 상세 시트에 우선순위 컨트롤이 없어 편집으로 바뀔 수 없다). `status`, `importance`,
- * `sourceExcerpt` and `parentId` are preserved by the repository seam — an edit never touches
- * lifecycle state or the non-destructive AI original.
- *
- * Feature rules kept here (out of the repository): the title is trimmed and a blank title is
- * **not** persisted (a todo keeps its last real name while the user clears the field mid-edit);
- * a blank memo normalises to `null` (no empty-string memos in storage).
+ * 편집 시트 필드 변경 즉시 저장 — title/memo/estimatedMinutes만의 부분 업데이트(status·importance·
+ * sourceExcerpt·parentId는 repository seam이 보존). 여기 두는 피처 규칙: 빈 제목은 저장하지 않고
+ * (지우던 중에도 마지막 이름 유지), blank memo는 null 정규화(빈 문자열 메모 금지).
  */
 internal class UpdateTodoUseCase @Inject constructor(
     private val repository: TodoRepository,

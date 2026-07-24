@@ -4,10 +4,7 @@ import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.repository.ReportRepository
 import javax.inject.Inject
 
-/**
- * Submit a settings feedback report (#91). Thin pass-through over [ReportRepository] (golden
- * style, `feature:todo` use cases) — depends only on the domain interface, never the impl.
- */
+/** Thin pass-through over [ReportRepository]. */
 internal class SubmitFeedbackUseCase @Inject constructor(
     private val repository: ReportRepository,
 ) {

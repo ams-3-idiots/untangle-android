@@ -20,25 +20,17 @@ import com.untangle.core.designsystem.theme.LocalUntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Confirm dialog — **디자인 정본 부재, 사용자 승인 설계(#97)**: the "[Design] UX-UI" Figma
- * has no title/body/buttons dialog component (Etc/Dialogue is a toast pill →
- * [UntangleDialogueChip]), so this surface is an app-designed stopgap assembled from
- * system tokens; **디자이너 다이얼로그 디자인 도착 시 재정합** (질문 등재:
- * `docs/design/designer-token-mapping-confirmation.md` #97 절).
+ * Confirm dialog — **디자인 정본 부재**: the "[Design] UX-UI" Figma has no
+ * title/body/buttons dialog component (Etc/Dialogue is a toast pill →
+ * [UntangleDialogueChip]), so this surface is an app-designed stopgap; **디자이너
+ * 다이얼로그 디자인 도착 시 재정합**(`docs/design/designer-token-mapping-confirmation.md`).
  *
- * A plain [Dialog] wrapper (bare MaterialTheme → 서피스 색 명시 전달): white
- * `background.basic` surface on `shapes.card`, `title3` heading, optional `body3` body
- * in `label.neutral`, and a right-aligned [UntangleButton] row — dismiss = Text/Assistive
- * (hidden when [dismissLabel] is null), confirm = Solid/Primary. [destructive] swaps the
- * confirm fill to `priorityHigh.strong` (glyph stays `staticWhite`) by locally re-pointing
- * `primary.normal` for that one button — the atom keeps its signature (compose-component
- * §5: no per-call colour seam without user sign-off).
+ * A plain [Dialog] wrapper: white surface on `shapes.card`, `title3` heading, optional
+ * `body3` body, and a right-aligned [UntangleButton] row — dismiss = Text/Assistive,
+ * confirm = Solid/Primary.
  *
- * @param title one-line heading stating the decision.
  * @param onConfirm fired by the confirm button (caller closes the dialog itself).
  * @param onDismissRequest fired by the dismiss button, back press and outside touch.
- * @param text optional supporting body under the title.
- * @param confirmLabel confirm button label (기본 "확인").
  * @param dismissLabel dismiss button label; `null` drops the button (confirm-only notice).
  * @param destructive renders the confirm action in the danger tone (`priorityHigh.strong`).
  */
@@ -115,9 +107,9 @@ private fun UntangleDialogContent(
             }
             val colors = UntangleTheme.colors
             val confirmColors = if (destructive) {
-                // destructive 시임: Solid/Primary는 `primary.normal` 배경 + `staticWhite` 글리프
-                // 스펙이므로(UntangleButton.spec), 이 서브트리에서만 normal을 priorityHigh.strong으로
-                // 재지정해 danger fill을 얻는다. spec이 다른 슬롯으로 옮겨가면 함께 갱신할 것.
+                // destructive: Solid/Primary 스펙이 `primary.normal` 배경이므로 이 서브트리에서만
+                // normal을 priorityHigh.strong으로 재지정해 danger fill을 얻는다(아톰 시그니처
+                // 불변). spec이 다른 슬롯으로 옮겨가면 함께 갱신할 것.
                 colors.copy(primary = colors.primary.copy(normal = colors.priorityHigh.strong))
             } else {
                 colors

@@ -26,6 +26,9 @@
 ## 관례
 - 플러그인: `untangle.android.library.compose` (namespace `com.untangle.core.designsystem`).
 - 모든 컴포넌트는 **stateless** + slot API. Preview 동반 권장.
+- **M3-native 위젯은 호출부 명시 색 전달** — 테마 토큰이 CompositionLocal 직행이라 MaterialTheme 슬롯이 비어 있다. M3 위젯(ModalBottomSheet 등)을 쓸 땐 containerColor/scrimColor 등을 토큰으로 명시해야 한다(안 주면 M3 기본 보라 계열이 샌다).
+- **의도적 light-only** — 테마·컴포넌트에 다크 스킴 파라미터가 없다. 다크 모드 도입은 토큰 계층 재설계가 선행돼야 하는 별도 결정.
+- **디자이너 확인 대기 값** — shapes 근사 스냅·색 시맨틱 단계 선택 등 개발 판단분은 `docs/design/designer-token-mapping-confirmation.md`에 등재돼 확인을 기다린다. 해당 슬롯 값을 바꿀 땐 그 문서를 먼저 대조.
 - 색/치수 하드코딩 금지 → 테마 토큰 경유.
 
 ## 관련 모듈

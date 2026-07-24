@@ -9,14 +9,8 @@ import java.io.IOException
 import javax.inject.Inject
 
 /**
- * Remote-only [ReportRepository] [#91] — the chat slice's first `data/remote/` consumer (담기 stays
- * offline over Room; reporting is a fire-and-forget POST with no local cache). This is the ACL
- * boundary: the domain→DTO mapping ([ReportType.toWire]) and the **single** exception→result
- * translation ([runCatching] fold) are confined here, so no transport type (`HttpResponseException`,
- * `IOException`, `ReportRequest`) leaks past `data/repository/`.
- *
- * Per api-dto-code-gen §7 the fold distinguishes the three failure families (HTTP / offline / other)
- * in one place; because the UI shows a single "전송 실패" snackbar they all collapse to `false`.
+ * Remote-only [ReportRepository] — fire-and-forget POST, no local cache. 도메인→DTO 매핑·단일 예외
+ * 번역이 여기서 끝난다(behaviour pinned by ReportRepositoryImplTest).
  */
 internal class ReportRepositoryImpl @Inject constructor(
     private val remote: ReportRemoteDataSource,
@@ -37,9 +31,8 @@ internal class ReportRepositoryImpl @Inject constructor(
         return runCatching { remote.submitReport(request) }.fold(
             onSuccess = { true },
             onFailure = { throwable ->
-                // Single translation point (api-dto-code-gen §7). The three families are
-                // distinguished here for clarity/logging, but all collapse to one failure signal
-                // because the UI surfaces a single snackbar (no retry queue).
+                // 단일 번역 지점 — 세 실패 계열을 여기서 구분하되, UI가 스낵바 하나뿐이라(재시도 큐
+                // 없음) 전부 하나의 실패 신호로 접는다.
                 when (throwable) {
                     is HttpResponseException -> false // server rejected (rawCode/status)
                     is IOException -> false // offline / transport

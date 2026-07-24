@@ -14,10 +14,8 @@ import java.io.IOException
 import javax.inject.Inject
 
 /**
- * [LoginRepository] over [SessionManager] (which owns all token lifecycle). This class is the
- * slice's **single error-translation point**: the `runCatching` around login maps every failure
- * to a user-facing Korean message before it leaves the data layer. Transport DTOs / exceptions
- * never leak past here.
+ * The slice's **single error-translation point**: every failure becomes a user-facing Korean
+ * message before it leaves the data layer — transport DTOs/exceptions never leak past here.
  */
 internal class LoginRepositoryImpl @Inject constructor(
     private val sessionManager: SessionManager,
@@ -31,9 +29,8 @@ internal class LoginRepositoryImpl @Inject constructor(
     override val isDevLoginAvailable: Boolean get() = sessionManager.isDevLoginAvailable
 
     /**
-     * The dev seam degrades to `false` instead of throwing (transport failures are handled inside
-     * it), so that case gets its own dev-facing message; anything that *does* throw
-     * (e.g. an empty token response) goes through the same [toUserMessage] translation as login.
+     * The dev seam degrades to `false` instead of throwing → dev-facing message; anything that
+     * *does* throw (e.g. an empty token response) goes through the same [toUserMessage] as login.
      */
     override suspend fun devLogin(): Result<Unit> =
         runCatching { sessionManager.devLogin() }.fold(
@@ -45,21 +42,12 @@ internal class LoginRepositoryImpl @Inject constructor(
 
     override suspend fun logout() = sessionManager.logout()
 
-    /**
-     * Collapses any login failure into a [Result.failure] whose message is user-facing Korean
-     * (the ViewModel reads `exceptionOrNull()?.message`). Success passes through untouched.
-     */
     private fun Result<Unit>.mapErrorToUserMessage(): Result<Unit> = fold(
         onSuccess = { Result.success(Unit) },
         onFailure = { Result.failure(Throwable(it.toUserMessage())) },
     )
 
-    /**
-     * The three failure families (TEA-250): [HttpResponseException] (server said no — classify by
-     * feature error key / rawCode), [IOException] (offline/transport), else generic. RFC7807
-     * `detail` is only used as a last-resort fallback (it may be English), so mapped Korean copy
-     * wins for the known cases.
-     */
+    // 3분기: HTTP/오프라인/기타. RFC7807 detail은 최후 폴백(영문일 수 있음) — 매핑된 한국어 카피 우선.
     private fun Throwable.toUserMessage(): String = when (this) {
         is HttpResponseException -> when {
             matchErrorTypeOrNull<LoginErrorType>() == LoginErrorType.INVALID_ID_TOKEN ||

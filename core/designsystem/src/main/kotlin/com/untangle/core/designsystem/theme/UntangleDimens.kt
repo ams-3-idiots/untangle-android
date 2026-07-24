@@ -6,8 +6,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Spacing / elevation / motion tokens on a 4dp grid (DESIGN-SPEC(TEA-293) §4).
- * Read via `UntangleTheme.dimens`.
+ * Spacing / elevation / motion tokens on a 4dp grid. Read via `UntangleTheme.dimens`.
  */
 @Immutable
 data class UntangleDimens(
@@ -40,11 +39,11 @@ data class UntangleDimens(
     val avatar: Dp = 24.dp,
     val handleWidth: Dp = 48.dp,
     val handleHeight: Dp = 6.dp,
-    /** Linear progress bar track height — Etc/Progress 실측 8 (#97 재피닝, 구 6). */
+    /** Linear progress bar track height — Etc/Progress 실측 8. */
     val progressTrack: Dp = 8.dp,
 ) {
     companion object {
-        /** press-shrink scale for small controls (DESIGN-SPEC §1 motion). */
+        /** press-shrink scale for small controls. */
         const val PRESS_SCALE_CONTROL = 0.95f
 
         /** press-shrink scale for cards. */

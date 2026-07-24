@@ -3,25 +3,18 @@ package com.untangle.core.ui.jank
 /**
  * An aggregated, page-attributed summary of one *segment* of frames, produced by
  * [JankReporter] when a bucket is flushed (page/scroll boundary, app background,
- * jank threshold) or when a single frozen frame is reported immediately.
- *
- * This is the payload handed to the [JankReport] sink — one snapshot per segment
- * instead of one log line per janky frame (TEA-251 aggregation upgrade).
+ * jank threshold) or when a single frozen frame is reported immediately. The payload
+ * handed to the [JankReport] sink — one snapshot per segment.
  *
  * @property page the page the frames are attributed to — a `core:navigation` NavKey
- *   simple name (`"TodoRoute"` / `"ChatRoute"`), maintained by [JankReporter]'s page
- *   stack via `onPageEnter`/`onPageExit`.
- * @property reason what closed this segment; see [Reason].
- * @property totalFrames number of frames accumulated in the segment
- *   (`1` for [Reason.FROZEN_FRAME] snapshots, which describe a single frame).
+ *   simple name, maintained by [JankReporter]'s page stack.
+ * @property totalFrames frames accumulated in the segment (`1` for
+ *   [Reason.FROZEN_FRAME] snapshots, which describe a single frame).
  * @property jankFrames frames JankStats flagged as janky (`isJank`).
  * @property frozenFrames frames ≥ 700ms (Android Vitals frozen-frame threshold).
- * @property maxFrameDurationMs worst frame duration in the segment, in milliseconds.
- * @property sumFrameDurationMs sum of all frame durations, in milliseconds.
- * @property states JankStats [androidx.metrics.performance.StateInfo] tags observed on
- *   *janky* frames, aggregated as `"key=value"` → count of janky frames carrying that
- *   tag (e.g. `"todo:list=Scrolling=true" → 12`). Lets a sink attribute jank to a named
- *   UI state such as a scrolling list.
+ * @property states JankStats state tags observed on *janky* frames, aggregated as
+ *   `"key=value"` → count (e.g. `"todo:list=Scrolling=true" → 12`) — lets a sink
+ *   attribute jank to a named UI state such as a scrolling list.
  */
 data class JankSnapshot(
     val page: String,
@@ -45,17 +38,14 @@ data class JankSnapshot(
     /**
      * Why the segment was closed and reported.
      *
-     * - [PAGE_EXIT] — an **idle (non-scroll) segment** of a page was closed: the page
-     *   was exited, a new page entered (safety-net flush of the previous page's
-     *   residue), or a scroll *started* (the idle residue is cut so the scroll segment
-     *   is measured in isolation). It does not always mean the user left the page —
-     *   disambiguate with [states] (idle segments carry no `Scrolling=true` tag).
-     * - [BACKGROUND] — the app went to the background (Activity `onStop`); residual
-     *   bucket force-flushed so no frames are lost.
-     * - [SCROLL_END] — a scroll segment ended; the snapshot covers the scroll.
-     * - [THRESHOLD_EXCEEDED] — the running bucket hit the reporting threshold
-     *   (sample ≥ 120 frames **and** jank ratio ≥ 5%) and was reported + reset
-     *   mid-segment to avoid unbounded buckets while still preventing report spam.
+     * - [PAGE_EXIT] — an **idle (non-scroll) segment** was closed: page exit, a new
+     *   page entering (safety-net flush), or a scroll *starting* (idle residue cut so
+     *   the scroll segment is measured in isolation). It does not always mean the user
+     *   left the page — idle segments carry no `Scrolling=true` tag in [states].
+     * - [BACKGROUND] — the app went to the background; residual bucket force-flushed.
+     * - [SCROLL_END] — a scroll segment ended.
+     * - [THRESHOLD_EXCEEDED] — the bucket hit the reporting threshold (≥ 120 frames
+     *   **and** jank ratio ≥ 5%) and was reported + reset mid-segment.
      * - [FROZEN_FRAME] — a single frame ≥ 700ms, reported immediately and *separately*
      *   from the running bucket (which keeps accumulating).
      */

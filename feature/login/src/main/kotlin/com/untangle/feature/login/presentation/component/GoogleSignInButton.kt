@@ -29,25 +29,12 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.R
 
 /**
- * "Google 계정으로 로그인" CTA — **Google Identity 브랜딩 가이드라인**의 권장 형태를 따르는
- * 로그인 전용 버튼(계약 §4-C: 한 화면 전용 컴포저블은 피처 `presentation/component/`에 `internal`).
- *
- * ### 토큰 규칙의 의도적 예외
- * 이 버튼의 색·로고는 **Untangle 브랜드가 아니라 Google 상표**다. 가이드라인이 흰 배경 /
- * `#747775` 1dp 보더 / `#1F1F1F` 라벨 / 비변형 4색 G 로고를 규정하므로, 디자인 토큰으로
- * 치환하면 안 된다(디자이너가 primary 램프를 바꿔도 이 버튼은 **따라 변하면 안 됨**).
- * 그래서 `compose-component` §3의 "raw Color 금지"에 대한 **문서화된 예외**로 아래 상수를 둔다 —
- * 다른 컴포넌트에 복사하지 말 것.
- *
- * ### 가이드라인 준수 항목
- * - 로고: `ic_google_logo`(4색 비변형), 20dp — 틴트·리컬러 금지
- * - 라벨: 승인된 한국어 문구 "Google 계정으로 로그인"
- * - 높이 48dp(가이드라인 최소 40dp + Android 터치 타깃 48dp), pill 라운드(가이드라인이 허용하는
- *   rounded 변형 — 앱의 pill 언어와도 일치)
- * - 모션은 앱 관례대로 press-shrink(`pressScaleClickable`) — ripple 금지
- *
- * @param onClick 탭 시 Credential Manager 플로우 시작.
- * @param enabled `false`면 입력 차단 + 뮤트(로그인 진행 중).
+ * "Google 계정으로 로그인" CTA — Google Identity 브랜딩 가이드라인 준수 버튼. 색·로고는
+ * **Untangle 브랜드가 아니라 Google 상표 규정값**(흰 배경 / `#747775` 1dp 보더 / `#1F1F1F` 라벨 /
+ * 비변형 4색 G 로고 — 틴트·리컬러 금지)이라 **디자인 토큰으로 치환 금지** — 디자이너가 primary
+ * 램프를 바꿔도 이 버튼은 따라 변하면 안 된다. 아래 raw Color 상수는 `compose-component` §3
+ * "raw Color 금지"의 **문서화된 예외**, 다른 컴포넌트에 복사하지 말 것.
+ * 높이 48dp = 가이드라인 최소 40dp + Android 터치 타깃.
  */
 @Composable
 internal fun GoogleSignInButton(
@@ -75,15 +62,14 @@ internal fun GoogleSignInButton(
     ) {
         Image(
             painter = painterResource(R.drawable.ic_google_logo),
-            // 로고 자체가 브랜드 표식이라 별도 설명 불필요 — 라벨 텍스트가 버튼 의미를 전달한다.
+            // 라벨 텍스트가 버튼 의미를 전달하므로 로고는 장식 취급.
             contentDescription = null,
             modifier = Modifier.size(LOGO_SIZE),
         )
         Spacer(Modifier.width(LOGO_TEXT_GAP))
         Text(
             text = "Google 계정으로 로그인",
-            // 가이드라인은 Roboto Medium 14sp를 권장 — 앱은 Pretendard 단일 폰트 스택이라
-            // 가장 근접한 슬롯(subtitle2 = 14sp/600)으로 대체한다(폰트 외 규격은 전부 준수).
+            // 가이드라인 권장은 Roboto Medium 14sp — Pretendard 단일 폰트 스택이라 최근접 슬롯으로 대체.
             style = UntangleTheme.typography.subtitle2,
             color = GOOGLE_BUTTON_LABEL,
         )

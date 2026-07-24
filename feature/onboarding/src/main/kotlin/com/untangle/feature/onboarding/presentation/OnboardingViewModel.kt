@@ -9,13 +9,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * 온보딩 이름 입력 화면의 MVI ViewModel(#129). [OnboardingContract.Intent.Confirm]에서 이름을
- * 저장하면 게이트가 userName Flow로 감지해 앱으로 교체한다 — 실패만 스낵바로 알리고 재시도
- * 가능 상태로 되돌린다. 뒤로가기는 로그아웃([SignOutUseCase] — 게이트가 로그인 화면 복귀).
- *
- * 게이트가 렌더하는 화면이라 이 VM은 Activity 스코프로 잔존한다(#84 선례) — 화면을 떠나는
- * 모든 지점(저장 성공·로그아웃)에서 [OnboardingContract.Event.Cleared]로 초기화해 재온보딩
- * 진입 시 stale 상태(비활성 필드·이전 이름)가 노출되지 않게 한다.
+ * 저장 성공은 전역 상태만 뒤집고(게이트가 교체) 실패만 스낵바. 화면을 떠나는 모든 지점에서
+ * [OnboardingContract.Event.Cleared] dispatch(Activity 스코프 잔존 — Cleared KDoc 참조).
  */
 @HiltViewModel
 internal class OnboardingViewModel @Inject constructor(
@@ -34,9 +29,8 @@ internal class OnboardingViewModel @Inject constructor(
                 if (!currentState.canConfirm) return
                 dispatch(OnboardingContract.Event.SaveStarted)
                 viewModelScope.launch {
-                    // 성공 시 초기 상태로 클리어 — 빈 이름이라 canConfirm=false가 재탭을 계속 막고,
-                    // Activity 스코프로 잔존하는 이 VM이 재온보딩 때 stale 상태(비활성 필드·이전
-                    // 이름)를 노출하지 않는다(#129 버그 수정).
+                    // 성공 시 클리어 — 빈 이름이라 canConfirm=false가 재탭을 막고, 재온보딩 때
+                    // stale 상태가 노출되지 않는다.
                     runCatching { setUserName(currentState.name) }
                         .onSuccess { dispatch(OnboardingContract.Event.Cleared) }
                         .onFailure {
@@ -49,7 +43,7 @@ internal class OnboardingViewModel @Inject constructor(
             }
 
             OnboardingContract.Intent.Back -> {
-                // 로그아웃 이탈도 클리어 — 다른 계정 재로그인 시 이전에 적다 만 이름이 남지 않게.
+                // 로그아웃 이탈도 클리어 — 다른 계정 재로그인 시 적다 만 이름이 남지 않게.
                 dispatch(OnboardingContract.Event.Cleared)
                 viewModelScope.launch { signOut() }
             }

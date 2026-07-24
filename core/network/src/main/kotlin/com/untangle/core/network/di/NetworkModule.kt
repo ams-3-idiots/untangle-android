@@ -23,24 +23,10 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 /**
- * Provides the transport **elements** shared across features.
- *
- * The public surface leaving this module is: the injectable [Retrofit], the auth
- * seams [TokenProvider] + [TokenRefresher] (real bindings supplied by `feature:login`
- * — this module binds no default), the [com.untangle.core.network.checkResponse] unwrap helpers and
- * the `error/` package ([com.untangle.core.network.error.HttpResponseException],
- * [com.untangle.core.network.error.HttpResponseStatus],
- * [com.untangle.core.network.error.HttpErrorType] + error parser). Everything else —
- * the OkHttp stack, interceptors and [Json] — stays internal.
- *
- * There is **no CallAdapter** in this stack (TEA-250): features declare their
- * services as `suspend fun ...: Response<FeatureDto>` and unwrap each call with
- * `checkResponse(...)`, which throws `HttpResponseException` on non-2xx. Transport
- * failures ([java.io.IOException]) propagate as standard exceptions from the call.
- *
- * `:core:network` does NOT talk to the server: features inject the configured
- * [Retrofit], declare their own `@GET ...: Response<FeatureDto>` service + DTOs,
- * and own their server comms in their `data/`.
+ * Provides the shared transport **elements** — the injectable [Retrofit] plus the auth seams
+ * [TokenProvider]/[TokenRefresher] (real bindings supplied by `feature:login`; none here).
+ * `:core:network` does NOT talk to the server — features own their services/DTOs and unwrap
+ * `Response<T>` with `checkResponse` (no CallAdapter). 정본: core/network/CLAUDE.md.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -52,11 +38,6 @@ internal object NetworkModule {
         ignoreUnknownKeys = true
     }
 
-    /**
-     * The reactive 401 handler installed on the OkHttp stack. Delegates to the
-     * [TokenRefresher] seam (provided by `feature:login`) to obtain a fresh token
-     * and retry the failed request once (see [TokenAuthenticator]).
-     */
     @Provides
     @Singleton
     fun providesAuthenticator(refresher: TokenRefresher): Authenticator =
@@ -72,16 +53,14 @@ internal object NetworkModule {
         tokenProvider: TokenProvider,
         authenticator: Authenticator,
     ): Call.Factory = OkHttpClient.Builder()
-        // AI endpoints (classify/refine/split/prioritize) run through an upstream LLM and
-        // routinely take several seconds to tens of seconds; the OkHttp 10s defaults would
-        // spuriously time out. Generous read/call ceilings keep long AI calls alive while
-        // still bounding a truly stuck request.
+        // AI endpoints run through an upstream LLM and routinely take seconds to tens of
+        // seconds; the OkHttp 10s defaults would spuriously time out. Generous read/call
+        // ceilings keep long AI calls alive while still bounding a truly stuck request.
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
         .addInterceptor(HeaderInterceptor())
-        // Attaches `Authorization: Bearer <token>` when TokenProvider yields one.
         .addInterceptor(AuthInterceptor(tokenProvider))
         .addInterceptor(
             HttpLoggingInterceptor().apply {
@@ -97,9 +76,9 @@ internal object NetworkModule {
         .build()
 
     /**
-     * The injectable element features consume. Built with a [Lazy] [Call.Factory]
-     * so the (potentially expensive) [OkHttpClient] is only created on the first
-     * actual request — keeping it off the main thread.
+     * The injectable element features consume. Built with a [Lazy] [Call.Factory] so the
+     * (potentially expensive) [OkHttpClient] is only created on the first actual request —
+     * keeping it off the main thread.
      */
     @Provides
     @Singleton
@@ -107,9 +86,9 @@ internal object NetworkModule {
         networkJson: Json,
         okhttpCallFactory: Lazy<Call.Factory>,
     ): Retrofit = Retrofit.Builder()
-        // BASE_URL ends in `/api/v1/` (sourced from local.properties, see build.gradle.kts),
-        // so feature services use relative paths WITHOUT a leading slash — e.g.
-        // `@POST("reports")` resolves to `<base>/api/v1/reports`.
+        // BASE_URL already ends in `/api/v1/`, so feature services use relative paths
+        // WITHOUT a leading slash — e.g. `@POST("reports")` → `<base>/api/v1/reports`.
+        // A leading slash (or repeating `api/v1`) breaks the resolved URL.
         .baseUrl(BuildConfig.BASE_URL)
         .callFactory { okhttpCallFactory.get().newCall(it) }
         .addConverterFactory(

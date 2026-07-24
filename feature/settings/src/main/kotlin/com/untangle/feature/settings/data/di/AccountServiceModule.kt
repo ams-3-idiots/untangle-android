@@ -8,11 +8,7 @@ import dagger.hilt.components.SingletonComponent
 import retrofit2.Retrofit
 import javax.inject.Singleton
 
-/**
- * Creates this feature's [AccountService] from the shared [Retrofit] that core:network's
- * NetworkModule provides (api-dto-code-gen §8). The RemoteDataSource is a plain
- * `@Inject constructor` class, so it needs no provider here.
- */
+/** Creates the feature-owned [AccountService] from the shared [Retrofit] core:network provides. */
 @Module
 @InstallIn(SingletonComponent::class)
 internal object AccountServiceModule {

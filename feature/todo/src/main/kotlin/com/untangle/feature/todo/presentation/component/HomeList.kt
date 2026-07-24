@@ -15,16 +15,9 @@ import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
 import com.untangle.feature.todo.presentation.TodoContract
 
 /**
- * The home list (#133): **one flat card list** — active cards (importance high→low, the DAO's
- * order) followed by the completed ones, 12dp apart. The #99 section headers (지금/이어서/나중에
- * 할 일 + 완료) are gone; the design mock renders the cards as a single uninterrupted stack.
- *
- * Active cards keep their full behaviour (check toggle, body tap → the edit/detail sheet #116 C-1,
- * inline subtask expand). Completed cards stay **check-only** — no card tap, no expand — preserving
- * the pre-#133 behaviour of the old 완료 section, which passed nothing but `onToggle`.
- *
- * #147: the move down to the completed run is the payoff of the deferred completion, so it is
- * animated with an explicit spring `placementSpec` — `animateItem`'s default tween is easy to miss.
+ * 홈 flat 카드 리스트 — 활성(DAO 정렬) 뒤에 완료, 섹션 헤더 없음. 완료 카드는 **체크 전용**(카드
+ * 탭·펼침 없음). 완료 자리로의 하단 이동은 지연 커밋의 결실이라 명시 스프링 `placementSpec`으로
+ * 애니메이트한다 — `animateItem` 기본 tween은 눈에 잘 안 띈다.
  */
 internal fun LazyListScope.homeItems(
     state: TodoContract.State,
@@ -35,15 +28,12 @@ internal fun LazyListScope.homeItems(
         TodoCard(
             todo = todo,
             onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
-            // Checked in place while the write is still pending (#147) — covers both this card and
-            // its inline subtask rows.
             completingIds = state.completingIds,
             onCardClick = if (active) {
                 { onIntent(TodoContract.Intent.EditTodo(todo.id)) }
             } else {
                 null
             },
-            // Inverted state (#133): a card is expanded unless the user collapsed it.
             expanded = todo.id !in state.collapsedIds,
             onToggleExpand = if (active) {
                 { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) }

@@ -26,9 +26,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.designsystem.theme.UntangleTypography
 
 /**
- * Fill treatment axis for [UntangleButton] (TEA-293 atom restructure, contract §2).
- * Only combinations that ship in the app carry a bespoke spec — see [spec] for the
- * fallback policy on not-yet-designed combinations.
+ * Fill treatment axis for [UntangleButton] — see [spec] for the fallback policy on
+ * not-yet-designed combinations.
  */
 enum class UntangleButtonStyle { Solid, Outlined, Text }
 
@@ -42,12 +41,9 @@ enum class UntangleButtonRole { Primary, Secondary, Assistive }
 enum class UntangleButtonSize { Large, Medium, Small }
 
 /**
- * The generic pill text button (TEA-293 atom restructure — replaces `UntanglePillButton`).
- * Variants are the 3-axis system [UntangleButtonStyle] x [UntangleButtonRole] x
- * [UntangleButtonSize]; colour specs are implemented for the combinations the app
- * uses (Solid/Primary, Solid/Secondary, Solid/Assistive, Text/Assistive) and other
- * combinations fall back to the nearest spec until the designer component sheet lands.
- * Pill shape, 0.95 press-shrink, optional 18dp leading icon.
+ * The generic pill text button — 3-axis variants ([UntangleButtonStyle] x
+ * [UntangleButtonRole] x [UntangleButtonSize]). Pill shape, 0.95 press-shrink,
+ * optional 18dp leading icon.
  */
 @Composable
 fun UntangleButton(
@@ -98,9 +94,8 @@ fun UntangleButton(
 private data class ButtonColorSpec(val background: Color, val foreground: Color, val border: Color?)
 
 /**
- * Resolve the colour spec for a style x role combination. Implemented specs are the
- * combinations in use today (TEA-293 contract §2); unused combinations fall back to
- * the nearest implemented spec pending the designer component sheet.
+ * Resolve the colour spec for a style x role combination; unused combinations fall
+ * back to the nearest implemented spec pending the designer component sheet.
  */
 private fun spec(style: UntangleButtonStyle, role: UntangleButtonRole, c: UntangleColors): ButtonColorSpec =
     when (style) {

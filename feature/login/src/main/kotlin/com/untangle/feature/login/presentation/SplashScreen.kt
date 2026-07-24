@@ -19,10 +19,7 @@ import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * Cold-start splash shown while the session hydrates ([com.untangle.feature.login.domain.model.LoginState.Loading]).
- * App mark (탱글 mascot) over the loading dots on the plain surface. Tokens only — no raw colours.
- */
+/** Cold-start splash shown while the persisted session hydrates (gate [LoginGateUiState.Loading]). */
 @Composable
 internal fun SplashScreen(
     modifier: Modifier = Modifier,

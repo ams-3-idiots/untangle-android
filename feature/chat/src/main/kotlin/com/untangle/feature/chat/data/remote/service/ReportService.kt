@@ -6,14 +6,8 @@ import retrofit2.http.Body
 import retrofit2.http.POST
 
 /**
- * The chat feature's own Retrofit service for report submission [#91], created from the shared
- * [retrofit2.Retrofit] core:network injects (see `ChatServiceModule`). Reports go to `POST report`
- * on the same baseUrl as the AI conversation backend — the self-hosted AI proxy ([#120]).
- *
- * Returns `Response<Unit>` (no meaningful response body — the server only acks): non-2xx surfaces as
- * an [com.untangle.core.network.error.HttpResponseException] when the datasource unwraps it via
- * `checkResponse`, and offline/transport failures propagate as `IOException`. No `@Headers` here —
- * `Accept`/`Authorization` are core:network interceptor concerns (api-dto-code-gen §4).
+ * Feature-owned Retrofit service — `POST report`, AI 대화 백엔드와 같은 baseUrl(상대 경로·앞슬래시
+ * 없음). `Response<Unit>`: 서버는 ack만 한다.
  */
 internal interface ReportService {
 

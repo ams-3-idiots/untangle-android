@@ -15,7 +15,7 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - `TokenRefresher` (public, `fun interface`) — Refresh seam(`refresh(staleAccessToken: String?): String?`). **non-suspend**(OkHttp `Authenticator`가 네트워킹 디스패처에서 **메인스레드 밖** 동기 실행 → 블로킹 허용). 내부 `TokenAuthenticator`가 `401` 시 호출해 새 토큰을 받아 재시도, `null` 반환 = 포기(세션 이미 클리어 → 강제 재로그인). **기본 바인딩 없음** — `feature:login`이 `TokenProvider`와 함께 제공
 - `AUTH_SKIP_HEADER` (public, top-level `const val` = `"X-Untangle-Auth-Skip"`, `AuthHeaders.kt`) — 재귀 방지 sentinel. auth 엔드포인트(로그인/토큰 갱신) 요청이 이 헤더를 달면 `AuthInterceptor`가 **헤더를 제거**하고 미인증으로 내보내며(서버에 sentinel 미도달), `TokenAuthenticator`는 이 헤더가 달린 401엔 refresh를 **건너뛴다**(refresh 실패를 또 refresh하는 무한 재귀 차단). 부착은 `feature:login` 몫(자기 login/refresh service의 per-request 헤더)
 - `interceptor/HeaderInterceptor`, `interceptor/AuthInterceptor` (internal) — 공통 헤더 / `Authorization: Bearer <token>`(+ `AUTH_SKIP_HEADER` 처리: sentinel 제거·미인증 통과)
-- `interceptor/TokenAuthenticator` (internal, `okhttp3.Authenticator` 구현) — 반응형 401 핸들러. `TokenRefresher` seam에 위임해 새 토큰으로 요청 1회 재시도(메인스레드 밖 블로킹 허용). 재귀/재시도 폭주 방지 2중 가드: ① 요청이 `AUTH_SKIP_HEADER`를 달면 refresh 스킵 ② `priorResponse` 존재(이미 1회 재시도) 시 포기. `refresher.refresh(...)==null`도 포기(세션 클리어 → 강제 재로그인). OkHttp 빌더에 `.authenticator(...)`로 설치(인터셉터 체인과 별개 축)
+- `interceptor/TokenAuthenticator` (internal, `okhttp3.Authenticator` 구현) — 반응형 401 핸들러. `TokenRefresher` seam에 위임해 새 토큰으로 요청 1회 재시도(메인스레드 밖 블로킹 허용). 재귀/재시도 폭주 방지 2중 가드: ① 요청이 `AUTH_SKIP_HEADER`를 달면 refresh 스킵 ② `priorResponse` 존재(이미 1회 재시도) 시 포기. `refresher.refresh(...)==null`도 포기(세션 클리어 → 강제 재로그인). OkHttp 빌더에 `.authenticator(...)`로 설치(인터셉터 체인과 별개 축). **재시도 요청의 Authorization 헤더는 Authenticator가 직접 세팅한다** — `AuthInterceptor`는 application interceptor라 Authenticator가 만든 follow-up 요청에는 다시 실행되지 않는다(맡기면 재시도가 옛 토큰으로 나간다)
 - `di/NetworkModule`(internal) — `@Singleton`으로 `Json` + `Authenticator`(= `TokenAuthenticator`) + `Call.Factory`(OkHttp, AI 대응 timeout connect15/read60/write30/call60s + `.authenticator(...)` 설치) + **설정 완료된 `Retrofit`**(baseUrl=`BuildConfig.BASE_URL`, CallAdapter 없음) 제공. `TokenProvider`/`TokenRefresher` 기본 바인딩 없음(no-op·debug 부트스트랩 폐기 — `feature:login`이 항상 제공)
 
 ## 여기 두지 않는 것
@@ -33,7 +33,7 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 
 ## 관례
 - 공개 API는 `checkResponse`(3 오버로드: `Response<T>`→T·변환 람다·**`Response<Unit>`→Unit[204 No Content, #120]**) + `error/`(HttpResponseException·HttpResponseStatus·HttpErrorType·matchErrorTypeOrNull·isCommonErrorHandling) + `TokenProvider` + `TokenRefresher` + `AUTH_SKIP_HEADER` + 주입 가능한 `Retrofit`뿐. 인터셉터(`AuthInterceptor`·`HeaderInterceptor`·`TokenAuthenticator`)·`Json`은 전부 `internal`
-- `Json { ignoreUnknownKeys = true }`, `asConverterFactory("application/json".toMediaType())`
+- `Json { ignoreUnknownKeys = true }`, `asConverterFactory("application/json".toMediaType())`. **naming strategy 없음 — DTO 프로퍼티명이 곧 wire 키다**(`@SerialName` 없는 프로퍼티 리네임 = wire 계약 변경. 전 피처 DTO 공통 함정).
 - `Retrofit`은 `dagger.Lazy<Call.Factory>`로 지연 빌드(`.callFactory { lazy.get().newCall(it) }`) → OkHttp가 첫 요청에서만 생성(메인스레드 초기화 회피)
 - `HttpLoggingInterceptor` level은 `BuildConfig.DEBUG` 게이트(BODY/NONE) — 그래서 `buildConfig = true`
 - 피처 서비스 예시: `@GET("todos") suspend fun getTodos(): Response<List<TodoDto>>` → `data/remote/datasource`의 RemoteDataSource가 `checkResponse(service.getTodos())`로 언랩(실패 시 throw, 그대로 전파) → `data/repository/`의 `runCatching`이 `HttpResponseException`/`IOException`/기타를 구분·번역(단일 지점)

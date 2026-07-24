@@ -6,29 +6,19 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Untangle's semantic colour slots — the public layer of the 2-tier token system
- * whose source of truth is the "[Design] UX-UI" Figma design system
- * (raw scales in [UntanglePalette] → semantic groups here). Since the #96 re-structure
- * the slots mirror the designer's **Color semantic layer** (🔺07/10) 1:1 as nested
- * groups — Static / [LabelColors] / [LineColors] / [BackgroundColors] / Primary /
- * Secondary / Priority — instead of app-invented flat names, so designer syncs are
- * mechanical. The only app-side extras are the translucent [UntangleColors.border] /
- * [UntangleColors.scrim] composites (alpha roles the Figma layer does not define),
- * each carrying its rationale inline.
+ * (raw scales in [UntanglePalette] → semantic groups here), mirroring the designer's
+ * Color semantic layer 1:1; the only app-side extras are the translucent
+ * [border] / [scrim] composites (alpha roles the Figma layer does not define).
  *
- * This is a custom token set that does NOT map 1:1 to Material3 slots: it is exposed
- * as its own [UntangleColors] value via [LocalUntangleColors] and consumed through
- * `UntangleTheme.colors` — brand colours never route through `MaterialTheme`'s
- * ColorScheme slots. M3-native widgets (e.g. ModalBottomSheet) must be passed
- * explicit colours at the call site.
- *
- * All values are opaque unless a token is explicitly translucent (border / scrim).
+ * Not Material3 slots: read via `UntangleTheme.colors` — brand colours never route
+ * through `MaterialTheme`'s ColorScheme, and M3-native widgets must be passed explicit
+ * colours at the call site. All values are opaque unless explicitly translucent.
  */
 @Immutable
 data class UntangleColors(
     // Static/* — surface-independent fixed colours (glyphs/text on coloured fills)
-    /** Figma Static/White = Common0. Use on coloured backgrounds; plain surfaces use [BackgroundColors.basic]. */
+    /** Use on coloured backgrounds; plain surfaces use [BackgroundColors.basic]. */
     val staticWhite: Color,
-    /** Figma Static/Black = Common100. */
     val staticBlack: Color,
     // Figma semantic groups
     val label: LabelColors,
@@ -38,9 +28,8 @@ data class UntangleColors(
     val primary: BrandRamp,
     /** Figma "Secondary" group (Cyan) — first semantic consumer of the Cyan scale. */
     val secondary: BrandRamp,
-    // Importance colours (중요도 3단계 — TEA-295; slot family keeps the "priority" name).
-    // Importance→색 매핑은 core:ui `priority(Importance)` 확장이 소유 — 이 모듈은 도메인 타입을
-    // 참조하지 않는다(dependency matrix: designsystem -> nothing, #110).
+    // 중요도 3단계 색. Importance→색 매핑은 core:ui `priority(Importance)` 확장이 소유 —
+    // 이 모듈은 도메인 타입을 참조하지 않는다(정본: core/designsystem/CLAUDE.md).
     val priorityHigh: PriorityColors,
     val priorityMedium: PriorityColors,
     val priorityLow: PriorityColors,
@@ -68,12 +57,10 @@ data class LabelColors(
     val disable: Color,
 )
 
-/** Figma "Line" group — divider/hairline ladder. */
+/** Figma "Line" group — divider/hairline ladder (Gray100 / Gray50). */
 @Immutable
 data class LineColors(
-    /** Gray100. */
     val light: Color,
-    /** Gray50. */
     val lighter: Color,
 )
 
@@ -104,34 +91,24 @@ data class BrandRamp(
 )
 
 /**
- * Colour triple for one importance level — Figma Priority/(High|Medium|Low)/(light|normal|strong),
- * i.e. the 50/300/500 scale steps (#96; replaces the old leftBorder/badgeBackground/badgeForeground
- * role names: badge background → [light], accent/stripe/badge foreground → [strong]).
+ * Colour triple for one importance level — Figma Priority/(High|Medium|Low)/(light|normal|strong)
+ * = the 50/300/500 scale steps: [light] 배지 배경 · [normal] 중간 액센트 · [strong] 배지 전경/틴트.
  */
 @Immutable
 data class PriorityColors(
-    /** 50 step — badge/tag background. */
     val light: Color,
-    /** 300 step — mid accent. */
     val normal: Color,
-    /** 500 step — stripe, badge foreground, importance-tinted check. */
     val strong: Color,
 )
 
 /**
- * Designer primitive colour scales — the raw layer of Untangle's 2-tier token system
- * (Palette → semantic [UntangleColors] slots).
+ * Designer primitive colour scales — the raw layer, verbatim from the "[Design] UX-UI"
+ * Figma `a7p9FjlvcQ9rLmElx7ovBv` **variable definitions**. Do not edit values without
+ * a designer sync; semantic re-mappings happen in [UntangleLightColors] instead.
  *
- * Source of truth: "[Design] UX-UI" Figma file `a7p9FjlvcQ9rLmElx7ovBv`,
- * page "Design System (🔺07/06)" — values taken from the Figma **variable definitions**
- * (get_variable_defs), not eyeballed from mockups. Do not edit values here without a
- * designer sync; semantic re-mappings happen in [UntangleLightColors] instead.
- *
- * `private` on purpose: features (and even other designsystem files) must never pick
- * raw scale steps directly — the semantic slots on [UntangleColors] are the only
- * public colour surface, and [UntangleLightColors] below is the palette's sole
- * consumer. Every scale is declared in full so this object stays a faithful mirror
- * of the designer palette.
+ * `private` on purpose: raw scale steps must never be picked directly — the semantic
+ * slots are the only public colour surface. Every scale is declared in full to mirror
+ * the designer palette faithfully.
  */
 private object UntanglePalette {
     // Common
@@ -212,13 +189,9 @@ private object UntanglePalette {
 }
 
 /**
- * The single light palette. Untangle is intentionally light-only.
- *
- * Every value references [UntanglePalette] (no literal hex — the palette is the single
- * source of designer values); this initializer is the semantic-mapping table of the
- * #96 re-structure (Figma Color semantic layer 🔺07/10). Translucent extras
- * (border / scrim) are alpha-composited from palette colours and carry an rgba
- * comment by convention.
+ * The single light palette (Untangle is intentionally light-only). Every value
+ * references [UntanglePalette] — no literal hex; translucent extras are
+ * alpha-composited from palette colours and carry an rgba comment by convention.
  */
 val UntangleLightColors: UntangleColors = UntangleColors(
     staticWhite = UntanglePalette.Common0,
@@ -242,7 +215,8 @@ val UntangleLightColors: UntangleColors = UntangleColors(
         lightViolet = UntanglePalette.Violet50,
         dim = UntanglePalette.Gray900,
     ),
-    // 기본 액션색 = 디자이너 Nomal(V400) — 사용자 결정(#96); strong(V500)은 구 primary 값
+    // 기본 액션색 = Nomal(V400) — 시맨틱 단계 선택은 디자이너 확인 대기
+    // (docs/design/designer-token-mapping-confirmation.md).
     primary = BrandRamp(
         lighter = UntanglePalette.Violet100,
         light = UntanglePalette.Violet300,
@@ -269,7 +243,7 @@ val UntangleLightColors: UntangleColors = UntangleColors(
         normal = UntanglePalette.Yellow300,
         strong = UntanglePalette.Yellow500,
     ),
-    // 낮음: Figma Priority/Low = Green (#96 헤드라인 변경 — 구 Gray 트리플 폐기)
+    // 낮음: Figma Priority/Low = Green
     priorityLow = PriorityColors(
         light = UntanglePalette.Green50,
         normal = UntanglePalette.Green300,
@@ -277,7 +251,7 @@ val UntangleLightColors: UntangleColors = UntangleColors(
     ),
     // Gray300 30% — 액션 칩·카드 헤어라인 (Figma 시맨틱 레이어 밖 합성 역할)
     border = UntanglePalette.Gray300.copy(alpha = 0.3f), // rgba(208,208,218,0.30)
-    // Background/Dim(Gray900) 30% — 바텀시트 오버레이 (#96: 구 Common100 base에서 교체)
+    // Background/Dim(Gray900) 30% — 바텀시트 오버레이
     scrim = UntanglePalette.Gray900.copy(alpha = 0.3f), // rgba(26,26,36,0.30)
 )
 

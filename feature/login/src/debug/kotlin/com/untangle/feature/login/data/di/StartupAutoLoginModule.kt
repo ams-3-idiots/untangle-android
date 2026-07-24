@@ -14,14 +14,9 @@ import retrofit2.Retrofit
 import javax.inject.Singleton
 
 /**
- * Debug bindings for the two test-login shortcuts:
- * - [StartupAutoLogin] → [DebugStartupAutoLogin] (automatic cold-start bypass, gated by
- *   `BuildConfig.AUTH_BYPASS`).
- * - [DevLogin] → [DebugDevLogin] (manual "개발 계정으로 로그인" button, gated by `BuildConfig.TEST_KEY`
- *   only — the button is its own opt-in).
- *
- * The mirror in `src/release` provides no-ops. Bindings live in the build-type source sets so a
- * single implementation of each seam exists per variant and these classes never reach release.
+ * Debug bindings for the two test-login shortcuts. The mirror in `src/release` provides no-ops —
+ * bindings live in the build-type source sets so exactly one implementation of each seam exists
+ * per variant and these classes never reach release.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -36,7 +31,6 @@ internal abstract class StartupAutoLoginModule {
     abstract fun bindsDevLogin(impl: DebugDevLogin): DevLogin
 
     companion object {
-        /** Built from the shared core:network [Retrofit], like `LoginServiceModule` does for `LoginApi`. */
         @Provides
         @Singleton
         fun providesDebugTestLoginApi(retrofit: Retrofit): DebugTestLoginApi =

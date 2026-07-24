@@ -4,11 +4,10 @@ package com.untangle.core.ui.jank
  * Sink for aggregated jank snapshots — the seam between the always-on [JankReporter]
  * aggregation and where the data actually goes.
  *
- * Bound per **build type** via `@Binds` source-set modules (same shape as
- * core:analytics' Stub/Firebase split):
+ * Bound per **build type** via `@Binds` source-set modules:
  * - `src/debug`  → [DebugJankReport]: one-line logcat summary (`UntangleJank`).
- * - `src/release`→ [ReleaseJankReport]: no-op seam; remote batched upload is a later
- *   change coordinated with network-engineer.
+ * - `src/release`→ [ReleaseJankReport]: no-op seam — 원격 sink는 미배선
+ *   (ReleaseJankReport의 TODO가 추적).
  */
 interface JankReport {
 

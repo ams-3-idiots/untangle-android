@@ -7,52 +7,11 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Room persistence shape for a task (the "홈" screen's unit of work) — the Android
- * realization of the **mobile-wide (Android·iOS) agreed `tasks` DDL** (issue #95).
- * The column contract (names, types, nullability) is 1:1 with that DDL and must not
- * drift per-platform; Kotlin properties are camelCase with [ColumnInfo] pinning each
- * snake_case column name. Indices and the FK declaration are platform-local
- * implementation details on top of the shared column contract.
- *
- * [plannedFor] (`planned_for`) is an **addition beyond that original DDL** (issue #141,
- * schema v6) — the day-assignment axis both platforms need for the daily reset; iOS
- * mirrors it through its own implementation issue.
- *
- * Value conventions (this module stays free of domain enums — the code↔enum mapping
- * (ACL) lives in the consuming feature's `data/repository/`):
- *  - [id]: UUID **String** PK. Generation is the consuming Repository's job; this
- *    module only stores it.
- *  - [importance]: integer code `1`(높음) | `2`(중간) | `3`(낮음), `null` = 미지정.
- *    Natural ASC order == importance order (no CASE mapping needed except NULL-last).
- *  - [status]: canonical **lowercase** `'active'` | `'done'` | `'archived'`
- *    (the old uppercase enum-name storage is retired).
- *  - Timestamps ([createdAt]/[updatedAt]/[editedAt]/[deletedAt]): **UTC ISO-8601 with
- *    milliseconds, fixed format `YYYY-MM-DDTHH:mm:ss.SSS'Z'`** — always exactly 24
- *    chars so lexicographic order == chronological order. Values are set by the
- *    consuming Repository, never here.
- *  - [dueDate]/[dueTime]: local wall-clock text (`'YYYY-MM-DD'` / `'HH:MM'`);
- *    [dueTime] is only meaningful when [dueDate] is present.
- *  - [plannedFor]: local wall-clock date text (`'YYYY-MM-DD'`) for the **day this task
- *    is assigned to** — the axis the home screen filters on (issue #141). **Do not
- *    conflate it with [dueDate]**: `planned_for` = "오늘의 목록"에 올라오는 배정일 (logical
- *    day, 04:00 boundary — see `core:common`'s `logicalTodayKey`), while `due_date` = a
- *    deadline (currently dormant, and the axis [dueTime]/[reminderMinutesBefore] hang
- *    off). A task can be planned for today and due next week; the two never substitute
- *    for each other. Like the timestamps, the value is set by the consuming Repository.
- *
- * SQLite CHECK constraints are not expressible in Room, so valid-value enforcement
- * (status/importance/reminder domains, the "due_time only with due_date" invariant)
- * is the consuming feature's ACL/UseCase responsibility — this table stores what it
- * is given.
- *
- * Deletion is **soft only** ([deletedAt] set, row kept — hard DELETE is forbidden),
- * hence the FK's default NO_ACTION: parent rows are never hard-deleted, so no
- * CASCADE is needed. Parent/child is a single level: a child carries [parentId]
- * pointing at its parent's [id]; parents have `parentId == null`. [sortOrder] orders
- * siblings (gap ordering, 1024 apart — see `TaskDao.nextSortOrder`).
- *
- * Public so the ACL/mapper in the consuming features' `data/` packages can reference
- * it; features never see the Database wiring, only this Entity + the DAO.
+ * Room row for the `tasks` table — the Android realization of the mobile-wide
+ * (Android·iOS) agreed DDL. The column contract (snake_case names via [ColumnInfo],
+ * types, nullability) is 1:1 with that DDL and must not drift per-platform; indices and
+ * the FK are platform-local additions. This table stores what it is given — valid-value
+ * enforcement and the code↔enum mapping (ACL) live in the consuming feature.
  */
 @Entity(
     tableName = "tasks",
@@ -67,7 +26,7 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["parent_id"]),
         Index(value = ["status"]),
-        // The home screen's primary filter (planned_for = today) — issue #141.
+        // The home screen's primary filter (planned_for = today).
         Index(value = ["planned_for"]),
     ],
 )
@@ -76,14 +35,12 @@ data class TaskEntity(
     @PrimaryKey
     val id: String,
     val title: String,
-    /** Free-form note; null when unset. */
     val memo: String? = null,
     /** Importance code: 1(높음) | 2(중간) | 3(낮음); null = 미지정. */
     val importance: Int? = null,
-    /** Estimate in minutes; null when unset. */
     @ColumnInfo(name = "estimated_minutes")
     val estimatedMinutes: Int? = null,
-    /** Local date `'YYYY-MM-DD'`; null when no due date. */
+    /** Local wall-clock date `'YYYY-MM-DD'`; null = no due date. */
     @ColumnInfo(name = "due_date")
     val dueDate: String? = null,
     /** Local time `'HH:MM'`; only meaningful when [dueDate] is present. */
@@ -93,11 +50,9 @@ data class TaskEntity(
     @ColumnInfo(name = "reminder_minutes_before")
     val reminderMinutesBefore: Int? = null,
     /**
-     * 이 할 일이 배정된 논리적 날짜 `'YYYY-MM-DD'`(로컬 벽시계, 04:00 경계). null = 미배정.
-     *
-     * 홈이 "오늘 배정분"만 보여주는 축이자 Revisit이 "어제 기록"을 되짚는 축(#141) — 마감일
-     * [dueDate]와는 **다른 축**이다(위 KDoc 참조). 값은 소비자 피처 Repository가 세팅한다
-     * (`core:common`의 `logicalTodayKey`).
+     * 배정된 논리적 날짜 `'YYYY-MM-DD'`(로컬 벽시계, 04:00 경계); null = 미배정. 홈·Revisit이
+     * 읽는 날짜 축으로, 마감일 [dueDate]와는 다른 축이다([dueTime]·리마인더는 마감 축에 매달린다).
+     * 값은 소비자 Repository가 세팅한다(`core:common`의 `logicalTodayKey`).
      */
     @ColumnInfo(name = "planned_for")
     val plannedFor: String? = null,
@@ -119,13 +74,13 @@ data class TaskEntity(
     /** Last **user content edit** (UTC ISO-8601 ms) — the "locked" marker; null if never edited. */
     @ColumnInfo(name = "edited_at")
     val editedAt: String? = null,
-    /** Creation time, UTC ISO-8601 ms (`YYYY-MM-DDTHH:mm:ss.SSS'Z'`). */
+    /** Creation time, UTC ISO-8601 ms (`YYYY-MM-DDTHH:mm:ss.SSS'Z'`) — lexicographic == chronological. */
     @ColumnInfo(name = "created_at")
     val createdAt: String,
-    /** Last write of any kind, UTC ISO-8601 ms — every mutation refreshes this. */
+    /** Last write of any kind — every mutation refreshes this. */
     @ColumnInfo(name = "updated_at")
     val updatedAt: String,
-    /** Soft-delete time, UTC ISO-8601 ms; null = live row. Hard DELETE is forbidden. */
+    /** Soft-delete time; null = live row. Hard DELETE is forbidden. */
     @ColumnInfo(name = "deleted_at")
     val deletedAt: String? = null,
 )

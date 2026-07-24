@@ -9,19 +9,13 @@ import retrofit2.http.Headers
 import retrofit2.http.POST
 
 /**
- * The feature-owned Retrofit service for the auth endpoints, built from the shared [retrofit2.Retrofit]
- * core:network injects (see `LoginServiceModule`). Returns `Response<Dto>` per the TEA-250 contract —
- * `checkResponse` unwraps (non-2xx → HttpResponseException), the datasource is the only unwrap point.
- *
- * Paths are **relative with no leading slash** and carry **no `api/v1` prefix** — `BuildConfig.BASE_URL`
- * already ends in `/api/v1/` (#120), so `"auth/login"` resolves to `<host>/api/v1/auth/login`. Adding
- * the prefix here doubles it (`/api/v1/api/v1/...` → 401 from the proxy).
- *
- * `refresh`/`logout` carry the recursion-guard sentinel header
- * ([com.untangle.core.network.AUTH_SKIP_HEADER] = `"X-Untangle-Auth-Skip"`, a literal here because
- * `@Headers` needs a compile-time constant) so the auth machinery never tries to authenticate or
- * refresh the auth calls themselves. Login is unauthenticated by nature; refresh must skip the
- * TokenAuthenticator (refreshing a failed refresh would recurse forever).
+ * Feature-owned Retrofit service for the auth endpoints (`Response<Dto>`; the datasource is the
+ * only `checkResponse` unwrap point). Paths are **relative, no leading slash, no `api/v1`
+ * prefix** — `BuildConfig.BASE_URL` already ends in `/api/v1/`, so adding it doubles the path
+ * (`/api/v1/api/v1/...` → 401 from the proxy). `refresh`/`logout` carry
+ * [com.untangle.core.network.AUTH_SKIP_HEADER] (a literal — `@Headers` needs a compile-time
+ * constant) so the auth machinery never refreshes the auth calls themselves; refreshing a failed
+ * refresh would recurse forever.
  */
 internal interface LoginApi {
 
