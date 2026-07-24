@@ -16,37 +16,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-// "One-off micro adjustments" measured off the designs; neither maps onto a UntangleDimens slot.
-/**
- * 진행률 칸 높이 — 실측 6dp (홈 목업 `Tangle Prototype.dc.html` "4. 오늘 할 일 (홈)" ·
- * Revisit `418:22139` 둘 다 6). `dimens.progressTrack`(8)은 카드 진행률 바 전용이라 쓰지 않는다.
- */
+/** 실측 6dp(홈 목업·Revisit 정본 동일) — `dimens.progressTrack`(8)은 카드 진행률 바 전용이라 미사용. */
 private val SegmentHeight = 6.dp
 
-/** 진행률 칸 사이 간격 — 실측 5px(4dp grid 밖이라 리터럴). 두 화면 동일. */
 private val SegmentGap = 5.dp
 
-/** 진행률 칸 채움 전환 시간 (#147) — 카드가 하단으로 내려앉는 스프링과 대략 같은 체감 길이. */
+/** 진행률 칸 채움 전환 시간 — 카드가 하단으로 내려앉는 스프링과 대략 같은 체감 길이. */
 private const val SegmentFillDurationMillis = 320
 
 /**
- * 하루 진행률 칸 (#133 홈 헤더 · #141 Revisit MemoryCard 공용): **할 일 1개당 칸 1개**(상한 없음),
- * 각각 등폭(`weight(1f)`)의 6dp pill — 완료분은 [fillColor], 나머지는 `label.disable`.
+ * 하루 진행률 칸(홈 헤더·Revisit 공용): **할 일 1개당 칸 1개**(상한 없음). 채움은 즉시 스왑이 아니라
+ * 320ms 전환 — 지연 커밋으로 카드가 내려앉기 시작할 때 발화해 한 동작으로 읽힌다. 채움 방향이
+ * 파라미터인 이유: 홈([fillFromEnd] = true)은 리스트가 활성 먼저·완료 뒤라 **뒤에서부터** 채워야
+ * 칸 순서 = 리스트 순서, Revisit(false)은 디자인 정본(`418:22139`)이 앞에서부터 채운다.
  *
- * #147: the fill **transitions** (320ms) instead of swapping instantly, so a completion visibly
- * advances the bar. The card's deferred commit means this fires as the card starts sliding down —
- * the two read as one motion. (Revisit은 지난 하루의 정적 스냅샷이라 타깃이 바뀌지 않아 무영향.)
- *
- * 두 화면이 같은 그림을 다른 방향으로 읽기 때문에 채움 방향이 파라미터다:
- * - **홈**([fillFromEnd] = true, 기본): flat 홈 리스트는 활성 카드를 먼저, 완료 카드를 뒤에 쌓으므로
- *   앞 칸부터 채우면 리스트와 순서가 거꾸로 읽힌다 → **뒤에서부터** 채워 칸 순서 = 리스트 순서.
- * - **Revisit**([fillFromEnd] = false): 지난 하루를 돌아보는 요약이라 리스트 순서 대응이 없고,
- *   디자인 정본(`418:22139` s0·s1 채움 / s2 빈)이 **앞에서부터** 채운다.
- *
- * @param total 칸 개수 = 그 날의 할 일 수.
- * @param completed 채워진 칸 수(완료한 할 일 수).
- * @param fillColor 채워진 칸 색 — 홈은 `primary.normal`(기본), Revisit 정본은 `primary.strong`.
- * @param fillFromEnd 채움 방향(위 참조).
+ * @param fillColor 홈 `primary.normal`(기본) / Revisit 정본 `primary.strong`.
  */
 @Composable
 internal fun TodayProgressSegments(

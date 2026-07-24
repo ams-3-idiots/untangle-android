@@ -22,15 +22,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Owns ALL token lifecycle — the **single source of token mutation**. Login persists a session,
- * logout clears it, and [refresh] (the core:network [TokenRefresher] seam) handles reactive 401s
- * with single-flight rotation. Both the in-memory snapshot ([InMemorySessionStore]) and the
- * persisted copy ([SessionPreferencesDataSource]) are written here, memory first.
- *
- * `@Singleton`; bound to [TokenRefresher] by `LoginNetworkModule`. There is no DI cycle despite
- * this depending on the network stack: core:network builds its `Retrofit` with a
- * `dagger.Lazy<Call.Factory>`, so the OkHttp `Authenticator` (which needs this refresher) is only
- * created on the first request — long after this singleton is constructed.
+ * Owns ALL token lifecycle — the **single source of token mutation**: login persists a session,
+ * logout clears it, [refresh] (the core:network [TokenRefresher] seam) handles reactive 401s.
+ * Both the in-memory snapshot ([InMemorySessionStore]) and the persisted copy
+ * ([SessionPreferencesDataSource]) are written here, memory first. 정본: feature/login/CLAUDE.md.
+ * No DI cycle: core:network builds `Retrofit` around a `dagger.Lazy<Call.Factory>`, so the OkHttp
+ * `Authenticator` (which needs this refresher) is only created on the first request.
  */
 @Singleton
 internal class SessionManager @Inject constructor(
@@ -46,20 +43,15 @@ internal class SessionManager @Inject constructor(
     private val mutex = Mutex()
 
     init {
-        // DataStore is the source of truth: observe it so the in-memory snapshot (and the gate's
-        // loginState) always mirror it. The first emission does cold-start hydration
-        // (Loading → Authenticated/Unauthenticated); later emissions react to EXTERNAL clears — e.g.
-        // logout from feature:settings clears the shared session store, which flips the gate to login.
+        // DataStore is the source of truth — the in-memory snapshot mirrors it. First emission =
+        // cold-start hydration; later emissions reflect EXTERNAL clears (e.g. settings logout).
         scope.launch {
             var firstEmission = true
             prefs.session.collect { stored ->
-                // Debug-only bypass: only when the process's FIRST emission (cold-start hydration)
-                // is empty, try to obtain a session before publishing Unauthenticated — otherwise
-                // the gate would flash the login screen while the request is in flight. No-op
-                // (immediate null) in release and with the flag off. Disarmed on the first emission
-                // REGARDLESS of emptiness: a later external clear (logout) must reach the login
-                // screen, not silently log back in — the old `first empty emission` guard stayed
-                // armed when cold start already had a session and misfired on logout (#129).
+                // Debug-only bypass: only when the FIRST emission is empty, try to obtain a session
+                // before publishing Unauthenticated (no login-screen flash). Disarmed after the
+                // first emission REGARDLESS of emptiness — a first-EMPTY-emission guard would stay
+                // armed when cold start already has a session and silently re-login on logout.
                 val attemptBypass = firstEmission && stored == null
                 firstEmission = false
                 if (attemptBypass) {
@@ -74,7 +66,6 @@ internal class SessionManager @Inject constructor(
         }
     }
 
-    /** The gate signal, delegated to the in-memory store (recomputed on every mutation). */
     val loginState: StateFlow<LoginState> get() = store.loginState
 
     /** Exchanges a Google idToken for a session and persists it. Throws on backend/transport failure. */
@@ -89,16 +80,11 @@ internal class SessionManager @Inject constructor(
         persist(dto)
     }
 
-    /**
-     * Whether this build offers the manual dev sign-in entry point ([DevLogin] — debug convenience).
-     * Always `false` in release, where the login screen therefore renders no dev button.
-     */
     val isDevLoginAvailable: Boolean get() = devLoginSeam.isAvailable
 
     /**
-     * Manual dev sign-in (debug only): asks the [DevLogin] seam for a session and persists it here,
-     * keeping this class the single point of token mutation. `false` = unavailable or the attempt
-     * degraded (the seam never throws; [persist] still can, on an empty token response).
+     * Persists the [DevLogin] seam's session here — this class stays the single point of token
+     * mutation. `false` = seam unavailable/degraded (it never throws; [persist] still can).
      */
     suspend fun devLogin(): Boolean {
         val dto = devLoginSeam.attempt() ?: return false
@@ -112,16 +98,16 @@ internal class SessionManager @Inject constructor(
         if (rt != null) runCatching { remote.logout(RefreshRequestDto(rt)) }
         store.set(null)
         prefs.clear()
-        // 다른 계정 재로그인 대비 — 이름·AI 동의 user prefs도 세션과 함께 초기화(#129).
+        // 다른 계정 재로그인 대비 — user prefs(이름·온보딩)도 세션과 함께 초기화.
         userPrefs.clear()
     }
 
     /**
-     * Reactive 401 handler (core:network [TokenRefresher]). Called by the internal
-     * `TokenAuthenticator` **off the main thread** (blocking allowed) — [runBlocking] + [Mutex]
-     * make it single-flight: concurrent 401s coalesce, and if another thread already rotated the
-     * token (current != stale) we reuse it with no network call. A rotation replaces BOTH tokens;
-     * a failure (401 reuse/expired = theft) clears the session and returns null → force re-login.
+     * Reactive 401 handler (core:network [TokenRefresher]), called by `TokenAuthenticator` off the
+     * main thread (blocking allowed). [runBlocking] + [Mutex] = single-flight: concurrent 401s
+     * coalesce; if another thread already rotated (current != stale) that token is reused with no
+     * network call. A rotation replaces BOTH tokens; a failure (401 reuse/expired = theft) clears
+     * the session and returns null → force re-login.
      */
     override fun refresh(staleAccessToken: String?): String? = runBlocking {
         mutex.withLock {
@@ -139,8 +125,8 @@ internal class SessionManager @Inject constructor(
     }
 
     /**
-     * Builds a [StoredSession] from a token response and commits it — **memory first** (so a
-     * request never reads a stale token after login), then the persisted copy. Guards null tokens.
+     * Commits a token response — **memory first** (a request must never read a stale token right
+     * after login), then the persisted copy. Guards null/blank tokens.
      */
     private suspend fun persist(dto: TokenResponseDto) {
         val accessToken = dto.accessToken
@@ -161,7 +147,7 @@ internal class SessionManager @Inject constructor(
     private suspend fun forceLogout(): String? {
         store.set(null)
         prefs.clear()
-        // 강제 로그아웃도 수동과 동일하게 user prefs(이름·AI 동의)까지 초기화(#129).
+        // 강제 로그아웃도 수동과 동일하게 user prefs까지 초기화.
         userPrefs.clear()
         return null
     }

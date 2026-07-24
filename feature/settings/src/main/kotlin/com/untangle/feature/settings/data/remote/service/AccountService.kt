@@ -4,22 +4,14 @@ import retrofit2.Response
 import retrofit2.http.DELETE
 
 /**
- * This feature's own Retrofit service for the account resource, created from the shared
- * [retrofit2.Retrofit] that core:network configures (see
- * [com.untangle.feature.settings.data.di.AccountServiceModule]). Returns the raw [Response]
- * (no CallAdapter, TEA-250) — the RemoteDataSource unwraps it via `checkResponse`. No
- * `@Headers`: Accept / Authorization are core:network interceptor concerns (the account the
- * server deletes is the one the Authorization token identifies).
+ * Feature-owned Retrofit service. No `@Headers` — Accept/Authorization are interceptor concerns
+ * (서버가 지우는 계정 = Authorization 토큰이 식별하는 계정).
  */
 internal interface AccountService {
 
     /**
-     * Delete the signed-in account (#150). No path/query/body — the caller is identified by
-     * the auth header. Success = 204 No Content (body is irrelevant → [Unit]).
-     *
-     * The path is relative with **no leading slash**: the shared Retrofit's baseUrl already
-     * ends in `/api/v1/`, so a leading slash would resolve to `/me` and drop the version
-     * prefix (the `api/v1/auth/login` duplication bug, #113).
+     * Success = 204 → [Unit]. 경로는 **앞슬래시 없는 상대 경로**: baseUrl이 이미 `/api/v1/`로
+     * 끝나므로 앞슬래시를 붙이면 `/me`로 해석돼 버전 프리픽스가 사라진다.
      */
     @DELETE("me")
     suspend fun deleteAccount(): Response<Unit>

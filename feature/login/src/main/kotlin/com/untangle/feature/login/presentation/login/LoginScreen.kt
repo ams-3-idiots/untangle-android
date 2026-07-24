@@ -27,15 +27,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.presentation.component.GoogleSignInButton
 import com.untangle.feature.login.presentation.component.LegalConsentNotice
 
-/**
- * Stateless login screen (the mandatory gate). Branding (원형 탱글 mascot + title/subtitle) with the
- * [GoogleSignInButton] CTA near the bottom; the button is disabled and a loading indicator
- * shows while [LoginContract.State.isLoading]. Tokens only — the sole raw-colour exception is the
- * Google-branded CTA itself (see [GoogleSignInButton]).
- *
- * Below the CTA, debug builds additionally offer a low-emphasis "개발 계정으로 로그인" text button
- * ([LoginContract.State.devLoginAvailable] — always `false` in release, so it never renders there).
- */
 @Composable
 internal fun LoginScreen(
     state: LoginContract.State,
@@ -52,8 +43,7 @@ internal fun LoginScreen(
     ) {
         Spacer(Modifier.weight(1f))
 
-        // 탱글 마스코트 히어로 — TangleFace는 정사각형을 채우므로 홈 FAB과 동일하게
-        // 호출부에서 원형 클립 + 페리윙클 글로우를 얹는다(FAB 관례, TodoScreen 참고).
+        // TangleFace는 정사각형을 채우므로 원형 클립+글로우는 호출부 몫(FAB 관례, TodoScreen 참고).
         TangleFace(
             eyesUp = true,
             modifier = Modifier
@@ -99,7 +89,7 @@ internal fun LoginScreen(
             enabled = !state.isLoading,
         )
 
-        // 개발 편의용 진입점(debug 전용) — 실 CTA보다 확실히 낮은 위계로 Text/Assistive·Small.
+        // debug 전용 진입점 — 실 CTA와 혼동되지 않게 낮은 위계(Text/Assistive·Small).
         if (state.devLoginAvailable) {
             Spacer(Modifier.height(UntangleTheme.dimens.space2))
             UntangleButton(
@@ -145,7 +135,6 @@ private fun LoginScreenLoadingPreview() {
     }
 }
 
-/** Debug 빌드에서만 나타나는 개발 계정 진입점 포함 상태. */
 @Preview(showBackground = true)
 @Composable
 private fun LoginScreenDevLoginPreview() {

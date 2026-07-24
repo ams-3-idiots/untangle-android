@@ -38,45 +38,23 @@ import com.untangle.core.designsystem.theme.UntangleShapes
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Shape axis for [UntangleCheckbox] (#97 — Figma "[Component] Btn" `79:305`):
- * [Circle] mirrors Btn/Checkbox_r `110:658` (할 일 완료 여부 — the pre-existing round
- * check), [Box] mirrors Btn/Checkbox_b `110:876` (AI 쪼개기 생성 후 최종 반영 여부 —
- * a rounded square, 22×22 in the design, checked = primary fill).
+ * Shape axis for [UntangleCheckbox] (Figma "[Component] Btn" `79:305`):
+ * [Circle] mirrors Btn/Checkbox_r `110:658` (할 일 완료 여부), [Box] mirrors
+ * Btn/Checkbox_b `110:876` (AI 쪼개기 확정 여부 — rounded square, 22×22 in the design).
  */
 enum class UntangleCheckboxShape { Circle, Box }
 
 /**
- * Untangle's checkbox (TEA-293 atom restructure — renamed from `CheckCircle`):
- * unchecked = hollow outline; checked = filled container with a white check glyph.
- * Tapping anywhere on it fires [onToggle] with a press-shrink feedback
- * ([pressScaleClickable], `Role.Checkbox`), and the fill/ring cross-fades on
- * toggle while the ✓ glyph springs in (#147) so the transition reads as a settle
- * rather than a hard swap.
+ * Untangle's checkbox: unchecked = hollow outline; checked = filled container with a
+ * white check glyph. Tapping anywhere fires [onToggle] (hoisted — the atom owns no
+ * state); the fill/ring cross-fades and the ✓ glyph springs in so the transition reads
+ * as a settle rather than a hard swap. The design draws the Box shape at 22dp — [size]
+ * defaults to `dimens.checkCircle` (28dp), so box call sites pass the design size.
  *
- * Two shapes (#97): the default [UntangleCheckboxShape.Circle] draws a 1px `dimens.hairline`
- * ring (repinned from 2dp per designer Btn/Checkbox_r 24×24·1px, #99/#100), and
- * [UntangleCheckboxShape.Box] renders the Btn/Checkbox_b rounded
- * square (hairline `label.disable` outline ↔ `primary.normal` fill). The design draws
- * the box at 22dp — [size] defaults to `dimens.checkCircle` (28dp) for signature
- * compatibility, so box call sites pass the design size explicitly.
- *
- * [color] tints the control: when `null` the checkbox uses the neutral default slots
- * (`label.disable` ring / `primary.normal` fill); when set, both the unchecked ring and
- * the checked fill use that colour (the check glyph stays white). It is a generic
- * caller-supplied tint seam, so the atom stays domain-free — it never names a domain
- * concept. It was introduced for feature:todo's importance encoding (TEA-295 §4-C —
- * `colors.priority(importance)`, mapping owned by core:ui #110), but **that consumer is
- * gone since #138**: 우선순위 UI가 제품에서 은퇴하며 홈 카드·상세 시트 체크가 전부 중립색으로
- * 돌아가 현재 실호출부는 없다(preview만). The seam — and the `priority*` colour slots it
- * used to read — stay: feature:chat still renders importance through
- * `colors.priority(importance)` on its confirmation-card badge, so a tinted checkbox can
- * come back without an atom change.
- *
- * @param checked whether the box is currently ticked.
- * @param onToggle fired on tap (hoisted — the atom owns no state).
- * @param size overall diameter / edge length; defaults to `dimens.checkCircle` (28dp).
- * @param color optional tint for ring + fill; `null` keeps the default neutral slots.
- * @param shape container geometry; defaults to [UntangleCheckboxShape.Circle].
+ * [color] tints both the unchecked ring and the checked fill (glyph stays white);
+ * `null` keeps the neutral default slots. A generic caller-supplied tint seam — the
+ * atom stays domain-free. 현재 실호출부는 없지만(preview만) 시임은 유지: 우선순위
+ * 틴트가 아톰 변경 없이 복귀할 수 있다.
  */
 @Composable
 fun UntangleCheckbox(
@@ -91,8 +69,7 @@ fun UntangleCheckbox(
     val fillColor = color ?: UntangleTheme.colors.primary.normal
     val ringColor = color ?: UntangleTheme.colors.label.disable
 
-    // Cross-fade the fill (transparent ↔ solid) and the border colour so a toggle settles
-    // instead of hard-swapping; when checked the border matches the fill → a solid disc.
+    // When checked the border matches the fill → a solid disc.
     val animatedFill by animateColorAsState(
         targetValue = if (checked) fillColor else Color.Transparent,
         label = "checkboxFill",
@@ -112,9 +89,8 @@ fun UntangleCheckbox(
             .background(animatedFill, spec.container)
             .border(spec.ringWidth, animatedBorder, spec.container),
     ) {
-        // The glyph springs in rather than popping (#147) — paired with the fill cross-fade this is
-        // what makes a check read as "차오른다". Exit is a short scale-out so un-checking still
-        // feels immediate.
+        // Spring-in makes a check read as "차오른다"; exit is a short scale-out so
+        // un-checking still feels immediate.
         AnimatedVisibility(
             visible = checked,
             enter = scaleIn(
@@ -142,9 +118,8 @@ private data class CheckboxShapeSpec(val container: Shape, val ringWidth: Dp, va
 
 /**
  * Resolve shape / unchecked-ring width / glyph proportion per shape axis value.
- * Circle uses a 1px `dimens.hairline` ring (repinned from 2dp — designer Btn/Checkbox_r
- * 24×24·1px, #99/#100); Box follows Btn/Checkbox_b `110:876`
- * (rx5 → `shapes.xs`, 1px ring → `dimens.hairline`, 12px glyph in a 22px box → 12/22).
+ * Circle uses a 1px `dimens.hairline` ring (designer Btn/Checkbox_r 24×24·1px);
+ * Box follows Btn/Checkbox_b `110:876` (rx5 → `shapes.xs`, 1px ring, 12/22 glyph).
  */
 private fun UntangleCheckboxShape.spec(shapes: UntangleShapes, dimens: UntangleDimens): CheckboxShapeSpec =
     when (this) {
@@ -169,12 +144,10 @@ private fun UntangleCheckboxPreview() {
             modifier = Modifier.padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Default neutral slots (label.disable ring / primary.normal fill).
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 UntangleCheckbox(checked = false, onToggle = {})
                 UntangleCheckbox(checked = true, onToggle = {})
             }
-            // Importance-coloured (TEA-295 §4-C) — ring + fill tinted per level.
             listOf(
                 UntangleTheme.colors.priorityHigh,
                 UntangleTheme.colors.priorityMedium,
@@ -186,7 +159,6 @@ private fun UntangleCheckboxPreview() {
                     UntangleCheckbox(checked = true, onToggle = {}, color = tint)
                 }
             }
-            // Box shape (#97 Btn/Checkbox_b) — design size 22dp, passed at the call site.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 UntangleCheckbox(
                     checked = false,

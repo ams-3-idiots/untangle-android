@@ -17,17 +17,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 
 /**
- * "Press-shrink" feedback (DESIGN-SPEC §1 motion): the element scales down while
- * pressed and springs back on release. Also wires optional tap / long-press handlers
- * so a single modifier covers both the visual and the gesture.
+ * "Press-shrink" feedback: the element scales down while pressed and springs back on
+ * release. Also wires optional tap / long-press handlers so a single modifier covers
+ * both the visual and the gesture.
  *
  * Use `PRESS_SCALE_CONTROL` (0.95) for chips/buttons/fab and `PRESS_SCALE_CARD` (0.98)
  * for cards (see [com.untangle.core.designsystem.theme.UntangleDimens]).
  *
- * @param pressedScale target scale while held.
- * @param enabled when false, no scaling and gestures are ignored.
  * @param onClick invoked on tap (optional — pass null for display-only shrink).
- * @param onLongClick invoked on long-press (e.g. todo-row options sheet).
  */
 fun Modifier.pressScale(
     pressedScale: Float = 0.95f,
@@ -59,9 +56,8 @@ fun Modifier.pressScale(
 
 /**
  * Accessible, ripple-free clickable with press-shrink feedback — the standard gesture
- * for controls (chips, pill buttons, fab). Unlike [pressScale] this exposes proper
- * click semantics (a11y [role]) via `Modifier.clickable`, and suppresses the default
- * Material ripple in favour of the warm design's scale feedback.
+ * for controls. Unlike [pressScale] this exposes proper click semantics (a11y [role])
+ * via `Modifier.clickable`, suppressing the Material ripple.
  */
 @Composable
 fun Modifier.pressScaleClickable(

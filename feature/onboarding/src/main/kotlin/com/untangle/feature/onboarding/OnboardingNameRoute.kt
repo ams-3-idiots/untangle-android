@@ -20,14 +20,10 @@ import com.untangle.feature.onboarding.presentation.OnboardingNameScreen
 import com.untangle.feature.onboarding.presentation.OnboardingViewModel
 
 /**
- * The public surface of feature:onboarding — the **only** public symbol (everything else is
- * `internal`, per the vertical-slice rule). Stateful 온보딩 이름 입력 호스트(#129).
- *
- * NavKey가 없다: 백스택 목적지도 오버레이도 아니고, feature:login `LoginGate`의 `onboarding`
- * **슬롯으로 app이 주입**해 게이트가 Onboarding 상태일 때 렌더한다(feature↛feature — login은
- * 이 모듈을 모른다). 게이트가 렌더하는 화면이라(feature:login의 LoginRoute와 동일하게 app
- * Scaffold **위**에 있음) 실패 스낵바는 자체 Scaffold에 로컬 호스팅한다. 전면 배경은 로그인
- * 화면과 같은 `containerColor` 토큰 처리(시스템 바 뒤까지 채움).
+ * feature:onboarding의 **유일한 public** 심볼. NavKey가 없다 — 백스택 목적지도 오버레이도 아니고
+ * feature:login `LoginGate`의 `onboarding` **슬롯으로 app이 주입**한다(feature↛feature). 게이트가
+ * app Scaffold **위**에서 렌더하므로 실패 스낵바는 자체 Scaffold 로컬 호스팅.
+ * 정본: feature/onboarding/CLAUDE.md.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

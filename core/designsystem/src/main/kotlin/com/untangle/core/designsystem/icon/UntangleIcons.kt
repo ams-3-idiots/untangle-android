@@ -7,24 +7,15 @@ import com.untangle.core.designsystem.R
 
 /**
  * Untangle's custom icon set — the designer glyphs from the Figma "[Design] UX-UI"
- * **[Icon] sheet (node `31:1011`)**, shipped as vector drawables
- * (`res/drawable/ic_untangle_*.xml`) and exposed as composable [ImageVector] getters.
+ * **[Icon] sheet (node `31:1011`)**, shipped as vector drawables and exposed as
+ * composable [ImageVector] getters. The canonical glyph source (not Material Icons).
  *
- * These replace the Material Icons set (`Icons.*`) as the canonical glyph source;
- * **call-site migration is a follow-up step** (#97 2단계) — nothing consumes these yet,
- * and the `material-icons-extended` dependency stays until that migration lands.
- *
- * Conventions:
- * - Glyphs are authored on a **20×20 grid** ([Memo] alone is 24×24 — designer base size).
- *   Render size is the call site's concern via `Modifier.size(...)`; the designer size
- *   system is Huge 32 / Large 24 / Medium 20 / Small 16 / Tiny 12 (no dimens slots on
- *   purpose — icons scale freely).
- * - All drawables are normalised to **opaque black** and recoloured with `Icon(tint = ...)`
- *   (theme tokens), never by editing the asset.
- * - Property names translate the Figma suffix shorthand (`Arrow_r` → [ArrowRight],
- *   `Meatball_v` → [MeatballVertical]); each getter carries its Figma symbol node id
- *   so re-exports stay mechanical. (`Icon/!Blank` `76:167` is a sheet placeholder —
- *   intentionally not shipped.)
+ * Conventions: glyphs are authored on a **20×20 grid** ([Memo] alone is 24×24); render
+ * size is the call site's concern via `Modifier.size(...)` (no dimens slots on purpose).
+ * All drawables are normalised to **opaque black** and recoloured with `Icon(tint = ...)`,
+ * never by editing the asset. Property names translate the Figma suffix shorthand
+ * (`Arrow_r` → [ArrowRight]); each getter carries its Figma symbol node id so
+ * re-exports stay mechanical.
  */
 object UntangleIcons {
 
@@ -132,34 +123,25 @@ object UntangleIcons {
     val Send: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_send)
 
-    /** Designer-provided 좋아요 glyph (#117 AI 응답 피드백). 24×24 designer base (like [Memo]). */
+    /** Designer-provided 좋아요 glyph (AI 응답 피드백). 24×24 designer base (like [Memo]). */
     val ThumbsUp: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_up)
 
-    /** Designer-provided 신고 glyph (#117 AI 응답 피드백). 24×24 designer base (like [Memo]). */
+    /** Designer-provided 신고 glyph (AI 응답 피드백). 24×24 designer base (like [Memo]). */
     val ThumbsDown: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down)
 
-    /**
-     * [ThumbsUp]의 weight 변형 (#134) — path는 동일하고 strokeWidth만 2 → 2.6으로 굵다. 피드백 행이
-     * 좋아요 **활성** 상태를 검정 bold로 표시할 때 쓴다.
-     */
+    /** [ThumbsUp]의 weight 변형(path 동일, strokeWidth 2 → 2.6) — 좋아요 **활성** 검정 bold 표시용. */
     val ThumbsUpBold: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_up_bold)
 
-    /**
-     * [ThumbsDown]의 weight 변형 (#134) — path는 동일하고 strokeWidth만 2 → 2.6으로 굵다. 신고가
-     * **접수 완료**된 메시지의 완료 표시를 검정 bold로 그릴 때 쓴다.
-     */
+    /** [ThumbsDown]의 weight 변형(path 동일, strokeWidth 2 → 2.6) — 신고 **접수 완료** 검정 bold 표시용. */
     val ThumbsDownBold: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down_bold)
 
     /**
-     * 홈 카드 하위작업 개수 `n/m` 선행 체인 글리프 (#133).
-     *
-     * 출처는 Figma `[Icon]` 시트가 아니라 **claude.ai/design 목업
-     * `Tangle Prototype.dc.html` 홈 화면**(카드 메타 행)이라 node id가 없다.
-     * 16×16 design base (목업 렌더 크기는 13 — 호출부 `Modifier.size(...)` 소관).
+     * 홈 카드 `n/m` 선행 체인 글리프 — 출처가 claude.ai/design 목업(`Tangle Prototype.dc.html`
+     * 홈 화면)이라 Figma node id가 없다. 16×16 design base.
      */
     val Link: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_link)

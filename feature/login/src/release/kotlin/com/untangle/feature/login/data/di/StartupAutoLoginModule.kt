@@ -10,13 +10,9 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 /**
- * Release bindings: **no auto-login and no dev entry point**. The gate always goes to the real
- * Google sign-in, and the login screen renders no dev button ([DevLogin.isAvailable] is `false`).
- *
- * The mirror in `src/debug` binds `DebugStartupAutoLogin` / `DebugDevLogin` (test-login shortcuts).
- * Following the core:analytics `@Binds` precedent the bindings live in the build-type source sets —
- * NOT in `src/main` — so exactly one implementation of each seam exists per variant, and the
- * shortcut classes (plus their `TEST_KEY`) are absent from the release artifact entirely.
+ * Release bindings: **no auto-login, no dev entry point** — the real Google sign-in is the only
+ * way in. Bindings live in the build-type source sets (NOT `src/main`) so the debug shortcut
+ * classes (plus `TEST_KEY`) are absent from the release artifact entirely.
  */
 @Module
 @InstallIn(SingletonComponent::class)

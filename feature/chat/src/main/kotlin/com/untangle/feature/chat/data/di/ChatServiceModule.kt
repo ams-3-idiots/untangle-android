@@ -9,14 +9,7 @@ import dagger.hilt.components.SingletonComponent
 import retrofit2.Retrofit
 import javax.inject.Singleton
 
-/**
- * Provides the chat feature's remote services ([#91] report, [#120] AI co-planning) from the shared,
- * configured [Retrofit] core:network's `NetworkModule` exposes. Feature Hilt `@Module`s live in
- * `data/di/` (api-dto-code-gen §8); the RemoteDataSources
- * ([ReportRemoteDataSource][com.untangle.feature.chat.data.remote.datasource.ReportRemoteDataSource],
- * [ChatRemoteDataSource][com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource]) are
- * `@Inject` constructor classes, so only the services need providers.
- */
+// RemoteDataSource는 `@Inject` 생성자라 service만 provide하면 된다.
 @Module
 @InstallIn(SingletonComponent::class)
 internal object ChatServiceModule {

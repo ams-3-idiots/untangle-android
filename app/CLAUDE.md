@@ -5,7 +5,7 @@
 ## 역할
 - 앱을 하나로 **조립하는 유일한 지점**. 피처들을 모아 Nav3 host를 세우고, Hilt 최상위 그래프와 `Application`을 소유한다.
 - 제품 로직은 여기 없다 — 전부 피처로 내린다. app은 "어떻게 배선하느냐"만 안다.
-- 유일하게 `feature:*`를 의존하는 모듈(계약 §1.4). 피처는 chat·todo 2개(**inbox 제거** [TEA-245]).
+- 유일하게 `feature:*`를 의존하는 모듈(계약 §1.4). 피처는 **login · onboarding · chat · todo · settings** 5개 — 게이트 조립은 `LoginGate(onboarding = { OnboardingNameRoute() }) { RevisitHost(...) { UntangleApp() } }` 슬롯 주입(게이트·호스트는 '언제'만 결정, '무엇'은 app이 주입 — feature↛feature).
 
 ## 여기 두는 것
 - `UntangleApplication` — `@HiltAndroidApp`, DI 그래프 루트.
@@ -24,7 +24,7 @@
 - 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` 패키지 **Repository**(app은 데이터 계층을 직접 만지지 않는다).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존(실제 선언): `feature:chat`·`feature:todo`, `core:designsystem`·`core:navigation`·`core:ui`, Nav3 `navigation3-runtime`+`navigation3-ui`. (`core:common`·`core:analytics`는 피처/`core:ui` 통해 transitive, JankStats 타입은 `core:ui`가 api-expose.)
+- 의존(실제 선언): `feature:login`·`feature:onboarding`·`feature:chat`·`feature:todo`·`feature:settings`, `core:designsystem`·`core:navigation`·`core:ui`, Nav3 `navigation3-runtime`+`navigation3-ui`. (`core:common`·`core:analytics`는 피처/`core:ui` 통해 transitive, JankStats 타입은 `core:ui`가 api-expose.)
 - 매트릭스상 추가 허용이지만 조립에 불필요해 **미선언**: `core:common`·`core:analytics` (#23로 `core:model` 제거).
 - 금지: 다른 어떤 것도 app을 의존 못함(최상위). app→core 방향만 유효.
 

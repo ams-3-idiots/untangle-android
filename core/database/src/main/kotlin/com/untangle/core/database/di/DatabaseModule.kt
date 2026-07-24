@@ -11,10 +11,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
-/**
- * Hilt wiring for the Room layer: provides the [UntangleDatabase] singleton and
- * each DAO. Future tables add another `@Provides` DAO accessor here.
- */
 @Module
 @InstallIn(SingletonComponent::class)
 internal object DatabaseModule {
@@ -28,8 +24,7 @@ internal object DatabaseModule {
         UntangleDatabase::class.java,
         DATABASE_NAME,
     )
-        // Dev stage: no hand-written migrations. Bumping the DB version wipes and
-        // recreates the database. Revisit before ship.
+        // Dev stage: a version bump wipes and recreates the database — revisit before ship.
         .fallbackToDestructiveMigration(dropAllTables = true)
         .build()
 

@@ -8,18 +8,11 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 
 /**
- * Runs the Google sign-in flow via Credential Manager and returns the raw **Google idToken** to
- * hand to the backend (`POST api/v1/auth/login`). Suspends on the system credential UI.
- *
- * `setFilterByAuthorizedAccounts(false)` shows all Google accounts on the device (not just ones
- * already authorized for this app) so first-time sign-in works. Throws (surfaced to the ViewModel
- * as [LoginContract.Intent.SignInFailed]) on cancellation, no-credential, or an unexpected
- * credential type.
- *
- * @param activity an Activity [Context] — Credential Manager needs one to show its UI
- *   (obtain via [Context.findActivity]).
- * @param serverClientId the OAuth **Web Client ID** (res `google_web_client_id`) — NOT the Android
- *   client id.
+ * Credential Manager Google sign-in — returns the raw **Google idToken** for the backend exchange;
+ * [activity] must be an Activity [Context] (the system UI needs one). Throws on cancellation /
+ * no credential / unexpected credential type. `setFilterByAuthorizedAccounts(false)`: 이 앱에
+ * 미승인된 계정도 보여야 첫 로그인이 가능하다. [serverClientId] = OAuth **Web Client ID** —
+ * NOT the Android client id(백엔드가 검증 가능한 audience는 Web 클라이언트뿐).
  */
 internal suspend fun requestGoogleIdToken(activity: Context, serverClientId: String): String {
     val option = GetGoogleIdOption.Builder()

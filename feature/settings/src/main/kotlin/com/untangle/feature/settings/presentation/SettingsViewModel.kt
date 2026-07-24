@@ -12,16 +12,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Settings MVI ViewModel (#91). Inherits the project's own [BaseViewModel] (core:common). Owns
- * the report-modal open/close state and routes feedback submission through
- * [SubmitFeedbackUseCase]. Submission is fire-and-forget: the sheet closes immediately, the
- * network call runs on [viewModelScope] (survives the sheet leaving composition — the settings
- * destination itself stays mounted), and the outcome surfaces a one-shot snackbar.
- *
- * Account deletion (#150) runs through [DeleteAccountUseCase]: the confirm dialog is the screen's
- * own state, so this only sees the confirmed intent. Only the *failure* path is reported — on
- * success the session clear sends the app back to the login gate, so a success snackbar would be
- * posted to a screen that is already gone.
+ * Settings MVI ViewModel. 피드백 제출 = fire-and-forget(시트 즉시 닫고 [viewModelScope]에서 —
+ * 시트가 컴포지션을 떠나도 살아남는다). 계정 삭제는 *실패*만 보고 — 성공 시 세션 clear로 이
+ * 화면이 이미 사라진 뒤라 성공 스낵바가 닿을 곳이 없다. 계약 정본: feature/settings/CLAUDE.md.
  */
 @HiltViewModel
 internal class SettingsViewModel @Inject constructor(
@@ -45,10 +38,7 @@ internal class SettingsViewModel @Inject constructor(
                 dispatch(SettingsContract.Event.ReportSheetClosed)
 
             is SettingsContract.Intent.SubmitFeedback -> {
-                // Close the sheet, then submit fire-and-forget. typeIndex is always a valid
-                // selection (the sheet disables 제출 until a type is picked); fall back to OTHER
-                // defensively. The server requires a non-blank content, so fall back to the picked
-                // category label when the free-text detail is blank.
+                // 서버는 non-blank content를 요구한다 — 자유 입력이 비면 선택한 카테고리 라벨로 폴백.
                 dispatch(SettingsContract.Event.ReportSheetClosed)
                 val reportType = ReportType.entries.getOrNull(intent.typeIndex) ?: ReportType.OTHER
                 val content = intent.detailText ?: FEEDBACK_TYPE_OPTIONS.getOrElse(intent.typeIndex) { "기타" }
@@ -61,21 +51,18 @@ internal class SettingsViewModel @Inject constructor(
 
             SettingsContract.Intent.Logout ->
                 viewModelScope.launch {
-                    // 세션을 먼저 비워 게이트를 로그인 화면으로 되돌린 뒤 user prefs(이름)를 비운다
-                    // (#129 — §3-A 로그아웃 seam). 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가
-                    // 온보딩 화면을 스쳐 지나간다.
+                    // 순서 고정: 세션 먼저 — 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가
+                    // 온보딩 화면을 스쳐 지나간다(§3-A 로그아웃 seam).
                     sessionPreferences.clear()
                     userPreferences.clear()
                 }
 
             SettingsContract.Intent.DeleteAccount -> {
-                // 중복 탭 차단: 진행 중이면 두 번째 DELETE를 보내지 않는다(행 비활성은 화면
-                // 쪽 방어이고, 여기가 최종 게이트).
+                // 중복 DELETE 최종 게이트(행 비활성은 화면 쪽 방어).
                 if (currentState.isDeletingAccount) return
                 dispatch(SettingsContract.Event.AccountDeletionStarted)
                 viewModelScope.launch {
-                    // 성공 시 상태를 되돌리지 않는다 — 세션이 비워져 로그인 게이트로 돌아가므로
-                    // 이 화면 자체가 사라진다(성공 스낵바도 같은 이유로 띄우지 않는다).
+                    // 성공 시 상태 복원·스낵바 없음 — 세션 clear로 이 화면 자체가 사라진다.
                     if (!deleteAccount()) {
                         dispatch(SettingsContract.Event.AccountDeletionFailed)
                         setSideEffect(SettingsContract.SideEffect.ShowMessage(DELETE_ACCOUNT_FAILURE_MESSAGE))

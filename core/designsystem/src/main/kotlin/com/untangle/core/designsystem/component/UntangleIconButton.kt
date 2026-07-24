@@ -24,51 +24,32 @@ import com.untangle.core.designsystem.theme.UntangleShapes
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Colour variants for [UntangleIconButton] (TEA-293 atom restructure, contract §2):
- * [Solid] `primary.normal`+`staticWhite` (FAB/send-type — Btn/Send `112:716` Default가
- * `primary.normal`이라 디자인상 send는 Solid 대응), [Deep] `primary.dark`+`staticWhite`,
- * [Neutral] `background.darkgray`+`label.strong` (quiet attach/utility), [Plain] transparent+`label.neutral`.
+ * Colour variants for [UntangleIconButton]: [Solid] `primary.normal`+`staticWhite`
+ * (FAB/send — Btn/Send `112:716` Default가 `primary.normal`이라 send의 디자인 대응),
+ * [Deep] `primary.dark`+`staticWhite`, [Neutral] `background.darkgray`+`label.strong`
+ * (quiet utility), [Plain] transparent+`label.neutral`.
  */
 enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain }
 
 /**
- * Shape axis for [UntangleIconButton] (#99/#100 — Figma "[Component] Btn/Icon" 정본):
- * [Circle] is the pre-existing round button (FAB / send / plus — geometry driven by the
- * [UntangleIconButton] `size` param, background from [UntangleIconButtonStyle]).
- * [Box] is the Btn/Icon 44×44 white rounded square (`shapes.sm` r10, `background.basic`
- * fill — designer Q2, user-confirmed): a quiet utility button (overflow/attach/etc.). Box
- * is a fixed 44dp square and always white — it ignores `size` and the style's background,
- * while the style still tints the glyph foreground (axes stay combinable).
+ * Shape axis for [UntangleIconButton] (Figma "[Component] Btn/Icon" 정본): [Circle] is
+ * the round button (geometry driven by `size`, background from the style). [Box] is
+ * the Btn/Icon quiet utility square — fixed 44dp and always white (`shapes.sm` r10):
+ * it ignores `size` and the style's background, while the style still tints the glyph
+ * (axes stay combinable).
  */
 enum class UntangleIconButtonShape { Circle, Box }
 
 /**
- * The generic icon button (TEA-293 atom restructure — absorbs the old
- * `UntangleCircleIconButton` and `UntangleFab`). [shape] picks the geometry: the default
- * [UntangleIconButtonShape.Circle] is the round button (0.95 press-shrink, glyph half the
- * diameter), [UntangleIconButtonShape.Box] the 44×44 white rounded-square Btn/Icon 정본.
+ * The generic icon button (0.95 press-shrink, glyph half the edge). Design also
+ * colours Pressed — the atom intentionally keeps the press-shrink motion instead.
+ * Glow shadows are NOT part of this primitive — FAB-type usages add one at the call
+ * site (`Modifier.shadow(...)` with primary spot/ambient, before `size`/`clip`).
  *
- * `enabled = false` now renders the Btn/Send `112:716` State=Disable treatment (#97):
- * coloured solids ([Solid]/[Deep]) swap the background to `label.disable` and keep the
- * `staticWhite` glyph; [Neutral]/[Plain] have no designed disable state yet and fall
- * back to muting only the glyph to `label.disable`. Design also colours Pressed
- * (`primary.strong`) — the atom intentionally keeps the press-shrink motion instead
- * (Untangle motion convention, #97 판단).
- *
- * Glow shadows are intentionally NOT part of this primitive — FAB-type usages add
- * one at the call site, e.g. the old FAB's periwinkle glow was
- * `Modifier.shadow(elevation = dimens.fabElevation, shape = CircleShape,
- * spotColor = colors.primary.normal, ambientColor = colors.primary.normal)` before `size`/`clip`.
- *
- * @param icon the glyph to centre inside the button.
- * @param onClick invoked on tap.
  * @param contentDescription a11y label for the glyph (null for decorative use).
- * @param style colour variant; also tints the glyph for [UntangleIconButtonShape.Box].
- * @param shape geometry; defaults to [UntangleIconButtonShape.Circle].
- * @param size circle diameter (Circle only); defaults to 40dp (= Btn/Send `112:716`) — pass
- * `dimens.sendButton` (48) for the send circle or `dimens.fabSize` (64) for the FAB usage.
- * Ignored when [shape] is [UntangleIconButtonShape.Box] (fixed 44×44).
- * @param enabled when false, blocks clicks and renders the disable colour spec above.
+ * @param size circle diameter (Circle only — Box is fixed 44×44); defaults to 40dp,
+ * pass `dimens.sendButton` (48) or `dimens.fabSize` (64) for those usages.
+ * @param enabled false renders the disable spec (see [spec]) and blocks clicks.
  */
 @Composable
 fun UntangleIconButton(
@@ -109,10 +90,6 @@ fun UntangleIconButton(
 /** Resolved geometry (clip shape + edge length) for one [UntangleIconButtonShape]. */
 private data class IconButtonGeometry(val clip: Shape, val size: Dp)
 
-/**
- * Circle keeps the requested [requestedSize] and a full [CircleShape]; Box is a fixed
- * 44×44 square with `shapes.sm` (r10) corners (Btn/Icon 정본, designer Q2 — user-confirmed).
- */
 private fun UntangleIconButtonShape.geometry(shapes: UntangleShapes, requestedSize: Dp): IconButtonGeometry =
     when (this) {
         UntangleIconButtonShape.Circle -> IconButtonGeometry(CircleShape, requestedSize)
@@ -120,10 +97,9 @@ private fun UntangleIconButtonShape.geometry(shapes: UntangleShapes, requestedSi
     }
 
 /**
- * Resolve (background, foreground) for an icon button style. Disabled specs (#97):
- * Btn/Send `112:716` State=Disable defines the coloured-solid treatment
- * (`label.disable` 배경 + `staticWhite` 글리프) — applied to [UntangleIconButtonStyle.Solid]
- * (send의 디자인 대응) and, 동일 유채색 solid이므로, [UntangleIconButtonStyle.Deep].
+ * Resolve (background, foreground) per style. Disabled: Btn/Send `112:716`
+ * State=Disable 스펙(`label.disable` 배경 + `staticWhite` 글리프)을 유채색 solid
+ * ([Solid]/[Deep])에 적용.
  */
 private fun UntangleIconButtonStyle.spec(c: UntangleColors, enabled: Boolean): Pair<Color, Color> = when (this) {
     UntangleIconButtonStyle.Solid ->
@@ -173,14 +149,12 @@ private fun UntangleIconButtonPreview() {
                 onClick = {},
                 style = UntangleIconButtonStyle.Plain,
             )
-            // Box shape (#99/#100 Btn/Icon) — 44×44 white rounded square, glyph tinted by style.
             UntangleIconButton(
                 icon = UntangleIcons.MeatballHorizontal,
                 onClick = {},
                 style = UntangleIconButtonStyle.Neutral,
                 shape = UntangleIconButtonShape.Box,
             )
-            // Disabled (#97 Btn/Send State=Disable) — label.disable 배경 + staticWhite 글리프.
             UntangleIconButton(
                 icon = UntangleIcons.Send,
                 onClick = {},

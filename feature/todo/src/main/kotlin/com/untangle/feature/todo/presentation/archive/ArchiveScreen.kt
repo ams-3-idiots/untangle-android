@@ -24,12 +24,7 @@ import com.untangle.core.ui.component.UntangleEmptyState
 import com.untangle.core.ui.component.UntangleLoadingState
 import com.untangle.feature.todo.presentation.component.TodoCard
 
-/**
- * Stateless 보관함 (archive) page (#99). Renders purely from [state] and hoists every input through
- * [onIntent]. A back-header ("보관함" + a back arrow), then a body that is one of loading / empty /
- * the archived list. Each archived card restores on tap (the shared [TodoCard] renders the archived
- * look — muted title + a ↻ restore hint). Offline-only (Room = SSOT). Stays `internal`.
- */
+/** Stateless 보관함 화면 — 본문은 로딩/빈/목록 3분기, 보관 카드는 탭으로 복원. */
 @Composable
 internal fun ArchiveScreen(
     state: ArchiveContract.State,
@@ -76,8 +71,6 @@ internal fun ArchiveScreen(
                     items(items = state.archived, key = { it.id }) { todo ->
                         TodoCard(
                             todo = todo,
-                            // Archived card: tapping restores it (TodoCard renders the archived
-                            // branch — muted title + ↻ restore hint).
                             onCardClick = { onIntent(ArchiveContract.Intent.Restore(todo)) },
                             modifier = Modifier.padding(bottom = dimens.space2),
                         )
@@ -88,7 +81,6 @@ internal fun ArchiveScreen(
     }
 }
 
-/** Archive page header: a back arrow + the "보관함" title. */
 @Composable
 private fun ArchiveHeader(onBack: () -> Unit) {
     val colors = UntangleTheme.colors

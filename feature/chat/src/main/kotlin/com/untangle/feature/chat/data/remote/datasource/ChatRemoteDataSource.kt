@@ -15,14 +15,8 @@ import com.untangle.feature.chat.data.remote.service.ChatSessionService
 import javax.inject.Inject
 
 /**
- * Thin remote seam for the AI co-planning endpoints [#120]: calls [ChatSessionService] and unwraps each
- * `Response<Dto>` through core:network's [checkResponse] (2xx+body → body, non-2xx →
- * [com.untangle.core.network.error.HttpResponseException]). It **does not** catch anything — exceptions
- * (`HttpResponseException` / `IOException` / other) propagate as-is; the single translation point is
- * [com.untangle.feature.chat.data.repository.ChatRepositoryImpl]'s `runCatching` (api-dto-code-gen
- * §4.5/§7). The per-request `Idempotency-Key` is passed through from the repository (which owns the
- * fresh-UUID-per-request / reuse-on-retry policy). `@Inject` constructor — no provider needed; only
- * the [ChatSessionService] is provided (ChatServiceModule). Feature-local, `internal`.
+ * Thin seam: service 호출 + [checkResponse] 언랩만, **아무것도 catch하지 않는다** — 단일 번역 지점·
+ * `Idempotency-Key` 정책은 `ChatRepositoryImpl` 소유(역할 정본: feature/chat/CLAUDE.md).
  */
 internal class ChatRemoteDataSource @Inject constructor(
     private val service: ChatSessionService,

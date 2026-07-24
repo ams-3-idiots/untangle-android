@@ -15,17 +15,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * The **prefs datasource** for the persisted auth session (Google login).
- *
- * Reads expose a reactive [Flow] (offline-first: this is the single source of
- * truth for session presence), writes are `suspend` + atomic via `edit {}`. The
- * three keys are written/cleared together so a read never observes a half-written
- * session.
- *
- * This is a thin persistence seam only — it does **not** interpret the session
- * (freshness, refresh scheduling, "logged in" domain state). That belongs to
- * feature:login's session manager, which consumes this datasource (contract §3-A:
- * only genuinely shared session/auth prefs live in core:datastore).
+ * The **prefs datasource** for the persisted auth session — the single source of truth for
+ * session presence. The three keys are written/cleared together so a read never observes a
+ * half-written session. A thin persistence seam only: interpreting the session (freshness,
+ * refresh scheduling, "logged in" state) belongs to feature:login's session manager.
  */
 @Singleton
 class SessionPreferencesDataSource @Inject constructor(
@@ -33,10 +26,9 @@ class SessionPreferencesDataSource @Inject constructor(
 ) {
 
     /**
-     * Emits the persisted [StoredSession], or `null` when no usable session is
-     * stored (either key absent/blank). A read [IOException] is swallowed to an
-     * empty preferences read → `null`, so consumers never crash on a corrupt/
-     * unreadable store — they simply observe "logged out".
+     * Emits the persisted [StoredSession], or `null` when no usable session is stored
+     * (either key absent/blank). A read [IOException] degrades to `null` — consumers never
+     * crash on a corrupt store, they simply observe "logged out".
      */
     val session: Flow<StoredSession?> = dataStore.data
         .catch { throwable ->

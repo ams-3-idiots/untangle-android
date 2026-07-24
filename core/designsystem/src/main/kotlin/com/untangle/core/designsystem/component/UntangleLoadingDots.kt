@@ -37,16 +37,10 @@ private val DotGap = 3.dp
 private val DotRise = 3.dp
 
 /**
- * Three-dot loading indicator (Figma [Component] Etc — Etc/Loading `112:963`, #97):
+ * Three-dot loading indicator (Figma [Component] Etc — Etc/Loading `112:963`):
  * 5dp `label.assistive` dots on an 8dp centre rhythm, hopping 3dp upward one after
  * another (the design's four frames = rest, dot1 up, dot2 up, dot3 up), looping forever.
- * The generic form of feature:chat's private `TypingIndicator` — swapping that consumer
- * is out of #97's scope (atom only).
- *
  * Stateless and box-sized to `dotSize + 3dp` tall so the hop stays inside the layout.
- *
- * @param color dot fill; defaults to the design's `label.assistive`.
- * @param dotSize diameter of one dot (design: 5dp).
  */
 @Composable
 fun UntangleLoadingDots(

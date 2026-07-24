@@ -35,22 +35,12 @@ import com.untangle.feature.chat.presentation.chipLabel
 import com.untangle.feature.chat.presentation.displayText
 
 /* --------------------------------------------------------------------------------------
- * Transcript dispatch — routes each [ChatMessage] to its matching composable (presentation/component,
- * TEA-296 · #75). The visible list is the append-only history + the live segment (#9); the greeting
- * turn is now just the leading history items ([ChatMessage.Ai] greeting + [ChatMessage.ModeChips]).
- * The rich result markers render their cards in ChatConfirmation.kt.
- *
- * Every AI turn is a [TangleAvatar] (마스코트, core:designsystem [TangleFace]) + a left bubble
- * ([AiRow], #100). Speech-bubble corners follow the Figma Chat/Basic (AI) / Chat/User components —
- * 10dp on all corners except the one nearest the sender (sharp tail).
+ * Transcript dispatch — routes each [ChatMessage] to its matching composable. Visible list =
+ * append-only history + live segment; rich result markers render in ChatConfirmation.kt.
  * ------------------------------------------------------------------------------------ */
 
-/**
- * Speech-bubble corner shapes (Figma Chat/Basic `112:993` & Chat/User `118:1544`): the corner
- * nearest the sender is sharp (the tail) and the other three are 10dp — the `shapes.sm` radius,
- * but asymmetric, for which the theme has no single token slot. The 10.dp literal here is that
- * `sm` value applied per-corner (a design-mandated asymmetric shape, not an ad-hoc radius).
- */
+// Figma Chat/Basic `112:993` · Chat/User `118:1544`. 10.dp = `shapes.sm`의 per-corner 적용 —
+// 테마에 비대칭 shape 토큰 슬롯이 없어서지, ad-hoc radius가 아니다.
 private val AiBubbleShape: Shape =
     RoundedCornerShape(topStart = 0.dp, topEnd = 10.dp, bottomEnd = 10.dp, bottomStart = 10.dp)
 private val UserBubbleShape: Shape =
@@ -66,9 +56,7 @@ internal fun ChatMessageItem(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     when (message) {
-        // 인사 버블(일반 GREETING_ID + 온보딩 ONB_GREETING_ID = GREETING_IDS)만 렌더 시점에 저장된
-        // 이름으로 카피를 치환한다 (#129 개인화 · #131 후속 온보딩 포함 — 히스토리 시드는 그대로,
-        // displayText()/greetingText() 참조).
+        // 인사 버블(GREETING_IDS)만 렌더 시점에 이름 치환 — 히스토리 시드는 그대로(displayText()).
         is ChatMessage.Ai -> AiMessage(message.displayText(state.userName))
         is ChatMessage.User -> UserMessage(message.text)
         ChatMessage.Typing -> TypingIndicator()
@@ -76,22 +64,15 @@ internal fun ChatMessageItem(
         ChatMessage.WhatNowPick -> WhatNowPickCard(state = state, onIntent = onIntent)
         is ChatMessage.ModeSwitch -> ModeSwitchRow(message.label)
         ChatMessage.ModeChips -> AiAttachmentRow { ModeChipsRow(onIntent) }
-        // #148 — 재방문 진입 2칩(4모드 picker 대체).
         is ChatMessage.EntryChips -> AiAttachmentRow { EntryChipsRow(message.canSplit, onIntent) }
         ChatMessage.SplitOptions -> SplitOptionsRow(state = state, onIntent = onIntent)
         is ChatMessage.Feedback -> FeedbackRow(id = message.id, state = state, onIntent = onIntent)
-        // #131 — BD 저장 후 쪼개기 선택 카드 / 온보딩 완주 [홈으로 가기] CTA (ChatConfirmation.kt).
         ChatMessage.SplitPick -> SplitPickCard(state = state, onIntent = onIntent)
         ChatMessage.HomeCta -> HomeCtaButton(onIntent = onIntent)
     }
 }
 
-/**
- * Split **question-turn** reply chips (#120, [ChatMessage.SplitOptions]) — the AI asked a clarifying
- * question, so its [ChatContract.State.splitOptions] render as an [AiAttachmentRow] of tappable
- * chips; picking one continues the decompose (sent as the chip's label). Free text via the input bar
- * is always available too.
- */
+/** Split question-turn reply chips — 탭하면 칩 라벨 그대로 전송해 decompose를 잇는다(자유 입력도 가능). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SplitOptionsRow(
@@ -115,10 +96,9 @@ private fun SplitOptionsRow(
 }
 
 /* --------------------------------------------------------------------------------------
- * AI avatar + row scaffold (Figma `118:1446` — 탱글 아바타 to the left of every AI bubble, #100)
+ * AI avatar + row scaffold (Figma `118:1446` — 탱글 아바타 to the left of every AI bubble)
  * ------------------------------------------------------------------------------------ */
 
-/** 탱글 mascot avatar rendered to the left of every AI turn (periwinkle circle with eyes). */
 @Composable
 private fun TangleAvatar() {
     TangleFace(
@@ -128,7 +108,6 @@ private fun TangleAvatar() {
     )
 }
 
-/** One AI turn: the avatar on the left, then the bubble (or attachment) content column. */
 @Composable
 internal fun AiRow(content: @Composable () -> Unit) {
     Row(
@@ -141,11 +120,7 @@ internal fun AiRow(content: @Composable () -> Unit) {
     }
 }
 
-/**
- * An AI **attachment** row (result cards, mode chips, feedback) — aligned under the AI bubble
- * (avatar-width start indent) without a duplicate avatar, so the preceding AI text bubble + this
- * attachment read as one AI turn.
- */
+/** AI attachment row — avatar-width indent·아바타 중복 없음: 직전 AI 버블과 한 턴으로 읽히게. */
 @Composable
 internal fun AiAttachmentRow(content: @Composable () -> Unit) {
     Row(
@@ -159,18 +134,11 @@ internal fun AiAttachmentRow(content: @Composable () -> Unit) {
 }
 
 /* --------------------------------------------------------------------------------------
- * Mode chips — the greeting picker and the post-save "더 필요한 일" re-picker (Figma `112:759`, #6/#9)
+ * Mode chips — the greeting picker and the post-save "더 필요한 일" re-picker (Figma `112:759`)
  * ------------------------------------------------------------------------------------ */
 
-/**
- * The four mode chips ([ChatMessage.ModeChips] renderer). All Neutral — the chips are a static picker
- * (no active highlight) whether at the greeting or frozen into history after a save. Tapping one
- * selects that mode (§0.2), which freezes the current segment and starts the mode below it (#9).
- *
- * **진입점 은퇴 (#148)** — 새 대화에 이 마커는 더 이상 시드되지 않는다(재방문은
- * [ChatMessage.EntryChips] 2칩). 도달 불가가 된 QuickAdd/WhatNow 저장 후 분기와 옛 히스토리 복원을
- * 위해 렌더러는 남겨 둔다.
- */
+// 4모드 칩 렌더러 — 새 대화에 시드되지 않지만 렌더러는 남는다: QuickAdd/WhatNow 저장 후 분기가
+// 참조하고, 프로세스 데스로 복원되는 옛 히스토리 JSON에 마커가 들어 있을 수 있다.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ModeChipsRow(onIntent: (ChatContract.Intent) -> Unit) {
@@ -185,11 +153,7 @@ internal fun ModeChipsRow(onIntent: (ChatContract.Intent) -> Unit) {
     }
 }
 
-/**
- * 재방문 진입 칩 ([ChatMessage.EntryChips] renderer, #148) — 오늘 할 일이 1~2개 남았을 때 안내 버블
- * 아래에 붙는 **2개짜리** 선택지. 4모드 picker와 달리 지금 상황에서 말이 되는 것만 남긴다:
- * [쏟아내기]는 항상, [쪼개기]는 쪼갤 대상(미완료 할 일)이 있을 때만([canSplit]).
- */
+/** 재방문 진입 2칩 — [쏟아내기]는 항상, [쪼개기]는 쪼갤 미완료 할 일이 있을 때만([canSplit]). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EntryChipsRow(
@@ -223,7 +187,6 @@ private fun ModeChip(
  * Bubbles (Figma Chat/Basic `112:993` — white speech bubble · Chat/User `118:1544` — violet)
  * ------------------------------------------------------------------------------------ */
 
-/** The shared AI speech bubble surface (white, sharp top-start, body4 neutral text). */
 @Composable
 private fun AiBubble(text: String) {
     val colors = UntangleTheme.colors
@@ -238,23 +201,13 @@ private fun AiBubble(text: String) {
     }
 }
 
-/** AI co-planner turn: the 탱글 avatar + a left white speech bubble (Figma `112:993`, #100). */
 @Composable
 internal fun AiMessage(text: String) {
     AiRow { AiBubble(text) }
 }
 
-/**
- * 👍/👎 feedback row (#4) — an [AiAttachmentRow] under the result AI bubble with the designer thumbs
- * glyphs (16dp). Both thumbs share one state language (#134): **inactive** = the regular outline
- * glyph tinted `label.assistive`; **active/완료** = the bold weight variant
- * (`UntangleIcons.ThumbsUpBold`/`ThumbsDownBold`, strokeWidth 2.6) tinted `label.strong` (검정 bold).
- *
- * 👍 toggles [ChatContract.State.thumbsUpIds]; 👎 opens the report modal and, once a report has been
- * **accepted by the server**, its id sits in [ChatContract.State.reportedIds] so the row reads as
- * 신고 접수됨. Reporting again stays allowed (the tap still opens the modal) — the bold glyph is a
- * completion marker, not a disabled state — so the a11y label switches with it.
- */
+// 👍/👎 feedback row. 👎의 완료 표시(reportedIds)는 **서버가 접수한 신고**만 — bold는 완료 마커지
+// disabled가 아니라 재신고 탭은 계속 모달을 열고, a11y 라벨만 함께 바뀐다.
 @Composable
 private fun FeedbackRow(
     id: String,
@@ -286,7 +239,6 @@ private fun FeedbackRow(
     }
 }
 
-/** User bubble: right-aligned violet (`primary.normal`) bubble with white text (Figma `118:1544`). */
 @Composable
 internal fun UserMessage(text: String) {
     val colors = UntangleTheme.colors

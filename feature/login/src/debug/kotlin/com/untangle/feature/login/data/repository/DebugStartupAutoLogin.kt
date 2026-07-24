@@ -8,20 +8,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Debug [StartupAutoLogin]: trades `BuildConfig.TEST_KEY` for a real session via
- * `POST auth/test-login`, so a debug build opens straight into the app.
- *
- * Because the session is **real** (server-issued access/refresh tokens), authenticated features
- * keep working — chat AI, report, and the 401 → refresh rotation path all behave as in production.
- * That is the reason for using test-login rather than faking an authenticated gate state.
- *
- * Gated by `BuildConfig.AUTH_BYPASS` (`AUTH_BYPASS=true` in the gitignored root local.properties);
- * with the flag off this returns `null` immediately and debug behaves exactly like release, so the
- * real Google sign-in flow stays testable without touching code.
- *
- * Never throws: any failure (offline, server down, bad/missing key) degrades to `null` → the normal
- * login screen. Failures are logged, not silently swallowed. The request itself lives in the shared
- * [acquireTestSession] helper, which the manual [DebugDevLogin] entry point reuses.
+ * Debug [StartupAutoLogin]: trades `TEST_KEY` for a **real** server-issued session — the reason
+ * for test-login over faking a gate state: chat AI·report·401 rotation all behave as in
+ * production. Gated by `BuildConfig.AUTH_BYPASS`(gitignored local.properties); flag off = `null`
+ * 즉시 반환이라 실 Google 플로우가 코드 수정 없이 테스트된다. Never throws — degrades to `null`.
  */
 @Singleton
 internal class DebugStartupAutoLogin @Inject constructor(

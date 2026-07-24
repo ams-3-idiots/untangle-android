@@ -6,14 +6,12 @@ import retrofit2.http.Body
 import retrofit2.http.POST
 
 /**
- * This feature's own Retrofit service, created from the shared [retrofit2.Retrofit] that
- * core:network configures (see [com.untangle.feature.settings.data.di.ReportServiceModule]).
- * Returns the raw [Response] (no CallAdapter, TEA-250) — the RemoteDataSource unwraps it via
- * `checkResponse`. No `@Headers`: Accept / Authorization are core:network interceptor concerns.
+ * Feature-owned Retrofit service. No `@Headers`: Accept/Authorization are core:network
+ * interceptor concerns. 경로는 앞슬래시 없는 상대 경로(baseUrl이 `/api/v1/`로 끝남).
  */
 internal interface ReportService {
 
-    /** Submit a report/feedback. Success = 204 No Content (body is irrelevant → [Unit]). */
+    /** Success = 204 No Content → [Unit]. */
     @POST("report")
     suspend fun postReport(@Body body: ReportRequest): Response<Unit>
 }

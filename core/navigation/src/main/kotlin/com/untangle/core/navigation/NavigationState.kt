@@ -14,25 +14,11 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
- * Observable holder for the app's navigation state.
- *
- * Untangle is a **one-tab** app. Unlike Now in Android — which models several
- * independent top-level stacks plus a per-tab sub-stack (and thus tracks a start
- * key / current top-level key) — we keep a **single** [backStack] rooted at
- * [TodoRoute] (home). There is no "current top-level destination" concept here;
- * every push simply grows that one stack.
- *
- * On top of that single stack sits exactly one **overlay**: Chat. It is
- * deliberately *not* a back-stack destination — the app renders it as a
- * ModalBottomSheet — so it lives here as a single [chatOverlay] snapshot
- * ([ChatRoute]?) rather than as a [NavKey] pushed onto [backStack]. Folding
- * visibility and argument into one nullable field makes a "closed yet an item id
- * lingers" state **unrepresentable**: `null` is the only closed state, and
- * visibility ([isChatVisible]) is *derived* from it.
- *
- * State is mutated only through [Navigator]; the setter is `internal`, so the
- * app may *read* this state but must go through the navigator to change it.
- * Construct via [rememberNavigationState] rather than directly.
+ * Observable holder for the app's navigation state — a **single** [backStack] rooted at
+ * [TodoRoute] (one-tab) plus exactly one overlay, [chatOverlay]. Folding overlay visibility
+ * and argument into one nullable field makes a "closed yet an item id lingers" state
+ * **unrepresentable**. Mutated only through [Navigator] (setter `internal`); construct via
+ * [rememberNavigationState]. 불변식 정본: navigation-conventions 스킬 · core/navigation/CLAUDE.md.
  */
 class NavigationState internal constructor(
     /** The single, home-rooted back stack. Owns the Nav3 destinations. */
@@ -40,15 +26,9 @@ class NavigationState internal constructor(
     private val chatOverlayState: MutableState<ChatRoute?>,
 ) {
     /**
-     * The Chat overlay's route, or `null` when the overlay is **closed**.
-     *
-     * A single field folds together "is the sheet shown" and "with what
-     * argument". Note the two *distinct layers* of `null` at play:
-     *  - **outer** (`chatOverlay == null`) → the overlay is **closed**;
-     *  - **inner** (`chatOverlay.itemId == null`) → the overlay is **open** on a
-     *    blank chat (FAB entry, no item attached).
-     *
-     * Read freely; mutate only through [Navigator] (the setter is `internal`).
+     * The Chat overlay's route, or `null` when the overlay is **closed**. Two distinct layers
+     * of `null`: **outer** (`chatOverlay == null`) → closed; **inner** (`chatOverlay.itemId
+     * == null`) → **open** on a blank chat (FAB entry). Read freely; mutate only through [Navigator].
      */
     var chatOverlay: ChatRoute?
         get() = chatOverlayState.value
@@ -67,14 +47,10 @@ class NavigationState internal constructor(
 }
 
 /**
- * Remembers a [NavigationState] across recompositions and configuration changes.
- *
- * - The back stack comes from [rememberNavBackStack], which is already saveable.
- * - The single overlay value is held in [rememberSaveable] snapshot state (via
- *   [ChatOverlaySaver]) so the Chat sheet **and its item id** survive rotation /
- *   process death, exactly as the previous two-field version did.
- * - [remember] keyed on the stable back-stack instance keeps the wrapper object
- *   identity stable across recompositions.
+ * Remembers a [NavigationState] across recompositions/config changes: the back stack via
+ * [rememberNavBackStack] (already saveable), the overlay via [rememberSaveable] +
+ * [ChatOverlaySaver] so the Chat sheet **and its item id** survive rotation / process death;
+ * [remember] keyed on the back-stack instance keeps the wrapper identity stable.
  */
 @Composable
 fun rememberNavigationState(): NavigationState {
@@ -89,12 +65,9 @@ fun rememberNavigationState(): NavigationState {
 }
 
 /**
- * Persists the Chat overlay [MutableState] for [rememberSaveable].
- *
- * [ChatRoute] is a kotlinx `@Serializable` data class — which is **not**
- * `java.io.Serializable`/`Parcelable`, so the default autoSaver cannot Bundle it.
- * We therefore serialize the open route to a JSON string (and restore it back);
- * a closed overlay (`null`) saves as nothing and restores to `null`.
+ * Persists the Chat overlay [MutableState] for [rememberSaveable]. [ChatRoute] is kotlinx
+ * `@Serializable` — **not** `Parcelable`/`java.io.Serializable` — so the default autoSaver
+ * cannot Bundle it; the open route is saved as a JSON string instead (`null` = 저장 안 함).
  */
 private val ChatOverlaySaver: Saver<MutableState<ChatRoute?>, String> = Saver(
     save = { state -> state.value?.let { Json.encodeToString(it) } },

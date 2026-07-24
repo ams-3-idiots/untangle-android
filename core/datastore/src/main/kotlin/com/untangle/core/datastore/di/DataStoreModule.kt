@@ -18,20 +18,16 @@ import javax.inject.Singleton
 @Retention(AnnotationRetention.BINARY)
 internal annotation class SessionDataStore
 
-/** Qualifies the [DataStore] backed by the `untangle_user` file (user name/AI consent, #129). */
+/** Qualifies the [DataStore] backed by the `untangle_user` file (user profile prefs). */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class UserDataStore
 
 /**
- * Provides the Preference [DataStore] instances backing the shared prefs.
- *
- * The datasources ([com.untangle.core.datastore.session.SessionPreferencesDataSource],
- * [com.untangle.core.datastore.user.UserPreferencesDataSource]) are the public
- * surface; this module, the qualifiers and the underlying [DataStore] instances
- * stay internal. Each concern gets a dedicated file — `untangle_session` for
- * session material, `untangle_user` for user profile/consent prefs — so a later
- * logout `clear-all` seam can wipe them wholesale (contract §3-A).
+ * Provides the Preference [DataStore] instances backing the shared prefs. The datasources are
+ * the public surface; this module, the qualifiers and the [DataStore] instances stay internal.
+ * Each concern gets a dedicated file (`untangle_session` / `untangle_user`) so logout can wipe
+ * a whole concern at once.
  */
 @Module
 @InstallIn(SingletonComponent::class)

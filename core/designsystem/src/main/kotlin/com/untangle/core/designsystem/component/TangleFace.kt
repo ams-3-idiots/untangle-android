@@ -24,24 +24,18 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 private const val TANGLE_BASE = 68f
 
 /**
- * 탱글 — Untangle's mascot face (Figma "[Design] UX-UI" **Etc/Tangle** component set
- * `112:572`: Eye=Up `112:571` / Eye=Down `112:573`). A soft radial violet glow with two
- * rounded-rectangle eyes, drawn **programmatically** (the source is plain
- * gradient + simple geometry — no asset needed, so it stays crisp at any size and
- * recolours with the theme). Intended for the FAB face and empty states; actual
- * wiring is #99's concern.
+ * 탱글 — Untangle's mascot face (Figma **Etc/Tangle** component set `112:572`:
+ * Eye=Up `112:571` / Eye=Down `112:573`), drawn **programmatically** — no asset, so it
+ * stays crisp at any size and recolours with the theme.
  *
- * The face fills a square; clip at the call site when a circle is needed (see the
- * FAB preview below). Gradient stops resolve to `primary` ramp tokens — no raw hex:
- * stop0 `#B9A6FE`=Violet300=`primary.light`, stop0.375/1.0 `#D5C9FF`=Violet200 has no
- * ramp slot so the **nearest** slot `primary.lighter`(Violet100, ΔRGB(21,27,0) vs
- * Violet300 ΔRGB(28,35,1)) is used, stop0.84 `#F4F2FF`=Violet50=`background.lightViolet`,
- * eyes `#6A45E7`=Violet600=`primary.dark` (all exact except the Violet200 stops).
+ * The face fills a square; **clip at the call site when a circle is needed** (see the
+ * FAB preview below). Gradient stops resolve to `primary` ramp tokens — no raw hex;
+ * the design's Violet200 stops have no ramp slot, so the nearest `primary.lighter`
+ * (Violet100) is used.
  *
- * @param eyesUp eye variant — `true` = Eye=Up (eyes upper-left, the default resting
- *   look), `false` = Eye=Down (eyes lower-right, e.g. "looking at your list").
- * @param size square edge; defaults to the authored 68dp (FAB-friendly — `dimens.fabSize`
- *   is 64dp, pass it explicitly for that case).
+ * @param eyesUp `true` = Eye=Up (resting), `false` = Eye=Down ("looking at your list").
+ * @param size square edge; defaults to the authored 68dp (`dimens.fabSize` is 64dp —
+ *   pass it explicitly for the FAB).
  */
 @Composable
 fun TangleFace(
@@ -101,7 +95,7 @@ private fun TangleFacePreview() {
     }
 }
 
-/** FAB 조합 예시 (#99 배선 참고): 원형 클립 + fabSize + press-shrink — 마스코트가 곧 버튼 면. */
+/** FAB 조합 예시: 원형 클립 + fabSize + press-shrink — 마스코트가 곧 버튼 면. */
 @Preview(showBackground = true)
 @Composable
 private fun TangleFaceFabPreview() {
