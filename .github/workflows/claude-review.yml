@@ -1,0 +1,60 @@
+name: Claude PR Review
+
+# 트리거는 opened+ready_for_review만 — synchronize(푸시마다 재리뷰)는 구독 한도 관리상 제외 (#177)
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+    paths:
+      - "**.kt"
+      - "**.kts"
+      - ".github/workflows/**"
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # 리뷰 전용 — 코드 수정 차단
+      pull-requests: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Claude review
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          track_progress: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            이 PR을 리뷰하라. 코멘트는 전부 한국어로 작성한다.
+            루트 CLAUDE.md와 .claude/skills/module-dependency-contract가 아키텍처 정본이다.
+            포맷·네이밍·스타일은 보고하지 마라.
+
+            우선순위 체크(지적에는 반드시 file:line 근거를 붙인다):
+            1. 모듈 경계 — feature↛feature, core↛feature/app 위반, Route 외 public 심볼 신설
+            2. MVI — reduce 밖 상태 변이(updateState 금지), Contract 밖 상태, SideEffect 남용
+            3. 코루틴/Flow — 스코프 수명, runCatching의 CancellationException 삼킴, Flow 수집 위치
+            4. Compose — 불안정 파라미터 recomposition, remember/LaunchedEffect 키 오류,
+               토큰 대신 raw Color/Dp 리터럴(문서화된 예외 제외)
+            5. 데이터 계약 — soft delete 위반(하드 삭제는 deleteAll만 문서화된 예외),
+               Entity/DTO의 presentation 누설, 에러 번역이 Repository 밖으로 흩어짐
+            6. R8 — 새 reflection/@Serializable 경로의 keep 누락, 포괄 keep 추가
+            7. testTag 변경(baselineprofile 계측이 문자열 복제로 참조 — 동기화 필요)
+
+            보고 형식: 심각도 3단(Critical/Warning/Suggestion), 인라인 코멘트 우선,
+            Suggestion은 최대 5개. 확신 없는 지적은 "검증 필요"로 표시한다.
+            의도된 패턴(DIVERGENCE 주석·KDoc에 문서화된 예외·디자인 편차 기록)은 위반으로 보고하지 마라.
+          claude_args: |
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)"
+            --max-turns 15
