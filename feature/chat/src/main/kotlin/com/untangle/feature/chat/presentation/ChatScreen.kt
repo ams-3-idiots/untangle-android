@@ -33,6 +33,7 @@ import com.untangle.feature.chat.presentation.component.ChatCardDetailSheet
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChatStepEditSheet
+import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
 
 /**
  * Stateless AI-conversation screen — 대화 위에 크롬이 없다(닫기는 app 시트의 스와이프/스크림, Split
@@ -104,6 +105,15 @@ internal fun ChatScreen(
                 items(count = messages.size) { index ->
                     ChatMessageItem(message = messages[index], state = state, onIntent = onIntent)
                 }
+            }
+
+            // Split 질문 턴의 응답 선택지 — 액션 표면이라 AI 고지와 달리 키보드가 올라와도 숨기지
+            // 않는다(자유 입력과 병행하는 답변 수단).
+            if (state.splitOptions.isNotEmpty()) {
+                SplitOptionsPanel(
+                    options = state.splitOptions,
+                    onSelect = { onIntent(ChatContract.Intent.Send(it)) },
+                )
             }
 
             // AI 고지 캡션(Play·App Store 생성형 AI 정책 C3). 상시 노출이 원칙이나 예외로 **입력 중

@@ -420,7 +420,9 @@ class ChatMessageTest {
     }
 
     @Test
-    fun `activeSegment Split question turn shows the AI turn plus the reply-chip marker (context entry skips echo)`() {
+    fun `activeSegment Split question turn shows only the AI turn (context entry skips echo)`() {
+        // 응답 선택지(splitOptions)는 transcript 마커가 아니라 입력 스트립 위 고정 패널이 State를
+        // 직접 읽어 그린다 — 세그먼트에는 질문 버블만 남는다.
         val segment = activeSegment(
             ChatContract.State(
                 mode = ChatMode.Split,
@@ -435,8 +437,7 @@ class ChatMessageTest {
         )
         assertThat(segment).containsExactly(
             ChatMessage.Ai(resultId(SP_TURN_BASE, 0), "언제까지 끝내야 하나요?"),
-            ChatMessage.SplitOptions,
-        ).inOrder()
+        )
     }
 
     @Test
@@ -614,7 +615,6 @@ class ChatMessageTest {
             ChatMessage.Confirmation,
             ChatMessage.Feedback("b"),
             ChatMessage.ModeChips,
-            ChatMessage.SplitOptions,
             // #131 markers are non-text — ignored like the other markers.
             ChatMessage.SplitPick,
             ChatMessage.HomeCta,

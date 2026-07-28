@@ -49,10 +49,6 @@ internal sealed interface ChatMessage {
     @Serializable
     data class EntryChips(val canSplit: Boolean) : ChatMessage
 
-    /** Split 질문 턴의 응답 칩 — [ChatContract.State.splitOptions]를 렌더(질문 턴에만). */
-    @Serializable
-    data object SplitOptions : ChatMessage
-
     /**
      * 👍/👎 marker — 모드의 결과 카드 바로 아래에만(인트로·프롬프트·저장 확인 턴엔 없음 — 고정
      * 카피는 AI 답변이 아니다). [id] = 결과 버블의 턴 스코프 id.
@@ -347,7 +343,6 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                 } else {
                     val spTurnId = resultId(SP_TURN_BASE, state.turnSeq)
                     state.assistantText?.let { add(ChatMessage.Ai(spTurnId, it)) }
-                    if (state.splitOptions.isNotEmpty()) add(ChatMessage.SplitOptions)
                     if (state.resultVisible && state.resultCards.isNotEmpty()) {
                         add(ChatMessage.Confirmation)
                         add(ChatMessage.Feedback(spTurnId))
@@ -399,7 +394,6 @@ internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?)
             ChatMessage.Confirmation,
             ChatMessage.WhatNowPick,
             ChatMessage.ModeChips,
-            ChatMessage.SplitOptions,
             ChatMessage.SplitPick,
             ChatMessage.HomeCta,
             -> null
