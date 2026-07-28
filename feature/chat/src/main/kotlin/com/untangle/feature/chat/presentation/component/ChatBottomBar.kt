@@ -115,7 +115,7 @@ private fun SplitOptionButton(
         Text(
             text = label,
             style = UntangleTheme.typography.label1,
-            color = colors.primary.normal,
+            color = colors.label.strong,
         )
     }
 }
