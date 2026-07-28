@@ -65,33 +65,9 @@ internal fun ChatMessageItem(
         is ChatMessage.ModeSwitch -> ModeSwitchRow(message.label)
         ChatMessage.ModeChips -> AiAttachmentRow { ModeChipsRow(onIntent) }
         is ChatMessage.EntryChips -> AiAttachmentRow { EntryChipsRow(message.canSplit, onIntent) }
-        ChatMessage.SplitOptions -> SplitOptionsRow(state = state, onIntent = onIntent)
         is ChatMessage.Feedback -> FeedbackRow(id = message.id, state = state, onIntent = onIntent)
         ChatMessage.SplitPick -> SplitPickCard(state = state, onIntent = onIntent)
         ChatMessage.HomeCta -> HomeCtaButton(onIntent = onIntent)
-    }
-}
-
-/** Split question-turn reply chips — 탭하면 칩 라벨 그대로 전송해 decompose를 잇는다(자유 입력도 가능). */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SplitOptionsRow(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    AiAttachmentRow {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            state.splitOptions.forEach { option ->
-                UntangleChip(
-                    text = option,
-                    onClick = { onIntent(ChatContract.Intent.Send(option)) },
-                    style = UntangleChipStyle.Neutral,
-                )
-            }
-        }
     }
 }
 

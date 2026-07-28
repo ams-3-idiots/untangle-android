@@ -33,6 +33,7 @@ import com.untangle.feature.chat.presentation.component.ChatCardDetailSheet
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChatStepEditSheet
+import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
 
 /**
  * Stateless AI-conversation screen — 대화 위에 크롬이 없다(닫기는 app 시트의 스와이프/스크림, Split
@@ -61,8 +62,11 @@ internal fun ChatScreen(
     val imeVisible = WindowInsets.isImeVisible
 
     // 최신 대화 유지 — 자동 스크롤 트리거는 정확히 둘이다.
-    //  (a) 새 턴(타이핑/결과)이 붙을 때.
-    LaunchedEffect(messages.size) {
+    //  (a) 마지막 턴이 바뀔 때 — 개수만 보면 타이핑→결과처럼 **개수가 같은 교체**를 놓친다. 질문
+    //      턴은 선택지 패널이 함께 나타나 리스트 영역이 줄어들므로, 놓치면 방금 온 응답이 패널
+    //      아래 잘린 채 남는다.
+    val lastMessage = messages.lastOrNull()
+    LaunchedEffect(messages.size, lastMessage) {
         listState.animateScrollToEnd(messages.size)
     }
     //  (b) 키보드가 **올라올** 때 — 보이는 영역이 줄어 마지막 턴이 가려진다. 내려갈 때는 스크롤하지
@@ -106,10 +110,20 @@ internal fun ChatScreen(
                 }
             }
 
-            // AI 고지 캡션(Play·App Store 생성형 AI 정책 C3). 상시 노출이 원칙이나 예외로 **입력 중
-            // (키보드 노출)에만 숨긴다**: 키보드가 올라오면 대화가 보일 공간이 크게 주는데 고지가 그
-            // 자리를 차지한다 — 키보드를 내리면 즉시 복귀하므로 대화를 읽는 모든 순간에는 함께 보인다.
-            if (!imeVisible) {
+            // Split 질문 턴의 응답 선택지 — 액션 표면이라 AI 고지와 달리 키보드가 올라와도 숨기지
+            // 않는다(자유 입력과 병행하는 답변 수단).
+            if (state.splitOptions.isNotEmpty()) {
+                SplitOptionsPanel(
+                    options = state.splitOptions,
+                    onSelect = { onIntent(ChatContract.Intent.Send(it)) },
+                )
+            }
+
+            // AI 고지 캡션(Play·App Store 생성형 AI 정책 C3). 상시 노출이 원칙이나 예외 둘 — **입력 중
+            // (키보드 노출)**과 **선택지 패널이 떠 있는 동안**은 숨긴다: 둘 다 하단이 응답 수단으로
+            // 붐비는 순간이라 고지까지 쌓이면 대화가 보일 공간이 밀려난다. 그 순간이 지나면 즉시
+            // 복귀하므로 대화를 읽는 모든 순간에는 고지가 함께 보인다.
+            if (!imeVisible && state.splitOptions.isEmpty()) {
                 Text(
                     text = "Untangle은 AI이며 실수할 수 있습니다",
                     style = UntangleTheme.typography.caption2,
