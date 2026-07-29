@@ -1,6 +1,7 @@
 package com.untangle.feature.onboarding.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.feature.onboarding.domain.usecase.SetUserNameUseCase
 import com.untangle.feature.onboarding.domain.usecase.SignOutUseCase
@@ -16,6 +17,7 @@ import javax.inject.Inject
 internal class OnboardingViewModel @Inject constructor(
     private val setUserName: SetUserNameUseCase,
     private val signOut: SignOutUseCase,
+    private val analytics: AnalyticsHelper,
 ) : BaseViewModel<OnboardingContract.State, OnboardingContract.Intent, OnboardingContract.Event, OnboardingContract.SideEffect>(
     OnboardingContract.State(),
 ) {
@@ -32,7 +34,11 @@ internal class OnboardingViewModel @Inject constructor(
                     // 성공 시 클리어 — 빈 이름이라 canConfirm=false가 재탭을 막고, 재온보딩 때
                     // stale 상태가 노출되지 않는다.
                     runCatching { setUserName(currentState.name) }
-                        .onSuccess { dispatch(OnboardingContract.Event.Cleared) }
+                        .onSuccess {
+                            // 저장이 곧 온보딩 이름 스텝 통과 — 실패 후 재시도는 성공한 번만 센다.
+                            analytics.logEvent(EVENT_ONBOARDING_NAME_SAVED)
+                            dispatch(OnboardingContract.Event.Cleared)
+                        }
                         .onFailure {
                             dispatch(OnboardingContract.Event.SaveFailed)
                             setSideEffect(
@@ -60,3 +66,5 @@ internal class OnboardingViewModel @Inject constructor(
         OnboardingContract.Event.Cleared -> OnboardingContract.State()
     }
 }
+
+private const val EVENT_ONBOARDING_NAME_SAVED = "onboarding_name_saved"

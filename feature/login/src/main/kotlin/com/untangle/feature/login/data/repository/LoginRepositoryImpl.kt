@@ -5,6 +5,8 @@ import com.untangle.core.network.error.isCommonErrorHandling
 import com.untangle.core.network.error.matchErrorTypeOrNull
 import com.untangle.feature.login.data.remote.dto.ProblemDto
 import com.untangle.feature.login.domain.model.LoginErrorType
+import com.untangle.feature.login.domain.model.LoginFailure
+import com.untangle.feature.login.domain.model.LoginFailureReason
 import com.untangle.feature.login.domain.model.LoginState
 import com.untangle.feature.login.domain.repository.LoginRepository
 import kotlinx.coroutines.flow.Flow
@@ -14,8 +16,9 @@ import java.io.IOException
 import javax.inject.Inject
 
 /**
- * The slice's **single error-translation point**: every failure becomes a user-facing Korean
- * message before it leaves the data layer — transport DTOs/exceptions never leak past here.
+ * The slice's **single error-translation point**: every failure becomes a [LoginFailure] carrying
+ * both the user-facing Korean message and the analytics `reason` before it leaves the data layer —
+ * transport DTOs/exceptions never leak past here.
  */
 internal class LoginRepositoryImpl @Inject constructor(
     private val sessionManager: SessionManager,
@@ -24,46 +27,64 @@ internal class LoginRepositoryImpl @Inject constructor(
     override val loginState: Flow<LoginState> get() = sessionManager.loginState
 
     override suspend fun loginWithGoogle(idToken: String): Result<Unit> =
-        runCatching { sessionManager.login(idToken) }.mapErrorToUserMessage()
+        runCatching { sessionManager.login(idToken) }.mapErrorToFailure()
 
     override val isDevLoginAvailable: Boolean get() = sessionManager.isDevLoginAvailable
 
     /**
      * The dev seam degrades to `false` instead of throwing → dev-facing message; anything that
-     * *does* throw (e.g. an empty token response) goes through the same [toUserMessage] as login.
+     * *does* throw (e.g. an empty token response) goes through the same [toFailure] as login.
      */
     override suspend fun devLogin(): Result<Unit> =
         runCatching { sessionManager.devLogin() }.fold(
             onSuccess = { acquired ->
-                if (acquired) Result.success(Unit) else Result.failure(Throwable(DEV_LOGIN_MESSAGE))
+                if (acquired) {
+                    Result.success(Unit)
+                } else {
+                    Result.failure(
+                        LoginFailure(LoginFailureReason.DEV_UNAVAILABLE, DEV_LOGIN_MESSAGE),
+                    )
+                }
             },
-            onFailure = { Result.failure(Throwable(it.toUserMessage())) },
+            onFailure = { Result.failure(it.toFailure()) },
         )
 
     override suspend fun logout() = sessionManager.logout()
 
-    private fun Result<Unit>.mapErrorToUserMessage(): Result<Unit> = fold(
+    private fun Result<Unit>.mapErrorToFailure(): Result<Unit> = fold(
         onSuccess = { Result.success(Unit) },
-        onFailure = { Result.failure(Throwable(it.toUserMessage())) },
+        onFailure = { Result.failure(it.toFailure()) },
     )
 
     // 3분기: HTTP/오프라인/기타. RFC7807 detail은 최후 폴백(영문일 수 있음) — 매핑된 한국어 카피 우선.
-    private fun Throwable.toUserMessage(): String = when (this) {
+    private fun Throwable.toFailure(): LoginFailure = when (this) {
         is HttpResponseException -> when {
             matchErrorTypeOrNull<LoginErrorType>() == LoginErrorType.INVALID_ID_TOKEN ||
-                rawCode == 401 -> "구글 계정 확인에 실패했어요. 다시 시도해주세요."
+                rawCode == 401 -> LoginFailure(
+                LoginFailureReason.INVALID_TOKEN,
+                "구글 계정 확인에 실패했어요. 다시 시도해주세요.",
+            )
 
             matchErrorTypeOrNull<LoginErrorType>() == LoginErrorType.VALIDATION ||
-                rawCode == 422 -> "로그인 요청이 올바르지 않아요. 다시 시도해주세요."
+                rawCode == 422 -> LoginFailure(
+                LoginFailureReason.VALIDATION,
+                "로그인 요청이 올바르지 않아요. 다시 시도해주세요.",
+            )
 
-            isCommonErrorHandling() -> "일시적인 서버 문제로 로그인하지 못했어요. 잠시 후 다시 시도해주세요."
+            isCommonErrorHandling() -> LoginFailure(
+                LoginFailureReason.SERVER,
+                "일시적인 서버 문제로 로그인하지 못했어요. 잠시 후 다시 시도해주세요.",
+            )
 
-            else -> problemDetailOrNull() ?: GENERIC_MESSAGE
+            else -> LoginFailure(
+                LoginFailureReason.UNKNOWN,
+                problemDetailOrNull() ?: GENERIC_MESSAGE,
+            )
         }
 
-        is IOException -> "네트워크 연결을 확인해주세요."
+        is IOException -> LoginFailure(LoginFailureReason.OFFLINE, "네트워크 연결을 확인해주세요.")
 
-        else -> GENERIC_MESSAGE
+        else -> LoginFailure(LoginFailureReason.UNKNOWN, GENERIC_MESSAGE)
     }
 
     /** Best-effort parse of the RFC7807 `detail` from the raw error body (`cause?.message`). */

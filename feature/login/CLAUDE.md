@@ -53,8 +53,13 @@
 - **user prefs 동반 초기화(#129/#131)**: 세션을 비우는 모든 경로(설정 수동 로그아웃·`SessionManager.logout()`·강제 로그아웃)가 `UserPreferencesDataSource.clear()`(온보딩 이름 + 온보딩 챗 진입 플래그 + Revisit 마커)를 함께 호출한다 — 다른 계정 재로그인 시 재온보딩(이름 스텝부터 온보딩 챗까지). (예외: 온보딩 뒤로가기는 이름이 아직 미저장인 화면이라 세션 clear만으로 충분.)
 - 이 피처의 로그아웃 **역량**(`LogoutUseCase`/`repository.logout`/`SessionManager.logout`)은 원격 revoke가 필요한 경우를 위해 유지된다 — 현재 설정 화면의 로그아웃은 스토어 clear만으로 게이트를 뒤집는 최소 경로를 쓴다.
 
+## 계측 (`login_completed` · `login_failed`)
+- **`login_completed`는 `SessionManager.persist()`에서만 발화**한다 — 두 사본(메모리+prefs)이 모두 커밋된 뒤이자, 세션이 생기는 유일한 지점. `persist(dto, method)`의 `method`가 **null이면 로그인이 아니다**: 401 rotation도 같은 함수를 지나므로 무조건 찍으면 로그인 수가 부풀려진다. **새 호출부는 기본값 없이 둘 중 하나를 골라야 한다.** wire 값 `google`(실 로그인) / `dev`(로그인 화면 dev 버튼) / `auto`(콜드스타트 자동 우회) — 뒤 둘은 debug seam이라 release에선 나올 수 없다.
+- **`login_failed`의 `reason`은 `LoginFailureReason`의 `wire` 값이 전부**(고정 집합 — 서버 메시지를 그대로 싣지 않는다: 응답이 바뀌면 카디널리티가 늘고 택소노미가 흔들린다). 분류는 두 곳에서만 붙는다: 서버 경로는 `LoginRepositoryImpl`의 단일 번역 지점이 `LoginFailure(reason, message)`로, Credential Manager 경로는 서버에 닿기 전이라 `toGoogleSignInReason()`이. `cancelled`(계정 선택 창 닫음)는 실패가 아니라 **시도 후 이탈**이라 별도 값으로 남긴다 — 실패율에 섞으면 백엔드가 고장난 것처럼 읽힌다.
+- 발화는 `LoginViewModel.reportFailure()` 하나뿐 — 세 실패 경로(Google 서버 교환·dev 로그인·Credential Manager)가 모두 이를 지나 **계측과 스낵바가 한쪽만 빠질 수 없다**.
+
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` + Hilt.
+- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`(계측 seam — `SessionManager`·`LoginViewModel` 주입) + Hilt.
 - 명시 선언: `projects.core.network`(전송 요소 + Auth seam 제공처) · `projects.core.datastore`(세션 저장) · `libs.retrofit.core` · `libs.kotlinx.serialization.json`(service·DTO) · `libs.kotlinx.coroutines.android`(SessionManager scope/Mutex/runBlocking) · `libs.androidx.credentials`·`libs.androidx.credentials.play.services.auth`·`libs.googleid`(Google 로그인). serialization 플러그인.
 - 금지: 다른 `feature:*`, `app` 의존(계약 §1.1/§1.4). DTO/전송 예외를 presentation/domain으로 누설 금지(ACL·에러 번역은 `data/`에서 종료).
 

@@ -1,6 +1,7 @@
 package com.untangle.feature.login.presentation.login
 
 import com.untangle.core.common.base.BaseContract
+import com.untangle.feature.login.domain.model.LoginFailureReason
 
 /**
  * Login MVI contract. A successful login flips the **global** auth state → the gate swaps to app
@@ -17,7 +18,11 @@ internal interface LoginContract {
     sealed interface Intent : BaseContract.Intent {
         data class SubmitIdToken(val idToken: String) : Intent
 
-        data class SignInFailed(val message: String?) : Intent
+        /** Credential Manager 단계 실패 — 서버 경로가 아니라 분류를 호출부가 실어 보낸다. */
+        data class SignInFailed(
+            val reason: LoginFailureReason,
+            val message: String?,
+        ) : Intent
 
         data object DevSignIn : Intent
     }

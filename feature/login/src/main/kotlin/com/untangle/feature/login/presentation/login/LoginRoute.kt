@@ -61,7 +61,14 @@ internal fun LoginRoute() {
                 scope.launch {
                     runCatching { requestGoogleIdToken(context.findActivity(), clientId) }
                         .onSuccess { viewModel.handleIntent(LoginContract.Intent.SubmitIdToken(it)) }
-                        .onFailure { viewModel.handleIntent(LoginContract.Intent.SignInFailed(it.message)) }
+                        .onFailure {
+                            viewModel.handleIntent(
+                                LoginContract.Intent.SignInFailed(
+                                    reason = it.toGoogleSignInReason(),
+                                    message = it.message,
+                                ),
+                            )
+                        }
                 }
             },
             onDevSignInClick = { viewModel.handleIntent(LoginContract.Intent.DevSignIn) },
