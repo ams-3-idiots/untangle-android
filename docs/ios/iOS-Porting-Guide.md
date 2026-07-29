@@ -603,20 +603,23 @@ catch { /* ③ 기타(디코딩 버그 등) */ }
 
 Android NIA `AnalyticsHelper` + Stub/Firebase `@Binds`의 직접 대응. **2026 사실:** `FirebaseAnalyticsSwift`는 Firebase 11에서 제거됨 → `.analyticsScreen(...)` 포함 모든 Swift API가 **`FirebaseAnalytics`** 모듈에 있음(추가할 SPM product는 그것 하나).
 
+**Android 확정 seam(#191) = 메서드 3개** — `logEvent(type, params)` · `setUserId(id)` · `setUserProperty(name, value)`. iOS `AnalyticsClient`도 셋을 모두 갖는다.
+
 ```swift
 // 인터페이스 모듈(Firebase import 없음) — Analytics 코어
-struct AnalyticsEvent: Equatable, Sendable { var name: String; var parameters: [String: String] }
-extension AnalyticsEvent {                                         // ← logXxx 확장
-  static func screenView(_ name: String, class c: String = "View") -> Self {
-    .init(name: "screen_view", parameters: ["screen_name": name, "screen_class": c]) }
-}
+// GA4가 받는 파라미터 값은 String / Int64 / Double 셋뿐(§9-A) → 타입으로 봉인
+enum AnalyticsValue: Equatable, Sendable { case string(String), int(Int64), double(Double) }
+
+struct AnalyticsEvent: Equatable, Sendable { var name: String; var parameters: [String: AnalyticsValue] }
 @DependencyClient struct AnalyticsClient: Sendable {              // ← 단일 logEvent 인터페이스
   var logEvent: @Sendable (_ e: AnalyticsEvent) -> Void
   var setUserId: @Sendable (_ id: String?) -> Void
+  var setUserProperty: @Sendable (_ name: String, _ value: String?) -> Void
 }
 extension AnalyticsClient: TestDependencyKey {
   static let testValue = Self()                                   // 미구현 → 예기치 못한 호출 시 실패
-  static let previewValue = Self(logEvent: { print("[Analytics] \($0.name)") }, setUserId: { _ in }) // Stub
+  static let previewValue = Self(                                 // Stub
+    logEvent: { print("[Analytics] \($0.name)") }, setUserId: { _ in }, setUserProperty: { _, _ in })
 }
 ```
 
@@ -625,12 +628,41 @@ extension AnalyticsClient: TestDependencyKey {
 import FirebaseAnalytics
 extension AnalyticsClient: DependencyKey {                        // ← release @Binds → Firebase
   static let liveValue = Self(
-    logEvent:  { Analytics.logEvent($0.name, parameters: $0.parameters) },
-    setUserId: { Analytics.setUserID($0) })
+    logEvent:  { Analytics.logEvent($0.name, parameters: $0.parameters.mapValues(\.firebaseValue)) },
+    setUserId: { Analytics.setUserID($0) },
+    setUserProperty: { Analytics.setUserProperty($1, forName: $0) })  // Firebase는 (value, forName:) 순
 }
 ```
 
-**화면추적(`TrackScreenViewEvent` 대응):** Firebase는 UIKit만 자동 스위즐, **SwiftUI 화면은 자동 수집 안 됨** → 수동 로깅. 커스텀 modifier로 뷰 레이어에서 Firebase 격리:
+```swift
+// UI 모듈 — logXxx 확장 + .trackScreen (Android core:ui AnalyticsExtensions.kt 미러, §11.1 UI → Analytics)
+extension AnalyticsEvent {
+  static func screenView(_ name: String, class c: String = "View") -> Self {
+    .init(name: "screen_view", parameters: ["screen_name": .string(name), "screen_class": .string(c)]) }
+}
+```
+
+> **편차(#69 기록): 파라미터 값 타입 — `Map<String, Any?>` → `enum AnalyticsValue`.** Android는 `Any?`로 받아 **런타임에** 3종(String/Long/Double)을 걸러내지만, Swift 6 strict concurrency에서 `[String: Any]`는 `Sendable`도 `Equatable`도 아니라 `AnalyticsEvent`가 성립하지 않는다. 허용 값 집합은 동일하고(= wire 계약 1:1) **집행 시점만 런타임→컴파일타임**으로 앞당겨진다. 플랫폼 제약에 의한 편차이며 계약을 좁히거나 넓히지 않는다.
+
+### 9-A. GA4 wire 규칙 — 플랫폼 무관, iOS도 같은 집행 지점이 필요하다
+
+아래 셋은 Untangle의 관례가 아니라 **Firebase SDK/GA4 자체 제약**이다. Android는 `FirebaseAnalyticsHelper`(구현 모듈)에서 집행하므로, iOS도 같은 자리 = `liveValue`(구현 모듈)에서 집행한다.
+
+| 규칙 | 내용 | iOS 집행 |
+|---|---|---|
+| **값 타입 3종** | 파라미터 값은 `String`·`Long`(Int64)·`Double`만. 그 외는 SDK가 조용히 드롭 | `AnalyticsValue` enum이 타입으로 봉인(위) + `firebaseValue` 변환에서 `NSNumber`/`String`으로 |
+| **예약 접두사 금지** | 이벤트명·파라미터명 모두 `firebase_`/`google_`/`ga_`로 시작 불가 — **예외 없음** | `liveValue`에서 검사 후 드롭(+debug assert). 규칙 위반은 SDK가 **거부**한다 |
+| **문자열 100자 상한** | 파라미터 문자열 값이 100자를 넘으면 잘린다 | 잘림을 SDK에 맡기지 말고 직접 절단 + **마커를 붙여** 절단 사실이 데이터에 남게 |
+
+> **실측 근거(Android #191, 실기기):** 예약 접두사는 문서상 제약이 아니라 SDK가 실제로 거부하는 항목이다. 특히 `firebase_screen`은 **BigQuery export에서 SDK가 만들어 주는 컬럼 이름**이지 클라이언트가 보내는 파라미터명이 아니다 — 클라이언트가 `screen_view`에 실어 보내는 것은 `screen_name`·`screen_class`다. 이 혼동으로 `firebase_screen`을 직접 보내면 이벤트가 통째로 유실된다.
+
+### 9-B. 화면 조회(`screen_view`) — 화면 이름은 코드 심볼이 아니라 고정 문자열
+
+Android는 `TrackScreenViewEvent`(core:ui)로 GA4 표준 `screen_view` 이벤트를 보내고, **화면 이름을 snake_case 고정 문자열로 못박는다**: `home`·`archive`·`settings`·`chat`·`chat_onboarding`·`splash`·`login`·`onboarding_name`. NavKey `simpleName`을 쓰지 않는 이유는 **코드 심볼이라 리네임 한 번이 택소노미를 조용히 바꾸기 때문**(과거 데이터와 조인이 끊긴다).
+
+iOS도 동일 문제를 겪는다 — Firebase는 UIKit만 자동 스위즐하므로 **SwiftUI 화면은 자동 `screen_view`가 화면을 구분하지 못한다**(§9의 수동 로깅 근거와 같은 뿌리). 따라서 `.trackScreen(_:)`에 넘기는 이름도 **View 타입명(`String(describing: Self.self)`)이 아니라 위와 같은 고정 문자열**을 쓰고, 양 플랫폼이 같은 8개 값을 공유한다(공유 계약 값 — 한쪽만 바꾸면 대시보드가 갈린다).
+
+**화면추적(`TrackScreenViewEvent` 대응):** 커스텀 modifier로 뷰 레이어에서 Firebase 격리. **이 modifier는 `UI` 모듈이 소유한다**(Android가 `AnalyticsExtensions.kt`를 core:ui에 두는 것의 형상 미러 → §11.1 `UI → Analytics` 셀):
 
 ```swift
 private struct TrackScreenModifier: ViewModifier {
@@ -638,7 +670,7 @@ private struct TrackScreenModifier: ViewModifier {
   func body(content: Content) -> some View { content.onAppear { analytics.logEvent(.screenView(name)) } }
 }
 extension View { func trackScreen(_ n: String) -> some View { modifier(TrackScreenModifier(name: n)) } }
-// TodoView().trackScreen("todo")
+// TodoView().trackScreen("home")   ← 고정 문자열(§9-B). View 타입명 금지
 ```
 
 **캡슐화:** 인터페이스 모듈은 `Dependencies`만 import, `liveValue`(retroactive conformance)는 `FirebaseAnalytics`를 링크하는 별도 타깃에만 → Gradle `implementation`의 타깃 대응. **debug=Stub 의도 정확 재현:** debug 빌드에서 `prepareDependencies`로 `previewValue`(no-op) 오버라이드.
@@ -674,7 +706,7 @@ Android 계약을 그대로 이식한다. **방향: `App → Feature/* → Core/
 |---|---|---|---|---|---|---|---|---|
 | Common | — | | | | | | | |
 | DesignSystem | | — | | | | | | |
-| UI | ✓ | ✓ | — | | | | | |
+| UI | ✓ | ✓ | — | | ✓ | | | |
 | Navigation | | | | — | | | | |
 | Analytics | | | | | — | | | |
 | Preferences | ✓ | | | | | — | | |
@@ -687,7 +719,12 @@ Android 계약을 그대로 이식한다. **방향: `App → Feature/* → Core/
 - 도메인은 각 피처(Chat/Todo) `Domain/` 소유 — 공유 `Model` 모듈 없음(#23). App은 조립 전용이라 데이터 계층(Database/Preferences/Network)은 feature 통해 전이만(+ Chat·Todo 2피처 직접 의존).
 - `Network`/`Database`는 `Common`에만 의존(전송 요소·영속 요소; 공유 도메인 없음). 피처(Chat/Todo)가 `Database`/`Network`를 직접 주입받아 자기 `Data/`에서 조합.
 - **feature↛feature 유지 장치:** feature 간 이동은 `Navigation`의 `AppRoute` **값**으로만(§5의 delegate→AppFeature 라우팅). 어떤 feature도 다른 feature를 import하지 않는다.
+- **`UI → Analytics`(Android #191 미러):** Compose 계측 확장(`LocalAnalyticsHelper`·`TrackScreenViewEvent`)이 `core:ui`에 살아 `AnalyticsHelper` 타입을 core:ui public API에 올리므로 Android가 이 셀을 열었다. iOS 대응물은 `.trackScreen(_:)` modifier + `AnalyticsEvent.screenView` 확장(§9·§9-B)이 `UI` 모듈에 살고 `AnalyticsClient`/`AnalyticsEvent`는 `Analytics` 모듈에 남는 형상 — 그래서 `UI`가 `Analytics`를 의존한다. **방향·순환 안전:** Core→Core 하강이라 `Core ↛ Feature/App` 불변이고, `Analytics`는 프로젝트 의존이 **0**인 그래프의 sink라(행 전체가 빈칸) 어떤 모듈이 의존해도 사이클이 불가능 — Tuist 그래프 검증(§11.2 1번)도 이를 자동 확인한다.
 - **예정 `Sync` 모듈:** 교차 피처 동기화는 `Sync`(App → Sync → Network + Database, 미구축)가 소유 — Android `:sync` 미러.
+
+> **편차(#69 기록): Gradle `api`/`implementation` 구분은 Swift에 대응물이 없다.** Android는 `core:ui`가 `api(projects.core.analytics)`로 선언해 `AnalyticsHelper`를 **전이 노출**하고, 그 덕에 `:app`은 `core:analytics` 좌표를 **직접 선언하지 않고도** 컴포지션 루트에서 `LocalAnalyticsHelper`를 provide한다. Swift/SPM엔 이 "전이 재수출"이 없다 — 공식 수단은 언더스코어 API `@_exported import`뿐이라 채택하지 않는다. **iOS 번안:** `App`이 `Analytics`를 **명시 선언**한다. 이는 매트릭스가 이미 허용하는 셀(`App → Analytics` = ✓)이라 **계약은 1:1로 유지**되고, 달라지는 것은 *선언 방식*(Android=전이 노출 / iOS=명시 선언) 하나뿐이다. 즉 **의존 그래프의 편차가 아니라 빌드 시스템 표현력의 편차**다. `@_exported import`로 Android 형상(전이 노출)까지 흉내내는 쪽이 형상 1:1엔 더 가깝지만, 언더스코어 API는 Swift 진화 보증 밖이고 §19 "탈출을 싸게 유지하는 가드레일"에 반해 채택하지 않았다.
+>
+> **부기(형상 판단):** 계측 확장을 `Analytics`가 아니라 `UI`에 두는 Android의 이유는 "계측 seam을 compose-free로 유지"인데, iOS에서 SwiftUI는 OS SDK라 그 기술적 압력이 약하다(`Analytics` 모듈이 SwiftUI를 import해도 비용이 거의 없다). 그럼에도 **정본 형상을 따라 `UI`에 둔다**(#69 — 정본 형상이 상대 플랫폼 관례에 우선). 이는 플랫폼 제약에 의한 편차가 아니라 **의도적 형상 미러**이므로 편차로 기록하지 않는다.
 
 ### 11.2 계약 강제(3중 방어)
 
@@ -924,3 +961,4 @@ Apple 공식 문서(developer.apple.com·swift.org·WWDC) 기준으로 이 가�
 | 2026-07-10 | **feature:settings 신설 + 인앱 신고/피드백 매핑(Android #91) — 구조 변경 동반 갱신** — Android가 신규 피처 모듈 `feature:settings`(최소 설정 화면[피드백 보내기 행+앱 버전] + 자체 신고/피드백 `data/remote` 3계층[`ReportRequest`·`ReportService` POST `/reports`·datasource·repository], `core:network` 의존)를 추가하고 `SettingsRoute`(백스택 push 목적지)·`UntangleReportSheet`(core:ui 승격, 소비자 chat·settings)·feature:chat `data/remote` 첫 개설(👍/👎 AI 응답 피드백·`checkResponse`·runCatching 3분기·POST `/reports`)로 Play·App Store 생성형 AI 정책 C1(인앱 신고)·C3(AI 고지)에 대응. 본 가이드 동반 갱신(같은 PR): §1.2에 `:feature:settings`→**SettingsFeature** 행 + `:core:ui` 행에 `UntangleReportSheet`→SwiftUI `.sheet`(형상 1:1 #69) 매핑, §5에 `SettingsRoute`(Nav3 백스택 push ↔ TCA `StackState` path append = `Path.settings` 첫 stack 목적지) 추가·"push 목적지 없음" stale 서술 정정. 구조 변경(모듈 신설) → Android PR 생성 시 **iOS 미러 issue**(TEA-345·#102 판정 ①) 별도 생성 | §1.2·§5·변경 이력 | Android #91 구조 변경 반영(feature:settings 신설) |
 | 2026-07-11 | **Google 로그인 매핑(Android #113) — 신규 `feature:login` 필수 게이트 + 인증 시임/세션 저장 동반 갱신** — Android가 신규 피처 모듈 `feature:login`(Credential Manager Google ID 토큰→`POST /api/v1/auth/login`→앱 전용 access(30m)/refresh(180d rotation) JWT, 유일 public `LoginGate { UntangleApp() }` = Navigator "위" 컴포지션 게이트)를 추가하고, core:network에 공개 `TokenRefresher` seam+internal `TokenAuthenticator`(401 single-flight refresh·rotation) 신설·no-op `TokenProvider` 기본 바인딩 삭제(실 바인딩=feature:login), core:datastore §3-A 세션/인증 prefs를 `SessionPreferencesDataSource`로 실체화. 본 가이드 동반 갱신(같은 PR): §1.2 `:feature:login`→**LoginFeature** 행(LoginGate=루트 게이트·GoogleSignIn 편차) + §5 `LoginGate` 루트 게이트 매핑(`NavigationStack` "위"·`Path`/`@Presents` 아님) + §8 인증 시임 확장(URLSession 요청 어댑터+401 리트라이어=`TokenProvider`/`TokenRefresher` 형상 미러·`AUTH_SKIP_HEADER` 1:1·GoogleSignIn/`ASWebAuthenticationSession` 편차) + §7 토큰=Keychain 편차(refresh 180일 민감정보). 구조 변경(모듈 신설) → Android PR 생성 시 **iOS 미러 issue**(TEA-345·#102 판정 ①) 별도 생성 | §1.2·§5·§7·§8·변경 이력 | Android #113 구조 변경 반영(feature:login 신설) |
 | 2026-07-22 | **feature:onboarding 분리 매핑(Android #129) — 온보딩 이름 스텝 모듈 신설 동반 갱신** — Android가 온보딩 이름 입력(로그인 직후 프로필 셋업)을 feature:login에서 신규 `feature:onboarding`으로 분리: `LoginGate` 4분기(Onboarding 추가) + 화면은 **슬롯 주입**(app 배선, feature↛feature 해소), 이름=core:datastore user prefs(`untangle_user` 파일 분리), 뒤로가기 로그아웃=세션 store clear 직접 호출(§3-A seam·settings 선례·`SignOutUseCase`), 온보딩 직후 챗 오버레이 1회 자동 오픈(justOnboarded) 유지. 본 가이드 동반 갱신(같은 PR): §1.2 `:feature:onboarding`→**OnboardingFeature** 행 + §5 `LoginGate` 4분기·슬롯 매핑. 구조 변경(모듈 신설) → Android PR 갱신 시 **iOS 미러 issue**(#102 판정 ①) 생성 | §1.2·§5·변경 이력 | Android #129 구조 변경 반영(feature:onboarding 신설) |
+| 2026-07-29 | **`UI → Analytics` 매트릭스 셀 + 분석 seam 계약 확장 매핑(Android #191) — 구조 변경 동반 갱신** — Android가 Compose 계측 확장(`LocalAnalyticsHelper`·`TrackScreenViewEvent`)을 `core:ui`에 두기 위해 의존성 매트릭스에 **`core:ui → core:analytics`를 신규 등록**(`api` 선언 — 확장 시그니처가 `AnalyticsHelper`를 core:ui public API에 노출, `:app`은 core:analytics 미선언이라 전이 노출로만 컴포지션 루트 provide 가능; `core:analytics`는 프로젝트 의존 0인 sink라 순환 불가)하고, seam 계약을 3메서드(`logEvent(type, params)`·`setUserId`·`setUserProperty`)로 확정. 본 가이드 동반 갱신(같은 PR): **§11.1** 매트릭스 `UI → Analytics` ✓ + 근거·순환 안전 + **`api`/`implementation` 편차 기록**(Swift엔 전이 재수출 없음 → `App`이 `Analytics` 명시 선언, 이미 허용 셀이라 계약 1:1·선언 방식만 상이; `@_exported import`는 언더스코어 API라 미채택) + 확장을 `UI`에 두는 것은 **의도적 형상 미러**(플랫폼 제약 편차 아님, #69), **§9** `AnalyticsClient`에 `setUserProperty` 추가·파라미터 값 타입 `[String: String]`→`AnalyticsValue` enum(편차 기록: Swift 6 `Sendable`/`Equatable` 제약으로 `Any` 불가 → 허용 값 집합은 1:1, 집행만 런타임→컴파일타임), **§9-A 신설**(GA4 wire 규칙 = 플랫폼 무관 Firebase SDK 제약: 값 타입 3종·예약 접두사 `firebase_`/`google_`/`ga_` 예외 없이 금지[Android 실기기 실측·`firebase_screen`은 SDK가 만드는 BigQuery 컬럼명이지 클라이언트 파라미터명 아님]·문자열 100자 절단 시 마커 — iOS 집행 지점은 `liveValue`), **§9-B 신설**(`screen_view` 화면 이름을 snake_case **고정 문자열** 8종으로 못박음 — 코드 심볼[NavKey `simpleName`/View 타입명]은 리네임이 택소노미를 조용히 바꿔 과거 데이터 조인이 끊긴다; SwiftUI도 자동 `screen_view`가 화면을 구분 못 하는 같은 문제라 대응 필요, 양 플랫폼 공유 계약 값). 매트릭스 변경(구조 변경) → Android PR 생성 시 **iOS 미러 issue**(#102 판정 ①) 별도 생성 | §9·§9-A·§9-B·§11.1·변경 이력 | Android #191 구조 변경 반영(`core:ui → core:analytics` 신규 셀) |
