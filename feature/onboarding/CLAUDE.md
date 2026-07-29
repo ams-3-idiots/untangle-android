@@ -22,8 +22,11 @@
 ## Activity 스코프 VM 잔존 주의 (`Event.Cleared` 관례)
 - 게이트가 렌더하는 화면이라 `OnboardingViewModel`은 화면이 사라져도 **Activity 스코프로 잔존**한다(#84 선례). 화면을 떠나는 **모든** 지점(저장 성공·뒤로가기 로그아웃)에서 `Event.Cleared`로 초기 State를 복원한다 — 없으면 로그아웃 후 재온보딩 진입 시 stale `isSaving=true`(필드 영구 비활성)·이전에 적다 만 이름이 노출된다(#129 버그 수정). **새 이탈 경로를 추가하면 반드시 `Cleared`를 함께 dispatch.**
 
+## 계측 (`onboarding_name_saved`)
+- `OnboardingViewModel`의 저장 성공 분기에서만 발화(파라미터 없음). 저장 성공 = 이름 스텝 통과라 실패 후 재시도해도 **성공한 한 번만** 세어진다. 재온보딩(다른 계정 로그인)은 새로운 통과이므로 다시 발화하는 것이 맞다.
+
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` + Hilt.
+- 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`(계측 seam — `OnboardingViewModel` 주입) + Hilt.
 - 명시 선언: `projects.core.datastore`(이름 저장 user prefs + 뒤로가기 세션 clear — 이미 허용된 매트릭스 셀).
 - 금지: 다른 `feature:*`(특히 login), `app` 의존(계약 §1.1/§1.4).
 

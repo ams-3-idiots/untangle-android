@@ -3,7 +3,10 @@ package com.untangle.feature.login.domain.repository
 import com.untangle.feature.login.domain.model.LoginState
 import kotlinx.coroutines.flow.Flow
 
-/** Auth domain contract. Every [Result.failure]는 사용자용 한국어 메시지를 담는다(번역은 impl 단일 지점). */
+/**
+ * Auth domain contract. Every [Result.failure]는 `LoginFailure`다 — 사용자용 한국어 메시지 +
+ * 계측 `reason`을 함께 담는다(분류는 impl 단일 지점).
+ */
 internal interface LoginRepository {
 
     val loginState: Flow<LoginState>

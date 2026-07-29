@@ -68,9 +68,16 @@ internal class ChatRepositoryImpl @Inject constructor(
     // 개수와 정의상 같은 수여야 하므로 쿼리를 나누면 어긋난다.
     override suspend fun homeSnapshot(): HomeSnapshot {
         val today = logicalTodayKey()
+        // 후보별 하위 개수는 전체 하위 스트림 한 번을 접어 센다 — 후보마다 조회하면 같은 표를 N번 읽는다.
+        val subtaskCounts = dao.observeSubtasks().first().groupingBy { it.parentId }.eachCount()
         return HomeSnapshot(
             activeTasks = dao.observeActive(today).first().map {
-                SavedTodo(id = it.id, title = it.title, estimatedMinutes = it.estimatedMinutes)
+                SavedTodo(
+                    id = it.id,
+                    title = it.title,
+                    estimatedMinutes = it.estimatedMinutes,
+                    subtaskCount = subtaskCounts[it.id] ?: 0,
+                )
             },
             doneCount = dao.observeDone(today).first().size,
         )

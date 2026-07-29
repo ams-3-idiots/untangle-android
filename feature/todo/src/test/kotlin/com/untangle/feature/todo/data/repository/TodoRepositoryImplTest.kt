@@ -7,6 +7,7 @@ import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.taskEntity
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -41,7 +42,8 @@ class TodoRepositoryImplTest {
 
     private val dao = mockk<TaskDao>(relaxUnitFun = true)
     private val userPreferences = mockk<UserPreferencesDataSource>(relaxed = true)
-    private val repository = TodoRepositoryImpl(dao, userPreferences)
+    private val analytics = RecordingAnalyticsHelper()
+    private val repository = TodoRepositoryImpl(dao, userPreferences, analytics)
 
     /** The pinned UTC ISO-8601-ms format (`yyyy-MM-dd'T'HH:mm:ss.SSS'Z'`, 24 chars). */
     private val isoMillis = Regex("""^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$""")
@@ -386,5 +388,88 @@ class TodoRepositoryImplTest {
         // 상태 변경(보관)이라 updated_at만 갱신 — edited_at(AI locked 마커)은 건드리지 않는다.
         coVerify(exactly = 1) { dao.archiveStaleActive(today = day, updatedAt = any()) }
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
+    }
+
+    // ---- staleActive: 리셋 대상 선행 조회 (#191) ------------------------------------------------
+
+    @Test
+    fun staleActive_attachesSubtasksToTheirParents() = runTest {
+        coEvery { dao.getStaleActive(day) } returns listOf(
+            taskEntity(id = "p1", estimatedMinutes = 45),
+            taskEntity(id = "p2"),
+        )
+        every { dao.observeSubtasks() } returns flowOf(
+            listOf(
+                taskEntity(id = "s1", parentId = "p1", status = "done"),
+                taskEntity(id = "s2", parentId = "p1"),
+                taskEntity(id = "s3", parentId = "other"),
+            ),
+        )
+
+        val stale = repository.staleActive(day)
+
+        assertThat(stale.map { it.id }).containsExactly("p1", "p2").inOrder()
+        assertThat(stale.first().subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
+        // 다른 부모의 자식이 섞이면 "쪼갠 정도"가 부풀려진 채 이벤트로 나간다.
+        assertThat(stale.last().subtasks).isEmpty()
+        // 크기는 DB 원본 그대로 — 남은 시간(#189, 렌더 시 파생)이 아니다.
+        assertThat(stale.first().estimatedMinutes).isEqualTo(45)
+    }
+
+    @Test
+    fun staleActive_noStaleRows_skipsTheSubtaskRead() = runTest {
+        coEvery { dao.getStaleActive(day) } returns emptyList()
+
+        assertThat(repository.staleActive(day)).isEmpty()
+
+        // 리셋할 게 없는 날(대부분의 진입)에 전체 하위 스캔을 태우지 않는다.
+        verify(exactly = 0) { dao.observeSubtasks() }
+    }
+
+    // ---- task_created (#191) --------------------------------------------------------------------
+
+    @Test
+    fun add_topLevel_logsTaskCreatedAsManual_withoutTheTitleItself() = runTest {
+        coEvery { dao.nextSortOrder(any()) } returns 1024L
+        val entitySlot = slot<TaskEntity>()
+        coEvery { dao.upsert(capture(entitySlot)) } returns Unit
+
+        repository.add(title = "우유 사기", estimatedMinutes = 25, parentId = null, memo = null)
+
+        val params = analytics.single("task_created")
+        assertThat(params["task_id"]).isEqualTo(entitySlot.captured.id)
+        assertThat(params["source"]).isEqualTo("manual")
+        assertThat(params["parent_id"]).isNull()
+        assertThat(params["size_at_creation"]).isEqualTo(25)
+        assertThat(params["title_length"]).isEqualTo("우유 사기".length)
+        // 홈·상세 시트는 강제 온보딩 구간 밖이다 — 활성화 분자가 이 값으로 걸러진다.
+        assertThat(params["onboarding"]).isEqualTo(false)
+        // 제목 원문은 어떤 키로도 나가지 않는다(프라이버시 + GA4 100자 제한).
+        assertThat(params.values).doesNotContain("우유 사기")
+    }
+
+    @Test
+    fun add_child_logsTaskCreatedAsSubtask_carryingTheParent() = runTest {
+        coEvery { dao.nextSortOrder(any()) } returns 1024L
+        coEvery { dao.upsert(any()) } returns Unit
+
+        repository.add(title = "1단계", estimatedMinutes = null, parentId = "p1", memo = null)
+
+        val params = analytics.single("task_created")
+        // 두 생성 경로를 가르는 사실은 parentId뿐이다.
+        assertThat(params["source"]).isEqualTo("subtask")
+        assertThat(params["parent_id"]).isEqualTo("p1")
+        assertThat(params["size_at_creation"]).isNull()
+    }
+
+    @Test
+    fun add_upsertFails_logsNothing() = runTest {
+        coEvery { dao.nextSortOrder(any()) } returns 1024L
+        coEvery { dao.upsert(any()) } throws IllegalStateException("db down")
+
+        runCatching { repository.add(title = "x", estimatedMinutes = null) }
+
+        // 저장되지 않은 할 일이 생성된 것으로 집계되면 안 된다.
+        assertThat(analytics.events).isEmpty()
     }
 }

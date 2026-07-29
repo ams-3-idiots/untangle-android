@@ -38,13 +38,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.metrics.performance.JankStats
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.Navigator
+import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.TodoRoute
 import com.untangle.core.navigation.rememberNavigator
+import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.TrackPageJank
+import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import com.untangle.feature.login.LoginGate
@@ -76,12 +83,23 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var jankReporter: JankReporter
 
+    /**
+     * Instrumentation seam exposed to the composition via [LocalAnalyticsHelper] (ViewModels
+     * inject it directly instead). The binding is build-type dependent: debug sends to Firebase
+     * and mirrors to logcat, release sends only.
+     */
+    @Inject
+    lateinit var analyticsHelper: AnalyticsHelper
+
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            CompositionLocalProvider(LocalJankReporter provides jankReporter) {
+            CompositionLocalProvider(
+                LocalJankReporter provides jankReporter,
+                LocalAnalyticsHelper provides analyticsHelper,
+            ) {
                 UntangleTheme {
                     Surface(
                         modifier = Modifier
@@ -169,10 +187,12 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
     // Jank page attribution: tag frames with the back-stack top's NavKey name and drive the
     // reporter's page segmentation (keyed on the name, so a top change re-runs enter/exit).
     // The Chat overlay is tagged separately below — it is never a back-stack destination.
-    val topPageName = navigator.state.backStack.lastOrNull()
-        ?.let { key -> key::class.simpleName }
-        ?: "Unknown"
-    TrackPageJank(pageName = topPageName)
+    val topKey = navigator.state.backStack.lastOrNull()
+    TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
+    // GA4 screen_view for every back-stack destination — one call site instead of one per
+    // feature Route. The Chat overlay is NOT covered here: it is not a back-stack destination,
+    // so it needs its own call inside the sheet, exactly as TrackPageJank does below.
+    TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
     // Revisit 게이트: 새벽 4시 경계를 넘긴 첫 진입이고 지난 활동일 기록이 있으면, 앱 콘텐츠
     // 위에 어제 기록 화면을 덮는다. feature:todo가 화면과 판정을 소유하고 app은 슬롯만 주입한다
@@ -307,6 +327,20 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
             }
         }
     }
+}
+
+/**
+ * `screen_view`용 화면 이름. NavKey의 `simpleName`을 쓰지 않는 이유는 그것이 코드 심볼이라
+ * 클래스를 리네임하면 분석 택소노미가 조용히 바뀌기 때문 — 값은 여기 고정한다. Chat 오버레이는
+ * 백스택 목적지가 아니라 시트가 자기 이름(`chat`·`chat_onboarding`)을 직접 싣는다.
+ *
+ * 새 백스택 목적지는 여기 등재해야 한다. 빠지면 `unknown`으로 뭉쳐 리포트에 드러난다.
+ */
+private fun NavKey?.analyticsScreenName(): String = when (this) {
+    TodoRoute -> "home"
+    ArchiveRoute -> "archive"
+    SettingsRoute -> "settings"
+    else -> "unknown"
 }
 
 /**

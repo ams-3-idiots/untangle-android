@@ -6,12 +6,13 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
 /**
- * Debug binding: [StubAnalyticsHelper]. Mirrored in src/release ([FirebaseAnalyticsHelper]);
- * must NOT also exist in src/main, or each variant would carry two competing bindings.
+ * Debug binding: [DebugAnalyticsHelper] (Firebase + logcat mirror). Mirrored in src/release
+ * ([FirebaseAnalyticsHelper]); must NOT also exist in src/main, or each variant would carry two
+ * competing bindings.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class AnalyticsModule {
     @Binds
-    abstract fun bindAnalyticsHelper(impl: StubAnalyticsHelper): AnalyticsHelper
+    abstract fun bindAnalyticsHelper(impl: DebugAnalyticsHelper): AnalyticsHelper
 }

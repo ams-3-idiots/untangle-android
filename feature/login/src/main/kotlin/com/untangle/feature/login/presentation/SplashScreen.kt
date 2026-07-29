@@ -18,12 +18,15 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.TrackScreenViewEvent
 
 /** Cold-start splash shown while the persisted session hydrates (gate [LoginGateUiState.Loading]). */
 @Composable
 internal fun SplashScreen(
     modifier: Modifier = Modifier,
 ) {
+    // 게이트 분기 화면 — 백스택 목적지가 아니라 app의 screen_view에 잡히지 않는다.
+    TrackScreenViewEvent(screenName = "splash")
     Column(
         modifier = modifier
             .fillMaxSize()

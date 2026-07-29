@@ -2,6 +2,7 @@ package com.untangle.feature.todo.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.model.Importance
+import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import com.untangle.feature.todo.todoState
 import org.junit.Test
@@ -173,5 +174,33 @@ class TodoStateTest {
         // The sheet dismisses itself when the target is archived/deleted out of both sections.
         val state = todoState(active = listOf(todo(id = "a1")), done = listOf(todo(id = "d1")), editTargetId = "gone")
         assertThat(state.editTarget).isNull()
+    }
+
+    // ---- subtaskVisibleCount (`task_list_viewed`, #191) ----
+
+    @Test
+    fun subtaskVisibleCount_countsOnlyPendingRowsOfExpandedActiveCards() {
+        val expanded = todo(
+            id = "a1",
+            subtasks = listOf(
+                subtask(id = "s1", parentId = "a1"),
+                subtask(id = "s2", parentId = "a1", isDone = true),
+                subtask(id = "s3", parentId = "a1"),
+            ),
+        )
+        val collapsed = todo(id = "a2", subtasks = listOf(subtask(id = "s4", parentId = "a2")))
+        val state = todoState(active = listOf(expanded, collapsed), collapsedIds = setOf("a2"))
+
+        // 카드는 미완료 자식만 나열하고(s2 제외), 접힌 카드는 아무것도 그리지 않는다(s4 제외).
+        assertThat(state.subtaskVisibleCount).isEqualTo(2)
+    }
+
+    @Test
+    fun subtaskVisibleCount_ignoresCompletedCards() {
+        // 완료 카드는 체크 전용이라 하위를 그리지 않는다 — 세면 화면에 없는 행을 노출로 집계한다.
+        val done = todo(id = "d1", subtasks = listOf(subtask(id = "s1", parentId = "d1")))
+        val state = todoState(done = listOf(done))
+
+        assertThat(state.subtaskVisibleCount).isEqualTo(0)
     }
 }

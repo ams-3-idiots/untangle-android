@@ -65,4 +65,10 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
+
+    // Unit test harness. 계측 user id 추출(access token `sub` 파싱)은 android.* 미의존 순수
+    // 함수라 junit+truth로 충분하다 — Robolectric 불요. 나머지 표면(세션 수명주기·Credential
+    // Manager)은 아직 미검증(#175).
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
 }
