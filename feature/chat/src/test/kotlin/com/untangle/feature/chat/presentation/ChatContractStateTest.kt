@@ -95,6 +95,15 @@ class ChatContractStateTest {
         assertThat(limited(setOf("c0", "c1", "c2")).canStartPick).isFalse()
     }
 
+    @Test
+    fun `canStartPick is false at a zero pick limit no matter how many cards are checked`() {
+        // #192 — 정원이 찬 날의 상한은 0이고, `1..0`은 빈 범위라 저장 CTA가 처음부터 비활성이다.
+        val full = { checked: Set<String> -> bdState(checked).copy(pickLimit = 0) }
+        assertThat(full(emptySet()).canStartPick).isFalse()
+        assertThat(full(setOf("c0")).canStartPick).isFalse()
+        assertThat(full(setOf("c0", "c1", "c2")).canStartPick).isFalse()
+    }
+
     private fun bdState(checked: Set<String>) = ChatContract.State(
         mode = ChatMode.BrainDump,
         resultCards = listOf(card("c0"), card("c1"), card("c2"), card("c3"), card("c4")),
