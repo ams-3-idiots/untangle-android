@@ -20,3 +20,17 @@ internal data class SubtaskProgress(
  */
 internal fun List<Subtask>.progress(): SubtaskProgress? =
     if (isEmpty()) null else SubtaskProgress(done = count { it.isDone }, total = size)
+
+/**
+ * 카드 메타 행의 "남은 시간" — 완료된 자식의 예상 시간을 총량에서 뺀다. 총량은 [parentEstimate]가
+ * 우선이고(사용자·AI가 그 할 일에 정한 값), 없을 때만 자식 합으로 근사한다. 자식 합이 총량을 넘을 수
+ * 있어(자식이 나중에 붙거나 총량이 낮게 잡힘) 0으로 clamp — "남은 시간"이 음수로 읽힐 수는 없다.
+ *
+ * `null` = 시간 라벨을 그리지 않음(총량을 세울 근거가 없음).
+ */
+internal fun List<Subtask>.remainingMinutes(parentEstimate: Int?): Int? {
+    val subtotal = sumOf { it.estimatedMinutes ?: 0 }
+    val base = parentEstimate ?: subtotal.takeIf { it > 0 } ?: return null
+    val doneMinutes = filter { it.isDone }.sumOf { it.estimatedMinutes ?: 0 }
+    return (base - doneMinutes).coerceAtLeast(0)
+}
