@@ -46,6 +46,13 @@ firebaseCrashlyticsPlugin = "3.0.6"
 # instrumentation.transformClassesWith API and only guards a MINIMUM AGP (7.0.0), no upper bound.
 # AGP 9.1.1 compat verified here via :app:assembleDebug + :app:assembleRelease (R8 on).
 firebasePerfPlugin = "2.0.2"
+# Microsoft Clarity session replay (core:analytics). `clarity-compose` is the Compose-capable
+# superset of `clarity` — it captures the composition tree instead of the single AndroidComposeView.
+# Microsoft's install docs say `3.+`; a dynamic version is not used here because it makes the build
+# non-reproducible (a new SDK could land in a release build without a commit). 3.8.3 = latest stable
+# on Maven Central (2026-06-21). Masking behaviour is NOT pinned by this coordinate — it is a
+# dashboard setting (see ClaritySessionRecorder).
+clarity = "3.8.3"
 # Google Sign-In via Credential Manager (feature:login) — NOT Firebase Auth.
 # androidx.credentials 1.3.0 = stable Credential Manager (CredentialManager + play-services-auth
 # helper); works on minSdk 28 / compileSdk 36. googleid 1.1.1 = GetGoogleIdOption / GoogleIdTokenCredential.
@@ -143,6 +150,10 @@ firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.r
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
 firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 firebase-perf = { group = "com.google.firebase", name = "firebase-perf" }
+
+# Microsoft Clarity session replay — encapsulated as `implementation` inside core:analytics
+# (not api), like firebase, so it never leaks transitively to features.
+clarity-compose = { group = "com.microsoft.clarity", name = "clarity-compose", version.ref = "clarity" }
 
 # Google Sign-In via Credential Manager (consumed by feature:auth) — NOT Firebase Auth.
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "androidxCredentials" }

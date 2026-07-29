@@ -5,11 +5,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.analytics.NoOpAnalyticsHelper
+import com.untangle.core.analytics.NoOpSessionRecorder
+import com.untangle.core.analytics.SessionRecorder
 
 /**
- * Compose-side instrumentation. The seam itself ([AnalyticsHelper]) stays compose-free in
- * core:analytics; everything that needs a composition — the ambient helper and screen-entry
- * tracking — lives here.
+ * Compose-side instrumentation. The seams themselves ([AnalyticsHelper], [SessionRecorder]) stay
+ * compose-free in core:analytics; everything that needs a composition — the ambient helpers and
+ * screen-entry tracking — lives here.
  *
  * ViewModels do not use this path: they inject [AnalyticsHelper] directly.
  */
@@ -22,11 +24,20 @@ import com.untangle.core.analytics.NoOpAnalyticsHelper
  */
 val LocalAnalyticsHelper = staticCompositionLocalOf<AnalyticsHelper> { NoOpAnalyticsHelper() }
 
+/** Ambient [SessionRecorder], provided alongside [LocalAnalyticsHelper]; default records nothing. */
+val LocalSessionRecorder = staticCompositionLocalOf<SessionRecorder> { NoOpSessionRecorder() }
+
 /**
- * Logs GA4's `screen_view` once per screen entry, and again whenever [screenName] changes.
+ * Logs GA4's `screen_view` once per screen entry, and again whenever [screenName] changes; the
+ * same entry marks the screen on the session replay.
  *
  * The keyed [DisposableEffect] is the whole point: a screen recomposes constantly, and an
  * un-keyed log call would inflate views by an unbounded factor.
+ *
+ * Both backends are driven from this one place so a screen can never carry two different names —
+ * that identity is what later joins a replay session to its events. The replay side additionally
+ * needs the exit half: its screen name is state, not an event, so a screen left behind (the chat
+ * overlay closing) has to hand the name back to the one underneath.
  *
  * [screenClass] disambiguates screens that share a name. Omitted by default — this app is a
  * single Activity, so Firebase's automatic fill (`MainActivity`) carries no less information
@@ -37,9 +48,11 @@ fun TrackScreenViewEvent(
     screenName: String,
     screenClass: String? = null,
     analyticsHelper: AnalyticsHelper = LocalAnalyticsHelper.current,
-) = DisposableEffect(screenName, screenClass, analyticsHelper) {
+    sessionRecorder: SessionRecorder = LocalSessionRecorder.current,
+) = DisposableEffect(screenName, screenClass, analyticsHelper, sessionRecorder) {
     analyticsHelper.logScreenView(screenName, screenClass)
-    onDispose { }
+    sessionRecorder.enterScreen(screenName)
+    onDispose { sessionRecorder.exitScreen(screenName) }
 }
 
 /**
