@@ -25,7 +25,10 @@
 - 시간은 `SystemClock.elapsedRealtime()`(monotonic — 기기 시각 변경에 안전), 시계는 **생성자 seam**이라 테스트가 Android 프레임워크를 타지 않는다(`@Inject` 생성자는 실 시계 위임).
 - 버려진 추적 회수는 **타이머 없는 lazy sweep** — 모든 진입 메서드가 20s 넘은 것을 `TIMEOUT`으로 닫는다. 그래서 `TIMEOUT`의 `totalMs`는 임계값이 아니라 실제 경과다.
 - 호출자가 임의 디스패처의 코루틴이므로 `TtiTracker`의 **전 메서드 `@Synchronized`**.
-- 구현 2종(모두 `internal`): `DebugTtiReport`(src/main, logcat `UntangleTTI` 한 줄), `ReleaseTtiReport`(src/main, no-op — 원격 전송은 TODO). @Binds 교체 모듈 `TtiReportModule`은 **build type source set**에만: `src/debug` → Debug, `src/release` → Release (src/main에 두면 이중 바인딩).
+- sink seam `TtiReport`는 메서드 2개: `report(snapshot)`(완료된 추적) + `onStart(trace)`(**기본 no-op** — 추적이 열릴 때). 실시간으로 재야 하는 sink만 `onStart`를 override한다. Firebase `Trace`는 자기 `start()`~`stop()` 벽시계를 재므로 완료된 `TtiSnapshot`으로는 duration이 0이 된다. `TtiTracker.start()`는 같은 이름 재시작 시 **BOUNCE `report`를 새 `onStart`보다 먼저** 보낸다 — 이름을 키로 쓰는 sink가 살아 있는 항목을 덮어쓰지 않게(테스트가 고정).
+- 구현 2종(모두 `internal`): `DebugTtiReport`(src/main, logcat `UntangleTTI` 한 줄, `onStart` 미override), `ReleaseTtiReport`(src/main, Firebase Performance **custom trace** 실전송 — `onStart`에서 열어 이름으로 보관, `report`에서 속성·메트릭을 붙여 `stop()`, 짝 없는 `report`는 조용히 무시). @Binds 교체 모듈 `TtiReportModule`은 **build type source set**에만: `src/debug` → Debug, `src/release` → Release (src/main에 두면 이중 바인딩).
+- **release 페이로드 규칙**(`ReleaseTtiReport`): trace 이름은 영숫자+`_`로 정규화(`chat:brain_dump` → `chat_brain_dump`) — **이름이 곧 콘솔 지표 키**라 나중에 바꾸면 히스토리가 갈린다. attribute는 `outcome` 하나(`success`|`failure`|`bounce`|`timeout` — **모든 outcome을 stop한다**, 성공만 보내면 아픈 구간이 대시보드에서 사라진다). metric은 `session_ready_ms`·`response_ms`(`putMetric`) + `retry_count`(`incrementMetric` — RETRY는 한 추적에서 반복되므로 `putMetric`이면 2회가 1회로 보인다). duration은 trace 자체(별도 `total_ms` 없음). `Stage.metadata`는 올리지 않는다(키가 소비자 소유라 무한, attribute는 5개뿐). 한도 사용량 attribute 1/5 · metric 3/32.
+- Hilt: `FirebasePerformanceModule`(src/main, `FirebasePerformance` 싱글턴 provide, lazy — `FirebaseAnalyticsModule` 형상). debug는 수집을 끄므로(app 매니페스트) 이 provider가 실제로 호출되지 않는다.
 
 ## 여기 두지 않는 것
 - **Compose 확장(`logScreenView`/`logTaskBreakdown`/`logPriorityReordered`·`TrackScreenViewEvent`·`LocalAnalyticsHelper`)** → `core:ui`(파일: `AnalyticsExtensions.kt`). Compose 의존 분리 목적. 그 파일은 analytics-engineer 소유, 모듈은 foundation 소유(파일 단위 소유). 미도입 상태.
@@ -33,7 +36,7 @@
 - 서버리스 전송 계층(client/Auth) → 실전송을 서버리스로 바꾸면 `core:network` 재사용(직접 OkHttp 중복 금지).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존 가능: **없음**(내부 core 의존 0 — #23로 `core:model` 제거). 외부: firebase-bom + firebase-analytics + firebase-crashlytics를 **`implementation`으로 캡슐화**(api 아님 → 피처로 전이 누설 금지 — Crashlytics도 core:analytics 내부 detail로만).
+- 의존 가능: **없음**(내부 core 의존 0 — #23로 `core:model` 제거). 외부: firebase-bom + firebase-analytics + firebase-crashlytics + firebase-perf를 **`implementation`으로 캡슐화**(api 아님 → 피처로 전이 누설 금지 — Crashlytics·Performance도 core:analytics 내부 detail로만). Performance Gradle 플러그인은 여기가 아니라 `:app`에 적용된다(자동 계측용 — custom trace는 플러그인 없이 동작).
 - plugins: `untangle.android.library` + `untangle.android.hilt`.
 - 금지: `core:common`/`ui`/`data` 등 다른 core·모든 feature·app 의존(계약: core↛상위). CompositionLocal용 `compose.runtime`은 확장이 core:ui에 있으므로 **여기 불필요**.
 

@@ -129,7 +129,7 @@ cold start → `today_list` 대기(`Until.hasObject`, 10s) → 리스트 fling D
 |---|---|
 | 수집기 | `core/analytics/src/main/kotlin/com/untangle/core/analytics/tti/TtiTracker.kt` — `@Singleton`, 열린 추적을 start 순서 `LinkedHashMap`으로 보관. 호출자가 임의 디스패처의 코루틴이라 **전 메서드 `@Synchronized`** |
 | 데이터 | `TtiSnapshot`(`trace`·`outcome`·`totalMs`·`stages[Stage(stage, atMs, deltaMs, metadata)]`) · `TtiStage{SESSION_READY, RESPONSE, RETRY}` · `TtiOutcome{SUCCESS, FAILURE, BOUNCE, TIMEOUT}` |
-| sink seam | `TtiReport` 인터페이스 + 구현 2종(`src/main`): `DebugTtiReport`(logcat 태그 **`UntangleTTI`** 한 줄) / `ReleaseTtiReport`(no-op seam·원격 전송 TODO). `@Binds` `TtiReportModule`은 **`src/debug`·`src/release` 미러에만**(src/main에 두면 이중 바인딩) |
+| sink seam | `TtiReport` 인터페이스(`onStart(trace)` 기본 no-op + `report(snapshot)`) + 구현 2종(`src/main`): `DebugTtiReport`(logcat 태그 **`UntangleTTI`** 한 줄, `onStart` 미override) / `ReleaseTtiReport`(Firebase Performance **custom trace** 실전송). `@Binds` `TtiReportModule`은 **`src/debug`·`src/release` 미러에만**(src/main에 두면 이중 바인딩) |
 | 테스트 | `core/analytics/src/test/.../tti/TtiTrackerTest.kt` — 시계가 생성자 seam이라 `SystemClock` 미접촉(순수 JVM junit+truth, Robolectric 불요) |
 | 소비처 | feature:chat — `ChatViewModel`(추적 개폐) + `ChatRepositoryImpl`(단계 마킹) |
 
@@ -138,6 +138,21 @@ cold start → `today_list` 대기(`Until.hasObject`, 10s) → 리스트 fling D
 **시간 기준**: `SystemClock.elapsedRealtime()` — 부팅 이후 monotonic이라 추적 도중 기기 시각이 바뀌어도 음수·과장 duration이 나오지 않는다.
 
 **타임아웃**: 타이머 없는 **lazy sweep** — 모든 진입 메서드가 먼저 20s 넘은 열린 추적을 `TIMEOUT`으로 닫는다. 그래서 `TIMEOUT` 스냅샷의 `totalMs`는 임계값이 아니라 **실제 경과**다(회수 시점 = 다음 상호작용).
+
+**개시 훅 `onStart`**: Firebase `Trace`는 자기 `start()`~`stop()` 사이의 벽시계를 재므로 완료된 `TtiSnapshot`으로 재구성할 수 없다(만들자마자 멈추면 duration이 0 — percentile 대시보드를 쓰려고 Perf를 골랐으니 목적 자체를 잃는다). 그래서 sink는 추적이 **열릴 때**도 통보받고, 기본 구현이 no-op이라 완료본만 쓰는 sink는 그대로 무시한다. `TtiTracker.start()`는 추적 등록 **후** `onStart`를 부르며, 같은 이름 재시작 시 **BOUNCE `report`가 새 `onStart`보다 먼저** 온다 — 이름으로 키를 잡는 sink가 살아 있는 항목을 덮어쓰면 안 되기 때문이고, 이 순서는 테스트가 고정한다.
+
+**release 전송(Firebase Performance)**: `ReleaseTtiReport`가 `onStart`에서 trace를 열어 이름으로 보관하고, `report`에서 꺼내 속성·메트릭을 붙인 뒤 `stop()`한다. 짝이 없는 `report`는 조용히 버린다(계측이 제품 경로를 깨지 않는다). 콘솔에 뜨는 키:
+
+| 키 | 값 |
+|---|---|
+| trace 이름 | `chat_brain_dump` · `chat_quick_add` · `chat_split` · `chat_what_now` — `:`→`_` 정규화. **이 이름이 곧 콘솔 지표 키**라 나중에 바꾸면 히스토리가 갈린다 |
+| attribute `outcome` | `success`\|`failure`\|`bounce`\|`timeout` — **모든 outcome을 stop한다**. 성공만 남기면 정작 아픈 구간(실패·이탈·타임아웃)이 대시보드에서 사라진다 |
+| metric | `session_ready_ms`·`response_ms`는 `putMetric`, `retry_count`는 `incrementMetric` — RETRY는 한 추적에서 반복되므로 `putMetric`이면 2회가 1회로 보인다 |
+| duration | trace 자체(별도 `total_ms` 없음 — 같은 대기의 두 번째 숫자는 콘솔이 percentile을 세우는 duration과 어긋날 수 있다) |
+
+한도 사용량은 attribute **1/5** · metric **3/32**. `Stage.metadata`는 올리지 않는다 — 키가 소비자 소유라 무한한데 attribute는 5개뿐이다.
+
+**빌드 배선**: 카탈로그 `firebase-perf`(BOM 관리) + 플러그인 `firebase-perf 2.0.2`(BOM 밖이라 명시 핀, AGP 9.1.1 호환은 실빌드로 확인) · 루트 `apply false` · `:app`에 적용 · `core:analytics`는 `implementation(libs.firebase.perf)`로 캡슐화(피처 전이 누설 금지). **플러그인은 자동 계측(앱 시작·HTTP 요청)용이고, custom trace는 플러그인 없이도 동작한다.** debug는 **수집 끔**(`src/debug/AndroidManifest.xml` `firebase_performance_collection_enabled=false` — Crashlytics와 같은 형상) + **ASM 계측 끔**(build type DSL `setInstrumentationEnabled(false)`): 수집이 꺼진 빌드에서 전 의존성 클래스를 재작성할 이유가 없고, 플랫폼 제공 타입에 대한 미해결 경고도 함께 사라진다.
 
 ### C-2. API
 
@@ -162,8 +177,10 @@ tracker.cancelAll()                                   // 열린 것 전부 BOUNC
 
 ### C-4. 확인 방법
 
+**debug(logcat)** — 완료된 추적당 한 줄:
+
 ```bash
-adb logcat -s UntangleTTI    # debug 빌드, 완료된 추적당 한 줄
+adb logcat -s UntangleTTI
 ```
 
 에뮬레이터 실측(실 백엔드, 2026-07-29):
@@ -174,7 +191,22 @@ D UntangleTTI: trace=chat:split       outcome=SUCCESS total=4446ms | response=44
 D UntangleTTI: trace=chat:split       outcome=FAILURE total=77ms
 ```
 
-`split`에 `session_ready`가 없는 것은 그 플로우가 세션을 따로 만들지 않기 때문이고, 세 번째 줄은 오프라인 상태에서 전송한 경우다. release 빌드는 sink가 no-op이라 **측정하고 버린다** — 원격 전송은 `ReleaseTtiReport`의 TODO(전송 계층은 network-engineer 협의).
+`split`에 `session_ready`가 없는 것은 그 플로우가 세션을 따로 만들지 않기 때문이고, 세 번째 줄은 오프라인 상태에서 전송한 경우다.
+
+**release(Firebase Performance)** — 이 경로는 **debug 빌드로 볼 수 없다**: sink 바인딩이 release이고 debug는 수집 자체가 꺼져 있다. `:app:assembleBenchmark`로 확인한다(release를 `initWith`하되 debug 서명이라 설치 가능). Perf 로그를 보려면 app main 매니페스트에 `firebase_performance_logcat_enabled=true` meta-data를 **일시적으로** 넣는다 — 커밋하지 않는다. 콘솔 반영은 수 시간 지연되므로 배선 확인은 logcat으로 한다.
+
+에뮬레이터 실측(benchmark variant = release sink, 실 백엔드, 2026-07-29):
+
+```
+I FirebasePerformance: Logging trace metric: chat_brain_dump (duration: 6550.753ms)
+D FirebasePerformance: Setting attribute 'outcome' to 'success' on trace 'chat_brain_dump'
+D FirebasePerformance: Setting metric 'session_ready_ms' to '185' on trace 'chat_brain_dump'
+D FirebasePerformance: Setting metric 'response_ms' to '6551' on trace 'chat_brain_dump'
+I FirebasePerformance: Logging network request trace: .../ai-sessions (responseCode: 201, responseTime: 173.659ms)
+I FirebasePerformance: Logging network request trace: .../ai-sessions/{id}/dump (responseCode: 200, responseTime: 6362.885ms)
+```
+
+뒤 두 줄은 custom trace가 아니라 플러그인의 **자동 HTTP 계측**이다 — 같은 대기를 서버 왕복 관점에서 따로 잡아 주므로, `response_ms`와 대조하면 네트워크 밖에서 쓴 시간이 드러난다.
 
 ### C-5. 새 추적 지점 추가 절차
 
@@ -193,6 +225,7 @@ D UntangleTTI: trace=chat:split       outcome=FAILURE total=77ms
 | bounce 자동 판정 | 호출자가 `cancelAll()` 명시 | "이탈"의 정의는 화면 수명주기를 아는 쪽이 안다 |
 | `TimelineCategory` 5종 | `TtiStage` 3종 | 지금 계측이 필요로 하는 단계만 — 값 추가로 확장 |
 | `TTIPage` 정의 = 피처 소유 | trace 이름 = 피처 소유 | 원칙 승계(중앙 enum 없음) |
+| `TTIReporter.startView/stopView`(Datadog RUM 지향) + release 로그 sink 미연결(TODO) | `TtiReport.onStart` + `report(snapshot)`, release = Firebase Performance custom trace **실전송** | 이미 Analytics·Crashlytics로 Firebase를 쓰므로 새 SDK·전송 계층 없이 percentile 대시보드를 얻는다. 완료 스냅샷만으로는 `Trace` duration이 0이라 개시 훅이 필요 |
 
 ## D. Compose 컴파일러 메트릭 (⛔ 현재 미구성 — 도입 시)
 
@@ -204,4 +237,4 @@ AndroidArchi 패턴: `-Pcomposecompiler.reports=true` 프로퍼티 게이트 →
 
 - 코드 변경을 동반한 작업은 완료 전 `gradle-build-check` 스킬 절차로 `:app:assembleDebug` green 확인(프로젝트 불변).
 - MainActivity·core:ui는 공유 파일 — jankstats-engineer 소유 범위(jank 훅·확장 파일)만 수정, 소유 경계는 에이전트 정의를 따른다.
-- 카탈로그 별칭 추가는 gradle-architect, 원격 전송 sink는 network-engineer와 협의.
+- 카탈로그 별칭 추가는 gradle-architect, jank의 원격 전송 sink(§A-2, 아직 no-op)는 network-engineer와 협의. TTI는 Firebase Performance로 이미 전송된다.
