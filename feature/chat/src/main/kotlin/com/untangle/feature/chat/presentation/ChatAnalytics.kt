@@ -19,6 +19,10 @@ import com.untangle.core.network.error.HttpResponseStatus
  * `elapsed_ms`는 **그 이벤트가 닫는 단위의 지속 시간**이다 — 턴 이벤트는 프롬프트가 뜬 순간부터
  * 사용자가 행동한 순간까지, 구간 이벤트(쪼개기·온보딩)는 그 구간의 시작 표식부터 끝까지.
  * 기계 시간(AI 왕복)은 `latency_ms`로 이름을 나눠 사람 시간과 섞이지 않게 한다.
+ *
+ * `_shown`으로 끝나는 이벤트는 **화면에 떴다**는 뜻이라 stale 결과를 떨구는 reveal 가드 **뒤에서만**
+ * 찍는다(`brain_dump_result`는 반대로 가드 앞이다 — 그건 "응답이 도착했다"는 전송 사실이고 이름도
+ * 그렇게 말한다). 이름과 실제가 어긋나면 나중에 아무도 그 차이를 기억하지 못한다.
  */
 
 /** 쪼개기가 시작된 경위 — 세 진입로가 서로 다른 의도라 한 값으로 뭉치면 A 가설의 층이 흐려진다. */
@@ -197,6 +201,58 @@ internal fun AnalyticsHelper.logSplitStarted(
     ),
 )
 
+/**
+ * AI가 되물었다 — 대화의 **AI 쪽**을 남기는 행이다. 이것 없이는 던져진 질문 수를 셀 수 없고("평균 몇
+ * 번 묻는가"), 답하지 않고 떠난 마지막 질문은 흔적조차 남지 않는다.
+ *
+ * [questionIndex]는 [logSplitQuestionAnswered]와 **같은 축**(그 대화에서 몇 번째로 뜬 질문인가)이라 두
+ * 이벤트가 (task_id, question_index)로 1:1 조인된다 — 답이 없는 index가 곧 이탈 지점이다.
+ *
+ * [optionCount]가 답의 `input_type`과 짝이 되면 "선택지를 셋 줬는데도 직접 썼다"가 수치가 된다. 0은
+ * 결측이 아니라 "선택지 없이 물었다"는 사실이다.
+ */
+internal fun AnalyticsHelper.logSplitQuestionShown(
+    onboarding: Boolean,
+    taskId: String?,
+    questionIndex: Int,
+    optionCount: Int,
+) = logEvent(
+    type = EVENT_SPLIT_QUESTION_SHOWN,
+    params = mapOf(
+        PARAM_ONBOARDING to onboarding,
+        PARAM_TASK_ID to taskId,
+        PARAM_QUESTION_INDEX to questionIndex,
+        PARAM_OPTION_COUNT to optionCount,
+    ),
+)
+
+/**
+ * 되묻기가 끝나고 단계가 나왔다 = 구체화 성공. [elapsedMs]는 시작부터 **여기까지**라 저장 시각까지 재는
+ * [logTaskSplitSaved]와 달리 사용자의 검토 시간이 섞이지 않는다 — "AI가 몇 번 물어 얼마 만에 수렴했나"와
+ * "사람이 그 결과를 얼마나 들여다봤나"는 다른 수치이고 고칠 곳도 다르다.
+ */
+internal fun AnalyticsHelper.logSplitResultShown(
+    onboarding: Boolean,
+    taskId: String?,
+    stepCount: Int,
+    questionCount: Int,
+    elapsedMs: Long?,
+) = logEvent(
+    type = EVENT_SPLIT_RESULT_SHOWN,
+    params = mapOf(
+        PARAM_ONBOARDING to onboarding,
+        PARAM_TASK_ID to taskId,
+        PARAM_STEP_COUNT to stepCount,
+        PARAM_QUESTION_COUNT to questionCount,
+        PARAM_ELAPSED_MS to elapsedMs,
+    ),
+)
+
+/**
+ * [questionIndex] = **보낼 때 화면에 있던 질문의 번호**([logSplitQuestionShown]와 같은 축). 단계가 이미
+ * 나온 뒤의 추가 입력은 새 질문에 답하는 것이 아니라 직전 번호를 그대로 달고 온다 — 조인은 질문 행을
+ * 기준으로 잡고 (task_id, question_index)당 가장 이른 답을 취한다.
+ */
 internal fun AnalyticsHelper.logSplitQuestionAnswered(
     onboarding: Boolean,
     taskId: String?,
@@ -285,6 +341,8 @@ private const val EVENT_CHAT_AI_FAILED = "chat_ai_failed"
 private const val EVENT_SPLIT_CANDIDATES_SHOWN = "split_candidates_shown"
 private const val EVENT_SPLIT_CANDIDATE_IMPRESSION = "split_candidate_impression"
 private const val EVENT_SPLIT_STARTED = "split_started"
+private const val EVENT_SPLIT_QUESTION_SHOWN = "split_question_shown"
+private const val EVENT_SPLIT_RESULT_SHOWN = "split_result_shown"
 private const val EVENT_SPLIT_QUESTION_ANSWERED = "split_question_answered"
 private const val EVENT_SPLIT_ABANDONED = "split_abandoned"
 private const val EVENT_TASK_SPLIT_SAVED = "task_split_saved"
@@ -310,6 +368,9 @@ private const val PARAM_SUBTASK_COUNT = "subtask_count"
 private const val PARAM_TITLE_LENGTH = "title_length"
 private const val PARAM_SOURCE = "source"
 private const val PARAM_QUESTION_INDEX = "question_index"
+private const val PARAM_QUESTION_COUNT = "question_count"
+private const val PARAM_OPTION_COUNT = "option_count"
+private const val PARAM_STEP_COUNT = "step_count"
 private const val PARAM_LAST_QUESTION_INDEX = "last_question_index"
 private const val PARAM_INPUT_TYPE = "input_type"
 private const val PARAM_STAGE = "stage"

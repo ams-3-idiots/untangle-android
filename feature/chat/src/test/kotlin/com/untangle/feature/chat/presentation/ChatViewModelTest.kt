@@ -28,6 +28,7 @@ import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.emptyFlow
@@ -1206,8 +1207,15 @@ class ChatViewModelTest {
 
         val abandoned = events("split_abandoned").single()
         assertThat(abandoned["task_id"]).isEqualTo("task-1")
-        assertThat(abandoned["last_question_index"]).isEqualTo(1)
+        // 답한 번호가 아니라 **떠날 때 화면에 있던 질문** — 답이 온 뒤 AI가 한 번 더 물었고, 거기서 멈췄다.
+        assertThat(abandoned["last_question_index"]).isEqualTo(2)
         assertThat(abandoned["stage"]).isEqualTo("question")
+
+        // 그 번호에 답변 행이 없다는 사실이 곧 이탈 지점이다(조인의 쓸모).
+        val answered = events("split_question_answered").map { it["question_index"] }
+        assertThat(events("split_question_shown").map { it["question_index"] })
+            .containsExactly(1, 2).inOrder()
+        assertThat(answered).doesNotContain(abandoned["last_question_index"])
     }
 
     @Test
@@ -1340,5 +1348,111 @@ class ChatViewModelTest {
         verify(exactly = 1) { tti.cancelAll() }
         verify(exactly = 1) { tti.start("chat:split") }
         verify(exactly = 1) { tti.end("chat:split", TtiOutcome.SUCCESS) }
+    }
+
+    // ---- 되묻기 계측 ----------------------------------------------------------------------------
+
+    /** 질문 턴: 단계 없이 선택지만 온다. */
+    private fun questionTurn(options: List<String> = emptyList()) = ChatOutcome.Success(
+        DecomposeResult(
+            sessionId = "dec-1",
+            items = null,
+            options = options,
+            firstStep = null,
+            assistantText = "언제까지 끝내야 하나요?",
+        ),
+    )
+
+    @Test
+    fun `a question and its answer land on the same index`() {
+        // 두 이벤트가 (task_id, question_index)로 조인된다 — 축이 어긋나면 "몇 번째 질문에서 멈췄나"를
+        // 아무도 복원할 수 없다.
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        coEvery { repository.startDecompose(any(), any()) } returns
+            questionTurn(options = listOf("이번 주 안에", "다음 주", "아직 몰라"))
+        coEvery { repository.continueDecompose(any(), any()) } returns questionTurn()
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        val first = events("split_question_shown").single()
+        assertThat(first["question_index"]).isEqualTo(1)
+        assertThat(first["task_id"]).isEqualTo("task-1")
+        // 선택지 개수만 남는다 — 문구는 담지 않는다.
+        assertThat(first["option_count"]).isEqualTo(3)
+        // 재시도(503/타임아웃)는 repository 안에서 끝나므로 응답 하나 = 행 하나다.
+        coVerify(exactly = 1) { repository.startDecompose(any(), any()) }
+
+        vm.handleIntent(ChatContract.Intent.Send("이번 주 안에"))
+
+        assertThat(events("split_question_answered").single()["question_index"]).isEqualTo(1)
+        // 답이 다음 질문을 불렀다 = 새 번호.
+        assertThat(events("split_question_shown").map { it["question_index"] })
+            .containsExactly(1, 2).inOrder()
+    }
+
+    @Test
+    fun `a question with no options is recorded as zero, not as missing`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        coEvery { repository.startDecompose(any(), any()) } returns questionTurn()
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        assertThat(events("split_question_shown").single()["option_count"]).isEqualTo(0)
+    }
+
+    @Test
+    fun `regenerating asks again under a fresh number, never a duplicate`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        coEvery { repository.startDecompose(any(), any()) } returns questionTurn()
+        coEvery { repository.continueDecompose(any(), any()) } returns questionTurn()
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        vm.handleIntent(ChatContract.Intent.Regenerate)
+
+        val indices = events("split_question_shown").map { it["question_index"] }
+        assertThat(indices).containsExactly(1, 2).inOrder()
+        assertThat(indices).containsNoDuplicates()
+    }
+
+    @Test
+    fun `steps arriving close the questioning instead of adding to it`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        coEvery { repository.startDecompose(any(), any()) } returns questionTurn()
+        // 두 번째 턴에서 단계가 나온다 = 구체화 완료.
+        coEvery { repository.continueDecompose(any(), any()) } returns ChatOutcome.Success(
+            DecomposeResult("dec-1", listOf(aiTask("1단계"), aiTask("2단계")), emptyList(), null, "쪼갰어요"),
+        )
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        vm.handleIntent(ChatContract.Intent.Send("이번 주 안에"))
+
+        val result = events("split_result_shown").single()
+        assertThat(result["task_id"]).isEqualTo("task-1")
+        assertThat(result["step_count"]).isEqualTo(2)
+        // 단계에 닿기까지 AI가 되물은 횟수 — G의 축이다.
+        assertThat(result["question_count"]).isEqualTo(1)
+        // 결과는 질문이 아니다.
+        assertThat(events("split_question_shown")).hasSize(1)
+    }
+
+    @Test
+    fun `a turn the user never saw is not recorded as shown`() {
+        // 이름이 "보였다"이므로 stale 가드에 걸린 턴은 찍히지 않는다 — brain_dump_result(전송 사실)와
+        // 다르게 다뤄지는 지점.
+        val held = CompletableDeferred<ChatOutcome<DecomposeResult>>()
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        coEvery { repository.startDecompose(any(), any()) } coAnswers { held.await() }
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        // 응답을 기다리는 동안 사용자가 다른 모드로 갈아탄다 → reveal 가드가 결과를 떨군다.
+        vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump))
+        held.complete(questionTurn(options = listOf("이번 주 안에")))
+
+        assertThat(events("split_question_shown")).isEmpty()
+        assertThat(events("split_result_shown")).isEmpty()
     }
 }

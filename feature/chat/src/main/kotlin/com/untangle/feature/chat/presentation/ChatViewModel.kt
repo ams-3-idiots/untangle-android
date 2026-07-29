@@ -108,7 +108,13 @@ internal class ChatViewModel @Inject constructor(
     private var turnPromptAt: Long = nowMs()
     private var splitStartedAt: Long? = null
     private var splitTaskId: String? = null
-    private var splitAnsweredQuestions: Int = 0
+
+    /**
+     * 이 쪼개기에서 지금까지 **뜬** 질문 수 = 화면에 있는 질문의 번호. 질문 이벤트와 답변 이벤트가 이
+     * 한 값을 함께 읽어 `(task_id, question_index)`로 1:1 조인된다 — 답한 횟수를 따로 세면 [다시
+     * 쪼개기]가 낀 대화에서 두 축이 어긋나 같은 번호가 두 질문을 가리킨다.
+     */
+    private var splitQuestionsShown: Int = 0
     private var splitRegenerated: Boolean = false
     private var onboardingStartedAt: Long? = null
     private var onboardingSavedCount: Int = 0
@@ -613,7 +619,8 @@ internal class ChatViewModel @Inject constructor(
         analyticsHelper.logSplitAbandoned(
             onboarding = state.onboarding,
             taskId = splitTaskId,
-            lastQuestionIndex = splitAnsweredQuestions,
+            // 떠날 때 화면에 있던 질문 번호 — 그 index의 답변 행이 없다는 사실이 곧 이탈 지점이다.
+            lastQuestionIndex = splitQuestionsShown,
             sawResult = state.resultVisible && state.resultCards.isNotEmpty(),
             elapsedMs = nowMs() - startedAt,
         )
@@ -838,11 +845,11 @@ internal class ChatViewModel @Inject constructor(
 
             // Split 대화 중: decompose 계속(옵션 픽/타이핑 답).
             s.mode == ChatMode.Split && s.splitTarget != null && !s.thinking -> {
-                splitAnsweredQuestions += 1
                 analyticsHelper.logSplitQuestionAnswered(
                     onboarding = s.onboarding,
                     taskId = s.splitTargetId,
-                    questionIndex = splitAnsweredQuestions,
+                    // 답이 향하는 곳은 지금 화면에 있는 질문이다 — 그 번호를 그대로 쓴다.
+                    questionIndex = splitQuestionsShown,
                     // 서버가 준 선택지와 글자까지 같으면 칩 탭이다 — 두 경로가 같은 `Send`로 들어와
                     // 구분할 다른 표식이 없고, 같은 문장을 직접 친 경우도 의미상 같은 답이다.
                     fromOption = text in s.splitOptions,
@@ -996,7 +1003,7 @@ internal class ChatViewModel @Inject constructor(
                 val cards = r.items
                     ?.let { (listOfNotNull(r.firstStep) + it).toCards("sp", currentState.turnSeq) }
                     ?: emptyList()
-                reveal(ChatMode.Split) {
+                val shown = reveal(ChatMode.Split) {
                     ChatContract.Event.AiCardsRevealed(
                         assistantText = r.assistantText.ifBlank { SP_RESULT_FALLBACK },
                         cards = cards,
@@ -1004,6 +1011,7 @@ internal class ChatViewModel @Inject constructor(
                         sessionId = r.sessionId,
                     )
                 }
+                if (shown) logDecomposeTurn(cards.size, r.options.size)
                 tti.end(trace, TtiOutcome.SUCCESS)
             }
             is ChatOutcome.Failure -> {
@@ -1015,13 +1023,15 @@ internal class ChatViewModel @Inject constructor(
 
     /**
      * Apply a reveal event only if the launching [mode] is still active and the call still in flight —
-     * await 중 모드 전환/리셋이 stale 결과를 흘리지 못하게.
+     * await 중 모드 전환/리셋이 stale 결과를 흘리지 못하게. 반환값은 **실제로 화면에 반영됐는가** —
+     * `_shown` 계측이 이 답을 받아야 이름과 사실이 어긋나지 않는다.
      */
-    private fun reveal(mode: ChatMode, event: () -> ChatContract.Event) {
-        if (currentState.mode != mode || !currentState.thinking) return
+    private fun reveal(mode: ChatMode, event: () -> ChatContract.Event): Boolean {
+        if (currentState.mode != mode || !currentState.thinking) return false
         dispatch(event())
         // 결과가 떴다 = 공이 사용자에게 넘어갔다. 다음 행동까지의 시간은 여기부터 잰다.
         turnPromptAt = nowMs()
+        return true
     }
 
     /** Drop the indicator and show the error snackbar — guarded like [reveal]. */
@@ -1037,11 +1047,39 @@ internal class ChatViewModel @Inject constructor(
         setSideEffect(ChatContract.SideEffect.ShowMessage(status.toUserMessage()))
     }
 
+    /**
+     * decompose 턴 하나가 화면에 반영됐다 — 단계가 나왔으면 구체화가 끝난 것이고, 아니면 되물은 것이다.
+     * 분기 기준은 `items != null`이 아니라 **그려진 카드 수**다: 빈 목록이 와도 화면은 질문 턴과 똑같이
+     * 보이므로, 화면이 쓰는 판정을 그대로 써야 로그가 화면과 갈리지 않는다.
+     *
+     * 재시도(503/타임아웃)는 repository 안에서 끝나 이 함수까지 한 번만 온다. [다시 쪼개기]는 새 턴이라
+     * 새 번호를 받는다(같은 번호의 중복이 아니다).
+     */
+    private fun logDecomposeTurn(stepCount: Int, optionCount: Int) {
+        if (stepCount > 0) {
+            analyticsHelper.logSplitResultShown(
+                onboarding = currentState.onboarding,
+                taskId = splitTaskId,
+                stepCount = stepCount,
+                questionCount = splitQuestionsShown,
+                elapsedMs = elapsedSince(splitStartedAt),
+            )
+            return
+        }
+        splitQuestionsShown += 1
+        analyticsHelper.logSplitQuestionShown(
+            onboarding = currentState.onboarding,
+            taskId = splitTaskId,
+            questionIndex = splitQuestionsShown,
+            optionCount = optionCount,
+        )
+    }
+
     /** 쪼개기 구간 시작 — 시각·질문 수·재생성 여부가 여기서 리셋되고 [logSplitAbandoned]가 읽는다. */
     private fun startSplitLedger(taskId: String, trigger: SplitTrigger) {
         splitStartedAt = nowMs()
         splitTaskId = taskId
-        splitAnsweredQuestions = 0
+        splitQuestionsShown = 0
         splitRegenerated = false
         analyticsHelper.logSplitStarted(
             onboarding = currentState.onboarding,
@@ -1053,7 +1091,7 @@ internal class ChatViewModel @Inject constructor(
     private fun resetSplitLedger() {
         splitStartedAt = null
         splitTaskId = null
-        splitAnsweredQuestions = 0
+        splitQuestionsShown = 0
         splitRegenerated = false
     }
 
