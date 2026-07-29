@@ -3,6 +3,8 @@ package com.untangle.feature.chat.presentation
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.tti.TtiOutcome
+import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.Importance
 import com.untangle.core.navigation.ChatStartMode
@@ -62,6 +64,21 @@ private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
 }
 
 /**
+ * TTI trace 이름 — **이 슬라이스가 소유한다**(중앙 enum 없음): 추적 단위는 이 피처의 AI 턴 4종이다.
+ *
+ * 측정 구간 "chat AI 턴 TTI" = 사용자 입력이 AI 턴을 시작한 순간 → 결과가 상태로 반영되어 다시 입력
+ * 가능해진 순간. 실제 픽셀 draw가 아니라 **ViewModel 상태 방출** 기준이다(차이는 한 프레임 수준).
+ */
+private fun ChatMode.ttiTrace(): String = when (this) {
+    ChatMode.BrainDump -> "chat:brain_dump"
+    ChatMode.QuickAdd -> "chat:quick_add"
+    ChatMode.Split -> "chat:split"
+    ChatMode.WhatNow -> "chat:what_now"
+    // AI 호출이 없는 대기 상태 — 추적을 여는 네 handler 중 어느 것도 이 값으로 오지 않는다.
+    ChatMode.None -> "chat:none"
+}
+
+/**
  * Chat MVI ViewModel. Transcript는 **append-only**: frozen scrollback이 [ChatContract.State.history]
  * 에 살고, 새 세그먼트가 시작될 때마다 [freeze]로 얼려 append하며 [SavedStateHandle]로 프로세스
  * 데스를 살아남는다. AI 결과는 모드/`thinking` 가드가 유지될 때만 반영([reveal]). 오버레이 VM은
@@ -72,6 +89,7 @@ internal class ChatViewModel @Inject constructor(
     private val repository: ChatRepository,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
+    private val tti: TtiTracker,
     private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
     ChatContract.State(
@@ -500,6 +518,9 @@ internal class ChatViewModel @Inject constructor(
      * 진행 중이던 턴은 리셋된다.
      */
     private fun onEnter(itemId: String?, onboarding: Boolean, startMode: ChatStartMode?) {
+        // 오버레이 VM은 시트 close를 넘어 살아남는다 — 직전 오픈에서 결과를 못 보고 나간 턴은 여기서
+        // BOUNCE로 회수한다(그러지 않으면 다음 오픈의 턴 시간에 섞인다).
+        tti.cancelAll()
         if (onboarding) {
             enterOnboarding()
             return
@@ -886,6 +907,8 @@ internal class ChatViewModel @Inject constructor(
 
     private suspend fun handleDump(text: String) {
         val calledAt = nowMs()
+        val trace = ChatMode.BrainDump.ttiTrace()
+        tti.start(trace)
         when (val outcome = repository.dump(text)) {
             is ChatOutcome.Success -> {
                 val r = outcome.value
@@ -904,12 +927,19 @@ internal class ChatViewModel @Inject constructor(
                         sessionId = r.sessionId,
                     )
                 }
+                // [reveal]이 모드/thinking 가드로 결과를 떨궈도 닫는다 — AI 턴 자체는 끝났다.
+                tti.end(trace, TtiOutcome.SUCCESS)
             }
-            is ChatOutcome.Failure -> failAi(ChatMode.BrainDump, outcome.status)
+            is ChatOutcome.Failure -> {
+                failAi(ChatMode.BrainDump, outcome.status)
+                tti.end(trace, TtiOutcome.FAILURE)
+            }
         }
     }
 
     private suspend fun handleSingleAdd(text: String) {
+        val trace = ChatMode.QuickAdd.ttiTrace()
+        tti.start(trace)
         when (val outcome = repository.singleAdd(text)) {
             is ChatOutcome.Success -> {
                 val r = outcome.value
@@ -921,12 +951,18 @@ internal class ChatViewModel @Inject constructor(
                         sessionId = r.sessionId,
                     )
                 }
+                tti.end(trace, TtiOutcome.SUCCESS)
             }
-            is ChatOutcome.Failure -> failAi(ChatMode.QuickAdd, outcome.status)
+            is ChatOutcome.Failure -> {
+                failAi(ChatMode.QuickAdd, outcome.status)
+                tti.end(trace, TtiOutcome.FAILURE)
+            }
         }
     }
 
     private suspend fun handleSuggest(text: String) {
+        val trace = ChatMode.WhatNow.ttiTrace()
+        tti.start(trace)
         when (val outcome = repository.suggest(text)) {
             is ChatOutcome.Success -> {
                 val r = outcome.value
@@ -941,12 +977,18 @@ internal class ChatViewModel @Inject constructor(
                         sessionId = r.sessionId,
                     )
                 }
+                tti.end(trace, TtiOutcome.SUCCESS)
             }
-            is ChatOutcome.Failure -> failAi(ChatMode.WhatNow, outcome.status)
+            is ChatOutcome.Failure -> {
+                failAi(ChatMode.WhatNow, outcome.status)
+                tti.end(trace, TtiOutcome.FAILURE)
+            }
         }
     }
 
     private suspend fun handleDecompose(call: suspend () -> ChatOutcome<DecomposeResult>) {
+        val trace = ChatMode.Split.ttiTrace()
+        tti.start(trace)
         when (val outcome = call()) {
             is ChatOutcome.Success -> {
                 val r = outcome.value
@@ -962,8 +1004,12 @@ internal class ChatViewModel @Inject constructor(
                         sessionId = r.sessionId,
                     )
                 }
+                tti.end(trace, TtiOutcome.SUCCESS)
             }
-            is ChatOutcome.Failure -> failAi(ChatMode.Split, outcome.status)
+            is ChatOutcome.Failure -> {
+                failAi(ChatMode.Split, outcome.status)
+                tti.end(trace, TtiOutcome.FAILURE)
+            }
         }
     }
 

@@ -18,8 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -29,7 +27,9 @@ import com.untangle.feature.chat.presentation.ChatEntry
 import com.untangle.feature.chat.presentation.ChatMode
 
 /* --------------------------------------------------------------------------------------
- * Input strip — core:ui UntangleInputBar wrapped in a white strip with a top hairline.
+ * Input strip — 대화 캔버스(background.gray) 위에 그대로 얹히는 core:ui UntangleInputBar.
+ * **흰 표면은 입력바 pill만 소유한다**: 스트립에 배경·상단 hairline을 두면 그 블록이 바로 위의 AI
+ * 고지까지 감싸 "고지가 입력바에 묶여 있다"로 읽힌다(필드 가독성은 pill이 이미 담보한다).
  * ------------------------------------------------------------------------------------ */
 
 @Composable
@@ -37,8 +37,6 @@ internal fun ChatInputStrip(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
-    val colors = UntangleTheme.colors
-    val hairline = UntangleTheme.dimens.hairline
     UntangleInputBar(
         onSend = { onIntent(ChatContract.Intent.Send(it)) },
         placeholder = placeholderFor(state),
@@ -47,15 +45,6 @@ internal fun ChatInputStrip(
         enabled = state.inputEnabled,
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.background.basic)
-            .drawBehind {
-                drawLine(
-                    color = colors.border,
-                    start = Offset(0f, 0f),
-                    end = Offset(size.width, 0f),
-                    strokeWidth = hairline.toPx(),
-                )
-            }
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
     )
 }
@@ -75,7 +64,9 @@ internal fun SplitOptionsPanel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = UntangleTheme.dimens.gutter)
-            .padding(top = 8.dp, bottom = 8.dp),
+            // 위 여백은 아래보다 넓다 — 첫 pill이 방금 온 질문 버블에 바싹 붙으면 답을 고르기 전에
+            // 무엇을 묻는지가 먼저 읽히지 않는다.
+            .padding(top = UntangleTheme.dimens.space5, bottom = 8.dp),
     ) {
         options.forEach { option ->
             SplitOptionButton(label = option, onClick = { onSelect(option) })
