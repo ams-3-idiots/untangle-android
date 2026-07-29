@@ -20,6 +20,9 @@ dependencies {
     // Unit test harness [test/unit-test-harness]. Test sources are added separately.
     // TtiTracker takes its clock as a constructor seam, so its tests never touch
     // SystemClock — plain JVM junit + truth is enough (no Robolectric).
+    // mockk 은 CrashReporter seam 검증용 — FirebaseCrashlytics 는 final 클래스라 페이크를 손으로
+    // 쓸 수 없다(레닥션 자체는 순수 함수라 mockk 없이 테스트된다).
     testImplementation(libs.junit)
     testImplementation(libs.truth)
+    testImplementation(libs.mockk)
 }

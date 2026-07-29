@@ -17,6 +17,10 @@
 ### 크래시 리포팅 (CrashReporter seam — AnalyticsHelper 1:1 미러)
 - `CrashReporter` 인터페이스(`recordException(throwable)` + `log(message)` 브레드크럼). non-fatal 리포팅 seam(fatal 자동 캡처는 app 빌드 배선 소관).
 - 구현 2종(모두 `internal`): `FirebaseCrashReporter`(src/main, `FirebaseCrashlytics` 위임), `StubCrashReporter`(src/main, logcat only, Firebase 미접촉).
+- **전송 페이로드 레닥션은 seam에서 default-deny**(release only): `FirebaseCrashReporter.recordException`이 `redactedForReport()`(`CrashReportRedaction.kt` — Firebase 미접촉 순수 함수)를 태워 **모든 `message`를 버리고**(cause 체인·suppressed 포함) 타입 FQCN·스택 트레이스만 보낸다. 예외 메시지는 실패 지점의 데이터를 담는다(역직렬화 예외의 JSON 조각 = 원격 응답 본문). 안전한 타입의 메시지만 통과시키는 규칙은 라이브러리 포맷 변경 한 번에 뚫리므로 기본이 폐기고, 기기를 떠나는 유일한 지점에서 막아야 새 호출부도 기본 안전이다.
+- `RedactedThrowable`의 `message` = 원래 FQCN이라 콘솔 제목은 `RedactedThrowable: <원래 타입>`, 스택은 원본 그대로 옮긴다(**Crashlytics 그룹핑이 스택 프레임 기준**). cause 체인은 재귀 레닥션 — 순환 cause 가드 + 깊이 상한 8.
+- `StubCrashReporter`(debug)는 **원문 유지** — logcat은 기기를 떠나지 않으므로 디버깅 충실도를 낮출 이유가 없다. 이 비대칭이 의도다.
+- `log(message)` 브레드크럼은 레닥션 대상이 아니다 — 호출부가 쓰는 **상수 문자열만** 허용한다(변수·예외 메시지·응답 내용을 실으면 `recordException`에서 막은 유출을 브레드크럼으로 다시 연다).
 - Hilt: `FirebaseCrashlyticsModule`(src/main, `FirebaseCrashlytics.getInstance()` 싱글턴 provide, lazy — `FirebaseAnalytics`와 달리 Context 인자 없음). @Binds 교체 모듈 `CrashReporterModule`은 **build type source set**에만: `src/debug` → Stub, `src/release` → Firebase (src/main에 두면 이중 바인딩). `AnalyticsModule`과 별도 파일(seam별 바인딩 분리).
 
 ### TTI (TtiTracker seam — `tti/` 패키지)
