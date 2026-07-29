@@ -6,6 +6,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.model.Importance
 import com.untangle.core.navigation.ChatStartMode
+import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
@@ -54,6 +55,12 @@ class ChatViewModelTest {
     private val reportRepository: ReportRepository = mockk(relaxed = true)
     private val analyticsHelper: AnalyticsHelper = mockk(relaxed = true)
 
+    /** 방출된 이벤트를 순서대로 받아 두는 기록기 — 계측 단언은 이 목록만 읽는다. */
+    private val logged = mutableListOf<Pair<String, Map<String, Any?>>>()
+
+    private fun events(name: String): List<Map<String, Any?>> =
+        logged.filter { it.first == name }.map { it.second }
+
     // Real SavedStateHandle is Android-backed (Bundle) — a JVM test mocks the two-key surface the VM
     // touches: get() always misses (fresh open) and set() records silently.
     private val savedStateHandle: SavedStateHandle = mockk()
@@ -61,6 +68,10 @@ class ChatViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        logged.clear()
+        every { analyticsHelper.logEvent(any(), any()) } answers {
+            logged += firstArg<String>() to secondArg<Map<String, Any?>>()
+        }
         every { savedStateHandle.get<Any>(any()) } returns null
         justRun { savedStateHandle.set(any(), any<Any>()) }
         every { repository.observeUserName() } returns emptyFlow()
@@ -1086,5 +1097,204 @@ class ChatViewModelTest {
         coVerify(exactly = 0) { repository.homeSnapshot() }
         assertThat(state.entry).isEqualTo(ChatEntry.Standard)
         assertThat(state.pickLimit).isEqualTo(BD_PICK_LIMIT)
+    }
+
+    // ---- 계측 (#191) ---------------------------------------------------------------------------
+
+    @Test
+    fun `every exposed candidate leaves a row, tied to one impression`() {
+        // 고르지 **않은** 후보가 남기는 유일한 흔적이다 — 여기서 빠지면 대조군을 사후에 만들 수 없다.
+        coEvery { repository.homeSnapshot() } returns homeSnapshot(
+            active = listOf(savedTodo("t1"), savedTodo("t2", estimatedMinutes = 30), savedTodo("t3")),
+        )
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        val exposure = events("split_candidates_shown").single()
+        assertThat(exposure["candidate_count"]).isEqualTo(3)
+        assertThat(exposure["trigger"]).isEqualTo("entry_policy")
+
+        val rows = events("split_candidate_impression")
+        assertThat(rows.map { it["task_id"] }).containsExactly("t1", "t2", "t3").inOrder()
+        assertThat(rows.map { it["impression_id"] }.distinct()).containsExactly(exposure["impression_id"])
+        assertThat(rows[1]["size_at_creation"]).isEqualTo(30)
+    }
+
+    @Test
+    fun `candidates shown after a save are marked apart from the entry policy's`() {
+        // 방금 만든 것들과 오늘 남은 것들은 다른 모집단이라 한 값으로 뭉치면 안 된다.
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+
+        vm.handleIntent(ChatContract.Intent.Commit)
+
+        assertThat(events("split_candidates_shown").single()["trigger"]).isEqualTo("after_save")
+    }
+
+    @Test
+    fun `a split save records the parent, its new subtasks, and closes the span`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        vm.handleIntent(ChatContract.Intent.Commit)
+        vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))
+        vm.handleIntent(ChatContract.Intent.ConfirmSplitPick)
+
+        assertThat(events("split_started").single()["trigger"]).isEqualTo("candidate")
+
+        vm.handleIntent(ChatContract.Intent.Commit)
+
+        val saved = events("task_split_saved").single()
+        assertThat(saved["task_id"]).isEqualTo("saved-0")
+        assertThat(saved["subtask_count"]).isEqualTo(2)
+        assertThat(saved["regenerated"]).isEqualTo(false)
+
+        // 하위 항목도 각자 생성 사실을 남긴다 — 부모 아래라는 것은 parent_id가 말한다.
+        val subtasks = events("task_created").filter { it["source"] == "ai_split" }
+        assertThat(subtasks).hasSize(2)
+        assertThat(subtasks.map { it["parent_id"] }.distinct()).containsExactly("saved-0")
+
+        // 저장이 구간을 닫았으므로 이후의 닫힘은 이탈이 아니다.
+        vm.handleIntent(ChatContract.Intent.SheetClosed)
+        assertThat(events("split_abandoned")).isEmpty()
+    }
+
+    @Test
+    fun `closing mid-question records the abandonment with how far it got`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        // 질문 턴: items 없이 선택지만 온다 — 사용자는 아직 단계를 보지 못했다.
+        coEvery { repository.startDecompose(any(), any()) } returns ChatOutcome.Success(
+            DecomposeResult(
+                sessionId = "dec-1",
+                items = null,
+                options = listOf("이번 주 안에"),
+                firstStep = null,
+                assistantText = "언제까지 끝내야 하나요?",
+            ),
+        )
+        coEvery { repository.continueDecompose(any(), any()) } returns ChatOutcome.Success(
+            DecomposeResult(
+                sessionId = "dec-1",
+                items = null,
+                options = emptyList(),
+                firstStep = null,
+                assistantText = "어디서 하실 건가요?",
+            ),
+        )
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        assertThat(events("split_started").single()["trigger"]).isEqualTo("edit_sheet")
+
+        vm.handleIntent(ChatContract.Intent.Send("이번 주 안에"))
+
+        val answer = events("split_question_answered").single()
+        assertThat(answer["question_index"]).isEqualTo(1)
+        // 서버가 준 선택지를 그대로 보냈다 = 칩 탭.
+        assertThat(answer["input_type"]).isEqualTo("option")
+
+        vm.handleIntent(ChatContract.Intent.SheetClosed)
+
+        val abandoned = events("split_abandoned").single()
+        assertThat(abandoned["task_id"]).isEqualTo("task-1")
+        assertThat(abandoned["last_question_index"]).isEqualTo(1)
+        assertThat(abandoned["stage"]).isEqualTo("question")
+    }
+
+    @Test
+    fun `a freeform answer is told apart from a tapped option`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        coEvery { repository.startDecompose(any(), any()) } returns ChatOutcome.Success(
+            DecomposeResult(
+                sessionId = "dec-1",
+                items = null,
+                options = listOf("이번 주 안에"),
+                firstStep = null,
+                assistantText = "언제까지 끝내야 하나요?",
+            ),
+        )
+        coEvery { repository.continueDecompose(any(), any()) } returns ChatOutcome.Success(
+            DecomposeResult("dec-1", null, emptyList(), null, "그 다음은요?"),
+        )
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        vm.handleIntent(ChatContract.Intent.Send("모레까지요"))
+
+        assertThat(events("split_question_answered").single()["input_type"]).isEqualTo("freeform")
+    }
+
+    @Test
+    fun `an unfinished split is not reported as abandoned on a configuration change`() {
+        // 설정 변경엔 SheetClosed 자체가 오지 않는다(ChatSheet가 거른다) — VM 쪽에서 이탈을 자체
+        // 판단하지 않는다는 사실을 고정한다: 신호 없이는 아무것도 기록되지 않는다.
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        assertThat(events("split_abandoned")).isEmpty()
+    }
+
+    @Test
+    fun `the onboarding funnel separates entering from finishing`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
+
+        // 완료 플래그는 "한 번 열었다"는 뜻이라(#152) 완주는 홈 CTA에서만 나온다.
+        assertThat(events("onboarding_chat_entered")).hasSize(1)
+        assertThat(events("onboarding_completed")).isEmpty()
+
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(1)))
+        vm.handleIntent(ChatContract.Intent.Commit)
+        vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))
+        vm.handleIntent(ChatContract.Intent.ConfirmSplitPick)
+        vm.handleIntent(ChatContract.Intent.Commit)
+        vm.handleIntent(ChatContract.Intent.GoHome)
+
+        // 온보딩이 실제로 만든 할 일: BD 픽 2 + 쪼갠 단계 2.
+        assertThat(events("onboarding_completed").single()["saved_count"]).isEqualTo(4)
+        assertThat(events("brain_dump_submitted").single()["onboarding"]).isEqualTo(true)
+    }
+
+    @Test
+    fun `a dump reports what the user typed only as a length`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        vm.handleIntent(ChatContract.Intent.Send("빨래하고 설거지하고 청소해야 해"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        vm.handleIntent(ChatContract.Intent.Commit)
+
+        val submitted = events("brain_dump_submitted").single()
+        assertThat(submitted["input_length"]).isEqualTo("빨래하고 설거지하고 청소해야 해".length)
+        assertThat(events("brain_dump_result").single()["extracted_count"]).isEqualTo(4)
+
+        // 이 앱이 다루는 것은 사용자의 머릿속 내용이다 — 어떤 파라미터에도 그 문장이나 할 일 제목이
+        // 실려서는 안 된다.
+        val strings = logged.flatMap { (_, params) -> params.values.filterIsInstance<String>() }
+        assertThat(strings.none { it.contains("빨래") || it.contains("설거지") }).isTrue()
+    }
+
+    @Test
+    fun `an AI failure is bucketed, not carried as a message`() {
+        coEvery { repository.dump(any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable)
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+
+        val failure = events("chat_ai_failed").single()
+        assertThat(failure["mode"]).isEqualTo("brain_dump")
+        assertThat(failure["status"]).isEqualTo("server_error")
+        assertThat(failure["http_code"]).isEqualTo(503L)
+        assertThat(events("brain_dump_result")).isEmpty()
     }
 }

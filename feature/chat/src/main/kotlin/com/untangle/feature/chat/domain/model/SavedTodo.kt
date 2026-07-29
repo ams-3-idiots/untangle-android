@@ -8,4 +8,6 @@ internal data class SavedTodo(
     val id: String,
     val title: String,
     val estimatedMinutes: Int?,
+    /** 이미 딸린 하위 항목 수 — 방금 만들어진 행은 언제나 0이라 commit 결과에선 기본값이 곧 사실이다. */
+    val subtaskCount: Int = 0,
 )
