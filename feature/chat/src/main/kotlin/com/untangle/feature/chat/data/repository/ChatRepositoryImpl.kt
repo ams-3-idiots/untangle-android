@@ -211,6 +211,9 @@ internal class ChatRepositoryImpl @Inject constructor(
             // sessionId, programming errors). Routine offline (IOException) and structured server
             // errors (HttpResponseException) are expected — reporting them floods Crashlytics.
             if (e !is IOException && e !is HttpResponseException) {
+                // 브레드크럼은 상수만 — 변수·예외 메시지·응답 내용을 실으면 리포터가 걷어낸 유출을
+                // 브레드크럼으로 다시 연다.
+                crashReporter.log("callAi residual failure")
                 crashReporter.recordException(e)
             }
             return ChatOutcome.Failure(e.toFailureStatus())
