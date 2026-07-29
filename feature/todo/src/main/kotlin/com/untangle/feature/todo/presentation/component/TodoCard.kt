@@ -139,6 +139,8 @@ private fun ActiveWithSubtasksCard(
 ) {
     val dimens = UntangleTheme.dimens
     val progress = todo.subtasks.progress()
+    // 시간 라벨 = 남은 시간(완료 하위 차감). 저장된 총량은 편집 대상이라 상세 시트 칩이 그대로 보여준다.
+    val remaining = todo.subtasks.remainingMinutes(todo.estimatedMinutes)
 
     Column {
         CardTitleRow(
@@ -155,9 +157,8 @@ private fun ActiveWithSubtasksCard(
 
         Spacer(Modifier.height(dimens.space2)) // 제목행↔메타행 (목업 6px 근사)
         CardMetaRow {
-            val estimate = todo.estimatedMinutes
-            if (estimate != null) TimeLabel(minutes = estimate)
-            if (estimate != null && progress != null) Dot()
+            if (remaining != null) TimeLabel(minutes = remaining)
+            if (remaining != null && progress != null) Dot()
             if (progress != null) SubtaskCountLabel(progress = progress)
         }
 
