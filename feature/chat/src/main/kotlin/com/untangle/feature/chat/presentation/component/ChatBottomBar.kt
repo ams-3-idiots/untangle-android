@@ -64,7 +64,9 @@ internal fun SplitOptionsPanel(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = UntangleTheme.dimens.gutter)
-            .padding(top = 8.dp, bottom = 8.dp),
+            // 위 여백은 아래보다 넓다 — 첫 pill이 방금 온 질문 버블에 바싹 붙으면 답을 고르기 전에
+            // 무엇을 묻는지가 먼저 읽히지 않는다.
+            .padding(top = UntangleTheme.dimens.space5, bottom = 8.dp),
     ) {
         options.forEach { option ->
             SplitOptionButton(label = option, onClick = { onSelect(option) })
