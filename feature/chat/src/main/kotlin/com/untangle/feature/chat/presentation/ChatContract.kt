@@ -3,13 +3,14 @@ package com.untangle.feature.chat.presentation
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.model.Importance
 import com.untangle.core.navigation.ChatStartMode
+import com.untangle.feature.chat.domain.model.DAILY_TASK_CAP
 import com.untangle.feature.chat.domain.model.SavedTodo
 
 /**
- * "오늘 할 일"의 정원(제품 전역 규칙) — BD 픽 상한이자 진입 판정([ChatEntry])의 기준선. 세션의
- * 실제 상한은 오늘 배정분을 뺀 [ChatContract.State.pickLimit]다.
+ * 정원 상수([DAILY_TASK_CAP])의 presentation 이름 — BD 픽 상한이자 진입 판정([ChatEntry])의
+ * 기준선. 세션의 실제 상한은 오늘 배정분을 뺀 [ChatContract.State.pickLimit]다.
  */
-internal const val BD_PICK_LIMIT = 3
+internal const val BD_PICK_LIMIT = DAILY_TASK_CAP
 
 internal interface ChatContract {
 
@@ -42,7 +43,8 @@ internal interface ChatContract {
      * @param userName 인사 버블이 렌더 시점에 카피만 치환하는 사용자 이름(히스토리 시드 불변).
      * @param entry 진입 분기([ChatEntry]) — 저장/스킵 후 같은 경로로 재판정된다. 기본
      *   [ChatEntry.Standard] = 정책 미개입이자 판정 도착 전의 자리.
-     * @param pickLimit 이 세션의 BD 픽 상한 = [BD_PICK_LIMIT] − 오늘 배정 수(1..3 클램프).
+     * @param pickLimit 이 세션의 BD 픽 상한 = [BD_PICK_LIMIT] − 오늘 배정 수(0..3 클램프; 0 = 오늘
+     *   자리가 없어 [canStartPick]이 빈 범위 = 저장 CTA 비활성).
      * @param pickTargets 쪼개기 선택 카드([ChatMessage.SplitPick])의 후보 — 진입 판정(오늘의
      *   미완료)과 BD 저장 직후(방금 저장분)가 같은 자리에 들어온다(의미가 하나라 필드 안 나눔).
      */
@@ -225,6 +227,12 @@ internal interface ChatContract {
         ) : Event
 
         data class SplitTargetCreated(val id: String, val title: String) : Event
+
+        /**
+         * Write-first 쪼개기 대상이 정원에 막혀 **저장되지 않았다** — 적은 제목은 echo로 남기고
+         * 대화를 대상 없는 idle로 되돌린다(뒤이어 오는 재판정이 다음 안내를 붙인다).
+         */
+        data class SplitTargetRejected(val title: String) : Event
 
         data class TurnSubmitted(val text: String) : Event
 

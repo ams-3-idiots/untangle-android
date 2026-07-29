@@ -13,6 +13,7 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
+import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.repository.ChatRepository
@@ -357,7 +358,7 @@ class ChatViewModelTest {
         assertThat(state.thumbsUpIds).doesNotContain(secondId)
         assertThat(state.thumbsUpIds).contains(firstId)
         // 결과 버블과 피드백 마커의 id는 같은 턴 스코프 값을 공유한다.
-        assertThat(state.messages).contains(ChatMessage.Ai(secondId, BD_PICK_PROMPT))
+        assertThat(state.messages).contains(ChatMessage.Ai(secondId, bdPickPrompt(state.pickLimit)))
     }
 
     @Test
@@ -415,7 +416,7 @@ class ChatViewModelTest {
         val sessionText = slot<String>()
         coVerify(exactly = 1) { reportRepository.submit(any(), capture(sessionText), any(), "이상해요") }
         // 새 id로도 신고 대상 라인이 정확히 표시된다(serializeTranscript는 id로 매칭).
-        assertThat(sessionText.captured).contains("[신고 대상] AI: $BD_PICK_PROMPT")
+        assertThat(sessionText.captured).contains("[신고 대상] AI: ${bdPickPrompt(BD_PICK_LIMIT)}")
         assertThat(state.reportTargetId).isNull()
     }
 
@@ -1083,6 +1084,42 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `a startMode entry yields to the policy once today is full`() {
+        // #192 — Revisit CTA(startMode)로 열어도 정원이 찬 날엔 BD가 열리지 않는다: 판정이 이긴다.
+        coEvery { repository.homeSnapshot() } returns homeSnapshot(
+            active = listOf(savedTodo("t1", title = "빨래"), savedTodo("t2")),
+            doneCount = 1,
+        )
+        val vm = startVm()
+
+        vm.handleIntent(
+            ChatContract.Intent.Enter(itemId = null, startMode = ChatStartMode.BRAIN_DUMP),
+        )
+
+        assertThat(state.entry).isEqualTo(ChatEntry.SplitOnly)
+        // ModeSelected까지 함께 막지 않으면 BD가 방금 세운 Split 모드를 덮어쓴다.
+        assertThat(state.mode).isEqualTo(ChatMode.Split)
+        assertThat(state.pickLimit).isEqualTo(0)
+        assertThat(state.messages).doesNotContain(ChatMessage.Ai("bd_intro", BD_INTRO))
+        assertThat(state.messages).doesNotContain(ChatMessage.User(ChatMode.BrainDump.chipLabel()))
+        assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
+    }
+
+    @Test
+    fun `a startMode entry on a finished day only celebrates`() {
+        coEvery { repository.homeSnapshot() } returns homeSnapshot(active = emptyList(), doneCount = 3)
+        val vm = startVm()
+
+        vm.handleIntent(
+            ChatContract.Intent.Enter(itemId = null, startMode = ChatStartMode.BRAIN_DUMP),
+        )
+
+        assertThat(state.entry).isEqualTo(ChatEntry.AllDone)
+        assertThat(state.mode).isEqualTo(ChatMode.None)
+        assertThat(state.inputEnabled).isFalse()
+    }
+
+    @Test
     fun `a context entry skips the policy entirely`() {
         coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
         val vm = startVm()
@@ -1103,6 +1140,59 @@ class ChatViewModelTest {
         coVerify(exactly = 0) { repository.homeSnapshot() }
         assertThat(state.entry).isEqualTo(ChatEntry.Standard)
         assertThat(state.pickLimit).isEqualTo(BD_PICK_LIMIT)
+    }
+
+    // ---- write-first 쪼개기와 오늘 정원 (#192) --------------------------------------------------
+
+    /**
+     * 후보 없이 Split 모드에 서 있는 상태(= write-first 입력 단계)로 연다. 오늘이 "완료 2개"면 쪼갤
+     * 대상이 없어 후보 카드가 뜨지 않으므로 입력바로 직접 적는 그 경로가 열린다.
+     */
+    private fun enterWriteFirstSplit(vararg snapshots: HomeSnapshot): ChatViewModel {
+        coEvery { repository.homeSnapshot() } returnsMany snapshots.toList()
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.Split))
+        return vm
+    }
+
+    @Test
+    fun `a write-first split target still saves while the day has room`() {
+        val vm = enterWriteFirstSplit(homeSnapshot(active = emptyList(), doneCount = 2))
+        coEvery { repository.addSplitTarget("이사 준비") } returns "new-1"
+
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+
+        assertThat(state.splitTargetId).isEqualTo("new-1")
+        assertThat(state.splitTarget).isEqualTo("이사 준비")
+        coVerify(exactly = 1) { repository.startDecompose("이사 준비", null) }
+    }
+
+    @Test
+    fun `a rejected write-first target is not decomposed and re-resolves into the picker`() {
+        val vm = enterWriteFirstSplit(
+            homeSnapshot(active = emptyList(), doneCount = 2), // 진입: 아직 자리가 있다
+            // 재판정: 그 사이 정원이 찼다(오늘 3개, 미완료 1개) → 고르는 대화로.
+            homeSnapshot(active = listOf(savedTodo("t1", title = "빨래")), doneCount = 2),
+        )
+        coEvery { repository.addSplitTarget("이사 준비") } returns null
+
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+
+        // 저장이 없었으니 대상도 AI 호출도 없다.
+        coVerify(exactly = 0) { repository.startDecompose(any(), any()) }
+        assertThat(state.splitTargetId).isNull()
+        assertThat(state.splitTarget).isNull()
+        // 적은 말은 남기고 저장하지 않았다는 사실만 알린다.
+        assertThat(state.history).contains(ChatMessage.User("이사 준비"))
+        assertThat(state.history).contains(
+            ChatMessage.Ai(CAP_REJECT_ID, SPLIT_TARGET_REJECTED_NOTICE),
+        )
+        // 그리고 같은 판정 함수가 오늘 정한 일 중에서 고르는 단계를 연다.
+        assertThat(state.entry).isEqualTo(ChatEntry.SplitOnly)
+        assertThat(state.pickTargets.map { it.id }).containsExactly("t1")
+        assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
+        assertThat(state.inputEnabled).isFalse()
     }
 
     // ---- 계측 (#191) ---------------------------------------------------------------------------

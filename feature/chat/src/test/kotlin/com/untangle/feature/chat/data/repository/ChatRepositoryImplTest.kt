@@ -253,9 +253,22 @@ class ChatRepositoryImplTest {
 
     // ---- addSplitTarget() ---------------------------------------------------------------------
 
+    /**
+     * 오늘 배정 스트림을 고정한다 — write-first 정원 가드가 저장 직전에 읽는 그 쿼리들이다.
+     * 하위 스트림은 정원 계산에 들어가지 않지만(정원은 최상위만 센다) `homeSnapshot` 이 후보의
+     * 하위 개수를 채우느라 함께 읽으므로 비워서 고정한다.
+     */
+    private fun stubToday(activeCount: Int, doneCount: Int = 0) {
+        coEvery { dao.observeActive(any()) } returns
+            flowOf(List(activeCount) { taskEntity("a$it") })
+        coEvery { dao.observeDone(any()) } returns flowOf(List(doneCount) { taskEntity("d$it") })
+        coEvery { dao.observeSubtasks() } returns flowOf(emptyList())
+    }
+
     @Test
     fun `addSplitTarget upserts a top-level active todo and returns its generated id`() = runTest {
         val captured = mutableListOf<TaskEntity>()
+        stubToday(activeCount = 0)
         coEvery { dao.nextSortOrder(null) } returns 5120L
         coEvery { dao.upsert(capture(captured)) } just Runs
 
@@ -277,6 +290,7 @@ class ChatRepositoryImplTest {
     @Test
     fun `addSplitTarget stamps today's logical planned_for`() = runTest {
         val captured = mutableListOf<TaskEntity>()
+        stubToday(activeCount = 0)
         coEvery { dao.nextSortOrder(null) } returns 1024L
         coEvery { dao.upsert(capture(captured)) } just Runs
 
@@ -284,6 +298,34 @@ class ChatRepositoryImplTest {
 
         // write-first Split 대상도 챗이 만든 행이다 — 만들자마자 홈의 "오늘 배정분"에 떠야 한다(#141).
         assertThat(captured.single().plannedFor).isEqualTo(logicalTodayKey())
+    }
+
+    @Test
+    fun `addSplitTarget saves nothing once today is full`() = runTest {
+        // #192 — write-first는 새 최상위 할 일을 만드는 경로라 정원(3) 밖으로 새면 안 된다.
+        stubToday(activeCount = 2, doneCount = 1)
+        coEvery { dao.nextSortOrder(null) } returns 1024L
+        coEvery { dao.upsert(any()) } just Runs
+
+        val id = repo.addSplitTarget("이사 준비")
+
+        assertThat(id).isNull()
+        coVerify(exactly = 0) { dao.upsert(any()) }
+    }
+
+    @Test
+    fun `addSplitTarget still saves on the last open slot`() = runTest {
+        // 경계값 2 — 아직 한 자리가 남은 날은 기존 동작 그대로다.
+        val captured = mutableListOf<TaskEntity>()
+        stubToday(activeCount = 1, doneCount = 1)
+        coEvery { dao.nextSortOrder(null) } returns 3072L
+        coEvery { dao.upsert(capture(captured)) } just Runs
+
+        val id = repo.addSplitTarget("이사 준비")
+
+        assertThat(id).isNotNull()
+        assertThat(captured.single().title).isEqualTo("이사 준비")
+        assertThat(captured.single().id).isEqualTo(id)
     }
 
     // ---- homeSnapshot() (#148) -----------------------------------------------------------------

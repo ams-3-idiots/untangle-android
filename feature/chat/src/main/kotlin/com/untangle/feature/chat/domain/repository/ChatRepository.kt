@@ -26,8 +26,12 @@ internal interface ChatRepository {
     /** 오늘 홈의 **1회성 스냅샷**(관찰 아님 — 대화 도중 개수가 흔들려 화면이 재구성되면 안 된다). */
     suspend fun homeSnapshot(): HomeSnapshot
 
-    /** Write-first Split: 제목을 새 활성 최상위 할일로 저장, 반환된 UUID가 Split 타깃(commit의 [parentId]). */
-    suspend fun addSplitTarget(title: String): String
+    /**
+     * Write-first Split: 제목을 새 활성 최상위 할일로 저장, 반환된 UUID가 Split 타깃(commit의
+     * `parentId`). 오늘 정원([com.untangle.feature.chat.domain.model.DAILY_TASK_CAP])이 차 있으면
+     * **저장하지 않고 `null`** — 새 최상위 할 일을 만드는 경로라 정원 밖으로 새면 안 된다.
+     */
+    suspend fun addSplitTarget(title: String): String?
 
     /** 생각쏟아내기 (BrainDump) — `existingTaskTitles`·`clientNow`는 구현이 채운다(호출자는 텍스트만). */
     suspend fun dump(text: String): ChatOutcome<DumpResult>

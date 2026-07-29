@@ -305,6 +305,25 @@ internal class ChatViewModel @Inject constructor(
                     onboarding = state.onboarding,
                 )
 
+            // 저장이 없었으므로 대상도 없다 — echo + "저장 안 함" 한 줄만 얼리고 idle로 되돌린다
+            // (다음 안내는 뒤이어 오는 재판정이 붙인다).
+            is ChatContract.Event.SplitTargetRejected ->
+                ChatContract.State(
+                    history = state.freeze() +
+                        ChatMessage.User(event.title) +
+                        ChatMessage.Ai(CAP_REJECT_ID, SPLIT_TARGET_REJECTED_NOTICE),
+                    mode = ChatMode.None,
+                    chipEntered = false,
+                    turnSeq = state.turnSeq,
+                    entry = state.entry,
+                    pickLimit = state.pickLimit,
+                    pickTargets = state.pickTargets,
+                    thumbsUpIds = state.thumbsUpIds,
+                    reportedIds = state.reportedIds,
+                    userName = state.userName,
+                    onboarding = state.onboarding,
+                )
+
             is ChatContract.Event.TurnSubmitted -> when {
                 state.mode == ChatMode.None || state.committed ->
                     ChatContract.State(
@@ -560,21 +579,25 @@ internal class ChatViewModel @Inject constructor(
 
     /**
      * 오늘 배정 개수로 진입/다음 단계를 정한다 — 진입 직후와 저장/스킵 직후가 **이 한 함수**를
-     * 공유해 안내가 갈라지지 않는다. [startMode]가 있으면 판정을 [ChatEntry.Standard]로 눌러 그
-     * 진입 계약을 지키되 [pickLimit]만 오늘 기준으로 반영한다("오늘 3개"가 같은 뜻 유지). 후보는
-     * 분기와 무관하게 실어 보낸다 — 카드가 뜨지 않는 분기에선 아무도 읽지 않는다.
+     * 공유해 안내가 갈라지지 않는다. [startMode]는 판정을 [ChatEntry.Standard]로 눌러 그 진입
+     * 계약을 지키되 **정원이 찬 날엔 판정이 이긴다** — 그러지 않으면 담을 자리가 없는 날에도 BD가
+     * 열려 정원 밖 저장 경로가 생긴다. 후보는 분기와 무관하게 실어 보낸다 — 카드가 뜨지 않는
+     * 분기에선 아무도 읽지 않는다.
      */
     private suspend fun resolveEntry(startMode: ChatStartMode? = null) {
         val snapshot = repository.homeSnapshot()
+        val honorStartMode = startMode != null && !snapshot.isFull
         dispatch(
             ChatContract.Event.EntryResolved(
-                entry = if (startMode != null) ChatEntry.Standard else snapshot.toChatEntry(),
+                entry = if (honorStartMode) ChatEntry.Standard else snapshot.toChatEntry(),
                 candidates = snapshot.activeTasks,
                 pickLimit = snapshot.pickLimit(),
             ),
         )
-        // 칩 탭이 만드는 것과 정확히 같은 이벤트 — `Intent.SelectMode` 라우팅과 동일.
-        startMode?.let { dispatch(ChatContract.Event.ModeSelected(it.toChatMode())) }
+        // 칩 탭이 만드는 것과 정확히 같은 이벤트 — `Intent.SelectMode` 라우팅과 동일. 판정에
+        // 양보한 경우엔 반드시 함께 막는다: BD가 방금 세운 모드를 덮어써 차단이 무효가 된다.
+        if (honorStartMode) startMode?.let { dispatch(ChatContract.Event.ModeSelected(it.toChatMode())) }
+        // 어느 분기든 방금 프롬프트를 띄웠다 — 응답 시간의 기준점은 분기와 무관하다.
         turnPromptAt = nowMs()
     }
 
@@ -840,19 +863,26 @@ internal class ChatViewModel @Inject constructor(
             s.mode == ChatMode.Split && s.splitTarget == null -> {
                 viewModelScope.launch {
                     val id = repository.addSplitTarget(text)
-                    analyticsHelper.logTaskCreated(
-                        onboarding = s.onboarding,
-                        taskId = id,
-                        source = TaskSource.SplitTarget,
-                        // 사용자가 적은 대상엔 예상 시간이 없다(AI가 뽑아 준 카드에만 있다).
-                        sizeAtCreation = null,
-                        titleLength = text.length,
-                        parentId = null,
-                    )
-                    dispatch(ChatContract.Event.SplitTargetCreated(id, text))
-                    startSplitLedger(id, SplitTrigger.WriteFirst)
-                    handleDecompose(ChatTti.SPLIT_START) {
-                        repository.startDecompose(text, instruction = null)
+                    if (id != null) {
+                        analyticsHelper.logTaskCreated(
+                            onboarding = s.onboarding,
+                            taskId = id,
+                            source = TaskSource.SplitTarget,
+                            // 사용자가 적은 대상엔 예상 시간이 없다(AI가 뽑아 준 카드에만 있다).
+                            sizeAtCreation = null,
+                            titleLength = text.length,
+                            parentId = null,
+                        )
+                        dispatch(ChatContract.Event.SplitTargetCreated(id, text))
+                        startSplitLedger(id, SplitTrigger.WriteFirst)
+                        handleDecompose(ChatTti.SPLIT_START) {
+                            repository.startDecompose(text, instruction = null)
+                        }
+                    } else {
+                        // 정원 만석: 저장하지 않고 같은 판정 함수로 되돌려 오늘 정한 일 중에서 고르게 한다.
+                        // 생성도 쪼개기 시작도 없었으므로 그 계측·구간은 열지 않는다.
+                        dispatch(ChatContract.Event.SplitTargetRejected(text))
+                        resolveEntry()
                     }
                 }
             }

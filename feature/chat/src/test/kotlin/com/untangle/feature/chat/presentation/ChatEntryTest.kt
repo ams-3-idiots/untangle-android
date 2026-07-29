@@ -71,13 +71,37 @@ class ChatEntryTest {
     // ---- pickLimit(): 남은 자리 ------------------------------------------------------------------
 
     @Test
-    fun `pickLimit is the remaining capacity and never leaves the one-to-three range`() {
+    fun `pickLimit is the remaining capacity clamped to the zero-to-three range`() {
         assertThat(homeSnapshot().pickLimit()).isEqualTo(BD_PICK_LIMIT) // 0개 → 3
         assertThat(homeSnapshot(active = listOf(savedTodo("t1"))).pickLimit()).isEqualTo(2)
         assertThat(homeSnapshot(doneCount = 2).pickLimit()).isEqualTo(1)
-        // 정원이 찼거나 넘친 날도 0/음수로 내려가지 않는다(저장 CTA 영구 비활성 방지).
-        assertThat(homeSnapshot(doneCount = 3).pickLimit()).isEqualTo(1)
-        assertThat(homeSnapshot(doneCount = 9).pickLimit()).isEqualTo(1)
+    }
+
+    @Test
+    fun `a full day leaves no picks at all`() {
+        // 정원이 찬 날(그리고 넘겨 담은 날)의 상한은 0 — 음수로 내려가지도, 1로 올라오지도 않는다
+        // (#192: 하한이 1이면 정원이 3개인 날에도 1개를 더 담을 수 있었다).
+        assertThat(homeSnapshot(doneCount = 3).pickLimit()).isEqualTo(0)
+        assertThat(homeSnapshot(active = listOf(savedTodo("t1")), doneCount = 3).pickLimit())
+            .isEqualTo(0)
+        assertThat(homeSnapshot(doneCount = 9).pickLimit()).isEqualTo(0)
+    }
+
+    @Test
+    fun `the pick limit crosses to zero exactly at the daily cap`() {
+        // 경계값 2 / 3 / 4 — 정원 상수 하나가 이 셋의 답을 전부 정한다.
+        assertThat(homeSnapshot(doneCount = 2).pickLimit()).isEqualTo(1)
+        assertThat(homeSnapshot(doneCount = 3).pickLimit()).isEqualTo(0)
+        assertThat(homeSnapshot(doneCount = 4).pickLimit()).isEqualTo(0)
+    }
+
+    @Test
+    fun `isFull marks the day the cap is reached`() {
+        assertThat(homeSnapshot(doneCount = 2).isFull).isFalse()
+        assertThat(homeSnapshot(doneCount = 3).isFull).isTrue()
+        // 미완료·완료 조합이 달라도 기준은 total 하나다.
+        assertThat(homeSnapshot(active = listOf(savedTodo("t1")), doneCount = 2).isFull).isTrue()
+        assertThat(homeSnapshot(doneCount = 4).isFull).isTrue()
     }
 
     @Test
@@ -138,5 +162,27 @@ class ChatEntryTest {
     fun `pickLimitNotice states the session's own cap`() {
         assertThat(pickLimitNotice(3)).isEqualTo("오늘 끝낼 일은 3개까지만 고를 수 있어요")
         assertThat(pickLimitNotice(1)).isEqualTo("오늘 끝낼 일은 1개까지만 고를 수 있어요")
+    }
+
+    @Test
+    fun `bdPickPrompt asks for exactly this session's cap`() {
+        // 상한이 1인 세션에서 "3가지를 골라볼까요?"라고 물으면 바로 아래 캡션과 서로를 반박한다(#192).
+        assertThat(bdPickPrompt(3))
+            .isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
+        assertThat(bdPickPrompt(1))
+            .isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 1가지를 골라볼까요?")
+    }
+
+    @Test
+    fun `bdPickPrompt stops asking when there is nothing to pick`() {
+        // 상한 0에 "0가지를 골라볼까요?"는 고장으로 읽힌다. 저장을 약속하는 말도 쓰지 않는다 —
+        // 이 분기에서는 아무것도 담기지 않는다. 이유는 캡션이 말하므로 되풀이하지 않는다.
+        assertThat(bdPickPrompt(0)).isEqualTo("오늘 할 일을 정리해봤어요.")
+    }
+
+    @Test
+    fun `pickLimitNotice says the day is already full when nothing can be picked`() {
+        // 상한 0에 "0개까지만 고를 수 있어요"는 말이 되지 않는다 — 이유를 그대로 말한다.
+        assertThat(pickLimitNotice(0)).isEqualTo("오늘 할 일 ${BD_PICK_LIMIT}개가 이미 정해져 있어요")
     }
 }
