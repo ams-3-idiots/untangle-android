@@ -58,6 +58,12 @@
 - **`login_failed`의 `reason`은 `LoginFailureReason`의 `wire` 값이 전부**(고정 집합 — 서버 메시지를 그대로 싣지 않는다: 응답이 바뀌면 카디널리티가 늘고 택소노미가 흔들린다). 분류는 두 곳에서만 붙는다: 서버 경로는 `LoginRepositoryImpl`의 단일 번역 지점이 `LoginFailure(reason, message)`로, Credential Manager 경로는 서버에 닿기 전이라 `toGoogleSignInReason()`이. `cancelled`(계정 선택 창 닫음)는 실패가 아니라 **시도 후 이탈**이라 별도 값으로 남긴다 — 실패율에 섞으면 백엔드가 고장난 것처럼 읽힌다.
 - 발화는 `LoginViewModel.reportFailure()` 하나뿐 — 세 실패 경로(Google 서버 교환·dev 로그인·Credential Manager)가 모두 이를 지나 **계측과 스낵바가 한쪽만 빠질 수 없다**.
 
+### 계측 user id (`setUserId`) — access token `sub` 의존
+- **서버 `TokenResponse`는 userId를 주지 않는다**(`accessToken`/`refreshToken`/`expiresInSeconds` 3필드 — OpenAPI 정본 확인, login·refresh·test-login 공용 스키마). 사용자 정보 엔드포인트도 없다(`/api/v1/me`는 DELETE 전용). 그래서 **access token JWT의 `sub` claim**(UUID)을 쓴다. **서버가 userId 필드를 주기 시작하면 그쪽이 정본** — 교체는 `analyticsUserId()` 한 함수만 바꾸면 되도록 추출 지점을 좁혀 두었다. **알려진 위험**: 서버가 주는 userId가 이 `sub`와 다른 값이면 같은 사용자가 두 id로 갈려 데이터가 끊긴다(감수하기로 한 선택).
+- **claim 이름이 바뀌면 조용히 깨진다** — 서버 계약이 아니라 토큰 내부 구조에 기댄 결합이라 컴파일도 테스트도 서버 변경을 잡아주지 못한다. 완화는 fail-closed: UUID 형태가 아니거나 파싱이 실패하면 `setUserId`를 **호출하지 않는다**(틀린 id는 서로 다른 사람의 이벤트를 한 사람으로 합치므로 없는 것보다 나쁘다). 어떤 입력에도 throw하지 않는다 — 계측이 로그인을 실패시켜선 안 된다. 페이로드는 **base64url**이라 표준 base64 디코더로는 `-`/`_`에서 깨진다(`java.util.Base64.getUrlDecoder()` 사용, 실패 모드는 `AnalyticsUserIdTest`가 고정).
+- 배선은 `SessionManager.syncAnalyticsIdentity()` 하나를 두 곳에서 부른다: **`persist()`**(로그인 성공 — `login_completed`보다 먼저 불러 그 이벤트부터 id가 붙는다; rotation도 지나지만 같은 값이라 멱등) + **`prefs.session.collect`**(콜드스타트 하이드레이션 — 여기가 빠지면 재실행 후 모든 이벤트가 익명이 된다).
+- **로그아웃 네 경로(설정 수동·온보딩 뒤로가기·`logout()`·강제)는 개별 배선하지 않는다** — 전부 세션 스토어를 비우고 그 방출이 `collect`로 오므로 그 지점의 `setUserId(null)` 하나가 넷을 덮는다(계정 삭제도 같은 clear를 지나므로 `feature:settings` 수정 불요). 세션은 있는데 신원을 못 읽는 경우엔 **지우지 않는다** — 그러면 신원 불명이 로그아웃과 구분되지 않는다.
+
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`(계측 seam — `SessionManager`·`LoginViewModel` 주입) + Hilt.
 - 명시 선언: `projects.core.network`(전송 요소 + Auth seam 제공처) · `projects.core.datastore`(세션 저장) · `libs.retrofit.core` · `libs.kotlinx.serialization.json`(service·DTO) · `libs.kotlinx.coroutines.android`(SessionManager scope/Mutex/runBlocking) · `libs.androidx.credentials`·`libs.androidx.credentials.play.services.auth`·`libs.googleid`(Google 로그인). serialization 플러그인.

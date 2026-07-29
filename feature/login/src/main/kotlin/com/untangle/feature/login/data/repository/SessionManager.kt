@@ -64,6 +64,7 @@ internal class SessionManager @Inject constructor(
                     }
                 }
                 store.set(stored)
+                syncAnalyticsIdentity(stored)
             }
         }
     }
@@ -148,9 +149,28 @@ internal class SessionManager @Inject constructor(
         )
         store.set(session) // memory first
         prefs.update(session)
+        // 이벤트보다 먼저 — 그래야 login_completed부터 user id가 붙는다. rotation도 지나지만
+        // 같은 사용자의 같은 값이라 멱등(별도 분기 불필요).
+        syncAnalyticsIdentity(session)
         // 두 사본이 다 커밋된 뒤에만 — 여기까지 오지 못한 세션은 로그인이 아니다.
         if (method != null) {
             analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf(PARAM_METHOD to method))
+        }
+    }
+
+    /**
+     * 세션 스냅샷 하나가 계측 신원의 유일한 신호. **로그아웃 네 경로**(설정 수동·온보딩 뒤로가기·
+     * `logout()`·[forceLogout])는 전부 세션 스토어를 비우고 그 방출이 여기로 오므로, 이 지점의
+     * `setUserId(null)` 하나가 넷을 모두 덮는다 — 경로별 중복 배선 금지.
+     *
+     * 세션은 있는데 신원을 못 읽으면(=[analyticsUserId]가 null) **아무것도 하지 않는다**: 여기서
+     * 지우면 신원 불명이 로그아웃과 구분되지 않는다.
+     */
+    private fun syncAnalyticsIdentity(session: StoredSession?) {
+        if (session == null) {
+            analytics.setUserId(null)
+        } else {
+            analyticsUserId(session.accessToken)?.let(analytics::setUserId)
         }
     }
 
