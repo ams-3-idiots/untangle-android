@@ -1,5 +1,6 @@
 package com.untangle.feature.todo
 
+import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.database.model.TaskEntity
@@ -104,12 +105,41 @@ internal fun todoState(
     done: List<Todo> = emptyList(),
     isLoading: Boolean = false,
     editTargetId: String? = null,
+    collapsedIds: Set<String> = emptySet(),
 ): TodoContract.State = TodoContract.State(
     active = active,
     done = done,
     isLoading = isLoading,
     editTargetId = editTargetId,
+    collapsedIds = collapsedIds,
 )
+
+// ---- 계측 (#191) --------------------------------------------------------------------------------
+
+/**
+ * 발화한 이벤트를 순서대로 모으는 [AnalyticsHelper] — mockk 대신 실체를 쓰는 이유는 검증 대상이
+ * "불렀는가"가 아니라 **어떤 이름·키·값으로 나갔는가**(=BigQuery 컬럼 계약)이기 때문이다. 파라미터
+ * 맵은 호출부가 넘긴 그대로 보관한다(GA4 정규화는 core:analytics 소관).
+ */
+internal class RecordingAnalyticsHelper : AnalyticsHelper {
+
+    val events = mutableListOf<Pair<String, Map<String, Any?>>>()
+
+    override fun logEvent(type: String, params: Map<String, Any?>) {
+        events += type to params
+    }
+
+    override fun setUserId(id: String?) = Unit
+
+    override fun setUserProperty(name: String, value: String?) = Unit
+
+    /** [type] 이벤트만, 발화 순서대로. */
+    fun ofType(type: String): List<Map<String, Any?>> =
+        events.filter { it.first == type }.map { it.second }
+
+    /** [type] 이벤트가 정확히 1건일 때 그 파라미터 맵. */
+    fun single(type: String): Map<String, Any?> = ofType(type).single()
+}
 
 // ---- Revisit (#141) -----------------------------------------------------------------------------
 

@@ -46,6 +46,16 @@ internal interface TodoContract {
         val isEmpty: Boolean get() = active.isEmpty() && done.isEmpty()
 
         /**
+         * 지금 홈에 실제로 그려진 하위작업 행 수 — 카드는 **활성 + 펼침** 상태에서 **미완료** 자식만
+         * 나열한다(`TodoCard` 3분기). 렌더 규칙을 그대로 따라야 "쪼갠 뒤 화면에 늘어난 항목 수"라는
+         * 뜻이 유지되므로 여기서 파생한다.
+         */
+        val subtaskVisibleCount: Int
+            get() = active
+                .filter { it.id !in collapsedIds }
+                .sumOf { parent -> parent.subtasks.count { !it.isDone } }
+
+        /**
          * [editTargetId]를 라이브 목록에서 재해석한 편집 대상 — 시트 안 체크 토글로 할 일↔완료를
          * 오가도 따라간다. 대상이 사라지면(보관/삭제) null → 시트가 스스로 닫힌다.
          */

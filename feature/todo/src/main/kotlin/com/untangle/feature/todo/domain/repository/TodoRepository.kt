@@ -71,6 +71,13 @@ internal interface TodoRepository {
      */
     suspend fun lastDayRecord(today: String): RevisitRecord?
 
+    /**
+     * [archiveStaleActive]가 지금 보관할 행들(하위작업 포함) — 일괄 UPDATE는 갱신 건수만 돌려주고
+     * **어떤 행이 바뀌었는지 남기지 않는다**. 미룸은 가설 판정의 핵심 증거인데 DB엔 상태 이력이
+     * 없으므로(`updated_at` 하나뿐), 보관 **직전에** 읽어 두지 않으면 그 사실이 사라진다.
+     */
+    suspend fun staleActive(today: String): List<Todo>
+
     /** 지난 날짜 배정분 중 아직 활성인 할 일 일괄 **보관**(하루 리셋) — 오늘([today]) 배정분 불변. 보관이라 되살릴 수 있다. */
     suspend fun archiveStaleActive(today: String)
 

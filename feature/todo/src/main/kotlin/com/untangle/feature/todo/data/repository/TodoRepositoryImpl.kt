@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.data.repository
 
+import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.time.logicalTodayKey
@@ -15,7 +16,9 @@ import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
+import com.untangle.feature.todo.logTaskCreated
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.util.UUID
@@ -28,6 +31,7 @@ import javax.inject.Inject
 internal class TodoRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
     private val userPreferences: UserPreferencesDataSource,
+    private val analytics: AnalyticsHelper,
 ) : TodoRepository {
 
     override fun observeActiveTasks(day: String): Flow<List<Todo>> =
@@ -67,6 +71,14 @@ internal class TodoRepositoryImpl @Inject constructor(
                 createdAt = now,
                 updatedAt = now,
             ),
+        )
+        // upsert 뒤에 — 실패한 insert가 생성 이벤트를 남기면 안 된다. 이 모듈의 두 생성 경로(추가
+        // 시트 / 하위 작업 추가)가 여기로 모이므로 계측 지점도 하나다.
+        analytics.logTaskCreated(
+            taskId = id,
+            parentId = parentId,
+            sizeAtCreation = estimatedMinutes,
+            titleLength = title.length,
         )
         return id
     }
@@ -116,6 +128,17 @@ internal class TodoRepositoryImpl @Inject constructor(
         // 죽이지 않고 매퍼의 방어적 degrade와 같은 결로 Skip 처리한다.
         val day = runCatching { LocalDate.parse(lastDay) }.getOrNull() ?: return null
         return RevisitRecord(day = day, entries = rows.map(TaskEntity::toRevisitEntry))
+    }
+
+    override suspend fun staleActive(today: String): List<Todo> {
+        val parents = dao.getStaleActive(today)
+        if (parents.isEmpty()) return emptyList()
+        // 자식은 flat 스트림 한 번을 `first()`로 스냅샷 떠 groupBy로 붙인다 — suspend 하위 쿼리가
+        // 없어서이기도 하고, 하루에 한 번(회고 CTA) 도는 경로라 부모마다 재조회할 이유도 없다.
+        val byParent = dao.observeSubtasks().first().groupBy(TaskEntity::parentId)
+        return parents.map { parent ->
+            parent.toDomain().copy(subtasks = byParent[parent.id].orEmpty().map(TaskEntity::toSubtask))
+        }
     }
 
     override suspend fun archiveStaleActive(today: String) =
