@@ -253,11 +253,16 @@ class ChatRepositoryImplTest {
 
     // ---- addSplitTarget() ---------------------------------------------------------------------
 
-    /** 오늘 배정 스트림을 고정한다 — write-first 정원 가드가 저장 직전에 읽는 그 두 쿼리다. */
+    /**
+     * 오늘 배정 스트림을 고정한다 — write-first 정원 가드가 저장 직전에 읽는 그 쿼리들이다.
+     * 하위 스트림은 정원 계산에 들어가지 않지만(정원은 최상위만 센다) `homeSnapshot` 이 후보의
+     * 하위 개수를 채우느라 함께 읽으므로 비워서 고정한다.
+     */
     private fun stubToday(activeCount: Int, doneCount: Int = 0) {
         coEvery { dao.observeActive(any()) } returns
             flowOf(List(activeCount) { taskEntity("a$it") })
         coEvery { dao.observeDone(any()) } returns flowOf(List(doneCount) { taskEntity("d$it") })
+        coEvery { dao.observeSubtasks() } returns flowOf(emptyList())
     }
 
     @Test
@@ -334,6 +339,7 @@ class ChatRepositoryImplTest {
             ),
         )
         coEvery { dao.observeDone(any()) } returns flowOf(listOf(taskEntity("d0"), taskEntity("d1")))
+        coEvery { dao.observeSubtasks() } returns flowOf(emptyList())
 
         val snapshot = repo.homeSnapshot()
 
@@ -352,12 +358,35 @@ class ChatRepositoryImplTest {
         val doneDay = slot<String>()
         coEvery { dao.observeActive(capture(activeDay)) } returns flowOf(emptyList())
         coEvery { dao.observeDone(capture(doneDay)) } returns flowOf(emptyList())
+        coEvery { dao.observeSubtasks() } returns flowOf(emptyList())
 
         val snapshot = repo.homeSnapshot()
 
         assertThat(activeDay.captured).isEqualTo(logicalTodayKey())
         assertThat(doneDay.captured).isEqualTo(logicalTodayKey())
         assertThat(snapshot.total).isEqualTo(0)
+    }
+
+    @Test
+    fun `homeSnapshot counts each candidate's existing subtasks`() = runTest {
+        // 노출 시점의 하위 개수는 "이미 쪼갠 일"과 "아직 통짜인 일"을 가른다 — 고르지 않은 후보에
+        // 대해선 이 값 말고 사후에 복원할 근거가 없다.
+        coEvery { dao.observeActive(any()) } returns flowOf(
+            listOf(taskEntity("a0"), taskEntity("a1")),
+        )
+        coEvery { dao.observeDone(any()) } returns flowOf(emptyList())
+        coEvery { dao.observeSubtasks() } returns flowOf(
+            listOf(
+                taskEntity("s0").copy(parentId = "a0"),
+                taskEntity("s1").copy(parentId = "a0"),
+                taskEntity("s2").copy(parentId = "other"),
+            ),
+        )
+
+        val snapshot = repo.homeSnapshot()
+
+        assertThat(snapshot.activeTasks.single { it.id == "a0" }.subtaskCount).isEqualTo(2)
+        assertThat(snapshot.activeTasks.single { it.id == "a1" }.subtaskCount).isEqualTo(0)
     }
 
     // ---- onboarding 진입 기록 (#131 · 재개 기계 은퇴 #152) ---------------------------------------

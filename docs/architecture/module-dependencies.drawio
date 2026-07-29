@@ -56,10 +56,12 @@
         <!-- ===== Edges: foundation (solid) ===== -->
         <mxCell id="e19" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#9673a6" edge="1" parent="1" source="c_ui" target="c_designsystem"><mxGeometry relative="1" as="geometry"/></mxCell>
         <mxCell id="e20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#9673a6" edge="1" parent="1" source="c_ui" target="c_common"><mxGeometry relative="1" as="geometry"/></mxCell>
-        <!-- e21/e22/e23/e24 (ui/nav/analytics/common → core:model) 제거됨 (#23): core:model 폐기 — ui→designsystem+common만, nav/analytics/common은 내부 의존 0 leaf -->
+        <!-- e25 (#191): core:ui → core:analytics (api). Compose 계측 확장(LocalAnalyticsHelper·TrackScreenViewEvent)이 core:ui에 살아 AnalyticsHelper를 public API에 노출. analytics는 프로젝트 의존 0인 sink라 순환 불가 -->
+        <mxCell id="e25" value="api" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;strokeColor=#9673a6;fontColor=#9673a6;fontSize=10" edge="1" parent="1" source="c_ui" target="c_analytics"><mxGeometry relative="1" as="geometry"/></mxCell>
+        <!-- e21/e22/e23/e24 (ui/nav/analytics/common → core:model) 제거됨 (#23): core:model 폐기 — nav/analytics/common은 내부 의존 0 leaf(analytics는 #191 이후로도 자기 의존 0 = 그래프의 sink) -->
 
         <!-- ===== Legend ===== -->
-        <mxCell id="leg" value="Legend&#10;— solid: 현재 build.gradle.kts 의존&#10;— dashed red: 계약상 허용, 아직 미배선 (피처 data/의 Repository가 조합)&#10;Rule: app → feature/* → core/*  (feature ↛ feature, core ↛ feature)&#10;피처 data/ 패키지의 Repository가 하위 datasource(local=database / prefs=datastore / remote=network)를 직접 조합.&#10;공유 Repository 계층(core:data)은 없음 — 중복 커지면 재도입(YAGNI). Room = 단일 진실 공급원(offline-first).&#10;공유 도메인 모델(core:model)도 없음(#23) — 도메인은 각 피처 domain/ 소유(internal)." style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11" vertex="1" parent="1"><mxGeometry x="40" y="720" width="470" height="160" as="geometry"/></mxCell>
+        <mxCell id="leg" value="Legend&#10;— solid: 현재 build.gradle.kts 의존&#10;— dashed red: 계약상 허용, 아직 미배선 (피처 data/의 Repository가 조합)&#10;Rule: app → feature/* → core/*  (feature ↛ feature, core ↛ feature)&#10;피처 data/ 패키지의 Repository가 하위 datasource(local=database / prefs=datastore / remote=network)를 직접 조합.&#10;공유 Repository 계층(core:data)은 없음 — 중복 커지면 재도입(YAGNI). Room = 단일 진실 공급원(offline-first).&#10;공유 도메인 모델(core:model)도 없음(#23) — 도메인은 각 피처 domain/ 소유(internal).&#10;⚠ 이 그래프는 #23(토대 단계) 스냅샷 — feature:login/onboarding/settings 노드 없음, 점선 datasource 의존은 이후 실배선됨.&#10;정본은 .claude/skills/module-dependency-contract (#191에서 core:ui → core:analytics만 반영)." style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11" vertex="1" parent="1"><mxGeometry x="40" y="720" width="470" height="200" as="geometry"/></mxCell>
 
       </root>
     </mxGraphModel>

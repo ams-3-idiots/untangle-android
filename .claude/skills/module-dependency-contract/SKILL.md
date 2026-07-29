@@ -40,7 +40,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 |---|---|---|---|---|---|---|---|---|---|
 | **core:common** | — | | | | | | | |
 | **core:designsystem** | | — | | | | | | |
-| **core:ui** | ✓ | ✓ | — | | | | | |
+| **core:ui** | ✓ | ✓ | — | | ✓ | | | |
 | **core:navigation** | | | | — | | | | |
 | **core:analytics** | | | | | — | | | |
 | **core:datastore** | ✓ | | | | | — | | |
@@ -55,6 +55,8 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | **baselineprofile** | | | | | | | | |
 
 > **`core:model` 열/행은 제거됐다(#23).** 공유 순수 도메인 타입 모듈이 없어졌다 — 도메인은 피처 `domain/` 소유가 기본, 진짜 공유는 `:feature:<name>:common:domain` 스코프 서브모듈로만(§1.5·§3). 이 매트릭스의 core 토대 leaf는 이제 `core:common`(MVI base)·`core:designsystem`이며, `core:navigation`/`core:analytics`는 내부 의존 0(외부 nav3/compose.runtime만).
+
+> **2026-07-29 (#191): `core:ui → core:analytics` 허용(신규 셀).** Compose 계측 확장(`TrackScreenViewEvent`·`LocalAnalyticsHelper`·`logXxx`)은 `core:analytics`가 아니라 **`core:ui`에 둔다** — 계측 seam을 compose-free로 유지하기 위한 배치이고(§3), 그러면 `core:ui`가 `AnalyticsHelper` 타입을 알아야 한다. **방향 규칙 준수**: core→core 하강이며 `core ↛ feature/app`을 건드리지 않는다. **순환 없음**: `core:analytics`의 프로젝트 의존은 **0**(외부 firebase-bom/analytics/crashlytics만, convention plugin `untangle.android.library`+`untangle.android.hilt`도 프로젝트 의존을 주입하지 않는다) — 그래프의 sink라 어떤 모듈이 이를 의존해도 사이클이 생길 수 없다. **`api`로 선언한다**: `LocalAnalyticsHelper: ProvidableCompositionLocal<AnalyticsHelper>`와 확장 시그니처가 `AnalyticsHelper`를 `core:ui`의 **public API에 노출**하므로 소비자 컴파일에 그 타입이 필요하다 — `androidx.metrics.performance`(JankStats)를 `api`로 노출하는 기존 선례와 같은 이유이며, 특히 `app`은 `core:analytics`를 직접 선언하지 않으므로(조립만) 이 전이 노출이 없으면 컴포지션 루트에서 `LocalAnalyticsHelper`를 제공할 수 없다. 피처 쪽은 feature convention plugin이 이미 `core:analytics`를 주입하므로 이 셀과 무관하게 seam을 직접 본다(ViewModel 주입 경로).
 
 **피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource(local=`core:database` DAO / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service(`data/remote/service`, `Response<FeatureDto>` 반환) 호출 + `checkResponse` 언랩; service·DTO는 `core:network` 제공 `Retrofit`로 `data/remote/`에서 생성) / prefs=`core:datastore` DataStore)를 **조합**해 처리한다(offline-first·Entity/DTO↔domain ACL 매핑·동기화는 이 Repository가 담당; 내부 패키지 구조는 §4). **공유(core 레벨) Repository 계층(`core:data`)은 현재 없다.** 다섯 피처(login·onboarding·chat·todo·settings)의 허용 의존성은 동일하다(신설 `feature:login`[#113]도 기존 셀만 사용 — `core:network`[인증 API service + 실 `TokenProvider`/`TokenRefresher` 바인딩 제공]·`core:datastore`[`SessionPreferencesDataSource` 세션 저장]는 이미 허용된 셀이라 **매트릭스 규칙은 불변**이다). **신설 `feature:onboarding`(#129 — 로그인 직후 프로필 셋업 vertical slice: 이름 입력 화면, `feature:login`의 게이트가 슬롯으로 렌더[app이 조립])도 기존 셀만 사용**하며, 명시 선언은 `core:datastore`[이름 저장(`UserPreferencesDataSource`) + §3-A 로그아웃 seam=세션 store clear — settings 선례] **하나뿐**이다. `core:network`/`core:database`는 허용 셀이지만 현재 미사용이라 **미선언**(매트릭스는 "허용"이지 "필수"가 아니다). 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(placeholder 단계에선 `core:database`/`core:datastore`/`core:network` 미선언, 매트릭스는 "허용"이지 "필수"가 아니다). **예외적으로 `feature:settings`(#91)는 아직 소스가 비었지만 자체 신고/피드백 전송 계층을 소유할 것이 확정돼 있어 `core:network` + retrofit + kotlinx-serialization을 선제 선언한다**(병렬 wave에서 feature-engineer가 빌드 토대를 건드리지 않고 `data/remote/`를 배선하도록). **`core:database`도 이제 선언한다(#150)** — 계정 삭제(`DELETE me`)가 성공하면 이 기기의 `tasks`(할 일·하위작업)까지 지워야 해서 `AccountRepositoryImpl`이 `TaskDao`를 직접 조합한다(이미 허용된 셀 = todo/chat 선례. 과거 "오프라인 영속화 불필요 → 미선언" 판정은 그 소비처가 생기며 해소).
 
@@ -95,6 +97,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | 한 피처 전용 도메인 로직 | `feature:todo/domain` 등 | 그 피처만 사용 (예시) |
 | 한 피처 전용 입력 처리 | `feature:chat` 등 | 그 피처만 사용 (예시) |
 | 여러 피처가 쓰는 컴포넌트 | `core:ui` | 공유 UI |
+| Compose 계측 확장(`TrackScreenViewEvent`·`LocalAnalyticsHelper`·`logXxx`) | `core:ui`(`AnalyticsExtensions.kt`) | 계측 **seam**(`AnalyticsHelper`)은 `core:analytics`에 compose-free로 두고, **Compose 결합분만** core:ui가 소유(#191). 그래서 `core:ui → core:analytics` 셀이 열려 있다(`api` — §2 노트). ViewModel 주입 경로는 이 확장을 거치지 않고 seam을 직접 쓴다 |
 | 한 피처 전용 컴포넌트 | 그 피처 `ui/` | 피처 소유 |
 
 > **재도입 신호:** 같은 데이터 접근(예: Item 저장/조회 + ACL 매핑)이 2개 이상 피처 `data/repository/`에서 중복되기 시작하면 → `core:data`(공통 Repository) 재도입 신호. 지금은 중복이 없어 YAGNI로 두지 않는다. 재도입 시 피처는 다시 `core:database`/`core:network` 직접 의존을 걷고 `core:data` 경유로 전환한다.

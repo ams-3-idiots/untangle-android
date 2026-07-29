@@ -186,9 +186,32 @@ interface TaskDao {
     suspend fun restore(id: String, plannedFor: String, updatedAt: String)
 
     /**
+     * The rows [archiveStaleActive] would archive right now — read them before running it
+     * when the caller needs the reset row by row (the bulk UPDATE yields a count, never
+     * row identity, and an unread row is gone: nothing else records what was archived).
+     *
+     * **Its WHERE clause and [archiveStaleActive]'s are one predicate written twice and
+     * must stay identical.** Change one without the other and rows split into
+     * reported-but-not-archived / archived-in-silence — a divergence that surfaces only in
+     * the data, never as a failure at the call site. `ORDER BY` belongs to this read alone;
+     * only the WHERE clause is the shared contract.
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE parent_id IS NULL AND status = 'active'
+          AND planned_for < :today AND deleted_at IS NULL
+        ORDER BY sort_order
+        """,
+    )
+    suspend fun getStaleActive(today: String): List<TaskEntity>
+
+    /**
      * Revisit's day-reset step: bulk-archives every still-active top-level task planned
      * before [today]. Done rows stay done in their day's record; `planned_for` is
      * preserved. Lifecycle change: refreshes [updatedAt] only, `edited_at` untouched.
+     *
+     * Selects the same rows as [getStaleActive] — keep the two WHERE clauses in step.
      */
     @Query(
         """

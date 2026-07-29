@@ -102,6 +102,12 @@ internal interface ChatContract {
         val canStartPick: Boolean get() = commitCount in 1..pickLimit
 
         /**
+         * 쪼개기 대상 선택 카드가 지금 보이는가. 렌더 조건을 다시 쓰지 않고 [activeSegment] 결과를
+         * 읽는다 — 노출 계측이 화면과 어긋나면 A 가설의 대조군이 실제와 다른 집합이 된다.
+         */
+        val splitPickVisible: Boolean get() = activeSegment(this).any { it is ChatMessage.SplitPick }
+
+        /**
          * 자유 입력이 무의미한 두 상황에서만 입력바를 막는다 — [ChatEntry.AllDone](대화를 열지
          * 않는다), 그리고 쪼갤 대상을 위 카드에서 골라야 하는 단계(Split + 대상 미확정 + 후보 존재).
          */
@@ -167,6 +173,12 @@ internal interface ChatContract {
         data object DeclineSplit : Intent
 
         data object GoHome : Intent
+
+        /**
+         * 시트가 닫혔다(호스트 컴포지션 종료) — 상태를 바꾸지 않고 **끝나지 않은 쪼개기**만 기록한다.
+         * 설정 변경으로 인한 재생성은 닫힘이 아니고, 프로세스 데스는 이 신호 없이 사라진다.
+         */
+        data object SheetClosed : Intent
 
         data object Commit : Intent
 

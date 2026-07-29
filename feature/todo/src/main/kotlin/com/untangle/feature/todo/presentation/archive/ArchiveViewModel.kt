@@ -1,10 +1,13 @@
 package com.untangle.feature.todo.presentation.archive
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.navigation.TodoRoute
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.ObserveArchivedUseCase
+import com.untangle.feature.todo.logTaskStatusChanged
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -15,6 +18,7 @@ import javax.inject.Inject
 internal class ArchiveViewModel @Inject constructor(
     observeArchived: ObserveArchivedUseCase,
     private val repository: TodoRepository,
+    private val analytics: AnalyticsHelper,
 ) : BaseViewModel<ArchiveContract.State, ArchiveContract.Intent, ArchiveContract.Event, ArchiveContract.SideEffect>(
     ArchiveContract.State(),
 ) {
@@ -28,6 +32,17 @@ internal class ArchiveViewModel @Inject constructor(
     override fun handleIntent(intent: ArchiveContract.Intent) {
         when (intent) {
             is ArchiveContract.Intent.Restore -> {
+                analytics.logTaskStatusChanged(
+                    taskId = intent.todo.id,
+                    parentId = null,
+                    from = TaskStatus.ARCHIVED,
+                    to = TaskStatus.ACTIVE,
+                    sizeAtCreation = intent.todo.estimatedMinutes,
+                    // 보관함 스트림은 자식을 붙이지 않는다(`subtasks = emptyList()`) — 0으로 적으면
+                    // "쪼개지 않은 할 일"이라는 거짓이 남으므로 모른다고 적는다.
+                    subtaskCount = null,
+                    completedSubtasks = null,
+                )
                 viewModelScope.launch { repository.restore(intent.todo.id) }
                 setSideEffect(ArchiveContract.SideEffect.ShowMessage("할 일로 되돌렸어요"))
             }

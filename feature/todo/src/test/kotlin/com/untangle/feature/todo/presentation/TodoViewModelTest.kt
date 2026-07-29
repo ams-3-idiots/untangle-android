@@ -5,6 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.navigation.ChatRoute
+import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
@@ -56,6 +57,7 @@ import org.junit.Test
 class TodoViewModelTest {
 
     private val repository: TodoRepository = mockk(relaxUnitFun = true)
+    private val analytics = RecordingAnalyticsHelper()
 
     @Before
     fun setUp() {
@@ -87,6 +89,7 @@ class TodoViewModelTest {
         updateTodo = UpdateTodoUseCase(repository),
         repository = repository,
         chatAutoOpenGate = gate,
+        analytics = analytics,
     )
 
     /** Opens the edit sheet on [id] so intents that read `editTargetId` have a target. */
@@ -418,6 +421,120 @@ class TodoViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.completingIds).isEmpty()
+    }
+
+    // ---- 상태 전이·상세 조회 계측 (#191) ---------------------------------------------------------
+    //
+    // 홈은 offline-only(#92)라 서버에 사본이 없고, DB에도 상태 이력이 없다(`updated_at` 하나가
+    // 덮인다) — 여기서 내보내지 않으면 "며칠 미루다 끝냈다"는 사실이 어디에도 남지 않는다.
+
+    @Test
+    fun toggleDone_committed_logsTheTransitionWithCountsTakenBeforeTheWrite() = runTest {
+        every { repository.observeActiveTasks(any()) } returns
+            flowOf(listOf(activeTodo("t1").copy(estimatedMinutes = 60)))
+        every { repository.observeSubtasks() } returns
+            flowOf(listOf(step("sub-1"), step("sub-2", done = true)))
+        val vm = vm()
+
+        vm.handleIntent(TodoContract.Intent.ToggleDone(activeTodo("t1")))
+        // 유예 창이 끝나기 전에는 쓰기도 이벤트도 없다.
+        advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS - 1)
+        assertThat(analytics.events).isEmpty()
+
+        advanceUntilIdle()
+
+        val params = analytics.single("task_status_changed")
+        assertThat(params["task_id"]).isEqualTo("t1")
+        assertThat(params["from"]).isEqualTo("active")
+        assertThat(params["to"]).isEqualTo("done")
+        // 크기는 인텐트가 실어 온 값이 아니라 홈 스냅샷의 DB 원본이다(남은 시간 #189이 아니다).
+        assertThat(params["size_at_creation"]).isEqualTo(60)
+        assertThat(params["subtask_count"]).isEqualTo(2)
+        assertThat(params["completed_subtasks"]).isEqualTo(1)
+        assertThat(params["is_split"]).isEqualTo(true)
+        assertThat(params["reset_date"]).isNull() // 사용자가 직접 끝낸 것 — 하루 리셋이 아니다.
+    }
+
+    @Test
+    fun toggleDone_cancelledInsideTheWindow_logsNothing() = runTest {
+        val vm = vm()
+        val todo = activeTodo("t1")
+
+        vm.handleIntent(TodoContract.Intent.ToggleDone(todo))
+        advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS / 2)
+        vm.handleIntent(TodoContract.Intent.ToggleDone(todo))
+        advanceUntilIdle()
+
+        // 취소된 완료는 일어나지 않은 일이다 — 쓰기가 없으므로 이벤트도 없어야 한다.
+        assertThat(analytics.events).isEmpty()
+    }
+
+    @Test
+    fun toggleSubtask_logsAboutTheChildRowItself_notItsParent() = runTest {
+        every { repository.observeActiveTasks(any()) } returns flowOf(listOf(activeTodo("t1")))
+        every { repository.observeSubtasks() } returns
+            flowOf(listOf(step("sub-1").copy(estimatedMinutes = 15), step("sub-2")))
+        val vm = vm()
+
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask(step("sub-1")))
+        advanceUntilIdle()
+
+        val params = analytics.single("task_status_changed")
+        assertThat(params["task_id"]).isEqualTo("sub-1")
+        assertThat(params["parent_id"]).isEqualTo("t1")
+        assertThat(params["size_at_creation"]).isEqualTo(15)
+        // 하위 행은 자기 자식이 없다 — 부모의 2를 빌려 오면 같은 컬럼이 행 종류마다 다른 뜻이 된다.
+        assertThat(params["subtask_count"]).isEqualTo(0)
+        assertThat(params["is_split"]).isEqualTo(false)
+    }
+
+    @Test
+    fun restoreTodo_logsArchivedToActive_leavingUnknownFactsOut() = runTest {
+        // 방금 보관한 행이라 홈 스냅샷 밖이다.
+        vm().handleIntent(TodoContract.Intent.RestoreTodo("t1"))
+
+        val params = analytics.single("task_status_changed")
+        assertThat(params["from"]).isEqualTo("archived")
+        assertThat(params["to"]).isEqualTo("active")
+        // 모르는 값은 0이 아니라 미기재 — 0이면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
+        assertThat(params["subtask_count"]).isNull()
+        assertThat(params["is_split"]).isNull()
+    }
+
+    @Test
+    fun archiveFromEdit_logsTheActualCurrentStatusAsFrom() = runTest {
+        // 시트는 활성 카드에서만 열리지만 안에서 체크될 수 있다 — 스냅샷의 실제 상태가 이겨야 한다.
+        every { repository.observeActiveTasks(any()) } returns flowOf(emptyList())
+        every { repository.observeDoneTasks(any()) } returns
+            flowOf(listOf(activeTodo("t1").copy(status = TaskStatus.DONE)))
+        val vm = vm()
+        vm.openEdit("t1")
+
+        vm.handleIntent(TodoContract.Intent.ArchiveFromEdit)
+
+        val params = analytics.single("task_status_changed")
+        assertThat(params["from"]).isEqualTo("done")
+        assertThat(params["to"]).isEqualTo("archived")
+    }
+
+    @Test
+    fun editTodo_logsDetailViewed_flaggingWhetherTheTaskIsSplit() = runTest {
+        every { repository.observeActiveTasks(any()) } returns flowOf(listOf(activeTodo("t1")))
+        every { repository.observeSubtasks() } returns flowOf(listOf(step("sub-1")))
+        val vm = vm()
+
+        vm.openEdit("t1")
+
+        val params = analytics.single("task_detail_viewed")
+        assertThat(params["task_id"]).isEqualTo("t1")
+        assertThat(params["is_split"]).isEqualTo(true)
+    }
+
+    @Test
+    fun editTodo_onATaskOutsideTheSnapshot_leavesIsSplitUnknown() = runTest {
+        vm().openEdit("gone")
+
+        assertThat(analytics.single("task_detail_viewed")["is_split"]).isNull()
     }
 
     /** A child row under `t1` — only id/isDone matter to the completion path. */

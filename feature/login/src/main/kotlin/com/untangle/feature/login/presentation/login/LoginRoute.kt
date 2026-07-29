@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.feature.login.R
 import kotlinx.coroutines.launch
 
@@ -28,6 +29,10 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LoginRoute() {
+    // 게이트 분기 화면 — 백스택 목적지가 아니라 app의 screen_view에 잡히지 않는다. 이 이벤트가
+    // 있어야 "로그인 화면까지 왔으나 시도조차 안 함"이 "앱을 안 열었음"과 구분된다.
+    TrackScreenViewEvent(screenName = "login")
+
     val viewModel: LoginViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -61,7 +66,14 @@ internal fun LoginRoute() {
                 scope.launch {
                     runCatching { requestGoogleIdToken(context.findActivity(), clientId) }
                         .onSuccess { viewModel.handleIntent(LoginContract.Intent.SubmitIdToken(it)) }
-                        .onFailure { viewModel.handleIntent(LoginContract.Intent.SignInFailed(it.message)) }
+                        .onFailure {
+                            viewModel.handleIntent(
+                                LoginContract.Intent.SignInFailed(
+                                    reason = it.toGoogleSignInReason(),
+                                    message = it.message,
+                                ),
+                            )
+                        }
                 }
             },
             onDevSignInClick = { viewModel.handleIntent(LoginContract.Intent.DevSignIn) },

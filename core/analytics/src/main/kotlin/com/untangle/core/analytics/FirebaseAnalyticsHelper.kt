@@ -1,19 +1,42 @@
 package com.untangle.core.analytics
 
+import android.os.Bundle
 import com.google.firebase.analytics.FirebaseAnalytics
 import javax.inject.Inject
 
 /**
- * Real [AnalyticsHelper] backed by Firebase Analytics, bound in the `release` build type.
- * Lives in src/main so it also compiles under debug — safe because `firebase-analytics` is
- * an all-variant dependency and this class is only instantiated by the release binding.
+ * Real [AnalyticsHelper] backed by Firebase Analytics. Bound directly in `release`, and wrapped
+ * by `DebugAnalyticsHelper` in `debug` so DebugView can verify the taxonomy before ship.
+ *
+ * Normalization warnings are dropped here: they exist to catch taxonomy mistakes during
+ * development, and the debug mirror is where a developer can actually read them.
  */
 internal class FirebaseAnalyticsHelper @Inject constructor(
     private val firebaseAnalytics: FirebaseAnalytics,
 ) : AnalyticsHelper {
-    override fun logEvent(type: String) {
-        // TODO(analytics-typed-events): logEvent(AnalyticsEvent) 확장 도입 시 typed params를
-        // Bundle로 전달 — 현재는 String type뿐이라 두 번째 인자 null.
-        firebaseAnalytics.logEvent(type, null)
+    override fun logEvent(type: String, params: Map<String, Any?>) {
+        firebaseAnalytics.logEvent(type, AnalyticsParams.normalize(type, params).params.toBundle())
+    }
+
+    override fun setUserId(id: String?) {
+        firebaseAnalytics.setUserId(id)
+    }
+
+    override fun setUserProperty(name: String, value: String?) {
+        val normalized = AnalyticsParams.normalizeUserProperty(name, value)
+        firebaseAnalytics.setUserProperty(normalized.name, normalized.value)
+    }
+
+    private fun Map<String, AnalyticsValue>.toBundle(): Bundle? {
+        if (isEmpty()) return null
+        return Bundle(size).apply {
+            forEach { (name, value) ->
+                when (value) {
+                    is AnalyticsValue.Text -> putString(name, value.value)
+                    is AnalyticsValue.Num -> putLong(name, value.value)
+                    is AnalyticsValue.Real -> putDouble(name, value.value)
+                }
+            }
+        }
     }
 }

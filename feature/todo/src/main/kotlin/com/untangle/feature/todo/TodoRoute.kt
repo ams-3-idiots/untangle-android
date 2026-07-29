@@ -4,13 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.feature.todo.presentation.TodoContract
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
+import kotlinx.coroutines.flow.first
 import com.untangle.core.navigation.TodoRoute as TodoNavKey
 
 /**
@@ -30,6 +33,21 @@ fun TodoRoute(
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val analyticsHelper = LocalAnalyticsHelper.current
+
+    // 목록 노출 1건 — **로딩이 끝난 첫 상태**에서 한 번. 진입 즉시 찍으면 아직 0인 개수가 기록돼
+    // "목록을 봤는데 아무것도 안 했다"(가설 H)가 오염된다. `Unit` 키라 재구성·상태 변경으로는 다시
+    // 돌지 않고, 컴포지션을 떠났다 돌아오면(보관함 왕복 등) 새 진입이라 다시 한 번 — 백스택 기반
+    // `screen_view`와 발화 배수가 맞는다. ViewModel이 아니라 여기 있는 이유도 그 "진입당 1회"다
+    // (ViewModel은 백스택에 남은 엔트리와 함께 살아남아 재진입을 보지 못한다).
+    LaunchedEffect(Unit) {
+        val loaded = snapshotFlow { state }.first { !it.isLoading }
+        analyticsHelper.logTaskListViewed(
+            visibleCount = loaded.totalCount,
+            activeCount = loaded.active.size,
+            subtaskVisibleCount = loaded.subtaskVisibleCount,
+        )
+    }
 
     // 홈 상태를 키에 함께 넣는 이유: 진입 직후엔 로딩이라 한 번은 그냥 흘러가고, 첫 Room 방출로
     // "오늘 0개"가 확정된 순간 다시 물어야 한다. 중복 발화는 ViewModel 게이트가 흡수한다.

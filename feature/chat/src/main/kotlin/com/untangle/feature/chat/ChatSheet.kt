@@ -1,11 +1,15 @@
 package com.untangle.feature.chat
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,11 +18,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.navigation.ChatStartMode
+import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatScreen
 import com.untangle.feature.chat.presentation.ChatViewModel
@@ -51,6 +57,21 @@ fun ChatSheet(
     val viewModel: ChatViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+
+    // 챗은 NavDisplay entry가 아니라 app이 여는 시트라 백스택 기반 화면 조회 계측이 닿지 않는다 —
+    // 코어 액션 화면이므로 여기서 직접 찍는다. 강제 온보딩 챗은 같은 화면이지만 다른 구간이다.
+    TrackScreenViewEvent(if (onboarding) SCREEN_CHAT_ONBOARDING else SCREEN_CHAT)
+
+    // 닫힘 신호: 컴포지션 종료 = 스와이프/스크림/홈 CTA. 설정 변경(회전 등)의 재생성은 닫힘이 아니라
+    // 세션이 이어지므로 걸러낸다 — 여기서 새면 끝나지 않은 쪼개기가 이탈로 오기록된다.
+    DisposableEffect(context) {
+        onDispose {
+            if (context.findActivity()?.isChangingConfigurations != true) {
+                viewModel.handleIntent(ChatContract.Intent.SheetClosed)
+            }
+        }
+    }
 
     // Enter fires once per sheet open. 오버레이 VM은 Activity 스코프라 open/close를 넘어 살아남으므로
     // "오픈당 리셋"은 VM 필드가 아니라 이 가드가 만든다: rememberSaveable은 config change엔 살아남고
@@ -98,3 +119,13 @@ fun ChatSheet(
  * transcript; keep it in sync if the strip's paddings change.
  */
 private val INPUT_STRIP_HEIGHT = 78.dp
+
+/** 화면 조회 이름 — 리포트의 값이라 심볼이 아니라 이 문자열이 계약이다. */
+private const val SCREEN_CHAT = "chat"
+private const val SCREEN_CHAT_ONBOARDING = "chat_onboarding"
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

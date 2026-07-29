@@ -4,8 +4,11 @@ import android.content.Context
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.untangle.feature.login.domain.model.LoginFailureReason
 
 /**
  * Credential Manager Google sign-in — returns the raw **Google idToken** for the backend exchange;
@@ -34,4 +37,15 @@ internal suspend fun requestGoogleIdToken(activity: Context, serverClientId: Str
     }
 
     throw IllegalStateException("예상치 못한 자격 증명 형식이에요 (${credential.type}).")
+}
+
+/**
+ * 서버에 닿기 전에 끝난 실패의 분류 — 데이터 레이어의 번역 지점이 미치지 않는 유일한 경로라
+ * 여기서 [LoginFailureReason]을 붙인다. 취소(시도 후 이탈)와 계정 부재(사용자 상태)를 나머지
+ * 설정성 실패와 갈라야 실패율이 오독되지 않는다.
+ */
+internal fun Throwable.toGoogleSignInReason(): LoginFailureReason = when (this) {
+    is GetCredentialCancellationException -> LoginFailureReason.CANCELLED
+    is NoCredentialException -> LoginFailureReason.NO_ACCOUNT
+    else -> LoginFailureReason.CREDENTIAL
 }

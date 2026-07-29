@@ -1,9 +1,15 @@
 package com.untangle.core.analytics
 
-import javax.inject.Inject
+/**
+ * Discards everything. Deliberately not a Hilt binding: it is the default value of
+ * `LocalAnalyticsHelper` in core:ui, so previews and tests compose without a backend.
+ *
+ * Public because that construction happens in another module.
+ */
+class NoOpAnalyticsHelper : AnalyticsHelper {
+    override fun logEvent(type: String, params: Map<String, Any?>) = Unit
 
-internal class NoOpAnalyticsHelper @Inject constructor() : AnalyticsHelper {
-    override fun logEvent(type: String) {
-        // no-op
-    }
+    override fun setUserId(id: String?) = Unit
+
+    override fun setUserProperty(name: String, value: String?) = Unit
 }

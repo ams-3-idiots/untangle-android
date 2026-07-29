@@ -801,6 +801,147 @@ class TaskDaoTest {
         assertThat(child.updatedAt).isEqualTo(T0)
     }
 
+    // ---- 10-A. getStaleActive: 보관될 행을 미리 집어낸다 --------------------
+
+    /**
+     * **두 쿼리의 조건 동치성** — 이 파일에서 가장 중요한 회귀 방지선이다.
+     * [TaskDao.getStaleActive] 가 돌려준 id 집합은 [TaskDao.archiveStaleActive] 가 실제로
+     * archived 로 넘긴 id 집합과 **정확히 같아야** 한다. 한쪽 WHERE 절만 바뀌면 "보고는 됐는데
+     * 보관은 안 된 행" 또는 그 반대가 생기고, 그건 호출부에서 실패로 드러나지 않는다.
+     *
+     * 그래서 예측을 눈으로 적어두지 않고 **UPDATE 전후 물리 상태의 차분**과 대조한다(가정이 아니라
+     * 실제로 바뀐 행). 픽스처는 조건 4항(부모 전용·active·지난 날짜·미삭제)을 각각 어기는 행을
+     * 하나씩 깔아 어느 항이 풀려도 집합이 갈라지게 한다.
+     */
+    @Test
+    fun getStaleActive_returnsExactlyTheRowsArchiveStaleActiveArchives() = runTest {
+        seed(
+            // 보관 대상: 지난 날짜에 남은 active 부모(서로 다른 과거 날짜 2건).
+            task(id = "staleA", plannedFor = DAY_PREV, status = "active", sortOrder = 1024),
+            task(id = "staleB", plannedFor = DAY_OLDEST, status = "active", sortOrder = 2048),
+            // status 항 위반: 지난 날의 done / 이미 archived.
+            task(id = "staleDone", plannedFor = DAY_PREV, status = "done", sortOrder = 3072),
+            task(id = "staleArchived", plannedFor = DAY_PREV, status = "archived", sortOrder = 4096),
+            // 날짜 항 위반: 오늘 / 미래 / 미배정.
+            task(id = "todayActive", plannedFor = TODAY, status = "active", sortOrder = 5120),
+            task(id = "futureActive", plannedFor = DAY_FUTURE, status = "active", sortOrder = 6144),
+            task(id = "unassigned", plannedFor = null, status = "active", sortOrder = 7168),
+            // deleted_at 항 위반: 지난 날의 소프트 삭제 행.
+            task(
+                id = "staleDeleted",
+                plannedFor = DAY_PREV,
+                status = "active",
+                sortOrder = 8192,
+                deletedAt = T0,
+            ),
+            // parent_id 항 위반: 지난 날의 하위작업(부모 뒤에 삽입 — FK).
+            task(
+                id = "staleChild",
+                parentId = "staleA",
+                plannedFor = DAY_PREV,
+                status = "active",
+                sortOrder = 1024,
+            ),
+        )
+        val allIds = listOf(
+            "staleA", "staleB", "staleDone", "staleArchived", "todayActive",
+            "futureActive", "unassigned", "staleDeleted", "staleChild",
+        )
+
+        val before = allIds.associateWith { rawColumn(it, "status") }
+        val reported = dao.getStaleActive(TODAY).map { it.id }.toSet()
+        dao.archiveStaleActive(today = TODAY, updatedAt = T1)
+        val after = allIds.associateWith { rawColumn(it, "status") }
+        val archived = allIds
+            .filter { before[it] != "archived" && after[it] == "archived" }
+            .toSet()
+
+        assertThat(reported).isEqualTo(archived)
+        // 양쪽이 빈 집합이어서 통과하는 vacuous green 방지 — 픽스처가 실제로 대상을 담고 있다.
+        assertThat(reported).containsExactly("staleA", "staleB")
+    }
+
+    /** 소프트 삭제 행은 보고되지 않는다 — 보관도 되지 않으므로(`deleted_at IS NULL` 가드). */
+    @Test
+    fun getStaleActive_excludesSoftDeletedRows() = runTest {
+        seed(
+            task(id = "live", plannedFor = DAY_PREV, status = "active", sortOrder = 1024),
+            task(
+                id = "gone",
+                plannedFor = DAY_PREV,
+                status = "active",
+                sortOrder = 2048,
+                deletedAt = T0,
+            ),
+        )
+
+        assertThat(dao.getStaleActive(TODAY).map { it.id }).containsExactly("live")
+    }
+
+    /** 하위작업은 보고되지 않는다 — 쿼리 범위가 `parent_id IS NULL`(부모 전용)이다. */
+    @Test
+    fun getStaleActive_excludesChildRows() = runTest {
+        seed(
+            task(id = "parent", plannedFor = DAY_PREV, status = "active", sortOrder = 1024),
+            task(
+                id = "child",
+                parentId = "parent",
+                plannedFor = DAY_PREV,
+                status = "active",
+                sortOrder = 1024,
+            ),
+        )
+
+        assertThat(dao.getStaleActive(TODAY).map { it.id }).containsExactly("parent")
+    }
+
+    /** 오늘·미래 배정분은 보고되지 않는다(`planned_for < :today` 엄격 부등호). 미배정도 마찬가지. */
+    @Test
+    fun getStaleActive_excludesTodayFutureAndUnassignedRows() = runTest {
+        seed(
+            task(id = "past", plannedFor = DAY_PREV, status = "active", sortOrder = 1024),
+            task(id = "today", plannedFor = TODAY, status = "active", sortOrder = 2048),
+            task(id = "future", plannedFor = DAY_FUTURE, status = "active", sortOrder = 3072),
+            task(id = "unassigned", plannedFor = null, status = "active", sortOrder = 4096),
+        )
+
+        assertThat(dao.getStaleActive(TODAY).map { it.id }).containsExactly("past")
+    }
+
+    /** done·archived 는 보고되지 않는다 — 하루 리셋이 옮기는 것은 아직 active 인 행뿐이다. */
+    @Test
+    fun getStaleActive_excludesNonActiveRows() = runTest {
+        seed(
+            task(id = "active", plannedFor = DAY_PREV, status = "active", sortOrder = 1024),
+            task(id = "done", plannedFor = DAY_PREV, status = "done", sortOrder = 2048),
+            task(id = "archived", plannedFor = DAY_PREV, status = "archived", sortOrder = 3072),
+        )
+
+        assertThat(dao.getStaleActive(TODAY).map { it.id }).containsExactly("active")
+    }
+
+    /** 조회만으로는 아무것도 바뀌지 않는다 — 보관은 [TaskDao.archiveStaleActive] 의 몫이다. */
+    @Test
+    fun getStaleActive_doesNotMutateRows() = runTest {
+        seed(
+            task(
+                id = "stale",
+                plannedFor = DAY_PREV,
+                status = "active",
+                sortOrder = 1024,
+                editedAt = E0,
+                updatedAt = T0,
+            ),
+        )
+
+        assertThat(dao.getStaleActive(TODAY)).hasSize(1)
+
+        val row = dao.getTask("stale")!!
+        assertThat(row.status).isEqualTo("active")
+        assertThat(row.updatedAt).isEqualTo(T0)
+        assertThat(row.editedAt).isEqualTo(E0)
+    }
+
     // ---- 11. restore: 보관함 되돌리기 = 상태 + 배정일을 함께 옮긴다 (#141) --
 
     /**

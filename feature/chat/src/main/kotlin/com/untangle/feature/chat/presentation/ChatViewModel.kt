@@ -14,6 +14,7 @@ import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.ReportType
+import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.UUID
 import javax.inject.Inject
 
 /** SavedStateHandle key for the frozen transcript scrollback (process-death survival). */
@@ -62,18 +64,26 @@ private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
 }
 
 /**
- * TTI trace 이름 — **이 슬라이스가 소유한다**(중앙 enum 없음): 추적 단위는 이 피처의 AI 턴 4종이다.
+ * TTI trace 이름 — **이 슬라이스가 소유한다**(중앙 enum 없음): 추적 단위는 이 피처의 AI 턴이다.
  *
  * 측정 구간 "chat AI 턴 TTI" = 사용자 입력이 AI 턴을 시작한 순간 → 결과가 상태로 반영되어 다시 입력
  * 가능해진 순간. 실제 픽셀 draw가 아니라 **ViewModel 상태 방출** 기준이다(차이는 한 프레임 수준).
+ *
+ * 쪼개기의 분리 축은 **요청 종류**(`startDecompose`/`continueDecompose`)다 — 이름은 추적을 **열 때**
+ * 정해져야 하므로(Firebase `Trace` 이름은 생성 시 고정) 응답 모양(되묻는 질문이냐 단계 목록이냐)은
+ * 축이 될 수 없다. 둘은 강하게 상관하지만 동치는 아니다.
  */
-private fun ChatMode.ttiTrace(): String = when (this) {
-    ChatMode.BrainDump -> "chat:brain_dump"
-    ChatMode.QuickAdd -> "chat:quick_add"
-    ChatMode.Split -> "chat:split"
-    ChatMode.WhatNow -> "chat:what_now"
-    // AI 호출이 없는 대기 상태 — 추적을 여는 네 handler 중 어느 것도 이 값으로 오지 않는다.
-    ChatMode.None -> "chat:none"
+private object ChatTti {
+    const val BRAIN_DUMP = "chat:brain_dump"
+
+    // 도달 경로 없음 — 진입 정책이 오늘 배정 개수로 대화를 정하면서 4모드 칩이 은퇴했고, QuickAdd·
+    // WhatNow로 들어갈 방법이 남아 있지 않다. 콘솔에서 이 두 지표는 영원히 비어 있다(핸들러·서버
+    // API는 살아 있어, 진입점이 돌아오면 계측도 그대로 발화한다).
+    const val QUICK_ADD = "chat:quick_add"
+    const val WHAT_NOW = "chat:what_now"
+
+    const val SPLIT_START = "chat:split_start"
+    const val SPLIT_CONTINUE = "chat:split_continue"
 }
 
 /**
@@ -96,7 +106,39 @@ internal class ChatViewModel @Inject constructor(
     ),
 ) {
 
+    /**
+     * 계측 원장 — [ChatContract.State] 밖에 둔다: `reduce`는 순수해야 하고, 시각·UUID는 순수하지 않다.
+     * 화면이 읽지 않는 값이라 프로세스 데스에도 저장하지 않는다(복원되면 옛 시각으로 잰 구간이 나온다).
+     *
+     * 시계는 [System.nanoTime] — 벽시계는 시각 보정·타임존 변경에 점프하고, `SystemClock`은 JVM 유닛
+     * 테스트에서 not-mocked로 던진다. 절대 시각이 아니라 구간 길이만 재므로 단조성만 있으면 된다.
+     */
+    private var turnPromptAt: Long = nowMs()
+    private var splitStartedAt: Long? = null
+    private var splitTaskId: String? = null
+
+    /**
+     * 이 쪼개기에서 지금까지 **뜬** 질문 수 = 화면에 있는 질문의 번호. 질문 이벤트와 답변 이벤트가 이
+     * 한 값을 함께 읽어 `(task_id, question_index)`로 1:1 조인된다 — 답한 횟수를 따로 세면 [다시
+     * 쪼개기]가 낀 대화에서 두 축이 어긋나 같은 번호가 두 질문을 가리킨다.
+     */
+    private var splitQuestionsShown: Int = 0
+    private var splitRegenerated: Boolean = false
+    private var onboardingStartedAt: Long? = null
+    private var onboardingSavedCount: Int = 0
+
     init {
+        // 후보 노출은 화면에 실제로 떴을 때만 센다 — 상태 전이(false→true) 한 지점에서 잡으면
+        // 진입 판정·칩 탭·저장 직후 어느 경로로 떠도 한 번씩 정확히 기록된다.
+        viewModelScope.launch {
+            var wasVisible = false
+            uiState.collect { state ->
+                val visible = state.splitPickVisible
+                if (visible && !wasVisible) logCandidateExposure(state)
+                wasVisible = visible
+            }
+        }
+
         // Frozen scrollback 영속 — live 세그먼트는 파생이라 저장하지 않는다.
         viewModelScope.launch {
             uiState.map { it.history }.distinctUntilChanged().collect { history ->
@@ -160,8 +202,9 @@ internal class ChatViewModel @Inject constructor(
 
             ChatContract.Intent.DeclineSplit -> onDeclineSplit()
 
-            ChatContract.Intent.GoHome ->
-                setSideEffect(ChatContract.SideEffect.NavigateHome)
+            ChatContract.Intent.GoHome -> onGoHome()
+
+            ChatContract.Intent.SheetClosed -> onSheetClosed()
 
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.id)
 
@@ -518,11 +561,16 @@ internal class ChatViewModel @Inject constructor(
         // 일반 진입: 남은 온보딩 플래그를 지운다 — 이후 프로세스 데스 복원이 온보딩 경로로 새지 않게.
         savedStateHandle[KEY_ONBOARDING] = false
         dispatch(ChatContract.Event.FlowReset)
+        resetSplitLedger()
+        turnPromptAt = nowMs()
         if (itemId != null) {
             viewModelScope.launch {
                 val title = repository.getSplitTargetTitle(itemId) ?: "이 할 일"
                 dispatch(ChatContract.Event.ContextEntered(itemId, title))
-                handleDecompose { repository.startDecompose(title, instruction = null) }
+                startSplitLedger(itemId, SplitTrigger.EditSheet)
+                handleDecompose(ChatTti.SPLIT_START) {
+                    repository.startDecompose(title, instruction = null)
+                }
             }
             return
         }
@@ -549,6 +597,8 @@ internal class ChatViewModel @Inject constructor(
         // 칩 탭이 만드는 것과 정확히 같은 이벤트 — `Intent.SelectMode` 라우팅과 동일. 판정에
         // 양보한 경우엔 반드시 함께 막는다: BD가 방금 세운 모드를 덮어써 차단이 무효가 된다.
         if (honorStartMode) startMode?.let { dispatch(ChatContract.Event.ModeSelected(it.toChatMode())) }
+        // 어느 분기든 방금 프롬프트를 띄웠다 — 응답 시간의 기준점은 분기와 무관하다.
+        turnPromptAt = nowMs()
     }
 
     /**
@@ -570,7 +620,44 @@ internal class ChatViewModel @Inject constructor(
     private fun enterOnboarding() {
         savedStateHandle[KEY_ONBOARDING] = true
         dispatch(ChatContract.Event.OnboardingStarted)
+        resetSplitLedger()
+        turnPromptAt = nowMs()
+        onboardingStartedAt = nowMs()
+        onboardingSavedCount = 0
+        // 프로세스 데스 복원도 이 경로로 온다 — 재진입은 실제로 다시 들어온 것이라 한 번 더 기록되고,
+        // 사람 수는 BigQuery에서 distinct로 센다.
+        analyticsHelper.logOnboardingChatEntered()
         viewModelScope.launch { runCatching { repository.setOnboardingChatDone() } }
+    }
+
+    /**
+     * 온보딩 완주 — 완료 플래그([enterOnboarding])는 "한 번 열었다"는 뜻이라 완주를 세지 못한다.
+     * [onboardingSavedCount]는 이 세션이 실제로 만든 할 일 수(BD 픽 + 쪼갠 단계)다.
+     */
+    private fun onGoHome() {
+        analyticsHelper.logOnboardingCompleted(
+            savedCount = onboardingSavedCount,
+            elapsedMs = elapsedSince(onboardingStartedAt),
+        )
+        setSideEffect(ChatContract.SideEffect.NavigateHome)
+    }
+
+    /**
+     * 시트가 닫혔다 — 시작된 쪼개기가 저장 없이 끝났다면 그 사실만 남긴다. 저장이 원장을 비우므로
+     * 저장 후의 닫힘은 여기서 걸러진다.
+     */
+    private fun onSheetClosed() {
+        val startedAt = splitStartedAt ?: return
+        val state = currentState
+        analyticsHelper.logSplitAbandoned(
+            onboarding = state.onboarding,
+            taskId = splitTaskId,
+            // 떠날 때 화면에 있던 질문 번호 — 그 index의 답변 행이 없다는 사실이 곧 이탈 지점이다.
+            lastQuestionIndex = splitQuestionsShown,
+            sawResult = state.resultVisible && state.resultCards.isNotEmpty(),
+            elapsedMs = nowMs() - startedAt,
+        )
+        resetSplitLedger()
     }
 
     /**
@@ -583,8 +670,11 @@ internal class ChatViewModel @Inject constructor(
         val s = currentState
         val pick = s.pickTargets.find { it.id == s.splitPickId } ?: return
         dispatch(ChatContract.Event.ContextEntered(pick.id, pick.title, echoTitle = true))
+        startSplitLedger(pick.id, SplitTrigger.Candidate)
         viewModelScope.launch {
-            handleDecompose { repository.startDecompose(pick.title, instruction = null) }
+            handleDecompose(ChatTti.SPLIT_START) {
+                repository.startDecompose(pick.title, instruction = null)
+            }
         }
     }
 
@@ -687,6 +777,7 @@ internal class ChatViewModel @Inject constructor(
         val onboarding = s.onboarding
         viewModelScope.launch {
             val saved = repository.commit(items, parentId, raw)
+            logCommit(saved, mode, parentId, onboarding)
             // 온보딩 완료 플래그는 진입 한 지점([enterOnboarding])에서만 쓴다 — 여기 없음.
             dispatch(
                 ChatContract.Event.Committed(
@@ -696,10 +787,45 @@ internal class ChatViewModel @Inject constructor(
                     savedTasks = if (mode == ChatMode.BrainDump) saved else emptyList(),
                 ),
             )
+            turnPromptAt = nowMs()
             // 쪼개기 저장 = 한 단계 종료 → 재판정. BD 저장은 그대로 쪼개기 질문으로 이어지고
             // 온보딩은 완주 CTA로 종결되는 자기 계약이라 제외.
             if (!onboarding && mode == ChatMode.Split) resolveEntry()
         }
+    }
+
+    /**
+     * 담기 한 번이 남기는 사실 — 저장된 행마다 [logTaskCreated], 그리고 그 담기가 쪼개기를 끝냈다면
+     * [logTaskSplitSaved]. 반드시 write가 끝난 **뒤에** 부른다: 저장되지 않은 할 일이 로그에만
+     * 존재하면 이후 어떤 집계도 그 유령을 분모에 넣는다.
+     */
+    private fun logCommit(
+        saved: List<SavedTodo>,
+        mode: ChatMode,
+        parentId: String?,
+        onboarding: Boolean,
+    ) {
+        val source = mode.committedTaskSource()
+        saved.forEach { todo ->
+            analyticsHelper.logTaskCreated(
+                onboarding = onboarding,
+                taskId = todo.id,
+                source = source,
+                sizeAtCreation = todo.estimatedMinutes,
+                titleLength = todo.title.length,
+                parentId = parentId,
+            )
+        }
+        if (onboarding) onboardingSavedCount += saved.size
+        if (mode != ChatMode.Split) return
+        analyticsHelper.logTaskSplitSaved(
+            onboarding = onboarding,
+            taskId = parentId,
+            subtaskCount = saved.size,
+            elapsedMs = elapsedSince(splitStartedAt),
+            regenerated = splitRegenerated,
+        )
+        resetSplitLedger()
     }
 
     /**
@@ -738,10 +864,23 @@ internal class ChatViewModel @Inject constructor(
                 viewModelScope.launch {
                     val id = repository.addSplitTarget(text)
                     if (id != null) {
+                        analyticsHelper.logTaskCreated(
+                            onboarding = s.onboarding,
+                            taskId = id,
+                            source = TaskSource.SplitTarget,
+                            // 사용자가 적은 대상엔 예상 시간이 없다(AI가 뽑아 준 카드에만 있다).
+                            sizeAtCreation = null,
+                            titleLength = text.length,
+                            parentId = null,
+                        )
                         dispatch(ChatContract.Event.SplitTargetCreated(id, text))
-                        handleDecompose { repository.startDecompose(text, instruction = null) }
+                        startSplitLedger(id, SplitTrigger.WriteFirst)
+                        handleDecompose(ChatTti.SPLIT_START) {
+                            repository.startDecompose(text, instruction = null)
+                        }
                     } else {
                         // 정원 만석: 저장하지 않고 같은 판정 함수로 되돌려 오늘 정한 일 중에서 고르게 한다.
+                        // 생성도 쪼개기 시작도 없었으므로 그 계측·구간은 열지 않는다.
                         dispatch(ChatContract.Event.SplitTargetRejected(text))
                         resolveEntry()
                     }
@@ -750,10 +889,24 @@ internal class ChatViewModel @Inject constructor(
 
             // Split 대화 중: decompose 계속(옵션 픽/타이핑 답).
             s.mode == ChatMode.Split && s.splitTarget != null && !s.thinking -> {
+                analyticsHelper.logSplitQuestionAnswered(
+                    onboarding = s.onboarding,
+                    taskId = s.splitTargetId,
+                    // 답이 향하는 곳은 지금 화면에 있는 질문이다 — 그 번호를 그대로 쓴다.
+                    questionIndex = splitQuestionsShown,
+                    // 서버가 준 선택지와 글자까지 같으면 칩 탭이다 — 두 경로가 같은 `Send`로 들어와
+                    // 구분할 다른 표식이 없고, 같은 문장을 직접 친 경우도 의미상 같은 답이다.
+                    fromOption = text in s.splitOptions,
+                    elapsedMs = nowMs() - turnPromptAt,
+                )
                 dispatch(ChatContract.Event.SplitContinued(text))
                 viewModelScope.launch {
+                    // API 선택과 trace 이름은 **같은 값**에서 나온다 — 갈라지면 폴백이 이어가기로
+                    // 기록돼 지표가 요청 종류와 어긋난다.
                     val session = currentState.aiSessionId
-                    handleDecompose {
+                    handleDecompose(
+                        if (session != null) ChatTti.SPLIT_CONTINUE else ChatTti.SPLIT_START,
+                    ) {
                         if (session != null) repository.continueDecompose(session, text)
                         else repository.startDecompose(currentState.splitTarget.orEmpty(), instruction = text)
                     }
@@ -766,6 +919,11 @@ internal class ChatViewModel @Inject constructor(
 
     /** Start (or retry) a BrainDump turn: submit the text, show the indicator, call the AI. */
     private fun startBrainDump(text: String) {
+        analyticsHelper.logBrainDumpSubmitted(
+            onboarding = currentState.onboarding,
+            inputLength = text.length,
+            elapsedMs = nowMs() - turnPromptAt,
+        )
         dispatch(ChatContract.Event.TurnSubmitted(text))
         dispatch(ChatContract.Event.ThinkingStarted)
         viewModelScope.launch { handleDump(text) }
@@ -779,10 +937,14 @@ internal class ChatViewModel @Inject constructor(
         val s = currentState
         when {
             s.mode == ChatMode.Split && s.splitTarget != null -> {
+                splitRegenerated = true
                 dispatch(ChatContract.Event.Regenerated)
                 viewModelScope.launch {
+                    // API 선택과 trace 이름은 **같은 값**에서 나온다(위 이어가기와 동일 제약).
                     val session = currentState.aiSessionId
-                    handleDecompose {
+                    handleDecompose(
+                        if (session != null) ChatTti.SPLIT_CONTINUE else ChatTti.SPLIT_START,
+                    ) {
                         if (session != null) repository.continueDecompose(session, REGEN_SPLIT_MESSAGE)
                         else repository.startDecompose(currentState.splitTarget.orEmpty(), instruction = null)
                     }
@@ -802,11 +964,19 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private suspend fun handleDump(text: String) {
-        val trace = ChatMode.BrainDump.ttiTrace()
+        val calledAt = nowMs()
+        val trace = ChatTti.BRAIN_DUMP
         tti.start(trace)
         when (val outcome = repository.dump(text)) {
             is ChatOutcome.Success -> {
                 val r = outcome.value
+                // [reveal] 가드보다 앞이다 — 응답은 도착했고, 그 왕복 시간은 화면에 반영됐는지와 무관한
+                // 사실이다(가드에 걸리면 사용자가 못 봤다는 것일 뿐).
+                analyticsHelper.logBrainDumpResult(
+                    onboarding = currentState.onboarding,
+                    extractedCount = r.tasks.size,
+                    latencyMs = nowMs() - calledAt,
+                )
                 reveal(ChatMode.BrainDump) {
                     ChatContract.Event.AiCardsRevealed(
                         assistantText = r.assistantText.ifBlank { BD_RESULT_FALLBACK },
@@ -826,7 +996,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private suspend fun handleSingleAdd(text: String) {
-        val trace = ChatMode.QuickAdd.ttiTrace()
+        val trace = ChatTti.QUICK_ADD
         tti.start(trace)
         when (val outcome = repository.singleAdd(text)) {
             is ChatOutcome.Success -> {
@@ -849,7 +1019,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private suspend fun handleSuggest(text: String) {
-        val trace = ChatMode.WhatNow.ttiTrace()
+        val trace = ChatTti.WHAT_NOW
         tti.start(trace)
         when (val outcome = repository.suggest(text)) {
             is ChatOutcome.Success -> {
@@ -874,8 +1044,10 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    private suspend fun handleDecompose(call: suspend () -> ChatOutcome<DecomposeResult>) {
-        val trace = ChatMode.Split.ttiTrace()
+    private suspend fun handleDecompose(
+        trace: String,
+        call: suspend () -> ChatOutcome<DecomposeResult>,
+    ) {
         tti.start(trace)
         when (val outcome = call()) {
             is ChatOutcome.Success -> {
@@ -884,7 +1056,7 @@ internal class ChatViewModel @Inject constructor(
                 val cards = r.items
                     ?.let { (listOfNotNull(r.firstStep) + it).toCards("sp", currentState.turnSeq) }
                     ?: emptyList()
-                reveal(ChatMode.Split) {
+                val shown = reveal(ChatMode.Split) {
                     ChatContract.Event.AiCardsRevealed(
                         assistantText = r.assistantText.ifBlank { SP_RESULT_FALLBACK },
                         cards = cards,
@@ -892,6 +1064,7 @@ internal class ChatViewModel @Inject constructor(
                         sessionId = r.sessionId,
                     )
                 }
+                if (shown) logDecomposeTurn(cards.size, r.options.size)
                 tti.end(trace, TtiOutcome.SUCCESS)
             }
             is ChatOutcome.Failure -> {
@@ -903,18 +1076,109 @@ internal class ChatViewModel @Inject constructor(
 
     /**
      * Apply a reveal event only if the launching [mode] is still active and the call still in flight —
-     * await 중 모드 전환/리셋이 stale 결과를 흘리지 못하게.
+     * await 중 모드 전환/리셋이 stale 결과를 흘리지 못하게. 반환값은 **실제로 화면에 반영됐는가** —
+     * `_shown` 계측이 이 답을 받아야 이름과 사실이 어긋나지 않는다.
      */
-    private fun reveal(mode: ChatMode, event: () -> ChatContract.Event) {
-        if (currentState.mode == mode && currentState.thinking) dispatch(event())
+    private fun reveal(mode: ChatMode, event: () -> ChatContract.Event): Boolean {
+        if (currentState.mode != mode || !currentState.thinking) return false
+        dispatch(event())
+        // 결과가 떴다 = 공이 사용자에게 넘어갔다. 다음 행동까지의 시간은 여기부터 잰다.
+        turnPromptAt = nowMs()
+        return true
     }
 
     /** Drop the indicator and show the error snackbar — guarded like [reveal]. */
     private fun failAi(mode: ChatMode, status: HttpResponseStatus?) {
         if (currentState.mode != mode || !currentState.thinking) return
         dispatch(ChatContract.Event.AiFailed)
+        analyticsHelper.logChatAiFailed(
+            onboarding = currentState.onboarding,
+            mode = mode,
+            status = status,
+        )
+        turnPromptAt = nowMs()
         setSideEffect(ChatContract.SideEffect.ShowMessage(status.toUserMessage()))
     }
+
+    /**
+     * decompose 턴 하나가 화면에 반영됐다 — 단계가 나왔으면 구체화가 끝난 것이고, 아니면 되물은 것이다.
+     * 분기 기준은 `items != null`이 아니라 **그려진 카드 수**다: 빈 목록이 와도 화면은 질문 턴과 똑같이
+     * 보이므로, 화면이 쓰는 판정을 그대로 써야 로그가 화면과 갈리지 않는다.
+     *
+     * 재시도(503/타임아웃)는 repository 안에서 끝나 이 함수까지 한 번만 온다. [다시 쪼개기]는 새 턴이라
+     * 새 번호를 받는다(같은 번호의 중복이 아니다).
+     */
+    private fun logDecomposeTurn(stepCount: Int, optionCount: Int) {
+        if (stepCount > 0) {
+            analyticsHelper.logSplitResultShown(
+                onboarding = currentState.onboarding,
+                taskId = splitTaskId,
+                stepCount = stepCount,
+                questionCount = splitQuestionsShown,
+                elapsedMs = elapsedSince(splitStartedAt),
+            )
+            return
+        }
+        splitQuestionsShown += 1
+        analyticsHelper.logSplitQuestionShown(
+            onboarding = currentState.onboarding,
+            taskId = splitTaskId,
+            questionIndex = splitQuestionsShown,
+            optionCount = optionCount,
+        )
+    }
+
+    /** 쪼개기 구간 시작 — 시각·질문 수·재생성 여부가 여기서 리셋되고 [logSplitAbandoned]가 읽는다. */
+    private fun startSplitLedger(taskId: String, trigger: SplitTrigger) {
+        splitStartedAt = nowMs()
+        splitTaskId = taskId
+        splitQuestionsShown = 0
+        splitRegenerated = false
+        analyticsHelper.logSplitStarted(
+            onboarding = currentState.onboarding,
+            taskId = taskId,
+            trigger = trigger,
+        )
+    }
+
+    private fun resetSplitLedger() {
+        splitStartedAt = null
+        splitTaskId = null
+        splitQuestionsShown = 0
+        splitRegenerated = false
+    }
+
+    /** 노출 1건 = 요약 이벤트 하나 + 후보 수만큼의 행, [impressionId]로 묶인다(GA4엔 배열이 없다). */
+    private fun logCandidateExposure(state: ChatContract.State) {
+        val candidates = state.pickTargets
+        if (candidates.isEmpty()) return
+        val impressionId = UUID.randomUUID().toString()
+        val trigger = if (state.mode == ChatMode.BrainDump) {
+            CandidateTrigger.AfterSave
+        } else {
+            CandidateTrigger.EntryPolicy
+        }
+        analyticsHelper.logSplitCandidatesShown(
+            onboarding = state.onboarding,
+            impressionId = impressionId,
+            candidateCount = candidates.size,
+            trigger = trigger,
+        )
+        candidates.forEachIndexed { index, candidate ->
+            analyticsHelper.logSplitCandidateImpression(
+                onboarding = state.onboarding,
+                impressionId = impressionId,
+                index = index,
+                taskId = candidate.id,
+                sizeAtCreation = candidate.estimatedMinutes,
+                subtaskCount = candidate.subtaskCount,
+            )
+        }
+    }
+
+    private fun nowMs(): Long = System.nanoTime() / NANOS_PER_MILLI
+
+    private fun elapsedSince(startedAt: Long?): Long? = startedAt?.let { nowMs() - it }
 
     /**
      * AI drafts → 턴 스코프 id([cardId])의 presentation 카드. [turnSeq]는 호출부의
@@ -953,6 +1217,8 @@ internal class ChatViewModel @Inject constructor(
         if (id in this) this - id else this + id
 
     private companion object {
+        const val NANOS_PER_MILLI = 1_000_000L
+
         /** Analytics event for a 👍 on an AI message (≤40 chars, alnum+underscore, letter-first). */
         const val EVENT_THUMBS_UP = "chat_ai_thumbs_up"
 

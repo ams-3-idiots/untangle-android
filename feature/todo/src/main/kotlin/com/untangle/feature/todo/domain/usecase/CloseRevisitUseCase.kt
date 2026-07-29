@@ -1,7 +1,10 @@
 package com.untangle.feature.todo.domain.usecase
 
+import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.feature.todo.domain.repository.TodoRepository
+import com.untangle.feature.todo.logTaskStatusChanged
 import javax.inject.Inject
 
 /**
@@ -9,13 +12,36 @@ import javax.inject.Inject
  * 기록. ①이 실패하면 ②에 도달하지 못해 다음 진입에 다시 뜨고 보관을 재시도한다 — 뒤집으면 "이력은
  * 남았는데 지난 할 일은 활성인 채 홈에 섞인" 상태로 굳어 복구 경로가 사라진다. 보관은 삭제가 아니라
  * 보관함에서 되살릴 수 있다.
+ *
+ * 계측은 그 계약 **바깥**에 둔다: 대상 조회는 ① 앞에서(보관 뒤엔 어떤 행이었는지 알 수 없다), 발화는
+ * ② 뒤에서 하고 둘 다 `runCatching`으로 격리한다 — 로그를 남기려다 리셋을 못 끝내거나 재시도 경로를
+ * 막는 일이 없어야 한다.
  */
 internal class CloseRevisitUseCase @Inject constructor(
     private val repository: TodoRepository,
+    private val analytics: AnalyticsHelper,
 ) {
     suspend operator fun invoke() {
         val today = logicalTodayKey()
+        val reset = runCatching { repository.staleActive(today) }.getOrDefault(emptyList())
+
         repository.archiveStaleActive(today)
         repository.setLastRevisitDay(today)
+
+        runCatching {
+            reset.forEach { todo ->
+                analytics.logTaskStatusChanged(
+                    taskId = todo.id,
+                    // 리셋 대상은 최상위 행뿐이다 — 하위는 부모를 따라간다.
+                    parentId = null,
+                    from = todo.status,
+                    to = TaskStatus.ARCHIVED,
+                    sizeAtCreation = todo.estimatedMinutes,
+                    subtaskCount = todo.subtasks.size,
+                    completedSubtasks = todo.subtasks.count { it.isDone },
+                    resetDate = today,
+                )
+            }
+        }
     }
 }

@@ -1,6 +1,7 @@
 package com.untangle.feature.todo.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.navigation.ArchiveRoute
@@ -15,6 +16,8 @@ import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.domain.usecase.UpdateTodoUseCase
+import com.untangle.feature.todo.logTaskDetailViewed
+import com.untangle.feature.todo.logTaskStatusChanged
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,6 +35,7 @@ internal class TodoViewModel @Inject constructor(
     private val updateTodo: UpdateTodoUseCase,
     private val repository: TodoRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
+    private val analytics: AnalyticsHelper,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
     /** 진행 중 지연 커밋 Job(id 키) — plain map: 모든 접근이 메인 디스패처(인텐트 처리 + viewModelScope 재개). */
@@ -48,8 +52,14 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.ToggleDone ->
                 onToggleDone(intent.todo)
 
-            is TodoContract.Intent.EditTodo ->
+            is TodoContract.Intent.EditTodo -> {
                 dispatch(TodoContract.Event.EditOpened(intent.id))
+                analytics.logTaskDetailViewed(
+                    taskId = intent.id,
+                    isSplit = currentState.items.firstOrNull { it.id == intent.id }
+                        ?.subtasks?.isNotEmpty(),
+                )
+            }
 
             TodoContract.Intent.OpenAddSheet ->
                 dispatch(TodoContract.Event.AddSheetOpened)
@@ -117,8 +127,12 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.DeleteSubtask ->
                 viewModelScope.launch { repository.delete(intent.id) }
 
-            is TodoContract.Intent.RestoreTodo ->
+            is TodoContract.Intent.RestoreTodo -> {
+                // 방금 보관한 행이라 홈 스냅샷 밖 — from만 확실하고 크기·하위 수는 모른다(모름은
+                // 0이 아니라 미기재로 나간다).
+                logStatusChanged(intent.id, from = TaskStatus.ARCHIVED, to = TaskStatus.ACTIVE)
                 viewModelScope.launch { repository.setStatus(intent.id, TaskStatus.ACTIVE) }
+            }
 
             is TodoContract.Intent.AddSubtask ->
                 currentState.editTargetId?.let { parentId ->
@@ -136,6 +150,8 @@ internal class TodoViewModel @Inject constructor(
                 val id = currentState.editTargetId
                 dispatch(TodoContract.Event.EditClosed)
                 id?.let {
+                    // 시트는 활성 카드에서만 열리지만 안에서 체크될 수 있다 — 스냅샷에 있으면 그 값이 이긴다.
+                    logStatusChanged(it, from = TaskStatus.ACTIVE, to = TaskStatus.ARCHIVED)
                     viewModelScope.launch { repository.setStatus(it, TaskStatus.ARCHIVED) }
                     setSideEffect(
                         TodoContract.SideEffect.ShowUndoMessage(
@@ -156,10 +172,14 @@ internal class TodoViewModel @Inject constructor(
 
     private fun onToggleDone(todo: Todo) {
         if (todo.status != TaskStatus.ACTIVE) {
+            logStatusChanged(todo.id, from = todo.status, to = TaskStatus.ACTIVE)
             viewModelScope.launch { toggleTodo(todo) }
             return
         }
-        deferCompletion(todo.id) { toggleTodo(todo) }
+        deferCompletion(todo.id) {
+            logStatusChanged(todo.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
+            toggleTodo(todo)
+        }
     }
 
     /**
@@ -168,10 +188,46 @@ internal class TodoViewModel @Inject constructor(
      */
     private fun onToggleSubtask(subtask: Subtask) {
         if (subtask.isDone) {
+            logStatusChanged(subtask.id, from = TaskStatus.DONE, to = TaskStatus.ACTIVE)
             viewModelScope.launch { toggleTodo(subtask.id, currentlyDone = true) }
             return
         }
-        deferCompletion(subtask.id) { toggleTodo(subtask.id, currentlyDone = false) }
+        deferCompletion(subtask.id) {
+            logStatusChanged(subtask.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
+            toggleTodo(subtask.id, currentlyDone = false)
+        }
+    }
+
+    /**
+     * 상태 전이 1건 — **쓰기 직전에만** 부른다. 두 성질이 거기서 나온다: (a) 유예 창에서 취소된 완료는
+     * 이 지점에 도달하지 못해 이벤트를 남기지 않고, (b) 스냅샷이 아직 전이 전 값이라 크기·하위 수가
+     * 사후값으로 흔들리지 않는다(쓰기가 끝나면 SSOT 재방출이 이미 행을 옮긴다).
+     *
+     * 조회는 없다 — 필요한 사실은 전부 [TodoHome]으로 이미 메모리에 있다(체크 토글은 빈번한 동작이라
+     * 전이마다 DB를 한 번 더 읽을 이유가 없다).
+     *
+     * @param from 스냅샷에 없는 행(보관 등)일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
+     */
+    private fun logStatusChanged(id: String, from: TaskStatus, to: TaskStatus) {
+        val items = currentState.items
+        val parent = items.firstOrNull { it.id == id }
+        val step = if (parent == null) {
+            items.firstNotNullOfOrNull { p -> p.subtasks.firstOrNull { it.id == id } }
+        } else {
+            null
+        }
+        val stepStatus = step?.let { if (it.isDone) TaskStatus.DONE else TaskStatus.ACTIVE }
+
+        analytics.logTaskStatusChanged(
+            taskId = id,
+            parentId = step?.parentId,
+            from = parent?.status ?: stepStatus ?: from,
+            to = to,
+            sizeAtCreation = parent?.estimatedMinutes ?: step?.estimatedMinutes,
+            // 하위 행의 자식 수는 0이고 부모의 수를 빌려 오지 않는다 — 둘 다 못 찾으면 null(모름).
+            subtaskCount = parent?.subtasks?.size ?: step?.let { 0 },
+            completedSubtasks = parent?.subtasks?.count { it.isDone } ?: step?.let { 0 },
+        )
     }
 
     /**
