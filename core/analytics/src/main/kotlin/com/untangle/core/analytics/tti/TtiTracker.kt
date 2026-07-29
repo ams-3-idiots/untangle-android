@@ -38,6 +38,9 @@ class TtiTracker internal constructor(
         val now = sweep()
         traces.remove(trace)?.let { emit(trace, it, TtiOutcome.BOUNCE, now) }
         traces[trace] = OpenTrace(now)
+        // Must follow the BOUNCE above: a sink keyed by trace name has to close the old
+        // entry before this call opens a new one under the same key.
+        ttiReport.onStart(trace)
     }
 
     /** Marks [stage] on the most recently started open trace; no-op when none is open. */

@@ -13,11 +13,19 @@ import org.junit.Test
  */
 class TtiTrackerTest {
 
-    private val reported = mutableListOf<TtiSnapshot>()
+    /** sink 호출을 **한 목록에 순서대로** 기록한다 — onStart 와 report 의 상대 순서가 계약이다. */
+    private val calls = mutableListOf<SinkCall>()
+
+    private val reported: List<TtiSnapshot>
+        get() = calls.filterIsInstance<SinkCall.Reported>().map { it.snapshot }
 
     private val report = object : TtiReport {
+        override fun onStart(trace: String) {
+            calls += SinkCall.Started(trace)
+        }
+
         override fun report(snapshot: TtiSnapshot) {
-            reported += snapshot
+            calls += SinkCall.Reported(snapshot)
         }
     }
 
@@ -193,6 +201,60 @@ class TtiTrackerTest {
         val second = reported.last()
         assertThat(second.outcome).isEqualTo(TtiOutcome.SUCCESS)
         assertThat(second.totalMs).isEqualTo(600L)
+    }
+
+    // ---- 6. 실시간 sink 개시 훅 -------------------------------------------
+
+    /** start 1회당 onStart 정확히 1회 — 단계·종료는 sink 를 다시 열지 않는다. */
+    @Test
+    fun start_opensTheSinkExactlyOnce() {
+        tracker.start(TRACE)
+        now = 40
+        tracker.stage(TtiStage.RESPONSE)
+        tracker.end(TRACE)
+
+        assertThat(calls.filterIsInstance<SinkCall.Started>().map { it.trace })
+            .containsExactly(TRACE)
+    }
+
+    /**
+     * 실시간 sink(Firebase Trace)는 자기 타이머를 직접 돌리므로 **추적의 report 보다 먼저** 열려야
+     * 한다 — 완료 스냅샷 시점에 열면 그 자리에서 start·stop 이라 duration 이 0 이 된다.
+     */
+    @Test
+    fun sinkIsOpened_beforeTheTraceIsReported() {
+        tracker.start(TRACE)
+        now = 40
+        tracker.stage(TtiStage.RESPONSE)
+        tracker.end(TRACE)
+
+        assertThat(calls).hasSize(2)
+        assertThat(calls.first()).isEqualTo(SinkCall.Started(TRACE))
+        val reportedCall = calls.last() as SinkCall.Reported
+        assertThat(reportedCall.snapshot.stages.map { it.stage })
+            .containsExactly(TtiStage.RESPONSE)
+    }
+
+    /**
+     * 같은 이름을 다시 열면 **BOUNCE report 가 새 onStart 보다 먼저** 온다 — 순서가 뒤집히면 이름을
+     * 키로 쓰는 sink 가 방금 연 추적을 옛 추적으로 덮어쓴다.
+     */
+    @Test
+    fun restartingSameTrace_reportsTheBounceBeforeOpeningTheNewSink() {
+        tracker.start(TRACE)
+        now = 300
+        tracker.start(TRACE)
+
+        assertThat(calls).hasSize(3)
+        assertThat(calls[0]).isEqualTo(SinkCall.Started(TRACE))
+        assertThat((calls[1] as SinkCall.Reported).snapshot.outcome)
+            .isEqualTo(TtiOutcome.BOUNCE)
+        assertThat(calls[2]).isEqualTo(SinkCall.Started(TRACE))
+    }
+
+    private sealed interface SinkCall {
+        data class Started(val trace: String) : SinkCall
+        data class Reported(val snapshot: TtiSnapshot) : SinkCall
     }
 
     private companion object {
