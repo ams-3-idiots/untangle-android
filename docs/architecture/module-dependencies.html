@@ -74,10 +74,15 @@
 
     <div class="card">
       <h2>현재 상태 (토대 단계 · 정직한 관찰)</h2>
+      <p style="font-size:12px;color:#e0a458;margin:0 0 10px;line-height:1.5">
+        ⚠️ 이 카드와 위 그래프는 <b>#23(토대 단계) 시점 스냅샷</b>이다 — <code>feature:login</code>/<code>onboarding</code>/<code>settings</code> 노드가 없고,
+        점선으로 그린 datasource 의존들은 이후 실배선됐다. <b>정본은 언제나 <code>.claude/skills/module-dependency-contract</code></b>이며,
+        아래 행 중 <code>core:analytics</code>만 #191에서 정정됐다(나머지 행은 미갱신).
+      </p>
       <table>
         <tr><td>core:data</td><td><b>제거됨(TEA-239).</b> 피처 <code>data/</code>의 Repository가 datasource를 직접 조합. 중복 커지면 재도입(YAGNI).</td></tr>
         <tr><td>core:database<br>core:datastore<br>core:network</td><td>상위 소비자 없음 = <b>섬</b>. 피처가 실제 datasource를 쓸 때 그 피처 build에 추가되며 편입(현재 점선).</td></tr>
-        <tr><td>core:analytics</td><td>아무도 소비 안 함 = <b>섬</b>. North Star 계측 배선 전.</td></tr>
+        <tr><td>core:analytics</td><td><b>섬 아님(정정, #191).</b> feature convention plugin이 모든 피처에 주입하고 <code>feature:chat</code>이 ViewModel에서 <code>AnalyticsHelper</code>를 실제로 소비 중(<code>CrashReporter</code>도 동일). <code>core:ui → core:analytics</code>는 계약 매트릭스에 등록된 허용 셀이며 <code>api</code>로 배선 — Compose 계측 확장(<code>LocalAnalyticsHelper</code>·<code>TrackScreenViewEvent</code>)이 core:ui에 살기 때문. analytics 자신의 프로젝트 의존은 여전히 0(그래프의 sink)이라 순환은 불가능.</td></tr>
         <tr><td>feature:*</td><td>현재 data-layer 의존 0(placeholder). 실제 구현 시 <code>core:database</code> 등 추가.</td></tr>
       </table>
       <p style="font-size:12px;color:#9aa0aa;margin:12px 0 0">결함이 아니라 CLAUDE.md의 <b>“토대만 먼저”</b> 상태와 일치 — 모듈 구조·의존 규칙은 확정, 내부 동작은 placeholder.</p>
@@ -110,7 +115,13 @@ const EDGES = [
   ["c_datastore","c_common"],
   ["c_net","c_common"],
   ["c_ui","c_designsystem"],["c_ui","c_common"],
-  // core:model 제거(#23): navigation·analytics·common·designsystem은 내부 의존 0 leaf
+  // core:ui → core:analytics (#191): Compose 계측 확장(LocalAnalyticsHelper·TrackScreenViewEvent)이
+  // 여기 살아서 AnalyticsHelper를 core:ui public API에 노출 → api 선언. analytics는 프로젝트 의존 0인
+  // sink라 순환 불가.
+  ["c_ui","c_analytics"],
+  // 피처→core 토대 화살표는 이 그래프에 그려지지 않는다: feature convention plugin이
+  // common/designsystem/ui/navigation/analytics를 일괄 주입하므로 피처 build.gradle.kts에는 안 보인다.
+  // core:model 제거(#23): navigation·common·designsystem은 내부 의존 0 leaf(analytics도 자기 의존은 0)
 ];
 
 const SVGNS = "http://www.w3.org/2000/svg";
