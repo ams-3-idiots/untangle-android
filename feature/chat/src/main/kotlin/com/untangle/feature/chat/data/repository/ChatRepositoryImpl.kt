@@ -76,7 +76,9 @@ internal class ChatRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun addSplitTarget(title: String): String {
+    override suspend fun addSplitTarget(title: String): String? {
+        // 정원 검사는 저장 직전 DB 기준 — presentation 스냅샷을 믿으면 대화 도중 늘어난 수를 놓친다.
+        if (homeSnapshot().isFull) return null
         // Write-first Split: 입력된 제목을 새 활성 최상위 할일로 저장만 한다(하위 항목이 이 밑에
         // 담긴다) — AI 분해는 ViewModel이 [startDecompose]로 따로 호출, 여기엔 원격 호출이 없다.
         val id = UUID.randomUUID().toString()

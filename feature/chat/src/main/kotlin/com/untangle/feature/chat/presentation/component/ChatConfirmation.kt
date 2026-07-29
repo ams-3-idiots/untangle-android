@@ -177,8 +177,9 @@ private fun BrainDumpResultCard(
                 }
             }
         }
-        // 선택 상한 안내 — 카드 내 캡션(스낵바 금지); 성공 토글/새 턴에 리듀서가 지운다.
-        if (!readOnly && state.pickLimitHit) {
+        // 선택 상한 안내 — 카드 내 캡션(스낵바 금지); 성공 토글/새 턴에 리듀서가 지운다. 상한이
+        // 0이면 저장 CTA가 처음부터 비활성이라, 체크를 시도하기 전에도 이유가 보여야 한다.
+        if (!readOnly && (state.pickLimitHit || state.pickLimit <= 0)) {
             Text(
                 text = pickLimitNotice(state.pickLimit),
                 style = UntangleTheme.typography.caption2,

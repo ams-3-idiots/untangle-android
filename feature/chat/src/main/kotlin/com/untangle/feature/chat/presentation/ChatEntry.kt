@@ -51,7 +51,8 @@ internal fun HomeSnapshot.toChatEntry(): ChatEntry = when {
 }
 
 /**
- * 이 세션의 BD 픽 상한 = 3 − 오늘 배정 수. 1 미만 금지: 0이면 저장 CTA가 영구 비활성이 된다(그
- * 상황은 애초에 SplitOnly/AllDone으로 갈라지지만, 파생값 자체도 방어적으로 유효 범위를 지킨다).
+ * 이 세션의 BD 픽 상한 = 3 − 오늘 배정 수(0..3). **0 = 오늘 자리가 없다**는 뜻이고, 그러면
+ * [ChatContract.State.canStartPick]의 `1..0`이 빈 범위가 되어 저장 CTA가 처음부터 비활성이다 —
+ * 정원이 찬 날 BD로 직행하는 경로(`startMode`)도 이 값 하나로 담기가 막힌다.
  */
-internal fun HomeSnapshot.pickLimit(): Int = (BD_PICK_LIMIT - total).coerceIn(1, BD_PICK_LIMIT)
+internal fun HomeSnapshot.pickLimit(): Int = (BD_PICK_LIMIT - total).coerceIn(0, BD_PICK_LIMIT)

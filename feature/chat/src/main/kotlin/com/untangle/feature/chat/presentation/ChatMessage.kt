@@ -142,8 +142,16 @@ internal const val BD_PICK_PROMPT = "오늘 할 일을 정리해봤어요.\n오�
 /** BD 확정 CTA + 저장 echo 라벨(버튼·말풍선 일치). [n]=0(비활성)이면 [SAVE_LABEL] 폴백. */
 internal fun startLabel(n: Int): String = if (n > 0) "${n}가지 저장하기" else SAVE_LABEL
 
-/** BD 카드 픽 상한 안내 — 카드 내 캡션(스낵바 금지). 상한이 세션마다 달라 함수다. */
-internal fun pickLimitNotice(limit: Int): String = "오늘 끝낼 일은 ${limit}개까지만 고를 수 있어요"
+/**
+ * BD 카드 픽 상한 안내 — 카드 내 캡션(스낵바 금지). 상한이 세션마다 달라 함수다. 0이면 "몇 개까지"가
+ * 아니라 오늘 정원이 이미 찼다는 사실을 말한다(고를 수 있는 수가 없다).
+ */
+internal fun pickLimitNotice(limit: Int): String =
+    if (limit <= 0) {
+        "오늘 할 일 ${BD_PICK_LIMIT}개가 이미 정해져 있어요"
+    } else {
+        "오늘 끝낼 일은 ${limit}개까지만 고를 수 있어요"
+    }
 
 internal fun bdSavedText(n: Int): String = "오늘 할 ${n}가지 일을 저장했어요."
 
@@ -190,6 +198,13 @@ internal fun entryTurns(entry: ChatEntry): List<ChatMessage> = when (entry) {
 internal const val ENTRY_REFILL_ID = "entry_refill"
 internal const val ENTRY_SPLIT_ID = "entry_split"
 internal const val ENTRY_ALL_DONE_ID = "entry_all_done"
+internal const val CAP_REJECT_ID = "cap_reject"
+
+/**
+ * Write-first 쪼개기가 정원에 막혔을 때의 안내 — **저장하지 않았다는 사실만** 말한다: 이유와 다음
+ * 초대는 곧이어 붙는 재판정 안내([SPLIT_ONLY_PROMPT] 등)가 한다(같은 말을 두 버블이 하지 않게).
+ */
+internal const val SPLIT_TARGET_REJECTED_NOTICE = "오늘은 자리가 없어 저장하지 않았어요."
 
 /** 온보딩 인사 버블 — 카피는 일반 인사와 같고 id만 달라 온보딩 시드와 구분된다. */
 internal const val ONB_GREETING_ID = "onb_greeting"
