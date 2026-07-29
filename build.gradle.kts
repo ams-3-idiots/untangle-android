@@ -13,6 +13,9 @@ plugins {
     alias(libs.plugins.google.services) apply false
     // Crashlytics Gradle plugin — classpath registration only (apply false); applied to :app.
     alias(libs.plugins.firebase.crashlytics) apply false
+    // Performance Monitoring Gradle plugin — classpath registration only (apply false); applied
+    // to :app, where it ASM-instruments classes for the automatic app-start/HTTP traces.
+    alias(libs.plugins.firebase.perf) apply false
     // Baseline Profile / Macrobenchmark [TEA-252]: com.android.test ships inside the AGP
     // artifact but needs its own version marker resolved here for :baselineprofile's
     // versioned alias request to succeed.

@@ -4,8 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.tti.TtiOutcome
+import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.model.Importance
 import com.untangle.core.navigation.ChatStartMode
+import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
@@ -24,6 +27,7 @@ import io.mockk.just
 import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.emptyFlow
@@ -53,6 +57,7 @@ class ChatViewModelTest {
     private val repository: ChatRepository = mockk()
     private val reportRepository: ReportRepository = mockk(relaxed = true)
     private val analyticsHelper: AnalyticsHelper = mockk(relaxed = true)
+    private val tti: TtiTracker = mockk(relaxed = true)
 
     // Real SavedStateHandle is Android-backed (Bundle) — a JVM test mocks the two-key surface the VM
     // touches: get() always misses (fresh open) and set() records silently.
@@ -97,7 +102,8 @@ class ChatViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun vm() = ChatViewModel(repository, reportRepository, analyticsHelper, savedStateHandle)
+    private fun vm() =
+        ChatViewModel(repository, reportRepository, analyticsHelper, tti, savedStateHandle)
 
     /**
      * One AI draft. 서버 메타데이터 4종(#157)은 기본 null — AI가 채워 보낸 값이 담기까지 흘러가는지
@@ -1086,5 +1092,44 @@ class ChatViewModelTest {
         coVerify(exactly = 0) { repository.homeSnapshot() }
         assertThat(state.entry).isEqualTo(ChatEntry.Standard)
         assertThat(state.pickLimit).isEqualTo(BD_PICK_LIMIT)
+    }
+
+    // ---- TTI 계측 -------------------------------------------------------------------------------
+
+    @Test
+    fun `a successful AI turn opens and closes exactly one trace`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+
+        verify(exactly = 1) { tti.start("chat:brain_dump") }
+        verify(exactly = 1) { tti.end("chat:brain_dump", TtiOutcome.SUCCESS) }
+    }
+
+    @Test
+    fun `a failed AI turn closes the trace as a failure`() {
+        coEvery { repository.dump(any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable)
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+
+        verify(exactly = 1) { tti.start("chat:brain_dump") }
+        verify(exactly = 1) { tti.end("chat:brain_dump", TtiOutcome.FAILURE) }
+    }
+
+    @Test
+    fun `a Split turn is traced under its own name and the open resets the tracker`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        // 오버레이 VM은 시트 close를 넘어 산다 — 매 오픈 리셋이 직전 오픈의 미완 추적을 회수한다.
+        verify(exactly = 1) { tti.cancelAll() }
+        verify(exactly = 1) { tti.start("chat:split") }
+        verify(exactly = 1) { tti.end("chat:split", TtiOutcome.SUCCESS) }
     }
 }

@@ -1,6 +1,8 @@
 package com.untangle.feature.chat.data.repository
 
 import com.untangle.core.analytics.CrashReporter
+import com.untangle.core.analytics.tti.TtiStage
+import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
@@ -44,6 +46,8 @@ import javax.inject.Inject
  * ACL(`data/mapper/TaskMapper.kt`) · UUID 발급 · 시각 스탬프([utcNowIsoMillis]) · `sort_order` 슬롯 ·
  * 배정일 `planned_for` 스탬프([logicalTodayKey], 04:00 경계 — 홈의 오늘 필터가 읽는 축). AI 4종은
  * [ChatRemoteDataSource] 경유, [callAi]가 유일한 번역 지점 — 전송 타입은 여기를 넘지 않는다.
+ * TTI 단계는 trace 이름 없는 [TtiTracker.stage] 오버로드로만 찍는다 — 이 계층은 trace 이름을 모르고
+ * 추적을 여는 쪽(presentation)의 가장 최근 열린 추적에 귀속된다.
  * 모듈 경계 정본: feature/chat/CLAUDE.md; behaviour pinned by ChatRepositoryImplTest.
  */
 internal class ChatRepositoryImpl @Inject constructor(
@@ -51,6 +55,7 @@ internal class ChatRepositoryImpl @Inject constructor(
     private val remote: ChatRemoteDataSource,
     private val crashReporter: CrashReporter,
     private val userPreferences: UserPreferencesDataSource,
+    private val tti: TtiTracker,
 ) : ChatRepository {
 
     // ---- 공유 user prefs ----------------------------------------------------------------------
@@ -146,28 +151,43 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun dump(text: String): ChatOutcome<DumpResult> = withSession { sid ->
         callAi { key -> remote.dump(sid, DumpRequest(text, existingTitles(), clientNow()), key).toDumpResult(sid) }
+            .markResponse()
     }
 
     override suspend fun singleAdd(text: String): ChatOutcome<SingleAddResult> = withSession { sid ->
         callAi { key -> remote.singleAdd(sid, SingleAddRequest(text, clientNow()), key).toSingleAddResult(sid) }
+            .markResponse()
     }
 
     override suspend fun startDecompose(title: String, instruction: String?): ChatOutcome<DecomposeResult> =
         callAi { key -> remote.startDecompose(DecomposeStartRequest(DecomposeTargetDto(title), instruction), key).toDecomposeResult() }
+            .markResponse()
 
     override suspend fun continueDecompose(sessionId: String, message: String): ChatOutcome<DecomposeResult> =
         callAi { key -> remote.continueDecompose(sessionId, DecomposeMessageRequest(message), key).toDecomposeResult() }
+            .markResponse()
 
     override suspend fun suggest(situation: String): ChatOutcome<SuggestResult> = withSession { sid ->
         callAi { key -> remote.suggest(sid, SuggestRequest(situation, todayTaskDtos()), key).toSuggestResult(sid) }
+            .markResponse()
     }
 
     /** 세션 생성 후 그 id로 [block] 실행 — 세션 생성 실패는 그대로 전파. */
     private suspend fun <T> withSession(block: suspend (String) -> ChatOutcome<T>): ChatOutcome<T> =
         when (val s = createSession()) {
-            is ChatOutcome.Success -> block(s.value)
+            is ChatOutcome.Success -> {
+                tti.stage(TtiStage.SESSION_READY)
+                block(s.value)
+            }
             is ChatOutcome.Failure -> s
         }
+
+    /**
+     * AI 응답 도착 지점 — [callAi] 안이 아니라 **각 플로우에서** 찍는다: [createSession]도 [callAi]를
+     * 타므로 안에 두면 세션 생성 응답까지 이 단계로 잡힌다.
+     */
+    private fun <T> ChatOutcome<T>.markResponse(): ChatOutcome<T> =
+        also { if (it is ChatOutcome.Success) tti.stage(TtiStage.RESPONSE) }
 
     private suspend fun createSession(): ChatOutcome<String> =
         callAi { key -> remote.createSession(key).sessionId ?: error("missing sessionId") }
@@ -183,6 +203,7 @@ internal class ChatRepositoryImpl @Inject constructor(
             val e = r.exceptionOrNull()!!
             if (isRetriable(e) && attempt < MAX_RETRIES) {
                 attempt++
+                tti.stage(TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
                 delay(RETRY_DELAY_MILLIS * attempt)
                 continue
             }

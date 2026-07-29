@@ -2,6 +2,8 @@ package com.untangle.feature.chat.data.repository
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.CrashReporter
+import com.untangle.core.analytics.tti.TtiStage
+import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
@@ -26,6 +28,8 @@ import io.mockk.coVerify
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
+import io.mockk.verifyOrder
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -51,7 +55,8 @@ class ChatRepositoryImplTest {
     // #129: shared user prefs (onboarding name → greeting personalization). The commit/AI paths
     // under test never read it, so a relaxed mock suffices.
     private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
-    private val repo = ChatRepositoryImpl(dao, remote, crashReporter, userPreferences)
+    private val tti: TtiTracker = mockk(relaxed = true)
+    private val repo = ChatRepositoryImpl(dao, remote, crashReporter, userPreferences, tti)
 
     // ---- commit() -----------------------------------------------------------------------------
 
@@ -526,5 +531,35 @@ class ChatRepositoryImplTest {
         assertThat(doneDay.captured).isEqualTo(activeDay.captured)
         assertThat(body.captured.todayTasks.map { it.title }).containsExactly("활성", "완료").inOrder()
         assertThat(body.captured.todayTasks.map { it.done }).containsExactly(false, true).inOrder()
+    }
+
+    // ---- TTI 단계 -------------------------------------------------------------------------------
+
+    @Test
+    fun `dump stages the session hand-off before the AI response`() = runTest {
+        coEvery { dao.observeActive(any()) } returns flowOf(emptyList())
+        coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-9")
+        coEvery { remote.dump(any(), any(), any()) } returns DumpResponse(tasks = emptyList(), assistantText = "ok")
+
+        repo.dump("정리할 것")
+
+        verifyOrder {
+            tti.stage(TtiStage.SESSION_READY, any())
+            tti.stage(TtiStage.RESPONSE, any())
+        }
+        // 세션 생성도 callAi를 타지만 RESPONSE는 AI 플로우에서만 찍힌다 — 한 턴에 정확히 한 번.
+        verify(exactly = 1) { tti.stage(TtiStage.RESPONSE, any()) }
+    }
+
+    @Test
+    fun `callAi stages every retry with its attempt number`() = runTest {
+        coEvery { remote.startDecompose(any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
+
+        repo.startDecompose("t", null)
+
+        verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "1")) }
+        verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "2")) }
+        // 응답을 받지 못한 턴이라 RESPONSE는 없다.
+        verify(exactly = 0) { tti.stage(TtiStage.RESPONSE, any()) }
     }
 }
