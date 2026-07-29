@@ -880,6 +880,38 @@ class TaskDaoTest {
         assertThat(dao.getTask("b")!!.plannedFor).isEqualTo(DAY_PREV)
     }
 
+    /**
+     * **"오늘 3개" 정원은 생성 경로에서만 강제되고, 되돌리기는 의도된 예외다.**
+     *
+     * 하루 리셋(#141)이 어제 미완료를 전부 보관함으로 보내므로 되돌리기가 그것을 되살리는 주
+     * 경로다. 여기에 상한을 걸면 "어제 못 한 일을 오늘 다시 하려는데 자리가 없다"는 막다른 길이
+     * 생긴다. 그래서 이 쿼리는 개수를 세지 않으며, 그 결과 **오늘 카드가 3을 넘는 상태는 정상**
+     * 이다 — 넘친 목록을 발견해도 이 쿼리에 게이트를 끼우지 마라.
+     */
+    @Test
+    fun restore_isExemptFromTheDailyCap_soTodayCanExceedThree() = runTest {
+        seed(
+            task(id = "t1", plannedFor = TODAY, status = "active", sortOrder = 1024),
+            task(id = "t2", plannedFor = TODAY, status = "active", sortOrder = 2048),
+            task(id = "t3", plannedFor = TODAY, status = "active", sortOrder = 3072),
+            // 어제 배정분이 하루 리셋으로 보관된 행 — 되돌리기의 주 대상.
+            task(id = "carried", plannedFor = DAY_PREV, status = "archived", sortOrder = 4096),
+        )
+        // 오늘은 이미 정원(3개)에 닿아 있다.
+        assertThat(dao.observeActive(TODAY).first()).hasSize(3)
+
+        dao.restore("carried", plannedFor = TODAY, updatedAt = T1)
+
+        // 되돌리기는 거절되지 않는다.
+        val restored = dao.getTask("carried")!!
+        assertThat(restored.status).isEqualTo("active")
+        assertThat(restored.plannedFor).isEqualTo(TODAY)
+        // 그 결과 홈 스트림 기준 오늘 최상위는 4개 — 쿼리는 정원을 모른다.
+        assertThat(dao.observeActive(TODAY).first().map { it.id })
+            .containsExactly("t1", "t2", "t3", "carried").inOrder()
+        assertThat(dao.observeArchived().first()).isEmpty()
+    }
+
     // ---- 12. deleteAll: account-deletion hard wipe (#150) ------------------
 
     /**
