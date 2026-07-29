@@ -13,4 +13,10 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
+
+    // Unit test harness [test/unit-test-harness]. Test sources are added separately.
+    // TtiTracker takes its clock as a constructor seam, so its tests never touch
+    // SystemClock — plain JVM junit + truth is enough (no Robolectric).
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
 }
