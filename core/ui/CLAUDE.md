@@ -12,11 +12,13 @@
 - 공유 stateful Composable(피처 2개 이상이 쓰는 것). **피처 도메인 타입 or 원시값**을 파라미터로 받아 렌더(공유 `core:model` 없음 — #23).
 - **JankStats 확장** `JankStatsExtensions.kt`: `TrackScrollJank`·`TrackPageJank`·`rememberMetricsStateHolder`·`TrackJank`·`TrackDisposableJank`.
 - **집계형 jank 수집기** `jank/` 패키지(TEA-251): `JankReporter`(@Singleton 버킷 집계)·`JankSnapshot`·`JankReport` sink(`src/debug`=logcat `@Binds` / `src/release`=no-op seam `@Binds` — core:analytics와 동일 분리)·`LocalJankReporter`(CompositionLocal). 이 때문에 이 모듈은 `untangle.android.hilt`를 적용한다.
-- (예정) **analytics 확장** `AnalyticsExtensions.kt`: `logXxx`·`TrackScreenViewEvent`.
+- **analytics 확장** `AnalyticsExtensions.kt`: `LocalAnalyticsHelper`(CompositionLocal, 기본값 `NoOpAnalyticsHelper` — 프리뷰/테스트 무주입 동작)·`TrackScreenViewEvent(screenName, screenClass?)`·`AnalyticsHelper.logScreenView(...)`. 화면 진입 1회 발화는 **keyed `DisposableEffect`**가 보장한다(재구성마다 찍으면 view 수가 무한정 부풀어 오른다). app이 `MainActivity.setContent`에서 Hilt `AnalyticsHelper`를 provide.
+  - **wire 이름 함정**: `screen_view`의 파라미터는 `screen_name`/`screen_class`다. GA4·BigQuery 컬럼인 `firebase_screen`/`firebase_screen_class`를 클라이언트에서 넘기면 SDK가 `Name starts with reserved prefix`로 **거부**한다(에뮬 실측). 컬럼 이름은 SDK가 만든다.
+  - `screen_class`는 기본 미전달 — Activity가 하나뿐이라 Firebase 자동 채움(`MainActivity`)과 정보량이 같다(자동 screen_view를 꺼도 자동 채움은 유지됨을 실측).
 
 ## 경계 — 모듈은 소유하되 아래 파일은 건드리지 않는다
 - `JankStatsExtensions.kt` + `jank/` 패키지(빌드타입 소스셋 포함) → **jankstats-engineer** 소유.
-- `AnalyticsExtensions.kt`(생기면) → **analytics-engineer** 소유.
+- `AnalyticsExtensions.kt` → **analytics-engineer** 소유.
 - 모듈(build.gradle·나머지 컴포넌트)은 core-foundation-engineer 소유. 위 확장 파일 내용은 전담 엔지니어가 작성.
 
 ## 여기 두지 않는 것
@@ -24,9 +26,10 @@
 - ViewModel/도메인 규칙/데이터 접근 → `core:common`/피처 `domain`/피처 `data`(Repository).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존 가능: `:core:common`, `:core:designsystem` (계약 §2, #23로 `core:model` 제거).
+- 의존 가능: `:core:common`, `:core:designsystem`, `:core:analytics` (계약 §2, #23로 `core:model` 제거).
+- **`:core:analytics`는 `api`로 노출**(#191) — Compose 계측 확장(`LocalAnalyticsHelper`·`TrackScreenViewEvent`)이 `AnalyticsHelper`를 이 모듈의 public 시그니처에 올리므로 소비자 컴파일에 그 타입이 필요하다. `:app`은 core:analytics를 직접 선언하지 않아(조립 전용) 이 전이 노출로만 컴포지션 루트에서 seam을 제공할 수 있다. 계측 seam 자체는 compose-free로 `:core:analytics`에 남고 **Compose 결합분만** 여기 온다.
 - 외부: `androidx.metrics.performance`를 **api**로 노출 → JankStats 타입/확장이 소비자(피처·app)에 전이 가시.
-- 금지: `:core:navigation`, data 계층, `:core:analytics`(확장은 여기 두되 모듈 의존은 아님), 모든 `:feature:*`·`:app`.
+- 금지: `:core:navigation`, data 계층, 모든 `:feature:*`·`:app`.
 
 ## 관례
 - 플러그인: `untangle.android.library.compose` + `untangle.android.hilt`(jank 수집기용, TEA-251) (namespace `com.untangle.core.ui`).

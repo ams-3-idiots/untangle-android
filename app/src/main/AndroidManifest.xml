@@ -30,6 +30,14 @@
             android:name="google_analytics_adid_collection_enabled"
             android:value="false" />
 
+        <!-- Activity 생명주기 기반 자동 screen_view를 끈다. Activity가 MainActivity 하나뿐인
+             Compose 앱이라 자동 이벤트는 화면 이름 없이 origin=auto로 한 번 찍힐 뿐이고,
+             수동 screen_view(core:ui TrackScreenViewEvent)와 같은 이벤트명으로 섞여
+             모든 화면 집계에 이름 없는 행을 남긴다. -->
+        <meta-data
+            android:name="google_analytics_automatic_screen_reporting_enabled"
+            android:value="false" />
+
         <activity
             android:name="com.untangle.app.MainActivity"
             android:exported="true"

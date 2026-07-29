@@ -42,9 +42,12 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.rememberNavigator
+import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.TrackPageJank
+import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import com.untangle.feature.login.LoginGate
@@ -76,12 +79,23 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var jankReporter: JankReporter
 
+    /**
+     * Instrumentation seam exposed to the composition via [LocalAnalyticsHelper] (ViewModels
+     * inject it directly instead). The binding is build-type dependent: debug sends to Firebase
+     * and mirrors to logcat, release sends only.
+     */
+    @Inject
+    lateinit var analyticsHelper: AnalyticsHelper
+
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            CompositionLocalProvider(LocalJankReporter provides jankReporter) {
+            CompositionLocalProvider(
+                LocalJankReporter provides jankReporter,
+                LocalAnalyticsHelper provides analyticsHelper,
+            ) {
                 UntangleTheme {
                     Surface(
                         modifier = Modifier
@@ -173,6 +187,11 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
         ?.let { key -> key::class.simpleName }
         ?: "Unknown"
     TrackPageJank(pageName = topPageName)
+    // GA4 screen_view for every back-stack destination, off the same NavKey name jank uses —
+    // one call site instead of one per feature Route. The Chat overlay is NOT covered here:
+    // it is not a back-stack destination, so it needs its own call inside the sheet, exactly
+    // as TrackPageJank does below.
+    TrackScreenViewEvent(screenName = topPageName)
 
     // Revisit 게이트: 새벽 4시 경계를 넘긴 첫 진입이고 지난 활동일 기록이 있으면, 앱 콘텐츠
     // 위에 어제 기록 화면을 덮는다. feature:todo가 화면과 판정을 소유하고 app은 슬롯만 주입한다
