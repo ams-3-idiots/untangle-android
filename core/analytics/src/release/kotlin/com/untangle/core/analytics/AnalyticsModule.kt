@@ -6,8 +6,9 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
 /**
- * Release binding: [FirebaseAnalyticsHelper]. Mirrored in src/debug ([StubAnalyticsHelper]);
- * must NOT also exist in src/main, or each variant would carry two competing bindings.
+ * Release binding: [FirebaseAnalyticsHelper] alone — no logcat mirror. Mirrored in src/debug
+ * (`DebugAnalyticsHelper`); must NOT also exist in src/main, or each variant would carry two
+ * competing bindings.
  */
 @Module
 @InstallIn(SingletonComponent::class)

@@ -10,9 +10,8 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 /**
- * Provides the [FirebaseAnalytics] singleton. Kept in src/main so both variants share the
- * definition; the provider is lazy, so under debug — where nothing injects
- * [FirebaseAnalytics] — it is never actually invoked.
+ * Provides the [FirebaseAnalytics] singleton. Kept in src/main because both variants send to
+ * Firebase — debug through the logcat-mirroring wrapper, release directly.
  */
 @Module
 @InstallIn(SingletonComponent::class)

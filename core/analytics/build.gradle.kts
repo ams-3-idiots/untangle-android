@@ -13,4 +13,9 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
+
+    // Unit test harness [test/unit-test-harness]. AnalyticsParams is kept free of android.*
+    // precisely so the GA4 wire rules test as pure functions — no Robolectric needed.
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
 }
