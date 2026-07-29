@@ -136,8 +136,18 @@ internal const val SAVE_LABEL = "저장하기"
 
 /* BD 플로우 카피(Figma "Brain dump" 413:11443 · "Break down" 413:11585) — 일반 챗·온보딩 공용. */
 
-/** BD 결과 버블 — 스크립트 고정(서버 assistantText는 reveal 트리거로만). 개행은 카피의 일부다. */
-internal const val BD_PICK_PROMPT = "오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?"
+/**
+ * BD 결과 버블 — 서버 assistantText는 reveal 트리거로만 쓰고 카피는 스크립트다. 묻는 개수는 이
+ * 세션의 상한이어야 한다: 상수 3으로 두면 바로 아래 [pickLimitNotice] 캡션과 서로를 반박한다.
+ * 0이면 고르라고 묻지 않는다(고를 수 있는 수가 없는데 질문만 남으면 고장으로 읽힌다) — 이유는
+ * 캡션이 말하므로 되풀이하지 않는다. 개행은 카피의 일부다.
+ */
+internal fun bdPickPrompt(limit: Int): String =
+    if (limit <= 0) {
+        "오늘 할 일을 정리해봤어요."
+    } else {
+        "오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 ${limit}가지를 골라볼까요?"
+    }
 
 /** BD 확정 CTA + 저장 echo 라벨(버튼·말풍선 일치). [n]=0(비활성)이면 [SAVE_LABEL] 폴백. */
 internal fun startLabel(n: Int): String = if (n > 0) "${n}가지 저장하기" else SAVE_LABEL
@@ -300,7 +310,7 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                 // 결과 버블 ↔ Feedback 마커가 같은 턴 스코프 id를 공유한다.
                 val bdResultId = resultId(BD_RESULT_BASE, state.turnSeq)
                 if (state.resultCards.isNotEmpty()) {
-                    add(ChatMessage.Ai(bdResultId, BD_PICK_PROMPT))
+                    add(ChatMessage.Ai(bdResultId, bdPickPrompt(state.pickLimit)))
                     add(ChatMessage.Confirmation)
                     add(ChatMessage.Feedback(bdResultId))
                 } else {

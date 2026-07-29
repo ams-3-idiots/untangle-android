@@ -76,7 +76,8 @@ class ChatMessageTest {
     @Test
     fun `BrainDump prompt copy matches the confirmed script including the line break`() {
         assertThat(BD_INTRO).isEqualTo("오늘 해야하는 일들을 모두 말씀해주세요.\n제가 정리해드릴게요")
-        assertThat(BD_PICK_PROMPT).isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
+        assertThat(bdPickPrompt(BD_PICK_LIMIT))
+            .isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
     }
 
     // ---- resultId() / turn-scoped result ids (#131 후속) ---------------------------------------
@@ -250,7 +251,7 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
-            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_PICK_PROMPT),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), bdPickPrompt(BD_PICK_LIMIT)),
             ChatMessage.Confirmation,
             ChatMessage.Feedback(resultId(BD_RESULT_BASE, 0)),
         ).inOrder()
@@ -300,7 +301,7 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
-            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_PICK_PROMPT),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), bdPickPrompt(BD_PICK_LIMIT)),
             ChatMessage.Confirmation,
             ChatMessage.Feedback(resultId(BD_RESULT_BASE, 0)),
             ChatMessage.User(startLabel(3)),
@@ -556,7 +557,9 @@ class ChatMessageTest {
                 it is ChatMessage.EntryChips
         }).isTrue()
         // And it still carries the substantive turns (#131 카피).
-        assertThat(frozen).contains(ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_PICK_PROMPT))
+        assertThat(frozen).contains(
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), bdPickPrompt(BD_PICK_LIMIT)),
+        )
         assertThat(frozen).contains(ChatMessage.User(startLabel(3)))
         assertThat(frozen).contains(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
     }

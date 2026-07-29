@@ -165,6 +165,22 @@ class ChatEntryTest {
     }
 
     @Test
+    fun `bdPickPrompt asks for exactly this session's cap`() {
+        // 상한이 1인 세션에서 "3가지를 골라볼까요?"라고 물으면 바로 아래 캡션과 서로를 반박한다(#192).
+        assertThat(bdPickPrompt(3))
+            .isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
+        assertThat(bdPickPrompt(1))
+            .isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 1가지를 골라볼까요?")
+    }
+
+    @Test
+    fun `bdPickPrompt stops asking when there is nothing to pick`() {
+        // 상한 0에 "0가지를 골라볼까요?"는 고장으로 읽힌다. 저장을 약속하는 말도 쓰지 않는다 —
+        // 이 분기에서는 아무것도 담기지 않는다. 이유는 캡션이 말하므로 되풀이하지 않는다.
+        assertThat(bdPickPrompt(0)).isEqualTo("오늘 할 일을 정리해봤어요.")
+    }
+
+    @Test
     fun `pickLimitNotice says the day is already full when nothing can be picked`() {
         // 상한 0에 "0개까지만 고를 수 있어요"는 말이 되지 않는다 — 이유를 그대로 말한다.
         assertThat(pickLimitNotice(0)).isEqualTo("오늘 할 일 ${BD_PICK_LIMIT}개가 이미 정해져 있어요")

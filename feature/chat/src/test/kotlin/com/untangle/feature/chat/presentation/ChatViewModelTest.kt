@@ -347,7 +347,7 @@ class ChatViewModelTest {
         assertThat(state.thumbsUpIds).doesNotContain(secondId)
         assertThat(state.thumbsUpIds).contains(firstId)
         // 결과 버블과 피드백 마커의 id는 같은 턴 스코프 값을 공유한다.
-        assertThat(state.messages).contains(ChatMessage.Ai(secondId, BD_PICK_PROMPT))
+        assertThat(state.messages).contains(ChatMessage.Ai(secondId, bdPickPrompt(state.pickLimit)))
     }
 
     @Test
@@ -405,7 +405,7 @@ class ChatViewModelTest {
         val sessionText = slot<String>()
         coVerify(exactly = 1) { reportRepository.submit(any(), capture(sessionText), any(), "이상해요") }
         // 새 id로도 신고 대상 라인이 정확히 표시된다(serializeTranscript는 id로 매칭).
-        assertThat(sessionText.captured).contains("[신고 대상] AI: $BD_PICK_PROMPT")
+        assertThat(sessionText.captured).contains("[신고 대상] AI: ${bdPickPrompt(BD_PICK_LIMIT)}")
         assertThat(state.reportTargetId).isNull()
     }
 
