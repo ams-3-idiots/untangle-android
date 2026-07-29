@@ -24,6 +24,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -76,6 +78,24 @@ internal fun ChatScreen(
         if (imeVisible) listState.animateScrollToEnd(messages.size)
     }
 
+    // ⚠️ 포커스·키보드 핸들은 **시트 콘텐츠 안에서** 읽는다 — 챗은 자체 window(`ModalBottomSheet`)라
+    // 바깥 컴포지션에서 읽은 핸들은 메인 window를 가리켜 IME를 내리지 못한다. 순서도 `hide()` →
+    // `clearFocus(force = true)`(hide는 현재 입력 세션에 위임하므로 포커스를 먼저 풀면 no-op).
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val dismissKeyboard: () -> Unit = {
+        keyboardController?.hide()
+        focusManager.clearFocus(force = true)
+    }
+
+    // 선택지 패널이 뜨는 순간 키보드를 내린다 — 패널과 키보드가 함께 하단을 차지하면 방금 온 질문이
+    // 그 위로 밀려 잘린다. 사라질 때 포커스를 **되돌리지는 않는다**: 필드를 다시 탭하면 그대로
+    // 올라오고, 선택지와 자유 입력은 계속 병행 수단이다.
+    val hasSplitOptions = state.splitOptions.isNotEmpty()
+    LaunchedEffect(hasSplitOptions) {
+        if (hasSplitOptions) dismissKeyboard()
+    }
+
     // 시트 높이 — 기준값을 **첫 컴포지션의 가용 높이로 얼린다**(KDoc "Height & insets"): 챗은 항상
     // 키보드가 내려간 상태로 열리므로 이 값이 곧 "키보드 없는 전체 높이"다. 창 크기·상태바 인셋을
     // 직접 계산하는 방식은 시트가 자기 window를 갖는 탓에 값이 기대와 달라 쓰지 않는다.
@@ -112,10 +132,15 @@ internal fun ChatScreen(
 
             // Split 질문 턴의 응답 선택지 — 액션 표면이라 AI 고지와 달리 키보드가 올라와도 숨기지
             // 않는다(자유 입력과 병행하는 답변 수단).
-            if (state.splitOptions.isNotEmpty()) {
+            if (hasSplitOptions) {
                 SplitOptionsPanel(
                     options = state.splitOptions,
-                    onSelect = { onIntent(ChatContract.Intent.Send(it)) },
+                    // 탭 = 즉시 전송이라 키보드가 떠 있을 이유가 사라진다(답을 골랐는데 필드가 계속
+                    // 열려 있으면 다음 응답이 키보드 뒤로 들어간다).
+                    onSelect = {
+                        dismissKeyboard()
+                        onIntent(ChatContract.Intent.Send(it))
+                    },
                 )
             }
 
