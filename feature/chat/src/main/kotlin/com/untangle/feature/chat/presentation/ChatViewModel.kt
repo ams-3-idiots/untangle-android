@@ -64,18 +64,26 @@ private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
 }
 
 /**
- * TTI trace 이름 — **이 슬라이스가 소유한다**(중앙 enum 없음): 추적 단위는 이 피처의 AI 턴 4종이다.
+ * TTI trace 이름 — **이 슬라이스가 소유한다**(중앙 enum 없음): 추적 단위는 이 피처의 AI 턴이다.
  *
  * 측정 구간 "chat AI 턴 TTI" = 사용자 입력이 AI 턴을 시작한 순간 → 결과가 상태로 반영되어 다시 입력
  * 가능해진 순간. 실제 픽셀 draw가 아니라 **ViewModel 상태 방출** 기준이다(차이는 한 프레임 수준).
+ *
+ * 쪼개기의 분리 축은 **요청 종류**(`startDecompose`/`continueDecompose`)다 — 이름은 추적을 **열 때**
+ * 정해져야 하므로(Firebase `Trace` 이름은 생성 시 고정) 응답 모양(되묻는 질문이냐 단계 목록이냐)은
+ * 축이 될 수 없다. 둘은 강하게 상관하지만 동치는 아니다.
  */
-private fun ChatMode.ttiTrace(): String = when (this) {
-    ChatMode.BrainDump -> "chat:brain_dump"
-    ChatMode.QuickAdd -> "chat:quick_add"
-    ChatMode.Split -> "chat:split"
-    ChatMode.WhatNow -> "chat:what_now"
-    // AI 호출이 없는 대기 상태 — 추적을 여는 네 handler 중 어느 것도 이 값으로 오지 않는다.
-    ChatMode.None -> "chat:none"
+private object ChatTti {
+    const val BRAIN_DUMP = "chat:brain_dump"
+
+    // 도달 경로 없음 — 진입 정책이 오늘 배정 개수로 대화를 정하면서 4모드 칩이 은퇴했고, QuickAdd·
+    // WhatNow로 들어갈 방법이 남아 있지 않다. 콘솔에서 이 두 지표는 영원히 비어 있다(핸들러·서버
+    // API는 살아 있어, 진입점이 돌아오면 계측도 그대로 발화한다).
+    const val QUICK_ADD = "chat:quick_add"
+    const val WHAT_NOW = "chat:what_now"
+
+    const val SPLIT_START = "chat:split_start"
+    const val SPLIT_CONTINUE = "chat:split_continue"
 }
 
 /**
@@ -541,7 +549,9 @@ internal class ChatViewModel @Inject constructor(
                 val title = repository.getSplitTargetTitle(itemId) ?: "이 할 일"
                 dispatch(ChatContract.Event.ContextEntered(itemId, title))
                 startSplitLedger(itemId, SplitTrigger.EditSheet)
-                handleDecompose { repository.startDecompose(title, instruction = null) }
+                handleDecompose(ChatTti.SPLIT_START) {
+                    repository.startDecompose(title, instruction = null)
+                }
             }
             return
         }
@@ -639,7 +649,9 @@ internal class ChatViewModel @Inject constructor(
         dispatch(ChatContract.Event.ContextEntered(pick.id, pick.title, echoTitle = true))
         startSplitLedger(pick.id, SplitTrigger.Candidate)
         viewModelScope.launch {
-            handleDecompose { repository.startDecompose(pick.title, instruction = null) }
+            handleDecompose(ChatTti.SPLIT_START) {
+                repository.startDecompose(pick.title, instruction = null)
+            }
         }
     }
 
@@ -839,7 +851,9 @@ internal class ChatViewModel @Inject constructor(
                     )
                     dispatch(ChatContract.Event.SplitTargetCreated(id, text))
                     startSplitLedger(id, SplitTrigger.WriteFirst)
-                    handleDecompose { repository.startDecompose(text, instruction = null) }
+                    handleDecompose(ChatTti.SPLIT_START) {
+                        repository.startDecompose(text, instruction = null)
+                    }
                 }
             }
 
@@ -857,8 +871,12 @@ internal class ChatViewModel @Inject constructor(
                 )
                 dispatch(ChatContract.Event.SplitContinued(text))
                 viewModelScope.launch {
+                    // API 선택과 trace 이름은 **같은 값**에서 나온다 — 갈라지면 폴백이 이어가기로
+                    // 기록돼 지표가 요청 종류와 어긋난다.
                     val session = currentState.aiSessionId
-                    handleDecompose {
+                    handleDecompose(
+                        if (session != null) ChatTti.SPLIT_CONTINUE else ChatTti.SPLIT_START,
+                    ) {
                         if (session != null) repository.continueDecompose(session, text)
                         else repository.startDecompose(currentState.splitTarget.orEmpty(), instruction = text)
                     }
@@ -892,8 +910,11 @@ internal class ChatViewModel @Inject constructor(
                 splitRegenerated = true
                 dispatch(ChatContract.Event.Regenerated)
                 viewModelScope.launch {
+                    // API 선택과 trace 이름은 **같은 값**에서 나온다(위 이어가기와 동일 제약).
                     val session = currentState.aiSessionId
-                    handleDecompose {
+                    handleDecompose(
+                        if (session != null) ChatTti.SPLIT_CONTINUE else ChatTti.SPLIT_START,
+                    ) {
                         if (session != null) repository.continueDecompose(session, REGEN_SPLIT_MESSAGE)
                         else repository.startDecompose(currentState.splitTarget.orEmpty(), instruction = null)
                     }
@@ -914,7 +935,7 @@ internal class ChatViewModel @Inject constructor(
 
     private suspend fun handleDump(text: String) {
         val calledAt = nowMs()
-        val trace = ChatMode.BrainDump.ttiTrace()
+        val trace = ChatTti.BRAIN_DUMP
         tti.start(trace)
         when (val outcome = repository.dump(text)) {
             is ChatOutcome.Success -> {
@@ -945,7 +966,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private suspend fun handleSingleAdd(text: String) {
-        val trace = ChatMode.QuickAdd.ttiTrace()
+        val trace = ChatTti.QUICK_ADD
         tti.start(trace)
         when (val outcome = repository.singleAdd(text)) {
             is ChatOutcome.Success -> {
@@ -968,7 +989,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private suspend fun handleSuggest(text: String) {
-        val trace = ChatMode.WhatNow.ttiTrace()
+        val trace = ChatTti.WHAT_NOW
         tti.start(trace)
         when (val outcome = repository.suggest(text)) {
             is ChatOutcome.Success -> {
@@ -993,8 +1014,10 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    private suspend fun handleDecompose(call: suspend () -> ChatOutcome<DecomposeResult>) {
-        val trace = ChatMode.Split.ttiTrace()
+    private suspend fun handleDecompose(
+        trace: String,
+        call: suspend () -> ChatOutcome<DecomposeResult>,
+    ) {
         tti.start(trace)
         when (val outcome = call()) {
             is ChatOutcome.Success -> {
