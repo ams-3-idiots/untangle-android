@@ -170,7 +170,9 @@ tracker.cancelAll()                                   // 열린 것 전부 BOUNC
 
 **측정 구간** = 입력이 AI 턴을 시작한 순간 → 결과가 상태로 반영돼 다시 입력 가능해진 순간. 픽셀 draw가 아니라 **ViewModel 상태 방출** 기준이다(차이는 한 프레임 수준).
 
-- **trace 이름은 피처 소유**(중앙 enum 없음): `chat:brain_dump` · `chat:quick_add` · `chat:split` · `chat:what_now` — `ChatViewModel`의 private `ChatMode.ttiTrace()` 매핑.
+- **trace 이름은 피처 소유**(중앙 enum 없음): `chat:brain_dump` · `chat:quick_add` · `chat:what_now` · `chat:split_start` · `chat:split_continue` — `ChatViewModel`의 private `ChatTti` 상수.
+- **쪼개기는 요청 종류로 나뉜다**(`startDecompose` / `continueDecompose`): 첫 분해는 보통 되묻는 질문을 받고 이어가기는 단계 목록을 만든다 — 서버 작업량이 달라 한 이름에 섞으면 두 분포가 같은 percentile에 겹친다. 이름은 추적을 **열 때** 정해져야 하므로(Firebase `Trace` 이름은 생성 시 고정) 응답 모양은 축이 될 수 없다. 이어가기 경로는 **API 선택과 같은 값**(`session != null`)으로 이름을 고른다 — 세션이 없어 `startDecompose`로 폴백하면 `chat:split_start`로 기록된다.
+- **살아 있지만 영원히 빈 지표 2종** — `chat:quick_add`·`chat:what_now`는 진입 정책이 오늘 배정 개수로 대화를 정하면서 4모드 칩이 은퇴해 도달 경로가 없다. 핸들러·계측·서버 API는 그대로 두므로(진입점이 돌아오면 그대로 발화) 콘솔에서는 데이터가 쌓이지 않는다.
 - **개폐 = `ChatViewModel`**: AI handler 4종이 `start(trace)` → 성공/실패 분기에서 각각 `end(trace, SUCCESS)` / `end(trace, FAILURE)`. `onEnter`가 `cancelAll()` — 오버레이 ViewModel은 시트 close를 넘어 살아남으므로, 결과를 못 보고 나간 직전 턴을 여기서 BOUNCE로 회수하지 않으면 다음 오픈의 턴 시간에 섞인다.
 - **단계 = `ChatRepositoryImpl`**: 이 계층은 trace 이름을 모르므로 **이름 없는 `stage` 오버로드만** 쓴다. `withSession` 성공 직후 `SESSION_READY`, 각 AI 플로우가 `RESPONSE`, 재시도 분기가 `RETRY{attempt}`.
 - **함정 — `RESPONSE`는 `callAi` 안에 두지 않는다**: `createSession()`도 `callAi`를 타므로 안에 두면 세션 생성 응답까지 `RESPONSE`로 잡힌다. 각 플로우가 `markResponse()`로 찍는다.
@@ -183,7 +185,9 @@ tracker.cancelAll()                                   // 열린 것 전부 BOUNC
 adb logcat -s UntangleTTI
 ```
 
-에뮬레이터 실측(실 백엔드, 2026-07-29):
+**실제로 발화하는 것은 3종**(`chat:brain_dump`·`chat:split_start`·`chat:split_continue`) — 나머지 둘(`chat:quick_add`·`chat:what_now`)은 진입 경로가 없어 logcat에도 콘솔에도 나타나지 않는다(고장이 아니다, §C-3).
+
+에뮬레이터 실측(실 백엔드, 2026-07-29 — `chat:split`은 쪼개기를 요청 종류로 나누기 전의 실측 시점 이름이다. 지금 같은 대기는 `chat:split_start` 또는 `chat:split_continue`로 찍힌다):
 
 ```
 D UntangleTTI: trace=chat:brain_dump outcome=SUCCESS total=6150ms | session_ready=289ms(+289) response=6149ms(+5860)
@@ -210,7 +214,7 @@ I FirebasePerformance: Logging network request trace: .../ai-sessions/{id}/dump 
 
 ### C-5. 새 추적 지점 추가 절차
 
-1. **trace 이름은 그 슬라이스가 소유**한다 — 중앙 enum을 만들지 말고 피처 안 private 매핑에 둔다(문자열 계약).
+1. **trace 이름은 그 슬라이스가 소유**한다 — 중앙 enum을 만들지 말고 피처 안 private 상수에 둔다(문자열 계약). 이름은 **열 때** 정해지므로, 나누는 축은 응답 결과가 아니라 시작 시점에 이미 아는 것(요청 종류·진입 경로)이어야 한다.
 2. 그 대기를 시작·종료하는 지점(보통 ViewModel handler)에서 `start`/`end`를 **양 분기 모두** 덮는다. 실패 분기를 빠뜨리면 그 추적은 `TIMEOUT`으로만 닫혀 실패 시간이 20s로 오염돼 보인다.
 3. 화면·시트를 떠나거나 재사용되는 홀더에 재진입할 때 `cancelAll()`.
 4. 중간 마일스톤은 `stage`. trace 이름을 모르는 계층(데이터 레이어)은 이름 없는 오버로드, 동시에 여러 추적이 열릴 수 있으면 이름 있는 오버로드.

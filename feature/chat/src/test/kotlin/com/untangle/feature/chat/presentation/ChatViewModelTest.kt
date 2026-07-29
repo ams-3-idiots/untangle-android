@@ -1121,7 +1121,7 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `a Split turn is traced under its own name and the open resets the tracker`() {
+    fun `a first decompose is traced as a split start and the open resets the tracker`() {
         coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
         val vm = startVm()
 
@@ -1129,7 +1129,59 @@ class ChatViewModelTest {
 
         // 오버레이 VM은 시트 close를 넘어 산다 — 매 오픈 리셋이 직전 오픈의 미완 추적을 회수한다.
         verify(exactly = 1) { tti.cancelAll() }
-        verify(exactly = 1) { tti.start("chat:split") }
-        verify(exactly = 1) { tti.end("chat:split", TtiOutcome.SUCCESS) }
+        verify(exactly = 1) { tti.start("chat:split_start") }
+        verify(exactly = 1) { tti.end("chat:split_start", TtiOutcome.SUCCESS) }
+    }
+
+    @Test
+    fun `a write-first split opens the start trace`() {
+        coEvery { repository.addSplitTarget("이사 준비") } returns "t-new"
+        val vm = enterWith()
+        vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.Split))
+
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+
+        verify(exactly = 1) { tti.start("chat:split_start") }
+        verify(exactly = 1) { tti.end("chat:split_start", TtiOutcome.SUCCESS) }
+        verify(exactly = 0) { tti.start("chat:split_continue") }
+    }
+
+    @Test
+    fun `continuing an existing session is traced apart from the first decompose`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        coEvery { repository.continueDecompose(any(), any()) } returns ChatOutcome.Success(
+            DecomposeResult(
+                sessionId = "dec-1",
+                items = listOf(aiTask("1단계"), aiTask("2단계")),
+                options = emptyList(),
+                firstStep = null,
+                assistantText = "쪼갰어요",
+            ),
+        )
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1")) // 첫 분해로 세션이 선다
+
+        vm.handleIntent(ChatContract.Intent.Send("오늘까지요"))
+
+        verify(exactly = 1) { tti.start("chat:split_continue") }
+        verify(exactly = 1) { tti.end("chat:split_continue", TtiOutcome.SUCCESS) }
+        verify(exactly = 1) { tti.start("chat:split_start") } // 첫 분해 몫 그대로
+    }
+
+    /** 세션이 없으면 이어가기가 `startDecompose`로 폴백한다 — trace 이름도 그 값과 **함께** 움직인다. */
+    @Test
+    fun `a session-less continue is traced as a start`() {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        // 첫 분해가 실패하면 세션 id가 서지 않는다(대상·모드는 유지되어 이어서 보낼 수 있다).
+        coEvery { repository.startDecompose(any(), any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable)
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+        vm.handleIntent(ChatContract.Intent.Send("오늘까지요"))
+
+        coVerify(exactly = 0) { repository.continueDecompose(any(), any()) }
+        verify(exactly = 0) { tti.start("chat:split_continue") }
+        verify(exactly = 2) { tti.start("chat:split_start") } // 첫 분해 + 폴백한 이어가기
     }
 }
