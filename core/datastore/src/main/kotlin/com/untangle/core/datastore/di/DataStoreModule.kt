@@ -24,10 +24,19 @@ internal annotation class SessionDataStore
 internal annotation class UserDataStore
 
 /**
+ * Qualifies the [DataStore] backed by the `untangle_settings` file (device-scoped app settings).
+ * Separate from `untangle_user` because these keys **outlive the account** — nothing clears them.
+ */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+internal annotation class SettingsDataStore
+
+/**
  * Provides the Preference [DataStore] instances backing the shared prefs. The datasources are
  * the public surface; this module, the qualifiers and the [DataStore] instances stay internal.
- * Each concern gets a dedicated file (`untangle_session` / `untangle_user`) so logout can wipe
- * a whole concern at once.
+ * Each concern gets a dedicated file (`untangle_session` / `untangle_user` / `untangle_settings`)
+ * so a lifetime boundary is a file boundary: logout wipes whole concerns at once and leaves the
+ * settings file untouched.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -49,5 +58,14 @@ internal object DataStoreModule {
         @ApplicationContext context: Context,
     ): DataStore<Preferences> = PreferenceDataStoreFactory.create {
         context.preferencesDataStoreFile("untangle_user")
+    }
+
+    @Provides
+    @Singleton
+    @SettingsDataStore
+    fun providesSettingsDataStore(
+        @ApplicationContext context: Context,
+    ): DataStore<Preferences> = PreferenceDataStoreFactory.create {
+        context.preferencesDataStoreFile("untangle_settings")
     }
 }
