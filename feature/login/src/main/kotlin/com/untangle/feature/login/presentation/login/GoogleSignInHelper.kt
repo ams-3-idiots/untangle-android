@@ -9,15 +9,19 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.untangle.feature.login.domain.model.LoginFailureReason
+import com.untangle.feature.login.domain.model.ProviderCredential
 
 /**
- * Credential Manager Google sign-in — returns the raw **Google idToken** for the backend exchange;
+ * Credential Manager Google sign-in — returns the backend-exchange [ProviderCredential];
  * [activity] must be an Activity [Context] (the system UI needs one). Throws on cancellation /
  * no credential / unexpected credential type. `setFilterByAuthorizedAccounts(false)`: 이 앱에
  * 미승인된 계정도 보여야 첫 로그인이 가능하다. [serverClientId] = OAuth **Web Client ID** —
  * NOT the Android client id(백엔드가 검증 가능한 audience는 Web 클라이언트뿐).
  */
-internal suspend fun requestGoogleIdToken(activity: Context, serverClientId: String): String {
+internal suspend fun requestGoogleCredential(
+    activity: Context,
+    serverClientId: String,
+): ProviderCredential {
     val option = GetGoogleIdOption.Builder()
         .setServerClientId(serverClientId)
         .setFilterByAuthorizedAccounts(false)
@@ -33,7 +37,12 @@ internal suspend fun requestGoogleIdToken(activity: Context, serverClientId: Str
     if (credential is CustomCredential &&
         credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
     ) {
-        return GoogleIdTokenCredential.createFrom(credential.data).idToken
+        val google = GoogleIdTokenCredential.createFrom(credential.data)
+        return ProviderCredential(
+            idToken = google.idToken,
+            // 프로필 전체 이름 우선 — 이름 필드는 "김영희"를 기대하지 "영희"가 아니다.
+            displayName = google.displayName ?: google.givenName,
+        )
     }
 
     throw IllegalStateException("예상치 못한 자격 증명 형식이에요 (${credential.type}).")
