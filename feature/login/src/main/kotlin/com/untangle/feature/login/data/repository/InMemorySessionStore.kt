@@ -26,6 +26,9 @@ internal class InMemorySessionStore @Inject constructor() {
 
     fun refreshToken(): String? = ref.get()?.refreshToken
 
+    /** 서버 발급 계측 식별자. `refresh`·`test-login` 응답엔 없어 [SessionManager]가 여기서 승계한다. */
+    fun userId(): String? = ref.get()?.userId
+
     fun set(session: StoredSession?) {
         ref.set(session)
         _loginState.value = if (!session?.refreshToken.isNullOrBlank()) {

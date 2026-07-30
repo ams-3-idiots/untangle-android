@@ -16,7 +16,7 @@ import javax.inject.Singleton
 
 /**
  * The **prefs datasource** for the persisted auth session — the single source of truth for
- * session presence. The three keys are written/cleared together so a read never observes a
+ * session presence. The keys are written/cleared together so a read never observes a
  * half-written session. A thin persistence seam only: interpreting the session (freshness,
  * refresh scheduling, "logged in" state) belongs to feature:login's session manager.
  */
@@ -44,25 +44,33 @@ class SessionPreferencesDataSource @Inject constructor(
                     accessToken = accessToken,
                     refreshToken = refreshToken,
                     expiresAtEpochSec = prefs[EXPIRES_AT] ?: 0L,
+                    userId = prefs[USER_ID],
                 )
             }
         }
 
-    /** Writes all three session keys atomically. */
+    /** Writes the session keys atomically. */
     suspend fun update(session: StoredSession) {
         dataStore.edit { prefs ->
             prefs[ACCESS_TOKEN] = session.accessToken
             prefs[REFRESH_TOKEN] = session.refreshToken
             prefs[EXPIRES_AT] = session.expiresAtEpochSec
+            // Preferences는 null을 담지 못한다 — 부재는 키 제거로 표현한다.
+            val userId = session.userId
+            if (userId != null) prefs[USER_ID] = userId else prefs.remove(USER_ID)
         }
     }
 
-    /** Removes the auth keys (logout). */
+    /**
+     * Removes the auth keys (logout). [USER_ID]도 **반드시** 함께 지운다 — 남으면 다음 사용자의
+     * 이벤트가 이전 사용자에게 붙는다.
+     */
     suspend fun clear() {
         dataStore.edit { prefs ->
             prefs.remove(ACCESS_TOKEN)
             prefs.remove(REFRESH_TOKEN)
             prefs.remove(EXPIRES_AT)
+            prefs.remove(USER_ID)
         }
     }
 
@@ -70,5 +78,6 @@ class SessionPreferencesDataSource @Inject constructor(
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val EXPIRES_AT = longPreferencesKey("expiresAt")
+        val USER_ID = stringPreferencesKey("userId")
     }
 }

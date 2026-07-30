@@ -77,6 +77,11 @@ internal class ClaritySessionRecorder @Inject constructor(
         /** 클라이언트 식별자이지 비밀이 아니다(google-services.json이 APK에 실리는 것과 같다). */
         const val PROJECT_ID = "xtxroeu43d"
 
-        val LOG_LEVEL = if (BuildConfig.DEBUG) LogLevel.Verbose else LogLevel.None
+        /**
+         * debug도 문제만 남긴다 — `Verbose`/`Debug`는 캡처하는 프레임마다 여러 줄을 찍어 다른
+         * 태그를 logcat 버퍼에서 밀어낸다. **초기화가 안 될 때만 일시적으로 `Verbose`로 올린다**
+         * (Microsoft가 안내하는 용법이 그것이다). release는 아무것도 남기지 않는다.
+         */
+        val LOG_LEVEL = if (BuildConfig.DEBUG) LogLevel.Warning else LogLevel.None
     }
 }
