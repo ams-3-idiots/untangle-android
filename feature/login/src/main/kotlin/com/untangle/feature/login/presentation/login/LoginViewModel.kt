@@ -27,10 +27,10 @@ internal class LoginViewModel @Inject constructor(
 
     override fun handleIntent(intent: LoginContract.Intent) {
         when (intent) {
-            is LoginContract.Intent.SubmitIdToken -> {
+            is LoginContract.Intent.SubmitCredential -> {
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
-                    loginWithGoogle(intent.idToken)
+                    loginWithGoogle(intent.credential)
                         .also { dispatch(LoginContract.Event.LoginFinished) }
                         .onFailure { reportFailure(it.reason(), it.message ?: "로그인에 실패했어요") }
                 }
