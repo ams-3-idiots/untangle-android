@@ -21,6 +21,10 @@ dependencies {
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.perf)
 
+    // Explicit coroutines coordinate: the session recorder reads its opt-out preference
+    // (a Flow seam) synchronously before initializing the SDK and observes it afterwards.
+    implementation(libs.kotlinx.coroutines.android)
+
     // Microsoft Clarity session replay — same encapsulation rule as firebase above. The artifact
     // pulls in compose-ui transitively (it captures the composition tree), but this module's own
     // sources stay compose-free: the SDK reaches the tree itself, we only call static APIs.
