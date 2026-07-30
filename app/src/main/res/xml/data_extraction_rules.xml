@@ -1,19 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+   Android 12+ 백업·이전 규칙. 앱 데이터는 기기를 떠나지 않는다 — 세션 DataStore가
+   평문 access/refresh 토큰을 담고, 할 일 본문도 서버 없이 로컬에만 있다.
+
+   allowBackup="false"만으로는 부족하다: Android 12+에서는 일부 제조사 기기가
+   allowBackup=false여도 기기 간 전송(D2D)을 계속 허용하므로 device-transfer를
+   여기서 따로 막는다.
+
+   path="."는 도메인 전체를 뜻한다(path 속성은 생략 불가 — 빠뜨리면 규칙이 조용히 무효).
+
+   TODO: 서버 동기화 도입 시 재검토 — 할 일이 서버에 있으면 백업 제외 비용이 사라진다.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
     </device-transfer>
-    -->
 </data-extraction-rules>
