@@ -148,6 +148,7 @@ internal class SessionManager @Inject constructor(
             accessToken = accessToken,
             refreshToken = refreshToken,
             expiresAtEpochSec = nowSec() + (dto.expiresInSeconds ?: 0),
+            userId = carriedUserId(dto.userId, store.userId()),
         )
         store.set(session) // memory first
         prefs.update(session)
@@ -165,8 +166,11 @@ internal class SessionManager @Inject constructor(
      * `logout()`·[forceLogout])는 전부 세션 스토어를 비우고 그 방출이 여기로 오므로, 이 지점의
      * `setUserId(null)` 하나가 넷을 모두 덮는다 — 경로별 중복 배선 금지.
      *
-     * 세션은 있는데 신원을 못 읽으면(=[analyticsUserId]가 null) **아무것도 하지 않는다**: 여기서
-     * 지우면 신원 불명이 로그아웃과 구분되지 않는다.
+     * 식별자는 **저장된 서버 userId 하나**([analyticsUserId]) — 로그인·rotation·콜드스타트·
+     * 로그아웃 네 지점이 모두 이 함수를 지나므로 값이 갈릴 수 없다.
+     *
+     * 세션은 있는데 저장된 식별자가 없으면(dev `test-login` 세션) **아무것도 하지 않는다**:
+     * 여기서 지우면 "익명"이 "로그아웃"과 구분되지 않는다.
      *
      * 이벤트와 세션 리플레이에 **같은 값을 같은 시점에** 넣는다 — 둘을 나중에 조인하는 유일한
      * 키라, 한쪽만 갱신되는 경로가 생기면 그 세션은 조인에서 빠진다.
@@ -176,7 +180,7 @@ internal class SessionManager @Inject constructor(
             analytics.setUserId(null)
             sessionRecorder.setUserId(null)
         } else {
-            analyticsUserId(session.accessToken)?.let { id ->
+            analyticsUserId(session.userId)?.let { id ->
                 analytics.setUserId(id)
                 sessionRecorder.setUserId(id)
             }
