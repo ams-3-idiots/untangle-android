@@ -1,6 +1,7 @@
 package com.untangle.feature.login.data.repository
 
 import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.SessionRecorder
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.core.datastore.session.StoredSession
 import com.untangle.core.datastore.user.UserPreferencesDataSource
@@ -39,6 +40,7 @@ internal class SessionManager @Inject constructor(
     private val autoLogin: StartupAutoLogin,
     private val devLoginSeam: DevLogin,
     private val analytics: AnalyticsHelper,
+    private val sessionRecorder: SessionRecorder,
 ) : TokenRefresher {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -165,12 +167,19 @@ internal class SessionManager @Inject constructor(
      *
      * 세션은 있는데 신원을 못 읽으면(=[analyticsUserId]가 null) **아무것도 하지 않는다**: 여기서
      * 지우면 신원 불명이 로그아웃과 구분되지 않는다.
+     *
+     * 이벤트와 세션 리플레이에 **같은 값을 같은 시점에** 넣는다 — 둘을 나중에 조인하는 유일한
+     * 키라, 한쪽만 갱신되는 경로가 생기면 그 세션은 조인에서 빠진다.
      */
     private fun syncAnalyticsIdentity(session: StoredSession?) {
         if (session == null) {
             analytics.setUserId(null)
+            sessionRecorder.setUserId(null)
         } else {
-            analyticsUserId(session.accessToken)?.let(analytics::setUserId)
+            analyticsUserId(session.accessToken)?.let { id ->
+                analytics.setUserId(id)
+                sessionRecorder.setUserId(id)
+            }
         }
     }
 

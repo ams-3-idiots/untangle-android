@@ -44,12 +44,14 @@ import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.SessionRecorder
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.SettingsRoute
 import com.untangle.core.navigation.TodoRoute
 import com.untangle.core.navigation.rememberNavigator
 import com.untangle.core.ui.LocalAnalyticsHelper
+import com.untangle.core.ui.LocalSessionRecorder
 import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.jank.JankReporter
@@ -91,14 +93,25 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var analyticsHelper: AnalyticsHelper
 
+    /**
+     * Session replay seam, exposed to the composition via [LocalSessionRecorder] so core:ui's
+     * `TrackScreenViewEvent` names replay screens with the same strings it sends to GA4.
+     */
+    @Inject
+    lateinit var sessionRecorder: SessionRecorder
+
     @OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Clarity requires initialization from the startup activity's onCreate specifically, not
+        // from Application. Activity re-creation re-enters here; the seam absorbs the repeat.
+        sessionRecorder.start()
         setContent {
             CompositionLocalProvider(
                 LocalJankReporter provides jankReporter,
                 LocalAnalyticsHelper provides analyticsHelper,
+                LocalSessionRecorder provides sessionRecorder,
             ) {
                 UntangleTheme {
                     Surface(

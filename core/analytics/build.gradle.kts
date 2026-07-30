@@ -5,6 +5,10 @@ plugins {
 
 android {
     namespace = "com.untangle.core.analytics"
+    buildFeatures {
+        // Needed for BuildConfig.DEBUG — the Clarity log level gate (Verbose/None).
+        buildConfig = true
+    }
 }
 
 dependencies {
@@ -16,6 +20,11 @@ dependencies {
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.crashlytics)
     implementation(libs.firebase.perf)
+
+    // Microsoft Clarity session replay — same encapsulation rule as firebase above. The artifact
+    // pulls in compose-ui transitively (it captures the composition tree), but this module's own
+    // sources stay compose-free: the SDK reaches the tree itself, we only call static APIs.
+    implementation(libs.clarity.compose)
 
     // Unit test harness [test/unit-test-harness]. TtiTracker takes its clock as a constructor
     // seam and AnalyticsParams is kept free of android.* — both test as plain JVM code, so
