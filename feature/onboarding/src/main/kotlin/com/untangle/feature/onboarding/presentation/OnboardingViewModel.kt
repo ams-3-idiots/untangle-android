@@ -3,8 +3,8 @@ package com.untangle.feature.onboarding.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.feature.onboarding.domain.usecase.GetSuggestedNameUseCase
 import com.untangle.feature.onboarding.domain.usecase.SetUserNameUseCase
-import com.untangle.feature.onboarding.domain.usecase.SignOutUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -16,7 +16,7 @@ import javax.inject.Inject
 @HiltViewModel
 internal class OnboardingViewModel @Inject constructor(
     private val setUserName: SetUserNameUseCase,
-    private val signOut: SignOutUseCase,
+    private val getSuggestedName: GetSuggestedNameUseCase,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<OnboardingContract.State, OnboardingContract.Intent, OnboardingContract.Event, OnboardingContract.SideEffect>(
     OnboardingContract.State(),
@@ -24,6 +24,16 @@ internal class OnboardingViewModel @Inject constructor(
 
     override fun handleIntent(intent: OnboardingContract.Intent) {
         when (intent) {
+            OnboardingContract.Intent.Entered -> {
+                viewModelScope.launch {
+                    // 프리필은 편의라 실패해도 빈 필드로 진행한다 — 온보딩을 막지 않는다.
+                    val suggestion = runCatching { getSuggestedName() }.getOrNull()
+                    if (!suggestion.isNullOrBlank()) {
+                        dispatch(OnboardingContract.Event.SuggestionArrived(suggestion))
+                    }
+                }
+            }
+
             is OnboardingContract.Intent.NameChanged ->
                 dispatch(OnboardingContract.Event.NameEdited(intent.value))
 
@@ -47,12 +57,6 @@ internal class OnboardingViewModel @Inject constructor(
                         }
                 }
             }
-
-            OnboardingContract.Intent.Back -> {
-                // 로그아웃 이탈도 클리어 — 다른 계정 재로그인 시 적다 만 이름이 남지 않게.
-                dispatch(OnboardingContract.Event.Cleared)
-                viewModelScope.launch { signOut() }
-            }
         }
     }
 
@@ -60,7 +64,11 @@ internal class OnboardingViewModel @Inject constructor(
         state: OnboardingContract.State,
         event: OnboardingContract.Event,
     ): OnboardingContract.State = when (event) {
-        is OnboardingContract.Event.NameEdited -> state.copy(name = event.value)
+        is OnboardingContract.Event.NameEdited -> state.copy(name = event.value, hasEdited = true)
+        // 편집이 시작된 뒤 도착한 제안은 버린다 — 쓰고 있던 이름을 덮지 않는다.
+        is OnboardingContract.Event.SuggestionArrived ->
+            if (state.hasEdited) state else state.copy(name = event.name)
+
         OnboardingContract.Event.SaveStarted -> state.copy(isSaving = true)
         OnboardingContract.Event.SaveFailed -> state.copy(isSaving = false)
         OnboardingContract.Event.Cleared -> OnboardingContract.State()

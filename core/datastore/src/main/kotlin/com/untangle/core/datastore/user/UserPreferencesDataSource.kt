@@ -44,6 +44,29 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
+     * 로그인 provider가 준 표시 이름 — 온보딩 이름 스텝의 **프리필 제안**이지 확정값이 아니다.
+     * 확정값([userName])에 쓰면 게이트가 이름 스텝을 통째로 건너뛴다.
+     *
+     * 미설정/blank/읽기 [IOException] → `null`(프리필 없이 빈 필드로 시작).
+     */
+    val suggestedName: Flow<String?> = dataStore.data
+        .catch { throwable ->
+            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
+        }
+        .map { prefs -> prefs[SUGGESTED_NAME]?.takeIf { it.isNotBlank() } }
+
+    /**
+     * 제안을 기록하거나([name]이 null/blank면) 해제한다. **로그인 경로는 이름이 없어도 항상
+     * 호출한다** — 안 쓰면 직전 계정의 제안이 남아 다른 사람 이름이 프리필되는 창이 생긴다.
+     */
+    suspend fun setSuggestedName(name: String?) {
+        val suggestion = name?.trim()?.takeIf { it.isNotBlank() }
+        dataStore.edit { prefs ->
+            if (suggestion == null) prefs.remove(SUGGESTED_NAME) else prefs[SUGGESTED_NAME] = suggestion
+        }
+    }
+
+    /**
      * 온보딩 챗을 **한 번 열었는가** — "완주"가 아니라 "진입"이 기준이다. feature:chat이 강제
      * 온보딩 챗에 진입하는 순간 `true`를 기록하고, feature:login의 게이트가 읽어 시트 강제 여부를
      * 정한다. 완주를 기준으로 삼으면 완료 조건(AI 호출 성공)이 계속 실패할 때 dismiss 불가 시트에
@@ -91,6 +114,7 @@ class UserPreferencesDataSource @Inject constructor(
     suspend fun clear() {
         dataStore.edit { prefs ->
             prefs.remove(USER_NAME)
+            prefs.remove(SUGGESTED_NAME)
             prefs.remove(ONBOARDING_CHAT_DONE)
             prefs.remove(LAST_REVISIT_DAY)
         }
@@ -98,6 +122,7 @@ class UserPreferencesDataSource @Inject constructor(
 
     private companion object {
         val USER_NAME = stringPreferencesKey("userName")
+        val SUGGESTED_NAME = stringPreferencesKey("suggestedName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
     }

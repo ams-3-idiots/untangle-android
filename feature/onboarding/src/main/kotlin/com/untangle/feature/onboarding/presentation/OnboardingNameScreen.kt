@@ -25,11 +25,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleFace
-import com.untangle.core.designsystem.component.UntangleIconButton
-import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
-import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 @Composable
@@ -37,7 +34,6 @@ internal fun OnboardingNameScreen(
     state: OnboardingContract.State,
     onNameChange: (String) -> Unit,
     onConfirm: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -47,14 +43,7 @@ internal fun OnboardingNameScreen(
             .imePadding()
             .padding(horizontal = UntangleTheme.dimens.gutter),
     ) {
-        UntangleIconButton(
-            icon = UntangleIcons.ArrowLeft,
-            onClick = onBack,
-            contentDescription = "뒤로가기",
-            style = UntangleIconButtonStyle.Plain,
-            size = BACK_TOUCH_TARGET,
-            modifier = Modifier.padding(top = UntangleTheme.dimens.space2),
-        )
+        Spacer(Modifier.height(UntangleTheme.dimens.space2 + BACK_RESERVE))
 
         // 디자인 정본은 톱-얼라인 스택 — 세로 중앙 정렬 아님.
         Column(
@@ -142,8 +131,8 @@ private fun ConfirmButton(
 /** 히어로 마스코트 지름 — 대응 dimens 슬롯 없음(1회성). */
 private val MASCOT_SIZE = 110.dp
 
-/** 접근성 최소 터치 타깃. */
-private val BACK_TOUCH_TARGET = 44.dp
+/** 뒤로가기 버튼이 있던 자리 — 제거 후에도 정본 스택 위치를 유지한다(iOS 형상 1:1). */
+private val BACK_RESERVE = 44.dp
 
 /** 디자인 정본 58dp — 대응 dimens 슬롯 없음(1회성). */
 private val FIELD_HEIGHT = 58.dp
@@ -159,7 +148,6 @@ private fun OnboardingNameScreenPreview() {
             state = OnboardingContract.State(),
             onNameChange = {},
             onConfirm = {},
-            onBack = {},
         )
     }
 }
@@ -172,7 +160,6 @@ private fun OnboardingNameScreenFilledPreview() {
             state = OnboardingContract.State(name = "김영희"),
             onNameChange = {},
             onConfirm = {},
-            onBack = {},
         )
     }
 }

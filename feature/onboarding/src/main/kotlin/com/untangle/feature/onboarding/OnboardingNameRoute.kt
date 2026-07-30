@@ -37,6 +37,11 @@ fun OnboardingNameRoute() {
 
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // 진입마다 제안을 다시 읽는다 — VM은 Activity 스코프로 잔존해 재온보딩 때 init이 재실행되지 않는다.
+    LaunchedEffect(Unit) {
+        viewModel.handleIntent(OnboardingContract.Intent.Entered)
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
@@ -60,7 +65,6 @@ fun OnboardingNameRoute() {
             state = state,
             onNameChange = { viewModel.handleIntent(OnboardingContract.Intent.NameChanged(it)) },
             onConfirm = { viewModel.handleIntent(OnboardingContract.Intent.Confirm) },
-            onBack = { viewModel.handleIntent(OnboardingContract.Intent.Back) },
             modifier = Modifier.padding(padding),
         )
     }
