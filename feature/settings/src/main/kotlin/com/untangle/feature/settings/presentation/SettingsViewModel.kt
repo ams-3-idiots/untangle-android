@@ -3,6 +3,7 @@ package com.untangle.feature.settings.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
+import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.usecase.DeleteAccountUseCase
@@ -22,9 +23,19 @@ internal class SettingsViewModel @Inject constructor(
     private val deleteAccount: DeleteAccountUseCase,
     private val sessionPreferences: SessionPreferencesDataSource,
     private val userPreferences: UserPreferencesDataSource,
+    private val settingsPreferences: SettingsPreferencesDataSource,
 ) : BaseViewModel<SettingsContract.State, SettingsContract.Intent, SettingsContract.Event, SettingsContract.SideEffect>(
     SettingsContract.State(),
 ) {
+
+    init {
+        // 스위치는 저장된 값만 비춘다 — 쓰기가 실패해도 화면이 실제 수집 여부와 갈리지 않는다.
+        viewModelScope.launch {
+            settingsPreferences.sessionRecordingEnabled.collect { enabled ->
+                dispatch(SettingsContract.Event.SessionRecordingLoaded(enabled))
+            }
+        }
+    }
 
     override fun handleIntent(intent: SettingsContract.Intent) {
         when (intent) {
@@ -57,6 +68,13 @@ internal class SettingsViewModel @Inject constructor(
                     userPreferences.clear()
                 }
 
+            is SettingsContract.Intent.SetSessionRecording ->
+                viewModelScope.launch {
+                    // 기록 seam은 이 값을 관찰한다 — 여기서 recorder를 직접 부르면 쓰기와
+                    // 적용이 두 경로가 되고, 재실행 시 읽는 값과 갈릴 수 있다.
+                    settingsPreferences.setSessionRecordingEnabled(intent.enabled)
+                }
+
             SettingsContract.Intent.DeleteAccount -> {
                 // 중복 DELETE 최종 게이트(행 비활성은 화면 쪽 방어).
                 if (currentState.isDeletingAccount) return
@@ -78,6 +96,8 @@ internal class SettingsViewModel @Inject constructor(
             SettingsContract.Event.ReportSheetClosed -> state.copy(isReportSheetOpen = false)
             SettingsContract.Event.AccountDeletionStarted -> state.copy(isDeletingAccount = true)
             SettingsContract.Event.AccountDeletionFailed -> state.copy(isDeletingAccount = false)
+            is SettingsContract.Event.SessionRecordingLoaded ->
+                state.copy(sessionRecordingEnabled = event.enabled)
         }
 
     private companion object {

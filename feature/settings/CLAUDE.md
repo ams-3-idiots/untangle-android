@@ -3,7 +3,8 @@
 > 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
 
 ## 역할
-- 설정 화면 하나: 피드백 보내기(신고 모달) · 문의/이용약관/개인정보 처리방침 외부 링크 · 로그아웃 · 계정 삭제 + 앱 버전 캡션. 진입은 todo 홈 [≡] 메뉴 "설정" → **일반 백스택 push**(`core:navigation`의 `SettingsRoute` NavKey — 오버레이 아님).
+- 설정 화면 하나: 피드백 보내기(신고 모달) · 문의/이용약관/개인정보 처리방침 외부 링크 · **화면 이용 기록 스위치** · 로그아웃 · 계정 삭제 + 앱 버전 캡션. 진입은 todo 홈 [≡] 메뉴 "설정" → **일반 백스택 push**(`core:navigation`의 `SettingsRoute` NavKey — 오버레이 아님).
+- **core:analytics `SessionRecordingPreference`의 유일한 바인딩 제공처**(#209) — 세션 리플레이 seam이 저장소를 모른 채 사용자 선택을 읽게 하는 어댑터를 소유한다.
 - **원격 신고/계정 슬라이스를 소유한다**: `data/remote/`에 피처 소유 Retrofit service 2종 — `ReportService`(`POST report`)·`AccountService`(`DELETE me`). 경로는 **앞슬래시 없는 상대 경로**가 규약이다 — 공유 Retrofit baseUrl이 이미 `/api/v1/`로 끝나므로, 앞슬래시를 붙이면 버전 프리픽스가 사라진다.
 
 ## 공개 표면
@@ -21,12 +22,20 @@
 - **원격 실패 시엔 로컬 무변경**(실패 스낵바만) — 계정이 서버에 살아 있는데 기기만 비우면 복구 불가.
 - 성공 시 상태 리셋·성공 스낵바 없음 — 세션 clear가 이 화면 자체를 걷어낸다. 진행 중엔 `isDeletingAccount`로 행 비활성 + ViewModel 이중 가드(중복 `DELETE` 차단).
 
+## 화면 이용 기록 스위치 (#209)
+- 끄는 대상은 **Microsoft Clarity 세션 리플레이 하나**다. 제목은 개인정보 처리방침 §2-가의 항목명 그대로 — "사용성 분석" 같은 넓은 이름은 GA4·Crashlytics·Performance까지 끄는 것으로 읽힌다.
+- **이 모듈은 Clarity를 알지 못한다**: `data/repository/PrefsSessionRecordingPreference`가 `core:datastore`의 `SettingsPreferencesDataSource`를 core:analytics의 `SessionRecordingPreference`로 감싸고 `data/di/SessionRecordingModule`이 `@Binds`한다(core:network `TokenProvider`를 feature:login이 채우는 형상). SDK는 core:analytics 한 모듈에 갇혀 있다(#202).
+- **스위치는 저장된 값만 비춘다** — 탭은 prefs 쓰기만 하고 상태는 구독으로 돌아온다. 낙관적으로 뒤집으면 쓰기 실패 시 "꺼져 보이는데 실제로는 수집 중"이 된다. recorder도 같은 값을 관찰하므로 쓰기 지점이 하나다(여기서 recorder를 직접 부르면 적용과 저장이 두 경로가 된다).
+- **행 위치는 개인정보 처리방침 바로 아래** — §5·§7이 "설정에서 거부할 수 있다"고 약속한 그 스위치라, 방금 그 문장을 읽고 온 자리에 둔다.
+- 캡션이 "끄기 전 기록은 남는다"를 밝히는 이유: SDK에 회수 API가 없어 이미 수집·업로드된 세션은 그대로다. 스위치가 과거까지 지운다고 읽히면 지키지 못할 약속이 된다.
+- 저장 위치는 로그아웃·계정 삭제가 **건드리지 않는** `untangle_settings`다(근거 정본: core/datastore/CLAUDE.md).
+
 ## 로그아웃 (§3-A seam)
 - `SessionPreferencesDataSource.clear()` → `UserPreferencesDataSource.clear()` **순서**(세션 먼저 — 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가 온보딩을 스쳐 지나간다). login `SessionManager`가 스토어를 관찰해 게이트가 로그인 화면으로 복귀한다(feature↛feature — settings는 core:datastore만 안다). 계정 삭제 wipe의 Room-먼저 순서와 목적이 달라 순서가 다르다.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` + Hilt.
-- 명시 선언: `projects.core.network`(전송 요소·checkResponse) · `projects.core.datastore`(세션/유저 prefs clear) · `projects.core.database`(계정 삭제 로컬 wipe의 `TaskDao`) — 전부 이미 허용된 매트릭스 셀.
+- 명시 선언: `projects.core.network`(전송 요소·checkResponse) · `projects.core.datastore`(세션/유저 prefs clear + 설정 prefs) · `projects.core.database`(계정 삭제 로컬 wipe의 `TaskDao`) — 전부 이미 허용된 매트릭스 셀. `core:analytics`는 feature convention이 주입한다(#209 바인딩이 이 좌표를 쓴다 — 새 엣지 없음).
 - 금지: 다른 `feature:*`(특히 login·chat), `app` 의존.
 
 ## 관례

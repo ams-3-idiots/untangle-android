@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,7 +21,10 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -51,6 +56,10 @@ internal val FEEDBACK_TYPE_OPTIONS = listOf(
 
 private const val REPORT_NOTICE =
     "제출 시 작성 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다."
+
+private const val RECORDING_CAPTION =
+    "앱 화면과 조작을 기록해 사용성 개선에 사용해요. 끄면 이후로는 수집하지 않아요 " +
+        "(끄기 전에 수집된 기록은 남아 있어요)."
 
 /**
  * Stateless settings screen(행 묶음 성격순: 지원 → 법적 문서 → destructive). 법적 문서 두 행이
@@ -106,6 +115,14 @@ internal fun SettingsScreen(
                 title = "개인정보 처리방침",
                 icon = Icons.Outlined.PrivacyTip,
                 url = LegalLinks.PRIVACY_POLICY_URL,
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+            )
+
+            // 처리방침 바로 아래 — §5·§7이 "설정에서 거부할 수 있다"고 약속한 그 스위치라,
+            // 방금 그 문장을 읽고 온 자리에 둔다.
+            SessionRecordingRow(
+                enabled = state.sessionRecordingEnabled,
+                onToggle = { onIntent(SettingsContract.Intent.SetSessionRecording(it)) },
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
             )
 
@@ -273,6 +290,66 @@ private fun ExternalLinkRow(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = colors.label.alternative,
+            )
+        }
+    }
+}
+
+/**
+ * 화면 이용 기록(세션 리플레이) 거부 스위치. 제목은 **개인정보 처리방침 §2-가의 항목명 그대로**다 —
+ * "사용성 분석" 같은 넓은 이름은 GA4·크래시 수집까지 끄는 것으로 읽히는데, 이 스위치가 끄는 것은
+ * 화면 기록 하나뿐이다.
+ *
+ * 캡션이 "끄기 전 기록은 남는다"를 밝히는 이유: SDK에 회수 API가 없어 끄기 전에 수집·업로드된
+ * 세션은 그대로 남는다. 스위치가 과거까지 지운다고 읽히면 그건 우리가 지키지 못할 약속이다.
+ */
+@Composable
+private fun SessionRecordingRow(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+
+    UntangleCard(
+        onClick = { onToggle(!enabled) },
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Outlined.Visibility,
+                contentDescription = null,
+                tint = colors.label.neutral,
+                modifier = Modifier.size(dimens.avatar),
+            )
+            Spacer(Modifier.width(dimens.space3))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "화면 이용 기록",
+                    style = UntangleTheme.typography.body1,
+                    color = colors.label.strong,
+                )
+                Spacer(Modifier.height(dimens.space1))
+                Text(
+                    text = RECORDING_CAPTION,
+                    style = UntangleTheme.typography.caption1,
+                    color = colors.label.neutral,
+                )
+            }
+            Spacer(Modifier.width(dimens.space3))
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggle,
+                // M3-native 위젯은 호출부가 색을 명시한다(브랜드 색은 ColorScheme를 지나지 않는다).
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = colors.staticWhite,
+                    checkedTrackColor = colors.primary.normal,
+                    checkedBorderColor = Color.Transparent,
+                    uncheckedThumbColor = colors.staticWhite,
+                    uncheckedTrackColor = colors.label.disable,
+                    uncheckedBorderColor = Color.Transparent,
+                ),
             )
         }
     }

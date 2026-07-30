@@ -42,6 +42,11 @@
 - Hilt: `SessionRecorderModule`이 **src/main 단일 `@Binds`** — `AnalyticsModule`/`CrashReporterModule`과 달리 build type 분기가 없다. 양 variant 모두 실제로 수집하고 `logLevel`만 갈리며(debug=Verbose / release=None) 그 분기는 구현 안의 `BuildConfig.DEBUG`가 처리한다(→ 이 모듈은 `buildConfig = true`, core:network 선례).
 - **마스킹은 코드가 아니라 대시보드가 정한다(3.0.0+).** SDK 기본 모드는 **`Balanced`** = 입력 필드·숫자·이메일만 가림 → **일반 `Text`(할 일 제목·AI 응답)는 가려지지 않는다**. 이 앱의 요구("적어둔 내용 자체가 사용자의 머릿속")를 만족하려면 Clarity 대시보드 Settings > Masking을 **`Strict`**(모든 텍스트·이미지)로 두어야 한다. 코드가 하는 일은 `clarityUnmask`를 **쓰지 않는 것**뿐이다. 마스킹 변경은 **소급 적용되지 않고** 반영에 최대 1시간 걸린다 — 배포보다 먼저 맞춰야 한다.
 - **초기화 제약**(SDK 계약): `Clarity.initialize`는 **스타트업 Activity의 `onCreate`에서만**(Application 클래스 아님) → app `MainActivity.onCreate`가 `start()`를 부른다. Activity 재생성이 재진입하므로 seam이 **1회 가드**를 갖는다. **전 API가 메인 스레드 전용**이라 구현의 모든 진입점이 메인 루퍼를 지난다(`setUserId` 호출부는 백그라운드 코루틴이다 — feature:login `SessionManager`).
+- **수집 거부(옵트아웃, #209)**: `SessionRecordingPreference`(public 인터페이스, `enabled: Flow<Boolean>`, 미저장 기본 `true`)가 게이트다. **기본 바인딩이 없다** — 저장소를 아는 `feature:settings`가 `@Binds`로 채운다(core:network `TokenProvider`를 feature:login이 채우는 선례). 덕분에 core:analytics는 여전히 프로젝트 의존 0이고 `feature:settings`는 Clarity를 알지 못한다. 스위치 이름은 처리방침 §2-가의 항목명(**"화면 이용 기록"**)과 같은 말이며, **GA4·Crashlytics·Performance는 대상이 아니다**.
+- **꺼져 있으면 초기화하지 않는다** — `pause()`가 아니라 `initialize` 자체를 건너뛴다. 초기화 후 일시정지는 SDK가 동작한 흔적(세션 생성·설정 fetch·업로드 잡)을 남기지만, 초기화하지 않은 프로세스는 Clarity 로그·잡이 **0**이다(에뮬 실측).
+- **그래서 저장값을 동기로 읽는다**(`runBlocking` + 1s 타임아웃). SDK 3.8.3 바이트코드 확인: Clarity는 초기화 시점에 `Application.ActivityLifecycleCallbacks`를 등록하고 **`onActivityResumed`에서만** 캡처를 붙이며, 이미 resume된 액티비티에 대한 따라잡기는 **등록 이전에 관측한 "마지막 resume" 참조**가 있을 때만 동작한다. 콜드 스타트의 `onCreate→onStart→onResume`은 한 메인 스레드 메시지라 어떤 비동기 읽기도 그 뒤에 도착한다 = 초기화를 미루면 그 프로세스는 백그라운드에 갔다 돌아오기 전까지 아무것도 녹화하지 못한다. 실측 읽기 비용은 2~28ms(작은 전용 prefs 파일 1회). 타임아웃 만료는 "답을 듣지 못한" 상태라 **수집하지 않는 쪽**으로 내려간다(스토어가 답한 기본값 `true`와 구분한다).
+- **알려진 비대칭:** 끄기는 즉시(`pause()`)·다음 실행부터는 완전(초기화 없음)이지만, **꺼진 채로 시작한 프로세스에서 다시 켜면** 초기화는 즉시 일어나도 캡처는 **다음 포그라운드 진입부터** 붙는다(위 resume 제약 — 에뮬 실측으로 확인). 사용자가 관측할 수 있는 표면이 없어 UI 문구는 두지 않는다.
+- **끄기 전에 수집된 세션은 남는다** — SDK에 회수 API가 없다. 설정 화면 캡션이 이 사실을 밝힌다.
 - **화면 이름은 이벤트가 아니라 상태**이고 바뀔 때마다 새 페이지가 열린다. 그래서 seam은 값이 아니라 **스택**을 받는다(core:ui `JankReporter`의 페이지 스택과 같은 문제·같은 해법): 챗 오버레이가 닫히면 그 아래 화면 이름으로 되돌아가야 이후 조작이 오버레이에 오귀속되지 않는다. 스택이 비는 찰나(이탈이 진입보다 먼저 처리된다)에는 **아무것도 보내지 않는다** — 리셋을 보내면 전환마다 액티비티 이름의 빈 페이지가 하나씩 낀다.
 - 화면 이름 값은 **GA4 `screen_view`와 같은 snake_case 문자열**(`home`·`archive`·`settings`·`chat`·`chat_onboarding`·`splash`·`login`·`onboarding_name`)이고, 단일 발화 지점은 core:ui `TrackScreenViewEvent`다. 두 도구가 같은 화면을 다르게 부르면 대조가 성립하지 않는다.
 - user id는 `AnalyticsHelper.setUserId`와 **같은 값**(access token `sub`)을 **같은 지점**에서 받는다(feature:login `SessionManager.syncAnalyticsIdentity`). UUID라 PII가 아니다. 초기화가 비동기고 녹화 세션은 앱 수명과 별개로 재개되므로 구현이 마지막 값을 들고 있다가 `setOnSessionStartedCallback`에서 다시 붙인다(안 하면 대부분의 세션에 id가 없다). Clarity엔 해제 API가 없어 로그아웃(null)은 다음 로그인이 덮을 때까지 남는다.
@@ -56,7 +61,7 @@
 - 서버리스 전송 계층(client/Auth) → 실전송을 서버리스로 바꾸면 `core:network` 재사용(직접 OkHttp 중복 금지).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존 가능: **없음**(내부 core 의존 0 — #23로 `core:model` 제거). 외부: firebase-bom + firebase-analytics + firebase-crashlytics + firebase-perf + **clarity-compose**를 **`implementation`으로 캡슐화**(api 아님 → 피처로 전이 누설 금지 — Crashlytics·Performance·Clarity도 core:analytics 내부 detail로만). Performance Gradle 플러그인은 여기가 아니라 `:app`에 적용된다(자동 계측용 — custom trace는 플러그인 없이 동작).
+- 의존 가능: **없음**(내부 core 의존 0 — #23로 `core:model` 제거. #209의 옵트아웃도 이 불변을 지키려고 seam+외부 바인딩 형태를 골랐다: 저장소는 `feature:settings`가 안다). 외부: kotlinx-coroutines(설정 Flow 구독) + firebase-bom + firebase-analytics + firebase-crashlytics + firebase-perf + **clarity-compose**를 **`implementation`으로 캡슐화**(api 아님 → 피처로 전이 누설 금지 — Crashlytics·Performance·Clarity도 core:analytics 내부 detail로만). Performance Gradle 플러그인은 여기가 아니라 `:app`에 적용된다(자동 계측용 — custom trace는 플러그인 없이 동작).
 - `clarity-compose`는 컴포지션 트리를 캡처하느라 compose-ui를 전이 의존으로 끌고 오지만 **이 모듈의 소스는 여전히 compose-free**다(정적 API만 호출하고 트리 접근은 SDK가 스스로 한다). 버전은 **고정**한다 — Microsoft 문서의 `3.+`는 커밋 없이 릴리스 빌드의 SDK가 바뀔 수 있어 쓰지 않는다.
 - plugins: `untangle.android.library` + `untangle.android.hilt`.
 - 금지: `core:common`/`ui`/`data` 등 다른 core·모든 feature·app 의존(계약: core↛상위). CompositionLocal용 `compose.runtime`은 확장이 core:ui에 있으므로 **여기 불필요**.
@@ -73,4 +78,5 @@
 - 내부 core 의존 없음(#23, `core:model` 제거) — 계측 seam은 도메인 타입을 몰라도 된다.
 - `:core:ui` — logXxx·TrackScreenViewEvent·LocalAnalyticsHelper 확장 위치(foundation 소유 모듈, 파일만 협조 편집). **매트릭스에 `core:ui → core:analytics`가 등록돼 있고**(#191) core:ui가 `api(projects.core.analytics)`로 선언한다 — 확장 시그니처가 `AnalyticsHelper`를 core:ui public API에 노출하고, `:app`은 core:analytics를 직접 선언하지 않아 그 전이 노출로 컴포지션 루트에서 seam을 제공받는다.
 - `:core:network` — 실전송을 서버리스로 전환 시 전송 계층 공유(network-engineer 협의).
+- `:feature:settings` — `SessionRecordingPreference`의 **유일한 바인딩 제공처**(#209). 이 모듈이 빠지면 앱 그래프가 컴파일되지 않는다(조용한 수집 재개보다 빌드 실패가 낫다).
 - `feature:*` / `app` — 소비자(ViewModel 주입·TrackScreenViewEvent). analytics를 의존하되 Firebase는 못 본다. 현재 `TtiTracker` 소비처는 `feature:chat`(AI 턴 4종) — feature convention이 이 모듈을 이미 주입하므로 추적 지점 추가에 build 변경이 없다.
