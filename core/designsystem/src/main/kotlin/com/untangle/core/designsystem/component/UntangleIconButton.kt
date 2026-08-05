@@ -23,34 +23,14 @@ import com.untangle.core.designsystem.theme.UntangleColors
 import com.untangle.core.designsystem.theme.UntangleShapes
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * Colour variants for [UntangleIconButton]: [Solid] `primary.normal`+`staticWhite`
- * (FAB/send — Btn/Send `112:716` Default가 `primary.normal`이라 send의 디자인 대응),
- * [Deep] `primary.dark`+`staticWhite`, [Neutral] `background.darkgray`+`label.strong`
- * (quiet utility), [Plain] transparent+`label.neutral`.
- */
 enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain }
 
 /**
- * Shape axis for [UntangleIconButton] (Figma "[Component] Btn/Icon" 정본): [Circle] is
- * the round button (geometry driven by `size`, background from the style). [Box] is
- * the Btn/Icon quiet utility square — fixed 44dp and always white (`shapes.sm` r10):
- * it ignores `size` and the style's background, while the style still tints the glyph
- * (axes stay combinable).
+ * Figma "[Component] Btn/Icon" 정본. [Box]는 **`size`와 style의 배경을 무시**하고 44dp 흰
+ * 사각으로 고정된다(style은 글리프 틴트로만 남아 두 축이 계속 조합 가능).
  */
 enum class UntangleIconButtonShape { Circle, Box }
 
-/**
- * The generic icon button (0.95 press-shrink, glyph half the edge). Design also
- * colours Pressed — the atom intentionally keeps the press-shrink motion instead.
- * Glow shadows are NOT part of this primitive — FAB-type usages add one at the call
- * site (`Modifier.shadow(...)` with primary spot/ambient, before `size`/`clip`).
- *
- * @param contentDescription a11y label for the glyph (null for decorative use).
- * @param size circle diameter (Circle only — Box is fixed 44×44); defaults to 40dp,
- * pass `dimens.sendButton` (48) or `dimens.fabSize` (64) for those usages.
- * @param enabled false renders the disable spec (see [spec]) and blocks clicks.
- */
 @Composable
 fun UntangleIconButton(
     icon: ImageVector,
@@ -64,8 +44,6 @@ fun UntangleIconButton(
 ) {
     val (styleBackground, foreground) = style.spec(UntangleTheme.colors, enabled)
     val geometry = shape.geometry(UntangleTheme.shapes, size)
-    // Box is the white Btn/Icon square: its fill is fixed white, so the style only tints
-    // the glyph. Circle keeps the style-driven background untouched.
     val background = when (shape) {
         UntangleIconButtonShape.Circle -> styleBackground
         UntangleIconButtonShape.Box -> UntangleTheme.colors.background.basic
@@ -87,7 +65,6 @@ fun UntangleIconButton(
     }
 }
 
-/** Resolved geometry (clip shape + edge length) for one [UntangleIconButtonShape]. */
 private data class IconButtonGeometry(val clip: Shape, val size: Dp)
 
 private fun UntangleIconButtonShape.geometry(shapes: UntangleShapes, requestedSize: Dp): IconButtonGeometry =
@@ -96,11 +73,6 @@ private fun UntangleIconButtonShape.geometry(shapes: UntangleShapes, requestedSi
         UntangleIconButtonShape.Box -> IconButtonGeometry(shapes.sm, 44.dp)
     }
 
-/**
- * Resolve (background, foreground) per style. Disabled: Btn/Send `112:716`
- * State=Disable 스펙(`label.disable` 배경 + `staticWhite` 글리프)을 유채색 solid
- * ([Solid]/[Deep])에 적용.
- */
 private fun UntangleIconButtonStyle.spec(c: UntangleColors, enabled: Boolean): Pair<Color, Color> = when (this) {
     UntangleIconButtonStyle.Solid ->
         if (enabled) c.primary.normal to c.staticWhite else c.label.disable to c.staticWhite

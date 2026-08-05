@@ -17,19 +17,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 
 /**
- * "Press-shrink" feedback: the element scales down while pressed and springs back on
- * release. Also wires optional tap / long-press handlers so a single modifier covers
- * both the visual and the gesture.
- *
- * Use `PRESS_SCALE_CONTROL` (0.95) for chips/buttons/fab and `PRESS_SCALE_CARD` (0.98)
- * for cards (see [com.untangle.core.designsystem.theme.UntangleDimens]).
- *
- * **Interactive elements must not use this.** The gestures come from `detectTapGestures`,
- * which exposes no click semantics — an accessibility service cannot activate the element
- * (TalkBack double-tap does nothing). Use [pressScaleClickable], or `combinedClickable`
- * when a long press is also needed. This modifier is for display-only shrink.
- *
- * @param onClick invoked on tap (optional — pass null for display-only shrink).
+ * 표시 전용 press-shrink. `detectTapGestures`는 클릭 시맨틱을 노출하지 않아 접근성 서비스가
+ * 요소를 활성화할 수 없다(TalkBack 더블탭 무동작) — **상호작용 요소엔 쓰지 말 것**,
+ * [pressScaleClickable]이나 `combinedClickable`을 쓴다.
  */
 fun Modifier.pressScale(
     pressedScale: Float = 0.95f,
@@ -59,11 +49,6 @@ fun Modifier.pressScale(
         }
 }
 
-/**
- * Accessible, ripple-free clickable with press-shrink feedback — the standard gesture
- * for controls. Unlike [pressScale] this exposes proper click semantics (a11y [role])
- * via `Modifier.clickable`, suppressing the Material ripple.
- */
 @Composable
 fun Modifier.pressScaleClickable(
     onClick: () -> Unit,

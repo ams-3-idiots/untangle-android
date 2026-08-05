@@ -31,20 +31,11 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.designsystem.theme.UntangleTypography
 
 /**
- * Colour variants for [UntangleChip] (Figma [Component] Chip — Chip/Quick-Int `117:1287`).
- * The design's Quick-chip state axis maps onto the style enum: [Neutral] = resting
- * "Default", [Primary] = selected "Active"; "Disable" is expressed through
- * `enabled = false` and "Pressed" through the per-style pressed fill tracked while held.
- * [Lavender]/[Mint]/[Dark]는 컴포넌트 시트 밖 변형.
+ * Figma [Component] Chip — Chip/Quick-Int `117:1287`의 상태 축을 스타일 enum에 얹었다
+ * ([Neutral]=Default·[Primary]=Active). [Lavender]/[Mint]/[Dark]는 컴포넌트 시트 밖 변형.
  */
 enum class UntangleChipStyle { Primary, Lavender, Mint, Dark, Neutral }
 
-/**
- * Pill chip used for selectable actions (mode chips, task picker, answer chips).
- * Tinted per [style] with the Quick-chip metrics, 0.95 press-shrink plus the design's
- * pressed fill where the spec defines one. Optional [leadingIcon]; [iconTint]
- * overrides the icon colour.
- */
 @Composable
 fun UntangleChip(
     text: String,
@@ -56,8 +47,8 @@ fun UntangleChip(
     enabled: Boolean = true,
 ) {
     val spec = style.spec(UntangleTheme.colors, UntangleTheme.typography, enabled)
-    // Local press tracking (instead of pressScaleClickable) so the Quick-Int "Pressed"
-    // fill swap can ride the same interaction as the press-shrink motion.
+    // pressScaleClickable 대신 직접 press를 추적한다 — Quick-Int "Pressed" 배경 교체가
+    // press-shrink와 같은 interaction을 타야 해서.
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -93,7 +84,6 @@ fun UntangleChip(
             .padding(horizontal = UntangleTheme.dimens.space3, vertical = 10.dp),
     ) {
         if (leadingIcon != null) {
-            // 아톰은 ImageVector만 받는다 — 글리프 선택은 소비 화면 소관.
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
@@ -117,10 +107,6 @@ private data class ChipSpec(
     val pressedBackground: Color? = null,
 )
 
-/**
- * Resolve the colour/type spec for a chip style. When [enabled] is false every style
- * collapses to the Quick-Int "Disable" look (white fill, no border, label.disable content).
- */
 private fun UntangleChipStyle.spec(
     c: UntangleColors,
     t: UntangleTypography,

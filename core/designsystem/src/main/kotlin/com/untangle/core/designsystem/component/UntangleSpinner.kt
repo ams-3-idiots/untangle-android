@@ -11,11 +11,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * Indeterminate circular spinner — the "still working" counterpart to
- * [UntangleProgressBar]. A thin themed wrapper over M3 [CircularProgressIndicator]
- * with a transparent track; the caller controls the footprint via [size] / [modifier].
- */
 @Composable
 fun UntangleSpinner(
     modifier: Modifier = Modifier,

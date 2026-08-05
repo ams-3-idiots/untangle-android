@@ -6,16 +6,12 @@ import androidx.compose.ui.res.vectorResource
 import com.untangle.core.designsystem.R
 
 /**
- * Untangle's custom icon set — the designer glyphs from the Figma "[Design] UX-UI"
- * **[Icon] sheet (node `31:1011`)**, shipped as vector drawables and exposed as
- * composable [ImageVector] getters. The canonical glyph source (not Material Icons).
+ * Figma "[Design] UX-UI" [Icon] 시트 `31:1011` — 각 getter의 node id가 재export 앵커다
+ * (프로퍼티명은 Figma 접미 약칭을 푼 것: `Arrow_r` → [ArrowRight]).
  *
- * Conventions: glyphs are authored on a **20×20 grid** ([Memo] alone is 24×24); render
- * size is the call site's concern via `Modifier.size(...)` (no dimens slots on purpose).
- * All drawables are normalised to **opaque black** and recoloured with `Icon(tint = ...)`,
- * never by editing the asset. Property names translate the Figma suffix shorthand
- * (`Arrow_r` → [ArrowRight]); each getter carries its Figma symbol node id so
- * re-exports stay mechanical.
+ * 글리프는 20×20 그리드로 그려졌고([Memo]·Thumbs 계열 24×24, [Link] 16×16) 렌더 크기는
+ * 호출부 `Modifier.size(...)` 소관. 애셋은 전부 불투명 검정으로 정규화돼 있어 색은
+ * `Icon(tint = ...)`로만 준다 — 애셋을 고쳐 칠하지 않는다.
  */
 object UntangleIcons {
 
@@ -31,43 +27,43 @@ object UntangleIcons {
     val Setting: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_setting)
 
-    /** Figma Icon/Meatball_v `79:205` — vertical 3-dot overflow. */
+    /** Figma Icon/Meatball_v `79:205`. */
     val MeatballVertical: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_meatball_v)
 
-    /** Figma Icon/Meatball_h `126:3158` — horizontal 3-dot overflow. */
+    /** Figma Icon/Meatball_h `126:3158`. */
     val MeatballHorizontal: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_meatball_h)
 
-    /** Figma Icon/Menu `174:4325` — 3-line hamburger. */
+    /** Figma Icon/Menu `174:4325`. */
     val Menu: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_menu)
 
-    /** Figma Icon/Handle `189:12900` — 2-line drag handle. */
+    /** Figma Icon/Handle `189:12900`. */
     val Handle: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_handle)
 
-    /** Figma Icon/Arrow_r `79:815` — chevron right. */
+    /** Figma Icon/Arrow_r `79:815`. */
     val ArrowRight: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_arrow_r)
 
-    /** Figma Icon/Arrow_l `82:1316` — chevron left. */
+    /** Figma Icon/Arrow_l `82:1316`. */
     val ArrowLeft: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_arrow_l)
 
-    /** Figma Icon/Arrow_u `82:1315` — chevron up. */
+    /** Figma Icon/Arrow_u `82:1315`. */
     val ArrowUp: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_arrow_u)
 
-    /** Figma Icon/Arrow_d `82:1314` — chevron down. */
+    /** Figma Icon/Arrow_d `82:1314`. */
     val ArrowDown: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_arrow_d)
 
-    /** Figma Icon/Align `79:502` — up/down sort arrows. */
+    /** Figma Icon/Align `79:502`. */
     val Align: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_align)
 
-    /** Figma Icon/Refresh `79:501` — circular arrows. */
+    /** Figma Icon/Refresh `79:501`. */
     val Refresh: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_refresh)
 
@@ -75,27 +71,27 @@ object UntangleIcons {
     val Check: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_check)
 
-    /** Figma Icon/Star `79:543` — sparkle star (AI accent). */
+    /** Figma Icon/Star `79:543`. */
     val Star: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_star)
 
-    /** Figma Icon/Flag `79:718` — priority flag. */
+    /** Figma Icon/Flag `79:718`. */
     val Flag: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_flag)
 
-    /** Figma Icon/Time `79:755` — clock. */
+    /** Figma Icon/Time `79:755`. */
     val Time: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_time)
 
-    /** Figma Icon/Checkboard `79:789` — clipboard with check. */
+    /** Figma Icon/Checkboard `79:789`. */
     val Checkboard: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_checkboard)
 
-    /** Figma Icon/Box `82:2341` — archive/storage box. */
+    /** Figma Icon/Box `82:2341`. */
     val Box: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_box)
 
-    /** Figma Icon/Scissors `110:2411` — split/쪼개기. */
+    /** Figma Icon/Scissors `110:2411`. */
     val Scissors: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_scissors)
 
@@ -103,46 +99,43 @@ object UntangleIcons {
     val Target: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_target)
 
-    /** Figma Icon/Message `110:2409` — chat bubble. */
+    /** Figma Icon/Message `110:2409`. */
     val Message: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_message)
 
-    /** Figma Icon/Pen `196:15365` — edit. */
+    /** Figma Icon/Pen `196:15365`. */
     val Pen: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_pen)
 
-    /** Figma Icon/Trash `196:15364` — delete. */
+    /** Figma Icon/Trash `196:15364`. */
     val Trash: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_trash)
 
-    /** Figma Icon/Memo `196:16152` — note sheet. 24×24 designer base (only non-20 glyph). */
+    /** Figma Icon/Memo `196:16152`. */
     val Memo: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_memo)
 
-    /** Figma Icon/Send `112:679` — up arrow (chat send). */
+    /** Figma Icon/Send `112:679`. */
     val Send: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_send)
 
-    /** Designer-provided 좋아요 glyph (AI 응답 피드백). 24×24 designer base (like [Memo]). */
+    /** 디자이너 제공 글리프 — Figma [Icon] 시트 밖. */
     val ThumbsUp: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_up)
 
-    /** Designer-provided 신고 glyph (AI 응답 피드백). 24×24 designer base (like [Memo]). */
+    /** 디자이너 제공 글리프 — Figma [Icon] 시트 밖. */
     val ThumbsDown: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down)
 
-    /** [ThumbsUp]의 weight 변형(path 동일, strokeWidth 2 → 2.6) — 좋아요 **활성** 검정 bold 표시용. */
+    /** [ThumbsUp]의 weight 변형 — path 동일, `strokeWidth`만 2 → 2.6(원본 수정 시 동반 갱신). */
     val ThumbsUpBold: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_up_bold)
 
-    /** [ThumbsDown]의 weight 변형(path 동일, strokeWidth 2 → 2.6) — 신고 **접수 완료** 검정 bold 표시용. */
+    /** [ThumbsDown]의 weight 변형 — path 동일, `strokeWidth`만 2 → 2.6(원본 수정 시 동반 갱신). */
     val ThumbsDownBold: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down_bold)
 
-    /**
-     * 홈 카드 `n/m` 선행 체인 글리프 — 출처가 claude.ai/design 목업(`Tangle Prototype.dc.html`
-     * 홈 화면)이라 Figma node id가 없다. 16×16 design base.
-     */
+    /** 출처가 claude.ai/design 목업(`Tangle Prototype.dc.html`)이라 Figma node id가 없다. */
     val Link: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_link)
 }

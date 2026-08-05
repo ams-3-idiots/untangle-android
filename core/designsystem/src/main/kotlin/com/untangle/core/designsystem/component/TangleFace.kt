@@ -20,22 +20,12 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/** Etc/Tangle is authored on a 68×68 grid — every drawn value scales from this edge. */
+/** Etc/Tangle 원본 68×68 그리드 — 아래 드로잉 좌표가 전부 이 변 기준으로 스케일된다. */
 private const val TANGLE_BASE = 68f
 
 /**
- * 탱글 — Untangle's mascot face (Figma **Etc/Tangle** component set `112:572`:
- * Eye=Up `112:571` / Eye=Down `112:573`), drawn **programmatically** — no asset, so it
- * stays crisp at any size and recolours with the theme.
- *
- * The face fills a square; **clip at the call site when a circle is needed** (see the
- * FAB preview below). Gradient stops resolve to `primary` ramp tokens — no raw hex;
- * the design's Violet200 stops have no ramp slot, so the nearest `primary.lighter`
- * (Violet100) is used.
- *
- * @param eyesUp `true` = Eye=Up (resting), `false` = Eye=Down ("looking at your list").
- * @param size square edge; defaults to the authored 68dp (`dimens.fabSize` is 64dp —
- *   pass it explicitly for the FAB).
+ * Figma Etc/Tangle `112:572`(Eye=Up `112:571` / Eye=Down `112:573`).
+ * 얼굴은 정사각을 채운다 — **원이 필요하면 호출부에서 클립**한다(아래 FAB 프리뷰).
  */
 @Composable
 fun TangleFace(
@@ -53,8 +43,7 @@ fun TangleFace(
     val eyeColor = colors.primary.dark
     Canvas(modifier = modifier.size(size)) {
         val scale = this.size.minDimension / TANGLE_BASE
-        // Figma radial gradient: userSpace center translate(5, -9.5), uniform scale 100.262
-        // (the rotate(56.39°) is a no-op on a circular gradient).
+        // 원본의 rotate(56.39°)는 원형 그라디언트라 no-op — center/radius만 이식했다.
         drawRect(
             brush = Brush.radialGradient(
                 colorStops = glowStops,
@@ -62,7 +51,6 @@ fun TangleFace(
                 radius = 100.262f * scale,
             ),
         )
-        // Eyes: 8×13 rounded rects (rx 4). Up variant at (15,20)+(30,20), Down at (30,35)+(45,35).
         val eyeSize = Size(8f * scale, 13f * scale)
         val eyeCorner = CornerRadius(4f * scale)
         val eyeOrigins = if (eyesUp) {
@@ -95,7 +83,6 @@ private fun TangleFacePreview() {
     }
 }
 
-/** FAB 조합 예시: 원형 클립 + fabSize + press-shrink — 마스코트가 곧 버튼 면. */
 @Preview(showBackground = true)
 @Composable
 private fun TangleFaceFabPreview() {

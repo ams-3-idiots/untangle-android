@@ -20,19 +20,8 @@ import com.untangle.core.designsystem.theme.LocalUntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Confirm dialog — **디자인 정본 부재**: the "[Design] UX-UI" Figma has no
- * title/body/buttons dialog component (Etc/Dialogue is a toast pill →
- * [UntangleDialogueChip]), so this surface is an app-designed stopgap; **디자이너
- * 다이얼로그 디자인 도착 시 재정합**(`docs/design/designer-token-mapping-confirmation.md`).
- *
- * A plain [Dialog] wrapper: white surface on `shapes.card`, `title3` heading, optional
- * `body3` body, and a right-aligned [UntangleButton] row — dismiss = Text/Assistive,
- * confirm = Solid/Primary.
- *
- * @param onConfirm fired by the confirm button (caller closes the dialog itself).
- * @param onDismissRequest fired by the dismiss button, back press and outside touch.
- * @param dismissLabel dismiss button label; `null` drops the button (confirm-only notice).
- * @param destructive renders the confirm action in the danger tone (`priorityHigh.strong`).
+ * **디자인 정본 부재** — Figma에 title/body/buttons 다이얼로그 컴포넌트가 없어(Etc/Dialogue는
+ * 토스트 필 → [UntangleDialogueChip]) 앱이 임의 설계한 서피스다.
  */
 @Composable
 fun UntangleDialog(
@@ -59,7 +48,7 @@ fun UntangleDialog(
     }
 }
 
-/** Dialog surface without the [Dialog] window (split out so previews can render it). */
+/** [Dialog] 윈도우 없는 서피스 — 프리뷰가 렌더할 수 있도록 분리했다. */
 @Composable
 private fun UntangleDialogContent(
     title: String,
@@ -107,9 +96,8 @@ private fun UntangleDialogContent(
             }
             val colors = UntangleTheme.colors
             val confirmColors = if (destructive) {
-                // destructive: Solid/Primary 스펙이 `primary.normal` 배경이므로 이 서브트리에서만
-                // normal을 priorityHigh.strong으로 재지정해 danger fill을 얻는다(아톰 시그니처
-                // 불변). spec이 다른 슬롯으로 옮겨가면 함께 갱신할 것.
+                // Solid/Primary 스펙이 `primary.normal`을 배경으로 읽으므로 이 서브트리에서만
+                // 그 슬롯을 danger로 갈아끼운다. spec이 다른 슬롯을 읽게 바뀌면 함께 갱신할 것.
                 colors.copy(primary = colors.primary.copy(normal = colors.priorityHigh.strong))
             } else {
                 colors

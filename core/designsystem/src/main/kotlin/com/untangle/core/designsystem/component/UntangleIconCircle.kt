@@ -17,11 +17,6 @@ import androidx.compose.ui.unit.Dp
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * Tinted icon circle: a soft tinted disc with a coloured glyph. Purely decorative and
- * non-interactive; [contentColor] is provided to the [content] slot via
- * [LocalContentColor] so a plain `Icon` picks it up.
- */
 @Composable
 fun UntangleIconCircle(
     modifier: Modifier = Modifier,

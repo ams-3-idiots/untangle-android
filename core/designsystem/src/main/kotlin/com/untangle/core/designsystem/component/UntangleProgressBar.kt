@@ -14,13 +14,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * Linear progress bar (Figma [Component] Etc/Progress `110:1291`): a pill track in
- * `background.gray` with a `primary.normal` fill. Stateless: the caller owns the
- * [progress] fraction.
- *
- * @param progress fill fraction in `0f..1f` (values outside are coerced).
- */
+/** Figma [Component] Etc/Progress `110:1291`. */
 @Composable
 fun UntangleProgressBar(
     progress: Float,

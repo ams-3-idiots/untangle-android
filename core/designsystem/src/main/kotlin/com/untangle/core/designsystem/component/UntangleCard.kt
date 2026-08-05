@@ -29,18 +29,9 @@ import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Base white surface card (Figma [Component] Card `110:901`): a **flat**
- * `background.basic` surface — no border, no shadow (the design separates cards from
- * the `background.gray` screen purely by fill) — with 20/16 content padding and an
- * optional 3dp left-accent stripe.
- *
- * Stateless: caller supplies the content and (optionally) tap / long-press handlers.
- * When [onClick]/[onLongClick] are provided the card gets the 0.98 press-shrink **and**
- * click semantics ([Role.Button]) so accessibility services can activate it. With neither
- * handler the card stays a plain surface — a decorative card must not read as a button.
- *
- * @param borderColor opt-in hairline (pass e.g. `colors.border`); the design default is borderless.
- * @param leftAccentColor when non-null, paints the 3dp accent stripe on the left edge.
+ * Figma [Component] Card `110:901`. 핸들러가 하나라도 있으면 press-shrink와 함께 클릭
+ * 시맨틱([Role.Button])이 붙어 접근성 서비스가 활성화할 수 있고, 둘 다 없으면 시맨틱도
+ * 붙지 않는다 — 장식용 카드가 버튼으로 읽히면 안 된다.
  */
 @Composable
 fun UntangleCard(
@@ -74,11 +65,10 @@ fun UntangleCard(
                         .scale(scale)
                         .combinedClickable(
                             interactionSource = interaction,
-                            // 리플 대신 press-shrink가 Untangle 모션이다.
                             indication = null,
                             role = Role.Button,
                             onLongClick = onLongClick,
-                            // 롱프레스 햅틱은 호출부 관심사 — 아톰은 모션만 준다.
+                            // 햅틱은 호출부 소관 — 아톰이 같이 울리면 이중 발화.
                             hapticFeedbackEnabled = false,
                             onClick = onClick ?: {},
                         )
