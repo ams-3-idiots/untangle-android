@@ -9,7 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 
 /**
- * Root theme for Untangle. Every brand token (colors / typography / shapes / dimens)
+ * Root theme for Untangle. Every brand token (colors / typography / shapes / dimens / motion)
  * is provided through its own composition local and read via the [UntangleTheme]
  * accessors — nothing routes through `MaterialTheme` slots.
  *
@@ -31,11 +31,13 @@ fun UntangleTheme(
     val typography = UntangleDefaultTypography
     val shapes = UntangleShapes()
     val dimens = UntangleDimens()
+    val motion = UntangleMotion()
     CompositionLocalProvider(
         LocalUntangleColors provides colors,
         LocalUntangleTypography provides typography,
         LocalUntangleShapes provides shapes,
         LocalUntangleDimens provides dimens,
+        LocalUntangleMotion provides motion,
     ) {
         MaterialTheme {
             val selectionColors = TextSelectionColors(
@@ -51,7 +53,8 @@ fun UntangleTheme(
 
 /**
  * Token accessors — mirrors M3's `MaterialTheme` object convention (a function and an
- * object may share the name): `UntangleTheme.colors`, `.typography`, `.shapes`, `.dimens`.
+ * object may share the name): `UntangleTheme.colors`, `.typography`, `.shapes`, `.dimens`,
+ * `.motion`.
  */
 object UntangleTheme {
     val colors: UntangleColors
@@ -65,4 +68,7 @@ object UntangleTheme {
 
     val dimens: UntangleDimens
         @Composable @ReadOnlyComposable get() = LocalUntangleDimens.current
+
+    val motion: UntangleMotion
+        @Composable @ReadOnlyComposable get() = LocalUntangleMotion.current
 }
