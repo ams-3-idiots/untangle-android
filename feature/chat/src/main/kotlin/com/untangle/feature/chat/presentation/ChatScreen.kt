@@ -207,8 +207,8 @@ internal fun ChatScreen(
     if (state.reportTargetId != null) {
         UntangleReportSheet(
             title = stringResource(R.string.chat_report_sheet_title),
-            typeOptions = REPORT_TYPE_OPTIONS,
-            notice = REPORT_NOTICE,
+            typeOptions = reportTypeOptions(),
+            notice = stringResource(R.string.chat_report_notice),
             onSubmit = { typeIndex, detailText ->
                 onIntent(ChatContract.Intent.SubmitReport(typeIndex, detailText))
             },
@@ -292,15 +292,13 @@ private fun rememberTranscriptDragGuard(listState: LazyListState): NestedScrollC
 
 /**
  * Report-reason labels — [com.untangle.feature.chat.domain.model.ReportType] 선언 순서와 **인덱스
- * 정렬**(`ReportType.entries[typeIndex]`로 왕복). 둘을 lock-step으로 유지할 것.
+ * 정렬**(`ReportType.entries[typeIndex]`로 왕복). 둘을 lock-step으로 유지할 것. 리스트 조립이
+ * 코드에 남아야 그 순서 계약이 보인다(string-array로 옮기면 xml에 숨는다).
  */
-internal val REPORT_TYPE_OPTIONS: List<String> = listOf(
-    "부정확", // INACCURATE
-    "불완전한 응답", // INCOMPLETE_RESPONSE
-    "콘텐츠 신고", // CONTENT_REPORT
-    "기타", // OTHER
+@Composable
+private fun reportTypeOptions(): List<String> = listOf(
+    stringResource(R.string.chat_report_type_inaccurate), // INACCURATE
+    stringResource(R.string.chat_report_type_incomplete_response), // INCOMPLETE_RESPONSE
+    stringResource(R.string.chat_report_type_content_report), // CONTENT_REPORT
+    stringResource(R.string.chat_report_type_other), // OTHER
 )
-
-/** The report modal's data-transfer notice — shown above the submit button. */
-private const val REPORT_NOTICE =
-    "제출 시 신고 내용과 이 대화 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다."

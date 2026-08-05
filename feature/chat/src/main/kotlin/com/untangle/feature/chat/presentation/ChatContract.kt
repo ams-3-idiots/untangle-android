@@ -2,6 +2,7 @@ package com.untangle.feature.chat.presentation
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.model.Importance
+import com.untangle.core.common.ui.UiText
 import com.untangle.core.navigation.ChatStartMode
 import com.untangle.feature.chat.domain.model.DAILY_TASK_CAP
 import com.untangle.feature.chat.domain.model.SavedTodo
@@ -336,9 +337,9 @@ internal interface ChatContract {
      */
     sealed interface SideEffect : BaseContract.SideEffect {
 
-        data class ReportDone(val message: String) : SideEffect
+        data class ReportDone(val message: UiText) : SideEffect
 
-        data class ShowMessage(val message: String) : SideEffect
+        data class ShowMessage(val message: UiText) : SideEffect
 
         /**
          * 온보딩 완주 [홈으로 가기] — "dismiss 미발화" 계약의 **유일한 명시적 예외**: 온보딩

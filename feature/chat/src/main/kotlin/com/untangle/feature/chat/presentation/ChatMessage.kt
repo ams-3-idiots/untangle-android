@@ -100,7 +100,10 @@ internal data class CardDraft(
     val minutes: Int?,
 )
 
-/** WhatNow "지금 할 일" 추천 — [taskTitle] null = 서버가 지목을 거절(이유만 표시). */
+/**
+ * WhatNow "지금 할 일" 추천 — [taskTitle] null = 서버가 지목을 거절(이유만 표시). [reason]은 서버
+ * 원문 그대로라 빌 수 있다(폴백은 렌더 지점 — 우리 카피가 서버 응답인 척 State에 얹히지 않게).
+ */
 internal data class WhatNowRecommendation(
     val taskTitle: String?,
     val reason: String,
@@ -142,15 +145,21 @@ internal const val AD_INTRO = "해야 할 일을 한 문장으로 입력하면 �
 internal const val CV_INTRO = "지금 상황을 편하게 말해주세요. 새로 생긴 일이나 막히는 상황도 좋아요."
 internal const val SP_WRITE_PROMPT = "쪼개고 싶은 일을 작성해주세요"
 internal const val MORE_PROMPT = "더 필요한 일이 있으신가요?"
+
+/**
+ * 저장 echo 버블의 payload — **직렬화 전용**. 같은 값의 버튼 라벨은 `R.string.chat_cta_save`이며,
+ * 이 상수는 [ChatMessage.User]에 실려 히스토리에 얼려지기 때문에 남아 있다(#234 2단계에서 payload가
+ * 문구 대신 키를 싣도록 모델을 바꾼 뒤 정리된다).
+ */
 internal const val SAVE_LABEL = "저장하기"
 
 /* BD 플로우 카피(Figma "Brain dump" 413:11443 · "Break down" 413:11585) — 일반 챗·온보딩 공용. */
 
 /**
  * BD 결과 버블 — 서버 assistantText는 reveal 트리거로만 쓰고 카피는 스크립트다. 묻는 개수는 이
- * 세션의 상한이어야 한다: 상수 3으로 두면 바로 아래 [pickLimitNotice] 캡션과 서로를 반박한다.
- * 0이면 고르라고 묻지 않는다(고를 수 있는 수가 없는데 질문만 남으면 고장으로 읽힌다) — 이유는
- * 캡션이 말하므로 되풀이하지 않는다. 개행은 카피의 일부다.
+ * 세션의 상한이어야 한다: 상수 3으로 두면 바로 아래 픽 상한 캡션(`chat_bd_pick_notice_*`)과 서로를
+ * 반박한다. 0이면 고르라고 묻지 않는다(고를 수 있는 수가 없는데 질문만 남으면 고장으로 읽힌다) —
+ * 이유는 캡션이 말하므로 되풀이하지 않는다. 개행은 카피의 일부다.
  */
 internal fun bdPickPrompt(limit: Int): String =
     if (limit <= 0) {
@@ -159,27 +168,22 @@ internal fun bdPickPrompt(limit: Int): String =
         "오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 ${limit}가지를 골라볼까요?"
     }
 
-/** BD 확정 CTA + 저장 echo 라벨(버튼·말풍선 일치). [n]=0(비활성)이면 [SAVE_LABEL] 폴백. */
-internal fun startLabel(n: Int): String = if (n > 0) "${n}가지 저장하기" else SAVE_LABEL
-
 /**
- * BD 카드 픽 상한 안내 — 카드 내 캡션(스낵바 금지). 상한이 세션마다 달라 함수다. 0이면 "몇 개까지"가
- * 아니라 오늘 정원이 이미 찼다는 사실을 말한다(고를 수 있는 수가 없다).
+ * BD 저장 echo 버블의 payload — **직렬화 전용**([SAVE_LABEL]과 같은 이유). 같은 값의 버튼 라벨은
+ * `R.string.chat_cta_save_count`(0이면 `chat_cta_save`)이며, 이 함수는 [ChatMessage.User]에 실려
+ * 히스토리에 얼려지기 때문에 남아 있다(#234 2단계에서 정리).
  */
-internal fun pickLimitNotice(limit: Int): String =
-    if (limit <= 0) {
-        "오늘 할 일 ${BD_PICK_LIMIT}개가 이미 정해져 있어요"
-    } else {
-        "오늘 끝낼 일은 ${limit}개까지만 고를 수 있어요"
-    }
+internal fun startLabel(n: Int): String = if (n > 0) "${n}가지 저장하기" else SAVE_LABEL
 
 internal fun bdSavedText(n: Int): String = "오늘 할 ${n}가지 일을 저장했어요."
 
 internal const val SPLIT_PICK_PROMPT = "이 중에 더 작게 나눠보고 싶은 일이 있나요?"
 
-internal const val SPLIT_PICK_CTA = "세분화하기"
-
-/** Split-pick 스킵 텍스트 버튼 + 그 echo — 일반 챗 전용(온보딩 미노출). */
+/**
+ * Split-pick 스킵 echo 버블의 payload — **직렬화 전용**. 같은 값의 텍스트 버튼 라벨은
+ * `R.string.chat_cta_split_skip`이며, 이 상수는 [ChatMessage.User]에 실려 히스토리에 얼려지기
+ * 때문에 남아 있다(#234 2단계에서 정리). 일반 챗 전용(온보딩 미노출).
+ */
 internal const val SPLIT_SKIP_LABEL = "아직 없어"
 
 /* 재방문 진입 카피 — 인사 다음에 오늘 상황을 되짚는 안내 버블. 개행(`\n`)은 카피의 일부다. */
@@ -244,8 +248,6 @@ internal const val ONB_AI_FAILED_TEXT = "불러오기를 실패했어요"
 
 internal const val ONB_DONE_TEXT = "좋아요, 오늘의 준비는 끝났어요! 이제 홈에서 하나씩 시작해볼까요?"
 
-internal const val HOME_CTA_LABEL = "홈으로 가기"
-
 /** 렌더 시점에 [greetingText]로 카피가 치환되는 인사 버블 id — 일반·온보딩 둘 다(온보딩 인사에도 이름). */
 internal val GREETING_IDS: Set<String> = setOf(GREETING_ID, ONB_GREETING_ID)
 
@@ -295,18 +297,6 @@ internal fun ChatContract.State.freeze(): List<ChatMessage> =
             it is ChatMessage.ModeSwitch || it is ChatMessage.ModeChips ||
             it is ChatMessage.EntryChips
     }
-
-/** Plain "N분" / "N시간 M분" time text for a card row/field (Figma "60분" — no "예상" prefix). Null when unknown. */
-internal fun minutesText(minutes: Int?): String? {
-    if (minutes == null) return null
-    val h = minutes / 60
-    val m = minutes % 60
-    return when {
-        h > 0 && m > 0 -> "${h}시간 ${m}분"
-        h > 0 -> "${h}시간"
-        else -> "${m}분"
-    }
-}
 
 /**
  * Pure reducer: builds the **current mode segment** which [ChatContract.State.messages] appends to

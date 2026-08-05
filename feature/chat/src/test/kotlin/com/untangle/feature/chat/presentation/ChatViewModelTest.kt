@@ -14,6 +14,7 @@ import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
+import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.repository.ChatRepository
@@ -487,6 +488,24 @@ class ChatViewModelTest {
         // dump()의 세션 id — State.aiSessionId로 들어와 신고에 그대로 실린다.
         coVerify(exactly = 1) { reportRepository.submit("ai-1", any(), any(), any()) }
         assertThat(state.reportedIds).contains(targetId)
+    }
+
+    /**
+     * 세부 입력이 없으면 VM은 **빈 content**를 넘긴다 — 폴백은 repository가 wire 코드로 채운다.
+     * 한국어 사유 라벨을 여기서 실으면 payload가 기기 언어를 따라 흔들리고, VM이 화면 카피를
+     * 알아야 해 그 라벨을 리소스로 옮길 수 없게 된다(#234).
+     */
+    @Test
+    fun `a report without detail text submits empty content instead of a localized reason label`() {
+        coEvery { reportRepository.submit(any(), any(), any(), any()) } returns true
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+
+        vm.handleIntent(ChatContract.Intent.ReportMessage(liveResultId))
+        vm.handleIntent(ChatContract.Intent.SubmitReport(typeIndex = 3, detailText = null))
+
+        coVerify(exactly = 1) { reportRepository.submit(any(), any(), ReportType.OTHER, "") }
     }
 
     /** #134 — 서버가 접수하지 못한 신고는 완료 표시를 남기지 않는다(재신고 가능). */
