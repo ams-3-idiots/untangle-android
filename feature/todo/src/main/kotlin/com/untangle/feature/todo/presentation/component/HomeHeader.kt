@@ -83,17 +83,13 @@ internal fun HomeHeader(
                 )
             }
 
-            // [+](Figma Btn 174:5371)는 오늘 몫이 차면 **버튼 자체를 감춘다**(사용자 결정 — 비활성
-            // 버튼도 안내 스낵바도 아니다). [≡]는 남아 보관함·설정 진입은 잃지 않는다.
-            if (!state.isAtDailyCap) {
-                HeaderActionButton(
-                    icon = UntangleIcons.Plus,
-                    contentDescription = "할 일 추가",
-                    background = colors.background.lightViolet,
-                    contentColor = colors.primary.normal,
-                    onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
-                )
-            }
+            HeaderActionButton(
+                icon = UntangleIcons.Plus,
+                contentDescription = "할 일 추가",
+                background = colors.background.lightViolet,
+                contentColor = colors.primary.normal,
+                onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
+            )
 
             Box {
                 HeaderActionButton(
