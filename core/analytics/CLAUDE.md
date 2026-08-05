@@ -15,7 +15,15 @@
 - `AnalyticsParams`(internal, `android.*` 미의존) — GA4 wire 규칙의 단일 집행 지점이자 순수 함수라 유닛 테스트 대상: 값은 String/Long/Double 3종으로만 정규화(Boolean → `"true"`/`"false"`, 정수류 → Long, 실수류 → Double, 그 외 타입 drop, null drop), 이름 ≤40자·영숫자+`_`·문자 시작·예약 접두사 금지 위반 시 **그 파라미터만** drop(이벤트는 살린다), 파라미터 25개 초과분 drop, 문자열 값 100자 초과는 `…` 마커 붙여 절단(잘린 값이 진짜 값으로 읽히지 않게), user property는 이름 24자·값 36자로 더 좁다. 위반은 `warnings`로 반환되고 **debug logcat 미러에서만** 출력된다.
 - 구현: `FirebaseAnalyticsHelper`(src/main, `internal`, 정규화 결과를 Bundle로 — 빈 파라미터는 `null` Bundle), `StubAnalyticsHelper`(src/main, `internal`, 정규화된 payload + warnings를 logcat에), `DebugAnalyticsHelper`(src/debug, `internal`, 둘에 fan-out), `NoOpAnalyticsHelper`(src/main, **`public`** — Hilt 바인딩이 아니라 core:ui `LocalAnalyticsHelper`의 기본값이라 타 모듈에서 생성한다).
 - Hilt: `FirebaseAnalyticsModule`(src/main, `FirebaseAnalytics` 싱글턴 provide). @Binds 교체 모듈은 **build type source set**에만: `src/debug` → `DebugAnalyticsHelper`, `src/release` → `FirebaseAnalyticsHelper` (src/main에 두면 이중 바인딩).
-- **debug도 Firebase로 전송한다** — DebugView 없이는 17 이벤트 택소노미를 배포 전에 검증할 수단이 없다. 대가로 debug 이벤트가 프로덕션 GA4 속성에 섞이므로 `is_internal` user property로 걸러낸다(배선은 #191 이벤트 단계). 기기별 DebugView 스트림: `adb shell setprop debug.firebase.analytics.app untangle.ai.kr`.
+- **debug도 Firebase로 전송한다** — DebugView 없이는 17 이벤트 택소노미를 배포 전에 검증할 수단이 없다. 대가로 debug 이벤트가 프로덕션 GA4 속성에 섞이므로 아래 **환경 태그**(`traffic_type`·`env`)로 걸러낸다. 기기별 DebugView 스트림: `adb shell setprop debug.firebase.analytics.app untangle.ai.kr`.
+
+### 환경 태그 (AnalyticsEnvironment seam)
+- `AnalyticsEnvironment`(public 인터페이스 1메서드 `start(buildType)`) — 이 프로세스가 어느 빌드에서 왔는지 한 번 알린다. `SessionRecorder.start()`와 같은 push 형상이고, 컴포지션 루트가 **첫 이벤트보다 먼저** 부른다(두 번째 호출부터 무시).
+- **값은 `:app`이 준다** — 라이브러리 모듈은 debug/release 두 variant만 빌드하고 app의 benchmark buildType은 `matchingFallbacks = ["release"]`로 참여하므로, 이 모듈의 `BuildConfig.BUILD_TYPE`은 **benchmark 앱 빌드에서 `release`라고 답한다**. 진짜 build type을 아는 것은 `:app`뿐이라 seam이 값을 받는다.
+- `EnvironmentTags`(internal, `android.*` 미의존 — `AnalyticsParams`와 같은 이유로 순수 테스트 대상): `env = <buildType>`은 **항상**, `traffic_type = internal`은 **release가 아닐 때만**.
+- **release에 `traffic_type`을 보내지 않는 것이 이 규칙의 핵심** — `traffic_type`은 GA4 내부 트래픽 데이터 필터가 매칭하는 파라미터이고 `internal` 값으로만 의미가 있다. **부재가 곧 "외부"**다. release에 `external`을 실으면 모든 프로덕션 이벤트에 쓸모없는 파라미터가 하나 늘 뿐이고, 필터를 값이 아니라 **존재 여부**로 잘못 걸어두면 프로덕션 데이터가 통째로 버려진다(부재는 매칭될 수 없다). `env`는 release에도 보내므로 프로덕션이 `(not set)`으로 보이지 않는다.
+- **기본 파라미터와 user property를 둘 다 세운다**: `setDefaultEventParameters`는 SDK 자동 이벤트(`first_open`·`session_start`·`user_engagement` — Users/Sessions 지표를 실제로 오염시키는 것들)에 올라탈 수 있는 유일한 클라이언트 훅이다. SDK는 이 값을 호출마다 들고 있지 않고 측정 서비스 쪽 테이블(`default_event_params`, 키가 `app_id` 하나)에 영속하므로 특정 `logEvent`에 매이지 않는다. user property는 그 위의 보험 — 측정 서비스가 서버 측에서 이후 모든 이벤트에 조인하므로 기본 파라미터가 어느 이벤트에서 어긋나도 환경 구분이 남는다. 실측 절차와 GA4 콘솔 설정은 `docs/analytics/ga4-dimensions.md`.
+- 구현 `FirebaseAnalyticsEnvironment`(src/main, `internal`, `@Singleton`). @Binds `AnalyticsEnvironmentModule`은 **src/main 단일** — 양 variant가 같은 Firebase 백엔드를 쓰므로 build type 분기가 없다(`SessionRecorderModule`과 같은 경우, `AnalyticsModule`과 다르다). 갈리는 것은 seam이 싣는 **값**뿐이다.
 
 ### 크래시 리포팅 (CrashReporter seam — AnalyticsHelper 1:1 미러)
 - `CrashReporter` 인터페이스(`recordException(throwable)` + `log(message)` 브레드크럼). non-fatal 리포팅 seam(fatal 자동 캡처는 app 빌드 배선 소관).
@@ -67,16 +75,17 @@
 - 금지: `core:common`/`ui`/`data` 등 다른 core·모든 feature·app 의존(계약: core↛상위). CompositionLocal용 `compose.runtime`은 확장이 core:ui에 있으므로 **여기 불필요**.
 
 ## 관례
-- 구현은 `internal`, 소비자엔 인터페이스만 노출. 교체는 `@Binds`로 하되 **source set 분기는 백엔드가 실제로 갈릴 때만** 둔다(`AnalyticsHelper`·`CrashReporter`·`TtiReport`). `SessionRecorder`는 양 variant가 같은 백엔드를 쓰고 로그 레벨만 다르므로 src/main 단일 바인딩이다. 예외 셋: `NoOpAnalyticsHelper`·`NoOpSessionRecorder`(CompositionLocal 기본값이라 타 모듈이 생성해야 한다)와 `TtiTracker`(교체 대상이 아니라 **수집 로직 자체**라 구현 클래스가 public이고, 교체되는 것은 그 뒤의 `TtiReport` sink다 — 생성자는 `internal`이라 clock seam은 모듈 밖으로 새지 않는다).
+- 구현은 `internal`, 소비자엔 인터페이스만 노출. 교체는 `@Binds`로 하되 **source set 분기는 백엔드가 실제로 갈릴 때만** 둔다(`AnalyticsHelper`·`CrashReporter`·`TtiReport`). `SessionRecorder`·`AnalyticsEnvironment`는 양 variant가 같은 백엔드를 쓰므로 src/main 단일 바인딩이다(갈리는 것은 로그 레벨·싣는 값뿐). 예외 셋: `NoOpAnalyticsHelper`·`NoOpSessionRecorder`(CompositionLocal 기본값이라 타 모듈이 생성해야 한다)와 `TtiTracker`(교체 대상이 아니라 **수집 로직 자체**라 구현 클래스가 public이고, 교체되는 것은 그 뒤의 `TtiReport` sink다 — 생성자는 `internal`이라 clock seam은 모듈 밖으로 새지 않는다).
+- `AnalyticsParams`의 25개 상한은 **호출부가 명시한 파라미터만** 센다 — 기본 파라미터(`env`·`traffic_type`)는 SDK가 병합하므로 이벤트당 실효 예산은 23개다.
 - 호출부는 wire 값을 **명시**한다: `status.name` 같은 도메인 심볼을 그대로 싣지 않는다(리네임이 택소노미 의미를 조용히 바꾼다). 그래서 `AnalyticsParams`는 enum을 지원하지 않고 drop한다.
 - Firebase 이벤트명 제약: ≤40자, 영숫자+`_`, 첫 글자는 문자, 예약 접두사(`firebase_`/`google_`/`ga_`) 금지. 위반해도 이벤트는 전송되고 debug logcat에 경고만 남는다 — 클라이언트가 막으면 데이터가 0이 되지만, 보내면 Firebase가 판정한 결과를 DebugView에서 확인할 수 있다.
 - **예약 접두사 금지에 예외는 없다** — GA4 표준 이벤트도 클라이언트가 쓰는 이름은 따로 있다(`screen_view`는 `screen_name`을 보내고 `firebase_screen` 컬럼은 SDK가 만든다). 컬럼 이름을 그대로 넘기면 SDK가 `Name starts with reserved prefix`로 거부한다(에뮬 실측).
 - 소비 두 경로: (A) UI = `TrackScreenViewEvent()`/`LocalAnalyticsHelper.current`(core:ui), (B) ViewModel = `@Inject AnalyticsHelper`.
-- 테스트: `AnalyticsParams`가 `android.*`를 안 쓰므로 wire 규칙은 junit+truth 순수 테스트(Robolectric 불요). Bundle 쓰기·logcat은 그 규칙 바깥의 얇은 어댑터라 미검증.
+- 테스트: `AnalyticsParams`·`EnvironmentTags`가 `android.*`를 안 쓰므로 wire 규칙은 junit+truth 순수 테스트(Robolectric 불요). Bundle 쓰기(`AnalyticsBundle.kt`)·logcat은 그 규칙 바깥의 얇은 어댑터라 미검증.
 
 ## 관련 모듈
 - 내부 core 의존 없음(#23, `core:model` 제거) — 계측 seam은 도메인 타입을 몰라도 된다.
-- `:core:ui` — logXxx·TrackScreenViewEvent·LocalAnalyticsHelper 확장 위치(foundation 소유 모듈, 파일만 협조 편집). **매트릭스에 `core:ui → core:analytics`가 등록돼 있고**(#191) core:ui가 `api(projects.core.analytics)`로 선언한다 — 확장 시그니처가 `AnalyticsHelper`를 core:ui public API에 노출하고, `:app`은 core:analytics를 직접 선언하지 않아 그 전이 노출로 컴포지션 루트에서 seam을 제공받는다.
+- `:core:ui` — logXxx·TrackScreenViewEvent·LocalAnalyticsHelper 확장 위치(foundation 소유 모듈, 파일만 협조 편집). **매트릭스에 `core:ui → core:analytics`가 등록돼 있고**(#191) core:ui가 `api(projects.core.analytics)`로 선언한다 — 확장 시그니처가 `AnalyticsHelper`를 core:ui public API에 올리므로 소비자가 타입을 봐야 호출할 수 있다. `:app`은 `AnalyticsEnvironment`를 직접 주입받으므로 전이 노출에 기대지 않고 좌표를 명시한다(#218).
 - `:core:network` — 실전송을 서버리스로 전환 시 전송 계층 공유(network-engineer 협의).
 - `:feature:settings` — `SessionRecordingPreference`의 **유일한 바인딩 제공처**(#209). 이 모듈이 빠지면 앱 그래프가 컴파일되지 않는다(조용한 수집 재개보다 빌드 실패가 낫다).
-- `feature:*` / `app` — 소비자(ViewModel 주입·TrackScreenViewEvent). analytics를 의존하되 Firebase는 못 본다. 현재 `TtiTracker` 소비처는 `feature:chat`(AI 턴 4종) — feature convention이 이 모듈을 이미 주입하므로 추적 지점 추가에 build 변경이 없다.
+- `feature:*` / `app` — 소비자(ViewModel 주입·TrackScreenViewEvent). analytics를 의존하되 Firebase는 못 본다. `:app`은 추가로 **`AnalyticsEnvironment.start(buildType)`의 유일한 호출처**다(benchmark를 구분할 수 있는 유일한 자리). 현재 `TtiTracker` 소비처는 `feature:chat`(AI 턴 4종) — feature convention이 이 모듈을 이미 주입하므로 추적 지점 추가에 build 변경이 없다.

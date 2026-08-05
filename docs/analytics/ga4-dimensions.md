@@ -1,0 +1,89 @@
+# GA4 측정기준 · 데이터 필터 등재부
+
+앱이 보내는 **wire 이름**과 GA4 콘솔에 등록된 **표시 이름**의 대응표. 코드와 콘솔 중 한쪽만 바뀌면 조용히 어긋나므로 양쪽을 여기 함께 적는다.
+
+- 속성: Firebase 프로젝트 `untangle-a5c8e` / 앱 `untangle.ai.kr`
+- 이벤트 택소노미 자체(20종)의 정본은 issue #191. 이 문서는 **측정기준·필터·식별자**만 다룬다.
+
+## ⚠️ 등록일이 왜 중요한가
+
+맞춤 측정기준은 **소급 적용되지 않는다** — 등록 시점 이후 수집분에만 값이 붙는다. 등록일을 적어두지 않으면 나중에 데이터 구멍을 보고 "수집이 고장났나"를 처음부터 다시 조사하게 된다. 리포트를 공유할 때는 "이 날짜부터 유효"를 함께 밝힌다.
+
+**보고 ID는 예외** — 보고 시점 설정이라 기존 리포트도 재처리된다.
+
+## 맞춤 측정기준
+
+| wire 이름 | 콘솔 표시 이름 | 범위 | 등록일 | 값 | 심는 곳 |
+|---|---|---|---|---|---|
+| `env` | Environment | 이벤트 | _(등록 후 기입)_ | `debug` \| `release` \| `benchmark` | `FirebaseAnalyticsEnvironment` → `setDefaultEventParameters` |
+| `env` | App environment | 사용자 | _(등록 후 기입)_ | 동일 | `FirebaseAnalyticsEnvironment` → `setUserProperty` |
+| `app_user_id` | App user ID | 사용자 | _(등록 후 기입)_ | 서버 `LoginResponse.userId` (36자 UUID) | `SessionManager.syncAnalyticsIdentity` |
+
+`traffic_type`은 **등록하지 않는다** — 데이터 필터가 소비하는 값이지 리포트 측정기준이 아니다.
+
+### `env`를 이벤트·사용자 두 범위에 모두 두는 이유
+- **이벤트 범위**는 귀속이 틀릴 수 없다. 한 기기에 debug를 release 위에 덮어 설치해도 각 이벤트는 자기가 발생한 빌드를 정확히 들고 있다.
+- **사용자 범위**는 표준 리포트의 **사용자·세션** 지표를 자르는 유일한 수단이다. 애초에 "환경이 섞여 안 보인다"고 말하는 지표가 이쪽이다.
+- 하나만 두면 둘 중 하나를 포기하게 된다. 측정기준 이름은 서로 달라야 하므로(GA4 제약) 표시 이름을 `Environment` / `App environment`로 나눈다.
+
+### `app_user_id`가 `user_id`가 아닌 이유
+`user_id`는 GA4 **예약** user property 이름이라 거부된다. 값 36자는 `AnalyticsParams.MAX_USER_PROPERTY_VALUE_LENGTH`(36)와 **정확히 같아** 절단되지 않는다 — 경계값이라 `AnalyticsParamsTest`가 고정한다.
+
+`setUserId`와 값이 중복되는 것은 의도다: GA4 표준 리포트는 `user_id`를 측정기준으로 노출하지 않는다(User Explorer·BigQuery 전용). 리포트에서 자르려면 user property가 한 벌 더 필요하다.
+
+## 데이터 필터 — 내부 트래픽
+
+Admin → 데이터 수집 및 수정 → 데이터 필터
+
+| 항목 | 값 |
+|---|---|
+| 유형 | 내부 트래픽 |
+| 작업 | 제외 |
+| 조건 | `traffic_type` **정확히 일치** `internal` |
+| 상태 | **테스트** _(승격 시 이 표와 사유 갱신)_ |
+
+**테스트 상태를 유지한다.** 테스트 상태에선 매칭 이벤트가 버려지지 않고 라벨링되며, GA4가 내장 측정기준 **"테스트 데이터 필터 이름"**을 노출한다 → 어느 리포트에서든 비교(comparison)로 내부 트래픽만 보거나 빼고 볼 수 있다. **사용 중(Active)으로 올리면 수집 시점에 영구 폐기되고 복구 수단이 없다.**
+
+적용 시작까지 24~36시간. 어느 상태든 소급 없음.
+
+### release가 `traffic_type`을 보내지 않는 이유
+GA4는 `traffic_type` **부재**를 external로 본다. `external` 같은 값을 굳이 실으면 프로덕션 전 이벤트에 파라미터가 하나 늘 뿐이고, 무엇보다 필터가 "존재 여부"로 잘못 설정됐을 때 프로덕션 데이터를 통째로 버린다. **부재는 매칭될 수 없다** — fail-safe 방향이라 이쪽을 고른다.
+
+반면 `env=release`는 보낸다. 안 보내면 프로덕션이 `(not set)`으로 찍혀 세그먼트 비교가 고장 난 것처럼 읽힌다.
+
+### `setDefaultEventParameters`가 SDK 자동 이벤트까지 덮는가
+
+**덮는다** — `play-services-measurement 23.2.0` 아티팩트에서 확인:
+- 기본 파라미터는 클라이언트가 호출마다 들고 있는 값이 아니라 **측정 서비스 쪽 SQLite 테이블**에 영속된다: `CREATE TABLE IF NOT EXISTS default_event_params (app_id TEXT NOT NULL, parameters BLOB NOT NULL, PRIMARY KEY (app_id))`. `app_id` 하나가 키라 특정 `logEvent` 호출에 매이지 않는다.
+- 실험 플래그 이름이 `measurement.set_default_event_parameters.fix_app_update_logging`이다. `app_update`는 **SDK 자동 이벤트**다 — 기본 파라미터가 자동 이벤트로 흐르지 않는다면 고칠 대상 자체가 없다.
+
+그래도 **DebugView에서 `session_start`를 직접 열어 확인한 뒤** 필터를 사용 중(Active)으로 올린다. 위 근거는 메커니즘을 설명할 뿐 이 앱·이 버전에서의 실측이 아니다.
+
+`first_open`은 별개 문제다 — 메커니즘이 아니라 **순서**다(아래).
+
+### 보조: IP 기반 정의 (선택)
+Admin → 데이터 스트림 → Android 스트림 → 태그 설정 → 내부 트래픽 정의.
+서버 측에서 `traffic_type`을 붙이므로 `first_open`을 포함한 **100% 이벤트**를 덮는다 — 신규 설치의 첫 이벤트가 `Application.onCreate`를 앞지르는 경합을 닫는 유일한 수단이다(설치당 최대 1건). 모바일 IP는 불안정하니 클라이언트 태그를 주로 두고 사무실·개발 IP를 보조로 등록한다.
+
+## 보고 ID
+
+Admin → 데이터 표시 → 보고 ID → **혼합(Blended)** (최소 *관찰됨*).
+
+역할 분담을 헷갈리지 말 것:
+- **보고 ID** = GA4가 `user_id`로 세션을 **묶는다**(교차 기기 결합, 사용자 수 계산).
+- **`app_user_id` 측정기준** = 그 id가 리포트에서 **보인다**(슬라이스·필터).
+둘은 대체재가 아니라 각각 필요하다.
+
+## 검증
+
+```bash
+adb shell setprop debug.firebase.analytics.app untangle.ai.kr   # DebugView 스트림 on
+adb logcat -s Analytics                                          # debug 빌드 logcat 미러
+adb shell setprop debug.firebase.analytics.app .none.            # off
+```
+
+DebugView에서 **내가 보낸 이벤트가 아니라 `session_start`·`user_engagement`를 열어** 태그 부착을 확인한다 — 사용자·세션 지표를 오염시키는 건 그쪽이다. `first_open`은 `adb uninstall` 후 신규 설치에서만 발화한다.
+
+benchmark 빌드는 release 바인딩이라 **logcat 미러가 없다** — DebugView가 유일한 창이다.
+
+지연: DebugView 실시간 → 실시간 리포트 수 분 → 표준 리포트 24~48시간 → BigQuery 익일.
