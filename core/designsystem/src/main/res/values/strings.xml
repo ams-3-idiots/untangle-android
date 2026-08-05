@@ -1,0 +1,5 @@
+<resources>
+    <!-- UntangleCheckbox semantics — 체크 상태를 읽어주는 접근성 라벨. -->
+    <string name="ds_checkbox_cd_checked">완료됨</string>
+    <string name="ds_checkbox_cd_unchecked">미완료</string>
+</resources>
