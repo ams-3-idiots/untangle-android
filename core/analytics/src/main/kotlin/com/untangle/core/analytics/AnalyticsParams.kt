@@ -23,6 +23,9 @@ internal object AnalyticsParams {
      */
     private const val TRUNCATION_MARKER = "…"
 
+    /** Stands in for the event name in [normalizeDefaults] warnings; itself a legal name. */
+    private const val DEFAULTS_SUBJECT = "default_params"
+
     private val NAME_PATTERN = Regex("[A-Za-z][A-Za-z0-9_]*")
 
     /**
@@ -57,6 +60,14 @@ internal object AnalyticsParams {
         }
         return NormalizedEvent(type, accepted, warnings)
     }
+
+    /**
+     * Default event parameters ride on every event instead of belonging to one, so there is no
+     * event name to phrase warnings with. [DEFAULTS_SUBJECT] fills that slot and never reaches
+     * the wire.
+     */
+    fun normalizeDefaults(params: Map<String, Any?>): NormalizedEvent =
+        normalize(DEFAULTS_SUBJECT, params)
 
     /** A null [value] clears the property in Firebase, so it passes through untouched. */
     fun normalizeUserProperty(name: String, value: String?): NormalizedProperty {
