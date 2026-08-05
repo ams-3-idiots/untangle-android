@@ -3,10 +3,6 @@ package com.untangle.core.analytics
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
-/**
- * Pins the GA4 wire rules. Every case here is a rule that, if broken, makes Firebase discard a
- * parameter or a whole event — failures that are invisible until DebugView is inspected by hand.
- */
 class AnalyticsParamsTest {
 
     @Test

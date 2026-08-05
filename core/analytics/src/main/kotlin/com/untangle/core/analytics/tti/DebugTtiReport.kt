@@ -4,10 +4,6 @@ import android.util.Log
 import java.util.Locale
 import javax.inject.Inject
 
-/**
- * Debug-build [TtiReport]. Echoes each finished trace as a **single** logcat line
- * (tag `UntangleTTI`). Bound in the `debug` build type (src/debug TtiReportModule).
- */
 internal class DebugTtiReport @Inject constructor() : TtiReport {
 
     override fun report(snapshot: TtiSnapshot) {

@@ -1,14 +1,9 @@
 package com.untangle.core.analytics
 
 /**
- * Normalizes [AnalyticsHelper] input to what GA4 actually accepts on the wire.
- *
- * Firebase carries only String, Long and Double parameter values, and rejects an entire event
- * when a name is malformed or the parameter count is over the cap. Every rule below therefore
+ * Firebase carries only String, Long and Double parameter values, and rejects a whole event
+ * when a name is malformed or the parameter count is over the cap — every rule below therefore
  * degrades one parameter rather than losing the event.
- *
- * Kept free of `android.*` so the rules are unit-testable as pure functions; the Bundle write
- * and the logcat mirror live in the implementations.
  */
 internal object AnalyticsParams {
     const val MAX_PARAM_COUNT = 25
@@ -17,19 +12,15 @@ internal object AnalyticsParams {
     const val MAX_USER_PROPERTY_NAME_LENGTH = 24
     const val MAX_USER_PROPERTY_VALUE_LENGTH = 36
 
-    /**
-     * Appended to a value the length cap cut. Without a marker two distinct long values collapse
-     * into one indistinguishable dimension value in reports.
-     */
+    /** Without a marker two distinct long values collapse into one dimension value in reports. */
     private const val TRUNCATION_MARKER = "…"
 
     private val NAME_PATTERN = Regex("[A-Za-z][A-Za-z0-9_]*")
 
     /**
-     * No exceptions, including GA4's own column names: the SDK rejects any client-supplied name
-     * under these prefixes ("Name starts with reserved prefix"). Standard events reach those
-     * columns through their documented client-side names — `screen_view` sends `screen_name`,
-     * and the SDK writes `firebase_screen`.
+     * No exceptions, including GA4's own column names — the SDK rejects any client-supplied
+     * name under these prefixes. `screen_view` sends `screen_name`; the SDK writes
+     * `firebase_screen`.
      */
     private val RESERVED_PREFIXES = listOf("firebase_", "google_", "ga_")
 
@@ -58,7 +49,6 @@ internal object AnalyticsParams {
         return NormalizedEvent(type, accepted, warnings)
     }
 
-    /** A null [value] clears the property in Firebase, so it passes through untouched. */
     fun normalizeUserProperty(name: String, value: String?): NormalizedProperty {
         val warnings = mutableListOf<String>()
         nameProblem(name, MAX_USER_PROPERTY_NAME_LENGTH)?.let {
@@ -99,7 +89,6 @@ internal object AnalyticsParams {
         return value.take(max - TRUNCATION_MARKER.length) + TRUNCATION_MARKER
     }
 
-    /** Null when the name is legal; otherwise the reason, for a warning line. */
     private fun nameProblem(name: String, maxLength: Int): String? = when {
         name.length > maxLength -> "name over $maxLength chars"
         !NAME_PATTERN.matches(name) -> "name must be alphanumeric/underscore and start with a letter"
@@ -108,7 +97,6 @@ internal object AnalyticsParams {
     }
 }
 
-/** A value in the three types GA4 stores. */
 internal sealed interface AnalyticsValue {
     data class Text(val value: String) : AnalyticsValue
 
@@ -129,7 +117,6 @@ internal data class NormalizedProperty(
     val warnings: List<String>,
 )
 
-/** Compact `{k=v, k=v}` rendering for the debug logcat mirror. */
 internal fun Map<String, AnalyticsValue>.render(): String =
     entries.joinToString(prefix = "{", postfix = "}") { (name, value) ->
         val raw = when (value) {
