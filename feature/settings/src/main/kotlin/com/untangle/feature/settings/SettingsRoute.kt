@@ -20,6 +20,7 @@ import com.untangle.core.navigation.SettingsRoute as SettingsNavKey
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
+    onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     val viewModel: SettingsViewModel = hiltViewModel()
@@ -29,6 +30,7 @@ fun SettingsRoute(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is SettingsContract.SideEffect.NavigateBack -> onBack()
+                is SettingsContract.SideEffect.Navigate -> onNavigate(effect.key)
                 is SettingsContract.SideEffect.ShowMessage ->
                     onShowSnackbar(effect.message, null)
             }
@@ -44,9 +46,10 @@ fun SettingsRoute(
 /** Registers the settings destination — a plain back-stack destination(navigation-conventions §A), not an overlay. */
 fun EntryProviderScope<NavKey>.settingsEntry(
     onBack: () -> Unit,
+    onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     entry<SettingsNavKey> {
-        SettingsRoute(onBack = onBack, onShowSnackbar = onShowSnackbar)
+        SettingsRoute(onBack = onBack, onNavigate = onNavigate, onShowSnackbar = onShowSnackbar)
     }
 }
