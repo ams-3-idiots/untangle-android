@@ -13,10 +13,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 두 번째 테스트가 핵심이다 — 포괄적 `fallbackToDestructiveMigration` 이면 Room 이 던지는 대신 조용히
- * 지우므로 그 테스트가 실패한다.
+ * 두 번째 테스트가 핵심이다 — 포괄적 `fallbackToDestructiveMigration` 이면 Room 이 던지는 대신
+ * 조용히 지우므로 그 테스트가 실패한다.
  *
- * `@Config(sdk = [34])`: Robolectric 4.14.1 은 SDK <= 35 만 지원하는데 `compileSdk` 는 36 이다.
+ * Robolectric 4.14.1 은 SDK <= 35 만 지원하는데 `compileSdk` 는 36 이다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -57,12 +57,8 @@ class DatabaseMigrationPolicyTest {
         assertThat(readSeededRowCount()).isEqualTo(1)
     }
 
-    // ---- Fixtures ---------------------------------------------------------
 
-    /**
-     * 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고
-     * 판단한다.
-     */
+    // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
         val file = context.getDatabasePath(DB_NAME)
         file.parentFile?.mkdirs()
@@ -83,10 +79,8 @@ class DatabaseMigrationPolicyTest {
     private companion object {
         const val DB_NAME = "migration-policy-test.db"
 
-        /**
-         * dev-stage 허용 목록 밖의 버전. 이 모듈은 version 7 database 클래스를 만들어 업그레이드를
-         * 직접 몰 수 없어, 반대 방향에서 같은 "마이그레이션 없음" 판정을 태운다.
-         */
+        // dev-stage 허용 목록 밖의 버전. 이 모듈은 version 7 database 클래스를 만들어 업그레이드를
+        // 직접 몰 수 없어, 반대 방향에서 같은 "마이그레이션 없음" 판정을 태운다.
         const val SHIPPED_VERSION_AHEAD_OF_CODE = 7
     }
 }

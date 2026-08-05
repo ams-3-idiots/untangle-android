@@ -42,7 +42,6 @@ class TodoViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        // 빈 스트림 3종 = combine 1회 방출(isLoading -> false) + 오늘 0개.
         every { repository.observeActiveTasks(any()) } returns flowOf(emptyList())
         every { repository.observeDoneTasks(any()) } returns flowOf(emptyList())
         every { repository.observeSubtasks() } returns flowOf(emptyList())
@@ -53,7 +52,6 @@ class TodoViewModelTest {
         Dispatchers.resetMain()
     }
 
-    /** [gate]를 주입받는 이유: 홈 엔트리 재생성(여러 ViewModel이 한 게이트를 공유)을 재현하기 위해서다. */
     private fun vm(gate: ChatAutoOpenGate = ChatAutoOpenGate()) = TodoViewModel(
         observeHomeTodos = ObserveHomeTodosUseCase(repository),
         addTodo = AddTodoUseCase(repository),
@@ -82,7 +80,6 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.UpdateSubtaskTitle(id = "sub-1", title = "   "))
         vm.handleIntent(TodoContract.Intent.UpdateSubtaskTitle(id = "sub-1", title = ""))
 
-        // 편집 도중 필드를 비워도 행은 마지막 실제 이름을 유지한다.
         coVerify(exactly = 0) { repository.updateTitle(any(), any()) }
     }
 
@@ -125,7 +122,6 @@ class TodoViewModelTest {
         vm.openEdit("t1")
         vm.handleIntent(TodoContract.Intent.ArchiveFromEdit)
 
-        // 스낵바 "실행취소" 탭 시 TodoRoute가 하는 것과 같다.
         val undo = (vm.sideEffect.first() as TodoContract.SideEffect.ShowUndoMessage).undo
         vm.handleIntent(undo)
 
@@ -182,7 +178,6 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
 
         vm.sideEffect.test {
-            // 인자 없는 ChatRoute — 어떤 플로우로 시작할지는 chat이 스스로 판정한다.
             assertThat(awaitItem())
                 .isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute()))
             cancelAndIgnoreRemainingEvents()
@@ -193,7 +188,6 @@ class TodoViewModelTest {
     fun considerAutoOpenChat_firesOnlyOnce_evenIfAskedAgain() = runTest {
         val vm = vm()
 
-        // 호스트는 홈 상태가 바뀔 때마다 다시 물어본다.
         vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
         vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
 
@@ -204,9 +198,8 @@ class TodoViewModelTest {
     }
 
     @Test
+    // 홈 엔트리가 재생성돼도(보관함 왕복 등) 방금 닫은 챗이 되돌아오면 안 된다.
     fun considerAutoOpenChat_isProcessWide_notPerViewModel() = runTest {
-        // 홈 엔트리가 재생성돼도(보관함 왕복 등) 방금 닫은 챗이 되돌아오면 안 된다 —
-        // 그래서 가드가 ViewModel이 아니라 @Singleton 홀더에 있다.
         val gate = ChatAutoOpenGate()
         vm(gate).handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
 
@@ -238,7 +231,6 @@ class TodoViewModelTest {
         assertThat(loading.uiState.value.isLoading).isTrue()
         loading.sideEffect.test { expectNoEvents() }
 
-        // 실패한 시도가 게이트를 태우지 않아야 방출이 도착한 뒤에 띄울 수 있다.
         every { repository.observeSubtasks() } returns flowOf(emptyList())
         val loaded = vm(gate)
         loaded.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
@@ -249,8 +241,6 @@ class TodoViewModelTest {
         }
     }
 
-    // 유예 창의 요점: 아직 쓰지 않는다. 카드는 active로 남아 제자리에서 체크만 되고,
-    // 실제로 카드를 옮기는 것은 뒤이은 Room 방출이다.
 
     @Test
     fun toggleDone_marksTheCardCompleting_andDefersTheWrite() = runTest {
@@ -275,7 +265,6 @@ class TodoViewModelTest {
         advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS / 2)
         vm.handleIntent(TodoContract.Intent.ToggleDone(todo))
 
-        // 쓰기가 없었으므로 롤백도 필요 없다.
         assertThat(vm.uiState.value.completingIds).isEmpty()
         advanceUntilIdle()
         coVerify(exactly = 0) { repository.setStatus(any(), any()) }
@@ -296,7 +285,6 @@ class TodoViewModelTest {
 
     @Test
     fun completingMark_isDroppedWhenTheCommitLeavesTheActiveList() = runTest {
-        // 마크 해제는 settle 이벤트가 아니라 SSOT 방출 기준이다 — id가 활성 목록을 떠나야 프룬된다.
         val committed = MutableStateFlow(listOf(activeTodo("t1")))
         every { repository.observeActiveTasks(any()) } returns committed
         val vm = vm()
@@ -317,7 +305,6 @@ class TodoViewModelTest {
 
         vm.handleIntent(TodoContract.Intent.ToggleSubtask(step("sub-1")))
 
-        // 홈은 미완료 행만 나열해, 유예가 없으면 행이 손가락 아래에서 사라진다.
         assertThat(vm.uiState.value.completingIds).containsExactly("sub-1")
         advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS - 1)
         coVerify(exactly = 0) { repository.setStatus(any(), any()) }
@@ -352,7 +339,6 @@ class TodoViewModelTest {
 
     @Test
     fun pendingSubtaskMark_survivesEmissionsUntilItsOwnCommit() = runTest {
-        // 프룬 기준이 "아직 미완료"라, 무관한 Room 방출은 대기 중 하위 마크를 지우면 안 된다.
         val step = step("sub-1")
         val parents = MutableStateFlow(listOf(activeTodo("t1")))
         val steps = MutableStateFlow(listOf(step))
@@ -372,8 +358,6 @@ class TodoViewModelTest {
         assertThat(vm.uiState.value.completingIds).isEmpty()
     }
 
-    // 홈은 offline-only라 서버에 사본이 없고 DB에도 상태 이력이 없다(`updated_at` 하나가 덮인다) —
-    // 여기서 내보내지 않으면 "며칠 미루다 끝냈다"는 사실이 어디에도 남지 않는다.
 
     @Test
     fun toggleDone_committed_logsTheTransitionWithCountsTakenBeforeTheWrite() = runTest {
@@ -428,7 +412,6 @@ class TodoViewModelTest {
         assertThat(params["task_id"]).isEqualTo("sub-1")
         assertThat(params["parent_id"]).isEqualTo("t1")
         assertThat(params["size_at_creation"]).isEqualTo(15)
-        // 부모의 2를 빌려 오면 같은 컬럼이 행 종류마다 다른 뜻이 된다.
         assertThat(params["subtask_count"]).isEqualTo(0)
         assertThat(params["is_split"]).isEqualTo(false)
     }
@@ -441,14 +424,12 @@ class TodoViewModelTest {
         assertThat(params["from"]).isEqualTo("archived")
         assertThat(params["to"]).isEqualTo("active")
         // 모르는 값은 0이 아니라 미기재 — 0이면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
-        // (방금 보관한 행이라 홈 스냅샷 밖이다.)
         assertThat(params["subtask_count"]).isNull()
         assertThat(params["is_split"]).isNull()
     }
 
     @Test
     fun archiveFromEdit_logsTheActualCurrentStatusAsFrom() = runTest {
-        // 시트는 활성 카드에서만 열리지만 그 안에서 체크될 수 있다 — 스냅샷의 실제 상태가 이긴다.
         every { repository.observeActiveTasks(any()) } returns flowOf(emptyList())
         every { repository.observeDoneTasks(any()) } returns
             flowOf(listOf(activeTodo("t1").copy(status = TaskStatus.DONE)))

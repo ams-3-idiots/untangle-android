@@ -15,10 +15,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
 
-/**
- * 두 쓰기(지난 활성분 보관 → 표시 이력 기록)의 **순서가 계약**이라 값보다 순서와 실패 시의 복구
- * 성질을 고정한다. 뒤집으면 "이력은 남았는데 지난 할 일은 활성인 채 홈에 섞인" 상태로 굳는다.
- */
 class CloseRevisitUseCaseTest {
 
     private val repository = mockk<TodoRepository>(relaxUnitFun = true)
@@ -63,7 +59,6 @@ class CloseRevisitUseCaseTest {
         val today = logicalTodayKey()
         assertThat(archivedBefore.captured).isEqualTo(today)
         assertThat(markedDay.captured).isEqualTo(today)
-        // 둘이 갈리면 "보관한 날"과 "봤다고 기록한 날"이 어긋난다.
         assertThat(archivedBefore.captured).isEqualTo(markedDay.captured)
     }
 
@@ -101,13 +96,11 @@ class CloseRevisitUseCaseTest {
         assertThat(first["task_id"]).isEqualTo("p1")
         assertThat(first["from"]).isEqualTo("active")
         assertThat(first["to"]).isEqualTo("archived")
-        // 사용자가 직접 보관한 것과 미뤄져서 보관된 것을 가르는 유일한 표식.
         assertThat(first["reset_date"]).isEqualTo(logicalTodayKey())
         assertThat(first["size_at_creation"]).isEqualTo(90)
         assertThat(first["subtask_count"]).isEqualTo(2)
         assertThat(first["completed_subtasks"]).isEqualTo(1)
         assertThat(first["is_split"]).isEqualTo(true)
-        // 리셋 대상은 최상위 행뿐 — parent_id가 채워지면 하위까지 일괄 보관된 것처럼 읽힌다.
         assertThat(first["parent_id"]).isNull()
         assertThat(events.last()["is_split"]).isEqualTo(false)
     }

@@ -29,7 +29,6 @@ class ChatMessageTest {
 
     @Test
     fun `greetingHistory seeds only the greeting bubble`() {
-        // 인사 다음에 오는 것은 진입 판정이 얹는 안내([entryTurns])다.
         assertThat(greetingHistory()).containsExactly(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
         assertThat(greetingHistory()).doesNotContain(ChatMessage.ModeChips)
     }
@@ -38,14 +37,12 @@ class ChatMessageTest {
     fun `greetingText personalizes with the stored name and keeps the two-line copy`() {
         assertThat(greetingText("beom")).isEqualTo("안녕하세요. beom 님!\nAI 어시스턴트 탱글이에요")
         assertThat(greetingText(null)).isEqualTo("안녕하세요!\nAI 어시스턴트 탱글이에요")
-        // blank는 미설정과 같은 취급이고, 시드 상수와 일치해야 한다.
         assertThat(greetingText("   ")).isEqualTo(greetingText(null))
         assertThat(greetingText(null)).isEqualTo(GREETING_TEXT)
     }
 
     @Test
     fun `displayText substitutes the personalized greeting for BOTH the regular and onboarding greeting bubbles`() {
-        // 온보딩 인사에도 이름이 나와야 한다.
         assertThat(GREETING_IDS).containsExactly(GREETING_ID, ONB_GREETING_ID)
         assertThat(ChatMessage.Ai(GREETING_ID, GREETING_TEXT).displayText("beom"))
             .isEqualTo(greetingText("beom"))
@@ -53,7 +50,6 @@ class ChatMessageTest {
             .isEqualTo(greetingText("beom"))
         assertThat(ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT).displayText(null))
             .isEqualTo(ONB_GREETING_TEXT)
-        // 인사가 아닌 버블은 절대 치환하지 않는다.
         assertThat(ChatMessage.Ai("bd_intro", BD_INTRO).displayText("beom")).isEqualTo(BD_INTRO)
         assertThat(ChatMessage.Ai("bd_result", "AI 답변").displayText("beom")).isEqualTo("AI 답변")
     }
@@ -69,7 +65,6 @@ class ChatMessageTest {
     fun `resultId scopes a base id to the turn sequence and is deterministic`() {
         assertThat(resultId(BD_RESULT_BASE, 0)).isEqualTo("bd_result#0")
         assertThat(resultId(BD_RESULT_BASE, 3)).isEqualTo("bd_result#3")
-        // activeSegment가 매 렌더 재계산해도 id가 흔들리면 안 된다.
         assertThat(resultId(BD_RESULT_BASE, 3)).isEqualTo(resultId(BD_RESULT_BASE, 3))
         assertThat(resultId(BD_RESULT_BASE, 3)).isNotEqualTo(resultId(BD_RESULT_BASE, 4))
         assertThat(resultId(AD_RESULT_BASE, 1)).isNotEqualTo(resultId(BD_RESULT_BASE, 1))
@@ -80,11 +75,10 @@ class ChatMessageTest {
     @Test
     fun `cardId scopes the per-card key to the turn and reuses the resultId format`() {
         assertThat(cardId("bd", 0, 3)).isEqualTo("bd0#3")
-        assertThat(cardId("sp", 2, 7)).isEqualTo(resultId("sp2", 7)) // 포맷 단일 출처
-        // 턴이나 인덱스가 다르면 키가 다르다 — 카드 편집값이 턴을 넘어 섞이지 않는 근거.
+        assertThat(cardId("sp", 2, 7)).isEqualTo(resultId("sp2", 7))
         assertThat(cardId("bd", 0, 3)).isNotEqualTo(cardId("bd", 0, 4))
         assertThat(cardId("bd", 0, 3)).isNotEqualTo(cardId("bd", 1, 3))
-        assertThat(cardId("bd", 0, 3)).isEqualTo(cardId("bd", 0, 3)) // 결정적
+        assertThat(cardId("bd", 0, 3)).isEqualTo(cardId("bd", 0, 3))
     }
 
     @Test
@@ -93,7 +87,6 @@ class ChatMessageTest {
             val segment = activeSegment(state)
             val feedback = segment.filterIsInstance<ChatMessage.Feedback>().single()
             val aiIds = segment.filterIsInstance<ChatMessage.Ai>().map { it.id }
-            // 짝이 어긋나면 👍/신고가 엉뚱한 버블에 붙는다.
             assertThat(aiIds).contains(feedback.id)
             assertThat(feedback.id).isEqualTo(resultId(base, 5))
         }
@@ -163,8 +156,6 @@ class ChatMessageTest {
 
     @Test
     fun `activeSegment omits the mode intro once it is already frozen into history (introShown)`() {
-        // 새 턴을 이어 붙이면 직전 세그먼트가 freeze로 히스토리에 실려 인트로가 이미 위에 있다 —
-        // 다시 붙이면 인트로가 두 번 보인다.
         assertThat(
             activeSegment(
                 ChatContract.State(mode = ChatMode.BrainDump, introShown = true, userText = "다시 적을게요"),
@@ -189,7 +180,6 @@ class ChatMessageTest {
         val segment = activeSegment(
             ChatContract.State(mode = ChatMode.BrainDump, chipEntered = false, userText = "빨래 개기"),
         )
-        // 첫 메시지는 인트로여야 한다 — User echo도 ModeSwitch도 아니다.
         assertThat(segment.first()).isEqualTo(ChatMessage.Ai("bd_intro", BD_INTRO))
         assertThat(segment).doesNotContain(ChatMessage.ModeSwitch("할 일 쏟아내기"))
     }
@@ -220,7 +210,6 @@ class ChatMessageTest {
                 resultCards = listOf(card("bd0"), card("bd1")),
             ),
         )
-        // 결과 버블 id는 턴 스코프 — 기본 State의 turnSeq는 0이다.
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
@@ -232,8 +221,6 @@ class ChatMessageTest {
 
     @Test
     fun `activeSegment BrainDump with zero cards shows the server clarify text instead of the pick prompt`() {
-        // AI가 실행할 일을 못 뽑은 턴 — 픽 카피면 고를 것이 없는 모순 화면이 되므로 서버의 재입력
-        // 안내를 그대로 노출한다.
         val segment = activeSegment(
             ChatContract.State(
                 mode = ChatMode.BrainDump,
@@ -252,7 +239,6 @@ class ChatMessageTest {
 
     @Test
     fun `startLabel carries the pick count and falls back to the plain save label at zero`() {
-        // 버튼과 echo가 같은 라벨을 쓴다.
         assertThat(startLabel(3)).isEqualTo("3가지 저장하기")
         assertThat(startLabel(1)).isEqualTo("1가지 저장하기")
         assertThat(startLabel(0)).isEqualTo(SAVE_LABEL)
@@ -283,10 +269,8 @@ class ChatMessageTest {
             ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT),
             ChatMessage.SplitPick,
         ).inOrder()
-        // 이 분기엔 "더 필요한 일" 프롬프트·모드 칩이 없다.
         assertThat(segment).doesNotContain(ChatMessage.Ai("bd_more", MORE_PROMPT))
         assertThat(segment).doesNotContain(ChatMessage.ModeChips)
-        // Feedback은 결과 카드에만 붙는다 — 인트로·저장 확인 턴에는 붙지 않는다.
         assertThat(segment.filterIsInstance<ChatMessage.Feedback>()).hasSize(1)
     }
 
@@ -350,7 +334,6 @@ class ChatMessageTest {
 
     @Test
     fun `activeSegment Split with candidates shows the pick card instead of the write prompt`() {
-        // 오늘 이미 정해진 할 일이 있으면 같은 일을 다시 적게 하지 않는다.
         val segment = activeSegment(
             ChatContract.State(
                 mode = ChatMode.Split,
@@ -370,8 +353,6 @@ class ChatMessageTest {
 
     @Test
     fun `activeSegment Split entered by the policy renders the pick card without repeating the question`() {
-        // 진입 판정으로 열린 경우 안내 버블은 이미 히스토리에 있다 — 세그먼트가 또 물으면 같은
-        // 질문이 두 번 나온다.
         val segment = activeSegment(
             ChatContract.State(
                 history = greetingHistory() + entryTurns(ChatEntry.SplitOnly),
@@ -386,9 +367,8 @@ class ChatMessageTest {
     }
 
     @Test
+    // 응답 선택지는 transcript 마커가 아니라 입력 스트립 위 패널이 State를 직접 읽어 그린다.
     fun `activeSegment Split question turn shows only the AI turn (context entry skips echo)`() {
-        // 응답 선택지는 transcript 마커가 아니라 입력 스트립 위 패널이 State를 직접 읽어 그린다 —
-        // 세그먼트에는 질문 버블만 남는다.
         val segment = activeSegment(
             ChatContract.State(
                 mode = ChatMode.Split,
@@ -453,7 +433,6 @@ class ChatMessageTest {
             ChatMessage.User(SAVE_LABEL),
             ChatMessage.Ai("sp_saved", "'이사 준비' 할 일에 2가지의 하위 항목을 추가했어요."),
         ).inOrder()
-        // 다음 안내는 저장 후 재판정([Event.EntryResolved])이 붙인다.
         assertThat(segment).doesNotContain(ChatMessage.Ai("sp_more", MORE_PROMPT))
         assertThat(segment).doesNotContain(ChatMessage.ModeChips)
         assertThat(segment).doesNotContain(ChatMessage.HomeCta)
@@ -505,7 +484,6 @@ class ChatMessageTest {
         val frozen = state.freeze()
 
         assertThat(frozen.first()).isEqualTo(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
-        // Live marker는 전부 떨어진다.
         assertThat(frozen).doesNotContain(ChatMessage.Typing)
         assertThat(frozen).doesNotContain(ChatMessage.Confirmation)
         assertThat(frozen).doesNotContain(ChatMessage.SplitPick)
@@ -544,8 +522,6 @@ class ChatMessageTest {
 
     @Test
     fun `freeze keeps the entry chips like the mode chips (static picker, #148)`() {
-        // 진입 칩은 히스토리에 남아야 위로 스크롤했을 때 "여기서 이걸 골랐다"가 보인다 — 정적
-        // 피커라 현재 상태를 다시 읽어 재확장될 위험이 없다.
         val history = greetingHistory() + entryTurns(
             ChatEntry.Refill(remaining = 2, canSplit = true),
         )
@@ -576,7 +552,6 @@ class ChatMessageTest {
             ChatMessage.ModeChips,
             ChatMessage.SplitPick,
             ChatMessage.HomeCta,
-            // 진입 칩도 마커라 신고 본문에 실리지 않는다.
             ChatMessage.EntryChips(canSplit = true),
         )
         val text = serializeTranscript(messages, targetId = "b")
@@ -605,7 +580,6 @@ class ChatMessageTest {
             ChatMessage.ModeChips,
             ChatMessage.SplitPick,
             ChatMessage.HomeCta,
-            // 히스토리에 얼려지므로 프로세스 데스 복원 경로를 탄다.
             ChatMessage.EntryChips(canSplit = false),
         )
         for (original in samples) {

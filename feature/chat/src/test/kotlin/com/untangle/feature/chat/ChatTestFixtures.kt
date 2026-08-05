@@ -10,11 +10,6 @@ import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.presentation.CardDraft
 import com.untangle.feature.chat.presentation.SuggestionCard
 
-/**
- * [id]는 여기선 불투명한 값 — 실제 카드 id는 턴 스코프(`"bd0#3"`)지만 소비처가 전부 평범한 키로
- * 다루므로 순수 함수 테스트는 아무 문자열이나 써도 된다. **ViewModel 테스트는 state에서 실제 id를
- * 읽어야 한다.**
- */
 internal fun card(
     id: String,
     title: String = "제목-$id",
@@ -69,10 +64,6 @@ internal fun committed(
     sourceExcerpt = sourceExcerpt,
 )
 
-/**
- * [plannedFor]가 기본 `null`(미배정)인 이유 — stub DAO가 돌려주는 행은 이미 날짜 질의의 답이라,
- * 이 컬럼은 **날짜 축 자체를 단언하는 테스트에서만** 의미가 있다(그런 테스트는 직접 채워야 한다).
- */
 internal fun taskEntity(
     id: String,
     title: String = "task-$id",

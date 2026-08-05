@@ -30,13 +30,11 @@ import java.io.File
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * 저장 키는 아래에 **의도적으로 복제**해 둔다 — datasource 안의 키가 바뀌면 기존 설치의 세션이 조용히
- * 사라지므로 wire 이름 자체가 계약이다.
- */
 class SessionPreferencesDataSourceTest {
 
     private companion object {
+        // 저장 키는 **의도적으로 복제**한다 — datasource 안의 키가 바뀌면 기존 설치의 세션이
+        // 조용히 사라지므로 wire 이름 자체가 계약이다.
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val EXPIRES_AT = longPreferencesKey("expiresAt")
@@ -71,7 +69,6 @@ class SessionPreferencesDataSourceTest {
         storeScope.cancel()
     }
 
-    // ---- 저장/읽기 왕복 --------------------------------------------------------------
 
     @Test
     fun session_isNullWhenNothingIsStored() = runTest {
@@ -93,7 +90,6 @@ class SessionPreferencesDataSourceTest {
         assertThat(source.session.first()?.accessToken).isEqualTo("access-1")
     }
 
-    // ---- 반쯤 쓰인 스토어는 세션이 아니다 ---------------------------------------------
 
     @Test
     fun session_isNullWhenRefreshTokenIsMissing() = runTest {
@@ -124,7 +120,6 @@ class SessionPreferencesDataSourceTest {
         assertThat(source.session.first()).isNull()
     }
 
-    // ---- userId 수명(계측 식별자) -----------------------------------------------------
 
     /** Preferences 는 null 을 담지 못한다 — 부재는 **키 제거**로만 표현된다. */
     @Test
@@ -138,7 +133,6 @@ class SessionPreferencesDataSourceTest {
         assertThat(source.session.first()?.userId).isNull()
     }
 
-    /** userId 가 남으면 다음 사용자의 이벤트가 이전 사용자에게 붙는다. */
     @Test
     fun clear_removesAllFourKeysIncludingUserId() = runTest {
         source.update(SESSION)
@@ -154,10 +148,9 @@ class SessionPreferencesDataSourceTest {
         assertThat(source.session.first()).isNull()
     }
 
-    // ---- 읽기 실패 강등 + 관찰 지속 ---------------------------------------------------
 
-    /** 관찰이 끊기면 로그아웃이 파일만 비우고 인메모리 토큰과 게이트는 그대로 남는다. */
     @Test
+    // 관찰이 끊기면 로그아웃이 파일만 비우고 인메모리 토큰과 게이트는 그대로 남는다.
     fun readFailure_degradesToNull_andKeepsObservingLaterWrites() = runTest {
         val loggedIn = preferencesOf(
             ACCESS_TOKEN to "access-1",

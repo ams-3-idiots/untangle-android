@@ -49,7 +49,6 @@ class SessionManagerTest {
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val sessionRecorder: SessionRecorder = mockk(relaxed = true)
 
-    /** 시작 상태는 이 값을 세팅해서 만든다(콜드스타트 = 하이드레이션 첫 방출). */
     private val persisted = MutableStateFlow<StoredSession?>(null)
 
     @Before
@@ -60,10 +59,8 @@ class SessionManagerTest {
         coEvery { autoLogin.attempt() } returns null
     }
 
-    /**
-     * unconfined라 수집이 호출 스레드에서 즉시 돌아 생성자가 돌아온 시점에 하이드레이션이 끝나 있다.
-     * `backgroundScope`의 기본 디스패처로는 `advanceUntilIdle()`로도 첫 방출을 끌어낼 수 없다.
-     */
+    // unconfined라 수집이 호출 스레드에서 즉시 돌아 생성자가 돌아온 시점에 하이드레이션이 끝나 있다 —
+    // `backgroundScope`의 기본 디스패처로는 `advanceUntilIdle()`로도 첫 방출을 끌어낼 수 없다.
     private fun TestScope.sessionManager(): SessionManager = SessionManager(
         store = store,
         prefs = prefs,
@@ -120,7 +117,6 @@ class SessionManagerTest {
 
         assertThat(first.await()).isEqualTo(NEW_ACCESS)
         assertThat(second.await()).isEqualTo(NEW_ACCESS)
-        // 두 번째가 다시 나가면 소비된 토큰 재사용이라 서버가 도난으로 보고 사용자를 쫓아낸다.
         coVerify(exactly = 1) { remote.refresh(any()) }
     }
 
@@ -201,7 +197,6 @@ class SessionManagerTest {
     @Test
     fun `login - refresh 토큰이 없으면 던지고 아무것도 커밋하지 않는다`() = runTest {
         val manager = sessionManager()
-        // access만 있는 세션은 만료 즉시 되살릴 방법이 없다 — 저장하면 조용히 죽은 세션이 된다.
         coEvery { remote.login(any()) } returns tokens(refresh = null)
 
         val thrown = runCatching { manager.login(ID_TOKEN) }.exceptionOrNull()
@@ -222,7 +217,6 @@ class SessionManagerTest {
         assertThat(store.accessToken()).isNull()
         assertThat(store.loginState.value).isEqualTo(LoginState.Unauthenticated)
         coVerify(exactly = 1) { prefs.clear() }
-        // 남으면 다음 사용자가 이전 사용자의 이름·온보딩 상태를 물려받는다.
         coVerify(exactly = 1) { userPrefs.clear() }
     }
 
@@ -301,7 +295,6 @@ class SessionManagerTest {
 
         assertThat(store.accessToken()).isEqualTo(NEW_ACCESS)
         assertThat(store.loginState.value).isEqualTo(LoginState.Authenticated)
-        // 여기가 빠지면 재실행 후 모든 이벤트가 익명으로 나간다.
         verify { analytics.setUserId(USER_ID) }
         verify { sessionRecorder.setUserId(USER_ID) }
     }
@@ -311,7 +304,6 @@ class SessionManagerTest {
         persisted.value = storedSession(userId = USER_ID)
         sessionManager()
 
-        // 설정 화면 로그아웃·계정 삭제가 지나는 경로 — 세션 스토어를 비우는 것이 전부다.
         persisted.value = null
 
         assertThat(store.accessToken()).isNull()
@@ -349,7 +341,6 @@ class SessionManagerTest {
         persisted.value = storedSession()
         persisted.value = null
 
-        // 프로세스당 1회 — 그래야 로그아웃 후 로그인 화면에 머문다.
         coVerify(exactly = 1) { autoLogin.attempt() }
     }
 
@@ -391,7 +382,6 @@ class SessionManagerTest {
         const val OLD_REFRESH = "refresh-old"
         const val NEW_REFRESH = "refresh-new"
 
-        /** 합성 UUID — `analyticsUserId`의 형태 검증을 통과해야 계측 신원이 세워진다. */
         const val USER_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
     }
 }

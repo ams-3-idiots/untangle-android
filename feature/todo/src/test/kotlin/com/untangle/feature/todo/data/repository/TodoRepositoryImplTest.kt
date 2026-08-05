@@ -85,16 +85,15 @@ class TodoRepositoryImplTest {
         )
 
         assertThat(entitySlot.captured.parentId).isEqualTo("parent-1")
-        assertThat(entitySlot.captured.importance).isEqualTo(3) // LOW -> 3
+        assertThat(entitySlot.captured.importance).isEqualTo(3)
         assertThat(entitySlot.captured.status).isEqualTo("active")
-        // 홈 쿼리는 부모만 필터하지만, 축이 빈 행(planned_for = NULL)을 남기지 않는다.
         assertThat(entitySlot.captured.plannedFor).isEqualTo(logicalTodayKey())
         coVerify(exactly = 1) { dao.nextSortOrder("parent-1") }
     }
 
     @Test
+    // 사용자 생성 행은 항상 LOW(3) — importance 컬럼은 AI/서버가 채우는 값이다.
     fun add_alwaysStoresLowImportanceCode() = runTest {
-        // 사용자 생성 행은 항상 LOW(3) — importance 컬럼은 AI/서버가 채우는 값이다.
         val entitySlot = slot<TaskEntity>()
         coEvery { dao.nextSortOrder(any()) } returns 1024L
         coEvery { dao.upsert(capture(entitySlot)) } returns Unit
@@ -124,7 +123,6 @@ class TodoRepositoryImplTest {
             estimatedMinutes = 10,
         )
 
-        // importance 미포함 — 부분 업데이트가 AI/서버가 채운 값을 덮지 않는다.
         coVerify(exactly = 1) {
             dao.updateDetails(
                 id = "id1",
@@ -181,11 +179,8 @@ class TodoRepositoryImplTest {
         coVerify(exactly = 1) { dao.setStatus("c", "archived", any()) }
     }
 
-    /**
-     * 되돌리기는 상태와 **배정일을 함께** 오늘로 옮긴다. 지난 날짜에 묶인 채 활성이 되면
-     * 홈(오늘 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
-     */
     @Test
+    // 지난 날짜에 묶인 채 활성이 되면 홈(오늘 정확 일치)에도 보관함에도 없는 미아가 된다.
     fun restore_stampsTodaysPlannedFor_viaTheDedicatedRestoreQuery() = runTest {
         val plannedSlot = slot<String>()
         val updatedSlot = slot<String>()
@@ -199,12 +194,9 @@ class TodoRepositoryImplTest {
         coVerify(exactly = 0) { dao.setStatus(any(), any(), any()) }
     }
 
-    /**
-     * 보관함 되돌리기는 "오늘 3개" 정원의 **의도된 예외**다 — 하루 리셋이 어제 미완료를 전부
-     * 보관함으로 보내므로 여기를 막으면 되살릴 길이 없다. 상한을 걸려면 먼저 오늘 개수를 세야
-     * 하니 "아무것도 세지 않는다"가 게이트 부재의 가장 정확한 단언이다.
-     */
     @Test
+    // 하루 리셋이 어제 미완료를 전부 보관함으로 보내므로 여기를 막으면 되살릴 길이 없다. 상한을
+    // 걸려면 먼저 오늘 개수를 세야 하니 "아무것도 세지 않는다"가 게이트 부재의 가장 정확한 단언이다.
     fun restore_neverCountsTodaysTasks_becauseTheArchiveIsExemptFromTheDailyCap() = runTest {
         coEvery { dao.restore(any(), any(), any()) } returns Unit
 
@@ -256,7 +248,6 @@ class TodoRepositoryImplTest {
 
     @Test
     fun observeParentStreams_passTheCallersDayThroughToTheDao_unchanged() = runTest {
-        // 날짜 축의 주인은 호출자다 — 레포지토리는 자기 시계를 묻지도, 받은 키를 바꾸지도 않는다.
         every { dao.observeActive("2026-01-31") } returns flowOf(emptyList())
         every { dao.observeDone("2026-01-31") } returns flowOf(emptyList())
 
@@ -367,7 +358,6 @@ class TodoRepositoryImplTest {
         assertThat(stale.map { it.id }).containsExactly("p1", "p2").inOrder()
         assertThat(stale.first().subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
         assertThat(stale.last().subtasks).isEmpty()
-        // 크기는 DB 원본 — 렌더 시 파생되는 "남은 시간"이 아니다.
         assertThat(stale.first().estimatedMinutes).isEqualTo(45)
     }
 
@@ -395,7 +385,6 @@ class TodoRepositoryImplTest {
         assertThat(params["size_at_creation"]).isEqualTo(25)
         assertThat(params["title_length"]).isEqualTo("우유 사기".length)
         assertThat(params["onboarding"]).isEqualTo(false)
-        // 제목 원문은 어떤 파라미터로도 나가지 않는다.
         assertThat(params.values).doesNotContain("우유 사기")
     }
 

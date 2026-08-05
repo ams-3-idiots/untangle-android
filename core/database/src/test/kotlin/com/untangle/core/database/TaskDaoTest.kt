@@ -16,10 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * `@Config(sdk = [34])`: Robolectric 4.14.1은 SDK <= 35만 지원하는데 `compileSdk`는 36이라
- * 기본값으로는 부팅하지 못한다.
- */
+// Robolectric 4.14.1은 SDK <= 35만 지원하는데 `compileSdk`는 36이라 sdk 고정 없이는 부팅하지 못한다.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class TaskDaoTest {
@@ -41,18 +38,14 @@ class TaskDaoTest {
         db.close()
     }
 
-    // ---- Fixtures ---------------------------------------------------------
-
     private companion object {
         const val T0 = "2026-01-01T00:00:00.000Z"
         const val T1 = "2026-06-01T12:00:00.000Z"
         const val E1 = "2026-06-02T09:30:00.000Z"
         const val E0 = "2026-02-02T02:02:02.000Z"
 
-        /**
-         * 픽스처 기본값이 [DAY]라 심어지는 행은 전부 *배정된* 상태다 — 날짜 필터가 정확 일치라
-         * `planned_for IS NULL`로 두면 날짜 스코프 읽기에서 조용히 사라져 단언이 vacuous 해진다.
-         */
+        // 픽스처 기본값이라 심어지는 행은 전부 *배정된* 상태다 — `planned_for IS NULL`로 두면
+        // 날짜 스코프 읽기(정확 일치)에서 조용히 사라져 단언이 vacuous 해진다.
         const val DAY = "2026-06-01"
         const val TODAY = "2026-06-10"
         const val DAY_PREV = "2026-06-09"
@@ -96,16 +89,12 @@ class TaskDaoTest {
     /** FK 때문에 부모를 자식보다 먼저 넣어야 한다. */
     private suspend fun seed(vararg tasks: TaskEntity) = tasks.forEach { dao.upsert(it) }
 
-    /**
-     * **물리** 행을 DAO 우회로 읽는다. 모든 DAO 읽기가 soft-deleted 행을 가리므로 "일괄 업데이트가
-     * 이 삭제 행을 건드리지 않았다"는 [TaskDao.getTask]로 표현할 수 없다(어느 쪽이든 null).
-     */
+    // 모든 DAO 읽기가 soft-deleted 행을 가리므로 "일괄 업데이트가 이 삭제 행을 건드리지 않았다"는
+    // [TaskDao.getTask]로 표현할 수 없다(어느 쪽이든 null) — 물리 행을 우회로 읽는다.
     private fun rawColumn(id: String, column: String): String? =
         db.query("SELECT $column FROM tasks WHERE id = ?", arrayOf<Any?>(id)).use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
-
-    // ---- 1. observeActive: importance ordering + NULL-last + row guard ----
 
     @Test
     fun observeActive_ordersByImportanceNullLastThenSortOrder() = runTest {
@@ -140,10 +129,8 @@ class TaskDaoTest {
         assertThat(ids).containsNoneOf("child", "doneTop", "deletedTop")
     }
 
-    /**
-     * 위 두 테스트는 한 날짜만 심어서 이 경계를 지나친다 — 부등호나 `OR planned_for IS NULL` 로
-     * 느슨해지면 여기서만 깨진다.
-     */
+    // 위 두 테스트는 한 날짜만 심어 이 경계를 지나친다 — 부등호나 `OR planned_for IS NULL`로
+    // 느슨해지면 여기서만 깨진다.
     @Test
     fun observeActiveAndDone_matchTheDayExactly_excludingOtherDaysAndUnassigned() = runTest {
         seed(
@@ -158,12 +145,9 @@ class TaskDaoTest {
 
         assertThat(dao.observeActive(TODAY).first().map { it.id }).containsExactly("todayA")
         assertThat(dao.observeDone(TODAY).first().map { it.id }).containsExactly("todayD")
-        // 같은 데이터를 어제 키로 읽으면 어제 것만 — 쿼리가 상수 날짜를 박지 않았다.
         assertThat(dao.observeActive(DAY_PREV).first().map { it.id }).containsExactly("prevA")
         assertThat(dao.observeDone(DAY_PREV).first().map { it.id }).containsExactly("prevD")
     }
-
-    // ---- 2. deleted_at IS NULL guard across every read path ----------------
 
     @Test
     fun softDeletedRows_areHiddenFromEveryRead() = runTest {
@@ -185,8 +169,6 @@ class TaskDaoTest {
         assertThat(dao.observeArchived().first().map { it.id }).containsExactly("archLive")
         assertThat(dao.observeSubtasks().first().map { it.id }).containsExactly("subLive")
     }
-
-    // ---- 3. nextSortOrder: gap allocation, no slot reuse, sibling scoping --
 
     @Test
     fun nextSortOrder_firstSiblingIs1024() = runTest {
@@ -217,8 +199,6 @@ class TaskDaoTest {
         assertThat(dao.nextSortOrder(null)).isEqualTo(2048L)
     }
 
-    // ---- 4. softDelete: physically retained, but gone from reads ----------
-
     @Test
     fun softDelete_removesFromReads_butRowPhysicallyRemains() = runTest {
         seed(task(id = "x", importance = 1, sortOrder = 1024))
@@ -234,12 +214,9 @@ class TaskDaoTest {
         // 물리 잔존의 증거: 하드 DELETE 였다면 MAX 가 0으로 떨어져 다음이 1024 가 된다.
         assertThat(dao.nextSortOrder(null)).isEqualTo(2048L)
 
-        // 같은 PK 에 deleted_at 을 지워 upsert 하면 제자리에서 되살아난다(신규 insert 아님).
         seed(task(id = "x", importance = 1, sortOrder = 1024, deletedAt = null))
         assertThat(dao.getTask("x")).isNotNull()
     }
-
-    // ---- 5. updateDetails: partial edit, lifecycle fields preserved -------
 
     @Test
     fun updateDetails_updatesEditableFieldsAndStampsButPreservesTheRest() = runTest {
@@ -310,8 +287,6 @@ class TaskDaoTest {
         assertThat(row.title).isEqualTo("new title") // sanity: 업데이트가 실제로 돌았다
     }
 
-    // ---- 5-A. updateTitle: title + stamps only -----------------------------
-
     @Test
     fun updateTitle_changesTitleAndStampsOnly_preservingEveryOtherField() = runTest {
         seed(
@@ -348,8 +323,6 @@ class TaskDaoTest {
         assertThat(row.createdAt).isEqualTo(T0)
     }
 
-    // ---- 6. setStatus: status + updated_at only, edited_at untouched ------
-
     @Test
     fun setStatus_changesStatusAndUpdatedAtOnly_notEditedAt() = runTest {
         seed(
@@ -378,8 +351,6 @@ class TaskDaoTest {
         assertThat(row.sortOrder).isEqualTo(1024L)
     }
 
-    // ---- 7. observeSubtasks overloads + done children included ------------
-
     @Test
     fun observeSubtasks_overloadsDispatch_andIncludeDoneChildren() = runTest {
         seed(
@@ -403,8 +374,6 @@ class TaskDaoTest {
         assertThat(p1).doesNotContain("c1c")
         assertThat(p1).doesNotContain("c2a")
     }
-
-    // ---- 8. lastRecordDay: 되짚을 "마지막 활동일" 판정 --------------------
 
     /** 삽입 순서가 아니라 MAX 임을 보이려고 날짜를 뒤섞고 정답([DAY_PREV])을 가운데에 둔다. */
     @Test
@@ -482,8 +451,6 @@ class TaskDaoTest {
         assertThat(dao.lastRecordDay(TODAY)).isNull()
     }
 
-    // ---- 9. getTasksPlannedFor: 끝난 하루의 정적 스냅샷 -------------------
-
     @Test
     fun getTasksPlannedFor_returnsOnlyThatDaysTopLevelRows() = runTest {
         seed(
@@ -551,8 +518,6 @@ class TaskDaoTest {
         assertThat(dao.getTasksPlannedFor(DAY_PREV)).isEmpty()
     }
 
-    // ---- 10. archiveStaleActive: Revisit 의 "지난 것 정리" ----------------
-
     @Test
     fun archiveStaleActive_archivesPastActiveParents_preservingDayAndEditMarker() = runTest {
         seed(
@@ -592,7 +557,7 @@ class TaskDaoTest {
 
         val row = dao.getTask("doneStale")!!
         assertThat(row.status).isEqualTo("done")
-        assertThat(row.updatedAt).isEqualTo(T0) // 쓰기 자체가 일어나지 않았다
+        assertThat(row.updatedAt).isEqualTo(T0)
     }
 
     @Test
@@ -656,17 +621,13 @@ class TaskDaoTest {
 
         dao.archiveStaleActive(today = TODAY, updatedAt = T1)
 
-        // DAO 읽기는 소프트 삭제 행을 가리므로 물리 행을 직접 확인한다.
         assertThat(rawColumn("gone", "status")).isEqualTo("active")
         assertThat(rawColumn("gone", "updated_at")).isEqualTo(T0)
         assertThat(dao.getTask("gone")).isNull()
         assertThat(dao.observeArchived().first()).isEmpty()
     }
 
-    /**
-     * 현재 동작 고정 — 자식은 부모 카드를 통해서만 노출되므로(인라인 펼침) 부모가 보관함으로 빠지면
-     * 화면에서도 함께 사라진다.
-     */
+    // 현재 동작 고정 — 자식은 부모 카드를 통해서만 노출되므로 부모가 보관되면 화면에서도 함께 사라진다.
     @Test
     fun archiveStaleActive_leavesPastChildRowsActive_becauseTheQueryIsParentOnly() = runTest {
         seed(
@@ -695,17 +656,9 @@ class TaskDaoTest {
         assertThat(child.updatedAt).isEqualTo(T0)
     }
 
-    // ---- 10-A. getStaleActive: 보관될 행을 미리 집어낸다 --------------------
-
-    /**
-     * **두 쿼리의 조건 동치성** — [TaskDao.getStaleActive] 가 돌려준 id 집합은
-     * [TaskDao.archiveStaleActive] 가 실제로 넘긴 집합과 정확히 같아야 한다. 한쪽 WHERE 절만 바뀌면
-     * "보고는 됐는데 보관은 안 된 행"(또는 반대)이 생기고 호출부에서는 드러나지 않는다.
-     *
-     * 그래서 예측을 적어두지 않고 **UPDATE 전후 물리 상태의 차분**과 대조한다. 픽스처는 조건
-     * 4항(부모 전용·active·지난 날짜·미삭제)을 각각 어기는 행을 하나씩 깔아 어느 항이 풀려도
-     * 집합이 갈라지게 한다.
-     */
+    // 한쪽 WHERE 절만 바뀌면 "보고는 됐는데 보관은 안 된 행"이 생기고 호출부에서는 드러나지 않는다.
+    // 그래서 예측을 적지 않고 UPDATE 전후 물리 상태의 차분과 대조하며, 픽스처는 조건 4항
+    // (부모 전용·active·지난 날짜·미삭제)을 각각 어기는 행을 하나씩 깐다.
     @Test
     fun getStaleActive_returnsExactlyTheRowsArchiveStaleActiveArchives() = runTest {
         seed(
@@ -825,8 +778,6 @@ class TaskDaoTest {
         assertThat(row.editedAt).isEqualTo(E0)
     }
 
-    // ---- 11. restore: 되돌리기 = 상태 + 배정일을 함께 옮긴다 ---------------
-
     @Test
     fun restore_setsActiveAndRestampsPlannedFor_keepingTheEditMarker() = runTest {
         seed(
@@ -858,10 +809,8 @@ class TaskDaoTest {
         assertThat(row.createdAt).isEqualTo(T0)
     }
 
-    /**
-     * 실제로 났던 버그의 재현: 상태만 뒤집으면(`setStatus`) `planned_for` 가 어제에 묶인 채라 홈(오늘
-     * 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 행이 된다.
-     */
+    // 실제로 났던 버그: 상태만 뒤집으면 `planned_for`가 어제에 묶인 채라 홈(오늘 정확 일치)에도
+    // 보관함(더 이상 archived 아님)에도 없는 행이 된다.
     @Test
     fun archivedByDailyReset_thenRestored_reappearsOnTodaysHome() = runTest {
         seed(task(id = "carried", plannedFor = DAY_PREV, status = "active", sortOrder = 1024))
@@ -890,12 +839,9 @@ class TaskDaoTest {
         assertThat(dao.getTask("b")!!.plannedFor).isEqualTo(DAY_PREV)
     }
 
-    /**
-     * **"오늘 3개" 정원은 생성 경로에서만 강제되고 되돌리기는 의도된 예외다.** 하루 리셋이 어제
-     * 미완료를 전부 보관함으로 보내므로 되돌리기가 그것을 되살리는 주 경로이고, 여기에 상한을 걸면
-     * "어제 못 한 일을 오늘 다시 하려는데 자리가 없다"는 막다른 길이 생긴다. 그래서 오늘 카드가 3을
-     * 넘는 상태는 정상이다 — **넘친 목록을 발견해도 이 쿼리에 게이트를 끼우지 마라.**
-     */
+    // "오늘 3개" 정원은 생성 경로에서만 강제되고 되돌리기는 의도된 예외다 — 하루 리셋이 어제
+    // 미완료를 전부 보관하므로 되돌리기가 되살리는 주 경로다. 오늘 카드가 3을 넘는 상태는 정상이며
+    // **넘친 목록을 발견해도 이 쿼리에 게이트를 끼우지 마라.**
     @Test
     fun restore_isExemptFromTheDailyCap_soTodayCanExceedThree() = runTest {
         seed(
@@ -916,12 +862,8 @@ class TaskDaoTest {
         assertThat(dao.observeArchived().first()).isEmpty()
     }
 
-    // ---- 12. deleteAll: account-deletion hard wipe -------------------------
-
-    /**
-     * 자기참조 `parent_id` FK 는 NO ACTION 이라 "부모는 하드 삭제되지 않는다"를 전제한다 — 부모를
-     * 자식보다 **먼저** 심어 일괄 DELETE 가 훑는 행 순서를 제약에 적대적인 쪽으로 만든다.
-     */
+    // 자기참조 `parent_id` FK 는 NO ACTION 이라 부모를 자식보다 **먼저** 심어 일괄 DELETE 가 훑는
+    // 행 순서를 제약에 적대적인 쪽으로 만든다.
     @Test
     fun deleteAll_removesEveryRowIncludingParentsWithChildrenAndSoftDeletedOnes() = runTest {
         seed(
@@ -939,8 +881,7 @@ class TaskDaoTest {
         assertThat(dao.observeDone(DAY).first()).isEmpty()
         assertThat(dao.observeArchived().first()).isEmpty()
         assertThat(dao.observeSubtasks().first()).isEmpty()
-        // soft delete 가 아니라 물리 삭제임의 증거: getTask 는 deleted_at 을 거르므로 대신 모든 행을
-        // 세는 sort_order 할당기를 찔러 본다.
+        // 물리 삭제임의 증거: getTask 는 deleted_at 을 거르므로 모든 행을 세는 할당기를 찔러 본다.
         assertThat(dao.nextSortOrder(null)).isEqualTo(1024L)
         assertThat(dao.nextSortOrder("p1")).isEqualTo(1024L)
     }

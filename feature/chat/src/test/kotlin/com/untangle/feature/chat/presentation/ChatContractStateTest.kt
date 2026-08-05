@@ -45,8 +45,6 @@ class ChatContractStateTest {
 
     @Test
     fun `isChecked is always true outside BrainDump regardless of checkedCardIds`() {
-        // onCommit의 isChecked 필터는 전 모드에 돌므로, 여기서 false가 되면 그 카드들이 커밋에서
-        // 탈락한다.
         for (mode in listOf(ChatMode.QuickAdd, ChatMode.Split, ChatMode.WhatNow, ChatMode.None)) {
             val state = ChatContract.State(mode = mode, checkedCardIds = emptySet())
             assertThat(state.isChecked("any")).isTrue()
@@ -74,16 +72,14 @@ class ChatContractStateTest {
 
     @Test
     fun `canStartPick is true only between one and the pick limit`() {
-        assertThat(bdState(emptySet()).canStartPick).isFalse() // 0 → disabled
-        assertThat(bdState(setOf("c0")).canStartPick).isTrue() // 1
+        assertThat(bdState(emptySet()).canStartPick).isFalse()
+        assertThat(bdState(setOf("c0")).canStartPick).isTrue()
         assertThat(bdState(setOf("c0", "c1", "c2")).canStartPick).isTrue() // BD_PICK_LIMIT(3)
-        // 4개 이상은 리듀서 상한 때문에 도달 불가 — 그래도 이 파생값 자체는 방어적으로 둔다.
         assertThat(bdState(setOf("c0", "c1", "c2", "c3")).canStartPick).isFalse()
     }
 
     @Test
     fun `canStartPick follows the session's own pick limit, not the constant`() {
-        // 상한이 상수 3에 고정돼 있으면 정원을 넘겨 저장할 수 있게 된다.
         val limited = { checked: Set<String> -> bdState(checked).copy(pickLimit = 2) }
         assertThat(limited(setOf("c0", "c1")).canStartPick).isTrue()
         assertThat(limited(setOf("c0", "c1", "c2")).canStartPick).isFalse()
@@ -91,7 +87,6 @@ class ChatContractStateTest {
 
     @Test
     fun `canStartPick is false at a zero pick limit no matter how many cards are checked`() {
-        // 상한 0이면 `1..0`이 빈 범위라 저장 CTA가 처음부터 비활성이다.
         val full = { checked: Set<String> -> bdState(checked).copy(pickLimit = 0) }
         assertThat(full(emptySet()).canStartPick).isFalse()
         assertThat(full(setOf("c0")).canStartPick).isFalse()
@@ -106,13 +101,11 @@ class ChatContractStateTest {
 
     @Test
     fun `inputEnabled is true in every ordinary conversation state`() {
-        assertThat(ChatContract.State().inputEnabled).isTrue() // idle
+        assertThat(ChatContract.State().inputEnabled).isTrue()
         assertThat(ChatContract.State(mode = ChatMode.BrainDump).inputEnabled).isTrue()
-        // 후보가 없으면 직접 적어야 하므로 입력이 열려 있어야 한다.
         assertThat(
             ChatContract.State(mode = ChatMode.Split, splitTarget = null).inputEnabled,
         ).isTrue()
-        // 대상이 정해진 뒤에는 후보가 남아 있어도 다시 열린다.
         assertThat(
             ChatContract.State(
                 mode = ChatMode.Split,

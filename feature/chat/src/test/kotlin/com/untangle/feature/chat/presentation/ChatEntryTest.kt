@@ -5,10 +5,6 @@ import com.untangle.feature.chat.homeSnapshot
 import com.untangle.feature.chat.savedTodo
 import org.junit.Test
 
-/**
- * 이 두 순수 함수가 "챗을 열면 무슨 대화가 뜨는가"를 혼자 정하므로, 5분기와 픽 상한의 **경계값**이
- * 곧 정책의 회귀 방지선이다.
- */
 class ChatEntryTest {
 
     @Test
@@ -64,15 +60,13 @@ class ChatEntryTest {
 
     @Test
     fun `pickLimit is the remaining capacity clamped to the zero-to-three range`() {
-        assertThat(homeSnapshot().pickLimit()).isEqualTo(BD_PICK_LIMIT) // 0개 → 3
+        assertThat(homeSnapshot().pickLimit()).isEqualTo(BD_PICK_LIMIT)
         assertThat(homeSnapshot(active = listOf(savedTodo("t1"))).pickLimit()).isEqualTo(2)
         assertThat(homeSnapshot(doneCount = 2).pickLimit()).isEqualTo(1)
     }
 
     @Test
     fun `a full day leaves no picks at all`() {
-        // 정원이 찬 날의 상한은 0 — 음수로 내려가지도, 1로 올라오지도 않는다(하한이 1이면 정원이
-        // 찬 날에도 한 개를 더 담을 수 있다).
         assertThat(homeSnapshot(doneCount = 3).pickLimit()).isEqualTo(0)
         assertThat(homeSnapshot(active = listOf(savedTodo("t1")), doneCount = 3).pickLimit())
             .isEqualTo(0)
@@ -80,6 +74,7 @@ class ChatEntryTest {
     }
 
     @Test
+    // 하한이 1이면 정원이 찬 날에도 한 개를 더 담을 수 있다.
     fun `the pick limit crosses to zero exactly at the daily cap`() {
         assertThat(homeSnapshot(doneCount = 2).pickLimit()).isEqualTo(1)
         assertThat(homeSnapshot(doneCount = 3).pickLimit()).isEqualTo(0)
@@ -102,7 +97,6 @@ class ChatEntryTest {
 
     @Test
     fun `entryTurns adds nothing for the policy-free entries`() {
-        // Standard = 정책 미개입 · FreshStart = 뒤이어 activeSegment가 BD 인트로를 그린다.
         assertThat(entryTurns(ChatEntry.Standard)).isEmpty()
         assertThat(entryTurns(ChatEntry.FreshStart)).isEmpty()
     }
@@ -150,7 +144,6 @@ class ChatEntryTest {
 
     @Test
     fun `bdPickPrompt asks for exactly this session's cap`() {
-        // 상한이 1인 세션에서 "3가지를 골라볼까요?"라고 물으면 바로 아래 캡션과 서로를 반박한다.
         assertThat(bdPickPrompt(3))
             .isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
         assertThat(bdPickPrompt(1))
@@ -159,8 +152,6 @@ class ChatEntryTest {
 
     @Test
     fun `bdPickPrompt stops asking when there is nothing to pick`() {
-        // 상한 0에 "0가지를 골라볼까요?"는 고장으로 읽힌다. 이 분기에서는 아무것도 담기지 않으므로
-        // 저장을 약속하는 말도 쓰지 않는다.
         assertThat(bdPickPrompt(0)).isEqualTo("오늘 할 일을 정리해봤어요.")
     }
 

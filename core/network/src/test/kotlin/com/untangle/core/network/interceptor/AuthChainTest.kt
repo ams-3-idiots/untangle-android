@@ -35,9 +35,9 @@ class AuthChainTest {
     }
 
     @Test
+    // refresh 호출 자체의 401을 또 refresh하는 재귀가 세션 mutex를 데드락시킨다 —
+    // authenticator는 refresher에 닿기조차 하면 안 된다.
     fun `401 on a sentinel-bearing request never triggers a refresh`() {
-        // refresh 호출 자체의 401을 또 refresh하는 재귀가 세션 mutex를 데드락시킨다 —
-        // authenticator는 refresher에 닿기조차 하면 안 된다.
         val refresher = RecordingRefresher(fresh = "fresh-token")
         enqueueUnauthorized(times = 2)
 
@@ -63,9 +63,9 @@ class AuthChainTest {
     }
 
     @Test
+    // application 인터셉터는 authenticator의 follow-up에 다시 돌지 않는다 — 재시도가 새 토큰을
+    // 달고 나가는 건 authenticator가 직접 세울 때뿐이다.
     fun `401 refreshes once and retries with the fresh bearer`() {
-        // application 인터셉터는 authenticator의 follow-up에 다시 돌지 않는다 — 재시도가 새
-        // 토큰을 달고 나가는 건 authenticator가 직접 세울 때뿐이다.
         val refresher = RecordingRefresher(fresh = "fresh-token")
         enqueueUnauthorized(times = 1)
         server.enqueue(MockResponse().setResponseCode(200))
@@ -80,9 +80,9 @@ class AuthChainTest {
     }
 
     @Test
+    // 예상 요청 수보다 401을 하나 더 넣는다 — 가드가 퇴행해 3번째 시도가 나가면 멈추는 대신
+    // 응답을 받아 단언이 바로 깨진다.
     fun `a retry that is also 401 gives up instead of refreshing again`() {
-        // 예상 요청 수보다 401을 하나 더 넣는다 — 가드가 퇴행해 3번째 시도가 나가면 멈추는 대신
-        // 응답을 받아 단언이 바로 깨진다.
         val refresher = RecordingRefresher(fresh = "fresh-token")
         enqueueUnauthorized(times = 3)
 

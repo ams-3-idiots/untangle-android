@@ -60,7 +60,6 @@ class UserPreferencesDataSourceTest {
         storeScope.cancel()
     }
 
-    // ---- 이름 ------------------------------------------------------------------------
 
     @Test
     fun userName_isNullWhenUnset() = runTest {
@@ -74,7 +73,6 @@ class UserPreferencesDataSourceTest {
         assertThat(source.userName.first()).isEqualTo("beom")
     }
 
-    /** 게이트가 이름 스텝을 건너뛰면 안 된다. */
     @Test
     fun userName_isNullWhenStoredBlank() = runTest {
         dataStore.edit { it[USER_NAME] = "   " }
@@ -82,7 +80,6 @@ class UserPreferencesDataSourceTest {
         assertThat(source.userName.first()).isNull()
     }
 
-    // ---- 이름 제안(프리필) -------------------------------------------------------------
 
     @Test
     fun setSuggestedName_roundTripsTrimmed() = runTest {
@@ -91,7 +88,6 @@ class UserPreferencesDataSourceTest {
         assertThat(source.suggestedName.first()).isEqualTo("beom")
     }
 
-    /** 남으면 직전 계정의 제안이 다음 사용자의 온보딩에 프리필된다. */
     @Test
     fun setSuggestedName_null_removesTheKey() = runTest {
         source.setSuggestedName("beom")
@@ -112,7 +108,6 @@ class UserPreferencesDataSourceTest {
         assertThat(dataStore.data.first()[SUGGESTED_NAME]).isNull()
     }
 
-    // ---- 온보딩 챗 진입 기록 / Revisit 마커 ---------------------------------------------
 
     @Test
     fun onboardingChatDone_isFalseWhenUnset() = runTest {
@@ -135,7 +130,6 @@ class UserPreferencesDataSourceTest {
         assertThat(source.lastRevisitDay.first()).isEqualTo("2026-08-05")
     }
 
-    // ---- clear ------------------------------------------------------------------------
 
     @Test
     fun clear_removesNameSuggestionOnboardingFlagAndRevisitMarker() = runTest {
@@ -154,9 +148,7 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs.asMap()).isEmpty()
     }
 
-    // ---- 읽기 실패 강등 + 관찰 지속 ---------------------------------------------------
 
-    /** 강등 방향은 flow 마다 다르다: 이름·제안·Revisit 마커는 `null`, 온보딩 플래그는 `false`. */
     @Test
     fun readFailure_degradesEachFlowInItsOwnSafeDirection() = runTest {
         val failing = { ScriptedDataStore(listOf(failingRead(), hangingRead())) }
