@@ -766,6 +766,113 @@ class ChatViewModelTest {
         assertThat(state.messages).doesNotContain(ChatMessage.User(SPLIT_SKIP_LABEL))
     }
 
+    // ---- onboarding decompose failure (#219 — 안내 → 1회 자동 재시도 → 홈 CTA) ------------------
+
+    @Test
+    fun `an onboarding decompose failure retries once and recovers silently`() {
+        coEvery { repository.startDecompose(any(), any()) } returnsMany listOf(
+            ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable),
+            ChatOutcome.Success(
+                DecomposeResult(
+                    sessionId = "dec-1",
+                    items = listOf(aiTask("1단계"), aiTask("2단계")),
+                    options = emptyList(),
+                    firstStep = null,
+                    assistantText = "쪼갰어요",
+                ),
+            ),
+        )
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
+
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+
+        coVerify(exactly = 2) { repository.startDecompose(any(), any()) }
+        assertThat(state.resultVisible).isTrue()
+        assertThat(state.onboardingFailure).isNull() // 성공 reveal이 안내를 지운다
+        assertThat(state.messages).doesNotContain(ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT))
+        // 이 턴은 결국 성공했다 — 실패로 세면 온보딩 실패율이 일반 챗과 비교 불가해진다.
+        assertThat(events("chat_ai_failed")).isEmpty()
+        verify(exactly = 1) { tti.start("chat:split_start") }
+        verify(exactly = 1) { tti.end("chat:split_start", TtiOutcome.SUCCESS) }
+    }
+
+    @Test
+    fun `a doubly failed onboarding decompose logs once and opens the way home`() = runTest {
+        coEvery { repository.startDecompose(any(), any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable)
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
+
+        vm.sideEffect.test {
+            vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+
+            // 시도는 최초 + 자동 재시도 1회로 고정(무한 루프 없음).
+            coVerify(exactly = 2) { repository.startDecompose(any(), any()) }
+            assertThat(state.onboardingFailure).isEqualTo(OnboardingAiFailure.Exhausted)
+            assertThat(state.thinking).isFalse()
+            assertThat(state.messages).contains(ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT))
+            // 적은 한 가지는 이미 저장돼 홈에 남는다 — 빈손으로 나가지 않는다.
+            assertThat(state.messages.last()).isEqualTo(ChatMessage.HomeCta)
+            coVerify(exactly = 1) { repository.addSplitTarget("이사 준비") }
+            // 사람이 본 안내는 하나 = 실패도 하나. trace도 한 번만 열고 닫는다.
+            assertThat(events("chat_ai_failed")).hasSize(1)
+            verify(exactly = 1) { tti.start("chat:split_start") }
+            verify(exactly = 1) { tti.end("chat:split_start", TtiOutcome.FAILURE) }
+            // 안내는 버블이 한다 — 스낵바로 같은 사실을 두 번 말하지 않는다.
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `a regular split failure still uses the snackbar and no retry`() = runTest {
+        coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
+        coEvery { repository.startDecompose(any(), any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable)
+        val vm = startVm()
+
+        vm.sideEffect.test {
+            vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
+
+            coVerify(exactly = 1) { repository.startDecompose(any(), any()) } // 재시도 없음
+            assertThat(state.onboardingFailure).isNull()
+            assertThat(state.messages).doesNotContain(ChatMessage.HomeCta)
+            assertThat(awaitItem()).isInstanceOf(ChatContract.SideEffect.ShowMessage::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `answering after an exhausted onboarding failure clears the notice and the way home`() {
+        coEvery { repository.startDecompose(any(), any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable)
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+        // 세션이 서지 못했으므로 이어가기도 startDecompose로 나간다(폴백).
+        coEvery { repository.startDecompose(any(), any()) } returns ChatOutcome.Success(
+            DecomposeResult(
+                sessionId = "dec-1",
+                items = listOf(aiTask("1단계")),
+                options = emptyList(),
+                firstStep = null,
+                assistantText = "쪼갰어요",
+            ),
+        )
+
+        vm.handleIntent(ChatContract.Intent.Send("다시 해줘")) // 대상이 서 있으니 이어가기 경로
+
+        assertThat(state.onboardingFailure).isNull()
+        // 안내는 스크롤백에 기록으로 남되 **한 번만** — 플래그를 승계하면 freeze된 버블 위에
+        // activeSegment가 같은 줄을 또 그린다.
+        assertThat(
+            state.messages.filterIsInstance<ChatMessage.Ai>().count { it.id == ONB_AI_FAILED_ID },
+        ).isEqualTo(1)
+        // 대화가 다시 나아갔으니 나가는 문은 닫힌다(live 마커라 얼려지지도 않았다).
+        assertThat(state.messages).doesNotContain(ChatMessage.HomeCta)
+        assertThat(state.resultVisible).isTrue()
+    }
+
     // ---- onboarding post-save input (#219 — 저장 후엔 홈 CTA로 끝난다) --------------------------
 
     @Test

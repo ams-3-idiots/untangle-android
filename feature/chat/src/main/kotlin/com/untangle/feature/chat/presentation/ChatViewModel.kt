@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.analytics.tti.TtiOutcome
+import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.Importance
@@ -31,6 +32,9 @@ import javax.inject.Inject
 
 /** SavedStateHandle key for the frozen transcript scrollback (process-death survival). */
 private const val KEY_HISTORY = "chat_history"
+
+/** 온보딩 분해 실패 시 자동 재시도 횟수 — 일반 챗은 0(스낵바 + 사용자 재전송). */
+private const val ONBOARDING_DECOMPOSE_RETRIES = 1
 
 /**
  * SavedStateHandle key marking an onboarding-chat run — written by `Enter(onboarding = true)` so a
@@ -402,6 +406,8 @@ internal class ChatViewModel @Inject constructor(
                     splitOptions = emptyList(),
                     resultVisible = false,
                     thinking = true,
+                    // freeze가 안내 버블을 히스토리에 남겼다 — 플래그까지 들고 가면 두 번 그려진다.
+                    onboardingFailure = null,
                     // 새 decompose 턴 — 직전 sp_turn의 👍/신고 대상과 분리된다.
                     turnSeq = state.turnSeq + 1,
                     // 직전 턴의 편집 상태 정리(맵 누적 방지 + 열린 편집 시트의 카드가 사라짐).
@@ -525,6 +531,7 @@ internal class ChatViewModel @Inject constructor(
                     resultCards = emptyList(),
                     splitOptions = emptyList(),
                     whatNowRec = null,
+                    onboardingFailure = null,
                     // 새 턴은 픽/편집 상태를 이어받지 않는다 — 턴 스코프 id로 매칭은 안 되지만
                     // 명시적으로 비우는 쪽이 분명하고 맵 누적도 막는다.
                     checkedCardIds = emptySet(),
@@ -542,6 +549,7 @@ internal class ChatViewModel @Inject constructor(
                     assistantText = event.assistantText,
                     resultCards = event.cards,
                     splitOptions = event.options,
+                    onboardingFailure = null,
                     aiSessionId = event.sessionId ?: state.aiSessionId,
                 )
 
@@ -556,6 +564,16 @@ internal class ChatViewModel @Inject constructor(
 
             // 실패: 인디케이터만 내린다(메시지·Split 대상은 유지, 에러는 스낵바) — 재시도 가능.
             ChatContract.Event.AiFailed -> state.copy(thinking = false)
+
+            is ChatContract.Event.OnboardingDecomposeFailed ->
+                state.copy(
+                    thinking = event.willRetry,
+                    onboardingFailure = if (event.willRetry) {
+                        OnboardingAiFailure.Retrying
+                    } else {
+                        OnboardingAiFailure.Exhausted
+                    },
+                )
 
             is ChatContract.Event.Committed ->
                 state.copy(
@@ -1104,32 +1122,72 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 온보딩은 나갈 문이 홈 CTA 하나뿐이라 실패를 **한 번 더** 시도한 뒤에야 그 문을 연다(일반 챗은
+     * 재시도 0 = 현행). 횟수를 지역 변수로 세므로 반복은 `1 + `[ONBOARDING_DECOMPOSE_RETRIES]로 고정
+     * — 상태를 보고 재호출하면 루프가 열릴 수 있다.
+     *
+     * trace는 **한 번만** 열고 닫는다: [ChatTti]의 구간 정의가 "다시 입력 가능해진 순간까지"라 체감
+     * 대기는 재시도를 포함한다(중간 시도는 [TtiStage.RETRY]로 남는다). 같은 이유로 `chat_ai_failed`도
+     * 최종 1회만 — repository가 이미 내부 재시도를 접어 올리므로 이 이벤트의 뜻은 "요청 1건"이 아니라
+     * "이 턴이 실패했다"이고, 중간까지 세면 온보딩 실패율이 일반 챗과 비교 불가해진다.
+     */
     private suspend fun handleDecompose(
         trace: String,
         call: suspend () -> ChatOutcome<DecomposeResult>,
     ) {
         tti.start(trace)
-        when (val outcome = call()) {
-            is ChatOutcome.Success -> {
-                val r = outcome.value
-                // items == null → 질문 턴(옵션만); firstStep은 단계 앞에 붙여 담기가 첫 하위로 저장한다.
-                val cards = r.items
-                    ?.let { (listOfNotNull(r.firstStep) + it).toCards("sp", currentState.turnSeq) }
-                    ?: emptyList()
-                val shown = reveal(ChatMode.Split) {
-                    ChatContract.Event.AiCardsRevealed(
-                        assistantText = r.assistantText.ifBlank { SP_RESULT_FALLBACK },
-                        cards = cards,
-                        options = r.options,
-                        sessionId = r.sessionId,
-                    )
+        val onboarding = currentState.onboarding
+        var retriesLeft = if (onboarding) ONBOARDING_DECOMPOSE_RETRIES else 0
+        var attempt = 1
+        while (true) {
+            when (val outcome = call()) {
+                is ChatOutcome.Success -> {
+                    val r = outcome.value
+                    // items == null → 질문 턴(옵션만); firstStep은 단계 앞에 붙여 담기가 첫 하위로 저장한다.
+                    val cards = r.items
+                        ?.let { (listOfNotNull(r.firstStep) + it).toCards("sp", currentState.turnSeq) }
+                        ?: emptyList()
+                    val shown = reveal(ChatMode.Split) {
+                        ChatContract.Event.AiCardsRevealed(
+                            assistantText = r.assistantText.ifBlank { SP_RESULT_FALLBACK },
+                            cards = cards,
+                            options = r.options,
+                            sessionId = r.sessionId,
+                        )
+                    }
+                    if (shown) logDecomposeTurn(cards.size, r.options.size)
+                    tti.end(trace, TtiOutcome.SUCCESS)
+                    return
                 }
-                if (shown) logDecomposeTurn(cards.size, r.options.size)
-                tti.end(trace, TtiOutcome.SUCCESS)
-            }
-            is ChatOutcome.Failure -> {
-                failAi(ChatMode.Split, outcome.status)
-                tti.end(trace, TtiOutcome.FAILURE)
+                is ChatOutcome.Failure -> {
+                    // reveal/failAi와 같은 가드 — 모드가 바뀌었거나 턴이 이미 닫혔으면 손대지 않는다.
+                    if (currentState.mode != ChatMode.Split || !currentState.thinking) {
+                        tti.end(trace, TtiOutcome.FAILURE)
+                        return
+                    }
+                    if (retriesLeft > 0) {
+                        retriesLeft--
+                        attempt++
+                        dispatch(ChatContract.Event.OnboardingDecomposeFailed(willRetry = true))
+                        tti.stage(trace, TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
+                        continue
+                    }
+                    if (onboarding) {
+                        // 스낵바는 띄우지 않는다 — 같은 사실을 버블과 두 번 말하지 않게.
+                        dispatch(ChatContract.Event.OnboardingDecomposeFailed(willRetry = false))
+                        analyticsHelper.logChatAiFailed(
+                            onboarding = true,
+                            mode = ChatMode.Split,
+                            status = outcome.status,
+                        )
+                        turnPromptAt = nowMs()
+                    } else {
+                        failAi(ChatMode.Split, outcome.status)
+                    }
+                    tti.end(trace, TtiOutcome.FAILURE)
+                    return
+                }
             }
         }
     }

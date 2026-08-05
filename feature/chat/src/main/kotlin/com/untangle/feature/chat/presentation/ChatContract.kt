@@ -67,6 +67,13 @@ internal interface ChatContract {
         val assistantText: String? = null,
         val resultCards: List<SuggestionCard> = emptyList(),
         val splitOptions: List<String> = emptyList(),
+        /**
+         * 온보딩 분해 실패 안내 단계 — **턴 스코프다**: fresh-State 재구성 분기의 승계 목록
+         * ([onboarding]·[userName]·[entry]·[pickLimit]·[pickTargets])에 **넣지 말 것**. [freeze]는
+         * `Ai`를 히스토리에 보존하므로, 안내 버블이 얼려진 뒤에도 이 값이 남아 있으면 [activeSegment]가
+         * 같은 버블을 한 번 더 그린다.
+         */
+        val onboardingFailure: OnboardingAiFailure? = null,
         val whatNowRec: WhatNowRecommendation? = null,
         val aiSessionId: String? = null,
         val checkedCardIds: Set<String> = emptySet(),
@@ -303,6 +310,12 @@ internal interface ChatContract {
         ) : Event
 
         data object AiFailed : Event
+
+        /**
+         * 온보딩 분해가 실패했다 — [willRetry]면 인디케이터를 유지한 채 안내만 얹고(자동 재시도가
+         * 뒤따른다), 아니면 인디케이터를 내리고 나갈 문([ChatMessage.HomeCta])을 연다.
+         */
+        data class OnboardingDecomposeFailed(val willRetry: Boolean) : Event
 
         /**
          * 저장 완료 — post-save 단계로 대화 지속. [savedTasks](BrainDump only)가 저장 행(생성 id,
