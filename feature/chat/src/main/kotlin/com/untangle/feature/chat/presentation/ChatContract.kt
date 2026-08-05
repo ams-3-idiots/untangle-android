@@ -216,6 +216,13 @@ internal interface ChatContract {
         data class ModeSelected(val mode: ChatMode) : Event
 
         /**
+         * 저장 뒤 다시 잰 오늘 픽 상한 — 대화를 끊지 않고 [State.pickLimit]만 갱신한다(같은 세션의
+         * 다음 쏟아내기가 방금 저장한 만큼 줄어든 자리 수를 본다). 판정 전체를 다시 돌리는
+         * [EntryResolved]와 달리 안내 턴을 붙이지 않는다.
+         */
+        data class PickLimitRefreshed(val pickLimit: Int) : Event
+
+        /**
          * Split 대상 마운트 — 컨텍스트 진입·split-pick 확정 공용(이벤트를 나누면 동일한 fresh-State
          * 재구성이 두 벌로 갈라진다). [echoTitle]: split-pick은 대화 중에 **고른 답**이라 제목을 유저
          * 말풍선으로 남겨야 반응이 보이고(정본 418:22293), 컨텍스트 진입은 진입 파라미터라 echo 없음.
