@@ -1,7 +1,7 @@
 package com.untangle.feature.login.presentation.login
 
 import androidx.lifecycle.viewModelScope
-import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
