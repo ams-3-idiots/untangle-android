@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "firebase": {
+      "command": "npx",
+      "args": ["-y", "firebase-tools@15.25.1", "mcp"]
+    },
+    "google-analytics": {
+      "command": "uvx",
+      "args": ["--from", "analytics-mcp==0.7.0", "analytics-mcp"]
+    }
+  }
+}
