@@ -36,7 +36,12 @@ internal class FirebaseAnalyticsEnvironment @Inject constructor(
         val property = AnalyticsParams.normalizeUserProperty(EnvironmentTags.ENV, buildType)
         firebaseAnalytics.setUserProperty(property.name, property.value)
 
-        if (BuildConfig.DEBUG) Log.d(TAG, "environment ${defaults.params.render()}")
+        // 이 경로는 `AnalyticsHelper`를 거치지 않아 `StubAnalyticsHelper`의 미러가 닿지 않는다 —
+        // 정규화가 이름을 drop하거나 값을 자르면 여기서 찍지 않는 한 어디에도 남지 않는다.
+        if (BuildConfig.DEBUG) {
+            (defaults.warnings + property.warnings).forEach { Log.w(TAG, it) }
+            Log.d(TAG, "environment ${defaults.params.render()}")
+        }
     }
 
     private companion object {
