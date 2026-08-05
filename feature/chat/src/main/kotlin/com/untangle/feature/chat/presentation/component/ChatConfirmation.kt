@@ -18,6 +18,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.priority
+import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.HOME_CTA_LABEL
@@ -96,7 +98,7 @@ private fun QuickAddResultCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = draft.title.ifBlank { "새 할 일" },
+                    text = draft.title.ifBlank { stringResource(R.string.chat_quick_add_untitled) },
                     style = UntangleTheme.typography.subtitle1,
                     color = colors.label.strong,
                     modifier = Modifier.weight(1f),
@@ -106,7 +108,7 @@ private fun QuickAddResultCard(
                 if (!readOnly) {
                     Icon(
                         imageVector = UntangleIcons.Pen,
-                        contentDescription = "수정",
+                        contentDescription = stringResource(R.string.chat_card_cd_edit),
                         tint = colors.label.assistive,
                         modifier = Modifier
                             .size(20.dp)
@@ -143,8 +145,8 @@ private fun QuickAddResultCard(
         }
         if (!readOnly) {
             CtaSection(
-                saveText = "저장하기",
-                retryText = "다시 작성하기",
+                saveText = stringResource(R.string.chat_cta_save),
+                retryText = stringResource(R.string.chat_cta_rewrite),
                 saveEnabled = true,
                 onSave = { onIntent(ChatContract.Intent.Commit) },
                 onRetry = { onIntent(ChatContract.Intent.Regenerate) },
@@ -190,7 +192,7 @@ private fun BrainDumpResultCard(
             CtaSection(
                 // 라벨에 선택 개수가 들어간다("3가지 저장하기") — 0개(비활성)면 개수 없이 폴백.
                 saveText = startLabel(state.commitCount),
-                retryText = "다시 정리하기",
+                retryText = stringResource(R.string.chat_cta_reorganize),
                 saveEnabled = state.canStartPick,
                 onSave = { onIntent(ChatContract.Intent.Commit) },
                 onRetry = { onIntent(ChatContract.Intent.Regenerate) },
@@ -280,7 +282,7 @@ private fun SplitStepsResultCard(
         if (!readOnly) {
             CtaSection(
                 saveText = SAVE_LABEL,
-                retryText = "더 쪼개기",
+                retryText = stringResource(R.string.chat_cta_split_more),
                 saveEnabled = state.visibleCards.isNotEmpty(),
                 onSave = { onIntent(ChatContract.Intent.Commit) },
                 onRetry = { onIntent(ChatContract.Intent.Regenerate) },
@@ -342,7 +344,7 @@ private fun FieldDivider() {
 private fun RowEditButton(onEdit: () -> Unit) {
     Icon(
         imageVector = UntangleIcons.Pen,
-        contentDescription = "수정",
+        contentDescription = stringResource(R.string.chat_card_cd_edit),
         tint = UntangleTheme.colors.label.alternative,
         modifier = Modifier
             .size(20.dp)
@@ -426,17 +428,27 @@ internal fun WhatNowPickCard(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = pick.taskTitle ?: "지금 하면 좋은 일",
+                    text = pick.taskTitle ?: stringResource(R.string.chat_what_now_default_title),
                     style = UntangleTheme.typography.title3,
                     color = colors.label.strong,
                 )
-                SoftTile(label = "이유", value = pick.reason, emphasised = false)
-                pick.firstStep?.let { SoftTile(label = "첫 단계", value = it, emphasised = true) }
+                SoftTile(
+                    label = stringResource(R.string.chat_what_now_reason_label),
+                    value = pick.reason,
+                    emphasised = false,
+                )
+                pick.firstStep?.let {
+                    SoftTile(
+                        label = stringResource(R.string.chat_what_now_first_step_label),
+                        value = it,
+                        emphasised = true,
+                    )
+                }
 
                 if (!state.committed) {
                     CtaSection(
-                        saveText = "저장하기",
-                        retryText = "다시 작성하기",
+                        saveText = stringResource(R.string.chat_cta_save),
+                        retryText = stringResource(R.string.chat_cta_rewrite),
                         saveEnabled = true,
                         onSave = { onIntent(ChatContract.Intent.Commit) },
                         onRetry = { onIntent(ChatContract.Intent.Regenerate) },

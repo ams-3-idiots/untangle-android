@@ -12,10 +12,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.CardDraft
 import com.untangle.feature.chat.presentation.SuggestionCard
 
@@ -56,7 +58,7 @@ internal fun ChatStepEditSheet(
                         color = colors.primary.light,
                         shape = UntangleTheme.shapes.md,
                     ),
-                placeholder = "단계 이름",
+                placeholder = stringResource(R.string.chat_step_edit_title_placeholder),
                 shape = UntangleTheme.shapes.md,
                 backgroundColor = colors.background.basic,
             )

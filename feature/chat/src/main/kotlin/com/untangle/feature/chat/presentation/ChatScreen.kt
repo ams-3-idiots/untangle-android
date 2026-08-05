@@ -26,11 +26,13 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
+import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.component.ChatCardDetailSheet
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
@@ -150,7 +152,7 @@ internal fun ChatScreen(
             // 복귀하므로 대화를 읽는 모든 순간에는 고지가 함께 보인다.
             if (!imeVisible && state.splitOptions.isEmpty()) {
                 Text(
-                    text = "Untangle은 AI이며 실수할 수 있습니다",
+                    text = stringResource(R.string.chat_ai_disclosure),
                     style = UntangleTheme.typography.caption2,
                     color = UntangleTheme.colors.label.neutral,
                     textAlign = TextAlign.Center,
@@ -183,7 +185,7 @@ internal fun ChatScreen(
             val onDismiss = { onIntent(ChatContract.Intent.CloseCardDetail) }
             if (state.mode == ChatMode.Split) {
                 ChatStepEditSheet(
-                    parentTitle = state.splitTarget ?: "하위 단계",
+                    parentTitle = state.splitTarget ?: stringResource(R.string.chat_step_edit_default_parent_title),
                     card = card,
                     draft = draft,
                     onUpdate = onUpdate,
@@ -204,7 +206,7 @@ internal fun ChatScreen(
     // 인텐트로 되돌린다(시트가 스스로 닫지 않는다). title은 settings의 "피드백 보내기"와 구분.
     if (state.reportTargetId != null) {
         UntangleReportSheet(
-            title = "응답 신고하기",
+            title = stringResource(R.string.chat_report_sheet_title),
             typeOptions = REPORT_TYPE_OPTIONS,
             notice = REPORT_NOTICE,
             onSubmit = { typeIndex, detailText ->
