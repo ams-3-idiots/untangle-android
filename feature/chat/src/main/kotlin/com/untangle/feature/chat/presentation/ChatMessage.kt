@@ -45,7 +45,7 @@ internal sealed interface ChatMessage {
     @Serializable
     data object ModeChips : ChatMessage
 
-    /** 재방문 진입 칩([ChatEntry.Refill]) — 정적 피커라 [freeze]가 히스토리에 남긴다(고른 맥락 보존). */
+    /** 재방문 진입 칩([ChatEntry.Ongoing]) — 정적 피커라 [freeze]가 히스토리에 남긴다(고른 맥락 보존). */
     @Serializable
     data class EntryChips(val canSplit: Boolean) : ChatMessage
 
@@ -139,32 +139,11 @@ internal const val SAVE_LABEL = "저장하기"
 
 /* BD 플로우 카피(Figma "Brain dump" 413:11443 · "Break down" 413:11585) — 일반 챗·온보딩 공용. */
 
-/**
- * BD 결과 버블 — 서버 assistantText는 reveal 트리거로만 쓰고 카피는 스크립트다. 묻는 개수는 이
- * 세션의 상한이어야 한다: 상수 3으로 두면 바로 아래 [pickLimitNotice] 캡션과 서로를 반박한다.
- * 0이면 고르라고 묻지 않는다(고를 수 있는 수가 없는데 질문만 남으면 고장으로 읽힌다) — 이유는
- * 캡션이 말하므로 되풀이하지 않는다. 개행은 카피의 일부다.
- */
-internal fun bdPickPrompt(limit: Int): String =
-    if (limit <= 0) {
-        "오늘 할 일을 정리해봤어요."
-    } else {
-        "오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 ${limit}가지를 골라볼까요?"
-    }
+/** BD 결과 버블 — 서버 assistantText는 reveal 트리거로만 쓰고 카피는 스크립트다. */
+internal const val BD_RESULT_PROMPT = "오늘 할 일을 정리해봤어요."
 
 /** BD 확정 CTA + 저장 echo 라벨(버튼·말풍선 일치). [n]=0(비활성)이면 [SAVE_LABEL] 폴백. */
 internal fun startLabel(n: Int): String = if (n > 0) "${n}가지 저장하기" else SAVE_LABEL
-
-/**
- * BD 카드 픽 상한 안내 — 카드 내 캡션(스낵바 금지). 상한이 세션마다 달라 함수다. 0이면 "몇 개까지"가
- * 아니라 오늘 정원이 이미 찼다는 사실을 말한다(고를 수 있는 수가 없다).
- */
-internal fun pickLimitNotice(limit: Int): String =
-    if (limit <= 0) {
-        "오늘 할 일 ${BD_PICK_LIMIT}개가 이미 정해져 있어요"
-    } else {
-        "오늘 끝낼 일은 ${limit}개까지만 고를 수 있어요"
-    }
 
 internal fun bdSavedText(n: Int): String = "오늘 할 ${n}가지 일을 저장했어요."
 
@@ -177,20 +156,10 @@ internal const val SPLIT_SKIP_LABEL = "아직 없어"
 
 /* 재방문 진입 카피 — 인사 다음에 오늘 상황을 되짚는 안내 버블. 개행(`\n`)은 카피의 일부다. */
 
-/**
- * [ChatEntry.Refill] 안내. 남은 할 일 제목을 나열하지 않는다(방금 홈에서 보고 온 목록) — 물을 것은
- * "몇 개를 더 고를지"뿐. [allDone]일 때만 한 줄을 덧붙여 선택지가 [쏟아내기] 하나뿐인 이유를 짚는다.
- */
-internal fun refillPrompt(remaining: Int, allDone: Boolean): String {
-    val ask = "오늘 끝낼 일 ${remaining}개를 더 골라볼까요?"
-    return if (allDone) "지금까지 정한 일은 모두 끝냈어요.\n$ask" else ask
-}
-
-internal const val SPLIT_ONLY_PROMPT =
-    "오늘 할 일은 이미 다 정해졌어요.\n이 중에 더 작게 나눠보고 싶은 일이 있나요?"
+internal const val ONGOING_PROMPT = "무엇을 더 정리해볼까요?"
 
 internal const val ALL_DONE_PROMPT =
-    "오늘 할 일을 모두 끝냈어요!\n푹 쉬다가 내일 다시 만나요."
+    "오늘 할 일을 모두 끝냈어요!\n더 해보고 싶은 게 있으면 말씀해주세요."
 
 /**
  * 진입 분기가 히스토리에 얹는 안내 턴 — 진입 직후와 저장/스킵 직후가 **같은 함수**를 써서 안내가
@@ -199,25 +168,20 @@ internal const val ALL_DONE_PROMPT =
  */
 internal fun entryTurns(entry: ChatEntry): List<ChatMessage> = when (entry) {
     ChatEntry.Standard, ChatEntry.FreshStart -> emptyList()
-    is ChatEntry.Refill -> listOf(
-        ChatMessage.Ai(ENTRY_REFILL_ID, refillPrompt(entry.remaining, allDone = !entry.canSplit)),
-        ChatMessage.EntryChips(canSplit = entry.canSplit),
+    ChatEntry.Ongoing -> listOf(
+        ChatMessage.Ai(ENTRY_ONGOING_ID, ONGOING_PROMPT),
+        ChatMessage.EntryChips(canSplit = true),
     )
-    ChatEntry.SplitOnly -> listOf(ChatMessage.Ai(ENTRY_SPLIT_ID, SPLIT_ONLY_PROMPT))
-    ChatEntry.AllDone -> listOf(ChatMessage.Ai(ENTRY_ALL_DONE_ID, ALL_DONE_PROMPT))
+    // 쪼갤 미완료가 없어 칩은 [쏟아내기] 하나뿐 — 입력바는 열려 있어 그대로 적어도 된다.
+    ChatEntry.AllDone -> listOf(
+        ChatMessage.Ai(ENTRY_ALL_DONE_ID, ALL_DONE_PROMPT),
+        ChatMessage.EntryChips(canSplit = false),
+    )
 }
 
 /* 진입 안내 버블 id — 고정 프레이밍 문구라 턴 스코프가 아니다(피드백이 붙지 않는다). */
-internal const val ENTRY_REFILL_ID = "entry_refill"
-internal const val ENTRY_SPLIT_ID = "entry_split"
+internal const val ENTRY_ONGOING_ID = "entry_ongoing"
 internal const val ENTRY_ALL_DONE_ID = "entry_all_done"
-internal const val CAP_REJECT_ID = "cap_reject"
-
-/**
- * Write-first 쪼개기가 정원에 막혔을 때의 안내 — **저장하지 않았다는 사실만** 말한다: 이유와 다음
- * 초대는 곧이어 붙는 재판정 안내([SPLIT_ONLY_PROMPT] 등)가 한다(같은 말을 두 버블이 하지 않게).
- */
-internal const val SPLIT_TARGET_REJECTED_NOTICE = "오늘은 자리가 없어 저장하지 않았어요."
 
 /** 온보딩 인사 버블 — 카피는 일반 인사와 같고 id만 달라 온보딩 시드와 구분된다. */
 internal const val ONB_GREETING_ID = "onb_greeting"
@@ -313,7 +277,7 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                 // 결과 버블 ↔ Feedback 마커가 같은 턴 스코프 id를 공유한다.
                 val bdResultId = resultId(BD_RESULT_BASE, state.turnSeq)
                 if (state.resultCards.isNotEmpty()) {
-                    add(ChatMessage.Ai(bdResultId, bdPickPrompt(state.pickLimit)))
+                    add(ChatMessage.Ai(bdResultId, BD_RESULT_PROMPT))
                     add(ChatMessage.Confirmation)
                     add(ChatMessage.Feedback(bdResultId))
                 } else {
@@ -358,8 +322,8 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
         ChatMode.Split -> {
             if (state.splitTarget == null && state.pickTargets.isNotEmpty()) {
                 // 대상 고르기 단계: 오늘의 후보가 있으면 write-first 대신 선택 카드(같은 일을 다시
-                // 적게 하지 않는다). 질문 버블은 칩 진입에만 — 진입 판정으로 열린 경우엔 entryTurns
-                // 안내가 이미 히스토리에 있어 두 번 묻는 꼴이 된다.
+                // 적게 하지 않는다). 질문 버블은 칩 진입에만 — 칩을 거치지 않고 이 단계에 서 있으면
+                // 무엇을 고르라는 안내가 이미 히스토리에 있어 두 번 묻는 꼴이 된다.
                 if (state.chipEntered) add(ChatMessage.Ai("sp_pick_prompt", SPLIT_PICK_PROMPT))
                 add(ChatMessage.SplitPick)
             } else if (state.splitTarget == null) {

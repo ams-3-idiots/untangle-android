@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.presentation.ChatContract
-import com.untangle.feature.chat.presentation.ChatEntry
 import com.untangle.feature.chat.presentation.ChatMode
 
 /* --------------------------------------------------------------------------------------
@@ -112,7 +111,6 @@ private fun SplitOptionButton(
 }
 
 private fun placeholderFor(state: ChatContract.State): String = when {
-    state.entry == ChatEntry.AllDone -> "오늘은 여기까지예요"
     state.mode == ChatMode.Split && state.splitTarget == null && state.pickTargets.isNotEmpty() ->
         "위에서 쪼갤 일을 골라주세요"
 
