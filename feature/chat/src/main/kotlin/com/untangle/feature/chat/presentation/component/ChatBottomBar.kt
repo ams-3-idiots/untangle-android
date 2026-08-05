@@ -116,6 +116,12 @@ private fun placeholderFor(state: ChatContract.State): String = when {
     state.mode == ChatMode.Split && state.splitTarget == null && state.pickTargets.isNotEmpty() ->
         "위에서 쪼갤 일을 골라주세요"
 
+    // 온보딩은 아래 Split 분기보다 먼저 갈라진다 — "오늘 꼭 끝내고 싶은 일"을 물어놓고 입력바가
+    // "쪼개고 싶은 일"을 요구하면 두 문장이 서로를 반박한다.
+    state.onboarding && state.committed -> "홈으로 가서 시작해볼까요?"
+    state.onboarding && state.mode == ChatMode.Split && state.splitTarget == null ->
+        "오늘 꼭 끝내고 싶은 일을 적어주세요"
+
     // BD 저장 후 쪼개기 질문 단계: 진행은 선택 카드로 — 온보딩 자유 입력은 no-op이라 placeholder가
     // 이유를 안내한다(일반 챗도 동일 카피, 새 BD 입력 자체는 허용).
     state.committed && state.mode == ChatMode.BrainDump && state.savedTasks.isNotEmpty() ->

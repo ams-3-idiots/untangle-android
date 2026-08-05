@@ -513,6 +513,87 @@ class ChatMessageTest {
         assertThat(segment).doesNotContain(ChatMessage.ModeChips)
     }
 
+    // ---- activeSegment(): 온보딩 write-first · 실패 안내 (#219) --------------------------------
+
+    @Test
+    fun `activeSegment asks the onboarding question instead of the split write prompt`() {
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.Split, onboarding = true, splitTarget = null),
+        )
+        assertThat(segment).containsExactly(ChatMessage.Ai(ONB_ASK_ID, ONB_ASK_TEXT))
+        assertThat(segment).doesNotContain(ChatMessage.Ai("sp_write_prompt", SP_WRITE_PROMPT))
+    }
+
+    @Test
+    fun `a retrying onboarding failure shows the notice above the typing indicator`() {
+        val segment = activeSegment(
+            onboardingFailureState(OnboardingAiFailure.Retrying, thinking = true),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT),
+            ChatMessage.Typing,
+        ).inOrder()
+        // 재시도 중엔 나가는 문을 열지 않는다 — 아직 이 턴이 끝나지 않았다.
+        assertThat(segment).doesNotContain(ChatMessage.HomeCta)
+    }
+
+    @Test
+    fun `an exhausted onboarding failure opens the way home`() {
+        val segment = activeSegment(
+            onboardingFailureState(OnboardingAiFailure.Exhausted, thinking = false),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT),
+            ChatMessage.HomeCta,
+        ).inOrder()
+    }
+
+    @Test
+    fun `the onboarding failure notice is frozen once and never redrawn`() {
+        // freeze는 Ai 버블을 히스토리에 **보존**한다 — 플래그가 다음 턴으로 승계되면 같은 안내가 두
+        // 번 그려진다(리듀서가 명시 리셋하는 이유). CTA는 live 마커라 얼려지지 않는다.
+        val failed = onboardingFailureState(OnboardingAiFailure.Exhausted, thinking = false)
+        val frozen = failed.freeze()
+        assertThat(frozen).contains(ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT))
+        assertThat(frozen).doesNotContain(ChatMessage.HomeCta)
+
+        val nextTurn = failed.copy(history = frozen, onboardingFailure = null, thinking = true)
+        assertThat(activeSegment(nextTurn)).doesNotContain(
+            ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT),
+        )
+        assertThat(nextTurn.messages.filterIsInstance<ChatMessage.Ai>().count {
+            it.id == ONB_AI_FAILED_ID
+        }).isEqualTo(1)
+    }
+
+    @Test
+    fun `an onboarding day that is already finished still offers the way home`() {
+        // 정원 폴백이 축하 분기로 끝나면 대화도 입력도 닫힌다 — 강제 시트엔 CTA 말고 나갈 문이 없다.
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.None, onboarding = true, entry = ChatEntry.AllDone),
+        )
+        assertThat(segment).containsExactly(ChatMessage.HomeCta)
+    }
+
+    @Test
+    fun `a finished day outside onboarding stays idle with no CTA`() {
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.None, entry = ChatEntry.AllDone),
+        )
+        assertThat(segment).isEmpty()
+    }
+
+    /** An onboarding Split turn whose decompose call failed — [stage] picks the notice's shape. */
+    private fun onboardingFailureState(stage: OnboardingAiFailure, thinking: Boolean) =
+        ChatContract.State(
+            mode = ChatMode.Split,
+            onboarding = true,
+            splitTarget = "이사 준비",
+            splitTargetId = "id-1",
+            thinking = thinking,
+            onboardingFailure = stage,
+        )
+
     /** A committed Split state (steps shown + saved) — [onboarding] toggles the #131 ending. */
     private fun splitCommittedState(onboarding: Boolean) = ChatContract.State(
         mode = ChatMode.Split,

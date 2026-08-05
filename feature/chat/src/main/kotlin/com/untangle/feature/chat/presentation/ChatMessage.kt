@@ -7,6 +7,13 @@ import kotlinx.serialization.Serializable
 internal enum class ChatMode { None, BrainDump, Split, QuickAdd, WhatNow }
 
 /**
+ * 온보딩 분해 실패의 안내 단계 — **온보딩 전용**(일반 챗은 `AiFailed` + 스낵바 그대로). [Retrying]은
+ * 안내 버블 + 인디케이터(자동 재시도가 곧바로 뒤따른다), [Exhausted]는 안내 버블 + [ChatMessage.HomeCta]:
+ * 강제 시트를 나갈 문이 CTA 하나뿐인데 적은 한 가지는 이미 저장돼 홈에 남으므로 빈손으로 나가지 않는다.
+ */
+internal enum class OnboardingAiFailure { Retrying, Exhausted }
+
+/**
  * One item in the chat transcript(= frozen history + live [activeSegment]). Rich marker는 데이터를
  * 싣지 않는다 — 화면이 현재 State를 읽어 확장한다. `@Serializable`로 scrollback이 프로세스 데스를
  * 살아남는다; 히스토리에 얼려지는 것은 비대화형 subtype뿐이라([freeze]) payload는 strings/enums다.
@@ -223,7 +230,18 @@ internal const val SPLIT_TARGET_REJECTED_NOTICE = "오늘은 자리가 없어 �
 internal const val ONB_GREETING_ID = "onb_greeting"
 internal const val ONB_GREETING_TEXT = GREETING_TEXT
 
-// TODO(디자인 카피): 온보딩 완주 버블 문구는 임시본(#131 당시 디자인 정본 부재) — 확정 카피 도착 시 교체.
+/**
+ * 온보딩 첫 질문 — write-first 쪼개기의 대상을 묻는다. 같은 단계의 일반 챗 카피([SP_WRITE_PROMPT])와
+ * **id를 나눈다**: 사용자는 아직 "쪼개기"라는 말을 모르고, 한 id에 두 카피가 실리면 얼려진 히스토리가
+ * 어느 문장이었는지 잃는다.
+ */
+internal const val ONB_ASK_ID = "onb_ask"
+internal const val ONB_ASK_TEXT = "오늘 꼭 끝내고 싶은 일 한 가지는 무엇인가요?"
+
+// TODO(디자인 카피): 온보딩 실패·완주 버블 문구는 임시본(#131 당시 디자인 정본 부재) — 확정 카피 도착 시 교체.
+internal const val ONB_AI_FAILED_ID = "onb_ai_failed"
+internal const val ONB_AI_FAILED_TEXT = "불러오기를 실패했어요"
+
 internal const val ONB_DONE_TEXT = "좋아요, 오늘의 준비는 끝났어요! 이제 홈에서 하나씩 시작해볼까요?"
 
 internal const val HOME_CTA_LABEL = "홈으로 가기"
@@ -303,7 +321,11 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
         add(ChatMessage.ModeSwitch(state.mode.chipLabel()))
     }
     when (state.mode) {
-        ChatMode.None -> Unit // Idle: 인사는 history에 있다.
+        // Idle: 인사는 history에 있다. 단 온보딩에서 판정이 축하 분기로 끝나면(정원 폴백) 대화도
+        // 입력도 닫혀 강제 시트를 나갈 문이 없다 — 여기서 연다.
+        ChatMode.None -> if (state.onboarding && state.entry == ChatEntry.AllDone) {
+            add(ChatMessage.HomeCta)
+        }
 
         ChatMode.BrainDump -> {
             if (!state.introShown) add(ChatMessage.Ai(BD_INTRO_ID, BD_INTRO))
@@ -363,9 +385,17 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                 if (state.chipEntered) add(ChatMessage.Ai("sp_pick_prompt", SPLIT_PICK_PROMPT))
                 add(ChatMessage.SplitPick)
             } else if (state.splitTarget == null) {
-                add(ChatMessage.Ai("sp_write_prompt", SP_WRITE_PROMPT))
+                // 온보딩은 "쪼갤 일"이 아니라 "오늘 끝낼 한 가지"를 묻는다 — 같은 write-first 단계지만
+                // 사용자가 아직 쪼개기라는 말을 모른다. 중복 렌더 가드는 불필요: 대상이 생기면
+                // SplitTargetCreated가 이 버블을 freeze로 얼리고 이 분기 자체가 꺼진다.
+                if (state.onboarding) add(ChatMessage.Ai(ONB_ASK_ID, ONB_ASK_TEXT))
+                else add(ChatMessage.Ai("sp_write_prompt", SP_WRITE_PROMPT))
             } else {
                 // echo·답변된 질문은 리듀서가 얼려 두므로 live 세그먼트는 현재 AI 턴뿐이다.
+                // 분해 실패 안내 — 재시도 중이면 아래 인디케이터가, 소진됐으면 아래 CTA가 뒤따른다.
+                if (state.onboardingFailure != null) {
+                    add(ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT))
+                }
                 if (state.thinking) {
                     add(ChatMessage.Typing)
                 } else {
@@ -375,6 +405,10 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                         add(ChatMessage.Confirmation)
                         add(ChatMessage.Feedback(spTurnId))
                     }
+                }
+                // 대화가 더 못 나아간다 — 적은 한 가지는 이미 저장돼 홈에 남으므로 나가는 문을 연다.
+                if (state.onboardingFailure == OnboardingAiFailure.Exhausted) {
+                    add(ChatMessage.HomeCta)
                 }
                 if (state.committed) {
                     add(ChatMessage.User(SAVE_LABEL))

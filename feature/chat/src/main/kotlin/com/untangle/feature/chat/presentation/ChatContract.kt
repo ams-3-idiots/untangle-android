@@ -67,6 +67,13 @@ internal interface ChatContract {
         val assistantText: String? = null,
         val resultCards: List<SuggestionCard> = emptyList(),
         val splitOptions: List<String> = emptyList(),
+        /**
+         * 온보딩 분해 실패 안내 단계 — **턴 스코프다**: fresh-State 재구성 분기의 승계 목록
+         * ([onboarding]·[userName]·[entry]·[pickLimit]·[pickTargets])에 **넣지 말 것**. [freeze]는
+         * `Ai`를 히스토리에 보존하므로, 안내 버블이 얼려진 뒤에도 이 값이 남아 있으면 [activeSegment]가
+         * 같은 버블을 한 번 더 그린다.
+         */
+        val onboardingFailure: OnboardingAiFailure? = null,
         val whatNowRec: WhatNowRecommendation? = null,
         val aiSessionId: String? = null,
         val checkedCardIds: Set<String> = emptySet(),
@@ -108,12 +115,14 @@ internal interface ChatContract {
         val splitPickVisible: Boolean get() = activeSegment(this).any { it is ChatMessage.SplitPick }
 
         /**
-         * 자유 입력이 무의미한 두 상황에서만 입력바를 막는다 — [ChatEntry.AllDone](대화를 열지
-         * 않는다), 그리고 쪼갤 대상을 위 카드에서 골라야 하는 단계(Split + 대상 미확정 + 후보 존재).
+         * 자유 입력이 무의미한 세 상황에서만 입력바를 막는다 — [ChatEntry.AllDone](대화를 열지
+         * 않는다), 쪼갤 대상을 위 카드에서 골라야 하는 단계(Split + 대상 미확정 + 후보 존재), 그리고
+         * 저장을 마친 온보딩(홈 CTA로 끝난다 — 새 대화를 시작할 자리가 아니다).
          */
         val inputEnabled: Boolean
             get() = entry != ChatEntry.AllDone &&
-                !(mode == ChatMode.Split && splitTarget == null && pickTargets.isNotEmpty())
+                !(mode == ChatMode.Split && splitTarget == null && pickTargets.isNotEmpty()) &&
+                !(onboarding && committed)
 
         /** The values a card commits with — the user's detail draft if any, else the AI card's own values. */
         fun effectiveDraft(card: SuggestionCard): CardDraft = cardDrafts[card.id]
@@ -301,6 +310,12 @@ internal interface ChatContract {
         ) : Event
 
         data object AiFailed : Event
+
+        /**
+         * 온보딩 분해가 실패했다 — [willRetry]면 인디케이터를 유지한 채 안내만 얹고(자동 재시도가
+         * 뒤따른다), 아니면 인디케이터를 내리고 나갈 문([ChatMessage.HomeCta])을 연다.
+         */
+        data class OnboardingDecomposeFailed(val willRetry: Boolean) : Event
 
         /**
          * 저장 완료 — post-save 단계로 대화 지속. [savedTasks](BrainDump only)가 저장 행(생성 id,

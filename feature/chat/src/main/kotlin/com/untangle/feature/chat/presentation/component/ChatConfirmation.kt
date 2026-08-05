@@ -506,6 +506,9 @@ internal fun SplitPickCard(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = state.splitPickId != null,
                 )
+                // 스킵은 BD 저장 직후 턴에만. 온보딩에서 이 카드가 뜨는 경로는 정원 폴백뿐이고
+                // 그 재구성은 committed=false라 이미 숨지만, 그 불변식이 리듀서 배치에 달려 있어
+                // 온보딩 가드를 남긴다.
                 if (!state.onboarding && state.committed) {
                     Text(
                         text = SPLIT_SKIP_LABEL,
