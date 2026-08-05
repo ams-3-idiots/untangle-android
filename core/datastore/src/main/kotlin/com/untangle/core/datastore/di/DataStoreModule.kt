@@ -1,9 +1,12 @@
 package com.untangle.core.datastore.di
 
 import android.content.Context
+import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.Module
 import dagger.Provides
@@ -47,7 +50,9 @@ internal object DataStoreModule {
     @SessionDataStore
     fun providesSessionDataStore(
         @ApplicationContext context: Context,
-    ): DataStore<Preferences> = PreferenceDataStoreFactory.create {
+    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        corruptionHandler = replaceCorruptedStore(),
+    ) {
         context.preferencesDataStoreFile("untangle_session")
     }
 
@@ -56,7 +61,9 @@ internal object DataStoreModule {
     @UserDataStore
     fun providesUserDataStore(
         @ApplicationContext context: Context,
-    ): DataStore<Preferences> = PreferenceDataStoreFactory.create {
+    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        corruptionHandler = replaceCorruptedStore(),
+    ) {
         context.preferencesDataStoreFile("untangle_user")
     }
 
@@ -65,7 +72,18 @@ internal object DataStoreModule {
     @SettingsDataStore
     fun providesSettingsDataStore(
         @ApplicationContext context: Context,
-    ): DataStore<Preferences> = PreferenceDataStoreFactory.create {
+    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        corruptionHandler = replaceCorruptedStore(),
+    ) {
         context.preferencesDataStoreFile("untangle_settings")
     }
+
+    /**
+     * Rewrites an unreadable prefs file as an empty store. Without a handler a
+     * [CorruptionException] is thrown by **every** read and write for the life of the install —
+     * there is no recovery path short of clearing app data. Emptying degrades in the direction
+     * each datasource already treats as safe: logged out / re-onboard / default settings.
+     */
+    private fun replaceCorruptedStore() =
+        ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
 }

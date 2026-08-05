@@ -4,11 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.core.datastore.di.UserDataStore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
@@ -30,10 +29,7 @@ class UserPreferencesDataSource @Inject constructor(
      * Emits the persisted user name, or `null` when unset/blank. A read [IOException]
      * degrades to `null` — consumers never crash on a corrupt store.
      */
-    val userName: Flow<String?> = dataStore.data
-        .catch { throwable ->
-            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
-        }
+    val userName: Flow<String?> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[USER_NAME]?.takeIf { it.isNotBlank() } }
 
     /** Persists the user name. */
@@ -49,10 +45,7 @@ class UserPreferencesDataSource @Inject constructor(
      *
      * 미설정/blank/읽기 [IOException] → `null`(프리필 없이 빈 필드로 시작).
      */
-    val suggestedName: Flow<String?> = dataStore.data
-        .catch { throwable ->
-            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
-        }
+    val suggestedName: Flow<String?> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[SUGGESTED_NAME]?.takeIf { it.isNotBlank() } }
 
     /**
@@ -75,10 +68,7 @@ class UserPreferencesDataSource @Inject constructor(
      *
      * Missing key or a read [IOException] → `false`, so a fresh/corrupt store safely re-onboards.
      */
-    val onboardingChatDone: Flow<Boolean> = dataStore.data
-        .catch { throwable ->
-            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
-        }
+    val onboardingChatDone: Flow<Boolean> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[ONBOARDING_CHAT_DONE] ?: false }
 
     /** 온보딩 챗 진입을 기록한다 (`true` — 되돌리는 경로는 없고, 로그아웃 [clear]만 지운다). */
@@ -94,10 +84,7 @@ class UserPreferencesDataSource @Inject constructor(
      * once-a-day showing. Missing key or a read [IOException] → `null`, i.e. a fresh/corrupt
      * store errs toward showing Revisit rather than silently skipping it.
      */
-    val lastRevisitDay: Flow<String?> = dataStore.data
-        .catch { throwable ->
-            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
-        }
+    val lastRevisitDay: Flow<String?> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[LAST_REVISIT_DAY] }
 
     /** Records the logical day Revisit was shown for (today's key). */
