@@ -20,8 +20,8 @@
 - `presentation/privacy/` — `PrivacyContract`·`PrivacyViewModel`·`PrivacyScreen`. 이 화면이 쥔 상태는 기록 스위치 하나이고, 그 값의 출처는 저장소뿐이다.
 - `presentation/component/SettingsRows.kt` — 두 화면이 공유하는 행 어휘(계약 §4-C 화면 전용 컴포저블의 `internal` sibling): `SettingsNavRow`(아이콘+제목+chevron — 하위 화면 진입·모달 열기·외부 링크가 같은 모양이라 한 컴포저블) · `ExternalLinkRow`(그 위에 `LocalUriHandler` 위임 — 피처는 `Intent`를 모른다 · `runCatching`으로 브라우저 부재 기기의 크래시 금지, 무음 실패 허용) · `SessionRecordingRow` · `DangerActionRow`(로그아웃·계정 삭제 — danger 틴트에 chevron 없음, `enabled=false`면 뮤트).
 - 두 화면의 상단 헤더는 core:ui `UntangleScreenHeader`(보관함과 공유) — 피처 로컬 헤더 복제 금지.
-- `data/remote/` — `dto/ReportRequest`(`@Serializable`) · service 2종(`Response<Unit>` 반환) · RemoteDataSource 2종(`checkResponse` 언랩만, 예외는 그대로 전파). `data/di/` — Service 모듈 2종(공유 `Retrofit`으로 생성) + Repository `@Binds` 모듈 2종. `data/repository/` — 구현 2종: `runCatching` 3분기(HTTP/오프라인/기타)가 **단일 에러 번역 지점**, 경계 밖으로는 Boolean만(전송 타입 노출 없음).
-- `domain/` — `model/ReportType`(**선언 순서가 시트 라벨 리스트와 인덱스 정렬 — load-bearing**), Repository 인터페이스 2종, `SubmitFeedbackUseCase`·`DeleteAccountUseCase`(얇은 pass-through).
+- `data/remote/` — `dto/ReportRequest`(`@Serializable`) · service 2종(`Response<Unit>` 반환) · RemoteDataSource 2종(`checkResponse` 언랩만, 예외는 그대로 전파). `data/di/` — Service 모듈 2종(공유 `Retrofit`으로 생성) + Repository `@Binds` 모듈 2종. `data/repository/` — 구현 2종: `runCatching` 3분기(HTTP/오프라인/기타)가 **단일 에러 번역 지점**, 원격 결과는 경계 밖으로 Boolean만 내보낸다(전송 타입 노출 없음).
+- `domain/` — `model/ReportType`(**선언 순서가 시트 라벨 리스트와 인덱스 정렬 — load-bearing**), Repository 인터페이스 2종. **UseCase 층 없음** — 이 모듈의 도메인 동작은 전부 Repository 한 호출이라, 감싸면 위임만 하는 층이 생긴다. ViewModel이 Repository를 직접 주입받는다(#108이 feature:todo에서 세운 규칙).
 
 ## 계정 삭제 계약 (`DELETE me`)
 - **서버가 성공(2xx/204)으로 받았을 때만** 로컬 wipe를 실행한다. 순서 고정: ① `TaskDao.deleteAll()`(Room 할 일 — soft-delete 원칙의 유일한 문서화 예외) → ② `SessionPreferencesDataSource.clear()`(세션) → ③ `UserPreferencesDataSource.clear()`(이름·온보딩). 세션을 먼저 비우면 게이트가 즉시 로그인 화면으로 바뀌어 남은 wipe가 화면 전환과 경합한다.
@@ -40,8 +40,9 @@
 - 저장 위치는 로그아웃·계정 삭제가 **건드리지 않는** `untangle_settings`다(근거 정본: core/datastore/CLAUDE.md).
 
 ## 로그아웃 (§3-A seam)
-- `SessionPreferencesDataSource.clear()` → `UserPreferencesDataSource.clear()` **순서**(세션 먼저 — 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가 온보딩을 스쳐 지나간다).
-- 두 clear는 계정 삭제 wipe와 같은 이유로 **`withContext(NonCancellable)` + 각각 `runCatchingCancellable`**: 첫 clear가 게이트를 뒤집어 이 스코프를 걷어내므로 취소 가능한 자리면 두 번째가 잘리고(이름·온보딩 플래그가 로그아웃을 살아남는다), prefs 쓰기는 손상·IO로 던지는데 `viewModelScope`엔 핸들러가 없어 그대로 두면 **사용자가 로그인된 채로 앱이 죽는다**. 실패는 로그만. login `SessionManager`가 스토어를 관찰해 게이트가 로그인 화면으로 복귀한다(feature↛feature — settings는 core:datastore만 안다). 계정 삭제 wipe의 Room-먼저 순서와 목적이 달라 순서가 다르다.
+- 로직 소유는 **`AccountRepositoryImpl.logout()`** — 계정 삭제 wipe와 같은 성격의 로컬 clear라 형제로 나란히 둔다(순서 차이가 한눈에 보이고 함께 테스트된다). `SettingsViewModel`은 `viewModelScope`에서 위임만 하고 datasource를 모른다.
+- `SessionPreferencesDataSource.clear()` → `UserPreferencesDataSource.clear()` **순서**(세션 먼저 — 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가 온보딩을 스쳐 지나간다). 계정 삭제 wipe의 Room-먼저 순서와 목적이 달라 순서가 다르다.
+- 두 clear는 계정 삭제 wipe와 같은 이유로 **`withContext(NonCancellable)` + 각각 `runCatchingCancellable`**: 첫 clear가 게이트를 뒤집어 호출 스코프를 걷어내므로 취소 가능한 자리면 두 번째가 잘리고(이름·온보딩 플래그가 로그아웃을 살아남는다), prefs 쓰기는 손상·IO로 던지는데 호출부인 `viewModelScope`엔 핸들러가 없어 예외가 올라가면 **사용자가 로그인된 채로 앱이 죽는다**. 실패는 로그만. login `SessionManager`가 스토어를 관찰해 게이트가 로그인 화면으로 복귀한다(feature↛feature — settings는 core:datastore만 안다).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` + Hilt.
