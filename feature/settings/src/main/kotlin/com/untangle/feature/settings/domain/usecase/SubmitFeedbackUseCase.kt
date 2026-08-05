@@ -4,7 +4,6 @@ import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.repository.ReportRepository
 import javax.inject.Inject
 
-/** Thin pass-through over [ReportRepository]. */
 internal class SubmitFeedbackUseCase @Inject constructor(
     private val repository: ReportRepository,
 ) {

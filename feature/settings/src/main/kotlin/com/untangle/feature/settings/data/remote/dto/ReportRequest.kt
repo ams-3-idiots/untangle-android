@@ -2,11 +2,7 @@ package com.untangle.feature.settings.data.remote.dto
 
 import kotlinx.serialization.Serializable
 
-/**
- * `POST report` body(property name = wire name — 우리가 작성하는 요청 DTO라 `@SerialName` 불요).
- * feature:chat 신고 경로와 공유 계약. [sessionId]/[sessionText]=chat 전용(설정은 항상 null);
- * [content]=필수 non-blank(≤2000자).
- */
+/** 프로퍼티명이 곧 wire 키다(`@SerialName` 없음). feature:chat 신고 경로와 공유하는 서버 계약. */
 @Serializable
 internal data class ReportRequest(
     val sessionId: String?,

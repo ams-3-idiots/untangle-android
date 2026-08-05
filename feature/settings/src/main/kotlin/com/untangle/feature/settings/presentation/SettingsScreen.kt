@@ -46,7 +46,7 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
 
-/** Report modal labels — **index-aligned** with `ReportType` declaration order(`entries[index]` 해석). */
+/** `ReportType` 선언 순서와 **인덱스 정렬**(`entries[index]`로 해석된다). */
 internal val FEEDBACK_TYPE_OPTIONS = listOf(
     "부정확",          // INACCURATE
     "불완전한 응답",    // INCOMPLETE_RESPONSE
@@ -62,10 +62,8 @@ private const val RECORDING_CAPTION =
         "(끄기 전에 수집된 기록은 남아 있어요)."
 
 /**
- * Stateless settings screen(행 묶음 성격순: 지원 → 법적 문서 → destructive). 법적 문서 두 행이
- * 여기 있어야 **로그인한 사용자도 앱 안에서** 약관·처리방침에 닿는다(Apple 5.1.1(i) — 로그인
- * 화면 고지는 로그인 전에만 보인다). 확인 다이얼로그 플래그는 reducer 의미 없는 view
- * affordance라 screen-local [remember].
+ * 법적 문서 두 행이 여기 있어야 **로그인한 사용자도 앱 안에서** 약관·처리방침에 닿는다
+ * (Apple 5.1.1(i) — 로그인 화면 고지는 로그인 전에만 보인다).
  */
 @Composable
 internal fun SettingsScreen(
@@ -92,8 +90,6 @@ internal fun SettingsScreen(
         ) {
             SettingsHeader(
                 onBack = { onIntent(SettingsContract.Intent.Back) },
-                // 삭제 in-flight 중 이탈은 `DELETE me` 왕복을 자른다 — 서버가 이미 처리했으면
-                // 기기에만 데이터가 남는다(최종 가드는 ViewModel).
                 enabled = !state.isDeletingAccount,
             )
 
@@ -123,8 +119,6 @@ internal fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
             )
 
-            // 처리방침 바로 아래 — §5·§7이 "설정에서 거부할 수 있다"고 약속한 그 스위치라,
-            // 방금 그 문장을 읽고 온 자리에 둔다.
             SessionRecordingRow(
                 enabled = state.sessionRecordingEnabled,
                 onToggle = { onIntent(SettingsContract.Intent.SetSessionRecording(it)) },
@@ -137,7 +131,6 @@ internal fun SettingsScreen(
             )
 
             DeleteAccountRow(
-                // 진행 중 탭은 흘려보낸다 — 최종 가드는 ViewModel이지만 다이얼로그 재노출이 없는 편이 자연스럽다.
                 onClick = { if (!state.isDeletingAccount) showDeleteAccountDialog = true },
                 enabled = !state.isDeletingAccount,
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
@@ -264,7 +257,6 @@ private fun FeedbackRow(
     }
 }
 
-/** 외부 링크 행 — 열기는 플랫폼 `UriHandler` 위임(피처가 `Intent`를 모르는 저장소 규약). */
 @Composable
 private fun ExternalLinkRow(
     title: String,
@@ -277,7 +269,8 @@ private fun ExternalLinkRow(
     val uriHandler = LocalUriHandler.current
 
     UntangleCard(
-        // openUri는 처리할 앱이 없으면 던진다 — 법적 문서로 가는 길의 크래시가 최악이라 삼킨다(무음 실패 허용).
+        // 열 앱이 없으면 openUri는 던진다 — 법적 문서로 가는 길에서 크래시하는 것이 최악이라
+        // 무음 실패를 택한다.
         onClick = { runCatching { uriHandler.openUri(url) } },
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -305,12 +298,9 @@ private fun ExternalLinkRow(
 }
 
 /**
- * 화면 이용 기록(세션 리플레이) 거부 스위치. 제목은 **개인정보 처리방침 §2-가의 항목명 그대로**다 —
- * "사용성 분석" 같은 넓은 이름은 GA4·크래시 수집까지 끄는 것으로 읽히는데, 이 스위치가 끄는 것은
- * 화면 기록 하나뿐이다.
- *
- * 캡션이 "끄기 전 기록은 남는다"를 밝히는 이유: SDK에 회수 API가 없어 끄기 전에 수집·업로드된
- * 세션은 그대로 남는다. 스위치가 과거까지 지운다고 읽히면 그건 우리가 지키지 못할 약속이다.
+ * 제목은 **개인정보 처리방침 §2-가의 항목명 그대로**다 — "사용성 분석" 같은 넓은 이름은 GA4·크래시
+ * 수집까지 끄는 것으로 읽히는데 이 스위치가 끄는 것은 화면 기록 하나뿐이다. 캡션이 "끄기 전 기록은
+ * 남는다"를 밝히는 이유: SDK에 회수 API가 없어 이미 업로드된 세션은 지울 수 없다.
  */
 @Composable
 private fun SessionRecordingRow(
@@ -350,7 +340,6 @@ private fun SessionRecordingRow(
             Switch(
                 checked = enabled,
                 onCheckedChange = onToggle,
-                // M3-native 위젯은 호출부가 색을 명시한다(브랜드 색은 ColorScheme를 지나지 않는다).
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = colors.staticWhite,
                     checkedTrackColor = colors.primary.normal,
@@ -394,7 +383,6 @@ private fun LogoutRow(
     }
 }
 
-/** "계정 삭제" 행 — [enabled]=false(삭제 진행 중)면 뮤트되고 호출부가 탭을 흘려보낸다. */
 @Composable
 private fun DeleteAccountRow(
     onClick: () -> Unit,

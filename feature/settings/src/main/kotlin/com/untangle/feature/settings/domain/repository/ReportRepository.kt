@@ -2,12 +2,8 @@ package com.untangle.feature.settings.domain.repository
 
 import com.untangle.feature.settings.domain.model.ReportType
 
-/** 신고/피드백 domain contract — no transport type crosses this boundary (Boolean only). */
 internal interface ReportRepository {
 
-    /**
-     * @param content required non-blank body — the server rejects empty content, so callers pass
-     *   the free-text detail or the category label as a fallback.
-     */
+    /** @param content non-blank 필수 — 서버가 빈 내용을 거절하므로 호출부가 라벨로 폴백한다. */
     suspend fun submitFeedback(reportType: ReportType, content: String): Boolean
 }

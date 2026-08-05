@@ -31,16 +31,6 @@ import org.junit.Test
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
-/**
- * Tier 3 — `data/repository/AccountRepositoryImpl.kt` (remote seam + local datasources mocked).
- * Covers the two properties that matter for account deletion (#150):
- *
- *  - on a 204 success the local wipe runs **in order** (tasks → session → user prefs — clearing
- *    the session last means the login gate flips only once, after the data is already gone),
- *  - on **every** failure family (HTTP / offline / other) nothing local is touched: the account
- *    still exists server-side, so a device-only wipe would strand the user,
- *  - 취소는 실패로 접히지 않고(서버가 이미 처리했을 수 있다), 취소 신호가 와도 wipe는 끝난다.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountRepositoryImplTest {
 
@@ -51,10 +41,8 @@ class AccountRepositoryImplTest {
     private val repo = AccountRepositoryImpl(remote, taskDao, sessionPreferences, userPreferences)
 
     /**
-     * The failure branches call `android.util.Log.w`, which the unit-test `android.jar` stubs to
-     * throw. Stub it here rather than flipping the module-wide `unitTests.isReturnDefaultValues`
-     * switch — this keeps every *other* android API in these tests loud instead of silently
-     * returning defaults.
+     * 유닛 테스트 `android.jar`의 `Log.w`는 던진다. 모듈 전체 `isReturnDefaultValues`를 켜는 대신
+     * 이 심볼만 잠재워, 다른 android API는 계속 시끄럽게 둔다.
      */
     @Before
     fun stubAndroidLog() {
@@ -109,8 +97,6 @@ class AccountRepositoryImplTest {
 
     @Test
     fun `deleteAccount still clears the session and returns true when the local task wipe fails`() = runTest {
-        // 서버 계정은 이미 사라진 뒤라 되돌릴 수 없다: 한 단계가 실패해도 나머지 정리는 계속돼야
-        // 하고(특히 세션 clear = 로그인 게이트 복귀), 예외가 호출자까지 올라가 크래시가 되어선 안 된다.
         coEvery { remote.deleteAccount() } just Runs
         coEvery { taskDao.deleteAll() } throws IllegalStateException("db is gone")
 
@@ -122,8 +108,8 @@ class AccountRepositoryImplTest {
 
     @Test
     fun `the local wipe finishes all three steps even when the scope is cancelled mid-way`() = runTest {
-        // 실제 순서를 모사한다: 세션 clear가 로그인 게이트를 뒤집으면 이 화면의 엔트리와 그
-        // 스코프가 사라져, 취소 가능한 자리면 남은 단계가 잘린다. 서버 계정은 이미 없다.
+        // 실제 순서를 모사한다 — 세션 clear가 게이트를 뒤집으면 이 화면의 엔트리와 스코프가
+        // 사라져, 취소 가능한 자리면 남은 단계가 잘린다.
         coEvery { remote.deleteAccount() } just Runs
         val completed = mutableListOf<String>()
         val job = Job()
@@ -131,7 +117,6 @@ class AccountRepositoryImplTest {
             job.cancel()
             completed += "tasks"
         }
-        // 취소를 관측하는 지점 — 실제 `DataStore.edit`도 취소된 스코프에서 곧바로 던진다.
         coEvery { sessionPreferences.clear() } coAnswers {
             currentCoroutineContext().ensureActive()
             completed += "session"
@@ -149,8 +134,8 @@ class AccountRepositoryImplTest {
 
     @Test
     fun `a cancellation propagates instead of being reported as a server rejection`() = runTest {
-        // `false`는 "서버가 거절했다 = 로컬 무변경"이라는 뜻이다 — 서버가 이미 삭제를 처리했을 수
-        // 있는 취소를 그리로 접으면 호출부가 잘못된 사실을 믿는다.
+        // `false`는 "서버가 거절했다"는 뜻이다 — 서버가 이미 처리했을 수 있는 취소를 그리로
+        // 접으면 호출부가 잘못된 사실을 믿는다.
         coEvery { remote.deleteAccount() } throws CancellationException("entry torn down")
 
         val thrown = runCatching { repo.deleteAccount() }.exceptionOrNull()
@@ -159,7 +144,6 @@ class AccountRepositoryImplTest {
         assertLocalDataUntouched()
     }
 
-    /** No failure family may wipe anything on device. */
     private fun assertLocalDataUntouched() {
         coVerify(exactly = 0) { taskDao.deleteAll() }
         coVerify(exactly = 0) { sessionPreferences.clear() }

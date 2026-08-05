@@ -7,7 +7,6 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
-/** Binds the [ReportRepositoryImpl] (data) to the [ReportRepository] (domain) contract. */
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class ReportRepositoryModule {

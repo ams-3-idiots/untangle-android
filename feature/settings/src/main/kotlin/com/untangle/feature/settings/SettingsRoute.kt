@@ -12,11 +12,7 @@ import com.untangle.feature.settings.presentation.SettingsScreen
 import com.untangle.feature.settings.presentation.SettingsViewModel
 import com.untangle.core.navigation.SettingsRoute as SettingsNavKey
 
-/**
- * Public entry point for the settings feature (everything else is `internal`). Stateful host;
- * back navigation and snackbars are hoisted to the app-owned hosts.
- * [onShowSnackbar]: `(message, actionLabel?) -> actionPerformed`.
- */
+/** [onShowSnackbar]: `(message, actionLabel?) -> actionPerformed`. */
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
@@ -41,7 +37,6 @@ fun SettingsRoute(
     )
 }
 
-/** Registers the settings destination — a plain back-stack destination(navigation-conventions §A), not an overlay. */
 fun EntryProviderScope<NavKey>.settingsEntry(
     onBack: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,

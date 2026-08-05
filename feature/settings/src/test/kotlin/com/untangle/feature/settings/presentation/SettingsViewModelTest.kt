@@ -35,18 +35,6 @@ import org.junit.Before
 import org.junit.Test
 import java.io.IOException
 
-/**
- * Tier 3 — [SettingsViewModel]. 고정하는 성질은 둘이다.
- *
- * 화면 이용 기록 스위치: 저장된 값이 상태의 유일한 출처라는 것(구독으로 들어온다), 인텐트가
- * **쓰기만** 한다는 것, 그리고 쓰기가 반영되기 전까지 낙관적으로 움직이지 않는다는 것 —
- * 낙관적으로 움직이면 쓰기 실패 시 "꺼져 보이는데 실제로는 수집 중"이 된다.
- *
- * 로그아웃·계정 삭제: 로그아웃은 한쪽 clear가 실패하거나 첫 clear가 이 스코프를 걷어내도
- * 나머지 정리를 끝내고 크래시하지 않는다(안 그러면 이름·온보딩 플래그가 로그아웃을 살아남거나,
- * 사용자가 로그인된 채로 앱이 죽는다). 삭제 in-flight 중 뒤로가기는 `DELETE me` 왕복을
- * 자르므로 수용하지 않는다.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
 
@@ -63,8 +51,8 @@ class SettingsViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { settingsPreferences.sessionRecordingEnabled } returns stored
         coEvery { settingsPreferences.setSessionRecordingEnabled(any()) } just Runs
-        // 실패 분기는 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 — 모듈 전체의
-        // isReturnDefaultValues를 켜지 않고 이 심볼만 잠재운다(다른 android API는 계속 시끄럽게).
+        // 유닛 테스트 android.jar의 `Log.w`는 던진다 — 모듈 전체 isReturnDefaultValues를 켜는
+        // 대신 이 심볼만 잠재운다.
         mockkStatic(Log::class)
         every { Log.w(any<String>(), any<String>(), any<Throwable>()) } returns 0
     }
@@ -102,7 +90,6 @@ class SettingsViewModelTest {
         vm.handleIntent(SettingsContract.Intent.SetSessionRecording(enabled = false))
 
         coVerify(exactly = 1) { settingsPreferences.setSessionRecordingEnabled(false) }
-        // 스토어가 아직 새 값을 방출하지 않았으므로 스위치는 켜진 채다(낙관적 반전 없음).
         assertThat(vm.uiState.value.sessionRecordingEnabled).isTrue()
 
         stored.value = false
@@ -118,7 +105,6 @@ class SettingsViewModelTest {
             vm.handleIntent(SettingsContract.Intent.SetSessionRecording(enabled = false))
         }
 
-        // 실패는 스위치가 저장된 값 그대로 머무는 것으로 드러난다.
         assertThat(vm.uiState.value.sessionRecordingEnabled).isTrue()
     }
 
@@ -126,7 +112,6 @@ class SettingsViewModelTest {
     fun `로그아웃은 세션을 먼저 비우고 이름을 비운다`() = runTest {
         viewModel().handleIntent(SettingsContract.Intent.Logout)
 
-        // 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가 온보딩 화면을 스쳐 지나간다.
         coVerifyOrder {
             sessionPreferences.clear()
             userPreferences.clear()
@@ -144,7 +129,6 @@ class SettingsViewModelTest {
 
     @Test
     fun `로그아웃 실패는 밖으로 던져지지 않는다`() = runTest {
-        // prefs 쓰기는 손상·IO로 던진다. 잡지 않으면 사용자는 로그인된 채로 앱이 죽는다.
         coEvery { sessionPreferences.clear() } throws IOException("prefs corrupt")
         coEvery { userPreferences.clear() } throws IOException("prefs corrupt")
 
@@ -194,7 +178,7 @@ class SettingsViewModelTest {
 
     /**
      * `viewModelScope`엔 [kotlinx.coroutines.CoroutineExceptionHandler]가 없다 — 잡지 않은 예외는
-     * 이 스레드의 uncaught 핸들러(앱에서는 메인 핸들러 = 크래시)로 올라간다.
+     * 이 스레드의 uncaught 핸들러(앱에서는 크래시)로 올라간다.
      */
     private fun assertNothingEscapes(block: () -> Unit) {
         val uncaught = mutableListOf<Throwable>()
