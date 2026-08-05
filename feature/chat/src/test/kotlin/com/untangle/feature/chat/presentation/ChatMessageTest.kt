@@ -76,8 +76,8 @@ class ChatMessageTest {
     @Test
     fun `BrainDump prompt copy matches the confirmed script including the line break`() {
         assertThat(BD_INTRO).isEqualTo("오늘 해야하는 일들을 모두 말씀해주세요.\n제가 정리해드릴게요")
-        assertThat(bdPickPrompt(BD_PICK_LIMIT))
-            .isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
+        // 고르는 개수를 묻지 않는다 — 결과는 전부 체크된 채 오고 사용자는 빼는 쪽으로 고른다.
+        assertThat(BD_RESULT_PROMPT).isEqualTo("오늘 할 일을 정리해봤어요.")
     }
 
     // ---- resultId() / turn-scoped result ids (#131 후속) ---------------------------------------
@@ -251,7 +251,7 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
-            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), bdPickPrompt(BD_PICK_LIMIT)),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_RESULT_PROMPT),
             ChatMessage.Confirmation,
             ChatMessage.Feedback(resultId(BD_RESULT_BASE, 0)),
         ).inOrder()
@@ -301,7 +301,7 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
-            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), bdPickPrompt(BD_PICK_LIMIT)),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_RESULT_PROMPT),
             ChatMessage.Confirmation,
             ChatMessage.Feedback(resultId(BD_RESULT_BASE, 0)),
             ChatMessage.User(startLabel(3)),
@@ -404,16 +404,16 @@ class ChatMessageTest {
     }
 
     @Test
-    fun `activeSegment Split entered by the policy renders the pick card without repeating the question`() {
-        // 진입 판정(SplitOnly)으로 열린 경우 안내 버블은 이미 히스토리(entryTurns)에 있다 —
+    fun `activeSegment Split not entered by a chip renders the pick card without repeating the question`() {
+        // 칩을 거치지 않고 이 단계에 서 있으면 무엇을 고르라는 안내가 이미 히스토리에 있다 —
         // 세그먼트가 또 물으면 같은 질문이 두 번 나온다.
         val segment = activeSegment(
             ChatContract.State(
-                history = greetingHistory() + entryTurns(ChatEntry.SplitOnly),
+                history = greetingHistory() + entryTurns(ChatEntry.Ongoing),
                 mode = ChatMode.Split,
                 chipEntered = false,
                 splitTarget = null,
-                entry = ChatEntry.SplitOnly,
+                entry = ChatEntry.Ongoing,
                 pickTargets = listOf(savedTodo("t1")),
             ),
         )
@@ -558,7 +558,7 @@ class ChatMessageTest {
         }).isTrue()
         // And it still carries the substantive turns (#131 카피).
         assertThat(frozen).contains(
-            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), bdPickPrompt(BD_PICK_LIMIT)),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_RESULT_PROMPT),
         )
         assertThat(frozen).contains(ChatMessage.User(startLabel(3)))
         assertThat(frozen).contains(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
@@ -588,12 +588,10 @@ class ChatMessageTest {
     fun `freeze keeps the entry chips like the mode chips (static picker, #148)`() {
         // 진입 칩은 히스토리에 남아야 위로 스크롤했을 때 "여기서 이걸 골랐다"가 보인다 — 정적
         // 피커라 현재 상태를 다시 읽어 확장될 위험이 없다.
-        val history = greetingHistory() + entryTurns(
-            ChatEntry.Refill(remaining = 2, canSplit = true),
-        )
+        val history = greetingHistory() + entryTurns(ChatEntry.Ongoing)
         val state = ChatContract.State(history = history, mode = ChatMode.None)
         assertThat(state.freeze()).containsAtLeast(
-            ChatMessage.Ai(ENTRY_REFILL_ID, refillPrompt(remaining = 2, allDone = false)),
+            ChatMessage.Ai(ENTRY_ONGOING_ID, ONGOING_PROMPT),
             ChatMessage.EntryChips(canSplit = true),
         ).inOrder()
     }

@@ -42,8 +42,8 @@ class ChatContractStateTest {
     }
 
     @Test
-    fun `isChecked in BrainDump is false by default and true only for a checked id`() {
-        // #131: BD picks are opt-in (default unchecked).
+    fun `isChecked in BrainDump reads the checked set, nothing else`() {
+        // 실제 화면은 전부 체크된 채로 시작하지만(시드는 AiCardsRevealed) 이 파생값은 세트만 본다.
         val state = ChatContract.State(mode = ChatMode.BrainDump, checkedCardIds = setOf("c1"))
         assertThat(state.isChecked("c0")).isFalse()
         assertThat(state.isChecked("c1")).isTrue()
@@ -78,30 +78,11 @@ class ChatContractStateTest {
     }
 
     @Test
-    fun `canStartPick is true only between one and the pick limit`() {
-        assertThat(bdState(emptySet()).canStartPick).isFalse() // 0 → disabled
-        assertThat(bdState(setOf("c0")).canStartPick).isTrue() // 1
-        assertThat(bdState(setOf("c0", "c1", "c2")).canStartPick).isTrue() // BD_PICK_LIMIT(3)
-        // 4+ is unreachable through the reducer cap but the property itself stays defensive.
-        assertThat(bdState(setOf("c0", "c1", "c2", "c3")).canStartPick).isFalse()
-    }
-
-    @Test
-    fun `canStartPick follows the session's own pick limit, not the constant`() {
-        // #148 — 오늘 이미 1개를 정해 뒀다면 이번 세션 상한은 2다. 상수(3)에 고정돼 있으면 정원을
-        // 넘겨 저장할 수 있게 된다.
-        val limited = { checked: Set<String> -> bdState(checked).copy(pickLimit = 2) }
-        assertThat(limited(setOf("c0", "c1")).canStartPick).isTrue()
-        assertThat(limited(setOf("c0", "c1", "c2")).canStartPick).isFalse()
-    }
-
-    @Test
-    fun `canStartPick is false at a zero pick limit no matter how many cards are checked`() {
-        // #192 — 정원이 찬 날의 상한은 0이고, `1..0`은 빈 범위라 저장 CTA가 처음부터 비활성이다.
-        val full = { checked: Set<String> -> bdState(checked).copy(pickLimit = 0) }
-        assertThat(full(emptySet()).canStartPick).isFalse()
-        assertThat(full(setOf("c0")).canStartPick).isFalse()
-        assertThat(full(setOf("c0", "c1", "c2")).canStartPick).isFalse()
+    fun `canStartPick only requires at least one checked card`() {
+        assertThat(bdState(emptySet()).canStartPick).isFalse() // 빈 저장은 막는다
+        assertThat(bdState(setOf("c0")).canStartPick).isTrue()
+        // 상한이 없다 — 결과로 온 카드를 전부 담아도 저장 CTA는 살아 있다.
+        assertThat(bdState(setOf("c0", "c1", "c2", "c3", "c4")).canStartPick).isTrue()
     }
 
     private fun bdState(checked: Set<String>) = ChatContract.State(
@@ -110,7 +91,7 @@ class ChatContractStateTest {
         checkedCardIds = checked,
     )
 
-    // ---- inputEnabled (#148) --------------------------------------------------------------------
+    // ---- inputEnabled ---------------------------------------------------------------------------
 
     @Test
     fun `inputEnabled is true in every ordinary conversation state`() {
@@ -141,8 +122,9 @@ class ChatContractStateTest {
     }
 
     @Test
-    fun `inputEnabled is false once today is finished`() {
-        assertThat(ChatContract.State(entry = ChatEntry.AllDone).inputEnabled).isFalse()
+    fun `inputEnabled stays true on a finished day`() {
+        // 오늘 할 일을 다 끝냈다는 것이 대화를 닫을 이유는 아니다 — 더 하고 싶으면 그대로 적는다.
+        assertThat(ChatContract.State(entry = ChatEntry.AllDone).inputEnabled).isTrue()
     }
 
     @Test
