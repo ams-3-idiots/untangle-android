@@ -44,6 +44,8 @@ enum class UntangleButtonSize { Large, Medium, Small }
  * The generic pill text button — 3-axis variants ([UntangleButtonStyle] x
  * [UntangleButtonRole] x [UntangleButtonSize]). Pill shape, 0.95 press-shrink,
  * optional 18dp leading icon.
+ *
+ * @param enabled false renders the disable spec (see [spec]) and blocks clicks.
  */
 @Composable
 fun UntangleButton(
@@ -56,7 +58,7 @@ fun UntangleButton(
     leadingIcon: ImageVector? = null,
     enabled: Boolean = true,
 ) {
-    val colorSpec = spec(style, role, UntangleTheme.colors)
+    val colorSpec = spec(style, role, UntangleTheme.colors, enabled)
     val sizeSpec = size.spec(UntangleTheme.dimens, UntangleTheme.typography)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -96,23 +98,52 @@ private data class ButtonColorSpec(val background: Color, val foreground: Color,
 /**
  * Resolve the colour spec for a style x role combination; unused combinations fall
  * back to the nearest implemented spec pending the designer component sheet.
+ *
+ * Disabled: 유채색 solid는 Btn/Send `112:716` State=Disable 스펙(`label.disable` 배경 +
+ * `staticWhite` 라벨)을 따르고, 무채/투명 전열은 라벨만 `label.disable`로 뮤트한다
+ * ([UntangleIconButton]과 같은 처리).
  */
-private fun spec(style: UntangleButtonStyle, role: UntangleButtonRole, c: UntangleColors): ButtonColorSpec =
+private fun spec(
+    style: UntangleButtonStyle,
+    role: UntangleButtonRole,
+    c: UntangleColors,
+    enabled: Boolean,
+): ButtonColorSpec =
     when (style) {
         UntangleButtonStyle.Solid -> when (role) {
-            UntangleButtonRole.Primary -> ButtonColorSpec(c.primary.normal, c.staticWhite, null)
-            UntangleButtonRole.Secondary -> ButtonColorSpec(c.background.lightViolet, c.primary.dark, null)
-            UntangleButtonRole.Assistive -> ButtonColorSpec(c.background.darkgray, c.label.strong, c.border)
+            UntangleButtonRole.Primary ->
+                if (enabled) {
+                    ButtonColorSpec(c.primary.normal, c.staticWhite, null)
+                } else {
+                    ButtonColorSpec(c.label.disable, c.staticWhite, null)
+                }
+
+            UntangleButtonRole.Secondary ->
+                if (enabled) {
+                    ButtonColorSpec(c.background.lightViolet, c.primary.dark, null)
+                } else {
+                    ButtonColorSpec(c.label.disable, c.staticWhite, null)
+                }
+
+            // TODO(디자이너 컴포넌트 시트): Assistive의 Disable은 미정의 — 배경 유지·라벨만 뮤트 폴백.
+            UntangleButtonRole.Assistive ->
+                if (enabled) {
+                    ButtonColorSpec(c.background.darkgray, c.label.strong, c.border)
+                } else {
+                    ButtonColorSpec(c.background.darkgray, c.label.disable, c.border)
+                }
         }
 
         // TODO(디자이너 컴포넌트 시트): Outlined 전열은 아직 사용처가 없다 — 시트 확정 전까지 Solid spec 폴백.
-        UntangleButtonStyle.Outlined -> spec(UntangleButtonStyle.Solid, role, c)
+        UntangleButtonStyle.Outlined -> spec(UntangleButtonStyle.Solid, role, c, enabled)
 
+        // TODO(디자이너 컴포넌트 시트): Text의 Disable은 미정의 — 라벨만 뮤트 폴백.
         UntangleButtonStyle.Text -> when (role) {
-            UntangleButtonRole.Assistive -> ButtonColorSpec(Color.Transparent, c.label.neutral, null)
+            UntangleButtonRole.Assistive ->
+                ButtonColorSpec(Color.Transparent, if (enabled) c.label.neutral else c.label.disable, null)
             // TODO(디자이너 컴포넌트 시트): Text/Primary·Text/Secondary는 아직 사용처가 없다 — Text/Assistive spec 폴백.
             UntangleButtonRole.Primary, UntangleButtonRole.Secondary ->
-                ButtonColorSpec(Color.Transparent, c.label.neutral, null)
+                ButtonColorSpec(Color.Transparent, if (enabled) c.label.neutral else c.label.disable, null)
         }
     }
 
@@ -152,6 +183,20 @@ private fun UntangleButtonPreview() {
                 style = UntangleButtonStyle.Text,
                 role = UntangleButtonRole.Assistive,
                 size = UntangleButtonSize.Small,
+            )
+            UntangleButton(
+                text = "제출",
+                onClick = {},
+                size = UntangleButtonSize.Medium,
+                enabled = false,
+            )
+            UntangleButton(
+                text = "개발 계정으로 로그인",
+                onClick = {},
+                style = UntangleButtonStyle.Text,
+                role = UntangleButtonRole.Assistive,
+                size = UntangleButtonSize.Small,
+                enabled = false,
             )
         }
     }
