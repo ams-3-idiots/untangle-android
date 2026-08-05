@@ -9,20 +9,11 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.components.ActivityComponent
 
-/**
- * Activity-scoped wiring for JankStats. Installed in [ActivityComponent] because [JankStats]
- * tracks a single [Window], owned by the host Activity; injected as `dagger.Lazy<JankStats>`
- * and toggled with the Activity lifecycle (see MainActivity).
- */
 @Module
 @InstallIn(ActivityComponent::class)
 object JankStatsModule {
 
-    /**
-     * Per-frame listener — every frame folds into the singleton [JankReporter]'s aggregation
-     * bucket (no per-frame logging). The passed `FrameData` is volatile (reused by JankStats);
-     * the reporter reads it synchronously and never retains it.
-     */
+    /** The passed `FrameData` is reused by JankStats — read it synchronously, never retain it. */
     @Provides
     fun providesOnFrameListener(jankReporter: JankReporter): JankStats.OnFrameListener =
         JankStats.OnFrameListener { frameData ->

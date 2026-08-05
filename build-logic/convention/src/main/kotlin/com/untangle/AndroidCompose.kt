@@ -4,11 +4,7 @@ import com.android.build.api.dsl.CommonExtension
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 
-/**
- * Enables Jetpack Compose and wires the shared Compose dependencies.
- * The Compose compiler plugin (`org.jetbrains.kotlin.plugin.compose`) must be
- * applied by the caller before invoking this helper.
- */
+/** The caller must apply `org.jetbrains.kotlin.plugin.compose` before invoking this. */
 internal fun Project.configureAndroidCompose(
     commonExtension: CommonExtension,
 ) {

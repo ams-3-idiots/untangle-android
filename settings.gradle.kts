@@ -44,7 +44,4 @@ include(":feature:chat")
 include(":feature:todo")
 include(":feature:settings")
 
-// Instrumentation module OUTSIDE the product graph (app → feature → core) [TEA-252]:
-// com.android.test module that instruments :app via targetProjectPath — app does not depend on it
-// (the app's "baselineProfile"(...) configuration only consumes the generated profile artifact).
 include(":baselineprofile")

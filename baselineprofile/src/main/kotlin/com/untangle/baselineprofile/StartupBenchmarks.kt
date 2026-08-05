@@ -9,24 +9,12 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Cold-startup macrobenchmarks quantifying the Baseline Profile effect [TEA-252]:
- * [startupCompilationNone] (JIT only, profile ignored) vs
- * [startupCompilationBaselineProfile] (profile **required** — the run fails instead of
- * silently measuring an unprofiled build). Compare `timeToInitialDisplay` between the two.
+ * [BaselineProfileMode.Require] makes the run fail rather than silently measure an unprofiled
+ * build, so `:app:generateReleaseBaselineProfile` must have run first. Run on a connected device —
+ * absolute benchmark numbers from emulators are untrustworthy.
  *
- * Run on a **connected device** (benchmark absolute numbers on emulators are untrustworthy —
- * use real hardware for comparison/regression):
- * ```
- * ./gradlew :baselineprofile:connectedBenchmarkAndroidTest
- * ```
- * Requires a generated profile first (for the Partial/Require variant):
- * ```
- * ./gradlew :app:generateReleaseBaselineProfile
- * ```
- * Targets app's `benchmark` build type (release-representative, debug-signed, profileable).
- *
- * Note: no `@RunWith(AndroidJUnit4::class)` — this module intentionally omits
- * `androidx.test.ext:junit`; AndroidJUnitRunner runs plain JUnit4 classes as-is.
+ * No `@RunWith(AndroidJUnit4::class)`: this module intentionally omits `androidx.test.ext:junit`,
+ * and AndroidJUnitRunner runs plain JUnit4 classes as-is.
  */
 class StartupBenchmarks {
 
@@ -52,10 +40,9 @@ class StartupBenchmarks {
     }
 
     companion object {
-        /** Target application id (`:app` defaultConfig.applicationId). */
+        /** Hardcoded copy of `:app` defaultConfig.applicationId. */
         private const val PACKAGE_NAME = "untangle.ai.kr"
 
-        /** 10 cold starts per compilation mode — enough for a stable median. */
         private const val ITERATIONS = 10
     }
 }
