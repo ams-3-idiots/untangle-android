@@ -6,14 +6,9 @@ import okhttp3.Interceptor
 import okhttp3.Response
 
 /**
- * Reads [TokenProvider.token] synchronously and, when non-null, attaches
- * `Authorization: Bearer <token>`; when null the request goes out unauthenticated.
- * Requests bearing [AUTH_SKIP_HEADER] (the auth endpoints themselves) are sent
- * unauthenticated.
- *
- * The sentinel is only **read** here, never removed: stripping it above
- * `RetryAndFollowUpInterceptor` would hide it from [TokenAuthenticator]'s recursion guard.
- * [AuthSkipStripInterceptor] removes it further down instead.
+ * sentinel은 여기서 **읽기만** 한다 — `RetryAndFollowUpInterceptor` 위에서 지우면
+ * [TokenAuthenticator]가 검사하는 요청에서 사라져 재귀 가드가 발화하지 못한다. 제거는 그보다
+ * 아래인 [AuthSkipStripInterceptor] 몫이다.
  */
 internal class AuthInterceptor(
     private val tokenProvider: TokenProvider,

@@ -1,10 +1,5 @@
 package com.untangle.core.network.error
 
-/**
- * Well-known HTTP status codes, resolved from a raw response code. Codes not modeled here
- * resolve to [Unknown] — the exact code is always preserved on
- * [HttpResponseException.rawCode], so the coarser enum loses no information.
- */
 enum class HttpResponseStatus(val code: Int, val msg: String) {
     Ok(200, "Ok"),
     Created(201, "Created"),
@@ -29,7 +24,6 @@ enum class HttpResponseStatus(val code: Int, val msg: String) {
     ;
 
     companion object {
-        /** Resolves [code] to a known status, falling back to [Unknown]. */
         fun create(code: Int): HttpResponseStatus =
             entries.firstOrNull { it.code == code } ?: Unknown
     }

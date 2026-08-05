@@ -3,10 +3,6 @@ package com.untangle.core.network.error
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
-/**
- * Characterization tests for [HttpResponseStatus.create] — pins the raw-code → enum
- * mapping and the [HttpResponseStatus.Unknown] fallback for unmodeled codes.
- */
 class HttpResponseStatusTest {
 
     @Test
@@ -40,7 +36,6 @@ class HttpResponseStatusTest {
 
     @Test
     fun `create round-trips every defined status through its own code`() {
-        // Exhaustive over the enum (minus Unknown) so new entries are auto-covered.
         HttpResponseStatus.entries
             .filter { it != HttpResponseStatus.Unknown }
             .forEach { status ->
