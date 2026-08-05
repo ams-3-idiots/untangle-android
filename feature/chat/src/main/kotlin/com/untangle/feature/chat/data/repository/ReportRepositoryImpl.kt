@@ -23,8 +23,6 @@ internal class ReportRepositoryImpl @Inject constructor(
             reportType = reportType.toWire(),
             content = content.take(2000),
         )
-        // 취소는 잡지 않는다 — 화면을 떠난 것을 "전송 실패"로 접으면 이미 죽은 스코프에 실패
-        // 스낵바가 예약된다.
         return runCatchingCancellable { remote.submitReport(request) }
             .fold(onSuccess = { true }, onFailure = { false })
     }

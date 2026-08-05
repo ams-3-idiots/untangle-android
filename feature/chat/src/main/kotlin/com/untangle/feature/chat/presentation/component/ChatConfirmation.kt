@@ -427,9 +427,8 @@ internal fun WhatNowPickCard(
 }
 
 /**
- * 확정은 선택을 Split 타깃으로 mount할 뿐 **재추가하지 않는다** — 이미 Room에 있어 재추가는 중복
- * 저장이다. [아직 없어] 스킵이 `committed`일 때만인 이유: 진입하자마자 뜨는 카드는 그 자체가
- * 플로우의 본 작업이라 건너뛸 대상이 아니고, 온보딩은 어느 경우에도 한 번의 쪼개기를 요구한다.
+ * [아직 없어] 스킵이 `committed`일 때만인 이유 — 진입하자마자 뜨는 카드는 그 자체가 플로우의 본
+ * 작업이라 건너뛸 대상이 아니고, 온보딩은 어느 경우에도 한 번의 쪼개기를 요구한다.
  */
 @Composable
 internal fun SplitPickCard(
@@ -497,7 +496,6 @@ internal fun SplitPickCard(
     }
 }
 
-/** "chat은 dismiss를 발화하지 않는다" 계약의 유일한 예외 — 이 CTA만 호스트에게 닫기를 요청한다. */
 @Composable
 internal fun HomeCtaButton(onIntent: (ChatContract.Intent) -> Unit) {
     AiAttachmentRow {

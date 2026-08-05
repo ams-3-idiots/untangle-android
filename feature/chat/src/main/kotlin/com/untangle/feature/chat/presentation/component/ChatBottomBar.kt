@@ -43,10 +43,7 @@ internal fun ChatInputStrip(
     )
 }
 
-/**
- * 액션 표면이라 키보드 노출과 무관하게 보인다(렌더 가드는 ChatScreen). 탭 = 즉시 전송이라 pressed
- * 하이라이트는 순간 피드백일 뿐 선택 상태가 아니다.
- */
+/** 탭 = 즉시 전송이라 pressed 하이라이트는 순간 피드백일 뿐 선택 상태가 아니다. */
 @Composable
 internal fun SplitOptionsPanel(
     options: List<String>,

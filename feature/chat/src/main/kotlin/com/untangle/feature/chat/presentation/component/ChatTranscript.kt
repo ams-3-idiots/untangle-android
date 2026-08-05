@@ -96,8 +96,6 @@ internal fun AiAttachmentRow(content: @Composable () -> Unit) {
     }
 }
 
-// 새 대화에 시드되지 않지만 렌더러는 남는다 — QuickAdd/WhatNow 저장 후 분기가 참조하고,
-// 프로세스 데스로 복원되는 옛 히스토리 JSON에 이 마커가 들어 있을 수 있다.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ModeChipsRow(onIntent: (ChatContract.Intent) -> Unit) {

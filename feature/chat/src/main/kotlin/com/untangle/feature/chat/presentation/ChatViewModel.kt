@@ -32,22 +32,14 @@ import javax.inject.Inject
 private const val KEY_HISTORY = "chat_history"
 
 /**
- * 이 플래그가 없으면 새로운 락이 생긴다 — 진입 시 기록하는 완료 플래그가 착지하기 전에 프로세스가
- * 죽으면 게이트는 여전히 시트를 강제하는데, `ChatSheet`의 `rememberSaveable initialized` 가드는
- * 복원되어 `Enter`를 다시 쏘지 않는다 → 온보딩 시드가 없는 dismiss 불가 시트만 남는다.
+ * 없으면 락이 생긴다 — 완료 플래그가 착지하기 전에 프로세스가 죽으면 게이트는 시트를 계속 강제하는데
+ * `ChatSheet`의 `rememberSaveable` 가드는 복원돼 `Enter`가 다시 오지 않는다(시드 없는 dismiss 불가 시트).
  */
 private const val KEY_ONBOARDING = "chat.onboarding"
 
-/**
- * 턴 시퀀스를 함께 저장해야 복원이 **fresh** 결과 id를 이어 발급한다 — 복원된 스크롤백엔 죽기 전
- * `"bd_result#n"` 버블이 남아 있어, 0부터 다시 세면 새 턴이 그 id를 재사용한다(신고가 두 줄을 지목).
- */
+/** 0부터 다시 세면 새 턴이 스크롤백에 남은 `"bd_result#n"` id를 재사용한다(신고가 두 줄을 지목). */
 private const val KEY_TURN_SEQ = "chat.turn_seq"
 
-/**
- * fresh open·decode 실패는 인사 시드(빈 화면 금지). 온보딩 세션은 JSON을 읽지 않는다 — 항상
- * [ChatContract.Event.OnboardingStarted]가 순수 재구성한다.
- */
 private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
     if (handle.get<Boolean>(KEY_ONBOARDING) == true) return onboardingGreetingHistory()
     val restored = handle.get<String>(KEY_HISTORY)?.let { json ->
@@ -57,17 +49,13 @@ private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
 }
 
 /**
- * 이름이 곧 콘솔 지표 키다. 측정 구간 = 사용자 입력이 AI 턴을 시작한 순간 → 결과가 상태로 반영돼
- * 다시 입력 가능해진 순간(픽셀 draw가 아니라 **ViewModel 상태 방출** 기준).
- *
- * 쪼개기의 분리 축은 **요청 종류**다 — 이름은 추적을 **열 때** 정해져야 하므로(Firebase `Trace`
- * 이름은 생성 시 고정) 응답 모양(되묻는 질문이냐 단계 목록이냐)은 축이 될 수 없다.
+ * 이름이 곧 콘솔 지표 키다. 쪼개기의 분리 축이 **요청 종류**인 이유 — 이름은 추적을 **열 때**
+ * 정해져야 하므로(Firebase `Trace` 이름은 생성 시 고정) 응답 모양은 축이 될 수 없다.
  */
 private object ChatTti {
     const val BRAIN_DUMP = "chat:brain_dump"
 
-    // 도달 경로 없음 — 4모드 칩이 은퇴해 QuickAdd·WhatNow로 들어갈 방법이 없다. 콘솔에서 이 두
-    // 지표는 영원히 비어 있다(핸들러·서버 API는 살아 있어 진입점이 돌아오면 그대로 발화한다).
+    // 도달 경로 없음(4모드 칩 은퇴) — 콘솔에서 영원히 비는 지표다. 핸들러·서버 API는 살아 있다.
     const val QUICK_ADD = "chat:quick_add"
     const val WHAT_NOW = "chat:what_now"
 
@@ -90,32 +78,23 @@ internal class ChatViewModel @Inject constructor(
 ) {
 
     /**
-     * 계측 원장은 [ChatContract.State] 밖에 둔다 — `reduce`는 순수해야 하는데 시각·UUID는 순수하지
-     * 않다. 프로세스 데스에도 저장하지 않는다(복원되면 옛 시각으로 잰 구간이 나온다). 시계가
+     * 계측 원장은 State 밖 — `reduce`는 순수해야 하고 복원된 시각으로 잰 구간은 뜻이 없다. 시계가
      * [System.nanoTime]인 이유: 벽시계는 시각 보정에 점프하고 `SystemClock`은 JVM 테스트에서 던진다.
      */
     private var turnPromptAt: Long = nowMs()
     private var splitStartedAt: Long? = null
     private var splitTaskId: String? = null
 
-    /**
-     * **뜬** 질문 수(= 화면에 있는 질문의 번호). 질문·답변 이벤트가 이 한 값을 함께 읽어 조인된다 —
-     * 답한 횟수를 따로 세면 [다시 쪼개기]가 낀 대화에서 같은 번호가 두 질문을 가리킨다.
-     */
+    /** **뜬** 질문의 번호. 답한 횟수를 세면 [다시 쪼개기]가 낀 대화에서 한 번호가 두 질문을 가리킨다. */
     private var splitQuestionsShown: Int = 0
     private var splitRegenerated: Boolean = false
     private var onboardingStartedAt: Long? = null
     private var onboardingSavedCount: Int = 0
 
-    /**
-     * write는 한 번에 하나 — CTA에 디바운스가 없고 [ChatContract.State.committed]·`splitTarget`은
-     * write가 **반환된 뒤에야** 서므로 상태만으로는 더블탭을 막을 수 없다(같은 항목이 두 벌 쓰인다).
-     */
+    /** CTA 디바운스가 없고 상태는 write가 **반환된 뒤에야** 서므로 상태만으로는 더블탭을 못 막는다. */
     private var writeInFlight = false
 
     init {
-        // 상태 전이(false→true) 한 지점에서 잡으면 진입 판정·칩 탭·저장 직후 어느 경로로 떠도
-        // 정확히 한 번씩 기록된다.
         viewModelScope.launch {
             var wasVisible = false
             uiState.collect { state ->
@@ -125,7 +104,6 @@ internal class ChatViewModel @Inject constructor(
             }
         }
 
-        // live 세그먼트는 파생이라 저장하지 않는다.
         viewModelScope.launch {
             uiState.map { it.history }.distinctUntilChanged().collect { history ->
                 savedStateHandle[KEY_HISTORY] = Json.encodeToString(history)
@@ -144,13 +122,10 @@ internal class ChatViewModel @Inject constructor(
             }
         }
 
-        // 프로세스 데스 후 재생성엔 `ChatSheet`의 rememberSaveable 가드 때문에 Enter가 오지 않는다 —
-        // 기록된 플래그로 온보딩 재구성을 다시 태우고,
         if (savedStateHandle.get<Boolean>(KEY_ONBOARDING) == true) {
             enterOnboarding()
         } else if (savedStateHandle.get<String>(KEY_HISTORY) != null) {
-            // 일반 세션은 진입 판정을 다시 세운다. 없으면 entry·pickLimit·pickTargets가 기본값
-            // (정책 미개입·상한 3·입력바 열림)으로 돌아가 정원이 찬 날에도 세 개를 더 담을 수 있다.
+            // 없으면 entry·pickLimit·pickTargets가 기본값으로 돌아가 정원이 찬 날에도 더 담긴다.
             viewModelScope.launch { resolveEntry() }
         }
     }
@@ -210,14 +185,12 @@ internal class ChatViewModel @Inject constructor(
 
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
-            // 세그먼트를 얼리고 상황 안내(entryTurns)를 붙인 뒤 그 상황의 모드로 갈아탄다.
             is ChatContract.Event.EntryResolved -> {
                 val frozen = state.freeze()
                 val turns = entryTurns(event.entry)
                 ChatContract.State(
-                    // 프로세스 데스 복원은 이미 그 안내로 끝나는 history를 되살린 뒤 판정을 다시
-                    // 세우므로 꼬리가 같다 — 그대로 붙이면 같은 버블이 두 번 보인다(세션 중 재판정은
-                    // 사이에 유저 턴·결과 카드가 끼어 꼬리가 다르다).
+                    // 복원은 그 안내로 끝나는 history를 되살린 뒤 판정을 다시 세워 꼬리가 같다 —
+                    // 그대로 붙이면 같은 버블이 두 번(세션 중 재판정은 사이에 유저 턴이 껴 다르다).
                     history = if (turns.isNotEmpty() && frozen.takeLast(turns.size) == turns) {
                         frozen
                     } else {
@@ -232,7 +205,6 @@ internal class ChatViewModel @Inject constructor(
                         else -> ChatMode.None
                     },
                     chipEntered = false,
-                    // BD 인트로는 entryTurns가 아니라 activeSegment가 그려 위 꼬리 비교에 안 걸린다.
                     introShown = frozen.any { it is ChatMessage.Ai && it.id == BD_INTRO_ID },
                     turnSeq = state.turnSeq,
                     thumbsUpIds = state.thumbsUpIds,
@@ -242,10 +214,9 @@ internal class ChatViewModel @Inject constructor(
                 )
             }
 
-            // 모든 fresh-State 분기의 승계 규율: turnSeq·피드백 세트·userName·onboarding·entry·
-            // pickLimit·pickTargets를 반드시 실어 나른다 — 빠뜨리면 이름·온보딩 세션·피드백 표시가
-            // 조용히 사라지고, 리셋된 카운터는 결과 id를 재발급하며, pickTargets를 날리면 [쪼개기]
-            // 칩 경로에서 대상 선택 카드가 빈 채로 열린다. 모드 전환은 AI 턴이 아니라 +1 없음.
+            // 모든 fresh-State 분기가 승계해야 하는 것: turnSeq·피드백 세트·userName·onboarding·
+            // entry·pickLimit·pickTargets. 빠뜨리면 이름·피드백 표시가 조용히 사라지고, 리셋된
+            // 카운터는 결과 id를 재발급하며, pickTargets를 날리면 대상 선택 카드가 빈 채로 열린다.
             is ChatContract.Event.ModeSelected ->
                 ChatContract.State(
                     history = state.freeze(),
@@ -275,7 +246,6 @@ internal class ChatViewModel @Inject constructor(
                     fromContext = true,
                     chipEntered = false,
                     thinking = true,
-                    // decompose 호출이 곧바로 뜬다 = 새 AI 턴.
                     turnSeq = state.turnSeq + 1,
                     entry = state.entry,
                     pickLimit = state.pickLimit,
@@ -286,7 +256,6 @@ internal class ChatViewModel @Inject constructor(
                     onboarding = state.onboarding,
                 )
 
-            // chipEntered = false — 적은 대상은 얼린 user echo로 남아 파생 echo가 또 그려지지 않게.
             is ChatContract.Event.SplitTargetCreated ->
                 ChatContract.State(
                     history = state.freeze() + ChatMessage.User(event.title),
@@ -296,7 +265,6 @@ internal class ChatViewModel @Inject constructor(
                     fromContext = false,
                     chipEntered = false,
                     thinking = true,
-                    // decompose 호출이 곧바로 뜬다 = 새 AI 턴.
                     turnSeq = state.turnSeq + 1,
                     entry = state.entry,
                     pickLimit = state.pickLimit,
@@ -341,8 +309,7 @@ internal class ChatViewModel @Inject constructor(
                         onboarding = state.onboarding,
                     )
 
-                // 두 번째 이후 턴: 직전 교환을 얼려 위에 남긴다 — copy로 userText만 덮으면 이어지는
-                // ThinkingStarted가 결과를 지워 직전 교환이 통째로 사라진다.
+                // copy로 userText만 덮으면 이어지는 ThinkingStarted가 직전 교환을 통째로 지운다.
                 state.userText != null ->
                     ChatContract.State(
                         history = state.freeze(),
@@ -376,7 +343,6 @@ internal class ChatViewModel @Inject constructor(
                     detailCardId = null,
                 )
 
-            // 상한을 넘는 체크는 상태를 바꾸지 않고 pickLimitHit만 세워 카드 내 캡션으로 안내한다.
             is ChatContract.Event.CardToggled -> when {
                 event.id in state.checkedCardIds ->
                     state.copy(checkedCardIds = state.checkedCardIds - event.id, pickLimitHit = false)
@@ -386,8 +352,6 @@ internal class ChatViewModel @Inject constructor(
                     state.copy(checkedCardIds = state.checkedCardIds + event.id, pickLimitHit = false)
             }
 
-            // userName만 유지하고 나머지는 기본값 — turnSeq 0 리셋은 피드백 세트도 함께 비워
-            // 재사용될 id에 유령 표시가 남지 않는다.
             ChatContract.Event.OnboardingStarted ->
                 ChatContract.State(
                     history = onboardingGreetingHistory(),
@@ -404,7 +368,6 @@ internal class ChatViewModel @Inject constructor(
                 ChatContract.State(
                     history = state.freeze() + ChatMessage.User(SPLIT_SKIP_LABEL),
                     mode = ChatMode.None,
-                    // AI 턴 아님 — +1 없이 승계만(리셋하면 다음 모드가 id를 재사용한다).
                     turnSeq = state.turnSeq,
                     entry = state.entry,
                     pickLimit = state.pickLimit,
@@ -434,16 +397,13 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.ReportSubmitted ->
                 state.copy(reportedIds = state.reportedIds + event.id)
 
-            // userName은 유지한다 — onEnter가 매 오픈 이것을 dispatch하므로 떨구면 이름 Flow가
-            // 재방출될 때까지 인사가 잠깐 탈개인화된다.
             ChatContract.Event.FlowReset ->
                 ChatContract.State(
                     history = greetingHistory(),
                     userName = state.userName,
                 )
 
-            // BD/AD/CV는 뒤따르는 TurnSubmitted가 turnSeq를 한 번 더 올리지만, 단조 증가 카운터라
-            // 값이 건너뛰어도 무방하다.
+            // BD/AD/CV는 뒤따르는 TurnSubmitted가 한 번 더 올려 값이 건너뛰지만 단조 증가라 무방하다.
             ChatContract.Event.Regenerated -> when (state.mode) {
                 ChatMode.BrainDump, ChatMode.QuickAdd, ChatMode.WhatNow ->
                     ChatContract.State(
@@ -516,7 +476,6 @@ internal class ChatViewModel @Inject constructor(
                     aiSessionId = event.sessionId ?: state.aiSessionId,
                 )
 
-            // 인디케이터만 내린다 — 메시지·Split 대상은 유지되어 재시도할 수 있다.
             ChatContract.Event.AiFailed -> state.copy(thinking = false)
 
             is ChatContract.Event.Committed ->
@@ -525,8 +484,6 @@ internal class ChatViewModel @Inject constructor(
                     savedCount = event.count,
                     savedTitle = event.title,
                     savedTasks = event.savedTasks,
-                    // BD 외 모드는 빈 리스트라 옛 후보도 함께 비워진다 — 저장으로 상황이 바뀌었으니
-                    // 재판정이 다시 채운다.
                     pickTargets = event.savedTasks,
                     detailCardId = null,
                 )
@@ -534,10 +491,8 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.UserNameChanged -> state.copy(userName = event.name)
         }
 
-    /** 진입 우선순위 `onboarding` > [itemId] > [startMode], 그 외는 [resolveEntry]가 정한다. */
     private fun onEnter(itemId: String?, onboarding: Boolean, startMode: ChatStartMode?) {
-        // 오버레이 VM은 시트 close를 넘어 살아남는다 — 직전 오픈에서 결과를 못 보고 나간 턴을 여기서
-        // BOUNCE로 회수하지 않으면 다음 오픈의 턴 시간에 섞인다.
+        // 오버레이 VM은 시트 close를 넘어 산다 — 직전 오픈의 미완 턴을 회수하지 않으면 다음 턴에 섞인다.
         tti.cancelAll()
         if (onboarding) {
             enterOnboarding()
@@ -563,9 +518,8 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 진입 직후와 저장/스킵 직후가 **이 한 함수**를 공유해 안내가 갈라지지 않는다. [startMode]는
-     * 판정을 [ChatEntry.Standard]로 눌러 그 진입 계약을 지키되 **정원이 찬 날엔 판정이 이긴다** —
-     * 그러지 않으면 담을 자리가 없는 날에도 BD가 열려 정원 밖 저장 경로가 생긴다.
+     * 진입 직후와 저장/스킵 직후가 이 한 함수를 공유해 안내가 갈라지지 않는다. [startMode]는 판정을
+     * [ChatEntry.Standard]로 누르되 **정원이 찬 날엔 판정이 이긴다**(아니면 정원 밖 저장 경로가 생긴다).
      */
     private suspend fun resolveEntry(startMode: ChatStartMode? = null) {
         val snapshot = repository.homeSnapshot()
@@ -577,21 +531,16 @@ internal class ChatViewModel @Inject constructor(
                 pickLimit = snapshot.pickLimit(),
             ),
         )
-        // 판정에 양보한 경우엔 이 dispatch도 반드시 함께 막는다 — BD가 방금 세운 모드를 덮어써
-        // 차단이 무효가 된다.
+        // 이 dispatch도 함께 막아야 한다 — BD가 방금 세운 모드를 덮어써 차단이 무효가 된다.
         if (honorStartMode) startMode?.let { dispatch(ChatContract.Event.ModeSelected(it.toChatMode())) }
         turnPromptAt = nowMs()
     }
 
-    /**
-     * [resolveEntry]로 흐름을 끊지 않는 이유 — 쏟아내기 저장은 쪼개기 질문으로 이어지는 자기 계약이
-     * 있어 재판정이 그 대화를 갈아엎는다. 정원은 지키되 대화는 그대로 둔다.
-     */
+    /** [resolveEntry]로 끊지 않는다 — 쏟아내기 저장은 쪼개기 질문으로 이어지는 자기 계약이 있다. */
     private suspend fun refreshPickLimit() {
         dispatch(ChatContract.Event.PickLimitRefreshed(repository.homeSnapshot().pickLimit()))
     }
 
-    /** 해제는 `finally`라 취소·예외에도 [writeInFlight]가 잠기지 않는다. */
     private fun launchWrite(block: suspend () -> Unit) {
         if (writeInFlight) return
         writeInFlight = true
@@ -604,16 +553,13 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /** 명시 `when` — 진입 키가 늘면 조용한 누락 대신 컴파일 에러가 된다. */
     private fun ChatStartMode.toChatMode(): ChatMode = when (this) {
         ChatStartMode.BRAIN_DUMP -> ChatMode.BrainDump
     }
 
     /**
-     * 완료 플래그를 **여기서** 쓴다 — 이 write가 "강제를 이번 세션으로 소진"하는 지점이다. 게이트
-     * pending은 곧 false로 흐르지만 app의 `onboardingSheetHeldOpen` 래치가 이번 세션을 끝까지 잡아
-     * 두고, 다음 실행부터는 홈 직행이라 AI 호출이 계속 실패해도 dismiss 불가 시트에 갇히지 않는다.
-     * Fire-and-forget인 이유: prefs 기록 실패가 대화를 막아선 안 되고, 최악은 한 번 더 강제되는 것뿐.
+     * 완료 플래그를 **여기서** 쓴다 — 강제를 이번 세션으로 소진하는 지점이라, 다음 실행은 AI 호출이
+     * 계속 실패해도 홈 직행이다(아니면 dismiss 불가 시트에 갇힌다). 실패해도 진행 — 최악은 1회 재강제.
      */
     private fun enterOnboarding() {
         savedStateHandle[KEY_ONBOARDING] = true
@@ -643,7 +589,6 @@ internal class ChatViewModel @Inject constructor(
         analyticsHelper.logSplitAbandoned(
             onboarding = state.onboarding,
             taskId = splitTaskId,
-            // 떠날 때 화면에 있던 질문 번호 — 그 index의 답변 행이 없다는 사실이 곧 이탈 지점이다.
             lastQuestionIndex = splitQuestionsShown,
             sawResult = state.resultVisible && state.resultCards.isNotEmpty(),
             elapsedMs = nowMs() - startedAt,
@@ -651,10 +596,7 @@ internal class ChatViewModel @Inject constructor(
         resetSplitLedger()
     }
 
-    /**
-     * `addSplitTarget`을 부르지 않는다 — 이미 Room에 있는 task라 재add는 중복 저장이다.
-     * `echoTitle = true`인 이유: 고른 제목이 말풍선으로 남지 않으면 골라도 대화에 흔적이 없다.
-     */
+    /** `addSplitTarget`을 부르지 않는다 — 이미 Room에 있는 task라 재add는 중복 저장이다. */
     private fun onConfirmSplitPick() {
         val s = currentState
         val pick = s.pickTargets.find { it.id == s.splitPickId } ?: return
@@ -674,7 +616,6 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch { resolveEntry() }
     }
 
-    /** analytics는 **켤 때만** 기록한다(해제 제외). */
     private fun onThumbsUp(id: String) {
         val turningOn = id !in currentState.thumbsUpIds
         dispatch(ChatContract.Event.ThumbsUpToggled(id))
@@ -682,9 +623,8 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * `content`는 non-blank 필수라 사용자 detail이 없으면 사유 라벨로 폴백한다(서버가 빈 값 거절).
-     * `sessionId`는 **서버 AI 세션 id** — 다른 값을 보내면 백엔드가 `404 ai session not found`로
-     * 모든 신고를 거절한다(AI 턴 전이면 null이고 서버가 수용). 접수됐을 때만 완료 표시를 마킹한다.
+     * `content`는 서버가 빈 값을 거절해 사유 라벨로 폴백한다. `sessionId`는 **서버 AI 세션 id** —
+     * 다른 값이면 백엔드가 `404 ai session not found`로 모든 신고를 거절한다(AI 턴 전이면 null).
      */
     private fun onSubmitReport(typeIndex: Int, detailText: String?) {
         val s = currentState
@@ -702,12 +642,6 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /**
-     * 저장/담기 — 실 todo 저장 후 대화 지속(dismiss/스낵바 없음). BD/QuickAdd/WhatNow는 최상위,
-     * Split은 `splitTargetId` 아래 하위(리스트 순서 = 실행 순서). 커밋 값 = 체크된 카드의 draft +
-     * 카드가 실어 온 서버 메타데이터(편집 표면이 없어 카드 원본에서 읽는다). Write가 끝난 뒤에만
-     * Committed를 dispatch. 빈 체크/픽 없음은 방어적 no-op.
-     */
     private fun onCommit() {
         val s = currentState
         val items = when (s.mode) {
@@ -719,7 +653,6 @@ internal class ChatViewModel @Inject constructor(
                         memo = null,
                         importance = Importance.MEDIUM,
                         estimatedMinutes = null,
-                        // WhatNow의 wire 타입은 제목·이유·첫 걸음만 줘 실어 올 서버 값이 없다.
                         dueDate = null,
                         dueTime = null,
                         reminderMinutesBefore = null,
@@ -732,8 +665,7 @@ internal class ChatViewModel @Inject constructor(
                 if (checked.isEmpty()) return
                 checked.sortedBy { it.order ?: 0 }.map { card ->
                     val d = s.effectiveDraft(card)
-                    // 사용자가 고친 값은 draft에서, AI 메타데이터는 카드 원본에서 — 후자는 편집
-                    // 표면이 없어 draft에 존재하지 않는다.
+                    // 사용자 편집분은 draft에서, 편집 표면 없는 서버 메타데이터는 카드 원본에서.
                     CommittedTask(
                         title = d.title,
                         memo = d.memo.ifBlank { null },
@@ -760,29 +692,22 @@ internal class ChatViewModel @Inject constructor(
         launchWrite {
             val saved = repository.commit(items, parentId, raw)
             logCommit(saved, mode, parentId, onboarding)
-            // 온보딩 완료 플래그는 [enterOnboarding] 한 지점에서만 쓴다 — 여기서 쓰지 않는다.
             dispatch(
                 ChatContract.Event.Committed(
                     count = items.size,
                     title = savedTitle,
-                    // BD만 저장 결과를 split-pick 후보로 쓴다 — 타 모드는 기존 상태 유지.
                     savedTasks = if (mode == ChatMode.BrainDump) saved else emptyList(),
                 ),
             )
             turnPromptAt = nowMs()
-            // 저장은 어느 모드든 오늘 개수를 바꾼다. 쪼개기 저장은 한 단계가 끝난 것이라 재판정이
-            // 다음 안내까지 붙이고, 그 외에는 대화를 끊지 않고 상한만 다시 잰다. 온보딩은 오늘
-            // 0개에서 시작해 완주 CTA로 끝나는 자기 계약이라 둘 다 하지 않는다.
+            // 온보딩은 완주 CTA로 끝나는 자기 계약이라 재판정·상한 갱신을 모두 건너뛴다.
             if (!onboarding) {
                 if (mode == ChatMode.Split) resolveEntry() else refreshPickLimit()
             }
         }
     }
 
-    /**
-     * 반드시 write가 끝난 **뒤에** 부른다 — 저장되지 않은 할 일이 로그에만 존재하면 이후 어떤
-     * 집계도 그 유령을 분모에 넣는다.
-     */
+    /** write가 끝난 **뒤에** 부른다 — 저장 안 된 할 일이 로그에만 있으면 집계가 유령을 분모에 넣는다. */
     private fun logCommit(
         saved: List<SavedTodo>,
         mode: ChatMode,
@@ -812,16 +737,11 @@ internal class ChatViewModel @Inject constructor(
         resetSplitLedger()
     }
 
-    /**
-     * 입력바가 닫혀 있으면 no-op — UI가 이미 막지만 옵션 칩 같은 다른 경로도 같은 인텐트를 태우므로
-     * 상태 판단은 여기 한 곳에서 끝낸다.
-     */
     private fun onSend(text: String) {
         val s = currentState
         if (!s.inputEnabled) return
         when {
-            // 온보딩 쪼개기 질문 단계에선 자유 입력으로 새 BD를 시작하지 않는다(선택 카드로만 진행;
-            // 일반 챗의 같은 단계는 아래 committed 분기가 허용한다).
+            // 온보딩 쪼개기 단계는 선택 카드로만 진행한다(일반 챗은 아래 committed 분기가 허용).
             s.onboarding && s.committed && s.mode == ChatMode.BrainDump && s.savedTasks.isNotEmpty() -> Unit
 
             s.committed || s.mode == ChatMode.None -> startBrainDump(text)
@@ -848,7 +768,6 @@ internal class ChatViewModel @Inject constructor(
                             onboarding = s.onboarding,
                             taskId = id,
                             source = TaskSource.SplitTarget,
-                            // 사용자가 적은 대상엔 예상 시간이 없다(AI 카드에만 있다).
                             sizeAtCreation = null,
                             titleLength = text.length,
                             parentId = null,
@@ -859,7 +778,7 @@ internal class ChatViewModel @Inject constructor(
                             repository.startDecompose(text, instruction = null)
                         }
                     } else {
-                        // 정원 만석 — 생성도 쪼개기 시작도 없었으므로 그 계측·구간은 열지 않는다.
+                        // 정원 만석 — 생성이 없었으니 계측 구간도 열지 않는다.
                         dispatch(ChatContract.Event.SplitTargetRejected(text))
                         resolveEntry()
                     }
@@ -871,15 +790,13 @@ internal class ChatViewModel @Inject constructor(
                     onboarding = s.onboarding,
                     taskId = s.splitTargetId,
                     questionIndex = splitQuestionsShown,
-                    // 서버가 준 선택지와 글자까지 같으면 칩 탭으로 본다 — 두 경로가 같은 `Send`로
-                    // 들어와 구분할 표식이 없고, 같은 문장을 직접 친 경우도 의미상 같은 답이다.
+                    // 두 경로가 같은 `Send`로 들어와 표식이 없다 — 글자까지 같으면 칩 탭으로 본다.
                     fromOption = text in s.splitOptions,
                     elapsedMs = nowMs() - turnPromptAt,
                 )
                 dispatch(ChatContract.Event.SplitContinued(text))
                 viewModelScope.launch {
-                    // API 선택과 trace 이름은 **같은 값**에서 나온다 — 갈라지면 폴백이 이어가기로
-                    // 기록돼 지표가 요청 종류와 어긋난다.
+                    // API 선택과 trace 이름은 **같은 값**에서 — 갈라지면 폴백이 이어가기로 기록된다.
                     val session = currentState.aiSessionId
                     handleDecompose(
                         if (session != null) ChatTti.SPLIT_CONTINUE else ChatTti.SPLIT_START,
@@ -912,7 +829,6 @@ internal class ChatViewModel @Inject constructor(
                 splitRegenerated = true
                 dispatch(ChatContract.Event.Regenerated)
                 viewModelScope.launch {
-                    // API 선택과 trace 이름은 **같은 값**에서 나온다(위 이어가기와 동일 제약).
                     val session = currentState.aiSessionId
                     handleDecompose(
                         if (session != null) ChatTti.SPLIT_CONTINUE else ChatTti.SPLIT_START,
@@ -923,7 +839,6 @@ internal class ChatViewModel @Inject constructor(
                 }
             }
 
-            // 마지막 dump 텍스트를 캡처해 아래 세그먼트에서 자동 재실행 — 재타이핑 불필요.
             s.mode == ChatMode.BrainDump && s.userText != null -> {
                 val text = s.userText
                 dispatch(ChatContract.Event.Regenerated)
@@ -941,7 +856,6 @@ internal class ChatViewModel @Inject constructor(
         when (val outcome = repository.dump(text)) {
             is ChatOutcome.Success -> {
                 val r = outcome.value
-                // [reveal] 가드보다 **앞** — 응답이 도착한 것과 화면에 반영된 것은 다른 사실이다.
                 analyticsHelper.logBrainDumpResult(
                     onboarding = currentState.onboarding,
                     extractedCount = r.tasks.size,
@@ -1022,7 +936,6 @@ internal class ChatViewModel @Inject constructor(
         when (val outcome = call()) {
             is ChatOutcome.Success -> {
                 val r = outcome.value
-                // items == null → 질문 턴. firstStep은 단계 앞에 붙어 담기의 첫 하위작업이 된다.
                 val cards = r.items
                     ?.let { (listOfNotNull(r.firstStep) + it).toCards("sp", currentState.turnSeq) }
                     ?: emptyList()
@@ -1044,14 +957,10 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /**
-     * await 중 모드 전환·리셋이 stale 결과를 흘리지 못하게 막는다. 반환값은 **실제로 화면에
-     * 반영됐는가** — `_shown` 계측이 이 답을 받아야 이름과 사실이 어긋나지 않는다.
-     */
+    /** 반환값 = **실제로 화면에 반영됐는가**. await 중 모드 전환·리셋이 stale 결과를 흘리지 못하게 막는다. */
     private fun reveal(mode: ChatMode, event: () -> ChatContract.Event): Boolean {
         if (currentState.mode != mode || !currentState.thinking) return false
         dispatch(event())
-        // 공이 사용자에게 넘어갔다 — 다음 행동까지의 시간은 여기부터 잰다.
         turnPromptAt = nowMs()
         return true
     }
@@ -1070,9 +979,8 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 분기 기준이 `items != null`이 아니라 **그려진 카드 수**인 이유 — 빈 목록이 와도 화면은 질문
-     * 턴과 똑같이 보이므로, 화면이 쓰는 판정을 그대로 써야 로그가 화면과 갈리지 않는다.
-     * 재시도(503/타임아웃)는 repository 안에서 끝나 여기까지 한 번만 온다.
+     * 분기 기준이 `items != null`이 아니라 **그려진 카드 수**다 — 빈 목록이 와도 화면은 질문 턴과
+     * 똑같이 보인다. 재시도(503/타임아웃)는 repository 안에서 끝나 여기까지 한 번만 온다.
      */
     private fun logDecomposeTurn(stepCount: Int, optionCount: Int) {
         if (stepCount > 0) {
@@ -1144,10 +1052,7 @@ internal class ChatViewModel @Inject constructor(
 
     private fun elapsedSince(startedAt: Long?): Long? = startedAt?.let { nowMs() - it }
 
-    /**
-     * [turnSeq]는 호출부의 `currentState.turnSeq` — 모든 AI 호출은 턴 시작 이벤트가 `+1`을
-     * dispatch한 **뒤에** 뜨고 읽기~reveal 사이 suspend가 없어, 정확히 이 카드들의 턴 값이다.
-     */
+    /** [turnSeq] 읽기~reveal 사이에 suspend가 없어 정확히 이 카드들의 턴 값이다. */
     private fun List<Task>.toCards(prefix: String, turnSeq: Int): List<SuggestionCard> =
         mapIndexed { index, draft ->
             SuggestionCard(
@@ -1157,7 +1062,6 @@ internal class ChatViewModel @Inject constructor(
                 importance = draft.importance,
                 estimateMinutes = draft.estimatedMinutes,
                 order = index + 1,
-                // 편집 표면 없는 서버 값 carry — [onCommit]이 draft 편집값과 합쳐 저장한다.
                 dueDate = draft.dueDate,
                 dueTime = draft.dueTime,
                 reminderMinutesBefore = draft.reminderMinutesBefore,
@@ -1182,13 +1086,11 @@ internal class ChatViewModel @Inject constructor(
     private companion object {
         const val NANOS_PER_MILLI = 1_000_000L
 
-        /** 심볼이 아니라 이 문자열이 계약 — 리포트에 그대로 실린다. */
         const val EVENT_THUMBS_UP = "chat_ai_thumbs_up"
 
         const val REPORT_SUCCESS_MESSAGE = "신고가 접수됐어요. 소중한 의견 감사합니다"
         const val REPORT_FAILURE_MESSAGE = "전송에 실패했어요. 잠시 후 다시 시도해주세요"
 
-        /** 서버가 빈 assistantText를 줬을 때의 결과 버블 폴백. */
         const val BD_RESULT_FALLBACK = "해야 할 일을 이렇게 정리해 봤어요."
         const val AD_RESULT_FALLBACK = "말씀하신 내용을 바탕으로 할 일을 정리했어요."
         const val SP_RESULT_FALLBACK = "아래와 같은 단계로 나눠봤어요."

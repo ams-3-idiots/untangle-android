@@ -4,7 +4,7 @@ import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
 
 /*
- * 매핑은 명시적 `when`(never `.name`/`.ordinal`) — enum 추가·재배열이 조용한 오매핑 대신 컴파일 에러가 되게.
+ * 명시적 `when`(never `.name`/`.ordinal`) — enum 추가·재배열이 조용한 오매핑 대신 컴파일 에러가 되게.
  * DIVERGENCE: null importance 폴백이 chat=MEDIUM / todo=LOW. TaskMapperTest가 현 동작을 고정한다.
  */
 

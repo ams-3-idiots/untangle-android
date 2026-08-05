@@ -9,10 +9,6 @@ internal sealed interface ChatEntry {
 
     data object FreshStart : ChatEntry
 
-    /**
-     * @param remaining 정원을 채우기까지 더 고를 수 있는 수 = 이 세션의 BD 픽 상한.
-     * @param canSplit 미완료가 있어 [쪼개기] 칩을 띄울 수 있는가.
-     */
     data class Refill(
         val remaining: Int,
         val canSplit: Boolean,
@@ -35,7 +31,7 @@ internal fun HomeSnapshot.toChatEntry(): ChatEntry = when {
 }
 
 /**
- * 하한이 **0**인 것이 중요하다 — 0이면 [ChatContract.State.canStartPick]의 `1..0`이 빈 범위가 되어
- * 저장 CTA가 처음부터 비활성이고, 정원이 찬 날 BD로 직행하는 경로도 이 값 하나로 담기가 막힌다.
+ * 하한이 **0**이라 [ChatContract.State.canStartPick]의 `1..0`이 빈 범위가 된다 — 저장 CTA가 처음부터
+ * 비활성이고, 정원이 찬 날 BD로 직행하는 경로도 이 값 하나로 담기가 막힌다.
  */
 internal fun HomeSnapshot.pickLimit(): Int = (BD_PICK_LIMIT - total).coerceIn(0, BD_PICK_LIMIT)

@@ -12,8 +12,7 @@ import com.untangle.feature.chat.presentation.SuggestionCard
 
 /**
  * 우선순위는 편집 UI가 없다 — AI가 준 [CardDraft.importance]를 그대로 되밀어 담기 시 유실을 막는다.
- * 시트 로컬 드래프트는 [card] id당 1회만 시드한다 — 매 방출 시드하면 state 재방출이 입력 중 텍스트를
- * 덮어쓴다.
+ * 로컬 드래프트는 [card] id당 1회만 시드 — 매 방출 시드하면 입력 중 텍스트를 덮어쓴다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
