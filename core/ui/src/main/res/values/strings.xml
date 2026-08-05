@@ -1,0 +1,24 @@
+<resources>
+    <!-- AttributeDropdownMenu — 현재 선택된 항목의 trailing ✓. -->
+    <string name="ui_dropdown_cd_selected">선택됨</string>
+
+    <!-- EstimatePickerChip — 미설정 상태의 chip 라벨 + 값 해제 옵션. -->
+    <string name="ui_estimate_chip_label">걸리는 시간</string>
+    <string name="ui_estimate_option_none">없음</string>
+
+    <!-- MemoToggleChip — 라벨은 hasMemo 상태와 무관하게 동일. -->
+    <string name="ui_memo_chip_label">메모</string>
+
+    <string name="ui_detail_sheet_memo_placeholder">필요한 내용을 메모하세요</string>
+
+    <string name="ui_input_bar_cd_add">추가</string>
+    <string name="ui_input_bar_cd_send">보내기</string>
+
+    <string name="ui_report_sheet_type_label">어떤 유형의 문제를 보고하시겠습니까?</string>
+    <string name="ui_report_sheet_type_placeholder">선택</string>
+    <string name="ui_report_sheet_detail_placeholder">자세히 알려주세요 (선택)</string>
+    <string name="ui_report_sheet_cancel">취소</string>
+    <string name="ui_report_sheet_submit">제출</string>
+
+    <string name="ui_screen_header_cd_back">뒤로</string>
+</resources>
