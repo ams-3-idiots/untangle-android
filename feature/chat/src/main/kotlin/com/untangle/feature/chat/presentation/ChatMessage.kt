@@ -321,7 +321,11 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
         add(ChatMessage.ModeSwitch(state.mode.chipLabel()))
     }
     when (state.mode) {
-        ChatMode.None -> Unit // Idle: 인사는 history에 있다.
+        // Idle: 인사는 history에 있다. 단 온보딩에서 판정이 축하 분기로 끝나면(정원 폴백) 대화도
+        // 입력도 닫혀 강제 시트를 나갈 문이 없다 — 여기서 연다.
+        ChatMode.None -> if (state.onboarding && state.entry == ChatEntry.AllDone) {
+            add(ChatMessage.HomeCta)
+        }
 
         ChatMode.BrainDump -> {
             if (!state.introShown) add(ChatMessage.Ai(BD_INTRO_ID, BD_INTRO))

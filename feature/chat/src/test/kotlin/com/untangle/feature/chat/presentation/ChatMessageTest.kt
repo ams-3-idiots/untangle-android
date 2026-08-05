@@ -566,6 +566,23 @@ class ChatMessageTest {
         }).isEqualTo(1)
     }
 
+    @Test
+    fun `an onboarding day that is already finished still offers the way home`() {
+        // 정원 폴백이 축하 분기로 끝나면 대화도 입력도 닫힌다 — 강제 시트엔 CTA 말고 나갈 문이 없다.
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.None, onboarding = true, entry = ChatEntry.AllDone),
+        )
+        assertThat(segment).containsExactly(ChatMessage.HomeCta)
+    }
+
+    @Test
+    fun `a finished day outside onboarding stays idle with no CTA`() {
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.None, entry = ChatEntry.AllDone),
+        )
+        assertThat(segment).isEmpty()
+    }
+
     /** An onboarding Split turn whose decompose call failed — [stage] picks the notice's shape. */
     private fun onboardingFailureState(stage: OnboardingAiFailure, thinking: Boolean) =
         ChatContract.State(

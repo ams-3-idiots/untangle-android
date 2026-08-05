@@ -766,6 +766,46 @@ class ChatViewModelTest {
         assertThat(state.messages).doesNotContain(ChatMessage.User(SPLIT_SKIP_LABEL))
     }
 
+    // ---- onboarding × 정원 만석 폴백 (#219 — write-first 규칙 그대로) ---------------------------
+
+    @Test
+    fun `a full day rejects the onboarding target and falls back to picking an existing task`() {
+        // 재로그인 엣지: 완료 플래그만 지워지고 Room의 오늘 할 일은 남은 상태.
+        coEvery { repository.addSplitTarget(any()) } returns null
+        coEvery { repository.homeSnapshot() } returns
+            homeSnapshot(active = listOf(savedTodo("t1", title = "빨래")), doneCount = 2)
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
+
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+
+        // 저장도 분해도 없다 — 적은 말은 대화에 남고 이유를 말한 뒤 되돌린다.
+        coVerify(exactly = 0) { repository.startDecompose(any(), any()) }
+        assertThat(state.splitTargetId).isNull()
+        assertThat(state.messages).contains(ChatMessage.User("이사 준비"))
+        assertThat(state.messages).contains(
+            ChatMessage.Ai(CAP_REJECT_ID, SPLIT_TARGET_REJECTED_NOTICE),
+        )
+        assertThat(state.entry).isEqualTo(ChatEntry.SplitOnly)
+        assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
+        assertThat(state.onboarding).isTrue() // 폴백을 지나도 온보딩 run 유지
+    }
+
+    @Test
+    fun `an onboarding fallback onto a finished day still offers the way home`() {
+        coEvery { repository.addSplitTarget(any()) } returns null
+        coEvery { repository.homeSnapshot() } returns homeSnapshot(active = emptyList(), doneCount = 3)
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
+
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+
+        // 대화도 입력도 닫히는 분기 — CTA가 없으면 강제 시트를 나갈 방법이 사라진다.
+        assertThat(state.entry).isEqualTo(ChatEntry.AllDone)
+        assertThat(state.inputEnabled).isFalse()
+        assertThat(state.messages.last()).isEqualTo(ChatMessage.HomeCta)
+    }
+
     // ---- onboarding decompose failure (#219 — 안내 → 1회 자동 재시도 → 홈 CTA) ------------------
 
     @Test
