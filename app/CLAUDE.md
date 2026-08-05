@@ -5,6 +5,7 @@
 ## 역할
 - 앱을 하나로 **조립하는 유일한 지점**. 피처들을 모아 Nav3 host를 세우고, Hilt 최상위 그래프와 `Application`을 소유한다.
 - 제품 로직은 여기 없다 — 전부 피처로 내린다. app은 "어떻게 배선하느냐"만 안다.
+- **화면 전환·백스택 배선의 유일한 지점** — `NavDisplay`에 전환 3종(`transitionSpec`/`popTransitionSpec`/`predictivePopTransitionSpec` = 수평 슬라이드, `ScreenTransitions.kt`가 조립하고 값은 `UntangleTheme.motion`) · `onBack = navigator::goBack`(시스템 back도 Navigator 경유) · `entryDecorators`(SaveableStateHolder + **ViewModelStore** — 없으면 엔트리 `hiltViewModel()`이 Activity 스코프라 목적지를 떠나도 화면 상태가 남는다)를 전부 명시한다. 불변식 정본은 `navigation-conventions` §A 6~8.
 - 유일하게 `feature:*`를 의존하는 모듈(계약 §1.4). 피처는 **login · onboarding · chat · todo · settings** 5개 — 게이트 조립은 `LoginGate(onboarding = { OnboardingNameRoute() }) { RevisitHost(...) { UntangleApp() } }` 슬롯 주입(게이트·호스트는 '언제'만 결정, '무엇'은 app이 주입 — feature↛feature).
 
 ## 여기 두는 것
