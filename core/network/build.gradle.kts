@@ -51,4 +51,7 @@ dependencies {
     // re-declaring (used to build feature-style services against a MockWebServer in tests).
     testImplementation(libs.junit)
     testImplementation(libs.truth)
+    // Drives the real interceptor + Authenticator chain against a loopback server, so the
+    // ordering the auth guards depend on is exercised rather than mocked.
+    testImplementation(libs.okhttp.mockwebserver)
 }
