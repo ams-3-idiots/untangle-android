@@ -28,9 +28,8 @@ import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * [SettingsPreferencesDataSource] 계약 — 세션 리플레이 수집 여부. 강등 방향이 **`true`(수집)** 인 것이
- * 이 파일의 핵심이다: 손상된 스토어는 "거부 기록이 없다"는 점에서 신규 설치와 구분되지 않으므로
- * `false` 로 내려가면 알아채지 못하는 전면 수집 중단이 된다.
+ * 강등 방향이 **`true`(수집)** 인 것이 이 파일의 핵심이다 — 손상된 스토어는 "거부 기록이 없다"는
+ * 점에서 신규 설치와 구분되지 않으므로 `false` 로 내려가면 알아채지 못하는 전면 수집 중단이 된다.
  */
 class SettingsPreferencesDataSourceTest {
 
@@ -59,7 +58,7 @@ class SettingsPreferencesDataSourceTest {
         storeScope.cancel()
     }
 
-    /** 기본값은 수집(`true`) — 처리방침이 약속한 것은 사전 동의가 아니라 거부권이다. */
+    /** 처리방침이 약속한 것은 사전 동의가 아니라 거부권이다. */
     @Test
     fun sessionRecordingEnabled_defaultsToTrue() = runTest {
         assertThat(source.sessionRecordingEnabled.first()).isTrue()
@@ -75,7 +74,7 @@ class SettingsPreferencesDataSourceTest {
         assertThat(source.sessionRecordingEnabled.first()).isTrue()
     }
 
-    /** 읽기 [IOException] → 기본값(`true`). 다른 스토어들과 반대 방향인 것이 의도된 비대칭. */
+    /** 다른 스토어들과 반대 방향인 것이 의도된 비대칭이다. */
     @Test
     fun readFailure_degradesToTrue() = runTest {
         val store = ScriptedDataStore(listOf(failingRead(), hangingRead()))
@@ -86,7 +85,6 @@ class SettingsPreferencesDataSourceTest {
         }
     }
 
-    /** 읽기 실패가 관찰을 끝내지 않는다 — 이후의 거부(설정 끄기)가 도착한다. */
     @Test
     fun readFailure_isNotTerminal_laterOptOutStillArrives() = runTest {
         val store = ScriptedDataStore(

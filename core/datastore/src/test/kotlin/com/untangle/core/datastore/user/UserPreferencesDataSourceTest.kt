@@ -29,11 +29,7 @@ import java.io.File
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * [UserPreferencesDataSource] 계약 — 네 키가 계정 수명을 공유하므로 **강등 방향**과 **clear 범위**가
- * 곧 온보딩·인사말·Revisit 의 동작이다. 왕복은 파일 기반 실 [DataStore] 로, 읽기 실패만
- * [ScriptedDataStore] 로 주입한다. 저장 키는 wire 이름을 고정하려고 의도적으로 복제한다.
- */
+/** 저장 키는 wire 이름을 고정하려고 의도적으로 복제한다(바뀌면 기존 설치의 값이 조용히 사라진다). */
 class UserPreferencesDataSourceTest {
 
     private companion object {
@@ -78,7 +74,7 @@ class UserPreferencesDataSourceTest {
         assertThat(source.userName.first()).isEqualTo("beom")
     }
 
-    /** 공백뿐인 이름은 "이름 없음" — 게이트가 이름 스텝을 건너뛰면 안 된다. */
+    /** 게이트가 이름 스텝을 건너뛰면 안 된다. */
     @Test
     fun userName_isNullWhenStoredBlank() = runTest {
         dataStore.edit { it[USER_NAME] = "   " }
@@ -95,10 +91,7 @@ class UserPreferencesDataSourceTest {
         assertThat(source.suggestedName.first()).isEqualTo("beom")
     }
 
-    /**
-     * `null` 은 **키 제거**다. 남으면 직전 계정의 제안이 다음 사용자의 온보딩에 프리필된다 —
-     * 로그인 경로가 이름 없이도 항상 이 메서드를 부르는 이유.
-     */
+    /** 남으면 직전 계정의 제안이 다음 사용자의 온보딩에 프리필된다. */
     @Test
     fun setSuggestedName_null_removesTheKey() = runTest {
         source.setSuggestedName("beom")
@@ -144,7 +137,6 @@ class UserPreferencesDataSourceTest {
 
     // ---- clear ------------------------------------------------------------------------
 
-    /** 로그아웃은 네 키를 전부 지운다 — 재로그인은 재온보딩 + Revisit 재판정이다. */
     @Test
     fun clear_removesNameSuggestionOnboardingFlagAndRevisitMarker() = runTest {
         source.setUserName("beom")
@@ -164,7 +156,7 @@ class UserPreferencesDataSourceTest {
 
     // ---- 읽기 실패 강등 + 관찰 지속 ---------------------------------------------------
 
-    /** 강등 방향: 이름·제안·Revisit 마커는 `null`, 온보딩 플래그는 `false`(안전하게 재온보딩). */
+    /** 강등 방향은 flow 마다 다르다: 이름·제안·Revisit 마커는 `null`, 온보딩 플래그는 `false`. */
     @Test
     fun readFailure_degradesEachFlowInItsOwnSafeDirection() = runTest {
         val failing = { ScriptedDataStore(listOf(failingRead(), hangingRead())) }
@@ -187,7 +179,6 @@ class UserPreferencesDataSourceTest {
         }
     }
 
-    /** 읽기가 한 번 실패해도 이후 쓰기(로그아웃 clear 포함)가 관찰된다. */
     @Test
     fun readFailure_isNotTerminal_laterWritesStillArrive() = runTest {
         val store = ScriptedDataStore(

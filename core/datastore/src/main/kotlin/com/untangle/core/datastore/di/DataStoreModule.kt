@@ -16,31 +16,20 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-/** Qualifies the [DataStore] backed by the `untangle_session` file (auth session material). */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class SessionDataStore
 
-/** Qualifies the [DataStore] backed by the `untangle_user` file (user profile prefs). */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class UserDataStore
 
-/**
- * Qualifies the [DataStore] backed by the `untangle_settings` file (device-scoped app settings).
- * Separate from `untangle_user` because these keys **outlive the account** — nothing clears them.
- */
+/** `untangle_user`와 파일을 나눈 이유: 이 키들은 **계정보다 오래 산다** — 아무도 지우지 않는다. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class SettingsDataStore
 
-/**
- * Provides the Preference [DataStore] instances backing the shared prefs. The datasources are
- * the public surface; this module, the qualifiers and the [DataStore] instances stay internal.
- * Each concern gets a dedicated file (`untangle_session` / `untangle_user` / `untangle_settings`)
- * so a lifetime boundary is a file boundary: logout wipes whole concerns at once and leaves the
- * settings file untouched.
- */
+/** **수명 경계 = 파일 경계** — 로그아웃이 관심사를 통째로 비우면서 설정 파일은 건드리지 않는다. */
 @Module
 @InstallIn(SingletonComponent::class)
 internal object DataStoreModule {
@@ -79,10 +68,8 @@ internal object DataStoreModule {
     }
 
     /**
-     * Rewrites an unreadable prefs file as an empty store. Without a handler a
-     * [CorruptionException] is thrown by **every** read and write for the life of the install —
-     * there is no recovery path short of clearing app data. Emptying degrades in the direction
-     * each datasource already treats as safe: logged out / re-onboard / default settings.
+     * 핸들러가 없으면 손상된 파일은 설치가 사라질 때까지 **모든** 읽기·쓰기에서 [CorruptionException]을
+     * 던지고, 앱 데이터 삭제 말고는 회복 경로가 없다.
      */
     private fun replaceCorruptedStore() =
         ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }

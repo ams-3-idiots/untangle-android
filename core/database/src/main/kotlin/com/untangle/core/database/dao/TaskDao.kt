@@ -6,21 +6,10 @@ import androidx.room.Upsert
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.flow.Flow
 
-/**
- * Local datasource for the `tasks` table: reads are reactive [Flow]s (Room = SSOT),
- * writes are `suspend`, every read hides soft-deleted rows, and timestamp/day-key values
- * are caller-supplied — this DAO never asks the clock. Module invariants: 정본
- * `core/database/CLAUDE.md`; behaviour is pinned by `TaskDaoTest`. Section streams are
- * separate Flows (no @Relation graph) so the feature layer can `combine` them trivially.
- */
+/** 새 읽기 쿼리에도 `deleted_at IS NULL` 가드가 필수다(soft delete 불변식). */
 @Dao
 interface TaskDao {
 
-    /**
-     * Active top-level tasks planned for [day] (`'YYYY-MM-DD'` logical-day key):
-     * importance 1→2→3 with NULL (미지정) last, then sibling run order (`sort_order`).
-     * The day filter is exact-match — unassigned rows never surface here.
-     */
     @Query(
         """
         SELECT * FROM tasks
@@ -31,7 +20,6 @@ interface TaskDao {
     )
     fun observeActive(day: String): Flow<List<TaskEntity>>
 
-    /** Completed top-level tasks planned for [day], in sibling run order. */
     @Query(
         """
         SELECT * FROM tasks
@@ -42,7 +30,7 @@ interface TaskDao {
     )
     fun observeDone(day: String): Flow<List<TaskEntity>>
 
-    /** Archived top-level tasks. Deliberately not day-scoped — the archive spans all time. */
+    /** 날짜 무관 — 보관함은 전체 기간을 담는다(홈 스트림과 달리 `planned_for` 필터가 없다). */
     @Query(
         """
         SELECT * FROM tasks
@@ -53,10 +41,8 @@ interface TaskDao {
     fun observeArchived(): Flow<List<TaskEntity>>
 
     /**
-     * Every non-deleted subtask row, ordered `(parent_id, sort_order)` for the feature's
-     * groupBy join. Done children are included (dropping them would skew n/m progress);
-     * no day filter — the day axis lives on the parent, so filtering the parents drops
-     * their children from the join naturally.
+     * done 자식도 포함한다(빼면 n/m 진행률이 틀어진다). 날짜 무필터 — 날짜 축은 부모에 있어
+     * 부모가 걸러지면 자식은 조인에서 자연 탈락한다.
      */
     @Query(
         """
@@ -67,10 +53,6 @@ interface TaskDao {
     )
     fun observeSubtasks(): Flow<List<TaskEntity>>
 
-    /**
-     * The non-deleted subtask rows of a single [parentId], in sibling run order — the
-     * edit sheet's focused stream, decoupled from the whole-home re-emission.
-     */
     @Query(
         """
         SELECT * FROM tasks
@@ -80,15 +62,9 @@ interface TaskDao {
     )
     fun observeSubtasks(parentId: String): Flow<List<TaskEntity>>
 
-    /** A single live row by [id], or null. One-shot read — reads that need reactivity return Flow. */
     @Query("SELECT * FROM tasks WHERE id = :id AND deleted_at IS NULL")
     suspend fun getTask(id: String): TaskEntity?
 
-    /**
-     * `MAX(planned_for)` strictly before [today], or null — the Revisit reference day.
-     * "어제"는 달력상 하루 전이 아니라 마지막으로 활동한 날이다. Archived rows are excluded:
-     * already dealt with, so they must not resurrect a Revisit.
-     */
     @Query(
         """
         SELECT MAX(planned_for) FROM tasks
@@ -98,11 +74,6 @@ interface TaskDao {
     )
     suspend fun lastRecordDay(today: String): String?
 
-    /**
-     * Every top-level task assigned to [day], in the home's order. One-shot rather than
-     * a [Flow]: Revisit renders a static snapshot of a finished day — nothing to stay
-     * reactive to. Archived rows are excluded, as in [lastRecordDay].
-     */
     @Query(
         """
         SELECT * FROM tasks
@@ -113,17 +84,12 @@ interface TaskDao {
     )
     suspend fun getTasksPlannedFor(day: String): List<TaskEntity>
 
-    /**
-     * Insert-or-replace by the UUID PK. Returns [Unit] — with a String PK there is no
-     * meaningful rowid; the caller already knows the id it generated.
-     */
     @Upsert
     suspend fun upsert(task: TaskEntity)
 
     /**
-     * Next gap-ordered `sort_order` slot among the siblings of [parentId] (`MAX + 1024`;
-     * pass null for top-level tasks — `IS :parentId` NULL-matches). The MAX deliberately
-     * includes soft-deleted rows so a freed slot is never reissued.
+     * 형제 간 다음 `sort_order` 슬롯(1024 gap ordering). `MAX`가 soft-deleted 행을 **의도적으로
+     * 포함**한다 — 비워진 슬롯을 재발급하지 않기 위해서다.
      */
     @Query(
         """
@@ -134,9 +100,8 @@ interface TaskDao {
     suspend fun nextSortOrder(parentId: String?): Long
 
     /**
-     * Partial update of the user-editable detail fields (title / memo / estimatedMinutes).
-     * Every other column stays untouched — `importance` included, so an AI/server-supplied
-     * value survives a user edit. Content edit: stamps both [editedAt] and [updatedAt].
+     * `importance`를 건드리지 않는 것은 의도적이다 — 상세 시트가 우선순위를 편집하지 않으므로
+     * AI/서버가 넣은 값이 사용자 편집을 넘어 살아남는다.
      */
     @Query(
         """
@@ -156,25 +121,15 @@ interface TaskDao {
         updatedAt: String,
     )
 
-    /**
-     * Title-only rename (inline subtask editing) — deliberately narrower than
-     * [updateDetails] so a row whose other fields the caller doesn't have in hand can
-     * still be renamed safely. Content edit: stamps both `edited_at` and `updated_at`.
-     */
     @Query("UPDATE tasks SET title = :title, edited_at = :editedAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun updateTitle(id: String, title: String, editedAt: String, updatedAt: String)
 
-    /**
-     * Lifecycle status flip (lowercase 'active'|'done'|'archived'). Refreshes [updatedAt]
-     * only — not a content edit, so `edited_at` is untouched.
-     */
     @Query("UPDATE tasks SET status = :status, updated_at = :updatedAt WHERE id = :id")
     suspend fun setStatus(id: String, status: String, updatedAt: String)
 
     /**
-     * 보관함 "되돌리기": back to `'active'` **and** re-stamps [plannedFor] — flipping only
-     * the status would strand the row on its past day, invisible to both the home
-     * (exact day match) and 보관함. Lifecycle change: `edited_at` stays untouched.
+     * 보관함 되돌리기. `planned_for`를 함께 재스탬프해야 한다 — 상태만 뒤집으면 지난 배정일에
+     * 묶인 채 활성이 되어 홈(날짜 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
      */
     @Query(
         """
@@ -186,15 +141,11 @@ interface TaskDao {
     suspend fun restore(id: String, plannedFor: String, updatedAt: String)
 
     /**
-     * The rows [archiveStaleActive] would archive right now — read them before running it
-     * when the caller needs the reset row by row (the bulk UPDATE yields a count, never
-     * row identity, and an unread row is gone: nothing else records what was archived).
+     * 일괄 UPDATE는 행 신원을 남기지 않으므로, 리셋된 행을 알아야 하면 실행 **전에** 여기서 읽는다.
      *
-     * **Its WHERE clause and [archiveStaleActive]'s are one predicate written twice and
-     * must stay identical.** Change one without the other and rows split into
-     * reported-but-not-archived / archived-in-silence — a divergence that surfaces only in
-     * the data, never as a failure at the call site. `ORDER BY` belongs to this read alone;
-     * only the WHERE clause is the shared contract.
+     * **이 WHERE 절과 [archiveStaleActive]의 WHERE 절은 한 술어를 두 번 쓴 것이라 항상 같아야
+     * 한다.** 한쪽만 바뀌면 보고는 됐는데 보관 안 된 행(또는 그 반대)이 생기고, 그 어긋남은 데이터로만
+     * 드러나지 호출부에서 실패로 나타나지 않는다. `ORDER BY`는 이 읽기만의 것이다.
      */
     @Query(
         """
@@ -206,13 +157,7 @@ interface TaskDao {
     )
     suspend fun getStaleActive(today: String): List<TaskEntity>
 
-    /**
-     * Revisit's day-reset step: bulk-archives every still-active top-level task planned
-     * before [today]. Done rows stay done in their day's record; `planned_for` is
-     * preserved. Lifecycle change: refreshes [updatedAt] only, `edited_at` untouched.
-     *
-     * Selects the same rows as [getStaleActive] — keep the two WHERE clauses in step.
-     */
+    /** [getStaleActive]와 같은 행을 고른다 — 두 WHERE 절은 함께 고쳐라. */
     @Query(
         """
         UPDATE tasks SET status = 'archived', updated_at = :updatedAt
@@ -222,19 +167,13 @@ interface TaskDao {
     )
     suspend fun archiveStaleActive(today: String, updatedAt: String)
 
-    /**
-     * Soft delete: stamps [deletedAt] (and [updatedAt]) — the row stays and every read
-     * filters it out. Hard DELETE is forbidden; the one exception is [deleteAll].
-     */
+    /** 하드 DELETE 금지 — 유일한 예외는 [deleteAll]. */
     @Query("UPDATE tasks SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun softDelete(id: String, deletedAt: String, updatedAt: String)
 
     /**
-     * Hard-deletes every row — the on-device wipe after a successful account deletion,
-     * and the one documented exception to soft delete: with the server-side account gone
-     * there is nothing to reconcile tombstones against, and keeping them would leave the
-     * user's task titles on the device they asked to erase. Per-row deletion stays
-     * [softDelete]; not for "clear the list" UX.
+     * 계정 삭제 wipe 전용 — soft delete의 유일한 문서화 예외다. 서버 계정이 사라지면 tombstone을
+     * 대조할 대상이 없고, 지워달라고 한 제목을 기기에 남기지 않는다. 행 단위 삭제는 [softDelete].
      */
     @Query("DELETE FROM tasks")
     suspend fun deleteAll()

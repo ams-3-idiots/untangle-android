@@ -13,19 +13,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Behaviour lock for the destructive-migration boundary of [buildUntangleDatabase].
+ * 두 번째 테스트가 핵심이다 — 포괄적 `fallbackToDestructiveMigration` 이면 Room 이 던지는 대신 조용히
+ * 지우므로 그 테스트가 실패한다.
  *
- * `tasks` is the only copy of the user's data, so the boundary is what stands between a version
- * bump and permanent data loss. Both tests seed a database file at a chosen `user_version` and then
- * open it through the production builder:
- *
- *  - below the boundary (dev-stage versions) opening must succeed by recreating;
- *  - at or above it opening must throw, leaving the rows on disk.
- *
- * The second test is the one that matters: a blanket `fallbackToDestructiveMigration` makes it fail,
- * because Room then wipes silently instead of throwing.
- *
- * `@Config(sdk = [34])`: Robolectric 4.14.1 supports SDK <= 35 while `compileSdk` is 36.
+ * `@Config(sdk = [34])`: Robolectric 4.14.1 은 SDK <= 35 만 지원하는데 `compileSdk` 는 36 이다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -49,7 +40,6 @@ class DatabaseMigrationPolicyTest {
             database.close()
         }
 
-        // Dev-stage rows are expendable: the open succeeds and Room recreates its own schema.
         assertThat(tasks).isEqualTo(0)
     }
 
@@ -70,9 +60,8 @@ class DatabaseMigrationPolicyTest {
     // ---- Fixtures ---------------------------------------------------------
 
     /**
-     * Writes a database file carrying one row and the given `user_version`, standing in for what an
-     * install left on disk. The table only needs to be recognisable afterwards, not schema-exact —
-     * Room decides on the version alone, before it validates any schema.
+     * 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고
+     * 판단한다.
      */
     private fun seedDatabase(userVersion: Int) {
         val file = context.getDatabasePath(DB_NAME)
@@ -95,9 +84,8 @@ class DatabaseMigrationPolicyTest {
         const val DB_NAME = "migration-policy-test.db"
 
         /**
-         * A version outside the dev-stage allowlist. Opening it with version-6 code exercises the
-         * same missing-migration decision a future version bump hits from the other direction —
-         * this module cannot instantiate a version-7 database class to drive the upgrade directly.
+         * dev-stage 허용 목록 밖의 버전. 이 모듈은 version 7 database 클래스를 만들어 업그레이드를
+         * 직접 몰 수 없어, 반대 방향에서 같은 "마이그레이션 없음" 판정을 태운다.
          */
         const val SHIPPED_VERSION_AHEAD_OF_CODE = 7
     }

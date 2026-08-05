@@ -28,16 +28,11 @@ internal object DatabaseModule {
 }
 
 /**
- * Destructive recreation is allowed **only** from the pre-release schema versions (1..5): a device
- * still holding one of those is an internal test install, and its rows carry no value.
- *
- * From version 6 on, `tasks` is the only copy of the user's data — todo is offline-only and Auto
- * Backup is disabled, so nothing restores what a silent wipe removes. Opening such a database at a
- * higher version without a matching [androidx.room.migration.Migration] therefore fails loudly with
- * `IllegalStateException` instead of dropping and recreating the table. A version bump past 6 must
- * ship a migration.
- *
- * Kept separate from the `@Provides` above so tests exercise this policy rather than a copy of it.
+ * 파괴적 재생성은 **출시 전 스키마(1..5)에서만** 허용한다 — 그 버전을 가진 설치는 내부 테스터뿐이라
+ * 행에 보존 가치가 없다. version 6부터 `tasks`는 사용자 데이터의 유일한 사본이라(todo offline-only +
+ * Auto Backup 차단) 조용히 지워지면 되돌릴 곳이 없다. 그래서 마이그레이션 없이 version을 올리면
+ * `IllegalStateException`으로 **크게 실패**한다 — 6 이상 bump는 `Migration`을 함께 실어야 한다.
+ * 스키마 json은 `exportSchema = true`로 `schemas/`에 커밋된다.
  */
 internal fun buildUntangleDatabase(
     context: Context,
