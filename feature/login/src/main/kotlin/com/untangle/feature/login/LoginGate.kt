@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.feature.login.presentation.LoginGateUiState
 import com.untangle.feature.login.presentation.LoginGateViewModel
 import com.untangle.feature.login.presentation.SplashScreen
@@ -29,7 +30,13 @@ fun LoginGate(
     val state by viewModel.gateState.collectAsStateWithLifecycle()
 
     when (val gate = state) {
-        LoginGateUiState.Loading -> SplashScreen()
+        LoginGateUiState.Loading -> {
+            // 게이트 분기 화면 — 백스택 목적지가 아니라 app의 screen_view에 잡히지 않는다. 계측이
+            // 화면이 아니라 이 호스트에 있어야 `SplashScreen`의 프리뷰가 컴포지션 provider를
+            // 요구하지 않는다.
+            TrackScreenViewEvent(screenName = "splash")
+            SplashScreen()
+        }
         LoginGateUiState.Unauthenticated -> LoginRoute()
         LoginGateUiState.Onboarding -> onboarding()
         is LoginGateUiState.App -> content(gate.onboardingChatPending)

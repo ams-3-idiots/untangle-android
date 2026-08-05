@@ -1,6 +1,6 @@
 package com.untangle.feature.settings.data.repository
 
-import com.untangle.core.analytics.SessionRecordingPreference
+import com.untangle.core.analytics.replay.api.SessionRecordingPreference
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
