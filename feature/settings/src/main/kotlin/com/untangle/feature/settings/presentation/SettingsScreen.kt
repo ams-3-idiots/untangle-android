@@ -90,7 +90,12 @@ internal fun SettingsScreen(
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
-            SettingsHeader(onBack = { onIntent(SettingsContract.Intent.Back) })
+            SettingsHeader(
+                onBack = { onIntent(SettingsContract.Intent.Back) },
+                // 삭제 in-flight 중 이탈은 `DELETE me` 왕복을 자른다 — 서버가 이미 처리했으면
+                // 기기에만 데이터가 남는다(최종 가드는 ViewModel).
+                enabled = !state.isDeletingAccount,
+            )
 
             FeedbackRow(
                 onClick = { onIntent(SettingsContract.Intent.OpenReportSheet) },
@@ -195,7 +200,10 @@ internal fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsHeader(onBack: () -> Unit) {
+private fun SettingsHeader(
+    onBack: () -> Unit,
+    enabled: Boolean,
+) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
 
@@ -211,6 +219,7 @@ private fun SettingsHeader(onBack: () -> Unit) {
             onClick = onBack,
             contentDescription = "뒤로",
             style = UntangleIconButtonStyle.Plain,
+            enabled = enabled,
         )
         Text(
             text = "설정",

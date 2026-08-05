@@ -1,5 +1,6 @@
 package com.untangle.feature.login.data.repository
 
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.isCommonErrorHandling
 import com.untangle.core.network.error.matchErrorTypeOrNull
@@ -27,7 +28,7 @@ internal class LoginRepositoryImpl @Inject constructor(
     override val loginState: Flow<LoginState> get() = sessionManager.loginState
 
     override suspend fun loginWithGoogle(idToken: String): Result<Unit> =
-        runCatching { sessionManager.login(idToken) }.mapErrorToFailure()
+        runCatchingCancellable { sessionManager.login(idToken) }.mapErrorToFailure()
 
     override val isDevLoginAvailable: Boolean get() = sessionManager.isDevLoginAvailable
 
@@ -36,7 +37,7 @@ internal class LoginRepositoryImpl @Inject constructor(
      * *does* throw (e.g. an empty token response) goes through the same [toFailure] as login.
      */
     override suspend fun devLogin(): Result<Unit> =
-        runCatching { sessionManager.devLogin() }.fold(
+        runCatchingCancellable { sessionManager.devLogin() }.fold(
             onSuccess = { acquired ->
                 if (acquired) {
                     Result.success(Unit)

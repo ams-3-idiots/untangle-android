@@ -11,15 +11,20 @@ import io.mockk.coEvery
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 
 /**
  * Tier 3 — `data/repository/ReportRepositoryImpl.kt` (ReportRemoteDataSource mocked). Covers the
- * request-field truncation (sessionText ≤ 20000, content ≤ 2000), the `runCatching.fold` mapping
- * (2xx → true; HTTP / offline / other → false), and — indirectly, since `toWire()` is private — the
- * domain→wire `ReportType` string mapping via the captured [ReportRequest].
+ * request-field truncation (sessionText ≤ 20000, content ≤ 2000), the `runCatchingCancellable.fold`
+ * mapping (2xx → true; HTTP / offline / other → false; 취소는 전파), and — indirectly, since
+ * `toWire()` is private — the domain→wire `ReportType` string mapping via the captured
+ * [ReportRequest].
  */
 class ReportRepositoryImplTest {
 
@@ -109,5 +114,25 @@ class ReportRepositoryImplTest {
         assertThat(
             repo.submit(sessionId = "s", sessionText = "t", reportType = ReportType.OTHER, content = "c"),
         ).isFalse()
+    }
+
+    @Test
+    fun `submit lets a coroutine cancellation through instead of reporting a failed send`() = runTest {
+        // 화면을 떠난 것을 "전송 실패"로 접으면 이미 죽은 스코프에 실패 스낵바가 예약된다 (#215 H1).
+        coEvery { remote.submitReport(any()) } coAnswers { awaitCancellation() }
+        var result: Boolean? = null
+
+        val job = launch {
+            result = repo.submit(
+                sessionId = null,
+                sessionText = null,
+                reportType = ReportType.OTHER,
+                content = "c",
+            )
+        }
+        advanceUntilIdle()
+        job.cancelAndJoin()
+
+        assertThat(result).isNull()
     }
 }

@@ -1,6 +1,7 @@
 package com.untangle.feature.login.data.repository
 
 import android.util.Log
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.checkResponse
 import com.untangle.feature.login.data.remote.dto.TokenResponseDto
 import com.untangle.feature.login.data.remote.service.DebugTestLoginApi
@@ -9,13 +10,13 @@ import com.untangle.feature.login.data.remote.service.DebugTestLoginRequestDto
 internal const val AUTH_LOG_TAG = "UntangleAuth"
 
 /**
- * Shared body of [DebugStartupAutoLogin] and [DebugDevLogin]. Never throws: failures degrade to
- * `null` (logged). [label] only distinguishes the two entry points in logcat.
+ * Shared body of [DebugStartupAutoLogin] and [DebugDevLogin]. Failures degrade to `null` (logged);
+ * only cancellation propagates. [label] only distinguishes the two entry points in logcat.
  */
 internal suspend fun DebugTestLoginApi.acquireTestSession(
     testKey: String,
     label: String,
-): TokenResponseDto? = runCatching {
+): TokenResponseDto? = runCatchingCancellable {
     checkResponse(
         testLogin(
             DebugTestLoginRequestDto(

@@ -128,6 +128,9 @@ internal fun greetingText(userName: String?): String =
 
 /* Fixed prompt copy — 스크립트 프레이밍 버블(AI 답변이 아니라 👍/👎 미부착; 결과 버블/카드만 AI). */
 internal const val BD_INTRO = "오늘 해야하는 일들을 모두 말씀해주세요.\n제가 정리해드릴게요"
+
+/** BD 인트로 버블 id — 진입 재판정이 복원된 스크롤백에서 이 턴을 찾아 재노출을 막는다. */
+internal const val BD_INTRO_ID = "bd_intro"
 internal const val AD_INTRO = "해야 할 일을 한 문장으로 입력하면 제목과 예상 시간을 자동으로 정리해드릴게요 :)"
 internal const val CV_INTRO = "지금 상황을 편하게 말해주세요. 새로 생긴 일이나 막히는 상황도 좋아요."
 internal const val SP_WRITE_PROMPT = "쪼개고 싶은 일을 작성해주세요"
@@ -303,7 +306,7 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
         ChatMode.None -> Unit // Idle: 인사는 history에 있다.
 
         ChatMode.BrainDump -> {
-            if (!state.introShown) add(ChatMessage.Ai("bd_intro", BD_INTRO))
+            if (!state.introShown) add(ChatMessage.Ai(BD_INTRO_ID, BD_INTRO))
             state.userText?.let { add(ChatMessage.User(it)) }
             if (state.thinking) add(ChatMessage.Typing)
             if (state.assistantText != null) {

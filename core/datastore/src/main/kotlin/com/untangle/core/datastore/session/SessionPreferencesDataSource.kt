@@ -3,12 +3,11 @@ package com.untangle.core.datastore.session
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.core.datastore.di.SessionDataStore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
@@ -28,12 +27,10 @@ class SessionPreferencesDataSource @Inject constructor(
     /**
      * Emits the persisted [StoredSession], or `null` when no usable session is stored
      * (either key absent/blank). A read [IOException] degrades to `null` — consumers never
-     * crash on a corrupt store, they simply observe "logged out".
+     * crash on a corrupt store, they simply observe "logged out" — and observation continues,
+     * which is what lets the logout [clear] reach the auth gate.
      */
-    val session: Flow<StoredSession?> = dataStore.data
-        .catch { throwable ->
-            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
-        }
+    val session: Flow<StoredSession?> = dataStore.dataOrEmpty()
         .map { prefs ->
             val accessToken = prefs[ACCESS_TOKEN].orEmpty()
             val refreshToken = prefs[REFRESH_TOKEN].orEmpty()

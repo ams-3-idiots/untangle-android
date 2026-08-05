@@ -30,7 +30,11 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyOrder
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.net.SocketTimeoutException
@@ -487,6 +491,25 @@ class ChatRepositoryImplTest {
         assertThat(outcome).isInstanceOf(ChatOutcome.Failure::class.java)
         assertThat((outcome as ChatOutcome.Failure).status).isEqualTo(HttpResponseStatus.BadRequest)
         coVerify(exactly = 1) { remote.startDecompose(any(), any()) } // no retry
+    }
+
+    // ---- callAi(): 취소는 실패가 아니다 (#215 H1) ------------------------------------------------
+
+    @Test
+    fun `a cancelled AI call propagates instead of being folded into a residual failure`() = runTest {
+        // 사용자가 화면을 떠나면 viewModelScope가 취소된다. 그 취소를 실패로 접으면 잔여 버킷으로
+        // 분류돼 가짜 non-fatal 리포트가 나가고(TTI도 FAILURE로 닫힌다) 백그라운드 전환마다 지표가
+        // 오염된다.
+        coEvery { remote.startDecompose(any(), any()) } coAnswers { awaitCancellation() }
+        var outcome: ChatOutcome<*>? = null
+
+        val job = launch { outcome = repo.startDecompose("t", null) }
+        advanceUntilIdle()
+        job.cancelAndJoin()
+
+        assertThat(outcome).isNull() // 실패로 접히지 않고 호출부로 전파됐다
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+        verify(exactly = 0) { crashReporter.log(any()) }
     }
 
     // ---- withSession(): dump happy path (createSession → dump) ---------------------------------

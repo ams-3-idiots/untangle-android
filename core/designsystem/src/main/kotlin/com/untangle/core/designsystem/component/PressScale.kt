@@ -24,6 +24,11 @@ import androidx.compose.ui.semantics.Role
  * Use `PRESS_SCALE_CONTROL` (0.95) for chips/buttons/fab and `PRESS_SCALE_CARD` (0.98)
  * for cards (see [com.untangle.core.designsystem.theme.UntangleDimens]).
  *
+ * **Interactive elements must not use this.** The gestures come from `detectTapGestures`,
+ * which exposes no click semantics — an accessibility service cannot activate the element
+ * (TalkBack double-tap does nothing). Use [pressScaleClickable], or `combinedClickable`
+ * when a long press is also needed. This modifier is for display-only shrink.
+ *
  * @param onClick invoked on tap (optional — pass null for display-only shrink).
  */
 fun Modifier.pressScale(

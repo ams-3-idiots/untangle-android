@@ -1,12 +1,15 @@
 package com.untangle.feature.settings.data.repository
 
 import android.util.Log
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.settings.data.remote.datasource.AccountRemoteDataSource
 import com.untangle.feature.settings.domain.repository.AccountRepository
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
 
@@ -25,7 +28,9 @@ internal class AccountRepositoryImpl @Inject constructor(
 ) : AccountRepository {
 
     override suspend fun deleteAccount(): Boolean =
-        runCatching {
+        // 취소는 실패 계열이 아니다 — `false`(=서버가 거절했다, 로컬 무변경)로 접으면 서버가 이미
+        // 삭제를 처리한 경우까지 "거절"로 보고된다. 취소는 그대로 전파한다.
+        runCatchingCancellable {
             remote.deleteAccount()
         }.fold(
             onSuccess = {
@@ -46,11 +51,15 @@ internal class AccountRepositoryImpl @Inject constructor(
         )
 
     /**
-     * 각 단계 개별 `runCatching`: 서버 계정은 이미 사라져 되돌릴 수 없다 — 한 단계가 던지면
-     * ① 뒤따르는 세션 clear가 스킵돼 죽은 토큰에 갇히고 ② `onSuccess` 안이라 예외가
-     * `viewModelScope`까지 올라가 크래시가 된다. 실패는 로그만, 반환은 여전히 true.
+     * 서버 계정은 이미 사라져 되돌릴 수 없는 구간이라 **취소 밖에서** 돈다: 세션 clear가 로그인
+     * 게이트를 뒤집어 이 화면의 엔트리와 그 스코프를 걷어내므로, 취소 가능한 자리면 세션 clear가
+     * 자기 뒤의 user prefs clear를 잘라낸다(이름·온보딩 플래그 잔존).
+     *
+     * 각 단계 개별 `runCatching`: 한 단계가 던지면 뒤따르는 세션 clear가 스킵돼 죽은 토큰에
+     * 갇히고, `onSuccess` 안이라 예외가 호출부까지 올라가 크래시가 된다. 실패는 로그만,
+     * 반환은 여전히 true.
      */
-    private suspend fun wipeLocalData() {
+    private suspend fun wipeLocalData() = withContext(NonCancellable) {
         runCatching { taskDao.deleteAll() }
             .onFailure { Log.w(TAG, "local task wipe failed — account is already deleted", it) }
         runCatching { sessionPreferences.clear() }

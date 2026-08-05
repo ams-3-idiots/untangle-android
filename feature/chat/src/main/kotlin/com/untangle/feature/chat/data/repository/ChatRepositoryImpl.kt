@@ -4,6 +4,7 @@ import com.untangle.core.analytics.CrashReporter
 import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.model.TaskStatus
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
@@ -201,13 +202,14 @@ internal class ChatRepositoryImpl @Inject constructor(
     private suspend fun createSession(): ChatOutcome<String> =
         callAi { key -> remote.createSession(key).sessionId ?: error("missing sessionId") }
 
-    // 유일한 runCatching/번역 지점(per-feature error enum 없음) — Idempotency-Key 재사용·재시도
-    // 규칙은 ChatRepositoryImplTest가 고정.
+    // 유일한 예외→도메인 에러 번역 지점(per-feature error enum 없음) — Idempotency-Key 재사용·재시도
+    // 규칙은 ChatRepositoryImplTest가 고정. 취소만은 잡지 않는다([runCatchingCancellable]): 접으면
+    // 화면을 떠난 사실이 잔여 버킷으로 분류되어 가짜 non-fatal 리포트와 FAILURE trace로 남는다.
     private suspend fun <T> callAi(block: suspend (String) -> T): ChatOutcome<T> {
         val key = UUID.randomUUID().toString()
         var attempt = 0
         while (true) {
-            val r = runCatching { block(key) }
+            val r = runCatchingCancellable { block(key) }
             if (r.isSuccess) return ChatOutcome.Success(r.getOrThrow())
             val e = r.exceptionOrNull()!!
             if (isRetriable(e) && attempt < MAX_RETRIES) {

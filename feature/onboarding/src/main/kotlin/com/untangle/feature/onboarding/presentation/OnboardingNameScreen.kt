@@ -25,6 +25,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleFace
+import com.untangle.core.designsystem.component.UntangleButton
+import com.untangle.core.designsystem.component.UntangleButtonRole
+import com.untangle.core.designsystem.component.UntangleButtonSize
+import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -34,6 +38,7 @@ internal fun OnboardingNameScreen(
     state: OnboardingContract.State,
     onNameChange: (String) -> Unit,
     onConfirm: () -> Unit,
+    onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -99,6 +104,27 @@ internal fun OnboardingNameScreen(
                 enabled = state.canConfirm,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            // 저장이 반복 실패하면 이 화면은 출구 없는 락이 된다 — 유일한 이탈 수단을 그때 연다.
+            // 라벨이 곧 결과다: 로그아웃을 숨긴 어포던스가 오해를 샀던 자리라 뜻을 감추지 않고,
+            // 저장된 것이 없어 잃을 것도 없으므로 확인 모달로 한 겹 더 막지 않는다.
+            if (state.canSignOut) {
+                Spacer(Modifier.height(UntangleTheme.dimens.space5))
+                Text(
+                    text = "이름이 계속 저장되지 않나요? 로그아웃 후 다시 로그인하면 해결될 수 있어요.",
+                    style = UntangleTheme.typography.caption1,
+                    color = UntangleTheme.colors.label.neutral,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(UntangleTheme.dimens.space1))
+                UntangleButton(
+                    text = "로그아웃하고 다시 시작하기",
+                    onClick = onSignOut,
+                    style = UntangleButtonStyle.Text,
+                    role = UntangleButtonRole.Assistive,
+                    size = UntangleButtonSize.Small,
+                )
+            }
         }
     }
 }
@@ -148,6 +174,7 @@ private fun OnboardingNameScreenPreview() {
             state = OnboardingContract.State(),
             onNameChange = {},
             onConfirm = {},
+            onSignOut = {},
         )
     }
 }
@@ -160,6 +187,20 @@ private fun OnboardingNameScreenFilledPreview() {
             state = OnboardingContract.State(name = "김영희"),
             onNameChange = {},
             onConfirm = {},
+            onSignOut = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun OnboardingNameScreenEscapePreview() {
+    UntangleTheme {
+        OnboardingNameScreen(
+            state = OnboardingContract.State(name = "김영희", saveFailures = 2),
+            onNameChange = {},
+            onConfirm = {},
+            onSignOut = {},
         )
     }
 }

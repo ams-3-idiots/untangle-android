@@ -2,6 +2,7 @@ package com.untangle.feature.login.data.repository
 
 import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.analytics.SessionRecorder
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.core.datastore.session.StoredSession
 import com.untangle.core.datastore.user.UserPreferencesDataSource
@@ -32,7 +33,7 @@ import javax.inject.Singleton
  * `Authenticator` (which needs this refresher) is only created on the first request.
  */
 @Singleton
-internal class SessionManager @Inject constructor(
+internal class SessionManager internal constructor(
     private val store: InMemorySessionStore,
     private val prefs: SessionPreferencesDataSource,
     private val userPrefs: UserPreferencesDataSource,
@@ -41,9 +42,36 @@ internal class SessionManager @Inject constructor(
     private val devLoginSeam: DevLogin,
     private val analytics: AnalyticsHelper,
     private val sessionRecorder: SessionRecorder,
+    /**
+     * 하이드레이션 수집이 도는 스코프. **주입 지점이 아니다**(바인딩 없음) — Dagger는 아래 8-arg
+     * 생성자로만 들어오고 그쪽이 프로세스 수명 스코프를 만든다. 파라미터인 이유는 테스트가
+     * 수집 시점을 제어해야 하기 때문이다.
+     */
+    scope: CoroutineScope,
 ) : TokenRefresher {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    @Inject
+    constructor(
+        store: InMemorySessionStore,
+        prefs: SessionPreferencesDataSource,
+        userPrefs: UserPreferencesDataSource,
+        remote: LoginRemoteDataSource,
+        autoLogin: StartupAutoLogin,
+        devLoginSeam: DevLogin,
+        analytics: AnalyticsHelper,
+        sessionRecorder: SessionRecorder,
+    ) : this(
+        store = store,
+        prefs = prefs,
+        userPrefs = userPrefs,
+        remote = remote,
+        autoLogin = autoLogin,
+        devLoginSeam = devLoginSeam,
+        analytics = analytics,
+        sessionRecorder = sessionRecorder,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
+
     private val mutex = Mutex()
 
     init {
@@ -59,10 +87,11 @@ internal class SessionManager @Inject constructor(
                 val attemptBypass = firstEmission && stored == null
                 firstEmission = false
                 if (attemptBypass) {
-                    val session = runCatching { autoLogin.attempt() }.getOrNull()
+                    val session = runCatchingCancellable { autoLogin.attempt() }.getOrNull()
                     if (session != null) {
                         // persist() writes memory first, then DataStore — which re-emits here.
-                        runCatching { persist(session, METHOD_AUTO) }.onSuccess { return@collect }
+                        runCatchingCancellable { persist(session, METHOD_AUTO) }
+                            .onSuccess { return@collect }
                     }
                 }
                 store.set(stored)
@@ -89,7 +118,8 @@ internal class SessionManager @Inject constructor(
 
     /**
      * Persists the [DevLogin] seam's session here — this class stays the single point of token
-     * mutation. `false` = seam unavailable/degraded (it never throws; [persist] still can).
+     * mutation. `false` = seam unavailable/degraded (the seam swallows its own failures; [persist]
+     * and cancellation still throw).
      */
     suspend fun devLogin(): Boolean {
         val dto = devLoginSeam.attempt() ?: return false
@@ -100,7 +130,7 @@ internal class SessionManager @Inject constructor(
     /** Best-effort remote revoke, then always clear local (→ gate returns to login). */
     suspend fun logout() {
         val rt = store.refreshToken()
-        if (rt != null) runCatching { remote.logout(RefreshRequestDto(rt)) }
+        if (rt != null) runCatchingCancellable { remote.logout(RefreshRequestDto(rt)) }
         store.set(null)
         prefs.clear()
         // 다른 계정 재로그인 대비 — user prefs(이름·온보딩)도 세션과 함께 초기화.
@@ -119,7 +149,8 @@ internal class SessionManager @Inject constructor(
             val current = store.accessToken()
             if (current != null && current != staleAccessToken) return@withLock current
             val rt = store.refreshToken() ?: return@withLock forceLogout()
-            runCatching { remote.refresh(RefreshRequestDto(rt)) }.fold(
+            // 취소는 실패가 아니다 — 삼키면 forceLogout()으로 접혀 정상 사용자가 쫓겨난다.
+            runCatchingCancellable { remote.refresh(RefreshRequestDto(rt)) }.fold(
                 onSuccess = { dto ->
                     // rotation persisted (both tokens replaced) — 로그인이 아니라 교체라 method=null.
                     persist(dto, method = null)

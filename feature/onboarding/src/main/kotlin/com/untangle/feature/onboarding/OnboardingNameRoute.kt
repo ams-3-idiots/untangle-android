@@ -65,6 +65,7 @@ fun OnboardingNameRoute() {
             state = state,
             onNameChange = { viewModel.handleIntent(OnboardingContract.Intent.NameChanged(it)) },
             onConfirm = { viewModel.handleIntent(OnboardingContract.Intent.Confirm) },
+            onSignOut = { viewModel.handleIntent(OnboardingContract.Intent.SignOut) },
             modifier = Modifier.padding(padding),
         )
     }

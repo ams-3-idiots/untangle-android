@@ -14,6 +14,6 @@ internal interface DevLogin {
     /** The login screen renders the dev button only when true. Always `false` in release. */
     val isAvailable: Boolean
 
-    /** `null` = unavailable / failed (never throws). */
+    /** `null` = unavailable / failed. 취소만 전파한다. */
     suspend fun attempt(): TokenResponseDto?
 }

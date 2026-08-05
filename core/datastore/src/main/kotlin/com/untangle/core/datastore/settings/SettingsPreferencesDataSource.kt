@@ -4,10 +4,9 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
+import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.core.datastore.di.SettingsDataStore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
@@ -33,10 +32,7 @@ class SettingsPreferencesDataSource @Inject constructor(
      * 수집 중단이 된다. 반대로 **읽지 못한 것과 읽어서 없는 것을 구분해야 하는 지점**은
      * 초기화 직전의 동기 조회이며, 그 판단은 core:analytics 쪽이 소유한다.
      */
-    val sessionRecordingEnabled: Flow<Boolean> = dataStore.data
-        .catch { throwable ->
-            if (throwable is IOException) emit(emptyPreferences()) else throw throwable
-        }
+    val sessionRecordingEnabled: Flow<Boolean> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[SESSION_RECORDING_ENABLED] ?: true }
 
     suspend fun setSessionRecordingEnabled(enabled: Boolean) {

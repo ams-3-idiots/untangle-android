@@ -7,6 +7,7 @@ import com.untangle.core.analytics.tti.TtiOutcome
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.Importance
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.navigation.ChatStartMode
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.ChatOutcome
@@ -127,6 +128,13 @@ internal class ChatViewModel @Inject constructor(
     private var onboardingStartedAt: Long? = null
     private var onboardingSavedCount: Int = 0
 
+    /**
+     * 할 일을 만드는 write는 한 번에 하나 — 저장 CTA·전송 버튼에 디바운스가 없고
+     * [ChatContract.State.committed]·`splitTarget`은 write가 **반환된 뒤에야** 서므로 상태만으로는
+     * 더블탭을 막을 수 없다(같은 항목이 두 벌 쓰이고 생성 계측도 두 배로 나간다).
+     */
+    private var writeInFlight = false
+
     init {
         // 후보 노출은 화면에 실제로 떴을 때만 센다 — 상태 전이(false→true) 한 지점에서 잡으면
         // 진입 판정·칩 탭·저장 직후 어느 경로로 떠도 한 번씩 정확히 기록된다.
@@ -164,6 +172,11 @@ internal class ChatViewModel @Inject constructor(
         // 기록된 플래그로 같은 온보딩 재구성을 다시 태운다(JSON 복원 없이 순수 시드 단일 경로).
         if (savedStateHandle.get<Boolean>(KEY_ONBOARDING) == true) {
             enterOnboarding()
+        } else if (savedStateHandle.get<String>(KEY_HISTORY) != null) {
+            // 복원된 일반 세션 — 같은 이유로 Enter가 오지 않아 [onEnter]의 진입 판정도 함께 유실된다.
+            // 여기서 다시 세우지 않으면 `entry`/`pickLimit`/`pickTargets`가 기본값(정책 미개입·상한 3·
+            // 입력바 열림)으로 돌아가 정원이 찬 날에도 세 개를 더 담을 수 있다.
+            viewModelScope.launch { resolveEntry() }
         }
     }
 
@@ -223,9 +236,18 @@ internal class ChatViewModel @Inject constructor(
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
             // 세그먼트를 얼리고 상황 안내(entryTurns)를 붙인 뒤 그 상황의 모드로 갈아탄다.
-            is ChatContract.Event.EntryResolved ->
+            is ChatContract.Event.EntryResolved -> {
+                val frozen = state.freeze()
+                val turns = entryTurns(event.entry)
                 ChatContract.State(
-                    history = state.freeze() + entryTurns(event.entry),
+                    // 프로세스 데스 복원은 이미 그 안내로 끝나는 history를 되살린 뒤 판정을 다시
+                    // 세운다 — 그대로 붙이면 같은 버블이 두 번 보인다. 세션 중 재판정(저장·스킵
+                    // 직후)은 사이에 유저 턴·결과 카드가 끼어 꼬리가 다르므로 그대로 붙는다.
+                    history = if (turns.isNotEmpty() && frozen.takeLast(turns.size) == turns) {
+                        frozen
+                    } else {
+                        frozen + turns
+                    },
                     entry = event.entry,
                     pickLimit = event.pickLimit,
                     pickTargets = event.candidates,
@@ -235,12 +257,16 @@ internal class ChatViewModel @Inject constructor(
                         else -> ChatMode.None
                     },
                     chipEntered = false,
+                    // BD 인트로는 entryTurns가 아니라 activeSegment가 그리므로 위 꼬리 비교로는
+                    // 안 걸린다 — 복원된 스크롤백이 이미 그 턴을 얼려 두고 있으면 다시 그리지 않는다.
+                    introShown = frozen.any { it is ChatMessage.Ai && it.id == BD_INTRO_ID },
                     turnSeq = state.turnSeq,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
                     userName = state.userName,
                     onboarding = state.onboarding,
                 )
+            }
 
             // Fresh-State 재구성의 승계 규율(모든 분기 공통): turnSeq·피드백 세트·userName·
             // onboarding·entry·pickLimit·pickTargets를 반드시 실어 나른다 — 빠뜨리면 이름·온보딩
@@ -261,6 +287,9 @@ internal class ChatViewModel @Inject constructor(
                     userName = state.userName,
                     onboarding = state.onboarding,
                 )
+
+            is ChatContract.Event.PickLimitRefreshed ->
+                state.copy(pickLimit = event.pickLimit)
 
             is ChatContract.Event.ContextEntered ->
                 ChatContract.State(
@@ -602,6 +631,31 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
+     * 저장으로 바뀐 오늘 개수를 DB 기준으로 다시 재 상한만 갱신한다. [resolveEntry]로 흐름을 끊지
+     * 않는 이유: 쏟아내기 저장은 쪼개기 질문으로 이어지는 자기 계약이 있어 재판정이 그 대화를
+     * 갈아엎는다 — 정원은 지키되 대화는 그대로 둔다.
+     */
+    private suspend fun refreshPickLimit() {
+        dispatch(ChatContract.Event.PickLimitRefreshed(repository.homeSnapshot().pickLimit()))
+    }
+
+    /**
+     * 할 일을 만드는 write 하나를 띄운다 — [writeInFlight]가 서 있는 동안 재진입은 무시된다.
+     * 해제는 `finally`라 취소·예외에도 잠기지 않는다.
+     */
+    private fun launchWrite(block: suspend () -> Unit) {
+        if (writeInFlight) return
+        writeInFlight = true
+        viewModelScope.launch {
+            try {
+                block()
+            } finally {
+                writeInFlight = false
+            }
+        }
+    }
+
+    /**
      * 중립 진입 키([ChatStartMode], core:navigation) → 이 슬라이스의 `internal` 모드 — 번역은 여기서
      * 끝난다. 명시 `when`이라 진입 키가 늘면 컴파일 에러로 드러난다(조용한 누락 금지).
      */
@@ -614,8 +668,8 @@ internal class ChatViewModel @Inject constructor(
      * **완료 플래그를 여기서 기록**. 이 write가 "강제를 이번 세션으로 소진"하는 지점 — 게이트
      * pending은 곧 false로 흐르지만 app의 `onboardingSheetHeldOpen` 래치가 이번 세션을 끝까지 잡아
      * 두고, 다음 실행부터는 홈 직행이라 AI 호출이 계속 실패해도 dismiss 불가 시트에 갇히지 않는다.
-     * `runCatching` fire-and-forget: prefs 기록 실패가 대화를 막아선 안 되고, 최악은 다음 실행에 한
-     * 번 더 강제되는 것뿐이다.
+     * Fire-and-forget: prefs 기록 실패가 대화를 막아선 안 되고, 최악은 다음 실행에 한 번 더 강제되는
+     * 것뿐이다.
      */
     private fun enterOnboarding() {
         savedStateHandle[KEY_ONBOARDING] = true
@@ -627,7 +681,7 @@ internal class ChatViewModel @Inject constructor(
         // 프로세스 데스 복원도 이 경로로 온다 — 재진입은 실제로 다시 들어온 것이라 한 번 더 기록되고,
         // 사람 수는 BigQuery에서 distinct로 센다.
         analyticsHelper.logOnboardingChatEntered()
-        viewModelScope.launch { runCatching { repository.setOnboardingChatDone() } }
+        viewModelScope.launch { runCatchingCancellable { repository.setOnboardingChatDone() } }
     }
 
     /**
@@ -775,7 +829,7 @@ internal class ChatViewModel @Inject constructor(
         }
         val mode = s.mode
         val onboarding = s.onboarding
-        viewModelScope.launch {
+        launchWrite {
             val saved = repository.commit(items, parentId, raw)
             logCommit(saved, mode, parentId, onboarding)
             // 온보딩 완료 플래그는 진입 한 지점([enterOnboarding])에서만 쓴다 — 여기 없음.
@@ -788,9 +842,12 @@ internal class ChatViewModel @Inject constructor(
                 ),
             )
             turnPromptAt = nowMs()
-            // 쪼개기 저장 = 한 단계 종료 → 재판정. BD 저장은 그대로 쪼개기 질문으로 이어지고
-            // 온보딩은 완주 CTA로 종결되는 자기 계약이라 제외.
-            if (!onboarding && mode == ChatMode.Split) resolveEntry()
+            // 저장은 **어느 모드든** 오늘 개수를 바꾼다. 쪼개기 저장은 한 단계가 끝난 것이라 재판정이
+            // 다음 안내까지 붙이고, 그 외에는 대화를 끊지 않고 상한만 다시 잰다. 온보딩은 오늘 0개에서
+            // 시작해 완주 CTA로 종결되는 자기 계약이라 둘 다 하지 않는다.
+            if (!onboarding) {
+                if (mode == ChatMode.Split) resolveEntry() else refreshPickLimit()
+            }
         }
     }
 
@@ -861,7 +918,7 @@ internal class ChatViewModel @Inject constructor(
 
             // Split write-first: 적은 일을 새 활성 최상위 todo로 저장한 뒤 decompose를 시작한다.
             s.mode == ChatMode.Split && s.splitTarget == null -> {
-                viewModelScope.launch {
+                launchWrite {
                     val id = repository.addSplitTarget(text)
                     if (id != null) {
                         analyticsHelper.logTaskCreated(

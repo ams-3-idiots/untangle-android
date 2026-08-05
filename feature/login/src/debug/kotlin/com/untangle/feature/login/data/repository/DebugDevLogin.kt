@@ -10,8 +10,8 @@ import javax.inject.Singleton
 /**
  * Debug [DevLogin]. Availability is keyed on the **test key only** — deliberately NOT on
  * `BuildConfig.AUTH_BYPASS`: the button *is* the opt-in, so the automatic cold-start bypass can
- * stay off while the dev entry point remains one tap away. Never throws — failures degrade to
- * `null` (login screen + snackbar).
+ * stay off while the dev entry point remains one tap away. Failures degrade to `null` (login
+ * screen + snackbar); only cancellation propagates.
  */
 @Singleton
 internal class DebugDevLogin @Inject constructor(

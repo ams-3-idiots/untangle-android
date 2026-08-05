@@ -1029,21 +1029,24 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `a Split save re-resolves the next step but a BrainDump save does not`() {
+    fun `a Split save re-resolves the next step but a BrainDump save only re-reads the cap`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null)) // 진입 판정 1회
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
         vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
 
-        vm.handleIntent(ChatContract.Intent.Commit) // BD 저장 = 쪼개기 질문으로 이어진다
-        coVerify(exactly = 1) { repository.homeSnapshot() }
+        // BD 저장은 쪼개기 질문으로 이어진다 — 재판정이 그 대화를 갈아엎지 않는다. 다만 오늘 개수가
+        // 바뀌었으므로 상한은 다시 읽는다(#215 H4a).
+        vm.handleIntent(ChatContract.Intent.Commit)
+        coVerify(exactly = 2) { repository.homeSnapshot() }
         assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
+        assertThat(state.history).doesNotContain(ChatMessage.EntryChips(canSplit = true))
 
         vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))
         vm.handleIntent(ChatContract.Intent.ConfirmSplitPick)
         vm.handleIntent(ChatContract.Intent.Commit) // Split 저장 = 한 단계 종료 → 재판정
 
-        coVerify(exactly = 2) { repository.homeSnapshot() }
+        coVerify(exactly = 3) { repository.homeSnapshot() }
         assertThat(state.entry).isEqualTo(ChatEntry.FreshStart) // 스텁 스냅샷 기준
     }
 
@@ -1193,6 +1196,154 @@ class ChatViewModelTest {
         assertThat(state.pickTargets.map { it.id }).containsExactly("t1")
         assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
         assertThat(state.inputEnabled).isFalse()
+    }
+
+    // ---- 오늘 정원 누수 차단 (#215 H4) -----------------------------------------------------------
+
+    @Test
+    fun `a brain dump save shrinks the cap so the next dump cannot overfill the day`() {
+        // 빈 날에 열어(상한 3) 3개를 저장하면 오늘은 찬다. 이어지는 dump가 **진입 시점** 상한을
+        // 그대로 물려받으면 같은 세션에서 3개를 더 담을 수 있다 — 정작 홈 [+]는 "정원이 찼다"며
+        // 숨어 있는 상태다.
+        coEvery { repository.homeSnapshot() } returnsMany listOf(
+            homeSnapshot(),
+            homeSnapshot(
+                active = listOf(savedTodo("saved-0"), savedTodo("saved-1"), savedTodo("saved-2")),
+            ),
+        )
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        assertThat(state.pickLimit).isEqualTo(BD_PICK_LIMIT)
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(1)))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(2)))
+
+        vm.handleIntent(ChatContract.Intent.Commit)
+
+        assertThat(state.pickLimit).isEqualTo(0)
+
+        vm.handleIntent(ChatContract.Intent.Send("또 생각난 일"))
+
+        // 새 세그먼트도 줄어든 상한을 물려받는다 — 아무것도 체크되지 않고 저장 CTA는 죽어 있다.
+        assertThat(state.pickLimit).isEqualTo(0)
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        assertThat(state.checkedCardIds).isEmpty()
+        assertThat(state.pickLimitHit).isTrue()
+        assertThat(state.canStartPick).isFalse()
+    }
+
+    @Test
+    fun `a second commit tap while the write is in flight does not save twice`() {
+        // State.committed는 write가 **반환된 뒤에야** 서고 저장 CTA엔 디바운스가 없다 — 상태만으로는
+        // 더블탭을 막을 수 없어 같은 항목이 두 벌 쓰이고 생성 계측도 두 배로 나가던 자리.
+        val gate = CompletableDeferred<Unit>()
+        coEvery { repository.commit(any(), any(), any()) } coAnswers {
+            gate.await()
+            firstArg<List<CommittedTask>>().mapIndexed { index, item ->
+                SavedTodo(id = "saved-$index", title = item.title, estimatedMinutes = item.estimatedMinutes)
+            }
+        }
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+
+        vm.handleIntent(ChatContract.Intent.Commit)
+        vm.handleIntent(ChatContract.Intent.Commit)
+        gate.complete(Unit)
+
+        coVerify(exactly = 1) { repository.commit(any(), any(), any()) }
+        assertThat(events("task_created")).hasSize(1)
+        assertThat(state.committed).isTrue()
+    }
+
+    @Test
+    fun `a second send while the split target write is in flight creates only one task`() {
+        val gate = CompletableDeferred<String?>()
+        val vm = enterWriteFirstSplit(homeSnapshot(active = emptyList(), doneCount = 2))
+        coEvery { repository.addSplitTarget("이사 준비") } coAnswers { gate.await() }
+
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+        gate.complete("new-1")
+
+        coVerify(exactly = 1) { repository.addSplitTarget(any()) }
+        assertThat(events("task_created")).hasSize(1)
+        assertThat(state.splitTargetId).isEqualTo("new-1")
+    }
+
+    @Test
+    fun `a restored session re-resolves the entry policy instead of reopening with a full cap`() {
+        // 프로세스 데스 복원에선 ChatSheet의 rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지
+        // 않는다 — 첫 세션이 SavedStateHandle에 **실제로 쓴** 값을 되먹여 그 상황을 만든다(키·직렬화
+        // 포맷을 테스트가 따로 적지 않는다).
+        val bundle = mutableMapOf<String, Any?>()
+        every { savedStateHandle.set(any(), any<Any>()) } answers {
+            bundle[firstArg<String>()] = secondArg<Any?>()
+        }
+        startVm().handleIntent(ChatContract.Intent.Enter(itemId = null))
+        every { savedStateHandle.get<Any>(any()) } answers { bundle[firstArg<String>()] }
+        // 그 사이 오늘이 꽉 찼다.
+        coEvery { repository.homeSnapshot() } returns homeSnapshot(
+            active = listOf(savedTodo("t1", title = "빨래"), savedTodo("t2")),
+            doneCount = 1,
+        )
+
+        startVm() // Enter 없이 init만으로 재생성
+
+        assertThat(state.entry).isEqualTo(ChatEntry.SplitOnly)
+        assertThat(state.pickLimit).isEqualTo(0)
+        assertThat(state.inputEnabled).isFalse()
+        assertThat(state.pickTargets.map { it.id }).containsExactly("t1", "t2").inOrder()
+        assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
+    }
+
+    @Test
+    fun `a restored session does not repeat the entry guidance it already ends with`() {
+        // 복원된 history는 kill 전에 영속된 안내 버블로 끝나는데, 재판정이 같은 턴을 한 번 더 붙이면
+        // 사용자에게 같은 말이 두 번 보인다(에뮬레이터 실측으로 발견).
+        val full = homeSnapshot(active = listOf(savedTodo("t1"), savedTodo("t2")), doneCount = 1)
+        coEvery { repository.homeSnapshot() } returns full
+        val bundle = mutableMapOf<String, Any?>()
+        every { savedStateHandle.set(any(), any<Any>()) } answers {
+            bundle[firstArg<String>()] = secondArg<Any?>()
+        }
+        startVm().handleIntent(ChatContract.Intent.Enter(itemId = null))
+        // 첫 세션이 이미 SplitOnly라 안내가 history에 실려 저장된다.
+        assertThat(state.history.count { it == ChatMessage.Ai(ENTRY_SPLIT_ID, SPLIT_ONLY_PROMPT) })
+            .isEqualTo(1)
+        every { savedStateHandle.get<Any>(any()) } answers { bundle[firstArg<String>()] }
+
+        startVm() // Enter 없이 init만으로 재생성
+
+        assertThat(state.entry).isEqualTo(ChatEntry.SplitOnly)
+        assertThat(state.history.count { it == ChatMessage.Ai(ENTRY_SPLIT_ID, SPLIT_ONLY_PROMPT) })
+            .isEqualTo(1)
+    }
+
+    @Test
+    fun `a restored brain dump does not repeat the intro already frozen into the scrollback`() {
+        // BD 인트로는 entryTurns가 아니라 activeSegment가 그린다 — 진입 재판정이 introShown을
+        // 기본값으로 되돌리면 복원된 스크롤백의 얼린 인트로와 겹쳐 두 번 보인다(에뮬 실측).
+        val bundle = mutableMapOf<String, Any?>()
+        every { savedStateHandle.set(any(), any<Any>()) } answers {
+            bundle[firstArg<String>()] = secondArg<Any?>()
+        }
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        // 한 턴을 완결하고 다시 보내면 직전 교환이 얼려진다 — 그때 인트로가 history로 넘어간다
+        // (첫 턴엔 아직 live 세그먼트에 있어 복원 대상이 아니다).
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        vm.handleIntent(ChatContract.Intent.Commit)
+        vm.handleIntent(ChatContract.Intent.Send("또 생각난 일"))
+        assertThat(state.history.count { it is ChatMessage.Ai && it.id == BD_INTRO_ID }).isEqualTo(1)
+        every { savedStateHandle.get<Any>(any()) } answers { bundle[firstArg<String>()] }
+
+        startVm() // Enter 없이 init만으로 재생성
+
+        assertThat(state.messages.count { it is ChatMessage.Ai && it.id == BD_INTRO_ID }).isEqualTo(1)
     }
 
     // ---- 계측 (#191) ---------------------------------------------------------------------------

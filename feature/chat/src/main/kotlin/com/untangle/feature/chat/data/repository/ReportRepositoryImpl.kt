@@ -1,11 +1,10 @@
 package com.untangle.feature.chat.data.repository
 
-import com.untangle.core.network.error.HttpResponseException
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.feature.chat.data.remote.datasource.ReportRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ReportRequest
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.repository.ReportRepository
-import java.io.IOException
 import javax.inject.Inject
 
 /**
@@ -28,18 +27,11 @@ internal class ReportRepositoryImpl @Inject constructor(
             reportType = reportType.toWire(),
             content = content.take(2000),
         )
-        return runCatching { remote.submitReport(request) }.fold(
-            onSuccess = { true },
-            onFailure = { throwable ->
-                // 단일 번역 지점 — 세 실패 계열을 여기서 구분하되, UI가 스낵바 하나뿐이라(재시도 큐
-                // 없음) 전부 하나의 실패 신호로 접는다.
-                when (throwable) {
-                    is HttpResponseException -> false // server rejected (rawCode/status)
-                    is IOException -> false // offline / transport
-                    else -> false // serialization, null body, etc.
-                }
-            },
-        )
+        // 취소는 잡지 않는다([runCatchingCancellable]) — 화면을 떠난 것을 "전송 실패"로 접으면 이미
+        // 죽은 스코프에 실패 스낵바가 예약된다. 나머지 세 계열(서버 거절·오프라인·역직렬화 등)은
+        // 하나의 실패 신호로 수렴한다: UI가 스낵바 하나뿐이라(재시도 큐 없음) 구분할 소비자가 없다.
+        return runCatchingCancellable { remote.submitReport(request) }
+            .fold(onSuccess = { true }, onFailure = { false })
     }
 }
 
