@@ -1,7 +1,7 @@
 package com.untangle.core.ui
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import org.junit.Test
 
 /**

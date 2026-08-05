@@ -65,7 +65,7 @@
 | `:core:designsystem` | **DesignSystem** | `UntangleTheme`(bare MaterialTheme + 토큰 CompositionLocal 직행) → SwiftUI 테마(Color/Font/spacing 토큰 + 컴포넌트). **테마 전달 형상(#69 확정)**: 토큰=`struct` 인스턴스 + **`EnvironmentValues`(커스텀 `EnvironmentKey`) 4키**(`\.untangleColors`·`\.untangleTypography`·`\.untangleShapes`·`\.untangleDimens` = CompositionLocal 대응) + **`UntangleTheme { }` 래퍼**(ProvideTextStyle·전역 tint 미러) + 콜사이트 `@Environment` 4키. **정적 토큰 네임스페이스 아님**(형상 1:1). 테마 파일도 Android `theme/*.kt` 동명 5분할 미러(`UntangleColors`/`UntangleType`/`UntangleShapes`/`UntangleDimens`/`UntangleTheme`) |
 | `:core:ui` | **UI** | 공유 stateful SwiftUI 컴포넌트 + 성능 확장(`.trackScroll` 등). **`UntangleReportSheet`**(도메인-free 공용 신고/피드백 모달, 소비자 chat·settings, Android #91) → iOS `UI/Components`의 SwiftUI `.sheet` 번안 — 형상 1:1 원칙(#69, 유형 드롭다운 필수·세부 입력·취소/제출·title 진입점별 구분) |
 | `:core:navigation` | **Navigation** (route-by-value) | `NavKey`(TodoRoute/ChatRoute) → `AppRoute` 값 타입 enum. feature 간 직접 import 없이 값으로 이동 |
-| `:core:analytics` | **Analytics** (인터페이스) + Firebase 구현 타깃 | `AnalyticsHelper` → `AnalyticsClient` `@Dependency`, Stub vs Firebase 스왑 |
+| `:core:analytics` | **Analytics** (인터페이스) + Firebase 구현 타깃 | `AnalyticsHelper` → `AnalyticsClient` `@Dependency`, Stub vs Firebase 스왑. 내부 폴더 배치는 §1.4-A(#230) |
 | `:core:datastore` | **Preferences** (또는 `@Shared`로 흡수) | 키 정의 + `@Shared` 전략. imperative 접근용 `UserDefaultsClient`만 별도 |
 | `:core:database` | **Database** | `NoteEntity`/`NoteDao`/`UntangleDatabase` → GRDB `Note` record + `AppDatabase` + `NoteDatabase` 클라이언트 |
 | `:core:network` | **Network** | 전송 요소 제공자 → 구성된 URLSession 전송 `@Dependency`(baseURL+헤더/auth/logging, **throws**) + `checkResponse` throws 언랩 헬퍼 + `HttpResponseError`/`HttpResponseStatus`/`HttpErrorType` seam + `public TokenProvider` seam. 결과 래퍼(`ApiResult`)·datasource·성공 래퍼·공유 DTO 없음(TEA-250) |
@@ -96,6 +96,25 @@
 | `sideEffect: Channel(receiveAsFlow)` in `LaunchedEffect` | one-off는 상태화(`@Presents`) 또는 delegate action |
 | `@HiltViewModel @Inject constructor(...)` | `@Dependency(\.x) var x` (리듀서 프로퍼티) |
 | `hiltViewModel()` in Route | 부모가 `store.scope(...)`로 자식 Store 주입 |
+
+### 1.4-A core 모듈 내부 폴더 — 신호 도메인 × api/impl (`core:analytics`, #230)
+
+`core:analytics`가 seam·구현·DI를 한 평면 패키지에 쌓아 두던 것을 **수집하는 신호의 종류**로 나누고, 각 도메인 안에서 소비 표면과 구현을 갈랐다. 폴더명은 벤더가 아니라 신호를 가리킨다(`crashlytics`가 아니라 `crash` — 그 안의 seam은 백엔드를 모르는 `CrashReporter`다).
+
+**iOS 현재 형상과의 간극**: iOS는 벤더별 **타깃**으로 이미 갈라져 있다(`AnalyticsKit` seam + `AnalyticsFirebase`·`AnalyticsMeta` 구현) — 즉 축이 **벤더**이고, `AnalyticsKit/Sources/`는 Android가 방금 떠난 **평면 배치**로 seam(`AnalyticsClient`·`CrashReporter`·`SessionRecorder`)과 구현(`AnalyticsWire`·`AnalyticsClient+Live`·`ClaritySessionRecorder`)이 섞여 있다. 미러의 대상은 **신호 도메인이 1차 축**이라는 것이다.
+
+| Android (`core/analytics/src/<set>/…/analytics/`) | iOS (`core/AnalyticsKit/Sources/AnalyticsKit/`) | 내용 |
+|---|---|---|
+| `event/api` · `event/impl` | `Event/API`(`AnalyticsClient`) · `Event/Impl`(`AnalyticsWire`·`+Live`) | 제품 이벤트 |
+| `crash/api` · `crash/impl` | `Crash/API`(`CrashReporter`) · `Crash/Impl` | non-fatal 크래시 |
+| `replay/api` · `replay/impl` | `Replay/API`(`SessionRecorder`) · `Replay/Impl`(`ClaritySessionRecorder`) | 세션 리플레이 |
+| `tti/` (분할하지 않음) | **iOS 미도입**(#199) — 도입 시 `TTI/`를 분할 없이 | `TtiTracker`가 교체 대상이 아니라 **수집 로직 자체**라 api/impl 경계가 그 안을 가로지른다 |
+| `di/` | `AnalyticsClient+Live` / App의 `prepareDependencies` | Hilt 배선 → `DependencyKey.liveValue` 등록 |
+| (해당 없음) | `AnalyticsFirebase`·`AnalyticsMeta` **별도 타깃** | 벤더 구현. Android는 같은 모듈 안 `impl/`이라 대응 폴더가 없다 |
+
+- **불변 "`impl`에 공개 심볼 없음"은 같은 타깃 안에서만 1:1이다.** Kotlin `internal`(Gradle 모듈 범위)과 Swift 기본 접근 수준(타깃 범위)이 대응하므로 `AnalyticsKit` **내부**의 `Impl/`은 `public` 0을 그대로 요구할 수 있다. 그러나 `AnalyticsFirebase`·`AnalyticsMeta`처럼 **구현이 별도 타깃**이면 App이 등록해야 하므로 `public`이 불가피하다 — 그쪽의 등가 보호막은 가시성이 아니라 **타깃 의존 방향**(구현 타깃을 import하는 것은 App 하나뿐, feature는 `AnalyticsKit`만 본다)이다. 폴더가 경계인 Android와 타깃이 경계인 iOS의 구조적 편차이고, iOS 쪽이 더 강한 격리다.
+- **플랫폼 제약 편차 — build type별 구현 교체:** Android는 `src/debug`·`src/release` **소스셋**이 같은 패키지 이름 아래에서 파일을 갈라 담고 `@Binds` 모듈도 소스셋별 미러로 둔다(한 빌드엔 한쪽만 존재). iOS엔 소스셋이 없으므로 **`#if DEBUG` 컴파일 조건**이 대응물이다(컴파일 자체에서 배제되므로 "release 산출물에 그 타입이 아예 없다"는 성질은 보존된다). 파일 배치는 `Event/Impl/` 한 곳으로 합치고 교체 지점만 조건부로 둔다.
+- **release 전용 구현을 `src/main`(공용)에 남기는 규칙은 Android 국소 제약이다** — 이 저장소엔 `testDebugUnitTest`만 생성되어 `src/release`에 둔 클래스는 검증할 태스크가 없다. iOS는 테스트 타깃이 variant로 갈리지 않으므로 이 제약이 없고, `#if DEBUG` 밖의 구현은 그대로 테스트된다.
 
 ### 1.4 피처 내부 폴더 (feature-internal layout — TEA-258)
 

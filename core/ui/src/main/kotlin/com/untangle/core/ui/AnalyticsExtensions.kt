@@ -3,10 +3,8 @@ package com.untangle.core.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
-import com.untangle.core.analytics.AnalyticsHelper
-import com.untangle.core.analytics.NoOpAnalyticsHelper
-import com.untangle.core.analytics.NoOpSessionRecorder
-import com.untangle.core.analytics.SessionRecorder
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.analytics.replay.api.SessionRecorder
 
 /**
  * Compose-side instrumentation. The seams themselves ([AnalyticsHelper], [SessionRecorder]) stay
@@ -19,13 +17,21 @@ import com.untangle.core.analytics.SessionRecorder
 /**
  * Ambient [AnalyticsHelper], provided by the app in `MainActivity.setContent`.
  *
- * The default discards events, so previews and tests compose without a backend instead of
- * failing on a missing provider.
+ * There is deliberately no fallback: instrumentation is only worth having if it is complete, and
+ * a discarding default turns a missing provider into permanently absent data with no signal. A
+ * composition root that forgets to provide should fail on first frame instead.
+ *
+ * The cost this would otherwise buy — previews of screens that track — is avoided by convention:
+ * screen tracking belongs to Route/host composables, which are stateful and never previewed.
  */
-val LocalAnalyticsHelper = staticCompositionLocalOf<AnalyticsHelper> { NoOpAnalyticsHelper() }
+val LocalAnalyticsHelper = staticCompositionLocalOf<AnalyticsHelper> {
+    error("LocalAnalyticsHelper not provided")
+}
 
-/** Ambient [SessionRecorder], provided alongside [LocalAnalyticsHelper]; default records nothing. */
-val LocalSessionRecorder = staticCompositionLocalOf<SessionRecorder> { NoOpSessionRecorder() }
+/** Ambient [SessionRecorder], provided alongside [LocalAnalyticsHelper]; same no-fallback rule. */
+val LocalSessionRecorder = staticCompositionLocalOf<SessionRecorder> {
+    error("LocalSessionRecorder not provided")
+}
 
 /**
  * Logs GA4's `screen_view` once per screen entry, and again whenever [screenName] changes; the

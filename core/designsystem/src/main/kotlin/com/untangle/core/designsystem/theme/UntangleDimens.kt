@@ -6,7 +6,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Spacing / elevation / motion tokens on a 4dp grid. Read via `UntangleTheme.dimens`.
+ * Spacing / sizing tokens on a 4dp grid. Read via `UntangleTheme.dimens`.
+ * 시간 축(duration·easing)은 [UntangleMotion]이 소유한다.
  */
 @Immutable
 data class UntangleDimens(

@@ -1,8 +1,8 @@
 package com.untangle.feature.login.data.repository
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.analytics.AnalyticsHelper
-import com.untangle.core.analytics.SessionRecorder
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.core.datastore.session.StoredSession
 import com.untangle.core.datastore.user.UserPreferencesDataSource

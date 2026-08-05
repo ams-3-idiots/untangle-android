@@ -6,9 +6,9 @@ import kotlinx.serialization.Serializable
 /**
  * Top-level destination keys — the only navigation contract shared across features. Features
  * emit them via an `onNavigate: (NavKey) -> Unit` callback and never reference each other.
- * [TodoRoute] is the single back stack's start (one-tab); [ArchiveRoute]/[SettingsRoute] are
- * ordinary back-stack destinations; [ChatRoute] alone is an **overlay key** — the app's router
- * intercepts it into a ModalBottomSheet and it is never added to the back stack.
+ * [TodoRoute] is the single back stack's start (one-tab); [ArchiveRoute]/[SettingsRoute]/
+ * [PrivacyRoute] are ordinary back-stack destinations; [ChatRoute] alone is an **overlay key** —
+ * the app's router intercepts it into a ModalBottomSheet and it is never added to the back stack.
  */
 @Serializable
 data object TodoRoute : NavKey
@@ -48,3 +48,10 @@ data class ChatRoute(
  */
 @Serializable
 data object SettingsRoute : NavKey
+
+/**
+ * 개인정보 처리 — 처리방침 링크와 화면 이용 기록 스위치가 함께 있는 화면. [SettingsRoute] 위에
+ * 얹히는 평범한 백스택 목적지(오버레이 아님); feature:settings가 화면 + entry를 소유한다.
+ */
+@Serializable
+data object PrivacyRoute : NavKey

@@ -1,0 +1,61 @@
+package com.untangle.feature.settings.presentation.privacy
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.untangle.core.common.legal.LegalLinks
+import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.UntangleScreenHeader
+import com.untangle.feature.settings.presentation.component.ExternalLinkRow
+import com.untangle.feature.settings.presentation.component.SessionRecordingRow
+
+/**
+ * Stateless 개인정보 처리 화면. 처리방침과 그 §5·§7이 "설정에서 거부할 수 있다"고 약속한
+ * 스위치가 **한 화면에** 있어야 한다 — 약속을 읽은 자리에서 바로 그 스위치에 닿는다.
+ */
+@Composable
+internal fun PrivacyScreen(
+    state: PrivacyContract.State,
+    onIntent: (PrivacyContract.Intent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background.gray),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
+            UntangleScreenHeader(
+                title = "개인정보 처리",
+                onBack = { onIntent(PrivacyContract.Intent.Back) },
+            )
+
+            ExternalLinkRow(
+                title = "개인정보 처리방침",
+                icon = Icons.Outlined.PrivacyTip,
+                url = LegalLinks.PRIVACY_POLICY_URL,
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+            )
+
+            SessionRecordingRow(
+                enabled = state.sessionRecordingEnabled,
+                onToggle = { onIntent(PrivacyContract.Intent.SetSessionRecording(it)) },
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+            )
+        }
+    }
+}

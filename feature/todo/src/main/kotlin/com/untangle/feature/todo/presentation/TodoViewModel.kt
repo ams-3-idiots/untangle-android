@@ -1,7 +1,7 @@
 package com.untangle.feature.todo.presentation
 
 import androidx.lifecycle.viewModelScope
-import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.navigation.ArchiveRoute
@@ -131,7 +131,9 @@ internal class TodoViewModel @Inject constructor(
                 // 방금 보관한 행이라 홈 스냅샷 밖 — from만 확실하고 크기·하위 수는 모른다(모름은
                 // 0이 아니라 미기재로 나간다).
                 logStatusChanged(intent.id, from = TaskStatus.ARCHIVED, to = TaskStatus.ACTIVE)
-                viewModelScope.launch { repository.setStatus(intent.id, TaskStatus.ACTIVE) }
+                // 상태만 되돌리면 배정일이 지난 날짜에 묶여 홈(오늘 정확 일치)에도 보관함(더 이상
+                // archived 아님)에도 없는 미아가 된다 — 스낵바가 새벽 4시 경계를 걸치면 실제로 갈린다.
+                viewModelScope.launch { repository.restore(intent.id) }
             }
 
             is TodoContract.Intent.AddSubtask ->
@@ -258,6 +260,11 @@ internal class TodoViewModel @Inject constructor(
                 isLoading = false,
                 // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행(삭제/보관)의 id도 함께 떨어져 세트가 새지 않는다.
                 completingIds = state.completingIds.intersect(event.home.incompleteIds()),
+                // 시트 열림 플래그도 같은 방출로 프룬한다. 파생 [TodoContract.State.editTarget]은 대상이
+                // 목록에 없으면 null이라, id만 남으면 화면에 없는 시트가 "열린 채"로 래치돼 홈이 다시
+                // 컴포즈될 때(다른 목적지에서 뒤로가기) 되살아난다. 시트를 여는 경로는 **목록에 있는
+                // 카드 탭**뿐이라 이 프룬이 방금 연 시트를 닫을 수는 없다.
+                editTargetId = state.editTargetId?.takeIf { event.home.hasTask(it) },
             )
 
             is TodoContract.Event.CompletionStarted ->
@@ -283,6 +290,13 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.EditOpened -> state.copy(editTargetId = event.id)
             TodoContract.Event.EditClosed -> state.copy(editTargetId = null)
         }
+
+    /**
+     * 편집 시트가 대상을 찾는 술어 — [TodoContract.State.editTarget] 파생과 **같은 범위**(활성 ∪ 완료)여야
+     * 플래그와 화면이 어긋나지 않는다. 하위 행은 시트 대상이 아니라 세지 않는다.
+     */
+    private fun TodoHome.hasTask(id: String): Boolean =
+        active.any { it.id == id } || done.any { it.id == id }
 
     /** 아직 미완료인 모든 id(활성 부모 ∪ 미체크 하위) — 지연 커밋 마크는 id가 여기 있는 동안만 산다. */
     private fun TodoHome.incompleteIds(): Set<String> = buildSet {

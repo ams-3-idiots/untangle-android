@@ -1,7 +1,7 @@
 package com.untangle.app
 
 import android.app.Application
-import com.untangle.core.analytics.AnalyticsEnvironment
+import com.untangle.core.analytics.environment.api.AnalyticsEnvironment
 import dagger.hilt.android.HiltAndroidApp
 import untangle.ai.kr.BuildConfig
 import javax.inject.Inject

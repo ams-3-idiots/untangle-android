@@ -1,6 +1,6 @@
 package com.untangle.feature.todo.domain.usecase
 
-import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalTodayKey

@@ -1,7 +1,7 @@
 package com.untangle.feature.login.data.repository
 
-import com.untangle.core.analytics.AnalyticsHelper
-import com.untangle.core.analytics.SessionRecorder
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.core.datastore.session.StoredSession
