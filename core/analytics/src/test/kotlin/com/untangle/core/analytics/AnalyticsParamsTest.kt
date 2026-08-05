@@ -150,7 +150,7 @@ class AnalyticsParamsTest {
     fun `standard screen params use their client-side names`() {
         val result = AnalyticsParams.normalize(
             "screen_view",
-            mapOf("screen_name" to "TodoRoute", "screen_class" to "MainActivity"),
+            mapOf("screen_name" to "home", "screen_class" to "home"),
         )
 
         assertThat(result.params.keys).containsExactly("screen_name", "screen_class")
@@ -184,11 +184,40 @@ class AnalyticsParamsTest {
         assertThat(result.warnings).hasSize(1)
     }
 
+    /**
+     * `truncate` returns early at `length <= max`, and a UUID is exactly the cap — the user id
+     * property would otherwise arrive mangled while the truncating tests above still passed.
+     */
+    @Test
+    fun `a 36-char user property value is not truncated`() {
+        val uuid = "0123abcd-4567-89ef-0123-456789abcdef"
+        assertThat(uuid).hasLength(AnalyticsParams.MAX_USER_PROPERTY_VALUE_LENGTH)
+
+        val result = AnalyticsParams.normalizeUserProperty("user_uuid", uuid)
+
+        assertThat(result.value).isEqualTo(uuid)
+        assertThat(result.warnings).isEmpty()
+    }
+
     @Test
     fun `a null user property value passes through as the clear signal`() {
         val result = AnalyticsParams.normalizeUserProperty("signup_day", null)
 
         assertThat(result.value).isNull()
+        assertThat(result.warnings).isEmpty()
+    }
+
+    /** Both tags ride on every event, so a name rule dropping either one blinds the whole property. */
+    @Test
+    fun `environment tags survive normalization as default params`() {
+        val result = AnalyticsParams.normalizeDefaults(
+            mapOf("env" to "debug", "traffic_type" to "internal"),
+        )
+
+        assertThat(result.params).containsExactly(
+            "env", AnalyticsValue.Text("debug"),
+            "traffic_type", AnalyticsValue.Text("internal"),
+        )
         assertThat(result.warnings).isEmpty()
     }
 
