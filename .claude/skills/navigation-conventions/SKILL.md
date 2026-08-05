@@ -48,6 +48,16 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 3. **프로세스 데스 생존 — Saver 함정.** NavKey는 kotlinx `@Serializable`이지 `Parcelable`/`java.io.Serializable`이 아니므로 **`rememberSaveable`의 기본 autoSaver가 Bundle에 저장하지 못한다**. 그래서 `NavigationState.kt`에 `private val ChatOverlaySaver: Saver<MutableState<ChatRoute?>, String>`이 있다 — 열린 라우트를 `Json.encodeToString`으로 저장, `Json.decodeFromString`으로 복원, 닫힘(null)은 저장 안 함. **새 오버레이/보존 상태를 추가할 때 동일한 함정에 걸린다** — `@Serializable` 타입을 rememberSaveable에 넣을 땐 반드시 같은 패턴의 커스텀 Saver를 함께 작성하라(ChatOverlaySaver는 private이므로 재사용 불가, 새로 만든다). 백스택 쪽은 `rememberNavBackStack`이 알아서 처리한다.
 4. **Route는 피처의 public 진입점, NavKey 정의는 core:navigation, 피처 간 이동은 NavKey로만.** NavKey는 중립 지대(core:navigation)에 있으므로 다른 피처의 키를 참조해도 피처 간 의존이 아니다. 피처가 다른 피처를 import하면 즉시 위반(`module-dependency-contract` 규칙 1). 새 NavKey는 반드시 `@Serializable`로 선언(3번 및 백스택 저장 전제).
 5. **app은 렌더만.** `UntangleApp()`은 `NavDisplay(backStack = navigator.state.backStack, ...)` + `navigator.state.chatOverlay?.let { ModalBottomSheet(...) { ChatSheet(itemId = chat.itemId, onDismiss = navigator::dismissChat) } }` — 상태를 **읽어서 그리기만** 한다. "ChatRoute는 오버레이다" 같은 분기·정책 판단은 전부 Navigator 소관. app에 `if (…) backStack.add(…)` 류 분기가 생기면 위반.
+6. **시스템 back도 Navigator를 지난다 — `onBack = navigator::goBack`.** `NavDisplay`의 기본 `onBack`은 백스택을 직접 pop해 규칙 5의 "변이는 전부 Navigator 경유"를 우회한다. 스택이 1이면 `goBack`은 no-op이고 `NavDisplay`도 그때 핸들러를 끄므로 루트 동작은 같다.
+7. **엔트리 스코프 ViewModel — `entryDecorators` 2종은 함께 넘긴다.**
+   ```kotlin
+   entryDecorators = listOf(
+       rememberSaveableStateHolderNavEntryDecorator<NavKey>(),  // navigation3-runtime
+       rememberViewModelStoreNavEntryDecorator<NavKey>(),       // lifecycle-viewmodel-navigation3
+   )
+   ```
+   후자가 없으면 엔트리 안의 `hiltViewModel()`이 **Activity 스코프**로 해석돼 목적지를 떠나도 그 화면의 상태(열린 시트 플래그 등)가 살아남는다. 전자를 전제하므로 둘을 함께 넘겨야 하고, 명시하는 순간 기본값(전자 하나)이 사라진다. 홈은 start destination이라 pop되지 않아 `TodoViewModel`은 여전히 앱 수명 내내 산다 — **엔트리 스코프는 "떠나면 정리"를 보장할 뿐 "홈 상태가 리셋된다"를 뜻하지 않는다**(홈 화면 상태의 수명은 그 피처가 따로 책임진다).
+8. **화면 전환은 `NavDisplay` 한 곳에서 정한다.** `transitionSpec`·`popTransitionSpec`·`predictivePopTransitionSpec` 세 개를 **모두** 넘긴다(app `ScreenTransitions.kt`, 값은 `UntangleTheme.motion`). 지정하지 않으면 Nav3 기본값이 push·pop을 700ms 크로스페이드로, 스와이프 back만 spring+0.7 축소로 그려 **같은 뒤로가기가 버튼과 제스처에서 다르게** 보인다. predictive는 스와이프 edge를 받지만 무시하고 pop과 같은 결과를 낸다. `entry<X>(metadata = NavDisplay.transitionSpec { … })` 목적지별 오버라이드는 **쓰지 않는다** — 열면 화면마다 다시 갈라진다.
 
 ### 새 화면 추가 — shape 2가지
 

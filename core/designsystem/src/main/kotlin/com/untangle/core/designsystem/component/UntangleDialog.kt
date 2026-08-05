@@ -1,5 +1,10 @@
 package com.untangle.core.designsystem.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,18 +52,33 @@ fun UntangleDialog(
     destructive: Boolean = false,
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
-        UntangleDialogContent(
-            title = title,
-            onConfirm = onConfirm,
-            onDismissRequest = onDismissRequest,
-            modifier = modifier,
-            text = text,
-            confirmLabel = confirmLabel,
-            dismissLabel = dismissLabel,
-            destructive = destructive,
-        )
+        // 등장만 애니메이션한다. 퇴장은 호출부가 `if (flag)`로 이 컴포저블을 즉시 걷어내면서
+        // Dialog 윈도우째 사라져 어떤 exit도 그려질 틈이 없다 — 퇴장까지 주려면 호출부가
+        // 애니메이션 완료를 기다렸다 플래그를 내려야 해서 아톰 시그니처가 바뀐다.
+        val visible = remember { MutableTransitionState(false) }.apply { targetState = true }
+        val motion = UntangleTheme.motion
+        AnimatedVisibility(
+            visibleState = visible,
+            enter = fadeIn(motion.spec(motion.durationFast)) +
+                scaleIn(motion.spec(motion.durationFast), initialScale = DIALOG_ENTER_SCALE),
+            exit = ExitTransition.None,
+        ) {
+            UntangleDialogContent(
+                title = title,
+                onConfirm = onConfirm,
+                onDismissRequest = onDismissRequest,
+                modifier = modifier,
+                text = text,
+                confirmLabel = confirmLabel,
+                dismissLabel = dismissLabel,
+                destructive = destructive,
+            )
+        }
     }
 }
+
+/** 등장 시작 배율 — 더 작게 잡으면 확인 다이얼로그가 튀어나오는 인상이 된다. */
+private const val DIALOG_ENTER_SCALE = 0.92f
 
 /** Dialog surface without the [Dialog] window (split out so previews can render it). */
 @Composable

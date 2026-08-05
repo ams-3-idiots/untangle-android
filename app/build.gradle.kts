@@ -131,6 +131,10 @@ dependencies {
     // navigation3-runtime (NavKey); NavDisplay lives in navigation3-ui, added here.
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
+    // NavDisplay entry decorator that scopes ViewModels to the back-stack entry instead of the
+    // Activity — without it a destination's screen state outlives the destination. Features get
+    // this coordinate from the convention plugin; :app is not a feature module, so it declares it.
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
     // Installs the packaged baseline profile into ART on app start (required on API < 34
     // and for freshly-installed builds before Play cloud profiles kick in) [TEA-252].

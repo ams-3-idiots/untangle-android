@@ -1,27 +1,22 @@
 package com.untangle.feature.todo.presentation.archive
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.untangle.core.designsystem.component.UntangleIconButton
-import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleEmptyState
 import com.untangle.core.ui.component.UntangleLoadingState
+import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.todo.presentation.component.TodoCard
 
 /** Stateless 보관함 화면 — 본문은 로딩/빈/목록 3분기, 보관 카드는 탭으로 복원. */
@@ -44,7 +39,10 @@ internal fun ArchiveScreen(
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
-            ArchiveHeader(onBack = { onIntent(ArchiveContract.Intent.Back) })
+            UntangleScreenHeader(
+                title = "보관함",
+                onBack = { onIntent(ArchiveContract.Intent.Back) },
+            )
 
             val bodyModifier = Modifier
                 .fillMaxWidth()
@@ -78,30 +76,5 @@ internal fun ArchiveScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ArchiveHeader(onBack: () -> Unit) {
-    val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = dimens.space2, end = dimens.gutter, top = dimens.space3, bottom = dimens.space3),
-        horizontalArrangement = Arrangement.spacedBy(dimens.space1),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        UntangleIconButton(
-            icon = UntangleIcons.ArrowLeft,
-            onClick = onBack,
-            contentDescription = "뒤로",
-            style = UntangleIconButtonStyle.Plain,
-        )
-        Text(
-            text = "보관함",
-            style = UntangleTheme.typography.title2,
-            color = colors.label.strong,
-        )
     }
 }

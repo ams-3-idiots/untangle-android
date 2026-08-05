@@ -4,16 +4,14 @@ import android.util.Log
 import androidx.lifecycle.viewModelScope
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
-import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.feature.settings.domain.usecase.DeleteAccountUseCase
 import com.untangle.feature.settings.domain.usecase.SubmitFeedbackUseCase
-import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
-import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
@@ -23,7 +21,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -36,16 +33,12 @@ import org.junit.Test
 import java.io.IOException
 
 /**
- * Tier 3 — [SettingsViewModel]. 고정하는 성질은 둘이다.
+ * Tier 3 — [SettingsViewModel]. 로그아웃은 한쪽 clear가 실패하거나 첫 clear가 이 스코프를
+ * 걷어내도 나머지 정리를 끝내고 크래시하지 않는다(안 그러면 이름·온보딩 플래그가 로그아웃을
+ * 살아남거나, 사용자가 로그인된 채로 앱이 죽는다). 삭제 in-flight 중 뒤로가기는 `DELETE me`
+ * 왕복을 자르므로 수용하지 않는다.
  *
- * 화면 이용 기록 스위치: 저장된 값이 상태의 유일한 출처라는 것(구독으로 들어온다), 인텐트가
- * **쓰기만** 한다는 것, 그리고 쓰기가 반영되기 전까지 낙관적으로 움직이지 않는다는 것 —
- * 낙관적으로 움직이면 쓰기 실패 시 "꺼져 보이는데 실제로는 수집 중"이 된다.
- *
- * 로그아웃·계정 삭제: 로그아웃은 한쪽 clear가 실패하거나 첫 clear가 이 스코프를 걷어내도
- * 나머지 정리를 끝내고 크래시하지 않는다(안 그러면 이름·온보딩 플래그가 로그아웃을 살아남거나,
- * 사용자가 로그인된 채로 앱이 죽는다). 삭제 in-flight 중 뒤로가기는 `DELETE me` 왕복을
- * 자르므로 수용하지 않는다.
+ * 화면 이용 기록 스위치는 개인정보 처리 화면 소유 — `PrivacyViewModelTest`가 고정한다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -54,15 +47,10 @@ class SettingsViewModelTest {
     private val deleteAccount: DeleteAccountUseCase = mockk()
     private val sessionPreferences: SessionPreferencesDataSource = mockk(relaxed = true)
     private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
-    private val settingsPreferences: SettingsPreferencesDataSource = mockk()
-
-    private val stored = MutableStateFlow(true)
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        every { settingsPreferences.sessionRecordingEnabled } returns stored
-        coEvery { settingsPreferences.setSessionRecordingEnabled(any()) } just Runs
         // 실패 분기는 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 — 모듈 전체의
         // isReturnDefaultValues를 켜지 않고 이 심볼만 잠재운다(다른 android API는 계속 시끄럽게).
         mockkStatic(Log::class)
@@ -80,46 +68,16 @@ class SettingsViewModelTest {
         deleteAccount = deleteAccount,
         sessionPreferences = sessionPreferences,
         userPreferences = userPreferences,
-        settingsPreferences = settingsPreferences,
     )
 
     @Test
-    fun `저장된 거부가 화면에 반영된다`() = runTest {
-        stored.value = false
-
-        assertThat(viewModel().uiState.value.sessionRecordingEnabled).isFalse()
-    }
-
-    @Test
-    fun `기본값은 켜짐이다`() = runTest {
-        assertThat(viewModel().uiState.value.sessionRecordingEnabled).isTrue()
-    }
-
-    @Test
-    fun `토글은 저장만 하고 상태는 저장된 값의 방출로 돌아온다`() = runTest {
+    fun `개인정보 처리 행은 호스트에 이동을 요청한다`() = runTest {
         val vm = viewModel()
+        val effects = collectSideEffects(vm)
 
-        vm.handleIntent(SettingsContract.Intent.SetSessionRecording(enabled = false))
+        vm.handleIntent(SettingsContract.Intent.OpenPrivacy)
 
-        coVerify(exactly = 1) { settingsPreferences.setSessionRecordingEnabled(false) }
-        // 스토어가 아직 새 값을 방출하지 않았으므로 스위치는 켜진 채다(낙관적 반전 없음).
-        assertThat(vm.uiState.value.sessionRecordingEnabled).isTrue()
-
-        stored.value = false
-        assertThat(vm.uiState.value.sessionRecordingEnabled).isFalse()
-    }
-
-    @Test
-    fun `기록 설정 쓰기가 실패해도 크래시하지 않는다`() = runTest {
-        coEvery { settingsPreferences.setSessionRecordingEnabled(any()) } throws IOException("prefs corrupt")
-        val vm = viewModel()
-
-        assertNothingEscapes {
-            vm.handleIntent(SettingsContract.Intent.SetSessionRecording(enabled = false))
-        }
-
-        // 실패는 스위치가 저장된 값 그대로 머무는 것으로 드러난다.
-        assertThat(vm.uiState.value.sessionRecordingEnabled).isTrue()
+        assertThat(effects).containsExactly(SettingsContract.SideEffect.Navigate(PrivacyRoute))
     }
 
     @Test
