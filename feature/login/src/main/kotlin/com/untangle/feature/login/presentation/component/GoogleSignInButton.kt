@@ -43,19 +43,21 @@ internal fun GoogleSignInButton(
     enabled: Boolean = true,
 ) {
     Row(
+        // press-shrink은 자기 **뒤**에 오는 것만 감싼다 — 배경·보더가 함께 줄어들도록
+        // `pressScaleClickable`이 clip/background/border 앞에 온다(`UntangleIconButton`과 같은 순서).
         modifier = modifier
             .fillMaxWidth()
             .height(BUTTON_HEIGHT)
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
-            .clip(UntangleTheme.shapes.pill)
-            .background(GOOGLE_BUTTON_SURFACE)
-            .border(BorderStroke(1.dp, GOOGLE_BUTTON_BORDER), UntangleTheme.shapes.pill)
             .pressScaleClickable(
                 onClick = onClick,
                 pressedScale = UntangleDimens.PRESS_SCALE_CONTROL,
                 enabled = enabled,
                 role = Role.Button,
             )
+            .clip(UntangleTheme.shapes.pill)
+            .background(GOOGLE_BUTTON_SURFACE)
+            .border(BorderStroke(1.dp, GOOGLE_BUTTON_BORDER), UntangleTheme.shapes.pill)
             .padding(horizontal = HORIZONTAL_PADDING),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
