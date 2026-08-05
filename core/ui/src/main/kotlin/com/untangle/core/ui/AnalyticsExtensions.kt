@@ -8,40 +8,14 @@ import com.untangle.core.analytics.NoOpAnalyticsHelper
 import com.untangle.core.analytics.NoOpSessionRecorder
 import com.untangle.core.analytics.SessionRecorder
 
-/**
- * Compose-side instrumentation. The seams themselves ([AnalyticsHelper], [SessionRecorder]) stay
- * compose-free in core:analytics; everything that needs a composition — the ambient helpers and
- * screen-entry tracking — lives here.
- *
- * ViewModels do not use this path: they inject [AnalyticsHelper] directly.
- */
-
-/**
- * Ambient [AnalyticsHelper], provided by the app in `MainActivity.setContent`.
- *
- * The default discards events, so previews and tests compose without a backend instead of
- * failing on a missing provider.
- */
 val LocalAnalyticsHelper = staticCompositionLocalOf<AnalyticsHelper> { NoOpAnalyticsHelper() }
 
-/** Ambient [SessionRecorder], provided alongside [LocalAnalyticsHelper]; default records nothing. */
 val LocalSessionRecorder = staticCompositionLocalOf<SessionRecorder> { NoOpSessionRecorder() }
 
 /**
- * Logs GA4's `screen_view` once per screen entry, and again whenever [screenName] changes; the
- * same entry marks the screen on the session replay.
- *
- * The keyed [DisposableEffect] is the whole point: a screen recomposes constantly, and an
- * un-keyed log call would inflate views by an unbounded factor.
- *
- * Both backends are driven from this one place so a screen can never carry two different names —
- * that identity is what later joins a replay session to its events. The replay side additionally
- * needs the exit half: its screen name is state, not an event, so a screen left behind (the chat
- * overlay closing) has to hand the name back to the one underneath.
- *
- * [screenClass] disambiguates screens that share a name. Omitted by default — this app is a
- * single Activity, so Firebase's automatic fill (`MainActivity`) carries no less information
- * than we could supply.
+ * 화면은 끊임없이 recompose 되므로 키 없는 로그 호출은 조회수를 무한정 부풀린다 — 키를 건
+ * [DisposableEffect]가 요점이다. 리플레이 쪽은 화면 이름이 이벤트가 아니라 상태라, 뒤로 밀린
+ * 화면(챗 오버레이가 닫힐 때)이 아래 화면에 이름을 돌려주도록 exit 반쪽도 필요하다.
  */
 @Composable
 fun TrackScreenViewEvent(
@@ -56,13 +30,9 @@ fun TrackScreenViewEvent(
 }
 
 /**
- * GA4's standard screen event. Name and parameters are Google's, not ours: using them puts the
- * data in the built-in screen reports with no custom-dimension registration, and iOS emits the
- * identical names, so BigQuery joins the two platforms on one column.
- *
- * The wire names are `screen_name`/`screen_class` — **not** the `firebase_screen`/
- * `firebase_screen_class` columns they land in. Those columns are produced by the SDK; passing
- * them from the client is rejected ("Name starts with reserved prefix", verified on device).
+ * 이름·파라미터는 Google 것이라 바꾸지 않는다 — 그대로 써야 내장 화면 리포트에 잡히고 iOS와도
+ * BigQuery에서 한 컬럼으로 합쳐진다. wire 이름은 `screen_name`/`screen_class`이며, 이것들이
+ * 착지하는 `firebase_screen*` 컬럼명을 클라이언트가 보내면 거부된다(reserved prefix, 기기 실측).
  */
 fun AnalyticsHelper.logScreenView(screenName: String, screenClass: String? = null) {
     logEvent(

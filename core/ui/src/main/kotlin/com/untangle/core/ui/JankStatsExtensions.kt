@@ -14,16 +14,6 @@ import androidx.metrics.performance.PerformanceMetricsState.Holder
 import com.untangle.core.ui.jank.LocalJankReporter
 import kotlinx.coroutines.CoroutineScope
 
-/**
- * Compose helpers for attaching JankStats state to frames: screens/scroll surfaces tag
- * the frames they produce so jank can be attributed to a named UI state (e.g.
- * "Todo:Scrolling"). Tracking itself is enabled/disabled by the Activity; these
- * extensions only annotate the metrics state while a composable is on screen, and
- * notify the aggregating [com.untangle.core.ui.jank.JankReporter] (via
- * [LocalJankReporter]) at segment boundaries.
- */
-
-/** Retrieves the [PerformanceMetricsState.Holder] for the current [LocalView] hierarchy. */
 @Composable
 fun rememberMetricsStateHolder(): Holder {
     val localView = LocalView.current
@@ -33,12 +23,7 @@ fun rememberMetricsStateHolder(): Holder {
     }
 }
 
-/**
- * While [scrollableState] is scrolling, attaches a `Scrolling=true` state under
- * [stateName] (removed when scrolling stops) and drives the reporter's scroll
- * segmentation (`onScrollStart` cuts the idle bucket, `onScrollEnd` flushes the scroll
- * segment). The initial (non-scrolling) emission never triggers a spurious flush.
- */
+/** `wasScrolling` 가드가 없으면 최초(비스크롤) 방출이 스크롤 세그먼트를 헛되이 flush 한다. */
 @Composable
 fun TrackScrollJank(scrollableState: ScrollableState, stateName: String) {
     val metricsStateHolder = rememberMetricsStateHolder()
@@ -65,14 +50,8 @@ fun TrackScrollJank(scrollableState: ScrollableState, stateName: String) {
 }
 
 /**
- * Tags every frame produced while this composable is on screen with a `page` state
- * ([pageName] — by convention the core:navigation NavKey simple name) and drives the
- * reporter's page segmentation, re-running when [pageName] changes.
- *
- * The Chat overlay sheet renders in its **own window**, so its `putState` lands on the
- * sheet hierarchy's metrics holder (not the Activity-window JankStats instance) —
- * attribution still works because the page stack, not the state tag, decides the
- * bucket's page.
+ * 챗 오버레이 시트는 **자체 window**라 `putState`가 Activity window의 JankStats가 아니라 시트
+ * 계층 holder에 꽂힌다 — 버킷의 페이지는 상태 태그가 아니라 페이지 스택이 정하므로 귀속은 성립.
  */
 @Composable
 fun TrackPageJank(pageName: String) {
@@ -82,15 +61,13 @@ fun TrackPageJank(pageName: String) {
         jankReporter.onPageEnter(pageName)
         onDispose {
             jankReporter.onPageExit(pageName)
-            // NOTE: with enter-before-dispose transition ordering this could drop the
-            // incoming page's tag; harmless in the current one-tab topology (single
-            // back-stack destination + separate-window overlay).
+            // enter-before-dispose 순서에서는 들어오는 페이지의 태그를 지울 수 있다. 현재
+            // one-tab 위상(단일 백스택 목적지 + 별도 window 오버레이)에서는 무해.
             metricsHolder.state?.removeState("page")
         }
     }
 }
 
-/** Tracks jank for the duration of a suspending [reportMetric]; re-runs when [keys] change. */
 @Composable
 fun TrackJank(
     vararg keys: Any?,
@@ -102,10 +79,6 @@ fun TrackJank(
     }
 }
 
-/**
- * Tracks jank via [DisposableEffect] — attach a state on enter, clean up on dispose;
- * re-runs when [keys] change.
- */
 @Composable
 fun TrackDisposableJank(
     vararg keys: Any?,

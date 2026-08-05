@@ -13,11 +13,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * Centred indeterminate loading state — the three-dot loader ([UntangleLoadingDots])
- * with an optional [message] caption below it. Sizing / centring comes from the
- * caller's [modifier] (pass `Modifier.fillMaxSize()` to centre in the available space).
- */
 @Composable
 fun UntangleLoadingState(
     modifier: Modifier = Modifier,

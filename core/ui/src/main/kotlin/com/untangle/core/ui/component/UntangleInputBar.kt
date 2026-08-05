@@ -30,32 +30,12 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * The shared input bar — a `[leading?] [ pill: field + inset send ]` row composing
- * core:designsystem atoms so 2+ features share one input bar.
+ * Figma TF/Aichat `196:20892`. 드래프트 소유가 두 모드다 — uncontrolled([value]/[onValueChange]
+ * 둘 다 null)는 바가 제출 후 **스스로 비우고**, controlled(둘 다 non-null)는 비우는 것이
+ * **호출부 책임**이다(한쪽만 넘기면 `require` 실패 — 반쪽 controlled로 흘러가지 않는다).
  *
- * **Two draft-ownership modes:**
- * - **Uncontrolled (default)** — [value]/[onValueChange] both null. The bar owns its
- *   draft (`rememberSaveable`); on submit it fires [onSend] with the trimmed text and
- *   **clears the field itself**. Blank input is ignored.
- * - **Controlled** — both non-null. Every edit is hoisted; on submit [onSend] fires
- *   only when `value.trim()` is non-blank, and the bar does **not** clear —
- *   **clearing is the caller's responsibility** (the caller owns the state).
- *
- * Passing only one of [value]/[onValueChange] is illegal (controlled needs both) and
- * fails a `require` at composition time — no silent half-controlled fallback.
- *
- * Surface: field + send live inside **one pill** (Figma TF/Aichat `196:20892`); the
- * *outer* strip wrapping the row stays a call-site concern ([modifier]). The leading
- * button is shown only when [onLeadingClick] is non-null. The inset send mirrors the
- * TF/Aichat states: muted while blank, `Solid` primary once the field has text.
- *
- * @param onSend invoked with the trimmed, non-blank draft when the user submits.
- * @param leadingIcon glyph for the leading button; `null` (default) resolves to
- * `UntangleIcons.Plus` (a `@Composable` getter, so it can't be a default value).
- * @param focusRequester optional seam letting the **caller** focus the field
- * programmatically. The bar deliberately owns no auto-focus policy — 첫 프레임에
- * 포커스하면 시트 진입 애니메이션과 키보드가 겹쳐 시트→키보드→시트로 보이므로,
- * 시트 안착을 아는 호출부가 요청 시점을 정한다.
+ * [focusRequester]는 호출부가 포커스 시점을 정하는 seam이다. 바가 auto-focus 정책을 갖지 않는
+ * 이유: 첫 프레임에 포커스하면 시트 진입 애니메이션과 키보드가 겹쳐 시트→키보드→시트로 보인다.
  */
 @Composable
 fun UntangleInputBar(
@@ -74,8 +54,7 @@ fun UntangleInputBar(
     }
     val controlled = value != null
 
-    // Always declared (composition rules forbid conditional remember); read/written only
-    // in uncontrolled mode. In controlled mode the caller's [value] is the source of truth.
+    // controlled 모드에서도 선언은 항상 한다 — 조건부 remember는 컴포지션 규칙 위반.
     var internalDraft by rememberSaveable { mutableStateOf("") }
     val fieldValue = value ?: internalDraft
     val onFieldChange: (String) -> Unit = onValueChange ?: { internalDraft = it }
@@ -84,7 +63,6 @@ fun UntangleInputBar(
         val trimmed = fieldValue.trim()
         if (trimmed.isNotEmpty()) {
             onSend(trimmed)
-            // Uncontrolled owns the draft, so it clears; controlled leaves clearing to the caller.
             if (!controlled) internalDraft = ""
         }
     }
@@ -107,8 +85,6 @@ fun UntangleInputBar(
             )
         }
 
-        // Single TF/Aichat pill: no start padding — the field's own horizontal inset
-        // provides the left text gap; only a small trailing gap before the send.
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -123,7 +99,6 @@ fun UntangleInputBar(
                 )
                 .padding(end = 8.dp),
         ) {
-            // Transparent, border-less field — the pill above owns the surface.
             UntangleTextField(
                 value = fieldValue,
                 onValueChange = onFieldChange,
@@ -136,8 +111,8 @@ fun UntangleInputBar(
                 focusRequester = focusRequester,
             )
 
-            // Sized 40dp here (smaller than the 48 dimens.sendButton token) so it sits
-            // comfortably inside the pill without changing the shared token.
+            // pill 안에 들어가야 해서 공유 토큰(48 dimens.sendButton)이 아닌 40dp — 토큰을
+            // 바꾸면 다른 소비처가 함께 줄어든다.
             UntangleIconButton(
                 icon = UntangleIcons.Send,
                 onClick = submit,

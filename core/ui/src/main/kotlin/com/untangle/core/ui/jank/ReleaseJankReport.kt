@@ -3,9 +3,6 @@ package com.untangle.core.ui.jank
 import javax.inject.Inject
 
 /**
- * Release-build [JankReport]: a deliberate **no-op seam**. Bound in the `release` build
- * type (src/release JankReportModule).
- *
  * TODO(jank-upload): batch-upload [JankSnapshot]s to the serverless backend once remote
  *  wiring is confirmed — transport goes through core:network's shared `Retrofit`
  *  elements (coordinate with network-engineer) and must be gated behind sampling so
@@ -14,6 +11,6 @@ import javax.inject.Inject
 internal class ReleaseJankReport @Inject constructor() : JankReport {
 
     override fun report(snapshot: JankSnapshot) {
-        // Intentionally empty — remote sink not wired yet (remote backend undecided).
+        // 원격 sink 미배선(위 TODO).
     }
 }

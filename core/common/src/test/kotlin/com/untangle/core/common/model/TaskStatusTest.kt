@@ -3,9 +3,6 @@ package com.untangle.core.common.model
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
-/**
- * [TaskStatus] 회귀 고정 — 엔트리 개수·이름·순서를 못박는다(값·로직 없는 순수 enum).
- */
 class TaskStatusTest {
 
     @Test
