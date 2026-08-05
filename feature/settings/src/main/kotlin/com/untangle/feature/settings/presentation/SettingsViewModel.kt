@@ -5,8 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
-import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.usecase.DeleteAccountUseCase
 import com.untangle.feature.settings.domain.usecase.SubmitFeedbackUseCase
@@ -27,19 +27,9 @@ internal class SettingsViewModel @Inject constructor(
     private val deleteAccount: DeleteAccountUseCase,
     private val sessionPreferences: SessionPreferencesDataSource,
     private val userPreferences: UserPreferencesDataSource,
-    private val settingsPreferences: SettingsPreferencesDataSource,
 ) : BaseViewModel<SettingsContract.State, SettingsContract.Intent, SettingsContract.Event, SettingsContract.SideEffect>(
     SettingsContract.State(),
 ) {
-
-    init {
-        // 스위치는 저장된 값만 비춘다 — 쓰기가 실패해도 화면이 실제 수집 여부와 갈리지 않는다.
-        viewModelScope.launch {
-            settingsPreferences.sessionRecordingEnabled.collect { enabled ->
-                dispatch(SettingsContract.Event.SessionRecordingLoaded(enabled))
-            }
-        }
-    }
 
     override fun handleIntent(intent: SettingsContract.Intent) {
         when (intent) {
@@ -68,6 +58,9 @@ internal class SettingsViewModel @Inject constructor(
                 }
             }
 
+            SettingsContract.Intent.OpenPrivacy ->
+                setSideEffect(SettingsContract.SideEffect.Navigate(PrivacyRoute))
+
             SettingsContract.Intent.Logout ->
                 viewModelScope.launch {
                     // 취소 밖에서 — 세션 clear가 게이트를 로그인 화면으로 뒤집어 이 스코프를
@@ -83,15 +76,6 @@ internal class SettingsViewModel @Inject constructor(
                         runCatchingCancellable { userPreferences.clear() }
                             .onFailure { Log.w(TAG, "logout: user prefs clear failed", it) }
                     }
-                }
-
-            is SettingsContract.Intent.SetSessionRecording ->
-                viewModelScope.launch {
-                    // 기록 seam은 이 값을 관찰한다 — 여기서 recorder를 직접 부르면 쓰기와
-                    // 적용이 두 경로가 되고, 재실행 시 읽는 값과 갈릴 수 있다.
-                    // 쓰기 실패는 스위치가 저장된 값 그대로 머무는 것으로 드러난다(크래시 아님).
-                    runCatchingCancellable { settingsPreferences.setSessionRecordingEnabled(intent.enabled) }
-                        .onFailure { Log.w(TAG, "session recording preference write failed", it) }
                 }
 
             SettingsContract.Intent.DeleteAccount -> {
@@ -115,8 +99,6 @@ internal class SettingsViewModel @Inject constructor(
             SettingsContract.Event.ReportSheetClosed -> state.copy(isReportSheetOpen = false)
             SettingsContract.Event.AccountDeletionStarted -> state.copy(isDeletingAccount = true)
             SettingsContract.Event.AccountDeletionFailed -> state.copy(isDeletingAccount = false)
-            is SettingsContract.Event.SessionRecordingLoaded ->
-                state.copy(sessionRecordingEnabled = event.enabled)
         }
 
     private companion object {

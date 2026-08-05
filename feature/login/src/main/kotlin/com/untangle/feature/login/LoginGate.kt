@@ -1,9 +1,16 @@
 package com.untangle.feature.login
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.presentation.LoginGateUiState
 import com.untangle.feature.login.presentation.LoginGateViewModel
 import com.untangle.feature.login.presentation.SplashScreen
@@ -27,11 +34,41 @@ fun LoginGate(
 ) {
     val viewModel: LoginGateViewModel = hiltViewModel()
     val state by viewModel.gateState.collectAsStateWithLifecycle()
+    val motion = UntangleTheme.motion
 
-    when (val gate = state) {
-        LoginGateUiState.Loading -> SplashScreen()
-        LoginGateUiState.Unauthenticated -> LoginRoute()
-        LoginGateUiState.Onboarding -> onboarding()
-        is LoginGateUiState.App -> content(gate.onboardingChatPending)
+    // 전이 축은 **단계**뿐이다 — 상태 전체를 targetState로 잡으면 App(pending=true)→App(false)가
+    // 단계 전환으로 읽혀 [content]가 새 컴포지션에서 다시 만들어지고, 그 안의 NavDisplay 백스택과
+    // Navigator 상태가 통째로 유실된다. pending은 아래 App 분기에서 **항상 같은 자리**로 읽어
+    // 인자만 바뀌게 한다.
+    AnimatedContent(
+        targetState = state.stage,
+        modifier = Modifier.fillMaxSize(),
+        transitionSpec = {
+            fadeIn(motion.spec()) togetherWith fadeOut(motion.spec()) using null
+        },
+        label = "login_gate",
+    ) { stage ->
+        when (stage) {
+            GateStage.Loading -> SplashScreen()
+            GateStage.Unauthenticated -> LoginRoute()
+            GateStage.Onboarding -> onboarding()
+            GateStage.App -> content(
+                (state as? LoginGateUiState.App)?.onboardingChatPending ?: false,
+            )
+        }
     }
 }
+
+/**
+ * 게이트가 화면을 바꾸는 축. `LoginGateUiState`를 그대로 쓰지 않는 이유는 `App`이 값을
+ * 실어 나르기 때문 — 그 값이 바뀔 때마다 화면이 교체되면 앱 콘텐츠가 통째로 다시 만들어진다.
+ */
+private enum class GateStage { Loading, Unauthenticated, Onboarding, App }
+
+private val LoginGateUiState.stage: GateStage
+    get() = when (this) {
+        LoginGateUiState.Loading -> GateStage.Loading
+        LoginGateUiState.Unauthenticated -> GateStage.Unauthenticated
+        LoginGateUiState.Onboarding -> GateStage.Onboarding
+        is LoginGateUiState.App -> GateStage.App
+    }

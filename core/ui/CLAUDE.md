@@ -10,6 +10,7 @@
 
 ## 여기 두는 것
 - 공유 stateful Composable(피처 2개 이상이 쓰는 것). **피처 도메인 타입 or 원시값**을 파라미터로 받아 렌더(공유 `core:model` 없음 — #23).
+- **화면 헤더** `UntangleScreenHeader`(뒤로가기 + 제목) — 백스택 목적지 상단의 공유 자리. 보관함·설정·개인정보 처리가 소비한다. `enabled=false`면 뒤로가기만 막고 제목은 남긴다(계정 삭제처럼 왕복 중 이탈이 서버·기기 상태를 갈라놓는 화면용).
 - **JankStats 확장** `JankStatsExtensions.kt`: `TrackScrollJank`·`TrackPageJank`·`rememberMetricsStateHolder`·`TrackJank`·`TrackDisposableJank`.
 - **집계형 jank 수집기** `jank/` 패키지(TEA-251): `JankReporter`(@Singleton 버킷 집계)·`JankSnapshot`·`JankReport` sink(`src/debug`=logcat `@Binds` / `src/release`=no-op seam `@Binds` — core:analytics와 동일 분리)·`LocalJankReporter`(CompositionLocal). 이 때문에 이 모듈은 `untangle.android.hilt`를 적용한다.
 - **analytics 확장** `AnalyticsExtensions.kt`: `LocalAnalyticsHelper`(CompositionLocal, 기본값 `NoOpAnalyticsHelper` — 프리뷰/테스트 무주입 동작)·`LocalSessionRecorder`(같은 형상, 기본값 `NoOpSessionRecorder`)·`TrackScreenViewEvent(screenName, screenClass?)`·`AnalyticsHelper.logScreenView(...)`. 화면 진입 1회 발화는 **keyed `DisposableEffect`**가 보장한다(재구성마다 찍으면 view 수가 무한정 부풀어 오른다). app이 `MainActivity.setContent`에서 Hilt `AnalyticsHelper`·`SessionRecorder`를 provide.

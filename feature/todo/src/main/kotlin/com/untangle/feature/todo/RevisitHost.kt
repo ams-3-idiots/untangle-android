@@ -1,5 +1,8 @@
 package com.untangle.feature.todo
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -64,16 +67,26 @@ fun RevisitHost(
     // 생긴다). CTA로 닫으면 `Event.Closed`가 phase를 Skip으로 내려 곧바로 false가 된다.
     val covering = enabled && state.phase != RevisitContract.State.Phase.Skip
 
+    val motion = UntangleTheme.motion
+
     Box(modifier = Modifier.fillMaxSize()) {
         content(covering)
 
-        if (covering) {
+        // 페이드는 **오버레이 쪽만** 감싼다 — [content]는 여전히 이 Box의 같은 한 자리에서 무조건
+        // 컴포즈된다(위 "컴포지션 구조가 계약").
+        AnimatedVisibility(
+            visible = covering,
+            enter = fadeIn(motion.spec()),
+            exit = fadeOut(motion.spec()),
+        ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = UntangleTheme.colors.background.gray,
             ) {
-                // Deciding이면 배경면만 — 판정이 끝나야 회고를 그린다.
-                if (state.phase == RevisitContract.State.Phase.Show) {
+                // 판정 중이면 배경면만(스냅샷이 아직 없다). 조건이 `phase == Show`가 아닌 이유는
+                // 퇴장 애니메이션 — 닫히는 순간 phase는 이미 Skip이라 회고가 먼저 사라진 빈 배경만
+                // 페이드된다. 스냅샷은 닫힌 뒤에도 남으므로 그것으로 그린다.
+                if (state.record != null) {
                     RevisitScreen(
                         state = state,
                         onIntent = viewModel::handleIntent,

@@ -18,7 +18,9 @@ internal interface TodoContract {
      * @param collapsedIds 하위 목록이 **접힌** 카드 id — 빈 기본값 = 전부 펼침(디자인 기본), chevron은
      *   기본에서의 이탈만 기록한다. presentation 전용.
      * @param editTargetId 편집 시트 대상 id — [Todo] 스냅샷이 아닌 id인 이유: [editTarget]이 매 Room
-     *   재방출마다 라이브 목록에서 재해석돼 시트가 열린 채로도 하위 추가/토글이 반영된다.
+     *   재방출마다 라이브 목록에서 재해석돼 시트가 열린 채로도 하위 추가/토글이 반영된다. 목록에서
+     *   사라진 대상은 그 방출에서 함께 프룬돼([TodoViewModel]) 파생값과 어긋나지 않는다 — 화면에 없는
+     *   시트가 "열린 채"로 남으면 홈이 다시 컴포즈될 때 되살아난다.
      * @param completingIds 체크됐지만 아직 Room에 쓰지 않은 id — [TodoViewModel.COMPLETION_HOLD_MS]만큼
      *   유예해 카드가 내려가기 전에 완료가 보인다. presentation 전용(창 중 프로세스 데스 = 활성 유지).
      */
