@@ -4,11 +4,20 @@ package com.untangle.core.analytics
  * build type을 GA4 wire 값으로 옮기는 규칙. [AnalyticsParams]와 같은 이유로 `android.*`를 쓰지
  * 않는다 — 이 판정이 틀리면 데이터가 조용히 버려지므로 순수 함수로 두고 테스트가 못 박는다.
  *
- * 싣는 것은 [TRAFFIC_TYPE] 하나다. GA4 내부 트래픽 데이터 필터가 읽는 자리이자 맞춤 측정기준
- * 등록이 필요 없는 유일한 값이라, 이 하나로 internal/external이 갈린다. **build type별 이름을
- * 따로 싣지 않으므로 debug와 benchmark는 구분되지 않는다** — 둘 다 "내부"라는 사실만 남는다.
+ * 두 자리에 나눠 싣는다. [TRAFFIC_TYPE]은 **기본 이벤트 파라미터**로 GA4 내부 트래픽 데이터
+ * 필터가 읽는 자리이고, [ENV]는 **user property**로 build type 이름을 그대로 들고 있다.
+ *
+ * 이름을 이벤트 파라미터로도 싣지 않는 이유는 측정기준 등록이 하나 더 늘기 때문이고, user
+ * property 쪽을 남기는 이유는 그것이 **필터와 독립인 두 번째 경로**이기 때문이다: 필터는 이벤트마다
+ * `traffic_type`이 붙어 있어야 동작하는데 SDK 자동 이벤트(`session_start`·`first_open` — 세션·
+ * 사용자 수를 만드는 것들)에 기본 파라미터가 병합되는지는 실측 전까지 가정이다. user property는
+ * 측정 서비스가 앱 인스턴스 단위로 들고 있다가 **자동 이벤트를 포함한 모든 이벤트에 조인**하므로
+ * 그 가정과 무관하게 세그먼트를 자를 수 있다.
  */
 internal object EnvironmentTags {
+
+    /** user property 이름 — GA4 콘솔에 사용자 범위 측정기준으로 등록하는 키. */
+    const val ENV = "env"
 
     private const val TRAFFIC_TYPE = "traffic_type"
     private const val INTERNAL = "internal"

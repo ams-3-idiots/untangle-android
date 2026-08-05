@@ -15,14 +15,25 @@
 
 | wire 이름 | 콘솔 표시 이름 | 범위 | 등록일 | 값 | 심는 곳 |
 |---|---|---|---|---|---|
+| `env` | App environment | 사용자 | _(등록 후 기입)_ | `debug` \| `release` \| `benchmark` | `FirebaseAnalyticsEnvironment` → `setUserProperty` |
 | `app_user_id` | App user ID | 사용자 | _(등록 후 기입)_ | 서버 `LoginResponse.userId` (36자 UUID) | `SessionManager.syncAnalyticsIdentity` |
 
-**등록할 것은 이 하나뿐이다.** 환경 구분은 `traffic_type` + 아래 데이터 필터가 담당하고, `traffic_type`은 필터가 소비하는 값이지 리포트 측정기준이 아니라 **등록하지 않는다**.
+`traffic_type`은 **등록하지 않는다** — 데이터 필터가 소비하는 값이지 리포트 측정기준이 아니다.
 
-### 환경은 왜 측정기준이 아니라 필터인가
-빌드 타입 이름(`debug`/`benchmark`)을 파라미터로 실어 측정기준으로 등록할 수도 있지만, 그러면 등록이 2개 늘고 소급 불가 구간도 그만큼 늘어난다. 필요한 답이 "내부냐 외부냐" 하나라면 필터가 **등록 0개**로 같은 답을 준다(테스트 상태에선 GA4가 "테스트 데이터 필터 이름" 측정기준을 자동으로 노출한다).
+### `env`가 user property **한 자리에만** 있는 이유
 
-**대가**: `debug`와 `benchmark`가 구분되지 않는다 — 둘 다 "내부"로만 보인다. 셋을 갈라 봐야 할 일이 생기면 `env` 이벤트 파라미터를 추가하고 측정기준으로 등록하면 되지만, **그 시점 이후 데이터만** 값을 갖는다.
+환경 태그가 두 자리에 나뉘어 있고, 둘은 같은 사실의 사본이 아니라 **서로를 대신할 수 없는 다른 경로**다.
+
+| 자리 | 값 | 무엇을 하나 |
+|---|---|---|
+| 기본 이벤트 파라미터 | `traffic_type=internal` (release 제외) | **데이터 필터**가 읽는 유일한 자리 |
+| user property | `env=<build type>` | **세그먼트**로 자르는 자리 |
+
+필터는 이벤트마다 `traffic_type`이 붙어 있어야 동작하는데, SDK 자동 이벤트(`session_start`·`first_open` — **세션 수와 사용자 수를 만드는 것들**)에 기본 파라미터가 병합되는지는 실측 전까지 가정이다. 병합이 닿지 않으면 내부 기기의 **이벤트는 걸러지는데 세션·사용자 수는 남아** 리포트에 이벤트 없는 세션이 생긴다.
+
+user property는 그 가정 밖에 있다 — 측정 서비스가 앱 인스턴스 단위로 들고 있다가 **자동 이벤트를 포함한 모든 이벤트에 조인**하므로, 필터가 못 잡는 것을 탐색 분석에서 `App environment` 세그먼트로 자를 수 있다.
+
+**이벤트 파라미터로는 build type 이름을 싣지 않는다** — 측정기준 등록이 하나 더 늘고, 필터가 읽는 것은 어차피 `traffic_type`이다. 이벤트 단위 정확도(한 기기에 빌드를 갈아 끼워도 각 이벤트가 자기 빌드를 안다)를 포기하는 대가로 등록을 아꼈다.
 
 ### `app_user_id`가 `user_id`가 아닌 이유
 `user_id`는 GA4 **예약** user property 이름이라 거부된다. 값 36자는 `AnalyticsParams.MAX_USER_PROPERTY_VALUE_LENGTH`(36)와 **정확히 같아** 절단되지 않는다 — 경계값이라 `AnalyticsParamsTest`가 고정한다.
@@ -68,6 +79,8 @@ GA4는 `traffic_type` **부재**를 external로 본다. `external` 같은 값을
 **실무 규칙**: 필터를 Active로 올린 뒤 프로덕션 수치를 볼 때는 **빌드를 갈아 끼운 개발 기기를 모집단에서 제외**한다. 한 기기에서 깨끗한 release 수치가 필요하면 install-over가 아니라 **`adb uninstall` 후 설치**한다(uninstall은 앱 데이터와 함께 이 DB도 지운다). 근본 회피책은 `applicationIdSuffix`로 빌드 타입을 분리하는 것이지만, 패키지명·debug SHA-1 재등록·로컬 데이터 유실 비용 때문에 채택하지 않았다.
 
 `setDefaultEventParameters`는 집합을 **통째로 교체**하므로 release의 빈 집합(=`null`)이 이월분을 지운다 — 창은 프로세스 시작부터 그 `onCreate`까지다.
+
+user property `env`도 같은 창에서 이월되지만 이쪽은 **데이터가 버려지지 않는다** — 세그먼트가 한 세션 갈릴 뿐이고 다음 `onCreate`가 덮어쓴다.
 
 ### 보조: IP 기반 정의 (선택)
 Admin → 데이터 스트림 → Android 스트림 → 태그 설정 → 내부 트래픽 정의.
