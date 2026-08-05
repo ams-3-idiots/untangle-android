@@ -9,6 +9,7 @@
 
 ## 여기 두는 것
 - `theme/` — `UntangleTheme`, 색상/타이포그래피/셰이프 스킴, 디자인 토큰.
+- **모션 토큰**(`UntangleMotion` — `durationFast/Medium/Slow` + `easing`, `UntangleTheme.motion`). 화면이 바뀌는 순간의 템포를 묶는 단일 출처다: 이 계층이 없던 동안 화면 전환은 라이브러리 기본값(700ms 크로스페이드 / 스와이프는 spring+0.7 축소)에 맡겨져 같은 뒤로가기가 버튼과 제스처에서 다르게 보였고, 나머지 값은 컴포넌트마다 흩어져 있었다. 값을 직접 쓰지 말고 `motion.spec(...)`을 쓴다 — 이징을 함께 내주므로 호출부가 감속 곡선을 빠뜨릴 수 없다. **화면 전환 자체(Nav3 `ContentTransform`)는 여기 두지 않는다**(designsystem은 Nav3를 모른다 — 조립은 app 소유, 값만 이 토큰에서 읽는다). 디자이너 정본이 없는 개발 판단값이라 `docs/design/designer-token-mapping-confirmation.md`에 확인 항목으로 등재돼 있다.
 - **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플 슬롯)은 여기 유지 — 순수 색 슬롯이라 도메인을 모른다.
 - stateless atom Composable — 상태를 안 가지고 파라미터로만 그린다(hoisting).
 
