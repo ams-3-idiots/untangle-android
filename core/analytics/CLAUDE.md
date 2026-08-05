@@ -20,9 +20,10 @@
 ### 환경 태그 (AnalyticsEnvironment seam)
 - `AnalyticsEnvironment`(public 인터페이스 1메서드 `start(buildType)`) — 이 프로세스가 어느 빌드에서 왔는지 한 번 알린다. `SessionRecorder.start()`와 같은 push 형상이고, 컴포지션 루트가 **첫 이벤트보다 먼저** 부른다(두 번째 호출부터 무시).
 - **값은 `:app`이 준다** — 라이브러리 모듈은 debug/release 두 variant만 빌드하고 app의 benchmark buildType은 `matchingFallbacks = ["release"]`로 참여하므로, 이 모듈의 `BuildConfig.BUILD_TYPE`은 **benchmark 앱 빌드에서 `release`라고 답한다**. 진짜 build type을 아는 것은 `:app`뿐이라 seam이 값을 받는다.
-- `EnvironmentTags`(internal, `android.*` 미의존 — `AnalyticsParams`와 같은 이유로 순수 테스트 대상): `env = <buildType>`은 **항상**, `traffic_type = internal`은 **release가 아닐 때만**.
-- **release에 `traffic_type`을 보내지 않는 것이 이 규칙의 핵심** — `traffic_type`은 GA4 내부 트래픽 데이터 필터가 매칭하는 파라미터이고 `internal` 값으로만 의미가 있다. **부재가 곧 "외부"**다. release에 `external`을 실으면 모든 프로덕션 이벤트에 쓸모없는 파라미터가 하나 늘 뿐이고, 필터를 값이 아니라 **존재 여부**로 잘못 걸어두면 프로덕션 데이터가 통째로 버려진다(부재는 매칭될 수 없다). `env`는 release에도 보내므로 프로덕션이 `(not set)`으로 보이지 않는다.
-- **기본 파라미터와 user property를 둘 다 세운다**: `setDefaultEventParameters`는 SDK 자동 이벤트(`first_open`·`session_start`·`user_engagement` — Users/Sessions 지표를 실제로 오염시키는 것들)에 올라탈 수 있는 유일한 클라이언트 훅이다. SDK는 이 값을 호출마다 들고 있지 않고 측정 서비스 쪽 테이블(`default_event_params`, 키가 `app_id` 하나)에 영속하므로 특정 `logEvent`에 매이지 않는다. user property는 그 위의 보험 — 측정 서비스가 서버 측에서 이후 모든 이벤트에 조인하므로 기본 파라미터가 어느 이벤트에서 어긋나도 환경 구분이 남는다. 실측 절차와 GA4 콘솔 설정은 `docs/analytics/ga4-dimensions.md`.
+- `EnvironmentTags`(internal, `android.*` 미의존 — `AnalyticsParams`와 같은 이유로 순수 테스트 대상): 싣는 것은 `traffic_type = internal` **하나뿐**이고 **release가 아닐 때만**이다. build type 이름은 싣지 않으므로 **debug와 benchmark는 구분되지 않는다**(둘 다 "내부"). 필요한 답이 internal/external 하나라 측정기준 등록이 0개인 쪽을 골랐다 — 셋을 갈라 봐야 하면 `env` 파라미터를 추가하고 등록하되, **그 시점 이후 데이터만** 값을 갖는다.
+- **release에 `traffic_type`을 보내지 않는 것이 이 규칙의 핵심** — `traffic_type`은 GA4 내부 트래픽 데이터 필터가 매칭하는 파라미터이고 `internal` 값으로만 의미가 있다. **부재가 곧 "외부"**다. release에 `external`을 실으면 모든 프로덕션 이벤트에 쓸모없는 파라미터가 하나 늘 뿐이고, 필터를 값이 아니라 **존재 여부**로 잘못 걸어두면 프로덕션 데이터가 통째로 버려진다(부재는 매칭될 수 없다).
+- **release의 빈 집합은 곧 해제다** — 호출부에서 `setDefaultEventParameters(null)`이 되어 기존 기본 파라미터를 지운다. 세 build type이 `applicationId`를 공유하므로 debug 위에 덮어 설치한 release가 직전 `traffic_type=internal`을 털어내는 경로가 이것이다(`setDefaultEventParameters`는 집합을 통째로 교체한다). **비는 것은 release 하나여야** 이 의미가 성립하고, 테스트가 그것을 고정한다.
+- **자동 이벤트 병합은 실측 전까지 가정이다**: `setDefaultEventParameters`는 SDK 자동 이벤트(`first_open`·`session_start`·`user_engagement` — Users/Sessions 지표를 실제로 오염시키는 것들)에 올라탈 수 있는 유일한 클라이언트 훅이고, SDK가 이 값을 호출마다 들고 있지 않고 측정 서비스 쪽 테이블(`default_event_params`, 키가 `app_id` 하나)에 영속한다는 정황이 있다. 그래도 **DebugView에서 `session_start`를 직접 열어 확인하기 전에는 필터를 사용 중(Active)으로 올리지 않는다** — 병합이 자동 이벤트에 닿지 않으면 내부 세션이 사용자·세션 수에 그대로 남는다. 실측 절차와 GA4 콘솔 설정은 `docs/analytics/ga4-dimensions.md`.
 - 구현 `FirebaseAnalyticsEnvironment`(src/main, `internal`, `@Singleton`). @Binds `AnalyticsEnvironmentModule`은 **src/main 단일** — 양 variant가 같은 Firebase 백엔드를 쓰므로 build type 분기가 없다(`SessionRecorderModule`과 같은 경우, `AnalyticsModule`과 다르다). 갈리는 것은 seam이 싣는 **값**뿐이다.
 
 ### 크래시 리포팅 (CrashReporter seam — AnalyticsHelper 1:1 미러)
@@ -76,7 +77,7 @@
 
 ## 관례
 - 구현은 `internal`, 소비자엔 인터페이스만 노출. 교체는 `@Binds`로 하되 **source set 분기는 백엔드가 실제로 갈릴 때만** 둔다(`AnalyticsHelper`·`CrashReporter`·`TtiReport`). `SessionRecorder`·`AnalyticsEnvironment`는 양 variant가 같은 백엔드를 쓰므로 src/main 단일 바인딩이다(갈리는 것은 로그 레벨·싣는 값뿐). 예외 셋: `NoOpAnalyticsHelper`·`NoOpSessionRecorder`(CompositionLocal 기본값이라 타 모듈이 생성해야 한다)와 `TtiTracker`(교체 대상이 아니라 **수집 로직 자체**라 구현 클래스가 public이고, 교체되는 것은 그 뒤의 `TtiReport` sink다 — 생성자는 `internal`이라 clock seam은 모듈 밖으로 새지 않는다).
-- `AnalyticsParams`의 25개 상한은 **호출부가 명시한 파라미터만** 센다 — 기본 파라미터(`env`·`traffic_type`)는 SDK가 병합하므로 이벤트당 실효 예산은 23개다.
+- `AnalyticsParams`의 25개 상한은 **호출부가 명시한 파라미터만** 센다 — 기본 파라미터(`traffic_type`)는 SDK가 병합하므로 debug·benchmark의 이벤트당 실효 예산은 24개다(release는 25).
 - 호출부는 wire 값을 **명시**한다: `status.name` 같은 도메인 심볼을 그대로 싣지 않는다(리네임이 택소노미 의미를 조용히 바꾼다). 그래서 `AnalyticsParams`는 enum을 지원하지 않고 drop한다.
 - Firebase 이벤트명 제약: ≤40자, 영숫자+`_`, 첫 글자는 문자, 예약 접두사(`firebase_`/`google_`/`ga_`) 금지. 위반해도 이벤트는 전송되고 debug logcat에 경고만 남는다 — 클라이언트가 막으면 데이터가 0이 되지만, 보내면 Firebase가 판정한 결과를 DebugView에서 확인할 수 있다.
 - **예약 접두사 금지에 예외는 없다** — GA4 표준 이벤트도 클라이언트가 쓰는 이름은 따로 있다(`screen_view`는 `screen_name`을 보내고 `firebase_screen` 컬럼은 SDK가 만든다). 컬럼 이름을 그대로 넘기면 SDK가 `Name starts with reserved prefix`로 거부한다(에뮬 실측).
