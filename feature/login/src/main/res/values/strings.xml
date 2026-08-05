@@ -14,4 +14,26 @@
 
     <!-- debug 전용 진입점(release 빌드에선 도달 불가). -->
     <string name="login_dev_sign_in">개발 계정으로 로그인</string>
+
+    <!-- 로그인 실패 스낵바. 분류는 LoginRepositoryImpl의 3분기(HTTP/오프라인/기타)가 정한다. -->
+    <string name="login_error_invalid_token">구글 계정 확인에 실패했어요. 다시 시도해주세요.</string>
+    <string name="login_error_validation">로그인 요청이 올바르지 않아요. 다시 시도해주세요.</string>
+    <string name="login_error_server">일시적인 서버 문제로 로그인하지 못했어요. 잠시 후 다시 시도해주세요.</string>
+    <string name="login_error_offline">네트워크 연결을 확인해주세요.</string>
+    <string name="login_error_generic">로그인에 실패했어요. 잠시 후 다시 시도해주세요.</string>
+
+    <!-- debug 전용 dev seam이 세션을 못 얻음 — release에는 이 경로가 없다. -->
+    <string name="login_error_dev_unavailable">개발 계정으로 로그인하지 못했어요. TEST_KEY와 서버 상태를 확인해주세요.</string>
+
+    <!-- Credential Manager 단계 실패의 폴백(플랫폼 예외에 메시지가 없을 때만). -->
+    <string name="login_error_google_cancelled">구글 로그인을 취소했어요</string>
+    <!-- %1$s = Credential Manager가 돌려준 자격 증명 type. -->
+    <string name="login_error_unexpected_credential">예상치 못한 자격 증명 형식이에요 (%1$s).</string>
+
+    <!-- 만 14세 확인 + 약관·처리방침 동의 고지. 링크 두 개는 인자로 끼워 넣고, 그 구간을 런타임에
+         찾아 링크를 붙인다 — 문장을 조각으로 쪼개면 어순이 한국어에 묶여 번역 시 순서가 깨진다.
+         번역에서 %1$s·%2$s의 순서를 바꿔도 구간 탐색은 각 라벨을 독립으로 찾으므로 그대로 동작한다. -->
+    <string name="login_legal_consent">진행함으로써 만 14세 이상임을 확인하고, %1$s 및 %2$s에 동의하게 됩니다.</string>
+    <string name="login_legal_terms">서비스 이용약관</string>
+    <string name="login_legal_privacy">개인정보 처리방침</string>
 </resources>
