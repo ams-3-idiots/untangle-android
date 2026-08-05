@@ -61,6 +61,16 @@ GA4는 `traffic_type` **부재**를 external로 본다. `external` 같은 값을
 
 `first_open`은 별개 문제다 — 메커니즘이 아니라 **순서**다(아래).
 
+### ⚠️ 빌드 타입을 갈아 설치한 기기는 첫 세션에 이전 태그를 이월한다
+
+기본 파라미터는 앱 데이터 디렉토리의 `google_app_measurement.db`(테이블 `default_event_params`, PK가 `app_id` 하나)에 **영속된다**. 세 빌드 타입이 `applicationId`를 공유하므로(별도 Firebase 앱을 만들지 않기로 한 결정의 직접 귀결), **debug 위에 release를 덮어 설치하면** 이전의 `traffic_type=internal`이 DB에 남은 채 프로세스가 시작되고 그 프로세스의 `Application.onCreate`가 태그를 덮어쓰기 전까지의 이벤트는 **internal로 라벨링된다**. 필터가 사용 중(Active)이면 그 이벤트는 **영구 폐기**된다.
+
+창은 밀리초 단위지만 하필 `session_start`가 뜨는 구간이고, 실사용자는 debug 빌드를 가진 적이 없으므로 **영향 범위는 개발·테스트 기기뿐**이다. 그래서 코드로 막지 않는다(다음 `onCreate`가 자기 교정한다).
+
+**실무 규칙**: 필터를 Active로 올린 뒤 프로덕션 수치를 볼 때는 **빌드를 갈아 끼운 개발 기기를 모집단에서 제외**한다. 한 기기에서 깨끗한 release 수치가 필요하면 install-over가 아니라 **`adb uninstall` 후 설치**한다(uninstall은 앱 데이터와 함께 이 DB도 지운다). 근본 회피책은 `applicationIdSuffix`로 빌드 타입을 분리하는 것이지만, 패키지명·debug SHA-1 재등록·로컬 데이터 유실 비용 때문에 채택하지 않았다.
+
+같은 이유로 user property `env`도 이월된다 — 다만 이쪽은 **사용자 스코프**라 리포트에서 세그먼트가 갈릴 뿐 데이터가 버려지지는 않는다. **이벤트 스코프 `env`는 이벤트마다 정확하다**(그래서 두 범위에 모두 심는다).
+
 ### 보조: IP 기반 정의 (선택)
 Admin → 데이터 스트림 → Android 스트림 → 태그 설정 → 내부 트래픽 정의.
 서버 측에서 `traffic_type`을 붙이므로 `first_open`을 포함한 **100% 이벤트**를 덮는다 — 신규 설치의 첫 이벤트가 `Application.onCreate`를 앞지르는 경합을 닫는 유일한 수단이다(설치당 최대 1건). 모바일 IP는 불안정하니 클라이언트 태그를 주로 두고 사무실·개발 IP를 보조로 등록한다.
