@@ -37,9 +37,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.metrics.performance.JankStats
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -47,6 +49,7 @@ import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.analytics.SessionRecorder
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.Navigator
+import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.core.navigation.SettingsRoute
 import com.untangle.core.navigation.TodoRoute
 import com.untangle.core.navigation.rememberNavigator
@@ -59,6 +62,7 @@ import com.untangle.core.ui.jank.LocalJankReporter
 import com.untangle.feature.login.LoginGate
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.onboarding.OnboardingNameRoute
+import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.todo.RevisitHost
 import com.untangle.feature.todo.archiveEntry
@@ -240,8 +244,24 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
             },
         ) { padding ->
             Box(modifier = Modifier.padding(padding)) {
+                val motion = UntangleTheme.motion
                 NavDisplay(
                     backStack = navigator.state.backStack,
+                    // 시스템 back도 Navigator를 지난다 — 기본값은 백스택을 직접 pop해
+                    // "변이는 전부 Navigator 경유"(navigation-conventions §A)를 우회한다.
+                    // 스택이 1이면 goBack은 no-op이라 루트에서의 동작은 그대로다.
+                    onBack = navigator::goBack,
+                    // ViewModelStore 데코레이터가 있어야 엔트리의 hiltViewModel()이 Activity가
+                    // 아니라 그 목적지에 스코프된다(떠나면 정리). SaveableStateHolder를
+                    // 전제하므로 둘을 함께 넘긴다 — 명시하는 순간 기본값이 사라진다.
+                    entryDecorators = listOf(
+                        rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+                        rememberViewModelStoreNavEntryDecorator<NavKey>(),
+                    ),
+                    transitionSpec = pushTransition(motion),
+                    popTransitionSpec = popTransition(motion),
+                    // 스와이프 edge는 무시한다 — pop과 같은 모양이어야 한다.
+                    predictivePopTransitionSpec = predictivePopTransition(motion),
                     entryProvider = entryProvider {
                         todoEntry(
                             onNavigate = navigator::navigate,
@@ -257,8 +277,11 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
                         // back pops via NavDisplay / navigator.goBack.
                         settingsEntry(
                             onBack = navigator::goBack,
+                            onNavigate = navigator::navigate,
                             onShowSnackbar = onShowSnackbar,
                         )
+                        // 개인정보 — 설정에서 push되는 일반 백스택 목적지.
+                        privacyEntry(onBack = navigator::goBack)
                     },
                 )
             }
@@ -353,6 +376,7 @@ private fun NavKey?.analyticsScreenName(): String = when (this) {
     TodoRoute -> "home"
     ArchiveRoute -> "archive"
     SettingsRoute -> "settings"
+    PrivacyRoute -> "privacy"
     else -> "unknown"
 }
 
