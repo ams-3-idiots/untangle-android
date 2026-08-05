@@ -98,6 +98,8 @@ class ChatViewModelTest {
             }
         }
         coEvery { repository.setOnboardingChatDone() } just Runs
+        // 온보딩은 write-first 쪼개기로 열리므로(#219) 첫 입력이 항상 이 write를 탄다.
+        coEvery { repository.addSplitTarget(any()) } returns "onb-target"
         coEvery { repository.startDecompose(any(), any()) } returns ChatOutcome.Success(
             DecomposeResult(
                 sessionId = "dec-1",
@@ -153,12 +155,17 @@ class ChatViewModelTest {
         // 진입 자체가 "강제를 이번 세션으로 소진"하는 지점 (#152) — 다음 실행은 홈 직행이다.
         coVerify(exactly = 1) { repository.setOnboardingChatDone() }
         assertThat(state.onboarding).isTrue()
-        assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
+        // #219 — 온보딩은 대상 없는 쪼개기로 열린다: 후보가 없어야 write-first 질문이 뜬다.
+        assertThat(state.mode).isEqualTo(ChatMode.Split)
+        assertThat(state.splitTarget).isNull()
+        assertThat(state.pickTargets).isEmpty()
+        assertThat(state.inputEnabled).isTrue()
         assertThat(state.committed).isFalse()
         assertThat(state.history).isEqualTo(onboardingGreetingHistory())
         assertThat(state.history).doesNotContain(ChatMessage.ModeChips)
-        // BD 인트로는 activeSegment의 기존 bd_intro 경로 재사용.
-        assertThat(state.messages).contains(ChatMessage.Ai("bd_intro", BD_INTRO))
+        assertThat(state.messages).contains(ChatMessage.Ai(ONB_ASK_ID, ONB_ASK_TEXT))
+        // 브레인덤프는 더 이상 온보딩의 첫 걸음이 아니다.
+        assertThat(state.messages).doesNotContain(ChatMessage.Ai(BD_INTRO_ID, BD_INTRO))
     }
 
     @Test
@@ -171,7 +178,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
 
-        assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
+        assertThat(state.mode).isEqualTo(ChatMode.Split)
         assertThat(state.history).isEqualTo(onboardingGreetingHistory())
         coVerify(exactly = 0) { repository.homeSnapshot() } // 진입 판정도 타지 않는다 (#148)
     }
@@ -186,13 +193,34 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
 
         assertThat(state.onboarding).isTrue()
-        assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
+        assertThat(state.mode).isEqualTo(ChatMode.Split)
         assertThat(state.history).isEqualTo(onboardingGreetingHistory())
 
         // 이후 대화도 정상 진행된다.
-        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+        assertThat(state.splitTargetId).isEqualTo("onb-target")
         assertThat(state.resultVisible).isTrue()
         assertThat(state.visibleCards).isNotEmpty()
+    }
+
+    // ---- onboarding write-first (#219) ---------------------------------------------------------
+
+    @Test
+    fun `the first onboarding message becomes a top-level task and starts the decompose`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
+
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+
+        coVerify(exactly = 1) { repository.addSplitTarget("이사 준비") }
+        coVerify(exactly = 1) { repository.startDecompose("이사 준비", null) }
+        assertThat(state.splitTarget).isEqualTo("이사 준비")
+        assertThat(state.splitTargetId).isEqualTo("onb-target")
+        // 브레인덤프는 이 경로에 없다 — 적은 한 가지가 그대로 대상이 된다.
+        coVerify(exactly = 0) { repository.dump(any()) }
+        assertThat(events("brain_dump_submitted")).isEmpty()
+        assertThat(events("task_created").single()["source"]).isEqualTo("split_target")
+        assertThat(events("split_started").single()["trigger"]).isEqualTo("write_first")
     }
 
     // ---- BD commit (#131) ---------------------------------------------------------------------
@@ -220,18 +248,16 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `onboarding BD commit writes no onboarding prefs of its own`() {
+    fun `onboarding write-first commit writes no onboarding prefs of its own`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
-        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(1)))
-        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(3)))
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
         vm.handleIntent(ChatContract.Intent.Commit)
 
-        // #152: 저장 단계가 남기던 중간 stage 마커(저장된 task ids)는 은퇴했고, 완료 플래그도 여기서
-        // 다시 쓰지 않는다 — 진입분 1회가 전부다.
+        // #152: 완료 플래그를 저장 단계에서 다시 쓰지 않는다 — 진입분 1회가 전부다.
         coVerify(exactly = 1) { repository.setOnboardingChatDone() }
-        assertThat(state.savedTasks.map { it.id }).containsExactly("saved-0", "saved-1").inOrder()
+        // 하위 단계는 write-first로 만든 대상 아래로 파일된다.
+        coVerify(exactly = 1) { repository.commit(any(), "onb-target", any()) }
         assertThat(state.onboarding).isTrue() // 스냅샷 보존 — commit을 거쳐도 온보딩 run 유지
     }
 
@@ -665,19 +691,14 @@ class ChatViewModelTest {
     fun `onboarding Split commit does not re-write the force flag`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
-        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
-        vm.handleIntent(ChatContract.Intent.Commit)
-        vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))
-        vm.handleIntent(ChatContract.Intent.ConfirmSplitPick)
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
 
         vm.handleIntent(ChatContract.Intent.Commit) // Split 단계 저장
 
         // #152: 플래그 write 지점은 진입 하나뿐이다 — 완주가 기준이던 시절엔 여기가 유일한 write라
         // AI가 계속 실패하면 영원히 기록되지 않았다(락의 원인). 전체 호출은 여전히 진입분 1회.
         coVerify(exactly = 1) { repository.setOnboardingChatDone() }
-        // Split 커밋은 2번째 commit 호출 — 하위 단계가 pick 아래로 파일된다.
-        coVerify(exactly = 1) { repository.commit(any(), "saved-0", any()) }
+        coVerify(exactly = 1) { repository.commit(any(), "onb-target", any()) }
         assertThat(state.committed).isTrue()
         // 온보딩 종결 턴: onb_done + 홈 CTA, 재선택 칩 없음.
         assertThat(state.messages).contains(ChatMessage.Ai("onb_done", ONB_DONE_TEXT))
@@ -735,33 +756,31 @@ class ChatViewModelTest {
     fun `DeclineSplit during onboarding is ignored`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
-        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
-        vm.handleIntent(ChatContract.Intent.Commit)
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
 
         vm.handleIntent(ChatContract.Intent.DeclineSplit)
 
-        // 상태 불변: 여전히 쪼개기 질문 단계.
-        assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
-        assertThat(state.committed).isTrue()
-        assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
+        // 상태 불변: 온보딩엔 건너뛸 대상이 없다(쪼개기가 본 작업).
+        assertThat(state.mode).isEqualTo(ChatMode.Split)
+        assertThat(state.splitTarget).isEqualTo("이사 준비")
+        assertThat(state.messages).doesNotContain(ChatMessage.User(SPLIT_SKIP_LABEL))
     }
 
-    // ---- onboarding split-question send no-op (#131) ------------------------------------------
+    // ---- onboarding post-save input (#219 — 저장 후엔 홈 CTA로 끝난다) --------------------------
 
     @Test
-    fun `free-text send is a no-op at the onboarding split-question stage`() {
+    fun `a send after the onboarding save does not start a new brain dump`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
-        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
         vm.handleIntent(ChatContract.Intent.Commit)
 
         vm.handleIntent(ChatContract.Intent.Send("새로 생각난 일"))
 
-        coVerify(exactly = 1) { repository.dump(any()) } // 최초 dump 1회뿐 — 새 BD 미시작
-        assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
-        assertThat(state.committed).isTrue()
+        // 입력바가 닫혀 있어 이 인텐트는 상태 판단 한 곳에서 걸러진다.
+        assertThat(state.inputEnabled).isFalse()
+        coVerify(exactly = 0) { repository.dump(any()) }
+        assertThat(state.messages.last()).isEqualTo(ChatMessage.HomeCta)
     }
 
     @Test
@@ -1054,11 +1073,7 @@ class ChatViewModelTest {
     fun `an onboarding Split save never re-resolves (it ends on its own CTA)`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
-        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
-        vm.handleIntent(ChatContract.Intent.Commit)
-        vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))
-        vm.handleIntent(ChatContract.Intent.ConfirmSplitPick)
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
 
         vm.handleIntent(ChatContract.Intent.Commit)
 
@@ -1503,18 +1518,15 @@ class ChatViewModelTest {
         assertThat(events("onboarding_chat_entered")).hasSize(1)
         assertThat(events("onboarding_completed")).isEmpty()
 
-        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
-        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
-        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(1)))
-        vm.handleIntent(ChatContract.Intent.Commit)
-        vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))
-        vm.handleIntent(ChatContract.Intent.ConfirmSplitPick)
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
         vm.handleIntent(ChatContract.Intent.Commit)
         vm.handleIntent(ChatContract.Intent.GoHome)
 
-        // 온보딩이 실제로 만든 할 일: BD 픽 2 + 쪼갠 단계 2.
-        assertThat(events("onboarding_completed").single()["saved_count"]).isEqualTo(4)
-        assertThat(events("brain_dump_submitted").single()["onboarding"]).isEqualTo(true)
+        // 온보딩이 실제로 만든 할 일: 적은 한 가지(write-first) 1 + 쪼갠 단계 2.
+        assertThat(events("onboarding_completed").single()["saved_count"]).isEqualTo(3)
+        // 브레인덤프는 온보딩 퍼널에서 은퇴했다 — 이 단계의 지표는 write-first 생성이다.
+        assertThat(events("brain_dump_submitted")).isEmpty()
+        assertThat(events("task_created").first()["onboarding"]).isEqualTo(true)
     }
 
     @Test

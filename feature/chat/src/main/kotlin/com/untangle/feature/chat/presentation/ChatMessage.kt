@@ -223,6 +223,14 @@ internal const val SPLIT_TARGET_REJECTED_NOTICE = "오늘은 자리가 없어 �
 internal const val ONB_GREETING_ID = "onb_greeting"
 internal const val ONB_GREETING_TEXT = GREETING_TEXT
 
+/**
+ * 온보딩 첫 질문 — write-first 쪼개기의 대상을 묻는다. 같은 단계의 일반 챗 카피([SP_WRITE_PROMPT])와
+ * **id를 나눈다**: 사용자는 아직 "쪼개기"라는 말을 모르고, 한 id에 두 카피가 실리면 얼려진 히스토리가
+ * 어느 문장이었는지 잃는다.
+ */
+internal const val ONB_ASK_ID = "onb_ask"
+internal const val ONB_ASK_TEXT = "오늘 꼭 끝내고 싶은 일 한 가지는 무엇인가요?"
+
 // TODO(디자인 카피): 온보딩 완주 버블 문구는 임시본(#131 당시 디자인 정본 부재) — 확정 카피 도착 시 교체.
 internal const val ONB_DONE_TEXT = "좋아요, 오늘의 준비는 끝났어요! 이제 홈에서 하나씩 시작해볼까요?"
 
@@ -363,7 +371,11 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
                 if (state.chipEntered) add(ChatMessage.Ai("sp_pick_prompt", SPLIT_PICK_PROMPT))
                 add(ChatMessage.SplitPick)
             } else if (state.splitTarget == null) {
-                add(ChatMessage.Ai("sp_write_prompt", SP_WRITE_PROMPT))
+                // 온보딩은 "쪼갤 일"이 아니라 "오늘 끝낼 한 가지"를 묻는다 — 같은 write-first 단계지만
+                // 사용자가 아직 쪼개기라는 말을 모른다. 중복 렌더 가드는 불필요: 대상이 생기면
+                // SplitTargetCreated가 이 버블을 freeze로 얼리고 이 분기 자체가 꺼진다.
+                if (state.onboarding) add(ChatMessage.Ai(ONB_ASK_ID, ONB_ASK_TEXT))
+                else add(ChatMessage.Ai("sp_write_prompt", SP_WRITE_PROMPT))
             } else {
                 // echo·답변된 질문은 리듀서가 얼려 두므로 live 세그먼트는 현재 AI 턴뿐이다.
                 if (state.thinking) {

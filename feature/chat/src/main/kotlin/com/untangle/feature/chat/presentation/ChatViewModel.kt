@@ -420,12 +420,13 @@ internal class ChatViewModel @Inject constructor(
                     state.copy(checkedCardIds = state.checkedCardIds + event.id, pickLimitHit = false)
             }
 
-            // 온보딩 순수 재구성 — userName만 유지, 나머지 기본값(turnSeq 0 리셋은 피드백 세트도
-            // 함께 비워 재사용될 id에 유령 표시가 없다).
+            // 온보딩 순수 재구성 — **대상 없는 쪼개기**로 연다: splitTarget/pickTargets의 기본값이
+            // 곧 write-first 질문 버블이 뜨는 조건이다. userName만 유지, 나머지 기본값(turnSeq 0
+            // 리셋은 피드백 세트도 함께 비워 재사용될 id에 유령 표시가 없다).
             ChatContract.Event.OnboardingStarted ->
                 ChatContract.State(
                     history = onboardingGreetingHistory(),
-                    mode = ChatMode.BrainDump,
+                    mode = ChatMode.Split,
                     chipEntered = false,
                     onboarding = true,
                     userName = state.userName,
@@ -737,6 +738,8 @@ internal class ChatViewModel @Inject constructor(
      * 스킵도 한 단계의 종료라 곧바로 재판정([resolveEntry])으로 다음 안내를 붙인다.
      */
     private fun onDeclineSplit() {
+        // 온보딩은 쪼개기가 본 작업이라 건너뛸 대상이 없다 — UI도 버튼을 안 그리지만 상태 판단은
+        // 한 곳에서 끝낸다(같은 인텐트를 태울 다른 경로가 생길 수 있다).
         if (currentState.onboarding) return
         dispatch(ChatContract.Event.SplitSkipped)
         viewModelScope.launch { resolveEntry() }
@@ -895,11 +898,8 @@ internal class ChatViewModel @Inject constructor(
         val s = currentState
         if (!s.inputEnabled) return
         when {
-            // 온보딩 쪼개기 질문 단계: 자유 입력으로 새 BD를 시작하지 않는다 — 선택 카드로만 진행
-            // (일반 챗의 같은 단계는 아래 committed 분기로 새 BD 허용).
-            s.onboarding && s.committed && s.mode == ChatMode.BrainDump && s.savedTasks.isNotEmpty() -> Unit
-
-            // Idle/post-save: 새 brain dump(reduce가 현재 세그먼트를 얼린다).
+            // Idle/post-save: 새 brain dump(reduce가 현재 세그먼트를 얼린다). 온보딩은 저장 후
+            // 입력바가 닫혀 여기 닿지 않는다(위 inputEnabled 방어).
             s.committed || s.mode == ChatMode.None -> startBrainDump(text)
 
             s.mode == ChatMode.BrainDump && !s.thinking && !s.resultVisible -> startBrainDump(text)
@@ -930,6 +930,9 @@ internal class ChatViewModel @Inject constructor(
                             titleLength = text.length,
                             parentId = null,
                         )
+                        // 온보딩이 실제로 만든 할 일 — 분해가 실패해 CTA로 나가도 이 한 건은 홈에
+                        // 남으므로 완주 지표가 화면과 어긋나지 않게 여기서 센다.
+                        if (s.onboarding) onboardingSavedCount += 1
                         dispatch(ChatContract.Event.SplitTargetCreated(id, text))
                         startSplitLedger(id, SplitTrigger.WriteFirst)
                         handleDecompose(ChatTti.SPLIT_START) {

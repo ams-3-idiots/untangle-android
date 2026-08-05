@@ -108,12 +108,14 @@ internal interface ChatContract {
         val splitPickVisible: Boolean get() = activeSegment(this).any { it is ChatMessage.SplitPick }
 
         /**
-         * 자유 입력이 무의미한 두 상황에서만 입력바를 막는다 — [ChatEntry.AllDone](대화를 열지
-         * 않는다), 그리고 쪼갤 대상을 위 카드에서 골라야 하는 단계(Split + 대상 미확정 + 후보 존재).
+         * 자유 입력이 무의미한 세 상황에서만 입력바를 막는다 — [ChatEntry.AllDone](대화를 열지
+         * 않는다), 쪼갤 대상을 위 카드에서 골라야 하는 단계(Split + 대상 미확정 + 후보 존재), 그리고
+         * 저장을 마친 온보딩(홈 CTA로 끝난다 — 새 대화를 시작할 자리가 아니다).
          */
         val inputEnabled: Boolean
             get() = entry != ChatEntry.AllDone &&
-                !(mode == ChatMode.Split && splitTarget == null && pickTargets.isNotEmpty())
+                !(mode == ChatMode.Split && splitTarget == null && pickTargets.isNotEmpty()) &&
+                !(onboarding && committed)
 
         /** The values a card commits with — the user's detail draft if any, else the AI card's own values. */
         fun effectiveDraft(card: SuggestionCard): CardDraft = cardDrafts[card.id]
