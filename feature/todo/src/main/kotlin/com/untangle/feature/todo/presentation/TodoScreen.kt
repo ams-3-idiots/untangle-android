@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.presentation
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,18 +79,24 @@ internal fun TodoScreen(
                 onIntent = onIntent,
             )
 
-            val bodyModifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-            when {
-                state.isLoading -> TodoLoadingBody(modifier = bodyModifier)
-                state.isEmpty -> TodoEmptyBody(modifier = bodyModifier)
-                else -> TodoListBody(
-                    state = state,
-                    onIntent = onIntent,
-                    listState = listState,
-                    modifier = bodyModifier,
-                )
+            Crossfade(
+                targetState = state.body,
+                animationSpec = UntangleTheme.motion.spec(),
+                label = "todo_body",
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) { body ->
+                when (body) {
+                    TodoBody.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
+                    TodoBody.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
+                    TodoBody.Items -> TodoListBody(
+                        state = state,
+                        onIntent = onIntent,
+                        listState = listState,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
 
@@ -130,6 +137,19 @@ internal fun TodoScreen(
         EditTodoSheet(target = target, onIntent = onIntent, completingIds = state.completingIds)
     }
 }
+
+/**
+ * 본문 3분기 = 크로스페이드의 전환 축. [TodoContract.State] 전체를 targetState로 두면 할 일 하나가
+ * 바뀔 때마다 본문이 통째로 교차 페이드되므로, 축은 이 값 하나뿐이다.
+ */
+private enum class TodoBody { Loading, Empty, Items }
+
+private val TodoContract.State.body: TodoBody
+    get() = when {
+        isLoading -> TodoBody.Loading
+        isEmpty -> TodoBody.Empty
+        else -> TodoBody.Items
+    }
 
 @Composable
 private fun TodoLoadingBody(modifier: Modifier = Modifier) {

@@ -130,10 +130,13 @@ class TodoViewModelTest {
     // ---- 보관 실행취소 (#138) -------------------------------------------------------------------
 
     @Test
-    fun restoreTodo_putsTheTaskBackToActive() = runTest {
+    fun restoreTodo_goesThroughTheRestoreSeam_soTheTaskLandsOnToday() = runTest {
         vm().handleIntent(TodoContract.Intent.RestoreTodo("t1"))
 
-        coVerify(exactly = 1) { repository.setStatus("t1", TaskStatus.ACTIVE) }
+        // 상태만 뒤집으면 배정일이 지난 날짜에 묶여 홈(오늘 정확 일치)에도 보관함(더 이상 archived
+        // 아님)에도 없는 미아가 된다 — 실행취소 스낵바가 새벽 4시 경계를 걸치면 실제로 갈린다.
+        coVerify(exactly = 1) { repository.restore("t1") }
+        coVerify(exactly = 0) { repository.setStatus("t1", TaskStatus.ACTIVE) }
     }
 
     @Test
@@ -167,7 +170,7 @@ class TodoViewModelTest {
         vm.handleIntent(undo)
 
         coVerify(exactly = 1) { repository.setStatus("t1", TaskStatus.ARCHIVED) }
-        coVerify(exactly = 1) { repository.setStatus("t1", TaskStatus.ACTIVE) }
+        coVerify(exactly = 1) { repository.restore("t1") }
     }
 
     @Test
@@ -178,6 +181,61 @@ class TodoViewModelTest {
 
         coVerify(exactly = 0) { repository.setStatus(any(), any()) }
         vm.sideEffect.test { expectNoEvents() }
+    }
+
+    // ---- 편집 시트 열림 플래그 --------------------------------------------------------------------
+    //
+    // 파생 `editTarget`은 대상이 목록에 없으면 null이라, id만 남으면 화면에 없는 시트가 "열린 채"로
+    // 래치된다 — 홈이 다시 컴포즈되는 순간(다른 목적지에서 뒤로가기) 그 시트가 되살아난다.
+
+    @Test
+    fun editTarget_thatLeavesTheHomeList_isDropped_soTheSheetCannotComeBack() = runTest {
+        val active = MutableStateFlow(listOf(activeTodo("t1")))
+        every { repository.observeActiveTasks(any()) } returns active
+        val vm = vm()
+        vm.openEdit("t1")
+        assertThat(vm.uiState.value.editTarget).isNotNull()
+
+        active.value = emptyList() // 보관/삭제로 홈에서 빠진다.
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.editTargetId).isNull()
+    }
+
+    @Test
+    fun editTarget_movedToDone_keepsTheSheetOpen() = runTest {
+        // 프룬 범위는 파생 `editTarget`과 같은 활성 ∪ 완료다 — 지연 커밋 마크처럼 "미완료"로 좁히면
+        // 시트 안에서 완료된 할 일이 시트를 스스로 닫는다. (두 스트림이 각각 방출하므로 행이 어느
+        // 한쪽에는 늘 있도록 done을 먼저 채운다 — 둘 다 없는 방출에서는 시트도 이미 화면에 없다.)
+        val active = MutableStateFlow(listOf(activeTodo("t1")))
+        val done = MutableStateFlow(emptyList<Todo>())
+        every { repository.observeActiveTasks(any()) } returns active
+        every { repository.observeDoneTasks(any()) } returns done
+        val vm = vm()
+        vm.openEdit("t1")
+
+        done.value = listOf(activeTodo("t1").copy(status = TaskStatus.DONE))
+        active.value = emptyList()
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.editTargetId).isEqualTo("t1")
+        assertThat(vm.uiState.value.editTarget).isNotNull()
+    }
+
+    @Test
+    fun editTodo_openedForAListedCard_isNotUndoneByTheNextEmission() = runTest {
+        // 시트를 여는 유일한 경로가 **목록에 있는 카드 탭**이라는 것이 프룬의 안전 근거다 — 대상이
+        // 이미 방출 안에 있으므로 방금 연 시트가 닫힐 수 없다. 여는 쪽이 방출보다 앞서게 되면
+        // (insert 직후 그 항목의 시트로 직행하는 경로 등) 이 계약이 깨지므로 함께 고정한다.
+        val active = MutableStateFlow(listOf(activeTodo("t1")))
+        every { repository.observeActiveTasks(any()) } returns active
+        val vm = vm()
+
+        vm.openEdit("t1")
+        active.value = listOf(activeTodo("t1").copy(memo = "메모")) // 무관한 재방출
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.editTargetId).isEqualTo("t1")
     }
 
     // ---- 우선순위 없는 add / update 경로 (#138) --------------------------------------------------
