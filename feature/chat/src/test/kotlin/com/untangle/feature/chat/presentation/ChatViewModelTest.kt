@@ -1299,6 +1299,53 @@ class ChatViewModelTest {
         assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
     }
 
+    @Test
+    fun `a restored session does not repeat the entry guidance it already ends with`() {
+        // 복원된 history는 kill 전에 영속된 안내 버블로 끝나는데, 재판정이 같은 턴을 한 번 더 붙이면
+        // 사용자에게 같은 말이 두 번 보인다(에뮬레이터 실측으로 발견).
+        val full = homeSnapshot(active = listOf(savedTodo("t1"), savedTodo("t2")), doneCount = 1)
+        coEvery { repository.homeSnapshot() } returns full
+        val bundle = mutableMapOf<String, Any?>()
+        every { savedStateHandle.set(any(), any<Any>()) } answers {
+            bundle[firstArg<String>()] = secondArg<Any?>()
+        }
+        startVm().handleIntent(ChatContract.Intent.Enter(itemId = null))
+        // 첫 세션이 이미 SplitOnly라 안내가 history에 실려 저장된다.
+        assertThat(state.history.count { it == ChatMessage.Ai(ENTRY_SPLIT_ID, SPLIT_ONLY_PROMPT) })
+            .isEqualTo(1)
+        every { savedStateHandle.get<Any>(any()) } answers { bundle[firstArg<String>()] }
+
+        startVm() // Enter 없이 init만으로 재생성
+
+        assertThat(state.entry).isEqualTo(ChatEntry.SplitOnly)
+        assertThat(state.history.count { it == ChatMessage.Ai(ENTRY_SPLIT_ID, SPLIT_ONLY_PROMPT) })
+            .isEqualTo(1)
+    }
+
+    @Test
+    fun `a restored brain dump does not repeat the intro already frozen into the scrollback`() {
+        // BD 인트로는 entryTurns가 아니라 activeSegment가 그린다 — 진입 재판정이 introShown을
+        // 기본값으로 되돌리면 복원된 스크롤백의 얼린 인트로와 겹쳐 두 번 보인다(에뮬 실측).
+        val bundle = mutableMapOf<String, Any?>()
+        every { savedStateHandle.set(any(), any<Any>()) } answers {
+            bundle[firstArg<String>()] = secondArg<Any?>()
+        }
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        // 한 턴을 완결하고 다시 보내면 직전 교환이 얼려진다 — 그때 인트로가 history로 넘어간다
+        // (첫 턴엔 아직 live 세그먼트에 있어 복원 대상이 아니다).
+        vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
+        vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
+        vm.handleIntent(ChatContract.Intent.Commit)
+        vm.handleIntent(ChatContract.Intent.Send("또 생각난 일"))
+        assertThat(state.history.count { it is ChatMessage.Ai && it.id == BD_INTRO_ID }).isEqualTo(1)
+        every { savedStateHandle.get<Any>(any()) } answers { bundle[firstArg<String>()] }
+
+        startVm() // Enter 없이 init만으로 재생성
+
+        assertThat(state.messages.count { it is ChatMessage.Ai && it.id == BD_INTRO_ID }).isEqualTo(1)
+    }
+
     // ---- 계측 (#191) ---------------------------------------------------------------------------
 
     @Test

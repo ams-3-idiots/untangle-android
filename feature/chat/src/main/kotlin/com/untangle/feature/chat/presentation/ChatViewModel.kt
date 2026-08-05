@@ -236,9 +236,18 @@ internal class ChatViewModel @Inject constructor(
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
             // 세그먼트를 얼리고 상황 안내(entryTurns)를 붙인 뒤 그 상황의 모드로 갈아탄다.
-            is ChatContract.Event.EntryResolved ->
+            is ChatContract.Event.EntryResolved -> {
+                val frozen = state.freeze()
+                val turns = entryTurns(event.entry)
                 ChatContract.State(
-                    history = state.freeze() + entryTurns(event.entry),
+                    // 프로세스 데스 복원은 이미 그 안내로 끝나는 history를 되살린 뒤 판정을 다시
+                    // 세운다 — 그대로 붙이면 같은 버블이 두 번 보인다. 세션 중 재판정(저장·스킵
+                    // 직후)은 사이에 유저 턴·결과 카드가 끼어 꼬리가 다르므로 그대로 붙는다.
+                    history = if (turns.isNotEmpty() && frozen.takeLast(turns.size) == turns) {
+                        frozen
+                    } else {
+                        frozen + turns
+                    },
                     entry = event.entry,
                     pickLimit = event.pickLimit,
                     pickTargets = event.candidates,
@@ -248,12 +257,16 @@ internal class ChatViewModel @Inject constructor(
                         else -> ChatMode.None
                     },
                     chipEntered = false,
+                    // BD 인트로는 entryTurns가 아니라 activeSegment가 그리므로 위 꼬리 비교로는
+                    // 안 걸린다 — 복원된 스크롤백이 이미 그 턴을 얼려 두고 있으면 다시 그리지 않는다.
+                    introShown = frozen.any { it is ChatMessage.Ai && it.id == BD_INTRO_ID },
                     turnSeq = state.turnSeq,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
                     userName = state.userName,
                     onboarding = state.onboarding,
                 )
+            }
 
             // Fresh-State 재구성의 승계 규율(모든 분기 공통): turnSeq·피드백 세트·userName·
             // onboarding·entry·pickLimit·pickTargets를 반드시 실어 나른다 — 빠뜨리면 이름·온보딩
