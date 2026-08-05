@@ -203,6 +203,29 @@ class ChatViewModelTest {
         assertThat(state.visibleCards).isNotEmpty()
     }
 
+    @Test
+    fun `an onboarding entry is not overwritten by a restored session's entry policy`() = runTest {
+        // 로그아웃 → 재로그인 → 이름 → 강제 시트. 그 전 세션이 **일반** 챗이었다면 복원된
+        // SavedStateHandle엔 스크롤백만 있고 온보딩 플래그는 없어, init이 재판정을 띄운 채로
+        // 온보딩 진입이 들어온다. 늦게 도착한 판정이 온보딩 시드를 덮으면 안 된다.
+        every { savedStateHandle.get<String>("chat_history") } returns
+            kotlinx.serialization.json.Json.encodeToString(greetingHistory())
+        val snapshot = CompletableDeferred<HomeSnapshot>()
+        coEvery { repository.homeSnapshot() } coAnswers { snapshot.await() }
+
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
+        // 오늘 할 일이 1개 있는 홈 — 판정이 이겼다면 Refill(2개 더 고르기) 안내가 뜬다.
+        snapshot.complete(homeSnapshot(active = listOf(savedTodo("t1", title = "빨래"))))
+
+        assertThat(state.onboarding).isTrue()
+        assertThat(state.mode).isEqualTo(ChatMode.Split)
+        assertThat(state.entry).isEqualTo(ChatEntry.Standard)
+        assertThat(state.history).isEqualTo(onboardingGreetingHistory())
+        assertThat(state.messages).contains(ChatMessage.Ai(ONB_ASK_ID, ONB_ASK_TEXT))
+        assertThat(state.messages).doesNotContain(ChatMessage.EntryChips(canSplit = true))
+    }
+
     // ---- onboarding write-first (#219) ---------------------------------------------------------
 
     @Test

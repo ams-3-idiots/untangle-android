@@ -20,6 +20,7 @@ import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -139,6 +140,14 @@ internal class ChatViewModel @Inject constructor(
      */
     private var writeInFlight = false
 
+    /**
+     * 복원된 일반 세션의 진입 재판정(아래 init) — **온보딩 진입이 확정되면 취소한다**. 판정은
+     * `homeSnapshot()`(DB 읽기)을 기다렸다 `EntryResolved`를 쏘는데, 그 사이에 도착한
+     * `Enter(onboarding = true)`가 세운 시드를 늦게 도착한 판정이 덮어 온보딩 시트에 재방문 안내가
+     * 뜬다(오늘 1개면 "2개를 더 골라볼까요?" + 칩). 정원 폴백의 재판정은 다른 호출부라 무관하다.
+     */
+    private var entryRestoreJob: Job? = null
+
     init {
         // 후보 노출은 화면에 실제로 떴을 때만 센다 — 상태 전이(false→true) 한 지점에서 잡으면
         // 진입 판정·칩 탭·저장 직후 어느 경로로 떠도 한 번씩 정확히 기록된다.
@@ -180,7 +189,7 @@ internal class ChatViewModel @Inject constructor(
             // 복원된 일반 세션 — 같은 이유로 Enter가 오지 않아 [onEnter]의 진입 판정도 함께 유실된다.
             // 여기서 다시 세우지 않으면 `entry`/`pickLimit`/`pickTargets`가 기본값(정책 미개입·상한 3·
             // 입력바 열림)으로 돌아가 정원이 찬 날에도 세 개를 더 담을 수 있다.
-            viewModelScope.launch { resolveEntry() }
+            entryRestoreJob = viewModelScope.launch { resolveEntry() }
         }
     }
 
@@ -691,6 +700,7 @@ internal class ChatViewModel @Inject constructor(
      * 것뿐이다.
      */
     private fun enterOnboarding() {
+        entryRestoreJob?.cancel()
         savedStateHandle[KEY_ONBOARDING] = true
         dispatch(ChatContract.Event.OnboardingStarted)
         resetSplitLedger()
