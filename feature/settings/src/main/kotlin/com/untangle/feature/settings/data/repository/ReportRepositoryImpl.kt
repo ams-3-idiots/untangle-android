@@ -1,6 +1,7 @@
 package com.untangle.feature.settings.data.repository
 
 import android.util.Log
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.settings.data.remote.datasource.ReportRemoteDataSource
 import com.untangle.feature.settings.data.remote.dto.ReportRequest
@@ -18,7 +19,7 @@ internal class ReportRepositoryImpl @Inject constructor(
 ) : ReportRepository {
 
     override suspend fun submitFeedback(reportType: ReportType, content: String): Boolean =
-        runCatching {
+        runCatchingCancellable {
             remote.submitReport(
                 ReportRequest(
                     sessionId = null,

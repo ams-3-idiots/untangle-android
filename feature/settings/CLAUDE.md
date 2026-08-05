@@ -19,8 +19,10 @@
 ## 계정 삭제 계약 (`DELETE me`)
 - **서버가 성공(2xx/204)으로 받았을 때만** 로컬 wipe를 실행한다. 순서 고정: ① `TaskDao.deleteAll()`(Room 할 일 — soft-delete 원칙의 유일한 문서화 예외) → ② `SessionPreferencesDataSource.clear()`(세션) → ③ `UserPreferencesDataSource.clear()`(이름·온보딩). 세션을 먼저 비우면 게이트가 즉시 로그인 화면으로 바뀌어 남은 wipe가 화면 전환과 경합한다.
 - wipe 각 단계는 **개별 `runCatching`** — 이 지점에선 서버 계정이 이미 사라져 되돌릴 수 없으므로, 한 단계 실패가 세션 clear를 건너뛰게 하거나(죽은 토큰에 갇힘) 위로 전파돼 크래시가 되어선 안 된다. 실패는 로그만 남기고 반환은 성공.
+- wipe 전체는 **`withContext(NonCancellable)`** 안에서 돈다 — ②의 세션 clear가 로그인 게이트를 뒤집어 이 화면의 엔트리와 그 스코프를 걷어내므로, 취소 가능한 자리면 ②가 ③을 잘라낸다(이름·온보딩 플래그 잔존 → 다음 사용자가 삭제된 사용자 이름으로 인사받는다).
+- 원격 호출은 `runCatchingCancellable` — **취소는 실패 계열이 아니다**. `false`(=서버가 거절했다, 로컬 무변경)로 접으면 서버가 이미 삭제를 처리한 경우까지 "거절"로 보고된다.
 - **원격 실패 시엔 로컬 무변경**(실패 스낵바만) — 계정이 서버에 살아 있는데 기기만 비우면 복구 불가.
-- 성공 시 상태 리셋·성공 스낵바 없음 — 세션 clear가 이 화면 자체를 걷어낸다. 진행 중엔 `isDeletingAccount`로 행 비활성 + ViewModel 이중 가드(중복 `DELETE` 차단).
+- 성공 시 상태 리셋·성공 스낵바 없음 — 세션 clear가 이 화면 자체를 걷어낸다. 진행 중엔 `isDeletingAccount`로 삭제 행 **+ 헤더 뒤로가기** 비활성 + ViewModel 이중 가드(중복 `DELETE` 차단 / `Intent.Back` 무시) — 이탈은 `DELETE me` 왕복을 자르고, 서버가 이미 처리했으면 기기에만 데이터가 남는다.
 
 ## 화면 이용 기록 스위치 (#209)
 - 끄는 대상은 **Microsoft Clarity 세션 리플레이 하나**다. 제목은 개인정보 처리방침 §2-가의 항목명 그대로 — "사용성 분석" 같은 넓은 이름은 GA4·Crashlytics·Performance까지 끄는 것으로 읽힌다.
@@ -31,7 +33,8 @@
 - 저장 위치는 로그아웃·계정 삭제가 **건드리지 않는** `untangle_settings`다(근거 정본: core/datastore/CLAUDE.md).
 
 ## 로그아웃 (§3-A seam)
-- `SessionPreferencesDataSource.clear()` → `UserPreferencesDataSource.clear()` **순서**(세션 먼저 — 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가 온보딩을 스쳐 지나간다). login `SessionManager`가 스토어를 관찰해 게이트가 로그인 화면으로 복귀한다(feature↛feature — settings는 core:datastore만 안다). 계정 삭제 wipe의 Room-먼저 순서와 목적이 달라 순서가 다르다.
+- `SessionPreferencesDataSource.clear()` → `UserPreferencesDataSource.clear()` **순서**(세션 먼저 — 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가 온보딩을 스쳐 지나간다).
+- 두 clear는 계정 삭제 wipe와 같은 이유로 **`withContext(NonCancellable)` + 각각 `runCatchingCancellable`**: 첫 clear가 게이트를 뒤집어 이 스코프를 걷어내므로 취소 가능한 자리면 두 번째가 잘리고(이름·온보딩 플래그가 로그아웃을 살아남는다), prefs 쓰기는 손상·IO로 던지는데 `viewModelScope`엔 핸들러가 없어 그대로 두면 **사용자가 로그인된 채로 앱이 죽는다**. 실패는 로그만. login `SessionManager`가 스토어를 관찰해 게이트가 로그인 화면으로 복귀한다(feature↛feature — settings는 core:datastore만 안다). 계정 삭제 wipe의 Room-먼저 순서와 목적이 달라 순서가 다르다.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` + Hilt.
