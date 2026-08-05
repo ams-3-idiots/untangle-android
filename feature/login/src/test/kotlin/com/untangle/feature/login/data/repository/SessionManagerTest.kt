@@ -324,6 +324,29 @@ class SessionManagerTest {
         verify { sessionRecorder.setUserId(USER_ID) }
     }
 
+    @Test
+    fun `login - 계측 신원을 user property로도 싣는다`() = runTest {
+        val manager = sessionManager()
+        coEvery { remote.login(any()) } returns tokens(userId = USER_ID)
+
+        manager.login(ID_TOKEN)
+
+        // GA4 표준 리포트는 user_id를 측정기준으로 주지 않는다 — 이 property가 없으면 콘솔에서
+        // 사용자 단위로 쪼갤 수 없다.
+        verify { analytics.setUserProperty(PROP_APP_USER_ID, USER_ID) }
+    }
+
+    @Test
+    fun `저장된 userId가 없으면 user property를 건드리지 않는다`() = runTest {
+        // dev test-login 세션 — 세션은 있는데 식별자가 없다.
+        persisted.value = storedSession(userId = null)
+
+        sessionManager()
+
+        // 여기서 지우면 "익명"이 "로그아웃"과 구분되지 않는다.
+        verify(exactly = 0) { analytics.setUserProperty(any(), any()) }
+    }
+
     // ---- 콜드스타트 하이드레이션 -------------------------------------------------------------------
 
     @Test
@@ -351,6 +374,17 @@ class SessionManagerTest {
         assertThat(store.loginState.value).isEqualTo(LoginState.Unauthenticated)
         verify { analytics.setUserId(null) }
         verify { sessionRecorder.setUserId(null) }
+    }
+
+    @Test
+    fun `외부 clear는 user property도 함께 비운다`() = runTest {
+        persisted.value = storedSession(userId = USER_ID)
+        sessionManager()
+
+        persisted.value = null
+
+        // 남으면 로그아웃한 기기의 이후 이벤트가 이전 사용자 세그먼트에 계속 잡힌다.
+        verify { analytics.setUserProperty(PROP_APP_USER_ID, null) }
     }
 
     // ---- debug 우회: 첫 방출에만 무장한다 ----------------------------------------------------------
@@ -424,6 +458,7 @@ class SessionManagerTest {
         const val OVERLAP_TIMEOUT_SEC = 5L
 
         const val EVENT_LOGIN_COMPLETED = "login_completed"
+        const val PROP_APP_USER_ID = "app_user_id"
         const val ID_TOKEN = "google-id-token"
         const val STALE_ACCESS = "access-stale"
         const val NEW_ACCESS = "access-new"
