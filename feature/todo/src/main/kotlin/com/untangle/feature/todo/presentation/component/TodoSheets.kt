@@ -65,19 +65,12 @@ import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.presentation.TodoContract
 import kotlinx.coroutines.flow.first
 
-/** 하위 작업 행의 사각 체크(Btn/Checkbox_b) 지름 — 상세 시트 전용(홈 카드의 원형 18과 구분). */
 private val SubtaskCheckSize = 22.dp
 
 private val RowGlyphSize = 20.dp
 
-/** 하위 작업 행 오버플로 버튼 한 변 — 헤더의 44 Box보다 작은 인라인 유틸 크기. */
 private val RowMenuButtonSize = 28.dp
 
-/**
- * 수동 추가 시트. 제목 draft는 여기서 hoist(공유 [UntangleInputBar]를 controlled로 소비 — 시간/메모
- * 픽과 함께 제출해야 한다). 메모는 기본 숨김 → [MemoToggleChip]으로 칩 행 **위**에 노출(상세 시트와
- * 같은 제목 → 메모 → 칩 순서). raw 메모는 그대로 넘긴다(trim·blank→null 정규화는 use case 소관).
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AddTodoSheet(
@@ -89,20 +82,18 @@ internal fun AddTodoSheet(
     var titleDraft by rememberSaveable { mutableStateOf("") }
     var memoDraft by rememberSaveable { mutableStateOf("") }
     var minutesDraft by rememberSaveable { mutableStateOf<Int?>(null) }
-    // 필드를 접어도 입력값은 보존·제출된다(접었다 펴면 그대로인 쪽이 덜 놀랍다).
     var memoVisible by rememberSaveable { mutableStateOf(false) }
 
-    // 시트가 자기 sheetState를 소유해야 진입 애니메이션 안착을 알 수 있다. 두 focus requester로 캐럿이 필드를 오간다.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocus = remember { FocusRequester() }
     val memoFocus = remember { FocusRequester() }
-    // 칩 탭만 세우는 1회성 요청 — memoVisible 키의 LaunchedEffect였다면 프로세스 데스 복원 때도 발화해
-    // 아래 제목 포커스와 경합한다.
+    // 칩 탭만 세우는 1회성 요청 — memoVisible 키의 LaunchedEffect였다면 프로세스 데스 복원 때도
+    // 발화해 아래 제목 포커스와 경합한다.
     var pendingMemoFocus by remember { mutableStateOf(false) }
 
     LaunchedEffect(sheetState) {
-        // 포커스는 시트 안착 후(Hidden → Expanded; skipPartiallyExpanded라 제3값 없음) — 첫 프레임에
-        // 요청하면 IME가 시트 진입 애니메이션과 겹쳐 시트 → 키보드 → 시트로 출렁인다.
+        // 포커스는 시트 안착 후. 첫 프레임에 요청하면 IME가 진입 애니메이션과 겹쳐
+        // 시트 → 키보드 → 시트로 출렁인다.
         snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
         titleFocus.requestFocus()
     }
@@ -135,7 +126,7 @@ internal fun AddTodoSheet(
                 focusRequester = titleFocus,
             )
 
-            // Enter = 줄바꿈 유지(사용자 결정 — 제목과 달리 IME Done 액션이 없다).
+            // 메모는 Enter = 줄바꿈 — 제목과 달리 IME Done 액션을 주지 않는다.
             if (memoVisible) {
                 Spacer(Modifier.height(dimens.space2))
                 UntangleTextField(
@@ -161,8 +152,8 @@ internal fun AddTodoSheet(
                     reflectValue = true,
                     onSelect = { minutesDraft = it },
                 )
-                // hasMemo: 숨긴 상태라도 입력값이 있으면 Active. 열면 캐럿을 메모로, 닫으면 제목으로 —
-                // 사라진 필드와 함께 포커스를 죽이면 IME가 접혔다 다시 올라와 시트가 출렁인다.
+                // 접을 때 포커스를 제목으로 넘긴다 — 사라진 필드와 함께 포커스를 죽이면
+                // IME가 접혔다 다시 올라와 시트가 출렁인다.
                 MemoToggleChip(
                     hasMemo = memoVisible || memoDraft.isNotBlank(),
                     onClick = {
@@ -176,10 +167,8 @@ internal fun AddTodoSheet(
 }
 
 /**
- * 상세/편집 시트 — 공유 셸 [UntangleDetailSheet] 소비(정본 `196:18938`), 이 피처는 `headerMenu`와
- * `content`(하위 작업 섹션 + 쪼개기 버튼) 슬롯만 주입한다. 저장 모델 = 즉시 반영: 필드 변경마다 전체
- * draft로 [TodoContract.Intent.UpdateDetails]. draft는 시트 로컬(`rememberSaveable`, [target] id 키)
- * — Room 재방출이 하위 목록·체크는 갱신하되 입력 중 텍스트를 덮지 않는다.
+ * draft를 시트 로컬로 두는 이유: Room 재방출이 하위 목록·체크는 갱신하되 입력 중 텍스트를 덮지
+ * 않아야 한다. 저장은 필드 변경마다 즉시 반영이다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -195,10 +184,7 @@ internal fun EditTodoSheet(
     var minutesDraft by rememberSaveable(target.id) { mutableStateOf(target.estimatedMinutes) }
     var confirmDelete by rememberSaveable(target.id) { mutableStateOf(false) }
 
-    /**
-     * 전체 draft를 미는 부분 UPDATE. 빈 제목은 마지막 저장 제목으로 폴백 — 제목을 지우던 중에도 형제
-     * 필드(memo/시간)가 저장되고, 업데이트가 통째로 거부·유실되지 않는다.
-     */
+    /** 빈 제목은 마지막 저장 제목으로 폴백 — 제목을 지우던 중에도 형제 필드가 유실되지 않는다. */
     fun pushUpdate() = onIntent(
         TodoContract.Intent.UpdateDetails(
             id = target.id,
@@ -225,7 +211,6 @@ internal fun EditTodoSheet(
             minutesDraft = it
             pushUpdate()
         },
-        // 정본 상세엔 제목 옆 완료 체크가 없음(완료 토글은 카드에서) — checked/onToggleChecked 미전달(null).
         headerMenu = {
             EditHeaderMenu(
                 onIntent = onIntent,
@@ -248,8 +233,8 @@ internal fun EditTodoSheet(
             )
         }
 
-        // Dialog는 자체 window라 이 ModalBottomSheet 위에 그려진다 — 스낵바는 시트 window에 가려지므로,
-        // 삭제가 실행취소 스낵바 대신 확인 다이얼로그를 쓰는 이유이기도 하다.
+        // 스낵바는 시트 window에 가려지고 Dialog는 자체 window라 시트 위에 그려진다 —
+        // 삭제가 실행취소 대신 확인 다이얼로그를 쓰는 이유.
         if (confirmDelete) {
             UntangleDialog(
                 title = "할 일을 삭제할까요?",
@@ -268,9 +253,8 @@ internal fun EditTodoSheet(
 }
 
 /**
- * 상세 시트 헤더 ⋯ 오버플로 드롭다운. 메뉴를 열기 직전 키보드를 내린다(드롭다운이 IME에 밀리지 않게)
- * — 포커스 핸들은 이 컴포저블 **안에서** 읽는다: 이 슬롯은 시트 window의 컴포지션에서 렌더되므로,
- * 바깥에서 읽어 넘긴 핸들은 메인 window를 가리켜 아무 것도 하지 않는다.
+ * 포커스 핸들은 이 컴포저블 **안에서** 읽어야 한다 — 이 슬롯은 시트 window의 컴포지션에서
+ * 렌더되므로 바깥에서 읽어 넘긴 핸들은 메인 window를 가리켜 아무 것도 하지 않는다.
  */
 @Composable
 private fun EditHeaderMenu(
@@ -350,10 +334,7 @@ private fun EditHeaderMenu(
     }
 }
 
-/**
- * 하위 작업 섹션. 행은 **presentation에서 파티션**(미완료 → 추가 필드 → 완료 취소선 하단) — 저장
- * `sort_order`는 재번호화하지 않는다. "완료된 작업 숨기기/보기"는 시트 로컬 보기 설정(비영속).
- */
+/** 행 순서는 presentation 파티션일 뿐 — 저장된 `sort_order`를 재번호화하지 않는다. */
 @Composable
 private fun SubtaskSection(
     target: Todo,
@@ -409,7 +390,7 @@ private fun SubtaskSection(
     HorizontalDivider(thickness = dimens.hairline, color = colors.line.light)
     Spacer(Modifier.height(dimens.space1))
 
-    // key(id)가 하는 일: 완료된 행이 미완료를 떠나면 다음 행이 슬롯을 물려받는데, identity가 없으면
+    // key(id) 필수: 완료된 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데, identity가 없으면
     // 체크박스 애니메이션 상태까지 상속해 한 프레임 체크된 채 번쩍인다.
     pending.forEach { subtask ->
         key(subtask.id) {
@@ -433,10 +414,8 @@ private fun SubtaskSection(
 }
 
 /**
- * 상세 시트 하위 행. 제목 탭 = 인라인 편집 — 커밋 경로는 **포커스 상실 하나**(IME Done은 포커스만
- * 내림; trim 후 빈 값·무변경 no-op — 다른 곳을 탭해도 편집이 조용히 버려지지 않는다). 삭제는
- * 확인·실행취소 없음 — 스낵바는 이 시트의 자체 window에 가려진다. [Subtask.estimatedMinutes]는
- * 그리지 않는다(사용자 결정) — 노출이 정해지면 매퍼가 아니라 이 렌더만 되살리면 된다.
+ * 하위 행 삭제에 확인·실행취소가 없는 이유: 스낵바가 이 시트의 자체 window에 가려진다.
+ * [Subtask.estimatedMinutes]는 의도적으로 그리지 않는다 — 노출이 정해지면 이 렌더만 되살리면 된다.
  */
 @Composable
 private fun DetailSubtaskRow(
@@ -480,7 +459,6 @@ private fun DetailSubtaskRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dimens.space2),
     ) {
-        // 지연 커밋 대기 중이면 저장 전이라도 체크로 그린다.
         val done = subtask.isDone || completing
         UntangleCheckbox(
             checked = done,
@@ -574,7 +552,7 @@ private fun DetailSubtaskRow(
     }
 }
 
-/** "+ 하위 작업 추가하기"(정본 196:18336) — IME Done이 즉시 insert 후 비우되 **포커스는 유지**(연속 입력). */
+/** IME Done은 insert 후 필드를 비우되 **포커스는 유지**한다(연속 입력). */
 @Composable
 internal fun AddSubtaskField(
     onSubmit: (String) -> Unit,

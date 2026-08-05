@@ -15,9 +15,8 @@ import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
 import com.untangle.feature.todo.presentation.TodoContract
 
 /**
- * 홈 flat 카드 리스트 — 활성(DAO 정렬) 뒤에 완료, 섹션 헤더 없음. 완료 카드는 **체크 전용**(카드
- * 탭·펼침 없음). 완료 자리로의 하단 이동은 지연 커밋의 결실이라 명시 스프링 `placementSpec`으로
- * 애니메이트한다 — `animateItem` 기본 tween은 눈에 잘 안 띈다.
+ * 완료 자리로의 하단 이동은 지연 커밋의 결실이라 명시 스프링 `placementSpec`으로 애니메이트한다 —
+ * `animateItem` 기본 tween은 눈에 잘 안 띈다.
  */
 internal fun LazyListScope.homeItems(
     state: TodoContract.State,

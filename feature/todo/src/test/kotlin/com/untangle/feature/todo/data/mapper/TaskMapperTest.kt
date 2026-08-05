@@ -6,21 +6,7 @@ import com.untangle.core.common.model.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import org.junit.Test
 
-/**
- * Pure-function ACL contract for `data/mapper/TaskMapper.kt` (no mocks): the code↔enum round-trips
- * and the defensive fallbacks the #95 schema makes this feature responsible for on the read side.
- * The mapper extensions are `internal` in this same package, so they are called directly.
- *
- * NOTE — importance NULL/unknown fallback divergence (verified against the code, not the brief):
- * feature:todo's `Int?.toImportance()` degrades `null` **and** any out-of-domain code (0, 3, 4, …)
- * to `Importance.LOW` (the `else` branch — only 1→HIGH and 2→MEDIUM are explicit). This matches
- * feature:chat's `ChatDtoMappers.toImportanceOrLow` (also null→LOW), but feature:chat's own
- * `TaskMapper.fromCode` maps null→MEDIUM instead — a cross-feature divergence held here as the
- * current fixed behaviour (divergence-report material, not a bug to "fix").
- */
 class TaskMapperTest {
-
-    // ---- TaskStatus.toCode() <-> String.toTaskStatus() ----
 
     @Test
     fun taskStatus_toCode_isCanonicalLowercase() {
@@ -45,15 +31,11 @@ class TaskMapperTest {
 
     @Test
     fun stringToTaskStatus_unknownOrEmpty_fallsBackToActive() {
-        // Out-of-domain values degrade defensively (Room can't express CHECKs).
         assertThat("".toTaskStatus()).isEqualTo(TaskStatus.ACTIVE)
         assertThat("weird".toTaskStatus()).isEqualTo(TaskStatus.ACTIVE)
-        // The `when` only matches lowercase — the retired uppercase enum-name storage also falls back.
         assertThat("ACTIVE".toTaskStatus()).isEqualTo(TaskStatus.ACTIVE)
         assertThat("Done".toTaskStatus()).isEqualTo(TaskStatus.ACTIVE)
     }
-
-    // ---- Importance.toCode() <-> Int?.toImportance() ----
 
     @Test
     fun importance_toCode_isIntegerCode() {
@@ -71,7 +53,7 @@ class TaskMapperTest {
 
     @Test
     fun importance_codeRoundTrip_isStable() {
-        // LOW round-trips via the `else` branch (3 -> LOW), not an explicit 3 case.
+        // LOW는 명시 케이스가 아니라 `else` 분기로 왕복한다(3 -> LOW).
         for (importance in Importance.entries) {
             assertThat(importance.toCode().toImportance()).isEqualTo(importance)
         }
@@ -79,8 +61,8 @@ class TaskMapperTest {
 
     @Test
     fun intToImportance_nullDegradesToLow() {
-        // NOTE (divergence): feature:todo maps null -> LOW. feature:chat's TaskMapper.fromCode
-        // maps null -> MEDIUM. Both are current fixed behaviour; asserted here per todo's code.
+        // DIVERGENCE: feature:todo는 null -> LOW, feature:chat의 `TaskMapper.fromCode`는 null -> MEDIUM.
+        // 둘 다 현행 확정 동작이라 여기서는 todo 쪽을 고정한다.
         val nullCode: Int? = null
         assertThat(nullCode.toImportance()).isEqualTo(Importance.LOW)
     }
@@ -92,8 +74,6 @@ class TaskMapperTest {
         assertThat((-1).toImportance()).isEqualTo(Importance.LOW)
         assertThat(999.toImportance()).isEqualTo(Importance.LOW)
     }
-
-    // ---- TaskEntity.toDomain() ----
 
     @Test
     fun toDomain_mapsEveryFieldWithEmptySubtasks() {
@@ -117,7 +97,6 @@ class TaskMapperTest {
         assertThat(domain.estimatedMinutes).isEqualTo(15)
         assertThat(domain.sourceExcerpt).isEqualTo("원문 발췌")
         assertThat(domain.status).isEqualTo(TaskStatus.DONE)
-        // Parents always map with an empty subtask list — children are joined on in the use case.
         assertThat(domain.subtasks).isEmpty()
     }
 
@@ -125,8 +104,6 @@ class TaskMapperTest {
     fun toDomain_nullImportanceFallsBackToLow() {
         assertThat(taskEntity(importance = null).toDomain().importance).isEqualTo(Importance.LOW)
     }
-
-    // ---- TaskEntity.toSubtask() ----
 
     @Test
     fun toSubtask_isDoneOnlyWhenStatusDone() {
@@ -145,30 +122,25 @@ class TaskMapperTest {
 
     @Test
     fun toSubtask_carriesEstimatedMinutes() {
-        // #157: AI 쪼개기가 채워 저장한 `estimated_minutes`는 하위작업에서도 화면까지 올라와야 한다
-        // (이 매퍼가 값을 버리던 유일한 지점 — 부모 toDomain은 처음부터 매핑하고 있었다).
+        // AI 쪼개기가 채운 값은 하위작업에서도 화면까지 올라와야 한다(이 매퍼가 값을 버리던 지점).
         val subtask = taskEntity(id = "child-9", estimatedMinutes = 25, parentId = "parent-1").toSubtask()
         assertThat(subtask.estimatedMinutes).isEqualTo(25)
     }
 
     @Test
     fun toSubtask_nullEstimatedMinutesStaysNull() {
-        // 미지정은 그대로 미지정 — importance와 달리 지어낼 폴백이 없다(행이 시간 없이 그려질 뿐).
+        // 미지정은 그대로 미지정 — importance와 달리 지어낼 폴백이 없다.
         assertThat(taskEntity(estimatedMinutes = null).toSubtask().estimatedMinutes).isNull()
     }
 
     @Test
     fun toSubtask_nullParentIdDegradesToEmptyString() {
-        // An unexpected null parent_id degrades to "" so the use case's groupBy simply never
-        // attaches it (rather than crashing).
         assertThat(taskEntity(parentId = null).toSubtask().parentId).isEqualTo("")
     }
 
-    // ---- TaskEntity.toRevisitEntry() (#141) ----
-
     @Test
     fun toRevisitEntry_carriesOnlyIdTitleAndDoneState() {
-        // 회고 화면이라 중요도/예상 시간/하위작업은 일부러 싣지 않는다(toDomain과 다른 이유).
+        // 회고 화면이라 중요도/예상 시간/하위작업은 일부러 싣지 않는다(toDomain과 다른 지점).
         val entry = taskEntity(
             id = "row-7",
             title = "쓰레기 버리기",
@@ -187,7 +159,6 @@ class TaskMapperTest {
     fun toRevisitEntry_isDoneOnlyWhenStatusDone() {
         assertThat(taskEntity(status = "done").toRevisitEntry().isDone).isTrue()
         assertThat(taskEntity(status = "active").toRevisitEntry().isDone).isFalse()
-        // 보관·삭제 행은 애초에 DAO 쿼리가 걸러내지만, 매핑 자체는 'done'만 완료로 본다.
         assertThat(taskEntity(status = "archived").toRevisitEntry().isDone).isFalse()
     }
 }

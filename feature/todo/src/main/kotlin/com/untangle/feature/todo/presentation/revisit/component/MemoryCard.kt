@@ -31,15 +31,12 @@ import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
 import com.untangle.feature.todo.presentation.component.TodayProgressSegments
 import com.untangle.feature.todo.presentation.revisit.RevisitContract
 
-// 디자인 정본(Figma `[Page] Revisit` 418:22131) 실측값 중 디자인 시스템 슬롯이 없는 것들.
-/** 카드 헤더 아이콘 원 지름 — `418:22133` 26dp(반지름 13 = 정원). `dimens.iconTile`(48)보다 훨씬 작다. */
 private val HeaderCircleSize = 26.dp
 
 private val HeaderGlyphSize = 15.dp
 
 private val EntryCheckSize = 20.dp
 
-/** 목록 행 체크 링 두께 — `418:22147` 2dp(`dimens.hairline` 1dp보다 굵다). */
 private val EntryCheckBorder = 2.dp
 
 private val EntryCheckGlyphSize = 12.dp
@@ -51,9 +48,8 @@ private val EntryVerticalPadding = 7.dp
 private val EntrySpacing = 2.dp
 
 /**
- * "어제의 기록" 카드(디자인 정본 `418:22131`) — 문구는 전부 [state]의 순수 파생값이라 이 파일은
- * 조판만 한다. 목록은 **읽기 전용**(지난 날의 기록이라 체크를 바꿀 수 없다) — 탭 가능한 공용
- * `UntangleCheckbox` 대신 정본 스펙(20dp·2px 링)을 그대로 그리는 화면 전용 [RevisitEntryRow]를 둔다.
+ * 목록은 **읽기 전용**이라(지난 날의 기록이라 체크를 바꿀 수 없다) 탭 가능한 공용
+ * `UntangleCheckbox` 대신 화면 전용 [RevisitEntryRow]를 쓴다.
  */
 @Composable
 internal fun MemoryCard(
@@ -66,8 +62,6 @@ internal fun MemoryCard(
     val shape = UntangleTheme.shapes.xl
 
     UntangleCard(
-        // 정본은 이 카드에만 얕은 그림자를 준다 — 아톰 기본은 그림자가 없어 호출부 관심사로만
-        // 얹는다(FAB 글로우 선례).
         modifier = modifier
             .fillMaxWidth()
             .shadow(elevation = dimens.cardElevation, shape = shape),
@@ -108,7 +102,6 @@ internal fun MemoryCard(
                 TodayProgressSegments(
                     total = state.record?.total ?: 0,
                     completed = state.record?.completed ?: 0,
-                    // 정본은 앞 칸부터 채우고(s0·s1 채움 / s2 빈) 채움색이 홈보다 한 단 진하다.
                     fillColor = colors.primary.strong,
                     fillFromEnd = false,
                 )
@@ -153,8 +146,7 @@ internal fun MemoryCard(
 }
 
 /**
- * 기록 목록 한 줄(`418:22146`) — 읽기 전용. 완료색 `#C75D5D`는 우선순위 High 토큰과 같은 값이라 새
- * 슬롯 없이 `UntangleColors.priority(Importance.HIGH).strong`을 쓴다 — 의미는 "중요도"가 아니라
+ * 완료색이 우선순위 High 토큰과 **값이 같아서** 새 슬롯 없이 재사용한다 — 의미는 "중요도"가 아니라
  * 정본이 지정한 회고 완료색이며, 값이 갈라지면 그때 슬롯을 분리한다.
  */
 @Composable

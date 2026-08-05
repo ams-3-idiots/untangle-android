@@ -7,7 +7,6 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
-/** [TodoRepository] → 구현 바인딩. 피처 Hilt `@Module`은 `data/di/` 소재. */
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class TodoRepositoryModule {

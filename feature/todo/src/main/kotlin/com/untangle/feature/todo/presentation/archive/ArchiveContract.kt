@@ -21,7 +21,6 @@ internal interface ArchiveContract {
         data object Back : Intent
     }
 
-    /** 리듀서 이벤트 — reduce가 다음 [State]로 접는 과거형 사실. */
     sealed interface Event : BaseContract.ReducerEvent {
 
         data class Loaded(val archived: List<Todo>) : Event
@@ -29,7 +28,6 @@ internal interface ArchiveContract {
 
     sealed interface SideEffect : BaseContract.SideEffect {
 
-        /** 호스트에 이동 요청 — 중립 core:navigation [NavKey]만 싣는다. */
         data class Navigate(val key: NavKey) : SideEffect
 
         data class ShowMessage(val message: String) : SideEffect

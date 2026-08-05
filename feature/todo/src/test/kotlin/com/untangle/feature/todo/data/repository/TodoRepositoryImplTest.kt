@@ -22,22 +22,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.LocalDate
 
-/**
- * [TodoRepositoryImpl] — the thin, offline-only [TaskDao] wrapper (#108) that owns the #95 write-side
- * contract: UUID id generation, the pinned UTC ISO-8601-ms timestamp stamping, the `sort_order` gap
- * claim (before upsert) and soft delete, plus the Entity↔domain read mapping. [TaskDao] is a mockk;
- * the assembled [TaskEntity] is captured with `slot` and the non-deterministic UUID/timestamps are
- * asserted at the shape level.
- *
- * #138 pins two more things here: `add` always stores the **LOW** importance code (우선순위 UI가
- * 은퇴해 호출부가 값을 전달할 수 없다) and the new narrow `updateTitle` seam stamps the same
- * edited/updated pair as any other content edit.
- *
- * #141로 두 가지가 더해졌다: 쓰기 시 `planned_for`(논리적 오늘) 스탬프와, 홈 읽기 스트림의 **day
- * 통과**(레포지토리가 자기 날짜를 끼워 넣지 않고 받은 키를 DAO에 그대로 넘기는지). 표시 이력 prefs는
- * [UserPreferencesDataSource]가 들고 있는데 여기 테스트가 지나는 경로들은 읽지 않으므로 relaxed
- * mock으로 충분하다(feature:chat `ChatRepositoryImplTest` 선례).
- */
 class TodoRepositoryImplTest {
 
     private val dao = mockk<TaskDao>(relaxUnitFun = true)
@@ -45,16 +29,11 @@ class TodoRepositoryImplTest {
     private val analytics = RecordingAnalyticsHelper()
     private val repository = TodoRepositoryImpl(dao, userPreferences, analytics)
 
-    /** The pinned UTC ISO-8601-ms format (`yyyy-MM-dd'T'HH:mm:ss.SSS'Z'`, 24 chars). */
     private val isoMillis = Regex("""^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$""")
 
-    /** UUID v4 string shape from `UUID.randomUUID().toString()` (lowercase hex, 8-4-4-4-12). */
     private val uuidShape = Regex("""^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$""")
 
-    /** An arbitrary logical-day key the caller supplies to the home read streams (#141). */
     private val day = "2026-07-21"
-
-    // ---- add ----
 
     @Test
     fun add_buildsActiveEntity_claimsSortOrderBeforeUpsert_returnsGeneratedId() = runTest {
@@ -70,29 +49,22 @@ class TodoRepositoryImplTest {
         )
 
         val entity = entitySlot.captured
-        // status is ALWAYS ACTIVE ("active") on insert.
         assertThat(entity.status).isEqualTo("active")
-        // importance is fixed to LOW (#138) and mapped through the ACL toCode(): LOW -> 3.
-        assertThat(entity.importance).isEqualTo(3)
+        assertThat(entity.importance).isEqualTo(3) // LOW -> 3
         assertThat(entity.title).isEqualTo("우유 사기")
         assertThat(entity.memo).isEqualTo("메모")
         assertThat(entity.estimatedMinutes).isEqualTo(25)
         assertThat(entity.parentId).isNull()
-        // sort_order comes from the DAO gap helper (claimed for this insert).
         assertThat(entity.sortOrder).isEqualTo(2048L)
-        // createdAt == updatedAt (single `now`), both in the pinned ISO-8601-ms format.
         assertThat(entity.createdAt).isEqualTo(entity.updatedAt)
         assertThat(isoMillis.matches(entity.createdAt)).isTrue()
-        // 배정일 = 논리적 오늘(새벽 4시 경계, #141) — 새 할 일은 오늘 홈에 떠야 한다.
         assertThat(entity.plannedFor).isEqualTo(logicalTodayKey())
-        // A fresh insert is not a content edit, not a delete.
         assertThat(entity.editedAt).isNull()
         assertThat(entity.deletedAt).isNull()
-        // id is a freshly generated UUID, returned to the caller.
         assertThat(uuidShape.matches(entity.id)).isTrue()
         assertThat(id).isEqualTo(entity.id)
 
-        // The gap slot is claimed BEFORE the row is upserted (UUID PK carries no insertion order).
+        // UUID PK엔 삽입 순서가 없어 gap 슬롯을 upsert 전에 확보해야 한다.
         coVerifyOrder {
             dao.nextSortOrder(null)
             dao.upsert(any())
@@ -115,16 +87,14 @@ class TodoRepositoryImplTest {
         assertThat(entitySlot.captured.parentId).isEqualTo("parent-1")
         assertThat(entitySlot.captured.importance).isEqualTo(3) // LOW -> 3
         assertThat(entitySlot.captured.status).isEqualTo("active")
-        // 하위작업도 오늘로 스탬프한다 — 홈 쿼리는 부모만 필터해 동작엔 영향이 없지만, 축이 비어
-        // 있는 행(planned_for = NULL)을 남기지 않기 위해서다(#141).
+        // 홈 쿼리는 부모만 필터하지만, 축이 빈 행(planned_for = NULL)을 남기지 않는다.
         assertThat(entitySlot.captured.plannedFor).isEqualTo(logicalTodayKey())
         coVerify(exactly = 1) { dao.nextSortOrder("parent-1") }
     }
 
     @Test
     fun add_alwaysStoresLowImportanceCode() = runTest {
-        // #138: 우선순위 UI가 은퇴해 호출부가 중요도를 전달할 수 없다 — every user-created row is
-        // written with the LOW code (3). The column stays for AI/서버가 채우는 값.
+        // 사용자 생성 행은 항상 LOW(3) — importance 컬럼은 AI/서버가 채우는 값이다.
         val entitySlot = slot<TaskEntity>()
         coEvery { dao.nextSortOrder(any()) } returns 1024L
         coEvery { dao.upsert(capture(entitySlot)) } returns Unit
@@ -138,8 +108,6 @@ class TodoRepositoryImplTest {
         repository.add(title = "하위", estimatedMinutes = null, parentId = "p1")
         assertThat(entitySlot.captured.importance).isEqualTo(3)
     }
-
-    // ---- updateDetails ----
 
     @Test
     fun updateDetails_stampsEditedAndUpdated_withoutImportance() = runTest {
@@ -156,7 +124,7 @@ class TodoRepositoryImplTest {
             estimatedMinutes = 10,
         )
 
-        // #138: importance is NOT part of the update — the stored code survives a detail edit.
+        // importance 미포함 — 부분 업데이트가 AI/서버가 채운 값을 덮지 않는다.
         coVerify(exactly = 1) {
             dao.updateDetails(
                 id = "id1",
@@ -167,12 +135,9 @@ class TodoRepositoryImplTest {
                 updatedAt = any(),
             )
         }
-        // A user content edit stamps BOTH edited_at (the AI "locked" marker) and updated_at.
         assertThat(editedSlot.captured).isEqualTo(updatedSlot.captured)
         assertThat(isoMillis.matches(editedSlot.captured)).isTrue()
     }
-
-    // ---- updateTitle (#138 하위작업 인라인 제목 편집) ----
 
     @Test
     fun updateTitle_stampsSameEditedAndUpdated_inIsoFormat() = runTest {
@@ -187,14 +152,10 @@ class TodoRepositoryImplTest {
         coVerify(exactly = 1) {
             dao.updateTitle(id = "sub-1", title = "1단계 다시", editedAt = any(), updatedAt = any())
         }
-        // Same single `now` for both stamps, in the pinned UTC ISO-8601-ms format.
         assertThat(editedSlot.captured).isEqualTo(updatedSlot.captured)
         assertThat(isoMillis.matches(editedSlot.captured)).isTrue()
-        // The narrow seam never touches the wider detail update.
         coVerify(exactly = 0) { dao.updateDetails(any(), any(), any(), any(), any(), any()) }
     }
-
-    // ---- setStatus ----
 
     @Test
     fun setStatus_stampsUpdatedOnly_inIsoFormat() = runTest {
@@ -220,12 +181,9 @@ class TodoRepositoryImplTest {
         coVerify(exactly = 1) { dao.setStatus("c", "archived", any()) }
     }
 
-    // ---- restore (보관함 되돌리기, #141) ----
-
     /**
-     * 되돌리기는 [TaskDao.setStatus] 가 아니라 전용 [TaskDao.restore] 로 간다 — 상태와 함께 **배정일을
-     * 오늘로 다시 찍어야** 하기 때문이다. 지난 날짜에 묶인 채 활성이 되면 홈(오늘 정확 일치)에도
-     * 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
+     * 되돌리기는 상태와 **배정일을 함께** 오늘로 옮긴다. 지난 날짜에 묶인 채 활성이 되면
+     * 홈(오늘 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
      */
     @Test
     fun restore_stampsTodaysPlannedFor_viaTheDedicatedRestoreQuery() = runTest {
@@ -236,21 +194,15 @@ class TodoRepositoryImplTest {
         repository.restore("id1")
 
         coVerify(exactly = 1) { dao.restore(id = "id1", plannedFor = any(), updatedAt = any()) }
-        // 배정일 = 논리적 오늘(04:00 경계). 규칙을 다시 구현하지 않고 실제 함수와 대조한다.
         assertThat(plannedSlot.captured).isEqualTo(logicalTodayKey())
-        // 라이프사이클 전환이라 시각은 updated_at 하나만(핀 포맷) — edited_at 은 쿼리가 건드리지 않는다.
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
-        // 상태만 뒤집는 경로로 새지 않는다(이 구멍이 정확히 이번 버그였다).
         coVerify(exactly = 0) { dao.setStatus(any(), any(), any()) }
     }
 
     /**
-     * **"오늘 3개" 정원의 예외를 구조로 고정한다** — 되돌리기 경로에는 상한 게이트가 **없다**.
-     *
-     * 하루 리셋(#141)이 어제 미완료를 전부 보관함으로 보내므로 되돌리기가 그것을 되살리는 주
-     * 경로고, 여기를 막으면 "어제 못 한 일을 오늘 다시 하려는데 자리가 없다"는 막다른 길이 생긴다.
-     * 상한을 걸려면 먼저 오늘 개수를 세야 하니, **아무것도 세지 않는다**가 가장 정확한 단언이다 —
-     * 나중에 누가 게이트를 끼워 넣으면 여기서 먼저 걸린다.
+     * 보관함 되돌리기는 "오늘 3개" 정원의 **의도된 예외**다 — 하루 리셋이 어제 미완료를 전부
+     * 보관함으로 보내므로 여기를 막으면 되살릴 길이 없다. 상한을 걸려면 먼저 오늘 개수를 세야
+     * 하니 "아무것도 세지 않는다"가 게이트 부재의 가장 정확한 단언이다.
      */
     @Test
     fun restore_neverCountsTodaysTasks_becauseTheArchiveIsExemptFromTheDailyCap() = runTest {
@@ -258,15 +210,11 @@ class TodoRepositoryImplTest {
 
         repository.restore("id1")
 
-        // 되돌리기는 조건 없이 그대로 나간다.
         coVerify(exactly = 1) { dao.restore(id = "id1", plannedFor = any(), updatedAt = any()) }
-        // 오늘 개수를 알 수 있는 경로를 하나도 읽지 않는다.
         verify(exactly = 0) { dao.observeActive(any()) }
         verify(exactly = 0) { dao.observeDone(any()) }
         coVerify(exactly = 0) { dao.getTasksPlannedFor(any()) }
     }
-
-    // ---- delete (soft delete) ----
 
     @Test
     fun delete_softDeletes_stampsDeletedAndUpdated() = runTest {
@@ -276,13 +224,10 @@ class TodoRepositoryImplTest {
 
         repository.delete("id1")
 
-        // delete() is a soft delete via TaskDao.softDelete — never a hard DELETE.
         coVerify(exactly = 1) { dao.softDelete(id = "id1", deletedAt = any(), updatedAt = any()) }
         assertThat(deletedSlot.captured).isEqualTo(updatedSlot.captured)
         assertThat(isoMillis.matches(deletedSlot.captured)).isTrue()
     }
-
-    // ---- read mapping (Entity -> domain) ----
 
     @Test
     fun observeActiveTasks_mapsEntitiesToDomainWithEmptySubtasks() = runTest {
@@ -311,9 +256,7 @@ class TodoRepositoryImplTest {
 
     @Test
     fun observeParentStreams_passTheCallersDayThroughToTheDao_unchanged() = runTest {
-        // 날짜 축의 주인은 호출자(UseCase의 logicalTodayKey)다 — 레포지토리는 자기 시계를 묻지도,
-        // 받은 키를 바꾸지도 않는다(#141). 딱 이 키로만 스텁했으므로 다른 값이 넘어가면 mockk가
-        // 스텁 없음으로 실패한다.
+        // 날짜 축의 주인은 호출자다 — 레포지토리는 자기 시계를 묻지도, 받은 키를 바꾸지도 않는다.
         every { dao.observeActive("2026-01-31") } returns flowOf(emptyList())
         every { dao.observeDone("2026-01-31") } returns flowOf(emptyList())
 
@@ -346,16 +289,13 @@ class TodoRepositoryImplTest {
         val mapped = repository.observeSubtasks().first()
 
         assertThat(mapped.map { it.id }).containsExactly("s1", "s2").inOrder()
-        assertThat(mapped.first { it.id == "s1" }.isDone).isTrue() // status = done
-        assertThat(mapped.first { it.id == "s2" }.isDone).isFalse() // status = active
+        assertThat(mapped.first { it.id == "s1" }.isDone).isTrue()
+        assertThat(mapped.first { it.id == "s2" }.isDone).isFalse()
         assertThat(mapped.first { it.id == "s1" }.parentId).isEqualTo("p1")
     }
 
-    // ---- Revisit (#141) ----
-
     @Test
     fun lastDayRecord_noPriorActivityDay_returnsNull_withoutFetchingRows() = runTest {
-        // 첫 사용(오늘 이전 활동일 자체가 없음) → Skip. 날짜가 없으면 행 조회까지 가지 않는다.
         coEvery { dao.lastRecordDay(day) } returns null
 
         assertThat(repository.lastDayRecord(day)).isNull()
@@ -365,7 +305,6 @@ class TodoRepositoryImplTest {
 
     @Test
     fun lastDayRecord_thatDaysRowsAllGone_returnsNull() = runTest {
-        // 마지막 활동일은 있는데 그 날 행이 전부 사라졌다(삭제 등) → 보여줄 게 없으니 Skip.
         coEvery { dao.lastRecordDay(day) } returns "2026-07-20"
         coEvery { dao.getTasksPlannedFor("2026-07-20") } returns emptyList()
 
@@ -382,18 +321,16 @@ class TodoRepositoryImplTest {
 
         val record = repository.lastDayRecord(day)!!
 
-        // 저장 포맷(String) → 도메인(LocalDate) 경계는 여기서 끝난다.
         assertThat(record.day).isEqualTo(LocalDate.of(2026, 7, 20))
         assertThat(record.entries.map { it.id }).containsExactly("r1", "r2").inOrder()
         assertThat(record.entries.map { it.title }).containsExactly("장보기", "설거지").inOrder()
-        assertThat(record.entries.first { it.id == "r1" }.isDone).isTrue() // status = done
+        assertThat(record.entries.first { it.id == "r1" }.isDone).isTrue()
         assertThat(record.entries.first { it.id == "r2" }.isDone).isFalse()
     }
 
     @Test
     fun lastDayRecord_unparseableDayKey_degradesToNull() = runTest {
-        // 이 컬럼의 유일한 writer가 이 피처라 실제로는 늘 'YYYY-MM-DD'지만, 파싱 실패로 화면을
-        // 죽이지는 않는다 — 매퍼의 방어적 degrade와 같은 결로 Skip.
+        // 이 컬럼의 writer가 이 피처뿐이라 실제로는 늘 'YYYY-MM-DD'지만, 파싱 실패로 화면을 죽이지 않는다.
         coEvery { dao.lastRecordDay(day) } returns "어제"
         coEvery { dao.getTasksPlannedFor("어제") } returns listOf(taskEntity(id = "r1"))
 
@@ -407,12 +344,9 @@ class TodoRepositoryImplTest {
 
         repository.archiveStaleActive(day)
 
-        // 상태 변경(보관)이라 updated_at만 갱신 — edited_at(AI locked 마커)은 건드리지 않는다.
         coVerify(exactly = 1) { dao.archiveStaleActive(today = day, updatedAt = any()) }
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
     }
-
-    // ---- staleActive: 리셋 대상 선행 조회 (#191) ------------------------------------------------
 
     @Test
     fun staleActive_attachesSubtasksToTheirParents() = runTest {
@@ -432,9 +366,8 @@ class TodoRepositoryImplTest {
 
         assertThat(stale.map { it.id }).containsExactly("p1", "p2").inOrder()
         assertThat(stale.first().subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
-        // 다른 부모의 자식이 섞이면 "쪼갠 정도"가 부풀려진 채 이벤트로 나간다.
         assertThat(stale.last().subtasks).isEmpty()
-        // 크기는 DB 원본 그대로 — 남은 시간(#189, 렌더 시 파생)이 아니다.
+        // 크기는 DB 원본 — 렌더 시 파생되는 "남은 시간"이 아니다.
         assertThat(stale.first().estimatedMinutes).isEqualTo(45)
     }
 
@@ -444,11 +377,8 @@ class TodoRepositoryImplTest {
 
         assertThat(repository.staleActive(day)).isEmpty()
 
-        // 리셋할 게 없는 날(대부분의 진입)에 전체 하위 스캔을 태우지 않는다.
         verify(exactly = 0) { dao.observeSubtasks() }
     }
-
-    // ---- task_created (#191) --------------------------------------------------------------------
 
     @Test
     fun add_topLevel_logsTaskCreatedAsManual_withoutTheTitleItself() = runTest {
@@ -464,9 +394,8 @@ class TodoRepositoryImplTest {
         assertThat(params["parent_id"]).isNull()
         assertThat(params["size_at_creation"]).isEqualTo(25)
         assertThat(params["title_length"]).isEqualTo("우유 사기".length)
-        // 홈·상세 시트는 강제 온보딩 구간 밖이다 — 활성화 분자가 이 값으로 걸러진다.
         assertThat(params["onboarding"]).isEqualTo(false)
-        // 제목 원문은 어떤 키로도 나가지 않는다(프라이버시 + GA4 100자 제한).
+        // 제목 원문은 어떤 파라미터로도 나가지 않는다.
         assertThat(params.values).doesNotContain("우유 사기")
     }
 
@@ -478,7 +407,6 @@ class TodoRepositoryImplTest {
         repository.add(title = "1단계", estimatedMinutes = null, parentId = "p1", memo = null)
 
         val params = analytics.single("task_created")
-        // 두 생성 경로를 가르는 사실은 parentId뿐이다.
         assertThat(params["source"]).isEqualTo("subtask")
         assertThat(params["parent_id"]).isEqualTo("p1")
         assertThat(params["size_at_creation"]).isNull()
@@ -491,7 +419,6 @@ class TodoRepositoryImplTest {
 
         runCatching { repository.add(title = "x", estimatedMinutes = null) }
 
-        // 저장되지 않은 할 일이 생성된 것으로 집계되면 안 된다.
         assertThat(analytics.events).isEmpty()
     }
 }

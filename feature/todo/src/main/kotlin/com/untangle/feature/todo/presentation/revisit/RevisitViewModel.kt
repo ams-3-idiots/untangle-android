@@ -14,9 +14,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * 판정([ResolveRevisitUseCase])은 **`init`에서 자동으로 돌지 않는다** — 보여주면 안 되는 상황(온보딩
- * 챗 강제 등)의 판단은 호스트 소관이라, 호스트가 [resolve]를 명시 호출하고 ViewModel은 중복만 막는다.
- * 이름은 반대로 계속 관찰한다 — 인사말은 판정과 무관하고 관찰이 저렴하다.
+ * 판정은 **`init`에서 자동으로 돌지 않는다** — 보여주면 안 되는 상황(온보딩 챗 강제 등)의 판단이
+ * 호스트 소관이라, 호스트가 [resolve]를 명시 호출하고 ViewModel은 중복만 막는다.
  */
 @HiltViewModel
 internal class RevisitViewModel @Inject constructor(
@@ -27,7 +26,7 @@ internal class RevisitViewModel @Inject constructor(
     RevisitContract.State(),
 ) {
 
-    /** 판정 1회 가드 — 컴포지션(메인 스레드)에서만 접근해 동기화 불필요, ViewModel 소유라 구성 변경을 넘어 유지. */
+    /** 컴포지션(메인 스레드)에서만 접근해 동기화 불필요. ViewModel 소유라 구성 변경을 넘어 유지된다. */
     private var resolveRequested = false
 
     init {
@@ -37,8 +36,8 @@ internal class RevisitViewModel @Inject constructor(
     }
 
     /**
-     * 회고 표시 판정(호스트가 `enabled`일 때 호출) — `null` 결과 = Skip. 두 번째 호출부터 무시:
-     * 재판정은 이미 닫은 회고를 되살리거나, 새벽 4시를 넘긴 순간 실행 중인 앱에 회고를 끼워 넣는다.
+     * 두 번째 호출부터 무시한다 — 재판정은 이미 닫은 회고를 되살리거나, 새벽 4시를 넘긴 순간
+     * 실행 중인 앱에 회고를 끼워 넣는다.
      */
     internal fun resolve() {
         if (resolveRequested) return

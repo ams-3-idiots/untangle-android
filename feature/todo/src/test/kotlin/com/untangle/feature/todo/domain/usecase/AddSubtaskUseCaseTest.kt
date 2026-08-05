@@ -7,11 +7,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
-/**
- * [AddSubtaskUseCase]: a subtask is a check-off step — **never with its own estimate**, inserted
- * under the given parentId with a trimmed title (importance is no longer passed by anyone since
- * #138). Repository `add` returns a String id which the use case discards.
- */
+/** 하위작업은 체크오프 스텝이라 **자기 estimate를 갖지 않는다**. */
 class AddSubtaskUseCaseTest {
 
     private val repository = mockk<TodoRepository>()

@@ -8,18 +8,11 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
-/**
- * [ToggleTodoUseCase]: `currentlyDone` true → back to [TaskStatus.ACTIVE] (완료 uncheck, REQ-TD-3);
- * false → [TaskStatus.DONE]. The [com.untangle.feature.todo.domain.model.todo.Todo] overload derives
- * `currentlyDone` as `status == DONE` and delegates to the `(id, currentlyDone)` overload — so an
- * ARCHIVED todo (status != DONE) completes rather than reactivates.
- */
+/** ARCHIVED는 `status != DONE`이라 되살아나는 게 아니라 완료된다. */
 class ToggleTodoUseCaseTest {
 
     private val repository = mockk<TodoRepository>(relaxUnitFun = true)
     private val useCase = ToggleTodoUseCase(repository)
-
-    // ---- (id, currentlyDone) overload ----
 
     @Test
     fun invoke_currentlyDone_setsActive() = runTest {
@@ -32,8 +25,6 @@ class ToggleTodoUseCaseTest {
         useCase(id = "id1", currentlyDone = false)
         coVerify(exactly = 1) { repository.setStatus("id1", TaskStatus.DONE) }
     }
-
-    // ---- Todo overload (status -> boolean) ----
 
     @Test
     fun invoke_doneTodo_reactivatesToActive() = runTest {
@@ -49,7 +40,6 @@ class ToggleTodoUseCaseTest {
 
     @Test
     fun invoke_archivedTodo_isNotDone_soCompletesToDone() = runTest {
-        // currentlyDone = (ARCHIVED == DONE) == false -> completes to DONE.
         useCase(todo(id = "arch-1", status = TaskStatus.ARCHIVED))
         coVerify(exactly = 1) { repository.setStatus("arch-1", TaskStatus.DONE) }
     }
