@@ -39,14 +39,19 @@ val LocalSessionRecorder = staticCompositionLocalOf<SessionRecorder> { NoOpSessi
  * needs the exit half: its screen name is state, not an event, so a screen left behind (the chat
  * overlay closing) has to hand the name back to the one underneath.
  *
- * [screenClass] disambiguates screens that share a name. Omitted by default — this app is a
- * single Activity, so Firebase's automatic fill (`MainActivity`) carries no less information
- * than we could supply.
+ * [screenClass] disambiguates screens that share a name and defaults to [screenName]. The SDK's
+ * automatic fill is never one of our screen names — it reports the Activity, and this app has one —
+ * while GA4's Pages-and-screens report keys on screen class by default, so leaving it unsupplied
+ * collapses every screen into a single row.
+ *
+ * The [DisposableEffect] keys on both, and [screenClass] derives purely from [screenName], so
+ * neither key moves without the other and no extra `screen_view` fires; an explicit [screenClass]
+ * that varies while the name does not would break that.
  */
 @Composable
 fun TrackScreenViewEvent(
     screenName: String,
-    screenClass: String? = null,
+    screenClass: String = screenName,
     analyticsHelper: AnalyticsHelper = LocalAnalyticsHelper.current,
     sessionRecorder: SessionRecorder = LocalSessionRecorder.current,
 ) = DisposableEffect(screenName, screenClass, analyticsHelper, sessionRecorder) {
@@ -64,7 +69,7 @@ fun TrackScreenViewEvent(
  * `firebase_screen_class` columns they land in. Those columns are produced by the SDK; passing
  * them from the client is rejected ("Name starts with reserved prefix", verified on device).
  */
-fun AnalyticsHelper.logScreenView(screenName: String, screenClass: String? = null) {
+fun AnalyticsHelper.logScreenView(screenName: String, screenClass: String = screenName) {
     logEvent(
         type = EVENT_SCREEN_VIEW,
         params = mapOf(
