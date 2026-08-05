@@ -6,8 +6,8 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.navigation.PrivacyRoute
-import com.untangle.feature.settings.domain.usecase.DeleteAccountUseCase
-import com.untangle.feature.settings.domain.usecase.SubmitFeedbackUseCase
+import com.untangle.feature.settings.domain.repository.AccountRepository
+import com.untangle.feature.settings.domain.repository.ReportRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -43,8 +43,8 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
 
-    private val submitFeedback: SubmitFeedbackUseCase = mockk()
-    private val deleteAccount: DeleteAccountUseCase = mockk()
+    private val reportRepository: ReportRepository = mockk()
+    private val accountRepository: AccountRepository = mockk()
     private val sessionPreferences: SessionPreferencesDataSource = mockk(relaxed = true)
     private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
 
@@ -64,8 +64,8 @@ class SettingsViewModelTest {
     }
 
     private fun viewModel() = SettingsViewModel(
-        submitFeedback = submitFeedback,
-        deleteAccount = deleteAccount,
+        reportRepository = reportRepository,
+        accountRepository = accountRepository,
         sessionPreferences = sessionPreferences,
         userPreferences = userPreferences,
     )
@@ -129,7 +129,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `계정 삭제 중에는 뒤로가기가 수용되지 않는다`() = runTest {
-        coEvery { deleteAccount() } coAnswers { awaitCancellation() }
+        coEvery { accountRepository.deleteAccount() } coAnswers { awaitCancellation() }
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 

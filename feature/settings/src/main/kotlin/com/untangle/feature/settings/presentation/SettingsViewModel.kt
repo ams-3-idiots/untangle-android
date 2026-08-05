@@ -8,8 +8,8 @@ import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.feature.settings.domain.model.ReportType
-import com.untangle.feature.settings.domain.usecase.DeleteAccountUseCase
-import com.untangle.feature.settings.domain.usecase.SubmitFeedbackUseCase
+import com.untangle.feature.settings.domain.repository.AccountRepository
+import com.untangle.feature.settings.domain.repository.ReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -23,8 +23,8 @@ import javax.inject.Inject
  */
 @HiltViewModel
 internal class SettingsViewModel @Inject constructor(
-    private val submitFeedback: SubmitFeedbackUseCase,
-    private val deleteAccount: DeleteAccountUseCase,
+    private val reportRepository: ReportRepository,
+    private val accountRepository: AccountRepository,
     private val sessionPreferences: SessionPreferencesDataSource,
     private val userPreferences: UserPreferencesDataSource,
 ) : BaseViewModel<SettingsContract.State, SettingsContract.Intent, SettingsContract.Event, SettingsContract.SideEffect>(
@@ -52,7 +52,7 @@ internal class SettingsViewModel @Inject constructor(
                 val reportType = ReportType.entries.getOrNull(intent.typeIndex) ?: ReportType.OTHER
                 val content = intent.detailText ?: FEEDBACK_TYPE_OPTIONS.getOrElse(intent.typeIndex) { "기타" }
                 viewModelScope.launch {
-                    val success = submitFeedback(reportType, content)
+                    val success = reportRepository.submitFeedback(reportType, content)
                     val message = if (success) SUBMIT_SUCCESS_MESSAGE else SUBMIT_FAILURE_MESSAGE
                     setSideEffect(SettingsContract.SideEffect.ShowMessage(message))
                 }
@@ -84,7 +84,7 @@ internal class SettingsViewModel @Inject constructor(
                 dispatch(SettingsContract.Event.AccountDeletionStarted)
                 viewModelScope.launch {
                     // 성공 시 상태 복원·스낵바 없음 — 세션 clear로 이 화면 자체가 사라진다.
-                    if (!deleteAccount()) {
+                    if (!accountRepository.deleteAccount()) {
                         dispatch(SettingsContract.Event.AccountDeletionFailed)
                         setSideEffect(SettingsContract.SideEffect.ShowMessage(DELETE_ACCOUNT_FAILURE_MESSAGE))
                     }
