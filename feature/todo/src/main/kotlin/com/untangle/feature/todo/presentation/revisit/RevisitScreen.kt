@@ -21,6 +21,7 @@ import com.untangle.core.common.time.logicalToday
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleButtonSize
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.asString
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
 import com.untangle.feature.todo.presentation.revisit.component.MemoryCard
@@ -49,11 +50,13 @@ internal fun RevisitScreen(
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
 
+    // `remember`의 람다는 비-Composable이라 패턴은 밖에서 읽어 캡처하고 키에 넣는다.
+    val datePattern = stringResource(R.string.todo_date_pattern_month_day)
     // 하루 경계가 새벽 4시라 LocalDate.now()가 아닌 logicalToday()를 쓴다(02:00에 열면 아직 어제).
-    val todayLabel = remember {
-        val date = logicalToday().format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
-        "$date · 오늘"
+    val date = remember(datePattern) {
+        logicalToday().format(DateTimeFormatter.ofPattern(datePattern, Locale.KOREAN))
     }
+    val todayLabel = stringResource(R.string.todo_revisit_date_today, date)
 
     Column(
         modifier = modifier
@@ -79,7 +82,7 @@ internal fun RevisitScreen(
                 color = colors.label.neutral,
             )
             Text(
-                text = state.greeting,
+                text = state.greeting.asString(),
                 style = typography.title1,
                 color = colors.label.strong,
             )
@@ -87,7 +90,7 @@ internal fun RevisitScreen(
 
         MemoryCard(state = state)
 
-        SuggestCard(text = state.suggestion)
+        SuggestCard(text = state.suggestion.asString())
 
         // 정본 CTA는 r15 사각 + `primary.strong`이지만 아톰 Solid/Primary는 pill + `primary.normal`
         // 고정(사각 버튼 승격 보류) — 로컬 버튼을 만들지 않고 아톰을 그대로 쓰며 편차는 디자이너 확인 항목.
