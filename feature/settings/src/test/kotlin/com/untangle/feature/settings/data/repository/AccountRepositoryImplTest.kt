@@ -40,6 +40,9 @@ import kotlin.coroutines.cancellation.CancellationException
  *  - on **every** failure family (HTTP / offline / other) nothing local is touched: the account
  *    still exists server-side, so a device-only wipe would strand the user,
  *  - 취소는 실패로 접히지 않고(서버가 이미 처리했을 수 있다), 취소 신호가 와도 wipe는 끝난다.
+ *
+ * 로그아웃(§3-A seam)도 같은 로컬 clear 계열이라 여기서 함께 고정한다 — 순서만 다르고
+ * (세션 → user prefs) 취소 내성·개별 실패 격리·예외 미전파는 wipe와 같은 이유로 같다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountRepositoryImplTest {
@@ -157,6 +160,55 @@ class AccountRepositoryImplTest {
 
         assertThat(thrown).isInstanceOf(CancellationException::class.java)
         assertLocalDataUntouched()
+    }
+
+    @Test
+    fun `로그아웃은 세션을 먼저 비우고 이름을 비운다`() = runTest {
+        repo.logout()
+
+        // 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가 온보딩 화면을 스쳐 지나간다.
+        coVerifyOrder {
+            sessionPreferences.clear()
+            userPreferences.clear()
+        }
+    }
+
+    @Test
+    fun `로그아웃은 세션 clear가 실패해도 이름을 비운다`() = runTest {
+        coEvery { sessionPreferences.clear() } throws IOException("prefs corrupt")
+
+        repo.logout()
+
+        coVerify(exactly = 1) { userPreferences.clear() }
+    }
+
+    @Test
+    fun `로그아웃 실패는 호출부로 던져지지 않는다`() = runTest {
+        // prefs 쓰기는 손상·IO로 던진다. 잡지 않으면 사용자는 로그인된 채로 앱이 죽는다.
+        coEvery { sessionPreferences.clear() } throws IOException("prefs corrupt")
+        coEvery { userPreferences.clear() } throws IOException("prefs corrupt")
+
+        val thrown = runCatching { repo.logout() }.exceptionOrNull()
+
+        assertThat(thrown).isNull()
+    }
+
+    @Test
+    fun `로그아웃은 세션 clear가 스코프를 걷어내도 이름 정리를 끝낸다`() = runTest {
+        // 실제 순서: 세션 clear → 게이트가 로그인 화면으로 → 이 엔트리와 그 스코프가 사라진다.
+        val job = Job()
+        var userCleared = false
+        coEvery { sessionPreferences.clear() } coAnswers { job.cancel() }
+        // 취소를 관측하는 지점 — 실제 `DataStore.edit`도 취소된 스코프에서 곧바로 던진다.
+        coEvery { userPreferences.clear() } coAnswers {
+            currentCoroutineContext().ensureActive()
+            userCleared = true
+        }
+
+        CoroutineScope(UnconfinedTestDispatcher(testScheduler) + job)
+            .launch { repo.logout() }
+
+        assertThat(userCleared).isTrue()
     }
 
     /** No failure family may wipe anything on device. */
