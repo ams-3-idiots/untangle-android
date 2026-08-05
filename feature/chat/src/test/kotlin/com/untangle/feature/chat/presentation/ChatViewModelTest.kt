@@ -42,17 +42,9 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Tier 3 — [ChatViewModel]'s onboarding/BD flow orchestration (#131), driven exclusively through the
- * public surface ([ChatViewModel.handleIntent] → `uiState`; `reduce`/`dispatch` are protected, #122).
- * Repositories are MockK fakes; `Dispatchers.setMain(UnconfinedTestDispatcher())` makes every
- * `viewModelScope.launch` run to completion synchronously (the mocked suspend calls never park), so
- * each intent's resulting state is assertable immediately.
- *
- * Pinned behaviours: BD commit filters to the checked picks and stores the returned [SavedTodo]s ·
- * **온보딩 완료 플래그는 진입에서 딱 한 번**(#152 — 저장 단계는 더 쓰지 않는다) · ConfirmSplitPick
- * reuses the Split flow with **no** `addSplitTarget` (중복 저장 금지) · the DeclineSplit onboarding
- * guard · the onboarding split-question send no-op · the 3-pick cap · single-select split pick ·
- * onboarding snapshot preservation across fresh-State reduces.
+ * 전부 public 표면(`handleIntent` → `uiState`)으로만 구동한다 — `reduce`/`dispatch`는 protected다.
+ * `Dispatchers.setMain(UnconfinedTestDispatcher())`이라 모든 `viewModelScope.launch`가 동기적으로
+ * 끝나고(mock suspend는 park하지 않는다) 인텐트 직후의 상태를 바로 단언할 수 있다.
  */
 class ChatViewModelTest {
 
@@ -67,8 +59,8 @@ class ChatViewModelTest {
     private fun events(name: String): List<Map<String, Any?>> =
         logged.filter { it.first == name }.map { it.second }
 
-    // Real SavedStateHandle is Android-backed (Bundle) — a JVM test mocks the two-key surface the VM
-    // touches: get() always misses (fresh open) and set() records silently.
+    // 실제 SavedStateHandle은 Bundle 기반이라 JVM 테스트에서 쓸 수 없다 — VM이 만지는 두 키만
+    // 흉내 낸다(get은 항상 미스 = fresh open, set은 조용히 기록).
     private val savedStateHandle: SavedStateHandle = mockk()
 
     @Before
@@ -81,8 +73,7 @@ class ChatViewModelTest {
         every { savedStateHandle.get<Any>(any()) } returns null
         justRun { savedStateHandle.set(any(), any<Any>()) }
         every { repository.observeUserName() } returns emptyFlow()
-        // #148 — 기본은 "오늘 아무것도 정하지 않은 날"(FreshStart): 진입하면 곧바로 BD가 열린다.
-        // 개수에 의존하는 테스트만 이 스텁을 덮어쓴다.
+        // 기본은 "오늘 아무것도 정하지 않은 날"(FreshStart) — 개수에 의존하는 테스트만 덮어쓴다.
         coEvery { repository.homeSnapshot() } returns homeSnapshot()
         coEvery { repository.dump(any()) } returns ChatOutcome.Success(
             DumpResult(
@@ -91,7 +82,7 @@ class ChatViewModelTest {
                 assistantText = "정리했어요",
             ),
         )
-        // Echo the committed items back as SavedTodos with deterministic ids (insertion order).
+        // 저장 항목을 결정적 id의 SavedTodo로 되돌려 준다(삽입 순서).
         coEvery { repository.commit(any(), any(), any()) } answers {
             firstArg<List<CommittedTask>>().mapIndexed { index, item ->
                 SavedTodo(id = "saved-$index", title = item.title, estimatedMinutes = item.estimatedMinutes)
@@ -117,10 +108,7 @@ class ChatViewModelTest {
     private fun vm() =
         ChatViewModel(repository, reportRepository, analyticsHelper, tti, savedStateHandle)
 
-    /**
-     * One AI draft. 서버 메타데이터 4종(#157)은 기본 null — AI가 채워 보낸 값이 담기까지 흘러가는지
-     * 보는 테스트만 채운다.
-     */
+    /** 서버 메타데이터 4종은 기본 null — 그 값이 담기까지 흘러가는지 보는 테스트만 채운다. */
     private fun aiTask(
         title: String,
         dueDate: String? = null,
@@ -143,29 +131,25 @@ class ChatViewModelTest {
 
     private fun startVm(): ChatViewModel = vm().also { latest = it }
 
-    // ---- onboarding enter (#131 · 강제 = 최초 1회 세션 #152) -----------------------------------
-
     @Test
     fun `onboarding enter seeds the greeting-only history and burns the force flag once`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
 
-        // 진입 자체가 "강제를 이번 세션으로 소진"하는 지점 (#152) — 다음 실행은 홈 직행이다.
+        // 진입 자체가 "강제를 이번 세션으로 소진"하는 지점 — 다음 실행은 홈 직행이다.
         coVerify(exactly = 1) { repository.setOnboardingChatDone() }
         assertThat(state.onboarding).isTrue()
         assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
         assertThat(state.committed).isFalse()
         assertThat(state.history).isEqualTo(onboardingGreetingHistory())
         assertThat(state.history).doesNotContain(ChatMessage.ModeChips)
-        // BD 인트로는 activeSegment의 기존 bd_intro 경로 재사용.
         assertThat(state.messages).contains(ChatMessage.Ai("bd_intro", BD_INTRO))
     }
 
     @Test
     fun `onboarding enter seeds without waiting on any suspend read`() {
-        // #152: 재개 stage 조회가 사라져 진입 재구성은 **순수**하다. 유일한 suspend 호출(완료 플래그
-        // 기록)을 영원히 매달아 두어도 시드가 이미 서 있어야 한다 — prefs/Room 재조회에 얹혀 있었다면
-        // 여기서 빈 화면으로 드러난다.
+        // 진입 재구성은 **순수**해야 한다 — 유일한 suspend 호출(완료 플래그 기록)을 영원히 매달아
+        // 두어도 시드가 이미 서 있어야 한다(조회에 얹혀 있었다면 여기서 빈 화면으로 드러난다).
         coEvery { repository.setOnboardingChatDone() } coAnswers { awaitCancellation() }
 
         val vm = startVm()
@@ -173,13 +157,12 @@ class ChatViewModelTest {
 
         assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
         assertThat(state.history).isEqualTo(onboardingGreetingHistory())
-        coVerify(exactly = 0) { repository.homeSnapshot() } // 진입 판정도 타지 않는다 (#148)
+        coVerify(exactly = 0) { repository.homeSnapshot() } // 진입 판정도 타지 않는다
     }
 
     @Test
     fun `onboarding enter survives a failing flag write and keeps the conversation usable`() {
-        // 플래그 기록은 fire-and-forget(runCatching)이다 (#152): 실패해도 대화를 막지 않는다 —
-        // 최악의 결과는 다음 실행에 한 번 더 강제되는 것뿐이다.
+        // 플래그 기록은 fire-and-forget — 실패해도 대화를 막지 않는다(최악은 한 번 더 강제되는 것).
         coEvery { repository.setOnboardingChatDone() } throws IllegalStateException("prefs down")
 
         val vm = startVm()
@@ -189,13 +172,10 @@ class ChatViewModelTest {
         assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
         assertThat(state.history).isEqualTo(onboardingGreetingHistory())
 
-        // 이후 대화도 정상 진행된다.
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
         assertThat(state.resultVisible).isTrue()
         assertThat(state.visibleCards).isNotEmpty()
     }
-
-    // ---- BD commit (#131) ---------------------------------------------------------------------
 
     @Test
     fun `BD commit passes only the checked cards and stores the returned saved tasks`() = runTest {
@@ -212,9 +192,8 @@ class ChatViewModelTest {
         assertThat(state.committed).isTrue()
         assertThat(state.savedTasks.map { it.id }).containsExactly("saved-0", "saved-1").inOrder()
         assertThat(state.savedTasks.map { it.title }).containsExactly("빨래", "청소").inOrder()
-        // 일반 챗: 온보딩 prefs는 건드리지 않는다.
+        // 일반 챗은 온보딩 prefs를 건드리지 않는다.
         coVerify(exactly = 0) { repository.setOnboardingChatDone() }
-        // 저장 후 쪼개기 질문 단계의 transcript 형상.
         assertThat(state.messages).contains(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
         assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
     }
@@ -228,16 +207,13 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(3)))
         vm.handleIntent(ChatContract.Intent.Commit)
 
-        // #152: 저장 단계가 남기던 중간 stage 마커(저장된 task ids)는 은퇴했고, 완료 플래그도 여기서
-        // 다시 쓰지 않는다 — 진입분 1회가 전부다.
+        // 완료 플래그는 저장 단계에서 다시 쓰지 않는다 — 진입분 1회가 전부다.
         coVerify(exactly = 1) { repository.setOnboardingChatDone() }
         assertThat(state.savedTasks.map { it.id }).containsExactly("saved-0", "saved-1").inOrder()
         assertThat(state.onboarding).isTrue() // 스냅샷 보존 — commit을 거쳐도 온보딩 run 유지
     }
 
-    // ---- mid-flow re-send (#131 후속 — 이전 대화 소실 방지) -------------------------------------
-
-    /** A dump turn where the AI produced no actionable task (카드 0개 → 입력바 재전송이 열린다). */
+    /** AI가 실행할 일을 못 뽑은 턴 — 카드 0개라 입력바 재전송이 열린다. */
     private fun stubClarifyDump(text: String) {
         coEvery { repository.dump(any()) } returns ChatOutcome.Success(
             DumpResult(sessionId = "ai-1", tasks = emptyList(), assistantText = text),
@@ -245,10 +221,8 @@ class ChatViewModelTest {
     }
 
     /**
-     * 칩이 **실제로 떠 있는** 진입 상태(오늘 1개 = [ChatEntry.Refill])에서 열고 모드 칩을 탭한다
-     * (#148). 진입 정책이 붙은 뒤로 "칩 진입"을 재현하려면 칩이 존재하는 분기여야 한다 — 빈 날
-     * ([ChatEntry.FreshStart])은 칩 없이 곧바로 BD로 들어가므로 그 위에 또 모드를 고르면 인트로가
-     * 두 번 쌓인다(제품에는 없는 경로).
+     * 칩이 **실제로 떠 있는** 분기(오늘 1개 = [ChatEntry.Refill])에서 열어야 "칩 진입"이 재현된다 —
+     * 빈 날은 칩 없이 곧바로 BD로 들어가므로 그 위에 또 모드를 고르면 제품에 없는 경로가 된다.
      */
     private fun enterThenPickMode(mode: ChatMode): ChatViewModel {
         coEvery { repository.homeSnapshot() } returns
@@ -268,11 +242,11 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.Send("자세히 다시 적을게요"))
 
-        // ① 직전 유저 턴 + AI 답변이 히스토리에 남는다(예전엔 통째로 사라졌다).
+        // 직전 유저 턴 + AI 답변이 히스토리에 남는다.
         assertThat(state.history).contains(ChatMessage.User("짧게"))
         val frozenResult = state.history.filterIsInstance<ChatMessage.Ai>().single { it.text == clarify }
-        assertThat(frozenResult.id).startsWith("$BD_RESULT_BASE#") // 턴 스코프 id (#131 후속)
-        // ② 새 턴이 아래에 이어 붙는다.
+        assertThat(frozenResult.id).startsWith("$BD_RESULT_BASE#") // 턴 스코프 id
+        // 새 턴이 아래에 이어 붙는다.
         assertThat(state.userText).isEqualTo("자세히 다시 적을게요")
         assertThat(state.introShown).isTrue()
         assertThat(activeSegment(state)).contains(ChatMessage.User("자세히 다시 적을게요"))
@@ -290,7 +264,7 @@ class ChatViewModelTest {
         val intro = ChatMessage.Ai("bd_intro", BD_INTRO)
         assertThat(activeSegment(state)).doesNotContain(intro)
         assertThat(state.messages.count { it == intro }).isEqualTo(1)
-        // 칩 echo / "모드 전환" 라벨도 한 번씩만.
+        // 칩 echo와 "모드 전환" 라벨도 한 번씩만 남는다.
         assertThat(state.messages.count { it == ChatMessage.User(ChatMode.BrainDump.chipLabel()) })
             .isEqualTo(1)
         assertThat(state.messages.count { it == ChatMessage.ModeSwitch(ChatMode.BrainDump.chipLabel()) })
@@ -327,16 +301,12 @@ class ChatViewModelTest {
         assertThat(activeSegment(state)).contains(ChatMessage.Ai("bd_intro", BD_INTRO))
     }
 
-    // ---- turn-scoped result ids (#131 후속 — 피드백 마커 id 충돌 분리) --------------------------
-
-    /** The live segment's single feedback marker id (= that turn's result bubble id). */
     private val liveResultId: String
         get() = state.messages.filterIsInstance<ChatMessage.Feedback>().single().id
 
     /**
-     * The [index]-th visible card's id in the **current** turn. Card ids are turn-scoped
-     * (`"bd0#3"` — [cardId], #131 후속) so tests must read them off the state instead of hardcoding
-     * `"bd0"`; this also keeps every toggle/edit test expressing "the n-th card of this turn".
+     * 카드 id는 턴 스코프(`"bd0#3"`)라 테스트가 `"bd0"`처럼 하드코딩하면 안 된다 — 반드시 state에서
+     * 읽는다.
      */
     private fun cardIdAt(index: Int): String = state.visibleCards[index].id
 
@@ -354,10 +324,9 @@ class ChatViewModelTest {
 
         val secondId = liveResultId
         assertThat(secondId).isNotEqualTo(firstId)
-        // 새 턴의 피드백은 비활성 — 예전엔 고정 id("bd_result")라 직전 턴의 👍를 그대로 물려받았다.
+        // 새 턴의 피드백은 비활성 — id가 고정이면 직전 턴의 👍를 그대로 물려받는다.
         assertThat(state.thumbsUpIds).doesNotContain(secondId)
         assertThat(state.thumbsUpIds).contains(firstId)
-        // 결과 버블과 피드백 마커의 id는 같은 턴 스코프 값을 공유한다.
         assertThat(state.messages).contains(ChatMessage.Ai(secondId, bdPickPrompt(state.pickLimit)))
     }
 
@@ -415,14 +384,14 @@ class ChatViewModelTest {
 
         val sessionText = slot<String>()
         coVerify(exactly = 1) { reportRepository.submit(any(), capture(sessionText), any(), "이상해요") }
-        // 새 id로도 신고 대상 라인이 정확히 표시된다(serializeTranscript는 id로 매칭).
+        // serializeTranscript는 id로 매칭하므로 신고 대상 라인이 정확히 표시된다.
         assertThat(sessionText.captured).contains("[신고 대상] AI: ${bdPickPrompt(BD_PICK_LIMIT)}")
         assertThat(state.reportTargetId).isNull()
     }
 
     /**
-     * #134 회귀 — 신고의 correlation id는 **서버 AI 세션 id**여야 한다. 클라이언트가 만든 uuid를
-     * 보내던 시절 서버가 `404 ai session not found`로 모든 신고를 거절했다(성공 표시가 뜰 수 없었다).
+     * 신고의 correlation id는 **서버 AI 세션 id**여야 한다 — 다른 값을 보내면 서버가
+     * `404 ai session not found`로 모든 신고를 거절한다.
      */
     @Test
     fun `report submits the server AI session id and marks the message on success`() {
@@ -435,12 +404,11 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.ReportMessage(targetId))
         vm.handleIntent(ChatContract.Intent.SubmitReport(typeIndex = 0, detailText = null))
 
-        // dump()의 세션 id — State.aiSessionId로 들어와 신고에 그대로 실린다.
         coVerify(exactly = 1) { reportRepository.submit("ai-1", any(), any(), any()) }
         assertThat(state.reportedIds).contains(targetId)
     }
 
-    /** #134 — 서버가 접수하지 못한 신고는 완료 표시를 남기지 않는다(재신고 가능). */
+    /** 서버가 접수하지 못한 신고는 완료 표시를 남기지 않는다(재신고 가능). */
     @Test
     fun `a rejected report leaves the message unmarked`() {
         coEvery { reportRepository.submit(any(), any(), any(), any()) } returns false
@@ -456,7 +424,7 @@ class ChatViewModelTest {
         assertThat(state.reportTargetId).isNull()
     }
 
-    /** #134 — 모드 전환으로 세그먼트가 재구성돼도 이미 남긴 신고 완료 표시는 유지된다. */
+    /** 모드 전환으로 세그먼트가 재구성돼도 이미 남긴 신고 완료 표시는 유지된다. */
     @Test
     fun `report marks survive a mode switch`() {
         coEvery { reportRepository.submit(any(), any(), any(), any()) } returns true
@@ -471,8 +439,6 @@ class ChatViewModelTest {
 
         assertThat(state.reportedIds).contains(targetId)
     }
-
-    // ---- turn-scoped card ids / drafts (#131 후속 — 카드 편집값 누수 차단) ----------------------
 
     @Test
     fun `a new Split turn does not inherit the previous turn's card drafts`() {
@@ -489,7 +455,6 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
 
-        // 1턴: 첫 단계 카드를 연필로 편집.
         val firstCardId = cardIdAt(0)
         vm.handleIntent(
             ChatContract.Intent.UpdateCardDraft(
@@ -502,7 +467,7 @@ class ChatViewModelTest {
         )
         assertThat(state.effectiveTitle(state.visibleCards[0])).isEqualTo("내가 고친 단계")
 
-        // 2턴: 이어가기(SplitContinued — state.copy 경로라 예전엔 편집값이 그대로 붙었다).
+        // 2턴 이어가기는 `state.copy` 경로라 카드 id가 턴 스코프가 아니면 편집값이 그대로 붙는다.
         vm.handleIntent(ChatContract.Intent.Send("오늘까지요"))
 
         assertThat(cardIdAt(0)).isNotEqualTo(firstCardId) // 턴 스코프 id
@@ -527,7 +492,7 @@ class ChatViewModelTest {
             ),
         )
         vm.handleIntent(ChatContract.Intent.ToggleCard(id0))
-        // 같은 턴 안에서는 편집값이 유지된다(카드 체크·확인 사이에 사라지면 안 된다).
+        // 같은 턴 안에서는 편집값이 유지된다.
         assertThat(state.cardDrafts.keys).containsExactly(id0)
 
         vm.handleIntent(ChatContract.Intent.Commit)
@@ -535,7 +500,7 @@ class ChatViewModelTest {
         val captured = mutableListOf<List<CommittedTask>>()
         coVerify(exactly = 1) { repository.commit(capture(captured), null, "정리할 것") }
         val committedItem = captured.single().single()
-        assertThat(committedItem.title).isEqualTo("내가 고친 제목") // #84 계약 회귀 방지
+        assertThat(committedItem.title).isEqualTo("내가 고친 제목")
         assertThat(committedItem.memo).isEqualTo("내 메모")
         assertThat(committedItem.importance).isEqualTo(Importance.HIGH)
         assertThat(committedItem.estimatedMinutes).isEqualTo(45)
@@ -543,8 +508,8 @@ class ChatViewModelTest {
 
     @Test
     fun `the AI's server metadata rides the card into the committed task, untouched by edits`() = runTest {
-        // #157: due/reminder/sourceExcerpt는 편집 표면이 없어 draft에 존재하지 않는다 — 카드 원본에서
-        // 곧장 CommittedTask로 건너가야 하고, 사용자가 제목·메모·시간을 고쳐도 살아남아야 한다.
+        // due/reminder/sourceExcerpt는 편집 표면이 없어 draft에 없다 — 카드 원본에서 곧장
+        // CommittedTask로 건너가야 하고, 사용자가 제목·메모·시간을 고쳐도 살아남아야 한다.
         coEvery { repository.dump(any()) } returns ChatOutcome.Success(
             DumpResult(
                 sessionId = "ai-1",
@@ -580,7 +545,6 @@ class ChatViewModelTest {
         val captured = mutableListOf<List<CommittedTask>>()
         coVerify(exactly = 1) { repository.commit(capture(captured), null, "정리할 것") }
         val item = captured.single().single()
-        // 편집분(draft) + 서버 메타데이터(card 원본)가 한 값으로 합쳐진다.
         assertThat(item.title).isEqualTo("내가 고친 제목")
         assertThat(item.estimatedMinutes).isEqualTo(45)
         assertThat(item.dueDate).isEqualTo("2026-07-25")
@@ -599,7 +563,6 @@ class ChatViewModelTest {
         assertThat(firstTurnIds).isEqualTo(state.visibleCards.map { it.id }) // 같은 State → 같은 id
         assertThat(firstTurnIds.toSet()).hasSize(firstTurnIds.size) // 한 턴 안에서는 유일
         assertThat(firstTurnIds.first()).startsWith("bd0#")
-        // 결과 버블과 같은 턴 접미사를 공유한다(같은 turnSeq에서 생성).
         val turnSuffix = "#" + firstTurnIds.first().substringAfterLast('#')
         assertThat(liveResultId).endsWith(turnSuffix)
 
@@ -607,8 +570,6 @@ class ChatViewModelTest {
 
         assertThat(state.visibleCards.map { it.id }).containsNoneIn(firstTurnIds)
     }
-
-    // ---- split pick (#131) --------------------------------------------------------------------
 
     @Test
     fun `ConfirmSplitPick mounts the pick as Split context and never calls addSplitTarget`() {
@@ -621,14 +582,14 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.ToggleSplitPick("saved-0"))
         vm.handleIntent(ChatContract.Intent.ConfirmSplitPick)
 
-        // task는 이미 Room에 있다 — 재저장 금지 (#131 핵심 계약).
+        // task는 이미 Room에 있다 — 재저장은 중복이다.
         coVerify(exactly = 0) { repository.addSplitTarget(any()) }
         coVerify(exactly = 1) { repository.startDecompose("빨래", null) }
         assertThat(state.mode).isEqualTo(ChatMode.Split)
         assertThat(state.splitTargetId).isEqualTo("saved-0")
         assertThat(state.splitTarget).isEqualTo("빨래")
         assertThat(state.resultCards).isNotEmpty() // decompose 결과 도착
-        // #131 후속: 고른 할 일 제목이 유저 말풍선으로 남아야 "골랐다"는 사실이 대화에 보인다.
+        // 고른 제목이 유저 말풍선으로 남아야 "골랐다"는 사실이 대화에 보인다.
         assertThat(state.history.last()).isEqualTo(ChatMessage.User("빨래"))
     }
 
@@ -642,7 +603,7 @@ class ChatViewModelTest {
         assertThat(state.mode).isEqualTo(ChatMode.Split)
         assertThat(state.splitTarget).isEqualTo("이사 준비")
         assertThat(state.splitTargetId).isEqualTo("task-1")
-        // todo 화면발 진입은 대화 턴이 아니라 진입 파라미터 — echo 없음(기존 동작 불변, #131 후속).
+        // todo 화면발 진입은 대화 턴이 아니라 진입 파라미터라 echo가 없다.
         assertThat(state.history.filterIsInstance<ChatMessage.User>()).isEmpty()
         coVerify(exactly = 1) { repository.startDecompose("이사 준비", null) }
     }
@@ -673,8 +634,8 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.Commit) // Split 단계 저장
 
-        // #152: 플래그 write 지점은 진입 하나뿐이다 — 완주가 기준이던 시절엔 여기가 유일한 write라
-        // AI가 계속 실패하면 영원히 기록되지 않았다(락의 원인). 전체 호출은 여전히 진입분 1회.
+        // 플래그 write 지점은 진입 하나뿐 — 저장을 기준으로 삼으면 AI가 계속 실패할 때 영원히
+        // 기록되지 않아 dismiss 불가 시트에 갇힌다.
         coVerify(exactly = 1) { repository.setOnboardingChatDone() }
         // Split 커밋은 2번째 commit 호출 — 하위 단계가 pick 아래로 파일된다.
         coVerify(exactly = 1) { repository.commit(any(), "saved-0", any()) }
@@ -701,11 +662,9 @@ class ChatViewModelTest {
         coVerify(exactly = 0) { repository.setOnboardingChatDone() }
     }
 
-    // ---- DeclineSplit guard (#131) ------------------------------------------------------------
-
     @Test
     fun `DeclineSplit outside onboarding echoes the skip and re-resolves the next step`() {
-        // 스킵 시점의 오늘 = 방금 저장한 1개 → 재판정은 Refill(2개 더) (#148).
+        // 스킵 시점의 오늘 = 방금 저장한 1개 → 재판정은 Refill(2개 더).
         coEvery { repository.homeSnapshot() } returnsMany listOf(
             homeSnapshot(),
             homeSnapshot(active = listOf(savedTodo("saved-0", title = "빨래"))),
@@ -720,7 +679,7 @@ class ChatViewModelTest {
 
         assertThat(state.mode).isEqualTo(ChatMode.None)
         assertThat(state.history).contains(ChatMessage.User(SPLIT_SKIP_LABEL))
-        // #148 — 옛 "더 필요한 일" + 4모드 칩 대신 상황 안내 + 2칩이 붙는다.
+        // 상황 안내 + 2칩이 붙는다.
         assertThat(state.history).doesNotContain(ChatMessage.Ai("bd_more", MORE_PROMPT))
         assertThat(state.history).doesNotContain(ChatMessage.ModeChips)
         assertThat(state.history.last()).isEqualTo(ChatMessage.EntryChips(canSplit = true))
@@ -746,8 +705,6 @@ class ChatViewModelTest {
         assertThat(state.committed).isTrue()
         assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
     }
-
-    // ---- onboarding split-question send no-op (#131) ------------------------------------------
 
     @Test
     fun `free-text send is a no-op at the onboarding split-question stage`() {
@@ -777,8 +734,6 @@ class ChatViewModelTest {
         coVerify(exactly = 2) { repository.dump(any()) } // 일반 챗은 새 BD 허용
         assertThat(state.committed).isFalse()
     }
-
-    // ---- pick cap + single select (#131 reducer rules via intents) ----------------------------
 
     @Test
     fun `card toggle caps at three picks and flags the limit on the fourth`() {
@@ -824,24 +779,20 @@ class ChatViewModelTest {
         assertThat(state.splitPickId).isNull()
     }
 
-    // ---- onboarding snapshot preservation (#131 — fresh-State reduces) ------------------------
-
     @Test
     fun `fresh-State reduces preserve the onboarding flag`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
 
-        // ModeSelected (fresh-State 재구성) — 온보딩 run은 유지된다.
+        // fresh-State 재구성을 지나도 온보딩 run은 유지된다.
         vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.QuickAdd))
         assertThat(state.onboarding).isTrue()
 
-        // TurnSubmitted fresh 분기 (committed 후 새 BD) 역시 유지 — 일반 send 허용 상태를 만들려고
-        // QuickAdd에서 BD로 흘리는 대신 mode 전환 후 dump로 검증.
+        // TurnSubmitted의 fresh 분기(committed 후 새 BD)도 마찬가지.
         vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
         assertThat(state.onboarding).isTrue()
 
-        // Regenerated (BD 자동 재실행) 후에도 유지.
         vm.handleIntent(ChatContract.Intent.Regenerate)
         assertThat(state.onboarding).isTrue()
     }
@@ -859,8 +810,6 @@ class ChatViewModelTest {
         assertThat(state.resultCards).isNotEmpty()
     }
 
-    // ---- GoHome (#131) ------------------------------------------------------------------------
-
     @Test
     fun `GoHome emits the NavigateHome side effect`() = runTest {
         val vm = startVm()
@@ -871,9 +820,7 @@ class ChatViewModelTest {
         }
     }
 
-    // ---- 재방문 진입 정책 (#148) ----------------------------------------------------------------
-
-    /** 오늘 배정 스냅샷을 고정한 뒤 평범한 재방문으로 연다(온보딩·컨텍스트·startMode 아님). */
+    /** 오늘 배정 스냅샷을 고정한 뒤 평범한 재방문으로 연다. */
     private fun enterWith(active: List<SavedTodo> = emptyList(), doneCount: Int = 0): ChatViewModel {
         coEvery { repository.homeSnapshot() } returns homeSnapshot(active, doneCount)
         return startVm().also { it.handleIntent(ChatContract.Intent.Enter(itemId = null)) }
@@ -886,7 +833,7 @@ class ChatViewModelTest {
         assertThat(state.entry).isEqualTo(ChatEntry.FreshStart)
         assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
         assertThat(state.pickLimit).isEqualTo(BD_PICK_LIMIT)
-        // 인사 다음이 곧바로 BD 인트로 — 진입 안내 버블이 끼어들지 않는다(중복 방지).
+        // 인사 다음이 곧바로 BD 인트로 — 진입 안내 버블이 끼어들면 같은 말이 두 번 나온다.
         assertThat(state.history).isEqualTo(greetingHistory())
         assertThat(state.messages).contains(ChatMessage.Ai("bd_intro", BD_INTRO))
         assertThat(state.inputEnabled).isTrue()
@@ -954,7 +901,7 @@ class ChatViewModelTest {
 
     @Test
     fun `the pick cap follows the day's remaining capacity`() {
-        // 오늘 1개가 이미 있으면 이번 쏟아내기에서는 2개까지만 고를 수 있다 (#148).
+        // 오늘 1개가 이미 있으면 이번 쏟아내기에서는 2개까지만 고를 수 있다.
         val vm = enterWith(active = listOf(savedTodo("t1", title = "빨래")))
         vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump))
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
@@ -970,7 +917,7 @@ class ChatViewModelTest {
 
     @Test
     fun `picking the split chip keeps the candidates so the target card renders`() {
-        // 2칩에서 [쪼개기]를 골랐을 때 후보를 잃으면 선택 카드가 빈 채로 열린다 — 승계 회귀 방지.
+        // 후보를 승계하지 않으면 [쪼개기] 칩 경로에서 선택 카드가 빈 채로 열린다.
         val vm = enterWith(active = listOf(savedTodo("t1", title = "빨래")))
 
         vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.Split))
@@ -983,7 +930,7 @@ class ChatViewModelTest {
 
     @Test
     fun `confirming a split pick from the entry candidates mounts it without re-saving`() {
-        // 정원이 찬 날(SplitOnly) — 카드가 실제로 떠 있는 상태에서 고른다.
+        // 카드가 실제로 떠 있는 상태에서 고른다.
         val vm = enterWith(
             active = listOf(savedTodo("t1", title = "빨래"), savedTodo("t2"), savedTodo("t3")),
         )
@@ -1018,7 +965,6 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.SubmitReport(typeIndex = 0, detailText = null))
         val seqBefore = state.turnSeq
 
-        // 저장 → 쪼개기 스킵 → 재판정(EntryResolved)이 새 State를 세운다.
         vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
         vm.handleIntent(ChatContract.Intent.DeclineSplit)
@@ -1035,8 +981,8 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
         vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
 
-        // BD 저장은 쪼개기 질문으로 이어진다 — 재판정이 그 대화를 갈아엎지 않는다. 다만 오늘 개수가
-        // 바뀌었으므로 상한은 다시 읽는다(#215 H4a).
+        // BD 저장은 쪼개기 질문으로 이어지므로 재판정이 그 대화를 갈아엎지 않는다 — 다만 오늘
+        // 개수가 바뀌었으니 상한은 다시 읽는다.
         vm.handleIntent(ChatContract.Intent.Commit)
         coVerify(exactly = 2) { repository.homeSnapshot() }
         assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
@@ -1076,19 +1022,18 @@ class ChatViewModelTest {
             ChatContract.Intent.Enter(itemId = null, startMode = ChatStartMode.BRAIN_DUMP),
         )
 
-        // 진입 안내 없이 칩 탭과 같은 형상(echo + 모드 전환 라벨 + 인트로)으로 BD가 열린다.
+        // 칩 탭과 같은 형상(echo + 모드 전환 라벨 + 인트로)으로 열린다.
         assertThat(state.entry).isEqualTo(ChatEntry.Standard)
         assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
         assertThat(state.messages).contains(ChatMessage.User(ChatMode.BrainDump.chipLabel()))
         assertThat(state.messages).contains(ChatMessage.ModeSwitch(ChatMode.BrainDump.chipLabel()))
         assertThat(state.history).doesNotContain(ChatMessage.EntryChips(canSplit = true))
-        // 그래도 정원은 오늘 기준이다.
         assertThat(state.pickLimit).isEqualTo(2)
     }
 
     @Test
     fun `a startMode entry yields to the policy once today is full`() {
-        // #192 — Revisit CTA(startMode)로 열어도 정원이 찬 날엔 BD가 열리지 않는다: 판정이 이긴다.
+        // startMode로 열어도 정원이 찬 날엔 판정이 이긴다.
         coEvery { repository.homeSnapshot() } returns homeSnapshot(
             active = listOf(savedTodo("t1", title = "빨래"), savedTodo("t2")),
             doneCount = 1,
@@ -1145,12 +1090,7 @@ class ChatViewModelTest {
         assertThat(state.pickLimit).isEqualTo(BD_PICK_LIMIT)
     }
 
-    // ---- write-first 쪼개기와 오늘 정원 (#192) --------------------------------------------------
-
-    /**
-     * 후보 없이 Split 모드에 서 있는 상태(= write-first 입력 단계)로 연다. 오늘이 "완료 2개"면 쪼갤
-     * 대상이 없어 후보 카드가 뜨지 않으므로 입력바로 직접 적는 그 경로가 열린다.
-     */
+    /** 오늘이 "완료 2개"면 쪼갤 대상이 없어 후보 카드가 뜨지 않고 write-first 입력 단계가 열린다. */
     private fun enterWriteFirstSplit(vararg snapshots: HomeSnapshot): ChatViewModel {
         coEvery { repository.homeSnapshot() } returnsMany snapshots.toList()
         val vm = startVm()
@@ -1175,14 +1115,13 @@ class ChatViewModelTest {
     fun `a rejected write-first target is not decomposed and re-resolves into the picker`() {
         val vm = enterWriteFirstSplit(
             homeSnapshot(active = emptyList(), doneCount = 2), // 진입: 아직 자리가 있다
-            // 재판정: 그 사이 정원이 찼다(오늘 3개, 미완료 1개) → 고르는 대화로.
+            // 재판정 시점엔 정원이 찼다(오늘 3개, 미완료 1개).
             homeSnapshot(active = listOf(savedTodo("t1", title = "빨래")), doneCount = 2),
         )
         coEvery { repository.addSplitTarget("이사 준비") } returns null
 
         vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
 
-        // 저장이 없었으니 대상도 AI 호출도 없다.
         coVerify(exactly = 0) { repository.startDecompose(any(), any()) }
         assertThat(state.splitTargetId).isNull()
         assertThat(state.splitTarget).isNull()
@@ -1191,20 +1130,16 @@ class ChatViewModelTest {
         assertThat(state.history).contains(
             ChatMessage.Ai(CAP_REJECT_ID, SPLIT_TARGET_REJECTED_NOTICE),
         )
-        // 그리고 같은 판정 함수가 오늘 정한 일 중에서 고르는 단계를 연다.
         assertThat(state.entry).isEqualTo(ChatEntry.SplitOnly)
         assertThat(state.pickTargets.map { it.id }).containsExactly("t1")
         assertThat(state.messages.last()).isEqualTo(ChatMessage.SplitPick)
         assertThat(state.inputEnabled).isFalse()
     }
 
-    // ---- 오늘 정원 누수 차단 (#215 H4) -----------------------------------------------------------
-
     @Test
     fun `a brain dump save shrinks the cap so the next dump cannot overfill the day`() {
-        // 빈 날에 열어(상한 3) 3개를 저장하면 오늘은 찬다. 이어지는 dump가 **진입 시점** 상한을
-        // 그대로 물려받으면 같은 세션에서 3개를 더 담을 수 있다 — 정작 홈 [+]는 "정원이 찼다"며
-        // 숨어 있는 상태다.
+        // 이어지는 dump가 **진입 시점** 상한을 그대로 물려받으면 같은 세션에서 3개를 더 담을 수
+        // 있다 — 정작 홈 [+]는 "정원이 찼다"며 숨어 있는 상태다.
         coEvery { repository.homeSnapshot() } returnsMany listOf(
             homeSnapshot(),
             homeSnapshot(
@@ -1225,7 +1160,7 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.Send("또 생각난 일"))
 
-        // 새 세그먼트도 줄어든 상한을 물려받는다 — 아무것도 체크되지 않고 저장 CTA는 죽어 있다.
+        // 새 세그먼트도 줄어든 상한을 물려받는다.
         assertThat(state.pickLimit).isEqualTo(0)
         vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         assertThat(state.checkedCardIds).isEmpty()
@@ -1236,7 +1171,7 @@ class ChatViewModelTest {
     @Test
     fun `a second commit tap while the write is in flight does not save twice`() {
         // State.committed는 write가 **반환된 뒤에야** 서고 저장 CTA엔 디바운스가 없다 — 상태만으로는
-        // 더블탭을 막을 수 없어 같은 항목이 두 벌 쓰이고 생성 계측도 두 배로 나가던 자리.
+        // 더블탭을 막을 수 없어 같은 항목이 두 벌 쓰인다.
         val gate = CompletableDeferred<Unit>()
         coEvery { repository.commit(any(), any(), any()) } coAnswers {
             gate.await()
@@ -1284,7 +1219,6 @@ class ChatViewModelTest {
         }
         startVm().handleIntent(ChatContract.Intent.Enter(itemId = null))
         every { savedStateHandle.get<Any>(any()) } answers { bundle[firstArg<String>()] }
-        // 그 사이 오늘이 꽉 찼다.
         coEvery { repository.homeSnapshot() } returns homeSnapshot(
             active = listOf(savedTodo("t1", title = "빨래"), savedTodo("t2")),
             doneCount = 1,
@@ -1301,8 +1235,8 @@ class ChatViewModelTest {
 
     @Test
     fun `a restored session does not repeat the entry guidance it already ends with`() {
-        // 복원된 history는 kill 전에 영속된 안내 버블로 끝나는데, 재판정이 같은 턴을 한 번 더 붙이면
-        // 사용자에게 같은 말이 두 번 보인다(에뮬레이터 실측으로 발견).
+        // 복원된 history는 kill 전에 영속된 안내 버블로 끝난다 — 재판정이 같은 턴을 한 번 더 붙이면
+        // 사용자에게 같은 말이 두 번 보인다(실기기 실측).
         val full = homeSnapshot(active = listOf(savedTodo("t1"), savedTodo("t2")), doneCount = 1)
         coEvery { repository.homeSnapshot() } returns full
         val bundle = mutableMapOf<String, Any?>()
@@ -1310,7 +1244,6 @@ class ChatViewModelTest {
             bundle[firstArg<String>()] = secondArg<Any?>()
         }
         startVm().handleIntent(ChatContract.Intent.Enter(itemId = null))
-        // 첫 세션이 이미 SplitOnly라 안내가 history에 실려 저장된다.
         assertThat(state.history.count { it == ChatMessage.Ai(ENTRY_SPLIT_ID, SPLIT_ONLY_PROMPT) })
             .isEqualTo(1)
         every { savedStateHandle.get<Any>(any()) } answers { bundle[firstArg<String>()] }
@@ -1324,16 +1257,16 @@ class ChatViewModelTest {
 
     @Test
     fun `a restored brain dump does not repeat the intro already frozen into the scrollback`() {
-        // BD 인트로는 entryTurns가 아니라 activeSegment가 그린다 — 진입 재판정이 introShown을
-        // 기본값으로 되돌리면 복원된 스크롤백의 얼린 인트로와 겹쳐 두 번 보인다(에뮬 실측).
+        // BD 인트로는 entryTurns가 아니라 activeSegment가 그린다 — 재판정이 introShown을 기본값으로
+        // 되돌리면 복원된 스크롤백의 얼린 인트로와 겹쳐 두 번 보인다(실기기 실측).
         val bundle = mutableMapOf<String, Any?>()
         every { savedStateHandle.set(any(), any<Any>()) } answers {
             bundle[firstArg<String>()] = secondArg<Any?>()
         }
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
-        // 한 턴을 완결하고 다시 보내면 직전 교환이 얼려진다 — 그때 인트로가 history로 넘어간다
-        // (첫 턴엔 아직 live 세그먼트에 있어 복원 대상이 아니다).
+        // 한 턴을 완결하고 다시 보내야 인트로가 history로 넘어간다(첫 턴엔 아직 live 세그먼트라
+        // 복원 대상이 아니다).
         vm.handleIntent(ChatContract.Intent.Send("정리할 것"))
         vm.handleIntent(ChatContract.Intent.ToggleCard(cardIdAt(0)))
         vm.handleIntent(ChatContract.Intent.Commit)
@@ -1346,11 +1279,9 @@ class ChatViewModelTest {
         assertThat(state.messages.count { it is ChatMessage.Ai && it.id == BD_INTRO_ID }).isEqualTo(1)
     }
 
-    // ---- 계측 (#191) ---------------------------------------------------------------------------
-
     @Test
     fun `every exposed candidate leaves a row, tied to one impression`() {
-        // 고르지 **않은** 후보가 남기는 유일한 흔적이다 — 여기서 빠지면 대조군을 사후에 만들 수 없다.
+        // 고르지 **않은** 후보가 남기는 유일한 흔적 — 빠지면 대조군을 사후에 만들 수 없다.
         coEvery { repository.homeSnapshot() } returns homeSnapshot(
             active = listOf(savedTodo("t1"), savedTodo("t2", estimatedMinutes = 30), savedTodo("t3")),
         )
@@ -1413,7 +1344,7 @@ class ChatViewModelTest {
     @Test
     fun `closing mid-question records the abandonment with how far it got`() {
         coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
-        // 질문 턴: items 없이 선택지만 온다 — 사용자는 아직 단계를 보지 못했다.
+        // 질문 턴 — 사용자는 아직 단계를 보지 못했다.
         coEvery { repository.startDecompose(any(), any()) } returns ChatOutcome.Success(
             DecomposeResult(
                 sessionId = "dec-1",
@@ -1448,11 +1379,11 @@ class ChatViewModelTest {
 
         val abandoned = events("split_abandoned").single()
         assertThat(abandoned["task_id"]).isEqualTo("task-1")
-        // 답한 번호가 아니라 **떠날 때 화면에 있던 질문** — 답이 온 뒤 AI가 한 번 더 물었고, 거기서 멈췄다.
+        // 답한 번호가 아니라 **떠날 때 화면에 있던 질문** — 답 뒤에 AI가 한 번 더 묻고 멈춘 상황이다.
         assertThat(abandoned["last_question_index"]).isEqualTo(2)
         assertThat(abandoned["stage"]).isEqualTo("question")
 
-        // 그 번호에 답변 행이 없다는 사실이 곧 이탈 지점이다(조인의 쓸모).
+        // 그 번호에 답변 행이 없다는 사실이 곧 이탈 지점이다.
         val answered = events("split_question_answered").map { it["question_index"] }
         assertThat(events("split_question_shown").map { it["question_index"] })
             .containsExactly(1, 2).inOrder()
@@ -1484,8 +1415,8 @@ class ChatViewModelTest {
 
     @Test
     fun `an unfinished split is not reported as abandoned on a configuration change`() {
-        // 설정 변경엔 SheetClosed 자체가 오지 않는다(ChatSheet가 거른다) — VM 쪽에서 이탈을 자체
-        // 판단하지 않는다는 사실을 고정한다: 신호 없이는 아무것도 기록되지 않는다.
+        // 설정 변경엔 SheetClosed 자체가 오지 않는다(ChatSheet가 거른다) — VM은 이탈을 스스로
+        // 판단하지 않는다.
         coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
         val vm = startVm()
 
@@ -1499,7 +1430,7 @@ class ChatViewModelTest {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
 
-        // 완료 플래그는 "한 번 열었다"는 뜻이라(#152) 완주는 홈 CTA에서만 나온다.
+        // 완료 플래그는 "한 번 열었다"는 뜻이라 완주는 홈 CTA에서만 나온다.
         assertThat(events("onboarding_chat_entered")).hasSize(1)
         assertThat(events("onboarding_completed")).isEmpty()
 
@@ -1512,7 +1443,6 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.Commit)
         vm.handleIntent(ChatContract.Intent.GoHome)
 
-        // 온보딩이 실제로 만든 할 일: BD 픽 2 + 쪼갠 단계 2.
         assertThat(events("onboarding_completed").single()["saved_count"]).isEqualTo(4)
         assertThat(events("brain_dump_submitted").single()["onboarding"]).isEqualTo(true)
     }
@@ -1530,8 +1460,7 @@ class ChatViewModelTest {
         assertThat(submitted["input_length"]).isEqualTo("빨래하고 설거지하고 청소해야 해".length)
         assertThat(events("brain_dump_result").single()["extracted_count"]).isEqualTo(4)
 
-        // 이 앱이 다루는 것은 사용자의 머릿속 내용이다 — 어떤 파라미터에도 그 문장이나 할 일 제목이
-        // 실려서는 안 된다.
+        // 사용자가 쓴 문장도 할 일 제목도 어떤 파라미터에도 실려선 안 된다.
         val strings = logged.flatMap { (_, params) -> params.values.filterIsInstance<String>() }
         assertThat(strings.none { it.contains("빨래") || it.contains("설거지") }).isTrue()
     }
@@ -1551,8 +1480,6 @@ class ChatViewModelTest {
         assertThat(failure["http_code"]).isEqualTo(503L)
         assertThat(events("brain_dump_result")).isEmpty()
     }
-
-    // ---- TTI 계측 -------------------------------------------------------------------------------
 
     @Test
     fun `a successful AI turn opens and closes exactly one trace`() {
@@ -1626,7 +1553,7 @@ class ChatViewModelTest {
         verify(exactly = 1) { tti.start("chat:split_start") } // 첫 분해 몫 그대로
     }
 
-    /** 세션이 없으면 이어가기가 `startDecompose`로 폴백한다 — trace 이름도 그 값과 **함께** 움직인다. */
+    /** 세션이 없으면 이어가기가 `startDecompose`로 폴백한다 — trace 이름도 **함께** 움직인다. */
     @Test
     fun `a session-less continue is traced as a start`() {
         coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
@@ -1643,9 +1570,6 @@ class ChatViewModelTest {
         verify(exactly = 2) { tti.start("chat:split_start") } // 첫 분해 + 폴백한 이어가기
     }
 
-    // ---- 되묻기 계측 ----------------------------------------------------------------------------
-
-    /** 질문 턴: 단계 없이 선택지만 온다. */
     private fun questionTurn(options: List<String> = emptyList()) = ChatOutcome.Success(
         DecomposeResult(
             sessionId = "dec-1",
@@ -1658,8 +1582,8 @@ class ChatViewModelTest {
 
     @Test
     fun `a question and its answer land on the same index`() {
-        // 두 이벤트가 (task_id, question_index)로 조인된다 — 축이 어긋나면 "몇 번째 질문에서 멈췄나"를
-        // 아무도 복원할 수 없다.
+        // 두 이벤트가 (task_id, question_index)로 조인된다 — 축이 어긋나면 "몇 번째 질문에서
+        // 멈췄나"를 복원할 수 없다.
         coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
         coEvery { repository.startDecompose(any(), any()) } returns
             questionTurn(options = listOf("이번 주 안에", "다음 주", "아직 몰라"))
@@ -1670,7 +1594,7 @@ class ChatViewModelTest {
         val first = events("split_question_shown").single()
         assertThat(first["question_index"]).isEqualTo(1)
         assertThat(first["task_id"]).isEqualTo("task-1")
-        // 선택지 개수만 남는다 — 문구는 담지 않는다.
+        // 선택지 개수만 남고 문구는 담지 않는다.
         assertThat(first["option_count"]).isEqualTo(3)
         // 재시도(503/타임아웃)는 repository 안에서 끝나므로 응답 하나 = 행 하나다.
         coVerify(exactly = 1) { repository.startDecompose(any(), any()) }
@@ -1678,7 +1602,6 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.Send("이번 주 안에"))
 
         assertThat(events("split_question_answered").single()["question_index"]).isEqualTo(1)
-        // 답이 다음 질문을 불렀다 = 새 번호.
         assertThat(events("split_question_shown").map { it["question_index"] })
             .containsExactly(1, 2).inOrder()
     }
@@ -1713,7 +1636,6 @@ class ChatViewModelTest {
     fun `steps arriving close the questioning instead of adding to it`() {
         coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
         coEvery { repository.startDecompose(any(), any()) } returns questionTurn()
-        // 두 번째 턴에서 단계가 나온다 = 구체화 완료.
         coEvery { repository.continueDecompose(any(), any()) } returns ChatOutcome.Success(
             DecomposeResult("dec-1", listOf(aiTask("1단계"), aiTask("2단계")), emptyList(), null, "쪼갰어요"),
         )
@@ -1725,23 +1647,22 @@ class ChatViewModelTest {
         val result = events("split_result_shown").single()
         assertThat(result["task_id"]).isEqualTo("task-1")
         assertThat(result["step_count"]).isEqualTo(2)
-        // 단계에 닿기까지 AI가 되물은 횟수 — G의 축이다.
+        // 단계에 닿기까지 AI가 되물은 횟수.
         assertThat(result["question_count"]).isEqualTo(1)
-        // 결과는 질문이 아니다.
         assertThat(events("split_question_shown")).hasSize(1)
     }
 
     @Test
     fun `a turn the user never saw is not recorded as shown`() {
-        // 이름이 "보였다"이므로 stale 가드에 걸린 턴은 찍히지 않는다 — brain_dump_result(전송 사실)와
-        // 다르게 다뤄지는 지점.
+        // 이름이 "보였다"이므로 stale 가드에 걸린 턴은 찍히지 않는다 — 전송 사실인
+        // brain_dump_result와 다르게 다뤄지는 지점.
         val held = CompletableDeferred<ChatOutcome<DecomposeResult>>()
         coEvery { repository.getSplitTargetTitle("task-1") } returns "이사 준비"
         coEvery { repository.startDecompose(any(), any()) } coAnswers { held.await() }
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = "task-1"))
 
-        // 응답을 기다리는 동안 사용자가 다른 모드로 갈아탄다 → reveal 가드가 결과를 떨군다.
+        // 응답을 기다리는 동안 모드를 갈아타면 reveal 가드가 결과를 떨군다.
         vm.handleIntent(ChatContract.Intent.SelectMode(ChatMode.BrainDump))
         held.complete(questionTurn(options = listOf("이번 주 안에")))
 

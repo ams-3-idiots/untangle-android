@@ -4,53 +4,34 @@ import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.network.error.HttpResponseStatus
 
 /**
- * 이 슬라이스가 내보내는 제품 이벤트의 택소노미 — 이름·파라미터 키·wire 값이 전부 이 파일 안에 있다.
- *
- * 세 제약이 형태를 정한다.
- * - **enum `.name`을 싣지 않는다.** 심볼 리네임이 리포트의 값을 조용히 바꾼다. 도메인 → wire 변환은
+ * 이벤트 이름·파라미터 키·wire 값의 단일 출처. 세 제약이 이 파일의 형태를 정한다.
+ * - **enum `.name`을 싣지 않는다** — 심볼 리네임이 리포트의 값을 조용히 바꾼다. 도메인 → wire 변환은
  *   아래 `when`/`val wire`가 유일한 지점이고, 새 분기는 컴파일 에러로 드러난다.
- * - **사용자가 쓴 문자열은 파라미터에 담지 않는다.** 제목·메모·덤프 원문 대신 길이·개수만 — 이 앱이
- *   다루는 것이 사용자의 머릿속 내용이다.
- * - **iOS와 공유하는 계약이다.** 같은 이름·같은 파라미터로 심어야 BigQuery에서 두 플랫폼이 합쳐진다.
+ * - **사용자가 쓴 문자열은 파라미터에 담지 않는다** — 제목·메모·덤프 원문 대신 길이·개수만.
+ * - **iOS와 공유하는 계약이다** — 같은 이름·같은 파라미터로 심어야 BigQuery에서 두 플랫폼이 합쳐진다.
  *
- * GA4 wire 규칙(값 3타입·이름 규격·개수 상한)의 집행은 `core:analytics`가 한다 — 호출부는 도메인 값을
- * 그대로 넘긴다. null 파라미터는 전송에서 빠지므로 "모름"의 표현이다(0과 구분된다).
- *
- * `elapsed_ms`는 **그 이벤트가 닫는 단위의 지속 시간**이다 — 턴 이벤트는 프롬프트가 뜬 순간부터
- * 사용자가 행동한 순간까지, 구간 이벤트(쪼개기·온보딩)는 그 구간의 시작 표식부터 끝까지.
- * 기계 시간(AI 왕복)은 `latency_ms`로 이름을 나눠 사람 시간과 섞이지 않게 한다.
- *
- * `_shown`으로 끝나는 이벤트는 **화면에 떴다**는 뜻이라 stale 결과를 떨구는 reveal 가드 **뒤에서만**
- * 찍는다(`brain_dump_result`는 반대로 가드 앞이다 — 그건 "응답이 도착했다"는 전송 사실이고 이름도
- * 그렇게 말한다). 이름과 실제가 어긋나면 나중에 아무도 그 차이를 기억하지 못한다.
+ * null 파라미터는 전송에서 빠져 "모름"을 뜻한다(0과 구분된다). `elapsed_ms`는 그 이벤트가 닫는
+ * 단위의 지속 시간이고 기계 시간(AI 왕복)은 `latency_ms`로 이름을 나눠 사람 시간과 섞지 않는다.
+ * `_shown`으로 끝나는 이벤트는 화면에 떴다는 뜻이라 stale 결과를 떨구는 reveal 가드 **뒤**에서만
+ * 찍는다(`brain_dump_result`는 "응답이 도착했다"는 전송 사실이라 반대로 가드 앞이다).
  */
 
-/** 쪼개기가 시작된 경위 — 세 진입로가 서로 다른 의도라 한 값으로 뭉치면 A 가설의 층이 흐려진다. */
 internal enum class SplitTrigger(val wire: String) {
-    /** 대상 선택 카드에서 골랐다. */
     Candidate("candidate"),
-
-    /** 할 일 상세 시트의 [할 일 쪼개기] — 챗 밖에서 지목해 들어온 경우. */
     EditSheet("edit_sheet"),
-
-    /** 쪼갤 일을 직접 적었다(write-first) — 그 순간 최상위 할 일도 하나 생긴다. */
     WriteFirst("write_first"),
 }
 
-/** 후보 카드가 뜬 맥락 — 진입 판정이 고른 "오늘의 남은 일"과 방금 저장한 것들은 다른 모집단이다. */
 internal enum class CandidateTrigger(val wire: String) {
     EntryPolicy("entry_policy"),
     AfterSave("after_save"),
 }
 
-/** 할 일이 만들어진 경로. 값이 뭉치면 홈에서 직접 적은 것과 AI가 뽑아 준 것을 나중에 가를 수 없다. */
 internal enum class TaskSource(val wire: String) {
     AiDump("ai_dump"),
     AiSplit("ai_split"),
     AiQuickAdd("ai_quick_add"),
     AiSuggest("ai_suggest"),
-
-    /** write-first로 적은 쪼개기 대상 — 사용자가 쓴 제목이지만 챗에서 태어난 최상위 할 일이다. */
     SplitTarget("split_target"),
 }
 
@@ -62,7 +43,7 @@ internal fun ChatMode.wireName(): String = when (this) {
     ChatMode.WhatNow -> "what_now"
 }
 
-/** 커밋된 카드의 출처. [ChatMode.None]은 커밋 경로가 없다 — `when` 망라를 채우는 자리다. */
+/** [ChatMode.None]은 커밋 경로가 없다 — `when` 망라를 채우는 자리다. */
 internal fun ChatMode.committedTaskSource(): TaskSource = when (this) {
     ChatMode.BrainDump, ChatMode.None -> TaskSource.AiDump
     ChatMode.Split -> TaskSource.AiSplit
@@ -71,9 +52,8 @@ internal fun ChatMode.committedTaskSource(): TaskSource = when (this) {
 }
 
 /**
- * 실패의 성격 — [ChatViewModel]이 고르는 사용자 문구와 **같은 분기**다(한쪽만 고치면 화면과 로그가
- * 다른 이야기를 한다). 원본 코드는 `http_code`가 따로 싣는다: 5xx 한 버킷 안에서 503(용량)과
- * 500(버그)은 다음 행동이 다르다.
+ * [ChatViewModel]이 사용자 문구를 고르는 분기와 **같은 분기** — 한쪽만 고치면 화면과 로그가 다른
+ * 이야기를 한다. 원본 코드는 `http_code`가 따로 싣는다(5xx 안에서 503과 500은 다음 행동이 다르다).
  */
 internal fun HttpResponseStatus?.wireName(): String = when {
     this == null -> "offline"
@@ -88,11 +68,9 @@ internal fun HttpResponseStatus?.wireName(): String = when {
 /** [HttpResponseStatus.Unknown]의 -1은 코드가 아니라 "모델에 없음"이라 싣지 않는다. */
 private fun HttpResponseStatus?.httpCodeOrNull(): Long? = this?.code?.takeIf { it > 0 }?.toLong()
 
-// ---- 관문 -------------------------------------------------------------------------------------
-
 internal fun AnalyticsHelper.logOnboardingChatEntered() = logEvent(EVENT_ONBOARDING_CHAT_ENTERED)
 
-/** 온보딩 **완주**([ChatContract.Intent.GoHome]) — 진입 기록과 달리 여기까지 온 사람만 센다. */
+/** 진입 기록과 달리 **완주**한 사람만 센다. */
 internal fun AnalyticsHelper.logOnboardingCompleted(savedCount: Int, elapsedMs: Long?) = logEvent(
     type = EVENT_ONBOARDING_COMPLETED,
     params = mapOf(
@@ -100,8 +78,6 @@ internal fun AnalyticsHelper.logOnboardingCompleted(savedCount: Int, elapsedMs: 
         PARAM_ELAPSED_MS to elapsedMs,
     ),
 )
-
-// ---- 입력·AI ----------------------------------------------------------------------------------
 
 internal fun AnalyticsHelper.logBrainDumpSubmitted(
     onboarding: Boolean,
@@ -143,11 +119,9 @@ internal fun AnalyticsHelper.logChatAiFailed(
     ),
 )
 
-// ---- 쪼개기 -----------------------------------------------------------------------------------
-
 /**
- * 후보 노출 1회 = 이 이벤트 1건 + 후보 수만큼의 [logSplitCandidateImpression]. GA4에 배열 파라미터가
- * 없어 후보별 사실은 행을 나눠야 하고, 그러면 노출 **횟수**를 셀 이름이 따로 필요하다 — 두 이름을
+ * 노출 1회 = 이 이벤트 1건 + 후보 수만큼의 [logSplitCandidateImpression]. GA4에 배열 파라미터가 없어
+ * 후보별 사실은 행을 나눠야 하고, 그러면 노출 **횟수**를 셀 이름이 따로 필요하다 — 둘을
  * [impressionId]가 묶는다.
  */
 internal fun AnalyticsHelper.logSplitCandidatesShown(
@@ -166,8 +140,8 @@ internal fun AnalyticsHelper.logSplitCandidatesShown(
 )
 
 /**
- * 후보 하나가 화면에 있었다는 사실 — **고르지 않은 후보가 남기는 유일한 흔적**이다. 선택되지 않은
- * 할 일은 DB에 아무것도 남기지 않으므로 이 행이 없으면 A 가설의 대조군을 사후에 만들 수 없다.
+ * **고르지 않은 후보가 남기는 유일한 흔적** — 선택되지 않은 할 일은 DB에 아무것도 남기지 않으므로
+ * 이 행이 없으면 대조군을 사후에 만들 수 없다.
  */
 internal fun AnalyticsHelper.logSplitCandidateImpression(
     onboarding: Boolean,
@@ -202,14 +176,10 @@ internal fun AnalyticsHelper.logSplitStarted(
 )
 
 /**
- * AI가 되물었다 — 대화의 **AI 쪽**을 남기는 행이다. 이것 없이는 던져진 질문 수를 셀 수 없고("평균 몇
- * 번 묻는가"), 답하지 않고 떠난 마지막 질문은 흔적조차 남지 않는다.
- *
- * [questionIndex]는 [logSplitQuestionAnswered]와 **같은 축**(그 대화에서 몇 번째로 뜬 질문인가)이라 두
- * 이벤트가 (task_id, question_index)로 1:1 조인된다 — 답이 없는 index가 곧 이탈 지점이다.
- *
- * [optionCount]가 답의 `input_type`과 짝이 되면 "선택지를 셋 줬는데도 직접 썼다"가 수치가 된다. 0은
- * 결측이 아니라 "선택지 없이 물었다"는 사실이다.
+ * 이것 없이는 던져진 질문 수를 셀 수 없고 답하지 않고 떠난 마지막 질문은 흔적조차 남지 않는다.
+ * [questionIndex]는 [logSplitQuestionAnswered]와 **같은 축**(그 대화에서 몇 번째로 뜬 질문인가)이라
+ * 두 이벤트가 (task_id, question_index)로 조인된다 — 답이 없는 index가 곧 이탈 지점이다.
+ * [optionCount] 0은 결측이 아니라 "선택지 없이 물었다"는 사실이다.
  */
 internal fun AnalyticsHelper.logSplitQuestionShown(
     onboarding: Boolean,
@@ -227,9 +197,8 @@ internal fun AnalyticsHelper.logSplitQuestionShown(
 )
 
 /**
- * 되묻기가 끝나고 단계가 나왔다 = 구체화 성공. [elapsedMs]는 시작부터 **여기까지**라 저장 시각까지 재는
- * [logTaskSplitSaved]와 달리 사용자의 검토 시간이 섞이지 않는다 — "AI가 몇 번 물어 얼마 만에 수렴했나"와
- * "사람이 그 결과를 얼마나 들여다봤나"는 다른 수치이고 고칠 곳도 다르다.
+ * [elapsedMs]는 시작부터 **여기까지** — 저장 시각까지 재는 [logTaskSplitSaved]와 달리 사용자의 검토
+ * 시간이 섞이지 않는다("AI가 얼마 만에 수렴했나"와 "사람이 얼마나 들여다봤나"는 다른 수치다).
  */
 internal fun AnalyticsHelper.logSplitResultShown(
     onboarding: Boolean,
@@ -249,9 +218,8 @@ internal fun AnalyticsHelper.logSplitResultShown(
 )
 
 /**
- * [questionIndex] = **보낼 때 화면에 있던 질문의 번호**([logSplitQuestionShown]와 같은 축). 단계가 이미
- * 나온 뒤의 추가 입력은 새 질문에 답하는 것이 아니라 직전 번호를 그대로 달고 온다 — 조인은 질문 행을
- * 기준으로 잡고 (task_id, question_index)당 가장 이른 답을 취한다.
+ * [questionIndex] = **보낼 때 화면에 있던 질문의 번호**. 단계가 이미 나온 뒤의 추가 입력은 직전
+ * 번호를 그대로 달고 오므로, 조인은 (task_id, question_index)당 가장 이른 답을 취한다.
  */
 internal fun AnalyticsHelper.logSplitQuestionAnswered(
     onboarding: Boolean,
@@ -270,10 +238,7 @@ internal fun AnalyticsHelper.logSplitQuestionAnswered(
     ),
 )
 
-/**
- * 시작한 쪼개기가 저장 없이 끝났다. [sawResult]가 "AI가 끝내 단계를 못 냈다"와 "단계를 봤지만 담지
- * 않았다"를 가른다 — 같은 이탈이어도 고칠 곳이 다르다.
- */
+/** [sawResult]가 "AI가 끝내 단계를 못 냈다"와 "단계를 봤지만 담지 않았다"를 가른다. */
 internal fun AnalyticsHelper.logSplitAbandoned(
     onboarding: Boolean,
     taskId: String?,
@@ -308,12 +273,7 @@ internal fun AnalyticsHelper.logTaskSplitSaved(
     ),
 )
 
-// ---- 할 일 ------------------------------------------------------------------------------------
-
-/**
- * 할 일 한 건이 생겼다. [sizeAtCreation]은 만들어진 시점의 예상 시간 — 남은 시간은 렌더 때 계산되므로
- * 이 값만이 원본이다. 제목은 [titleLength]로만 남는다.
- */
+/** [sizeAtCreation]은 생성 시점의 예상 시간 — 남은 시간은 렌더 때 계산되므로 이 값만이 원본이다. */
 internal fun AnalyticsHelper.logTaskCreated(
     onboarding: Boolean,
     taskId: String,

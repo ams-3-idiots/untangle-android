@@ -3,10 +3,8 @@ package com.untangle.feature.chat.data.remote.dto
 import kotlinx.serialization.Serializable
 
 /*
- * Response DTOs. Every field **nullable with a `= null` default** — missing/`null` 키가 디코딩을
- * 깨면 안 된다(`ignoreUnknownKeys`는 *unknown* 키만 방어, nullable+default가 *absent/null* 키를
- * 방어 — 다른 역할). Property name == wire key(프로퍼티 리네임이 곧 wire 변경). Non-null lifting은
- * 전부 `ChatDtoMappers.kt` — raw DTO는 `data/` 밖으로 나가지 않는다.
+ * 전 필드 nullable + `= null` 기본값 — `ignoreUnknownKeys`는 *unknown* 키만 막고, absent/null 키를
+ * 막는 건 nullable+기본값 쪽이다(역할이 다르다). 프로퍼티 이름이 곧 wire 키.
  */
 
 @Serializable
@@ -14,7 +12,6 @@ internal data class CreateSessionResponse(
     val sessionId: String? = null,
 )
 
-/** The server's `TaskDraft` — 8필드 전부 도메인 [com.untangle.feature.chat.domain.model.Task]로 lift된다. */
 @Serializable
 internal data class TaskDraftDto(
     val title: String? = null,
@@ -28,8 +25,8 @@ internal data class TaskDraftDto(
 )
 
 /**
- * Two shapes by [items]: `null` = question turn([options] = reply chips), non-null = decompose turn.
- * The ACL preserves this null — 빈 리스트로 접으면 question/decompose 구분이 사라진다.
+ * [items] `null` = question turn, non-null = decompose turn. ACL이 이 null을 보존한다 —
+ * 빈 리스트로 접으면 두 turn의 구분이 사라진다.
  */
 @Serializable
 internal data class DecomposeResponse(
@@ -48,7 +45,6 @@ internal data class DumpResponse(
     val assistantText: String? = null,
 )
 
-/** [task] null = no card. */
 @Serializable
 internal data class SingleAddResponse(
     val proposalId: String? = null,
@@ -57,7 +53,7 @@ internal data class SingleAddResponse(
 )
 
 /**
- * [firstStep] is a **plain string**, unlike [DecomposeResponse.firstStep](full `TaskDraft` object) —
+ * [firstStep]은 [DecomposeResponse.firstStep](`TaskDraft` 객체)과 달리 **문자열** —
  * 객체로 디코딩하면 throw로 응답 전체가 실패한다.
  */
 @Serializable
@@ -68,7 +64,6 @@ internal data class NowTaskDto(
     val reason: String? = null,
 )
 
-/** [reorderedTaskIds] is carried on the wire but unused — the domain result drops it. */
 @Serializable
 internal data class SuggestResponse(
     val proposalId: String? = null,

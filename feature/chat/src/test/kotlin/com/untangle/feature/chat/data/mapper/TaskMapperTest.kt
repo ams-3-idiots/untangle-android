@@ -7,14 +7,9 @@ import com.untangle.feature.chat.data.remote.dto.toImportanceOrLow
 import org.junit.Test
 
 /**
- * Tier 1 — the `data/mapper/TaskMapper.kt` ACL (domain ↔ `tasks` column codes, mock-free).
- *
- * IMPORTANT — importance null-fallback DIVERGENCE (verified against source, both fixed as-is):
- *  - `Int?.fromCode()`         (TaskMapper.kt):        1→HIGH, 3→LOW, and **2 · null · unknown → MEDIUM**
- *  - `Int?.toImportanceOrLow()`(ChatDtoMappers.kt):    1→HIGH, 2→MEDIUM, 3→LOW, and **null · unknown → LOW**
- * They intentionally disagree on the null/unknown code: the persisted-column reader (`fromCode`) treats
- * 미지정 as MEDIUM, while the AI-DTO reader (`toImportanceOrLow`) uses the AI default LOW (#108). Both are
- * asserted here so a future "unify the fallback" change is caught.
+ * importance null 폴백 **DIVERGENCE**를 여기서 고정한다 — 저장 컬럼 리더(`fromCode`)는 미지정을
+ * MEDIUM으로, AI DTO 리더(`toImportanceOrLow`)는 AI 기본값 LOW로 읽는다. 의도된 불일치라 "폴백을
+ * 통일하자"는 변경이 이 단언에 걸린다.
  */
 class TaskMapperTest {
 

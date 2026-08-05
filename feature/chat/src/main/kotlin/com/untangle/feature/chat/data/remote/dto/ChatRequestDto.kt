@@ -3,9 +3,7 @@ package com.untangle.feature.chat.data.remote.dto
 import kotlinx.serialization.Serializable
 
 /*
- * Request (`@Body`) DTOs — **we author these**: required fields non-null, 진짜 옵션인 wire 필드만
- * nullable `= null`. Property name == wire key(`Json`에 naming strategy 없음 — 프로퍼티 리네임이
- * 곧 wire 변경, no `@SerialName`).
+ * `@SerialName`도 naming strategy도 없다 — 프로퍼티 이름이 곧 wire 키라 리네임이 곧 wire 변경.
  */
 
 @Serializable

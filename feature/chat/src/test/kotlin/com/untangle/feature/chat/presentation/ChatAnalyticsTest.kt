@@ -5,8 +5,7 @@ import com.untangle.core.network.error.HttpResponseStatus
 import org.junit.Test
 
 /**
- * Tier 1 — `presentation/ChatAnalytics.kt`의 도메인 → wire 변환. 이 값들은 리포트에 그대로 남는 계약이라
- * 심볼 리네임이나 새 분기가 조용히 바꿔선 안 된다. 테스트가 문자열 리터럴로 단언하는 이유도 같다 —
+ * wire 값은 리포트에 그대로 남는 계약이다. 단언에 상수가 아니라 **문자열 리터럴**을 쓰는 이유 —
  * 상수를 참조하면 상수를 고친 순간 테스트도 함께 "고쳐져" 변경이 드러나지 않는다.
  */
 class ChatAnalyticsTest {
@@ -36,7 +35,7 @@ class ChatAnalyticsTest {
 
     @Test
     fun `unmodelled codes stay in one low-cardinality bucket`() {
-        // Unknown의 code는 -1이라 어떤 범위 분기에도 걸리지 않는다 — 폴백이 그 자리를 받는다.
+        // Unknown의 code는 -1이라 어떤 범위 분기에도 걸리지 않고 폴백이 그 자리를 받는다.
         assertThat(HttpResponseStatus.Unknown.wireName()).isEqualTo("unknown")
         assertThat(HttpResponseStatus.Conflict.wireName()).isEqualTo("unknown")
         assertThat(HttpResponseStatus.RequestTimeout.wireName()).isEqualTo("unknown")
@@ -65,7 +64,7 @@ class ChatAnalyticsTest {
 
     @Test
     fun `each mode commits under its own source`() {
-        // 쪼개기만 ai_split이다 — 이 구분이 흐려지면 하위 항목과 최상위 할 일이 한 덩어리로 집계된다.
+        // 이 구분이 흐려지면 하위 항목과 최상위 할 일이 한 덩어리로 집계된다.
         assertThat(ChatMode.Split.committedTaskSource().wire).isEqualTo("ai_split")
         assertThat(ChatMode.BrainDump.committedTaskSource().wire).isEqualTo("ai_dump")
         assertThat(ChatMode.QuickAdd.committedTaskSource().wire).isEqualTo("ai_quick_add")

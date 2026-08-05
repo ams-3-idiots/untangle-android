@@ -39,14 +39,6 @@ import com.untangle.feature.chat.presentation.minutesText
 import com.untangle.feature.chat.presentation.pickLimitNotice
 import com.untangle.feature.chat.presentation.startLabel
 
-/* --------------------------------------------------------------------------------------
- * Result cards nested under the AI turn per mode: QuickAdd (Figma 127:7487) · BrainDump (127:6124) ·
- * Split steps (196:22139) · Split pick (196:20213) · WhatNow. Read-only once committed — 저장 후
- * 대화가 지속되어 카드는 스크롤백에 남는다; rows edit via 연필 only(디자인에 per-row 삭제 없음).
- * ------------------------------------------------------------------------------------ */
-
-/* ===== Result confirmation card (BD / QuickAdd / Split steps) ===== */
-
 @Composable
 internal fun ConfirmationList(
     state: ChatContract.State,
@@ -62,7 +54,6 @@ internal fun ConfirmationList(
     }
 }
 
-/** The white result-card surface (Figma Chat/Basic result card). */
 @Composable
 private fun ResultCard(content: @Composable ColumnScope.() -> Unit) {
     UntangleCard(
@@ -78,7 +69,7 @@ private fun ResultCard(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-/** QuickAdd 단일 카드 (Figma 127:7487). memo는 카드에 표시되지 않은 채 draft로 저장만 된다. */
+/** memo는 카드에 표시되지 않은 채 draft로 저장만 된다. */
 @Composable
 private fun QuickAddResultCard(
     state: ChatContract.State,
@@ -153,7 +144,6 @@ private fun QuickAddResultCard(
     }
 }
 
-/** BrainDump result card (Figma 413:11443) — checks are opt-in picks(기본 미체크, 최대 `pickLimit`개·플로우별). */
 @Composable
 private fun BrainDumpResultCard(
     state: ChatContract.State,
@@ -177,8 +167,7 @@ private fun BrainDumpResultCard(
                 }
             }
         }
-        // 선택 상한 안내 — 카드 내 캡션(스낵바 금지); 성공 토글/새 턴에 리듀서가 지운다. 상한이
-        // 0이면 저장 CTA가 처음부터 비활성이라, 체크를 시도하기 전에도 이유가 보여야 한다.
+        // 상한 0은 저장 CTA가 처음부터 비활성이라, 체크를 시도하기 전에도 이유가 보여야 한다.
         if (!readOnly && (state.pickLimitHit || state.pickLimit <= 0)) {
             Text(
                 text = pickLimitNotice(state.pickLimit),
@@ -188,7 +177,6 @@ private fun BrainDumpResultCard(
         }
         if (!readOnly) {
             CtaSection(
-                // 라벨에 선택 개수가 들어간다("3가지 저장하기") — 0개(비활성)면 개수 없이 폴백.
                 saveText = startLabel(state.commitCount),
                 retryText = "다시 정리하기",
                 saveEnabled = state.canStartPick,
@@ -237,10 +225,7 @@ private fun BrainDumpRow(
     }
 }
 
-/**
- * Split step card (Figma 196:22139) — 체크박스 없음(전 단계가 순서대로 하위작업 저장); 헤더의 쪼갠
- * 대상 제목은 "무엇을 쪼갠 결과인지"를 카드만 봐도 드러내기 위한 것, 타깃 없는 턴이면 생략.
- */
+/** 체크박스가 없다 — 전 단계가 순서대로 하위작업으로 저장된다. */
 @Composable
 private fun SplitStepsResultCard(
     state: ChatContract.State,
@@ -268,8 +253,7 @@ private fun SplitStepsResultCard(
                     val draft = state.effectiveDraft(card)
                     SplitStepRow(
                         title = draft.title,
-                        // 시간은 **카드 원본**에서 읽는다: Split 단계는 제목만 편집할 수 있어 draft의
-                        // minutes는 시드값 그대로 — 편집 대상이 아닌 값을 draft 경유로 읽으면 정본이 흐려진다.
+                        // 시간은 draft가 아니라 카드 원본에서 — Split 단계는 제목만 편집할 수 있다.
                         minutes = card.estimateMinutes,
                         readOnly = readOnly,
                         onEdit = { onIntent(ChatContract.Intent.OpenCardDetail(card.id)) },
@@ -304,7 +288,7 @@ private fun SplitStepRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
     ) {
-        // Drag handle — visual reorder affordance only (no actual drag in the mock).
+        // 재정렬 어포던스만 — 실제 드래그는 아직 없다.
         Icon(
             imageVector = UntangleIcons.Handle,
             contentDescription = null,
@@ -325,8 +309,6 @@ private fun SplitStepRow(
         if (!readOnly) RowEditButton(onEdit)
     }
 }
-
-/* ===== Shared card controls ===== */
 
 @Composable
 private fun FieldDivider() {
@@ -368,7 +350,7 @@ private fun CtaSection(
     }
 }
 
-/** In-card primary save button — Figma는 violet rounded-10 사각형이라 pill 아톰이 아니다. */
+/** 정본이 violet rounded 사각형이라 pill 아톰(`UntangleButton`)을 쓰지 않는다. */
 @Composable
 private fun CardSaveButton(
     text: String,
@@ -407,9 +389,6 @@ private fun CardRetryButton(text: String, onClick: () -> Unit) {
     }
 }
 
-/* ===== WhatNow (§7 · §8c) — one pick + reason + 저장 / 다시 작성하기 ===== */
-
-/** WhatNow pick card — 저장은 타 모드처럼 top-level todo commit; CTA는 committed 후 숨김. */
 @Composable
 internal fun WhatNowPickCard(
     state: ChatContract.State,
@@ -447,13 +426,10 @@ internal fun WhatNowPickCard(
     }
 }
 
-/* ===== Split pick — 저장 직후 "이 중에 더 작게 나눠보고 싶은 일이 있나요?" 선택 카드 ===== */
-
 /**
- * Split-pick card (Figma 413:11585) — 확정은 선택을 Split 컨텍스트 타깃으로 mount, **no re-add**:
- * 이미 Room에 있어 재추가는 중복 저장이다. [아직 없어] 스킵은 `!onboarding && committed`에서만 —
- * 진입하자마자 뜨는 카드는 그 자체가 플로우의 본 작업이라 건너뛸 대상이 아니고, 온보딩은 어느
- * 경우에도 한 번의 쪼개기를 요구한다.
+ * 확정은 선택을 Split 타깃으로 mount할 뿐 **재추가하지 않는다** — 이미 Room에 있어 재추가는 중복
+ * 저장이다. [아직 없어] 스킵이 `committed`일 때만인 이유: 진입하자마자 뜨는 카드는 그 자체가
+ * 플로우의 본 작업이라 건너뛸 대상이 아니고, 온보딩은 어느 경우에도 한 번의 쪼개기를 요구한다.
  */
 @Composable
 internal fun SplitPickCard(
@@ -521,7 +497,7 @@ internal fun SplitPickCard(
     }
 }
 
-/** 온보딩 완주 [홈으로 가기] CTA — 호스트가 시트를 닫는 "chat은 dismiss 미발화" 계약의 유일한 명시적 예외. */
+/** "chat은 dismiss를 발화하지 않는다" 계약의 유일한 예외 — 이 CTA만 호스트에게 닫기를 요청한다. */
 @Composable
 internal fun HomeCtaButton(onIntent: (ChatContract.Intent) -> Unit) {
     AiAttachmentRow {
