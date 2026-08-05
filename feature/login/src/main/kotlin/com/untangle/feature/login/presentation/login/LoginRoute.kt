@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.feature.login.R
@@ -64,7 +65,10 @@ internal fun LoginRoute() {
             state = state,
             onGoogleSignInClick = {
                 scope.launch {
-                    runCatching { requestGoogleCredential(context.findActivity(), clientId) }
+                    // 사용자가 계정 선택 창을 닫은 것은 `GetCredentialCancellationException`이라
+                    // 여기서 그대로 잡혀 `cancelled`로 분류된다. 화면이 컴포지션을 떠나 스코프가
+                    // 취소된 경우만 전파돼 계측·스낵바 없이 끝난다.
+                    runCatchingCancellable { requestGoogleCredential(context.findActivity(), clientId) }
                         .onSuccess { viewModel.handleIntent(LoginContract.Intent.SubmitCredential(it)) }
                         .onFailure {
                             viewModel.handleIntent(

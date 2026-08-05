@@ -2,6 +2,7 @@ package com.untangle.feature.todo.domain.usecase
 
 import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.model.TaskStatus
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.logTaskStatusChanged
@@ -14,8 +15,9 @@ import javax.inject.Inject
  * 보관함에서 되살릴 수 있다.
  *
  * 계측은 그 계약 **바깥**에 둔다: 대상 조회는 ① 앞에서(보관 뒤엔 어떤 행이었는지 알 수 없다), 발화는
- * ② 뒤에서 하고 둘 다 `runCatching`으로 격리한다 — 로그를 남기려다 리셋을 못 끝내거나 재시도 경로를
- * 막는 일이 없어야 한다.
+ * ② 뒤에서 하고 둘 다 예외를 격리한다 — 로그를 남기려다 리셋을 못 끝내거나 재시도 경로를 막는 일이
+ * 없어야 한다. 단 **취소는 격리하지 않는다**: 취소를 실패로 접으면 스코프가 사라진 뒤에도 남은
+ * 단계가 이어져 순서 계약이 어긋난 채 굳는다.
  */
 internal class CloseRevisitUseCase @Inject constructor(
     private val repository: TodoRepository,
@@ -23,12 +25,12 @@ internal class CloseRevisitUseCase @Inject constructor(
 ) {
     suspend operator fun invoke() {
         val today = logicalTodayKey()
-        val reset = runCatching { repository.staleActive(today) }.getOrDefault(emptyList())
+        val reset = runCatchingCancellable { repository.staleActive(today) }.getOrDefault(emptyList())
 
         repository.archiveStaleActive(today)
         repository.setLastRevisitDay(today)
 
-        runCatching {
+        runCatchingCancellable {
             reset.forEach { todo ->
                 analytics.logTaskStatusChanged(
                     taskId = todo.id,

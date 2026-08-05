@@ -66,9 +66,13 @@ dependencies {
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
 
-    // Unit test harness. 계측 user id 추출(access token `sub` 파싱)은 android.* 미의존 순수
-    // 함수라 junit+truth로 충분하다 — Robolectric 불요. 나머지 표면(세션 수명주기·Credential
-    // Manager)은 아직 미검증(#175).
+    // Unit test harness [test/unit-test-harness]. Test sources are added separately.
+    // mockk fakes the seams SessionManager composes (prefs/remote/analytics — final classes, so the
+    // inline mock maker is required), coroutines-test drives the hydration collect on a controlled
+    // scope and overlaps the two concurrent refresh calls. Credential Manager(안드로이드 프레임워크
+    // 의존)는 여전히 미검증.
     testImplementation(libs.junit)
     testImplementation(libs.truth)
+    testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

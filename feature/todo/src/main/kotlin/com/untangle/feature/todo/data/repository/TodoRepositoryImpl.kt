@@ -3,6 +3,7 @@ package com.untangle.feature.todo.data.repository
 import com.untangle.core.analytics.AnalyticsHelper
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
@@ -126,7 +127,7 @@ internal class TodoRepositoryImpl @Inject constructor(
         if (rows.isEmpty()) return null
         // 저장 포맷(String) → 도메인(LocalDate) 경계 — 값은 항상 'YYYY-MM-DD'지만, 파싱 실패로 화면을
         // 죽이지 않고 매퍼의 방어적 degrade와 같은 결로 Skip 처리한다.
-        val day = runCatching { LocalDate.parse(lastDay) }.getOrNull() ?: return null
+        val day = runCatchingCancellable { LocalDate.parse(lastDay) }.getOrNull() ?: return null
         return RevisitRecord(day = day, entries = rows.map(TaskEntity::toRevisitEntry))
     }
 
