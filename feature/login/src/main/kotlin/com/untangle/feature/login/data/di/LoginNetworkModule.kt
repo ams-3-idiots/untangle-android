@@ -12,7 +12,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
-/** [TokenProvider]/[TokenRefresher]는 공유 OkHttp 스택의 **실 seam 바인딩** — core:network엔 기본값이 없다. */
+/** core:network엔 [TokenProvider]/[TokenRefresher] 기본 바인딩이 없다 — 이 피처가 실 seam을 제공한다. */
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class LoginNetworkModule {

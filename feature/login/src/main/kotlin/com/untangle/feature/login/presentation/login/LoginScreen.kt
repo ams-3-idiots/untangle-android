@@ -43,7 +43,7 @@ internal fun LoginScreen(
     ) {
         Spacer(Modifier.weight(1f))
 
-        // TangleFace는 정사각형을 채우므로 원형 클립+글로우는 호출부 몫(FAB 관례, TodoScreen 참고).
+        // TangleFace는 정사각형을 채우므로 원형 클립은 호출부 몫이다.
         TangleFace(
             eyesUp = true,
             modifier = Modifier
@@ -73,7 +73,7 @@ internal fun LoginScreen(
 
         Spacer(Modifier.weight(1f))
 
-        // Reserve constant height so the button doesn't jump when the indicator appears/disappears.
+        // 높이를 고정해 로딩 표시가 나타나고 사라질 때 버튼이 튀지 않게 한다.
         Box(
             modifier = Modifier.height(UntangleTheme.dimens.space6),
             contentAlignment = Alignment.Center,
@@ -89,7 +89,7 @@ internal fun LoginScreen(
             enabled = !state.isLoading,
         )
 
-        // debug 전용 진입점 — 실 CTA와 혼동되지 않게 낮은 위계(Text/Assistive·Small).
+        // debug 전용 진입점 — 실 CTA와 혼동되지 않게 낮은 위계로 둔다.
         if (state.devLoginAvailable) {
             Spacer(Modifier.height(UntangleTheme.dimens.space2))
             UntangleButton(
@@ -108,7 +108,6 @@ internal fun LoginScreen(
     }
 }
 
-/** 히어로 마스코트 지름 — 로그인 화면 1회성(대응 dimens 슬롯 없음). */
 private val MASCOT_SIZE = 120.dp
 
 @Preview(showBackground = true)

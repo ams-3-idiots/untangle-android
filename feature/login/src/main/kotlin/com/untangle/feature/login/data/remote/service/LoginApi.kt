@@ -9,13 +9,10 @@ import retrofit2.http.Headers
 import retrofit2.http.POST
 
 /**
- * Feature-owned Retrofit service for the auth endpoints (`Response<Dto>`; the datasource is the
- * only `checkResponse` unwrap point). Paths are **relative, no leading slash, no `api/v1`
- * prefix** — `BuildConfig.BASE_URL` already ends in `/api/v1/`, so adding it doubles the path
- * (`/api/v1/api/v1/...` → 401 from the proxy). `refresh`/`logout` carry
- * [com.untangle.core.network.AUTH_SKIP_HEADER] (a literal — `@Headers` needs a compile-time
- * constant) so the auth machinery never refreshes the auth calls themselves; refreshing a failed
- * refresh would recurse forever.
+ * 경로는 **앞 슬래시도 `api/v1` 접두도 없는 상대 경로** — `BuildConfig.BASE_URL`이 이미 `/api/v1/`로
+ * 끝나 붙이면 `/api/v1/api/v1/...`이 되어 프록시가 401을 준다. `refresh`/`logout`은
+ * [com.untangle.core.network.AUTH_SKIP_HEADER]를 달아 auth 호출 자체는 refresh를 타지 않는다 —
+ * 실패한 refresh를 다시 refresh하면 무한 재귀다.
  */
 internal interface LoginApi {
 

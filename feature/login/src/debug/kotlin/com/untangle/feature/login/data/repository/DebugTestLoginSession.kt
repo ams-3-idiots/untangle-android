@@ -9,10 +9,7 @@ import com.untangle.feature.login.data.remote.service.DebugTestLoginRequestDto
 
 internal const val AUTH_LOG_TAG = "UntangleAuth"
 
-/**
- * Shared body of [DebugStartupAutoLogin] and [DebugDevLogin]. Failures degrade to `null` (logged);
- * only cancellation propagates. [label] only distinguishes the two entry points in logcat.
- */
+/** 실패는 `null`로 degrade하고 취소만 전파한다. [label]은 logcat에서 두 진입점을 가르는 용도뿐. */
 internal suspend fun DebugTestLoginApi.acquireTestSession(
     testKey: String,
     label: String,
@@ -31,7 +28,7 @@ internal suspend fun DebugTestLoginApi.acquireTestSession(
         dto
     },
     onFailure = { e ->
-        // Message may carry request/response detail — log the type only.
+        // 메시지에 요청·응답 내용이 실릴 수 있어 타입만 남긴다.
         Log.w(AUTH_LOG_TAG, "$label: test-login failed (${e.javaClass.simpleName}) → login screen")
         null
     },

@@ -10,15 +10,11 @@ import com.untangle.feature.login.presentation.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
 
 /**
- * The **only** public symbol of feature:login — a mandatory login gate the app wraps its whole UI
- * with. Not a NavDisplay entry: it sits above the nav host, observing session × user name ×
- * onboarding-chat-done, and swaps splash / login / onboarding / app content (forced logout flows
- * through automatically — the cleared session flips back to login). 정본: feature/login/CLAUDE.md.
+ * NavDisplay 엔트리가 아니라 nav host **위**에 놓인다.
  *
- * [onboarding] is a **slot** — feature↛feature forbids importing feature:onboarding, so the gate
- * decides *when*, the app injects *what*. [content]'s `onboardingChatPending` is true while the
- * onboarding chat has never been opened (persisted flag — survives process death); the app must
- * force-render the non-dismissable onboarding chat sheet while true.
+ * [onboarding]이 슬롯인 이유 — feature↛feature라 feature:onboarding을 import할 수 없어서, 게이트는
+ * *언제*만 정하고 *무엇*은 app이 주입한다. [content]의 `onboardingChatPending`이 true인 동안 app은
+ * dismiss 불가 온보딩 챗 시트를 강제로 렌더해야 한다(영속 플래그 — 프로세스 데스 생존).
  */
 @Composable
 fun LoginGate(

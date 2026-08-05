@@ -2,7 +2,7 @@ package com.untangle.feature.login.domain.model
 
 import com.untangle.core.network.error.HttpErrorType
 
-/** Feature-owned `HttpErrorType` keys (관례 `api.<feature>.<reason>` — core:network는 seam만 공유). */
+/** 키 관례는 `api.<feature>.<reason>` — core:network는 seam만 공유한다. */
 internal enum class LoginErrorType(
     override val type: String,
     override val errorMsg: String,

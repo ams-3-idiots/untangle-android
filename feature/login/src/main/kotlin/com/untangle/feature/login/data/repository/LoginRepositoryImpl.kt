@@ -16,11 +16,6 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 import javax.inject.Inject
 
-/**
- * The slice's **single error-translation point**: every failure becomes a [LoginFailure] carrying
- * both the user-facing Korean message and the analytics `reason` before it leaves the data layer —
- * transport DTOs/exceptions never leak past here.
- */
 internal class LoginRepositoryImpl @Inject constructor(
     private val sessionManager: SessionManager,
 ) : LoginRepository {
@@ -32,10 +27,6 @@ internal class LoginRepositoryImpl @Inject constructor(
 
     override val isDevLoginAvailable: Boolean get() = sessionManager.isDevLoginAvailable
 
-    /**
-     * The dev seam degrades to `false` instead of throwing → dev-facing message; anything that
-     * *does* throw (e.g. an empty token response) goes through the same [toFailure] as login.
-     */
     override suspend fun devLogin(): Result<Unit> =
         runCatchingCancellable { sessionManager.devLogin() }.fold(
             onSuccess = { acquired ->
@@ -57,7 +48,7 @@ internal class LoginRepositoryImpl @Inject constructor(
         onFailure = { Result.failure(it.toFailure()) },
     )
 
-    // 3분기: HTTP/오프라인/기타. RFC7807 detail은 최후 폴백(영문일 수 있음) — 매핑된 한국어 카피 우선.
+    // RFC7807 detail은 최후 폴백 — 영문일 수 있어 매핑된 한국어 카피가 우선한다.
     private fun Throwable.toFailure(): LoginFailure = when (this) {
         is HttpResponseException -> when {
             matchErrorTypeOrNull<LoginErrorType>() == LoginErrorType.INVALID_ID_TOKEN ||
@@ -88,7 +79,7 @@ internal class LoginRepositoryImpl @Inject constructor(
         else -> LoginFailure(LoginFailureReason.UNKNOWN, GENERIC_MESSAGE)
     }
 
-    /** Best-effort parse of the RFC7807 `detail` from the raw error body (`cause?.message`). */
+    /** 원본 에러 바디는 `cause?.message`에 실려 온다(core:network 계약). */
     private fun HttpResponseException.problemDetailOrNull(): String? =
         cause?.message?.let { body ->
             runCatching { PROBLEM_JSON.decodeFromString<ProblemDto>(body).detail }.getOrNull()

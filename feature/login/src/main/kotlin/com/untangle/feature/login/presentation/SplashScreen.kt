@@ -20,12 +20,11 @@ import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
 
-/** Cold-start splash shown while the persisted session hydrates (gate [LoginGateUiState.Loading]). */
 @Composable
 internal fun SplashScreen(
     modifier: Modifier = Modifier,
 ) {
-    // 게이트 분기 화면 — 백스택 목적지가 아니라 app의 screen_view에 잡히지 않는다.
+    // 백스택 목적지가 아니라 app의 screen_view에 잡히지 않는다.
     TrackScreenViewEvent(screenName = "splash")
     Column(
         modifier = modifier
@@ -34,7 +33,7 @@ internal fun SplashScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // TangleFace는 정사각형을 채우므로 원형은 호출부 클립(FAB·빈 상태와 동일 관례).
+        // TangleFace는 정사각형을 채우므로 원형 클립은 호출부 몫이다.
         TangleFace(
             eyesUp = true,
             modifier = Modifier.clip(CircleShape),

@@ -29,12 +29,10 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.R
 
 /**
- * "Google 계정으로 로그인" CTA — Google Identity 브랜딩 가이드라인 준수 버튼. 색·로고는
- * **Untangle 브랜드가 아니라 Google 상표 규정값**(흰 배경 / `#747775` 1dp 보더 / `#1F1F1F` 라벨 /
- * 비변형 4색 G 로고 — 틴트·리컬러 금지)이라 **디자인 토큰으로 치환 금지** — 디자이너가 primary
- * 램프를 바꿔도 이 버튼은 따라 변하면 안 된다. 아래 raw Color 상수는 `compose-component` §3
- * "raw Color 금지"의 **문서화된 예외**, 다른 컴포넌트에 복사하지 말 것.
- * 높이 48dp = 가이드라인 최소 40dp + Android 터치 타깃.
+ * 색·로고·문구는 Untangle 브랜드가 아니라 **Google 상표 규정값**이라(로고 틴트·리컬러 금지)
+ * 디자인 토큰으로 치환하면 안 된다 — 디자이너가 primary 램프를 바꿔도 이 버튼은 따라 변하면
+ * 안 된다. 아래 raw Color는 `compose-component` §3 "raw Color 금지"의 문서화된 예외이며 다른
+ * 컴포넌트에 복사 금지.
  */
 @Composable
 internal fun GoogleSignInButton(
@@ -62,21 +60,20 @@ internal fun GoogleSignInButton(
     ) {
         Image(
             painter = painterResource(R.drawable.ic_google_logo),
-            // 라벨 텍스트가 버튼 의미를 전달하므로 로고는 장식 취급.
             contentDescription = null,
             modifier = Modifier.size(LOGO_SIZE),
         )
         Spacer(Modifier.width(LOGO_TEXT_GAP))
         Text(
             text = "Google 계정으로 로그인",
-            // 가이드라인 권장은 Roboto Medium 14sp — Pretendard 단일 폰트 스택이라 최근접 슬롯으로 대체.
+            // 가이드라인 권장 Roboto Medium 14sp의 최근접 슬롯(Pretendard 단일 폰트 스택).
             style = UntangleTheme.typography.subtitle2,
             color = GOOGLE_BUTTON_LABEL,
         )
     }
 }
 
-/** 가이드라인 규정 색 — Untangle 토큰 아님(위 KDoc "의도적 예외" 참조). */
+/** Google 상표 규정 색 — 토큰으로 바꾸지 말 것(위 KDoc). */
 private val GOOGLE_BUTTON_SURFACE = Color(0xFFFFFFFF)
 private val GOOGLE_BUTTON_BORDER = Color(0xFF747775)
 private val GOOGLE_BUTTON_LABEL = Color(0xFF1F1F1F)

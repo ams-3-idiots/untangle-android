@@ -10,9 +10,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Synchronous in-memory session snapshot — what the (non-suspend) core:network `TokenProvider`
- * reads per request, plus the derived [loginState]. The persisted copy is async DataStore;
- * [SessionManager] syncs the two, memory first(로그인 직후 stale 토큰 읽기 방지).
+ * non-suspend인 core:network `TokenProvider`가 요청마다 읽는 **동기** 스냅샷 — 영속 사본은 비동기
+ * DataStore라 둘을 [SessionManager]가 메모리 먼저 맞춘다.
  */
 @Singleton
 internal class InMemorySessionStore @Inject constructor() {
@@ -26,7 +25,6 @@ internal class InMemorySessionStore @Inject constructor() {
 
     fun refreshToken(): String? = ref.get()?.refreshToken
 
-    /** 서버 발급 계측 식별자. `refresh`·`test-login` 응답엔 없어 [SessionManager]가 여기서 승계한다. */
     fun userId(): String? = ref.get()?.userId
 
     fun set(session: StoredSession?) {

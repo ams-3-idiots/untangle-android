@@ -11,11 +11,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/**
- * Login MVI ViewModel. Success flips the global auth state (the gate swaps — nothing else needed
- * here); failure surfaces the repository's user-facing message as a snackbar. Dev availability is
- * a build fact, not an event, so it seeds the initial state.
- */
+/** 성공에 별도 처리가 없는 이유 — 전역 인증 상태가 뒤집히면 게이트가 화면을 교체한다. */
 @HiltViewModel
 internal class LoginViewModel @Inject constructor(
     private val loginWithGoogle: LoginWithGoogleUseCase,
@@ -52,7 +48,6 @@ internal class LoginViewModel @Inject constructor(
         }
     }
 
-    /** 실패의 단일 처리 지점 — 계측과 사용자 안내가 한쪽만 빠질 수 없게 함께 나간다. */
     private fun reportFailure(reason: LoginFailureReason, message: String) {
         analytics.logEvent(EVENT_LOGIN_FAILED, mapOf(PARAM_REASON to reason.wire))
         setSideEffect(LoginContract.SideEffect.ShowMessage(message))
@@ -67,7 +62,6 @@ internal class LoginViewModel @Inject constructor(
     }
 }
 
-/** 데이터 레이어가 붙인 분류만 신뢰한다 — 그 밖의 예외에는 분류가 존재하지 않는다. */
 private fun Throwable.reason(): LoginFailureReason =
     (this as? LoginFailure)?.reason ?: LoginFailureReason.UNKNOWN
 

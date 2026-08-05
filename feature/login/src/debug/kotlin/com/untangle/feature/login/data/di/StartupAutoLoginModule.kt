@@ -13,11 +13,7 @@ import dagger.hilt.components.SingletonComponent
 import retrofit2.Retrofit
 import javax.inject.Singleton
 
-/**
- * Debug bindings for the two test-login shortcuts. The mirror in `src/release` provides no-ops —
- * bindings live in the build-type source sets so exactly one implementation of each seam exists
- * per variant and these classes never reach release.
- */
+/** `src/release` 미러가 no-op을 제공한다 — variant마다 각 seam의 구현이 정확히 하나다. */
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class StartupAutoLoginModule {

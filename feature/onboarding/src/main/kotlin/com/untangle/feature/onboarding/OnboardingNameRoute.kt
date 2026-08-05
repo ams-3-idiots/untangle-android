@@ -21,15 +21,13 @@ import com.untangle.feature.onboarding.presentation.OnboardingNameScreen
 import com.untangle.feature.onboarding.presentation.OnboardingViewModel
 
 /**
- * feature:onboarding의 **유일한 public** 심볼. NavKey가 없다 — 백스택 목적지도 오버레이도 아니고
- * feature:login `LoginGate`의 `onboarding` **슬롯으로 app이 주입**한다(feature↛feature). 게이트가
- * app Scaffold **위**에서 렌더하므로 실패 스낵바는 자체 Scaffold 로컬 호스팅.
- * 정본: feature/onboarding/CLAUDE.md.
+ * NavKey가 없다 — 백스택 목적지도 오버레이도 아니고 `LoginGate`의 `onboarding` 슬롯으로 app이
+ * 주입한다. 게이트가 app Scaffold **위**에서 렌더하므로 스낵바는 자체 Scaffold로 호스팅한다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingNameRoute() {
-    // 게이트 분기 화면 — 백스택 목적지가 아니라 app의 screen_view에 잡히지 않는다.
+    // 백스택 목적지가 아니라 app의 screen_view에 잡히지 않는다.
     TrackScreenViewEvent(screenName = "onboarding_name")
 
     val viewModel: OnboardingViewModel = hiltViewModel()

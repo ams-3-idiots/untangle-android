@@ -12,11 +12,9 @@ import com.untangle.feature.login.domain.model.LoginFailureReason
 import com.untangle.feature.login.domain.model.ProviderCredential
 
 /**
- * Credential Manager Google sign-in — returns the backend-exchange [ProviderCredential];
- * [activity] must be an Activity [Context] (the system UI needs one). Throws on cancellation /
- * no credential / unexpected credential type. `setFilterByAuthorizedAccounts(false)`: 이 앱에
- * 미승인된 계정도 보여야 첫 로그인이 가능하다. [serverClientId] = OAuth **Web Client ID** —
- * NOT the Android client id(백엔드가 검증 가능한 audience는 Web 클라이언트뿐).
+ * [activity]는 Activity [Context]여야 한다(시스템 UI 요구). `setFilterByAuthorizedAccounts(false)` —
+ * 이 앱에 미승인된 계정도 보여야 첫 로그인이 가능하다. [serverClientId]는 OAuth **Web Client ID**이며
+ * Android client id가 아니다 — 백엔드가 검증할 수 있는 audience는 Web 클라이언트뿐이다.
  */
 internal suspend fun requestGoogleCredential(
     activity: Context,
@@ -49,9 +47,8 @@ internal suspend fun requestGoogleCredential(
 }
 
 /**
- * 서버에 닿기 전에 끝난 실패의 분류 — 데이터 레이어의 번역 지점이 미치지 않는 유일한 경로라
- * 여기서 [LoginFailureReason]을 붙인다. 취소(시도 후 이탈)와 계정 부재(사용자 상태)를 나머지
- * 설정성 실패와 갈라야 실패율이 오독되지 않는다.
+ * 서버에 닿기 전에 끝난 실패 — 데이터 레이어의 번역 지점이 미치지 않는 유일한 경로라 여기서
+ * 분류한다. 취소(시도 후 이탈)를 설정성 실패와 갈라야 실패율이 오독되지 않는다.
  */
 internal fun Throwable.toGoogleSignInReason(): LoginFailureReason = when (this) {
     is GetCredentialCancellationException -> LoginFailureReason.CANCELLED

@@ -57,7 +57,7 @@ internal fun OnboardingNameScreen(
         ) {
             Spacer(Modifier.height(UntangleTheme.dimens.space5))
 
-            // TangleFace는 정사각형을 채우므로 원형 클립+글로우는 호출부 몫(LoginScreen 관례).
+            // TangleFace는 정사각형을 채우므로 원형 클립은 호출부 몫이다.
             TangleFace(
                 eyesUp = true,
                 modifier = Modifier
@@ -105,9 +105,8 @@ internal fun OnboardingNameScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            // 저장이 반복 실패하면 이 화면은 출구 없는 락이 된다 — 유일한 이탈 수단을 그때 연다.
-            // 라벨이 곧 결과다: 로그아웃을 숨긴 어포던스가 오해를 샀던 자리라 뜻을 감추지 않고,
-            // 저장된 것이 없어 잃을 것도 없으므로 확인 모달로 한 겹 더 막지 않는다.
+            // 유일한 이탈 수단이라 확인 모달로 한 겹 더 막지 않는다(뜻을 감춘 어포던스가 이 화면의
+            // 뒤로가기를 없앤 원인이라 라벨도 결과를 그대로 말한다).
             if (state.canSignOut) {
                 Spacer(Modifier.height(UntangleTheme.dimens.space5))
                 Text(
@@ -129,7 +128,7 @@ internal fun OnboardingNameScreen(
     }
 }
 
-// UntangleButton Solid·Primary·Large 형상 + 비활성 시각 — 아톰엔 비활성 색 스펙이 없어 토큰 조합(chat CardSaveButton 선례).
+// 아톰에 비활성 색 스펙이 없어 UntangleButton Solid·Primary·Large 형상을 토큰으로 조합한다.
 @Composable
 private fun ConfirmButton(
     text: String,
@@ -154,16 +153,13 @@ private fun ConfirmButton(
     }
 }
 
-/** 히어로 마스코트 지름 — 대응 dimens 슬롯 없음(1회성). */
 private val MASCOT_SIZE = 110.dp
 
 /** 뒤로가기 버튼이 있던 자리 — 제거 후에도 정본 스택 위치를 유지한다(iOS 형상 1:1). */
 private val BACK_RESERVE = 44.dp
 
-/** 디자인 정본 58dp — 대응 dimens 슬롯 없음(1회성). */
 private val FIELD_HEIGHT = 58.dp
 
-/** UntangleButton Large와 동일. */
 private val CONFIRM_HEIGHT = 56.dp
 
 @Preview(showBackground = true)

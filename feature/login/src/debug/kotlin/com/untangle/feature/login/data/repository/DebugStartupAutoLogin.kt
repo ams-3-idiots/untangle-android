@@ -8,10 +8,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Debug [StartupAutoLogin]: trades `TEST_KEY` for a **real** server-issued session — the reason
- * for test-login over faking a gate state: chat AI·report·401 rotation all behave as in
- * production. Gated by `BuildConfig.AUTH_BYPASS`(gitignored local.properties); flag off = `null`
- * 즉시 반환이라 실 Google 플로우가 코드 수정 없이 테스트된다. Never throws — degrades to `null`.
+ * 게이트 상태를 위조하지 않고 `TEST_KEY`로 **실 서버 세션**을 받는다 — 그래야 chat AI·신고·401
+ * rotation이 프로덕션과 똑같이 동작한다. `AUTH_BYPASS`가 꺼져 있으면 즉시 `null`이라 실 Google
+ * 플로우를 코드 수정 없이 테스트할 수 있다.
  */
 @Singleton
 internal class DebugStartupAutoLogin @Inject constructor(

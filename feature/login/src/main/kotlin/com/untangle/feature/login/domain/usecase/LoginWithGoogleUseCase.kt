@@ -6,7 +6,6 @@ import com.untangle.feature.login.domain.model.ProviderCredential
 import com.untangle.feature.login.domain.repository.LoginRepository
 import javax.inject.Inject
 
-/** Exchanges a Google idToken for a backend session, recording the name suggestion first. */
 internal class LoginWithGoogleUseCase @Inject constructor(
     private val repository: LoginRepository,
     private val userPreferences: UserPreferencesDataSource,
