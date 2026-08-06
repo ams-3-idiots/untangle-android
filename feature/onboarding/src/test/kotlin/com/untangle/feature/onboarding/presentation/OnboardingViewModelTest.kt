@@ -1,7 +1,7 @@
 package com.untangle.feature.onboarding.presentation
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.onboarding.domain.usecase.GetSuggestedNameUseCase

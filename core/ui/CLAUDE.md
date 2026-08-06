@@ -14,10 +14,12 @@
 - **`UiText` 해석** `component/UiTextExtensions.kt`: `@Composable fun UiText.asString(): String`. `core:common`은 compose-free라 리소스 조회를 못 해 ViewModel·Repository가 만든 문구를 **해석하지 않은 채**(`UiText`) 올려보내고, 푸는 일은 이 층이 한다(`Res`=`stringResource`, `Raw`=그대로). 인자 없는 `Res`는 `String.format`을 태우지 않는다 — 문구 속 `%`가 그대로 남아야 한다. 색 매핑(`PriorityColorMapping`)과 같은 형태의 "도메인 값 → Compose" 경계다.
 - **JankStats 확장** `JankStatsExtensions.kt`: `TrackScrollJank`·`TrackPageJank`·`rememberMetricsStateHolder`·`TrackJank`·`TrackDisposableJank`.
 - **집계형 jank 수집기** `jank/` 패키지(TEA-251): `JankReporter`(@Singleton 버킷 집계)·`JankSnapshot`·`JankReport` sink(`src/debug`=logcat `@Binds` / `src/release`=no-op seam `@Binds` — core:analytics와 동일 분리)·`LocalJankReporter`(CompositionLocal). 이 때문에 이 모듈은 `untangle.android.hilt`를 적용한다.
-- **analytics 확장** `AnalyticsExtensions.kt`: `LocalAnalyticsHelper`(CompositionLocal, 기본값 `NoOpAnalyticsHelper` — 프리뷰/테스트 무주입 동작)·`LocalSessionRecorder`(같은 형상, 기본값 `NoOpSessionRecorder`)·`TrackScreenViewEvent(screenName, screenClass?)`·`AnalyticsHelper.logScreenView(...)`. 화면 진입 1회 발화는 **keyed `DisposableEffect`**가 보장한다(재구성마다 찍으면 view 수가 무한정 부풀어 오른다). app이 `MainActivity.setContent`에서 Hilt `AnalyticsHelper`·`SessionRecorder`를 provide.
+- **analytics 확장** `AnalyticsExtensions.kt`: `LocalAnalyticsHelper`·`LocalSessionRecorder`(CompositionLocal, **fallback 없음** — 미제공 시 `error(...)`)·`TrackScreenViewEvent(screenName, screenClass = screenName)`·`AnalyticsHelper.logScreenView(...)`.
+  - **계측은 Route/호스트 컴포저블에 둔다** — 그 둘이 fallback 없이 사는 조건이다. stateful이라 프리뷰 대상이 아니므로 프리뷰가 provider를 요구하지 않고, 반대로 stateless 화면에 계측을 넣으면 그 화면의 프리뷰가 깨진다(게이트 분기 화면 `SplashScreen`이 그 사례였고, 호출은 `LoginGate`로 올라갔다). Compose 테스트는 명시적으로 provide해야 한다. 화면 진입 1회 발화는 **keyed `DisposableEffect`**가 보장한다(재구성마다 찍으면 view 수가 무한정 부풀어 오른다). app이 `MainActivity.setContent`에서 Hilt `AnalyticsHelper`·`SessionRecorder`를 provide.
 - `TrackScreenViewEvent`는 **GA4와 세션 리플레이 양쪽을 한 자리에서** 몬다(#202) — 같은 화면이 두 이름을 갖는 순간 나중에 둘을 조인할 수 없다. 리플레이 쪽만 `onDispose`에서 `exitScreen`을 부르는데, 리플레이의 화면 이름은 이벤트가 아니라 **상태**라 떠나는 화면이 이름을 아래 화면에 돌려주지 않으면(챗 오버레이 닫힘) 이후 조작이 전부 오버레이에 귀속된다. 스택 관리는 seam 구현이 소유(core:analytics).
   - **wire 이름 함정**: `screen_view`의 파라미터는 `screen_name`/`screen_class`다. GA4·BigQuery 컬럼인 `firebase_screen`/`firebase_screen_class`를 클라이언트에서 넘기면 SDK가 `Name starts with reserved prefix`로 **거부**한다(에뮬 실측). 컬럼 이름은 SDK가 만든다.
-  - `screen_class`는 기본 미전달 — Activity가 하나뿐이라 Firebase 자동 채움(`MainActivity`)과 정보량이 같다(자동 screen_view를 꺼도 자동 채움은 유지됨을 실측).
+  - `screen_class`는 `screen_name`과 **같은 값**으로 나간다(기본값 `screenClass = screenName`) — SDK 자동 채움은 우리 화면 이름 중 무엇도 아니고(Activity를 넣는데 이 앱엔 하나뿐), GA4 "페이지 및 화면" 리포트가 기본적으로 **screen class 기준**이라 미전달이면 전 화면이 한 행으로 합쳐진다.
+  - `google_analytics_automatic_screen_reporting_enabled=false`(app 매니페스트)는 **다시 켜지 않는다** — 이름 없는 `origin=auto` 행이 되살아나 같은 이벤트명으로 섞이고, 명시 `screen_class`와 싸운다.
 
 ## 경계 — 모듈은 소유하되 아래 파일은 건드리지 않는다
 - `JankStatsExtensions.kt` + `jank/` 패키지(빌드타입 소스셋 포함) → **jankstats-engineer** 소유.
@@ -30,7 +32,7 @@
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존 가능: `:core:common`, `:core:designsystem`, `:core:analytics` (계약 §2, #23로 `core:model` 제거).
-- **`:core:analytics`는 `api`로 노출**(#191) — Compose 계측 확장(`LocalAnalyticsHelper`·`TrackScreenViewEvent`)이 `AnalyticsHelper`를 이 모듈의 public 시그니처에 올리므로 소비자 컴파일에 그 타입이 필요하다. `:app`은 core:analytics를 직접 선언하지 않아(조립 전용) 이 전이 노출로만 컴포지션 루트에서 seam을 제공할 수 있다. 계측 seam 자체는 compose-free로 `:core:analytics`에 남고 **Compose 결합분만** 여기 온다.
+- **`:core:analytics`는 `api`로 노출**(#191) — Compose 계측 확장(`LocalAnalyticsHelper`·`TrackScreenViewEvent`)이 `AnalyticsHelper`를 이 모듈의 public 시그니처에 올리므로 소비자 컴파일에 그 타입이 필요하다. `:app`은 `AnalyticsEnvironment`를 직접 주입받으므로 core:analytics 좌표를 명시 선언한다(#218) — 이 전이 노출은 그와 별개로 core:ui 확장을 쓰는 모든 소비자에게 필요하다. 계측 seam 자체는 compose-free로 `:core:analytics`에 남고 **Compose 결합분만** 여기 온다.
 - 외부: `androidx.metrics.performance`를 **api**로 노출 → JankStats 타입/확장이 소비자(피처·app)에 전이 가시.
 - 금지: `:core:navigation`, data 계층, 모든 `:feature:*`·`:app`.
 

@@ -1,7 +1,7 @@
 package com.untangle.feature.login.data.repository
 
-import com.untangle.core.analytics.AnalyticsHelper
-import com.untangle.core.analytics.SessionRecorder
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.datastore.session.SessionPreferencesDataSource
 import com.untangle.core.datastore.session.StoredSession
@@ -209,10 +209,12 @@ internal class SessionManager internal constructor(
     private fun syncAnalyticsIdentity(session: StoredSession?) {
         if (session == null) {
             analytics.setUserId(null)
+            analytics.setUserProperty(PROP_APP_USER_ID, null)
             sessionRecorder.setUserId(null)
         } else {
             analyticsUserId(session.userId)?.let { id ->
                 analytics.setUserId(id)
+                analytics.setUserProperty(PROP_APP_USER_ID, id)
                 sessionRecorder.setUserId(id)
             }
         }
@@ -235,6 +237,17 @@ internal class SessionManager internal constructor(
 
 private const val EVENT_LOGIN_COMPLETED = "login_completed"
 private const val PARAM_METHOD = "method"
+
+/**
+ * `setUserId`와 **같은 값을 user property로 한 번 더** 싣는다. GA4 표준 리포트는 `user_id`를
+ * 측정기준으로 노출하지 않아(User Explorer·BigQuery 전용) 이 property 없이는 콘솔에서 사용자
+ * 단위로 쪼갤 수 없다.
+ *
+ * 이름이 `user_id`가 **아닌** 이유: 그쪽은 GA4 예약 user property 이름이라 SDK가 거부한다.
+ * `AnalyticsParams`는 예약 **접두사**만 검사하므로 이 실수를 걸러내지 못한다 — 이름 선택이
+ * 유일한 방어선이다.
+ */
+private const val PROP_APP_USER_ID = "app_user_id"
 
 /** 실 Google 로그인 — release에서 나올 수 있는 유일한 값. */
 private const val METHOD_GOOGLE = "google"
