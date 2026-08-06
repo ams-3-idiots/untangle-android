@@ -20,10 +20,8 @@ import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Cold-start splash shown while the persisted session hydrates (gate [LoginGateUiState.Loading]).
- *
- * Stateless by design — `screen_view` is fired by the gate branch that renders this, so the
- * preview below composes without an analytics provider.
+ * `screen_view`는 이 화면을 그리는 게이트 분기가 쏜다 — 계측을 여기로 들이면 아래 프리뷰가
+ * analytics provider 없이 컴포즈되지 못한다.
  */
 @Composable
 internal fun SplashScreen(
@@ -36,7 +34,6 @@ internal fun SplashScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        // TangleFace는 정사각형을 채우므로 원형은 호출부 클립(FAB·빈 상태와 동일 관례).
         TangleFace(
             eyesUp = true,
             modifier = Modifier.clip(CircleShape),

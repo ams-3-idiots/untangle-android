@@ -13,9 +13,6 @@ import com.untangle.feature.settings.presentation.privacy.PrivacyViewModel
 import com.untangle.core.navigation.PrivacyRoute as PrivacyNavKey
 
 /**
- * Public entry point for the 개인정보 처리 screen (everything else is `internal`). Stateful host;
- * back navigation is hoisted to the app-owned host.
- *
  * 스낵바 콜백을 받지 않는다 — 이 화면이 쥔 동작은 기록 스위치 하나이고, 그 쓰기 실패는
  * **의도적으로 무음**이다(스위치가 저장값에 머무는 것으로 드러난다).
  */
@@ -40,7 +37,6 @@ fun PrivacyRoute(
     )
 }
 
-/** Registers the 개인정보 처리 destination — a plain back-stack destination(navigation-conventions §A), not an overlay. */
 fun EntryProviderScope<NavKey>.privacyEntry(
     onBack: () -> Unit,
 ) {

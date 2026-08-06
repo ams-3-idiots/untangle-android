@@ -33,7 +33,7 @@ import com.untangle.feature.settings.presentation.component.DangerActionRow
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
 import com.untangle.feature.settings.presentation.component.SettingsNavRow
 
-/** Report modal labels — **index-aligned** with `ReportType` declaration order(`entries[index]` 해석). */
+/** `ReportType` 선언 순서와 **인덱스 정렬**(`entries[index]`로 해석된다). */
 internal val FEEDBACK_TYPE_OPTIONS = listOf(
     "부정확",          // INACCURATE
     "불완전한 응답",    // INCOMPLETE_RESPONSE
@@ -45,11 +45,9 @@ private const val REPORT_NOTICE =
     "제출 시 작성 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다."
 
 /**
- * Stateless settings screen(행 묶음 성격순: 지원 → 법적 문서 → destructive). 이용약관이 여기
- * 남는 이유는 **로그인한 사용자도 앱 안에서** 약관에 닿아야 하기 때문이다(Apple 5.1.1(i) —
- * 로그인 화면 고지는 로그인 전에만 보인다). 처리방침은 같은 이유로 앱 안에 있되 "개인정보
- * 처리" 화면에 있다 — 거부 스위치와 한 화면이어야 §5·§7의 약속이 읽은 자리에서 닿는다.
- * 확인 다이얼로그 플래그는 reducer 의미 없는 view affordance라 screen-local [remember].
+ * 이용약관이 여기 남는 이유는 **로그인한 사용자도 앱 안에서** 약관에 닿아야 하기 때문이다
+ * (Apple 5.1.1(i) — 로그인 화면 고지는 로그인 전에만 보인다).
+ * 확인 다이얼로그 플래그는 reducer 의미가 없는 view affordance라 screen-local [remember].
  */
 @Composable
 internal fun SettingsScreen(
@@ -79,8 +77,6 @@ internal fun SettingsScreen(
             UntangleScreenHeader(
                 title = "설정",
                 onBack = { onIntent(SettingsContract.Intent.Back) },
-                // 삭제 in-flight 중 이탈은 `DELETE me` 왕복을 자른다 — 서버가 이미 처리했으면
-                // 기기에만 데이터가 남는다(최종 가드는 ViewModel).
                 enabled = !state.isDeletingAccount,
             )
 
@@ -122,7 +118,6 @@ internal fun SettingsScreen(
             DangerActionRow(
                 title = "계정 삭제",
                 icon = UntangleIcons.Trash,
-                // 진행 중 탭은 흘려보낸다 — 최종 가드는 ViewModel이지만 다이얼로그 재노출이 없는 편이 자연스럽다.
                 onClick = { if (!state.isDeletingAccount) showDeleteAccountDialog = true },
                 modifier = rowModifier,
                 enabled = !state.isDeletingAccount,

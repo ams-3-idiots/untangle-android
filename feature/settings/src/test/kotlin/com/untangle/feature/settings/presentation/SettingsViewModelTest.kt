@@ -22,13 +22,6 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
-/**
- * Tier 3 — [SettingsViewModel]. 삭제 in-flight 중 뒤로가기는 `DELETE me` 왕복을 자르므로
- * 수용하지 않는다. 로그아웃의 로컬 clear 계약(순서·취소 내성·실패 격리)은
- * `AccountRepositoryImplTest`가 고정한다 — 여기선 위임만 확인한다.
- *
- * 화면 이용 기록 스위치는 개인정보 처리 화면 소유 — `PrivacyViewModelTest`가 고정한다.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
 

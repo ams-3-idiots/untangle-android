@@ -25,12 +25,6 @@ import org.junit.Before
 import org.junit.Test
 import java.io.IOException
 
-/**
- * Tier 3 — [PrivacyViewModel]. 고정하는 성질은 하나다: 화면 이용 기록 스위치의 유일한 출처가
- * **저장된 값**이라는 것 — 인텐트는 쓰기만 하고 상태는 구독으로 돌아오며, 쓰기가 반영되기
- * 전까지 낙관적으로 움직이지 않는다. 낙관적으로 움직이면 쓰기 실패 시 "꺼져 보이는데 실제로는
- * 수집 중"이 된다.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PrivacyViewModelTest {
 
@@ -76,7 +70,8 @@ class PrivacyViewModelTest {
         vm.handleIntent(PrivacyContract.Intent.SetSessionRecording(enabled = false))
 
         coVerify(exactly = 1) { settingsPreferences.setSessionRecordingEnabled(false) }
-        // 스토어가 아직 새 값을 방출하지 않았으므로 스위치는 켜진 채다(낙관적 반전 없음).
+        // 스토어가 아직 새 값을 방출하지 않았으므로 스위치는 켜진 채다 — 낙관적 반전은 쓰기가
+        // 실패했을 때 "꺼져 보이는데 실제로는 수집 중"을 만든다.
         assertThat(vm.uiState.value.sessionRecordingEnabled).isTrue()
 
         stored.value = false
@@ -92,7 +87,6 @@ class PrivacyViewModelTest {
             vm.handleIntent(PrivacyContract.Intent.SetSessionRecording(enabled = false))
         }
 
-        // 실패는 스위치가 저장된 값 그대로 머무는 것으로 드러난다.
         assertThat(vm.uiState.value.sessionRecordingEnabled).isTrue()
     }
 
