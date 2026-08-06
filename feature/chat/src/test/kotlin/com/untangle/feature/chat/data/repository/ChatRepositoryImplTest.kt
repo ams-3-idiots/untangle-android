@@ -1,7 +1,7 @@
 package com.untangle.feature.chat.data.repository
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.analytics.CrashReporter
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.time.logicalTodayKey

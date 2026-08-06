@@ -18,10 +18,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
+import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
 
@@ -110,19 +112,29 @@ private fun SplitOptionButton(
     }
 }
 
-private fun placeholderFor(state: ChatContract.State): String = when {
-    state.mode == ChatMode.Split && state.splitTarget == null && state.pickTargets.isNotEmpty() ->
-        "위에서 쪼갤 일을 골라주세요"
+@Composable
+private fun placeholderFor(state: ChatContract.State): String = stringResource(
+    when {
+        state.mode == ChatMode.Split && state.splitTarget == null && state.pickTargets.isNotEmpty() ->
+            R.string.chat_input_placeholder_pick_split_target
 
-    // BD 저장 후 쪼개기 질문 단계: 진행은 선택 카드로 — 온보딩 자유 입력은 no-op이라 placeholder가
-    // 이유를 안내한다(일반 챗도 동일 카피, 새 BD 입력 자체는 허용).
-    state.committed && state.mode == ChatMode.BrainDump && state.savedTasks.isNotEmpty() ->
-        "쪼갤 일을 위에서 선택해주세요"
-    state.committed -> "무엇이든 편하게 적어보세요…"
-    state.mode == ChatMode.Split && state.splitTarget == null -> "쪼개고 싶은 일을 입력해주세요"
-    state.mode == ChatMode.Split -> "답변을 입력하거나 위에서 선택해주세요"
-    state.mode == ChatMode.QuickAdd -> "해야 할 일이 무엇인가요?"
-    state.mode == ChatMode.BrainDump -> "해야 할 일이 무엇인가요?"
-    state.mode == ChatMode.WhatNow -> "지금 상황을 편하게 말해주세요…"
-    else -> "무엇이든 편하게 적어보세요…"
-}
+        // 온보딩은 아래 Split 분기보다 먼저 갈라진다 — "오늘 꼭 끝내고 싶은 일"을 물어놓고 입력바가
+        // "쪼개고 싶은 일"을 요구하면 두 문장이 서로를 반박한다.
+        state.onboarding && state.committed -> R.string.chat_input_placeholder_onboarding_done
+        state.onboarding && state.mode == ChatMode.Split && state.splitTarget == null ->
+            R.string.chat_input_placeholder_onboarding_ask
+
+        // BD 저장 후 쪼개기 질문 단계: 진행은 선택 카드로 — 온보딩 자유 입력은 no-op이라 placeholder가
+        // 이유를 안내한다(일반 챗도 동일 카피, 새 BD 입력 자체는 허용).
+        state.committed && state.mode == ChatMode.BrainDump && state.savedTasks.isNotEmpty() ->
+            R.string.chat_input_placeholder_pick_saved_split
+        state.committed -> R.string.chat_input_placeholder_default
+        state.mode == ChatMode.Split && state.splitTarget == null ->
+            R.string.chat_input_placeholder_split_write
+        state.mode == ChatMode.Split -> R.string.chat_input_placeholder_split_answer
+        state.mode == ChatMode.QuickAdd -> R.string.chat_input_placeholder_task
+        state.mode == ChatMode.BrainDump -> R.string.chat_input_placeholder_task
+        state.mode == ChatMode.WhatNow -> R.string.chat_input_placeholder_situation
+        else -> R.string.chat_input_placeholder_default
+    },
+)

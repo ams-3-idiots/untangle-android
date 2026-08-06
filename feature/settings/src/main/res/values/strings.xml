@@ -1,0 +1,38 @@
+<resources>
+    <string name="settings_title">설정</string>
+
+    <string name="settings_row_feedback">피드백 보내기</string>
+    <string name="settings_row_contact">문의하기</string>
+    <string name="settings_row_terms">이용약관</string>
+    <string name="settings_row_privacy">개인정보 처리</string>
+    <string name="settings_row_logout">로그아웃</string>
+    <string name="settings_row_delete_account">계정 삭제</string>
+
+    <string name="settings_logout_dialog_title">로그아웃할까요?</string>
+    <string name="settings_logout_dialog_body">다시 사용하려면 Google 로그인이 필요해요.</string>
+    <string name="settings_delete_account_dialog_title">계정을 삭제할까요?</string>
+    <string name="settings_delete_account_dialog_body">모든 할 일과 기록이 영구 삭제되며 되돌릴 수 없어요.</string>
+
+    <!-- 피드백 유형 — `ReportType` 선언 순서와 index-align. string-array가 아니라 개별 키인
+         이유는 그 순서 계약이 코드(`feedbackTypeOptions()`)에 드러나 있어야 하기 때문이다. -->
+    <string name="settings_feedback_type_inaccurate">부정확</string>
+    <string name="settings_feedback_type_incomplete_response">불완전한 응답</string>
+    <string name="settings_feedback_type_content_report">콘텐츠 신고</string>
+    <string name="settings_feedback_type_other">기타</string>
+    <!-- 설정 전용 고지 — chat 신고 고지와 값을 합치지 말 것. 저쪽은 대화 내용까지 전송된다고
+         밝히는데, 설정 피드백은 대화를 보내지 않는다(합치면 잘못된 고지가 된다). -->
+    <string name="settings_report_notice">제출 시 작성 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다.</string>
+    <string name="settings_feedback_submit_success">피드백이 전송됐어요. 소중한 의견 감사합니다</string>
+    <string name="settings_feedback_submit_failure">전송에 실패했어요. 잠시 후 다시 시도해주세요</string>
+    <string name="settings_delete_account_failure">계정 삭제에 실패했어요. 잠시 후 다시 시도해주세요</string>
+
+    <string name="settings_version_caption">버전 %1$s</string>
+
+    <!-- 개인정보 처리방침 §2-가의 항목명 그대로 — 넓은 이름으로 바꾸면 GA4·크래시 수집까지
+         끄는 것으로 읽히지만 이 스위치가 끄는 것은 화면 기록 하나뿐이다. -->
+    <string name="settings_session_recording_title">화면 이용 기록</string>
+    <!-- "끄기 전 기록은 남는다"를 밝히는 이유: SDK에 회수 API가 없어 끄기 전에 수집·업로드된
+         세션은 그대로 남는다. 스위치가 과거까지 지운다고 읽히면 지키지 못할 약속이 된다. -->
+    <string name="settings_session_recording_caption">앱 화면과 조작을 기록해 사용성 개선에 사용해요. 끄면 이후로는 수집하지 않아요 (끄기 전에 수집된 기록은 남아 있어요).</string>
+    <string name="settings_privacy_policy_link">개인정보 처리방침</string>
+</resources>

@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import com.untangle.core.common.legal.LegalLinks
 import com.untangle.core.designsystem.component.UntangleDialog
@@ -29,20 +30,22 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.core.ui.component.UntangleScreenHeader
+import com.untangle.feature.settings.R
 import com.untangle.feature.settings.presentation.component.DangerActionRow
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
 import com.untangle.feature.settings.presentation.component.SettingsNavRow
 
-/** Report modal labels — **index-aligned** with `ReportType` declaration order(`entries[index]` 해석). */
-internal val FEEDBACK_TYPE_OPTIONS = listOf(
-    "부정확",          // INACCURATE
-    "불완전한 응답",    // INCOMPLETE_RESPONSE
-    "콘텐츠 신고",      // CONTENT_REPORT
-    "기타",            // OTHER
+/**
+ * Report modal labels — **index-aligned** with `ReportType` declaration order(`entries[index]` 해석).
+ * 리스트 조립이 코드에 남아야 그 순서 계약이 보인다(string-array로 옮기면 xml에 숨는다).
+ */
+@Composable
+private fun feedbackTypeOptions(): List<String> = listOf(
+    stringResource(R.string.settings_feedback_type_inaccurate),           // INACCURATE
+    stringResource(R.string.settings_feedback_type_incomplete_response),  // INCOMPLETE_RESPONSE
+    stringResource(R.string.settings_feedback_type_content_report),       // CONTENT_REPORT
+    stringResource(R.string.settings_feedback_type_other),                // OTHER
 )
-
-private const val REPORT_NOTICE =
-    "제출 시 작성 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다."
 
 /**
  * Stateless settings screen(행 묶음 성격순: 지원 → 법적 문서 → destructive). 이용약관이 여기
@@ -77,7 +80,7 @@ internal fun SettingsScreen(
                 .statusBarsPadding(),
         ) {
             UntangleScreenHeader(
-                title = "설정",
+                title = stringResource(R.string.settings_title),
                 onBack = { onIntent(SettingsContract.Intent.Back) },
                 // 삭제 in-flight 중 이탈은 `DELETE me` 왕복을 자른다 — 서버가 이미 처리했으면
                 // 기기에만 데이터가 남는다(최종 가드는 ViewModel).
@@ -85,42 +88,42 @@ internal fun SettingsScreen(
             )
 
             SettingsNavRow(
-                title = "피드백 보내기",
+                title = stringResource(R.string.settings_row_feedback),
                 icon = Icons.Outlined.Feedback,
                 onClick = { onIntent(SettingsContract.Intent.OpenReportSheet) },
                 modifier = rowModifier,
             )
 
             ExternalLinkRow(
-                title = "문의하기",
+                title = stringResource(R.string.settings_row_contact),
                 icon = UntangleIcons.Message,
                 url = LegalLinks.CONTACT_URL,
                 modifier = rowModifier,
             )
 
             ExternalLinkRow(
-                title = "이용약관",
+                title = stringResource(R.string.settings_row_terms),
                 icon = Icons.Outlined.Description,
                 url = LegalLinks.TERMS_OF_SERVICE_URL,
                 modifier = rowModifier,
             )
 
             SettingsNavRow(
-                title = "개인정보 처리",
+                title = stringResource(R.string.settings_row_privacy),
                 icon = Icons.Outlined.PrivacyTip,
                 onClick = { onIntent(SettingsContract.Intent.OpenPrivacy) },
                 modifier = rowModifier,
             )
 
             DangerActionRow(
-                title = "로그아웃",
+                title = stringResource(R.string.settings_row_logout),
                 icon = Icons.AutoMirrored.Filled.Logout,
                 onClick = { showLogoutDialog = true },
                 modifier = rowModifier,
             )
 
             DangerActionRow(
-                title = "계정 삭제",
+                title = stringResource(R.string.settings_row_delete_account),
                 icon = UntangleIcons.Trash,
                 // 진행 중 탭은 흘려보낸다 — 최종 가드는 ViewModel이지만 다이얼로그 재노출이 없는 편이 자연스럽다.
                 onClick = { if (!state.isDeletingAccount) showDeleteAccountDialog = true },
@@ -145,9 +148,9 @@ internal fun SettingsScreen(
 
     if (state.isReportSheetOpen) {
         UntangleReportSheet(
-            title = "피드백 보내기",
-            typeOptions = FEEDBACK_TYPE_OPTIONS,
-            notice = REPORT_NOTICE,
+            title = stringResource(R.string.settings_row_feedback),
+            typeOptions = feedbackTypeOptions(),
+            notice = stringResource(R.string.settings_report_notice),
             onSubmit = { typeIndex, detailText ->
                 onIntent(SettingsContract.Intent.SubmitFeedback(typeIndex, detailText))
             },
@@ -157,9 +160,9 @@ internal fun SettingsScreen(
 
     if (showLogoutDialog) {
         UntangleDialog(
-            title = "로그아웃할까요?",
-            text = "다시 사용하려면 Google 로그인이 필요해요.",
-            confirmLabel = "로그아웃",
+            title = stringResource(R.string.settings_logout_dialog_title),
+            text = stringResource(R.string.settings_logout_dialog_body),
+            confirmLabel = stringResource(R.string.settings_row_logout),
             destructive = true,
             onConfirm = {
                 showLogoutDialog = false
@@ -171,9 +174,9 @@ internal fun SettingsScreen(
 
     if (showDeleteAccountDialog) {
         UntangleDialog(
-            title = "계정을 삭제할까요?",
-            text = "모든 할 일과 기록이 영구 삭제되며 되돌릴 수 없어요.",
-            confirmLabel = "계정 삭제",
+            title = stringResource(R.string.settings_delete_account_dialog_title),
+            text = stringResource(R.string.settings_delete_account_dialog_body),
+            confirmLabel = stringResource(R.string.settings_row_delete_account),
             destructive = true,
             onConfirm = {
                 showDeleteAccountDialog = false
@@ -192,5 +195,5 @@ private fun appVersionCaption(): String {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
     }
-    return if (versionName.isBlank()) "" else "버전 $versionName"
+    return if (versionName.isBlank()) "" else stringResource(R.string.settings_version_caption, versionName)
 }

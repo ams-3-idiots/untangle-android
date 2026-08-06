@@ -51,6 +51,24 @@ internal class AccountRepositoryImpl @Inject constructor(
         )
 
     /**
+     * 순서 고정: 세션 먼저 — 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가 온보딩 화면을
+     * 스쳐 지나간다(§3-A 로그아웃 seam). 계정 삭제 wipe는 목적이 달라 Room-먼저 순서를 쓴다.
+     *
+     * 취소 밖에서 도는 이유는 wipe와 같다 — 세션 clear가 게이트를 뒤집어 이 호출의 스코프를
+     * 걷어내므로, 취소 가능한 자리면 첫 clear가 두 번째를 잘라내 이름·온보딩 플래그가 로그아웃을
+     * 살아남는다. prefs 쓰기는 손상·IO로 던지는데 한 쪽 실패가 다른 쪽까지 막아선 안 되고,
+     * 예외가 호출부까지 올라가면 사용자는 로그인된 채로 앱이 죽는다. 실패는 로그만.
+     */
+    override suspend fun logout() {
+        withContext(NonCancellable) {
+            runCatchingCancellable { sessionPreferences.clear() }
+                .onFailure { Log.w(TAG, "logout: session clear failed", it) }
+            runCatchingCancellable { userPreferences.clear() }
+                .onFailure { Log.w(TAG, "logout: user prefs clear failed", it) }
+        }
+    }
+
+    /**
      * 서버 계정은 이미 사라져 되돌릴 수 없는 구간이라 **취소 밖에서** 돈다: 세션 clear가 로그인
      * 게이트를 뒤집어 이 화면의 엔트리와 그 스코프를 걷어내므로, 취소 가능한 자리면 세션 clear가
      * 자기 뒤의 user prefs clear를 잘라낸다(이름·온보딩 플래그 잔존).

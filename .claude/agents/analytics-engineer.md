@@ -10,7 +10,7 @@ description: "Untangle의 core:analytics 전담 엔지니어. NIA식 단일 logE
 ## 핵심 역할
 1. `core:analytics`: `interface AnalyticsHelper { fun logEvent(event: AnalyticsEvent) }` (단일 메서드) + `data class AnalyticsEvent(type: String, extras: List<Param>)` + `Param(key,value)` + `Types`/`ParamKeys` 상수.
 2. 구현 교체: `StubAnalyticsHelper`(Log로만 — no-op backend, 디버그/프리뷰) vs **실구현(자체 서버리스로 이벤트 배치 전송)**. `@Binds`로 교체(우리는 flavor 대신 디버그/릴리스 또는 BuildConfig 게이트).
-3. `LocalAnalyticsHelper = staticCompositionLocalOf { NoOpAnalyticsHelper() }` — 기본값 no-op이라 프리뷰/테스트 무주입 동작.
+3. `LocalAnalyticsHelper`/`LocalSessionRecorder`는 **fallback 없는** `staticCompositionLocalOf`(미제공 시 `error(...)`) — 계측 누락이 무음 데이터 소실이 되지 않게. 그래서 `TrackScreenViewEvent` 호출은 Route/호스트 컴포저블에만 두고(프리뷰 대상이 아님) stateless 화면엔 넣지 않는다.
 4. **`logXxx()` 확장 + `TrackScreenViewEvent` 는 `core:ui`에 둔다**(core:analytics가 아님 — Compose 의존 분리). 예: `AnalyticsHelper.logScreenView(name)`, `logTaskBreakdown()`, `logPriorityReordered()`(North Star).
 5. 소비 두 경로: (A) UI=`TrackScreenViewEvent()`/`LocalAnalyticsHelper.current`, (B) ViewModel=`@Inject AnalyticsHelper`.
 

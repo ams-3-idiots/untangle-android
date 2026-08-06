@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.navigation.ChatStartMode
 import com.untangle.core.ui.TrackScreenViewEvent
+import com.untangle.core.ui.component.resolve
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatScreen
 import com.untangle.feature.chat.presentation.ChatViewModel
@@ -84,11 +85,14 @@ fun ChatSheet(
             viewModel.handleIntent(ChatContract.Intent.Enter(itemId, onboarding, startMode))
         }
     }
+    // 문구는 값이 실려 오므로 수집 코루틴 안에서 `resolve(context)`로 푼다.
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                is ChatContract.SideEffect.ReportDone -> snackbarHostState.showSnackbar(effect.message)
-                is ChatContract.SideEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message)
+                is ChatContract.SideEffect.ReportDone ->
+                    snackbarHostState.showSnackbar(effect.message.resolve(context))
+                is ChatContract.SideEffect.ShowMessage ->
+                    snackbarHostState.showSnackbar(effect.message.resolve(context))
                 ChatContract.SideEffect.NavigateHome -> onDismiss()
             }
         }

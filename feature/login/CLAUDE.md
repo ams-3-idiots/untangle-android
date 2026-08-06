@@ -54,7 +54,7 @@
 
 ## 계측 (`login_completed` · `login_failed`)
 - **`login_completed`는 `SessionManager.persist()`에서만 발화**한다 — 두 사본(메모리+prefs)이 모두 커밋된 뒤이자, 세션이 생기는 유일한 지점. `persist(dto, method)`의 `method`가 **null이면 로그인이 아니다**: 401 rotation도 같은 함수를 지나므로 무조건 찍으면 로그인 수가 부풀려진다. **새 호출부는 기본값 없이 둘 중 하나를 골라야 한다.** wire 값 `google`(실 로그인) / `dev`(로그인 화면 dev 버튼) / `auto`(콜드스타트 자동 우회) — 뒤 둘은 debug seam이라 release에선 나올 수 없다.
-- **`login_failed`의 `reason`은 `LoginFailureReason`의 `wire` 값이 전부**(고정 집합 — 서버 메시지를 그대로 싣지 않는다: 응답이 바뀌면 카디널리티가 늘고 택소노미가 흔들린다). 분류는 두 곳에서만 붙는다: 서버 경로는 `LoginRepositoryImpl`의 단일 번역 지점이 `LoginFailure(reason, message)`로, Credential Manager 경로는 서버에 닿기 전이라 `toGoogleSignInReason()`이. `cancelled`(계정 선택 창 닫음)는 실패가 아니라 **시도 후 이탈**이라 별도 값으로 남긴다 — 실패율에 섞으면 백엔드가 고장난 것처럼 읽힌다.
+- **`login_failed`의 `reason`은 `LoginFailureReason`의 `wire` 값이 전부**(고정 집합 — 서버 메시지를 그대로 싣지 않는다: 응답이 바뀌면 카디널리티가 늘고 분류 체계가 흔들린다). 분류는 두 곳에서만 붙는다: 서버 경로는 `LoginRepositoryImpl`의 단일 번역 지점이 `LoginFailure(reason, message)`로, Credential Manager 경로는 서버에 닿기 전이라 `toGoogleSignInReason()`이. `cancelled`(계정 선택 창 닫음)는 실패가 아니라 **시도 후 이탈**이라 별도 값으로 남긴다 — 실패율에 섞으면 백엔드가 고장난 것처럼 읽힌다.
 - 발화는 `LoginViewModel.reportFailure()` 하나뿐 — 세 실패 경로(Google 서버 교환·dev 로그인·Credential Manager)가 모두 이를 지나 **계측과 스낵바가 한쪽만 빠질 수 없다**.
 
 ### 계측 user id (`setUserId`) — 서버 `LoginResponse.userId` 단일 출처

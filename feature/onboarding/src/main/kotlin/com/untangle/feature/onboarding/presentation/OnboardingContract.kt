@@ -1,6 +1,7 @@
 package com.untangle.feature.onboarding.presentation
 
 import com.untangle.core.common.base.BaseContract
+import com.untangle.core.common.ui.UiText
 
 /** 저장 성공은 네비게이션 효과가 없다 — userName Flow 반영 순간 게이트가 앱 콘텐츠로 교체(전역 상태만 뒤집는 관례). */
 internal interface OnboardingContract {
@@ -51,7 +52,8 @@ internal interface OnboardingContract {
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
-        data class ShowMessage(val message: String) : SideEffect
+        /** 해석되지 않은 채 실려 나간다 — 리소스 조회는 Compose를 아는 호스트 소관. */
+        data class ShowMessage(val message: UiText) : SideEffect
     }
 }
 

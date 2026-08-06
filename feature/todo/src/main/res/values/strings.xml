@@ -1,0 +1,76 @@
+<resources>
+    <!-- 홈(오늘 할 일) -->
+    <string name="todo_home_title">오늘 할 일</string>
+    <string name="todo_home_subtitle">%1$s · 오늘 꼭 끝낼 %2$d가지</string>
+    <string name="todo_home_cd_add">할 일 추가</string>
+    <string name="todo_home_cd_menu">메뉴</string>
+    <string name="todo_menu_settings">설정</string>
+    <string name="todo_fab_cd_open_chat">AI 코플래너 열기</string>
+    <string name="todo_empty_title">아직 할 일이 없어요</string>
+    <string name="todo_empty_description">머릿속에 떠오르는 할 일들을 탱글이에게 편하게 쏟아내보세요</string>
+
+    <!--
+      표시 문구가 아니라 DateTimeFormatter 패턴 — 홈 헤더와 Revisit이 같은 날짜 표기를 쓰므로 한 키다.
+      한글은 패턴 예약 문자가 아니라 리터럴로 나간다.
+    -->
+    <string name="todo_date_pattern_month_day">M월 d일</string>
+
+    <!-- 홈 카드 -->
+    <string name="todo_card_cd_restore">복원</string>
+    <string name="todo_card_cd_collapse_subtasks">하위 작업 접기</string>
+    <string name="todo_card_cd_expand_subtasks">하위 작업 펼치기</string>
+
+    <!-- 추가 시트 -->
+    <string name="todo_add_sheet_title">다음은 뭘 해야 할까요?</string>
+    <string name="todo_add_sheet_title_placeholder">할 일을 빠르게 적어보세요</string>
+    <string name="todo_add_sheet_memo_placeholder">메모 (선택)</string>
+
+    <!-- 상세/편집 시트 -->
+    <string name="todo_detail_split_cta">할 일 쪼개기</string>
+    <string name="todo_detail_split_more_cta">더 쪼개기</string>
+    <string name="todo_detail_cd_more">더 보기</string>
+    <string name="todo_detail_menu_archive">보관함으로 보내기</string>
+    <string name="todo_detail_subtask_section">하위 작업</string>
+    <string name="todo_detail_show_completed">완료된 작업 보기</string>
+    <string name="todo_detail_hide_completed">완료된 작업 숨기기</string>
+    <string name="todo_subtask_cd_options">하위 작업 옵션</string>
+    <string name="todo_subtask_add_placeholder">하위 작업 추가하기</string>
+    <string name="todo_delete_dialog_title">할 일을 삭제할까요?</string>
+    <string name="todo_delete_dialog_body">삭제한 할 일은 되돌릴 수 없어요.</string>
+
+    <!-- 공용 액션 -->
+    <string name="todo_edit">수정</string>
+    <string name="todo_delete">삭제</string>
+    <string name="todo_cancel">취소</string>
+
+    <!-- 스낵바 -->
+    <string name="todo_snackbar_undo">실행취소</string>
+    <string name="todo_snackbar_archived">보관함으로 옮겼어요</string>
+    <string name="todo_snackbar_restored">할 일로 되돌렸어요</string>
+
+    <!-- 보관함 — 홈 햄버거 메뉴 항목과 화면 제목이 같은 말이라 한 키다. -->
+    <string name="todo_archive">보관함</string>
+    <string name="todo_archive_empty_title">보관함이 비어 있어요</string>
+    <string name="todo_archive_empty_description">나중으로 미룬 할 일이 여기에 모여요</string>
+
+    <!-- Revisit(어제 되짚기) -->
+    <string name="todo_revisit_cta">오늘 할 일 정하기</string>
+    <string name="todo_revisit_date_today">%1$s · 오늘</string>
+    <string name="todo_revisit_greeting">다시 만나서 반가워요</string>
+    <string name="todo_revisit_greeting_named">다시 만나서 반가워요,\n%1$s님</string>
+
+    <!-- 어제의 기록 카드 — headline/caption은 같은 3분기(전부 완료 / 하나도 못 함 / 일부). -->
+    <string name="todo_revisit_memory_card_title">어제의 기록</string>
+    <string name="todo_revisit_headline_all_done">%1$d개 다 끝냈어요!</string>
+    <string name="todo_revisit_headline_none_done">어제는 %1$d개를 적어두셨어요</string>
+    <string name="todo_revisit_headline_partial">%1$d개 중 %2$d개를 끝냈어요!</string>
+    <string name="todo_revisit_caption_all_done">완벽한 하루였어요</string>
+    <string name="todo_revisit_caption_none_done">오늘 다시 시작하면 돼요</string>
+    <string name="todo_revisit_caption_partial">꾸준히 잘하고 있어요</string>
+    <string name="todo_revisit_overflow_more">외 %1$d개</string>
+
+    <!-- 탱글이의 제안 카드 -->
+    <string name="todo_revisit_suggest_card_title">탱글이의 제안</string>
+    <string name="todo_revisit_suggestion">어제 남은 \'%1$s\'부터 가볍게 시작해볼까요? 잘게 쪼개면 훨씬 쉬워요.</string>
+    <string name="todo_revisit_suggestion_fallback">어제처럼 오늘도 가볍게 시작해볼까요?</string>
+</resources>

@@ -9,12 +9,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleButtonRole
 import com.untangle.core.designsystem.component.UntangleButtonSize
 import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R
 
 /**
  * Full-content error state — the same centred [StatusColumn] rhythm as
@@ -32,7 +34,7 @@ fun UntangleErrorState(
     description: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    retryLabel: String = "다시 시도",
+    retryLabel: String = stringResource(R.string.ui_error_state_retry),
     iconTint: Color = UntangleTheme.colors.priorityHigh.strong,
     iconBackground: Color = UntangleTheme.colors.background.darkgray,
     action: (@Composable () -> Unit)? = null,

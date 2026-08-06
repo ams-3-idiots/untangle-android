@@ -26,12 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.R
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleShapes
@@ -68,6 +70,9 @@ fun UntangleCheckbox(
     val spec = shape.spec(UntangleTheme.shapes, UntangleTheme.dimens)
     val fillColor = color ?: UntangleTheme.colors.primary.normal
     val ringColor = color ?: UntangleTheme.colors.label.disable
+    // `semantics { }` is not a composable scope — read both labels here and capture them.
+    val checkedCd = stringResource(R.string.ds_checkbox_cd_checked)
+    val uncheckedCd = stringResource(R.string.ds_checkbox_cd_unchecked)
 
     // When checked the border matches the fill → a solid disc.
     val animatedFill by animateColorAsState(
@@ -85,7 +90,7 @@ fun UntangleCheckbox(
             .size(size)
             .clip(spec.container)
             .pressScaleClickable(onClick = onToggle, role = Role.Checkbox)
-            .semantics { contentDescription = if (checked) "완료됨" else "미완료" }
+            .semantics { contentDescription = if (checked) checkedCd else uncheckedCd }
             .background(animatedFill, spec.container)
             .border(spec.ringWidth, animatedBorder, spec.container),
     ) {

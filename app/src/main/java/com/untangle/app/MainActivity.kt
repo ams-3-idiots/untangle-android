@@ -45,8 +45,8 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.analytics.AnalyticsHelper
-import com.untangle.core.analytics.SessionRecorder
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute

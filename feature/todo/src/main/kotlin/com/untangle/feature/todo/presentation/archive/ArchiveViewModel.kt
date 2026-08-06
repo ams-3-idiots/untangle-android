@@ -1,10 +1,12 @@
 package com.untangle.feature.todo.presentation.archive
 
 import androidx.lifecycle.viewModelScope
-import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.TaskStatus
+import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.TodoRoute
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.ObserveArchivedUseCase
 import com.untangle.feature.todo.logTaskStatusChanged
@@ -44,7 +46,7 @@ internal class ArchiveViewModel @Inject constructor(
                     completedSubtasks = null,
                 )
                 viewModelScope.launch { repository.restore(intent.todo.id) }
-                setSideEffect(ArchiveContract.SideEffect.ShowMessage("할 일로 되돌렸어요"))
+                setSideEffect(ArchiveContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_restored)))
             }
 
             ArchiveContract.Intent.Back ->

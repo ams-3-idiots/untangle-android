@@ -1,6 +1,7 @@
 package com.untangle.feature.login.presentation.login
 
 import com.untangle.core.common.base.BaseContract
+import com.untangle.core.common.ui.UiText
 import com.untangle.feature.login.domain.model.LoginFailureReason
 import com.untangle.feature.login.domain.model.ProviderCredential
 
@@ -19,10 +20,13 @@ internal interface LoginContract {
     sealed interface Intent : BaseContract.Intent {
         data class SubmitCredential(val credential: ProviderCredential) : Intent
 
-        /** Credential Manager 단계 실패 — 서버 경로가 아니라 분류를 호출부가 실어 보낸다. */
+        /**
+         * Credential Manager 단계 실패 — 서버 경로가 아니라 분류를 호출부가 실어 보낸다.
+         * [message]가 없으면(플랫폼 예외에 메시지 부재) ViewModel이 폴백 문구를 붙인다.
+         */
         data class SignInFailed(
             val reason: LoginFailureReason,
-            val message: String?,
+            val message: UiText?,
         ) : Intent
 
         data object DevSignIn : Intent
@@ -34,6 +38,6 @@ internal interface LoginContract {
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
-        data class ShowMessage(val message: String) : SideEffect
+        data class ShowMessage(val message: UiText) : SideEffect
     }
 }

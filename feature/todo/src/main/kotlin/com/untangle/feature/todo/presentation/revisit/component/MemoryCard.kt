@@ -20,13 +20,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.model.Importance
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.asString
 import com.untangle.core.ui.component.priority
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
 import com.untangle.feature.todo.presentation.component.TodayProgressSegments
 import com.untangle.feature.todo.presentation.revisit.RevisitContract
@@ -95,7 +98,7 @@ internal fun MemoryCard(
                     )
                 }
                 Text(
-                    text = "어제의 기록",
+                    text = stringResource(R.string.todo_revisit_memory_card_title),
                     style = typography.subtitle2,
                     color = colors.primary.dark,
                 )
@@ -113,7 +116,7 @@ internal fun MemoryCard(
                     fillFromEnd = false,
                 )
                 Text(
-                    text = state.caption,
+                    text = state.caption?.asString().orEmpty(),
                     style = typography.caption1,
                     color = colors.label.neutral,
                 )
@@ -127,7 +130,7 @@ internal fun MemoryCard(
             )
 
             Text(
-                text = state.headline,
+                text = state.headline?.asString().orEmpty(),
                 style = typography.title2,
                 color = colors.label.strong,
             )
@@ -141,7 +144,7 @@ internal fun MemoryCard(
                 }
                 if (state.overflowCount > 0) {
                     Text(
-                        text = "외 ${state.overflowCount}개",
+                        text = stringResource(R.string.todo_revisit_overflow_more, state.overflowCount),
                         style = typography.caption1,
                         color = colors.label.neutral,
                         modifier = Modifier.padding(top = dimens.space1),

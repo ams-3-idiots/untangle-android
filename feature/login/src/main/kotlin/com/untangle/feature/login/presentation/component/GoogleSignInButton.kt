@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -68,7 +69,7 @@ internal fun GoogleSignInButton(
         )
         Spacer(Modifier.width(LOGO_TEXT_GAP))
         Text(
-            text = "Google 계정으로 로그인",
+            text = stringResource(R.string.login_google_sign_in),
             // 가이드라인 권장은 Roboto Medium 14sp — Pretendard 단일 폰트 스택이라 최근접 슬롯으로 대체.
             style = UntangleTheme.typography.subtitle2,
             color = GOOGLE_BUTTON_LABEL,

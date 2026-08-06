@@ -14,9 +14,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.todo.R
 
 // 디자인 정본(Figma `[Page] Revisit` 418:22159) 실측값 중 디자인 시스템 슬롯이 없는 것들.
 private val SuggestHorizontalPadding = 18.dp
@@ -65,7 +67,7 @@ internal fun SuggestCard(
             verticalArrangement = Arrangement.spacedBy(SuggestTitleGap),
         ) {
             Text(
-                text = "탱글이의 제안",
+                text = stringResource(R.string.todo_revisit_suggest_card_title),
                 style = typography.subtitle2,
                 color = colors.primary.dark,
             )
