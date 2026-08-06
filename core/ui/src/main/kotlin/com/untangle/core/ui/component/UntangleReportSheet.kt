@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBottomSheet
@@ -36,6 +37,7 @@ import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R
 
 /** 제출 후에도 스스로 닫지 않는다 — 가시성은 호출부 소관. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,7 +84,7 @@ private fun ReportSheetContent(
         Spacer(Modifier.height(dimens.space4))
 
         Text(
-            text = "어떤 유형의 문제를 보고하시겠습니까?",
+            text = stringResource(R.string.ui_report_sheet_type_label),
             style = typography.subtitle2,
             color = colors.label.strong,
         )
@@ -98,7 +100,8 @@ private fun ReportSheetContent(
                     .padding(horizontal = dimens.space5, vertical = dimens.space3),
             ) {
                 Text(
-                    text = selectedType?.let { typeOptions[it] } ?: "선택",
+                    text = selectedType?.let { typeOptions[it] }
+                        ?: stringResource(R.string.ui_report_sheet_type_placeholder),
                     style = typography.body2,
                     color = if (canSubmit) colors.label.strong else colors.label.neutral,
                     modifier = Modifier.weight(1f),
@@ -129,7 +132,7 @@ private fun ReportSheetContent(
         UntangleTextField(
             value = detail,
             onValueChange = { detail = it },
-            placeholder = "자세히 알려주세요 (선택)",
+            placeholder = stringResource(R.string.ui_report_sheet_detail_placeholder),
             shape = UntangleTheme.shapes.lg,
             singleLine = false,
             modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
@@ -141,7 +144,7 @@ private fun ReportSheetContent(
 
         Row(horizontalArrangement = Arrangement.spacedBy(dimens.space2)) {
             UntangleButton(
-                text = "취소",
+                text = stringResource(R.string.ui_report_sheet_cancel),
                 onClick = onCancel,
                 modifier = Modifier.weight(1f),
                 style = UntangleButtonStyle.Solid,
@@ -149,7 +152,7 @@ private fun ReportSheetContent(
                 size = UntangleButtonSize.Medium,
             )
             UntangleButton(
-                text = "제출",
+                text = stringResource(R.string.ui_report_sheet_submit),
                 onClick = { selectedType?.let { onSubmit(it, detail.trim().ifBlank { null }) } },
                 modifier = Modifier.weight(1f),
                 role = UntangleButtonRole.Primary,

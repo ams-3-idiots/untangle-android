@@ -10,9 +10,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import com.untangle.core.common.legal.LegalLinks
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleScreenHeader
+import com.untangle.feature.settings.R
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
 import com.untangle.feature.settings.presentation.component.SessionRecordingRow
 
@@ -40,12 +42,12 @@ internal fun PrivacyScreen(
                 .statusBarsPadding(),
         ) {
             UntangleScreenHeader(
-                title = "개인정보 처리",
+                title = stringResource(R.string.settings_row_privacy),
                 onBack = { onIntent(PrivacyContract.Intent.Back) },
             )
 
             ExternalLinkRow(
-                title = "개인정보 처리방침",
+                title = stringResource(R.string.settings_privacy_policy_link),
                 icon = Icons.Outlined.PrivacyTip,
                 url = LegalLinks.PRIVACY_POLICY_URL,
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),

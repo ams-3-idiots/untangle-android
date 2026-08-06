@@ -20,8 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.Dialog
+import com.untangle.core.designsystem.R
 import com.untangle.core.designsystem.theme.LocalUntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 
@@ -37,8 +39,8 @@ fun UntangleDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     text: String? = null,
-    confirmLabel: String = "확인",
-    dismissLabel: String? = "취소",
+    confirmLabel: String = stringResource(R.string.ds_dialog_confirm),
+    dismissLabel: String? = stringResource(R.string.ds_dialog_dismiss),
     destructive: Boolean = false,
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
@@ -75,8 +77,8 @@ private fun UntangleDialogContent(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     text: String? = null,
-    confirmLabel: String = "확인",
-    dismissLabel: String? = "취소",
+    confirmLabel: String = stringResource(R.string.ds_dialog_confirm),
+    dismissLabel: String? = stringResource(R.string.ds_dialog_dismiss),
     destructive: Boolean = false,
 ) {
     Column(

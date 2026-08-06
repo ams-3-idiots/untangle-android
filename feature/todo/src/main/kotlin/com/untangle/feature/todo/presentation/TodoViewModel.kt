@@ -4,9 +4,11 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.TaskStatus
+import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoHome
@@ -153,7 +155,7 @@ internal class TodoViewModel @Inject constructor(
                     viewModelScope.launch { repository.setStatus(it, TaskStatus.ARCHIVED) }
                     setSideEffect(
                         TodoContract.SideEffect.ShowUndoMessage(
-                            message = "보관함으로 옮겼어요",
+                            message = uiText(R.string.todo_snackbar_archived),
                             undo = TodoContract.Intent.RestoreTodo(it),
                         ),
                     )

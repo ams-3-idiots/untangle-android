@@ -12,10 +12,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
+import com.untangle.core.ui.component.resolve
 import com.untangle.feature.onboarding.presentation.OnboardingContract
 import com.untangle.feature.onboarding.presentation.OnboardingNameScreen
 import com.untangle.feature.onboarding.presentation.OnboardingViewModel
@@ -34,6 +36,7 @@ fun OnboardingNameRoute() {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     // 진입마다 제안을 다시 읽는다 — VM은 Activity 스코프로 잔존해 재온보딩 때 init이 재실행되지 않는다.
     LaunchedEffect(Unit) {
@@ -44,7 +47,7 @@ fun OnboardingNameRoute() {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is OnboardingContract.SideEffect.ShowMessage ->
-                    snackbarHostState.showSnackbar(effect.message)
+                    snackbarHostState.showSnackbar(effect.message.resolve(context))
             }
         }
     }

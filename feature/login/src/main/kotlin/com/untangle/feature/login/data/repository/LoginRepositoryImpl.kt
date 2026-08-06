@@ -1,9 +1,12 @@
 package com.untangle.feature.login.data.repository
 
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.ui.UiText
+import com.untangle.core.common.ui.uiText
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.isCommonErrorHandling
 import com.untangle.core.network.error.matchErrorTypeOrNull
+import com.untangle.feature.login.R
 import com.untangle.feature.login.data.remote.dto.ProblemDto
 import com.untangle.feature.login.domain.model.LoginErrorType
 import com.untangle.feature.login.domain.model.LoginFailure
@@ -16,6 +19,11 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 import javax.inject.Inject
 
+/**
+ * The slice's **single error-translation point**: every failure becomes a [LoginFailure] carrying
+ * both the user-facing message (unresolved [UiText] — this layer has no `Context`) and the
+ * analytics `reason` before it leaves the data layer — transport DTOs/exceptions never leak past here.
+ */
 internal class LoginRepositoryImpl @Inject constructor(
     private val sessionManager: SessionManager,
 ) : LoginRepository {
@@ -27,6 +35,10 @@ internal class LoginRepositoryImpl @Inject constructor(
 
     override val isDevLoginAvailable: Boolean get() = sessionManager.isDevLoginAvailable
 
+    /**
+     * The dev seam degrades to `false` instead of throwing → dev-facing message; anything that
+     * *does* throw (e.g. an empty token response) goes through the same [toFailure] as login.
+     */
     override suspend fun devLogin(): Result<Unit> =
         runCatchingCancellable { sessionManager.devLogin() }.fold(
             onSuccess = { acquired ->
@@ -34,7 +46,10 @@ internal class LoginRepositoryImpl @Inject constructor(
                     Result.success(Unit)
                 } else {
                     Result.failure(
-                        LoginFailure(LoginFailureReason.DEV_UNAVAILABLE, DEV_LOGIN_MESSAGE),
+                        LoginFailure(
+                            LoginFailureReason.DEV_UNAVAILABLE,
+                            uiText(R.string.login_error_dev_unavailable),
+                        ),
                     )
                 }
             },
@@ -48,46 +63,50 @@ internal class LoginRepositoryImpl @Inject constructor(
         onFailure = { Result.failure(it.toFailure()) },
     )
 
-    // RFC7807 detail은 최후 폴백 — 영문일 수 있어 매핑된 한국어 카피가 우선한다.
+    // 3분기: HTTP/오프라인/기타. RFC7807 detail은 최후 폴백(영문일 수 있음) — 매핑된 카피 우선.
     private fun Throwable.toFailure(): LoginFailure = when (this) {
         is HttpResponseException -> when {
             matchErrorTypeOrNull<LoginErrorType>() == LoginErrorType.INVALID_ID_TOKEN ||
                 rawCode == 401 -> LoginFailure(
                 LoginFailureReason.INVALID_TOKEN,
-                "구글 계정 확인에 실패했어요. 다시 시도해주세요.",
+                uiText(R.string.login_error_invalid_token),
             )
 
             matchErrorTypeOrNull<LoginErrorType>() == LoginErrorType.VALIDATION ||
                 rawCode == 422 -> LoginFailure(
                 LoginFailureReason.VALIDATION,
-                "로그인 요청이 올바르지 않아요. 다시 시도해주세요.",
+                uiText(R.string.login_error_validation),
             )
 
             isCommonErrorHandling() -> LoginFailure(
                 LoginFailureReason.SERVER,
-                "일시적인 서버 문제로 로그인하지 못했어요. 잠시 후 다시 시도해주세요.",
+                uiText(R.string.login_error_server),
             )
 
             else -> LoginFailure(
                 LoginFailureReason.UNKNOWN,
-                problemDetailOrNull() ?: GENERIC_MESSAGE,
+                problemDetailOrNull() ?: uiText(R.string.login_error_generic),
             )
         }
 
-        is IOException -> LoginFailure(LoginFailureReason.OFFLINE, "네트워크 연결을 확인해주세요.")
+        is IOException -> LoginFailure(
+            LoginFailureReason.OFFLINE,
+            uiText(R.string.login_error_offline),
+        )
 
-        else -> LoginFailure(LoginFailureReason.UNKNOWN, GENERIC_MESSAGE)
+        else -> LoginFailure(LoginFailureReason.UNKNOWN, uiText(R.string.login_error_generic))
     }
 
-    /** 원본 에러 바디는 `cause?.message`에 실려 온다(core:network 계약). */
-    private fun HttpResponseException.problemDetailOrNull(): String? =
+    /**
+     * Best-effort parse of the RFC7807 `detail` from the raw error body (`cause?.message`).
+     * 서버가 런타임에 만든 문장이라 리소스가 될 수 없다 → [UiText.Raw].
+     */
+    private fun HttpResponseException.problemDetailOrNull(): UiText.Raw? =
         cause?.message?.let { body ->
             runCatching { PROBLEM_JSON.decodeFromString<ProblemDto>(body).detail }.getOrNull()
-        }?.takeIf { it.isNotBlank() }
+        }?.takeIf { it.isNotBlank() }?.let { UiText.Raw(it) }
 
     private companion object {
-        const val GENERIC_MESSAGE = "로그인에 실패했어요. 잠시 후 다시 시도해주세요."
-        const val DEV_LOGIN_MESSAGE = "개발 계정으로 로그인하지 못했어요. TEST_KEY와 서버 상태를 확인해주세요."
         val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
     }
 }

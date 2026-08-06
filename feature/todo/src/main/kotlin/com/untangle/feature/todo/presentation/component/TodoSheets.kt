@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ import com.untangle.core.ui.component.EstimatePickerChip
 import com.untangle.core.ui.component.MemoToggleChip
 import com.untangle.core.ui.component.UntangleDetailSheet
 import com.untangle.core.ui.component.UntangleInputBar
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.presentation.TodoContract
@@ -107,7 +109,7 @@ internal fun AddTodoSheet(
     UntangleBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(modifier = Modifier.imePadding()) {
             Text(
-                text = "다음은 뭘 해야 할까요?",
+                text = stringResource(R.string.todo_add_sheet_title),
                 style = UntangleTheme.typography.title2,
                 color = colors.label.strong,
             )
@@ -122,7 +124,7 @@ internal fun AddTodoSheet(
                     titleDraft = ""
                     memoDraft = ""
                 },
-                placeholder = "할 일을 빠르게 적어보세요",
+                placeholder = stringResource(R.string.todo_add_sheet_title_placeholder),
                 focusRequester = titleFocus,
             )
 
@@ -132,7 +134,7 @@ internal fun AddTodoSheet(
                 UntangleTextField(
                     value = memoDraft,
                     onValueChange = { memoDraft = it },
-                    placeholder = "메모 (선택)",
+                    placeholder = stringResource(R.string.todo_add_sheet_memo_placeholder),
                     textStyle = UntangleTheme.typography.body2.copy(color = colors.label.normal),
                     shape = UntangleTheme.shapes.md,
                     backgroundColor = colors.background.gray,
@@ -225,7 +227,11 @@ internal fun EditTodoSheet(
             Spacer(Modifier.height(dimens.space5))
 
             UntangleButton(
-                text = if (target.subtasks.isEmpty()) "할 일 쪼개기" else "더 쪼개기",
+                text = if (target.subtasks.isEmpty()) {
+                    stringResource(R.string.todo_detail_split_cta)
+                } else {
+                    stringResource(R.string.todo_detail_split_more_cta)
+                },
                 onClick = { onIntent(TodoContract.Intent.SplitTodo) },
                 role = UntangleButtonRole.Secondary,
                 leadingIcon = UntangleIcons.Scissors,
@@ -237,10 +243,10 @@ internal fun EditTodoSheet(
         // 삭제가 실행취소 대신 확인 다이얼로그를 쓰는 이유.
         if (confirmDelete) {
             UntangleDialog(
-                title = "할 일을 삭제할까요?",
-                text = "삭제한 할 일은 되돌릴 수 없어요.",
-                confirmLabel = "삭제",
-                dismissLabel = "취소",
+                title = stringResource(R.string.todo_delete_dialog_title),
+                text = stringResource(R.string.todo_delete_dialog_body),
+                confirmLabel = stringResource(R.string.todo_delete),
+                dismissLabel = stringResource(R.string.todo_cancel),
                 destructive = true,
                 onConfirm = {
                     confirmDelete = false
@@ -274,7 +280,7 @@ private fun EditHeaderMenu(
                 focusManager.clearFocus(force = true)
                 menuOpen = true
             },
-            contentDescription = "더 보기",
+            contentDescription = stringResource(R.string.todo_detail_cd_more),
             style = UntangleIconButtonStyle.Neutral,
             shape = UntangleIconButtonShape.Box,
         )
@@ -286,7 +292,13 @@ private fun EditHeaderMenu(
             tonalElevation = 0.dp,
         ) {
             DropdownMenuItem(
-                text = { Text("할 일 쪼개기", style = typography.body1, color = colors.label.strong) },
+                text = {
+                    Text(
+                        text = stringResource(R.string.todo_detail_split_cta),
+                        style = typography.body1,
+                        color = colors.label.strong,
+                    )
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = UntangleIcons.Scissors,
@@ -301,7 +313,13 @@ private fun EditHeaderMenu(
                 },
             )
             DropdownMenuItem(
-                text = { Text("보관함으로 보내기", style = typography.body1, color = colors.label.strong) },
+                text = {
+                    Text(
+                        text = stringResource(R.string.todo_detail_menu_archive),
+                        style = typography.body1,
+                        color = colors.label.strong,
+                    )
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = UntangleIcons.Box,
@@ -316,7 +334,13 @@ private fun EditHeaderMenu(
                 },
             )
             DropdownMenuItem(
-                text = { Text("삭제", style = typography.body1, color = colors.priorityHigh.strong) },
+                text = {
+                    Text(
+                        text = stringResource(R.string.todo_delete),
+                        style = typography.body1,
+                        color = colors.priorityHigh.strong,
+                    )
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = UntangleIcons.Trash,
@@ -358,7 +382,7 @@ private fun SubtaskSection(
         horizontalArrangement = Arrangement.spacedBy(dimens.space1),
     ) {
         Text(
-            text = "하위 작업",
+            text = stringResource(R.string.todo_detail_subtask_section),
             style = typography.label2,
             color = colors.label.neutral,
         )
@@ -378,7 +402,11 @@ private fun SubtaskSection(
         Spacer(Modifier.weight(1f))
         if (completed.isNotEmpty()) {
             Text(
-                text = if (hideCompleted) "완료된 작업 보기" else "완료된 작업 숨기기",
+                text = if (hideCompleted) {
+                    stringResource(R.string.todo_detail_show_completed)
+                } else {
+                    stringResource(R.string.todo_detail_hide_completed)
+                },
                 style = typography.label2,
                 color = colors.label.alternative,
                 modifier = Modifier
@@ -506,7 +534,7 @@ private fun DetailSubtaskRow(
                     focusManager.clearFocus()
                     menuOpen = true
                 },
-                contentDescription = "하위 작업 옵션",
+                contentDescription = stringResource(R.string.todo_subtask_cd_options),
                 style = UntangleIconButtonStyle.Plain,
                 size = RowMenuButtonSize,
             )
@@ -518,7 +546,13 @@ private fun DetailSubtaskRow(
                 tonalElevation = 0.dp,
             ) {
                 DropdownMenuItem(
-                    text = { Text("수정", style = typography.body1, color = colors.label.strong) },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.todo_edit),
+                            style = typography.body1,
+                            color = colors.label.strong,
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = UntangleIcons.Pen,
@@ -533,7 +567,13 @@ private fun DetailSubtaskRow(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("삭제", style = typography.body1, color = colors.priorityHigh.strong) },
+                    text = {
+                        Text(
+                            text = stringResource(R.string.todo_delete),
+                            style = typography.body1,
+                            color = colors.priorityHigh.strong,
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = UntangleIcons.Trash,
@@ -593,7 +633,11 @@ internal fun AddSubtaskField(
             modifier = Modifier.weight(1f),
             decorationBox = { inner ->
                 if (draft.isEmpty()) {
-                    Text(text = "하위 작업 추가하기", color = colors.label.assistive, style = typography.body2)
+                    Text(
+                        text = stringResource(R.string.todo_subtask_add_placeholder),
+                        color = colors.label.assistive,
+                        style = typography.body2,
+                    )
                 }
                 inner()
             },

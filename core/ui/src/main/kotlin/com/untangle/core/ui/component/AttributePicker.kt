@@ -22,15 +22,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R
 
-// 정합 정본: Figma [Component] Btn/Time `182:12050` · Btn/Memo `196:16119` · Window `180:10727`.
+/*
+ * Shared attribute picker chips + dropdown — 어떤 **feature** 도메인 타입도 참조하지
+ * 않는다(걸리는 시간 = `Int?` 분 / 메모 토글 = `Boolean` / dropdown은 제네릭 `T`).
+ * 우선순위 chip은 없다 — 우선순위 UI는 은퇴, 편집 경로만 끊겼다(저장 계약 불변;
+ * 정본: core/ui/CLAUDE.md).
+ *
+ * 정합 정본: Figma [Component] Btn — Btn/Time `182:12050` · Btn/Memo `196:16119`,
+ * [Component] Window `180:10727`.
+ */
 
+/** One [사진4]-dropdown option: a value, its label, a leading glyph, and an optional glyph tint. */
 class PickerOption<T>(
     val value: T,
     val label: String,
@@ -39,8 +50,11 @@ class PickerOption<T>(
 )
 
 /**
- * `UntangleChip` 아톰이 아니라 토큰으로 직접 조합한다 — 아톰의 고정 style enum으로는 상태별
- * fill을 아톰 API 변경 없이 표현할 수 없다.
+ * Shared picker/attribute chip surface (Figma Btn/Time `182:12050`): a `20dp icon +
+ * label` pill, every colour hoisted so each state is a pure token choice. Private:
+ * only this file's chips render through it. Composed from designsystem tokens (not the
+ * UntangleChip atom) because the atom's fixed style enum can't express the per-state
+ * fills without an atom API change.
  */
 @Composable
 private fun AttributeChip(
@@ -79,7 +93,12 @@ private fun AttributeChip(
     }
 }
 
-/** 호출부가 picker chip을 감싼 [Box]가 앵커다. 후행 ✓(현재 선택)는 정본 시트에 없는 추가분. */
+/**
+ * The Window/Basic dropdown (Figma [Component] Window `180:10727`): a white,
+ * `card`-rounded [DropdownMenu], anchored by the [Box] the caller wraps around its
+ * picker chip. Generic + domain-free — any option type [T]. A trailing ✓ marks the
+ * current selection (an affordance the static component sheet omits but the live menu needs).
+ */
 @Composable
 fun <T> AttributeDropdownMenu(
     expanded: Boolean,
@@ -90,6 +109,7 @@ fun <T> AttributeDropdownMenu(
 ) {
     val colors = UntangleTheme.colors
     val check = UntangleIcons.Check
+    val selectedCd = stringResource(R.string.ui_dropdown_cd_selected)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -112,7 +132,7 @@ fun <T> AttributeDropdownMenu(
                     if (option.value == selected) {
                         Icon(
                             imageVector = check,
-                            contentDescription = "선택됨",
+                            contentDescription = selectedCd,
                             tint = colors.primary.normal,
                             modifier = Modifier.size(18.dp),
                         )
@@ -127,6 +147,11 @@ fun <T> AttributeDropdownMenu(
     }
 }
 
+/**
+ * 걸리는 시간 picker chip (도메인-free — `Int?` 분 기반; Figma Btn/Time Disable/Active):
+ * tapping opens the Window dropdown (+ 없음 to clear). When [reflectValue] and a value
+ * is set the chip takes the Active look ("N분"); otherwise the neutral "걸리는 시간" look.
+ */
 @Composable
 fun EstimatePickerChip(
     minutes: Int?,
@@ -148,7 +173,7 @@ fun EstimatePickerChip(
             )
         } else {
             AttributeChip(
-                label = "걸리는 시간",
+                label = stringResource(R.string.ui_estimate_chip_label),
                 icon = clock,
                 onClick = { open = true },
                 background = colors.background.basic,
@@ -161,7 +186,7 @@ fun EstimatePickerChip(
             expanded = open,
             options = ESTIMATE_PRESETS.map { m ->
                 PickerOption<Int?>(m, estimateLabel(m), clock)
-            } + PickerOption<Int?>(null, "없음", clock),
+            } + PickerOption<Int?>(null, stringResource(R.string.ui_estimate_option_none), clock),
             selected = minutes,
             onSelect = onSelect,
             onDismiss = { open = false },
@@ -169,6 +194,12 @@ fun EstimatePickerChip(
     }
 }
 
+/**
+ * 메모 토글 chip (Figma Btn/Memo `196:16119` Disable/Active) — the sibling private
+ * [AttributeChip]으로 조합해 Time picker chip과 상태 룩을 맞춘다. Label은 항상 "메모".
+ *
+ * @param onClick invoked on tap (opens/focuses the memo field at the call site).
+ */
 @Composable
 fun MemoToggleChip(
     hasMemo: Boolean,
@@ -178,7 +209,7 @@ fun MemoToggleChip(
     val colors = UntangleTheme.colors
     if (hasMemo) {
         AttributeChip(
-            label = "메모",
+            label = stringResource(R.string.ui_memo_chip_label),
             icon = UntangleIcons.Memo,
             onClick = onClick,
             modifier = modifier,
@@ -188,7 +219,7 @@ fun MemoToggleChip(
         )
     } else {
         AttributeChip(
-            label = "메모",
+            label = stringResource(R.string.ui_memo_chip_label),
             icon = UntangleIcons.Memo,
             onClick = onClick,
             modifier = modifier,
@@ -200,9 +231,25 @@ fun MemoToggleChip(
     }
 }
 
-fun estimateLabel(minutes: Int): String =
-    if (minutes >= 60 && minutes % 60 == 0) "${minutes / 60}시간" else "${minutes}분"
+/**
+ * 예상 시간 표기의 **정본** — 분을 사람이 읽는 라벨로 옮기는 앱 전체의 단일 구현.
+ * `h = 분/60` · `r = 분%60` → 둘 다 있으면 "N시간 M분", 시간만 있으면 "N시간", 그 외 "M분"
+ * (90 → "1시간 30분" · 120 → "2시간" · 45 → "45분").
+ *
+ * 문구가 리소스라 `@Composable`이다 — 호출부는 composition 안이어야 한다.
+ */
+@Composable
+fun estimateLabel(minutes: Int): String {
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return when {
+        hours > 0 && rest > 0 -> stringResource(R.string.ui_duration_hours_minutes, hours, rest)
+        hours > 0 -> stringResource(R.string.ui_duration_hours, hours)
+        else -> stringResource(R.string.ui_duration_minutes, minutes)
+    }
+}
 
+/** 걸리는 시간 preset minutes (dropdown) — labels derived via [estimateLabel] (single source). */
 val ESTIMATE_PRESETS: List<Int> = listOf(5, 15, 30, 60)
 
 @Preview(showBackground = true)

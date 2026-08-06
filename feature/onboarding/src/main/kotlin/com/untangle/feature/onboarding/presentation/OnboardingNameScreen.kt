@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -32,6 +33,7 @@ import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.onboarding.R
 
 @Composable
 internal fun OnboardingNameScreen(
@@ -72,7 +74,7 @@ internal fun OnboardingNameScreen(
             )
             Spacer(Modifier.height(UntangleTheme.dimens.space7))
             Text(
-                text = "이름을 알려주세요!",
+                text = stringResource(R.string.onboarding_name_title),
                 style = UntangleTheme.typography.title1,
                 color = UntangleTheme.colors.label.strong,
                 textAlign = TextAlign.Center,
@@ -81,7 +83,7 @@ internal fun OnboardingNameScreen(
             UntangleTextField(
                 value = state.name,
                 onValueChange = onNameChange,
-                placeholder = "예: 김영희",
+                placeholder = stringResource(R.string.onboarding_name_placeholder),
                 textStyle = UntangleTheme.typography.body1,
                 shape = UntangleTheme.shapes.lg,
                 backgroundColor = UntangleTheme.colors.background.basic,
@@ -99,7 +101,7 @@ internal fun OnboardingNameScreen(
             )
             Spacer(Modifier.height(UntangleTheme.dimens.space5))
             ConfirmButton(
-                text = "확인",
+                text = stringResource(R.string.onboarding_name_confirm),
                 onClick = onConfirm,
                 enabled = state.canConfirm,
                 modifier = Modifier.fillMaxWidth(),
@@ -110,14 +112,14 @@ internal fun OnboardingNameScreen(
             if (state.canSignOut) {
                 Spacer(Modifier.height(UntangleTheme.dimens.space5))
                 Text(
-                    text = "이름이 계속 저장되지 않나요? 로그아웃 후 다시 로그인하면 해결될 수 있어요.",
+                    text = stringResource(R.string.onboarding_name_save_failure_hint),
                     style = UntangleTheme.typography.caption1,
                     color = UntangleTheme.colors.label.neutral,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(UntangleTheme.dimens.space1))
                 UntangleButton(
-                    text = "로그아웃하고 다시 시작하기",
+                    text = stringResource(R.string.onboarding_name_sign_out),
                     onClick = onSignOut,
                     style = UntangleButtonStyle.Text,
                     role = UntangleButtonRole.Assistive,

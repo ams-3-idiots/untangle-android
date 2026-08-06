@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -24,6 +25,7 @@ import com.untangle.core.designsystem.component.UntangleButtonSize
 import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.login.R
 import com.untangle.feature.login.presentation.component.GoogleSignInButton
 import com.untangle.feature.login.presentation.component.LegalConsentNotice
 
@@ -58,14 +60,14 @@ internal fun LoginScreen(
         )
         Spacer(Modifier.height(UntangleTheme.dimens.space6))
         Text(
-            text = "생각을 정리하고,\n바로 시작해보세요",
+            text = stringResource(R.string.login_hero_title),
             style = UntangleTheme.typography.title1,
             color = UntangleTheme.colors.label.strong,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(UntangleTheme.dimens.space3))
         Text(
-            text = "Untangle과 함께 할 일을 잘게 나눠\n오늘 할 하나를 정해요",
+            text = stringResource(R.string.login_hero_subtitle),
             style = UntangleTheme.typography.body1,
             color = UntangleTheme.colors.label.neutral,
             textAlign = TextAlign.Center,
@@ -93,7 +95,7 @@ internal fun LoginScreen(
         if (state.devLoginAvailable) {
             Spacer(Modifier.height(UntangleTheme.dimens.space2))
             UntangleButton(
-                text = "개발 계정으로 로그인",
+                text = stringResource(R.string.login_dev_sign_in),
                 onClick = onDevSignInClick,
                 style = UntangleButtonStyle.Text,
                 role = UntangleButtonRole.Assistive,

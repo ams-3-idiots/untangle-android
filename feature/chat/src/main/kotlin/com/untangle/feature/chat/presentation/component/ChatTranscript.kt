@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleChip
@@ -28,6 +29,7 @@ import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMessage
 import com.untangle.feature.chat.presentation.ChatMode
@@ -172,7 +174,7 @@ private fun FeedbackRow(
         Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
             Icon(
                 imageVector = if (thumbedUp) UntangleIcons.ThumbsUpBold else UntangleIcons.ThumbsUp,
-                contentDescription = "도움이 됐어요",
+                contentDescription = stringResource(R.string.chat_feedback_cd_thumbs_up),
                 tint = if (thumbedUp) colors.label.strong else colors.label.assistive,
                 modifier = Modifier
                     .size(16.dp)
@@ -180,7 +182,11 @@ private fun FeedbackRow(
             )
             Icon(
                 imageVector = if (reported) UntangleIcons.ThumbsDownBold else UntangleIcons.ThumbsDown,
-                contentDescription = if (reported) "신고 접수됨" else "응답 신고하기",
+                contentDescription = if (reported) {
+                    stringResource(R.string.chat_feedback_cd_reported)
+                } else {
+                    stringResource(R.string.chat_report_sheet_title)
+                },
                 tint = if (reported) colors.label.strong else colors.label.assistive,
                 modifier = Modifier
                     .size(16.dp)
@@ -238,7 +244,7 @@ private fun ModeSwitchRow(label: String) {
             modifier = Modifier.size(16.dp),
         )
         Text(
-            text = "$label 모드 전환",
+            text = stringResource(R.string.chat_mode_switch_label, label),
             style = UntangleTheme.typography.subtitle2,
             color = colors.primary.normal,
         )

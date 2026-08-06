@@ -25,11 +25,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R
 
 /**
  * Figma 정본 `196:18938`. 정본엔 X(닫기)가 없다 — dismiss는 스와이프/스크림.
@@ -48,7 +50,7 @@ fun UntangleDetailSheet(
     modifier: Modifier = Modifier,
     checked: Boolean? = null,
     onToggleChecked: (() -> Unit)? = null,
-    titlePlaceholder: String = "할 일 제목",
+    titlePlaceholder: String = stringResource(R.string.ui_detail_sheet_title_placeholder),
     headerMenu: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -115,7 +117,7 @@ fun UntangleDetailSheet(
                 UntangleTextField(
                     value = memo,
                     onValueChange = onMemoChange,
-                    placeholder = "필요한 내용을 메모하세요",
+                    placeholder = stringResource(R.string.ui_detail_sheet_memo_placeholder),
                     textStyle = typography.body2.copy(color = colors.label.normal),
                     shape = UntangleTheme.shapes.md,
                     backgroundColor = colors.background.gray,

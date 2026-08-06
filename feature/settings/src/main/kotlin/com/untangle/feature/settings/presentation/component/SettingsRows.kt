@@ -20,13 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.settings.R
 
-private const val RECORDING_CAPTION =
-    "앱 화면과 조작을 기록해 사용성 개선에 사용해요. 끄면 이후로는 수집하지 않아요 " +
-        "(끄기 전에 수집된 기록은 남아 있어요)."
-
+/**
+ * 설정 계층의 기본 행 — 아이콘 + 제목 + chevron. 목적지가 앱 안이든 밖이든 같은 모양이라
+ * 한 컴포저블이 그린다(하위 화면 진입·모달 열기·외부 링크).
+ */
 @Composable
 internal fun SettingsNavRow(
     title: String,
@@ -64,6 +66,7 @@ internal fun SettingsNavRow(
     }
 }
 
+/** 외부 링크 행 — 열기는 플랫폼 `UriHandler` 위임(피처가 `Intent`를 모르는 저장소 규약). */
 @Composable
 internal fun ExternalLinkRow(
     title: String,
@@ -76,17 +79,13 @@ internal fun ExternalLinkRow(
     SettingsNavRow(
         title = title,
         icon = icon,
-        // openUri는 처리할 앱이 없으면 던진다 — 법적 문서로 가는 길의 크래시가 최악이라 삼킨다.
+        // openUri는 처리할 앱이 없으면 던진다 — 법적 문서로 가는 길의 크래시가 최악이라 삼킨다(무음 실패 허용).
         onClick = { runCatching { uriHandler.openUri(url) } },
         modifier = modifier,
     )
 }
 
-/**
- * 제목은 **개인정보 처리방침 §2-가의 항목명 그대로** — "사용성 분석" 같은 넓은 이름은 GA4·크래시
- * 수집까지 끄는 것으로 읽히지만 이 스위치가 끄는 것은 화면 기록 하나뿐이다. 캡션이 "끄기 전
- * 기록은 남는다"를 밝히는 이유는 SDK에 회수 API가 없어서다(지키지 못할 약속을 하지 않는다).
- */
+/** 화면 이용 기록(세션 리플레이) 거부 스위치 — 캡션 문구의 근거는 그 문자열 리소스에 있다. */
 @Composable
 internal fun SessionRecordingRow(
     enabled: Boolean,
@@ -110,13 +109,13 @@ internal fun SessionRecordingRow(
             Spacer(Modifier.width(dimens.space3))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "화면 이용 기록",
+                    text = stringResource(R.string.settings_session_recording_title),
                     style = UntangleTheme.typography.body1,
                     color = colors.label.strong,
                 )
                 Spacer(Modifier.height(dimens.space1))
                 Text(
-                    text = RECORDING_CAPTION,
+                    text = stringResource(R.string.settings_session_recording_caption),
                     style = UntangleTheme.typography.caption1,
                     color = colors.label.neutral,
                 )
@@ -125,6 +124,7 @@ internal fun SessionRecordingRow(
             Switch(
                 checked = enabled,
                 onCheckedChange = onToggle,
+                // M3-native 위젯은 호출부가 색을 명시한다(브랜드 색은 ColorScheme를 지나지 않는다).
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = colors.staticWhite,
                     checkedTrackColor = colors.primary.normal,
@@ -138,7 +138,10 @@ internal fun SessionRecordingRow(
     }
 }
 
-/** [enabled]는 색만 뮤트한다 — 탭은 여전히 [onClick]에 닿으므로 호출부가 걸러야 한다. */
+/**
+ * 되돌릴 수 없는 동작 행(로그아웃·계정 삭제) — danger 틴트에 chevron 없음(이동이 아니라 실행).
+ * [enabled]=false면 뮤트되고 호출부가 탭을 흘려보낸다.
+ */
 @Composable
 internal fun DangerActionRow(
     title: String,

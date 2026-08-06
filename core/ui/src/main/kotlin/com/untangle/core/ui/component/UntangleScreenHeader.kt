@@ -8,10 +8,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R
 
 @Composable
 fun UntangleScreenHeader(
@@ -36,7 +38,7 @@ fun UntangleScreenHeader(
         UntangleIconButton(
             icon = UntangleIcons.ArrowLeft,
             onClick = onBack,
-            contentDescription = "뒤로",
+            contentDescription = stringResource(R.string.ui_screen_header_cd_back),
             style = UntangleIconButtonStyle.Plain,
             enabled = enabled,
         )

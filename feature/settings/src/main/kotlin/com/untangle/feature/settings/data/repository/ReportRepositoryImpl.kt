@@ -22,7 +22,8 @@ internal class ReportRepositoryImpl @Inject constructor(
                     sessionId = null,
                     sessionText = null,
                     reportType = reportType.toWire(),
-                    content = content.take(MAX_CONTENT_LENGTH),
+                    // 서버는 빈 content를 거절한다 — 세부 입력이 없으면 유형 코드로 채운다.
+                    content = content.ifBlank { reportType.toWire() }.take(MAX_CONTENT_LENGTH),
                 ),
             )
         }.fold(

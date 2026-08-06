@@ -4,7 +4,9 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
+import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatRoute
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
@@ -35,8 +37,24 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * [TodoRepository]만 가짜다 — 다섯 UseCase는 같은 mock 위에 세운 실체라, repository `coVerify`가
- * 쓰기 경로 전체를 증명한다.
+ * Tier 3 — [TodoViewModel]'s intent routing, driven exclusively through the public surface
+ * ([TodoViewModel.handleIntent] → `uiState` / `sideEffect`; `reduce`/`dispatch` are protected, #122).
+ * Only [TodoRepository] is faked: the five use cases are the real (thin) ones built over that same
+ * mock, so a `coVerify` on the repository proves the whole write path. `Dispatchers.setMain(
+ * UnconfinedTestDispatcher())` makes every `viewModelScope.launch` run to completion synchronously.
+ *
+ * Pinned behaviours (#138): the three new write intents ([TodoContract.Intent.UpdateSubtaskTitle] —
+ * including the blank-title no-op — [TodoContract.Intent.DeleteSubtask] and
+ * [TodoContract.Intent.RestoreTodo]) and the undoable archive notice
+ * ([TodoContract.SideEffect.ShowUndoMessage] carrying the reverse intent the Route fires back).
+ *
+ * (#147) the deferred completion: the hold window, the second-tap cancel, the immediate un-check,
+ * and the fact that the pending mark is cleared by the SSOT emission rather than by a timer.
+ *
+ * (#148) 오늘 0개일 때의 챗 자동 오픈도 여기서 고정한다 — 빈 홈에서 인자 없는 `ChatRoute()` 한 번,
+ * 두 번째 요청·다른 ViewModel 인스턴스에서는 무발화([ChatAutoOpenGate]), 로딩 중·비어 있지 않을
+ * 때는 무발화하되 **게이트를 태우지 않는다**. "지금 띄워도 되는 상황인가"는 호스트 신호라
+ * (`TodoRoute(autoOpenChatEnabled)`) 그 경우엔 인텐트 자체가 오지 않으며, 여기 범위 밖이다.
  */
 class TodoViewModelTest {
 
@@ -46,7 +64,10 @@ class TodoViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        // 빈 스트림 3종이라도 combine은 한 번 방출한다 = 픽스처 잡음 없이 isLoading → false.
+        // The home aggregate is not under test here: three empty streams still let the combine
+        // emit once (isLoading -> false) without any fixture noise. 부모 스트림 2종은 #141에서
+        // 논리적 날짜(`planned_for`) 인자를 받게 됐는데, 여기서는 어느 날짜로 조회하든 결과가
+        // 같아야 하므로 `any()`로 열어 둔다.
         every { repository.observeActiveTasks(any()) } returns flowOf(emptyList())
         every { repository.observeDoneTasks(any()) } returns flowOf(emptyList())
         every { repository.observeSubtasks() } returns flowOf(emptyList())
@@ -58,8 +79,9 @@ class TodoViewModelTest {
     }
 
     /**
-     * 챗 자동 오픈은 프로세스당 1회라, 여러 ViewModel 인스턴스가 하나의 [gate]를 공유하는 상황을
-     * 만들 수 있어야 한다. 기본값은 매번 새 게이트라 테스트끼리 서로 영향을 주지 않는다.
+     * [gate]를 인자로 받는 이유: 챗 자동 오픈은 **프로세스당 1회**라 그 규칙을 검증하려면 여러
+     * ViewModel 인스턴스가 하나의 게이트를 공유하는 상황(홈 엔트리 재생성)을 만들 수 있어야 한다.
+     * 기본값은 매번 새 게이트라 다른 테스트끼리는 서로 영향을 주지 않는다.
      */
     private fun vm(gate: ChatAutoOpenGate = ChatAutoOpenGate()) = TodoViewModel(
         observeHomeTodos = ObserveHomeTodosUseCase(repository),
@@ -72,13 +94,17 @@ class TodoViewModelTest {
         analytics = analytics,
     )
 
+    /** Opens the edit sheet on [id] so intents that read `editTargetId` have a target. */
     private fun TodoViewModel.openEdit(id: String) = handleIntent(TodoContract.Intent.EditTodo(id))
+
+    // ---- 하위작업 인라인 제목 편집 (#138) ------------------------------------------------------
 
     @Test
     fun updateSubtaskTitle_trims_andWritesThroughTheNarrowSeam() = runTest {
         vm().handleIntent(TodoContract.Intent.UpdateSubtaskTitle(id = "sub-1", title = "  1단계 다시  "))
 
         coVerify(exactly = 1) { repository.updateTitle("sub-1", "1단계 다시") }
+        // The narrow seam only — never the wider detail update.
         coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
     }
 
@@ -89,16 +115,21 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.UpdateSubtaskTitle(id = "sub-1", title = "   "))
         vm.handleIntent(TodoContract.Intent.UpdateSubtaskTitle(id = "sub-1", title = ""))
 
-        // 편집 중 필드를 비운 행은 마지막 실제 이름을 유지한다.
+        // A row keeps its last real name while the field is cleared mid-edit.
         coVerify(exactly = 0) { repository.updateTitle(any(), any()) }
     }
+
+    // ---- 하위 행 삭제 (#138) --------------------------------------------------------------------
 
     @Test
     fun deleteSubtask_softDeletesThatRowOnly() = runTest {
         vm().handleIntent(TodoContract.Intent.DeleteSubtask("sub-1"))
 
+        // No confirmation gate for a subtask (#138) — straight to the soft delete.
         coVerify(exactly = 1) { repository.delete("sub-1") }
     }
+
+    // ---- 보관 실행취소 (#138) -------------------------------------------------------------------
 
     @Test
     fun restoreTodo_goesThroughTheRestoreSeam_soTheTaskLandsOnToday() = runTest {
@@ -123,7 +154,11 @@ class TodoViewModelTest {
             val effect = awaitItem()
             assertThat(effect).isInstanceOf(TodoContract.SideEffect.ShowUndoMessage::class.java)
             val undoNotice = effect as TodoContract.SideEffect.ShowUndoMessage
-            assertThat(undoNotice.message).isEqualTo("보관함으로 옮겼어요")
+            // 문구는 리소스 참조로만 실려 나간다(#229) — 라이브러리 유닛 테스트에서는 모든
+            // `R.string.*`이 `0`이라 "어느 문구인가"까지는 여기서 고정되지 않는다. 이 단언이
+            // 지키는 것은 ViewModel이 문장을 직접 만들어(`UiText.Raw`) 보내지 않는다는 사실이다.
+            assertThat(undoNotice.message).isEqualTo(uiText(R.string.todo_snackbar_archived))
+            // The notice carries its own reverse operation, targeting the archived todo.
             assertThat(undoNotice.undo).isEqualTo(TodoContract.Intent.RestoreTodo("t1"))
             cancelAndIgnoreRemainingEvents()
         }
@@ -135,6 +170,7 @@ class TodoViewModelTest {
         vm.openEdit("t1")
         vm.handleIntent(TodoContract.Intent.ArchiveFromEdit)
 
+        // Exactly what TodoRoute does when the snackbar's "실행취소" is tapped.
         val undo = (vm.sideEffect.first() as TodoContract.SideEffect.ShowUndoMessage).undo
         vm.handleIntent(undo)
 
@@ -152,8 +188,11 @@ class TodoViewModelTest {
         vm.sideEffect.test { expectNoEvents() }
     }
 
+    // ---- 편집 시트 열림 플래그 --------------------------------------------------------------------
+    //
     // 파생 `editTarget`은 대상이 목록에 없으면 null이라, id만 남으면 화면에 없는 시트가 "열린 채"로
     // 래치된다 — 홈이 다시 컴포즈되는 순간(다른 목적지에서 뒤로가기) 그 시트가 되살아난다.
+
     @Test
     fun editTarget_thatLeavesTheHomeList_isDropped_soTheSheetCannotComeBack() = runTest {
         val active = MutableStateFlow(listOf(activeTodo("t1")))
@@ -162,7 +201,7 @@ class TodoViewModelTest {
         vm.openEdit("t1")
         assertThat(vm.uiState.value.editTarget).isNotNull()
 
-        active.value = emptyList()
+        active.value = emptyList() // 보관/삭제로 홈에서 빠진다.
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.editTargetId).isNull()
@@ -204,6 +243,8 @@ class TodoViewModelTest {
         assertThat(vm.uiState.value.editTargetId).isEqualTo("t1")
     }
 
+    // ---- 우선순위 없는 add / update 경로 (#138) --------------------------------------------------
+
     @Test
     fun submitNewTodo_closesSheet_andInsertsWithoutAnImportanceArgument() = runTest {
         coEvery { repository.add(any(), any(), any(), any()) } returns "new-id"
@@ -236,8 +277,11 @@ class TodoViewModelTest {
         }
     }
 
+    // ---- 오늘 0개면 챗 자동 오픈 (#148) ---------------------------------------------------------
+
     @Test
     fun considerAutoOpenChat_onEmptyHome_opensAChatWithNoArguments() = runTest {
+        // setUp의 빈 스트림 3종 = 첫 방출 완료 + 오늘 0개.
         val vm = vm()
 
         vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
@@ -254,6 +298,7 @@ class TodoViewModelTest {
     fun considerAutoOpenChat_firesOnlyOnce_evenIfAskedAgain() = runTest {
         val vm = vm()
 
+        // 호스트는 홈 상태가 바뀔 때마다 다시 물어본다 — 게이트가 두 번째부터를 흡수해야 한다.
         vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
         vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
 
@@ -310,16 +355,20 @@ class TodoViewModelTest {
         }
     }
 
-    // 유예 창의 요점은 아직 쓰지 않는다는 것 — 카드가 `active`에 머문 채 제자리에서 체크되어야
-    // Room 방출이 카드를 옮기는 순간으로 보인다.
+    // ---- 완료 지연 커밋 (#147) ------------------------------------------------------------------
+    //
+    // The point of the hold window is that the write does NOT happen yet: the card must stay in
+    // `active` and render checked in place, so that the Room emission is what visibly moves it.
+
     @Test
     fun toggleDone_marksTheCardCompleting_andDefersTheWrite() = runTest {
         val vm = vm()
 
         vm.handleIntent(TodoContract.Intent.ToggleDone(activeTodo("t1")))
 
+        // Immediately: checked on screen…
         assertThat(vm.uiState.value.completingIds).containsExactly("t1")
-        // 창의 마지막 순간까지 쓰기는 없다.
+        // …but nothing written yet, right up to the last moment of the window.
         advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS - 1)
         coVerify(exactly = 0) { repository.setStatus(any(), any()) }
 
@@ -336,7 +385,8 @@ class TodoViewModelTest {
         advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS / 2)
         vm.handleIntent(TodoContract.Intent.ToggleDone(todo))
 
-        // 쓰기가 애초에 없었으므로 롤백도 필요 없다.
+        // Un-marked at once, and the deferred write never lands — no rollback needed because
+        // nothing was ever persisted.
         assertThat(vm.uiState.value.completingIds).isEmpty()
         advanceUntilIdle()
         coVerify(exactly = 0) { repository.setStatus(any(), any()) }
@@ -350,15 +400,15 @@ class TodoViewModelTest {
             TodoContract.Intent.ToggleDone(activeTodo("t1").copy(status = TaskStatus.DONE)),
         )
 
-        // 오조작 정정은 기다리게 하지 않는다 — advance 전에 이미 쓰기가 나가 있다.
+        // Correcting a mis-tap must not wait — the write is already in flight before any advance.
         coVerify(exactly = 1) { repository.setStatus("t1", TaskStatus.ACTIVE) }
         assertThat(vm.uiState.value.completingIds).isEmpty()
     }
 
     @Test
     fun completingMark_isDroppedWhenTheCommitLeavesTheActiveList() = runTest {
-        // 커밋은 settle 이벤트가 아니라 SSOT Flow로 관측한다 — id가 활성에서 빠지는 그 방출이
-        // reduce의 프룬 시점이자 카드가 움직이는 순간이다.
+        // The commit is observed through the SSOT Flow, not through a settle event: once the id
+        // stops being active, reduce prunes it (that emission is what moves the card).
         val committed = MutableStateFlow(listOf(activeTodo("t1")))
         every { repository.observeActiveTasks(any()) } returns committed
         val vm = vm()
@@ -367,7 +417,7 @@ class TodoViewModelTest {
         advanceUntilIdle()
         assertThat(vm.uiState.value.completingIds).containsExactly("t1")
 
-        committed.value = emptyList()
+        committed.value = emptyList() // Room re-emits with the todo now done.
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.completingIds).isEmpty()
@@ -379,7 +429,7 @@ class TodoViewModelTest {
 
         vm.handleIntent(TodoContract.Intent.ToggleSubtask(step("sub-1")))
 
-        // 홈은 미완료 행만 나열한다 — 유예가 없으면 행이 손가락 아래에서 사라진다.
+        // Home only lists 미완료 rows, so without the hold the row would vanish under the finger.
         assertThat(vm.uiState.value.completingIds).containsExactly("sub-1")
         advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS - 1)
         coVerify(exactly = 0) { repository.setStatus(any(), any()) }
@@ -414,7 +464,8 @@ class TodoViewModelTest {
 
     @Test
     fun pendingSubtaskMark_survivesEmissionsUntilItsOwnCommit() = runTest {
-        // 프룬 기준이 "아직 미완료"라, 무관한 Room 방출은 대기 중인 하위 마크를 지우면 안 된다.
+        // The prune keys off "still incomplete", so an unrelated Room emission must not clear a
+        // pending subtask — only the emission where that row turns done may.
         val step = step("sub-1")
         val parents = MutableStateFlow(listOf(activeTodo("t1")))
         val steps = MutableStateFlow(listOf(step))
@@ -424,18 +475,22 @@ class TodoViewModelTest {
 
         vm.handleIntent(TodoContract.Intent.ToggleSubtask(step))
         advanceUntilIdle()
+        // An unrelated re-emission (e.g. the parent's memo changed) leaves the mark alone.
         parents.value = listOf(activeTodo("t1").copy(memo = "메모"))
         advanceUntilIdle()
         assertThat(vm.uiState.value.completingIds).containsExactly("sub-1")
 
-        steps.value = listOf(step.copy(isDone = true))
+        steps.value = listOf(step.copy(isDone = true)) // the commit lands
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.completingIds).isEmpty()
     }
 
-    // 홈은 offline-only라 서버에 사본이 없고 DB에도 상태 이력이 없다(`updated_at` 하나가 덮인다)
-    // — 여기서 내보내지 않으면 "며칠 미루다 끝냈다"는 사실이 어디에도 남지 않는다.
+    // ---- 상태 전이·상세 조회 계측 (#191) ---------------------------------------------------------
+    //
+    // 홈은 offline-only(#92)라 서버에 사본이 없고, DB에도 상태 이력이 없다(`updated_at` 하나가
+    // 덮인다) — 여기서 내보내지 않으면 "며칠 미루다 끝냈다"는 사실이 어디에도 남지 않는다.
+
     @Test
     fun toggleDone_committed_logsTheTransitionWithCountsTakenBeforeTheWrite() = runTest {
         every { repository.observeActiveTasks(any()) } returns
@@ -445,6 +500,7 @@ class TodoViewModelTest {
         val vm = vm()
 
         vm.handleIntent(TodoContract.Intent.ToggleDone(activeTodo("t1")))
+        // 유예 창이 끝나기 전에는 쓰기도 이벤트도 없다.
         advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS - 1)
         assertThat(analytics.events).isEmpty()
 
@@ -454,7 +510,7 @@ class TodoViewModelTest {
         assertThat(params["task_id"]).isEqualTo("t1")
         assertThat(params["from"]).isEqualTo("active")
         assertThat(params["to"]).isEqualTo("done")
-        // 크기는 인텐트가 실어 온 값이 아니라 홈 스냅샷의 DB 원본이다(남은 시간이 아니다).
+        // 크기는 인텐트가 실어 온 값이 아니라 홈 스냅샷의 DB 원본이다(남은 시간 #189이 아니다).
         assertThat(params["size_at_creation"]).isEqualTo(60)
         assertThat(params["subtask_count"]).isEqualTo(2)
         assertThat(params["completed_subtasks"]).isEqualTo(1)
@@ -472,6 +528,7 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.ToggleDone(todo))
         advanceUntilIdle()
 
+        // 취소된 완료는 일어나지 않은 일이다 — 쓰기가 없으므로 이벤트도 없어야 한다.
         assertThat(analytics.events).isEmpty()
     }
 
@@ -496,6 +553,7 @@ class TodoViewModelTest {
 
     @Test
     fun restoreTodo_logsArchivedToActive_leavingUnknownFactsOut() = runTest {
+        // 방금 보관한 행이라 홈 스냅샷 밖이다.
         vm().handleIntent(TodoContract.Intent.RestoreTodo("t1"))
 
         val params = analytics.single("task_status_changed")
@@ -542,9 +600,11 @@ class TodoViewModelTest {
         assertThat(analytics.single("task_detail_viewed")["is_split"]).isNull()
     }
 
+    /** A child row under `t1` — only id/isDone matter to the completion path. */
     private fun step(id: String, done: Boolean = false) =
         Subtask(id = id, parentId = "t1", title = "단계 $id", isDone = done)
 
+    /** A minimal ACTIVE parent — only id/status matter to the completion path. */
     private fun activeTodo(id: String) = Todo(
         id = id,
         title = "할 일 $id",

@@ -40,17 +40,29 @@ import org.junit.Test
 import java.net.SocketTimeoutException
 
 /**
- * 재시도 백오프 `delay()`는 `runTest`의 가상 시계가 건너뛴다. 프로덕션 상수는 MAX_RETRIES = 2
- * (재시도 가능한 실패는 최초 1회 + 2회 = 최대 3회 호출), SORT_ORDER_GAP = 1024L.
+ * Tier 3 — `data/repository/ChatRepositoryImpl.kt` (TaskDao + ChatRemoteDataSource mocked with MockK,
+ * coroutines driven by `runTest`). Covers the 담기 write path (sort_order gap allocation, column ACL)
+ * and the AI-call wrapper's retry/error-classification logic. The retry backoff `delay()` is skipped
+ * automatically by `runTest`'s virtual clock, so these tests run instantly.
+ *
+ * MAX_RETRIES = 2 (verified in ChatRepositoryImpl) → a retriable failure is attempted up to 3 times
+ * total (1 initial + 2 retries). SORT_ORDER_GAP = 1024L.
  */
 class ChatRepositoryImplTest {
 
     private val dao: TaskDao = mockk()
     private val remote: ChatRemoteDataSource = mockk()
+    // #86: callAi records only *residual* failures (not IOException/HttpResponseException) to
+    // CrashReporter; the retry/error-classification paths under test never touch it, so a relaxed
+    // no-op mock keeps current behaviour.
     private val crashReporter: CrashReporter = mockk(relaxed = true)
+    // #129: shared user prefs (onboarding name → greeting personalization). The commit/AI paths
+    // under test never read it, so a relaxed mock suffices.
     private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
     private val tti: TtiTracker = mockk(relaxed = true)
     private val repo = ChatRepositoryImpl(dao, remote, crashReporter, userPreferences, tti)
+
+    // ---- commit() -----------------------------------------------------------------------------
 
     @Test
     fun `commit allocates gap sort_order slots from the base and writes the ACL columns`() = runTest {
@@ -69,7 +81,9 @@ class ChatRepositoryImplTest {
         )
 
         assertThat(captured).hasSize(3)
+        // sort_order = base + index * 1024 (SORT_ORDER_GAP), preserving list = run order.
         assertThat(captured.map { it.sortOrder }).containsExactly(2048L, 3072L, 4096L).inOrder()
+        // Column ACL: importance integer codes, canonical lowercase status, sourceExcerpt = rawInput.
         assertThat(captured.map { it.importance }).containsExactly(1, 3, 2).inOrder()
         assertThat(captured.map { it.title }).containsExactly("첫째", "둘째", "셋째").inOrder()
         assertThat(captured.map { it.status }).containsExactly("active", "active", "active")
@@ -78,14 +92,16 @@ class ChatRepositoryImplTest {
         assertThat(captured[0].memo).isEqualTo("메모A")
         assertThat(captured[0].estimatedMinutes).isEqualTo(10)
         assertThat(captured[1].memo).isNull()
-        assertThat(captured.map { it.id }.toSet()).hasSize(3)
+        // UUID / timestamps are non-deterministic — assert only their shape/invariants.
+        assertThat(captured.map { it.id }.toSet()).hasSize(3) // distinct UUIDs
         assertThat(captured.all { it.id.isNotBlank() }).isTrue()
-        assertThat(captured.all { it.createdAt == it.updatedAt }).isTrue()
-        assertThat(captured.all { it.createdAt.endsWith("Z") }).isTrue()
+        assertThat(captured.all { it.createdAt == it.updatedAt }).isTrue() // same `now` stamp
+        assertThat(captured.all { it.createdAt.endsWith("Z") }).isTrue() // UTC ISO-8601
     }
 
     @Test
     fun `commit returns the saved rows as SavedTodos in insertion order with the generated ids`() = runTest {
+        // #131: the returned SavedTodos must mirror the upserted entities (id/title/estimate, order).
         val captured = mutableListOf<TaskEntity>()
         coEvery { dao.nextSortOrder(null) } returns 1024L
         coEvery { dao.upsert(capture(captured)) } just Runs
@@ -101,7 +117,7 @@ class ChatRepositoryImplTest {
 
         assertThat(saved.map { it.title }).containsExactly("첫째", "둘째").inOrder()
         assertThat(saved.map { it.estimatedMinutes }).containsExactly(10, null).inOrder()
-        assertThat(saved.map { it.id }).isEqualTo(captured.map { it.id })
+        assertThat(saved.map { it.id }).isEqualTo(captured.map { it.id }) // 반환 id = 실제 저장 id
     }
 
     @Test
@@ -122,6 +138,8 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 1) { dao.nextSortOrder("parent-1") }
     }
 
+    // ---- commit(): 배정일 스탬프 (#141) ----------------------------------------------------------
+
     @Test
     fun `commit stamps every row with today's logical planned_for`() = runTest {
         val captured = mutableListOf<TaskEntity>()
@@ -134,7 +152,8 @@ class ChatRepositoryImplTest {
             rawInput = null,
         )
 
-        // 04:00 경계 규칙은 core:common `logicalTodayKey`가 정본이라 다시 구현하지 않고 그대로 대조한다.
+        // 챗이 만드는 행은 "지금 하려고" 만든 것 — 배정일 = 논리적 오늘(04:00 경계). 규칙 자체는
+        // core:common `logicalTodayKey`가 정본이라 여기서 다시 구현하지 않고 그대로 대조한다.
         assertThat(captured.map { it.plannedFor })
             .containsExactly(logicalTodayKey(), logicalTodayKey(), logicalTodayKey())
     }
@@ -151,7 +170,7 @@ class ChatRepositoryImplTest {
             rawInput = null,
         )
 
-        // 날짜는 배치당 한 번만 계산된다 — 저장 도중 04:00을 넘겨도 형제가 두 날로 갈라지지 않는다.
+        // 날짜는 배치당 한 번만 계산된다 — 저장 도중 04:00을 넘겨도 형제들이 두 날로 갈라지지 않는다.
         assertThat(captured.map { it.plannedFor }.toSet()).hasSize(1)
     }
 
@@ -163,10 +182,12 @@ class ChatRepositoryImplTest {
 
         repo.commit(items = listOf(committed("하위1"), committed("하위2")), parentId = "parent-1", rawInput = null)
 
-        // 홈 쿼리는 부모만 날짜로 거르지만, 하위에 빈 배정일을 남기면 그 날을 훑을 때 자식만 누락된다.
+        // 홈 쿼리는 부모만 날짜로 거르지만, 하위에 빈 배정일을 남기면 "배정된 날"로 훑을 때 자식만 누락된다.
         assertThat(captured.map { it.parentId }).containsExactly("parent-1", "parent-1")
         assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
     }
+
+    // ---- commit(): 서버가 준 필드 전수 기록 (#157) ------------------------------------------------
 
     @Test
     fun `commit writes the AI-provided due, time and reminder columns`() = runTest {
@@ -182,7 +203,7 @@ class ChatRepositoryImplTest {
                     dueTime = "14:30",
                     reminderMinutesBefore = 30,
                 ),
-                committed(title = "빨래"),
+                committed(title = "빨래"), // 서버가 마감을 안 준 항목은 그대로 null
             ),
             parentId = null,
             rawInput = null,
@@ -191,7 +212,7 @@ class ChatRepositoryImplTest {
         assertThat(captured.map { it.dueDate }).containsExactly("2026-07-25", null).inOrder()
         assertThat(captured.map { it.dueTime }).containsExactly("14:30", null).inOrder()
         assertThat(captured.map { it.reminderMinutesBefore }).containsExactly(30, null).inOrder()
-        // 마감 축은 저장만 하고 배정일은 건드리지 않는다 — 서로 다른 축이다.
+        // 마감 축은 저장만 하고 배정일은 건드리지 않는다 (#141 유지 — 서로 다른 축).
         assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
     }
 
@@ -210,6 +231,7 @@ class ChatRepositoryImplTest {
             rawInput = "다음 주에 치과 예약해야 하는데 빨래도 밀렸고 정신이 없어",
         )
 
+        // 항목별 발췌가 원문 전체보다 정밀하다 (#157 D2).
         assertThat(captured.map { it.sourceExcerpt })
             .containsExactly("다음 주에 치과 예약해야 하는데", "빨래도 밀렸고").inOrder()
     }
@@ -229,22 +251,15 @@ class ChatRepositoryImplTest {
             rawInput = "원본 입력",
         )
 
+        // 폴백은 항목 단위다 — 발췌가 온 항목만 그 값을 쓰고, 없는 항목은 기존 동작(rawInput) 그대로다.
         assertThat(captured.map { it.sourceExcerpt }).containsExactly("치과 예약", "원본 입력").inOrder()
     }
 
-    // 하위 스트림은 정원 계산에 들어가지 않지만 `homeSnapshot`이 후보의 하위 개수를 채우느라
-    // 함께 읽으므로 비워 둔다.
-    private fun stubToday(activeCount: Int, doneCount: Int = 0) {
-        coEvery { dao.observeActive(any()) } returns
-            flowOf(List(activeCount) { taskEntity("a$it") })
-        coEvery { dao.observeDone(any()) } returns flowOf(List(doneCount) { taskEntity("d$it") })
-        coEvery { dao.observeSubtasks() } returns flowOf(emptyList())
-    }
+    // ---- addSplitTarget() ---------------------------------------------------------------------
 
     @Test
     fun `addSplitTarget upserts a top-level active todo and returns its generated id`() = runTest {
         val captured = mutableListOf<TaskEntity>()
-        stubToday(activeCount = 0)
         coEvery { dao.nextSortOrder(null) } returns 5120L
         coEvery { dao.upsert(capture(captured)) } just Runs
 
@@ -266,40 +281,32 @@ class ChatRepositoryImplTest {
     @Test
     fun `addSplitTarget stamps today's logical planned_for`() = runTest {
         val captured = mutableListOf<TaskEntity>()
-        stubToday(activeCount = 0)
         coEvery { dao.nextSortOrder(null) } returns 1024L
         coEvery { dao.upsert(capture(captured)) } just Runs
 
         repo.addSplitTarget("이사 준비")
 
+        // write-first Split 대상도 챗이 만든 행이다 — 만들자마자 홈의 "오늘 배정분"에 떠야 한다(#141).
         assertThat(captured.single().plannedFor).isEqualTo(logicalTodayKey())
     }
 
     @Test
-    fun `addSplitTarget saves nothing once today is full`() = runTest {
-        stubToday(activeCount = 2, doneCount = 1)
-        coEvery { dao.nextSortOrder(null) } returns 1024L
-        coEvery { dao.upsert(any()) } just Runs
-
-        val id = repo.addSplitTarget("이사 준비")
-
-        assertThat(id).isNull()
-        coVerify(exactly = 0) { dao.upsert(any()) }
-    }
-
-    @Test
-    fun `addSplitTarget still saves on the last open slot`() = runTest {
+    fun `addSplitTarget never consults the day's task counts before writing`() = runTest {
+        // 오늘 몇 개가 있든 저장한다 — 세는 스트림을 **하나도 스텁하지 않고**(strict mock) 통과하는
+        // 것이 그 사실의 가장 정확한 형태다: 읽으려는 순간 이 테스트가 깨진다.
         val captured = mutableListOf<TaskEntity>()
-        stubToday(activeCount = 1, doneCount = 1)
         coEvery { dao.nextSortOrder(null) } returns 3072L
         coEvery { dao.upsert(capture(captured)) } just Runs
 
         val id = repo.addSplitTarget("이사 준비")
 
-        assertThat(id).isNotNull()
         assertThat(captured.single().title).isEqualTo("이사 준비")
         assertThat(captured.single().id).isEqualTo(id)
+        coVerify(exactly = 0) { dao.observeActive(any()) }
+        coVerify(exactly = 0) { dao.observeDone(any()) }
     }
+
+    // ---- homeSnapshot() (#148) -----------------------------------------------------------------
 
     @Test
     fun `homeSnapshot folds today's two home streams into the entry-policy input`() = runTest {
@@ -314,6 +321,7 @@ class ChatRepositoryImplTest {
 
         val snapshot = repo.homeSnapshot()
 
+        // 미완료는 쪼개기 후보로 그대로 쓰이므로 DAO 정렬 순서를 보존한다.
         assertThat(snapshot.activeTasks.map { it.id }).containsExactly("a0", "a1").inOrder()
         assertThat(snapshot.activeTasks.map { it.title }).containsExactly("빨래", "설거지").inOrder()
         assertThat(snapshot.activeTasks.first().estimatedMinutes).isEqualTo(10)
@@ -323,7 +331,7 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `homeSnapshot reads both streams scoped to the logical today`() = runTest {
-        // 진입 정책이 세는 "오늘 N개"는 홈 카드 개수와 같은 수여야 한다.
+        // 진입 정책이 세는 "오늘 N개"는 홈 카드 개수와 같은 수여야 한다 — 축이 어긋나면 안 된다.
         val activeDay = slot<String>()
         val doneDay = slot<String>()
         coEvery { dao.observeActive(capture(activeDay)) } returns flowOf(emptyList())
@@ -339,6 +347,8 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `homeSnapshot counts each candidate's existing subtasks`() = runTest {
+        // 노출 시점의 하위 개수는 "이미 쪼갠 일"과 "아직 통짜인 일"을 가른다 — 고르지 않은 후보에
+        // 대해선 이 값 말고 사후에 복원할 근거가 없다.
         coEvery { dao.observeActive(any()) } returns flowOf(
             listOf(taskEntity("a0"), taskEntity("a1")),
         )
@@ -357,15 +367,21 @@ class ChatRepositoryImplTest {
         assertThat(snapshot.activeTasks.single { it.id == "a1" }.subtaskCount).isEqualTo(0)
     }
 
+    // ---- onboarding 진입 기록 (#131 · 재개 기계 은퇴 #152) ---------------------------------------
+
     @Test
     fun `setOnboardingChatDone only records the flag and touches nothing else`() = runTest {
         coEvery { userPreferences.setOnboardingChatDone() } just Runs
 
         repo.setOnboardingChatDone()
 
+        // 중간 stage(저장 ids) 마커가 사라졌으므로 이 write는 플래그 한 번으로 끝난다 — 부수 클리어
+        // 호출이 다시 생기면 여기서 잡힌다(#152).
         coVerify(exactly = 1) { userPreferences.setOnboardingChatDone() }
         coVerify(exactly = 0) { dao.getTask(any()) }
     }
+
+    // ---- callAi(): success (via startDecompose — direct call, no session) ----------------------
 
     @Test
     fun `startDecompose returns Success and maps the decompose result on a 2xx`() = runTest {
@@ -383,6 +399,8 @@ class ChatRepositoryImplTest {
         assertThat(result.items?.map { it.title }).containsExactly("1단계")
         coVerify(exactly = 1) { remote.startDecompose(any(), any()) }
     }
+
+    // ---- callAi(): retriable 503 → retry then succeed, same Idempotency-Key --------------------
 
     @Test
     fun `callAi retries a 503 and succeeds, reusing the same Idempotency-Key across the retry`() = runTest {
@@ -411,6 +429,8 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 2) { remote.startDecompose(any(), any()) }
     }
 
+    // ---- callAi(): retriable failure exhausts MAX_RETRIES --------------------------------------
+
     @Test
     fun `callAi gives up after MAX_RETRIES on a persistent 503 and classifies the status`() = runTest {
         coEvery { remote.startDecompose(any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
@@ -419,6 +439,7 @@ class ChatRepositoryImplTest {
 
         assertThat(outcome).isInstanceOf(ChatOutcome.Failure::class.java)
         assertThat((outcome as ChatOutcome.Failure).status).isEqualTo(HttpResponseStatus.ServiceUnavailable)
+        // 1 initial attempt + MAX_RETRIES(2) = 3 total calls.
         coVerify(exactly = 3) { remote.startDecompose(any(), any()) }
     }
 
@@ -433,6 +454,8 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 3) { remote.startDecompose(any(), any()) }
     }
 
+    // ---- callAi(): non-retriable HTTP fails immediately ----------------------------------------
+
     @Test
     fun `callAi fails immediately on a non-retriable HTTP error with no retry`() = runTest {
         coEvery { remote.startDecompose(any(), any()) } throws httpError(HttpResponseStatus.BadRequest)
@@ -441,12 +464,16 @@ class ChatRepositoryImplTest {
 
         assertThat(outcome).isInstanceOf(ChatOutcome.Failure::class.java)
         assertThat((outcome as ChatOutcome.Failure).status).isEqualTo(HttpResponseStatus.BadRequest)
-        coVerify(exactly = 1) { remote.startDecompose(any(), any()) }
+        coVerify(exactly = 1) { remote.startDecompose(any(), any()) } // no retry
     }
+
+    // ---- callAi(): 취소는 실패가 아니다 (#215 H1) ------------------------------------------------
 
     @Test
     fun `a cancelled AI call propagates instead of being folded into a residual failure`() = runTest {
-        // 취소를 실패로 접으면 잔여 버킷이 되어 가짜 non-fatal 리포트가 나가고 TTI도 FAILURE로 닫힌다.
+        // 사용자가 화면을 떠나면 viewModelScope가 취소된다. 그 취소를 실패로 접으면 잔여 버킷으로
+        // 분류돼 가짜 non-fatal 리포트가 나가고(TTI도 FAILURE로 닫힌다) 백그라운드 전환마다 지표가
+        // 오염된다.
         coEvery { remote.startDecompose(any(), any()) } coAnswers { awaitCancellation() }
         var outcome: ChatOutcome<*>? = null
 
@@ -459,8 +486,12 @@ class ChatRepositoryImplTest {
         verify(exactly = 0) { crashReporter.log(any()) }
     }
 
+    // ---- withSession(): dump happy path (createSession → dump) ---------------------------------
+
     @Test
     fun `dump creates a session then dumps, threading the session id into the result`() = runTest {
+        // 읽기가 날짜 인자를 받는다(#141) — 이 테스트의 관심은 세션 스레딩이라 날짜는 any()로 열어둔다
+        // (오늘 축 자체는 아래 "오늘 축" 절이 잡는다).
         coEvery { dao.observeActive(any()) } returns flowOf(listOf(taskEntity("t0", title = "기존 할 일")))
         coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-42")
         coEvery { remote.dump(any(), any(), any()) } returns DumpResponse(
@@ -479,9 +510,11 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 1) { remote.dump("sess-42", any(), any()) }
     }
 
+    // ---- withSession(): a session-create failure propagates, block never runs ------------------
+
     @Test
     fun `dump propagates a session-create failure and never calls the dump endpoint`() = runTest {
-        // sessionId 없는 body → error() → HTTP 예외가 아니라 status가 null이다.
+        // createSession returns a body with no sessionId → error("missing sessionId") → non-HTTP → null status.
         coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = null)
 
         val outcome = repo.dump("정리할 것 많아요")
@@ -490,6 +523,8 @@ class ChatRepositoryImplTest {
         assertThat((outcome as ChatOutcome.Failure).status).isNull()
         coVerify(exactly = 0) { remote.dump(any(), any(), any()) }
     }
+
+    // ---- withSession(): suggest happy path (exercises observeActive + observeDone) -------------
 
     @Test
     fun `suggest builds today tasks from active plus done and flattens the now-task pick`() = runTest {
@@ -515,10 +550,13 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 1) { remote.suggest("sess-7", any(), any()) }
     }
 
+    // ---- 오늘 축 (#141): the DAO reads are day-scoped -------------------------------------------
+
     @Test
     fun `existingTitles reads only today's active tasks (via dump)`() = runTest {
         val day = slot<String>()
         val body = slot<DumpRequest>()
+        // 스텁이 돌려주는 행은 "오늘 배정분" 질의의 답이므로 그 축으로 스탬프해 둔다.
         val todayRow = taskEntity("t0", title = "오늘 것", plannedFor = logicalTodayKey())
         coEvery { dao.observeActive(capture(day)) } returns flowOf(listOf(todayRow))
         coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-1")
@@ -529,7 +567,10 @@ class ChatRepositoryImplTest {
 
         repo.dump("정리할 것 많아요")
 
+        // de-dup 목록은 전체가 아니라 **오늘 배정분**만 본다 — 어제 남은 항목은 Revisit이 정리하므로
+        // 오늘 새로 쏟아낸 일과 겹칠 이유가 없다.
         assertThat(day.captured).isEqualTo(logicalTodayKey())
+        // 그 날짜로 읽은 결과가 그대로 요청에 실린다.
         assertThat(body.captured.existingTaskTitles).containsExactly("오늘 것")
     }
 
@@ -549,10 +590,13 @@ class ChatRepositoryImplTest {
         repo.suggest("뭐부터 하죠")
 
         assertThat(activeDay.captured).isEqualTo(logicalTodayKey())
+        // 한 호출 안의 두 읽기가 같은 날을 봐야 한다 — 갈라지면 "오늘"의 완료분이 다른 날에서 온다.
         assertThat(doneDay.captured).isEqualTo(activeDay.captured)
         assertThat(body.captured.todayTasks.map { it.title }).containsExactly("활성", "완료").inOrder()
         assertThat(body.captured.todayTasks.map { it.done }).containsExactly(false, true).inOrder()
     }
+
+    // ---- TTI 단계 -------------------------------------------------------------------------------
 
     @Test
     fun `dump stages the session hand-off before the AI response`() = runTest {
@@ -578,6 +622,7 @@ class ChatRepositoryImplTest {
 
         verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "1")) }
         verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "2")) }
+        // 응답을 받지 못한 턴이라 RESPONSE는 없다.
         verify(exactly = 0) { tti.stage(TtiStage.RESPONSE, any()) }
     }
 }

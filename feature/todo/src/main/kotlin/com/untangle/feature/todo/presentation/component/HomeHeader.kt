@@ -20,23 +20,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.TodoContract
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+// 목업 실측의 1회성 미세 치수 — UntangleDimens 슬롯에 대응하지 않는다.
+/** 헤더 액션 버튼 한 변(Btn/Icon 44) + 글리프 24. */
 private val HeaderButtonSize = 44.dp
 private val HeaderButtonIconSize = 24.dp
 
+/** 햄버거 드롭다운 항목의 leading 글리프 크기. */
 private val MenuIconSize = 20.dp
 
 /**
- * 진행률 칸은 액션 버튼과 **다른 Row**에 있어야 gutter↔gutter 전폭을 쓴다 — 같은 Row에 넣으면
- * 버튼 폭만큼 잘린다. 목업 프레임에 없는 [+]/[≡]는 의도적으로 유지한다(추가·보관함·설정의 유일한 진입점).
+ * 홈 헤더 3단: 타이틀 → 날짜 줄 → [TodayProgressSegments]. 앞 두 줄만 액션 버튼과 같은 Row에 있고
+ * **진행률 칸은 Row 밖** gutter↔gutter 전폭(버튼 폭만큼 잘리지 않게). 목업 프레임에 없는 [+]/[≡]
+ * 버튼은 유지(사용자 결정 — 제거하면 추가/보관함/설정의 유일한 진입점이 사라진다). 목업의 요약 줄
+ * ("N개 완료 · M개 남음")은 미구현(사용자 결정).
  */
 @Composable
 internal fun HomeHeader(
@@ -46,10 +53,12 @@ internal fun HomeHeader(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
 
+    // `remember`의 람다는 비-Composable이라 패턴은 밖에서 읽어 캡처하고 키에 넣는다.
+    val datePattern = stringResource(R.string.todo_date_pattern_month_day)
     // 리스트가 새벽 4시 경계로 필터되므로 헤더도 logicalToday()를 쓴다 — LocalDate.now()면
-    // 00:00~04:00에 날짜 줄과 목록 기준일이 하루 어긋난다.
-    val today = remember {
-        logicalToday().format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
+    // 00:00~04:00에 날짜 줄과 목록 기준일이 하루 어긋난다. remember: 매 Room 방출마다 재계산 방지.
+    val today = remember(datePattern) {
+        logicalToday().format(DateTimeFormatter.ofPattern(datePattern, Locale.KOREAN))
     }
 
     Column(
@@ -64,34 +73,36 @@ internal fun HomeHeader(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "오늘 할 일",
+                    text = stringResource(R.string.todo_home_title),
                     style = UntangleTheme.typography.title1,
                     color = colors.label.strong,
                 )
 
+                // 타이틀↔날짜줄 4dp (목업 3px 근사).
                 Text(
-                    text = if (state.totalCount > 0) "$today · 오늘 꼭 끝낼 ${state.totalCount}가지" else today,
+                    text = if (state.totalCount > 0) {
+                        stringResource(R.string.todo_home_subtitle, today, state.totalCount)
+                    } else {
+                        today
+                    },
                     style = UntangleTheme.typography.body3,
                     color = colors.label.neutral,
                     modifier = Modifier.padding(top = dimens.space1),
                 )
             }
 
-            // 오늘 몫이 차면 **버튼 자체를 감춘다** — 비활성 버튼도 안내 스낵바도 아니다.
-            if (!state.isAtDailyCap) {
-                HeaderActionButton(
-                    icon = UntangleIcons.Plus,
-                    contentDescription = "할 일 추가",
-                    background = colors.background.lightViolet,
-                    contentColor = colors.primary.normal,
-                    onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
-                )
-            }
+            HeaderActionButton(
+                icon = UntangleIcons.Plus,
+                contentDescription = stringResource(R.string.todo_home_cd_add),
+                background = colors.background.lightViolet,
+                contentColor = colors.primary.normal,
+                onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
+            )
 
             Box {
                 HeaderActionButton(
                     icon = UntangleIcons.Menu,
-                    contentDescription = "메뉴",
+                    contentDescription = stringResource(R.string.todo_home_cd_menu),
                     background = colors.background.basic,
                     contentColor = colors.label.assistive,
                     onClick = { onIntent(TodoContract.Intent.OpenMenu) },
@@ -100,6 +111,7 @@ internal fun HomeHeader(
             }
         }
 
+        // 날짜줄↔진행률 칸 12dp(목업 14px 근사). 할 일 0개면 칸 자체를 그리지 않는다.
         if (state.totalCount > 0) {
             TodayProgressSegments(
                 total = state.totalCount,
@@ -110,7 +122,10 @@ internal fun HomeHeader(
     }
 }
 
-/** 공유 `UntangleIconButton`의 Box 변형을 쓰지 않는 이유: 그쪽은 흰 배경 고정인데 [+]는 라벤더 채움이 필요하다. */
+/**
+ * 44×44 사각 헤더 액션 버튼 — 공유 UntangleIconButton Box 변형을 쓰지 않는 이유: 그쪽은 흰 배경
+ * 고정인데 [+]는 라벤더 채움이 필요하다. 배경·글리프색·보더는 호출부 주도.
+ */
 @Composable
 private fun HeaderActionButton(
     icon: ImageVector,
@@ -161,7 +176,13 @@ internal fun HamburgerMenu(
         tonalElevation = 0.dp,
     ) {
         DropdownMenuItem(
-            text = { Text("보관함", style = typography.body1, color = colors.label.strong) },
+            text = {
+                Text(
+                    text = stringResource(R.string.todo_archive),
+                    style = typography.body1,
+                    color = colors.label.strong,
+                )
+            },
             leadingIcon = {
                 Icon(
                     imageVector = UntangleIcons.Box,
@@ -173,7 +194,13 @@ internal fun HamburgerMenu(
             onClick = { onIntent(TodoContract.Intent.OpenArchive) },
         )
         DropdownMenuItem(
-            text = { Text("설정", style = typography.body1, color = colors.label.strong) },
+            text = {
+                Text(
+                    text = stringResource(R.string.todo_menu_settings),
+                    style = typography.body1,
+                    color = colors.label.strong,
+                )
+            },
             leadingIcon = {
                 Icon(
                     imageVector = UntangleIcons.Setting,

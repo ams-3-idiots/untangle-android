@@ -12,11 +12,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleEmptyState
 import com.untangle.core.ui.component.UntangleLoadingState
 import com.untangle.core.ui.component.UntangleScreenHeader
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.component.TodoCard
 
 /** 보관 카드는 탭으로 복원한다. */
@@ -40,7 +42,7 @@ internal fun ArchiveScreen(
                 .statusBarsPadding(),
         ) {
             UntangleScreenHeader(
-                title = "보관함",
+                title = stringResource(R.string.todo_archive),
                 onBack = { onIntent(ArchiveContract.Intent.Back) },
             )
 
@@ -51,8 +53,8 @@ internal fun ArchiveScreen(
                 state.isLoading -> UntangleLoadingState(modifier = bodyModifier)
                 state.isEmpty -> UntangleEmptyState(
                     icon = UntangleIcons.Box,
-                    title = "보관함이 비어 있어요",
-                    description = "나중으로 미룬 할 일이 여기에 모여요",
+                    title = stringResource(R.string.todo_archive_empty_title),
+                    description = stringResource(R.string.todo_archive_empty_description),
                     modifier = bodyModifier,
                     useMascot = false,
                 )
