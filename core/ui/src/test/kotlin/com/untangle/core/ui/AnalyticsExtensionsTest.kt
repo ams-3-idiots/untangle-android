@@ -5,8 +5,8 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import org.junit.Test
 
 /**
- * Pins the `screen_view` payload. GA4's Pages-and-screens report keys on screen class, so a missing
- * `screen_class` is not a thinner row — it merges every screen into one.
+ * GA4의 Pages-and-screens 리포트는 screen class를 키로 잡는다 — `screen_class`가 빠지면 행이
+ * 얇아지는 게 아니라 모든 화면이 하나로 합쳐진다.
  */
 class AnalyticsExtensionsTest {
 
@@ -60,7 +60,6 @@ private class RecordingAnalyticsHelper : AnalyticsHelper {
 
     override fun setUserProperty(name: String, value: String?) = Unit
 
-    /** [type] 이벤트가 정확히 1건일 때 그 파라미터 맵. */
     fun single(type: String): Map<String, Any?> =
         events.filter { it.first == type }.map { it.second }.single()
 }

@@ -26,19 +26,9 @@ import com.untangle.core.designsystem.theme.LocalUntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Confirm dialog — **디자인 정본 부재**: the "[Design] UX-UI" Figma has no
- * title/body/buttons dialog component (Etc/Dialogue is a toast pill →
- * [UntangleDialogueChip]), so this surface is an app-designed stopgap; **디자이너
- * 다이얼로그 디자인 도착 시 재정합**(`docs/design/designer-token-mapping-confirmation.md`).
- *
- * A plain [Dialog] wrapper: white surface on `shapes.card`, `title3` heading, optional
- * `body3` body, and a right-aligned [UntangleButton] row — dismiss = Text/Assistive,
- * confirm = Solid/Primary.
- *
- * @param onConfirm fired by the confirm button (caller closes the dialog itself).
- * @param onDismissRequest fired by the dismiss button, back press and outside touch.
- * @param dismissLabel dismiss button label; `null` drops the button (confirm-only notice).
- * @param destructive renders the confirm action in the danger tone (`priorityHigh.strong`).
+ * **디자인 정본 부재** — "[Design] UX-UI" Figma에 title/body/buttons 다이얼로그 컴포넌트가 없어
+ * (Etc/Dialogue는 토스트 pill → [UntangleDialogueChip]) 이 표면은 앱이 임의 설계한 임시안이다.
+ * 디자이너 다이얼로그 도착 시 재정합(`docs/design/designer-token-mapping-confirmation.md`).
  */
 @Composable
 fun UntangleDialog(
@@ -52,9 +42,8 @@ fun UntangleDialog(
     destructive: Boolean = false,
 ) {
     Dialog(onDismissRequest = onDismissRequest) {
-        // 등장만 애니메이션한다. 퇴장은 호출부가 `if (flag)`로 이 컴포저블을 즉시 걷어내면서
-        // Dialog 윈도우째 사라져 어떤 exit도 그려질 틈이 없다 — 퇴장까지 주려면 호출부가
-        // 애니메이션 완료를 기다렸다 플래그를 내려야 해서 아톰 시그니처가 바뀐다.
+        // 등장만 애니메이션한다 — 퇴장은 호출부가 `if (flag)`로 컴포저블을 걷어내며 Dialog
+        // 윈도우째 사라져 그려질 틈이 없고, 주려면 아톰 시그니처가 바뀐다.
         val visible = remember { MutableTransitionState(false) }.apply { targetState = true }
         val motion = UntangleTheme.motion
         AnimatedVisibility(
@@ -77,10 +66,8 @@ fun UntangleDialog(
     }
 }
 
-/** 등장 시작 배율 — 더 작게 잡으면 확인 다이얼로그가 튀어나오는 인상이 된다. */
 private const val DIALOG_ENTER_SCALE = 0.92f
 
-/** Dialog surface without the [Dialog] window (split out so previews can render it). */
 @Composable
 private fun UntangleDialogContent(
     title: String,
@@ -128,9 +115,8 @@ private fun UntangleDialogContent(
             }
             val colors = UntangleTheme.colors
             val confirmColors = if (destructive) {
-                // destructive: Solid/Primary 스펙이 `primary.normal` 배경이므로 이 서브트리에서만
-                // normal을 priorityHigh.strong으로 재지정해 danger fill을 얻는다(아톰 시그니처
-                // 불변). spec이 다른 슬롯으로 옮겨가면 함께 갱신할 것.
+                // Solid/Primary 스펙이 `primary.normal` 배경이라, 이 서브트리에서만 normal을
+                // 재지정해 danger fill을 얻는다. spec이 다른 슬롯으로 옮겨가면 함께 갱신할 것.
                 colors.copy(primary = colors.primary.copy(normal = colors.priorityHigh.strong))
             } else {
                 colors

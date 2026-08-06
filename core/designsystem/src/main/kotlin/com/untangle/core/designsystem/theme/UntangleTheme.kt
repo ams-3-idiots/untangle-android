@@ -8,21 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 
-/**
- * Root theme for Untangle. Every brand token (colors / typography / shapes / dimens / motion)
- * is provided through its own composition local and read via the [UntangleTheme]
- * accessors — nothing routes through `MaterialTheme` slots.
- *
- * [MaterialTheme] is still called, but bare (stock defaults): it only exists so
- * M3-native widgets (ripple, ModalBottomSheet scaffolding) have a theme to resolve
- * against — any M3 widget must be passed explicit Untangle colours at the call site
- * (e.g. `UntangleBottomSheet` sets `containerColor`/`scrimColor`). Two locals are
- * re-provided INSIDE it (nearest-wins) so they come from brand tokens: the default
- * text style (unstyled Text renders in Pretendard `body1`) and the text-selection
- * colours (cursor/handles/highlight follow `primary`).
- *
- * Untangle is intentionally light-only, so there is no dark-scheme param.
- */
 @Composable
 fun UntangleTheme(
     content: @Composable () -> Unit,
@@ -39,10 +24,12 @@ fun UntangleTheme(
         LocalUntangleDimens provides dimens,
         LocalUntangleMotion provides motion,
     ) {
+        // bare MaterialTheme(스톡 기본값) — 브랜드 토큰은 전부 위 Local을 지나고, 이건 M3-native
+        // 위젯이 해석할 테마가 있어야 해서만 존재한다. 안쪽 두 Local은 nearest-wins로 덮어쓴다.
         MaterialTheme {
             val selectionColors = TextSelectionColors(
                 handleColor = colors.primary.normal,
-                backgroundColor = colors.primary.normal.copy(alpha = 0.4f), // M3 관례 불투명도
+                backgroundColor = colors.primary.normal.copy(alpha = 0.4f),
             )
             CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
                 ProvideTextStyle(value = typography.body1, content = content)
@@ -51,11 +38,6 @@ fun UntangleTheme(
     }
 }
 
-/**
- * Token accessors — mirrors M3's `MaterialTheme` object convention (a function and an
- * object may share the name): `UntangleTheme.colors`, `.typography`, `.shapes`, `.dimens`,
- * `.motion`.
- */
 object UntangleTheme {
     val colors: UntangleColors
         @Composable @ReadOnlyComposable get() = LocalUntangleColors.current

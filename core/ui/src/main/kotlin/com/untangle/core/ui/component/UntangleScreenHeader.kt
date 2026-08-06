@@ -13,15 +13,6 @@ import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * 백스택 목적지 상단 헤더 — 뒤로가기 + 제목. 보관함·설정·개인정보 처리가 공유한다.
- *
- * 세 화면이 같은 Row를 각자 복제하고 있었고(설정만 Material `ArrowBack`을 써 글리프까지
- * 갈렸다) 개인정보 화면이 3번째 소비자가 되면서 공유 자리로 올렸다.
- *
- * @param enabled `false`면 뒤로가기를 막는다 — 계정 삭제처럼 왕복 중 이탈이 서버·기기 상태를
- * 갈라놓는 화면용. 제목은 그대로 둔다(화면이 어디인지는 계속 읽혀야 한다).
- */
 @Composable
 fun UntangleScreenHeader(
     title: String,

@@ -13,15 +13,10 @@ class UntangleApplication : Application() {
     lateinit var analyticsEnvironment: AnalyticsEnvironment
 
     override fun onCreate() {
-        // Hilt field injection lands inside super.onCreate() — analyticsEnvironment is not
-        // usable before this line.
+        // Hilt 필드 주입이 super.onCreate() 안에서 끝난다 — 이 줄보다 앞에서는 쓸 수 없다.
         super.onCreate()
-        // Earliest app-owned hook in the process, so every later event carries the tag.
-        // FirebaseInitProvider is a ContentProvider and has already run by now, so Firebase is
-        // initialized; MainActivity.onCreate is strictly later and would race first_open.
-        //
-        // BuildConfig is generated in the `namespace` package (untangle.ai.kr), not this file's
-        // package — hence the explicit import.
+        // 프로세스에서 app이 잡을 수 있는 가장 이른 지점이라 이후 모든 이벤트가 태그를 달고
+        // 나간다(MainActivity.onCreate는 first_open과 경합한다).
         analyticsEnvironment.start(BuildConfig.ANALYTICS_ENV)
     }
 }
