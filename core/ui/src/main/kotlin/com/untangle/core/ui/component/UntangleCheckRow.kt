@@ -18,19 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * The shared "toggle + title" row: a leading round [UntangleCheckbox] (Figma
- * Btn/Checkbox_r `110:658`), a weighted title, and an optional [trailing] slot.
- * Fully stateless — [checked]/[onToggle] and all text styling are hoisted.
- *
- * Deliberately domain-free: it knows nothing about "done" semantics — consumers express
- * the completed look by passing a styled [textStyle] (e.g. `label.neutral` +
- * `LineThrough`); when [textStyle] carries no colour it defaults to `label.strong`.
- * Scope: the leading-**circle**-check row only — square checks and right-aligned card
- * checks live in feature composites.
- *
- * @param onToggle invoked when the checkbox is tapped (ignored while [enabled] is false).
- */
+/** Figma Btn/Checkbox_r `110:658`. */
 @Composable
 fun UntangleCheckRow(
     text: String,

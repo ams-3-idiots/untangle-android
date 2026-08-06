@@ -1,16 +1,8 @@
 package com.untangle.core.ui.jank
 
-/**
- * Sink for aggregated jank snapshots — the seam between the always-on [JankReporter]
- * aggregation and where the data actually goes.
- *
- * Bound per **build type** via `@Binds` source-set modules:
- * - `src/debug`  → [DebugJankReport]: one-line logcat summary (`UntangleJank`).
- * - `src/release`→ [ReleaseJankReport]: no-op seam — 원격 sink는 미배선
- *   (ReleaseJankReport의 TODO가 추적).
- */
+/** 구현 바인딩은 build type 별 `@Binds` 소스셋 모듈(src/debug · src/release)에 있다. */
 interface JankReport {
 
-    /** Consumes one aggregated segment. Must be cheap — called from the JankStats frame thread. */
+    /** JankStats 프레임 스레드에서 호출되므로 값싸야 한다. */
     fun report(snapshot: JankSnapshot)
 }

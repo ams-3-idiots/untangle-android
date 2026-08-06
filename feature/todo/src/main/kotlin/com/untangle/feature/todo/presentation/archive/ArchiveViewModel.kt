@@ -40,8 +40,7 @@ internal class ArchiveViewModel @Inject constructor(
                     from = TaskStatus.ARCHIVED,
                     to = TaskStatus.ACTIVE,
                     sizeAtCreation = intent.todo.estimatedMinutes,
-                    // 보관함 스트림은 자식을 붙이지 않는다(`subtasks = emptyList()`) — 0으로 적으면
-                    // "쪼개지 않은 할 일"이라는 거짓이 남으므로 모른다고 적는다.
+                    // 보관함 스트림은 자식을 붙이지 않는다 — 0으로 적으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
                     subtaskCount = null,
                     completedSubtasks = null,
                 )

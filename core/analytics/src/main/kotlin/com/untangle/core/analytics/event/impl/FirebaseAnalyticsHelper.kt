@@ -5,9 +5,6 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import javax.inject.Inject
 
 /**
- * Real [AnalyticsHelper] backed by Firebase Analytics. Bound directly in `release`, and wrapped
- * by `DebugAnalyticsHelper` in `debug` so DebugView can verify the taxonomy before ship.
- *
  * Normalization warnings are dropped here: they exist to catch taxonomy mistakes during
  * development, and the debug mirror is where a developer can actually read them.
  */

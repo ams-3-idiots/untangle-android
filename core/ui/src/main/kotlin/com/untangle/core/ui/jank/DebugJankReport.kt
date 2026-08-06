@@ -4,10 +4,6 @@ import android.util.Log
 import java.util.Locale
 import javax.inject.Inject
 
-/**
- * Debug-build [JankReport]. Echoes each aggregated segment as a **single** logcat line
- * (tag `UntangleJank`). Bound in the `debug` build type (src/debug JankReportModule).
- */
 internal class DebugJankReport @Inject constructor() : JankReport {
 
     override fun report(snapshot: JankSnapshot) {

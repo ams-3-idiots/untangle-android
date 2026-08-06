@@ -1,13 +1,8 @@
 package com.untangle.core.network
 
 /**
- * Auth seam for the shared OkHttp stack. The internal Auth interceptor calls [token] on every
- * request and attaches `Authorization: Bearer <token>` when non-null; `null` sends the request
- * unauthenticated. Kept **non-suspend** so a synchronous OkHttp `Interceptor` can read it
- * without `runBlocking`.
- *
- * `:core:network` binds **no default** — `feature:login` always provides the real binding
- * (alongside [TokenRefresher]); the full Hilt graph is validated in the app.
+ * Auth seam. `null` = 요청을 미인증으로 내보낸다. **non-suspend** — 동기 OkHttp `Interceptor`가
+ * `runBlocking` 없이 읽어야 한다.
  */
 fun interface TokenProvider {
     fun token(): String?

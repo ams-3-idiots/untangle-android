@@ -4,15 +4,10 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
 /**
- * [analyticsUserId]의 수용/거부 경계와 [carriedUserId]의 승계 규칙을 고정한다. 계측 신원의
- * **유일한 출처**라 조용히 null이 되면(=전부 익명) 어디서도 드러나지 않고, 값이 오염되면 서로
- * 다른 사람이 한 사람으로 합쳐진다.
- *
- * 픽스처는 합성 UUID다 — 실제 식별자는 어디에도 남기지 않는다.
+ * 조용히 null이 되면(=전부 익명) 어디서도 드러나지 않고, 값이 오염되면 서로 다른 사람이 한 사람으로
+ * 합쳐진다.
  */
 class AnalyticsUserIdTest {
-
-    // ---- 저장된 서버 userId를 읽는다 ----
 
     @Test
     fun `저장된 서버 userId를 그대로 쓴다`() {
@@ -30,8 +25,6 @@ class AnalyticsUserIdTest {
         // dev test-login 세션과 저장 이전에 만들어진 세션이 이 경로다 — 익명이 정상 동작이다.
         assertThat(analyticsUserId(null)).isNull()
     }
-
-    // ---- fail-closed: 형태가 어긋나면 익명 ----
 
     @Test
     fun `PII 형태의 값은 거부한다`() {
@@ -56,8 +49,6 @@ class AnalyticsUserIdTest {
         assertThat(analyticsUserId("\n")).isNull()
     }
 
-    // ---- 승계: 응답에 userId가 없는 refresh·test-login ----
-
     @Test
     fun `로그인 응답의 userId가 저장된 값을 대체한다`() {
         assertThat(carriedUserId(SERVER_ID, OTHER_ID)).isEqualTo(SERVER_ID)
@@ -65,7 +56,7 @@ class AnalyticsUserIdTest {
 
     @Test
     fun `응답에 userId가 없으면 저장된 값을 승계한다`() {
-        // rotation 경로. 여기서 null을 그대로 쓰면 세션 도중 익명이 되고 되돌릴 방법이 없다.
+        // 여기서 null을 그대로 쓰면 세션 도중 익명이 되고 되돌릴 방법이 없다.
         assertThat(carriedUserId(null, SERVER_ID)).isEqualTo(SERVER_ID)
     }
 

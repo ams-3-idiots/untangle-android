@@ -5,12 +5,11 @@ import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.login.domain.repository.LoginRepository
 import javax.inject.Inject
 
-/** Manual dev sign-in (debug convenience only) — same contract as the Google path. */
 internal class DevLoginUseCase @Inject constructor(
     private val repository: LoginRepository,
     private val userPreferences: UserPreferencesDataSource,
 ) {
-    /** Always `false` in release (debug + `TEST_KEY` present). */
+    /** release에서는 항상 `false`. */
     val isAvailable: Boolean get() = repository.isDevLoginAvailable
 
     suspend operator fun invoke(): Result<Unit> {

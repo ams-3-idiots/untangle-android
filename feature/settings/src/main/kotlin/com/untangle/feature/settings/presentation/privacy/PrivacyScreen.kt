@@ -19,8 +19,8 @@ import com.untangle.feature.settings.presentation.component.ExternalLinkRow
 import com.untangle.feature.settings.presentation.component.SessionRecordingRow
 
 /**
- * Stateless 개인정보 처리 화면. 처리방침과 그 §5·§7이 "설정에서 거부할 수 있다"고 약속한
- * 스위치가 **한 화면에** 있어야 한다 — 약속을 읽은 자리에서 바로 그 스위치에 닿는다.
+ * 처리방침 링크와, 그 §5·§7이 "설정에서 거부할 수 있다"고 약속한 스위치는 **한 화면**에 있어야
+ * 한다 — 약속을 읽은 자리에서 바로 그 스위치에 닿는다.
  */
 @Composable
 internal fun PrivacyScreen(

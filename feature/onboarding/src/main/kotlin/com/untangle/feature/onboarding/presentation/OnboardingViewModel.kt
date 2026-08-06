@@ -15,10 +15,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
-/**
- * 저장 성공은 전역 상태만 뒤집고(게이트가 교체) 실패만 스낵바. 화면을 떠나는 모든 지점에서
- * [OnboardingContract.Event.Cleared] dispatch(Activity 스코프 잔존 — Cleared KDoc 참조).
- */
 @HiltViewModel
 internal class OnboardingViewModel @Inject constructor(
     private val setUserName: SetUserNameUseCase,
@@ -48,11 +44,8 @@ internal class OnboardingViewModel @Inject constructor(
                 if (!currentState.canConfirm) return
                 dispatch(OnboardingContract.Event.SaveStarted)
                 viewModelScope.launch {
-                    // 성공 시 클리어 — 빈 이름이라 canConfirm=false가 재탭을 막고, 재온보딩 때
-                    // stale 상태가 노출되지 않는다.
                     runCatchingCancellable { setUserName(currentState.name) }
                         .onSuccess {
-                            // 저장이 곧 온보딩 이름 스텝 통과 — 실패 후 재시도는 성공한 번만 센다.
                             analytics.logEvent(EVENT_ONBOARDING_NAME_SAVED)
                             dispatch(OnboardingContract.Event.Cleared)
                         }
@@ -70,13 +63,11 @@ internal class OnboardingViewModel @Inject constructor(
             OnboardingContract.Intent.SignOut -> {
                 if (!currentState.canSignOut) return
                 viewModelScope.launch {
-                    // 취소 밖에서 — clear가 게이트를 로그인 화면으로 되돌리는 그 순간이 이 화면이
-                    // 걷히는 순간이다.
+                    // 취소 밖에서 — clear가 게이트를 되돌리는 그 순간이 이 화면이 걷히는 순간이다.
                     val cleared = withContext(NonCancellable) {
                         runCatchingCancellable { signOut() }
                     }
                     cleared
-                        // 새 이탈 경로 — Cleared 없이는 재온보딩 때 stale 이름·실패 카운터가 남는다.
                         .onSuccess { dispatch(OnboardingContract.Event.Cleared) }
                         .onFailure {
                             setSideEffect(
@@ -95,7 +86,6 @@ internal class OnboardingViewModel @Inject constructor(
         event: OnboardingContract.Event,
     ): OnboardingContract.State = when (event) {
         is OnboardingContract.Event.NameEdited -> state.copy(name = event.value, hasEdited = true)
-        // 편집이 시작된 뒤 도착한 제안은 버린다 — 쓰고 있던 이름을 덮지 않는다.
         is OnboardingContract.Event.SuggestionArrived ->
             if (state.hasEdited) state else state.copy(name = event.name)
 

@@ -13,23 +13,12 @@ import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * The **prefs datasource** for the persisted auth session — the single source of truth for
- * session presence. The keys are written/cleared together so a read never observes a
- * half-written session. A thin persistence seam only: interpreting the session (freshness,
- * refresh scheduling, "logged in" state) belongs to feature:login's session manager.
- */
 @Singleton
 class SessionPreferencesDataSource @Inject constructor(
     @SessionDataStore private val dataStore: DataStore<Preferences>,
 ) {
 
-    /**
-     * Emits the persisted [StoredSession], or `null` when no usable session is stored
-     * (either key absent/blank). A read [IOException] degrades to `null` — consumers never
-     * crash on a corrupt store, they simply observe "logged out" — and observation continues,
-     * which is what lets the logout [clear] reach the auth gate.
-     */
+    /** 읽기 [IOException]은 `null`(=로그아웃)로 강등되고, 관찰은 계속돼 [clear]가 인증 게이트에 닿는다. */
     val session: Flow<StoredSession?> = dataStore.dataOrEmpty()
         .map { prefs ->
             val accessToken = prefs[ACCESS_TOKEN].orEmpty()
@@ -46,7 +35,6 @@ class SessionPreferencesDataSource @Inject constructor(
             }
         }
 
-    /** Writes the session keys atomically. */
     suspend fun update(session: StoredSession) {
         dataStore.edit { prefs ->
             prefs[ACCESS_TOKEN] = session.accessToken
@@ -58,10 +46,7 @@ class SessionPreferencesDataSource @Inject constructor(
         }
     }
 
-    /**
-     * Removes the auth keys (logout). [USER_ID]도 **반드시** 함께 지운다 — 남으면 다음 사용자의
-     * 이벤트가 이전 사용자에게 붙는다.
-     */
+    /** [USER_ID]도 **반드시** 함께 지운다 — 남으면 다음 사용자의 이벤트가 이전 사용자에게 붙는다. */
     suspend fun clear() {
         dataStore.edit { prefs ->
             prefs.remove(ACCESS_TOKEN)

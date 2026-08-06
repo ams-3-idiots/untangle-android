@@ -10,10 +10,7 @@ import com.untangle.feature.settings.domain.repository.ReportRepository
 import java.io.IOException
 import javax.inject.Inject
 
-/**
- * Builds the [ReportRequest](`sessionId`/`sessionText`=null — chat 경로 필드). `runCatching`이
- * 단일 에러 번역 지점: 3계열이 `false`로 수렴(UX는 일반 스낵바뿐), 로그는 구분.
- */
+/** `sessionId`/`sessionText`는 chat 경로 전용 필드다. `runCatching` 3계열이 `false`로 수렴한다. */
 internal class ReportRepositoryImpl @Inject constructor(
     private val remote: ReportRemoteDataSource,
 ) : ReportRepository {
@@ -50,7 +47,7 @@ internal class ReportRepositoryImpl @Inject constructor(
     }
 }
 
-// Domain→wire ACL — `POST report`는 chat 신고 경로와 공유 계약: wire 코드는 feature:chat `toWire()`와 정렬 유지.
+// wire 코드는 feature:chat `toWire()`와 같은 서버 계약 — 정렬 유지.
 private fun ReportType.toWire(): String = when (this) {
     ReportType.INACCURATE -> "INACCURATE"
     ReportType.INCOMPLETE_RESPONSE -> "INCOMPLETE_RESPONSE"

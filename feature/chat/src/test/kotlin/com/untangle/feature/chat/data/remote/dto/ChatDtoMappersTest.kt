@@ -5,15 +5,7 @@ import com.untangle.core.common.model.Importance
 import com.untangle.feature.chat.taskEntity
 import org.junit.Test
 
-/**
- * Tier 1 — the AI co-planning ACL in `data/remote/dto/ChatDtoMappers.kt` (mock-free): defensive
- * all-nullable server DTOs → non-null feature domain. Pins the load-bearing behaviors: the AI-default
- * LOW importance fallback, blank-memo→null, empty-list defaults, and — critically — that
- * `DecomposeResponse.items` **null is preserved** (the question-turn vs decompose-turn signal).
- */
 class ChatDtoMappersTest {
-
-    // ---- Int?.toImportanceOrLow() -------------------------------------------------------------
 
     @Test
     fun `toImportanceOrLow maps 1-2-3 and falls back to LOW for null and unknown`() {
@@ -24,8 +16,6 @@ class ChatDtoMappersTest {
         assertThat(null.toImportanceOrLow()).isEqualTo(Importance.LOW)
         assertThat(7.toImportanceOrLow()).isEqualTo(Importance.LOW)
     }
-
-    // ---- TaskDraftDto.toTask() ----------------------------------------------------------------
 
     @Test
     fun `toTask lifts a populated draft into the domain task`() {
@@ -51,14 +41,12 @@ class ChatDtoMappersTest {
 
         val nullTitle = TaskDraftDto(title = null).toTask()
         assertThat(nullTitle.title).isEqualTo("")
-        // A null importance code follows the AI default → LOW.
         assertThat(nullTitle.importance).isEqualTo(Importance.LOW)
         assertThat(nullTitle.estimatedMinutes).isNull()
     }
 
     @Test
     fun `toTask lifts the due, reminder and sourceExcerpt fields the mapper used to drop`() {
-        // #157: 예전에는 이 4개가 매퍼에서 버려져 AI가 채운 값이 DB 컬럼(#95)에 닿지 못했다.
         val task = TaskDraftDto(
             title = "치과 예약하기",
             dueDate = "2026-07-25",
@@ -74,14 +62,12 @@ class ChatDtoMappersTest {
 
     @Test
     fun `toTask keeps a server null null and maps blank due-excerpt strings to null`() {
-        // 서버가 키를 아예 안 주는 경우 → 도메인도 null (담기 시 sourceExcerpt는 rawInput 폴백).
         val absent = TaskDraftDto(title = "제목").toTask()
         assertThat(absent.dueDate).isNull()
         assertThat(absent.dueTime).isNull()
         assertThat(absent.reminderMinutesBefore).isNull()
         assertThat(absent.sourceExcerpt).isNull()
 
-        // 빈 문자열은 "값 없음"이지 빈 마감일이 아니다 — memo의 방어 관례를 승계한다.
         val blank = TaskDraftDto(
             title = "제목",
             dueDate = "",
@@ -92,8 +78,6 @@ class ChatDtoMappersTest {
         assertThat(blank.dueTime).isNull()
         assertThat(blank.sourceExcerpt).isNull()
     }
-
-    // ---- DumpResponse.toDumpResult() ----------------------------------------------------------
 
     @Test
     fun `toDumpResult threads the sessionId, maps tasks, and defaults null assistantText to empty`() {
@@ -114,8 +98,6 @@ class ChatDtoMappersTest {
         assertThat(result.assistantText).isEqualTo("없어요")
     }
 
-    // ---- SingleAddResponse.toSingleAddResult() ------------------------------------------------
-
     @Test
     fun `toSingleAddResult maps a present task and preserves a null task`() {
         val withTask = SingleAddResponse(task = TaskDraftDto(title = "하나"), assistantText = "정리")
@@ -128,8 +110,6 @@ class ChatDtoMappersTest {
         assertThat(noTask.task).isNull()
         assertThat(noTask.assistantText).isEqualTo("")
     }
-
-    // ---- DecomposeResponse.toDecomposeResult() ------------------------------------------------
 
     @Test
     fun `toDecomposeResult PRESERVES null items (the question-turn signal)`() {
@@ -160,8 +140,6 @@ class ChatDtoMappersTest {
         assertThat(decompose.sessionId).isEqualTo("") // null sessionId → "" (orEmpty)
     }
 
-    // ---- SuggestResponse.toSuggestResult() ----------------------------------------------------
-
     @Test
     fun `toSuggestResult flattens the nested nowTask`() {
         val result = SuggestResponse(
@@ -183,8 +161,6 @@ class ChatDtoMappersTest {
         assertThat(result.nowTaskFirstStep).isNull()
         assertThat(result.assistantText).isEqualTo("")
     }
-
-    // ---- TaskEntity.toTodayTaskDto() ----------------------------------------------------------
 
     @Test
     fun `toTodayTaskDto passes the raw importance code through and stamps the done flag`() {

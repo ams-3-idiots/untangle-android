@@ -7,34 +7,24 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Release-build [TtiReport]: each trace becomes a Firebase Performance **custom trace**,
- * which is what puts the wait on a percentile dashboard. Bound in the `release` build type
- * (src/release TtiReportModule).
- *
  * A `Trace` records the wall clock between its own `start()` and `stop()`, so it is opened
  * in [onStart] rather than rebuilt in [report] — starting and stopping on the finished
- * snapshot would report a duration of zero. A [report] with no open counterpart is dropped
- * silently: instrumentation must not break the product path.
+ * snapshot would report a duration of zero.
  *
  * Payload, within Firebase's per-trace limits (5 custom attributes, 32 custom metrics):
- * - **duration** = the trace itself. There is no `total_ms` metric — a second number for
- *   the same wait can drift from the duration the console builds its percentiles on.
+ * - **duration** = the trace itself. A second `total_ms` number for the same wait can drift
+ *   from the duration the console builds its percentiles on.
  * - **`outcome`** = the one attribute. Every outcome is stopped, not just success; dropping
- *   the rest would hide exactly the waits that hurt (failed, abandoned, timed out).
+ *   the rest would hide exactly the waits that hurt.
  * - **stages** = metrics. [TtiStage.RETRY] repeats within a trace, so it increments a
  *   counter — `putMetric` would overwrite, making two retries look like one.
- * - [TtiSnapshot.Stage.metadata] is not lifted: its keys are consumer-owned and unbounded,
- *   and only five attributes exist per trace.
- *
- * Lives in src/main so it also compiles under debug — safe because `firebase-perf` is an
- * all-variant dependency and this class is only instantiated by the release binding.
+ * - [TtiSnapshot.Stage.metadata] is not lifted: its keys are consumer-owned and unbounded.
  */
 @Singleton
 internal class ReleaseTtiReport @Inject constructor(
     private val performance: FirebasePerformance,
 ) : TtiReport {
 
-    /** Traces running right now, keyed by the tracker's name (pre-normalisation). */
     private val running = mutableMapOf<String, Trace>()
 
     @Synchronized
@@ -58,16 +48,14 @@ internal class ReleaseTtiReport @Inject constructor(
 
     /**
      * The trace name **is** the metric key in the Firebase console, and a key cannot be
-     * renamed later without splitting its history — so it is narrowed to alphanumerics and
-     * underscore, the charset Firebase uses for its own identifiers, instead of relying on
-     * undocumented backend tolerance for characters like `:`. `chat:brain_dump` therefore
-     * arrives as `chat_brain_dump`.
+     * renamed later without splitting its history — so it is narrowed to the charset Firebase
+     * uses for its own identifiers instead of relying on undocumented backend tolerance for
+     * characters like `:`.
      *
-     * The SDK itself rejects only names over [MAX_NAME_LENGTH] characters or starting with
-     * `_` (reserved for its internal traces); both are handled here, and the trim runs
-     * **after** the mapping because a leading `:` would otherwise become that `_`. A name
-     * that normalises away entirely falls back to a shared bucket, since an empty name is
-     * dropped.
+     * The SDK rejects names over [MAX_NAME_LENGTH] characters or starting with `_` (reserved
+     * for its internal traces); the trim runs **after** the mapping because a leading `:`
+     * would otherwise become that `_`. An empty name is dropped, so a name that normalises
+     * away entirely falls back to a shared bucket.
      */
     private fun String.toTraceName(): String = buildString(length) {
         for (char in this@toTraceName) {

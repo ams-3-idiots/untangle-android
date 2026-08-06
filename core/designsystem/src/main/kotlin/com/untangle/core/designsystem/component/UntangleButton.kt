@@ -25,28 +25,12 @@ import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.designsystem.theme.UntangleTypography
 
-/**
- * Fill treatment axis for [UntangleButton] — see [spec] for the fallback policy on
- * not-yet-designed combinations.
- */
 enum class UntangleButtonStyle { Solid, Outlined, Text }
 
-/** Emphasis / colour role axis for [UntangleButton]. */
 enum class UntangleButtonRole { Primary, Secondary, Assistive }
 
-/**
- * Size axis for [UntangleButton]: Large 56dp/`button1`, Medium 48dp/`button2`,
- * Small 40dp/`subtitle2` (horizontal padding 24/20/16).
- */
 enum class UntangleButtonSize { Large, Medium, Small }
 
-/**
- * The generic pill text button — 3-axis variants ([UntangleButtonStyle] x
- * [UntangleButtonRole] x [UntangleButtonSize]). Pill shape, 0.95 press-shrink,
- * optional 18dp leading icon.
- *
- * @param enabled false renders the disable spec (see [spec]) and blocks clicks.
- */
 @Composable
 fun UntangleButton(
     text: String,
@@ -95,14 +79,6 @@ fun UntangleButton(
 
 private data class ButtonColorSpec(val background: Color, val foreground: Color, val border: Color?)
 
-/**
- * Resolve the colour spec for a style x role combination; unused combinations fall
- * back to the nearest implemented spec pending the designer component sheet.
- *
- * Disabled: 유채색 solid는 Btn/Send `112:716` State=Disable 스펙(`label.disable` 배경 +
- * `staticWhite` 라벨)을 따르고, 무채/투명 전열은 라벨만 `label.disable`로 뮤트한다
- * ([UntangleIconButton]과 같은 처리).
- */
 private fun spec(
     style: UntangleButtonStyle,
     role: UntangleButtonRole,
@@ -149,7 +125,6 @@ private fun spec(
 
 private data class ButtonSizeSpec(val height: Dp, val horizontalPadding: Dp, val textStyle: TextStyle)
 
-/** Resolve height / horizontal padding / text style for a size (56/48/40, 24/20/16). */
 private fun UntangleButtonSize.spec(d: UntangleDimens, t: UntangleTypography): ButtonSizeSpec = when (this) {
     UntangleButtonSize.Large -> ButtonSizeSpec(height = 56.dp, horizontalPadding = d.space6, textStyle = t.button1)
     UntangleButtonSize.Medium -> ButtonSizeSpec(height = 48.dp, horizontalPadding = d.space5, textStyle = t.button2)

@@ -5,14 +5,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
-/**
- * Release build type binding: [ReleaseJankReport] — no-op seam(원격 sink는 미배선,
- * ReleaseJankReport의 TODO가 추적).
- *
- * This @Binds module deliberately lives in the release source set; the mirror in
- * src/debug binds [DebugJankReport]. It must NOT also exist in src/main, otherwise
- * each variant would have two competing bindings for [JankReport].
- */
+// src/debug에 미러가 있다. src/main에 두면 variant마다 [JankReport] 바인딩이 둘이 된다.
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class JankReportModule {

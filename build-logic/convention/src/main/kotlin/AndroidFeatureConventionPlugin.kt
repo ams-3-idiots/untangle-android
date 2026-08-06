@@ -4,15 +4,6 @@ import org.gradle.api.Project
 import org.gradle.kotlin.dsl.dependencies
 import org.gradle.kotlin.dsl.project
 
-/**
- * Convention for vertical-slice feature modules. Applies the Compose library +
- * Hilt conventions and injects the shared core dependencies every feature is
- * allowed to use per the module-dependency-contract. Features access datasources
- * (`core:database` / `core:datastore` / `core:network`) directly from their own
- * `data/` package and declare those coordinates in their own build file only when
- * actually used — there is no shared Repository layer (`core:data` was removed,
- * YAGNI). Features never depend on each other.
- */
 class AndroidFeatureConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         with(pluginManager) {

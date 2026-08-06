@@ -5,12 +5,10 @@ import okhttp3.Interceptor
 import okhttp3.Response
 
 /**
- * Removes [AUTH_SKIP_HEADER] on the way out so the sentinel never reaches the server.
- *
- * Install as a **network** interceptor only. Network interceptors run below
- * `RetryAndFollowUpInterceptor`, which is what hands a 401 to [TokenAuthenticator]; stripping
- * the sentinel any higher removes it from the `response.request` the authenticator inspects,
- * so its recursion guard can never fire and a 401 on the refresh call refreshes again.
+ * **network 인터셉터로만** 설치한다. network 인터셉터는 401을 [TokenAuthenticator]에 넘기는
+ * `RetryAndFollowUpInterceptor`보다 아래에서 돈다 — 그보다 위에서 sentinel을 지우면
+ * authenticator가 보는 `response.request`에도 없어 재귀 가드가 발화하지 못하고, refresh 호출의
+ * 401이 다시 refresh를 부른다.
  */
 internal class AuthSkipStripInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {

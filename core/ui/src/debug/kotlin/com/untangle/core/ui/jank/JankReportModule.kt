@@ -5,13 +5,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
-/**
- * Debug build type binding: [DebugJankReport] (one-line logcat summaries, no remote).
- *
- * This @Binds module deliberately lives in the debug source set; the mirror in
- * src/release binds [ReleaseJankReport]. It must NOT also exist in src/main, otherwise
- * each variant would have two competing bindings for [JankReport].
- */
+// src/release에 미러가 있다. src/main에 두면 variant마다 [JankReport] 바인딩이 둘이 된다.
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class JankReportModule {

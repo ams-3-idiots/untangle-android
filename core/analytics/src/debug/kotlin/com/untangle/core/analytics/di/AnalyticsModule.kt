@@ -7,11 +7,6 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
-/**
- * Debug binding: [DebugAnalyticsHelper] (Firebase + logcat mirror). Mirrored in src/release
- * (`FirebaseAnalyticsHelper`); must NOT also exist in src/main, or each variant would carry two
- * competing bindings.
- */
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class AnalyticsModule {

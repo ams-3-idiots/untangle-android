@@ -8,9 +8,9 @@ import retrofit2.http.Headers
 import retrofit2.http.POST
 
 /**
- * Debug-only `POST auth/test-login` service — `src/debug`에만 있어 엔드포인트도 키도 release에
- * 실리지 않는다. Auth-skip sentinel: a 401 here must not spin up the `TokenAuthenticator`
- * (no refresh token at cold start). Path: no `api/v1` prefix — `BASE_URL`이 이미 `/api/v1/`.
+ * `src/debug`에만 있어 엔드포인트도 키도 release에 실리지 않는다. auth-skip 센티널이 붙는 이유 —
+ * 여기서 난 401이 `TokenAuthenticator`를 깨우면 안 된다(콜드스타트엔 refresh 토큰이 없다).
+ * 경로에 `api/v1` 접두가 없는 것은 `BASE_URL`이 이미 `/api/v1/`로 끝나기 때문이다.
  */
 internal interface DebugTestLoginApi {
 

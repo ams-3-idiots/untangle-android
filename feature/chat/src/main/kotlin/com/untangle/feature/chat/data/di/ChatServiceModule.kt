@@ -9,7 +9,6 @@ import dagger.hilt.components.SingletonComponent
 import retrofit2.Retrofit
 import javax.inject.Singleton
 
-// RemoteDataSource는 `@Inject` 생성자라 service만 provide하면 된다.
 @Module
 @InstallIn(SingletonComponent::class)
 internal object ChatServiceModule {

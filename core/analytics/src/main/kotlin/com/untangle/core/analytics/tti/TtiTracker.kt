@@ -5,20 +5,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Collects multi-stage time-to-interactive traces: [start] opens one, [stage] marks a
- * milestone, [end] closes it into a [TtiSnapshot] for the [TtiReport] sink.
- *
- * Timing reads `SystemClock.elapsedRealtime()` — monotonic since boot, so a device clock
- * change mid-trace cannot produce a negative or inflated duration. The clock is a
- * constructor seam so tests can drive it without the Android framework.
- *
  * Abandoned traces are reclaimed by a **lazy sweep**: every entry point first closes open
- * traces older than the timeout as [TtiOutcome.TIMEOUT]. A timer would report a few
- * seconds sooner at the cost of a background scope this seam does not otherwise need —
- * the next interaction reclaims them just as well.
- *
- * Threading: callers are coroutines on arbitrary dispatchers, so every method is
- * `@Synchronized`.
+ * traces older than the timeout as [TtiOutcome.TIMEOUT]. A timer would report a few seconds
+ * sooner at the cost of a background scope this seam does not otherwise need — the next
+ * interaction reclaims them just as well.
  */
 @Singleton
 class TtiTracker internal constructor(
@@ -29,10 +19,8 @@ class TtiTracker internal constructor(
     @Inject
     constructor(ttiReport: TtiReport) : this(ttiReport, { SystemClock.elapsedRealtime() })
 
-    /** Open traces in start order — the last entry is the most recently started one. */
     private val traces = LinkedHashMap<String, OpenTrace>()
 
-    /** Opens [trace]. A trace of the same name still open is closed as [TtiOutcome.BOUNCE]. */
     @Synchronized
     fun start(trace: String) {
         val now = sweep()
@@ -43,7 +31,6 @@ class TtiTracker internal constructor(
         ttiReport.onStart(trace)
     }
 
-    /** Marks [stage] on the most recently started open trace; no-op when none is open. */
     @Synchronized
     fun stage(stage: TtiStage, metadata: Map<String, String> = emptyMap()) {
         val now = sweep()
@@ -51,14 +38,12 @@ class TtiTracker internal constructor(
         traces.getValue(trace).mark(stage, metadata, now)
     }
 
-    /** Marks [stage] on [trace]; no-op when that trace is not open. */
     @Synchronized
     fun stage(trace: String, stage: TtiStage, metadata: Map<String, String> = emptyMap()) {
         val now = sweep()
         traces[trace]?.mark(stage, metadata, now)
     }
 
-    /** Closes [trace] with [outcome]; no-op when that trace is not open. */
     @Synchronized
     fun end(trace: String, outcome: TtiOutcome = TtiOutcome.SUCCESS) {
         val now = sweep()
@@ -66,7 +51,6 @@ class TtiTracker internal constructor(
         emit(trace, open, outcome, now)
     }
 
-    /** Closes every open trace as [TtiOutcome.BOUNCE] — the user left mid-flight. */
     @Synchronized
     fun cancelAll() {
         val now = sweep()
@@ -75,7 +59,6 @@ class TtiTracker internal constructor(
         for ((trace, open) in pending) emit(trace, open, TtiOutcome.BOUNCE, now)
     }
 
-    /** Closes traces past [TIMEOUT_MS] and returns the timestamp the caller should use. */
     private fun sweep(): Long {
         val now = clock()
         if (traces.isEmpty()) return now
@@ -112,7 +95,6 @@ class TtiTracker internal constructor(
     }
 
     private companion object {
-        /** An open trace at or past this age is reclaimed as [TtiOutcome.TIMEOUT]. */
         const val TIMEOUT_MS = 20_000L
     }
 }

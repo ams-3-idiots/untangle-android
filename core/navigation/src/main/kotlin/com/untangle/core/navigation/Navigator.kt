@@ -5,21 +5,11 @@ import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavKey
 
 /**
- * Plain (non-Composable) façade owning the navigation verbs — the **only** place that mutates
- * [NavigationState] and the only place that knows Chat is an overlay rather than a back-stack
- * destination. Hand `::navigate` to features (the neutral `(NavKey) -> Unit` callback);
- * [goBack] / [dismissChat] are for the app shell. 불변식 정본: navigation-conventions 스킬.
+ * [NavigationState]를 변이하는 **유일한** 지점이자 Chat이 백스택 목적지가 아니라 오버레이임을
+ * 아는 유일한 지점. 불변식 정본: navigation-conventions 스킬.
  */
 class Navigator(val state: NavigationState) {
 
-    /**
-     * Route [key] to its destination:
-     *  - [ChatRoute] → open the Chat **overlay** (never touches the back stack).
-     *  - [NavigationState.startKey] (home) → clear back to the root (no-op if already there).
-     *  - already on the stack → surface it to the top (remove + re-add) so a destination is
-     *    never duplicated.
-     *  - otherwise → push it on top.
-     */
     fun navigate(key: NavKey) {
         when {
             key is ChatRoute -> state.chatOverlay = key
@@ -39,11 +29,7 @@ class Navigator(val state: NavigationState) {
         }
     }
 
-    /**
-     * Handle an "up" / back gesture: overlay visible → just close it; at home (stack size ≤ 1)
-     * → no-op so the system handles back (exit the app) — deliberately never throws;
-     * otherwise → pop the top destination.
-     */
+    /** 홈(size ≤ 1)에서의 no-op은 의도 — 시스템이 back을 받아 앱을 종료한다(throw 금지). */
     fun goBack() {
         when {
             state.chatOverlay != null -> state.chatOverlay = null
@@ -52,16 +38,11 @@ class Navigator(val state: NavigationState) {
         }
     }
 
-    /**
-     * Close the Chat overlay. Clearing the single nullable field drops visibility **and**
-     * its itemId argument atomically — no illegal "closed but item lingers" state.
-     */
     fun dismissChat() {
         state.chatOverlay = null
     }
 }
 
-/** Remembers a [Navigator] wrapping a [rememberNavigationState] — the app shell's single entry point. */
 @Composable
 fun rememberNavigator(): Navigator {
     val state = rememberNavigationState()

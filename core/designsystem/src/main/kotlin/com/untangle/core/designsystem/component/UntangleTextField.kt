@@ -24,16 +24,9 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * The generic text field atom (Figma [Component] Text Field — TF/Aichat `127:6705` ·
- * TF/Memo `189:12834` · TF/Taskplus `196:18339`). [BasicTextField] with the common TF
- * text treatment: `body2` type, `label.assistive` placeholder, `primary.normal` cursor,
- * `label.normal` input text (unless [textStyle] carries its own colour). Container
- * styling ([shape]/[backgroundColor]) is per-composition — the three TF variants
- * disagree on surfaces, so composed fields in core:ui own theirs; the atom keeps its
- * pill/darkgray defaults.
- *
- * Fully hoisted — this atom owns NO draft state; [value]/[onValueChange] belong to
- * the caller. [focusRequester]는 호출부가 포커스를 프로그래매틱하게 요청하는 옵션 seam.
+ * Figma [Component] Text Field — TF/Aichat `127:6705` · TF/Memo `189:12834` ·
+ * TF/Taskplus `196:18339`. 세 변형이 컨테이너 스펙을 공유하지 않아 [shape]/[backgroundColor]는
+ * 조합 측(core:ui) 소관이고 아톰은 텍스트 처리만 정본으로 갖는다.
  */
 @Composable
 fun UntangleTextField(

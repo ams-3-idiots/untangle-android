@@ -5,22 +5,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Aggregating jank collector: frames from the app's `JankStats` are folded into a
- * running bucket; only *segment summaries* ([JankSnapshot]) reach the [JankReport] sink.
- *
- * Reporting rules: **frozen frames** (≥ 700ms, Android Vitals) report **immediately**
- * as single-frame snapshots, separately from the running bucket · a bucket holding
- * ≥ [MIN_SAMPLE_FRAMES] frames with jank ratio ≥ [JANK_RATIO_THRESHOLD] is reported
- * and reset (sustained jank stays visible without spam) · page enter/exit, scroll
- * boundaries and app background force-report the residual bucket.
- *
- * Page attribution uses a **page stack** rather than a single field so the Chat
- * overlay attributes correctly: dismissing it falls back to the underlying page
- * without requiring a "re-enter".
- *
- * Threading: `JankStats` delivers frames on its own handler thread while page/scroll
- * hooks arrive on the main thread, so all mutation is `@Synchronized`. [FrameData] is
- * volatile (reused by JankStats) — read synchronously, never retained.
+ * `JankStats`는 자기 핸들러 스레드로 프레임을 주고 page/scroll 훅은 메인 스레드로 오므로 모든
+ * 변이가 `@Synchronized`다. [FrameData]는 JankStats가 재사용하는 가변 객체라 붙잡아 두면 안 된다.
  */
 @Singleton
 class JankReporter @Inject constructor(
@@ -29,8 +15,6 @@ class JankReporter @Inject constructor(
 
     private val pageStack = ArrayDeque<String>()
 
-    // Running bucket. Durations are accumulated in nanos (exact) and converted to
-    // milliseconds only when a snapshot is built.
     private var totalFrames = 0
     private var jankFrames = 0
     private var frozenFrames = 0
@@ -41,7 +25,6 @@ class JankReporter @Inject constructor(
     private val currentPage: String
         get() = pageStack.lastOrNull() ?: UNKNOWN_PAGE
 
-    /** Folds one frame into the bucket. Called from the app's `JankStats.OnFrameListener`. */
     @Synchronized
     fun onFrame(frameData: FrameData) {
         val durationNanos = frameData.frameDurationUiNanos
@@ -59,7 +42,7 @@ class JankReporter @Inject constructor(
 
         if (durationNanos >= FROZEN_FRAME_THRESHOLD_NANOS) {
             frozenFrames++
-            // Immediate single-frame report, separate from the running bucket.
+            // 즉시 단건 보고 — 진행 중인 버킷과 별개다(버킷은 계속 누적).
             jankReport.report(
                 JankSnapshot(
                     page = currentPage,
@@ -81,17 +64,12 @@ class JankReporter @Inject constructor(
         }
     }
 
-    /**
-     * A page became current: flushes the previous page's residual bucket (safety-net)
-     * and pushes [page] on the stack.
-     */
     @Synchronized
     fun onPageEnter(page: String) {
         flush(JankSnapshot.Reason.PAGE_EXIT)
         pageStack.addLast(page)
     }
 
-    /** A page left the screen. Flushes its bucket and pops it from the page stack. */
     @Synchronized
     fun onPageExit(page: String) {
         flush(JankSnapshot.Reason.PAGE_EXIT)
@@ -99,28 +77,22 @@ class JankReporter @Inject constructor(
         if (index >= 0) pageStack.removeAt(index)
     }
 
-    /**
-     * A scroll gesture started: cuts the current *idle* segment so the scroll segment
-     * is measured in isolation.
-     */
+    /** 진행 중인 *idle* 세그먼트를 끊어 스크롤 구간이 따로 측정되게 한다. */
     @Synchronized
     fun onScrollStart() {
         flush(JankSnapshot.Reason.PAGE_EXIT)
     }
 
-    /** A scroll gesture ended. Reports the scroll segment. */
     @Synchronized
     fun onScrollEnd() {
         flush(JankSnapshot.Reason.SCROLL_END)
     }
 
-    /** The app went to the background (`MainActivity.onStop`). Force-flushes the residue. */
     @Synchronized
     fun onAppBackground() {
         flush(JankSnapshot.Reason.BACKGROUND)
     }
 
-    /** Reports the bucket (if non-empty) with [reason] and resets it. */
     private fun flush(reason: JankSnapshot.Reason) {
         if (totalFrames == 0) return
         jankReport.report(
@@ -146,13 +118,11 @@ class JankReporter @Inject constructor(
     private companion object {
         const val UNKNOWN_PAGE = "unknown"
 
-        /** Android Vitals frozen-frame threshold: 700ms. */
+        /** Android Vitals frozen-frame 기준. */
         const val FROZEN_FRAME_THRESHOLD_NANOS = 700_000_000L
 
-        /** Minimum bucket size before a threshold report may fire (~2s at 60fps). */
         const val MIN_SAMPLE_FRAMES = 120
 
-        /** Jank ratio at/above which a sufficiently large bucket is reported. */
         const val JANK_RATIO_THRESHOLD = 0.05
     }
 }

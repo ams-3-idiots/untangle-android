@@ -25,23 +25,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/** One full wave (4 design frames × 300ms): rest → dot1 hop → dot2 hop → dot3 hop. */
 private const val CYCLE_MILLIS = 1200
 private const val FRAME_MILLIS = CYCLE_MILLIS / 4
 private const val DOT_COUNT = 3
 
-/** Gap between dot edges (design: 8dp centre spacing − 5dp dot). */
 private val DotGap = 3.dp
 
-/** How far a dot hops upward at its peak (from the design frames). */
 private val DotRise = 3.dp
 
-/**
- * Three-dot loading indicator (Figma [Component] Etc — Etc/Loading `112:963`):
- * 5dp `label.assistive` dots on an 8dp centre rhythm, hopping 3dp upward one after
- * another (the design's four frames = rest, dot1 up, dot2 up, dot3 up), looping forever.
- * Stateless and box-sized to `dotSize + 3dp` tall so the hop stays inside the layout.
- */
+/** Figma [Component] Etc — Etc/Loading `112:963`(rest·dot1·dot2·dot3 4프레임). */
 @Composable
 fun UntangleLoadingDots(
     modifier: Modifier = Modifier,
@@ -56,7 +48,6 @@ fun UntangleLoadingDots(
         modifier = modifier.height(dotSize + DotRise),
     ) {
         repeat(DOT_COUNT) { index ->
-            // Dot N hops during its own frame window and rests otherwise.
             val hopStart = (index + 1) * FRAME_MILLIS
             val rise by transition.animateFloat(
                 initialValue = 0f,

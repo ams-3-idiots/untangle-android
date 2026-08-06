@@ -8,12 +8,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
-/**
- * [AddTodoUseCase]: title.trim(), blank-memo → null normalisation, and delegation to
- * [TodoRepository.add] returning the generated id. **No importance argument since #138** (우선순위 UI
- * 은퇴 — the stored value is fixed inside the repository, see `TodoRepositoryImplTest`). The
- * repository is a mockk; args are checked with `coVerify`.
- */
+/** importance 인자가 없다 — 저장값은 repository 안에서 고정된다(`TodoRepositoryImplTest` 참조). */
 class AddTodoUseCaseTest {
 
     private val repository = mockk<TodoRepository>()

@@ -14,10 +14,6 @@ import com.untangle.feature.chat.data.remote.dto.SuggestResponse
 import com.untangle.feature.chat.data.remote.service.ChatSessionService
 import javax.inject.Inject
 
-/**
- * Thin seam: service 호출 + [checkResponse] 언랩만, **아무것도 catch하지 않는다** — 단일 번역 지점·
- * `Idempotency-Key` 정책은 `ChatRepositoryImpl` 소유(역할 정본: feature/chat/CLAUDE.md).
- */
 internal class ChatRemoteDataSource @Inject constructor(
     private val service: ChatSessionService,
 ) {

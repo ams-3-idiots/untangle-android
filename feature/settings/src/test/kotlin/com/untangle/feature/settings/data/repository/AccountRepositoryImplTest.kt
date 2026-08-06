@@ -32,17 +32,8 @@ import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Tier 3 — `data/repository/AccountRepositoryImpl.kt` (remote seam + local datasources mocked).
- * Covers the two properties that matter for account deletion (#150):
- *
- *  - on a 204 success the local wipe runs **in order** (tasks → session → user prefs — clearing
- *    the session last means the login gate flips only once, after the data is already gone),
- *  - on **every** failure family (HTTP / offline / other) nothing local is touched: the account
- *    still exists server-side, so a device-only wipe would strand the user,
- *  - 취소는 실패로 접히지 않고(서버가 이미 처리했을 수 있다), 취소 신호가 와도 wipe는 끝난다.
- *
- * 로그아웃(§3-A seam)도 같은 로컬 clear 계열이라 여기서 함께 고정한다 — 순서만 다르고
- * (세션 → user prefs) 취소 내성·개별 실패 격리·예외 미전파는 wipe와 같은 이유로 같다.
+ * 세션 clear는 로그인 게이트를 뒤집어 이 화면과 그 스코프를 걷어내므로 데이터부터 지운다.
+ * 실패 계열(HTTP/오프라인/기타)에선 서버 계정이 살아 있어, 기기만 비우면 복구 수단이 사라진다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountRepositoryImplTest {
@@ -54,10 +45,8 @@ class AccountRepositoryImplTest {
     private val repo = AccountRepositoryImpl(remote, taskDao, sessionPreferences, userPreferences)
 
     /**
-     * The failure branches call `android.util.Log.w`, which the unit-test `android.jar` stubs to
-     * throw. Stub it here rather than flipping the module-wide `unitTests.isReturnDefaultValues`
-     * switch — this keeps every *other* android API in these tests loud instead of silently
-     * returning defaults.
+     * 실패 분기는 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 — 모듈 전체의
+     * `isReturnDefaultValues`를 켜지 않고 이 심볼만 잠재운다(다른 android API는 계속 시끄럽게).
      */
     @Before
     fun stubAndroidLog() {
@@ -184,7 +173,6 @@ class AccountRepositoryImplTest {
 
     @Test
     fun `로그아웃 실패는 호출부로 던져지지 않는다`() = runTest {
-        // prefs 쓰기는 손상·IO로 던진다. 잡지 않으면 사용자는 로그인된 채로 앱이 죽는다.
         coEvery { sessionPreferences.clear() } throws IOException("prefs corrupt")
         coEvery { userPreferences.clear() } throws IOException("prefs corrupt")
 
@@ -199,7 +187,6 @@ class AccountRepositoryImplTest {
         val job = Job()
         var userCleared = false
         coEvery { sessionPreferences.clear() } coAnswers { job.cancel() }
-        // 취소를 관측하는 지점 — 실제 `DataStore.edit`도 취소된 스코프에서 곧바로 던진다.
         coEvery { userPreferences.clear() } coAnswers {
             currentCoroutineContext().ensureActive()
             userCleared = true
@@ -211,7 +198,6 @@ class AccountRepositoryImplTest {
         assertThat(userCleared).isTrue()
     }
 
-    /** No failure family may wipe anything on device. */
     private fun assertLocalDataUntouched() {
         coVerify(exactly = 0) { taskDao.deleteAll() }
         coVerify(exactly = 0) { sessionPreferences.clear() }

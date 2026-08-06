@@ -5,16 +5,9 @@ import com.untangle.core.network.error.HttpResponseStatus
 import retrofit2.Response
 
 /**
- * Unwraps a Retrofit [Response] — the transport-level error contract of `:core:network`
- * (pinned by ResponseUnwrapperTest):
- *
- *  - HTTP 2xx with body → returns the body (`T`)
- *  - HTTP 2xx with null body → throws [IllegalStateException]
- *  - non-2xx → throws [HttpResponseException] (raw error body carried as `cause?.message`)
- *
- * **Offline/transport failures are NOT mapped here** — with no CallAdapter in the stack, an
- * [java.io.IOException] propagates as-is from the suspend call itself; the feature Repository's
- * `runCatching` is the single place distinguishing the three failure families (HTTP/offline/other).
+ * 오프라인/전송 실패는 **여기서 매핑하지 않는다** — CallAdapter가 없어 [java.io.IOException]이
+ * suspend 호출에서 그대로 전파되고, 세 실패 계열(HTTP/오프라인/기타)의 구분은 피처 Repository의
+ * `runCatching` 단일 지점이 맡는다.
  */
 fun <T> checkResponse(response: Response<T>): T {
     if (response.isSuccessful) {
@@ -33,18 +26,12 @@ fun <T> checkResponse(response: Response<T>): T {
     )
 }
 
-/**
- * [checkResponse] + transform in one call: unwraps the body then maps it.
- * Failure behavior is identical to the plain overload.
- */
 inline fun <T, R> checkResponse(response: Response<T>, transform: (T) -> R): R =
     transform(checkResponse(response))
 
 /**
- * [checkResponse] for **body-less** success (e.g. HTTP 204 No Content): 2xx → [Unit], non-2xx →
- * throws [HttpResponseException] identically to the generic overload. Exists because the generic
- * overload treats a 2xx null body as an error — which would misfire on a legitimate 204; a
- * `Response<Unit>` argument resolves to this non-generic overload, so the call site is 204-safe.
+ * body 없는 성공(204 No Content)용. 제네릭 오버로드는 2xx+null body를 에러로 보므로 정상 204에
+ * 오발화한다 — `Response<Unit>` 인자가 이 비제네릭 오버로드로 해상되어 호출부가 204-safe해진다.
  */
 fun checkResponse(response: Response<Unit>) {
     if (response.isSuccessful) return

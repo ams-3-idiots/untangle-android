@@ -39,20 +39,13 @@ import com.untangle.feature.todo.presentation.component.HomeHeader
 import com.untangle.feature.todo.presentation.component.homeItems
 
 /**
- * UiAutomator tags for the Baseline Profile / Macrobenchmark journey (found via single-arg
- * `By.res(tag)` — the app root sets `testTagsAsResourceId`, so the raw tag string *is* the
- * resource name). :baselineprofile is a com.android.test module that cannot depend on any
- * project module, so `BaselineProfileGenerator.kt` keeps hardcoded copies of these strings —
- * keep them in sync when renaming.
+ * :baselineprofile은 com.android.test 모듈이라 프로젝트 모듈에 의존할 수 없어
+ * `BaselineProfileGenerator.kt`가 이 문자열들을 하드코딩으로 복제한다 — 리네임 시 동반 수정.
  */
 internal const val TODAY_LIST_TEST_TAG = "today_list"
 internal const val TODO_ITEM_TEST_TAG = "todo_item"
 internal const val CHAT_FAB_TEST_TAG = "chat_fab"
 
-/**
- * Stateless 홈 화면 — [state]만으로 렌더하고 입력은 전부 [onIntent]로 hoist. 본문은 로딩/빈/flat
- * 리스트 3분기, 추가·편집 시트는 on-demand. 화면 전용 컴포저블은 `presentation/component/` 소재.
- */
 @Composable
 internal fun TodoScreen(
     state: TodoContract.State,
@@ -62,7 +55,6 @@ internal fun TodoScreen(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
 
-    // 홈 리스트 스크롤 프레임을 "todo:list" 상태로 귀속(집계 리포터의 스크롤 세그먼트 flush 트리거).
     val listState = rememberLazyListState()
     TrackScrollJank(scrollableState = listState, stateName = "todo:list")
 
@@ -102,11 +94,9 @@ internal fun TodoScreen(
             }
         }
 
-        // `semantics { }`는 비-Composable 람다라 라벨을 밖에서 읽어 넘긴다.
         val fabContentDescription = stringResource(R.string.todo_fab_cd_open_chat)
 
-        // AI FAB — [TangleFace]는 정사각을 자체 그라디언트로 채우므로 배경 없이 원형 클립 + 호출부
-        // 글로우(섀도는 호출부 소관이 마스코트 계약).
+        // [TangleFace]는 정사각을 채우므로 원형 클립·글로우는 호출부 소관이 마스코트 계약.
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -144,8 +134,8 @@ internal fun TodoScreen(
 }
 
 /**
- * 본문 3분기 = 크로스페이드의 전환 축. [TodoContract.State] 전체를 targetState로 두면 할 일 하나가
- * 바뀔 때마다 본문이 통째로 교차 페이드되므로, 축은 이 값 하나뿐이다.
+ * 크로스페이드의 전환 축 — [TodoContract.State] 전체를 targetState로 두면 할 일 하나가 바뀔 때마다
+ * 본문이 통째로 교차 페이드된다.
  */
 private enum class TodoBody { Loading, Empty, Items }
 
@@ -187,7 +177,7 @@ private fun TodoListBody(
             start = dimens.gutter,
             end = dimens.gutter,
             top = dimens.space2,
-            bottom = 96.dp, // room for the FAB
+            bottom = 96.dp,
         ),
     ) {
         homeItems(state = state, onIntent = onIntent)

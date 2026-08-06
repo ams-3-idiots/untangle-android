@@ -7,10 +7,6 @@ import io.mockk.mockk
 import io.mockk.slot
 import org.junit.Test
 
-/**
- * seam 이 실제로 레닥션을 태우는지 고정한다 — 레닥션 함수가 옳아도 [FirebaseCrashReporter] 가
- * 원본을 넘기면 아무것도 막지 못한다. 브레드크럼([CrashReporter.log])은 호출부가 쓰는 상수라 그대로 간다.
- */
 class FirebaseCrashReporterTest {
 
     private val crashlytics = mockk<FirebaseCrashlytics>(relaxed = true)

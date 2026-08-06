@@ -5,14 +5,7 @@ import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.subtask
 import org.junit.Test
 
-/**
- * Pure presentation roll-up helpers derived from a parent's `List<Subtask>` (#108 moved these out of
- * `domain/`): `progress()`, `SubtaskProgress.fraction`, `remainingMinutes()`. No mocks — the helpers
- * are `internal` in this same package. (`nextActiveTitle()` went away with the "다음 작업 ▸" row, #133.)
- */
 class SubtaskProgressTest {
-
-    // ---- List<Subtask>.progress() ----
 
     @Test
     fun progress_emptyList_isNull() {
@@ -42,8 +35,6 @@ class SubtaskProgressTest {
         assertThat(subtasks.progress()).isEqualTo(SubtaskProgress(done = 2, total = 2))
     }
 
-    // ---- SubtaskProgress.fraction ----
-
     @Test
     fun fraction_computesDoneOverTotal() {
         assertThat(SubtaskProgress(done = 1, total = 2).fraction).isEqualTo(0.5f)
@@ -55,12 +46,10 @@ class SubtaskProgressTest {
     @Test
     fun fraction_totalZeroOrNegative_isGuardedToZero() {
         assertThat(SubtaskProgress(done = 0, total = 0).fraction).isEqualTo(0f)
-        // done > 0 with a non-positive total must not divide — the `total <= 0` guard returns 0f.
+        // total이 0 이하일 때 나누지 않는다는 가드.
         assertThat(SubtaskProgress(done = 5, total = 0).fraction).isEqualTo(0f)
         assertThat(SubtaskProgress(done = 1, total = -1).fraction).isEqualTo(0f)
     }
-
-    // ---- List<Subtask>.remainingMinutes(parentEstimate) ----
 
     @Test
     fun remaining_parentEstimate_subtractsDoneChildren() {

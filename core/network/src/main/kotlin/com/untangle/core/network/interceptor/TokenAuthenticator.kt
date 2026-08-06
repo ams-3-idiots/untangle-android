@@ -8,18 +8,11 @@ import okhttp3.Response
 import okhttp3.Route
 
 /**
- * Reactive 401 handler for the shared OkHttp stack: delegates to the [TokenRefresher] seam
- * (blocking is fine — the Authenticator runs off the main thread) and retries the original
- * request with the fresh bearer, set directly on the retry request.
+ * 재시도 요청의 `Authorization`은 **여기서 직접** 세운다 — [AuthInterceptor]는 application
+ * 인터셉터라 Authenticator가 만든 follow-up에는 다시 실행되지 않는다(맡기면 옛 토큰으로 나간다).
  *
- * Two guards prevent infinite recursion / retry storms:
- *  - requests to the auth endpoints themselves carry [AUTH_SKIP_HEADER] → never refreshed
- *    (refreshing a failed refresh would recurse forever);
- *  - a single retry only: if this response already has a prior response, give up.
- *
- * A null return from either guard or from the refresher means "stop retrying" — OkHttp
- * surfaces the 401 to the caller; a null from the refresher specifically signals the
- * session was cleared → force re-login.
+ * 재귀·재시도 폭주 가드 2종: ① [AUTH_SKIP_HEADER]가 달린 401은 refresh 스킵(refresh 실패를 또
+ * refresh하면 무한 재귀) ② 이미 1회 재시도한 응답이면 포기. null 반환 = 재시도 중단.
  */
 internal class TokenAuthenticator(
     private val refresher: TokenRefresher,
@@ -31,7 +24,7 @@ internal class TokenAuthenticator(
         val stale = response.request.header("Authorization")
             ?.removePrefix("Bearer ")
             ?.trim()
-        val fresh = refresher.refresh(stale) ?: return null // null → give up (session cleared)
+        val fresh = refresher.refresh(stale) ?: return null
 
         return response.request.newBuilder()
             .header("Authorization", "Bearer $fresh")

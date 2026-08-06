@@ -20,27 +20,22 @@ import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
 
-// 디자인 정본(Figma `[Page] Revisit` 418:22159) 실측값 중 디자인 시스템 슬롯이 없는 것들.
 private val SuggestHorizontalPadding = 18.dp
 
 private val SuggestTitleGap = 6.dp
 
 private val MascotSize = 68.dp
 
-// 정본 `418:16820`의 마스코트는 radius 18 **스쿼클**이지만 여기서는 **원형 클립**을 쓴다. [TangleFace]는
-// 사각 전체에 좌상단 기점의 사선 워시를 칠하고 모양은 호출부 클립이 만드는데, 스쿼클로 자르면 정본의
-// 중심 대칭 글로우가 아니라 우하단에 하드 엣지가 남는 사선 그라디언트 사각이 된다(실기기 확인). 중심
-// 글로우 변형은 core:designsystem 변경이라 앱 전역 관례인 원형 클립을 따르고, 편차는 디자이너 확인 항목.
-
 /**
- * 제안 카드 보더 `#E0D8FF` — 대응 시맨틱 슬롯이 없다(Violet100과 Violet200 사이 값). 이 한 곳의
- * 1회성 미세 조정이라 리터럴로 둔다(compose-component §3 예외) — 2번째 소비자가 생기면 슬롯 승격.
+ * 대응 시맨틱 슬롯이 없는 값이라(Violet100과 Violet200 사이) 리터럴로 둔다 — raw Color 금지 규칙의
+ * 문서화된 예외이며, 2번째 소비자가 생기면 슬롯으로 승격한다.
  */
 private val SuggestBorderColor = Color(0xFFE0D8FF)
 
 /**
- * "탱글이의 제안" 카드(디자인 정본 `418:22159`) — 문구 조립은 `RevisitContract.State.suggestion`이
- * 하고 여기는 받아 그린다. [TangleFace]는 정사각을 가득 채우므로 원형 클립은 **호출부 책임**이다.
+ * 정본 마스코트는 스쿼클이지만 여기서는 **원형 클립**을 쓴다 — [TangleFace]는 사각 전체에 좌상단
+ * 기점의 사선 워시를 칠하고 모양은 호출부 클립이 만들어서, 스쿼클로 자르면 우하단에 하드 엣지가
+ * 남는 사각이 된다(실기기 확인). 편차는 디자이너 확인 항목.
  */
 @Composable
 internal fun SuggestCard(
@@ -78,7 +73,6 @@ internal fun SuggestCard(
             )
         }
         TangleFace(
-            // 정본(`418:16822`)의 눈은 Eye=Up — Down 변형은 눈이 우하단에 붙어 다른 인상이 된다.
             eyesUp = true,
             size = MascotSize,
             modifier = Modifier.clip(CircleShape),

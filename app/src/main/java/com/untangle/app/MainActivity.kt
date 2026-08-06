@@ -74,33 +74,15 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
-    /**
-     * Lazily created so the JankStats instance (and its window listener) is only built
-     * when first used in [onResume], not at injection time.
-     */
     @Inject
     lateinit var lazyStats: dagger.Lazy<JankStats>
 
-    /**
-     * Singleton aggregation bucket fed by the JankStats listener. Exposed to the composition
-     * via [LocalJankReporter] so core:ui's `TrackPageJank` / `TrackScrollJank` can flush
-     * segments at page/scroll boundaries.
-     */
     @Inject
     lateinit var jankReporter: JankReporter
 
-    /**
-     * Instrumentation seam exposed to the composition via [LocalAnalyticsHelper] (ViewModels
-     * inject it directly instead). The binding is build-type dependent: debug sends to Firebase
-     * and mirrors to logcat, release sends only.
-     */
     @Inject
     lateinit var analyticsHelper: AnalyticsHelper
 
-    /**
-     * Session replay seam, exposed to the composition via [LocalSessionRecorder] so core:ui's
-     * `TrackScreenViewEvent` names replay screens with the same strings it sends to GA4.
-     */
     @Inject
     lateinit var sessionRecorder: SessionRecorder
 
@@ -121,18 +103,11 @@ class MainActivity : ComponentActivity() {
                     Surface(
                         modifier = Modifier
                             .fillMaxSize()
-                            // Exposes every Compose testTag below this root as a resource id so
-                            // UiAutomator (:baselineprofile) can find nodes via By.res(tag).
+                            // UiAutomator(:baselineprofile)가 By.res(tag)로 찾을 수 있도록
+                            // 이 루트 아래 모든 testTag를 리소스 id로 노출한다.
                             .semantics { testTagsAsResourceId = true },
                         color = UntangleTheme.colors.background.gray,
                     ) {
-                        // Mandatory Google login gate — the app content is composed only once a
-                        // session exists AND the onboarding name step is done (splash while
-                        // hydrating; forced logout flows through this gate automatically). The
-                        // onboarding name screen is feature:onboarding's, injected as the gate's
-                        // slot (feature↛feature — login never imports onboarding; only the app
-                        // wires the two). onboardingChatPending = the onboarding chat has not
-                        // been entered yet — the un-dismissable sheet renders over home while true.
                         LoginGate(onboarding = { OnboardingNameRoute() }) { pending ->
                             UntangleApp(onboardingChatPending = pending)
                         }
@@ -154,23 +129,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // App is going to the background — force-flush the residual jank bucket so the
-        // last segment isn't lost (frames stopped flowing at onPause's toggle anyway).
         jankReporter.onAppBackground()
     }
 }
 
 /**
- * Single integration point for the whole app (조립 정본: app/CLAUDE.md). **One-tab
- * navigation** — the app shell only *renders* what core:navigation's [Navigator] exposes:
- * a [NavDisplay] over the shared back stack plus a bottom sheet for the Chat overlay.
- * Each feature receives the neutral `navigator::navigate` callback and emits only `NavKey`s;
- * the [Navigator] alone knows Chat is an overlay, and features never reference each other.
- *
- * **Snackbar hosting (NIA shape):** the app owns the single [SnackbarHostState] on a
- * transparent [Scaffold]; features hoist messages through `onShowSnackbar`. Documented
- * exception: the Chat overlay sheet lives in its own window, which draws over this host,
- * so [ChatSheet] hosts its own snackbar and takes no message callback.
+ * Chat 오버레이 시트는 자기 window에 그려져 이 Scaffold의 SnackbarHost가 그 뒤에 깔린다 —
+ * [ChatSheet]은 자기 스낵바를 직접 띄우고 메시지 콜백을 받지 않는다.
  *
  * TODO(네트워크 모니터): AI 호출 전 능동 연결 감지는 미도입 — 현재는 chat Repository의
  *  IOException 반응형 처리뿐. 도입 시 core:network 소관.
@@ -181,18 +146,14 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
     val navigator = rememberNavigator()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // 온보딩 챗 강제 시트: 완료 플래그는 **시트 진입 시점**에 선다 — pending만으로
-    // 렌더하면 대화 도중 시트가 사라지므로, 한 번 열리면 [홈으로 가기]까지 잡아두는 래치가 필요하다.
     // plain remember(≠rememberSaveable)는 정책 그 자체다: 프로세스가 죽으면 래치가 사라지고
-    // 플래그는 이미 true라 홈으로 간다 — 강제는 **최초 1회 세션**으로 소진된다.
+    // 플래그는 이미 true라 홈으로 간다 — 강제는 최초 1회 세션으로 소진된다.
     var onboardingSheetHeldOpen by remember { mutableStateOf(false) }
     LaunchedEffect(onboardingChatPending) {
         if (onboardingChatPending) onboardingSheetHeldOpen = true
     }
     val showOnboardingChat = onboardingChatPending || onboardingSheetHeldOpen
 
-    // Single app-level snackbar entry point handed to features (NIA shape). Returns true
-    // when the optional action was tapped; features currently pass a null action.
     val onShowSnackbar: suspend (String, String?) -> Boolean = { message, actionLabel ->
         snackbarHostState.showSnackbar(
             message = message,
@@ -201,42 +162,25 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
         ) == SnackbarResult.ActionPerformed
     }
 
-    // Jank page attribution: tag frames with the back-stack top's NavKey name and drive the
-    // reporter's page segmentation (keyed on the name, so a top change re-runs enter/exit).
-    // The Chat overlay is tagged separately below — it is never a back-stack destination.
     val topKey = navigator.state.backStack.lastOrNull()
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
-    // GA4 screen_view for every back-stack destination — one call site instead of one per
-    // feature Route. The Chat overlay is NOT covered here: it is not a back-stack destination,
-    // so it needs its own call inside the sheet, exactly as TrackPageJank does below.
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
-    // Revisit 게이트: 새벽 4시 경계를 넘긴 첫 진입이고 지난 활동일 기록이 있으면, 앱 콘텐츠
-    // 위에 어제 기록 화면을 덮는다. feature:todo가 화면과 판정을 소유하고 app은 슬롯만 주입한다
-    // (feature↛feature — LoginGate와 같은 형상). navigator/백스택은 건드리지 않으므로
-    // navigation-conventions 불변식은 그대로다. 온보딩 챗이 강제로 떠 있는 동안은 끈다 —
-    // 신규 유저는 지난 기록이 없어 어차피 Skip이지만, 두 강제 표면이 겹칠 여지 자체를 없앤다.
     RevisitHost(
         enabled = !showOnboardingChat,
         onNavigate = navigator::navigate,
     ) { revisitCovering ->
-        // 오늘 할 일이 0개면 홈이 스스로 챗을 띄운다. 앱만 아는 세 가지 이유로 잠근다:
-        //  ① 온보딩 챗이 강제로 떠 있는 동안 ② 회고가 화면을 덮고 있는 동안(회고 CTA가 직접
-        //  챗을 연다 — 겹치면 서로의 진입을 덮어쓴다) ③ 챗 오버레이가 이미 열려 있을 때(회고
-        //  CTA가 막 띄운 BRAIN_DUMP를 인자 없는 자동 오픈이 갈아치우는 경합 방지).
+        // 회고 CTA가 직접 챗을 열기 때문에, 회고가 덮고 있거나 오버레이가 이미 열린 동안
+        // 잠그지 않으면 방금 띄운 BRAIN_DUMP를 인자 없는 자동 오픈이 갈아치운다.
         // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
         val autoOpenChatEnabled = rememberUpdatedState(
             !showOnboardingChat && !revisitCovering && navigator.state.chatOverlay == null,
         )
 
         Scaffold(
-            // Transparent so the parent Surface's paper background shows through; content is
-            // edge-to-edge and owns its own insets, so the Scaffold adds none (NIA shape).
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = {
-                // Keep the snackbar clear of the gesture-nav bar (visual parity with the old
-                // feature-local host that used navigationBarsPadding).
                 SnackbarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier.navigationBarsPadding(),
@@ -268,13 +212,10 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
                             onShowSnackbar = onShowSnackbar,
                             autoOpenChatEnabled = autoOpenChatEnabled,
                         )
-                        // 보관함 — a back-stack destination reached from the home hamburger menu.
                         archiveEntry(
                             onNavigate = navigator::navigate,
                             onShowSnackbar = onShowSnackbar,
                         )
-                        // Settings — an ordinary back-stack destination pushed on top of home;
-                        // back pops via NavDisplay / navigator.goBack.
                         settingsEntry(
                             onBack = navigator::goBack,
                             onNavigate = navigator::navigate,
@@ -289,45 +230,31 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
     }
 
     if (showOnboardingChat) {
-        // 온보딩 챗 강제 시트: navigator/chatOverlay를 거치지 않고 app 레벨에서 무조건
-        // 렌더한다(Navigator/NavigationState 불변식 보존 — 오버레이 상태 모델 무수정). 첫
-        // 쪼개기 완료 전까지 스크림 탭·스와이프 다운·백 프레스를 전부 차단하고, 완료 후
-        // [홈으로 가기] 탭 시 ChatSheet이 내부적으로 onDismiss를 호출할 때만 닫힌다.
         val onboardingSheetState = rememberModalBottomSheetState(
             skipPartiallyExpanded = true,
-            // 2차 방어: 제스처를 껐어도 어떤 경로로든 Hidden 전이가 시도되면 거부한다.
             confirmValueChange = { it != SheetValue.Hidden },
         )
-        // 3차 방어(스턱 방지): 그럼에도 Hidden으로 안착하면 시트가 화면에서 사라진 채
-        // 온보딩이 미완으로 남아 사용자가 갇힌다 → 다시 띄운다. 등장 전 초기 Hidden은
-        // dropWhile로 건너뛰고, [홈으로 가기]로 닫는 정상 경로는 이 분기 자체가
-        // 컴포지션에서 빠지면서 effect가 취소되므로 영향받지 않는다.
+        // 그럼에도 Hidden으로 안착하면 시트가 사라진 채 온보딩이 미완으로 남아 사용자가
+        // 갇힌다 → 다시 띄운다. 등장 전 초기 Hidden은 dropWhile로 건너뛴다.
         LaunchedEffect(onboardingSheetState) {
             snapshotFlow { onboardingSheetState.currentValue }
                 .dropWhile { it == SheetValue.Hidden }
                 .collect { if (it == SheetValue.Hidden) onboardingSheetState.show() }
         }
         UntangleBottomSheet(
-            onDismissRequest = {}, // 스크림 탭 무시
-            // The sheet renders in its own window, so the main-window root's
-            // testTagsAsResourceId flag does not reach it — set it again on the sheet
-            // root together with the benchmark tag.
+            onDismissRequest = {},
+            // 시트는 자기 window라 루트의 testTagsAsResourceId가 닿지 않는다 — 다시 세운다.
             modifier = Modifier
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_SHEET_TEST_TAG),
             sheetState = onboardingSheetState,
-            // Full-bleed: ChatScreen owns its own header / list / input-strip padding.
             contentPadding = PaddingValues(0.dp),
-            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false), // 백 프레스 차단
-            // 1차(주) 방어: 드래그 입력 자체를 붙이지 않는다 — confirmValueChange는 최종 상태만
-            // 거부해 제스처는 살아 있었고, 실기기에서 시트가 내려갔다.
+            properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
+            // 드래그 입력 자체를 붙이지 않는다 — confirmValueChange는 최종 상태만 거부해
+            // 제스처는 살아 있었고, 실기기에서 시트가 내려갔다.
             sheetGesturesEnabled = false,
         ) {
-            // Overlay page attribution: while the sheet is up, jank belongs to the
-            // onboarding chat.
             TrackPageJank(pageName = "OnboardingChat")
-            // Chat hosts its own snackbar: the sheet renders in a separate window, so the
-            // app-owned SnackbarHost is drawn behind it and would never be seen.
             ChatSheet(
                 itemId = null,
                 onboarding = true,
@@ -338,25 +265,15 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
         navigator.state.chatOverlay?.let { chat ->
             UntangleBottomSheet(
                 onDismissRequest = navigator::dismissChat,
-                // The sheet renders in its own window, so the main-window root's
-                // testTagsAsResourceId flag does not reach it — set it again on the sheet
-                // root together with the benchmark tag.
+                // 시트는 자기 window라 루트의 testTagsAsResourceId가 닿지 않는다 — 다시 세운다.
                 modifier = Modifier
                     .semantics { testTagsAsResourceId = true }
                     .testTag(CHAT_SHEET_TEST_TAG),
-                // Full-bleed: ChatScreen owns its own header / list / input-strip padding.
                 contentPadding = PaddingValues(0.dp),
             ) {
-                // Overlay page attribution: while the sheet is up, jank belongs to Chat;
-                // dismissing pops back to the underlying page without re-entering it.
                 TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
-                // Chat hosts its own snackbar: the sheet renders in a separate window, so
-                // the app-owned SnackbarHost is drawn behind it and would never be seen.
                 ChatSheet(
                     itemId = chat.itemId,
-                    // 진입 모드: Revisit의 [오늘 할 일 정하기]는 BRAIN_DUMP를 실어 보내
-                    // 생각 쏟아내기로 바로 시작한다. 기존 진입(FAB·쪼개기 컨텍스트)은 null이라
-                    // 동작이 그대로다.
                     startMode = chat.startMode,
                     onDismiss = navigator::dismissChat,
                 )
@@ -366,11 +283,9 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
 }
 
 /**
- * `screen_view`용 화면 이름. NavKey의 `simpleName`을 쓰지 않는 이유는 그것이 코드 심볼이라
- * 클래스를 리네임하면 분석 택소노미가 조용히 바뀌기 때문 — 값은 여기 고정한다. Chat 오버레이는
- * 백스택 목적지가 아니라 시트가 자기 이름(`chat`·`chat_onboarding`)을 직접 싣는다.
- *
- * 새 백스택 목적지는 여기 등재해야 한다. 빠지면 `unknown`으로 뭉쳐 리포트에 드러난다.
+ * NavKey의 `simpleName`을 쓰지 않는 이유는 그것이 코드 심볼이라 클래스를 리네임하면 분석
+ * 택소노미가 조용히 바뀌기 때문 — 값은 여기 고정한다. 새 백스택 목적지는 여기 등재해야 하며,
+ * 빠지면 `unknown`으로 뭉친다.
  */
 private fun NavKey?.analyticsScreenName(): String = when (this) {
     TodoRoute -> "home"
@@ -381,9 +296,7 @@ private fun NavKey?.analyticsScreenName(): String = when (this) {
 }
 
 /**
- * UiAutomator tag for the opened Chat overlay sheet (found via single-arg `By.res(tag)`
- * thanks to `testTagsAsResourceId`). :baselineprofile is a com.android.test module that
- * cannot depend on any project module, so `BaselineProfileGenerator.kt` keeps a hardcoded
- * copy of this string — keep them in sync when renaming.
+ * :baselineprofile은 com.android.test 모듈이라 프로젝트 모듈에 의존할 수 없어
+ * `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정.
  */
 private const val CHAT_SHEET_TEST_TAG = "chat_sheet"

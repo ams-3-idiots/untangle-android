@@ -30,16 +30,11 @@ import java.io.File
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
-/**
- * [SessionPreferencesDataSource] 계약 — 세션 존재 여부의 단일 진실 공급원이라 오독의 대가가 크다.
- *
- * 파일 기반 실 [DataStore] 로 왕복을 검증하고(직렬화·키 이름까지 함께 고정), 읽기 실패만
- * [ScriptedDataStore] 로 주입한다. 저장 키는 아래에 **의도적으로 복제**해 둔다 — datasource 안의
- * 키가 바뀌면 기존 설치의 세션이 조용히 사라지므로 wire 이름 자체가 계약이다.
- */
 class SessionPreferencesDataSourceTest {
 
     private companion object {
+        // 저장 키는 **의도적으로 복제**한다 — datasource 안의 키가 바뀌면 기존 설치의 세션이
+        // 조용히 사라지므로 wire 이름 자체가 계약이다.
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val EXPIRES_AT = longPreferencesKey("expiresAt")
@@ -74,7 +69,6 @@ class SessionPreferencesDataSourceTest {
         storeScope.cancel()
     }
 
-    // ---- 저장/읽기 왕복 --------------------------------------------------------------
 
     @Test
     fun session_isNullWhenNothingIsStored() = runTest {
@@ -96,9 +90,7 @@ class SessionPreferencesDataSourceTest {
         assertThat(source.session.first()?.accessToken).isEqualTo("access-1")
     }
 
-    // ---- 반쯤 쓰인 스토어는 세션이 아니다 ---------------------------------------------
 
-    /** access 만 있으면 갱신 수단이 없다 — 세션으로 읽으면 첫 401 에서 갇힌다. */
     @Test
     fun session_isNullWhenRefreshTokenIsMissing() = runTest {
         dataStore.edit { it[ACCESS_TOKEN] = "access-1" }
@@ -106,7 +98,6 @@ class SessionPreferencesDataSourceTest {
         assertThat(source.session.first()).isNull()
     }
 
-    /** refresh 만 있으면 붙일 bearer 가 없다. */
     @Test
     fun session_isNullWhenAccessTokenIsMissing() = runTest {
         dataStore.edit { it[REFRESH_TOKEN] = "refresh-1" }
@@ -114,7 +105,6 @@ class SessionPreferencesDataSourceTest {
         assertThat(source.session.first()).isNull()
     }
 
-    /** 빈 문자열도 "없음"이다 — 빈 bearer 를 단 요청은 401 로만 돌아온다. */
     @Test
     fun session_isNullWhenEitherTokenIsBlank() = runTest {
         dataStore.edit {
@@ -130,7 +120,6 @@ class SessionPreferencesDataSourceTest {
         assertThat(source.session.first()).isNull()
     }
 
-    // ---- userId 수명(계측 식별자) -----------------------------------------------------
 
     /** Preferences 는 null 을 담지 못한다 — 부재는 **키 제거**로만 표현된다. */
     @Test
@@ -144,7 +133,6 @@ class SessionPreferencesDataSourceTest {
         assertThat(source.session.first()?.userId).isNull()
     }
 
-    /** 로그아웃은 네 키를 **모두** 지운다. userId 가 남으면 다음 사용자의 이벤트가 이전 사용자에게 붙는다. */
     @Test
     fun clear_removesAllFourKeysIncludingUserId() = runTest {
         source.update(SESSION)
@@ -160,13 +148,9 @@ class SessionPreferencesDataSourceTest {
         assertThat(source.session.first()).isNull()
     }
 
-    // ---- 읽기 실패 강등 + 관찰 지속 ---------------------------------------------------
 
-    /**
-     * 읽기 [IOException] 은 `null`(= 로그아웃)로 강등된다 — 그리고 **관찰이 끊기지 않는다**.
-     * 관찰이 끊기면 로그아웃이 파일만 비우고 인메모리 토큰과 게이트는 그대로 남는다(H3).
-     */
     @Test
+    // 관찰이 끊기면 로그아웃이 파일만 비우고 인메모리 토큰과 게이트는 그대로 남는다.
     fun readFailure_degradesToNull_andKeepsObservingLaterWrites() = runTest {
         val loggedIn = preferencesOf(
             ACCESS_TOKEN to "access-1",
@@ -179,7 +163,6 @@ class SessionPreferencesDataSourceTest {
                     throw IOException("read failed")
                 },
                 flow {
-                    // 재로그인 → 로그아웃(clear). 실패 뒤에도 둘 다 관찰돼야 한다.
                     emit(loggedIn)
                     emit(emptyPreferences())
                     awaitCancellation()

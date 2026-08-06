@@ -11,14 +11,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * Full-content empty state — an illustration above a [title] and [description], with an
- * optional [action] below. Domain-free: the copy and glyph are hoisted.
- *
- * By default the illustration is the **탱글 마스코트** ([StatusMascot]); set [useMascot]
- * `= false` to fall back to the tinted icon circle ([icon] / [iconTint] /
- * [iconBackground] drive that path).
- */
 @Composable
 fun UntangleEmptyState(
     icon: ImageVector,

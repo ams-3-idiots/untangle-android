@@ -9,10 +9,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
-/**
- * Provides the [FirebaseAnalytics] singleton. Kept in src/main because both variants send to
- * Firebase — debug through the logcat-mirroring wrapper, release directly.
- */
 @Module
 @InstallIn(SingletonComponent::class)
 internal object FirebaseAnalyticsModule {

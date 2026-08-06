@@ -24,11 +24,6 @@ import org.junit.Before
 import org.junit.Test
 import java.io.IOException
 
-/**
- * [OnboardingViewModel]의 프리필 계약(#208)과 반복 실패 탈출구를 공개 표면(`handleIntent` →
- * `uiState`)으로만 고정한다. prefs datasource만 가짜이고 UseCase는 그 위의 실물(얇은 래퍼)이라,
- * 저장·소비·로그아웃 검증이 곧 datastore 호출 검증이 된다.
- */
 class OnboardingViewModelTest {
 
     private val prefs: UserPreferencesDataSource = mockk(relaxUnitFun = true)
@@ -151,7 +146,7 @@ class OnboardingViewModelTest {
     @Test
     fun `제안 소비가 실패해도 이름 저장은 성공으로 처리된다`() = runTest {
         // 두 쓰기는 원자적이지 않다 — 이름은 저장돼 게이트가 넘어가는데 호출부만 실패로 알면
-        // 리셋을 건너뛰어, 다른 계정으로 재로그인했을 때 이전 사용자 이름이 남는다.
+        // 리셋을 건너뛰어 다른 계정으로 재로그인했을 때 이전 사용자 이름이 남는다.
         every { prefs.suggestedName } returns flowOf("김영희")
         coEvery { prefs.setSuggestedName(null) } throws IOException("prefs corrupt")
 
@@ -172,7 +167,6 @@ class OnboardingViewModelTest {
         vm.handleIntent(OnboardingContract.Intent.NameChanged("영희"))
         vm.handleIntent(OnboardingContract.Intent.Confirm)
 
-        // 흔한 일시 실패 — 안내는 스낵바 재시도뿐이다.
         assertThat(vm.uiState.value.canSignOut).isFalse()
     }
 
@@ -203,7 +197,6 @@ class OnboardingViewModelTest {
 
         // 세션만 비운다 — 이름은 애초에 저장된 적이 없다(userName == null이 이 화면의 진입 전제).
         coVerify(exactly = 1) { sessionPrefs.clear() }
-        // 새 이탈 경로라 Cleared 규약을 따른다(VM은 Activity 스코프로 잔존).
         assertThat(vm.uiState.value).isEqualTo(OnboardingContract.State())
     }
 

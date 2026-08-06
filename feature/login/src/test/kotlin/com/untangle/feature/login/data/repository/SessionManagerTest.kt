@@ -34,10 +34,6 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Tier 3 — [SessionManager], the **single owner of token lifecycle**. Everything here is a
- * correctness property of that ownership rather than a value check: a wrong branch does not look
- * wrong on screen, it logs a real user out or double-spends a one-shot refresh token.
- *
  * 두 사본(인메모리 스냅샷 + 영속 prefs)이 함께 움직이므로 [store]는 실체를 쓰고 prefs는 [persisted]
  * StateFlow를 감싼 mock으로 둔다 — `update`/`clear`가 그 흐름에 되먹임되어 프로덕션의 DataStore
  * 왕복(쓰면 collect로 되돌아옴)이 그대로 재현된다.
@@ -54,7 +50,7 @@ class SessionManagerTest {
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val sessionRecorder: SessionRecorder = mockk(relaxed = true)
 
-    /** 영속 사본 대역. 시작 상태는 이 값을 세팅해서 만든다(콜드스타트 = 하이드레이션 첫 방출). */
+    /** 시작 상태는 이 값을 세팅해서 만든다 — 콜드스타트 = 하이드레이션 첫 방출. */
     private val persisted = MutableStateFlow<StoredSession?>(null)
 
     @Before
@@ -66,13 +62,10 @@ class SessionManagerTest {
     }
 
     /**
-     * 하이드레이션 수집을 테스트가 쥔 스코프에 태운다 — 프로덕션의 `Dispatchers.Default`로는 첫
-     * 방출 시점을 제어할 수 없어 아래 불변식이 전부 타이밍에 좌우된다.
-     *
-     * 디스패처가 unconfined라 수집이 **호출 스레드에서 즉시** 돈다: 생성자가 돌아온 시점에
-     * 콜드스타트 하이드레이션이 끝나 있고, 이후 [persisted]에 값을 넣으면 그 자리에서 반영된다.
-     * (`backgroundScope`의 기본 디스패처는 전경 작업이 대기할 때만 돌아 `advanceUntilIdle()`로도
-     * 첫 방출을 끌어낼 수 없다. Job은 그대로 써서 테스트 종료 시 수집이 취소되게 둔다.)
+     * unconfined라 하이드레이션 수집이 호출 스레드에서 즉시 돈다 — 생성자가 돌아온 시점에
+     * 콜드스타트가 끝나 있고, 이후 [persisted] 세팅도 그 자리에서 반영된다. `backgroundScope`의
+     * 기본 디스패처는 전경이 대기할 때만 돌아 `advanceUntilIdle()`로도 첫 방출을 끌어낼 수 없다
+     * (Job은 그대로 써서 테스트 종료 시 수집이 취소되게 둔다).
      */
     private fun TestScope.sessionManager(): SessionManager = SessionManager(
         store = store,
@@ -85,8 +78,6 @@ class SessionManagerTest {
         sessionRecorder = sessionRecorder,
         scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
     )
-
-    // ---- single-flight: 소비된 refresh 토큰을 두 번 쓰지 않는다 ----------------------------------
 
     @Test
     fun `refresh - 다른 호출이 이미 회전했으면 네트워크 없이 그 토큰을 쓴다`() = runTest {
@@ -125,8 +116,8 @@ class SessionManagerTest {
 
         // 실제 스레드로 겹친다 — 프로덕션에서도 OkHttp Authenticator 스레드가 blocking 호출한다.
         val first = async(Dispatchers.IO) { manager.refresh(STALE_ACCESS) }
-        // 첫 호출이 네트워크에 들어간 뒤에야 두 번째를 겹친다. 못 들어갔다면 겹침 자체가 성립하지
-        // 않으므로 무한 대기 대신 여기서 실패한다.
+        // 첫 호출이 네트워크에 들어간 뒤에야 겹친다 — 못 들어갔으면 겹침이 성립하지 않으므로
+        // 무한 대기 대신 여기서 실패한다.
         val entered = withContext(Dispatchers.IO) {
             firstCallEntered.await(OVERLAP_TIMEOUT_SEC, TimeUnit.SECONDS)
         }
@@ -136,12 +127,9 @@ class SessionManagerTest {
 
         assertThat(first.await()).isEqualTo(NEW_ACCESS)
         assertThat(second.await()).isEqualTo(NEW_ACCESS)
-        // 두 번째가 다시 나가면 소비된 refresh 토큰을 재사용하는 셈이라, 서버가 도난으로 보고
-        // 정상 사용자를 로그아웃시킨다.
+        // 두 번째가 다시 나가면 소비된 refresh 토큰 재사용 — 서버가 도난으로 보고 로그아웃시킨다.
         coVerify(exactly = 1) { remote.refresh(any()) }
     }
-
-    // ---- rotation: 두 토큰을 함께, 메모리를 먼저 --------------------------------------------------
 
     @Test
     fun `refresh - 회전은 access·refresh 두 토큰을 모두 교체한다`() = runTest {
@@ -172,8 +160,6 @@ class SessionManagerTest {
         // 순서가 뒤집히면 로그인 직후 나가는 요청이 아직 비어 있는 스냅샷을 읽는다.
         assertThat(memoryAtPersist).isEqualTo(NEW_ACCESS)
     }
-
-    // ---- method 게이트: rotation은 로그인이 아니다 -----------------------------------------------
 
     @Test
     fun `login - login_completed를 method=google로 찍는다`() = runTest {
@@ -207,8 +193,6 @@ class SessionManagerTest {
         verify(exactly = 0) { analytics.logEvent(EVENT_LOGIN_COMPLETED, any()) }
     }
 
-    // ---- 빈 토큰 거부: 반쪽 세션을 커밋하지 않는다 ------------------------------------------------
-
     @Test
     fun `login - access 토큰이 비면 던지고 아무것도 커밋하지 않는다`() = runTest {
         val manager = sessionManager()
@@ -234,8 +218,6 @@ class SessionManagerTest {
         assertThat(store.accessToken()).isNull()
         coVerify(exactly = 0) { prefs.update(any()) }
     }
-
-    // ---- 강제 로그아웃: 두 사본과 user prefs를 함께 비운다 ----------------------------------------
 
     @Test
     fun `refresh - 실패하면 메모리·세션·user prefs를 모두 비우고 null`() = runTest {
@@ -292,8 +274,6 @@ class SessionManagerTest {
         coVerify(exactly = 1) { userPrefs.clear() }
     }
 
-    // ---- userId 승계: 세션 도중 익명이 되지 않는다 ------------------------------------------------
-
     @Test
     fun `refresh - 응답에 userId가 없으면 저장된 값을 승계한다`() = runTest {
         persisted.value = storedSession(
@@ -338,7 +318,6 @@ class SessionManagerTest {
 
     @Test
     fun `저장된 userId가 없으면 user property를 건드리지 않는다`() = runTest {
-        // dev test-login 세션 — 세션은 있는데 식별자가 없다.
         persisted.value = storedSession(userId = null)
 
         sessionManager()
@@ -346,8 +325,6 @@ class SessionManagerTest {
         // 여기서 지우면 "익명"이 "로그아웃"과 구분되지 않는다.
         verify(exactly = 0) { analytics.setUserProperty(any(), any()) }
     }
-
-    // ---- 콜드스타트 하이드레이션 -------------------------------------------------------------------
 
     @Test
     fun `콜드스타트 - 첫 방출이 인메모리 스냅샷과 계측 신원을 세운다`() = runTest {
@@ -387,8 +364,6 @@ class SessionManagerTest {
         verify { analytics.setUserProperty(PROP_APP_USER_ID, null) }
     }
 
-    // ---- debug 우회: 첫 방출에만 무장한다 ----------------------------------------------------------
-
     @Test
     fun `첫 방출이 비어 있으면 우회 세션을 커밋한다`() = runTest {
         coEvery { autoLogin.attempt() } returns tokens()
@@ -419,11 +394,8 @@ class SessionManagerTest {
         persisted.value = storedSession()
         persisted.value = null
 
-        // 프로세스당 1회 — 그래야 로그아웃 후 로그인 화면에 머문다.
         coVerify(exactly = 1) { autoLogin.attempt() }
     }
-
-    // ---- fixtures -------------------------------------------------------------------------------
 
     private fun persistedSession(): StoredSession {
         val written = slot<StoredSession>()
@@ -454,7 +426,6 @@ class SessionManagerTest {
     )
 
     private companion object {
-        /** 겹침이 성립하지 않을 때 테스트가 매달리지 않게 하는 상한(정상 경로는 즉시 통과). */
         const val OVERLAP_TIMEOUT_SEC = 5L
 
         const val EVENT_LOGIN_COMPLETED = "login_completed"

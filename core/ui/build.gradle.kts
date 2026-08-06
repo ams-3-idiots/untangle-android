@@ -1,7 +1,5 @@
 plugins {
     id("untangle.android.library.compose")
-    // Hilt: the aggregating JankReporter (jank/ package) is an @Singleton with
-    // build-type @Binds sinks (src/debug=logcat, src/release=no-op seam) [TEA-251].
     id("untangle.android.hilt")
 }
 
@@ -13,20 +11,12 @@ dependencies {
     implementation(projects.core.common)
     implementation(projects.core.designsystem)
 
-    // Analytics seam: `api` because the Compose instrumentation extensions living here
-    // (LocalAnalyticsHelper, TrackScreenViewEvent) put AnalyticsHelper in core:ui's public
-    // signatures — a consumer cannot call them without seeing the type.
+    // 아래 둘은 `api` — 이 모듈의 Compose 확장이 두 타입을 자기 public 시그니처에 올려서,
+    // 소비자가 타입을 보지 못하면 호출할 수 없다.
     api(projects.core.analytics)
 
-    // JankStats: declared `api` so JankStats / PerformanceMetricsState types and the
-    // Compose jank-tracking extensions (TrackScrollJank, rememberMetricsStateHolder)
-    // are transitively visible to every consumer of core:ui (features + app).
     api(libs.androidx.metrics.performance)
 
-    // Unit test harness [test/unit-test-harness]. logScreenView is a plain extension over the
-    // AnalyticsHelper seam — no composition, no android.* — so it tests as JVM code with junit +
-    // truth (no Robolectric). TrackScreenViewEvent stays uncovered: it is @Composable and the repo
-    // has no UI test harness.
     testImplementation(libs.junit)
     testImplementation(libs.truth)
 }

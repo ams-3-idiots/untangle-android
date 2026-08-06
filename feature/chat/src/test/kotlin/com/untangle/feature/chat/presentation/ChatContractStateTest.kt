@@ -7,10 +7,6 @@ import com.untangle.feature.chat.draft
 import com.untangle.feature.chat.savedTodo
 import org.junit.Test
 
-/**
- * Tier 1 — the derived read-only properties on `ChatContract.State` (mock-free): the visible
- * transcript composition, per-card commit accounting, and the draft/title fallback resolution.
- */
 class ChatContractStateTest {
 
     @Test
@@ -24,7 +20,6 @@ class ChatContractStateTest {
             resultCards = listOf(card("ad0")),
         )
         assertThat(state.messages).isEqualTo(history + activeSegment(state))
-        // Sanity: history is at the front, active segment appended.
         assertThat(state.messages.take(history.size)).isEqualTo(history)
     }
 
@@ -51,7 +46,7 @@ class ChatContractStateTest {
 
     @Test
     fun `isChecked is always true outside BrainDump regardless of checkedCardIds`() {
-        // 핵심 회귀 방지 (#131): onCommit의 isChecked 필터가 QuickAdd/Split/WhatNow 카드를 떨구면 안 된다.
+        // onCommit의 isChecked 필터가 QuickAdd/Split/WhatNow 카드를 떨구면 안 된다.
         for (mode in listOf(ChatMode.QuickAdd, ChatMode.Split, ChatMode.WhatNow, ChatMode.None)) {
             val state = ChatContract.State(mode = mode, checkedCardIds = emptySet())
             assertThat(state.isChecked("any")).isTrue()
@@ -79,9 +74,8 @@ class ChatContractStateTest {
 
     @Test
     fun `canStartPick only requires at least one checked card`() {
-        assertThat(bdState(emptySet()).canStartPick).isFalse() // 빈 저장은 막는다
+        assertThat(bdState(emptySet()).canStartPick).isFalse()
         assertThat(bdState(setOf("c0")).canStartPick).isTrue()
-        // 상한이 없다 — 결과로 온 카드를 전부 담아도 저장 CTA는 살아 있다.
         assertThat(bdState(setOf("c0", "c1", "c2", "c3", "c4")).canStartPick).isTrue()
     }
 
@@ -91,17 +85,13 @@ class ChatContractStateTest {
         checkedCardIds = checked,
     )
 
-    // ---- inputEnabled ---------------------------------------------------------------------------
-
     @Test
     fun `inputEnabled is true in every ordinary conversation state`() {
-        assertThat(ChatContract.State().inputEnabled).isTrue() // idle
+        assertThat(ChatContract.State().inputEnabled).isTrue()
         assertThat(ChatContract.State(mode = ChatMode.BrainDump).inputEnabled).isTrue()
-        // Split write-first: 후보가 없으니 직접 적어야 한다 → 입력이 열려 있어야 한다.
         assertThat(
             ChatContract.State(mode = ChatMode.Split, splitTarget = null).inputEnabled,
         ).isTrue()
-        // 대상이 정해진 뒤(질문 답변·더 쪼개기)에는 후보가 남아 있어도 다시 열린다.
         assertThat(
             ChatContract.State(
                 mode = ChatMode.Split,

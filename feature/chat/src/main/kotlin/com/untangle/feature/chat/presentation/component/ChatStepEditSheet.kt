@@ -21,12 +21,7 @@ import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.CardDraft
 import com.untangle.feature.chat.presentation.SuggestionCard
 
-/**
- * Split step edit sheet (Figma 196:22139 → 22557) — 정본의 **title-only** step editor
- * ([ChatCardDetailSheet]와 달리 제목만). 자체 `ModalBottomSheet` window라 Chat 오버레이 위에 nested.
- * Sheet-local draft는 [card] id당 1회 시드; [onUpdate]는 seed의 나머지 필드(memo/importance/estimate)
- * 를 보존한 whole draft를 되민다 — 하위작업 commit이 온전하도록.
- */
+/** 시트 로컬 드래프트는 [card] id당 1회만 시드 — 매 방출 시드하면 입력 중 텍스트를 덮어쓴다. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatStepEditSheet(

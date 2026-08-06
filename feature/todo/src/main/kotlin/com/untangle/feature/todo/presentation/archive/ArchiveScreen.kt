@@ -21,7 +21,7 @@ import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.component.TodoCard
 
-/** Stateless 보관함 화면 — 본문은 로딩/빈/목록 3분기, 보관 카드는 탭으로 복원. */
+/** 보관 카드는 탭으로 복원한다. */
 @Composable
 internal fun ArchiveScreen(
     state: ArchiveContract.State,

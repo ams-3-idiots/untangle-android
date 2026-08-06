@@ -7,12 +7,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 /**
- * [UpdateTodoUseCase]: a blank (trimmed-empty) title is an **early return** — the repository is
- * never touched (a todo keeps its last real name while the field is cleared mid-edit). Otherwise
- * title is trimmed, memo blank→null normalised, and the partial edit delegates to
- * [TodoRepository.updateDetails] — **title / memo / estimate only since #138** (우선순위 UI 은퇴,
- * so the stored importance must survive an edit). Repository is a mockk with `relaxUnitFun`
- * (updateDetails → Unit).
+ * 빈 제목은 **early return** — 편집 중 필드를 비워도 저장된 이름이 남아야 한다. 부분 편집이
+ * title/memo/estimate만 보내는 이유는 저장된 importance가 편집에서 살아남아야 하기 때문.
  */
 class UpdateTodoUseCaseTest {
 

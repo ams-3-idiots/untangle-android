@@ -4,14 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
-/**
- * Characterization tests for `ErrorParser.kt` — [HttpResponseException.isCommonErrorHandling]
- * and [matchErrorTypeOrNull]. A file-private fake enum stands in for a feature-owned
- * [HttpErrorType] so [matchErrorTypeOrNull]'s `Enum<E> & HttpErrorType` bound is satisfied.
- */
 class ErrorParserTest {
 
-    /** Feature-owned error enum stand-in — mirrors the KDoc example in [HttpErrorType]. */
     private enum class FakeErrorType(
         override val type: String,
         override val errorMsg: String,
@@ -30,12 +24,8 @@ class ErrorParserTest {
         rawCode = rawCode,
         errorRequestUrl = "https://api.example.com/v1/resource",
         msg = "Http Request Failed ($rawCode)",
-        // checkResponse carries the raw error body as cause.message; matchErrorTypeOrNull
-        // matches against exactly that.
         cause = errorBody?.let(::Throwable),
     )
-
-    // region isCommonErrorHandling — 401 || 404 || >= 500
 
     @Test
     fun `isCommonErrorHandling is true only for 401, 404, and 5xx`() {
@@ -60,10 +50,6 @@ class ErrorParserTest {
         }
     }
 
-    // endregion
-
-    // region matchErrorTypeOrNull
-
     @Test
     fun `matchErrorTypeOrNull returns the entry when body matches a handled type`() {
         val ex = httpError(rawCode = 409, errorBody = "api.fake.duplicate")
@@ -80,7 +66,6 @@ class ErrorParserTest {
 
     @Test
     fun `matchErrorTypeOrNull returns null when the matched entry is not handled on domain`() {
-        // Body equals Unhandled.type, but isHandledOnDomain == false, so it is filtered out.
         val ex = httpError(rawCode = 400, errorBody = "api.fake.unhandled")
 
         assertThat(ex.matchErrorTypeOrNull<FakeErrorType>()).isNull()
@@ -99,6 +84,4 @@ class ErrorParserTest {
 
         assertThat(ex.matchErrorTypeOrNull<FakeErrorType>()).isNull()
     }
-
-    // endregion
 }

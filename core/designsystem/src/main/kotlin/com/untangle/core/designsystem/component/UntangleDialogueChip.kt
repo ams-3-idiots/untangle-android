@@ -11,11 +11,9 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
- * Transient message pill (Figma Etc/Dialogue `183:12669`) — the design system's
- * toast-style feedback surface. Despite the "Dialogue" name the Figma component has
- * **no title/buttons** — confirm surfaces are [UntangleDialog]. The design's 4dp
- * backdrop blur has no plain-Compose equivalent (platform deviation, reported).
- * Placement and timing belong to the caller — this atom is only the surface.
+ * Figma Etc/Dialogue `183:12669` — 이름과 달리 title/buttons가 없는 토스트 필이다
+ * (확인 서피스는 [UntangleDialog]). 원본의 4dp backdrop blur는 plain Compose 대응물이
+ * 없어 이식하지 않았다.
  */
 @Composable
 fun UntangleDialogueChip(
@@ -28,9 +26,7 @@ fun UntangleDialogueChip(
         style = UntangleTheme.typography.body4,
         modifier = modifier
             .clip(UntangleTheme.shapes.pill)
-            // Background/Dim(Gray900) @ 50% — Etc/Dialogue 전용 오버레이 톤. scrim(30%)과
-            // 다른 알파라 토큰 합성으로 파생(시맨틱 슬롯 승격 후보).
-            .background(UntangleTheme.colors.background.dim.copy(alpha = 0.5f)) // rgba(26,26,36,0.50)
+            .background(UntangleTheme.colors.background.dim.copy(alpha = 0.5f))
             .padding(
                 horizontal = UntangleTheme.dimens.space5,
                 vertical = UntangleTheme.dimens.space1,

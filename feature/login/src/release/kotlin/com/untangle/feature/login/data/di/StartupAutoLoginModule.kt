@@ -10,9 +10,8 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 /**
- * Release bindings: **no auto-login, no dev entry point** — the real Google sign-in is the only
- * way in. Bindings live in the build-type source sets (NOT `src/main`) so the debug shortcut
- * classes (plus `TEST_KEY`) are absent from the release artifact entirely.
+ * 바인딩이 `src/main`이 아니라 build-type 소스셋에 있는 이유 — debug 단축 경로 클래스와 `TEST_KEY`가
+ * release 아티팩트에 아예 실리지 않게 하기 위해서다.
  */
 @Module
 @InstallIn(SingletonComponent::class)

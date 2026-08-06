@@ -36,19 +36,12 @@ import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.chipLabel
 import com.untangle.feature.chat.presentation.displayText
 
-/* --------------------------------------------------------------------------------------
- * Transcript dispatch — routes each [ChatMessage] to its matching composable. Visible list =
- * append-only history + live segment; rich result markers render in ChatConfirmation.kt.
- * ------------------------------------------------------------------------------------ */
-
-// Figma Chat/Basic `112:993` · Chat/User `118:1544`. 10.dp = `shapes.sm`의 per-corner 적용 —
-// 테마에 비대칭 shape 토큰 슬롯이 없어서지, ad-hoc radius가 아니다.
+// 10.dp = `shapes.sm`의 per-corner 적용 — 테마에 비대칭 shape 토큰 슬롯이 없어서지 ad-hoc radius가 아니다.
 private val AiBubbleShape: Shape =
     RoundedCornerShape(topStart = 0.dp, topEnd = 10.dp, bottomEnd = 10.dp, bottomStart = 10.dp)
 private val UserBubbleShape: Shape =
     RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomEnd = 0.dp, bottomStart = 10.dp)
 
-/** Max width a chat bubble occupies (Figma Chat/Basic·Chat/User `max-w-[267px]`). */
 private val BubbleMaxWidth = 267.dp
 
 @Composable
@@ -58,7 +51,6 @@ internal fun ChatMessageItem(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     when (message) {
-        // 인사 버블(GREETING_IDS)만 렌더 시점에 이름 치환 — 히스토리 시드는 그대로(displayText()).
         is ChatMessage.Ai -> AiMessage(message.displayText(state.userName))
         is ChatMessage.User -> UserMessage(message.text)
         ChatMessage.Typing -> TypingIndicator()
@@ -72,10 +64,6 @@ internal fun ChatMessageItem(
         ChatMessage.HomeCta -> HomeCtaButton(onIntent = onIntent)
     }
 }
-
-/* --------------------------------------------------------------------------------------
- * AI avatar + row scaffold (Figma `118:1446` — 탱글 아바타 to the left of every AI bubble)
- * ------------------------------------------------------------------------------------ */
 
 @Composable
 private fun TangleAvatar() {
@@ -98,25 +86,18 @@ internal fun AiRow(content: @Composable () -> Unit) {
     }
 }
 
-/** AI attachment row — avatar-width indent·아바타 중복 없음: 직전 AI 버블과 한 턴으로 읽히게. */
 @Composable
 internal fun AiAttachmentRow(content: @Composable () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // 40dp avatar + 8dp Row spacing = the same left inset as an AI bubble.
+        // 아바타 40dp + Row spacing 8dp = AI 버블과 같은 좌측 들여쓰기(아바타 폭이 바뀌면 동반 수정).
         Box(Modifier.size(40.dp))
         Box(Modifier.weight(1f)) { content() }
     }
 }
 
-/* --------------------------------------------------------------------------------------
- * Mode chips — the greeting picker and the post-save "더 필요한 일" re-picker (Figma `112:759`)
- * ------------------------------------------------------------------------------------ */
-
-// 4모드 칩 렌더러 — 새 대화에 시드되지 않지만 렌더러는 남는다: QuickAdd/WhatNow 저장 후 분기가
-// 참조하고, 프로세스 데스로 복원되는 옛 히스토리 JSON에 마커가 들어 있을 수 있다.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ModeChipsRow(onIntent: (ChatContract.Intent) -> Unit) {
@@ -131,7 +112,6 @@ internal fun ModeChipsRow(onIntent: (ChatContract.Intent) -> Unit) {
     }
 }
 
-/** 재방문 진입 2칩 — [쏟아내기]는 항상, [쪼개기]는 쪼갤 미완료 할 일이 있을 때만([canSplit]). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EntryChipsRow(
@@ -161,10 +141,6 @@ private fun ModeChip(
     )
 }
 
-/* --------------------------------------------------------------------------------------
- * Bubbles (Figma Chat/Basic `112:993` — white speech bubble · Chat/User `118:1544` — violet)
- * ------------------------------------------------------------------------------------ */
-
 @Composable
 private fun AiBubble(text: String) {
     val colors = UntangleTheme.colors
@@ -184,8 +160,7 @@ internal fun AiMessage(text: String) {
     AiRow { AiBubble(text) }
 }
 
-// 👍/👎 feedback row. 👎의 완료 표시(reportedIds)는 **서버가 접수한 신고**만 — bold는 완료 마커지
-// disabled가 아니라 재신고 탭은 계속 모달을 열고, a11y 라벨만 함께 바뀐다.
+// bold는 완료 마커지 disabled가 아니다 — 재신고 탭은 계속 모달을 열고 a11y 라벨만 바뀐다.
 @Composable
 private fun FeedbackRow(
     id: String,
@@ -240,10 +215,6 @@ internal fun UserMessage(text: String) {
     }
 }
 
-/* --------------------------------------------------------------------------------------
- * Typing indicator — avatar + animated loading dots inside an AI bubble surface
- * ------------------------------------------------------------------------------------ */
-
 @Composable
 internal fun TypingIndicator() {
     val colors = UntangleTheme.colors
@@ -258,10 +229,6 @@ internal fun TypingIndicator() {
         }
     }
 }
-
-/* --------------------------------------------------------------------------------------
- * "✨ {label} 모드 전환" label — shown right after a mode chip is picked (Figma 189:13470)
- * ------------------------------------------------------------------------------------ */
 
 @Composable
 private fun ModeSwitchRow(label: String) {

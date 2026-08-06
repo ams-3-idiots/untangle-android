@@ -1,17 +1,13 @@
 package com.untangle.core.network
 
 /**
- * Refresh seam for the shared OkHttp stack: the internal
- * [com.untangle.core.network.interceptor.TokenAuthenticator] calls [refresh] on a 401 to obtain
- * a fresh access token and retry once. Kept **non-suspend**: OkHttp's `Authenticator` runs
- * synchronously **off the main thread**, so blocking (refresh network call, mutex) is allowed.
- * `:core:network` binds **no default** — `feature:login` always provides the real refresher.
+ * Refresh seam. **non-suspend** — OkHttp `Authenticator`가 메인스레드 밖에서 동기 실행하므로
+ * 블로킹(네트워크 왕복·mutex)이 허용된다.
  */
 fun interface TokenRefresher {
     /**
-     * @param staleAccessToken the Bearer that produced the 401 (may be null).
-     * @return a fresh access token to retry with, or null to give up (session
-     *  already cleared → force re-login).
+     * @param staleAccessToken 401을 낳은 Bearer(없을 수 있다).
+     * @return 재시도에 쓸 새 access token, 또는 포기(null = 세션이 이미 비워짐 → 강제 재로그인).
      */
     fun refresh(staleAccessToken: String?): String?
 }

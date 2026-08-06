@@ -39,24 +39,15 @@ import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleShapes
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * Shape axis for [UntangleCheckbox] (Figma "[Component] Btn" `79:305`):
- * [Circle] mirrors Btn/Checkbox_r `110:658` (할 일 완료 여부), [Box] mirrors
- * Btn/Checkbox_b `110:876` (AI 쪼개기 확정 여부 — rounded square, 22×22 in the design).
- */
+/** Figma "[Component] Btn" `79:305` — Btn/Checkbox_r `110:658` · Btn/Checkbox_b `110:876`. */
 enum class UntangleCheckboxShape { Circle, Box }
 
 /**
- * Untangle's checkbox: unchecked = hollow outline; checked = filled container with a
- * white check glyph. Tapping anywhere fires [onToggle] (hoisted — the atom owns no
- * state); the fill/ring cross-fades and the ✓ glyph springs in so the transition reads
- * as a settle rather than a hard swap. The design draws the Box shape at 22dp — [size]
- * defaults to `dimens.checkCircle` (28dp), so box call sites pass the design size.
+ * [size] 기본값은 `dimens.checkCircle`(28dp)이지만 디자인의 Box는 22dp라 Box 호출부는
+ * 크기를 직접 넘겨야 한다.
  *
- * [color] tints both the unchecked ring and the checked fill (glyph stays white);
- * `null` keeps the neutral default slots. A generic caller-supplied tint seam — the
- * atom stays domain-free. 현재 실호출부는 없지만(preview만) 시임은 유지: 우선순위
- * 틴트가 아톰 변경 없이 복귀할 수 있다.
+ * [color]는 현재 실호출부가 없다(preview만) — 우선순위 틴트가 아톰 변경 없이 복귀할 수
+ * 있도록 남긴 시임.
  */
 @Composable
 fun UntangleCheckbox(
@@ -74,7 +65,6 @@ fun UntangleCheckbox(
     val checkedCd = stringResource(R.string.ds_checkbox_cd_checked)
     val uncheckedCd = stringResource(R.string.ds_checkbox_cd_unchecked)
 
-    // When checked the border matches the fill → a solid disc.
     val animatedFill by animateColorAsState(
         targetValue = if (checked) fillColor else Color.Transparent,
         label = "checkboxFill",
@@ -94,8 +84,6 @@ fun UntangleCheckbox(
             .background(animatedFill, spec.container)
             .border(spec.ringWidth, animatedBorder, spec.container),
     ) {
-        // Spring-in makes a check read as "차오른다"; exit is a short scale-out so
-        // un-checking still feels immediate.
         AnimatedVisibility(
             visible = checked,
             enter = scaleIn(
@@ -118,14 +106,8 @@ fun UntangleCheckbox(
     }
 }
 
-/** Resolved container geometry for one [UntangleCheckboxShape]. */
 private data class CheckboxShapeSpec(val container: Shape, val ringWidth: Dp, val glyphFraction: Float)
 
-/**
- * Resolve shape / unchecked-ring width / glyph proportion per shape axis value.
- * Circle uses a 1px `dimens.hairline` ring (designer Btn/Checkbox_r 24×24·1px);
- * Box follows Btn/Checkbox_b `110:876` (rx5 → `shapes.xs`, 1px ring, 12/22 glyph).
- */
 private fun UntangleCheckboxShape.spec(shapes: UntangleShapes, dimens: UntangleDimens): CheckboxShapeSpec =
     when (this) {
         UntangleCheckboxShape.Circle -> CheckboxShapeSpec(
