@@ -10,7 +10,7 @@ import org.junit.Test
  * Tier 1 — pure functions in `presentation/ChatMessage.kt` (mock-free). These pin the current
  * transcript-building behavior: mode-entry echo, intro→result→confirmation→feedback ordering, the
  * "Feedback only under a result card" rule (#117), `freeze()` marker-dropping, and the small pure
- * helpers (`minutesText`, `chipLabel`, `serializeTranscript`, `greetingHistory`).
+ * helpers (`chipLabel`, `serializeTranscript`, `greetingHistory`).
  */
 class ChatMessageTest {
 
@@ -25,17 +25,11 @@ class ChatMessageTest {
         assertThat(ChatMode.Split.chipLabel()).isEqualTo("쪼개기")
     }
 
-    // ---- minutesText() ------------------------------------------------------------------------
-
-    @Test
-    fun `minutesText formats null, minutes, and hours-with-minutes at the boundaries`() {
-        assertThat(minutesText(null)).isNull()
-        assertThat(minutesText(0)).isEqualTo("0분")
-        assertThat(minutesText(59)).isEqualTo("59분")
-        assertThat(minutesText(60)).isEqualTo("1시간")
-        assertThat(minutesText(90)).isEqualTo("1시간 30분")
-        assertThat(minutesText(120)).isEqualTo("2시간")
-    }
+    // 예상 시간 포맷(구 `minutesText`)의 경계 테스트는 여기 없다: 포맷터가 core:ui
+    // `estimateLabel`로 합쳐졌고 그쪽은 `@Composable`이라 JVM 유닛 테스트로 부를 수 없다.
+    // 리소스 id로 분기를 단언하는 대체도 불가능하다 — 라이브러리 유닛 테스트에서 `R.string.*`은
+    // 전부 `0`이라 "1시간"과 "45분"을 구분하지 못한다(#227). 이 커버리지가 막던 회귀는
+    // "챗과 나머지 화면의 표기가 갈린다"였는데, 구현이 하나로 줄어 그 갈림 자체가 사라졌다.
 
     // ---- greetingHistory() --------------------------------------------------------------------
 

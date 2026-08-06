@@ -277,7 +277,7 @@ private fun ModeSwitchRow(label: String) {
             modifier = Modifier.size(16.dp),
         )
         Text(
-            text = "$label 모드 전환",
+            text = stringResource(R.string.chat_mode_switch_label, label),
             style = UntangleTheme.typography.subtitle2,
             color = colors.primary.normal,
         )

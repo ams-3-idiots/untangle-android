@@ -29,17 +29,12 @@ import com.untangle.core.designsystem.component.UntangleCheckboxShape
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.estimateLabel
 import com.untangle.core.ui.component.priority
 import com.untangle.feature.chat.R
+import com.untangle.feature.chat.presentation.BD_PICK_LIMIT
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
-import com.untangle.feature.chat.presentation.HOME_CTA_LABEL
-import com.untangle.feature.chat.presentation.SAVE_LABEL
-import com.untangle.feature.chat.presentation.SPLIT_PICK_CTA
-import com.untangle.feature.chat.presentation.SPLIT_SKIP_LABEL
-import com.untangle.feature.chat.presentation.minutesText
-import com.untangle.feature.chat.presentation.pickLimitNotice
-import com.untangle.feature.chat.presentation.startLabel
 
 /* --------------------------------------------------------------------------------------
  * Result cards nested under the AI turn per mode: QuickAdd (Figma 127:7487) · BrainDump (127:6124) ·
@@ -126,7 +121,7 @@ private fun QuickAddResultCard(
                     backgroundColor = colors.priority(draft.importance).light,
                     contentColor = colors.priority(draft.importance).strong,
                 )
-                minutesText(draft.minutes)?.let { time ->
+                draft.minutes?.let { minutes ->
                     Text(text = "•", style = UntangleTheme.typography.caption1, color = colors.label.assistive)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -138,7 +133,11 @@ private fun QuickAddResultCard(
                             tint = colors.label.neutral,
                             modifier = Modifier.size(14.dp),
                         )
-                        Text(text = time, style = UntangleTheme.typography.caption1, color = colors.label.neutral)
+                        Text(
+                            text = estimateLabel(minutes),
+                            style = UntangleTheme.typography.caption1,
+                            color = colors.label.neutral,
+                        )
                     }
                 }
             }
@@ -183,7 +182,11 @@ private fun BrainDumpResultCard(
         // 0이면 저장 CTA가 처음부터 비활성이라, 체크를 시도하기 전에도 이유가 보여야 한다.
         if (!readOnly && (state.pickLimitHit || state.pickLimit <= 0)) {
             Text(
-                text = pickLimitNotice(state.pickLimit),
+                text = if (state.pickLimit <= 0) {
+                    stringResource(R.string.chat_bd_pick_notice_day_full, BD_PICK_LIMIT)
+                } else {
+                    stringResource(R.string.chat_bd_pick_notice_limit, state.pickLimit)
+                },
                 style = UntangleTheme.typography.caption2,
                 color = UntangleTheme.colors.label.neutral,
             )
@@ -191,7 +194,11 @@ private fun BrainDumpResultCard(
         if (!readOnly) {
             CtaSection(
                 // 라벨에 선택 개수가 들어간다("3가지 저장하기") — 0개(비활성)면 개수 없이 폴백.
-                saveText = startLabel(state.commitCount),
+                saveText = if (state.commitCount > 0) {
+                    stringResource(R.string.chat_cta_save_count, state.commitCount)
+                } else {
+                    stringResource(R.string.chat_cta_save)
+                },
                 retryText = stringResource(R.string.chat_cta_reorganize),
                 saveEnabled = state.canStartPick,
                 onSave = { onIntent(ChatContract.Intent.Commit) },
@@ -232,8 +239,12 @@ private fun BrainDumpRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        minutesText(minutes)?.let {
-            Text(text = it, style = UntangleTheme.typography.body3, color = colors.label.neutral)
+        minutes?.let {
+            Text(
+                text = estimateLabel(it),
+                style = UntangleTheme.typography.body3,
+                color = colors.label.neutral,
+            )
         }
         if (!readOnly) RowEditButton(onEdit)
     }
@@ -281,7 +292,7 @@ private fun SplitStepsResultCard(
         }
         if (!readOnly) {
             CtaSection(
-                saveText = SAVE_LABEL,
+                saveText = stringResource(R.string.chat_cta_save),
                 retryText = stringResource(R.string.chat_cta_split_more),
                 saveEnabled = state.visibleCards.isNotEmpty(),
                 onSave = { onIntent(ChatContract.Intent.Commit) },
@@ -321,8 +332,12 @@ private fun SplitStepRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        minutesText(minutes)?.let {
-            Text(text = it, style = UntangleTheme.typography.body3, color = colors.label.neutral)
+        minutes?.let {
+            Text(
+                text = estimateLabel(it),
+                style = UntangleTheme.typography.body3,
+                color = colors.label.neutral,
+            )
         }
         if (!readOnly) RowEditButton(onEdit)
     }
@@ -434,7 +449,11 @@ internal fun WhatNowPickCard(
                 )
                 SoftTile(
                     label = stringResource(R.string.chat_what_now_reason_label),
-                    value = pick.reason,
+                    // 서버가 이유를 비워 보내면 여기서 채운다 — State에 폴백을 넣으면 우리 카피가
+                    // 서버 응답인 척 상태에 얹힌다.
+                    value = pick.reason.ifBlank {
+                        stringResource(R.string.chat_what_now_reason_fallback)
+                    },
                     emphasised = false,
                 )
                 pick.firstStep?.let {
@@ -500,8 +519,12 @@ internal fun SplitPickCard(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            minutesText(task.estimatedMinutes)?.let {
-                                Text(text = it, style = UntangleTheme.typography.body3, color = colors.label.neutral)
+                            task.estimatedMinutes?.let {
+                                Text(
+                                    text = estimateLabel(it),
+                                    style = UntangleTheme.typography.body3,
+                                    color = colors.label.neutral,
+                                )
                             }
                         }
                     }
@@ -513,7 +536,7 @@ internal fun SplitPickCard(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CardSaveButton(
-                    text = SPLIT_PICK_CTA,
+                    text = stringResource(R.string.chat_cta_split_pick),
                     onClick = { onIntent(ChatContract.Intent.ConfirmSplitPick) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = state.splitPickId != null,
@@ -523,7 +546,7 @@ internal fun SplitPickCard(
                 // 온보딩 가드를 남긴다.
                 if (!state.onboarding && state.committed) {
                     Text(
-                        text = SPLIT_SKIP_LABEL,
+                        text = stringResource(R.string.chat_cta_split_skip),
                         style = UntangleTheme.typography.caption2,
                         color = colors.label.alternative,
                         modifier = Modifier.pressScaleClickable(
@@ -541,7 +564,7 @@ internal fun SplitPickCard(
 internal fun HomeCtaButton(onIntent: (ChatContract.Intent) -> Unit) {
     AiAttachmentRow {
         CardSaveButton(
-            text = HOME_CTA_LABEL,
+            text = stringResource(R.string.chat_cta_home),
             onClick = { onIntent(ChatContract.Intent.GoHome) },
             modifier = Modifier.fillMaxWidth(),
         )

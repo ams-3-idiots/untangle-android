@@ -9,8 +9,11 @@ import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.ui.UiText
+import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatStartMode
 import com.untangle.core.network.error.HttpResponseStatus
+import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.CommittedTask
@@ -782,7 +785,7 @@ internal class ChatViewModel @Inject constructor(
 
     /**
      * Report modal 제출 — fire-and-forget POST. Transcript는 제출 시점에 대상 라인을 플래그해
-     * 직렬화, `content`는 필수 non-blank(사용자 detail ?: 사유 라벨 — 서버가 빈 값 거절). 모달은
+     * 직렬화, `content`는 사용자 detail 그대로(빈 값이면 repository가 wire 코드로 채운다). 모달은
      * 낙관적으로 즉시 닫고 결과는 스낵바 하나(시트 유지). `sessionId`는 **서버 AI 세션 id** —
      * 다른 값이면 백엔드가 `404 ai session not found`라 클라이언트 생성 uuid는 모든 신고를
      * 실패시킨다(AI 턴 전이면 null — 서버 수용). 접수됐을 때만 완료 표시 마킹, 실패는 스낵바만 —
@@ -793,14 +796,19 @@ internal class ChatViewModel @Inject constructor(
         val targetId = s.reportTargetId ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
         val sessionText = serializeTranscript(s.messages, targetId)
-        val content = detailText ?: REPORT_TYPE_OPTIONS.getOrElse(typeIndex) { "기타" }
         val sessionId = s.aiSessionId?.takeIf { it.isNotBlank() }
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
-            val ok = reportRepository.submit(sessionId, sessionText, reportType, content)
+            // 빈 content의 폴백은 repository가 wire 코드로 채운다 — 여기서 한국어 라벨을 실으면
+            // 같은 신고가 기기 언어에 따라 다른 몸통을 갖고, 그 정보는 `reportType`이 이미 담는다.
+            val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
             if (ok) dispatch(ChatContract.Event.ReportSubmitted(targetId))
-            val message = if (ok) REPORT_SUCCESS_MESSAGE else REPORT_FAILURE_MESSAGE
-            setSideEffect(ChatContract.SideEffect.ReportDone(message))
+            setSideEffect(
+                ChatContract.SideEffect.ReportDone(
+                    if (ok) uiText(R.string.chat_report_submit_success)
+                    else uiText(R.string.chat_report_submit_failure),
+                ),
+            )
         }
     }
 
@@ -1117,7 +1125,7 @@ internal class ChatViewModel @Inject constructor(
                         assistantText = r.assistantText.ifBlank { CV_INTRO },
                         rec = WhatNowRecommendation(
                             taskTitle = r.nowTaskTitle,
-                            reason = r.nowTaskReason.ifBlank { CV_REASON_FALLBACK },
+                            reason = r.nowTaskReason,
                             firstStep = r.nowTaskFirstStep,
                         ),
                         sessionId = r.sessionId,
@@ -1331,14 +1339,14 @@ internal class ChatViewModel @Inject constructor(
         }
 
     /** HTTP status (`null` = offline / transport failure) → user-facing snackbar copy. */
-    private fun HttpResponseStatus?.toUserMessage(): String = when {
-        this == null -> "네트워크에 연결되어 있지 않아요. 연결을 확인해주세요"
-        code == 429 -> "지금은 AI 사용량이 많아요. 잠시 후 다시 시도해주세요"
-        code in 500..599 -> "AI가 잠시 붐비고 있어요. 잠시 후 다시 시도해주세요"
-        code == 422 || code == 400 -> "요청을 처리하지 못했어요. 내용을 확인해주세요"
-        code == 404 -> "대화 세션이 만료됐어요. 다시 시도해주세요"
-        code == 401 || code == 403 -> "인증이 필요해요. 다시 시도해주세요"
-        else -> "문제가 발생했어요. 잠시 후 다시 시도해주세요"
+    private fun HttpResponseStatus?.toUserMessage(): UiText = when {
+        this == null -> uiText(R.string.chat_error_offline)
+        code == 429 -> uiText(R.string.chat_error_rate_limited)
+        code in 500..599 -> uiText(R.string.chat_error_server_busy)
+        code == 422 || code == 400 -> uiText(R.string.chat_error_bad_request)
+        code == 404 -> uiText(R.string.chat_error_session_expired)
+        code == 401 || code == 403 -> uiText(R.string.chat_error_unauthorized)
+        else -> uiText(R.string.chat_error_unknown)
     }
 
     private fun Set<String>.toggle(id: String): Set<String> =
@@ -1350,14 +1358,17 @@ internal class ChatViewModel @Inject constructor(
         /** Analytics event for a 👍 on an AI message (≤40 chars, alnum+underscore, letter-first). */
         const val EVENT_THUMBS_UP = "chat_ai_thumbs_up"
 
-        const val REPORT_SUCCESS_MESSAGE = "신고가 접수됐어요. 소중한 의견 감사합니다"
-        const val REPORT_FAILURE_MESSAGE = "전송에 실패했어요. 잠시 후 다시 시도해주세요"
-
-        /** Result-bubble fallbacks when the server returns a blank assistantText. */
+        /**
+         * Result-bubble fallbacks when the server returns a blank assistantText.
+         *
+         * 리소스가 아닌 이유: `State.assistantText`를 거쳐 [ChatMessage.Ai]의 `text`가 되어
+         * 히스토리에 **직렬화**된다 — 옮기려면 payload가 문구 대신 키를 싣도록 모델을 바꿔야
+         * 한다(#234 2단계). WhatNow의 이유 폴백은 렌더 전용이라 여기 없다(`WhatNowPick` 마커가
+         * State에서 읽고 `freeze()`가 그 마커를 떨군다) — `chat_what_now_reason_fallback`.
+         */
         const val BD_RESULT_FALLBACK = "해야 할 일을 이렇게 정리해 봤어요."
         const val AD_RESULT_FALLBACK = "말씀하신 내용을 바탕으로 할 일을 정리했어요."
         const val SP_RESULT_FALLBACK = "아래와 같은 단계로 나눠봤어요."
-        const val CV_REASON_FALLBACK = "지금 시작하기 좋은 일이에요."
 
         /** The "make it finer" hint sent when the user taps 더 쪼개기 on a Split result. */
         const val REGEN_SPLIT_MESSAGE = "더 잘게 쪼개주세요"
