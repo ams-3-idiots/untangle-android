@@ -2,4 +2,8 @@
     <!-- UntangleCheckbox semantics — 체크 상태를 읽어주는 접근성 라벨. -->
     <string name="ds_checkbox_cd_checked">완료됨</string>
     <string name="ds_checkbox_cd_unchecked">미완료</string>
+
+    <!-- UntangleDialog 기본 버튼 라벨 — 호출부가 오버라이드하지 않았을 때만 쓰인다. -->
+    <string name="ds_dialog_confirm">확인</string>
+    <string name="ds_dialog_dismiss">취소</string>
 </resources>

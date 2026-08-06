@@ -8,6 +8,9 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.untangle.core.common.ui.UiText
+import com.untangle.core.common.ui.uiText
+import com.untangle.feature.login.R
 import com.untangle.feature.login.domain.model.LoginFailureReason
 import com.untangle.feature.login.domain.model.ProviderCredential
 
@@ -45,8 +48,15 @@ internal suspend fun requestGoogleCredential(
         )
     }
 
-    throw IllegalStateException("예상치 못한 자격 증명 형식이에요 (${credential.type}).")
+    throw UnexpectedCredentialException(credential.type)
 }
+
+/**
+ * 예상 못한 자격 증명 형식. 예외 메시지는 로그·스택 트레이스용 기술 문자열이고 사용자 문구는
+ * [toGoogleSignInMessage]가 리소스에서 만든다 — 하나로 겸하면 번역 대상 카피가 진단 채널로 샌다.
+ */
+internal class UnexpectedCredentialException(val credentialType: String) :
+    IllegalStateException("Unexpected credential type: $credentialType")
 
 /**
  * 서버에 닿기 전에 끝난 실패의 분류 — 데이터 레이어의 번역 지점이 미치지 않는 유일한 경로라
@@ -57,4 +67,15 @@ internal fun Throwable.toGoogleSignInReason(): LoginFailureReason = when (this) 
     is GetCredentialCancellationException -> LoginFailureReason.CANCELLED
     is NoCredentialException -> LoginFailureReason.NO_ACCOUNT
     else -> LoginFailureReason.CREDENTIAL
+}
+
+/**
+ * 같은 실패의 사용자 문구. 우리가 던진 것만 리소스로 번역하고, 나머지 Credential Manager 예외는
+ * 플랫폼이 만든 런타임 문자열이라 [UiText.Raw]로 그대로 싣는다(번역 대상이 아님).
+ */
+internal fun Throwable.toGoogleSignInMessage(): UiText? = when (this) {
+    is UnexpectedCredentialException ->
+        uiText(R.string.login_error_unexpected_credential, credentialType)
+
+    else -> message?.let { UiText.Raw(it) }
 }

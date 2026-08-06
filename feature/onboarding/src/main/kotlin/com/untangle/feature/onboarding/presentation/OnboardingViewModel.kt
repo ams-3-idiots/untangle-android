@@ -4,6 +4,8 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.ui.uiText
+import com.untangle.feature.onboarding.R
 import com.untangle.feature.onboarding.domain.usecase.GetSuggestedNameUseCase
 import com.untangle.feature.onboarding.domain.usecase.SetUserNameUseCase
 import com.untangle.feature.onboarding.domain.usecase.SignOutUseCase
@@ -57,7 +59,9 @@ internal class OnboardingViewModel @Inject constructor(
                         .onFailure {
                             dispatch(OnboardingContract.Event.SaveFailed)
                             setSideEffect(
-                                OnboardingContract.SideEffect.ShowMessage("이름 저장에 실패했어요. 다시 시도해주세요"),
+                                OnboardingContract.SideEffect.ShowMessage(
+                                    uiText(R.string.onboarding_name_save_failure),
+                                ),
                             )
                         }
                 }
@@ -76,7 +80,9 @@ internal class OnboardingViewModel @Inject constructor(
                         .onSuccess { dispatch(OnboardingContract.Event.Cleared) }
                         .onFailure {
                             setSideEffect(
-                                OnboardingContract.SideEffect.ShowMessage("로그아웃에 실패했어요. 잠시 후 다시 시도해주세요"),
+                                OnboardingContract.SideEffect.ShowMessage(
+                                    uiText(R.string.onboarding_sign_out_failure),
+                                ),
                             )
                         }
                 }

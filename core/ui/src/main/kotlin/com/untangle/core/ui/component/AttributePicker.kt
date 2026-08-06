@@ -231,9 +231,23 @@ fun MemoToggleChip(
     }
 }
 
-/** Human estimate label — 60의 배수는 "N시간", 그 외 "N분" (chip/dropdown). */
-fun estimateLabel(minutes: Int): String =
-    if (minutes >= 60 && minutes % 60 == 0) "${minutes / 60}시간" else "${minutes}분"
+/**
+ * 예상 시간 표기의 **정본** — 분을 사람이 읽는 라벨로 옮기는 앱 전체의 단일 구현.
+ * `h = 분/60` · `r = 분%60` → 둘 다 있으면 "N시간 M분", 시간만 있으면 "N시간", 그 외 "M분"
+ * (90 → "1시간 30분" · 120 → "2시간" · 45 → "45분").
+ *
+ * 문구가 리소스라 `@Composable`이다 — 호출부는 composition 안이어야 한다.
+ */
+@Composable
+fun estimateLabel(minutes: Int): String {
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return when {
+        hours > 0 && rest > 0 -> stringResource(R.string.ui_duration_hours_minutes, hours, rest)
+        hours > 0 -> stringResource(R.string.ui_duration_hours, hours)
+        else -> stringResource(R.string.ui_duration_minutes, minutes)
+    }
+}
 
 /** 걸리는 시간 preset minutes (dropdown) — labels derived via [estimateLabel] (single source). */
 val ESTIMATE_PRESETS: List<Int> = listOf(5, 15, 30, 60)

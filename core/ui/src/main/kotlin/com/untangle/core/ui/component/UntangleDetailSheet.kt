@@ -64,7 +64,7 @@ fun UntangleDetailSheet(
     modifier: Modifier = Modifier,
     checked: Boolean? = null,
     onToggleChecked: (() -> Unit)? = null,
-    titlePlaceholder: String = "할 일 제목",
+    titlePlaceholder: String = stringResource(R.string.ui_detail_sheet_title_placeholder),
     headerMenu: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {

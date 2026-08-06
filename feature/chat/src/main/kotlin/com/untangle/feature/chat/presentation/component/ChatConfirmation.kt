@@ -121,7 +121,7 @@ private fun QuickAddResultCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 UntangleBadge(
-                    text = draft.importance.label,
+                    text = stringResource(draft.importance.labelRes),
                     leadingIcon = UntangleIcons.Flag,
                     backgroundColor = colors.priority(draft.importance).light,
                     contentColor = colors.priority(draft.importance).strong,

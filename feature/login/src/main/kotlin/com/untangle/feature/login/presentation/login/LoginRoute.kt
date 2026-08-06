@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
+import com.untangle.core.ui.component.resolve
 import com.untangle.feature.login.R
 import kotlinx.coroutines.launch
 
@@ -46,7 +47,7 @@ internal fun LoginRoute() {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is LoginContract.SideEffect.ShowMessage ->
-                    snackbarHostState.showSnackbar(effect.message)
+                    snackbarHostState.showSnackbar(effect.message.resolve(context))
             }
         }
     }
@@ -74,7 +75,7 @@ internal fun LoginRoute() {
                             viewModel.handleIntent(
                                 LoginContract.Intent.SignInFailed(
                                     reason = it.toGoogleSignInReason(),
-                                    message = it.message,
+                                    message = it.toGoogleSignInMessage(),
                                 ),
                             )
                         }

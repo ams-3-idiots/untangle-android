@@ -53,10 +53,12 @@ internal fun HomeHeader(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
 
+    // `remember`의 람다는 비-Composable이라 패턴은 밖에서 읽어 캡처하고 키에 넣는다.
+    val datePattern = stringResource(R.string.todo_date_pattern_month_day)
     // 리스트가 새벽 4시 경계로 필터되므로 헤더도 logicalToday()를 쓴다 — LocalDate.now()면
     // 00:00~04:00에 날짜 줄과 목록 기준일이 하루 어긋난다. remember: 매 Room 방출마다 재계산 방지.
-    val today = remember {
-        logicalToday().format(DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN))
+    val today = remember(datePattern) {
+        logicalToday().format(DateTimeFormatter.ofPattern(datePattern, Locale.KOREAN))
     }
 
     Column(
@@ -78,7 +80,11 @@ internal fun HomeHeader(
 
                 // 타이틀↔날짜줄 4dp (목업 3px 근사).
                 Text(
-                    text = if (state.totalCount > 0) "$today · 오늘 꼭 끝낼 ${state.totalCount}가지" else today,
+                    text = if (state.totalCount > 0) {
+                        stringResource(R.string.todo_home_subtitle, today, state.totalCount)
+                    } else {
+                        today
+                    },
                     style = UntangleTheme.typography.body3,
                     color = colors.label.neutral,
                     modifier = Modifier.padding(top = dimens.space1),
@@ -176,7 +182,7 @@ internal fun HamburgerMenu(
         DropdownMenuItem(
             text = {
                 Text(
-                    text = stringResource(R.string.todo_menu_archive),
+                    text = stringResource(R.string.todo_archive),
                     style = typography.body1,
                     color = colors.label.strong,
                 )

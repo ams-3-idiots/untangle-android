@@ -39,6 +39,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleCheckRow
+import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
@@ -351,7 +352,7 @@ private fun MetaLabel(icon: ImageVector, text: String) {
 
 @Composable
 private fun TimeLabel(minutes: Int) {
-    MetaLabel(icon = UntangleIcons.Time, text = formatMinutes(minutes))
+    MetaLabel(icon = UntangleIcons.Time, text = estimateLabel(minutes))
 }
 
 @Composable
@@ -366,14 +367,6 @@ private fun Dot() {
             .size(DotSize)
             .background(UntangleTheme.colors.label.assistive, CircleShape),
     )
-}
-
-/** 목업 표기: 60분 미만 "n분", 이상 "n시간(+m분)" — 90 → "1시간 30분". */
-private fun formatMinutes(minutes: Int): String {
-    if (minutes < 60) return "${minutes}분"
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return if (rest == 0) "${hours}시간" else "${hours}시간 ${rest}분"
 }
 
 /** 하위작업 펼침 chevron — 펼침 상태에서 180° 회전. 카드 탭(상세 시트)보다 먼저 탭을 소비한다. */

@@ -42,7 +42,7 @@ internal fun ArchiveScreen(
                 .statusBarsPadding(),
         ) {
             UntangleScreenHeader(
-                title = stringResource(R.string.todo_archive_title),
+                title = stringResource(R.string.todo_archive),
                 onBack = { onIntent(ArchiveContract.Intent.Back) },
             )
 

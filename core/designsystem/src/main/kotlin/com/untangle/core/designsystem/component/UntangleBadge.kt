@@ -23,7 +23,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * A tinted `shapes.xs` (5dp, the Level-chip radius) container around a `caption2`
  * label, horizontal padding 10 / vertical 6, optional 12dp [leadingIcon]. Not
  * clickable — purely a status/category marker. Importance badges are a call-site
- * mapping: `UntangleBadge(text = importance.label, backgroundColor =
+ * mapping: `UntangleBadge(text = stringResource(importance.labelRes), backgroundColor =
  * colors.priority(importance).light, contentColor = colors.priority(importance).strong)`
  * (the `priority(Importance)` colour mapping lives in core:ui).
  */

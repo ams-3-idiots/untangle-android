@@ -35,16 +35,17 @@ import com.untangle.feature.settings.presentation.component.DangerActionRow
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
 import com.untangle.feature.settings.presentation.component.SettingsNavRow
 
-/** Report modal labels — **index-aligned** with `ReportType` declaration order(`entries[index]` 해석). */
-internal val FEEDBACK_TYPE_OPTIONS = listOf(
-    "부정확",          // INACCURATE
-    "불완전한 응답",    // INCOMPLETE_RESPONSE
-    "콘텐츠 신고",      // CONTENT_REPORT
-    "기타",            // OTHER
+/**
+ * Report modal labels — **index-aligned** with `ReportType` declaration order(`entries[index]` 해석).
+ * 리스트 조립이 코드에 남아야 그 순서 계약이 보인다(string-array로 옮기면 xml에 숨는다).
+ */
+@Composable
+private fun feedbackTypeOptions(): List<String> = listOf(
+    stringResource(R.string.settings_feedback_type_inaccurate),           // INACCURATE
+    stringResource(R.string.settings_feedback_type_incomplete_response),  // INCOMPLETE_RESPONSE
+    stringResource(R.string.settings_feedback_type_content_report),       // CONTENT_REPORT
+    stringResource(R.string.settings_feedback_type_other),                // OTHER
 )
-
-private const val REPORT_NOTICE =
-    "제출 시 작성 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다."
 
 /**
  * Stateless settings screen(행 묶음 성격순: 지원 → 법적 문서 → destructive). 이용약관이 여기
@@ -148,8 +149,8 @@ internal fun SettingsScreen(
     if (state.isReportSheetOpen) {
         UntangleReportSheet(
             title = stringResource(R.string.settings_row_feedback),
-            typeOptions = FEEDBACK_TYPE_OPTIONS,
-            notice = REPORT_NOTICE,
+            typeOptions = feedbackTypeOptions(),
+            notice = stringResource(R.string.settings_report_notice),
             onSubmit = { typeIndex, detailText ->
                 onIntent(SettingsContract.Intent.SubmitFeedback(typeIndex, detailText))
             },
@@ -194,5 +195,5 @@ private fun appVersionCaption(): String {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull().orEmpty()
     }
-    return if (versionName.isBlank()) "" else "버전 $versionName"
+    return if (versionName.isBlank()) "" else stringResource(R.string.settings_version_caption, versionName)
 }
