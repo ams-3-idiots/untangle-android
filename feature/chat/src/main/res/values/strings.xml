@@ -4,7 +4,6 @@
 
     <string name="chat_card_cd_edit">수정</string>
     <string name="chat_cta_home">홈으로 가기</string>
-    <string name="chat_cta_reorganize">다시 정리하기</string>
     <string name="chat_cta_rewrite">다시 작성하기</string>
     <!-- 확정 카드의 저장 버튼 라벨. `SAVE_LABEL` 상수와 값이 같지만 그쪽은 직렬화되는 echo
          버블 payload 전용이다 — 버튼 라벨은 전부 이 키로 그린다. -->
@@ -26,12 +25,6 @@
     <!-- 서버가 이유를 비워 보냈을 때의 렌더 폴백 — 값이 State에 얼려지지 않도록 렌더 지점에서 고른다. -->
     <string name="chat_what_now_reason_fallback">지금 시작하기 좋은 일이에요.</string>
 
-    <!--
-      BD 카드 픽 상한 안내 — 카드 내 캡션(스낵바 금지). 상한이 세션마다 달라 인자를 받는다. 상한이
-      0이면 "몇 개까지"가 아니라 오늘 정원이 이미 찼다는 사실을 말한다(고를 수 있는 수가 없다).
-    -->
-    <string name="chat_bd_pick_notice_limit">오늘 끝낼 일은 %1$d개까지만 고를 수 있어요</string>
-    <string name="chat_bd_pick_notice_day_full">오늘 할 일 %1$d개가 이미 정해져 있어요</string>
 
     <!-- "✨ {모드} 모드 전환" 라벨 — 인자는 `ChatMessage.ModeSwitch.label`(직렬화 payload)이라
          감싸는 포맷만 리소스다. -->
@@ -66,7 +59,6 @@
       입력바 placeholder — 자유 입력이 닫힌 단계에선 "왜 못 쓰는지"를 말하는 자리라 단계마다
       문구가 다르다(`placeholderFor`). 값이 같은 분기는 같은 키를 공유한다.
     -->
-    <string name="chat_input_placeholder_all_done">오늘은 여기까지예요</string>
     <string name="chat_input_placeholder_pick_split_target">위에서 쪼갤 일을 골라주세요</string>
     <string name="chat_input_placeholder_onboarding_done">홈으로 가서 시작해볼까요?</string>
     <string name="chat_input_placeholder_onboarding_ask">오늘 꼭 끝내고 싶은 일을 적어주세요</string>

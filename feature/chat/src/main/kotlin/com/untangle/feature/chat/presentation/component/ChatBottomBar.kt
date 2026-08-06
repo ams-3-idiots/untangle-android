@@ -25,7 +25,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.ChatContract
-import com.untangle.feature.chat.presentation.ChatEntry
 import com.untangle.feature.chat.presentation.ChatMode
 
 /* --------------------------------------------------------------------------------------
@@ -116,7 +115,6 @@ private fun SplitOptionButton(
 @Composable
 private fun placeholderFor(state: ChatContract.State): String = stringResource(
     when {
-        state.entry == ChatEntry.AllDone -> R.string.chat_input_placeholder_all_done
         state.mode == ChatMode.Split && state.splitTarget == null && state.pickTargets.isNotEmpty() ->
             R.string.chat_input_placeholder_pick_split_target
 

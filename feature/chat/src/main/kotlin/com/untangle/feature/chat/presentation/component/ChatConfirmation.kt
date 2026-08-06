@@ -32,7 +32,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.core.ui.component.priority
 import com.untangle.feature.chat.R
-import com.untangle.feature.chat.presentation.BD_PICK_LIMIT
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMode
 
@@ -154,7 +153,7 @@ private fun QuickAddResultCard(
     }
 }
 
-/** BrainDump result card (Figma 413:11443) — checks are opt-in picks(기본 미체크, 최대 `pickLimit`개·플로우별). */
+/** BrainDump result card (Figma 413:11443) — 전부 체크된 채 도착하고 사용자가 빼는 쪽으로 고른다. */
 @Composable
 private fun BrainDumpResultCard(
     state: ChatContract.State,
@@ -178,19 +177,6 @@ private fun BrainDumpResultCard(
                 }
             }
         }
-        // 선택 상한 안내 — 카드 내 캡션(스낵바 금지); 성공 토글/새 턴에 리듀서가 지운다. 상한이
-        // 0이면 저장 CTA가 처음부터 비활성이라, 체크를 시도하기 전에도 이유가 보여야 한다.
-        if (!readOnly && (state.pickLimitHit || state.pickLimit <= 0)) {
-            Text(
-                text = if (state.pickLimit <= 0) {
-                    stringResource(R.string.chat_bd_pick_notice_day_full, BD_PICK_LIMIT)
-                } else {
-                    stringResource(R.string.chat_bd_pick_notice_limit, state.pickLimit)
-                },
-                style = UntangleTheme.typography.caption2,
-                color = UntangleTheme.colors.label.neutral,
-            )
-        }
         if (!readOnly) {
             CtaSection(
                 // 라벨에 선택 개수가 들어간다("3가지 저장하기") — 0개(비활성)면 개수 없이 폴백.
@@ -199,10 +185,8 @@ private fun BrainDumpResultCard(
                 } else {
                     stringResource(R.string.chat_cta_save)
                 },
-                retryText = stringResource(R.string.chat_cta_reorganize),
                 saveEnabled = state.canStartPick,
                 onSave = { onIntent(ChatContract.Intent.Commit) },
-                onRetry = { onIntent(ChatContract.Intent.Regenerate) },
             )
         }
     }
@@ -367,13 +351,14 @@ private fun RowEditButton(onEdit: () -> Unit) {
     )
 }
 
+/** 저장 CTA(+ 옵션 재실행) — [retryText]·[onRetry]가 함께 주어질 때만 재실행 버튼을 단다. */
 @Composable
 private fun CtaSection(
     saveText: String,
-    retryText: String,
     saveEnabled: Boolean,
     onSave: () -> Unit,
-    onRetry: () -> Unit,
+    retryText: String? = null,
+    onRetry: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -381,7 +366,7 @@ private fun CtaSection(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CardSaveButton(text = saveText, onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = saveEnabled)
-        CardRetryButton(text = retryText, onClick = onRetry)
+        if (retryText != null && onRetry != null) CardRetryButton(text = retryText, onClick = onRetry)
     }
 }
 
