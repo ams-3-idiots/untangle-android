@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,6 +39,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleCheckRow
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 
@@ -237,7 +239,7 @@ private fun CompletedCard(
             {
                 Icon(
                     imageVector = UntangleIcons.Refresh,
-                    contentDescription = "복원",
+                    contentDescription = stringResource(R.string.todo_card_cd_restore),
                     tint = colors.label.neutral,
                     modifier = Modifier.size(CardCheckSize),
                 )
@@ -383,7 +385,11 @@ private fun ExpandChevron(expanded: Boolean, onToggle: () -> Unit) {
     )
     Icon(
         imageVector = UntangleIcons.ArrowDown,
-        contentDescription = if (expanded) "하위 작업 접기" else "하위 작업 펼치기",
+        contentDescription = if (expanded) {
+            stringResource(R.string.todo_card_cd_collapse_subtasks)
+        } else {
+            stringResource(R.string.todo_card_cd_expand_subtasks)
+        },
         // 22dp로 키우니 보라가 과하게 튀어 메타 행과 같은 label.neutral(사용자 피드백).
         tint = UntangleTheme.colors.label.neutral,
         modifier = Modifier

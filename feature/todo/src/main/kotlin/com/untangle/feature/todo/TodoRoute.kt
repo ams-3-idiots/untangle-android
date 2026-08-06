@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
@@ -55,6 +56,9 @@ fun TodoRoute(
         if (autoOpenChatEnabled) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 
+    // 코루틴 안에서는 `stringResource`(@Composable)를 부를 수 없어 밖에서 읽어 캡처한다.
+    val undoLabel = stringResource(R.string.todo_snackbar_undo)
+
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
@@ -62,7 +66,7 @@ fun TodoRoute(
                 is TodoContract.SideEffect.ShowMessage ->
                     onShowSnackbar(effect.message, null)
                 is TodoContract.SideEffect.ShowUndoMessage ->
-                    if (onShowSnackbar(effect.message, "실행취소")) viewModel.handleIntent(effect.undo)
+                    if (onShowSnackbar(effect.message, undoLabel)) viewModel.handleIntent(effect.undo)
             }
         }
     }

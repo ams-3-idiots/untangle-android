@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScrollJank
 import com.untangle.core.ui.component.UntangleEmptyState
 import com.untangle.core.ui.component.UntangleLoadingState
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
@@ -100,6 +102,9 @@ internal fun TodoScreen(
             }
         }
 
+        // `semantics { }`는 비-Composable 람다라 라벨을 밖에서 읽어 넘긴다.
+        val fabContentDescription = stringResource(R.string.todo_fab_cd_open_chat)
+
         // AI FAB — [TangleFace]는 정사각을 자체 그라디언트로 채우므로 배경 없이 원형 클립 + 호출부
         // 글로우(섀도는 호출부 소관이 마스코트 계약).
         Box(
@@ -117,7 +122,7 @@ internal fun TodoScreen(
                 .clip(CircleShape)
                 .size(dimens.fabSize)
                 .pressScaleClickable(onClick = { onIntent(TodoContract.Intent.OpenChatFab) })
-                .semantics { contentDescription = "AI 코플래너 열기" }
+                .semantics { contentDescription = fabContentDescription }
                 .testTag(CHAT_FAB_TEST_TAG),
         ) {
             TangleFace(eyesUp = true, size = dimens.fabSize)
@@ -161,8 +166,8 @@ private fun TodoEmptyBody(modifier: Modifier = Modifier) {
     UntangleEmptyState(
         // useMascot 기본 true — icon은 마스코트 미사용 시의 폴백일 뿐이다.
         icon = UntangleIcons.Checkboard,
-        title = "아직 할 일이 없어요",
-        description = "머릿속에 떠오르는 할 일들을 탱글이에게 편하게 쏟아내보세요",
+        title = stringResource(R.string.todo_empty_title),
+        description = stringResource(R.string.todo_empty_description),
         modifier = modifier,
     )
 }

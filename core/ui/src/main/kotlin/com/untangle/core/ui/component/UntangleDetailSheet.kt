@@ -25,11 +25,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R
 
 /**
  * 도메인-free 상세 편집 바텀시트 (Figma 정본 `196:18938`) — 공통 레이아웃의 slot 기반
@@ -133,7 +135,7 @@ fun UntangleDetailSheet(
                 UntangleTextField(
                     value = memo,
                     onValueChange = onMemoChange,
-                    placeholder = "필요한 내용을 메모하세요",
+                    placeholder = stringResource(R.string.ui_detail_sheet_memo_placeholder),
                     textStyle = typography.body2.copy(color = colors.label.normal),
                     shape = UntangleTheme.shapes.md,
                     backgroundColor = colors.background.gray,

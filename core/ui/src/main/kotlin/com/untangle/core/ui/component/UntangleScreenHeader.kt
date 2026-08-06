@@ -8,10 +8,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R
 
 /**
  * 백스택 목적지 상단 헤더 — 뒤로가기 + 제목. 보관함·설정·개인정보 처리가 공유한다.
@@ -45,7 +47,7 @@ fun UntangleScreenHeader(
         UntangleIconButton(
             icon = UntangleIcons.ArrowLeft,
             onClick = onBack,
-            contentDescription = "뒤로",
+            contentDescription = stringResource(R.string.ui_screen_header_cd_back),
             style = UntangleIconButtonStyle.Plain,
             enabled = enabled,
         )

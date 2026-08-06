@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -28,6 +29,7 @@ import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R
 
 /**
  * The shared input bar — a `[leading?] [ pill: field + inset send ]` row composing
@@ -100,7 +102,7 @@ fun UntangleInputBar(
             UntangleIconButton(
                 icon = leading,
                 onClick = onLeadingClick,
-                contentDescription = "추가",
+                contentDescription = stringResource(R.string.ui_input_bar_cd_add),
                 style = UntangleIconButtonStyle.Neutral,
                 size = UntangleTheme.dimens.sendButton,
                 enabled = enabled,
@@ -141,7 +143,7 @@ fun UntangleInputBar(
             UntangleIconButton(
                 icon = UntangleIcons.Send,
                 onClick = submit,
-                contentDescription = "보내기",
+                contentDescription = stringResource(R.string.ui_input_bar_cd_send),
                 style = UntangleIconButtonStyle.Solid,
                 size = 40.dp,
                 enabled = enabled && fieldValue.isNotBlank(),

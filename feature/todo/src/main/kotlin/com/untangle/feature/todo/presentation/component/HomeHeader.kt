@@ -20,11 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.TodoContract
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -69,7 +71,7 @@ internal fun HomeHeader(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "오늘 할 일",
+                    text = stringResource(R.string.todo_home_title),
                     style = UntangleTheme.typography.title1,
                     color = colors.label.strong,
                 )
@@ -88,7 +90,7 @@ internal fun HomeHeader(
             if (!state.isAtDailyCap) {
                 HeaderActionButton(
                     icon = UntangleIcons.Plus,
-                    contentDescription = "할 일 추가",
+                    contentDescription = stringResource(R.string.todo_home_cd_add),
                     background = colors.background.lightViolet,
                     contentColor = colors.primary.normal,
                     onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
@@ -98,7 +100,7 @@ internal fun HomeHeader(
             Box {
                 HeaderActionButton(
                     icon = UntangleIcons.Menu,
-                    contentDescription = "메뉴",
+                    contentDescription = stringResource(R.string.todo_home_cd_menu),
                     background = colors.background.basic,
                     contentColor = colors.label.assistive,
                     onClick = { onIntent(TodoContract.Intent.OpenMenu) },
@@ -172,7 +174,13 @@ internal fun HamburgerMenu(
         tonalElevation = 0.dp,
     ) {
         DropdownMenuItem(
-            text = { Text("보관함", style = typography.body1, color = colors.label.strong) },
+            text = {
+                Text(
+                    text = stringResource(R.string.todo_menu_archive),
+                    style = typography.body1,
+                    color = colors.label.strong,
+                )
+            },
             leadingIcon = {
                 Icon(
                     imageVector = UntangleIcons.Box,
@@ -184,7 +192,13 @@ internal fun HamburgerMenu(
             onClick = { onIntent(TodoContract.Intent.OpenArchive) },
         )
         DropdownMenuItem(
-            text = { Text("설정", style = typography.body1, color = colors.label.strong) },
+            text = {
+                Text(
+                    text = stringResource(R.string.todo_menu_settings),
+                    style = typography.body1,
+                    color = colors.label.strong,
+                )
+            },
             leadingIcon = {
                 Icon(
                     imageVector = UntangleIcons.Setting,

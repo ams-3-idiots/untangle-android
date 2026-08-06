@@ -14,12 +14,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleButtonSize
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
 import com.untangle.feature.todo.presentation.revisit.component.MemoryCard
 import com.untangle.feature.todo.presentation.revisit.component.SuggestCard
@@ -90,7 +92,7 @@ internal fun RevisitScreen(
         // 정본 CTA는 r15 사각 + `primary.strong`이지만 아톰 Solid/Primary는 pill + `primary.normal`
         // 고정(사각 버튼 승격 보류) — 로컬 버튼을 만들지 않고 아톰을 그대로 쓰며 편차는 디자이너 확인 항목.
         UntangleButton(
-            text = "오늘 할 일 정하기",
+            text = stringResource(R.string.todo_revisit_cta),
             onClick = { onIntent(RevisitContract.Intent.StartToday) },
             modifier = Modifier.fillMaxWidth(),
             size = UntangleButtonSize.Large,

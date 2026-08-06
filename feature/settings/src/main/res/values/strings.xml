@@ -1,0 +1,20 @@
+<resources>
+    <string name="settings_title">설정</string>
+
+    <string name="settings_row_feedback">피드백 보내기</string>
+    <string name="settings_row_contact">문의하기</string>
+    <string name="settings_row_terms">이용약관</string>
+    <string name="settings_row_privacy">개인정보 처리</string>
+    <string name="settings_row_logout">로그아웃</string>
+    <string name="settings_row_delete_account">계정 삭제</string>
+
+    <string name="settings_logout_dialog_title">로그아웃할까요?</string>
+    <string name="settings_logout_dialog_body">다시 사용하려면 Google 로그인이 필요해요.</string>
+    <string name="settings_delete_account_dialog_title">계정을 삭제할까요?</string>
+    <string name="settings_delete_account_dialog_body">모든 할 일과 기록이 영구 삭제되며 되돌릴 수 없어요.</string>
+
+    <!-- 개인정보 처리방침 §2-가의 항목명 그대로 — 넓은 이름으로 바꾸면 GA4·크래시 수집까지
+         끄는 것으로 읽히지만 이 스위치가 끄는 것은 화면 기록 하나뿐이다. -->
+    <string name="settings_session_recording_title">화면 이용 기록</string>
+    <string name="settings_privacy_policy_link">개인정보 처리방침</string>
+</resources>
