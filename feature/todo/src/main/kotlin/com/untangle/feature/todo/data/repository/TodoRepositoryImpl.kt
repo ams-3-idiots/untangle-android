@@ -1,6 +1,6 @@
 package com.untangle.feature.todo.data.repository
 
-import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.result.runCatchingCancellable
