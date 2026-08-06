@@ -31,17 +31,6 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 
-/*
- * Shared attribute picker chips + dropdown — 어떤 **feature** 도메인 타입도 참조하지
- * 않는다(걸리는 시간 = `Int?` 분 / 메모 토글 = `Boolean` / dropdown은 제네릭 `T`).
- * 우선순위 chip은 없다 — 우선순위 UI는 은퇴, 편집 경로만 끊겼다(저장 계약 불변;
- * 정본: core/ui/CLAUDE.md).
- *
- * 정합 정본: Figma [Component] Btn — Btn/Time `182:12050` · Btn/Memo `196:16119`,
- * [Component] Window `180:10727`.
- */
-
-/** One [사진4]-dropdown option: a value, its label, a leading glyph, and an optional glyph tint. */
 class PickerOption<T>(
     val value: T,
     val label: String,
@@ -50,11 +39,9 @@ class PickerOption<T>(
 )
 
 /**
- * Shared picker/attribute chip surface (Figma Btn/Time `182:12050`): a `20dp icon +
- * label` pill, every colour hoisted so each state is a pure token choice. Private:
- * only this file's chips render through it. Composed from designsystem tokens (not the
- * UntangleChip atom) because the atom's fixed style enum can't express the per-state
- * fills without an atom API change.
+ * 정합 정본: Figma [Component] Btn/Time `182:12050`.
+ * `UntangleChip` 아톰이 아니라 토큰 조합인 이유는 아톰의 고정 style enum이 상태별 채움을
+ * 표현하지 못하기 때문이다(아톰 API 변경 없이는).
  */
 @Composable
 private fun AttributeChip(
@@ -94,10 +81,8 @@ private fun AttributeChip(
 }
 
 /**
- * The Window/Basic dropdown (Figma [Component] Window `180:10727`): a white,
- * `card`-rounded [DropdownMenu], anchored by the [Box] the caller wraps around its
- * picker chip. Generic + domain-free — any option type [T]. A trailing ✓ marks the
- * current selection (an affordance the static component sheet omits but the live menu needs).
+ * 정합 정본: Figma [Component] Window `180:10727`.
+ * 선택 표시 ✓ 는 정본 시트에 없는 추가 어포던스다.
  */
 @Composable
 fun <T> AttributeDropdownMenu(
@@ -147,11 +132,6 @@ fun <T> AttributeDropdownMenu(
     }
 }
 
-/**
- * 걸리는 시간 picker chip (도메인-free — `Int?` 분 기반; Figma Btn/Time Disable/Active):
- * tapping opens the Window dropdown (+ 없음 to clear). When [reflectValue] and a value
- * is set the chip takes the Active look ("N분"); otherwise the neutral "걸리는 시간" look.
- */
 @Composable
 fun EstimatePickerChip(
     minutes: Int?,
@@ -194,12 +174,7 @@ fun EstimatePickerChip(
     }
 }
 
-/**
- * 메모 토글 chip (Figma Btn/Memo `196:16119` Disable/Active) — the sibling private
- * [AttributeChip]으로 조합해 Time picker chip과 상태 룩을 맞춘다. Label은 항상 "메모".
- *
- * @param onClick invoked on tap (opens/focuses the memo field at the call site).
- */
+/** 정합 정본: Figma [Component] Btn/Memo `196:16119`. */
 @Composable
 fun MemoToggleChip(
     hasMemo: Boolean,
@@ -231,13 +206,6 @@ fun MemoToggleChip(
     }
 }
 
-/**
- * 예상 시간 표기의 **정본** — 분을 사람이 읽는 라벨로 옮기는 앱 전체의 단일 구현.
- * `h = 분/60` · `r = 분%60` → 둘 다 있으면 "N시간 M분", 시간만 있으면 "N시간", 그 외 "M분"
- * (90 → "1시간 30분" · 120 → "2시간" · 45 → "45분").
- *
- * 문구가 리소스라 `@Composable`이다 — 호출부는 composition 안이어야 한다.
- */
 @Composable
 fun estimateLabel(minutes: Int): String {
     val hours = minutes / 60
@@ -249,7 +217,6 @@ fun estimateLabel(minutes: Int): String {
     }
 }
 
-/** 걸리는 시간 preset minutes (dropdown) — labels derived via [estimateLabel] (single source). */
 val ESTIMATE_PRESETS: List<Int> = listOf(5, 15, 30, 60)
 
 @Preview(showBackground = true)

@@ -31,20 +31,11 @@ import com.untangle.feature.todo.presentation.TodoContract
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-// 목업 실측의 1회성 미세 치수 — UntangleDimens 슬롯에 대응하지 않는다.
-/** 헤더 액션 버튼 한 변(Btn/Icon 44) + 글리프 24. */
 private val HeaderButtonSize = 44.dp
 private val HeaderButtonIconSize = 24.dp
 
-/** 햄버거 드롭다운 항목의 leading 글리프 크기. */
 private val MenuIconSize = 20.dp
 
-/**
- * 홈 헤더 3단: 타이틀 → 날짜 줄 → [TodayProgressSegments]. 앞 두 줄만 액션 버튼과 같은 Row에 있고
- * **진행률 칸은 Row 밖** gutter↔gutter 전폭(버튼 폭만큼 잘리지 않게). 목업 프레임에 없는 [+]/[≡]
- * 버튼은 유지(사용자 결정 — 제거하면 추가/보관함/설정의 유일한 진입점이 사라진다). 목업의 요약 줄
- * ("N개 완료 · M개 남음")은 미구현(사용자 결정).
- */
 @Composable
 internal fun HomeHeader(
     state: TodoContract.State,
@@ -53,10 +44,9 @@ internal fun HomeHeader(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
 
-    // `remember`의 람다는 비-Composable이라 패턴은 밖에서 읽어 캡처하고 키에 넣는다.
     val datePattern = stringResource(R.string.todo_date_pattern_month_day)
     // 리스트가 새벽 4시 경계로 필터되므로 헤더도 logicalToday()를 쓴다 — LocalDate.now()면
-    // 00:00~04:00에 날짜 줄과 목록 기준일이 하루 어긋난다. remember: 매 Room 방출마다 재계산 방지.
+    // 00:00~04:00에 날짜 줄과 목록 기준일이 하루 어긋난다.
     val today = remember(datePattern) {
         logicalToday().format(DateTimeFormatter.ofPattern(datePattern, Locale.KOREAN))
     }
@@ -78,7 +68,6 @@ internal fun HomeHeader(
                     color = colors.label.strong,
                 )
 
-                // 타이틀↔날짜줄 4dp (목업 3px 근사).
                 Text(
                     text = if (state.totalCount > 0) {
                         stringResource(R.string.todo_home_subtitle, today, state.totalCount)
@@ -111,7 +100,6 @@ internal fun HomeHeader(
             }
         }
 
-        // 날짜줄↔진행률 칸 12dp(목업 14px 근사). 할 일 0개면 칸 자체를 그리지 않는다.
         if (state.totalCount > 0) {
             TodayProgressSegments(
                 total = state.totalCount,
@@ -122,10 +110,7 @@ internal fun HomeHeader(
     }
 }
 
-/**
- * 44×44 사각 헤더 액션 버튼 — 공유 UntangleIconButton Box 변형을 쓰지 않는 이유: 그쪽은 흰 배경
- * 고정인데 [+]는 라벤더 채움이 필요하다. 배경·글리프색·보더는 호출부 주도.
- */
+/** 공유 `UntangleIconButton` Box 변형을 쓰지 않는 이유: 그쪽은 흰 배경 고정인데 [+]는 라벤더 채움이 필요하다. */
 @Composable
 private fun HeaderActionButton(
     icon: ImageVector,

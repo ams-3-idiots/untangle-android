@@ -13,10 +13,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 /**
- * Tier 3 — `data/repository/ReportRepositoryImpl.kt`의 payload 조립. 고정하는 성질은 하나다:
- * 서버가 요구하는 non-blank `content`의 폴백이 **화면 라벨이 아니라 wire 코드**라는 것. 라벨은
- * 로케일에 따라 달라지는 표시용 문구라, payload로 나가면 같은 신고가 기기 언어마다 다른 몸통을
- * 갖는다(#229에서 라벨이 문자열 리소스가 되며 드러난 지점).
+ * 서버가 요구하는 non-blank `content`의 폴백이 **화면 라벨이 아니라 wire 코드**임을 고정한다 —
+ * 라벨은 로케일에 따라 달라져, payload로 나가면 같은 신고가 기기 언어마다 다른 몸통을 갖는다.
  */
 class ReportRepositoryImplTest {
 

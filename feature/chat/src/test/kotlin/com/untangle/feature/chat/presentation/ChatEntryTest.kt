@@ -5,14 +5,7 @@ import com.untangle.feature.chat.homeSnapshot
 import com.untangle.feature.chat.savedTodo
 import org.junit.Test
 
-/**
- * Tier 1 — 재방문 진입 정책의 판정식 (mock-free). 이 순수 함수가 "챗을 열면 무슨 대화가 뜨는가"를
- * 혼자 결정하므로 여기가 정책의 회귀 방지선이다: 분기 축은 오늘 배정 **유무**와 미완료 **유무** 둘뿐,
- * 개수는 더 이상 아무것도 가르지 않는다.
- */
 class ChatEntryTest {
-
-    // ---- toChatEntry(): 3분기 -------------------------------------------------------------------
 
     @Test
     fun `no tasks planned for today starts a fresh brain dump`() {
@@ -40,11 +33,9 @@ class ChatEntryTest {
 
     @Test
     fun `the only boundary is whether anything is planned and whether anything is left`() {
-        // 오늘 1개짜리 날이 미완료/완료에 따라 갈리는 지점 — 개수는 같고 결과가 다르다.
         assertThat(homeSnapshot(active = listOf(savedTodo("t1"))).toChatEntry())
             .isEqualTo(ChatEntry.Ongoing)
         assertThat(homeSnapshot(doneCount = 1).toChatEntry()).isEqualTo(ChatEntry.AllDone)
-        // 아무것도 없는 날만 FreshStart다(완료 0 + 미완료 0).
         assertThat(homeSnapshot().toChatEntry()).isEqualTo(ChatEntry.FreshStart)
     }
 
@@ -53,8 +44,6 @@ class ChatEntryTest {
         val snapshot = homeSnapshot(active = listOf(savedTodo("t1"), savedTodo("t2")), doneCount = 3)
         assertThat(snapshot.total).isEqualTo(5)
     }
-
-    // ---- entryTurns(): 분기별 안내 턴 ------------------------------------------------------------
 
     @Test
     fun `entryTurns adds nothing for the policy-free entries`() {

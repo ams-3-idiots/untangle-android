@@ -35,10 +35,6 @@ import com.untangle.feature.settings.presentation.component.DangerActionRow
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
 import com.untangle.feature.settings.presentation.component.SettingsNavRow
 
-/**
- * Report modal labels — **index-aligned** with `ReportType` declaration order(`entries[index]` 해석).
- * 리스트 조립이 코드에 남아야 그 순서 계약이 보인다(string-array로 옮기면 xml에 숨는다).
- */
 @Composable
 private fun feedbackTypeOptions(): List<String> = listOf(
     stringResource(R.string.settings_feedback_type_inaccurate),           // INACCURATE
@@ -48,11 +44,9 @@ private fun feedbackTypeOptions(): List<String> = listOf(
 )
 
 /**
- * Stateless settings screen(행 묶음 성격순: 지원 → 법적 문서 → destructive). 이용약관이 여기
- * 남는 이유는 **로그인한 사용자도 앱 안에서** 약관에 닿아야 하기 때문이다(Apple 5.1.1(i) —
- * 로그인 화면 고지는 로그인 전에만 보인다). 처리방침은 같은 이유로 앱 안에 있되 "개인정보
- * 처리" 화면에 있다 — 거부 스위치와 한 화면이어야 §5·§7의 약속이 읽은 자리에서 닿는다.
- * 확인 다이얼로그 플래그는 reducer 의미 없는 view affordance라 screen-local [remember].
+ * 이용약관이 여기 남는 이유는 **로그인한 사용자도 앱 안에서** 약관에 닿아야 하기 때문이다
+ * (Apple 5.1.1(i) — 로그인 화면 고지는 로그인 전에만 보인다). 처리방침은 같은 이유로 앱 안에
+ * 있되 "개인정보 처리" 화면에 있다 — 거부 스위치와 한 화면이어야 §5·§7의 약속이 읽은 자리에서 닿는다.
  */
 @Composable
 internal fun SettingsScreen(
@@ -83,7 +77,7 @@ internal fun SettingsScreen(
                 title = stringResource(R.string.settings_title),
                 onBack = { onIntent(SettingsContract.Intent.Back) },
                 // 삭제 in-flight 중 이탈은 `DELETE me` 왕복을 자른다 — 서버가 이미 처리했으면
-                // 기기에만 데이터가 남는다(최종 가드는 ViewModel).
+                // 기기에만 데이터가 남는다.
                 enabled = !state.isDeletingAccount,
             )
 
@@ -125,7 +119,6 @@ internal fun SettingsScreen(
             DangerActionRow(
                 title = stringResource(R.string.settings_row_delete_account),
                 icon = UntangleIcons.Trash,
-                // 진행 중 탭은 흘려보낸다 — 최종 가드는 ViewModel이지만 다이얼로그 재노출이 없는 편이 자연스럽다.
                 onClick = { if (!state.isDeletingAccount) showDeleteAccountDialog = true },
                 modifier = rowModifier,
                 enabled = !state.isDeletingAccount,

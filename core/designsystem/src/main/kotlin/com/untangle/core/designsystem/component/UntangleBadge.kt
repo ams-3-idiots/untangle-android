@@ -18,15 +18,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/**
- * The generic static pill label (Figma [Component] Chip — Chip(Btn)/Level `82:932`).
- * A tinted `shapes.xs` (5dp, the Level-chip radius) container around a `caption2`
- * label, horizontal padding 10 / vertical 6, optional 12dp [leadingIcon]. Not
- * clickable — purely a status/category marker. Importance badges are a call-site
- * mapping: `UntangleBadge(text = stringResource(importance.labelRes), backgroundColor =
- * colors.priority(importance).light, contentColor = colors.priority(importance).strong)`
- * (the `priority(Importance)` colour mapping lives in core:ui).
- */
+/** 정합 정본: Figma [Component] Chip — Chip(Btn)/Level `82:932`. */
 @Composable
 fun UntangleBadge(
     text: String,
@@ -45,7 +37,6 @@ fun UntangleBadge(
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         if (leadingIcon != null) {
-            // 아톰은 ImageVector만 받는다 — 글리프 선택은 소비 화면 소관.
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,

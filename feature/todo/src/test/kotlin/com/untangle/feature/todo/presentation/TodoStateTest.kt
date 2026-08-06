@@ -7,16 +7,7 @@ import com.untangle.feature.todo.todo
 import com.untangle.feature.todo.todoState
 import org.junit.Test
 
-/**
- * Pure derived getters on [TodoContract.State] (no ViewModel, no mocks — just a State instance):
- * the flat [items] list (#133), its [completedCount]/[totalCount] roll-ups, the [isEmpty] flag, and
- * [editTarget] resolution across the active/done sections. `reduce` (the ViewModel's `protected`
- * state machine) is intentionally out of scope — these getters cover the derivations without a
- * Hilt/ViewModel host.
- */
 class TodoStateTest {
-
-    // ---- items (flat home list, #133) ----
 
     @Test
     fun items_appendsDoneAfterActive() {
@@ -30,7 +21,7 @@ class TodoStateTest {
 
     @Test
     fun items_preserveDaoImportanceOrderOfActive() {
-        // The DAO hands active tasks back importance high→low; the flat list must not re-sort them.
+        // DAO가 중요도 high→low로 넘겨준 순서를 flat 리스트가 다시 정렬하면 안 된다.
         val high = todo(id = "h", importance = Importance.HIGH)
         val medium = todo(id = "m", importance = Importance.MEDIUM)
         val low = todo(id = "l", importance = Importance.LOW)
@@ -49,8 +40,6 @@ class TodoStateTest {
         val done1 = todo(id = "d1")
         assertThat(todoState(done = listOf(done1)).items).containsExactly(done1)
     }
-
-    // ---- completedCount / totalCount (header 진행률 칸) ----
 
     @Test
     fun counts_completedIsDoneSize_totalIsBothSections() {
@@ -84,8 +73,6 @@ class TodoStateTest {
         assertThat(state.totalCount).isEqualTo(2)
     }
 
-    // ---- isEmpty ----
-
     @Test
     fun isEmpty_trueWhenBothSectionsEmpty() {
         assertThat(todoState(active = emptyList(), done = emptyList()).isEmpty).isTrue()
@@ -100,8 +87,6 @@ class TodoStateTest {
     fun isEmpty_falseWhenOnlyDoneHasItems() {
         assertThat(todoState(done = listOf(todo(id = "d"))).isEmpty).isFalse()
     }
-
-    // ---- editTarget ----
 
     @Test
     fun editTarget_nullWhenNoTargetId() {
@@ -124,7 +109,7 @@ class TodoStateTest {
 
     @Test
     fun editTarget_prefersActiveOverDoneOnIdCollision() {
-        // Same id in both sections (an edit-sheet check can move it 할 일↔완료) — active wins.
+        // 두 섹션에 같은 id — 시트 안 체크가 할 일↔완료로 옮기는 순간 실제로 일어난다.
         val activeCopy = todo(id = "x", title = "active-copy")
         val doneCopy = todo(id = "x", title = "done-copy")
         val state = todoState(active = listOf(activeCopy), done = listOf(doneCopy), editTargetId = "x")
@@ -134,12 +119,10 @@ class TodoStateTest {
 
     @Test
     fun editTarget_nullWhenTargetVanished() {
-        // The sheet dismisses itself when the target is archived/deleted out of both sections.
+        // 대상이 두 섹션에서 모두 사라지면(보관·삭제) 시트가 스스로 닫힌다.
         val state = todoState(active = listOf(todo(id = "a1")), done = listOf(todo(id = "d1")), editTargetId = "gone")
         assertThat(state.editTarget).isNull()
     }
-
-    // ---- subtaskVisibleCount (`task_list_viewed`, #191) ----
 
     @Test
     fun subtaskVisibleCount_countsOnlyPendingRowsOfExpandedActiveCards() {
