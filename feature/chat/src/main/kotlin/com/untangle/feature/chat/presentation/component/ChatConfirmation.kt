@@ -1,6 +1,8 @@
 package com.untangle.feature.chat.presentation.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,16 +11,19 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,10 +137,13 @@ private fun QuickAddResultCard(
                             tint = colors.label.neutral,
                             modifier = Modifier.size(14.dp),
                         )
+                        // 형제 배지가 넓어져도 시간이 접히지 않게(줄바꿈 = 사라져 보인다).
                         Text(
                             text = estimateLabel(minutes),
                             style = UntangleTheme.typography.caption1,
                             color = colors.label.neutral,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
@@ -192,6 +200,11 @@ private fun BrainDumpResultCard(
     }
 }
 
+/**
+ * 체크·제목·시간을 한 덩어리로 묶어 **행 어디를 눌러도 토글**한다(체크박스 24dp만 조준하게 두지
+ * 않는다). 연필은 그 덩어리 **밖**의 형제라 자기 클릭과 시맨틱을 그대로 갖는다 — 클릭 영역 안에
+ * 넣으면 `clickable`이 자손 시맨틱을 병합해 수정 액션이 스크린리더에서 사라진다.
+ */
 @Composable
 private fun BrainDumpRow(
     title: String,
@@ -203,32 +216,34 @@ private fun BrainDumpRow(
 ) {
     val colors = UntangleTheme.colors
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
     ) {
-        UntangleCheckbox(
-            checked = checked,
-            onToggle = { if (!readOnly) onToggle() },
-            size = 24.dp,
-            shape = UntangleCheckboxShape.Box,
-        )
-        Text(
-            text = title,
-            style = UntangleTheme.typography.body1,
-            color = colors.label.strong,
-            modifier = Modifier.weight(1f),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        minutes?.let {
-            Text(
-                text = estimateLabel(it),
-                style = UntangleTheme.typography.body3,
-                color = colors.label.neutral,
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .rowToggleClickable(enabled = !readOnly, onClick = onToggle)
+                .heightIn(min = RowMinTouchTarget)
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+        ) {
+            UntangleCheckbox(
+                checked = checked,
+                onToggle = { if (!readOnly) onToggle() },
+                size = 24.dp,
+                shape = UntangleCheckboxShape.Box,
             )
+            Text(
+                text = title,
+                style = UntangleTheme.typography.body1,
+                color = colors.label.strong,
+                modifier = Modifier.weight(1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            RowMinutesLabel(minutes)
         }
         if (!readOnly) RowEditButton(onEdit)
     }
@@ -316,18 +331,47 @@ private fun SplitStepRow(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        minutes?.let {
-            Text(
-                text = estimateLabel(it),
-                style = UntangleTheme.typography.body3,
-                color = colors.label.neutral,
-            )
-        }
+        RowMinutesLabel(minutes)
         if (!readOnly) RowEditButton(onEdit)
     }
 }
 
 /* ===== Shared card controls ===== */
+
+/** 탭 가능한 카드 행의 최소 높이 — 체크 24 + 세로 패딩 12 = 36dp라 손끝 크기에 못 미친다. */
+private val RowMinTouchTarget = 44.dp
+
+/**
+ * 행 전체 = 토글. `pressScale`은 raw pointerInput이라 TalkBack이 활성화할 수 없어 쓰지 않는다
+ * (클릭 시맨틱이 붙는 `clickable`). ripple 대신 무표시 — 상태 변화는 체크 글리프가 말한다.
+ */
+@Composable
+private fun Modifier.rowToggleClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    return clickable(
+        interactionSource = interaction,
+        indication = null,
+        enabled = enabled,
+        role = Role.Checkbox,
+        onClick = onClick,
+    )
+}
+
+/**
+ * 행 우측 시간 라벨. **접히거나 잘리지 않는다**(`maxLines = 1` + `softWrap = false`) — "1시간 30분"
+ * 처럼 길어진 값이 폭 경쟁에서 줄바꿈돼 사라져 보이면 안 된다. 좁아지면 양보하는 쪽은 제목이다.
+ */
+@Composable
+private fun RowMinutesLabel(minutes: Int?) {
+    if (minutes == null) return
+    Text(
+        text = estimateLabel(minutes),
+        style = UntangleTheme.typography.body3,
+        color = UntangleTheme.colors.label.neutral,
+        maxLines = 1,
+        softWrap = false,
+    )
+}
 
 @Composable
 private fun FieldDivider() {
@@ -463,7 +507,7 @@ internal fun WhatNowPickCard(
     }
 }
 
-/* ===== Split pick — 저장 직후 "이 중에 더 작게 나눠보고 싶은 일이 있나요?" 선택 카드 ===== */
+/* ===== Split pick — 쪼갤 대상 단일 선택 카드(질문 턴 바로 아래) ===== */
 
 /**
  * Split-pick card (Figma 413:11585) — 확정은 선택을 Split 컨텍스트 타깃으로 mount, **no re-add**:
@@ -483,16 +527,21 @@ internal fun SplitPickCard(
                 state.pickTargets.forEachIndexed { index, task ->
                     key(task.id) {
                         if (index > 0) FieldDivider()
+                        // 선택 액션은 행 전체가 소유한다(체크박스만 조준하게 두지 않는다) —
+                        // 이 행엔 연필이 없어 병합될 형제 액션도 없다.
+                        val onPick = { onIntent(ChatContract.Intent.ToggleSplitPick(task.id)) }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .rowToggleClickable(onClick = onPick)
+                                .heightIn(min = RowMinTouchTarget)
                                 .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
                         ) {
                             UntangleCheckbox(
                                 checked = task.id == state.splitPickId,
-                                onToggle = { onIntent(ChatContract.Intent.ToggleSplitPick(task.id)) },
+                                onToggle = onPick,
                                 size = 24.dp,
                                 shape = UntangleCheckboxShape.Box,
                             )
@@ -504,13 +553,7 @@ internal fun SplitPickCard(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            task.estimatedMinutes?.let {
-                                Text(
-                                    text = estimateLabel(it),
-                                    style = UntangleTheme.typography.body3,
-                                    color = colors.label.neutral,
-                                )
-                            }
+                            RowMinutesLabel(task.estimatedMinutes)
                         }
                     }
                 }
