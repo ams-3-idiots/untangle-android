@@ -1,52 +1,39 @@
 package com.untangle.feature.settings.presentation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.PrivacyTip
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextAlign
 import com.untangle.core.common.legal.LegalLinks
-import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleDialog
-import com.untangle.core.designsystem.component.UntangleIconButton
-import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
+import com.untangle.core.ui.component.UntangleScreenHeader
+import com.untangle.feature.settings.presentation.component.DangerActionRow
+import com.untangle.feature.settings.presentation.component.ExternalLinkRow
+import com.untangle.feature.settings.presentation.component.SettingsNavRow
 
-/** `ReportType` 선언 순서와 **인덱스 정렬**(`entries[index]`로 해석된다). */
+/** Report modal labels — **index-aligned** with `ReportType` declaration order(`entries[index]` 해석). */
 internal val FEEDBACK_TYPE_OPTIONS = listOf(
     "부정확",          // INACCURATE
     "불완전한 응답",    // INCOMPLETE_RESPONSE
@@ -57,13 +44,12 @@ internal val FEEDBACK_TYPE_OPTIONS = listOf(
 private const val REPORT_NOTICE =
     "제출 시 작성 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다."
 
-private const val RECORDING_CAPTION =
-    "앱 화면과 조작을 기록해 사용성 개선에 사용해요. 끄면 이후로는 수집하지 않아요 " +
-        "(끄기 전에 수집된 기록은 남아 있어요)."
-
 /**
- * 법적 문서 두 행이 여기 있어야 **로그인한 사용자도 앱 안에서** 약관·처리방침에 닿는다
- * (Apple 5.1.1(i) — 로그인 화면 고지는 로그인 전에만 보인다).
+ * Stateless settings screen(행 묶음 성격순: 지원 → 법적 문서 → destructive). 이용약관이 여기
+ * 남는 이유는 **로그인한 사용자도 앱 안에서** 약관에 닿아야 하기 때문이다(Apple 5.1.1(i) —
+ * 로그인 화면 고지는 로그인 전에만 보인다). 처리방침은 같은 이유로 앱 안에 있되 "개인정보
+ * 처리" 화면에 있다 — 거부 스위치와 한 화면이어야 §5·§7의 약속이 읽은 자리에서 닿는다.
+ * 확인 다이얼로그 플래그는 reducer 의미 없는 view affordance라 screen-local [remember].
  */
 @Composable
 internal fun SettingsScreen(
@@ -78,6 +64,8 @@ internal fun SettingsScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
 
+    val rowModifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2)
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -88,52 +76,56 @@ internal fun SettingsScreen(
                 .fillMaxSize()
                 .statusBarsPadding(),
         ) {
-            SettingsHeader(
+            UntangleScreenHeader(
+                title = "설정",
                 onBack = { onIntent(SettingsContract.Intent.Back) },
+                // 삭제 in-flight 중 이탈은 `DELETE me` 왕복을 자른다 — 서버가 이미 처리했으면
+                // 기기에만 데이터가 남는다(최종 가드는 ViewModel).
                 enabled = !state.isDeletingAccount,
             )
 
-            FeedbackRow(
+            SettingsNavRow(
+                title = "피드백 보내기",
+                icon = Icons.Outlined.Feedback,
                 onClick = { onIntent(SettingsContract.Intent.OpenReportSheet) },
-                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+                modifier = rowModifier,
             )
 
             ExternalLinkRow(
                 title = "문의하기",
                 icon = UntangleIcons.Message,
                 url = LegalLinks.CONTACT_URL,
-                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+                modifier = rowModifier,
             )
 
             ExternalLinkRow(
                 title = "이용약관",
                 icon = Icons.Outlined.Description,
                 url = LegalLinks.TERMS_OF_SERVICE_URL,
-                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+                modifier = rowModifier,
             )
 
-            ExternalLinkRow(
-                title = "개인정보 처리방침",
+            SettingsNavRow(
+                title = "개인정보 처리",
                 icon = Icons.Outlined.PrivacyTip,
-                url = LegalLinks.PRIVACY_POLICY_URL,
-                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+                onClick = { onIntent(SettingsContract.Intent.OpenPrivacy) },
+                modifier = rowModifier,
             )
 
-            SessionRecordingRow(
-                enabled = state.sessionRecordingEnabled,
-                onToggle = { onIntent(SettingsContract.Intent.SetSessionRecording(it)) },
-                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
-            )
-
-            LogoutRow(
+            DangerActionRow(
+                title = "로그아웃",
+                icon = Icons.AutoMirrored.Filled.Logout,
                 onClick = { showLogoutDialog = true },
-                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+                modifier = rowModifier,
             )
 
-            DeleteAccountRow(
+            DangerActionRow(
+                title = "계정 삭제",
+                icon = UntangleIcons.Trash,
+                // 진행 중 탭은 흘려보낸다 — 최종 가드는 ViewModel이지만 다이얼로그 재노출이 없는 편이 자연스럽다.
                 onClick = { if (!state.isDeletingAccount) showDeleteAccountDialog = true },
+                modifier = rowModifier,
                 enabled = !state.isDeletingAccount,
-                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
             )
 
             Spacer(Modifier.weight(1f))
@@ -146,7 +138,7 @@ internal fun SettingsScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(bottom = dimens.space5),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -189,229 +181,6 @@ internal fun SettingsScreen(
             },
             onDismissRequest = { showDeleteAccountDialog = false },
         )
-    }
-}
-
-@Composable
-private fun SettingsHeader(
-    onBack: () -> Unit,
-    enabled: Boolean,
-) {
-    val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = dimens.space2, end = dimens.gutter, top = dimens.space3, bottom = dimens.space3),
-        horizontalArrangement = Arrangement.spacedBy(dimens.space1),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        UntangleIconButton(
-            icon = Icons.AutoMirrored.Filled.ArrowBack,
-            onClick = onBack,
-            contentDescription = "뒤로",
-            style = UntangleIconButtonStyle.Plain,
-            enabled = enabled,
-        )
-        Text(
-            text = "설정",
-            style = UntangleTheme.typography.title2,
-            color = colors.label.strong,
-        )
-    }
-}
-
-@Composable
-private fun FeedbackRow(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
-
-    UntangleCard(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Outlined.Feedback,
-                contentDescription = null,
-                tint = colors.label.neutral,
-                modifier = Modifier.size(dimens.avatar),
-            )
-            Spacer(Modifier.width(dimens.space3))
-            Text(
-                text = "피드백 보내기",
-                style = UntangleTheme.typography.body1,
-                color = colors.label.strong,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = colors.label.alternative,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExternalLinkRow(
-    title: String,
-    icon: ImageVector,
-    url: String,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
-    val uriHandler = LocalUriHandler.current
-
-    UntangleCard(
-        // 열 앱이 없으면 openUri는 던진다 — 법적 문서로 가는 길에서 크래시하는 것이 최악이라
-        // 무음 실패를 택한다.
-        onClick = { runCatching { uriHandler.openUri(url) } },
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.label.neutral,
-                modifier = Modifier.size(dimens.avatar),
-            )
-            Spacer(Modifier.width(dimens.space3))
-            Text(
-                text = title,
-                style = UntangleTheme.typography.body1,
-                color = colors.label.strong,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = colors.label.alternative,
-            )
-        }
-    }
-}
-
-/**
- * 제목은 **개인정보 처리방침 §2-가의 항목명 그대로**다 — "사용성 분석" 같은 넓은 이름은 GA4·크래시
- * 수집까지 끄는 것으로 읽히는데 이 스위치가 끄는 것은 화면 기록 하나뿐이다. 캡션이 "끄기 전 기록은
- * 남는다"를 밝히는 이유: SDK에 회수 API가 없어 이미 업로드된 세션은 지울 수 없다.
- */
-@Composable
-private fun SessionRecordingRow(
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
-
-    UntangleCard(
-        onClick = { onToggle(!enabled) },
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Outlined.Visibility,
-                contentDescription = null,
-                tint = colors.label.neutral,
-                modifier = Modifier.size(dimens.avatar),
-            )
-            Spacer(Modifier.width(dimens.space3))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "화면 이용 기록",
-                    style = UntangleTheme.typography.body1,
-                    color = colors.label.strong,
-                )
-                Spacer(Modifier.height(dimens.space1))
-                Text(
-                    text = RECORDING_CAPTION,
-                    style = UntangleTheme.typography.caption1,
-                    color = colors.label.neutral,
-                )
-            }
-            Spacer(Modifier.width(dimens.space3))
-            Switch(
-                checked = enabled,
-                onCheckedChange = onToggle,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.staticWhite,
-                    checkedTrackColor = colors.primary.normal,
-                    checkedBorderColor = Color.Transparent,
-                    uncheckedThumbColor = colors.staticWhite,
-                    uncheckedTrackColor = colors.label.disable,
-                    uncheckedBorderColor = Color.Transparent,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
-private fun LogoutRow(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
-
-    UntangleCard(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Logout,
-                contentDescription = null,
-                tint = colors.priorityHigh.strong,
-                modifier = Modifier.size(dimens.avatar),
-            )
-            Spacer(Modifier.width(dimens.space3))
-            Text(
-                text = "로그아웃",
-                style = UntangleTheme.typography.body1,
-                color = colors.priorityHigh.strong,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun DeleteAccountRow(
-    onClick: () -> Unit,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
-    val contentColor = if (enabled) colors.priorityHigh.strong else colors.label.disable
-
-    UntangleCard(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = UntangleIcons.Trash,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(dimens.avatar),
-            )
-            Spacer(Modifier.width(dimens.space3))
-            Text(
-                text = "계정 삭제",
-                style = UntangleTheme.typography.body1,
-                color = contentColor,
-                modifier = Modifier.weight(1f),
-            )
-        }
     }
 }
 

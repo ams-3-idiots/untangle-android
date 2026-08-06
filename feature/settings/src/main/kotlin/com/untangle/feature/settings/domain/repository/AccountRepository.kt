@@ -7,4 +7,10 @@ internal interface AccountRepository {
      * `false` = 실패 — 로컬 무변경이고 계정은 서버에 그대로 남아 있다.
      */
     suspend fun deleteAccount(): Boolean
+
+    /**
+     * Clears the on-device session and user prefs so the login gate takes the app back to sign-in.
+     * No server call, and no failure escapes — a logout that crashes leaves the user signed in.
+     */
+    suspend fun logout()
 }

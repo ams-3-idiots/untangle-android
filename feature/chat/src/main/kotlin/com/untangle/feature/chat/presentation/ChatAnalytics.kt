@@ -1,6 +1,6 @@
 package com.untangle.feature.chat.presentation
 
-import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.network.error.HttpResponseStatus
 
 /**

@@ -5,10 +5,11 @@
 ## 역할
 - 앱을 하나로 **조립하는 유일한 지점**. 피처들을 모아 Nav3 host를 세우고, Hilt 최상위 그래프와 `Application`을 소유한다.
 - 제품 로직은 여기 없다 — 전부 피처로 내린다. app은 "어떻게 배선하느냐"만 안다.
+- **화면 전환·백스택 배선의 유일한 지점** — `NavDisplay`에 전환 3종(`transitionSpec`/`popTransitionSpec`/`predictivePopTransitionSpec` = 수평 슬라이드, `ScreenTransitions.kt`가 조립하고 값은 `UntangleTheme.motion`) · `onBack = navigator::goBack`(시스템 back도 Navigator 경유) · `entryDecorators`(SaveableStateHolder + **ViewModelStore** — 없으면 엔트리 `hiltViewModel()`이 Activity 스코프라 목적지를 떠나도 화면 상태가 남는다)를 전부 명시한다. 불변식 정본은 `navigation-conventions` §A 6~8.
 - 유일하게 `feature:*`를 의존하는 모듈(계약 §1.4). 피처는 **login · onboarding · chat · todo · settings** 5개 — 게이트 조립은 `LoginGate(onboarding = { OnboardingNameRoute() }) { RevisitHost(...) { UntangleApp() } }` 슬롯 주입(게이트·호스트는 '언제'만 결정, '무엇'은 app이 주입 — feature↛feature).
 
 ## 여기 두는 것
-- `UntangleApplication` — `@HiltAndroidApp`, DI 그래프 루트.
+- `UntangleApplication` — `@HiltAndroidApp`, DI 그래프 루트. **GA4 환경 태그(`AnalyticsEnvironment.start(BuildConfig.ANALYTICS_ENV)`)도 여기** — `super.onCreate()` **직후**(필드 주입이 그 안에서 끝난다), 프로세스에서 app이 잡을 수 있는 **가장 이른 지점**이라 이후 모든 이벤트가 태그를 달고 나간다(`FirebaseInitProvider`는 그보다 앞서 도는 `ContentProvider`라 Firebase는 이미 초기화돼 있고, `MainActivity.onCreate`는 그보다 늦어 `first_open`과 경합한다). 값은 **app이 준다** — 라이브러리 모듈은 debug/release 두 variant만 만들어서 자기 `BuildConfig.BUILD_TYPE`은 benchmark 빌드에서도 `release`라고 답한다. `:app`의 buildType별 `ANALYTICS_ENV` 리터럴이 유일하게 정확한 출처다.
 - `MainActivity` — `@AndroidEntryPoint`, `enableEdgeToEdge`, `UntangleTheme` + `Surface` 아래 `UntangleApp()` 세팅. **세션 리플레이 초기화(`SessionRecorder.start()`)도 여기**(#202) — Clarity가 Application이 아니라 **스타트업 Activity의 `onCreate`**를 요구한다. 재생성 시 재진입은 seam이 흡수. `LocalAnalyticsHelper`·`LocalSessionRecorder`·`LocalJankReporter`를 컴포지션에 provide.
 - `UntangleApp()` 조립 — `core:navigation`의 `rememberNavigator()`를 **소비**([TEA-241]). 백스택/오버레이 state와 조작(`onNavigate` 람다·`showChat`)은 더 이상 app이 소유하지 않고 `Navigator`/`NavigationState`가 소유. app은 `navigator.state.backStack`을 `NavDisplay`에, `navigator::navigate`(+ 스낵바 hoist용 `onShowSnackbar`)를 각 피처 helper(`todoEntry`)에 전달할 뿐.
 - **앱 라우터(얇음)** — Chat 오버레이 렌더만 담당: `navigator.state.chatOverlay?.let { chat -> ... }`로 열려 있을 때만 앱 소유 `ModalBottomSheet`(`onDismissRequest = navigator::dismissChat`)를 세우고 `ChatSheet(itemId = chat.itemId)` 표시(가시성+인자를 단일 `ChatRoute?` 필드에서 함께 읽음). "ChatRoute는 백스택이 아닌 오버레이"라는 **분기 판단은 `Navigator.navigate`로 이관**됨(app은 상태만 보고 그림).
@@ -24,8 +25,9 @@
 - 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` 패키지 **Repository**(app은 데이터 계층을 직접 만지지 않는다).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존(실제 선언): `feature:login`·`feature:onboarding`·`feature:chat`·`feature:todo`·`feature:settings`, `core:designsystem`·`core:navigation`·`core:ui`, Nav3 `navigation3-runtime`+`navigation3-ui`. (`core:common`·`core:analytics`는 피처/`core:ui` 통해 transitive, JankStats 타입은 `core:ui`가 api-expose.)
-- 매트릭스상 추가 허용이지만 조립에 불필요해 **미선언**: `core:common`·`core:analytics` (#23로 `core:model` 제거).
+- 의존(실제 선언): `feature:login`·`feature:onboarding`·`feature:chat`·`feature:todo`·`feature:settings`, `core:analytics`·`core:designsystem`·`core:navigation`·`core:ui`, Nav3 `navigation3-runtime`+`navigation3-ui`. (`core:common`은 피처/`core:ui` 통해 transitive, JankStats 타입은 `core:ui`가 api-expose.)
+- `core:analytics`는 `core:ui`의 `api(core:analytics)`로도 들어오지만 **직접 선언한다** — `UntangleApplication`이 `AnalyticsEnvironment`를 직접 주입받으므로 빌려 쓰지 않고 좌표를 명시한다(매트릭스에 이미 허용된 셀이라 계약 변경 없음).
+- 매트릭스상 추가 허용이지만 조립에 불필요해 **미선언**: `core:common` (#23로 `core:model` 제거).
 - 금지: 다른 어떤 것도 app을 의존 못함(최상위). app→core 방향만 유효.
 
 ## 관례
