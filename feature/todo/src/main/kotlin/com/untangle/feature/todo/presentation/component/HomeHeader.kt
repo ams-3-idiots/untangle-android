@@ -113,7 +113,6 @@ internal fun HomeHeader(
                 contentColor = colors.primary.normal,
                 onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
             )
-            }
         }
 
         // 날짜줄↔진행률 칸 12dp(목업 14px 근사). 할 일 0개면 칸 자체를 그리지 않는다.
