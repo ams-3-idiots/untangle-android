@@ -20,12 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.theme.UntangleTheme
-
-private const val RECORDING_CAPTION =
-    "앱 화면과 조작을 기록해 사용성 개선에 사용해요. 끄면 이후로는 수집하지 않아요 " +
-        "(끄기 전에 수집된 기록은 남아 있어요)."
+import com.untangle.feature.settings.R
 
 /**
  * 설정 계층의 기본 행 — 아이콘 + 제목 + chevron. 목적지가 앱 안이든 밖이든 같은 모양이라
@@ -87,14 +85,7 @@ internal fun ExternalLinkRow(
     )
 }
 
-/**
- * 화면 이용 기록(세션 리플레이) 거부 스위치. 제목은 **개인정보 처리방침 §2-가의 항목명 그대로**다 —
- * "사용성 분석" 같은 넓은 이름은 GA4·크래시 수집까지 끄는 것으로 읽히는데, 이 스위치가 끄는 것은
- * 화면 기록 하나뿐이다.
- *
- * 캡션이 "끄기 전 기록은 남는다"를 밝히는 이유: SDK에 회수 API가 없어 끄기 전에 수집·업로드된
- * 세션은 그대로 남는다. 스위치가 과거까지 지운다고 읽히면 그건 우리가 지키지 못할 약속이다.
- */
+/** 화면 이용 기록(세션 리플레이) 거부 스위치 — 캡션 문구의 근거는 그 문자열 리소스에 있다. */
 @Composable
 internal fun SessionRecordingRow(
     enabled: Boolean,
@@ -118,13 +109,13 @@ internal fun SessionRecordingRow(
             Spacer(Modifier.width(dimens.space3))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "화면 이용 기록",
+                    text = stringResource(R.string.settings_session_recording_title),
                     style = UntangleTheme.typography.body1,
                     color = colors.label.strong,
                 )
                 Spacer(Modifier.height(dimens.space1))
                 Text(
-                    text = RECORDING_CAPTION,
+                    text = stringResource(R.string.settings_session_recording_caption),
                     style = UntangleTheme.typography.caption1,
                     color = colors.label.neutral,
                 )

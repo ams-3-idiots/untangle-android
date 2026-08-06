@@ -2,6 +2,9 @@
 agp = "9.1.1"
 # core 1.19.0 requires compileSdk 37; 1.18.0 is the highest with minCompileSdk 36.
 coreKtx = "1.18.0"
+# androidx.annotation (@StringRes) — core-ktx already exposes it transitively; pinned to the
+# version that train resolves so the explicit declaration in core:common changes no resolution.
+androidxAnnotation = "1.10.0"
 junit = "4.13.2"
 junitVersion = "1.3.0"
 espressoCore = "3.7.0"
@@ -85,6 +88,7 @@ robolectric = "4.14.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "androidxAnnotation" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }

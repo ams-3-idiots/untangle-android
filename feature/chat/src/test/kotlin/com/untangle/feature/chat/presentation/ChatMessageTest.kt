@@ -10,7 +10,7 @@ import org.junit.Test
  * Tier 1 — pure functions in `presentation/ChatMessage.kt` (mock-free). These pin the current
  * transcript-building behavior: mode-entry echo, intro→result→confirmation→feedback ordering, the
  * "Feedback only under a result card" rule (#117), `freeze()` marker-dropping, and the small pure
- * helpers (`minutesText`, `chipLabel`, `serializeTranscript`, `greetingHistory`).
+ * helpers (`chipLabel`, `serializeTranscript`, `greetingHistory`).
  */
 class ChatMessageTest {
 
@@ -25,17 +25,11 @@ class ChatMessageTest {
         assertThat(ChatMode.Split.chipLabel()).isEqualTo("쪼개기")
     }
 
-    // ---- minutesText() ------------------------------------------------------------------------
-
-    @Test
-    fun `minutesText formats null, minutes, and hours-with-minutes at the boundaries`() {
-        assertThat(minutesText(null)).isNull()
-        assertThat(minutesText(0)).isEqualTo("0분")
-        assertThat(minutesText(59)).isEqualTo("59분")
-        assertThat(minutesText(60)).isEqualTo("1시간")
-        assertThat(minutesText(90)).isEqualTo("1시간 30분")
-        assertThat(minutesText(120)).isEqualTo("2시간")
-    }
+    // 예상 시간 포맷(구 `minutesText`)의 경계 테스트는 여기 없다: 포맷터가 core:ui
+    // `estimateLabel`로 합쳐졌고 그쪽은 `@Composable`이라 JVM 유닛 테스트로 부를 수 없다.
+    // 리소스 id로 분기를 단언하는 대체도 불가능하다 — 라이브러리 유닛 테스트에서 `R.string.*`은
+    // 전부 `0`이라 "1시간"과 "45분"을 구분하지 못한다(#227). 이 커버리지가 막던 회귀는
+    // "챗과 나머지 화면의 표기가 갈린다"였는데, 구현이 하나로 줄어 그 갈림 자체가 사라졌다.
 
     // ---- greetingHistory() --------------------------------------------------------------------
 
@@ -76,14 +70,13 @@ class ChatMessageTest {
     @Test
     fun `BrainDump prompt copy matches the confirmed script including the line break`() {
         assertThat(BD_INTRO).isEqualTo("오늘 해야 할 일은 무엇인가요?\n생각나는 대로 적어주시면 정리해드릴게요.")
-        assertThat(bdPickPrompt(BD_PICK_LIMIT))
-            .isEqualTo("오늘 할 일을 정리해봤어요.\n오늘 반드시 끝낼 3가지를 골라볼까요?")
+        // 고르는 개수를 묻지 않는다 — 결과는 전부 체크된 채 오고 사용자는 빼는 쪽으로 고른다.
+        assertThat(BD_RESULT_PROMPT).isEqualTo("오늘 할 일을 정리해봤어요.")
     }
 
     @Test
-    fun `split-pick question is one sentence shared by both entry paths`() {
+    fun `split-pick question copy matches the confirmed script`() {
         assertThat(SPLIT_PICK_PROMPT).isEqualTo("이 중에 함께 구체화하고 싶은 일이 있나요?")
-        assertThat(SPLIT_ONLY_PROMPT).endsWith(SPLIT_PICK_PROMPT)
     }
 
     // ---- resultId() / turn-scoped result ids (#131 후속) ---------------------------------------
@@ -257,7 +250,7 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
-            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), bdPickPrompt(BD_PICK_LIMIT)),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_RESULT_PROMPT),
             ChatMessage.Confirmation,
             ChatMessage.Feedback(resultId(BD_RESULT_BASE, 0)),
         ).inOrder()
@@ -307,7 +300,7 @@ class ChatMessageTest {
         assertThat(segment).containsExactly(
             ChatMessage.Ai("bd_intro", BD_INTRO),
             ChatMessage.User("정리할 것 많아요"),
-            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), bdPickPrompt(BD_PICK_LIMIT)),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_RESULT_PROMPT),
             ChatMessage.Confirmation,
             ChatMessage.Feedback(resultId(BD_RESULT_BASE, 0)),
             ChatMessage.User(startLabel(3)),
@@ -410,16 +403,16 @@ class ChatMessageTest {
     }
 
     @Test
-    fun `activeSegment Split entered by the policy renders the pick card without repeating the question`() {
-        // 진입 판정(SplitOnly)으로 열린 경우 안내 버블은 이미 히스토리(entryTurns)에 있다 —
+    fun `activeSegment Split not entered by a chip renders the pick card without repeating the question`() {
+        // 칩을 거치지 않고 이 단계에 서 있으면 무엇을 고르라는 안내가 이미 히스토리에 있다 —
         // 세그먼트가 또 물으면 같은 질문이 두 번 나온다.
         val segment = activeSegment(
             ChatContract.State(
-                history = greetingHistory() + entryTurns(ChatEntry.SplitOnly),
+                history = greetingHistory() + entryTurns(ChatEntry.Ongoing),
                 mode = ChatMode.Split,
                 chipEntered = false,
                 splitTarget = null,
-                entry = ChatEntry.SplitOnly,
+                entry = ChatEntry.Ongoing,
                 pickTargets = listOf(savedTodo("t1")),
             ),
         )
@@ -519,6 +512,87 @@ class ChatMessageTest {
         assertThat(segment).doesNotContain(ChatMessage.ModeChips)
     }
 
+    // ---- activeSegment(): 온보딩 write-first · 실패 안내 (#219) --------------------------------
+
+    @Test
+    fun `activeSegment asks the onboarding question instead of the split write prompt`() {
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.Split, onboarding = true, splitTarget = null),
+        )
+        assertThat(segment).containsExactly(ChatMessage.Ai(ONB_ASK_ID, ONB_ASK_TEXT))
+        assertThat(segment).doesNotContain(ChatMessage.Ai("sp_write_prompt", SP_WRITE_PROMPT))
+    }
+
+    @Test
+    fun `a retrying onboarding failure shows the notice above the typing indicator`() {
+        val segment = activeSegment(
+            onboardingFailureState(OnboardingAiFailure.Retrying, thinking = true),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT),
+            ChatMessage.Typing,
+        ).inOrder()
+        // 재시도 중엔 나가는 문을 열지 않는다 — 아직 이 턴이 끝나지 않았다.
+        assertThat(segment).doesNotContain(ChatMessage.HomeCta)
+    }
+
+    @Test
+    fun `an exhausted onboarding failure opens the way home`() {
+        val segment = activeSegment(
+            onboardingFailureState(OnboardingAiFailure.Exhausted, thinking = false),
+        )
+        assertThat(segment).containsExactly(
+            ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT),
+            ChatMessage.HomeCta,
+        ).inOrder()
+    }
+
+    @Test
+    fun `the onboarding failure notice is frozen once and never redrawn`() {
+        // freeze는 Ai 버블을 히스토리에 **보존**한다 — 플래그가 다음 턴으로 승계되면 같은 안내가 두
+        // 번 그려진다(리듀서가 명시 리셋하는 이유). CTA는 live 마커라 얼려지지 않는다.
+        val failed = onboardingFailureState(OnboardingAiFailure.Exhausted, thinking = false)
+        val frozen = failed.freeze()
+        assertThat(frozen).contains(ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT))
+        assertThat(frozen).doesNotContain(ChatMessage.HomeCta)
+
+        val nextTurn = failed.copy(history = frozen, onboardingFailure = null, thinking = true)
+        assertThat(activeSegment(nextTurn)).doesNotContain(
+            ChatMessage.Ai(ONB_AI_FAILED_ID, ONB_AI_FAILED_TEXT),
+        )
+        assertThat(nextTurn.messages.filterIsInstance<ChatMessage.Ai>().count {
+            it.id == ONB_AI_FAILED_ID
+        }).isEqualTo(1)
+    }
+
+    @Test
+    fun `an onboarding day that is already finished still offers the way home`() {
+        // 정원 폴백이 축하 분기로 끝나면 대화도 입력도 닫힌다 — 강제 시트엔 CTA 말고 나갈 문이 없다.
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.None, onboarding = true, entry = ChatEntry.AllDone),
+        )
+        assertThat(segment).containsExactly(ChatMessage.HomeCta)
+    }
+
+    @Test
+    fun `a finished day outside onboarding stays idle with no CTA`() {
+        val segment = activeSegment(
+            ChatContract.State(mode = ChatMode.None, entry = ChatEntry.AllDone),
+        )
+        assertThat(segment).isEmpty()
+    }
+
+    /** An onboarding Split turn whose decompose call failed — [stage] picks the notice's shape. */
+    private fun onboardingFailureState(stage: OnboardingAiFailure, thinking: Boolean) =
+        ChatContract.State(
+            mode = ChatMode.Split,
+            onboarding = true,
+            splitTarget = "이사 준비",
+            splitTargetId = "id-1",
+            thinking = thinking,
+            onboardingFailure = stage,
+        )
+
     /** A committed Split state (steps shown + saved) — [onboarding] toggles the #131 ending. */
     private fun splitCommittedState(onboarding: Boolean) = ChatContract.State(
         mode = ChatMode.Split,
@@ -564,7 +638,7 @@ class ChatMessageTest {
         }).isTrue()
         // And it still carries the substantive turns (#131 카피).
         assertThat(frozen).contains(
-            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), bdPickPrompt(BD_PICK_LIMIT)),
+            ChatMessage.Ai(resultId(BD_RESULT_BASE, 0), BD_RESULT_PROMPT),
         )
         assertThat(frozen).contains(ChatMessage.User(startLabel(3)))
         assertThat(frozen).contains(ChatMessage.Ai("bd_split_q", SPLIT_PICK_PROMPT))
@@ -594,12 +668,10 @@ class ChatMessageTest {
     fun `freeze keeps the entry chips like the mode chips (static picker, #148)`() {
         // 진입 칩은 히스토리에 남아야 위로 스크롤했을 때 "여기서 이걸 골랐다"가 보인다 — 정적
         // 피커라 현재 상태를 다시 읽어 확장될 위험이 없다.
-        val history = greetingHistory() + entryTurns(
-            ChatEntry.Refill(remaining = 2, canSplit = true),
-        )
+        val history = greetingHistory() + entryTurns(ChatEntry.Ongoing)
         val state = ChatContract.State(history = history, mode = ChatMode.None)
         assertThat(state.freeze()).containsAtLeast(
-            ChatMessage.Ai(ENTRY_REFILL_ID, refillPrompt(remaining = 2, allDone = false)),
+            ChatMessage.Ai(ENTRY_ONGOING_ID, ONGOING_PROMPT),
             ChatMessage.EntryChips(canSplit = true),
         ).inOrder()
     }

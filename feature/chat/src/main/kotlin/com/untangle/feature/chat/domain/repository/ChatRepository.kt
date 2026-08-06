@@ -28,10 +28,9 @@ internal interface ChatRepository {
 
     /**
      * Write-first Split: 제목을 새 활성 최상위 할일로 저장, 반환된 UUID가 Split 타깃(commit의
-     * `parentId`). 오늘 정원([com.untangle.feature.chat.domain.model.DAILY_TASK_CAP])이 차 있으면
-     * **저장하지 않고 `null`** — 새 최상위 할 일을 만드는 경로라 정원 밖으로 새면 안 된다.
+     * `parentId`).
      */
-    suspend fun addSplitTarget(title: String): String?
+    suspend fun addSplitTarget(title: String): String
 
     /** 생각쏟아내기 (BrainDump) — `existingTaskTitles`·`clientNow`는 구현이 채운다(호출자는 텍스트만). */
     suspend fun dump(text: String): ChatOutcome<DumpResult>

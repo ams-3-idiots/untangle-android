@@ -1,7 +1,7 @@
 package com.untangle.feature.chat.data.repository
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.analytics.CrashReporter
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.time.logicalTodayKey
@@ -257,22 +257,9 @@ class ChatRepositoryImplTest {
 
     // ---- addSplitTarget() ---------------------------------------------------------------------
 
-    /**
-     * 오늘 배정 스트림을 고정한다 — write-first 정원 가드가 저장 직전에 읽는 그 쿼리들이다.
-     * 하위 스트림은 정원 계산에 들어가지 않지만(정원은 최상위만 센다) `homeSnapshot` 이 후보의
-     * 하위 개수를 채우느라 함께 읽으므로 비워서 고정한다.
-     */
-    private fun stubToday(activeCount: Int, doneCount: Int = 0) {
-        coEvery { dao.observeActive(any()) } returns
-            flowOf(List(activeCount) { taskEntity("a$it") })
-        coEvery { dao.observeDone(any()) } returns flowOf(List(doneCount) { taskEntity("d$it") })
-        coEvery { dao.observeSubtasks() } returns flowOf(emptyList())
-    }
-
     @Test
     fun `addSplitTarget upserts a top-level active todo and returns its generated id`() = runTest {
         val captured = mutableListOf<TaskEntity>()
-        stubToday(activeCount = 0)
         coEvery { dao.nextSortOrder(null) } returns 5120L
         coEvery { dao.upsert(capture(captured)) } just Runs
 
@@ -294,7 +281,6 @@ class ChatRepositoryImplTest {
     @Test
     fun `addSplitTarget stamps today's logical planned_for`() = runTest {
         val captured = mutableListOf<TaskEntity>()
-        stubToday(activeCount = 0)
         coEvery { dao.nextSortOrder(null) } returns 1024L
         coEvery { dao.upsert(capture(captured)) } just Runs
 
@@ -305,31 +291,19 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `addSplitTarget saves nothing once today is full`() = runTest {
-        // #192 — write-first는 새 최상위 할 일을 만드는 경로라 정원(3) 밖으로 새면 안 된다.
-        stubToday(activeCount = 2, doneCount = 1)
-        coEvery { dao.nextSortOrder(null) } returns 1024L
-        coEvery { dao.upsert(any()) } just Runs
-
-        val id = repo.addSplitTarget("이사 준비")
-
-        assertThat(id).isNull()
-        coVerify(exactly = 0) { dao.upsert(any()) }
-    }
-
-    @Test
-    fun `addSplitTarget still saves on the last open slot`() = runTest {
-        // 경계값 2 — 아직 한 자리가 남은 날은 기존 동작 그대로다.
+    fun `addSplitTarget never consults the day's task counts before writing`() = runTest {
+        // 오늘 몇 개가 있든 저장한다 — 세는 스트림을 **하나도 스텁하지 않고**(strict mock) 통과하는
+        // 것이 그 사실의 가장 정확한 형태다: 읽으려는 순간 이 테스트가 깨진다.
         val captured = mutableListOf<TaskEntity>()
-        stubToday(activeCount = 1, doneCount = 1)
         coEvery { dao.nextSortOrder(null) } returns 3072L
         coEvery { dao.upsert(capture(captured)) } just Runs
 
         val id = repo.addSplitTarget("이사 준비")
 
-        assertThat(id).isNotNull()
         assertThat(captured.single().title).isEqualTo("이사 준비")
         assertThat(captured.single().id).isEqualTo(id)
+        coVerify(exactly = 0) { dao.observeActive(any()) }
+        coVerify(exactly = 0) { dao.observeDone(any()) }
     }
 
     // ---- homeSnapshot() (#148) -----------------------------------------------------------------

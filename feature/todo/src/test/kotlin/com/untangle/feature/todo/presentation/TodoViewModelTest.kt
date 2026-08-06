@@ -4,7 +4,9 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.model.TaskStatus
+import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatRoute
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
@@ -152,7 +154,10 @@ class TodoViewModelTest {
             val effect = awaitItem()
             assertThat(effect).isInstanceOf(TodoContract.SideEffect.ShowUndoMessage::class.java)
             val undoNotice = effect as TodoContract.SideEffect.ShowUndoMessage
-            assertThat(undoNotice.message).isEqualTo("보관함으로 옮겼어요")
+            // 문구는 리소스 참조로만 실려 나간다(#229) — 라이브러리 유닛 테스트에서는 모든
+            // `R.string.*`이 `0`이라 "어느 문구인가"까지는 여기서 고정되지 않는다. 이 단언이
+            // 지키는 것은 ViewModel이 문장을 직접 만들어(`UiText.Raw`) 보내지 않는다는 사실이다.
+            assertThat(undoNotice.message).isEqualTo(uiText(R.string.todo_snackbar_archived))
             // The notice carries its own reverse operation, targeting the archived todo.
             assertThat(undoNotice.undo).isEqualTo(TodoContract.Intent.RestoreTodo("t1"))
             cancelAndIgnoreRemainingEvents()

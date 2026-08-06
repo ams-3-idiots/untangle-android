@@ -244,28 +244,6 @@ class TodoRepositoryImplTest {
         coVerify(exactly = 0) { dao.setStatus(any(), any(), any()) }
     }
 
-    /**
-     * **"오늘 3개" 정원의 예외를 구조로 고정한다** — 되돌리기 경로에는 상한 게이트가 **없다**.
-     *
-     * 하루 리셋(#141)이 어제 미완료를 전부 보관함으로 보내므로 되돌리기가 그것을 되살리는 주
-     * 경로고, 여기를 막으면 "어제 못 한 일을 오늘 다시 하려는데 자리가 없다"는 막다른 길이 생긴다.
-     * 상한을 걸려면 먼저 오늘 개수를 세야 하니, **아무것도 세지 않는다**가 가장 정확한 단언이다 —
-     * 나중에 누가 게이트를 끼워 넣으면 여기서 먼저 걸린다.
-     */
-    @Test
-    fun restore_neverCountsTodaysTasks_becauseTheArchiveIsExemptFromTheDailyCap() = runTest {
-        coEvery { dao.restore(any(), any(), any()) } returns Unit
-
-        repository.restore("id1")
-
-        // 되돌리기는 조건 없이 그대로 나간다.
-        coVerify(exactly = 1) { dao.restore(id = "id1", plannedFor = any(), updatedAt = any()) }
-        // 오늘 개수를 알 수 있는 경로를 하나도 읽지 않는다.
-        verify(exactly = 0) { dao.observeActive(any()) }
-        verify(exactly = 0) { dao.observeDone(any()) }
-        coVerify(exactly = 0) { dao.getTasksPlannedFor(any()) }
-    }
-
     // ---- delete (soft delete) ----
 
     @Test

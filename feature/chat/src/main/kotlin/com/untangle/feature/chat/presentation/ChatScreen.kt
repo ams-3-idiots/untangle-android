@@ -26,11 +26,13 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
+import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.component.ChatCardDetailSheet
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
@@ -150,7 +152,7 @@ internal fun ChatScreen(
             // 복귀하므로 대화를 읽는 모든 순간에는 고지가 함께 보인다.
             if (!imeVisible && state.splitOptions.isEmpty()) {
                 Text(
-                    text = "Untangle은 AI이며 실수할 수 있습니다",
+                    text = stringResource(R.string.chat_ai_disclosure),
                     style = UntangleTheme.typography.caption2,
                     color = UntangleTheme.colors.label.neutral,
                     textAlign = TextAlign.Center,
@@ -183,7 +185,7 @@ internal fun ChatScreen(
             val onDismiss = { onIntent(ChatContract.Intent.CloseCardDetail) }
             if (state.mode == ChatMode.Split) {
                 ChatStepEditSheet(
-                    parentTitle = state.splitTarget ?: "하위 단계",
+                    parentTitle = state.splitTarget ?: stringResource(R.string.chat_step_edit_default_parent_title),
                     card = card,
                     draft = draft,
                     onUpdate = onUpdate,
@@ -204,9 +206,9 @@ internal fun ChatScreen(
     // 인텐트로 되돌린다(시트가 스스로 닫지 않는다). title은 settings의 "피드백 보내기"와 구분.
     if (state.reportTargetId != null) {
         UntangleReportSheet(
-            title = "응답 신고하기",
-            typeOptions = REPORT_TYPE_OPTIONS,
-            notice = REPORT_NOTICE,
+            title = stringResource(R.string.chat_report_sheet_title),
+            typeOptions = reportTypeOptions(),
+            notice = stringResource(R.string.chat_report_notice),
             onSubmit = { typeIndex, detailText ->
                 onIntent(ChatContract.Intent.SubmitReport(typeIndex, detailText))
             },
@@ -290,15 +292,13 @@ private fun rememberTranscriptDragGuard(listState: LazyListState): NestedScrollC
 
 /**
  * Report-reason labels — [com.untangle.feature.chat.domain.model.ReportType] 선언 순서와 **인덱스
- * 정렬**(`ReportType.entries[typeIndex]`로 왕복). 둘을 lock-step으로 유지할 것.
+ * 정렬**(`ReportType.entries[typeIndex]`로 왕복). 둘을 lock-step으로 유지할 것. 리스트 조립이
+ * 코드에 남아야 그 순서 계약이 보인다(string-array로 옮기면 xml에 숨는다).
  */
-internal val REPORT_TYPE_OPTIONS: List<String> = listOf(
-    "부정확", // INACCURATE
-    "불완전한 응답", // INCOMPLETE_RESPONSE
-    "콘텐츠 신고", // CONTENT_REPORT
-    "기타", // OTHER
+@Composable
+private fun reportTypeOptions(): List<String> = listOf(
+    stringResource(R.string.chat_report_type_inaccurate), // INACCURATE
+    stringResource(R.string.chat_report_type_incomplete_response), // INCOMPLETE_RESPONSE
+    stringResource(R.string.chat_report_type_content_report), // CONTENT_REPORT
+    stringResource(R.string.chat_report_type_other), // OTHER
 )
-
-/** The report modal's data-transfer notice — shown above the submit button. */
-private const val REPORT_NOTICE =
-    "제출 시 신고 내용과 이 대화 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다."

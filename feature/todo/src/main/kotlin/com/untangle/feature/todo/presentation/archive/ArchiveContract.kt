@@ -2,6 +2,7 @@ package com.untangle.feature.todo.presentation.archive
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
+import com.untangle.core.common.ui.UiText
 import com.untangle.feature.todo.domain.model.todo.Todo
 
 internal interface ArchiveContract {
@@ -32,6 +33,7 @@ internal interface ArchiveContract {
         /** 호스트에 이동 요청 — 중립 core:navigation [NavKey]만 싣는다. */
         data class Navigate(val key: NavKey) : SideEffect
 
-        data class ShowMessage(val message: String) : SideEffect
+        /** [message]는 해석 전 [UiText] — ViewModel은 리소스를 읽지 못한다. */
+        data class ShowMessage(val message: UiText) : SideEffect
     }
 }

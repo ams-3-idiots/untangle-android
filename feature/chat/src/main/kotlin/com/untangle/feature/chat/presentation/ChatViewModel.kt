@@ -2,14 +2,18 @@ package com.untangle.feature.chat.presentation
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import com.untangle.core.analytics.AnalyticsHelper
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.tti.TtiOutcome
+import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.model.Importance
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.ui.UiText
+import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatStartMode
 import com.untangle.core.network.error.HttpResponseStatus
+import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.CommittedTask
@@ -19,6 +23,7 @@ import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -31,6 +36,9 @@ import javax.inject.Inject
 
 /** SavedStateHandle key for the frozen transcript scrollback (process-death survival). */
 private const val KEY_HISTORY = "chat_history"
+
+/** 온보딩 분해 실패 시 자동 재시도 횟수 — 일반 챗은 0(스낵바 + 사용자 재전송). */
+private const val ONBOARDING_DECOMPOSE_RETRIES = 1
 
 /**
  * SavedStateHandle key marking an onboarding-chat run — written by `Enter(onboarding = true)` so a
@@ -135,6 +143,14 @@ internal class ChatViewModel @Inject constructor(
      */
     private var writeInFlight = false
 
+    /**
+     * 복원된 일반 세션의 진입 재판정(아래 init) — **온보딩 진입이 확정되면 취소한다**. 판정은
+     * `homeSnapshot()`(DB 읽기)을 기다렸다 `EntryResolved`를 쏘는데, 그 사이에 도착한
+     * `Enter(onboarding = true)`가 세운 시드를 늦게 도착한 판정이 덮어 온보딩 시트에 재방문 안내가
+     * 뜬다(오늘 1개면 "2개를 더 골라볼까요?" + 칩). 정원 폴백의 재판정은 다른 호출부라 무관하다.
+     */
+    private var entryRestoreJob: Job? = null
+
     init {
         // 후보 노출은 화면에 실제로 떴을 때만 센다 — 상태 전이(false→true) 한 지점에서 잡으면
         // 진입 판정·칩 탭·저장 직후 어느 경로로 떠도 한 번씩 정확히 기록된다.
@@ -174,9 +190,9 @@ internal class ChatViewModel @Inject constructor(
             enterOnboarding()
         } else if (savedStateHandle.get<String>(KEY_HISTORY) != null) {
             // 복원된 일반 세션 — 같은 이유로 Enter가 오지 않아 [onEnter]의 진입 판정도 함께 유실된다.
-            // 여기서 다시 세우지 않으면 `entry`/`pickLimit`/`pickTargets`가 기본값(정책 미개입·상한 3·
-            // 입력바 열림)으로 돌아가 정원이 찬 날에도 세 개를 더 담을 수 있다.
-            viewModelScope.launch { resolveEntry() }
+            // 여기서 다시 세우지 않으면 `entry`/`pickTargets`가 기본값(정책 미개입)으로 돌아가
+            // 복원된 대화가 오늘 상황과 무관한 형상으로 열린다.
+            entryRestoreJob = viewModelScope.launch { resolveEntry() }
         }
     }
 
@@ -249,11 +265,9 @@ internal class ChatViewModel @Inject constructor(
                         frozen + turns
                     },
                     entry = event.entry,
-                    pickLimit = event.pickLimit,
                     pickTargets = event.candidates,
                     mode = when (event.entry) {
                         ChatEntry.FreshStart -> ChatMode.BrainDump
-                        ChatEntry.SplitOnly -> ChatMode.Split
                         else -> ChatMode.None
                     },
                     chipEntered = false,
@@ -269,10 +283,10 @@ internal class ChatViewModel @Inject constructor(
             }
 
             // Fresh-State 재구성의 승계 규율(모든 분기 공통): turnSeq·피드백 세트·userName·
-            // onboarding·entry·pickLimit·pickTargets를 반드시 실어 나른다 — 빠뜨리면 이름·온보딩
-            // 세션·피드백 표시가 조용히 사라지고 리셋된 카운터는 결과 id를 재발급하며, pickTargets를
-            // 날리면 [쪼개기] 칩 경로에서 대상 선택 카드가 빈 채로 열린다. 모드 전환은 AI 턴이
-            // 아니라 +1 없음(이어지는 send가 올린다).
+            // onboarding·entry·pickTargets를 반드시 실어 나른다 — 빠뜨리면 이름·온보딩 세션·피드백
+            // 표시가 조용히 사라지고 리셋된 카운터는 결과 id를 재발급하며, pickTargets를 날리면
+            // [쪼개기] 칩 경로에서 대상 선택 카드가 빈 채로 열린다. 모드 전환은 AI 턴이 아니라
+            // +1 없음(이어지는 send가 올린다).
             is ChatContract.Event.ModeSelected ->
                 ChatContract.State(
                     history = state.freeze(),
@@ -280,16 +294,12 @@ internal class ChatViewModel @Inject constructor(
                     chipEntered = true,
                     turnSeq = state.turnSeq,
                     entry = state.entry,
-                    pickLimit = state.pickLimit,
                     pickTargets = state.pickTargets,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
                     userName = state.userName,
                     onboarding = state.onboarding,
                 )
-
-            is ChatContract.Event.PickLimitRefreshed ->
-                state.copy(pickLimit = event.pickLimit)
 
             is ChatContract.Event.ContextEntered ->
                 ChatContract.State(
@@ -305,7 +315,6 @@ internal class ChatViewModel @Inject constructor(
                     // decompose 호출이 곧바로 뜬다 = 새 AI 턴.
                     turnSeq = state.turnSeq + 1,
                     entry = state.entry,
-                    pickLimit = state.pickLimit,
                     pickTargets = state.pickTargets,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
@@ -326,26 +335,6 @@ internal class ChatViewModel @Inject constructor(
                     // decompose 호출이 곧바로 뜬다 = 새 AI 턴.
                     turnSeq = state.turnSeq + 1,
                     entry = state.entry,
-                    pickLimit = state.pickLimit,
-                    pickTargets = state.pickTargets,
-                    thumbsUpIds = state.thumbsUpIds,
-                    reportedIds = state.reportedIds,
-                    userName = state.userName,
-                    onboarding = state.onboarding,
-                )
-
-            // 저장이 없었으므로 대상도 없다 — echo + "저장 안 함" 한 줄만 얼리고 idle로 되돌린다
-            // (다음 안내는 뒤이어 오는 재판정이 붙인다).
-            is ChatContract.Event.SplitTargetRejected ->
-                ChatContract.State(
-                    history = state.freeze() +
-                        ChatMessage.User(event.title) +
-                        ChatMessage.Ai(CAP_REJECT_ID, SPLIT_TARGET_REJECTED_NOTICE),
-                    mode = ChatMode.None,
-                    chipEntered = false,
-                    turnSeq = state.turnSeq,
-                    entry = state.entry,
-                    pickLimit = state.pickLimit,
                     pickTargets = state.pickTargets,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
@@ -362,7 +351,6 @@ internal class ChatViewModel @Inject constructor(
                         userText = event.text,
                         turnSeq = state.turnSeq + 1,
                         entry = state.entry,
-                        pickLimit = state.pickLimit,
                         pickTargets = state.pickTargets,
                         thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
@@ -382,7 +370,6 @@ internal class ChatViewModel @Inject constructor(
                         userText = event.text,
                         turnSeq = state.turnSeq + 1,
                         entry = state.entry,
-                        pickLimit = state.pickLimit,
                         pickTargets = state.pickTargets,
                         thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
@@ -402,6 +389,8 @@ internal class ChatViewModel @Inject constructor(
                     splitOptions = emptyList(),
                     resultVisible = false,
                     thinking = true,
+                    // freeze가 안내 버블을 히스토리에 남겼다 — 플래그까지 들고 가면 두 번 그려진다.
+                    onboardingFailure = null,
                     // 새 decompose 턴 — 직전 sp_turn의 👍/신고 대상과 분리된다.
                     turnSeq = state.turnSeq + 1,
                     // 직전 턴의 편집 상태 정리(맵 누적 방지 + 열린 편집 시트의 카드가 사라짐).
@@ -409,23 +398,20 @@ internal class ChatViewModel @Inject constructor(
                     detailCardId = null,
                 )
 
-            // BD 픽 토글: 상한을 넘는 체크 시도는 상태를 바꾸지 않고 pickLimitHit만 세워 카드 내
-            // 캡션으로 안내한다; 성공 토글(체크/해제)은 캡션을 지운다.
-            is ChatContract.Event.CardToggled -> when {
-                event.id in state.checkedCardIds ->
-                    state.copy(checkedCardIds = state.checkedCardIds - event.id, pickLimitHit = false)
-                state.checkedCardIds.size >= state.pickLimit ->
-                    state.copy(pickLimitHit = true)
-                else ->
-                    state.copy(checkedCardIds = state.checkedCardIds + event.id, pickLimitHit = false)
-            }
+            is ChatContract.Event.CardToggled ->
+                if (event.id in state.checkedCardIds) {
+                    state.copy(checkedCardIds = state.checkedCardIds - event.id)
+                } else {
+                    state.copy(checkedCardIds = state.checkedCardIds + event.id)
+                }
 
-            // 온보딩 순수 재구성 — userName만 유지, 나머지 기본값(turnSeq 0 리셋은 피드백 세트도
-            // 함께 비워 재사용될 id에 유령 표시가 없다).
+            // 온보딩 순수 재구성 — **대상 없는 쪼개기**로 연다: splitTarget/pickTargets의 기본값이
+            // 곧 write-first 질문 버블이 뜨는 조건이다. userName만 유지, 나머지 기본값(turnSeq 0
+            // 리셋은 피드백 세트도 함께 비워 재사용될 id에 유령 표시가 없다).
             ChatContract.Event.OnboardingStarted ->
                 ChatContract.State(
                     history = onboardingGreetingHistory(),
-                    mode = ChatMode.BrainDump,
+                    mode = ChatMode.Split,
                     chipEntered = false,
                     onboarding = true,
                     userName = state.userName,
@@ -441,7 +427,6 @@ internal class ChatViewModel @Inject constructor(
                     // AI 턴 아님 — +1 없이 승계만(리셋하면 다음 모드가 id를 재사용한다).
                     turnSeq = state.turnSeq,
                     entry = state.entry,
-                    pickLimit = state.pickLimit,
                     pickTargets = state.pickTargets,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
@@ -487,7 +472,6 @@ internal class ChatViewModel @Inject constructor(
                         chipEntered = false,
                         turnSeq = state.turnSeq + 1,
                         entry = state.entry,
-                        pickLimit = state.pickLimit,
                         pickTargets = state.pickTargets,
                         thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
@@ -506,7 +490,6 @@ internal class ChatViewModel @Inject constructor(
                         thinking = true,
                         turnSeq = state.turnSeq + 1,
                         entry = state.entry,
-                        pickLimit = state.pickLimit,
                         pickTargets = state.pickTargets,
                         thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
@@ -524,10 +507,10 @@ internal class ChatViewModel @Inject constructor(
                     resultCards = emptyList(),
                     splitOptions = emptyList(),
                     whatNowRec = null,
+                    onboardingFailure = null,
                     // 새 턴은 픽/편집 상태를 이어받지 않는다 — 턴 스코프 id로 매칭은 안 되지만
-                    // 명시적으로 비우는 쪽이 분명하고 맵 누적도 막는다.
+                    // 명시적으로 비우는 쪽이 분명하고 맵 누적도 막는다(새 카드는 도착 시 재시드).
                     checkedCardIds = emptySet(),
-                    pickLimitHit = false,
                     splitPickId = null,
                     savedTasks = emptyList(),
                     cardDrafts = emptyMap(),
@@ -541,7 +524,11 @@ internal class ChatViewModel @Inject constructor(
                     assistantText = event.assistantText,
                     resultCards = event.cards,
                     splitOptions = event.options,
+                    onboardingFailure = null,
                     aiSessionId = event.sessionId ?: state.aiSessionId,
+                    // BD 픽은 전부 체크된 채 시작하고 사용자가 빼는 쪽으로 고른다 — 시드는 카드가
+                    // 도착하는 여기서만(턴 시작 시점엔 무엇을 체크할지 아직 모른다).
+                    checkedCardIds = event.cards.map { it.id }.toSet(),
                 )
 
             is ChatContract.Event.WhatNowRevealed ->
@@ -555,6 +542,16 @@ internal class ChatViewModel @Inject constructor(
 
             // 실패: 인디케이터만 내린다(메시지·Split 대상은 유지, 에러는 스낵바) — 재시도 가능.
             ChatContract.Event.AiFailed -> state.copy(thinking = false)
+
+            is ChatContract.Event.OnboardingDecomposeFailed ->
+                state.copy(
+                    thinking = event.willRetry,
+                    onboardingFailure = if (event.willRetry) {
+                        OnboardingAiFailure.Retrying
+                    } else {
+                        OnboardingAiFailure.Exhausted
+                    },
+                )
 
             is ChatContract.Event.Committed ->
                 state.copy(
@@ -607,36 +604,24 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 오늘 배정 개수로 진입/다음 단계를 정한다 — 진입 직후와 저장/스킵 직후가 **이 한 함수**를
-     * 공유해 안내가 갈라지지 않는다. [startMode]는 판정을 [ChatEntry.Standard]로 눌러 그 진입
-     * 계약을 지키되 **정원이 찬 날엔 판정이 이긴다** — 그러지 않으면 담을 자리가 없는 날에도 BD가
-     * 열려 정원 밖 저장 경로가 생긴다. 후보는 분기와 무관하게 실어 보낸다 — 카드가 뜨지 않는
-     * 분기에선 아무도 읽지 않는다.
+     * 오늘 배정 상태로 진입/다음 단계를 정한다 — 진입 직후와 저장/스킵 직후가 **이 한 함수**를
+     * 공유해 안내가 갈라지지 않는다. [startMode]가 있으면 판정을 [ChatEntry.Standard]로 눌러 그
+     * 진입 계약을 지킨다. 후보는 분기와 무관하게 실어 보낸다 — 카드가 뜨지 않는 분기에선 아무도
+     * 읽지 않는다.
      */
     private suspend fun resolveEntry(startMode: ChatStartMode? = null) {
         val snapshot = repository.homeSnapshot()
-        val honorStartMode = startMode != null && !snapshot.isFull
         dispatch(
             ChatContract.Event.EntryResolved(
-                entry = if (honorStartMode) ChatEntry.Standard else snapshot.toChatEntry(),
+                entry = if (startMode != null) ChatEntry.Standard else snapshot.toChatEntry(),
                 candidates = snapshot.activeTasks,
-                pickLimit = snapshot.pickLimit(),
             ),
         )
-        // 칩 탭이 만드는 것과 정확히 같은 이벤트 — `Intent.SelectMode` 라우팅과 동일. 판정에
-        // 양보한 경우엔 반드시 함께 막는다: BD가 방금 세운 모드를 덮어써 차단이 무효가 된다.
-        if (honorStartMode) startMode?.let { dispatch(ChatContract.Event.ModeSelected(it.toChatMode())) }
+        // 칩 탭이 만드는 것과 정확히 같은 이벤트 — `Intent.SelectMode` 라우팅과 동일. 위 분기와
+        // 반드시 짝으로 움직인다: 한쪽만 서면 startMode 진입이 모드 없이 열린다.
+        startMode?.let { dispatch(ChatContract.Event.ModeSelected(it.toChatMode())) }
         // 어느 분기든 방금 프롬프트를 띄웠다 — 응답 시간의 기준점은 분기와 무관하다.
         turnPromptAt = nowMs()
-    }
-
-    /**
-     * 저장으로 바뀐 오늘 개수를 DB 기준으로 다시 재 상한만 갱신한다. [resolveEntry]로 흐름을 끊지
-     * 않는 이유: 쏟아내기 저장은 쪼개기 질문으로 이어지는 자기 계약이 있어 재판정이 그 대화를
-     * 갈아엎는다 — 정원은 지키되 대화는 그대로 둔다.
-     */
-    private suspend fun refreshPickLimit() {
-        dispatch(ChatContract.Event.PickLimitRefreshed(repository.homeSnapshot().pickLimit()))
     }
 
     /**
@@ -672,6 +657,7 @@ internal class ChatViewModel @Inject constructor(
      * 것뿐이다.
      */
     private fun enterOnboarding() {
+        entryRestoreJob?.cancel()
         savedStateHandle[KEY_ONBOARDING] = true
         dispatch(ChatContract.Event.OnboardingStarted)
         resetSplitLedger()
@@ -737,6 +723,8 @@ internal class ChatViewModel @Inject constructor(
      * 스킵도 한 단계의 종료라 곧바로 재판정([resolveEntry])으로 다음 안내를 붙인다.
      */
     private fun onDeclineSplit() {
+        // 온보딩은 쪼개기가 본 작업이라 건너뛸 대상이 없다 — UI도 버튼을 안 그리지만 상태 판단은
+        // 한 곳에서 끝낸다(같은 인텐트를 태울 다른 경로가 생길 수 있다).
         if (currentState.onboarding) return
         dispatch(ChatContract.Event.SplitSkipped)
         viewModelScope.launch { resolveEntry() }
@@ -751,7 +739,7 @@ internal class ChatViewModel @Inject constructor(
 
     /**
      * Report modal 제출 — fire-and-forget POST. Transcript는 제출 시점에 대상 라인을 플래그해
-     * 직렬화, `content`는 필수 non-blank(사용자 detail ?: 사유 라벨 — 서버가 빈 값 거절). 모달은
+     * 직렬화, `content`는 사용자 detail 그대로(빈 값이면 repository가 wire 코드로 채운다). 모달은
      * 낙관적으로 즉시 닫고 결과는 스낵바 하나(시트 유지). `sessionId`는 **서버 AI 세션 id** —
      * 다른 값이면 백엔드가 `404 ai session not found`라 클라이언트 생성 uuid는 모든 신고를
      * 실패시킨다(AI 턴 전이면 null — 서버 수용). 접수됐을 때만 완료 표시 마킹, 실패는 스낵바만 —
@@ -762,14 +750,19 @@ internal class ChatViewModel @Inject constructor(
         val targetId = s.reportTargetId ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
         val sessionText = serializeTranscript(s.messages, targetId)
-        val content = detailText ?: REPORT_TYPE_OPTIONS.getOrElse(typeIndex) { "기타" }
         val sessionId = s.aiSessionId?.takeIf { it.isNotBlank() }
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
-            val ok = reportRepository.submit(sessionId, sessionText, reportType, content)
+            // 빈 content의 폴백은 repository가 wire 코드로 채운다 — 여기서 한국어 라벨을 실으면
+            // 같은 신고가 기기 언어에 따라 다른 몸통을 갖고, 그 정보는 `reportType`이 이미 담는다.
+            val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
             if (ok) dispatch(ChatContract.Event.ReportSubmitted(targetId))
-            val message = if (ok) REPORT_SUCCESS_MESSAGE else REPORT_FAILURE_MESSAGE
-            setSideEffect(ChatContract.SideEffect.ReportDone(message))
+            setSideEffect(
+                ChatContract.SideEffect.ReportDone(
+                    if (ok) uiText(R.string.chat_report_submit_success)
+                    else uiText(R.string.chat_report_submit_failure),
+                ),
+            )
         }
     }
 
@@ -842,12 +835,10 @@ internal class ChatViewModel @Inject constructor(
                 ),
             )
             turnPromptAt = nowMs()
-            // 저장은 **어느 모드든** 오늘 개수를 바꾼다. 쪼개기 저장은 한 단계가 끝난 것이라 재판정이
-            // 다음 안내까지 붙이고, 그 외에는 대화를 끊지 않고 상한만 다시 잰다. 온보딩은 오늘 0개에서
-            // 시작해 완주 CTA로 종결되는 자기 계약이라 둘 다 하지 않는다.
-            if (!onboarding) {
-                if (mode == ChatMode.Split) resolveEntry() else refreshPickLimit()
-            }
+            // 쪼개기 저장은 한 단계가 끝난 것이라 재판정이 다음 안내를 붙인다. 쏟아내기 저장은
+            // 쪼개기 질문으로 이어지는 자기 계약이 있어 재판정이 그 대화를 갈아엎으므로 건너뛴다.
+            // 온보딩은 완주 CTA로 종결되는 자기 계약이라 어느 쪽도 하지 않는다.
+            if (!onboarding && mode == ChatMode.Split) resolveEntry()
         }
     }
 
@@ -895,11 +886,8 @@ internal class ChatViewModel @Inject constructor(
         val s = currentState
         if (!s.inputEnabled) return
         when {
-            // 온보딩 쪼개기 질문 단계: 자유 입력으로 새 BD를 시작하지 않는다 — 선택 카드로만 진행
-            // (일반 챗의 같은 단계는 아래 committed 분기로 새 BD 허용).
-            s.onboarding && s.committed && s.mode == ChatMode.BrainDump && s.savedTasks.isNotEmpty() -> Unit
-
-            // Idle/post-save: 새 brain dump(reduce가 현재 세그먼트를 얼린다).
+            // Idle/post-save: 새 brain dump(reduce가 현재 세그먼트를 얼린다). 온보딩은 저장 후
+            // 입력바가 닫혀 여기 닿지 않는다(위 inputEnabled 방어).
             s.committed || s.mode == ChatMode.None -> startBrainDump(text)
 
             s.mode == ChatMode.BrainDump && !s.thinking && !s.resultVisible -> startBrainDump(text)
@@ -920,26 +908,22 @@ internal class ChatViewModel @Inject constructor(
             s.mode == ChatMode.Split && s.splitTarget == null -> {
                 launchWrite {
                     val id = repository.addSplitTarget(text)
-                    if (id != null) {
-                        analyticsHelper.logTaskCreated(
-                            onboarding = s.onboarding,
-                            taskId = id,
-                            source = TaskSource.SplitTarget,
-                            // 사용자가 적은 대상엔 예상 시간이 없다(AI가 뽑아 준 카드에만 있다).
-                            sizeAtCreation = null,
-                            titleLength = text.length,
-                            parentId = null,
-                        )
-                        dispatch(ChatContract.Event.SplitTargetCreated(id, text))
-                        startSplitLedger(id, SplitTrigger.WriteFirst)
-                        handleDecompose(ChatTti.SPLIT_START) {
-                            repository.startDecompose(text, instruction = null)
-                        }
-                    } else {
-                        // 정원 만석: 저장하지 않고 같은 판정 함수로 되돌려 오늘 정한 일 중에서 고르게 한다.
-                        // 생성도 쪼개기 시작도 없었으므로 그 계측·구간은 열지 않는다.
-                        dispatch(ChatContract.Event.SplitTargetRejected(text))
-                        resolveEntry()
+                    analyticsHelper.logTaskCreated(
+                        onboarding = s.onboarding,
+                        taskId = id,
+                        source = TaskSource.SplitTarget,
+                        // 사용자가 적은 대상엔 예상 시간이 없다(AI가 뽑아 준 카드에만 있다).
+                        sizeAtCreation = null,
+                        titleLength = text.length,
+                        parentId = null,
+                    )
+                    // 온보딩이 실제로 만든 할 일 — 분해가 실패해 CTA로 나가도 이 한 건은 홈에
+                    // 남으므로 완주 지표가 화면과 어긋나지 않게 여기서 센다.
+                    if (s.onboarding) onboardingSavedCount += 1
+                    dispatch(ChatContract.Event.SplitTargetCreated(id, text))
+                    startSplitLedger(id, SplitTrigger.WriteFirst)
+                    handleDecompose(ChatTti.SPLIT_START) {
+                        repository.startDecompose(text, instruction = null)
                     }
                 }
             }
@@ -1086,7 +1070,7 @@ internal class ChatViewModel @Inject constructor(
                         assistantText = r.assistantText.ifBlank { CV_INTRO },
                         rec = WhatNowRecommendation(
                             taskTitle = r.nowTaskTitle,
-                            reason = r.nowTaskReason.ifBlank { CV_REASON_FALLBACK },
+                            reason = r.nowTaskReason,
                             firstStep = r.nowTaskFirstStep,
                         ),
                         sessionId = r.sessionId,
@@ -1101,32 +1085,72 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 온보딩은 나갈 문이 홈 CTA 하나뿐이라 실패를 **한 번 더** 시도한 뒤에야 그 문을 연다(일반 챗은
+     * 재시도 0 = 현행). 횟수를 지역 변수로 세므로 반복은 `1 + `[ONBOARDING_DECOMPOSE_RETRIES]로 고정
+     * — 상태를 보고 재호출하면 루프가 열릴 수 있다.
+     *
+     * trace는 **한 번만** 열고 닫는다: [ChatTti]의 구간 정의가 "다시 입력 가능해진 순간까지"라 체감
+     * 대기는 재시도를 포함한다(중간 시도는 [TtiStage.RETRY]로 남는다). 같은 이유로 `chat_ai_failed`도
+     * 최종 1회만 — repository가 이미 내부 재시도를 접어 올리므로 이 이벤트의 뜻은 "요청 1건"이 아니라
+     * "이 턴이 실패했다"이고, 중간까지 세면 온보딩 실패율이 일반 챗과 비교 불가해진다.
+     */
     private suspend fun handleDecompose(
         trace: String,
         call: suspend () -> ChatOutcome<DecomposeResult>,
     ) {
         tti.start(trace)
-        when (val outcome = call()) {
-            is ChatOutcome.Success -> {
-                val r = outcome.value
-                // items == null → 질문 턴(옵션만); firstStep은 단계 앞에 붙여 담기가 첫 하위로 저장한다.
-                val cards = r.items
-                    ?.let { (listOfNotNull(r.firstStep) + it).toCards("sp", currentState.turnSeq) }
-                    ?: emptyList()
-                val shown = reveal(ChatMode.Split) {
-                    ChatContract.Event.AiCardsRevealed(
-                        assistantText = r.assistantText.ifBlank { SP_RESULT_FALLBACK },
-                        cards = cards,
-                        options = r.options,
-                        sessionId = r.sessionId,
-                    )
+        val onboarding = currentState.onboarding
+        var retriesLeft = if (onboarding) ONBOARDING_DECOMPOSE_RETRIES else 0
+        var attempt = 1
+        while (true) {
+            when (val outcome = call()) {
+                is ChatOutcome.Success -> {
+                    val r = outcome.value
+                    // items == null → 질문 턴(옵션만); firstStep은 단계 앞에 붙여 담기가 첫 하위로 저장한다.
+                    val cards = r.items
+                        ?.let { (listOfNotNull(r.firstStep) + it).toCards("sp", currentState.turnSeq) }
+                        ?: emptyList()
+                    val shown = reveal(ChatMode.Split) {
+                        ChatContract.Event.AiCardsRevealed(
+                            assistantText = r.assistantText.ifBlank { SP_RESULT_FALLBACK },
+                            cards = cards,
+                            options = r.options,
+                            sessionId = r.sessionId,
+                        )
+                    }
+                    if (shown) logDecomposeTurn(cards.size, r.options.size)
+                    tti.end(trace, TtiOutcome.SUCCESS)
+                    return
                 }
-                if (shown) logDecomposeTurn(cards.size, r.options.size)
-                tti.end(trace, TtiOutcome.SUCCESS)
-            }
-            is ChatOutcome.Failure -> {
-                failAi(ChatMode.Split, outcome.status)
-                tti.end(trace, TtiOutcome.FAILURE)
+                is ChatOutcome.Failure -> {
+                    // reveal/failAi와 같은 가드 — 모드가 바뀌었거나 턴이 이미 닫혔으면 손대지 않는다.
+                    if (currentState.mode != ChatMode.Split || !currentState.thinking) {
+                        tti.end(trace, TtiOutcome.FAILURE)
+                        return
+                    }
+                    if (retriesLeft > 0) {
+                        retriesLeft--
+                        attempt++
+                        dispatch(ChatContract.Event.OnboardingDecomposeFailed(willRetry = true))
+                        tti.stage(trace, TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
+                        continue
+                    }
+                    if (onboarding) {
+                        // 스낵바는 띄우지 않는다 — 같은 사실을 버블과 두 번 말하지 않게.
+                        dispatch(ChatContract.Event.OnboardingDecomposeFailed(willRetry = false))
+                        analyticsHelper.logChatAiFailed(
+                            onboarding = true,
+                            mode = ChatMode.Split,
+                            status = outcome.status,
+                        )
+                        turnPromptAt = nowMs()
+                    } else {
+                        failAi(ChatMode.Split, outcome.status)
+                    }
+                    tti.end(trace, TtiOutcome.FAILURE)
+                    return
+                }
             }
         }
     }
@@ -1260,14 +1284,14 @@ internal class ChatViewModel @Inject constructor(
         }
 
     /** HTTP status (`null` = offline / transport failure) → user-facing snackbar copy. */
-    private fun HttpResponseStatus?.toUserMessage(): String = when {
-        this == null -> "네트워크에 연결되어 있지 않아요. 연결을 확인해주세요"
-        code == 429 -> "지금은 AI 사용량이 많아요. 잠시 후 다시 시도해주세요"
-        code in 500..599 -> "AI가 잠시 붐비고 있어요. 잠시 후 다시 시도해주세요"
-        code == 422 || code == 400 -> "요청을 처리하지 못했어요. 내용을 확인해주세요"
-        code == 404 -> "대화 세션이 만료됐어요. 다시 시도해주세요"
-        code == 401 || code == 403 -> "인증이 필요해요. 다시 시도해주세요"
-        else -> "문제가 발생했어요. 잠시 후 다시 시도해주세요"
+    private fun HttpResponseStatus?.toUserMessage(): UiText = when {
+        this == null -> uiText(R.string.chat_error_offline)
+        code == 429 -> uiText(R.string.chat_error_rate_limited)
+        code in 500..599 -> uiText(R.string.chat_error_server_busy)
+        code == 422 || code == 400 -> uiText(R.string.chat_error_bad_request)
+        code == 404 -> uiText(R.string.chat_error_session_expired)
+        code == 401 || code == 403 -> uiText(R.string.chat_error_unauthorized)
+        else -> uiText(R.string.chat_error_unknown)
     }
 
     private fun Set<String>.toggle(id: String): Set<String> =
@@ -1279,14 +1303,17 @@ internal class ChatViewModel @Inject constructor(
         /** Analytics event for a 👍 on an AI message (≤40 chars, alnum+underscore, letter-first). */
         const val EVENT_THUMBS_UP = "chat_ai_thumbs_up"
 
-        const val REPORT_SUCCESS_MESSAGE = "신고가 접수됐어요. 소중한 의견 감사합니다"
-        const val REPORT_FAILURE_MESSAGE = "전송에 실패했어요. 잠시 후 다시 시도해주세요"
-
-        /** Result-bubble fallbacks when the server returns a blank assistantText. */
+        /**
+         * Result-bubble fallbacks when the server returns a blank assistantText.
+         *
+         * 리소스가 아닌 이유: `State.assistantText`를 거쳐 [ChatMessage.Ai]의 `text`가 되어
+         * 히스토리에 **직렬화**된다 — 옮기려면 payload가 문구 대신 키를 싣도록 모델을 바꿔야
+         * 한다(#234 2단계). WhatNow의 이유 폴백은 렌더 전용이라 여기 없다(`WhatNowPick` 마커가
+         * State에서 읽고 `freeze()`가 그 마커를 떨군다) — `chat_what_now_reason_fallback`.
+         */
         const val BD_RESULT_FALLBACK = "해야 할 일을 이렇게 정리해 봤어요."
         const val AD_RESULT_FALLBACK = "말씀하신 내용을 바탕으로 할 일을 정리했어요."
         const val SP_RESULT_FALLBACK = "아래와 같은 단계로 나눠봤어요."
-        const val CV_REASON_FALLBACK = "지금 시작하기 좋은 일이에요."
 
         /** The "make it finer" hint sent when the user taps 더 쪼개기 on a Split result. */
         const val REGEN_SPLIT_MESSAGE = "더 잘게 쪼개주세요"

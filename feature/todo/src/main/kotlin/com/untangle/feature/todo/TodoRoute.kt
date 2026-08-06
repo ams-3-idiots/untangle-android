@@ -5,11 +5,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.LocalAnalyticsHelper
+import com.untangle.core.ui.component.resolve
 import com.untangle.feature.todo.presentation.TodoContract
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
@@ -20,9 +23,9 @@ import com.untangle.core.navigation.TodoRoute as TodoNavKey
  * Todo 피처의 public 진입점(백스택 목적지) — 상태 수집·SideEffect 배선 후 stateless [TodoScreen]을
  * 렌더한다. 네비게이션·스낵바는 hoist(피처는 백스택도 Scaffold도 소유하지 않는다).
  *
- * @param onShowSnackbar `(message, actionLabel?) -> actionPerformed` — 일반 알림은 액션 `null`,
- * [TodoContract.SideEffect.ShowUndoMessage]는 "실행취소"를 넘기고 `true` 반환 시 effect의 `undo`
- * intent를 ViewModel로 되쏜다.
+ * @param onShowSnackbar `(message, actionLabel?) -> actionPerformed` —
+ * [TodoContract.SideEffect.ShowUndoMessage]에 "실행취소"를 액션으로 넘기고, `true`(탭됨) 반환 시
+ * effect의 `undo` intent를 ViewModel로 되쏜다.
  * @param autoOpenChatEnabled 챗 자동 오픈 허용 신호 — 호스트만 아는 사실이라 주입받는다(판정·1회 가드는 ViewModel).
  */
 @Composable
@@ -55,14 +58,19 @@ fun TodoRoute(
         if (autoOpenChatEnabled) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 
+    // 코루틴 안에서는 `stringResource`(@Composable)를 부를 수 없어 밖에서 읽어 캡처한다. 도착분의
+    // 문구는 값이 실려 오므로 수집 코루틴 안에서 `resolve(context)`로 푼다.
+    val undoLabel = stringResource(R.string.todo_snackbar_undo)
+    val context = LocalContext.current
+
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
-                is TodoContract.SideEffect.ShowMessage ->
-                    onShowSnackbar(effect.message, null)
                 is TodoContract.SideEffect.ShowUndoMessage ->
-                    if (onShowSnackbar(effect.message, "실행취소")) viewModel.handleIntent(effect.undo)
+                    if (onShowSnackbar(effect.message.resolve(context), undoLabel)) {
+                        viewModel.handleIntent(effect.undo)
+                    }
             }
         }
     }

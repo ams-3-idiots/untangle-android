@@ -25,7 +25,9 @@ internal class ReportRepositoryImpl @Inject constructor(
             sessionId = sessionId,
             sessionText = sessionText?.take(20000),
             reportType = reportType.toWire(),
-            content = content.take(2000),
+            // 서버는 빈 content를 거절한다 — 세부 입력이 없으면 유형 코드로 채운다(사람이 읽는
+            // 라벨이 아니라 wire 코드다: 기기 언어가 신고 몸통을 바꾸면 안 된다).
+            content = content.ifBlank { reportType.toWire() }.take(2000),
         )
         // 취소는 잡지 않는다([runCatchingCancellable]) — 화면을 떠난 것을 "전송 실패"로 접으면 이미
         // 죽은 스코프에 실패 스낵바가 예약된다. 나머지 세 계열(서버 거절·오프라인·역직렬화 등)은

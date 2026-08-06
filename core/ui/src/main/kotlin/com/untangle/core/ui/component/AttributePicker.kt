@@ -22,12 +22,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R
 
 /*
  * Shared attribute picker chips + dropdown — 어떤 **feature** 도메인 타입도 참조하지
@@ -107,6 +109,7 @@ fun <T> AttributeDropdownMenu(
 ) {
     val colors = UntangleTheme.colors
     val check = UntangleIcons.Check
+    val selectedCd = stringResource(R.string.ui_dropdown_cd_selected)
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -129,7 +132,7 @@ fun <T> AttributeDropdownMenu(
                     if (option.value == selected) {
                         Icon(
                             imageVector = check,
-                            contentDescription = "선택됨",
+                            contentDescription = selectedCd,
                             tint = colors.primary.normal,
                             modifier = Modifier.size(18.dp),
                         )
@@ -170,7 +173,7 @@ fun EstimatePickerChip(
             )
         } else {
             AttributeChip(
-                label = "걸리는 시간",
+                label = stringResource(R.string.ui_estimate_chip_label),
                 icon = clock,
                 onClick = { open = true },
                 background = colors.background.basic,
@@ -183,7 +186,7 @@ fun EstimatePickerChip(
             expanded = open,
             options = ESTIMATE_PRESETS.map { m ->
                 PickerOption<Int?>(m, estimateLabel(m), clock)
-            } + PickerOption<Int?>(null, "없음", clock),
+            } + PickerOption<Int?>(null, stringResource(R.string.ui_estimate_option_none), clock),
             selected = minutes,
             onSelect = onSelect,
             onDismiss = { open = false },
@@ -206,7 +209,7 @@ fun MemoToggleChip(
     val colors = UntangleTheme.colors
     if (hasMemo) {
         AttributeChip(
-            label = "메모",
+            label = stringResource(R.string.ui_memo_chip_label),
             icon = UntangleIcons.Memo,
             onClick = onClick,
             modifier = modifier,
@@ -216,7 +219,7 @@ fun MemoToggleChip(
         )
     } else {
         AttributeChip(
-            label = "메모",
+            label = stringResource(R.string.ui_memo_chip_label),
             icon = UntangleIcons.Memo,
             onClick = onClick,
             modifier = modifier,
@@ -228,9 +231,23 @@ fun MemoToggleChip(
     }
 }
 
-/** Human estimate label — 60의 배수는 "N시간", 그 외 "N분" (chip/dropdown). */
-fun estimateLabel(minutes: Int): String =
-    if (minutes >= 60 && minutes % 60 == 0) "${minutes / 60}시간" else "${minutes}분"
+/**
+ * 예상 시간 표기의 **정본** — 분을 사람이 읽는 라벨로 옮기는 앱 전체의 단일 구현.
+ * `h = 분/60` · `r = 분%60` → 둘 다 있으면 "N시간 M분", 시간만 있으면 "N시간", 그 외 "M분"
+ * (90 → "1시간 30분" · 120 → "2시간" · 45 → "45분").
+ *
+ * 문구가 리소스라 `@Composable`이다 — 호출부는 composition 안이어야 한다.
+ */
+@Composable
+fun estimateLabel(minutes: Int): String {
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return when {
+        hours > 0 && rest > 0 -> stringResource(R.string.ui_duration_hours_minutes, hours, rest)
+        hours > 0 -> stringResource(R.string.ui_duration_hours, hours)
+        else -> stringResource(R.string.ui_duration_minutes, minutes)
+    }
+}
 
 /** 걸리는 시간 preset minutes (dropdown) — labels derived via [estimateLabel] (single source). */
 val ESTIMATE_PRESETS: List<Int> = listOf(5, 15, 30, 60)

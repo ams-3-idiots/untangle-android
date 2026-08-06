@@ -2,15 +2,10 @@ package com.untangle.feature.todo.presentation
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
+import com.untangle.core.common.ui.UiText
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoHome
-
-/**
- * 하루에 배정할 수 있는 최상위 할 일 수 상한 — "오늘 3개"는 제품 전역 규칙이라 이 상수 하나로만 센다.
- * 상한에 닿으면 홈 헤더 [+]는 비활성이 아니라 **사라진다**(오늘 몫이 다 찼다는 사실이 화면에 드러나게).
- */
-internal const val MAX_TODAY_TODOS = 3
 
 internal interface TodoContract {
 
@@ -41,9 +36,6 @@ internal interface TodoContract {
         val completedCount: Int get() = done.size
 
         val totalCount: Int get() = items.size
-
-        /** 헤더 [+]를 감추는 유일한 판정 지점 — [totalCount]가 이미 "오늘 배정분"이라 새 상태·쿼리가 없다. */
-        val isAtDailyCap: Boolean get() = totalCount >= MAX_TODAY_TODOS
 
         val isEmpty: Boolean get() = active.isEmpty() && done.isEmpty()
 
@@ -169,13 +161,11 @@ internal interface TodoContract {
         /** 호스트에 이동 요청 — 중립 core:navigation [NavKey]만 싣는다(다른 피처 타입 참조 금지). */
         data class Navigate(val key: NavKey) : SideEffect
 
-        /** 단발 스낵바 — app 소유 host로 hoist(액션 버튼 없음). */
-        data class ShowMessage(val message: String) : SideEffect
-
         /**
          * 실행취소 스낵바 — [undo]에 역연산 Intent를 데이터로 싣는다: "무엇을 되돌리는가"는 방출한
-         * ViewModel이 결정하고 Route는 배선만 한다("실행취소" 탭 = [undo] 되쏘기).
+         * ViewModel이 결정하고 Route는 배선만 한다("실행취소" 탭 = [undo] 되쏘기). [message]는 해석
+         * 전 [UiText] — ViewModel은 리소스를 읽지 못한다.
          */
-        data class ShowUndoMessage(val message: String, val undo: Intent) : SideEffect
+        data class ShowUndoMessage(val message: UiText, val undo: Intent) : SideEffect
     }
 }
