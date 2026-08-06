@@ -44,6 +44,14 @@ android {
     // spells its component classes out in full instead of using namespace-relative `.Name`.
     namespace = "untangle.ai.kr"
 
+    buildFeatures {
+        // Only for ANALYTICS_ENV below — :app carried no BuildConfig before it. The value is
+        // spelled out per build type rather than read from AGP's BuildConfig.BUILD_TYPE: a call
+        // site states its wire value explicitly (core/analytics/CLAUDE.md), so renaming a Gradle
+        // build type cannot silently redefine what the analytics taxonomy means.
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
@@ -67,6 +75,7 @@ android {
 
     buildTypes {
         debug {
+            buildConfigField("String", "ANALYTICS_ENV", "\"debug\"")
             // Skip the Performance plugin's ASM pass in debug. Collection is already off here
             // (see src/debug/AndroidManifest.xml), so instrumenting is pure build-time cost —
             // the plugin rewrites with InstrumentationScope.ALL, i.e. every dependency class too.
@@ -80,6 +89,7 @@ android {
             }
         }
         release {
+            buildConfigField("String", "ANALYTICS_ENV", "\"release\"")
             // findByName (not getByName): resolves to null when the keystore is absent, which is
             // the pre-#128 behaviour rather than a configuration-time failure.
             signingConfig = signingConfigs.findByName("upload")
@@ -104,6 +114,10 @@ android {
         // developer loop, so it must not depend on the upload keystore (#128) being present.
         create("benchmark") {
             initWith(getByName("release"))
+            // Must stay after initWith — it copies the source build type's buildConfigFields, so
+            // declaring this earlier would be overwritten with "release" and every benchmark run
+            // would report as production.
+            buildConfigField("String", "ANALYTICS_ENV", "\"benchmark\"")
             signingConfig = signingConfigs.getByName("debug")
             // Library modules (feature/core) only ship debug/release variants.
             matchingFallbacks += listOf("release")
@@ -121,6 +135,10 @@ dependencies {
     implementation(projects.feature.todo)
     implementation(projects.feature.settings)
 
+    // AnalyticsEnvironment, tagged in UntangleApplication. Already allowed by the dependency
+    // matrix; the type arrives transitively through core:ui's api(core:analytics), but :app now
+    // injects the seam itself, so the coordinate is declared rather than borrowed.
+    implementation(projects.core.analytics)
     implementation(projects.core.designsystem)
     implementation(projects.core.navigation)
     // Shared UI foundation: also api-exposes JankStats (metrics-performance), giving
