@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -36,14 +38,14 @@ import java.util.Locale
 private val HeaderButtonSize = 44.dp
 private val HeaderButtonIconSize = 24.dp
 
-/** 햄버거 드롭다운 항목의 leading 글리프 크기. */
+/** 헤더 메뉴 드롭다운 항목의 leading 글리프 크기. */
 private val MenuIconSize = 20.dp
 
 /**
  * 홈 헤더 3단: 타이틀 → 날짜 줄 → [TodayProgressSegments]. 앞 두 줄만 액션 버튼과 같은 Row에 있고
- * **진행률 칸은 Row 밖** gutter↔gutter 전폭(버튼 폭만큼 잘리지 않게). 목업 프레임에 없는 [+]/[≡]
- * 버튼은 유지(사용자 결정 — 제거하면 추가/보관함/설정의 유일한 진입점이 사라진다). 목업의 요약 줄
- * ("N개 완료 · M개 남음")은 미구현(사용자 결정).
+ * **진행률 칸은 Row 밖** gutter↔gutter 전폭(버튼 폭만큼 잘리지 않게). 목업 프레임에 없는 메뉴(⚙)·
+ * 추가([+]) 버튼은 유지(사용자 결정 — 제거하면 추가/보관함/설정의 유일한 진입점이 사라진다).
+ * 목업의 요약 줄("N개 완료 · M개 남음")은 미구현(사용자 결정).
  */
 @Composable
 internal fun HomeHeader(
@@ -91,6 +93,19 @@ internal fun HomeHeader(
                 )
             }
 
+            // 드롭다운은 이 Box를 앵커로 삼는다 — 트리거 버튼과 같은 Box 안에 있어야 버튼 아래로 붙는다.
+            Box {
+                HeaderActionButton(
+                    icon = UntangleIcons.Setting,
+                    // 여는 것은 설정 화면이 아니라 {보관함, 설정} 메뉴다.
+                    contentDescription = stringResource(R.string.todo_home_cd_menu),
+                    background = colors.background.basic,
+                    contentColor = colors.label.assistive,
+                    onClick = { onIntent(TodoContract.Intent.OpenMenu) },
+                )
+                HeaderMenu(expanded = state.isMenuOpen, onIntent = onIntent)
+            }
+
             HeaderActionButton(
                 icon = UntangleIcons.Plus,
                 contentDescription = stringResource(R.string.todo_home_cd_add),
@@ -98,17 +113,6 @@ internal fun HomeHeader(
                 contentColor = colors.primary.normal,
                 onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
             )
-
-            Box {
-                HeaderActionButton(
-                    icon = UntangleIcons.Menu,
-                    contentDescription = stringResource(R.string.todo_home_cd_menu),
-                    background = colors.background.basic,
-                    contentColor = colors.label.assistive,
-                    onClick = { onIntent(TodoContract.Intent.OpenMenu) },
-                )
-                HamburgerMenu(expanded = state.isMenuOpen, onIntent = onIntent)
-            }
         }
 
         // 날짜줄↔진행률 칸 12dp(목업 14px 근사). 할 일 0개면 칸 자체를 그리지 않는다.
@@ -162,12 +166,22 @@ private fun HeaderActionButton(
 }
 
 @Composable
-internal fun HamburgerMenu(
+internal fun HeaderMenu(
     expanded: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val typography = UntangleTheme.typography
+
+    // 가로만 한 단계 넓히고 세로는 Material 기본 — 항목 높이는 DropdownMenuItem의 minHeight가 잡는다.
+    val defaultItemPadding = MenuDefaults.DropdownMenuItemContentPadding
+    val itemPadding = PaddingValues(
+        start = UntangleTheme.dimens.space4,
+        top = defaultItemPadding.calculateTopPadding(),
+        end = UntangleTheme.dimens.space4,
+        bottom = defaultItemPadding.calculateBottomPadding(),
+    )
+
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = { onIntent(TodoContract.Intent.CloseMenu) },
@@ -191,6 +205,7 @@ internal fun HamburgerMenu(
                     modifier = Modifier.size(MenuIconSize),
                 )
             },
+            contentPadding = itemPadding,
             onClick = { onIntent(TodoContract.Intent.OpenArchive) },
         )
         DropdownMenuItem(
@@ -209,6 +224,7 @@ internal fun HamburgerMenu(
                     modifier = Modifier.size(MenuIconSize),
                 )
             },
+            contentPadding = itemPadding,
             onClick = { onIntent(TodoContract.Intent.OpenSettings) },
         )
     }

@@ -123,7 +123,7 @@ internal const val GREETING_ID = "greeting"
 
 /** 인사 버블 **시드** 카피 — 렌더 카피는 항상 [greetingText]가 결정하므로 그 "이름 없음" 값과 일치시켜 둔다. */
 internal const val GREETING_TEXT =
-    "안녕하세요!\nAI 어시스턴트 탱글이에요"
+    "안녕하세요!\n만나서 반가워요!"
 
 /**
  * 인사 버블 렌더 카피 — **렌더 시점 치환**: 히스토리 시드는 불변, 표시만 바꾼다(이름이 비동기로 늦게
@@ -133,11 +133,11 @@ internal fun greetingText(userName: String?): String =
     if (userName.isNullOrBlank()) {
         GREETING_TEXT
     } else {
-        "안녕하세요. ${userName} 님!\nAI 어시스턴트 탱글이에요"
+        "안녕하세요, ${userName}님!\n만나서 반가워요!"
     }
 
 /* Fixed prompt copy — 스크립트 프레이밍 버블(AI 답변이 아니라 👍/👎 미부착; 결과 버블/카드만 AI). */
-internal const val BD_INTRO = "오늘 해야하는 일들을 모두 말씀해주세요.\n제가 정리해드릴게요"
+internal const val BD_INTRO = "오늘 해야 할 일은 무엇인가요?\n생각나는 대로 적어주시면 정리해드릴게요."
 
 /** BD 인트로 버블 id — 진입 재판정이 복원된 스크롤백에서 이 턴을 찾아 재노출을 막는다. */
 internal const val BD_INTRO_ID = "bd_intro"
@@ -167,7 +167,7 @@ internal fun startLabel(n: Int): String = if (n > 0) "${n}가지 저장하기" e
 
 internal fun bdSavedText(n: Int): String = "오늘 할 ${n}가지 일을 저장했어요."
 
-internal const val SPLIT_PICK_PROMPT = "이 중에 더 작게 나눠보고 싶은 일이 있나요?"
+internal const val SPLIT_PICK_PROMPT = "이 중에 함께 구체화하고 싶은 일이 있나요?"
 
 /**
  * Split-pick 스킵 echo 버블의 payload — **직렬화 전용**. 같은 값의 텍스트 버튼 라벨은

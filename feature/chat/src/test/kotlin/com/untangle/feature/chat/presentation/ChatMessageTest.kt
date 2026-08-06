@@ -44,8 +44,8 @@ class ChatMessageTest {
 
     @Test
     fun `greetingText personalizes with the stored name and keeps the two-line copy`() {
-        assertThat(greetingText("beom")).isEqualTo("안녕하세요. beom 님!\nAI 어시스턴트 탱글이에요")
-        assertThat(greetingText(null)).isEqualTo("안녕하세요!\nAI 어시스턴트 탱글이에요")
+        assertThat(greetingText("beom")).isEqualTo("안녕하세요, beom님!\n만나서 반가워요!")
+        assertThat(greetingText(null)).isEqualTo("안녕하세요!\n만나서 반가워요!")
         // blank = 미설정과 같은 취급, 그리고 시드 상수와 일치한다.
         assertThat(greetingText("   ")).isEqualTo(greetingText(null))
         assertThat(greetingText(null)).isEqualTo(GREETING_TEXT)
@@ -69,9 +69,14 @@ class ChatMessageTest {
 
     @Test
     fun `BrainDump prompt copy matches the confirmed script including the line break`() {
-        assertThat(BD_INTRO).isEqualTo("오늘 해야하는 일들을 모두 말씀해주세요.\n제가 정리해드릴게요")
+        assertThat(BD_INTRO).isEqualTo("오늘 해야 할 일은 무엇인가요?\n생각나는 대로 적어주시면 정리해드릴게요.")
         // 고르는 개수를 묻지 않는다 — 결과는 전부 체크된 채 오고 사용자는 빼는 쪽으로 고른다.
         assertThat(BD_RESULT_PROMPT).isEqualTo("오늘 할 일을 정리해봤어요.")
+    }
+
+    @Test
+    fun `split-pick question copy matches the confirmed script`() {
+        assertThat(SPLIT_PICK_PROMPT).isEqualTo("이 중에 함께 구체화하고 싶은 일이 있나요?")
     }
 
     // ---- resultId() / turn-scoped result ids (#131 후속) ---------------------------------------
