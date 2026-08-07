@@ -18,7 +18,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 3. **`feature ↛ app`** — 피처는 app을 모른다.
 4. **`app`만이 `feature/*`를 의존한다.**
 5. **공통 도메인 버킷 금지(원칙) — 도메인은 피처 소유.** 전 피처가 공유하는 순수 도메인 타입 모듈(`core:model`)은 두지 않는다(2026-07-02 제거, #23). 도메인/모델의 공통 사용을 지양한다 — `core`/`common`에 공통이 몰리면 결합도가 급격히 커지고 "쉬운 선택"을 유도한다. 각 피처는 자기 도메인 객체를 자기 `domain/` 패키지에 `internal`로 정의·사용한다(피처끼리 동일 모델을 강제 공유하지 않는다). 정말 여러 피처가 공유해야 하는 도메인(예: User)이라면 `core`/`common`이 아니라 `:feature:<name>:common:domain` 같은 **스코프된 서브모듈**로 두고 다른 피처가 **제한적으로** 접근한다(User처럼 singleton 관리가 아니라면 굳이 공통 제공할 필요도 없다). **좁은 예외(2026-07-11, #110) — `core:common`의 최소 공유 도메인 enum:** 순수하고 안정적인 **값 enum**이 2피처 + 공유 인프라(core:ui 배지/색)에 걸쳐 쓰일 때는 `core:common`에 **최소한으로** 얹는 것을 허용한다(`model/Importance`·`model/TaskStatus`, compose-free). 이는 `:feature:<name>:common:domain` 스코프 서브모듈보다 가벼운 형태로(별도 서브모듈 없이 이미 전 모듈이 의존하는 leaf에 얹음), todo·chat이 각자 중복 정의하던 `Importance`/`TaskStatus`(+서로를 잇던 `ImportanceBridge`)를 폐기해 브리지 변환을 없앤다. #23·#92의 "도메인=피처 소유" 기본은 유지되되(임의 도메인 타입을 core로 올리는 것은 여전히 금지), core:common의 역할이 **"순수 인프라(MVI base·dispatcher·유틸)"에서 "인프라 + 최소 공유 도메인 enum"으로 확장**됐다. compose 의존(색 매핑)은 여전히 도메인을 볼 수 있는 `core:ui`가 소유한다(`UntangleColors.priority(Importance)` 확장) — enum 자체는 색·저장 표현을 모른다.
-6. **피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존할 수 있다** — 피처는 자기 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource들을 **조합(compose)**한다: local datasource=`core:database`의 DAO(주입), remote datasource=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 Retrofit service(`data/remote/service`)를 호출해 `checkResponse`로 언랩; service·DTO는 `core:network`가 제공하는 구성된 `Retrofit`로 `data/remote/`에서 생성, `@GET ...: Response<FeatureDto>` + 피처 소유 DTO), prefs datasource=`core:datastore`의 DataStore(내부 패키지 구조는 §4·§4-D). `core:network`는 **전송 요소**(구성된 `Retrofit` + OkHttp 인터셉터[공통 Header·Auth 토큰 seam·logging] + kotlinx `Converter` + 언랩 헬퍼 `checkResponse` + `error/` 에러 타입[`HttpResponseException`·`HttpResponseStatus`·`isCommonErrorHandling`; 에러 **본문 파싱은 피처 소유** — `HttpErrorType` seam·`matchErrorTypeOrNull`은 2026-08-07 제거] + `TokenProvider`·`TokenRefresher` auth seam(401 single-flight refresh·rotation 재시도는 internal `TokenAuthenticator`=OkHttp `Authenticator`; `TokenProvider` 기본 바인딩은 없다 — no-op(release)·debug `TEST_KEY` 부트스트랩(#120)을 모두 폐기하고 실 `TokenProvider`/`TokenRefresher` 바인딩은 `feature:login`이 제공, #113))만 제공하고 **서버와 직접 대화하지 않는다** — 공유 network datasource(`UntangleNetworkDataSource`)·공통 성공 래퍼(`NetworkResponse<data>`)·공유 DTO(`NetworkItem`)·결과 래퍼/CallAdapter(`ApiResult`)는 없다(2026-07-02, #25 재설계 + TEA-250 에러 방식 전환; 성공 본문은 피처 자신의 DTO라 공통 envelope 없음, 실패는 `checkResponse`가 던지는 `HttpResponseException`(비2xx)과 표준 전파되는 `IOException`(오프라인/전송)으로 돌아오며 피처 Repository가 `runCatching`으로 구분·번역한다). 이 Repository 구현이 offline-first(Room=SSOT)·Entity↔domain·DTO↔domain ACL 매핑·동기화를 담당하고, 피처 `domain/usecase`(UseCase)가 `domain/repository` 인터페이스에 의존한다. **공유(core 레벨) Repository 계층은 현재 없다**(`core:data` 제거, YAGNI) — NIA `OfflineFirst*Repository` 패턴을 core:data가 아닌 각 피처 `data/repository/`에 둔 형태다. 여러 피처가 같은 데이터 접근을 중복하기 시작하면 그때 `core:data`(공통 Repository API)를 재도입한다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때 build.gradle.kts에 추가한다.
+6. **피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존할 수 있다** — 피처는 자기 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource들을 **조합(compose)**한다: local datasource=`core:database`의 DAO(주입), remote datasource=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 Retrofit service(`data/remote/service`)를 호출해 `checkResponse`로 언랩; service·DTO는 `core:network`가 제공하는 구성된 `Retrofit`로 `data/remote/`에서 생성, `@GET ...: Response<FeatureDto>` + 피처 소유 DTO), prefs datasource=`core:datastore`의 DataStore(내부 패키지 구조는 §4·§4-D). `core:network`는 **전송 요소**(구성된 `Retrofit` + OkHttp 인터셉터[공통 Header·Auth 토큰 seam·logging] + kotlinx `Converter` + 언랩 헬퍼 `checkResponse` + `error/` 에러 타입[`HttpResponseException`·`HttpResponseStatus`·`isCommonErrorHandling`; 에러 **본문 파싱은 피처 소유** — `HttpErrorType` seam·`matchErrorTypeOrNull`은 2026-08-07 제거] + `TokenProvider`·`TokenRefresher` auth seam(401 재시도는 internal `TokenAuthenticator`=OkHttp `Authenticator`; **기본 바인딩은 없다** — no-op(release)·debug `TEST_KEY` 부트스트랩(#120)을 모두 폐기했고 실 바인딩은 **`core:auth`**가 제공한다[2026-08-07 이전엔 `feature:login`, #113]))만 제공하고 **서버와 직접 대화하지 않는다** — 공유 network datasource(`UntangleNetworkDataSource`)·공통 성공 래퍼(`NetworkResponse<data>`)·공유 DTO(`NetworkItem`)·결과 래퍼/CallAdapter(`ApiResult`)는 없다(2026-07-02, #25 재설계 + TEA-250 에러 방식 전환; 성공 본문은 피처 자신의 DTO라 공통 envelope 없음, 실패는 `checkResponse`가 던지는 `HttpResponseException`(비2xx)과 표준 전파되는 `IOException`(오프라인/전송)으로 돌아오며 피처 Repository가 `runCatching`으로 구분·번역한다). 이 Repository 구현이 offline-first(Room=SSOT)·Entity↔domain·DTO↔domain ACL 매핑·동기화를 담당하고, 피처 `domain/usecase`(UseCase)가 `domain/repository` 인터페이스에 의존한다. **공유(core 레벨) Repository 계층은 현재 없다**(`core:data` 제거, YAGNI) — NIA `OfflineFirst*Repository` 패턴을 core:data가 아닌 각 피처 `data/repository/`에 둔 형태다. 여러 피처가 같은 데이터 접근을 중복하기 시작하면 그때 `core:data`(공통 Repository API)를 재도입한다. 단, **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때 build.gradle.kts에 추가한다.
 
 > **이번 개정(2026-07-01, core:data 제거)으로도 유지되는 불변:** `app → feature/* → core/*` 방향, `feature ↛ feature`, `core ↛ feature/app`, vertical slice 가시성(진입점 Route만 `public`). 바뀐 것은 규칙 6 하나뿐 — 피처의 데이터 접근 경로가 `core:data`(공유 Repository) 경유에서 **피처 `data/`의 Repository가 하위 datasource(core:database DAO / core:network가 제공한 `Retrofit`로 만든 피처 소유 Retrofit service / core:datastore DataStore)를 직접 조합**하는 방식으로 반전됐다.
 
@@ -36,25 +36,28 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 
 `✓` = 의존 허용. 빈칸 = 금지. 가로(소비자)가 세로(생산자)를 의존.
 
-| 소비자 \ 생산자 | common | designsystem | ui | navigation | analytics | datastore | database | network |
+| 소비자 \ 생산자 | common | designsystem | ui | navigation | analytics | datastore | database | network | auth |
 |---|---|---|---|---|---|---|---|---|---|
-| **core:common** | — | | | | | | | |
-| **core:designsystem** | | — | | | | | | |
-| **core:ui** | ✓ | ✓ | — | | ✓ | | | |
-| **core:navigation** | | | | — | | | | |
-| **core:analytics** | | | | | — | | | |
-| **core:datastore** | ✓ | | | | | — | | |
-| **core:database** | ✓ | | | | | | — | |
-| **core:network** | ✓ | | | | | | | — |
-| **feature:login** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **feature:onboarding** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **feature:chat** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **feature:todo** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **feature:settings** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **app** | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
-| **baselineprofile** | | | | | | | | |
+| **core:common** | — | | | | | | | | |
+| **core:designsystem** | | — | | | | | | | |
+| **core:ui** | ✓ | ✓ | — | | ✓ | | | | |
+| **core:navigation** | | | | — | | | | | |
+| **core:analytics** | | | | | — | | | | |
+| **core:datastore** | ✓ | | | | | — | | | |
+| **core:database** | ✓ | | | | | | — | | |
+| **core:network** | ✓ | | | | | | | — | |
+| **core:auth** | ✓ | | | | ✓ | ✓ | | ✓ | — |
+| **feature:login** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **feature:onboarding** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| **feature:chat** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| **feature:todo** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| **feature:settings** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| **app** | ✓ | ✓ | ✓ | ✓ | ✓ | | | | |
+| **baselineprofile** | | | | | | | | | |
 
 > **`core:model` 열/행은 제거됐다(#23).** 공유 순수 도메인 타입 모듈이 없어졌다 — 도메인은 피처 `domain/` 소유가 기본, 진짜 공유는 `:feature:<name>:common:domain` 스코프 서브모듈로만(§1.5·§3). 이 매트릭스의 core 토대 leaf는 이제 `core:common`(MVI base)·`core:designsystem`이며, `core:navigation`/`core:analytics`는 내부 의존 0(외부 nav3/compose.runtime만).
+
+> **2026-08-07: `:core:auth` 신설 — 토큰 수명주기를 로그인에서 분리.** `feature:login`이 화면·Google 자격 증명 교환과 **토큰 관리**(메모리 캐시·prefs 영속·콜드스타트 하이드레이션·401 single-flight 갱신·강제 로그아웃·`TokenProvider`/`TokenRefresher` 바인딩)를 함께 들고 있던 것을 갈랐다. 새 모듈이 `feature:auth`가 **아닌** 이유는 §1.1(`feature ↛ feature`) 때문이다 — 로그인이 그것을 의존해야 하므로 core여야 한다. **엔드포인트 소유 경계**: `auth/login`은 여전히 `feature:login`(로그인 프로토콜), `auth/refresh`는 `core:auth`(토큰 수명주기). 로그인은 교환 응답을 `TokenManager.persist(AuthTokens)`로 넘길 뿐 저장·캐싱·갱신을 모른다. **로그아웃은 이 모듈에 없다** — 세션을 비우는 주체는 `feature:settings`이고(§3-A), `core:auth`가 그 저장소를 관찰해 따라 내린다. 신규 셀 4개(`core:auth` → common·analytics·datastore·network)와 `feature:login → core:auth` 하나가 열렸고, **방향 규칙은 불변**(core→core 하강 + feature→core). 다른 피처는 토큰을 볼 이유가 없어 `auth` 열이 비어 있다 — 두 번째 소비자가 생기면 그때 연다. 콜드스타트 우회 훅(`StartupAuthBootstrap`)은 `core:auth`가 **정의**하고 바인딩은 buildType별로 `feature:login`이 채운다(core:network의 `TokenProvider` 선례와 같은 형상).
 
 > **2026-07-29 (#191): `core:ui → core:analytics` 허용(신규 셀).** Compose 계측 확장(`TrackScreenViewEvent`·`LocalAnalyticsHelper`·`logXxx`)은 `core:analytics`가 아니라 **`core:ui`에 둔다** — 계측 seam을 compose-free로 유지하기 위한 배치이고(§3), 그러면 `core:ui`가 `AnalyticsHelper` 타입을 알아야 한다. **방향 규칙 준수**: core→core 하강이며 `core ↛ feature/app`을 건드리지 않는다. **순환 없음**: `core:analytics`의 프로젝트 의존은 **0**(외부 firebase-bom/analytics/crashlytics만, convention plugin `untangle.android.library`+`untangle.android.hilt`도 프로젝트 의존을 주입하지 않는다) — 그래프의 sink라 어떤 모듈이 이를 의존해도 사이클이 생길 수 없다. **`api`로 선언한다**: `LocalAnalyticsHelper: ProvidableCompositionLocal<AnalyticsHelper>`와 확장 시그니처가 `AnalyticsHelper`를 `core:ui`의 **public API에 노출**하므로 소비자 컴파일에 그 타입이 필요하다 — `androidx.metrics.performance`(JankStats)를 `api`로 노출하는 기존 선례와 같은 이유이며, 특히 `app`은 `core:analytics`를 직접 선언하지 않으므로(조립만) 이 전이 노출이 없으면 컴포지션 루트에서 `LocalAnalyticsHelper`를 제공할 수 없다. 피처 쪽은 feature convention plugin이 이미 `core:analytics`를 주입하므로 이 셀과 무관하게 seam을 직접 본다(ViewModel 주입 경로).
 
@@ -90,7 +93,8 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | Item 저장·조회·동기화 | 피처 `data/repository/` 패키지 **Repository 구현** | 하위 datasource(local=`core:database` DAO·remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service `data/remote/service` 호출 + `checkResponse` 언랩)·prefs=`core:datastore` DataStore)를 **조합**; offline-first·Entity/DTO↔domain ACL 매핑·sync는 이 Repository가 담당. 인터페이스는 `domain/repository`, 구현은 `data/repository/`(§4-B). 공유(core) Repository 없음 |
 | Room Entity/DAO/DB | `core:database` | 공유 영속화(피처 `data/repository/`의 Repository 구현이 local datasource=DAO로 소비). 현 단계 기반이 Database 중심이라 공유 유지(§3-A) |
 | 전송 요소(구성된 Retrofit·인터셉터[Header/Auth]·`checkResponse` 언랩 헬퍼·`error/` 에러 타입·`TokenProvider` seam) | `core:network` | 공유 전송 요소만 제공; 실제 서버 통신(피처 소유 Retrofit service interface·DTO·RemoteDataSource)은 피처 `data/remote/`가, 예외→도메인 에러 번역은 피처 `data/repository/`가 소유(#25·TEA-250·§4) |
-| 진짜 공유 prefs(세션·인증 등) | `core:datastore`(최소) | 진짜 공유(세션/인증)만 최소한 유지(§3-A, Principle B). **실체화됨**: `SessionPreferencesDataSource`(+`StoredSession`) — feature:login 소유(문서→코드, #113) |
+| 진짜 공유 prefs(세션·인증 등) | `core:datastore`(최소) | 진짜 공유(세션/인증)만 최소한 유지(§3-A, Principle B). **실체화됨**: `UserPreferencesDataSource`(+`StoredSession`) — 계정 수명을 공유하는 키(토큰·이름·온보딩·Revisit)를 **한 파일**에 모은다(2026-08-07 `SessionPreferencesDataSource` 병합). 토큰 읽기·쓰기는 `core:auth`, 계정 데이터는 각 피처 |
+| 토큰 수명주기(메모리 캐시·갱신·강제 로그아웃) | `core:auth` | 로그인 **화면·프로토콜**과 토큰 **관리**는 다른 관심사다(2026-08-07). 피처는 토큰 문자열을 얻을 수 없고, 요청에 붙이는 일은 core:network seam이 한다 |
 | 피처 전용 prefs | 그 피처 `data/repository/`(로컬 seam으로 조합) | 피처 전용 저장은 피처 소유(도메인과 같은 "피처 소유" 원칙) |
 | 로그아웃 시 전 DataStore 일괄 clear | `Clearable`/`DataStoreCleaner` seam (문서화 패턴 · 미배선) | 각 DataStore 소유자가 `Clearable` 기여, 로그아웃 UseCase가 원자적 clear-all. 현재 소비자 0 → dead code 미배선(§3-A) |
 | 한 피처 전용 화면 로직 | `feature:chat/presentation` 등 | 그 피처만 사용 (예시) |
@@ -107,7 +111,8 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 지양이 기본이되, `core:database`만 예외적으로 공유한다.
 
 - **`core:database`는 공유 유지.** 현 단계 기반이 Database 중심이라 공유 persistence로 수용한다(피처 `data/repository/`의 Repository 구현이 local datasource=DAO로 소비).
-- **`core:datastore`는 진짜 공유(세션/인증 등)만 최소한** 유지한다. 피처 전용 prefs(초안·화면 설정 등)는 각 피처 `data/repository/`(로컬 seam으로 조합)가 소유한다 — `core:datastore`에 몰아넣지 않는다. **세션/인증 prefs는 이제 `SessionPreferencesDataSource`(+`StoredSession`)로 실체화됐다**(과거 "문서화 패턴"에서 실배선으로 승격 — feature:login의 `SessionManager`가 콜드스타트 하이드레이션·토큰 저장 소유, #113). **로그아웃 seam은 이제 실제로 행사된다**: `feature:settings`가 로그아웃 시 `core:datastore`의 `SessionPreferencesDataSource.clear()`를 호출해 공유 세션 store를 비우고(feature→core:datastore 허용 셀 — `feature:settings`는 `feature:login`을 의존하지 않는다, feature↛feature 유지), `feature:login`의 `SessionManager`가 그 store(`SessionPreferencesDataSource.session` Flow)를 **관찰**하므로 clear가 로그인 게이트 복귀로 전파된다(별도 `AuthController`·app-hoist `onLogout` 없음, #113).
+- **`core:datastore`는 진짜 공유(세션/인증 등)만 최소한** 유지한다. 피처 전용 prefs(초안·화면 설정 등)는 각 피처 `data/repository/`(로컬 seam으로 조합)가 소유한다 — `core:datastore`에 몰아넣지 않는다. **세션/인증 prefs는 `UserPreferencesDataSource`(+`StoredSession`)로 실체화돼 있고**(과거 "문서화 패턴"에서 실배선으로 승격 — #113), **2026-08-07 `SessionPreferencesDataSource`가 여기로 병합됐다**: 토큰과 계정 데이터(이름·온보딩·Revisit)는 로그아웃에서 늘 함께 사라져 **수명이 같으므로 파일도 하나**다. 나눠 두면 한쪽만 지우는 경로가 언제든 생기고, 합치면 로그아웃 clear가 **한 번의 원자적 `edit`**이라 "인증됨 ∧ 이름 없음" 중간 상태가 아예 표현되지 않는다. 기기 설정(`untangle_settings`)은 계정보다 오래 살아 여전히 별도 파일이다. 세션 Flow는 `distinctUntilChanged()`가 필수다 — 같은 파일의 이름·Revisit 키를 쓸 때마다 토큰이 그대로인 방출이 관찰자를 깨운다.
+- **로그아웃 seam은 실제로 행사된다**: `feature:settings`가 로그아웃 시 `UserPreferencesDataSource.clear()`를 호출해 계정 키를 통째로 비우고(feature→core:datastore 허용 셀 — settings는 `feature:login`을 의존하지 않는다, feature↛feature 유지), **`core:auth`**가 그 store의 `session` Flow를 **관찰**하므로 clear가 인메모리 토큰 폐기 → `authState` 전환 → 로그인 게이트 복귀로 전파된다(별도 `AuthController`·app-hoist `onLogout` 없음, #113). 토큰만 비우는 좁은 경로(`clearSession()`)는 이름을 아직 세우지 않은 온보딩 이탈 전용이다.
 - **로그아웃 시 전 모듈의 DataStore를 한 번에 clear**하는 좌표가 필요하다 → **`Clearable`(또는 `DataStoreCleaner`) seam 멀티바인딩 패턴**: 각 DataStore 소유자(`core:datastore`의 공유 prefs, 각 피처 `data/repository/`의 전용 prefs)가 `Clearable`을 구현·기여하고(Hilt `@IntoSet`), 로그아웃 UseCase가 주입받은 `Set<Clearable>`을 전부 **원자적으로 clear-all**한다. 소유는 분산돼도 초기화는 한 좌표에서 일괄 수행된다.
 - **⚠️ 지금은 문서화된 패턴일 뿐 미배선이다(YAGNI).** 현재 DataStore 소비자가 0이므로 dead code(빈 `Clearable` 구현·멀티바인딩 `@Module`)를 만들지 않는다 — 실제로 prefs를 소비하기 시작할 때 이 seam을 배선한다. 원칙과 패턴만 여기 남긴다.
 

@@ -15,7 +15,7 @@
 ## 여기 두는 것
 - `OnboardingNameRoute.kt` — **유일한 public** 진입점(stateful 호스트). 게이트가 app Scaffold **위**에서 렌더하므로 실패 스낵바는 자체 Scaffold에 로컬 호스팅한다(login `LoginRoute` 선례).
 - `presentation/` — `OnboardingContract`(MVI State/Intent/reducer Event/SideEffect 통합 파일), `OnboardingViewModel`(`BaseViewModel` — 저장 성공은 상태만, 실패만 스낵바), `OnboardingNameScreen`(stateless — TangleFace 110dp 히어로·"이름을 알려주세요!"·[확인] trim 빈 값 비활성). 화면 전용 컴포저블이 커지면 `presentation/component/`로 분리(#75 규약).
-- `domain/usecase/` — `SetUserNameUseCase`(`setUserName(trim)` + 제안 소비 `setSuggestedName(null)` — 두 쓰기는 원자적이지 않으므로 **제안 소비만 따로 감싼다**: 그 실패가 "이름 저장 실패"로 보고되면 게이트는 이미 넘어갔는데 호출부는 실패 분기를 타 stale 상태가 남고, 다른 계정으로 재로그인했을 때 이전 사용자 이름이 프리필된다. 남은 제안 자체는 해롭지 않다 — 다음 로그인이 항상 덮어쓴다), `SignOutUseCase`(반복 실패 탈출구 — 세션 store `clear()`만, §3-A seam), `GetSuggestedNameUseCase`(로그인이 남긴 제안을 **1회 스냅샷**으로 읽는다 — 관찰이면 화면이 떠 있는 동안 값이 바뀌어 입력 중인 이름을 덮는다). **`data/` 패키지는 없다** — 원격·Room 접근이 0이고 prefs 얇은 래퍼뿐이라 usecase가 core:datastore의 prefs datasource를 직접 주입한다(login SessionManager 선례).
+- `domain/usecase/` — `SetUserNameUseCase`(`setUserName(trim)` + 제안 소비 `setSuggestedName(null)` — 두 쓰기는 원자적이지 않으므로 **제안 소비만 따로 감싼다**: 그 실패가 "이름 저장 실패"로 보고되면 게이트는 이미 넘어갔는데 호출부는 실패 분기를 타 stale 상태가 남고, 다른 계정으로 재로그인했을 때 이전 사용자 이름이 프리필된다. 남은 제안 자체는 해롭지 않다 — 다음 로그인이 항상 덮어쓴다), `SignOutUseCase`(반복 실패 탈출구 — `UserPreferencesDataSource.clearSession()`으로 **토큰만**, §3-A seam: 이 화면은 `userName == null`일 때만 렌더돼 지울 계정 데이터가 없다), `GetSuggestedNameUseCase`(로그인이 남긴 제안을 **1회 스냅샷**으로 읽는다 — 관찰이면 화면이 떠 있는 동안 값이 바뀌어 입력 중인 이름을 덮는다). **`data/` 패키지는 없다** — 원격·Room 접근이 0이고 prefs 얇은 래퍼뿐이라 usecase가 core:datastore의 prefs datasource를 직접 주입한다(login 선례).
 
 ## 이름 프리필 (#208)
 - **제안은 확정값이 아니다** — 확정값(`userName`)에 쓰면 게이트가 이름 스텝을 통째로 건너뛴다. 제안 칸(`suggestedName`)은 따로 있고 이 화면만 읽는다.
