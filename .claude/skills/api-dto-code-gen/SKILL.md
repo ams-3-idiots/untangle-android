@@ -1,6 +1,6 @@
 ---
 name: api-dto-code-gen
-description: "예시 JSON 응답 → 피처 데이터 레이어 생성 절차의 정본. 방어적 DTO(@Serializable, 전 필드 nullable) · 피처 소유 Retrofit service(Response<Dto> 반환) · checkResponse 언랩(실패 시 HttpResponseException throw) · DTO→도메인 ACL 매핑 · offline-first Repository(runCatching 단일 에러 번역 지점) · Hilt 배선 · 피처별 ErrorType enum(HttpErrorType)까지 한 번에 만든다. '이 JSON으로 DTO 만들어줘', '이 API 배선해줘', '네트워크 연동 붙여줘', '원격 datasource 추가', 'API 연동/엔드포인트 추가' 요청 시 반드시 사용. 후속 작업 — 생성물 수정/보완/재실행, 다른 피처에 API 추가, DTO 필드 변경, 에러 처리 조정 — 에도 반드시 이 스킬을 사용. 단, 피처 모듈 자체의 스캐폴딩(presentation/data(remote·di·repository)/domain 골격·Route·Nav3·MVI 뼈대)은 feature-module-scaffold 소관 — 이 스킬은 'JSON→데이터 레이어' 절차만 담당한다."
+description: "예시 JSON 응답 → 피처 데이터 레이어 생성 절차의 정본. 방어적 DTO(@Serializable, 전 필드 nullable) · 피처 소유 Retrofit service(Response<Dto> 반환) · checkResponse 언랩(실패 시 HttpResponseException throw) · DTO→도메인 ACL 매핑 · offline-first Repository(runCatching 단일 에러 번역 지점) · Hilt 배선 · 에러 본문 키 분기(피처 소유 파싱)까지 한 번에 만든다. '이 JSON으로 DTO 만들어줘', '이 API 배선해줘', '네트워크 연동 붙여줘', '원격 datasource 추가', 'API 연동/엔드포인트 추가' 요청 시 반드시 사용. 후속 작업 — 생성물 수정/보완/재실행, 다른 피처에 API 추가, DTO 필드 변경, 에러 처리 조정 — 에도 반드시 이 스킬을 사용. 단, 피처 모듈 자체의 스캐폴딩(presentation/data(remote·di·repository)/domain 골격·Route·Nav3·MVI 뼈대)은 feature-module-scaffold 소관 — 이 스킬은 'JSON→데이터 레이어' 절차만 담당한다."
 ---
 
 # API DTO Code Gen — 예시 JSON → 피처 데이터 레이어 절차
@@ -35,7 +35,7 @@ description: "예시 JSON 응답 → 피처 데이터 레이어 생성 절차의
   - 2xx + null body → `IllegalStateException` throw
   - 비2xx → **`HttpResponseException`** throw (`error/` 패키지): `status: HttpResponseStatus`(주요 코드 enum + `Unknown`)·`rawCode: Int`(정확한 코드)·`errorRequestUrl`, 에러 본문은 `cause?.message`로 운반
   - **오프라인/전송 실패(`IOException`)는 여기서 매핑되지 않는다** — CallAdapter가 없으므로 suspend 호출 자체에서 표준 예외로 그대로 전파된다. 구분은 Repository의 `runCatching` 한 곳에서(§7).
-- **`error/` 에러 타입** (public) — `HttpResponseException`, `HttpResponseStatus`, `HttpErrorType`(피처 소유 에러 enum의 계약: `type`·`errorMsg`·`isHandledOnDomain`), `matchErrorTypeOrNull<E>()`(에러 본문↔피처 enum 매칭), `isCommonErrorHandling()`(401/404/5xx 공통 정책 신호).
+- **`error/` 에러 타입** (public) — `HttpResponseException`, `HttpResponseStatus`, `isCommonErrorHandling()`(401/404/5xx 공통 정책 신호). **에러 본문 파싱 seam은 없다**(2026-08-07 `HttpErrorType`·`matchErrorTypeOrNull` 제거) — 본문은 `cause?.message`에 원문 그대로 실려 오고 스키마 해석은 피처 몫.
 - **`TokenProvider`** (public `fun interface`, non-suspend) — auth seam. 기본 no-op 바인딩. 피처가 건드릴 일 없음.
 
 **공통 성공 래퍼·공유 DTO·network datasource·결과 래퍼(`ApiResult` 류)·CallAdapter는 없다(#25·TEA-250).** 백엔드가 `data` envelope로 감싸면 **그 피처 DTO에 명시적으로 모델링**한다 — 공통 언랩을 발명하지 말 것.
@@ -286,25 +286,30 @@ Room 캐싱 비대상(단순 조회 API)이면 `refresh(): SyncError?` 대신 `s
 1. **service (`data/remote/service`)**: `Response<Dto>`를 반환할 뿐 아무것도 처리하지 않는다. 언랩·분기·try/catch 전부 금지 — service는 선언만.
 2. **RemoteDataSource 언랩 (`data/remote/datasource`)**: 모든 service 호출은 `checkResponse(...)`를 통과한다(생 `response.body()!!` 금지). RemoteDataSource는 DTO를 돌려줄 뿐 **예외를 잡지 않고 그대로 전파**한다(when-분기 없음). 이때 던져지는 예외 3계열: **`HttpResponseException`**(비2xx — `rawCode`/`status`/에러 본문=`cause?.message`), **`IOException`**(오프라인/전송 — CallAdapter가 없어 표준 예외로 그대로 전파), **기타**(역직렬화 실패·null body 등).
 3. **Repository (`data/repository/`)**: `runCatching`으로 예외 3계열을 도메인 에러(`SyncError`)로 번역하는 **유일한 지점**(위 `toSyncError()`). when-분기는 여기 한 곳에만 존재한다. UseCase/ViewModel/화면에 `HttpResponseException`/`IOException`이 보이면 위반. 분류 도우미: `isCommonErrorHandling()`(401/404/5xx이면 공통 정책으로 빠지는 AndroidArchi 관례)를 써도 되고, 위처럼 rawCode를 직접 분기해도 된다 — 피처가 선택하되 한 곳에서만.
-4. **피처별 ErrorType enum (선택)**: 서버가 에러 본문에 **에러 키**를 내려주고 피처가 특정 키에 도메인 반응을 해야 하면, 피처가 `HttpErrorType` 구현 enum을 선언하고(`type` 키 관례: **`api.<feature>.<reason>`**) `matchErrorTypeOrNull<E>()`로 매칭한다. 매칭도 Repository 번역 지점 안에서:
+4. **에러 본문 키로 분기 (선택)**: rawCode만으로 갈라지지 않는 실패(같은 400 안의 여러 사유)를 구분해야 할 때만. **본문 파싱은 피처가 자기 DTO로** 한다 — core:network는 `cause?.message`에 원문을 실어줄 뿐이다. 백엔드가 RFC7807이면 `data/remote/dto`에 방어적 `ProblemDto`를 두고 Repository 번역 지점 안에서 읽는다:
    ```kotlin
-   // domain/model — 피처 소유(도메인 에러 타입)
-   internal enum class <FeatureUpper>ErrorType(
-       override val type: String,
-       override val errorMsg: String,
-       override val isHandledOnDomain: Boolean,
-   ) : HttpErrorType {
-       DUPLICATE("api.<featureLower>.duplicate", "이미 존재하는 항목", true),
-   }
+   // data/remote/dto — 전 필드 nullable(에러 본문은 성공 응답보다 모양이 덜 안정적이다)
+   @Serializable
+   internal data class ProblemDto(
+       val type: String? = null,
+       val title: String? = null,
+       val status: Int? = null,
+       val detail: String? = null,
+   )
 
-   // toSyncError() 안에서:
+   // toSyncError() 안에서 — 파싱 실패는 조용히 폴백(본문이 JSON이 아닐 수 있다: 프록시 HTML 등)
    is HttpResponseException -> when {
-       matchErrorTypeOrNull<<FeatureUpper>ErrorType>() == <FeatureUpper>ErrorType.DUPLICATE -> SyncError.DUPLICATE
+       problemTypeOrNull() == "api.<featureLower>.duplicate" -> SyncError.DUPLICATE
        rawCode == 401 -> SyncError.UNAUTHORIZED
        ...
    }
+
+   private fun HttpResponseException.problemTypeOrNull(): String? =
+       cause?.message?.let { body ->
+           runCatching { PROBLEM_JSON.decodeFromString<ProblemDto>(body).type }.getOrNull()
+       }
    ```
-   공유 에러 enum은 없다 — `HttpErrorType` seam만 core:network 소유, enum은 피처 소유.
+   **rawCode 폴백을 함께 두어라** — 서버가 키를 안 실어 보내는 경로가 반드시 생긴다. 공유 에러 enum도, 공유 파서도 없다(2026-08-07: 본문 **전문**과 키를 문자열 비교하던 `matchErrorTypeOrNull` seam은 JSON 본문에서 발화하지 못해 제거됐다 — 파싱 없이 키를 맞추려 하지 마라).
 5. **offline-first**: 원격 실패는 **부가 신호**다. 화면 데이터는 Room(SSOT) Flow가 계속 지탱하므로 실패해도 빈 화면/크래시가 아니라 "캐시 + 안내"가 된다.
 6. **ViewModel (presentation)**: 도메인 에러를 MVI **`SideEffect`**(스낵바/토스트 — 일회성)로 노출한다. `UiState`에는 `isSyncing` 같은 최소 플래그만. `BaseViewModel`(core:common `base/BaseViewModel.kt`)의 `setSideEffect(...)`를 사용한다 — 별도 메시지 채널을 만들지 않는다.
 
@@ -344,7 +349,7 @@ override fun reduce(state: <FeatureUpper>Contract.State, event: <FeatureUpper>Co
 | `IOException` → `OFFLINE` | 연결 없음/타임아웃 | 오프라인 안내 + Room 캐시 그대로 표시(offline-first가 본체) |
 | 기타 예외 → `UNKNOWN` | 역직렬화 실패·null body 등 | 일반 오류 안내, throwable 로그(방어적 DTO가 대부분 예방) |
 
-> 401/404/5xx는 `isCommonErrorHandling()`가 true — 피처별 특수 처리 대상이 아니라 공통 정책 후보다. 피처 고유 반응이 필요한 에러만 `HttpErrorType` enum으로 승격한다.
+> 401/404/5xx는 `isCommonErrorHandling()`가 true — 피처별 특수 처리 대상이 아니라 공통 정책 후보다. 피처 고유 반응이 필요한 에러만 본문 키로 분기한다(§7-4).
 
 ## 8. Hilt 배선 (`data/di`)
 
@@ -420,7 +425,7 @@ internal abstract class <FeatureUpper>RepositoryModule {
 - **`runCatching`/try-catch를 Repository 밖(UseCase·ViewModel·화면)에 두지 마라** — 전송 예외가 domain 위로 새 나가면 위반. 번역 지점은 한 곳.
 - **`IOException`을 core:network에서 매핑해달라고 요청하지 마라** — 오프라인은 표준 예외 전파가 계약이다(KDoc 명시). Repository가 구분한다.
 - **공통 성공 래퍼/`.data` 언랩을 발명하지 마라** — envelope는 그 피처 DTO에 명시적으로 모델링(#25).
-- **공유 에러 enum을 만들지 마라** — `HttpErrorType`은 seam(interface)만 공유, enum은 피처 소유(`api.<feature>.<reason>` 키).
+- **에러 본문 파싱을 core:network로 올리지 마라** — 본문 스키마는 엔드포인트 소유다. 공유 에러 enum도, 공유 파서도 없다(§7-4).
 - **DTO→도메인 매핑을 domain/presentation에 두지 마라** — ACL은 `data/remote/`·`data/repository/` 전용. 도메인 모델에 `@Serializable`이 붙는 순간 위반.
 - **금액을 Double로 받지 마라** — String? → BigDecimal (§3 표).
 - **피처에서 `Json`/OkHttp/baseUrl을 새로 만들지 마라** — 전송 요소는 core:network 소유. 필요한 설정 변경(타임아웃 등)은 network-engineer 소관.
