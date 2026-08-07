@@ -4,13 +4,13 @@
 
 ## 역할
 - **로그인 직후 프로필 셋업 슬라이스(#129)** — 현재는 온보딩 이름 입력 화면 하나(향후 온보딩 스텝이 늘면 여기에). 이름 저장(user prefs) 자체가 온보딩 완료 신호다: feature:login 게이트가 `core:datastore` `UserPreferencesDataSource.userName` Flow를 관찰하고 있어 저장이 반영되는 순간 앱 콘텐츠로 교체된다(네비게이션 효과 없음 — "전역 상태만 뒤집는" 관례).
-- **게이트가 아니라, 게이트의 슬롯으로 렌더되는 화면이다.** 백스택 목적지도 오버레이도 아니어서 **NavKey를 정의·소비하지 않는다** — feature:login `LoginGate(onboarding = ...)` 슬롯에 **app이** `OnboardingNameRoute()`를 주입한다(feature↛feature: login은 이 모듈을 모르고, 조립은 유일하게 피처들을 의존하는 app 소관).
+- **루트 게이트의 한 분기로 렌더되는 화면이다.** 백스택 목적지도 오버레이도 아니어서 **NavKey를 정의·소비하지 않는다** — app의 `MainActivity`가 `Onboarding` 분기에서 `OnboardingNameRoute()`를 직접 부른다(feature↛feature: login은 이 모듈을 모른다).
 - **이름은 로그인 provider가 준 값으로 프리필된다**(#208) — feature:login이 세션 교환 **앞에서** `UserPreferencesDataSource.setSuggestedName()`에 기록하고, 이 화면이 진입 시 1회 읽는다. 제안이지 확정값이 아니라 사용자가 그대로 지우고 다시 쓸 수 있다.
 - **정상 이탈 경로는 저장 성공 하나다**(#208, iOS #134 후속 역반영): 좌상단 뒤로가기(=로그아웃)는 버튼이 로그아웃이라는 사실이 드러나지 않아 오해를 샀다 → 제거. 계정을 잘못 골랐을 때의 탈출구는 **이름 저장 → 설정 → 로그아웃**이다.
 - **저장이 연속 2회 실패하면 로그아웃 탈출구가 열린다**: 유일한 출구가 "저장 성공"이라 영구적으로 실패하는 쓰기(prefs 손상)에서는 진행도 이탈도 불가능한 하드 락이 된다. 임계치·노출은 `State.saveFailures`/`canSignOut` 순수 파생이고 카운터는 `reduce`에서만 움직인다. 첫 실패의 동작은 그대로(스낵바 재시도 안내) — 흔한 일시 실패에 이탈을 권하지 않는다. 라벨이 곧 결과("로그아웃하고 다시 시작하기")고 확인 모달은 두지 않는다: 뜻을 감춘 어포던스가 바로 위 항목의 실패 원인이었고, 저장된 것이 없어 잃을 것도 없다.
 
 ## 공개 표면
-- **`OnboardingNameRoute`만 public** (루트 패키지 `com.untangle.feature.onboarding` — login이 `LoginGate`를 루트 패키지에 두는 선례). 나머지(Contract·ViewModel·Screen·UseCase)는 전부 `internal`.
+- **`OnboardingNameRoute`만 public** (루트 패키지 `com.untangle.feature.onboarding`). 나머지(Contract·ViewModel·Screen·UseCase)는 전부 `internal`.
 
 ## 여기 두는 것
 - `OnboardingNameRoute.kt` — **유일한 public** 진입점(stateful 호스트). 게이트가 app Scaffold **위**에서 렌더하므로 실패 스낵바는 자체 Scaffold에 로컬 호스팅한다(login `LoginRoute` 선례).
@@ -40,6 +40,6 @@
 - 색/문구 하드코딩 금지 — 스크린은 `UntangleTheme` 토큰·한국어 카피.
 
 ## 관련 모듈
-- `:feature:login` — `LoginGate`의 `onboarding` 슬롯이 이 화면을 렌더(직접 의존 없음 — 주입은 app). 게이트 신호(userName·세션)는 core:datastore 스토어 경유.
+- `:feature:login` — 직접 의존 없음. 같은 루트 게이트의 형제 분기다(게이트 신호 userName·세션은 core:datastore 경유).
 - `:core:datastore` — `UserPreferencesDataSource`(이름 저장 = 온보딩 완료 신호, 이름 제안 읽기).
-- `:app` — `LoginGate(onboarding = { OnboardingNameRoute() })` 슬롯 주입 조립점(+`justOnboarded`로 챗 오버레이 1회 자동 오픈).
+- `:app` — 루트 게이트 소유. `Onboarding` 분기가 이 화면을 렌더한다.
