@@ -1,4 +1,4 @@
-package com.untangle.core.auth.impl.remote
+package com.untangle.core.auth.remote
 
 import kotlinx.serialization.Serializable
 

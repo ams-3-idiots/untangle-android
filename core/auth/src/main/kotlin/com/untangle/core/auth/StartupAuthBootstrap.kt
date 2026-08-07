@@ -1,4 +1,4 @@
-package com.untangle.core.auth.api
+package com.untangle.core.auth
 
 /**
  * 저장된 세션이 비어 있을 때 콜드스타트 **1회** 조회되는 훅. 이 모듈이 하이드레이션 타이밍을 알기

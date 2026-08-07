@@ -2,6 +2,7 @@ package com.untangle.feature.settings.data.repository
 
 import android.util.Log
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
@@ -40,7 +41,8 @@ class AccountRepositoryImplTest {
     private val remote: AccountRemoteDataSource = mockk()
     private val taskDao: TaskDao = mockk(relaxed = true)
     private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
-    private val repo = AccountRepositoryImpl(remote, taskDao, userPreferences)
+    private val tokenManager: TokenManager = mockk(relaxed = true)
+    private val repo = AccountRepositoryImpl(remote, taskDao, userPreferences, tokenManager)
 
     /**
      * 실패 분기는 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 — 모듈 전체의
@@ -144,39 +146,23 @@ class AccountRepositoryImplTest {
     }
 
     @Test
-    fun `로그아웃은 토큰과 계정 데이터를 한 번의 clear로 비운다`() = runTest {
+    fun `로그아웃은 서버 폐기와 로컬 clear를 core auth에 위임한다`() = runTest {
         repo.logout()
 
-        // 두 스토어를 순서대로 비우던 시절의 "인증됨 ∧ 이름 없음" 창은 clear가 한 번의
-        // 원자적 edit이 되면서 표현될 수 없다 — 호출이 정확히 하나인 것이 그 근거다.
-        coVerify(exactly = 1) { userPreferences.clear() }
+        // 폐기가 refresh 토큰을 필요로 하는데 그 토큰은 이 피처에 노출되지 않는다 —
+        // 순서·best-effort·취소 불가는 전부 signOut() 계약이다.
+        coVerify(exactly = 1) { tokenManager.signOut() }
+        coVerify(exactly = 0) { userPreferences.clear() }
     }
 
     @Test
     fun `로그아웃 실패는 호출부로 던져지지 않는다`() = runTest {
-        coEvery { userPreferences.clear() } throws IOException("prefs corrupt")
+        // 호출부인 viewModelScope엔 핸들러가 없어 예외가 올라가면 로그인된 채로 앱이 죽는다.
+        coEvery { tokenManager.signOut() } throws IOException("prefs corrupt")
 
         val thrown = runCatching { repo.logout() }.exceptionOrNull()
 
         assertThat(thrown).isNull()
-    }
-
-    @Test
-    fun `로그아웃은 쓰기 도중 스코프가 걷혀도 clear를 끝낸다`() = runTest {
-        // 실제 순서: prefs가 비면 게이트가 로그인 화면으로 넘어가 이 엔트리와 스코프가 사라진다.
-        // 취소 가능한 자리면 그 취소가 진행 중인 쓰기를 잘라 토큰만 남은 반쪽 상태가 된다.
-        val job = Job()
-        var finished = false
-        coEvery { userPreferences.clear() } coAnswers {
-            job.cancel()
-            currentCoroutineContext().ensureActive()
-            finished = true
-        }
-
-        CoroutineScope(UnconfinedTestDispatcher(testScheduler) + job)
-            .launch { repo.logout() }
-
-        assertThat(finished).isTrue()
     }
 
     private fun assertLocalDataUntouched() {

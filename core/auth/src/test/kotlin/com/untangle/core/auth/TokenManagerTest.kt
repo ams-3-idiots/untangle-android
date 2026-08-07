@@ -1,34 +1,38 @@
-package com.untangle.core.auth.impl
+package com.untangle.core.auth
 
+import android.util.Log
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
-import com.untangle.core.auth.api.AuthState
-import com.untangle.core.auth.api.AuthTokens
-import com.untangle.core.auth.api.StartupAuthBootstrap
-import com.untangle.core.auth.impl.remote.AuthRemoteDataSource
-import com.untangle.core.auth.impl.remote.RefreshRequestDto
-import com.untangle.core.auth.impl.remote.TokenResponseDto
+import com.untangle.core.auth.remote.AuthRemoteDataSource
+import com.untangle.core.auth.remote.RefreshRequestDto
+import com.untangle.core.auth.remote.TokenResponseDto
 import com.untangle.core.datastore.user.StoredSession
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
@@ -39,7 +43,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * DataStore 왕복(쓰면 collect로 되돌아옴)이 그대로 재현된다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-class TokenManagerImplTest {
+class TokenManagerTest {
 
     private val cache = TokenMemoryCache()
     private val prefs: UserPreferencesDataSource = mockk(relaxed = true)
@@ -50,6 +54,21 @@ class TokenManagerImplTest {
 
     /** 시작 상태는 이 값을 세팅해서 만든다 — 콜드스타트 = 하이드레이션 첫 방출. */
     private val persisted = MutableStateFlow<StoredSession?>(null)
+
+    /**
+     * `signOut`의 폐기 실패 분기가 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 —
+     * 모듈 전체의 `isReturnDefaultValues`를 켜지 않고 이 심볼만 잠재운다.
+     */
+    @Before
+    fun stubAndroidLog() {
+        mockkStatic(Log::class)
+        every { Log.w(any<String>(), any<String>()) } returns 0
+    }
+
+    @After
+    fun unstubAndroidLog() {
+        unmockkStatic(Log::class)
+    }
 
     @Before
     fun setUp() {
@@ -64,8 +83,11 @@ class TokenManagerImplTest {
      * 콜드스타트가 끝나 있고, 이후 [persisted] 세팅도 그 자리에서 반영된다. `backgroundScope`의
      * 기본 디스패처는 전경이 대기할 때만 돌아 `advanceUntilIdle()`로도 첫 방출을 끌어낼 수 없다
      * (Job은 그대로 써서 테스트 종료 시 수집이 취소되게 둔다).
+     *
+     * 하이드레이션은 생성이 아니라 [TokenManager.start]가 건다 — 컴포지션 루트가 부르는 그 지점을
+     * 여기서도 그대로 지난다.
      */
-    private fun TestScope.tokenManager(): TokenManagerImpl = TokenManagerImpl(
+    private fun TestScope.tokenManager(): TokenManager = TokenManager(
         cache = cache,
         prefs = prefs,
         remote = remote,
@@ -73,7 +95,7 @@ class TokenManagerImplTest {
         analytics = analytics,
         sessionRecorder = sessionRecorder,
         scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
-    )
+    ).apply { start() }
 
     @Test
     fun `refresh - 다른 호출이 이미 회전했으면 네트워크 없이 그 토큰을 쓴다`() = runTest {
@@ -81,7 +103,7 @@ class TokenManagerImplTest {
         val manager = tokenManager()
 
         // 401을 받은 요청이 들고 있던 토큰(stale)과 현재 토큰이 다르다 = 이미 누가 회전시켰다.
-        assertThat(manager.refresh(STALE_ACCESS)).isEqualTo(NEW_ACCESS)
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isEqualTo(NEW_ACCESS)
 
         coVerify(exactly = 0) { remote.refresh(any()) }
     }
@@ -93,7 +115,7 @@ class TokenManagerImplTest {
         val manager = tokenManager()
         coEvery { remote.refresh(any()) } returns tokens()
 
-        assertThat(manager.refresh(STALE_ACCESS)).isEqualTo(NEW_ACCESS)
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isEqualTo(NEW_ACCESS)
 
         coVerify(exactly = 1) { remote.refresh(RefreshRequestDto(OLD_REFRESH)) }
     }
@@ -111,14 +133,14 @@ class TokenManagerImplTest {
         }
 
         // 실제 스레드로 겹친다 — 프로덕션에서도 OkHttp Authenticator 스레드가 blocking 호출한다.
-        val first = async(Dispatchers.IO) { manager.refresh(STALE_ACCESS) }
+        val first = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
         // 첫 호출이 네트워크에 들어간 뒤에야 겹친다 — 못 들어갔으면 겹침이 성립하지 않으므로
         // 무한 대기 대신 여기서 실패한다.
         val entered = withContext(Dispatchers.IO) {
             firstCallEntered.await(OVERLAP_TIMEOUT_SEC, TimeUnit.SECONDS)
         }
         assertThat(entered).isTrue()
-        val second = async(Dispatchers.IO) { manager.refresh(STALE_ACCESS) }
+        val second = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
         releaseNetwork.complete(Unit)
 
         assertThat(first.await()).isEqualTo(NEW_ACCESS)
@@ -133,9 +155,9 @@ class TokenManagerImplTest {
         val manager = tokenManager()
         coEvery { remote.refresh(any()) } returns tokens()
 
-        manager.refresh(STALE_ACCESS)
+        manager.refreshBlocking(STALE_ACCESS)
 
-        assertThat(cache.accessToken()).isEqualTo(NEW_ACCESS)
+        assertThat(cache.token()).isEqualTo(NEW_ACCESS)
         // refresh 토큰을 안 바꾸면 다음 401이 이미 소비된 토큰으로 나간다(rotation 서버 계약).
         assertThat(cache.refreshToken()).isEqualTo(NEW_REFRESH)
         assertThat(persistedSession().refreshToken).isEqualTo(NEW_REFRESH)
@@ -149,9 +171,62 @@ class TokenManagerImplTest {
 
         // persist()의 require를 여기서 앞당기지 않으면 OkHttp Authenticator 안에서 던져
         // 인증 실패가 아니라 크래시가 된다.
-        assertThat(manager.refresh(STALE_ACCESS)).isNull()
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
 
-        assertThat(cache.accessToken()).isNull()
+        assertThat(cache.token()).isNull()
+        coVerify(exactly = 1) { prefs.clear() }
+    }
+
+    @Test
+    fun `signOut - 저장된 refresh 토큰으로 서버 세션을 폐기한 뒤 로컬을 비운다`() = runTest {
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        coEvery { remote.logout(any()) } returns Unit
+
+        manager.signOut()
+
+        // 순서가 뒤집히면 폐기할 대상을 알 수 없다 — 로컬을 먼저 비우면 토큰이 사라진다.
+        coVerifyOrder {
+            remote.logout(RefreshRequestDto(OLD_REFRESH))
+            prefs.clear()
+        }
+        assertThat(cache.token()).isNull()
+        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
+    }
+
+    @Test
+    fun `signOut - 폐기가 실패해도 로컬은 비운다`() = runTest {
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        coEvery { remote.logout(any()) } throws IOException("offline")
+
+        manager.signOut()
+
+        // 서버에 닿지 못했다고 로그인 상태로 남기면 오프라인에서 로그아웃을 할 수 없다.
+        assertThat(cache.refreshToken()).isNull()
+        coVerify(exactly = 1) { prefs.clear() }
+    }
+
+    @Test
+    fun `signOut - 폐기가 응답하지 않아도 상한 뒤 로그아웃을 끝낸다`() = runTest {
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        coEvery { remote.logout(any()) } coAnswers { awaitCancellation() }
+
+        manager.signOut()
+
+        // 상한이 없으면 느린 왕복이 화면 전환을 붙잡는다(가상 시간이라 즉시 통과).
+        coVerify(exactly = 1) { prefs.clear() }
+        assertThat(cache.refreshToken()).isNull()
+    }
+
+    @Test
+    fun `signOut - 저장된 토큰이 없으면 네트워크 없이 비운다`() = runTest {
+        val manager = tokenManager()
+
+        manager.signOut()
+
+        coVerify(exactly = 0) { remote.logout(any()) }
         coVerify(exactly = 1) { prefs.clear() }
     }
 
@@ -160,7 +235,7 @@ class TokenManagerImplTest {
         val manager = tokenManager()
         var memoryAtPersist: String? = null
         coEvery { prefs.updateSession(any()) } answers {
-            memoryAtPersist = cache.accessToken()
+            memoryAtPersist = cache.token()
             persisted.value = firstArg()
         }
 
@@ -177,7 +252,7 @@ class TokenManagerImplTest {
         val thrown = runCatching { manager.persist(AuthTokens("   ", NEW_REFRESH)) }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java)
-        assertThat(cache.accessToken()).isNull()
+        assertThat(cache.token()).isNull()
         coVerify(exactly = 0) { prefs.updateSession(any()) }
     }
 
@@ -188,7 +263,7 @@ class TokenManagerImplTest {
         val thrown = runCatching { manager.persist(AuthTokens(NEW_ACCESS, "")) }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java)
-        assertThat(cache.accessToken()).isNull()
+        assertThat(cache.token()).isNull()
         coVerify(exactly = 0) { prefs.updateSession(any()) }
     }
 
@@ -198,7 +273,7 @@ class TokenManagerImplTest {
         val manager = tokenManager()
         coEvery { remote.refresh(any()) } returns tokens()
 
-        manager.refresh(STALE_ACCESS)
+        manager.refreshBlocking(STALE_ACCESS)
         manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH))
 
         // 토큰 커밋에 login_completed를 붙이면 401을 많이 받는 사용자일수록 여러 번 로그인한
@@ -212,9 +287,9 @@ class TokenManagerImplTest {
         val manager = tokenManager()
         coEvery { remote.refresh(any()) } throws IllegalStateException("refresh rejected")
 
-        assertThat(manager.refresh(STALE_ACCESS)).isNull()
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
 
-        assertThat(cache.accessToken()).isNull()
+        assertThat(cache.token()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
         // 이름·온보딩 상태가 남으면 다음 사용자가 이전 사용자 것을 물려받는다.
         coVerify(exactly = 1) { prefs.clear() }
@@ -224,7 +299,7 @@ class TokenManagerImplTest {
     fun `refresh - 저장된 refresh 토큰이 없으면 네트워크 없이 강제 로그아웃`() = runTest {
         val manager = tokenManager()
 
-        assertThat(manager.refresh(STALE_ACCESS)).isNull()
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
 
         coVerify(exactly = 0) { remote.refresh(any()) }
         coVerify(exactly = 1) { prefs.clear() }
@@ -236,7 +311,7 @@ class TokenManagerImplTest {
         val manager = tokenManager()
         coEvery { remote.refresh(any()) } throws CancellationException("scope gone")
 
-        val thrown = runCatching { manager.refresh(STALE_ACCESS) }.exceptionOrNull()
+        val thrown = runCatching { manager.refreshBlocking(STALE_ACCESS) }.exceptionOrNull()
 
         // 취소를 실패로 접으면 서버가 거절한 적도 없는데 세션이 지워져 정상 사용자가 쫓겨난다.
         assertThat(thrown).isInstanceOf(CancellationException::class.java)
@@ -255,7 +330,7 @@ class TokenManagerImplTest {
         // 서버 스키마상 refresh 응답엔 userId가 없다 — 부재는 "모른다"이지 "없다"가 아니다.
         coEvery { remote.refresh(any()) } returns tokens()
 
-        manager.refresh(STALE_ACCESS)
+        manager.refreshBlocking(STALE_ACCESS)
 
         assertThat(persistedSession().userId).isEqualTo(USER_ID)
         assertThat(cache.userId()).isEqualTo(USER_ID)
@@ -277,12 +352,46 @@ class TokenManagerImplTest {
     }
 
     @Test
+    fun `start 이전에는 하이드레이션이 돌지 않는다`() = runTest {
+        persisted.value = storedSession(userId = USER_ID)
+
+        // 생성자에 관찰을 걸면 "누가 이 싱글턴을 먼저 주입하느냐"에 시점이 달린다.
+        val manager = TokenManager(
+            cache = cache,
+            prefs = prefs,
+            remote = remote,
+            bootstrap = bootstrap,
+            analytics = analytics,
+            sessionRecorder = sessionRecorder,
+            scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
+        )
+
+        assertThat(cache.authState.value).isEqualTo(AuthState.Loading)
+        verify(exactly = 0) { analytics.setUserId(any()) }
+
+        manager.start()
+
+        assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `start는 두 번 불러도 수집을 한 번만 건다`() = runTest {
+        val manager = tokenManager()
+
+        manager.start()
+        // 초기 null 방출과 겹치지 않는 값으로 센다 — 중복 수집이면 방출마다 두 번 나간다.
+        persisted.value = storedSession(userId = USER_ID)
+
+        verify(exactly = 1) { analytics.setUserId(USER_ID) }
+    }
+
+    @Test
     fun `콜드스타트 - 첫 방출이 인메모리 스냅샷과 계측 신원을 세운다`() = runTest {
         persisted.value = storedSession(userId = USER_ID)
 
         tokenManager()
 
-        assertThat(cache.accessToken()).isEqualTo(NEW_ACCESS)
+        assertThat(cache.token()).isEqualTo(NEW_ACCESS)
         assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
         // 여기가 빠지면 재실행 후 모든 이벤트가 익명으로 나간다.
         verify { analytics.setUserId(USER_ID) }
@@ -297,7 +406,7 @@ class TokenManagerImplTest {
         // 설정 화면 로그아웃·계정 삭제가 지나는 경로 — 계정 prefs를 비우는 것이 전부다.
         persisted.value = null
 
-        assertThat(cache.accessToken()).isNull()
+        assertThat(cache.token()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
         verify { analytics.setUserId(null) }
         verify { sessionRecorder.setUserId(null) }
@@ -311,7 +420,7 @@ class TokenManagerImplTest {
 
         tokenManager()
 
-        assertThat(cache.accessToken()).isEqualTo(NEW_ACCESS)
+        assertThat(cache.token()).isEqualTo(NEW_ACCESS)
         assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
     }
 
@@ -324,7 +433,7 @@ class TokenManagerImplTest {
 
         // 무장한 채로 남으면 로그아웃이 곧바로 자동 재로그인으로 되돌아가 앱을 나갈 수 없다.
         coVerify(exactly = 0) { bootstrap.attempt() }
-        assertThat(cache.accessToken()).isNull()
+        assertThat(cache.token()).isNull()
     }
 
     @Test

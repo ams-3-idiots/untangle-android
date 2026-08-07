@@ -8,6 +8,9 @@ android {
 }
 
 dependencies {
+    // 로그아웃 = 서버 세션 폐기 + 로컬 clear. 토큰은 이 피처에 노출되지 않는다.
+    implementation(projects.core.auth)
+
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)

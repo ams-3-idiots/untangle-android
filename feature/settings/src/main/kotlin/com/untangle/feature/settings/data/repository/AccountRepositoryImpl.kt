@@ -1,6 +1,7 @@
 package com.untangle.feature.settings.data.repository
 
 import android.util.Log
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.datastore.user.UserPreferencesDataSource
@@ -20,6 +21,7 @@ internal class AccountRepositoryImpl @Inject constructor(
     private val remote: AccountRemoteDataSource,
     private val taskDao: TaskDao,
     private val userPreferences: UserPreferencesDataSource,
+    private val tokenManager: TokenManager,
 ) : AccountRepository {
 
     override suspend fun deleteAccount(): Boolean =
@@ -45,17 +47,16 @@ internal class AccountRepositoryImpl @Inject constructor(
         )
 
     /**
-     * 토큰과 계정 데이터가 한 스토어라 clear가 **한 번의 원자적 edit**이다 — 예전처럼 순서를 잡아
-     * "인증됨 ∧ 이름 없음" 창을 피할 필요가 없다(그 창은 이제 표현될 수 없다).
+     * **언제** 로그아웃할지는 이 화면이 정하고, **어떻게**(서버 세션 폐기 → 로컬 clear)는
+     * `:core:auth`가 안다 — 폐기가 refresh 토큰을 필요로 하는데 그 토큰은 이 피처에 노출되지
+     * 않는다. 순서·best-effort·취소 불가는 [TokenManager.signOut] 계약이다.
      *
-     * clear가 게이트를 뒤집어 이 호출의 스코프를 걷어내므로 [NonCancellable] 안에서 돈다. prefs
-     * 쓰기는 손상·IO로 던지는데, 예외가 올라가면 사용자는 로그인된 채로 앱이 죽는다.
+     * 여기서 한 번 더 감싸는 이유는 그 안의 prefs 쓰기가 손상·IO로 던질 수 있어서다 — 호출부인
+     * `viewModelScope`엔 핸들러가 없어 예외가 올라가면 사용자가 로그인된 채로 앱이 죽는다.
      */
     override suspend fun logout() {
-        withContext(NonCancellable) {
-            runCatchingCancellable { userPreferences.clear() }
-                .onFailure { Log.w(TAG, "logout: prefs clear failed", it) }
-        }
+        runCatchingCancellable { tokenManager.signOut() }
+            .onFailure { Log.w(TAG, "logout: sign-out failed", it) }
     }
 
     /**

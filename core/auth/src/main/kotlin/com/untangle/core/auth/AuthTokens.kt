@@ -1,4 +1,4 @@
-package com.untangle.core.auth.api
+package com.untangle.core.auth
 
 /**
  * 발급처(실 로그인·갱신·debug 지름길)와 무관한 토큰 한 벌. 토큰을 만들어 오는 쪽은 자기 wire DTO를
