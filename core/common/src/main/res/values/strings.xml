@@ -1,6 +1,0 @@
-<resources>
-    <!-- Importance 배지 라벨 — enum 항목이 직접 참조한다. -->
-    <string name="common_importance_high">높음</string>
-    <string name="common_importance_medium">중간</string>
-    <string name="common_importance_low">낮음</string>
-</resources>

@@ -31,7 +31,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleExpandVisibility
@@ -42,6 +41,7 @@ import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.Subtask
+import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
 
 private val CardCheckSize = 24.dp

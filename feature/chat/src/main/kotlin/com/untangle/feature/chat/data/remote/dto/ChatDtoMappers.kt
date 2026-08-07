@@ -1,7 +1,7 @@
 package com.untangle.feature.chat.data.remote.dto
 
-import com.untangle.core.common.model.Importance
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult

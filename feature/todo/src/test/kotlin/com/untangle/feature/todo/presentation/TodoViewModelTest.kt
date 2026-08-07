@@ -2,13 +2,13 @@ package com.untangle.feature.todo.presentation
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.common.model.Importance
-import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.RecordingAnalyticsHelper
+import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
+import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase

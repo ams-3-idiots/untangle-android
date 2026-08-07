@@ -1,10 +1,10 @@
 package com.untangle.feature.todo.data.mapper
 
-import com.untangle.core.common.model.Importance
-import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
+import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
+import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
 
 /**

@@ -1,8 +1,6 @@
 package com.untangle.feature.todo.data.repository
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.common.model.Importance
-import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
@@ -14,7 +12,9 @@ import com.untangle.feature.todo.data.mapper.toDomain
 import com.untangle.feature.todo.data.mapper.toRevisitEntry
 import com.untangle.feature.todo.data.mapper.toSubtask
 import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
+import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
+import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.logTaskCreated

@@ -1,6 +1,6 @@
 package com.untangle.feature.chat.presentation
 
-import com.untangle.core.common.model.Importance
+import com.untangle.feature.chat.domain.model.Importance
 import kotlinx.serialization.Serializable
 
 /** The four AI co-planning modes + idle [None] (product spec v1 §4~7 · Figma 정본 [Chat] flows). */
@@ -96,7 +96,7 @@ internal data class SuggestionCard(
 internal data class CardDraft(
     val title: String,
     val memo: String,
-    val importance: com.untangle.core.common.model.Importance,
+    val importance: Importance,
     val minutes: Int?,
 )
 

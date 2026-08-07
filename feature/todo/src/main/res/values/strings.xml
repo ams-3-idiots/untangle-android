@@ -43,6 +43,11 @@
     <string name="todo_delete">삭제</string>
     <string name="todo_cancel">취소</string>
 
+    <!-- 중요도 — 컴포저블이 아니라 Importance 항목의 labelRes가 직접 참조한다. -->
+    <string name="todo_importance_high">높음</string>
+    <string name="todo_importance_medium">중간</string>
+    <string name="todo_importance_low">낮음</string>
+
     <!-- 스낵바 -->
     <string name="todo_snackbar_undo">실행취소</string>
     <string name="todo_snackbar_archived">보관함으로 옮겼어요</string>

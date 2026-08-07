@@ -1,9 +1,9 @@
 package com.untangle.feature.chat.data.mapper
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.common.model.Importance
-import com.untangle.core.common.model.TaskStatus
 import com.untangle.feature.chat.data.remote.dto.toImportanceOrLow
+import com.untangle.feature.chat.domain.model.Importance
+import com.untangle.feature.chat.domain.model.TaskStatus
 import org.junit.Test
 
 /**
