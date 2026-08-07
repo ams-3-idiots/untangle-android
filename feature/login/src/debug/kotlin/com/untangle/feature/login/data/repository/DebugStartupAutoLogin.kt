@@ -1,9 +1,11 @@
 package com.untangle.feature.login.data.repository
 
 import android.util.Log
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.auth.api.AuthTokens
+import com.untangle.core.auth.api.StartupAuthBootstrap
 import com.untangle.feature.login.BuildConfig
-import com.untangle.feature.login.data.remote.dto.TokenResponseDto
-import com.untangle.feature.login.data.remote.service.DebugTestLoginApi
+import com.untangle.feature.login.data.remote.service.DebugTestLoginService
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -14,10 +16,11 @@ import javax.inject.Singleton
  */
 @Singleton
 internal class DebugStartupAutoLogin @Inject constructor(
-    private val api: DebugTestLoginApi,
-) : StartupAutoLogin {
+    private val service: DebugTestLoginService,
+    private val analytics: AnalyticsHelper,
+) : StartupAuthBootstrap {
 
-    override suspend fun attempt(): TokenResponseDto? {
+    override suspend fun attempt(): AuthTokens? {
         if (!BuildConfig.AUTH_BYPASS) return null
 
         val testKey = BuildConfig.TEST_KEY
@@ -26,6 +29,16 @@ internal class DebugStartupAutoLogin @Inject constructor(
             return null
         }
 
-        return api.acquireTestSession(testKey, label = "auth bypass")
+        return service.acquireTestSession(testKey, label = "auth bypass")?.also {
+            // 형제 경로와 달리 커밋 **직전**에 찍는다 — 커밋은 이 반환값을 받은 core:auth가 하고,
+            // 이 seam은 debug 전용이라 release 지표에는 나타날 수 없다.
+            analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf(PARAM_METHOD to METHOD_AUTO))
+        }
     }
 }
+
+private const val EVENT_LOGIN_COMPLETED = "login_completed"
+private const val PARAM_METHOD = "method"
+
+/** 콜드스타트 자동 우회 — 사용자 행위가 아니다. */
+private const val METHOD_AUTO = "auto"

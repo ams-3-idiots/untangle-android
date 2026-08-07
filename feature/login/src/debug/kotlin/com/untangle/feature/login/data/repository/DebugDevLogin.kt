@@ -1,9 +1,9 @@
 package com.untangle.feature.login.data.repository
 
 import android.util.Log
+import com.untangle.core.auth.api.AuthTokens
 import com.untangle.feature.login.BuildConfig
-import com.untangle.feature.login.data.remote.dto.TokenResponseDto
-import com.untangle.feature.login.data.remote.service.DebugTestLoginApi
+import com.untangle.feature.login.data.remote.service.DebugTestLoginService
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -13,17 +13,17 @@ import javax.inject.Singleton
  */
 @Singleton
 internal class DebugDevLogin @Inject constructor(
-    private val api: DebugTestLoginApi,
+    private val service: DebugTestLoginService,
 ) : DevLogin {
 
     override val isAvailable: Boolean get() = BuildConfig.TEST_KEY.isNotBlank()
 
-    override suspend fun attempt(): TokenResponseDto? {
+    override suspend fun attempt(): AuthTokens? {
         val testKey = BuildConfig.TEST_KEY
         if (testKey.isBlank()) {
             Log.w(AUTH_LOG_TAG, "dev login: TEST_KEY is empty — set it in local.properties")
             return null
         }
-        return api.acquireTestSession(testKey, label = "dev login")
+        return service.acquireTestSession(testKey, label = "dev login")
     }
 }

@@ -9,8 +9,7 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - `checkResponse(response)` / `checkResponse(response) { body -> ... }` (public, top-level, `ResponseUnwrapper.kt`) — Retrofit `Response<T>` 언랩 헬퍼. 2xx+body→body 반환(변환 람다 오버로드는 매핑까지), 2xx+null body→`IllegalStateException`, 비2xx→**`HttpResponseException` throw**. AndroidArchi `BaseRemoteDataSource.checkResponse` 번안(Untangle은 base 클래스 상속 문화가 없어 top-level 함수)
 - `error/HttpResponseException` (public) — 비2xx의 단일 실패 타입: `status`(enum)·`rawCode`(정확한 코드)·`errorRequestUrl`, 에러 본문은 `cause?.message`로 운반
 - `error/HttpResponseStatus` (public enum) — 주요 HTTP 코드 + `Unknown(-1)`, `create(code)` 팩토리
-- `error/HttpErrorType` (public interface) — **피처 소유 에러 enum**의 계약(`type`(관례 `api.<feature>.<reason>`)·`errorMsg`·`isHandledOnDomain`). 공유 에러 enum은 없음 — seam만 공유
-- `error/ErrorParser.kt` (public) — `HttpResponseException.matchErrorTypeOrNull<E>()`(에러 본문↔피처 ErrorType enum 매칭, AndroidArchi `handlingErrorOnUseCase` 번안·중립 명명) + `isCommonErrorHandling()`(401/404/5xx 공통 정책 신호)
+- `error/CommonErrorHandling.kt` (public) — `isCommonErrorHandling()`(401/404/5xx 공통 정책 신호). **에러 본문 해석은 여기 없다** — 서버 에러 키를 도메인 반응으로 번역해야 하면 그 피처가 본문을 자기 포맷(예: RFC7807 `type`)으로 파싱한다(2026-08-07: `HttpErrorType` seam + `matchErrorTypeOrNull` 제거 — 유일 구현체였던 `LoginErrorType`이 본문 **전문**과 키를 완전 일치 비교하는 매처라 JSON 본문에선 발화하지 못했다)
 - `TokenProvider` (public, `fun interface`) — Auth seam(`token(): String?`). **non-suspend**(동기 OkHttp `Interceptor`에서 `runBlocking` 없이 읽기). Auth 인터셉터가 매 요청에서 읽어 non-null이면 `Authorization: Bearer <token>` 부착(null=미인증). **기본 바인딩 없음** — `feature:login`이 실제 구현을 항상 제공(로그인 필수 피처). buildType별 `TokenProviderModule`(debug=`DebugTokenProvider` `TEST_KEY` 부트스트랩 / release=`NoOpTokenProvider`)은 실 인증 도입으로 **폐기**(#120 → #113, 이중 바인딩 방지). 전체 Hilt 그래프는 `@HiltAndroidApp` app(= feature:login 포함)에서 검증 — 이 모듈은 라이브러리로 단독 컴파일됨
 - `TokenRefresher` (public, `fun interface`) — Refresh seam(`refresh(staleAccessToken: String?): String?`). **non-suspend**(OkHttp `Authenticator`가 네트워킹 디스패처에서 **메인스레드 밖** 동기 실행 → 블로킹 허용). 내부 `TokenAuthenticator`가 `401` 시 호출해 새 토큰을 받아 재시도, `null` 반환 = 포기(세션 이미 클리어 → 강제 재로그인). **기본 바인딩 없음** — `feature:login`이 `TokenProvider`와 함께 제공
 - `AUTH_SKIP_HEADER` (public, top-level `const val` = `"X-Untangle-Auth-Skip"`, `AuthHeaders.kt`) — 재귀 방지 sentinel. auth 엔드포인트(로그인/토큰 갱신) 요청이 이 헤더를 달면 `AuthInterceptor`가 미인증으로 내보내고(sentinel은 **남긴다**), `TokenAuthenticator`는 이 헤더가 달린 401엔 refresh를 **건너뛴다**(refresh 실패를 또 refresh하는 무한 재귀 차단 — `feature:login`의 refresh는 mutex를 쥐고 블로킹하므로 재귀=데드락). 서버 미도달은 `AuthSkipStripInterceptor`가 담당. 부착은 `feature:login` 몫(자기 login/refresh service의 per-request 헤더)
@@ -23,7 +22,7 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - **CallAdapter / 결과 래퍼 타입(`ApiResult` 류)** → 없음(TEA-250 폐기). 실패는 예외로 전파: 비2xx=`HttpResponseException`(checkResponse가 throw), **오프라인/전송 실패=`IOException`이 suspend 호출에서 표준 예외로 그대로 전파**(여기서 매핑하지 않음), 그 외(역직렬화 등)=해당 예외. 구분은 피처 Repository가 `runCatching`으로 수행
 - **네트워크 DataSource / `*NetworkDataSource` 인터페이스** → 없음(폐기). 각 피처가 자기 Retrofit 서비스 인터페이스를 소유
 - **공통 성공 래퍼(공유 `data` 엔벨로프)·`.data` 언랩** → 없음. `checkResponse`는 피처 DTO를 직접 반환한다. 백엔드가 `data`로 감싸면 그 피처가 자기 DTO에 모델링
-- **공유 DTO(`Network*`)·공유 에러 enum** → 없음. DTO·`HttpErrorType` 구현 enum은 각 피처 소유
+- **공유 DTO(`Network*`)·에러 본문 파싱** → 없음. DTO도 에러 본문 스키마도 각 피처 소유(`cause?.message`는 원문 그대로 전달만)
 - **DTO↔domain 매핑(ACL)** → 소비자 피처 `data/remote/`(dto 매퍼)·**예외→도메인 에러 번역** → 피처 `data/repository/`의 Repository 구현(`runCatching` 단일 지점). 도메인 타입은 각 피처 `domain/model` 소유(#23, 공유 `core:model` 없음)
 - baseUrl/엔드포인트 오케스트레이션 → 피처 `data/remote/`
 
@@ -33,7 +32,7 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - **피처는 core:network를 직접 의존** — 자기 `data/di`의 `ServiceModule`이 주입된 `Retrofit`으로 `retrofit.create(FeatureApi::class.java)` 해 서비스를 만들고, `data/remote/datasource`의 RemoteDataSource가 호출·`checkResponse` 언랩. 실제 사용 시 그 피처 build에 `projects.core.network` + 자기 `retrofit`(서비스 선언용)을 추가. (retrofit은 `implementation` 유지, NIA style)
 
 ## 관례
-- 공개 API는 `checkResponse`(3 오버로드: `Response<T>`→T·변환 람다·**`Response<Unit>`→Unit[204 No Content, #120]**) + `error/`(HttpResponseException·HttpResponseStatus·HttpErrorType·matchErrorTypeOrNull·isCommonErrorHandling) + `TokenProvider` + `TokenRefresher` + `AUTH_SKIP_HEADER` + 주입 가능한 `Retrofit`뿐. 인터셉터(`AuthInterceptor`·`HeaderInterceptor`·`TokenAuthenticator`)·`Json`은 전부 `internal`
+- 공개 API는 `checkResponse`(3 오버로드: `Response<T>`→T·변환 람다·**`Response<Unit>`→Unit[204 No Content, #120]**) + `error/`(HttpResponseException·HttpResponseStatus·isCommonErrorHandling) + `TokenProvider` + `TokenRefresher` + `AUTH_SKIP_HEADER` + 주입 가능한 `Retrofit`뿐. 인터셉터(`AuthInterceptor`·`HeaderInterceptor`·`TokenAuthenticator`)·`Json`은 전부 `internal`
 - `Json { ignoreUnknownKeys = true }`, `asConverterFactory("application/json".toMediaType())`. **naming strategy 없음 — DTO 프로퍼티명이 곧 wire 키다**(`@SerialName` 없는 프로퍼티 리네임 = wire 계약 변경. 전 피처 DTO 공통 함정).
 - `Retrofit`은 `dagger.Lazy<Call.Factory>`로 지연 빌드(`.callFactory { lazy.get().newCall(it) }`) → OkHttp가 첫 요청에서만 생성(메인스레드 초기화 회피)
 - `HttpLoggingInterceptor` level은 `BuildConfig.DEBUG` 게이트(BODY/NONE) — 그래서 `buildConfig = true`

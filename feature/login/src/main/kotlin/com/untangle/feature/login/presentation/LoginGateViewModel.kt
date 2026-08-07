@@ -2,8 +2,8 @@ package com.untangle.feature.login.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.untangle.feature.login.domain.model.LoginState
-import com.untangle.feature.login.domain.usecase.ObserveLoginStateUseCase
+import com.untangle.core.auth.api.AuthState
+import com.untangle.core.auth.api.TokenManager
 import com.untangle.feature.login.domain.usecase.ObserveOnboardingChatDoneUseCase
 import com.untangle.feature.login.domain.usecase.ObserveUserNameUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,22 +28,22 @@ internal sealed interface LoginGateUiState {
 
 @HiltViewModel
 internal class LoginGateViewModel @Inject constructor(
-    observeAuthState: ObserveLoginStateUseCase,
+    tokenManager: TokenManager,
     observeUserName: ObserveUserNameUseCase,
     observeOnboardingChatDone: ObserveOnboardingChatDoneUseCase,
 ) : ViewModel() {
 
     val gateState: StateFlow<LoginGateUiState> = combine(
-        observeAuthState(),
+        tokenManager.authState,
         observeUserName(),
         observeOnboardingChatDone(),
     ) { auth, userName, onboardingChatDone ->
         when (auth) {
-            LoginState.Loading -> LoginGateUiState.Loading
+            AuthState.Loading -> LoginGateUiState.Loading
 
-            LoginState.Unauthenticated -> LoginGateUiState.Unauthenticated
+            AuthState.Unauthenticated -> LoginGateUiState.Unauthenticated
 
-            LoginState.Authenticated ->
+            AuthState.Authenticated ->
                 if (userName == null) {
                     LoginGateUiState.Onboarding
                 } else {

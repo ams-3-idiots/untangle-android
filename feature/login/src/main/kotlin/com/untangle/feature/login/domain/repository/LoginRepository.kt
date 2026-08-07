@@ -1,12 +1,12 @@
 package com.untangle.feature.login.domain.repository
 
-import com.untangle.feature.login.domain.model.LoginState
-import kotlinx.coroutines.flow.Flow
-
-/** 모든 [Result.failure]는 `LoginFailure`다 — 사용자 문구와 계측 `reason`을 함께 싣는다. */
+/**
+ * 로그인 **행위**만 남는다 — 인증 상태·로그아웃은 이 계약이 아니다: 상태는 `:core:auth`의
+ * `TokenManager.authState`가, 세션을 비우는 일은 설정 화면이 소유한다.
+ *
+ * 모든 [Result.failure]는 `LoginFailure`다 — 사용자 문구와 계측 `reason`을 함께 싣는다.
+ */
 internal interface LoginRepository {
-
-    val loginState: Flow<LoginState>
 
     suspend fun loginWithGoogle(idToken: String): Result<Unit>
 
@@ -14,7 +14,4 @@ internal interface LoginRepository {
     val isDevLoginAvailable: Boolean
 
     suspend fun devLogin(): Result<Unit>
-
-    /** 원격 revoke는 best-effort고 로컬 세션은 어떤 경우에도 지운다. */
-    suspend fun logout()
 }

@@ -1,8 +1,8 @@
 package com.untangle.feature.login.data.di
 
-import com.untangle.feature.login.data.remote.dto.TokenResponseDto
+import com.untangle.core.auth.api.AuthTokens
+import com.untangle.core.auth.api.StartupAuthBootstrap
 import com.untangle.feature.login.data.repository.DevLogin
-import com.untangle.feature.login.data.repository.StartupAutoLogin
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -19,12 +19,12 @@ internal object StartupAutoLoginModule {
 
     @Provides
     @Singleton
-    fun providesStartupAutoLogin(): StartupAutoLogin = StartupAutoLogin { null }
+    fun providesStartupAuthBootstrap(): StartupAuthBootstrap = StartupAuthBootstrap { null }
 
     @Provides
     @Singleton
     fun providesDevLogin(): DevLogin = object : DevLogin {
         override val isAvailable: Boolean = false
-        override suspend fun attempt(): TokenResponseDto? = null
+        override suspend fun attempt(): AuthTokens? = null
     }
 }

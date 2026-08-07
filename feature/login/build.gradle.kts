@@ -34,6 +34,9 @@ android {
 }
 
 dependencies {
+    // 토큰 수명주기는 여기서 소유하지 않는다 — 교환 결과를 넘길 TokenManager만 본다.
+    implementation(projects.core.auth)
+
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)

@@ -1,6 +1,6 @@
 package com.untangle.feature.login.data.di
 
-import com.untangle.feature.login.data.remote.service.LoginApi
+import com.untangle.feature.login.data.remote.service.LoginService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,5 +14,5 @@ internal object LoginServiceModule {
 
     @Provides
     @Singleton
-    fun providesAuthApi(retrofit: Retrofit): LoginApi = retrofit.create(LoginApi::class.java)
+    fun providesLoginService(retrofit: Retrofit): LoginService = retrofit.create(LoginService::class.java)
 }
