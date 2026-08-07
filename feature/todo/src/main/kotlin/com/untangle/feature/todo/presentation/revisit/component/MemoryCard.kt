@@ -22,16 +22,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.untangle.core.common.model.Importance
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.asString
-import com.untangle.core.ui.component.priority
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
+import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.presentation.component.TodayProgressSegments
+import com.untangle.feature.todo.presentation.component.priority
 import com.untangle.feature.todo.presentation.revisit.RevisitContract
 
 private val HeaderCircleSize = 26.dp

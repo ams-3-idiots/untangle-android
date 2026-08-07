@@ -1,7 +1,7 @@
 package com.untangle.feature.todo.presentation
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.common.model.Importance
+import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import com.untangle.feature.todo.todoState

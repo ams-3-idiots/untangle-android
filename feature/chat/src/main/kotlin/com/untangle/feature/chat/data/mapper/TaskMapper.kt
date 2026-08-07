@@ -1,7 +1,7 @@
 package com.untangle.feature.chat.data.mapper
 
-import com.untangle.core.common.model.Importance
-import com.untangle.core.common.model.TaskStatus
+import com.untangle.feature.chat.domain.model.Importance
+import com.untangle.feature.chat.domain.model.TaskStatus
 
 /*
  * 명시적 `when`(never `.name`/`.ordinal`) — enum 추가·재배열이 조용한 오매핑 대신 컴파일 에러가 되게.

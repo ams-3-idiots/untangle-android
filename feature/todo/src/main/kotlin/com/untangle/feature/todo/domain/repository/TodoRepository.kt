@@ -1,9 +1,9 @@
 package com.untangle.feature.todo.domain.repository
 
-import com.untangle.core.common.model.Importance
-import com.untangle.core.common.model.TaskStatus
 import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
+import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
+import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
 import kotlinx.coroutines.flow.Flow
 

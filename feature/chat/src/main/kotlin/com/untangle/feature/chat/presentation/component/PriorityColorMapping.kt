@@ -1,10 +1,10 @@
-package com.untangle.core.ui.component
+package com.untangle.feature.chat.presentation.component
 
-import com.untangle.core.common.model.Importance
 import com.untangle.core.designsystem.theme.PriorityColors
 import com.untangle.core.designsystem.theme.UntangleColors
+import com.untangle.feature.chat.domain.model.Importance
 
-fun UntangleColors.priority(importance: Importance): PriorityColors = when (importance) {
+internal fun UntangleColors.priority(importance: Importance): PriorityColors = when (importance) {
     Importance.HIGH -> priorityHigh
     Importance.MEDIUM -> priorityMedium
     Importance.LOW -> priorityLow
