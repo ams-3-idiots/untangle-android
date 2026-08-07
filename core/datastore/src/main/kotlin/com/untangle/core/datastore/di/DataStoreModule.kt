@@ -16,10 +16,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-@Qualifier
-@Retention(AnnotationRetention.BINARY)
-internal annotation class SessionDataStore
-
+/** 세션 토큰 + 온보딩 상태 — 계정 수명을 공유하는 키는 전부 이 파일이다. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class UserDataStore
@@ -33,17 +30,6 @@ internal annotation class SettingsDataStore
 @Module
 @InstallIn(SingletonComponent::class)
 internal object DataStoreModule {
-
-    @Provides
-    @Singleton
-    @SessionDataStore
-    fun providesSessionDataStore(
-        @ApplicationContext context: Context,
-    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
-        corruptionHandler = replaceCorruptedStore(),
-    ) {
-        context.preferencesDataStoreFile("untangle_session")
-    }
 
     @Provides
     @Singleton

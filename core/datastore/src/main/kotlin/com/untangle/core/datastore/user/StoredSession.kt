@@ -1,4 +1,4 @@
-package com.untangle.core.datastore.session
+package com.untangle.core.datastore.user
 
 /**
  * @property userId 계측 신원의 정본. **`auth/login`만 내려준다** — `refresh`·debug `test-login`
@@ -7,6 +7,5 @@ package com.untangle.core.datastore.session
 data class StoredSession(
     val accessToken: String,
     val refreshToken: String,
-    val expiresAtEpochSec: Long,
     val userId: String? = null,
 )
