@@ -1,13 +1,13 @@
 package com.untangle.feature.todo.data.repository
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.common.model.Importance
-import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.todo.RecordingAnalyticsHelper
+import com.untangle.feature.todo.domain.model.todo.Importance
+import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import io.mockk.coEvery
 import io.mockk.coVerify

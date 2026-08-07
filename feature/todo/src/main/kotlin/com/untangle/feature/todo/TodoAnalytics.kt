@@ -1,7 +1,7 @@
 package com.untangle.feature.todo
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.common.model.TaskStatus
+import com.untangle.feature.todo.domain.model.todo.TaskStatus
 
 /**
  * 이 슬라이스 이벤트 택소노미의 단일 출처. 이름·키·wire 값은 **BigQuery 컬럼 계약**이라
