@@ -1,7 +1,7 @@
 package com.untangle.feature.login.data.di
 
-import com.untangle.core.auth.api.AuthTokens
-import com.untangle.core.auth.api.StartupAuthBootstrap
+import com.untangle.core.auth.AuthTokens
+import com.untangle.core.auth.StartupAuthBootstrap
 import com.untangle.feature.login.data.repository.DevLogin
 import dagger.Module
 import dagger.Provides

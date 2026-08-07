@@ -1,4 +1,4 @@
-package com.untangle.feature.login.presentation
+package com.untangle.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement

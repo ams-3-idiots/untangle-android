@@ -1,8 +1,8 @@
 package com.untangle.feature.login.data.repository
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.auth.api.AuthTokens
-import com.untangle.core.auth.api.TokenManager
+import com.untangle.core.auth.AuthTokens
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.device.DEVICE_INFO
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.ui.UiText

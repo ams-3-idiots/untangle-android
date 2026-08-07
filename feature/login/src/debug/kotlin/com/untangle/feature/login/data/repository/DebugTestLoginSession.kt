@@ -1,7 +1,7 @@
 package com.untangle.feature.login.data.repository
 
 import android.util.Log
-import com.untangle.core.auth.api.AuthTokens
+import com.untangle.core.auth.AuthTokens
 import com.untangle.core.common.device.DEVICE_INFO
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.checkResponse

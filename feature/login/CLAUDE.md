@@ -3,19 +3,19 @@
 > 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
 
 ## 역할
-- **필수 로그인 게이트(#129) + 온보딩 챗 pending 신호(#131)**. app이 전체 UI를 `LoginGate(onboarding = { OnboardingNameRoute() }) { onboardingChatPending -> UntangleApp(...) }`로 감싸고, **세션이 있을 때만** 앱 콘텐츠를 그린다. 세션이 없으면 로그인 화면, 콜드 스타트 세션·이름 복원 중엔 스플래시, 세션은 있는데 **이름 미설정이면 `onboarding` 슬롯을 렌더**(완료 판정 SSOT = `core:datastore` `UserPreferencesDataSource.userName` 존재). **온보딩 이름 화면 자체는 feature:onboarding 소유** — 게이트는 *언제* 보여줄지만 결정하고, *무엇을* 그릴지는 app이 슬롯으로 주입한다(feature↛feature라 login은 onboarding을 import하지 않는다).
-- 진입점 `LoginGate(onboarding, content)` — 다른 피처와 달리 **백스택 목적지도 오버레이도 아니다.** 전체 nav host **위에** 얹혀(chat의 `ChatSheet`가 NavDisplay entry가 아닌 것과 유사) 전역 세션 상태를 관찰하며 스플래시/로그인/온보딩 슬롯/앱 콘텐츠를 교체한다. 그래서 `EntryProviderScope` helper가 없고 NavKey를 정의·소비하지 않는다.
+- **로그인 화면 하나를 소유하는 피처다.** 게이트(무엇을 그릴지 고르는 판정)는 **app이 소유한다** — `MainActivityViewModel`이 `authState × userName × onboardingChatDone`을 조합해 Splash/Login/Onboarding/App을 고른다. 이 피처는 그중 `Login` 분기가 렌더하는 화면일 뿐이다.
+- 진입점 `LoginRoute()` — 백스택 목적지도 오버레이도 아니라 `EntryProviderScope` helper가 없고 NavKey를 정의·소비하지 않는다. 루트가 직접 부른다.
 - **토큰은 이 피처가 관리하지 않는다(2026-08-07).** 메모리 캐시·prefs 영속·콜드스타트 하이드레이션·401 갱신·강제 로그아웃은 전부 **`:core:auth`** 소유다. 이 피처가 토큰을 만지는 지점은 교환 응답을 `TokenManager.persist(AuthTokens)`로 넘기는 한 줄뿐이고, 그 뒤로는 토큰 문자열을 볼 수 없다. 게이트가 그리는 인증 상태도 `TokenManager.authState`를 그대로 읽는다.
 - **로그아웃은 DataStore가 흐르게 한다(single source of truth)**: `:core:auth`가 계정 prefs(`core:datastore` `UserPreferencesDataSource.session`)를 **지속 관찰**하므로, 스토어가 비면(누가 비웠든) 인메모리 스냅샷이 null이 되고 `authState`가 `Unauthenticated`로 전환돼 게이트가 로그인 화면으로 복귀한다. ① **강제 로그아웃** — 갱신 실패 시 `:core:auth`가 클리어. ② **수동 로그아웃** — `feature:settings`가 스토어를 직접 비운다(§3-A seam; app-hoist 콜백·재시작 없음). 로그아웃은 이 피처의 **UI 소유도 로직 소유도 아니다**.
 - Google 로그인은 **Credential Manager**(androidx.credentials + googleid)로 idToken을 받아 백엔드(`POST auth/login`)에 교환한다. **`auth/refresh`는 여기 없다** — 로그인 프로토콜과 토큰 수명주기의 경계다.
 
 ## 공개 표면
-- **`LoginGate`만 public** (루트 패키지 `com.untangle.feature.login`). 나머지(ViewModel·Screen·Route·UseCase·Repository·RemoteDataSource·service·DTO)는 전부 `internal`.
+- **`LoginRoute`만 public** (`presentation/login/`). 나머지(ViewModel·Screen·Contract·UseCase·Repository·RemoteDataSource·service·DTO)는 전부 `internal`. 과거의 `LoginGate`·`LoginGateViewModel`·`SplashScreen`은 게이트가 app으로 올라가며 **삭제**됐다(스플래시는 `app/ui/SplashScreen.kt`).
 
 ## 여기 두는 것
-- `LoginGate.kt` — **유일한 public** 진입점. 네 상태(Loading→스플래시 / Unauthenticated→로그인 / Onboarding→`onboarding()` 슬롯[화면은 feature:onboarding 소유·app이 주입] / App→content)를 스위칭. `content`는 `onboardingChatPending: Boolean`을 받는다 — **온보딩 챗을 아직 한 번도 열지 않았으면 true**(#131 · 의미 개정 #152, DataStore `onboardingChatDone` 파생 — 세션·이름은 있는데 그 플래그가 false). true면 app이 온보딩 챗 시트를 강제 렌더(dismiss 불가)하고, feature:chat이 **시트 진입 시점**에 플래그를 영속하면 곧 false로 흐른다 — 이번 세션을 [홈으로 가기]까지 붙잡는 것은 app의 시트 래치 몫이고(`app/CLAUDE.md`), **강제는 최초 1회 세션으로 소진된다**(온보딩을 못 끝냈어도 다음 실행은 홈 직행 — 근거는 `feature:chat/CLAUDE.md` `[#152]`). 인메모리 세션 신호(#129 `justOnboarded` 폐기)가 아니라 프로세스 데스·재실행에도 유지.
-- `presentation/` — `LoginGateViewModel`(게이트 신호만 노출, plain `ViewModel` — auth × userName × onboardingChatDone `combine` 3원 파생), `SplashScreen`, `login/`(MVI: `LoginContract`·`LoginViewModel`[`BaseViewModel`]·`LoginScreen`[stateless]·`LoginRoute`[스낵바 로컬 호스팅 — 게이트가 app Scaffold 위라 자체 Scaffold]·`GoogleSignInHelper`[Credential Manager]). 화면 전용 컴포저블이 커지면 `presentation/component/`로 분리(#75 규약).
-- `domain/` — `model/`(`LoginProvider`·`LoginFailure`/`LoginFailureReason`; **인증 상태 타입은 여기 없다** — `:core:auth`의 `AuthState`) · `usecase/`(`LoginWithGoogle`[교환 **앞에서** provider 이름을 온보딩 프리필 제안으로 기록 — #208]·`DevLogin`[#137 debug 전용 수동 진입점 — `isAvailable`로 버튼 노출 여부까지 노출; 이 경로엔 provider 이름이 없어 제안을 **해제**한다]·`ObserveUserName`[#129 게이트 신호 — 이름 **저장**(`SetUserName`)은 feature:onboarding 소유]·`ObserveOnboardingChatDone`[#131 게이트 신호 — **진입 기록**(시트를 연 순간 1회, #152)은 feature:chat 소유]) · `repository/`(**인터페이스** `LoginRepository`).
+- ~~`LoginGate.kt`~~ · ~~`presentation/LoginGateViewModel.kt`~~ · ~~`presentation/SplashScreen.kt`~~ — **삭제**. 게이트 판정·스플래시는 app 소유다(`MainActivityViewModel`·`app/ui/SplashScreen.kt`). 게이트가 `content`로 넘기던 `onboardingChatPending`(온보딩 챗을 아직 한 번도 열지 않았으면 true, #131 · 의미 개정 #152)은 이제 `MainActivityViewModel`이 **`uiState`와 분리해** 노출한다 — 그 값을 상태에 실으면 `AnimatedContent` 전환으로 읽혀 NavDisplay 백스택이 유실된다(근거는 `app/CLAUDE.md`).
+- `presentation/login/` — MVI: `LoginContract`·`LoginViewModel`[`BaseViewModel`]·`LoginScreen`[stateless]·`LoginRoute`[**유일한 public** · 스낵바 로컬 호스팅 — 루트가 app Scaffold 위에서 부르므로 자체 Scaffold]·`GoogleSignInHelper`[Credential Manager]. 화면 전용 컴포저블이 커지면 `presentation/component/`로 분리(#75 규약).
+- `domain/` — `model/`(`LoginProvider`·`LoginFailure`/`LoginFailureReason`; **인증 상태 타입은 여기 없다** — `:core:auth`의 `AuthState`) · `usecase/`(`LoginWithGoogle`[교환 **앞에서** provider 이름을 온보딩 프리필 제안으로 기록 — #208]·`DevLogin`[#137 debug 전용 수동 진입점 — `isAvailable`로 버튼 노출 여부까지 노출; 이 경로엔 provider 이름이 없어 제안을 **해제**한다] — **게이트 신호 UseCase(`ObserveUserName`·`ObserveOnboardingChatDone`)는 삭제됐다**(게이트가 app으로 올라가며 app이 prefs를 직접 읽는다)) · `repository/`(**인터페이스** `LoginRepository`).
 - `data/remote/` — `dto/`(`@Serializable` 방어적 all-nullable `LoginResponseDto` + `toAuthTokens()` ACL — 한쪽 토큰만 온 응답을 여기서 실패로 만든다), `service/LoginService`(피처 소유 Retrofit, `POST auth/login` **하나**), `datasource/LoginRemoteDataSource`(service 호출 + `checkResponse` 언랩 seam).
 - `data/repository/` — `LoginRepositoryImpl`(`runCatching` **단일 에러 번역 지점** — HttpResponseException/IOException/기타 → 한국어 사용자 메시지 + 성공 시 `TokenManager.persist` → `login_completed`), `DevLogin`(debug 수동 로그인 seam — 토큰을 **반환만** 한다).
 - `data/di/` — `LoginServiceModule`(`@Provides` 공유 `Retrofit`→`LoginService`), `LoginRepositoryModule`(`@Binds` `LoginRepository`). **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다** — `:core:auth` 소관.
@@ -47,7 +47,7 @@
 - **release 안전성**: `DebugDevLogin`·`DebugStartupAutoLogin`·`DebugTestLoginService`·`acquireTestSession`·`auth/test-login`·`AUTH_BYPASS` 전부 debug 소스셋에만 존재 — release APK dex 검증 0건(2026-08-07 재확인). 단 `LoginScreen`/`LoginRepositoryImpl`이 `src/main`이라 **버튼 라벨·실패 메시지 문자열 리터럴은 release dex에 dead string으로 남는다**(도달 불가 분기 — 실행 경로·엔드포인트·키는 없음).
 
 ## 로그아웃 (DataStore 기반, Napzak식)
-- **public 표면은 `LoginGate`뿐이다** — 별도 `AuthController`(app-hoist 로그아웃 콜백) 같은 것은 없다(그 아이디어는 폐기됨). 로그아웃 UI/트리거는 이 피처가 소유하지 않는다.
+- **public 표면은 `LoginRoute`뿐이다** — 별도 `AuthController`(app-hoist 로그아웃 콜백) 같은 것은 없다(그 아이디어는 폐기됨). 로그아웃 UI/트리거는 이 피처가 소유하지 않는다.
 - **수동 로그아웃 = DataStore clear**: `feature:settings`가 로그아웃 확정 시 `core:datastore` `UserPreferencesDataSource.clear()`를 **직접** 호출한다(feature ↛ feature이므로 이 피처 심볼을 import하지 않는다). `:core:auth`가 그 스토어를 관찰하고 있으므로 clear → 인메모리 스냅샷 null → `authState`=`Unauthenticated` → 게이트가 로그인 화면 교체. app-hoist 콜백·재시작 없음.
 - **강제 로그아웃**(갱신 실패/재사용 탐지)도 같은 경로: `:core:auth`가 스토어를 비우고 관찰자가 반영.
 - **계정 데이터 동반 초기화(#129/#131)**: 토큰과 계정 키(이름 + **이름 제안**(#208) + 온보딩 챗 진입 플래그 + Revisit 마커)가 **한 파일**이라 `clear()` 한 번이 전부를 비운다 — 다른 계정 재로그인 시 재온보딩(이름 스텝부터 온보딩 챗까지).
@@ -76,5 +76,5 @@
 - 색/문구 하드코딩 금지 — 스크린은 `UntangleTheme` 토큰·한국어 카피.
 
 ## 관련 모듈
-- **`:core:auth`**(토큰 수명주기 — 이 피처가 교환 결과를 넘기고 `authState`를 읽는다)·`:core:network`(전송 요소)·`:core:datastore`(계정 데이터)·`:core:designsystem`(스플래시/로그인 아톰: `TangleFace`·`UntangleButton`·`UntangleLoadingDots`)·`:feature:onboarding`(게이트 `onboarding` 슬롯이 렌더하는 이름 화면 소유 — 직접 의존 없음, 주입은 app)·`:app`(`LoginGate(onboarding, content)`로 `UntangleApp()`을 감싸 게이트 조립 + 슬롯 주입).
+- **`:core:auth`**(토큰 수명주기 — 이 피처가 교환 결과를 넘기고 `authState`를 읽는다)·`:core:network`(전송 요소)·`:core:datastore`(계정 데이터)·`:core:designsystem`(스플래시/로그인 아톰: `TangleFace`·`UntangleButton`·`UntangleLoadingDots`)·`:app`(게이트 소유 — 이 피처의 `LoginRoute()`를 `Login` 분기에서 렌더).
 ```

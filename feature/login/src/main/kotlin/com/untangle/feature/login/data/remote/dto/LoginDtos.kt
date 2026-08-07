@@ -1,6 +1,6 @@
 package com.untangle.feature.login.data.remote.dto
 
-import com.untangle.core.auth.api.AuthTokens
+import com.untangle.core.auth.AuthTokens
 import kotlinx.serialization.Serializable
 
 @Serializable

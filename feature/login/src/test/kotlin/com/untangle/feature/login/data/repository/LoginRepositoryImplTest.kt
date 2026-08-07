@@ -2,8 +2,8 @@ package com.untangle.feature.login.data.repository
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.auth.api.AuthTokens
-import com.untangle.core.auth.api.TokenManager
+import com.untangle.core.auth.AuthTokens
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.login.data.remote.datasource.LoginRemoteDataSource

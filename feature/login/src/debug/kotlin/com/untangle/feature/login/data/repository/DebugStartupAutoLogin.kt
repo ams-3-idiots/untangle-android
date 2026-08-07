@@ -2,8 +2,8 @@ package com.untangle.feature.login.data.repository
 
 import android.util.Log
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.auth.api.AuthTokens
-import com.untangle.core.auth.api.StartupAuthBootstrap
+import com.untangle.core.auth.AuthTokens
+import com.untangle.core.auth.StartupAuthBootstrap
 import com.untangle.feature.login.BuildConfig
 import com.untangle.feature.login.data.remote.service.DebugTestLoginService
 import javax.inject.Inject

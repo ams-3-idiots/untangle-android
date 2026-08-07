@@ -3,7 +3,12 @@ package com.untangle.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -59,7 +64,9 @@ import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
-import com.untangle.feature.login.LoginGate
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.app.ui.SplashScreen
+import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.onboarding.OnboardingNameRoute
 import com.untangle.feature.settings.privacyEntry
@@ -87,6 +94,8 @@ class MainActivity : ComponentActivity() {
     lateinit var sessionRecorder: SessionRecorder
 
     @OptIn(ExperimentalComposeUiApi::class)
+    private val viewModel: MainActivityViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -108,8 +117,37 @@ class MainActivity : ComponentActivity() {
                             .semantics { testTagsAsResourceId = true },
                         color = UntangleTheme.colors.background.gray,
                     ) {
-                        LoginGate(onboarding = { OnboardingNameRoute() }) { pending ->
-                            UntangleApp(onboardingChatPending = pending)
+                        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                        val motion = UntangleTheme.motion
+                        // targetState가 값을 나르지 않는 것이 계약이다 — App이 pending을 싣던
+                        // 시절엔 그 값이 뒤집힐 때마다 전환으로 읽혀 NavDisplay 백스택과
+                        // Navigator가 통째로 유실됐다(MainActivityViewModel 참조).
+                        AnimatedContent(
+                            targetState = uiState,
+                            modifier = Modifier.fillMaxSize(),
+                            transitionSpec = {
+                                fadeIn(motion.spec()) togetherWith fadeOut(motion.spec()) using null
+                            },
+                            label = "main_stage",
+                        ) { stage ->
+                            when (stage) {
+                                MainActivityUiState.Loading -> {
+                                    // 백스택 목적지가 아니라 화면이 아니라 이 호스트가 쏜다 —
+                                    // 계측을 화면으로 들이면 그 프리뷰가 provider를 요구한다.
+                                    TrackScreenViewEvent(screenName = "splash")
+                                    SplashScreen()
+                                }
+
+                                MainActivityUiState.Login -> LoginRoute()
+
+                                MainActivityUiState.Onboarding -> OnboardingNameRoute()
+
+                                MainActivityUiState.App -> {
+                                    val pending by viewModel.onboardingChatPending
+                                        .collectAsStateWithLifecycle()
+                                    UntangleApp(onboardingChatPending = pending)
+                                }
+                            }
                         }
                     }
                 }

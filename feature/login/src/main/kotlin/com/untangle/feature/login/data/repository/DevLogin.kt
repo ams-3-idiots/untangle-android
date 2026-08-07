@@ -1,6 +1,6 @@
 package com.untangle.feature.login.data.repository
 
-import com.untangle.core.auth.api.AuthTokens
+import com.untangle.core.auth.AuthTokens
 
 /**
  * debug 전용 수동 로그인 seam. 자동 우회(`BuildConfig.AUTH_BYPASS`)와 **의도적으로 독립**이다 —

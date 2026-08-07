@@ -1,6 +1,6 @@
 package com.untangle.feature.login.data.di
 
-import com.untangle.core.auth.api.StartupAuthBootstrap
+import com.untangle.core.auth.StartupAuthBootstrap
 import com.untangle.feature.login.data.remote.service.DebugTestLoginService
 import com.untangle.feature.login.data.repository.DebugDevLogin
 import com.untangle.feature.login.data.repository.DebugStartupAutoLogin
