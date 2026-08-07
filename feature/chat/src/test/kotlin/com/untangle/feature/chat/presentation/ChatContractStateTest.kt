@@ -1,8 +1,8 @@
 package com.untangle.feature.chat.presentation
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.common.model.Importance
 import com.untangle.feature.chat.card
+import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.draft
 import com.untangle.feature.chat.savedTodo
 import org.junit.Test

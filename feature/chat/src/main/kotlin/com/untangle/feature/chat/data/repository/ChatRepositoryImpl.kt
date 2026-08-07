@@ -3,7 +3,6 @@ package com.untangle.feature.chat.data.repository
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
-import com.untangle.core.common.model.TaskStatus
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
@@ -34,6 +33,7 @@ import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
+import com.untangle.feature.chat.domain.model.TaskStatus
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow

@@ -1,11 +1,11 @@
 package com.untangle.feature.chat
 
-import com.untangle.core.common.model.Importance
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.HomeSnapshot
+import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.presentation.CardDraft
 import com.untangle.feature.chat.presentation.SuggestionCard

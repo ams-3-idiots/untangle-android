@@ -1,7 +1,7 @@
 package com.untangle.feature.chat.data.remote.dto
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.common.model.Importance
+import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.taskEntity
 import org.junit.Test
 

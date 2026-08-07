@@ -1,7 +1,5 @@
 package com.untangle.feature.chat.domain.model
 
-import com.untangle.core.common.model.Importance
-
 /**
  * 서버 `TaskDraft`의 8필드 전부를 받는다 — 매퍼에서 떨구면 AI가 준 값이 저장 컬럼에 닿지 못한다.
  *

@@ -19,8 +19,8 @@ import com.untangle.feature.chat.data.remote.dto.SuggestRequest
 import com.untangle.feature.chat.data.remote.dto.SuggestResponse
 import com.untangle.feature.chat.data.remote.dto.TaskDraftDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.httpError
-import com.untangle.core.common.model.Importance
 import com.untangle.feature.chat.taskEntity
 import io.mockk.Runs
 import io.mockk.coEvery
