@@ -38,7 +38,7 @@
 
 | 토큰 | #138 이전 소비처 | 현재 소비처 |
 |---|---|---|
-| core:ui `UntangleColors.priority(Importance)` 확장 | todo 홈 카드 체크서클 틴트 · todo/chat 상세 시트 우선순위 칩 · chat 확정 카드 배지 | **chat 확정 카드 ⚑ 배지 하나뿐** |
+| 중요도(`Importance`)→`PriorityColors` 매핑 확장 (각 피처 `presentation/component/PriorityColorMapping.kt` 소유) | todo 홈 카드 체크서클 틴트 · todo/chat 상세 시트 우선순위 칩 · chat 확정 카드 배지 | **chat 확정 카드 ⚑ 배지**(+ #141 이후 todo Revisit `MemoryCard`의 완료 색 1건) |
 | designsystem `priorityHigh`/`priorityMedium`/`priorityLow` 트리플 슬롯 | 위 + danger 톤 재사용 | 위 배지 + **danger 톤 재사용**(`UntangleDialog(destructive)`·`UntangleErrorState` 기본 아이콘 틴트·삭제 메뉴 글자/글리프 — 전부 `priorityHigh.strong`) · `UntangleChip.Mint`(`priorityLow`) · `UntangleIconCircle` 계열 예시 |
 
 ### 디자이너 확인 필요 (#138 신규 질문)
@@ -46,7 +46,7 @@
 | # | 질문 |
 |---|---|
 | 1 | **우선순위 개념을 제품에서 완전히 뺄 예정인가요?** 지금은 "UI만 은퇴, 데이터는 유지"(AI가 붙인 중요도를 chat 확정 카드 배지에서만 보여줌) 상태입니다. 완전히 뺀다면 `priorityHigh/Medium/Low` **색 3종의 존치 여부**를 결정해야 합니다 — 배지가 사라져도 `priorityHigh`는 사실상 **danger(경고·삭제·에러) 톤**으로 쓰이고 있어서, 그 경우엔 "우선순위 색"이 아니라 **`danger`/`warning` 시맨틱 슬롯으로 리네임**하는 편이 정확합니다(현재 앱엔 별도 danger 슬롯이 없습니다 — #96 절 참고). |
-| 2 | 반대로 **우선순위 UI를 되살릴 계획**이 있다면(예: 정렬·필터·배지 복귀) 알려주세요. 색 토큰과 `Importance`→색 매핑(core:ui 확장)은 지우지 않고 남겨 뒀으므로 되살리는 비용은 낮습니다. |
+| 2 | 반대로 **우선순위 UI를 되살릴 계획**이 있다면(예: 정렬·필터·배지 복귀) 알려주세요. 색 토큰과 `Importance`→색 매핑(각 피처의 `internal` 확장)은 지우지 않고 남겨 뒀으므로 되살리는 비용은 낮습니다. |
 
 ## #141 Revisit(어제 되짚기) 화면 정합 — 편차 기록 + 질문 (2026-07-22)
 
