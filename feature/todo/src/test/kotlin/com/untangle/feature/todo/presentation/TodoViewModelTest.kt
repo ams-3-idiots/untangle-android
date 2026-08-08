@@ -45,9 +45,8 @@ class TodoViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        // 빈 스트림 3종이라도 combine은 한 번 방출한다(isLoading -> false).
-        every { repository.observeActiveTasks(any()) } returns flowOf(emptyList())
-        every { repository.observeDoneTasks(any()) } returns flowOf(emptyList())
+        // 빈 스트림 2종이라도 combine은 한 번 방출한다(isLoading -> false).
+        every { repository.observeHomeTasks(any()) } returns flowOf(emptyList())
         every { repository.observeSubtasks() } returns flowOf(emptyList())
     }
 
@@ -158,13 +157,13 @@ class TodoViewModelTest {
 
     @Test
     fun editTarget_thatLeavesTheHomeList_isDropped_soTheSheetCannotComeBack() = runTest {
-        val active = MutableStateFlow(listOf(activeTodo("t1")))
-        every { repository.observeActiveTasks(any()) } returns active
+        val home = MutableStateFlow(listOf(activeTodo("t1")))
+        every { repository.observeHomeTasks(any()) } returns home
         val vm = vm()
         vm.openEdit("t1")
         assertThat(vm.uiState.value.editTarget).isNotNull()
 
-        active.value = emptyList()
+        home.value = emptyList()
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.editTargetId).isNull()
@@ -173,17 +172,13 @@ class TodoViewModelTest {
     @Test
     fun editTarget_movedToDone_keepsTheSheetOpen() = runTest {
         // 프룬 범위는 파생 `editTarget`과 같은 활성 ∪ 완료다 — 지연 커밋 마크처럼 "미완료"로 좁히면
-        // 시트 안에서 완료된 할 일이 시트를 스스로 닫는다. (두 스트림이 각각 방출하므로 행이 어느
-        // 한쪽에는 늘 있도록 done을 먼저 채운다.)
-        val active = MutableStateFlow(listOf(activeTodo("t1")))
-        val done = MutableStateFlow(emptyList<Todo>())
-        every { repository.observeActiveTasks(any()) } returns active
-        every { repository.observeDoneTasks(any()) } returns done
+        // 시트 안에서 완료된 할 일이 시트를 스스로 닫는다. 전이는 한 스트림의 한 방출로 온다.
+        val home = MutableStateFlow(listOf(activeTodo("t1")))
+        every { repository.observeHomeTasks(any()) } returns home
         val vm = vm()
         vm.openEdit("t1")
 
-        done.value = listOf(activeTodo("t1").copy(status = TaskStatus.DONE))
-        active.value = emptyList()
+        home.value = listOf(activeTodo("t1").copy(status = TaskStatus.DONE))
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.editTargetId).isEqualTo("t1")
@@ -195,12 +190,12 @@ class TodoViewModelTest {
         // 시트를 여는 유일한 경로가 **목록에 있는 카드 탭**이라는 것이 프룬의 안전 근거다 — 대상이
         // 이미 방출 안에 있으므로 방금 연 시트가 닫힐 수 없다. 여는 쪽이 방출보다 앞서게 되면
         // (insert 직후 그 항목의 시트로 직행하는 경로 등) 이 계약이 깨지므로 함께 고정한다.
-        val active = MutableStateFlow(listOf(activeTodo("t1")))
-        every { repository.observeActiveTasks(any()) } returns active
+        val home = MutableStateFlow(listOf(activeTodo("t1")))
+        every { repository.observeHomeTasks(any()) } returns home
         val vm = vm()
 
         vm.openEdit("t1")
-        active.value = listOf(activeTodo("t1").copy(memo = "메모"))
+        home.value = listOf(activeTodo("t1").copy(memo = "메모"))
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.editTargetId).isEqualTo("t1")
@@ -281,7 +276,7 @@ class TodoViewModelTest {
 
     @Test
     fun considerAutoOpenChat_whenHomeIsNotEmpty_doesNothing() = runTest {
-        every { repository.observeActiveTasks(any()) } returns flowOf(listOf(todo(id = "a1")))
+        every { repository.observeHomeTasks(any()) } returns flowOf(listOf(todo(id = "a1")))
         val vm = vm()
 
         vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
@@ -361,14 +356,14 @@ class TodoViewModelTest {
         // 커밋은 settle 이벤트가 아니라 SSOT Flow로 관찰한다 — id가 활성에서 빠지는 그 방출이
         // reduce의 프룬 시점이자 카드가 움직이는 시점이다.
         val committed = MutableStateFlow(listOf(activeTodo("t1")))
-        every { repository.observeActiveTasks(any()) } returns committed
+        every { repository.observeHomeTasks(any()) } returns committed
         val vm = vm()
 
         vm.handleIntent(TodoContract.Intent.ToggleDone(activeTodo("t1")))
         advanceUntilIdle()
         assertThat(vm.uiState.value.completingIds).containsExactly("t1")
 
-        committed.value = emptyList()
+        committed.value = listOf(activeTodo("t1").copy(status = TaskStatus.DONE))
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.completingIds).isEmpty()
@@ -420,7 +415,7 @@ class TodoViewModelTest {
         val step = step("sub-1")
         val parents = MutableStateFlow(listOf(activeTodo("t1")))
         val steps = MutableStateFlow(listOf(step))
-        every { repository.observeActiveTasks(any()) } returns parents
+        every { repository.observeHomeTasks(any()) } returns parents
         every { repository.observeSubtasks() } returns steps
         val vm = vm()
 
@@ -441,7 +436,7 @@ class TodoViewModelTest {
 
     @Test
     fun toggleDone_committed_logsTheTransitionWithCountsTakenBeforeTheWrite() = runTest {
-        every { repository.observeActiveTasks(any()) } returns
+        every { repository.observeHomeTasks(any()) } returns
             flowOf(listOf(activeTodo("t1").copy(estimatedMinutes = 60)))
         every { repository.observeSubtasks() } returns
             flowOf(listOf(step("sub-1"), step("sub-2", done = true)))
@@ -480,7 +475,7 @@ class TodoViewModelTest {
 
     @Test
     fun toggleSubtask_logsAboutTheChildRowItself_notItsParent() = runTest {
-        every { repository.observeActiveTasks(any()) } returns flowOf(listOf(activeTodo("t1")))
+        every { repository.observeHomeTasks(any()) } returns flowOf(listOf(activeTodo("t1")))
         every { repository.observeSubtasks() } returns
             flowOf(listOf(step("sub-1").copy(estimatedMinutes = 15), step("sub-2")))
         val vm = vm()
@@ -512,8 +507,7 @@ class TodoViewModelTest {
     @Test
     fun archiveFromEdit_logsTheActualCurrentStatusAsFrom() = runTest {
         // 시트는 활성 카드에서만 열리지만 안에서 체크될 수 있다 — 스냅샷의 실제 상태가 이겨야 한다.
-        every { repository.observeActiveTasks(any()) } returns flowOf(emptyList())
-        every { repository.observeDoneTasks(any()) } returns
+        every { repository.observeHomeTasks(any()) } returns
             flowOf(listOf(activeTodo("t1").copy(status = TaskStatus.DONE)))
         val vm = vm()
         vm.openEdit("t1")
@@ -527,7 +521,7 @@ class TodoViewModelTest {
 
     @Test
     fun editTodo_logsDetailViewed_flaggingWhetherTheTaskIsSplit() = runTest {
-        every { repository.observeActiveTasks(any()) } returns flowOf(listOf(activeTodo("t1")))
+        every { repository.observeHomeTasks(any()) } returns flowOf(listOf(activeTodo("t1")))
         every { repository.observeSubtasks() } returns flowOf(listOf(step("sub-1")))
         val vm = vm()
 

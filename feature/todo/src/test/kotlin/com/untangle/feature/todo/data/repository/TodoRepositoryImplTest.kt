@@ -216,41 +216,36 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun observeActiveTasks_mapsEntitiesToDomainWithEmptySubtasks() = runTest {
-        every { dao.observeActive(day) } returns flowOf(
-            listOf(taskEntity(id = "a", title = "활성", importance = 1, status = "active")),
+    fun observeHomeTasks_mapsBothStatusBlocksToDomain_withEmptySubtasks() = runTest {
+        every { dao.observeHome(day) } returns flowOf(
+            listOf(
+                taskEntity(id = "a", title = "활성", importance = 1, status = "active"),
+                taskEntity(id = "d", title = "완료", status = "done"),
+            ),
         )
 
-        val mapped = repository.observeActiveTasks(day).first().single()
+        val mapped = repository.observeHomeTasks(day).first()
 
-        assertThat(mapped.id).isEqualTo("a")
-        assertThat(mapped.title).isEqualTo("활성")
-        assertThat(mapped.importance).isEqualTo(Importance.HIGH)
-        assertThat(mapped.status).isEqualTo(TaskStatus.ACTIVE)
-        assertThat(mapped.subtasks).isEmpty()
+        // 홈은 status를 보고 두 블록으로 가르므로 매핑이 그 축을 정확히 옮겨야 한다.
+        assertThat(mapped.map { it.id }).containsExactly("a", "d").inOrder()
+        assertThat(mapped.map { it.status })
+            .containsExactly(TaskStatus.ACTIVE, TaskStatus.DONE).inOrder()
+        assertThat(mapped.first().title).isEqualTo("활성")
+        assertThat(mapped.first().importance).isEqualTo(Importance.HIGH)
+        assertThat(mapped.flatMap { it.subtasks }).isEmpty()
     }
 
     @Test
-    fun observeDoneTasks_mapsEntitiesToDomain() = runTest {
-        every { dao.observeDone(day) } returns flowOf(listOf(taskEntity(id = "d", status = "done")))
-
-        val mapped = repository.observeDoneTasks(day).first().single()
-
-        assertThat(mapped.id).isEqualTo("d")
-        assertThat(mapped.status).isEqualTo(TaskStatus.DONE)
-    }
-
-    @Test
-    fun observeParentStreams_passTheCallersDayThroughToTheDao_unchanged() = runTest {
+    fun observeHomeTasks_passesTheCallersDayThroughToTheDao_unchanged() = runTest {
         // 딱 이 키로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
-        every { dao.observeActive("2026-01-31") } returns flowOf(emptyList())
-        every { dao.observeDone("2026-01-31") } returns flowOf(emptyList())
+        every { dao.observeHome("2026-01-31") } returns flowOf(emptyList())
 
-        repository.observeActiveTasks("2026-01-31").first()
-        repository.observeDoneTasks("2026-01-31").first()
+        repository.observeHomeTasks("2026-01-31").first()
 
-        verify(exactly = 1) { dao.observeActive("2026-01-31") }
-        verify(exactly = 1) { dao.observeDone("2026-01-31") }
+        verify(exactly = 1) { dao.observeHome("2026-01-31") }
+        // 홈이 분리 쿼리로 새면 두 스트림 레이스가 그대로 돌아온다(둘은 chat 소비처용으로만 남아 있다).
+        verify(exactly = 0) { dao.observeActive(any()) }
+        verify(exactly = 0) { dao.observeDone(any()) }
     }
 
     @Test
