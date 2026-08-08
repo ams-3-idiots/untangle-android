@@ -107,7 +107,7 @@ internal data class <FeatureUpper>Dto(
 
 ## 4. Retrofit service — 피처 소유 (`data/remote/service`)
 
-메서드명은 **`{동사}{리소스}`**(동사=HTTP 메서드와 일치: get/post/put/delete/patch). 반환은 **반드시 `Response<XxxDto>`**(`retrofit2.Response`) — 생 DTO 반환 금지(비2xx에서 Retrofit이 `HttpException`을 던져 규격이 갈라진다), `Call<T>` 금지. 언랩은 service가 아니라 `data/remote/datasource`의 **RemoteDataSource**가 `checkResponse`로 하고(§4.5), 예외→도메인 에러 번역은 `data/repository/`가 한다(§6).
+**타입명은 `<FeatureUpper>Service` — `*Api` 금지**(저장소 전역 관례이고 어긴 곳은 되돌린다, #245). 제공자 이름도 대상과 일치시킨다(`providesLoginService`, `providesAuthApi` 아님). 메서드명은 **`{동사}{리소스}`**(동사=HTTP 메서드와 일치: get/post/put/delete/patch). 반환은 **반드시 `Response<XxxDto>`**(`retrofit2.Response`) — 생 DTO 반환 금지(비2xx에서 Retrofit이 `HttpException`을 던져 규격이 갈라진다), `Call<T>` 금지. 언랩은 service가 아니라 `data/remote/datasource`의 **RemoteDataSource**가 `checkResponse`로 하고(§4.5), 예외→도메인 에러 번역은 `data/repository/`가 한다(§6).
 
 ```kotlin
 // data/remote/service/<FeatureUpper>Service.kt
