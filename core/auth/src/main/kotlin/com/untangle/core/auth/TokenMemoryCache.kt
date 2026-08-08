@@ -23,6 +23,9 @@ internal class TokenMemoryCache @Inject constructor() : TokenProvider {
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
+    private val _userId = MutableStateFlow<String?>(null)
+    val userId: StateFlow<String?> = _userId.asStateFlow()
+
     /** null이면 그 요청은 미인증으로 나간다. */
     override fun token(): String? = ref.get()?.accessToken
 
@@ -36,6 +39,7 @@ internal class TokenMemoryCache @Inject constructor() : TokenProvider {
      */
     fun set(tokens: AuthTokens?) {
         ref.set(tokens)
+        _userId.value = tokens?.userId
         _authState.value = if (!tokens?.refreshToken.isNullOrBlank()) {
             AuthState.Authenticated
         } else {

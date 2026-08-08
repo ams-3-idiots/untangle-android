@@ -2,8 +2,6 @@ package com.untangle.core.auth
 
 import android.util.Log
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.auth.remote.TokenResponseDto
@@ -16,8 +14,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
-import io.mockk.unmockkStatic
 import io.mockk.verify
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -53,9 +51,6 @@ class TokenManagerTest {
     private val cache = TokenMemoryCache()
     private val prefs: UserPreferencesDataSource = mockk(relaxed = true)
     private val remote: AuthRemoteDataSource = mockk()
-    private val bootstrap: StartupAuthBootstrap = mockk()
-    private val analytics: AnalyticsHelper = mockk(relaxed = true)
-    private val sessionRecorder: SessionRecorder = mockk(relaxed = true)
 
     /** 시작 상태는 이 값을 세팅해서 만든다 — 콜드스타트 = 하이드레이션 첫 방출. */
     private val persisted = MutableStateFlow<StoredSession?>(null)
@@ -80,7 +75,6 @@ class TokenManagerTest {
         every { prefs.session } returns persisted
         coEvery { prefs.updateSession(any()) } answers { persisted.value = firstArg() }
         coEvery { prefs.clear() } answers { persisted.value = null }
-        coEvery { bootstrap.attempt() } returns null
     }
 
     /**
@@ -96,9 +90,6 @@ class TokenManagerTest {
         cache = cache,
         prefs = prefs,
         remote = remote,
-        bootstrap = bootstrap,
-        analytics = analytics,
-        sessionRecorder = sessionRecorder,
         scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
     ).apply { start() }
 
@@ -326,20 +317,6 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `이 모듈은 어떤 제품 이벤트도 찍지 않는다`() = runTest {
-        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
-        val manager = tokenManager()
-        coEvery { remote.refresh(any()) } returns tokens()
-
-        manager.refreshBlocking(STALE_ACCESS)
-        manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH))
-
-        // 토큰 커밋에 login_completed를 붙이면 401을 많이 받는 사용자일수록 여러 번 로그인한
-        // 것으로 집계된다 — 로그인 이벤트의 소유는 feature:login이다.
-        verify(exactly = 0) { analytics.logEvent(any(), any()) }
-    }
-
-    @Test
     fun `refresh - 실패하면 메모리와 계정 prefs를 모두 비우고 null`() = runTest {
         persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
         val manager = tokenManager()
@@ -385,18 +362,14 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `persist - 실린 userId가 계측 신원이 된다`() = runTest {
+    fun `persist - 실린 userId가 계측 신원 스트림에 실린다`() = runTest {
         val manager = tokenManager()
 
         manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH, userId = USER_ID))
 
         assertThat(persistedSession().userId).isEqualTo(USER_ID)
-        verify { analytics.setUserId(USER_ID) }
-        // 이벤트와 세션 리플레이를 잇는 유일한 키라 한쪽만 세팅되면 조인이 성립하지 않는다.
-        verify { sessionRecorder.setUserId(USER_ID) }
-        // GA4 표준 리포트는 user_id를 측정기준으로 주지 않는다 — 이 property가 없으면 콘솔에서
-        // 사용자 단위로 쪼갤 수 없다.
-        verify { analytics.setUserProperty(PROP_APP_USER_ID, USER_ID) }
+        // 이 모듈은 GA4·리플레이를 모른다 — 값만 노출하고 배선은 컴포지션 루트가 한다.
+        assertThat(manager.userId.value).isEqualTo(USER_ID)
     }
 
     @Test
@@ -408,14 +381,11 @@ class TokenManagerTest {
             cache = cache,
             prefs = prefs,
             remote = remote,
-            bootstrap = bootstrap,
-            analytics = analytics,
-            sessionRecorder = sessionRecorder,
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
 
         assertThat(cache.authState.value).isEqualTo(AuthState.Loading)
-        verify(exactly = 0) { analytics.setUserId(any()) }
+        assertThat(manager.userId.value).isNull()
 
         manager.start()
 
@@ -427,72 +397,37 @@ class TokenManagerTest {
         val manager = tokenManager()
 
         manager.start()
-        // 초기 null 방출과 겹치지 않는 값으로 센다 — 중복 수집이면 방출마다 두 번 나간다.
         persisted.value = storedSession(userId = USER_ID)
 
-        verify(exactly = 1) { analytics.setUserId(USER_ID) }
+        // 중복 수집이면 같은 방출을 두 번 처리한다 — 캐시 쓰기가 두 번 나간다.
+        assertThat(manager.userId.value).isEqualTo(USER_ID)
+        verify(exactly = 1) { prefs.session }
     }
 
     @Test
     fun `콜드스타트 - 첫 방출이 인메모리 스냅샷과 계측 신원을 세운다`() = runTest {
         persisted.value = storedSession(userId = USER_ID)
 
-        tokenManager()
+        val manager = tokenManager()
 
         assertThat(cache.token()).isEqualTo(NEW_ACCESS)
         assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
         // 여기가 빠지면 재실행 후 모든 이벤트가 익명으로 나간다.
-        verify { analytics.setUserId(USER_ID) }
-        verify { sessionRecorder.setUserId(USER_ID) }
+        assertThat(manager.userId.value).isEqualTo(USER_ID)
     }
 
     @Test
     fun `외부 clear는 스냅샷과 계측 신원을 함께 비운다`() = runTest {
         persisted.value = storedSession(userId = USER_ID)
-        tokenManager()
+        val manager = tokenManager()
 
         // 설정 화면 로그아웃·계정 삭제가 지나는 경로 — 계정 prefs를 비우는 것이 전부다.
         persisted.value = null
 
         assertThat(cache.token()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
-        verify { analytics.setUserId(null) }
-        verify { sessionRecorder.setUserId(null) }
         // 남으면 로그아웃한 기기의 이후 이벤트가 이전 사용자 세그먼트에 계속 잡힌다.
-        verify { analytics.setUserProperty(PROP_APP_USER_ID, null) }
-    }
-
-    @Test
-    fun `첫 방출이 비어 있으면 부트스트랩 세션을 커밋한다`() = runTest {
-        coEvery { bootstrap.attempt() } returns AuthTokens(NEW_ACCESS, NEW_REFRESH)
-
-        tokenManager()
-
-        assertThat(cache.token()).isEqualTo(NEW_ACCESS)
-        assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
-    }
-
-    @Test
-    fun `콜드스타트에 세션이 있으면 부트스트랩은 무장하지 않는다`() = runTest {
-        persisted.value = storedSession()
-        tokenManager()
-
-        persisted.value = null
-
-        // 무장한 채로 남으면 로그아웃이 곧바로 자동 재로그인으로 되돌아가 앱을 나갈 수 없다.
-        coVerify(exactly = 0) { bootstrap.attempt() }
-        assertThat(cache.token()).isNull()
-    }
-
-    @Test
-    fun `부트스트랩은 실패해도 이후 방출에서 다시 시도하지 않는다`() = runTest {
-        coEvery { bootstrap.attempt() } returns null
-        tokenManager()
-
-        persisted.value = storedSession()
-        persisted.value = null
-
-        coVerify(exactly = 1) { bootstrap.attempt() }
+        assertThat(manager.userId.value).isNull()
     }
 
     private fun persistedSession(): StoredSession {
@@ -522,7 +457,6 @@ class TokenManagerTest {
     private companion object {
         const val OVERLAP_TIMEOUT_SEC = 5L
 
-        const val PROP_APP_USER_ID = "app_user_id"
         const val STALE_ACCESS = "access-stale"
         const val NEW_ACCESS = "access-new"
         const val OLD_REFRESH = "refresh-old"

@@ -21,8 +21,9 @@
 - `data/di/` — `LoginServiceModule`(`@Provides` 공유 `Retrofit`→`LoginService`), `LoginRepositoryModule`(`@Binds` `LoginRepository`). **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다** — `:core:auth` 소관.
 
 ## :core:auth 배선
-- **이 피처가 `:core:auth`에 주는 것은 둘이다**: ① 교환 결과(`TokenManager.persist(AuthTokens)`) ② 콜드스타트 우회 훅(`StartupAuthBootstrap` 바인딩 — seam은 core:auth가 정의하고 buildType별 구현을 여기서 채운다, core:network `TokenProvider`와 같은 형상). **받는 것은 `authState` 하나**다.
+- **이 피처가 `:core:auth`에 주는 것은 하나다**: 교환 결과(`TokenManager.persist(AuthTokens)`). **받는 것은 `authState` 하나**다(게이트는 app이 읽는다).
 - **`TokenProvider`/`TokenRefresher` 실 바인딩은 더 이상 여기 없다** — `:core:auth`의 `AuthModule`이 제공한다. 이 피처는 OkHttp 스택을 모른다.
+- `auth/login` 요청에는 **`AUTH_SKIP_HEADER`가 붙는다** — 교환은 아직 세션이 없을 때 나가는 요청이라 그 401이 `TokenAuthenticator`를 깨우면 갱신할 대상도 없이 강제 로그아웃 경로를 밟는다.
 - **core:datastore 직접 소비는 계정 데이터뿐**: 이름 제안 쓰기(`setSuggestedName`)·게이트 신호 읽기(`userName`·`onboardingChatDone`). **토큰 키는 읽지도 쓰지도 않는다**(`:core:auth`만 만진다).
 
 ## 외부 선행조건
@@ -31,20 +32,16 @@
 - **남음** — 인증서 지문은 **서명 인증서마다 다르다**: release 키스토어(아직 서명 구성 없음)와 Play App Signing(Google 재서명) 지문은 각각 Firebase에 **추가 등록**해야 그 빌드에서 로그인이 동작한다. 현재 등록된 debug 지문으로는 debug 빌드만 유효.
 
 ## debug 로그인 우회 (개발 편의 — 제품 계약 아님)
-진입점은 **두 개**이고 서로 독립이다: 콜드스타트 **자동 우회**(`:core:auth`의 `StartupAuthBootstrap` 구현)와 로그인 화면의 **수동 버튼**(`DevLogin`, #137). 둘 다 같은 `POST auth/test-login` 지름길을 쓰고(요청 조립은 debug 소스셋 공용 헬퍼 `acquireTestSession`), 토큰을 **반환만** 해서 `:core:auth`가 커밋한다(토큰 변이 단일 지점).
+진입점은 **하나**다: 로그인 화면의 수동 버튼(`DevLogin`, #137). `POST auth/test-login` 지름길을 쓰고(요청 조립은 debug 소스셋 헬퍼 `acquireTestSession`), 토큰을 **반환만** 해서 `:core:auth`가 커밋한다(토큰 변이 단일 지점).
 
-### ① 자동 우회 — `StartupAuthBootstrap` 구현
-- **목적**: debug 빌드에서 매번 Google 로그인을 거치지 않고 앱을 연다. seam은 `:core:auth`가 정의하고 그쪽이 **콜드스타트 첫 빈 세션 방출 시 1회** 조회한다(게이트가 Unauthenticated로 넘어가기 **전**에 시도 → 로그인 화면 깜빡임 없음). 이 피처는 debug 구현만 바인딩한다.
-- **바인딩은 buildType 분리**(core:analytics `@Binds` 선례): **release**=no-op(`{ null }` — 실 Google 로그인만이 유일 경로) / **debug**=`DebugStartupAutoLogin`(`POST auth/test-login`으로 **실 세션** 발급). 가짜 인증 상태가 아니라 서버 발급 토큰이라 chat AI·신고·401 rotation까지 프로덕션과 동일하게 동작한다.
-- **스위치**: gitignore된 root `local.properties`의 `AUTH_BYPASS=true`(+`TEST_KEY`). **둘 다 debug buildType에만 `buildConfigField`로 방출** — release 아티팩트엔 필드도 클래스도 없다(dex 검증 0건). 기본값 `false`라 플래그를 안 넣으면 debug도 실 로그인 경로 그대로 → **로그인 플로우 테스트에 코드 수정 불필요**.
-- **실패는 항상 로그인 화면으로 degrade**(오프라인·서버 다운·키 없음/오배치) — 예외를 삼키지 않고 `UntangleAuth` 태그로 로깅. 우회는 **프로세스당 1회**만 시도하므로 로그아웃 후에는 다시 로그인 화면이 뜬다(자동 재로그인 아님).
+**콜드스타트 자동 우회(`AUTH_BYPASS`)는 2026-08-08 은퇴했다** — `:core:auth`에 public seam 하나와 buildType 바인딩 2벌을 두고 사던 값이 "debug에서 로그인 화면이 깜빡이지 않는 것" 하나였고, 이 버튼이 같은 목적을 그 피처 안에서 해결한다. 잃은 것은 앱을 켤 때 탭 한 번이다.
 
-### ② 수동 진입점 — 로그인 화면 "개발 계정으로 로그인" 버튼(#137)
+### 수동 진입점 — 로그인 화면 "개발 계정으로 로그인" 버튼(#137)
 - **목적**: 자동 우회를 꺼둔 채 실 Google 플로우를 기본으로 두면서도, 필요할 때 **한 탭으로** dev 세션에 들어간다(로그아웃 후 재진입·다른 기기/계정 상태 확인 등 자동 우회 1회 제한을 보완).
-- **노출 규칙**: `DevLogin.isAvailable`이 `LoginContract.State.devLoginAvailable`로 흘러 **true일 때만 렌더**. debug 구현은 **`TEST_KEY` 존재만** 본다 — **`AUTH_BYPASS`는 보지 않는다**(버튼 자체가 opt-in이라 자동 우회와 독립). release 바인딩은 `isAvailable=false`·`attempt()=null` no-op이라 버튼이 존재할 수 없다.
+- **노출 규칙**: `DevLogin.isAvailable`이 `LoginContract.State.devLoginAvailable`로 흘러 **true일 때만 렌더**. debug 구현은 **`TEST_KEY` 존재만** 본다 — 키를 넣어 둔 개발 기기에서만 보인다. release 바인딩은 `isAvailable=false`·`attempt()=null` no-op이라 버튼이 존재할 수 없다.
 - **위계**: Google CTA **바로 아래**의 낮은 위계 텍스트 버튼(`UntangleButton` Text/Assistive/Small) — 실 CTA와 혼동되지 않게. 토큰만 사용.
 - **흐름은 Google 경로와 동일 규약**: `Intent.DevSignIn` → `LoginStarted` → `DevLoginUseCase` → `LoginFinished`, 성공은 아무것도 하지 않고(게이트가 세션 관찰로 전환) 실패만 `SideEffect.ShowMessage` 스낵바(메시지 번역은 `LoginRepositoryImpl` 단일 지점).
-- **release 안전성**: `DebugDevLogin`·`DebugStartupAutoLogin`·`DebugTestLoginService`·`acquireTestSession`·`auth/test-login`·`AUTH_BYPASS` 전부 debug 소스셋에만 존재 — release APK dex 검증 0건(2026-08-07 재확인). 단 `LoginScreen`/`LoginRepositoryImpl`이 `src/main`이라 **버튼 라벨·실패 메시지 문자열 리터럴은 release dex에 dead string으로 남는다**(도달 불가 분기 — 실행 경로·엔드포인트·키는 없음).
+- **release 안전성**: `DebugDevLogin`·`DebugTestLoginService`·`acquireTestSession`·`auth/test-login` 전부 debug 소스셋에만 존재 — release APK dex 검증 0건. 단 `LoginScreen`/`LoginRepositoryImpl`이 `src/main`이라 **버튼 라벨·실패 메시지 문자열 리터럴은 release dex에 dead string으로 남는다**(도달 불가 분기 — 실행 경로·엔드포인트·키는 없음).
 
 ## 로그아웃 (DataStore 기반, Napzak식)
 - **public 표면은 `LoginRoute`뿐이다** — 별도 `AuthController`(app-hoist 로그아웃 콜백) 같은 것은 없다(그 아이디어는 폐기됨). 로그아웃 UI/트리거는 이 피처가 소유하지 않는다.
@@ -65,14 +62,14 @@
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`(계측 seam — `LoginRepositoryImpl`·`LoginViewModel` 주입) + Hilt.
-- 명시 선언: **`projects.core.auth`**(`TokenManager`·`AuthTokens`·`AuthState`·`StartupAuthBootstrap`) · `projects.core.network`(전송 요소·`checkResponse`) · `projects.core.datastore`(계정 데이터 — 이름 제안·게이트 신호) · `libs.retrofit.core` · `libs.kotlinx.serialization.json`(service·DTO) · `libs.kotlinx.coroutines.android` · `libs.androidx.credentials`·`libs.androidx.credentials.play.services.auth`·`libs.googleid`(Google 로그인). serialization 플러그인.
+- 명시 선언: **`projects.core.auth`**(`TokenManager`·`AuthTokens`) · `projects.core.network`(전송 요소·`checkResponse`) · `projects.core.datastore`(계정 데이터 — 이름 제안·게이트 신호) · `libs.retrofit.core` · `libs.kotlinx.serialization.json`(service·DTO) · `libs.kotlinx.coroutines.android` · `libs.androidx.credentials`·`libs.androidx.credentials.play.services.auth`·`libs.googleid`(Google 로그인). serialization 플러그인.
 - 금지: 다른 `feature:*`, `app` 의존(계약 §1.1/§1.4). DTO/전송 예외를 presentation/domain으로 누설 금지(ACL·에러 번역은 `data/`에서 종료).
 
 ## 관례
 - **Gate만 public, 나머지 전부 `internal`**(계약 §4).
 - 로그인 성공은 **전역 loginState를 뒤집을 뿐** — 네비게이션 효과 없음(게이트가 콘텐츠 교체). 실패만 `SideEffect.ShowMessage` 스낵바.
 - ViewModel은 `core:common` `BaseViewModel` 상속(로그인). 게이트 VM은 상태만 반영하는 plain `ViewModel`.
-- **토큰 타입을 import하지 않는다** — 이 피처가 아는 `:core:auth` 심볼은 `TokenManager`·`AuthTokens`·`AuthState`·`StartupAuthBootstrap` 넷뿐이고, 그중 토큰 문자열이 드러나는 것은 커밋 직전의 `AuthTokens` 하나다.
+- **토큰 타입을 import하지 않는다** — 이 피처가 아는 `:core:auth` 심볼은 `TokenManager`·`AuthTokens` 둘뿐이고, 그중 토큰 문자열이 드러나는 것은 커밋 직전의 `AuthTokens` 하나다(`AuthState`는 게이트를 가져간 app이 읽는다).
 - 색/문구 하드코딩 금지 — 스크린은 `UntangleTheme` 토큰·한국어 카피.
 
 ## 관련 모듈

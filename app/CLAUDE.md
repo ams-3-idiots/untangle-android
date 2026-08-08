@@ -10,8 +10,9 @@
 
 ## 루트 게이트 (`MainActivity` + `MainActivityViewModel`, 2026-08-07)
 - **판정 3신호**: `TokenManager.authState`(core:auth) × `userName` × `onboardingChatDone`(core:datastore). 셋을 `combine`하므로 전부 첫 방출을 마칠 때까지 `Loading`이다 — 콜드스타트에 prefs 로딩이 늦어 온보딩 화면이 깜빡이는 플리커가 구조적으로 없다.
-- **`MainActivityUiState`는 값을 싣지 않는다**(`Loading`·`Login`·`Onboarding`·`App` 전부 `data object`). `onboardingChatPending`은 **별도 `StateFlow`**다: 이 값은 앱을 쓰는 도중 true→false로 뒤집히는데(feature:chat이 시트 진입 순간 플래그를 쓴다), `App`이 그것을 payload로 나르면 `AnimatedContent`의 `targetState`가 바뀌어 **화면 전환**으로 읽힌다 — 앱 콘텐츠가 새 컴포지션에서 다시 만들어지고 `NavDisplay` 백스택·`Navigator`가 통째로 유실된다. #217이 `GateStage` enum으로 우회하던 문제를 **원인 쪽에서** 없앤 형태라 그 enum은 삭제됐다.
+- **`MainActivityUiState`는 값을 싣지 않는다**(`Loading`·`Login`·`Onboarding`·`App` 전부 `data object`). `onboardingChatPending`은 **payload가 아니라 형제 `StateFlow`**로 나가되 **위 `combine`과 같은 방출에서 세워진다**(별도 flow의 자기 초기값에서 출발시키면 App 첫 프레임엔 반드시 false라 강제 시트 전에 홈이 노출된다). 이 값은 앱을 쓰는 도중 true→false로 뒤집히는데(feature:chat이 시트 진입 순간 플래그를 쓴다), `App`이 그것을 payload로 나르면 `AnimatedContent`의 `targetState`가 바뀌어 **화면 전환**으로 읽힌다 — 앱 콘텐츠가 새 컴포지션에서 다시 만들어지고 `NavDisplay` 백스택·`Navigator`가 통째로 유실된다. #217이 `GateStage` enum으로 우회하던 문제를 **원인 쪽에서** 없앤 형태라 그 enum은 삭제됐다.
 - **`onboardingChatPending`의 초기값 `false`도 계약**이다 — 아래 시트 래치는 true에 걸려 **한 번 잠기면 풀리지 않으므로**, 이미 온보딩을 마친 사용자가 한 프레임이라도 true를 보면 닫을 수 없는 시트에 갇힌다.
+- **계측 신원 배선도 여기다**(2026-08-08) — `MainActivityViewModel`이 `tokenManager.userId` 한 스트림을 관찰해 `AnalyticsHelper.setUserId`·`app_user_id` user property·`SessionRecorder.setUserId`를 세운다. 세션이 바뀌는 모든 경로(로그인·회전·하이드레이션·로그아웃 네 갈래)가 그 스트림으로 수렴하므로 경로별 중복 배선이 없고, `core:auth`는 계측 벤더를 모른 채 값만 노출한다. **알려진 대가**: `login_completed`(feature:login이 `persist()` 직후 발화)가 이 관찰자보다 한 프레임 빠를 수 있어 그 이벤트 하나에 `user_id`가 안 붙을 수 있다 — 이후 이벤트는 전부 붙고, 계측 신원의 주 용도는 BigQuery 세션 간 조인이라 그 한 건의 부재는 감수한다.
 - **하이드레이션은 `MainActivityViewModel.init`의 `tokenManager.start()`가 건다**(멱등) — core:auth가 생성자에서 관찰을 걸면 "누가 먼저 주입하느냐"에 시점이 달리고 아무도 주입하지 않으면 아예 돌지 않는다. `Application`은 얇게 둔다.
 - `app → core:auth`·`app → core:datastore`는 **루트 판정 전용**이다(계약 §2 예외). 저장·조회·동기화는 여전히 피처 몫이라 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
 

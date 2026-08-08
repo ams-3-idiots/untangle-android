@@ -1,8 +1,6 @@
 package com.untangle.core.auth
 
 import android.util.Log
-import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.common.result.runCatchingCancellable
@@ -37,9 +35,6 @@ class TokenManager internal constructor(
     private val cache: TokenMemoryCache,
     private val prefs: UserPreferencesDataSource,
     private val remote: AuthRemoteDataSource,
-    private val bootstrap: StartupAuthBootstrap,
-    private val analytics: AnalyticsHelper,
-    private val sessionRecorder: SessionRecorder,
     /** 테스트가 수집 시점을 제어하려고 뚫은 seam — 바인딩은 없고 Dagger는 아래 생성자로만 들어온다. */
     scope: CoroutineScope,
 ) {
@@ -50,16 +45,10 @@ class TokenManager internal constructor(
         cache: TokenMemoryCache,
         prefs: UserPreferencesDataSource,
         remote: AuthRemoteDataSource,
-        bootstrap: StartupAuthBootstrap,
-        analytics: AnalyticsHelper,
-        sessionRecorder: SessionRecorder,
     ) : this(
         cache = cache,
         prefs = prefs,
         remote = remote,
-        bootstrap = bootstrap,
-        analytics = analytics,
-        sessionRecorder = sessionRecorder,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
 
@@ -79,30 +68,20 @@ class TokenManager internal constructor(
         if (!started.compareAndSet(false, true)) return
         // 첫 방출 = 콜드스타트 하이드레이션, 이후 방출 = 외부 clear(설정 로그아웃 등).
         scope.launch {
-            var firstEmission = true
-            prefs.session.collect { stored ->
-                // 무장 해제는 비었든 아니든 첫 방출 뒤 — "첫 빈 방출" 기준이면 세션이 있는
-                // 콜드스타트에서 무장한 채 남아 로그아웃 직후 조용히 재로그인한다.
-                val attemptBootstrap = firstEmission && stored == null
-                firstEmission = false
-                if (attemptBootstrap) {
-                    val tokens = runCatchingCancellable { bootstrap.attempt() }.getOrNull()
-                    if (tokens != null) {
-                        // persist()가 DataStore를 쓰면 여기로 다시 방출된다 — 아래를 건너뛴다.
-                        runCatchingCancellable { persist(tokens) }
-                            .onSuccess {
-                                runCatchingCancellable { bootstrap.onCommitted() }
-                                return@collect
-                            }
-                    }
-                }
-                cache.set(stored?.toTokens())
-                syncAnalyticsIdentity(stored?.userId)
-            }
+            prefs.session.collect { stored -> cache.set(stored?.toTokens()) }
         }
     }
 
     val authState: StateFlow<AuthState> get() = cache.authState
+
+    /**
+     * 계측 신원의 정본 — 세션이 바뀌는 **모든** 경로(로그인·회전·하이드레이션·로그아웃 네 갈래)가
+     * 여기로 수렴하므로 이것만 관찰하면 GA4·리플레이 신원이 갈리지 않는다.
+     *
+     * 이 모듈이 직접 `setUserId`를 부르지 않는 이유: 그러면 토큰만 아는 모듈이 계측 벤더를 알게
+     * 된다. **값만 노출하고 배선은 컴포지션 루트가 한다.**
+     */
+    val userId: StateFlow<String?> get() = cache.userId
 
     /**
      * 토큰을 발급받은 쪽(로그인 교환·debug 지름길)이 부르는 유일한 커밋 지점. **메모리 먼저,
@@ -123,7 +102,6 @@ class TokenManager internal constructor(
         )
         cache.set(session.toTokens())
         prefs.updateSession(session)
-        syncAnalyticsIdentity(session.userId)
     }
 
     /**
@@ -211,16 +189,6 @@ class TokenManager internal constructor(
         return null
     }
 
-    /**
-     * **로그아웃 모든 경로**(설정 수동·온보딩 이탈·강제)가 저장소를 비우고 그 방출이 여기로 오므로,
-     * 이 한 지점이 전부를 덮는다(경로별 중복 배선 금지). 이벤트와 리플레이에 같은 값을 같은 시점에
-     * 넣어야 조인이 선다.
-     */
-    private fun syncAnalyticsIdentity(userId: String?) {
-        analytics.setUserId(userId)
-        analytics.setUserProperty(PROP_APP_USER_ID, userId)
-        sessionRecorder.setUserId(userId)
-    }
 }
 
 private fun StoredSession.toTokens() = AuthTokens(
@@ -230,10 +198,3 @@ private fun StoredSession.toTokens() = AuthTokens(
 )
 
 private const val TAG = "UntangleAuth"
-
-/**
- * `setUserId`와 같은 값을 user property로 한 번 더 싣는다 — GA4 표준 리포트는 `user_id`를 측정기준
- * 으로 노출하지 않아 이것 없이는 콘솔에서 사용자 단위로 쪼갤 수 없다. 이름이 `user_id`가 **아닌**
- * 이유는 GA4 예약 이름이라 SDK가 거부하기 때문(`AnalyticsParams`는 예약 접두사만 검사한다).
- */
-private const val PROP_APP_USER_ID = "app_user_id"

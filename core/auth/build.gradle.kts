@@ -19,8 +19,6 @@ dependencies {
     // 토큰의 영속 사본.
     implementation(projects.core.datastore)
 
-    // 세션이 바뀌는 유일한 지점이라 계측 신원도 여기서 맞춘다.
-    implementation(projects.core.analytics)
 
     implementation(libs.kotlinx.coroutines.android)
 

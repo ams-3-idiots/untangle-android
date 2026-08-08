@@ -16,9 +16,6 @@ import javax.inject.Singleton
 /**
  * core:network엔 [TokenProvider]/[TokenRefresher] 기본 바인딩이 없다 — 이 모듈이 실 seam을 제공한다.
  * 둘 다 `@Singleton` 구현을 가리키므로 요청에 붙는 토큰과 갱신이 같은 캐시를 본다.
- *
- * `StartupAuthBootstrap` 바인딩은 여기 없다 — 콜드스타트에 무엇을 시도할지는 로그인 쪽이 정한다
- * (buildType별로 갈리므로 `feature:login`이 제공).
  */
 @Module
 @InstallIn(SingletonComponent::class)

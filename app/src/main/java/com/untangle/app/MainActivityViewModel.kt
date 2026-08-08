@@ -2,6 +2,8 @@ package com.untangle.app
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.datastore.user.UserPreferencesDataSource
@@ -12,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** 루트가 무엇을 그릴지 — 값을 싣지 않는다([MainActivityViewModel.onboardingChatPending] 참조). */
@@ -30,12 +33,25 @@ internal sealed interface MainActivityUiState {
 internal class MainActivityViewModel @Inject constructor(
     tokenManager: TokenManager,
     userPreferences: UserPreferencesDataSource,
+    private val analytics: AnalyticsHelper,
+    private val sessionRecorder: SessionRecorder,
 ) : ViewModel() {
 
     init {
         // 하이드레이션은 답이 필요한 UI가 생겼을 때 시작한다. 싱글턴 생성자에 걸면 "누가 먼저
         // 주입하느냐"에 시점이 달리고, 아무도 주입하지 않으면 아예 돌지 않는다(멱등).
         tokenManager.start()
+
+        // 계측 신원 배선은 **여기**다 — core:auth는 토큰만 알고 계측 벤더를 모른다. 세션이 바뀌는
+        // 모든 경로(로그인·회전·하이드레이션·로그아웃 네 갈래)가 이 한 스트림으로 수렴하므로
+        // 경로별 중복 배선이 없다. 이벤트와 리플레이에 **같은 값을 같은 시점에** 넣는 지점이기도 하다.
+        viewModelScope.launch {
+            tokenManager.userId.collect { id ->
+                analytics.setUserId(id)
+                analytics.setUserProperty(PROP_APP_USER_ID, id)
+                sessionRecorder.setUserId(id)
+            }
+        }
     }
 
     /**
@@ -86,5 +102,12 @@ internal class MainActivityViewModel @Inject constructor(
      */
     val onboardingChatPending: StateFlow<Boolean> = _onboardingChatPending.asStateFlow()
 }
+
+/**
+ * `setUserId`와 같은 값을 user property로 한 번 더 싣는다 — GA4 표준 리포트는 `user_id`를 측정기준
+ * 으로 노출하지 않아 이것 없이는 콘솔에서 사용자 단위로 쪼갤 수 없다. 이름이 `user_id`가 **아닌**
+ * 이유는 GA4 예약 이름이라 SDK가 거부하기 때문(`AnalyticsParams`는 예약 접두사만 검사한다).
+ */
+private const val PROP_APP_USER_ID = "app_user_id"
 
 private const val STOP_TIMEOUT_MS = 5_000L

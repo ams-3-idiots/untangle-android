@@ -1,7 +1,6 @@
 package com.untangle.feature.login.data.di
 
 import com.untangle.core.auth.AuthTokens
-import com.untangle.core.auth.StartupAuthBootstrap
 import com.untangle.feature.login.data.repository.DevLogin
 import dagger.Module
 import dagger.Provides
@@ -15,13 +14,7 @@ import javax.inject.Singleton
  */
 @Module
 @InstallIn(SingletonComponent::class)
-internal object StartupAutoLoginModule {
-
-    @Provides
-    @Singleton
-    fun providesStartupAuthBootstrap(): StartupAuthBootstrap = object : StartupAuthBootstrap {
-        override suspend fun attempt(): AuthTokens? = null
-    }
+internal object DevLoginModule {
 
     @Provides
     @Singleton
