@@ -10,12 +10,14 @@ import kotlinx.coroutines.flow.Flow
 internal interface TodoRepository {
 
     /**
-     * [day] = 논리적 날짜 `'YYYY-MM-DD'`(새벽 4시 경계). 중요도 high→low 정렬,
-     * `subtasks = emptyList()` — 자식 조인은 UseCase 소관.
+     * 홈 목록은 **한 스트림**이다 — active·done이 같은 방출에 실려 오고 [Todo.status]로 갈린다.
+     * 스트림을 둘로 나누면 status 전이 때 각 스트림이 따로 재방출되어 한 행이 양쪽에 동시에 존재하는
+     * 중간 상태가 새어 나가고, 같은 key 공간을 쓰는 목록이 중복 키로 죽는다.
+     *
+     * [day] = 논리적 날짜 `'YYYY-MM-DD'`(새벽 4시 경계). 순서는 active 블록(중요도 high→low) 뒤에
+     * done 블록. `subtasks = emptyList()` — 자식 조인은 UseCase 소관.
      */
-    fun observeActiveTasks(day: String): Flow<List<Todo>>
-
-    fun observeDoneTasks(day: String): Flow<List<Todo>>
+    fun observeHomeTasks(day: String): Flow<List<Todo>>
 
     /** 부모 구분 없는 하위 행 **전체** — [Subtask.parentId]로 UseCase가 groupBy 조인한다. */
     fun observeSubtasks(): Flow<List<Subtask>>
