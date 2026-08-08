@@ -19,7 +19,9 @@ internal object StartupAutoLoginModule {
 
     @Provides
     @Singleton
-    fun providesStartupAuthBootstrap(): StartupAuthBootstrap = StartupAuthBootstrap { null }
+    fun providesStartupAuthBootstrap(): StartupAuthBootstrap = object : StartupAuthBootstrap {
+        override suspend fun attempt(): AuthTokens? = null
+    }
 
     @Provides
     @Singleton

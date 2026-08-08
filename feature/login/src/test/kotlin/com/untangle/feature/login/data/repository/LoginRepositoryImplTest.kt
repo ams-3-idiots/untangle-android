@@ -3,6 +3,7 @@ package com.untangle.feature.login.data.repository
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.auth.AuthTokens
+import com.untangle.core.common.ui.UiText
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
@@ -99,6 +100,29 @@ class LoginRepositoryImplTest {
     }
 
     @Test
+    fun `loginWithGoogle - 422는 validation으로 번역된다`() = runTest {
+        coEvery { remote.login(any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
+
+        assertThat(repo.loginWithGoogle(ID_TOKEN).failure().reason)
+            .isEqualTo(LoginFailureReason.VALIDATION)
+    }
+
+    @Test
+    fun `loginWithGoogle - 분류되지 않은 HTTP는 problem body의 detail을 사용자 문구로 쓴다`() = runTest {
+        // 공유 `HttpErrorType` seam이 사라진 뒤 이 폴백이 유일하게 서버의 구체적 사유를 전달한다 —
+        // 깨지면 사용자는 원인을 알 수 없는 일반 오류 문구만 본다.
+        coEvery { remote.login(any()) } throws httpError(
+            HttpResponseStatus.BadRequest,
+            body = """{"type":"about:blank","title":"Bad Request","status":400,"detail":"이미 탈퇴한 계정입니다"}""",
+        )
+
+        val failure = repo.loginWithGoogle(ID_TOKEN).failure()
+
+        assertThat(failure.reason).isEqualTo(LoginFailureReason.UNKNOWN)
+        assertThat(failure.userMessage).isEqualTo(UiText.Raw("이미 탈퇴한 계정입니다"))
+    }
+
+    @Test
     fun `devLogin - seam이 토큰을 주면 커밋하고 method=dev를 찍는다`() = runTest {
         coEvery { devLoginSeam.attempt() } returns AuthTokens(ACCESS, REFRESH)
 
@@ -133,12 +157,16 @@ class LoginRepositoryImplTest {
         userId: String? = USER_ID,
     ) = LoginResponseDto(accessToken = access, refreshToken = refresh, userId = userId)
 
-    private fun httpError(status: HttpResponseStatus): HttpResponseException = HttpResponseException(
+    private fun httpError(
+        status: HttpResponseStatus,
+        body: String? = null,
+    ): HttpResponseException = HttpResponseException(
         status = status,
         rawCode = status.code,
         errorRequestUrl = "https://api.example/api/v1/auth/login",
         msg = "boom",
-        cause = null,
+        // 에러 본문은 cause의 message로 운반된다(core:network 계약).
+        cause = body?.let { IllegalStateException(it) },
     )
 
     private companion object {

@@ -29,11 +29,12 @@ internal class DebugStartupAutoLogin @Inject constructor(
             return null
         }
 
-        return service.acquireTestSession(testKey, label = "auth bypass")?.also {
-            // 형제 경로와 달리 커밋 **직전**에 찍는다 — 커밋은 이 반환값을 받은 core:auth가 하고,
-            // 이 seam은 debug 전용이라 release 지표에는 나타날 수 없다.
-            analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf(PARAM_METHOD to METHOD_AUTO))
-        }
+        return service.acquireTestSession(testKey, label = "auth bypass")
+    }
+
+    /** 커밋이 끝난 뒤에 찍는다 — 여기 오기 전엔 세션이 없어 계측 신원도 붙지 않는다. */
+    override suspend fun onCommitted() {
+        analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf(PARAM_METHOD to METHOD_AUTO))
     }
 }
 

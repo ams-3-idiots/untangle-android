@@ -7,6 +7,9 @@ android {
 }
 
 dependencies {
+    // 이탈 로그아웃 = 설정과 같은 signOut() 경로(서버 폐기 포함).
+    implementation(projects.core.auth)
+
     implementation(projects.core.datastore)
 
     testImplementation(libs.junit)

@@ -68,8 +68,11 @@ internal class AccountRepositoryImpl @Inject constructor(
     private suspend fun wipeLocalData() = withContext(NonCancellable) {
         runCatching { taskDao.deleteAll() }
             .onFailure { Log.w(TAG, "local task wipe failed — account is already deleted", it) }
-        runCatching { userPreferences.clear() }
-            .onFailure { Log.w(TAG, "prefs clear failed — account is already deleted", it) }
+        // prefs를 직접 비우지 않는다 — 그러면 인메모리 토큰이 남아, DataStore 방출이 도착하기 전까지
+        // 게이트는 인증 상태고 대기 중이던 요청에 **삭제된 계정의 Bearer**가 붙는다(그 401이 없는
+        // 계정으로 갱신까지 시도한다). 폐기는 하지 않는다 — 서버 세션이 계정과 함께 이미 사라졌다.
+        runCatching { tokenManager.forgetSession() }
+            .onFailure { Log.w(TAG, "session forget failed — account is already deleted", it) }
     }
 
     private companion object {

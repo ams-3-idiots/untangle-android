@@ -60,15 +60,17 @@ class AccountRepositoryImplTest {
     }
 
     @Test
-    fun `deleteAccount returns true and wipes tasks then prefs, in that order`() = runTest {
+    fun `deleteAccount returns true and wipes tasks then the session, in that order`() = runTest {
         coEvery { remote.deleteAccount() } just Runs
 
         assertThat(repo.deleteAccount()).isTrue()
 
+        // prefs를 직접 비우면 인메모리 토큰이 남아 삭제된 계정의 Bearer가 계속 붙는다.
         coVerifyOrder {
             taskDao.deleteAll()
-            userPreferences.clear()
+            tokenManager.forgetSession()
         }
+        coVerify(exactly = 0) { userPreferences.clear() }
     }
 
     @Test
@@ -99,7 +101,7 @@ class AccountRepositoryImplTest {
     }
 
     @Test
-    fun `deleteAccount still clears prefs and returns true when the local task wipe fails`() = runTest {
+    fun `deleteAccount still clears the session and returns true when the local task wipe fails`() = runTest {
         // 서버 계정은 이미 사라진 뒤라 되돌릴 수 없다: 한 단계가 실패해도 나머지 정리는 계속돼야
         // 하고(특히 세션 clear = 로그인 게이트 복귀), 예외가 호출자까지 올라가 크래시가 되어선 안 된다.
         coEvery { remote.deleteAccount() } just Runs
@@ -107,7 +109,7 @@ class AccountRepositoryImplTest {
 
         assertThat(repo.deleteAccount()).isTrue()
 
-        coVerify(exactly = 1) { userPreferences.clear() }
+        coVerify(exactly = 1) { tokenManager.forgetSession() }
     }
 
     @Test
@@ -122,15 +124,15 @@ class AccountRepositoryImplTest {
             completed += "tasks"
         }
         // 취소를 관측하는 지점 — 실제 `DataStore.edit`도 취소된 스코프에서 곧바로 던진다.
-        coEvery { userPreferences.clear() } coAnswers {
+        coEvery { tokenManager.forgetSession() } coAnswers {
             currentCoroutineContext().ensureActive()
-            completed += "prefs"
+            completed += "session"
         }
 
         CoroutineScope(UnconfinedTestDispatcher(testScheduler) + job)
             .launch { repo.deleteAccount() }
 
-        assertThat(completed).containsExactly("tasks", "prefs").inOrder()
+        assertThat(completed).containsExactly("tasks", "session").inOrder()
     }
 
     @Test
@@ -167,6 +169,7 @@ class AccountRepositoryImplTest {
 
     private fun assertLocalDataUntouched() {
         coVerify(exactly = 0) { taskDao.deleteAll() }
+        coVerify(exactly = 0) { tokenManager.forgetSession() }
         coVerify(exactly = 0) { userPreferences.clear() }
     }
 
