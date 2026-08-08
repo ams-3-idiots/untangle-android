@@ -2,7 +2,7 @@ package com.untangle.feature.onboarding.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.datastore.session.SessionPreferencesDataSource
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.onboarding.domain.usecase.GetSuggestedNameUseCase
 import com.untangle.feature.onboarding.domain.usecase.SetUserNameUseCase
@@ -27,13 +27,13 @@ import java.io.IOException
 class OnboardingViewModelTest {
 
     private val prefs: UserPreferencesDataSource = mockk(relaxUnitFun = true)
-    private val sessionPrefs: SessionPreferencesDataSource = mockk(relaxUnitFun = true)
+    private val tokenManager: TokenManager = mockk(relaxed = true)
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
 
     private fun viewModel() = OnboardingViewModel(
         setUserName = SetUserNameUseCase(prefs),
         getSuggestedName = GetSuggestedNameUseCase(prefs),
-        signOut = SignOutUseCase(sessionPrefs),
+        signOut = SignOutUseCase(tokenManager),
         analytics = analytics,
     )
 
@@ -196,7 +196,7 @@ class OnboardingViewModelTest {
         vm.handleIntent(OnboardingContract.Intent.SignOut)
 
         // 세션만 비운다 — 이름은 애초에 저장된 적이 없다(userName == null이 이 화면의 진입 전제).
-        coVerify(exactly = 1) { sessionPrefs.clear() }
+        coVerify(exactly = 1) { tokenManager.signOut() }
         assertThat(vm.uiState.value).isEqualTo(OnboardingContract.State())
     }
 
@@ -208,6 +208,6 @@ class OnboardingViewModelTest {
         vm.handleIntent(OnboardingContract.Intent.NameChanged("영희"))
         vm.handleIntent(OnboardingContract.Intent.SignOut)
 
-        coVerify(exactly = 0) { sessionPrefs.clear() }
+        coVerify(exactly = 0) { tokenManager.signOut() }
     }
 }

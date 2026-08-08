@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 // 자체 SnackbarHostState — 게이트가 app Scaffold 위라 app 스낵바가 닿지 않는다.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LoginRoute() {
+fun LoginRoute() {
     // 백스택 목적지가 아니라 app의 screen_view에 잡히지 않는다.
     TrackScreenViewEvent(screenName = "login")
 

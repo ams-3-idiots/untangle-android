@@ -68,7 +68,7 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 - Room 배선: `UntangleDatabase` + 최소 placeholder Entity/DAO(Flow 반환). common 의존. 공유 도메인 모델이 없으므로(#23) Entity↔도메인 매핑은 이 모듈이 아니라 소비자 피처 `data/repository/`의 Repository 구현이 자기 `domain/model` 타입으로 수행(계약 §4 — DAO는 그 Repository에 주입되는 local datasource) — 이 모듈은 Entity/DAO만 노출. Hilt로 DB/DAO 제공. 실제 스키마는 제품 스펙 확정 시.
 
 ### core:network (`untangle.android.library` + hilt + serialization)
-- **전송 요소만** 배선(#25·TEA-250 — 서버와 직접 대화하지 않음): 구성된 `Retrofit` 싱글톤(baseUrl + OkHttp 인터셉터[Header/Auth seam/logging] + kotlinx `Converter`, CallAdapter 없음) + 공개 top-level `checkResponse` 언랩 헬퍼(2xx+body→body, 비2xx→`HttpResponseException` throw; 변환 람다 오버로드 포함) + 공개 `error/` 패키지(`HttpResponseException`·`HttpResponseStatus`·`HttpErrorType`·`matchErrorTypeOrNull`·`isCommonErrorHandling`) + 공개 `TokenProvider` seam(기본 no-op @Binds). 오프라인(`IOException`)은 매핑하지 않고 표준 예외로 전파.
+- **전송 요소만** 배선(#25·TEA-250 — 서버와 직접 대화하지 않음): 구성된 `Retrofit` 싱글톤(baseUrl + OkHttp 인터셉터[Header/Auth seam/logging] + kotlinx `Converter`, CallAdapter 없음) + 공개 top-level `checkResponse` 언랩 헬퍼(2xx+body→body, 비2xx→`HttpResponseException` throw; 변환 람다 오버로드 포함) + 공개 `error/` 패키지(`HttpResponseException`·`HttpResponseStatus`·`isCommonErrorHandling`) + 공개 `TokenProvider` seam(기본 no-op @Binds). 오프라인(`IOException`)은 매핑하지 않고 표준 예외로 전파.
 - 공유 API 인터페이스·DTO·결과 래퍼(`ApiResult` 류)는 **두지 않는다** — service interface(`Response<Dto>` 반환)·DTO·ACL 매핑·예외→도메인 에러 번역은 소비자 피처 `data/` 소유(`api-dto-code-gen` 스킬 참조). 구체 엔드포인트(동기화·AI 등)는 백엔드 계약 확정 시 피처가 정의.
 
 ### core:data (`untangle.android.library` + hilt) — 공통 API

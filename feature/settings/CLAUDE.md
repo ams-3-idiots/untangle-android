@@ -24,9 +24,9 @@
 - `domain/` — `model/ReportType`(**선언 순서가 시트 라벨 리스트와 인덱스 정렬 — load-bearing**), Repository 인터페이스 2종. **UseCase 층 없음** — 이 모듈의 도메인 동작은 전부 Repository 한 호출이라, 감싸면 위임만 하는 층이 생긴다. ViewModel이 Repository를 직접 주입받는다(#108이 feature:todo에서 세운 규칙).
 
 ## 계정 삭제 계약 (`DELETE me`)
-- **서버가 성공(2xx/204)으로 받았을 때만** 로컬 wipe를 실행한다. 순서 고정: ① `TaskDao.deleteAll()`(Room 할 일 — soft-delete 원칙의 유일한 문서화 예외) → ② `SessionPreferencesDataSource.clear()`(세션) → ③ `UserPreferencesDataSource.clear()`(이름·온보딩). 세션을 먼저 비우면 게이트가 즉시 로그인 화면으로 바뀌어 남은 wipe가 화면 전환과 경합한다.
+- **서버가 성공(2xx/204)으로 받았을 때만** 로컬 wipe를 실행한다. 순서 고정: ① `TaskDao.deleteAll()`(Room 할 일 — soft-delete 원칙의 유일한 문서화 예외) → ② `UserPreferencesDataSource.clear()`(토큰·이름·온보딩 — 한 번의 원자적 `edit`, 폐기 없음). prefs를 먼저 비우면 게이트가 즉시 로그인 화면으로 바뀌어 남은 wipe가 화면 전환과 경합한다.
 - wipe 각 단계는 **개별 `runCatching`** — 이 지점에선 서버 계정이 이미 사라져 되돌릴 수 없으므로, 한 단계 실패가 세션 clear를 건너뛰게 하거나(죽은 토큰에 갇힘) 위로 전파돼 크래시가 되어선 안 된다. 실패는 로그만 남기고 반환은 성공.
-- wipe 전체는 **`withContext(NonCancellable)`** 안에서 돈다 — ②의 세션 clear가 로그인 게이트를 뒤집어 이 화면의 엔트리와 그 스코프를 걷어내므로, 취소 가능한 자리면 ②가 ③을 잘라낸다(이름·온보딩 플래그 잔존 → 다음 사용자가 삭제된 사용자 이름으로 인사받는다).
+- wipe 전체는 **`withContext(NonCancellable)`** 안에서 돈다 — ②의 clear가 로그인 게이트를 뒤집어 이 화면의 엔트리와 그 스코프를 걷어내므로, 취소 가능한 자리면 진행 중인 쓰기가 잘린다.
 - 원격 호출은 `runCatchingCancellable` — **취소는 실패 계열이 아니다**. `false`(=서버가 거절했다, 로컬 무변경)로 접으면 서버가 이미 삭제를 처리한 경우까지 "거절"로 보고된다.
 - **원격 실패 시엔 로컬 무변경**(실패 스낵바만) — 계정이 서버에 살아 있는데 기기만 비우면 복구 불가.
 - 성공 시 상태 리셋·성공 스낵바 없음 — 세션 clear가 이 화면 자체를 걷어낸다. 진행 중엔 `isDeletingAccount`로 삭제 행 **+ 헤더 뒤로가기** 비활성 + ViewModel 이중 가드(중복 `DELETE` 차단 / `Intent.Back` 무시) — 이탈은 `DELETE me` 왕복을 자르고, 서버가 이미 처리했으면 기기에만 데이터가 남는다.
@@ -40,13 +40,13 @@
 - 저장 위치는 로그아웃·계정 삭제가 **건드리지 않는** `untangle_settings`다(근거 정본: core/datastore/CLAUDE.md).
 
 ## 로그아웃 (§3-A seam)
-- 로직 소유는 **`AccountRepositoryImpl.logout()`** — 계정 삭제 wipe와 같은 성격의 로컬 clear라 형제로 나란히 둔다(순서 차이가 한눈에 보이고 함께 테스트된다). `SettingsViewModel`은 `viewModelScope`에서 위임만 하고 datasource를 모른다.
-- `SessionPreferencesDataSource.clear()` → `UserPreferencesDataSource.clear()` **순서**(세션 먼저 — 역순이면 "인증됨 ∧ 이름 없음" 창이 생겨 게이트가 온보딩을 스쳐 지나간다). 계정 삭제 wipe의 Room-먼저 순서와 목적이 달라 순서가 다르다.
-- 두 clear는 계정 삭제 wipe와 같은 이유로 **`withContext(NonCancellable)` + 각각 `runCatchingCancellable`**: 첫 clear가 게이트를 뒤집어 호출 스코프를 걷어내므로 취소 가능한 자리면 두 번째가 잘리고(이름·온보딩 플래그가 로그아웃을 살아남는다), prefs 쓰기는 손상·IO로 던지는데 호출부인 `viewModelScope`엔 핸들러가 없어 예외가 올라가면 **사용자가 로그인된 채로 앱이 죽는다**. 실패는 로그만. login `SessionManager`가 스토어를 관찰해 게이트가 로그인 화면으로 복귀한다(feature↛feature — settings는 core:datastore만 안다).
+- **언제** 로그아웃할지는 이 피처가 정하고, **어떻게**(서버 세션 폐기 → 로컬 clear)는 `:core:auth`의 `TokenManager.signOut()`이 안다. 폐기(`POST auth/logout`)가 **본문의 refresh 토큰**으로 세션을 식별하는데 그 토큰은 이 피처에 노출되지 않기 때문이다 — 노출시키면 이번 분리가 세운 "토큰은 core:auth 밖으로 나가지 않는다"가 무너진다.
+- `AccountRepositoryImpl.logout()`은 그 호출을 `runCatchingCancellable`로 감싸 **예외만 막는다** — 그 안의 prefs 쓰기가 손상·IO로 던질 수 있고, 호출부인 `viewModelScope`엔 핸들러가 없어 예외가 올라가면 **사용자가 로그인된 채로 앱이 죽는다**. 순서(폐기 먼저)·best-effort(폐기 실패해도 로그아웃)·상한 3초·`NonCancellable`은 전부 `signOut()` 계약이라 여기서 중복하지 않는다(정본: core/auth/CLAUDE.md).
+- clear가 끝나면 `:core:auth`가 스토어 관찰로 감지해 루트 게이트가 로그인 화면으로 복귀한다. 계정 삭제 wipe는 여전히 이 피처 소유다(Room → prefs, 폐기 없음 — 계정이 서버에서 이미 사라져 폐기할 세션이 없다).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` + Hilt.
-- 명시 선언: `projects.core.network`(전송 요소·checkResponse) · `projects.core.datastore`(세션/유저 prefs clear + 설정 prefs) · `projects.core.database`(계정 삭제 로컬 wipe의 `TaskDao`) — 전부 이미 허용된 매트릭스 셀. `core:analytics`는 feature convention이 주입한다(#209 바인딩이 이 좌표를 쓴다 — 새 엣지 없음).
+- 명시 선언: **`projects.core.auth`**(로그아웃 `signOut()`) · `projects.core.network`(전송 요소·checkResponse) · `projects.core.datastore`(계정 prefs clear + 설정 prefs) · `projects.core.database`(계정 삭제 로컬 wipe의 `TaskDao`) — 전부 이미 허용된 매트릭스 셀. `core:analytics`는 feature convention이 주입한다(#209 바인딩이 이 좌표를 쓴다 — 새 엣지 없음).
 - 금지: 다른 `feature:*`(특히 login·chat), `app` 의존.
 
 ## 관례
@@ -56,5 +56,5 @@
 ## 관련 모듈
 - `:core:navigation` — `SettingsRoute`·`PrivacyRoute` NavKey(백스택 목적지) 정의처.
 - `:core:ui` — `UntangleReportSheet`(도메인-free 공용 신고/피드백 모달, chat과 공동 소비) · `UntangleScreenHeader`(뒤로가기+제목, 보관함과 공동 소비).
-- `:core:datastore` — 로그아웃·계정 삭제가 비우는 세션/유저 prefs. `:core:database` — 계정 삭제가 지우는 `TaskDao`.
-- `:feature:login` — 직접 의존 없음. 세션 스토어 관찰(게이트 복귀)로만 연결.
+- `:core:datastore` — 로그아웃·계정 삭제가 비우는 계정 prefs(토큰 포함). `:core:database` — 계정 삭제가 지우는 `TaskDao`.
+- `:core:auth` — 로그아웃 절차(`signOut()`)의 소유자. `:feature:login` — 직접 의존 없음(루트 게이트가 세션 관찰로 로그인 화면을 되살린다).

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.cash.turbine.test
@@ -33,10 +34,19 @@ import kotlin.time.Duration.Companion.seconds
 class UserPreferencesDataSourceTest {
 
     private companion object {
+        val ACCESS_TOKEN = stringPreferencesKey("accessToken")
+        val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
+        val USER_ID = stringPreferencesKey("userId")
         val USER_NAME = stringPreferencesKey("userName")
         val SUGGESTED_NAME = stringPreferencesKey("suggestedName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
+
+        val SESSION = StoredSession(
+            accessToken = "access-1",
+            refreshToken = "refresh-1",
+            userId = "user-1",
+        )
     }
 
     @get:Rule
@@ -60,6 +70,77 @@ class UserPreferencesDataSourceTest {
         storeScope.cancel()
     }
 
+
+    @Test
+    fun session_isNullWhenNothingIsStored() = runTest {
+        assertThat(source.session.first()).isNull()
+    }
+
+    @Test
+    fun updateSession_thenSession_roundTripsEveryField() = runTest {
+        source.updateSession(SESSION)
+
+        assertThat(source.session.first()).isEqualTo(SESSION)
+    }
+
+    @Test
+    fun session_isNullWhenEitherTokenIsMissingOrBlank() = runTest {
+        dataStore.edit { it[ACCESS_TOKEN] = "access-1" }
+        assertThat(source.session.first()).isNull()
+
+        dataStore.edit {
+            it.remove(ACCESS_TOKEN)
+            it[REFRESH_TOKEN] = "refresh-1"
+        }
+        assertThat(source.session.first()).isNull()
+
+        dataStore.edit { it[ACCESS_TOKEN] = "   " }
+        assertThat(source.session.first()).isNull()
+    }
+
+    /** Preferences 는 null 을 담지 못한다 — 부재는 **키 제거**로만 표현된다. */
+    @Test
+    fun updateSession_withNullUserId_removesTheStoredUserId() = runTest {
+        source.updateSession(SESSION)
+        assertThat(dataStore.data.first()[USER_ID]).isEqualTo("user-1")
+
+        source.updateSession(SESSION.copy(accessToken = "access-2", userId = null))
+
+        assertThat(dataStore.data.first()[USER_ID]).isNull()
+        assertThat(source.session.first()?.userId).isNull()
+    }
+
+    /** 토큰만 지운다 — 이름을 세우기 전 온보딩 이탈이 계정 데이터까지 날리면 안 된다. */
+    @Test
+    fun clearSession_removesTokensAndUserIdButKeepsAccountData() = runTest {
+        source.updateSession(SESSION)
+        source.setUserName("beom")
+
+        source.clearSession()
+
+        val prefs = dataStore.data.first()
+        assertThat(prefs[ACCESS_TOKEN]).isNull()
+        assertThat(prefs[REFRESH_TOKEN]).isNull()
+        assertThat(prefs[USER_ID]).isNull()
+        assertThat(prefs[USER_NAME]).isEqualTo("beom")
+        assertThat(source.session.first()).isNull()
+    }
+
+    /** 무관한 키 쓰기가 세션 관찰자를 깨우면 콜드스타트 우회 판정·계측 신원이 매번 다시 돈다. */
+    @Test
+    fun session_doesNotReEmitWhenAnUnrelatedKeyChanges() = runTest {
+        source.updateSession(SESSION)
+
+        source.session.test(timeout = 5.seconds) {
+            assertThat(awaitItem()).isEqualTo(SESSION)
+
+            source.setUserName("beom")
+            source.setLastRevisitDay("2026-08-05")
+            expectNoEvents()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
     @Test
     fun userName_isNullWhenUnset() = runTest {
@@ -131,8 +212,10 @@ class UserPreferencesDataSourceTest {
     }
 
 
+    /** 로그아웃이 계정 수명을 공유하는 키를 **하나도 남기지 않는다** — 남으면 다음 사용자가 물려받는다. */
     @Test
-    fun clear_removesNameSuggestionOnboardingFlagAndRevisitMarker() = runTest {
+    fun clear_removesTokensNameSuggestionAndOnboardingFlag() = runTest {
+        source.updateSession(SESSION)
         source.setUserName("beom")
         source.setSuggestedName("beom-from-google")
         source.setOnboardingChatDone()
@@ -141,11 +224,27 @@ class UserPreferencesDataSourceTest {
         source.clear()
 
         val prefs = dataStore.data.first()
+        assertThat(prefs[ACCESS_TOKEN]).isNull()
+        assertThat(prefs[REFRESH_TOKEN]).isNull()
+        assertThat(prefs[USER_ID]).isNull()
         assertThat(prefs[USER_NAME]).isNull()
         assertThat(prefs[SUGGESTED_NAME]).isNull()
         assertThat(prefs[ONBOARDING_CHAT_DONE]).isNull()
-        assertThat(prefs[LAST_REVISIT_DAY]).isNull()
-        assertThat(prefs.asMap()).isEmpty()
+    }
+
+    /**
+     * 회고 마커는 "이 기기에서 오늘 이미 보여줬다"는 뜻이고 되짚는 대상(Room 할 일)은 로그아웃을
+     * 살아남는다 — 마커만 지우면 재로그인마다 같은 아침 회고가 다시 재생된다(실기기 실측).
+     */
+    @Test
+    fun clear_keepsTheRevisitMarker() = runTest {
+        source.setLastRevisitDay("2026-08-05")
+        source.setUserName("beom")
+
+        source.clear()
+
+        assertThat(dataStore.data.first()[LAST_REVISIT_DAY]).isEqualTo("2026-08-05")
+        assertThat(source.lastRevisitDay.first()).isEqualTo("2026-08-05")
     }
 
 
@@ -167,6 +266,40 @@ class UserPreferencesDataSourceTest {
         }
         UserPreferencesDataSource(failing()).lastRevisitDay.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+        UserPreferencesDataSource(failing()).session.test(timeout = 5.seconds) {
+            assertThat(awaitItem()).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** 관찰이 끊기면 로그아웃이 파일만 비우고 인메모리 토큰과 게이트는 그대로 남는다. */
+    @Test
+    fun sessionReadFailure_isNotTerminal_laterWritesStillArrive() = runTest {
+        val loggedIn = preferencesOf(
+            ACCESS_TOKEN to "access-1",
+            REFRESH_TOKEN to "refresh-1",
+        )
+        val store = ScriptedDataStore(
+            listOf(
+                flow {
+                    emit(loggedIn)
+                    throw IOException("read failed")
+                },
+                flow {
+                    emit(loggedIn)
+                    emit(emptyPreferences())
+                    awaitCancellation()
+                },
+            ),
+        )
+
+        UserPreferencesDataSource(store).session.test(timeout = 5.seconds) {
+            assertThat(awaitItem()?.accessToken).isEqualTo("access-1")
+            assertThat(awaitItem()).isNull() // 강등
+            assertThat(awaitItem()?.accessToken).isEqualTo("access-1") // 재로그인
+            assertThat(awaitItem()).isNull() // 로그아웃 clear 가 도착한다
             cancelAndIgnoreRemainingEvents()
         }
     }

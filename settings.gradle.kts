@@ -37,6 +37,7 @@ include(":core:analytics")
 include(":core:datastore")
 include(":core:database")
 include(":core:network")
+include(":core:auth")
 
 include(":feature:login")
 include(":feature:onboarding")
