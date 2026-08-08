@@ -18,7 +18,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -91,7 +90,10 @@ class TokenManager internal constructor(
                     if (tokens != null) {
                         // persist()가 DataStore를 쓰면 여기로 다시 방출된다 — 아래를 건너뛴다.
                         runCatchingCancellable { persist(tokens) }
-                            .onSuccess { return@collect }
+                            .onSuccess {
+                                runCatchingCancellable { bootstrap.onCommitted() }
+                                return@collect
+                            }
                     }
                 }
                 cache.set(stored?.toTokens())
@@ -125,27 +127,47 @@ class TokenManager internal constructor(
     }
 
     /**
-     * 사용자 로그아웃: 서버 세션을 폐기하고 계정 수명을 공유하는 로컬 키를 전부 비운다.
-     * **언제** 로그아웃할지는 설정 화면이 정하고 **어떻게**는 여기가 안다 — 폐기가 refresh 토큰을
-     * 본문에 실어야 하는데 그 토큰은 이 모듈 밖으로 나가지 않기 때문이다.
+     * 사용자 로그아웃: 로컬을 비우고 **그 뒤에** 서버 세션을 폐기한다.
+     * **언제** 로그아웃할지는 화면이 정하고 **어떻게**는 여기가 안다 — 폐기가 refresh 토큰을 본문에
+     * 실어야 하는데 그 토큰은 이 모듈 밖으로 나가지 않기 때문이다.
      *
-     * **순서가 계약**이다: 로컬을 먼저 비우면 무엇을 폐기할지 알 수 없다. 반대로 **폐기 실패가
-     * 로그아웃을 막아서는 안 된다** — 서버에 닿지 못했다고 로그인 상태로 남기면 오프라인에서
-     * 로그아웃을 할 수 없다.
+     * **로컬이 먼저다.** 폐기를 기다렸다 비우면 사용자가 로그아웃을 누른 뒤 네트워크 왕복이 끝날
+     * 때까지 화면이 그대로 서 있다(실측). 그래서 토큰을 붙잡아 두고 — 비우고 나면 무엇을 폐기할지
+     * 알 수 없다 — 비운 다음 뒤에서 따라 보낸다. 프로세스가 곧바로 죽으면 폐기가 유실되고 서버
+     * 세션은 만료까지 남는다: 되돌릴 수 없는 로컬 상태를 네트워크에 걸지 않는 대가다.
      *
-     * [NonCancellable] 안이라 삼킬 외부 취소가 없어 `runCatching`이 맞다(clear가 인증 게이트를
-     * 뒤집어 호출자 스코프를 걷어내는 것이 이 블록을 쓰는 이유다). 폐기의 상한은
-     * [withTimeoutOrNull]이 쥐고, 그 타임아웃은 자기 자식만 취소하므로 뒤의 clear에 닿지 않는다.
+     * **[mutex] 안에서 읽고 비운다** — 밖이면 폐기가 도는 사이 401 회전이 끼어들어 새 refresh
+     * 토큰을 발급받고, 우리는 이미 소비된 옛 토큰으로 폐기를 보내 **방금 생긴 세션이 서버에 그대로
+     * 살아남는다**.
      */
-    suspend fun signOut() = withContext(NonCancellable) {
-        val refreshToken = cache.refreshToken()
-        if (refreshToken != null) {
-            runCatching {
-                withTimeoutOrNull(REVOKE_TIMEOUT_MS) { remote.logout(RefreshRequestDto(refreshToken)) }
-            }.onFailure { Log.w(TAG, "sign-out: server revoke failed (${it.javaClass.simpleName})") }
+    suspend fun signOut() {
+        val refreshToken = mutex.withLock {
+            val token = cache.refreshToken()
+            forgetSession()
+            token
         }
-        cache.set(null)
+        if (refreshToken != null) {
+            scope.launch {
+                runCatching { remote.logout(RefreshRequestDto(refreshToken)) }
+                    .onFailure { Log.w(TAG, "sign-out: server revoke failed (${it.javaClass.simpleName})") }
+            }
+        }
+    }
+
+    /**
+     * 서버 세션을 폐기하지 **않고** 로컬만 비운다 — 계정 삭제처럼 폐기할 세션이 서버에 이미 없는
+     * 경우다. 캐시를 직접 비우지 않고 이 지점을 지나야 인메모리 스냅샷과 영속 사본이 갈리지 않는다.
+     *
+     * **영속 사본이 먼저다**(커밋의 역순): 뒤집으면 `prefs.clear()`가 던져도 캐시는 이미 비어 게이트가
+     * 로그인 화면으로 넘어가 **로그아웃이 성공한 것처럼 보이는데**, 파일엔 토큰이 남아 다음 콜드스타트가
+     * 그 세션을 되살린다. 이 순서라면 실패가 인증 상태로 드러난다.
+     *
+     * clear가 인증 게이트를 뒤집어 호출자 스코프를 걷어내므로 [NonCancellable] 안에서 돈다 —
+     * 취소 가능한 자리면 자기가 유발한 전환에 자신이 잘린다.
+     */
+    suspend fun forgetSession() = withContext(NonCancellable) {
         prefs.clear()
+        cache.set(null)
     }
 
     /**
@@ -178,12 +200,14 @@ class TokenManager internal constructor(
     }
 
     /**
-     * 계정 수명을 공유하는 키를 통째로 비운다 — 다른 계정 재로그인 대비로 이름·온보딩 상태도 함께
-     * 사라진다(재로그인 = 재온보딩).
+     * 갱신이 거절됐을 때의 강제 로그아웃 — 계정 수명을 공유하는 키가 통째로 사라진다(재로그인 =
+     * 재온보딩).
+     *
+     * **세션이 애초에 없었으면 아무것도 지우지 않는다.** 미인증 요청도 401을 받고, 그 401이 여기까지
+     * 오면(예: 로그인 교환 자체의 401) 지울 세션은 없는데 이름·온보딩 상태만 날아간다.
      */
     private suspend fun forceLogout(): String? {
-        cache.set(null)
-        prefs.clear()
+        if (cache.refreshToken() != null) forgetSession()
         return null
     }
 
@@ -204,9 +228,6 @@ private fun StoredSession.toTokens() = AuthTokens(
     refreshToken = refreshToken,
     userId = userId,
 )
-
-/** 느린 왕복이 로그아웃 화면 전환을 붙잡지 않게 하는 상한 — 폐기는 어차피 best-effort다. */
-private const val REVOKE_TIMEOUT_MS = 3_000L
 
 private const val TAG = "UntangleAuth"
 

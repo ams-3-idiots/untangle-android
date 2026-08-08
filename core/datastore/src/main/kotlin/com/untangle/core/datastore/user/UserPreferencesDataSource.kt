@@ -134,9 +134,13 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
-     * 계정 수명을 공유하는 **모든** 키를 한 번의 `edit`으로 비운다 — 토큰과 온보딩 상태가 갈린
-     * 중간 상태("인증됨 ∧ 이름 없음")가 관찰자에게 방출되지 않는다. 재로그인은 재온보딩 + Revisit
-     * 재판정이다.
+     * 계정 수명을 공유하는 키를 한 번의 `edit`으로 비운다 — 토큰과 온보딩 상태가 갈린 중간 상태
+     * ("인증됨 ∧ 이름 없음")가 관찰자에게 방출되지 않는다. 재로그인은 재온보딩이다.
+     *
+     * **[LAST_REVISIT_DAY]는 지우지 않는다.** 그것이 뜻하는 것은 "이 기기에서 오늘 회고를 이미
+     * 보여줬다"이고, 회고가 되짚는 할 일(Room)은 로그아웃을 살아남는다 — 마커만 지우면 로그아웃
+     * 후 재로그인마다 같은 아침 회고가 다시 재생된다(실측). 계정 삭제는 할 일까지 지우므로 남은
+     * 마커가 무해하다(되짚을 기록이 없어 판정이 어차피 Skip이다).
      */
     suspend fun clear() {
         dataStore.edit { prefs ->
@@ -146,7 +150,6 @@ class UserPreferencesDataSource @Inject constructor(
             prefs.remove(USER_NAME)
             prefs.remove(SUGGESTED_NAME)
             prefs.remove(ONBOARDING_CHAT_DONE)
-            prefs.remove(LAST_REVISIT_DAY)
         }
     }
 

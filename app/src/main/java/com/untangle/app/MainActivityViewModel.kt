@@ -6,10 +6,11 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -45,17 +46,22 @@ internal class MainActivityViewModel @Inject constructor(
      * 업스트림에서 따로 읽는다). 여기 빼면 App 분기가 그 신호보다 먼저 나가 강제 온보딩 챗이
      * 한 프레임 늦게 뜬다.
      */
+    private val _onboardingChatPending = MutableStateFlow(false)
+
     val uiState: StateFlow<MainActivityUiState> = combine(
         tokenManager.authState,
         userPreferences.userName,
         userPreferences.onboardingChatDone,
-    ) { auth, userName, _ ->
-        when (auth) {
+    ) { auth, userName, chatDone ->
+        val stage = when (auth) {
             AuthState.Loading -> MainActivityUiState.Loading
             AuthState.Unauthenticated -> MainActivityUiState.Login
             AuthState.Authenticated ->
                 if (userName == null) MainActivityUiState.Onboarding else MainActivityUiState.App
         }
+        // 같은 방출에서 함께 세운다 — 아래 KDoc의 원자성이 이 한 줄에 걸려 있다.
+        _onboardingChatPending.value = stage == MainActivityUiState.App && !chatDone
+        stage
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
@@ -68,16 +74,17 @@ internal class MainActivityViewModel @Inject constructor(
      * `AnimatedContent`의 `targetState`가 바뀌어 **화면 전환**으로 읽힌다 — 앱 콘텐츠가 새
      * 컴포지션에서 다시 만들어지고 그 안의 `NavDisplay` 백스택·`Navigator`가 통째로 유실된다.
      *
-     * 초기값이 `false`인 것도 계약이다: app의 시트 래치는 true에 걸려 **한 번 잠기면 풀리지
-     * 않으므로**, 이미 온보딩을 마친 사용자가 한 프레임이라도 true를 보면 닫을 수 없는 시트에 갇힌다.
+     * **그런데 [uiState]와 같은 방출에서 세워져야 한다.** 별도 flow로 두고 자기 초기값(`false`)에서
+     * 출발시키면, `App`이 처음 그려지는 프레임엔 반드시 false다 — 이름 저장을 막 마친 사용자에게
+     * dismiss 불가 온보딩 시트가 뜨기 **전에 홈이 한 번 노출**되고, 그 창에서 회고 게이트와 챗
+     * 자동 오픈까지 열려 프로세스당 1회 가드가 소진된다. 그래서 위 `combine`이 이 값을 함께 쓴다.
+     *
+     * **`App`일 때만 true인 것도 계약이다.** 저장된 플래그만 보면 로그아웃이 계정 키를 비우는 순간
+     * true로 뒤집히는데, 그때 앱 콘텐츠는 전환 애니메이션 동안 아직 살아 있어 강제 시트가 떴다가
+     * 사라진다. 그 시트는 진입만으로 완료 플래그를 다시 쓰므로(feature:chat #152) **로그아웃이 조용히
+     * 온보딩을 소진시킨다** — 실기기에서 관측된 버그다.
      */
-    val onboardingChatPending: StateFlow<Boolean> = userPreferences.onboardingChatDone
-        .map { done -> !done }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-            initialValue = false,
-        )
+    val onboardingChatPending: StateFlow<Boolean> = _onboardingChatPending.asStateFlow()
 }
 
 private const val STOP_TIMEOUT_MS = 5_000L

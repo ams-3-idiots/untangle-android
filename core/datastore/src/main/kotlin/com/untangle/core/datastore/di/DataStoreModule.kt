@@ -2,6 +2,7 @@ package com.untangle.core.datastore.di
 
 import android.content.Context
 import androidx.datastore.core.CorruptionException
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -38,8 +39,33 @@ internal object DataStoreModule {
         @ApplicationContext context: Context,
     ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
         corruptionHandler = replaceCorruptedStore(),
+        migrations = listOf(legacySessionCleanup(context)),
     ) {
         context.preferencesDataStoreFile("untangle_user")
+    }
+
+    /**
+     * 세션이 `untangle_session`에 따로 살던 시절의 잔재 정리.
+     *
+     * 그 파일이 남아 있다는 것은 이 설치가 병합 이전에 만들어졌다는 뜻이고, 그러면 토큰은 새
+     * 스토어에 없는데 **이름·온보딩 완료 표시만 살아남는다** — "로그인은 안 됐는데 온보딩은 끝났다"는
+     * 조합이라 재로그인해도 온보딩 챗이 뜨지 않는다(실기기 실측). 세션을 승계하지 않기로 한 이상
+     * 계정 상태도 승계하지 않는 것이 일관된다.
+     *
+     * 신규 설치엔 그 파일이 없어 no-op이고, 한 번 돌면 파일을 지워 다시 돌지 않는다.
+     * TODO: 내부 테스터 설치가 모두 갱신되면 삭제.
+     */
+    private fun legacySessionCleanup(context: Context) = object : DataMigration<Preferences> {
+
+        private val legacyFile = context.preferencesDataStoreFile("untangle_session")
+
+        override suspend fun shouldMigrate(currentData: Preferences): Boolean = legacyFile.exists()
+
+        override suspend fun migrate(currentData: Preferences): Preferences = emptyPreferences()
+
+        override suspend fun cleanUp() {
+            legacyFile.delete()
+        }
     }
 
     @Provides

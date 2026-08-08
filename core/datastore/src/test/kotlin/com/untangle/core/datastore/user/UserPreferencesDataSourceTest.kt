@@ -214,7 +214,7 @@ class UserPreferencesDataSourceTest {
 
     /** 로그아웃이 계정 수명을 공유하는 키를 **하나도 남기지 않는다** — 남으면 다음 사용자가 물려받는다. */
     @Test
-    fun clear_removesTokensNameSuggestionOnboardingFlagAndRevisitMarker() = runTest {
+    fun clear_removesTokensNameSuggestionAndOnboardingFlag() = runTest {
         source.updateSession(SESSION)
         source.setUserName("beom")
         source.setSuggestedName("beom-from-google")
@@ -230,8 +230,21 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[USER_NAME]).isNull()
         assertThat(prefs[SUGGESTED_NAME]).isNull()
         assertThat(prefs[ONBOARDING_CHAT_DONE]).isNull()
-        assertThat(prefs[LAST_REVISIT_DAY]).isNull()
-        assertThat(prefs.asMap()).isEmpty()
+    }
+
+    /**
+     * 회고 마커는 "이 기기에서 오늘 이미 보여줬다"는 뜻이고 되짚는 대상(Room 할 일)은 로그아웃을
+     * 살아남는다 — 마커만 지우면 재로그인마다 같은 아침 회고가 다시 재생된다(실기기 실측).
+     */
+    @Test
+    fun clear_keepsTheRevisitMarker() = runTest {
+        source.setLastRevisitDay("2026-08-05")
+        source.setUserName("beom")
+
+        source.clear()
+
+        assertThat(dataStore.data.first()[LAST_REVISIT_DAY]).isEqualTo("2026-08-05")
+        assertThat(source.lastRevisitDay.first()).isEqualTo("2026-08-05")
     }
 
 

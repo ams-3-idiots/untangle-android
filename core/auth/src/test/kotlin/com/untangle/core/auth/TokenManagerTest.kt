@@ -22,8 +22,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -178,18 +183,70 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `signOut - 저장된 refresh 토큰으로 서버 세션을 폐기한 뒤 로컬을 비운다`() = runTest {
+    fun `signOut - 영속 사본을 먼저 비운다`() = runTest {
+        // 뒤집히면 prefs.clear()가 던져도 캐시는 이미 비어 로그아웃이 성공한 것처럼 보이고,
+        // 파일에 남은 토큰을 다음 콜드스타트가 되살린다.
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        var cacheAtPersistClear: String? = null
+        coEvery { prefs.clear() } answers {
+            cacheAtPersistClear = cache.refreshToken()
+            persisted.value = null
+        }
+
+        manager.forgetSession()
+
+        assertThat(cacheAtPersistClear).isEqualTo(OLD_REFRESH)
+        assertThat(cache.refreshToken()).isNull()
+    }
+
+    @Test
+    fun `signOut - 호출 스코프가 걷혀도 로컬 clear를 끝낸다`() = runTest {
+        // clear가 인증 게이트를 뒤집어 호출자 스코프를 걷어낸다 — 취소 가능한 자리면 자기가
+        // 유발한 전환에 자신이 잘려 토큰만 남은 반쪽 상태가 된다.
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        coEvery { remote.logout(any()) } returns Unit
+        val job = Job()
+        var finished = false
+        coEvery { prefs.clear() } coAnswers {
+            job.cancel()
+            currentCoroutineContext().ensureActive()
+            persisted.value = null
+            finished = true
+        }
+
+        CoroutineScope(UnconfinedTestDispatcher(testScheduler) + job)
+            .launch { manager.signOut() }
+
+        assertThat(finished).isTrue()
+    }
+
+    @Test
+    fun `refresh - 세션이 없으면 계정 데이터를 건드리지 않는다`() = runTest {
+        // 미인증 요청의 401(로그인 교환 자체 등)도 여기 닿는다 — 지울 세션이 없는데 이름·온보딩
+        // 상태만 날리면 로그인 실패가 기존 계정 상태를 파괴한다.
+        val manager = tokenManager()
+
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+
+        coVerify(exactly = 0) { prefs.clear() }
+    }
+
+    @Test
+    fun `signOut - 로컬을 먼저 비우고 붙잡아 둔 토큰으로 서버 세션을 폐기한다`() = runTest {
         persisted.value = storedSession(refreshToken = OLD_REFRESH)
         val manager = tokenManager()
         coEvery { remote.logout(any()) } returns Unit
 
         manager.signOut()
 
-        // 순서가 뒤집히면 폐기할 대상을 알 수 없다 — 로컬을 먼저 비우면 토큰이 사라진다.
+        // 폐기를 기다렸다 비우면 사용자가 네트워크 왕복이 끝날 때까지 로그아웃되지 않는다.
         coVerifyOrder {
-            remote.logout(RefreshRequestDto(OLD_REFRESH))
             prefs.clear()
+            remote.logout(RefreshRequestDto(OLD_REFRESH))
         }
+        // clear 뒤엔 캐시가 비므로, 폐기가 옛 토큰을 쓰려면 미리 붙잡아 둔 값이어야 한다.
         assertThat(cache.token()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
     }
@@ -208,16 +265,17 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `signOut - 폐기가 응답하지 않아도 상한 뒤 로그아웃을 끝낸다`() = runTest {
+    fun `signOut - 폐기가 응답하지 않아도 로그아웃은 즉시 끝난다`() = runTest {
         persisted.value = storedSession(refreshToken = OLD_REFRESH)
         val manager = tokenManager()
         coEvery { remote.logout(any()) } coAnswers { awaitCancellation() }
 
+        // 폐기가 임계 경로에 있으면 이 호출이 여기서 멈춘다 — 실기기에서 관측된 로그아웃 지연.
         manager.signOut()
 
-        // 상한이 없으면 느린 왕복이 화면 전환을 붙잡는다(가상 시간이라 즉시 통과).
         coVerify(exactly = 1) { prefs.clear() }
         assertThat(cache.refreshToken()).isNull()
+        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
     }
 
     @Test
@@ -292,16 +350,6 @@ class TokenManagerTest {
         assertThat(cache.token()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
         // 이름·온보딩 상태가 남으면 다음 사용자가 이전 사용자 것을 물려받는다.
-        coVerify(exactly = 1) { prefs.clear() }
-    }
-
-    @Test
-    fun `refresh - 저장된 refresh 토큰이 없으면 네트워크 없이 강제 로그아웃`() = runTest {
-        val manager = tokenManager()
-
-        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
-
-        coVerify(exactly = 0) { remote.refresh(any()) }
         coVerify(exactly = 1) { prefs.clear() }
     }
 

@@ -25,6 +25,8 @@
 
 - `legal/LegalLinks.kt`: `TERMS_OF_SERVICE_URL`·`PRIVACY_POLICY_URL`·`CONTACT_URL`(카카오톡 오픈채팅). 소비 표면이 둘(feature:login 동의 고지 · feature:settings 문서 행)이라 한쪽만 교체되는 사고를 막으려고 여기 모았다(#170). **값은 양 플랫폼 공용**이고 스토어 콘솔(Play "개인정보처리방침" / ASC "Privacy Policy URL")에도 같은 URL이 들어가므로, 교체 시 두 저장소 + 두 콘솔을 함께 맞춘다. Notion 워크스페이스 링크가 아니라 공개 사이트 도메인(`*.notion.site`)을 쓰는 근거는 파일 KDoc에.
 
+- `device/DEVICE_INFO`(public `val`) — 서버가 세션에 붙이는 기기 설명(`Android <release> / <model>`). 실 로그인과 debug `test-login`이 **같은 문자열**을 보내야 서버 세션 목록에서 한 기기로 읽힌다(두 벌로 두면 포맷이 갈릴 때 같은 기기가 둘로 보인다). `Build` 값이 런타임에 정해져 `const`가 아니다.
+
 ## 여기 두지 않는 것
 - Compose/테마/컴포넌트 → `core:designsystem`·`core:ui`.
 - 데이터 접근·DB·네트워크 → 피처 `data`(Repository)/`core:database`/`core:network`.
