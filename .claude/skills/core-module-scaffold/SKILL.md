@@ -22,6 +22,15 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 4. Hilt를 쓰면 `untangle.android.hilt` 적용 + `@Module @InstallIn(SingletonComponent::class)` 제공자 작성.
 5. **공개 표면을 최소화**한다 — 외부가 쓸 인터페이스/타입만 public.
 
+### 공개 표면 규칙 (2026-08-08 — #245에서 전부 어긋났던 것들)
+
+> 넷 다 이 스킬에 **규칙이 없어서** 우연히 지켜지거나 어긋났다. 새 요소를 만들기 전에 `justify-or-remove` 스킬로 근거를 세워라.
+
+- **인터페이스는 교체 축이 실재할 때만 만든다.** 구현이 하나뿐이고 buildType 변형도 없으면 **구체 클래스**로 둔다. `core:analytics`의 `event/{api,impl}` 분리(#230)는 **벤더 교체(Firebase↔Stub)** 가 근거지 core 모듈의 일반 관례가 아니다 — 그 축이 없는 모듈이 따라 하면 이름만 늘어난다(`core:auth`가 그렇게 만들었다가 접었다).
+- **위임만 하는 어댑터를 두지 않는다.** 어떤 클래스가 다른 모듈의 seam(`TokenProvider` 등)을 채운다면 **그 클래스가 직접 구현**한다. 어댑터가 정당한 유일한 경우는 "그 seam 타입을 **공개 표면에서 떼어내야** 할 때"다 — public 타입의 상위 타입으로 얹으면 그걸 컴파일하는 모든 소비자 클래스패스에 그 모듈이 올라온다.
+- **생성자·`init {}`에서 관찰을 걸거나 코루틴을 띄우지 않는다.** 그러면 "누가 이 싱글턴을 먼저 주입하느냐"에 시작 시점이 달리고, 아무도 주입하지 않으면 아예 돌지 않는다. **명시적 `start()`(멱등)** 로 빼고 **컴포지션 루트가 부른다**.
+- **그 모듈이 몰라도 되는 것을 알지 않는다.** "여기가 그 변화를 관찰하는 유일한 지점"은 *관찰*의 근거지 *그 일을 대신 해줄* 근거가 아니다 — **값만 노출(`StateFlow`)하고 배선은 컴포지션 루트**로 올린다(`core:auth`가 GA4·Clarity를 직접 부르다 걷어낸 사례).
+
 ## 모듈별 구현 지침
 
 ### 도메인 모델 (공유 `core:model` 없음 — #23)
@@ -59,7 +68,7 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 - 실제 화면 등록(entryProvider)은 각 피처가, 조립은 app이 한다. 여기엔 키 정의만.
 
 ### core:analytics (`untangle.android.library` + hilt)
-- `AnalyticsHelper` 인터페이스 + `logEvent`. North Star 계측 이벤트(할 일 세분화, 우선순위 정렬) 상수 정의. no-op 기본 구현 + Hilt 바인딩. 실제 백엔드 연동은 추후.
+- 신호 도메인별 `event`/`crash`/`replay` × `{api,impl}` + `di`(#230). **`impl/`엔 public 심볼이 0**이라 폴더가 곧 가시성 경계다. 이 분리의 근거는 **벤더 교체**(Firebase↔Stub, buildType `@Binds`)이며 — 그 축이 없는 모듈은 따라 하지 않는다(위 공개 표면 규칙).
 
 ### core:datastore (`untangle.android.library` + hilt)
 - Preference DataStore 배선. `Flow`로 노출, Hilt provides. common 의존(공유 도메인 모델 없음, #23). **진짜 공유(세션/인증) prefs만 최소한** 둔다 — 피처 전용 prefs는 각 피처 `data/`가 소유(계약 §3-A, Principle B). 로그아웃 일괄 clear는 `Clearable` seam(문서화 패턴·미배선). 저장할 구체 키는 미확정 → 최소 골격만.
@@ -71,8 +80,8 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 - **전송 요소만** 배선(#25·TEA-250 — 서버와 직접 대화하지 않음): 구성된 `Retrofit` 싱글톤(baseUrl + OkHttp 인터셉터[Header/Auth seam/logging] + kotlinx `Converter`, CallAdapter 없음) + 공개 top-level `checkResponse` 언랩 헬퍼(2xx+body→body, 비2xx→`HttpResponseException` throw; 변환 람다 오버로드 포함) + 공개 `error/` 패키지(`HttpResponseException`·`HttpResponseStatus`·`isCommonErrorHandling`) + 공개 `TokenProvider` seam(기본 no-op @Binds). 오프라인(`IOException`)은 매핑하지 않고 표준 예외로 전파.
 - 공유 API 인터페이스·DTO·결과 래퍼(`ApiResult` 류)는 **두지 않는다** — service interface(`Response<Dto>` 반환)·DTO·ACL 매핑·예외→도메인 에러 번역은 소비자 피처 `data/` 소유(`api-dto-code-gen` 스킬 참조). 구체 엔드포인트(동기화·AI 등)는 백엔드 계약 확정 시 피처가 정의.
 
-### core:data (`untangle.android.library` + hilt) — 공통 API
-- database+datastore+network+common 의존(공유 도메인 모델 없음, #23). Repository 인터페이스 + 구현 + `SyncManager`. **AI/원격도 여기 뒤에 숨긴다**(피처는 network 직접 의존 금지 → core:data 메서드로 AI 호출 노출).
+### ~~core:data~~ — **제거됨(TEA-239)**
+공유 Repository 계층은 없다. 피처가 자기 `data/repository/`에서 datasource(core:database DAO · core:network Retrofit으로 만든 피처 소유 service · core:datastore)를 **직접 조합**한다(계약 §1.6). 같은 데이터 접근이 2개 이상 피처에서 중복되기 시작하면 그때 재도입 신호.
 - **오프라인 우선(아키텍처 의도)**: 읽기는 Room `Flow` 반환(반응형 단일 진실 공급원), 쓰기는 로컬 즉시 커밋 후 sync 큐잉. 이 원칙은 유지하되 구체 메서드는 미확정.
 - Repository 공개 메서드가 피처와의 핵심 계약이다. **메서드 시그니처는 제품 스펙 확정 시 정의** — 지금은 최소 placeholder(예: `observeItems(): Flow<List<Item>>` 정도)만 두고, 피처가 필요로 할 때 합의하여 추가.
 - Hilt `@Binds`로 인터페이스↔구현 바인딩.
@@ -86,4 +95,5 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 ## 함정
 - 피처가 쓸 것을 `internal`로 막지 말 것(공개해야 할 Repository 인터페이스는 public).
 - 반대로 구현 디테일(DAO, DTO, Mapper)은 `internal`로 가둘 것 — 피처는 Repository만 본다.
+- **service interface 이름은 `*Service`다** — `*Api` 금지(형제 4피처가 전부 `*Service`인데 `feature:login`만 `LoginApi`로 갈렸었다, #245). 제공자 이름도 대상이 가리키는 것과 일치시킨다(`providesAuthApi`가 login service를 제공하고 있었다).
 - (구) 공유 `core:model` 모듈은 제거됨(#23) — core 모듈에 도메인 타입 버킷을 다시 만들지 말 것. 도메인은 피처 `domain/` 소유(순수 유지, android 의존 회피).

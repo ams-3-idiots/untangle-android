@@ -15,6 +15,7 @@ description: "Untangle의 vertical slice 피처 모듈(chat, todo 등)과 app �
 - **진입점 Route만 `public`. 나머지(Screen·ViewModel·UseCase·Repository·RemoteDataSource·service·DTO)는 전부 `internal`.**
 - **피처는 다른 피처를 import하지 않는다.** 이동은 `core:navigation` NavKey를 backStack에 add.
 - 영속화·원격 접근: **Repository 인터페이스는 피처 `domain/repository/`, 구현체는 피처 `data/repository/`**. 구현체를 domain 인터페이스에 바인딩하는 `@Binds` `RepositoryModule`은 **`data/di/` 패키지**(`ServiceModule`과 함께, core 모듈들과 일관; `di/`는 `remote/`·`repository/`의 형제). 구현체가 하위 datasource(local=`core:database` DAO(주입) / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service `data/remote/service`(`@GET ...: Response<Dto>`) 호출 + `checkResponse` 언랩) / prefs=`core:datastore` DataStore)를 **조합**하고 runCatching으로 예외→도메인 에러를 번역한다(단일 지점). domain UseCase(`domain/usecase`)는 domain Repository 인터페이스에만 의존(구현을 모름). 공유 core Repository 계층 없음(계약 §1·§4·§4-B·§4-D). [TEA-258]
+  - **타입명은 `<FeatureUpper>Service` — `*Api` 금지**(#245). Hilt 제공자 이름도 대상과 일치(`providesXxxService`).
 
 ## 피처 모듈 구조
 ```

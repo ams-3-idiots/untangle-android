@@ -37,6 +37,7 @@
 **콜드스타트 자동 우회(`AUTH_BYPASS`)는 2026-08-08 은퇴했다** — `:core:auth`에 public seam 하나와 buildType 바인딩 2벌을 두고 사던 값이 "debug에서 로그인 화면이 깜빡이지 않는 것" 하나였고, 이 버튼이 같은 목적을 그 피처 안에서 해결한다. 잃은 것은 앱을 켤 때 탭 한 번이다.
 
 ### 수동 진입점 — 로그인 화면 "개발 계정으로 로그인" 버튼(#137)
+**이 버튼은 debug 빌드에만 존재한다.** release는 `DevLogin` 바인딩이 no-op(`isAvailable=false`)이고 `DebugDevLogin`·`DebugTestLoginService`·`auth/test-login`·`TEST_KEY`가 아예 dex에 실리지 않는다.
 - **목적**: 자동 우회를 꺼둔 채 실 Google 플로우를 기본으로 두면서도, 필요할 때 **한 탭으로** dev 세션에 들어간다(로그아웃 후 재진입·다른 기기/계정 상태 확인 등 자동 우회 1회 제한을 보완).
 - **노출 규칙**: `DevLogin.isAvailable`이 `LoginContract.State.devLoginAvailable`로 흘러 **true일 때만 렌더**. debug 구현은 **`TEST_KEY` 존재만** 본다 — 키를 넣어 둔 개발 기기에서만 보인다. release 바인딩은 `isAvailable=false`·`attempt()=null` no-op이라 버튼이 존재할 수 없다.
 - **위계**: Google CTA **바로 아래**의 낮은 위계 텍스트 버튼(`UntangleButton` Text/Assistive/Small) — 실 CTA와 혼동되지 않게. 토큰만 사용.
