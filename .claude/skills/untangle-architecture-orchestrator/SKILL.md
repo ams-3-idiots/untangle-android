@@ -24,12 +24,12 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 
 > 모든 Agent/TeamCreate 호출에 `model: "opus"`를 명시한다. 각 팀원은 자신의 `.claude/agents/{name}.md` 정의로 스폰된다.
 > **8개 전부를 매번 띄우지 않는다.** 작업 스코프에 맞는 팀원만 스폰한다 — 풀 빌드면 토대팀(foundation+data+network+analytics)+feature, 특정 도메인만 손볼 땐 해당 전담 + gradle-architect + QA. 활성 팀 크기는 5~7을 목표로 스코프로 조절(analytics/jankstats는 cross-cutting이라 최소 빌드엔 생략 가능).
-> **공통 스킬(전 에이전트·오케스트레이터 공용):** substantive 작업 시작 전 산출물 계약·완료 기준을 브리프로 확정하고 종료 시 대조하는 `task-briefing`(아래 워크플로우의 브리핑 게이트 참조). 팀별 매핑 밖의, 팀 전체가 공유하는 절차.
+> **공통 스킬(전 에이전트·오케스트레이터 공용):** 착수 전 spec·플랜 확정은 `superpowers:brainstorming` → `superpowers:writing-plans`, 종료 대조는 `superpowers:verification-before-completion`(아래 워크플로우의 브리핑 게이트 참조). 위임 산출물 검증은 `verifying-work-artifacts`(**개인 스킬** `~/.claude/skills/` — 저장소에 없으므로 다른 사람 환경엔 없을 수 있다), iOS 반영 판정은 `cross-repo-parity`. 팀별 매핑 밖의, 팀 전체가 공유하는 절차. **모든 subagent dispatch는 모델을 명시한다**(v6.0.0 규율 — 미지정 시 세션 최상위 티어 상속).
 > **보조 스킬(AndroidArchi 이식, TEA-248):** 코드 수정 턴의 경량 빌드 검증은 `gradle-build-check`(전체 정합성 QA는 module-integration-qa), 화면 시각 검증은 `verify-screen`, 런타임 네비게이션 불변식·딥링크 정본은 `navigation-conventions`, JSON→피처 데이터 레이어는 `api-dto-code-gen`, 성능 측정 플레이북은 `performance-measurement`.
 
 ## 워크플로우
 
-> **브리핑 게이트 (Phase 0 선행):** substantive 요청인데 확정된 브리프(`task-briefing`)가 없으면, 팀을 스폰하기 **전에** `task-briefing` 절차를 먼저 수행한다 — 산출물 계약(코드·문서·프로세스·검증 증거)·체크 가능 완료 기준·iOS parity 판정을 브리프로 고정하고 GitHub issue 본문에 기록한다. 이미 확정 브리프가 있는 후속/부분 재실행이면 그 브리프를 따르고, 산출물이 바뀔 때만 갱신한다. Phase 5 종료 보고 시 산출물 계약의 모든 행을 실제 결과와 **대조**(✅/❌)한다.
+> **브리핑 게이트 (Phase 0 선행):** substantive 요청인데 확정된 spec·플랜이 없으면, 팀을 스폰하기 **전에** `superpowers:brainstorming` → `superpowers:writing-plans`를 먼저 수행한다 — 산출물 계약(코드·문서·프로세스·검증 증거 4범주)·체크 가능 완료 기준·iOS parity 판정을 **GitHub issue 본문**에 기록한다(`.github/ISSUE_TEMPLATE/task.md`가 4범주 망라를 강제하고, 기록처가 `docs/superpowers/`가 아닌 이유는 루트 CLAUDE.md "작업 브리핑" 델타 참조). 이미 확정 플랜이 있는 후속/부분 재실행이면 그것을 따르고, 산출물이 바뀔 때만 갱신한다. Phase 5 종료 보고 시 `superpowers:verification-before-completion`으로 산출물 계약의 모든 항목을 실제 결과와 **대조**(✅/❌)하되, 완료 기준은 "전부 ✅"가 아니라 **"모든 항목이 설명됨"** 이다.
 
 ### Phase 0: 컨텍스트 확인 (후속 작업 지원)
 1. `_workspace/` 존재 여부 확인.

@@ -9,7 +9,7 @@
 > **Android↔iOS Parity 프로토콜 (정본 방향 = Android → iOS)**
 > Android 저장소의 아키텍처 정본(`module-dependency-contract` 스킬 · 루트 `CLAUDE.md`)이 상위 소스이고, iOS는 이를 미러링한다. Android에서 **구조 변경**(모듈 추가/제거/리네임 · 의존성 방향·매트릭스 변경 · 계약 §변경 · 하네스 에이전트/스킬 변경 = 루트 `CLAUDE.md` "변경 이력"에 행이 추가되는 수준)이 생기면 반드시:
 > 1. **동반(같은 PR):** **본 문서**의 해당 매핑·계약(§1·§11 등)·아래 변경 이력을 갱신(Android 저장소 내 문서라 여전히 동반).
-> 2. **미러 issue 생성(Android 완료 시):** iOS 저장소 미러링은 같은 PR에서 동반 실행하지 않고, Android 작업 완료(PR 생성) 시점에 **iOS 저장소**(`/Users/beom/Documents/IOS/Untangle`)에 **미러 issue**를 생성한다. 실행은 그 issue가 트리거하는 **별도 작업**(iOS `ios-architecture-orchestrator` 위임)이며 `docs/ios/harness/` 스냅샷 동기화도 iOS 최종본이 생긴 뒤 그 미러 실행 작업의 산출물이다. 미러 issue 4요소: ① Android PR/커밋 링크(정본 diff=스펙) ② 산출물 계약 iOS 번안 ③ 번안 포인트(스택 매핑·본 가이드 § 참조) ④ 선행 조건(iOS WIP·머지 대기). 근거: 머지된 PR diff + task-briefing 계약이 최고 이식 스펙(머지 전 복제는 리뷰 반영 시 드리프트)·동반 실행이 세션 ~70%(TEA-344 실측)·iOS WIP 충돌 선례(TEA-250/258 연기)를 issue 선행 조건으로 흡수.
+> 2. **미러 issue 생성(Android 완료 시):** iOS 저장소 미러링은 같은 PR에서 동반 실행하지 않고, Android 작업 완료(PR 생성) 시점에 **iOS 저장소**(`/Users/beom/Documents/IOS/Untangle`)에 **미러 issue**를 생성한다. 실행은 그 issue가 트리거하는 **별도 작업**(iOS `ios-architecture-orchestrator` 위임)이며 `docs/ios/harness/` 스냅샷 동기화도 iOS 최종본이 생긴 뒤 그 미러 실행 작업의 산출물이다. 미러 issue 4요소: ① Android PR/커밋 링크(정본 diff=스펙) ② 산출물 계약 iOS 번안 ③ 번안 포인트(스택 매핑·본 가이드 § 참조) ④ 선행 조건(iOS WIP·머지 대기). 근거: 머지된 PR diff + 산출물 계약이 최고 이식 스펙(머지 전 복제는 리뷰 반영 시 드리프트)·동반 실행이 세션 ~70%(TEA-344 실측)·iOS WIP 충돌 선례(TEA-250/258 연기)를 issue 선행 조건으로 흡수.
 >
 > 순수 Android 구현 디테일(디자인 예시·seed 데이터 등 iOS 무관)은 스킵 가능하되 근거를 변경 이력에 남기고, 이 경우 **미러 issue도 생성하지 않는다**.
 >
