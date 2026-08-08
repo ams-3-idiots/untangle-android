@@ -99,6 +99,10 @@ dependencies {
     implementation(projects.feature.todo)
     implementation(projects.feature.settings)
 
+    // 루트 게이트 판정 전용 — 인증 상태와 온보딩 신호를 읽는다(계약 §2 예외).
+    implementation(projects.core.auth)
+    implementation(projects.core.datastore)
+
     implementation(projects.core.analytics)
     implementation(projects.core.designsystem)
     implementation(projects.core.navigation)

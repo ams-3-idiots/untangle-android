@@ -14,7 +14,6 @@ val localProperties = Properties().apply {
     }
 }
 val testKeyField: String = localProperties.getProperty("TEST_KEY") ?: "\"\""
-val authBypassField: String = localProperties.getProperty("AUTH_BYPASS") ?: "false"
 
 android {
     namespace = "com.untangle.feature.login"
@@ -24,16 +23,17 @@ android {
     }
 
     buildTypes {
-        // debug에만 방출 — 스위치도 테스트 키도 release 아티팩트에 존재하지 않아야 한다(출시
-        // 빌드에서 우회를 켤 수 없고 비밀도 실리지 않는다).
+        // debug에만 방출 — 테스트 키가 release 아티팩트에 실리지 않아야 한다.
         getByName("debug") {
             buildConfigField("String", "TEST_KEY", testKeyField)
-            buildConfigField("boolean", "AUTH_BYPASS", authBypassField)
         }
     }
 }
 
 dependencies {
+    // 토큰 수명주기는 여기서 소유하지 않는다 — 교환 결과를 넘길 TokenManager만 본다.
+    implementation(projects.core.auth)
+
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)

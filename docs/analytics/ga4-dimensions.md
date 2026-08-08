@@ -16,7 +16,7 @@
 | wire 이름 | 콘솔 표시 이름 | 범위 | 등록일 | 값 | 심는 곳 |
 |---|---|---|---|---|---|
 | `env` | App environment | 사용자 | _(등록 후 기입)_ | `debug` \| `release` \| `benchmark` | `FirebaseAnalyticsEnvironment` → `setUserProperty` |
-| `app_user_id` | App user ID | 사용자 | _(등록 후 기입)_ | 서버 `LoginResponse.userId` (36자 UUID) | `SessionManager.syncAnalyticsIdentity` |
+| `app_user_id` | App user ID | 사용자 | _(등록 후 기입)_ | 서버 `LoginResponse.userId` (36자 UUID) | `TokenManager.syncAnalyticsIdentity` (core:auth) |
 
 `traffic_type`은 **등록하지 않는다** — 데이터 필터가 소비하는 값이지 리포트 측정기준이 아니다.
 
