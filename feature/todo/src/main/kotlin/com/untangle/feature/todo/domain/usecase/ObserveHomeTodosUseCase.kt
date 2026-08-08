@@ -1,6 +1,7 @@
 package com.untangle.feature.todo.domain.usecase
 
 import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.flow.Flow
@@ -19,11 +20,13 @@ internal class ObserveHomeTodosUseCase @Inject constructor(
     operator fun invoke(): Flow<TodoHome> {
         val today = logicalTodayKey()
         return combine(
-            repository.observeActiveTasks(today),
-            repository.observeDoneTasks(today),
+            repository.observeHomeTasks(today),
             repository.observeSubtasks(),
-        ) { active, done, subs ->
+        ) { home, subs ->
             val byParent = subs.groupBy { it.parentId }
+            // 한 방출을 status로 가르므로 두 목록에 같은 id가 동시에 들어갈 수 없다.
+            // partition은 순서를 보존한다 — active 블록·done 블록의 DAO 정렬이 그대로 살아난다.
+            val (active, done) = home.partition { it.status == TaskStatus.ACTIVE }
             TodoHome(
                 active = active.map { it.copy(subtasks = byParent[it.id].orEmpty()) },
                 done = done.map { it.copy(subtasks = byParent[it.id].orEmpty()) },

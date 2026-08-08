@@ -30,6 +30,26 @@ interface TaskDao {
     )
     fun observeDone(day: String): Flow<List<TaskEntity>>
 
+    /**
+     * 홈 목록은 이 한 스트림으로 읽는다 — active/done 을 따로 관찰해 합치면 status 전이 중 한 행이
+     * 두 리스트에 동시에 나타나는 중간 상태가 방출된다. 정렬은 [observeActive] 결과 뒤에
+     * [observeDone] 결과를 이어 붙인 순서를 재현한다(done 블록에서는 importance 가 정렬에
+     * 관여하지 않는다).
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE parent_id IS NULL AND status IN ('active', 'done') AND planned_for = :day
+          AND deleted_at IS NULL
+        ORDER BY CASE WHEN status = 'done' THEN 1 ELSE 0 END,
+                 CASE WHEN status = 'done' THEN 0
+                      WHEN importance IS NULL THEN 4
+                      ELSE importance END,
+                 sort_order
+        """,
+    )
+    fun observeHome(day: String): Flow<List<TaskEntity>>
+
     /** 날짜 무관 — 보관함은 전체 기간을 담는다(홈 스트림과 달리 `planned_for` 필터가 없다). */
     @Query(
         """

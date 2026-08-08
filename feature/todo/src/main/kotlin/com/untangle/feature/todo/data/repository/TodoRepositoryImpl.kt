@@ -31,11 +31,8 @@ internal class TodoRepositoryImpl @Inject constructor(
     private val analytics: AnalyticsHelper,
 ) : TodoRepository {
 
-    override fun observeActiveTasks(day: String): Flow<List<Todo>> =
-        dao.observeActive(day).map { rows -> rows.map(TaskEntity::toDomain) }
-
-    override fun observeDoneTasks(day: String): Flow<List<Todo>> =
-        dao.observeDone(day).map { rows -> rows.map(TaskEntity::toDomain) }
+    override fun observeHomeTasks(day: String): Flow<List<Todo>> =
+        dao.observeHome(day).map { rows -> rows.map(TaskEntity::toDomain) }
 
     override fun observeSubtasks(): Flow<List<Subtask>> =
         dao.observeSubtasks().map { rows -> rows.map(TaskEntity::toSubtask) }

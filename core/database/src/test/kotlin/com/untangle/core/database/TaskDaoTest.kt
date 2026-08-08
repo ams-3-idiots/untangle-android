@@ -150,6 +150,93 @@ class TaskDaoTest {
         assertThat(dao.observeDone(DAY_PREV).first().map { it.id }).containsExactly("prevD")
     }
 
+    /**
+     * 정렬 계약: 홈 한 스트림의 순서는 `observeActive + observeDone` 을 이어 붙인 것과 정확히 같아야
+     * 한다. 규칙을 여기 복제하면 두 구현이 함께 틀려도 통과하므로 두 경로를 실제로 실행해 대조한다.
+     * done 행에 importance 를 섞어 두는 것이 핵심 — done 블록은 sort_order 만 따르므로, 홈 쿼리가
+     * done 에도 importance 를 적용하면 여기서만 갈라진다.
+     */
+    @Test
+    fun observeHome_reproducesObserveActiveFollowedByObserveDone() = runTest {
+        seed(
+            task(id = "iNull", importance = null, sortOrder = 1024),
+            task(id = "i3", importance = 3, sortOrder = 1024),
+            task(id = "i2b", importance = 2, sortOrder = 2048),
+            task(id = "i2a", importance = 2, sortOrder = 1024),
+            task(id = "i1", importance = 1, sortOrder = 1024),
+            task(id = "dHigh", importance = 1, status = "done", sortOrder = 2048),
+            task(id = "dLow", importance = 3, status = "done", sortOrder = 1024),
+            task(id = "dNull", importance = null, status = "done", sortOrder = 3072),
+        )
+
+        val expected = dao.observeActive(DAY).first().map { it.id } +
+            dao.observeDone(DAY).first().map { it.id }
+        val actual = dao.observeHome(DAY).first().map { it.id }
+
+        // 양쪽이 비어서 통과하는 vacuous green 방지 — 순서 규칙 자체는 복제하지 않는다.
+        assertThat(expected).hasSize(8)
+        assertThat(actual).isEqualTo(expected)
+    }
+
+    /** 이 쿼리가 막는 결함의 직접 표현 — 한 행이 active·done 두 리스트에 동시에 나타날 수 없다. */
+    @Test
+    fun observeHome_yieldsEveryRowExactlyOnce() = runTest {
+        seed(
+            task(id = "a1", importance = 1, sortOrder = 1024),
+            task(id = "a2", importance = null, sortOrder = 2048),
+            task(id = "d1", status = "done", sortOrder = 3072),
+            task(id = "d2", importance = 2, status = "done", sortOrder = 4096),
+        )
+
+        val ids = dao.observeHome(DAY).first().map { it.id }
+
+        assertThat(ids).hasSize(ids.toSet().size)
+        assertThat(ids).containsExactly("a1", "a2", "d1", "d2")
+    }
+
+    @Test
+    fun observeHome_matchesTheDayExactly_excludingArchivedChildrenAndDeleted() = runTest {
+        seed(
+            task(id = "todayA", plannedFor = TODAY, status = "active", sortOrder = 1024),
+            task(id = "todayD", plannedFor = TODAY, status = "done", sortOrder = 2048),
+            task(id = "prevA", plannedFor = DAY_PREV, status = "active", sortOrder = 3072),
+            task(id = "futureA", plannedFor = DAY_FUTURE, status = "active", sortOrder = 4096),
+            task(id = "unassignedA", plannedFor = null, status = "active", sortOrder = 5120),
+            task(id = "archived", plannedFor = TODAY, status = "archived", sortOrder = 6144),
+            task(id = "child", parentId = "todayA", plannedFor = TODAY, sortOrder = 1024),
+            task(
+                id = "deleted",
+                plannedFor = TODAY,
+                status = "active",
+                sortOrder = 7168,
+                deletedAt = T1,
+            ),
+        )
+
+        assertThat(dao.observeHome(TODAY).first().map { it.id })
+            .containsExactly("todayA", "todayD").inOrder()
+        // 어제 키로 읽으면 어제 것만 — 쿼리에 상수 날짜가 박히면 여기서만 깨진다.
+        assertThat(dao.observeHome(DAY_PREV).first().map { it.id }).containsExactly("prevA")
+    }
+
+    @Test
+    fun observeHome_afterStatusFlip_stillYieldsTheRowExactlyOnce() = runTest {
+        seed(
+            task(id = "flipped", importance = 1, sortOrder = 1024),
+            task(id = "stays", importance = 2, sortOrder = 2048),
+        )
+        assertThat(dao.observeHome(DAY).first().map { it.id })
+            .containsExactly("flipped", "stays").inOrder()
+
+        dao.setStatus("flipped", status = "done", updatedAt = T1)
+
+        val rows = dao.observeHome(DAY).first()
+        assertThat(rows.filter { it.id == "flipped" }).hasSize(1)
+        assertThat(rows.first { it.id == "flipped" }.status).isEqualTo("done")
+        // 뒤집힌 행은 done 블록으로 옮겨간다 — importance 1 이어도 활성 뒤다.
+        assertThat(rows.map { it.id }).containsExactly("stays", "flipped").inOrder()
+    }
+
     @Test
     fun softDeletedRows_areHiddenFromEveryRead() = runTest {
         seed(
