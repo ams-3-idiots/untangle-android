@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "300445504821",
+    "project_id": "untangle-dev-8372d",
+    "storage_bucket": "untangle-dev-8372d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:300445504821:android:2c07d07975d92f341aa87c",
+        "android_client_info": {
+          "package_name": "untangle.ai.kr.dev"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBg0jfp-u7Q7wk-c0Y_4j8InBVEz-ntD1k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
