@@ -19,6 +19,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
             configureKotlinAndroid(this)
             configureFlavors()
         }
+        // prod는 스토어 빌드(release)만 존재한다 — prodDebug는 태스크 자체를 만들지 않는다.
         extensions.configure<LibraryAndroidComponentsExtension> {
             beforeVariants(
                 selector()

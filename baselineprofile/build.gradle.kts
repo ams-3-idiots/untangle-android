@@ -52,8 +52,8 @@ baselineProfile {
 }
 
 androidComponents {
-    // 프로필 캡처용 aosp GMD에는 Play 서비스가 없어 Google 로그인이 불가하다 — 게이트를 넘는
-    // 테스트 로그인은 dev flavor에만 있으므로 prod에서는 생성기를 돌릴 수 없다.
+    // :app은 prod의 nonMinifiedRelease·benchmarkRelease variant를 만들지 않는다(비활성화됨) —
+    // 매칭될 대상이 없어 이 모듈의 prod variant도 함께 꺼둔다.
     beforeVariants(selector().withFlavor("env", "prod")) { it.enable = false }
 }
 
