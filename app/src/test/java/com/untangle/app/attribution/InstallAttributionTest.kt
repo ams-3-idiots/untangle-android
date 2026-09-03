@@ -7,10 +7,10 @@ import com.untangle.core.datastore.install.EntryPointCapture
 import com.untangle.core.datastore.install.InstallPreferencesDataSource
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import io.mockk.verifyOrder
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -34,11 +34,11 @@ class InstallAttributionTest {
 
         attribution.captureOnce()
 
-        verifyOrder {
+        coVerifyOrder {
             analytics.setUserProperty("entry_medium", "referral")
             analytics.setUserProperty("entry_source", "threads")
+            prefs.markEntryPointCaptured()
         }
-        coVerify(exactly = 1) { prefs.markEntryPointCaptured() }
         coVerify(exactly = 0) { prefs.recordEntryPointAttempt() }
     }
 
@@ -52,6 +52,7 @@ class InstallAttributionTest {
         verify { analytics.setUserProperty("entry_medium", "unknown") }
         verify { analytics.setUserProperty("entry_source", "unknown") }
         coVerify(exactly = 1) { prefs.markEntryPointCaptured() }
+        coVerify(exactly = 0) { prefs.recordEntryPointAttempt() }
     }
 
     @Test
@@ -75,9 +76,11 @@ class InstallAttributionTest {
         attribution.captureOnce()
 
         coVerify(exactly = 1) { prefs.recordEntryPointAttempt() }
-        verify { analytics.setUserProperty("entry_medium", "unknown") }
-        verify { analytics.setUserProperty("entry_source", "unknown") }
-        coVerify(exactly = 1) { prefs.markEntryPointCaptured() }
+        coVerifyOrder {
+            analytics.setUserProperty("entry_medium", "unknown")
+            analytics.setUserProperty("entry_source", "unknown")
+            prefs.markEntryPointCaptured()
+        }
     }
 
     @Test
