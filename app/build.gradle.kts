@@ -86,8 +86,8 @@ androidComponents {
         beforeVariants(selector().withFlavor("env", "prod").withBuildType(type)) { it.enable = false }
     }
     // release build type의 signingConfig(upload)가 flavor 지정보다 우선하므로 variant 단위로 덮는다.
-    // devRelease는 devDebug 위에 덮어 설치할 수 있어야 하고(같은 키), 등록된 debug SHA-1로 Google 로그인한다.
-    onVariants(selector().withFlavor("env", "dev").withBuildType("release")) { variant ->
+    // dev 산출물은 서로 덮어 설치할 수 있어야 하므로 dev flavor 전체가 같은 키(debug)를 쓴다.
+    onVariants(selector().withFlavor("env", "dev")) { variant ->
         variant.signingConfig?.setConfig(android.signingConfigs.getByName("debug"))
     }
 }
