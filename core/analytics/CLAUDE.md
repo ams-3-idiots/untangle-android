@@ -18,6 +18,7 @@
 | `crash` | `CrashReporter` | `CrashReportRedaction`·`FirebaseCrashReporter`(src/main) + `StubCrashReporter`(src/debug) |
 | `replay` | `SessionRecorder`·`SessionRecordingPreference` | `ClaritySessionRecorder` |
 | `environment` | `AnalyticsEnvironment` | `EnvironmentTags`·`FirebaseAnalyticsEnvironment` |
+| `attribution` | 나누지 않는다 — `InstallReferrer`는 Play SDK 어댑터 하나뿐이라 교체 백엔드가 없다(api/impl은 백엔드가 갈릴 때만, §관례). 결과 타입 `InstallReferrerResult`(Available/Terminal/Transient)만 돌려주고 **문자열을 해석하지 않는다** — utm 파싱·분류 체계는 발화하는 `:app`의 것 | |
 | `tti` | 나누지 않는다 — `TtiTracker`가 교체 대상이 아니라 **수집 로직 자체**여서(§TTI) api/impl 경계가 그 안을 가로지른다. 타입 5개 + sink 구현 2개를 한 패키지로 둔다 | |
 | `di` | Hilt 배선 전부(§관례) | |
 
@@ -64,6 +65,11 @@
 - **release 페이로드 규칙**(`ReleaseTtiReport`): trace 이름은 영숫자+`_`로 정규화(`chat:brain_dump` → `chat_brain_dump`) — **이름이 곧 콘솔 지표 키**라 나중에 바꾸면 히스토리가 갈린다. attribute는 `outcome` 하나(`success`|`failure`|`bounce`|`timeout` — **모든 outcome을 stop한다**, 성공만 보내면 아픈 구간이 대시보드에서 사라진다). metric은 `session_ready_ms`·`response_ms`(`putMetric`) + `retry_count`(`incrementMetric` — RETRY는 한 추적에서 반복되므로 `putMetric`이면 2회가 1회로 보인다). duration은 trace 자체(별도 `total_ms` 없음). `Stage.metadata`는 올리지 않는다(키가 소비자 소유라 무한, attribute는 5개뿐). 한도 사용량 attribute 1/5 · metric 3/32.
 - Hilt: `di/FirebasePerformanceModule`(src/main, `FirebasePerformance` 싱글턴 provide, lazy — `FirebaseAnalyticsModule` 형상). debug는 수집을 끄므로(app 매니페스트) 이 provider가 실제로 호출되지 않는다.
 
+### 유입 경로 (attribution — Play Install Referrer)
+- `InstallReferrer.fetch()`(public, `@Inject`, suspend) — `InstallReferrerClient`를 코루틴으로 감싼다. 응답 코드 → 결과 분류는 순수 함수 `classifyResponse`(internal, 테스트 대상): `OK`=Available(본문 조회가 던지거나 null이면 Transient) · `FEATURE_NOT_SUPPORTED`·`DEVELOPER_ERROR`=Terminal · 그 외 전부 Transient. `startConnection`이 던지는 기기(바인딩 거부 SecurityException)는 `SERVICE_UNAVAILABLE`과 같은 뜻으로 Transient. `finally`에서 `endConnection()` — 닫지 않으면 ServiceConnection이 샌다.
+- **첫 답만 유효하다는 것은 이 모듈이 보장하지 않는다** — referrer는 설치 후 90일 보존·재설치 전 불변이고 그 뒤 응답은 문서에 없다. 1회 마커(`core:datastore` `untangle_install`)와 재시도 상한은 `:app` `InstallAttribution`이 쥔다.
+- Firebase SDK도 같은 API를 **자동으로** 읽어 GA4 `first user source/medium`·BigQuery `traffic_source`를 채운다. 이 어댑터가 더하는 것은 수집이 아니라 분류 축(`referral`/`paid`/`store_organic`/`unknown`)과 iOS와의 공통 축이다 — 원본 referrer를 이벤트로 따로 싣지 않는 이유.
+
 ### 세션 리플레이 (SessionRecorder seam — Microsoft Clarity)
 - `SessionRecorder`(public 인터페이스 4메서드): `start()` · `enterScreen(name)` / `exitScreen(name)` · `setUserId(id?)`. 구현은 `ClaritySessionRecorder`(src/main, `internal`, `@Singleton`) 하나 — `AnalyticsHelper`와 같은 이유로 no-op 구현이 없다.
 - Hilt: `di/SessionRecorderModule`이 **src/main 단일 `@Binds`** — `AnalyticsModule`/`CrashReporterModule`과 달리 build type 분기가 없다. 양 variant 모두 실제로 수집하고 `logLevel`만 갈리며(debug=`Warning` / release=`None`) 그 분기는 구현 안의 `BuildConfig.DEBUG`가 처리한다(→ 이 모듈은 `buildConfig = true`, core:network 선례).
@@ -89,7 +95,7 @@
 - 서버리스 전송 계층(client/Auth) → 실전송을 서버리스로 바꾸면 `core:network` 재사용(직접 OkHttp 중복 금지).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존 가능: **없음**(내부 core 의존 0 — #23로 `core:model` 제거. #209의 옵트아웃도 이 불변을 지키려고 seam+외부 바인딩 형태를 골랐다: 저장소는 `feature:settings`가 안다). 외부: kotlinx-coroutines(설정 Flow 구독) + firebase-bom + firebase-analytics + firebase-crashlytics + firebase-perf + **clarity-compose**를 **`implementation`으로 캡슐화**(api 아님 → 피처로 전이 누설 금지 — Crashlytics·Performance·Clarity도 core:analytics 내부 detail로만). Performance Gradle 플러그인은 여기가 아니라 `:app`에 적용된다(자동 계측용 — custom trace는 플러그인 없이 동작).
+- 의존 가능: **없음**(내부 core 의존 0 — #23로 `core:model` 제거. #209의 옵트아웃도 이 불변을 지키려고 seam+외부 바인딩 형태를 골랐다: 저장소는 `feature:settings`가 안다). 외부: kotlinx-coroutines(설정 Flow 구독) + firebase-bom + firebase-analytics + firebase-crashlytics + firebase-perf + **clarity-compose** + **installreferrer**(Play Install Referrer)를 **`implementation`으로 캡슐화**(api 아님 → 피처로 전이 누설 금지 — Crashlytics·Performance·Clarity도 core:analytics 내부 detail로만). Performance Gradle 플러그인은 여기가 아니라 `:app`에 적용된다(자동 계측용 — custom trace는 플러그인 없이 동작).
 - `clarity-compose`는 컴포지션 트리를 캡처하느라 compose-ui를 전이 의존으로 끌고 오지만 **이 모듈의 소스는 여전히 compose-free**다(정적 API만 호출하고 트리 접근은 SDK가 스스로 한다). 버전은 **고정**한다 — Microsoft 문서의 `3.+`는 커밋 없이 릴리스 빌드의 SDK가 바뀔 수 있어 쓰지 않는다.
 - plugins: `untangle.android.library` + `untangle.android.hilt`.
 - 금지: `core:common`/`ui`/`data` 등 다른 core·모든 feature·app 의존(계약: core↛상위). CompositionLocal용 `compose.runtime`은 확장이 core:ui에 있으므로 **여기 불필요**.

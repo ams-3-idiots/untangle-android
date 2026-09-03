@@ -2,6 +2,7 @@ package com.untangle.app
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.untangle.app.attribution.InstallAttribution
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.auth.AuthState
@@ -35,6 +36,7 @@ internal class MainActivityViewModel @Inject constructor(
     userPreferences: UserPreferencesDataSource,
     private val analytics: AnalyticsHelper,
     private val sessionRecorder: SessionRecorder,
+    installAttribution: InstallAttribution,
 ) : ViewModel() {
 
     init {
@@ -52,6 +54,10 @@ internal class MainActivityViewModel @Inject constructor(
                 sessionRecorder.setUserId(id)
             }
         }
+
+        // 유입 경로는 설치당 1회, fire-and-forget — 게이트 판정을 기다리게 하지 않는다. 실패·재시도 정책은
+        // InstallAttribution이 쥔다. Activity 재생성마다 다시 불리지만 마커가 두 번째부터를 no-op으로 만든다.
+        viewModelScope.launch { installAttribution.captureOnce() }
     }
 
     /**
