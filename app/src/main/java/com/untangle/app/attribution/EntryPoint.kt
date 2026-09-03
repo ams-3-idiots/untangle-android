@@ -3,7 +3,7 @@ package com.untangle.app.attribution
 import java.net.URLDecoder
 
 /**
- * 스토어 referrer를 분류 체계로 접는다(#261 매핑 매트릭스). 표 밖의 값은 버리지 않고 그대로 통과시킨다 —
+ * 스토어 referrer를 분류 체계(referral·paid·store_organic·unknown + passthrough)로 접는다. 표 밖의 값은 버리지 않고 그대로 통과시킨다 —
  * 새 채널을 열 때 앱을 재배포하지 않기 위해서다. 길이 절단은 `AnalyticsParams`가 한다.
  */
 internal data class EntryPoint(val medium: String, val source: String) {

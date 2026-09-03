@@ -3,7 +3,7 @@ package com.untangle.app.attribution
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
-/** #261 매핑 매트릭스 7행을 그대로 고정한다. */
+/** 매핑 매트릭스 7행(social·paid_social·Play organic·medium 없음·그 외 medium·비Play organic·malformed)을 그대로 고정한다. */
 class EntryPointTest {
 
     @Test
