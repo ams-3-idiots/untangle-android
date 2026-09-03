@@ -21,6 +21,7 @@ dependencies {
     // clarity-compose 는 compose-ui 를 전이 의존으로 끌어온다(SDK 가 컴포지션 트리를 직접
     // 캡처) — 이 모듈 자신의 소스는 여전히 compose-free 다.
     implementation(libs.clarity.compose)
+    implementation(libs.play.installreferrer)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

@@ -56,6 +56,8 @@ firebasePerfPlugin = "2.0.2"
 # on Maven Central (2026-06-21). Masking behaviour is NOT pinned by this coordinate — it is a
 # dashboard setting (see ClaritySessionRecorder).
 clarity = "3.8.3"
+# Play Install Referrer (core:analytics) — 2.2 = latest on Google Maven (library page, 2026-09-03).
+installreferrer = "2.2"
 # Google Sign-In via Credential Manager (feature:login) — NOT Firebase Auth.
 # androidx.credentials 1.3.0 = stable Credential Manager (CredentialManager + play-services-auth
 # helper); works on minSdk 28 / compileSdk 36. googleid 1.1.1 = GetGoogleIdOption / GoogleIdTokenCredential.
@@ -158,6 +160,9 @@ firebase-perf = { group = "com.google.firebase", name = "firebase-perf" }
 # Microsoft Clarity session replay — encapsulated as `implementation` inside core:analytics
 # (not api), like firebase, so it never leaks transitively to features.
 clarity-compose = { group = "com.microsoft.clarity", name = "clarity-compose", version.ref = "clarity" }
+
+# Play Install Referrer — encapsulated as `implementation` inside core:analytics (not api), like firebase.
+play-installreferrer = { group = "com.android.installreferrer", name = "installreferrer", version.ref = "installreferrer" }
 
 # Google Sign-In via Credential Manager (consumed by feature:auth) — NOT Firebase Auth.
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "androidxCredentials" }

@@ -1,0 +1,87 @@
+package com.untangle.core.analytics.attribution
+
+import android.content.Context
+import com.android.installreferrer.api.InstallReferrerClient
+import com.android.installreferrer.api.InstallReferrerClient.InstallReferrerResponse
+import com.android.installreferrer.api.InstallReferrerStateListener
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import javax.inject.Inject
+import kotlin.coroutines.resume
+
+/**
+ * Play가 이 설치에 대해 돌려준 답. 문자열 해석(utm 파싱·분류)은 호출자 몫이다 — 이 모듈은 분류 체계를
+ * 모른다.
+ */
+sealed interface InstallReferrerResult {
+    /** 디코딩된 쿼리 문자열. referrer 없는 설치도 여기로 온다(`utm_source=google-play&utm_medium=organic`). */
+    data class Available(val referrer: String) : InstallReferrerResult
+
+    /** 다시 물어도 답이 바뀌지 않는다. */
+    data class Terminal(val code: Int) : InstallReferrerResult
+
+    /** 다음 콜드스타트에 다시 물을 가치가 있다(Play 서비스 일시 불가·연결 예외). */
+    data class Transient(val code: Int) : InstallReferrerResult
+}
+
+class InstallReferrer @Inject constructor(
+    @ApplicationContext private val context: Context,
+) {
+
+    suspend fun fetch(): InstallReferrerResult {
+        val client = InstallReferrerClient.newBuilder(context).build()
+        try {
+            return suspendCancellableCoroutine { continuation ->
+                val listener = object : InstallReferrerStateListener {
+                    override fun onInstallReferrerSetupFinished(responseCode: Int) {
+                        if (!continuation.isActive) return
+                        continuation.resume(
+                            classifyResponse(responseCode) { client.installReferrer.installReferrer },
+                        )
+                    }
+
+                    // 설정이 끝난 뒤에도 올 수 있다 — 이미 답한 continuation은 건드리지 않는다.
+                    override fun onInstallReferrerServiceDisconnected() {
+                        if (!continuation.isActive) return
+                        continuation.resume(
+                            InstallReferrerResult.Transient(InstallReferrerResponse.SERVICE_DISCONNECTED),
+                        )
+                    }
+                }
+                // 일부 기기는 바인딩 자체를 거부한다(SecurityException) — 연결을 못 연 것과 같은 뜻이다.
+                try {
+                    client.startConnection(listener)
+                } catch (e: RuntimeException) {
+                    if (continuation.isActive) {
+                        continuation.resume(
+                            InstallReferrerResult.Transient(InstallReferrerResponse.SERVICE_UNAVAILABLE),
+                        )
+                    }
+                }
+            }
+        } finally {
+            // 닫지 않으면 ServiceConnection이 샌다. 연결 전 상태에서의 endConnection은 no-op이다.
+            try {
+                client.endConnection()
+            } catch (ignored: RuntimeException) {
+            }
+        }
+    }
+}
+
+/** [referrer]는 `OK`일 때만 호출되고, 그 호출이 던지거나 null이면 답이 없는 것으로(일시) 본다. */
+internal fun classifyResponse(responseCode: Int, referrer: () -> String?): InstallReferrerResult =
+    when (responseCode) {
+        InstallReferrerResponse.OK -> try {
+            referrer()?.let { InstallReferrerResult.Available(it) }
+                ?: InstallReferrerResult.Transient(responseCode)
+        } catch (e: Exception) {
+            InstallReferrerResult.Transient(responseCode)
+        }
+
+        InstallReferrerResponse.FEATURE_NOT_SUPPORTED,
+        InstallReferrerResponse.DEVELOPER_ERROR,
+        -> InstallReferrerResult.Terminal(responseCode)
+
+        else -> InstallReferrerResult.Transient(responseCode)
+    }
