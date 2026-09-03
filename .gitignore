@@ -22,3 +22,7 @@ build/
 _workspace/
 # IDE (IntelliJ/Android Studio) — local config, not shared
 .idea/
+
+# Claude Code native worktrees + Superpowers SDD scratch (both live inside the checkout)
+.claude/worktrees/
+.superpowers/
