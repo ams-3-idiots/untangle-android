@@ -54,8 +54,8 @@ jobs:
             **/build/test-results/
           retention-days: 7
 
-  assemble:
-    name: 빌드 (debug + release)
+  assemble-debug:
+    name: 빌드 (debug)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -72,6 +72,24 @@ jobs:
 
       - name: assembleDebug
         run: ./gradlew :app:assembleDebug
+
+  # release는 debug와 별도 잡이다 — 한 잡에서 순차 실행하면 두 빌드 시간이 그대로
+  # 더해져 벽시계가 두 배가 된다(실측 8분 30초 + 8분 32초).
+  assemble-release:
+    name: 빌드 (release · R8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
 
       # release는 R8(minify + 리소스 축소)을 태우는 유일한 경로다 — keep 규칙이 깨지면
       # 여기서만 드러난다. Crashlytics 매핑 업로드는 제외한다: PR마다 프로덕션 프로젝트로
