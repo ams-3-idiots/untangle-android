@@ -29,6 +29,13 @@ android {
 
     targetProjectPath = ":app"
 
+    // com.android.test 모듈은 대상 앱과 같은 flavor 차원을 선언해야 variant가 매칭된다.
+    flavorDimensions += "env"
+    productFlavors {
+        create("dev") { dimension = "env" }
+        create("prod") { dimension = "env" }
+    }
+
     // aosp image (no Play Services) — the profile capture needs root access.
     testOptions.managedDevices.allDevices {
         create<ManagedVirtualDevice>("pixel6Api34") {
@@ -42,6 +49,12 @@ android {
 baselineProfile {
     managedDevices += "pixel6Api34"
     useConnectedDevices = true
+}
+
+androidComponents {
+    // 프로필 캡처용 aosp GMD에는 Play 서비스가 없어 Google 로그인이 불가하다 — 게이트를 넘는
+    // 테스트 로그인은 dev flavor에만 있으므로 prod에서는 생성기를 돌릴 수 없다.
+    beforeVariants(selector().withFlavor("env", "prod")) { it.enable = false }
 }
 
 dependencies {
