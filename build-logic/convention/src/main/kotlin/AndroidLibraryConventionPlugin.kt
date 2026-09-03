@@ -1,4 +1,8 @@
 import com.android.build.api.dsl.LibraryExtension
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
+import com.untangle.FlavorDimension
+import com.untangle.UntangleFlavor
+import com.untangle.configureFlavors
 import com.untangle.configureKotlinAndroid
 import com.untangle.libs
 import org.gradle.api.Plugin
@@ -13,6 +17,14 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         }
         extensions.configure<LibraryExtension> {
             configureKotlinAndroid(this)
+            configureFlavors()
+        }
+        extensions.configure<LibraryAndroidComponentsExtension> {
+            beforeVariants(
+                selector()
+                    .withFlavor(FlavorDimension.env.name, UntangleFlavor.prod.name)
+                    .withBuildType("debug"),
+            ) { it.enable = false }
         }
         dependencies {
             add("implementation", libs.findLibrary("androidx-core-ktx").get())
