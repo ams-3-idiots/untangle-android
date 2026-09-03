@@ -17,8 +17,12 @@
 |---|---|---|---|---|---|
 | `env` | App environment | 사용자 | _(등록 후 기입)_ | `debug` \| `release` \| `benchmark` | `FirebaseAnalyticsEnvironment` → `setUserProperty` |
 | `app_user_id` | App user ID | 사용자 | _(등록 후 기입)_ | 서버 `LoginResponse.userId` (36자 UUID) | `TokenManager.syncAnalyticsIdentity` (core:auth) |
+| `entry_medium` | Entry medium | 사용자 | _(등록 후 기입)_ | `referral` \| `paid` \| `store_organic` \| `unknown` \| passthrough(#261 매핑) — iOS는 `unknown` | `InstallAttribution` (app) → `setUserProperty`, 설치당 1회 |
+| `entry_source` | Entry source | 사용자 | _(등록 후 기입)_ | `utm_source` 원값(`threads`·`instagram`·`google-play`…) \| `unknown` — iOS는 `appstore` | `InstallAttribution` (app), 설치당 1회 |
 
 `traffic_type`은 **등록하지 않는다** — 데이터 필터가 소비하는 값이지 리포트 측정기준이 아니다.
+
+`entry_*` 두 값은 **양 플랫폼 공유 계약**이다(untangle-ios#200). Android `google-play`는 referrer 부재가 확인된 직접 설치에만 붙고 iOS `appstore`는 전원에 붙으므로, 두 값을 "스토어 설치"로 묶어 세지 않는다. GA4 내장 `first user source/medium`(SDK 자동 수집)은 원시 utm 어휘라 이 두 값과 어휘가 다르다 — 교차 검증용이지 같은 축이 아니다.
 
 ### `env`가 user property **한 자리에만** 있는 이유
 
