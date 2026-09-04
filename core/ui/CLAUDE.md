@@ -33,7 +33,7 @@
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존 가능: `:core:common`, `:core:designsystem`, `:core:analytics` (계약 §2, #23로 `core:model` 제거).
-- **`:core:analytics`는 `api`로 노출**(#191) — Compose 계측 확장(`LocalAnalyticsHelper`·`TrackScreenViewEvent`)이 `AnalyticsHelper`를 이 모듈의 public 시그니처에 올리므로 소비자 컴파일에 그 타입이 필요하다. `:app`은 `AnalyticsEnvironment`를 직접 주입받으므로 core:analytics 좌표를 명시 선언한다(#218) — 이 전이 노출은 그와 별개로 core:ui 확장을 쓰는 모든 소비자에게 필요하다. 계측 seam 자체는 compose-free로 `:core:analytics`에 남고 **Compose 결합분만** 여기 온다.
+- **`:core:analytics`는 `api`로 노출**(#191) — Compose 계측 확장(`LocalAnalyticsHelper`·`TrackScreenViewEvent`)이 `AnalyticsHelper`를 이 모듈의 public 시그니처에 올리므로 소비자 컴파일에 그 타입이 필요하다. `:app`은 `AnalyticsHelper`·`SessionRecorder`를 컴포지션 루트에서 직접 주입받으므로 core:analytics 좌표를 명시 선언한다 — 이 전이 노출은 그와 별개로 core:ui 확장을 쓰는 모든 소비자에게 필요하다. 계측 seam 자체는 compose-free로 `:core:analytics`에 남고 **Compose 결합분만** 여기 온다.
 - 외부: `androidx.metrics.performance`를 **api**로 노출 → JankStats 타입/확장이 소비자(피처·app)에 전이 가시.
 - 금지: `:core:navigation`, data 계층, 모든 `:feature:*`·`:app`.
 
