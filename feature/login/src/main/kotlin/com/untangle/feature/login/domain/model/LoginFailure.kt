@@ -33,5 +33,7 @@ internal enum class LoginFailureReason(val wire: String) {
 
     DEV_UNAVAILABLE("dev_unavailable"),
 
+    RATE_LIMITED("rate_limited"),
+
     UNKNOWN("unknown"),
 }

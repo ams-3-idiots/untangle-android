@@ -47,6 +47,18 @@ internal class LoginRepositoryImpl @Inject constructor(
 
     override val isTestLoginAvailable: Boolean get() = testLoginSeam.isAvailable
 
+    override suspend fun startGuestSession(): Result<Unit> =
+        tokenManager.ensureGuestSession().fold(
+            onSuccess = { issued ->
+                // 저장된 세션이 있어 호출되지 않은 경우(false)까지 찍으면 로그인 수가 부풀려진다.
+                if (issued) {
+                    analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf(PARAM_METHOD to METHOD_GUEST))
+                }
+                Result.success(Unit)
+            },
+            onFailure = { Result.failure(it.toFailure()) },
+        )
+
     override suspend fun testLogin(): Result<Unit> =
         runCatchingCancellable { testLoginSeam.attempt() }.fold(
             onSuccess = { tokens ->
@@ -90,6 +102,13 @@ internal class LoginRepositoryImpl @Inject constructor(
                 uiText(R.string.login_error_validation),
             )
 
+            // 같은 IP에서 계정 생성이 너무 잦다는 서버 신호 — isCommonErrorHandling()은
+            // 401·404·5xx만 잡으므로 429는 여기서 걸러야 한다.
+            rawCode == 429 -> LoginFailure(
+                LoginFailureReason.RATE_LIMITED,
+                uiText(R.string.login_error_rate_limited),
+            )
+
             isCommonErrorHandling() -> LoginFailure(
                 LoginFailureReason.SERVER,
                 uiText(R.string.login_error_server),
@@ -122,7 +141,8 @@ internal class LoginRepositoryImpl @Inject constructor(
 private const val EVENT_LOGIN_COMPLETED = "login_completed"
 private const val PARAM_METHOD = "method"
 
-/** 스토어 빌드에서 나올 수 있는 유일한 값(`dev`는 dev flavor 전용 seam). */
+/** 스토어 빌드에서 나올 수 있는 값 둘(`dev`는 dev flavor 전용 seam이라 도달하지 않는다). */
 private const val METHOD_GOOGLE = "google"
+private const val METHOD_GUEST = "guest"
 
 private const val METHOD_DEV = "dev"
