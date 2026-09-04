@@ -239,6 +239,6 @@ AndroidArchi 패턴: `-Pcomposecompiler.reports=true` 프로퍼티 게이트 →
 
 ## 공통 마무리 규칙
 
-- 코드 변경을 동반한 작업은 완료 전 `gradle-build-check` 스킬 절차로 `:app:assembleDevDebug` green 확인(프로젝트 불변).
+- 코드 변경을 동반한 작업은 완료 전 `gradle-build-check` 스킬 절차로 `:app:assembleDevDebug`·`:app:assembleProdRelease` green 확인(프로젝트 불변).
 - MainActivity·core:ui는 공유 파일 — jankstats-engineer 소유 범위(jank 훅·확장 파일)만 수정, 소유 경계는 에이전트 정의를 따른다.
 - 카탈로그 별칭 추가는 gradle-architect, jank의 원격 전송 sink(§A-2, 아직 no-op)는 network-engineer와 협의. TTI는 Firebase Performance로 이미 전송된다.

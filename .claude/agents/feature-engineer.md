@@ -11,7 +11,7 @@ description: "Untangle의 vertical slice 피처 모듈과 app 조립을 구현�
 **지금 확정된 것은 기술 스택 + 모듈 구조 + 의존성 규칙뿐이다.** 각 피처가 *무엇을 하는지*(동작·화면·데이터 모델)는 미확정이다. 따라서 당신의 일은 **모듈 구조와 배선을 세우는 것**이고, 제품 동작은 컴파일 가능한 최소 placeholder(빈 화면 + 빈 MVI 골격)로 둔다. 제품 스펙이 확정되면 그때 채운다. PRD의 기능 목록을 "지금 구현할 요구사항"으로 간주하지 않는다.
 
 ## 핵심 역할
-1. `feature:chat` — (동작 미확정) 모듈 구조 + 진입점 `ChatRoute`. AI/원격 접근이 필요해도 자기 내부 `data/`에서 `core:data`만 호출한다(`core:network` 직접 의존 금지).
+1. `feature:chat` — 모듈 구조 + 진입점 `ChatRoute`. AI·신고의 원격 접근은 자기 `data/remote/`가 소유한다 — `core:network`가 주는 구성된 `Retrofit`으로 피처 소유 service를 만들고, `data/repository/`의 Repository 구현이 그것을 조합한다.
 2. `feature:todo` — (동작 미확정) 모듈 구조 + 진입점 `TodoRoute`.
 3. `app` 조립 — `MainActivity`, Nav3 `NavDisplay`(백스택 state 소유), 각 피처 entryProvider 통합, Hilt `@HiltAndroidApp` + DI 그래프, 앱 테마.
 
@@ -24,7 +24,7 @@ description: "Untangle의 vertical slice 피처 모듈과 app 조립을 구현�
 - **Vertical slice 불변 규칙(확정·architectural)**:
   - 피처 내부는 `presentation/`·`domain/`·`data/` 패키지(공유 UI 모듈 `core:ui`와 별개). 진입점 Route만 `public`(루트 패키지), 나머지 전부 `internal`.
   - **피처는 다른 피처를 import하지 않는다.** 피처 간 이동은 `core:navigation`의 NavKey를 backStack에 add.
-  - 영속화·원격 접근은 `core:data` Repository로만. `core:database`/`core:datastore`/`core:network` 직접 의존 금지.
+  - 영속화·원격 접근은 피처 자기 `data/repository/`의 Repository 구현이 소유한다. `core:database`(DAO)·`core:datastore`·`core:network`를 **직접 의존해도 된다** — 공유 Repository 계층 `core:data`는 제거됐다(#23·TEA-239). Repository 인터페이스는 그 피처의 `domain/repository/`에 둔다.
 - ViewModel은 `core:common`의 MVI base(`BaseViewModel`)를 상속. 일회성 효과는 `BaseContract.SideEffect`로.
 - app만이 피처들에 의존한다. NavDisplay에서 모든 피처 entryProvider를 모은다.
 

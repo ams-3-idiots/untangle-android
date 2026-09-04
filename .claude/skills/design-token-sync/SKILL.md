@@ -62,7 +62,7 @@ description: "디자인 소스의 토큰(색·타이포·간격·쉐이프)을 U
 ## 4. 검증 → 보고
 
 ```bash
-./gradlew :app:assembleDevDebug        # gradle-build-check 절차 (완료 보고 전 필수)
+./gradlew :app:assembleDevDebug :app:assembleProdRelease   # gradle-build-check 절차 (완료 보고 전 필수)
 ```
 
 색·타이포 변경이 화면 인상을 바꾸므로 **가급적 `verify-screen`으로 에뮬 캡처를 떠서** 디자인 소스(§1의 스크린샷/이미지)와 시각 대조한다. 보고는 §2 매핑 표에 "적용됨/보류(확인 대기)/변경 없음" 상태를 채워 제출.

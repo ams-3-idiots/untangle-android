@@ -26,7 +26,7 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 
 > 넷 다 이 스킬에 **규칙이 없어서** 우연히 지켜지거나 어긋났다. 새 요소를 만들기 전에 `justify-or-remove` 스킬로 근거를 세워라.
 
-- **인터페이스는 교체 축이 실재할 때만 만든다.** 구현이 하나뿐이고 buildType 변형도 없으면 **구체 클래스**로 둔다. `core:analytics`의 `event/{api,impl}` 분리(#230)는 **벤더 교체(Firebase↔Stub)** 가 근거지 core 모듈의 일반 관례가 아니다 — 그 축이 없는 모듈이 따라 하면 이름만 늘어난다(`core:auth`가 그렇게 만들었다가 접었다).
+- **인터페이스는 교체 축이 실재할 때만 만든다.** 구현이 하나뿐이고 buildType·flavor 변형도 없으면 **구체 클래스**로 둔다. `core:analytics`의 `event/{api,impl}`(#230)·`replay/{api,impl}` 분리는 **벤더 교체(Firebase/Clarity↔Stub)** 가 근거지 core 모듈의 일반 관례가 아니다 — 그 축이 없는 모듈이 따라 하면 이름만 늘어난다(`core:auth`가 그렇게 만들었다가 접었다).
 - **위임만 하는 어댑터를 두지 않는다.** 어떤 클래스가 다른 모듈의 seam(`TokenProvider` 등)을 채운다면 **그 클래스가 직접 구현**한다. 어댑터가 정당한 유일한 경우는 "그 seam 타입을 **공개 표면에서 떼어내야** 할 때"다 — public 타입의 상위 타입으로 얹으면 그걸 컴파일하는 모든 소비자 클래스패스에 그 모듈이 올라온다.
 - **생성자·`init {}`에서 관찰을 걸거나 코루틴을 띄우지 않는다.** 그러면 "누가 이 싱글턴을 먼저 주입하느냐"에 시작 시점이 달리고, 아무도 주입하지 않으면 아예 돌지 않는다. **명시적 `start()`(멱등)** 로 빼고 **컴포지션 루트가 부른다**.
 - **그 모듈이 몰라도 되는 것을 알지 않는다.** "여기가 그 변화를 관찰하는 유일한 지점"은 *관찰*의 근거지 *그 일을 대신 해줄* 근거가 아니다 — **값만 노출(`StateFlow`)하고 배선은 컴포지션 루트**로 올린다(`core:auth`가 GA4·Clarity를 직접 부르다 걷어낸 사례).
@@ -68,7 +68,7 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 - 실제 화면 등록(entryProvider)은 각 피처가, 조립은 app이 한다. 여기엔 키 정의만.
 
 ### core:analytics (`untangle.android.library` + hilt)
-- 신호 도메인별 `event`/`crash`/`replay` × `{api,impl}` + `di`(#230). **`impl/`엔 public 심볼이 0**이라 폴더가 곧 가시성 경계다. 이 분리의 근거는 **벤더 교체**(Firebase↔Stub, buildType `@Binds`)이며 — 그 축이 없는 모듈은 따라 하지 않는다(위 공개 표면 규칙).
+- 신호 도메인별 `event`/`crash`/`replay` × `{api,impl}` + `di`(#230). **`impl/`엔 public 심볼이 0**이라 폴더가 곧 가시성 경계다. 이 분리의 근거는 **벤더 교체**이며 — 그 축이 없는 모듈은 따라 하지 않는다(위 공개 표면 규칙). 교체 축은 신호 도메인마다 다르다: `event`/`crash`는 **buildType**(`src/debug`=Stub·`src/release`=Firebase, `@Binds`), `replay`는 **flavor**(`src/dev`=`StubSessionRecorder`·`src/prod`=`ClaritySessionRecorder`, `@Binds`) — Clarity SDK 자체를 dev APK에서 빼기 위해 flavor 축을 쓴다(#257).
 
 ### core:datastore (`untangle.android.library` + hilt)
 - Preference DataStore 배선. `Flow`로 노출, Hilt provides. common 의존(공유 도메인 모델 없음, #23). **진짜 공유(세션/인증) prefs만 최소한** 둔다 — 피처 전용 prefs는 각 피처 `data/`가 소유(계약 §3-A, Principle B). 로그아웃 일괄 clear는 계정 수명을 공유하는 키를 한 파일에 모아 `clear()` 한 번으로 끝낸다(계약 §3-A).

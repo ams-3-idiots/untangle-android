@@ -11,7 +11,7 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 - **JAVA_HOME 수동 설정 불필요.** 데몬 JVM은 `gradle/gradle-daemon-jvm.properties`(`toolchainVersion=17`)로 핀되어 있고, JDK 17이 없으면 `settings.gradle.kts`의 foojay resolver가 자동 프로비저닝한다(`gradle.properties` 주석 참조). 시스템 기본 JDK가 22여도 상관없다 — 환경변수를 건드리지 마라.
 - **SDK 경로**: 본 저장소 루트의 `local.properties`(`sdk.dir`)가 정본. 없는 체크아웃(워크트리 등)에서는 `ANDROID_HOME="$HOME/Library/Android/sdk"` 를 명령 앞에 붙인다.
-- 모듈 경로 문법은 **콜론 계층**이다(`settings.gradle.kts` 확인): `:app`, `:feature:todo`, `:feature:chat`, `:core:common|designsystem|ui|navigation|analytics|datastore|database|network`. `:feature-todo` 같은 하이픈 표기는 존재하지 않는다.
+- 모듈 경로 문법은 **콜론 계층**이다(`settings.gradle.kts` 확인): `:app`, `:feature:login`, `:feature:onboarding`, `:feature:chat`, `:feature:todo`, `:feature:settings`, `:core:common|designsystem|ui|navigation|analytics|datastore|database|network|auth`, `:baselineprofile`. `:feature-todo` 같은 하이픈 표기는 존재하지 않는다.
 
 ## 1. 빠른 검증 (수정 모듈만)
 
@@ -38,9 +38,10 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 ## 3. 전체 검증 (PR 직전)
 
 ```bash
-./gradlew :app:assembleDevDebug :app:lintDevDebug
+./gradlew :app:assembleDevDebug :app:assembleProdRelease :app:lintDevDebug
 ```
 
+- §2보다 약한 관문이 되지 않도록 PR 직전에도 두 축(devDebug·prodRelease)을 모두 부른다 — lint만 추가하고 prodRelease를 빠뜨리면 R8·리소스 축소 실패를 못 잡는다.
 - 이 프로젝트에 **별도 lint 설정은 없다**(build-logic·모듈 build.gradle.kts 어디에도 `lint {}` 블록 없음) — `:app:lintDevDebug`는 AGP 기본 태스크로 동작한다(dry-run 확인됨). 결과는 `app/build/reports/lint-results-devDebug.html`.
 - 유닛 테스트는 `./gradlew testDevDebugUnitTest`(전 모듈) — 테스트를 건드린 턴은 이것도 돈다.
 

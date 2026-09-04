@@ -404,7 +404,7 @@ internal abstract class <FeatureUpper>RepositoryModule {
 
 ```bash
 ./gradlew :feature:<featureLower>:compileDevDebugKotlin   # 피처 단독 컴파일
-./gradlew :app:assembleDevDebug                            # Hilt 그래프 포함 전체 조립
+./gradlew :app:assembleDevDebug :app:assembleProdRelease   # Hilt 그래프 포함 전체 조립(devDebug·prodRelease 두 축)
 ```
 
 체크리스트:
