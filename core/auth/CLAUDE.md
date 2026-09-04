@@ -10,12 +10,13 @@
 ## 엔드포인트 소유 경계
 | 엔드포인트 | 소유 | 이유 |
 |---|---|---|
+| `POST auth/guest` | **여기** | 익명 발급엔 교환할 자격 증명이 없어 로그인 **프로토콜**이 아니다. 호출 조건(저장된 토큰이 있으면 금지 · single-flight)이 토큰 캐시와 **원자적**이어야 하므로 그 mutex를 쥔 쪽만 지킬 수 있다 |
 | `POST auth/login` | `feature:login` | 로그인 **프로토콜**(provider·idToken·기기 정보)이다. 응답은 [TokenManager.persist]로 넘어온다 |
 | `POST auth/refresh` | **여기** | 토큰 **수명주기**다. 갱신은 mutex를 쥔 채 블로킹하므로 호출자를 고를 수 없다 |
 | `POST auth/logout` | **여기** | 폐기가 **본문의 refresh 토큰**으로 세션을 식별하는데 그 토큰은 이 모듈 밖으로 나가지 않는다. **언제** 로그아웃할지는 설정 화면이 정하고(`TokenManager.signOut()` 호출), **어떻게**는 여기가 안다 |
 
 ## 여기 두는 것 (평면 — api/impl 분리 없음)
-- `TokenManager`(public `@Singleton` **구체 클래스**) — `start()` · `authState` · **`userId`** · `persist(AuthTokens)` · `signOut()` · `forgetSession()` + internal `refreshBlocking()`. **인터페이스를 두지 않는다**: 구현이 하나뿐이고 buildType 변형도 없다. `core:analytics`의 `api/impl` 분리(#230)는 벤더 교체(Firebase↔Stub)가 근거였고 여기엔 그 축이 없어 같은 관례를 따르지 않는다.
+- `TokenManager`(public `@Singleton` **구체 클래스**) — `start()` · `authState` · **`userId`** · `ensureGuestSession()` · `persist(AuthTokens)` · `signOut()` · `forgetSession()` + internal `refreshBlocking()`. **인터페이스를 두지 않는다**: 구현이 하나뿐이고 buildType 변형도 없다. `core:analytics`의 `api/impl` 분리(#230)는 벤더 교체(Firebase↔Stub)가 근거였고 여기엔 그 축이 없어 같은 관례를 따르지 않는다.
 - `TokenMemoryCache`(internal) — AtomicReference 동기 스냅샷 + `authState`. **`core:network`의 `TokenProvider`를 직접 구현한다** — 매 요청 `token()`을 읽어 가는 것이 이 캐시의 존재 이유라, 위임만 하는 어댑터를 하나 더 두면 같은 말을 두 번 하는 셈이다.
 - `AuthTokenRefresher`(internal) — `TokenRefresher` → `TokenManager.refreshBlocking` 위임. **이건 남긴다**(위 어댑터를 없앤 것과 어긋나 보이지만 목적이 다르다): `TokenRefresher`를 public `TokenManager`의 상위 타입으로 얹으면 그 타입을 컴파일하는 모든 소비자(컴포지션 루트 포함)의 클래스패스에 `core:network`가 올라와야 한다. 전송 계층 타입을 공개 표면에서 떼어내는 것이 이 클래스의 존재 이유다.
 - `AuthTokens` · `AuthState`(public) · `remote/`(internal: `AuthService`·`AuthRemoteDataSource`·DTO) · `di/AuthModule`.
@@ -28,7 +29,8 @@
 - **`refreshBlocking()`은 `runBlocking`을 쓴다** — OkHttp `Authenticator`가 메인스레드 밖에서 동기 호출하므로 허용된다. 그래서 `auth/refresh`·`auth/logout` 요청에는 `AUTH_SKIP_HEADER`가 **반드시** 붙는다: 그 401이 다시 갱신을 깨우면 mutex 재진입 = 데드락이다.
 - **응답에 한쪽 토큰만 오면 커밋하지 않고 강제 로그아웃**한다. `persist()`의 `require`를 여기서 앞당기지 않으면 Authenticator 안에서 던져 인증 실패가 아니라 크래시가 된다.
 - **취소는 실패가 아니다**(`runCatchingCancellable`) — 삼켜서 `forceLogout()`으로 접으면 서버가 거절한 적도 없는데 정상 사용자가 쫓겨난다.
-- **`userId` 부재는 "모른다"이지 "없다"가 아니다** — 갱신 응답엔 없어 `persist()`가 저장된 값을 승계한다. 덮으면 첫 회전에서 계측 신원이 사라진다.
+- **`userId` 부재는 "모른다"이지 "없다"가 아니다** — `auth/guest`·`auth/login`·`auth/refresh`는 모두 내려주고 dev flavor의 `test-login`만 주지 않는다. 그 한 경로 때문에 `persist()`가 부재 시 저장된 값을 승계한다. 덮으면 그 세션의 계측 신원이 사라진다.
+- **익명 발급(`auth/guest`)은 멱등하지 않다** — 부를 때마다 새 계정이 생긴다. 그래서 `ensureGuestSession()`은 **갱신·로그아웃과 같은 mutex**를 쓴다: "저장된 토큰 검사"와 "발급"이 한 임계 구역이라야 동시 호출 둘이 계정 둘을 만들지 않고, 콜드스타트마다 조용히 새 계정이 되는 일도 없다. 락을 따로 두거나 검사를 락 밖에 두면 그 원자성이 깨진다. 발급 요청에 `AUTH_SKIP_HEADER`가 붙는 이유도 같다 — 세션이 없을 때 나가는 요청이라 그 401이 갱신을 깨우면 이 mutex에 재진입한다.
 - **계측을 전혀 하지 않는다.** 세션이 바뀌는 모든 경로(로그인·회전·하이드레이션·로그아웃 네 갈래)가 여기로 수렴하는 것은 맞지만, 그건 *관찰 지점*의 근거지 *GA4를 부를* 근거가 아니다 — 부르는 순간 토큰만 아는 모듈이 계측 벤더를 알게 된다. **`userId: StateFlow<String?>`만 노출**하고 `setUserId`·`app_user_id` user property·Clarity 배선은 컴포지션 루트(`MainActivityViewModel`)가 그 한 스트림을 관찰해 처리한다(수렴 이점은 그대로, 엣지는 사라짐). `login_completed` 같은 제품 이벤트도 여기 없다 — 토큰 커밋에 붙이면 401을 많이 받는 사용자일수록 여러 번 로그인한 것으로 집계된다.
 
 ## `signOut()` — clear → 폐기
@@ -56,6 +58,6 @@
 - `:core:network` — `TokenProvider`/`TokenRefresher`/`AUTH_SKIP_HEADER` 계약의 정의처. 이 모듈이 실 바인딩을 채운다.
 - `:core:datastore` — `UserPreferencesDataSource`(토큰 영속 + 계정 데이터, 한 파일).
 - `:app` — `MainActivityViewModel`이 `start()`를 부르고, `authState`로 루트를 그리며, `userId`를 관찰해 계측 신원을 배선한다.
-- `:feature:login` — `auth/login` 교환 결과를 `persist()`로 넘긴다.
+- `:feature:login` — `auth/login` 교환 결과를 `persist()`로 넘기고, 게스트 진입은 `ensureGuestSession()`을 불러 실패를 사용자 문구로 번역한다.
 - `:feature:settings` — 로그아웃 진입점. `signOut()`을 부른다.
 - `:feature:onboarding` — 이탈(뒤로가기) 로그아웃도 같은 `signOut()`을 부른다 — 진입점에 따라 서버 세션이 남고 안 남고가 갈리면 안 된다.
