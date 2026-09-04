@@ -58,7 +58,7 @@ description: "디자인 스펙 → 완전한 피처 화면 end-to-end 오케스�
 
 ## §4. 검증 체인 (순서 고정)
 
-1. **`gradle-build-check`** — `:feature:<name>:compileDebugKotlin` → `:app:assembleDebug`(필수 관문).
+1. **`gradle-build-check`** — `:feature:<name>:compileDevDebugKotlin` → `:app:assembleDevDebug`(필수 관문).
 2. **`verify-screen`** — 에뮬 설치·실행·캡처 → §0의 디자인 소스와 시각 비교(구조→색/타이포→간격→상태 순) → 차이 표 → **fix 루프 최대 2회**(수정→재빌드→재캡처). 2회 후 잔여 차이는 표+스크린샷으로 사용자 판단에 이관한다.
 
 ## Hard rules (위반 시 디자인보다 규칙이 이긴다)
@@ -71,4 +71,4 @@ description: "디자인 스펙 → 완전한 피처 화면 end-to-end 오케스�
 
 ## 최종 보고 형식
 
-- 스크린 인벤토리(§1) 확정본 · 선택한 골든 예제와 이유(§2) · 생성/수정 파일 목록 · 검증 결과(`:app:assembleDebug` green + verify-screen 비교 표) · 디자인과 의도적으로 달라진 지점(Hard rules) · 남긴 `TODO-API-SPEC` 목록.
+- 스크린 인벤토리(§1) 확정본 · 선택한 골든 예제와 이유(§2) · 생성/수정 파일 목록 · 검증 결과(`:app:assembleDevDebug` green + verify-screen 비교 표) · 디자인과 의도적으로 달라진 지점(Hard rules) · 남긴 `TODO-API-SPEC` 목록.

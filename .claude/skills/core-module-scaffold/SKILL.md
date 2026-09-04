@@ -90,7 +90,7 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 - 구현한 공개 API를 contracts 파일에 기록:
   - foundation 엔지니어 → `_workspace/contracts/core-foundation-api.md`(도메인 타입, MVI base, NavKey, designsystem 진입점)
   - data 엔지니어 → `_workspace/contracts/core-data-api.md`(Repository 메서드, UntangleApi, 서버리스 DTO 가정)
-- 해당 core 모듈 `compileDebugKotlin`이 통과하는지 확인(가능 시). 실패하면 카탈로그/convention 문제는 `gradle-architect`에 요청.
+- 해당 core 모듈 `compileDevDebugKotlin`이 통과하는지 확인(가능 시). 실패하면 카탈로그/convention 문제는 `gradle-architect`에 요청.
 
 ## 함정
 - 피처가 쓸 것을 `internal`로 막지 말 것(공개해야 할 Repository 인터페이스는 public).

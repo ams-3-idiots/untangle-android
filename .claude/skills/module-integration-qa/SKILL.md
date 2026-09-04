@@ -10,9 +10,9 @@ description: "Untangle 멀티모듈의 의존성 규칙 위반, 모듈 간 API �
 ## 점진적 실행 (tier별, 누적 방지)
 전체 완성 후 1회가 아니라 각 tier 직후 검증한다:
 1. **토대 완성 후** → `./gradlew help` 또는 `:app:dependencies`로 설정·convention plugin 로드 검증
-2. **각 core 모듈 완성 후** → 의존성 규칙 + Repository/MVI 계약 + `:{module}:compileDebugKotlin`
+2. **각 core 모듈 완성 후** → 의존성 규칙 + Repository/MVI 계약 + `:{module}:compileDevDebugKotlin`
 3. **각 피처 완성 후** → NavKey/DI 교차 검증 + 피처 빌드
-4. **app 조립 후** → `./gradlew assembleDebug` 전체 + entryProvider 완전성
+4. **app 조립 후** → `./gradlew assembleDevDebug` 전체 + entryProvider 완전성
 
 ## 검증 1: 의존성 규칙 (불변 위반은 최우선)
 각 모듈 `build.gradle.kts`의 `dependencies`에서 `project(":...")`/`projects.*` 선언을 Grep/Read로 수집해 매트릭스와 대조. 다음은 즉시 위반:
@@ -43,7 +43,7 @@ description: "Untangle 멀티모듈의 의존성 규칙 위반, 모듈 간 API �
 - 누설은 즉시 위반은 아니나(컴파일됨) 캡슐화 약화 → 리포트에 기록하고 수정 요청.
 
 ## 검증 4: 빌드
-- 가능하면 tier별 `./gradlew :{module}:compileDebugKotlin`, 최종 `./gradlew assembleDebug`.
+- 가능하면 tier별 `./gradlew :{module}:compileDevDebugKotlin`, 최종 `./gradlew assembleDevDebug`.
 - Kotlin 컴파일러 + Hilt/Room KSP가 대부분의 계약 불일치를 빌드 시점에 잡는다(웹/TS와 달리 강력). 따라서 **빌드 성공은 강한 신호**다. 단 의존성 *방향* 위반과 가시성 누설은 빌드가 통과하므로 정적 검증(검증 1·3)이 별도로 필요하다.
 - 빌드 불가 환경(SDK/네트워크 없음)이면 정적 검증으로 대체하고 "빌드 미검증"을 명시.
 

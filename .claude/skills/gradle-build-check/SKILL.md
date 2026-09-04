@@ -5,7 +5,7 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 # Gradle Build Check — 경량 빌드 검증
 
-코드 수정 → 완료 보고 사이의 최소 관문. **프로젝트 불변: `:app:assembleDebug`는 항상 green** — 이걸 깨뜨린 채로 작업을 끝내지 마라.
+코드 수정 → 완료 보고 사이의 최소 관문. **프로젝트 불변: `:app:assembleDevDebug`와 `:app:assembleProdRelease`가 항상 green** — 이걸 깨뜨린 채로 작업을 끝내지 마라. 두 축을 다 도는 이유: devDebug는 개발 조립을, prodRelease는 R8(minify·리소스 축소)을 통과시키는 축이라 한쪽만으로는 못 잡는 실패가 있다.
 
 ## 0. 실행 환경 (그대로 믿어라 — 손대지 말 것)
 
@@ -18,8 +18,8 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 수정한 모듈만 컴파일 — KSP(Hilt/Room)도 이 태스크에 딸려 돈다:
 
 ```bash
-./gradlew :feature:todo:compileDebugKotlin     # 예: feature:todo만 고쳤을 때
-./gradlew :core:navigation:compileDebugKotlin
+./gradlew :feature:todo:compileDevDebugKotlin     # 예: feature:todo만 고쳤을 때
+./gradlew :core:navigation:compileDevDebugKotlin
 ```
 
 (태스크명은 dry-run으로 실존 확인됨. "task not found"가 나오면 `./gradlew :<module>:tasks`로 실제 이름 확인 — AGP 9 built-in Kotlin 환경.)
@@ -29,7 +29,7 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 ## 2. 기본 검증 (대부분의 경우 이걸로 충분)
 
 ```bash
-./gradlew :app:assembleDebug
+./gradlew :app:assembleDevDebug :app:assembleProdRelease
 ```
 
 - 전 모듈 컴파일 + KSP + APK 조립까지 한 번에 검증. **작업 완료 보고 전 최소 1회 필수.**
@@ -38,15 +38,15 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 ## 3. 전체 검증 (PR 직전)
 
 ```bash
-./gradlew :app:assembleDebug :app:lintDebug
+./gradlew :app:assembleDevDebug :app:lintDevDebug
 ```
 
-- 이 프로젝트에 **별도 lint 설정은 없다**(build-logic·모듈 build.gradle.kts 어디에도 `lint {}` 블록 없음) — `:app:lintDebug`는 AGP 기본 태스크로 동작한다(dry-run 확인됨). 결과는 `app/build/reports/lint-results-debug.html`.
-- 테스트 코드가 실체화되면 `testDebugUnitTest`를 추가(현재 스캐폴드 수준).
+- 이 프로젝트에 **별도 lint 설정은 없다**(build-logic·모듈 build.gradle.kts 어디에도 `lint {}` 블록 없음) — `:app:lintDevDebug`는 AGP 기본 태스크로 동작한다(dry-run 확인됨). 결과는 `app/build/reports/lint-results-devDebug.html`.
+- 유닛 테스트는 `./gradlew testDevDebugUnitTest`(전 모듈) — 테스트를 건드린 턴은 이것도 돈다.
 
 ## 4. 결과 처리
 
-- **성공 = 한 줄 보고**("`:app:assembleDebug` green"). 로그를 길게 인용하지 마라.
+- **성공 = 한 줄 보고**("`:app:assembleDevDebug`·`:app:assembleProdRelease` green"). 로그를 길게 인용하지 마라.
 - **실패 = 첫 에러에 집중.** Gradle/Kotlin은 첫 에러 뒤로 연쇄 에러를 쏟아낸다 — 출력에서 **첫 번째** `e: file://.../Foo.kt:12:34` 를 `[경로:라인]`으로 특정해 고치고 재실행. 뒤쪽 에러를 따라가며 헤매지 마라.
 
 ## 5. 흔한 함정 → 처방
