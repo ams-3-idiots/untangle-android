@@ -8,6 +8,7 @@ import com.android.installreferrer.api.InstallReferrerStateListener
 import com.untangle.core.analytics.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlin.coroutines.resume
 
@@ -34,31 +35,36 @@ class InstallReferrer @Inject constructor(
         val client = InstallReferrerClient.newBuilder(context).build()
         try {
             return suspendCancellableCoroutine { continuation ->
+                // 두 콜백은 ServiceConnection을 타고 메인 스레드로 직렬화되지만 그 보장은 SDK의 것이다 —
+                // 재개는 정확히 한 번이어야 하므로 우리 쪽에서 원자 게이트로 잠근다. 취소된 continuation의 resume은 무시된다.
+                val resumed = AtomicBoolean(false)
+                fun resumeOnce(responseCode: Int, result: InstallReferrerResult) {
+                    if (!resumed.compareAndSet(false, true)) return
+                    logResult(responseCode, result)
+                    continuation.resume(result)
+                }
+
                 val listener = object : InstallReferrerStateListener {
                     override fun onInstallReferrerSetupFinished(responseCode: Int) {
-                        if (!continuation.isActive) return
-                        val result = classifyResponse(responseCode) { client.installReferrer.installReferrer }
-                        logResult(responseCode, result)
-                        continuation.resume(result)
+                        resumeOnce(responseCode, classifyResponse(responseCode) { client.installReferrer.installReferrer })
                     }
 
                     // 설정이 끝난 뒤에도 올 수 있다 — 이미 답한 continuation은 건드리지 않는다.
                     override fun onInstallReferrerServiceDisconnected() {
-                        if (!continuation.isActive) return
-                        val result = InstallReferrerResult.Transient(InstallReferrerResponse.SERVICE_DISCONNECTED)
-                        logResult(InstallReferrerResponse.SERVICE_DISCONNECTED, result)
-                        continuation.resume(result)
+                        resumeOnce(
+                            InstallReferrerResponse.SERVICE_DISCONNECTED,
+                            InstallReferrerResult.Transient(InstallReferrerResponse.SERVICE_DISCONNECTED),
+                        )
                     }
                 }
                 // 일부 기기는 바인딩 자체를 거부한다(SecurityException) — 연결을 못 연 것과 같은 뜻이다.
                 try {
                     client.startConnection(listener)
                 } catch (e: RuntimeException) {
-                    if (continuation.isActive) {
-                        val result = InstallReferrerResult.Transient(InstallReferrerResponse.SERVICE_UNAVAILABLE)
-                        logResult(InstallReferrerResponse.SERVICE_UNAVAILABLE, result)
-                        continuation.resume(result)
-                    }
+                    resumeOnce(
+                        InstallReferrerResponse.SERVICE_UNAVAILABLE,
+                        InstallReferrerResult.Transient(InstallReferrerResponse.SERVICE_UNAVAILABLE),
+                    )
                 }
             }
         } finally {

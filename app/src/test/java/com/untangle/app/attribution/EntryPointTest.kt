@@ -65,4 +65,15 @@ class EntryPointTest {
         assertThat(EntryPoint.PROP_SOURCE).isEqualTo("entry_source")
         assertThat(EntryPoint.Unknown).isEqualTo(EntryPoint(medium = "unknown", source = "unknown"))
     }
+
+    /** 마케터의 링크 표기가 대소문자를 섞어도 같은 코호트로 접힌다. */
+    @Test
+    fun mixedCase_isFoldedToLowercaseBeforeMapping() {
+        assertThat(EntryPoint.from("utm_source=Threads&utm_medium=Social"))
+            .isEqualTo(EntryPoint(medium = "referral", source = "threads"))
+        assertThat(EntryPoint.from("utm_source=Instagram&utm_medium=PAID_SOCIAL"))
+            .isEqualTo(EntryPoint(medium = "paid", source = "instagram"))
+        assertThat(EntryPoint.from("utm_source=Google-Play&utm_medium=Organic"))
+            .isEqualTo(EntryPoint(medium = "store_organic", source = "google-play"))
+    }
 }

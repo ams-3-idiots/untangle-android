@@ -1,6 +1,7 @@
 package com.untangle.app.attribution
 
 import java.net.URLDecoder
+import java.util.Locale
 
 /**
  * 스토어 referrer를 분류 체계(referral·paid·store_organic·unknown + passthrough)로 접는다. 표 밖의 값은 버리지 않고 그대로 통과시킨다 —
@@ -17,8 +18,9 @@ internal data class EntryPoint(val medium: String, val source: String) {
 
         fun from(referrer: String?): EntryPoint {
             val params = parseQuery(referrer)
-            val utmSource = params["utm_source"]
-            val utmMedium = params["utm_medium"]
+            // 링크 표기 규칙이 소문자이고, 대소문자만 다른 값이 별개 코호트로 갈리면 안 된다 — 매핑 전에 접는다.
+            val utmSource = params["utm_source"]?.lowercase(Locale.ROOT)
+            val utmMedium = params["utm_medium"]?.lowercase(Locale.ROOT)
             val medium = when (utmMedium) {
                 null -> UNKNOWN
                 "social" -> "referral"
