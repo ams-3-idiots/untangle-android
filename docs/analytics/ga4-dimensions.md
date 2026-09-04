@@ -17,8 +17,8 @@
 |---|---|---|---|---|---|
 | `env` | App environment | 사용자 | _(등록 후 기입)_ | `debug` \| `release` \| `benchmark` | `FirebaseAnalyticsEnvironment` → `setUserProperty` |
 | `app_user_id` | App user ID | 사용자 | _(등록 후 기입)_ | 서버 `LoginResponse.userId` (36자 UUID) | `MainActivityViewModel` (app) → `setUserProperty`, `TokenManager.userId` 관찰 |
-| `entry_medium` | Entry medium | 사용자 | _(등록 후 기입)_ | `referral` \| `paid` \| `store_organic` \| `unknown` \| passthrough(#261 매핑) — iOS는 `unknown` | `InstallAttribution` (app) → `setUserProperty`, 설치당 1회 |
-| `entry_source` | Entry source | 사용자 | _(등록 후 기입)_ | `utm_source` 원값(`threads`·`instagram`·`google-play`…) \| `unknown` — iOS는 `appstore` | `InstallAttribution` (app), 설치당 1회 |
+| `entry_medium` | Entry medium | 사용자 | 2026-09-04 | `referral` \| `paid` \| `store_organic` \| `unknown` \| passthrough(#261 매핑) — iOS는 `unknown` | `InstallAttribution` (app) → `setUserProperty`, 설치당 1회 |
+| `entry_source` | Entry source | 사용자 | 2026-09-04 | `utm_source` 원값(`threads`·`instagram`·`google-play`…) \| `unknown` — iOS는 `appstore` | `InstallAttribution` (app), 설치당 1회 |
 
 `traffic_type`은 **등록하지 않는다** — 데이터 필터가 소비하는 값이지 리포트 측정기준이 아니다.
 
