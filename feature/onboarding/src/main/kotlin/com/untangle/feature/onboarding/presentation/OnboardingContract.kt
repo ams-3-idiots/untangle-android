@@ -9,8 +9,6 @@ internal interface OnboardingContract {
     data class State(
         val name: String = "",
         val isSaving: Boolean = false,
-        /** 뒤늦게 도착한 제안이 쓰고 있던 입력을 덮지 않게 한다. */
-        val hasEdited: Boolean = false,
         val saveFailures: Int = 0,
     ) : BaseContract.State {
         val canConfirm: Boolean get() = name.isNotBlank() && !isSaving
@@ -24,8 +22,6 @@ internal interface OnboardingContract {
     }
 
     sealed interface Intent : BaseContract.Intent {
-        data object Entered : Intent
-
         data class NameChanged(val value: String) : Intent
 
         data object Confirm : Intent
@@ -35,14 +31,13 @@ internal interface OnboardingContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
         data class NameEdited(val value: String) : Event
-        data class SuggestionArrived(val name: String) : Event
         data object SaveStarted : Event
         data object SaveFailed : Event
 
         /**
          * 화면을 떠나는 **모든** 지점에서 dispatch — 새 이탈 경로를 추가하면 반드시 함께. 게이트
          * 렌더 화면이라 VM이 Activity 스코프로 잔존해, 없으면 재온보딩 때 stale `isSaving=true`가
-         * 필드를 영구 비활성화하고 적다 만 이름·소진된 `hasEdited`가 남는다.
+         * 필드를 영구 비활성화하고 적다 만 이름이 남는다.
          */
         data object Cleared : Event
     }

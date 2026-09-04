@@ -15,8 +15,6 @@ dependencies {
     implementation(projects.core.network)
     implementation(libs.kotlinx.serialization.json)
 
-    implementation(projects.core.datastore)
-
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)

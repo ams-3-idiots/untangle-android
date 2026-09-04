@@ -40,11 +40,6 @@ fun OnboardingNameRoute() {
     val context = LocalContext.current
     val activity = LocalActivity.current
 
-    // 진입마다 제안을 다시 읽는다 — VM은 Activity 스코프로 잔존해 재온보딩 때 init이 재실행되지 않는다.
-    LaunchedEffect(Unit) {
-        viewModel.handleIntent(OnboardingContract.Intent.Entered)
-    }
-
     LaunchedEffect(viewModel, activity) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {

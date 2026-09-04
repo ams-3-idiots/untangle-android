@@ -17,7 +17,7 @@
 ## 여기 두는 것
 - `presentation/login/` — MVI: `LoginContract`[Intent는 `StartAsGuest` **하나**]·`LoginViewModel`[`BaseViewModel`]·`LoginScreen`[stateless]·`LoginRoute`[**유일한 public** · 스낵바 로컬 호스팅 — 루트가 app Scaffold 위에서 부르므로 자체 Scaffold].
 - `presentation/component/LegalConsentNotice` — 법정 고지. 문장은 한 리소스에 두고 링크 라벨만 인자로 끼운다(조각으로 쪼개면 어순이 한국어에 묶인다). 구간 탐색 불변식은 `LegalConsentNoticeTest`가 지킨다.
-- `domain/` — `model/`(`LoginFailure`/`LoginFailureReason`[`VALIDATION`·`SERVER`·`OFFLINE`·`RATE_LIMITED`·`UNKNOWN` 다섯 — **전부 게스트 발급 실패에서 도달 가능한 값이다**; 인증 상태 타입은 여기 없다 — `:core:auth`의 `AuthState`]) · `usecase/StartGuestSessionUseCase`(이름 제안을 해제한 뒤 `LoginRepository.startGuestSession()`을 반환) · `repository/LoginRepository`(**인터페이스** — `startGuestSession()` 하나).
+- `domain/` — `model/`(`LoginFailure`/`LoginFailureReason`[`VALIDATION`·`SERVER`·`OFFLINE`·`RATE_LIMITED`·`UNKNOWN` 다섯 — **전부 게스트 발급 실패에서 도달 가능한 값이다**; 인증 상태 타입은 여기 없다 — `:core:auth`의 `AuthState`]) · `repository/LoginRepository`(**인터페이스** — `startGuestSession()` 하나, `LoginViewModel`이 직접 주입해 부른다).
 - `data/remote/dto/ProblemDto` — RFC7807 problem body. **이 피처엔 Retrofit service도 RemoteDataSource도 없다** — 이 DTO는 발급 실패 응답 본문을 파싱하는 데만 쓰인다(에러 본문 파싱은 피처 소유라는 계약).
 - `data/repository/LoginRepositoryImpl` — `runCatching` 없이 `ensureGuestSession()`의 `Result`를 접는다. 두 가지만 한다: 발급 성공 시 `login_completed` 발화, 예외 → 사용자 문구 **단일 번역 지점**(`toFailure()`).
 - `data/di/LoginRepositoryModule` — `@Binds` `LoginRepository`. **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다** — `:core:auth` 소관.
@@ -25,7 +25,7 @@
 ## :core:auth 배선
 - **이 피처가 `:core:auth`에 주는 것은 없다.** 부르는 것은 `TokenManager.ensureGuestSession()` 하나이고, 커밋(메모리+prefs)은 그 안에서 끝난다.
 - 인증 상태(`authState`)는 게이트를 가져간 **app이 읽는다** — 이 피처는 읽지 않는다.
-- **core:datastore 직접 소비는 이름 제안 해제 한 줄뿐이다**(`setSuggestedName(null)` — 남아 있는 제안이 온보딩 이름 화면에 프리필되지 않게). 토큰 키는 읽지도 쓰지도 않는다.
+- **core:datastore를 소비하지 않는다.** 토큰 키는 읽지도 쓰지도 않는다.
 
 ## 계측 (`login_completed` · `login_failed`)
 - **`login_completed`는 `LoginRepositoryImpl`에서만 발화**하고 `method`는 **`guest` 하나**다. `ensureGuestSession()`이 `Result.success(true)`(새로 발급)를 준 경우에만 찍는다 — 저장된 세션이 있어 호출되지 않은 `false`는 계측하지 않는다(찍으면 로그인 수가 부풀려진다). 401 rotation은 이 경로를 지나지 않으므로 갱신마다 수가 부풀지 않는다. `TokenManager` 자체는 계측을 모른다(`core/auth/CLAUDE.md`).
@@ -39,7 +39,7 @@
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - 의존(feature convention이 주입): `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`(계측 seam — `LoginRepositoryImpl`·`LoginViewModel` 주입) + Hilt.
-- 명시 선언: **`projects.core.auth`**(`TokenManager`) · `projects.core.network`(**에러 계약만** — `HttpResponseException`·`isCommonErrorHandling`; Retrofit·`checkResponse`는 쓰지 않는다) · `projects.core.datastore`(이름 제안 해제) · `libs.kotlinx.serialization.json`(`ProblemDto` 파싱) · `libs.kotlinx.coroutines.android`. serialization 플러그인.
+- 명시 선언: **`projects.core.auth`**(`TokenManager`) · `projects.core.network`(**에러 계약만** — `HttpResponseException`·`isCommonErrorHandling`; Retrofit·`checkResponse`는 쓰지 않는다) · `libs.kotlinx.serialization.json`(`ProblemDto` 파싱) · `libs.kotlinx.coroutines.android`. serialization 플러그인.
 - **`buildConfig`를 켜지 않는다** — 이 모듈엔 빌드 시 주입할 값이 없다. 빌드 타입/플레이버 소스셋도 없다(`src/main`·`src/test`뿐).
 - 금지: 다른 `feature:*`, `app` 의존(계약 §1.1/§1.4). DTO/전송 예외를 presentation/domain으로 누설 금지(ACL·에러 번역은 `data/`에서 종료).
 
@@ -50,4 +50,4 @@
 - 색/문구 하드코딩 금지 — 스크린은 `UntangleTheme` 토큰·한국어 카피.
 
 ## 관련 모듈
-- **`:core:auth`**(세션 발급·토큰 수명주기 — 이 피처는 `ensureGuestSession()`만 부른다)·`:core:network`(에러 계약)·`:core:datastore`(이름 제안)·`:core:designsystem`(아톰: `TangleFace`·`UntangleButton`·`UntangleLoadingDots`)·`:app`(게이트 소유 — 이 피처의 `LoginRoute()`를 `Login` 분기에서 렌더).
+- **`:core:auth`**(세션 발급·토큰 수명주기 — 이 피처는 `ensureGuestSession()`만 부른다)·`:core:network`(에러 계약)·`:core:designsystem`(아톰: `TangleFace`·`UntangleButton`·`UntangleLoadingDots`)·`:app`(게이트 소유 — 이 피처의 `LoginRoute()`를 `Login` 분기에서 렌더).

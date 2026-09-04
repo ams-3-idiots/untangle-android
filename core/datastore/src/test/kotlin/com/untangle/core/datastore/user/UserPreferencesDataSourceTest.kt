@@ -38,7 +38,6 @@ class UserPreferencesDataSourceTest {
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val USER_ID = stringPreferencesKey("userId")
         val USER_NAME = stringPreferencesKey("userName")
-        val SUGGESTED_NAME = stringPreferencesKey("suggestedName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
 
@@ -163,34 +162,6 @@ class UserPreferencesDataSourceTest {
 
 
     @Test
-    fun setSuggestedName_roundTripsTrimmed() = runTest {
-        source.setSuggestedName("  beom  ")
-
-        assertThat(source.suggestedName.first()).isEqualTo("beom")
-    }
-
-    @Test
-    fun setSuggestedName_null_removesTheKey() = runTest {
-        source.setSuggestedName("beom")
-        assertThat(dataStore.data.first()[SUGGESTED_NAME]).isEqualTo("beom")
-
-        source.setSuggestedName(null)
-
-        assertThat(dataStore.data.first()[SUGGESTED_NAME]).isNull()
-        assertThat(source.suggestedName.first()).isNull()
-    }
-
-    @Test
-    fun setSuggestedName_blank_removesTheKey() = runTest {
-        source.setSuggestedName("beom")
-
-        source.setSuggestedName("   ")
-
-        assertThat(dataStore.data.first()[SUGGESTED_NAME]).isNull()
-    }
-
-
-    @Test
     fun onboardingChatDone_isFalseWhenUnset() = runTest {
         assertThat(source.onboardingChatDone.first()).isFalse()
     }
@@ -214,10 +185,9 @@ class UserPreferencesDataSourceTest {
 
     /** 로그아웃이 계정 수명을 공유하는 키를 **하나도 남기지 않는다** — 남으면 다음 사용자가 물려받는다. */
     @Test
-    fun clear_removesTokensNameSuggestionAndOnboardingFlag() = runTest {
+    fun clear_removesTokensNameAndOnboardingFlag() = runTest {
         source.updateSession(SESSION)
         source.setUserName("beom")
-        source.setSuggestedName("beom-from-google")
         source.setOnboardingChatDone()
         source.setLastRevisitDay("2026-08-05")
 
@@ -228,7 +198,6 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[REFRESH_TOKEN]).isNull()
         assertThat(prefs[USER_ID]).isNull()
         assertThat(prefs[USER_NAME]).isNull()
-        assertThat(prefs[SUGGESTED_NAME]).isNull()
         assertThat(prefs[ONBOARDING_CHAT_DONE]).isNull()
     }
 
@@ -253,10 +222,6 @@ class UserPreferencesDataSourceTest {
         val failing = { ScriptedDataStore(listOf(failingRead(), hangingRead())) }
 
         UserPreferencesDataSource(failing()).userName.test(timeout = 5.seconds) {
-            assertThat(awaitItem()).isNull()
-            cancelAndIgnoreRemainingEvents()
-        }
-        UserPreferencesDataSource(failing()).suggestedName.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isNull()
             cancelAndIgnoreRemainingEvents()
         }

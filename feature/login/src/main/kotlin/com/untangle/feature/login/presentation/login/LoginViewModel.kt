@@ -7,14 +7,14 @@ import com.untangle.core.common.ui.uiText
 import com.untangle.feature.login.R
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
-import com.untangle.feature.login.domain.usecase.StartGuestSessionUseCase
+import com.untangle.feature.login.domain.repository.LoginRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 internal class LoginViewModel @Inject constructor(
-    private val startGuestSession: StartGuestSessionUseCase,
+    private val loginRepository: LoginRepository,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<LoginContract.State, LoginContract.Intent, LoginContract.Event, LoginContract.SideEffect>(
     LoginContract.State(),
@@ -25,7 +25,7 @@ internal class LoginViewModel @Inject constructor(
             LoginContract.Intent.StartAsGuest -> {
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
-                    startGuestSession()
+                    loginRepository.startGuestSession()
                         .also { dispatch(LoginContract.Event.LoginFinished) }
                         .onFailure { reportFailure(it) }
                 }
