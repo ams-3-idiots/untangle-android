@@ -3,6 +3,7 @@ package com.untangle.core.auth
 import android.util.Log
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.remote.AuthRemoteDataSource
+import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.auth.remote.TokenResponseDto
 import com.untangle.core.datastore.user.StoredSession
@@ -30,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.After
@@ -352,7 +354,7 @@ class TokenManagerTest {
             userId = USER_ID,
         )
         val manager = tokenManager()
-        // 서버 스키마상 refresh 응답엔 userId가 없다 — 부재는 "모른다"이지 "없다"가 아니다.
+        // dev flavor의 test-login 세션은 userId를 모른 채 저장된다 — 부재는 "모른다"이지 "없다"가 아니다.
         coEvery { remote.refresh(any()) } returns tokens()
 
         manager.refreshBlocking(STALE_ACCESS)
@@ -430,6 +432,105 @@ class TokenManagerTest {
         assertThat(manager.userId.value).isNull()
     }
 
+    @Test
+    fun `refresh - 응답의 userId가 파싱되어 저장된다`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        coEvery { remote.refresh(any()) } returns tokens(userId = USER_ID)
+
+        manager.refreshBlocking(STALE_ACCESS)
+
+        assertThat(persistedSession().userId).isEqualTo(USER_ID)
+        assertThat(cache.userId()).isEqualTo(USER_ID)
+    }
+
+    @Test
+    fun `guest - 저장된 세션이 있으면 발급하지 않는다`() = runTest {
+        // 서버 발급은 멱등하지 않다 — 부르는 순간 그 사용자는 조용히 새 계정이 되고 서버에 남은
+        // 이전 대화에 닿지 못한다. 콜드스타트마다 계정이 하나씩 늘어난다.
+        persisted.value = storedSession(userId = USER_ID)
+        val manager = tokenManager()
+
+        assertThat(manager.ensureGuestSession().getOrNull()).isFalse()
+
+        coVerify(exactly = 0) { remote.guest(any()) }
+        assertThat(cache.userId()).isEqualTo(USER_ID)
+    }
+
+    @Test
+    fun `guest - 동시 호출 두 건이 발급을 한 번만 부른다`() = runTest {
+        val manager = tokenManager()
+        val firstCallEntered = CompletableDeferred<Unit>()
+        val releaseNetwork = CompletableDeferred<Unit>()
+        coEvery { remote.guest(any()) } coAnswers {
+            firstCallEntered.complete(Unit)
+            releaseNetwork.await()
+            tokens()
+        }
+
+        val first = async { manager.ensureGuestSession() }
+        firstCallEntered.await()
+        val second = async { manager.ensureGuestSession() }
+        // 두 번째가 갱신과 공유하는 mutex에서 실제로 막히는 지점까지 진행시킨다.
+        runCurrent()
+        releaseNetwork.complete(Unit)
+
+        assertThat(first.await().getOrNull()).isTrue()
+        // 락을 넘겨받은 뒤 검사가 다시 돌아 이미 커밋된 세션을 본다 — 검사가 락 밖이면 둘 다 발급한다.
+        assertThat(second.await().getOrNull()).isFalse()
+        coVerify(exactly = 1) { remote.guest(any()) }
+    }
+
+    @Test
+    fun `guest - 발급이 실패하면 커밋 없이 실패를 싣고 다음 호출이 재시도한다`() = runTest {
+        val manager = tokenManager()
+        coEvery { remote.guest(any()) } throws IOException("offline")
+
+        val failed = manager.ensureGuestSession()
+
+        // 사용자 문구로의 번역은 feature:login의 Repository 한 곳이 맡는다 — 여기선 그대로 싣는다.
+        assertThat(failed.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(cache.refreshToken()).isNull()
+        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
+        coVerify(exactly = 0) { prefs.updateSession(any()) }
+
+        coEvery { remote.guest(any()) } returns tokens()
+        assertThat(manager.ensureGuestSession().getOrNull()).isTrue()
+        coVerify(exactly = 2) { remote.guest(any()) }
+    }
+
+    @Test
+    fun `guest - 응답에 한쪽 토큰만 오면 커밋하지 않고 실패한다`() = runTest {
+        val manager = tokenManager()
+        coEvery { remote.guest(any()) } returns tokens(refresh = null)
+
+        // access만 있는 세션은 만료 즉시 되살릴 방법이 없다 — 저장하면 조용히 죽은 세션이 된다.
+        assertThat(manager.ensureGuestSession().isFailure).isTrue()
+
+        assertThat(cache.token()).isNull()
+        coVerify(exactly = 0) { prefs.updateSession(any()) }
+    }
+
+    @Test
+    fun `guest - 발급 성공은 두 사본과 계측 신원을 함께 세운다`() = runTest {
+        val manager = tokenManager()
+        val body = slot<GuestRequestDto>()
+        coEvery { remote.guest(capture(body)) } returns tokens(userId = USER_ID)
+
+        assertThat(manager.ensureGuestSession().getOrNull()).isTrue()
+
+        assertThat(body.captured.deviceInfo).isNotEmpty()
+        assertThat(cache.token()).isEqualTo(NEW_ACCESS)
+        assertThat(cache.refreshToken()).isEqualTo(NEW_REFRESH)
+        assertThat(cache.userId()).isEqualTo(USER_ID)
+        assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
+        val stored = persistedSession()
+        assertThat(stored.accessToken).isEqualTo(NEW_ACCESS)
+        assertThat(stored.refreshToken).isEqualTo(NEW_REFRESH)
+        // 식별자는 서버가 만든다 — 클라이언트가 난수를 만들면 재설치마다 다른 사람이 된다.
+        assertThat(stored.userId).isEqualTo(USER_ID)
+    }
+
     private fun persistedSession(): StoredSession {
         val written = slot<StoredSession>()
         coVerify { prefs.updateSession(capture(written)) }
@@ -449,9 +550,11 @@ class TokenManagerTest {
     private fun tokens(
         access: String? = NEW_ACCESS,
         refresh: String? = NEW_REFRESH,
+        userId: String? = null,
     ): TokenResponseDto = TokenResponseDto(
         accessToken = access,
         refreshToken = refresh,
+        userId = userId,
     )
 
     private companion object {

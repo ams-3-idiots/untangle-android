@@ -2,7 +2,9 @@ package com.untangle.core.auth
 
 import android.util.Log
 import com.untangle.core.auth.remote.AuthRemoteDataSource
+import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
+import com.untangle.core.common.device.DEVICE_INFO
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.datastore.user.StoredSession
 import com.untangle.core.datastore.user.UserPreferencesDataSource
@@ -84,6 +86,32 @@ class TokenManager internal constructor(
     val userId: StateFlow<String?> get() = cache.userId
 
     /**
+     * 저장된 세션이 없을 때만 익명 세션을 발급한다. `true`는 발급해 커밋했다는 뜻이고, `false`는
+     * 이미 세션이 있어 부르지 않았다는 뜻이다. 실패는 던져진 예외를 그대로 실어 보낸다 —
+     * 사용자 문구로의 번역은 `feature:login`의 Repository 한 곳이 맡는다.
+     *
+     * **갱신·로그아웃과 같은 [mutex]를 쓴다.** 서버 발급은 멱등하지 않아 두 번 부르면 계정이 둘
+     * 생긴다. 같은 락이라야 "저장된 토큰 검사"와 "발급"이 한 임계 구역으로 묶이고, 발급·갱신·
+     * 로그아웃이 한 줄로 직렬화된다. 락을 따로 두면 그 원자성이 깨진다.
+     *
+     * **검사가 락 안에 있어야 한다** — 밖이면 두 호출이 동시에 "없음"을 읽고 둘 다 발급을 보낸다.
+     *
+     * [persist]는 mutex를 잡지 않으므로 락 안에서 불러도 재진입이 아니다.
+     */
+    suspend fun ensureGuestSession(): Result<Boolean> = mutex.withLock {
+        if (cache.refreshToken() != null) return@withLock Result.success(false)
+        // 커밋 전에 실패하면 아무것도 남지 않아 다음 호출이 그대로 재시도한다.
+        runCatchingCancellable {
+            val dto = remote.guest(GuestRequestDto(deviceInfo = DEVICE_INFO))
+            val access = dto.accessToken
+            val refresh = dto.refreshToken
+            check(!access.isNullOrBlank() && !refresh.isNullOrBlank()) { "empty token" }
+            persist(AuthTokens(accessToken = access, refreshToken = refresh, userId = dto.userId))
+            true
+        }
+    }
+
+    /**
      * 토큰을 발급받은 쪽(로그인 교환·debug 지름길)이 부르는 유일한 커밋 지점. **메모리 먼저,
      * 그다음 저장 사본** — 로그인 직후 나가는 요청이 낡은 토큰을 읽으면 안 된다.
      *
@@ -97,7 +125,7 @@ class TokenManager internal constructor(
         val session = StoredSession(
             accessToken = tokens.accessToken,
             refreshToken = tokens.refreshToken,
-            // 부재는 "모른다"이지 "없다"가 아니다 — 그대로 덮으면 첫 갱신에서 식별자가 사라진다.
+            // 부재는 "모른다"이지 "없다"가 아니다 — 그대로 덮으면 test-login 경로에서 식별자가 사라진다.
             userId = tokens.userId ?: cache.userId(),
         )
         cache.set(session.toTokens())
@@ -168,7 +196,7 @@ class TokenManager internal constructor(
                         // `Authenticator` 안에서 터져 요청이 인증 실패가 아니라 크래시가 된다.
                         forceLogout()
                     } else {
-                        persist(AuthTokens(accessToken = access, refreshToken = refresh))
+                        persist(AuthTokens(accessToken = access, refreshToken = refresh, userId = dto.userId))
                         cache.token()
                     }
                 },
