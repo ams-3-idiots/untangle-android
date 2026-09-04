@@ -53,7 +53,6 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("String", "ANALYTICS_ENV", "\"debug\"")
             // debug는 수집이 이미 꺼져 있어(src/debug/AndroidManifest.xml) Performance 플러그인의
             // ASM 패스는 순수 빌드 비용이다 — InstrumentationScope.ALL이라 의존성 클래스까지
             // 재작성하고, 못 보는 플랫폼 제공 타입에 "corrupt stack frames" 경고를 남긴다.
@@ -62,7 +61,6 @@ android {
             }
         }
         release {
-            buildConfigField("String", "ANALYTICS_ENV", "\"release\"")
             signingConfig = signingConfigs.findByName("upload")
             // 라이브러리별 keep 규칙은 각 아티팩트의 consumer rule로 자동 병합되므로
             // `proguard-rules.pro`엔 **아무도 제공하지 않는 것만** 둔다. 병합 결과는
