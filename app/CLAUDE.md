@@ -19,7 +19,7 @@
 
 ## 여기 두는 것
 - `UntangleApplication` — `@HiltAndroidApp`, DI 그래프 루트.
-- `MainActivity` — `@AndroidEntryPoint`, `enableEdgeToEdge`, `UntangleTheme` + `Surface` 아래 `UntangleApp()` 세팅. **세션 리플레이 초기화(`SessionRecorder.start()`)도 여기**(#202) — Clarity가 Application이 아니라 **스타트업 Activity의 `onCreate`**를 요구한다. 재생성 시 재진입은 seam이 흡수. `LocalAnalyticsHelper`·`LocalSessionRecorder`·`LocalJankReporter`를 컴포지션에 provide.
+- `MainActivity` — `@AndroidEntryPoint`, `enableEdgeToEdge`, `UntangleTheme` + `Surface` 아래 `UntangleApp()` 세팅. **세션 리플레이 초기화(`SessionRecorder.start()`)도 여기**(#202) — Clarity가 Application이 아니라 **스타트업 Activity의 `onCreate`**를 요구한다. 재생성 시 재진입은 seam이 흡수. Clarity는 **prod flavor 전용**이라 dev APK에는 SDK 자체가 없다(#257) — dev에서는 이 seam이 no-op이라 호출부는 그대로 두고 수집만 사라진다. `LocalAnalyticsHelper`·`LocalSessionRecorder`·`LocalJankReporter`를 컴포지션에 provide.
 - `UntangleApp()` 조립 — `core:navigation`의 `rememberNavigator()`를 **소비**([TEA-241]). 백스택/오버레이 state와 조작(`onNavigate` 람다·`showChat`)은 더 이상 app이 소유하지 않고 `Navigator`/`NavigationState`가 소유. app은 `navigator.state.backStack`을 `NavDisplay`에, `navigator::navigate`(+ 스낵바 hoist용 `onShowSnackbar`)를 각 피처 helper(`todoEntry`)에 전달할 뿐.
 - **앱 라우터(얇음)** — Chat 오버레이 렌더만 담당: `navigator.state.chatOverlay?.let { chat -> ... }`로 열려 있을 때만 앱 소유 `ModalBottomSheet`(`onDismissRequest = navigator::dismissChat`)를 세우고 `ChatSheet(itemId = chat.itemId)` 표시(가시성+인자를 단일 `ChatRoute?` 필드에서 함께 읽음). "ChatRoute는 백스택이 아닌 오버레이"라는 **분기 판단은 `Navigator.navigate`로 이관**됨(app은 상태만 보고 그림).
 - **온보딩 챗 강제 시트(#131 · 강제 범위 개정 #152)** — `MainActivityViewModel.onboardingChatPending`이 true면 navigator/chatOverlay를 거치지 않고 app 레벨에서 `UntangleBottomSheet`를 무조건 렌더(스크림 탭·스와이프 다운·백 프레스 전부 차단, `ChatSheet(onboarding = true)`). **완료 플래그가 시트 진입 시점에 서므로**(#152 — feature:chat이 진입 즉시 기록) `onboardingChatPending`은 곧 false로 흐른다: pending만 보고 렌더하면 시트가 대화 도중 사라진다 → `onboardingSheetHeldOpen`(plain `remember`) 래치가 한 번 열린 시트를 [홈으로 가기]의 `onDismiss`까지 **이번 세션 동안** 잡아 둔다. 래치를 `rememberSaveable`이 아닌 plain `remember`로 두는 것은 이제 **정책 그 자체**다 — 프로세스가 죽으면 재트랩 없이 홈으로 가고, 강제는 최초 1회 세션으로 소진돼 **다음 실행에도 다시 뜨지 않는다**(#152: dismiss 불가 시트에서 AI 호출이 계속 실패하면 홈에 갈 방법이 없던 락 해소 — 근거는 `feature:chat/CLAUDE.md` `[#152]`).
@@ -27,7 +27,7 @@
 - **스낵바 호스팅(NIA 형태, issue #71)** — `UntangleApp()`이 **단일 `SnackbarHostState`를 소유**하고 투명 `Scaffold`(`containerColor = Color.Transparent`로 부모 `Surface` background.gray 배경 투과 · `contentWindowInsets = WindowInsets(0)`로 콘텐츠가 자기 인셋 소유 · `snackbarHost`에 `navigationBarsPadding()` 적용해 제스처 내비와 겹침 방지)의 `snackbarHost` 슬롯에 건다. 피처는 스낵바를 직접 호스팅하지 않고 `onShowSnackbar: suspend (String, String?) -> Boolean` 콜백(= `snackbarHostState.showSnackbar(...) == ActionPerformed`)을 hoist 받아 소비(`todoEntry(onNavigate, onShowSnackbar)`로 전달). **문서화된 예외(#134)**: Chat 오버레이 시트는 별도 window라 app 호스트가 도달하지 못해(시트 뒤에 그려짐) 시트 자체가 스낵바를 호스팅한다 — `ChatSheet(itemId, onDismiss)`는 메시지 콜백을 받지 않는다. NavDisplay는 Scaffold content 람다 안에서 `padding`을 적용받는다(edge-to-edge라 실질 0).
 - `di/JankStatsModule` — `@InstallIn(ActivityComponent)` JankStats 설치(`dagger.Lazy<JankStats>`, Window·OnFrameListener·`createAndTrack`). 리스너는 매 프레임을 core:ui `jank/`의 `JankReporter`(@Singleton 집계 버킷)로 위임(TEA-251) — per-frame 로깅 없음. `MainActivity`가 onResume/onPause 토글 + onStop `onAppBackground()` flush + `LocalJankReporter` CompositionLocal 제공, `UntangleApp()`이 백스택 top·Chat 오버레이에 `TrackPageJank` 페이지 태깅.
 - `attribution/EntryPoint`(internal, 순수 매핑 + property 이름 상수) · `attribution/InstallAttribution`(설치당 1회 절차: 마커 확인 → `InstallReferrer.fetch()` → 매핑 → `setUserProperty` 2회 → 마커. 일시 실패는 `MAX_ATTEMPTS = 3`까지 다음 콜드스타트로, 소진 시 `unknown` 확정. 마커 쓰기 `IOException`은 삼킨다 — 다음 실행이 같은 값을 다시 세팅한다).
-- google-services 플러그인 적용(`google-services.json`은 여기), 앱 매니페스트·아이콘·테마 리소스.
+- google-services 플러그인 적용(`google-services.json`은 `src/<flavor>/`), 앱 매니페스트·아이콘·테마 리소스.
 - **Meta SDK(`facebook-core`) 링크와 그 매니페스트 구성** — 인스타/페북 앱 설치 광고 어트리뷰션(#214). **격리 모듈이 없는 것이 결정이다**: SDK가 자기 `FacebookInitProvider`(ContentProvider)로 스스로 초기화하고 구성은 매니페스트 meta-data로 읽으므로 **우리 코드가 참조할 심볼이 0개**고, 담을 코드가 없는 모듈은 `build.gradle.kts`와 빈 매니페스트만 남는다. `import com.facebook.` 이 저장소 전역 **0건**인 것이 이 배치의 불변식이다 — 그것이 깨지는 순간 캡슐화할 대상이 생기므로 모듈 판단을 다시 해야 한다.
   - **초기화 호출을 `UntangleApplication`에 두지 않는다.** SDK v4.18+ 는 자동 초기화라 `AppEventsLogger.activateApp`·`FacebookSdk.fullyInitialize` 직접 호출이 불필요하고, 자격증명이 비면 `sdkInitialize`가 검증 단계에서 던져 `ActivityLifecycleTracker.startTracking`에 도달하지 못한다 — "값이 없으면 비활성"은 SDK가 이미 보장하고, 그 예외는 provider가 삼켜 `"Failed to auto initialize the Facebook SDK"` 로그만 남기므로 **크래시 경로도 없다**.
   - **`com.facebook.sdk.AutoInitEnabled`는 선언하지 않는다.** 기본 `true`여야 `fullyInitialize()`가 돈다 — `false`로 두면 초기화를 막는 것이 아니라 그 한 단계만 건너뛴다(`sdkInitialize` 순서: 자격증명 검증 → `sdkInitialized.set(true)` → `if (getAutoInitEnabled()) fullyInitialize()` → `if (AutoLogAppEventsEnabled) startTracking(...)`). 그 플래그가 사는 자리는 수집 거부 토글을 도입할 때의 **동의 후 활성화(지연) 패턴**이지 안전 게이트가 아니다.
@@ -35,6 +35,18 @@
   - **광고 관련 권한 5종 `tools:node="remove"` 는 `AdvertiserIDCollectionEnabled=false`와 짝**이다 — GAID를 수집하지 않는다는 결정(iOS의 IDFA 미수집 대응)과 Play 데이터 보안 신고("광고 ID 미사용")가 매니페스트와 어긋나면 심사가 막힌다. 뒤 2종(`ACCESS_ADSERVICES_CUSTOM_AUDIENCE`·`ACCESS_ADSERVICES_TOPICS`)은 `facebook-core`가 들여오는 Privacy Sandbox 광고 표면이라 같은 결정에 걸린다.
   - **dev flavor 는 앱 이벤트를 보내지 않는다**(`src/dev/AndroidManifest.xml`에서 `AutoLogAppEventsEnabled=false` + `tools:replace="android:value"` — main이 명시적으로 `true`라 claim 없이는 병합기가 충돌로 실패한다). **축이 build type이 아니라 flavor인 것이 요점이다** — `devRelease`는 debug 서명일 뿐 실제 릴리스 빌드라, build type으로 막으면 `.dev`로 끝나는 applicationId가 prod Meta 앱에 이벤트를 보낸다. `google-services.json`을 flavor로 가른 것과 같은 이유다. Events Manager에는 GA4의 `traffic_type` 같은 내부 트래픽 필터가 없어 한번 섞이면 걷어낼 수단이 없다. 캠페인 귀속은 어느 쪽이든 무관하다(내부 설치엔 Play referrer가 없다) — 지키는 것은 이벤트 수다. dev에서도 SDK 초기화와 구성 조회는 그대로 돌고 앱 이벤트만 멈춘다. 파이프라인 전체를 태워 보려면 `prodRelease`를 빌드한다.
   - **`BIND_GET_INSTALL_REFERRER_SERVICE`는 남긴다.** 전이 의존 `com.android.installreferrer`가 들여오는 것이고, Meta가 Android에서 설치를 귀속하는 통로가 기기 식별자가 아니라 **Play 설치 referrer 문자열**이다 — 이 권한을 지우면 광고 ID를 막은 자리에서 어트리뷰션이 통째로 사라진다.
+
+## variant 매트릭스
+
+| variant | 용도 | Firebase | 서명 | applicationId |
+|---|---|---|---|---|
+| devDebug | 개발 | untangle-dev-8372d | debug 키 | `untangle.ai.kr.dev` |
+| devRelease | 스토어 전 release 로그 확인·QA(minify) | untangle-dev-8372d | debug 키 | `untangle.ai.kr.dev` |
+| devBenchmarkRelease | Macrobenchmark 측정(`androidx.baselineprofile`이 만든다) | untangle-dev-8372d | debug 키 | `untangle.ai.kr.dev` |
+| devNonMinifiedRelease | Baseline Profile 생성(`androidx.baselineprofile`이 만든다) | untangle-dev-8372d | debug 키 | `untangle.ai.kr.dev` |
+| prodRelease | 스토어 | untangle-a5c8e | upload 키 | `untangle.ai.kr` |
+
+prod는 스토어 빌드 하나만 산다 — `prodDebug`는 convention plugin이, `prodBenchmarkRelease`·`prodNonMinifiedRelease`는 이 모듈 `build.gradle.kts`의 `androidComponents` `beforeVariants`가 비활성화한다. 그래서 벤치마크·프로필 생성 variant는 dev flavor에만 있다(`:baselineprofile`도 dev를 탄다). 서명은 **dev 넷 = debug 키 / prodRelease = upload 키**이며, dev 산출물끼리 덮어 설치돼야 하므로 `onVariants`가 dev flavor 전체의 signingConfig를 debug 키로 덮는다. `google-services.json`은 `app/src/<flavor>/`에 있고 루트 파일은 없다 — 폴백을 차단해 잘못된 프로젝트로 로그가 새지 않게 한다.
 
 ## 여기 두지 않는 것
 - 화면 UI·MVI·UseCase·데이터 접근 → 해당 `feature/*`.

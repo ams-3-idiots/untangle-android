@@ -34,6 +34,7 @@
 ## 화면 이용 기록 스위치 (#209)
 - 끄는 대상은 **Microsoft Clarity 세션 리플레이 하나**다. 제목은 개인정보 처리방침 §2-가의 항목명 그대로 — "사용성 분석" 같은 넓은 이름은 GA4·Crashlytics·Performance까지 끄는 것으로 읽힌다.
 - **이 모듈은 Clarity를 알지 못한다**: `data/repository/PrefsSessionRecordingPreference`가 `core:datastore`의 `SettingsPreferencesDataSource`를 core:analytics의 `SessionRecordingPreference`로 감싸고 `data/di/SessionRecordingModule`이 `@Binds`한다(core:network `TokenProvider`를 feature:login이 채우는 형상). SDK는 core:analytics 한 모듈에 갇혀 있다(#202).
+- **dev 빌드에서는 스위치가 값만 저장한다** — Clarity SDK는 prod flavor 전용이라(`prodImplementation`) dev APK에는 `StubSessionRecorder`가 바인딩되고, 그 구현은 `SessionRecordingPreference`를 주입받지도 않는다. 끌 수집 자체가 없으므로 dev 빌드로는 옵트아웃의 효과를 관찰할 수 없다 — 실제 동작 확인은 prodRelease에서만 성립한다.
 - **스위치는 저장된 값만 비춘다** — 탭은 prefs 쓰기만 하고 상태는 구독으로 돌아온다. 낙관적으로 뒤집으면 쓰기 실패 시 "꺼져 보이는데 실제로는 수집 중"이 된다. recorder도 같은 값을 관찰하므로 쓰기 지점이 하나다(여기서 recorder를 직접 부르면 적용과 저장이 두 경로가 된다).
 - **행 위치는 개인정보 처리 화면의 처리방침 링크 바로 아래** — §5·§7이 "설정에서 거부할 수 있다"고 약속한 그 스위치라, 방금 그 문장을 읽고 온 자리에 둔다. 설정 최상위가 아니라 한 뎁스 안이며, 처리방침 링크가 그 화면에 함께 있어야 이 위치가 성립한다.
 - 캡션이 "끄기 전 기록은 남는다"를 밝히는 이유: SDK에 회수 API가 없어 이미 수집·업로드된 세션은 그대로다. 스위치가 과거까지 지운다고 읽히면 지키지 못할 약속이 된다.

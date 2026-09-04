@@ -9,11 +9,11 @@
 > **Android↔iOS Parity 프로토콜 (정본 방향 = Android → iOS)**
 > Android 저장소의 아키텍처 정본(`module-dependency-contract` 스킬 · 루트 `CLAUDE.md`)이 상위 소스이고, iOS는 이를 미러링한다. Android에서 **구조 변경**(모듈 추가/제거/리네임 · 의존성 방향·매트릭스 변경 · 계약 §변경 · 하네스 에이전트/스킬 변경 = 루트 `CLAUDE.md` "변경 이력"에 행이 추가되는 수준)이 생기면 반드시:
 > 1. **동반(같은 PR):** **본 문서**의 해당 매핑·계약(§1·§11 등)·아래 변경 이력을 갱신(Android 저장소 내 문서라 여전히 동반).
-> 2. **미러 issue 생성(Android 완료 시):** iOS 저장소 미러링은 같은 PR에서 동반 실행하지 않고, Android 작업 완료(PR 생성) 시점에 **iOS 저장소**(`/Users/beom/Documents/IOS/Untangle`)에 **미러 issue**를 생성한다. 실행은 그 issue가 트리거하는 **별도 작업**(iOS `ios-architecture-orchestrator` 위임)이며 `docs/ios/harness/` 스냅샷 동기화도 iOS 최종본이 생긴 뒤 그 미러 실행 작업의 산출물이다. 미러 issue 4요소: ① Android PR/커밋 링크(정본 diff=스펙) ② 산출물 계약 iOS 번안 ③ 번안 포인트(스택 매핑·본 가이드 § 참조) ④ 선행 조건(iOS WIP·머지 대기). 근거: 머지된 PR diff + 산출물 계약이 최고 이식 스펙(머지 전 복제는 리뷰 반영 시 드리프트)·동반 실행이 세션 ~70%(TEA-344 실측)·iOS WIP 충돌 선례(TEA-250/258 연기)를 issue 선행 조건으로 흡수.
+> 2. **미러 issue 생성(Android issue 생성 시):** iOS 저장소 미러링은 같은 PR에서 동반 실행하지 않고, **Android issue(스펙) 생성 시점**에 **iOS 저장소**(`/Users/beom/Documents/IOS/Untangle`)에 **미러 issue**를 생성한다. 실행은 그 issue가 트리거하는 **별도 작업**(iOS `ios-architecture-orchestrator` 위임)이며 `docs/ios/harness/` 스냅샷 동기화도 iOS 최종본이 생긴 뒤 그 미러 실행 작업의 산출물이다. 미러 issue 4요소: ① Android PR/커밋 링크(정본 diff=스펙) ② 산출물 계약 iOS 번안 ③ 번안 포인트(스택 매핑·본 가이드 § 참조) ④ 선행 조건(iOS WIP·머지 대기). 이 중 **스펙 링크(①)만 Android PR이 생긴 뒤 그 diff로 채운다** — 머지된 PR diff + 산출물 계약이 최고의 이식 스펙이라 미러 실행은 그 시점부터가 정확하다. 근거: 판정을 PR까지 미루면 지시 대기로 흘러 누락되고 실행을 같은 PR에 붙이면 드리프트가 생기므로(동반 실행이 세션 ~70% 차지 — TEA-344 실측), **판정·issue 생성은 issue 시점, 미러 실행은 별도 작업**으로 가른다. iOS WIP 충돌 선례(TEA-250/258 연기)는 issue 선행 조건으로 흡수한다.
 >
 > 순수 Android 구현 디테일(디자인 예시·seed 데이터 등 iOS 무관)은 스킵 가능하되 근거를 변경 이력에 남기고, 이 경우 **미러 issue도 생성하지 않는다**.
 >
-> **iOS 반영 issue 자동 생성 — 판정 3분기(#102):** Android 작업 완료(PR 생성) 시점에 자동 판정·생성한다(사용자 별도 지시 불요): 구조 변경 → **미러 issue**(위 규칙 그대로) / 구조는 아니지만 iOS에도 동일 반영이 필요한 **제품·데이터 변경**(화면·UX 동작 · DB 스키마/저장 계약 · 도메인 규칙 · 플랫폼 공유 계약 값) → **구현 issue**(동일 4요소 + 플랫폼 완료 현황 Android ✅/iOS ⬜; 본 문서 동반 갱신 의무는 매핑에 닿는 경우만) / 순수 Android 플랫폼 디테일 → issue 없음 + 근거 기록. 애매하면 생성 쪽이 기본(누락 비용 > 중복 비용). 첫 적용: tasks 스키마 구현 issue untangle-ios#45(Android #95/PR #101).
+> **iOS 반영 issue 자동 생성 — 판정 3분기(#102 · 시점 개정 2026-09-03):** **Android issue(스펙) 생성 시점**에 자동 판정·생성한다(사용자 별도 지시 불요 — **Android 특화가 아니면 반드시 생성**한다): 구조 변경 → **미러 issue**(위 규칙 그대로) / 구조는 아니지만 iOS에도 동일 반영이 필요한 **제품·데이터 변경**(화면·UX 동작 · DB 스키마/저장 계약 · 도메인 규칙 · 플랫폼 공유 계약 값) → **구현 issue**(동일 4요소 + 플랫폼 완료 현황 Android ✅/iOS ⬜; 본 문서 동반 갱신 의무는 매핑에 닿는 경우만) / 순수 Android 플랫폼 디테일 → issue 없음 + 근거 기록. 애매하면 생성 쪽이 기본(누락 비용 > 중복 비용). 첫 적용: tasks 스키마 구현 issue untangle-ios#45(Android #95/PR #101).
 >
 > **미러 형상 기준(#69):** 미러는 값·계약뿐 아니라 **타입·파일 구조·전달 메커니즘까지 최대한 1:1**로 이식한다 — 플랫폼 제약이 1:1을 불가능하게 만드는 지점만 편차로 허용하고 반드시 근거를 기록한다(예: CompositionLocal 직행→`EnvironmentValues`[커스텀 `EnvironmentKey`]는 형상 대응 / 가변 폰트→정적 4 weight·Compose lineHeight→`.lineSpacing` 환산·`object` 접근자→`@Environment`는 제약 편차). **"상대 저장소 기존 관례 우선" 판단은 폐기 — 정본 형상이 iOS 기존 관례에 우선한다**(선행 iOS 코드가 있으면 관례 우선 조항이 매번 정본 형상에서 멀어지는 방향으로 작동 — TEA-293 실측). 역반영(iOS→Android)에도 대칭.
 
@@ -116,7 +116,7 @@
 
 - **불변 "`impl`에 공개 심볼 없음"은 같은 타깃 안에서만 1:1이다.** Kotlin `internal`(Gradle 모듈 범위)과 Swift 기본 접근 수준(타깃 범위)이 대응하므로 `AnalyticsKit` **내부**의 `Impl/`은 `public` 0을 그대로 요구할 수 있다. 그러나 `AnalyticsFirebase`·`AnalyticsMeta`처럼 **구현이 별도 타깃**이면 App이 등록해야 하므로 `public`이 불가피하다 — 그쪽의 등가 보호막은 가시성이 아니라 **타깃 의존 방향**(구현 타깃을 import하는 것은 App 하나뿐, feature는 `AnalyticsKit`만 본다)이다. 폴더가 경계인 Android와 타깃이 경계인 iOS의 구조적 편차이고, iOS 쪽이 더 강한 격리다.
 - **플랫폼 제약 편차 — build type별 구현 교체:** Android는 `src/debug`·`src/release` **소스셋**이 같은 패키지 이름 아래에서 파일을 갈라 담고 `@Binds` 모듈도 소스셋별 미러로 둔다(한 빌드엔 한쪽만 존재). iOS엔 소스셋이 없으므로 **`#if DEBUG` 컴파일 조건**이 대응물이다(컴파일 자체에서 배제되므로 "release 산출물에 그 타입이 아예 없다"는 성질은 보존된다). 파일 배치는 `Event/Impl/` 한 곳으로 합치고 교체 지점만 조건부로 둔다.
-- **release 전용 구현을 `src/main`(공용)에 남기는 규칙은 Android 국소 제약이다** — 이 저장소엔 `testDebugUnitTest`만 생성되어 `src/release`에 둔 클래스는 검증할 태스크가 없다. iOS는 테스트 타깃이 variant로 갈리지 않으므로 이 제약이 없고, `#if DEBUG` 밖의 구현은 그대로 테스트된다.
+- **release 전용 구현을 `src/main`(공용)에 남기는 규칙은 Android 국소 제약이다** — 이 저장소엔 `testDevDebugUnitTest`만 생성되어 `src/release`에 둔 클래스는 검증할 태스크가 없다. iOS는 테스트 타깃이 variant로 갈리지 않으므로 이 제약이 없고, `#if DEBUG` 밖의 구현은 그대로 테스트된다.
 
 ### 1.4 피처 내부 폴더 (feature-internal layout — TEA-258)
 
@@ -229,6 +229,27 @@ public enum Feature: String { case chat, todo }
 ### 2.3 툴체인 핀
 
 `mise.toml`(또는 `.tuist-version`)로 Tuist·Swift 툴체인을 핀 — Android의 JDK toolchain 규율과 동일. `Package.resolved` 커밋 → 재현 가능한 CI.
+
+### 2.4 빌드 구성 매핑 (flavor × build type ↔ Tuist configuration)
+
+Android는 축이 둘(`env` flavor × build type)이고 iOS는 configuration 하나뿐이라, **곱집합을 이름 하나로 눌러 담는다**.
+
+| Android variant | iOS configuration | 용도 |
+|---|---|---|
+| devDebug | `Debug` | 개발 |
+| devRelease | `DevRelease` | 스토어 전 release 검증·QA(최적화 켠 채) |
+| prodRelease | `Release` | 스토어 |
+| prodDebug (비활성) | — | 쓰지 않는다 |
+
+| 관심사 | Android | iOS |
+|---|---|---|
+| 식별자 분리 | `applicationIdSuffix = ".dev"` → `untangle.ai.kr.dev` | 앱 타깃 bundle id `untangle.ai.kr` → `untangle.ai.kr.dev`(configuration별 설정 — 모듈 bundle id는 `Module` 팩토리가 `untangle.ai.kr.<모듈>`로 만든다) |
+| Firebase 설정 파일 | `app/src/<flavor>/google-services.json` (루트 파일 없음 = 폴백 차단) | configuration별 `GoogleService-Info.plist`, 빌드 페이즈에서 복사 |
+| 환경 전용 코드 | flavor 소스셋 `src/dev`·`src/prod` (컴파일에서 제외 = 아티팩트에 없음) | `#if DEV` 컴파일 조건 + `Module` 팩토리의 소스 경로 분리 |
+| 앱 라벨 | dev = `Untangle Dev` | `INFOPLIST_KEY_CFBundleDisplayName` per configuration |
+| 서명 | dev 4종(`devDebug`·`devRelease` + `androidx.baselineprofile`이 만드는 `devBenchmarkRelease`·`devNonMinifiedRelease`) = debug 키 / `prodRelease` = upload 키 | dev = Development / prod = Distribution 프로파일 |
+
+**형상 1:1이 깨지는 지점과 근거**: Android의 flavor 소스셋은 **컴파일 단위에서 파일을 빼는** 반면 `#if`는 같은 파일 안에서 코드를 지운다. 결과(스토어 아티팩트에 그 심볼이 없다)는 같지만, iOS는 파일 자체를 타깃 소스에서 제외해야 동등해진다 — `Module` 팩토리에서 configuration별 소스 경로를 나누는 쪽이 정본 형상에 가깝다.
 
 ---
 
@@ -986,3 +1007,4 @@ Apple 공식 문서(developer.apple.com·swift.org·WWDC) 기준으로 이 가�
 | 2026-08-07 | **auth 재구성 2차 매핑(Android) — 로그인 게이트가 컴포지션 루트로, 구조 변경 동반 갱신** — Android가 `feature:login`의 public `LoginGate`(nav host 위 슬롯 게이트)를 폐기하고 **app의 `MainActivity`+`MainActivityViewModel`**이 `authState × userName × onboardingChatDone`을 조합해 Splash/Login/Onboarding/App을 고르도록 바꿨다(NIA `MainActivityViewModel` 형상). `feature:login`의 public 표면은 `LoginRoute` 하나가 되고 스플래시는 app으로, 게이트 신호 UseCase 2종은 삭제된다. 함께 `core:auth`가 `auth/logout` 폐기를 실배선(`signOut()`)하고, api/impl 분리와 `TokenProvider` 위임 어댑터를 폐기했으며, 하이드레이션이 생성자에서 `start()`로 나왔다. **iOS 번안**: §5의 `LoginGate` 루트 게이트 매핑은 **위치가 바뀐다** — 게이트 상태를 소유하는 것은 LoginFeature가 아니라 **app 진입점의 루트 reducer/뷰**이고, iOS도 그 셋을 한 곳에서 combine 해 분기한다. **payload 없는 상태가 핵심 편차 포인트**다: Android는 `onboardingChatPending`을 상태에 실으면 `AnimatedContent`가 화면 전환으로 읽어 백스택이 유실되므로 별도 스트림으로 뺐는데, SwiftUI도 `.id`/전환 트리거가 값에 묶이면 같은 형태의 뷰 재생성이 일어난다 — 분기 상태는 payload 없이 두고 그 값은 따로 읽을 것. `feature:auth`가 아닌 core인 근거(`feature ↛ feature`)와 `TokenRefresher` seam이 **순환을 끊는 유일한 지점**이라는 사실은 그대로다. 본 가이드 동반 갱신(같은 PR): §1.2 Auth 행(엔드포인트 경계·api/impl 미분리·start) + §5 루트 게이트 소유자 + 변경 이력. 구조 변경 → **iOS 미러 issue**(#102 판정 ①) | §1.2·§5·변경 이력 | Android 구조 변경 반영(게이트 소유자 이동 + 로그아웃 실배선) |
 | 2026-07-29 | **`UI → Analytics` 매트릭스 셀 + 분석 seam 계약 확장 매핑(Android #191) — 구조 변경 동반 갱신** — Android가 Compose 계측 확장(`LocalAnalyticsHelper`·`TrackScreenViewEvent`)을 `core:ui`에 두기 위해 의존성 매트릭스에 **`core:ui → core:analytics`를 신규 등록**(`api` 선언 — 확장 시그니처가 `AnalyticsHelper`를 core:ui public API에 노출, `:app`은 core:analytics 미선언이라 전이 노출로만 컴포지션 루트 provide 가능; `core:analytics`는 프로젝트 의존 0인 sink라 순환 불가)하고, seam 계약을 3메서드(`logEvent(type, params)`·`setUserId`·`setUserProperty`)로 확정. 본 가이드 동반 갱신(같은 PR): **§11.1** 매트릭스 `UI → Analytics` ✓ + 근거·순환 안전 + **`api`/`implementation` 편차 기록**(Swift엔 전이 재수출 없음 → `App`이 `Analytics` 명시 선언, 이미 허용 셀이라 계약 1:1·선언 방식만 상이; `@_exported import`는 언더스코어 API라 미채택) + 확장을 `UI`에 두는 것은 **의도적 형상 미러**(플랫폼 제약 편차 아님, #69), **§9** `AnalyticsClient`에 `setUserProperty` 추가·파라미터 값 타입 `[String: String]`→`AnalyticsValue` enum(편차 기록: Swift 6 `Sendable`/`Equatable` 제약으로 `Any` 불가 → 허용 값 집합은 1:1, 집행만 런타임→컴파일타임), **§9-A 신설**(GA4 wire 규칙 = 플랫폼 무관 Firebase SDK 제약: 값 타입 3종·예약 접두사 `firebase_`/`google_`/`ga_` 예외 없이 금지[Android 실기기 실측·`firebase_screen`은 SDK가 만드는 BigQuery 컬럼명이지 클라이언트 파라미터명 아님]·문자열 100자 절단 시 마커 — iOS 집행 지점은 `liveValue`), **§9-B 신설**(`screen_view` 화면 이름을 snake_case **고정 문자열** 8종으로 못박음 — 코드 심볼[NavKey `simpleName`/View 타입명]은 리네임이 택소노미를 조용히 바꿔 과거 데이터 조인이 끊긴다; SwiftUI도 자동 `screen_view`가 화면을 구분 못 하는 같은 문제라 대응 필요, 양 플랫폼 공유 계약 값). 매트릭스 변경(구조 변경) → Android PR 생성 시 **iOS 미러 issue**(#102 판정 ①) 별도 생성 | §9·§9-A·§9-B·§11.1·변경 이력 | Android #191 구조 변경 반영(`core:ui → core:analytics` 신규 셀) |
 | 2026-09-04 | **Meta SDK 매핑(Android #214 = iOS #163/PR #164 역반영) — iOS `AnalyticsMeta`에 대응 모듈을 두지 않는다는 구조 편차 기록** — Android가 인스타/페북 앱 설치 광고 어트리뷰션용 Meta SDK를 붙이면서 **모듈을 만들지 않았다**. 이슈 초안은 iOS 타깃을 1:1로 번안해 격리 모듈 `core:analytics-meta` + 자격증명 초기화 게이트를 요구했지만, `facebook-core:18.3.0` AAR 실측이 그 근거를 무너뜨렸다 — SDK가 `FacebookInitProvider`(ContentProvider)로 **스스로 초기화**하고(v4.18+ 자동 초기화라 명시 호출이 불필요) 자격증명이 비면 `sdkInitialize`가 검증 단계에서 던져 아무것도 무장되지 않으며 그 예외는 provider가 삼킨다. 게이트를 없애도 깨지는 것이 없고, 게이트가 없으면 담을 코드가 **0줄**이라 모듈은 `build.gradle.kts`와 빈 매니페스트만 남는다. **형상 1:1(#69)이 성립하지 않는 지점이라 플랫폼 제약 편차로 기록한다** — iOS는 `ApplicationDelegate.shared.initializeSDK()` 명시 호출이 필요해 그 호출을 담을 타깃(`core/AnalyticsMeta`)이 반드시 있어야 하고, Android는 그 호출 자체가 없다. Android 대응물은 `app`의 의존 선언 한 줄과 매니페스트 meta-data 4종(`ApplicationId`·`ClientToken`·`AutoLogAppEventsEnabled`·`AdvertiserIDCollectionEnabled` = iOS `Info.plist` 4키)이며, GAID 미수집(iOS IDFA 미수집 대응)은 그 4번째 키 + 광고 관련 권한 5종 `tools:node="remove"`가 함께 집행한다. 본 가이드 동반 갱신(같은 PR): **§1.2**에 "(대응 모듈 없음 — `:app`이 직접 링크)" 행 신설(되돌림 방지 근거 포함) + **§1.4-A** 벤더 타깃 행 정정(Firebase는 폴더가 없는 것이고 Meta는 **코드 자체가 없다**). **신규 iOS issue 없음** — 이 작업이 iOS 선행 변경의 역반영이라 iOS가 이미 정본 source이고(#102 판정 ③) 모듈 신설·의존성 방향 변경이 없어 애초에 구조 변경이 아니다 | §1.2·§1.4-A·변경 이력 | Android #214 반영(모듈 없는 Meta SDK 배치 = 구조 편차) |
+| 2026-09-04 | **빌드 구성 매핑 §2.4 신설(Android #254·#259 / PR #274) — flavor × build type ↔ Tuist configuration** — Android가 `env` flavor(dev/prod)를 도입해 빌드 축이 **flavor × build type 둘**이 된 반면 iOS는 configuration 축 하나뿐이라, **곱집합을 이름 하나로 눌러 담는** 매핑을 §2.4로 신설했다: variant↔configuration 대응표(devDebug→`Debug` / devRelease→`DevRelease` / prodRelease→`Release`) + 관심사별 매핑 5행(식별자 접미사 `applicationIdSuffix`→configuration별 bundle id · Firebase 설정 파일 위치[flavor 소스셋→빌드 페이즈 복사] · 환경 전용 코드 · 앱 라벨 · 서명). **형상 편차 1건을 근거와 함께 기록**: flavor 소스셋은 컴파일 단위에서 파일을 빼지만 `#if DEV`는 같은 파일 안에서 코드를 지우므로, 정본 형상에 가까운 쪽은 `Module` 팩토리에서 configuration별 소스 경로를 나누는 것이다. 같은 PR이 상단 Parity 프로토콜 블록의 **판정 시점**도 "Android 작업 완료(PR 생성)"에서 **"Android issue(스펙) 생성 시점"**으로 개정했다(루트 `CLAUDE.md`·`cross-repo-parity` 스킬과 동조). iOS 실행은 미러 issue untangle-ios#201 | §2.4(신설)·상단 Parity 프로토콜 블록·변경 이력 | Android #254·#259 구조 변경 반영(env flavor 도입) + parity 판정 시점 개정 |

@@ -39,7 +39,7 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - 피처 서비스 예시: `@GET("todos") suspend fun getTodos(): Response<List<TodoDto>>` → `data/remote/datasource`의 RemoteDataSource가 `checkResponse(service.getTodos())`로 언랩(실패 시 throw, 그대로 전파) → `data/repository/`의 `runCatching`이 `HttpResponseException`/`IOException`/기타를 구분·번역(단일 지점)
 
 ## 현재 구현 상태 (실 백엔드 배선 #120 + 실 인증 #113)
-- baseUrl = **`BuildConfig.BASE_URL`**(양 variant) — `build.gradle.kts`가 root `local.properties`의 `BASE_URL`(예: `https://api.gbstudio.kr/api/v1/`, `/api/v1/`까지 포함)을 읽어 노출. local.properties 값은 이미 따옴표 포함 리터럴 → `buildConfigField` verbatim(재-따옴표 금지). 부재 시 폴백 기본값. **피처 service는 앞슬래시 없는 상대경로**(`@POST("reports")` → `<base>/api/v1/reports`)
+- baseUrl = **`BuildConfig.BASE_URL`** — `defaultConfig`의 단일 `buildConfigField`라 **모든 variant가 같은 주소**를 쓴다. flavor 분리(#255)가 가른 것은 Firebase 프로젝트뿐이고 REST 백엔드는 가르지 않았다 — **dev 빌드도 운영 백엔드(`api.gbstudio.kr`)와 통신하므로** dev APK로 하는 QA는 운영 데이터를 그대로 바꾼다. `build.gradle.kts`가 root `local.properties`의 `BASE_URL`(예: `https://api.gbstudio.kr/api/v1/`, `/api/v1/`까지 포함)을 읽어 노출. local.properties 값은 이미 따옴표 포함 리터럴 → `buildConfigField` verbatim(재-따옴표 금지). 부재 시 폴백 기본값. **피처 service는 앞슬래시 없는 상대경로**(`@POST("reports")` → `<base>/api/v1/reports`)
 - `TokenProvider`/`TokenRefresher`는 이 모듈이 기본 바인딩을 두지 않음 — `:core:auth`가 실 바인딩을 항상 제공(no-op 기본·debug `TEST_KEY` 부트스트랩 모두 폐기, Hilt 중복 바인딩 방지). 401 반응형 refresh·rotation·강제 재로그인은 `TokenAuthenticator`(내부)가 담당
 - **`BuildConfig.TEST_KEY` 제거(#113)** — 소비자였던 `DebugTokenProvider`가 실 Google 로그인으로 대체되며 debug 인증도 실 로그인 경로를 탄다
 - OkHttp timeout 상향(AI 엔드포인트 대응): connect15/read60/write30/call60s

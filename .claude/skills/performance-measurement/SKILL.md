@@ -14,7 +14,7 @@ description: "Untangle 성능 측정 3축(JankStats 집계 · Baseline Profile/M
 | JankStats 프레임 수집 | ✅ 구현됨 — per-frame logcat을 **집계형으로 대체**(TEA-251) | `app/.../di/JankStatsModule.kt`(리스너→reporter) + `MainActivity`(토글·onStop flush) |
 | core:ui Compose 확장 | ✅ 배선됨 — `TrackScrollJank`(feature:todo `TodoScreen` "todo:list") · `TrackPageJank`(app `UntangleApp` 백스택 top + Chat 오버레이) | `core/ui/.../JankStatsExtensions.kt` |
 | 집계형 JankReporter | ✅ 구현됨 (§A-2, TEA-251) | `core/ui/.../jank/`(`JankReporter`·`JankSnapshot`·`JankReport`·Debug/Release sink·`LocalJankReporter`) |
-| Baseline Profile / Macrobenchmark | ✅ 구축됨 [TEA-252] (§B) | `:baselineprofile` + app `benchmark` buildType + testTag 4종 |
+| Baseline Profile / Macrobenchmark | ✅ 구축됨 [TEA-252] (§B) | `:baselineprofile` + 플러그인 생성 variant `devBenchmarkRelease`·`devNonMinifiedRelease` + testTag 4종 |
 | TTI seam | ✅ 구현됨 [#187] (§C) — chat AI 턴 4종 계측 | `core/analytics/.../tti/`(`TtiTracker`·`TtiSnapshot`·`TtiReport`·Debug/Release sink) + 소비처 feature:chat(`ChatViewModel`·`ChatRepositoryImpl`) |
 | Compose 컴파일러 메트릭 | ⛔ 미구성 (도입 시 §D) | — |
 
@@ -78,7 +78,7 @@ per-frame `Log.v`(프레임당 1건 = 스팸·비용)를 **집계기**로 교체
 | 계측 모듈 | `baselineprofile/build.gradle.kts` — `com.android.test` + `androidx.baselineprofile`, `targetProjectPath = ":app"`. **제품 의존성 그래프 밖**(app이 이 모듈에 의존하지 않고, 이 모듈은 어떤 프로젝트 모듈에도 의존 불가) |
 | 프로필 생성기 | `baselineprofile/src/main/kotlin/com/untangle/baselineprofile/BaselineProfileGenerator.kt` |
 | 시작 벤치마크 | `baselineprofile/src/main/kotlin/com/untangle/baselineprofile/StartupBenchmarks.kt` |
-| app 소비 배선 | `app/build.gradle.kts` — `androidx.baselineprofile` 플러그인 + `benchmark` buildType(release initWith·**debug 서명**(release 서명 미구성)·`isProfileable=true`·`matchingFallbacks=["release"]`) + `profileinstaller` + `"baselineProfile"(project(":baselineprofile"))`(artifact-only 구성) |
+| app 소비 배선 | `app/build.gradle.kts` — `androidx.baselineprofile` 플러그인이 만드는 `benchmarkRelease`·`nonMinifiedRelease` build type(수동 선언 없음) + `profileinstaller` + `"baselineProfile"(project(":baselineprofile"))`(artifact-only 구성). **prod 조합은 `beforeVariants`로 비활성**이라 벤치마크는 dev flavor에만 산다. dev flavor 전체가 **debug 키로 서명**되므로 minify가 켜진 채로 설치할 수 있다. `baselineProfile { mergeIntoMain = true }` — 프로필은 dev variant에서 생성되지만 `src/main`으로 병합돼 prodRelease에 적용된다 |
 | GMD | `pixel6Api34` — Pixel 6 · API 34 · **aosp 이미지**(프로필 캡처의 root 접근에 Play Services 없는 이미지 필수) |
 
 **소스셋 주의**: `com.android.test` 모듈은 테스트 클래스가 **`src/main/kotlin`**에 있다(androidTest 아님). Kotlin은 AGP 9 built-in — 별도 kotlin 플러그인 없음. 또한 이 모듈은 `androidx.test.ext:junit` 미의존 — 테스트 클래스에 `@RunWith(AndroidJUnit4::class)`를 **붙이지 않는다**(AndroidJUnitRunner가 순수 JUnit4 클래스를 기본 러너로 실행).
@@ -102,7 +102,7 @@ per-frame `Log.v`(프레임당 1건 = 스팸·비용)를 **집계기**로 교체
 
 ### B-4. 프로필 여정 (BaselineProfileGenerator — 구현됨)
 
-`rule.collect(packageName = "untangle.ai.kr", includeInStartupProfile = true)`:
+`rule.collect(packageName = "untangle.ai.kr.dev", includeInStartupProfile = true)`:
 cold start → `today_list` 대기(`Until.hasObject`, 10s) → 리스트 fling DOWN 3회(`By.scrollable(true)` **null-safe** — 리스트가 비었거나 짧아 스크롤 불가면 no-op 스킵, `gestureMargin = displayWidth/5`) → `chat_fab` 클릭 → `chat_sheet` 대기 → back으로 시트 닫기(반복 iteration 상태 동일화). 상수(패키지/태그/타임아웃/횟수)는 companion object.
 
 ### B-5. 시작 벤치마크 (StartupBenchmarks — 구현됨)
@@ -112,14 +112,14 @@ cold start → `today_list` 대기(`Until.hasObject`, 10s) → 리스트 fling D
 ### B-6. 실행 명령
 
 ```bash
-./gradlew :app:generateReleaseBaselineProfile             # GMD(pixel6Api34)에서 프로필 생성 → app/src/release/generated/baselineProfiles
-./gradlew :baselineprofile:connectedBenchmarkAndroidTest  # 연결 기기에서 시작 벤치마크 (useConnectedDevices=true)
-./gradlew :baselineprofile:assemble                       # 벤치마크 클래스 컴파일만 검증 (기기 불필요)
+./gradlew :app:generateBaselineProfile                             # GMD(pixel6Api34)에서 프로필 생성 → app/src/main/generated/baselineProfiles (mergeIntoMain)
+./gradlew :baselineprofile:connectedDevBenchmarkReleaseAndroidTest # 연결 기기에서 시작 벤치마크 (useConnectedDevices=true)
+./gradlew :baselineprofile:assemble                                # 벤치마크 클래스 컴파일만 검증 (기기 불필요)
 ```
 
 - GMD 최초 실행은 aosp 시스템 이미지 다운로드가 필요하다(대용량·장시간) — CI/로컬 환경 준비 없이 트리거하지 마라.
 - 에뮬레이터 벤치마크 절대치는 신뢰 불가(경고만 참고) — 비교/회귀 감지는 실기기.
-- google-services 플러그인이 app에 적용돼 있다 — benchmark/nonMinifiedRelease variant에서 `google-services.json` 처리 에러가 나면 variant별 비활성화를 검토(현재는 문제 없음).
+- google-services 플러그인이 app에 적용돼 있다 — `devBenchmarkRelease`·`devNonMinifiedRelease`에서 `google-services.json` 처리 에러가 나면 variant별 비활성화를 검토(현재는 문제 없음). 이 두 variant는 dev flavor 소스셋의 파일(`app/src/dev/google-services.json`)을 읽는다.
 
 ## C. TTI(응답 대기 타임라인) seam (✅ 구현됨 [#187] — 재작성 금지, 추적 지점 확장만)
 
@@ -197,9 +197,9 @@ D UntangleTTI: trace=chat:split       outcome=FAILURE total=77ms
 
 `split`에 `session_ready`가 없는 것은 그 플로우가 세션을 따로 만들지 않기 때문이고, 세 번째 줄은 오프라인 상태에서 전송한 경우다.
 
-**release(Firebase Performance)** — 이 경로는 **debug 빌드로 볼 수 없다**: sink 바인딩이 release이고 debug는 수집 자체가 꺼져 있다. `:app:assembleBenchmark`로 확인한다(release를 `initWith`하되 debug 서명이라 설치 가능). Perf 로그를 보려면 app main 매니페스트에 `firebase_performance_logcat_enabled=true` meta-data를 **일시적으로** 넣는다 — 커밋하지 않는다. 콘솔 반영은 수 시간 지연되므로 배선 확인은 logcat으로 한다.
+**release(Firebase Performance)** — 이 경로는 **debug 빌드로 볼 수 없다**: sink 바인딩이 release이고 debug는 수집 자체가 꺼져 있다. `:app:assembleDevRelease`로 확인한다(release build type이라 sink가 붙고, dev flavor라 debug 키로 서명돼 설치 가능하다). Perf 로그를 보려면 app main 매니페스트에 `firebase_performance_logcat_enabled=true` meta-data를 **일시적으로** 넣는다 — 커밋하지 않는다. 콘솔 반영은 수 시간 지연되므로 배선 확인은 logcat으로 한다.
 
-에뮬레이터 실측(benchmark variant = release sink, 실 백엔드, 2026-07-29):
+에뮬레이터 실측(release sink, 실 백엔드, 2026-07-29):
 
 ```
 I FirebasePerformance: Logging trace metric: chat_brain_dump (duration: 6550.753ms)
@@ -239,6 +239,6 @@ AndroidArchi 패턴: `-Pcomposecompiler.reports=true` 프로퍼티 게이트 →
 
 ## 공통 마무리 규칙
 
-- 코드 변경을 동반한 작업은 완료 전 `gradle-build-check` 스킬 절차로 `:app:assembleDebug` green 확인(프로젝트 불변).
+- 코드 변경을 동반한 작업은 완료 전 `gradle-build-check` 스킬 절차로 `:app:assembleDevDebug`·`:app:assembleProdRelease` green 확인(프로젝트 불변).
 - MainActivity·core:ui는 공유 파일 — jankstats-engineer 소유 범위(jank 훅·확장 파일)만 수정, 소유 경계는 에이전트 정의를 따른다.
 - 카탈로그 별칭 추가는 gradle-architect, jank의 원격 전송 sink(§A-2, 아직 no-op)는 network-engineer와 협의. TTI는 Firebase Performance로 이미 전송된다.

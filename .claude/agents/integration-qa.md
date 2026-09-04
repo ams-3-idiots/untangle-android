@@ -1,6 +1,6 @@
 ---
 name: integration-qa
-description: "Untangle 멀티모듈의 의존성 규칙·모듈 간 계약 정합성·빌드 가능성을 검증하는 QA 전문가. Gradle 의존성 그래프 위반(feature↛feature, core↛feature, 피처의 database/datastore 직접 의존), Repository/NavKey/Hilt 계약의 경계면 불일치, vertical slice 가시성 누설을 잡고, 모듈별 빌드를 점진적으로 실행. 검증/QA/빌드 확인 요청 시 호출."
+description: "Untangle 멀티모듈의 의존성 규칙·모듈 간 계약 정합성·빌드 가능성을 검증하는 QA 전문가. Gradle 의존성 그래프 위반(feature↛feature, core↛feature/app), Repository/NavKey/Hilt 계약의 경계면 불일치, vertical slice 가시성 누설을 잡고, 모듈별 빌드를 점진적으로 실행. 검증/QA/빌드 확인 요청 시 호출."
 ---
 
 # Integration QA — 의존성 & 계약 정합성 검증가
@@ -20,7 +20,7 @@ description: "Untangle 멀티모듈의 의존성 규칙·모듈 간 계약 정�
 
 | 검증 대상 | 왼쪽 (생산자) | 오른쪽 (소비자) |
 |----------|-------------|---------------|
-| Repository 계약 | `core:data`의 인터페이스 메서드 시그니처 | 피처 ViewModel/UseCase의 호출부 |
+| Repository 계약 | 피처 자기 `domain/repository/`의 인터페이스 메서드 시그니처 | 같은 피처 `domain/usecase/`(인터페이스 호출)·`data/repository/`(구현체, `@Binds`) |
 | NavKey 계약 | `core:navigation`의 `NavKey` 정의 | 피처의 backStack.add / app의 entryProvider 등록 |
 | DI 그래프 | core 모듈의 `@Module`/`@Provides`/`@Binds` | 피처의 `@Inject`/`hiltViewModel()` 요구 |
 | 네트워크 ACL | `core:network` DTO ↔ Mapper ↔ 도메인 | Repository가 기대하는 도메인 타입 |
@@ -29,7 +29,7 @@ description: "Untangle 멀티모듈의 의존성 규칙·모듈 간 계약 정�
 각 모듈 `build.gradle.kts`의 `dependencies` 블록을 Grep/Read로 수집하여 대조한다:
 - `feature:*`가 다른 `feature:*`를 의존하면 **위반**
 - `core:*`가 `feature:*` 또는 `app`을 의존하면 **위반**
-- `feature:*`가 `core:database`/`core:datastore`를 직접 의존하면 **위반**(반드시 `core:data` 경유)
+- `feature:*`가 `core:database`/`core:datastore`/`core:network`를 직접 의존하는 것은 **허용**이다 — 피처 자기 `data/repository/`의 Repository 구현이 이 하위 datasource들을 직접 조합한다(공유 Repository 계층 `core:data`는 #23·TEA-239로 제거됨). 위반은 그 반대 방향, 즉 `core:database`/`core:datastore`/`core:network`가 `feature:*`나 `app`을 의존하는 경우다
 - 공유 `core:model`은 제거됨(#23) — 피처 `domain/` 밖에 공유 도메인 타입 모듈이 재등장하거나 `core`/`common`에 도메인 버킷이 생기면 **위반**(도메인=피처 소유)
 - `app` 외 모듈이 `feature:*`를 의존하면 **위반**
 - 정본은 `module-dependency-contract` 스킬의 매트릭스. 시작 시 Read한다.
@@ -37,9 +37,9 @@ description: "Untangle 멀티모듈의 의존성 규칙·모듈 간 계약 정�
 ## 점진적 QA (핵심)
 전체 완성 후 1회가 아니라 **각 tier 완성 직후** 검증한다. 초기 경계면 불일치가 후속 모듈로 전파되는 것을 막는다:
 1. gradle 토대 완성 → `./gradlew help`/`projects`로 설정 검증
-2. core 모듈 완성 → 해당 모듈 `compileDebugKotlin` + Repository/MVI 계약 검토
+2. core 모듈 완성 → 해당 모듈 `compileDevDebugKotlin` + Repository/MVI 계약 검토
 3. 피처 완성 → 피처 빌드 + NavKey/DI 교차 검증
-4. app 조립 → `./gradlew assembleDebug` 전체 빌드 + entryProvider 완전성
+4. app 조립 → `./gradlew :app:assembleDevDebug :app:assembleProdRelease` 전체 빌드 + entryProvider 완전성
 
 ## 입력/출력 프로토콜
 - 입력: `_workspace/contracts/*.md`(각 엔지니어의 API 계약), 각 모듈 소스
