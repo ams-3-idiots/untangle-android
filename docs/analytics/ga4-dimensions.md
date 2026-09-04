@@ -16,7 +16,7 @@
 | wire 이름 | 콘솔 표시 이름 | 범위 | 등록일 | 값 | 심는 곳 |
 |---|---|---|---|---|---|
 | `env` | App environment | 사용자 | _(등록 후 기입)_ | `debug` \| `release` \| `benchmark` | `FirebaseAnalyticsEnvironment` → `setUserProperty` |
-| `app_user_id` | App user ID | 사용자 | _(등록 후 기입)_ | 서버 `LoginResponse.userId` (36자 UUID) | `MainActivityViewModel` (app) → `setUserProperty`, `TokenManager.userId` 관찰 |
+| `app_user_id` | app_user_Id | 사용자 | _(등록 후 기입)_ | 서버 `LoginResponse.userId` (36자 UUID) | `MainActivityViewModel` (app) → `setUserProperty`, `TokenManager.userId` 관찰 |
 | `entry_medium` | Entry medium | 사용자 | 2026-09-04 | `referral` \| `paid` \| `store_organic` \| `unknown` \| passthrough(#261 매핑) — iOS는 `unknown` | `InstallAttribution` (app) → `setUserProperty`, 설치당 1회 |
 | `entry_source` | Entry source | 사용자 | 2026-09-04 | `utm_source` 원값(`threads`·`instagram`·`google-play`…) \| `unknown` — iOS는 `appstore` | `InstallAttribution` (app), 설치당 1회 |
 
