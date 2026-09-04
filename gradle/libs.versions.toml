@@ -56,6 +56,12 @@ firebasePerfPlugin = "2.0.2"
 # on Maven Central (2026-06-21). Masking behaviour is NOT pinned by this coordinate — it is a
 # dashboard setting (see ClaritySessionRecorder).
 clarity = "3.8.3"
+# Meta(Facebook) SDK — 앱 설치 광고 어트리뷰션(#214, iOS #163/PR #164 역반영). `facebook-core`
+# 하나만 링크한다: 로그인·공유·게이밍은 쓰지 않는다(우리 로그인은 Google Credential Manager).
+# 18.3.0 = Maven Central maven-metadata.xml 의 <release>, GitHub 릴리스 sdk-version-18.3.0
+# (2026-06-25) 실측. iOS 가 핀한 18.1.0 은 iOS SDK 번호라 대응하지 않는다.
+# AAR minSdkVersion 15 라 minSdk 28 과 충돌 없다.
+facebookSdk = "18.3.0"
 # Google Sign-In via Credential Manager (feature:login) — NOT Firebase Auth.
 # androidx.credentials 1.3.0 = stable Credential Manager (CredentialManager + play-services-auth
 # helper); works on minSdk 28 / compileSdk 36. googleid 1.1.1 = GetGoogleIdOption / GoogleIdTokenCredential.
@@ -158,6 +164,10 @@ firebase-perf = { group = "com.google.firebase", name = "firebase-perf" }
 # Microsoft Clarity session replay — encapsulated as `implementation` inside core:analytics
 # (not api), like firebase, so it never leaks transitively to features.
 clarity-compose = { group = "com.microsoft.clarity", name = "clarity-compose", version.ref = "clarity" }
+
+# Meta SDK — app 이 직접 링크한다(격리 모듈 없음). SDK 가 ContentProvider 로 스스로 초기화하므로
+# 우리 Kotlin 코드가 참조할 심볼이 없고, 담을 코드가 없는 모듈은 만들지 않았다(#214).
+facebook-core = { group = "com.facebook.android", name = "facebook-core", version.ref = "facebookSdk" }
 
 # Google Sign-In via Credential Manager (consumed by feature:auth) — NOT Firebase Auth.
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "androidxCredentials" }
