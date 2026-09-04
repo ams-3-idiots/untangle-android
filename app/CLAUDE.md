@@ -33,9 +33,11 @@
 |---|---|---|---|---|
 | devDebug | 개발 | untangle-dev-8372d | debug 키 | `untangle.ai.kr.dev` |
 | devRelease | 스토어 전 release 로그 확인·QA(minify) | untangle-dev-8372d | debug 키 | `untangle.ai.kr.dev` |
+| devBenchmarkRelease | Macrobenchmark 측정(`androidx.baselineprofile`이 만든다) | untangle-dev-8372d | debug 키 | `untangle.ai.kr.dev` |
+| devNonMinifiedRelease | Baseline Profile 생성(`androidx.baselineprofile`이 만든다) | untangle-dev-8372d | debug 키 | `untangle.ai.kr.dev` |
 | prodRelease | 스토어 | untangle-a5c8e | upload 키 | `untangle.ai.kr` |
 
-prodDebug는 비활성화됐다. `google-services.json`은 `app/src/<flavor>/`에 있고 루트 파일은 없다 — 폴백을 차단해 잘못된 프로젝트로 로그가 새지 않게 한다.
+prod는 스토어 빌드 하나만 산다 — `prodDebug`는 convention plugin이, `prodBenchmarkRelease`·`prodNonMinifiedRelease`는 이 모듈 `build.gradle.kts`의 `androidComponents` `beforeVariants`가 비활성화한다. 그래서 벤치마크·프로필 생성 variant는 dev flavor에만 있다(`:baselineprofile`도 dev를 탄다). 서명은 **dev 넷 = debug 키 / prodRelease = upload 키**이며, dev 산출물끼리 덮어 설치돼야 하므로 `onVariants`가 dev flavor 전체의 signingConfig를 debug 키로 덮는다. `google-services.json`은 `app/src/<flavor>/`에 있고 루트 파일은 없다 — 폴백을 차단해 잘못된 프로젝트로 로그가 새지 않게 한다.
 
 ## 여기 두지 않는 것
 - 화면 UI·MVI·UseCase·데이터 접근 → 해당 `feature/*`.
