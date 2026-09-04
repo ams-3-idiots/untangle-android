@@ -48,5 +48,6 @@ Untangle 피처들이 **주입받아 쓰는 공유 전송 element만** 선언·�
 - 이 모듈은 전송 element만 노출하고 라이브러리로 단독 컴파일됨(전체 그래프 검증은 app)
 
 ## 관련 모듈
+- `:core:auth` — `TokenProvider`/`TokenRefresher` seam의 **실 바인더**. 이 모듈은 seam만 정의하고 기본 바인딩을 두지 않는다.
 - `feature:*` `data/remote/`·`data/repository/` — **소비자.** `data/remote/`가 주입된 `Retrofit`으로 자기 서비스(`Response<FeatureDto>` 반환)·DTO·매퍼(DTO→domain)·RemoteDataSource(`checkResponse` 언랩)를 소유하고, `data/repository/`가 `runCatching`으로 예외(HttpResponseException/IOException/기타)를 피처 도메인 에러로 번역(단일 지점) + core:database DAO(local)·core:datastore(prefs)와 조합
 - **`:sync` (예정, 별도 PR)** — 교차/공통 sync API를 소유할 모듈. 배선: `app → :sync → core:network + core:database`. sync API는 `:sync`에 격리, Room=SSOT(피처는 Room을 관찰). 이 모듈은 그 전송 element를 그대로 제공

@@ -20,6 +20,7 @@
   - **`updateState` 삭제(#71)** — collector·코루틴 곳곳에서 `uiState`를 직접 update 하지 않고, 전이를 유발하는 사실(`Event`)을 `dispatch` 한다. 상태 전이는 `reduce` 한 곳에 모인다.
   - base엔 `@Inject`/`@HiltViewModel` 없음 → 피처가 서브클래스에 직접 단다.
 - `ui/UiText.kt`: 사용자향 문구를 **해석하지 않은 채** 화면까지 실어 나르는 seam(#229) — `Res(@StringRes id, args: List<Any>)` / `Raw(value)` + `uiText(id, vararg args)` 팩토리. 이 모듈은 compose-free라 `getString`을 하지 않는다: 해석은 core:ui `UiText.asString()`. 인자를 배열이 아닌 `List`로 담는 이유는 **동등성**(피처 테스트가 `ShowMessage(uiText(id, arg))` 비교로 문구를 못박는다). `Raw`는 서버가 내려준 문장(RFC7807 `detail`)처럼 리소스가 없는 값 전용. ⚠️ 라이브러리 모듈의 JVM 유닛 테스트는 **값이 비어 있는 스텁 `R.jar`**를 타서 모든 `R.string.*`이 `0`이다 — 서로 다른 문구가 동등해 보이므로, 유닛 테스트에서 "어떤 문구인지"를 리소스 id로 구분하는 단언은 vacuous하다.
+- `result/runCatchingCancellable(block)`(#215): suspend 호출을 감쌀 때 표준 `runCatching` 대신 쓴다. `runCatching`은 `CancellationException`까지 `Result.failure`로 접어, 취소된 스코프에서 실패 경로가 계속 돌아 화면을 떠난 사실이 크래시 리포트·실패 지표로 기록되는 회귀(35곳/17파일)를 낳았다. non-suspend 호출(JSON 파싱 등)·`NonCancellable` 블록 안은 삼킬 취소가 없어 대상이 아니다.
 - `time/utcNowIsoMillis()`(+private `TIMESTAMP_FORMAT`): DB `tasks` 시각 컬럼용 표준 UTC ISO-8601 밀리초 포맷(`yyyy-MM-dd'T'HH:mm:ss.SSS'Z'`, 사전순=시간순, 스키마 v5 시각 포맷 핀). todo·chat Repository·seed 콜백이 이 함수 하나를 공유한다(#108).
 - `time/LogicalDay.kt`: **하루 경계 = 새벽 4시**(#141). `DAY_START_HOUR`(=4) · `logicalToday(clock = Clock.systemDefaultZone()): LocalDate`(04:00 이전이면 전날) · `logicalTodayKey(clock = …): String`(`'YYYY-MM-DD'`, `ISO_LOCAL_DATE`). `utcNowIsoMillis`(UTC 스탬프)와 달리 **로컬 벽시계** 축 — DB `tasks`의 `planned_for`/`due_date`와 같은 축이다. `Clock` 기본 인자는 유닛 테스트가 03:59/04:00 경계를 고정하기 위한 seam(`Clock.fixed`). 소비: feature:todo(홈 "오늘 배정분" 필터·Revisit 판정·되돌리기 재배정)·feature:chat(담기 `planned_for` 스탬프·AI 컨텍스트 오늘 축), 배정 값 세팅은 각 피처 Repository.
 
@@ -45,7 +46,7 @@
 
 ## 무엇이 여기 올라올 수 있는가 (근거)
 - 기준은 **"도메인을 모르는가"** 하나다. 여러 모듈이 쓴다는 사실만으로는 부족하다 — 도메인 타입을 여기 얹으면 전 모듈이 의존하는 leaf가 곧 공통 도메인 버킷이 되어 결합도가 급격히 커지고(§1.5의 원래 우려) "쉬운 선택"을 유도한다. 그래서 값 enum이라도 도메인 어휘를 담으면 피처가 각자 소유하고, 그 중복은 **의도된 비용**이다.
-- 올라온 것들의 공통점: `utcNowIsoMillis`/`LogicalDay`(시각 표현·하루 경계 — 저장 포맷과 경계 정의는 어느 피처의 어휘도 아니다) · `LegalLinks`(앱 밖 URL) · `UiText`(문구를 **해석하지 않고** 나르는 seam) · `BaseViewModel`/`BaseContract`(MVI 기계). 전부 "무엇에 관한 값"이 아니라 "어떻게 표현·전달하는가"다.
+- 올라온 것들의 공통점: `utcNowIsoMillis`/`LogicalDay`(시각 표현·하루 경계 — 저장 포맷과 경계 정의는 어느 피처의 어휘도 아니다) · `LegalLinks`(앱 밖 URL) · `UiText`(문구를 **해석하지 않고** 나르는 seam) · `runCatchingCancellable`(취소를 실패와 구분하는 규율) · `BaseViewModel`/`BaseContract`(MVI 기계). 전부 "무엇에 관한 값"이 아니라 "어떻게 표현·전달하는가"다.
 - **매트릭스·방향은 이 모듈에서 바뀌지 않는다** — 이미 전 모듈이 의존하는 leaf라 무엇을 넣고 빼도 새 화살표가 생기지 않는다. 그래서 판단 근거가 그래프가 아니라 위 기준이어야 한다.
 
 ## 관련 모듈
