@@ -115,6 +115,10 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
+    // Meta 앱 설치 광고 어트리뷰션(#214). 초기화는 SDK 의 FacebookInitProvider 가 하고 구성은
+    // 매니페스트 meta-data 로 준다 — 우리 코드에 com.facebook 참조는 0건이다.
+    implementation(libs.facebook.core)
+
     implementation(libs.androidx.profileinstaller)
     // androidx.baselineprofile 플러그인이 추가하는 아티팩트 전용 configuration — :baselineprofile에
     // 대한 컴파일 의존이 아니다(그 모듈은 제품 의존 그래프 밖에 있다).
