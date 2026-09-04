@@ -122,7 +122,7 @@ internal class LoginRepositoryImpl @Inject constructor(
 private const val EVENT_LOGIN_COMPLETED = "login_completed"
 private const val PARAM_METHOD = "method"
 
-/** release에서 나올 수 있는 유일한 값(`dev`·`auto`는 debug seam 전용). */
+/** 스토어 빌드에서 나올 수 있는 유일한 값(`dev`는 dev flavor 전용 seam). */
 private const val METHOD_GOOGLE = "google"
 
 private const val METHOD_DEV = "dev"

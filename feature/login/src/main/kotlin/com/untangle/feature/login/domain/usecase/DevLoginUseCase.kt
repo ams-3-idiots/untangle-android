@@ -9,7 +9,7 @@ internal class DevLoginUseCase @Inject constructor(
     private val repository: LoginRepository,
     private val userPreferences: UserPreferencesDataSource,
 ) {
-    /** release에서는 항상 `false`. */
+    /** prod flavor에서는 항상 `false`. */
     val isAvailable: Boolean get() = repository.isDevLoginAvailable
 
     suspend operator fun invoke(): Result<Unit> {
