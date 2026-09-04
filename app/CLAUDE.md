@@ -28,6 +28,13 @@
 - `di/JankStatsModule` — `@InstallIn(ActivityComponent)` JankStats 설치(`dagger.Lazy<JankStats>`, Window·OnFrameListener·`createAndTrack`). 리스너는 매 프레임을 core:ui `jank/`의 `JankReporter`(@Singleton 집계 버킷)로 위임(TEA-251) — per-frame 로깅 없음. `MainActivity`가 onResume/onPause 토글 + onStop `onAppBackground()` flush + `LocalJankReporter` CompositionLocal 제공, `UntangleApp()`이 백스택 top·Chat 오버레이에 `TrackPageJank` 페이지 태깅.
 - `attribution/EntryPoint`(internal, 순수 매핑 + property 이름 상수) · `attribution/InstallAttribution`(설치당 1회 절차: 마커 확인 → `InstallReferrer.fetch()` → 매핑 → `setUserProperty` 2회 → 마커. 일시 실패는 `MAX_ATTEMPTS = 3`까지 다음 콜드스타트로, 소진 시 `unknown` 확정. 마커 쓰기 `IOException`은 삼킨다 — 다음 실행이 같은 값을 다시 세팅한다).
 - google-services 플러그인 적용(`google-services.json`은 여기), 앱 매니페스트·아이콘·테마 리소스.
+- **Meta SDK(`facebook-core`) 링크와 그 매니페스트 구성** — 인스타/페북 앱 설치 광고 어트리뷰션(#214). **격리 모듈이 없는 것이 결정이다**: SDK가 자기 `FacebookInitProvider`(ContentProvider)로 스스로 초기화하고 구성은 매니페스트 meta-data로 읽으므로 **우리 코드가 참조할 심볼이 0개**고, 담을 코드가 없는 모듈은 `build.gradle.kts`와 빈 매니페스트만 남는다. `import com.facebook.` 이 저장소 전역 **0건**인 것이 이 배치의 불변식이다 — 그것이 깨지는 순간 캡슐화할 대상이 생기므로 모듈 판단을 다시 해야 한다.
+  - **초기화 호출을 `UntangleApplication`에 두지 않는다.** SDK v4.18+ 는 자동 초기화라 `AppEventsLogger.activateApp`·`FacebookSdk.fullyInitialize` 직접 호출이 불필요하고, 자격증명이 비면 `sdkInitialize`가 검증 단계에서 던져 `ActivityLifecycleTracker.startTracking`에 도달하지 못한다 — "값이 없으면 비활성"은 SDK가 이미 보장하고, 그 예외는 provider가 삼켜 `"Failed to auto initialize the Facebook SDK"` 로그만 남기므로 **크래시 경로도 없다**.
+  - **`com.facebook.sdk.AutoInitEnabled`는 선언하지 않는다.** 기본 `true`여야 `fullyInitialize()`가 돈다 — `false`로 두면 초기화를 막는 것이 아니라 그 한 단계만 건너뛴다(`sdkInitialize` 순서: 자격증명 검증 → `sdkInitialized.set(true)` → `if (getAutoInitEnabled()) fullyInitialize()` → `if (AutoLogAppEventsEnabled) startTracking(...)`). 그 플래그가 사는 자리는 수집 거부 토글을 도입할 때의 **동의 후 활성화(지연) 패턴**이지 안전 게이트가 아니다.
+  - **`ApplicationId` 값의 `fb` 접두는 오타가 아니다.** 값이 숫자로만 이루어지면 매니페스트 파서가 `Number`로 넘겨 SDK가 `"App Ids cannot be directly placed in the manifest"`로 던진다. SDK는 `fb` 접두를 떼고 읽으므로 실제 App ID는 그 뒤 숫자다.
+  - **광고 관련 권한 5종 `tools:node="remove"` 는 `AdvertiserIDCollectionEnabled=false`와 짝**이다 — GAID를 수집하지 않는다는 결정(iOS의 IDFA 미수집 대응)과 Play 데이터 보안 신고("광고 ID 미사용")가 매니페스트와 어긋나면 심사가 막힌다. 뒤 2종(`ACCESS_ADSERVICES_CUSTOM_AUDIENCE`·`ACCESS_ADSERVICES_TOPICS`)은 `facebook-core`가 들여오는 Privacy Sandbox 광고 표면이라 같은 결정에 걸린다.
+  - **dev flavor 는 앱 이벤트를 보내지 않는다**(`src/dev/AndroidManifest.xml`에서 `AutoLogAppEventsEnabled=false` + `tools:replace="android:value"` — main이 명시적으로 `true`라 claim 없이는 병합기가 충돌로 실패한다). **축이 build type이 아니라 flavor인 것이 요점이다** — `devRelease`는 debug 서명일 뿐 실제 릴리스 빌드라, build type으로 막으면 `.dev`로 끝나는 applicationId가 prod Meta 앱에 이벤트를 보낸다. `google-services.json`을 flavor로 가른 것과 같은 이유다. Events Manager에는 GA4의 `traffic_type` 같은 내부 트래픽 필터가 없어 한번 섞이면 걷어낼 수단이 없다. 캠페인 귀속은 어느 쪽이든 무관하다(내부 설치엔 Play referrer가 없다) — 지키는 것은 이벤트 수다. dev에서도 SDK 초기화와 구성 조회는 그대로 돌고 앱 이벤트만 멈춘다. 파이프라인 전체를 태워 보려면 `prodRelease`를 빌드한다.
+  - **`BIND_GET_INSTALL_REFERRER_SERVICE`는 남긴다.** 전이 의존 `com.android.installreferrer`가 들여오는 것이고, Meta가 Android에서 설치를 귀속하는 통로가 기기 식별자가 아니라 **Play 설치 referrer 문자열**이다 — 이 권한을 지우면 광고 ID를 막은 자리에서 어트리뷰션이 통째로 사라진다.
 
 ## 여기 두지 않는 것
 - 화면 UI·MVI·UseCase·데이터 접근 → 해당 `feature/*`.
@@ -38,6 +45,7 @@
 - 의존(실제 선언): `feature:login`·`feature:onboarding`·`feature:chat`·`feature:todo`·`feature:settings`, `core:analytics`·`core:designsystem`·`core:navigation`·`core:ui`, Nav3 `navigation3-runtime`+`navigation3-ui`. (`core:common`은 피처/`core:ui` 통해 transitive, JankStats 타입은 `core:ui`가 api-expose.)
 - `core:analytics`는 `core:ui`의 `api(core:analytics)`로도 들어오지만 **직접 선언한다** — `MainActivity`·`MainActivityViewModel`이 `AnalyticsHelper`·`SessionRecorder`를 직접 주입받으므로 빌려 쓰지 않고 좌표를 명시한다(매트릭스에 이미 허용된 셀이라 계약 변경 없음).
 - 매트릭스상 추가 허용이지만 조립에 불필요해 **미선언**: `core:common` (#23로 `core:model` 제거).
+- 외부 좌표 중 **`libs.facebook.core`(Meta SDK)만 app이 단독 소비**한다 — 프로젝트 간 의존이 아니라 모듈 그래프·매트릭스 불변이고, 이것을 감쌀 core 모듈을 두지 않는 근거는 위 "여기 두는 것"의 Meta SDK 절.
 - 금지: 다른 어떤 것도 app을 의존 못함(최상위). app→core 방향만 유효.
 
 ## 관례
