@@ -1,5 +1,6 @@
 package com.untangle.feature.onboarding
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -37,17 +38,21 @@ fun OnboardingNameRoute() {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val activity = LocalActivity.current
 
     // 진입마다 제안을 다시 읽는다 — VM은 Activity 스코프로 잔존해 재온보딩 때 init이 재실행되지 않는다.
     LaunchedEffect(Unit) {
         viewModel.handleIntent(OnboardingContract.Intent.Entered)
     }
 
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, activity) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is OnboardingContract.SideEffect.ShowMessage ->
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
+
+                // feature ↛ app이라 Activity 참조는 이 Route가 유일하게 가진다.
+                OnboardingContract.SideEffect.ExitApp -> activity?.finish()
             }
         }
     }
@@ -66,7 +71,7 @@ fun OnboardingNameRoute() {
             state = state,
             onNameChange = { viewModel.handleIntent(OnboardingContract.Intent.NameChanged(it)) },
             onConfirm = { viewModel.handleIntent(OnboardingContract.Intent.Confirm) },
-            onSignOut = { viewModel.handleIntent(OnboardingContract.Intent.SignOut) },
+            onExit = { viewModel.handleIntent(OnboardingContract.Intent.Exit) },
             modifier = Modifier.padding(padding),
         )
     }

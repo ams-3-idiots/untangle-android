@@ -17,9 +17,10 @@ internal interface OnboardingContract {
 
         /**
          * 이 화면의 유일한 출구가 "저장 성공"이고 뒤로가기 어포던스가 없어서, 영구적으로 실패하는
-         * 쓰기(prefs 손상)에서는 진행도 이탈도 불가능한 하드 락이 된다 — 그 탈출구.
+         * 쓰기(prefs 손상)에서는 진행도 이탈도 불가능한 하드 락이 된다 — 그 탈출구. 세션은 건드리지
+         * 않는다: 게스트 세션 발급이 멱등하지 않아 세션을 비우면 재실행마다 새 계정이 생긴다.
          */
-        val canSignOut: Boolean get() = saveFailures >= SIGN_OUT_ESCAPE_THRESHOLD
+        val canExit: Boolean get() = saveFailures >= EXIT_ESCAPE_THRESHOLD
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -29,7 +30,7 @@ internal interface OnboardingContract {
 
         data object Confirm : Intent
 
-        data object SignOut : Intent
+        data object Exit : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -49,7 +50,10 @@ internal interface OnboardingContract {
     sealed interface SideEffect : BaseContract.SideEffect {
         /** 해석되지 않은 채 실려 나간다 — 리소스 조회는 Compose를 아는 호스트 소관. */
         data class ShowMessage(val message: UiText) : SideEffect
+
+        /** feature ↛ app이라 Activity를 직접 참조할 수 없다 — 종료는 호스트(Route) 소관. */
+        data object ExitApp : SideEffect
     }
 }
 
-private const val SIGN_OUT_ESCAPE_THRESHOLD = 2
+private const val EXIT_ESCAPE_THRESHOLD = 2

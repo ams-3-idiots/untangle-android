@@ -3,9 +3,8 @@
     <string name="onboarding_name_placeholder">예: 김영희</string>
     <string name="onboarding_name_confirm">확인</string>
 
-    <string name="onboarding_name_save_failure_hint">이름이 계속 저장되지 않나요? 로그아웃 후 다시 로그인하면 해결될 수 있어요.</string>
-    <string name="onboarding_name_sign_out">로그아웃하고 다시 시작하기</string>
+    <string name="onboarding_name_save_failure_hint">이름이 계속 저장되지 않나요? 앱을 껐다가 다시 켜보면 해결될 수 있어요.</string>
+    <string name="onboarding_name_restart">앱 종료하고 다시 시작하기</string>
 
     <string name="onboarding_name_save_failure">이름 저장에 실패했어요. 다시 시도해주세요</string>
-    <string name="onboarding_sign_out_failure">로그아웃에 실패했어요. 잠시 후 다시 시도해주세요</string>
 </resources>

@@ -8,18 +8,14 @@ import com.untangle.core.common.ui.uiText
 import com.untangle.feature.onboarding.R
 import com.untangle.feature.onboarding.domain.usecase.GetSuggestedNameUseCase
 import com.untangle.feature.onboarding.domain.usecase.SetUserNameUseCase
-import com.untangle.feature.onboarding.domain.usecase.SignOutUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @HiltViewModel
 internal class OnboardingViewModel @Inject constructor(
     private val setUserName: SetUserNameUseCase,
     private val getSuggestedName: GetSuggestedNameUseCase,
-    private val signOut: SignOutUseCase,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<OnboardingContract.State, OnboardingContract.Intent, OnboardingContract.Event, OnboardingContract.SideEffect>(
     OnboardingContract.State(),
@@ -60,23 +56,10 @@ internal class OnboardingViewModel @Inject constructor(
                 }
             }
 
-            OnboardingContract.Intent.SignOut -> {
-                if (!currentState.canSignOut) return
-                viewModelScope.launch {
-                    // 취소 밖에서 — clear가 게이트를 되돌리는 그 순간이 이 화면이 걷히는 순간이다.
-                    val cleared = withContext(NonCancellable) {
-                        runCatchingCancellable { signOut() }
-                    }
-                    cleared
-                        .onSuccess { dispatch(OnboardingContract.Event.Cleared) }
-                        .onFailure {
-                            setSideEffect(
-                                OnboardingContract.SideEffect.ShowMessage(
-                                    uiText(R.string.onboarding_sign_out_failure),
-                                ),
-                            )
-                        }
-                }
+            OnboardingContract.Intent.Exit -> {
+                if (!currentState.canExit) return
+                dispatch(OnboardingContract.Event.Cleared)
+                setSideEffect(OnboardingContract.SideEffect.ExitApp)
             }
         }
     }
