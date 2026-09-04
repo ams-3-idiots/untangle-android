@@ -32,7 +32,7 @@ writing-plans의 Global Constraints 블록. 모든 task의 요구사항이 이 �
 - [ ] <!-- 수정/신규 모듈·파일 -->
 
 ### 문서
-- [ ] CLAUDE.md 변경 이력 행 추가
+- [ ] 변경 이력 행 추가 (`docs/decisions/changelog.md` — 루트 `CLAUDE.md`가 아니다)
 - [ ] `module-dependency-contract` 갱신 <!-- 모듈·의존성 변경 시 -->
 - [ ] `docs/ios/iOS-Porting-Guide.md` 갱신 <!-- 구조 변경 시 동반(같은 PR) -->
 
