@@ -5,13 +5,10 @@
     <string name="settings_row_contact">문의하기</string>
     <string name="settings_row_terms">이용약관</string>
     <string name="settings_row_privacy">개인정보 처리</string>
-    <string name="settings_row_logout">로그아웃</string>
-    <string name="settings_row_delete_account">계정 삭제</string>
+    <string name="settings_row_delete_account">앱 초기화하기</string>
 
-    <string name="settings_logout_dialog_title">로그아웃할까요?</string>
-    <string name="settings_logout_dialog_body">다시 사용하려면 Google 로그인이 필요해요.</string>
-    <string name="settings_delete_account_dialog_title">계정을 삭제할까요?</string>
-    <string name="settings_delete_account_dialog_body">모든 할 일과 기록이 영구 삭제되며 되돌릴 수 없어요.</string>
+    <string name="settings_delete_account_dialog_title">앱을 초기화할까요?</string>
+    <string name="settings_delete_account_dialog_body">할 일, 이름, 대화 기록이 모두 사라지고 새로운 상태로 시작해요. 되돌릴 수 없어요.</string>
 
     <!-- 피드백 유형 — `ReportType` 선언 순서와 index-align. string-array가 아니라 개별 키인
          이유는 그 순서 계약이 코드(`feedbackTypeOptions()`)에 드러나 있어야 하기 때문이다. -->
@@ -24,7 +21,7 @@
     <string name="settings_report_notice">제출 시 작성 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다.</string>
     <string name="settings_feedback_submit_success">피드백이 전송됐어요. 소중한 의견 감사합니다</string>
     <string name="settings_feedback_submit_failure">전송에 실패했어요. 잠시 후 다시 시도해주세요</string>
-    <string name="settings_delete_account_failure">계정 삭제에 실패했어요. 잠시 후 다시 시도해주세요</string>
+    <string name="settings_delete_account_failure">초기화에 실패했어요. 잠시 후 다시 시도해주세요</string>
 
     <string name="settings_version_caption">버전 %1$s</string>
 

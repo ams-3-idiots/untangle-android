@@ -147,26 +147,6 @@ class AccountRepositoryImplTest {
         assertLocalDataUntouched()
     }
 
-    @Test
-    fun `로그아웃은 서버 폐기와 로컬 clear를 core auth에 위임한다`() = runTest {
-        repo.logout()
-
-        // 폐기가 refresh 토큰을 필요로 하는데 그 토큰은 이 피처에 노출되지 않는다 —
-        // 순서·best-effort·취소 불가는 전부 signOut() 계약이다.
-        coVerify(exactly = 1) { tokenManager.signOut() }
-        coVerify(exactly = 0) { userPreferences.clear() }
-    }
-
-    @Test
-    fun `로그아웃 실패는 호출부로 던져지지 않는다`() = runTest {
-        // 호출부인 viewModelScope엔 핸들러가 없어 예외가 올라가면 로그인된 채로 앱이 죽는다.
-        coEvery { tokenManager.signOut() } throws IOException("prefs corrupt")
-
-        val thrown = runCatching { repo.logout() }.exceptionOrNull()
-
-        assertThat(thrown).isNull()
-    }
-
     private fun assertLocalDataUntouched() {
         coVerify(exactly = 0) { taskDao.deleteAll() }
         coVerify(exactly = 0) { tokenManager.forgetSession() }
