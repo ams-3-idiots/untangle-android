@@ -1,6 +1,6 @@
 ---
 name: cross-repo-parity
-description: "정본 저장소의 변경을 미러 저장소에 반영할지 판정하고 그 반영 issue를 쓰는 절차의 정본. Untangle은 Android가 아키텍처 정본, iOS(`/Users/beom/Documents/IOS/Untangle`)가 미러다. 작업 완료(PR 생성) 시점에 판정 3분기(구조=미러 issue · 제품/데이터=구현 issue · 플랫폼 디테일=issue 없음)를 적용해 issue를 **자동** 생성한다. 'iOS 반영', 'parity', '미러 issue', '구현 issue', 'iOS도 해야 하나', '이거 iOS에는', PR 생성 직전, 역반영(iOS→Android) 판단 시 사용. 경계: 산출물 계약에 parity 행을 넣는 것은 `superpowers:writing-plans`(Global Constraints)와 issue 템플릿 소관 — 이 스킬은 판정 자체와 issue 작성만 담당한다."
+description: "정본 저장소의 변경을 미러 저장소에 반영할지 판정하고 그 반영 issue를 쓰는 절차의 정본. Untangle은 Android가 아키텍처 정본, iOS(`/Users/beom/Documents/IOS/Untangle`)가 미러다. **Android issue(스펙) 생성 시점**에 판정 3분기(구조=미러 issue · 제품/데이터=구현 issue · 플랫폼 디테일=issue 없음)를 적용해 issue를 **자동** 생성한다. 'iOS 반영', 'parity', '미러 issue', '구현 issue', 'iOS도 해야 하나', '이거 iOS에는', issue 생성 직전, 역반영(iOS→Android) 판단 시 사용. 경계: 산출물 계약에 parity 행을 넣는 것은 `superpowers:writing-plans`(Global Constraints)와 issue 템플릿 소관 — 이 스킬은 판정 자체와 issue 작성만 담당한다."
 ---
 
 # Cross-Repo Parity — 미러 반영 판정 정본
@@ -22,7 +22,9 @@ description: "정본 저장소의 변경을 미러 저장소에 반영할지 판
 
 ## 언제 판정하는가
 
-**Android 작업 완료(PR 생성) 시점.** 착수 시점이 아니다 — 머지된 PR diff + 산출물 계약이 최선의 이식 스펙이고, 그 전에 복제하면 리뷰 반영분이 미러에 안 들어간다.
+**Android issue(스펙) 생성 시점.** 판정을 PR까지 미루면 지시 대기로 흘러 누락된다 — Android 특화가 아니면 반드시 생성한다.
+
+**판정과 실행은 시점이 다르다.** 판정·issue 생성은 여기, 미러 실행은 별도 작업이다. 미러 issue의 스펙 링크(정본 diff)는 Android PR이 생긴 뒤 채운다 — 머지된 diff + 산출물 계약이 최선의 이식 스펙이고, 실행을 같은 세션에 붙이면 리뷰 반영분이 미러에 안 들어간다.
 
 ## 판정 3분기
 
@@ -92,7 +94,7 @@ digraph parity {
 
 ## Red Flags — STOP
 
-- PR을 만들면서 parity 판정을 **건너뜀**(지시가 없었다는 이유로 — 판정은 자동이다)
+- issue를 만들면서 parity 판정을 **건너뜀**(지시가 없었다는 이유로 — 판정은 자동이다)
 - "구조 변경이 아니다"로 ②까지 함께 기각
 - 미러 issue에 "Android 참고해서 구현" 한 줄만 — 4요소 없음
 - 같은 세션에서 미러 저장소 코드를 함께 수정
