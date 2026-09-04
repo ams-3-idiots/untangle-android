@@ -14,7 +14,19 @@ import retrofit2.http.POST
  */
 internal interface AuthService {
 
+    /**
+     * 익명 세션 발급. 아직 세션이 없을 때 나가는 요청이라 auth-skip이 **반드시** 붙는다: 이 401이
+     * `TokenAuthenticator`를 깨우면 발급을 감싼 mutex에 갱신이 재진입해 데드락이 된다. 서버도
+     * `Authorization`을 받지 않는다.
+     *
+     * **멱등하지 않다** — 부를 때마다 새 계정이 생긴다. 호출 조건은
+     * [com.untangle.core.auth.TokenManager.ensureGuestSession]이 쥔다.
+     */
     @Headers("X-Untangle-Auth-Skip: 1") // = AUTH_SKIP_HEADER (literal required in @Headers)
+    @POST("auth/guest")
+    suspend fun guest(@Body body: GuestRequestDto): Response<TokenResponseDto>
+
+    @Headers("X-Untangle-Auth-Skip: 1")
     @POST("auth/refresh")
     suspend fun refresh(@Body body: RefreshRequestDto): Response<TokenResponseDto>
 
