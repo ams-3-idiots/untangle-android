@@ -27,15 +27,12 @@ import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.R
-import com.untangle.feature.login.presentation.component.GoogleSignInButton
 import com.untangle.feature.login.presentation.component.LegalConsentNotice
 
 @Composable
 internal fun LoginScreen(
     state: LoginContract.State,
     onGuestStartClick: () -> Unit,
-    onGoogleSignInClick: () -> Unit,
-    onTestSignInClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -88,7 +85,7 @@ internal fun LoginScreen(
         }
         Spacer(Modifier.height(UntangleTheme.dimens.space2))
 
-        // 이 화면의 주 CTA — 계정 없이 바로 시작한다.
+        // 이 화면의 유일한 CTA — 계정 없이 바로 시작한다.
         UntangleButton(
             text = stringResource(R.string.login_guest_start),
             onClick = onGuestStartClick,
@@ -98,26 +95,6 @@ internal fun LoginScreen(
             size = UntangleButtonSize.Large,
             enabled = !state.isLoading,
         )
-
-        Spacer(Modifier.height(UntangleTheme.dimens.space2))
-
-        GoogleSignInButton(
-            onClick = onGoogleSignInClick,
-            enabled = !state.isLoading,
-        )
-
-        // dev flavor 전용 진입점 — 실 CTA와 혼동되지 않게 낮은 위계로 둔다.
-        if (state.testLoginAvailable) {
-            Spacer(Modifier.height(UntangleTheme.dimens.space2))
-            UntangleButton(
-                text = stringResource(R.string.login_dev_sign_in),
-                onClick = onTestSignInClick,
-                style = UntangleButtonStyle.Text,
-                role = UntangleButtonRole.Assistive,
-                size = UntangleButtonSize.Small,
-                enabled = !state.isLoading,
-            )
-        }
 
         Spacer(Modifier.height(UntangleTheme.dimens.space4))
         LegalConsentNotice()
@@ -134,8 +111,6 @@ private fun LoginScreenPreview() {
         LoginScreen(
             state = LoginContract.State(),
             onGuestStartClick = {},
-            onGoogleSignInClick = {},
-            onTestSignInClick = {},
         )
     }
 }
@@ -147,21 +122,6 @@ private fun LoginScreenLoadingPreview() {
         LoginScreen(
             state = LoginContract.State(isLoading = true),
             onGuestStartClick = {},
-            onGoogleSignInClick = {},
-            onTestSignInClick = {},
-        )
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun LoginScreenTestLoginPreview() {
-    UntangleTheme {
-        LoginScreen(
-            state = LoginContract.State(testLoginAvailable = true),
-            onGuestStartClick = {},
-            onGoogleSignInClick = {},
-            onTestSignInClick = {},
         )
     }
 }

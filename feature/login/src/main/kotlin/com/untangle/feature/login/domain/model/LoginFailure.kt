@@ -17,21 +17,11 @@ internal class LoginFailure(
  * 지표 시계열이 갈린다.
  */
 internal enum class LoginFailureReason(val wire: String) {
-    CANCELLED("cancelled"),
-
-    NO_ACCOUNT("no_account"),
-
-    CREDENTIAL("credential"),
-
-    INVALID_TOKEN("invalid_token"),
-
     VALIDATION("validation"),
 
     SERVER("server"),
 
     OFFLINE("offline"),
-
-    DEV_UNAVAILABLE("dev_unavailable"),
 
     RATE_LIMITED("rate_limited"),
 
