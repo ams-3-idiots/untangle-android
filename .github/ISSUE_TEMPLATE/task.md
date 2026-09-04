@@ -1,20 +1,26 @@
 ---
 name: 작업
-about: substantive 작업의 spec·플랜·산출물 계약을 담는 단일 저장처
+about: sub-issue — 부모 테크 스펙의 실행 단위 하나. 변경 표·완료 기준·산출물 계약을 담는다
 title: ''
 labels: ''
 assignees: ''
 ---
 
 <!--
-이 issue 본문이 spec·플랜의 단일 저장처다 — 저장소 안에 브리프 파일(.md)을 만들지 않는다.
-`superpowers:brainstorming`의 spec과 `superpowers:writing-plans`의 플랜을 여기에 쓴다
-(두 스킬 모두 "User preferences for location override this default"를 명시).
+부모 테크 스펙(`tech-spec.md`)의 실행 단위 하나. 이 본문이 그 단위의 spec·플랜 저장처다 —
+저장소 안에 브리프 파일(.md)을 만들지 않는다(#65).
+첫 줄에 `부모: #N · 순서 Sx/y · 선행: ...`을 적는다. 표 우선·산문 문단 금지.
 -->
 
 ## 목표
 
 <!-- 완료 시 달라지는 것 1~2문장 -->
+
+## 변경
+
+| 위치 | 변경 |
+|---|---|
+|  |  |
 
 ## Global Constraints
 
@@ -41,7 +47,7 @@ writing-plans의 Global Constraints 블록. 모든 task의 요구사항이 이 �
 - [ ] iOS 반영 issue 생성 <!-- 아래 parity 판정이 ①/②면 필수 -->
 
 ### 검증 증거
-- [ ] `gradle-build-check` — `:app:assembleDebug` green
+- [ ] `gradle-build-check` — `:app:assembleDevDebug`·`:app:assembleProdRelease` green
 - [ ] 유닛 테스트 green <!-- 수·실패 수를 명시 -->
 - [ ] `verify-screen` — 에뮬 실행 확인 <!-- UI 변경 시. 못 했으면 "못 했다"고 적는다 -->
 
@@ -53,7 +59,7 @@ writing-plans의 Global Constraints 블록. 모든 task의 요구사항이 이 �
 
 ## iOS parity 판정
 
-`cross-repo-parity` 스킬로 판정한다. 하나 고르고 근거를 적는다.
+`cross-repo-parity` 스킬로 **issue 생성 시점**에 판정한다. Android 특화가 아니면 반드시 생성한다. 하나 고르고 근거를 적는다.
 
 - [ ] **① 구조 변경 → 미러 issue** (모듈·의존성·계약 §·하네스·계층 형상)
 - [ ] **② 제품·데이터 변경 → 구현 issue** (화면/UX·스키마·도메인 규칙·공유 계약 값)

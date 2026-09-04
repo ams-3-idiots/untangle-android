@@ -15,10 +15,10 @@
 ## 여기 두는 것
 - ~~`LoginGate.kt`~~ · ~~`presentation/LoginGateViewModel.kt`~~ · ~~`presentation/SplashScreen.kt`~~ — **삭제**. 게이트 판정·스플래시는 app 소유다(`MainActivityViewModel`·`app/ui/SplashScreen.kt`). 게이트가 `content`로 넘기던 `onboardingChatPending`(온보딩 챗을 아직 한 번도 열지 않았으면 true, #131 · 의미 개정 #152)은 이제 `MainActivityViewModel`이 **`uiState`와 분리해** 노출한다 — 그 값을 상태에 실으면 `AnimatedContent` 전환으로 읽혀 NavDisplay 백스택이 유실된다(근거는 `app/CLAUDE.md`).
 - `presentation/login/` — MVI: `LoginContract`·`LoginViewModel`[`BaseViewModel`]·`LoginScreen`[stateless]·`LoginRoute`[**유일한 public** · 스낵바 로컬 호스팅 — 루트가 app Scaffold 위에서 부르므로 자체 Scaffold]·`GoogleSignInHelper`[Credential Manager]. 화면 전용 컴포저블이 커지면 `presentation/component/`로 분리(#75 규약).
-- `domain/` — `model/`(`LoginProvider`·`LoginFailure`/`LoginFailureReason`·`ProviderCredential`[idToken + displayName, #208 — 이름 프리필의 운반 타입]; **인증 상태 타입은 여기 없다** — `:core:auth`의 `AuthState`) · `usecase/`(`LoginWithGoogleUseCase`[교환 **앞에서** provider 이름을 온보딩 프리필 제안으로 기록 — #208]·`DevLoginUseCase`[#137 debug 전용 수동 진입점 — `isAvailable`로 버튼 노출 여부까지 노출; 이 경로엔 provider 이름이 없어 제안을 **해제**한다] — **게이트 신호 UseCase(`ObserveUserName`·`ObserveOnboardingChatDone`)는 삭제됐다**(게이트가 app으로 올라가며 app이 prefs를 직접 읽는다)) · `repository/`(**인터페이스** `LoginRepository`).
+- `domain/` — `model/`(`LoginProvider`·`LoginFailure`/`LoginFailureReason`·`ProviderCredential`[idToken + displayName, #208 — 이름 프리필의 운반 타입]; **인증 상태 타입은 여기 없다** — `:core:auth`의 `AuthState`) · `usecase/`(`LoginWithGoogleUseCase`[교환 **앞에서** provider 이름을 온보딩 프리필 제안으로 기록 — #208]·`TestLoginUseCase`[#137 dev flavor 전용 수동 진입점 — `isAvailable`로 버튼 노출 여부까지 노출; 이 경로엔 provider 이름이 없어 제안을 **해제**한다] — **게이트 신호 UseCase(`ObserveUserName`·`ObserveOnboardingChatDone`)는 삭제됐다**(게이트가 app으로 올라가며 app이 prefs를 직접 읽는다)) · `repository/`(**인터페이스** `LoginRepository`).
 - `data/remote/` — `dto/`(`@Serializable` 방어적 all-nullable `LoginResponseDto` + `toAuthTokens()` ACL — 한쪽 토큰만 온 응답을 여기서 실패로 만든다), `service/LoginService`(피처 소유 Retrofit, `POST auth/login` **하나**), `datasource/LoginRemoteDataSource`(service 호출 + `checkResponse` 언랩 seam).
-- `data/repository/` — `LoginRepositoryImpl`(`runCatchingCancellable` **단일 에러 번역 지점** — HttpResponseException/IOException/기타 → 한국어 사용자 메시지 + 성공 시 `TokenManager.persist` → `login_completed`), `DevLogin`(debug 수동 로그인 seam — 토큰을 **반환만** 한다).
-- `data/di/` — `LoginServiceModule`(`@Provides` 공유 `Retrofit`→`LoginService`), `LoginRepositoryModule`(`@Binds` `LoginRepository`). **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다** — `:core:auth` 소관.
+- `data/repository/` — `LoginRepositoryImpl`(`runCatchingCancellable` **단일 에러 번역 지점** — HttpResponseException/IOException/기타 → 한국어 사용자 메시지 + 성공 시 `TokenManager.persist` → `login_completed`), `TestLogin`(수동 로그인 seam 인터페이스 — 토큰을 **반환만** 한다; 구현 `TestLoginImpl`·요청 헬퍼 `acquireTestSession`은 `src/dev`).
+- `data/di/` — `LoginServiceModule`(`@Provides` 공유 `Retrofit`→`LoginService`), `LoginRepositoryModule`(`@Binds` `LoginRepository`), `TestLoginModule`(**flavor 소스셋 2벌** — `src/dev`는 `TestLoginImpl`+`TestLoginService`, `src/prod`는 no-op `TestLogin`; variant마다 이 seam의 구현이 정확히 하나다). **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다** — `:core:auth` 소관.
 
 ## :core:auth 배선
 - **이 피처가 `:core:auth`에 주는 것은 하나다**: 교환 결과(`TokenManager.persist(AuthTokens)`). **받는 것은 `authState` 하나**다(게이트는 app이 읽는다).
@@ -27,22 +27,23 @@
 - **core:datastore 직접 소비는 계정 데이터뿐**: 이름 제안 쓰기(`setSuggestedName`)·게이트 신호 읽기(`userName`·`onboardingChatDone`). **토큰 키는 읽지도 쓰지도 않는다**(`:core:auth`만 만진다).
 
 ## 외부 선행조건
-- **완료** — `res/values/strings.xml`의 `google_web_client_id`에 실제 OAuth **Web Client ID**(`app/google-services.json`의 `oauth_client[client_type=3]`)가 배선됐다. Firebase 프로젝트 `untangle-a5c8e`에 Google 로그인 활성화 + **debug 키스토어 SHA-1 지문 등록** 완료(`336a2b57…4cf2`).
+- **완료** — `res/values/strings.xml`의 `google_web_client_id`에 실제 OAuth **Web Client ID**(`app/src/prod/google-services.json`의 `oauth_client[client_type=3]`)가 배선됐다. prod Firebase 프로젝트 `untangle-a5c8e`에 Google 로그인 활성화 + package `untangle.ai.kr`의 **debug 키스토어 SHA-1 지문 등록** 완료(`336a2b57…4cf2`).
 - **완료** — baseUrl은 core:network `BuildConfig.BASE_URL`(root `local.properties`의 실 백엔드, #120). auth 엔드포인트는 `/api/v1/auth/{login,refresh}` — 앞은 이 피처, 뒤는 `:core:auth` 소유.
-- **남음** — 인증서 지문은 **서명 인증서마다 다르다**: release 키스토어(아직 서명 구성 없음)와 Play App Signing(Google 재서명) 지문은 각각 Firebase에 **추가 등록**해야 그 빌드에서 로그인이 동작한다. 현재 등록된 debug 지문으로는 debug 빌드만 유효.
+- **완료** — dev flavor의 패키지 `untangle.ai.kr.dev`도 **prod Google Cloud 프로젝트**에 Android OAuth 클라이언트로 등록됐다(SHA-1 5종, 2026-09-03). Credential Manager가 보는 것은 `google_web_client_id`(prod Web 클라이언트 · `src/main` 단일값)와 Google Cloud의 패키지+지문 등록이지 `google-services.json`의 `oauth_client` 배열이 아니다 — dev json의 그 배열이 비어 있는 것은 **dev Firebase 프로젝트에 Google 로그인을 켜지 않았기 때문이고 의도된 상태다**(백엔드·audience도 prod 단일값을 공유한다).
+- **남음** — OAuth 클라이언트는 **서명 인증서마다** 따로 등록해야 한다: prodRelease의 upload 키와 Play App Signing(Google 재서명) 지문을 각각 추가 등록해야 그 빌드에서 Google 로그인이 동작한다. dev flavor는 전 variant가 debug 키라 지문이 하나뿐이다. **dev 빌드의 Google 로그인 실기기 검증은 아직 하지 않았다**(#258 완료 기준 미체크).
 
-## debug 로그인 우회 (개발 편의 — 제품 계약 아님)
-진입점은 **하나**다: 로그인 화면의 수동 버튼(`DevLogin`, #137). `POST auth/test-login` 지름길을 쓰고(요청 조립은 debug 소스셋 헬퍼 `acquireTestSession`), 토큰을 **반환만** 해서 `:core:auth`가 커밋한다(토큰 변이 단일 지점).
+## 테스트 로그인 (dev flavor 전용 — 개발 편의, 제품 계약 아님)
+진입점은 **하나**다: 로그인 화면의 수동 버튼(`TestLogin`, #137). `POST auth/test-login` 지름길을 쓰고(요청 조립은 `src/dev` 소스셋 헬퍼 `acquireTestSession`), 토큰을 **반환만** 해서 `:core:auth`가 커밋한다(토큰 변이 단일 지점).
 
 **콜드스타트 자동 우회(`AUTH_BYPASS`)는 2026-08-08 은퇴했다** — `:core:auth`에 public seam 하나와 buildType 바인딩 2벌을 두고 사던 값이 "debug에서 로그인 화면이 깜빡이지 않는 것" 하나였고, 이 버튼이 같은 목적을 그 피처 안에서 해결한다. 잃은 것은 앱을 켤 때 탭 한 번이다.
 
 ### 수동 진입점 — 로그인 화면 "개발 계정으로 로그인" 버튼(#137)
-**이 버튼은 debug 빌드에만 존재한다.** release는 `DevLogin` 바인딩이 no-op(`isAvailable=false`)이고 `DebugDevLogin`·`DebugTestLoginService`·`auth/test-login`·`TEST_KEY`가 아예 dex에 실리지 않는다.
+**이 버튼은 dev flavor에만 존재한다(devDebug·devRelease 둘 다).** prodRelease는 `TestLogin` 바인딩이 no-op(`isAvailable=false`)이고 `TestLoginImpl`·`TestLoginService`·`auth/test-login`·`TEST_KEY`가 아예 dex에 실리지 않는다.
 - **목적**: 자동 우회를 꺼둔 채 실 Google 플로우를 기본으로 두면서도, 필요할 때 **한 탭으로** dev 세션에 들어간다(로그아웃 후 재진입·다른 기기/계정 상태 확인 등 자동 우회 1회 제한을 보완).
-- **노출 규칙**: `DevLogin.isAvailable`이 `LoginContract.State.devLoginAvailable`로 흘러 **true일 때만 렌더**. debug 구현은 **`TEST_KEY` 존재만** 본다 — 키를 넣어 둔 개발 기기에서만 보인다. release 바인딩은 `isAvailable=false`·`attempt()=null` no-op이라 버튼이 존재할 수 없다.
+- **노출 규칙**: `TestLogin.isAvailable`이 `LoginContract.State.testLoginAvailable`로 흘러 **true일 때만 렌더**. dev 구현은 **`TEST_KEY` 존재만** 본다 — 키를 넣어 둔 개발 기기에서만 보인다. prod 바인딩은 `isAvailable=false`·`attempt()=null` no-op이라 버튼이 존재할 수 없다.
 - **위계**: Google CTA **바로 아래**의 낮은 위계 텍스트 버튼(`UntangleButton` Text/Assistive/Small) — 실 CTA와 혼동되지 않게. 토큰만 사용.
-- **흐름은 Google 경로와 동일 규약**: `Intent.DevSignIn` → `LoginStarted` → `DevLoginUseCase` → `LoginFinished`, 성공은 아무것도 하지 않고(게이트가 세션 관찰로 전환) 실패만 `SideEffect.ShowMessage` 스낵바(메시지 번역은 `LoginRepositoryImpl` 단일 지점).
-- **release 안전성**: `DebugDevLogin`·`DebugTestLoginService`·`acquireTestSession`·`auth/test-login` 전부 debug 소스셋에만 존재 — release APK dex 검증 0건. 단 `LoginScreen`/`LoginRepositoryImpl`이 `src/main`이라 **버튼 라벨·실패 메시지 문자열 리터럴은 release dex에 dead string으로 남는다**(도달 불가 분기 — 실행 경로·엔드포인트·키는 없음).
+- **흐름은 Google 경로와 동일 규약**: `Intent.TestSignIn` → `LoginStarted` → `TestLoginUseCase` → `LoginFinished`, 성공은 아무것도 하지 않고(게이트가 세션 관찰로 전환) 실패만 `SideEffect.ShowMessage` 스낵바(메시지 번역은 `LoginRepositoryImpl` 단일 지점).
+- **prodRelease 안전성**: `TestLoginImpl`·`TestLoginService`·`TestLoginRequestDto`·`acquireTestSession`·`auth/test-login` 전부 `src/dev`에만 존재 — prodRelease APK dex 검증에서 `auth/test-login`·`TestLoginRequestDto`·`TestLoginService`·`TestLoginImpl`·`TEST_KEY` 5패턴 모두 0건. 단 `LoginScreen`/`LoginRepositoryImpl`이 `src/main`이라 **버튼 라벨·실패 메시지 문자열 리터럴은 prodRelease dex에 dead string으로 남는다**(도달 불가 분기 — 실행 경로·엔드포인트·키는 없음).
 
 ## 로그아웃 (DataStore 기반, Napzak식)
 - **public 표면은 `LoginRoute`뿐이다** — 별도 `AuthController`(app-hoist 로그아웃 콜백) 같은 것은 없다. 로그아웃 UI/트리거는 이 피처가 소유하지 않는다.
@@ -52,9 +53,9 @@
 - **원격 revoke(`auth/logout`)는 이 피처에 없다** — 소유는 `:core:auth`다(`TokenManager.signOut()`이 호출). 이 피처가 아는 것은 그것을 부르는 쪽(`feature:settings`)이 있다는 사실뿐이고, 로그인 프로토콜(`auth/login`)과 토큰 수명주기(`auth/refresh`·`auth/logout`)의 경계가 여기서 갈린다(위 "역할" 참조).
 
 ## 계측 (`login_completed` · `login_failed`)
-- **`login_completed`는 `LoginRepositoryImpl`의 private `commit(tokens, method)`에서만 발화**한다 — `TokenManager.persist(tokens)`가 두 사본(메모리+prefs)을 모두 커밋한 뒤이자, 세션이 생기는 유일한 지점. `TokenManager.persist(AuthTokens)` 자체는 계측을 하지 않는다(`:core:auth`는 계측을 모른다 — `core/auth/CLAUDE.md`). `commit`은 401 rotation 경로(`TokenManager.refreshBlocking`)를 지나지 않으므로 갱신마다 로그인 수가 부풀려지지 않는다. `method`는 **기본값이 없다** — 새 호출부는 둘 중 하나를 명시해야 한다. wire 값은 `google`(실 Google 로그인)·`dev`(로그인 화면 dev 버튼) 둘뿐이다 — `dev`는 debug 빌드에서만 실제로 발화한다(release는 `DevLogin.isAvailable=false`라 이 경로에 도달하지 않는다).
+- **`login_completed`는 `LoginRepositoryImpl`의 private `commit(tokens, method)`에서만 발화**한다 — `TokenManager.persist(tokens)`가 두 사본(메모리+prefs)을 모두 커밋한 뒤이자, 세션이 생기는 유일한 지점. `TokenManager.persist(AuthTokens)` 자체는 계측을 하지 않는다(`:core:auth`는 계측을 모른다 — `core/auth/CLAUDE.md`). `commit`은 401 rotation 경로(`TokenManager.refreshBlocking`)를 지나지 않으므로 갱신마다 로그인 수가 부풀려지지 않는다. `method`는 **기본값이 없다** — 새 호출부는 둘 중 하나를 명시해야 한다. wire 값은 `google`(실 Google 로그인)·`dev`(로그인 화면 테스트 로그인 버튼) 둘뿐이다 — `dev`는 dev flavor에서만 실제로 발화한다(prodRelease는 `TestLogin.isAvailable=false`라 이 경로에 도달하지 않는다).
 - **`login_failed`의 `reason`은 `LoginFailureReason`의 `wire` 값이 전부**(고정 집합 — 서버 메시지를 그대로 싣지 않는다: 응답이 바뀌면 카디널리티가 늘고 분류 체계가 흔들린다). 분류는 두 곳에서만 붙는다: 서버 경로는 `LoginRepositoryImpl`의 단일 번역 지점이 `LoginFailure(reason, message)`로, Credential Manager 경로는 서버에 닿기 전이라 `toGoogleSignInReason()`이. `cancelled`(계정 선택 창 닫음)는 실패가 아니라 **시도 후 이탈**이라 별도 값으로 남긴다 — 실패율에 섞으면 백엔드가 고장난 것처럼 읽힌다.
-- 발화는 `LoginViewModel.reportFailure()` 하나뿐 — 세 실패 경로(Google 서버 교환·dev 로그인·Credential Manager)가 모두 이를 지나 **계측과 스낵바가 한쪽만 빠질 수 없다**.
+- 발화는 `LoginViewModel.reportFailure()` 하나뿐 — 세 실패 경로(Google 서버 교환·테스트 로그인·Credential Manager)가 모두 이를 지나 **계측과 스낵바가 한쪽만 빠질 수 없다**.
 
 ### 계측 user id (`setUserId`) — 컴포지션 루트(`app`)가 동기화한다
 - **id의 출처는 서버 계약 하나다**: `POST auth/login`의 `LoginResponse.userId`(UUID). 토큰 내부 구조(JWT claim)는 보지 않는다 — 서버 계약이 아닌 결합은 서버가 바꿔도 컴파일·테스트가 잡아주지 못한다. 이 피처는 그 값을 `AuthTokens.userId`에 실어 넘기는 것으로 역할이 끝난다.

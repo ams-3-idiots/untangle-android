@@ -10,24 +10,25 @@ description: "Untangle 멀티모듈의 의존성 규칙 위반, 모듈 간 API �
 ## 점진적 실행 (tier별, 누적 방지)
 전체 완성 후 1회가 아니라 각 tier 직후 검증한다:
 1. **토대 완성 후** → `./gradlew help` 또는 `:app:dependencies`로 설정·convention plugin 로드 검증
-2. **각 core 모듈 완성 후** → 의존성 규칙 + Repository/MVI 계약 + `:{module}:compileDebugKotlin`
+2. **각 core 모듈 완성 후** → 의존성 규칙 + Repository/MVI 계약 + `:{module}:compileDevDebugKotlin`
 3. **각 피처 완성 후** → NavKey/DI 교차 검증 + 피처 빌드
-4. **app 조립 후** → `./gradlew assembleDebug` 전체 + entryProvider 완전성
+4. **app 조립 후** → `./gradlew :app:assembleDevDebug :app:assembleProdRelease` 전체(devDebug·prodRelease 두 축 — prodRelease는 R8·리소스 축소를 통과시키는 축이라 devDebug만으로는 못 잡는 실패가 있다) + entryProvider 완전성
 
 ## 검증 1: 의존성 규칙 (불변 위반은 최우선)
 각 모듈 `build.gradle.kts`의 `dependencies`에서 `project(":...")`/`projects.*` 선언을 Grep/Read로 수집해 매트릭스와 대조. 다음은 즉시 위반:
 - `feature:*` → 다른 `feature:*`
 - `core:*` → `feature:*` 또는 `app`
-- `feature:*` → `core:database` 또는 `core:datastore`(직접)
 - 공유 도메인 타입 모듈(`core:model`류) 재등장 또는 `core`/`common`에 도메인 버킷 등장(#23 이후 금지 — 도메인=피처 `domain/` 소유)
 - `app` 외 모듈 → `feature:*`
+
+`feature:*` → `core:database`/`core:datastore`/`core:network`(직접)는 **허용**이다 — 피처 자기 `data/repository/`의 Repository 구현이 이 하위 datasource들을 직접 조합한다(공유 Repository 계층 `core:data`는 #23·TEA-239로 제거됨). 위반은 그 반대 방향(`core:database`/`core:datastore`/`core:network` → `feature:*`/`app`)이다.
 
 보강: `grep -rn "import com.untangle.feature" feature/*/src` 로 피처 간 import 누설을 잡는다(build.gradle엔 없어도 소스에 있을 수 있음).
 
 ## 검증 2: API 계약 경계면 (양쪽 동시 읽기)
 | 경계면 | 왼쪽(생산자) | 오른쪽(소비자) | 점검 |
 |---|---|---|---|
-| Repository | `core:data` 인터페이스 메서드 | 피처 ViewModel `@Inject` 호출부 | 메서드명/파라미터/반환 타입 일치, Flow vs suspend 구분 |
+| Repository | 피처 자기 `domain/repository/` 인터페이스 메서드 | 같은 피처 `domain/usecase/`(호출)·`data/repository/`(구현, `@Binds`) | 메서드명/파라미터/반환 타입 일치, Flow vs suspend 구분 |
 | NavKey | `core:navigation` `NavKey` 정의 | 피처 backStack.add / app entryProvider | 키 타입·파라미터 일치, app이 모든 키의 entry를 등록했는가 |
 | DI 그래프 | core `@Provides`/`@Binds` | 피처 `@Inject`/`hiltViewModel()` | 주입 요구가 전부 제공되는가(미제공 시 KSP 실패) |
 | 네트워크 ACL | `core:network` DTO→Mapper→도메인 | Repository가 기대하는 도메인 타입 | DTO가 도메인으로 매핑되어 새지 않는가 |
@@ -43,7 +44,7 @@ description: "Untangle 멀티모듈의 의존성 규칙 위반, 모듈 간 API �
 - 누설은 즉시 위반은 아니나(컴파일됨) 캡슐화 약화 → 리포트에 기록하고 수정 요청.
 
 ## 검증 4: 빌드
-- 가능하면 tier별 `./gradlew :{module}:compileDebugKotlin`, 최종 `./gradlew assembleDebug`.
+- 가능하면 tier별 `./gradlew :{module}:compileDevDebugKotlin`, 최종 `./gradlew :app:assembleDevDebug :app:assembleProdRelease`.
 - Kotlin 컴파일러 + Hilt/Room KSP가 대부분의 계약 불일치를 빌드 시점에 잡는다(웹/TS와 달리 강력). 따라서 **빌드 성공은 강한 신호**다. 단 의존성 *방향* 위반과 가시성 누설은 빌드가 통과하므로 정적 검증(검증 1·3)이 별도로 필요하다.
 - 빌드 불가 환경(SDK/네트워크 없음)이면 정적 검증으로 대체하고 "빌드 미검증"을 명시.
 
