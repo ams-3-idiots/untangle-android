@@ -91,7 +91,7 @@ internal fun LoginScreen(
             enabled = !state.isLoading,
         )
 
-        // debug 전용 진입점 — 실 CTA와 혼동되지 않게 낮은 위계로 둔다.
+        // dev flavor 전용 진입점 — 실 CTA와 혼동되지 않게 낮은 위계로 둔다.
         if (state.testLoginAvailable) {
             Spacer(Modifier.height(UntangleTheme.dimens.space2))
             UntangleButton(

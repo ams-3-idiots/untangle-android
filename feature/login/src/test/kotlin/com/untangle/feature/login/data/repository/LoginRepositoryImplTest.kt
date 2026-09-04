@@ -144,7 +144,7 @@ class LoginRepositoryImplTest {
     fun `isTestLoginAvailable - seam의 값을 그대로 노출한다`() {
         every { testLoginSeam.isAvailable } returns false
 
-        // release 바인딩이 false라 버튼이 존재할 수 없다는 것을 이 통로가 보장한다.
+        // prod 바인딩이 false라 버튼이 존재할 수 없다는 것을 이 통로가 보장한다.
         assertThat(repo.isTestLoginAvailable).isFalse()
     }
 
