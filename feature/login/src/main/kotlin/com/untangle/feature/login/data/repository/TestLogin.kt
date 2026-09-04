@@ -7,7 +7,7 @@ import com.untangle.core.auth.AuthTokens
  * 버튼이 opt-in이라 콜드스타트는 언제나 실 Google 플로우를 탄다. 토큰을 저장하지 않고
  * **반환**한다 — `:core:auth`의 `TokenManager`가 토큰 변이의 유일한 지점으로 남는다.
  */
-internal interface DevLogin {
+internal interface TestLogin {
 
     /** prod flavor에서는 항상 `false`. */
     val isAvailable: Boolean

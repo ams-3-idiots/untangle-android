@@ -29,7 +29,7 @@ import javax.inject.Inject
 internal class LoginRepositoryImpl @Inject constructor(
     private val remote: LoginRemoteDataSource,
     private val tokenManager: TokenManager,
-    private val devLoginSeam: DevLogin,
+    private val testLoginSeam: TestLogin,
     private val analytics: AnalyticsHelper,
 ) : LoginRepository {
 
@@ -45,10 +45,10 @@ internal class LoginRepositoryImpl @Inject constructor(
             commit(response.toAuthTokens(), METHOD_GOOGLE)
         }.mapErrorToFailure()
 
-    override val isDevLoginAvailable: Boolean get() = devLoginSeam.isAvailable
+    override val isTestLoginAvailable: Boolean get() = testLoginSeam.isAvailable
 
-    override suspend fun devLogin(): Result<Unit> =
-        runCatchingCancellable { devLoginSeam.attempt() }.fold(
+    override suspend fun testLogin(): Result<Unit> =
+        runCatchingCancellable { testLoginSeam.attempt() }.fold(
             onSuccess = { tokens ->
                 if (tokens == null) {
                     Result.failure(

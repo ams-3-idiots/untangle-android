@@ -12,15 +12,15 @@ import retrofit2.http.POST
  * 여기서 난 401이 `TokenAuthenticator`를 깨우면 안 된다(콜드스타트엔 refresh 토큰이 없다).
  * 경로에 `api/v1` 접두가 없는 것은 `BASE_URL`이 이미 `/api/v1/`로 끝나기 때문이다.
  */
-internal interface DebugTestLoginService {
+internal interface TestLoginService {
 
     @Headers("X-Untangle-Auth-Skip: 1")
     @POST("auth/test-login")
-    suspend fun testLogin(@Body body: DebugTestLoginRequestDto): Response<LoginResponseDto>
+    suspend fun testLogin(@Body body: TestLoginRequestDto): Response<LoginResponseDto>
 }
 
 @Serializable
-internal data class DebugTestLoginRequestDto(
+internal data class TestLoginRequestDto(
     val testKey: String,
     val deviceInfo: String,
 )

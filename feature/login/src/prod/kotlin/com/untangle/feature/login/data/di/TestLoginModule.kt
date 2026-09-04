@@ -1,7 +1,7 @@
 package com.untangle.feature.login.data.di
 
 import com.untangle.core.auth.AuthTokens
-import com.untangle.feature.login.data.repository.DevLogin
+import com.untangle.feature.login.data.repository.TestLogin
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,11 +14,11 @@ import javax.inject.Singleton
  */
 @Module
 @InstallIn(SingletonComponent::class)
-internal object DevLoginModule {
+internal object TestLoginModule {
 
     @Provides
     @Singleton
-    fun providesDevLogin(): DevLogin = object : DevLogin {
+    fun providesTestLogin(): TestLogin = object : TestLogin {
         override val isAvailable: Boolean = false
         override suspend fun attempt(): AuthTokens? = null
     }

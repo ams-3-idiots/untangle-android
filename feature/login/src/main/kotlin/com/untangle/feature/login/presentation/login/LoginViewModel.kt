@@ -8,8 +8,8 @@ import com.untangle.core.common.ui.uiText
 import com.untangle.feature.login.R
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
-import com.untangle.feature.login.domain.usecase.DevLoginUseCase
 import com.untangle.feature.login.domain.usecase.LoginWithGoogleUseCase
+import com.untangle.feature.login.domain.usecase.TestLoginUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -17,10 +17,10 @@ import javax.inject.Inject
 @HiltViewModel
 internal class LoginViewModel @Inject constructor(
     private val loginWithGoogle: LoginWithGoogleUseCase,
-    private val devLogin: DevLoginUseCase,
+    private val testLogin: TestLoginUseCase,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<LoginContract.State, LoginContract.Intent, LoginContract.Event, LoginContract.SideEffect>(
-    LoginContract.State(devLoginAvailable = devLogin.isAvailable),
+    LoginContract.State(testLoginAvailable = testLogin.isAvailable),
 ) {
 
     override fun handleIntent(intent: LoginContract.Intent) {
@@ -34,10 +34,10 @@ internal class LoginViewModel @Inject constructor(
                 }
             }
 
-            LoginContract.Intent.DevSignIn -> {
+            LoginContract.Intent.TestSignIn -> {
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
-                    devLogin()
+                    testLogin()
                         .also { dispatch(LoginContract.Event.LoginFinished) }
                         .onFailure { reportFailure(it) }
                 }

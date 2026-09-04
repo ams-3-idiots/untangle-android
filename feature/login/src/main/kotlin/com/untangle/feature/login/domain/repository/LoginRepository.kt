@@ -11,7 +11,7 @@ internal interface LoginRepository {
     suspend fun loginWithGoogle(idToken: String): Result<Unit>
 
     /** prod flavor에서는 항상 `false`. */
-    val isDevLoginAvailable: Boolean
+    val isTestLoginAvailable: Boolean
 
-    suspend fun devLogin(): Result<Unit>
+    suspend fun testLogin(): Result<Unit>
 }
