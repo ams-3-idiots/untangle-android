@@ -73,4 +73,4 @@ description: "디자인 소스의 토큰(색·타이포·간격·쉐이프)을 U
 - 다크 스킴/동적 컬러 추가 — Untangle은 의도적 light-only. 요구가 오면 구조 변경으로 사용자 확인.
 - M3 슬롯에 브랜드값 주입 시도 — `MaterialTheme`은 bare다(브리지 제거, TEA-293). M3-native 위젯(ModalBottomSheet 등)은 호출부에서 명시 색(`containerColor`/`scrimColor` — `UntangleBottomSheet` 참고)을 받아야 하며, 토큰은 CompositionLocal로만 흐른다.
 - 반투명 값을 불투명 hex로 뭉개기 — `border`·`scrim`은 알파가 스펙이다(rgba 주석 유지).
-- 토큰 파일에 도메인 결합 추가 — `PriorityLevel`은 디자인 enum이다. `feature.*` import가 생기면 위반.
+- 토큰 파일에 도메인 결합 추가 — designsystem은 도메인 타입을 모른다. 색 슬롯(`priorityHigh`/`Medium`/`Low`)만 두고, 도메인 enum↔색 매핑은 그 enum을 소유한 피처가 갖는다. `feature.*` import가 생기면 위반.

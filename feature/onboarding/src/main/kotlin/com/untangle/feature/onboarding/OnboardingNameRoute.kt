@@ -23,8 +23,8 @@ import com.untangle.feature.onboarding.presentation.OnboardingNameScreen
 import com.untangle.feature.onboarding.presentation.OnboardingViewModel
 
 /**
- * NavKey가 없다 — 백스택 목적지도 오버레이도 아니고 `LoginGate`의 `onboarding` 슬롯으로 app이
- * 주입한다. 게이트가 app Scaffold **위**에서 렌더하므로 스낵바는 자체 Scaffold로 호스팅한다.
+ * NavKey가 없다 — 백스택 목적지도 오버레이도 아니고 컴포지션 루트가 인증·이름 상태로 분기해
+ * 직접 렌더한다. app Scaffold 밖이라 스낵바는 자체 Scaffold로 호스팅한다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

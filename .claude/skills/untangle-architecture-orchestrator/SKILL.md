@@ -119,7 +119,7 @@ T0(gradle) ─┬─→ T1(core 토대) ─────────────�
 1. 팀원 종료 요청(SendMessage) 후 TeamDelete.
 2. `_workspace/` 보존(감사 추적).
 3. 사용자에게 요약 보고 + 피드백 요청(Phase 7 진화 트리거).
-4. CLAUDE.md 변경 이력 갱신.
+4. 변경 이력(`docs/decisions/changelog.md`) 갱신.
 
 ## 데이터 흐름
 ```
