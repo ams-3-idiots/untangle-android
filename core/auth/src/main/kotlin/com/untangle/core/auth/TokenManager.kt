@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -99,9 +100,10 @@ class TokenManager internal constructor(
      * [persist]는 mutex를 잡지 않으므로 락 안에서 불러도 재진입이 아니다.
      */
     suspend fun ensureGuestSession(): Result<Boolean> = mutex.withLock {
-        if (cache.refreshToken() != null) return@withLock Result.success(false)
-        // 커밋 전에 실패하면 아무것도 남지 않아 다음 호출이 그대로 재시도한다.
+        // 커밋 전에 실패하면 아무것도 남지 않아 다음 호출이 그대로 재시도한다. 저장 사본 읽기가
+        // 던져도 여기서 실패로 접힌다 — 세션 유무를 모르는 채로 발급하지 않는다.
         runCatchingCancellable {
+            if (hasSession()) return@runCatchingCancellable false
             val dto = remote.guest(GuestRequestDto(deviceInfo = DEVICE_INFO))
             val access = dto.accessToken
             val refresh = dto.refreshToken
@@ -110,6 +112,17 @@ class TokenManager internal constructor(
             true
         }
     }
+
+    /**
+     * **캐시가 비었다고 세션이 없는 것이 아니다** — [start]의 하이드레이션이 첫 방출을 내기 전에는
+     * 이미 로그인한 사용자도 스냅샷이 비어 있다. 그 창에서 발급하면 그 사용자는 조용히 새 계정이
+     * 되어 서버에 쌓인 이전 대화에 닿지 못하므로, 캐시가 비면 **저장 사본까지** 확인한다.
+     *
+     * 캐시를 먼저 보는 것은 순서가 아니라 정확성이다 — 방금 커밋한 세션은 저장 사본의 방출보다
+     * 스냅샷에 먼저 선다.
+     */
+    private suspend fun hasSession(): Boolean =
+        cache.refreshToken() != null || prefs.session.first() != null
 
     /**
      * 토큰을 발급받은 쪽(로그인 교환·debug 지름길)이 부르는 유일한 커밋 지점. **메모리 먼저,

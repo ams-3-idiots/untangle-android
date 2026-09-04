@@ -27,6 +27,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
@@ -455,6 +456,42 @@ class TokenManagerTest {
 
         coVerify(exactly = 0) { remote.guest(any()) }
         assertThat(cache.userId()).isEqualTo(USER_ID)
+    }
+
+    @Test
+    fun `guest - 하이드레이션 전이라 캐시가 비어도 저장된 세션이 있으면 발급하지 않는다`() = runTest {
+        // 이미 로그인한 사용자가 앱을 업데이트하고 연 순간이다: 저장 사본엔 세션이 있지만 start()의
+        // 첫 방출이 아직 캐시에 닿지 않았다. 캐시만 보면 "세션 없음"으로 읽혀 그 사용자가 조용히
+        // 새 계정이 되고 서버에 쌓인 이전 대화에 닿지 못한다.
+        persisted.value = storedSession(userId = USER_ID)
+        val manager = TokenManager(
+            cache = cache,
+            prefs = prefs,
+            remote = remote,
+            scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
+        )
+        // start()를 부르지 않아 하이드레이션이 걸리지 않은 상태 — 캐시는 비어 있다.
+        assertThat(cache.refreshToken()).isNull()
+
+        assertThat(manager.ensureGuestSession().getOrNull()).isFalse()
+
+        coVerify(exactly = 0) { remote.guest(any()) }
+    }
+
+    @Test
+    fun `guest - 저장 사본을 읽지 못하면 발급하지 않고 실패한다`() = runTest {
+        // 세션 유무를 모르는 채 발급하면 기존 사용자를 새 계정으로 덮을 수 있다 — 닫히는 쪽으로 실패한다.
+        every { prefs.session } returns flow { throw IllegalStateException("store unreadable") }
+        val manager = TokenManager(
+            cache = cache,
+            prefs = prefs,
+            remote = remote,
+            scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
+        )
+
+        assertThat(manager.ensureGuestSession().isFailure).isTrue()
+
+        coVerify(exactly = 0) { remote.guest(any()) }
     }
 
     @Test
