@@ -9,7 +9,7 @@ plugins {
     alias(libs.plugins.androidx.baselineprofile)
 }
 
-// 서명 자격 증명은 gitignore된 루트 local.properties에서 읽는다. 같은 파일의 BASE_URL/TEST_KEY는
+// 서명 자격 증명은 gitignore된 루트 local.properties에서 읽는다. 같은 파일의 BASE_URL은
 // buildConfigField로 그대로 넘어가느라 *따옴표째* 저장돼 있지만 이 값들은 평문이라 따옴표를 넣으면
 // 안 된다. 키스토어는 선택 사항 — 없으면 signingConfig를 만들지 않아 release가 빌드 실패 대신
 // 미서명으로 나온다(CI·다른 개발자에게 사본이 없다).
