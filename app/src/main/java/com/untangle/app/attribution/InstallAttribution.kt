@@ -13,7 +13,7 @@ import javax.inject.Inject
  * 재조회는 첫 답을 덮어쓸 위험만 있다. 일시 실패는 [MAX_ATTEMPTS]까지 다음 콜드스타트에 미루고, 그
  * 다음엔 `unknown`으로 확정한다.
  */
-class InstallAttribution @Inject constructor(
+internal class InstallAttribution @Inject constructor(
     private val referrer: InstallReferrer,
     private val prefs: InstallPreferencesDataSource,
     private val analytics: AnalyticsHelper,
@@ -43,7 +43,7 @@ class InstallAttribution @Inject constructor(
     private suspend fun writeQuietly(block: suspend () -> Unit) {
         try {
             block()
-        } catch (e: IOException) {
+        } catch (ignored: IOException) {
             // 의도적으로 무시
         }
     }

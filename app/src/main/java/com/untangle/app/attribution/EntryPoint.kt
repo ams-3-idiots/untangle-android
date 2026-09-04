@@ -43,7 +43,7 @@ internal data class EntryPoint(val medium: String, val source: String) {
 
         private fun decode(raw: String): String = try {
             URLDecoder.decode(raw, "UTF-8")
-        } catch (e: IllegalArgumentException) {
+        } catch (ignored: IllegalArgumentException) {
             raw
         }
     }

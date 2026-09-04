@@ -1,9 +1,11 @@
 package com.untangle.core.analytics.attribution
 
 import android.content.Context
+import android.util.Log
 import com.android.installreferrer.api.InstallReferrerClient
 import com.android.installreferrer.api.InstallReferrerClient.InstallReferrerResponse
 import com.android.installreferrer.api.InstallReferrerStateListener
+import com.untangle.core.analytics.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
@@ -35,17 +37,17 @@ class InstallReferrer @Inject constructor(
                 val listener = object : InstallReferrerStateListener {
                     override fun onInstallReferrerSetupFinished(responseCode: Int) {
                         if (!continuation.isActive) return
-                        continuation.resume(
-                            classifyResponse(responseCode) { client.installReferrer.installReferrer },
-                        )
+                        val result = classifyResponse(responseCode) { client.installReferrer.installReferrer }
+                        logResult(responseCode, result)
+                        continuation.resume(result)
                     }
 
                     // 설정이 끝난 뒤에도 올 수 있다 — 이미 답한 continuation은 건드리지 않는다.
                     override fun onInstallReferrerServiceDisconnected() {
                         if (!continuation.isActive) return
-                        continuation.resume(
-                            InstallReferrerResult.Transient(InstallReferrerResponse.SERVICE_DISCONNECTED),
-                        )
+                        val result = InstallReferrerResult.Transient(InstallReferrerResponse.SERVICE_DISCONNECTED)
+                        logResult(InstallReferrerResponse.SERVICE_DISCONNECTED, result)
+                        continuation.resume(result)
                     }
                 }
                 // 일부 기기는 바인딩 자체를 거부한다(SecurityException) — 연결을 못 연 것과 같은 뜻이다.
@@ -53,9 +55,9 @@ class InstallReferrer @Inject constructor(
                     client.startConnection(listener)
                 } catch (e: RuntimeException) {
                     if (continuation.isActive) {
-                        continuation.resume(
-                            InstallReferrerResult.Transient(InstallReferrerResponse.SERVICE_UNAVAILABLE),
-                        )
+                        val result = InstallReferrerResult.Transient(InstallReferrerResponse.SERVICE_UNAVAILABLE)
+                        logResult(InstallReferrerResponse.SERVICE_UNAVAILABLE, result)
+                        continuation.resume(result)
                     }
                 }
             }
@@ -66,6 +68,12 @@ class InstallReferrer @Inject constructor(
             } catch (ignored: RuntimeException) {
             }
         }
+    }
+
+    // debug 전용 — unknown 코호트가 어느 경로(미지원·일시 실패 소진·utm_medium 없음)인지 가릴 유일한 단서다. referrer 본문은 싣지 않는다.
+    private fun logResult(responseCode: Int, result: InstallReferrerResult) {
+        if (!BuildConfig.DEBUG) return
+        Log.d(TAG, "install referrer response=$responseCode -> ${result::class.simpleName}")
     }
 }
 
@@ -85,3 +93,5 @@ internal fun classifyResponse(responseCode: Int, referrer: () -> String?): Insta
 
         else -> InstallReferrerResult.Transient(responseCode)
     }
+
+private const val TAG = "UntangleAttribution"
