@@ -27,7 +27,15 @@ internal annotation class UserDataStore
 @Retention(AnnotationRetention.BINARY)
 internal annotation class SettingsDataStore
 
-/** **수명 경계 = 파일 경계** — 로그아웃이 관심사를 통째로 비우면서 설정 파일은 건드리지 않는다. */
+/** 설치 수명 — 로그아웃도 계정 삭제도 지우지 않고, 앱 데이터 삭제로만 사라진다. */
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+internal annotation class InstallDataStore
+
+/**
+ * **수명 경계 = 파일 경계** — 로그아웃이 계정 파일을 통째로 비우면서 설정·설치 파일은 건드리지 않는다.
+ * 세 파일 전부 손상 핸들러를 단다(아래 [replaceCorruptedStore]).
+ */
 @Module
 @InstallIn(SingletonComponent::class)
 internal object DataStoreModule {
@@ -77,6 +85,17 @@ internal object DataStoreModule {
         corruptionHandler = replaceCorruptedStore(),
     ) {
         context.preferencesDataStoreFile("untangle_settings")
+    }
+
+    @Provides
+    @Singleton
+    @InstallDataStore
+    fun providesInstallDataStore(
+        @ApplicationContext context: Context,
+    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        corruptionHandler = replaceCorruptedStore(),
+    ) {
+        context.preferencesDataStoreFile("untangle_install")
     }
 
     /**

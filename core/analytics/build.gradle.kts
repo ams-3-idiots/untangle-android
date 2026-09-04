@@ -22,6 +22,7 @@ dependencies {
     // 캡처) — 이 모듈 자신의 소스는 여전히 compose-free 다.
     // prod 한정: dev APK 에는 SDK 클래스가 실리지 않는다(세션 리플레이는 스토어 빌드만 수집).
     prodImplementation(libs.clarity.compose)
+    implementation(libs.play.installreferrer)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

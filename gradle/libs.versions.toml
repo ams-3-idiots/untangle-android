@@ -56,6 +56,9 @@ firebasePerfPlugin = "2.0.2"
 # on Maven Central (2026-06-21). Masking behaviour is NOT pinned by this coordinate — it is a
 # dashboard setting (see ClaritySessionRecorder).
 clarity = "3.8.3"
+# Play Install Referrer (core:analytics) — 2.2 = latest on Google Maven (library page, 2026-09-03).
+# facebook-core 도 같은 2.2 를 전이로 들여온다 — 버전이 갈리면 여기서 맞춘다.
+installreferrer = "2.2"
 # Meta(Facebook) SDK — 앱 설치 광고 어트리뷰션(#214, iOS #163/PR #164 역반영). `facebook-core`
 # 하나만 링크한다: 로그인·공유·게이밍은 쓰지 않는다(우리 로그인은 Google Credential Manager).
 # 18.3.0 = Maven Central maven-metadata.xml 의 <release>, GitHub 릴리스 sdk-version-18.3.0
@@ -164,6 +167,9 @@ firebase-perf = { group = "com.google.firebase", name = "firebase-perf" }
 # Microsoft Clarity session replay — encapsulated as `implementation` inside core:analytics
 # (not api), like firebase, so it never leaks transitively to features.
 clarity-compose = { group = "com.microsoft.clarity", name = "clarity-compose", version.ref = "clarity" }
+
+# Play Install Referrer — encapsulated as `implementation` inside core:analytics (not api), like firebase.
+play-installreferrer = { group = "com.android.installreferrer", name = "installreferrer", version.ref = "installreferrer" }
 
 # Meta SDK — app 이 직접 링크한다(격리 모듈 없음). SDK 가 ContentProvider 로 스스로 초기화하므로
 # 우리 Kotlin 코드가 참조할 심볼이 없고, 담을 코드가 없는 모듈은 만들지 않았다(#214).

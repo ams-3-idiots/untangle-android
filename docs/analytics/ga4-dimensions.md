@@ -15,7 +15,11 @@
 
 | wire 이름 | 콘솔 표시 이름 | 범위 | 등록일 | 값 | 심는 곳 |
 |---|---|---|---|---|---|
-| `app_user_id` | app_user_id | 사용자 | _(등록됨 · 날짜 미기록)_ | 서버 `LoginResponse.userId` (36자 UUID) | `MainActivityViewModel`이 `TokenManager.userId`를 관찰해 `setUserProperty` |
+| `app_user_id` | `app_user_Id` — 콘솔 등록값 그대로(대문자 `I`는 오타가 아니다). wire 이름은 소문자 `app_user_id` | 사용자 | _(등록됨 · 날짜 미기록)_ | 서버 `LoginResponse.userId` (36자 UUID) | `MainActivityViewModel`이 `TokenManager.userId`를 관찰해 `setUserProperty` |
+| `entry_medium` | Entry medium | 사용자 | 2026-09-04 | `referral` \| `paid` \| `store_organic` \| `unknown` \| passthrough(#261 매핑) — iOS는 `unknown` | `InstallAttribution` (app) → `setUserProperty`, 설치당 1회 |
+| `entry_source` | Entry source | 사용자 | 2026-09-04 | `utm_source` 원값(`threads`·`instagram`·`google-play`…) \| `unknown` — iOS는 `appstore` | `InstallAttribution` (app), 설치당 1회 |
+
+`entry_*` 두 값은 **양 플랫폼 공유 계약**이다(untangle-ios#200). Android `google-play`는 referrer 부재가 확인된 직접 설치에만 붙고 iOS `appstore`는 전원에 붙으므로, 두 값을 "스토어 설치"로 묶어 세지 않는다. GA4 내장 `first user source/medium`(SDK 자동 수집)은 원시 utm 어휘라 이 두 값과 어휘가 다르다 — 교차 검증용이지 같은 축이 아니다. 두 property는 첫 실행 뒤 비동기로 세팅되므로 SDK 자동 `first_open` 행에는 붙지 않는다 — GA4 UI 리포트는 사용자 범위 해석이라 영향이 없지만, BigQuery에서는 `user_properties`가 이벤트 행 스냅샷이라 `first_open`에 `entry_*` 키가 없다. 채널별 퍼널의 첫 단계는 `user_pseudo_id`로 뒤 이벤트의 값을 조인해서 센다.
 
 ### `app_user_id`가 `user_id`가 아닌 이유
 `user_id`는 GA4 **예약** user property 이름이라 거부된다. 값 36자는 `AnalyticsParams.MAX_USER_PROPERTY_VALUE_LENGTH`(36)와 **정확히 같아** 절단되지 않는다 — 경계값이라 `AnalyticsParamsTest`가 고정한다.
