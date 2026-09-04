@@ -2,8 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools" >
 
-    <!-- 광고 미사용 앱 — Firebase Analytics(play-services-measurement)가 병합하는 광고 ID 권한을
-         제거한다. Play 데이터 보안 신고("광고 ID 미사용")와 매니페스트가 어긋나면 심사가 막힌다. -->
+    <!-- 광고 ID(GAID)를 수집하지 않는 앱 — Firebase Analytics(play-services-measurement)와
+         Meta SDK(facebook-core)가 병합하는 광고 식별자·Privacy Sandbox 권한을 전부 제거한다.
+         Play 데이터 보안 신고("광고 ID 미사용")와 매니페스트가 어긋나면 심사가 막힌다.
+         뒤 두 줄은 facebook-core 가 새로 들여오는 것으로, 맞춤 타겟 대상과 관심사 주제라
+         광고 ID 차단 결정과 어긋난다.
+         반면 facebook-core 가 함께 들여오는 BIND_GET_INSTALL_REFERRER_SERVICE 는 남긴다 —
+         Play 설치 referrer 를 읽는 통로이고, Meta 가 Android 에서 설치를 귀속하는 방식이
+         기기 식별자가 아니라 그 referrer 문자열이다. -->
     <uses-permission
         android:name="com.google.android.gms.permission.AD_ID"
         tools:node="remove" />
@@ -12,6 +18,12 @@
         tools:node="remove" />
     <uses-permission
         android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_ADSERVICES_CUSTOM_AUDIENCE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_ADSERVICES_TOPICS"
         tools:node="remove" />
 
     <application
@@ -36,6 +48,30 @@
              모든 화면 집계에 이름 없는 행을 남긴다. -->
         <meta-data
             android:name="google_analytics_automatic_screen_reporting_enabled"
+            android:value="false" />
+
+        <!-- Meta 앱 설치 광고 어트리뷰션(#214). SDK 는 자기 FacebookInitProvider 로 스스로
+             초기화하면서 이 값들을 읽는다 — v4.18 부터 초기화가 자동이라 우리 코드에 호출
+             지점이 없는 이유다. App ID·Client Token 은 시크릿이 아니라 공개 식별자이고
+             iOS 와 같은 Meta 앱(Untangle)을 쓴다.
+             AutoInitEnabled 는 일부러 선언하지 않는다 — 기본 true 여야 fullyInitialize() 가
+             돈다. false 로 두면 초기화를 막는 게 아니라 그 한 단계만 건너뛴다. -->
+        <!-- 앞의 "fb" 는 오타가 아니다. 값이 숫자로만 이루어지면 매니페스트 파서가 Number 로
+             넘겨 SDK 가 "App Ids cannot be directly placed in the manifest" 로 던진다.
+             SDK 는 fb 접두를 떼고 읽으므로 실제 App ID 는 1375749041190199 이다. -->
+        <meta-data
+            android:name="com.facebook.sdk.ApplicationId"
+            android:value="fb1375749041190199" />
+        <meta-data
+            android:name="com.facebook.sdk.ClientToken"
+            android:value="57095e77e86bcc710e7104f6c94d2c5e" />
+        <!-- 어트리뷰션 본체 — 설치·실행을 자동 로깅한다. 끄면 광고 관리자의 설치 지표가 0이 된다. -->
+        <meta-data
+            android:name="com.facebook.sdk.AutoLogAppEventsEnabled"
+            android:value="true" />
+        <!-- 위 광고 ID 권한 제거와 짝 — iOS 의 IDFA 미수집 결정에 대응한다. -->
+        <meta-data
+            android:name="com.facebook.sdk.AdvertiserIDCollectionEnabled"
             android:value="false" />
 
         <activity
