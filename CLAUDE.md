@@ -1,15 +1,13 @@
 # Untangle
 
 ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
-멀티모듈 + vertical slice 아키텍처. 피처 모듈: **login · chat · todo · settings** (동작은 미확정, 구조만 확정).
-
-> ⚠️ **현재 구현된 오늘(Today)·AI 대화 화면은 claude.ai/design 목업의 "예시 구현"**이다 — 디자인·아키텍처 시연 + 데모/seed 데이터. 실제 제품 동작·AI·원격 연동은 미확정이며, 이 UI는 최종 스펙이 아니라 레퍼런스다. [TEA-246]
+멀티모듈 + vertical slice 아키텍처. 피처 모듈: **login · onboarding · chat · todo · settings**. 제품 동작 정본: `docs/product/screen-flow-v1.md`.
 
 ## 하네스: Android 멀티모듈 아키텍처
 
 **목표:** core/feature 모듈을 vertical slice(+공통 API는 core)로 스캐폴딩·구현하고, 모듈 간 의존성을 에이전트 팀으로 관리·검증한다.
 
-**트리거:** 아키텍처 구성·모듈 추가/수정·의존성 배선/검증·build-logic·core/feature 구현 요청 시 `untangle-architecture-orchestrator` 스킬을 사용하라. 단일 파일 질문이나 사소한 편집은 직접 응답 가능.
+**트리거:** 아키텍처 구성·모듈 추가/수정·의존성 배선/검증·build-logic·core/feature 구현 요청 시 `untangle-architecture-orchestrator` 스킬을 사용하라(빌드 토대는 `gradle-convention-setup`, 모듈 간 정합 검증은 `module-integration-qa`로 위임). 단일 파일 질문이나 사소한 편집은 직접 응답 가능.
 
 **빌드 검증:** `.kt`/`.kts`를 수정한 턴은 종료 전 `gradle-build-check` 스킬로 빌드를 검증한다(`:app:assembleDebug` green 불변).
 
@@ -29,23 +27,26 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 **구조 근거 규율:** 인터페이스·위임 어댑터·seam·우회·방어 검증·모듈 의존 엣지를 **추가하기 전에**, 그리고 "이거 왜 필요해?" 류 질문을 받았을 때 `justify-or-remove` 스킬을 쓴다. 판정 질문은 하나 — **"이걸 없애면 무엇이 깨지나?"** 답이 "관례라서"·"나중에 필요할 수도"·"혹시 몰라서"면 제거하거나 원인을 없앤다. **호출자 0인 코드는 삭제가 기본값이 아니다** — "죽은 코드"와 "배선 누락"을 먼저 가른다(2026-08-08, #245).
 
+**모듈 문서 동조 규율:** 모듈 분리·소유권 이관·리네임 등 구조 변경을 커밋하는 턴에는 영향받는 모듈 `CLAUDE.md`의 소비처 서술("누가 이걸 쓰는가")과 "여기 두는 것" 인벤토리를 함께 갱신한다. 테스트로 강제하지 않는다 — 심볼 리네임마다 문서 갱신을 빌드 게이트로 걸면 비용이 더 크다. 그 자리에서 못 갱신했으면 후속 TODO로 남기지 말고 PR 본문에 미갱신 사실을 적는다(2026-09-04, #268).
+
 **의존성 정본:** 모듈 경계·허용 의존성은 `module-dependency-contract` 스킬이 단일 출처다. build.gradle.kts에 의존성을 선언하기 전 반드시 이 계약을 따른다. 핵심 불변(절대 위반 금지):
 - 방향: `app → feature/* → core/*`
 - `feature ↛ feature`, `core ↛ feature/app`
 - 피처는 `core:database`/`core:datastore`/`core:network`를 **직접 의존**(자기 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource(local=database DAO(주입) / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 Retrofit service 호출+`checkResponse` 언랩; service는 core:network가 제공하는 구성된 `Retrofit`로 생성) / prefs=datastore DataStore; 세션/인증 공용 prefs는 `core:datastore` `UserPreferencesDataSource`로 실체화[#113 · 2026-08-07 계정 prefs와 병합])를 조합; offline-first·ACL 매핑·sync 담당); `core:network`는 전송 요소(구성된 `Retrofit` + 인터셉터[Header/Auth] + `checkResponse` 언랩 헬퍼·`error/` 에러 계약[`HttpResponseException`·`HttpResponseStatus`·`isCommonErrorHandling`; 에러 **본문 파싱은 피처 소유** — `HttpErrorType` seam·`matchErrorTypeOrNull`은 2026-08-07 제거] + `TokenProvider`·`TokenRefresher` auth seam[401 single-flight refresh·rotation 재시도는 internal `TokenAuthenticator` — no-op `TokenProvider` 기본 바인딩 삭제·실 `TokenProvider`/`TokenRefresher` 바인딩은 **`core:auth`** 소유(2026-08-07 이전엔 `feature:login`, #113)])만 제공 — network datasource(`UntangleNetworkDataSource`)·공통 성공 래퍼(`NetworkResponse`)·결과 래퍼 CallAdapter(`ApiResult`)는 없음(#25·TEA-250); 피처 service는 `Response<Dto>` 반환, `IOException`은 매핑 없이 전파, 피처 Repository의 runCatching 3분기(HTTP/오프라인/기타)가 도메인 에러 번역 단일 지점; 공유(core) Repository 계층은 현재 없음(중복 커지면 추후 `core:data` 재도입). 교차 sync는 예정된 `:sync` 모듈이 소유(app → :sync → core:network + core:database, 후속 PR·미구축)
+- `core:auth`는 토큰 수명주기(메모리 캐시·갱신·강제 로그아웃) 전담 — 인증 상태를 다루는 피처(login·onboarding·settings)만 직접 의존하며 토큰 문자열은 이 모듈 밖으로 나가지 않는다(다른 피처는 core:network의 `TokenProvider` seam으로만 인증된 요청을 보낸다). `app`은 컴포지션 루트 로그인 게이트 판정을 위해 `core:auth`·`core:datastore`를 예외적으로 직접 의존한다(판정 전용 — 저장·조회·동기화는 여전히 피처 몫, 2026-08-07 · #113).
 - 공통 도메인 버킷 없음 — 도메인은 피처 `domain/` 소유(`internal`), 공유 `core:model` 폐기(#23); 진짜 공유 도메인(예: User)만 `:feature:<name>:common:domain` 스코프 서브모듈로 제한적 접근
 - 피처 내부는 `presentation/` + `data/`{`remote`{`dto`·`service`·`datasource`}·`di`(ServiceModule·RepositoryModule)·`repository`(구현)} + `domain/`{`model`·`usecase`·`repository`(인터페이스)} 패키지 — `data/`가 데이터 레이어(remote + repository 구현)를 묶고 `di/`는 `data/`의 **직계 자식**(`remote/`·`repository/`의 형제), `domain/`은 `data/`·`presentation/`의 형제(local datasource=core:database DAO는 core 소유·Repository에 주입; `data/remote/datasource`의 **RemoteDataSource**가 service 호출+`checkResponse` 언랩 seam), 진입점 Route만 `public` 나머지 `internal`. chat은 백엔드 없어 `domain/`·`data/repository/`만·`data/remote/` 연기 [TEA-258]
 
 **팀:** gradle-architect · core-foundation-engineer · core-data-engineer · network-engineer · analytics-engineer · jankstats-engineer · feature-engineer · integration-qa (정의: `.claude/agents/`)
 
-**스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit+OkHttp+kotlinx.serialization · 자체 서버리스 · build-logic convention plugins · minSdk 28 / compileSdk 36 / Java 17.
+**스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit+OkHttp+kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 36 / Java 17.
 
 ## iOS 병행 포트 (parity)
 
 이 앱은 **동일 제품의 iOS 네이티브 포트**를 별도 저장소 `/Users/beom/Documents/IOS/Untangle`(SwiftUI · TCA `@Reducer` · swift-dependencies · Tuist · GRDB · `@Shared`, iOS 17+ / Swift 6)로 병행 개발한다. Android의 멀티모듈 + vertical slice 아키텍처를 **철학·구조만 1:1 이식**한다 — KMP 아님, 로직은 Swift로 재구현. 두 저장소는 같은 제품·같은 계약을 공유하되 코드는 각자 소유한다.
 
 - **정본 매핑:** `docs/ios/iOS-Porting-Guide.md` — Android↔iOS 스택/모듈/계층 매핑 · 의존성 계약(iOS 판) · 이식 플레이북 · 버전 핀 · Apple 정합성 감사. iOS 하네스 스냅샷: `docs/ios/harness/`(새 저장소 부트스트랩용).
-- **정본 방향:** **Android가 아키텍처 정본**, iOS는 이를 미러링한다. (기술 스택·모듈 구조·의존성 규칙만 확정; 제품 동작·AI·원격은 양쪽 모두 미확정.)
+- **정본 방향:** **Android가 아키텍처 정본**, iOS는 이를 미러링한다. (기술 스택·모듈 구조·의존성 규칙에 더해 제품 동작도 `docs/product/screen-flow-v1.md`가 정본이고, AI·원격 연동도 실 백엔드로 연결돼 있다 — 플랫폼별 구현 자체는 각자 진행하되 아래 판정 3분기로 전파한다.) 이 절은 정본/미러 방향·규칙·형상 기준 등 **값**만 담는다 — 판정 시점·issue 작성 절차는 `cross-repo-parity` 스킬이 정본이다(값과 절차가 갈리면 한쪽만 갱신되는 것을 막기 위한 분리).
 - **미러 형상 기준(2026-07-08, #69):** 미러는 값·계약뿐 아니라 **타입·파일 구조·전달 메커니즘까지 최대한 1:1**로 이식한다. 플랫폼 제약이 1:1을 불가능하게 만드는 지점만 편차로 허용하고 **반드시 근거를 기록**한다(예: CompositionLocal 직행→`EnvironmentValues`[커스텀 `EnvironmentKey`]는 형상 대응 / 가변 폰트→정적 4 weight·Compose lineHeight→`.lineSpacing` 환산·`object` 접근자→`@Environment`는 제약 편차). **"상대 저장소 기존 관례 우선" 판단은 폐기 — 정본 형상이 iOS 기존 관례에 우선한다**(목업 단계에 선행 iOS 코드가 있으면 관례 우선 조항이 매번 정본 형상에서 멀어지는 방향으로 작동 — TEA-293 실측: 정적 네임스페이스 수렴·`UntangleTheme`/`Shapes`/`Dimens` 구조 누락). 역반영(iOS→Android)에도 대칭 적용.
 - **Parity 규칙 — 구조 변경 시 필수 parity 절차:** 변경 이력(`docs/decisions/changelog.md`)에 행이 추가되는 수준의 구조 변경(모듈 추가/제거/리네임 · 의존성 방향·매트릭스 변경 · `module-dependency-contract` §변경 · 하네스 에이전트/스킬 변경)은 아래를 **반드시** 따른다:
   1. **동반(같은 PR):** `docs/ios/iOS-Porting-Guide.md`의 해당 매핑·계약·변경 이력을 갱신한다(Android 저장소 내 문서라 여전히 동반 작업).
