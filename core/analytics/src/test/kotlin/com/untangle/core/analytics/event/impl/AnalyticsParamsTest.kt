@@ -203,27 +203,6 @@ class AnalyticsParamsTest {
         assertThat(result.warnings).isEmpty()
     }
 
-    /**
-     * `traffic_type` rides on every internal-build event and is what the GA4 data filter matches.
-     * A name rule dropping it would silently stop internal traffic from being separable.
-     */
-    @Test
-    fun `traffic_type survives normalization as a default param`() {
-        val result = AnalyticsParams.normalizeDefaults(mapOf("traffic_type" to "internal"))
-
-        assertThat(result.params).containsExactly("traffic_type", AnalyticsValue.Text("internal"))
-        assertThat(result.warnings).isEmpty()
-    }
-
-    /** release sends no default params at all — an empty set clears whatever was there. */
-    @Test
-    fun `empty default params normalize to an empty set`() {
-        val result = AnalyticsParams.normalizeDefaults(emptyMap())
-
-        assertThat(result.params).isEmpty()
-        assertThat(result.warnings).isEmpty()
-    }
-
     @Test
     fun `render shows the normalized payload`() {
         val result = AnalyticsParams.normalize(

@@ -16,9 +16,6 @@ internal object AnalyticsParams {
     /** 없으면 서로 다른 긴 값 둘이 리포트에서 구분 불가능한 하나의 측정기준 값으로 합쳐진다. */
     private const val TRUNCATION_MARKER = "…"
 
-    /** 이벤트 이름이 없는 기본 파라미터 경고문의 주어 자리. 그 자체로 적법한 이름이다. */
-    private const val DEFAULTS_SUBJECT = "default_params"
-
     private val NAME_PATTERN = Regex("[A-Za-z][A-Za-z0-9_]*")
 
     /**
@@ -52,9 +49,6 @@ internal object AnalyticsParams {
         }
         return NormalizedEvent(type, accepted, warnings)
     }
-
-    fun normalizeDefaults(params: Map<String, Any?>): NormalizedEvent =
-        normalize(DEFAULTS_SUBJECT, params)
 
     fun normalizeUserProperty(name: String, value: String?): NormalizedProperty {
         val warnings = mutableListOf<String>()

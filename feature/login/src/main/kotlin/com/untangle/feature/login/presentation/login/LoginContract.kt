@@ -9,7 +9,7 @@ internal interface LoginContract {
 
     data class State(
         val isLoading: Boolean = false,
-        val devLoginAvailable: Boolean = false,
+        val testLoginAvailable: Boolean = false,
     ) : BaseContract.State
 
     sealed interface Intent : BaseContract.Intent {
@@ -20,7 +20,7 @@ internal interface LoginContract {
             val message: UiText?,
         ) : Intent
 
-        data object DevSignIn : Intent
+        data object TestSignIn : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {

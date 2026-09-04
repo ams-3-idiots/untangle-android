@@ -11,7 +11,7 @@ internal data class LoginRequestDto(
 )
 
 /**
- * `auth/login`과 debug `auth/test-login`이 같은 모양을 돌려준다. [userId]는 **로그인 응답에만**
+ * `auth/login`과 dev flavor의 `auth/test-login`이 같은 모양을 돌려준다. [userId]는 **로그인 응답에만**
  * 있고 갱신 응답엔 없다 — 그래서 계측 신원의 출처는 이 응답 하나뿐이다.
  */
 @Serializable
