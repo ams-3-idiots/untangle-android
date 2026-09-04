@@ -37,9 +37,9 @@ description: "Untangle 멀티모듈의 의존성 규칙·모듈 간 계약 정�
 ## 점진적 QA (핵심)
 전체 완성 후 1회가 아니라 **각 tier 완성 직후** 검증한다. 초기 경계면 불일치가 후속 모듈로 전파되는 것을 막는다:
 1. gradle 토대 완성 → `./gradlew help`/`projects`로 설정 검증
-2. core 모듈 완성 → 해당 모듈 `compileDebugKotlin` + Repository/MVI 계약 검토
+2. core 모듈 완성 → 해당 모듈 `compileDevDebugKotlin` + Repository/MVI 계약 검토
 3. 피처 완성 → 피처 빌드 + NavKey/DI 교차 검증
-4. app 조립 → `./gradlew assembleDebug` 전체 빌드 + entryProvider 완전성
+4. app 조립 → `./gradlew :app:assembleDevDebug :app:assembleProdRelease` 전체 빌드 + entryProvider 완전성
 
 ## 입력/출력 프로토콜
 - 입력: `_workspace/contracts/*.md`(각 엔지니어의 API 계약), 각 모듈 소스
