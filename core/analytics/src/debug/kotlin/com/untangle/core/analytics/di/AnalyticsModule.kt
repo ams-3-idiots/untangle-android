@@ -1,7 +1,7 @@
 package com.untangle.core.analytics.di
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.analytics.event.impl.DebugAnalyticsHelper
+import com.untangle.core.analytics.event.impl.StubAnalyticsHelper
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -11,5 +11,5 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 internal abstract class AnalyticsModule {
     @Binds
-    abstract fun bindAnalyticsHelper(impl: DebugAnalyticsHelper): AnalyticsHelper
+    abstract fun bindAnalyticsHelper(impl: StubAnalyticsHelper): AnalyticsHelper
 }

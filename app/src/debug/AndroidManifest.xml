@@ -13,5 +13,12 @@
         <meta-data
             android:name="firebase_performance_collection_enabled"
             android:value="false" />
+        <!-- Debug builds: disable Analytics collection. Binding AnalyticsHelper to a logcat-only
+             stub keeps the events we call ourselves out of Firebase, but the SDK still emits its
+             own session/first-open events regardless of that binding. This flag is the only way
+             to stop those. Release keeps the default (enabled). -->
+        <meta-data
+            android:name="firebase_analytics_collection_enabled"
+            android:value="false" />
     </application>
 </manifest>
