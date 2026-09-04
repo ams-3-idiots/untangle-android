@@ -115,7 +115,7 @@
 
 - **불변 "`impl`에 공개 심볼 없음"은 같은 타깃 안에서만 1:1이다.** Kotlin `internal`(Gradle 모듈 범위)과 Swift 기본 접근 수준(타깃 범위)이 대응하므로 `AnalyticsKit` **내부**의 `Impl/`은 `public` 0을 그대로 요구할 수 있다. 그러나 `AnalyticsFirebase`·`AnalyticsMeta`처럼 **구현이 별도 타깃**이면 App이 등록해야 하므로 `public`이 불가피하다 — 그쪽의 등가 보호막은 가시성이 아니라 **타깃 의존 방향**(구현 타깃을 import하는 것은 App 하나뿐, feature는 `AnalyticsKit`만 본다)이다. 폴더가 경계인 Android와 타깃이 경계인 iOS의 구조적 편차이고, iOS 쪽이 더 강한 격리다.
 - **플랫폼 제약 편차 — build type별 구현 교체:** Android는 `src/debug`·`src/release` **소스셋**이 같은 패키지 이름 아래에서 파일을 갈라 담고 `@Binds` 모듈도 소스셋별 미러로 둔다(한 빌드엔 한쪽만 존재). iOS엔 소스셋이 없으므로 **`#if DEBUG` 컴파일 조건**이 대응물이다(컴파일 자체에서 배제되므로 "release 산출물에 그 타입이 아예 없다"는 성질은 보존된다). 파일 배치는 `Event/Impl/` 한 곳으로 합치고 교체 지점만 조건부로 둔다.
-- **release 전용 구현을 `src/main`(공용)에 남기는 규칙은 Android 국소 제약이다** — 이 저장소엔 `testDebugUnitTest`만 생성되어 `src/release`에 둔 클래스는 검증할 태스크가 없다. iOS는 테스트 타깃이 variant로 갈리지 않으므로 이 제약이 없고, `#if DEBUG` 밖의 구현은 그대로 테스트된다.
+- **release 전용 구현을 `src/main`(공용)에 남기는 규칙은 Android 국소 제약이다** — 이 저장소엔 `testDevDebugUnitTest`만 생성되어 `src/release`에 둔 클래스는 검증할 태스크가 없다. iOS는 테스트 타깃이 variant로 갈리지 않으므로 이 제약이 없고, `#if DEBUG` 밖의 구현은 그대로 테스트된다.
 
 ### 1.4 피처 내부 폴더 (feature-internal layout — TEA-258)
 
@@ -228,6 +228,27 @@ public enum Feature: String { case chat, todo }
 ### 2.3 툴체인 핀
 
 `mise.toml`(또는 `.tuist-version`)로 Tuist·Swift 툴체인을 핀 — Android의 JDK toolchain 규율과 동일. `Package.resolved` 커밋 → 재현 가능한 CI.
+
+### 2.4 빌드 구성 매핑 (flavor × build type ↔ Tuist configuration)
+
+Android는 축이 둘(`env` flavor × build type)이고 iOS는 configuration 하나뿐이라, **곱집합을 이름 하나로 눌러 담는다**.
+
+| Android variant | iOS configuration | 용도 |
+|---|---|---|
+| devDebug | `Debug` | 개발 |
+| devRelease | `DevRelease` | 스토어 전 release 검증·QA(최적화 켠 채) |
+| prodRelease | `Release` | 스토어 |
+| prodDebug (비활성) | — | 쓰지 않는다 |
+
+| 관심사 | Android | iOS |
+|---|---|---|
+| 식별자 분리 | `applicationIdSuffix = ".dev"` → `untangle.ai.kr.dev` | 앱 타깃 bundle id `untangle.ai.kr` → `untangle.ai.kr.dev`(configuration별 설정 — 모듈 bundle id는 `Module` 팩토리가 `untangle.ai.kr.<모듈>`로 만든다) |
+| Firebase 설정 파일 | `app/src/<flavor>/google-services.json` (루트 파일 없음 = 폴백 차단) | configuration별 `GoogleService-Info.plist`, 빌드 페이즈에서 복사 |
+| 환경 전용 코드 | flavor 소스셋 `src/dev`·`src/prod` (컴파일에서 제외 = 아티팩트에 없음) | `#if DEV` 컴파일 조건 + `Module` 팩토리의 소스 경로 분리 |
+| 앱 라벨 | dev = `Untangle Dev` | `INFOPLIST_KEY_CFBundleDisplayName` per configuration |
+| 서명 | dev 3종 = debug 키 / prodRelease = upload 키 | dev = Development / prod = Distribution 프로파일 |
+
+**형상 1:1이 깨지는 지점과 근거**: Android의 flavor 소스셋은 **컴파일 단위에서 파일을 빼는** 반면 `#if`는 같은 파일 안에서 코드를 지운다. 결과(스토어 아티팩트에 그 심볼이 없다)는 같지만, iOS는 파일 자체를 타깃 소스에서 제외해야 동등해진다 — `Module` 팩토리에서 configuration별 소스 경로를 나누는 쪽이 정본 형상에 가깝다.
 
 ---
 
