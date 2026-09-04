@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- dev builds: stop the Meta SDK from logging app events. The automatic
+             fb_mobile_activate_app fires on every launch and lands in Events Manager, which has
+             no internal-traffic filter to sort internal installs back out afterwards. The axis is
+             the flavor, not the build type: devRelease is a real release build (debug-signed) and
+             would otherwise report under the prod Meta app from an applicationId that ends in
+             ".dev". Same reason google-services.json is split per flavor.
+             Campaign attribution is unaffected either way (an internally installed build carries
+             no Play referrer), so what this protects is the event counts.
+             tools:replace is required: the main manifest states true, and the merger fails on a
+             conflicting value unless the overlay claims the attribute.
+             The SDK still initializes here and fetches its config — only app events stop. To
+             exercise the whole pipeline, build prodRelease. -->
+        <meta-data
+            android:name="com.facebook.sdk.AutoLogAppEventsEnabled"
+            android:value="false"
+            tools:replace="android:value" />
+    </application>
+</manifest>
