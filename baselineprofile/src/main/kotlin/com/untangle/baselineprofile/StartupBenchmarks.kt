@@ -40,8 +40,8 @@ class StartupBenchmarks {
     }
 
     companion object {
-        /** Hardcoded copy of `:app` defaultConfig.applicationId. */
-        private const val PACKAGE_NAME = "untangle.ai.kr"
+        /** Hardcoded copy of `:app` applicationId for the dev flavor (defaultConfig + ".dev" suffix). */
+        private const val PACKAGE_NAME = "untangle.ai.kr.dev"
 
         private const val ITERATIONS = 10
     }

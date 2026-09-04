@@ -103,7 +103,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | 진짜 공유 prefs(세션·인증 등) | `core:datastore`(최소) | 진짜 공유(세션/인증)만 최소한 유지(§3-A, Principle B). **실체화됨**: `UserPreferencesDataSource`(+`StoredSession`) — 계정 수명을 공유하는 키(토큰·이름·온보딩·Revisit)를 **한 파일**에 모은다(2026-08-07 `SessionPreferencesDataSource` 병합). 토큰 읽기·쓰기는 `core:auth`, 계정 데이터는 각 피처 |
 | 토큰 수명주기(메모리 캐시·갱신·강제 로그아웃) | `core:auth` | 로그인 **화면·프로토콜**과 토큰 **관리**는 다른 관심사다(2026-08-07). 피처는 토큰 문자열을 얻을 수 없고, 요청에 붙이는 일은 core:network seam이 한다 |
 | 피처 전용 prefs | 그 피처 `data/repository/`(로컬 seam으로 조합) | 피처 전용 저장은 피처 소유(도메인과 같은 "피처 소유" 원칙) |
-| 로그아웃 시 전 DataStore 일괄 clear | `Clearable`/`DataStoreCleaner` seam (문서화 패턴 · 미배선) | 각 DataStore 소유자가 `Clearable` 기여, 로그아웃 UseCase가 원자적 clear-all. 현재 소비자 0 → dead code 미배선(§3-A) |
+| 로그아웃 시 계정 prefs 일괄 clear | `core:datastore` `UserPreferencesDataSource.clear()` | 계정 수명을 공유하는 키가 파일 하나에 모여 있어 clear가 한 번의 원자적 `edit`이다(§3-A) |
 | 한 피처 전용 화면 로직 | `feature:chat/presentation` 등 | 그 피처만 사용 (예시) |
 | 한 피처 전용 도메인 로직 | `feature:todo/domain` 등 | 그 피처만 사용 (예시) |
 | 한 피처 전용 입력 처리 | `feature:chat` 등 | 그 피처만 사용 (예시) |
@@ -122,15 +122,14 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 - **초기화·수명 결정은 컴포지션 루트가 한다.** *언제* 시작할지는 루트가(`start()` 호출), *어떻게* 할지는 소유 모듈이. 생성자 부수효과로 관찰을 걸면 시작 시점이 "누가 먼저 주입하느냐"에 달린다.
 - **판정 절차는 `justify-or-remove` 스킬**이 정본이다.
 
-### 3-A. DataStore 소유 원칙 + 로그아웃 clear-all `Clearable` seam (Principle B) [#23]
+### 3-A. DataStore 소유 원칙 + 로그아웃 clear 좌표 (Principle B)
 
 DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 지양이 기본이되, `core:database`만 예외적으로 공유한다.
 
 - **`core:database`는 공유 유지.** 현 단계 기반이 Database 중심이라 공유 persistence로 수용한다(피처 `data/repository/`의 Repository 구현이 local datasource=DAO로 소비).
 - **`core:datastore`는 진짜 공유(세션/인증 등)만 최소한** 유지한다. 피처 전용 prefs(초안·화면 설정 등)는 각 피처 `data/repository/`(로컬 seam으로 조합)가 소유한다 — `core:datastore`에 몰아넣지 않는다. **세션/인증 prefs는 `UserPreferencesDataSource`(+`StoredSession`)로 실체화돼 있고**(과거 "문서화 패턴"에서 실배선으로 승격 — #113), **2026-08-07 `SessionPreferencesDataSource`가 여기로 병합됐다**: 토큰과 계정 데이터(이름·온보딩·Revisit)는 로그아웃에서 늘 함께 사라져 **수명이 같으므로 파일도 하나**다. 나눠 두면 한쪽만 지우는 경로가 언제든 생기고, 합치면 로그아웃 clear가 **한 번의 원자적 `edit`**이라 "인증됨 ∧ 이름 없음" 중간 상태가 아예 표현되지 않는다. 기기 설정(`untangle_settings`)은 계정보다 오래 살아 여전히 별도 파일이다. 세션 Flow는 `distinctUntilChanged()`가 필수다 — 같은 파일의 이름·Revisit 키를 쓸 때마다 토큰이 그대로인 방출이 관찰자를 깨운다.
 - **로그아웃 seam은 실제로 행사된다**: `feature:settings`가 로그아웃 시 `UserPreferencesDataSource.clear()`를 호출해 계정 키를 통째로 비우고(feature→core:datastore 허용 셀 — settings는 `feature:login`을 의존하지 않는다, feature↛feature 유지), **`core:auth`**가 그 store의 `session` Flow를 **관찰**하므로 clear가 인메모리 토큰 폐기 → `authState` 전환 → 로그인 게이트 복귀로 전파된다(별도 `AuthController`·app-hoist `onLogout` 없음, #113). 토큰만 비우는 좁은 경로(`clearSession()`)는 이름을 아직 세우지 않은 온보딩 이탈 전용이다.
-- **로그아웃 시 전 모듈의 DataStore를 한 번에 clear**하는 좌표가 필요하다 → **`Clearable`(또는 `DataStoreCleaner`) seam 멀티바인딩 패턴**: 각 DataStore 소유자(`core:datastore`의 공유 prefs, 각 피처 `data/repository/`의 전용 prefs)가 `Clearable`을 구현·기여하고(Hilt `@IntoSet`), 로그아웃 UseCase가 주입받은 `Set<Clearable>`을 전부 **원자적으로 clear-all**한다. 소유는 분산돼도 초기화는 한 좌표에서 일괄 수행된다.
-- **⚠️ 지금은 문서화된 패턴일 뿐 미배선이다(YAGNI).** 현재 DataStore 소비자가 0이므로 dead code(빈 `Clearable` 구현·멀티바인딩 `@Module`)를 만들지 않는다 — 실제로 prefs를 소비하기 시작할 때 이 seam을 배선한다. 원칙과 패턴만 여기 남긴다.
+- **지금은 clear 좌표가 하나다.** 계정 수명을 공유하는 키가 `untangle_user` 한 파일에 모여 있어 `clear()` 한 번이 곧 일괄 초기화이고, 멀티바인딩 좌표(`Clearable` 류)를 둘 이유가 없다. **피처 전용 prefs가 실제로 생기는 순간 이 판단은 다시 해야 한다** — 그때는 파일이 여럿이라 "로그아웃했는데 어느 파일만 남는" 상태가 표현 가능해진다. 판정은 `justify-or-remove`로 하고, 없앨 수 없는 이유가 생기기 전에는 좌표를 만들지 않는다.
 
 ## 4. Vertical Slice 내부 규칙 (피처 모듈) [TEA-258]
 
@@ -165,7 +164,6 @@ feature/<name>/
 - 이유: 피처의 내부 구현을 외부(app 포함)에 노출하지 않아야 변경이 모듈 안에 갇힌다. app은 Route만 알면 된다.
 - **이것은 내부 패키지 관례의 리네임일 뿐이다** — 모듈 경계·의존성 매트릭스(§2)·`app → feature/* → core/*` 방향·`feature ↛ feature`·`core ↛ feature`·피처의 `core:database`/`datastore`/`network` 직접 의존·진입점 Route만 `public`·`checkResponse`/`HttpResponseException` 에러 계약(TEA-250)·Repository의 단일 `runCatching` 번역 지점은 **전부 불변**이다(그래프/매트릭스 변경 없음).
 
-> **feature:chat 예외:** chat은 아직 백엔드가 없어 `domain/`(+`domain/repository` 인터페이스)·`data/repository/` 관례만 적용하고 **`data/remote/`는 연기**한다(dto/service/datasource/di 미배선). 실 원격이 생기면 이 레이아웃대로 `data/remote/`+`data/di/`를 채운다.
 
 ### 4-A. presentation — State/Intent/SideEffect는 단일 `XxxContract`로 통합 [TEA-246]
 - 화면당 파일 **하나**(`XxxContract.kt`)에 `internal interface XxxContract`를 두고, 그 안에 세 nested 타입을 중첩한다:

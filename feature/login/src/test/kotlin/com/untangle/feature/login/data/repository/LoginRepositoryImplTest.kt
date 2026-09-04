@@ -33,10 +33,10 @@ class LoginRepositoryImplTest {
 
     private val remote: LoginRemoteDataSource = mockk()
     private val tokenManager: TokenManager = mockk(relaxed = true)
-    private val devLoginSeam: DevLogin = mockk()
+    private val testLoginSeam: TestLogin = mockk()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
 
-    private val repo = LoginRepositoryImpl(remote, tokenManager, devLoginSeam, analytics)
+    private val repo = LoginRepositoryImpl(remote, tokenManager, testLoginSeam, analytics)
 
     @Test
     fun `loginWithGoogle - 교환 결과를 토큰 모듈에 넘기고 method=google을 찍는다`() = runTest {
@@ -123,29 +123,29 @@ class LoginRepositoryImplTest {
     }
 
     @Test
-    fun `devLogin - seam이 토큰을 주면 커밋하고 method=dev를 찍는다`() = runTest {
-        coEvery { devLoginSeam.attempt() } returns AuthTokens(ACCESS, REFRESH)
+    fun `testLogin - seam이 토큰을 주면 커밋하고 method=dev를 찍는다`() = runTest {
+        coEvery { testLoginSeam.attempt() } returns AuthTokens(ACCESS, REFRESH)
 
-        assertThat(repo.devLogin().isSuccess).isTrue()
+        assertThat(repo.testLogin().isSuccess).isTrue()
 
         coVerify(exactly = 1) { tokenManager.persist(AuthTokens(ACCESS, REFRESH)) }
         verify(exactly = 1) { analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf("method" to "dev")) }
     }
 
     @Test
-    fun `devLogin - seam이 null이면 dev_unavailable 실패이고 커밋하지 않는다`() = runTest {
-        coEvery { devLoginSeam.attempt() } returns null
+    fun `testLogin - seam이 null이면 dev_unavailable 실패이고 커밋하지 않는다`() = runTest {
+        coEvery { testLoginSeam.attempt() } returns null
 
-        assertThat(repo.devLogin().failure().reason).isEqualTo(LoginFailureReason.DEV_UNAVAILABLE)
+        assertThat(repo.testLogin().failure().reason).isEqualTo(LoginFailureReason.DEV_UNAVAILABLE)
         coVerify(exactly = 0) { tokenManager.persist(any()) }
     }
 
     @Test
-    fun `isDevLoginAvailable - seam의 값을 그대로 노출한다`() {
-        every { devLoginSeam.isAvailable } returns false
+    fun `isTestLoginAvailable - seam의 값을 그대로 노출한다`() {
+        every { testLoginSeam.isAvailable } returns false
 
-        // release 바인딩이 false라 버튼이 존재할 수 없다는 것을 이 통로가 보장한다.
-        assertThat(repo.isDevLoginAvailable).isFalse()
+        // prod 바인딩이 false라 버튼이 존재할 수 없다는 것을 이 통로가 보장한다.
+        assertThat(repo.isTestLoginAvailable).isFalse()
     }
 
     private fun Result<Unit>.failure(): LoginFailure =

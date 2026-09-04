@@ -5,7 +5,7 @@ import javax.inject.Inject
 
 /**
  * DebugView 스트림은 기기별 opt-in이다:
- * `adb shell setprop debug.firebase.analytics.app untangle.ai.kr`.
+ * `adb shell setprop debug.firebase.analytics.app untangle.ai.kr.dev`.
  */
 internal class DebugAnalyticsHelper @Inject constructor(
     private val firebase: FirebaseAnalyticsHelper,

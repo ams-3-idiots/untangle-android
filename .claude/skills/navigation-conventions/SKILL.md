@@ -132,4 +132,4 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 - [ ] 오버레이 상태가 단일 nullable 값인가 — Boolean/id 분리 금지 (불변식 1·2)
 - [ ] `navigate`의 bring-to-front/clear-to-root 분기를 우회하지 않았는가 (§A 중복 키)
 - [ ] 딥링크 작업이면: 매칭 로직 순수 Kotlin + 유닛테스트, synthetic 스택 단일 소스, Chat은 오버레이로 (§B)
-- [ ] 구조가 바뀌었으면(오버레이 추가·Navigator 정책 변경 등) 이 스킬과 루트 CLAUDE.md 변경 이력, iOS parity(`docs/ios/iOS-Porting-Guide.md`)를 갱신했는가
+- [ ] 구조가 바뀌었으면(오버레이 추가·Navigator 정책 변경 등) 이 스킬과 변경 이력(`docs/decisions/changelog.md`), iOS parity(`docs/ios/iOS-Porting-Guide.md`)를 갱신했는가

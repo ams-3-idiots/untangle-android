@@ -58,3 +58,4 @@
 - `:app` — `MainActivityViewModel`이 `start()`를 부르고, `authState`로 루트를 그리며, `userId`를 관찰해 계측 신원을 배선한다.
 - `:feature:login` — `auth/login` 교환 결과를 `persist()`로 넘긴다.
 - `:feature:settings` — 로그아웃 진입점. `signOut()`을 부른다.
+- `:feature:onboarding` — 이탈(뒤로가기) 로그아웃도 같은 `signOut()`을 부른다 — 진입점에 따라 서버 세션이 남고 안 남고가 갈리면 안 된다.

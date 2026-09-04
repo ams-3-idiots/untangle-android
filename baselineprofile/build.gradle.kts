@@ -29,6 +29,13 @@ android {
 
     targetProjectPath = ":app"
 
+    // com.android.test 모듈은 대상 앱과 같은 flavor 차원을 선언해야 variant가 매칭된다.
+    flavorDimensions += "env"
+    productFlavors {
+        create("dev") { dimension = "env" }
+        create("prod") { dimension = "env" }
+    }
+
     // aosp image (no Play Services) — the profile capture needs root access.
     testOptions.managedDevices.allDevices {
         create<ManagedVirtualDevice>("pixel6Api34") {
@@ -42,6 +49,12 @@ android {
 baselineProfile {
     managedDevices += "pixel6Api34"
     useConnectedDevices = true
+}
+
+androidComponents {
+    // :app은 prod의 nonMinifiedRelease·benchmarkRelease variant를 만들지 않는다(비활성화됨) —
+    // 매칭될 대상이 없어 이 모듈의 prod variant도 함께 꺼둔다.
+    beforeVariants(selector().withFlavor("env", "prod")) { it.enable = false }
 }
 
 dependencies {

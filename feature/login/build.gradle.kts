@@ -22,9 +22,9 @@ android {
         buildConfig = true
     }
 
-    buildTypes {
-        // debug에만 방출 — 테스트 키가 release 아티팩트에 실리지 않아야 한다.
-        getByName("debug") {
+    productFlavors {
+        // dev에만 방출 — 테스트 키가 스토어 아티팩트(prodRelease)에 실리지 않아야 한다.
+        getByName("dev") {
             buildConfigField("String", "TEST_KEY", testKeyField)
         }
     }

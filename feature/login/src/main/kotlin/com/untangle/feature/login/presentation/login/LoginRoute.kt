@@ -79,7 +79,7 @@ fun LoginRoute() {
                         }
                 }
             },
-            onDevSignInClick = { viewModel.handleIntent(LoginContract.Intent.DevSignIn) },
+            onTestSignInClick = { viewModel.handleIntent(LoginContract.Intent.TestSignIn) },
             modifier = Modifier.padding(padding),
         )
     }

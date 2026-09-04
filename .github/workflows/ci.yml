@@ -40,8 +40,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: testDebugUnitTest (전 모듈)
-        run: ./gradlew testDebugUnitTest
+      - name: testDevDebugUnitTest (전 모듈)
+        run: ./gradlew testDevDebugUnitTest
 
       # 실패했을 때 로그만으로는 어느 단언이 깨졌는지 좁히기 어렵다.
       - name: 테스트 리포트 업로드
@@ -54,8 +54,8 @@ jobs:
             **/build/test-results/
           retention-days: 7
 
-  assemble:
-    name: 빌드 (debug + release)
+  assemble-debug:
+    name: 빌드 (debug)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -70,11 +70,29 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: assembleDebug
-        run: ./gradlew :app:assembleDebug
+      - name: assembleDevDebug
+        run: ./gradlew :app:assembleDevDebug
 
-      # release는 R8(minify + 리소스 축소)을 태우는 유일한 경로다 — keep 규칙이 깨지면
+  # release는 debug와 별도 잡이다 — 한 잡에서 순차 실행하면 두 빌드 시간이 그대로
+  # 더해져 벽시계가 두 배가 된다(실측 8분 30초 + 8분 32초).
+  assemble-release:
+    name: 빌드 (release · R8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # prodRelease는 스토어에 나가는 산출물이자 R8(minify + 리소스 축소)을 태우는 경로다 — keep 규칙이 깨지면
       # 여기서만 드러난다. Crashlytics 매핑 업로드는 제외한다: PR마다 프로덕션 프로젝트로
       # 매핑을 올리는 것은 밖으로 나가는 부작용이고 R8 검증에는 필요 없다.
-      - name: assembleRelease (R8)
-        run: ./gradlew :app:assembleRelease -x uploadCrashlyticsMappingFileRelease
+      - name: assembleProdRelease (R8)
+        run: ./gradlew :app:assembleProdRelease -x uploadCrashlyticsMappingFileProdRelease
