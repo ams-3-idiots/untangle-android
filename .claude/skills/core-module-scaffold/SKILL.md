@@ -57,7 +57,7 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 - 다른 core에 의존하지 않는다(순수 디자인). `UntangleTheme`, 색/타이포/모양, atom 컴포넌트(Button/Card/TextField/Chip). 미니멀·저인지부하 기조.
 
 ### core:ui (`untangle.android.library.compose`)
-- designsystem+common 의존(공유 도메인 모델 없음, #23). 여러 피처가 공유하는 stateful 컴포넌트(ItemRow, EmptyState, 캡처 피드백 햅틱 훅 등). 한 피처 전용이면 여기 두지 말 것.
+- designsystem+common 의존(공유 도메인 모델 없음, #23). 여러 피처가 공유하는 stateful 컴포넌트(`UntangleDetailSheet`·`UntangleCheckRow`·`UntangleEmptyState` 등). 한 피처 전용이면 여기 두지 말 것.
 
 ### core:navigation (`untangle.android.library`)
 - 내부 의존 0(+nav3 runtime, serialization; 공유 도메인 모델 없음, #23). 피처 간 이동 목적지를 `NavKey`로 정의:
@@ -71,7 +71,7 @@ description: "Untangle의 core 모듈(common, designsystem, ui, navigation, anal
 - 신호 도메인별 `event`/`crash`/`replay` × `{api,impl}` + `di`(#230). **`impl/`엔 public 심볼이 0**이라 폴더가 곧 가시성 경계다. 이 분리의 근거는 **벤더 교체**(Firebase↔Stub, buildType `@Binds`)이며 — 그 축이 없는 모듈은 따라 하지 않는다(위 공개 표면 규칙).
 
 ### core:datastore (`untangle.android.library` + hilt)
-- Preference DataStore 배선. `Flow`로 노출, Hilt provides. common 의존(공유 도메인 모델 없음, #23). **진짜 공유(세션/인증) prefs만 최소한** 둔다 — 피처 전용 prefs는 각 피처 `data/`가 소유(계약 §3-A, Principle B). 로그아웃 일괄 clear는 `Clearable` seam(문서화 패턴·미배선). 저장할 구체 키는 미확정 → 최소 골격만.
+- Preference DataStore 배선. `Flow`로 노출, Hilt provides. common 의존(공유 도메인 모델 없음, #23). **진짜 공유(세션/인증) prefs만 최소한** 둔다 — 피처 전용 prefs는 각 피처 `data/`가 소유(계약 §3-A, Principle B). 로그아웃 일괄 clear는 계정 수명을 공유하는 키를 한 파일에 모아 `clear()` 한 번으로 끝낸다(계약 §3-A).
 
 ### core:database (`untangle.android.library` + room + hilt)
 - Room 배선: `UntangleDatabase` + 최소 placeholder Entity/DAO(Flow 반환). common 의존. 공유 도메인 모델이 없으므로(#23) Entity↔도메인 매핑은 이 모듈이 아니라 소비자 피처 `data/repository/`의 Repository 구현이 자기 `domain/model` 타입으로 수행(계약 §4 — DAO는 그 Repository에 주입되는 local datasource) — 이 모듈은 Entity/DAO만 노출. Hilt로 DB/DAO 제공. 실제 스키마는 제품 스펙 확정 시.
