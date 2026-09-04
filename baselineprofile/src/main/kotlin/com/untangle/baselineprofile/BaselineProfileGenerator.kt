@@ -54,8 +54,8 @@ class BaselineProfileGenerator {
     }
 
     companion object {
-        /** Hardcoded copy of `:app` defaultConfig.applicationId. */
-        private const val PACKAGE_NAME = "untangle.ai.kr"
+        /** Hardcoded copy of `:app` applicationId for the dev flavor (defaultConfig + ".dev" suffix). */
+        private const val PACKAGE_NAME = "untangle.ai.kr.dev"
 
         // Hardcoded copies — originals live in TodoScreen.kt / MainActivity.kt (see class KDoc).
         private const val TODAY_LIST_TAG = "today_list"

@@ -76,20 +76,25 @@ android {
                 "proguard-rules.pro",
             )
         }
-        // Macrobenchmark 대상 variant: release 대표성(비디버거블·profileable)을 갖되 debug
-        // 서명이다 — 벤치마크는 로컬 루프라 upload 키스토어 존재에 의존해선 안 된다.
-        create("benchmark") {
-            initWith(getByName("release"))
-            // initWith가 원본 build type의 buildConfigField를 복사하므로 이 줄이 그보다 앞서면
-            // "release"로 덮여 모든 벤치마크 실행이 프로덕션으로 기록된다.
-            buildConfigField("String", "ANALYTICS_ENV", "\"benchmark\"")
-            signingConfig = signingConfigs.getByName("debug")
-            // 라이브러리 모듈(feature/core)은 debug/release variant만 만든다.
-            matchingFallbacks += listOf("release")
-            isDebuggable = false
-            isProfileable = true
-        }
     }
+}
+
+androidComponents {
+    // prod는 스토어 빌드만 산다. androidx.baselineprofile 플러그인이 만드는
+    // benchmarkRelease·nonMinifiedRelease는 dev 쪽만 쓴다(:baselineprofile도 dev flavor).
+    listOf("benchmarkRelease", "nonMinifiedRelease").forEach { type ->
+        beforeVariants(selector().withFlavor("env", "prod").withBuildType(type)) { it.enable = false }
+    }
+    // release build type의 signingConfig(upload)가 flavor 지정보다 우선하므로 variant 단위로 덮는다.
+    // dev 산출물은 서로 덮어 설치할 수 있어야 하므로 dev flavor 전체가 같은 키(debug)를 쓴다.
+    onVariants(selector().withFlavor("env", "dev")) { variant ->
+        variant.signingConfig?.setConfig(android.signingConfigs.getByName("debug"))
+    }
+}
+
+baselineProfile {
+    // 프로필은 dev variant에서만 생성되지만 적용 대상은 prodRelease다 — src/main으로 병합한다.
+    mergeIntoMain = true
 }
 
 dependencies {
