@@ -6,19 +6,19 @@ import com.untangle.core.common.device.DEVICE_INFO
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.checkResponse
 import com.untangle.feature.login.data.remote.dto.toAuthTokens
-import com.untangle.feature.login.data.remote.service.DebugTestLoginRequestDto
-import com.untangle.feature.login.data.remote.service.DebugTestLoginService
+import com.untangle.feature.login.data.remote.service.TestLoginRequestDto
+import com.untangle.feature.login.data.remote.service.TestLoginService
 
 internal const val AUTH_LOG_TAG = "UntangleAuth"
 
 /** 실패는 `null`로 degrade하고 취소만 전파한다. [label]은 logcat에서 두 진입점을 가르는 용도뿐. */
-internal suspend fun DebugTestLoginService.acquireTestSession(
+internal suspend fun TestLoginService.acquireTestSession(
     testKey: String,
     label: String,
 ): AuthTokens? = runCatchingCancellable {
     checkResponse(
         testLogin(
-            DebugTestLoginRequestDto(
+            TestLoginRequestDto(
                 testKey = testKey,
                 deviceInfo = DEVICE_INFO,
             ),

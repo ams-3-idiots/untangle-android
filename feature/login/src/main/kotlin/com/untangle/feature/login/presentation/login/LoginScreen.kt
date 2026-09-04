@@ -33,7 +33,7 @@ import com.untangle.feature.login.presentation.component.LegalConsentNotice
 internal fun LoginScreen(
     state: LoginContract.State,
     onGoogleSignInClick: () -> Unit,
-    onDevSignInClick: () -> Unit,
+    onTestSignInClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -91,12 +91,12 @@ internal fun LoginScreen(
             enabled = !state.isLoading,
         )
 
-        // debug 전용 진입점 — 실 CTA와 혼동되지 않게 낮은 위계로 둔다.
-        if (state.devLoginAvailable) {
+        // dev flavor 전용 진입점 — 실 CTA와 혼동되지 않게 낮은 위계로 둔다.
+        if (state.testLoginAvailable) {
             Spacer(Modifier.height(UntangleTheme.dimens.space2))
             UntangleButton(
                 text = stringResource(R.string.login_dev_sign_in),
-                onClick = onDevSignInClick,
+                onClick = onTestSignInClick,
                 style = UntangleButtonStyle.Text,
                 role = UntangleButtonRole.Assistive,
                 size = UntangleButtonSize.Small,
@@ -119,7 +119,7 @@ private fun LoginScreenPreview() {
         LoginScreen(
             state = LoginContract.State(),
             onGoogleSignInClick = {},
-            onDevSignInClick = {},
+            onTestSignInClick = {},
         )
     }
 }
@@ -131,19 +131,19 @@ private fun LoginScreenLoadingPreview() {
         LoginScreen(
             state = LoginContract.State(isLoading = true),
             onGoogleSignInClick = {},
-            onDevSignInClick = {},
+            onTestSignInClick = {},
         )
     }
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun LoginScreenDevLoginPreview() {
+private fun LoginScreenTestLoginPreview() {
     UntangleTheme {
         LoginScreen(
-            state = LoginContract.State(devLoginAvailable = true),
+            state = LoginContract.State(testLoginAvailable = true),
             onGoogleSignInClick = {},
-            onDevSignInClick = {},
+            onTestSignInClick = {},
         )
     }
 }
