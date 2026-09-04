@@ -9,6 +9,7 @@ import com.untangle.feature.login.R
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
 import com.untangle.feature.login.domain.usecase.LoginWithGoogleUseCase
+import com.untangle.feature.login.domain.usecase.StartGuestSessionUseCase
 import com.untangle.feature.login.domain.usecase.TestLoginUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -18,6 +19,7 @@ import javax.inject.Inject
 internal class LoginViewModel @Inject constructor(
     private val loginWithGoogle: LoginWithGoogleUseCase,
     private val testLogin: TestLoginUseCase,
+    private val startGuestSession: StartGuestSessionUseCase,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<LoginContract.State, LoginContract.Intent, LoginContract.Event, LoginContract.SideEffect>(
     LoginContract.State(testLoginAvailable = testLogin.isAvailable),
@@ -38,6 +40,15 @@ internal class LoginViewModel @Inject constructor(
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
                     testLogin()
+                        .also { dispatch(LoginContract.Event.LoginFinished) }
+                        .onFailure { reportFailure(it) }
+                }
+            }
+
+            LoginContract.Intent.StartAsGuest -> {
+                dispatch(LoginContract.Event.LoginStarted)
+                viewModelScope.launch {
+                    startGuestSession()
                         .also { dispatch(LoginContract.Event.LoginFinished) }
                         .onFailure { reportFailure(it) }
                 }

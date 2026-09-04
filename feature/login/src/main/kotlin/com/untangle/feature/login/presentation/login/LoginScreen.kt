@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -32,6 +33,7 @@ import com.untangle.feature.login.presentation.component.LegalConsentNotice
 @Composable
 internal fun LoginScreen(
     state: LoginContract.State,
+    onGuestStartClick: () -> Unit,
     onGoogleSignInClick: () -> Unit,
     onTestSignInClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -86,6 +88,19 @@ internal fun LoginScreen(
         }
         Spacer(Modifier.height(UntangleTheme.dimens.space2))
 
+        // 이 화면의 주 CTA — 계정 없이 바로 시작한다.
+        UntangleButton(
+            text = stringResource(R.string.login_guest_start),
+            onClick = onGuestStartClick,
+            modifier = Modifier.fillMaxWidth(),
+            style = UntangleButtonStyle.Solid,
+            role = UntangleButtonRole.Primary,
+            size = UntangleButtonSize.Large,
+            enabled = !state.isLoading,
+        )
+
+        Spacer(Modifier.height(UntangleTheme.dimens.space2))
+
         GoogleSignInButton(
             onClick = onGoogleSignInClick,
             enabled = !state.isLoading,
@@ -118,6 +133,7 @@ private fun LoginScreenPreview() {
     UntangleTheme {
         LoginScreen(
             state = LoginContract.State(),
+            onGuestStartClick = {},
             onGoogleSignInClick = {},
             onTestSignInClick = {},
         )
@@ -130,6 +146,7 @@ private fun LoginScreenLoadingPreview() {
     UntangleTheme {
         LoginScreen(
             state = LoginContract.State(isLoading = true),
+            onGuestStartClick = {},
             onGoogleSignInClick = {},
             onTestSignInClick = {},
         )
@@ -142,6 +159,7 @@ private fun LoginScreenTestLoginPreview() {
     UntangleTheme {
         LoginScreen(
             state = LoginContract.State(testLoginAvailable = true),
+            onGuestStartClick = {},
             onGoogleSignInClick = {},
             onTestSignInClick = {},
         )
