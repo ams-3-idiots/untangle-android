@@ -1,39 +1,17 @@
 <resources>
-    <!-- Credential Manager(GetGoogleIdOption)에 넘기는 OAuth **Web Client ID**(client_type 3).
-         Android 클라이언트 ID(type 1)가 아니라 Web 쪽을 써야 서버가 검증할 수 있는 ID 토큰의
-         audience가 맞는다. 출처: app/google-services.json의 oauth_client[client_type=3].
-         지문 등록된 인증서로 서명된 빌드에서만 유효(debug 키스토어 SHA-1 등록됨; release
-         키스토어·Play App Signing 지문은 서명 구성 후 Firebase에 추가 등록 필요). -->
-    <string name="google_web_client_id" translatable="false">507198988361-uk6472p8tk4fafrgoc6sg3bmm60j7had.apps.googleusercontent.com</string>
-
     <string name="login_hero_title">생각을 정리하고,\n바로 시작해보세요</string>
     <string name="login_hero_subtitle">Untangle과 함께 할 일을 잘게 나눠\n오늘 할 하나를 정해요</string>
 
-    <!-- 이 화면의 주 CTA — 계정 없이 게스트 세션으로 바로 시작한다. -->
+    <!-- 이 화면의 유일한 CTA — 계정 없이 게스트 세션으로 바로 시작한다. -->
     <string name="login_guest_start">시작하기</string>
 
-    <!-- Google Identity 브랜딩 가이드라인의 승인 문구 — 임의 문안으로 바꾸지 말 것. -->
-    <string name="login_google_sign_in">Google 계정으로 로그인</string>
-
-    <!-- dev flavor 전용 진입점(스토어 빌드에선 도달 불가). -->
-    <string name="login_dev_sign_in">개발 계정으로 로그인</string>
-
-    <!-- 로그인 실패 스낵바. 분류는 LoginRepositoryImpl의 3분기(HTTP/오프라인/기타)가 정한다. -->
-    <string name="login_error_invalid_token">구글 계정 확인에 실패했어요. 다시 시도해주세요.</string>
+    <!-- 게스트 세션 발급 실패 스낵바. 분류는 LoginRepositoryImpl의 3분기(HTTP/오프라인/기타)가 정한다. -->
     <string name="login_error_validation">로그인 요청이 올바르지 않아요. 다시 시도해주세요.</string>
     <!-- 429 — 서버가 재시도 간격을 명시하지 않아 자동 재시도 대신 수동 재시도를 안내한다. -->
     <string name="login_error_rate_limited">지금은 시작할 수 없어요. 잠시 후 다시 시도해주세요.</string>
     <string name="login_error_server">일시적인 서버 문제로 로그인하지 못했어요. 잠시 후 다시 시도해주세요.</string>
     <string name="login_error_offline">네트워크 연결을 확인해주세요.</string>
     <string name="login_error_generic">로그인에 실패했어요. 잠시 후 다시 시도해주세요.</string>
-
-    <!-- dev flavor의 테스트 로그인 seam이 세션을 못 얻음 — 스토어 빌드에는 이 경로가 없다. -->
-    <string name="login_error_dev_unavailable">개발 계정으로 로그인하지 못했어요. TEST_KEY와 서버 상태를 확인해주세요.</string>
-
-    <!-- Credential Manager 단계 실패의 폴백(플랫폼 예외에 메시지가 없을 때만). -->
-    <string name="login_error_google_cancelled">구글 로그인을 취소했어요</string>
-    <!-- %1$s = Credential Manager가 돌려준 자격 증명 type. -->
-    <string name="login_error_unexpected_credential">예상치 못한 자격 증명 형식이에요 (%1$s).</string>
 
     <!-- 만 14세 확인 + 약관·처리방침 동의 고지. 링크 두 개는 인자로 끼워 넣고, 그 구간을 런타임에
          찾아 링크를 붙인다 — 문장을 조각으로 쪼개면 어순이 한국어에 묶여 번역 시 순서가 깨진다.

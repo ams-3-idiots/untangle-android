@@ -15,7 +15,7 @@
 
 | wire 이름 | 콘솔 표시 이름 | 범위 | 등록일 | 값 | 심는 곳 |
 |---|---|---|---|---|---|
-| `app_user_id` | `app_user_Id` — 콘솔 등록값 그대로(대문자 `I`는 오타가 아니다). wire 이름은 소문자 `app_user_id` | 사용자 | _(등록됨 · 날짜 미기록)_ | 서버 `LoginResponse.userId` (36자 UUID) | `MainActivityViewModel`이 `TokenManager.userId`를 관찰해 `setUserProperty` |
+| `app_user_id` | `app_user_Id` — 콘솔 등록값 그대로(대문자 `I`는 오타가 아니다). wire 이름은 소문자 `app_user_id` | 사용자 | _(등록됨 · 날짜 미기록)_ | 서버 `auth/guest` 201 응답의 `userId` (36자 UUID) — **재설치하면 새 값이 된다**(게스트에는 계정 복구 수단이 없다) | `MainActivityViewModel`이 `TokenManager.userId`를 관찰해 `setUserProperty` |
 | `entry_medium` | Entry medium | 사용자 | 2026-09-04 | `referral` \| `paid` \| `store_organic` \| `unknown` \| passthrough(#261 매핑) — iOS는 `unknown` | `InstallAttribution` (app) → `setUserProperty`, 설치당 1회 |
 | `entry_source` | Entry source | 사용자 | 2026-09-04 | `utm_source` 원값(`threads`·`instagram`·`google-play`…) \| `unknown` — iOS는 `appstore` | `InstallAttribution` (app), 설치당 1회 |
 

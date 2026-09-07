@@ -3,73 +3,57 @@ package com.untangle.feature.login.presentation.login
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
-import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.login.R
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
-import com.untangle.feature.login.domain.usecase.LoginWithGoogleUseCase
-import com.untangle.feature.login.domain.usecase.StartGuestSessionUseCase
-import com.untangle.feature.login.domain.usecase.TestLoginUseCase
+import com.untangle.feature.login.domain.repository.LoginRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 internal class LoginViewModel @Inject constructor(
-    private val loginWithGoogle: LoginWithGoogleUseCase,
-    private val testLogin: TestLoginUseCase,
-    private val startGuestSession: StartGuestSessionUseCase,
+    private val loginRepository: LoginRepository,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<LoginContract.State, LoginContract.Intent, LoginContract.Event, LoginContract.SideEffect>(
-    LoginContract.State(testLoginAvailable = testLogin.isAvailable),
+    LoginContract.State(devSessionAvailable = loginRepository.isDevSessionAvailable),
 ) {
 
     override fun handleIntent(intent: LoginContract.Intent) {
         when (intent) {
-            is LoginContract.Intent.SubmitCredential -> {
-                dispatch(LoginContract.Event.LoginStarted)
-                viewModelScope.launch {
-                    loginWithGoogle(intent.credential)
-                        .also { dispatch(LoginContract.Event.LoginFinished) }
-                        .onFailure { reportFailure(it) }
-                }
-            }
-
-            LoginContract.Intent.TestSignIn -> {
-                dispatch(LoginContract.Event.LoginStarted)
-                viewModelScope.launch {
-                    testLogin()
-                        .also { dispatch(LoginContract.Event.LoginFinished) }
-                        .onFailure { reportFailure(it) }
-                }
-            }
-
             LoginContract.Intent.StartAsGuest -> {
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
-                    startGuestSession()
+                    loginRepository.startGuestSession()
                         .also { dispatch(LoginContract.Event.LoginFinished) }
                         .onFailure { reportFailure(it) }
                 }
             }
 
-            is LoginContract.Intent.SignInFailed ->
-                reportFailure(intent.reason, intent.message ?: uiText(R.string.login_error_google_cancelled))
+            LoginContract.Intent.StartAsDev -> {
+                dispatch(LoginContract.Event.LoginStarted)
+                viewModelScope.launch {
+                    loginRepository.startDevSession()
+                        .also { dispatch(LoginContract.Event.LoginFinished) }
+                        .onFailure { reportFailure(it) }
+                }
+            }
         }
     }
 
+    /** 계측과 스낵바가 한쪽만 빠질 수 없도록 실패 경로는 이 함수 하나를 지난다. */
     private fun reportFailure(error: Throwable) {
         val failure = error as? LoginFailure
-        reportFailure(
-            reason = failure?.reason ?: LoginFailureReason.UNKNOWN,
-            message = failure?.userMessage ?: uiText(R.string.login_error_generic),
+        analytics.logEvent(
+            EVENT_LOGIN_FAILED,
+            mapOf(PARAM_REASON to (failure?.reason ?: LoginFailureReason.UNKNOWN).wire),
         )
-    }
-
-    private fun reportFailure(reason: LoginFailureReason, message: UiText) {
-        analytics.logEvent(EVENT_LOGIN_FAILED, mapOf(PARAM_REASON to reason.wire))
-        setSideEffect(LoginContract.SideEffect.ShowMessage(message))
+        setSideEffect(
+            LoginContract.SideEffect.ShowMessage(
+                failure?.userMessage ?: uiText(R.string.login_error_generic),
+            ),
+        )
     }
 
     override fun reduce(

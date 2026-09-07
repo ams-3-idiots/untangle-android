@@ -1,0 +1,7 @@
+<resources>
+    <!-- `src/main`의 참조가 두 flavor에서 모두 해석돼야 하므로 키만 남긴다. prod에서는 seam이
+         언제나 사용 불가라 어느 값도 화면에 닿지 않는다 — 값을 채우면 개발 계정 문구가 스토어
+         아티팩트의 resources.arsc에 실린다. -->
+    <string name="login_dev_start" translatable="false"></string>
+    <string name="login_error_dev_unavailable" translatable="false"></string>
+</resources>

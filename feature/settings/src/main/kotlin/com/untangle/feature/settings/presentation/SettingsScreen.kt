@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.PrivacyTip
@@ -58,7 +57,6 @@ internal fun SettingsScreen(
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
 
-    var showLogoutDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
 
     val rowModifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2)
@@ -110,13 +108,6 @@ internal fun SettingsScreen(
             )
 
             DangerActionRow(
-                title = stringResource(R.string.settings_row_logout),
-                icon = Icons.AutoMirrored.Filled.Logout,
-                onClick = { showLogoutDialog = true },
-                modifier = rowModifier,
-            )
-
-            DangerActionRow(
                 title = stringResource(R.string.settings_row_delete_account),
                 icon = UntangleIcons.Trash,
                 onClick = { if (!state.isDeletingAccount) showDeleteAccountDialog = true },
@@ -148,20 +139,6 @@ internal fun SettingsScreen(
                 onIntent(SettingsContract.Intent.SubmitFeedback(typeIndex, detailText))
             },
             onDismissRequest = { onIntent(SettingsContract.Intent.CloseReportSheet) },
-        )
-    }
-
-    if (showLogoutDialog) {
-        UntangleDialog(
-            title = stringResource(R.string.settings_logout_dialog_title),
-            text = stringResource(R.string.settings_logout_dialog_body),
-            confirmLabel = stringResource(R.string.settings_row_logout),
-            destructive = true,
-            onConfirm = {
-                showLogoutDialog = false
-                onIntent(SettingsContract.Intent.Logout)
-            },
-            onDismissRequest = { showLogoutDialog = false },
         )
     }
 

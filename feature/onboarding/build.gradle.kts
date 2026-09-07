@@ -7,10 +7,10 @@ android {
 }
 
 dependencies {
-    // 이탈 로그아웃 = 설정과 같은 signOut() 경로(서버 폐기 포함).
-    implementation(projects.core.auth)
-
     implementation(projects.core.datastore)
+
+    // SideEffect.ExitApp이 쓰는 LocalActivity — feature convention 기본 의존에 없다.
+    implementation(libs.androidx.activity.compose)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

@@ -17,9 +17,8 @@ permissions:
   contents: read
 
 env:
-  # local.properties(gitignored)의 sdk.dir을 대신한다. 그 파일의 나머지 키(BASE_URL·TEST_KEY·
-  # 서명 자격증명)는 전부 빌드 스크립트에 폴백이 있어 CI에 시크릿을 주입하지 않는다 —
-  # TEST_KEY가 비면 dev 로그인 seam이 꺼진 채 빌드된다(의도된 결과).
+  # local.properties(gitignored)의 sdk.dir을 대신한다. 그 파일의 나머지 키(BASE_URL·서명
+  # 자격증명)는 전부 빌드 스크립트에 폴백이 있어 CI에 시크릿을 주입하지 않는다.
   GRADLE_OPTS: -Dorg.gradle.daemon=false
 
 jobs:

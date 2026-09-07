@@ -1,6 +1,5 @@
 package com.untangle.core.auth
 
-import android.util.Log
 import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
@@ -8,6 +7,7 @@ import com.untangle.core.common.device.DEVICE_INFO
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.datastore.user.StoredSession
 import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.network.error.HttpResponseException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -91,9 +91,9 @@ class TokenManager internal constructor(
      * 이미 세션이 있어 부르지 않았다는 뜻이다. 실패는 던져진 예외를 그대로 실어 보낸다 —
      * 사용자 문구로의 번역은 `feature:login`의 Repository 한 곳이 맡는다.
      *
-     * **갱신·로그아웃과 같은 [mutex]를 쓴다.** 서버 발급은 멱등하지 않아 두 번 부르면 계정이 둘
-     * 생긴다. 같은 락이라야 "저장된 토큰 검사"와 "발급"이 한 임계 구역으로 묶이고, 발급·갱신·
-     * 로그아웃이 한 줄로 직렬화된다. 락을 따로 두면 그 원자성이 깨진다.
+     * **갱신과 같은 [mutex]를 쓴다.** 서버 발급은 멱등하지 않아 두 번 부르면 계정이 둘
+     * 생긴다. 같은 락이라야 "저장된 토큰 검사"와 "발급"이 한 임계 구역으로 묶이고, 발급·갱신이
+     * 한 줄로 직렬화된다. 락을 따로 두면 그 원자성이 깨진다.
      *
      * **검사가 락 안에 있어야 한다** — 밖이면 두 호출이 동시에 "없음"을 읽고 둘 다 발급을 보낸다.
      *
@@ -138,39 +138,11 @@ class TokenManager internal constructor(
         val session = StoredSession(
             accessToken = tokens.accessToken,
             refreshToken = tokens.refreshToken,
-            // 부재는 "모른다"이지 "없다"가 아니다 — 그대로 덮으면 test-login 경로에서 식별자가 사라진다.
+            // 부재는 "모른다"이지 "없다"가 아니다 — 서버가 필드를 빠뜨린 응답 하나에 계측 신원이 사라진다.
             userId = tokens.userId ?: cache.userId(),
         )
         cache.set(session.toTokens())
         prefs.updateSession(session)
-    }
-
-    /**
-     * 사용자 로그아웃: 로컬을 비우고 **그 뒤에** 서버 세션을 폐기한다.
-     * **언제** 로그아웃할지는 화면이 정하고 **어떻게**는 여기가 안다 — 폐기가 refresh 토큰을 본문에
-     * 실어야 하는데 그 토큰은 이 모듈 밖으로 나가지 않기 때문이다.
-     *
-     * **로컬이 먼저다.** 폐기를 기다렸다 비우면 사용자가 로그아웃을 누른 뒤 네트워크 왕복이 끝날
-     * 때까지 화면이 그대로 서 있다(실측). 그래서 토큰을 붙잡아 두고 — 비우고 나면 무엇을 폐기할지
-     * 알 수 없다 — 비운 다음 뒤에서 따라 보낸다. 프로세스가 곧바로 죽으면 폐기가 유실되고 서버
-     * 세션은 만료까지 남는다: 되돌릴 수 없는 로컬 상태를 네트워크에 걸지 않는 대가다.
-     *
-     * **[mutex] 안에서 읽고 비운다** — 밖이면 폐기가 도는 사이 401 회전이 끼어들어 새 refresh
-     * 토큰을 발급받고, 우리는 이미 소비된 옛 토큰으로 폐기를 보내 **방금 생긴 세션이 서버에 그대로
-     * 살아남는다**.
-     */
-    suspend fun signOut() {
-        val refreshToken = mutex.withLock {
-            val token = cache.refreshToken()
-            forgetSession()
-            token
-        }
-        if (refreshToken != null) {
-            scope.launch {
-                runCatching { remote.logout(RefreshRequestDto(refreshToken)) }
-                    .onFailure { Log.w(TAG, "sign-out: server revoke failed (${it.javaClass.simpleName})") }
-            }
-        }
     }
 
     /**
@@ -213,14 +185,25 @@ class TokenManager internal constructor(
                         cache.token()
                     }
                 },
-                onFailure = { forceLogout() },
+                // 서버가 이 토큰을 거절한 것만 세션 파기다. 오프라인·5xx는 토큰이 멀쩡한데 닿지
+                // 못한 것이라 비우면 안 된다 — 게스트에는 재로그인이 없어 복구가 곧 **새 계정**이고,
+                // 그 순간 서버에 쌓인 대화와 계측 신원이 영구히 끊긴다.
+                onFailure = { error -> if (error.isSessionRejected()) forceLogout() else null },
             )
         }
     }
 
     /**
-     * 갱신이 거절됐을 때의 강제 로그아웃 — 계정 수명을 공유하는 키가 통째로 사라진다(재로그인 =
-     * 재온보딩).
+     * 서버가 refresh 토큰 자체를 거절했는가. 401·403만 해당한다 — 그 둘이 "이 토큰으로는 다시
+     * 발급하지 않는다"는 뜻이고, 나머지(429·5xx·전송 실패)는 토큰의 유효성에 대해 아무 말도 하지
+     * 않는다. 넓게 잡으면 네트워크가 잠깐 끊긴 사용자가 계정을 잃는다.
+     */
+    private fun Throwable.isSessionRejected(): Boolean =
+        this is HttpResponseException && (rawCode == 401 || rawCode == 403)
+
+    /**
+     * 갱신이 거절됐을 때의 강제 로그아웃 — 계정 수명을 공유하는 키가 통째로 사라진다(재발급 =
+     * 새 계정 = 서버 기록 단절).
      *
      * **세션이 애초에 없었으면 아무것도 지우지 않는다.** 미인증 요청도 401을 받고, 그 401이 여기까지
      * 오면(예: 로그인 교환 자체의 401) 지울 세션은 없는데 이름·온보딩 상태만 날아간다.
@@ -237,5 +220,3 @@ private fun StoredSession.toTokens() = AuthTokens(
     refreshToken = refreshToken,
     userId = userId,
 )
-
-private const val TAG = "UntangleAuth"

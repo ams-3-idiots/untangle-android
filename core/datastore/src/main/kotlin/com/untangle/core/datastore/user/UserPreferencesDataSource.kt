@@ -83,25 +83,6 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
-     * 로그인 provider가 준 표시 이름 — 온보딩 이름 스텝의 **프리필 제안**이지 확정값이 아니다.
-     * 확정값([userName])에 쓰면 게이트가 이름 스텝을 통째로 건너뛴다.
-     */
-    val suggestedName: Flow<String?> = dataStore.dataOrEmpty()
-        .map { prefs -> prefs[SUGGESTED_NAME]?.takeIf { it.isNotBlank() } }
-        .distinctUntilChanged()
-
-    /**
-     * **로그인 경로는 이름이 없어도 항상 호출한다** — 안 쓰면 직전 계정의 제안이 남아 다른 사람
-     * 이름이 프리필되는 창이 생긴다.
-     */
-    suspend fun setSuggestedName(name: String?) {
-        val suggestion = name?.trim()?.takeIf { it.isNotBlank() }
-        dataStore.edit { prefs ->
-            if (suggestion == null) prefs.remove(SUGGESTED_NAME) else prefs[SUGGESTED_NAME] = suggestion
-        }
-    }
-
-    /**
      * 온보딩 챗을 **한 번 열었는가** — 이름과 달리 "완주"가 아니라 "진입"이 기준이다. 완료를 기준으로
      * 삼으면 완료 조건(AI 호출 성공)이 계속 실패할 때 dismiss 불가 시트에 갇힌다. 강제는 **최초 1회
      * 세션**으로 소진되고, 그 세션을 끝까지 끄는 것은 app의 시트 래치 몫이다.
@@ -148,7 +129,6 @@ class UserPreferencesDataSource @Inject constructor(
             prefs.remove(REFRESH_TOKEN)
             prefs.remove(USER_ID)
             prefs.remove(USER_NAME)
-            prefs.remove(SUGGESTED_NAME)
             prefs.remove(ONBOARDING_CHAT_DONE)
         }
     }
@@ -158,7 +138,6 @@ class UserPreferencesDataSource @Inject constructor(
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val USER_ID = stringPreferencesKey("userId")
         val USER_NAME = stringPreferencesKey("userName")
-        val SUGGESTED_NAME = stringPreferencesKey("suggestedName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
     }

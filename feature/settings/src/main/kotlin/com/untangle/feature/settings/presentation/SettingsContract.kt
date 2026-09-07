@@ -23,8 +23,6 @@ internal interface SettingsContract {
 
         data object OpenPrivacy : Intent
 
-        data object Logout : Intent
-
         data object DeleteAccount : Intent
     }
 

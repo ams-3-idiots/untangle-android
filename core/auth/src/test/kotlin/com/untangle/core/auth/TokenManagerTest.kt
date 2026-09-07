@@ -1,6 +1,5 @@
 package com.untangle.core.auth
 
-import android.util.Log
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.GuestRequestDto
@@ -8,22 +7,20 @@ import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.auth.remote.TokenResponseDto
 import com.untangle.core.datastore.user.StoredSession
 import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.network.error.HttpResponseException
+import com.untangle.core.network.error.HttpResponseStatus
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.verify
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +32,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
@@ -57,21 +53,6 @@ class TokenManagerTest {
 
     /** 시작 상태는 이 값을 세팅해서 만든다 — 콜드스타트 = 하이드레이션 첫 방출. */
     private val persisted = MutableStateFlow<StoredSession?>(null)
-
-    /**
-     * `signOut`의 폐기 실패 분기가 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 —
-     * 모듈 전체의 `isReturnDefaultValues`를 켜지 않고 이 심볼만 잠재운다.
-     */
-    @Before
-    fun stubAndroidLog() {
-        mockkStatic(Log::class)
-        every { Log.w(any<String>(), any<String>()) } returns 0
-    }
-
-    @After
-    fun unstubAndroidLog() {
-        unmockkStatic(Log::class)
-    }
 
     @Before
     fun setUp() {
@@ -163,6 +144,34 @@ class TokenManagerTest {
     }
 
     @Test
+    fun `refresh - 오프라인 실패는 세션을 비우지 않는다`() = runTest {
+        // 게스트에는 재로그인이 없다 — 여기서 비우면 복구가 새 계정이 되어 서버에 쌓인 대화와
+        // 계측 신원이 영구히 끊긴다. 토큰은 멀쩡하고 닿지 못했을 뿐이므로 다음 401이 다시 시도한다.
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        coEvery { remote.refresh(any()) } throws IOException("offline")
+
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+
+        assertThat(cache.refreshToken()).isEqualTo(OLD_REFRESH)
+        assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
+        coVerify(exactly = 0) { prefs.clear() }
+    }
+
+    @Test
+    fun `refresh - 서버 5xx도 세션을 비우지 않는다`() = runTest {
+        // 5xx는 토큰의 유효성에 대해 아무 말도 하지 않는다.
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        coEvery { remote.refresh(any()) } throws httpError(500)
+
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+
+        assertThat(cache.refreshToken()).isEqualTo(OLD_REFRESH)
+        coVerify(exactly = 0) { prefs.clear() }
+    }
+
+    @Test
     fun `refresh - 응답에 한쪽 토큰만 오면 커밋하지 않고 강제 로그아웃`() = runTest {
         persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
         val manager = tokenManager()
@@ -177,7 +186,7 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `signOut - 영속 사본을 먼저 비운다`() = runTest {
+    fun `forgetSession - 영속 사본을 먼저 비운다`() = runTest {
         // 뒤집히면 prefs.clear()가 던져도 캐시는 이미 비어 로그아웃이 성공한 것처럼 보이고,
         // 파일에 남은 토큰을 다음 콜드스타트가 되살린다.
         persisted.value = storedSession(refreshToken = OLD_REFRESH)
@@ -195,12 +204,11 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `signOut - 호출 스코프가 걷혀도 로컬 clear를 끝낸다`() = runTest {
+    fun `forgetSession - 호출 스코프가 걷혀도 로컬 clear를 끝낸다`() = runTest {
         // clear가 인증 게이트를 뒤집어 호출자 스코프를 걷어낸다 — 취소 가능한 자리면 자기가
         // 유발한 전환에 자신이 잘려 토큰만 남은 반쪽 상태가 된다.
         persisted.value = storedSession(refreshToken = OLD_REFRESH)
         val manager = tokenManager()
-        coEvery { remote.logout(any()) } returns Unit
         val job = Job()
         var finished = false
         coEvery { prefs.clear() } coAnswers {
@@ -211,7 +219,7 @@ class TokenManagerTest {
         }
 
         CoroutineScope(UnconfinedTestDispatcher(testScheduler) + job)
-            .launch { manager.signOut() }
+            .launch { manager.forgetSession() }
 
         assertThat(finished).isTrue()
     }
@@ -225,61 +233,6 @@ class TokenManagerTest {
         assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
 
         coVerify(exactly = 0) { prefs.clear() }
-    }
-
-    @Test
-    fun `signOut - 로컬을 먼저 비우고 붙잡아 둔 토큰으로 서버 세션을 폐기한다`() = runTest {
-        persisted.value = storedSession(refreshToken = OLD_REFRESH)
-        val manager = tokenManager()
-        coEvery { remote.logout(any()) } returns Unit
-
-        manager.signOut()
-
-        // 폐기를 기다렸다 비우면 사용자가 네트워크 왕복이 끝날 때까지 로그아웃되지 않는다.
-        coVerifyOrder {
-            prefs.clear()
-            remote.logout(RefreshRequestDto(OLD_REFRESH))
-        }
-        // clear 뒤엔 캐시가 비므로, 폐기가 옛 토큰을 쓰려면 미리 붙잡아 둔 값이어야 한다.
-        assertThat(cache.token()).isNull()
-        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
-    }
-
-    @Test
-    fun `signOut - 폐기가 실패해도 로컬은 비운다`() = runTest {
-        persisted.value = storedSession(refreshToken = OLD_REFRESH)
-        val manager = tokenManager()
-        coEvery { remote.logout(any()) } throws IOException("offline")
-
-        manager.signOut()
-
-        // 서버에 닿지 못했다고 로그인 상태로 남기면 오프라인에서 로그아웃을 할 수 없다.
-        assertThat(cache.refreshToken()).isNull()
-        coVerify(exactly = 1) { prefs.clear() }
-    }
-
-    @Test
-    fun `signOut - 폐기가 응답하지 않아도 로그아웃은 즉시 끝난다`() = runTest {
-        persisted.value = storedSession(refreshToken = OLD_REFRESH)
-        val manager = tokenManager()
-        coEvery { remote.logout(any()) } coAnswers { awaitCancellation() }
-
-        // 폐기가 임계 경로에 있으면 이 호출이 여기서 멈춘다 — 실기기에서 관측된 로그아웃 지연.
-        manager.signOut()
-
-        coVerify(exactly = 1) { prefs.clear() }
-        assertThat(cache.refreshToken()).isNull()
-        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
-    }
-
-    @Test
-    fun `signOut - 저장된 토큰이 없으면 네트워크 없이 비운다`() = runTest {
-        val manager = tokenManager()
-
-        manager.signOut()
-
-        coVerify(exactly = 0) { remote.logout(any()) }
-        coVerify(exactly = 1) { prefs.clear() }
     }
 
     @Test
@@ -320,10 +273,11 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `refresh - 실패하면 메모리와 계정 prefs를 모두 비우고 null`() = runTest {
+    fun `refresh - 서버가 토큰을 거절하면 메모리와 계정 prefs를 모두 비우고 null`() = runTest {
+        // 대조군: 위 두 건이 "항상 유지"로 무너지면 회수된 세션이 영영 남는다.
         persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
         val manager = tokenManager()
-        coEvery { remote.refresh(any()) } throws IllegalStateException("refresh rejected")
+        coEvery { remote.refresh(any()) } throws httpError(401)
 
         assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
 
@@ -355,7 +309,7 @@ class TokenManagerTest {
             userId = USER_ID,
         )
         val manager = tokenManager()
-        // dev flavor의 test-login 세션은 userId를 모른 채 저장된다 — 부재는 "모른다"이지 "없다"가 아니다.
+        // 서버가 필드를 빠뜨린 응답 — 부재는 "모른다"이지 "없다"가 아니다.
         coEvery { remote.refresh(any()) } returns tokens()
 
         manager.refreshBlocking(STALE_ACCESS)
@@ -575,6 +529,12 @@ class TokenManagerTest {
         coVerify { prefs.updateSession(capture(written)) }
         return written.captured
     }
+
+    private fun httpError(code: Int) = HttpResponseException(
+        status = HttpResponseStatus.create(code),
+        rawCode = code,
+        errorRequestUrl = "https://example.test/auth/refresh",
+    )
 
     private fun storedSession(
         accessToken: String = NEW_ACCESS,

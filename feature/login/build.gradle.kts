@@ -22,30 +22,25 @@ android {
         buildConfig = true
     }
 
-    buildTypes {
-        // 테스트 키는 debug 빌드에만 실린다. `prodDebug`가 비활성화돼 있어 그 빌드 타입은
-        // devDebug 하나다.
-        getByName("debug") {
+    productFlavors {
+        // 키는 dev flavor에만 실린다 — prod에 달면 devRelease와 함께 스토어 빌드에도 들어간다.
+        getByName("dev") {
             buildConfigField("String", "TEST_KEY", testKeyField)
         }
     }
 }
 
 dependencies {
-    // 토큰 수명주기는 여기서 소유하지 않는다 — 교환 결과를 넘길 TokenManager만 본다.
+    // 토큰 수명주기는 여기서 소유하지 않는다 — 세션 발급을 위임할 TokenManager만 본다.
     implementation(projects.core.auth)
 
     implementation(projects.core.network)
-    implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
 
-    implementation(projects.core.datastore)
+    // Retrofit service는 dev flavor의 개발 계정 진입점 하나뿐이다.
+    devImplementation(libs.retrofit.core)
 
     implementation(libs.kotlinx.coroutines.android)
-
-    implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services.auth)
-    implementation(libs.googleid)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

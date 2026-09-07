@@ -47,19 +47,6 @@ internal class AccountRepositoryImpl @Inject constructor(
         )
 
     /**
-     * **언제** 로그아웃할지는 이 화면이 정하고, **어떻게**(서버 세션 폐기 → 로컬 clear)는
-     * `:core:auth`가 안다 — 폐기가 refresh 토큰을 필요로 하는데 그 토큰은 이 피처에 노출되지
-     * 않는다. 순서·best-effort·취소 불가는 [TokenManager.signOut] 계약이다.
-     *
-     * 여기서 한 번 더 감싸는 이유는 그 안의 prefs 쓰기가 손상·IO로 던질 수 있어서다 — 호출부인
-     * `viewModelScope`엔 핸들러가 없어 예외가 올라가면 사용자가 로그인된 채로 앱이 죽는다.
-     */
-    override suspend fun logout() {
-        runCatchingCancellable { tokenManager.signOut() }
-            .onFailure { Log.w(TAG, "logout: sign-out failed", it) }
-    }
-
-    /**
      * 서버 계정이 이미 사라진 되돌릴 수 없는 구간이라 **취소 밖에서** 돈다 — 취소 가능한 자리면
      * prefs clear가 게이트를 뒤집어 자기 뒤를 잘라낸다. 단계별 개별 `runCatching`인 이유는 Room이
      * 던지면 뒤의 prefs clear가 스킵돼 죽은 토큰에 갇히고, `onSuccess` 안이라 예외가 호출부까지

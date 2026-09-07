@@ -4,10 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.feature.settings.domain.repository.AccountRepository
 import com.untangle.feature.settings.domain.repository.ReportRepository
-import io.mockk.Runs
 import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,15 +48,6 @@ class SettingsViewModelTest {
         vm.handleIntent(SettingsContract.Intent.OpenPrivacy)
 
         assertThat(effects).containsExactly(SettingsContract.SideEffect.Navigate(PrivacyRoute))
-    }
-
-    @Test
-    fun `로그아웃 인텐트는 repository에 위임한다`() = runTest {
-        coEvery { accountRepository.logout() } just Runs
-
-        viewModel().handleIntent(SettingsContract.Intent.Logout)
-
-        coVerify(exactly = 1) { accountRepository.logout() }
     }
 
     @Test

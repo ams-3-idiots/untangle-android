@@ -40,7 +40,7 @@ internal fun OnboardingNameScreen(
     state: OnboardingContract.State,
     onNameChange: (String) -> Unit,
     onConfirm: () -> Unit,
-    onSignOut: () -> Unit,
+    onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -109,7 +109,7 @@ internal fun OnboardingNameScreen(
 
             // 유일한 이탈 수단이라 확인 모달로 한 겹 더 막지 않는다(뜻을 감춘 어포던스가 이 화면의
             // 뒤로가기를 없앤 원인이라 라벨도 결과를 그대로 말한다).
-            if (state.canSignOut) {
+            if (state.canExit) {
                 Spacer(Modifier.height(UntangleTheme.dimens.space5))
                 Text(
                     text = stringResource(R.string.onboarding_name_save_failure_hint),
@@ -119,8 +119,8 @@ internal fun OnboardingNameScreen(
                 )
                 Spacer(Modifier.height(UntangleTheme.dimens.space1))
                 UntangleButton(
-                    text = stringResource(R.string.onboarding_name_sign_out),
-                    onClick = onSignOut,
+                    text = stringResource(R.string.onboarding_name_restart),
+                    onClick = onExit,
                     style = UntangleButtonStyle.Text,
                     role = UntangleButtonRole.Assistive,
                     size = UntangleButtonSize.Small,
@@ -172,7 +172,7 @@ private fun OnboardingNameScreenPreview() {
             state = OnboardingContract.State(),
             onNameChange = {},
             onConfirm = {},
-            onSignOut = {},
+            onExit = {},
         )
     }
 }
@@ -185,7 +185,7 @@ private fun OnboardingNameScreenFilledPreview() {
             state = OnboardingContract.State(name = "김영희"),
             onNameChange = {},
             onConfirm = {},
-            onSignOut = {},
+            onExit = {},
         )
     }
 }
@@ -198,7 +198,7 @@ private fun OnboardingNameScreenEscapePreview() {
             state = OnboardingContract.State(name = "김영희", saveFailures = 2),
             onNameChange = {},
             onConfirm = {},
-            onSignOut = {},
+            onExit = {},
         )
     }
 }

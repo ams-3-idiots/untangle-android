@@ -29,13 +29,4 @@ internal interface AuthService {
     @Headers("X-Untangle-Auth-Skip: 1")
     @POST("auth/refresh")
     suspend fun refresh(@Body body: RefreshRequestDto): Response<TokenResponseDto>
-
-    /**
-     * 서버는 **본문의 refresh 토큰**으로 세션을 식별한다(Bearer가 아니다) — 그래서 auth-skip이
-     * 붙어도 성립하고, 붙여야만 한다: 만료된 access로 401을 받으면 갱신이 끼어들어 방금 회전시킨
-     * 토큰과 본문의 옛 토큰이 어긋난 채 재시도된다.
-     */
-    @Headers("X-Untangle-Auth-Skip: 1")
-    @POST("auth/logout")
-    suspend fun logout(@Body body: RefreshRequestDto): Response<Unit>
 }

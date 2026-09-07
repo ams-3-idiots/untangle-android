@@ -20,9 +20,7 @@
 #   Room                   `-keep class * extends androidx.room.RoomDatabase` — also
 #                          covers the generated *_Impl that Room resolves by name at
 #                          runtime, because it extends our database class.
-#   Hilt/Dagger, OkHttp, Compose, DataStore, credentials-play-services-auth
-#                          (the last keeps the reflectively loaded
-#                          CredentialProviderPlayServicesImpl — Google sign-in).
+#   Hilt/Dagger, OkHttp, Compose, DataStore
 #
 # So this file holds only what nothing else supplies. Verify what was actually
 # merged, and what was stripped, in:
