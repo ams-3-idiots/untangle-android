@@ -17,9 +17,8 @@ internal data class GuestRequestDto(
  * 방어적으로 전부 nullable이다 — 서버가 한쪽만 보내면 "토큰이 갱신됐다"고 착각한 채 빈 문자열을
  * 커밋하게 되고, 그 뒤 모든 요청이 401을 받는다.
  *
- * `auth/guest`·`auth/login`·`auth/refresh` 세 응답 모두 `userId`를 싣는다. 그래도 nullable인 것은
- * dev flavor의 `test-login`이 주지 않기 때문이고, 그 한 경로 때문에 `TokenManager`의 승계 분기가
- * 남는다.
+ * `userId`는 **익명 발급(`auth/guest`) 응답만 싣는다**(실측) — `auth/refresh`·`auth/login`·
+ * `test-login` 응답엔 없다. 계측 신원의 출처가 발급 하나뿐이라, 나머지 경로는 저장된 값을 승계한다.
  *
  * `expiresInSeconds`는 담지 않는다 — 이 앱은 만료를 선제적으로 계산하지 않고 401에 반응해서만
  * 갱신하므로 읽는 곳이 없다.

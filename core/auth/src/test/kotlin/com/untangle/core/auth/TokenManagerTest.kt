@@ -434,10 +434,12 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `refresh - 응답의 userId가 파싱되어 저장된다`() = runTest {
-        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+    fun `refresh - 응답에 userId가 실려 있어도 저장된 값을 바꾸지 않는다`() = runTest {
+        // 계측 신원의 출처는 발급 응답 하나다. 회전은 같은 사용자의 토큰을 바꿀 뿐이므로 갱신 응답이
+        // 무엇을 싣든 저장된 정본이 기준이고, 서버가 다른 값을 보내도 그것을 따라가지 않는다.
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH, userId = USER_ID)
         val manager = tokenManager()
-        coEvery { remote.refresh(any()) } returns tokens(userId = USER_ID)
+        coEvery { remote.refresh(any()) } returns tokens(userId = "other-user-id")
 
         manager.refreshBlocking(STALE_ACCESS)
 

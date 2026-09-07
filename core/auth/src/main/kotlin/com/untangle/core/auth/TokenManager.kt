@@ -209,7 +209,7 @@ class TokenManager internal constructor(
                         // `Authenticator` 안에서 터져 요청이 인증 실패가 아니라 크래시가 된다.
                         forceLogout()
                     } else {
-                        persist(AuthTokens(accessToken = access, refreshToken = refresh, userId = dto.userId))
+                        persist(AuthTokens(accessToken = access, refreshToken = refresh))
                         cache.token()
                     }
                 },
