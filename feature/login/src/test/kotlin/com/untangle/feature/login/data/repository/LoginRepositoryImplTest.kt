@@ -148,6 +148,39 @@ class LoginRepositoryImplTest {
         assertThat(repo.isTestLoginAvailable).isFalse()
     }
 
+    @Test
+    fun `startGuestSession - 새 세션이 발급되면(true) method=guest로 1회 기록된다`() = runTest {
+        coEvery { tokenManager.ensureGuestSession() } returns Result.success(true)
+
+        assertThat(repo.startGuestSession().isSuccess).isTrue()
+
+        verify(exactly = 1) { analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf("method" to "guest")) }
+    }
+
+    @Test
+    fun `startGuestSession - 저장된 세션이 있어 호출되지 않으면(false) 계측하지 않는다`() = runTest {
+        coEvery { tokenManager.ensureGuestSession() } returns Result.success(false)
+
+        assertThat(repo.startGuestSession().isSuccess).isTrue()
+
+        verify(exactly = 0) { analytics.logEvent(EVENT_LOGIN_COMPLETED, any()) }
+    }
+
+    @Test
+    fun `startGuestSession - 429는 rate_limited로 번역된다`() = runTest {
+        coEvery { tokenManager.ensureGuestSession() } returns
+            Result.failure(httpError(HttpResponseStatus.TooManyRequests))
+
+        assertThat(repo.startGuestSession().failure().reason).isEqualTo(LoginFailureReason.RATE_LIMITED)
+    }
+
+    @Test
+    fun `startGuestSession - IOException은 offline으로 번역된다`() = runTest {
+        coEvery { tokenManager.ensureGuestSession() } returns Result.failure(IOException("offline"))
+
+        assertThat(repo.startGuestSession().failure().reason).isEqualTo(LoginFailureReason.OFFLINE)
+    }
+
     private fun Result<Unit>.failure(): LoginFailure =
         exceptionOrNull() as LoginFailure
 

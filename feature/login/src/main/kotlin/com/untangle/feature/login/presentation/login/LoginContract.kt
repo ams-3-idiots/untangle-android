@@ -21,6 +21,8 @@ internal interface LoginContract {
         ) : Intent
 
         data object TestSignIn : Intent
+
+        data object StartAsGuest : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {

@@ -63,6 +63,7 @@ fun LoginRoute() {
     ) { padding ->
         LoginScreen(
             state = state,
+            onGuestStartClick = { viewModel.handleIntent(LoginContract.Intent.StartAsGuest) },
             onGoogleSignInClick = {
                 scope.launch {
                     // 계정 선택 창을 닫은 것은 `GetCredentialCancellationException`이라 여기서 잡혀

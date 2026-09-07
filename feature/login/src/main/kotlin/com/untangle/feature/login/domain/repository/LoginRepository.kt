@@ -14,4 +14,6 @@ internal interface LoginRepository {
     val isTestLoginAvailable: Boolean
 
     suspend fun testLogin(): Result<Unit>
+
+    suspend fun startGuestSession(): Result<Unit>
 }
