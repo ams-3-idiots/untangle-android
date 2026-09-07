@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +45,13 @@ internal fun OnboardingNameScreen(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val dismissKeyboard: () -> Unit = {
+        keyboardController?.hide()
+        focusManager.clearFocus(force = true)
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -88,7 +97,15 @@ internal fun OnboardingNameScreen(
                 shape = UntangleTheme.shapes.lg,
                 backgroundColor = UntangleTheme.colors.background.basic,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (state.canConfirm) onConfirm() }),
+                // onDone 지정 시 Compose 기본 Done 동작(키보드 숨김)이 대체되어 실행되지 않는다 — 직접 내린다.
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (state.canConfirm) {
+                            dismissKeyboard()
+                            onConfirm()
+                        }
+                    },
+                ),
                 enabled = !state.isSaving,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -102,7 +119,10 @@ internal fun OnboardingNameScreen(
             Spacer(Modifier.height(UntangleTheme.dimens.space5))
             ConfirmButton(
                 text = stringResource(R.string.onboarding_name_confirm),
-                onClick = onConfirm,
+                onClick = {
+                    dismissKeyboard()
+                    onConfirm()
+                },
                 enabled = state.canConfirm,
                 modifier = Modifier.fillMaxWidth(),
             )
