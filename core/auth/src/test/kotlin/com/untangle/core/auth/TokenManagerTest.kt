@@ -7,6 +7,8 @@ import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.auth.remote.TokenResponseDto
 import com.untangle.core.datastore.user.StoredSession
 import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.network.error.HttpResponseException
+import com.untangle.core.network.error.HttpResponseStatus
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -142,6 +144,34 @@ class TokenManagerTest {
     }
 
     @Test
+    fun `refresh - 오프라인 실패는 세션을 비우지 않는다`() = runTest {
+        // 게스트에는 재로그인이 없다 — 여기서 비우면 복구가 새 계정이 되어 서버에 쌓인 대화와
+        // 계측 신원이 영구히 끊긴다. 토큰은 멀쩡하고 닿지 못했을 뿐이므로 다음 401이 다시 시도한다.
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        coEvery { remote.refresh(any()) } throws IOException("offline")
+
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+
+        assertThat(cache.refreshToken()).isEqualTo(OLD_REFRESH)
+        assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
+        coVerify(exactly = 0) { prefs.clear() }
+    }
+
+    @Test
+    fun `refresh - 서버 5xx도 세션을 비우지 않는다`() = runTest {
+        // 5xx는 토큰의 유효성에 대해 아무 말도 하지 않는다.
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        coEvery { remote.refresh(any()) } throws httpError(500)
+
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+
+        assertThat(cache.refreshToken()).isEqualTo(OLD_REFRESH)
+        coVerify(exactly = 0) { prefs.clear() }
+    }
+
+    @Test
     fun `refresh - 응답에 한쪽 토큰만 오면 커밋하지 않고 강제 로그아웃`() = runTest {
         persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
         val manager = tokenManager()
@@ -243,10 +273,11 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `refresh - 실패하면 메모리와 계정 prefs를 모두 비우고 null`() = runTest {
+    fun `refresh - 서버가 토큰을 거절하면 메모리와 계정 prefs를 모두 비우고 null`() = runTest {
+        // 대조군: 위 두 건이 "항상 유지"로 무너지면 회수된 세션이 영영 남는다.
         persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
         val manager = tokenManager()
-        coEvery { remote.refresh(any()) } throws IllegalStateException("refresh rejected")
+        coEvery { remote.refresh(any()) } throws httpError(401)
 
         assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
 
@@ -498,6 +529,12 @@ class TokenManagerTest {
         coVerify { prefs.updateSession(capture(written)) }
         return written.captured
     }
+
+    private fun httpError(code: Int) = HttpResponseException(
+        status = HttpResponseStatus.create(code),
+        rawCode = code,
+        errorRequestUrl = "https://example.test/auth/refresh",
+    )
 
     private fun storedSession(
         accessToken: String = NEW_ACCESS,

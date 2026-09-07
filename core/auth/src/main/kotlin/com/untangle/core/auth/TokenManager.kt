@@ -7,6 +7,7 @@ import com.untangle.core.common.device.DEVICE_INFO
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.datastore.user.StoredSession
 import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.network.error.HttpResponseException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -184,14 +185,25 @@ class TokenManager internal constructor(
                         cache.token()
                     }
                 },
-                onFailure = { forceLogout() },
+                // 서버가 이 토큰을 거절한 것만 세션 파기다. 오프라인·5xx는 토큰이 멀쩡한데 닿지
+                // 못한 것이라 비우면 안 된다 — 게스트에는 재로그인이 없어 복구가 곧 **새 계정**이고,
+                // 그 순간 서버에 쌓인 대화와 계측 신원이 영구히 끊긴다.
+                onFailure = { error -> if (error.isSessionRejected()) forceLogout() else null },
             )
         }
     }
 
     /**
-     * 갱신이 거절됐을 때의 강제 로그아웃 — 계정 수명을 공유하는 키가 통째로 사라진다(재로그인 =
-     * 재온보딩).
+     * 서버가 refresh 토큰 자체를 거절했는가. 401·403만 해당한다 — 그 둘이 "이 토큰으로는 다시
+     * 발급하지 않는다"는 뜻이고, 나머지(429·5xx·전송 실패)는 토큰의 유효성에 대해 아무 말도 하지
+     * 않는다. 넓게 잡으면 네트워크가 잠깐 끊긴 사용자가 계정을 잃는다.
+     */
+    private fun Throwable.isSessionRejected(): Boolean =
+        this is HttpResponseException && (rawCode == 401 || rawCode == 403)
+
+    /**
+     * 갱신이 거절됐을 때의 강제 로그아웃 — 계정 수명을 공유하는 키가 통째로 사라진다(재발급 =
+     * 새 계정 = 서버 기록 단절).
      *
      * **세션이 애초에 없었으면 아무것도 지우지 않는다.** 미인증 요청도 401을 받고, 그 401이 여기까지
      * 오면(예: 로그인 교환 자체의 401) 지울 세션은 없는데 이름·온보딩 상태만 날아간다.
