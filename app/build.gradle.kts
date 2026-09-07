@@ -34,8 +34,19 @@ android {
     defaultConfig {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.0"
+        // ── 버전 규칙(사용자 결정 2026-09-07) ────────────────────────────────────
+        // versionCode = **스토어 최고값 + 1** · versionName = **스토어 최신값 + 0.0.1**
+        //
+        // 기준은 이 파일의 직전 값이 아니라 **Play 가 실제로 가진 값**이다. 둘은 갈라 있었다 —
+        // 2026-09-07 실측: 이 파일은 4/"1.0" 인데 Play 프로덕션은 이미 **5(1.0.1)** 이었다.
+        // 누군가 로컬에서 값을 올려 빌드·업로드하고 그 밍집을 커밋하지 않았기 때문이다
+        // (`git log -L` 상 versionCode 변경 커밋은 4까지뿐이다). 그래서 이 값을 손으로 올릴 땐
+        // **이 파일을 보고 +1 하지 말 것** — 드리프트가 재발하면 같은 번호를 다시 쓰게 된다.
+        // 스토어 실값은 `release.yml` 의 "Play versionCode 충돌 검사" 스텝이 매 실행 찍어 준다.
+        //
+        // ⚠️ 둘 다 **되돌릴 수 없다** — Play 는 versionCode 재사용을 거부한다.
+        versionCode = 6 // 스토어 최고 5(production) + 1
+        versionName = "1.0.2" // 스토어 최신 1.0.1 + 0.0.1
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -156,11 +156,17 @@ jobs:
 
           # ② 버전. Play 는 versionCode 재사용을 거부하므로(업로드 단계에서 실패) 여기서 값을 로그에
           #    남겨 두면 실패했을 때 원인이 한눈에 보인다. 자동 증가는 아직 없다 — 손으로 올린다.
-          # ⚠️ `|| true` 가 없으면 `set -e` 아래에서 조용히 죽는다 — grep 이 못 찾으면 1 을 반환하는데
-          #    **단순 대입의 명령 치환이 실패하면 errexit 이 즉시 종료**한다(iOS 스크립트가 PlistBuddy 로
-          #    같은 함정을 밟았다). 값이 비는 것은 아래에서 명시적으로 판정한다.
-          VC=$(grep -m1 'versionCode' app/build.gradle.kts | tr -dc '0-9' || true)
-          VN=$(grep -m1 'versionName' app/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/' || true)
+          # ⚠️ **대입문에 앵커한다** — `grep -m1 versionCode | tr -dc '0-9'` 로 쓰면 조용히 틀린다.
+          #    그 형태는 (a) `versionCode` 라는 단어가 든 **주석이 앞에 오면** 그걸 잡고,
+          #    (b) 행끝 주석(`= 6 // 스토어 5 + 1`)의 숫자까지 긁어모은다. 실측(2026-09-07):
+          #    버전 규칙 주석을 달았더니 versionCode 가 `6` 이 아니라 **`1001`** 로 읽혔다
+          #    (주석의 "+ 1" · "0.0.1" 의 숫자들). 그 값으로는 선점검사가 통과해 버리고,
+          #    업로드는 진짜 versionCode 로 가므로 **게이트가 엉뜻한 숫자를 검사하는** 상태가 된다.
+          #    sed 치환은 행 전체를 매칭해야 출력이 나오므로 두 경우를 모두 막는다.
+          #    (못 찾으면 빈 문자열 + 종료코드 0 — `set -e` 아래에서 죽지 않고 아래 판정에 걸린다.)
+          VC=$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*\([0-9]\{1,\}\).*/\1/p' app/build.gradle.kts | head -1)
+          VN=$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -1)
+          [ -z "$VN" ] && { echo "   ✗ versionName 을 읽지 못했다"; FAIL=1; }
           echo "   버전            : $VN ($VC)"
           [ -z "$VC" ] && { echo "   ✗ versionCode 를 읽지 못했다"; FAIL=1; }
           # 다음 스텝(Play 선점검사)으로 넘긴다.
