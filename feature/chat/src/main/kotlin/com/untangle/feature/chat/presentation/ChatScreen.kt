@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
@@ -18,16 +19,21 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -79,8 +85,19 @@ internal fun ChatScreen(
 
     // 높이는 **열릴 때 한 번 잰** 가용 높이로 얼린다 — `fillMaxHeight(fraction)`은 키보드 애니메이션
     // 매 프레임 재측정돼 시트 드래그 앵커가 제스처 중 재산정되고, 화면이 떨리다 Hidden으로 미끄러진다.
+    // 얼리는 값은 [resolveSheetBaseHeight]가 IME를 되더한 **키보드 없는** 높이다 — 시트 콘텐츠 인셋
+    // (`safeDrawing`)에 IME가 들어 있어, 키보드가 뜬 채 열리면 깎인 높이가 그대로 얼어붙는다.
+    // `WindowInsets.ime`는 시트가 인셋을 소비해도 실제 키보드 높이를 준다(홀더 원본).
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val sheetHeight = remember { maxHeight * SHEET_HEIGHT_FRACTION }
+        val density = LocalDensity.current
+        val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+        // 초기값은 여기서 잡는다 — effect를 기다리면 첫 프레임이 0 높이로 찌그러진다. 갱신만 effect로
+        // 미루는 건 `BoxWithConstraints`가 `SubcomposeLayout`이라 측정 중에 상태를 쓸 수 없어서다.
+        var baseHeight by remember { mutableStateOf(resolveSheetBaseHeight(maxHeight, imeBottom)) }
+        LaunchedEffect(maxHeight, imeBottom) {
+            baseHeight = resolveSheetBaseHeight(maxHeight, imeBottom, baseHeight)
+        }
+        val sheetHeight = baseHeight * SHEET_HEIGHT_FRACTION
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -184,6 +201,13 @@ internal fun ChatScreen(
 }
 
 private const val SHEET_HEIGHT_FRACTION = 0.9f
+
+/**
+ * 시트 콘텐츠 인셋에 IME가 포함돼 [measured]는 키보드 높이만큼 깎여 온다 — 되더해 키보드 없는 높이를
+ * 복원하고, 되더한 값도 과소평가되는 IME 애니메이션 중간 프레임은 [previous]와의 최대값으로 수렴시킨다.
+ */
+internal fun resolveSheetBaseHeight(measured: Dp, imeBottom: Dp, previous: Dp = 0.dp): Dp =
+    maxOf(measured + imeBottom, previous)
 
 /**
  * 큰 `scrollOffset`으로 콘텐츠 끝 clamp를 노리면 도달 불가 지점을 향한 애니메이션이 사용자 스크롤과
