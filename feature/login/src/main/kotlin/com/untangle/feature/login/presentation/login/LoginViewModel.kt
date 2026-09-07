@@ -17,7 +17,7 @@ internal class LoginViewModel @Inject constructor(
     private val loginRepository: LoginRepository,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<LoginContract.State, LoginContract.Intent, LoginContract.Event, LoginContract.SideEffect>(
-    LoginContract.State(),
+    LoginContract.State(devSessionAvailable = loginRepository.isDevSessionAvailable),
 ) {
 
     override fun handleIntent(intent: LoginContract.Intent) {
@@ -26,6 +26,15 @@ internal class LoginViewModel @Inject constructor(
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
                     loginRepository.startGuestSession()
+                        .also { dispatch(LoginContract.Event.LoginFinished) }
+                        .onFailure { reportFailure(it) }
+                }
+            }
+
+            LoginContract.Intent.StartAsDev -> {
+                dispatch(LoginContract.Event.LoginStarted)
+                viewModelScope.launch {
+                    loginRepository.startDevSession()
                         .also { dispatch(LoginContract.Event.LoginFinished) }
                         .onFailure { reportFailure(it) }
                 }

@@ -33,6 +33,7 @@ import com.untangle.feature.login.presentation.component.LegalConsentNotice
 internal fun LoginScreen(
     state: LoginContract.State,
     onGuestStartClick: () -> Unit,
+    onDevStartClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -85,7 +86,7 @@ internal fun LoginScreen(
         }
         Spacer(Modifier.height(UntangleTheme.dimens.space2))
 
-        // 이 화면의 유일한 CTA — 계정 없이 바로 시작한다.
+        // 이 화면의 주 CTA — 계정 없이 바로 시작한다.
         UntangleButton(
             text = stringResource(R.string.login_guest_start),
             onClick = onGuestStartClick,
@@ -95,6 +96,20 @@ internal fun LoginScreen(
             size = UntangleButtonSize.Large,
             enabled = !state.isLoading,
         )
+
+        // dev flavor 전용 진입점 — 주 CTA와 혼동되지 않게 낮은 위계로 둔다. `auth/test-login`은
+        // 멱등이라 QA가 눌러도 계정이 쌓이지 않지만, 실 발급 경로의 회귀는 주 CTA로만 잡힌다.
+        if (state.devSessionAvailable) {
+            Spacer(Modifier.height(UntangleTheme.dimens.space2))
+            UntangleButton(
+                text = stringResource(R.string.login_dev_start),
+                onClick = onDevStartClick,
+                style = UntangleButtonStyle.Text,
+                role = UntangleButtonRole.Assistive,
+                size = UntangleButtonSize.Small,
+                enabled = !state.isLoading,
+            )
+        }
 
         Spacer(Modifier.height(UntangleTheme.dimens.space4))
         LegalConsentNotice()
@@ -111,6 +126,7 @@ private fun LoginScreenPreview() {
         LoginScreen(
             state = LoginContract.State(),
             onGuestStartClick = {},
+            onDevStartClick = {},
         )
     }
 }
@@ -122,6 +138,19 @@ private fun LoginScreenLoadingPreview() {
         LoginScreen(
             state = LoginContract.State(isLoading = true),
             onGuestStartClick = {},
+            onDevStartClick = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun LoginScreenDevSessionPreview() {
+    UntangleTheme {
+        LoginScreen(
+            state = LoginContract.State(devSessionAvailable = true),
+            onGuestStartClick = {},
+            onDevStartClick = {},
         )
     }
 }

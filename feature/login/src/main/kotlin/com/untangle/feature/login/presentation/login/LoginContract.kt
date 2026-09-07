@@ -7,10 +7,12 @@ internal interface LoginContract {
 
     data class State(
         val isLoading: Boolean = false,
+        val devSessionAvailable: Boolean = false,
     ) : BaseContract.State
 
     sealed interface Intent : BaseContract.Intent {
         data object StartAsGuest : Intent
+        data object StartAsDev : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {

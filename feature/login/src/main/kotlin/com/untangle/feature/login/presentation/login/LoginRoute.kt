@@ -54,6 +54,7 @@ fun LoginRoute() {
         LoginScreen(
             state = state,
             onGuestStartClick = { viewModel.handleIntent(LoginContract.Intent.StartAsGuest) },
+            onDevStartClick = { viewModel.handleIntent(LoginContract.Intent.StartAsDev) },
             modifier = Modifier.padding(padding),
         )
     }

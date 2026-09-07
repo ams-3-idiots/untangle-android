@@ -25,5 +25,8 @@ internal enum class LoginFailureReason(val wire: String) {
 
     RATE_LIMITED("rate_limited"),
 
+    /** dev flavor 전용 — 개발 계정 seam이 세션을 돌려주지 못했다. */
+    DEV_UNAVAILABLE("dev_unavailable"),
+
     UNKNOWN("unknown"),
 }

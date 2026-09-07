@@ -2,6 +2,7 @@ package com.untangle.feature.login.data.repository
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.auth.AuthTokens
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.network.error.HttpResponseException
@@ -9,6 +10,7 @@ import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
@@ -25,9 +27,10 @@ import java.io.IOException
 class LoginRepositoryImplTest {
 
     private val tokenManager: TokenManager = mockk(relaxed = true)
+    private val devSession: TestLogin = mockk(relaxed = true)
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
 
-    private val repo = LoginRepositoryImpl(tokenManager, analytics)
+    private val repo = LoginRepositoryImpl(tokenManager, devSession, analytics)
 
     @Test
     fun `startGuestSession - 새 세션이 발급되면(true) method=guest로 1회 기록된다`() = runTest {
@@ -93,6 +96,27 @@ class LoginRepositoryImplTest {
 
         assertThat(failure.reason).isEqualTo(LoginFailureReason.UNKNOWN)
         assertThat(failure.userMessage).isEqualTo(UiText.Raw("기기당 계정 수를 초과했습니다"))
+    }
+
+    @Test
+    fun `startDevSession - 토큰을 받으면 커밋 후 method=dev로 1회 기록된다`() = runTest {
+        val tokens = AuthTokens(accessToken = "a", refreshToken = "r", userId = "u")
+        coEvery { devSession.attempt() } returns tokens
+
+        assertThat(repo.startDevSession().isSuccess).isTrue()
+
+        coVerify(exactly = 1) { tokenManager.persist(tokens) }
+        verify(exactly = 1) { analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf("method" to "dev")) }
+    }
+
+    @Test
+    fun `startDevSession - seam이 null을 주면 dev_unavailable이고 계측하지 않는다`() = runTest {
+        coEvery { devSession.attempt() } returns null
+
+        assertThat(repo.startDevSession().failure().reason)
+            .isEqualTo(LoginFailureReason.DEV_UNAVAILABLE)
+
+        verify(exactly = 0) { analytics.logEvent(EVENT_LOGIN_COMPLETED, any()) }
     }
 
     private fun Result<Unit>.failure(): LoginFailure =
