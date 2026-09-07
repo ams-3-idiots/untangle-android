@@ -7,12 +7,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -85,17 +88,24 @@ internal fun ChatScreen(
 
     // 높이는 **열릴 때 한 번 잰** 가용 높이로 얼린다 — `fillMaxHeight(fraction)`은 키보드 애니메이션
     // 매 프레임 재측정돼 시트 드래그 앵커가 제스처 중 재산정되고, 화면이 떨리다 Hidden으로 미끄러진다.
-    // 얼리는 값은 [resolveSheetBaseHeight]가 IME를 되더한 **키보드 없는** 높이다 — 시트 콘텐츠 인셋
-    // (`safeDrawing`)에 IME가 들어 있어, 키보드가 뜬 채 열리면 깎인 높이가 그대로 얼어붙는다.
+    // 얼리는 값은 [resolveSheetBaseHeight]가 **키보드가 실제로 뺏은 만큼만** 되돌린 높이다 — 시트
+    // 콘텐츠 인셋 `safeDrawing`은 `union(systemBars, ime, displayCutout)`의 `maxOf`라, 키보드는 하단
+    // 인셋에 더해지는 게 아니라 내비게이션 바 자리를 **대체**한다. `nonImeBottom`을 같은 union으로
+    // 넘겨 그 계산과 대칭을 맞춘다 — IME 전체를 되더하면 내비게이션 바 높이만큼 과대평가된다.
     // `WindowInsets.ime`는 시트가 인셋을 소비해도 실제 키보드 높이를 준다(홀더 원본).
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+        val nonImeBottom = with(density) {
+            WindowInsets.systemBars.union(WindowInsets.displayCutout).getBottom(density).toDp()
+        }
         // 초기값은 여기서 잡는다 — effect를 기다리면 첫 프레임이 0 높이로 찌그러진다. 갱신만 effect로
         // 미루는 건 `BoxWithConstraints`가 `SubcomposeLayout`이라 측정 중에 상태를 쓸 수 없어서다.
-        var baseHeight by remember { mutableStateOf(resolveSheetBaseHeight(maxHeight, imeBottom)) }
-        LaunchedEffect(maxHeight, imeBottom) {
-            baseHeight = resolveSheetBaseHeight(maxHeight, imeBottom, baseHeight)
+        var baseHeight by remember {
+            mutableStateOf(resolveSheetBaseHeight(maxHeight, imeBottom, nonImeBottom))
+        }
+        LaunchedEffect(maxHeight, imeBottom, nonImeBottom) {
+            baseHeight = resolveSheetBaseHeight(maxHeight, imeBottom, nonImeBottom, baseHeight)
         }
         val sheetHeight = baseHeight * SHEET_HEIGHT_FRACTION
         Column(
@@ -203,11 +213,17 @@ internal fun ChatScreen(
 private const val SHEET_HEIGHT_FRACTION = 0.9f
 
 /**
- * 시트 콘텐츠 인셋에 IME가 포함돼 [measured]는 키보드 높이만큼 깎여 온다 — 되더해 키보드 없는 높이를
- * 복원하고, 되더한 값도 과소평가되는 IME 애니메이션 중간 프레임은 [previous]와의 최대값으로 수렴시킨다.
+ * 시트 콘텐츠 인셋 `safeDrawing`은 `union(systemBars, ime, displayCutout)`의 `maxOf`라 키보드는 하단
+ * 인셋에 더해지지 않고 [nonImeBottom]을 **대체**한다 — [measured]가 키보드에 잃은 양은 그 초과분뿐이고,
+ * IME 전체를 되더하면 내비게이션 바 높이만큼 과대평가된다. 초과분마저 과소평가되는 IME 애니메이션
+ * 중간 프레임은 [previous]와의 최대값으로 수렴시킨다.
  */
-internal fun resolveSheetBaseHeight(measured: Dp, imeBottom: Dp, previous: Dp = 0.dp): Dp =
-    maxOf(measured + imeBottom, previous)
+internal fun resolveSheetBaseHeight(
+    measured: Dp,
+    imeBottom: Dp,
+    nonImeBottom: Dp,
+    previous: Dp = 0.dp,
+): Dp = maxOf(measured + (imeBottom - nonImeBottom).coerceAtLeast(0.dp), previous)
 
 /**
  * 큰 `scrollOffset`으로 콘텐츠 끝 clamp를 노리면 도달 불가 지점을 향한 애니메이션이 사용자 스크롤과
