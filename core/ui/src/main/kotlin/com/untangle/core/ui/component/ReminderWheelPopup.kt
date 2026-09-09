@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.designsystem.component.UntangleWheelItemHeight
 import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -48,8 +49,8 @@ fun ReminderWheelPopup(
     onSelect: (LocalTime) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    val isPm = time.hour >= 12
-    val selectedHour = if (time.hour % 12 == 0) 12 else time.hour % 12
+    val isPm = isAfternoon(time)
+    val selectedHour = clockHour12(time)
     // 5분 눈금 밖의 값(다른 경로가 채운 분)이 와도 휠이 첫 항목으로 튀지 않도록 가장
     // 가까운 칸에 붙인다.
     val selectedMinute = MINUTE_OPTIONS.minBy { abs(it - time.minute) }
@@ -69,6 +70,8 @@ fun ReminderWheelPopup(
         shape = UntangleTheme.shapes.card,
         containerColor = UntangleTheme.colors.background.basic,
         tonalElevation = 0.dp,
+        // 포커스를 가져가면 IME가 내려간다 — 제목 입력 도중 칩을 눌러도 키보드가 유지돼야 한다.
+        properties = PopupProperties(focusable = false),
     ) {
         Box(contentAlignment = Alignment.Center) {
             // 띠는 세 열에 걸쳐 하나다 — 열마다 그리면 가운데가 갈라져 보인다.

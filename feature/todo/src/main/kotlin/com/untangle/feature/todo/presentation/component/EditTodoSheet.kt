@@ -76,6 +76,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimateWheelPopup
 import com.untangle.core.ui.component.ReminderWheelPopup
 import com.untangle.core.ui.component.estimateLabel
+import com.untangle.core.ui.component.reminderLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
@@ -504,18 +505,6 @@ private fun ReminderTimeRow(
         }
     }
 }
-
-/** 12시간제 시 숫자 — 0시·12시가 둘 다 "12시"라 나머지 연산만으로는 나오지 않는다. */
-internal fun clockHour12(time: LocalTime): Int = (time.hour % 12).let { if (it == 0) 12 else it }
-
-internal fun isAfternoon(time: LocalTime): Boolean = time.hour >= 12
-
-@Composable
-private fun reminderLabel(time: LocalTime): String = stringResource(
-    if (isAfternoon(time)) R.string.todo_edit_reminder_time_pm else R.string.todo_edit_reminder_time_am,
-    clockHour12(time),
-    time.minute,
-)
 
 /** 값이 없으면 시계 글리프만 남는다 — "미설정" 문구는 이 모듈에 없고 새 키를 만들지 않는다. */
 @Composable

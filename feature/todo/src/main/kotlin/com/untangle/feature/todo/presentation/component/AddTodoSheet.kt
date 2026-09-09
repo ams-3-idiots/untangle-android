@@ -36,7 +36,11 @@ import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimatePickerChip
 import com.untangle.core.ui.component.MemoToggleChip
+import com.untangle.core.ui.component.ReminderTimeChip
+import com.untangle.core.ui.component.ReminderToggleChip
 import com.untangle.feature.todo.R
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -52,6 +56,9 @@ internal fun AddTodoSheet(
     var memoDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var minutesDraft by rememberSaveable { mutableStateOf<Int?>(15) }
     var memoVisible by rememberSaveable { mutableStateOf(false) }
+    // LocalTime은 Saveable이 아니라 자정 기준 분으로 싣는다.
+    var remindMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
+    val remindAt = remindMinutes?.let { LocalTime.of(it / 60, it % 60) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocus = remember { FocusRequester() }
@@ -74,6 +81,7 @@ internal fun AddTodoSheet(
     }
 
     // 저장 트리거는 제목 필드의 return(Done) 하나뿐 — 전송 버튼이 없다.
+    // 알림 시각은 실을 컬럼(remind_at)이 아직 없어 제출에 포함되지 않는다.
     val submitTitle: () -> Unit = {
         val trimmed = titleDraft.text.trim()
         if (trimmed.isNotEmpty()) {
@@ -145,6 +153,22 @@ internal fun AddTodoSheet(
                         if (memoVisible) pendingMemoFocus = true else titleFocus.requestFocus()
                     },
                 )
+                ReminderToggleChip(
+                    enabled = remindAt != null,
+                    onClick = {
+                        remindMinutes = if (remindAt == null) {
+                            LocalTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1).toSecondOfDay() / 60
+                        } else {
+                            null
+                        }
+                    },
+                )
+                if (remindAt != null) {
+                    ReminderTimeChip(
+                        time = remindAt,
+                        onSelect = { remindMinutes = it.toSecondOfDay() / 60 },
+                    )
+                }
             }
         }
     }

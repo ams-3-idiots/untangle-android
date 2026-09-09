@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.presentation.component
+package com.untangle.core.ui.component
 
 import com.google.common.truth.Truth.assertThat
 import java.time.LocalTime
