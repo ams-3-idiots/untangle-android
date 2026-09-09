@@ -26,7 +26,8 @@ private val WHEEL_POPUP_HEIGHT = 272.dp
 
 private const val MAX_HOURS = 12
 private val HOUR_OPTIONS: List<Int> = (0..MAX_HOURS).toList()
-private val MINUTE_OPTIONS: List<Int> = (0 until 60).toList()
+/** 생성 시트 드롭다운과 같은 눈금 — 시간 열이 따로 있으니 60분 이상은 여기 없다. */
+private val MINUTE_OPTIONS: List<Int> = listOf(0, 5, 10, 15, 30, 45)
 
 /**
  * 소요시간 Pill 앵커 팝업 — 시간·분 두 열의 휠. 둘 다 0이면 미설정(`null`)이다. 정본 736:12362.
@@ -44,7 +45,8 @@ fun EstimateWheelPopup(
 ) {
     val total = minutes ?: 0
     val selectedHour = (total / 60).coerceIn(0, MAX_HOURS)
-    val selectedMinute = total % 60
+    // 눈금 밖의 값(AI가 채운 분)이 와도 휠이 첫 항목으로 튀지 않도록 가장 가까운 칸에 붙인다.
+    val selectedMinute = MINUTE_OPTIONS.minBy { kotlin.math.abs(it - total % 60) }
 
     fun emit(hour: Int, minute: Int) {
         val sum = hour * 60 + minute

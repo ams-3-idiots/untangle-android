@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,20 +66,6 @@ fun <T> UntangleWheelPicker(
 
     LaunchedEffect(Unit) {
         listState.scrollToItem(items.indexOf(selected).coerceAtLeast(0))
-    }
-
-    // 확정은 스크롤이 멎은 뒤 한 번뿐이다 — 지나가는 항목마다 통보하면 탭 한 번이 중간값으로
-    // 확정되고(팝업이 그 값에서 닫힌다), 소비자는 애니메이션 프레임 수만큼 상태를 갱신한다.
-    LaunchedEffect(listState) {
-        var moved = false
-        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (scrolling) {
-                moved = true
-            } else if (moved) {
-                moved = false
-                items.getOrNull(selectedIndex)?.let(onSelect)
-            }
-        }
     }
 
     BoxWithConstraints(modifier = modifier) {
@@ -134,8 +119,11 @@ fun <T> UntangleWheelPicker(
                                 val container = containerCoordinates ?: return@onGloballyPositioned
                                 val itemCenterY = coordinates.boundsInRoot().center.y
                                 val containerCenterY = container.boundsInRoot().center.y
-                                if (abs(itemCenterY - containerCenterY) <= halfItemPx) {
+                                // 띠 안에 들어오는 즉시 확정한다 — 한 번 더 눌러야 반영되면
+                                // 고른 값과 보이는 값이 어긋난 채로 남는다.
+                                if (abs(itemCenterY - containerCenterY) <= halfItemPx && selectedIndex != index) {
                                     selectedIndex = index
+                                    onSelect(item)
                                 }
                             },
                     ) {
