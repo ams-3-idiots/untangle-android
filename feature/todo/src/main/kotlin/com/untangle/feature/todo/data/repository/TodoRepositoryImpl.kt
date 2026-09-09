@@ -3,6 +3,7 @@ package com.untangle.feature.todo.data.repository
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
@@ -21,6 +22,7 @@ import com.untangle.feature.todo.logTaskCreated
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
@@ -97,6 +99,9 @@ internal class TodoRepositoryImpl @Inject constructor(
         val now = utcNowIsoMillis()
         dao.updateTitle(id = id, title = title, editedAt = now, updatedAt = now)
     }
+
+    override suspend fun setRemindAt(id: String, remindAt: Instant?) =
+        dao.setRemindAt(id, remindAt?.toUtcIsoMillis(), utcNowIsoMillis())
 
     override suspend fun setStatus(id: String, status: TaskStatus) =
         // 상태 전이는 콘텐츠 편집이 아니다 — updated_at만 갱신(edited_at 불변).
