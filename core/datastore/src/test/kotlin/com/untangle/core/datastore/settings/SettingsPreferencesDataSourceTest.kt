@@ -35,6 +35,7 @@ class SettingsPreferencesDataSourceTest {
 
     private companion object {
         val SESSION_RECORDING_ENABLED = booleanPreferencesKey("sessionRecordingEnabled")
+        val NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notificationPermissionAsked")
     }
 
     @get:Rule
@@ -72,6 +73,18 @@ class SettingsPreferencesDataSourceTest {
 
         source.setSessionRecordingEnabled(true)
         assertThat(source.sessionRecordingEnabled.first()).isTrue()
+    }
+
+    @Test
+    fun notificationPermissionAsked_defaultsToFalse() = runTest {
+        assertThat(source.notificationPermissionAsked.first()).isFalse()
+    }
+
+    @Test
+    fun markNotificationPermissionAsked_emitsTrue() = runTest {
+        source.markNotificationPermissionAsked()
+        assertThat(source.notificationPermissionAsked.first()).isTrue()
+        assertThat(dataStore.data.first()[NOTIFICATION_PERMISSION_ASKED]).isTrue()
     }
 
     /** 다른 스토어들과 반대 방향인 것이 의도된 비대칭이다. */

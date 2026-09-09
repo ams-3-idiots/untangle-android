@@ -29,7 +29,7 @@
 - **게시 직전 재검사는 `isRemindable()`** — 위 넷 중 "미래"를 **뺀** 셋이다. 알람이 울린 시점에는 `remind_at`이 이미 과거이므로 그 조건을 넣으면 모든 게시가 걸러진다. 예약 쪽(`alarmAtOrNull`)만 거기에 "미래인가"를 덧붙인다.
 
 ## 여기 두지 않는 것
-- `POST_NOTIFICATIONS`·`SCHEDULE_EXACT_ALARM` 권한 선언과 그 요청 UI → 아직 없다. 정확 알람 권한 선언이 없는 동안 `canScheduleExactAlarms()`는 거짓이라 **비정확 경로로 동작한다**(크래시하지 않는다).
+- `POST_NOTIFICATIONS` 선언과 요청 UI → `app`이 갖는다(온보딩 완료 후 홈 도착 시 1회 요청, `app/CLAUDE.md` 참조) — 이 모듈에는 없다. `SCHEDULE_EXACT_ALARM`은 선언도 요청도 **하지 않기로 한 결정**이다(사용자 결정) — 그래서 Android 12 이상에서 `canScheduleExactAlarms()`는 늘 거짓이고 이 모듈은 **비정확 경로로 동작한다**(크래시하지 않는다). Android 11 이하는 버전 분기가 참으로 보므로 그대로 정확 알람이 걸린다.
 - 할 일의 저장·수정 → `feature:todo`. 이 모듈은 `tasks`를 **읽기만** 한다.
 - 도메인 모델·화면 → 없다. UI 없는 백그라운드 모듈이다.
 

@@ -38,7 +38,21 @@ class SettingsPreferencesDataSource @Inject constructor(
         }
     }
 
+    /**
+     * 알림 권한을 사용자에게 이미 한 번 물었는지. 기본 `false`. 허용·거절 중 무엇을 골랐는지가 아니라
+     * 물었다는 사실만 기록한다(허용 여부는 시스템이 정본이다).
+     */
+    val notificationPermissionAsked: Flow<Boolean> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[NOTIFICATION_PERMISSION_ASKED] ?: false }
+
+    suspend fun markNotificationPermissionAsked() {
+        dataStore.edit { prefs ->
+            prefs[NOTIFICATION_PERMISSION_ASKED] = true
+        }
+    }
+
     private companion object {
         val SESSION_RECORDING_ENABLED = booleanPreferencesKey("sessionRecordingEnabled")
+        val NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notificationPermissionAsked")
     }
 }
