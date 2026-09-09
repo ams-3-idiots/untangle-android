@@ -28,6 +28,10 @@
     <string name="todo_edit_cd_close">닫기</string>
     <string name="todo_edit_cd_save">저장</string>
     <string name="todo_edit_estimate_label">소요시간</string>
+    <string name="todo_edit_reminder_label">알림</string>
+    <string name="todo_edit_reminder_time_label">시각</string>
+    <string name="todo_edit_reminder_time_am">오전 %1$d:%2$02d</string>
+    <string name="todo_edit_reminder_time_pm">오후 %1$d:%2$02d</string>
     <string name="todo_edit_memo_placeholder">여기에 메모를 작성하세요</string>
     <string name="todo_edit_save_prompt_title">수정한 내용을 저장할까요?</string>
     <string name="todo_edit_save_prompt_body">저장하지 않으면 변경한 내용이 사라져요.</string>

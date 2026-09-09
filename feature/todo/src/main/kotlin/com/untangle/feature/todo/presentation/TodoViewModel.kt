@@ -122,6 +122,9 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.DraftMinutesChanged ->
                 updateDraft { it.copy(estimatedMinutes = intent.minutes) }
 
+            is TodoContract.Intent.DraftReminderChanged ->
+                updateDraft { it.copy(remindAt = intent.at) }
+
             // 시트 안의 완료 토글은 지연 커밋([completionJobs])을 타지 않는다 — 초안이라 쓰기가 없다.
             TodoContract.Intent.DraftToggleDone ->
                 updateDraft { it.copy(isDone = !it.isDone) }

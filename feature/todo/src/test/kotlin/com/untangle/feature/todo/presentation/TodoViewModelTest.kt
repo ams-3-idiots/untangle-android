@@ -19,6 +19,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.time.LocalTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -98,6 +99,17 @@ class TodoViewModelTest {
         assertThat(draft.title).isEqualTo("새 제목")
         assertThat(draft.isDone).isTrue()
         assertThat(draft.subtasks.single().remoteId).isNull()
+    }
+
+    @Test
+    fun draftReminder_setsAndClears() = runTest {
+        val vm = openedVm()
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(LocalTime.of(19, 0)))
+        assertThat(vm.uiState.value.editDraft?.remindAt).isEqualTo(LocalTime.of(19, 0))
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(null))
+        assertThat(vm.uiState.value.editDraft?.remindAt).isNull()
     }
 
     @Test

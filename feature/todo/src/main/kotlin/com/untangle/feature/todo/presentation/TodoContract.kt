@@ -7,6 +7,7 @@ import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.model.todo.toEditDraft
+import java.time.LocalTime
 
 internal interface TodoContract {
 
@@ -91,6 +92,8 @@ internal interface TodoContract {
         data class DraftMemoChanged(val memo: String) : Intent
 
         data class DraftMinutesChanged(val minutes: Int?) : Intent
+
+        data class DraftReminderChanged(val at: LocalTime?) : Intent
 
         data object DraftToggleDone : Intent
 
