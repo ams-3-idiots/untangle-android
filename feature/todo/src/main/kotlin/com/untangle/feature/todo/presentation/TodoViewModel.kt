@@ -69,11 +69,7 @@ internal class TodoViewModel @Inject constructor(
             }
 
             is TodoContract.Intent.OpenFromReminder -> viewModelScope.launch {
-                // 목록을 받은 뒤에만 연다 — 로딩 중 EditOpened는 origin이 없어 시트가 그려지지
-                // 않고 id만 남는다.
                 val loaded = uiState.first { !it.isLoading }
-                // 목록에 없는 id(그 사이 삭제·보관)는 열지 않는다. 열면 다음 HomeLoaded 프룬이
-                // 곧바로 닫는다.
                 if (loaded.items.any { it.id == intent.id }) {
                     handleIntent(TodoContract.Intent.EditTodo(intent.id))
                 }

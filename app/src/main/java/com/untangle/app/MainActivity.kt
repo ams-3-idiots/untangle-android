@@ -102,8 +102,6 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     private val viewModel: MainActivityViewModel by viewModels()
 
-    // Activity → 컴포지션 브리지. 프로세스 데스 생존은 NavigationState.pendingTodoId
-    // (rememberSaveable)가 맡으므로 여기는 plain mutableStateOf로 충분하다.
     private val reminderTodoId = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {

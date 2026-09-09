@@ -35,7 +35,6 @@ class NavigationState internal constructor(
 
     val isChatVisible: Boolean get() = chatOverlay != null
 
-    /** 홈 밖에서 들어온 상세 열기 요청. `null`이면 요청 없음 — id 하나가 가시성까지 겸한다. */
     var pendingTodoId: String?
         get() = pendingTodoState.value
         internal set(value) {
@@ -51,7 +50,6 @@ class NavigationState internal constructor(
 fun rememberNavigationState(): NavigationState {
     val backStack = rememberNavBackStack(TodoRoute)
     val chatOverlay = rememberSaveable(saver = ChatOverlaySaver) { mutableStateOf<ChatRoute?>(null) }
-    // String은 기본 autoSaver가 Bundle에 담는다 — ChatOverlaySaver 같은 커스텀 Saver가 필요 없다.
     val pendingTodoId = rememberSaveable { mutableStateOf<String?>(null) }
     return remember(backStack) {
         NavigationState(

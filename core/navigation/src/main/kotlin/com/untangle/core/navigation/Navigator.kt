@@ -38,10 +38,6 @@ class Navigator(val state: NavigationState) {
         }
     }
 
-    /**
-     * 알림 탭 등 홈 밖에서 온 상세 열기 요청. 홈 위에 다른 화면이 떠 있으면 홈까지 되돌린다 —
-     * 요청이 보이지 않는 곳에 남아 있다가 뒤늦게 시트가 뜨는 것을 막는다.
-     */
     fun requestOpenTodo(id: String) {
         navigate(state.startKey)
         state.pendingTodoId = id
