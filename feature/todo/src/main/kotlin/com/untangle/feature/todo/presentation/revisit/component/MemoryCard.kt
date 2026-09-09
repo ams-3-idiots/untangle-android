@@ -106,7 +106,6 @@ internal fun MemoryCard(
                     total = state.record?.total ?: 0,
                     completed = state.record?.completed ?: 0,
                     fillColor = colors.primary.strong,
-                    fillFromEnd = false,
                 )
                 Text(
                     text = state.caption?.asString().orEmpty(),
