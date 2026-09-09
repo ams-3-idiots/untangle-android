@@ -1,7 +1,7 @@
 package com.untangle.app
 
 import android.app.Application
-import com.untangle.notification.TaskReminders
+import com.untangle.feature.notification.TaskReminders
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 

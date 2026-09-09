@@ -9,13 +9,13 @@
 
         <!-- 소스 패키지가 앱 namespace(untangle.ai.kr)와 달라 컴포넌트는 FQCN으로 적는다. -->
         <receiver
-            android:name="com.untangle.notification.TaskAlarmReceiver"
+            android:name="com.untangle.feature.notification.TaskAlarmReceiver"
             android:exported="false" />
 
         <!-- 셋 다 하는 일이 재동기화 하나라 수신자도 하나다. 시스템 보호 브로드캐스트는
              exported="false" 여도 전달된다. -->
         <receiver
-            android:name="com.untangle.notification.ReminderSystemEventReceiver"
+            android:name="com.untangle.feature.notification.ReminderSystemEventReceiver"
             android:exported="false" >
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

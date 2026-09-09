@@ -1,10 +1,12 @@
+// 화면 없는 피처라 `untangle.android.feature`를 쓰지 않는다 — 그 플러그인이 붙이는 Compose·
+// Nav3·core:ui·designsystem·navigation·analytics가 전부 미사용 의존이 된다.
 plugins {
     id("untangle.android.library")
     id("untangle.android.hilt")
 }
 
 android {
-    namespace = "com.untangle.notification"
+    namespace = "com.untangle.feature.notification"
 }
 
 dependencies {

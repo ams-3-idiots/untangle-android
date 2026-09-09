@@ -1,4 +1,4 @@
-package com.untangle.notification
+package com.untangle.feature.notification
 
 import android.content.BroadcastReceiver
 import android.content.Context

@@ -44,7 +44,6 @@ include(":feature:onboarding")
 include(":feature:chat")
 include(":feature:todo")
 include(":feature:settings")
-
-include(":notification")
+include(":feature:notification")
 
 include(":baselineprofile")
