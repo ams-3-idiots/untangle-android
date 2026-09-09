@@ -132,6 +132,7 @@ internal fun TodoScreen(
         EditTodoSheet(
             draft = draft,
             isDiscardPromptOpen = state.isDiscardPromptOpen,
+            isDirty = state.isEditDirty,
             onIntent = onIntent,
         )
     }

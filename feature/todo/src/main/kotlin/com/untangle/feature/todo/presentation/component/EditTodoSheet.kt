@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +77,7 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.presentation.TodoContract
+import kotlinx.coroutines.launch
 
 private val CardMargin = 16.dp
 
@@ -110,11 +112,22 @@ private val MemoBottomSpace = 200.dp
 internal fun EditTodoSheet(
     draft: TodoEditDraft,
     isDiscardPromptOpen: Boolean,
+    isDirty: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+
+    // 인텐트를 먼저 보내면 초안이 사라지며 컴포저블이 걷어져 시트가 애니메이션 없이 없어진다 —
+    // 내려가는 애니메이션이 끝난 뒤에 알린다.
+    fun slideOutThen(intent: TodoContract.Intent) {
+        scope.launch {
+            sheetState.hide()
+            onIntent(intent)
+        }
+    }
 
     // 스와이프 dismiss는 시트를 끝까지 내린 뒤에야 onDismissRequest를 부른다 — 되돌릴 값이 있어
     // 닫히지 않고 확인만 뜨는 경로에서 시트를 다시 올린다.
@@ -152,8 +165,14 @@ internal fun EditTodoSheet(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 EditSheetHeader(
-                    onClose = { onIntent(TodoContract.Intent.RequestCloseEdit) },
-                    onSave = { onIntent(TodoContract.Intent.SaveEdit) },
+                    onClose = {
+                        if (isDirty) {
+                            onIntent(TodoContract.Intent.RequestCloseEdit)
+                        } else {
+                            slideOutThen(TodoContract.Intent.RequestCloseEdit)
+                        }
+                    },
+                    onSave = { slideOutThen(TodoContract.Intent.SaveEdit) },
                 )
                 Column(
                     modifier = Modifier
@@ -213,7 +232,7 @@ internal fun EditTodoSheet(
                     destructive = true,
                     onConfirm = {
                         confirmDelete = false
-                        onIntent(TodoContract.Intent.DeleteFromEdit)
+                        slideOutThen(TodoContract.Intent.DeleteFromEdit)
                     },
                     onDismissRequest = { confirmDelete = false },
                 )
@@ -226,8 +245,8 @@ internal fun EditTodoSheet(
                     confirmLabel = stringResource(R.string.todo_edit_cd_save),
                     dismissLabel = stringResource(R.string.todo_edit_discard),
                     dismissOnOutside = false,
-                    onConfirm = { onIntent(TodoContract.Intent.SaveEdit) },
-                    onDismissRequest = { onIntent(TodoContract.Intent.ConfirmDiscard) },
+                    onConfirm = { slideOutThen(TodoContract.Intent.SaveEdit) },
+                    onDismissRequest = { slideOutThen(TodoContract.Intent.ConfirmDiscard) },
                 )
             }
         }
