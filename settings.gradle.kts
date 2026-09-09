@@ -45,4 +45,6 @@ include(":feature:chat")
 include(":feature:todo")
 include(":feature:settings")
 
+include(":notification")
+
 include(":baselineprofile")
