@@ -2,6 +2,8 @@ package com.untangle.core.database.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.dao.TaskDao
 import dagger.Module
@@ -43,4 +45,11 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
+    .addMigrations(MIGRATION_6_7)
     .build()
+
+private val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN remind_at TEXT")
+    }
+}
