@@ -83,6 +83,10 @@ object UntangleIcons {
     val Time: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_time)
 
+    /** Figma Icon/Alarm `728:511`. */
+    val Alarm: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_alarm)
+
     /** Figma Icon/Checkboard `79:789`. */
     val Checkboard: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_checkboard)

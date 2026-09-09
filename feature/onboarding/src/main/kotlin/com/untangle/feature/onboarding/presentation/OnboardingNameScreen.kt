@@ -16,6 +16,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +28,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -45,6 +50,11 @@ internal fun OnboardingNameScreen(
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // IME 조합 범위는 이 화면이 든다 — ViewModel로 올라가는 값은 평문이라 조합 상태를 실을 수
+    // 없다. 시드는 진입 시 한 번이고, 저장 성공·종료로 State가 비워지는 시점엔 이 화면도 함께
+    // 컴포지션을 떠난다(다음 진입은 빈 State로 다시 시드).
+    var nameField by remember { mutableStateOf(TextFieldValue(state.name)) }
+
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val dismissKeyboard: () -> Unit = {
@@ -90,8 +100,11 @@ internal fun OnboardingNameScreen(
             )
             Spacer(Modifier.height(UntangleTheme.dimens.space7))
             UntangleTextField(
-                value = state.name,
-                onValueChange = onNameChange,
+                value = nameField,
+                onValueChange = {
+                    nameField = it
+                    onNameChange(it.text)
+                },
                 placeholder = stringResource(R.string.onboarding_name_placeholder),
                 textStyle = UntangleTheme.typography.body1,
                 shape = UntangleTheme.shapes.lg,
