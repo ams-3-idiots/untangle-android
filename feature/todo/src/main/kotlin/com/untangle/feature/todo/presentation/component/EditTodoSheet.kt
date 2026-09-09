@@ -6,12 +6,15 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -99,7 +102,7 @@ private val MemoBottomSpace = 200.dp
  * 셸이 `UntangleBottomSheet`이 아닌 이유: 이 시트는 회색 바닥 + 드래그 핸들 없는 84dp 헤더라
  * 그 아톰의 스펙(흰 바닥·핸들·좌우 22dp 패딩)과 겹치는 부분이 없다.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun EditTodoSheet(
     draft: TodoEditDraft,
@@ -180,13 +183,17 @@ internal fun EditTodoSheet(
                 }
             }
 
-            DeleteButton(
-                onClick = {
-                    dismissKeyboard()
-                    confirmDelete = true
-                },
-                modifier = Modifier.align(Alignment.BottomStart),
-            )
+            // 키보드가 올라오면 숨긴다 — 시트 바닥에 고정된 버튼이라 IME가 콘텐츠를 밀어 올리면
+            // 하위 행 위에 겹쳐 뜬다. 편집 중에 필요한 버튼도 아니다.
+            if (!WindowInsets.isImeVisible) {
+                DeleteButton(
+                    onClick = {
+                        dismissKeyboard()
+                        confirmDelete = true
+                    },
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
 
             // 스낵바는 시트 window에 가려지고 Dialog는 자체 window라 시트 위에 그려진다 —
             // 삭제·취소 확인이 실행취소 대신 다이얼로그를 쓰는 이유.
@@ -578,10 +585,10 @@ private fun SubtaskRow(
         editing = TextFieldValue(subtask.title, selection = TextRange(subtask.title.length))
     }
 
-    fun commit() {
-        val value = editing ?: return
-        editing = null
-        hadFocus = false
+    // 타이핑마다 초안에 실어 보낸다 — 초안이라 Room에 닿지 않고, 포커스가 살아 있는 채로
+    // 저장(✓)을 눌러도 편집이 유실되지 않는다.
+    fun onEdit(value: TextFieldValue) {
+        editing = value
         val trimmed = value.text.trim()
         if (trimmed.isNotEmpty() && trimmed != subtask.title) {
             onIntent(TodoContract.Intent.DraftUpdateSubtaskTitle(subtask.localKey, trimmed))
@@ -611,18 +618,18 @@ private fun SubtaskRow(
         if (value != null) {
             BasicTextField(
                 value = value,
-                onValueChange = { editing = it },
+                onValueChange = ::onEdit,
                 singleLine = true,
                 textStyle = typography.body3.copy(color = colors.label.normal),
                 cursorBrush = SolidColor(colors.primary.normal),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                // Done은 포커스만 내린다 — 커밋 경로는 아래 focus-loss 핸들러 하나다.
                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focusRequester)
                     .onFocusChanged { state ->
-                        if (state.isFocused) hadFocus = true else if (hadFocus) commit()
+                        // 포커스를 잃으면 읽기 모드로 돌아간다 — 값은 이미 초안에 있다.
+                        if (state.isFocused) hadFocus = true else if (hadFocus) editing = null
                     },
             )
         } else {
