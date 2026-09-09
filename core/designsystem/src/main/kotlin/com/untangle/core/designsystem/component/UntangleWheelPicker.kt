@@ -17,11 +17,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +32,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import kotlin.math.abs
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 private val WHEEL_ITEM_HEIGHT = 36.dp
@@ -74,17 +74,19 @@ fun <T> UntangleWheelPicker(
         }
     }
 
-    // 초기 스크롤이 자리를 잡기 전의 배치는 첫 항목을 중앙으로 읽는다 — 그 판정을 통보하면
-    // 팝업을 여는 순간 값이 한 번 비었다가 되돌아온다.
-    var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         listState.scrollToItem(items.indexOf(selected).coerceAtLeast(0))
-        withFrameNanos { }
-        ready = true
     }
 
-    LaunchedEffect(centeredIndex, ready) {
-        if (ready) items.getOrNull(centeredIndex)?.let(onSelect)
+    // 통보는 스크롤이 멎을 때 한 번뿐이다. 스냅이 걸려 있어 멎은 자리는 언제나 띠 안이므로
+    // 결과는 지나는 항목마다 알리는 것과 같고, 소비자가 프레임마다 상태를 갱신하지 않는다.
+    // `drop(1)`은 진입 시점의 "멈춰 있음"을 버린다 — 그것까지 통보하면 초기 스크롤이 자리를
+    // 잡기 전의 첫 항목이 확정돼 값이 한 번 비었다가 되돌아온다.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .filter { !it }
+            .drop(1)
+            .collect { items.getOrNull(centeredIndex)?.let(onSelect) }
     }
 
     BoxWithConstraints(modifier = modifier) {
