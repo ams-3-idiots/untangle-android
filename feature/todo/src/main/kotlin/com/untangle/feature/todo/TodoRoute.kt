@@ -23,6 +23,8 @@ fun TodoRoute(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     autoOpenChatEnabled: Boolean,
+    pendingTodoId: String?,
+    onPendingTodoConsumed: () -> Unit,
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -45,6 +47,12 @@ fun TodoRoute(
     // "오늘 0개"가 확정된 순간 다시 물어야 한다.
     LaunchedEffect(autoOpenChatEnabled, state.isLoading, state.isEmpty) {
         if (autoOpenChatEnabled) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+    }
+
+    LaunchedEffect(pendingTodoId) {
+        val id = pendingTodoId ?: return@LaunchedEffect
+        viewModel.handleIntent(TodoContract.Intent.OpenFromReminder(id))
+        onPendingTodoConsumed()
     }
 
     LaunchedEffect(viewModel) {
@@ -75,12 +83,16 @@ fun EntryProviderScope<NavKey>.todoEntry(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     autoOpenChatEnabled: State<Boolean>,
+    pendingTodoId: State<String?>,
+    onPendingTodoConsumed: () -> Unit,
 ) {
     entry<TodoNavKey> {
         TodoRoute(
             onNavigate = onNavigate,
             onShowSnackbar = onShowSnackbar,
             autoOpenChatEnabled = autoOpenChatEnabled.value,
+            pendingTodoId = pendingTodoId.value,
+            onPendingTodoConsumed = onPendingTodoConsumed,
         )
     }
 }

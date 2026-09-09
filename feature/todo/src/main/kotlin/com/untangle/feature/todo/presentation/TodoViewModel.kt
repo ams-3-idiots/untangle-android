@@ -26,6 +26,7 @@ import com.untangle.feature.todo.logTaskStatusChanged
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -65,6 +66,13 @@ internal class TodoViewModel @Inject constructor(
                     isSplit = currentState.items.firstOrNull { it.id == intent.id }
                         ?.subtasks?.isNotEmpty(),
                 )
+            }
+
+            is TodoContract.Intent.OpenFromReminder -> viewModelScope.launch {
+                val loaded = uiState.first { !it.isLoading }
+                if (loaded.items.any { it.id == intent.id }) {
+                    handleIntent(TodoContract.Intent.EditTodo(intent.id))
+                }
             }
 
             TodoContract.Intent.OpenAddSheet ->
