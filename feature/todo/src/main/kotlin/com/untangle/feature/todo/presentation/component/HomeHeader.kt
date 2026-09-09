@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.designsystem.component.pressScaleClickable
@@ -38,12 +40,13 @@ import java.util.Locale
 private val HeaderButtonSize = 44.dp
 private val HeaderButtonIconSize = 24.dp
 
-/** 헤더 메뉴 드롭다운 항목의 leading 글리프 크기. */
+/** 헤더 메뉴 드롭다운의 폭과 leading 글리프 크기. */
+private val MenuWidth = 200.dp
 private val MenuIconSize = 20.dp
 
 /**
  * 홈 헤더 3단: 타이틀 → 날짜 줄 → [TodayProgressSegments]. 앞 두 줄만 액션 버튼과 같은 Row에 있고
- * **진행률 칸은 Row 밖** gutter↔gutter 전폭(버튼 폭만큼 잘리지 않게). 목업 프레임에 없는 메뉴(⚙)·
+ * **진행률 칸은 Row 밖** gutter↔gutter 전폭(버튼 폭만큼 잘리지 않게). 목업 프레임에 없는 메뉴(⋯)·
  * 추가([+]) 버튼은 유지(사용자 결정 — 제거하면 추가/보관함/설정의 유일한 진입점이 사라진다).
  * 목업의 요약 줄("N개 완료 · M개 남음")은 미구현(사용자 결정).
  */
@@ -82,11 +85,7 @@ internal fun HomeHeader(
 
                 // 타이틀↔날짜줄 4dp (목업 3px 근사).
                 Text(
-                    text = if (state.totalCount > 0) {
-                        stringResource(R.string.todo_home_subtitle, today, state.totalCount)
-                    } else {
-                        today
-                    },
+                    text = today,
                     style = UntangleTheme.typography.body3,
                     color = colors.label.neutral,
                     modifier = Modifier.padding(top = dimens.space1),
@@ -96,8 +95,7 @@ internal fun HomeHeader(
             // 드롭다운은 이 Box를 앵커로 삼는다 — 트리거 버튼과 같은 Box 안에 있어야 버튼 아래로 붙는다.
             Box {
                 HeaderActionButton(
-                    icon = UntangleIcons.Setting,
-                    // 여는 것은 설정 화면이 아니라 {보관함, 설정} 메뉴다.
+                    icon = UntangleIcons.MeatballHorizontal,
                     contentDescription = stringResource(R.string.todo_home_cd_menu),
                     background = colors.background.basic,
                     contentColor = colors.label.assistive,
@@ -173,18 +171,25 @@ internal fun HeaderMenu(
     val colors = UntangleTheme.colors
     val typography = UntangleTheme.typography
 
-    // 가로만 한 단계 넓히고 세로는 Material 기본 — 항목 높이는 DropdownMenuItem의 minHeight가 잡는다.
+    val dimens = UntangleTheme.dimens
+    // 좌우 여백만 디자인 값으로 좁힌다 — 항목 높이는 DropdownMenuItem의 minHeight가 잡는다.
     val defaultItemPadding = MenuDefaults.DropdownMenuItemContentPadding
     val itemPadding = PaddingValues(
-        start = UntangleTheme.dimens.space4,
+        start = dimens.space3,
         top = defaultItemPadding.calculateTopPadding(),
-        end = UntangleTheme.dimens.space4,
+        end = dimens.space3,
         bottom = defaultItemPadding.calculateBottomPadding(),
     )
 
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = { onIntent(TodoContract.Intent.CloseMenu) },
+        modifier = Modifier.width(MenuWidth),
+        // 앵커는 [⋯] 버튼이지만 메뉴는 오른쪽 끝을 [+] 버튼에, 위쪽 끝을 두 버튼 상단에 맞춘다.
+        offset = DpOffset(
+            x = -(MenuWidth - HeaderButtonSize * 2 - dimens.space3),
+            y = -HeaderButtonSize,
+        ),
         shape = UntangleTheme.shapes.card,
         containerColor = colors.background.basic,
         tonalElevation = 0.dp,
