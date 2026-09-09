@@ -23,6 +23,8 @@ fun TodoRoute(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     autoOpenChatEnabled: Boolean,
+    pendingTodoId: String?,
+    onPendingTodoConsumed: () -> Unit,
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -45,6 +47,13 @@ fun TodoRoute(
     // "오늘 0개"가 확정된 순간 다시 물어야 한다.
     LaunchedEffect(autoOpenChatEnabled, state.isLoading, state.isEmpty) {
         if (autoOpenChatEnabled) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+    }
+
+    // 요청은 ViewModel에 넘기는 즉시 비운다. 남겨 두면 다음 컴포즈에서 같은 시트가 다시 열린다.
+    LaunchedEffect(pendingTodoId) {
+        val id = pendingTodoId ?: return@LaunchedEffect
+        viewModel.handleIntent(TodoContract.Intent.OpenFromReminder(id))
+        onPendingTodoConsumed()
     }
 
     LaunchedEffect(viewModel) {
@@ -70,17 +79,22 @@ fun TodoRoute(
  * **값**을 캡처하면 백스택이 바뀌기 전까지 갱신되지 않는다. 회고가 화면을 덮은 첫 컴포지션의
  * `false`가 그대로 굳어 자동 오픈이 영영 막히므로, 스냅샷 상태로 건네 컴포즈 시점에 읽는다
  * (값이 바뀌면 이 엔트리만 재구성된다).
+ * @param pendingTodoId 같은 이유로 [State]다 — [autoOpenChatEnabled] 설명을 그대로 따른다.
  */
 fun EntryProviderScope<NavKey>.todoEntry(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     autoOpenChatEnabled: State<Boolean>,
+    pendingTodoId: State<String?>,
+    onPendingTodoConsumed: () -> Unit,
 ) {
     entry<TodoNavKey> {
         TodoRoute(
             onNavigate = onNavigate,
             onShowSnackbar = onShowSnackbar,
             autoOpenChatEnabled = autoOpenChatEnabled.value,
+            pendingTodoId = pendingTodoId.value,
+            onPendingTodoConsumed = onPendingTodoConsumed,
         )
     }
 }

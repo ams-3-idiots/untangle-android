@@ -25,6 +25,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
@@ -628,6 +629,46 @@ class TodoViewModelTest {
         vm().openEdit("gone")
 
         assertThat(analytics.single("task_detail_viewed")["is_split"]).isNull()
+    }
+
+    @Test
+    fun openFromReminder_opensTheEditSheet() = runTest {
+        every { repository.observeHomeTasks(any()) } returns flowOf(listOf(activeTodo("t1")))
+        val vm = vm()
+
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("t1"))
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.editTargetId).isEqualTo("t1")
+        assertThat(vm.uiState.value.editDraft).isNotNull()
+    }
+
+    @Test
+    fun openFromReminder_onATaskThatIsGone_opensNothing() = runTest {
+        every { repository.observeHomeTasks(any()) } returns flowOf(listOf(activeTodo("t1")))
+        val vm = vm()
+
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("gone"))
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.editTargetId).isNull()
+        assertThat(analytics.ofType("task_detail_viewed")).isEmpty()
+    }
+
+    @Test
+    fun openFromReminder_whileLoading_waitsForTheList() = runTest {
+        val home = MutableSharedFlow<List<Todo>>(replay = 1)
+        every { repository.observeHomeTasks(any()) } returns home
+        val vm = vm()
+
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("t1"))
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.editTargetId).isNull()
+
+        home.emit(listOf(activeTodo("t1")))
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.editTargetId).isEqualTo("t1")
     }
 
     private fun step(id: String, done: Boolean = false) =

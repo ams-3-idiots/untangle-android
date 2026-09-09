@@ -61,6 +61,8 @@ internal interface TodoContract {
 
         data class EditTodo(val id: String) : Intent
 
+        data class OpenFromReminder(val id: String) : Intent
+
         data object OpenAddSheet : Intent
 
         data object CloseAddSheet : Intent
