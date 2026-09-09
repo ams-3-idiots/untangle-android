@@ -2,6 +2,8 @@ package com.untangle.feature.todo.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.domain.model.todo.Importance
+import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
+import com.untangle.feature.todo.domain.model.todo.toEditDraft
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import com.untangle.feature.todo.todoState
@@ -89,39 +91,66 @@ class TodoStateTest {
     }
 
     @Test
-    fun editTarget_nullWhenNoTargetId() {
-        assertThat(todoState(active = listOf(todo(id = "a")), editTargetId = null).editTarget).isNull()
+    fun isEditDirty_falseWhenNoSheetIsOpen() {
+        assertThat(todoState(active = listOf(todo(id = "a"))).isEditDirty).isFalse()
     }
 
     @Test
-    fun editTarget_resolvesFromActiveSection() {
-        val target = todo(id = "a2")
-        val state = todoState(active = listOf(todo(id = "a1"), target), editTargetId = "a2")
-        assertThat(state.editTarget).isEqualTo(target)
+    fun isEditDirty_falseWhenTheDraftStillMatchesTheSnapshot() {
+        // 아무 것도 고치지 않고 닫으면 확인 다이얼로그 없이 닫혀야 한다.
+        val origin = todo(id = "a1", memo = null, subtasks = listOf(subtask(id = "s1", parentId = "a1")))
+        val state = todoState(
+            active = listOf(origin),
+            editTargetId = "a1",
+            editOrigin = origin,
+            editDraft = origin.toEditDraft(),
+        )
+
+        assertThat(state.isEditDirty).isFalse()
     }
 
     @Test
-    fun editTarget_resolvesFromDoneSection() {
-        val target = todo(id = "d1")
-        val state = todoState(active = listOf(todo(id = "a1")), done = listOf(target), editTargetId = "d1")
-        assertThat(state.editTarget).isEqualTo(target)
+    fun isEditDirty_trueWhenAnyDraftFieldMoved() {
+        val origin = todo(id = "a1")
+        val state = todoState(
+            active = listOf(origin),
+            editTargetId = "a1",
+            editOrigin = origin,
+            editDraft = origin.toEditDraft().copy(title = "다른 제목"),
+        )
+
+        assertThat(state.isEditDirty).isTrue()
     }
 
     @Test
-    fun editTarget_prefersActiveOverDoneOnIdCollision() {
-        // 두 섹션에 같은 id — 시트 안 체크가 할 일↔완료로 옮기는 순간 실제로 일어난다.
-        val activeCopy = todo(id = "x", title = "active-copy")
-        val doneCopy = todo(id = "x", title = "done-copy")
-        val state = todoState(active = listOf(activeCopy), done = listOf(doneCopy), editTargetId = "x")
-        assertThat(state.editTarget).isEqualTo(activeCopy)
-        assertThat(state.editTarget?.title).isEqualTo("active-copy")
+    fun isEditDirty_trueWhenASubtaskRowWasAdded() {
+        val origin = todo(id = "a1")
+        val draft = origin.toEditDraft()
+        val state = todoState(
+            active = listOf(origin),
+            editTargetId = "a1",
+            editOrigin = origin,
+            editDraft = draft.copy(
+                subtasks = draft.subtasks +
+                    SubtaskDraft(localKey = "k1", remoteId = null, title = "새 단계", isDone = false),
+            ),
+        )
+
+        assertThat(state.isEditDirty).isTrue()
     }
 
     @Test
-    fun editTarget_nullWhenTargetVanished() {
-        // 대상이 두 섹션에서 모두 사라지면(보관·삭제) 시트가 스스로 닫힌다.
-        val state = todoState(active = listOf(todo(id = "a1")), done = listOf(todo(id = "d1")), editTargetId = "gone")
-        assertThat(state.editTarget).isNull()
+    fun isEditDirty_falseWhenAnEmptyMemoIsDrawnAsAnEmptyString() {
+        // 저장값 null과 입력 필드의 ""은 같은 뜻이라 "비어 있던 메모를 열어만 봤다"가 변경이 아니다.
+        val origin = todo(id = "a1", memo = null)
+        val state = todoState(
+            active = listOf(origin),
+            editTargetId = "a1",
+            editOrigin = origin,
+            editDraft = origin.toEditDraft().copy(memo = ""),
+        )
+
+        assertThat(state.isEditDirty).isFalse()
     }
 
     @Test

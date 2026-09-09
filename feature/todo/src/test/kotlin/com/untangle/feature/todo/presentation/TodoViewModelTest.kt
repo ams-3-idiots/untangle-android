@@ -2,18 +2,17 @@ package com.untangle.feature.todo.presentation
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatRoute
-import com.untangle.feature.todo.R
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
-import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
+import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
+import com.untangle.feature.todo.domain.usecase.SetTodoReminderUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.domain.usecase.UpdateTodoUseCase
 import com.untangle.feature.todo.todo
@@ -21,10 +20,13 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.time.Clock
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -41,6 +43,12 @@ class TodoViewModelTest {
 
     private val repository: TodoRepository = mockk(relaxUnitFun = true)
     private val analytics = RecordingAnalyticsHelper()
+
+    /** 시계를 고정해야 "지난 시각"이 달력이 아니라 이 값 기준으로 결정된다. */
+    private val clock = Clock.fixed(
+        LocalDateTime.of(2026, 9, 9, 10, 0).atZone(ZoneId.systemDefault()).toInstant(),
+        ZoneId.systemDefault(),
+    )
 
     @Before
     fun setUp() {
@@ -62,9 +70,14 @@ class TodoViewModelTest {
     private fun vm(gate: ChatAutoOpenGate = ChatAutoOpenGate()) = TodoViewModel(
         observeHomeTodos = ObserveHomeTodosUseCase(repository),
         addTodo = AddTodoUseCase(repository),
-        addSubtask = AddSubtaskUseCase(repository),
         toggleTodo = ToggleTodoUseCase(repository),
-        updateTodo = UpdateTodoUseCase(repository),
+        saveTodoEdit = SaveTodoEditUseCase(
+            repository = repository,
+            updateTodo = UpdateTodoUseCase(repository),
+            toggleTodo = ToggleTodoUseCase(repository),
+            setReminder = SetTodoReminderUseCase(repository, clock),
+        ),
+        setReminder = SetTodoReminderUseCase(repository, clock),
         repository = repository,
         chatAutoOpenGate = gate,
         analytics = analytics,
@@ -72,88 +85,149 @@ class TodoViewModelTest {
 
     private fun TodoViewModel.openEdit(id: String) = handleIntent(TodoContract.Intent.EditTodo(id))
 
-    @Test
-    fun updateSubtaskTitle_trims_andWritesThroughTheNarrowSeam() = runTest {
-        vm().handleIntent(TodoContract.Intent.UpdateSubtaskTitle(id = "sub-1", title = "  1단계 다시  "))
+    /** 초안은 **목록에 있는** 카드를 열 때만 생긴다 — 스냅샷 없이는 시트가 그릴 값이 없다. */
+    private fun openedVm(target: Todo = activeTodo("t1")): TodoViewModel {
+        every { repository.observeHomeTasks(any()) } returns flowOf(listOf(target))
+        return vm().also { it.openEdit(target.id) }
+    }
 
-        coVerify(exactly = 1) { repository.updateTitle("sub-1", "1단계 다시") }
+    // 수정 시트의 편집은 초안이다 — Room에 닿는 것은 ✓(SaveEdit)와 쪼개기뿐이다.
+
+    @Test
+    fun draftEdits_touchNothingInRoom() = runTest {
+        val vm = openedVm()
+
+        vm.handleIntent(TodoContract.Intent.DraftTitleChanged("새 제목"))
+        vm.handleIntent(TodoContract.Intent.DraftMemoChanged("메모"))
+        vm.handleIntent(TodoContract.Intent.DraftMinutesChanged(30))
+        vm.handleIntent(TodoContract.Intent.DraftAddSubtask("1단계"))
+        vm.handleIntent(TodoContract.Intent.DraftToggleDone)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.add(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setStatus(any(), any()) }
+        val draft = requireNotNull(vm.uiState.value.editDraft)
+        assertThat(draft.title).isEqualTo("새 제목")
+        assertThat(draft.isDone).isTrue()
+        assertThat(draft.subtasks.single().remoteId).isNull()
+    }
+
+    @Test
+    fun draftReminder_setsAndClears() = runTest {
+        val vm = openedVm()
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(LocalTime.of(19, 0)))
+        assertThat(vm.uiState.value.editDraft?.remindAt).isEqualTo(LocalTime.of(19, 0))
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(null))
+        assertThat(vm.uiState.value.editDraft?.remindAt).isNull()
+    }
+
+    @Test
+    fun draftToggleSubtask_skipsTheDeferredCommitPathOfHomeCards() = runTest {
+        // 시트 안의 체크는 쓰기가 없으니 유예할 것도 없다 — 표시만 즉시 바뀐다.
+        every { repository.observeSubtasks() } returns flowOf(listOf(step("sub-1")))
+        val vm = openedVm()
+        val localKey = requireNotNull(vm.uiState.value.editDraft).subtasks.single().localKey
+
+        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask(localKey))
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.completingIds).isEmpty()
+        assertThat(requireNotNull(vm.uiState.value.editDraft).subtasks.single().isDone).isTrue()
+        coVerify(exactly = 0) { repository.setStatus(any(), any()) }
+    }
+
+    @Test
+    fun saveEdit_commitsTheChangedFields_andClosesTheSheet() = runTest {
+        val vm = openedVm()
+        vm.handleIntent(TodoContract.Intent.DraftTitleChanged("새 제목"))
+
+        vm.handleIntent(TodoContract.Intent.SaveEdit)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            repository.updateDetails(id = "t1", title = "새 제목", memo = null, estimatedMinutes = null)
+        }
+        assertThat(vm.uiState.value.editDraft).isNull()
+        assertThat(vm.uiState.value.editTargetId).isNull()
+    }
+
+    @Test
+    fun requestCloseEdit_withAnUntouchedDraft_closesWithoutAsking() = runTest {
+        val vm = openedVm()
+
+        vm.handleIntent(TodoContract.Intent.RequestCloseEdit)
+
+        assertThat(vm.uiState.value.isDiscardPromptOpen).isFalse()
+        assertThat(vm.uiState.value.editDraft).isNull()
+    }
+
+    @Test
+    fun requestCloseEdit_withChanges_asksFirst_andDiscardWritesNothing() = runTest {
+        val vm = openedVm()
+        vm.handleIntent(TodoContract.Intent.DraftTitleChanged("새 제목"))
+
+        vm.handleIntent(TodoContract.Intent.RequestCloseEdit)
+
+        assertThat(vm.uiState.value.isDiscardPromptOpen).isTrue()
+        assertThat(vm.uiState.value.editDraft).isNotNull()
+
+        vm.handleIntent(TodoContract.Intent.ConfirmDiscard)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.editDraft).isNull()
         coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
     }
 
     @Test
-    fun updateSubtaskTitle_blankTitle_isIgnored() = runTest {
-        val vm = vm()
+    fun dismissDiscardPrompt_keepsTheSheetOpenWithItsDraft() = runTest {
+        val vm = openedVm()
+        vm.handleIntent(TodoContract.Intent.DraftMemoChanged("메모"))
+        vm.handleIntent(TodoContract.Intent.RequestCloseEdit)
 
-        vm.handleIntent(TodoContract.Intent.UpdateSubtaskTitle(id = "sub-1", title = "   "))
-        vm.handleIntent(TodoContract.Intent.UpdateSubtaskTitle(id = "sub-1", title = ""))
+        vm.handleIntent(TodoContract.Intent.DismissDiscardPrompt)
 
-        // 편집 중 필드를 비워도 행은 마지막 실제 이름을 유지해야 한다.
-        coVerify(exactly = 0) { repository.updateTitle(any(), any()) }
+        assertThat(vm.uiState.value.isDiscardPromptOpen).isFalse()
+        assertThat(requireNotNull(vm.uiState.value.editDraft).memo).isEqualTo("메모")
     }
 
     @Test
-    fun deleteSubtask_softDeletesThatRowOnly() = runTest {
-        vm().handleIntent(TodoContract.Intent.DeleteSubtask("sub-1"))
+    fun splitTodo_commitsTheDraftBeforeHandingOverToChat() = runTest {
+        // AI가 하위작업을 붙이는 동안 초안이 남아 있으면 그 편집이 통째로 사라진다.
+        val vm = openedVm()
+        vm.handleIntent(TodoContract.Intent.DraftTitleChanged("새 제목"))
 
-        coVerify(exactly = 1) { repository.delete("sub-1") }
-    }
+        vm.handleIntent(TodoContract.Intent.SplitTodo)
+        advanceUntilIdle()
 
-    @Test
-    fun restoreTodo_goesThroughTheRestoreSeam_soTheTaskLandsOnToday() = runTest {
-        vm().handleIntent(TodoContract.Intent.RestoreTodo("t1"))
-
-        // 상태만 뒤집으면 배정일이 지난 날짜에 묶여 홈(오늘 정확 일치)에도 보관함(더 이상 archived
-        // 아님)에도 없는 미아가 된다 — 실행취소 스낵바가 새벽 4시 경계를 걸치면 실제로 갈린다.
-        coVerify(exactly = 1) { repository.restore("t1") }
-        coVerify(exactly = 0) { repository.setStatus("t1", TaskStatus.ACTIVE) }
-    }
-
-    @Test
-    fun archiveFromEdit_archivesTarget_closesSheet_andEmitsUndoNotice() = runTest {
-        val vm = vm()
-        vm.openEdit("t1")
-
-        vm.handleIntent(TodoContract.Intent.ArchiveFromEdit)
-
-        coVerify(exactly = 1) { repository.setStatus("t1", TaskStatus.ARCHIVED) }
-        assertThat(vm.uiState.value.editTargetId).isNull()
+        coVerify(exactly = 1) {
+            repository.updateDetails(id = "t1", title = "새 제목", memo = null, estimatedMinutes = null)
+        }
+        assertThat(vm.uiState.value.editDraft).isNull()
         vm.sideEffect.test {
-            val effect = awaitItem()
-            assertThat(effect).isInstanceOf(TodoContract.SideEffect.ShowUndoMessage::class.java)
-            val undoNotice = effect as TodoContract.SideEffect.ShowUndoMessage
-            // 라이브러리 유닛 테스트에서는 모든 `R.string.*`이 `0`이라 "어느 문구인가"는 고정되지
-            // 않는다 — 이 단언이 지키는 것은 ViewModel이 문장을 직접 만들어(`UiText.Raw`) 보내지 않는다는 사실이다.
-            assertThat(undoNotice.message).isEqualTo(uiText(R.string.todo_snackbar_archived))
-            assertThat(undoNotice.undo).isEqualTo(TodoContract.Intent.RestoreTodo("t1"))
+            assertThat(awaitItem())
+                .isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(itemId = "t1")))
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun archiveUndoIntent_firedBackByTheRoute_restoresTheSameTask() = runTest {
-        val vm = vm()
-        vm.openEdit("t1")
-        vm.handleIntent(TodoContract.Intent.ArchiveFromEdit)
+    fun deleteFromEdit_staysOutsideTheDraft_andDeletesImmediately() = runTest {
+        val vm = openedVm()
+        vm.handleIntent(TodoContract.Intent.DraftTitleChanged("버릴 제목"))
 
-        val undo = (vm.sideEffect.first() as TodoContract.SideEffect.ShowUndoMessage).undo
-        vm.handleIntent(undo)
+        vm.handleIntent(TodoContract.Intent.DeleteFromEdit)
+        advanceUntilIdle()
 
-        coVerify(exactly = 1) { repository.setStatus("t1", TaskStatus.ARCHIVED) }
-        coVerify(exactly = 1) { repository.restore("t1") }
+        coVerify(exactly = 1) { repository.delete("t1") }
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        assertThat(vm.uiState.value.editDraft).isNull()
     }
 
-    @Test
-    fun archiveFromEdit_withNoOpenSheet_doesNothing() = runTest {
-        val vm = vm()
-
-        vm.handleIntent(TodoContract.Intent.ArchiveFromEdit)
-
-        coVerify(exactly = 0) { repository.setStatus(any(), any()) }
-        vm.sideEffect.test { expectNoEvents() }
-    }
-
-    // 파생 `editTarget`은 대상이 목록에 없으면 null이라, id만 남으면 화면에 없는 시트가 "열린 채"로
-    // 래치된다 — 홈이 다시 컴포즈되는 순간(다른 목적지에서 뒤로가기) 그 시트가 되살아난다.
+    // 대상 id만 남으면 화면에 없는 시트가 "열린 채"로 래치된다 — 홈이 다시 컴포즈되는 순간(다른
+    // 목적지에서 뒤로가기) 그 시트가 되살아난다.
 
     @Test
     fun editTarget_thatLeavesTheHomeList_isDropped_soTheSheetCannotComeBack() = runTest {
@@ -161,17 +235,18 @@ class TodoViewModelTest {
         every { repository.observeHomeTasks(any()) } returns home
         val vm = vm()
         vm.openEdit("t1")
-        assertThat(vm.uiState.value.editTarget).isNotNull()
+        assertThat(vm.uiState.value.editDraft).isNotNull()
 
         home.value = emptyList()
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.editTargetId).isNull()
+        assertThat(vm.uiState.value.editDraft).isNull()
     }
 
     @Test
     fun editTarget_movedToDone_keepsTheSheetOpen() = runTest {
-        // 프룬 범위는 파생 `editTarget`과 같은 활성 ∪ 완료다 — 지연 커밋 마크처럼 "미완료"로 좁히면
+        // 프룬 범위는 활성 ∪ 완료다 — 지연 커밋 마크처럼 "미완료"로 좁히면
         // 시트 안에서 완료된 할 일이 시트를 스스로 닫는다. 전이는 한 스트림의 한 방출로 온다.
         val home = MutableStateFlow(listOf(activeTodo("t1")))
         every { repository.observeHomeTasks(any()) } returns home
@@ -182,7 +257,7 @@ class TodoViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.editTargetId).isEqualTo("t1")
-        assertThat(vm.uiState.value.editTarget).isNotNull()
+        assertThat(vm.uiState.value.editDraft).isNotNull()
     }
 
     @Test
@@ -208,29 +283,72 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.OpenAddSheet)
 
         vm.handleIntent(
-            TodoContract.Intent.SubmitNewTodo(title = "우유 사기", estimatedMinutes = 25, memo = "메모"),
+            TodoContract.Intent.SubmitNewTodo(
+                title = "우유 사기",
+                estimatedMinutes = 25,
+                memo = "메모",
+                remindAt = null,
+            ),
         )
 
         assertThat(vm.uiState.value.isAddSheetOpen).isFalse()
         coVerify(exactly = 1) {
             repository.add(title = "우유 사기", estimatedMinutes = 25, parentId = null, memo = "메모")
         }
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
     }
 
     @Test
-    fun updateDetails_persistsTitleMemoEstimate_leavingImportanceAlone() = runTest {
-        vm().handleIntent(
-            TodoContract.Intent.UpdateDetails(
-                id = "t1",
-                title = "새 제목",
-                memo = "메모",
-                estimatedMinutes = 30,
-            ),
-        )
+    fun submitNewTodo_withAPastReminder_stillCreatesTheTodo_andWarns() = runTest {
+        coEvery { repository.add(any(), any(), any(), any()) } returns "new-id"
+        val vm = vm()
 
-        coVerify(exactly = 1) {
-            repository.updateDetails(id = "t1", title = "새 제목", memo = "메모", estimatedMinutes = 30)
+        vm.sideEffect.test {
+            vm.handleIntent(
+                TodoContract.Intent.SubmitNewTodo(
+                    title = "우유 사기",
+                    estimatedMinutes = null,
+                    memo = null,
+                    remindAt = LocalTime.of(9, 0),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertThat(awaitItem()).isInstanceOf(TodoContract.SideEffect.ShowMessage::class.java)
+            cancelAndIgnoreRemainingEvents()
         }
+        coVerify(exactly = 1) { repository.add(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+    }
+
+    // 저장 경로의 거부 = "값이 안 바뀌고 안내가 뜬다" — 초안은 시트와 함께 이미 사라졌다.
+
+    @Test
+    fun saveEdit_withAPastReminder_writesNothing_andWarns() = runTest {
+        val vm = openedVm(activeTodo("t1"))
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(LocalTime.of(9, 0)))
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.SaveEdit)
+            advanceUntilIdle()
+
+            assertThat(awaitItem()).isInstanceOf(TodoContract.SideEffect.ShowMessage::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+    }
+
+    @Test
+    fun saveEdit_withAClearedReminder_writesNull() = runTest {
+        val saved = LocalDateTime.of(2026, 9, 9, 19, 0).atZone(ZoneId.systemDefault()).toInstant()
+        val vm = openedVm(activeTodo("t1").copy(remindAt = saved))
+        assertThat(vm.uiState.value.editDraft?.remindAt).isEqualTo(LocalTime.of(19, 0))
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(null))
+        vm.handleIntent(TodoContract.Intent.SaveEdit)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.setRemindAt("t1", null) }
     }
 
     @Test
@@ -490,33 +608,6 @@ class TodoViewModelTest {
         // 하위 행은 자기 자식이 없다 — 부모의 2를 빌려 오면 같은 컬럼이 행 종류마다 다른 뜻이 된다.
         assertThat(params["subtask_count"]).isEqualTo(0)
         assertThat(params["is_split"]).isEqualTo(false)
-    }
-
-    @Test
-    fun restoreTodo_logsArchivedToActive_leavingUnknownFactsOut() = runTest {
-        vm().handleIntent(TodoContract.Intent.RestoreTodo("t1"))
-
-        val params = analytics.single("task_status_changed")
-        assertThat(params["from"]).isEqualTo("archived")
-        assertThat(params["to"]).isEqualTo("active")
-        // 모르는 값은 0이 아니라 미기재 — 0이면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
-        assertThat(params["subtask_count"]).isNull()
-        assertThat(params["is_split"]).isNull()
-    }
-
-    @Test
-    fun archiveFromEdit_logsTheActualCurrentStatusAsFrom() = runTest {
-        // 시트는 활성 카드에서만 열리지만 안에서 체크될 수 있다 — 스냅샷의 실제 상태가 이겨야 한다.
-        every { repository.observeHomeTasks(any()) } returns
-            flowOf(listOf(activeTodo("t1").copy(status = TaskStatus.DONE)))
-        val vm = vm()
-        vm.openEdit("t1")
-
-        vm.handleIntent(TodoContract.Intent.ArchiveFromEdit)
-
-        val params = analytics.single("task_status_changed")
-        assertThat(params["from"]).isEqualTo("done")
-        assertThat(params["to"]).isEqualTo("archived")
     }
 
     @Test

@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleTextField
@@ -32,7 +33,10 @@ internal fun ChatStepEditSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    var titleDraft by rememberSaveable(card.id) { mutableStateOf(draft.title) }
+    // 드래프트가 TextFieldValue인 이유: IME 조합 범위는 필드를 소유한 쪽이 들어야 한다.
+    var titleDraft by rememberSaveable(card.id, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(draft.title))
+    }
 
     UntangleBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -44,7 +48,7 @@ internal fun ChatStepEditSheet(
                 value = titleDraft,
                 onValueChange = {
                     titleDraft = it
-                    onUpdate(draft.copy(title = it))
+                    onUpdate(draft.copy(title = it.text))
                 },
                 modifier = Modifier
                     .fillMaxWidth()
