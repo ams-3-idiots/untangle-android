@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.preferencesOf
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
@@ -35,7 +36,8 @@ class SettingsPreferencesDataSourceTest {
 
     private companion object {
         val SESSION_RECORDING_ENABLED = booleanPreferencesKey("sessionRecordingEnabled")
-        val NOTIFICATION_PERMISSION_ASKED = booleanPreferencesKey("notificationPermissionAsked")
+        val NOTIFICATION_PERMISSION_REQUEST_COUNT = intPreferencesKey("notificationPermissionRequestCount")
+        val REMINDER_ENABLED = booleanPreferencesKey("reminderEnabled")
     }
 
     @get:Rule
@@ -76,15 +78,35 @@ class SettingsPreferencesDataSourceTest {
     }
 
     @Test
-    fun notificationPermissionAsked_defaultsToFalse() = runTest {
-        assertThat(source.notificationPermissionAsked.first()).isFalse()
+    fun notificationPermissionRequestCount_defaultsToZero() = runTest {
+        assertThat(source.notificationPermissionRequestCount.first()).isEqualTo(0)
+    }
+
+    /** 2에 이르면 더 묻지 않는 판정이 이 값 하나에 걸려 있어, 요청마다 정확히 1씩 올라야 한다. */
+    @Test
+    fun incrementNotificationPermissionRequestCount_countsUp() = runTest {
+        source.incrementNotificationPermissionRequestCount()
+        assertThat(source.notificationPermissionRequestCount.first()).isEqualTo(1)
+
+        source.incrementNotificationPermissionRequestCount()
+        assertThat(source.notificationPermissionRequestCount.first()).isEqualTo(2)
+        assertThat(dataStore.data.first()[NOTIFICATION_PERMISSION_REQUEST_COUNT]).isEqualTo(2)
+    }
+
+    /** 켠 적 없는 토글 때문에 알림이 안 오면 사용자가 원인을 짐작할 수 없다. */
+    @Test
+    fun reminderEnabled_defaultsToTrue() = runTest {
+        assertThat(source.reminderEnabled.first()).isTrue()
     }
 
     @Test
-    fun markNotificationPermissionAsked_emitsTrue() = runTest {
-        source.markNotificationPermissionAsked()
-        assertThat(source.notificationPermissionAsked.first()).isTrue()
-        assertThat(dataStore.data.first()[NOTIFICATION_PERMISSION_ASKED]).isTrue()
+    fun setReminderEnabled_roundTripsBothWays() = runTest {
+        source.setReminderEnabled(false)
+        assertThat(source.reminderEnabled.first()).isFalse()
+        assertThat(dataStore.data.first()[REMINDER_ENABLED]).isFalse()
+
+        source.setReminderEnabled(true)
+        assertThat(source.reminderEnabled.first()).isTrue()
     }
 
     /** 다른 스토어들과 반대 방향인 것이 의도된 비대칭이다. */

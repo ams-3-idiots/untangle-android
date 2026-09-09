@@ -21,6 +21,8 @@ internal interface SettingsContract {
 
         data class SubmitFeedback(val typeIndex: Int, val detailText: String?) : Intent
 
+        data object OpenNotificationSettings : Intent
+
         data object OpenPrivacy : Intent
 
         data object DeleteAccount : Intent
