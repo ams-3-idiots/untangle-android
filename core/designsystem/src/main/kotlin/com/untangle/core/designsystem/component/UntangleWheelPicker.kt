@@ -15,8 +15,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,9 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
@@ -62,8 +59,20 @@ fun <T> UntangleWheelPicker(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var selectedIndex by remember { mutableIntStateOf(items.indexOf(selected).coerceAtLeast(0)) }
-    var containerCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // 중앙 항목은 리스트가 이미 들고 있는 레이아웃 정보에서 파생한다 — 항목마다
+    // `onGloballyPositioned`를 걸고 `boundsInRoot()`로 좌표를 변환하면 스크롤 중 매 프레임,
+    // 보이는 항목 수만큼 그 계산이 돈다(두 열이면 두 배).
+    val centeredIndex by remember(items) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+            info.visibleItemsInfo
+                .minByOrNull { abs(it.offset + it.size / 2 - center) }
+                ?.index
+                ?.coerceIn(items.indices)
+                ?: 0
+        }
+    }
 
     // 초기 스크롤이 자리를 잡기 전의 배치는 첫 항목을 중앙으로 읽는다 — 그 판정을 통보하면
     // 팝업을 여는 순간 값이 한 번 비었다가 되돌아온다.
@@ -72,6 +81,10 @@ fun <T> UntangleWheelPicker(
         listState.scrollToItem(items.indexOf(selected).coerceAtLeast(0))
         withFrameNanos { }
         ready = true
+    }
+
+    LaunchedEffect(centeredIndex, ready) {
+        if (ready) items.getOrNull(centeredIndex)?.let(onSelect)
     }
 
     BoxWithConstraints(modifier = modifier) {
@@ -84,13 +97,11 @@ fun <T> UntangleWheelPicker(
         // 페이드는 여백 전체가 아니라 가장자리 한 칸 반만 덮는다 — 여백만큼 덮으면 바로 옆 항목까지
         // 배경색에 묻혀 읽히지 않는다.
         val fadeHeight = edgePadding.coerceAtMost(WHEEL_ITEM_HEIGHT * 1.5f)
-        val halfItemPx = with(density) { (WHEEL_ITEM_HEIGHT / 2).toPx() }
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(pickerHeight)
-                .onGloballyPositioned { containerCoordinates = it },
+                .height(pickerHeight),
         ) {
             // 열이 여럿이면 띠가 열마다 끊겨 보인다 — 그때는 부모가 하나로 그린다.
             if (showHighlight) {
@@ -120,20 +131,9 @@ fun <T> UntangleWheelPicker(
                                 detectTapGestures(
                                     onTap = { scope.launch { listState.animateScrollToItem(index) } },
                                 )
-                            }
-                            .onGloballyPositioned { coordinates ->
-                                val container = containerCoordinates ?: return@onGloballyPositioned
-                                val itemCenterY = coordinates.boundsInRoot().center.y
-                                val containerCenterY = container.boundsInRoot().center.y
-                                // 띠 안에 들어오는 즉시 확정한다 — 한 번 더 눌러야 반영되면
-                                // 고른 값과 보이는 값이 어긋난 채로 남는다.
-                                if (abs(itemCenterY - containerCenterY) <= halfItemPx && selectedIndex != index) {
-                                    selectedIndex = index
-                                    if (ready) onSelect(item)
-                                }
                             },
                     ) {
-                        itemContent(item, index == selectedIndex)
+                        itemContent(item, index == centeredIndex)
                     }
                 }
             }
