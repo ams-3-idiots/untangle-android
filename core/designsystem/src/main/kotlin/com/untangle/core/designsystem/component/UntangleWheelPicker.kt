@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,8 +65,13 @@ fun <T> UntangleWheelPicker(
     var selectedIndex by remember { mutableIntStateOf(items.indexOf(selected).coerceAtLeast(0)) }
     var containerCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
+    // 초기 스크롤이 자리를 잡기 전의 배치는 첫 항목을 중앙으로 읽는다 — 그 판정을 통보하면
+    // 팝업을 여는 순간 값이 한 번 비었다가 되돌아온다.
+    var ready by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         listState.scrollToItem(items.indexOf(selected).coerceAtLeast(0))
+        withFrameNanos { }
+        ready = true
     }
 
     BoxWithConstraints(modifier = modifier) {
@@ -123,7 +129,7 @@ fun <T> UntangleWheelPicker(
                                 // 고른 값과 보이는 값이 어긋난 채로 남는다.
                                 if (abs(itemCenterY - containerCenterY) <= halfItemPx && selectedIndex != index) {
                                     selectedIndex = index
-                                    onSelect(item)
+                                    if (ready) onSelect(item)
                                 }
                             },
                     ) {
