@@ -23,18 +23,16 @@ import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
 import java.time.LocalTime
-import kotlin.math.abs
 
 private val WHEEL_COLUMN_WIDTH = 80.dp
 private val WHEEL_POPUP_HEIGHT = 224.dp
 private val WHEEL_POPUP_PADDING = 20.dp
 
 private val HOUR_OPTIONS: List<Int> = (1..12).toList()
-/** 5분 눈금 12칸 — 알림 시각은 분 단위 정밀도가 필요 없다. */
-private val MINUTE_OPTIONS: List<Int> = (0..55 step 5).toList()
+private val MINUTE_OPTIONS: List<Int> = (0..59).toList()
 
 /**
- * 알림 시각 앵커 팝업 — 오전/오후·시·분(5분 단위) 세 열의 휠. 정본 732:530.
+ * 알림 시각 앵커 팝업 — 오전/오후·시·분 세 열의 휠. 정본 732:530.
  *
  * `EstimateWheelPopup`과 같은 이유로 `DropdownMenu` 안에서 고정 크기로 감싼다 — 무제한
  * 높이 측정이 휠의 `BoxWithConstraints`를 폴백시키고, `LazyColumn`은 intrinsic 측정을
@@ -49,9 +47,7 @@ internal fun ReminderWheelPopup(
 ) {
     val isPm = isAfternoon(time)
     val selectedHour = clockHour12(time)
-    // 5분 눈금 밖의 값(다른 경로가 채운 분)이 와도 휠이 첫 항목으로 튀지 않도록 가장
-    // 가까운 칸에 붙인다.
-    val selectedMinute = MINUTE_OPTIONS.minBy { abs(it - time.minute) }
+    val selectedMinute = time.minute
 
     fun emit(pm: Boolean, hour: Int, minute: Int) {
         val hour24 = when {
