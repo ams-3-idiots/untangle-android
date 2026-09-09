@@ -42,7 +42,7 @@ internal class ReminderPublisher(
         val row = taskDao.getTask(taskId) ?: return
         if (!row.isRemindable()) return
         val remindAt = row.remindAt ?: return
-        notifier.notify(row.id, row.title)
+        notifier.notify(row.id, row.title, Instant.parse(remindAt))
         analytics.logReminderShown(row.id, delaySecondsSince(remindAt))
     }
 

@@ -14,10 +14,10 @@ import org.junit.Test
 import java.time.Instant
 
 private class RecordingNotifier : ReminderNotifier {
-    val posted = mutableListOf<Pair<String, String>>()
+    val posted = mutableListOf<Triple<String, String, Instant>>()
 
-    override fun notify(taskId: String, title: String) {
-        posted += taskId to title
+    override fun notify(taskId: String, title: String, remindAt: Instant) {
+        posted += Triple(taskId, title, remindAt)
     }
 }
 
@@ -48,7 +48,8 @@ class ReminderPublisherTest {
 
         publisher().publish("t1")
 
-        assertThat(notifier.posted).containsExactly("t1" to "할 일")
+        assertThat(notifier.posted)
+            .containsExactly(Triple("t1", "할 일", Instant.parse(past)))
         assertThat(analytics.events).containsExactly("reminder_shown")
     }
 
@@ -89,7 +90,8 @@ class ReminderPublisherTest {
 
         publisher().publish("t1")
 
-        assertThat(notifier.posted).containsExactly("t1" to "고친 제목")
+        assertThat(notifier.posted)
+            .containsExactly(Triple("t1", "고친 제목", Instant.parse(past)))
     }
 
     private fun TestScope.publisher() =

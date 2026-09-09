@@ -8,6 +8,8 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 
 private const val CHANNEL_ID = "task_reminder"
@@ -21,7 +23,7 @@ private const val MAIN_ACTIVITY = "com.untangle.app.MainActivity"
 
 /** 구현은 하나뿐이고, 이 seam 이 사는 이유는 유닛 테스트가 플랫폼 알림을 대역으로 바꿔 끼우는 것이다. */
 internal interface ReminderNotifier {
-    fun notify(taskId: String, title: String)
+    fun notify(taskId: String, title: String, remindAt: Instant)
 }
 
 internal class SystemReminderNotifier @Inject constructor(
@@ -30,7 +32,7 @@ internal class SystemReminderNotifier @Inject constructor(
 
     private val manager = NotificationManagerCompat.from(context)
 
-    override fun notify(taskId: String, title: String) {
+    override fun notify(taskId: String, title: String, remindAt: Instant) {
         // 채널 생성은 멱등이라 게시 직전에 부른다 — 별도 초기화 지점을 두면 그 호출 순서가 계약이 된다.
         manager.createNotificationChannel(
             NotificationChannel(
@@ -47,11 +49,27 @@ internal class SystemReminderNotifier @Inject constructor(
             .setSmallIcon(R.drawable.ic_notification_reminder)
             // 제목은 게시 시점에 조회한 값이다(인텐트에 실어 오면 예약 뒤의 수정이 반영되지 않는다).
             .setContentTitle(title)
-            .setContentText(context.getString(R.string.notification_reminder_body))
+            // 본문의 시각은 **정한 시각**이다 — 시스템이 우측에 찍는 것은 게시 시각이라, 비정확
+            // 알람이 몇 분 늦게 울리면 두 값이 갈린다.
+            .setContentText(
+                context.getString(R.string.notification_reminder_body, clockLabel(remindAt)),
+            )
             .setContentIntent(openIntent(taskId, id))
             .setAutoCancel(true)
             .build()
         manager.notify(id, notification)
+    }
+
+    /** 12시간 표기는 기기의 24시간 설정을 따르지 않는다 — 앱 안의 알림 칩과 같은 표기여야 한다. */
+    private fun clockLabel(remindAt: Instant): String {
+        val time = remindAt.atZone(ZoneId.systemDefault()).toLocalTime()
+        val hour = (time.hour % 12).let { if (it == 0) 12 else it }
+        return context.getString(
+            if (time.hour >= 12) R.string.notification_reminder_time_pm
+            else R.string.notification_reminder_time_am,
+            hour,
+            time.minute,
+        )
     }
 
     /**
