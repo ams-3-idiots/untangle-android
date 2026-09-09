@@ -1,9 +1,12 @@
 package com.untangle.app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -151,7 +154,15 @@ class MainActivity : ComponentActivity() {
                                 MainActivityUiState.App -> {
                                     val pending by viewModel.onboardingChatPending
                                         .collectAsStateWithLifecycle()
-                                    UntangleApp(onboardingChatPending = pending)
+                                    val notificationPermissionPending by
+                                        viewModel.notificationPermissionPending
+                                            .collectAsStateWithLifecycle()
+                                    UntangleApp(
+                                        onboardingChatPending = pending,
+                                        notificationPermissionPending = notificationPermissionPending,
+                                        onNotificationPermissionAsked =
+                                            viewModel::markNotificationPermissionAsked,
+                                    )
                                 }
                             }
                         }
@@ -197,7 +208,11 @@ class MainActivity : ComponentActivity() {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun UntangleApp(onboardingChatPending: Boolean) {
+private fun UntangleApp(
+    onboardingChatPending: Boolean,
+    notificationPermissionPending: Boolean,
+    onNotificationPermissionAsked: () -> Unit,
+) {
     val navigator = rememberNavigator()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -208,6 +223,11 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
         if (onboardingChatPending) onboardingSheetHeldOpen = true
     }
     val showOnboardingChat = onboardingChatPending || onboardingSheetHeldOpen
+
+    RequestNotificationPermissionEffect(
+        shouldRequest = notificationPermissionPending && !showOnboardingChat,
+        onAsked = onNotificationPermissionAsked,
+    )
 
     val onShowSnackbar: suspend (String, String?) -> Boolean = { message, actionLabel ->
         snackbarHostState.showSnackbar(
@@ -334,6 +354,24 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
                 )
             }
         }
+    }
+}
+
+/**
+ * API 33 미만은 런타임 알림 권한이 없어 launcher를 아예 만들지 않는다. `shouldRequest`를
+ * key로 두어 마커가 저장되어 조건이 false로 흐른 뒤 다시 launcher가 뜨지 않는다.
+ */
+@Composable
+private fun RequestNotificationPermissionEffect(shouldRequest: Boolean, onAsked: () -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        // 기록하는 것은 "물었다"는 사실이다 — 허용 여부의 정본은 시스템이다.
+        onResult = { onAsked() },
+    )
+    LaunchedEffect(shouldRequest) {
+        if (shouldRequest) launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 
