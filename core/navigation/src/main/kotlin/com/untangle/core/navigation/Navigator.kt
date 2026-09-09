@@ -38,6 +38,15 @@ class Navigator(val state: NavigationState) {
         }
     }
 
+    fun requestOpenTodo(id: String) {
+        navigate(state.startKey)
+        state.pendingTodoId = id
+    }
+
+    fun consumePendingTodo() {
+        state.pendingTodoId = null
+    }
+
     fun dismissChat() {
         state.chatOverlay = null
     }

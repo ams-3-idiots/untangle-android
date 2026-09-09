@@ -6,7 +6,7 @@ import androidx.room.Upsert
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.flow.Flow
 
-/** 새 읽기 쿼리에도 `deleted_at IS NULL` 가드가 필수다(soft delete 불변식). */
+/** 새 읽기 쿼리에도 `deleted_at IS NULL` 가드가 필수다(soft delete 불변식) — 예외는 [observeRemindable]. */
 @Dao
 interface TaskDao {
 
@@ -186,6 +186,20 @@ interface TaskDao {
         """,
     )
     suspend fun archiveStaleActive(today: String, updatedAt: String)
+
+    /**
+     * 알림 시각을 정하는 것은 사용자 콘텐츠 편집이 아니므로 `edited_at`(AI locked 판별 마커)을
+     * 건드리지 않는다.
+     */
+    @Query("UPDATE tasks SET remind_at = :remindAt, updated_at = :updatedAt WHERE id = :id")
+    suspend fun setRemindAt(id: String, remindAt: String?, updatedAt: String)
+
+    /**
+     * soft delete 불변식(`deleted_at IS NULL` 가드)의 문서화 예외 — 삭제된 행의 알람을 취소하려면
+     * 그 행이 결과에 실려 와야 한다.
+     */
+    @Query("SELECT * FROM tasks WHERE remind_at IS NOT NULL")
+    fun observeRemindable(): Flow<List<TaskEntity>>
 
     /** 하드 DELETE 금지 — 유일한 예외는 [deleteAll]. */
     @Query("UPDATE tasks SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id")

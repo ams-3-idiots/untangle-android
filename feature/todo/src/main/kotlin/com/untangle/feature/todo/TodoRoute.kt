@@ -5,11 +5,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.LocalAnalyticsHelper
+import com.untangle.core.ui.component.resolve
 import com.untangle.feature.todo.presentation.TodoContract
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
@@ -19,11 +21,15 @@ import com.untangle.core.navigation.TodoRoute as TodoNavKey
 @Composable
 fun TodoRoute(
     onNavigate: (NavKey) -> Unit,
+    onShowSnackbar: suspend (String, String?) -> Boolean,
     autoOpenChatEnabled: Boolean,
+    pendingTodoId: String?,
+    onPendingTodoConsumed: () -> Unit,
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val analyticsHelper = LocalAnalyticsHelper.current
+    val context = LocalContext.current
 
     // **로딩이 끝난 첫 상태**에서 진입당 1회. 진입 즉시 찍으면 아직 0인 개수가 기록돼 "목록을 봤는데
     // 아무것도 안 했다" 집계가 오염된다. ViewModel이 아니라 여기 있는 이유도 그 "진입당 1회"다
@@ -43,10 +49,19 @@ fun TodoRoute(
         if (autoOpenChatEnabled) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 
+    LaunchedEffect(pendingTodoId) {
+        val id = pendingTodoId ?: return@LaunchedEffect
+        viewModel.handleIntent(TodoContract.Intent.OpenFromReminder(id))
+        onPendingTodoConsumed()
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
+                // 안내가 커밋 결과라 시트가 아니라 홈 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
+                is TodoContract.SideEffect.ShowMessage ->
+                    onShowSnackbar(effect.message.resolve(context), null)
             }
         }
     }
@@ -66,12 +81,18 @@ fun TodoRoute(
  */
 fun EntryProviderScope<NavKey>.todoEntry(
     onNavigate: (NavKey) -> Unit,
+    onShowSnackbar: suspend (String, String?) -> Boolean,
     autoOpenChatEnabled: State<Boolean>,
+    pendingTodoId: State<String?>,
+    onPendingTodoConsumed: () -> Unit,
 ) {
     entry<TodoNavKey> {
         TodoRoute(
             onNavigate = onNavigate,
+            onShowSnackbar = onShowSnackbar,
             autoOpenChatEnabled = autoOpenChatEnabled.value,
+            pendingTodoId = pendingTodoId.value,
+            onPendingTodoConsumed = onPendingTodoConsumed,
         )
     }
 }

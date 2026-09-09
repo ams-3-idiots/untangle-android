@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.domain.usecase
 
+import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.toEditDraft
@@ -14,16 +15,29 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.time.Clock
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 
 /** 스냅샷과 초안의 diff만 쓴다 — 되쓰기는 손대지 않은 필드의 스탬프를 흔들고 남의 쓰기를 되돌린다. */
 class SaveTodoEditUseCaseTest {
 
     private val repository = mockk<TodoRepository>(relaxUnitFun = true)
+
+    /** 시계를 고정해야 "지난 시각"이 달력이 아니라 이 값 기준으로 결정된다. */
+    private val now = LocalDateTime.of(2026, 9, 9, 10, 0).atZone(ZoneId.systemDefault()).toInstant()
+    private val clock = Clock.fixed(now, ZoneId.systemDefault())
+
     private val useCase = SaveTodoEditUseCase(
         repository = repository,
         updateTodo = UpdateTodoUseCase(repository),
         toggleTodo = ToggleTodoUseCase(repository),
+        setReminder = SetTodoReminderUseCase(repository, clock),
     )
+
+    private fun instantAt(time: LocalTime) =
+        LocalDateTime.of(2026, 9, 9, time.hour, time.minute).atZone(ZoneId.systemDefault()).toInstant()
 
     @Test
     fun invoke_changedFields_areWrittenOnce() = runTest {
@@ -188,5 +202,35 @@ class SaveTodoEditUseCaseTest {
         useCase(origin = origin, draft = origin.toEditDraft())
 
         verify { repository wasNot Called }
+    }
+
+    @Test
+    fun invoke_unchangedReminder_isNotRewritten() = runTest {
+        val origin = todo(id = "t1", remindAt = instantAt(LocalTime.of(19, 0)))
+
+        val rejected = useCase(origin = origin, draft = origin.toEditDraft())
+
+        assertThat(rejected).isFalse()
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+    }
+
+    @Test
+    fun invoke_clearedReminder_writesNull() = runTest {
+        val origin = todo(id = "t1", remindAt = instantAt(LocalTime.of(19, 0)))
+
+        val rejected = useCase(origin = origin, draft = origin.toEditDraft().copy(remindAt = null))
+
+        assertThat(rejected).isFalse()
+        coVerify(exactly = 1) { repository.setRemindAt("t1", null) }
+    }
+
+    @Test
+    fun invoke_pastReminder_isRejected_andLeavesTheStoredTimeAlone() = runTest {
+        val origin = todo(id = "t1", remindAt = instantAt(LocalTime.of(19, 0)))
+
+        val rejected = useCase(origin = origin, draft = origin.toEditDraft().copy(remindAt = LocalTime.of(9, 0)))
+
+        assertThat(rejected).isTrue()
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
     }
 }

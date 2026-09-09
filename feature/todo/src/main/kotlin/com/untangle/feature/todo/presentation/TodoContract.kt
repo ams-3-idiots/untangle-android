@@ -2,11 +2,13 @@ package com.untangle.feature.todo.presentation
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
+import com.untangle.core.common.ui.UiText
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.model.todo.toEditDraft
+import java.time.LocalTime
 
 internal interface TodoContract {
 
@@ -59,6 +61,8 @@ internal interface TodoContract {
 
         data class EditTodo(val id: String) : Intent
 
+        data class OpenFromReminder(val id: String) : Intent
+
         data object OpenAddSheet : Intent
 
         data object CloseAddSheet : Intent
@@ -67,6 +71,7 @@ internal interface TodoContract {
             val title: String,
             val estimatedMinutes: Int?,
             val memo: String?,
+            val remindAt: LocalTime?,
         ) : Intent
 
         data object OpenMenu : Intent
@@ -91,6 +96,8 @@ internal interface TodoContract {
         data class DraftMemoChanged(val memo: String) : Intent
 
         data class DraftMinutesChanged(val minutes: Int?) : Intent
+
+        data class DraftReminderChanged(val at: LocalTime?) : Intent
 
         data object DraftToggleDone : Intent
 
@@ -154,5 +161,8 @@ internal interface TodoContract {
     sealed interface SideEffect : BaseContract.SideEffect {
 
         data class Navigate(val key: NavKey) : SideEffect
+
+        /** [message]는 해석 전 [UiText] — ViewModel은 리소스를 읽지 못한다. */
+        data class ShowMessage(val message: UiText) : SideEffect
     }
 }

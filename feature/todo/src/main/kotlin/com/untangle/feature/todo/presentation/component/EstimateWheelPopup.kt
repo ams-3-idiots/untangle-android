@@ -1,4 +1,4 @@
-package com.untangle.core.ui.component
+package com.untangle.feature.todo.presentation.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleWheelItemHeight
 import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.R
+import com.untangle.feature.todo.R
 
 private val WHEEL_COLUMN_WIDTH = 108.dp
 private val WHEEL_POPUP_HEIGHT = 224.dp
@@ -42,7 +42,7 @@ private val MINUTE_OPTIONS: List<Int> = (0 until 60 step MINUTE_STEP).toList()
  * 기본값으로 폴백시킨다. 고정 크기가 그 두 질의를 끊는다.
  */
 @Composable
-fun EstimateWheelPopup(
+internal fun EstimateWheelPopup(
     minutes: Int?,
     onSelect: (Int?) -> Unit,
     onDismissRequest: () -> Unit,
@@ -80,13 +80,13 @@ fun EstimateWheelPopup(
                     items = HOUR_OPTIONS,
                     selected = selectedHour,
                     onSelect = { emit(it, selectedMinute) },
-                    label = { stringResource(R.string.ui_wheel_hours, it) },
+                    label = { stringResource(R.string.todo_wheel_hours, it) },
                 )
                 WheelColumn(
                     items = MINUTE_OPTIONS,
                     selected = selectedMinute,
                     onSelect = { emit(selectedHour, it) },
-                    label = { stringResource(R.string.ui_wheel_minutes, it) },
+                    label = { stringResource(R.string.todo_wheel_minutes, it) },
                 )
             }
         }
@@ -130,13 +130,13 @@ private fun EstimateWheelPopupPreview() {
                     items = HOUR_OPTIONS,
                     selected = 1,
                     onSelect = {},
-                    label = { stringResource(R.string.ui_wheel_hours, it) },
+                    label = { stringResource(R.string.todo_wheel_hours, it) },
                 )
                 WheelColumn(
                     items = MINUTE_OPTIONS,
                     selected = 30,
                     onSelect = {},
-                    label = { stringResource(R.string.ui_wheel_minutes, it) },
+                    label = { stringResource(R.string.todo_wheel_minutes, it) },
                 )
             }
         }

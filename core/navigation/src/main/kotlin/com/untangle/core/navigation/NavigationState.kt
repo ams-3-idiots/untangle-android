@@ -21,6 +21,7 @@ import kotlinx.serialization.json.Json
 class NavigationState internal constructor(
     val backStack: NavBackStack<NavKey>,
     private val chatOverlayState: MutableState<ChatRoute?>,
+    private val pendingTodoState: MutableState<String?>,
 ) {
     /**
      * `null`이 두 겹이다 — **바깥**(`chatOverlay == null`)은 닫힘, **안쪽**
@@ -34,6 +35,12 @@ class NavigationState internal constructor(
 
     val isChatVisible: Boolean get() = chatOverlay != null
 
+    var pendingTodoId: String?
+        get() = pendingTodoState.value
+        internal set(value) {
+            pendingTodoState.value = value
+        }
+
     val startKey: NavKey get() = TodoRoute
 
     val currentKey: NavKey? get() = backStack.lastOrNull()
@@ -43,10 +50,12 @@ class NavigationState internal constructor(
 fun rememberNavigationState(): NavigationState {
     val backStack = rememberNavBackStack(TodoRoute)
     val chatOverlay = rememberSaveable(saver = ChatOverlaySaver) { mutableStateOf<ChatRoute?>(null) }
+    val pendingTodoId = rememberSaveable { mutableStateOf<String?>(null) }
     return remember(backStack) {
         NavigationState(
             backStack = backStack,
             chatOverlayState = chatOverlay,
+            pendingTodoState = pendingTodoId,
         )
     }
 }

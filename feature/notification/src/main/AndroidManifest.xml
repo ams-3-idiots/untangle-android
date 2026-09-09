@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" >
+
+    <!-- 이 권한이 없으면 부팅 수신자가 깨어나지 않아 재부팅 뒤 재예약 자체가 성립하지 않는다.
+         수신자와 같은 모듈에 둔다. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application>
+
+        <!-- 소스 패키지가 앱 namespace(untangle.ai.kr)와 달라 컴포넌트는 FQCN으로 적는다. -->
+        <receiver
+            android:name="com.untangle.feature.notification.TaskAlarmReceiver"
+            android:exported="false" />
+
+        <!-- 셋 다 하는 일이 재동기화 하나라 수신자도 하나다. 시스템 보호 브로드캐스트는
+             exported="false" 여도 전달된다. -->
+        <receiver
+            android:name="com.untangle.feature.notification.ReminderSystemEventReceiver"
+            android:exported="false" >
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

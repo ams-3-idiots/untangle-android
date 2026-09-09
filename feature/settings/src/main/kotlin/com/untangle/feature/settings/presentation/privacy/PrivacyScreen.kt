@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -16,7 +17,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
-import com.untangle.feature.settings.presentation.component.SessionRecordingRow
+import com.untangle.feature.settings.presentation.component.SettingsToggleRow
 
 /**
  * 처리방침 링크와, 그 §5·§7이 "설정에서 거부할 수 있다"고 약속한 스위치는 **한 화면**에 있어야
@@ -53,9 +54,12 @@ internal fun PrivacyScreen(
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
             )
 
-            SessionRecordingRow(
-                enabled = state.sessionRecordingEnabled,
-                onToggle = { onIntent(PrivacyContract.Intent.SetSessionRecording(it)) },
+            SettingsToggleRow(
+                title = stringResource(R.string.settings_session_recording_title),
+                body = stringResource(R.string.settings_session_recording_caption),
+                icon = Icons.Outlined.Visibility,
+                checked = state.sessionRecordingEnabled,
+                onCheckedChange = { onIntent(PrivacyContract.Intent.SetSessionRecording(it)) },
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
             )
         }

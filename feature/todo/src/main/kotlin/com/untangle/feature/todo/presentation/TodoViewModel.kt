@@ -3,9 +3,11 @@ package com.untangle.feature.todo.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
@@ -17,12 +19,14 @@ import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
+import com.untangle.feature.todo.domain.usecase.SetTodoReminderUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -35,6 +39,7 @@ internal class TodoViewModel @Inject constructor(
     private val addTodo: AddTodoUseCase,
     private val toggleTodo: ToggleTodoUseCase,
     private val saveTodoEdit: SaveTodoEditUseCase,
+    private val setReminder: SetTodoReminderUseCase,
     private val repository: TodoRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
     private val analytics: AnalyticsHelper,
@@ -63,6 +68,13 @@ internal class TodoViewModel @Inject constructor(
                 )
             }
 
+            is TodoContract.Intent.OpenFromReminder -> viewModelScope.launch {
+                val loaded = uiState.first { !it.isLoading }
+                if (loaded.items.any { it.id == intent.id }) {
+                    handleIntent(TodoContract.Intent.EditTodo(intent.id))
+                }
+            }
+
             TodoContract.Intent.OpenAddSheet ->
                 dispatch(TodoContract.Event.AddSheetOpened)
 
@@ -72,7 +84,12 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.SubmitNewTodo -> {
                 dispatch(TodoContract.Event.AddSheetClosed)
                 viewModelScope.launch {
-                    addTodo(intent.title, intent.estimatedMinutes, intent.memo)
+                    val id = addTodo(intent.title, intent.estimatedMinutes, intent.memo)
+                    // 시각이 거부돼도 할 일은 남긴다 — 적어둔 것을 통째로 버리는 손실이 더 크고,
+                    // 알림은 시트를 다시 열어 붙일 수 있다.
+                    if (intent.remindAt != null && !setReminder(id, intent.remindAt)) {
+                        notifyReminderRejected()
+                    }
                 }
             }
 
@@ -121,6 +138,9 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.DraftMinutesChanged ->
                 updateDraft { it.copy(estimatedMinutes = intent.minutes) }
+
+            is TodoContract.Intent.DraftReminderChanged ->
+                updateDraft { it.copy(remindAt = intent.at) }
 
             // 시트 안의 완료 토글은 지연 커밋([completionJobs])을 타지 않는다 — 초안이라 쓰기가 없다.
             TodoContract.Intent.DraftToggleDone ->
@@ -207,9 +227,19 @@ internal class TodoViewModel @Inject constructor(
         val origin = state.editOrigin
         val draft = state.editDraft
         if (origin != null && draft != null) {
-            viewModelScope.launch { saveTodoEdit(origin, draft) }
+            viewModelScope.launch {
+                if (saveTodoEdit(origin, draft)) notifyReminderRejected()
+            }
         }
         return state.editTargetId
+    }
+
+    /**
+     * 거부는 아무것도 쓰지 않아 저장된 시각이 곧 이전 값이다 — 되돌릴 초안은 시트와 함께 이미 사라졌다.
+     * 안내를 띄우는 자리는 `TodoRoute`가 정한다.
+     */
+    private fun notifyReminderRejected() {
+        setSideEffect(TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_reminder_past)))
     }
 
     private fun onToggleDone(todo: Todo) {
