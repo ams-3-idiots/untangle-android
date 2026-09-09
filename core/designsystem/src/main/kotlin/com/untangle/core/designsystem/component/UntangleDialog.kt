@@ -32,6 +32,9 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  * **디자인 정본 부재** — "[Design] UX-UI" Figma에 title/body/buttons 다이얼로그 컴포넌트가 없어
  * (Etc/Dialogue는 토스트 pill → [UntangleDialogueChip]) 이 표면은 앱이 임의 설계한 임시안이다.
  * 디자이너 다이얼로그 도착 시 재정합(`docs/design/designer-token-mapping-confirmation.md`).
+ *
+ * @param dismissOnOutside `false`면 바깥 탭·뒤로가기를 무시한다 — 두 선택지가 서로 다른 결과를
+ * 남기는 다이얼로그는 바깥 탭이 그중 하나로 읽혀선 안 된다.
  */
 @Composable
 fun UntangleDialog(
@@ -43,12 +46,17 @@ fun UntangleDialog(
     confirmLabel: String = stringResource(R.string.ds_dialog_confirm),
     dismissLabel: String? = stringResource(R.string.ds_dialog_dismiss),
     destructive: Boolean = false,
+    dismissOnOutside: Boolean = true,
 ) {
     // 플랫폼 기본 폭은 기기·화면 크기마다 달라 좌우 여백이 들쭉날쭉하다 — 창을 전체 폭으로 열고
     // 여백을 이쪽에서 정한다.
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = dismissOnOutside,
+            dismissOnClickOutside = dismissOnOutside,
+        ),
     ) {
         // 등장만 애니메이션한다 — 퇴장은 호출부가 `if (flag)`로 컴포저블을 걷어내며 Dialog
         // 윈도우째 사라져 그려질 틈이 없고, 주려면 아톰 시그니처가 바뀐다.
