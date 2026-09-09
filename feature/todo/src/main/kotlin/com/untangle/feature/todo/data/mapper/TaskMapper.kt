@@ -1,11 +1,13 @@
 package com.untangle.feature.todo.data.mapper
 
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
 import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
+import java.time.Instant
 
 /**
  * code↔enum은 explicit `when`으로만 — `valueOf`/`.name`/`.ordinal`은 컬럼 값을 enum 선언 순서에
@@ -20,6 +22,7 @@ internal fun TaskEntity.toDomain(): Todo = Todo(
     estimatedMinutes = estimatedMinutes,
     memo = memo,
     sourceExcerpt = sourceExcerpt,
+    remindAt = remindAt?.let { stamp -> runCatchingCancellable { Instant.parse(stamp) }.getOrNull() },
     subtasks = emptyList(),
 )
 

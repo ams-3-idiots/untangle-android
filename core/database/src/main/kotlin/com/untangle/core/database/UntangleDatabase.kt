@@ -9,7 +9,7 @@ import com.untangle.core.database.model.TaskEntity
     entities = [
         TaskEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 internal abstract class UntangleDatabase : RoomDatabase() {

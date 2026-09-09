@@ -57,6 +57,23 @@ class DatabaseMigrationPolicyTest {
         assertThat(readSeededRowCount()).isEqualTo(1)
     }
 
+    @Test
+    fun `a shipped version 6 database keeps its rows when upgraded`() {
+        seedVersion6Database()
+
+        val database = buildUntangleDatabase(context, DB_NAME)
+        // `remind_at` 로 거르는 것이 컬럼 존재까지 함께 단언한다 — 없으면 쿼리가 던진다.
+        val survivors = try {
+            database.openHelper.writableDatabase
+                .query("SELECT title FROM tasks WHERE remind_at IS NULL")
+                .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
+        } finally {
+            database.close()
+        }
+
+        assertThat(survivors).containsExactly(SEEDED_TITLE)
+    }
+
 
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
@@ -64,8 +81,23 @@ class DatabaseMigrationPolicyTest {
         file.parentFile?.mkdirs()
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
             db.execSQL("CREATE TABLE tasks (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL)")
-            db.execSQL("INSERT INTO tasks (id, title) VALUES ('seeded', 'a task the user typed')")
+            db.execSQL("INSERT INTO tasks (id, title) VALUES ('seeded', '$SEEDED_TITLE')")
             db.version = userVersion
+        }
+    }
+
+    private fun seedVersion6Database() {
+        val file = context.getDatabasePath(DB_NAME)
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            VERSION_6_DDL.forEach(db::execSQL)
+            db.execSQL(
+                """
+                INSERT INTO tasks (id, title, sort_order, created_at, updated_at)
+                VALUES ('seeded', '$SEEDED_TITLE', 1024, '$SEEDED_AT', '$SEEDED_AT')
+                """,
+            )
+            db.version = 6
         }
     }
 
@@ -78,10 +110,29 @@ class DatabaseMigrationPolicyTest {
 
     private companion object {
         const val DB_NAME = "migration-policy-test.db"
+        const val SEEDED_TITLE = "a task the user typed"
+        const val SEEDED_AT = "2026-01-01T00:00:00.000Z"
 
-        // dev-stage 허용 목록 밖의 버전. 이 모듈은 version 7 database 클래스를 만들어 업그레이드를
-        // 직접 몰 수 없어, 반대 방향에서 같은 "마이그레이션 없음" 판정을 태운다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 7
+        // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
+        // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
+        // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 8
+
+        // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
+        // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
+        val VERSION_6_DDL = listOf(
+            "CREATE TABLE IF NOT EXISTS `tasks` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`memo` TEXT, `importance` INTEGER, `estimated_minutes` INTEGER, `due_date` TEXT, " +
+                "`due_time` TEXT, `reminder_minutes_before` INTEGER, `planned_for` TEXT, " +
+                "`source_excerpt` TEXT, `status` TEXT NOT NULL DEFAULT 'active', `parent_id` TEXT, " +
+                "`sort_order` INTEGER NOT NULL, `source_session_id` TEXT, `edited_at` TEXT, " +
+                "`created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, " +
+                "PRIMARY KEY(`id`), FOREIGN KEY(`parent_id`) REFERENCES `tasks`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id` ON `tasks` (`parent_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_status` ON `tasks` (`status`)",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_planned_for` ON `tasks` (`planned_for`)",
+        )
     }
 }
 

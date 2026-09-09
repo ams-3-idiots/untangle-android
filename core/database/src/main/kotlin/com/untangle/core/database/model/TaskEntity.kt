@@ -77,4 +77,10 @@ data class TaskEntity(
     /** soft delete 시각; null = 살아 있는 행. 하드 DELETE 금지. */
     @ColumnInfo(name = "deleted_at")
     val deletedAt: String? = null,
+    /**
+     * 사용자가 정한 알림 시각(UTC ISO-8601 밀리초, [createdAt]과 같은 포맷); null = 알림 없음.
+     * 마감 축([dueDate]·[dueTime]·[reminderMinutesBefore])과 무관한 별개 축이다.
+     */
+    @ColumnInfo(name = "remind_at")
+    val remindAt: String? = null,
 )
