@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools" >
 
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- 광고 ID(GAID)를 수집하지 않는 앱 — Firebase Analytics(play-services-measurement)와
          Meta SDK(facebook-core)가 병합하는 광고 식별자·Privacy Sandbox 권한을 전부 제거한다.
          Play 데이터 보안 신고("광고 ID 미사용")와 매니페스트가 어긋나면 심사가 막힌다.

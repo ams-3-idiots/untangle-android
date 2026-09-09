@@ -7,6 +7,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
+import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -34,6 +36,7 @@ internal sealed interface MainActivityUiState {
 internal class MainActivityViewModel @Inject constructor(
     tokenManager: TokenManager,
     userPreferences: UserPreferencesDataSource,
+    private val settingsPreferences: SettingsPreferencesDataSource,
     private val analytics: AnalyticsHelper,
     private val sessionRecorder: SessionRecorder,
     installAttribution: InstallAttribution,
@@ -107,6 +110,24 @@ internal class MainActivityViewModel @Inject constructor(
      * 온보딩을 소진시킨다** — 실기기에서 관측된 버그다.
      */
     val onboardingChatPending: StateFlow<Boolean> = _onboardingChatPending.asStateFlow()
+
+    /**
+     * 초기값 `false`가 계약이다 — 저장된 값을 읽기 전에 권한 요청이 튀어나가지 않게 한다.
+     * [uiState]의 `combine`에 넣지 않는 것도 계약이다 — 그 `combine`은 게이트 판정 3신호
+     * 전용이라 네 번째 신호를 끼우면 첫 방출이 늦어져 스플래시가 길어진다.
+     */
+    val notificationPermissionPending: StateFlow<Boolean> = settingsPreferences
+        .notificationPermissionAsked
+        .map { asked -> !asked }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+            initialValue = false,
+        )
+
+    fun markNotificationPermissionAsked() {
+        viewModelScope.launch { settingsPreferences.markNotificationPermissionAsked() }
+    }
 }
 
 /**
