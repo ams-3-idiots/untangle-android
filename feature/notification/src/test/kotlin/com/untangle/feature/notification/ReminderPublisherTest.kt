@@ -1,0 +1,115 @@
+package com.untangle.feature.notification
+
+import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.common.time.toUtcIsoMillis
+import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.database.model.TaskEntity
+import io.mockk.coEvery
+import io.mockk.mockk
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import java.time.Instant
+
+private class RecordingNotifier : ReminderNotifier {
+    val posted = mutableListOf<Pair<String, String>>()
+
+    override fun notify(taskId: String, title: String) {
+        posted += taskId to title
+    }
+}
+
+private class RecordingAnalytics : AnalyticsHelper {
+    val events = mutableListOf<String>()
+
+    override fun logEvent(type: String, params: Map<String, Any?>) {
+        events += type
+    }
+
+    override fun setUserId(id: String?) = Unit
+
+    override fun setUserProperty(name: String, value: String?) = Unit
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ReminderPublisherTest {
+
+    private val dao: TaskDao = mockk()
+    private val notifier = RecordingNotifier()
+    private val analytics = RecordingAnalytics()
+
+    private val past = Instant.now().minusSeconds(3600).toUtcIsoMillis()
+
+    @Test
+    fun `활성인 행은 한 번 게시되고 reminder_shown 도 한 번이다`() = runTest {
+        stored(task())
+
+        publisher().publish("t1")
+
+        assertThat(notifier.posted).containsExactly("t1" to "할 일")
+        assertThat(analytics.events).containsExactly("reminder_shown")
+    }
+
+    @Test
+    fun `완료된 행은 게시되지 않는다`() = runTest {
+        stored(task(status = "done"))
+
+        publisher().publish("t1")
+
+        assertThat(notifier.posted).isEmpty()
+        assertThat(analytics.events).isEmpty()
+    }
+
+    @Test
+    fun `보관된 행은 게시되지 않는다`() = runTest {
+        stored(task(status = "archived"))
+
+        publisher().publish("t1")
+
+        assertThat(notifier.posted).isEmpty()
+        assertThat(analytics.events).isEmpty()
+    }
+
+    @Test
+    fun `삭제된 행은 게시되지 않는다`() = runTest {
+        // soft delete 가드가 걸린 `getTask` 는 삭제된 행을 null 로 준다.
+        stored(null)
+
+        publisher().publish("t1")
+
+        assertThat(notifier.posted).isEmpty()
+        assertThat(analytics.events).isEmpty()
+    }
+
+    @Test
+    fun `게시되는 제목은 예약 시점이 아니라 지금 저장된 제목이다`() = runTest {
+        stored(task(title = "고친 제목"))
+
+        publisher().publish("t1")
+
+        assertThat(notifier.posted).containsExactly("t1" to "고친 제목")
+    }
+
+    private fun TestScope.publisher() =
+        ReminderPublisher(dao, notifier, analytics, backgroundScope)
+
+    private fun stored(row: TaskEntity?) {
+        coEvery { dao.getTask("t1") } returns row
+    }
+
+    private fun task(
+        title: String = "할 일",
+        status: String = "active",
+    ) = TaskEntity(
+        id = "t1",
+        title = title,
+        status = status,
+        sortOrder = 1024,
+        createdAt = past,
+        updatedAt = past,
+        // 알람이 울린 시점이라 예약 시각은 이미 과거다.
+        remindAt = past,
+    )
+}
