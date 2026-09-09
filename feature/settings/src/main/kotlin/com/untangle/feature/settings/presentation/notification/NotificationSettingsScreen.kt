@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleScreenHeader
@@ -55,13 +54,4 @@ internal fun NotificationSettingsScreen(
         }
     }
 
-    if (state.isPermissionDialogVisible) {
-        UntangleDialog(
-            title = stringResource(R.string.settings_notification_permission_dialog_title),
-            text = stringResource(R.string.settings_notification_permission_dialog_body),
-            confirmLabel = stringResource(R.string.settings_notification_permission_dialog_confirm),
-            onConfirm = { onIntent(NotificationSettingsContract.Intent.OpenSystemNotificationSettings) },
-            onDismissRequest = { onIntent(NotificationSettingsContract.Intent.DismissPermissionDialog) },
-        )
-    }
 }

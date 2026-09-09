@@ -44,13 +44,6 @@ internal class NotificationSettingsViewModel @Inject constructor(
                 if (intent.granted) setReminder(enabled = true)
             }
 
-            NotificationSettingsContract.Intent.OpenSystemNotificationSettings -> {
-                dispatch(NotificationSettingsContract.Event.PermissionDialogVisible(false))
-                setSideEffect(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
-            }
-
-            NotificationSettingsContract.Intent.DismissPermissionDialog ->
-                dispatch(NotificationSettingsContract.Event.PermissionDialogVisible(false))
         }
     }
 
@@ -71,8 +64,8 @@ internal class NotificationSettingsViewModel @Inject constructor(
                         setSideEffect(NotificationSettingsContract.SideEffect.RequestPermission)
                     }
 
-                    // OS가 더는 대화상자를 띄우지 않는 지점 — 남은 길은 시스템 설정뿐이다.
-                    else -> dispatch(NotificationSettingsContract.Event.PermissionDialogVisible(true))
+                    // OS가 더는 대화상자를 띄우지 않는 지점 — 남은 길은 시스템 설정뿐이라 바로 보낸다.
+                    else -> setSideEffect(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
                 }
             }.onFailure { Log.w(TAG, "reminder preference write failed", it) }
         }
@@ -87,9 +80,6 @@ internal class NotificationSettingsViewModel @Inject constructor(
 
         is NotificationSettingsContract.Event.PermissionChanged ->
             state.copy(hasPermission = event.granted)
-
-        is NotificationSettingsContract.Event.PermissionDialogVisible ->
-            state.copy(isPermissionDialogVisible = event.visible)
     }
 
     private companion object {

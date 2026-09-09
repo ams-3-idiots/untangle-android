@@ -70,15 +70,15 @@ class NotificationSettingsViewModelTest {
     }
 
     @Test
-    fun `요청 횟수를 소진하면 요청하지 않고 시스템 설정 안내를 띄운다`() = runTest {
+    fun `요청 횟수를 소진하면 묻지 않고 시스템 알림 설정으로 보낸다`() = runTest {
         requestCount.value = 2
         val vm = viewModelWithoutPermission()
         val effects = collectSideEffects(vm)
 
         vm.handleIntent(NotificationSettingsContract.Intent.SetReminder(enabled = true))
 
-        assertThat(effects).isEmpty()
-        assertThat(vm.uiState.value.isPermissionDialogVisible).isTrue()
+        assertThat(effects)
+            .containsExactly(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
         coVerify(exactly = 0) { settingsPreferences.incrementNotificationPermissionRequestCount() }
         coVerify(exactly = 0) { settingsPreferences.setReminderEnabled(any()) }
     }
