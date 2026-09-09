@@ -10,7 +10,7 @@
 
 ## 여기 두는 것
 - 직렬화 가능한 top-level 목적지 키. `TopLevelRoutes.kt`:
-  - **백스택 목적지 4종**(전부 `data object : NavKey`, app이 `entryProvider`로 push 등록): `TodoRoute`(home/start) · `ArchiveRoute` · `SettingsRoute` · `PrivacyRoute`.
+  - **백스택 목적지 5종**(전부 `data object : NavKey`, app이 `entryProvider`로 push 등록): `TodoRoute`(home/start) · `ArchiveRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute`.
   - `ChatRoute(itemId: String? = null, startMode: ChatStartMode? = null)` — 백스택 아님. app 라우터가 가로채 ModalBottomSheet로 오버레이(내용은 feature:chat). `itemId`(쪼개기 컨텍스트 대상 id)와 `startMode`는 배타적이며 둘 다 있으면 `itemId`가 우선.
   - `ChatStartMode`(`enum class { BRAIN_DUMP }`) — 챗의 진입 모드 **지점**만 여기 둔다. **함정 — 모드 enum 자체를 여기 두지 않는다**: 그 값은 feature:chat의 `internal` 소유물이라 이 모듈에 두면 "core는 피처를 모른다" 규칙이 깨진다. 이 모듈은 진입 지점(enum 상수)만 갖고 상수↔동작 매핑은 feature:chat이 `when`으로 받는다 — 그래서 상수를 늘리면 매핑 누락이 컴파일 에러가 된다(피처를 몰라도 되는 유일한 전달 방법).
   - 모두 `@Serializable` + `NavKey` 구현.

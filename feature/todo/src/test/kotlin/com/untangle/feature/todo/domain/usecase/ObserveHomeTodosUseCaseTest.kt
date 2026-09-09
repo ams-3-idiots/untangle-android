@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.time.Instant
 
 /**
  * join을 다루는 테스트들은 날짜 축에 관심이 없어 `any()`로 두고, 날짜 계약 자체는 따로 고정한다.
@@ -113,6 +114,44 @@ class ObserveHomeTodosUseCaseTest {
         assertThat(home.done.map { it.id }).containsExactly("d1", "d2").inOrder()
         // 화면이 두 블록을 이어 붙이므로, 스트림이 준 순서(DAO 정렬)가 그대로 화면 순서여야 한다.
         assertThat((home.active + home.done).map { it.id }).isEqualTo(rows.map { it.id })
+    }
+
+    @Test
+    fun invoke_activeBlock_ordersByRemindAt_withUnsetRowsLast() = runTest {
+        val nine = Instant.parse("2026-09-09T09:00:00Z")
+        every { repository.observeHomeTasks(any()) } returns flowOf(
+            listOf(
+                todo(id = "none1"),
+                todo(id = "late", remindAt = nine.plusSeconds(3600)),
+                todo(id = "none2"),
+                todo(id = "early", remindAt = nine),
+            ),
+        )
+        every { repository.observeSubtasks() } returns flowOf(emptyList())
+
+        val home = useCase().first()
+
+        // 시각 없는 둘의 상대 순서 = 스트림이 준 순서 — 중요도·sort_order 정렬이 그대로 살아난다.
+        assertThat(home.active.map { it.id })
+            .containsExactly("early", "late", "none1", "none2").inOrder()
+    }
+
+    @Test
+    fun invoke_doneBlock_staysLast_evenWhenItsRowsHaveEarlierReminders() = runTest {
+        val nine = Instant.parse("2026-09-09T09:00:00Z")
+        every { repository.observeHomeTasks(any()) } returns flowOf(
+            listOf(
+                todo(id = "a1"),
+                todo(id = "a2", remindAt = nine.plusSeconds(3600)),
+                todo(id = "d1", status = TaskStatus.DONE, remindAt = nine),
+            ),
+        )
+        every { repository.observeSubtasks() } returns flowOf(emptyList())
+
+        val home = useCase().first()
+
+        assertThat((home.active + home.done).map { it.id })
+            .containsExactly("a2", "a1", "d1").inOrder()
     }
 
     @Test

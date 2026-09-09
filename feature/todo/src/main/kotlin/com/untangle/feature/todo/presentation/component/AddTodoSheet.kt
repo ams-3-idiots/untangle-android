@@ -36,7 +36,6 @@ import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimatePickerChip
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.todo.isPastReminder
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.first
@@ -163,7 +162,6 @@ internal fun AddTodoSheet(
                 if (remindAt != null) {
                     ReminderTimeChip(
                         time = remindAt,
-                        isPast = remindAt.isPastReminder(),
                         onSelect = { remindMinutes = it.toSecondOfDay() / 60 },
                     )
                 }

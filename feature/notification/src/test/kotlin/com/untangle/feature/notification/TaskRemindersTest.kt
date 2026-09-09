@@ -4,10 +4,12 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -39,6 +41,10 @@ class TaskRemindersTest {
 
     private val dao: TaskDao = mockk()
     private val alarms = RecordingAlarms()
+    private val toggle = MutableStateFlow(true)
+    private val settings: SettingsPreferencesDataSource = mockk {
+        every { reminderEnabled } returns toggle
+    }
 
     private val future = Instant.now().plusSeconds(3600).toUtcIsoMillis()
     private val past = Instant.now().minusSeconds(3600).toUtcIsoMillis()
@@ -122,7 +128,7 @@ class TaskRemindersTest {
     fun `테이블 변경 방출 하나에 재동기화가 한 번 돈다`() = runTest {
         val emissions = MutableSharedFlow<List<TaskEntity>>()
         every { dao.observeRemindable() } returns emissions
-        TaskReminders(dao, alarms, backgroundScope).start()
+        TaskReminders(dao, settings, alarms, backgroundScope).start()
         runCurrent()
 
         emissions.emit(listOf(task()))
@@ -131,7 +137,44 @@ class TaskRemindersTest {
         assertThat(alarms.calls).containsExactly("schedule:t1")
     }
 
-    private fun TestScope.reminders() = TaskReminders(dao, alarms, backgroundScope)
+    @Test
+    fun `리마인더 토글이 꺼져 있으면 예약 대상이 없고 기존 예약이 취소된다`() = runTest {
+        remindable(task())
+        toggle.value = false
+
+        reminders().resync()
+
+        assertThat(alarms.calls).containsExactly("cancel:t1")
+        assertThat(alarms.scheduled).isEmpty()
+    }
+
+    /** `remind_at` 은 지우지 않으므로 다시 켜면 정해 둔 시각이 그대로 살아나야 한다. */
+    @Test
+    fun `토글을 다시 켜면 저장된 시각이 그대로 예약된다`() = runTest {
+        remindable(task())
+        val reminders = reminders()
+        toggle.value = false
+        reminders.resync()
+
+        toggle.value = true
+        reminders.resync()
+
+        assertThat(alarms.scheduled).containsExactly("t1", Instant.parse(future).toEpochMilli())
+    }
+
+    @Test
+    fun `토글 값 변경 하나에 재동기화가 한 번 돈다`() = runTest {
+        remindable(task())
+        TaskReminders(dao, settings, alarms, backgroundScope).start()
+        runCurrent()
+
+        toggle.value = false
+        runCurrent()
+
+        assertThat(alarms.calls).containsExactly("schedule:t1", "cancel:t1").inOrder()
+    }
+
+    private fun TestScope.reminders() = TaskReminders(dao, settings, alarms, backgroundScope)
 
     private fun remindable(vararg rows: TaskEntity) {
         every { dao.observeRemindable() } returns flowOf(rows.toList())

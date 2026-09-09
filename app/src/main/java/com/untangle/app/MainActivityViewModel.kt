@@ -117,18 +117,25 @@ internal class MainActivityViewModel @Inject constructor(
      * 전용이라 네 번째 신호를 끼우면 첫 방출이 늦어져 스플래시가 길어진다.
      */
     val notificationPermissionPending: StateFlow<Boolean> = settingsPreferences
-        .notificationPermissionAsked
-        .map { asked -> !asked }
+        .notificationPermissionRequestCount
+        .map { count -> count < MAX_NOTIFICATION_PERMISSION_REQUESTS }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
             initialValue = false,
         )
 
-    fun markNotificationPermissionAsked() {
-        viewModelScope.launch { settingsPreferences.markNotificationPermissionAsked() }
+    fun markNotificationPermissionRequested() {
+        viewModelScope.launch { settingsPreferences.incrementNotificationPermissionRequestCount() }
     }
 }
+
+/**
+ * 설정 화면의 리마인더 토글도 같은 값을 쓴다(`feature:settings`) — 진입점을 구분하지 않는 누적
+ * 횟수라 한쪽만 바꾸면 결정이 깨진다. Android 13은 두 번 거절하면 OS가 대화상자를 더 띄우지
+ * 않으므로 앱이 세는 횟수와 실제로 뜨는 횟수가 어긋나지 않는다.
+ */
+private const val MAX_NOTIFICATION_PERMISSION_REQUESTS = 2
 
 /**
  * `setUserId`와 같은 값을 user property로 한 번 더 싣는다 — GA4 표준 리포트는 `user_id`를 측정기준

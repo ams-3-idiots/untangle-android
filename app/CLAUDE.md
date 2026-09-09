@@ -15,8 +15,10 @@
 - **계측 신원 배선도 여기다**(2026-08-08) — `MainActivityViewModel`이 `tokenManager.userId` 한 스트림을 관찰해 `AnalyticsHelper.setUserId`·`app_user_id` user property·`SessionRecorder.setUserId`를 세운다. 세션이 바뀌는 모든 경로(로그인·회전·하이드레이션·로그아웃 네 갈래)가 그 스트림으로 수렴하므로 경로별 중복 배선이 없고, `core:auth`는 계측 벤더를 모른 채 값만 노출한다. **알려진 대가**: `login_completed`(feature:login이 `persist()` 직후 발화)가 이 관찰자보다 한 프레임 빠를 수 있어 그 이벤트 하나에 `user_id`가 안 붙을 수 있다 — 이후 이벤트는 전부 붙고, 계측 신원의 주 용도는 BigQuery 세션 간 조인이라 그 한 건의 부재는 감수한다.
 - **유입 경로 계측도 여기다**(#263) — `MainActivityViewModel.init`이 `attribution/InstallAttribution.captureOnce()`를 fire-and-forget으로 건다. Play Install Referrer(`core:analytics` `attribution/`)를 설치당 1회 읽어 `entry_medium`·`entry_source` user property를 세우고 `core:datastore` `untangle_install` 마커로 재조회를 막는다. utm→분류 매핑과 property 이름은 **app**(`attribution/EntryPoint`)이 갖는다 — 계측 seam은 분류 체계를 모른다(§3-B). 게이트 판정을 기다리지 않으므로 SDK 자동 `first_open`엔 property가 붙지 않고 이후 이벤트부터 붙는다 — GA4 UI 리포트는 사용자 범위 해석이라 영향이 없지만, **BigQuery에서는 `first_open` 행에 `entry_*` 키가 없으므로** 채널별 퍼널의 첫 단계는 `user_pseudo_id`로 뒤 이벤트의 값을 조인해야 한다.
 - **하이드레이션은 `MainActivityViewModel.init`의 `tokenManager.start()`가 건다**(멱등) — core:auth가 생성자에서 관찰을 걸면 "누가 먼저 주입하느냐"에 시점이 달리고 아무도 주입하지 않으면 아예 돌지 않는다. `Application`은 얇게 둔다.
-- **알림 권한 요청도 여기서 한 번 한다**(#314) — `POST_NOTIFICATIONS`는 사용자가 온보딩을 마치고 홈에 도착했을 때 `UntangleApp`이 요청한다. 온보딩 챗 강제 시트가 덮고 있는 동안은 요청하지 않는다(시스템 다이얼로그가 그 시트 위에 겹치므로). Android 13 미만은 런타임 알림 권한이 없어 요청하지 않는다. 이미 물었다는 마커는 `core:datastore`의 기기 수명 스토어 `untangle_settings`(`SettingsPreferencesDataSource.notificationPermissionAsked`)에 남긴다 — 로그아웃도 계정 삭제도 이 스토어를 지우지 않아 요청이 되살아나지 않는다. 기록하는 것은 허용 여부가 아니라 물었다는 사실이고, 허용 여부의 정본은 시스템이다. `SCHEDULE_EXACT_ALARM`은 요청하지 않는다(`:notification`의 결정, `notification/CLAUDE.md` 참조) — 정확 알람 권한 없이도 `:notification`이 비정확 경로로 대체한다.
-- `app → core:auth`는 루트 게이트 판정 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**이다(계약 §2 예외) — 게이트 판정 신호 읽기 + 설치 수명 계측 마커(`untangle_install`) 읽기·쓰기 + 알림 권한 요청 여부 마커(`untangle_settings`의 `notificationPermissionAsked`) 읽기·쓰기까지. 셋 다 제품 데이터가 아니라 조립 지점의 시스템 관문 판정이고, 알림 권한 마커는 매니페스트 선언을 가진 모듈이 `app`이라는 점도 같은 근거다. 제품 데이터의 저장·조회·동기화는 여전히 피처 몫이라 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
+- **알림 권한 자동 요청도 여기서 한다**(#314 · 개정 #326) — `POST_NOTIFICATIONS`는 사용자가 온보딩을 마치고 홈에 도착했을 때 `UntangleApp`이 요청한다. 온보딩 챗 강제 시트가 덮고 있는 동안은 요청하지 않는다(시스템 다이얼로그가 그 시트 위에 겹치므로). Android 13 미만은 런타임 알림 권한이 없어 요청하지 않는다. 요청 횟수는 `core:datastore`의 기기 수명 스토어 `untangle_settings`(`SettingsPreferencesDataSource.notificationPermissionRequestCount`)에 누적한다 — 로그아웃도 계정 삭제도 이 스토어를 지우지 않아 요청이 되살아나지 않는다. 기록하는 것은 허용 여부가 아니라 요청한 횟수이고, 허용 여부의 정본은 시스템이다.
+  - **상한 2회는 `feature:settings`의 리마인더 토글과 공유하는 카운터**다(진입점 구분 없음 — #326 D9). 상수 `MAX_NOTIFICATION_PERMISSION_REQUESTS`가 두 모듈에 각각 있고 한쪽만 바꾸면 결정이 깨진다.
+  - **요청 직전에 `checkSelfPermission`으로 시스템 값을 확인한다** — 이미 허용된 상태에서는 `launch`가 대화상자 없이 즉시 답해서, 그 경로에서 횟수를 올리면 사용자가 본 적 없는 요청이 설정 화면 몫까지 소진시킨다. 횟수는 답을 기다리지 않고 요청 직전에 올린다. `SCHEDULE_EXACT_ALARM`은 요청하지 않는다(`:notification`의 결정, `notification/CLAUDE.md` 참조) — 정확 알람 권한 없이도 `:notification`이 비정확 경로로 대체한다.
+- `app → core:auth`는 루트 게이트 판정 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**이다(계약 §2 예외) — 게이트 판정 신호 읽기 + 설치 수명 계측 마커(`untangle_install`) 읽기·쓰기 + 알림 권한 요청 횟수(`untangle_settings`의 `notificationPermissionRequestCount`) 읽기·쓰기까지. 셋 다 제품 데이터가 아니라 조립 지점의 시스템 관문 판정이고, 알림 권한 마커는 매니페스트 선언을 가진 모듈이 `app`이라는 점도 같은 근거다. 제품 데이터의 저장·조회·동기화는 여전히 피처 몫이라 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
 
 ## 여기 두는 것
 - `UntangleApplication` — `@HiltAndroidApp`, DI 그래프 루트. **알림 재동기화 관찰의 시작점**(`TaskReminders.start()`)도 여기 — 조건 판정·조회·예약은 전부 `feature:notification`이 갖고 app 은 시작 *시점*만 정한다(Room 을 읽지 않으므로 아래 데이터 계층 규칙은 그대로다).
@@ -65,9 +67,10 @@ prod는 스토어 빌드 하나만 산다 — `prodDebug`는 convention plugin�
 ## 관례
 - Composition root는 얇게 유지 — 로직이 늘면 피처로 밀어낸다.
 - 피처는 서로 모른다. 피처 간 이동은 `NavDisplay`가 모은 entryProvider + `onNavigate(NavKey)`로만 성립.
-- 백스택 홈 = `TodoRoute`(start, 유일한 백스택 목적지), Chat = 오버레이 시트.
+- 백스택 홈 = `TodoRoute`(start), 그 위로 push되는 목적지는 `ArchiveRoute`·`SettingsRoute`·`PrivacyRoute`·`NotificationSettingsRoute`, Chat = 오버레이 시트.
+- 새 백스택 목적지는 `entryProvider` 등록과 `analyticsScreenName()` 등재가 짝이다 — 후자가 빠지면 화면 집계가 `unknown`으로 뭉친다.
 
 ## 관련 모듈
 - `:feature:{todo,chat}` — 각 진입점(`todoEntry`/`ChatSheet`)을 여기서 통합.
-- `:core:navigation` — 조립이 소비하는 `NavKey`(`TodoRoute`/`ChatRoute`) 정본.
+- `:core:navigation` — 조립이 소비하는 `NavKey`(`TodoRoute`/`ChatRoute` 외 백스택 목적지 전부) 정본.
 - `:core:designsystem`·`:core:ui` — 앱 셸 테마·JankStats 토대.
