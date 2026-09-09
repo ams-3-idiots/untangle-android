@@ -77,7 +77,6 @@ import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
-import com.untangle.feature.todo.domain.model.todo.isPastReminder
 import com.untangle.feature.todo.presentation.TodoContract
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -488,8 +487,6 @@ private fun ReminderTimeRow(
             AttributePill(
                 icon = UntangleIcons.Alarm,
                 label = reminderLabel(remindAt),
-                // 지남 판정은 컴포지션 시점의 시계다 — 시트를 연 채 시각이 지나도 다시 그리기 전까진 그대로다.
-                dimmed = remindAt.isPastReminder(),
                 onClick = {
                     onBeforeOpen()
                     wheelOpen = !wheelOpen
@@ -519,13 +516,11 @@ private fun EstimatePill(
     )
 }
 
-/** @param dimmed 값이 아직 살아 있지 않다는 표시(지난 알림 시각) — 글리프와 문구를 함께 흐린다. */
 @Composable
 private fun AttributePill(
     icon: ImageVector,
     label: String?,
     onClick: () -> Unit,
-    dimmed: Boolean = false,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
@@ -541,14 +536,14 @@ private fun AttributePill(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (dimmed) colors.label.assistive else colors.label.neutral,
+            tint = colors.label.neutral,
             modifier = Modifier.size(GlyphSize),
         )
         if (label != null) {
             Text(
                 text = label,
                 style = UntangleTheme.typography.body3.copy(fontSize = 15.sp),
-                color = if (dimmed) colors.label.assistive else colors.label.normal,
+                color = colors.label.normal,
             )
         }
     }
