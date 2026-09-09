@@ -26,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -80,10 +81,7 @@ private fun AttributeChip(
     }
 }
 
-/**
- * 정합 정본: Figma [Component] Window `180:10727`.
- * 선택 표시 ✓ 는 정본 시트에 없는 추가 어포던스다.
- */
+/** 정합 정본: Figma [Component] Window `180:10727` · `765:16803`. */
 @Composable
 fun <T> AttributeDropdownMenu(
     expanded: Boolean,
@@ -93,7 +91,6 @@ fun <T> AttributeDropdownMenu(
     onDismiss: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    val check = UntangleIcons.Check
     val selectedCd = stringResource(R.string.ui_dropdown_cd_selected)
     DropdownMenu(
         expanded = expanded,
@@ -101,8 +98,11 @@ fun <T> AttributeDropdownMenu(
         shape = UntangleTheme.shapes.card,
         containerColor = colors.background.basic,
         tonalElevation = 0.dp,
+        // 포커스를 가져가면 IME가 내려간다 — 입력 도중 칩을 눌러도 키보드가 유지돼야 한다.
+        properties = PopupProperties(focusable = false),
     ) {
         options.forEach { option ->
+            val isSelected = option.value == selected
             DropdownMenuItem(
                 text = { Text(option.label, style = UntangleTheme.typography.label2, color = colors.label.neutral) },
                 leadingIcon = {
@@ -114,11 +114,11 @@ fun <T> AttributeDropdownMenu(
                     )
                 },
                 trailingIcon = {
-                    if (option.value == selected) {
+                    if (isSelected) {
                         Icon(
-                            imageVector = check,
+                            imageVector = UntangleIcons.Check,
                             contentDescription = selectedCd,
-                            tint = colors.primary.normal,
+                            tint = colors.label.neutral,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -164,9 +164,8 @@ fun EstimatePickerChip(
         }
         AttributeDropdownMenu(
             expanded = open,
-            options = ESTIMATE_PRESETS.map { m ->
-                PickerOption<Int?>(m, estimateLabel(m), clock)
-            } + PickerOption<Int?>(null, stringResource(R.string.ui_estimate_option_none), clock),
+            options = listOf(PickerOption<Int?>(null, stringResource(R.string.ui_estimate_option_none), clock)) +
+                ESTIMATE_PRESETS.map { m -> PickerOption<Int?>(m, estimateLabel(m), clock) },
             selected = minutes,
             onSelect = onSelect,
             onDismiss = { open = false },
@@ -188,9 +187,9 @@ fun MemoToggleChip(
             icon = UntangleIcons.Memo,
             onClick = onClick,
             modifier = modifier,
-            background = colors.background.lightViolet,
-            contentColor = colors.primary.normal,
-            textStyle = UntangleTheme.typography.label2,
+            background = colors.background.gray,
+            contentColor = colors.label.neutral,
+            textStyle = UntangleTheme.typography.label1,
         )
     } else {
         AttributeChip(
@@ -211,13 +210,15 @@ fun estimateLabel(minutes: Int): String {
     val hours = minutes / 60
     val rest = minutes % 60
     return when {
+        hours > 0 && rest == 30 -> stringResource(R.string.ui_duration_hours_half, hours)
         hours > 0 && rest > 0 -> stringResource(R.string.ui_duration_hours_minutes, hours, rest)
         hours > 0 -> stringResource(R.string.ui_duration_hours, hours)
         else -> stringResource(R.string.ui_duration_minutes, minutes)
     }
 }
 
-val ESTIMATE_PRESETS: List<Int> = listOf(5, 15, 30, 60)
+val ESTIMATE_PRESETS: List<Int> = listOf(5, 10, 15, 30, 45, 60, 90, 120)
+
 
 @Preview(showBackground = true)
 @Composable

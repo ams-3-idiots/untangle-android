@@ -3,21 +3,21 @@ package com.untangle.feature.todo.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
-import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
-import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.Subtask
+import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
+import com.untangle.feature.todo.domain.model.todo.toEditDraft
 import com.untangle.feature.todo.domain.repository.TodoRepository
-import com.untangle.feature.todo.domain.usecase.AddSubtaskUseCase
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
+import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
-import com.untangle.feature.todo.domain.usecase.UpdateTodoUseCase
 import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,15 +26,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
     observeHomeTodos: ObserveHomeTodosUseCase,
     private val addTodo: AddTodoUseCase,
-    private val addSubtask: AddSubtaskUseCase,
     private val toggleTodo: ToggleTodoUseCase,
-    private val updateTodo: UpdateTodoUseCase,
+    private val saveTodoEdit: SaveTodoEditUseCase,
     private val repository: TodoRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
     private val analytics: AnalyticsHelper,
@@ -113,53 +113,64 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.CloseEdit ->
                 dispatch(TodoContract.Event.EditClosed)
 
-            is TodoContract.Intent.UpdateDetails ->
-                viewModelScope.launch {
-                    updateTodo(intent.id, intent.title, intent.memo, intent.estimatedMinutes)
-                }
+            is TodoContract.Intent.DraftTitleChanged ->
+                updateDraft { it.copy(title = intent.title) }
 
-            is TodoContract.Intent.UpdateSubtaskTitle -> {
+            is TodoContract.Intent.DraftMemoChanged ->
+                updateDraft { it.copy(memo = intent.memo) }
+
+            is TodoContract.Intent.DraftMinutesChanged ->
+                updateDraft { it.copy(estimatedMinutes = intent.minutes) }
+
+            // 시트 안의 완료 토글은 지연 커밋([completionJobs])을 타지 않는다 — 초안이라 쓰기가 없다.
+            TodoContract.Intent.DraftToggleDone ->
+                updateDraft { it.copy(isDone = !it.isDone) }
+
+            is TodoContract.Intent.DraftAddSubtask -> {
                 val title = intent.title.trim()
                 if (title.isNotEmpty()) {
-                    viewModelScope.launch { repository.updateTitle(intent.id, title) }
+                    updateDraft { draft ->
+                        draft.copy(subtasks = draft.subtasks + newSubtaskDraft(title))
+                    }
                 }
             }
 
-            is TodoContract.Intent.DeleteSubtask ->
-                viewModelScope.launch { repository.delete(intent.id) }
+            is TodoContract.Intent.DraftUpdateSubtaskTitle ->
+                updateDraft { draft ->
+                    draft.mapSubtask(intent.localKey) { it.copy(title = intent.title) }
+                }
 
-            is TodoContract.Intent.RestoreTodo -> {
-                logStatusChanged(intent.id, from = TaskStatus.ARCHIVED, to = TaskStatus.ACTIVE)
-                // 상태만 되돌리면 배정일이 지난 날짜에 묶여 홈(오늘 정확 일치)에도 보관함(더 이상
-                // archived 아님)에도 없는 미아가 된다 — 스낵바가 새벽 4시 경계를 걸치면 실제로 갈린다.
-                viewModelScope.launch { repository.restore(intent.id) }
-            }
+            is TodoContract.Intent.DraftToggleSubtask ->
+                updateDraft { draft ->
+                    draft.mapSubtask(intent.localKey) { it.copy(isDone = !it.isDone) }
+                }
 
-            is TodoContract.Intent.AddSubtask ->
-                currentState.editTargetId?.let { parentId ->
-                    viewModelScope.launch { addSubtask(parentId, intent.title) }
-                } ?: Unit
+            is TodoContract.Intent.DraftDeleteSubtask ->
+                updateDraft { draft ->
+                    draft.copy(subtasks = draft.subtasks.filterNot { it.localKey == intent.localKey })
+                }
+
+            TodoContract.Intent.SaveEdit ->
+                commitEditAndClose()
+
+            TodoContract.Intent.RequestCloseEdit ->
+                if (currentState.isEditDirty) {
+                    dispatch(TodoContract.Event.DiscardPromptOpened)
+                } else {
+                    dispatch(TodoContract.Event.EditClosed)
+                }
+
+            TodoContract.Intent.ConfirmDiscard ->
+                dispatch(TodoContract.Event.EditClosed)
+
+            TodoContract.Intent.DismissDiscardPrompt ->
+                dispatch(TodoContract.Event.DiscardPromptClosed)
 
             TodoContract.Intent.SplitTodo -> {
-                // 편집 시트를 먼저 닫는다 — 열린 ModalBottomSheet은 자체 window라 챗 오버레이 위를 덮는다.
-                val id = currentState.editTargetId
-                dispatch(TodoContract.Event.EditClosed)
+                // AI가 붙일 하위작업이 초안을 덮지 않도록 먼저 커밋한다. 편집 시트를 닫는 것도 필수 —
+                // 열린 ModalBottomSheet은 자체 window라 챗 오버레이 위를 덮는다.
+                val id = commitEditAndClose()
                 id?.let { setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = it))) }
-            }
-
-            TodoContract.Intent.ArchiveFromEdit -> {
-                val id = currentState.editTargetId
-                dispatch(TodoContract.Event.EditClosed)
-                id?.let {
-                    logStatusChanged(it, from = TaskStatus.ACTIVE, to = TaskStatus.ARCHIVED)
-                    viewModelScope.launch { repository.setStatus(it, TaskStatus.ARCHIVED) }
-                    setSideEffect(
-                        TodoContract.SideEffect.ShowUndoMessage(
-                            message = uiText(R.string.todo_snackbar_archived),
-                            undo = TodoContract.Intent.RestoreTodo(it),
-                        ),
-                    )
-                }
             }
 
             TodoContract.Intent.DeleteFromEdit -> {
@@ -168,6 +179,37 @@ internal class TodoViewModel @Inject constructor(
                 id?.let { viewModelScope.launch { repository.delete(it) } }
             }
         }
+    }
+
+    private fun updateDraft(transform: (TodoEditDraft) -> TodoEditDraft) {
+        val draft = currentState.editDraft ?: return
+        dispatch(TodoContract.Event.DraftChanged(transform(draft)))
+    }
+
+    private fun TodoEditDraft.mapSubtask(
+        localKey: String,
+        transform: (SubtaskDraft) -> SubtaskDraft,
+    ): TodoEditDraft =
+        copy(subtasks = subtasks.map { if (it.localKey == localKey) transform(it) else it })
+
+    /** 저장 전 행은 id가 없어 목록 키를 여기서 발급한다 — 커밋 때 `remoteId`가 채워진다. */
+    private fun newSubtaskDraft(title: String) = SubtaskDraft(
+        localKey = UUID.randomUUID().toString(),
+        remoteId = null,
+        title = title,
+        isDone = false,
+    )
+
+    /** 커밋과 닫기는 늘 함께 간다 — 초안은 시트와 함께 사라진다. @return 닫힌 시트의 대상 id. */
+    private fun commitEditAndClose(): String? {
+        val state = currentState
+        dispatch(TodoContract.Event.EditClosed)
+        val origin = state.editOrigin
+        val draft = state.editDraft
+        if (origin != null && draft != null) {
+            viewModelScope.launch { saveTodoEdit(origin, draft) }
+        }
+        return state.editTargetId
     }
 
     private fun onToggleDone(todo: Todo) {
@@ -243,17 +285,24 @@ internal class TodoViewModel @Inject constructor(
 
     override fun reduce(state: TodoContract.State, event: TodoContract.Event): TodoContract.State =
         when (event) {
-            is TodoContract.Event.HomeLoaded -> state.copy(
-                active = event.home.active,
-                done = event.home.done,
-                isLoading = false,
-                // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행(삭제/보관)의 id도 함께 떨어진다.
-                completingIds = state.completingIds.intersect(event.home.incompleteIds()),
-                // 파생 [TodoContract.State.editTarget]은 대상이 목록에 없으면 null이라, id만 남으면
-                // 화면에 없는 시트가 "열린 채"로 래치돼 홈이 다시 컴포즈될 때 되살아난다. 시트를 여는
-                // 경로는 목록에 있는 카드 탭뿐이라 이 프룬이 방금 연 시트를 닫을 수는 없다.
-                editTargetId = state.editTargetId?.takeIf { event.home.hasTask(it) },
-            )
+            is TodoContract.Event.HomeLoaded -> {
+                // 대상이 목록에서 사라지면(삭제/보관) 시트도 함께 접는다 — id만 남으면 화면에 없는
+                // 시트가 "열린 채"로 래치돼 홈이 다시 컴포즈될 때 되살아난다. 시트를 여는 경로는
+                // 목록에 있는 카드 탭뿐이라 이 프룬이 방금 연 시트를 닫을 수는 없다.
+                val keepEdit = state.editTargetId?.let { event.home.hasTask(it) } == true
+                state.copy(
+                    active = event.home.active,
+                    done = event.home.done,
+                    isLoading = false,
+                    // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
+                    completingIds = state.completingIds.intersect(event.home.incompleteIds()),
+                    editTargetId = state.editTargetId?.takeIf { keepEdit },
+                    // 스냅샷·초안은 여기서 갱신하지 않는다 — 재방출이 편집 중인 값을 덮는다.
+                    editOrigin = state.editOrigin?.takeIf { keepEdit },
+                    editDraft = state.editDraft?.takeIf { keepEdit },
+                    isDiscardPromptOpen = state.isDiscardPromptOpen && keepEdit,
+                )
+            }
 
             is TodoContract.Event.CompletionStarted ->
                 state.copy(completingIds = state.completingIds + event.id)
@@ -275,14 +324,30 @@ internal class TodoViewModel @Inject constructor(
                 },
             )
 
-            is TodoContract.Event.EditOpened -> state.copy(editTargetId = event.id)
-            TodoContract.Event.EditClosed -> state.copy(editTargetId = null)
+            is TodoContract.Event.EditOpened -> {
+                val origin = state.items.firstOrNull { it.id == event.id }
+                state.copy(
+                    editTargetId = event.id,
+                    editOrigin = origin,
+                    editDraft = origin?.toEditDraft(),
+                    isDiscardPromptOpen = false,
+                )
+            }
+
+            TodoContract.Event.EditClosed -> state.copy(
+                editTargetId = null,
+                editOrigin = null,
+                editDraft = null,
+                isDiscardPromptOpen = false,
+            )
+
+            is TodoContract.Event.DraftChanged -> state.copy(editDraft = event.draft)
+
+            TodoContract.Event.DiscardPromptOpened -> state.copy(isDiscardPromptOpen = true)
+            TodoContract.Event.DiscardPromptClosed -> state.copy(isDiscardPromptOpen = false)
         }
 
-    /**
-     * [TodoContract.State.editTarget] 파생과 **같은 범위**(활성 ∪ 완료)여야 한다 — 좁히면 시트 안에서
-     * 완료한 할 일이 시트를 스스로 닫는다.
-     */
+    /** 범위는 활성 ∪ 완료 — 좁히면 시트 안에서 완료한 할 일이 시트를 스스로 닫는다. */
     private fun TodoHome.hasTask(id: String): Boolean =
         active.any { it.id == id } || done.any { it.id == id }
 

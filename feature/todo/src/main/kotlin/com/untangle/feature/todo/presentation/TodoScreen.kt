@@ -128,8 +128,13 @@ internal fun TodoScreen(
         )
     }
 
-    state.editTarget?.let { target ->
-        EditTodoSheet(target = target, onIntent = onIntent, completingIds = state.completingIds)
+    state.editDraft?.let { draft ->
+        EditTodoSheet(
+            draft = draft,
+            isDiscardPromptOpen = state.isDiscardPromptOpen,
+            isDirty = state.isEditDirty,
+            onIntent = onIntent,
+        )
     }
 }
 

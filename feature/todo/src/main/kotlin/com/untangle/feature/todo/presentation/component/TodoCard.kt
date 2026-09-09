@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -280,15 +281,20 @@ private fun CardCheck(
     )
 }
 
+/** 카드는 메모를 첫 줄만 보여준다 — 뒤에 더 있으면 말줄임표가 그 사실을 대신한다. */
 @Composable
 private fun CardMemoLine(memo: String?) {
     val text = memo?.takeIf { it.isNotBlank() } ?: return
+    val line = remember(text) {
+        val lines = text.lines()
+        if (lines.size > 1) lines.first().trimEnd() + "…" else text
+    }
     Spacer(Modifier.height(UntangleTheme.dimens.space1))
     Text(
-        text = text,
+        text = line,
         style = UntangleTheme.typography.caption2,
         color = UntangleTheme.colors.label.neutral,
-        maxLines = 2,
+        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(start = CardContentIndent),
     )
