@@ -26,8 +26,10 @@ private val WHEEL_POPUP_HEIGHT = 272.dp
 
 private const val MAX_HOURS = 12
 private val HOUR_OPTIONS: List<Int> = (0..MAX_HOURS).toList()
-/** 생성 시트 드롭다운과 같은 눈금 — 시간 열이 따로 있으니 60분 이상은 여기 없다. */
-private val MINUTE_OPTIONS: List<Int> = listOf(0, 5, 10, 15, 30, 45)
+private const val MINUTE_STEP = 5
+
+/** 5분 단위 — 시간 열이 따로 있으니 60분 이상은 여기 없다. */
+private val MINUTE_OPTIONS: List<Int> = (0 until 60 step MINUTE_STEP).toList()
 
 /**
  * 소요시간 Pill 앵커 팝업 — 시간·분 두 열의 휠. 둘 다 0이면 미설정(`null`)이다. 정본 736:12362.
