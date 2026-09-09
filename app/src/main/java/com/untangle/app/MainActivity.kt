@@ -102,6 +102,10 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     private val viewModel: MainActivityViewModel by viewModels()
 
+    // Activity → 컴포지션 브리지. 프로세스 데스 생존은 NavigationState.pendingTodoId
+    // (rememberSaveable)가 맡으므로 여기는 plain mutableStateOf로 충분하다.
+    private val reminderTodoId = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -162,6 +166,8 @@ class MainActivity : ComponentActivity() {
                                         notificationPermissionPending = notificationPermissionPending,
                                         onNotificationPermissionAsked =
                                             viewModel::markNotificationPermissionAsked,
+                                        reminderTodoId = reminderTodoId.value,
+                                        onReminderTodoIdTaken = { reminderTodoId.value = null },
                                     )
                                 }
                             }
@@ -195,7 +201,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleReminderIntent(intent: Intent?) {
-        taskIdFromReminderUri(intent?.data)?.let { analyticsHelper.logReminderOpened(it) }
+        taskIdFromReminderUri(intent?.data)?.let {
+            analyticsHelper.logReminderOpened(it)
+            reminderTodoId.value = it
+        }
     }
 }
 
@@ -212,8 +221,16 @@ private fun UntangleApp(
     onboardingChatPending: Boolean,
     notificationPermissionPending: Boolean,
     onNotificationPermissionAsked: () -> Unit,
+    reminderTodoId: String?,
+    onReminderTodoIdTaken: () -> Unit,
 ) {
     val navigator = rememberNavigator()
+    LaunchedEffect(reminderTodoId) {
+        reminderTodoId?.let {
+            navigator.requestOpenTodo(it)
+            onReminderTodoIdTaken()
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // plain remember(≠rememberSaveable)는 정책 그 자체다: 프로세스가 죽으면 래치가 사라지고
@@ -251,6 +268,7 @@ private fun UntangleApp(
         val autoOpenChatEnabled = rememberUpdatedState(
             !showOnboardingChat && !revisitCovering && navigator.state.chatOverlay == null,
         )
+        val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
 
         Scaffold(
             containerColor = Color.Transparent,
@@ -286,6 +304,8 @@ private fun UntangleApp(
                             onNavigate = navigator::navigate,
                             onShowSnackbar = onShowSnackbar,
                             autoOpenChatEnabled = autoOpenChatEnabled,
+                            pendingTodoId = pendingTodoId,
+                            onPendingTodoConsumed = navigator::consumePendingTodo,
                         )
                         archiveEntry(
                             onNavigate = navigator::navigate,

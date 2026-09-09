@@ -76,9 +76,12 @@
             android:name="com.facebook.sdk.AdvertiserIDCollectionEnabled"
             android:value="false" />
 
+        <!-- 알림 PendingIntent가 FLAG_ACTIVITY_SINGLE_TOP을 실어도, 어떤 발신 인텐트든
+             onNewIntent로 들어오려면 이 선언이 있어야 한다. -->
         <activity
             android:name="com.untangle.app.MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:label="@string/app_name"
             android:theme="@style/Theme.Untangle" >
             <intent-filter>
