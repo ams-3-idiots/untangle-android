@@ -395,7 +395,7 @@ private fun AttributesCard(
                     minutes = minutes,
                     onClick = {
                         onBeforeOpen()
-                        wheelOpen = true
+                        wheelOpen = !wheelOpen
                     },
                 )
                 if (wheelOpen) {
@@ -492,7 +492,7 @@ private fun ReminderTimeRow(
                 label = reminderLabel(remindAt),
                 onClick = {
                     onBeforeOpen()
-                    wheelOpen = true
+                    wheelOpen = !wheelOpen
                 },
             )
             if (wheelOpen) {

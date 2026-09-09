@@ -33,6 +33,13 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 import java.time.LocalTime
 
+/**
+ * 칩 넷이 좁은 기기에서도 한 줄에 남는 치수 — 넘치면 알림 칩만 아랫줄로 떨어진다.
+ */
+private val CHIP_PADDING_H = 10.dp
+private val CHIP_PADDING_V = 8.dp
+private val CHIP_GLYPH_SIZE = 18.dp
+
 class PickerOption<T>(
     val value: T,
     val label: String,
@@ -70,13 +77,13 @@ private fun AttributeChip(
                     Modifier
                 },
             )
-            .padding(horizontal = UntangleTheme.dimens.space3, vertical = 10.dp),
+            .padding(horizontal = CHIP_PADDING_H, vertical = CHIP_PADDING_V),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(CHIP_GLYPH_SIZE),
         )
         Text(text = label, color = contentColor, style = textStyle)
     }
@@ -147,7 +154,7 @@ fun EstimatePickerChip(
             AttributeChip(
                 label = estimateLabel(minutes),
                 icon = clock,
-                onClick = { open = true },
+                onClick = { open = !open },
                 background = colors.background.gray,
                 contentColor = colors.label.neutral,
                 textStyle = UntangleTheme.typography.label1,
@@ -156,7 +163,7 @@ fun EstimatePickerChip(
             AttributeChip(
                 label = stringResource(R.string.ui_estimate_chip_label),
                 icon = clock,
-                onClick = { open = true },
+                onClick = { open = !open },
                 background = colors.background.basic,
                 contentColor = colors.label.alternative,
                 textStyle = UntangleTheme.typography.label2,
@@ -254,7 +261,7 @@ fun ReminderTimeChip(
         AttributeChip(
             label = reminderLabel(time),
             icon = UntangleIcons.Alarm,
-            onClick = { open = true },
+            onClick = { open = !open },
             background = colors.background.gray,
             contentColor = colors.label.neutral,
             textStyle = UntangleTheme.typography.label1,
