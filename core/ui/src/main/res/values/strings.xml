@@ -24,6 +24,12 @@
     <string name="ui_wheel_hours">%1$d 시간</string>
     <string name="ui_wheel_minutes">%1$d 분</string>
 
+    <!-- ReminderWheelPopup 세 열 — 오전/오후·시(단위 없이 숫자만)·분(두 자리 0채움). -->
+    <string name="ui_wheel_meridiem_am">오전</string>
+    <string name="ui_wheel_meridiem_pm">오후</string>
+    <string name="ui_wheel_hour_number">%1$d</string>
+    <string name="ui_wheel_minute_two_digit">%1$02d</string>
+
     <string name="ui_error_state_retry">다시 시도</string>
 
     <string name="ui_input_bar_cd_add">추가</string>
