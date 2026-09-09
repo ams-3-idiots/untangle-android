@@ -10,10 +10,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -22,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.isUnspecified
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
@@ -36,8 +31,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  */
 @Composable
 fun UntangleTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
     modifier: Modifier = Modifier,
     placeholder: String = "",
     textStyle: TextStyle = UntangleTheme.typography.body2,
@@ -58,19 +53,6 @@ fun UntangleTextField(
     val colors = UntangleTheme.colors
     val resolvedStyle = if (textStyle.color.isUnspecified) textStyle.copy(color = colors.label.normal) else textStyle
 
-    // 필드 안에서는 [TextFieldValue]를 든다. String 오버로드는 IME 조합 범위를 들고 있지 않아,
-    // 한글을 조합하는 중에 개행이 들어가면 조합 중이던 글자가 다음 줄에 한 번 더 커밋된다.
-    // 바깥 값이 달라졌을 때만 되받고(전송 후 비우기 등) 커서는 문자열 길이 안으로 접는다.
-    var fieldValue by remember { mutableStateOf(TextFieldValue(value)) }
-    if (fieldValue.text != value) {
-        fieldValue = fieldValue.copy(
-            text = value,
-            selection = TextRange(
-                fieldValue.selection.start.coerceIn(0, value.length),
-                fieldValue.selection.end.coerceIn(0, value.length),
-            ),
-        )
-    }
     // shape은 배경에만 건다 — `clip`으로 걸면 콘텐츠까지 잘려, 패딩 없는 플레인 필드에서
     // pill 반경이 글자 좌우와 캐럿을 깎아낸다.
     Box(
@@ -80,11 +62,8 @@ fun UntangleTextField(
             .padding(contentPadding),
     ) {
         BasicTextField(
-            value = fieldValue,
-            onValueChange = {
-                fieldValue = it
-                onValueChange(it.text)
-            },
+            value = value,
+            onValueChange = onValueChange,
             enabled = enabled,
             singleLine = singleLine,
             textStyle = resolvedStyle,
@@ -95,7 +74,7 @@ fun UntangleTextField(
                 .fillMaxWidth()
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
             decorationBox = { inner ->
-                if (value.isEmpty()) {
+                if (value.text.isEmpty()) {
                     Text(
                         text = placeholder,
                         color = colors.label.assistive,
@@ -113,7 +92,7 @@ fun UntangleTextField(
 private fun UntangleTextFieldPreview() {
     UntangleTheme {
         UntangleTextField(
-            value = "",
+            value = TextFieldValue(""),
             onValueChange = {},
             placeholder = "메시지를 입력하세요",
             modifier = Modifier.padding(8.dp),
@@ -126,7 +105,7 @@ private fun UntangleTextFieldPreview() {
 private fun UntangleTextFieldFilledPreview() {
     UntangleTheme {
         UntangleTextField(
-            value = "보고서 초안 마무리하기",
+            value = TextFieldValue("보고서 초안 마무리하기"),
             onValueChange = {},
             modifier = Modifier.padding(8.dp),
         )
@@ -138,7 +117,7 @@ private fun UntangleTextFieldFilledPreview() {
 private fun UntangleTextFieldPlainPreview() {
     UntangleTheme {
         UntangleTextField(
-            value = "30",
+            value = TextFieldValue("30"),
             onValueChange = {},
             backgroundColor = Color.Transparent,
             contentPadding = PaddingValues(0.dp),

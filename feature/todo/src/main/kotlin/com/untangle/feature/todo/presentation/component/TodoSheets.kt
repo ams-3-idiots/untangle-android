@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBottomSheet
@@ -82,7 +83,8 @@ internal fun AddTodoSheet(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     var titleDraft by rememberSaveable { mutableStateOf("") }
-    var memoDraft by rememberSaveable { mutableStateOf("") }
+    // 메모의 IME 조합 범위는 필드를 소유한 이 시트가 든다(제목 쪽은 UntangleInputBar가 든다).
+    var memoDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var minutesDraft by rememberSaveable { mutableStateOf<Int?>(null) }
     var memoVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -115,14 +117,14 @@ internal fun AddTodoSheet(
             )
             Spacer(Modifier.height(dimens.space4))
 
-            // controlled 모드는 self-clear가 없어 전송 시 호출부가 비운다.
+            // 제목 필드는 바가 소유해 제출 후 스스로 비우고 onValueChange로 알린다 —
+            // 여기서 비워야 하는 것은 이 시트가 든 형제 필드(메모)뿐이다.
             UntangleInputBar(
                 value = titleDraft,
                 onValueChange = { titleDraft = it },
                 onSend = { title ->
-                    onSubmit(title, minutesDraft, memoDraft)
-                    titleDraft = ""
-                    memoDraft = ""
+                    onSubmit(title, minutesDraft, memoDraft.text)
+                    memoDraft = TextFieldValue()
                 },
                 placeholder = stringResource(R.string.todo_add_sheet_title_placeholder),
                 focusRequester = titleFocus,
@@ -157,7 +159,7 @@ internal fun AddTodoSheet(
                 // 접을 때 포커스를 제목으로 넘긴다 — 사라진 필드와 함께 포커스를 죽이면
                 // IME가 접혔다 다시 올라와 시트가 출렁인다.
                 MemoToggleChip(
-                    hasMemo = memoVisible || memoDraft.isNotBlank(),
+                    hasMemo = memoVisible || memoDraft.text.isNotBlank(),
                     onClick = {
                         memoVisible = !memoVisible
                         if (memoVisible) pendingMemoFocus = true else titleFocus.requestFocus()
