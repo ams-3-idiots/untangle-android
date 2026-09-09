@@ -9,7 +9,7 @@ import java.time.LocalTime
  * 사라지므로 재개 의미론은 "저장된 값에서 다시 연다"다.
  *
  * @param memo `null` 없이 빈 문자열로 정규화한다 — 입력 필드의 값이라 null과 ""을 가를 뜻이 없다.
- * @param remindAt `null`이 알림 꺼짐이다. 저장 경로가 없어 시트를 닫으면 사라진다.
+ * @param remindAt `null`이 알림 꺼짐이다. 날짜를 붙여 인스턴트로 바꾸는 일은 저장 경로 소관이다.
  */
 internal data class TodoEditDraft(
     val id: String,
@@ -37,7 +37,7 @@ internal fun Todo.toEditDraft(): TodoEditDraft = TodoEditDraft(
     title = title,
     memo = memo.orEmpty(),
     estimatedMinutes = estimatedMinutes,
-    remindAt = null,
+    remindAt = remindAt?.toReminderTime(),
     isDone = status == TaskStatus.DONE,
     subtasks = subtasks.map {
         SubtaskDraft(localKey = it.id, remoteId = it.id, title = it.title, isDone = it.isDone)

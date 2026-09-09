@@ -39,6 +39,7 @@ import com.untangle.core.ui.component.MemoToggleChip
 import com.untangle.core.ui.component.ReminderTimeChip
 import com.untangle.core.ui.component.ReminderToggleChip
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.domain.model.todo.isPastReminder
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.first
@@ -46,7 +47,7 @@ import kotlinx.coroutines.flow.first
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AddTodoSheet(
-    onSubmit: (title: String, minutes: Int?, memo: String?) -> Unit,
+    onSubmit: (title: String, minutes: Int?, memo: String?, remindAt: LocalTime?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -81,11 +82,10 @@ internal fun AddTodoSheet(
     }
 
     // 저장 트리거는 제목 필드의 return(Done) 하나뿐 — 전송 버튼이 없다.
-    // 알림 시각은 실을 컬럼(remind_at)이 아직 없어 제출에 포함되지 않는다.
     val submitTitle: () -> Unit = {
         val trimmed = titleDraft.text.trim()
         if (trimmed.isNotEmpty()) {
-            onSubmit(trimmed, minutesDraft, memoDraft.text)
+            onSubmit(trimmed, minutesDraft, memoDraft.text, remindAt)
             onDismiss()
         }
     }
@@ -166,6 +166,7 @@ internal fun AddTodoSheet(
                 if (remindAt != null) {
                     ReminderTimeChip(
                         time = remindAt,
+                        isPast = remindAt.isPastReminder(),
                         onSelect = { remindMinutes = it.toSecondOfDay() / 60 },
                     )
                 }

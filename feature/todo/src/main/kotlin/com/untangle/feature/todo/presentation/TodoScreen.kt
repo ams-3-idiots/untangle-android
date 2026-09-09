@@ -121,8 +121,8 @@ internal fun TodoScreen(
 
     if (state.isAddSheetOpen) {
         AddTodoSheet(
-            onSubmit = { title, minutes, memo ->
-                onIntent(TodoContract.Intent.SubmitNewTodo(title, minutes, memo))
+            onSubmit = { title, minutes, memo, remindAt ->
+                onIntent(TodoContract.Intent.SubmitNewTodo(title, minutes, memo, remindAt))
             },
             onDismiss = { onIntent(TodoContract.Intent.CloseAddSheet) },
         )

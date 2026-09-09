@@ -57,6 +57,7 @@
 
     <!-- 스낵바 -->
     <string name="todo_snackbar_restored">할 일로 되돌렸어요</string>
+    <string name="todo_snackbar_reminder_past">이미 지난 시각이라 알림을 저장하지 않았어요</string>
 
     <!-- 보관함 — 홈 햄버거 메뉴 항목과 화면 제목이 같은 말이라 한 키다. -->
     <string name="todo_archive">보관함</string>

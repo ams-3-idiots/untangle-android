@@ -248,10 +248,13 @@ fun ReminderToggleChip(
 /**
  * 정합 정본: Figma [Component] Btn/Alarm `732:12432` state=Time.
  * 알림을 끄는 결정은 `ReminderToggleChip` 소관이라 값 없음 상태가 없다 — 이 칩은 켜짐만 그린다.
+ *
+ * @param isPast 이미 지난 시각. 예약할 것이 없어 저장 경로가 거부하는 값이라 흐리게 그린다.
  */
 @Composable
 fun ReminderTimeChip(
     time: LocalTime,
+    isPast: Boolean,
     onSelect: (LocalTime) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -263,7 +266,7 @@ fun ReminderTimeChip(
             icon = UntangleIcons.Alarm,
             onClick = { open = !open },
             background = colors.background.gray,
-            contentColor = colors.label.neutral,
+            contentColor = if (isPast) colors.label.assistive else colors.label.neutral,
             textStyle = UntangleTheme.typography.label1,
         )
         if (open) {
@@ -323,7 +326,8 @@ private fun AttributePickerChipsPreview() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReminderToggleChip(enabled = false, onClick = {})
                 ReminderToggleChip(enabled = true, onClick = {})
-                ReminderTimeChip(time = LocalTime.of(19, 0), onSelect = {})
+                ReminderTimeChip(time = LocalTime.of(19, 0), isPast = false, onSelect = {})
+                ReminderTimeChip(time = LocalTime.of(7, 0), isPast = true, onSelect = {})
             }
         }
     }
