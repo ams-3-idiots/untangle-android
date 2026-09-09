@@ -7,6 +7,7 @@ import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.presentation.TodoContract
 import com.untangle.feature.todo.presentation.revisit.RevisitContract
 import java.time.LocalDate
@@ -83,12 +84,16 @@ internal fun todoState(
     done: List<Todo> = emptyList(),
     isLoading: Boolean = false,
     editTargetId: String? = null,
+    editOrigin: Todo? = null,
+    editDraft: TodoEditDraft? = null,
     collapsedIds: Set<String> = emptySet(),
 ): TodoContract.State = TodoContract.State(
     active = active,
     done = done,
     isLoading = isLoading,
     editTargetId = editTargetId,
+    editOrigin = editOrigin,
+    editDraft = editDraft,
     collapsedIds = collapsedIds,
 )
 

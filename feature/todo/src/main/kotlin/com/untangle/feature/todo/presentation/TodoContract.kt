@@ -2,18 +2,20 @@ package com.untangle.feature.todo.presentation
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
-import com.untangle.core.common.ui.UiText
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
+import com.untangle.feature.todo.domain.model.todo.toEditDraft
 
 internal interface TodoContract {
 
     /**
-     * @param editTargetId [Todo] 스냅샷이 아닌 id인 이유: [editTarget]이 매 Room 재방출마다 라이브
-     *   목록에서 재해석돼 시트가 열린 채로도 하위 추가/토글이 반영된다. 목록에서 사라진 대상은 그
-     *   방출에서 함께 프룬돼야 한다([TodoViewModel]) — 화면에 없는 시트가 "열린 채"로 남으면 홈이
-     *   다시 컴포즈될 때 되살아난다.
+     * @param editTargetId 목록에서 사라진 대상은 그 방출에서 함께 프룬돼야 한다([TodoViewModel]) —
+     *   화면에 없는 시트가 "열린 채"로 남으면 홈이 다시 컴포즈될 때 되살아난다.
+     * @param editOrigin 시트를 열 때 뜬 스냅샷이자 커밋 비교 기준 — 라이브 목록으로 재해석하면
+     *   Room 재방출이 편집 중인 초안을 덮는다.
+     * @param editDraft 수정 시트가 그리는 값. `null`이면 시트가 닫혀 있다.
      */
     data class State(
         val active: List<Todo> = emptyList(),
@@ -23,6 +25,9 @@ internal interface TodoContract {
         val isMenuOpen: Boolean = false,
         val collapsedIds: Set<String> = emptySet(),
         val editTargetId: String? = null,
+        val editOrigin: Todo? = null,
+        val editDraft: TodoEditDraft? = null,
+        val isDiscardPromptOpen: Boolean = false,
         val completingIds: Set<String> = emptySet(),
     ) : BaseContract.State {
 
@@ -43,10 +48,9 @@ internal interface TodoContract {
                 .filter { it.id !in collapsedIds }
                 .sumOf { parent -> parent.subtasks.count { !it.isDone } }
 
-        val editTarget: Todo?
-            get() = editTargetId?.let { id ->
-                active.firstOrNull { it.id == id } ?: done.firstOrNull { it.id == id }
-            }
+        /** 취소 확인 다이얼로그를 띄울지의 유일한 판정 — 되돌릴 것이 없으면 묻지 않는다. */
+        val isEditDirty: Boolean
+            get() = editDraft != null && editDraft != editOrigin?.toEditDraft()
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -79,29 +83,37 @@ internal interface TodoContract {
 
         data class ToggleExpand(val id: String) : Intent
 
+        /** 홈 카드의 하위 행 체크 — 지연 커밋을 타고 바로 Room에 쓴다(시트 초안과 다른 경로). */
         data class ToggleSubtask(val subtask: Subtask) : Intent
 
+        data class DraftTitleChanged(val title: String) : Intent
+
+        data class DraftMemoChanged(val memo: String) : Intent
+
+        data class DraftMinutesChanged(val minutes: Int?) : Intent
+
+        data object DraftToggleDone : Intent
+
+        data class DraftAddSubtask(val title: String) : Intent
+
+        data class DraftUpdateSubtaskTitle(val localKey: String, val title: String) : Intent
+
+        data class DraftToggleSubtask(val localKey: String) : Intent
+
+        data class DraftDeleteSubtask(val localKey: String) : Intent
+
+        data object SaveEdit : Intent
+
+        data object RequestCloseEdit : Intent
+
+        data object ConfirmDiscard : Intent
+
+        data object DismissDiscardPrompt : Intent
+
+        /** 확인 없이 닫는다 — 되돌릴 값이 있는지 묻는 경로는 [RequestCloseEdit]다. */
         data object CloseEdit : Intent
 
-        /** 편집 필드 전체 draft를 실어야 부분 업데이트가 형제 필드를 되돌리지 않는다. */
-        data class UpdateDetails(
-            val id: String,
-            val title: String,
-            val memo: String?,
-            val estimatedMinutes: Int?,
-        ) : Intent
-
-        data class AddSubtask(val title: String) : Intent
-
-        data class UpdateSubtaskTitle(val id: String, val title: String) : Intent
-
-        data class DeleteSubtask(val id: String) : Intent
-
-        data class RestoreTodo(val id: String) : Intent
-
         data object SplitTodo : Intent
-
-        data object ArchiveFromEdit : Intent
 
         data object DeleteFromEdit : Intent
     }
@@ -131,12 +143,16 @@ internal interface TodoContract {
         data class EditOpened(val id: String) : Event
 
         data object EditClosed : Event
+
+        data class DraftChanged(val draft: TodoEditDraft) : Event
+
+        data object DiscardPromptOpened : Event
+
+        data object DiscardPromptClosed : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
 
         data class Navigate(val key: NavKey) : SideEffect
-
-        data class ShowUndoMessage(val message: UiText, val undo: Intent) : SideEffect
     }
 }
