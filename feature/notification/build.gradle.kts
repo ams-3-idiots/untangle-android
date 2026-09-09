@@ -13,8 +13,11 @@ dependencies {
     // 알림 시각의 저장 포맷(사전순=시간순)을 만든 쪽과 같은 유틸로 "지금"을 찍는다.
     implementation(projects.core.common)
 
-    // 예약 대상 판정의 유일한 입력 — `tasks` 행.
+    // 예약 대상 판정의 입력 — `tasks` 행.
     implementation(projects.core.database)
+
+    // 예약 대상 판정의 나머지 입력 — 리마인더 토글(꺼져 있으면 예약 대상이 없다).
+    implementation(projects.core.datastore)
 
     implementation(libs.kotlinx.coroutines.android)
 
