@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -36,7 +37,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
-private val WHEEL_ITEM_HEIGHT = 36.dp
+private val WHEEL_ITEM_HEIGHT = 32.dp
 private val WHEEL_DEFAULT_HEIGHT = 220.dp
 
 /** 여러 열을 나란히 세울 때 부모가 하이라이트 띠를 그리도록 내주는 높이. */
@@ -74,6 +75,11 @@ fun <T> UntangleWheelPicker(
         }
     }
 
+    // `LaunchedEffect(listState)`는 스크롤 상태가 그대로면 재시작되지 않아 최초 컴포지션의
+    // 람다를 붙든다 — 그 람다가 캡처한 형제 열의 값은 진입 시점에 얼어붙는다.
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentItems by rememberUpdatedState(items)
+
     LaunchedEffect(Unit) {
         listState.scrollToItem(items.indexOf(selected).coerceAtLeast(0))
     }
@@ -86,7 +92,7 @@ fun <T> UntangleWheelPicker(
         snapshotFlow { listState.isScrollInProgress }
             .filter { !it }
             .drop(1)
-            .collect { items.getOrNull(centeredIndex)?.let(onSelect) }
+            .collect { currentItems.getOrNull(centeredIndex)?.let(currentOnSelect) }
     }
 
     BoxWithConstraints(modifier = modifier) {
@@ -112,7 +118,7 @@ fun <T> UntangleWheelPicker(
                         .align(Alignment.Center)
                         .fillMaxWidth()
                         .height(WHEEL_ITEM_HEIGHT)
-                        .clip(UntangleTheme.shapes.sm)
+                        .clip(UntangleTheme.shapes.pill)
                         .background(colors.background.gray),
                 )
             }

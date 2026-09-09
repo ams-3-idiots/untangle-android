@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.DropdownMenu
@@ -21,8 +22,9 @@ import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 
-private val WHEEL_COLUMN_WIDTH = 100.dp
-private val WHEEL_POPUP_HEIGHT = 272.dp
+private val WHEEL_COLUMN_WIDTH = 108.dp
+private val WHEEL_POPUP_HEIGHT = 224.dp
+private val WHEEL_POPUP_PADDING = 20.dp
 
 private const val MAX_HOURS = 12
 private val HOUR_OPTIONS: List<Int> = (0..MAX_HOURS).toList()
@@ -68,11 +70,12 @@ fun EstimateWheelPopup(
                 modifier = Modifier
                     .matchParentSize()
                     .wrapContentHeight()
+                    .padding(horizontal = WHEEL_POPUP_PADDING / 2)
                     .height(UntangleWheelItemHeight)
-                    .clip(UntangleTheme.shapes.sm)
+                    .clip(UntangleTheme.shapes.pill)
                     .background(UntangleTheme.colors.background.gray),
             )
-            Row {
+            Row(modifier = Modifier.padding(horizontal = WHEEL_POPUP_PADDING)) {
                 WheelColumn(
                     items = HOUR_OPTIONS,
                     selected = selectedHour,
