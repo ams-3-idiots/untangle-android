@@ -1,4 +1,4 @@
-package com.untangle.notification
+package com.untangle.feature.notification
 
 import android.net.Uri
 import androidx.core.net.toUri

@@ -1,11 +1,11 @@
-# :notification — 알림 예약 (시스템 알람표 재동기화)
+# :feature:notification — 알림 예약 (시스템 알람표 재동기화)
 
 > 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
 
 ## 역할
 - 저장된 알림 시각(`tasks.remind_at`)을 **시스템 알람 예약표에 맞춘다.** 쓰기 경로는 알람을 모르고, 이 모듈이 저장된 상태에서 매번 다시 계산한다.
 - **`feature:todo`를 모른다.** 알림에 필요한 것(제목·상태·삭제 여부·시각)이 전부 `tasks` 컬럼에 있어 그 피처의 도메인 모델을 거칠 이유가 없고, 거치면 알림이 todo 화면 코드의 변경에 끌려간다. 판정 입력은 `TaskEntity`의 컬럼 값**뿐**이다.
-- `app → :notification → core:database · core:common` — 예정된 `:sync`와 같은 자리(최상위 모듈)다.
+- `app → feature:notification → core:database · core:common` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()` 하나이고, 화면·Route·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다.
 
 ## 여기 두는 것
 - `TaskReminders`(**public** — 이 모듈의 유일한 공개 진입점) — `start()`로 `TaskDao.observeRemindable()` 관찰을 켜고 방출마다 재동기화한다. Room `Flow`가 구독 시 현재 값을 한 번 방출하므로 "켜질 때 한 번"이 그것으로 성립한다. 스코프는 이 모듈이 소유하고(`core:auth`의 `TokenManager` 선례) `start()`는 멱등이다.

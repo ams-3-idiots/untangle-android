@@ -1,4 +1,4 @@
-package com.untangle.notification
+package com.untangle.feature.notification
 
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao

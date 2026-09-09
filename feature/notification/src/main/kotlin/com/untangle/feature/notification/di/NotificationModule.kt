@@ -1,7 +1,7 @@
-package com.untangle.notification.di
+package com.untangle.feature.notification.di
 
-import com.untangle.notification.SystemTaskAlarmScheduler
-import com.untangle.notification.TaskAlarmScheduler
+import com.untangle.feature.notification.SystemTaskAlarmScheduler
+import com.untangle.feature.notification.TaskAlarmScheduler
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

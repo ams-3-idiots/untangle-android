@@ -1,4 +1,4 @@
-package com.untangle.notification
+package com.untangle.feature.notification
 
 import android.app.AlarmManager
 import android.app.PendingIntent

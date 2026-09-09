@@ -1,4 +1,4 @@
-package com.untangle.notification
+package com.untangle.feature.notification
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.time.toUtcIsoMillis
