@@ -247,6 +247,7 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
                     entryProvider = entryProvider {
                         todoEntry(
                             onNavigate = navigator::navigate,
+                            onShowSnackbar = onShowSnackbar,
                             autoOpenChatEnabled = autoOpenChatEnabled,
                         )
                         archiveEntry(

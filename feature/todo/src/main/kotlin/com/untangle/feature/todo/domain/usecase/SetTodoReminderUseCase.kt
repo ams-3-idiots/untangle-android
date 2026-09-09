@@ -1,10 +1,9 @@
 package com.untangle.feature.todo.domain.usecase
 
-import com.untangle.core.common.time.DAY_START_HOUR
-import com.untangle.core.common.time.logicalToday
+import com.untangle.feature.todo.domain.model.todo.isPastReminder
+import com.untangle.feature.todo.domain.model.todo.toReminderInstant
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import java.time.Clock
-import java.time.Instant
 import java.time.LocalTime
 import javax.inject.Inject
 
@@ -26,13 +25,8 @@ internal class SetTodoReminderUseCase(
             repository.setRemindAt(id, null)
             return true
         }
-        // 홈은 `planned_for = logicalTodayKey()`인 행만 보여 주므로 이 할 일의 배정일 = 논리적 오늘.
-        val logicalDay = logicalToday(clock)
-        // 논리적 하루가 04:00에 끊겨, 그 앞 시각은 달력상 다음 날이다.
-        val date = if (at.hour < DAY_START_HOUR) logicalDay.plusDays(1) else logicalDay
-        val remindAt = date.atTime(at).atZone(clock.zone).toInstant()
-        if (remindAt.isBefore(Instant.now(clock))) return false
-        repository.setRemindAt(id, remindAt)
+        if (at.isPastReminder(clock)) return false
+        repository.setRemindAt(id, at.toReminderInstant(clock))
         return true
     }
 }

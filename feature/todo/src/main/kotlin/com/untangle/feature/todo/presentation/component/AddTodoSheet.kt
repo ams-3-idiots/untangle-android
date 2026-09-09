@@ -35,14 +35,16 @@ import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimatePickerChip
-import com.untangle.core.ui.component.MemoToggleChip
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.domain.model.todo.isPastReminder
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AddTodoSheet(
-    onSubmit: (title: String, minutes: Int?, memo: String?) -> Unit,
+    onSubmit: (title: String, minutes: Int?, memo: String?, remindAt: LocalTime?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -52,6 +54,9 @@ internal fun AddTodoSheet(
     var memoDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var minutesDraft by rememberSaveable { mutableStateOf<Int?>(15) }
     var memoVisible by rememberSaveable { mutableStateOf(false) }
+    // LocalTime은 Saveable이 아니라 자정 기준 분으로 싣는다.
+    var remindMinutes by rememberSaveable { mutableStateOf<Int?>(null) }
+    val remindAt = remindMinutes?.let { LocalTime.of(it / 60, it % 60) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocus = remember { FocusRequester() }
@@ -77,7 +82,7 @@ internal fun AddTodoSheet(
     val submitTitle: () -> Unit = {
         val trimmed = titleDraft.text.trim()
         if (trimmed.isNotEmpty()) {
-            onSubmit(trimmed, minutesDraft, memoDraft.text)
+            onSubmit(trimmed, minutesDraft, memoDraft.text, remindAt)
             onDismiss()
         }
     }
@@ -145,6 +150,23 @@ internal fun AddTodoSheet(
                         if (memoVisible) pendingMemoFocus = true else titleFocus.requestFocus()
                     },
                 )
+                ReminderToggleChip(
+                    enabled = remindAt != null,
+                    onClick = {
+                        remindMinutes = if (remindAt == null) {
+                            LocalTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1).toSecondOfDay() / 60
+                        } else {
+                            null
+                        }
+                    },
+                )
+                if (remindAt != null) {
+                    ReminderTimeChip(
+                        time = remindAt,
+                        isPast = remindAt.isPastReminder(),
+                        onSelect = { remindMinutes = it.toSecondOfDay() / 60 },
+                    )
+                }
             }
         }
     }

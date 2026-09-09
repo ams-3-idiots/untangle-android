@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
@@ -68,15 +69,18 @@ import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.component.UntangleTextField
+import com.untangle.core.designsystem.component.UntangleToggle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.EstimateWheelPopup
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
+import com.untangle.feature.todo.domain.model.todo.isPastReminder
 import com.untangle.feature.todo.presentation.TodoContract
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch
 
 private val CardMargin = 16.dp
@@ -97,6 +101,9 @@ private val GlyphSize = 20.dp
 private val RowMenuButtonSize = 28.dp
 
 private val SplitGlyphSize = 16.dp
+
+/** 정본 742:12310 — 시각 줄은 알림 줄 라벨보다 안으로 들어간다. */
+private val ReminderTimeIndent = 40.dp
 
 /** 좌하단 삭제 버튼이 이 여백 위에 떠 있다 — 좁히면 마지막 줄과 겹친다. */
 private val MemoBottomSpace = 200.dp
@@ -194,8 +201,9 @@ internal fun EditTodoSheet(
                             onIntent = onIntent,
                             onDone = dismissKeyboard,
                         )
-                        EstimateCard(
+                        AttributesCard(
                             minutes = draft.estimatedMinutes,
+                            remindAt = draft.remindAt,
                             onIntent = onIntent,
                             onBeforeOpen = dismissKeyboard,
                         )
@@ -362,19 +370,78 @@ private fun TitleCard(
     }
 }
 
+/** Figma `Card/Attributes` `734:12256` — 알림이 꺼져 있으면 시각 줄이 카드에서 빠진다. */
 @Composable
-private fun EstimateCard(
+private fun AttributesCard(
     minutes: Int?,
+    remindAt: LocalTime?,
     onIntent: (TodoContract.Intent) -> Unit,
     onBeforeOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(UntangleTheme.shapes.card)
+            .background(colors.background.basic),
+    ) {
+        AttributeRow(label = stringResource(R.string.todo_edit_estimate_label)) {
+            Box {
+                var wheelOpen by remember { mutableStateOf(false) }
+                EstimatePill(
+                    minutes = minutes,
+                    onClick = {
+                        onBeforeOpen()
+                        wheelOpen = !wheelOpen
+                    },
+                )
+                if (wheelOpen) {
+                    // 스크롤이 멎을 때마다 닫으면 값을 고르는 도중에 사라진다 — 확정은 값 반영뿐이고,
+                    // 닫는 것은 바깥 탭이나 뒤로가기다.
+                    EstimateWheelPopup(
+                        minutes = minutes,
+                        onSelect = { onIntent(TodoContract.Intent.DraftMinutesChanged(it)) },
+                        onDismissRequest = { wheelOpen = false },
+                    )
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(dimens.hairline)
+                .background(colors.line.light),
+        )
+
+        AttributeRow(label = stringResource(R.string.todo_reminder_label)) {
+            UntangleToggle(
+                checked = remindAt != null,
+                // 켤 때 다음 정각에서 시작한다 — 정본이 기본값을 정하지 않았고, 지난 시각을 실으면
+                // 켜자마자 못 쓰는 값이 된다(23시대의 0시는 논리적 하루가 04시에 끊겨 같은 하루다).
+                onCheckedChange = { on ->
+                    val at = if (on) LocalTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1) else null
+                    onIntent(TodoContract.Intent.DraftReminderChanged(at))
+                },
+            )
+        }
+
+        if (remindAt != null) {
+            ReminderTimeRow(remindAt = remindAt, onIntent = onIntent, onBeforeOpen = onBeforeOpen)
+        }
+    }
+}
+
+@Composable
+private fun AttributeRow(
+    label: String,
+    trailing: @Composable () -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(UntangleTheme.shapes.card)
-            .background(colors.background.basic)
             .padding(
                 start = CardPaddingH,
                 end = UntangleTheme.dimens.space4,
@@ -383,26 +450,55 @@ private fun EstimateCard(
             ),
     ) {
         Text(
-            text = stringResource(R.string.todo_edit_estimate_label),
+            text = label,
             style = UntangleTheme.typography.body1,
-            color = colors.label.strong,
+            color = UntangleTheme.colors.label.strong,
+            modifier = Modifier.weight(1f),
+        )
+        trailing()
+    }
+}
+
+@Composable
+private fun ReminderTimeRow(
+    remindAt: LocalTime,
+    onIntent: (TodoContract.Intent) -> Unit,
+    onBeforeOpen: () -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = ReminderTimeIndent,
+                end = UntangleTheme.dimens.space4,
+                top = UntangleTheme.dimens.space1,
+                bottom = UntangleTheme.dimens.space3,
+            ),
+    ) {
+        Text(
+            text = stringResource(R.string.todo_edit_reminder_time_label),
+            style = UntangleTheme.typography.body1.copy(fontSize = 15.sp),
+            color = colors.label.neutral,
             modifier = Modifier.weight(1f),
         )
         Box {
             var wheelOpen by remember { mutableStateOf(false) }
-            EstimatePill(
-                minutes = minutes,
+            AttributePill(
+                icon = UntangleIcons.Alarm,
+                label = reminderLabel(remindAt),
+                // 지남 판정은 컴포지션 시점의 시계다 — 시트를 연 채 시각이 지나도 다시 그리기 전까진 그대로다.
+                dimmed = remindAt.isPastReminder(),
                 onClick = {
                     onBeforeOpen()
-                    wheelOpen = true
+                    wheelOpen = !wheelOpen
                 },
             )
             if (wheelOpen) {
-                // 스크롤이 멎을 때마다 닫으면 값을 고르는 도중에 사라진다 — 확정은 값 반영뿐이고,
-                // 닫는 것은 바깥 탭이나 뒤로가기다.
-                EstimateWheelPopup(
-                    minutes = minutes,
-                    onSelect = { onIntent(TodoContract.Intent.DraftMinutesChanged(it)) },
+                ReminderWheelPopup(
+                    time = remindAt,
+                    onSelect = { onIntent(TodoContract.Intent.DraftReminderChanged(it)) },
                     onDismissRequest = { wheelOpen = false },
                 )
             }
@@ -416,6 +512,21 @@ private fun EstimatePill(
     minutes: Int?,
     onClick: () -> Unit,
 ) {
+    AttributePill(
+        icon = UntangleIcons.Time,
+        label = minutes?.let { estimateLabel(it) },
+        onClick = onClick,
+    )
+}
+
+/** @param dimmed 값이 아직 살아 있지 않다는 표시(지난 알림 시각) — 글리프와 문구를 함께 흐린다. */
+@Composable
+private fun AttributePill(
+    icon: ImageVector,
+    label: String?,
+    onClick: () -> Unit,
+    dimmed: Boolean = false,
+) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     Row(
@@ -428,16 +539,16 @@ private fun EstimatePill(
             .padding(horizontal = dimens.space3, vertical = dimens.space2),
     ) {
         Icon(
-            imageVector = UntangleIcons.Time,
+            imageVector = icon,
             contentDescription = null,
-            tint = colors.label.neutral,
+            tint = if (dimmed) colors.label.assistive else colors.label.neutral,
             modifier = Modifier.size(GlyphSize),
         )
-        if (minutes != null) {
+        if (label != null) {
             Text(
-                text = estimateLabel(minutes),
+                text = label,
                 style = UntangleTheme.typography.body3.copy(fontSize = 15.sp),
-                color = colors.label.normal,
+                color = if (dimmed) colors.label.assistive else colors.label.normal,
             )
         }
     }

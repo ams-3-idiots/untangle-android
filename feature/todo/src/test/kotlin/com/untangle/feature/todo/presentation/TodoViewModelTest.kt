@@ -12,6 +12,7 @@ import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
+import com.untangle.feature.todo.domain.usecase.SetTodoReminderUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.domain.usecase.UpdateTodoUseCase
 import com.untangle.feature.todo.todo
@@ -19,6 +20,10 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.time.Clock
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -38,6 +43,12 @@ class TodoViewModelTest {
 
     private val repository: TodoRepository = mockk(relaxUnitFun = true)
     private val analytics = RecordingAnalyticsHelper()
+
+    /** 시계를 고정해야 "지난 시각"이 달력이 아니라 이 값 기준으로 결정된다. */
+    private val clock = Clock.fixed(
+        LocalDateTime.of(2026, 9, 9, 10, 0).atZone(ZoneId.systemDefault()).toInstant(),
+        ZoneId.systemDefault(),
+    )
 
     @Before
     fun setUp() {
@@ -64,7 +75,9 @@ class TodoViewModelTest {
             repository = repository,
             updateTodo = UpdateTodoUseCase(repository),
             toggleTodo = ToggleTodoUseCase(repository),
+            setReminder = SetTodoReminderUseCase(repository, clock),
         ),
+        setReminder = SetTodoReminderUseCase(repository, clock),
         repository = repository,
         chatAutoOpenGate = gate,
         analytics = analytics,
@@ -98,6 +111,17 @@ class TodoViewModelTest {
         assertThat(draft.title).isEqualTo("새 제목")
         assertThat(draft.isDone).isTrue()
         assertThat(draft.subtasks.single().remoteId).isNull()
+    }
+
+    @Test
+    fun draftReminder_setsAndClears() = runTest {
+        val vm = openedVm()
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(LocalTime.of(19, 0)))
+        assertThat(vm.uiState.value.editDraft?.remindAt).isEqualTo(LocalTime.of(19, 0))
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(null))
+        assertThat(vm.uiState.value.editDraft?.remindAt).isNull()
     }
 
     @Test
@@ -259,13 +283,72 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.OpenAddSheet)
 
         vm.handleIntent(
-            TodoContract.Intent.SubmitNewTodo(title = "우유 사기", estimatedMinutes = 25, memo = "메모"),
+            TodoContract.Intent.SubmitNewTodo(
+                title = "우유 사기",
+                estimatedMinutes = 25,
+                memo = "메모",
+                remindAt = null,
+            ),
         )
 
         assertThat(vm.uiState.value.isAddSheetOpen).isFalse()
         coVerify(exactly = 1) {
             repository.add(title = "우유 사기", estimatedMinutes = 25, parentId = null, memo = "메모")
         }
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+    }
+
+    @Test
+    fun submitNewTodo_withAPastReminder_stillCreatesTheTodo_andWarns() = runTest {
+        coEvery { repository.add(any(), any(), any(), any()) } returns "new-id"
+        val vm = vm()
+
+        vm.sideEffect.test {
+            vm.handleIntent(
+                TodoContract.Intent.SubmitNewTodo(
+                    title = "우유 사기",
+                    estimatedMinutes = null,
+                    memo = null,
+                    remindAt = LocalTime.of(9, 0),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertThat(awaitItem()).isInstanceOf(TodoContract.SideEffect.ShowMessage::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+        coVerify(exactly = 1) { repository.add(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+    }
+
+    // 저장 경로의 거부 = "값이 안 바뀌고 안내가 뜬다" — 초안은 시트와 함께 이미 사라졌다.
+
+    @Test
+    fun saveEdit_withAPastReminder_writesNothing_andWarns() = runTest {
+        val vm = openedVm(activeTodo("t1"))
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(LocalTime.of(9, 0)))
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.SaveEdit)
+            advanceUntilIdle()
+
+            assertThat(awaitItem()).isInstanceOf(TodoContract.SideEffect.ShowMessage::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+    }
+
+    @Test
+    fun saveEdit_withAClearedReminder_writesNull() = runTest {
+        val saved = LocalDateTime.of(2026, 9, 9, 19, 0).atZone(ZoneId.systemDefault()).toInstant()
+        val vm = openedVm(activeTodo("t1").copy(remindAt = saved))
+        assertThat(vm.uiState.value.editDraft?.remindAt).isEqualTo(LocalTime.of(19, 0))
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(null))
+        vm.handleIntent(TodoContract.Intent.SaveEdit)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.setRemindAt("t1", null) }
     }
 
     @Test
