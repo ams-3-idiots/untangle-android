@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +64,20 @@ fun <T> UntangleWheelPicker(
         listState.scrollToItem(items.indexOf(selected).coerceAtLeast(0))
     }
 
+    // 확정은 스크롤이 멎은 뒤 한 번뿐이다 — 지나가는 항목마다 통보하면 탭 한 번이 중간값으로
+    // 확정되고(팝업이 그 값에서 닫힌다), 소비자는 애니메이션 프레임 수만큼 상태를 갱신한다.
+    LaunchedEffect(listState) {
+        var moved = false
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) {
+                moved = true
+            } else if (moved) {
+                moved = false
+                items.getOrNull(selectedIndex)?.let(onSelect)
+            }
+        }
+    }
+
     BoxWithConstraints(modifier = modifier) {
         val pickerHeight = if (constraints.maxHeight == Constraints.Infinity) {
             WHEEL_DEFAULT_HEIGHT
@@ -70,6 +85,9 @@ fun <T> UntangleWheelPicker(
             with(density) { constraints.maxHeight.toDp() }
         }
         val edgePadding = ((pickerHeight - WHEEL_ITEM_HEIGHT) / 2).coerceAtLeast(0.dp)
+        // 페이드는 여백 전체가 아니라 가장자리 한 칸 반만 덮는다 — 여백만큼 덮으면 바로 옆 항목까지
+        // 배경색에 묻혀 읽히지 않는다.
+        val fadeHeight = edgePadding.coerceAtMost(WHEEL_ITEM_HEIGHT * 1.5f)
         val halfItemPx = with(density) { (WHEEL_ITEM_HEIGHT / 2).toPx() }
 
         Box(
@@ -108,9 +126,8 @@ fun <T> UntangleWheelPicker(
                                 val container = containerCoordinates ?: return@onGloballyPositioned
                                 val itemCenterY = coordinates.boundsInRoot().center.y
                                 val containerCenterY = container.boundsInRoot().center.y
-                                if (abs(itemCenterY - containerCenterY) <= halfItemPx && selectedIndex != index) {
+                                if (abs(itemCenterY - containerCenterY) <= halfItemPx) {
                                     selectedIndex = index
-                                    onSelect(item)
                                 }
                             },
                     ) {
@@ -123,7 +140,7 @@ fun <T> UntangleWheelPicker(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(edgePadding)
+                    .height(fadeHeight)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(colors.background.basic, colors.background.basic.copy(alpha = 0f)),
@@ -134,7 +151,7 @@ fun <T> UntangleWheelPicker(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(edgePadding)
+                    .height(fadeHeight)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(colors.background.basic.copy(alpha = 0f), colors.background.basic),

@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -80,10 +82,7 @@ private fun AttributeChip(
     }
 }
 
-/**
- * 정합 정본: Figma [Component] Window `180:10727`.
- * 선택 표시 ✓ 는 정본 시트에 없는 추가 어포던스다.
- */
+/** 정합 정본: Figma [Component] Window `180:10727` · `765:16803`. */
 @Composable
 fun <T> AttributeDropdownMenu(
     expanded: Boolean,
@@ -93,7 +92,6 @@ fun <T> AttributeDropdownMenu(
     onDismiss: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    val check = UntangleIcons.Check
     val selectedCd = stringResource(R.string.ui_dropdown_cd_selected)
     DropdownMenu(
         expanded = expanded,
@@ -103,25 +101,32 @@ fun <T> AttributeDropdownMenu(
         tonalElevation = 0.dp,
     ) {
         options.forEach { option ->
+            val isSelected = option.value == selected
             DropdownMenuItem(
-                text = { Text(option.label, style = UntangleTheme.typography.label2, color = colors.label.neutral) },
+                modifier = if (isSelected) {
+                    Modifier.background(colors.background.lightViolet).semantics {
+                        contentDescription = selectedCd
+                    }
+                } else {
+                    Modifier
+                },
+                text = {
+                    Text(
+                        text = option.label,
+                        style = UntangleTheme.typography.label2,
+                        color = if (isSelected) colors.primary.normal else colors.label.neutral,
+                    )
+                },
                 leadingIcon = {
                     Icon(
                         imageVector = option.icon,
                         contentDescription = null,
-                        tint = option.iconTint ?: colors.label.neutral,
+                        tint = when {
+                            isSelected -> colors.primary.normal
+                            else -> option.iconTint ?: colors.label.neutral
+                        },
                         modifier = Modifier.size(20.dp),
                     )
-                },
-                trailingIcon = {
-                    if (option.value == selected) {
-                        Icon(
-                            imageVector = check,
-                            contentDescription = selectedCd,
-                            tint = colors.primary.normal,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
                 },
                 onClick = {
                     onSelect(option.value)
@@ -164,9 +169,8 @@ fun EstimatePickerChip(
         }
         AttributeDropdownMenu(
             expanded = open,
-            options = ESTIMATE_PRESETS.map { m ->
-                PickerOption<Int?>(m, estimateLabel(m), clock)
-            } + PickerOption<Int?>(null, stringResource(R.string.ui_estimate_option_none), clock),
+            options = listOf(PickerOption<Int?>(null, stringResource(R.string.ui_estimate_option_none), clock)) +
+                ESTIMATE_PRESETS.map { m -> PickerOption<Int?>(m, estimateLabel(m), clock) },
             selected = minutes,
             onSelect = onSelect,
             onDismiss = { open = false },
