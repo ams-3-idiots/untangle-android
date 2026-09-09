@@ -1,11 +1,11 @@
 package com.untangle.feature.todo.presentation.component
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -20,11 +20,9 @@ private val SegmentHeight = 6.dp
 
 private val SegmentGap = 5.dp
 
-private const val SegmentFillDurationMillis = 320
-
 /**
- * 할 일 1개당 칸 1개(상한 없음). 채움 방향이 파라미터인 이유: 홈([fillFromEnd] = true)은 리스트가
- * 활성 먼저·완료 뒤라 **뒤에서부터** 채워야 칸 순서 = 리스트 순서고, Revisit은 앞에서부터 채운다.
+ * 할 일 1개당 칸 1개(상한 없음). 완료 개수를 진행률 하나로 환산해 **첫 칸부터 순서대로** 차오르므로,
+ * 몇 번째 할 일을 완료했는지는 채움 위치에 영향을 주지 않는다.
  */
 @Composable
 internal fun TodayProgressSegments(
@@ -32,27 +30,37 @@ internal fun TodayProgressSegments(
     completed: Int,
     modifier: Modifier = Modifier,
     fillColor: Color = UntangleTheme.colors.primary.normal,
-    fillFromEnd: Boolean = true,
 ) {
     val colors = UntangleTheme.colors
+    val motion = UntangleTheme.motion
+    val progress by animateFloatAsState(
+        targetValue = if (total > 0) completed.toFloat() / total else 0f,
+        animationSpec = motion.spec(motion.durationSlow),
+        label = "todayProgress",
+    )
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(SegmentGap),
     ) {
         repeat(total) { index ->
-            val filled = if (fillFromEnd) index >= total - completed else index < completed
-            val fill by animateColorAsState(
-                targetValue = if (filled) fillColor else colors.label.disable,
-                animationSpec = tween(durationMillis = SegmentFillDurationMillis),
-                label = "progressSegment",
-            )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(SegmentHeight)
                     .clip(UntangleTheme.shapes.pill)
-                    .background(fill),
-            )
+                    .background(colors.label.disable),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(segmentFill(progress, total, index))
+                        .fillMaxHeight()
+                        .background(fillColor),
+                )
+            }
         }
     }
 }
+
+/** 전체 진행률 [progress] 가운데 [index]번 칸이 받는 몫(0~1). */
+internal fun segmentFill(progress: Float, total: Int, index: Int): Float =
+    (progress * total - index).coerceIn(0f, 1f)
