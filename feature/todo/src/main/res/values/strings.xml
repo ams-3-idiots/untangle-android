@@ -21,9 +21,10 @@
     <string name="todo_card_cd_expand_subtasks">하위 작업 펼치기</string>
 
     <!-- 추가 시트 -->
-    <string name="todo_add_sheet_title">다음은 뭘 해야 할까요?</string>
-    <string name="todo_add_sheet_title_placeholder">할 일을 빠르게 적어보세요</string>
-    <string name="todo_add_sheet_memo_placeholder">메모 (선택)</string>
+    <string name="todo_add_sheet_title_placeholder">" 해야 할 일이 무엇인가요?"</string>
+
+    <!-- 두 시트가 함께 쓴다 — 추가 시트에서는 플레이스홀더, 수정 시트에서는 섹션 라벨이다. -->
+    <string name="todo_memo_label">메모</string>
 
     <!-- 상세/편집 시트 -->
     <string name="todo_detail_split_cta">할 일 쪼개기</string>
