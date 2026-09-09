@@ -5,14 +5,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.LocalAnalyticsHelper
-import com.untangle.core.ui.component.resolve
 import com.untangle.feature.todo.presentation.TodoContract
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
@@ -22,7 +19,6 @@ import com.untangle.core.navigation.TodoRoute as TodoNavKey
 @Composable
 fun TodoRoute(
     onNavigate: (NavKey) -> Unit,
-    onShowSnackbar: suspend (String, String?) -> Boolean,
     autoOpenChatEnabled: Boolean,
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
@@ -47,17 +43,10 @@ fun TodoRoute(
         if (autoOpenChatEnabled) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 
-    val undoLabel = stringResource(R.string.todo_snackbar_undo)
-    val context = LocalContext.current
-
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
-                is TodoContract.SideEffect.ShowUndoMessage ->
-                    if (onShowSnackbar(effect.message.resolve(context), undoLabel)) {
-                        viewModel.handleIntent(effect.undo)
-                    }
             }
         }
     }
@@ -77,13 +66,11 @@ fun TodoRoute(
  */
 fun EntryProviderScope<NavKey>.todoEntry(
     onNavigate: (NavKey) -> Unit,
-    onShowSnackbar: suspend (String, String?) -> Boolean,
     autoOpenChatEnabled: State<Boolean>,
 ) {
     entry<TodoNavKey> {
         TodoRoute(
             onNavigate = onNavigate,
-            onShowSnackbar = onShowSnackbar,
             autoOpenChatEnabled = autoOpenChatEnabled.value,
         )
     }
