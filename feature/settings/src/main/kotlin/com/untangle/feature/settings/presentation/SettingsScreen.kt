@@ -80,6 +80,13 @@ internal fun SettingsScreen(
             )
 
             SettingsNavRow(
+                title = stringResource(R.string.settings_row_notification),
+                icon = UntangleIcons.Alarm,
+                onClick = { onIntent(SettingsContract.Intent.OpenNotificationSettings) },
+                modifier = rowModifier,
+            )
+
+            SettingsNavRow(
                 title = stringResource(R.string.settings_row_feedback),
                 icon = Icons.Outlined.Feedback,
                 onClick = { onIntent(SettingsContract.Intent.OpenReportSheet) },

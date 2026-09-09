@@ -3,6 +3,7 @@ package com.untangle.feature.settings.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.uiText
+import com.untangle.core.navigation.NotificationSettingsRoute
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.domain.model.ReportType
@@ -50,6 +51,9 @@ internal class SettingsViewModel @Inject constructor(
                     setSideEffect(SettingsContract.SideEffect.ShowMessage(message))
                 }
             }
+
+            SettingsContract.Intent.OpenNotificationSettings ->
+                setSideEffect(SettingsContract.SideEffect.Navigate(NotificationSettingsRoute))
 
             SettingsContract.Intent.OpenPrivacy ->
                 setSideEffect(SettingsContract.SideEffect.Navigate(PrivacyRoute))

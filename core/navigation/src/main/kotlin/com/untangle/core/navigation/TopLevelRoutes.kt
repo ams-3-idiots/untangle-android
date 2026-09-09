@@ -32,3 +32,6 @@ data object SettingsRoute : NavKey
 
 @Serializable
 data object PrivacyRoute : NavKey
+
+@Serializable
+data object NotificationSettingsRoute : NavKey
