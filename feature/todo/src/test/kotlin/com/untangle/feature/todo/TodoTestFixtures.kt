@@ -28,6 +28,7 @@ internal fun taskEntity(
     createdAt: String = "2026-01-01T00:00:00.000Z",
     updatedAt: String = "2026-01-01T00:00:00.000Z",
     deletedAt: String? = null,
+    remindAt: String? = null,
 ): TaskEntity = TaskEntity(
     id = id,
     title = title,
@@ -43,6 +44,7 @@ internal fun taskEntity(
     createdAt = createdAt,
     updatedAt = updatedAt,
     deletedAt = deletedAt,
+    remindAt = remindAt,
 )
 
 internal fun todo(

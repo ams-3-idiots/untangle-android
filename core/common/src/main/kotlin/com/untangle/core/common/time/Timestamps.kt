@@ -1,7 +1,7 @@
 package com.untangle.core.common.time
 
+import java.time.Instant
 import java.time.ZoneOffset
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -12,5 +12,7 @@ import java.util.Locale
 private val TIMESTAMP_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.ROOT)
 
-fun utcNowIsoMillis(): String =
-    ZonedDateTime.now(ZoneOffset.UTC).format(TIMESTAMP_FORMAT)
+fun Instant.toUtcIsoMillis(): String =
+    atZone(ZoneOffset.UTC).format(TIMESTAMP_FORMAT)
+
+fun utcNowIsoMillis(): String = Instant.now().toUtcIsoMillis()
