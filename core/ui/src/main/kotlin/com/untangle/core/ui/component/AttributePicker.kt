@@ -211,13 +211,17 @@ fun estimateLabel(minutes: Int): String {
     val hours = minutes / 60
     val rest = minutes % 60
     return when {
+        hours > 0 && rest == 30 -> stringResource(R.string.ui_duration_hours_half, hours)
         hours > 0 && rest > 0 -> stringResource(R.string.ui_duration_hours_minutes, hours, rest)
         hours > 0 -> stringResource(R.string.ui_duration_hours, hours)
         else -> stringResource(R.string.ui_duration_minutes, minutes)
     }
 }
 
-val ESTIMATE_PRESETS: List<Int> = listOf(5, 15, 30, 60)
+val ESTIMATE_PRESETS: List<Int> = listOf(5, 10, 15, 30, 45, 60, 90, 120)
+
+/** 휠 항목 수는 디자인상 [ESTIMATE_PRESETS]보다 적다. */
+val ESTIMATE_WHEEL_PRESETS: List<Int> = listOf(5, 10, 15, 30, 45, 60)
 
 @Preview(showBackground = true)
 @Composable

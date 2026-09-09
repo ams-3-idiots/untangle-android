@@ -2,6 +2,7 @@ package com.untangle.core.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
@@ -35,8 +36,13 @@ fun UntangleTextField(
     modifier: Modifier = Modifier,
     placeholder: String = "",
     textStyle: TextStyle = UntangleTheme.typography.body2,
+    placeholderStyle: TextStyle? = null,
     shape: Shape = UntangleTheme.shapes.pill,
     backgroundColor: Color = UntangleTheme.colors.background.darkgray,
+    contentPadding: PaddingValues = PaddingValues(
+        horizontal = UntangleTheme.dimens.space5,
+        vertical = UntangleTheme.dimens.space3,
+    ),
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = true,
@@ -50,7 +56,7 @@ fun UntangleTextField(
         modifier = modifier
             .clip(shape)
             .background(backgroundColor)
-            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space3),
+            .padding(contentPadding),
     ) {
         BasicTextField(
             value = value,
@@ -69,7 +75,7 @@ fun UntangleTextField(
                     Text(
                         text = placeholder,
                         color = colors.label.assistive,
-                        style = textStyle,
+                        style = placeholderStyle ?: textStyle,
                     )
                 }
                 inner()
@@ -98,6 +104,20 @@ private fun UntangleTextFieldFilledPreview() {
         UntangleTextField(
             value = "보고서 초안 마무리하기",
             onValueChange = {},
+            modifier = Modifier.padding(8.dp),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun UntangleTextFieldPlainPreview() {
+    UntangleTheme {
+        UntangleTextField(
+            value = "30",
+            onValueChange = {},
+            backgroundColor = Color.Transparent,
+            contentPadding = PaddingValues(0.dp),
             modifier = Modifier.padding(8.dp),
         )
     }
