@@ -1,5 +1,6 @@
 package com.untangle.app
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -71,6 +72,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.app.ui.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
+import com.untangle.feature.notification.logReminderOpened
+import com.untangle.feature.notification.taskIdFromReminderUri
 import com.untangle.feature.onboarding.OnboardingNameRoute
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
@@ -105,6 +108,9 @@ class MainActivity : ComponentActivity() {
         // Clarity requires initialization from the startup activity's onCreate specifically, not
         // from Application. Activity re-creation re-enters here; the seam absorbs the repeat.
         sessionRecorder.start()
+        // 회전·프로세스 복원(savedInstanceState != null)은 새 탭이 아니다 — 매번 세면 재생성마다
+        // 같은 알림 오픈이 중복 집계된다.
+        if (savedInstanceState == null) handleReminderIntent(intent)
         setContent {
             CompositionLocalProvider(
                 LocalJankReporter provides jankReporter,
@@ -166,6 +172,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // setIntent 없이는 Activity의 intent 프로퍼티가 예전 값에 머문다.
+        setIntent(intent)
+        handleReminderIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
         lazyStats.get().isTrackingEnabled = true
@@ -179,6 +192,10 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         jankReporter.onAppBackground()
+    }
+
+    private fun handleReminderIntent(intent: Intent?) {
+        taskIdFromReminderUri(intent?.data)?.let { analyticsHelper.logReminderOpened(it) }
     }
 }
 

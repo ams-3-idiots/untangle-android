@@ -68,6 +68,13 @@ class TaskReminders internal constructor(
 }
 
 /**
+ * 게시 시점에도 유효한 조건만 담는다 — "미래인가"는 여기 없다. 알람이 울린 시점에는 `remind_at` 이
+ * 이미 과거라, 게시 직전 재검사가 그 조건까지 보면 모든 게시가 걸러진다.
+ */
+internal fun TaskEntity.isRemindable(): Boolean =
+    status == STATUS_ACTIVE && deletedAt == null && parentId == null && remindAt != null
+
+/**
  * 대상은 `observeRemindable()` 이 주는 **모든 행**이다 — 상태나 삭제 여부로 먼저 걸러내면 완료된
  * 행의 알람이 취소되지 않는다. 반대로 행 자체가 결과에서 사라지면(시각 제거·계정 초기화) 여기엔
  * 취소 대상이 없고, 남은 알람은 게시 직전 재검사가 거른다.
@@ -75,7 +82,7 @@ class TaskReminders internal constructor(
  * [now] 와의 비교는 파싱 없이 문자열로 한다 — 이 컬럼 포맷은 사전순 = 시간순이다.
  */
 private fun TaskEntity.alarmAtOrNull(now: String): Long? {
-    if (status != STATUS_ACTIVE || deletedAt != null || parentId != null) return null
+    if (!isRemindable()) return null
     val at = remindAt ?: return null
     if (at <= now) return null
     // 한 행의 깨진 값이 그 패스 전체의 예약을 못 걸게 두지 않는다.
