@@ -4,7 +4,7 @@
 
 ## 역할
 - 정리된 할 일을 보여주는 **홈 화면**을 담는 세로 슬라이스. 원탭 네비게이션의 **start destination**(백스택 홈 = `TodoRoute`).
-- 진입점 `TodoRoute(onNavigate, autoOpenChatEnabled)` — 백스택 목적지. `todoEntry`로 app entryProvider에 등록(#148에서 챗 자동 오픈 허용 신호 추가 — helper는 값이 아니라 **`State<Boolean>`** 을 받는다, 아래 [#148] 참조). *(시그니처는 원래 `onShowSnackbar: suspend (String, String?) -> Boolean`로 app 소유 host에 스낵바를 hoist했다[NIA 형태, issue #71] — #293에서 이 피처의 유일한 스낵바 소비처였던 보관 실행취소가 사라지며 파라미터째 삭제됐다. 아래 [#293] 참조)*
+- 진입점 `TodoRoute(onNavigate, onShowSnackbar, autoOpenChatEnabled)` — 백스택 목적지. `todoEntry`로 app entryProvider에 등록(#148에서 챗 자동 오픈 허용 신호 추가 — helper는 값이 아니라 **`State<Boolean>`** 을 받는다, 아래 [#148] 참조). `onShowSnackbar`는 **app 소유 host에 스낵바를 hoist**하는 통로다[NIA 형태, issue #71] — 이 피처는 스낵바를 직접 호스팅하지 않는다. 현재 소비처는 알림 시각 거부 안내 하나다(#311).
 - **offline-only(#92)**: todo는 서버 sync 없이 **Room = 단일 진실 공급원(SSOT)** 으로만 동작한다. (원격 통신은 chat[AI]만 담당 — 과거 데모 원격 스캐폴딩[TEA-256]은 #92에서 제거.) 제품 동작·AI는 여전히 미확정 예시 지위([TEA-246]) — 데모 seed 기반.
 - [TEA-295] 홈 화면 실구현: 3섹션(활성 "할 일"/완료/보관함) + 카드(중요도·예상 시간·**메모**·하위작업 진행률·"↳ 다음") + 수동 추가 시트 + 활성 카드 **탭·롱프레스 둘 다** 옵션 시트(수정/나중에/삭제 — 탭은 [#80] iOS PR #34 역반영). 여기서 Chat(오버레이)으로 진입하는 허브.
 - [TEA-295 후속, issue #61] §4-B 3건: **카드 컴팩트화** · **하위할일 인라인 펼침**(진행률 행 탭=펼침 토글, chevron 180°, 하위 체크 실토글 — `State.expandedIds` *(#133에서 펼침 토글은 **제목 행 chevron 전용**으로, 상태는 `State.collapsedIds` 반전[기본 전부 펼침]으로 대체)*) · **수정 시트**(제목 인라인 편집·[메모|중요도|예상 시간] 편집·[할 일 쪼개기]·하위 작업 목록+추가, 필드 변경 **즉시 반영** `updateDetails`) *(#293에서 저장 모델이 초안 커밋으로 바뀌며 이 즉시 반영 경로와 `Intent.UpdateDetails`는 폐기 — 아래 [#293] 참조)*. 새 NavKey 아님(todo 내부 시트) — Route public 시그니처·testTag 3종 불변.
