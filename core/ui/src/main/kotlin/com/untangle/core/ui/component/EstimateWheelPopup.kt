@@ -1,0 +1,123 @@
+package com.untangle.core.ui.component
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleWheelPicker
+import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R
+
+private val WHEEL_COLUMN_WIDTH = 100.dp
+private val WHEEL_POPUP_HEIGHT = 272.dp
+
+private const val MAX_HOURS = 12
+private const val MINUTE_STEP = 5
+
+private val HOUR_OPTIONS: List<Int> = (0..MAX_HOURS).toList()
+private val MINUTE_OPTIONS: List<Int> = (0 until 60 step MINUTE_STEP).toList()
+
+/**
+ * 소요시간 Pill 앵커 팝업 — 시간·분 두 열의 휠. 둘 다 0이면 미설정(`null`)이다.
+ *
+ * 휠을 고정 크기로 감싸는 것이 `DropdownMenu`를 쓰기 위한 조건이다 — 메뉴 내부 `Column`이
+ * 강제하는 `.width(IntrinsicSize.Max)`와 `.verticalScroll(...)`이 그대로 내려가면 `LazyColumn`이
+ * intrinsic 측정을 지원하지 않아 크래시하고, 무제한 높이 측정이 휠의 `BoxWithConstraints`를 220dp
+ * 기본값으로 폴백시킨다. 고정 크기가 그 두 질의를 끊는다.
+ */
+@Composable
+fun EstimateWheelPopup(
+    minutes: Int?,
+    onSelect: (Int?) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    val total = minutes ?: 0
+    val selectedHour = (total / 60).coerceIn(0, MAX_HOURS)
+    // 프리셋 밖의 값(AI가 채운 분 단위)이 와도 휠이 첫 항목으로 튀지 않도록 가장 가까운 칸에 붙인다.
+    val selectedMinute = MINUTE_OPTIONS.minBy { kotlin.math.abs(it - total % 60) }
+
+    fun emit(hour: Int, minute: Int) {
+        val sum = hour * 60 + minute
+        onSelect(sum.takeIf { it > 0 })
+    }
+
+    DropdownMenu(
+        expanded = true,
+        onDismissRequest = onDismissRequest,
+        shape = UntangleTheme.shapes.card,
+        containerColor = UntangleTheme.colors.background.basic,
+        tonalElevation = 0.dp,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+            WheelColumn(
+                items = HOUR_OPTIONS,
+                selected = selectedHour,
+                onSelect = { emit(it, selectedMinute) },
+                label = { stringResource(R.string.ui_duration_hours, it) },
+            )
+            WheelColumn(
+                items = MINUTE_OPTIONS,
+                selected = selectedMinute,
+                onSelect = { emit(selectedHour, it) },
+                label = { stringResource(R.string.ui_duration_minutes, it) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WheelColumn(
+    items: List<Int>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    label: @Composable (Int) -> String,
+) {
+    UntangleWheelPicker(
+        items = items,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = Modifier.width(WHEEL_COLUMN_WIDTH).height(WHEEL_POPUP_HEIGHT),
+    ) { item, isSelected ->
+        Text(
+            text = label(item),
+            style = if (isSelected) UntangleTheme.typography.subtitle1 else UntangleTheme.typography.body2,
+            color = if (isSelected) UntangleTheme.colors.label.strong else UntangleTheme.colors.label.alternative,
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun EstimateWheelPopupPreview() {
+    UntangleTheme {
+        Surface(
+            modifier = Modifier.width(WHEEL_COLUMN_WIDTH * 2).height(WHEEL_POPUP_HEIGHT),
+            shape = UntangleTheme.shapes.card,
+            color = UntangleTheme.colors.background.basic,
+            shadowElevation = UntangleTheme.dimens.popElevation,
+        ) {
+            Row {
+                WheelColumn(
+                    items = HOUR_OPTIONS,
+                    selected = 1,
+                    onSelect = {},
+                    label = { stringResource(R.string.ui_duration_hours, it) },
+                )
+                WheelColumn(
+                    items = MINUTE_OPTIONS,
+                    selected = 30,
+                    onSelect = {},
+                    label = { stringResource(R.string.ui_duration_minutes, it) },
+                )
+            }
+        }
+    }
+}

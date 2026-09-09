@@ -2,6 +2,7 @@ package com.untangle.core.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
@@ -11,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -35,8 +35,14 @@ fun UntangleTextField(
     modifier: Modifier = Modifier,
     placeholder: String = "",
     textStyle: TextStyle = UntangleTheme.typography.body2,
+    placeholderStyle: TextStyle? = null,
+    cursorColor: Color = UntangleTheme.colors.primary.normal,
     shape: Shape = UntangleTheme.shapes.pill,
     backgroundColor: Color = UntangleTheme.colors.background.darkgray,
+    contentPadding: PaddingValues = PaddingValues(
+        horizontal = UntangleTheme.dimens.space5,
+        vertical = UntangleTheme.dimens.space3,
+    ),
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = true,
@@ -45,12 +51,13 @@ fun UntangleTextField(
 ) {
     val colors = UntangleTheme.colors
     val resolvedStyle = if (textStyle.color.isUnspecified) textStyle.copy(color = colors.label.normal) else textStyle
+    // shape은 배경에만 건다 — `clip`으로 걸면 콘텐츠까지 잘려, 패딩 없는 플레인 필드에서
+    // pill 반경이 글자 좌우와 캐럿을 깎아낸다.
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
-            .clip(shape)
-            .background(backgroundColor)
-            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space3),
+            .background(backgroundColor, shape)
+            .padding(contentPadding),
     ) {
         BasicTextField(
             value = value,
@@ -58,7 +65,7 @@ fun UntangleTextField(
             enabled = enabled,
             singleLine = singleLine,
             textStyle = resolvedStyle,
-            cursorBrush = SolidColor(colors.primary.normal),
+            cursorBrush = SolidColor(cursorColor),
             keyboardOptions = keyboardOptions,
             keyboardActions = keyboardActions,
             modifier = Modifier
@@ -69,7 +76,7 @@ fun UntangleTextField(
                     Text(
                         text = placeholder,
                         color = colors.label.assistive,
-                        style = textStyle,
+                        style = placeholderStyle ?: textStyle,
                     )
                 }
                 inner()
@@ -98,6 +105,20 @@ private fun UntangleTextFieldFilledPreview() {
         UntangleTextField(
             value = "보고서 초안 마무리하기",
             onValueChange = {},
+            modifier = Modifier.padding(8.dp),
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun UntangleTextFieldPlainPreview() {
+    UntangleTheme {
+        UntangleTextField(
+            value = "30",
+            onValueChange = {},
+            backgroundColor = Color.Transparent,
+            contentPadding = PaddingValues(0.dp),
             modifier = Modifier.padding(8.dp),
         )
     }

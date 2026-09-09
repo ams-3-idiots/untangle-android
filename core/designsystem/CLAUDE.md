@@ -13,7 +13,8 @@
 - **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플 슬롯)은 여기 유지 — 순수 색 슬롯이라 도메인을 모른다.
 - `icon/UntangleIcons` — Figma "[Design] UX-UI" [Icon] 시트를 매핑한 아이콘 인벤토리(`@Composable get() = ImageVector.vectorResource(...)`, 현재 31종). 각 getter KDoc에 Figma node id를 남겨 재export 시 대조 앵커로 쓴다.
 - `component/TangleFace` — 브랜드 마스코트(Canvas 프로그래매틱 드로잉, 68×68 기준 그리드로 그려 정사각을 채운다). 원형이 필요하면 **호출부에서 클립**한다(designsystem은 shape를 강제하지 않는다).
-- stateless atom Composable(`component/`) — 상태를 안 가지고 파라미터로만 그린다(hoisting). 현재 인벤토리: `UntangleButton`·`UntangleIconButton`·`UntangleIconCircle`·`UntangleCard`·`UntangleCheckbox`·`UntangleChip`·`UntangleBadge`·`UntangleTextField`·`UntangleBottomSheet`·`UntangleDialog`·`UntangleDialogueChip`·`UntangleProgressBar`·`UntangleSpinner`·`UntangleLoadingDots` + 유틸(`PressScale`·`UntangleExpandVisibility`).
+- stateless atom Composable(`component/`) — 상태를 안 가지고 파라미터로만 그린다(hoisting). 현재 인벤토리: `UntangleButton`·`UntangleIconButton`·`UntangleIconCircle`·`UntangleCard`·`UntangleCheckbox`·`UntangleChip`·`UntangleBadge`·`UntangleTextField`·`UntangleBottomSheet`·`UntangleDialog`·`UntangleDialogueChip`·`UntangleProgressBar`·`UntangleSpinner`·`UntangleLoadingDots`·`UntangleWheelPicker`(제네릭 단일 열 iOS 스타일 휠 — 라벨 포맷은 `itemContent` 슬롯이 결정, 선택 판별은 `onGloballyPositioned` 기반) + 유틸(`PressScale`·`UntangleExpandVisibility`).
+- `UntangleTextField`는 `contentPadding`(기본값 = 기존 렌더와 동일)·`placeholderStyle`(기본 `null` = `textStyle`에 색만 덧입힘) 두 옵션 파라미터로 테두리 없는 플레인 필드 변형을 지원한다.
   - **함정 — `UntangleDialog`는 디자인 정본이 없다**: Figma "[Design] UX-UI"에 title/body/buttons 다이얼로그 컴포넌트가 없어(Etc/Dialogue는 토스트 pill → `UntangleDialogueChip`이 그 대응) 이 컴포넌트는 앱이 임의 설계한 임시안이다. 디자이너 다이얼로그가 도착하면 `docs/design/designer-token-mapping-confirmation.md`와 대조해 재정합한다.
 
 ## 여기 두지 않는 것
