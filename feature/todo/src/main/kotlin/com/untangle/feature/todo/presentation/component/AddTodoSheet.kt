@@ -35,9 +35,6 @@ import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimatePickerChip
-import com.untangle.core.ui.component.MemoToggleChip
-import com.untangle.core.ui.component.ReminderTimeChip
-import com.untangle.core.ui.component.ReminderToggleChip
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.isPastReminder
 import java.time.LocalTime

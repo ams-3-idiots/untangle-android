@@ -73,10 +73,7 @@ import com.untangle.core.designsystem.component.UntangleToggle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.EstimateWheelPopup
-import com.untangle.core.ui.component.ReminderWheelPopup
 import com.untangle.core.ui.component.estimateLabel
-import com.untangle.core.ui.component.reminderLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
@@ -418,7 +415,7 @@ private fun AttributesCard(
                 .background(colors.line.light),
         )
 
-        AttributeRow(label = stringResource(R.string.todo_edit_reminder_label)) {
+        AttributeRow(label = stringResource(R.string.todo_reminder_label)) {
             UntangleToggle(
                 checked = remindAt != null,
                 // 켤 때 다음 정각에서 시작한다 — 정본이 기본값을 정하지 않았고, 지난 시각을 실으면

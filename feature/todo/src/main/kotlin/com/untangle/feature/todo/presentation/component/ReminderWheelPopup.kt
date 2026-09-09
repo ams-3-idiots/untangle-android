@@ -1,4 +1,4 @@
-package com.untangle.core.ui.component
+package com.untangle.feature.todo.presentation.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,7 +21,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.designsystem.component.UntangleWheelItemHeight
 import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.R
+import com.untangle.feature.todo.R
 import java.time.LocalTime
 import kotlin.math.abs
 
@@ -42,7 +42,7 @@ private val MINUTE_OPTIONS: List<Int> = (0..55 step 5).toList()
  * 여기서 표현하지 않는다.
  */
 @Composable
-fun ReminderWheelPopup(
+internal fun ReminderWheelPopup(
     time: LocalTime,
     onSelect: (LocalTime) -> Unit,
     onDismissRequest: () -> Unit,
@@ -87,19 +87,19 @@ fun ReminderWheelPopup(
                     items = listOf(false, true),
                     selected = isPm,
                     onSelect = { emit(it, selectedHour, selectedMinute) },
-                    label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
+                    label = { stringResource(if (it) R.string.todo_wheel_meridiem_pm else R.string.todo_wheel_meridiem_am) },
                 )
                 WheelColumn(
                     items = HOUR_OPTIONS,
                     selected = selectedHour,
                     onSelect = { emit(isPm, it, selectedMinute) },
-                    label = { stringResource(R.string.ui_wheel_hour_number, it) },
+                    label = { stringResource(R.string.todo_wheel_hour_number, it) },
                 )
                 WheelColumn(
                     items = MINUTE_OPTIONS,
                     selected = selectedMinute,
                     onSelect = { emit(isPm, selectedHour, it) },
-                    label = { stringResource(R.string.ui_wheel_minute_two_digit, it) },
+                    label = { stringResource(R.string.todo_wheel_minute_two_digit, it) },
                 )
             }
         }
@@ -143,19 +143,19 @@ private fun ReminderWheelPopupPreview() {
                     items = listOf(false, true),
                     selected = true,
                     onSelect = {},
-                    label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
+                    label = { stringResource(if (it) R.string.todo_wheel_meridiem_pm else R.string.todo_wheel_meridiem_am) },
                 )
                 WheelColumn(
                     items = HOUR_OPTIONS,
                     selected = 7,
                     onSelect = {},
-                    label = { stringResource(R.string.ui_wheel_hour_number, it) },
+                    label = { stringResource(R.string.todo_wheel_hour_number, it) },
                 )
                 WheelColumn(
                     items = MINUTE_OPTIONS,
                     selected = 0,
                     onSelect = {},
-                    label = { stringResource(R.string.ui_wheel_minute_two_digit, it) },
+                    label = { stringResource(R.string.todo_wheel_minute_two_digit, it) },
                 )
             }
         }
