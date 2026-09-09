@@ -1,70 +1,41 @@
 package com.untangle.feature.todo.presentation.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleBottomSheet
-import com.untangle.core.designsystem.component.UntangleButton
-import com.untangle.core.designsystem.component.UntangleButtonRole
-import com.untangle.core.designsystem.component.UntangleCheckbox
-import com.untangle.core.designsystem.component.UntangleCheckboxShape
-import com.untangle.core.designsystem.component.UntangleDialog
-import com.untangle.core.designsystem.component.UntangleIconButton
-import com.untangle.core.designsystem.component.UntangleIconButtonShape
-import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
-import com.untangle.core.designsystem.component.pressScaleClickable
-import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimatePickerChip
 import com.untangle.core.ui.component.MemoToggleChip
-import com.untangle.core.ui.component.UntangleDetailSheet
-import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.todo.Subtask
-import com.untangle.feature.todo.domain.model.todo.Todo
-import com.untangle.feature.todo.presentation.TodoContract
 import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -77,7 +48,7 @@ internal fun AddTodoSheet(
     val dimens = UntangleTheme.dimens
     var titleDraft by rememberSaveable { mutableStateOf("") }
     var memoDraft by rememberSaveable { mutableStateOf("") }
-    var minutesDraft by rememberSaveable { mutableStateOf<Int?>(null) }
+    var minutesDraft by rememberSaveable { mutableStateOf<Int?>(15) }
     var memoVisible by rememberSaveable { mutableStateOf(false) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -100,26 +71,31 @@ internal fun AddTodoSheet(
         }
     }
 
+    // 저장 트리거는 제목 필드의 return(Done) 하나뿐 — 전송 버튼이 없다.
+    val submitTitle: () -> Unit = {
+        val trimmed = titleDraft.trim()
+        if (trimmed.isNotEmpty()) {
+            onSubmit(trimmed, minutesDraft, memoDraft)
+            onDismiss()
+        }
+    }
+
     UntangleBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(modifier = Modifier.imePadding()) {
-            Text(
-                text = stringResource(R.string.todo_add_sheet_title),
-                style = UntangleTheme.typography.title2,
-                color = colors.label.strong,
-            )
-            Spacer(Modifier.height(dimens.space4))
-
-            // controlled 모드는 self-clear가 없어 전송 시 호출부가 비운다.
-            UntangleInputBar(
+            UntangleTextField(
                 value = titleDraft,
                 onValueChange = { titleDraft = it },
-                onSend = { title ->
-                    onSubmit(title, minutesDraft, memoDraft)
-                    titleDraft = ""
-                    memoDraft = ""
-                },
                 placeholder = stringResource(R.string.todo_add_sheet_title_placeholder),
+                textStyle = UntangleTheme.typography.title2.copy(
+                    fontWeight = FontWeight.Medium,
+                    color = colors.label.strong,
+                ),
+                backgroundColor = Color.Transparent,
+                contentPadding = PaddingValues(0.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submitTitle() }),
                 focusRequester = titleFocus,
+                modifier = Modifier.fillMaxWidth(),
             )
 
             // 메모는 Enter = 줄바꿈 — 제목과 달리 IME Done 액션을 주지 않는다.
@@ -128,10 +104,13 @@ internal fun AddTodoSheet(
                 UntangleTextField(
                     value = memoDraft,
                     onValueChange = { memoDraft = it },
-                    placeholder = stringResource(R.string.todo_add_sheet_memo_placeholder),
-                    textStyle = UntangleTheme.typography.body2.copy(color = colors.label.normal),
-                    shape = UntangleTheme.shapes.md,
-                    backgroundColor = colors.background.gray,
+                    placeholder = stringResource(R.string.todo_memo_label),
+                    textStyle = UntangleTheme.typography.body4.copy(
+                        fontSize = 15.sp,
+                        color = colors.label.neutral,
+                    ),
+                    backgroundColor = Color.Transparent,
+                    contentPadding = PaddingValues(0.dp),
                     singleLine = false,
                     focusRequester = memoFocus,
                     modifier = Modifier.fillMaxWidth(),

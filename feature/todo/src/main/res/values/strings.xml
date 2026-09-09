@@ -21,22 +21,28 @@
     <string name="todo_card_cd_expand_subtasks">하위 작업 펼치기</string>
 
     <!-- 추가 시트 -->
-    <string name="todo_add_sheet_title">다음은 뭘 해야 할까요?</string>
-    <string name="todo_add_sheet_title_placeholder">할 일을 빠르게 적어보세요</string>
-    <string name="todo_add_sheet_memo_placeholder">메모 (선택)</string>
+    <string name="todo_add_sheet_title_placeholder">해야 할 일이 무엇인가요?</string>
 
     <!-- 상세/편집 시트 -->
+    <string name="todo_edit_sheet_title">할 일 수정</string>
+    <string name="todo_edit_cd_close">닫기</string>
+    <string name="todo_edit_cd_save">저장</string>
+    <string name="todo_edit_estimate_label">소요시간</string>
+    <string name="todo_edit_memo_placeholder">여기에 메모를 작성하세요</string>
+    <string name="todo_edit_discard_title">변경사항을 지울까요?</string>
+    <string name="todo_edit_discard_body">지금까지 고친 내용이 저장되지 않아요.</string>
+    <string name="todo_edit_discard_confirm">저장 안 함</string>
+    <string name="todo_edit_discard_dismiss">계속 편집</string>
     <string name="todo_detail_split_cta">할 일 쪼개기</string>
     <string name="todo_detail_split_more_cta">더 쪼개기</string>
-    <string name="todo_detail_cd_more">더 보기</string>
-    <string name="todo_detail_menu_archive">보관함으로 보내기</string>
     <string name="todo_detail_subtask_section">하위 작업</string>
-    <string name="todo_detail_show_completed">완료된 작업 보기</string>
-    <string name="todo_detail_hide_completed">완료된 작업 숨기기</string>
     <string name="todo_subtask_cd_options">하위 작업 옵션</string>
     <string name="todo_subtask_add_placeholder">하위 작업 추가하기</string>
     <string name="todo_delete_dialog_title">할 일을 삭제할까요?</string>
     <string name="todo_delete_dialog_body">삭제한 할 일은 되돌릴 수 없어요.</string>
+
+    <!-- 두 시트가 함께 쓴다 — 추가 시트에서는 플레이스홀더, 수정 시트에서는 섹션 라벨이다. -->
+    <string name="todo_memo_label">메모</string>
 
     <!-- 공용 액션 -->
     <string name="todo_edit">수정</string>
@@ -49,8 +55,6 @@
     <string name="todo_importance_low">낮음</string>
 
     <!-- 스낵바 -->
-    <string name="todo_snackbar_undo">실행취소</string>
-    <string name="todo_snackbar_archived">보관함으로 옮겼어요</string>
     <string name="todo_snackbar_restored">할 일로 되돌렸어요</string>
 
     <!-- 보관함 — 홈 햄버거 메뉴 항목과 화면 제목이 같은 말이라 한 키다. -->
