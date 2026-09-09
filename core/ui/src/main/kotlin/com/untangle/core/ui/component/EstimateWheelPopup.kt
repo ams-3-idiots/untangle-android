@@ -1,17 +1,22 @@
 package com.untangle.core.ui.component
 
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleWheelItemHeight
 import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
@@ -20,13 +25,11 @@ private val WHEEL_COLUMN_WIDTH = 100.dp
 private val WHEEL_POPUP_HEIGHT = 272.dp
 
 private const val MAX_HOURS = 12
-private const val MINUTE_STEP = 5
-
 private val HOUR_OPTIONS: List<Int> = (0..MAX_HOURS).toList()
-private val MINUTE_OPTIONS: List<Int> = (0 until 60 step MINUTE_STEP).toList()
+private val MINUTE_OPTIONS: List<Int> = (0 until 60).toList()
 
 /**
- * 소요시간 Pill 앵커 팝업 — 시간·분 두 열의 휠. 둘 다 0이면 미설정(`null`)이다.
+ * 소요시간 Pill 앵커 팝업 — 시간·분 두 열의 휠. 둘 다 0이면 미설정(`null`)이다. 정본 736:12362.
  *
  * 휠을 고정 크기로 감싸는 것이 `DropdownMenu`를 쓰기 위한 조건이다 — 메뉴 내부 `Column`이
  * 강제하는 `.width(IntrinsicSize.Max)`와 `.verticalScroll(...)`이 그대로 내려가면 `LazyColumn`이
@@ -41,8 +44,7 @@ fun EstimateWheelPopup(
 ) {
     val total = minutes ?: 0
     val selectedHour = (total / 60).coerceIn(0, MAX_HOURS)
-    // 프리셋 밖의 값(AI가 채운 분 단위)이 와도 휠이 첫 항목으로 튀지 않도록 가장 가까운 칸에 붙인다.
-    val selectedMinute = MINUTE_OPTIONS.minBy { kotlin.math.abs(it - total % 60) }
+    val selectedMinute = total % 60
 
     fun emit(hour: Int, minute: Int) {
         val sum = hour * 60 + minute
@@ -56,19 +58,30 @@ fun EstimateWheelPopup(
         containerColor = UntangleTheme.colors.background.basic,
         tonalElevation = 0.dp,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-            WheelColumn(
-                items = HOUR_OPTIONS,
-                selected = selectedHour,
-                onSelect = { emit(it, selectedMinute) },
-                label = { stringResource(R.string.ui_duration_hours, it) },
+        Box(contentAlignment = Alignment.Center) {
+            // 띠는 두 열에 걸쳐 하나다 — 열마다 그리면 가운데가 갈라져 보인다.
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .wrapContentHeight()
+                    .height(UntangleWheelItemHeight)
+                    .clip(UntangleTheme.shapes.sm)
+                    .background(UntangleTheme.colors.background.gray),
             )
-            WheelColumn(
-                items = MINUTE_OPTIONS,
-                selected = selectedMinute,
-                onSelect = { emit(selectedHour, it) },
-                label = { stringResource(R.string.ui_duration_minutes, it) },
-            )
+            Row {
+                WheelColumn(
+                    items = HOUR_OPTIONS,
+                    selected = selectedHour,
+                    onSelect = { emit(it, selectedMinute) },
+                    label = { stringResource(R.string.ui_wheel_hours, it) },
+                )
+                WheelColumn(
+                    items = MINUTE_OPTIONS,
+                    selected = selectedMinute,
+                    onSelect = { emit(selectedHour, it) },
+                    label = { stringResource(R.string.ui_wheel_minutes, it) },
+                )
+            }
         }
     }
 }
@@ -85,6 +98,7 @@ private fun WheelColumn(
         selected = selected,
         onSelect = onSelect,
         modifier = Modifier.width(WHEEL_COLUMN_WIDTH).height(WHEEL_POPUP_HEIGHT),
+        showHighlight = false,
     ) { item, isSelected ->
         Text(
             text = label(item),
@@ -109,13 +123,13 @@ private fun EstimateWheelPopupPreview() {
                     items = HOUR_OPTIONS,
                     selected = 1,
                     onSelect = {},
-                    label = { stringResource(R.string.ui_duration_hours, it) },
+                    label = { stringResource(R.string.ui_wheel_hours, it) },
                 )
                 WheelColumn(
                     items = MINUTE_OPTIONS,
                     selected = 30,
                     onSelect = {},
-                    label = { stringResource(R.string.ui_duration_minutes, it) },
+                    label = { stringResource(R.string.ui_wheel_minutes, it) },
                 )
             }
         }

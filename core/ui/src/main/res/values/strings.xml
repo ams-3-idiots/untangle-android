@@ -20,6 +20,9 @@
     <string name="ui_duration_hours_minutes">%1$d시간 %2$d분</string>
     <string name="ui_duration_hours">%1$d시간</string>
     <string name="ui_duration_minutes">%1$d분</string>
+    <!-- 휠은 숫자와 단위를 띄운다 — 열 안에서 두 조각이 각각 정렬돼야 읽힌다. -->
+    <string name="ui_wheel_hours">%1$d 시간</string>
+    <string name="ui_wheel_minutes">%1$d 분</string>
 
     <string name="ui_error_state_retry">다시 시도</string>
 

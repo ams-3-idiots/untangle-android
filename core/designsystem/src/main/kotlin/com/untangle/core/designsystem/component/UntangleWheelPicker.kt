@@ -33,6 +33,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import kotlin.math.abs
@@ -40,6 +41,9 @@ import kotlinx.coroutines.launch
 
 private val WHEEL_ITEM_HEIGHT = 36.dp
 private val WHEEL_DEFAULT_HEIGHT = 220.dp
+
+/** 여러 열을 나란히 세울 때 부모가 하이라이트 띠를 그리도록 내주는 높이. */
+val UntangleWheelItemHeight: Dp get() = WHEEL_ITEM_HEIGHT
 
 /**
  * iOS 기본 휠과 같은 단일 열 피커. Figma [Window] Wheel `732:514`.
@@ -51,6 +55,7 @@ fun <T> UntangleWheelPicker(
     selected: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    showHighlight: Boolean = true,
     itemContent: @Composable (item: T, isSelected: Boolean) -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -96,14 +101,17 @@ fun <T> UntangleWheelPicker(
                 .height(pickerHeight)
                 .onGloballyPositioned { containerCoordinates = it },
         ) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth()
-                    .height(WHEEL_ITEM_HEIGHT)
-                    .clip(UntangleTheme.shapes.sm)
-                    .background(colors.background.gray),
-            )
+            // 열이 여럿이면 띠가 열마다 끊겨 보인다 — 그때는 부모가 하나로 그린다.
+            if (showHighlight) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth()
+                        .height(WHEEL_ITEM_HEIGHT)
+                        .clip(UntangleTheme.shapes.sm)
+                        .background(colors.background.gray),
+                )
+            }
 
             LazyColumn(
                 state = listState,
