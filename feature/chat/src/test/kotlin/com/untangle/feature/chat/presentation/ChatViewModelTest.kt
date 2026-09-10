@@ -92,7 +92,7 @@ class ChatViewModelTest {
         }
         coEvery { repository.setOnboardingChatDone() } just Runs
         coEvery { repository.createSession() } returns ChatOutcome.Success("sess-1")
-        coEvery { repository.sessionTasks(any()) } returns emptyList()
+        coEvery { repository.sessionTasks() } returns emptyList()
         coEvery { repository.applyTurn(any(), any(), any()) } returns emptyList()
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(ChatTurn.Chat("네, 알겠어요", emptyList()))
@@ -1767,7 +1767,7 @@ class ChatViewModelTest {
     @Test
     fun `the turn carries the snapshot taken at send time`() {
         val snapshot = listOf(sessionTask("t1"))
-        coEvery { repository.sessionTasks("sess-1") } returns snapshot
+        coEvery { repository.sessionTasks() } returns snapshot
         val vm = startVm()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
@@ -1779,7 +1779,7 @@ class ChatViewModelTest {
     fun `a tasks turn applies the received snapshot and shows the server message`() {
         val snapshot = listOf(sessionTask("t1"))
         val applied = listOf(sessionTask("t1"), sessionTask("t2"))
-        coEvery { repository.sessionTasks("sess-1") } returns snapshot
+        coEvery { repository.sessionTasks() } returns snapshot
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(tasksTurn(sessionTask("t2")))
         coEvery { repository.applyTurn(any(), any(), any()) } returns applied

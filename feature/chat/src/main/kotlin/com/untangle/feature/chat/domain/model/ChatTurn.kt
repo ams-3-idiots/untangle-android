@@ -5,7 +5,7 @@ internal sealed interface ChatTurn {
 
     data class Chat(val message: String, val options: List<String>) : ChatTurn
 
-    /** [tasks]는 변경 후 전체 스냅샷(순서 = 실행 순서)이라 빈 목록은 "전부 삭제"라는 뜻이다. */
+    /** [tasks]는 이 턴이 반영할 항목들(순서 = 실행 순서) — 여기 없는 항목은 손대지 않는다. */
     data class Tasks(
         val outcome: TurnOutcome,
         val message: String,

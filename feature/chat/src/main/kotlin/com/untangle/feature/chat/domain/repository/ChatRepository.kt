@@ -33,26 +33,22 @@ internal interface ChatRepository {
     ): ChatOutcome<ChatTurn>
 
     /**
-     * 이 세션에 속한 활성 할 일 — 최상위 7개, 부모당 하위 7개(두 층). 전송 **순간에** 뜬다:
+     * 오늘 배정된 활성 부모 할 일 전부 + 각 부모의 활성 하위 단계 전부. 전송 **순간에** 뜬다:
      * 미리 떠 두면 대기 중 사용자가 바꾼 내용을 못 싣는다.
      */
-    suspend fun sessionTasks(sessionId: String): List<SessionTask>
+    suspend fun sessionTasks(): List<SessionTask>
 
     /**
      * type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). 반환은 반영 후 새 스냅샷.
      *
-     * [sent]는 이 턴에 서버로 보낸 목록 — 대기 중 사용자가 손댄 것을 가려내는 기준선이자
-     * 삭제 대상의 범위다.
+     * [sent]는 이 턴에 서버로 보낸 목록 — 대기 중 사용자가 손댄 것을 가려내는 기준선이다.
+     * 응답에 없는 항목은 손대지 않는다(서버는 빼는 방식으로 삭제를 표현하지 않는다).
      */
     suspend fun applyTurn(
         sessionId: String,
         sent: List<SessionTask>,
         received: List<SessionTask>,
     ): List<SessionTask>
-
-    suspend fun attachToSession(sessionId: String, taskIds: List<String>)
-
-    suspend fun detachSession(sessionId: String)
 
     suspend fun dump(text: String): ChatOutcome<DumpResult>
 

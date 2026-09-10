@@ -6,9 +6,7 @@ import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.TransactionRunner
-import com.untangle.core.database.dao.AiSessionTaskDao
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.database.model.AiSessionTaskEntity
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseStatus
@@ -55,10 +53,9 @@ class ChatRepositoryImplTest {
     private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
     private val tti: TtiTracker = mockk(relaxed = true)
-    private val aiSessionTasks: AiSessionTaskDao = mockk(relaxed = true)
     private val transactions: TransactionRunner = mockk()
     private val repo =
-        ChatRepositoryImpl(dao, remote, crashReporter, userPreferences, tti, aiSessionTasks, transactions)
+        ChatRepositoryImpl(dao, remote, crashReporter, userPreferences, tti, transactions)
 
     @Before
     fun runTransactionsInline() {
@@ -726,55 +723,38 @@ class ChatRepositoryImplTest {
         assertThat(outcome.quotaExceeded).isFalse()
     }
 
-    // ---- 세션 작업 목록(소속) · 스냅샷 반영 ------------------------------------------------
+    // ---- 세션 작업 목록 · 스냅샷 반영 ------------------------------------------------
 
     @Test
-    fun `sessionTasks keeps only the session's active top-level rows, in sort order`() = runTest {
-        coEvery { aiSessionTasks.getTaskIds("s1") } returns listOf("t2", "t1", "done", "gone", "sub")
-        coEvery { dao.getTask("t1") } returns taskEntity("t1", title = "먼저", memo = "메모", sortOrder = 1024L)
-        coEvery { dao.getTask("t2") } returns taskEntity("t2", title = "나중", sortOrder = 2048L)
-        coEvery { dao.getTask("done") } returns taskEntity("done", status = "done", sortOrder = 512L)
-        coEvery { dao.getTask("gone") } returns null
-        coEvery { dao.getTask("sub") } returns taskEntity("sub", parentId = "t1", sortOrder = 1L)
+    fun `sessionTasks lifts every active task assigned to today, in home order`() = runTest {
+        val tasks = (1..8).map { taskEntity("t$it", sortOrder = it * 1024L) }
+        coEvery { dao.observeActive(logicalTodayKey()) } returns flowOf(
+            listOf(taskEntity("t0", memo = "메모", sortOrder = 512L)) + tasks,
+        )
         coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
 
-        val tasks = repo.sessionTasks("s1")
+        val lifted = repo.sessionTasks()
 
-        assertThat(tasks.map { it.id }).containsExactly("t1", "t2").inOrder()
-        assertThat(tasks.first().description).isEqualTo("메모")
-        assertThat(tasks.last().description).isEmpty()
+        assertThat(lifted.map { it.id })
+            .containsExactly("t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8").inOrder()
+        assertThat(lifted.first().description).isEqualTo("메모")
+        assertThat(lifted.last().description).isEmpty()
+        // 완료·타인 날짜 행을 거르는 것은 이 쿼리다 — 목록을 다른 소스로 뜨면 홈과 어긋난다.
+        coVerify(exactly = 1) { dao.observeActive(logicalTodayKey()) }
     }
 
     @Test
-    fun `sessionTasks caps both layers at seven`() = runTest {
-        val ids = (1..8).map { "t$it" }
-        coEvery { aiSessionTasks.getTaskIds("s1") } returns ids
-        ids.forEachIndexed { index, id ->
-            coEvery { dao.getTask(id) } returns taskEntity(id, sortOrder = (index + 1) * 1024L)
-        }
-        coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(
-            (1..8).map { taskEntity("s$it", parentId = "t1", sortOrder = it * 1024L) },
-        )
-
-        val tasks = repo.sessionTasks("s1")
-
-        assertThat(tasks.map { it.id }).containsExactly("t1", "t2", "t3", "t4", "t5", "t6", "t7").inOrder()
-        assertThat(tasks.first().subtasks.map { it.id })
-            .containsExactly("s1", "s2", "s3", "s4", "s5", "s6", "s7").inOrder()
-    }
-
-    @Test
-    fun `sessionTasks drops done subtasks`() = runTest {
-        coEvery { aiSessionTasks.getTaskIds("s1") } returns listOf("t1")
-        coEvery { dao.getTask("t1") } returns taskEntity("t1")
+    fun `sessionTasks keeps only active subtasks, in sort order`() = runTest {
+        coEvery { dao.observeActive(any()) } returns flowOf(listOf(taskEntity("t1")))
         coEvery { dao.observeSubtasks("t1") } returns flowOf(
             listOf(
+                taskEntity("b", parentId = "t1", sortOrder = 2048L),
+                taskEntity("done", parentId = "t1", status = "done", sortOrder = 1L),
                 taskEntity("a", parentId = "t1", sortOrder = 1024L),
-                taskEntity("b", parentId = "t1", status = "done", sortOrder = 2048L),
             ),
         )
 
-        assertThat(repo.sessionTasks("s1").single().subtasks.map { it.id }).containsExactly("a")
+        assertThat(repo.sessionTasks().single().subtasks.map { it.id }).containsExactly("a", "b").inOrder()
     }
 
     @Test
@@ -815,57 +795,19 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `applyTurn soft-deletes a sent task the response dropped, along with its subtasks and membership`() =
-        runTest {
-            coEvery { dao.getTask("t1") } returns taskEntity("t1")
-            coEvery { dao.getTask("sub1") } returns taskEntity("sub1", parentId = "t1")
-            coEvery { dao.getTask("sub2") } returns taskEntity("sub2", parentId = "t1")
-            coEvery { dao.softDelete(any(), any(), any()) } just Runs
-            coEvery { dao.observeSubtasks("t1") } returns flowOf(
-                listOf(taskEntity("sub1", parentId = "t1"), taskEntity("sub2", parentId = "t1")),
-            )
-            stubEmptySnapshot()
-
-            repo.applyTurn(
-                sessionId = "s1",
-                sent = listOf(SessionTask(id = "t1", title = "지울 것")),
-                received = emptyList(),
-            )
-
-            coVerify(exactly = 1) { dao.softDelete("t1", any(), any()) }
-            coVerify(exactly = 1) { dao.softDelete("sub1", any(), any()) }
-            coVerify(exactly = 1) { dao.softDelete("sub2", any(), any()) }
-            coVerify(exactly = 1) { aiSessionTasks.delete("s1", listOf("t1")) }
-        }
-
-    @Test
-    fun `applyTurn keeps a task the user completed while waiting even when the response dropped it`() =
-        runTest {
-            coEvery { dao.getTask("t1") } returns taskEntity("t1", status = "done")
-            coEvery { dao.observeSubtasks("t1") } returns flowOf(emptyList())
-            stubEmptySnapshot()
-
-            repo.applyTurn(
-                sessionId = "s1",
-                sent = listOf(SessionTask(id = "t1", title = "끝낸 것")),
-                received = emptyList(),
-            )
-
-            coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
-            // 소속에서는 빠진다 — 완료된 항목은 다음 턴의 목록에 실리지 않는다.
-            coVerify(exactly = 1) { aiSessionTasks.delete("s1", listOf("t1")) }
-        }
-
-    @Test
-    fun `applyTurn leaves rows it did not send alone even when the response omits them`() = runTest {
+    fun `applyTurn deletes nothing the response left out`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1")
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.softDelete(any(), any(), any()) } just Runs
         stubEmptySnapshot()
 
-        // 보내지 않은 "other"는 응답에 없다 — 서버가 모르는 것이지 지우라는 뜻이 아니다.
+        // 보낸 최상위 "gone"·보낸 하위 "sub"가 응답에서 빠졌다 — 서버가 모른다는 뜻이지 삭제가 아니다.
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTask(id = "t1", title = "보낸 것")),
+            sent = listOf(
+                SessionTask(id = "t1", title = "보낸 것", subtasks = listOf(SessionSubtask("sub", "하위"))),
+                SessionTask(id = "gone", title = "빠진 것"),
+            ),
             received = listOf(sessionTask("t1")),
         )
 
@@ -945,27 +887,6 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `applyTurn re-attaches every applied top-level id to the session`() = runTest {
-        coEvery { dao.getTask("t1") } returns taskEntity("t1")
-        coEvery { dao.getTask("t2") } returns null
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any()) } just Runs
-        coEvery { dao.upsert(any()) } just Runs
-        stubEmptySnapshot()
-
-        repo.applyTurn(
-            sessionId = "s1",
-            sent = listOf(SessionTask(id = "t1", title = "보낸 것")),
-            received = listOf(sessionTask("t1"), sessionTask("t2")),
-        )
-
-        coVerify(exactly = 1) {
-            aiSessionTasks.upsertAll(
-                listOf(AiSessionTaskEntity("s1", "t1"), AiSessionTaskEntity("s1", "t2")),
-            )
-        }
-    }
-
-    @Test
     fun `applyTurn writes nothing when the transaction runner never runs the block`() = runTest {
         coEvery { transactions.run<Any?>(any()) } throws IllegalStateException("트랜잭션 실패")
 
@@ -981,24 +902,11 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 0) { dao.upsert(any()) }
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
-        coVerify(exactly = 0) { aiSessionTasks.upsertAll(any()) }
-        coVerify(exactly = 0) { aiSessionTasks.delete(any(), any()) }
-    }
-
-    @Test
-    fun `attachToSession and detachSession delegate straight to the membership dao`() = runTest {
-        repo.attachToSession("s1", listOf("t1", "t2"))
-        repo.detachSession("s1")
-
-        coVerify(exactly = 1) {
-            aiSessionTasks.upsertAll(listOf(AiSessionTaskEntity("s1", "t1"), AiSessionTaskEntity("s1", "t2")))
-        }
-        coVerify(exactly = 1) { aiSessionTasks.deleteSession("s1") }
     }
 
     /** [ChatRepositoryImpl.applyTurn]이 마지막에 다시 뜨는 반환 스냅샷 — 이 테스트들의 관심사가 아니다. */
     private fun stubEmptySnapshot() {
-        coEvery { aiSessionTasks.getTaskIds(any()) } returns emptyList()
+        coEvery { dao.observeActive(any()) } returns flowOf(emptyList())
     }
 
     private fun sessionTask(

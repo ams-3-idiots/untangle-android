@@ -74,7 +74,7 @@ internal fun TaskEntity.toTodayTaskDto(done: Boolean): TodayTaskDto = TodayTaskD
 /**
  * 턴 종류는 [ChatTurnResponse.type]만 본다 — 다른 필드 유무로 추론하면 서버가 새 종류를 추가할 때
  * 엉뚱한 화면이 그려진다. `tasks`가 `null`인 `tasks` 턴은 [ChatTurn.Unknown]이다: 목록을 바꾸겠다면서
- * 목록이 없는 응답으로 기기의 할 일을 지울 수는 없다(빈 배열은 "전부 삭제"라 그대로 통과한다).
+ * 목록이 없는 응답은 그릴 것이 없다(빈 배열은 "반영할 항목 없음"이라 그대로 통과한다).
  */
 internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
     // 빈 말풍선 방지 — 그릴 문장이 없으면 종류를 따지지 않는다.

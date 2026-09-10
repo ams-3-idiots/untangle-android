@@ -906,7 +906,7 @@ internal class ChatViewModel @Inject constructor(
                 }
             }
             // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
-            val sent = repository.sessionTasks(sessionId)
+            val sent = repository.sessionTasks()
             var retriesLeft = if (onboarding) ONBOARDING_DECOMPOSE_RETRIES else 0
             var attempt = 1
             while (true) {
