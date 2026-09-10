@@ -3,6 +3,7 @@ package com.untangle.feature.chat.presentation
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.navigation.ChatStartMode
+import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.SavedTodo
@@ -173,6 +174,8 @@ internal interface ChatContract {
         ) : Event
 
         data class TurnFailed(val sessionExpired: Boolean) : Event
+
+        data class ConversationRestored(val record: ChatRecord) : Event
 
         data class SplitContinued(val text: String) : Event
 

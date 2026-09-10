@@ -1,5 +1,6 @@
 package com.untangle.feature.chat.presentation
 
+import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.Importance
 import kotlinx.serialization.Serializable
 
@@ -236,6 +237,9 @@ internal fun ChatMessage.Ai.displayText(userName: String?): String =
  */
 internal const val UNKNOWN_TURN_TEXT = "이 답변을 표시하려면 앱을 업데이트해 주세요."
 
+/** 대화 엔드포인트 턴의 결과 버블 base — 기기에 남기는 AI 발화를 가려내는 [toRecordMessages] 기준이다. */
+internal const val TURN_RESULT_BASE = "turn"
+
 internal const val BD_RESULT_BASE = "bd_result"
 internal const val AD_RESULT_BASE = "ad_result"
 internal const val SP_TURN_BASE = "sp_turn"
@@ -436,3 +440,23 @@ internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?)
             is ChatMessage.Feedback -> null
         }
     }.joinToString("\n")
+
+/**
+ * 기기에 남기는 것은 사용자 발화와 대화 턴 응답뿐 — 인사·프레이밍 프롬프트·칩·마커는 클라이언트
+ * 카피라, 얼려 두면 카피를 고칠 때마다 남은 기록이 옛 문장으로 갈린다.
+ */
+internal fun List<ChatMessage>.toRecordMessages(): List<ChatRecordMessage> = mapNotNull { message ->
+    when {
+        message is ChatMessage.User ->
+            ChatRecordMessage(id = "", fromUser = true, text = message.text)
+
+        message is ChatMessage.Ai && message.id.startsWith("$TURN_RESULT_BASE#") ->
+            ChatRecordMessage(id = message.id, fromUser = false, text = message.text)
+
+        else -> null
+    }
+}
+
+internal fun List<ChatRecordMessage>.toChatMessages(): List<ChatMessage> = map { record ->
+    if (record.fromUser) ChatMessage.User(record.text) else ChatMessage.Ai(record.id, record.text)
+}

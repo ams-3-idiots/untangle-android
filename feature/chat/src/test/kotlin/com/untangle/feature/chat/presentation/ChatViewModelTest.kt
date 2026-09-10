@@ -11,6 +11,8 @@ import com.untangle.core.navigation.ChatStartMode
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatRecord
+import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
@@ -91,6 +93,9 @@ class ChatViewModelTest {
             }
         }
         coEvery { repository.setOnboardingChatDone() } just Runs
+        coEvery { repository.loadConversation() } returns null
+        coEvery { repository.saveConversation(any()) } just Runs
+        coEvery { repository.clearSessionId() } just Runs
         coEvery { repository.createSession() } returns ChatOutcome.Success("sess-1")
         coEvery { repository.sessionTasks() } returns emptyList()
         coEvery { repository.applyTurn(any(), any(), any()) } returns emptyList()
@@ -188,10 +193,9 @@ class ChatViewModelTest {
 
     @Test
     fun `an onboarding entry is not overwritten by a restored session's entry policy`() = runTest {
-        // 직전 세션이 **일반** 챗이었다면 복원된 SavedStateHandle엔 온보딩 플래그가 없어, init의
+        // 직전 세션이 **일반** 챗이었다면 복원된 SavedStateHandle의 온보딩 플래그가 false라, init의
         // 재판정이 도는 중에 온보딩 진입이 들어온다 — 늦게 도착한 판정이 시드를 덮으면 안 된다.
-        every { savedStateHandle.get<String>("chat_history") } returns
-            kotlinx.serialization.json.Json.encodeToString(greetingHistory())
+        every { savedStateHandle.get<Boolean>("chat.onboarding") } returns false
         val snapshot = CompletableDeferred<HomeSnapshot>()
         coEvery { repository.homeSnapshot() } coAnswers { snapshot.await() }
 
@@ -1896,23 +1900,120 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `the session id is saved to the handle and restored from it`() {
+    fun `a restored session picks the conversation back up from the store`() {
+        // 프로세스 데스 복원에선 ChatSheet의 rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지
+        // 않는다 — 첫 세션이 SavedStateHandle에 **실제로 쓴** 값을 되먹여 그 상황을 만든다.
         val bundle = mutableMapOf<String, Any?>()
         every { savedStateHandle.set(any(), any<Any>()) } answers {
             bundle[firstArg<String>()] = secondArg<Any?>()
         }
-        startVm().handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
-        assertThat(bundle["chat_session_id"]).isEqualTo("sess-1")
-
-        // history도 함께 되먹인다 — 복원 경로는 init이 진입 재판정(EntryResolved)을 태우므로 그
-        // fresh State가 세션 id를 승계하는지까지 이 단언이 붙잡는다.
-        every { savedStateHandle.get<String>("chat_session_id") } returns "sess-1"
-        every { savedStateHandle.get<String>("chat_history") } returns
-            kotlinx.serialization.json.Json.encodeToString(greetingHistory())
+        startVm().handleIntent(ChatContract.Intent.Enter(itemId = null))
+        every { savedStateHandle.get<Any>(any()) } answers { bundle[firstArg<String>()] }
+        coEvery { repository.loadConversation() } returns ChatRecord(
+            sessionId = "sess-1",
+            turnSeq = 2,
+            messages = listOf(ChatRecordMessage(id = "", fromUser = true, text = "이사 준비")),
+        )
 
         startVm()
 
         assertThat(state.aiSessionId).isEqualTo("sess-1")
+        assertThat(state.turnSeq).isEqualTo(2)
+        assertThat(state.history).containsExactly(ChatMessage.User("이사 준비"))
+    }
+
+    @Test
+    fun `an entry with a stored conversation continues it instead of greeting again`() {
+        coEvery { repository.loadConversation() } returns ChatRecord(
+            sessionId = "sess-1",
+            turnSeq = 4,
+            messages = listOf(
+                ChatRecordMessage(id = "", fromUser = true, text = "이사 준비"),
+                ChatRecordMessage(id = "turn#4", fromUser = false, text = "어떤 것부터 할까요?"),
+            ),
+        )
+
+        startVm().handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        assertThat(state.history).containsExactly(
+            ChatMessage.User("이사 준비"),
+            ChatMessage.Ai("turn#4", "어떤 것부터 할까요?"),
+        ).inOrder()
+        assertThat(state.aiSessionId).isEqualTo("sess-1")
+        assertThat(state.turnSeq).isEqualTo(4)
+        // 이어보기 대화 뒤에 인사·진입 칩이 다시 붙으면 안 된다 — 판정 자체를 타지 않는다.
+        assertThat(state.messages).doesNotContain(ChatMessage.EntryChips(canSplit = true))
+        coVerify(exactly = 0) { repository.homeSnapshot() }
+    }
+
+    @Test
+    fun `an entry with nothing stored opens by the entry policy as before`() {
+        coEvery { repository.homeSnapshot() } returns homeSnapshot(active = listOf(savedTodo("t1")))
+
+        startVm().handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        assertThat(state.entry).isEqualTo(ChatEntry.Ongoing)
+        assertThat(state.history.first()).isEqualTo(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history.last()).isEqualTo(ChatMessage.EntryChips(canSplit = true))
+    }
+
+    @Test
+    fun `a finished turn stores the user line and the answer, never the framing copy`() {
+        val records = mutableListOf<ChatRecord>()
+        coEvery { repository.saveConversation(capture(records)) } just Runs
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+
+        val saved = records.last()
+        assertThat(saved.sessionId).isEqualTo("sess-1")
+        assertThat(saved.turnSeq).isEqualTo(1)
+        assertThat(saved.messages).containsExactly(
+            ChatRecordMessage(id = "", fromUser = true, text = "이사 준비"),
+            ChatRecordMessage(id = "turn#1", fromUser = false, text = "네, 알겠어요"),
+        ).inOrder()
+    }
+
+    @Test
+    fun `an expired session drops the stored identifier but keeps the lines`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.NotFound)
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("음"))
+
+
+        coVerify(exactly = 1) { repository.clearSessionId() }
+        assertThat(state.history).contains(ChatMessage.User("이사 준비"))
+    }
+
+    @Test
+    fun `an onboarding session neither reads nor writes the stored conversation`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null, onboarding = true))
+
+        vm.handleIntent(ChatContract.Intent.Send("이사 준비"))
+
+        assertThat(state.aiSessionId).isEqualTo("dec-1")
+        coVerify(exactly = 0) { repository.loadConversation() }
+        coVerify(exactly = 0) { repository.saveConversation(any()) }
+    }
+
+    @Test
+    fun `re-entering a live conversation neither reloads nor re-greets it`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+        val before = state.history
+
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        assertThat(state.history).isEqualTo(before)
+        coVerify(exactly = 1) { repository.loadConversation() }
+        coVerify(exactly = 1) { repository.homeSnapshot() }
     }
 
     @Test
