@@ -10,6 +10,7 @@ Untangle Android 저장소의 구조·계약·제품 결정 이력. 루트 `CLAU
 
 | 날짜 | 변경 내용 | 대상 | 사유 |
 |------|----------|------|------|
+| 2026-09-10 | **하네스: 주석 규율을 에이전트 정의·빌드 검증 절차로 내린다** — 에이전트 8개(7개 `작업 원칙` + integration-qa `검증 우선순위`)에 하드 규율, `gradle-build-check` §2-b 주석 감사 단계 + `scripts/added-comments.sh`(diff의 추가 주석 나열), 오케스트레이터 dispatch 규율 1줄 | `.claude/agents/*` · `gradle-build-check` · 오케스트레이터 | 사용자 지시 — #344에서 서브에이전트가 쓴 서술형 KDoc 20여 줄을 통합 단계에서 지웠다. 규율이 루트 CLAUDE.md 산문에만 있어 서브에이전트 행동을 바꾸지 못했다 |
 | 2026-06-29 | 초기 하네스 구성 (에이전트 5 + 스킬 6 + 오케스트레이터) | 전체 | - |
 | 2026-06-29 | feature:capture→inbox 리네임, chat→core:network 의존 제거(원격은 core:data 경유), 도메인/동작을 placeholder 범위로 완화(확정=기술스택·모듈구조·의존성규칙뿐) | contract·feature·core 전반 | 사용자 검토 피드백 |
 | 2026-06-29 | 토대 구현: build-logic(convention 8) + 카탈로그 + 13모듈 stub, compileSdk 36(core-ktx 1.18.0·lifecycle 2.10.0로 정렬), JDK17 daemon toolchain(포터블), android 모듈 manifest 구비, `:app:assembleDebug` green | 토대 전반 | "토대만 먼저" |
