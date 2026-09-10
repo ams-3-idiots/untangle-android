@@ -14,6 +14,7 @@ import com.untangle.core.navigation.ChatStartMode
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
@@ -53,6 +54,8 @@ private const val KEY_ONBOARDING = "chat.onboarding"
  */
 private const val KEY_TURN_SEQ = "chat.turn_seq"
 
+private const val KEY_SESSION_ID = "chat_session_id"
+
 private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
     if (handle.get<Boolean>(KEY_ONBOARDING) == true) return onboardingGreetingHistory()
     val restored = handle.get<String>(KEY_HISTORY)?.let { json ->
@@ -77,6 +80,9 @@ private object ChatTti {
 
     const val SPLIT_START = "chat:split_start"
     const val SPLIT_CONTINUE = "chat:split_continue"
+
+    /** 대화 엔드포인트 턴 — 이름은 임시(개요 U8 미결). */
+    const val TURN = "chat:turn"
 }
 
 @HiltViewModel
@@ -90,6 +96,7 @@ internal class ChatViewModel @Inject constructor(
     ChatContract.State(
         history = restoreInitialHistory(savedStateHandle),
         turnSeq = savedStateHandle.get<Int>(KEY_TURN_SEQ) ?: 0,
+        aiSessionId = savedStateHandle.get<String>(KEY_SESSION_ID),
     ),
 ) {
 
@@ -147,6 +154,13 @@ internal class ChatViewModel @Inject constructor(
             }
         }
 
+        // 세션 id만 — 목록은 서버·Room에 있고 스냅샷은 전송 순간에 다시 뜬다.
+        viewModelScope.launch {
+            uiState.map { it.aiSessionId }.distinctUntilChanged().collect { sessionId ->
+                savedStateHandle[KEY_SESSION_ID] = sessionId
+            }
+        }
+
         viewModelScope.launch {
             repository.observeUserName().collect { name ->
                 dispatch(ChatContract.Event.UserNameChanged(name))
@@ -168,6 +182,8 @@ internal class ChatViewModel @Inject constructor(
                 dispatch(ChatContract.Event.ModeSelected(intent.mode))
 
             is ChatContract.Intent.Send -> onSend(intent.text)
+
+            is ChatContract.Intent.SendTurn -> onSendTurn(intent.text)
 
             is ChatContract.Intent.ToggleCard ->
                 dispatch(ChatContract.Event.CardToggled(intent.id))
@@ -241,6 +257,10 @@ internal class ChatViewModel @Inject constructor(
                     reportedIds = state.reportedIds,
                     userName = state.userName,
                     onboarding = state.onboarding,
+                    // 복원된 세션 id·목록은 판정과 무관하다 — 빠뜨리면 프로세스 데스 뒤 첫 전송이
+                    // 새 세션을 만들어 앞 대화를 모르는 AI가 답한다.
+                    aiSessionId = state.aiSessionId,
+                    sessionTasks = state.sessionTasks,
                 )
             }
 
@@ -349,6 +369,51 @@ internal class ChatViewModel @Inject constructor(
                     turnSeq = state.turnSeq + 1,
                     cardDrafts = emptyMap(),
                     detailCardId = null,
+                )
+
+            is ChatContract.Event.TurnSent ->
+                ChatContract.State(
+                    history = state.freeze() + ChatMessage.User(event.text),
+                    mode = ChatMode.None,
+                    chipEntered = false,
+                    thinking = true,
+                    turnSeq = state.turnSeq + 1,
+                    aiSessionId = state.aiSessionId,
+                    sessionTasks = state.sessionTasks,
+                    entry = state.entry,
+                    pickTargets = state.pickTargets,
+                    thumbsUpIds = state.thumbsUpIds,
+                    reportedIds = state.reportedIds,
+                    userName = state.userName,
+                    onboarding = state.onboarding,
+                )
+
+            is ChatContract.Event.TurnReceived -> {
+                val turn = event.turn
+                state.copy(
+                    thinking = false,
+                    aiSessionId = event.sessionId,
+                    sessionTasks = event.tasks,
+                    options = when (turn) {
+                        is ChatTurn.Chat -> turn.options
+                        is ChatTurn.Tasks -> turn.options
+                        is ChatTurn.Unknown -> emptyList()
+                    },
+                    history = state.history + ChatMessage.Ai(
+                        id = resultId("turn", state.turnSeq),
+                        text = when (turn) {
+                            is ChatTurn.Chat -> turn.message
+                            is ChatTurn.Tasks -> turn.message
+                            is ChatTurn.Unknown -> UNKNOWN_TURN_TEXT
+                        },
+                    ),
+                )
+            }
+
+            is ChatContract.Event.TurnFailed ->
+                state.copy(
+                    thinking = false,
+                    aiSessionId = if (event.sessionExpired) null else state.aiSessionId,
                 )
 
             is ChatContract.Event.CardToggled ->
@@ -821,6 +886,74 @@ internal class ChatViewModel @Inject constructor(
         dispatch(ChatContract.Event.TurnSubmitted(text))
         dispatch(ChatContract.Event.ThinkingStarted)
         viewModelScope.launch { handleDump(text) }
+    }
+
+    /**
+     * 대화 엔드포인트 경로 — 재시도 횟수는 [handleDecompose]와 같은 규율로 지역 변수가 고정한다
+     * (상태를 보고 재호출하면 리듀서 왕복 어딘가에서 루프가 열린다).
+     */
+    private fun onSendTurn(text: String) {
+        if (text.isBlank() || currentState.thinking) return
+        val onboarding = currentState.onboarding
+        viewModelScope.launch {
+            dispatch(ChatContract.Event.TurnSent(text))
+            tti.start(ChatTti.TURN)
+            val sessionId = currentState.aiSessionId ?: when (val opened = repository.createSession()) {
+                is ChatOutcome.Success -> opened.value
+                is ChatOutcome.Failure -> {
+                    failTurn(opened, onboarding, sessionExpired = false)
+                    return@launch
+                }
+            }
+            // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
+            val sent = repository.sessionTasks(sessionId)
+            var retriesLeft = if (onboarding) ONBOARDING_DECOMPOSE_RETRIES else 0
+            var attempt = 1
+            while (true) {
+                when (val outcome = repository.chat(sessionId, text, sent)) {
+                    is ChatOutcome.Success -> {
+                        val turn = outcome.value
+                        val tasks = if (turn is ChatTurn.Tasks) {
+                            repository.applyTurn(sessionId, sent, turn.tasks)
+                        } else {
+                            currentState.sessionTasks
+                        }
+                        dispatch(ChatContract.Event.TurnReceived(turn, sessionId, tasks))
+                        tti.end(ChatTti.TURN, TtiOutcome.SUCCESS)
+                        return@launch
+                    }
+                    is ChatOutcome.Failure -> {
+                        if (retriesLeft > 0) {
+                            retriesLeft--
+                            attempt++
+                            tti.stage(
+                                ChatTti.TURN,
+                                TtiStage.RETRY,
+                                mapOf("attempt" to attempt.toString()),
+                            )
+                            continue
+                        }
+                        failTurn(outcome, onboarding, sessionExpired = outcome.status?.code == 404)
+                        return@launch
+                    }
+                }
+            }
+        }
+    }
+
+    private fun failTurn(
+        failure: ChatOutcome.Failure,
+        onboarding: Boolean,
+        sessionExpired: Boolean,
+    ) {
+        dispatch(ChatContract.Event.TurnFailed(sessionExpired))
+        analyticsHelper.logChatAiFailed(
+            onboarding = onboarding,
+            mode = ChatMode.None,
+            status = failure.status,
+        )
+        setSideEffect(ChatContract.SideEffect.ShowMessage(failure.toUserMessage()))
+        tti.end(ChatTti.TURN, TtiOutcome.FAILURE)
     }
 
     private fun onRegenerate() {
