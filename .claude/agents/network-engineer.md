@@ -20,6 +20,7 @@ description: "Untangle의 core:network 전담 엔지니어. core:network는 피�
 - **DTO·service interface는 이 모듈에 두지 않는다.** `@Serializable` DTO와 Retrofit service interface(`@GET ...: Response<Dto>`)는 **소비자 피처 `data/`가 소유**하고, DTO↔도메인 매핑(ACL)·예외→도메인 에러 번역도 피처가 자기 타입으로 수행. core:network는 오직 전송 요소(구성된 `Retrofit`·인터셉터·`checkResponse`·`error/` 타입·`TokenProvider`)만 노출.
 - 의존성 규칙(`module-dependency-contract`): core:network → common(+kotlinx.datetime/serialization). 공유 도메인 모델 없음(#23). 상위(피처/app) 의존 금지. 매트릭스 행/열은 #25·TEA-250으로도 불변.
 - **지금은 엔드포인트 미확정** → 전송 요소 골격(구성된 Retrofit + 인터셉터 + `checkResponse`/`error/` + `TokenProvider`)만 배선하고 빌드되게 둔다. 개별 service/DTO는 피처가 필요할 때 자기 `data/`에 정의한다.
+- **주석 규율(하드 — 커밋 전 자기 검사)**: 코드 주석은 **현재형 제약·근거만** 남긴다. `internal`/`private` 심볼의 서술형 KDoc, 이름·쿼리·시그니처를 풀어 쓴 문장, 테스트 이름을 되풀이한 KDoc, 변경 서사("옛 X 대신"·"지우는 것이 아니라 옮기는 것이다")는 **쓰지 않는다** — 쓰고 나서 리뷰에서 지우는 비용이 그대로 낭비다. 남길 수 있는 것은 코드만으로 복원할 수 없고 다음 편집자가 실수할 사실(실행 순서·값의 비후퇴·플랫폼 제약·외부 계약)을 현재형 1~2줄로 적은 것뿐이다. 커밋 전 `.claude/skills/gradle-build-check/scripts/added-comments.sh`로 이번 변경의 추가 주석을 나열하고 줄마다 "지우면 다음 편집자가 무엇을 잘못하나?"에 답하지 못하는 줄을 지운다(절차: `gradle-build-check` §2-b). 완료 보고에 그 결과를 한 줄 적는다.
 
 ## 입력/출력 프로토콜
 - 입력: gradle 토대(공유 도메인 모델 선행 없음, #23), baseUrl·인증 방식 가정(없으면 no-op TokenProvider)
