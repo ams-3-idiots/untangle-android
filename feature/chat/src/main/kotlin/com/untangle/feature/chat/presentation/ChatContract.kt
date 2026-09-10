@@ -5,7 +5,7 @@ import com.untangle.core.common.ui.UiText
 import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SavedTodo
-import com.untangle.feature.chat.domain.model.SessionTask
+import com.untangle.feature.chat.domain.model.Task
 
 internal interface ChatContract {
 
@@ -24,7 +24,7 @@ internal interface ChatContract {
         val thinking: Boolean = false,
         val aiSessionId: String? = null,
         /** 서버 세션 목록의 로컬 사본 — 반영(`applyTurn`)을 거치지 않고 화면 목록만 바꾸지 않는다. */
-        val sessionTasks: List<SessionTask> = emptyList(),
+        val sessionTasks: List<Task> = emptyList(),
         /** 마지막 턴이 준 선택지. */
         val options: List<String> = emptyList(),
         /** 인사 아래 진입 칩([쏟아내기]·[쪼개기]) 노출 — 첫 사용자 발화가 나가면 꺼진다. */
@@ -119,7 +119,7 @@ internal interface ChatContract {
         data class TurnReceived(
             val turn: ChatTurn,
             val sessionId: String,
-            val tasks: List<SessionTask>,
+            val tasks: List<Task>,
         ) : Event
 
         data class TurnFailed(val sessionExpired: Boolean) : Event

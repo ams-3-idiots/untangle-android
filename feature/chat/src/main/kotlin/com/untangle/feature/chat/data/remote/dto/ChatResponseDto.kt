@@ -20,7 +20,7 @@ internal data class SubtaskDto(
 )
 
 @Serializable
-internal data class SessionTaskDto(
+internal data class TaskDto(
     val id: String? = null,
     val title: String? = null,
     val description: String? = null,
@@ -40,7 +40,7 @@ internal data class ChatTurnResponse(
     val outcome: String? = null,
     val message: String? = null,
     val options: List<String>? = null,
-    val tasks: List<SessionTaskDto>? = null,
+    val tasks: List<TaskDto>? = null,
 )
 
 /** 오류 본문(RFC7807, 401/404/422/429/503). 429는 [title]만이 할당량 소진과 일시 혼잡을 가른다. */

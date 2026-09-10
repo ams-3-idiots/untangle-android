@@ -4,8 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
-import com.untangle.feature.chat.domain.model.SessionSubtask
-import com.untangle.feature.chat.domain.model.SessionTask
+import com.untangle.feature.chat.domain.model.Subtask
+import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import org.junit.Test
 
@@ -42,7 +42,7 @@ class ChatDtoMappersTest {
             outcome = "splited",
             message = "이렇게 쪼갰어요",
             tasks = listOf(
-                SessionTaskDto(
+                TaskDto(
                     id = "t1",
                     title = "이사 준비",
                     description = "주말까지",
@@ -54,7 +54,7 @@ class ChatDtoMappersTest {
                         SubtaskDto(id = "s2", title = "짐 싸기", changeType = "unchanged"),
                     ),
                 ),
-                SessionTaskDto(id = "t2", title = "빨래", changeType = "edited"),
+                TaskDto(id = "t2", title = "빨래", changeType = "edited"),
             ),
         ).toChatTurn()
 
@@ -88,7 +88,7 @@ class ChatDtoMappersTest {
             ChatTurnResponse(
                 type = "plan",
                 message = "뭐라도",
-                tasks = listOf(SessionTaskDto(id = "t1", title = "빨래")),
+                tasks = listOf(TaskDto(id = "t1", title = "빨래")),
             ).toChatTurn(),
         ).isEqualTo(ChatTurn.Unknown("뭐라도"))
     }
@@ -118,7 +118,7 @@ class ChatDtoMappersTest {
             ChatTurnResponse(
                 type = "tasks",
                 message = "   ",
-                tasks = listOf(SessionTaskDto(id = "t1", title = "빨래")),
+                tasks = listOf(TaskDto(id = "t1", title = "빨래")),
             ).toChatTurn(),
         ).isInstanceOf(ChatTurn.Unknown::class.java)
     }
@@ -129,7 +129,7 @@ class ChatDtoMappersTest {
             type = "tasks",
             outcome = "regrouped",
             message = "정리했어요",
-            tasks = listOf(SessionTaskDto(id = "t1", title = "빨래", changeType = "reordered")),
+            tasks = listOf(TaskDto(id = "t1", title = "빨래", changeType = "reordered")),
         ).toChatTurn()
 
         // 모르는 값은 실패가 아니다 — 목록은 그대로 쓰고 분류만 포기한다.
@@ -145,9 +145,9 @@ class ChatDtoMappersTest {
             type = "tasks",
             message = "정리했어요",
             tasks = listOf(
-                SessionTaskDto(id = null, title = "id 없음"),
-                SessionTaskDto(id = "t1", title = "   "),
-                SessionTaskDto(
+                TaskDto(id = null, title = "id 없음"),
+                TaskDto(id = "t1", title = "   "),
+                TaskDto(
                     id = "t2",
                     title = "살아남는 항목",
                     subtasks = listOf(
@@ -170,7 +170,7 @@ class ChatDtoMappersTest {
         val turn = ChatTurnResponse(
             type = "tasks",
             message = "정리했어요",
-            tasks = listOf(SessionTaskDto(id = null, title = null), SessionTaskDto(id = "t1", title = "")),
+            tasks = listOf(TaskDto(id = null, title = null), TaskDto(id = "t1", title = "")),
         ).toChatTurn()
 
         assertThat(turn).isEqualTo(ChatTurn.Unknown("정리했어요"))
@@ -182,7 +182,7 @@ class ChatDtoMappersTest {
         val turn = ChatTurnResponse(
             type = "tasks",
             message = "정리했어요",
-            tasks = listOf(SessionTaskDto(id = "t1", title = longTitle)),
+            tasks = listOf(TaskDto(id = "t1", title = longTitle)),
         ).toChatTurn()
 
         // 길이 검증은 서버 몫 — 클라이언트가 자르거나 버리면 사용자가 적은 것이 조용히 사라진다.
@@ -191,14 +191,14 @@ class ChatDtoMappersTest {
 
     @Test
     fun `toRequestDto carries the subtasks, defaults and optional metadata onto the wire`() {
-        val dto = SessionTask(
+        val dto = Task(
             id = "t1",
             title = "이사 준비",
             remindAt = "2026-09-11T09:00:00Z",
             estimatedMinutes = 120,
             subtasks = listOf(
-                SessionSubtask(id = "s1", title = "박스 사기"),
-                SessionSubtask(id = "s2", title = "짐 싸기"),
+                Subtask(id = "s1", title = "박스 사기"),
+                Subtask(id = "s2", title = "짐 싸기"),
             ),
         ).toRequestDto()
 
@@ -210,7 +210,7 @@ class ChatDtoMappersTest {
         assertThat(dto.subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
         assertThat(dto.subtasks.map { it.title }).containsExactly("박스 사기", "짐 싸기").inOrder()
 
-        val bare = SessionTask(id = "t2", title = "빨래", description = "흰옷").toRequestDto()
+        val bare = Task(id = "t2", title = "빨래", description = "흰옷").toRequestDto()
         assertThat(bare.description).isEqualTo("흰옷")
         assertThat(bare.remindAt).isNull()
         assertThat(bare.estimatedMinutes).isNull()

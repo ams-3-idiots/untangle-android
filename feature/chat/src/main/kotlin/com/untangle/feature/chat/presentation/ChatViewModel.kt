@@ -418,7 +418,7 @@ internal class ChatViewModel @Inject constructor(
         val sessionId = state.aiSessionId ?: return
         val onboarding = state.onboarding
         launchWrite {
-            repository.applyTurn(sessionId, emptyList(), picked.map { it.toSessionTask() })
+            repository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
             if (onboarding) onboardingSavedCount += picked.size
             dispatch(ChatContract.Event.DumpCardSaved(cardId))
             // 온보딩은 첫 저장으로 끝난다 — 완주 문구 뒤에 AI 턴을 더 얹지 않는다.
@@ -443,7 +443,7 @@ internal class ChatViewModel @Inject constructor(
         val sessionId = state.aiSessionId ?: return
         val onboarding = state.onboarding
         launchWrite {
-            repository.applyTurn(sessionId, emptyList(), listOf(card.toSessionTask()))
+            repository.applyTurn(sessionId, emptyList(), listOf(card.toTask()))
             // 스냅샷 반영은 제목·메모까지만 쓴다 — 수정 시트가 고친 두 축은 따로 착지시킨다.
             repository.setEstimateAndReminder(
                 id = card.parent.id,

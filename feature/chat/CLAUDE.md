@@ -70,7 +70,7 @@
   - `component/` **4파일**: `ChatTranscript.kt`(전사 디스패치·말풍선·아바타·타이핑·피드백 행·진입 칩 `ChatEntryChips`·선택 pill `ChoicePillList`·시스템 라인) · `ChatConfirmation.kt`(`DumpCardView`·`SplitCardView`·`HomeCtaButton`·카드 CTA) · `ChatBottomBar.kt`(입력 스트립 + 플레이스홀더 + `SplitOptionsPanel`) · `ChatTaskEditSheet.kt`(「할 일 수정」 시트 + 휠 팝업 2종).
   - `ChatMessage`는 **7종**이다: `Ai`·`User`·`Typing`·`HomeCta`·`DumpCard`·`SplitCard`·`System`. `@Serializable`이라 스크롤백이 프로세스 데스를 살아남고, 그래서 **히스토리에 실리는 카피는 리소스가 아니라 코드 상수**다.
   - `activeSegment(state)`는 얼려지지 않는 **live 마커 둘**(`Typing`·`HomeCta`)만 붙이는 순수 함수다. 리듀서는 fresh-State 재구성 대신 `copy`로 잇는다(재구성 분기는 온보딩 시드와 풀 리셋 둘뿐이고, 그 둘만 `userName` 스냅샷을 명시 승계한다).
-- `domain/` — `model/`(**전부 피처 고유**: `ChatTurn`/`TurnOutcome`/`ChangeType`·`SessionTask`/`SessionSubtask`·`ChatOutcome`·`ChatRecord`·`HomeSnapshot`·`SavedTodo`·`ReportType` + 저장 표현 매핑용 `Importance`·`TaskStatus`) · `repository/`(인터페이스 `ChatRepository`·`ReportRepository`). `usecase/`는 비어 있다 — ViewModel이 Repository를 직접 주입받는 얇은 조작이다.
+- `domain/` — `model/`(**전부 피처 고유**: `ChatTurn`/`TurnOutcome`/`ChangeType`·`Task`/`Subtask`·`ChatOutcome`·`ChatRecord`·`HomeSnapshot`·`SavedTodo`·`ReportType` + 저장 표현 매핑용 `Importance`·`TaskStatus`) · `repository/`(인터페이스 `ChatRepository`·`ReportRepository`). `usecase/`는 비어 있다 — ViewModel이 Repository를 직접 주입받는 얇은 조작이다.
   - **중요도·상태 enum도 이 피처 소유**다. todo가 같은 뜻의 enum을 따로 갖는 것은 **의도**(계약 §1.5 — 도메인은 피처 소유)이고 변환 브리지는 없다. 맞춰야 하는 것은 enum이 아니라 **저장 표현**이다: 정수 코드 1|2|3·소문자 `'active'|'done'|'archived'`로 ACL explicit `when` 매핑.
   - `HomeSnapshot`은 오늘 홈의 **1회성 스냅샷**(관찰이 아니다 — 대화 도중 개수가 흔들려 화면이 재구성되면 안 된다). 지금 소비처는 [쪼개기] 칩의 후보 목록(`pickTargets` → `splitChipVisible`)이다.
 - `data/repository/` — 구현 `ChatRepositoryImpl`이 core:database `TaskDao`(local SSOT, 주입) · 피처 소유 `ChatConversationDao` · `data/remote/datasource`의 `ChatRemoteDataSource` · core:datastore `UserPreferencesDataSource`를 조합한다. **UUID 생성·시각 스탬프·ACL·에러 번역이 이 경계에서 종료**된다. 신고는 형제 `ReportRepositoryImpl`.
@@ -111,7 +111,7 @@
 - **splited** = 기기 미반영(`appliedTasks()`가 빈 목록) + `SplitCard`를 부모 + 턴 스코프 id로 얹는다. 초안 편집은 「할 일 수정」 시트가 `EditSplitCard`로 되밀고, `SaveSplitCard`가 `applyTurn` + `setEstimateAndReminder` + `markDone`으로 반영한 뒤 `{제목} 저장했어` 턴.
 - **chat** = 말풍선 + `State.options` pill.
 
-**저장 경로** — `applyTurn`이 `SessionTask`→`TaskEntity` ACL(+ UUID·시각 스탬프·`planned_for` 배정일·`sort_order`)을 끝내고 Room(SSOT)에 쓴다. presentation/domain엔 **피처 domain 타입만** 건너온다 — `TaskEntity`는 `data/repository/` 안에 갇힌다. 저장은 대화를 이어 가므로 SideEffect를 방출하지 않고, 신고 결과·AI 실패만 시트 내부 `SnackbarHost`로 표시한다.
+**저장 경로** — `applyTurn`이 `Task`→`TaskEntity` ACL(+ UUID·시각 스탬프·`planned_for` 배정일·`sort_order`)을 끝내고 Room(SSOT)에 쓴다. presentation/domain엔 **피처 domain 타입만** 건너온다 — `TaskEntity`는 `data/repository/` 안에 갇힌다. 저장은 대화를 이어 가므로 SideEffect를 방출하지 않고, 신고 결과·AI 실패만 시트 내부 `SnackbarHost`로 표시한다.
 
 ## 관련 모듈
 - `:core:database`(할 일 SSOT, 실사용으로 선언) · `:core:network`(대화·신고, 실사용으로 선언) · `:core:datastore`(공유 user prefs — `userName` 읽기 · 온보딩 챗 진입 플래그 쓰기) · `:core:navigation`(`ChatRoute(itemId)` 오버레이 키) · `:app`(`ChatSheet`를 `ModalBottomSheet` content로 조립, entry 아님).

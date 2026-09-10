@@ -27,8 +27,8 @@ import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
-import com.untangle.feature.chat.domain.model.SessionSubtask
-import com.untangle.feature.chat.domain.model.SessionTask
+import com.untangle.feature.chat.domain.model.Subtask
+import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskStatus
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.delay
@@ -73,9 +73,9 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     // 홈과 같은 스트림·같은 순서로 읽는다 — 요청에 싣는 목록은 오늘의 활성 할 일 전부다.
-    override suspend fun sessionTasks(): List<SessionTask> =
+    override suspend fun sessionTasks(): List<Task> =
         dao.observeActive(logicalTodayKey()).first().map { task ->
-            SessionTask(
+            Task(
                 id = task.id,
                 title = task.title,
                 description = task.memo.orEmpty(),
@@ -84,15 +84,15 @@ internal class ChatRepositoryImpl @Inject constructor(
                 subtasks = dao.observeSubtasks(task.id).first()
                     .filter { it.status == TaskStatus.ACTIVE.toCode() }
                     .sortedBy { it.sortOrder }
-                    .map { SessionSubtask(id = it.id, title = it.title) },
+                    .map { Subtask(id = it.id, title = it.title) },
             )
         }
 
     override suspend fun applyTurn(
         sessionId: String,
-        sent: List<SessionTask>,
-        received: List<SessionTask>,
-    ): List<SessionTask> = transactions.run {
+        sent: List<Task>,
+        received: List<Task>,
+    ): List<Task> = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 04:00 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
         val today = logicalTodayKey()
@@ -217,7 +217,7 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun chat(
         sessionId: String,
         message: String,
-        tasks: List<SessionTask>,
+        tasks: List<Task>,
     ): ChatOutcome<ChatTurn> =
         callAi { key ->
             remote.chat(sessionId, ChatTurnRequest(message, tasks.map { it.toRequestDto() }), key).toChatTurn()

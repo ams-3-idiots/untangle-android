@@ -15,8 +15,8 @@ import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.ReportType
-import com.untangle.feature.chat.domain.model.SessionSubtask
-import com.untangle.feature.chat.domain.model.SessionTask
+import com.untangle.feature.chat.domain.model.Subtask
+import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
@@ -101,10 +101,10 @@ class ChatViewModelTest {
 
     private fun startVm(): ChatViewModel = vm().also { latest = it }
 
-    private fun sessionTask(id: String, title: String = "일-$id"): SessionTask =
-        SessionTask(id = id, title = title)
+    private fun sessionTask(id: String, title: String = "일-$id"): Task =
+        Task(id = id, title = title)
 
-    private fun tasksTurn(vararg tasks: SessionTask): ChatTurn.Tasks = ChatTurn.Tasks(
+    private fun tasksTurn(vararg tasks: Task): ChatTurn.Tasks = ChatTurn.Tasks(
         outcome = TurnOutcome.DUMPED,
         message = "정리했어요",
         options = emptyList(),
@@ -112,17 +112,17 @@ class ChatViewModelTest {
         changes = tasks.associate { it.id to ChangeType.CREATED },
     )
 
-    private fun parentTask(vararg subtasks: SessionSubtask) = SessionTask(
+    private fun parentTask(vararg subtasks: Subtask) = Task(
         id = "p1",
         title = "이사 준비",
         subtasks = if (subtasks.isEmpty()) {
-            listOf(SessionSubtask("s1", "박스 사기"), SessionSubtask("s2", "업체 예약"))
+            listOf(Subtask("s1", "박스 사기"), Subtask("s2", "업체 예약"))
         } else {
             subtasks.toList()
         },
     )
 
-    private fun splitTurn(parent: SessionTask = parentTask()) = ChatTurn.Tasks(
+    private fun splitTurn(parent: Task = parentTask()) = ChatTurn.Tasks(
         outcome = TurnOutcome.SPLIT,
         message = "쪼갰어요",
         options = emptyList(),
@@ -873,7 +873,7 @@ class ChatViewModelTest {
     fun `splitting the same parent again replaces its card instead of stacking a second one`() {
         val (vm, _) = vmWithSplitCard()
         coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
-            splitTurn(parentTask(SessionSubtask("s1", "박스 사기"), SessionSubtask("s3", "짐 싸기"))),
+            splitTurn(parentTask(Subtask("s1", "박스 사기"), Subtask("s3", "짐 싸기"))),
         )
 
         vm.handleIntent(ChatContract.Intent.SendTurn("더 쪼개줘"))
@@ -1074,15 +1074,15 @@ class ChatViewModelTest {
                 "sess-1",
                 emptyList(),
                 listOf(
-                    SessionTask(
+                    Task(
                         id = "p1",
                         title = "이사 준비하기",
                         description = "주말까지",
                         remindAt = "2026-09-10T09:00:00.000Z",
                         estimatedMinutes = 30,
                         subtasks = listOf(
-                            SessionSubtask("s1", "박스 주문"),
-                            SessionSubtask("s2", "업체 예약"),
+                            Subtask("s1", "박스 주문"),
+                            Subtask("s2", "업체 예약"),
                         ),
                     ),
                 ),
@@ -1114,7 +1114,7 @@ class ChatViewModelTest {
         val (vm, card) = vmWithSplitCard()
         vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
         coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
-            splitTurn(parentTask(SessionSubtask("s1", "박스 사기"), SessionSubtask("s3", "짐 싸기"))),
+            splitTurn(parentTask(Subtask("s1", "박스 사기"), Subtask("s3", "짐 싸기"))),
         )
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비 더 쪼개줘"))

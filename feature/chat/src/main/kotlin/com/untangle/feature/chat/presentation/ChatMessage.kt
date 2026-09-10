@@ -3,8 +3,8 @@ package com.untangle.feature.chat.presentation
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.SessionSubtask
-import com.untangle.feature.chat.domain.model.SessionTask
+import com.untangle.feature.chat.domain.model.Subtask
+import com.untangle.feature.chat.domain.model.Task
 import kotlinx.serialization.Serializable
 
 /**
@@ -63,7 +63,7 @@ internal sealed interface ChatMessage {
 }
 
 /**
- * 카드에 실리는 할 일 — 도메인 `SessionTask`의 직렬화 사본이다(도메인 모델에 직렬화 어노테이션을
+ * 카드에 실리는 할 일 — 도메인 `Task`의 직렬화 사본이다(도메인 모델에 직렬화 어노테이션을
  * 붙이지 않는다). 카드가 히스토리에 얼려지므로 payload는 직렬화 가능해야 한다.
  */
 @Serializable
@@ -79,7 +79,7 @@ internal data class CardTask(
 @Serializable
 internal data class CardSubtask(val id: String, val title: String, val isDone: Boolean = false)
 
-internal fun SessionTask.toCardTask(): CardTask = CardTask(
+internal fun Task.toCardTask(): CardTask = CardTask(
     id = id,
     title = title,
     description = description,
@@ -87,7 +87,7 @@ internal fun SessionTask.toCardTask(): CardTask = CardTask(
     remindAt = remindAt,
 )
 
-internal fun CardTask.toSessionTask(): SessionTask = SessionTask(
+internal fun CardTask.toTask(): Task = Task(
     id = id,
     title = title,
     description = description,
@@ -96,8 +96,8 @@ internal fun CardTask.toSessionTask(): SessionTask = SessionTask(
 )
 
 /** 저장이 반영할 부모 한 그루 — 카드가 진실 공급원이다(서버 스냅샷을 다시 읽지 않는다). */
-internal fun ChatMessage.SplitCard.toSessionTask(): SessionTask =
-    parent.toSessionTask().copy(subtasks = subtasks.map { SessionSubtask(id = it.id, title = it.title) })
+internal fun ChatMessage.SplitCard.toTask(): Task =
+    parent.toTask().copy(subtasks = subtasks.map { Subtask(id = it.id, title = it.title) })
 
 internal const val GREETING_ID = "greeting"
 

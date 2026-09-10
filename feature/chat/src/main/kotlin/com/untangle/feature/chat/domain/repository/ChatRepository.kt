@@ -4,7 +4,7 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.HomeSnapshot
-import com.untangle.feature.chat.domain.model.SessionTask
+import com.untangle.feature.chat.domain.model.Task
 import kotlinx.coroutines.flow.Flow
 
 internal interface ChatRepository {
@@ -22,14 +22,14 @@ internal interface ChatRepository {
     suspend fun chat(
         sessionId: String,
         message: String,
-        tasks: List<SessionTask>,
+        tasks: List<Task>,
     ): ChatOutcome<ChatTurn>
 
     /**
      * 오늘 배정된 활성 부모 할 일 전부 + 각 부모의 활성 하위 단계 전부. 전송 **순간에** 뜬다:
      * 미리 떠 두면 대기 중 사용자가 바꾼 내용을 못 싣는다.
      */
-    suspend fun sessionTasks(): List<SessionTask>
+    suspend fun sessionTasks(): List<Task>
 
     /**
      * type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). 반환은 반영 후 새 스냅샷.
@@ -39,9 +39,9 @@ internal interface ChatRepository {
      */
     suspend fun applyTurn(
         sessionId: String,
-        sent: List<SessionTask>,
-        received: List<SessionTask>,
-    ): List<SessionTask>
+        sent: List<Task>,
+        received: List<Task>,
+    ): List<Task>
 
     /**
      * 온보딩 챗 **진입을 1회 기록**. 완주가 아니라 진입 시점에 쓰는 이유: 완료를 AI 호출 성공에

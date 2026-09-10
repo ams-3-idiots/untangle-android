@@ -13,7 +13,7 @@ internal data class SubtaskRequestDto(
 )
 
 @Serializable
-internal data class SessionTaskRequestDto(
+internal data class TaskRequestDto(
     val id: String,
     val title: String,
     val description: String = "",
@@ -25,5 +25,5 @@ internal data class SessionTaskRequestDto(
 @Serializable
 internal data class ChatTurnRequest(
     val message: String,
-    val tasks: List<SessionTaskRequestDto>,
+    val tasks: List<TaskRequestDto>,
 )

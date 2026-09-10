@@ -3,8 +3,8 @@ package com.untangle.feature.chat.data.remote.dto
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
-import com.untangle.feature.chat.domain.model.SessionSubtask
-import com.untangle.feature.chat.domain.model.SessionTask
+import com.untangle.feature.chat.domain.model.Subtask
+import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 
 /** DIVERGENCE: missing/unknown → LOW. `TaskMapper.fromCode`의 null→MEDIUM과 다른 폴백이다(`TaskMapperTest` 대조). */
@@ -27,7 +27,7 @@ internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
         "chat" -> ChatTurn.Chat(text, options.orEmpty())
         "tasks" -> {
             val dtos = tasks ?: return ChatTurn.Unknown(text)
-            val mapped = dtos.mapNotNull { it.toSessionTask() }
+            val mapped = dtos.mapNotNull { it.toTask() }
             if (dtos.isNotEmpty() && mapped.isEmpty()) return ChatTurn.Unknown(text)
             ChatTurn.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped, dtos.toChanges())
         }
@@ -35,7 +35,7 @@ internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
     }
 }
 
-internal fun SessionTask.toRequestDto(): SessionTaskRequestDto = SessionTaskRequestDto(
+internal fun Task.toRequestDto(): TaskRequestDto = TaskRequestDto(
     id = id,
     title = title,
     description = description,
@@ -45,23 +45,23 @@ internal fun SessionTask.toRequestDto(): SessionTaskRequestDto = SessionTaskRequ
 )
 
 /** id·제목 없는 항목은 그 항목만 버린다 — 한 줄 때문에 스냅샷 전체를 잃지 않는다. */
-private fun SessionTaskDto.toSessionTask(): SessionTask? {
+private fun TaskDto.toTask(): Task? {
     val taskId = id?.takeIf { it.isNotBlank() } ?: return null
     val taskTitle = title?.takeIf { it.isNotBlank() } ?: return null
-    return SessionTask(
+    return Task(
         id = taskId,
         title = taskTitle,
         description = description.orEmpty(),
         remindAt = remindAt,
         estimatedMinutes = estimatedMinutes,
-        subtasks = subtasks.orEmpty().mapNotNull { it.toSessionSubtask() },
+        subtasks = subtasks.orEmpty().mapNotNull { it.toSubtask() },
     )
 }
 
-private fun SubtaskDto.toSessionSubtask(): SessionSubtask? {
+private fun SubtaskDto.toSubtask(): Subtask? {
     val subtaskId = id?.takeIf { it.isNotBlank() } ?: return null
     val subtaskTitle = title?.takeIf { it.isNotBlank() } ?: return null
-    return SessionSubtask(id = subtaskId, title = subtaskTitle)
+    return Subtask(id = subtaskId, title = subtaskTitle)
 }
 
 /** 모르는 값은 실패가 아니다 — 결과 목록은 그대로 쓰고 분류만 포기한다. */
@@ -72,7 +72,7 @@ private fun String?.toTurnOutcome(): TurnOutcome = when (this) {
 }
 
 /** 항목과 하위 단계가 한 맵을 쓴다 — 화면은 id로만 찾는다. */
-private fun List<SessionTaskDto>.toChanges(): Map<String, ChangeType> = buildMap {
+private fun List<TaskDto>.toChanges(): Map<String, ChangeType> = buildMap {
     for (task in this@toChanges) {
         putChange(task.id, task.changeType)
         task.subtasks.orEmpty().forEach { putChange(it.id, it.changeType) }
