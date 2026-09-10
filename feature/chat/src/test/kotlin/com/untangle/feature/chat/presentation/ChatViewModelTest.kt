@@ -95,6 +95,7 @@ class ChatViewModelTest {
         coEvery { repository.setOnboardingChatDone() } just Runs
         coEvery { repository.loadConversation() } returns null
         coEvery { repository.saveConversation(any()) } just Runs
+        coEvery { repository.clearConversation() } just Runs
         coEvery { repository.clearSessionId() } just Runs
         coEvery { repository.createSession() } returns ChatOutcome.Success("sess-1")
         coEvery { repository.sessionTasks() } returns emptyList()
@@ -1976,6 +1977,35 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `refreshing drops the stored conversation and reopens an empty one`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+
+        vm.handleIntent(ChatContract.Intent.Refresh)
+
+        coVerify(exactly = 1) { repository.clearConversation() }
+        assertThat(state.aiSessionId).isNull()
+        assertThat(state.history).containsExactly(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        // 빈 세션은 진입 판정을 다시 탄다 — 오늘 상태에 맞는 안내로 열려야 한다.
+        assertThat(state.entry).isEqualTo(ChatEntry.FreshStart)
+    }
+
+    @Test
+    fun `refreshing is ignored while the turn is still in flight`() {
+        val gate = CompletableDeferred<ChatOutcome<ChatTurn>>()
+        coEvery { repository.chat(any(), any(), any()) } coAnswers { gate.await() }
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+
+        vm.handleIntent(ChatContract.Intent.Refresh)
+
+        coVerify(exactly = 0) { repository.clearConversation() }
+        assertThat(state.thinking).isTrue()
+        assertThat(state.history).contains(ChatMessage.User("이사 준비"))
+    }
+
+    @Test
     fun `an expired session drops the stored identifier but keeps the lines`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
@@ -1985,8 +2015,8 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SendTurn("음"))
 
-
         coVerify(exactly = 1) { repository.clearSessionId() }
+        coVerify(exactly = 0) { repository.clearConversation() }
         assertThat(state.history).contains(ChatMessage.User("이사 준비"))
     }
 

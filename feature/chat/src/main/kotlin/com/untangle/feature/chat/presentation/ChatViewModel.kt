@@ -219,6 +219,8 @@ internal class ChatViewModel @Inject constructor(
                 dispatch(ChatContract.Event.ReportClosed)
 
             ChatContract.Intent.Commit -> onCommit()
+
+            ChatContract.Intent.Refresh -> onRefresh()
         }
     }
 
@@ -626,6 +628,18 @@ internal class ChatViewModel @Inject constructor(
         }
         dispatch(ChatContract.Event.ConversationRestored(record))
         turnPromptAt = nowMs()
+    }
+
+    /** 온보딩은 1회 세션이라 지울 기록도, 되돌아갈 빈 대화도 없다. */
+    private fun onRefresh() {
+        if (currentState.thinking || currentState.onboarding) return
+        dispatch(ChatContract.Event.FlowReset)
+        resetSplitLedger()
+        turnPromptAt = nowMs()
+        viewModelScope.launch {
+            repository.clearConversation()
+            resolveEntry()
+        }
     }
 
     private suspend fun resolveEntry(startMode: ChatStartMode? = null) {
