@@ -24,13 +24,12 @@ import javax.inject.Inject
 internal sealed interface MainActivityUiState {
     data object Loading : MainActivityUiState
     data object Login : MainActivityUiState
-    data object Onboarding : MainActivityUiState
     data object App : MainActivityUiState
 }
 
 /**
  * 로그인 게이트를 피처가 아니라 **컴포지션 루트**가 소유한다 — 무엇을 그릴지 고르는 일은 조립이고,
- * 그 판단에 필요한 세 신호는 어느 한 피처의 것이 아니다.
+ * 그 판단에 필요한 두 신호는 어느 한 피처의 것이 아니다.
  */
 @HiltViewModel
 internal class MainActivityViewModel @Inject constructor(
@@ -64,10 +63,10 @@ internal class MainActivityViewModel @Inject constructor(
     }
 
     /**
-     * 세 Flow를 `combine`하므로 전부 첫 방출을 마칠 때까지 [MainActivityUiState.Loading]이다 —
-     * 콜드스타트에 prefs 로딩이 늦어 온보딩 화면이 깜빡이는 플리커가 구조적으로 없다.
+     * 두 Flow를 `combine`하므로 전부 첫 방출을 마칠 때까지 [MainActivityUiState.Loading]이다 —
+     * 콜드스타트에 prefs 로딩이 늦어 강제 온보딩 챗 시트보다 홈이 먼저 깜빡이는 일이 구조적으로 없다.
      *
-     * 세 번째 인자는 **값을 쓰지 않고 방출 시점만 쓴다**(아래 `onboardingChatPending`이 같은
+     * 두 번째 인자는 **값을 쓰지 않고 방출 시점만 쓴다**(아래 `onboardingChatPending`이 같은
      * 업스트림에서 따로 읽는다). 여기 빼면 App 분기가 그 신호보다 먼저 나가 강제 온보딩 챗이
      * 한 프레임 늦게 뜬다.
      */
@@ -75,14 +74,12 @@ internal class MainActivityViewModel @Inject constructor(
 
     val uiState: StateFlow<MainActivityUiState> = combine(
         tokenManager.authState,
-        userPreferences.userName,
         userPreferences.onboardingChatDone,
-    ) { auth, userName, chatDone ->
+    ) { auth, chatDone ->
         val stage = when (auth) {
             AuthState.Loading -> MainActivityUiState.Loading
             AuthState.Unauthenticated -> MainActivityUiState.Login
-            AuthState.Authenticated ->
-                if (userName == null) MainActivityUiState.Onboarding else MainActivityUiState.App
+            AuthState.Authenticated -> MainActivityUiState.App
         }
         // 같은 방출에서 함께 세운다 — 아래 KDoc의 원자성이 이 한 줄에 걸려 있다.
         _onboardingChatPending.value = stage == MainActivityUiState.App && !chatDone
@@ -100,7 +97,7 @@ internal class MainActivityViewModel @Inject constructor(
      * 컴포지션에서 다시 만들어지고 그 안의 `NavDisplay` 백스택·`Navigator`가 통째로 유실된다.
      *
      * **그런데 [uiState]와 같은 방출에서 세워져야 한다.** 별도 flow로 두고 자기 초기값(`false`)에서
-     * 출발시키면, `App`이 처음 그려지는 프레임엔 반드시 false다 — 이름 저장을 막 마친 사용자에게
+     * 출발시키면, `App`이 처음 그려지는 프레임엔 반드시 false다 — 세션을 막 발급받은 사용자에게
      * dismiss 불가 온보딩 시트가 뜨기 **전에 홈이 한 번 노출**되고, 그 창에서 회고 게이트와 챗
      * 자동 오픈까지 열려 프로세스당 1회 가드가 소진된다. 그래서 위 `combine`이 이 값을 함께 쓴다.
      *
@@ -113,8 +110,8 @@ internal class MainActivityViewModel @Inject constructor(
 
     /**
      * 초기값 `false`가 계약이다 — 저장된 값을 읽기 전에 권한 요청이 튀어나가지 않게 한다.
-     * [uiState]의 `combine`에 넣지 않는 것도 계약이다 — 그 `combine`은 게이트 판정 3신호
-     * 전용이라 네 번째 신호를 끼우면 첫 방출이 늦어져 스플래시가 길어진다.
+     * [uiState]의 `combine`에 넣지 않는 것도 계약이다 — 그 `combine`은 게이트 판정 2신호
+     * 전용이라 세 번째 신호를 끼우면 첫 방출이 늦어져 스플래시가 길어진다.
      */
     val notificationPermissionPending: StateFlow<Boolean> = settingsPreferences
         .notificationPermissionRequestCount

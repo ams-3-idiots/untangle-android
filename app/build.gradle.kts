@@ -108,7 +108,6 @@ baselineProfile {
 
 dependencies {
     implementation(projects.feature.login)
-    implementation(projects.feature.onboarding)
     implementation(projects.feature.chat)
     implementation(projects.feature.todo)
     implementation(projects.feature.settings)
