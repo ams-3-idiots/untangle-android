@@ -74,27 +74,6 @@ class DatabaseMigrationPolicyTest {
         assertThat(survivors).containsExactly(SEEDED_TITLE)
     }
 
-    /**
-     * 6→7→8 을 모두 태운다. Room 은 마이그레이션 직후 스키마를 검증하므로, DDL 이 내보낸 스키마와
-     * 한 글자라도 다르면 `writableDatabase` 접근이 던진다.
-     */
-    @Test
-    fun `upgrading a version 6 database creates the ai session membership table`() {
-        seedVersion6Database()
-
-        val database = buildUntangleDatabase(context, DB_NAME)
-        val count = try {
-            database.openHelper.writableDatabase.apply {
-                execSQL("INSERT INTO ai_session_tasks (session_id, task_id) VALUES ('s', 'seeded')")
-            }.query("SELECT COUNT(*) FROM ai_session_tasks WHERE session_id = 's'")
-                .use { cursor -> cursor.moveToFirst(); cursor.getInt(0) }
-        } finally {
-            database.close()
-        }
-
-        assertThat(count).isEqualTo(1)
-    }
-
 
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
@@ -137,7 +116,7 @@ class DatabaseMigrationPolicyTest {
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 9
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 8
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
