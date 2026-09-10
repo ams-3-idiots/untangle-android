@@ -23,14 +23,11 @@ import com.untangle.feature.chat.data.remote.dto.DumpResponse
 import com.untangle.feature.chat.data.remote.dto.SuggestRequest
 import com.untangle.feature.chat.data.remote.dto.SuggestResponse
 import com.untangle.feature.chat.data.remote.dto.TaskDraftDto
-import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.SessionSubtask
-import com.untangle.feature.chat.domain.model.SessionSubtaskInput
 import com.untangle.feature.chat.domain.model.SessionTask
-import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.httpError
 import com.untangle.feature.chat.taskEntity
 import io.mockk.Runs
@@ -611,11 +608,11 @@ class ChatRepositoryImplTest {
             sessionId = "sess-1",
             message = "이사 준비해야 해요",
             tasks = listOf(
-                SessionTaskInput(
+                SessionTask(
                     id = "t1",
                     title = "이사 준비",
                     estimatedMinutes = 120,
-                    subtasks = listOf(SessionSubtaskInput(id = "s1", title = "박스 사기")),
+                    subtasks = listOf(SessionSubtask(id = "s1", title = "박스 사기")),
                 ),
             ),
         )
@@ -809,7 +806,7 @@ class ChatRepositoryImplTest {
 
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTaskInput(id = "t1", title = "옛 제목", description = "옛 메모")),
+            sent = listOf(SessionTask(id = "t1", title = "옛 제목", description = "옛 메모")),
             received = listOf(sessionTask("t1", title = "새 제목", description = "새 메모")),
         )
 
@@ -831,7 +828,7 @@ class ChatRepositoryImplTest {
 
             repo.applyTurn(
                 sessionId = "s1",
-                sent = listOf(SessionTaskInput(id = "t1", title = "지울 것")),
+                sent = listOf(SessionTask(id = "t1", title = "지울 것")),
                 received = emptyList(),
             )
 
@@ -850,7 +847,7 @@ class ChatRepositoryImplTest {
 
             repo.applyTurn(
                 sessionId = "s1",
-                sent = listOf(SessionTaskInput(id = "t1", title = "끝낸 것")),
+                sent = listOf(SessionTask(id = "t1", title = "끝낸 것")),
                 received = emptyList(),
             )
 
@@ -868,7 +865,7 @@ class ChatRepositoryImplTest {
         // 보내지 않은 "other"는 응답에 없다 — 서버가 모르는 것이지 지우라는 뜻이 아니다.
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTaskInput(id = "t1", title = "보낸 것")),
+            sent = listOf(SessionTask(id = "t1", title = "보낸 것")),
             received = listOf(sessionTask("t1")),
         )
 
@@ -883,7 +880,7 @@ class ChatRepositoryImplTest {
 
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTaskInput(id = "t1", title = "보낸 제목", description = "보낸 메모")),
+            sent = listOf(SessionTask(id = "t1", title = "보낸 제목", description = "보낸 메모")),
             received = listOf(sessionTask("t1", title = "AI 제목", description = "AI 메모")),
         )
 
@@ -897,8 +894,8 @@ class ChatRepositoryImplTest {
 
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTaskInput(id = "t1", title = "보낸 것")),
-            received = listOf(sessionTask("t1", subtasks = listOf(SessionSubtask("s", "하위", ChangeType.CREATED)))),
+            sent = listOf(SessionTask(id = "t1", title = "보낸 것")),
+            received = listOf(sessionTask("t1", subtasks = listOf(SessionSubtask("s", "하위")))),
         )
 
         coVerify(exactly = 0) { dao.upsert(any()) }
@@ -911,7 +908,7 @@ class ChatRepositoryImplTest {
 
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTaskInput(id = "t1", title = "보낸 것")),
+            sent = listOf(SessionTask(id = "t1", title = "보낸 것")),
             received = listOf(sessionTask("t1", title = "AI 제목")),
         )
 
@@ -933,8 +930,8 @@ class ChatRepositoryImplTest {
                 sessionTask(
                     "t1",
                     subtasks = listOf(
-                        SessionSubtask("a", "첫 단계", ChangeType.CREATED),
-                        SessionSubtask("b", "둘째 단계", ChangeType.CREATED),
+                        SessionSubtask("a", "첫 단계"),
+                        SessionSubtask("b", "둘째 단계"),
                     ),
                 ),
             ),
@@ -957,7 +954,7 @@ class ChatRepositoryImplTest {
 
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTaskInput(id = "t1", title = "보낸 것")),
+            sent = listOf(SessionTask(id = "t1", title = "보낸 것")),
             received = listOf(sessionTask("t1"), sessionTask("t2")),
         )
 
@@ -975,7 +972,7 @@ class ChatRepositoryImplTest {
         runCatching {
             repo.applyTurn(
                 sessionId = "s1",
-                sent = listOf(SessionTaskInput(id = "t1", title = "보낸 것")),
+                sent = listOf(SessionTask(id = "t1", title = "보낸 것")),
                 received = listOf(sessionTask("t2")),
             )
         }
@@ -1009,13 +1006,5 @@ class ChatRepositoryImplTest {
         title: String = "task-$id",
         description: String = "",
         subtasks: List<SessionSubtask> = emptyList(),
-    ): SessionTask = SessionTask(
-        id = id,
-        title = title,
-        description = description,
-        remindAt = null,
-        estimatedMinutes = null,
-        changeType = ChangeType.UNCHANGED,
-        subtasks = subtasks,
-    )
+    ): SessionTask = SessionTask(id = id, title = title, description = description, subtasks = subtasks)
 }

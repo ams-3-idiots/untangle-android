@@ -20,7 +20,6 @@ import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SessionTask
-import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.repository.ChatRepository
@@ -1723,31 +1722,22 @@ class ChatViewModelTest {
 
     // ---- SendTurn(대화 엔드포인트) — 화면은 아직 이 인텐트를 부르지 않는다 -----------------------
 
-    private fun taskInput(id: String, title: String = "일-$id"): SessionTaskInput =
-        SessionTaskInput(id = id, title = title)
-
-    private fun sessionTask(id: String, title: String = "일-$id"): SessionTask = SessionTask(
-        id = id,
-        title = title,
-        description = "",
-        remindAt = null,
-        estimatedMinutes = null,
-        changeType = ChangeType.CREATED,
-        subtasks = emptyList(),
-    )
+    private fun sessionTask(id: String, title: String = "일-$id"): SessionTask =
+        SessionTask(id = id, title = title)
 
     private fun tasksTurn(vararg tasks: SessionTask): ChatTurn.Tasks = ChatTurn.Tasks(
         outcome = TurnOutcome.DUMPED,
         message = "정리했어요",
         options = emptyList(),
         tasks = tasks.toList(),
+        changes = tasks.associate { it.id to ChangeType.CREATED },
     )
 
     /** Tasks 턴 하나로 목록을 세워 두고 다음 턴의 "불변"을 관찰 가능하게 만든다. */
     private fun vmWithList(): ChatViewModel {
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(tasksTurn(sessionTask("t1")))
-        coEvery { repository.applyTurn(any(), any(), any()) } returns listOf(taskInput("t1"))
+        coEvery { repository.applyTurn(any(), any(), any()) } returns listOf(sessionTask("t1"))
         return startVm().also { it.handleIntent(ChatContract.Intent.SendTurn("이사 준비")) }
     }
 
@@ -1776,7 +1766,7 @@ class ChatViewModelTest {
 
     @Test
     fun `the turn carries the snapshot taken at send time`() {
-        val snapshot = listOf(taskInput("t1"))
+        val snapshot = listOf(sessionTask("t1"))
         coEvery { repository.sessionTasks("sess-1") } returns snapshot
         val vm = startVm()
 
@@ -1787,8 +1777,8 @@ class ChatViewModelTest {
 
     @Test
     fun `a tasks turn applies the received snapshot and shows the server message`() {
-        val snapshot = listOf(taskInput("t1"))
-        val applied = listOf(taskInput("t1"), taskInput("t2"))
+        val snapshot = listOf(sessionTask("t1"))
+        val applied = listOf(sessionTask("t1"), sessionTask("t2"))
         coEvery { repository.sessionTasks("sess-1") } returns snapshot
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(tasksTurn(sessionTask("t2")))
@@ -1811,7 +1801,7 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.SendTurn("음"))
 
         coVerify(exactly = 1) { repository.applyTurn(any(), any(), any()) }
-        assertThat(state.sessionTasks).isEqualTo(listOf(taskInput("t1")))
+        assertThat(state.sessionTasks).isEqualTo(listOf(sessionTask("t1")))
         assertThat(state.options).containsExactly("오늘", "내일").inOrder()
     }
 
@@ -1824,7 +1814,7 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.SendTurn("음"))
 
         assertThat(state.history.last()).isEqualTo(ChatMessage.Ai("turn#2", UNKNOWN_TURN_TEXT))
-        assertThat(state.sessionTasks).isEqualTo(listOf(taskInput("t1")))
+        assertThat(state.sessionTasks).isEqualTo(listOf(sessionTask("t1")))
     }
 
     @Test
@@ -1838,7 +1828,7 @@ class ChatViewModelTest {
 
             assertThat(awaitItem()).isInstanceOf(ChatContract.SideEffect.ShowMessage::class.java)
             assertThat(state.thinking).isFalse()
-            assertThat(state.sessionTasks).isEqualTo(listOf(taskInput("t1")))
+            assertThat(state.sessionTasks).isEqualTo(listOf(sessionTask("t1")))
             cancelAndIgnoreRemainingEvents()
         }
     }

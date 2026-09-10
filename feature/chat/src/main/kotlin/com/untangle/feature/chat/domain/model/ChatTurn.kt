@@ -11,6 +11,8 @@ internal sealed interface ChatTurn {
         val message: String,
         val options: List<String>,
         val tasks: List<SessionTask>,
+        /** 항목·하위 단계 id → 이 턴이 만든/고친 것. 없는 id는 unchanged. 화면 변경 표시 전용이라 Room에 저장하지 않는다. */
+        val changes: Map<String, ChangeType>,
     ) : ChatTurn
 
     data class Unknown(val message: String) : ChatTurn
@@ -18,34 +20,17 @@ internal sealed interface ChatTurn {
 
 internal enum class TurnOutcome { DUMPED, SPLIT, UNKNOWN }
 
-internal enum class ChangeType { CREATED, EDITED, UNCHANGED }
+/** "바뀌지 않음"은 [ChatTurn.Tasks.changes]에 키가 없는 것으로 표현한다. */
+internal enum class ChangeType { CREATED, EDITED }
 
+/** TODO(#309): 초안 [Task]가 지워지면 `Task`로 리네임한다. */
 internal data class SessionTask(
-    val id: String,
-    val title: String,
-    val description: String,
-    val remindAt: String?,
-    val estimatedMinutes: Int?,
-    val changeType: ChangeType,
-    val subtasks: List<SessionSubtask>,
-)
-
-internal data class SessionSubtask(
-    val id: String,
-    val title: String,
-    val changeType: ChangeType,
-)
-
-internal data class SessionTaskInput(
     val id: String,
     val title: String,
     val description: String = "",
     val remindAt: String? = null,
     val estimatedMinutes: Int? = null,
-    val subtasks: List<SessionSubtaskInput> = emptyList(),
+    val subtasks: List<SessionSubtask> = emptyList(),
 )
 
-internal data class SessionSubtaskInput(
-    val id: String,
-    val title: String,
-)
+internal data class SessionSubtask(val id: String, val title: String)

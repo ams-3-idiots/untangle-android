@@ -39,9 +39,8 @@ import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
-import com.untangle.feature.chat.domain.model.SessionSubtaskInput
+import com.untangle.feature.chat.domain.model.SessionSubtask
 import com.untangle.feature.chat.domain.model.SessionTask
-import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
 import com.untangle.feature.chat.domain.model.TaskStatus
@@ -146,14 +145,14 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
 
-    override suspend fun sessionTasks(sessionId: String): List<SessionTaskInput> =
+    override suspend fun sessionTasks(sessionId: String): List<SessionTask> =
         aiSessionTasks.getTaskIds(sessionId)
             .mapNotNull { dao.getTask(it) }
             .filter { it.status == TaskStatus.ACTIVE.toCode() && it.parentId == null }
             .sortedBy { it.sortOrder }
             .take(SESSION_TASK_LIMIT)
             .map { task ->
-                SessionTaskInput(
+                SessionTask(
                     id = task.id,
                     title = task.title,
                     description = task.memo.orEmpty(),
@@ -163,15 +162,15 @@ internal class ChatRepositoryImpl @Inject constructor(
                         .filter { it.status == TaskStatus.ACTIVE.toCode() }
                         .sortedBy { it.sortOrder }
                         .take(SESSION_TASK_LIMIT)
-                        .map { SessionSubtaskInput(id = it.id, title = it.title) },
+                        .map { SessionSubtask(id = it.id, title = it.title) },
                 )
             }
 
     override suspend fun applyTurn(
         sessionId: String,
-        sent: List<SessionTaskInput>,
+        sent: List<SessionTask>,
         received: List<SessionTask>,
-    ): List<SessionTaskInput> = transactions.run {
+    ): List<SessionTask> = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 04:00 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
         val today = logicalTodayKey()
@@ -286,7 +285,7 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun chat(
         sessionId: String,
         message: String,
-        tasks: List<SessionTaskInput>,
+        tasks: List<SessionTask>,
     ): ChatOutcome<ChatTurn> =
         callAi { key ->
             remote.chat(sessionId, ChatTurnRequest(message, tasks.map { it.toRequestDto() }), key).toChatTurn()

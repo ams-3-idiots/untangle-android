@@ -6,7 +6,6 @@ import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.SessionSubtask
 import com.untangle.feature.chat.domain.model.SessionTask
-import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.DecomposeResult
@@ -86,13 +85,13 @@ internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
             val dtos = tasks ?: return ChatTurn.Unknown(text)
             val mapped = dtos.mapNotNull { it.toSessionTask() }
             if (dtos.isNotEmpty() && mapped.isEmpty()) return ChatTurn.Unknown(text)
-            ChatTurn.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped)
+            ChatTurn.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped, dtos.toChanges())
         }
         else -> ChatTurn.Unknown(text)
     }
 }
 
-internal fun SessionTaskInput.toRequestDto(): SessionTaskRequestDto = SessionTaskRequestDto(
+internal fun SessionTask.toRequestDto(): SessionTaskRequestDto = SessionTaskRequestDto(
     id = id,
     title = title,
     description = description,
@@ -111,7 +110,6 @@ private fun SessionTaskDto.toSessionTask(): SessionTask? {
         description = description.orEmpty(),
         remindAt = remindAt,
         estimatedMinutes = estimatedMinutes,
-        changeType = changeType.toChangeType(),
         subtasks = subtasks.orEmpty().mapNotNull { it.toSessionSubtask() },
     )
 }
@@ -119,7 +117,7 @@ private fun SessionTaskDto.toSessionTask(): SessionTask? {
 private fun SubtaskDto.toSessionSubtask(): SessionSubtask? {
     val subtaskId = id?.takeIf { it.isNotBlank() } ?: return null
     val subtaskTitle = title?.takeIf { it.isNotBlank() } ?: return null
-    return SessionSubtask(id = subtaskId, title = subtaskTitle, changeType = changeType.toChangeType())
+    return SessionSubtask(id = subtaskId, title = subtaskTitle)
 }
 
 /** 모르는 값은 실패가 아니다 — 결과 목록은 그대로 쓰고 분류만 포기한다. */
@@ -129,8 +127,22 @@ private fun String?.toTurnOutcome(): TurnOutcome = when (this) {
     else -> TurnOutcome.UNKNOWN
 }
 
-private fun String?.toChangeType(): ChangeType = when (this?.lowercase()) {
+/** 항목과 하위 단계가 한 맵을 쓴다 — 화면은 id로만 찾는다. */
+private fun List<SessionTaskDto>.toChanges(): Map<String, ChangeType> = buildMap {
+    for (task in this@toChanges) {
+        putChange(task.id, task.changeType)
+        task.subtasks.orEmpty().forEach { putChange(it.id, it.changeType) }
+    }
+}
+
+/** `created`/`edited`가 아닌 값은 unchanged라 담지 않는다. */
+private fun MutableMap<String, ChangeType>.putChange(id: String?, changeType: String?) {
+    val key = id?.takeIf { it.isNotBlank() } ?: return
+    put(key, changeType.toChangeTypeOrNull() ?: return)
+}
+
+private fun String?.toChangeTypeOrNull(): ChangeType? = when (this?.lowercase()) {
     "created" -> ChangeType.CREATED
     "edited" -> ChangeType.EDITED
-    else -> ChangeType.UNCHANGED
+    else -> null
 }

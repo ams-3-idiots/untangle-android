@@ -6,7 +6,7 @@ import com.untangle.core.navigation.ChatStartMode
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.SavedTodo
-import com.untangle.feature.chat.domain.model.SessionTaskInput
+import com.untangle.feature.chat.domain.model.SessionTask
 
 internal interface ChatContract {
 
@@ -38,7 +38,7 @@ internal interface ChatContract {
         val whatNowRec: WhatNowRecommendation? = null,
         val aiSessionId: String? = null,
         /** 서버 세션 목록의 로컬 사본 — 반영(`applyTurn`)을 거치지 않고 화면 목록만 바꾸지 않는다. */
-        val sessionTasks: List<SessionTaskInput> = emptyList(),
+        val sessionTasks: List<SessionTask> = emptyList(),
         /** 마지막 턴이 준 선택지. */
         val options: List<String> = emptyList(),
         val checkedCardIds: Set<String> = emptySet(),
@@ -169,7 +169,7 @@ internal interface ChatContract {
         data class TurnReceived(
             val turn: ChatTurn,
             val sessionId: String,
-            val tasks: List<SessionTaskInput>,
+            val tasks: List<SessionTask>,
         ) : Event
 
         data class TurnFailed(val sessionExpired: Boolean) : Event
