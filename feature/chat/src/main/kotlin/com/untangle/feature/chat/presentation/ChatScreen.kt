@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
@@ -36,6 +34,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -56,10 +56,10 @@ import com.untangle.feature.chat.presentation.component.ChatEntryChips
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChatStepEditSheet
+import com.untangle.feature.chat.presentation.component.ChatTaskEditSheet
 import com.untangle.feature.chat.presentation.component.ChoicePillList
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ChatScreen(
     state: ChatContract.State,
@@ -74,21 +74,12 @@ internal fun ChatScreen(
     } else {
         state.messages.filterNot(ChatMessage::isLegacyEntryMarker)
     }
-    val imeVisible = WindowInsets.isImeVisible
-
-    // 하위 단계 인라인 수정 중인 행 — 편집은 한 번에 하나라 화면이 하나만 든다. 여기 있는 이유는
-    // 입력바를 걷는 판단이 카드 바깥이기 때문이다.
-    var editingSubtaskId by rememberSaveable { mutableStateOf<String?>(null) }
-    // AI 고지는 이 오픈에서 첫 발화가 나가면 사라진다 — 시트 컴포지션이 오픈당 새로 서므로
-    // 이 값이 곧 "이번 열림에 보냈는가"다(VM은 오픈을 넘어 살아남아 이 판정을 못 한다).
-    var messageSent by rememberSaveable { mutableStateOf(false) }
-    val disclosureVisible = !messageSent && !imeVisible && editingSubtaskId == null
-    val dispatch: (ChatContract.Intent) -> Unit = { intent ->
-        if (intent is ChatContract.Intent.SendTurn || intent is ChatContract.Intent.Send) {
-            messageSent = true
-        }
-        onIntent(intent)
-    }
+    // 「할 일 수정」 시트가 열린 쪼개기 카드 — 시트는 순수 UI라 상태를 ViewModel로 올릴 것이 없고,
+    // 편집은 한 번에 하나라 화면이 id 하나만 든다.
+    var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
+    // AI 고지는 프로세스 수명 동안 단 1회만 보인다 — `aiDisclosureConsumed`가 top-level 변수라
+    // 시트를 닫고 다시 열어도 되살아나지 않는다. 아래 pointerInput의 첫 상호작용이 끈다.
+    var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
 
     // 개수만 보면 타이핑→결과처럼 **개수가 같은 교체**를 놓친다 — 그 턴은 선택지가 함께 떠
     // 리스트 영역이 줄어들므로 방금 온 응답이 잘린 채 남는다. 뒤집힌 리스트에서 대화의 끝은 0이다.
@@ -113,7 +104,17 @@ internal fun ChatScreen(
     // 인셋에 더해지는 게 아니라 내비게이션 바 자리를 **대체**한다. `nonImeBottom`을 같은 union으로
     // 넘겨 그 계산과 대칭을 맞춘다 — IME 전체를 되더하면 내비게이션 바 높이만큼 과대평가된다.
     // `WindowInsets.ime`는 시트가 인셋을 소비해도 실제 키보드 높이를 준다(홀더 원본).
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            // 첫 포인터 이벤트에서 AI 고지를 끈다 — Initial 패스에서 관찰만 하고 소비하지
+            // 않아야 탭·스크롤·드래그·입력 전부가 그 이벤트를 그대로 받는다.
+            .pointerInput(Unit) {
+                awaitPointerEventScope { awaitPointerEvent(PointerEventPass.Initial) }
+                disclosureVisible = false
+                aiDisclosureConsumed = true
+            },
+    ) {
         val density = LocalDensity.current
         val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
         val nonImeBottom = with(density) {
@@ -165,7 +166,7 @@ internal fun ChatScreen(
                         TrailingAction {
                             ChoicePillList(labels = state.splitOptions) { option ->
                                 dismissKeyboard()
-                                dispatch(ChatContract.Intent.Send(option))
+                                onIntent(ChatContract.Intent.Send(option))
                             }
                         }
                     }
@@ -175,13 +176,13 @@ internal fun ChatScreen(
                         TrailingAction {
                             ChoicePillList(labels = candidates.map { it.title }) { title ->
                                 dismissKeyboard()
-                                dispatch(ChatContract.Intent.SendTurn(splitRequestText(title)))
+                                onIntent(ChatContract.Intent.SendTurn(splitRequestText(title)))
                             }
                         }
                     }
                 }
                 if (state.entryChips) {
-                    item { TrailingAction { ChatEntryChips(state = state, onIntent = dispatch) } }
+                    item { TrailingAction { ChatEntryChips(state = state, onIntent = onIntent) } }
                 }
                 items(count = messages.size) { reverseIndex ->
                     val index = messages.lastIndex - reverseIndex
@@ -208,9 +209,8 @@ internal fun ChatScreen(
                                 null
                             },
                             state = state,
-                            onIntent = dispatch,
-                            editingSubtaskId = editingSubtaskId,
-                            onEditingSubtaskChange = { editingSubtaskId = it },
+                            onIntent = onIntent,
+                            onEditCard = { editingCardId = it },
                         )
                     }
                 }
@@ -221,30 +221,26 @@ internal fun ChatScreen(
             if (state.options.isNotEmpty()) {
                 SplitOptionsPanel(options = state.options) { option ->
                     dismissKeyboard()
-                    dispatch(ChatContract.Intent.SendTurn(option))
+                    onIntent(ChatContract.Intent.SendTurn(option))
                 }
             }
 
-            // 편집 중에는 입력바를 걷는다 — 인라인 필드와 입력바 두 커서가 동시에 서면 어디에 쓰는
-            // 중인지가 읽히지 않고, 좁아진 화면에서 편집 행이 키보드 쪽으로 밀린다.
-            if (editingSubtaskId == null) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    ChatInputStrip(state = state, onIntent = dispatch)
-                    // AI 고지(Play·App Store 생성형 AI 정책 C3)는 이 열림의 첫 발화 전까지만, 그리고
-                    // 레이아웃 높이를 뺏지 않는 floating 라벨로 — 대화가 시작되면 자리를 대화에 돌려준다.
-                    if (disclosureVisible) {
-                        Text(
-                            text = stringResource(R.string.chat_ai_disclosure),
-                            style = UntangleTheme.typography.caption2,
-                            color = UntangleTheme.colors.label.neutral,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .offset(y = -DISCLOSURE_FLOAT_OFFSET)
-                                .fillMaxWidth()
-                                .padding(horizontal = UntangleTheme.dimens.gutter),
-                        )
-                    }
+            Box(modifier = Modifier.fillMaxWidth()) {
+                ChatInputStrip(state = state, onIntent = onIntent)
+                // AI 고지(Play·App Store 생성형 AI 정책 C3)는 프로세스 수명 동안 첫 상호작용
+                // 전까지만, 레이아웃 높이를 뺏지 않는 floating 라벨로 뜬다.
+                if (disclosureVisible) {
+                    Text(
+                        text = stringResource(R.string.chat_ai_disclosure),
+                        style = UntangleTheme.typography.caption2,
+                        color = UntangleTheme.colors.label.neutral,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = -DISCLOSURE_FLOAT_OFFSET)
+                            .fillMaxWidth()
+                            .padding(horizontal = UntangleTheme.dimens.gutter),
+                    )
                 }
             }
         }
@@ -254,7 +250,7 @@ internal fun ChatScreen(
         if (!state.onboarding && state.undoVisible) {
             UntangleIconButton(
                 icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
-                onClick = { dispatch(ChatContract.Intent.RequestRestart) },
+                onClick = { onIntent(ChatContract.Intent.RequestRestart) },
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(start = UntangleTheme.dimens.gutter, top = UntangleTheme.dimens.space3),
@@ -262,6 +258,22 @@ internal fun ChatScreen(
                 style = UntangleIconButtonStyle.Plain,
                 size = UNDO_BUTTON_SIZE,
                 enabled = !state.thinking,
+            )
+        }
+    }
+
+    // 시트는 자체 window라 전사 위에 nested로 뜬다. 대상은 아직 기기에 없는 카드 초안이므로
+    // 확정값은 Room이 아니라 인텐트로 그 카드에 되돌아간다.
+    editingCardId?.let { id ->
+        messages.filterIsInstance<ChatMessage.SplitCard>().find { it.id == id }?.let { card ->
+            ChatTaskEditSheet(
+                parent = card.parent,
+                subtasks = card.subtasks,
+                onConfirm = { parent, subtasks ->
+                    onIntent(ChatContract.Intent.EditSplitCard(id, parent, subtasks))
+                    editingCardId = null
+                },
+                onDismiss = { editingCardId = null },
             )
         }
     }
@@ -330,6 +342,9 @@ private val UNDO_BUTTON_SIZE = 44.dp
 
 /** AI 고지가 입력바 위로 떠오르는 양 — 라벨 한 줄 + 입력바 상단 패딩. */
 private val DISCLOSURE_FLOAT_OFFSET = 20.dp
+
+/** AI 고지를 이미 보여줬는가 — 프로세스 스코프라 시트를 새로 열어도 초기화되지 않는다. */
+private var aiDisclosureConsumed = false
 
 /**
  * 대화 꼬리의 액션 표면(진입 칩·후보 pill·선택지 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에

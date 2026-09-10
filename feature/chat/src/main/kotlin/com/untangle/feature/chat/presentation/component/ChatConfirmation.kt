@@ -1,7 +1,6 @@
 package com.untangle.feature.chat.presentation.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -16,32 +15,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBadge
@@ -415,7 +399,7 @@ internal fun DumpCardView(
         }
         CardSaveButton(
             text = when {
-                card.saved -> stringResource(R.string.chat_dump_card_saved)
+                card.saved -> stringResource(R.string.chat_card_saved)
                 checkedCount > 0 -> stringResource(R.string.chat_cta_save_count, checkedCount)
                 else -> stringResource(R.string.chat_dump_card_save_empty)
             },
@@ -429,19 +413,17 @@ internal fun DumpCardView(
 }
 
 /**
- * splited 턴의 부모 카드(Figma T4~T6) — 하위 단계는 이미 기기에 반영돼 있어 저장 CTA가 없다.
- * 행을 탭하면 그 자리가 입력 필드가 되고, 포커스를 놓거나 완료를 누르면 이름만 로컬에서 바뀐다.
- *
- * @param editingSubtaskId 편집 중인 행. 입력바를 걷을지 판단하는 화면이 같은 값을 읽어야 해
- *   카드가 아니라 화면이 든다.
+ * splited 턴의 부모 카드(Figma T4~T6) — 저장 전까지 기기에 없다. 하위 단계 행은 보여 주기만 하고
+ * 고치는 자리는 연필이 여는 [ChatTaskEditSheet]다(자체 window라 입력바와 커서가 경쟁하지 않는다).
+ * 저장하면 카드가 잠긴다: 연필도 [다시 쪼개기]도 닫혀, 이미 반영된 하위 단계 위에 새 단계가 겹쳐
+ * 쌓이거나 무엇을 저장했는지가 스크롤백에서 사라지는 경로를 막는다.
  */
 @Composable
 internal fun SplitCardView(
     card: ChatMessage.SplitCard,
-    editingSubtaskId: String?,
-    onStartEdit: (String?) -> Unit,
+    onEdit: () -> Unit,
+    onSave: () -> Unit,
     onRegenerate: () -> Unit,
-    onEditSubtask: (String, String) -> Unit,
 ) {
     val colors = UntangleTheme.colors
     UntangleCard(
@@ -449,53 +431,58 @@ internal fun SplitCardView(
         shape = UntangleTheme.shapes.sm,
         contentPadding = PaddingValues(16.dp),
     ) {
-        Text(
-            text = card.parentTitle,
-            style = UntangleTheme.typography.subtitle1,
-            color = colors.label.normal,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = UntangleTheme.dimens.space3),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+        ) {
+            Text(
+                text = card.parent.title,
+                style = UntangleTheme.typography.subtitle1,
+                color = colors.label.normal,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (!card.saved) RowEditButton(onEdit)
+        }
         FieldDivider()
         Column(
             verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
             modifier = Modifier.padding(top = UntangleTheme.dimens.space3),
         ) {
             card.subtasks.forEach { subtask ->
-                key(subtask.id) {
-                    SubtaskRow(
-                        subtask = subtask,
-                        editing = editingSubtaskId == subtask.id,
-                        onStartEdit = { onStartEdit(subtask.id) },
-                        onCommit = { title ->
-                            onStartEdit(null)
-                            onEditSubtask(subtask.id, title)
-                        },
-                    )
-                }
+                key(subtask.id) { SubtaskRow(subtask) }
             }
         }
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = UntangleTheme.dimens.space3),
-            horizontalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            CardRetryButton(text = stringResource(R.string.chat_cta_split_more), onClick = onRegenerate)
+            CardSaveButton(
+                text = if (card.saved) {
+                    stringResource(R.string.chat_card_saved)
+                } else {
+                    stringResource(R.string.chat_split_card_save)
+                },
+                onClick = onSave,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !card.saved,
+            )
+            if (!card.saved) {
+                CardRetryButton(text = stringResource(R.string.chat_cta_split_more), onClick = onRegenerate)
+            }
         }
     }
 }
 
 @Composable
-private fun SubtaskRow(
-    subtask: CardSubtask,
-    editing: Boolean,
-    onStartEdit: () -> Unit,
-    onCommit: (String) -> Unit,
-) {
+private fun SubtaskRow(subtask: CardSubtask) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -515,76 +502,13 @@ private fun SubtaskRow(
                     .background(UntangleTheme.colors.label.alternative),
             )
         }
-        if (editing) {
-            SubtaskEditor(initial = subtask.title, onCommit = onCommit, modifier = Modifier.weight(1f))
-        } else {
-            Text(
-                text = subtask.title,
-                style = UntangleTheme.typography.body3,
-                color = UntangleTheme.colors.label.normal,
-                modifier = Modifier
-                    .weight(1f)
-                    .rowEditClickable(onClick = onStartEdit),
-            )
-        }
+        Text(
+            text = subtask.title,
+            style = UntangleTheme.typography.body3,
+            color = UntangleTheme.colors.label.normal,
+            modifier = Modifier.weight(1f),
+        )
     }
-}
-
-/**
- * 인라인 이름 편집. 빈 값은 되돌린다 — 지우기가 아니라 오타 수정 자리이고, 이름 없는 단계는
- * 홈에서 식별할 수 없다(빈 값을 흘리면 `EditSubtask` 핸들러가 무시해 원래 제목이 남는다).
- */
-@Composable
-private fun SubtaskEditor(
-    initial: String,
-    onCommit: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    // 커서는 글자 끝에 선다 — 이 자리는 오타를 고치는 곳이라 처음부터 다시 쓰게 만들 이유가 없다.
-    var value by remember(initial) {
-        mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
-    }
-    var focused by remember { mutableStateOf(false) }
-    val focusRequester = remember { FocusRequester() }
-    val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
-    BasicTextField(
-        value = value,
-        // 표시 행처럼 접힌다 — 한 줄로 두면 긴 제목이 옆으로 밀려 편집 중에만 보이는 폭이 달라진다.
-        // 개행은 제목의 값이 아니라 IME Done으로 흡수하고, 붙여넣기로 들어온 것은 커밋 때 공백으로 접는다.
-        onValueChange = { value = it },
-        singleLine = false,
-        maxLines = 3,
-        textStyle = UntangleTheme.typography.body3.copy(color = colors.label.normal),
-        cursorBrush = SolidColor(colors.primary.normal),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-        modifier = modifier
-            .border(UntangleTheme.dimens.hairline, colors.primary.normal, UntangleTheme.shapes.sm)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .focusRequester(focusRequester)
-            // 포커스를 한 번도 못 받은 첫 프레임의 false는 편집 시작이 아니라 초기값이다.
-            .onFocusChanged { state ->
-                if (state.isFocused) {
-                    focused = true
-                } else if (focused) {
-                    onCommit(value.text.replace(Regex("\\s*\\n\\s*"), " ").trim())
-                }
-            },
-    )
-}
-
-/** 행 전체 = 편집 진입. `pressScale`은 raw pointerInput이라 TalkBack이 활성화할 수 없다. */
-@Composable
-private fun Modifier.rowEditClickable(onClick: () -> Unit): Modifier {
-    val interaction = remember { MutableInteractionSource() }
-    return clickable(
-        interactionSource = interaction,
-        indication = null,
-        role = Role.Button,
-        onClick = onClick,
-    )
 }
 
 /* ===== Shared card controls ===== */

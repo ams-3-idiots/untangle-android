@@ -60,8 +60,8 @@ internal val BubbleMaxWidth = 267.dp
 /**
  * @param previous 바로 앞 턴 — 연속 AI 발화를 아바타 하나 아래로 묶는 판정에만 쓴다.
  * @param turnId 카드가 속한 턴의 결과 버블 id. non-null이면 카드 아래 👍/신고 행이 붙는다.
- * @param editingSubtaskId 인라인 수정 중인 하위 단계. 카드 바깥(입력바·IME 스크롤)이 함께 읽어야 해
- *   카드가 아니라 화면이 든다.
+ * @param onEditCard 쪼개기 카드 연필 — 「할 일 수정」 시트를 여는 카드 id. 시트가 자체 window라
+ *   여닫는 상태는 화면이 든다.
  */
 @Composable
 internal fun ChatMessageItem(
@@ -70,8 +70,7 @@ internal fun ChatMessageItem(
     turnId: String?,
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
-    editingSubtaskId: String? = null,
-    onEditingSubtaskChange: (String?) -> Unit = {},
+    onEditCard: (String) -> Unit = {},
 ) {
     when (message) {
         is ChatMessage.Ai ->
@@ -98,12 +97,9 @@ internal fun ChatMessageItem(
         is ChatMessage.SplitCard -> CardTurn(turnId, state, onIntent) {
             SplitCardView(
                 card = message,
-                editingSubtaskId = editingSubtaskId,
-                onStartEdit = onEditingSubtaskChange,
+                onEdit = { onEditCard(message.id) },
+                onSave = { onIntent(ChatContract.Intent.SaveSplitCard(message.id)) },
                 onRegenerate = { onIntent(ChatContract.Intent.RegenerateSplit(message.id)) },
-                onEditSubtask = { taskId, title ->
-                    onIntent(ChatContract.Intent.EditSubtask(taskId, title))
-                },
             )
         }
         is ChatMessage.System -> SystemLine(message.text)

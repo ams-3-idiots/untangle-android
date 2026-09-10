@@ -11,6 +11,8 @@
     <!-- 고른 개수가 실린 BD 저장 라벨. 0개(비활성)면 개수 없이 `chat_cta_save`로 폴백한다. -->
     <string name="chat_cta_save_count">%1$d가지 저장하기</string>
     <string name="chat_cta_split_more">더 쪼개기</string>
+    <!-- 쪼개기 카드 저장 CTA. 저장 뒤 라벨은 두 카드가 공유하는 `chat_card_saved`. -->
+    <string name="chat_split_card_save">이대로 저장하기</string>
     <string name="chat_cta_split_pick">세분화하기</string>
     <!-- Split-pick 스킵 버튼. 같은 값의 `SPLIT_SKIP_LABEL`은 echo 버블 payload 전용이다. -->
     <string name="chat_cta_split_skip">아직 없어</string>
@@ -20,11 +22,35 @@
     <!-- dumped 카드 머리말 — 이 턴이 새로 만든 개수. 서버가 이미 있던 것도 함께 보냈으면 아래 키를 쓴다. -->
     <!-- dumped 카드 CTA — 개수가 실린 라벨은 `chat_cta_save_count`를 함께 쓴다. -->
     <string name="chat_dump_card_save_empty">저장할 할 일을 선택해주세요</string>
-    <string name="chat_dump_card_saved">저장 완료</string>
+    <string name="chat_card_saved">저장 완료</string>
     <!-- 되돌리기 확인 다이얼로그. 취소는 designsystem 기본 라벨(`ds_dialog_dismiss`). -->
     <string name="chat_restart_dialog_title">대화를 처음부터 다시 시작할까요?</string>
     <string name="chat_restart_dialog_body">지금까지의 대화 내역이 사라지고\n새 세션이 시작돼요.</string>
     <string name="chat_restart_dialog_confirm">다시 시작</string>
+    <!--
+      「할 일 수정」 시트(`ChatTaskEditSheet`) — 저장 전 카드 초안만 고치므로 문구도 이 모듈 소유다.
+      같은 값이 feature:todo에도 있으나 모듈별 소유가 규칙이라 합치지 않는다.
+    -->
+    <string name="chat_edit_sheet_title">할 일 수정</string>
+    <string name="chat_edit_cd_close">닫기</string>
+    <string name="chat_edit_cd_confirm">저장</string>
+    <string name="chat_edit_estimate_label">소요시간</string>
+    <string name="chat_edit_reminder_label">알림</string>
+    <string name="chat_edit_reminder_time_label">시각</string>
+    <string name="chat_edit_subtask_section">하위 작업</string>
+    <string name="chat_edit_subtask_add_placeholder">하위 작업 추가하기</string>
+    <string name="chat_edit_memo_label">메모</string>
+    <string name="chat_edit_memo_placeholder">여기에 메모를 작성하세요</string>
+    <!-- 알림 시각 표기 — 12시간제라 오전/오후를 키로 가른다. -->
+    <string name="chat_edit_reminder_time_am">오전 %1$d:%2$02d</string>
+    <string name="chat_edit_reminder_time_pm">오후 %1$d:%2$02d</string>
+    <!-- 휠 피커 열 라벨. -->
+    <string name="chat_wheel_hours">%1$d 시간</string>
+    <string name="chat_wheel_minutes">%1$d 분</string>
+    <string name="chat_wheel_meridiem_am">오전</string>
+    <string name="chat_wheel_meridiem_pm">오후</string>
+    <string name="chat_wheel_hour_number">%1$d</string>
+    <string name="chat_wheel_minute_two_digit">%1$02d</string>
     <string name="chat_feedback_cd_reported">신고 접수됨</string>
     <string name="chat_feedback_cd_thumbs_up">도움이 됐어요</string>
     <string name="chat_importance_high">높음</string>
