@@ -104,7 +104,7 @@
     <string name="todo_feedback_notice">보내주신 피드백은 사용자의 서비스 경험 개선을 위해 사용됩니다!</string>
     <string name="todo_feedback_send">보내기</string>
     <string name="todo_feedback_done_title">의견 감사합니다</string>
-    <string name="todo_feedback_done_body">보내주신 내용을 반영해서, 더 나아진 Untangle로 되겠습니다.</string>
+    <string name="todo_feedback_done_body">소중한 의견과 함께 더 나은 Untangle이 되겠습니다.</string>
     <string name="todo_feedback_done_hint">더 빠른 피드백을 원하신다면 아래의 방법을 이용해보세요.</string>
     <string name="todo_feedback_done_route">설정 → 문의하기 → 오픈채팅방에서 언제든지 피드백 발송</string>
     <string name="todo_feedback_send_failure">전송에 실패했어요. 잠시 후 다시 시도해주세요</string>
