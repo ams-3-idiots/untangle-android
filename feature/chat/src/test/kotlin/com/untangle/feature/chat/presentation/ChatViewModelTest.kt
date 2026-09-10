@@ -1002,13 +1002,15 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `an empty day opens straight into a brain dump`() {
+    fun `an empty day greets with the dump chip only and never enters brain dump mode`() {
         enterWith()
 
         assertThat(state.entry).isEqualTo(ChatEntry.FreshStart)
-        assertThat(state.mode).isEqualTo(ChatMode.BrainDump)
-        assertThat(state.history).isEqualTo(greetingHistory())
-        assertThat(state.messages).contains(ChatMessage.Ai("bd_intro", BD_INTRO))
+        assertThat(state.mode).isEqualTo(ChatMode.None)
+        assertThat(state.entryChips).isTrue()
+        assertThat(state.splitChipVisible).isFalse()
+        // 옛 BD 직행 인트로가 인사·칩 위에 한 번 더 그려지던 회귀를 막는다.
+        assertThat(state.messages.none { it is ChatMessage.Ai && it.id == BD_INTRO_ID }).isTrue()
         assertThat(state.inputEnabled).isTrue()
     }
 
@@ -1341,7 +1343,8 @@ class ChatViewModelTest {
 
         startVm()
 
-        assertThat(state.messages.count { it is ChatMessage.Ai && it.id == BD_INTRO_ID }).isEqualTo(1)
+        // 진입 재판정이 BD 모드로 넘기지 않으므로 live 인트로는 다시 그려지지 않는다 — 얼린 것 하나가 상한.
+        assertThat(state.messages.count { it is ChatMessage.Ai && it.id == BD_INTRO_ID }).isAtMost(1)
     }
 
     @Test

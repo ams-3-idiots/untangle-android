@@ -271,10 +271,9 @@ internal class ChatViewModel @Inject constructor(
                     },
                     entry = event.entry,
                     pickTargets = event.candidates,
-                    mode = when (event.entry) {
-                        ChatEntry.FreshStart -> ChatMode.BrainDump
-                        else -> ChatMode.None
-                    },
+                    // 새 경로는 진입 판정과 무관하게 인사+칩에서 시작한다 — FreshStart를 BD 모드로 넘기면
+                    // 옛 activeSegment가 BD_INTRO를 한 번 더 그린다. 옛 BD 직행은 온보딩만 남는다(#309).
+                    mode = ChatMode.None,
                     chipEntered = false,
                     // BD 인트로는 entryTurns가 아니라 activeSegment가 그리므로 위 꼬리 비교로는
                     // 안 걸린다 — 복원된 스크롤백이 이미 그 턴을 얼려 두고 있으면 다시 그리지 않는다.
