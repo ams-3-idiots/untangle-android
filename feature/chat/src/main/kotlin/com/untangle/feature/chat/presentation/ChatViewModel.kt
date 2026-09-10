@@ -142,8 +142,8 @@ internal class ChatViewModel @Inject constructor(
             }
         }
 
-        // 세션이 서기 전엔 남길 것이 없다(기록만 있는 행은 복원해도 이어갈 대화가 없다). 온보딩은
-        // 1회 세션이라 보관하지 않는다.
+        // 기록은 세션 아래에 쌓인다 — 세션이 서기 전엔 실을 곳이 없다. 온보딩은 1회 세션이라
+        // 보관하지 않는다.
         viewModelScope.launch {
             uiState.map { Triple(it.aiSessionId, it.turnSeq, it.history.toRecordMessages()) }
                 .distinctUntilChanged()
@@ -630,14 +630,17 @@ internal class ChatViewModel @Inject constructor(
         turnPromptAt = nowMs()
     }
 
-    /** 온보딩은 1회 세션이라 지울 기록도, 되돌아갈 빈 대화도 없다. */
+    /**
+     * 지우는 것이 아니라 옮기는 것이다 — 옛 세션과 그 기록은 DB에 남고 "지금 세션" 포인터만 비워,
+     * 다음 전송이 만드는 새 세션 아래에 새 기록이 쌓인다. 온보딩은 1회 세션이라 옮겨 갈 곳이 없다.
+     */
     private fun onRefresh() {
         if (currentState.thinking || currentState.onboarding) return
         dispatch(ChatContract.Event.FlowReset)
         resetSplitLedger()
         turnPromptAt = nowMs()
         viewModelScope.launch {
-            repository.clearConversation()
+            repository.startNewConversation()
             resolveEntry()
         }
     }
@@ -988,8 +991,9 @@ internal class ChatViewModel @Inject constructor(
         sessionExpired: Boolean,
     ) {
         dispatch(ChatContract.Event.TurnFailed(sessionExpired))
-        // 서버 세션이 사라졌을 뿐 대화는 남는다 — 식별자만 버려 다음 턴이 새 세션을 연다.
-        if (sessionExpired) viewModelScope.launch { repository.clearSessionId() }
+        // 사라진 것은 서버 세션뿐이다 — 포인터에 만료만 표시해 다음 턴이 새 세션을 열게 하고,
+        // 기록은 그대로 둔다.
+        if (sessionExpired) viewModelScope.launch { repository.expireSession() }
         analyticsHelper.logChatAiFailed(
             onboarding = onboarding,
             mode = ChatMode.None,

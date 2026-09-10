@@ -95,8 +95,8 @@ class ChatViewModelTest {
         coEvery { repository.setOnboardingChatDone() } just Runs
         coEvery { repository.loadConversation() } returns null
         coEvery { repository.saveConversation(any()) } just Runs
-        coEvery { repository.clearConversation() } just Runs
-        coEvery { repository.clearSessionId() } just Runs
+        coEvery { repository.startNewConversation() } just Runs
+        coEvery { repository.expireSession() } just Runs
         coEvery { repository.createSession() } returns ChatOutcome.Success("sess-1")
         coEvery { repository.sessionTasks() } returns emptyList()
         coEvery { repository.applyTurn(any(), any(), any()) } returns emptyList()
@@ -1948,6 +1948,27 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `an expired stored session keeps its lines and opens a new session on the next send`() {
+        coEvery { repository.loadConversation() } returns ChatRecord(
+            sessionId = null,
+            turnSeq = 3,
+            messages = listOf(ChatRecordMessage(id = "", fromUser = true, text = "이사 준비")),
+        )
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        assertThat(state.history).containsExactly(ChatMessage.User("이사 준비"))
+        assertThat(state.aiSessionId).isNull()
+        coVerify(exactly = 0) { repository.homeSnapshot() }
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("다시"))
+
+        coVerify(exactly = 1) { repository.createSession() }
+        assertThat(state.aiSessionId).isEqualTo("sess-1")
+    }
+
+    @Test
     fun `an entry with nothing stored opens by the entry policy as before`() {
         coEvery { repository.homeSnapshot() } returns homeSnapshot(active = listOf(savedTodo("t1")))
 
@@ -1977,14 +1998,15 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `refreshing drops the stored conversation and reopens an empty one`() {
+    fun `refreshing moves the conversation to a new session instead of erasing it`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
         vm.handleIntent(ChatContract.Intent.Refresh)
 
-        coVerify(exactly = 1) { repository.clearConversation() }
+        coVerify(exactly = 1) { repository.startNewConversation() }
+        coVerify(exactly = 0) { repository.expireSession() }
         assertThat(state.aiSessionId).isNull()
         assertThat(state.history).containsExactly(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
         // 빈 세션은 진입 판정을 다시 탄다 — 오늘 상태에 맞는 안내로 열려야 한다.
@@ -2000,13 +2022,13 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.Refresh)
 
-        coVerify(exactly = 0) { repository.clearConversation() }
+        coVerify(exactly = 0) { repository.startNewConversation() }
         assertThat(state.thinking).isTrue()
         assertThat(state.history).contains(ChatMessage.User("이사 준비"))
     }
 
     @Test
-    fun `an expired session drops the stored identifier but keeps the lines`() {
+    fun `an expired session only marks the pointer, keeping the stored lines`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
@@ -2015,8 +2037,8 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SendTurn("음"))
 
-        coVerify(exactly = 1) { repository.clearSessionId() }
-        coVerify(exactly = 0) { repository.clearConversation() }
+        coVerify(exactly = 1) { repository.expireSession() }
+        coVerify(exactly = 0) { repository.startNewConversation() }
         assertThat(state.history).contains(ChatMessage.User("이사 준비"))
     }
 
