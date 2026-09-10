@@ -114,6 +114,28 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
+    /** 요청 시트를 마지막으로 띄운 논리적 날짜('YYYY-MM-DD'); null = 아직 띄운 적 없음. */
+    val feedbackPromptDay: Flow<String?> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[FEEDBACK_PROMPT_DAY] }
+        .distinctUntilChanged()
+
+    suspend fun setFeedbackPromptDay(day: String) {
+        dataStore.edit { prefs ->
+            prefs[FEEDBACK_PROMPT_DAY] = day
+        }
+    }
+
+    /** 종결 마커 — 보냈거나, 두 번째 노출까지 지나갔으면 true. 이후 다시 청하지 않는다. */
+    val feedbackPromptClosed: Flow<Boolean> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[FEEDBACK_PROMPT_CLOSED] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setFeedbackPromptClosed() {
+        dataStore.edit { prefs ->
+            prefs[FEEDBACK_PROMPT_CLOSED] = true
+        }
+    }
+
     /**
      * 계정 수명을 공유하는 키를 한 번의 `edit`으로 비운다 — 토큰과 온보딩 상태가 갈린 중간 상태
      * ("인증됨 ∧ 이름 없음")가 관찰자에게 방출되지 않는다. 재로그인은 재온보딩이다.
@@ -130,6 +152,8 @@ class UserPreferencesDataSource @Inject constructor(
             prefs.remove(USER_ID)
             prefs.remove(USER_NAME)
             prefs.remove(ONBOARDING_CHAT_DONE)
+            prefs.remove(FEEDBACK_PROMPT_DAY)
+            prefs.remove(FEEDBACK_PROMPT_CLOSED)
         }
     }
 
@@ -140,5 +164,7 @@ class UserPreferencesDataSource @Inject constructor(
         val USER_NAME = stringPreferencesKey("userName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
+        val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
+        val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
     }
 }

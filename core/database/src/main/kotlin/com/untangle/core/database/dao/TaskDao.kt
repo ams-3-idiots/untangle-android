@@ -201,6 +201,10 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE remind_at IS NOT NULL")
     fun observeRemindable(): Flow<List<TaskEntity>>
 
+    /** 삭제된 행과 하위 할 일도 포함한다 — "그날 앱을 썼다"는 사실은 나중에 지웠다고 사라지지 않는다. */
+    @Query("SELECT created_at FROM tasks")
+    suspend fun getCreatedAtStamps(): List<String>
+
     /** 하드 DELETE 금지 — 유일한 예외는 [deleteAll]. */
     @Query("UPDATE tasks SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun softDelete(id: String, deletedAt: String, updatedAt: String)
