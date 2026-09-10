@@ -4,7 +4,7 @@
 
 ## 역할
 - **화면 3개(한 뎁스)**:
-  - **설정** — **알림 설정**(하위 화면 진입, 목록 맨 위) · 피드백 보내기(신고 모달) · 문의하기/이용약관 외부 링크 · **개인정보 처리**(하위 화면 진입) · **앱 초기화하기** + 앱 버전 캡션. 진입은 todo 홈 [≡] 메뉴 "설정".
+  - **설정** — 그룹 카드 4개: [알림 설정] · [피드백 보내기·문의하기] · [이용약관·개인정보 처리(하위 화면 진입)] · [앱 초기화하기] + 앱 버전 캡션. 진입은 todo 홈 [≡] 메뉴 "설정".
   - **알림 설정** — 할 일 리마인더 토글 하나. 앱 토글과 OS 권한이 별개 상태라(#326 D11) 이 화면이 둘을 함께 다룬다.
   - **개인정보 처리** — 개인정보 처리방침 링크 + **화면 이용 기록 스위치**. 둘이 한 화면인 것이 계약이다: 처리방침 §5·§7이 "설정에서 거부할 수 있다"고 약속한 그 스위치라, 약속을 읽고 온 자리에서 바로 닿아야 한다.
   - **이용약관은 설정 최상위**에 남는다 — 개인정보 처리가 아니라 서비스 계약이다.
@@ -20,7 +20,7 @@
 - `presentation/` — `SettingsContract`(State/Intent/Event/SideEffect 통합 파일)·`SettingsViewModel`(`BaseViewModel`)·`SettingsScreen`. 신고 모달은 core:ui `UntangleReportSheet` 소비.
 - `presentation/privacy/` — `PrivacyContract`·`PrivacyViewModel`·`PrivacyScreen`. 이 화면이 쥔 상태는 기록 스위치 하나이고, 그 값의 출처는 저장소뿐이다.
 - `presentation/notification/` — `NotificationSettingsContract`·`NotificationSettingsViewModel`·`NotificationSettingsScreen`.
-- `presentation/component/SettingsRows.kt` — 세 화면이 공유하는 행 어휘(계약 §4-C 화면 전용 컴포저블의 `internal` sibling): `SettingsNavRow`(아이콘+제목+chevron — 하위 화면 진입·모달 열기·외부 링크가 같은 모양이라 한 컴포저블) · `ExternalLinkRow`(그 위에 `LocalUriHandler` 위임 — 피처는 `Intent`를 모른다 · `runCatching`으로 브라우저 부재 기기의 크래시 금지, 무음 실패 허용) · `SettingsToggleRow`(아이콘+제목+본문+`UntangleToggle`, 선택적 회색 `note` 블록 — 화면 이용 기록과 할 일 리마인더가 같은 카드다) · `DangerActionRow`(앱 초기화하기 — danger 틴트에 chevron 없음, `enabled=false`면 뮤트).
+- `presentation/component/SettingsRows.kt` — 세 화면이 공유하는 행 어휘(계약 §4-C 화면 전용 컴포저블의 `internal` sibling): `SettingsGroup`(흰 카드 컨테이너, `rows` 목록 사이에 인셋 구분선 자동 삽입 — 설정 목록 화면이 이걸로 그룹 4개를 쌓는다) · `SettingsNavRow`(아이콘+제목+chevron — 하위 화면 진입·모달 열기·외부 링크가 같은 모양이라 한 컴포저블, 카드는 그리지 않고 행만 그린다) · `ExternalLinkRow`(그 위에 `LocalUriHandler` 위임 — 피처는 `Intent`를 모른다 · `runCatching`으로 브라우저 부재 기기의 크래시 금지, 무음 실패 허용) · `SettingsToggleRow`(아이콘+제목+본문+`UntangleToggle`, 선택적 회색 `note` 블록 — 화면 이용 기록과 할 일 리마인더가 같은 카드다, 카드를 직접 그리는 유일한 행) · `DangerActionRow`(앱 초기화하기 — danger 틴트에 chevron 없음, `enabled=false`면 뮤트).
 - 두 화면의 상단 헤더는 core:ui `UntangleScreenHeader`(보관함과 공유) — 피처 로컬 헤더 복제 금지.
 - `data/remote/` — `dto/ReportRequest`(`@Serializable`) · service 2종(`Response<Unit>` 반환) · RemoteDataSource 2종(`checkResponse` 언랩만, 예외는 그대로 전파). `data/di/` — Service 모듈 2종(공유 `Retrofit`으로 생성) + Repository `@Binds` 모듈 2종. `data/repository/` — 구현 2종: `runCatching` 3분기(HTTP/오프라인/기타)가 **단일 에러 번역 지점**, 원격 결과는 경계 밖으로 Boolean만 내보낸다(전송 타입 노출 없음).
 - `domain/` — `model/ReportType`(**선언 순서가 시트 라벨 리스트와 인덱스 정렬 — load-bearing**), Repository 인터페이스 2종. **UseCase 층 없음** — 이 모듈의 도메인 동작은 전부 Repository 한 호출이라, 감싸면 위임만 하는 층이 생긴다. ViewModel이 Repository를 직접 주입받는다(#108이 feature:todo에서 세운 규칙).
