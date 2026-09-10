@@ -35,6 +35,7 @@ import com.untangle.core.ui.component.UntangleLoadingState
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.EditTodoSheet
+import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
 import com.untangle.feature.todo.presentation.component.homeItems
 
@@ -125,6 +126,14 @@ internal fun TodoScreen(
                 onIntent(TodoContract.Intent.SubmitNewTodo(title, minutes, memo, remindAt))
             },
             onDismiss = { onIntent(TodoContract.Intent.CloseAddSheet) },
+        )
+    }
+
+    state.feedbackStage?.let { stage ->
+        FeedbackSheet(
+            stage = stage,
+            onSend = { onIntent(TodoContract.Intent.SendFeedback(it)) },
+            onDismiss = { onIntent(TodoContract.Intent.CloseFeedbackSheet) },
         )
     }
 

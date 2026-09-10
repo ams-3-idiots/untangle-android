@@ -15,8 +15,10 @@ import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.model.todo.toEditDraft
+import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
+import com.untangle.feature.todo.domain.usecase.ConsiderFeedbackPromptUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.SetTodoReminderUseCase
@@ -41,6 +43,8 @@ internal class TodoViewModel @Inject constructor(
     private val saveTodoEdit: SaveTodoEditUseCase,
     private val setReminder: SetTodoReminderUseCase,
     private val repository: TodoRepository,
+    private val considerFeedbackPrompt: ConsiderFeedbackPromptUseCase,
+    private val feedback: FeedbackRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
@@ -89,6 +93,9 @@ internal class TodoViewModel @Inject constructor(
                     // 알림은 시트를 다시 열어 붙일 수 있다.
                     if (intent.remindAt != null && !setReminder(id, intent.remindAt)) {
                         notifyReminderRejected()
+                    }
+                    if (considerFeedbackPrompt()) {
+                        dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Ask))
                     }
                 }
             }
@@ -192,6 +199,24 @@ internal class TodoViewModel @Inject constructor(
                 val id = commitEditAndClose()
                 id?.let { setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = it))) }
             }
+
+            is TodoContract.Intent.SendFeedback -> viewModelScope.launch {
+                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Sending))
+                val sent = feedback.send(intent.text)
+                // 보내는 중에 닫았으면 결과로 시트를 되살리지 않는다 — 전송 자체는 이미 나갔다.
+                if (currentState.feedbackStage == null) return@launch
+                if (sent) {
+                    dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Done))
+                } else {
+                    dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Ask))
+                    setSideEffect(
+                        TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_feedback_send_failure)),
+                    )
+                }
+            }
+
+            TodoContract.Intent.CloseFeedbackSheet ->
+                dispatch(TodoContract.Event.FeedbackStageChanged(null))
 
             TodoContract.Intent.DeleteFromEdit -> {
                 val id = currentState.editTargetId
@@ -375,6 +400,8 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Event.DiscardPromptOpened -> state.copy(isDiscardPromptOpen = true)
             TodoContract.Event.DiscardPromptClosed -> state.copy(isDiscardPromptOpen = false)
+
+            is TodoContract.Event.FeedbackStageChanged -> state.copy(feedbackStage = event.stage)
         }
 
     /** 범위는 활성 ∪ 완료 — 좁히면 시트 안에서 완료한 할 일이 시트를 스스로 닫는다. */

@@ -8,8 +8,10 @@ import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
+import com.untangle.feature.todo.domain.usecase.ConsiderFeedbackPromptUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.SetTodoReminderUseCase
@@ -43,6 +45,8 @@ import org.junit.Test
 class TodoViewModelTest {
 
     private val repository: TodoRepository = mockk(relaxUnitFun = true)
+    private val considerFeedbackPrompt: ConsiderFeedbackPromptUseCase = mockk()
+    private val feedback: FeedbackRepository = mockk(relaxed = true)
     private val analytics = RecordingAnalyticsHelper()
 
     /** 시계를 고정해야 "지난 시각"이 달력이 아니라 이 값 기준으로 결정된다. */
@@ -57,6 +61,7 @@ class TodoViewModelTest {
         // 빈 스트림 2종이라도 combine은 한 번 방출한다(isLoading -> false).
         every { repository.observeHomeTasks(any()) } returns flowOf(emptyList())
         every { repository.observeSubtasks() } returns flowOf(emptyList())
+        coEvery { considerFeedbackPrompt(any()) } returns false
     }
 
     @After
@@ -80,6 +85,8 @@ class TodoViewModelTest {
         ),
         setReminder = SetTodoReminderUseCase(repository, clock),
         repository = repository,
+        considerFeedbackPrompt = considerFeedbackPrompt,
+        feedback = feedback,
         chatAutoOpenGate = gate,
         analytics = analytics,
     )
