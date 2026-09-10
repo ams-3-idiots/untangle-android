@@ -7,6 +7,7 @@ import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
+import com.untangle.feature.chat.domain.model.SessionTask
 import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
@@ -31,6 +32,28 @@ internal interface ChatRepository {
         message: String,
         tasks: List<SessionTaskInput>,
     ): ChatOutcome<ChatTurn>
+
+    /**
+     * 이 세션에 속한 활성 할 일 — 최상위 7개, 부모당 하위 7개(두 층). 전송 **순간에** 뜬다:
+     * 미리 떠 두면 대기 중 사용자가 바꾼 내용을 못 싣는다.
+     */
+    suspend fun sessionTasks(sessionId: String): List<SessionTaskInput>
+
+    /**
+     * type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). 반환은 반영 후 새 스냅샷.
+     *
+     * [sent]는 이 턴에 서버로 보낸 목록 — 대기 중 사용자가 손댄 것을 가려내는 기준선이자
+     * 삭제 대상의 범위다.
+     */
+    suspend fun applyTurn(
+        sessionId: String,
+        sent: List<SessionTaskInput>,
+        received: List<SessionTask>,
+    ): List<SessionTaskInput>
+
+    suspend fun attachToSession(sessionId: String, taskIds: List<String>)
+
+    suspend fun detachSession(sessionId: String)
 
     suspend fun dump(text: String): ChatOutcome<DumpResult>
 
