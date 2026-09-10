@@ -1,5 +1,7 @@
 package com.untangle.feature.chat.data.remote.service
 
+import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
+import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import com.untangle.feature.chat.data.remote.dto.DecomposeMessageRequest
 import com.untangle.feature.chat.data.remote.dto.DecomposeResponse
@@ -26,6 +28,13 @@ internal interface ChatSessionService {
     suspend fun createSession(
         @Header("Idempotency-Key") key: String,
     ): Response<CreateSessionResponse>
+
+    @POST("ai-sessions/{sessionId}/chat")
+    suspend fun chat(
+        @Path("sessionId") sessionId: String,
+        @Header("Idempotency-Key") key: String,
+        @Body body: ChatTurnRequest,
+    ): Response<ChatTurnResponse>
 
     @POST("ai-sessions/decompose")
     suspend fun startDecompose(

@@ -71,3 +71,43 @@ internal data class SuggestResponse(
     val nowTask: NowTaskDto? = null,
     val assistantText: String? = null,
 )
+
+@Serializable
+internal data class SubtaskDto(
+    val id: String? = null,
+    val title: String? = null,
+    val changeType: String? = null,
+)
+
+@Serializable
+internal data class SessionTaskDto(
+    val id: String? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val remindAt: String? = null,
+    val estimatedMinutes: Int? = null,
+    val changeType: String? = null,
+    val subtasks: List<SubtaskDto>? = null,
+)
+
+/**
+ * [type]이 턴 종류를 가른다 — 다른 필드의 유무로 추론하지 않는다.
+ * [tasks]는 변경 후 **전체 스냅샷**(배열 순서 = 실행 순서)이라 `null`(목록 없음)과 빈 배열(전부 삭제)이 다르다.
+ */
+@Serializable
+internal data class ChatTurnResponse(
+    val type: String? = null,
+    val outcome: String? = null,
+    val message: String? = null,
+    val options: List<String>? = null,
+    val tasks: List<SessionTaskDto>? = null,
+)
+
+/** 오류 본문(RFC7807, 401/404/422/429/503). 429는 [title]만이 할당량 소진과 일시 혼잡을 가른다. */
+@Serializable
+internal data class ProblemDto(
+    val type: String? = null,
+    val title: String? = null,
+    val status: Int? = null,
+    val detail: String? = null,
+)
