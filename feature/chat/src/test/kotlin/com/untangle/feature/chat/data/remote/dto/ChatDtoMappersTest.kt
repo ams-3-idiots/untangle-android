@@ -4,8 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
-import com.untangle.feature.chat.domain.model.SessionSubtaskInput
-import com.untangle.feature.chat.domain.model.SessionTaskInput
+import com.untangle.feature.chat.domain.model.SessionSubtask
+import com.untangle.feature.chat.domain.model.SessionTask
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.taskEntity
 import org.junit.Test
@@ -232,11 +232,13 @@ class ChatDtoMappersTest {
         assertThat(first.description).isEqualTo("주말까지")
         assertThat(first.remindAt).isEqualTo("2026-09-11T09:00:00Z")
         assertThat(first.estimatedMinutes).isEqualTo(120)
-        assertThat(first.changeType).isEqualTo(ChangeType.CREATED)
         assertThat(first.subtasks.map { it.title }).containsExactly("박스 사기", "짐 싸기").inOrder()
-        assertThat(first.subtasks.map { it.changeType })
-            .containsExactly(ChangeType.CREATED, ChangeType.UNCHANGED).inOrder()
-        assertThat(tasks.tasks[1].changeType).isEqualTo(ChangeType.EDITED)
+        // 항목·하위 단계가 한 맵을 쓰고, unchanged는 키가 없다.
+        assertThat(tasks.changes).containsExactly(
+            "t1", ChangeType.CREATED,
+            "s1", ChangeType.CREATED,
+            "t2", ChangeType.EDITED,
+        )
         assertThat(tasks.tasks[1].description).isEqualTo("")
         assertThat(tasks.tasks[1].subtasks).isEmpty()
     }
@@ -268,7 +270,7 @@ class ChatDtoMappersTest {
             tasks = emptyList(),
         ).toChatTurn()
         assertThat(emptySnapshot).isEqualTo(
-            ChatTurn.Tasks(TurnOutcome.DUMPED, "다 지웠어요", emptyList(), emptyList()),
+            ChatTurn.Tasks(TurnOutcome.DUMPED, "다 지웠어요", emptyList(), emptyList(), emptyMap()),
         )
     }
 
@@ -298,7 +300,7 @@ class ChatDtoMappersTest {
         assertThat(turn).isInstanceOf(ChatTurn.Tasks::class.java)
         val tasks = turn as ChatTurn.Tasks
         assertThat(tasks.outcome).isEqualTo(TurnOutcome.UNKNOWN)
-        assertThat(tasks.tasks.single().changeType).isEqualTo(ChangeType.UNCHANGED)
+        assertThat(tasks.changes).isEmpty()
     }
 
     @Test
@@ -321,6 +323,7 @@ class ChatDtoMappersTest {
         ).toChatTurn()
 
         val tasks = (turn as ChatTurn.Tasks).tasks
+        assertThat(turn.changes).isEmpty() // changeType 없는 응답 = 바뀐 것 없음
         assertThat(tasks.map { it.id }).containsExactly("t2")
         assertThat(tasks.single().subtasks.map { it.id }).containsExactly("s2")
     }
@@ -352,14 +355,14 @@ class ChatDtoMappersTest {
 
     @Test
     fun `toRequestDto carries the subtasks, defaults and optional metadata onto the wire`() {
-        val dto = SessionTaskInput(
+        val dto = SessionTask(
             id = "t1",
             title = "이사 준비",
             remindAt = "2026-09-11T09:00:00Z",
             estimatedMinutes = 120,
             subtasks = listOf(
-                SessionSubtaskInput(id = "s1", title = "박스 사기"),
-                SessionSubtaskInput(id = "s2", title = "짐 싸기"),
+                SessionSubtask(id = "s1", title = "박스 사기"),
+                SessionSubtask(id = "s2", title = "짐 싸기"),
             ),
         ).toRequestDto()
 
@@ -371,7 +374,7 @@ class ChatDtoMappersTest {
         assertThat(dto.subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
         assertThat(dto.subtasks.map { it.title }).containsExactly("박스 사기", "짐 싸기").inOrder()
 
-        val bare = SessionTaskInput(id = "t2", title = "빨래", description = "흰옷").toRequestDto()
+        val bare = SessionTask(id = "t2", title = "빨래", description = "흰옷").toRequestDto()
         assertThat(bare.description).isEqualTo("흰옷")
         assertThat(bare.remindAt).isNull()
         assertThat(bare.estimatedMinutes).isNull()

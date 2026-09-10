@@ -8,7 +8,6 @@ import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SessionTask
-import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
 import kotlinx.coroutines.flow.Flow
@@ -30,14 +29,14 @@ internal interface ChatRepository {
     suspend fun chat(
         sessionId: String,
         message: String,
-        tasks: List<SessionTaskInput>,
+        tasks: List<SessionTask>,
     ): ChatOutcome<ChatTurn>
 
     /**
      * 이 세션에 속한 활성 할 일 — 최상위 7개, 부모당 하위 7개(두 층). 전송 **순간에** 뜬다:
      * 미리 떠 두면 대기 중 사용자가 바꾼 내용을 못 싣는다.
      */
-    suspend fun sessionTasks(sessionId: String): List<SessionTaskInput>
+    suspend fun sessionTasks(sessionId: String): List<SessionTask>
 
     /**
      * type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). 반환은 반영 후 새 스냅샷.
@@ -47,9 +46,9 @@ internal interface ChatRepository {
      */
     suspend fun applyTurn(
         sessionId: String,
-        sent: List<SessionTaskInput>,
+        sent: List<SessionTask>,
         received: List<SessionTask>,
-    ): List<SessionTaskInput>
+    ): List<SessionTask>
 
     suspend fun attachToSession(sessionId: String, taskIds: List<String>)
 

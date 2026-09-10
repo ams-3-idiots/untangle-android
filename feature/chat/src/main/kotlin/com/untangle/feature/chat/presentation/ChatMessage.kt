@@ -230,6 +230,12 @@ internal val GREETING_IDS: Set<String> = setOf(GREETING_ID, ONB_GREETING_ID)
 internal fun ChatMessage.Ai.displayText(userName: String?): String =
     if (id in GREETING_IDS) greetingText(userName) else text
 
+/**
+ * 그릴 수 없는 턴의 말풍선 카피. 리소스가 아닌 이유는 `BD_RESULT_FALLBACK`과 같다 —
+ * [ChatMessage.Ai]의 `text`가 되어 히스토리에 **직렬화**된다.
+ */
+internal const val UNKNOWN_TURN_TEXT = "이 답변을 표시하려면 앱을 업데이트해 주세요."
+
 internal const val BD_RESULT_BASE = "bd_result"
 internal const val AD_RESULT_BASE = "ad_result"
 internal const val SP_TURN_BASE = "sp_turn"
@@ -288,8 +294,9 @@ internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = build
     when (state.mode) {
         // Idle: 인사는 history에 있다. 단 온보딩에서 판정이 축하 분기로 끝나면(정원 폴백) 대화도
         // 입력도 닫혀 강제 시트를 나갈 문이 없다 — 여기서 연다.
-        ChatMode.None -> if (state.onboarding && state.entry == ChatEntry.AllDone) {
-            add(ChatMessage.HomeCta)
+        ChatMode.None -> {
+            if (state.onboarding && state.entry == ChatEntry.AllDone) add(ChatMessage.HomeCta)
+            if (state.thinking) add(ChatMessage.Typing)
         }
 
         ChatMode.BrainDump -> {

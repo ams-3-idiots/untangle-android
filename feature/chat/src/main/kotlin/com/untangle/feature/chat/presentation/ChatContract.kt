@@ -3,8 +3,10 @@ package com.untangle.feature.chat.presentation
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.navigation.ChatStartMode
+import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.SavedTodo
+import com.untangle.feature.chat.domain.model.SessionTask
 
 internal interface ChatContract {
 
@@ -35,6 +37,10 @@ internal interface ChatContract {
         val onboardingFailure: OnboardingAiFailure? = null,
         val whatNowRec: WhatNowRecommendation? = null,
         val aiSessionId: String? = null,
+        /** 서버 세션 목록의 로컬 사본 — 반영(`applyTurn`)을 거치지 않고 화면 목록만 바꾸지 않는다. */
+        val sessionTasks: List<SessionTask> = emptyList(),
+        /** 마지막 턴이 준 선택지. */
+        val options: List<String> = emptyList(),
         val checkedCardIds: Set<String> = emptySet(),
         val savedTasks: List<SavedTodo> = emptyList(),
         val splitPickId: String? = null,
@@ -92,6 +98,8 @@ internal interface ChatContract {
         data class SelectMode(val mode: ChatMode) : Intent
 
         data class Send(val text: String) : Intent
+
+        data class SendTurn(val text: String) : Intent
 
         data class ToggleCard(val id: String) : Intent
 
@@ -155,6 +163,16 @@ internal interface ChatContract {
         data class SplitTargetCreated(val id: String, val title: String) : Event
 
         data class TurnSubmitted(val text: String) : Event
+
+        data class TurnSent(val text: String) : Event
+
+        data class TurnReceived(
+            val turn: ChatTurn,
+            val sessionId: String,
+            val tasks: List<SessionTask>,
+        ) : Event
+
+        data class TurnFailed(val sessionExpired: Boolean) : Event
 
         data class SplitContinued(val text: String) : Event
 
