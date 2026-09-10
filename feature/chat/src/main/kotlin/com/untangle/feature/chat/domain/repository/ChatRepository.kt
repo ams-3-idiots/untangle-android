@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.domain.repository
 
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
@@ -68,4 +69,15 @@ internal interface ChatRepository {
      * 걸면 호출이 계속 실패할 때 dismiss 불가 시트를 빠져나갈 방법이 없다.
      */
     suspend fun setOnboardingChatDone()
+
+    /** 보관된 지금 세션. 행이 없으면 null. */
+    suspend fun loadConversation(): ChatRecord?
+
+    /** 전체 교체 — 한 트랜잭션. `sessionId`가 null이면 부르지 않는다(호출자 책임). */
+    suspend fun saveConversation(record: ChatRecord)
+
+    suspend fun clearConversation()
+
+    /** 서버 세션이 사라졌을 때: 기록은 남기고 식별자만 버린다. */
+    suspend fun clearSessionId()
 }

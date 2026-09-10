@@ -12,6 +12,9 @@ import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
+import com.untangle.feature.chat.data.local.ChatConversationDao
+import com.untangle.feature.chat.data.local.ChatMessageEntity
+import com.untangle.feature.chat.data.local.ChatSessionEntity
 import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
@@ -31,6 +34,8 @@ import com.untangle.feature.chat.data.remote.dto.toSingleAddResult
 import com.untangle.feature.chat.data.remote.dto.toSuggestResult
 import com.untangle.feature.chat.data.remote.dto.toTodayTaskDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatRecord
+import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
@@ -58,6 +63,7 @@ internal class ChatRepositoryImpl @Inject constructor(
     private val userPreferences: UserPreferencesDataSource,
     private val tti: TtiTracker,
     private val transactions: TransactionRunner,
+    private val conversations: ChatConversationDao,
 ) : ChatRepository {
 
 
@@ -248,6 +254,30 @@ internal class ChatRepositoryImpl @Inject constructor(
         userPreferences.setOnboardingChatDone()
     }
 
+    override suspend fun loadConversation(): ChatRecord? {
+        val session = conversations.getSession() ?: return null
+        return ChatRecord(
+            sessionId = session.sessionId,
+            turnSeq = session.turnSeq,
+            messages = conversations.getMessages().toRecordMessages(),
+        )
+    }
+
+    override suspend fun saveConversation(record: ChatRecord) {
+        conversations.replace(
+            ChatSessionEntity(sessionId = record.sessionId, turnSeq = record.turnSeq),
+            record.toRows(),
+        )
+    }
+
+    override suspend fun clearConversation() {
+        conversations.clear()
+    }
+
+    override suspend fun clearSessionId() {
+        conversations.clearSessionId()
+    }
+
 
     override suspend fun chat(
         sessionId: String,
@@ -371,3 +401,14 @@ internal class ChatRepositoryImpl @Inject constructor(
 
 /** 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다. */
 private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
+
+/** sessionId가 null인 레코드는 호출자가 [ChatRepository.saveConversation]을 부르지 않는다. */
+private fun ChatRecord.toRows(): List<ChatMessageEntity> {
+    val sid = requireNotNull(sessionId) { "saveConversation requires a sessionId" }
+    return messages.mapIndexed { seq, m ->
+        ChatMessageEntity(sessionId = sid, seq = seq, id = m.id, fromUser = m.fromUser, text = m.text)
+    }
+}
+
+private fun List<ChatMessageEntity>.toRecordMessages(): List<ChatRecordMessage> =
+    map { ChatRecordMessage(id = it.id, fromUser = it.fromUser, text = it.text) }
