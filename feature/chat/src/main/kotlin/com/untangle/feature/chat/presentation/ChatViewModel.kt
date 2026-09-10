@@ -1120,6 +1120,9 @@ internal class ChatViewModel @Inject constructor(
         else -> uiText(R.string.chat_error_unknown)
     }
 
+    private fun ChatOutcome.Failure.toUserMessage(): UiText =
+        if (quotaExceeded) uiText(R.string.chat_error_quota_exceeded) else status.toUserMessage()
+
     private fun Set<String>.toggle(id: String): Set<String> =
         if (id in this) this - id else this + id
 

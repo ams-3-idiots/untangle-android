@@ -86,13 +86,15 @@ internal fun taskEntity(
     updatedAt = updatedAt,
 )
 
+/** [body]는 `checkResponse`가 싣는 그대로의 에러 본문 원문(`cause.message`). */
 internal fun httpError(
     status: HttpResponseStatus,
     rawCode: Int = status.code,
+    body: String? = null,
 ): HttpResponseException = HttpResponseException(
     status = status,
     rawCode = rawCode,
     errorRequestUrl = "https://api.example/api/v1/x",
     msg = "boom",
-    cause = null,
+    cause = body?.let(::Throwable),
 )

@@ -2,6 +2,7 @@ package com.untangle.feature.chat.presentation
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.network.error.HttpResponseStatus
+import com.untangle.feature.chat.domain.model.ChatOutcome
 
 /**
  * 이벤트 이름·파라미터 키·wire 값의 단일 출처. 세 제약이 이 파일의 형태를 정한다.
@@ -54,6 +55,7 @@ internal fun ChatMode.committedTaskSource(): TaskSource = when (this) {
 /**
  * [ChatViewModel]이 사용자 문구를 고르는 분기와 **같은 분기** — 한쪽만 고치면 화면과 로그가 다른
  * 이야기를 한다. 원본 코드는 `http_code`가 따로 싣는다(5xx 안에서 503과 500은 다음 행동이 다르다).
+ * 아래 [ChatOutcome.Failure] 오버로드도 같은 규율이다 — 두 분기의 순서와 갈림점이 같아야 한다.
  */
 internal fun HttpResponseStatus?.wireName(): String = when {
     this == null -> "offline"
@@ -64,6 +66,9 @@ internal fun HttpResponseStatus?.wireName(): String = when {
     code == 401 || code == 403 -> "unauthorized"
     else -> "unknown"
 }
+
+internal fun ChatOutcome.Failure.wireName(): String =
+    if (quotaExceeded) "quota_exceeded" else status.wireName()
 
 /** [HttpResponseStatus.Unknown]의 -1은 코드가 아니라 "모델에 없음"이라 싣지 않는다. */
 private fun HttpResponseStatus?.httpCodeOrNull(): Long? = this?.code?.takeIf { it > 0 }?.toLong()
