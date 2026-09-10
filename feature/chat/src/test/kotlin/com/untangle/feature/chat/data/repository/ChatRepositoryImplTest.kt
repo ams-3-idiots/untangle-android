@@ -939,7 +939,7 @@ class ChatRepositoryImplTest {
         )
 
         coVerify {
-            conversations.replace(ChatSessionEntity(sessionId = "s1", turnSeq = 3), any())
+            conversations.replace(ChatSessionEntity(sessionId = "s1", expired = false, turnSeq = 3), any())
         }
         assertThat(captured.captured).containsExactly(
             ChatMessageEntity(sessionId = "s1", seq = 0, id = "", fromUser = true, text = "안녕"),
@@ -955,9 +955,9 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `loadConversation maps the stored session and messages in order`() = runTest {
-        coEvery { conversations.getSession() } returns ChatSessionEntity(sessionId = "s1", turnSeq = 4)
-        coEvery { conversations.getMessages() } returns listOf(
+    fun `loadConversation maps the stored session and its own messages in order`() = runTest {
+        coEvery { conversations.getSession() } returns ChatSessionEntity(sessionId = "s1", expired = false, turnSeq = 4)
+        coEvery { conversations.getMessages("s1") } returns listOf(
             ChatMessageEntity(sessionId = "s1", seq = 0, id = "", fromUser = true, text = "안녕"),
             ChatMessageEntity(sessionId = "s1", seq = 1, id = "turn#1", fromUser = false, text = "응답"),
         )
@@ -976,17 +976,31 @@ class ChatRepositoryImplTest {
         )
     }
 
+    /** 만료된 포인터는 다음 전송이 새 세션을 발급하도록 sessionId를 null로 내보낸다 — 메시지는 그대로. */
     @Test
-    fun `clearConversation delegates to the dao`() = runTest {
-        repo.clearConversation()
+    fun `loadConversation nulls out an expired sessionId but keeps its messages`() = runTest {
+        coEvery { conversations.getSession() } returns ChatSessionEntity(sessionId = "s1", expired = true, turnSeq = 4)
+        coEvery { conversations.getMessages("s1") } returns listOf(
+            ChatMessageEntity(sessionId = "s1", seq = 0, id = "", fromUser = true, text = "안녕"),
+        )
 
-        coVerify { conversations.clear() }
+        val record = repo.loadConversation()
+
+        assertThat(record?.sessionId).isNull()
+        assertThat(record?.messages).hasSize(1)
     }
 
     @Test
-    fun `clearSessionId delegates to the dao`() = runTest {
-        repo.clearSessionId()
+    fun `startNewConversation deletes only the pointer`() = runTest {
+        repo.startNewConversation()
 
-        coVerify { conversations.clearSessionId() }
+        coVerify { conversations.deleteSession() }
+    }
+
+    @Test
+    fun `expireSession marks the pointer expired`() = runTest {
+        repo.expireSession()
+
+        coVerify { conversations.markExpired() }
     }
 }

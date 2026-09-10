@@ -255,27 +255,28 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     override suspend fun loadConversation(): ChatRecord? {
-        val session = conversations.getSession() ?: return null
+        val pointer = conversations.getSession() ?: return null
         return ChatRecord(
-            sessionId = session.sessionId,
-            turnSeq = session.turnSeq,
-            messages = conversations.getMessages().toRecordMessages(),
+            sessionId = if (pointer.expired) null else pointer.sessionId,
+            turnSeq = pointer.turnSeq,
+            messages = conversations.getMessages(pointer.sessionId).toRecordMessages(),
         )
     }
 
     override suspend fun saveConversation(record: ChatRecord) {
+        val sid = requireNotNull(record.sessionId) { "saveConversation requires a sessionId" }
         conversations.replace(
-            ChatSessionEntity(sessionId = record.sessionId, turnSeq = record.turnSeq),
-            record.toRows(),
+            ChatSessionEntity(sessionId = sid, expired = false, turnSeq = record.turnSeq),
+            record.toRows(sid),
         )
     }
 
-    override suspend fun clearConversation() {
-        conversations.clear()
+    override suspend fun startNewConversation() {
+        conversations.deleteSession()
     }
 
-    override suspend fun clearSessionId() {
-        conversations.clearSessionId()
+    override suspend fun expireSession() {
+        conversations.markExpired()
     }
 
 
@@ -402,13 +403,10 @@ internal class ChatRepositoryImpl @Inject constructor(
 /** 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다. */
 private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
 
-/** sessionId가 null인 레코드는 호출자가 [ChatRepository.saveConversation]을 부르지 않는다. */
-private fun ChatRecord.toRows(): List<ChatMessageEntity> {
-    val sid = requireNotNull(sessionId) { "saveConversation requires a sessionId" }
-    return messages.mapIndexed { seq, m ->
-        ChatMessageEntity(sessionId = sid, seq = seq, id = m.id, fromUser = m.fromUser, text = m.text)
+private fun ChatRecord.toRows(sessionId: String): List<ChatMessageEntity> =
+    messages.mapIndexed { seq, m ->
+        ChatMessageEntity(sessionId = sessionId, seq = seq, id = m.id, fromUser = m.fromUser, text = m.text)
     }
-}
 
 private fun List<ChatMessageEntity>.toRecordMessages(): List<ChatRecordMessage> =
     map { ChatRecordMessage(id = it.id, fromUser = it.fromUser, text = it.text) }

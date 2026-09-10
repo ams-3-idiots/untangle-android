@@ -34,6 +34,9 @@ class ChatConversationDaoTest {
         db.close()
     }
 
+    private fun session(sessionId: String, turnSeq: Int, expired: Boolean = false) =
+        ChatSessionEntity(sessionId = sessionId, expired = expired, turnSeq = turnSeq)
+
     private fun messages(sessionId: String, vararg texts: String) =
         texts.mapIndexed { index, text ->
             ChatMessageEntity(sessionId = sessionId, seq = index, id = "msg-$index", fromUser = index % 2 == 0, text = text)
@@ -41,38 +44,57 @@ class ChatConversationDaoTest {
 
     @Test
     fun replace_thenGetSessionAndGetMessages_returnsWhatWasWrittenInOrder() = runTest {
-        val session = ChatSessionEntity(sessionId = "s1", turnSeq = 2)
+        val session = session("s1", turnSeq = 2)
         val rows = messages("s1", "hi", "hello")
 
         dao.replace(session, rows)
 
         assertThat(dao.getSession()).isEqualTo(session)
-        assertThat(dao.getMessages()).containsExactly(rows[0], rows[1]).inOrder()
+        assertThat(dao.getMessages("s1")).containsExactly(rows[0], rows[1]).inOrder()
     }
 
     @Test
     fun replace_calledTwice_doesNotKeepTheFirstMessages() = runTest {
-        dao.replace(ChatSessionEntity(sessionId = "s1", turnSeq = 1), messages("s1", "first"))
+        dao.replace(session("s1", turnSeq = 1), messages("s1", "first"))
 
         val second = messages("s1", "second", "third")
-        dao.replace(ChatSessionEntity(sessionId = "s1", turnSeq = 2), second)
+        dao.replace(session("s1", turnSeq = 2), second)
 
-        assertThat(dao.getMessages()).containsExactly(second[0], second[1]).inOrder()
+        assertThat(dao.getMessages("s1")).containsExactly(second[0], second[1]).inOrder()
+    }
+
+    /** 새로고침(포인터를 다른 세션으로 옮김) 뒤에도 옛 세션의 행은 지워지지 않는다. */
+    @Test
+    fun replace_forANewSession_doesNotDeleteAnotherSessionsRows() = runTest {
+        val rowsA = messages("A", "옛 세션")
+        dao.replace(session("A", turnSeq = 1), rowsA)
+
+        val rowsB = messages("B", "새 세션")
+        dao.replace(session("B", turnSeq = 1), rowsB)
+
+        assertThat(dao.getMessages("A")).containsExactly(rowsA[0])
+        assertThat(dao.getMessages("B")).containsExactly(rowsB[0])
     }
 
     @Test
-    fun clearSessionId_dropsOnlyTheSessionId_clearDropsEverything() = runTest {
-        val rows = messages("s1", "hi")
-        dao.replace(ChatSessionEntity(sessionId = "s1", turnSeq = 1), rows)
+    fun deleteSession_dropsOnlyThePointer_theSessionsMessagesRemain() = runTest {
+        val rows = messages("A", "hi")
+        dao.replace(session("A", turnSeq = 1), rows)
 
-        dao.clearSessionId()
-
-        assertThat(dao.getSession()?.sessionId).isNull()
-        assertThat(dao.getMessages()).containsExactly(rows[0])
-
-        dao.clear()
+        dao.deleteSession()
 
         assertThat(dao.getSession()).isNull()
-        assertThat(dao.getMessages()).isEmpty()
+        assertThat(dao.getMessages("A")).containsExactly(rows[0])
+    }
+
+    @Test
+    fun markExpired_flagsThePointerWithoutTouchingMessages() = runTest {
+        val rows = messages("A", "hi")
+        dao.replace(session("A", turnSeq = 1), rows)
+
+        dao.markExpired()
+
+        assertThat(dao.getSession()?.expired).isTrue()
+        assertThat(dao.getMessages("A")).containsExactly(rows[0])
     }
 }

@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "11c858b9079b1ebc12474740de9e6212",
+    "identityHash": "0d5e00d0f675ef2ee17426c8bfa1ca51",
     "entities": [
       {
         "tableName": "chat_session",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` INTEGER NOT NULL, `session_id` TEXT, `turn_seq` INTEGER NOT NULL, PRIMARY KEY(`key`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`key` INTEGER NOT NULL, `session_id` TEXT NOT NULL, `expired` INTEGER NOT NULL, `turn_seq` INTEGER NOT NULL, PRIMARY KEY(`key`))",
         "fields": [
           {
             "fieldPath": "key",
@@ -17,7 +17,14 @@
           {
             "fieldPath": "sessionId",
             "columnName": "session_id",
-            "affinity": "TEXT"
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "expired",
+            "columnName": "expired",
+            "affinity": "INTEGER",
+            "notNull": true
           },
           {
             "fieldPath": "turnSeq",
@@ -79,7 +86,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '11c858b9079b1ebc12474740de9e6212')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0d5e00d0f675ef2ee17426c8bfa1ca51')"
     ]
   }
 }
