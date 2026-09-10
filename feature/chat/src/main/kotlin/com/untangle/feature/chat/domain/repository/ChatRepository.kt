@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.domain.repository
 
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
@@ -68,4 +69,12 @@ internal interface ChatRepository {
      * 걸면 호출이 계속 실패할 때 dismiss 불가 시트를 빠져나갈 방법이 없다.
      */
     suspend fun setOnboardingChatDone()
+
+    suspend fun loadConversation(): ChatRecord?
+
+    suspend fun saveConversation(record: ChatRecord)
+
+    suspend fun startNewConversation()
+
+    suspend fun expireSession()
 }

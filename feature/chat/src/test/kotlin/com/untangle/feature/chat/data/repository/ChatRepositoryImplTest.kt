@@ -11,6 +11,9 @@ import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.committed
+import com.untangle.feature.chat.data.local.ChatConversationDao
+import com.untangle.feature.chat.data.local.ChatMessageEntity
+import com.untangle.feature.chat.data.local.ChatSessionEntity
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
@@ -22,6 +25,8 @@ import com.untangle.feature.chat.data.remote.dto.SuggestRequest
 import com.untangle.feature.chat.data.remote.dto.SuggestResponse
 import com.untangle.feature.chat.data.remote.dto.TaskDraftDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatRecord
+import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.SessionSubtask
@@ -54,8 +59,9 @@ class ChatRepositoryImplTest {
     private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
     private val tti: TtiTracker = mockk(relaxed = true)
     private val transactions: TransactionRunner = mockk()
+    private val conversations: ChatConversationDao = mockk(relaxed = true)
     private val repo =
-        ChatRepositoryImpl(dao, remote, crashReporter, userPreferences, tti, transactions)
+        ChatRepositoryImpl(dao, remote, crashReporter, userPreferences, tti, transactions, conversations)
 
     @Before
     fun runTransactionsInline() {
@@ -915,4 +921,85 @@ class ChatRepositoryImplTest {
         description: String = "",
         subtasks: List<SessionSubtask> = emptyList(),
     ): SessionTask = SessionTask(id = id, title = title, description = description, subtasks = subtasks)
+
+    @Test
+    fun `saveConversation replaces the session and messages as seq 0 dot dot n minus 1`() = runTest {
+        val captured = slot<List<ChatMessageEntity>>()
+        coEvery { conversations.replace(any(), capture(captured)) } just Runs
+
+        repo.saveConversation(
+            ChatRecord(
+                sessionId = "s1",
+                turnSeq = 3,
+                messages = listOf(
+                    ChatRecordMessage(id = "", fromUser = true, text = "안녕"),
+                    ChatRecordMessage(id = "turn#1", fromUser = false, text = "응답"),
+                ),
+            ),
+        )
+
+        coVerify {
+            conversations.replace(ChatSessionEntity(sessionId = "s1", expired = false, turnSeq = 3), any())
+        }
+        assertThat(captured.captured).containsExactly(
+            ChatMessageEntity(sessionId = "s1", seq = 0, id = "", fromUser = true, text = "안녕"),
+            ChatMessageEntity(sessionId = "s1", seq = 1, id = "turn#1", fromUser = false, text = "응답"),
+        ).inOrder()
+    }
+
+    @Test
+    fun `loadConversation returns null when no session row is stored`() = runTest {
+        coEvery { conversations.getSession() } returns null
+
+        assertThat(repo.loadConversation()).isNull()
+    }
+
+    @Test
+    fun `loadConversation maps the stored session and its own messages in order`() = runTest {
+        coEvery { conversations.getSession() } returns ChatSessionEntity(sessionId = "s1", expired = false, turnSeq = 4)
+        coEvery { conversations.getMessages("s1") } returns listOf(
+            ChatMessageEntity(sessionId = "s1", seq = 0, id = "", fromUser = true, text = "안녕"),
+            ChatMessageEntity(sessionId = "s1", seq = 1, id = "turn#1", fromUser = false, text = "응답"),
+        )
+
+        val record = repo.loadConversation()
+
+        assertThat(record).isEqualTo(
+            ChatRecord(
+                sessionId = "s1",
+                turnSeq = 4,
+                messages = listOf(
+                    ChatRecordMessage(id = "", fromUser = true, text = "안녕"),
+                    ChatRecordMessage(id = "turn#1", fromUser = false, text = "응답"),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `loadConversation nulls out an expired sessionId but keeps its messages`() = runTest {
+        coEvery { conversations.getSession() } returns ChatSessionEntity(sessionId = "s1", expired = true, turnSeq = 4)
+        coEvery { conversations.getMessages("s1") } returns listOf(
+            ChatMessageEntity(sessionId = "s1", seq = 0, id = "", fromUser = true, text = "안녕"),
+        )
+
+        val record = repo.loadConversation()
+
+        assertThat(record?.sessionId).isNull()
+        assertThat(record?.messages).hasSize(1)
+    }
+
+    @Test
+    fun `startNewConversation deletes only the pointer`() = runTest {
+        repo.startNewConversation()
+
+        coVerify { conversations.deleteSession() }
+    }
+
+    @Test
+    fun `expireSession marks the pointer expired`() = runTest {
+        repo.expireSession()
+
+        coVerify { conversations.markExpired() }
+    }
 }

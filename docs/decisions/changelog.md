@@ -10,6 +10,7 @@ Untangle Android 저장소의 구조·계약·제품 결정 이력. 루트 `CLAU
 
 | 날짜 | 변경 내용 | 대상 | 사유 |
 |------|----------|------|------|
+| 2026-09-10 | **chat 대화 기록 로컬 보관과 새로고침** — `feature:chat` 소유 Room DB `ChatDatabase`(`chat_session` 포인터 단일 행 + `chat_messages` 여러 세션 공존), 저장 대상은 사용자 발화+`turn#` 응답만, `Enter` 복원(VM 생존 시 생략), `Intent.Refresh`=포인터만 삭제(로컬은 아무것도 지우지 않는다·시트 상단 왼쪽 아이콘·확인 없음), 404=만료 표시만, 온보딩 제외, SavedStateHandle history·session 키 삭제. 계약 §3-A에 **피처 전용 Room DB 셀** 신설 [#342, 팀 스펙 #306] | feature:chat · 계약 §3-A · iOS 가이드 | 팀 스펙 #306 D1~D3 + 사용자 결정 3건(피처 소유 DB · 새로고침은 지우지 않고 새 세션으로 옮긴다 · 온보딩 제외). iOS 구현 issue untangle-ios#231. 계정 삭제 wipe는 feature↛feature라 범위 밖(후속) |
 | 2026-06-29 | 초기 하네스 구성 (에이전트 5 + 스킬 6 + 오케스트레이터) | 전체 | - |
 | 2026-06-29 | feature:capture→inbox 리네임, chat→core:network 의존 제거(원격은 core:data 경유), 도메인/동작을 placeholder 범위로 완화(확정=기술스택·모듈구조·의존성규칙뿐) | contract·feature·core 전반 | 사용자 검토 피드백 |
 | 2026-06-29 | 토대 구현: build-logic(convention 8) + 카탈로그 + 13모듈 stub, compileSdk 36(core-ktx 1.18.0·lifecycle 2.10.0로 정렬), JDK17 daemon toolchain(포터블), android 모듈 manifest 구비, `:app:assembleDebug` green | 토대 전반 | "토대만 먼저" |

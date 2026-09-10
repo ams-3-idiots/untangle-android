@@ -14,6 +14,7 @@ import com.untangle.core.navigation.ChatStartMode
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.CommittedTask
@@ -29,40 +30,24 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.inject.Inject
 
-private const val KEY_HISTORY = "chat_history"
-
 private const val ONBOARDING_DECOMPOSE_RETRIES = 1
 
-/**
- * 이 플래그가 없으면 새로운 락이 생긴다: 진입 시 기록하는 완료 플래그가 착지하기 전에 프로세스가
- * 죽으면 게이트는 여전히 시트를 강제하는데, [com.untangle.feature.chat.ChatSheet]의
- * `rememberSaveable initialized` 가드는 복원되어 `Enter`를 다시 쏘지 않는다 → 온보딩 시드가 없는
- * dismiss 불가 시트만 남는다.
- */
+// 3상태: null = 미진입 · true = 온보딩 · false = 일반 진입 완료. 프로세스 데스 복원은 ChatSheet의
+// rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지 않으므로 이 값이 복원 여부의 유일한 표식이다.
 private const val KEY_ONBOARDING = "chat.onboarding"
 
 /**
- * 함께 저장해 프로세스 데스 복원이 **fresh** 결과 id를 이어 발급하게 한다: 복원된 스크롤백엔 죽기
- * 전 `"bd_result#n"` 버블이 남아 있어, 카운터를 0부터 다시 세면 새 턴이 그 id를 재사용한다(신고가
- * 두 줄을 대상으로 지목).
+ * 프로세스 데스 복원이 **fresh** 결과 id를 이어 발급하게 한다: 복원된 스크롤백엔 죽기 전
+ * `"turn#n"` 버블이 남아 있어, 카운터를 0부터 다시 세면 새 턴이 그 id를 재사용한다(신고가 두 줄을
+ * 대상으로 지목).
  */
 private const val KEY_TURN_SEQ = "chat.turn_seq"
 
-private const val KEY_SESSION_ID = "chat_session_id"
-
-private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
-    if (handle.get<Boolean>(KEY_ONBOARDING) == true) return onboardingGreetingHistory()
-    val restored = handle.get<String>(KEY_HISTORY)?.let { json ->
-        runCatching { Json.decodeFromString<List<ChatMessage>>(json) }.getOrNull()
-    }
-    return restored?.takeIf { it.isNotEmpty() } ?: greetingHistory()
-}
+private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> =
+    if (handle.get<Boolean>(KEY_ONBOARDING) == true) onboardingGreetingHistory() else greetingHistory()
 
 /**
  * 쪼개기의 분리 축은 **요청 종류**(`startDecompose`/`continueDecompose`)다 — 이름은 추적을 **열 때**
@@ -96,7 +81,6 @@ internal class ChatViewModel @Inject constructor(
     ChatContract.State(
         history = restoreInitialHistory(savedStateHandle),
         turnSeq = savedStateHandle.get<Int>(KEY_TURN_SEQ) ?: 0,
-        aiSessionId = savedStateHandle.get<String>(KEY_SESSION_ID),
     ),
 ) {
 
@@ -133,6 +117,9 @@ internal class ChatViewModel @Inject constructor(
     private var entryRestoreJob: Job? = null
 
     init {
+        // turnSeq 관찰자가 첫 방출을 곧바로 핸들에 쓰므로 그 전에 읽는다.
+        val restoredSession = savedStateHandle.get<Boolean>(KEY_ONBOARDING)
+
         viewModelScope.launch {
             var wasVisible = false
             uiState.collect { state ->
@@ -143,22 +130,19 @@ internal class ChatViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            uiState.map { it.history }.distinctUntilChanged().collect { history ->
-                savedStateHandle[KEY_HISTORY] = Json.encodeToString(history)
-            }
-        }
-
-        viewModelScope.launch {
             uiState.map { it.turnSeq }.distinctUntilChanged().collect { turnSeq ->
                 savedStateHandle[KEY_TURN_SEQ] = turnSeq
             }
         }
 
-        // 세션 id만 — 목록은 서버·Room에 있고 스냅샷은 전송 순간에 다시 뜬다.
         viewModelScope.launch {
-            uiState.map { it.aiSessionId }.distinctUntilChanged().collect { sessionId ->
-                savedStateHandle[KEY_SESSION_ID] = sessionId
-            }
+            uiState.map { Triple(it.aiSessionId, it.turnSeq, it.history.toRecordMessages()) }
+                .distinctUntilChanged()
+                .collect { (sessionId, turnSeq, messages) ->
+                    if (sessionId != null && !currentState.onboarding) {
+                        repository.saveConversation(ChatRecord(sessionId, turnSeq, messages))
+                    }
+                }
         }
 
         viewModelScope.launch {
@@ -167,10 +151,10 @@ internal class ChatViewModel @Inject constructor(
             }
         }
 
-        if (savedStateHandle.get<Boolean>(KEY_ONBOARDING) == true) {
-            enterOnboarding()
-        } else if (savedStateHandle.get<String>(KEY_HISTORY) != null) {
-            entryRestoreJob = viewModelScope.launch { resolveEntry() }
+        when (restoredSession) {
+            true -> enterOnboarding()
+            false -> entryRestoreJob = viewModelScope.launch { restoreConversation() }
+            null -> Unit
         }
     }
 
@@ -226,6 +210,8 @@ internal class ChatViewModel @Inject constructor(
                 dispatch(ChatContract.Event.ReportClosed)
 
             ChatContract.Intent.Commit -> onCommit()
+
+            ChatContract.Intent.Refresh -> onRefresh()
         }
     }
 
@@ -400,7 +386,7 @@ internal class ChatViewModel @Inject constructor(
                         is ChatTurn.Unknown -> emptyList()
                     },
                     history = state.history + ChatMessage.Ai(
-                        id = resultId("turn", state.turnSeq),
+                        id = resultId(TURN_RESULT_BASE, state.turnSeq),
                         text = when (turn) {
                             is ChatTurn.Chat -> turn.message
                             is ChatTurn.Tasks -> turn.message
@@ -414,6 +400,20 @@ internal class ChatViewModel @Inject constructor(
                 state.copy(
                     thinking = false,
                     aiSessionId = if (event.sessionExpired) null else state.aiSessionId,
+                )
+
+            // turnSeq는 물러서지 않는다 — 복원된 turn#n 버블과 새 턴 id가 겹친다.
+            is ChatContract.Event.ConversationRestored ->
+                ChatContract.State(
+                    history = event.record.messages.toChatMessages(),
+                    turnSeq = maxOf(state.turnSeq, event.record.turnSeq),
+                    aiSessionId = event.record.sessionId,
+                    entry = state.entry,
+                    pickTargets = state.pickTargets,
+                    thumbsUpIds = state.thumbsUpIds,
+                    reportedIds = state.reportedIds,
+                    userName = state.userName,
+                    onboarding = state.onboarding,
                 )
 
             is ChatContract.Event.CardToggled ->
@@ -584,6 +584,11 @@ internal class ChatViewModel @Inject constructor(
         }
         // 일반 진입: 남은 온보딩 플래그를 지운다 — 이후 프로세스 데스 복원이 온보딩 경로로 새지 않게.
         savedStateHandle[KEY_ONBOARDING] = false
+        // 이어갈 기록이 화면에 있으면 리셋하지 않는다 — 인사·진입 안내가 대화 뒤에 다시 붙는다.
+        if (itemId == null && startMode == null && currentState.history.toRecordMessages().isNotEmpty()) {
+            turnPromptAt = nowMs()
+            return
+        }
         dispatch(ChatContract.Event.FlowReset)
         resetSplitLedger()
         turnPromptAt = nowMs()
@@ -598,7 +603,30 @@ internal class ChatViewModel @Inject constructor(
             }
             return
         }
-        viewModelScope.launch { resolveEntry(startMode) }
+        viewModelScope.launch {
+            if (startMode != null) resolveEntry(startMode) else restoreConversation()
+        }
+    }
+
+    private suspend fun restoreConversation() {
+        val record = repository.loadConversation()?.takeIf { it.messages.isNotEmpty() }
+        if (record == null) {
+            resolveEntry()
+            return
+        }
+        dispatch(ChatContract.Event.ConversationRestored(record))
+        turnPromptAt = nowMs()
+    }
+
+    private fun onRefresh() {
+        if (currentState.thinking || currentState.onboarding) return
+        dispatch(ChatContract.Event.FlowReset)
+        resetSplitLedger()
+        turnPromptAt = nowMs()
+        viewModelScope.launch {
+            repository.startNewConversation()
+            resolveEntry()
+        }
     }
 
     private suspend fun resolveEntry(startMode: ChatStartMode? = null) {
@@ -947,6 +975,7 @@ internal class ChatViewModel @Inject constructor(
         sessionExpired: Boolean,
     ) {
         dispatch(ChatContract.Event.TurnFailed(sessionExpired))
+        if (sessionExpired) viewModelScope.launch { repository.expireSession() }
         analyticsHelper.logChatAiFailed(
             onboarding = onboarding,
             mode = ChatMode.None,

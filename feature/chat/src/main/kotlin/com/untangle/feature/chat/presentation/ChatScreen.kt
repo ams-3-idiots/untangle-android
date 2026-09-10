@@ -39,6 +39,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.R
@@ -115,6 +118,18 @@ internal fun ChatScreen(
                 .background(UntangleTheme.colors.background.gray)
                 .imePadding(),
         ) {
+            // 온보딩은 1회 세션이라 새로 시작할 대화가 없다.
+            if (!state.onboarding) {
+                UntangleIconButton(
+                    icon = UntangleIcons.Refresh,
+                    onClick = { onIntent(ChatContract.Intent.Refresh) },
+                    modifier = Modifier.padding(start = UntangleTheme.dimens.space2),
+                    contentDescription = stringResource(R.string.chat_sheet_cd_refresh),
+                    style = UntangleIconButtonStyle.Plain,
+                    enabled = !state.thinking,
+                )
+            }
+
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -124,7 +139,7 @@ internal fun ChatScreen(
                 contentPadding = PaddingValues(
                     start = UntangleTheme.dimens.gutter,
                     end = UntangleTheme.dimens.gutter,
-                    top = 20.dp,
+                    top = 8.dp,
                     bottom = 8.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
