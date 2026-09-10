@@ -56,7 +56,8 @@ fun UntangleTextField(
     // shape은 배경에만 건다 — `clip`으로 걸면 콘텐츠까지 잘려, 패딩 없는 플레인 필드에서
     // pill 반경이 글자 좌우와 캐럿을 깎아낸다.
     Box(
-        contentAlignment = Alignment.CenterStart,
+        // 멀티라인은 상단부터 채운다 — 고정 높이 textarea에서 첫 줄이 가운데 떠 있으면 안 된다.
+        contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
         modifier = modifier
             .background(backgroundColor, shape)
             .padding(contentPadding),
