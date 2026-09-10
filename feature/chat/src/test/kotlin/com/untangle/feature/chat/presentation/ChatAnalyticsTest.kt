@@ -52,32 +52,4 @@ class ChatAnalyticsTest {
 
         assertThat(vocabulary).containsAtLeastElementsIn(produced)
     }
-
-    @Test
-    fun `mode names are snake_case wire values, not symbol names`() {
-        assertThat(ChatMode.BrainDump.wireName()).isEqualTo("brain_dump")
-        assertThat(ChatMode.Split.wireName()).isEqualTo("split")
-        assertThat(ChatMode.QuickAdd.wireName()).isEqualTo("quick_add")
-        assertThat(ChatMode.WhatNow.wireName()).isEqualTo("what_now")
-        assertThat(ChatMode.None.wireName()).isEqualTo("none")
-    }
-
-    @Test
-    fun `each mode commits under its own source`() {
-        // 이 구분이 흐려지면 하위 항목과 최상위 할 일이 한 덩어리로 집계된다.
-        assertThat(ChatMode.Split.committedTaskSource().wire).isEqualTo("ai_split")
-        assertThat(ChatMode.BrainDump.committedTaskSource().wire).isEqualTo("ai_dump")
-        assertThat(ChatMode.QuickAdd.committedTaskSource().wire).isEqualTo("ai_quick_add")
-        assertThat(ChatMode.WhatNow.committedTaskSource().wire).isEqualTo("ai_suggest")
-    }
-
-    @Test
-    fun `trigger vocabularies are stable strings`() {
-        assertThat(SplitTrigger.entries.map { it.wire })
-            .containsExactly("candidate", "edit_sheet", "write_first")
-        assertThat(CandidateTrigger.entries.map { it.wire })
-            .containsExactly("entry_policy", "after_save")
-        assertThat(TaskSource.entries.map { it.wire })
-            .containsExactly("ai_dump", "ai_split", "ai_quick_add", "ai_suggest", "split_target")
-    }
 }

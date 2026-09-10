@@ -372,7 +372,6 @@ private fun UntangleApp(
                 TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
                 ChatSheet(
                     itemId = chat.itemId,
-                    startMode = chat.startMode,
                     onDismiss = navigator::dismissChat,
                 )
             }

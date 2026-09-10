@@ -8,8 +8,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -29,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -45,8 +42,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMessage
-import com.untangle.feature.chat.presentation.ChatMode
-import com.untangle.feature.chat.presentation.chipLabel
 import com.untangle.feature.chat.presentation.displayText
 
 // 10.dp = `shapes.sm`의 per-corner 적용 — 테마에 비대칭 shape 토큰 슬롯이 없어서지 ad-hoc radius가 아니다.
@@ -77,13 +72,6 @@ internal fun ChatMessageItem(
             AiMessage(message.displayText(state.userName), showAvatar = previous !is ChatMessage.Ai)
         is ChatMessage.User -> UserMessage(message.text)
         ChatMessage.Typing -> TypingIndicator()
-        ChatMessage.Confirmation -> ConfirmationList(state = state, onIntent = onIntent)
-        ChatMessage.WhatNowPick -> WhatNowPickCard(state = state, onIntent = onIntent)
-        is ChatMessage.ModeSwitch -> ModeSwitchRow(message.label)
-        ChatMessage.ModeChips -> AiAttachmentRow { ModeChipsRow(onIntent) }
-        is ChatMessage.EntryChips -> AiAttachmentRow { EntryChipsRow(message.canSplit, onIntent) }
-        is ChatMessage.Feedback -> FeedbackRow(id = message.id, state = state, onIntent = onIntent)
-        ChatMessage.SplitPick -> SplitPickCard(state = state, onIntent = onIntent)
         ChatMessage.HomeCta -> HomeCtaButton(onIntent = onIntent)
         is ChatMessage.DumpCard -> CardTurn(turnId, state, onIntent) {
             DumpCardView(
@@ -261,49 +249,6 @@ internal fun AiAttachmentRow(content: @Composable () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ModeChipsRow(onIntent: (ChatContract.Intent) -> Unit) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ModeChip(UntangleIcons.Plus, ChatMode.QuickAdd, onIntent)
-        ModeChip(UntangleIcons.Message, ChatMode.BrainDump, onIntent)
-        ModeChip(UntangleIcons.Target, ChatMode.WhatNow, onIntent)
-        ModeChip(UntangleIcons.Scissors, ChatMode.Split, onIntent)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun EntryChipsRow(
-    canSplit: Boolean,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ModeChip(UntangleIcons.Message, ChatMode.BrainDump, onIntent)
-        if (canSplit) ModeChip(UntangleIcons.Scissors, ChatMode.Split, onIntent)
-    }
-}
-
-@Composable
-private fun ModeChip(
-    icon: ImageVector,
-    target: ChatMode,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    UntangleChip(
-        text = target.chipLabel(),
-        onClick = { onIntent(ChatContract.Intent.SelectMode(target)) },
-        style = UntangleChipStyle.Neutral,
-        leadingIcon = icon,
-    )
-}
-
 @Composable
 private fun AiBubble(text: String) {
     val colors = UntangleTheme.colors
@@ -390,26 +335,5 @@ internal fun TypingIndicator() {
         ) {
             UntangleLoadingDots()
         }
-    }
-}
-
-@Composable
-private fun ModeSwitchRow(label: String) {
-    val colors = UntangleTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(
-            imageVector = UntangleIcons.Star,
-            contentDescription = null,
-            tint = colors.primary.normal,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = stringResource(R.string.chat_mode_switch_label, label),
-            style = UntangleTheme.typography.subtitle2,
-            color = colors.primary.normal,
-        )
     }
 }

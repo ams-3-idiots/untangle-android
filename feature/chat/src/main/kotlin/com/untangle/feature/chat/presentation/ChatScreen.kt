@@ -51,11 +51,9 @@ import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.R
-import com.untangle.feature.chat.presentation.component.ChatCardDetailSheet
 import com.untangle.feature.chat.presentation.component.ChatEntryChips
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
-import com.untangle.feature.chat.presentation.component.ChatStepEditSheet
 import com.untangle.feature.chat.presentation.component.ChatTaskEditSheet
 import com.untangle.feature.chat.presentation.component.ChoicePillList
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
@@ -67,13 +65,7 @@ internal fun ChatScreen(
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
-    // 옛 진입 UI(안내 버블·2칩 마커·모드 전환 라벨)는 개정 경로에서 그리지 않는다 — 리듀서는 아직
-    // 얹지만(#309에서 제거) 화면이 소비하지 않으면 새 인사·칩과 두 벌로 보이지 않는다.
-    val messages = if (state.onboarding) {
-        state.messages
-    } else {
-        state.messages.filterNot(ChatMessage::isLegacyEntryMarker)
-    }
+    val messages = state.messages
     // 「할 일 수정」 시트가 열린 쪼개기 카드 — 시트는 순수 UI라 상태를 ViewModel로 올릴 것이 없고,
     // 편집은 한 번에 하나라 화면이 id 하나만 든다.
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -160,17 +152,6 @@ internal fun ChatScreen(
                 // 24dp가 된다 — LazyColumn 간격은 균일해서 차이는 항목 패딩이 만든다.
                 verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
             ) {
-                // 옛 Split 턴(온보딩)의 서버 선택지 — 개정 경로의 `options`와 같은 pill로 그린다.
-                if (state.splitOptions.isNotEmpty()) {
-                    item {
-                        TrailingAction {
-                            ChoicePillList(labels = state.splitOptions) { option ->
-                                dismissKeyboard()
-                                onIntent(ChatContract.Intent.Send(option))
-                            }
-                        }
-                    }
-                }
                 state.splitCandidates?.let { candidates ->
                     item {
                         TrailingAction {
@@ -278,40 +259,6 @@ internal fun ChatScreen(
         }
     }
 
-    state.detailCardId?.let { id ->
-        state.visibleCards.find { it.id == id }?.let { card ->
-            val draft = state.effectiveDraft(card)
-            val onUpdate: (CardDraft) -> Unit = { d ->
-                onIntent(
-                    ChatContract.Intent.UpdateCardDraft(
-                        id = card.id,
-                        title = d.title,
-                        memo = d.memo,
-                        importance = d.importance,
-                        minutes = d.minutes,
-                    ),
-                )
-            }
-            val onDismiss = { onIntent(ChatContract.Intent.CloseCardDetail) }
-            if (state.mode == ChatMode.Split) {
-                ChatStepEditSheet(
-                    parentTitle = state.splitTarget ?: stringResource(R.string.chat_step_edit_default_parent_title),
-                    card = card,
-                    draft = draft,
-                    onUpdate = onUpdate,
-                    onDismiss = onDismiss,
-                )
-            } else {
-                ChatCardDetailSheet(
-                    card = card,
-                    draft = draft,
-                    onUpdate = onUpdate,
-                    onDismiss = onDismiss,
-                )
-            }
-        }
-    }
-
     if (state.restartDialog) {
         UntangleDialog(
             title = stringResource(R.string.chat_restart_dialog_title),
@@ -347,7 +294,7 @@ private val DISCLOSURE_FLOAT_OFFSET = 20.dp
 private var aiDisclosureConsumed = false
 
 /**
- * 대화 꼬리의 액션 표면(진입 칩·후보 pill·선택지 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
+ * 대화 꼬리의 액션 표면(진입 칩·쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
  * 답하는 것인지가 먼저 읽히지 않아 한 칸 띄운다.
  */
 @Composable
@@ -362,13 +309,6 @@ private fun TrailingAction(content: @Composable () -> Unit) {
 private fun ChatMessage.startsTurnGroup(previous: ChatMessage?): Boolean = when (this) {
     is ChatMessage.Ai -> previous !is ChatMessage.Ai
     is ChatMessage.User, ChatMessage.Typing, is ChatMessage.System -> true
-    else -> false
-}
-
-/** 옛 진입 UI 마커 — 리듀서는 아직 얹지만 개정 경로 화면은 그리지 않는다(#309에서 함께 제거). */
-private fun ChatMessage.isLegacyEntryMarker(): Boolean = when (this) {
-    is ChatMessage.EntryChips, is ChatMessage.ModeSwitch -> true
-    is ChatMessage.Ai -> id == ENTRY_ONGOING_ID || id == ENTRY_ALL_DONE_ID
     else -> false
 }
 

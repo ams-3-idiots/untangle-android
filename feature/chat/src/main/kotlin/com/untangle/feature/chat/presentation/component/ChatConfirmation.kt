@@ -6,7 +6,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,10 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
@@ -40,305 +37,6 @@ import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.CardSubtask
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMessage
-import com.untangle.feature.chat.presentation.ChatMode
-
-/* --------------------------------------------------------------------------------------
- * Result cards nested under the AI turn per mode: QuickAdd (Figma 127:7487) · BrainDump (127:6124) ·
- * Split steps (196:22139) · Split pick (196:20213) · WhatNow. Read-only once committed — 저장 후
- * 대화가 지속되어 카드는 스크롤백에 남는다; rows edit via 연필 only(디자인에 per-row 삭제 없음).
- * ------------------------------------------------------------------------------------ */
-
-/* ===== Result confirmation card (BD / QuickAdd / Split steps) ===== */
-
-@Composable
-internal fun ConfirmationList(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    AiAttachmentRow {
-        when (state.mode) {
-            ChatMode.QuickAdd -> QuickAddResultCard(state, onIntent)
-            ChatMode.BrainDump -> BrainDumpResultCard(state, onIntent)
-            ChatMode.Split -> SplitStepsResultCard(state, onIntent)
-            else -> Unit
-        }
-    }
-}
-
-/** The white result-card surface (Figma Chat/Basic result card). */
-@Composable
-private fun ResultCard(content: @Composable ColumnScope.() -> Unit) {
-    UntangleCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = UntangleTheme.shapes.sm,
-        contentPadding = PaddingValues(16.dp),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-            content = content,
-        )
-    }
-}
-
-/** QuickAdd 단일 카드 (Figma 127:7487). memo는 카드에 표시되지 않은 채 draft로 저장만 된다. */
-@Composable
-private fun QuickAddResultCard(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    val card = state.visibleCards.firstOrNull() ?: return
-    val draft = state.effectiveDraft(card)
-    val readOnly = state.committed
-    ResultCard {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = draft.title.ifBlank { stringResource(R.string.chat_quick_add_untitled) },
-                    style = UntangleTheme.typography.subtitle1,
-                    color = colors.label.strong,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!readOnly) {
-                    Icon(
-                        imageVector = UntangleIcons.Pen,
-                        contentDescription = stringResource(R.string.chat_card_cd_edit),
-                        tint = colors.label.assistive,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.OpenCardDetail(card.id)) }),
-                    )
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                UntangleBadge(
-                    text = stringResource(draft.importance.labelRes),
-                    leadingIcon = UntangleIcons.Flag,
-                    backgroundColor = colors.priority(draft.importance).light,
-                    contentColor = colors.priority(draft.importance).strong,
-                )
-                draft.minutes?.let { minutes ->
-                    Text(text = "•", style = UntangleTheme.typography.caption1, color = colors.label.assistive)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Icon(
-                            imageVector = UntangleIcons.Time,
-                            contentDescription = null,
-                            tint = colors.label.neutral,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        // 형제 배지가 넓어져도 시간이 접히지 않게(줄바꿈 = 사라져 보인다).
-                        Text(
-                            text = estimateLabel(minutes),
-                            style = UntangleTheme.typography.caption1,
-                            color = colors.label.neutral,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            }
-        }
-        if (!readOnly) {
-            CtaSection(
-                saveText = stringResource(R.string.chat_cta_save),
-                retryText = stringResource(R.string.chat_cta_rewrite),
-                saveEnabled = true,
-                onSave = { onIntent(ChatContract.Intent.Commit) },
-                onRetry = { onIntent(ChatContract.Intent.Regenerate) },
-            )
-        }
-    }
-}
-
-/** BrainDump result card (Figma 413:11443) — 전부 체크된 채 도착하고 사용자가 빼는 쪽으로 고른다. */
-@Composable
-private fun BrainDumpResultCard(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    val readOnly = state.committed
-    ResultCard {
-        Column {
-            state.visibleCards.forEachIndexed { index, card ->
-                key(card.id) {
-                    if (index > 0) FieldDivider()
-                    val draft = state.effectiveDraft(card)
-                    BrainDumpRow(
-                        title = draft.title,
-                        minutes = draft.minutes,
-                        checked = state.isChecked(card.id),
-                        readOnly = readOnly,
-                        onToggle = { onIntent(ChatContract.Intent.ToggleCard(card.id)) },
-                        onEdit = { onIntent(ChatContract.Intent.OpenCardDetail(card.id)) },
-                    )
-                }
-            }
-        }
-        if (!readOnly) {
-            CtaSection(
-                // 라벨에 선택 개수가 들어간다("3가지 저장하기") — 0개(비활성)면 개수 없이 폴백.
-                saveText = if (state.commitCount > 0) {
-                    stringResource(R.string.chat_cta_save_count, state.commitCount)
-                } else {
-                    stringResource(R.string.chat_cta_save)
-                },
-                saveEnabled = state.canStartPick,
-                onSave = { onIntent(ChatContract.Intent.Commit) },
-            )
-        }
-    }
-}
-
-/**
- * 체크·제목·시간을 한 덩어리로 묶어 **행 어디를 눌러도 토글**한다(체크박스 24dp만 조준하게 두지
- * 않는다). 연필은 그 덩어리 **밖**의 형제라 자기 클릭과 시맨틱을 그대로 갖는다 — 클릭 영역 안에
- * 넣으면 `clickable`이 자손 시맨틱을 병합해 수정 액션이 스크린리더에서 사라진다.
- */
-@Composable
-private fun BrainDumpRow(
-    title: String,
-    minutes: Int?,
-    checked: Boolean,
-    readOnly: Boolean,
-    onToggle: () -> Unit,
-    onEdit: () -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-    ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .rowToggleClickable(enabled = !readOnly, onClick = onToggle)
-                .heightIn(min = RowMinTouchTarget)
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-        ) {
-            UntangleCheckbox(
-                checked = checked,
-                onToggle = { if (!readOnly) onToggle() },
-                size = 24.dp,
-                shape = UntangleCheckboxShape.Box,
-            )
-            Text(
-                text = title,
-                style = UntangleTheme.typography.body1,
-                color = colors.label.strong,
-                modifier = Modifier.weight(1f),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            RowMinutesLabel(minutes)
-        }
-        if (!readOnly) RowEditButton(onEdit)
-    }
-}
-
-/**
- * Split step card (Figma 196:22139) — 체크박스 없음(전 단계가 순서대로 하위작업 저장); 헤더의 쪼갠
- * 대상 제목은 "무엇을 쪼갠 결과인지"를 카드만 봐도 드러내기 위한 것, 타깃 없는 턴이면 생략.
- */
-@Composable
-private fun SplitStepsResultCard(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    val readOnly = state.committed
-    ResultCard {
-        Column {
-            state.splitTarget?.let { target ->
-                Text(
-                    text = target,
-                    style = UntangleTheme.typography.subtitle1,
-                    color = UntangleTheme.colors.label.strong,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
-                )
-                FieldDivider()
-            }
-            state.visibleCards.forEachIndexed { index, card ->
-                key(card.id) {
-                    if (index > 0) FieldDivider()
-                    val draft = state.effectiveDraft(card)
-                    SplitStepRow(
-                        title = draft.title,
-                        // 시간은 **카드 원본**에서 읽는다: Split 단계는 제목만 편집할 수 있어 draft의
-                        // minutes는 시드값 그대로 — 편집 대상이 아닌 값을 draft 경유로 읽으면 정본이 흐려진다.
-                        minutes = card.estimateMinutes,
-                        readOnly = readOnly,
-                        onEdit = { onIntent(ChatContract.Intent.OpenCardDetail(card.id)) },
-                    )
-                }
-            }
-        }
-        if (!readOnly) {
-            CtaSection(
-                saveText = stringResource(R.string.chat_cta_save),
-                retryText = stringResource(R.string.chat_cta_split_more),
-                saveEnabled = state.visibleCards.isNotEmpty(),
-                onSave = { onIntent(ChatContract.Intent.Commit) },
-                onRetry = { onIntent(ChatContract.Intent.Regenerate) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SplitStepRow(
-    title: String,
-    minutes: Int?,
-    readOnly: Boolean,
-    onEdit: () -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-    ) {
-        // Drag handle — visual reorder affordance only (no actual drag in the mock).
-        Icon(
-            imageVector = UntangleIcons.Handle,
-            contentDescription = null,
-            tint = colors.label.assistive,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = title,
-            style = UntangleTheme.typography.body1,
-            color = colors.label.strong,
-            modifier = Modifier.weight(1f),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        RowMinutesLabel(minutes)
-        if (!readOnly) RowEditButton(onEdit)
-    }
-}
-
-/* ===== 09/09 개정 카드 2종 — dumped 담기 카드 · splited 하위 단계 카드 ===== */
 
 /**
  * dumped 턴이 새로 만든 항목 카드(Figma T1~T3) — 저장 전까지 기기에 없다. 저장하면 잠기고
@@ -511,6 +209,18 @@ private fun SubtaskRow(subtask: CardSubtask) {
     }
 }
 
+/** 온보딩 완주 [홈으로 가기] CTA — 호스트가 시트를 닫는 "chat은 dismiss 미발화" 계약의 유일한 명시적 예외. */
+@Composable
+internal fun HomeCtaButton(onIntent: (ChatContract.Intent) -> Unit) {
+    AiAttachmentRow {
+        CardSaveButton(
+            text = stringResource(R.string.chat_cta_home),
+            onClick = { onIntent(ChatContract.Intent.GoHome) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 /* ===== Shared card controls ===== */
 
 /** 탭 가능한 카드 행의 최소 높이 — 체크 24 + 세로 패딩 12 = 36dp라 손끝 크기에 못 미친다. */
@@ -529,22 +239,6 @@ private fun Modifier.rowToggleClickable(enabled: Boolean = true, onClick: () -> 
         enabled = enabled,
         role = Role.Checkbox,
         onClick = onClick,
-    )
-}
-
-/**
- * 행 우측 시간 라벨. **접히거나 잘리지 않는다**(`maxLines = 1` + `softWrap = false`) — "1시간 30분"
- * 처럼 길어진 값이 폭 경쟁에서 줄바꿈돼 사라져 보이면 안 된다. 좁아지면 양보하는 쪽은 제목이다.
- */
-@Composable
-private fun RowMinutesLabel(minutes: Int?) {
-    if (minutes == null) return
-    Text(
-        text = estimateLabel(minutes),
-        style = UntangleTheme.typography.body3,
-        color = UntangleTheme.colors.label.neutral,
-        maxLines = 1,
-        softWrap = false,
     )
 }
 
@@ -568,25 +262,6 @@ private fun RowEditButton(onEdit: () -> Unit) {
             .size(20.dp)
             .pressScaleClickable(onClick = onEdit),
     )
-}
-
-/** 저장 CTA(+ 옵션 재실행) — [retryText]·[onRetry]가 함께 주어질 때만 재실행 버튼을 단다. */
-@Composable
-private fun CtaSection(
-    saveText: String,
-    saveEnabled: Boolean,
-    onSave: () -> Unit,
-    retryText: String? = null,
-    onRetry: (() -> Unit)? = null,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CardSaveButton(text = saveText, onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = saveEnabled)
-        if (retryText != null && onRetry != null) CardRetryButton(text = retryText, onClick = onRetry)
-    }
 }
 
 /**
@@ -632,177 +307,5 @@ private fun CardRetryButton(text: String, onClick: () -> Unit) {
             modifier = Modifier.size(16.dp),
         )
         Text(text = text, style = UntangleTheme.typography.caption2, color = colors.label.alternative)
-    }
-}
-
-/* ===== WhatNow (§7 · §8c) — one pick + reason + 저장 / 다시 작성하기 ===== */
-
-/** WhatNow pick card — 저장은 타 모드처럼 top-level todo commit; CTA는 committed 후 숨김. */
-@Composable
-internal fun WhatNowPickCard(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    val pick = state.whatNowRec ?: return
-
-    AiAttachmentRow {
-        UntangleCard(
-            modifier = Modifier.fillMaxWidth(),
-            shape = UntangleTheme.shapes.sm,
-            contentPadding = PaddingValues(16.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = pick.taskTitle ?: stringResource(R.string.chat_what_now_default_title),
-                    style = UntangleTheme.typography.title3,
-                    color = colors.label.strong,
-                )
-                SoftTile(
-                    label = stringResource(R.string.chat_what_now_reason_label),
-                    // 서버가 이유를 비워 보내면 여기서 채운다 — State에 폴백을 넣으면 우리 카피가
-                    // 서버 응답인 척 상태에 얹힌다.
-                    value = pick.reason.ifBlank {
-                        stringResource(R.string.chat_what_now_reason_fallback)
-                    },
-                    emphasised = false,
-                )
-                pick.firstStep?.let {
-                    SoftTile(
-                        label = stringResource(R.string.chat_what_now_first_step_label),
-                        value = it,
-                        emphasised = true,
-                    )
-                }
-
-                if (!state.committed) {
-                    CtaSection(
-                        saveText = stringResource(R.string.chat_cta_save),
-                        retryText = stringResource(R.string.chat_cta_rewrite),
-                        saveEnabled = true,
-                        onSave = { onIntent(ChatContract.Intent.Commit) },
-                        onRetry = { onIntent(ChatContract.Intent.Regenerate) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-/* ===== Split pick — 쪼갤 대상 단일 선택 카드(질문 턴 바로 아래) ===== */
-
-/**
- * Split-pick card (Figma 413:11585) — 확정은 선택을 Split 컨텍스트 타깃으로 mount, **no re-add**:
- * 이미 Room에 있어 재추가는 중복 저장이다. [아직 없어] 스킵은 `!onboarding && committed`에서만 —
- * 진입하자마자 뜨는 카드는 그 자체가 플로우의 본 작업이라 건너뛸 대상이 아니고, 온보딩은 어느
- * 경우에도 한 번의 쪼개기를 요구한다.
- */
-@Composable
-internal fun SplitPickCard(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    AiAttachmentRow {
-        ResultCard {
-            Column {
-                state.pickTargets.forEachIndexed { index, task ->
-                    key(task.id) {
-                        if (index > 0) FieldDivider()
-                        // 선택 액션은 행 전체가 소유한다(체크박스만 조준하게 두지 않는다) —
-                        // 이 행엔 연필이 없어 병합될 형제 액션도 없다.
-                        val onPick = { onIntent(ChatContract.Intent.ToggleSplitPick(task.id)) }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .rowToggleClickable(onClick = onPick)
-                                .heightIn(min = RowMinTouchTarget)
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-                        ) {
-                            UntangleCheckbox(
-                                checked = task.id == state.splitPickId,
-                                onToggle = onPick,
-                                size = 24.dp,
-                                shape = UntangleCheckboxShape.Box,
-                            )
-                            Text(
-                                text = task.title,
-                                style = UntangleTheme.typography.body1,
-                                color = colors.label.strong,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            RowMinutesLabel(task.estimatedMinutes)
-                        }
-                    }
-                }
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                CardSaveButton(
-                    text = stringResource(R.string.chat_cta_split_pick),
-                    onClick = { onIntent(ChatContract.Intent.ConfirmSplitPick) },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = state.splitPickId != null,
-                )
-                // 스킵은 BD 저장 직후 턴에만. 온보딩에서 이 카드가 뜨는 경로는 정원 폴백뿐이고
-                // 그 재구성은 committed=false라 이미 숨지만, 그 불변식이 리듀서 배치에 달려 있어
-                // 온보딩 가드를 남긴다.
-                if (!state.onboarding && state.committed) {
-                    Text(
-                        text = stringResource(R.string.chat_cta_split_skip),
-                        style = UntangleTheme.typography.caption2,
-                        color = colors.label.alternative,
-                        modifier = Modifier.pressScaleClickable(
-                            onClick = { onIntent(ChatContract.Intent.DeclineSplit) },
-                        ),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/** 온보딩 완주 [홈으로 가기] CTA — 호스트가 시트를 닫는 "chat은 dismiss 미발화" 계약의 유일한 명시적 예외. */
-@Composable
-internal fun HomeCtaButton(onIntent: (ChatContract.Intent) -> Unit) {
-    AiAttachmentRow {
-        CardSaveButton(
-            text = stringResource(R.string.chat_cta_home),
-            onClick = { onIntent(ChatContract.Intent.GoHome) },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun SoftTile(label: String, value: String, emphasised: Boolean) {
-    val colors = UntangleTheme.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(UntangleTheme.shapes.md)
-            .background(if (emphasised) colors.primary.lighter else colors.background.gray)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = label,
-            style = UntangleTheme.typography.caption2,
-            color = if (emphasised) colors.primary.dark else colors.label.neutral,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = value,
-            style = UntangleTheme.typography.body3,
-            color = if (emphasised) colors.primary.dark else colors.label.strong,
-            fontWeight = if (emphasised) FontWeight.Bold else FontWeight.Normal,
-        )
     }
 }

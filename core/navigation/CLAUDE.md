@@ -11,8 +11,7 @@
 ## 여기 두는 것
 - 직렬화 가능한 top-level 목적지 키. `TopLevelRoutes.kt`:
   - **백스택 목적지 5종**(전부 `data object : NavKey`, app이 `entryProvider`로 push 등록): `TodoRoute`(home/start) · `ArchiveRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute`.
-  - `ChatRoute(itemId: String? = null, startMode: ChatStartMode? = null)` — 백스택 아님. app 라우터가 가로채 ModalBottomSheet로 오버레이(내용은 feature:chat). `itemId`(쪼개기 컨텍스트 대상 id)와 `startMode`는 배타적이며 둘 다 있으면 `itemId`가 우선.
-  - `ChatStartMode`(`enum class { BRAIN_DUMP }`) — 챗의 진입 모드 **지점**만 여기 둔다. **함정 — 모드 enum 자체를 여기 두지 않는다**: 그 값은 feature:chat의 `internal` 소유물이라 이 모듈에 두면 "core는 피처를 모른다" 규칙이 깨진다. 이 모듈은 진입 지점(enum 상수)만 갖고 상수↔동작 매핑은 feature:chat이 `when`으로 받는다 — 그래서 상수를 늘리면 매핑 누락이 컴파일 에러가 된다(피처를 몰라도 되는 유일한 전달 방법).
+  - `ChatRoute(itemId: String? = null)` — 백스택 아님. app 라우터가 가로채 ModalBottomSheet로 오버레이(내용은 feature:chat). `itemId`는 쪼개기 컨텍스트 대상 id이고, 없으면 일반 진입이다. **진입 모드 파라미터는 두지 않는다** — 챗은 열리면 언제나 인사와 진입 칩으로 시작하고 무엇을 할지는 사용자가 그 자리에서 고른다.
   - 모두 `@Serializable` + `NavKey` 구현.
 - **네비 상태 홀더/조작 API(one-tab 위상)** — NIA `Navigator`/`NavigationState`를 단일 백스택 + Chat 오버레이로 축약(NIA의 top-level/sub 스택 구분 **제거**):
   - `NavigationState.kt` — `backStack: NavBackStack<NavKey>`(start=`TodoRoute`) + 오버레이 상태를 **단일** `chatOverlay: ChatRoute?`(compose state, internal set; `null`=닫힘, non-null=열림+itemId 내장)로 보유해 "닫힘인데 itemId 잔존" illegal state를 표현 불가능하게 함. `isChatVisible: Boolean`은 `chatOverlay != null` **파생 getter**(저장 안 함, 하위호환). + `startKey`/`currentKey`. `pendingTodoId: String?`(getter public·setter internal, `rememberSaveable { mutableStateOf<String?>(null) }` — 홈 밖에서 온 상세 열기 요청을 나르는 단일 nullable 값, #302) — `String`은 기본 autoSaver가 Bundle에 담을 수 있어 `chatOverlay`의 `ChatOverlaySaver`(아래) 같은 커스텀 Saver가 불요, 대비되는 지점이다. `@Composable rememberNavigationState()`(백스택=rememberNavBackStack, 오버레이=rememberSaveable + kotlinx `Saver`로 config change/process death 생존, `remember(backStack)`로 인스턴스 안정화).

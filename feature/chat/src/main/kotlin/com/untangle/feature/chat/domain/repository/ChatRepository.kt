@@ -3,14 +3,8 @@ package com.untangle.feature.chat.domain.repository
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.CommittedTask
-import com.untangle.feature.chat.domain.model.DecomposeResult
-import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
-import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SessionTask
-import com.untangle.feature.chat.domain.model.SingleAddResult
-import com.untangle.feature.chat.domain.model.SuggestResult
 import kotlinx.coroutines.flow.Flow
 
 internal interface ChatRepository {
@@ -21,8 +15,6 @@ internal interface ChatRepository {
 
     /** 오늘 홈의 **1회성 스냅샷**(관찰 아님 — 대화 도중 개수가 흔들려 화면이 재구성되면 안 된다). */
     suspend fun homeSnapshot(): HomeSnapshot
-
-    suspend fun addSplitTarget(title: String): String
 
     suspend fun createSession(): ChatOutcome<String>
 
@@ -50,19 +42,6 @@ internal interface ChatRepository {
         sent: List<SessionTask>,
         received: List<SessionTask>,
     ): List<SessionTask>
-
-    suspend fun dump(text: String): ChatOutcome<DumpResult>
-
-    suspend fun singleAdd(text: String): ChatOutcome<SingleAddResult>
-
-    /** 쪼개기 start — 이 호출이 AI 세션을 **생성**한다; 응답은 question turn(options) 또는 steps. */
-    suspend fun startDecompose(title: String, instruction: String?): ChatOutcome<DecomposeResult>
-
-    suspend fun continueDecompose(sessionId: String, message: String): ChatOutcome<DecomposeResult>
-
-    suspend fun suggest(situation: String): ChatOutcome<SuggestResult>
-
-    suspend fun commit(items: List<CommittedTask>, parentId: String?, rawInput: String?): List<SavedTodo>
 
     /**
      * 온보딩 챗 **진입을 1회 기록**. 완주가 아니라 진입 시점에 쓰는 이유: 완료를 AI 호출 성공에

@@ -13,7 +13,6 @@ import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMessage
-import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.DUMP_INTRO_ID
 
 /* --------------------------------------------------------------------------------------
@@ -28,17 +27,7 @@ internal fun ChatInputStrip(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     UntangleInputBar(
-        // 온보딩만 옛 write-first 쪼개기 경로에 남는다(#346 범위 밖) — 그 단계의 입력은 대화
-        // 엔드포인트가 아니라 `addSplitTarget`로 가야 한다.
-        onSend = {
-            onIntent(
-                if (state.onboarding) {
-                    ChatContract.Intent.Send(it)
-                } else {
-                    ChatContract.Intent.SendTurn(it)
-                },
-            )
-        },
+        onSend = { onIntent(ChatContract.Intent.SendTurn(it)) },
         placeholder = placeholderFor(state),
         maxLines = 4,
         // 자유 입력이 무의미한 단계에선 필드를 닫는다 — 입력해도 반응 없는 커서는 "고장난 화면"으로
@@ -76,9 +65,8 @@ internal fun SplitOptionsPanel(
 }
 
 /**
- * 개정 경로의 4분기가 먼저다 — 옛 모드 분기는 `mode == None`인 새 경로를 건드리지 않고 기본값으로
- * 흘러간다. [쏟아내기] 판별을 파생 필드가 아니라 히스토리 꼬리로 하는 이유: 안내 버블 뒤에 사용자
- * 발화가 하나라도 붙으면 그 단계가 끝난 것이라, "마지막 발화가 그 안내인가"가 곧 그 조건이다.
+ * [쏟아내기] 판별을 파생 필드가 아니라 히스토리 꼬리로 하는 이유: 안내 버블 뒤에 사용자 발화가
+ * 하나라도 붙으면 그 단계가 끝난 것이라, "마지막 발화가 그 안내인가"가 곧 그 조건이다.
  */
 @Composable
 private fun placeholderFor(state: ChatContract.State): String = stringResource(
@@ -88,27 +76,7 @@ private fun placeholderFor(state: ChatContract.State): String = stringResource(
             .let { it is ChatMessage.Ai && it.id == DUMP_INTRO_ID } ->
             R.string.chat_input_placeholder_dump
         state.resumed -> R.string.chat_input_placeholder_resume
-
-        state.mode == ChatMode.Split && state.splitTarget == null && state.pickTargets.isNotEmpty() ->
-            R.string.chat_input_placeholder_pick_split_target
-
-        // 온보딩은 아래 Split 분기보다 먼저 갈라진다 — "오늘 꼭 끝내고 싶은 일"을 물어놓고 입력바가
-        // "쪼개고 싶은 일"을 요구하면 두 문장이 서로를 반박한다.
-        state.onboarding && state.committed -> R.string.chat_input_placeholder_onboarding_done
-        state.onboarding && state.mode == ChatMode.Split && state.splitTarget == null ->
-            R.string.chat_input_placeholder_onboarding_ask
-
-        // BD 저장 후 쪼개기 질문 단계: 진행은 선택 카드로 — 온보딩 자유 입력은 no-op이라 placeholder가
-        // 이유를 안내한다(일반 챗도 동일 카피, 새 BD 입력 자체는 허용).
-        state.committed && state.mode == ChatMode.BrainDump && state.savedTasks.isNotEmpty() ->
-            R.string.chat_input_placeholder_pick_saved_split
-        state.committed -> R.string.chat_input_placeholder_default
-        state.mode == ChatMode.Split && state.splitTarget == null ->
-            R.string.chat_input_placeholder_split_write
-        state.mode == ChatMode.Split -> R.string.chat_input_placeholder_split_answer
-        state.mode == ChatMode.QuickAdd -> R.string.chat_input_placeholder_task
-        state.mode == ChatMode.BrainDump -> R.string.chat_input_placeholder_task
-        state.mode == ChatMode.WhatNow -> R.string.chat_input_placeholder_situation
+        state.onboarding -> R.string.chat_input_placeholder_onboarding_ask
         else -> R.string.chat_input_placeholder_default
     },
 )
