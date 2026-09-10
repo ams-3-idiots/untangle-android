@@ -447,6 +447,42 @@ class TaskDaoTest {
         assertThat(row.createdAt).isEqualTo(T0)
     }
 
+    /** AI 스냅샷 반영은 사용자 콘텐츠 편집이 아니라 `edited_at`(locked 판별 마커)을 찍지 않는다. */
+    @Test
+    fun updateSnapshot_rewritesContentAndOrder_butKeepsTheEditMarkerStatusAndImportance() = runTest {
+        seed(
+            task(
+                id = "s",
+                title = "old title",
+                memo = "old memo",
+                importance = 1,
+                status = "done",
+                sortOrder = 1024,
+                editedAt = E0,
+                createdAt = T0,
+                updatedAt = T0,
+            ),
+        )
+
+        dao.updateSnapshot(
+            id = "s",
+            title = "new title",
+            memo = "new memo",
+            sortOrder = 4096,
+            updatedAt = T1,
+        )
+
+        val row = dao.getTask("s")!!
+        assertThat(row.title).isEqualTo("new title")
+        assertThat(row.memo).isEqualTo("new memo")
+        assertThat(row.sortOrder).isEqualTo(4096L)
+        assertThat(row.updatedAt).isEqualTo(T1)
+        assertThat(row.editedAt).isEqualTo(E0)
+        assertThat(row.status).isEqualTo("done")
+        assertThat(row.importance).isEqualTo(1)
+        assertThat(row.createdAt).isEqualTo(T0)
+    }
+
     @Test
     fun setStatus_changesStatusAndUpdatedAtOnly_notEditedAt() = runTest {
         seed(

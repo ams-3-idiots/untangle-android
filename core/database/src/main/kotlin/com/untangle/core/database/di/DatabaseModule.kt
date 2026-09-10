@@ -3,8 +3,11 @@ package com.untangle.core.database.di
 import android.content.Context
 import androidx.room.Room
 import androidx.room.migration.Migration
+import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.UntangleDatabase
+import com.untangle.core.database.dao.AiSessionTaskDao
 import com.untangle.core.database.dao.TaskDao
 import dagger.Module
 import dagger.Provides
@@ -26,6 +29,17 @@ internal object DatabaseModule {
     @Provides
     fun provideTaskDao(database: UntangleDatabase): TaskDao = database.taskDao()
 
+    @Provides
+    fun provideAiSessionTaskDao(database: UntangleDatabase): AiSessionTaskDao =
+        database.aiSessionTaskDao()
+
+    @Provides
+    fun provideTransactionRunner(database: UntangleDatabase): TransactionRunner =
+        object : TransactionRunner {
+            override suspend fun <T> run(block: suspend () -> T): T =
+                database.withTransaction(block)
+        }
+
     private const val DATABASE_NAME = "untangle-database"
 }
 
@@ -45,11 +59,27 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
-    .addMigrations(MIGRATION_6_7)
+    .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
     .build()
 
 private val MIGRATION_6_7 = object : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE tasks ADD COLUMN remind_at TEXT")
+    }
+}
+
+/** DDL 은 `schemas/…/8.json` 의 `createSql` 과 글자 단위로 같아야 Room 스키마 검증을 통과한다. */
+private val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `ai_session_tasks` (`session_id` TEXT NOT NULL, " +
+                "`task_id` TEXT NOT NULL, PRIMARY KEY(`session_id`, `task_id`), " +
+                "FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_ai_session_tasks_task_id` " +
+                "ON `ai_session_tasks` (`task_id`)",
+        )
     }
 }
