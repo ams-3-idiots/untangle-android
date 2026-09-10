@@ -81,4 +81,7 @@ internal interface ChatRepository {
 
     /** 서버 세션이 사라졌을 때: 포인터에 만료만 표시한다. 기록은 남는다. */
     suspend fun expireSession()
+
+    /** 하위 단계 인라인 수정 — 로컬만 고친다(서버로 보내지 않는다). */
+    suspend fun renameTask(id: String, title: String)
 }

@@ -42,6 +42,11 @@ internal interface ChatContract {
         val sessionTasks: List<SessionTask> = emptyList(),
         /** 마지막 턴이 준 선택지. */
         val options: List<String> = emptyList(),
+        /** 인사 아래 진입 칩([쏟아내기]·[쪼개기]) 노출 — 첫 사용자 발화가 나가면 꺼진다. */
+        val entryChips: Boolean = false,
+        /** [쪼개기] 칩 뒤에 나열하는 오늘 활성 할 일. `null` = 미표시(빈 목록과 다르다). */
+        val splitCandidates: List<SavedTodo>? = null,
+        val restartDialog: Boolean = false,
         val checkedCardIds: Set<String> = emptySet(),
         val savedTasks: List<SavedTodo> = emptyList(),
         val splitPickId: String? = null,
@@ -64,6 +69,12 @@ internal interface ChatContract {
             if (mode == ChatMode.BrainDump) id in checkedCardIds else true
 
         val commitCount: Int get() = visibleCards.count { isChecked(it.id) }
+
+        /** 되돌리기 아이콘 노출 — 이번 세션에 되돌릴 대화(사용자 발화)가 있을 때만. */
+        val undoVisible: Boolean get() = history.any { it is ChatMessage.User }
+
+        /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
+        val splitChipVisible: Boolean get() = entryChips && pickTargets.isNotEmpty()
 
         val canStartPick: Boolean get() = commitCount >= 1
 
@@ -143,6 +154,35 @@ internal interface ChatContract {
 
         /** 새 대화 — 보관된 기록·세션을 버리고 빈 세션으로 돌아간다. */
         data object Refresh : Intent
+
+        /**
+         * [쏟아내기] 칩. [introIndex]는 안내 3종 중 뽑힌 자리 — 기본값이 뽑고, 테스트가 고정한다
+         * (`Random` 주입은 Hilt 바인딩을 하나 더 만들 뿐이다).
+         */
+        data class TapDumpChip(val introIndex: Int = DUMP_INTROS.indices.random()) : Intent
+
+        data object TapSplitChip : Intent
+
+        /**
+         * 홈 카드 [쪼개기] 진입 — 제목을 읽어 `{제목} 쪼개줘` 턴을 보낸다. 옛 [Enter]`(itemId)`의
+         * 4모드 분해 경로와 별개다(그쪽은 #309에서 지운다).
+         */
+        data class EnterSplitTarget(val itemId: String) : Intent
+
+        data class ToggleDumpItem(val cardId: String, val taskId: String) : Intent
+
+        data class SaveDumpCard(val cardId: String) : Intent
+
+        data class RegenerateSplit(val cardId: String) : Intent
+
+        /** 하위 단계 인라인 수정 — 로컬만 고친다(서버 전송 없음). */
+        data class EditSubtask(val taskId: String, val title: String) : Intent
+
+        data object RequestRestart : Intent
+
+        data object DismissRestart : Intent
+
+        data object ConfirmRestart : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -234,6 +274,20 @@ internal interface ChatContract {
         ) : Event
 
         data class UserNameChanged(val name: String?) : Event
+
+        data class DumpChipTapped(val intro: String) : Event
+
+        data class SplitChipTapped(val candidates: List<SavedTodo>) : Event
+
+        data class DumpItemToggled(val cardId: String, val taskId: String) : Event
+
+        data class DumpCardSaved(val cardId: String) : Event
+
+        data class SubtaskRenamed(val taskId: String, val title: String) : Event
+
+        data class RestartRequested(val visible: Boolean) : Event
+
+        data object RestartConfirmed : Event
     }
 
     /**

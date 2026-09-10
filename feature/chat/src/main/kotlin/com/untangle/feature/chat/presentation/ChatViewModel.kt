@@ -22,6 +22,8 @@ import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.SavedTodo
+import com.untangle.feature.chat.domain.model.TurnOutcome
+import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -221,6 +223,36 @@ internal class ChatViewModel @Inject constructor(
             ChatContract.Intent.Commit -> onCommit()
 
             ChatContract.Intent.Refresh -> onRefresh()
+
+            is ChatContract.Intent.TapDumpChip ->
+                dispatch(
+                    ChatContract.Event.DumpChipTapped(
+                        DUMP_INTROS.getOrElse(intent.introIndex) { DUMP_INTROS.first() },
+                    ),
+                )
+
+            ChatContract.Intent.TapSplitChip -> viewModelScope.launch {
+                dispatch(ChatContract.Event.SplitChipTapped(repository.homeSnapshot().activeTasks))
+            }
+
+            is ChatContract.Intent.EnterSplitTarget -> onEnterSplitTarget(intent.itemId)
+
+            is ChatContract.Intent.ToggleDumpItem ->
+                dispatch(ChatContract.Event.DumpItemToggled(intent.cardId, intent.taskId))
+
+            is ChatContract.Intent.SaveDumpCard -> onSaveDumpCard(intent.cardId)
+
+            is ChatContract.Intent.RegenerateSplit -> onRegenerateSplit(intent.cardId)
+
+            is ChatContract.Intent.EditSubtask -> onEditSubtask(intent.taskId, intent.title)
+
+            ChatContract.Intent.RequestRestart ->
+                dispatch(ChatContract.Event.RestartRequested(visible = true))
+
+            ChatContract.Intent.DismissRestart ->
+                dispatch(ChatContract.Event.RestartRequested(visible = false))
+
+            ChatContract.Intent.ConfirmRestart -> onConfirmRestart()
         }
     }
 
@@ -256,6 +288,8 @@ internal class ChatViewModel @Inject constructor(
                     // 새 세션을 만들어 앞 대화를 모르는 AI가 답한다.
                     aiSessionId = state.aiSessionId,
                     sessionTasks = state.sessionTasks,
+                    // 칩은 첫 사용자 발화 전까지만 — 저장·스킵 뒤 재판정에서 다시 뜨면 안 된다.
+                    entryChips = frozen.none { it is ChatMessage.User },
                 )
             }
 
@@ -385,6 +419,14 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Event.TurnReceived -> {
                 val turn = event.turn
+                val answered = state.history + ChatMessage.Ai(
+                    id = resultId(TURN_RESULT_BASE, state.turnSeq),
+                    text = when (turn) {
+                        is ChatTurn.Chat -> turn.message
+                        is ChatTurn.Tasks -> turn.message
+                        is ChatTurn.Unknown -> UNKNOWN_TURN_TEXT
+                    },
+                )
                 state.copy(
                     thinking = false,
                     aiSessionId = event.sessionId,
@@ -394,14 +436,13 @@ internal class ChatViewModel @Inject constructor(
                         is ChatTurn.Tasks -> turn.options
                         is ChatTurn.Unknown -> emptyList()
                     },
-                    history = state.history + ChatMessage.Ai(
-                        id = resultId(TURN_RESULT_BASE, state.turnSeq),
-                        text = when (turn) {
-                            is ChatTurn.Chat -> turn.message
-                            is ChatTurn.Tasks -> turn.message
-                            is ChatTurn.Unknown -> UNKNOWN_TURN_TEXT
-                        },
-                    ),
+                    history = when {
+                        turn !is ChatTurn.Tasks -> answered
+                        turn.outcome == TurnOutcome.DUMPED ->
+                            answered + listOfNotNull(dumpCard(turn, state.turnSeq))
+                        turn.outcome == TurnOutcome.SPLIT -> answered.withSplitCard(turn)
+                        else -> answered
+                    },
                 )
             }
 
@@ -582,6 +623,73 @@ internal class ChatViewModel @Inject constructor(
                 )
 
             is ChatContract.Event.UserNameChanged -> state.copy(userName = event.name)
+
+            is ChatContract.Event.DumpChipTapped ->
+                state.copy(
+                    entryChips = false,
+                    splitCandidates = null,
+                    history = state.history.dropGreeting() +
+                        ChatMessage.Ai(DUMP_INTRO_ID, event.intro),
+                )
+
+            is ChatContract.Event.SplitChipTapped ->
+                state.copy(
+                    entryChips = false,
+                    splitCandidates = event.candidates,
+                    history = state.history.dropGreeting() +
+                        ChatMessage.Ai(SPLIT_INTRO_ID, SPLIT_INTRO_TEXT),
+                )
+
+            is ChatContract.Event.DumpItemToggled ->
+                state.copy(
+                    history = state.history.map { message ->
+                        if (message !is ChatMessage.DumpCard || message.id != event.cardId) {
+                            message
+                        } else {
+                            message.copy(checked = message.checked.toggle(event.taskId))
+                        }
+                    },
+                )
+
+            is ChatContract.Event.DumpCardSaved ->
+                state.copy(
+                    history = state.history.map { message ->
+                        if (message is ChatMessage.DumpCard && message.id == event.cardId) {
+                            message.copy(saved = true)
+                        } else {
+                            message
+                        }
+                    },
+                )
+
+            is ChatContract.Event.SubtaskRenamed ->
+                state.copy(
+                    history = state.history.map { message ->
+                        if (message !is ChatMessage.SplitCard) {
+                            message
+                        } else {
+                            message.copy(
+                                subtasks = message.subtasks.map { subtask ->
+                                    if (subtask.id == event.taskId) {
+                                        subtask.copy(title = event.title)
+                                    } else {
+                                        subtask
+                                    }
+                                },
+                            )
+                        }
+                    },
+                )
+
+            is ChatContract.Event.RestartRequested -> state.copy(restartDialog = event.visible)
+
+            // [onRefresh]가 이미 히스토리를 인사로 되돌린 뒤다 — 그 앞에 무슨 일이 있었는지만 적는다.
+            ChatContract.Event.RestartConfirmed ->
+                state.copy(
+                    restartDialog = false,
+                    entryChips = true,
+                    history = listOf(ChatMessage.System(RESTART_NOTICE)) + state.history,
+                )
         }
 
     private fun onEnter(itemId: String?, onboarding: Boolean, startMode: ChatStartMode?) {
@@ -643,6 +751,51 @@ internal class ChatViewModel @Inject constructor(
             repository.startNewConversation()
             resolveEntry()
         }
+    }
+
+    /** 되돌리기 확인 — 새 대화로 옮기고, 무슨 일이 있었는지 한 줄 남긴다. */
+    private fun onConfirmRestart() {
+        if (currentState.thinking || currentState.onboarding) return
+        onRefresh()
+        dispatch(ChatContract.Event.RestartConfirmed)
+    }
+
+    /** 홈 카드 [쪼개기] — 세션 유무는 [onSendTurn]이 처리한다. */
+    private fun onEnterSplitTarget(itemId: String) {
+        viewModelScope.launch {
+            val title = repository.getSplitTargetTitle(itemId) ?: return@launch
+            onSendTurn(splitRequestText(title))
+        }
+    }
+
+    /**
+     * 체크한 것만 기기에 반영한다 — 이 카드의 항목은 서버 스냅샷에 이미 있으므로 `sent`는 비운다
+     * (기준선이 비면 [ChatRepository.applyTurn]이 "대기 중 사용자가 지운 것"으로 오인하지 않는다).
+     */
+    private fun onSaveDumpCard(cardId: String) {
+        val state = currentState
+        val card = state.history.filterIsInstance<ChatMessage.DumpCard>().find { it.id == cardId }
+            ?: return
+        val picked = card.items.filter { it.id in card.checked }
+        if (picked.isEmpty()) return
+        val sessionId = state.aiSessionId ?: return
+        launchWrite {
+            repository.applyTurn(sessionId, emptyList(), picked.map { it.toSessionTask() })
+            dispatch(ChatContract.Event.DumpCardSaved(cardId))
+            onSendTurn(dumpSavedText(picked.map { it.title }))
+        }
+    }
+
+    private fun onRegenerateSplit(cardId: String) {
+        val card = currentState.history.filterIsInstance<ChatMessage.SplitCard>()
+            .find { it.id == cardId } ?: return
+        onSendTurn(regenerateSplitText(card.parentTitle))
+    }
+
+    private fun onEditSubtask(taskId: String, title: String) {
+        if (title.isBlank()) return
+        dispatch(ChatContract.Event.SubtaskRenamed(taskId, title))
+        launchWrite { repository.renameTask(taskId, title) }
     }
 
     private suspend fun resolveEntry(startMode: ChatStartMode? = null) {
@@ -958,7 +1111,7 @@ internal class ChatViewModel @Inject constructor(
                     is ChatOutcome.Success -> {
                         val turn = outcome.value
                         val tasks = if (turn is ChatTurn.Tasks) {
-                            repository.applyTurn(sessionId, sent, turn.tasks)
+                            repository.applyTurn(sessionId, sent, turn.appliedTasks())
                         } else {
                             currentState.sessionTasks
                         }

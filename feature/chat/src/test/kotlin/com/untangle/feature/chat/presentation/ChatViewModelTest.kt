@@ -21,6 +21,7 @@ import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.SavedTodo
+import com.untangle.feature.chat.domain.model.SessionSubtask
 import com.untangle.feature.chat.domain.model.SessionTask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
@@ -100,6 +101,7 @@ class ChatViewModelTest {
         coEvery { repository.createSession() } returns ChatOutcome.Success("sess-1")
         coEvery { repository.sessionTasks() } returns emptyList()
         coEvery { repository.applyTurn(any(), any(), any()) } returns emptyList()
+        coEvery { repository.renameTask(any(), any()) } just Runs
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(ChatTurn.Chat("네, 알겠어요", emptyList()))
         coEvery { repository.addSplitTarget(any()) } returns "onb-target"
@@ -1785,8 +1787,10 @@ class ChatViewModelTest {
         val snapshot = listOf(sessionTask("t1"))
         val applied = listOf(sessionTask("t1"), sessionTask("t2"))
         coEvery { repository.sessionTasks() } returns snapshot
-        coEvery { repository.chat(any(), any(), any()) } returns
-            ChatOutcome.Success(tasksTurn(sessionTask("t2")))
+        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
+            // 고친 항목 — dumped가 새로 만든 것과 달리 조용히 기기에 반영된다.
+            tasksTurn(sessionTask("t2")).copy(changes = mapOf("t2" to ChangeType.EDITED)),
+        )
         coEvery { repository.applyTurn(any(), any(), any()) } returns applied
         val vm = startVm()
 
@@ -2078,5 +2082,282 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.SendTurn("또 있어요"))
 
         coVerify(exactly = 1) { repository.chat(any(), any(), any()) }
+    }
+
+    // ---- 09/09 개정: 카드·칩·되돌리기(#346 S1) ---------------------------------------------------
+
+    private fun parentTask(vararg subtasks: SessionSubtask) = SessionTask(
+        id = "p1",
+        title = "이사 준비",
+        subtasks = if (subtasks.isEmpty()) {
+            listOf(SessionSubtask("s1", "박스 사기"), SessionSubtask("s2", "업체 예약"))
+        } else {
+            subtasks.toList()
+        },
+    )
+
+    private fun splitTurn(parent: SessionTask = parentTask()) = ChatTurn.Tasks(
+        outcome = TurnOutcome.SPLIT,
+        message = "쪼갰어요",
+        options = emptyList(),
+        tasks = listOf(parent),
+        changes = parent.subtasks.associate { it.id to ChangeType.CREATED },
+    )
+
+    /** dumped 턴 한 번으로 카드를 세우고, 그 뒤의 턴은 평범한 대화로 돌려놓는다. */
+    private fun vmWithDumpCard(): Pair<ChatViewModel, ChatMessage.DumpCard> {
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Success(tasksTurn(sessionTask("t1"), sessionTask("t2")))
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Success(ChatTurn.Chat("네", emptyList()))
+        return vm to state.history.filterIsInstance<ChatMessage.DumpCard>().single()
+    }
+
+    private fun vmWithSplitCard(): Pair<ChatViewModel, ChatMessage.SplitCard> {
+        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(splitTurn())
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비 쪼개줘"))
+        return vm to state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+    }
+
+    @Test
+    fun `a dumped turn quietly applies the edits and cards the new items, all checked`() {
+        val snapshot = listOf(sessionTask("t1"))
+        coEvery { repository.sessionTasks() } returns snapshot
+        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
+            tasksTurn(sessionTask("t1"), sessionTask("t2"))
+                .copy(changes = mapOf("t1" to ChangeType.EDITED, "t2" to ChangeType.CREATED)),
+        )
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
+
+        // 새로 만든 t2는 기기에 없다 — 카드에서 고른 것만 나중에 저장된다.
+        coVerify { repository.applyTurn("sess-1", snapshot, listOf(sessionTask("t1"))) }
+        val card = state.history.filterIsInstance<ChatMessage.DumpCard>().single()
+        assertThat(card.items.map { it.id }).containsExactly("t2")
+        assertThat(card.checked).containsExactly("t2")
+        assertThat(card.saved).isFalse()
+    }
+
+    @Test
+    fun `a dumped turn that created nothing shows no card at all`() {
+        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
+            tasksTurn(sessionTask("t1")).copy(changes = mapOf("t1" to ChangeType.EDITED)),
+        )
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
+
+        assertThat(state.history.filterIsInstance<ChatMessage.DumpCard>()).isEmpty()
+        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai("turn#1", "정리했어요"))
+    }
+
+    @Test
+    fun `saving a dump card writes only the checked items and tells the assistant so`() {
+        val (vm, card) = vmWithDumpCard()
+
+        vm.handleIntent(ChatContract.Intent.ToggleDumpItem(card.id, "t2"))
+        vm.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
+
+        coVerify { repository.applyTurn("sess-1", emptyList(), listOf(sessionTask("t1"))) }
+        coVerify { repository.chat("sess-1", "일-t1 저장했어", any()) }
+        assertThat(state.history).contains(ChatMessage.User("일-t1 저장했어"))
+        val saved = state.history.filterIsInstance<ChatMessage.DumpCard>().single { it.id == card.id }
+        assertThat(saved.saved).isTrue()
+    }
+
+    @Test
+    fun `the save copy lists every checked title in order`() {
+        val (vm, card) = vmWithDumpCard()
+
+        vm.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
+
+        coVerify { repository.chat("sess-1", "일-t1, 일-t2 저장했어", any()) }
+    }
+
+    @Test
+    fun `saving with nothing checked is a no-op`() {
+        val (vm, card) = vmWithDumpCard()
+
+        vm.handleIntent(ChatContract.Intent.ToggleDumpItem(card.id, "t1"))
+        vm.handleIntent(ChatContract.Intent.ToggleDumpItem(card.id, "t2"))
+        vm.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
+
+        // 첫 dumped 턴의 반영 1회뿐 — 저장은 일어나지 않았다.
+        coVerify(exactly = 1) { repository.applyTurn(any(), any(), any()) }
+        coVerify(exactly = 1) { repository.chat(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a splited turn applies the whole snapshot and cards the parent`() {
+        val snapshot = listOf(sessionTask("p1"))
+        coEvery { repository.sessionTasks() } returns snapshot
+        val (_, card) = vmWithSplitCard()
+
+        coVerify { repository.applyTurn("sess-1", snapshot, listOf(parentTask())) }
+        assertThat(card.parentId).isEqualTo("p1")
+        assertThat(card.parentTitle).isEqualTo("이사 준비")
+        assertThat(card.subtasks.map { it.title }).containsExactly("박스 사기", "업체 예약").inOrder()
+    }
+
+    @Test
+    fun `splitting the same parent again replaces its card instead of stacking a second one`() {
+        val (vm, _) = vmWithSplitCard()
+        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
+            splitTurn(parentTask(SessionSubtask("s1", "박스 사기"), SessionSubtask("s3", "짐 싸기"))),
+        )
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("더 쪼개줘"))
+
+        val card = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+        assertThat(card.subtasks.map { it.title }).containsExactly("박스 사기", "짐 싸기").inOrder()
+    }
+
+    @Test
+    fun `answering an option clears the options so the pills leave with the answer`() {
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Success(ChatTurn.Chat("어떤 게 급한가요?", listOf("오늘", "내일")))
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.SendTurn("음"))
+        assertThat(state.options).isNotEmpty()
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Success(ChatTurn.Chat("알겠어요", emptyList()))
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("오늘"))
+
+        assertThat(state.options).isEmpty()
+        assertThat(state.history).contains(ChatMessage.User("오늘"))
+    }
+
+    @Test
+    fun `a fresh session opens on the greeting with the chips up`() {
+        coEvery { repository.homeSnapshot() } returns homeSnapshot(active = listOf(savedTodo("t1")))
+
+        startVm().handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        assertThat(state.history.first()).isEqualTo(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.entryChips).isTrue()
+        assertThat(state.splitChipVisible).isTrue()
+        assertThat(state.undoVisible).isFalse()
+    }
+
+    @Test
+    fun `an empty day hides the split chip because there is nothing to break down`() {
+        startVm().handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        assertThat(state.entryChips).isTrue()
+        assertThat(state.splitChipVisible).isFalse()
+    }
+
+    @Test
+    fun `the dump chip trades the greeting for one of the three guidance lines`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        vm.handleIntent(ChatContract.Intent.TapDumpChip(introIndex = 1))
+
+        assertThat(state.entryChips).isFalse()
+        assertThat(state.history).doesNotContain(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai(DUMP_INTRO_ID, DUMP_INTROS[1]))
+    }
+
+    @Test
+    fun `the split chip asks its question and lists today's active tasks`() {
+        coEvery { repository.homeSnapshot() } returns homeSnapshot(active = listOf(savedTodo("t1")))
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        vm.handleIntent(ChatContract.Intent.TapSplitChip)
+
+        assertThat(state.entryChips).isFalse()
+        assertThat(state.history).doesNotContain(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history.last())
+            .isEqualTo(ChatMessage.Ai(SPLIT_INTRO_ID, SPLIT_INTRO_TEXT))
+        assertThat(state.splitCandidates).containsExactly(savedTodo("t1"))
+    }
+
+    @Test
+    fun `typing without picking a chip only drops the chips, keeping the greeting`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+
+        assertThat(state.entryChips).isFalse()
+        assertThat(state.splitCandidates).isNull()
+        assertThat(state.history).contains(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history).contains(ChatMessage.User("이사 준비"))
+        assertThat(state.undoVisible).isTrue()
+    }
+
+    @Test
+    fun `the restart is asked for first and cancelling leaves the conversation alone`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+        val before = state.history
+
+        vm.handleIntent(ChatContract.Intent.RequestRestart)
+        assertThat(state.restartDialog).isTrue()
+        vm.handleIntent(ChatContract.Intent.DismissRestart)
+
+        assertThat(state.restartDialog).isFalse()
+        assertThat(state.history).isEqualTo(before)
+        coVerify(exactly = 0) { repository.startNewConversation() }
+    }
+
+    @Test
+    fun `confirming the restart opens a new session behind a system line`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(itemId = null))
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+        vm.handleIntent(ChatContract.Intent.RequestRestart)
+
+        vm.handleIntent(ChatContract.Intent.ConfirmRestart)
+
+        coVerify(exactly = 1) { repository.startNewConversation() }
+        assertThat(state.restartDialog).isFalse()
+        assertThat(state.entryChips).isTrue()
+        assertThat(state.history.first()).isEqualTo(ChatMessage.System(RESTART_NOTICE))
+        assertThat(state.history).contains(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history.filterIsInstance<ChatMessage.User>()).isEmpty()
+        assertThat(state.undoVisible).isFalse()
+    }
+
+    @Test
+    fun `entering from a home card sends the split request as a plain turn`() {
+        coEvery { repository.getSplitTargetTitle("task-9") } returns "이사 준비"
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.EnterSplitTarget("task-9"))
+
+        coVerify { repository.chat("sess-1", "이사 준비 쪼개줘", any()) }
+        assertThat(state.history).contains(ChatMessage.User("이사 준비 쪼개줘"))
+    }
+
+    @Test
+    fun `regenerating a split card asks for a finer break-down of the same parent`() {
+        val (vm, card) = vmWithSplitCard()
+
+        vm.handleIntent(ChatContract.Intent.RegenerateSplit(card.id))
+
+        coVerify { repository.chat("sess-1", "이사 준비 더 쪼개줘", any()) }
+    }
+
+    @Test
+    fun `editing a subtask renames it locally and sends nothing`() {
+        val (vm, card) = vmWithSplitCard()
+
+        vm.handleIntent(ChatContract.Intent.EditSubtask("s1", "박스 주문"))
+
+        coVerify(exactly = 1) { repository.renameTask("s1", "박스 주문") }
+        // 첫 쪼개기 턴 1회뿐 — 인라인 수정은 서버로 가지 않는다.
+        coVerify(exactly = 1) { repository.chat(any(), any(), any()) }
+        val edited = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+        assertThat(edited.subtasks.map { it.title }).containsExactly("박스 주문", "업체 예약").inOrder()
+        assertThat(edited.id).isEqualTo(card.id)
     }
 }

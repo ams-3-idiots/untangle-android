@@ -1,7 +1,10 @@
 package com.untangle.feature.chat.presentation
 
+import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatRecordMessage
+import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
+import com.untangle.feature.chat.domain.model.SessionTask
 import kotlinx.serialization.Serializable
 
 /** The four AI co-planning modes + idle [None] (product spec v1 §4~7 · Figma 정본 [Chat] flows). */
@@ -71,7 +74,57 @@ internal sealed interface ChatMessage {
     /** 온보딩 완주 [홈으로 가기] CTA marker. */
     @Serializable
     data object HomeCta : ChatMessage
+
+    /**
+     * dumped 턴이 **새로 만든** 항목 카드 — 여기 있는 동안은 기기에 없다(체크한 것만 [saved]로 넘어간다).
+     * 저장 뒤에도 히스토리에 남아 무엇을 담았는지 되짚을 수 있다.
+     */
+    @Serializable
+    data class DumpCard(
+        val id: String,
+        val items: List<CardTask>,
+        val checked: Set<String>,
+        val saved: Boolean = false,
+    ) : ChatMessage
+
+    /** splited 턴의 부모 카드 — 같은 [parentId]의 카드는 한 장뿐이다(더 쪼개기가 그 자리를 갈아 끼운다). */
+    @Serializable
+    data class SplitCard(
+        val id: String,
+        val parentId: String,
+        val parentTitle: String,
+        val subtasks: List<CardSubtask>,
+    ) : ChatMessage
+
+    /** 중앙 시스템 라인(되돌리기 안내 등) — AI 발화가 아니라 👍/신고가 붙지 않는다. */
+    @Serializable
+    data class System(val text: String) : ChatMessage
 }
+
+/**
+ * 카드에 실리는 할 일 — 도메인 `SessionTask`의 직렬화 사본이다(도메인 모델에 직렬화 어노테이션을
+ * 붙이지 않는다). 카드가 히스토리에 얼려지므로 payload는 직렬화 가능해야 한다.
+ */
+@Serializable
+internal data class CardTask(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val estimatedMinutes: Int? = null,
+)
+
+@Serializable
+internal data class CardSubtask(val id: String, val title: String)
+
+internal fun SessionTask.toCardTask(): CardTask =
+    CardTask(id = id, title = title, description = description, estimatedMinutes = estimatedMinutes)
+
+internal fun CardTask.toSessionTask(): SessionTask = SessionTask(
+    id = id,
+    title = title,
+    description = description,
+    estimatedMinutes = estimatedMinutes,
+)
 
 /**
  * One AI-suggested task card. [id]는 턴 스코프 키([cardId]) — per-card 상태(draft/체크/편집 시트)가
@@ -122,17 +175,17 @@ internal fun ChatMode.chipLabel(): String = when (this) {
 
 internal const val GREETING_ID = "greeting"
 
-/** 인사 버블 **시드** 카피 — 렌더 카피는 항상 [greetingText]가 결정하므로 그 "이름 없음" 값과 일치시켜 둔다. */
+/** 일반 세션 인사 — 개인화하지 않는다(개행은 카피의 일부). */
 internal const val GREETING_TEXT =
-    "안녕하세요!\n만나서 반가워요!"
+    "안녕하세요!\n오늘 무엇을 함께 계획해볼까요?"
 
 /**
- * 인사 버블 렌더 카피 — **렌더 시점 치환**: 히스토리 시드는 불변, 표시만 바꾼다(이름이 비동기로 늦게
+ * 온보딩 인사 렌더 카피 — **렌더 시점 치환**: 히스토리 시드는 불변, 표시만 바꾼다(이름이 비동기로 늦게
  * 도착해도 반영·히스토리 재작성 없음 = append-only 보존). 개행(`\n`)은 카피의 일부다.
  */
 internal fun greetingText(userName: String?): String =
     if (userName.isNullOrBlank()) {
-        GREETING_TEXT
+        ONB_GREETING_TEXT
     } else {
         "안녕하세요, ${userName}님!\n만나서 반가워요!"
     }
@@ -206,9 +259,9 @@ internal fun entryTurns(entry: ChatEntry): List<ChatMessage> = when (entry) {
 internal const val ENTRY_ONGOING_ID = "entry_ongoing"
 internal const val ENTRY_ALL_DONE_ID = "entry_all_done"
 
-/** 온보딩 인사 버블 — 카피는 일반 인사와 같고 id만 달라 온보딩 시드와 구분된다. */
+/** 온보딩 인사 버블 — 일반 세션 인사와 카피가 다르다(이쪽만 이름으로 개인화된다). */
 internal const val ONB_GREETING_ID = "onb_greeting"
-internal const val ONB_GREETING_TEXT = GREETING_TEXT
+internal const val ONB_GREETING_TEXT = "안녕하세요!\n만나서 반가워요!"
 
 /**
  * 온보딩 첫 질문 — write-first 쪼개기의 대상을 묻는다. 같은 단계의 일반 챗 카피([SP_WRITE_PROMPT])와
@@ -224,8 +277,8 @@ internal const val ONB_AI_FAILED_TEXT = "불러오기를 실패했어요"
 
 internal const val ONB_DONE_TEXT = "좋아요, 오늘의 준비는 끝났어요! 이제 홈에서 하나씩 시작해볼까요?"
 
-/** 렌더 시점에 [greetingText]로 카피가 치환되는 인사 버블 id — 일반·온보딩 둘 다(온보딩 인사에도 이름). */
-internal val GREETING_IDS: Set<String> = setOf(GREETING_ID, ONB_GREETING_ID)
+/** 렌더 시점에 [greetingText]로 카피가 치환되는 인사 버블 id — 온보딩뿐(일반 세션 인사는 개인화 없음). */
+internal val GREETING_IDS: Set<String> = setOf(ONB_GREETING_ID)
 
 /** [Ai] 버블의 표시 카피 — 인사([GREETING_IDS])면 개인화, 그 외 원문. 순수 함수(Composable 없이 테스트). */
 internal fun ChatMessage.Ai.displayText(userName: String?): String =
@@ -261,6 +314,29 @@ internal fun resultId(base: String, turnSeq: Int): String = "$base#$turnSeq"
 internal fun cardId(prefix: String, index: Int, turnSeq: Int): String =
     resultId("$prefix$index", turnSeq)
 
+/* 09/09 개정 카피 — 전부 [ChatMessage]에 실려 히스토리에 **직렬화**되므로 리소스가 아니라 상수다. */
+
+/** [쏟아내기] 칩 안내 3종 — 탭할 때 하나를 뽑는다(어느 것이 뽑혔는지는 얼려진 히스토리가 안다). */
+internal val DUMP_INTROS: List<String> = listOf(
+    "지금 생각나는 일들을 전부 말씀해주세요!\n제가 정리해드릴게요",
+    "오늘 해야하는 일들을 아무렇게나 말씀해주세요.\n제가 정리해드릴게요",
+    "아무렇게나 적으시면 정리해서 할 일에 추가해드릴게요.",
+)
+
+internal const val DUMP_INTRO_ID = "dump_intro"
+internal const val SPLIT_INTRO_ID = "split_intro"
+internal const val SPLIT_INTRO_TEXT = "시작하기 어려운 일은 무엇인가요?"
+
+internal const val RESTART_NOTICE = "새로운 대화를 시작했어요 · 이전 대화는 저장되지 않아요"
+
+/* 사용자 말풍선으로 남고 그대로 서버로 가는 문구 — 화면이 아니라 여기서 만든다(전송값 = 표시값). */
+
+internal fun dumpSavedText(titles: List<String>): String = "${titles.joinToString(", ")} 저장했어"
+
+internal fun splitRequestText(title: String): String = "$title 쪼개줘"
+
+internal fun regenerateSplitText(title: String): String = "$title 더 쪼개줘"
+
 /** Leading turn: 인사 한 줄뿐(칩 시드 없음) — 다음은 [entryTurns] 안내(판정 전 한 프레임은 인사만). */
 internal fun greetingHistory(): List<ChatMessage> = listOf(
     ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
@@ -280,7 +356,8 @@ internal fun ChatContract.State.freeze(): List<ChatMessage> =
     history + activeSegment(this).filter {
         it is ChatMessage.Ai || it is ChatMessage.User ||
             it is ChatMessage.ModeSwitch || it is ChatMessage.ModeChips ||
-            it is ChatMessage.EntryChips
+            it is ChatMessage.EntryChips || it is ChatMessage.DumpCard ||
+            it is ChatMessage.SplitCard || it is ChatMessage.System
     }
 
 /**
@@ -438,6 +515,12 @@ internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?)
             is ChatMessage.EntryChips -> null
             is ChatMessage.ModeSwitch -> null
             is ChatMessage.Feedback -> null
+            // 카드도 AI가 낸 답이다 — 빠뜨리면 신고 본문이 사용자가 본 것과 달라진다.
+            is ChatMessage.DumpCard -> message.items.joinToString("\n") { "AI: - ${it.title}" }
+            is ChatMessage.SplitCard ->
+                (listOf("AI: ${message.parentTitle}") + message.subtasks.map { "- ${it.title}" })
+                    .joinToString("\n")
+            is ChatMessage.System -> "안내: ${message.text}"
         }
     }.joinToString("\n")
 
@@ -460,3 +543,42 @@ internal fun List<ChatMessage>.toRecordMessages(): List<ChatRecordMessage> = map
 internal fun List<ChatRecordMessage>.toChatMessages(): List<ChatMessage> = map { record ->
     if (record.fromUser) ChatMessage.User(record.text) else ChatMessage.Ai(record.id, record.text)
 }
+
+/**
+ * dumped 턴이 띄우는 카드 — **CREATED만**(EDITED는 조용히 기기에 반영된다). 만든 것이 없으면 카드도
+ * 없다. 전부 체크된 채 뜨고 사용자는 빼는 쪽으로 고른다.
+ */
+internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int): ChatMessage.DumpCard? {
+    val created = turn.tasks.filter { turn.changes[it.id] == ChangeType.CREATED }
+    if (created.isEmpty()) return null
+    return ChatMessage.DumpCard(
+        // 턴 스코프 — 한 턴이 한 장을 낸다.
+        id = "dump#$turnSeq",
+        items = created.map { it.toCardTask() },
+        checked = created.map { it.id }.toSet(),
+    )
+}
+
+/**
+ * splited 턴의 부모 카드를 얹는다 — 같은 부모의 카드가 이미 있으면 **그 자리에서** 갈아 끼운다([더
+ * 쪼개기]가 카드를 새로 쌓지 않고 갱신하는 지점).
+ */
+internal fun List<ChatMessage>.withSplitCard(turn: ChatTurn.Tasks): List<ChatMessage> {
+    val parent = turn.tasks.firstOrNull { it.subtasks.isNotEmpty() } ?: return this
+    val card = ChatMessage.SplitCard(
+        // 부모 스코프 — [더 쪼개기]가 같은 자리를 갈아 끼운다.
+        id = "split#${parent.id}",
+        parentId = parent.id,
+        parentTitle = parent.title,
+        subtasks = parent.subtasks.map { CardSubtask(id = it.id, title = it.title) },
+    )
+    return if (any { it is ChatMessage.SplitCard && it.parentId == parent.id }) {
+        map { if (it is ChatMessage.SplitCard && it.parentId == parent.id) card else it }
+    } else {
+        this + card
+    }
+}
+
+/** 인사 버블을 걷어낸다 — 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */
+internal fun List<ChatMessage>.dropGreeting(): List<ChatMessage> =
+    filterNot { it is ChatMessage.Ai && it.id == GREETING_ID }

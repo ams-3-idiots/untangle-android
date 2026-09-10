@@ -62,6 +62,10 @@ internal fun ChatMessageItem(
         is ChatMessage.Feedback -> FeedbackRow(id = message.id, state = state, onIntent = onIntent)
         ChatMessage.SplitPick -> SplitPickCard(state = state, onIntent = onIntent)
         ChatMessage.HomeCta -> HomeCtaButton(onIntent = onIntent)
+        // TODO(#346 S2): 카드 2종·시스템 라인 렌더.
+        is ChatMessage.DumpCard -> Unit
+        is ChatMessage.SplitCard -> Unit
+        is ChatMessage.System -> Unit
     }
 }
 

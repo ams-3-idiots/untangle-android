@@ -20,6 +20,13 @@ internal sealed interface ChatTurn {
 
 internal enum class TurnOutcome { DUMPED, SPLIT, UNKNOWN }
 
+/**
+ * 이 턴이 **기기에 반영할** 항목. dumped가 새로 만든 것(CREATED)은 사용자가 카드에서 고르기 전까지
+ * 기기에 없다 — 고친 것(EDITED)만 조용히 반영한다. 나머지 outcome은 받은 그대로 반영한다.
+ */
+internal fun ChatTurn.Tasks.appliedTasks(): List<SessionTask> =
+    if (outcome == TurnOutcome.DUMPED) tasks.filter { changes[it.id] == ChangeType.EDITED } else tasks
+
 /** "바뀌지 않음"은 [ChatTurn.Tasks.changes]에 키가 없는 것으로 표현한다. */
 internal enum class ChangeType { CREATED, EDITED }
 

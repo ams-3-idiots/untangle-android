@@ -43,20 +43,22 @@ class ChatMessageTest {
     // ---- greeting copy + render substitution (#129 · #131 후속) --------------------------------
 
     @Test
-    fun `greetingText personalizes with the stored name and keeps the two-line copy`() {
+    fun `greetingText personalizes the onboarding greeting and leaves the session greeting alone`() {
         assertThat(greetingText("beom")).isEqualTo("안녕하세요, beom님!\n만나서 반가워요!")
         assertThat(greetingText(null)).isEqualTo("안녕하세요!\n만나서 반가워요!")
-        // blank = 미설정과 같은 취급, 그리고 시드 상수와 일치한다.
+        // blank = 미설정과 같은 취급, 그리고 온보딩 시드 상수와 일치한다.
         assertThat(greetingText("   ")).isEqualTo(greetingText(null))
-        assertThat(greetingText(null)).isEqualTo(GREETING_TEXT)
+        assertThat(greetingText(null)).isEqualTo(ONB_GREETING_TEXT)
+        // 일반 세션 인사는 이름을 부르지 않는다(09/09 개정).
+        assertThat(GREETING_TEXT).isEqualTo("안녕하세요!\n오늘 무엇을 함께 계획해볼까요?")
     }
 
     @Test
-    fun `displayText substitutes the personalized greeting for BOTH the regular and onboarding greeting bubbles`() {
-        // #131 후속: 온보딩 인사에도 이름이 나와야 한다 (이전엔 GREETING_ID만 치환됐다).
-        assertThat(GREETING_IDS).containsExactly(GREETING_ID, ONB_GREETING_ID)
+    fun `displayText substitutes the personalized greeting for the onboarding greeting bubble only`() {
+        assertThat(GREETING_IDS).containsExactly(ONB_GREETING_ID)
+        // 일반 세션 인사는 시드 카피 그대로 — 이름을 부르지 않는다.
         assertThat(ChatMessage.Ai(GREETING_ID, GREETING_TEXT).displayText("beom"))
-            .isEqualTo(greetingText("beom"))
+            .isEqualTo(GREETING_TEXT)
         assertThat(ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT).displayText("beom"))
             .isEqualTo(greetingText("beom"))
         // 이름이 없으면 시드 카피 그대로.
@@ -645,6 +647,28 @@ class ChatMessageTest {
     }
 
     @Test
+    fun `freeze keeps the cards and the system line — they are the conversation, not markers`() {
+        val card = ChatMessage.DumpCard(
+            id = "dump#1",
+            items = listOf(CardTask(id = "t1", title = "빨래")),
+            checked = setOf("t1"),
+        )
+        val split = ChatMessage.SplitCard(
+            id = "split#p1",
+            parentId = "p1",
+            parentTitle = "이사 준비",
+            subtasks = listOf(CardSubtask("s1", "박스 사기")),
+        )
+        val system = ChatMessage.System(RESTART_NOTICE)
+        val state = ChatContract.State(
+            history = listOf(system) + greetingHistory() + listOf(card, split),
+            mode = ChatMode.None,
+        )
+
+        assertThat(state.freeze()).containsAtLeast(system, card, split)
+    }
+
+    @Test
     fun `freeze drops the onboarding home CTA marker`() {
         val state = ChatContract.State(
             history = onboardingGreetingHistory(),
@@ -684,6 +708,36 @@ class ChatMessageTest {
     }
 
     // ---- serializeTranscript() ----------------------------------------------------------------
+
+    @Test
+    fun `serializeTranscript carries the card contents so a report shows what was seen`() {
+        val messages = listOf(
+            ChatMessage.System(RESTART_NOTICE),
+            ChatMessage.Ai("turn#1", "정리했어요"),
+            ChatMessage.DumpCard(
+                id = "dump#1",
+                items = listOf(CardTask("t1", "빨래"), CardTask("t2", "설거지")),
+                checked = setOf("t1"),
+            ),
+            ChatMessage.SplitCard(
+                id = "split#p1",
+                parentId = "p1",
+                parentTitle = "이사 준비",
+                subtasks = listOf(CardSubtask("s1", "박스 사기")),
+            ),
+        )
+
+        assertThat(serializeTranscript(messages, targetId = "turn#1")).isEqualTo(
+            """
+            안내: $RESTART_NOTICE
+            [신고 대상] AI: 정리했어요
+            AI: - 빨래
+            AI: - 설거지
+            AI: 이사 준비
+            - 박스 사기
+            """.trimIndent(),
+        )
+    }
 
     @Test
     fun `serializeTranscript renders one line per text turn and flags the reported AI line`() {

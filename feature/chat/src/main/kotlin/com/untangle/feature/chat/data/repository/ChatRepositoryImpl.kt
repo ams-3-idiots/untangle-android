@@ -279,6 +279,12 @@ internal class ChatRepositoryImpl @Inject constructor(
         conversations.markExpired()
     }
 
+    /** `edited_at`을 찍는다 — 사용자가 손댄 제목은 이후 AI 스냅샷이 덮지 못한다([applyTurn] D8). */
+    override suspend fun renameTask(id: String, title: String) {
+        val now = utcNowIsoMillis()
+        dao.updateTitle(id = id, title = title, editedAt = now, updatedAt = now)
+    }
+
 
     override suspend fun chat(
         sessionId: String,
