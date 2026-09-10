@@ -46,6 +46,12 @@ internal interface ChatContract {
         val entryChips: Boolean = false,
         /** [쪼개기] 칩 뒤에 나열하는 오늘 활성 할 일. `null` = 미표시(빈 목록과 다르다). */
         val splitCandidates: List<SavedTodo>? = null,
+        /**
+         * 보관된 기록으로 이어 연 세션 — 입력바가 "이어서" 플레이스홀더를 고르는 신호다. 파생값이
+         * 될 수 없는 이유: 이 프로세스에서 한 번이라도 보내면 꺼져야 하는데, 히스토리만 봐서는
+         * 복원된 사용자 발화와 방금 보낸 발화가 구분되지 않는다(fresh-State 재구성이 끈다).
+         */
+        val resumed: Boolean = false,
         val restartDialog: Boolean = false,
         val checkedCardIds: Set<String> = emptySet(),
         val savedTasks: List<SavedTodo> = emptyList(),

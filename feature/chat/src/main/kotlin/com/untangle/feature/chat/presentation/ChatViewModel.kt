@@ -465,6 +465,7 @@ internal class ChatViewModel @Inject constructor(
                     reportedIds = state.reportedIds,
                     userName = state.userName,
                     onboarding = state.onboarding,
+                    resumed = true,
                 )
 
             is ChatContract.Event.CardToggled ->
@@ -711,6 +712,7 @@ internal class ChatViewModel @Inject constructor(
         dispatch(ChatContract.Event.FlowReset)
         resetSplitLedger()
         turnPromptAt = nowMs()
+        // 옛 4모드 분해 진입 — 개정 경로의 홈 카드 [쪼개기]는 `EnterSplitTarget`으로 간다(#309에서 삭제).
         if (itemId != null) {
             viewModelScope.launch {
                 val title = repository.getSplitTargetTitle(itemId) ?: "이 할 일"
@@ -722,7 +724,7 @@ internal class ChatViewModel @Inject constructor(
             }
             return
         }
-        viewModelScope.launch {
+        entryRestoreJob = viewModelScope.launch {
             if (startMode != null) resolveEntry(startMode) else restoreConversation()
         }
     }
@@ -760,9 +762,13 @@ internal class ChatViewModel @Inject constructor(
         dispatch(ChatContract.Event.RestartConfirmed)
     }
 
-    /** 홈 카드 [쪼개기] — 세션 유무는 [onSendTurn]이 처리한다. */
+    /**
+     * 홈 카드 [쪼개기] — 세션 유무는 [onSendTurn]이 처리한다. 진입 복원을 **기다린 뒤** 얹는다:
+     * 복원·판정은 fresh-State를 세우므로 먼저 보낸 턴 위에 늦게 착지하면 그 발화를 지운다.
+     */
     private fun onEnterSplitTarget(itemId: String) {
         viewModelScope.launch {
+            entryRestoreJob?.join()
             val title = repository.getSplitTargetTitle(itemId) ?: return@launch
             onSendTurn(splitRequestText(title))
         }

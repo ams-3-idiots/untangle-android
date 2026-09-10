@@ -14,6 +14,16 @@
     <string name="chat_cta_split_pick">세분화하기</string>
     <!-- Split-pick 스킵 버튼. 같은 값의 `SPLIT_SKIP_LABEL`은 echo 버블 payload 전용이다. -->
     <string name="chat_cta_split_skip">아직 없어</string>
+    <!-- 인사 아래 진입 칩 2개. `ChatMode.chipLabel()`의 같은 값은 옛 4모드 칩 전용 코드 상수다. -->
+    <string name="chat_chip_dump">할 일 쏟아내기</string>
+    <string name="chat_chip_split">쪼개기</string>
+    <!-- dumped 카드 CTA — 개수가 실린 라벨은 `chat_cta_save_count`를 함께 쓴다. -->
+    <string name="chat_dump_card_save_empty">저장할 할 일을 선택해주세요</string>
+    <string name="chat_dump_card_saved">저장 완료</string>
+    <!-- 되돌리기 확인 다이얼로그. 취소는 designsystem 기본 라벨(`ds_dialog_dismiss`). -->
+    <string name="chat_restart_dialog_title">대화를 처음부터 다시 시작할까요?</string>
+    <string name="chat_restart_dialog_body">지금까지의 대화 내역이 사라지고\n새 세션이 시작돼요.</string>
+    <string name="chat_restart_dialog_confirm">다시 시작</string>
     <string name="chat_feedback_cd_reported">신고 접수됨</string>
     <string name="chat_feedback_cd_thumbs_up">도움이 됐어요</string>
     <string name="chat_importance_high">높음</string>
@@ -64,6 +74,10 @@
       입력바 placeholder — 자유 입력이 닫힌 단계에선 "왜 못 쓰는지"를 말하는 자리라 단계마다
       문구가 다르다(`placeholderFor`). 값이 같은 분기는 같은 키를 공유한다.
     -->
+    <!-- 개정 경로 4분기(기본값은 아래 `_default`) — 옛 모드 분기는 그 뒤에 온다. -->
+    <string name="chat_input_placeholder_dump">해야 할 일을 아무렇게나 적어보세요</string>
+    <string name="chat_input_placeholder_split_pick">쪼개고 싶은 일을 직접 적어도 돼요</string>
+    <string name="chat_input_placeholder_resume">이어서 이야기해보세요</string>
     <string name="chat_input_placeholder_pick_split_target">위에서 쪼갤 일을 골라주세요</string>
     <string name="chat_input_placeholder_onboarding_done">홈으로 가서 시작해볼까요?</string>
     <string name="chat_input_placeholder_onboarding_ask">오늘 꼭 끝내고 싶은 일을 적어주세요</string>

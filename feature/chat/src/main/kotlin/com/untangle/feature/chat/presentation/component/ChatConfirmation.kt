@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.presentation.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -14,17 +15,31 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBadge
@@ -36,7 +51,9 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.chat.R
+import com.untangle.feature.chat.presentation.CardSubtask
 import com.untangle.feature.chat.presentation.ChatContract
+import com.untangle.feature.chat.presentation.ChatMessage
 import com.untangle.feature.chat.presentation.ChatMode
 
 /* --------------------------------------------------------------------------------------
@@ -335,6 +352,225 @@ private fun SplitStepRow(
     }
 }
 
+/* ===== 09/09 개정 카드 2종 — dumped 담기 카드 · splited 하위 단계 카드 ===== */
+
+/**
+ * dumped 턴이 새로 만든 항목 카드(Figma T1~T3) — 저장 전까지 기기에 없다. 저장하면 잠기고
+ * 체크 토글도 함께 닫힌다: 이미 반영된 목록을 카드에서 다시 고르게 두면 무엇이 저장됐는지가
+ * 스크롤백에서 사라진다.
+ */
+@Composable
+internal fun DumpCardView(
+    card: ChatMessage.DumpCard,
+    onToggle: (String) -> Unit,
+    onSave: () -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    val checkedCount = card.items.count { it.id in card.checked }
+    UntangleCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = UntangleTheme.shapes.sm,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
+            card.items.forEach { item ->
+                key(item.id) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .rowToggleClickable(enabled = !card.saved, onClick = { onToggle(item.id) })
+                            .heightIn(min = RowMinTouchTarget)
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        UntangleCheckbox(
+                            checked = item.id in card.checked,
+                            onToggle = { if (!card.saved) onToggle(item.id) },
+                            size = 22.dp,
+                            shape = UntangleCheckboxShape.Box,
+                        )
+                        Text(
+                            text = item.title,
+                            style = UntangleTheme.typography.body1,
+                            color = colors.label.normal,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        item.estimatedMinutes?.let { minutes ->
+                            Text(
+                                text = estimateLabel(minutes),
+                                style = UntangleTheme.typography.body3,
+                                color = colors.label.neutral,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        CardSaveButton(
+            text = when {
+                card.saved -> stringResource(R.string.chat_dump_card_saved)
+                checkedCount > 0 -> stringResource(R.string.chat_cta_save_count, checkedCount)
+                else -> stringResource(R.string.chat_dump_card_save_empty)
+            },
+            onClick = onSave,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = UntangleTheme.dimens.space2),
+            enabled = !card.saved && checkedCount > 0,
+        )
+    }
+}
+
+/**
+ * splited 턴의 부모 카드(Figma T4~T6) — 하위 단계는 이미 기기에 반영돼 있어 저장 CTA가 없다.
+ * 행을 탭하면 그 자리가 입력 필드가 되고, 포커스를 놓거나 완료를 누르면 이름만 로컬에서 바뀐다.
+ */
+@Composable
+internal fun SplitCardView(
+    card: ChatMessage.SplitCard,
+    onRegenerate: () -> Unit,
+    onEditSubtask: (String, String) -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    var editingId by remember(card.id) { mutableStateOf<String?>(null) }
+    UntangleCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = UntangleTheme.shapes.sm,
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Text(
+            text = card.parentTitle,
+            style = UntangleTheme.typography.subtitle1,
+            color = colors.label.normal,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = UntangleTheme.dimens.space3),
+        )
+        FieldDivider()
+        Column(
+            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+            modifier = Modifier.padding(top = UntangleTheme.dimens.space3),
+        ) {
+            card.subtasks.forEach { subtask ->
+                key(subtask.id) {
+                    SubtaskRow(
+                        subtask = subtask,
+                        editing = editingId == subtask.id,
+                        onStartEdit = { editingId = subtask.id },
+                        onCommit = { title ->
+                            editingId = null
+                            onEditSubtask(subtask.id, title)
+                        },
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = UntangleTheme.dimens.space3),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            CardRetryButton(text = stringResource(R.string.chat_cta_split_more), onClick = onRegenerate)
+        }
+    }
+}
+
+@Composable
+private fun SubtaskRow(
+    subtask: CardSubtask,
+    editing: Boolean,
+    onStartEdit: () -> Unit,
+    onCommit: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = RowMinTouchTarget)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+    ) {
+        Box(
+            modifier = Modifier.size(20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(4.dp)
+                    .clip(CircleShape)
+                    .background(UntangleTheme.colors.label.alternative),
+            )
+        }
+        if (editing) {
+            SubtaskEditor(initial = subtask.title, onCommit = onCommit, modifier = Modifier.weight(1f))
+        } else {
+            Text(
+                text = subtask.title,
+                style = UntangleTheme.typography.body3,
+                color = UntangleTheme.colors.label.normal,
+                modifier = Modifier
+                    .weight(1f)
+                    .rowEditClickable(onClick = onStartEdit),
+            )
+        }
+    }
+}
+
+/**
+ * 인라인 이름 편집. 빈 값은 되돌린다 — 지우기가 아니라 오타 수정 자리이고, 이름 없는 단계는
+ * 홈에서 식별할 수 없다(빈 값을 흘리면 `EditSubtask` 핸들러가 무시해 원래 제목이 남는다).
+ */
+@Composable
+private fun SubtaskEditor(
+    initial: String,
+    onCommit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    var text by remember(initial) { mutableStateOf(initial) }
+    var focused by remember { mutableStateOf(false) }
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    BasicTextField(
+        value = text,
+        onValueChange = { text = it },
+        singleLine = true,
+        textStyle = UntangleTheme.typography.body3.copy(color = colors.label.normal),
+        cursorBrush = SolidColor(colors.primary.normal),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        modifier = modifier
+            .border(UntangleTheme.dimens.hairline, colors.primary.normal, UntangleTheme.shapes.sm)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .focusRequester(focusRequester)
+            // 포커스를 한 번도 못 받은 첫 프레임의 false는 편집 시작이 아니라 초기값이다.
+            .onFocusChanged { state ->
+                if (state.isFocused) focused = true else if (focused) onCommit(text.trim())
+            },
+    )
+}
+
+/** 행 전체 = 편집 진입. `pressScale`은 raw pointerInput이라 TalkBack이 활성화할 수 없다. */
+@Composable
+private fun Modifier.rowEditClickable(onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    return clickable(
+        interactionSource = interaction,
+        indication = null,
+        role = Role.Button,
+        onClick = onClick,
+    )
+}
+
 /* ===== Shared card controls ===== */
 
 /** 탭 가능한 카드 행의 최소 높이 — 체크 24 + 세로 패딩 12 = 36dp라 손끝 크기에 못 미친다. */
@@ -413,7 +649,10 @@ private fun CtaSection(
     }
 }
 
-/** In-card primary save button — Figma는 violet rounded-10 사각형이라 pill 아톰이 아니다. */
+/**
+ * In-card primary save button — Figma는 violet rounded-10 사각형이라 pill 아톰이 아니다.
+ * 비활성은 연회색 위 회색 글자다(흰 글자면 라벨이 배경에 묻혀 왜 못 누르는지가 안 읽힌다).
+ */
 @Composable
 private fun CardSaveButton(
     text: String,
@@ -426,11 +665,15 @@ private fun CardSaveButton(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(UntangleTheme.shapes.sm)
-            .background(if (enabled) colors.primary.normal else colors.label.disable)
+            .background(if (enabled) colors.primary.normal else colors.background.darkgray)
             .pressScaleClickable(onClick = onClick, enabled = enabled)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Text(text = text, style = UntangleTheme.typography.subtitle2, color = colors.staticWhite)
+        Text(
+            text = text,
+            style = UntangleTheme.typography.subtitle2,
+            color = if (enabled) colors.staticWhite else colors.label.assistive,
+        )
     }
 }
 

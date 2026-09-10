@@ -1,31 +1,20 @@
 package com.untangle.feature.chat.presentation.component
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.ChatContract
+import com.untangle.feature.chat.presentation.ChatMessage
 import com.untangle.feature.chat.presentation.ChatMode
+import com.untangle.feature.chat.presentation.DUMP_INTRO_ID
 
 /* --------------------------------------------------------------------------------------
  * Input strip — 대화 캔버스(background.gray) 위에 그대로 얹히는 core:ui UntangleInputBar.
@@ -39,7 +28,17 @@ internal fun ChatInputStrip(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     UntangleInputBar(
-        onSend = { onIntent(ChatContract.Intent.Send(it)) },
+        // 온보딩만 옛 write-first 쪼개기 경로에 남는다(#346 범위 밖) — 그 단계의 입력은 대화
+        // 엔드포인트가 아니라 `addSplitTarget`로 가야 한다.
+        onSend = {
+            onIntent(
+                if (state.onboarding) {
+                    ChatContract.Intent.Send(it)
+                } else {
+                    ChatContract.Intent.SendTurn(it)
+                },
+            )
+        },
         placeholder = placeholderFor(state),
         // 자유 입력이 무의미한 단계에선 필드를 닫는다 — 입력해도 반응 없는 커서는 "고장난 화면"으로
         // 읽히고, 왜 못 쓰는지는 placeholder가 말한다.
@@ -70,51 +69,25 @@ internal fun SplitOptionsPanel(
             .padding(top = UntangleTheme.dimens.space5, bottom = 8.dp),
     ) {
         options.forEach { option ->
-            SplitOptionButton(label = option, onClick = { onSelect(option) })
+            ChoicePill(label = option, onClick = { onSelect(option) })
         }
     }
 }
 
-@Composable
-private fun SplitOptionButton(
-    label: String,
-    onClick: () -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    val shape = UntangleTheme.shapes.pill
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Box(
-        contentAlignment = Alignment.CenterStart,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .clip(shape)
-            .background(if (pressed) colors.background.lightViolet else colors.background.basic)
-            .border(
-                width = UntangleTheme.dimens.hairline,
-                color = if (pressed) colors.primary.normal else colors.primary.light,
-                shape = shape,
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = UntangleTheme.dimens.gutter),
-    ) {
-        Text(
-            text = label,
-            style = UntangleTheme.typography.label1,
-            color = colors.label.strong,
-        )
-    }
-}
-
+/**
+ * 개정 경로의 4분기가 먼저다 — 옛 모드 분기는 `mode == None`인 새 경로를 건드리지 않고 기본값으로
+ * 흘러간다. [쏟아내기] 판별을 파생 필드가 아니라 히스토리 꼬리로 하는 이유: 안내 버블 뒤에 사용자
+ * 발화가 하나라도 붙으면 그 단계가 끝난 것이라, "마지막 발화가 그 안내인가"가 곧 그 조건이다.
+ */
 @Composable
 private fun placeholderFor(state: ChatContract.State): String = stringResource(
     when {
+        state.splitCandidates != null -> R.string.chat_input_placeholder_split_pick
+        state.history.lastOrNull { it is ChatMessage.Ai || it is ChatMessage.User }
+            .let { it is ChatMessage.Ai && it.id == DUMP_INTRO_ID } ->
+            R.string.chat_input_placeholder_dump
+        state.resumed -> R.string.chat_input_placeholder_resume
+
         state.mode == ChatMode.Split && state.splitTarget == null && state.pickTargets.isNotEmpty() ->
             R.string.chat_input_placeholder_pick_split_target
 

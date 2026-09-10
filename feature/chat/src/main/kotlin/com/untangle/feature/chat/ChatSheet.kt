@@ -67,7 +67,13 @@ fun ChatSheet(
     LaunchedEffect(Unit) {
         if (!initialized) {
             initialized = true
-            viewModel.handleIntent(ChatContract.Intent.Enter(itemId, onboarding, startMode))
+            // 홈 카드 [쪼개기]는 이어가던 대화 위에 `{제목} 쪼개줘` 턴 하나를 얹는다 — 진입 자체는
+            // 인자 없는 열기와 같고(복원·진입 판정·플래그 정리), 옛 `Enter(itemId)` 분해 경로는
+            // 새 경로에서 쓰지 않는다(#309에서 삭제).
+            viewModel.handleIntent(ChatContract.Intent.Enter(null, onboarding, startMode))
+            if (itemId != null) {
+                viewModel.handleIntent(ChatContract.Intent.EnterSplitTarget(itemId))
+            }
         }
     }
     // 문구는 값이 실려 오므로 수집 코루틴 안에서 `resolve(context)`로 푼다.
