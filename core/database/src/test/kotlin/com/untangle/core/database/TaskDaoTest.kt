@@ -70,6 +70,7 @@ class TaskDaoTest {
         createdAt: String = T0,
         updatedAt: String = T0,
         deletedAt: String? = null,
+        remindAt: String? = null,
     ) = TaskEntity(
         id = id,
         title = title,
@@ -85,6 +86,7 @@ class TaskDaoTest {
         createdAt = createdAt,
         updatedAt = updatedAt,
         deletedAt = deletedAt,
+        remindAt = remindAt,
     )
 
     /** 자기참조 FK 때문에 부모가 자식보다 먼저 와야 한다. */
@@ -286,6 +288,39 @@ class TaskDaoTest {
 
         assertThat(dao.nextSortOrder("p")).isEqualTo(3072L)
         assertThat(dao.nextSortOrder(null)).isEqualTo(2048L)
+    }
+
+    @Test
+    fun setRemindAt_changesRemindAtAndUpdatedAtOnly_notEditedAt() = runTest {
+        seed(task(id = "r", title = "keep me", memo = "keep memo", importance = 2, editedAt = E0))
+
+        dao.setRemindAt("r", remindAt = T1, updatedAt = T1)
+
+        val stamped = requireNotNull(dao.getTask("r"))
+        assertThat(stamped.remindAt).isEqualTo(T1)
+        assertThat(stamped.updatedAt).isEqualTo(T1)
+        assertThat(stamped.editedAt).isEqualTo(E0)
+        assertThat(stamped.title).isEqualTo("keep me")
+        assertThat(stamped.memo).isEqualTo("keep memo")
+
+        dao.setRemindAt("r", remindAt = null, updatedAt = E1)
+
+        assertThat(requireNotNull(dao.getTask("r")).remindAt).isNull()
+    }
+
+    @Test
+    fun observeRemindable_carriesSoftDeletedRows_unlikeEveryOtherRead() = runTest {
+        seed(
+            task(id = "live", remindAt = T1),
+            task(id = "gone", remindAt = T1, deletedAt = T1),
+            task(id = "none"),
+        )
+
+        // 삭제된 행의 알람을 취소하려면 그 행이 결과에 실려 와야 한다 — soft delete 가드의 예외.
+        assertThat(dao.observeRemindable().first().map { it.id })
+            .containsExactly("live", "gone")
+        assertThat(dao.observeActive(DAY).first().map { it.id })
+            .containsExactly("live", "none")
     }
 
     @Test

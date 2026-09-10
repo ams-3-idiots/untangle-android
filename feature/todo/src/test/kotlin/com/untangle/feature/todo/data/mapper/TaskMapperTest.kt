@@ -5,6 +5,7 @@ import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import org.junit.Test
+import java.time.Instant
 
 class TaskMapperTest {
 
@@ -103,6 +104,19 @@ class TaskMapperTest {
     @Test
     fun toDomain_nullImportanceFallsBackToLow() {
         assertThat(taskEntity(importance = null).toDomain().importance).isEqualTo(Importance.LOW)
+    }
+
+    @Test
+    fun toDomain_parsesRemindAtAsInstant() {
+        val domain = taskEntity(remindAt = "2026-09-10T03:59:00.000Z").toDomain()
+        assertThat(domain.remindAt).isEqualTo(Instant.parse("2026-09-10T03:59:00.000Z"))
+    }
+
+    @Test
+    fun toDomain_nullOrUnparsableRemindAt_degradesToNull() {
+        assertThat(taskEntity(remindAt = null).toDomain().remindAt).isNull()
+        assertThat(taskEntity(remindAt = "오늘 저녁").toDomain().remindAt).isNull()
+        assertThat(taskEntity(remindAt = "").toDomain().remindAt).isNull()
     }
 
     @Test

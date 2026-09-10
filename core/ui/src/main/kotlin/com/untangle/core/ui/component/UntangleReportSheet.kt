@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBottomSheet
@@ -75,7 +76,8 @@ private fun ReportSheetContent(
     val typography = UntangleTheme.typography
 
     var selectedType by rememberSaveable { mutableStateOf<Int?>(null) }
-    var detail by rememberSaveable { mutableStateOf("") }
+    // 세부 입력의 IME 조합 범위는 이 시트가 든다 — 밖으로 나가는 값은 제출 시점의 평문뿐이다.
+    var detail by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var menuOpen by remember { mutableStateOf(false) }
     val canSubmit = selectedType != null
 
@@ -153,7 +155,7 @@ private fun ReportSheetContent(
             )
             UntangleButton(
                 text = stringResource(R.string.ui_report_sheet_submit),
-                onClick = { selectedType?.let { onSubmit(it, detail.trim().ifBlank { null }) } },
+                onClick = { selectedType?.let { onSubmit(it, detail.text.trim().ifBlank { null }) } },
                 modifier = Modifier.weight(1f),
                 role = UntangleButtonRole.Primary,
                 size = UntangleButtonSize.Medium,

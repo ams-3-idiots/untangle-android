@@ -6,6 +6,7 @@ import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 
 internal interface TodoRepository {
 
@@ -44,6 +45,12 @@ internal interface TodoRepository {
 
     /** title 단독의 더 좁은 부분 update — 빈 제목 필터는 상류 소관. */
     suspend fun updateTitle(id: String, title: String)
+
+    /**
+     * `remind_at`만 쓰는 부분 update — 시각 지정은 콘텐츠 편집이 아니라 `edited_at`을 건드리면
+     * AI locked 판별 마커에 걸린다. null = 알림 해제.
+     */
+    suspend fun setRemindAt(id: String, remindAt: Instant?)
 
     /** 체크 토글 / 보관 전용 — 보관함 되돌리기는 [restore]가 담당한다. */
     suspend fun setStatus(id: String, status: TaskStatus)

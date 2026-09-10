@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
 
 class TodoRepositoryImplTest {
@@ -156,6 +157,29 @@ class TodoRepositoryImplTest {
         assertThat(editedSlot.captured).isEqualTo(updatedSlot.captured)
         assertThat(isoMillis.matches(editedSlot.captured)).isTrue()
         coVerify(exactly = 0) { dao.updateDetails(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun setRemindAt_writesRemindAtAndUpdatedOnly_leavingEditedAtUntouched() = runTest {
+        val updatedSlot = slot<String>()
+        coEvery { dao.setRemindAt(any(), any(), capture(updatedSlot)) } returns Unit
+
+        repository.setRemindAt("id1", Instant.parse("2026-09-10T03:59:00Z"))
+
+        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-10T03:59:00.000Z", any()) }
+        assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
+        // edited_at을 쓰는 경로는 이 둘뿐 — 시각 지정이 AI locked 마커를 건드리면 안 된다.
+        coVerify(exactly = 0) { dao.updateDetails(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateTitle(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun setRemindAt_null_clearsColumn() = runTest {
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        repository.setRemindAt("id1", null)
+
+        coVerify(exactly = 1) { dao.setRemindAt("id1", null, any()) }
     }
 
     @Test
