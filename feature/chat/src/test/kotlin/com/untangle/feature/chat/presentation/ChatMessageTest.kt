@@ -794,4 +794,26 @@ class ChatMessageTest {
             assertThat(decoded).isEqualTo(original)
         }
     }
+
+    // ---- toRecordMessages() -------------------------------------------------------------------
+
+    @Test
+    fun `the record keeps user turns, turn answers and the entry-chip intros only`() {
+        val record = listOf(
+            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
+            ChatMessage.Ai(DUMP_INTRO_ID, DUMP_INTROS[0]),
+            ChatMessage.User("리포트 써야 해"),
+            ChatMessage.Ai(resultId(TURN_RESULT_BASE, 1), "정리해봤어요"),
+            ChatMessage.Ai(SPLIT_INTRO_ID, SPLIT_INTRO_TEXT),
+            ChatMessage.Ai(BD_INTRO_ID, BD_INTRO),
+            ChatMessage.EntryChips(canSplit = true),
+        ).toRecordMessages()
+
+        assertThat(record.map { it.id }).containsExactly(
+            DUMP_INTRO_ID,
+            "",
+            resultId(TURN_RESULT_BASE, 1),
+            SPLIT_INTRO_ID,
+        ).inOrder()
+    }
 }

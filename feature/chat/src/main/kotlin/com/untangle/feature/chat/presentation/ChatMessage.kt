@@ -525,20 +525,25 @@ internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?)
     }.joinToString("\n")
 
 /**
- * 기기에 남기는 것은 사용자 발화와 대화 턴 응답뿐 — 인사·프레이밍 프롬프트·칩·마커는 클라이언트
- * 카피라, 얼려 두면 카피를 고칠 때마다 남은 기록이 옛 문장으로 갈린다.
+ * 기기에 남기는 것은 사용자 발화 · 대화 턴 응답 · 진입 칩이 띄운 안내([RECORDED_INTRO_IDS])다.
+ * 안내를 남기는 이유: 그 뒤의 사용자 발화가 무엇에 답한 것인지가 재진입 화면에서 사라진다.
+ * 인사·모드 카피·마커는 그대로 제외한다 — 얼려 두면 카피를 고칠 때마다 기록이 옛 문장으로 갈린다.
  */
 internal fun List<ChatMessage>.toRecordMessages(): List<ChatRecordMessage> = mapNotNull { message ->
     when {
         message is ChatMessage.User ->
             ChatRecordMessage(id = "", fromUser = true, text = message.text)
 
-        message is ChatMessage.Ai && message.id.startsWith("$TURN_RESULT_BASE#") ->
+        message is ChatMessage.Ai &&
+            (message.id.startsWith("$TURN_RESULT_BASE#") || message.id in RECORDED_INTRO_IDS) ->
             ChatRecordMessage(id = message.id, fromUser = false, text = message.text)
 
         else -> null
     }
 }
+
+/** 진입 칩이 띄우는 안내 버블 id — 턴 스코프가 아니라 고정 id다(카피는 버블이 싣고 온다). */
+private val RECORDED_INTRO_IDS: Set<String> = setOf(DUMP_INTRO_ID, SPLIT_INTRO_ID)
 
 internal fun List<ChatRecordMessage>.toChatMessages(): List<ChatMessage> = map { record ->
     if (record.fromUser) ChatMessage.User(record.text) else ChatMessage.Ai(record.id, record.text)

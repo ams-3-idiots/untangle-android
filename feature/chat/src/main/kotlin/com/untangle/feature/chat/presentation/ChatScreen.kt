@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
@@ -26,9 +27,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -36,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -43,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
-import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.R
@@ -53,6 +57,7 @@ import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChatStepEditSheet
 import com.untangle.feature.chat.presentation.component.ChoicePillList
+import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -69,27 +74,27 @@ internal fun ChatScreen(
     } else {
         state.messages.filterNot(ChatMessage::isLegacyEntryMarker)
     }
-    // 대화 꼬리에 붙는 액션 표면(진입 칩·쪼개기 후보·선택지)의 개수 — 스크롤 목표가 이걸 빼먹으면
-    // 방금 뜬 pill이 화면 밖에 남는다.
-    val trailingCount = listOfNotNull(
-        state.entryChips.takeIf { it },
-        state.splitCandidates?.let { true },
-        state.options.isNotEmpty().takeIf { it },
-        state.splitOptions.isNotEmpty().takeIf { it },
-    ).size
-    val itemCount = messages.size + trailingCount
     val imeVisible = WindowInsets.isImeVisible
 
-    // 개수만 보면 타이핑→결과처럼 **개수가 같은 교체**를 놓친다 — 그 턴은 선택지가 함께 떠
-    // 리스트 영역이 줄어들므로 방금 온 응답이 잘린 채 남는다.
-    val lastMessage = messages.lastOrNull()
-    LaunchedEffect(itemCount, lastMessage) {
-        listState.animateScrollToEnd(itemCount)
+    // 하위 단계 인라인 수정 중인 행 — 편집은 한 번에 하나라 화면이 하나만 든다. 여기 있는 이유는
+    // 입력바를 걷는 판단이 카드 바깥이기 때문이다.
+    var editingSubtaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    // AI 고지는 이 오픈에서 첫 발화가 나가면 사라진다 — 시트 컴포지션이 오픈당 새로 서므로
+    // 이 값이 곧 "이번 열림에 보냈는가"다(VM은 오픈을 넘어 살아남아 이 판정을 못 한다).
+    var messageSent by rememberSaveable { mutableStateOf(false) }
+    val disclosureVisible = !messageSent && !imeVisible && editingSubtaskId == null
+    val dispatch: (ChatContract.Intent) -> Unit = { intent ->
+        if (intent is ChatContract.Intent.SendTurn || intent is ChatContract.Intent.Send) {
+            messageSent = true
+        }
+        onIntent(intent)
     }
-    // 키보드가 내려갈 때는 스크롤하지 않는다(스크롤백을 읽던 중일 수 있다) — 위 트리거와 한 effect로
-    // 묶으면 false 전이에도 함께 발화한다.
-    LaunchedEffect(imeVisible) {
-        if (imeVisible) listState.animateScrollToEnd(itemCount)
+
+    // 개수만 보면 타이핑→결과처럼 **개수가 같은 교체**를 놓친다 — 그 턴은 선택지가 함께 떠
+    // 리스트 영역이 줄어들므로 방금 온 응답이 잘린 채 남는다. 뒤집힌 리스트에서 대화의 끝은 0이다.
+    val lastMessage = messages.lastOrNull()
+    LaunchedEffect(messages.size, lastMessage) {
+        listState.scrollToItem(0)
     }
 
     // 챗은 자체 window(`ModalBottomSheet`)라 바깥 컴포지션에서 읽은 핸들은 메인 window를 가리켜 IME를
@@ -122,7 +127,7 @@ internal fun ChatScreen(
         LaunchedEffect(maxHeight, imeBottom, nonImeBottom) {
             baseHeight = resolveSheetBaseHeight(maxHeight, imeBottom, nonImeBottom, baseHeight)
         }
-        val sheetHeight = baseHeight * SHEET_HEIGHT_FRACTION
+        val sheetHeight = resolveSheetContentHeight(maxHeight, baseHeight)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -130,35 +135,56 @@ internal fun ChatScreen(
                 .background(UntangleTheme.colors.background.gray)
                 .imePadding(),
         ) {
-            // 온보딩은 1회 세션이라 새로 시작할 대화가 없고, 되돌릴 발화가 없으면 버튼도 없다.
-            if (!state.onboarding && state.undoVisible) {
-                UntangleIconButton(
-                    icon = UntangleIcons.Refresh,
-                    onClick = { onIntent(ChatContract.Intent.RequestRestart) },
-                    modifier = Modifier.padding(start = UntangleTheme.dimens.space2),
-                    contentDescription = stringResource(R.string.chat_sheet_cd_refresh),
-                    style = UntangleIconButtonStyle.Plain,
-                    enabled = !state.thinking,
-                )
-            }
-
+            // 아래 고정 리스트다(`reverseLayout`) — 대화의 끝이 뷰포트 바닥에 못 박혀, 키보드가
+            // 오르내려 높이가 바뀌어도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로
+            // 공급**해야 시간 순서가 위→아래로 읽힌다: index 0 = 대화의 끝(꼬리 액션).
             LazyColumn(
                 state = listState,
+                reverseLayout = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .nestedScroll(rememberTranscriptDragGuard(listState)),
+                // 위 여백은 첫 AI 턴의 탱글이가 시트 핸들에 붙어 보이지 않게 띄운다 — 되돌리기
+                // 아이콘은 오버레이라 자리를 만들어 주지 않는다. 뒤집혀도 이 값은 화면 기준이다.
+                // 아래 여백만 AI 고지가 떠 있는 동안 그 한 줄을 비켜 준다 — 아래 고정 리스트라
+                // 대화의 끝이 바닥에 붙어 있어, 비켜 주지 않으면 라벨이 마지막 항목 위에 겹친다.
                 contentPadding = PaddingValues(
                     start = UntangleTheme.dimens.gutter,
                     end = UntangleTheme.dimens.gutter,
-                    top = 8.dp,
-                    bottom = 8.dp,
+                    top = UntangleTheme.dimens.gutter,
+                    bottom = if (disclosureVisible) 8.dp + DISCLOSURE_FLOAT_OFFSET else 8.dp,
                 ),
                 // 한 턴 안(연속 AI 버블·버블→카드)은 8dp로 붙고, 턴이 바뀌는 자리만 위 여백을 더해
                 // 24dp가 된다 — LazyColumn 간격은 균일해서 차이는 항목 패딩이 만든다.
                 verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
             ) {
-                items(count = messages.size) { index ->
+                // 옛 Split 턴(온보딩)의 서버 선택지 — 개정 경로의 `options`와 같은 pill로 그린다.
+                if (state.splitOptions.isNotEmpty()) {
+                    item {
+                        TrailingAction {
+                            ChoicePillList(labels = state.splitOptions) { option ->
+                                dismissKeyboard()
+                                dispatch(ChatContract.Intent.Send(option))
+                            }
+                        }
+                    }
+                }
+                state.splitCandidates?.let { candidates ->
+                    item {
+                        TrailingAction {
+                            ChoicePillList(labels = candidates.map { it.title }) { title ->
+                                dismissKeyboard()
+                                dispatch(ChatContract.Intent.SendTurn(splitRequestText(title)))
+                            }
+                        }
+                    }
+                }
+                if (state.entryChips) {
+                    item { TrailingAction { ChatEntryChips(state = state, onIntent = dispatch) } }
+                }
+                items(count = messages.size) { reverseIndex ->
+                    val index = messages.lastIndex - reverseIndex
                     val message = messages[index]
                     val previous = messages.getOrNull(index - 1)
                     Box(
@@ -182,61 +208,61 @@ internal fun ChatScreen(
                                 null
                             },
                             state = state,
-                            onIntent = onIntent,
+                            onIntent = dispatch,
+                            editingSubtaskId = editingSubtaskId,
+                            onEditingSubtaskChange = { editingSubtaskId = it },
                         )
                     }
                 }
-                if (state.entryChips) {
-                    item { TrailingAction { ChatEntryChips(state = state, onIntent = onIntent) } }
-                }
-                state.splitCandidates?.let { candidates ->
-                    item {
-                        TrailingAction {
-                            ChoicePillList(labels = candidates.map { it.title }) { title ->
-                                dismissKeyboard()
-                                onIntent(ChatContract.Intent.SendTurn(splitRequestText(title)))
-                            }
-                        }
-                    }
-                }
-                if (state.options.isNotEmpty()) {
-                    item {
-                        TrailingAction {
-                            ChoicePillList(labels = state.options) { option ->
-                                dismissKeyboard()
-                                onIntent(ChatContract.Intent.SendTurn(option))
-                            }
-                        }
-                    }
-                }
-                // 옛 Split 턴(온보딩)의 서버 선택지 — 개정 경로의 `options`와 같은 pill로 그린다.
-                if (state.splitOptions.isNotEmpty()) {
-                    item {
-                        TrailingAction {
-                            ChoicePillList(labels = state.splitOptions) { option ->
-                                dismissKeyboard()
-                                onIntent(ChatContract.Intent.Send(option))
-                            }
-                        }
-                    }
+            }
+
+            // 턴 선택지는 전사가 아니라 입력바 위 고정 패널이다 — 액션 표면이라 스크롤백을 따라
+            // 흘러가면 답할 자리를 잃는다.
+            if (state.options.isNotEmpty()) {
+                SplitOptionsPanel(options = state.options) { option ->
+                    dismissKeyboard()
+                    dispatch(ChatContract.Intent.SendTurn(option))
                 }
             }
 
-            // AI 고지(Play·App Store 생성형 AI 정책 C3)는 상시 노출이 원칙이고, 키보드가 하단을
-            // 차지하는 동안만 예외로 숨긴다 — 대화를 읽는 순간에는 언제나 함께 보인다.
-            if (!imeVisible) {
-                Text(
-                    text = stringResource(R.string.chat_ai_disclosure),
-                    style = UntangleTheme.typography.caption2,
-                    color = UntangleTheme.colors.label.neutral,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = UntangleTheme.dimens.gutter, vertical = UntangleTheme.dimens.space1),
-                )
+            // 편집 중에는 입력바를 걷는다 — 인라인 필드와 입력바 두 커서가 동시에 서면 어디에 쓰는
+            // 중인지가 읽히지 않고, 좁아진 화면에서 편집 행이 키보드 쪽으로 밀린다.
+            if (editingSubtaskId == null) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    ChatInputStrip(state = state, onIntent = dispatch)
+                    // AI 고지(Play·App Store 생성형 AI 정책 C3)는 이 열림의 첫 발화 전까지만, 그리고
+                    // 레이아웃 높이를 뺏지 않는 floating 라벨로 — 대화가 시작되면 자리를 대화에 돌려준다.
+                    if (disclosureVisible) {
+                        Text(
+                            text = stringResource(R.string.chat_ai_disclosure),
+                            style = UntangleTheme.typography.caption2,
+                            color = UntangleTheme.colors.label.neutral,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .offset(y = -DISCLOSURE_FLOAT_OFFSET)
+                                .fillMaxWidth()
+                                .padding(horizontal = UntangleTheme.dimens.gutter),
+                        )
+                    }
+                }
             }
+        }
 
-            ChatInputStrip(state = state, onIntent = onIntent)
+        // 되돌리기는 전사 위에 떠 있는다 — 행으로 세우면 그 높이만큼 대화가 잘린다. 온보딩은 1회
+        // 세션이라 새로 시작할 대화가 없고, 되돌릴 발화가 없으면 버튼도 없다.
+        if (!state.onboarding && state.undoVisible) {
+            UntangleIconButton(
+                icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
+                onClick = { dispatch(ChatContract.Intent.RequestRestart) },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = UntangleTheme.dimens.gutter, top = UntangleTheme.dimens.space3),
+                contentDescription = stringResource(R.string.chat_sheet_cd_refresh),
+                style = UntangleIconButtonStyle.Plain,
+                size = UNDO_BUTTON_SIZE,
+                enabled = !state.thinking,
+            )
         }
     }
 
@@ -299,6 +325,12 @@ internal fun ChatScreen(
 
 private const val SHEET_HEIGHT_FRACTION = 0.9f
 
+/** 되돌리기 오버레이 버튼(Figma Btn/Undo 44 프레임 · 24 글리프 — 아톰은 글리프를 절반으로 잡는다). */
+private val UNDO_BUTTON_SIZE = 44.dp
+
+/** AI 고지가 입력바 위로 떠오르는 양 — 라벨 한 줄 + 입력바 상단 패딩. */
+private val DISCLOSURE_FLOAT_OFFSET = 20.dp
+
 /**
  * 대화 꼬리의 액션 표면(진입 칩·후보 pill·선택지 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
  * 답하는 것인지가 먼저 읽히지 않아 한 칸 띄운다.
@@ -339,18 +371,21 @@ internal fun resolveSheetBaseHeight(
 ): Dp = maxOf(measured + (imeBottom - nonImeBottom).coerceAtLeast(0.dp), previous)
 
 /**
- * 큰 `scrollOffset`으로 콘텐츠 끝 clamp를 노리면 도달 불가 지점을 향한 애니메이션이 사용자 스크롤과
- * 맞물려 실기기에서 화면이 떨린다.
+ * 시트 콘텐츠 높이 — 얼린 [base]의 90%를 쓰되 **[measured]에 남기는 윗여백은 항상 같다**. 그 여백이
+ * 시트 상단 라운드가 사는 자리다: 콘텐츠가 가용 높이를 다 쓰면 M3가 Expanded 앵커를 0으로 잡아 시트가
+ * 화면 맨 위에 붙고, 라운드가 상태바·기기 곡률 뒤로 사라진다(키보드가 올라온 프레임이 정확히 그 경우).
+ * 여백이 프레임마다 같은 값이라 드래그 앵커는 키보드 애니메이션 내내 움직이지 않는다.
  */
-private suspend fun LazyListState.animateScrollToEnd(messageCount: Int) {
-    if (messageCount == 0) return
-    animateScrollToItem(index = messageCount - 1)
-}
+internal fun resolveSheetContentHeight(measured: Dp, base: Dp): Dp =
+    (measured - base * (1f - SHEET_HEIGHT_FRACTION)).coerceAtLeast(0.dp)
 
 /**
  * `LazyColumn`은 소비 못 한 잔여 delta를 부모(앱 소유 `ModalBottomSheet`)로 넘기는 게 기본이라,
  * 대화 중간에서 아래로 끌다 리스트가 맨 위에 닿는 순간 시트가 닫히고 리스트 끝에선 잔여 delta에
  * 시트가 떨렸다. 판정은 **제스처 시작 시점**에 한 번, 드래그+플링이 끝나는 지점에서 해제한다.
+ *
+ * 뒤집힌 리스트(`reverseLayout`)에서 화면 위쪽 = 인덱스가 커지는 쪽이라, "더 위로 갈 데가 있는가"는
+ * `canScrollForward`가 답한다.
  */
 @Composable
 private fun rememberTranscriptDragGuard(listState: LazyListState): NestedScrollConnection =
@@ -363,7 +398,7 @@ private fun rememberTranscriptDragGuard(listState: LazyListState): NestedScrollC
                 // source 종류를 따지지 않는다 — 드래그 식별 상수(`UserInput`)가 런타임 값과 어긋나면
                 // 판정이 통째로 건너뛰어져 모든 제스처가 시트로 넘어간다(맨 위에 닿는 순간 닫힘).
                 if (startedScrollable == null) {
-                    startedScrollable = listState.canScrollBackward
+                    startedScrollable = listState.canScrollForward
                 }
                 return Offset.Zero
             }
@@ -375,7 +410,7 @@ private fun rememberTranscriptDragGuard(listState: LazyListState): NestedScrollC
             ): Offset {
                 val handOffToSheet = startedScrollable == false &&
                     available.y > 0f &&
-                    !listState.canScrollBackward
+                    !listState.canScrollForward
                 return if (handOffToSheet) Offset.Zero else available
             }
 

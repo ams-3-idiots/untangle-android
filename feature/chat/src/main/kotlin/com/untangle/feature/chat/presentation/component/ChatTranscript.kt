@@ -55,11 +55,13 @@ private val AiBubbleShape: Shape =
 private val UserBubbleShape: Shape =
     RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomEnd = 0.dp, bottomStart = 10.dp)
 
-private val BubbleMaxWidth = 267.dp
+internal val BubbleMaxWidth = 267.dp
 
 /**
  * @param previous 바로 앞 턴 — 연속 AI 발화를 아바타 하나 아래로 묶는 판정에만 쓴다.
  * @param turnId 카드가 속한 턴의 결과 버블 id. non-null이면 카드 아래 👍/신고 행이 붙는다.
+ * @param editingSubtaskId 인라인 수정 중인 하위 단계. 카드 바깥(입력바·IME 스크롤)이 함께 읽어야 해
+ *   카드가 아니라 화면이 든다.
  */
 @Composable
 internal fun ChatMessageItem(
@@ -68,6 +70,8 @@ internal fun ChatMessageItem(
     turnId: String?,
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
+    editingSubtaskId: String? = null,
+    onEditingSubtaskChange: (String?) -> Unit = {},
 ) {
     when (message) {
         is ChatMessage.Ai ->
@@ -94,6 +98,8 @@ internal fun ChatMessageItem(
         is ChatMessage.SplitCard -> CardTurn(turnId, state, onIntent) {
             SplitCardView(
                 card = message,
+                editingSubtaskId = editingSubtaskId,
+                onStartEdit = onEditingSubtaskChange,
                 onRegenerate = { onIntent(ChatContract.Intent.RegenerateSplit(message.id)) },
                 onEditSubtask = { taskId, title ->
                     onIntent(ChatContract.Intent.EditSubtask(taskId, title))
@@ -104,7 +110,10 @@ internal fun ChatMessageItem(
     }
 }
 
-/** 카드 + 그 턴의 👍/신고 — 카드는 tasks 턴의 답이라 피드백이 붙는 유일한 자리다(결정 11). */
+/**
+ * 카드 + 그 턴의 👍/신고 — 카드는 tasks 턴의 답이라 피드백이 붙는 유일한 자리다(결정 11).
+ * 카드는 AI 말풍선과 같은 들여쓰기·같은 최대 폭으로 선다(정본 T1·T4 — 한 턴의 답이라 버블에 딸린다).
+ */
 @Composable
 private fun CardTurn(
     turnId: String?,
@@ -113,7 +122,7 @@ private fun CardTurn(
     card: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
-        card()
+        AiAttachmentRow { Box(modifier = Modifier.widthIn(max = BubbleMaxWidth)) { card() } }
         if (turnId != null) FeedbackRow(id = turnId, state = state, onIntent = onIntent)
     }
 }

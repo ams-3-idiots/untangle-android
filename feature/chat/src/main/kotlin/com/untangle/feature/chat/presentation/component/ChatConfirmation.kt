@@ -38,8 +38,10 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBadge
@@ -429,15 +431,19 @@ internal fun DumpCardView(
 /**
  * splited 턴의 부모 카드(Figma T4~T6) — 하위 단계는 이미 기기에 반영돼 있어 저장 CTA가 없다.
  * 행을 탭하면 그 자리가 입력 필드가 되고, 포커스를 놓거나 완료를 누르면 이름만 로컬에서 바뀐다.
+ *
+ * @param editingSubtaskId 편집 중인 행. 입력바를 걷을지 판단하는 화면이 같은 값을 읽어야 해
+ *   카드가 아니라 화면이 든다.
  */
 @Composable
 internal fun SplitCardView(
     card: ChatMessage.SplitCard,
+    editingSubtaskId: String?,
+    onStartEdit: (String?) -> Unit,
     onRegenerate: () -> Unit,
     onEditSubtask: (String, String) -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    var editingId by remember(card.id) { mutableStateOf<String?>(null) }
     UntangleCard(
         modifier = Modifier.fillMaxWidth(),
         shape = UntangleTheme.shapes.sm,
@@ -462,10 +468,10 @@ internal fun SplitCardView(
                 key(subtask.id) {
                     SubtaskRow(
                         subtask = subtask,
-                        editing = editingId == subtask.id,
-                        onStartEdit = { editingId = subtask.id },
+                        editing = editingSubtaskId == subtask.id,
+                        onStartEdit = { onStartEdit(subtask.id) },
                         onCommit = { title ->
-                            editingId = null
+                            onStartEdit(null)
                             onEditSubtask(subtask.id, title)
                         },
                     )
@@ -535,14 +541,17 @@ private fun SubtaskEditor(
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
-    var text by remember(initial) { mutableStateOf(initial) }
+    // 커서는 글자 끝에 선다 — 이 자리는 오타를 고치는 곳이라 처음부터 다시 쓰게 만들 이유가 없다.
+    var value by remember(initial) {
+        mutableStateOf(TextFieldValue(initial, TextRange(initial.length)))
+    }
     var focused by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     BasicTextField(
-        value = text,
-        onValueChange = { text = it },
+        value = value,
+        onValueChange = { value = it },
         singleLine = true,
         textStyle = UntangleTheme.typography.body3.copy(color = colors.label.normal),
         cursorBrush = SolidColor(colors.primary.normal),
@@ -550,11 +559,11 @@ private fun SubtaskEditor(
         keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
         modifier = modifier
             .border(UntangleTheme.dimens.hairline, colors.primary.normal, UntangleTheme.shapes.sm)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
             .focusRequester(focusRequester)
             // 포커스를 한 번도 못 받은 첫 프레임의 false는 편집 시작이 아니라 초기값이다.
             .onFocusChanged { state ->
-                if (state.isFocused) focused = true else if (focused) onCommit(text.trim())
+                if (state.isFocused) focused = true else if (focused) onCommit(value.text.trim())
             },
     )
 }
@@ -667,12 +676,12 @@ private fun CardSaveButton(
             .clip(UntangleTheme.shapes.sm)
             .background(if (enabled) colors.primary.normal else colors.background.darkgray)
             .pressScaleClickable(onClick = onClick, enabled = enabled)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Text(
             text = text,
-            style = UntangleTheme.typography.subtitle2,
-            color = if (enabled) colors.staticWhite else colors.label.assistive,
+            style = UntangleTheme.typography.label2,
+            color = if (enabled) colors.staticWhite else colors.label.alternative,
         )
     }
 }
