@@ -1,8 +1,14 @@
 package com.untangle.feature.chat.data.remote.dto
 
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.chat.domain.model.ChangeType
+import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
+import com.untangle.feature.chat.domain.model.SessionSubtask
+import com.untangle.feature.chat.domain.model.SessionTask
+import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.SingleAddResult
@@ -65,3 +71,66 @@ internal fun TaskEntity.toTodayTaskDto(done: Boolean): TodayTaskDto = TodayTaskD
     estimatedMinutes = estimatedMinutes,
     memo = memo,
 )
+
+/**
+ * 턴 종류는 [ChatTurnResponse.type]만 본다 — 다른 필드 유무로 추론하면 서버가 새 종류를 추가할 때
+ * 엉뚱한 화면이 그려진다. `tasks`가 `null`인 `tasks` 턴은 [ChatTurn.Unknown]이다: 목록을 바꾸겠다면서
+ * 목록이 없는 응답으로 기기의 할 일을 지울 수는 없다(빈 배열은 "전부 삭제"라 그대로 통과한다).
+ */
+internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
+    // 빈 말풍선 방지 — 그릴 문장이 없으면 종류를 따지지 않는다.
+    val text = message?.takeIf { it.isNotBlank() } ?: return ChatTurn.Unknown(message.orEmpty())
+    return when (type) {
+        "chat" -> ChatTurn.Chat(text, options.orEmpty())
+        "tasks" -> {
+            val dtos = tasks ?: return ChatTurn.Unknown(text)
+            val mapped = dtos.mapNotNull { it.toSessionTask() }
+            if (dtos.isNotEmpty() && mapped.isEmpty()) return ChatTurn.Unknown(text)
+            ChatTurn.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped)
+        }
+        else -> ChatTurn.Unknown(text)
+    }
+}
+
+internal fun SessionTaskInput.toRequestDto(): SessionTaskRequestDto = SessionTaskRequestDto(
+    id = id,
+    title = title,
+    description = description,
+    remindAt = remindAt,
+    estimatedMinutes = estimatedMinutes,
+    subtasks = subtasks.map { SubtaskRequestDto(id = it.id, title = it.title) },
+)
+
+/** id·제목 없는 항목은 그 항목만 버린다 — 한 줄 때문에 스냅샷 전체를 잃지 않는다. */
+private fun SessionTaskDto.toSessionTask(): SessionTask? {
+    val taskId = id?.takeIf { it.isNotBlank() } ?: return null
+    val taskTitle = title?.takeIf { it.isNotBlank() } ?: return null
+    return SessionTask(
+        id = taskId,
+        title = taskTitle,
+        description = description.orEmpty(),
+        remindAt = remindAt,
+        estimatedMinutes = estimatedMinutes,
+        changeType = changeType.toChangeType(),
+        subtasks = subtasks.orEmpty().mapNotNull { it.toSessionSubtask() },
+    )
+}
+
+private fun SubtaskDto.toSessionSubtask(): SessionSubtask? {
+    val subtaskId = id?.takeIf { it.isNotBlank() } ?: return null
+    val subtaskTitle = title?.takeIf { it.isNotBlank() } ?: return null
+    return SessionSubtask(id = subtaskId, title = subtaskTitle, changeType = changeType.toChangeType())
+}
+
+/** 모르는 값은 실패가 아니다 — 결과 목록은 그대로 쓰고 분류만 포기한다. */
+private fun String?.toTurnOutcome(): TurnOutcome = when (this) {
+    "dumped" -> TurnOutcome.DUMPED
+    "splited", "split" -> TurnOutcome.SPLIT
+    else -> TurnOutcome.UNKNOWN
+}
+
+private fun String?.toChangeType(): ChangeType = when (this?.lowercase()) {
+    "created" -> ChangeType.CREATED
+    "edited" -> ChangeType.EDITED
+    else -> ChangeType.UNCHANGED
+}
