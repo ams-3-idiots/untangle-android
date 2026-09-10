@@ -13,7 +13,6 @@ internal interface RevisitContract {
 
     data class State(
         val phase: Phase = Phase.Deciding,
-        val userName: String? = null,
         val record: RevisitRecord? = null,
     ) : BaseContract.State {
 
@@ -31,7 +30,7 @@ internal interface RevisitContract {
 
         val overflowCount: Int get() = (record?.total ?: 0) - displayEntries.size
 
-        // TODO(카피 검토): headline/caption/suggestion/greeting은 개발 초안 —
+        // TODO(카피 검토): headline/caption/suggestion은 개발 초안 —
         //  docs/design/designer-token-mapping-confirmation.md에 확인 항목 등재(확정 시 교체).
         //  "어제"는 실제로는 마지막 활동일.
         val headline: UiText?
@@ -59,11 +58,6 @@ internal interface RevisitContract {
             get() = record?.firstUnfinishedTitle
                 ?.let { uiText(R.string.todo_revisit_suggestion, it) }
                 ?: uiText(R.string.todo_revisit_suggestion_fallback)
-
-        val greeting: UiText
-            get() = userName?.takeIf { it.isNotBlank() }
-                ?.let { uiText(R.string.todo_revisit_greeting_named, it) }
-                ?: uiText(R.string.todo_revisit_greeting)
     }
 
     /** 출구는 CTA 하나뿐 — 전체화면 강제라 뒤로가기·스킵이 없다. */
@@ -75,8 +69,6 @@ internal interface RevisitContract {
     sealed interface Event : BaseContract.ReducerEvent {
 
         data class Resolved(val record: RevisitRecord?) : Event
-
-        data class UserNameChanged(val name: String?) : Event
 
         data object Closed : Event
     }

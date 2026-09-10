@@ -79,8 +79,6 @@ internal interface TodoRepository {
     /** 지난 날짜 배정분 중 아직 활성인 할 일 일괄 보관 — 오늘 배정분 불변. */
     suspend fun archiveStaleActive(today: String)
 
-    fun observeUserName(): Flow<String?>
-
     fun observeLastRevisitDay(): Flow<String?>
 
     suspend fun setLastRevisitDay(day: String)
