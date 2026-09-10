@@ -4,6 +4,7 @@ import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
+import com.untangle.feature.chat.domain.model.SessionSubtask
 import com.untangle.feature.chat.domain.model.SessionTask
 import kotlinx.serialization.Serializable
 
@@ -87,13 +88,17 @@ internal sealed interface ChatMessage {
         val saved: Boolean = false,
     ) : ChatMessage
 
-    /** splited 턴의 부모 카드 — 같은 [parentId]의 카드는 한 장뿐이다(더 쪼개기가 그 자리를 갈아 끼운다). */
+    /**
+     * splited 턴의 부모 카드 — 여기 있는 동안은 기기에 없다(「할 일 수정」 시트가 [parent]·[subtasks]를
+     * 고치고 [저장하기]가 반영한다). 저장 전 카드는 같은 부모의 다음 턴이 갈아 끼우고, [saved]로
+     * 잠긴 카드는 남아 무엇을 저장했는지 되짚을 수 있다.
+     */
     @Serializable
     data class SplitCard(
         val id: String,
-        val parentId: String,
-        val parentTitle: String,
+        val parent: CardTask,
         val subtasks: List<CardSubtask>,
+        val saved: Boolean = false,
     ) : ChatMessage
 
     /** 중앙 시스템 라인(되돌리기 안내 등) — AI 발화가 아니라 👍/신고가 붙지 않는다. */
@@ -111,20 +116,32 @@ internal data class CardTask(
     val title: String,
     val description: String = "",
     val estimatedMinutes: Int? = null,
+    val remindAt: String? = null,
 )
 
+/** [isDone] = 「할 일 수정」 시트에서 완료로 체크된 단계 — 저장 시 `done` 상태로 반영된다. */
 @Serializable
-internal data class CardSubtask(val id: String, val title: String)
+internal data class CardSubtask(val id: String, val title: String, val isDone: Boolean = false)
 
-internal fun SessionTask.toCardTask(): CardTask =
-    CardTask(id = id, title = title, description = description, estimatedMinutes = estimatedMinutes)
+internal fun SessionTask.toCardTask(): CardTask = CardTask(
+    id = id,
+    title = title,
+    description = description,
+    estimatedMinutes = estimatedMinutes,
+    remindAt = remindAt,
+)
 
 internal fun CardTask.toSessionTask(): SessionTask = SessionTask(
     id = id,
     title = title,
     description = description,
+    remindAt = remindAt,
     estimatedMinutes = estimatedMinutes,
 )
+
+/** 저장이 반영할 부모 한 그루 — 카드가 진실 공급원이다(서버 스냅샷을 다시 읽지 않는다). */
+internal fun ChatMessage.SplitCard.toSessionTask(): SessionTask =
+    parent.toSessionTask().copy(subtasks = subtasks.map { SessionSubtask(id = it.id, title = it.title) })
 
 /**
  * One AI-suggested task card. [id]는 턴 스코프 키([cardId]) — per-card 상태(draft/체크/편집 시트)가
@@ -518,7 +535,7 @@ internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?)
             // 카드도 AI가 낸 답이다 — 빠뜨리면 신고 본문이 사용자가 본 것과 달라진다.
             is ChatMessage.DumpCard -> message.items.joinToString("\n") { "AI: - ${it.title}" }
             is ChatMessage.SplitCard ->
-                (listOf("AI: ${message.parentTitle}") + message.subtasks.map { "- ${it.title}" })
+                (listOf("AI: ${message.parent.title}") + message.subtasks.map { "- ${it.title}" })
                     .joinToString("\n")
             is ChatMessage.System -> "안내: ${message.text}"
         }
@@ -565,23 +582,20 @@ internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int): ChatMessage.DumpCard?
 }
 
 /**
- * splited 턴의 부모 카드를 얹는다 — 같은 부모의 카드가 이미 있으면 **그 자리에서** 갈아 끼운다([더
- * 쪼개기]가 카드를 새로 쌓지 않고 갱신하는 지점).
+ * splited 턴의 부모 카드를 얹는다 — 같은 부모의 **저장 전** 카드가 있으면 그 자리에서 갈아 끼우고
+ * ([더 쪼개기]가 카드를 쌓지 않는 지점), 이미 저장된 카드는 남겨 둔다.
  */
-internal fun List<ChatMessage>.withSplitCard(turn: ChatTurn.Tasks): List<ChatMessage> {
+internal fun List<ChatMessage>.withSplitCard(turn: ChatTurn.Tasks, turnSeq: Int): List<ChatMessage> {
     val parent = turn.tasks.firstOrNull { it.subtasks.isNotEmpty() } ?: return this
     val card = ChatMessage.SplitCard(
-        // 부모 스코프 — [더 쪼개기]가 같은 자리를 갈아 끼운다.
-        id = "split#${parent.id}",
-        parentId = parent.id,
-        parentTitle = parent.title,
+        // 부모 + 턴 스코프 — 저장된 카드와 같은 부모의 다음 카드가 키를 공유하면 저장·편집 인텐트가
+        // 잠긴 카드를 가리킨다.
+        id = "split#${parent.id}#$turnSeq",
+        parent = parent.toCardTask(),
         subtasks = parent.subtasks.map { CardSubtask(id = it.id, title = it.title) },
     )
-    return if (any { it is ChatMessage.SplitCard && it.parentId == parent.id }) {
-        map { if (it is ChatMessage.SplitCard && it.parentId == parent.id) card else it }
-    } else {
-        this + card
-    }
+    val isDraft = { m: ChatMessage -> m is ChatMessage.SplitCard && m.parent.id == parent.id && !m.saved }
+    return if (any(isDraft)) map { if (isDraft(it)) card else it } else this + card
 }
 
 /** 인사 버블을 걷어낸다 — 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */

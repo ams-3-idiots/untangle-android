@@ -101,7 +101,8 @@ class ChatViewModelTest {
         coEvery { repository.createSession() } returns ChatOutcome.Success("sess-1")
         coEvery { repository.sessionTasks() } returns emptyList()
         coEvery { repository.applyTurn(any(), any(), any()) } returns emptyList()
-        coEvery { repository.renameTask(any(), any()) } just Runs
+        coEvery { repository.markDone(any()) } just Runs
+        coEvery { repository.setEstimateAndReminder(any(), any(), any()) } just Runs
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(ChatTurn.Chat("네, 알겠어요", emptyList()))
         coEvery { repository.addSplitTarget(any()) } returns "onb-target"
@@ -2118,10 +2119,13 @@ class ChatViewModelTest {
         return vm to state.history.filterIsInstance<ChatMessage.DumpCard>().single()
     }
 
+    /** 쪼개기 턴 한 번으로 카드를 세우고, 그 뒤의 턴은 평범한 대화로 돌려놓는다. */
     private fun vmWithSplitCard(): Pair<ChatViewModel, ChatMessage.SplitCard> {
         coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(splitTurn())
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비 쪼개줘"))
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Success(ChatTurn.Chat("네", emptyList()))
         return vm to state.history.filterIsInstance<ChatMessage.SplitCard>().single()
     }
 
@@ -2195,14 +2199,16 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `a splited turn applies the whole snapshot and cards the parent`() {
+    fun `a splited turn touches nothing on the device and cards the parent as a draft`() {
         val snapshot = listOf(sessionTask("p1"))
         coEvery { repository.sessionTasks() } returns snapshot
         val (_, card) = vmWithSplitCard()
 
-        coVerify { repository.applyTurn("sess-1", snapshot, listOf(parentTask())) }
-        assertThat(card.parentId).isEqualTo("p1")
-        assertThat(card.parentTitle).isEqualTo("이사 준비")
+        // 쪼갠 결과는 [저장하기] 전까지 기기에 없다 — 반영할 것이 없어 스냅샷만 되읽는다.
+        coVerify { repository.applyTurn("sess-1", snapshot, emptyList()) }
+        assertThat(card.parent.id).isEqualTo("p1")
+        assertThat(card.parent.title).isEqualTo("이사 준비")
+        assertThat(card.saved).isFalse()
         assertThat(card.subtasks.map { it.title }).containsExactly("박스 사기", "업체 예약").inOrder()
     }
 
@@ -2350,17 +2356,104 @@ class ChatViewModelTest {
         coVerify { repository.chat("sess-1", "이사 준비 더 쪼개줘", any()) }
     }
 
+    /** 시트가 확정한 값 — 제목·소요시간·알림·하위 목록을 통째로 되밀어 준다. */
+    private fun editIntent(card: ChatMessage.SplitCard) = ChatContract.Intent.EditSplitCard(
+        cardId = card.id,
+        parent = card.parent.copy(
+            title = "이사 준비하기",
+            description = "주말까지",
+            estimatedMinutes = 30,
+            remindAt = "2026-09-10T09:00:00.000Z",
+        ),
+        subtasks = listOf(
+            CardSubtask("s1", "박스 주문", isDone = true),
+            CardSubtask("s2", "업체 예약"),
+        ),
+    )
+
     @Test
-    fun `editing a subtask renames it locally and sends nothing`() {
+    fun `the edit sheet only redraws the card draft — nothing is sent or written`() {
         val (vm, card) = vmWithSplitCard()
 
-        vm.handleIntent(ChatContract.Intent.EditSubtask("s1", "박스 주문"))
+        vm.handleIntent(editIntent(card))
 
-        coVerify(exactly = 1) { repository.renameTask("s1", "박스 주문") }
-        // 첫 쪼개기 턴 1회뿐 — 인라인 수정은 서버로 가지 않는다.
+        // 첫 쪼개기 턴 1회뿐 — 초안 편집은 서버로도 기기로도 가지 않는다.
+        coVerify(exactly = 1) { repository.applyTurn(any(), any(), any()) }
         coVerify(exactly = 1) { repository.chat(any(), any(), any()) }
         val edited = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
-        assertThat(edited.subtasks.map { it.title }).containsExactly("박스 주문", "업체 예약").inOrder()
         assertThat(edited.id).isEqualTo(card.id)
+        assertThat(edited.parent.title).isEqualTo("이사 준비하기")
+        assertThat(edited.parent.estimatedMinutes).isEqualTo(30)
+        assertThat(edited.parent.remindAt).isEqualTo("2026-09-10T09:00:00.000Z")
+        assertThat(edited.subtasks.map { it.title }).containsExactly("박스 주문", "업체 예약").inOrder()
+        assertThat(edited.saved).isFalse()
+    }
+
+    @Test
+    fun `saving a split card applies the edited parent with its steps and says so`() {
+        val (vm, card) = vmWithSplitCard()
+        vm.handleIntent(editIntent(card))
+
+        vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
+
+        coVerify {
+            repository.applyTurn(
+                "sess-1",
+                emptyList(),
+                listOf(
+                    SessionTask(
+                        id = "p1",
+                        title = "이사 준비하기",
+                        description = "주말까지",
+                        remindAt = "2026-09-10T09:00:00.000Z",
+                        estimatedMinutes = 30,
+                        subtasks = listOf(
+                            SessionSubtask("s1", "박스 주문"),
+                            SessionSubtask("s2", "업체 예약"),
+                        ),
+                    ),
+                ),
+            )
+        }
+        // 스냅샷 반영이 다루지 않는 두 축은 따로 착지한다.
+        coVerify(exactly = 1) {
+            repository.setEstimateAndReminder("p1", 30, "2026-09-10T09:00:00.000Z")
+        }
+        // 체크된 단계만 완료로 — 반영이 만든 행은 전부 active다.
+        coVerify(exactly = 1) { repository.markDone(listOf("s1")) }
+        coVerify { repository.chat("sess-1", "이사 준비하기 저장했어", any()) }
+        assertThat(state.history).contains(ChatMessage.User("이사 준비하기 저장했어"))
+        val saved = state.history.filterIsInstance<ChatMessage.SplitCard>().single { it.id == card.id }
+        assertThat(saved.saved).isTrue()
+    }
+
+    @Test
+    fun `saving a card with nothing checked marks nothing done`() {
+        val (vm, card) = vmWithSplitCard()
+
+        vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
+
+        coVerify(exactly = 1) { repository.markDone(emptyList()) }
+    }
+
+    @Test
+    fun `a saved card stays in the scrollback — the next split stacks a new card`() {
+        val (vm, card) = vmWithSplitCard()
+        vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
+        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
+            splitTurn(parentTask(SessionSubtask("s1", "박스 사기"), SessionSubtask("s3", "짐 싸기"))),
+        )
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비 더 쪼개줘"))
+
+        val cards = state.history.filterIsInstance<ChatMessage.SplitCard>()
+        assertThat(cards).hasSize(2)
+        assertThat(cards.first().id).isEqualTo(card.id)
+        assertThat(cards.first().saved).isTrue()
+        assertThat(cards.first().subtasks.map { it.title })
+            .containsExactly("박스 사기", "업체 예약").inOrder()
+        assertThat(cards.last().saved).isFalse()
+        assertThat(cards.last().subtasks.map { it.title })
+            .containsExactly("박스 사기", "짐 싸기").inOrder()
     }
 }

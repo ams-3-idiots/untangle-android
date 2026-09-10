@@ -82,6 +82,9 @@ internal interface ChatRepository {
     /** 서버 세션이 사라졌을 때: 포인터에 만료만 표시한다. 기록은 남는다. */
     suspend fun expireSession()
 
-    /** 하위 단계 인라인 수정 — 로컬만 고친다(서버로 보내지 않는다). */
-    suspend fun renameTask(id: String, title: String)
+    /** 이미 완료로 체크된 채 저장된 항목 — [applyTurn]이 쓰는 새 행은 전부 `active`다. */
+    suspend fun markDone(ids: List<String>)
+
+    /** [applyTurn]의 스냅샷 반영이 건드리지 않는 두 축 — 수정 시트가 고친 값이 여기로 착지한다. */
+    suspend fun setEstimateAndReminder(id: String, estimatedMinutes: Int?, remindAt: String?)
 }

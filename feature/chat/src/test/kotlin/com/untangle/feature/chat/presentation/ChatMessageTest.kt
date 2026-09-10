@@ -654,9 +654,8 @@ class ChatMessageTest {
             checked = setOf("t1"),
         )
         val split = ChatMessage.SplitCard(
-            id = "split#p1",
-            parentId = "p1",
-            parentTitle = "이사 준비",
+            id = "split#p1#1",
+            parent = CardTask(id = "p1", title = "이사 준비"),
             subtasks = listOf(CardSubtask("s1", "박스 사기")),
         )
         val system = ChatMessage.System(RESTART_NOTICE)
@@ -720,9 +719,8 @@ class ChatMessageTest {
                 checked = setOf("t1"),
             ),
             ChatMessage.SplitCard(
-                id = "split#p1",
-                parentId = "p1",
-                parentTitle = "이사 준비",
+                id = "split#p1#1",
+                parent = CardTask(id = "p1", title = "이사 준비"),
                 subtasks = listOf(CardSubtask("s1", "박스 사기")),
             ),
         )

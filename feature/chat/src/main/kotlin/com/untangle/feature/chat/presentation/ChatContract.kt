@@ -181,8 +181,14 @@ internal interface ChatContract {
 
         data class RegenerateSplit(val cardId: String) : Intent
 
-        /** 하위 단계 인라인 수정 — 로컬만 고친다(서버 전송 없음). */
-        data class EditSubtask(val taskId: String, val title: String) : Intent
+        /** 「할 일 수정」 시트가 확정한 값 — 저장 전 카드의 로컬 초안만 바꾼다(서버·Room 전송 없음). */
+        data class EditSplitCard(
+            val cardId: String,
+            val parent: CardTask,
+            val subtasks: List<CardSubtask>,
+        ) : Intent
+
+        data class SaveSplitCard(val cardId: String) : Intent
 
         data object RequestRestart : Intent
 
@@ -289,7 +295,13 @@ internal interface ChatContract {
 
         data class DumpCardSaved(val cardId: String) : Event
 
-        data class SubtaskRenamed(val taskId: String, val title: String) : Event
+        data class SplitCardEdited(
+            val cardId: String,
+            val parent: CardTask,
+            val subtasks: List<CardSubtask>,
+        ) : Event
+
+        data class SplitCardSaved(val cardId: String) : Event
 
         data class RestartRequested(val visible: Boolean) : Event
 

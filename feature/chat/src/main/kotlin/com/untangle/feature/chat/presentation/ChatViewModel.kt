@@ -244,7 +244,11 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Intent.RegenerateSplit -> onRegenerateSplit(intent.cardId)
 
-            is ChatContract.Intent.EditSubtask -> onEditSubtask(intent.taskId, intent.title)
+            is ChatContract.Intent.EditSplitCard -> dispatch(
+                ChatContract.Event.SplitCardEdited(intent.cardId, intent.parent, intent.subtasks),
+            )
+
+            is ChatContract.Intent.SaveSplitCard -> onSaveSplitCard(intent.cardId)
 
             ChatContract.Intent.RequestRestart ->
                 dispatch(ChatContract.Event.RestartRequested(visible = true))
@@ -439,7 +443,8 @@ internal class ChatViewModel @Inject constructor(
                         turn !is ChatTurn.Tasks -> answered
                         turn.outcome == TurnOutcome.DUMPED ->
                             answered + listOfNotNull(dumpCard(turn, state.turnSeq))
-                        turn.outcome == TurnOutcome.SPLIT -> answered.withSplitCard(turn)
+                        turn.outcome == TurnOutcome.SPLIT ->
+                            answered.withSplitCard(turn, state.turnSeq)
                         else -> answered
                     },
                 )
@@ -662,21 +667,24 @@ internal class ChatViewModel @Inject constructor(
                     },
                 )
 
-            is ChatContract.Event.SubtaskRenamed ->
+            is ChatContract.Event.SplitCardEdited ->
                 state.copy(
                     history = state.history.map { message ->
-                        if (message !is ChatMessage.SplitCard) {
-                            message
+                        if (message is ChatMessage.SplitCard && message.id == event.cardId) {
+                            message.copy(parent = event.parent, subtasks = event.subtasks)
                         } else {
-                            message.copy(
-                                subtasks = message.subtasks.map { subtask ->
-                                    if (subtask.id == event.taskId) {
-                                        subtask.copy(title = event.title)
-                                    } else {
-                                        subtask
-                                    }
-                                },
-                            )
+                            message
+                        }
+                    },
+                )
+
+            is ChatContract.Event.SplitCardSaved ->
+                state.copy(
+                    history = state.history.map { message ->
+                        if (message is ChatMessage.SplitCard && message.id == event.cardId) {
+                            message.copy(saved = true)
+                        } else {
+                            message
                         }
                     },
                 )
@@ -794,13 +802,31 @@ internal class ChatViewModel @Inject constructor(
     private fun onRegenerateSplit(cardId: String) {
         val card = currentState.history.filterIsInstance<ChatMessage.SplitCard>()
             .find { it.id == cardId } ?: return
-        onSendTurn(regenerateSplitText(card.parentTitle))
+        onSendTurn(regenerateSplitText(card.parent.title))
     }
 
-    private fun onEditSubtask(taskId: String, title: String) {
-        if (title.isBlank()) return
-        dispatch(ChatContract.Event.SubtaskRenamed(taskId, title))
-        launchWrite { repository.renameTask(taskId, title) }
+    /**
+     * 카드가 진실 공급원이다 — 시트가 고친 초안을 그대로 반영한다. `sent`를 비우는 이유는
+     * [onSaveDumpCard]와 같다.
+     */
+    private fun onSaveSplitCard(cardId: String) {
+        val state = currentState
+        val card = state.history.filterIsInstance<ChatMessage.SplitCard>().find { it.id == cardId }
+            ?: return
+        val sessionId = state.aiSessionId ?: return
+        launchWrite {
+            repository.applyTurn(sessionId, emptyList(), listOf(card.toSessionTask()))
+            // 스냅샷 반영은 제목·메모까지만 쓴다 — 수정 시트가 고친 두 축은 따로 착지시킨다.
+            repository.setEstimateAndReminder(
+                id = card.parent.id,
+                estimatedMinutes = card.parent.estimatedMinutes,
+                remindAt = card.parent.remindAt,
+            )
+            // 반영이 만든 행은 전부 active다 — 체크된 채 저장된 단계만 뒤이어 완료로 돌린다.
+            repository.markDone(card.subtasks.filter { it.isDone }.map { it.id })
+            dispatch(ChatContract.Event.SplitCardSaved(cardId))
+            onSendTurn(dumpSavedText(listOf(card.parent.title)))
+        }
     }
 
     private suspend fun resolveEntry(startMode: ChatStartMode? = null) {
