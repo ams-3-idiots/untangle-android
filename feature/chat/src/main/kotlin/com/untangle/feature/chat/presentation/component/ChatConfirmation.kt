@@ -551,8 +551,11 @@ private fun SubtaskEditor(
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     BasicTextField(
         value = value,
+        // 표시 행처럼 접힌다 — 한 줄로 두면 긴 제목이 옆으로 밀려 편집 중에만 보이는 폭이 달라진다.
+        // 개행은 제목의 값이 아니라 IME Done으로 흡수하고, 붙여넣기로 들어온 것은 커밋 때 공백으로 접는다.
         onValueChange = { value = it },
-        singleLine = true,
+        singleLine = false,
+        maxLines = 3,
         textStyle = UntangleTheme.typography.body3.copy(color = colors.label.normal),
         cursorBrush = SolidColor(colors.primary.normal),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -563,7 +566,11 @@ private fun SubtaskEditor(
             .focusRequester(focusRequester)
             // 포커스를 한 번도 못 받은 첫 프레임의 false는 편집 시작이 아니라 초기값이다.
             .onFocusChanged { state ->
-                if (state.isFocused) focused = true else if (focused) onCommit(value.text.trim())
+                if (state.isFocused) {
+                    focused = true
+                } else if (focused) {
+                    onCommit(value.text.replace(Regex("\\s*\\n\\s*"), " ").trim())
+                }
             },
     )
 }
