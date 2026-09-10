@@ -8,11 +8,8 @@ import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
-import kotlinx.coroutines.flow.Flow
 
 internal interface ChatRepository {
-
-    fun observeUserName(): Flow<String?>
 
     suspend fun getSplitTargetTitle(id: String): String?
 

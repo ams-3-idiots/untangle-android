@@ -40,33 +40,6 @@ class ChatMessageTest {
         assertThat(greetingHistory()).doesNotContain(ChatMessage.ModeChips)
     }
 
-    // ---- greeting copy + render substitution (#129 · #131 후속) --------------------------------
-
-    @Test
-    fun `greetingText personalizes with the stored name and keeps the two-line copy`() {
-        assertThat(greetingText("beom")).isEqualTo("안녕하세요, beom님!\n만나서 반가워요!")
-        assertThat(greetingText(null)).isEqualTo("안녕하세요!\n만나서 반가워요!")
-        // blank = 미설정과 같은 취급, 그리고 시드 상수와 일치한다.
-        assertThat(greetingText("   ")).isEqualTo(greetingText(null))
-        assertThat(greetingText(null)).isEqualTo(GREETING_TEXT)
-    }
-
-    @Test
-    fun `displayText substitutes the personalized greeting for BOTH the regular and onboarding greeting bubbles`() {
-        // #131 후속: 온보딩 인사에도 이름이 나와야 한다 (이전엔 GREETING_ID만 치환됐다).
-        assertThat(GREETING_IDS).containsExactly(GREETING_ID, ONB_GREETING_ID)
-        assertThat(ChatMessage.Ai(GREETING_ID, GREETING_TEXT).displayText("beom"))
-            .isEqualTo(greetingText("beom"))
-        assertThat(ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT).displayText("beom"))
-            .isEqualTo(greetingText("beom"))
-        // 이름이 없으면 시드 카피 그대로.
-        assertThat(ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT).displayText(null))
-            .isEqualTo(ONB_GREETING_TEXT)
-        // 인사가 아닌 버블은 절대 치환하지 않는다.
-        assertThat(ChatMessage.Ai("bd_intro", BD_INTRO).displayText("beom")).isEqualTo(BD_INTRO)
-        assertThat(ChatMessage.Ai("bd_result", "AI 답변").displayText("beom")).isEqualTo("AI 답변")
-    }
-
     @Test
     fun `BrainDump prompt copy matches the confirmed script including the line break`() {
         assertThat(BD_INTRO).isEqualTo("오늘 해야 할 일은 무엇인가요?\n생각나는 대로 적어주시면 정리해드릴게요.")

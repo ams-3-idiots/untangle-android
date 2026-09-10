@@ -34,7 +34,6 @@ import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatMessage
 import com.untangle.feature.chat.presentation.ChatMode
 import com.untangle.feature.chat.presentation.chipLabel
-import com.untangle.feature.chat.presentation.displayText
 
 // 10.dp = `shapes.sm`의 per-corner 적용 — 테마에 비대칭 shape 토큰 슬롯이 없어서지 ad-hoc radius가 아니다.
 private val AiBubbleShape: Shape =
@@ -51,7 +50,7 @@ internal fun ChatMessageItem(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     when (message) {
-        is ChatMessage.Ai -> AiMessage(message.displayText(state.userName))
+        is ChatMessage.Ai -> AiMessage(message.text)
         is ChatMessage.User -> UserMessage(message.text)
         ChatMessage.Typing -> TypingIndicator()
         ChatMessage.Confirmation -> ConfirmationList(state = state, onIntent = onIntent)
