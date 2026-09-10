@@ -23,16 +23,25 @@ class ConsiderFeedbackPromptUseCaseTest {
     }
 
     @Test
-    fun `그날 첫 생성이고 다른 날의 기록이 있으면 마커를 박고 청한다`() = runTest {
+    fun `오늘 적은 할 일이 있고 다른 날의 기록이 있으면 마커를 박고 청한다`() = runTest {
         givenDays(yesterday, today)
 
         assertThat(useCase(today)).isTrue()
         coVerify(exactly = 1) { feedback.markPrompted(today) }
     }
 
+    /** 브레인덤프는 한 번의 저장으로 여러 할 일을 쓴다 — 순번을 세면 이 경로가 통째로 걸러진다. */
     @Test
-    fun `오늘 두 번째 생성이면 청하지 않는다`() = runTest {
-        givenDays(yesterday, today, today)
+    fun `한 번에 여러 할 일이 저장된 날에도 청한다`() = runTest {
+        givenDays(yesterday, today, today, today)
+
+        assertThat(useCase(today)).isTrue()
+        coVerify(exactly = 1) { feedback.markPrompted(today) }
+    }
+
+    @Test
+    fun `오늘 적은 할 일이 없으면 청하지 않는다`() = runTest {
+        givenDays(yesterday, yesterday)
 
         assertThat(useCase(today)).isFalse()
         coVerify(exactly = 0) { feedback.markPrompted(any()) }

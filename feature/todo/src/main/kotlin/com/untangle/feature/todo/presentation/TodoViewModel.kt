@@ -94,9 +94,8 @@ internal class TodoViewModel @Inject constructor(
                     if (intent.remindAt != null && !setReminder(id, intent.remindAt)) {
                         notifyReminderRejected()
                     }
-                    if (considerFeedbackPrompt()) {
-                        dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Ask))
-                    }
+                    // 삽입이 끝난 뒤에 묻는다 — 앞에서 부르면 판정이 방금 적은 행을 못 본다.
+                    askFeedbackIfIdle()
                 }
             }
 
@@ -214,6 +213,9 @@ internal class TodoViewModel @Inject constructor(
                     )
                 }
             }
+
+            TodoContract.Intent.ConsiderFeedbackPrompt ->
+                askFeedbackIfIdle()
 
             TodoContract.Intent.CloseFeedbackSheet ->
                 dispatch(TodoContract.Event.FeedbackStageChanged(null))
@@ -403,6 +405,24 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Event.FeedbackStageChanged -> state.copy(feedbackStage = event.stage)
         }
+
+    /**
+     * 다른 시트·메뉴가 떠 있으면 청하지 않는다 — 시트 둘이 겹치고, 그 상태로 마커를 박으면 보지도
+     * 못한 요청이 소진된다. 알림 탭으로 상세 시트가 열린 진입이 그 자리다.
+     */
+    private fun askFeedbackIfIdle() {
+        val state = currentState
+        if (state.feedbackStage != null || state.isAddSheetOpen || state.isMenuOpen ||
+            state.editDraft != null
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            if (considerFeedbackPrompt()) {
+                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Ask))
+            }
+        }
+    }
 
     /** 범위는 활성 ∪ 완료 — 좁히면 시트 안에서 완료한 할 일이 시트를 스스로 닫는다. */
     private fun TodoHome.hasTask(id: String): Boolean =

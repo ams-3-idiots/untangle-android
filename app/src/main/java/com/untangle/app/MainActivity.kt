@@ -267,7 +267,7 @@ private fun UntangleApp(
         // 회고 CTA가 직접 챗을 열기 때문에, 회고가 덮고 있거나 오버레이가 이미 열린 동안
         // 잠그지 않으면 방금 띄운 BRAIN_DUMP를 인자 없는 자동 오픈이 갈아치운다.
         // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-        val autoOpenChatEnabled = rememberUpdatedState(
+        val homeUncovered = rememberUpdatedState(
             !showOnboardingChat && !revisitCovering && navigator.state.chatOverlay == null,
         )
         val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
@@ -305,7 +305,7 @@ private fun UntangleApp(
                         todoEntry(
                             onNavigate = navigator::navigate,
                             onShowSnackbar = onShowSnackbar,
-                            autoOpenChatEnabled = autoOpenChatEnabled,
+                            homeUncovered = homeUncovered,
                             pendingTodoId = pendingTodoId,
                             onPendingTodoConsumed = navigator::consumePendingTodo,
                         )

@@ -90,6 +90,9 @@ internal interface TodoContract {
 
         data object ConsiderAutoOpenChat : Intent
 
+        /** 홈이 보이는 순간의 요청 판정 — 챗에서 저장된 할 일도 이 경로로 잡힌다. */
+        data object ConsiderFeedbackPrompt : Intent
+
         data class ToggleExpand(val id: String) : Intent
 
         /** 홈 카드의 하위 행 체크 — 지연 커밋을 타고 바로 Room에 쓴다(시트 초안과 다른 경로). */
