@@ -1942,7 +1942,6 @@ class ChatViewModelTest {
         ).inOrder()
         assertThat(state.aiSessionId).isEqualTo("sess-1")
         assertThat(state.turnSeq).isEqualTo(4)
-        // 이어보기 대화 뒤에 인사·진입 칩이 다시 붙으면 안 된다 — 판정 자체를 타지 않는다.
         assertThat(state.messages).doesNotContain(ChatMessage.EntryChips(canSplit = true))
         coVerify(exactly = 0) { repository.homeSnapshot() }
     }
@@ -2009,7 +2008,6 @@ class ChatViewModelTest {
         coVerify(exactly = 0) { repository.expireSession() }
         assertThat(state.aiSessionId).isNull()
         assertThat(state.history).containsExactly(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
-        // 빈 세션은 진입 판정을 다시 탄다 — 오늘 상태에 맞는 안내로 열려야 한다.
         assertThat(state.entry).isEqualTo(ChatEntry.FreshStart)
     }
 

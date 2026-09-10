@@ -141,7 +141,6 @@ internal interface ChatContract {
 
         data object DismissReport : Intent
 
-        /** 새 대화 — 보관된 기록·세션을 버리고 빈 세션으로 돌아간다. */
         data object Refresh : Intent
     }
 

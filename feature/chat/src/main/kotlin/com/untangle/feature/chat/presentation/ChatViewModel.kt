@@ -35,14 +35,8 @@ import javax.inject.Inject
 
 private const val ONBOARDING_DECOMPOSE_RETRIES = 1
 
-/**
- * 3상태다: `null` = 이 핸들로 진입한 적이 없다(곧 `Enter`가 온다) · `true` = 온보딩 · `false` =
- * 일반 진입을 이미 했다(프로세스 데스 복원 — [com.untangle.feature.chat.ChatSheet]의
- * `rememberSaveable initialized` 가드도 함께 복원돼 `Enter`가 다시 오지 않는다).
- *
- * `true`가 필요한 이유: 온보딩 진입이 기록하는 완료 플래그가 착지하기 전에 프로세스가 죽으면 게이트는
- * 여전히 시트를 강제하는데 `Enter`는 오지 않아, 온보딩 시드가 없는 dismiss 불가 시트만 남는다.
- */
+// 3상태: null = 미진입 · true = 온보딩 · false = 일반 진입 완료. 프로세스 데스 복원은 ChatSheet의
+// rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지 않으므로 이 값이 복원 여부의 유일한 표식이다.
 private const val KEY_ONBOARDING = "chat.onboarding"
 
 /**
@@ -123,8 +117,7 @@ internal class ChatViewModel @Inject constructor(
     private var entryRestoreJob: Job? = null
 
     init {
-        // 관찰자가 이 핸들에 쓰기 **전에** 읽는다 — turnSeq 관찰자는 첫 방출을 곧바로 쓰므로
-        // 그 뒤에 읽으면 새 VM도 복원으로 보인다.
+        // turnSeq 관찰자가 첫 방출을 곧바로 핸들에 쓰므로 그 전에 읽는다.
         val restoredSession = savedStateHandle.get<Boolean>(KEY_ONBOARDING)
 
         viewModelScope.launch {
@@ -142,8 +135,6 @@ internal class ChatViewModel @Inject constructor(
             }
         }
 
-        // 기록은 세션 아래에 쌓인다 — 세션이 서기 전엔 실을 곳이 없다. 온보딩은 1회 세션이라
-        // 보관하지 않는다.
         viewModelScope.launch {
             uiState.map { Triple(it.aiSessionId, it.turnSeq, it.history.toRecordMessages()) }
                 .distinctUntilChanged()
@@ -411,8 +402,7 @@ internal class ChatViewModel @Inject constructor(
                     aiSessionId = if (event.sessionExpired) null else state.aiSessionId,
                 )
 
-            // 보관된 기록이 곧 이 세션의 history다 — 인사·진입 안내는 그 앞에 얹지 않는다(진입
-            // 판정을 건너뛰는 이유, [onEnter]). turnSeq는 물러서지 않아야 결과 id가 재발급되지 않는다.
+            // turnSeq는 물러서지 않는다 — 복원된 turn#n 버블과 새 턴 id가 겹친다.
             is ChatContract.Event.ConversationRestored ->
                 ChatContract.State(
                     history = event.record.messages.toChatMessages(),
@@ -594,8 +584,7 @@ internal class ChatViewModel @Inject constructor(
         }
         // 일반 진입: 남은 온보딩 플래그를 지운다 — 이후 프로세스 데스 복원이 온보딩 경로로 새지 않게.
         savedStateHandle[KEY_ONBOARDING] = false
-        // VM이 살아 있는 재진입이고 이어갈 기록이 화면에 있으면 그대로 둔다 — 리셋하면 인사와 진입
-        // 안내가 대화 뒤에 다시 붙는다. itemId·startMode는 각자의 진입 계약이 있어 이보다 우선한다.
+        // 이어갈 기록이 화면에 있으면 리셋하지 않는다 — 인사·진입 안내가 대화 뒤에 다시 붙는다.
         if (itemId == null && startMode == null && currentState.history.toRecordMessages().isNotEmpty()) {
             turnPromptAt = nowMs()
             return
@@ -619,7 +608,6 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /** 보관된 기록이 있으면 그것으로 잇고, 없을 때만 진입 판정을 세운다. */
     private suspend fun restoreConversation() {
         val record = repository.loadConversation()?.takeIf { it.messages.isNotEmpty() }
         if (record == null) {
@@ -630,10 +618,6 @@ internal class ChatViewModel @Inject constructor(
         turnPromptAt = nowMs()
     }
 
-    /**
-     * 지우는 것이 아니라 옮기는 것이다 — 옛 세션과 그 기록은 DB에 남고 "지금 세션" 포인터만 비워,
-     * 다음 전송이 만드는 새 세션 아래에 새 기록이 쌓인다. 온보딩은 1회 세션이라 옮겨 갈 곳이 없다.
-     */
     private fun onRefresh() {
         if (currentState.thinking || currentState.onboarding) return
         dispatch(ChatContract.Event.FlowReset)
@@ -991,8 +975,6 @@ internal class ChatViewModel @Inject constructor(
         sessionExpired: Boolean,
     ) {
         dispatch(ChatContract.Event.TurnFailed(sessionExpired))
-        // 사라진 것은 서버 세션뿐이다 — 포인터에 만료만 표시해 다음 턴이 새 세션을 열게 하고,
-        // 기록은 그대로 둔다.
         if (sessionExpired) viewModelScope.launch { repository.expireSession() }
         analyticsHelper.logChatAiFailed(
             onboarding = onboarding,
