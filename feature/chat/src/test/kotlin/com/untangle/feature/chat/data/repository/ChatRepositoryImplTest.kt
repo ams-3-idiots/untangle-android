@@ -5,7 +5,10 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.core.database.TransactionRunner
+import com.untangle.core.database.dao.AiSessionTaskDao
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.database.model.AiSessionTaskEntity
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseStatus
@@ -20,10 +23,13 @@ import com.untangle.feature.chat.data.remote.dto.DumpResponse
 import com.untangle.feature.chat.data.remote.dto.SuggestRequest
 import com.untangle.feature.chat.data.remote.dto.SuggestResponse
 import com.untangle.feature.chat.data.remote.dto.TaskDraftDto
+import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Importance
+import com.untangle.feature.chat.domain.model.SessionSubtask
 import com.untangle.feature.chat.domain.model.SessionSubtaskInput
+import com.untangle.feature.chat.domain.model.SessionTask
 import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.httpError
 import com.untangle.feature.chat.taskEntity
@@ -41,6 +47,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.Before
 import org.junit.Test
 import java.net.SocketTimeoutException
 
@@ -51,7 +58,15 @@ class ChatRepositoryImplTest {
     private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
     private val tti: TtiTracker = mockk(relaxed = true)
-    private val repo = ChatRepositoryImpl(dao, remote, crashReporter, userPreferences, tti)
+    private val aiSessionTasks: AiSessionTaskDao = mockk(relaxed = true)
+    private val transactions: TransactionRunner = mockk()
+    private val repo =
+        ChatRepositoryImpl(dao, remote, crashReporter, userPreferences, tti, aiSessionTasks, transactions)
+
+    @Before
+    fun runTransactionsInline() {
+        coEvery { transactions.run<Any?>(any()) } coAnswers { firstArg<suspend () -> Any?>().invoke() }
+    }
 
 
     @Test
@@ -713,4 +728,294 @@ class ChatRepositoryImplTest {
         assertThat((outcome as ChatOutcome.Failure).status).isNull()
         assertThat(outcome.quotaExceeded).isFalse()
     }
+
+    // ---- 세션 작업 목록(소속) · 스냅샷 반영 ------------------------------------------------
+
+    @Test
+    fun `sessionTasks keeps only the session's active top-level rows, in sort order`() = runTest {
+        coEvery { aiSessionTasks.getTaskIds("s1") } returns listOf("t2", "t1", "done", "gone", "sub")
+        coEvery { dao.getTask("t1") } returns taskEntity("t1", title = "먼저", memo = "메모", sortOrder = 1024L)
+        coEvery { dao.getTask("t2") } returns taskEntity("t2", title = "나중", sortOrder = 2048L)
+        coEvery { dao.getTask("done") } returns taskEntity("done", status = "done", sortOrder = 512L)
+        coEvery { dao.getTask("gone") } returns null
+        coEvery { dao.getTask("sub") } returns taskEntity("sub", parentId = "t1", sortOrder = 1L)
+        coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
+
+        val tasks = repo.sessionTasks("s1")
+
+        assertThat(tasks.map { it.id }).containsExactly("t1", "t2").inOrder()
+        assertThat(tasks.first().description).isEqualTo("메모")
+        assertThat(tasks.last().description).isEmpty()
+    }
+
+    @Test
+    fun `sessionTasks caps both layers at seven`() = runTest {
+        val ids = (1..8).map { "t$it" }
+        coEvery { aiSessionTasks.getTaskIds("s1") } returns ids
+        ids.forEachIndexed { index, id ->
+            coEvery { dao.getTask(id) } returns taskEntity(id, sortOrder = (index + 1) * 1024L)
+        }
+        coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(
+            (1..8).map { taskEntity("s$it", parentId = "t1", sortOrder = it * 1024L) },
+        )
+
+        val tasks = repo.sessionTasks("s1")
+
+        assertThat(tasks.map { it.id }).containsExactly("t1", "t2", "t3", "t4", "t5", "t6", "t7").inOrder()
+        assertThat(tasks.first().subtasks.map { it.id })
+            .containsExactly("s1", "s2", "s3", "s4", "s5", "s6", "s7").inOrder()
+    }
+
+    @Test
+    fun `sessionTasks drops done subtasks`() = runTest {
+        coEvery { aiSessionTasks.getTaskIds("s1") } returns listOf("t1")
+        coEvery { dao.getTask("t1") } returns taskEntity("t1")
+        coEvery { dao.observeSubtasks("t1") } returns flowOf(
+            listOf(
+                taskEntity("a", parentId = "t1", sortOrder = 1024L),
+                taskEntity("b", parentId = "t1", status = "done", sortOrder = 2048L),
+            ),
+        )
+
+        assertThat(repo.sessionTasks("s1").single().subtasks.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `applyTurn inserts an unseen task with today's planned_for, the session origin and gap sort order`() =
+        runTest {
+            val captured = mutableListOf<TaskEntity>()
+            coEvery { dao.getTask(any()) } returns null
+            coEvery { dao.upsert(capture(captured)) } just Runs
+            stubEmptySnapshot()
+
+            repo.applyTurn(
+                sessionId = "s1",
+                sent = emptyList(),
+                received = listOf(sessionTask("n1", description = ""), sessionTask("n2", description = "설명")),
+            )
+
+            assertThat(captured.map { it.id }).containsExactly("n1", "n2").inOrder()
+            assertThat(captured.map { it.sortOrder }).containsExactly(1024L, 2048L).inOrder()
+            assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
+            assertThat(captured.map { it.sourceSessionId }).containsExactly("s1", "s1")
+            assertThat(captured.map { it.memo }).containsExactly(null, "설명").inOrder()
+        }
+
+    @Test
+    fun `applyTurn updates an existing active task through updateSnapshot, never upsert`() = runTest {
+        coEvery { dao.getTask("t1") } returns taskEntity("t1", title = "옛 제목", memo = "옛 메모", sortOrder = 99L)
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any()) } just Runs
+        stubEmptySnapshot()
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(SessionTaskInput(id = "t1", title = "옛 제목", description = "옛 메모")),
+            received = listOf(sessionTask("t1", title = "새 제목", description = "새 메모")),
+        )
+
+        coVerify(exactly = 1) { dao.updateSnapshot("t1", "새 제목", "새 메모", 1024L, any()) }
+        coVerify(exactly = 0) { dao.upsert(any()) }
+    }
+
+    @Test
+    fun `applyTurn soft-deletes a sent task the response dropped, along with its subtasks and membership`() =
+        runTest {
+            coEvery { dao.getTask("t1") } returns taskEntity("t1")
+            coEvery { dao.getTask("sub1") } returns taskEntity("sub1", parentId = "t1")
+            coEvery { dao.getTask("sub2") } returns taskEntity("sub2", parentId = "t1")
+            coEvery { dao.softDelete(any(), any(), any()) } just Runs
+            coEvery { dao.observeSubtasks("t1") } returns flowOf(
+                listOf(taskEntity("sub1", parentId = "t1"), taskEntity("sub2", parentId = "t1")),
+            )
+            stubEmptySnapshot()
+
+            repo.applyTurn(
+                sessionId = "s1",
+                sent = listOf(SessionTaskInput(id = "t1", title = "지울 것")),
+                received = emptyList(),
+            )
+
+            coVerify(exactly = 1) { dao.softDelete("t1", any(), any()) }
+            coVerify(exactly = 1) { dao.softDelete("sub1", any(), any()) }
+            coVerify(exactly = 1) { dao.softDelete("sub2", any(), any()) }
+            coVerify(exactly = 1) { aiSessionTasks.delete("s1", listOf("t1")) }
+        }
+
+    @Test
+    fun `applyTurn keeps a task the user completed while waiting even when the response dropped it`() =
+        runTest {
+            coEvery { dao.getTask("t1") } returns taskEntity("t1", status = "done")
+            coEvery { dao.observeSubtasks("t1") } returns flowOf(emptyList())
+            stubEmptySnapshot()
+
+            repo.applyTurn(
+                sessionId = "s1",
+                sent = listOf(SessionTaskInput(id = "t1", title = "끝낸 것")),
+                received = emptyList(),
+            )
+
+            coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+            // 소속에서는 빠진다 — 완료된 항목은 다음 턴의 목록에 실리지 않는다.
+            coVerify(exactly = 1) { aiSessionTasks.delete("s1", listOf("t1")) }
+        }
+
+    @Test
+    fun `applyTurn leaves rows it did not send alone even when the response omits them`() = runTest {
+        coEvery { dao.getTask("t1") } returns taskEntity("t1")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any()) } just Runs
+        stubEmptySnapshot()
+
+        // 보내지 않은 "other"는 응답에 없다 — 서버가 모르는 것이지 지우라는 뜻이 아니다.
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(SessionTaskInput(id = "t1", title = "보낸 것")),
+            received = listOf(sessionTask("t1")),
+        )
+
+        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+    }
+
+    @Test
+    fun `applyTurn keeps a title the user edited while waiting and still takes the new memo`() = runTest {
+        coEvery { dao.getTask("t1") } returns taskEntity("t1", title = "사용자가 고친 제목", memo = "보낸 메모")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any()) } just Runs
+        stubEmptySnapshot()
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(SessionTaskInput(id = "t1", title = "보낸 제목", description = "보낸 메모")),
+            received = listOf(sessionTask("t1", title = "AI 제목", description = "AI 메모")),
+        )
+
+        coVerify(exactly = 1) { dao.updateSnapshot("t1", "사용자가 고친 제목", "AI 메모", any(), any()) }
+    }
+
+    @Test
+    fun `applyTurn does not resurrect a task the user deleted while waiting`() = runTest {
+        coEvery { dao.getTask("t1") } returns null
+        stubEmptySnapshot()
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(SessionTaskInput(id = "t1", title = "보낸 것")),
+            received = listOf(sessionTask("t1", subtasks = listOf(SessionSubtask("s", "하위", ChangeType.CREATED)))),
+        )
+
+        coVerify(exactly = 0) { dao.upsert(any()) }
+    }
+
+    @Test
+    fun `applyTurn touches neither the content nor the status of a task completed while waiting`() = runTest {
+        coEvery { dao.getTask("t1") } returns taskEntity("t1", status = "done")
+        stubEmptySnapshot()
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(SessionTaskInput(id = "t1", title = "보낸 것")),
+            received = listOf(sessionTask("t1", title = "AI 제목")),
+        )
+
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+    }
+
+    @Test
+    fun `applyTurn files new subtasks under their parent with sibling-index sort order`() = runTest {
+        val captured = mutableListOf<TaskEntity>()
+        coEvery { dao.getTask(any()) } returns null
+        coEvery { dao.upsert(capture(captured)) } just Runs
+        stubEmptySnapshot()
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = emptyList(),
+            received = listOf(
+                sessionTask(
+                    "t1",
+                    subtasks = listOf(
+                        SessionSubtask("a", "첫 단계", ChangeType.CREATED),
+                        SessionSubtask("b", "둘째 단계", ChangeType.CREATED),
+                    ),
+                ),
+            ),
+        )
+
+        val subtasks = captured.filter { it.parentId != null }
+        assertThat(subtasks.map { it.id }).containsExactly("a", "b").inOrder()
+        assertThat(subtasks.map { it.parentId }).containsExactly("t1", "t1")
+        assertThat(subtasks.map { it.sortOrder }).containsExactly(1024L, 2048L).inOrder()
+        assertThat(subtasks.map { it.sourceSessionId }).containsExactly("s1", "s1")
+    }
+
+    @Test
+    fun `applyTurn re-attaches every applied top-level id to the session`() = runTest {
+        coEvery { dao.getTask("t1") } returns taskEntity("t1")
+        coEvery { dao.getTask("t2") } returns null
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.upsert(any()) } just Runs
+        stubEmptySnapshot()
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(SessionTaskInput(id = "t1", title = "보낸 것")),
+            received = listOf(sessionTask("t1"), sessionTask("t2")),
+        )
+
+        coVerify(exactly = 1) {
+            aiSessionTasks.upsertAll(
+                listOf(AiSessionTaskEntity("s1", "t1"), AiSessionTaskEntity("s1", "t2")),
+            )
+        }
+    }
+
+    @Test
+    fun `applyTurn writes nothing when the transaction runner never runs the block`() = runTest {
+        coEvery { transactions.run<Any?>(any()) } throws IllegalStateException("트랜잭션 실패")
+
+        runCatching {
+            repo.applyTurn(
+                sessionId = "s1",
+                sent = listOf(SessionTaskInput(id = "t1", title = "보낸 것")),
+                received = listOf(sessionTask("t2")),
+            )
+        }
+
+        // strict mock이라 블록이 새 나가면 스텁 없는 호출에서 먼저 깨진다 — 아래는 그 확인의 명시.
+        coVerify(exactly = 0) { dao.upsert(any()) }
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { aiSessionTasks.upsertAll(any()) }
+        coVerify(exactly = 0) { aiSessionTasks.delete(any(), any()) }
+    }
+
+    @Test
+    fun `attachToSession and detachSession delegate straight to the membership dao`() = runTest {
+        repo.attachToSession("s1", listOf("t1", "t2"))
+        repo.detachSession("s1")
+
+        coVerify(exactly = 1) {
+            aiSessionTasks.upsertAll(listOf(AiSessionTaskEntity("s1", "t1"), AiSessionTaskEntity("s1", "t2")))
+        }
+        coVerify(exactly = 1) { aiSessionTasks.deleteSession("s1") }
+    }
+
+    /** [ChatRepositoryImpl.applyTurn]이 마지막에 다시 뜨는 반환 스냅샷 — 이 테스트들의 관심사가 아니다. */
+    private fun stubEmptySnapshot() {
+        coEvery { aiSessionTasks.getTaskIds(any()) } returns emptyList()
+    }
+
+    private fun sessionTask(
+        id: String,
+        title: String = "task-$id",
+        description: String = "",
+        subtasks: List<SessionSubtask> = emptyList(),
+    ): SessionTask = SessionTask(
+        id = id,
+        title = title,
+        description = description,
+        remindAt = null,
+        estimatedMinutes = null,
+        changeType = ChangeType.UNCHANGED,
+        subtasks = subtasks,
+    )
 }

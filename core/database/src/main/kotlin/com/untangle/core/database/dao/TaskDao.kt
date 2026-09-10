@@ -144,6 +144,25 @@ interface TaskDao {
     @Query("UPDATE tasks SET title = :title, edited_at = :editedAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun updateTitle(id: String, title: String, editedAt: String, updatedAt: String)
 
+    /**
+     * AI 스냅샷 반영 — `edited_at`(사용자 콘텐츠 편집 마커)을 건드리지 않아야 AI 가 덮어쓴 행과
+     * 사용자가 손댄 행을 계속 구분할 수 있다.
+     */
+    @Query(
+        """
+        UPDATE tasks
+        SET title = :title, memo = :memo, sort_order = :sortOrder, updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateSnapshot(
+        id: String,
+        title: String,
+        memo: String?,
+        sortOrder: Long,
+        updatedAt: String,
+    )
+
     @Query("UPDATE tasks SET status = :status, updated_at = :updatedAt WHERE id = :id")
     suspend fun setStatus(id: String, status: String, updatedAt: String)
 

@@ -71,7 +71,10 @@ internal fun taskEntity(
     importance: Int? = null,
     estimatedMinutes: Int? = null,
     plannedFor: String? = null,
+    status: String = "active",
+    parentId: String? = null,
     sortOrder: Long = 1024L,
+    remindAt: String? = null,
     createdAt: String = "2026-07-13T00:00:00.000Z",
     updatedAt: String = "2026-07-13T00:00:00.000Z",
 ): TaskEntity = TaskEntity(
@@ -81,7 +84,10 @@ internal fun taskEntity(
     importance = importance,
     estimatedMinutes = estimatedMinutes,
     plannedFor = plannedFor,
+    status = status,
+    parentId = parentId,
     sortOrder = sortOrder,
+    remindAt = remindAt,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )

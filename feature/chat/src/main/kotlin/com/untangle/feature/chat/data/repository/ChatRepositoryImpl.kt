@@ -6,7 +6,10 @@ import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
+import com.untangle.core.database.TransactionRunner
+import com.untangle.core.database.dao.AiSessionTaskDao
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.database.model.AiSessionTaskEntity
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
@@ -36,6 +39,8 @@ import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
+import com.untangle.feature.chat.domain.model.SessionSubtaskInput
+import com.untangle.feature.chat.domain.model.SessionTask
 import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
@@ -55,6 +60,8 @@ internal class ChatRepositoryImpl @Inject constructor(
     private val crashReporter: CrashReporter,
     private val userPreferences: UserPreferencesDataSource,
     private val tti: TtiTracker,
+    private val aiSessionTasks: AiSessionTaskDao,
+    private val transactions: TransactionRunner,
 ) : ChatRepository {
 
 
@@ -139,6 +146,138 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
 
+    override suspend fun sessionTasks(sessionId: String): List<SessionTaskInput> =
+        aiSessionTasks.getTaskIds(sessionId)
+            .mapNotNull { dao.getTask(it) }
+            .filter { it.status == TaskStatus.ACTIVE.toCode() && it.parentId == null }
+            .sortedBy { it.sortOrder }
+            .take(SESSION_TASK_LIMIT)
+            .map { task ->
+                SessionTaskInput(
+                    id = task.id,
+                    title = task.title,
+                    description = task.memo.orEmpty(),
+                    remindAt = task.remindAt,
+                    estimatedMinutes = task.estimatedMinutes,
+                    subtasks = dao.observeSubtasks(task.id).first()
+                        .filter { it.status == TaskStatus.ACTIVE.toCode() }
+                        .sortedBy { it.sortOrder }
+                        .take(SESSION_TASK_LIMIT)
+                        .map { SessionSubtaskInput(id = it.id, title = it.title) },
+                )
+            }
+
+    override suspend fun applyTurn(
+        sessionId: String,
+        sent: List<SessionTaskInput>,
+        received: List<SessionTask>,
+    ): List<SessionTaskInput> = transactions.run {
+        // 두 시각 모두 턴당 1회 — 항목마다 계산하면 04:00 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
+        val now = utcNowIsoMillis()
+        val today = logicalTodayKey()
+        val sentById = sent.associateBy { it.id }
+
+        /** @return 반영했으면 true, 건너뛰었으면 false(하위도 손대지 않는다). */
+        suspend fun applyNode(
+            id: String,
+            title: String,
+            description: String?,
+            sentTitle: String?,
+            sentDescription: String?,
+            parentId: String?,
+            sortOrder: Long,
+        ): Boolean {
+            val existing = dao.getTask(id)
+            when {
+                // 대기 중 사용자가 지운 항목 — 서버는 아직 모른다. 되살리지 않는다.
+                existing == null && sentTitle != null -> return false
+                existing == null -> dao.upsert(
+                    TaskEntity(
+                        id = id,
+                        title = title,
+                        memo = description?.ifBlank { null },
+                        plannedFor = today,
+                        status = TaskStatus.ACTIVE.toCode(),
+                        parentId = parentId,
+                        sortOrder = sortOrder,
+                        // 새 항목만 출처를 남긴다 — 기존 행의 source_session_id는 첫 출처가 정본이다.
+                        sourceSessionId = sessionId,
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+                // 대기 중 완료·보관된 항목은 상태도 내용도 지킨다.
+                existing.status != TaskStatus.ACTIVE.toCode() -> return false
+                else -> {
+                    // D8: 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다.
+                    val mergedTitle =
+                        if (sentTitle != null && existing.title != sentTitle) existing.title else title
+                    val mergedMemo = when {
+                        description == null -> existing.memo // 하위 단계엔 설명 축이 없다
+                        sentDescription != null && existing.memo.orEmpty() != sentDescription -> existing.memo
+                        else -> description.ifBlank { null }
+                    }
+                    dao.updateSnapshot(id, mergedTitle, mergedMemo, sortOrder, now)
+                }
+            }
+            return true
+        }
+
+        val appliedIds = mutableListOf<String>()
+        received.forEachIndexed { index, task ->
+            val sentTask = sentById[task.id]
+            val applied = applyNode(
+                id = task.id,
+                title = task.title,
+                description = task.description,
+                sentTitle = sentTask?.title,
+                sentDescription = sentTask?.description,
+                parentId = null,
+                sortOrder = (index + 1) * SORT_ORDER_GAP,
+            )
+            if (!applied) return@forEachIndexed
+            appliedIds += task.id
+
+            val sentSubtasks = sentTask?.subtasks.orEmpty().associateBy { it.id }
+            task.subtasks.forEachIndexed { subIndex, subtask ->
+                applyNode(
+                    id = subtask.id,
+                    title = subtask.title,
+                    description = null,
+                    sentTitle = sentSubtasks[subtask.id]?.title,
+                    sentDescription = null,
+                    parentId = task.id,
+                    sortOrder = (subIndex + 1) * SORT_ORDER_GAP,
+                )
+            }
+            val receivedSubtaskIds = task.subtasks.mapTo(mutableSetOf()) { it.id }
+            sentSubtasks.keys.filterNot { it in receivedSubtaskIds }
+                .forEach { softDeleteIfActive(it, now) }
+        }
+
+        // 삭제 범위는 **보낸 것**뿐이다 — 보내지 않은 항목이 응답에 없는 것은 서버가 모른다는 뜻이지
+        // 지우라는 뜻이 아니다.
+        val receivedIds = received.mapTo(mutableSetOf()) { it.id }
+        val removedIds = sent.map { it.id }.filterNot { it in receivedIds }
+        removedIds.forEach { id ->
+            softDeleteIfActive(id, now)
+            dao.observeSubtasks(id).first().forEach { softDeleteIfActive(it.id, now) }
+        }
+
+        aiSessionTasks.delete(sessionId, removedIds)
+        aiSessionTasks.upsertAll(appliedIds.map { AiSessionTaskEntity(sessionId, it) })
+
+        sessionTasks(sessionId)
+    }
+
+    override suspend fun attachToSession(sessionId: String, taskIds: List<String>) {
+        aiSessionTasks.upsertAll(taskIds.map { AiSessionTaskEntity(sessionId, it) })
+    }
+
+    override suspend fun detachSession(sessionId: String) {
+        aiSessionTasks.deleteSession(sessionId)
+    }
+
     override suspend fun setOnboardingChatDone() {
         userPreferences.setOnboardingChatDone()
     }
@@ -174,6 +313,11 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun suggest(situation: String): ChatOutcome<SuggestResult> = withSession { sid ->
         callAi { key -> remote.suggest(sid, SuggestRequest(situation, todayTaskDtos()), key).toSuggestResult(sid) }
             .markResponse()
+    }
+
+    /** 대기 중 사용자가 완료·보관·삭제한 항목은 그 상태를 지킨다 — 서버가 빼도 삭제로 읽지 않는다. */
+    private suspend fun softDeleteIfActive(id: String, now: String) {
+        if (dao.getTask(id)?.status == TaskStatus.ACTIVE.toCode()) dao.softDelete(id, now, now)
     }
 
     private suspend fun <T> withSession(block: suspend (String) -> ChatOutcome<T>): ChatOutcome<T> =
@@ -257,6 +401,9 @@ internal class ChatRepositoryImpl @Inject constructor(
     private companion object {
         /** Sibling gap between consecutive committed cards — the schema-wide 1024 gap. */
         const val SORT_ORDER_GAP = 1024L
+
+        /** 한 층에 실어 보내는 최대 개수(최상위·부모당 하위 각각) — 페이로드·프롬프트 상한. */
+        const val SESSION_TASK_LIMIT = 7
 
         const val MAX_RETRIES = 2
 
