@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.core.datastore.di.UserDataStore
 import kotlinx.coroutines.flow.Flow
@@ -93,10 +94,20 @@ class UserPreferencesDataSource @Inject constructor(
         .map { prefs -> prefs[ONBOARDING_CHAT_DONE] ?: false }
         .distinctUntilChanged()
 
+    /**
+     * 온보딩 챗을 마친 논리적 날짜(`'YYYY-MM-DD'`); null = 아직 마치지 않음. 플래그만으로는
+     * "방금 마쳤는지"를 알 수 없어, 온보딩 당일을 건너뛰어야 하는 판정(피드백 요청)이 이 값을 읽는다.
+     */
+    val onboardingChatDoneDay: Flow<String?> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[ONBOARDING_CHAT_DONE_DAY] }
+        .distinctUntilChanged()
+
     /** 되돌리는 경로는 없고 로그아웃 [clear]만 지운다. */
     suspend fun setOnboardingChatDone() {
+        val day = logicalTodayKey()
         dataStore.edit { prefs ->
             prefs[ONBOARDING_CHAT_DONE] = true
+            prefs[ONBOARDING_CHAT_DONE_DAY] = day
         }
     }
 
@@ -152,6 +163,7 @@ class UserPreferencesDataSource @Inject constructor(
             prefs.remove(USER_ID)
             prefs.remove(USER_NAME)
             prefs.remove(ONBOARDING_CHAT_DONE)
+            prefs.remove(ONBOARDING_CHAT_DONE_DAY)
             prefs.remove(FEEDBACK_PROMPT_DAY)
             prefs.remove(FEEDBACK_PROMPT_CLOSED)
         }
@@ -163,6 +175,7 @@ class UserPreferencesDataSource @Inject constructor(
         val USER_ID = stringPreferencesKey("userId")
         val USER_NAME = stringPreferencesKey("userName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
+        val ONBOARDING_CHAT_DONE_DAY = stringPreferencesKey("onboardingChatDoneDay")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")

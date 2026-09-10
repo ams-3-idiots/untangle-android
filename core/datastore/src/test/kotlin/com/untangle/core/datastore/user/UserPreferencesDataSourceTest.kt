@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.datastore.ScriptedDataStore
 import com.untangle.core.datastore.failingRead
 import com.untangle.core.datastore.hangingRead
@@ -176,6 +177,15 @@ class UserPreferencesDataSourceTest {
     }
 
     @Test
+    fun setOnboardingChatDone_stampsLogicalDay() = runTest {
+        assertThat(source.onboardingChatDoneDay.first()).isNull()
+
+        source.setOnboardingChatDone()
+
+        assertThat(source.onboardingChatDoneDay.first()).isEqualTo(logicalTodayKey())
+    }
+
+    @Test
     fun lastRevisitDay_roundTrips() = runTest {
         assertThat(source.lastRevisitDay.first()).isNull()
 
@@ -225,6 +235,7 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[USER_ID]).isNull()
         assertThat(prefs[USER_NAME]).isNull()
         assertThat(prefs[ONBOARDING_CHAT_DONE]).isNull()
+        assertThat(source.onboardingChatDoneDay.first()).isNull()
         assertThat(source.feedbackPromptDay.first()).isNull()
         assertThat(source.feedbackPromptClosed.first()).isFalse()
     }

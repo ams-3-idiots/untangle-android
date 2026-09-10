@@ -26,9 +26,10 @@ class FeedbackRepositoryImplTest {
 
     private val today = LocalDate.of(2026, 9, 10)
 
-    private fun givenMarkers(day: String?, closed: Boolean = false) {
+    private fun givenMarkers(day: String?, closed: Boolean = false, onboardingDay: String? = null) {
         every { prefs.feedbackPromptDay } returns flowOf(day)
         every { prefs.feedbackPromptClosed } returns flowOf(closed)
+        every { prefs.onboardingChatDoneDay } returns flowOf(onboardingDay)
     }
 
     @Test
@@ -67,6 +68,15 @@ class FeedbackRepositoryImplTest {
         assertThat(repository.isPromptAllowed(today)).isFalse()
 
         givenMarkers(day = today.minusDays(14).toString())
+        assertThat(repository.isPromptAllowed(today)).isTrue()
+    }
+
+    @Test
+    fun `온보딩을 마친 날에는 청하지 않고 다음 날부터 청한다`() = runTest {
+        givenMarkers(day = null, onboardingDay = today.toString())
+        assertThat(repository.isPromptAllowed(today)).isFalse()
+
+        givenMarkers(day = null, onboardingDay = today.minusDays(1).toString())
         assertThat(repository.isPromptAllowed(today)).isTrue()
     }
 
