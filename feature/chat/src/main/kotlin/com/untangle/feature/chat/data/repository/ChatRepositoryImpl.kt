@@ -13,24 +13,30 @@ import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
+import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.DecomposeMessageRequest
 import com.untangle.feature.chat.data.remote.dto.DecomposeStartRequest
 import com.untangle.feature.chat.data.remote.dto.DecomposeTargetDto
 import com.untangle.feature.chat.data.remote.dto.DumpRequest
+import com.untangle.feature.chat.data.remote.dto.ProblemDto
 import com.untangle.feature.chat.data.remote.dto.SingleAddRequest
 import com.untangle.feature.chat.data.remote.dto.SuggestRequest
 import com.untangle.feature.chat.data.remote.dto.TodayTaskDto
+import com.untangle.feature.chat.data.remote.dto.toChatTurn
 import com.untangle.feature.chat.data.remote.dto.toDecomposeResult
 import com.untangle.feature.chat.data.remote.dto.toDumpResult
+import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.data.remote.dto.toSingleAddResult
 import com.untangle.feature.chat.data.remote.dto.toSuggestResult
 import com.untangle.feature.chat.data.remote.dto.toTodayTaskDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
+import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
 import com.untangle.feature.chat.domain.model.TaskStatus
@@ -38,6 +44,7 @@ import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
@@ -137,6 +144,15 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
 
+    override suspend fun chat(
+        sessionId: String,
+        message: String,
+        tasks: List<SessionTaskInput>,
+    ): ChatOutcome<ChatTurn> =
+        callAi { key ->
+            remote.chat(sessionId, ChatTurnRequest(message, tasks.map { it.toRequestDto() }), key).toChatTurn()
+        }.markResponse()
+
     override suspend fun dump(text: String): ChatOutcome<DumpResult> = withSession { sid ->
         callAi { key -> remote.dump(sid, DumpRequest(text, existingTitles(), clientNow()), key).toDumpResult(sid) }
             .markResponse()
@@ -176,7 +192,7 @@ internal class ChatRepositoryImpl @Inject constructor(
     private fun <T> ChatOutcome<T>.markResponse(): ChatOutcome<T> =
         also { if (it is ChatOutcome.Success) tti.stage(TtiStage.RESPONSE) }
 
-    private suspend fun createSession(): ChatOutcome<String> =
+    override suspend fun createSession(): ChatOutcome<String> =
         callAi { key -> remote.createSession(key).sessionId ?: error("missing sessionId") }
 
     // 유일한 예외→도메인 에러 번역 지점. 취소만은 잡지 않는다([runCatchingCancellable]): 접으면 화면을
@@ -202,7 +218,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                 crashReporter.log("callAi residual failure")
                 crashReporter.recordException(e)
             }
-            return ChatOutcome.Failure(e.toFailureStatus())
+            return ChatOutcome.Failure(e.toFailureStatus(), quotaExceeded = e.isQuotaExceeded())
         }
     }
 
@@ -210,6 +226,14 @@ internal class ChatRepositoryImpl @Inject constructor(
         is HttpResponseException -> e.rawCode == 503
         is java.net.SocketTimeoutException -> true
         else -> false
+    }
+
+    /** 파싱 실패·본문 없음은 false — 할당량 소진이라 단정할 근거가 없으면 "잠시 몰림"으로 다룬다. */
+    private fun Throwable.isQuotaExceeded(): Boolean {
+        if (this !is HttpResponseException || rawCode != 429) return false
+        val body = cause?.message ?: return false
+        val title = runCatching { PROBLEM_JSON.decodeFromString(ProblemDto.serializer(), body).title }.getOrNull()
+        return title?.trim().equals("Quota exceeded", ignoreCase = true)
     }
 
     private fun Throwable.toFailureStatus(): HttpResponseStatus? = when (this) {
@@ -239,3 +263,6 @@ internal class ChatRepositoryImpl @Inject constructor(
         const val RETRY_DELAY_MILLIS = 600L
     }
 }
+
+/** 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다. */
+private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }

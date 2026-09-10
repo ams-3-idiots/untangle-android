@@ -1,11 +1,13 @@
 package com.untangle.feature.chat.domain.repository
 
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.CommittedTask
 import com.untangle.feature.chat.domain.model.DecomposeResult
 import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
+import com.untangle.feature.chat.domain.model.SessionTaskInput
 import com.untangle.feature.chat.domain.model.SingleAddResult
 import com.untangle.feature.chat.domain.model.SuggestResult
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +22,15 @@ internal interface ChatRepository {
     suspend fun homeSnapshot(): HomeSnapshot
 
     suspend fun addSplitTarget(title: String): String
+
+    suspend fun createSession(): ChatOutcome<String>
+
+    /** 세션을 만들지 않고 목록도 만들지 않는다 — 발급은 [createSession], 목록은 호출자가 든다. */
+    suspend fun chat(
+        sessionId: String,
+        message: String,
+        tasks: List<SessionTaskInput>,
+    ): ChatOutcome<ChatTurn>
 
     suspend fun dump(text: String): ChatOutcome<DumpResult>
 
