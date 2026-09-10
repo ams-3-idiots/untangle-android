@@ -40,6 +40,7 @@ internal fun ChatInputStrip(
             )
         },
         placeholder = placeholderFor(state),
+        maxLines = 4,
         // 자유 입력이 무의미한 단계에선 필드를 닫는다 — 입력해도 반응 없는 커서는 "고장난 화면"으로
         // 읽히고, 왜 못 쓰는지는 placeholder가 말한다.
         enabled = state.inputEnabled,
