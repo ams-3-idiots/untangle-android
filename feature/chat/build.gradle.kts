@@ -1,10 +1,18 @@
 plugins {
     id("untangle.android.feature")
+    id("untangle.android.room")
     alias(libs.plugins.kotlin.serialization)
 }
 
 android {
     namespace = "com.untangle.feature.chat"
+
+    // Robolectric(Room DAO 테스트)에는 병합된 Android 리소스·매니페스트가 필요하다.
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -25,4 +33,6 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.junit)
 }
