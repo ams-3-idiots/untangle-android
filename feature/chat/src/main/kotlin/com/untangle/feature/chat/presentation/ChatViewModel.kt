@@ -214,7 +214,7 @@ internal class ChatViewModel @Inject constructor(
                         turn.outcome == TurnOutcome.DUMPED ->
                             answered + listOfNotNull(dumpCard(turn, state.turnSeq))
                         turn.outcome == TurnOutcome.SPLIT ->
-                            answered.withSplitCard(turn, state.turnSeq)
+                            answered.withSplitCard(turn, state.turnSeq, event.regenerateCardId)
                         else -> answered
                     },
                 )
@@ -431,7 +431,7 @@ internal class ChatViewModel @Inject constructor(
     private fun onRegenerateSplit(cardId: String) {
         val card = currentState.history.filterIsInstance<ChatMessage.SplitCard>()
             .find { it.id == cardId } ?: return
-        onSendTurn(regenerateSplitText(card.parent.title))
+        onSendTurn(regenerateSplitText(card.parent.title), regenerateCardId = card.id)
     }
 
     /**
@@ -553,7 +553,7 @@ internal class ChatViewModel @Inject constructor(
      * 열린다. trace와 `chat_ai_failed`는 재시도를 통틀어 **최종 1회**: 뜻이 "요청 1건"이 아니라
      * "이 턴이 실패했다"라, 중간까지 세면 온보딩 실패율이 일반 챗과 비교 불가해진다.
      */
-    private fun onSendTurn(text: String) {
+    private fun onSendTurn(text: String, regenerateCardId: String? = null) {
         if (text.isBlank() || currentState.thinking) return
         val onboarding = currentState.onboarding
         viewModelScope.launch {
@@ -585,7 +585,9 @@ internal class ChatViewModel @Inject constructor(
                         } else {
                             currentState.sessionTasks
                         }
-                        dispatch(ChatContract.Event.TurnReceived(turn, sessionId, tasks))
+                        dispatch(
+                            ChatContract.Event.TurnReceived(turn, sessionId, tasks, regenerateCardId),
+                        )
                         tti.end(TTI_TURN, TtiOutcome.SUCCESS)
                         return@launch
                     }

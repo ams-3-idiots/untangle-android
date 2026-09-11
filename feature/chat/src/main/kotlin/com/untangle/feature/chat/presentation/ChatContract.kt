@@ -120,6 +120,11 @@ internal interface ChatContract {
             val turn: ChatTurn,
             val sessionId: String,
             val tasks: List<Task>,
+            /**
+             * [더 쪼개기]로 보낸 턴이면 누른 카드. State 대신 이 이벤트에 실어 턴 밖으로 새지 않게
+             * 한다 — 답이 쪼개기가 아니거나 턴이 실패해도 따로 비울 곳이 없다.
+             */
+            val regenerateCardId: String?,
         ) : Event
 
         data class TurnFailed(val sessionExpired: Boolean) : Event

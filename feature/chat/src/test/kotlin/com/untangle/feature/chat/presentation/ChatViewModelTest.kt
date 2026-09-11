@@ -150,9 +150,23 @@ class ChatViewModelTest {
         return vm to state.history.filterIsInstance<ChatMessage.DumpCard>().single()
     }
 
+    /** 목록에 없던 부모 — 매퍼가 발급한 id를 달고, 부모도 하위 단계와 함께 CREATED로 온다. */
+    private fun newParentSplitTurn(parentId: String): ChatTurn.Tasks {
+        val turn = splitTurn(
+            Task(
+                id = parentId,
+                title = "보고서 쓰기",
+                subtasks = listOf(Subtask("$parentId-s1", "자료 모으기"), Subtask("$parentId-s2", "초안 쓰기")),
+            ),
+        )
+        return turn.copy(changes = turn.changes + (parentId to ChangeType.CREATED))
+    }
+
     /** 쪼개기 턴 한 번으로 카드를 세우고, 그 뒤의 턴은 평범한 대화로 돌려놓는다. */
-    private fun vmWithSplitCard(): Pair<ChatViewModel, ChatMessage.SplitCard> {
-        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(splitTurn())
+    private fun vmWithSplitCard(
+        turn: ChatTurn.Tasks = splitTurn(),
+    ): Pair<ChatViewModel, ChatMessage.SplitCard> {
+        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(turn)
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비 쪼개줘"))
         coEvery { repository.chat(any(), any(), any()) } returns
@@ -1128,6 +1142,88 @@ class ChatViewModelTest {
         assertThat(cards.last().saved).isFalse()
         assertThat(cards.last().subtasks.map { it.title })
             .containsExactly("박스 사기", "짐 싸기").inOrder()
+    }
+
+    @Test
+    fun `a split of a parent not on the list cards it with the ids minted for it`() {
+        val (_, card) = vmWithSplitCard(newParentSplitTurn("minted-1"))
+
+        assertThat(card.parent.id).isEqualTo("minted-1")
+        assertThat(card.subtasks.map { it.id }).containsExactly("minted-1-s1", "minted-1-s2").inOrder()
+        assertThat(card.saved).isFalse()
+        // 부모까지 CREATED여도 받는 순간엔 아무것도 쓰지 않는다 — 카드가 저장 전 초안이다.
+        coVerify { repository.applyTurn("sess-1", emptyList(), emptyList()) }
+    }
+
+    @Test
+    fun `more splitting a new-parent draft swaps that card in place though the parent id changed`() {
+        val (vm, card) = vmWithSplitCard(newParentSplitTurn("minted-1"))
+        val position = state.history.indexOf(card)
+        // 서버는 저장 전 초안을 모른다 — 같은 일을 다시 쪼개도 새 id가 발급된다.
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Success(newParentSplitTurn("minted-2"))
+
+        vm.handleIntent(ChatContract.Intent.RegenerateSplit(card.id))
+
+        val redrawn = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+        assertThat(state.history.indexOf(redrawn)).isEqualTo(position)
+        assertThat(redrawn.parent.id).isEqualTo("minted-2")
+        assertThat(redrawn.regenerated).isTrue()
+    }
+
+    /** 새 부모 초안에서 [더 쪼개기]를 누르고 [answer]로 턴을 끝낸 뒤, 무관한 쪼개기 답을 하나 더 받는다. */
+    private fun splitParentsAfterRegenerateEndingWith(answer: ChatOutcome<ChatTurn>): List<String> {
+        val (vm, card) = vmWithSplitCard(newParentSplitTurn("minted-1"))
+        coEvery { repository.chat(any(), any(), any()) } returns answer
+        vm.handleIntent(ChatContract.Intent.RegenerateSplit(card.id))
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Success(newParentSplitTurn("minted-3"))
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("빨래 쪼개줘"))
+
+        return state.history.filterIsInstance<ChatMessage.SplitCard>().map { it.parent.id }
+    }
+
+    @Test
+    fun `a non-split answer to more splitting lets go of the pressed card`() {
+        val parents = splitParentsAfterRegenerateEndingWith(
+            ChatOutcome.Success(ChatTurn.Chat("어디서 막히나요?", emptyList())),
+        )
+
+        assertThat(parents).containsExactly("minted-1", "minted-3").inOrder()
+    }
+
+    @Test
+    fun `a failed more-splitting turn lets go of the pressed card`() {
+        val parents = splitParentsAfterRegenerateEndingWith(
+            ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable),
+        )
+
+        assertThat(parents).containsExactly("minted-1", "minted-3").inOrder()
+    }
+
+    @Test
+    fun `saving a new-parent card writes the ids minted for its parent and steps`() {
+        val (vm, card) = vmWithSplitCard(newParentSplitTurn("minted-1"))
+
+        vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
+
+        coVerify {
+            repository.applyTurn(
+                "sess-1",
+                emptyList(),
+                listOf(
+                    Task(
+                        id = "minted-1",
+                        title = "보고서 쓰기",
+                        subtasks = listOf(
+                            Subtask("minted-1-s1", "자료 모으기"),
+                            Subtask("minted-1-s2", "초안 쓰기"),
+                        ),
+                    ),
+                ),
+            )
+        }
     }
 
     // ---- 계측 -----------------------------------------------------------------------------------

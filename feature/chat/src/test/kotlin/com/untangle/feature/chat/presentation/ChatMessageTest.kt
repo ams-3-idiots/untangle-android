@@ -1,12 +1,16 @@
 package com.untangle.feature.chat.presentation
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.Subtask
+import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TurnOutcome
 import kotlinx.serialization.json.Json
 import org.junit.Test
 
 /**
  * Tier 1 — pure functions in `presentation/ChatMessage.kt` (mock-free): 시드 히스토리, 인사 개인화,
- * 턴 스코프 id, live 마커만 붙이는 [activeSegment], 신고 본문 직렬화, 보관 대상 선별.
+ * 턴 스코프 id, live 마커만 붙이는 [activeSegment], 신고 본문 직렬화, 보관 대상 선별, 쪼개기 카드 교체.
  */
 class ChatMessageTest {
 
@@ -200,5 +204,31 @@ class ChatMessageTest {
             resultId(TURN_RESULT_BASE, 1),
             SPLIT_INTRO_ID,
         ).inOrder()
+    }
+
+    // ---- withSplitCard() -------------------------------------------------------------------------
+
+    @Test
+    fun `a saved card is never swapped out, even the one the regenerate button pressed`() {
+        val saved = ChatMessage.SplitCard(
+            id = "split#p1#1",
+            parent = CardTask("p1", "이사 준비"),
+            subtasks = listOf(CardSubtask("s1", "박스 사기")),
+            saved = true,
+        )
+        val turn = ChatTurn.Tasks(
+            outcome = TurnOutcome.SPLIT,
+            message = "쪼갰어요",
+            options = emptyList(),
+            tasks = listOf(Task("p1", "이사 준비", subtasks = listOf(Subtask("s2", "짐 싸기")))),
+            changes = emptyMap(),
+        )
+
+        // 누른 카드이자 같은 부모의 카드 — 두 교체 규칙 어느 쪽으로도 저장된 카드는 대상이 아니다.
+        val history = listOf(saved).withSplitCard(turn, turnSeq = 2, regenerateCardId = saved.id)
+
+        assertThat(history).hasSize(2)
+        assertThat(history.first()).isEqualTo(saved)
+        assertThat((history.last() as ChatMessage.SplitCard).regenerated).isFalse()
     }
 }

@@ -46,8 +46,8 @@ internal sealed interface ChatMessage {
 
     /**
      * splited 턴의 부모 카드 — 여기 있는 동안은 기기에 없다(「할 일 수정」 시트가 [parent]·[subtasks]를
-     * 고치고 [저장하기]가 반영한다). 저장 전 카드는 같은 부모의 다음 턴이 갈아 끼우고, [saved]로
-     * 잠긴 카드는 남아 무엇을 저장했는지 되짚을 수 있다.
+     * 고치고 [저장하기]가 반영한다). 저장 전 카드는 다음 쪼개기 답이 갈아 끼우고([withSplitCard]),
+     * [saved]로 잠긴 카드는 남아 무엇을 저장했는지 되짚을 수 있다.
      */
     @Serializable
     data class SplitCard(
@@ -255,22 +255,27 @@ internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int): ChatMessage.DumpCard?
 }
 
 /**
- * splited 턴의 부모 카드를 얹는다 — 같은 부모의 **저장 전** 카드가 있으면 그 자리에서 갈아 끼우고
- * ([더 쪼개기]가 카드를 쌓지 않는 지점), 이미 저장된 카드는 남겨 둔다.
+ * splited 턴의 부모 카드를 얹는다. 새 부모 초안은 서버가 모르는 항목이라 다시 쪼개면 부모 id가 바뀐다 —
+ * 그래서 [더 쪼개기]로 누른 카드를 먼저 갈아 끼우고, 부모 id 일치는 버튼 없이 다시 쪼갠 경우만 잡는다.
  */
-internal fun List<ChatMessage>.withSplitCard(turn: ChatTurn.Tasks, turnSeq: Int): List<ChatMessage> {
+internal fun List<ChatMessage>.withSplitCard(
+    turn: ChatTurn.Tasks,
+    turnSeq: Int,
+    regenerateCardId: String?,
+): List<ChatMessage> {
     val parent = turn.tasks.firstOrNull { it.subtasks.isNotEmpty() } ?: return this
-    val isDraft = { m: ChatMessage -> m is ChatMessage.SplitCard && m.parent.id == parent.id && !m.saved }
-    val replacing = any(isDraft)
+    val drafts = filterIsInstance<ChatMessage.SplitCard>().filterNot { it.saved }
+    val replaced = drafts.find { it.id == regenerateCardId }
+        ?: drafts.find { it.parent.id == parent.id }
     val card = ChatMessage.SplitCard(
         // 부모 + 턴 스코프 — 저장된 카드와 같은 부모의 다음 카드가 키를 공유하면 저장·편집 인텐트가
         // 잠긴 카드를 가리킨다.
         id = "split#${parent.id}#$turnSeq",
         parent = parent.toCardTask(),
         subtasks = parent.subtasks.map { CardSubtask(id = it.id, title = it.title) },
-        regenerated = replacing,
+        regenerated = replaced != null,
     )
-    return if (replacing) map { if (isDraft(it)) card else it } else this + card
+    return if (replaced == null) this + card else map { if (it == replaced) card else it }
 }
 
 /** 인사 버블을 걷어낸다 — 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */
