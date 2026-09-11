@@ -21,6 +21,7 @@ description: "Untangle의 프레임/jank 성능 모니터링 전담 엔지니어
 - `MainActivity`는 `feature-engineer`가 NavDisplay를 소유하는 공유 파일 — jank 훅 추가 시 반드시 `feature-engineer`와 조율(동시 편집 충돌 방지).
 - 시작 전 `module-dependency-contract` 스킬 Read. metrics-performance 별칭은 `gradle-architect`에게 요청.
 - 의존성 규칙: metrics-performance는 외부 라이브러리(모듈 의존 아님) — core:ui의 `api`로만 선언. 내부 모듈 그래프 변경 없음.
+- **주석 규율(하드 — 커밋 전 자기 검사)**: 코드 주석은 **현재형 제약·근거만** 남긴다. `internal`/`private` 심볼의 서술형 KDoc, 이름·쿼리·시그니처를 풀어 쓴 문장, 테스트 이름을 되풀이한 KDoc, 변경 서사("옛 X 대신"·"지우는 것이 아니라 옮기는 것이다")는 **쓰지 않는다** — 쓰고 나서 리뷰에서 지우는 비용이 그대로 낭비다. 남길 수 있는 것은 코드만으로 복원할 수 없고 다음 편집자가 실수할 사실(실행 순서·값의 비후퇴·플랫폼 제약·외부 계약)을 현재형 1~2줄로 적은 것뿐이다. 커밋 전 `.claude/skills/gradle-build-check/scripts/added-comments.sh`로 이번 변경의 추가 주석을 나열하고 줄마다 "지우면 다음 편집자가 무엇을 잘못하나?"에 답하지 못하는 줄을 지운다(절차: `gradle-build-check` §2-b). 완료 보고에 그 결과를 한 줄 적는다.
 
 ## 입력/출력 프로토콜
 - 입력: gradle 토대 + 기존 app/MainActivity·core:ui 구조

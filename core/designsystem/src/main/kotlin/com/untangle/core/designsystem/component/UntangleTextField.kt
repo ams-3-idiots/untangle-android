@@ -47,6 +47,7 @@ fun UntangleTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     singleLine: Boolean = true,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
 ) {
@@ -67,6 +68,7 @@ fun UntangleTextField(
             onValueChange = onValueChange,
             enabled = enabled,
             singleLine = singleLine,
+            maxLines = maxLines,
             textStyle = resolvedStyle,
             cursorBrush = SolidColor(cursorColor),
             keyboardOptions = keyboardOptions,

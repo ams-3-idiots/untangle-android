@@ -73,4 +73,22 @@ class ChatSheetHeightTest {
             ),
         ).isEqualTo(752.dp)
     }
+
+    @Test
+    fun `with the keyboard down the content height is the frozen 90 percent`() {
+        assertThat(resolveSheetContentHeight(measured = 752.dp, base = 752.dp))
+            .isEqualTo(752.dp * 0.9f)
+    }
+
+    @Test
+    fun `the gap left above the sheet is the same whether the keyboard is up or down`() {
+        // 그 여백이 상단 라운드가 사는 자리다 — 키보드가 올라온 프레임에서 0이 되면 시트가 화면
+        // 맨 위에 붙어 모서리가 사라진다.
+        val base = 752.dp
+        val keyboardDown = base - resolveSheetContentHeight(measured = base, base = base)
+        val keyboardUp = 480.dp - resolveSheetContentHeight(measured = 480.dp, base = base)
+
+        assertThat(keyboardUp).isEqualTo(keyboardDown)
+        assertThat(keyboardUp).isGreaterThan(0.dp)
+    }
 }

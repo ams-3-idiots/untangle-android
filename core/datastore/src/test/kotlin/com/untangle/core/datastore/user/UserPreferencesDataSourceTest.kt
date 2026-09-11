@@ -38,7 +38,6 @@ class UserPreferencesDataSourceTest {
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val USER_ID = stringPreferencesKey("userId")
-        val USER_NAME = stringPreferencesKey("userName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
@@ -112,11 +111,11 @@ class UserPreferencesDataSourceTest {
         assertThat(source.session.first()?.userId).isNull()
     }
 
-    /** 토큰만 지운다 — 이름을 세우기 전 온보딩 이탈이 계정 데이터까지 날리면 안 된다. */
+    /** 토큰만 지운다 — 온보딩 이탈이 계정 데이터까지 날리면 안 된다. */
     @Test
     fun clearSession_removesTokensAndUserIdButKeepsAccountData() = runTest {
         source.updateSession(SESSION)
-        source.setUserName("beom")
+        source.setOnboardingChatDone()
 
         source.clearSession()
 
@@ -124,7 +123,7 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[ACCESS_TOKEN]).isNull()
         assertThat(prefs[REFRESH_TOKEN]).isNull()
         assertThat(prefs[USER_ID]).isNull()
-        assertThat(prefs[USER_NAME]).isEqualTo("beom")
+        assertThat(prefs[ONBOARDING_CHAT_DONE]).isTrue()
         assertThat(source.session.first()).isNull()
     }
 
@@ -136,33 +135,13 @@ class UserPreferencesDataSourceTest {
         source.session.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isEqualTo(SESSION)
 
-            source.setUserName("beom")
+            source.setOnboardingChatDone()
             source.setLastRevisitDay("2026-08-05")
             expectNoEvents()
 
             cancelAndIgnoreRemainingEvents()
         }
     }
-
-    @Test
-    fun userName_isNullWhenUnset() = runTest {
-        assertThat(source.userName.first()).isNull()
-    }
-
-    @Test
-    fun setUserName_roundTrips() = runTest {
-        source.setUserName("beom")
-
-        assertThat(source.userName.first()).isEqualTo("beom")
-    }
-
-    @Test
-    fun userName_isNullWhenStoredBlank() = runTest {
-        dataStore.edit { it[USER_NAME] = "   " }
-
-        assertThat(source.userName.first()).isNull()
-    }
-
 
     @Test
     fun onboardingChatDone_isFalseWhenUnset() = runTest {
@@ -219,9 +198,8 @@ class UserPreferencesDataSourceTest {
 
     /** 로그아웃이 계정 수명을 공유하는 키를 **하나도 남기지 않는다** — 남으면 다음 사용자가 물려받는다. */
     @Test
-    fun clear_removesTokensNameAndOnboardingFlag() = runTest {
+    fun clear_removesTokensAndOnboardingFlag() = runTest {
         source.updateSession(SESSION)
-        source.setUserName("beom")
         source.setOnboardingChatDone()
         source.setLastRevisitDay("2026-08-05")
         source.setFeedbackPromptDay("2026-08-05")
@@ -233,7 +211,6 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[ACCESS_TOKEN]).isNull()
         assertThat(prefs[REFRESH_TOKEN]).isNull()
         assertThat(prefs[USER_ID]).isNull()
-        assertThat(prefs[USER_NAME]).isNull()
         assertThat(prefs[ONBOARDING_CHAT_DONE]).isNull()
         assertThat(source.onboardingChatDoneDay.first()).isNull()
         assertThat(source.feedbackPromptDay.first()).isNull()
@@ -247,7 +224,7 @@ class UserPreferencesDataSourceTest {
     @Test
     fun clear_keepsTheRevisitMarker() = runTest {
         source.setLastRevisitDay("2026-08-05")
-        source.setUserName("beom")
+        source.setOnboardingChatDone()
 
         source.clear()
 
@@ -260,10 +237,6 @@ class UserPreferencesDataSourceTest {
     fun readFailure_degradesEachFlowInItsOwnSafeDirection() = runTest {
         val failing = { ScriptedDataStore(listOf(failingRead(), hangingRead())) }
 
-        UserPreferencesDataSource(failing()).userName.test(timeout = 5.seconds) {
-            assertThat(awaitItem()).isNull()
-            cancelAndIgnoreRemainingEvents()
-        }
         UserPreferencesDataSource(failing()).onboardingChatDone.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isFalse()
             cancelAndIgnoreRemainingEvents()
@@ -304,27 +277,6 @@ class UserPreferencesDataSourceTest {
             assertThat(awaitItem()).isNull() // 강등
             assertThat(awaitItem()?.accessToken).isEqualTo("access-1") // 재로그인
             assertThat(awaitItem()).isNull() // 로그아웃 clear 가 도착한다
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun readFailure_isNotTerminal_laterWritesStillArrive() = runTest {
-        val store = ScriptedDataStore(
-            listOf(
-                flow { throw IOException("read failed") },
-                flow {
-                    emit(preferencesOf(USER_NAME to "beom"))
-                    emit(preferencesOf())
-                    awaitCancellation()
-                },
-            ),
-        )
-
-        UserPreferencesDataSource(store).userName.test(timeout = 5.seconds) {
-            assertThat(awaitItem()).isNull() // 강등
-            assertThat(awaitItem()).isEqualTo("beom")
-            assertThat(awaitItem()).isNull() // clear
             cancelAndIgnoreRemainingEvents()
         }
     }

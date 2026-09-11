@@ -145,7 +145,7 @@ cold start → `today_list` 대기(`Until.hasObject`, 10s) → 리스트 fling D
 
 | 키 | 값 |
 |---|---|
-| trace 이름 | `chat_brain_dump` · `chat_quick_add` · `chat_split` · `chat_what_now` — `:`→`_` 정규화. **이 이름이 곧 콘솔 지표 키**라 나중에 바꾸면 히스토리가 갈린다 |
+| trace 이름 | `chat_turn` — `:`→`_` 정규화. **이 이름이 곧 콘솔 지표 키**라 나중에 바꾸면 히스토리가 갈린다 |
 | attribute `outcome` | `success`\|`failure`\|`bounce`\|`timeout` — **모든 outcome을 stop한다**. 성공만 남기면 정작 아픈 구간(실패·이탈·타임아웃)이 대시보드에서 사라진다 |
 | metric | `session_ready_ms`·`response_ms`는 `putMetric`, `retry_count`는 `incrementMetric` — RETRY는 한 추적에서 반복되므로 `putMetric`이면 2회가 1회로 보인다 |
 | duration | trace 자체(별도 `total_ms` 없음 — 같은 대기의 두 번째 숫자는 콘솔이 percentile을 세우는 duration과 어긋날 수 있다) |
@@ -170,12 +170,10 @@ tracker.cancelAll()                                   // 열린 것 전부 BOUNC
 
 **측정 구간** = 입력이 AI 턴을 시작한 순간 → 결과가 상태로 반영돼 다시 입력 가능해진 순간. 픽셀 draw가 아니라 **ViewModel 상태 방출** 기준이다(차이는 한 프레임 수준).
 
-- **trace 이름은 피처 소유**(중앙 enum 없음): `chat:brain_dump` · `chat:quick_add` · `chat:what_now` · `chat:split_start` · `chat:split_continue` — `ChatViewModel`의 private `ChatTti` 상수.
-- **쪼개기는 요청 종류로 나뉜다**(`startDecompose` / `continueDecompose`): 첫 분해는 보통 되묻는 질문을 받고 이어가기는 단계 목록을 만든다 — 서버 작업량이 달라 한 이름에 섞으면 두 분포가 같은 percentile에 겹친다. 이름은 추적을 **열 때** 정해져야 하므로(Firebase `Trace` 이름은 생성 시 고정) 응답 모양은 축이 될 수 없다. 이어가기 경로는 **API 선택과 같은 값**(`session != null`)으로 이름을 고른다 — 세션이 없어 `startDecompose`로 폴백하면 `chat:split_start`로 기록된다.
-- **살아 있지만 영원히 빈 지표 2종** — `chat:quick_add`·`chat:what_now`는 진입 정책이 오늘 배정 개수로 대화를 정하면서 4모드 칩이 은퇴해 도달 경로가 없다. 핸들러·계측·서버 API는 그대로 두므로(진입점이 돌아오면 그대로 발화) 콘솔에서는 데이터가 쌓이지 않는다.
-- **개폐 = `ChatViewModel`**: AI handler 4종이 `start(trace)` → 성공/실패 분기에서 각각 `end(trace, SUCCESS)` / `end(trace, FAILURE)`. `onEnter`가 `cancelAll()` — 오버레이 ViewModel은 시트 close를 넘어 살아남으므로, 결과를 못 보고 나간 직전 턴을 여기서 BOUNCE로 회수하지 않으면 다음 오픈의 턴 시간에 섞인다.
-- **단계 = `ChatRepositoryImpl`**: 이 계층은 trace 이름을 모르므로 **이름 없는 `stage` 오버로드만** 쓴다. `withSession` 성공 직후 `SESSION_READY`, 각 AI 플로우가 `RESPONSE`, 재시도 분기가 `RETRY{attempt}`.
-- **함정 — `RESPONSE`는 `callAi` 안에 두지 않는다**: `createSession()`도 `callAi`를 타므로 안에 두면 세션 생성 응답까지 `RESPONSE`로 잡힌다. 각 플로우가 `markResponse()`로 찍는다.
+- **trace 이름은 피처 소유**(중앙 enum 없음): `chat:turn` 하나 — `ChatViewModel`의 private `ChatTti` 상수. 대화가 엔드포인트 하나(`ai-sessions/{id}/chat`)로 모여 요청 종류로 나눌 축이 없다.
+- **개폐 = `ChatViewModel`**: `onSendTurn`이 `start(ChatTti.TURN)` → 성공/실패 분기에서 각각 `end(TURN, SUCCESS)` / `end(TURN, FAILURE)`. 온보딩 재시도는 `stage(TURN, RETRY, {attempt})`로 남는다. `onEnter`가 `cancelAll()` — 오버레이 ViewModel은 시트 close를 넘어 살아남으므로, 결과를 못 보고 나간 직전 턴을 여기서 BOUNCE로 회수하지 않으면 다음 오픈의 턴 시간에 섞인다.
+- **단계 = `ChatRepositoryImpl`**: 이 계층은 trace 이름을 모르므로 **이름 없는 `stage` 오버로드만** 쓴다. 세션이 없어 `createSession()`을 먼저 타는 턴은 그 성공 직후 `SESSION_READY`, 대화 응답이 `RESPONSE`, 재시도 분기가 `RETRY{attempt}`.
+- **함정 — `RESPONSE`는 `callAi` 안에 두지 않는다**: `createSession()`도 `callAi`를 타므로 안에 두면 세션 생성 응답까지 `RESPONSE`로 잡힌다. `chat()`이 `markResponse()`로 찍는다.
 
 ### C-4. 확인 방법
 
@@ -185,9 +183,7 @@ tracker.cancelAll()                                   // 열린 것 전부 BOUNC
 adb logcat -s UntangleTTI
 ```
 
-**실제로 발화하는 것은 3종**(`chat:brain_dump`·`chat:split_start`·`chat:split_continue`) — 나머지 둘(`chat:quick_add`·`chat:what_now`)은 진입 경로가 없어 logcat에도 콘솔에도 나타나지 않는다(고장이 아니다, §C-3).
-
-에뮬레이터 실측(실 백엔드, 2026-07-29 — `chat:split`은 쪼개기를 요청 종류로 나누기 전의 실측 시점 이름이다. 지금 같은 대기는 `chat:split_start` 또는 `chat:split_continue`로 찍힌다):
+에뮬레이터 실측(실 백엔드, 2026-07-29 — 대화 엔드포인트로 합치기 전 옛 경로의 수치라 지금 이름과 다르다. 지금은 같은 대기가 전부 `chat:turn`으로 찍힌다):
 
 ```
 D UntangleTTI: trace=chat:brain_dump outcome=SUCCESS total=6150ms | session_ready=289ms(+289) response=6149ms(+5860)
@@ -195,11 +191,11 @@ D UntangleTTI: trace=chat:split       outcome=SUCCESS total=4446ms | response=44
 D UntangleTTI: trace=chat:split       outcome=FAILURE total=77ms
 ```
 
-`split`에 `session_ready`가 없는 것은 그 플로우가 세션을 따로 만들지 않기 때문이고, 세 번째 줄은 오프라인 상태에서 전송한 경우다.
+세션을 새로 열지 않은 턴에는 `session_ready`가 없고, 세 번째 줄은 오프라인 상태에서 전송한 경우다.
 
 **release(Firebase Performance)** — 이 경로는 **debug 빌드로 볼 수 없다**: sink 바인딩이 release이고 debug는 수집 자체가 꺼져 있다. `:app:assembleDevRelease`로 확인한다(release build type이라 sink가 붙고, dev flavor라 debug 키로 서명돼 설치 가능하다). Perf 로그를 보려면 app main 매니페스트에 `firebase_performance_logcat_enabled=true` meta-data를 **일시적으로** 넣는다 — 커밋하지 않는다. 콘솔 반영은 수 시간 지연되므로 배선 확인은 logcat으로 한다.
 
-에뮬레이터 실측(release sink, 실 백엔드, 2026-07-29):
+에뮬레이터 실측(release sink, 실 백엔드, 2026-07-29 — 대화 엔드포인트로 합치기 전 옛 경로의 수치라 trace 이름과 요청 경로가 지금과 다르다):
 
 ```
 I FirebasePerformance: Logging trace metric: chat_brain_dump (duration: 6550.753ms)

@@ -1,0 +1,119 @@
+package com.untangle.feature.chat.data.local
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+// Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 36이다 — @Config 없이 부팅하면 실패한다.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ChatConversationDaoTest {
+
+    private lateinit var db: ChatDatabase
+    private lateinit var dao: ChatConversationDao
+
+    @Before
+    fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext<Context>(),
+            ChatDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        dao = db.conversationDao()
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    private suspend fun append(conversationId: String, vararg messageIds: String) {
+        messageIds.forEach { dao.append(conversationId, it, "payload-$it") }
+    }
+
+    private suspend fun rows(conversationId: String): List<ChatMessageEntity> =
+        dao.observeNewest(conversationId, limit = 100).first().reversed()
+
+    private fun row(conversationId: String, seq: Int, messageId: String, payload: String = "payload-$messageId") =
+        ChatMessageEntity(conversationId = conversationId, seq = seq, messageId = messageId, payload = payload)
+
+    private fun pointer(kind: Int, conversationId: String) =
+        ChatPointerEntity(kind = kind, conversationId = conversationId, serverSessionId = null, turnSeq = 0)
+
+    @Test
+    fun append_numbersSeqFromZeroWithinEachConversation() = runTest {
+        append("A", "a0", "a1", "a2")
+        append("B", "b0")
+
+        assertThat(rows("A")).containsExactly(row("A", 0, "a0"), row("A", 1, "a1"), row("A", 2, "a2")).inOrder()
+        assertThat(rows("B")).containsExactly(row("B", 0, "b0"))
+    }
+
+    @Test
+    fun observeNewest_returnsTheNewestRowsFirstUpToTheLimit() = runTest {
+        append("A", "m0", "m1", "m2", "m3", "m4")
+
+        assertThat(dao.observeNewest("A", limit = 3).first().map { it.seq }).containsExactly(4, 3, 2).inOrder()
+    }
+
+    @Test
+    fun updatePayload_changesOnlyThatMessageInThatConversation() = runTest {
+        append("A", "m0", "m1", "m2")
+        append("B", "m1")
+
+        dao.updatePayload("A", "m1", "edited")
+
+        assertThat(rows("A")).containsExactly(
+            row("A", 0, "m0"),
+            row("A", 1, "m1", payload = "edited"),
+            row("A", 2, "m2"),
+        ).inOrder()
+        assertThat(rows("B")).containsExactly(row("B", 0, "m1"))
+    }
+
+    @Test
+    fun replace_swapsIdAndPayloadInTheSameSeq() = runTest {
+        append("A", "m0", "m1", "m2")
+
+        dao.replace("A", oldMessageId = "m1", newMessageId = "m1b", payload = "redraft")
+
+        assertThat(rows("A")).containsExactly(
+            row("A", 0, "m0"),
+            row("A", 1, "m1b", payload = "redraft"),
+            row("A", 2, "m2"),
+        ).inOrder()
+    }
+
+    @Test
+    fun writesAimedAtAMissingMessage_changeNothing() = runTest {
+        append("A", "m0")
+
+        dao.updatePayload("A", "missing", "x")
+        dao.replace("A", oldMessageId = "missing", newMessageId = "y", payload = "x")
+
+        assertThat(rows("A")).containsExactly(row("A", 0, "m0"))
+    }
+
+    @Test
+    fun pointers_liveOnePerKind() = runTest {
+        dao.upsertPointer(pointer(KIND_A, "A"))
+        dao.upsertPointer(pointer(KIND_B, "B"))
+        dao.upsertPointer(pointer(KIND_A, "C"))
+
+        assertThat(dao.observePointer(KIND_A).first()?.conversationId).isEqualTo("C")
+        assertThat(dao.observePointer(KIND_B).first()?.conversationId).isEqualTo("B")
+    }
+
+    private companion object {
+        const val KIND_A = 1
+        const val KIND_B = 2
+    }
+}

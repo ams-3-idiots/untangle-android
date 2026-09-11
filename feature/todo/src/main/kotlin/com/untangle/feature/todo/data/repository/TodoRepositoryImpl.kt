@@ -137,8 +137,6 @@ internal class TodoRepositoryImpl @Inject constructor(
     override suspend fun archiveStaleActive(today: String) =
         dao.archiveStaleActive(today = today, updatedAt = utcNowIsoMillis())
 
-    override fun observeUserName(): Flow<String?> = userPreferences.userName
-
     override fun observeLastRevisitDay(): Flow<String?> = userPreferences.lastRevisitDay
 
     override suspend fun setLastRevisitDay(day: String) = userPreferences.setLastRevisitDay(day)

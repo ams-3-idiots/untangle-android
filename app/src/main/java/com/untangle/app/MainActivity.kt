@@ -77,7 +77,6 @@ import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.notification.logReminderOpened
 import com.untangle.feature.notification.taskIdFromReminderUri
-import com.untangle.feature.onboarding.OnboardingNameRoute
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
@@ -154,8 +153,6 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 MainActivityUiState.Login -> LoginRoute()
-
-                                MainActivityUiState.Onboarding -> OnboardingNameRoute()
 
                                 MainActivityUiState.App -> {
                                     val pending by viewModel.onboardingChatPending
@@ -372,7 +369,6 @@ private fun UntangleApp(
                 TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
                 ChatSheet(
                     itemId = chat.itemId,
-                    startMode = chat.startMode,
                     onDismiss = navigator::dismissChat,
                 )
             }

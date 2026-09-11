@@ -81,7 +81,6 @@
     <string name="todo_revisit_cta">오늘 할 일 정하기</string>
     <string name="todo_revisit_date_today">%1$s · 오늘</string>
     <string name="todo_revisit_greeting">다시 만나서 반가워요</string>
-    <string name="todo_revisit_greeting_named">다시 만나서 반가워요,\n%1$s님</string>
 
     <!-- 어제의 기록 카드 — headline/caption은 같은 3분기(전부 완료 / 하나도 못 함 / 일부). -->
     <string name="todo_revisit_memory_card_title">어제의 기록</string>
