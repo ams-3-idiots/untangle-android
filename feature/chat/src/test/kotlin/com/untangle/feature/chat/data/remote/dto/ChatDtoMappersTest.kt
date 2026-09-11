@@ -140,18 +140,102 @@ class ChatDtoMappersTest {
     }
 
     @Test
-    fun `toChatTurn drops only the items missing an id or title`() {
+    fun `toChatTurn issues distinct ids to an id-less parent and subtasks and marks them CREATED`() {
+        val turn = ChatTurnResponse(
+            type = "tasks",
+            outcome = "splited",
+            message = "이렇게 쪼갰어요",
+            tasks = listOf(
+                TaskDto(
+                    id = null,
+                    title = "이사 준비",
+                    changeType = "unchanged",
+                    subtasks = listOf(
+                        SubtaskDto(id = null, title = "박스 사기"),
+                        SubtaskDto(id = " ", title = "짐 싸기", changeType = "edited"),
+                    ),
+                ),
+            ),
+        ).toChatTurn()
+
+        assertThat(turn).isInstanceOf(ChatTurn.Tasks::class.java)
+        val tasks = turn as ChatTurn.Tasks
+        val parent = tasks.tasks.single()
+        val ids = listOf(parent.id) + parent.subtasks.map { it.id }
+        assertThat(ids.filter { it.isBlank() }).isEmpty()
+        assertThat(ids.toSet()).hasSize(3)
+        // 키가 발급된 id와 어긋나면 화면이 새 항목을 못 찾아 카드가 빈다.
+        assertThat(tasks.changes).containsExactly(
+            ids[0], ChangeType.CREATED,
+            ids[1], ChangeType.CREATED,
+            ids[2], ChangeType.CREATED,
+        )
+    }
+
+    @Test
+    fun `toChatTurn maps a dumped turn whose items all lack ids to Tasks, not Unknown`() {
+        val turn = ChatTurnResponse(
+            type = "tasks",
+            outcome = "dumped",
+            message = "적어 뒀어요",
+            tasks = listOf(
+                TaskDto(id = null, title = "빨래"),
+                TaskDto(id = "", title = "장보기", changeType = "created"),
+            ),
+        ).toChatTurn()
+
+        assertThat(turn).isInstanceOf(ChatTurn.Tasks::class.java)
+        val tasks = turn as ChatTurn.Tasks
+        assertThat(tasks.outcome).isEqualTo(TurnOutcome.DUMPED)
+        assertThat(tasks.tasks.map { it.title }).containsExactly("빨래", "장보기").inOrder()
+        val ids = tasks.tasks.map { it.id }
+        assertThat(ids.filter { it.isBlank() }).isEmpty()
+        assertThat(ids.toSet()).hasSize(2)
+        assertThat(tasks.changes).containsExactly(ids[0], ChangeType.CREATED, ids[1], ChangeType.CREATED)
+    }
+
+    @Test
+    fun `toChatTurn keeps server ids and changeTypes next to newly issued ones`() {
+        val turn = ChatTurnResponse(
+            type = "tasks",
+            outcome = "splited",
+            message = "이렇게 쪼갰어요",
+            tasks = listOf(
+                TaskDto(
+                    id = "t1",
+                    title = "이사 준비",
+                    changeType = "edited",
+                    subtasks = listOf(
+                        SubtaskDto(id = "s1", title = "박스 사기", changeType = "unchanged"),
+                        SubtaskDto(id = null, title = "짐 싸기", changeType = "unchanged"),
+                    ),
+                ),
+                TaskDto(id = "t2", title = "빨래"),
+            ),
+        ).toChatTurn()
+
+        val tasks = turn as ChatTurn.Tasks
+        assertThat(tasks.tasks.map { it.id }).containsExactly("t1", "t2").inOrder()
+        val (kept, issued) = tasks.tasks.first().subtasks.map { it.id }
+        assertThat(kept).isEqualTo("s1")
+        assertThat(issued).isNotEmpty()
+        assertThat(issued).isNotIn(listOf("t1", "t2", "s1"))
+        assertThat(tasks.changes).containsExactly("t1", ChangeType.EDITED, issued, ChangeType.CREATED)
+    }
+
+    @Test
+    fun `toChatTurn drops only the items missing a title and leaves no change key for them`() {
         val turn = ChatTurnResponse(
             type = "tasks",
             message = "정리했어요",
             tasks = listOf(
-                TaskDto(id = null, title = "id 없음"),
-                TaskDto(id = "t1", title = "   "),
+                TaskDto(id = null, title = null, changeType = "created"),
+                TaskDto(id = "t1", title = "   ", changeType = "edited"),
                 TaskDto(
                     id = "t2",
                     title = "살아남는 항목",
                     subtasks = listOf(
-                        SubtaskDto(id = "s1", title = null),
+                        SubtaskDto(id = null, title = null),
                         SubtaskDto(id = "s2", title = "살아남는 단계"),
                     ),
                 ),
@@ -159,9 +243,9 @@ class ChatDtoMappersTest {
         ).toChatTurn()
 
         val tasks = (turn as ChatTurn.Tasks).tasks
-        assertThat(turn.changes).isEmpty() // changeType 없는 응답 = 바뀐 것 없음
         assertThat(tasks.map { it.id }).containsExactly("t2")
         assertThat(tasks.single().subtasks.map { it.id }).containsExactly("s2")
+        assertThat(turn.changes).isEmpty()
     }
 
     @Test
