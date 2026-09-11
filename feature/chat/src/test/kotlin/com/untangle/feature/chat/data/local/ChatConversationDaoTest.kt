@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -34,66 +35,85 @@ class ChatConversationDaoTest {
         db.close()
     }
 
-    private fun session(sessionId: String, turnSeq: Int, expired: Boolean = false) =
-        ChatSessionEntity(sessionId = sessionId, expired = expired, turnSeq = turnSeq)
+    private suspend fun append(conversationId: String, vararg messageIds: String) {
+        messageIds.forEach { dao.append(conversationId, it, "payload-$it") }
+    }
 
-    private fun messages(sessionId: String, vararg texts: String) =
-        texts.mapIndexed { index, text ->
-            ChatMessageEntity(sessionId = sessionId, seq = index, id = "msg-$index", fromUser = index % 2 == 0, text = text)
-        }
+    private suspend fun rows(conversationId: String): List<ChatMessageEntity> =
+        dao.observeNewest(conversationId, limit = 100).first().reversed()
+
+    private fun row(conversationId: String, seq: Int, messageId: String, payload: String = "payload-$messageId") =
+        ChatMessageEntity(conversationId = conversationId, seq = seq, messageId = messageId, payload = payload)
+
+    private fun pointer(kind: Int, conversationId: String) =
+        ChatPointerEntity(kind = kind, conversationId = conversationId, serverSessionId = null, turnSeq = 0)
 
     @Test
-    fun replace_thenGetSessionAndGetMessages_returnsWhatWasWrittenInOrder() = runTest {
-        val session = session("s1", turnSeq = 2)
-        val rows = messages("s1", "hi", "hello")
+    fun append_numbersSeqFromZeroWithinEachConversation() = runTest {
+        append("A", "a0", "a1", "a2")
+        append("B", "b0")
 
-        dao.replace(session, rows)
-
-        assertThat(dao.getSession()).isEqualTo(session)
-        assertThat(dao.getMessages("s1")).containsExactly(rows[0], rows[1]).inOrder()
+        assertThat(rows("A")).containsExactly(row("A", 0, "a0"), row("A", 1, "a1"), row("A", 2, "a2")).inOrder()
+        assertThat(rows("B")).containsExactly(row("B", 0, "b0"))
     }
 
     @Test
-    fun replace_calledTwice_doesNotKeepTheFirstMessages() = runTest {
-        dao.replace(session("s1", turnSeq = 1), messages("s1", "first"))
+    fun observeNewest_returnsTheNewestRowsFirstUpToTheLimit() = runTest {
+        append("A", "m0", "m1", "m2", "m3", "m4")
 
-        val second = messages("s1", "second", "third")
-        dao.replace(session("s1", turnSeq = 2), second)
-
-        assertThat(dao.getMessages("s1")).containsExactly(second[0], second[1]).inOrder()
+        assertThat(dao.observeNewest("A", limit = 3).first().map { it.seq }).containsExactly(4, 3, 2).inOrder()
     }
 
     @Test
-    fun replace_forANewSession_doesNotDeleteAnotherSessionsRows() = runTest {
-        val rowsA = messages("A", "옛 세션")
-        dao.replace(session("A", turnSeq = 1), rowsA)
+    fun updatePayload_changesOnlyThatMessageInThatConversation() = runTest {
+        append("A", "m0", "m1", "m2")
+        append("B", "m1")
 
-        val rowsB = messages("B", "새 세션")
-        dao.replace(session("B", turnSeq = 1), rowsB)
+        dao.updatePayload("A", "m1", "edited")
 
-        assertThat(dao.getMessages("A")).containsExactly(rowsA[0])
-        assertThat(dao.getMessages("B")).containsExactly(rowsB[0])
+        assertThat(rows("A")).containsExactly(
+            row("A", 0, "m0"),
+            row("A", 1, "m1", payload = "edited"),
+            row("A", 2, "m2"),
+        ).inOrder()
+        assertThat(rows("B")).containsExactly(row("B", 0, "m1"))
     }
 
     @Test
-    fun deleteSession_dropsOnlyThePointer_theSessionsMessagesRemain() = runTest {
-        val rows = messages("A", "hi")
-        dao.replace(session("A", turnSeq = 1), rows)
+    fun replace_swapsIdAndPayloadInTheSameSeq() = runTest {
+        append("A", "m0", "m1", "m2")
 
-        dao.deleteSession()
+        dao.replace("A", oldMessageId = "m1", newMessageId = "m1b", payload = "redraft")
 
-        assertThat(dao.getSession()).isNull()
-        assertThat(dao.getMessages("A")).containsExactly(rows[0])
+        assertThat(rows("A")).containsExactly(
+            row("A", 0, "m0"),
+            row("A", 1, "m1b", payload = "redraft"),
+            row("A", 2, "m2"),
+        ).inOrder()
     }
 
     @Test
-    fun markExpired_flagsThePointerWithoutTouchingMessages() = runTest {
-        val rows = messages("A", "hi")
-        dao.replace(session("A", turnSeq = 1), rows)
+    fun writesAimedAtAMissingMessage_changeNothing() = runTest {
+        append("A", "m0")
 
-        dao.markExpired()
+        dao.updatePayload("A", "missing", "x")
+        dao.replace("A", oldMessageId = "missing", newMessageId = "y", payload = "x")
 
-        assertThat(dao.getSession()?.expired).isTrue()
-        assertThat(dao.getMessages("A")).containsExactly(rows[0])
+        assertThat(rows("A")).containsExactly(row("A", 0, "m0"))
+    }
+
+    @Test
+    fun pointers_liveOnePerKind() = runTest {
+        dao.upsertPointer(pointer(KIND_A, "A"))
+        dao.upsertPointer(pointer(KIND_B, "B"))
+        dao.upsertPointer(pointer(KIND_A, "C"))
+
+        assertThat(dao.observePointer(KIND_A).first()?.conversationId).isEqualTo("C")
+        assertThat(dao.observePointer(KIND_B).first()?.conversationId).isEqualTo("B")
+    }
+
+    private companion object {
+        const val KIND_A = 1
+        const val KIND_B = 2
     }
 }

@@ -6,6 +6,8 @@ import org.junit.Test
 
 class ChatContractStateTest {
 
+    private val done = ChatMessage.Ai(ONB_DONE_ID, ONB_DONE_TEXT)
+
     @Test
     fun `messages is the history followed by the live markers`() {
         val history = greetingHistory()
@@ -30,22 +32,49 @@ class ChatContractStateTest {
     }
 
     @Test
+    fun `the entry chips sit under the greeting until the user speaks or picks one`() {
+        assertThat(ChatContract.State(history = greetingHistory()).entryChips).isTrue()
+        // 되돌리기 뒤의 새 대화 — 시스템 라인이 앞에 있어도 인사 아래 칩이 다시 뜬다.
+        assertThat(
+            ChatContract.State(history = listOf(ChatMessage.System(RESTART_NOTICE)) + greetingHistory()).entryChips,
+        ).isTrue()
+        assertThat(ChatContract.State(history = greetingHistory() + ChatMessage.User("이사 준비")).entryChips)
+            .isFalse()
+        // 칩을 고르면 인사가 안내 문구로 바뀐다.
+        assertThat(ChatContract.State(history = listOf(ChatMessage.Ai(DUMP_INTRO_ID, DUMP_INTROS[0]))).entryChips)
+            .isFalse()
+        assertThat(ChatContract.State(history = onboardingGreetingHistory()).entryChips).isFalse()
+    }
+
+    @Test
     fun `the split chip needs both the chip row and something to break down`() {
         val candidates = listOf(savedTodo("t1"))
-        assertThat(ChatContract.State(entryChips = true, pickTargets = candidates).splitChipVisible)
+        assertThat(ChatContract.State(history = greetingHistory(), pickTargets = candidates).splitChipVisible)
             .isTrue()
         // 오늘 활성이 0개면 고를 대상이 없다.
-        assertThat(ChatContract.State(entryChips = true).splitChipVisible).isFalse()
+        assertThat(ChatContract.State(history = greetingHistory()).splitChipVisible).isFalse()
         // 칩 행 자체가 내려간 뒤엔 후보가 있어도 뜨지 않는다.
-        assertThat(ChatContract.State(entryChips = false, pickTargets = candidates).splitChipVisible)
+        assertThat(
+            ChatContract.State(
+                history = greetingHistory() + ChatMessage.User("이사 준비"),
+                pickTargets = candidates,
+            ).splitChipVisible,
+        ).isFalse()
+    }
+
+    @Test
+    fun `onboarding counts as finished once the completion line is on the transcript`() {
+        assertThat(ChatContract.State(onboarding = true, history = onboardingGreetingHistory()).onboardingDone)
             .isFalse()
+        assertThat(ChatContract.State(onboarding = true, history = onboardingGreetingHistory() + done).onboardingDone)
+            .isTrue()
     }
 
     @Test
     fun `the way home opens on a finished onboarding and on a stuck one`() {
         assertThat(ChatContract.State().homeCtaVisible).isFalse()
         assertThat(ChatContract.State(onboarding = true).homeCtaVisible).isFalse()
-        assertThat(ChatContract.State(onboarding = true, onboardingDone = true).homeCtaVisible).isTrue()
+        assertThat(ChatContract.State(onboarding = true, history = listOf(done)).homeCtaVisible).isTrue()
         assertThat(ChatContract.State(onboarding = true, onboardingStuck = true).homeCtaVisible).isTrue()
     }
 
@@ -53,7 +82,7 @@ class ChatContractStateTest {
     fun `only a finished onboarding closes the input bar`() {
         assertThat(ChatContract.State().inputEnabled).isTrue()
         assertThat(ChatContract.State(onboarding = true).inputEnabled).isTrue()
-        assertThat(ChatContract.State(onboarding = true, onboardingDone = true).inputEnabled).isFalse()
+        assertThat(ChatContract.State(onboarding = true, history = listOf(done)).inputEnabled).isFalse()
     }
 
     @Test

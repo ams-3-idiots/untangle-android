@@ -76,7 +76,7 @@ internal fun DumpCardView(
                         )
                         Text(
                             text = item.title,
-                            style = UntangleTheme.typography.body1,
+                            style = UntangleTheme.typography.body3,
                             color = colors.label.normal,
                             modifier = Modifier.weight(1f),
                             maxLines = 2,

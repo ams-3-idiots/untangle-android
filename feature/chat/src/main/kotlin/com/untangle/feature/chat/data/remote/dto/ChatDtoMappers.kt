@@ -6,6 +6,7 @@ import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
+import java.util.UUID
 
 /** DIVERGENCE: missing/unknown → LOW. `TaskMapper.fromCode`의 null→MEDIUM과 다른 폴백이다(`TaskMapperTest` 대조). */
 internal fun Int?.toImportanceOrLow(): Importance = when (this) {
@@ -27,9 +28,10 @@ internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
         "chat" -> ChatTurn.Chat(text, options.orEmpty())
         "tasks" -> {
             val dtos = tasks ?: return ChatTurn.Unknown(text)
-            val mapped = dtos.mapNotNull { it.toTask() }
+            val changes = mutableMapOf<String, ChangeType>()
+            val mapped = dtos.mapNotNull { it.toTask(changes) }
             if (dtos.isNotEmpty() && mapped.isEmpty()) return ChatTurn.Unknown(text)
-            ChatTurn.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped, dtos.toChanges())
+            ChatTurn.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped, changes)
         }
         else -> ChatTurn.Unknown(text)
     }
@@ -44,24 +46,22 @@ internal fun Task.toRequestDto(): TaskRequestDto = TaskRequestDto(
     subtasks = subtasks.map { SubtaskRequestDto(id = it.id, title = it.title) },
 )
 
-/** id·제목 없는 항목은 그 항목만 버린다 — 한 줄 때문에 스냅샷 전체를 잃지 않는다. */
-private fun TaskDto.toTask(): Task? {
-    val taskId = id?.takeIf { it.isNotBlank() } ?: return null
+/** 제목 없는 항목은 그 항목만 버린다 — 한 줄 때문에 스냅샷 전체를 잃지 않는다. */
+private fun TaskDto.toTask(changes: MutableMap<String, ChangeType>): Task? {
     val taskTitle = title?.takeIf { it.isNotBlank() } ?: return null
     return Task(
-        id = taskId,
+        id = changes.recordChange(id, changeType),
         title = taskTitle,
         description = description.orEmpty(),
         remindAt = remindAt,
         estimatedMinutes = estimatedMinutes,
-        subtasks = subtasks.orEmpty().mapNotNull { it.toSubtask() },
+        subtasks = subtasks.orEmpty().mapNotNull { it.toSubtask(changes) },
     )
 }
 
-private fun SubtaskDto.toSubtask(): Subtask? {
-    val subtaskId = id?.takeIf { it.isNotBlank() } ?: return null
+private fun SubtaskDto.toSubtask(changes: MutableMap<String, ChangeType>): Subtask? {
     val subtaskTitle = title?.takeIf { it.isNotBlank() } ?: return null
-    return Subtask(id = subtaskId, title = subtaskTitle)
+    return Subtask(id = changes.recordChange(id, changeType), title = subtaskTitle)
 }
 
 /** 모르는 값은 실패가 아니다 — 결과 목록은 그대로 쓰고 분류만 포기한다. */
@@ -71,18 +71,15 @@ private fun String?.toTurnOutcome(): TurnOutcome = when (this) {
     else -> TurnOutcome.UNKNOWN
 }
 
-/** 항목과 하위 단계가 한 맵을 쓴다 — 화면은 id로만 찾는다. */
-private fun List<TaskDto>.toChanges(): Map<String, ChangeType> = buildMap {
-    for (task in this@toChanges) {
-        putChange(task.id, task.changeType)
-        task.subtasks.orEmpty().forEach { putChange(it.id, it.changeType) }
-    }
-}
-
-/** `created`/`edited`가 아닌 값은 unchanged라 담지 않는다. */
-private fun MutableMap<String, ChangeType>.putChange(id: String?, changeType: String?) {
-    val key = id?.takeIf { it.isNotBlank() } ?: return
-    put(key, changeType.toChangeTypeOrNull() ?: return)
+/**
+ * id가 없으면 새 항목이다 — 여기서 발급한 id가 곧 변경 맵 키라 둘을 한자리에서 만든다. 서버 changeType은
+ * 무시하고 CREATED로 둔다: 그 밖의 값이면 카드에도 반영 목록에도 들지 않아 조용히 사라진다.
+ */
+private fun MutableMap<String, ChangeType>.recordChange(id: String?, changeType: String?): String {
+    val serverId = id?.takeIf { it.isNotBlank() }
+        ?: return UUID.randomUUID().toString().also { put(it, ChangeType.CREATED) }
+    changeType.toChangeTypeOrNull()?.let { put(serverId, it) }
+    return serverId
 }
 
 private fun String?.toChangeTypeOrNull(): ChangeType? = when (this?.lowercase()) {

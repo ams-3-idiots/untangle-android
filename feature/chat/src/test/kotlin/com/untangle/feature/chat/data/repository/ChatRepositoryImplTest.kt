@@ -1,5 +1,10 @@
 package com.untangle.feature.chat.data.repository
 
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.cash.turbine.ReceiveTurbine
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.tti.TtiStage
@@ -11,16 +16,17 @@ import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.local.ChatConversationDao
-import com.untangle.feature.chat.data.local.ChatMessageEntity
-import com.untangle.feature.chat.data.local.ChatSessionEntity
+import com.untangle.feature.chat.data.local.ChatDatabase
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import com.untangle.feature.chat.domain.model.ChatOutcome
-import com.untangle.feature.chat.domain.model.ChatRecord
-import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ConversationKind
+import com.untangle.feature.chat.domain.model.ConversationWindow
+import com.untangle.feature.chat.domain.model.StoredMessage
+import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.httpError
@@ -34,12 +40,17 @@ import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.net.SocketTimeoutException
 
 class ChatRepositoryImplTest {
@@ -508,83 +519,205 @@ class ChatRepositoryImplTest {
     ): Task = Task(id = id, title = title, description = description, subtasks = subtasks)
 
     @Test
-    fun `saveConversation replaces the session and messages as seq 0 dot dot n minus 1`() = runTest {
-        val captured = slot<List<ChatMessageEntity>>()
-        coEvery { conversations.replace(any(), capture(captured)) } just Runs
+    fun `applyTurn merges a listed parent by D8 and still inserts the split's new subtasks`() = runTest {
+        // 카드가 만들어진 뒤 사용자가 할 일 화면에서 제목만 고쳤다. 기준선은 하위 단계 없는 부모 원본이다.
+        coEvery { dao.getTask("p") } returns taskEntity("p", title = "할 일 화면에서 고친 제목", memo = "원본 메모")
+        coEvery { dao.getTask("a") } returns null
+        coEvery { dao.getTask("b") } returns null
+        val inserted = mutableListOf<TaskEntity>()
+        coEvery { dao.upsert(capture(inserted)) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any()) } just Runs
+        stubEmptySnapshot()
 
-        repo.saveConversation(
-            ChatRecord(
-                sessionId = "s1",
-                turnSeq = 3,
-                messages = listOf(
-                    ChatRecordMessage(id = "", fromUser = true, text = "안녕"),
-                    ChatRecordMessage(id = "turn#1", fromUser = false, text = "응답"),
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(Task(id = "p", title = "원본 제목", description = "원본 메모")),
+            received = listOf(
+                sessionTask(
+                    "p",
+                    title = "카드 제목",
+                    description = "카드 메모",
+                    subtasks = listOf(Subtask("a", "첫 단계"), Subtask("b", "둘째 단계")),
                 ),
             ),
         )
 
-        coVerify {
-            conversations.replace(ChatSessionEntity(sessionId = "s1", expired = false, turnSeq = 3), any())
+        // 고친 제목은 사용자 값이, 손대지 않은 메모는 카드 값이 이긴다.
+        coVerify(exactly = 1) { dao.updateSnapshot("p", "할 일 화면에서 고친 제목", "카드 메모", any(), any()) }
+        // 기준선에 없는 하위 단계는 "대기 중 지운 항목"으로 걸러지지 않는다.
+        assertThat(inserted.map { it.id }).containsExactly("a", "b").inOrder()
+        assertThat(inserted.map { it.parentId }).containsExactly("p", "p")
+    }
+}
+
+// 대화 저장의 계약은 SQL의 WHERE다 — 목 DAO로는 호출만 확인돼 vacuous하므로 실 DB로 대조한다.
+// Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 36이다 — @Config 없이 부팅하면 실패한다.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ChatRepositoryImplConversationTest {
+
+    private lateinit var db: ChatDatabase
+    private lateinit var repo: ChatRepositoryImpl
+
+    @Before
+    fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext<Context>(),
+            ChatDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        // 대화 저장은 이 여섯에 닿지 않는다 — strict mock이라 닿으면 스텁 없는 호출에서 터진다.
+        repo = ChatRepositoryImpl(
+            dao = mockk(),
+            remote = mockk(),
+            crashReporter = mockk(),
+            userPreferences = mockk(),
+            tti = mockk(),
+            transactions = mockk(),
+            conversations = db.conversationDao(),
+        )
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+    }
+
+    private suspend fun window(kind: ConversationKind = ConversationKind.CHAT, limit: Int = 50) =
+        repo.observeConversation(kind, limit).first()
+
+    private fun messageRowCount(): Int =
+        db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM chat_messages").use {
+            it.moveToFirst()
+            it.getInt(0)
         }
-        assertThat(captured.captured).containsExactly(
-            ChatMessageEntity(sessionId = "s1", seq = 0, id = "", fromUser = true, text = "안녕"),
-            ChatMessageEntity(sessionId = "s1", seq = 1, id = "turn#1", fromUser = false, text = "응답"),
+
+    // 대화가 바뀌는 사이엔 옛 대화의 재방출이 끼어들 수 있다 — 그 대화의 창이 올 때까지 넘긴다.
+    private suspend fun ReceiveTurbine<ConversationWindow?>.awaitWindowOf(
+        conversationId: String,
+    ): ConversationWindow {
+        while (true) {
+            val window = awaitItem()
+            if (window?.conversationId == conversationId) return window
+        }
+    }
+
+    @Test
+    fun `startConversation seeds from seq 0 and moves the pointer, keeping the old rows`() = runTest {
+        val old = repo.startConversation(ConversationKind.CHAT, listOf(StoredMessage("greet", "g1")))
+        repo.appendMessage(old, StoredMessage("", "u1"))
+        repo.setServerSession(old, "s1")
+        repo.setTurnSeq(old, 2)
+
+        val new = repo.startConversation(
+            ConversationKind.CHAT,
+            listOf(StoredMessage("greet", "g2"), StoredMessage("dump_intro", "i2")),
+        )
+
+        assertThat(new).isNotEqualTo(old)
+        assertThat(window()).isEqualTo(
+            ConversationWindow(
+                conversationId = new,
+                serverSessionId = null,
+                turnSeq = 0,
+                messages = listOf(StoredRow(0, "greet", "g2"), StoredRow(1, "dump_intro", "i2")),
+                hasMore = false,
+            ),
+        )
+        assertThat(db.conversationDao().observeNewest(old, limit = 10).first().map { it.payload })
+            .containsExactly("u1", "g1").inOrder()
+        // 온보딩 포인터는 따로 산다.
+        assertThat(window(ConversationKind.ONBOARDING)).isNull()
+    }
+
+    @Test
+    fun `a window lists the newest rows oldest first and reports hasMore only past the limit`() = runTest {
+        val conversation = repo.startConversation(
+            ConversationKind.CHAT,
+            listOf(StoredMessage("m0", "p0"), StoredMessage("m1", "p1"), StoredMessage("m2", "p2")),
+        )
+        repo.appendMessage(conversation, StoredMessage("m3", "p3"))
+        repo.appendMessage(conversation, StoredMessage("m4", "p4"))
+
+        val clipped = window(limit = 3)!!
+        assertThat(clipped.messages).containsExactly(
+            StoredRow(2, "m2", "p2"),
+            StoredRow(3, "m3", "p3"),
+            StoredRow(4, "m4", "p4"),
+        ).inOrder()
+        assertThat(clipped.hasMore).isTrue()
+        // 행 수가 limit과 같으면 더 없다.
+        assertThat(window(limit = 5)!!.hasMore).isFalse()
+    }
+
+    @Test
+    fun `a session expiry keeps writing into the same conversation without duplicating rows`() = runTest {
+        val conversation = repo.startConversation(ConversationKind.CHAT, listOf(StoredMessage("greet", "g")))
+        repo.setServerSession(conversation, "s1")
+        repo.appendMessage(conversation, StoredMessage("", "u1"))
+        repo.appendMessage(conversation, StoredMessage("turn#1", "a1"))
+
+        repo.setServerSession(conversation, null) // 404 — 서버 세션 만료
+        val expired = window()!!
+        assertThat(expired.conversationId).isEqualTo(conversation)
+        assertThat(expired.serverSessionId).isNull()
+
+        repo.setServerSession(conversation, "s2") // 다음 전송이 새 세션을 연다
+        repo.appendMessage(conversation, StoredMessage("", "u2"))
+
+        val resumed = window()!!
+        assertThat(resumed.conversationId).isEqualTo(conversation)
+        assertThat(resumed.serverSessionId).isEqualTo("s2")
+        assertThat(resumed.messages.map { it.payload }).containsExactly("g", "u1", "a1", "u2").inOrder()
+        assertThat(messageRowCount()).isEqualTo(4)
+    }
+
+    @Test
+    fun `pointer writes land only while the pointer is on that conversation`() = runTest {
+        val old = repo.startConversation(ConversationKind.CHAT, emptyList())
+        val current = repo.startConversation(ConversationKind.CHAT, emptyList())
+
+        // 되돌리기 전에 떠난 요청의 늦은 답
+        repo.setServerSession(old, "late")
+        repo.setTurnSeq(old, 7)
+        assertThat(window()!!.serverSessionId).isNull()
+        assertThat(window()!!.turnSeq).isEqualTo(0)
+
+        repo.setServerSession(current, "s1")
+        repo.setTurnSeq(current, 3)
+        assertThat(window()!!.serverSessionId).isEqualTo("s1")
+        assertThat(window()!!.turnSeq).isEqualTo(3)
+    }
+
+    @Test
+    fun `update and replace reach the stored rows by message id`() = runTest {
+        val conversation = repo.startConversation(ConversationKind.CHAT, listOf(StoredMessage("greet", "g")))
+        repo.appendMessage(conversation, StoredMessage("", "u"))
+        repo.appendMessage(conversation, StoredMessage("split#p#1", "draft"))
+        repo.appendMessage(conversation, StoredMessage("turn#1", "a"))
+
+        repo.replaceMessage(conversation, "split#p#1", StoredMessage("split#p#2", "redraft"))
+        repo.updateMessage(conversation, "turn#1", "a-edited")
+
+        assertThat(window()!!.messages).containsExactly(
+            StoredRow(0, "greet", "g"),
+            StoredRow(1, "", "u"),
+            StoredRow(2, "split#p#2", "redraft"),
+            StoredRow(3, "turn#1", "a-edited"),
         ).inOrder()
     }
 
     @Test
-    fun `loadConversation returns null when no session row is stored`() = runTest {
-        coEvery { conversations.getSession() } returns null
+    fun `observeConversation emits the new conversation's window when the pointer moves`() = runTest {
+        repo.observeConversation(ConversationKind.CHAT, limit = 10).test {
+            assertThat(awaitItem()).isNull()
 
-        assertThat(repo.loadConversation()).isNull()
-    }
+            val first = repo.startConversation(ConversationKind.CHAT, listOf(StoredMessage("greet", "g1")))
+            assertThat(awaitWindowOf(first).messages.map { it.payload }).containsExactly("g1")
 
-    @Test
-    fun `loadConversation maps the stored session and its own messages in order`() = runTest {
-        coEvery { conversations.getSession() } returns ChatSessionEntity(sessionId = "s1", expired = false, turnSeq = 4)
-        coEvery { conversations.getMessages("s1") } returns listOf(
-            ChatMessageEntity(sessionId = "s1", seq = 0, id = "", fromUser = true, text = "안녕"),
-            ChatMessageEntity(sessionId = "s1", seq = 1, id = "turn#1", fromUser = false, text = "응답"),
-        )
+            val second = repo.startConversation(ConversationKind.CHAT, listOf(StoredMessage("greet", "g2")))
+            assertThat(awaitWindowOf(second).messages.map { it.payload }).containsExactly("g2")
 
-        val record = repo.loadConversation()
-
-        assertThat(record).isEqualTo(
-            ChatRecord(
-                sessionId = "s1",
-                turnSeq = 4,
-                messages = listOf(
-                    ChatRecordMessage(id = "", fromUser = true, text = "안녕"),
-                    ChatRecordMessage(id = "turn#1", fromUser = false, text = "응답"),
-                ),
-            ),
-        )
-    }
-
-    @Test
-    fun `loadConversation nulls out an expired sessionId but keeps its messages`() = runTest {
-        coEvery { conversations.getSession() } returns ChatSessionEntity(sessionId = "s1", expired = true, turnSeq = 4)
-        coEvery { conversations.getMessages("s1") } returns listOf(
-            ChatMessageEntity(sessionId = "s1", seq = 0, id = "", fromUser = true, text = "안녕"),
-        )
-
-        val record = repo.loadConversation()
-
-        assertThat(record?.sessionId).isNull()
-        assertThat(record?.messages).hasSize(1)
-    }
-
-    @Test
-    fun `startNewConversation deletes only the pointer`() = runTest {
-        repo.startNewConversation()
-
-        coVerify { conversations.deleteSession() }
-    }
-
-    @Test
-    fun `expireSession marks the pointer expired`() = runTest {
-        repo.expireSession()
-
-        coVerify { conversations.markExpired() }
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 }

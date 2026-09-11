@@ -2,19 +2,23 @@ package com.untangle.feature.chat.presentation
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
-import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
 
 internal interface ChatContract {
 
     data class State(
+        // 아래 여섯은 저장소 창([Event.ConversationLoaded])만 채운다 — 전사를 바꾸려면 저장소에 쓴다.
         val history: List<ChatMessage> = emptyList(),
+        /** [history]와 같은 자리의 저장 행 seq — 전사 리스트 key. */
+        val historySeqs: List<Int> = emptyList(),
+        val hasMore: Boolean = false,
+        val conversationId: String? = null,
+        val aiSessionId: String? = null,
         val turnSeq: Int = 0,
         val onboarding: Boolean = false,
-        /** 온보딩 완주(카드 저장) — 완주 문구는 히스토리에, CTA와 입력 잠금은 아래 파생값이 맡는다. */
-        val onboardingDone: Boolean = false,
         /**
          * 재시도를 소진한 온보딩 턴 — **턴 스코프다**: 다음 전송([Event.TurnSent])이 끈다. 계속
          * 켜져 있으면 나가는 문이 대화 중간에 남는다.
@@ -22,17 +26,14 @@ internal interface ChatContract {
         val onboardingStuck: Boolean = false,
         val pickTargets: List<SavedTodo> = emptyList(),
         val thinking: Boolean = false,
-        val aiSessionId: String? = null,
         /** 서버 세션 목록의 로컬 사본 — 반영(`applyTurn`)을 거치지 않고 화면 목록만 바꾸지 않는다. */
         val sessionTasks: List<Task> = emptyList(),
         /** 마지막 턴이 준 선택지. */
         val options: List<String> = emptyList(),
-        /** 인사 아래 진입 칩([쏟아내기]·[쪼개기]) 노출 — 첫 사용자 발화가 나가면 꺼진다. */
-        val entryChips: Boolean = false,
         /** [쪼개기] 칩 뒤에 나열하는 오늘 활성 할 일. `null` = 미표시(빈 목록과 다르다). */
         val splitCandidates: List<SavedTodo>? = null,
         /**
-         * 보관된 기록으로 이어 연 세션 — 입력바가 "이어서" 플레이스홀더를 고르는 신호다. 파생값이
+         * 보관된 기록으로 이어 연 대화 — 입력바가 "이어서" 플레이스홀더를 고르는 신호다. 파생값이
          * 될 수 없는 이유: 이 프로세스에서 한 번이라도 보내면 꺼져야 하는데, 히스토리만 봐서는
          * 복원된 사용자 발화와 방금 보낸 발화가 구분되지 않는다.
          */
@@ -46,11 +47,23 @@ internal interface ChatContract {
 
         val messages: List<ChatMessage> get() = history + activeSegment(this)
 
-        /** 되돌리기 아이콘 노출 — 이번 세션에 되돌릴 대화(사용자 발화)가 있을 때만. */
+        /** 되돌리기 아이콘 노출 — 이번 대화에 되돌릴 사용자 발화가 있을 때만. */
         val undoVisible: Boolean get() = history.any { it is ChatMessage.User }
+
+        /**
+         * 인사 아래 진입 칩([쏟아내기]·[쪼개기]) — 인사가 남아 있고 사용자 발화가 아직 없을 때만. 칩을 고르면
+         * 인사가 안내 문구로 바뀌어 칩도 함께 내려간다.
+         */
+        val entryChips: Boolean
+            get() = history.none { it is ChatMessage.User } &&
+                history.any { it is ChatMessage.Ai && it.id == GREETING_ID }
 
         /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
         val splitChipVisible: Boolean get() = entryChips && pickTargets.isNotEmpty()
+
+        /** 온보딩 완주 = 전사에 완주 문구가 있다 — 저장 행이라 프로세스 데스 복원 뒤에도 남는다. */
+        val onboardingDone: Boolean
+            get() = history.any { it is ChatMessage.Ai && it.id == ONB_DONE_ID }
 
         /**
          * 강제 온보딩 시트를 나가는 문 — 완주했거나, AI가 재시도를 소진했거나. 뒤쪽에서 입력을
@@ -94,7 +107,7 @@ internal interface ChatContract {
 
         data class RegenerateSplit(val cardId: String) : Intent
 
-        /** 「할 일 수정」 시트가 확정한 값 — 저장 전 카드의 로컬 초안만 바꾼다(서버·Room 전송 없음). */
+        /** 「할 일 수정」 시트가 확정한 값 — 저장 전 카드의 초안만 바꾼다(할 일 목록·서버에는 쓰지 않는다). */
         data class EditSplitCard(
             val cardId: String,
             val parent: CardTask,
@@ -102,6 +115,8 @@ internal interface ChatContract {
         ) : Intent
 
         data class SaveSplitCard(val cardId: String) : Intent
+
+        data object LoadMore : Intent
 
         data object RequestRestart : Intent
 
@@ -112,19 +127,15 @@ internal interface ChatContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
 
+        data class ConversationLoaded(val window: ConversationWindow) : Event
+
         data class EntryResolved(val candidates: List<SavedTodo>) : Event
 
-        data class TurnSent(val text: String) : Event
+        data object TurnSent : Event
 
-        data class TurnReceived(
-            val turn: ChatTurn,
-            val sessionId: String,
-            val tasks: List<Task>,
-        ) : Event
+        data class TurnReceived(val turn: ChatTurn, val tasks: List<Task>) : Event
 
-        data class TurnFailed(val sessionExpired: Boolean) : Event
-
-        data class ConversationRestored(val record: ChatRecord) : Event
+        data object TurnFailed : Event
 
         data object OnboardingStarted : Event
 
@@ -140,21 +151,7 @@ internal interface ChatContract {
 
         data class UserNameChanged(val name: String?) : Event
 
-        data class DumpChipTapped(val intro: String) : Event
-
         data class SplitChipTapped(val candidates: List<SavedTodo>) : Event
-
-        data class DumpItemToggled(val cardId: String, val taskId: String) : Event
-
-        data class DumpCardSaved(val cardId: String) : Event
-
-        data class SplitCardEdited(
-            val cardId: String,
-            val parent: CardTask,
-            val subtasks: List<CardSubtask>,
-        ) : Event
-
-        data class SplitCardSaved(val cardId: String) : Event
 
         data class RestartRequested(val visible: Boolean) : Event
 

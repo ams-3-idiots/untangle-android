@@ -14,7 +14,7 @@ import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.local.ChatConversationDao
 import com.untangle.feature.chat.data.local.ChatMessageEntity
-import com.untangle.feature.chat.data.local.ChatSessionEntity
+import com.untangle.feature.chat.data.local.ChatPointerEntity
 import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
@@ -22,18 +22,28 @@ import com.untangle.feature.chat.data.remote.dto.ProblemDto
 import com.untangle.feature.chat.data.remote.dto.toChatTurn
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
-import com.untangle.feature.chat.domain.model.ChatRecord
-import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ConversationKind
+import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
+import com.untangle.feature.chat.domain.model.StoredMessage
+import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskStatus
 import com.untangle.feature.chat.domain.repository.ChatRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.util.UUID
@@ -178,29 +188,66 @@ internal class ChatRepositoryImpl @Inject constructor(
         userPreferences.setOnboardingChatDone()
     }
 
-    override suspend fun loadConversation(): ChatRecord? {
-        val pointer = conversations.getSession() ?: return null
-        return ChatRecord(
-            sessionId = if (pointer.expired) null else pointer.sessionId,
-            turnSeq = pointer.turnSeq,
-            messages = conversations.getMessages(pointer.sessionId).toRecordMessages(),
-        )
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeConversation(kind: ConversationKind, limit: Int): Flow<ConversationWindow?> {
+        val pointer = conversations.observePointer(kind.toCode())
+        // 메시지 쿼리는 대화가 바뀔 때만 다시 구독한다 — turn_seq·server_session_id 갱신은 포인터 쿼리만 다시 돈다.
+        return pointer.map { it?.conversationId }.distinctUntilChanged().flatMapLatest { conversationId ->
+            if (conversationId == null) {
+                flowOf(null)
+            } else {
+                combine(
+                    pointer.filterNotNull().filter { it.conversationId == conversationId },
+                    conversations.observeNewest(conversationId, limit + 1),
+                ) { current, newestFirst -> current.toWindow(newestFirst, limit) }
+            }
+        }.distinctUntilChanged()
     }
 
-    override suspend fun saveConversation(record: ChatRecord) {
-        val sid = requireNotNull(record.sessionId) { "saveConversation requires a sessionId" }
+    override suspend fun startConversation(kind: ConversationKind, seed: List<StoredMessage>): String {
+        val conversationId = UUID.randomUUID().toString()
+        conversations.start(
+            pointer = ChatPointerEntity(
+                kind = kind.toCode(),
+                conversationId = conversationId,
+                serverSessionId = null,
+                turnSeq = 0,
+            ),
+            seed = seed.mapIndexed { seq, message ->
+                ChatMessageEntity(
+                    conversationId = conversationId,
+                    seq = seq,
+                    messageId = message.messageId,
+                    payload = message.payload,
+                )
+            },
+        )
+        return conversationId
+    }
+
+    override suspend fun appendMessage(conversationId: String, message: StoredMessage) {
+        conversations.append(conversationId, message.messageId, message.payload)
+    }
+
+    override suspend fun updateMessage(conversationId: String, messageId: String, payload: String) {
+        conversations.updatePayload(conversationId, messageId, payload)
+    }
+
+    override suspend fun replaceMessage(conversationId: String, oldMessageId: String, message: StoredMessage) {
         conversations.replace(
-            ChatSessionEntity(sessionId = sid, expired = false, turnSeq = record.turnSeq),
-            record.toRows(sid),
+            conversationId = conversationId,
+            oldMessageId = oldMessageId,
+            newMessageId = message.messageId,
+            payload = message.payload,
         )
     }
 
-    override suspend fun startNewConversation() {
-        conversations.deleteSession()
+    override suspend fun setServerSession(conversationId: String, serverSessionId: String?) {
+        conversations.setServerSession(conversationId, serverSessionId)
     }
 
-    override suspend fun expireSession() {
-        conversations.markExpired()
+    override suspend fun setTurnSeq(conversationId: String, turnSeq: Int) {
+        conversations.setTurnSeq(conversationId, turnSeq)
     }
 
     override suspend fun markDone(ids: List<String>) {
@@ -292,10 +339,16 @@ internal class ChatRepositoryImpl @Inject constructor(
 /** 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다. */
 private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
 
-private fun ChatRecord.toRows(sessionId: String): List<ChatMessageEntity> =
-    messages.mapIndexed { seq, m ->
-        ChatMessageEntity(sessionId = sessionId, seq = seq, id = m.id, fromUser = m.fromUser, text = m.text)
-    }
+// 포인터 행의 kind 컬럼에 저장되는 값이다 — enum 순서·이름이 바뀌어도 기존 행을 계속 찾아야 한다.
+private fun ConversationKind.toCode(): Int = when (this) {
+    ConversationKind.CHAT -> 1
+    ConversationKind.ONBOARDING -> 2
+}
 
-private fun List<ChatMessageEntity>.toRecordMessages(): List<ChatRecordMessage> =
-    map { ChatRecordMessage(id = it.id, fromUser = it.fromUser, text = it.text) }
+private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>, limit: Int) = ConversationWindow(
+    conversationId = conversationId,
+    serverSessionId = serverSessionId,
+    turnSeq = turnSeq,
+    messages = newestFirst.take(limit).reversed().map { StoredRow(it.seq, it.messageId, it.payload) },
+    hasMore = newestFirst.size > limit,
+)

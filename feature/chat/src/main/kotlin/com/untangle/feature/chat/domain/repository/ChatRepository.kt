@@ -1,9 +1,11 @@
 package com.untangle.feature.chat.domain.repository
 
 import com.untangle.feature.chat.domain.model.ChatOutcome
-import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ConversationKind
+import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.HomeSnapshot
+import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.Task
 import kotlinx.coroutines.flow.Flow
 
@@ -49,13 +51,30 @@ internal interface ChatRepository {
      */
     suspend fun setOnboardingChatDone()
 
-    suspend fun loadConversation(): ChatRecord?
+    /** 그 종류의 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
+    fun observeConversation(kind: ConversationKind, limit: Int): Flow<ConversationWindow?>
 
-    suspend fun saveConversation(record: ChatRecord)
+    /**
+     * 새 대화를 만들고 포인터를 옮긴다(서버 세션 null, turnSeq 0). 옛 대화 행은 지우지 않는다.
+     * [seed]는 순서대로 들어간다.
+     *
+     * @return 새 conversationId
+     */
+    suspend fun startConversation(kind: ConversationKind, seed: List<StoredMessage>): String
 
-    suspend fun startNewConversation()
+    suspend fun appendMessage(conversationId: String, message: StoredMessage)
 
-    suspend fun expireSession()
+    // 아래 둘은 그 대화에서 messageId가 같은 행 전부에 닿는다 — id가 빈 사용자 발화 행을 대상으로 삼지 않는다.
+    suspend fun updateMessage(conversationId: String, messageId: String, payload: String)
+
+    /** 같은 자리(seq)에서 id와 내용을 함께 바꾼다 — 쪼개기 초안 교체용. */
+    suspend fun replaceMessage(conversationId: String, oldMessageId: String, message: StoredMessage)
+
+
+    /** 포인터가 [conversationId]를 가리킬 때만 갱신한다([setTurnSeq]도 같다) — 늦게 온 답이 새 대화의 포인터를 건드리지 않게. */
+    suspend fun setServerSession(conversationId: String, serverSessionId: String?)
+
+    suspend fun setTurnSeq(conversationId: String, turnSeq: Int)
 
     /** 이미 완료로 체크된 채 저장된 항목 — [applyTurn]이 쓰는 새 행은 전부 `active`다. */
     suspend fun markDone(ids: List<String>)

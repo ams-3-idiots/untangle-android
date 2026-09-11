@@ -1,16 +1,20 @@
 package com.untangle.feature.chat.presentation
 
 import com.google.common.truth.Truth.assertThat
-import kotlinx.serialization.json.Json
+import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.StoredRow
+import com.untangle.feature.chat.domain.model.Subtask
+import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TurnOutcome
 import org.junit.Test
 
 /**
- * Tier 1 — pure functions in `presentation/ChatMessage.kt` (mock-free): 시드 히스토리, 인사 개인화,
- * 턴 스코프 id, live 마커만 붙이는 [activeSegment], 신고 본문 직렬화, 보관 대상 선별.
+ * Tier 1 — pure functions in `presentation/ChatMessage.kt` (mock-free): 시드, 인사 개인화, 턴 스코프 id,
+ * live 마커만 붙이는 [activeSegment], 신고 본문 직렬화, 저장 행 형식, 쪼개기 카드 교체.
  */
 class ChatMessageTest {
 
-    // ---- 시드 히스토리 -------------------------------------------------------------------------
+    // ---- 시드 -----------------------------------------------------------------------------------
 
     @Test
     fun `greetingHistory seeds only the greeting bubble`() {
@@ -68,6 +72,8 @@ class ChatMessageTest {
 
     // ---- activeSegment() -----------------------------------------------------------------------
 
+    private val done = ChatMessage.Ai(ONB_DONE_ID, ONB_DONE_TEXT)
+
     @Test
     fun `activeSegment is empty while the conversation just sits there`() {
         assertThat(activeSegment(ChatContract.State(history = greetingHistory()))).isEmpty()
@@ -81,7 +87,7 @@ class ChatMessageTest {
 
     @Test
     fun `activeSegment opens the way home once onboarding is finished or stuck`() {
-        val finished = ChatContract.State(onboarding = true, onboardingDone = true)
+        val finished = ChatContract.State(onboarding = true, history = listOf(done))
         val stuck = ChatContract.State(onboarding = true, onboardingStuck = true)
 
         assertThat(activeSegment(finished)).containsExactly(ChatMessage.HomeCta)
@@ -89,9 +95,9 @@ class ChatMessageTest {
     }
 
     @Test
-    fun `the CTA is a live marker — it never lands in the stored history`() {
-        // 히스토리에 얼려지면 옛 State를 읽어 다시 확장된다. State가 유일한 출처다.
-        val state = ChatContract.State(history = greetingHistory(), onboardingDone = true, onboarding = true)
+    fun `the CTA is a live marker — it never lands in the stored transcript`() {
+        // 저장되면 옛 State를 읽어 다시 확장된다. State가 유일한 출처다.
+        val state = ChatContract.State(onboarding = true, history = onboardingGreetingHistory() + done)
         assertThat(state.history).doesNotContain(ChatMessage.HomeCta)
         assertThat(state.messages.last()).isEqualTo(ChatMessage.HomeCta)
     }
@@ -151,10 +157,12 @@ class ChatMessageTest {
             .isEqualTo("AI: 안녕하세요\n사용자: 네")
     }
 
-    // ---- @Serializable round-trip ---------------------------------------------------------------
+    // ---- 저장 행 -------------------------------------------------------------------------------
+
+    private fun row(payload: String) = StoredRow(seq = 0, messageId = "", payload = payload)
 
     @Test
-    fun `ChatMessage subtypes survive a kotlinx JSON round-trip (closed polymorphism)`() {
+    fun `every kind survives the stored-row round trip`() {
         val samples: List<ChatMessage> = listOf(
             ChatMessage.Ai(resultId(TURN_RESULT_BASE, 2), "정리 완료"),
             ChatMessage.User("사용자 입력"),
@@ -166,39 +174,110 @@ class ChatMessageTest {
                 items = listOf(CardTask("t1", "빨래", estimatedMinutes = 15)),
                 checked = setOf("t1"),
                 saved = true,
+                sessionId = "sess-1",
             ),
             ChatMessage.SplitCard(
                 id = "split#p1#1",
                 parent = CardTask("p1", "이사 준비"),
                 subtasks = listOf(CardSubtask("s1", "박스 사기", isDone = true)),
+                sessionId = "sess-1",
+                baseline = CardTask("p1", "이사 준비", estimatedMinutes = 30),
             ),
         )
         for (original in samples) {
-            val encoded = Json.encodeToString(ChatMessage.serializer(), original)
-            val decoded = Json.decodeFromString(ChatMessage.serializer(), encoded)
-            assertThat(decoded).isEqualTo(original)
+            val stored = original.toStored()
+            assertThat(StoredRow(0, stored.messageId, stored.payload).toChatMessage()).isEqualTo(original)
         }
     }
 
-    // ---- toRecordMessages() ----------------------------------------------------------------------
+    @Test
+    fun `the stored kind names are a storage contract, not class names`() {
+        assertThat(ChatMessage.User("네").toStored().payload).isEqualTo("{\"type\":\"user\",\"text\":\"네\"}")
+        listOf(
+            ChatMessage.Ai("a", "t") to "ai",
+            ChatMessage.User("t") to "user",
+            ChatMessage.Typing to "typing",
+            ChatMessage.HomeCta to "home_cta",
+            ChatMessage.DumpCard("d", emptyList(), emptySet()) to "dump_card",
+            ChatMessage.SplitCard("s", CardTask("p", "t"), emptyList()) to "split_card",
+            ChatMessage.System("t") to "system",
+        ).forEach { (message, name) ->
+            assertThat(message.toStored().payload).startsWith("{\"type\":\"$name\"")
+        }
+    }
 
     @Test
-    fun `the record keeps user turns, turn answers and the entry-chip intros only`() {
-        val record = listOf(
-            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
-            ChatMessage.Ai(DUMP_INTRO_ID, DUMP_INTROS[0]),
-            ChatMessage.User("리포트 써야 해"),
-            ChatMessage.Ai(resultId(TURN_RESULT_BASE, 1), "정리해봤어요"),
-            ChatMessage.Ai(SPLIT_INTRO_ID, SPLIT_INTRO_TEXT),
-            ChatMessage.Ai(ONB_ASK_ID, ONB_ASK_TEXT),
-            ChatMessage.HomeCta,
-        ).toRecordMessages()
+    fun `stored rows are edited by message id — user and system lines carry none`() {
+        assertThat(ChatMessage.Ai("turn#1", "t").toStored().messageId).isEqualTo("turn#1")
+        assertThat(ChatMessage.DumpCard("dump#1", emptyList(), emptySet()).toStored().messageId)
+            .isEqualTo("dump#1")
+        assertThat(ChatMessage.SplitCard("split#p#1", CardTask("p", "t"), emptyList()).toStored().messageId)
+            .isEqualTo("split#p#1")
+        assertThat(ChatMessage.User("t").toStored().messageId).isEmpty()
+        assertThat(ChatMessage.System("t").toStored().messageId).isEmpty()
+    }
 
-        assertThat(record.map { it.id }).containsExactly(
-            DUMP_INTRO_ID,
-            "",
-            resultId(TURN_RESULT_BASE, 1),
-            SPLIT_INTRO_ID,
-        ).inOrder()
+    @Test
+    fun `a row from another app version reads with unknown keys dropped and missing fields defaulted`() {
+        assertThat(row("""{"type":"ai","id":"a","text":"t","mood":"happy"}""").toChatMessage())
+            .isEqualTo(ChatMessage.Ai("a", "t"))
+        assertThat(
+            row("""{"type":"dump_card","id":"d","items":[{"id":"t1","title":"빨래"}],"checked":["t1"]}""")
+                .toChatMessage(),
+        ).isEqualTo(
+            ChatMessage.DumpCard("d", listOf(CardTask("t1", "빨래")), setOf("t1"), saved = false, sessionId = null),
+        )
+    }
+
+    @Test
+    fun `a row that cannot be read is skipped instead of failing`() {
+        assertThat(row("{broken").toChatMessage()).isNull()
+        assertThat(row("""{"type":"poll","question":"?"}""").toChatMessage()).isNull()
+        assertThat(row("""{"type":"ai","text":"id가 없다"}""").toChatMessage()).isNull()
+    }
+
+    // ---- splitCard() ---------------------------------------------------------------------------
+
+    private val splitTurn = ChatTurn.Tasks(
+        outcome = TurnOutcome.SPLIT,
+        message = "쪼갰어요",
+        options = emptyList(),
+        tasks = listOf(Task("p1", "이사 준비", subtasks = listOf(Subtask("s2", "짐 싸기")))),
+        changes = emptyMap(),
+    )
+
+    @Test
+    fun `a saved card is never swapped out, even the one the regenerate button pressed`() {
+        val saved = ChatMessage.SplitCard(
+            id = "split#p1#1",
+            parent = CardTask("p1", "이사 준비"),
+            subtasks = listOf(CardSubtask("s1", "박스 사기")),
+            saved = true,
+        )
+
+        // 누른 카드이자 같은 부모의 카드 — 두 교체 규칙 어느 쪽으로도 저장된 카드는 대상이 아니다.
+        val (replacedId, card) = listOf(saved).splitCard(
+            splitTurn,
+            turnSeq = 2,
+            regenerateCardId = saved.id,
+            sessionId = "sess-1",
+            sent = emptyList(),
+        )!!
+
+        assertThat(replacedId).isNull()
+        assertThat(card.regenerated).isFalse()
+    }
+
+    @Test
+    fun `a split of a task that was sent keeps the sent value, without steps, as its baseline`() {
+        val sent = Task("p1", "이사 준비", estimatedMinutes = 30, subtasks = listOf(Subtask("s0", "견적 받기")))
+
+        val (_, card) = emptyList<ChatMessage>().splitCard(splitTurn, 1, null, "sess-1", listOf(sent))!!
+
+        assertThat(card.baseline).isEqualTo(CardTask("p1", "이사 준비", estimatedMinutes = 30))
+        assertThat(card.sessionId).isEqualTo("sess-1")
+        // 보낸 스냅샷에 없던 부모는 새 초안이라 기준선이 없다.
+        assertThat(emptyList<ChatMessage>().splitCard(splitTurn, 1, null, "sess-1", emptyList())!!.second.baseline)
+            .isNull()
     }
 }

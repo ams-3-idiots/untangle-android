@@ -1,55 +1,66 @@
 package com.untangle.feature.chat.presentation
 
 import com.untangle.feature.chat.domain.model.ChangeType
-import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.StoredMessage
+import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
- * One item in the chat transcript(= [ChatContract.State.history] + live [activeSegment]).
- * `@Serializable`로 scrollback이 프로세스 데스를 살아남는다; 히스토리에 얼려지는 것은 비대화형
- * subtype뿐이라 payload는 strings/enums다.
+ * One item in the chat transcript(= [ChatContract.State.history] + live [activeSegment]). 저장 행의
+ * payload라 각 종류의 `@SerialName`이 곧 저장 계약이다 — 기본 판별자는 클래스 전체 이름이라 패키지·클래스
+ * 리네임이 저장된 행을 깨뜨린다.
  */
 @Serializable
 internal sealed interface ChatMessage {
 
     /**
-     * AI bubble. [id]는 **결정적**(e.g. `"greeting"`) — 렌더마다 재계산되는 파생 리스트여도 👍/신고
-     * 대상이 안정된 키를 갖는다. 대화 턴 결과 버블은 거기에 더해 턴 스코프([resultId]).
+     * AI bubble. [id]는 **결정적**(e.g. `"greeting"`) — 👍/신고 대상이자 저장 행을 고치고 지우는 키다.
+     * 대화 턴 결과 버블은 거기에 더해 턴 스코프([resultId]).
      */
     @Serializable
+    @SerialName("ai")
     data class Ai(val id: String, val text: String) : ChatMessage
 
     @Serializable
+    @SerialName("user")
     data class User(val text: String) : ChatMessage
 
     @Serializable
+    @SerialName("typing")
     data object Typing : ChatMessage
 
     /** 온보딩을 나가는 [홈으로 가기] CTA marker. */
     @Serializable
+    @SerialName("home_cta")
     data object HomeCta : ChatMessage
 
     /**
      * dumped 턴이 **새로 만든** 항목 카드 — 여기 있는 동안은 기기에 없다(체크한 것만 [saved]로 넘어간다).
-     * 저장 뒤에도 히스토리에 남아 무엇을 담았는지 되짚을 수 있다.
+     * 저장 뒤에도 전사에 남아 무엇을 담았는지 되짚을 수 있다.
      */
     @Serializable
+    @SerialName("dump_card")
     data class DumpCard(
         val id: String,
         val items: List<CardTask>,
         val checked: Set<String>,
         val saved: Boolean = false,
+        /** 카드를 만든 턴의 서버 세션 — 저장의 출처다. 그 세션이 만료된 뒤에도 초안은 이 값으로 저장된다. */
+        val sessionId: String? = null,
     ) : ChatMessage
 
     /**
      * splited 턴의 부모 카드 — 여기 있는 동안은 기기에 없다(「할 일 수정」 시트가 [parent]·[subtasks]를
-     * 고치고 [저장하기]가 반영한다). 저장 전 카드는 같은 부모의 다음 턴이 갈아 끼우고, [saved]로
-     * 잠긴 카드는 남아 무엇을 저장했는지 되짚을 수 있다.
+     * 고치고 [저장하기]가 반영한다). 저장 전 카드는 다음 쪼개기 답이 갈아 끼우고([splitCard]),
+     * [saved]로 잠긴 카드는 남아 무엇을 저장했는지 되짚을 수 있다.
      */
     @Serializable
+    @SerialName("split_card")
     data class SplitCard(
         val id: String,
         val parent: CardTask,
@@ -57,16 +68,23 @@ internal sealed interface ChatMessage {
         val saved: Boolean = false,
         /** 앞선 초안을 갈아 끼운 카드 — [더 쪼개기]가 저장 전 카드에만 뜨므로 이것이 그 흔적이다. */
         val regenerated: Boolean = false,
+        val sessionId: String? = null,
+        /**
+         * 이미 할 일 목록에 있던 부모면 이 턴에 **보낸** 부모 값(하위 단계 없이), 새 부모면 null. 저장이 이것을
+         * 기준선(`sent`)으로 넘겨야 초안 뒤 할 일 화면에서 고친 값이 이긴다.
+         */
+        val baseline: CardTask? = null,
     ) : ChatMessage
 
     /** 중앙 시스템 라인(되돌리기 안내 등) — AI 발화가 아니라 👍/신고가 붙지 않는다. */
     @Serializable
+    @SerialName("system")
     data class System(val text: String) : ChatMessage
 }
 
 /**
  * 카드에 실리는 할 일 — 도메인 `Task`의 직렬화 사본이다(도메인 모델에 직렬화 어노테이션을
- * 붙이지 않는다). 카드가 히스토리에 얼려지므로 payload는 직렬화 가능해야 한다.
+ * 붙이지 않는다). 카드가 저장 행에 얼려지므로 payload는 직렬화 가능해야 한다.
  */
 @Serializable
 internal data class CardTask(
@@ -100,6 +118,24 @@ internal fun CardTask.toTask(): Task = Task(
 /** 저장이 반영할 부모 한 그루 — 카드가 진실 공급원이다(서버 스냅샷을 다시 읽지 않는다). */
 internal fun ChatMessage.SplitCard.toTask(): Task =
     parent.toTask().copy(subtasks = subtasks.map { Subtask(id = it.id, title = it.title) })
+
+/** 저장 행 payload 형식 — 다른 앱 버전이 쓴 행도 읽도록 모르는 키는 버린다(없는 필드는 기본값). */
+private val TRANSCRIPT_JSON = Json { ignoreUnknownKeys = true }
+
+/** 사용자 발화·시스템 라인은 고치거나 지울 일이 없어 id가 비어 있다. */
+internal fun ChatMessage.toStored(): StoredMessage = StoredMessage(
+    messageId = when (this) {
+        is ChatMessage.Ai -> id
+        is ChatMessage.DumpCard -> id
+        is ChatMessage.SplitCard -> id
+        is ChatMessage.User, is ChatMessage.System, ChatMessage.Typing, ChatMessage.HomeCta -> ""
+    },
+    payload = TRANSCRIPT_JSON.encodeToString(ChatMessage.serializer(), this),
+)
+
+/** 읽을 수 없는 행(모르는 종류·깨진 payload)은 null — 앱을 죽이지 않고 그 행만 건너뛴다. */
+internal fun StoredRow.toChatMessage(): ChatMessage? =
+    runCatching { TRANSCRIPT_JSON.decodeFromString(ChatMessage.serializer(), payload) }.getOrNull()
 
 internal const val GREETING_ID = "greeting"
 
@@ -189,7 +225,7 @@ internal fun onboardingGreetingHistory(): List<ChatMessage> = listOf(
 )
 
 /**
- * 히스토리 뒤에 붙는 **live 마커** — 얼려지지 않는 둘뿐이다. 순수 함수(같은 state → 같은 리스트)라
+ * 히스토리 뒤에 붙는 **live 마커** — 저장하지 않는 둘뿐이다. 순수 함수(같은 state → 같은 리스트)라
  * 렌더마다 재계산해도 안전하고, 새 턴을 세우는 reduce 분기가 마커를 따로 지울 필요가 없다.
  */
 internal fun activeSegment(state: ChatContract.State): List<ChatMessage> = buildList {
@@ -215,35 +251,10 @@ internal fun serializeTranscript(messages: List<ChatMessage>, targetId: String?)
     }.joinToString("\n")
 
 /**
- * 기기에 남기는 것은 사용자 발화 · 대화 턴 응답 · 진입 칩이 띄운 안내([RECORDED_INTRO_IDS])다.
- * 안내를 남기는 이유: 그 뒤의 사용자 발화가 무엇에 답한 것인지가 재진입 화면에서 사라진다.
- * 인사·마커는 그대로 제외한다 — 얼려 두면 카피를 고칠 때마다 기록이 옛 문장으로 갈린다.
- */
-internal fun List<ChatMessage>.toRecordMessages(): List<ChatRecordMessage> = mapNotNull { message ->
-    when {
-        message is ChatMessage.User ->
-            ChatRecordMessage(id = "", fromUser = true, text = message.text)
-
-        message is ChatMessage.Ai &&
-            (message.id.startsWith("$TURN_RESULT_BASE#") || message.id in RECORDED_INTRO_IDS) ->
-            ChatRecordMessage(id = message.id, fromUser = false, text = message.text)
-
-        else -> null
-    }
-}
-
-/** 진입 칩이 띄우는 안내 버블 id — 턴 스코프가 아니라 고정 id다(카피는 버블이 싣고 온다). */
-private val RECORDED_INTRO_IDS: Set<String> = setOf(DUMP_INTRO_ID, SPLIT_INTRO_ID)
-
-internal fun List<ChatRecordMessage>.toChatMessages(): List<ChatMessage> = map { record ->
-    if (record.fromUser) ChatMessage.User(record.text) else ChatMessage.Ai(record.id, record.text)
-}
-
-/**
  * dumped 턴이 띄우는 카드 — **CREATED만**(EDITED는 조용히 기기에 반영된다). 만든 것이 없으면 카드도
  * 없다. 전부 체크된 채 뜨고 사용자는 빼는 쪽으로 고른다.
  */
-internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int): ChatMessage.DumpCard? {
+internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int, sessionId: String): ChatMessage.DumpCard? {
     val created = turn.tasks.filter { turn.changes[it.id] == ChangeType.CREATED }
     if (created.isEmpty()) return null
     return ChatMessage.DumpCard(
@@ -251,28 +262,35 @@ internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int): ChatMessage.DumpCard?
         id = "dump#$turnSeq",
         items = created.map { it.toCardTask() },
         checked = created.map { it.id }.toSet(),
+        sessionId = sessionId,
     )
 }
 
 /**
- * splited 턴의 부모 카드를 얹는다 — 같은 부모의 **저장 전** 카드가 있으면 그 자리에서 갈아 끼우고
- * ([더 쪼개기]가 카드를 쌓지 않는 지점), 이미 저장된 카드는 남겨 둔다.
+ * splited 턴의 부모 카드와, 그 카드가 **같은 자리에서** 갈아 끼울 저장 전 카드 id(null이면 뒤에 붙인다).
+ * 새 부모 초안은 서버가 모르는 항목이라 다시 쪼개면 부모 id가 바뀐다 — 그래서 [더 쪼개기]로 누른 카드를
+ * 먼저 찾고, 부모 id 일치는 버튼 없이 다시 쪼갠 경우만 잡는다. [sent]는 이 턴에 보낸 스냅샷이다.
  */
-internal fun List<ChatMessage>.withSplitCard(turn: ChatTurn.Tasks, turnSeq: Int): List<ChatMessage> {
-    val parent = turn.tasks.firstOrNull { it.subtasks.isNotEmpty() } ?: return this
-    val isDraft = { m: ChatMessage -> m is ChatMessage.SplitCard && m.parent.id == parent.id && !m.saved }
-    val replacing = any(isDraft)
+internal fun List<ChatMessage>.splitCard(
+    turn: ChatTurn.Tasks,
+    turnSeq: Int,
+    regenerateCardId: String?,
+    sessionId: String,
+    sent: List<Task>,
+): Pair<String?, ChatMessage.SplitCard>? {
+    val parent = turn.tasks.firstOrNull { it.subtasks.isNotEmpty() } ?: return null
+    val drafts = filterIsInstance<ChatMessage.SplitCard>().filterNot { it.saved }
+    val replaced = drafts.find { it.id == regenerateCardId }
+        ?: drafts.find { it.parent.id == parent.id }
     val card = ChatMessage.SplitCard(
         // 부모 + 턴 스코프 — 저장된 카드와 같은 부모의 다음 카드가 키를 공유하면 저장·편집 인텐트가
         // 잠긴 카드를 가리킨다.
         id = "split#${parent.id}#$turnSeq",
         parent = parent.toCardTask(),
         subtasks = parent.subtasks.map { CardSubtask(id = it.id, title = it.title) },
-        regenerated = replacing,
+        regenerated = replaced != null,
+        sessionId = sessionId,
+        baseline = sent.find { it.id == parent.id }?.toCardTask(),
     )
-    return if (replacing) map { if (isDraft(it)) card else it } else this + card
+    return replaced?.id to card
 }
-
-/** 인사 버블을 걷어낸다 — 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */
-internal fun List<ChatMessage>.dropGreeting(): List<ChatMessage> =
-    filterNot { it is ChatMessage.Ai && it.id == GREETING_ID }
