@@ -41,8 +41,8 @@ private const val KEY_ONBOARDING = "chat.onboarding"
 /** 대화 엔드포인트 턴의 TTI trace — 이름은 임시(개요 U8 미결). */
 private const val TTI_TURN = "chat:turn"
 
-/** 전사를 한 번에 불러오는 행 수(대화 약 30번). 위쪽 끝에 닿으면 이만큼씩 늘린다. */
-internal const val TRANSCRIPT_PAGE_SIZE = 60
+/** 전사를 한 번에 불러오는 행 수(대화 약 15번). 위쪽 끝에 닿으면 이만큼씩 늘린다. */
+internal const val TRANSCRIPT_PAGE_SIZE = 30
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel

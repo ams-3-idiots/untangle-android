@@ -50,7 +50,7 @@
 
 ## 화면 규약
 - **아래 고정 리스트**(`LazyColumn(reverseLayout = true)`) — 대화의 끝이 뷰포트 바닥에 못 박혀 키보드가 오르내려도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로 공급**해야 시간 순서가 위→아래로 읽히고, 자동 스크롤 목표는 `scrollToItem(0)`이다. 트리거(`tailKey`)는 **꼬리 항목의 key가 바뀔 때**만이다 — 개수(`messages.size`)로 보면 위로 더 불러온 행에도 끌려 내려가고, 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지가 함께 떠 리스트 영역이 줄어드는데 방금 온 응답이 잘린 채 남는다).
-- **리스트 key**(`messageKey`)는 저장 행이면 `seq`(`State.historySeqs`), live 마커는 고정 문자열이다 — 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. **더 불러오기**는 처음 60행(`TRANSCRIPT_PAGE_SIZE`, 대화 약 30번)으로 열고, 리스트가 위쪽 끝 근처(5항목 이내, `LOAD_MORE_THRESHOLD`)에 들어설 때 `Intent.LoadMore` 한 번, `hasMore`일 때만 60행씩 늘린다.
+- **리스트 key**(`messageKey`)는 저장 행이면 `seq`(`State.historySeqs`), live 마커는 고정 문자열이다 — 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. **더 불러오기**는 처음 30행(`TRANSCRIPT_PAGE_SIZE`, 대화 약 15번)으로 열고, 리스트가 위쪽 끝 근처(5항목 이내, `LOAD_MORE_THRESHOLD`)에 들어설 때 `Intent.LoadMore` 한 번, `hasMore`일 때만 30행씩 늘린다.
 - **꼬리 액션 표면**(진입 칩·쪼개기 후보 pill)은 `ChatMessage`가 아니라 State를 읽어 리스트 **꼬리 item**으로 그린다. 서버 선택지(`State.options`)만 예외로 **입력바 위 고정 패널**(`SplitOptionsPanel`)이다 — 액션 표면이라 스크롤백을 따라 흘러가면 답할 자리를 잃는다.
 - **말풍선 묶음** — 연속 AI 발화는 아바타 하나 아래로 묶인다(`AiRow(showAvatar = false)`는 40dp 자리를 남겨 좌측 정렬을 지킨다). 리스트 간격은 8dp 균일이고 **턴이 바뀌는 항목만** 위 패딩 16dp를 더해 24dp가 된다(판정 = `ChatMessage.startsTurnGroup`).
 - **플레이스홀더 5분기**(`placeholderFor`): 쪼개기 후보 노출 중 / [쏟아내기] 안내 직후(히스토리 꼬리가 `DUMP_INTRO_ID` 버블인가) / `resumed`(보관 기록으로 이어 연 세션) / 온보딩 / 기본. `resumed`가 파생값이 될 수 없는 이유는 "이 프로세스에서 한 번이라도 보내면 꺼져야 한다"인데, 히스토리만으로는 복원된 발화와 방금 보낸 발화가 구분되지 않기 때문이다.
