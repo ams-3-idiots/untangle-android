@@ -75,7 +75,7 @@ internal fun RevisitScreen(
                 color = colors.label.neutral,
             )
             Text(
-                text = state.greeting.asString(),
+                text = stringResource(R.string.todo_revisit_greeting),
                 style = typography.title1,
                 color = colors.label.strong,
             )
@@ -102,7 +102,6 @@ private fun RevisitScreenPreview() {
             RevisitScreen(
                 state = RevisitContract.State(
                     phase = RevisitContract.State.Phase.Show,
-                    userName = "지우",
                     record = RevisitRecord(
                         day = LocalDate.of(2026, 7, 21),
                         entries = listOf(

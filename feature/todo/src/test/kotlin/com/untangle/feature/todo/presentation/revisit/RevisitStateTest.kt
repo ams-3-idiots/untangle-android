@@ -154,22 +154,6 @@ class RevisitStateTest {
     }
 
     @Test
-    fun greeting_withName() {
-        assertThat(revisitState(userName = "탱글").greeting)
-            .isEqualTo(uiText(R.string.todo_revisit_greeting_named, "탱글"))
-    }
-
-    @Test
-    fun greeting_withoutName() {
-        assertThat(revisitState(userName = null).greeting).isEqualTo(uiText(R.string.todo_revisit_greeting))
-    }
-
-    @Test
-    fun greeting_blankNameIsTreatedAsNoName() {
-        assertThat(revisitState(userName = "   ").greeting).isEqualTo(uiText(R.string.todo_revisit_greeting))
-    }
-
-    @Test
     fun noRecord_rendersNothingButTheGenericSuggestion() {
         val state = revisitState(phase = RevisitContract.State.Phase.Deciding, record = null)
 

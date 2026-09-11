@@ -11,8 +11,6 @@ import kotlinx.coroutines.flow.Flow
 
 internal interface ChatRepository {
 
-    fun observeUserName(): Flow<String?>
-
     suspend fun getSplitTargetTitle(id: String): String?
 
     /** 오늘 홈의 **1회성 스냅샷**(관찰 아님 — 대화 도중 개수가 흔들려 화면이 재구성되면 안 된다). */

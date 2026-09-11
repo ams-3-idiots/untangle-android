@@ -139,22 +139,9 @@ internal fun StoredRow.toChatMessage(): ChatMessage? =
 
 internal const val GREETING_ID = "greeting"
 
-/** 일반 세션 인사 — 개인화하지 않는다(개행은 카피의 일부). */
 internal const val GREETING_TEXT =
     "안녕하세요!\n오늘 무엇을 함께 계획해볼까요?"
 
-/**
- * 온보딩 인사 렌더 카피 — **렌더 시점 치환**: 히스토리 시드는 불변, 표시만 바꾼다(이름이 비동기로 늦게
- * 도착해도 반영·히스토리 재작성 없음 = append-only 보존). 개행(`\n`)은 카피의 일부다.
- */
-internal fun greetingText(userName: String?): String =
-    if (userName.isNullOrBlank()) {
-        ONB_GREETING_TEXT
-    } else {
-        "안녕하세요, ${userName}님!\n만나서 반가워요!"
-    }
-
-/** 온보딩 인사 버블 — 일반 세션 인사와 카피가 다르다(이쪽만 이름으로 개인화된다). */
 internal const val ONB_GREETING_ID = "onb_greeting"
 internal const val ONB_GREETING_TEXT = "안녕하세요!\n만나서 반가워요!"
 
@@ -168,13 +155,6 @@ internal const val ONB_ASK_TEXT = "오늘 꼭 끝내고 싶은 일 한 가지는
 // TODO(디자인 카피): 온보딩 완주 버블 문구는 임시본 — 확정 카피 도착 시 교체.
 internal const val ONB_DONE_ID = "onb_done"
 internal const val ONB_DONE_TEXT = "좋아요, 오늘의 준비는 끝났어요! 이제 홈에서 하나씩 시작해볼까요?"
-
-/** 렌더 시점에 [greetingText]로 카피가 치환되는 인사 버블 id — 온보딩뿐(일반 세션 인사는 개인화 없음). */
-internal val GREETING_IDS: Set<String> = setOf(ONB_GREETING_ID)
-
-/** [ChatMessage.Ai] 버블의 표시 카피 — 인사([GREETING_IDS])면 개인화, 그 외 원문. */
-internal fun ChatMessage.Ai.displayText(userName: String?): String =
-    if (id in GREETING_IDS) greetingText(userName) else text
 
 /**
  * 그릴 수 없는 턴의 말풍선 카피. 리소스가 아닌 이유: [ChatMessage.Ai]의 `text`가 되어 히스토리에

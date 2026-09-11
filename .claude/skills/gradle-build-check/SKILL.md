@@ -11,7 +11,7 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 - **JAVA_HOME 수동 설정 불필요.** 데몬 JVM은 `gradle/gradle-daemon-jvm.properties`(`toolchainVersion=17`)로 핀되어 있고, JDK 17이 없으면 `settings.gradle.kts`의 foojay resolver가 자동 프로비저닝한다(`gradle.properties` 주석 참조). 시스템 기본 JDK가 22여도 상관없다 — 환경변수를 건드리지 마라.
 - **SDK 경로**: 본 저장소 루트의 `local.properties`(`sdk.dir`)가 정본. 없는 체크아웃(워크트리 등)에서는 `ANDROID_HOME="$HOME/Library/Android/sdk"` 를 명령 앞에 붙인다.
-- 모듈 경로 문법은 **콜론 계층**이다(`settings.gradle.kts` 확인): `:app`, `:feature:login`, `:feature:onboarding`, `:feature:chat`, `:feature:todo`, `:feature:settings`, `:core:common|designsystem|ui|navigation|analytics|datastore|database|network|auth`, `:baselineprofile`. `:feature-todo` 같은 하이픈 표기는 존재하지 않는다.
+- 모듈 경로 문법은 **콜론 계층**이다(`settings.gradle.kts` 확인): `:app`, `:feature:login`, `:feature:chat`, `:feature:todo`, `:feature:settings`, `:feature:notification`, `:core:common|designsystem|ui|navigation|analytics|datastore|database|network|auth`, `:baselineprofile`. `:feature-todo` 같은 하이픈 표기는 존재하지 않는다.
 
 ## 1. 빠른 검증 (수정 모듈만)
 
@@ -34,6 +34,18 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 - 전 모듈 컴파일 + KSP + APK 조립까지 한 번에 검증. **작업 완료 보고 전 최소 1회 필수.**
 - 첫 빌드/콜드 데몬은 수 분 걸릴 수 있다 → `run_in_background`로 실행하고 다른 정리를 진행. 이후 incremental은 빠르다.
+
+## 2-b. 주석 감사 (`.kt`를 고친 턴은 빌드와 함께 필수)
+
+```bash
+.claude/skills/gradle-build-check/scripts/added-comments.sh            # 업스트림 대비 (없으면 미커밋 변경만)
+.claude/skills/gradle-build-check/scripts/added-comments.sh <base-sha>  # 브랜치 전체를 볼 때
+```
+
+- 이번 변경이 새로 넣은 주석을 한 줄씩 나열한다. **판정은 줄마다 질문 하나** — "이 주석을 지우면 다음 편집자가 무엇을 잘못하나?" 답이 없으면 지운다. 답이 있으면 그 사실만 현재형 1~2줄로 줄인다.
+- **삭제가 기본인 것**(코드가 이미 말한다): `internal`/`private` 심볼의 서술형 KDoc · 함수 이름·쿼리·시그니처를 풀어 쓴 문장 · 테스트 이름을 되풀이한 KDoc · 이 함수가 "무엇을 하는지"만 적은 문단 · 변경 서사("옛 X 대신", "#N에서 바뀜", "지우는 것이 아니라 옮기는 것이다" 같은 설계 회고). 모듈 수준 제약은 모듈 `CLAUDE.md`, 검증 가능한 불변식은 테스트가 정본이라 그 자리 주석에 되풀이하지 않는다.
+- **남기는 것**: 코드만으로 복원할 수 없고 다음 편집자가 실수할 사실 — 실행 순서 제약("관찰자가 쓰기 전에 읽는다"), 값이 물러서면 안 되는 이유(id 재발급), 플랫폼 제약(Robolectric SDK 상한), 외부 계약(서버 와이어 값). 한 줄이면 `//`, 두 줄을 넘기면 다시 의심한다.
+- 완료 보고에 감사 결과를 한 줄 적는다: "추가 주석 N줄, 남긴 근거: …" 또는 "추가된 주석 없음".
 
 ## 3. 전체 검증 (PR 직전)
 

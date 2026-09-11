@@ -60,8 +60,6 @@ internal class ChatRepositoryImpl @Inject constructor(
 ) : ChatRepository {
 
 
-    override fun observeUserName(): Flow<String?> = userPreferences.userName
-
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
 
     // 홈이 보는 **똑같은 두 스트림**의 [first]를 접는다 — 챗이 세는 "오늘 N개"는 홈 카드 개수와

@@ -97,12 +97,6 @@ internal class ChatViewModel @Inject constructor(
                 }
         }
 
-        viewModelScope.launch {
-            repository.observeUserName().collect { name ->
-                dispatch(ChatContract.Event.UserNameChanged(name))
-            }
-        }
-
         when (restoredSession) {
             true -> enterOnboarding(fresh = false)
             false -> enterChat()
@@ -223,12 +217,10 @@ internal class ChatViewModel @Inject constructor(
                     onboardingStuck = state.onboarding,
                 )
 
-            // 진입 재구성 둘 — userName만 승계한다(관찰자는 값이 바뀔 때만 다시 방출하므로 떨구면 인사가
-            // 탈개인화된 채 남는다). 전사는 새 구독의 창이 채운다.
-            ChatContract.Event.OnboardingStarted ->
-                ChatContract.State(onboarding = true, userName = state.userName)
+            // 진입 재구성 둘 — 전사는 새 구독의 창이 채운다.
+            ChatContract.Event.OnboardingStarted -> ChatContract.State(onboarding = true)
 
-            ChatContract.Event.FlowReset -> ChatContract.State(userName = state.userName)
+            ChatContract.Event.FlowReset -> ChatContract.State()
 
             is ChatContract.Event.ThumbsUpToggled ->
                 state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
@@ -239,8 +231,6 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Event.ReportSubmitted ->
                 state.copy(reportedIds = state.reportedIds + event.id)
-
-            is ChatContract.Event.UserNameChanged -> state.copy(userName = event.name)
 
             is ChatContract.Event.SplitChipTapped -> state.copy(splitCandidates = event.candidates)
 

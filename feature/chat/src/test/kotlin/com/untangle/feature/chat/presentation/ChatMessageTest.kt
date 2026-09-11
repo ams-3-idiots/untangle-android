@@ -9,7 +9,7 @@ import com.untangle.feature.chat.domain.model.TurnOutcome
 import org.junit.Test
 
 /**
- * Tier 1 — pure functions in `presentation/ChatMessage.kt` (mock-free): 시드, 인사 개인화, 턴 스코프 id,
+ * Tier 1 — pure functions in `presentation/ChatMessage.kt` (mock-free): 시드, 턴 스코프 id,
  * live 마커만 붙이는 [activeSegment], 신고 본문 직렬화, 저장 행 형식, 쪼개기 카드 교체.
  */
 class ChatMessageTest {
@@ -28,35 +28,6 @@ class ChatMessageTest {
             ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT),
             ChatMessage.Ai(ONB_ASK_ID, ONB_ASK_TEXT),
         ).inOrder()
-    }
-
-    // ---- greeting copy + render substitution ---------------------------------------------------
-
-    @Test
-    fun `greetingText personalizes the onboarding greeting and leaves the session greeting alone`() {
-        assertThat(greetingText("beom")).isEqualTo("안녕하세요, beom님!\n만나서 반가워요!")
-        assertThat(greetingText(null)).isEqualTo("안녕하세요!\n만나서 반가워요!")
-        // blank = 미설정과 같은 취급, 그리고 온보딩 시드 상수와 일치한다.
-        assertThat(greetingText("   ")).isEqualTo(greetingText(null))
-        assertThat(greetingText(null)).isEqualTo(ONB_GREETING_TEXT)
-        // 일반 세션 인사는 이름을 부르지 않는다(09/09 개정).
-        assertThat(GREETING_TEXT).isEqualTo("안녕하세요!\n오늘 무엇을 함께 계획해볼까요?")
-    }
-
-    @Test
-    fun `displayText substitutes the personalized greeting for the onboarding greeting bubble only`() {
-        assertThat(GREETING_IDS).containsExactly(ONB_GREETING_ID)
-        // 일반 세션 인사는 시드 카피 그대로 — 이름을 부르지 않는다.
-        assertThat(ChatMessage.Ai(GREETING_ID, GREETING_TEXT).displayText("beom"))
-            .isEqualTo(GREETING_TEXT)
-        assertThat(ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT).displayText("beom"))
-            .isEqualTo(greetingText("beom"))
-        // 이름이 없으면 시드 카피 그대로.
-        assertThat(ChatMessage.Ai(ONB_GREETING_ID, ONB_GREETING_TEXT).displayText(null))
-            .isEqualTo(ONB_GREETING_TEXT)
-        // 인사가 아닌 버블은 절대 치환하지 않는다.
-        assertThat(ChatMessage.Ai(ONB_ASK_ID, ONB_ASK_TEXT).displayText("beom")).isEqualTo(ONB_ASK_TEXT)
-        assertThat(ChatMessage.Ai("turn#1", "AI 답변").displayText("beom")).isEqualTo("AI 답변")
     }
 
     // ---- resultId() ----------------------------------------------------------------------------

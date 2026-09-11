@@ -29,7 +29,7 @@ class UserPreferencesDataSource @Inject constructor(
     /**
      * 읽기 [IOException]은 `null`(=로그아웃)로 강등되고, 관찰은 계속돼 [clear]가 인증 게이트에 닿는다.
      *
-     * [distinctUntilChanged]는 필수다 — 이 스토어엔 이름·온보딩·Revisit 키가 함께 살아서, 그것들을
+     * [distinctUntilChanged]는 필수다 — 이 스토어엔 온보딩·Revisit 키가 함께 살아서, 그것들을
      * 쓸 때마다 토큰이 그대로인 방출이 한 번 더 온다. 없으면 세션 관찰자가 무관한 쓰기마다 깨어난다.
      */
     val session: Flow<StoredSession?> = dataStore.dataOrEmpty()
@@ -59,8 +59,8 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
-     * 토큰만 비운다 — 이름을 아직 세우지 않은 온보딩 이탈처럼 계정 데이터를 지울 이유가 없을 때만
-     * 쓴다. 로그아웃·계정 삭제는 [clear]다.
+     * 토큰만 비운다 — 계정 데이터를 지울 이유가 없는 온보딩 이탈에서만 쓴다. 로그아웃·계정 삭제는
+     * [clear]다.
      *
      * [USER_ID]도 **반드시** 함께 지운다 — 남으면 다음 사용자의 이벤트가 이전 사용자에게 붙는다.
      */
@@ -72,19 +72,9 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
-    val userName: Flow<String?> = dataStore.dataOrEmpty()
-        .map { prefs -> prefs[USER_NAME]?.takeIf { it.isNotBlank() } }
-        .distinctUntilChanged()
-
-    suspend fun setUserName(name: String) {
-        dataStore.edit { prefs ->
-            prefs[USER_NAME] = name
-        }
-    }
-
     /**
-     * 온보딩 챗을 **한 번 열었는가** — 이름과 달리 "완주"가 아니라 "진입"이 기준이다. 완료를 기준으로
-     * 삼으면 완료 조건(AI 호출 성공)이 계속 실패할 때 dismiss 불가 시트에 갇힌다. 강제는 **최초 1회
+     * 온보딩 챗을 **한 번 열었는가** — "완주"가 아니라 "진입"이 기준이다. 완료를 기준으로 삼으면
+     * 완료 조건(AI 호출 성공)이 계속 실패할 때 dismiss 불가 시트에 갇힌다. 강제는 **최초 1회
      * 세션**으로 소진되고, 그 세션을 끝까지 끄는 것은 app의 시트 래치 몫이다.
      *
      * 키 없음/읽기 [IOException] → `false`(새 스토어·손상 시 안전하게 재온보딩).
@@ -115,8 +105,8 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
-     * 계정 수명을 공유하는 키를 한 번의 `edit`으로 비운다 — 토큰과 온보딩 상태가 갈린 중간 상태
-     * ("인증됨 ∧ 이름 없음")가 관찰자에게 방출되지 않는다. 재로그인은 재온보딩이다.
+     * 계정 수명을 공유하는 키를 한 번의 `edit`으로 비운다 — 토큰과 [ONBOARDING_CHAT_DONE]이 갈린
+     * 중간 상태("인증됨 ∧ 온보딩 챗 완료 안 됨")가 관찰자에게 방출되지 않는다. 재로그인은 재온보딩이다.
      *
      * **[LAST_REVISIT_DAY]는 지우지 않는다.** 그것이 뜻하는 것은 "이 기기에서 오늘 회고를 이미
      * 보여줬다"이고, 회고가 되짚는 할 일(Room)은 로그아웃을 살아남는다 — 마커만 지우면 로그아웃
@@ -128,7 +118,6 @@ class UserPreferencesDataSource @Inject constructor(
             prefs.remove(ACCESS_TOKEN)
             prefs.remove(REFRESH_TOKEN)
             prefs.remove(USER_ID)
-            prefs.remove(USER_NAME)
             prefs.remove(ONBOARDING_CHAT_DONE)
         }
     }
@@ -137,7 +126,6 @@ class UserPreferencesDataSource @Inject constructor(
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val USER_ID = stringPreferencesKey("userId")
-        val USER_NAME = stringPreferencesKey("userName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
     }
