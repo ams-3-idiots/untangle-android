@@ -40,7 +40,6 @@ include(":core:network")
 include(":core:auth")
 
 include(":feature:login")
-include(":feature:onboarding")
 include(":feature:chat")
 include(":feature:todo")
 include(":feature:settings")

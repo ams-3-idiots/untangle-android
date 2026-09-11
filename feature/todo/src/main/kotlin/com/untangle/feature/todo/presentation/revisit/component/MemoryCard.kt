@@ -29,9 +29,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.asString
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
-import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.presentation.component.TodayProgressSegments
-import com.untangle.feature.todo.presentation.component.priority
 import com.untangle.feature.todo.presentation.revisit.RevisitContract
 
 private val HeaderCircleSize = 26.dp
@@ -157,7 +155,7 @@ private fun RevisitEntryRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
-    val doneColor = colors.priority(Importance.HIGH).strong
+    val doneColor = colors.priorityHigh.strong
 
     Row(
         modifier = modifier

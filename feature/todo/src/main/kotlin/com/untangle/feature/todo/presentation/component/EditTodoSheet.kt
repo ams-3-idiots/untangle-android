@@ -5,14 +5,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
@@ -50,7 +51,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -60,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleCheckbox
@@ -106,6 +112,22 @@ private val ReminderTimeIndent = 40.dp
 
 /** 좌하단 삭제 버튼이 이 여백 위에 떠 있다 — 좁히면 마지막 줄과 겹친다. */
 private val MemoBottomSpace = 200.dp
+
+/**
+ * `verticalScroll`은 소비하지 못한 잔여 delta를 부모(`ModalBottomSheet`)로 넘기는 게 기본이라, 콘텐츠
+ * 끝에 닿은 채로 더 끌면 시트가 그 delta를 먹고 오르내린다 — 스크롤 영역에서 올라온 잔여는 여기서
+ * 삼키고, 스와이프로 닫는 경로는 헤더 드래그에 남긴다.
+ */
+private val ScrollResidueGuard = object : NestedScrollConnection {
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset = available
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available
+}
 
 /**
  * Figma `733:12338`.
@@ -161,100 +183,108 @@ internal fun EditTodoSheet(
         }
         var confirmDelete by rememberSaveable(draft.id) { mutableStateOf(false) }
 
-        // 높이를 화면 비율로 묶는다 — `fillMaxSize()`면 시트가 가용 최대 높이까지 확장돼
-        // 상태바 밑까지 꽉 차고, 스크림 띠도 상단 라운드도 보이지 않는다(정본은 화면의 약 95%).
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(SHEET_HEIGHT_RATIO)
-                .imePadding(),
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                EditSheetHeader(
-                    onClose = {
-                        if (isDirty) {
-                            onIntent(TodoContract.Intent.RequestCloseEdit)
-                        } else {
-                            slideOutThen(TodoContract.Intent.RequestCloseEdit)
-                        }
-                    },
-                    onSave = { slideOutThen(TodoContract.Intent.SaveEdit) },
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    // 빈 여백 탭 → 키보드 내림(메모는 Enter가 줄바꿈이라 이게 유일한 dismiss 경로).
-                    // 스크롤 Column이 아니라 안쪽 래퍼에 다는 이유: 스크롤 드래그와 탭 감지가 같은
-                    // 노드에서 경합하지 않게.
+        // 높이는 열릴 때 잰 가용 높이로 얼린다 — `fillMaxHeight(fraction)`은 키보드 애니메이션 매
+        // 프레임 재측정돼 시트 드래그 앵커가 제스처 도중 재산정된다. 얼린 값은 줄지 않게 최대값으로
+        // 수렴시키되, 갱신은 effect로 미룬다(`BoxWithConstraints`는 `SubcomposeLayout`이라 측정 중에는
+        // 상태를 쓸 수 없다). 가용 높이를 다 쓰지 않고 비율로 묶어야 스크림 띠와 상단 라운드가 남는다.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            var availableHeight by remember { mutableStateOf(maxHeight) }
+            LaunchedEffect(maxHeight) { availableHeight = maxOf(availableHeight, maxHeight) }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(availableHeight * SHEET_HEIGHT_RATIO)
+                    .imePadding(),
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    EditSheetHeader(
+                        onClose = {
+                            if (isDirty) {
+                                onIntent(TodoContract.Intent.RequestCloseEdit)
+                            } else {
+                                slideOutThen(TodoContract.Intent.RequestCloseEdit)
+                            }
+                        },
+                        onSave = { slideOutThen(TodoContract.Intent.SaveEdit) },
+                    )
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(dimens.space3),
                         modifier = Modifier
-                            .pointerInput(Unit) { detectTapGestures { dismissKeyboard() } }
-                            .padding(start = CardMargin, end = CardMargin, top = dimens.space2),
+                            .weight(1f)
+                            .nestedScroll(ScrollResidueGuard)
+                            .verticalScroll(rememberScrollState()),
                     ) {
-                        TitleCard(
-                            title = draft.title,
-                            isDone = draft.isDone,
-                            onIntent = onIntent,
-                            onDone = dismissKeyboard,
-                        )
-                        AttributesCard(
-                            minutes = draft.estimatedMinutes,
-                            remindAt = draft.remindAt,
-                            onIntent = onIntent,
-                            onBeforeOpen = dismissKeyboard,
-                        )
-                        SubtaskCard(
-                            draft = draft,
-                            onIntent = onIntent,
-                            onBeforeMenuOpen = dismissKeyboard,
-                        )
-                        MemoCard(memo = draft.memo, onIntent = onIntent)
+                        // 빈 여백 탭 → 키보드 내림(메모는 Enter가 줄바꿈이라 이게 유일한 dismiss 경로).
+                        // 스크롤 Column이 아니라 안쪽 래퍼에 다는 이유: 스크롤 드래그와 탭 감지가 같은
+                        // 노드에서 경합하지 않게.
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(dimens.space3),
+                            modifier = Modifier
+                                .pointerInput(Unit) { detectTapGestures { dismissKeyboard() } }
+                                .padding(start = CardMargin, end = CardMargin, top = dimens.space2),
+                        ) {
+                            TitleCard(
+                                title = draft.title,
+                                isDone = draft.isDone,
+                                onIntent = onIntent,
+                                onDone = dismissKeyboard,
+                            )
+                            AttributesCard(
+                                minutes = draft.estimatedMinutes,
+                                remindAt = draft.remindAt,
+                                onIntent = onIntent,
+                                onBeforeOpen = dismissKeyboard,
+                            )
+                            SubtaskCard(
+                                draft = draft,
+                                onIntent = onIntent,
+                                onBeforeMenuOpen = dismissKeyboard,
+                            )
+                            MemoCard(memo = draft.memo, onIntent = onIntent)
+                        }
                     }
                 }
-            }
 
-            // 키보드가 올라오면 숨긴다 — 시트 바닥에 고정된 버튼이라 IME가 콘텐츠를 밀어 올리면
-            // 하위 행 위에 겹쳐 뜬다. 편집 중에 필요한 버튼도 아니다.
-            if (!WindowInsets.isImeVisible) {
-                DeleteButton(
-                    onClick = {
-                        dismissKeyboard()
-                        confirmDelete = true
-                    },
-                    modifier = Modifier.align(Alignment.BottomStart),
-                )
-            }
+                // 키보드가 올라오면 숨긴다 — 시트 바닥에 고정된 버튼이라 IME가 콘텐츠를 밀어 올리면
+                // 하위 행 위에 겹쳐 뜬다. 편집 중에 필요한 버튼도 아니다.
+                if (!WindowInsets.isImeVisible) {
+                    DeleteButton(
+                        onClick = {
+                            dismissKeyboard()
+                            confirmDelete = true
+                        },
+                        modifier = Modifier.align(Alignment.BottomStart),
+                    )
+                }
 
-            // 스낵바는 시트 window에 가려지고 Dialog는 자체 window라 시트 위에 그려진다 —
-            // 삭제·취소 확인이 실행취소 대신 다이얼로그를 쓰는 이유.
-            if (confirmDelete) {
-                UntangleDialog(
-                    title = stringResource(R.string.todo_delete_dialog_title),
-                    text = stringResource(R.string.todo_delete_dialog_body),
-                    confirmLabel = stringResource(R.string.todo_delete),
-                    dismissLabel = stringResource(R.string.todo_cancel),
-                    destructive = true,
-                    onConfirm = {
-                        confirmDelete = false
-                        slideOutThen(TodoContract.Intent.DeleteFromEdit)
-                    },
-                    onDismissRequest = { confirmDelete = false },
-                )
-            }
-            // 두 버튼이 서로 다른 결과를 남기므로 바깥 탭으로는 닫지 않는다.
-            if (isDiscardPromptOpen) {
-                UntangleDialog(
-                    title = stringResource(R.string.todo_edit_save_prompt_title),
-                    text = stringResource(R.string.todo_edit_save_prompt_body),
-                    confirmLabel = stringResource(R.string.todo_edit_cd_save),
-                    dismissLabel = stringResource(R.string.todo_edit_discard),
-                    dismissOnOutside = false,
-                    onConfirm = { slideOutThen(TodoContract.Intent.SaveEdit) },
-                    onDismissRequest = { slideOutThen(TodoContract.Intent.ConfirmDiscard) },
-                )
+                // 스낵바는 시트 window에 가려지고 Dialog는 자체 window라 시트 위에 그려진다 —
+                // 삭제·취소 확인이 실행취소 대신 다이얼로그를 쓰는 이유.
+                if (confirmDelete) {
+                    UntangleDialog(
+                        title = stringResource(R.string.todo_delete_dialog_title),
+                        text = stringResource(R.string.todo_delete_dialog_body),
+                        confirmLabel = stringResource(R.string.todo_delete),
+                        dismissLabel = stringResource(R.string.todo_cancel),
+                        destructive = true,
+                        onConfirm = {
+                            confirmDelete = false
+                            slideOutThen(TodoContract.Intent.DeleteFromEdit)
+                        },
+                        onDismissRequest = { confirmDelete = false },
+                    )
+                }
+                // 두 버튼이 서로 다른 결과를 남기므로 바깥 탭으로는 닫지 않는다.
+                if (isDiscardPromptOpen) {
+                    UntangleDialog(
+                        title = stringResource(R.string.todo_edit_save_prompt_title),
+                        text = stringResource(R.string.todo_edit_save_prompt_body),
+                        confirmLabel = stringResource(R.string.todo_edit_cd_save),
+                        dismissLabel = stringResource(R.string.todo_edit_discard),
+                        dismissOnOutside = false,
+                        onConfirm = { slideOutThen(TodoContract.Intent.SaveEdit) },
+                        onDismissRequest = { slideOutThen(TodoContract.Intent.ConfirmDiscard) },
+                    )
+                }
             }
         }
     }

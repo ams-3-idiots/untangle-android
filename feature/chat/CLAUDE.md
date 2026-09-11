@@ -74,7 +74,7 @@
 - `presentation/` — `ChatScreen`·`ChatViewModel`·`ChatContract`(State/Intent/Event/SideEffect 한 파일) · transcript 모델 `ChatMessage.kt` · 이벤트 계약 `ChatAnalytics.kt` · **`component/`**(화면 전용 컴포저블). `ChatScreen.kt`엔 화면 조립·AI 고지·드래그 가드·되돌리기 확인 다이얼로그·신고 시트·수정 시트 렌더 + **시트 높이 순수 함수**만 남는다.
   - `component/` **4파일**: `ChatTranscript.kt`(전사 디스패치·말풍선·아바타·타이핑·피드백 행·진입 칩 `ChatEntryChips`·선택 pill `ChoicePillList`·시스템 라인) · `ChatConfirmation.kt`(`DumpCardView`·`SplitCardView`·`HomeCtaButton`·카드 CTA) · `ChatBottomBar.kt`(입력 스트립 + 플레이스홀더 + `SplitOptionsPanel`) · `ChatTaskEditSheet.kt`(「할 일 수정」 시트 + 휠 팝업 2종).
   - `ChatMessage`는 **7종**이다: `Ai`·`User`·`Typing`·`HomeCta`·`DumpCard`·`SplitCard`·`System`. `@Serializable`이라 저장 행의 payload로 얼려지고, 각 서브타입의 **`@SerialName`이 저장 계약**이다(기본 판별자는 클래스 전체 이름이라 리네임이 저장된 행을 깨뜨린다). 그래서 **히스토리에 실리는 카피는 리소스가 아니라 코드 상수**다.
-  - `activeSegment(state)`는 얼려지지 않는 **live 마커 둘**(`Typing`·`HomeCta`)만 붙이는 순수 함수다. 리듀서는 fresh-State 재구성 대신 `copy`로 잇는다(재구성 분기는 온보딩 시드와 풀 리셋 둘뿐이고, 그 둘만 `userName` 스냅샷을 명시 승계한다).
+  - `activeSegment(state)`는 얼려지지 않는 **live 마커 둘**(`Typing`·`HomeCta`)만 붙이는 순수 함수다. 리듀서는 fresh-State 재구성 대신 `copy`로 잇는다(재구성 분기는 온보딩 시드와 풀 리셋 둘뿐이다).
 - `domain/` — `model/`(**전부 피처 고유**: `ChatTurn`/`TurnOutcome`/`ChangeType`·`Task`/`Subtask`·`ChatOutcome`·`HomeSnapshot`·`SavedTodo`·`ReportType` + 저장 표현 매핑용 `Importance`·`TaskStatus` + 대화 보관 계약 `ConversationKind`·`ConversationWindow`·`StoredMessage`·`StoredRow`) · `repository/`(인터페이스 `ChatRepository`·`ReportRepository`). `usecase/`는 비어 있다 — ViewModel이 Repository를 직접 주입받는 얇은 조작이다.
   - **중요도·상태 enum도 이 피처 소유**다. todo가 같은 뜻의 enum을 따로 갖는 것은 **의도**(계약 §1.5 — 도메인은 피처 소유)이고 변환 브리지는 없다. 맞춰야 하는 것은 enum이 아니라 **저장 표현**이다: 정수 코드 1|2|3·소문자 `'active'|'done'|'archived'`로 ACL explicit `when` 매핑.
   - `HomeSnapshot`은 오늘 홈의 **1회성 스냅샷**(관찰이 아니다 — 대화 도중 개수가 흔들려 화면이 재구성되면 안 된다). 지금 소비처는 [쪼개기] 칩의 후보 목록(`pickTargets` → `splitChipVisible`)이다.
@@ -97,7 +97,7 @@
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - feature convention이 주입: `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`. 도메인 타입은 값 enum까지 전부 이 피처 `domain/` 소유이고, core:common에서 가져다 쓰는 것은 도메인을 모르는 유틸뿐이다(`utcNowIsoMillis`·`logicalTodayKey`·`UiText`·`runCatchingCancellable`·MVI base).
   - `core:analytics`의 **`CrashReporter` non-fatal seam**은 원격 호출의 **예상 못한 종단 실패**(오프라인 `IOException`·구조화 서버 에러 `HttpResponseException` 제외 = 역직렬화·null body 등 residual)만 보고한다. fatal(uncaught)은 app 빌드 배선이 자동 캡처한다. 같은 모듈의 **`TtiTracker` seam**도 여기서 주입받는다(convention 주입이라 build 변경 없음).
-- 명시 선언: **`core:database`**(할 일 SSOT — `TaskDao` 직접 소비, 계약 허용 셀) · **`core:network`**(대화·신고 — 자기 Retrofit service 소유, `retrofit-core`·`kotlinx-serialization-json` 직접 선언) · **`core:datastore`**(공유 `UserPreferencesDataSource`의 `userName` 읽기 + `onboardingChatDone` **쓰기 전용** 소비 — 읽는 쪽은 app 게이트다).
+- 명시 선언: **`core:database`**(할 일 SSOT — `TaskDao` 직접 소비, 계약 허용 셀) · **`core:network`**(대화·신고 — 자기 Retrofit service 소유, `retrofit-core`·`kotlinx-serialization-json` 직접 선언) · **`core:datastore`**(공유 `UserPreferencesDataSource`의 `onboardingChatDone` **쓰기 전용** 소비 — 읽는 쪽은 app 게이트다).
 - 금지: 다른 `feature:*`·`app` 의존(계약 §1.1/§1.4). Entity/DTO를 presentation/domain으로 누설 금지(ACL은 `data/repository/`에서 종료).
 
 ## 관례
@@ -122,4 +122,4 @@
 **저장 경로** — `applyTurn`이 `Task`→`TaskEntity` ACL(+ 시각 스탬프·`planned_for` 배정일·`sort_order`)을 끝내고 Room(SSOT)에 쓴다. presentation/domain엔 **피처 domain 타입만** 건너온다 — `TaskEntity`는 `data/repository/` 안에 갇힌다. 저장은 대화를 이어 가므로 SideEffect를 방출하지 않고, 신고 결과·AI 실패만 시트 내부 `SnackbarHost`로 표시한다.
 
 ## 관련 모듈
-- `:core:database`(할 일 SSOT, 실사용으로 선언) · `:core:network`(대화·신고, 실사용으로 선언) · `:core:datastore`(공유 user prefs — `userName` 읽기 · 온보딩 챗 진입 플래그 쓰기) · `:core:navigation`(`ChatRoute(itemId)` 오버레이 키) · `:app`(`ChatSheet`를 `ModalBottomSheet` content로 조립, entry 아님).
+- `:core:database`(할 일 SSOT, 실사용으로 선언) · `:core:network`(대화·신고, 실사용으로 선언) · `:core:datastore`(공유 user prefs — 온보딩 챗 진입 플래그 쓰기) · `:core:navigation`(`ChatRoute(itemId)` 오버레이 키) · `:app`(`ChatSheet`를 `ModalBottomSheet` content로 조립, entry 아님).

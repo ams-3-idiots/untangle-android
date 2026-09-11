@@ -42,7 +42,6 @@ internal interface ChatContract {
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
         val reportTargetId: String? = null,
-        val userName: String? = null,
     ) : BaseContract.State {
 
         val messages: List<ChatMessage> get() = history + activeSegment(this)
@@ -148,8 +147,6 @@ internal interface ChatContract {
         data class ReportSubmitted(val id: String) : Event
 
         data object FlowReset : Event
-
-        data class UserNameChanged(val name: String?) : Event
 
         data class SplitChipTapped(val candidates: List<SavedTodo>) : Event
 

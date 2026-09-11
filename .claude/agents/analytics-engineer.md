@@ -21,6 +21,7 @@ description: "Untangle의 core:analytics 전담 엔지니어. NIA식 단일 logE
 - 의존성 규칙: core:analytics는 상위(피처/app) 의존 금지. 실구현이 서버리스 전송을 하면 `core:network` 전송 계층 재사용을 `network-engineer`와 협의(직접 OkHttp 중복 금지).
 - **지금은 이벤트 셋 미확정** → 인터페이스 + Stub + North Star 이벤트 상수 골격만, 빌드되게.
 - 환경 구분은 **flavor가 담당한다** — dev(`untangle-dev-8372d`)와 prod(`untangle-a5c8e`)가 Firebase 프로젝트부터 갈려 있어, 이벤트 파라미터로 환경을 태깅하지 않는다(#218 태깅은 #256에서 은퇴).
+- **주석 규율(하드 — 커밋 전 자기 검사)**: 코드 주석은 **현재형 제약·근거만** 남긴다. `internal`/`private` 심볼의 서술형 KDoc, 이름·쿼리·시그니처를 풀어 쓴 문장, 테스트 이름을 되풀이한 KDoc, 변경 서사("옛 X 대신"·"지우는 것이 아니라 옮기는 것이다")는 **쓰지 않는다** — 쓰고 나서 리뷰에서 지우는 비용이 그대로 낭비다. 남길 수 있는 것은 코드만으로 복원할 수 없고 다음 편집자가 실수할 사실(실행 순서·값의 비후퇴·플랫폼 제약·외부 계약)을 현재형 1~2줄로 적은 것뿐이다. 커밋 전 `.claude/skills/gradle-build-check/scripts/added-comments.sh`로 이번 변경의 추가 주석을 나열하고 줄마다 "지우면 다음 편집자가 무엇을 잘못하나?"에 답하지 못하는 줄을 지운다(절차: `gradle-build-check` §2-b). 완료 보고에 그 결과를 한 줄 적는다.
 
 ## 입력/출력 프로토콜
 - 입력: gradle 토대 + core:common, North Star 정의
