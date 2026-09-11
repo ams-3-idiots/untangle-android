@@ -877,19 +877,20 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `reaching the top loads sixty more rows until nothing is left`() {
-        store.start(ConversationKind.CHAT, List(130) { ChatMessage.User("m$it").toStored() })
+    fun `reaching the top loads another page until nothing is left`() {
+        val total = 2 * TRANSCRIPT_PAGE_SIZE + 10
+        store.start(ConversationKind.CHAT, List(total) { ChatMessage.User("m$it").toStored() })
         val vm = openChat()
         assertThat(state.history).hasSize(TRANSCRIPT_PAGE_SIZE)
-        assertThat(state.history.first()).isEqualTo(ChatMessage.User("m70"))
-        assertThat(state.historySeqs.first()).isEqualTo(70)
+        assertThat(state.history.first()).isEqualTo(ChatMessage.User("m${total - TRANSCRIPT_PAGE_SIZE}"))
+        assertThat(state.historySeqs.first()).isEqualTo(total - TRANSCRIPT_PAGE_SIZE)
         assertThat(state.hasMore).isTrue()
 
         vm.handleIntent(ChatContract.Intent.LoadMore)
         assertThat(state.history).hasSize(2 * TRANSCRIPT_PAGE_SIZE)
 
         vm.handleIntent(ChatContract.Intent.LoadMore)
-        assertThat(state.history).hasSize(130)
+        assertThat(state.history).hasSize(total)
         assertThat(state.hasMore).isFalse()
 
         // 더 불러올 것이 없으면 창을 늘리지 않는다.
