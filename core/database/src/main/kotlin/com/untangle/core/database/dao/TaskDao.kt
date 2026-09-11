@@ -224,6 +224,14 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE remind_at IS NOT NULL")
     fun observeRemindable(): Flow<List<TaskEntity>>
 
+    /**
+     * 할 일(부모 행)만 센다 — 쪼개기가 쓰는 하위 행은 사용자가 새로 적은 할 일이 아니라 한 할 일의
+     * 조각이라, 함께 세면 "그날 첫 할 일"이 한 번의 쪼개기로 지나가 버린다. 삭제된 행은 포함한다
+     * ("그날 앱을 썼다"는 사실은 나중에 지웠다고 사라지지 않는다).
+     */
+    @Query("SELECT created_at FROM tasks WHERE parent_id IS NULL")
+    suspend fun getCreatedAtStamps(): List<String>
+
     /** 하드 DELETE 금지 — 유일한 예외는 [deleteAll]. */
     @Query("UPDATE tasks SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun softDelete(id: String, deletedAt: String, updatedAt: String)

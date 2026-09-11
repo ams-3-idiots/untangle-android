@@ -22,7 +22,7 @@ import com.untangle.core.navigation.TodoRoute as TodoNavKey
 fun TodoRoute(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
-    autoOpenChatEnabled: Boolean,
+    homeUncovered: Boolean,
     pendingTodoId: String?,
     onPendingTodoConsumed: () -> Unit,
 ) {
@@ -45,8 +45,16 @@ fun TodoRoute(
 
     // 홈 상태를 키에 함께 넣는 이유: 진입 직후엔 로딩이라 한 번은 그냥 흘러가고, 첫 Room 방출로
     // "오늘 0개"가 확정된 순간 다시 물어야 한다.
-    LaunchedEffect(autoOpenChatEnabled, state.isLoading, state.isEmpty) {
-        if (autoOpenChatEnabled) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+    LaunchedEffect(homeUncovered, state.isLoading, state.isEmpty) {
+        if (homeUncovered) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+    }
+
+    // 챗 브레인덤프로 저장된 할 일도 대상이라, 오버레이가 걷혀 홈이 드러나는 순간 다시 판정한다
+    // (홈에서 직접 추가한 경우는 ViewModel이 삽입 직후에 이미 물었다).
+    LaunchedEffect(homeUncovered, state.isLoading) {
+        if (homeUncovered && !state.isLoading) {
+            viewModel.handleIntent(TodoContract.Intent.ConsiderFeedbackPrompt)
+        }
     }
 
     LaunchedEffect(pendingTodoId) {
@@ -73,7 +81,7 @@ fun TodoRoute(
 }
 
 /**
- * @param autoOpenChatEnabled **값이 아니라 [State]로 받는다** — Nav3의 `NavDisplay`는 엔트리를
+ * @param homeUncovered 회고·온보딩 챗·챗 오버레이가 홈을 덮고 있지 않다. **값이 아니라 [State]로 받는다** — Nav3의 `NavDisplay`는 엔트리를
  * 백스택 내용으로만 `remember`하므로(1.1.3 `rememberDecoratedNavEntries`), 아래 `entry { }` 람다가
  * **값**을 캡처하면 백스택이 바뀌기 전까지 갱신되지 않는다. 회고가 화면을 덮은 첫 컴포지션의
  * `false`가 그대로 굳어 자동 오픈이 영영 막히므로, 스냅샷 상태로 건네 컴포즈 시점에 읽는다
@@ -82,7 +90,7 @@ fun TodoRoute(
 fun EntryProviderScope<NavKey>.todoEntry(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
-    autoOpenChatEnabled: State<Boolean>,
+    homeUncovered: State<Boolean>,
     pendingTodoId: State<String?>,
     onPendingTodoConsumed: () -> Unit,
 ) {
@@ -90,7 +98,7 @@ fun EntryProviderScope<NavKey>.todoEntry(
         TodoRoute(
             onNavigate = onNavigate,
             onShowSnackbar = onShowSnackbar,
-            autoOpenChatEnabled = autoOpenChatEnabled.value,
+            homeUncovered = homeUncovered.value,
             pendingTodoId = pendingTodoId.value,
             onPendingTodoConsumed = onPendingTodoConsumed,
         )

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.core.datastore.di.UserDataStore
 import kotlinx.coroutines.flow.Flow
@@ -83,10 +84,20 @@ class UserPreferencesDataSource @Inject constructor(
         .map { prefs -> prefs[ONBOARDING_CHAT_DONE] ?: false }
         .distinctUntilChanged()
 
+    /**
+     * 온보딩 챗을 마친 논리적 날짜(`'YYYY-MM-DD'`); null = 아직 마치지 않음. 플래그만으로는
+     * "방금 마쳤는지"를 알 수 없어, 온보딩 당일을 건너뛰어야 하는 판정(피드백 요청)이 이 값을 읽는다.
+     */
+    val onboardingChatDoneDay: Flow<String?> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[ONBOARDING_CHAT_DONE_DAY] }
+        .distinctUntilChanged()
+
     /** 되돌리는 경로는 없고 로그아웃 [clear]만 지운다. */
     suspend fun setOnboardingChatDone() {
+        val day = logicalTodayKey()
         dataStore.edit { prefs ->
             prefs[ONBOARDING_CHAT_DONE] = true
+            prefs[ONBOARDING_CHAT_DONE_DAY] = day
         }
     }
 
@@ -101,6 +112,28 @@ class UserPreferencesDataSource @Inject constructor(
     suspend fun setLastRevisitDay(day: String) {
         dataStore.edit { prefs ->
             prefs[LAST_REVISIT_DAY] = day
+        }
+    }
+
+    /** 요청 시트를 마지막으로 띄운 논리적 날짜('YYYY-MM-DD'); null = 아직 띄운 적 없음. */
+    val feedbackPromptDay: Flow<String?> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[FEEDBACK_PROMPT_DAY] }
+        .distinctUntilChanged()
+
+    suspend fun setFeedbackPromptDay(day: String) {
+        dataStore.edit { prefs ->
+            prefs[FEEDBACK_PROMPT_DAY] = day
+        }
+    }
+
+    /** 종결 마커 — 보냈거나, 두 번째 노출까지 지나갔으면 true. 이후 다시 청하지 않는다. */
+    val feedbackPromptClosed: Flow<Boolean> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[FEEDBACK_PROMPT_CLOSED] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setFeedbackPromptClosed() {
+        dataStore.edit { prefs ->
+            prefs[FEEDBACK_PROMPT_CLOSED] = true
         }
     }
 
@@ -119,6 +152,9 @@ class UserPreferencesDataSource @Inject constructor(
             prefs.remove(REFRESH_TOKEN)
             prefs.remove(USER_ID)
             prefs.remove(ONBOARDING_CHAT_DONE)
+            prefs.remove(ONBOARDING_CHAT_DONE_DAY)
+            prefs.remove(FEEDBACK_PROMPT_DAY)
+            prefs.remove(FEEDBACK_PROMPT_CLOSED)
         }
     }
 
@@ -127,6 +163,9 @@ class UserPreferencesDataSource @Inject constructor(
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val USER_ID = stringPreferencesKey("userId")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
+        val ONBOARDING_CHAT_DONE_DAY = stringPreferencesKey("onboardingChatDoneDay")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
+        val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
+        val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
     }
 }

@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.datastore.ScriptedDataStore
 import com.untangle.core.datastore.failingRead
 import com.untangle.core.datastore.hangingRead
@@ -39,6 +40,8 @@ class UserPreferencesDataSourceTest {
         val USER_ID = stringPreferencesKey("userId")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
+        val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
+        val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
 
         val SESSION = StoredSession(
             accessToken = "access-1",
@@ -153,6 +156,15 @@ class UserPreferencesDataSourceTest {
     }
 
     @Test
+    fun setOnboardingChatDone_stampsLogicalDay() = runTest {
+        assertThat(source.onboardingChatDoneDay.first()).isNull()
+
+        source.setOnboardingChatDone()
+
+        assertThat(source.onboardingChatDoneDay.first()).isEqualTo(logicalTodayKey())
+    }
+
+    @Test
     fun lastRevisitDay_roundTrips() = runTest {
         assertThat(source.lastRevisitDay.first()).isNull()
 
@@ -162,12 +174,36 @@ class UserPreferencesDataSourceTest {
     }
 
 
+    @Test
+    fun feedbackPromptDay_roundTrips() = runTest {
+        assertThat(source.feedbackPromptDay.first()).isNull()
+
+        source.setFeedbackPromptDay("2026-08-05")
+
+        assertThat(source.feedbackPromptDay.first()).isEqualTo("2026-08-05")
+    }
+
+    @Test
+    fun feedbackPromptClosed_isFalseWhenUnset() = runTest {
+        assertThat(source.feedbackPromptClosed.first()).isFalse()
+    }
+
+    @Test
+    fun setFeedbackPromptClosed_recordsTrue() = runTest {
+        source.setFeedbackPromptClosed()
+
+        assertThat(source.feedbackPromptClosed.first()).isTrue()
+    }
+
+
     /** 로그아웃이 계정 수명을 공유하는 키를 **하나도 남기지 않는다** — 남으면 다음 사용자가 물려받는다. */
     @Test
     fun clear_removesTokensAndOnboardingFlag() = runTest {
         source.updateSession(SESSION)
         source.setOnboardingChatDone()
         source.setLastRevisitDay("2026-08-05")
+        source.setFeedbackPromptDay("2026-08-05")
+        source.setFeedbackPromptClosed()
 
         source.clear()
 
@@ -176,6 +212,9 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[REFRESH_TOKEN]).isNull()
         assertThat(prefs[USER_ID]).isNull()
         assertThat(prefs[ONBOARDING_CHAT_DONE]).isNull()
+        assertThat(source.onboardingChatDoneDay.first()).isNull()
+        assertThat(source.feedbackPromptDay.first()).isNull()
+        assertThat(source.feedbackPromptClosed.first()).isFalse()
     }
 
     /**

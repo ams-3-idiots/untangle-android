@@ -15,8 +15,10 @@ import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.model.todo.toEditDraft
+import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
+import com.untangle.feature.todo.domain.usecase.ConsiderFeedbackPromptUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.SetTodoReminderUseCase
@@ -41,6 +43,8 @@ internal class TodoViewModel @Inject constructor(
     private val saveTodoEdit: SaveTodoEditUseCase,
     private val setReminder: SetTodoReminderUseCase,
     private val repository: TodoRepository,
+    private val considerFeedbackPrompt: ConsiderFeedbackPromptUseCase,
+    private val feedback: FeedbackRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
@@ -90,6 +94,8 @@ internal class TodoViewModel @Inject constructor(
                     if (intent.remindAt != null && !setReminder(id, intent.remindAt)) {
                         notifyReminderRejected()
                     }
+                    // 삽입이 끝난 뒤에 묻는다 — 앞에서 부르면 판정이 방금 적은 행을 못 본다.
+                    askFeedbackIfIdle()
                 }
             }
 
@@ -192,6 +198,27 @@ internal class TodoViewModel @Inject constructor(
                 val id = commitEditAndClose()
                 id?.let { setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = it))) }
             }
+
+            is TodoContract.Intent.SendFeedback -> viewModelScope.launch {
+                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Sending))
+                val sent = feedback.send(intent.text)
+                // 보내는 중에 닫았으면 결과로 시트를 되살리지 않는다 — 전송 자체는 이미 나갔다.
+                if (currentState.feedbackStage == null) return@launch
+                if (sent) {
+                    dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Done))
+                } else {
+                    dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Ask))
+                    setSideEffect(
+                        TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_feedback_send_failure)),
+                    )
+                }
+            }
+
+            TodoContract.Intent.ConsiderFeedbackPrompt ->
+                askFeedbackIfIdle()
+
+            TodoContract.Intent.CloseFeedbackSheet ->
+                dispatch(TodoContract.Event.FeedbackStageChanged(null))
 
             TodoContract.Intent.DeleteFromEdit -> {
                 val id = currentState.editTargetId
@@ -375,7 +402,27 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Event.DiscardPromptOpened -> state.copy(isDiscardPromptOpen = true)
             TodoContract.Event.DiscardPromptClosed -> state.copy(isDiscardPromptOpen = false)
+
+            is TodoContract.Event.FeedbackStageChanged -> state.copy(feedbackStage = event.stage)
         }
+
+    /**
+     * 다른 시트·메뉴가 떠 있으면 청하지 않는다 — 시트 둘이 겹치고, 그 상태로 마커를 박으면 보지도
+     * 못한 요청이 소진된다. 알림 탭으로 상세 시트가 열린 진입이 그 자리다.
+     */
+    private fun askFeedbackIfIdle() {
+        val state = currentState
+        if (state.feedbackStage != null || state.isAddSheetOpen || state.isMenuOpen ||
+            state.editDraft != null
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            if (considerFeedbackPrompt()) {
+                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Ask))
+            }
+        }
+    }
 
     /** 범위는 활성 ∪ 완료 — 좁히면 시트 안에서 완료한 할 일이 시트를 스스로 닫는다. */
     private fun TodoHome.hasTask(id: String): Boolean =

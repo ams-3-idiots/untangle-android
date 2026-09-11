@@ -1,0 +1,25 @@
+package com.untangle.feature.todo.domain.usecase
+
+import com.untangle.core.common.time.logicalToday
+import com.untangle.feature.todo.domain.repository.FeedbackRepository
+import java.time.LocalDate
+import javax.inject.Inject
+
+internal class ConsiderFeedbackPromptUseCase @Inject constructor(
+    private val feedback: FeedbackRepository,
+) {
+    /**
+     * 오늘 적은 할 일이 있고 다른 날짜에도 적은 적이 있을 때 `true` — `true`를 돌려주기 **전에**
+     * 마커를 박는다(띄운 뒤 프로세스가 죽어도 "청했다"로 센다).
+     *
+     * 몇 번째 생성인지는 보지 않는다: 브레인덤프는 한 번의 저장으로 여러 할 일을 쓰고, 노출 횟수는
+     * 마커가 평생 2회로 묶으므로 순번을 세면 걸러지는 것이 사용자뿐이다.
+     */
+    suspend operator fun invoke(today: LocalDate = logicalToday()): Boolean {
+        val days = feedback.createdDays()
+        if (today !in days || days.toSet().size < 2) return false
+        if (!feedback.isPromptAllowed(today)) return false
+        feedback.markPrompted(today)
+        return true
+    }
+}

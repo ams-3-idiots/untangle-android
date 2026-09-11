@@ -10,6 +10,9 @@ import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.model.todo.toEditDraft
 import java.time.LocalTime
 
+/** 피드백 요청 시트의 장면. `null`(State)이 닫힘이라 여기엔 닫힘 값이 없다. */
+internal enum class FeedbackStage { Ask, Sending, Done }
+
 internal interface TodoContract {
 
     /**
@@ -31,6 +34,7 @@ internal interface TodoContract {
         val editDraft: TodoEditDraft? = null,
         val isDiscardPromptOpen: Boolean = false,
         val completingIds: Set<String> = emptySet(),
+        val feedbackStage: FeedbackStage? = null,
     ) : BaseContract.State {
 
         val items: List<Todo> get() = active + done
@@ -86,6 +90,9 @@ internal interface TodoContract {
 
         data object ConsiderAutoOpenChat : Intent
 
+        /** 홈이 보이는 순간의 요청 판정 — 챗에서 저장된 할 일도 이 경로로 잡힌다. */
+        data object ConsiderFeedbackPrompt : Intent
+
         data class ToggleExpand(val id: String) : Intent
 
         /** 홈 카드의 하위 행 체크 — 지연 커밋을 타고 바로 Room에 쓴다(시트 초안과 다른 경로). */
@@ -123,6 +130,10 @@ internal interface TodoContract {
         data object SplitTodo : Intent
 
         data object DeleteFromEdit : Intent
+
+        data class SendFeedback(val text: String) : Intent
+
+        data object CloseFeedbackSheet : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -156,6 +167,9 @@ internal interface TodoContract {
         data object DiscardPromptOpened : Event
 
         data object DiscardPromptClosed : Event
+
+        /** `null` = 시트 닫힘. */
+        data class FeedbackStageChanged(val stage: FeedbackStage?) : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {

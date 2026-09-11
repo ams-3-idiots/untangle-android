@@ -1,0 +1,19 @@
+package com.untangle.feature.todo.data.di
+
+import com.untangle.feature.todo.data.remote.service.ReportService
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import retrofit2.Retrofit
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal object ReportServiceModule {
+
+    @Provides
+    @Singleton
+    fun providesReportService(retrofit: Retrofit): ReportService =
+        retrofit.create(ReportService::class.java)
+}

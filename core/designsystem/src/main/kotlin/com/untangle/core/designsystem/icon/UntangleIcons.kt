@@ -139,6 +139,10 @@ object UntangleIcons {
     val ThumbsDownBold: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down_bold)
 
+    /** Figma Icon/Shield `845:590`. */
+    val Shield: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_shield)
+
     /** 출처가 claude.ai/design 목업(`Tangle Prototype.dc.html`)이라 Figma node id가 없다. */
     val Link: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_link)
