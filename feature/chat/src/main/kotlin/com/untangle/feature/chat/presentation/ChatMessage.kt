@@ -146,7 +146,6 @@ internal fun ChatMessage.Ai.displayText(userName: String?): String =
  */
 internal const val UNKNOWN_TURN_TEXT = "이 답변을 표시하려면 앱을 업데이트해 주세요."
 
-/** 대화 엔드포인트 턴의 결과 버블 base — 기기에 남기는 AI 발화를 가려내는 [toRecordMessages] 기준이다. */
 internal const val TURN_RESULT_BASE = "turn"
 
 /**

@@ -49,16 +49,12 @@ internal interface ChatRepository {
      */
     suspend fun setOnboardingChatDone()
 
-    /** 보관된 지금 세션. 행이 없으면 null. */
     suspend fun loadConversation(): ChatRecord?
 
-    /** 전체 교체 — 한 트랜잭션. `sessionId`가 null이면 부르지 않는다(호출자 책임). */
     suspend fun saveConversation(record: ChatRecord)
 
-    /** 포인터만 비운다 — 옛 세션 행은 남는다. */
     suspend fun startNewConversation()
 
-    /** 서버 세션이 사라졌을 때: 포인터에 만료만 표시한다. 기록은 남는다. */
     suspend fun expireSession()
 
     /** 이미 완료로 체크된 채 저장된 항목 — [applyTurn]이 쓰는 새 행은 전부 `active`다. */

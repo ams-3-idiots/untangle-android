@@ -561,7 +561,6 @@ class ChatRepositoryImplTest {
         )
     }
 
-    /** 만료된 포인터는 다음 전송이 새 세션을 발급하도록 sessionId를 null로 내보낸다 — 메시지는 그대로. */
     @Test
     fun `loadConversation nulls out an expired sessionId but keeps its messages`() = runTest {
         coEvery { conversations.getSession() } returns ChatSessionEntity(sessionId = "s1", expired = true, turnSeq = 4)

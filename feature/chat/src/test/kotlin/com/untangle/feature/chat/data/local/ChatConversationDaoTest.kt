@@ -63,7 +63,6 @@ class ChatConversationDaoTest {
         assertThat(dao.getMessages("s1")).containsExactly(second[0], second[1]).inOrder()
     }
 
-    /** 새로고침(포인터를 다른 세션으로 옮김) 뒤에도 옛 세션의 행은 지워지지 않는다. */
     @Test
     fun replace_forANewSession_doesNotDeleteAnotherSessionsRows() = runTest {
         val rowsA = messages("A", "옛 세션")
