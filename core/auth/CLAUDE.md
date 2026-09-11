@@ -38,7 +38,7 @@
 
 `withContext(NonCancellable)` 안이다 — clear가 인증 게이트를 뒤집어 호출자 스코프를 걷어내므로, 취소 가능한 자리면 자기가 유발한 전환에 자신이 잘린다.
 
-계정 삭제(`feature:settings`)가 직접 부르고, `forceLogout()`(갱신 실패)도 이 지점을 지난다. **세션이 애초에 없었으면 아무것도 지우지 않는다**: 미인증 요청의 401도 여기 닿으므로 지울 세션이 없는데 이름·온보딩 상태만 날아가면 안 된다.
+계정 삭제(`feature:settings`)가 직접 부르고, `forceLogout()`(갱신 실패)도 이 지점을 지난다. **세션이 애초에 없었으면 아무것도 지우지 않는다**: 미인증 요청의 401도 여기 닿으므로 지울 세션이 없는데 온보딩 상태만 날아가면 안 된다.
 
 ## DI 사이클 없음
 `TokenManager → AuthRemoteDataSource → AuthService → Retrofit`인데 그 Retrofit의 `Authenticator`가 `AuthTokenRefresher → TokenManager`다. core:network가 `Retrofit`을 `dagger.Lazy<Call.Factory>`로 지연 빌드해 Authenticator가 **첫 요청에서야** 생성되므로 Lazy가 사이클을 끊는다.
@@ -55,4 +55,3 @@
 - `:app` — `MainActivityViewModel`이 `start()`를 부르고, `authState`로 루트를 그리며, `userId`를 관찰해 계측 신원을 배선한다.
 - `:feature:login` — 게스트 진입은 `ensureGuestSession()`을 불러 실패를 사용자 문구로 번역한다.
 - `:feature:settings` — 계정 삭제(`DELETE /me`) 뒤 `forgetSession()`을 불러 로컬을 비운다.
-- `:feature:onboarding` — 세션을 건드리지 않는다.

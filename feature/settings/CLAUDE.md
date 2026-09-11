@@ -27,7 +27,7 @@
 
 ## 앱 초기화 계약 (`DELETE me`)
 - 사용자가 읽는 행·다이얼로그 라벨은 **"앱 초기화하기"**다 — 계정을 만든 적 없는 게스트 사용자에게 "계정 삭제"는 무엇이 지워지는지 알려주지 못한다. 서버 계약·동작은 그대로다: 이 모듈이 소유하는 파괴적 진입점은 이제 이 하나뿐이고, 여전히 `DELETE me` + `TokenManager.forgetSession()`이다.
-- **서버가 성공(2xx/204)으로 받았을 때만** 로컬 wipe를 실행한다. 순서 고정: ① `TaskDao.deleteAll()`(Room 할 일 — soft-delete 원칙의 유일한 문서화 예외) → ② `TokenManager.forgetSession()`(내부적으로 `UserPreferencesDataSource.clear()` — 토큰·이름·온보딩을 한 번의 원자적 `edit`으로 지우고 인메모리 캐시도 비움, 폐기 없음). prefs를 먼저 비우면 게이트가 즉시 전환돼 남은 wipe가 화면 전환과 경합한다.
+- **서버가 성공(2xx/204)으로 받았을 때만** 로컬 wipe를 실행한다. 순서 고정: ① `TaskDao.deleteAll()`(Room 할 일 — soft-delete 원칙의 유일한 문서화 예외) → ② `TokenManager.forgetSession()`(내부적으로 `UserPreferencesDataSource.clear()` — 토큰·온보딩을 한 번의 원자적 `edit`으로 지우고 인메모리 캐시도 비움, 폐기 없음). prefs를 먼저 비우면 게이트가 즉시 전환돼 남은 wipe가 화면 전환과 경합한다.
 - wipe 각 단계는 **개별 `runCatching`** — 이 지점에선 서버 계정이 이미 사라져 되돌릴 수 없으므로, 한 단계 실패가 세션 clear를 건너뛰게 하거나(죽은 토큰에 갇힘) 위로 전파돼 크래시가 되어선 안 된다. 실패는 로그만 남기고 반환은 성공.
 - wipe 전체는 **`withContext(NonCancellable)`** 안에서 돈다 — ②의 clear가 로그인 게이트를 뒤집어 이 화면의 엔트리와 그 스코프를 걷어내므로, 취소 가능한 자리면 진행 중인 쓰기가 잘린다.
 - 원격 호출은 `runCatchingCancellable` — **취소는 실패 계열이 아니다**. `false`(=서버가 거절했다, 로컬 무변경)로 접으면 서버가 이미 삭제를 처리한 경우까지 "거절"로 보고된다.

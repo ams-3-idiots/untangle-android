@@ -7,7 +7,7 @@
 - **dev flavor에는 보조 진입점 "개발 계정으로 시작하기"가 하나 더 있다.** `POST auth/test-login`은 **멱등**이라(같은 `sub`를 돌려준다) QA가 몇 번을 눌러도 서버에 계정이 쌓이지 않는다 — 주 CTA의 `auth/guest`는 누를 때마다 계정을 하나씩 만든다. **주 CTA를 이 버튼으로 바꾸지 말 것** — QA가 실 발급 경로를 한 번도 안 타면 그 경로의 회귀를 못 잡는다.
 - **콜드스타트 자동 발급이 아니다.** 발급은 언제나 탭 뒤에 나간다. 화면이 남는 이유는 아래 고지 때문이다.
 - **`LegalConsentNotice`는 반드시 남는다**(`presentation/component/`). 만 14세 하한(개인정보 보호법 제22조의2)을 앱 안에서 알리는 **유일한 표면**이라, 화면을 없애면 고지가 함께 사라진다. 이 화면을 자동 발급으로 대체하려는 변경은 먼저 그 고지를 놓을 다른 표면을 만들어야 한다.
-- 게이트(무엇을 그릴지 고르는 판정)는 **app이 소유한다** — `MainActivityViewModel`이 `authState × userName × onboardingChatDone`을 조합해 Splash/Login/Onboarding/App을 고른다. 이 피처는 그중 `Login` 분기가 렌더하는 화면일 뿐이다.
+- 게이트(무엇을 그릴지 고르는 판정)는 **app이 소유한다** — `MainActivityViewModel`이 `authState × onboardingChatDone`을 조합해 Loading/Login/App을 고른다. 이 피처는 그중 `Login` 분기가 렌더하는 화면일 뿐이다.
 - 진입점 `LoginRoute()` — 백스택 목적지도 오버레이도 아니라 `EntryProviderScope` helper가 없고 NavKey를 정의·소비하지 않는다. 루트가 직접 부른다.
 - **토큰 수명주기는 이 피처가 관리하지 않는다.** 메모리 캐시·prefs 영속·콜드스타트 하이드레이션·401 갱신·강제 로그아웃은 전부 **`:core:auth`** 소유다. `POST auth/guest` 자체, "저장된 토큰이 있으면 호출하지 않는다"는 규칙, single-flight 보장도 전부 `TokenManager.ensureGuestSession(): Result<Boolean>`이 소유한다(`true`=새로 발급, `false`=기존 세션이 있어 호출하지 않음). 게스트 경로에서 이 피처는 토큰 문자열을 한 번도 보지 않는다.
 - **토큰을 만지는 유일한 지점은 dev 경로의 `TokenManager.persist()` 호출 한 줄이다**(`LoginRepositoryImpl.commit()`). `auth/test-login` 응답을 `AuthTokens`로 좁혀 넘기고, 저장·캐싱·갱신은 그 뒤 `:core:auth` 안에서 끝난다.
