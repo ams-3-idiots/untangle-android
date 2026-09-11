@@ -421,6 +421,22 @@ internal class ChatViewModel @Inject constructor(
             repository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
             if (onboarding) onboardingSavedCount += picked.size
             dispatch(ChatContract.Event.DumpCardSaved(cardId))
+            analyticsHelper.logChatCardSaved(
+                onboarding = onboarding,
+                cardType = CardType.Dump,
+                offeredCount = card.items.size,
+                savedCount = picked.size,
+            )
+            picked.forEach { item ->
+                analyticsHelper.logTaskCreated(
+                    onboarding = onboarding,
+                    taskId = item.id,
+                    source = CardType.Dump,
+                    sizeAtCreation = item.estimatedMinutes,
+                    titleLength = item.title.length,
+                    parentId = null,
+                )
+            }
             // 온보딩은 첫 저장으로 끝난다 — 완주 문구 뒤에 AI 턴을 더 얹지 않는다.
             if (!onboarding) onSendTurn(dumpSavedText(picked.map { it.title }))
         }
@@ -454,6 +470,30 @@ internal class ChatViewModel @Inject constructor(
             repository.markDone(card.subtasks.filter { it.isDone }.map { it.id })
             if (onboarding) onboardingSavedCount += 1 + card.subtasks.size
             dispatch(ChatContract.Event.SplitCardSaved(cardId))
+            analyticsHelper.logChatCardSaved(
+                onboarding = onboarding,
+                cardType = CardType.Split,
+                offeredCount = card.subtasks.size,
+                savedCount = card.subtasks.size,
+            )
+            analyticsHelper.logTaskSplitSaved(
+                onboarding = onboarding,
+                taskId = card.parent.id,
+                subtaskCount = card.subtasks.size,
+                regenerated = card.regenerated,
+            )
+            // 부모는 세지 않는다 — 쪼갤 대상은 이미 기기에 있던 행일 수 있고 반영은 그 둘을 가르지
+            // 않는다. 없는 생성을 지어내느니 `task_split_saved.task_id`가 부모를 가리키게 둔다.
+            card.subtasks.forEach { subtask ->
+                analyticsHelper.logTaskCreated(
+                    onboarding = onboarding,
+                    taskId = subtask.id,
+                    source = CardType.Split,
+                    sizeAtCreation = null,
+                    titleLength = subtask.title.length,
+                    parentId = card.parent.id,
+                )
+            }
             if (!onboarding) onSendTurn(dumpSavedText(listOf(card.parent.title)))
         }
     }
@@ -532,6 +572,12 @@ internal class ChatViewModel @Inject constructor(
         val onboarding = currentState.onboarding
         viewModelScope.launch {
             dispatch(ChatContract.Event.TurnSent(text))
+            analyticsHelper.logChatTurnSent(
+                onboarding = onboarding,
+                // 리듀서가 올린 뒤의 값 = 이 턴의 번호(1부터). 대화를 갈아 끼우면 0으로 돌아간다.
+                turnIndex = currentState.turnSeq,
+                textLength = text.length,
+            )
             tti.start(TTI_TURN)
             val sessionId = currentState.aiSessionId ?: when (val opened = repository.createSession()) {
                 is ChatOutcome.Success -> opened.value

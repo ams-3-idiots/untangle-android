@@ -55,6 +55,8 @@ internal sealed interface ChatMessage {
         val parent: CardTask,
         val subtasks: List<CardSubtask>,
         val saved: Boolean = false,
+        /** 앞선 초안을 갈아 끼운 카드 — [더 쪼개기]가 저장 전 카드에만 뜨므로 이것이 그 흔적이다. */
+        val regenerated: Boolean = false,
     ) : ChatMessage
 
     /** 중앙 시스템 라인(되돌리기 안내 등) — AI 발화가 아니라 👍/신고가 붙지 않는다. */
@@ -259,15 +261,17 @@ internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int): ChatMessage.DumpCard?
  */
 internal fun List<ChatMessage>.withSplitCard(turn: ChatTurn.Tasks, turnSeq: Int): List<ChatMessage> {
     val parent = turn.tasks.firstOrNull { it.subtasks.isNotEmpty() } ?: return this
+    val isDraft = { m: ChatMessage -> m is ChatMessage.SplitCard && m.parent.id == parent.id && !m.saved }
+    val replacing = any(isDraft)
     val card = ChatMessage.SplitCard(
         // 부모 + 턴 스코프 — 저장된 카드와 같은 부모의 다음 카드가 키를 공유하면 저장·편집 인텐트가
         // 잠긴 카드를 가리킨다.
         id = "split#${parent.id}#$turnSeq",
         parent = parent.toCardTask(),
         subtasks = parent.subtasks.map { CardSubtask(id = it.id, title = it.title) },
+        regenerated = replacing,
     )
-    val isDraft = { m: ChatMessage -> m is ChatMessage.SplitCard && m.parent.id == parent.id && !m.saved }
-    return if (any(isDraft)) map { if (isDraft(it)) card else it } else this + card
+    return if (replacing) map { if (isDraft(it)) card else it } else this + card
 }
 
 /** 인사 버블을 걷어낸다 — 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */

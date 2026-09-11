@@ -1129,4 +1129,111 @@ class ChatViewModelTest {
         assertThat(cards.last().subtasks.map { it.title })
             .containsExactly("박스 사기", "짐 싸기").inOrder()
     }
+
+    // ---- 계측 -----------------------------------------------------------------------------------
+
+    @Test
+    fun `each sent turn is counted where it is sent, numbered from one`() {
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+        vm.handleIntent(ChatContract.Intent.SendTurn("하나 더"))
+
+        val sent = events("chat_turn_sent")
+        assertThat(sent.map { it["turn_index"] }).containsExactly(1, 2).inOrder()
+        assertThat(sent.map { it["text_length"] }).containsExactly(5, 4).inOrder()
+        assertThat(sent.map { it["onboarding"] }).containsExactly(false, false)
+    }
+
+    @Test
+    fun `a failed turn stays in the denominator — it is the failure rate's other half`() {
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable)
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+
+        val sent = events("chat_turn_sent").single()
+        assertThat(sent["turn_index"]).isEqualTo(1)
+        assertThat(events("chat_ai_failed")).hasSize(1)
+        // 응답 종류는 보내는 시점에 모른다 — 실어 두면 실패한 턴에서 거짓이 된다.
+        assertThat(sent).doesNotContainKey("card_type")
+    }
+
+    @Test
+    fun `an onboarding turn is marked as one`() {
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.Enter(onboarding = true))
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("보고서 쓰기"))
+
+        assertThat(events("chat_turn_sent").single()["onboarding"]).isEqualTo(true)
+    }
+
+    @Test
+    fun `saving a dump card counts the offer, the pick, and every row it put on the device`() {
+        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
+            tasksTurn(Task(id = "t1", title = "장보기", estimatedMinutes = 25), sessionTask("t2")),
+        )
+        val vm = startVm()
+        vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
+        val card = state.history.filterIsInstance<ChatMessage.DumpCard>().single()
+        vm.handleIntent(ChatContract.Intent.ToggleDumpItem(card.id, "t2"))
+
+        vm.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
+
+        val saved = events("chat_card_saved").single()
+        assertThat(saved["card_type"]).isEqualTo("dump")
+        assertThat(saved["offered_count"]).isEqualTo(2)
+        assertThat(saved["saved_count"]).isEqualTo(1)
+        // 체크를 뺀 항목은 기기에 없다 — 생성 행도 없다.
+        val created = events("task_created").single()
+        assertThat(created["task_id"]).isEqualTo("t1")
+        assertThat(created["source"]).isEqualTo("ai_dump")
+        assertThat(created["size_at_creation"]).isEqualTo(25)
+        assertThat(created["title_length"]).isEqualTo(3)
+        assertThat(created["parent_id"]).isNull()
+    }
+
+    @Test
+    fun `saving a split card counts the parent once and each step it created`() {
+        val (vm, card) = vmWithSplitCard()
+
+        vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
+
+        val saved = events("chat_card_saved").single()
+        assertThat(saved["card_type"]).isEqualTo("split")
+        // 쪼개기 카드는 저장 때 고를 단계가 없다 — 제안한 만큼 그대로 들어간다.
+        assertThat(saved["offered_count"]).isEqualTo(2)
+        assertThat(saved["saved_count"]).isEqualTo(2)
+
+        val split = events("task_split_saved").single()
+        assertThat(split["task_id"]).isEqualTo("p1")
+        assertThat(split["subtask_count"]).isEqualTo(2)
+        assertThat(split["regenerated"]).isEqualTo(false)
+        assertThat(split["onboarding"]).isEqualTo(false)
+
+        // 부모는 세지 않는다(이미 기기에 있던 행일 수 있다) — 하위 단계만 생성으로 남는다.
+        val created = events("task_created")
+        assertThat(created.map { it["task_id"] }).containsExactly("s1", "s2").inOrder()
+        assertThat(created.map { it["parent_id"] }).containsExactly("p1", "p1")
+        assertThat(created.map { it["source"] }).containsExactly("ai_split", "ai_split")
+        // 카드에 단계별 예상 시간 축이 없다 — 0이 아니라 "모른다".
+        assertThat(created.map { it["size_at_creation"] }.all { it == null }).isTrue()
+    }
+
+    @Test
+    fun `a split card that replaced a draft is saved as regenerated`() {
+        val (vm, card) = vmWithSplitCard()
+        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
+            splitTurn(parentTask(Subtask("s1", "박스 사기"), Subtask("s3", "짐 싸기"))),
+        )
+
+        vm.handleIntent(ChatContract.Intent.RegenerateSplit(card.id))
+        val redrawn = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+        vm.handleIntent(ChatContract.Intent.SaveSplitCard(redrawn.id))
+
+        assertThat(redrawn.id).isNotEqualTo(card.id)
+        assertThat(events("task_split_saved").single()["regenerated"]).isEqualTo(true)
+    }
 }
