@@ -121,20 +121,8 @@ internal fun ChatMode.chipLabel(): String = when (this) {
 
 internal const val GREETING_ID = "greeting"
 
-/** 인사 버블 **시드** 카피 — 렌더 카피는 항상 [greetingText]가 결정하므로 그 "이름 없음" 값과 일치시켜 둔다. */
 internal const val GREETING_TEXT =
     "안녕하세요!\n만나서 반가워요!"
-
-/**
- * 인사 버블 렌더 카피 — **렌더 시점 치환**: 히스토리 시드는 불변, 표시만 바꾼다(이름이 비동기로 늦게
- * 도착해도 반영·히스토리 재작성 없음 = append-only 보존). 개행(`\n`)은 카피의 일부다.
- */
-internal fun greetingText(userName: String?): String =
-    if (userName.isNullOrBlank()) {
-        GREETING_TEXT
-    } else {
-        "안녕하세요, ${userName}님!\n만나서 반가워요!"
-    }
 
 /* Fixed prompt copy — 스크립트 프레이밍 버블(AI 답변이 아니라 👍/👎 미부착; 결과 버블/카드만 AI). */
 internal const val BD_INTRO = "오늘 해야 할 일은 무엇인가요?\n생각나는 대로 적어주시면 정리해드릴게요."
@@ -222,13 +210,6 @@ internal const val ONB_AI_FAILED_ID = "onb_ai_failed"
 internal const val ONB_AI_FAILED_TEXT = "불러오기를 실패했어요"
 
 internal const val ONB_DONE_TEXT = "좋아요, 오늘의 준비는 끝났어요! 이제 홈에서 하나씩 시작해볼까요?"
-
-/** 렌더 시점에 [greetingText]로 카피가 치환되는 인사 버블 id — 일반·온보딩 둘 다(온보딩 인사에도 이름). */
-internal val GREETING_IDS: Set<String> = setOf(GREETING_ID, ONB_GREETING_ID)
-
-/** [Ai] 버블의 표시 카피 — 인사([GREETING_IDS])면 개인화, 그 외 원문. 순수 함수(Composable 없이 테스트). */
-internal fun ChatMessage.Ai.displayText(userName: String?): String =
-    if (id in GREETING_IDS) greetingText(userName) else text
 
 internal const val BD_RESULT_BASE = "bd_result"
 internal const val AD_RESULT_BASE = "ad_result"

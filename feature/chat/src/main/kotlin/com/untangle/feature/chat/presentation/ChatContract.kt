@@ -28,7 +28,7 @@ internal interface ChatContract {
         val splitOptions: List<String> = emptyList(),
         /**
          * 온보딩 분해 실패 안내 단계 — **턴 스코프다**: fresh-State 재구성 분기의 승계 목록
-         * ([onboarding]·[userName]·[entry]·[pickTargets])에 **넣지 말 것**. [freeze]는
+         * ([onboarding]·[entry]·[pickTargets])에 **넣지 말 것**. [freeze]는
          * `Ai`를 히스토리에 보존하므로, 안내 버블이 얼려진 뒤에도 이 값이 남아 있으면 [activeSegment]가
          * 같은 버블을 한 번 더 그린다.
          */
@@ -46,7 +46,6 @@ internal interface ChatContract {
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
         val reportTargetId: String? = null,
-        val userName: String? = null,
     ) : BaseContract.State {
 
         val messages: List<ChatMessage> get() = history + activeSegment(this)
@@ -208,8 +207,6 @@ internal interface ChatContract {
             val title: String?,
             val savedTasks: List<SavedTodo> = emptyList(),
         ) : Event
-
-        data class UserNameChanged(val name: String?) : Event
     }
 
     /**

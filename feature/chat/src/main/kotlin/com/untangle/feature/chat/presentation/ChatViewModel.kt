@@ -147,12 +147,6 @@ internal class ChatViewModel @Inject constructor(
             }
         }
 
-        viewModelScope.launch {
-            repository.observeUserName().collect { name ->
-                dispatch(ChatContract.Event.UserNameChanged(name))
-            }
-        }
-
         if (savedStateHandle.get<Boolean>(KEY_ONBOARDING) == true) {
             enterOnboarding()
         } else if (savedStateHandle.get<String>(KEY_HISTORY) != null) {
@@ -239,13 +233,12 @@ internal class ChatViewModel @Inject constructor(
                     turnSeq = state.turnSeq,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
-                    userName = state.userName,
                     onboarding = state.onboarding,
                 )
             }
 
-            // Fresh-State 재구성의 승계 규율(모든 분기 공통): turnSeq·피드백 세트·userName·
-            // onboarding·entry·pickTargets를 반드시 실어 나른다 — 빠뜨리면 이름·온보딩 세션·피드백
+            // Fresh-State 재구성의 승계 규율(모든 분기 공통): turnSeq·피드백 세트·
+            // onboarding·entry·pickTargets를 반드시 실어 나른다 — 빠뜨리면 온보딩 세션·피드백
             // 표시가 조용히 사라지고 리셋된 카운터는 결과 id를 재발급하며, pickTargets를 날리면
             // [쪼개기] 칩 경로에서 대상 선택 카드가 빈 채로 열린다.
             is ChatContract.Event.ModeSelected ->
@@ -258,7 +251,6 @@ internal class ChatViewModel @Inject constructor(
                     pickTargets = state.pickTargets,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
-                    userName = state.userName,
                     onboarding = state.onboarding,
                 )
 
@@ -278,7 +270,6 @@ internal class ChatViewModel @Inject constructor(
                     pickTargets = state.pickTargets,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
-                    userName = state.userName,
                     onboarding = state.onboarding,
                 )
 
@@ -296,7 +287,6 @@ internal class ChatViewModel @Inject constructor(
                     pickTargets = state.pickTargets,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
-                    userName = state.userName,
                     onboarding = state.onboarding,
                 )
 
@@ -312,7 +302,6 @@ internal class ChatViewModel @Inject constructor(
                         pickTargets = state.pickTargets,
                         thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
-                        userName = state.userName,
                         onboarding = state.onboarding,
                     )
 
@@ -330,7 +319,6 @@ internal class ChatViewModel @Inject constructor(
                         pickTargets = state.pickTargets,
                         thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
-                        userName = state.userName,
                         onboarding = state.onboarding,
                     )
 
@@ -364,7 +352,6 @@ internal class ChatViewModel @Inject constructor(
                     mode = ChatMode.Split,
                     chipEntered = false,
                     onboarding = true,
-                    userName = state.userName,
                 )
 
             is ChatContract.Event.SplitPickToggled ->
@@ -379,7 +366,6 @@ internal class ChatViewModel @Inject constructor(
                     pickTargets = state.pickTargets,
                     thumbsUpIds = state.thumbsUpIds,
                     reportedIds = state.reportedIds,
-                    userName = state.userName,
                     onboarding = state.onboarding,
                 )
 
@@ -402,12 +388,10 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.ReportSubmitted ->
                 state.copy(reportedIds = state.reportedIds + event.id)
 
-            // 인사만 남기는 풀 리셋 — userName은 유지한다(onEnter가 매 오픈 dispatch하므로 떨구면
-            // 인사가 잠깐 탈개인화된다). turnSeq 0 + 피드백 세트 클리어 = 재사용될 id에 유령 표시 없음.
+            // 인사만 남기는 풀 리셋 — turnSeq 0 + 피드백 세트 클리어 = 재사용될 id에 유령 표시 없음.
             ChatContract.Event.FlowReset ->
                 ChatContract.State(
                     history = greetingHistory(),
-                    userName = state.userName,
                 )
 
             // 둘 다 새 AI 턴이라 +1 — BD/AD/CV는 뒤따르는 TurnSubmitted가 한 번 더 올리지만 단조
@@ -423,7 +407,6 @@ internal class ChatViewModel @Inject constructor(
                         pickTargets = state.pickTargets,
                         thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
-                        userName = state.userName,
                         onboarding = state.onboarding,
                     )
                 ChatMode.Split ->
@@ -441,7 +424,6 @@ internal class ChatViewModel @Inject constructor(
                         pickTargets = state.pickTargets,
                         thumbsUpIds = state.thumbsUpIds,
                         reportedIds = state.reportedIds,
-                        userName = state.userName,
                         onboarding = state.onboarding,
                     )
                 ChatMode.None -> state
@@ -505,8 +487,6 @@ internal class ChatViewModel @Inject constructor(
                     pickTargets = event.savedTasks,
                     detailCardId = null,
                 )
-
-            is ChatContract.Event.UserNameChanged -> state.copy(userName = event.name)
         }
 
     private fun onEnter(itemId: String?, onboarding: Boolean, startMode: ChatStartMode?) {

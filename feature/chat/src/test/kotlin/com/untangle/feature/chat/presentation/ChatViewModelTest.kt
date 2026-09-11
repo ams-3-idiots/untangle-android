@@ -33,7 +33,6 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -71,7 +70,6 @@ class ChatViewModelTest {
         }
         every { savedStateHandle.get<Any>(any()) } returns null
         justRun { savedStateHandle.set(any(), any<Any>()) }
-        every { repository.observeUserName() } returns emptyFlow()
         coEvery { repository.homeSnapshot() } returns homeSnapshot()
         coEvery { repository.dump(any()) } returns ChatOutcome.Success(
             DumpResult(

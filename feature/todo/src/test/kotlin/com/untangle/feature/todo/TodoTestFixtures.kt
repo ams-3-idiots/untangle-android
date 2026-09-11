@@ -137,6 +137,5 @@ internal fun revisitRecord(
 
 internal fun revisitState(
     phase: RevisitContract.State.Phase = RevisitContract.State.Phase.Show,
-    userName: String? = null,
     record: RevisitRecord? = null,
-): RevisitContract.State = RevisitContract.State(phase = phase, userName = userName, record = record)
+): RevisitContract.State = RevisitContract.State(phase = phase, record = record)

@@ -36,7 +36,6 @@ import com.untangle.feature.chat.domain.model.SuggestResult
 import com.untangle.feature.chat.domain.model.TaskStatus
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 import java.util.UUID
@@ -50,8 +49,6 @@ internal class ChatRepositoryImpl @Inject constructor(
     private val tti: TtiTracker,
 ) : ChatRepository {
 
-
-    override fun observeUserName(): Flow<String?> = userPreferences.userName
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
 
