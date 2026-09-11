@@ -8,13 +8,14 @@ import com.untangle.core.analytics.tti.TtiOutcome
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.network.error.HttpResponseStatus
+import com.untangle.feature.chat.FakeConversationStore
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatOutcome
-import com.untangle.feature.chat.domain.model.ChatRecord
-import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ConversationKind
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.ReportType
+import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
@@ -46,7 +47,7 @@ import org.junit.Test
 /**
  * The mocked suspend calls never park, so `Dispatchers.setMain(UnconfinedTestDispatcher())` runs
  * every `viewModelScope.launch` to completion — each intent's resulting state is assertable
- * immediately.
+ * immediately. 대화 저장은 [FakeConversationStore]가 계약대로 흉내 내고, 화면은 그 창만 그린다.
  */
 class ChatViewModelTest {
 
@@ -54,6 +55,7 @@ class ChatViewModelTest {
     private val reportRepository: ReportRepository = mockk(relaxed = true)
     private val analyticsHelper: AnalyticsHelper = mockk(relaxed = true)
     private val tti: TtiTracker = mockk(relaxed = true)
+    private val store = FakeConversationStore()
 
     private val logged = mutableListOf<Pair<String, Map<String, Any?>>>()
 
@@ -62,6 +64,8 @@ class ChatViewModelTest {
 
     // SavedStateHandle is Android-backed (Bundle) — a JVM test can only mock it.
     private val savedStateHandle: SavedStateHandle = mockk()
+
+    private val remindAt = "2026-09-10T09:00:00.000Z"
 
     @Before
     fun setUp() {
@@ -75,10 +79,27 @@ class ChatViewModelTest {
         every { repository.observeUserName() } returns emptyFlow()
         coEvery { repository.homeSnapshot() } returns homeSnapshot()
         coEvery { repository.setOnboardingChatDone() } just Runs
-        coEvery { repository.loadConversation() } returns null
-        coEvery { repository.saveConversation(any()) } just Runs
-        coEvery { repository.startNewConversation() } just Runs
-        coEvery { repository.expireSession() } just Runs
+        every { repository.observeConversation(any(), any()) } answers {
+            store.observe(firstArg(), secondArg())
+        }
+        coEvery { repository.startConversation(any(), any()) } coAnswers {
+            store.start(firstArg(), secondArg())
+        }
+        coEvery { repository.appendMessage(any(), any()) } coAnswers {
+            store.append(firstArg(), secondArg())
+        }
+        coEvery { repository.updateMessage(any(), any(), any()) } coAnswers {
+            store.update(firstArg(), secondArg(), thirdArg())
+        }
+        coEvery { repository.replaceMessage(any(), any(), any()) } coAnswers {
+            store.replace(firstArg(), secondArg(), thirdArg())
+        }
+        coEvery { repository.setServerSession(any(), any()) } coAnswers {
+            store.setServerSession(firstArg(), secondArg())
+        }
+        coEvery { repository.setTurnSeq(any(), any()) } coAnswers {
+            store.setTurnSeq(firstArg(), secondArg())
+        }
         coEvery { repository.createSession() } returns ChatOutcome.Success("sess-1")
         coEvery { repository.sessionTasks() } returns emptyList()
         coEvery { repository.applyTurn(any(), any(), any()) } returns emptyList()
@@ -100,6 +121,21 @@ class ChatViewModelTest {
     private var latest: ChatViewModel? = null
 
     private fun startVm(): ChatViewModel = vm().also { latest = it }
+
+    /** 일반 진입까지 마친 VM — 발화는 포인터가 선 대화에만 쓸 수 있다. */
+    private fun openChat(): ChatViewModel = startVm().also { it.handleIntent(ChatContract.Intent.Enter()) }
+
+    /**
+     * 이 뒤로 VM이 SavedStateHandle에 **실제로 쓴** 값을 모으고, 돌려준 함수를 부르면 다음 VM이 그 값을
+     * 읽는다 — 프로세스 데스 복원에선 ChatSheet의 rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지 않는다.
+     */
+    private fun recordSavedState(): () -> Unit {
+        val bundle = mutableMapOf<String, Any?>()
+        every { savedStateHandle.set(any(), any<Any>()) } answers {
+            bundle[firstArg<String>()] = secondArg<Any?>()
+        }
+        return { every { savedStateHandle.get<Any>(any()) } answers { bundle[firstArg<String>()] } }
+    }
 
     private fun sessionTask(id: String, title: String = "일-$id"): Task =
         Task(id = id, title = title)
@@ -135,7 +171,7 @@ class ChatViewModelTest {
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(tasksTurn(sessionTask("t1")))
         coEvery { repository.applyTurn(any(), any(), any()) } returns listOf(sessionTask("t1"))
-        return startVm().also { it.handleIntent(ChatContract.Intent.SendTurn("이사 준비")) }
+        return openChat().also { it.handleIntent(ChatContract.Intent.SendTurn("이사 준비")) }
     }
 
     /** dumped 턴 한 번으로 카드를 세우고, 그 뒤의 턴은 평범한 대화로 돌려놓는다. */
@@ -143,7 +179,7 @@ class ChatViewModelTest {
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(tasksTurn(sessionTask("t1"), sessionTask("t2")))
         val vm = startVm()
-        if (onboarding) vm.handleIntent(ChatContract.Intent.Enter(onboarding = true))
+        vm.handleIntent(ChatContract.Intent.Enter(onboarding))
         vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(ChatTurn.Chat("네", emptyList()))
@@ -167,11 +203,20 @@ class ChatViewModelTest {
         turn: ChatTurn.Tasks = splitTurn(),
     ): Pair<ChatViewModel, ChatMessage.SplitCard> {
         coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(turn)
-        val vm = startVm()
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비 쪼개줘"))
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(ChatTurn.Chat("네", emptyList()))
         return vm to state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+    }
+
+    /** 목록에 이미 있는 "이사 준비"(예상 30분·알림)를 쪼갠 카드 — 서버는 두 축을 보낸 그대로 돌려준다. */
+    private fun vmWithExistingParentSplit(): Pair<ChatViewModel, ChatMessage.SplitCard> {
+        val onList = Task(id = "p1", title = "이사 준비", remindAt = remindAt, estimatedMinutes = 30)
+        coEvery { repository.sessionTasks() } returns listOf(onList)
+        return vmWithSplitCard(
+            splitTurn(onList.copy(subtasks = listOf(Subtask("s1", "박스 사기"), Subtask("s2", "업체 예약")))),
+        )
     }
 
     // ---- 온보딩 -----------------------------------------------------------------------------------
@@ -185,15 +230,15 @@ class ChatViewModelTest {
         coVerify(exactly = 1) { repository.setOnboardingChatDone() }
         assertThat(state.onboarding).isTrue()
         assertThat(state.history).isEqualTo(onboardingGreetingHistory())
-        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai(ONB_ASK_ID, ONB_ASK_TEXT))
+        assertThat(state.conversationId).isEqualTo(store.pointer(ConversationKind.ONBOARDING))
         assertThat(state.inputEnabled).isTrue()
         assertThat(state.homeCtaVisible).isFalse()
         assertThat(state.entryChips).isFalse()
     }
 
     @Test
-    fun `onboarding enter seeds without waiting on any suspend read`() {
-        // 유일한 suspend 호출을 영원히 매달아 둔다 — 진입 시드가 그것을 기다렸다면 빈 화면이 된다.
+    fun `onboarding enter seeds without waiting on the flag write`() {
+        // 플래그 write를 영원히 매달아 둔다 — 진입 시드가 그것을 기다렸다면 빈 화면이 된다.
         coEvery { repository.setOnboardingChatDone() } coAnswers { awaitCancellation() }
 
         val vm = startVm()
@@ -217,9 +262,9 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `an onboarding entry is not overwritten by a restored session's entry resolution`() = runTest {
+    fun `an onboarding entry is not overwritten by a restored session's entry resolution`() {
         // 직전 세션이 **일반** 챗이었다면 복원된 SavedStateHandle의 온보딩 플래그가 false라, init의
-        // 진입 복원이 도는 중에 온보딩 진입이 들어온다 — 늦게 도착한 조회가 시드를 덮으면 안 된다.
+        // 진입이 도는 중에 온보딩 진입이 들어온다 — 늦게 도착한 조회가 온보딩 화면에 닿으면 안 된다.
         every { savedStateHandle.get<Boolean>("chat.onboarding") } returns false
         val snapshot = CompletableDeferred<HomeSnapshot>()
         coEvery { repository.homeSnapshot() } coAnswers { snapshot.await() }
@@ -229,7 +274,9 @@ class ChatViewModelTest {
         snapshot.complete(homeSnapshot(active = listOf(savedTodo("t1", title = "빨래"))))
 
         assertThat(state.onboarding).isTrue()
+        assertThat(state.conversationId).isEqualTo(store.pointer(ConversationKind.ONBOARDING))
         assertThat(state.history).isEqualTo(onboardingGreetingHistory())
+        assertThat(state.pickTargets).isEmpty()
         assertThat(state.entryChips).isFalse()
     }
 
@@ -348,15 +395,34 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `an onboarding session neither reads nor writes the stored conversation`() {
+    fun `onboarding is stored as its own conversation and the regular chat never shows it`() {
         val vm = startVm()
         vm.handleIntent(ChatContract.Intent.Enter(onboarding = true))
-
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+        val onboardingId = store.pointer(ConversationKind.ONBOARDING)!!
 
-        assertThat(state.aiSessionId).isEqualTo("sess-1")
-        coVerify(exactly = 0) { repository.loadConversation() }
-        coVerify(exactly = 0) { repository.saveConversation(any()) }
+        vm.handleIntent(ChatContract.Intent.Enter())
+
+        assertThat(store.messages(onboardingId)).contains(ChatMessage.User("이사 준비"))
+        assertThat(state.onboarding).isFalse()
+        assertThat(state.conversationId).isEqualTo(store.pointer(ConversationKind.CHAT))
+        assertThat(state.history).isEqualTo(greetingHistory())
+    }
+
+    @Test
+    fun `a finished onboarding comes back finished after process death`() {
+        val restore = recordSavedState()
+        val (vm, card) = vmWithDumpCard(onboarding = true)
+        vm.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
+        restore()
+
+        startVm()
+
+        assertThat(state.onboarding).isTrue()
+        assertThat(state.onboardingDone).isTrue()
+        assertThat(state.messages.last()).isEqualTo(ChatMessage.HomeCta)
+        assertThat(state.inputEnabled).isFalse()
+        assertThat(state.history.filterIsInstance<ChatMessage.DumpCard>().single().saved).isTrue()
     }
 
     @Test
@@ -389,17 +455,19 @@ class ChatViewModelTest {
     fun `a sent turn posts the user bubble and waits with a typing indicator`() {
         val gate = CompletableDeferred<ChatOutcome<ChatTurn>>()
         coEvery { repository.chat(any(), any(), any()) } coAnswers { gate.await() }
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
         assertThat(state.history).contains(ChatMessage.User("이사 준비"))
         assertThat(state.messages.last()).isEqualTo(ChatMessage.Typing)
+        // 타이핑은 live 마커다 — 저장된 전사에는 없다.
+        assertThat(state.history).doesNotContain(ChatMessage.Typing)
     }
 
     @Test
     fun `the first turn opens a session and the next one reuses it`() {
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
         vm.handleIntent(ChatContract.Intent.SendTurn("하나 더"))
@@ -412,7 +480,7 @@ class ChatViewModelTest {
     fun `the turn carries the snapshot taken at send time`() {
         val snapshot = listOf(sessionTask("t1"))
         coEvery { repository.sessionTasks() } returns snapshot
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
@@ -429,7 +497,7 @@ class ChatViewModelTest {
             tasksTurn(sessionTask("t2")).copy(changes = mapOf("t2" to ChangeType.EDITED)),
         )
         coEvery { repository.applyTurn(any(), any(), any()) } returns applied
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
@@ -480,17 +548,29 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `an expired session is dropped so the next turn opens a new one`() {
-        val vm = startVm()
+    fun `after the session expires the next turn opens a new one and carries on in the same conversation`() {
+        coEvery { repository.createSession() } returnsMany listOf(
+            ChatOutcome.Success("sess-1"),
+            ChatOutcome.Success("sess-2"),
+        )
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+        val conversationId = state.conversationId
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Failure(HttpResponseStatus.NotFound)
         vm.handleIntent(ChatContract.Intent.SendTurn("음"))
         assertThat(state.aiSessionId).isNull()
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Success(ChatTurn.Chat("다시 이어갈게요", emptyList()))
 
         vm.handleIntent(ChatContract.Intent.SendTurn("다시"))
 
-        coVerify(exactly = 2) { repository.createSession() }
+        coVerify { repository.chat("sess-2", "다시", any()) }
+        assertThat(state.aiSessionId).isEqualTo("sess-2")
+        assertThat(state.conversationId).isEqualTo(conversationId)
+        assertThat(store.conversationIds(ConversationKind.CHAT)).hasSize(1)
+        assertThat(state.history.filterIsInstance<ChatMessage.User>().map { it.text })
+            .containsExactly("이사 준비", "음", "다시").inOrder()
     }
 
     @Test
@@ -499,7 +579,7 @@ class ChatViewModelTest {
         // 할당량 문구와 다른 문구가 같은 UiText.Res(0)으로 보인다(#227).
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Failure(HttpResponseStatus.TooManyRequests, quotaExceeded = true)
-        val vm = startVm()
+        val vm = openChat()
 
         vm.sideEffect.test {
             vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
@@ -514,7 +594,7 @@ class ChatViewModelTest {
     fun `a turn sent while thinking is ignored`() {
         val gate = CompletableDeferred<ChatOutcome<ChatTurn>>()
         coEvery { repository.chat(any(), any(), any()) } coAnswers { gate.await() }
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
         vm.handleIntent(ChatContract.Intent.SendTurn("또 있어요"))
@@ -523,10 +603,26 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `a late answer lands in the conversation it was sent from, never in the next one`() {
+        val gate = CompletableDeferred<ChatOutcome<ChatTurn>>()
+        coEvery { repository.chat(any(), any(), any()) } coAnswers { gate.await() }
+        val vm = openChat()
+        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+        val chatId = state.conversationId!!
+
+        vm.handleIntent(ChatContract.Intent.Enter(onboarding = true))
+        gate.complete(ChatOutcome.Success(ChatTurn.Chat("늦은 답", listOf("오늘", "내일"))))
+
+        assertThat(store.messages(chatId).last()).isEqualTo(ChatMessage.Ai("turn#1", "늦은 답"))
+        assertThat(state.history).isEqualTo(onboardingGreetingHistory())
+        assertThat(state.options).isEmpty()
+    }
+
+    @Test
     fun `an AI failure is bucketed, not carried as a message`() {
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable)
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
@@ -538,7 +634,7 @@ class ChatViewModelTest {
 
     @Test
     fun `a successful AI turn opens and closes exactly one trace`() {
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
@@ -550,7 +646,7 @@ class ChatViewModelTest {
     fun `a failed AI turn closes the trace as a failure`() {
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable)
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
@@ -571,7 +667,7 @@ class ChatViewModelTest {
 
     @Test
     fun `report targets the turn-scoped result id and flags that line in the submitted transcript`() {
-        val vm = startVm()
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
         val targetId = liveResultId
 
@@ -592,7 +688,7 @@ class ChatViewModelTest {
     @Test
     fun `report submits the server AI session id and marks the message on success`() {
         coEvery { reportRepository.submit(any(), any(), any(), any()) } returns true
-        val vm = startVm()
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
         val targetId = liveResultId
 
@@ -610,7 +706,7 @@ class ChatViewModelTest {
     @Test
     fun `a report without detail text submits empty content instead of a localized reason label`() {
         coEvery { reportRepository.submit(any(), any(), any(), any()) } returns true
-        val vm = startVm()
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
         vm.handleIntent(ChatContract.Intent.ReportMessage(liveResultId))
@@ -622,7 +718,7 @@ class ChatViewModelTest {
     @Test
     fun `a rejected report leaves the message unmarked`() {
         coEvery { reportRepository.submit(any(), any(), any(), any()) } returns false
-        val vm = startVm()
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
         val targetId = liveResultId
 
@@ -636,7 +732,7 @@ class ChatViewModelTest {
     @Test
     fun `the feedback marks stay on their line as the conversation moves on`() {
         coEvery { reportRepository.submit(any(), any(), any(), any()) } returns true
-        val vm = startVm()
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
         val targetId = liveResultId
         vm.handleIntent(ChatContract.Intent.ThumbsUp(targetId))
@@ -650,40 +746,38 @@ class ChatViewModelTest {
         assertThat(state.reportedIds).containsExactly(targetId)
     }
 
-    // ---- 보관된 대화 · 진입 -------------------------------------------------------------------------
+    // ---- 저장된 대화 · 진입 -------------------------------------------------------------------------
 
     @Test
-    fun `a restored session picks the conversation back up from the store`() {
-        // 프로세스 데스 복원에선 ChatSheet의 rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지
-        // 않는다 — 첫 세션이 SavedStateHandle에 **실제로 쓴** 값을 되먹여 그 상황을 만든다.
-        val bundle = mutableMapOf<String, Any?>()
-        every { savedStateHandle.set(any(), any<Any>()) } answers {
-            bundle[firstArg<String>()] = secondArg<Any?>()
-        }
-        startVm().handleIntent(ChatContract.Intent.Enter())
-        every { savedStateHandle.get<Any>(any()) } answers { bundle[firstArg<String>()] }
-        coEvery { repository.loadConversation() } returns ChatRecord(
-            sessionId = "sess-1",
-            turnSeq = 2,
-            messages = listOf(ChatRecordMessage(id = "", fromUser = true, text = "이사 준비")),
-        )
+    fun `a process-death restore picks the stored conversation back up and numbers the next turn after it`() {
+        val restore = recordSavedState()
+        openChat().handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+        restore()
 
-        startVm()
+        val vm = startVm()
 
+        assertThat(state.history).containsExactly(
+            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
+            ChatMessage.User("이사 준비"),
+            ChatMessage.Ai("turn#1", "네, 알겠어요"),
+        ).inOrder()
         assertThat(state.aiSessionId).isEqualTo("sess-1")
-        assertThat(state.turnSeq).isEqualTo(2)
-        assertThat(state.history).containsExactly(ChatMessage.User("이사 준비"))
         assertThat(state.resumed).isTrue()
+
+        vm.handleIntent(ChatContract.Intent.SendTurn("하나 더"))
+
+        // 턴 번호는 포인터에 산다 — 0부터 다시 세면 새 결과 버블이 복원된 turn#1과 겹친다.
+        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai("turn#2", "네, 알겠어요"))
+        coVerify(exactly = 1) { repository.createSession() }
     }
 
     @Test
     fun `an entry with a stored conversation continues it instead of greeting again`() {
-        coEvery { repository.loadConversation() } returns ChatRecord(
-            sessionId = "sess-1",
-            turnSeq = 4,
-            messages = listOf(
-                ChatRecordMessage(id = "", fromUser = true, text = "이사 준비"),
-                ChatRecordMessage(id = "turn#4", fromUser = false, text = "어떤 것부터 할까요?"),
+        store.start(
+            ConversationKind.CHAT,
+            listOf(
+                ChatMessage.User("이사 준비").toStored(),
+                ChatMessage.Ai("turn#4", "어떤 것부터 할까요?").toStored(),
             ),
         )
 
@@ -693,90 +787,152 @@ class ChatViewModelTest {
             ChatMessage.User("이사 준비"),
             ChatMessage.Ai("turn#4", "어떤 것부터 할까요?"),
         ).inOrder()
-        assertThat(state.aiSessionId).isEqualTo("sess-1")
-        assertThat(state.turnSeq).isEqualTo(4)
-        // 이어보기 대화 뒤에 인사·진입 칩이 다시 붙으면 안 된다 — 진입 조회 자체를 타지 않는다.
+        // 이어보기 대화 뒤에 인사·진입 칩이 다시 붙으면 안 된다.
         assertThat(state.entryChips).isFalse()
-        coVerify(exactly = 0) { repository.homeSnapshot() }
+        assertThat(state.resumed).isTrue()
+        coVerify(exactly = 0) { repository.startConversation(any(), any()) }
     }
 
     @Test
-    fun `an expired stored session keeps its lines and opens a new session on the next send`() {
-        coEvery { repository.loadConversation() } returns ChatRecord(
-            sessionId = null,
-            turnSeq = 3,
-            messages = listOf(ChatRecordMessage(id = "", fromUser = true, text = "이사 준비")),
-        )
-        val vm = startVm()
-
-        vm.handleIntent(ChatContract.Intent.Enter())
-
-        assertThat(state.history).containsExactly(ChatMessage.User("이사 준비"))
-        assertThat(state.aiSessionId).isNull()
-        coVerify(exactly = 0) { repository.homeSnapshot() }
-
-        vm.handleIntent(ChatContract.Intent.SendTurn("다시"))
-
-        coVerify(exactly = 1) { repository.createSession() }
-        assertThat(state.aiSessionId).isEqualTo("sess-1")
-    }
-
-    @Test
-    fun `an entry with nothing stored opens on the greeting with today's split targets`() {
+    fun `an entry with nothing stored starts a conversation on the greeting with today's split targets`() {
         coEvery { repository.homeSnapshot() } returns homeSnapshot(active = listOf(savedTodo("t1")))
 
         startVm().handleIntent(ChatContract.Intent.Enter())
 
-        assertThat(state.pickTargets).containsExactly(savedTodo("t1"))
+        assertThat(state.conversationId).isEqualTo(store.pointer(ConversationKind.CHAT))
         assertThat(state.history).containsExactly(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.pickTargets).containsExactly(savedTodo("t1"))
         assertThat(state.entryChips).isTrue()
+        assertThat(state.resumed).isFalse()
     }
 
     @Test
-    fun `a finished turn stores the user line and the answer, never the framing copy`() {
-        val records = mutableListOf<ChatRecord>()
-        coEvery { repository.saveConversation(capture(records)) } just Runs
-        val vm = startVm()
-        vm.handleIntent(ChatContract.Intent.Enter())
+    fun `everything on the transcript is stored, cards included`() {
+        val (_, card) = vmWithDumpCard()
 
-        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
-
-        val saved = records.last()
-        assertThat(saved.sessionId).isEqualTo("sess-1")
-        assertThat(saved.turnSeq).isEqualTo(1)
-        assertThat(saved.messages).containsExactly(
-            ChatRecordMessage(id = "", fromUser = true, text = "이사 준비"),
-            ChatRecordMessage(id = "turn#1", fromUser = false, text = "네, 알겠어요"),
+        assertThat(state.history).containsExactly(
+            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
+            ChatMessage.User("정리해줘"),
+            ChatMessage.Ai("turn#1", "정리했어요"),
+            card,
         ).inOrder()
     }
 
     @Test
-    fun `an expired session only marks the pointer, keeping the stored lines`() {
-        val vm = startVm()
-        vm.handleIntent(ChatContract.Intent.Enter())
-        vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
-        coEvery { repository.chat(any(), any(), any()) } returns
-            ChatOutcome.Failure(HttpResponseStatus.NotFound)
+    fun `a card and its checks come back as they were when the conversation is opened again`() {
+        val (vm, card) = vmWithDumpCard()
+        vm.handleIntent(ChatContract.Intent.ToggleDumpItem(card.id, "t2"))
 
-        vm.handleIntent(ChatContract.Intent.SendTurn("음"))
+        startVm().handleIntent(ChatContract.Intent.Enter())
 
-        coVerify(exactly = 1) { repository.expireSession() }
-        coVerify(exactly = 0) { repository.startNewConversation() }
-        assertThat(state.history).contains(ChatMessage.User("이사 준비"))
+        val restored = state.history.filterIsInstance<ChatMessage.DumpCard>().single()
+        assertThat(restored.id).isEqualTo(card.id)
+        assertThat(restored.checked).containsExactly("t1")
+        assertThat(restored.sessionId).isEqualTo("sess-1")
     }
 
     @Test
-    fun `re-entering a live conversation neither reloads nor re-greets it`() {
-        val vm = startVm()
-        vm.handleIntent(ChatContract.Intent.Enter())
+    fun `a restored draft saves under the session that made it even after that session expired`() {
+        coEvery { repository.createSession() } returnsMany listOf(
+            ChatOutcome.Success("sess-1"),
+            ChatOutcome.Success("sess-2"),
+        )
+        val (vm, card) = vmWithDumpCard()
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.NotFound)
+        vm.handleIntent(ChatContract.Intent.SendTurn("음"))
+        coEvery { repository.chat(any(), any(), any()) } returns
+            ChatOutcome.Success(ChatTurn.Chat("네", emptyList()))
+        val reopened = startVm().also { it.handleIntent(ChatContract.Intent.Enter()) }
+        assertThat(state.aiSessionId).isNull()
+
+        reopened.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
+
+        coVerify { repository.applyTurn("sess-1", emptyList(), listOf(sessionTask("t1"), sessionTask("t2"))) }
+        assertThat(state.history.filterIsInstance<ChatMessage.DumpCard>().single().saved).isTrue()
+    }
+
+    @Test
+    fun `re-entering a live conversation neither restarts nor re-greets it`() {
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
         val before = state.history
 
         vm.handleIntent(ChatContract.Intent.Enter())
 
         assertThat(state.history).isEqualTo(before)
-        coVerify(exactly = 1) { repository.loadConversation() }
+        coVerify(exactly = 1) { repository.startConversation(any(), any()) }
         coVerify(exactly = 1) { repository.homeSnapshot() }
+    }
+
+    @Test
+    fun `re-entering while the chips are up reads the split targets again`() {
+        val vm = openChat()
+        coEvery { repository.homeSnapshot() } returns homeSnapshot(active = listOf(savedTodo("t9")))
+
+        vm.handleIntent(ChatContract.Intent.Enter())
+
+        assertThat(state.pickTargets).containsExactly(savedTodo("t9"))
+        coVerify(exactly = 1) { repository.startConversation(any(), any()) }
+    }
+
+    @Test
+    fun `reaching the top loads sixty more rows until nothing is left`() {
+        store.start(ConversationKind.CHAT, List(130) { ChatMessage.User("m$it").toStored() })
+        val vm = openChat()
+        assertThat(state.history).hasSize(TRANSCRIPT_PAGE_SIZE)
+        assertThat(state.history.first()).isEqualTo(ChatMessage.User("m70"))
+        assertThat(state.historySeqs.first()).isEqualTo(70)
+        assertThat(state.hasMore).isTrue()
+
+        vm.handleIntent(ChatContract.Intent.LoadMore)
+        assertThat(state.history).hasSize(2 * TRANSCRIPT_PAGE_SIZE)
+
+        vm.handleIntent(ChatContract.Intent.LoadMore)
+        assertThat(state.history).hasSize(130)
+        assertThat(state.hasMore).isFalse()
+
+        // 더 불러올 것이 없으면 창을 늘리지 않는다.
+        vm.handleIntent(ChatContract.Intent.LoadMore)
+        verify(exactly = 0) { repository.observeConversation(any(), 4 * TRANSCRIPT_PAGE_SIZE) }
+    }
+
+    @Test
+    fun `a row that cannot be read is skipped and the rest keep their list keys`() {
+        store.start(
+            ConversationKind.CHAT,
+            listOf(
+                ChatMessage.User("이사 준비").toStored(),
+                StoredMessage(messageId = "", payload = "{broken"),
+                ChatMessage.Ai("turn#1", "네").toStored(),
+            ),
+        )
+
+        openChat()
+
+        assertThat(state.history)
+            .containsExactly(ChatMessage.User("이사 준비"), ChatMessage.Ai("turn#1", "네")).inOrder()
+        assertThat(state.historySeqs).containsExactly(0, 2).inOrder()
+    }
+
+    @Test
+    fun `the home card's split turn waits until the conversation is ready`() {
+        val ready = CompletableDeferred<Unit>()
+        coEvery { repository.startConversation(any(), any()) } coAnswers {
+            ready.await()
+            store.start(firstArg(), secondArg())
+        }
+        coEvery { repository.getSplitTargetTitle("task-9") } returns "이사 준비"
+        val vm = startVm()
+
+        vm.handleIntent(ChatContract.Intent.Enter())
+        vm.handleIntent(ChatContract.Intent.EnterSplitTarget("task-9"))
+        coVerify(exactly = 0) { repository.chat(any(), any(), any()) }
+        ready.complete(Unit)
+
+        coVerify { repository.chat("sess-1", "이사 준비 쪼개줘", any()) }
+        assertThat(state.history.first()).isEqualTo(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history).contains(ChatMessage.User("이사 준비 쪼개줘"))
     }
 
     // ---- 카드 · 칩 · 되돌리기 ------------------------------------------------------------------------
@@ -789,7 +945,7 @@ class ChatViewModelTest {
             tasksTurn(sessionTask("t1"), sessionTask("t2"))
                 .copy(changes = mapOf("t1" to ChangeType.EDITED, "t2" to ChangeType.CREATED)),
         )
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
 
@@ -799,6 +955,7 @@ class ChatViewModelTest {
         assertThat(card.items.map { it.id }).containsExactly("t2")
         assertThat(card.checked).containsExactly("t2")
         assertThat(card.saved).isFalse()
+        assertThat(card.sessionId).isEqualTo("sess-1")
     }
 
     @Test
@@ -806,7 +963,7 @@ class ChatViewModelTest {
         coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
             tasksTurn(sessionTask("t1")).copy(changes = mapOf("t1" to ChangeType.EDITED)),
         )
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
 
@@ -881,6 +1038,8 @@ class ChatViewModelTest {
         assertThat(card.parent.title).isEqualTo("이사 준비")
         assertThat(card.saved).isFalse()
         assertThat(card.subtasks.map { it.title }).containsExactly("박스 사기", "업체 예약").inOrder()
+        // 목록에 있던 부모 — 보낸 값이 저장의 기준선이 된다.
+        assertThat(card.baseline).isEqualTo(CardTask("p1", "일-p1"))
     }
 
     @Test
@@ -900,7 +1059,7 @@ class ChatViewModelTest {
     fun `answering an option clears the options so the pills leave with the answer`() {
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(ChatTurn.Chat("어떤 게 급한가요?", listOf("오늘", "내일")))
-        val vm = startVm()
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("음"))
         assertThat(state.options).isNotEmpty()
         coEvery { repository.chat(any(), any(), any()) } returns
@@ -934,8 +1093,7 @@ class ChatViewModelTest {
 
     @Test
     fun `the dump chip trades the greeting for one of the three guidance lines`() {
-        val vm = startVm()
-        vm.handleIntent(ChatContract.Intent.Enter())
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.TapDumpChip(introIndex = 1))
 
@@ -947,8 +1105,7 @@ class ChatViewModelTest {
     @Test
     fun `the split chip asks its question and lists today's active tasks`() {
         coEvery { repository.homeSnapshot() } returns homeSnapshot(active = listOf(savedTodo("t1")))
-        val vm = startVm()
-        vm.handleIntent(ChatContract.Intent.Enter())
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.TapSplitChip)
 
@@ -961,8 +1118,7 @@ class ChatViewModelTest {
 
     @Test
     fun `typing without picking a chip only drops the chips, keeping the greeting`() {
-        val vm = startVm()
-        vm.handleIntent(ChatContract.Intent.Enter())
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
@@ -975,8 +1131,7 @@ class ChatViewModelTest {
 
     @Test
     fun `the restart is asked for first and cancelling leaves the conversation alone`() {
-        val vm = startVm()
-        vm.handleIntent(ChatContract.Intent.Enter())
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
         val before = state.history
 
@@ -986,52 +1141,46 @@ class ChatViewModelTest {
 
         assertThat(state.restartDialog).isFalse()
         assertThat(state.history).isEqualTo(before)
-        coVerify(exactly = 0) { repository.startNewConversation() }
+        assertThat(store.conversationIds(ConversationKind.CHAT)).hasSize(1)
     }
 
     @Test
-    fun `confirming the restart opens a new session behind a system line`() {
-        val vm = startVm()
-        vm.handleIntent(ChatContract.Intent.Enter())
+    fun `confirming the restart moves to a new conversation behind a system line and keeps the old one`() {
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
+        val oldId = state.conversationId!!
+        vm.handleIntent(ChatContract.Intent.ThumbsUp(liveResultId))
         vm.handleIntent(ChatContract.Intent.RequestRestart)
 
         vm.handleIntent(ChatContract.Intent.ConfirmRestart)
 
-        coVerify(exactly = 1) { repository.startNewConversation() }
-        coVerify(exactly = 0) { repository.expireSession() }
         assertThat(state.restartDialog).isFalse()
+        assertThat(state.conversationId).isNotEqualTo(oldId)
+        assertThat(state.history).containsExactly(
+            ChatMessage.System(RESTART_NOTICE),
+            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
+        ).inOrder()
         assertThat(state.aiSessionId).isNull()
         assertThat(state.entryChips).isTrue()
-        assertThat(state.history.first()).isEqualTo(ChatMessage.System(RESTART_NOTICE))
-        assertThat(state.history).contains(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
-        assertThat(state.history.filterIsInstance<ChatMessage.User>()).isEmpty()
         assertThat(state.undoVisible).isFalse()
+        // 새 대화의 turn#1은 옛 대화의 것과 id가 같다 — 피드백 표시가 따라오면 유령 표시다.
+        assertThat(state.thumbsUpIds).isEmpty()
+        assertThat(store.messages(oldId)).contains(ChatMessage.User("이사 준비"))
     }
 
     @Test
     fun `the restart is ignored while the turn is still in flight`() {
         val gate = CompletableDeferred<ChatOutcome<ChatTurn>>()
         coEvery { repository.chat(any(), any(), any()) } coAnswers { gate.await() }
-        val vm = startVm()
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
         vm.handleIntent(ChatContract.Intent.ConfirmRestart)
 
-        coVerify(exactly = 0) { repository.startNewConversation() }
+        // 진입이 세운 대화 하나뿐이다.
+        coVerify(exactly = 1) { repository.startConversation(any(), any()) }
         assertThat(state.thinking).isTrue()
         assertThat(state.history).contains(ChatMessage.User("이사 준비"))
-    }
-
-    @Test
-    fun `entering from a home card sends the split request as a plain turn`() {
-        coEvery { repository.getSplitTargetTitle("task-9") } returns "이사 준비"
-        val vm = startVm()
-
-        vm.handleIntent(ChatContract.Intent.EnterSplitTarget("task-9"))
-
-        coVerify { repository.chat("sess-1", "이사 준비 쪼개줘", any()) }
-        assertThat(state.history).contains(ChatMessage.User("이사 준비 쪼개줘"))
     }
 
     @Test
@@ -1050,7 +1199,7 @@ class ChatViewModelTest {
             title = "이사 준비하기",
             description = "주말까지",
             estimatedMinutes = 30,
-            remindAt = "2026-09-10T09:00:00.000Z",
+            remindAt = remindAt,
         ),
         subtasks = listOf(
             CardSubtask("s1", "박스 주문", isDone = true),
@@ -1059,19 +1208,19 @@ class ChatViewModelTest {
     )
 
     @Test
-    fun `the edit sheet only redraws the card draft — nothing is sent or written`() {
+    fun `the edit sheet only redraws the card draft — nothing goes to the server or the task list`() {
         val (vm, card) = vmWithSplitCard()
 
         vm.handleIntent(editIntent(card))
 
-        // 첫 쪼개기 턴 1회뿐 — 초안 편집은 서버로도 기기로도 가지 않는다.
+        // 첫 쪼개기 턴 1회뿐 — 초안 편집은 서버로도 할 일 목록으로도 가지 않는다.
         coVerify(exactly = 1) { repository.applyTurn(any(), any(), any()) }
         coVerify(exactly = 1) { repository.chat(any(), any(), any()) }
         val edited = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
         assertThat(edited.id).isEqualTo(card.id)
         assertThat(edited.parent.title).isEqualTo("이사 준비하기")
         assertThat(edited.parent.estimatedMinutes).isEqualTo(30)
-        assertThat(edited.parent.remindAt).isEqualTo("2026-09-10T09:00:00.000Z")
+        assertThat(edited.parent.remindAt).isEqualTo(remindAt)
         assertThat(edited.subtasks.map { it.title }).containsExactly("박스 주문", "업체 예약").inOrder()
         assertThat(edited.saved).isFalse()
     }
@@ -1092,7 +1241,7 @@ class ChatViewModelTest {
                         id = "p1",
                         title = "이사 준비하기",
                         description = "주말까지",
-                        remindAt = "2026-09-10T09:00:00.000Z",
+                        remindAt = remindAt,
                         estimatedMinutes = 30,
                         subtasks = listOf(
                             Subtask("s1", "박스 주문"),
@@ -1102,16 +1251,43 @@ class ChatViewModelTest {
                 ),
             )
         }
-        // 스냅샷 반영이 다루지 않는 두 축은 따로 착지한다.
-        coVerify(exactly = 1) {
-            repository.setEstimateAndReminder("p1", 30, "2026-09-10T09:00:00.000Z")
-        }
+        // 스냅샷 반영이 다루지 않는 두 축은 따로 착지한다 — 새 부모라 기준선이 없다.
+        coVerify(exactly = 1) { repository.setEstimateAndReminder("p1", 30, remindAt) }
         // 체크된 단계만 완료로 — 반영이 만든 행은 전부 active다.
         coVerify(exactly = 1) { repository.markDone(listOf("s1")) }
         coVerify { repository.chat("sess-1", "이사 준비하기 저장했어", any()) }
         assertThat(state.history).contains(ChatMessage.User("이사 준비하기 저장했어"))
         val saved = state.history.filterIsInstance<ChatMessage.SplitCard>().single { it.id == card.id }
         assertThat(saved.saved).isTrue()
+    }
+
+    @Test
+    fun `saving a split of a task already on the list hands over what was sent and leaves its estimate alone`() {
+        val (vm, card) = vmWithExistingParentSplit()
+
+        vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
+
+        coVerify {
+            repository.applyTurn(
+                "sess-1",
+                listOf(Task(id = "p1", title = "이사 준비", remindAt = remindAt, estimatedMinutes = 30)),
+                listOf(card.toTask()),
+            )
+        }
+        // 두 축이 보낸 값 그대로다 — 쓰면 초안 뒤 할 일 화면에서 고친 값을 덮는다.
+        coVerify(exactly = 0) { repository.setEstimateAndReminder(any(), any(), any()) }
+    }
+
+    @Test
+    fun `an estimate changed on the card still lands for a task already on the list`() {
+        val (vm, card) = vmWithExistingParentSplit()
+        vm.handleIntent(
+            ChatContract.Intent.EditSplitCard(card.id, card.parent.copy(estimatedMinutes = 45), card.subtasks),
+        )
+
+        vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
+
+        coVerify(exactly = 1) { repository.setEstimateAndReminder("p1", 45, remindAt) }
     }
 
     @Test
@@ -1151,6 +1327,7 @@ class ChatViewModelTest {
         assertThat(card.parent.id).isEqualTo("minted-1")
         assertThat(card.subtasks.map { it.id }).containsExactly("minted-1-s1", "minted-1-s2").inOrder()
         assertThat(card.saved).isFalse()
+        assertThat(card.baseline).isNull()
         // 부모까지 CREATED여도 받는 순간엔 아무것도 쓰지 않는다 — 카드가 저장 전 초안이다.
         coVerify { repository.applyTurn("sess-1", emptyList(), emptyList()) }
     }
@@ -1159,6 +1336,7 @@ class ChatViewModelTest {
     fun `more splitting a new-parent draft swaps that card in place though the parent id changed`() {
         val (vm, card) = vmWithSplitCard(newParentSplitTurn("minted-1"))
         val position = state.history.indexOf(card)
+        val key = state.historySeqs[position]
         // 서버는 저장 전 초안을 모른다 — 같은 일을 다시 쪼개도 새 id가 발급된다.
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(newParentSplitTurn("minted-2"))
@@ -1167,6 +1345,8 @@ class ChatViewModelTest {
 
         val redrawn = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
         assertThat(state.history.indexOf(redrawn)).isEqualTo(position)
+        // 같은 행이 내용만 바뀐다 — 리스트 key가 그대로라 보던 자리가 흔들리지 않는다.
+        assertThat(state.historySeqs[position]).isEqualTo(key)
         assertThat(redrawn.parent.id).isEqualTo("minted-2")
         assertThat(redrawn.regenerated).isTrue()
     }
@@ -1230,7 +1410,7 @@ class ChatViewModelTest {
 
     @Test
     fun `each sent turn is counted where it is sent, numbered from one`() {
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
         vm.handleIntent(ChatContract.Intent.SendTurn("하나 더"))
@@ -1245,7 +1425,7 @@ class ChatViewModelTest {
     fun `a failed turn stays in the denominator — it is the failure rate's other half`() {
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Failure(HttpResponseStatus.ServiceUnavailable)
-        val vm = startVm()
+        val vm = openChat()
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
@@ -1271,7 +1451,7 @@ class ChatViewModelTest {
         coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
             tasksTurn(Task(id = "t1", title = "장보기", estimatedMinutes = 25), sessionTask("t2")),
         )
-        val vm = startVm()
+        val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
         val card = state.history.filterIsInstance<ChatMessage.DumpCard>().single()
         vm.handleIntent(ChatContract.Intent.ToggleDumpItem(card.id, "t2"))

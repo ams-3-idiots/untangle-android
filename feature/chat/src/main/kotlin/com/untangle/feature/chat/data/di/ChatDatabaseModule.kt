@@ -18,7 +18,9 @@ internal object ChatDatabaseModule {
     @Provides
     @Singleton
     fun providesChatDatabase(@ApplicationContext context: Context): ChatDatabase =
-        Room.databaseBuilder(context, ChatDatabase::class.java, "untangle_chat.db").build()
+        Room.databaseBuilder(context, ChatDatabase::class.java, "untangle_chat.db")
+            .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
+            .build()
 
     @Provides
     fun providesChatConversationDao(db: ChatDatabase): ChatConversationDao = db.conversationDao()

@@ -25,8 +25,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -57,6 +59,8 @@ import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChatTaskEditSheet
 import com.untangle.feature.chat.presentation.component.ChoicePillList
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 
 @Composable
 internal fun ChatScreen(
@@ -73,11 +77,25 @@ internal fun ChatScreen(
     // 시트를 닫고 다시 열어도 되살아나지 않는다. 아래 pointerInput의 첫 상호작용이 끈다.
     var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
 
-    // 개수만 보면 타이핑→결과처럼 **개수가 같은 교체**를 놓친다 — 그 턴은 선택지가 함께 떠
-    // 리스트 영역이 줄어들므로 방금 온 응답이 잘린 채 남는다. 뒤집힌 리스트에서 대화의 끝은 0이다.
-    val lastMessage = messages.lastOrNull()
-    LaunchedEffect(messages.size, lastMessage) {
+    // 대화 꼬리가 **다른 항목**이 될 때만 끝으로 내린다 — 개수로 보면 위로 더 불러온 행에도 끌려 내려가고,
+    // 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지가 함께 떠 리스트 영역이 줄어 방금 온 응답이
+    // 잘린 채 남는다). 뒤집힌 리스트에서 대화의 끝은 0이다.
+    val tailKey = messages.lastIndex.takeIf { it >= 0 }?.let { state.messageKey(it, messages[it]) }
+    LaunchedEffect(tailKey) {
         listState.scrollToItem(0)
+    }
+
+    // 위쪽 끝(뒤집힌 리스트의 큰 인덱스) 근처에 **들어설 때** 한 번만 — 머무는 동안 프레임마다 보내지 않는다.
+    val currentOnIntent by rememberUpdatedState(onIntent)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val layout = listState.layoutInfo
+            val top = layout.visibleItemsInfo.lastOrNull()?.index ?: return@snapshotFlow false
+            top >= layout.totalItemsCount - LOAD_MORE_THRESHOLD
+        }
+            .distinctUntilChanged()
+            .filter { it }
+            .collect { currentOnIntent(ChatContract.Intent.LoadMore) }
     }
 
     // 챗은 자체 window(`ModalBottomSheet`)라 바깥 컴포지션에서 읽은 핸들은 메인 window를 가리켜 IME를
@@ -153,7 +171,7 @@ internal fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
             ) {
                 state.splitCandidates?.let { candidates ->
-                    item {
+                    item(key = "split_candidates") {
                         TrailingAction {
                             ChoicePillList(labels = candidates.map { it.title }) { title ->
                                 dismissKeyboard()
@@ -163,9 +181,17 @@ internal fun ChatScreen(
                     }
                 }
                 if (state.entryChips) {
-                    item { TrailingAction { ChatEntryChips(state = state, onIntent = onIntent) } }
+                    item(key = "entry_chips") {
+                        TrailingAction { ChatEntryChips(state = state, onIntent = onIntent) }
+                    }
                 }
-                items(count = messages.size) { reverseIndex ->
+                items(
+                    count = messages.size,
+                    key = { reverseIndex ->
+                        val index = messages.lastIndex - reverseIndex
+                        state.messageKey(index, messages[index])
+                    },
+                ) { reverseIndex ->
                     val index = messages.lastIndex - reverseIndex
                     val message = messages[index]
                     val previous = messages.getOrNull(index - 1)
@@ -292,6 +318,13 @@ private val DISCLOSURE_FLOAT_OFFSET = 20.dp
 
 /** AI 고지를 이미 보여줬는가 — 프로세스 스코프라 시트를 새로 열어도 초기화되지 않는다. */
 private var aiDisclosureConsumed = false
+
+/** 위쪽 끝으로 치는 거리(항목 수) — 닿기 조금 전에 불러와 스크롤이 벽에 부딪히지 않게 한다. */
+private const val LOAD_MORE_THRESHOLD = 5
+
+/** 저장 행은 seq, live 마커는 고정 문자열 — 위로 올려 둔 채 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. */
+private fun ChatContract.State.messageKey(index: Int, message: ChatMessage): Any =
+    historySeqs.getOrNull(index) ?: if (message == ChatMessage.HomeCta) "home_cta" else "typing"
 
 /**
  * 대화 꼬리의 액션 표면(진입 칩·쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
