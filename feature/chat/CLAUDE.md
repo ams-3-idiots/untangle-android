@@ -14,8 +14,8 @@
 - 서버 턴은 셋이다: `ChatTurn.Chat`(말풍선 + 선택지) · `ChatTurn.Tasks`(`outcome` = `DUMPED`/`SPLIT`) · `ChatTurn.Unknown`(그릴 수 없는 턴 — 목록을 건드리지 않고 업데이트 안내 문구만 남긴다).
 - **카드 2종은 저장 전 초안이다**(`ChatMessage.DumpCard`·`SplitCard`). `appliedTasks()`가 DUMPED에선 `EDITED`만, SPLIT에선 빈 목록을 주므로 **서버 응답만으로는 기기에 아무것도 쓰이지 않는다**. 사용자가 CTA를 눌러야 반영된다.
   - `DumpCard` = 이 턴이 **새로 만든**(`CREATED`) 항목만, 전부 체크된 채로(사용자는 빼는 쪽으로 고른다). 저장은 체크한 것만 `applyTurn`으로 반영하고 `{제목들} 저장했어` 턴을 이어 보낸다.
-  - `SplitCard` = 부모 + 하위 단계. id는 **부모 + 턴 스코프**(`split#{parentId}#{turnSeq}`)다. 교체는 **저장 전 카드만** 한다: [더 쪼개기]로 다시 쪼갠 답은 **누른 카드 자리**에, 버튼 없이 같은 부모를 다시 쪼갠 답은 **같은 부모 id의 초안 자리**에 들어간다. 새 부모 초안은 저장 전이라 스냅샷에 실리지 않아, 다시 쪼개면 서버가 또 id 없이 보내고 새 id가 발급되므로 부모 id만으로는 찾을 수 없다. 이미 저장된 카드는 남는다. 저장은 `applyTurn`(제목·메모) + `setEstimateAndReminder`(소요시간·알림 — 스냅샷 반영이 다루지 않는 두 축) + `markDone`(체크된 하위 단계) 순서다.
-  - **카드가 저장에 쓰는 세션은 카드 자신의 `sessionId`**다(카드를 만든 턴의 서버 세션) — 대화의 `aiSessionId`가 그 사이 만료돼도 복원된 초안은 이 값으로 저장된다. `SplitCard.baseline`은 이미 할 일 목록에 있던 부모를 이 턴에 **보낸(sent)** 값으로 든다: `setEstimateAndReminder`는 baseline이 없거나 카드 값이 baseline과 다를 때만 쓰고, 제목·메모는 `applyTurn`의 D8 병합이 초안 뒤 할 일 화면에서 고친 값을 지킨다.
+  - `SplitCard` = 부모 + 하위 단계. id는 **부모 + 턴 스코프**(`split#{parentId}#{turnSeq}`)다. 교체는 **저장 전 카드만** 한다: [더 쪼개기]로 다시 쪼갠 답은 **누른 카드 자리**에, 버튼 없이 같은 부모를 다시 쪼갠 답은 **같은 부모 id의 초안 자리**에 들어간다. 새 부모 초안은 저장 전이라 스냅샷에 실리지 않아, 다시 쪼개면 서버가 또 id 없이 보내고 새 id가 발급되므로 부모 id만으로는 찾을 수 없다. 이미 저장된 카드는 남는다. 저장은 두 단계다: `applyTurn`(제목·메모·소요 시간·알림) → `markDone`(체크된 하위 단계 — 반영이 만든 행은 전부 `active`라 반영 뒤에야 완료로 돌릴 수 있다).
+  - **카드가 저장에 쓰는 세션은 카드 자신의 `sessionId`**다(카드를 만든 턴의 서버 세션) — 대화의 `aiSessionId`가 그 사이 만료돼도 복원된 초안은 이 값으로 저장된다. `SplitCard.baseline`은 이미 할 일 목록에 있던 부모를 이 턴에 **보낸(sent)** 값으로 들고, 저장이 이것을 `applyTurn`의 `sent`로 넘긴다 — 네 축 모두 D8 병합이라 초안 뒤 할 일 화면에서 고친 값은 지키고 시트나 AI가 바꾼 값은 쓴다.
   - **저장하면 카드가 잠긴다**(`saved = true`). 이미 반영된 목록을 다시 고르게 두면 무엇을 저장했는지가 스크롤백에서 사라진다.
 - 카드 초안 편집은 **「할 일 수정」 시트**(`ChatTaskEditSheet`, Figma `798:14393`)가 맡는다. **순수 UI**라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. `feature:todo`의 같은 화면과 형상이 같지만 `feature ↛ feature`라 코드를 공유하지 않는다(휠 팝업 2종도 여기 복제돼 있고, 세 번째 소비처가 생기면 `core:ui` 승격 후보다). 쏟아내기 카드는 수정 표면이 없다.
 - **write는 한 번에 하나**(`writeInFlight` + `launchWrite`). 저장 CTA에 디바운스가 없고 상태는 write가 반환된 뒤에야 서므로 더블탭이 같은 항목을 두 벌 쓴다. 해제는 `finally`라 취소·예외에도 잠기지 않는다.
@@ -80,6 +80,9 @@
   - `HomeSnapshot`은 오늘 홈의 **1회성 스냅샷**(관찰이 아니다 — 대화 도중 개수가 흔들려 화면이 재구성되면 안 된다). 지금 소비처는 [쪼개기] 칩의 후보 목록(`pickTargets` → `splitChipVisible`)이다.
 - `data/repository/` — 구현 `ChatRepositoryImpl`이 core:database `TaskDao`(local SSOT, 주입) · 피처 소유 `ChatConversationDao` · `data/remote/datasource`의 `ChatRemoteDataSource` · core:datastore `UserPreferencesDataSource`를 조합한다. **시각 스탬프·ACL·에러 번역이 이 경계에서 종료**된다. 새 항목의 id는 여기가 아니라 응답 매퍼가 받는 순간 발급한다(아래 `data/remote/`). 신고는 형제 `ReportRepositoryImpl`.
   - `applyTurn`은 한 트랜잭션이고 **`sent`가 기준선**이다: 응답에 없는 항목은 손대지 않고(서버는 빼는 방식으로 삭제를 표현하지 않는다), 대기 중 사용자가 지운 항목은 되살리지 않으며, 완료·보관된 항목은 상태도 내용도 지키고, 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다.
+  - 그 병합(D8)은 제목·메모·소요 시간·알림 **네 축에 축별로** 같다: 보낸 값 == 지금 값일 때만 받은 값으로 갱신하고, 새 행엔 받은 값을 그대로 싣는다. 소요 시간·알림은 값 자체가 null일 수 있어 "보냈는가"를 값이 아니라 항목이 `sent`에 있었는가로 가른다. 시간을 저장하는 별도 호출 경로는 두지 않는다 — 반영 경로 하나(`TaskDao.updateSnapshot`)가 네 축을 함께 쓴다.
+  - **하위 단계엔 소요 시간·알림 축이 없다**(서버 `SubtaskDto`·도메인 `Subtask` = `id`·`title`). 새 하위 행은 두 값을 비워 두고, 기존 하위 행의 값은 null로 덮지 않는다 — 모르는 것과 비우는 것은 다르다.
+  - 알림 예약은 여기서 배선하지 않는다 — `feature:notification`이 `observeRemindable()`을 구독해 `remind_at`이 바뀌면 스스로 재동기화한다.
   - 시각 스탬프(core:common `utcNowIsoMillis`)와 배정일(`logicalTodayKey()`, 04:00 경계)은 **턴당 1회** 계산한다 — 항목마다 부르면 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
   - 취소는 도메인 실패가 아니다 — 원격 호출은 core:common `runCatchingCancellable`을 쓴다(접으면 화면을 떠난 사실이 가짜 non-fatal 리포트와 `TtiOutcome.FAILURE`로 남는다).
 - `data/local/` — **피처 소유 Room DB**(`untangle.android.room` 플러그인): `ChatDatabase`(version 2, `exportSchema = true` → `feature/chat/schemas/`. v1은 출시 전이라 destructive fallback) · `ChatPointerEntity`(종류별 포인터: `kind` PK · `conversation_id` · `server_session_id?` · `turn_seq`) · `ChatMessageEntity`(PK `(conversation_id, seq)` · `message_id` · `payload`) · `ChatConversationDao`. 이 DB는 chat만 읽고 쓰며 `tasks`와 조인하지 않는다 — 다른 피처가 이 테이블을 필요로 하는 순간 `core:database`로 올린다(계약 §3-A). 스키마 변경은 `core:database`와 같은 마이그레이션 정책을 따른다.
@@ -113,7 +116,7 @@
 ## 데이터 흐름
 **대화 턴** — 입력바·칩·pill·홈 카드 [쪼개기] → `Intent.SendTurn(text)` → `onSendTurn`(세션 없으면 `createSession()`, 전송 순간 `sessionTasks()` 스냅샷 동봉) → `ChatRepository.chat` → `Event.TurnReceived` → `outcome`별 분기:
 - **dumped** = `CREATED` 항목만 `DumpCard`로 히스토리에 얹고 기기 미반영(`EDITED`만 조용히 반영). 체크한 것만 `SaveDumpCard` → `applyTurn` → `{제목들} 저장했어` 턴.
-- **splited** = 기기 미반영(`appliedTasks()`가 빈 목록) + `SplitCard`를 부모 + 턴 스코프 id로 얹는다. 초안 편집은 「할 일 수정」 시트가 `EditSplitCard`로 되밀고, `SaveSplitCard`가 `applyTurn` + `setEstimateAndReminder` + `markDone`으로 반영한 뒤 `{제목} 저장했어` 턴.
+- **splited** = 기기 미반영(`appliedTasks()`가 빈 목록) + `SplitCard`를 부모 + 턴 스코프 id로 얹는다. 초안 편집은 「할 일 수정」 시트가 `EditSplitCard`로 되밀고, `SaveSplitCard`가 `applyTurn` → `markDone`으로 반영한 뒤 `{제목} 저장했어` 턴.
 - **chat** = 말풍선 + `State.options` pill.
 
 **저장 경로** — `applyTurn`이 `Task`→`TaskEntity` ACL(+ 시각 스탬프·`planned_for` 배정일·`sort_order`)을 끝내고 Room(SSOT)에 쓴다. presentation/domain엔 **피처 domain 타입만** 건너온다 — `TaskEntity`는 `data/repository/` 안에 갇힌다. 저장은 대화를 이어 가므로 SideEffect를 방출하지 않고, 신고 결과·AI 실패만 시트 내부 `SnackbarHost`로 표시한다.

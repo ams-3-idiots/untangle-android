@@ -108,7 +108,11 @@ internal class ChatRepositoryImpl @Inject constructor(
         val today = logicalTodayKey()
         val sentById = sent.associateBy { it.id }
 
-        /** @return 반영했으면 true, 건너뛰었으면 false(하위도 손대지 않는다). */
+        /**
+         * 하위 단계는 [plan]이 null이다(소요 시간·알림 축이 없다) — 새 행은 비워 두고 기존 행의 값은 덮지 않는다.
+         *
+         * @return 반영했으면 true, 건너뛰었으면 false(하위도 손대지 않는다).
+         */
         suspend fun applyNode(
             id: String,
             title: String,
@@ -117,6 +121,8 @@ internal class ChatRepositoryImpl @Inject constructor(
             sentDescription: String?,
             parentId: String?,
             sortOrder: Long,
+            plan: Task?,
+            sentPlan: Task?,
         ): Boolean {
             val existing = dao.getTask(id)
             when {
@@ -127,6 +133,8 @@ internal class ChatRepositoryImpl @Inject constructor(
                         id = id,
                         title = title,
                         memo = description?.ifBlank { null },
+                        estimatedMinutes = plan?.estimatedMinutes,
+                        remindAt = plan?.remindAt,
                         plannedFor = today,
                         status = TaskStatus.ACTIVE.toCode(),
                         parentId = parentId,
@@ -148,7 +156,19 @@ internal class ChatRepositoryImpl @Inject constructor(
                         sentDescription != null && existing.memo.orEmpty() != sentDescription -> existing.memo
                         else -> description.ifBlank { null }
                     }
-                    dao.updateSnapshot(id, mergedTitle, mergedMemo, sortOrder, now)
+                    // 두 축은 값 자체가 null일 수 있어 "보냈는가"를 값이 아니라 [sentPlan]의 유무로 가른다.
+                    val mergedMinutes = when {
+                        plan == null -> existing.estimatedMinutes
+                        sentPlan != null && existing.estimatedMinutes != sentPlan.estimatedMinutes ->
+                            existing.estimatedMinutes
+                        else -> plan.estimatedMinutes
+                    }
+                    val mergedRemindAt = when {
+                        plan == null -> existing.remindAt
+                        sentPlan != null && existing.remindAt != sentPlan.remindAt -> existing.remindAt
+                        else -> plan.remindAt
+                    }
+                    dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemindAt, sortOrder, now)
                 }
             }
             return true
@@ -164,6 +184,8 @@ internal class ChatRepositoryImpl @Inject constructor(
                 sentDescription = sentTask?.description,
                 parentId = null,
                 sortOrder = (index + 1) * SORT_ORDER_GAP,
+                plan = task,
+                sentPlan = sentTask,
             )
             if (!applied) return@forEachIndexed
 
@@ -177,6 +199,8 @@ internal class ChatRepositoryImpl @Inject constructor(
                     sentDescription = null,
                     parentId = task.id,
                     sortOrder = (subIndex + 1) * SORT_ORDER_GAP,
+                    plan = null,
+                    sentPlan = null,
                 )
             }
         }
@@ -253,12 +277,6 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun markDone(ids: List<String>) {
         val now = utcNowIsoMillis()
         ids.forEach { dao.setStatus(id = it, status = TaskStatus.DONE.toCode(), updatedAt = now) }
-    }
-
-    override suspend fun setEstimateAndReminder(id: String, estimatedMinutes: Int?, remindAt: String?) {
-        val now = utcNowIsoMillis()
-        dao.setEstimatedMinutes(id = id, minutes = estimatedMinutes, updatedAt = now)
-        dao.setRemindAt(id = id, remindAt = remindAt, updatedAt = now)
     }
 
     override suspend fun chat(

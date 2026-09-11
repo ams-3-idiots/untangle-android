@@ -26,6 +26,7 @@ import com.untangle.feature.chat.savedTodo
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.just
 import io.mockk.justRun
@@ -104,7 +105,6 @@ class ChatViewModelTest {
         coEvery { repository.sessionTasks() } returns emptyList()
         coEvery { repository.applyTurn(any(), any(), any()) } returns emptyList()
         coEvery { repository.markDone(any()) } just Runs
-        coEvery { repository.setEstimateAndReminder(any(), any(), any()) } just Runs
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(ChatTurn.Chat("네, 알겠어요", emptyList()))
     }
@@ -987,6 +987,27 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `saving a dump card hands over each picked task with its estimate and reminder`() {
+        coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(
+            tasksTurn(Task(id = "t1", title = "장보기", remindAt = remindAt, estimatedMinutes = 25)),
+        )
+        val vm = openChat()
+        vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
+        val card = state.history.filterIsInstance<ChatMessage.DumpCard>().single()
+
+        vm.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
+
+        // 카드에 보인 소요 시간·알림이 그대로 기기로 간다 — 빠지면 홈엔 시간 없는 할 일이 생긴다.
+        coVerify {
+            repository.applyTurn(
+                "sess-1",
+                emptyList(),
+                listOf(Task(id = "t1", title = "장보기", remindAt = remindAt, estimatedMinutes = 25)),
+            )
+        }
+    }
+
+    @Test
     fun `the save copy lists every checked title in order`() {
         val (vm, card) = vmWithDumpCard()
 
@@ -1233,7 +1254,8 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
 
-        coVerify {
+        // 두 단계 — 반영이 네 축을 함께 쓰고(새 부모라 기준선이 없다), 그 행이 선 뒤에야 체크된 단계를 완료로 돌린다.
+        coVerifyOrder {
             repository.applyTurn(
                 "sess-1",
                 emptyList(),
@@ -1251,11 +1273,8 @@ class ChatViewModelTest {
                     ),
                 ),
             )
+            repository.markDone(listOf("s1"))
         }
-        // 스냅샷 반영이 다루지 않는 두 축은 따로 착지한다 — 새 부모라 기준선이 없다.
-        coVerify(exactly = 1) { repository.setEstimateAndReminder("p1", 30, remindAt) }
-        // 체크된 단계만 완료로 — 반영이 만든 행은 전부 active다.
-        coVerify(exactly = 1) { repository.markDone(listOf("s1")) }
         coVerify { repository.chat("sess-1", "이사 준비하기 저장했어", any()) }
         assertThat(state.history).contains(ChatMessage.User("이사 준비하기 저장했어"))
         val saved = state.history.filterIsInstance<ChatMessage.SplitCard>().single { it.id == card.id }
@@ -1263,11 +1282,12 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `saving a split of a task already on the list hands over what was sent and leaves its estimate alone`() {
+    fun `saving a split of a task already on the list hands over what was sent as the baseline`() {
         val (vm, card) = vmWithExistingParentSplit()
 
         vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
 
+        // 기준선이 두 축까지 실어야 초안 뒤 할 일 화면에서 고친 소요 시간·알림을 반영 경로의 D8이 지킨다.
         coVerify {
             repository.applyTurn(
                 "sess-1",
@@ -1275,12 +1295,10 @@ class ChatViewModelTest {
                 listOf(card.toTask()),
             )
         }
-        // 두 축이 보낸 값 그대로다 — 쓰면 초안 뒤 할 일 화면에서 고친 값을 덮는다.
-        coVerify(exactly = 0) { repository.setEstimateAndReminder(any(), any(), any()) }
     }
 
     @Test
-    fun `an estimate changed on the card still lands for a task already on the list`() {
+    fun `an estimate changed on the card goes out against the sent baseline for a task already on the list`() {
         val (vm, card) = vmWithExistingParentSplit()
         vm.handleIntent(
             ChatContract.Intent.EditSplitCard(card.id, card.parent.copy(estimatedMinutes = 45), card.subtasks),
@@ -1288,7 +1306,22 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SaveSplitCard(card.id))
 
-        coVerify(exactly = 1) { repository.setEstimateAndReminder("p1", 45, remindAt) }
+        // 보낸 30분이 기준선, 시트가 고친 45분이 받은 값이다 — 지금 값이 기준선 그대로면 45분이 쓰인다.
+        coVerify(exactly = 1) {
+            repository.applyTurn(
+                "sess-1",
+                listOf(Task(id = "p1", title = "이사 준비", remindAt = remindAt, estimatedMinutes = 30)),
+                listOf(
+                    Task(
+                        id = "p1",
+                        title = "이사 준비",
+                        remindAt = remindAt,
+                        estimatedMinutes = 45,
+                        subtasks = listOf(Subtask("s1", "박스 사기"), Subtask("s2", "업체 예약")),
+                    ),
+                ),
+            )
+        }
     }
 
     @Test
