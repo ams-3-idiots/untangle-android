@@ -3,7 +3,6 @@ package com.untangle.feature.todo.presentation.revisit
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.navigation.ChatRoute
-import com.untangle.core.navigation.ChatStartMode
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.CloseRevisitUseCase
 import com.untangle.feature.todo.domain.usecase.ResolveRevisitUseCase
@@ -56,9 +55,7 @@ internal class RevisitViewModel @Inject constructor(
                     closeRevisit()
                     dispatch(RevisitContract.Event.Closed)
                     setSideEffect(
-                        RevisitContract.SideEffect.Navigate(
-                            ChatRoute(startMode = ChatStartMode.BRAIN_DUMP),
-                        ),
+                        RevisitContract.SideEffect.Navigate(ChatRoute()),
                     )
                 }
         }

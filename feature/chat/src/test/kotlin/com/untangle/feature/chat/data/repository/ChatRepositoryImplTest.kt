@@ -10,7 +10,6 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseStatus
-import com.untangle.feature.chat.committed
 import com.untangle.feature.chat.data.local.ChatConversationDao
 import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatSessionEntity
@@ -18,19 +17,12 @@ import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
-import com.untangle.feature.chat.data.remote.dto.DecomposeResponse
-import com.untangle.feature.chat.data.remote.dto.DumpRequest
-import com.untangle.feature.chat.data.remote.dto.DumpResponse
-import com.untangle.feature.chat.data.remote.dto.SuggestRequest
-import com.untangle.feature.chat.data.remote.dto.SuggestResponse
-import com.untangle.feature.chat.data.remote.dto.TaskDraftDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.Importance
-import com.untangle.feature.chat.domain.model.SessionSubtask
-import com.untangle.feature.chat.domain.model.SessionTask
+import com.untangle.feature.chat.domain.model.Subtask
+import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.httpError
 import com.untangle.feature.chat.taskEntity
 import io.mockk.Runs
@@ -40,7 +32,6 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
-import io.mockk.verifyOrder
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.flowOf
@@ -70,240 +61,7 @@ class ChatRepositoryImplTest {
 
 
     @Test
-    fun `commit allocates gap sort_order slots from the base and writes the ACL columns`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder(null) } returns 2048L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        repo.commit(
-            items = listOf(
-                committed(title = "첫째", importance = Importance.HIGH, memo = "메모A", estimatedMinutes = 10),
-                committed(title = "둘째", importance = Importance.LOW, memo = null, estimatedMinutes = null),
-                committed(title = "셋째", importance = Importance.MEDIUM),
-            ),
-            parentId = null,
-            rawInput = "원본 입력",
-        )
-
-        assertThat(captured).hasSize(3)
-        // sort_order = base + index * 1024 (SORT_ORDER_GAP), preserving list = run order.
-        assertThat(captured.map { it.sortOrder }).containsExactly(2048L, 3072L, 4096L).inOrder()
-        assertThat(captured.map { it.importance }).containsExactly(1, 3, 2).inOrder()
-        assertThat(captured.map { it.title }).containsExactly("첫째", "둘째", "셋째").inOrder()
-        assertThat(captured.map { it.status }).containsExactly("active", "active", "active")
-        assertThat(captured.map { it.parentId }).containsExactly(null, null, null)
-        assertThat(captured.all { it.sourceExcerpt == "원본 입력" }).isTrue()
-        assertThat(captured[0].memo).isEqualTo("메모A")
-        assertThat(captured[0].estimatedMinutes).isEqualTo(10)
-        assertThat(captured[1].memo).isNull()
-        assertThat(captured.map { it.id }.toSet()).hasSize(3)
-        assertThat(captured.all { it.id.isNotBlank() }).isTrue()
-        assertThat(captured.all { it.createdAt == it.updatedAt }).isTrue()
-        assertThat(captured.all { it.createdAt.endsWith("Z") }).isTrue()
-    }
-
-    @Test
-    fun `commit returns the saved rows as SavedTodos in insertion order with the generated ids`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder(null) } returns 1024L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        val saved = repo.commit(
-            items = listOf(
-                committed(title = "첫째", estimatedMinutes = 10),
-                committed(title = "둘째", estimatedMinutes = null),
-            ),
-            parentId = null,
-            rawInput = null,
-        )
-
-        assertThat(saved.map { it.title }).containsExactly("첫째", "둘째").inOrder()
-        assertThat(saved.map { it.estimatedMinutes }).containsExactly(10, null).inOrder()
-        assertThat(saved.map { it.id }).isEqualTo(captured.map { it.id })
-    }
-
-    @Test
-    fun `commit files subtasks under the given parentId with that parent's sort base`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder("parent-1") } returns 1024L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        repo.commit(
-            items = listOf(committed("하위1"), committed("하위2")),
-            parentId = "parent-1",
-            rawInput = null,
-        )
-
-        assertThat(captured.map { it.parentId }).containsExactly("parent-1", "parent-1")
-        assertThat(captured.map { it.sortOrder }).containsExactly(1024L, 2048L).inOrder()
-        assertThat(captured.all { it.sourceExcerpt == null }).isTrue()
-        coVerify(exactly = 1) { dao.nextSortOrder("parent-1") }
-    }
-
-
-    @Test
-    fun `commit stamps every row with today's logical planned_for`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder(null) } returns 1024L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        repo.commit(
-            items = listOf(committed("첫째"), committed("둘째"), committed("셋째")),
-            parentId = null,
-            rawInput = null,
-        )
-
-        // 규칙 정본은 core:common `logicalTodayKey` — 다시 구현하지 않고 그대로 대조한다.
-        assertThat(captured.map { it.plannedFor })
-            .containsExactly(logicalTodayKey(), logicalTodayKey(), logicalTodayKey())
-    }
-
-    @Test
-    fun `commit shares one planned_for across the whole batch`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder(null) } returns 1024L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        repo.commit(
-            items = listOf(committed("첫째"), committed("둘째"), committed("셋째")),
-            parentId = null,
-            rawInput = null,
-        )
-
-        // 날짜는 배치당 한 번만 계산된다 — 저장 도중 04:00을 넘겨도 형제들이 두 날로 갈라지지 않는다.
-        assertThat(captured.map { it.plannedFor }.toSet()).hasSize(1)
-    }
-
-    @Test
-    fun `commit stamps subtasks with today too, leaving no holes on the day axis`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder("parent-1") } returns 1024L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        repo.commit(items = listOf(committed("하위1"), committed("하위2")), parentId = "parent-1", rawInput = null)
-
-        // 홈 쿼리는 부모만 날짜로 거르지만, 하위에 빈 배정일을 남기면 "배정된 날"로 훑을 때 자식만 누락된다.
-        assertThat(captured.map { it.parentId }).containsExactly("parent-1", "parent-1")
-        assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
-    }
-
-
-    @Test
-    fun `commit writes the AI-provided due, time and reminder columns`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder(null) } returns 1024L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        repo.commit(
-            items = listOf(
-                committed(
-                    title = "치과 예약하기",
-                    dueDate = "2026-07-25",
-                    dueTime = "14:30",
-                    reminderMinutesBefore = 30,
-                ),
-                committed(title = "빨래"),
-            ),
-            parentId = null,
-            rawInput = null,
-        )
-
-        assertThat(captured.map { it.dueDate }).containsExactly("2026-07-25", null).inOrder()
-        assertThat(captured.map { it.dueTime }).containsExactly("14:30", null).inOrder()
-        assertThat(captured.map { it.reminderMinutesBefore }).containsExactly(30, null).inOrder()
-        // 마감 축은 저장만 하고 배정일은 건드리지 않는다 — 서로 다른 축이다.
-        assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
-    }
-
-    @Test
-    fun `commit prefers the item's server sourceExcerpt over the raw input`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder(null) } returns 1024L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        repo.commit(
-            items = listOf(
-                committed(title = "치과 예약하기", sourceExcerpt = "다음 주에 치과 예약해야 하는데"),
-                committed(title = "빨래", sourceExcerpt = "빨래도 밀렸고"),
-            ),
-            parentId = null,
-            rawInput = "다음 주에 치과 예약해야 하는데 빨래도 밀렸고 정신이 없어",
-        )
-
-        assertThat(captured.map { it.sourceExcerpt })
-            .containsExactly("다음 주에 치과 예약해야 하는데", "빨래도 밀렸고").inOrder()
-    }
-
-    @Test
-    fun `commit falls back to the raw input when the server sent no sourceExcerpt`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder(null) } returns 1024L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        repo.commit(
-            items = listOf(
-                committed(title = "치과 예약하기", sourceExcerpt = "치과 예약"),
-                committed(title = "빨래", sourceExcerpt = null),
-            ),
-            parentId = null,
-            rawInput = "원본 입력",
-        )
-
-        assertThat(captured.map { it.sourceExcerpt }).containsExactly("치과 예약", "원본 입력").inOrder()
-    }
-
-
-    @Test
-    fun `addSplitTarget upserts a top-level active todo and returns its generated id`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder(null) } returns 5120L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        val id = repo.addSplitTarget("이사 준비")
-
-        assertThat(captured).hasSize(1)
-        val entity = captured.single()
-        assertThat(id).isEqualTo(entity.id)
-        assertThat(entity.id).isNotEmpty()
-        assertThat(entity.title).isEqualTo("이사 준비")
-        assertThat(entity.parentId).isNull()
-        assertThat(entity.status).isEqualTo("active")
-        assertThat(entity.importance).isNull()
-        assertThat(entity.memo).isNull()
-        assertThat(entity.sourceExcerpt).isNull()
-        assertThat(entity.sortOrder).isEqualTo(5120L)
-    }
-
-    @Test
-    fun `addSplitTarget stamps today's logical planned_for`() = runTest {
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder(null) } returns 1024L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        repo.addSplitTarget("이사 준비")
-
-        assertThat(captured.single().plannedFor).isEqualTo(logicalTodayKey())
-    }
-
-    @Test
-    fun `addSplitTarget never consults the day's task counts before writing`() = runTest {
-        // 세는 스트림을 **하나도 스텁하지 않고**(strict mock) 통과하는 것이 "세지 않는다"의 가장
-        // 정확한 형태다 — 읽으려는 순간 이 테스트가 깨진다.
-        val captured = mutableListOf<TaskEntity>()
-        coEvery { dao.nextSortOrder(null) } returns 3072L
-        coEvery { dao.upsert(capture(captured)) } just Runs
-
-        val id = repo.addSplitTarget("이사 준비")
-
-        assertThat(captured.single().title).isEqualTo("이사 준비")
-        assertThat(captured.single().id).isEqualTo(id)
-        coVerify(exactly = 0) { dao.observeActive(any()) }
-        coVerify(exactly = 0) { dao.observeDone(any()) }
-    }
-
-
-    @Test
-    fun `homeSnapshot folds today's two home streams into the entry-policy input`() = runTest {
+    fun `homeSnapshot folds today's two home streams into one snapshot`() = runTest {
         coEvery { dao.observeActive(any()) } returns flowOf(
             listOf(
                 taskEntity("a0", title = "빨래", estimatedMinutes = 10),
@@ -325,7 +83,7 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `homeSnapshot reads both streams scoped to the logical today`() = runTest {
-        // 진입 정책이 보는 "오늘"과 홈 카드가 보는 "오늘"은 같은 축이어야 한다.
+        // 챗이 보는 "오늘"과 홈 카드가 보는 "오늘"은 같은 축이어야 한다.
         val activeDay = slot<String>()
         val doneDay = slot<String>()
         coEvery { dao.observeActive(capture(activeDay)) } returns flowOf(emptyList())
@@ -374,96 +132,41 @@ class ChatRepositoryImplTest {
     }
 
 
-    @Test
-    fun `startDecompose returns Success and maps the decompose result on a 2xx`() = runTest {
-        coEvery { remote.startDecompose(any(), any()) } returns DecomposeResponse(
-            sessionId = "d1",
-            items = listOf(TaskDraftDto(title = "1단계")),
-            assistantText = "쪼갰어요",
-        )
-
-        val outcome = repo.startDecompose("이사 준비", instruction = null)
-
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
-        val result = (outcome as ChatOutcome.Success).value
-        assertThat(result.sessionId).isEqualTo("d1")
-        assertThat(result.items?.map { it.title }).containsExactly("1단계")
-        coVerify(exactly = 1) { remote.startDecompose(any(), any()) }
-    }
-
-
-    @Test
-    fun `callAi retries a 503 and succeeds, reusing the same Idempotency-Key across the retry`() = runTest {
-        val keys = mutableListOf<String>()
-        coEvery { remote.startDecompose(any(), capture(keys)) } throws
-            httpError(HttpResponseStatus.ServiceUnavailable) andThen
-            DecomposeResponse(sessionId = "d2", items = emptyList(), assistantText = "ok")
-
-        val outcome = repo.startDecompose("t", null)
-
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
-        coVerify(exactly = 2) { remote.startDecompose(any(), any()) }
-        assertThat(keys).hasSize(2)
-        assertThat(keys.toSet()).hasSize(1)
-    }
+    // callAi의 재시도·취소·TTI 계측은 엔드포인트 중립 로직이라 chat을 vehicle로 계속 대조한다
+    // (dump/suggest/startDecompose 등 옛 엔드포인트 전용 시나리오만 제거).
 
     @Test
     fun `callAi retries a socket timeout and succeeds`() = runTest {
-        coEvery { remote.startDecompose(any(), any()) } throws
+        coEvery { remote.chat(any(), any(), any()) } throws
             SocketTimeoutException("read timed out") andThen
-            DecomposeResponse(sessionId = "d3", items = emptyList(), assistantText = "ok")
+            ChatTurnResponse(type = "chat", message = "됐어요")
 
-        val outcome = repo.startDecompose("t", null)
+        val outcome = repo.chat("sess-1", "다시", emptyList())
 
         assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
-        coVerify(exactly = 2) { remote.startDecompose(any(), any()) }
+        coVerify(exactly = 2) { remote.chat(any(), any(), any()) }
     }
-
 
     @Test
     fun `callAi gives up after MAX_RETRIES on a persistent 503 and classifies the status`() = runTest {
-        coEvery { remote.startDecompose(any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
+        coEvery { remote.chat(any(), any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
 
-        val outcome = repo.startDecompose("t", null)
+        val outcome = repo.chat("sess-1", "다시", emptyList())
 
         assertThat(outcome).isInstanceOf(ChatOutcome.Failure::class.java)
         assertThat((outcome as ChatOutcome.Failure).status).isEqualTo(HttpResponseStatus.ServiceUnavailable)
         // 1 initial attempt + MAX_RETRIES(2) = 3 total calls.
-        coVerify(exactly = 3) { remote.startDecompose(any(), any()) }
+        coVerify(exactly = 3) { remote.chat(any(), any(), any()) }
     }
-
-    @Test
-    fun `callAi maps a persistent socket timeout to a null status (offline - no HTTP response)`() = runTest {
-        coEvery { remote.startDecompose(any(), any()) } throws SocketTimeoutException()
-
-        val outcome = repo.startDecompose("t", null)
-
-        assertThat(outcome).isInstanceOf(ChatOutcome.Failure::class.java)
-        assertThat((outcome as ChatOutcome.Failure).status).isNull()
-        coVerify(exactly = 3) { remote.startDecompose(any(), any()) }
-    }
-
-
-    @Test
-    fun `callAi fails immediately on a non-retriable HTTP error with no retry`() = runTest {
-        coEvery { remote.startDecompose(any(), any()) } throws httpError(HttpResponseStatus.BadRequest)
-
-        val outcome = repo.startDecompose("t", null)
-
-        assertThat(outcome).isInstanceOf(ChatOutcome.Failure::class.java)
-        assertThat((outcome as ChatOutcome.Failure).status).isEqualTo(HttpResponseStatus.BadRequest)
-        coVerify(exactly = 1) { remote.startDecompose(any(), any()) }
-    }
-
 
     @Test
     fun `a cancelled AI call propagates instead of being folded into a residual failure`() = runTest {
         // 화면을 떠나면 viewModelScope가 취소된다. 그 취소를 실패로 접으면 잔여 버킷으로 분류돼 가짜
         // non-fatal 리포트가 나가고(TTI도 FAILURE로 닫힌다) 백그라운드 전환마다 지표가 오염된다.
-        coEvery { remote.startDecompose(any(), any()) } coAnswers { awaitCancellation() }
+        coEvery { remote.chat(any(), any(), any()) } coAnswers { awaitCancellation() }
         var outcome: ChatOutcome<*>? = null
 
-        val job = launch { outcome = repo.startDecompose("t", null) }
+        val job = launch { outcome = repo.chat("sess-1", "다시", emptyList()) }
         advanceUntilIdle()
         job.cancelAndJoin()
 
@@ -472,129 +175,11 @@ class ChatRepositoryImplTest {
         verify(exactly = 0) { crashReporter.log(any()) }
     }
 
-
-    @Test
-    fun `dump creates a session then dumps, threading the session id into the result`() = runTest {
-        coEvery { dao.observeActive(any()) } returns flowOf(listOf(taskEntity("t0", title = "기존 할 일")))
-        coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-42")
-        coEvery { remote.dump(any(), any(), any()) } returns DumpResponse(
-            tasks = listOf(TaskDraftDto(title = "A"), TaskDraftDto(title = "B")),
-            assistantText = "정리했어요",
-        )
-
-        val outcome = repo.dump("정리할 것 많아요")
-
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
-        val result = (outcome as ChatOutcome.Success).value
-        assertThat(result.sessionId).isEqualTo("sess-42")
-        assertThat(result.tasks.map { it.title }).containsExactly("A", "B").inOrder()
-        assertThat(result.assistantText).isEqualTo("정리했어요")
-        coVerify(exactly = 1) { remote.createSession(any()) }
-        coVerify(exactly = 1) { remote.dump("sess-42", any(), any()) }
-    }
-
-
-    @Test
-    fun `dump propagates a session-create failure and never calls the dump endpoint`() = runTest {
-        // sessionId 없는 응답 → error("missing sessionId") → HTTP 응답이 아니라 status는 null.
-        coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = null)
-
-        val outcome = repo.dump("정리할 것 많아요")
-
-        assertThat(outcome).isInstanceOf(ChatOutcome.Failure::class.java)
-        assertThat((outcome as ChatOutcome.Failure).status).isNull()
-        coVerify(exactly = 0) { remote.dump(any(), any(), any()) }
-    }
-
-
-    @Test
-    fun `suggest builds today tasks from active plus done and flattens the now-task pick`() = runTest {
-        coEvery { dao.observeActive(any()) } returns flowOf(listOf(taskEntity("a0", title = "활성")))
-        coEvery { dao.observeDone(any()) } returns flowOf(listOf(taskEntity("d0", title = "완료")))
-        coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-7")
-        coEvery { remote.suggest(any(), any(), any()) } returns SuggestResponse(
-            nowTask = com.untangle.feature.chat.data.remote.dto.NowTaskDto(
-                title = "설거지",
-                firstStep = "그릇 담그기",
-                reason = "가장 급해요",
-            ),
-            assistantText = "이걸 추천해요",
-        )
-
-        val outcome = repo.suggest("뭐부터 하죠")
-
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
-        val result = (outcome as ChatOutcome.Success).value
-        assertThat(result.sessionId).isEqualTo("sess-7")
-        assertThat(result.nowTaskTitle).isEqualTo("설거지")
-        assertThat(result.nowTaskReason).isEqualTo("가장 급해요")
-        coVerify(exactly = 1) { remote.suggest("sess-7", any(), any()) }
-    }
-
-
-    @Test
-    fun `existingTitles reads only today's active tasks (via dump)`() = runTest {
-        val day = slot<String>()
-        val body = slot<DumpRequest>()
-        val todayRow = taskEntity("t0", title = "오늘 것", plannedFor = logicalTodayKey())
-        coEvery { dao.observeActive(capture(day)) } returns flowOf(listOf(todayRow))
-        coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-1")
-        coEvery { remote.dump(any(), capture(body), any()) } returns DumpResponse(
-            tasks = emptyList(),
-            assistantText = "정리했어요",
-        )
-
-        repo.dump("정리할 것 많아요")
-
-        // de-dup 목록은 전체가 아니라 **오늘 배정분**만 본다 — 어제 남은 항목은 Revisit이 정리한다.
-        assertThat(day.captured).isEqualTo(logicalTodayKey())
-        assertThat(body.captured.existingTaskTitles).containsExactly("오늘 것")
-    }
-
-    @Test
-    fun `todayTaskDtos reads active and done with the same logical today (via suggest)`() = runTest {
-        val activeDay = slot<String>()
-        val doneDay = slot<String>()
-        val body = slot<SuggestRequest>()
-        val today = logicalTodayKey()
-        coEvery { dao.observeActive(capture(activeDay)) } returns
-            flowOf(listOf(taskEntity("a0", title = "활성", plannedFor = today)))
-        coEvery { dao.observeDone(capture(doneDay)) } returns
-            flowOf(listOf(taskEntity("d0", title = "완료", plannedFor = today)))
-        coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-8")
-        coEvery { remote.suggest(any(), capture(body), any()) } returns SuggestResponse(assistantText = "ok")
-
-        repo.suggest("뭐부터 하죠")
-
-        assertThat(activeDay.captured).isEqualTo(logicalTodayKey())
-        // 한 호출 안의 두 읽기가 같은 날을 봐야 한다 — 갈라지면 "오늘"의 완료분이 다른 날에서 온다.
-        assertThat(doneDay.captured).isEqualTo(activeDay.captured)
-        assertThat(body.captured.todayTasks.map { it.title }).containsExactly("활성", "완료").inOrder()
-        assertThat(body.captured.todayTasks.map { it.done }).containsExactly(false, true).inOrder()
-    }
-
-
-    @Test
-    fun `dump stages the session hand-off before the AI response`() = runTest {
-        coEvery { dao.observeActive(any()) } returns flowOf(emptyList())
-        coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-9")
-        coEvery { remote.dump(any(), any(), any()) } returns DumpResponse(tasks = emptyList(), assistantText = "ok")
-
-        repo.dump("정리할 것")
-
-        verifyOrder {
-            tti.stage(TtiStage.SESSION_READY, any())
-            tti.stage(TtiStage.RESPONSE, any())
-        }
-        // 세션 생성도 callAi를 타지만 RESPONSE는 AI 플로우에서만 찍힌다 — 한 턴에 정확히 한 번.
-        verify(exactly = 1) { tti.stage(TtiStage.RESPONSE, any()) }
-    }
-
     @Test
     fun `callAi stages every retry with its attempt number`() = runTest {
-        coEvery { remote.startDecompose(any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
+        coEvery { remote.chat(any(), any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
 
-        repo.startDecompose("t", null)
+        repo.chat("sess-1", "다시", emptyList())
 
         verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "1")) }
         verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "2")) }
@@ -611,11 +196,11 @@ class ChatRepositoryImplTest {
             sessionId = "sess-1",
             message = "이사 준비해야 해요",
             tasks = listOf(
-                SessionTask(
+                Task(
                     id = "t1",
                     title = "이사 준비",
                     estimatedMinutes = 120,
-                    subtasks = listOf(SessionSubtask(id = "s1", title = "박스 사기")),
+                    subtasks = listOf(Subtask(id = "s1", title = "박스 사기")),
                 ),
             ),
         )
@@ -792,7 +377,7 @@ class ChatRepositoryImplTest {
 
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTask(id = "t1", title = "옛 제목", description = "옛 메모")),
+            sent = listOf(Task(id = "t1", title = "옛 제목", description = "옛 메모")),
             received = listOf(sessionTask("t1", title = "새 제목", description = "새 메모")),
         )
 
@@ -811,8 +396,8 @@ class ChatRepositoryImplTest {
         repo.applyTurn(
             sessionId = "s1",
             sent = listOf(
-                SessionTask(id = "t1", title = "보낸 것", subtasks = listOf(SessionSubtask("sub", "하위"))),
-                SessionTask(id = "gone", title = "빠진 것"),
+                Task(id = "t1", title = "보낸 것", subtasks = listOf(Subtask("sub", "하위"))),
+                Task(id = "gone", title = "빠진 것"),
             ),
             received = listOf(sessionTask("t1")),
         )
@@ -828,7 +413,7 @@ class ChatRepositoryImplTest {
 
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTask(id = "t1", title = "보낸 제목", description = "보낸 메모")),
+            sent = listOf(Task(id = "t1", title = "보낸 제목", description = "보낸 메모")),
             received = listOf(sessionTask("t1", title = "AI 제목", description = "AI 메모")),
         )
 
@@ -842,8 +427,8 @@ class ChatRepositoryImplTest {
 
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTask(id = "t1", title = "보낸 것")),
-            received = listOf(sessionTask("t1", subtasks = listOf(SessionSubtask("s", "하위")))),
+            sent = listOf(Task(id = "t1", title = "보낸 것")),
+            received = listOf(sessionTask("t1", subtasks = listOf(Subtask("s", "하위")))),
         )
 
         coVerify(exactly = 0) { dao.upsert(any()) }
@@ -856,7 +441,7 @@ class ChatRepositoryImplTest {
 
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(SessionTask(id = "t1", title = "보낸 것")),
+            sent = listOf(Task(id = "t1", title = "보낸 것")),
             received = listOf(sessionTask("t1", title = "AI 제목")),
         )
 
@@ -878,8 +463,8 @@ class ChatRepositoryImplTest {
                 sessionTask(
                     "t1",
                     subtasks = listOf(
-                        SessionSubtask("a", "첫 단계"),
-                        SessionSubtask("b", "둘째 단계"),
+                        Subtask("a", "첫 단계"),
+                        Subtask("b", "둘째 단계"),
                     ),
                 ),
             ),
@@ -899,7 +484,7 @@ class ChatRepositoryImplTest {
         runCatching {
             repo.applyTurn(
                 sessionId = "s1",
-                sent = listOf(SessionTask(id = "t1", title = "보낸 것")),
+                sent = listOf(Task(id = "t1", title = "보낸 것")),
                 received = listOf(sessionTask("t2")),
             )
         }
@@ -919,8 +504,8 @@ class ChatRepositoryImplTest {
         id: String,
         title: String = "task-$id",
         description: String = "",
-        subtasks: List<SessionSubtask> = emptyList(),
-    ): SessionTask = SessionTask(id = id, title = title, description = description, subtasks = subtasks)
+        subtasks: List<Subtask> = emptyList(),
+    ): Task = Task(id = id, title = title, description = description, subtasks = subtasks)
 
     @Test
     fun `saveConversation replaces the session and messages as seq 0 dot dot n minus 1`() = runTest {

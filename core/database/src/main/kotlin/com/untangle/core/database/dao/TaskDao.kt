@@ -214,6 +214,13 @@ interface TaskDao {
     suspend fun setRemindAt(id: String, remindAt: String?, updatedAt: String)
 
     /**
+     * 소요시간은 계획 축이라 [setRemindAt]과 같은 이유로 `edited_at`을 건드리지 않는다 — 제목·메모를
+     * 함께 쓰는 [updateDetails]와 달리 이 컬럼 하나만 고칠 때 쓴다.
+     */
+    @Query("UPDATE tasks SET estimated_minutes = :minutes, updated_at = :updatedAt WHERE id = :id")
+    suspend fun setEstimatedMinutes(id: String, minutes: Int?, updatedAt: String)
+
+    /**
      * soft delete 불변식(`deleted_at IS NULL` 가드)의 문서화 예외 — 삭제된 행의 알람을 취소하려면
      * 그 행이 결과에 실려 와야 한다.
      */

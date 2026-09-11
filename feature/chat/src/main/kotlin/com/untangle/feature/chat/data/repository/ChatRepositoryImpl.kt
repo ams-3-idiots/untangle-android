@@ -18,34 +18,17 @@ import com.untangle.feature.chat.data.local.ChatSessionEntity
 import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
-import com.untangle.feature.chat.data.remote.dto.DecomposeMessageRequest
-import com.untangle.feature.chat.data.remote.dto.DecomposeStartRequest
-import com.untangle.feature.chat.data.remote.dto.DecomposeTargetDto
-import com.untangle.feature.chat.data.remote.dto.DumpRequest
 import com.untangle.feature.chat.data.remote.dto.ProblemDto
-import com.untangle.feature.chat.data.remote.dto.SingleAddRequest
-import com.untangle.feature.chat.data.remote.dto.SuggestRequest
-import com.untangle.feature.chat.data.remote.dto.TodayTaskDto
 import com.untangle.feature.chat.data.remote.dto.toChatTurn
-import com.untangle.feature.chat.data.remote.dto.toDecomposeResult
-import com.untangle.feature.chat.data.remote.dto.toDumpResult
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
-import com.untangle.feature.chat.data.remote.dto.toSingleAddResult
-import com.untangle.feature.chat.data.remote.dto.toSuggestResult
-import com.untangle.feature.chat.data.remote.dto.toTodayTaskDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatRecord
 import com.untangle.feature.chat.domain.model.ChatRecordMessage
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.CommittedTask
-import com.untangle.feature.chat.domain.model.DecomposeResult
-import com.untangle.feature.chat.domain.model.DumpResult
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
-import com.untangle.feature.chat.domain.model.SessionSubtask
-import com.untangle.feature.chat.domain.model.SessionTask
-import com.untangle.feature.chat.domain.model.SingleAddResult
-import com.untangle.feature.chat.domain.model.SuggestResult
+import com.untangle.feature.chat.domain.model.Subtask
+import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskStatus
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.delay
@@ -71,8 +54,8 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
 
-    // 홈이 보는 **똑같은 두 스트림**의 [first]를 접는다 — 진입 정책이 세는 "오늘 N개"는 홈 카드
-    // 개수와 정의상 같은 수여야 하므로 쿼리를 나누면 어긋난다.
+    // 홈이 보는 **똑같은 두 스트림**의 [first]를 접는다 — 챗이 세는 "오늘 N개"는 홈 카드 개수와
+    // 정의상 같은 수여야 하므로 쿼리를 나누면 어긋난다.
     override suspend fun homeSnapshot(): HomeSnapshot {
         val today = logicalTodayKey()
         val subtaskCounts = dao.observeSubtasks().first().groupingBy { it.parentId }.eachCount()
@@ -89,69 +72,10 @@ internal class ChatRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun addSplitTarget(title: String): String {
-        val id = UUID.randomUUID().toString()
-        val now = utcNowIsoMillis()
-        dao.upsert(
-            TaskEntity(
-                id = id,
-                title = title,
-                memo = null,
-                importance = null,
-                estimatedMinutes = null,
-                plannedFor = logicalTodayKey(),
-                sourceExcerpt = null,
-                status = TaskStatus.ACTIVE.toCode(),
-                parentId = null,
-                sortOrder = dao.nextSortOrder(null),
-                createdAt = now,
-                updatedAt = now,
-            ),
-        )
-        return id
-    }
-
-    override suspend fun commit(
-        items: List<CommittedTask>,
-        parentId: String?,
-        rawInput: String?,
-    ): List<SavedTodo> {
-        // 리스트 순서(=실행 순서)는 sort_order gap 슬롯이 싣는다 — UUID PK에는 순서가 없다.
-        val baseSortOrder = dao.nextSortOrder(parentId)
-        val now = utcNowIsoMillis()
-        // 배정일 = 논리적 오늘, **배치당 1회 계산** — 항목마다 부르면 04:00 경계를 걸친 저장에서
-        // 형제가 다른 날로 갈린다. 하위작업도 오늘로: null 행을 남기면 "배정된 날" 조회에서 하위만 누락된다.
-        val today = logicalTodayKey()
-        return items.mapIndexed { index, item ->
-            val id = UUID.randomUUID().toString()
-            dao.upsert(
-                TaskEntity(
-                    id = id,
-                    title = item.title,
-                    memo = item.memo,
-                    importance = item.importance.toCode(),
-                    estimatedMinutes = item.estimatedMinutes,
-                    dueDate = item.dueDate,
-                    dueTime = item.dueTime,
-                    reminderMinutesBefore = item.reminderMinutesBefore,
-                    plannedFor = today,
-                    sourceExcerpt = item.sourceExcerpt ?: rawInput,
-                    status = TaskStatus.ACTIVE.toCode(),
-                    parentId = parentId,
-                    sortOrder = baseSortOrder + index * SORT_ORDER_GAP,
-                    createdAt = now,
-                    updatedAt = now,
-                ),
-            )
-            SavedTodo(id = id, title = item.title, estimatedMinutes = item.estimatedMinutes)
-        }
-    }
-
-
     // 홈과 같은 스트림·같은 순서로 읽는다 — 요청에 싣는 목록은 오늘의 활성 할 일 전부다.
-    override suspend fun sessionTasks(): List<SessionTask> =
+    override suspend fun sessionTasks(): List<Task> =
         dao.observeActive(logicalTodayKey()).first().map { task ->
-            SessionTask(
+            Task(
                 id = task.id,
                 title = task.title,
                 description = task.memo.orEmpty(),
@@ -160,15 +84,15 @@ internal class ChatRepositoryImpl @Inject constructor(
                 subtasks = dao.observeSubtasks(task.id).first()
                     .filter { it.status == TaskStatus.ACTIVE.toCode() }
                     .sortedBy { it.sortOrder }
-                    .map { SessionSubtask(id = it.id, title = it.title) },
+                    .map { Subtask(id = it.id, title = it.title) },
             )
         }
 
     override suspend fun applyTurn(
         sessionId: String,
-        sent: List<SessionTask>,
-        received: List<SessionTask>,
-    ): List<SessionTask> = transactions.run {
+        sent: List<Task>,
+        received: List<Task>,
+    ): List<Task> = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 04:00 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
         val today = logicalTodayKey()
@@ -279,47 +203,25 @@ internal class ChatRepositoryImpl @Inject constructor(
         conversations.markExpired()
     }
 
+    override suspend fun markDone(ids: List<String>) {
+        val now = utcNowIsoMillis()
+        ids.forEach { dao.setStatus(id = it, status = TaskStatus.DONE.toCode(), updatedAt = now) }
+    }
+
+    override suspend fun setEstimateAndReminder(id: String, estimatedMinutes: Int?, remindAt: String?) {
+        val now = utcNowIsoMillis()
+        dao.setEstimatedMinutes(id = id, minutes = estimatedMinutes, updatedAt = now)
+        dao.setRemindAt(id = id, remindAt = remindAt, updatedAt = now)
+    }
 
     override suspend fun chat(
         sessionId: String,
         message: String,
-        tasks: List<SessionTask>,
+        tasks: List<Task>,
     ): ChatOutcome<ChatTurn> =
         callAi { key ->
             remote.chat(sessionId, ChatTurnRequest(message, tasks.map { it.toRequestDto() }), key).toChatTurn()
         }.markResponse()
-
-    override suspend fun dump(text: String): ChatOutcome<DumpResult> = withSession { sid ->
-        callAi { key -> remote.dump(sid, DumpRequest(text, existingTitles(), clientNow()), key).toDumpResult(sid) }
-            .markResponse()
-    }
-
-    override suspend fun singleAdd(text: String): ChatOutcome<SingleAddResult> = withSession { sid ->
-        callAi { key -> remote.singleAdd(sid, SingleAddRequest(text, clientNow()), key).toSingleAddResult(sid) }
-            .markResponse()
-    }
-
-    override suspend fun startDecompose(title: String, instruction: String?): ChatOutcome<DecomposeResult> =
-        callAi { key -> remote.startDecompose(DecomposeStartRequest(DecomposeTargetDto(title), instruction), key).toDecomposeResult() }
-            .markResponse()
-
-    override suspend fun continueDecompose(sessionId: String, message: String): ChatOutcome<DecomposeResult> =
-        callAi { key -> remote.continueDecompose(sessionId, DecomposeMessageRequest(message), key).toDecomposeResult() }
-            .markResponse()
-
-    override suspend fun suggest(situation: String): ChatOutcome<SuggestResult> = withSession { sid ->
-        callAi { key -> remote.suggest(sid, SuggestRequest(situation, todayTaskDtos()), key).toSuggestResult(sid) }
-            .markResponse()
-    }
-
-    private suspend fun <T> withSession(block: suspend (String) -> ChatOutcome<T>): ChatOutcome<T> =
-        when (val s = createSession()) {
-            is ChatOutcome.Success -> {
-                tti.stage(TtiStage.SESSION_READY)
-                block(s.value)
-            }
-            is ChatOutcome.Failure -> s
-        }
 
     /**
      * AI 응답 도착 지점 — [callAi] 안이 아니라 **각 플로우에서** 찍는다: [createSession]도 [callAi]를
@@ -375,19 +277,6 @@ internal class ChatRepositoryImpl @Inject constructor(
     private fun Throwable.toFailureStatus(): HttpResponseStatus? = when (this) {
         is HttpResponseException -> status
         else -> null
-    }
-
-    /** Local wall-clock ISO-8601 with offset (the `clientNow` the dump/single-add endpoints expect). */
-    private fun clientNow(): String = java.time.OffsetDateTime.now().toString()
-
-    /** Dump de-dup용 활성 제목(payload cap) — 오늘 배정분만: 전체를 보내면 Revisit가 정리한 옛 제목까지 걸러진다. */
-    private suspend fun existingTitles(): List<String> =
-        dao.observeActive(logicalTodayKey()).first().map { it.title }.take(200)
-
-    private suspend fun todayTaskDtos(): List<TodayTaskDto> {
-        val today = logicalTodayKey()
-        return dao.observeActive(today).first().map { it.toTodayTaskDto(done = false) } +
-            dao.observeDone(today).first().map { it.toTodayTaskDto(done = true) }
     }
 
     private companion object {

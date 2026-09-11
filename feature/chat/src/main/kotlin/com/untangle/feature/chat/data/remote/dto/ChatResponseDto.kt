@@ -13,66 +13,6 @@ internal data class CreateSessionResponse(
 )
 
 @Serializable
-internal data class TaskDraftDto(
-    val title: String? = null,
-    val memo: String? = null,
-    val importance: Int? = null,
-    val estimatedMinutes: Int? = null,
-    val dueDate: String? = null,
-    val dueTime: String? = null,
-    val reminderMinutesBefore: Int? = null,
-    val sourceExcerpt: String? = null,
-)
-
-/**
- * [items] `null` = question turn, non-null = decompose turn. ACL이 이 null을 보존한다 —
- * 빈 리스트로 접으면 두 turn의 구분이 사라진다.
- */
-@Serializable
-internal data class DecomposeResponse(
-    val sessionId: String? = null,
-    val proposalId: String? = null,
-    val items: List<TaskDraftDto>? = null,
-    val options: List<String>? = null,
-    val firstStep: TaskDraftDto? = null,
-    val assistantText: String? = null,
-)
-
-@Serializable
-internal data class DumpResponse(
-    val proposalId: String? = null,
-    val tasks: List<TaskDraftDto>? = null,
-    val assistantText: String? = null,
-)
-
-@Serializable
-internal data class SingleAddResponse(
-    val proposalId: String? = null,
-    val task: TaskDraftDto? = null,
-    val assistantText: String? = null,
-)
-
-/**
- * [firstStep]은 [DecomposeResponse.firstStep](`TaskDraft` 객체)과 달리 **문자열** —
- * 객체로 디코딩하면 throw로 응답 전체가 실패한다.
- */
-@Serializable
-internal data class NowTaskDto(
-    val clientTaskId: String? = null,
-    val title: String? = null,
-    val firstStep: String? = null,
-    val reason: String? = null,
-)
-
-@Serializable
-internal data class SuggestResponse(
-    val proposalId: String? = null,
-    val reorderedTaskIds: List<String>? = null,
-    val nowTask: NowTaskDto? = null,
-    val assistantText: String? = null,
-)
-
-@Serializable
 internal data class SubtaskDto(
     val id: String? = null,
     val title: String? = null,
@@ -80,7 +20,7 @@ internal data class SubtaskDto(
 )
 
 @Serializable
-internal data class SessionTaskDto(
+internal data class TaskDto(
     val id: String? = null,
     val title: String? = null,
     val description: String? = null,
@@ -100,7 +40,7 @@ internal data class ChatTurnResponse(
     val outcome: String? = null,
     val message: String? = null,
     val options: List<String>? = null,
-    val tasks: List<SessionTaskDto>? = null,
+    val tasks: List<TaskDto>? = null,
 )
 
 /** 오류 본문(RFC7807, 401/404/422/429/503). 429는 [title]만이 할당량 소진과 일시 혼잡을 가른다. */
