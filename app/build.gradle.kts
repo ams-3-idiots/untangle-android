@@ -12,7 +12,7 @@ plugins {
 // 서명 자격 증명은 gitignore된 루트 local.properties에서 읽는다. 같은 파일의 BASE_URL은
 // buildConfigField로 그대로 넘어가느라 *따옴표째* 저장돼 있지만 이 값들은 평문이라 따옴표를 넣으면
 // 안 된다. 키스토어는 선택 사항 — 없으면 signingConfig를 만들지 않아 release가 빌드 실패 대신
-// 미서명으로 나온다(CI·다른 개발자에게 사본이 없다).
+// 미서명으로 나온다(다른 개발자에게는 사본이 없다).
 val localProperties = Properties().apply {
     val file = rootProject.file("local.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -42,7 +42,7 @@ android {
         // 누군가 로컬에서 값을 올려 빌드·업로드하고 그 변경을 커밋하지 않았기 때문이다
         // (`git log -L` 상 versionCode 변경 커밋은 4까지뿐이다). 그래서 이 값을 손으로 올릴 땐
         // **이 파일을 보고 +1 하지 말 것** — 드리프트가 재발하면 같은 번호를 다시 쓰게 된다.
-        // 스토어 실값은 `release.yml` 의 "Play versionCode 충돌 검사" 스텝이 매 실행 찍어 준다.
+        // 스토어 실값은 Play Console 에서 확인한다.
         //
         // ⚠️ 둘 다 **되돌릴 수 없다** — Play 는 versionCode 재사용을 거부한다.
         versionCode = 6 // 스토어 최고 5(production) + 1
