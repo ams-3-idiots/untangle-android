@@ -55,4 +55,3 @@
 - `:app` — `MainActivityViewModel`이 `start()`를 부르고, `authState`로 루트를 그리며, `userId`를 관찰해 계측 신원을 배선한다.
 - `:feature:login` — 게스트 진입은 `ensureGuestSession()`을 불러 실패를 사용자 문구로 번역한다.
 - `:feature:settings` — 계정 삭제(`DELETE /me`) 뒤 `forgetSession()`을 불러 로컬을 비운다.
-- `:feature:onboarding` — 세션을 건드리지 않는다.
