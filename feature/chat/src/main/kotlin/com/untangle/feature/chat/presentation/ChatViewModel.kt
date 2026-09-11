@@ -396,21 +396,8 @@ internal class ChatViewModel @Inject constructor(
         val sessionId = card.sessionId ?: state.aiSessionId ?: return
         val onboarding = state.onboarding
         launchWrite {
-            val baseline = card.baseline
             val parent = card.parent
-            repository.applyTurn(sessionId, listOfNotNull(baseline?.toTask()), listOf(card.toTask()))
-            // 스냅샷 반영은 제목·메모까지만 쓴다. 나머지 두 축은 초안이 기준선과 다를 때만(시트나 AI가 바꿨을 때)
-            // 쓴다 — 같으면 초안 뒤 할 일 화면에서 고친 값을 지킨다.
-            if (baseline == null ||
-                parent.estimatedMinutes != baseline.estimatedMinutes ||
-                parent.remindAt != baseline.remindAt
-            ) {
-                repository.setEstimateAndReminder(
-                    id = parent.id,
-                    estimatedMinutes = parent.estimatedMinutes,
-                    remindAt = parent.remindAt,
-                )
-            }
+            repository.applyTurn(sessionId, listOfNotNull(card.baseline?.toTask()), listOf(card.toTask()))
             // 반영이 만든 행은 전부 active다 — 체크된 채 저장된 단계만 뒤이어 완료로 돌린다.
             repository.markDone(card.subtasks.filter { it.isDone }.map { it.id })
             if (onboarding) onboardingSavedCount += 1 + card.subtasks.size
