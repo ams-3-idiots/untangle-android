@@ -3,7 +3,9 @@ package com.untangle.core.database.di
 import android.content.Context
 import androidx.room.Room
 import androidx.room.migration.Migration
+import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.dao.TaskDao
 import dagger.Module
@@ -25,6 +27,13 @@ internal object DatabaseModule {
 
     @Provides
     fun provideTaskDao(database: UntangleDatabase): TaskDao = database.taskDao()
+
+    @Provides
+    fun provideTransactionRunner(database: UntangleDatabase): TransactionRunner =
+        object : TransactionRunner {
+            override suspend fun <T> run(block: suspend () -> T): T =
+                database.withTransaction(block)
+        }
 
     private const val DATABASE_NAME = "untangle-database"
 }

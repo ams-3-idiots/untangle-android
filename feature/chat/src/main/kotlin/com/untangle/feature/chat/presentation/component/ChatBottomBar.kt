@@ -1,31 +1,19 @@
 package com.untangle.feature.chat.presentation.component
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.ChatContract
-import com.untangle.feature.chat.presentation.ChatMode
+import com.untangle.feature.chat.presentation.ChatMessage
+import com.untangle.feature.chat.presentation.DUMP_INTRO_ID
 
 /* --------------------------------------------------------------------------------------
  * Input strip — 대화 캔버스(background.gray) 위에 그대로 얹히는 core:ui UntangleInputBar.
@@ -39,8 +27,9 @@ internal fun ChatInputStrip(
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
     UntangleInputBar(
-        onSend = { onIntent(ChatContract.Intent.Send(it)) },
+        onSend = { onIntent(ChatContract.Intent.SendTurn(it)) },
         placeholder = placeholderFor(state),
+        maxLines = 4,
         // 자유 입력이 무의미한 단계에선 필드를 닫는다 — 입력해도 반응 없는 커서는 "고장난 화면"으로
         // 읽히고, 왜 못 쓰는지는 placeholder가 말한다.
         enabled = state.inputEnabled,
@@ -70,71 +59,24 @@ internal fun SplitOptionsPanel(
             .padding(top = UntangleTheme.dimens.space5, bottom = 8.dp),
     ) {
         options.forEach { option ->
-            SplitOptionButton(label = option, onClick = { onSelect(option) })
+            ChoicePill(label = option, onClick = { onSelect(option) })
         }
     }
 }
 
-@Composable
-private fun SplitOptionButton(
-    label: String,
-    onClick: () -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    val shape = UntangleTheme.shapes.pill
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Box(
-        contentAlignment = Alignment.CenterStart,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .clip(shape)
-            .background(if (pressed) colors.background.lightViolet else colors.background.basic)
-            .border(
-                width = UntangleTheme.dimens.hairline,
-                color = if (pressed) colors.primary.normal else colors.primary.light,
-                shape = shape,
-            )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = UntangleTheme.dimens.gutter),
-    ) {
-        Text(
-            text = label,
-            style = UntangleTheme.typography.label1,
-            color = colors.label.strong,
-        )
-    }
-}
-
+/**
+ * [쏟아내기] 판별을 파생 필드가 아니라 히스토리 꼬리로 하는 이유: 안내 버블 뒤에 사용자 발화가
+ * 하나라도 붙으면 그 단계가 끝난 것이라, "마지막 발화가 그 안내인가"가 곧 그 조건이다.
+ */
 @Composable
 private fun placeholderFor(state: ChatContract.State): String = stringResource(
     when {
-        state.mode == ChatMode.Split && state.splitTarget == null && state.pickTargets.isNotEmpty() ->
-            R.string.chat_input_placeholder_pick_split_target
-
-        // 온보딩은 아래 Split 분기보다 먼저 갈라진다 — "오늘 꼭 끝내고 싶은 일"을 물어놓고 입력바가
-        // "쪼개고 싶은 일"을 요구하면 두 문장이 서로를 반박한다.
-        state.onboarding && state.committed -> R.string.chat_input_placeholder_onboarding_done
-        state.onboarding && state.mode == ChatMode.Split && state.splitTarget == null ->
-            R.string.chat_input_placeholder_onboarding_ask
-
-        // BD 저장 후 쪼개기 질문 단계: 진행은 선택 카드로 — 온보딩 자유 입력은 no-op이라 placeholder가
-        // 이유를 안내한다(일반 챗도 동일 카피, 새 BD 입력 자체는 허용).
-        state.committed && state.mode == ChatMode.BrainDump && state.savedTasks.isNotEmpty() ->
-            R.string.chat_input_placeholder_pick_saved_split
-        state.committed -> R.string.chat_input_placeholder_default
-        state.mode == ChatMode.Split && state.splitTarget == null ->
-            R.string.chat_input_placeholder_split_write
-        state.mode == ChatMode.Split -> R.string.chat_input_placeholder_split_answer
-        state.mode == ChatMode.QuickAdd -> R.string.chat_input_placeholder_task
-        state.mode == ChatMode.BrainDump -> R.string.chat_input_placeholder_task
-        state.mode == ChatMode.WhatNow -> R.string.chat_input_placeholder_situation
+        state.splitCandidates != null -> R.string.chat_input_placeholder_split_pick
+        state.history.lastOrNull { it is ChatMessage.Ai || it is ChatMessage.User }
+            .let { it is ChatMessage.Ai && it.id == DUMP_INTRO_ID } ->
+            R.string.chat_input_placeholder_dump
+        state.resumed -> R.string.chat_input_placeholder_resume
+        state.onboarding -> R.string.chat_input_placeholder_onboarding_ask
         else -> R.string.chat_input_placeholder_default
     },
 )

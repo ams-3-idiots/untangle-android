@@ -1,149 +1,94 @@
 package com.untangle.feature.chat.presentation
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.feature.chat.card
-import com.untangle.feature.chat.domain.model.Importance
-import com.untangle.feature.chat.draft
 import com.untangle.feature.chat.savedTodo
 import org.junit.Test
 
 class ChatContractStateTest {
 
+    private val done = ChatMessage.Ai(ONB_DONE_ID, ONB_DONE_TEXT)
+
     @Test
-    fun `messages is history followed by the current mode's active segment`() {
+    fun `messages is the history followed by the live markers`() {
         val history = greetingHistory()
-        val state = ChatContract.State(
-            history = history,
-            mode = ChatMode.QuickAdd,
-            userText = "치과 예약",
-            assistantText = "정리했어요",
-            resultCards = listOf(card("ad0")),
-        )
+        val state = ChatContract.State(history = history, thinking = true)
+
         assertThat(state.messages).isEqualTo(history + activeSegment(state))
         assertThat(state.messages.take(history.size)).isEqualTo(history)
     }
 
     @Test
-    fun `messages equals just the history when idle (empty active segment)`() {
+    fun `messages equals just the history while nothing is in flight`() {
         val history = greetingHistory()
-        val state = ChatContract.State(history = history, mode = ChatMode.None)
-        assertThat(state.messages).isEqualTo(history)
+        assertThat(ChatContract.State(history = history).messages).isEqualTo(history)
     }
 
     @Test
-    fun `visibleCards mirrors resultCards`() {
-        val cards = listOf(card("c0"), card("c1"))
-        assertThat(ChatContract.State(resultCards = cards).visibleCards).isEqualTo(cards)
-    }
-
-    @Test
-    fun `isChecked in BrainDump reads the checked set, nothing else`() {
-        // 실제 화면은 전부 체크된 채로 시작하지만(시드는 AiCardsRevealed) 이 파생값은 세트만 본다.
-        val state = ChatContract.State(mode = ChatMode.BrainDump, checkedCardIds = setOf("c1"))
-        assertThat(state.isChecked("c0")).isFalse()
-        assertThat(state.isChecked("c1")).isTrue()
-    }
-
-    @Test
-    fun `isChecked is always true outside BrainDump regardless of checkedCardIds`() {
-        // onCommit의 isChecked 필터가 QuickAdd/Split/WhatNow 카드를 떨구면 안 된다.
-        for (mode in listOf(ChatMode.QuickAdd, ChatMode.Split, ChatMode.WhatNow, ChatMode.None)) {
-            val state = ChatContract.State(mode = mode, checkedCardIds = emptySet())
-            assertThat(state.isChecked("any")).isTrue()
-        }
-    }
-
-    @Test
-    fun `commitCount counts only the checked visible cards in BrainDump`() {
-        val state = ChatContract.State(
-            mode = ChatMode.BrainDump,
-            resultCards = listOf(card("c0"), card("c1"), card("c2")),
-            checkedCardIds = setOf("c0", "c2"),
-        )
-        assertThat(state.commitCount).isEqualTo(2)
-    }
-
-    @Test
-    fun `commitCount is the full card count outside BrainDump (no checkboxes)`() {
-        val state = ChatContract.State(
-            mode = ChatMode.Split,
-            resultCards = listOf(card("c0"), card("c1")),
-        )
-        assertThat(state.commitCount).isEqualTo(2)
-    }
-
-    @Test
-    fun `canStartPick only requires at least one checked card`() {
-        assertThat(bdState(emptySet()).canStartPick).isFalse()
-        assertThat(bdState(setOf("c0")).canStartPick).isTrue()
-        assertThat(bdState(setOf("c0", "c1", "c2", "c3", "c4")).canStartPick).isTrue()
-    }
-
-    private fun bdState(checked: Set<String>) = ChatContract.State(
-        mode = ChatMode.BrainDump,
-        resultCards = listOf(card("c0"), card("c1"), card("c2"), card("c3"), card("c4")),
-        checkedCardIds = checked,
-    )
-
-    @Test
-    fun `inputEnabled is true in every ordinary conversation state`() {
-        assertThat(ChatContract.State().inputEnabled).isTrue()
-        assertThat(ChatContract.State(mode = ChatMode.BrainDump).inputEnabled).isTrue()
+    fun `undoVisible waits for something of the user's to undo`() {
+        assertThat(ChatContract.State(history = greetingHistory()).undoVisible).isFalse()
         assertThat(
-            ChatContract.State(mode = ChatMode.Split, splitTarget = null).inputEnabled,
+            ChatContract.State(history = greetingHistory() + ChatMessage.User("이사 준비")).undoVisible,
         ).isTrue()
+    }
+
+    @Test
+    fun `the entry chips sit under the greeting until the user speaks or picks one`() {
+        assertThat(ChatContract.State(history = greetingHistory()).entryChips).isTrue()
+        // 되돌리기 뒤의 새 대화 — 시스템 라인이 앞에 있어도 인사 아래 칩이 다시 뜬다.
+        assertThat(
+            ChatContract.State(history = listOf(ChatMessage.System(RESTART_NOTICE)) + greetingHistory()).entryChips,
+        ).isTrue()
+        assertThat(ChatContract.State(history = greetingHistory() + ChatMessage.User("이사 준비")).entryChips)
+            .isFalse()
+        // 칩을 고르면 인사가 안내 문구로 바뀐다.
+        assertThat(ChatContract.State(history = listOf(ChatMessage.Ai(DUMP_INTRO_ID, DUMP_INTROS[0]))).entryChips)
+            .isFalse()
+        assertThat(ChatContract.State(history = onboardingGreetingHistory()).entryChips).isFalse()
+    }
+
+    @Test
+    fun `the split chip needs both the chip row and something to break down`() {
+        val candidates = listOf(savedTodo("t1"))
+        assertThat(ChatContract.State(history = greetingHistory(), pickTargets = candidates).splitChipVisible)
+            .isTrue()
+        // 오늘 활성이 0개면 고를 대상이 없다.
+        assertThat(ChatContract.State(history = greetingHistory()).splitChipVisible).isFalse()
+        // 칩 행 자체가 내려간 뒤엔 후보가 있어도 뜨지 않는다.
         assertThat(
             ChatContract.State(
-                mode = ChatMode.Split,
-                splitTarget = "이사 준비",
-                pickTargets = listOf(savedTodo("t1")),
-            ).inputEnabled,
-        ).isTrue()
+                history = greetingHistory() + ChatMessage.User("이사 준비"),
+                pickTargets = candidates,
+            ).splitChipVisible,
+        ).isFalse()
     }
 
     @Test
-    fun `inputEnabled is false while the user must pick a split target from the card`() {
-        val state = ChatContract.State(
-            mode = ChatMode.Split,
-            splitTarget = null,
-            pickTargets = listOf(savedTodo("t1")),
-        )
-        assertThat(state.inputEnabled).isFalse()
+    fun `onboarding counts as finished once the completion line is on the transcript`() {
+        assertThat(ChatContract.State(onboarding = true, history = onboardingGreetingHistory()).onboardingDone)
+            .isFalse()
+        assertThat(ChatContract.State(onboarding = true, history = onboardingGreetingHistory() + done).onboardingDone)
+            .isTrue()
     }
 
     @Test
-    fun `inputEnabled stays true on a finished day`() {
-        // 오늘 할 일을 다 끝냈다는 것이 대화를 닫을 이유는 아니다 — 더 하고 싶으면 그대로 적는다.
-        assertThat(ChatContract.State(entry = ChatEntry.AllDone).inputEnabled).isTrue()
+    fun `the way home opens on a finished onboarding and on a stuck one`() {
+        assertThat(ChatContract.State().homeCtaVisible).isFalse()
+        assertThat(ChatContract.State(onboarding = true).homeCtaVisible).isFalse()
+        assertThat(ChatContract.State(onboarding = true, history = listOf(done)).homeCtaVisible).isTrue()
+        assertThat(ChatContract.State(onboarding = true, onboardingStuck = true).homeCtaVisible).isTrue()
     }
 
     @Test
-    fun `effectiveDraft returns the user's draft when one exists for the card`() {
-        val theCard = card("c0", title = "AI 제목", memo = "AI 메모", importance = Importance.LOW, estimateMinutes = 10)
-        val userDraft = draft(title = "내가 고친 제목", memo = "내 메모", importance = Importance.HIGH, minutes = 45)
-        val state = ChatContract.State(
-            resultCards = listOf(theCard),
-            cardDrafts = mapOf("c0" to userDraft),
-        )
-        assertThat(state.effectiveDraft(theCard)).isEqualTo(userDraft)
-        assertThat(state.effectiveTitle(theCard)).isEqualTo("내가 고친 제목")
+    fun `only a finished onboarding closes the input bar`() {
+        assertThat(ChatContract.State().inputEnabled).isTrue()
+        assertThat(ChatContract.State(onboarding = true).inputEnabled).isTrue()
+        assertThat(ChatContract.State(onboarding = true, history = listOf(done)).inputEnabled).isFalse()
     }
 
     @Test
-    fun `effectiveDraft falls back to the AI card values when there is no draft`() {
-        val theCard = card("c0", title = "AI 제목", memo = "AI 메모", importance = Importance.HIGH, estimateMinutes = 30)
-        val state = ChatContract.State(resultCards = listOf(theCard))
-        assertThat(state.effectiveDraft(theCard)).isEqualTo(
-            CardDraft(title = "AI 제목", memo = "AI 메모", importance = Importance.HIGH, minutes = 30),
-        )
-        assertThat(state.effectiveTitle(theCard)).isEqualTo("AI 제목")
-    }
-
-    @Test
-    fun `effectiveDraft maps a null AI memo to an empty string in the fallback`() {
-        val theCard = card("c0", title = "제목만", memo = null, importance = Importance.MEDIUM, estimateMinutes = null)
-        val fallback = ChatContract.State(resultCards = listOf(theCard)).effectiveDraft(theCard)
-        assertThat(fallback.memo).isEqualTo("")
-        assertThat(fallback.minutes).isNull()
+    fun `a stuck onboarding keeps the input open — retyping is the only recovery`() {
+        val stuck = ChatContract.State(onboarding = true, onboardingStuck = true)
+        assertThat(stuck.homeCtaVisible).isTrue()
+        assertThat(stuck.inputEnabled).isTrue()
     }
 }

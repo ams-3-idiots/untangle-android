@@ -5,7 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,6 +55,8 @@ fun UntangleInputBar(
     onLeadingClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
+    /** 1이면 Enter = 전송(IME Send). 2 이상이면 Enter = 줄바꿈이고 전송은 버튼만 — 여러 줄 입력의 관례. */
+    maxLines: Int = 1,
 ) {
     require((value == null) == (onValueChange == null)) {
         "UntangleInputBar controlled mode requires both value and onValueChange (or neither)."
@@ -95,7 +97,7 @@ fun UntangleInputBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .weight(1f)
-                .height(56.dp)
+                .heightIn(min = 56.dp)
                 .clip(UntangleTheme.shapes.pill)
                 .background(UntangleTheme.colors.background.basic)
                 .border(
@@ -114,8 +116,12 @@ fun UntangleInputBar(
                 modifier = Modifier.weight(1f),
                 placeholder = placeholder,
                 backgroundColor = Color.Transparent,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardOptions = KeyboardOptions(
+                    imeAction = if (maxLines > 1) ImeAction.Default else ImeAction.Send,
+                ),
                 keyboardActions = KeyboardActions(onSend = { submit() }),
+                singleLine = maxLines == 1,
+                maxLines = maxLines,
                 enabled = enabled,
                 focusRequester = focusRequester,
             )
