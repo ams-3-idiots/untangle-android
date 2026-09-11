@@ -14,7 +14,7 @@
 - 서버 턴은 셋이다: `ChatTurn.Chat`(말풍선 + 선택지) · `ChatTurn.Tasks`(`outcome` = `DUMPED`/`SPLIT`) · `ChatTurn.Unknown`(그릴 수 없는 턴 — 목록을 건드리지 않고 업데이트 안내 문구만 남긴다).
 - **카드 2종은 저장 전 초안이다**(`ChatMessage.DumpCard`·`SplitCard`). `appliedTasks()`가 DUMPED에선 `EDITED`만, SPLIT에선 빈 목록을 주므로 **서버 응답만으로는 기기에 아무것도 쓰이지 않는다**. 사용자가 CTA를 눌러야 반영된다.
   - `DumpCard` = 이 턴이 **새로 만든**(`CREATED`) 항목만, 전부 체크된 채로(사용자는 빼는 쪽으로 고른다). 저장은 체크한 것만 `applyTurn`으로 반영하고 `{제목들} 저장했어` 턴을 이어 보낸다.
-  - `SplitCard` = 부모 + 하위 단계. id가 **부모 + 턴 스코프**(`split#{parentId}#{turnSeq}`)라 [더 쪼개기]는 **저장 전 카드만** 갈아 끼우고 이미 저장된 카드는 남는다. 저장은 `applyTurn`(제목·메모) + `setEstimateAndReminder`(소요시간·알림 — 스냅샷 반영이 다루지 않는 두 축) + `markDone`(체크된 하위 단계) 순서다.
+  - `SplitCard` = 부모 + 하위 단계. id는 **부모 + 턴 스코프**(`split#{parentId}#{turnSeq}`)다. 교체는 **저장 전 카드만** 한다: [더 쪼개기]로 다시 쪼갠 답은 **누른 카드 자리**에, 버튼 없이 같은 부모를 다시 쪼갠 답은 **같은 부모 id의 초안 자리**에 들어간다. 새 부모 초안은 저장 전이라 스냅샷에 실리지 않아, 다시 쪼개면 서버가 또 id 없이 보내고 새 id가 발급되므로 부모 id만으로는 찾을 수 없다. 이미 저장된 카드는 남는다. 저장은 `applyTurn`(제목·메모) + `setEstimateAndReminder`(소요시간·알림 — 스냅샷 반영이 다루지 않는 두 축) + `markDone`(체크된 하위 단계) 순서다.
   - **저장하면 카드가 잠긴다**(`saved = true`). 이미 반영된 목록을 다시 고르게 두면 무엇을 저장했는지가 스크롤백에서 사라진다.
 - 카드 초안 편집은 **「할 일 수정」 시트**(`ChatTaskEditSheet`, Figma `798:14393`)가 맡는다. **순수 UI**라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. `feature:todo`의 같은 화면과 형상이 같지만 `feature ↛ feature`라 코드를 공유하지 않는다(휠 팝업 2종도 여기 복제돼 있고, 세 번째 소비처가 생기면 `core:ui` 승격 후보다). 쏟아내기 카드는 수정 표면이 없다.
 - **write는 한 번에 하나**(`writeInFlight` + `launchWrite`). 저장 CTA에 디바운스가 없고 상태는 write가 반환된 뒤에야 서므로 더블탭이 같은 항목을 두 벌 쓴다. 해제는 `finally`라 취소·예외에도 잠기지 않는다.
@@ -75,13 +75,13 @@
 - `domain/` — `model/`(**전부 피처 고유**: `ChatTurn`/`TurnOutcome`/`ChangeType`·`Task`/`Subtask`·`ChatOutcome`·`ChatRecord`·`HomeSnapshot`·`SavedTodo`·`ReportType` + 저장 표현 매핑용 `Importance`·`TaskStatus`) · `repository/`(인터페이스 `ChatRepository`·`ReportRepository`). `usecase/`는 비어 있다 — ViewModel이 Repository를 직접 주입받는 얇은 조작이다.
   - **중요도·상태 enum도 이 피처 소유**다. todo가 같은 뜻의 enum을 따로 갖는 것은 **의도**(계약 §1.5 — 도메인은 피처 소유)이고 변환 브리지는 없다. 맞춰야 하는 것은 enum이 아니라 **저장 표현**이다: 정수 코드 1|2|3·소문자 `'active'|'done'|'archived'`로 ACL explicit `when` 매핑.
   - `HomeSnapshot`은 오늘 홈의 **1회성 스냅샷**(관찰이 아니다 — 대화 도중 개수가 흔들려 화면이 재구성되면 안 된다). 지금 소비처는 [쪼개기] 칩의 후보 목록(`pickTargets` → `splitChipVisible`)이다.
-- `data/repository/` — 구현 `ChatRepositoryImpl`이 core:database `TaskDao`(local SSOT, 주입) · 피처 소유 `ChatConversationDao` · `data/remote/datasource`의 `ChatRemoteDataSource` · core:datastore `UserPreferencesDataSource`를 조합한다. **UUID 생성·시각 스탬프·ACL·에러 번역이 이 경계에서 종료**된다. 신고는 형제 `ReportRepositoryImpl`.
+- `data/repository/` — 구현 `ChatRepositoryImpl`이 core:database `TaskDao`(local SSOT, 주입) · 피처 소유 `ChatConversationDao` · `data/remote/datasource`의 `ChatRemoteDataSource` · core:datastore `UserPreferencesDataSource`를 조합한다. **시각 스탬프·ACL·에러 번역이 이 경계에서 종료**된다. 새 항목의 id는 여기가 아니라 응답 매퍼가 받는 순간 발급한다(아래 `data/remote/`). 신고는 형제 `ReportRepositoryImpl`.
   - `applyTurn`은 한 트랜잭션이고 **`sent`가 기준선**이다: 응답에 없는 항목은 손대지 않고(서버는 빼는 방식으로 삭제를 표현하지 않는다), 대기 중 사용자가 지운 항목은 되살리지 않으며, 완료·보관된 항목은 상태도 내용도 지키고, 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다.
   - 시각 스탬프(core:common `utcNowIsoMillis`)와 배정일(`logicalTodayKey()`, 04:00 경계)은 **턴당 1회** 계산한다 — 항목마다 부르면 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
   - 취소는 도메인 실패가 아니다 — 원격 호출은 core:common `runCatchingCancellable`을 쓴다(접으면 화면을 떠난 사실이 가짜 non-fatal 리포트와 `TtiOutcome.FAILURE`로 남는다).
 - `data/local/` — **피처 소유 Room DB**(`untangle.android.room` 플러그인): `ChatDatabase`(version 1, `exportSchema = true` → `feature/chat/schemas/`) · `ChatSessionEntity` · `ChatMessageEntity`(PK `(session_id, seq)`) · `ChatConversationDao`. 이 DB는 chat만 읽고 쓰며 `tasks`와 조인하지 않는다 — 다른 피처가 이 테이블을 필요로 하는 순간 `core:database`로 올린다(계약 §3-A). 스키마 변경은 `core:database`와 같은 마이그레이션 정책을 따른다.
 - `data/mapper/` — `TaskMapper.kt`: 정수 importance·소문자 status ↔ 이 피처 enum ACL. 명시 `when`(never `.name`/`.ordinal`)이라 enum 추가·재배열이 조용한 오매핑 대신 컴파일 에러가 된다. todo의 같은 매퍼와 **같은 저장 표현**을 가리켜야 맞으므로 폴백이 갈리는 지점은 `DIVERGENCE` 주석과 테스트로 고정한다.
-- `data/remote/` — 서버 엔드포인트는 **둘**이다: `POST ai-sessions`(세션 생성)·`POST ai-sessions/{id}/chat`(대화 턴). `service/`(`ChatSessionService`·`ReportService`, `@POST …: Response<Dto>`) · `dto/`(`@Serializable` 요청/응답 DTO + `ChatDtoMappers`) · `datasource/`(service 호출 + `checkResponse` 언랩). 형제 `data/di/`의 `ChatServiceModule`이 core:network의 공유 `Retrofit`로 service를 만든다. `Idempotency-Key`는 논리 요청당 새 UUID이고 재시도에는 재사용한다(서버 dedup).
+- `data/remote/` — 서버 엔드포인트는 **둘**이다: `POST ai-sessions`(세션 생성)·`POST ai-sessions/{id}/chat`(대화 턴). `service/`(`ChatSessionService`·`ReportService`, `@POST …: Response<Dto>`) · `dto/`(`@Serializable` 요청/응답 DTO + `ChatDtoMappers`) · `datasource/`(service 호출 + `checkResponse` 언랩). 형제 `data/di/`의 `ChatServiceModule`이 core:network의 공유 `Retrofit`로 service를 만든다. `Idempotency-Key`는 논리 요청당 새 UUID이고 재시도에는 재사용한다(서버 dedup). 서버는 새로 만든 항목(부모·하위 단계·dumped 새 항목)을 `id = null`로 보낸다 — `ChatDtoMappers`가 **받는 순간 UUID를 발급**하고 그 항목을 서버 `changeType`과 무관하게 CREATED로 변경 맵에 넣는다. 발급한 id가 곧 맵 키이고(카드가 그 맵으로 새 항목을 고른다), 제목 없는 항목만 버린다.
 - `data/di/` — `ChatRepositoryModule`(`@Binds`) · `ChatDatabaseModule`(DB 싱글톤 + DAO) · `ChatServiceModule`(Retrofit service).
 
 ## 여기 두지 않는 것
@@ -113,7 +113,7 @@
 - **splited** = 기기 미반영(`appliedTasks()`가 빈 목록) + `SplitCard`를 부모 + 턴 스코프 id로 얹는다. 초안 편집은 「할 일 수정」 시트가 `EditSplitCard`로 되밀고, `SaveSplitCard`가 `applyTurn` + `setEstimateAndReminder` + `markDone`으로 반영한 뒤 `{제목} 저장했어` 턴.
 - **chat** = 말풍선 + `State.options` pill.
 
-**저장 경로** — `applyTurn`이 `Task`→`TaskEntity` ACL(+ UUID·시각 스탬프·`planned_for` 배정일·`sort_order`)을 끝내고 Room(SSOT)에 쓴다. presentation/domain엔 **피처 domain 타입만** 건너온다 — `TaskEntity`는 `data/repository/` 안에 갇힌다. 저장은 대화를 이어 가므로 SideEffect를 방출하지 않고, 신고 결과·AI 실패만 시트 내부 `SnackbarHost`로 표시한다.
+**저장 경로** — `applyTurn`이 `Task`→`TaskEntity` ACL(+ 시각 스탬프·`planned_for` 배정일·`sort_order`)을 끝내고 Room(SSOT)에 쓴다. presentation/domain엔 **피처 domain 타입만** 건너온다 — `TaskEntity`는 `data/repository/` 안에 갇힌다. 저장은 대화를 이어 가므로 SideEffect를 방출하지 않고, 신고 결과·AI 실패만 시트 내부 `SnackbarHost`로 표시한다.
 
 ## 관련 모듈
 - `:core:database`(할 일 SSOT, 실사용으로 선언) · `:core:network`(대화·신고, 실사용으로 선언) · `:core:datastore`(공유 user prefs — `userName` 읽기 · 온보딩 챗 진입 플래그 쓰기) · `:core:navigation`(`ChatRoute(itemId)` 오버레이 키) · `:app`(`ChatSheet`를 `ModalBottomSheet` content로 조립, entry 아님).
