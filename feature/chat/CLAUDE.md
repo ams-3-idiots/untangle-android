@@ -26,10 +26,10 @@
 
 | 단계 | 동작 |
 |---|---|
-| 진입 | `enterOnboarding()`이 온보딩 대화(`ConversationKind.ONBOARDING`)를 열며 인사(`ONB_GREETING_TEXT`)와 첫 질문(`ONB_ASK_TEXT`)을 그 대화의 **시작 시드**로 심는다(`onboardingGreetingHistory()` → `startConversation`). 프로세스 데스 복원은 같은 대화를 다시 구독할 뿐 시드를 다시 심지 않는다. 진입 칩도 진입 판정도 없다. |
-| 입력 | 일반 대화와 같은 `Intent.SendTurn` 하나. 입력바가 온보딩을 가르지 않는다. |
+| 진입 | `enterOnboarding()`이 온보딩 대화(`ConversationKind.ONBOARDING`)를 열며 인사(`ONB_GREETING_TEXT`)와 첫 질문(`ONB_ASK_TEXT` = "시작하기 막막한 일 한 가지를 골라주세요.")을 그 대화의 **시작 시드**로 심는다(`onboardingGreetingHistory()` → `startConversation`). 프로세스 데스 복원은 같은 대화를 다시 구독할 뿐 시드를 다시 심지 않는다. 첫 질문 아래 고정 선택지 3개(`ONBOARDING_PICKS` = 방 청소하기·밀린 메일 답장하기·여행 계획 세우기)는 입력바 위 고정 패널(`SplitOptionsPanel`, 서버 선택지와 같은 자리)에 뜬다. 노출은 파생값 `onboardingPicksVisible`(응답 대기 중이 아니고, 사용자 발화가 없고, 전사에 첫 질문 버블 `ONB_ASK_ID`가 있을 때)이 결정한다 — 전사에서 파생하므로 프로세스 데스 뒤에도 복원된다. 진입 칩도 진입 판정도 없다. |
+| 입력 | 일반 대화와 같은 `Intent.SendTurn` 하나. 선택지를 고르면 기존 쪼개기 후보 pill과 같은 방식으로 `Intent.SendTurn(splitRequestText(pick))`가 `{선택} 쪼개줘` 턴을 보낸다. 입력바는 선택지가 떠 있는 동안에도 열려 있어 직접 적어도 된다. |
 | 전송 | `onSendTurn`이 온보딩일 때만 1회 재시도(`ONBOARDING_TURN_RETRIES`). trace와 `chat_ai_failed`는 재시도를 통틀어 **최종 1회**다: 뜻이 "요청 1건"이 아니라 "이 턴이 실패했다"라, 중간까지 세면 온보딩 실패율이 일반 챗과 비교 불가해진다. |
-| 응답·저장 | 일반 대화와 동일 — `DumpCard`/`SplitCard`를 받아 `SaveDumpCard`/`SaveSplitCard`가 `applyTurn`으로 반영한다. |
+| 응답·저장 | 일반 대화와 동일 — `DumpCard`/`SplitCard`를 받아 `SaveDumpCard`/`SaveSplitCard`가 `applyTurn`으로 반영한다. 온보딩 `SplitCard`는 `onRegenerate`를 넘기지 않아 [더 쪼개기]가 없다 — 한 번 쪼개 저장하고 [홈으로 가기]로 끝나는 흐름이다. |
 | 완주 | 카드 저장(`lockCard`)이 완주 버블(`ONB_DONE_ID`/`ONB_DONE_TEXT`)을 대화에 append한다 — `onboardingDone`은 그 버블이 전사에 있는가로 **파생**해 프로세스 데스 복원 뒤에도 유지된다(별도 플래그 없음). **저장 후 AI 턴을 더 보내지 않는다** — 작별 인사 뒤에 답이 붙으면 완주 문구가 파묻힌다. |
 | 실패 | `TurnFailed`가 `onboardingStuck = true`. **턴 스코프**라 다음 `TurnSent`가 끈다(계속 켜져 있으면 나가는 문이 대화 중간에 남는다). |
 | CTA·입력 잠금 | 파생값 **둘**: `homeCtaVisible = onboardingDone \|\| onboardingStuck`, `inputEnabled = !onboardingDone`. |
@@ -53,7 +53,7 @@
 - **리스트 key**(`messageKey`)는 저장 행이면 `seq`(`State.historySeqs`), live 마커는 고정 문자열이다 — 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. **더 불러오기**는 처음 30행(`TRANSCRIPT_PAGE_SIZE`, 대화 약 15번)으로 열고, 리스트가 위쪽 끝 근처(5항목 이내, `LOAD_MORE_THRESHOLD`)에 들어설 때 `Intent.LoadMore` 한 번, `hasMore`일 때만 30행씩 늘린다.
 - **꼬리 액션 표면**(진입 칩·쪼개기 후보 pill)은 `ChatMessage`가 아니라 State를 읽어 리스트 **꼬리 item**으로 그린다. 서버 선택지(`State.options`)만 예외로 **입력바 위 고정 패널**(`SplitOptionsPanel`)이다 — 액션 표면이라 스크롤백을 따라 흘러가면 답할 자리를 잃는다.
 - **말풍선 묶음** — 연속 AI 발화는 아바타 하나 아래로 묶인다(`AiRow(showAvatar = false)`는 40dp 자리를 남겨 좌측 정렬을 지킨다). 리스트 간격은 8dp 균일이고 **턴이 바뀌는 항목만** 위 패딩 16dp를 더해 24dp가 된다(판정 = `ChatMessage.startsTurnGroup`).
-- **플레이스홀더 5분기**(`placeholderFor`): 쪼개기 후보 노출 중 / [쏟아내기] 안내 직후(히스토리 꼬리가 `DUMP_INTRO_ID` 버블인가) / `resumed`(보관 기록으로 이어 연 세션) / 온보딩 / 기본. `resumed`가 파생값이 될 수 없는 이유는 "이 프로세스에서 한 번이라도 보내면 꺼져야 한다"인데, 히스토리만으로는 복원된 발화와 방금 보낸 발화가 구분되지 않기 때문이다.
+- **플레이스홀더 4분기**(`placeholderFor`): 쪼개기 후보 또는 온보딩 선택지(`onboardingPicksVisible`) 노출 중(같은 `chat_input_placeholder_split_pick`) / [쏟아내기] 안내 직후(히스토리 꼬리가 `DUMP_INTRO_ID` 버블인가) / `resumed`(보관 기록으로 이어 연 세션) / 기본. `resumed`가 파생값이 될 수 없는 이유는 "이 프로세스에서 한 번이라도 보내면 꺼져야 한다"인데, 히스토리만으로는 복원된 발화와 방금 보낸 발화가 구분되지 않기 때문이다.
 - **AI 고지**("Untangle은 AI이며 실수할 수 있습니다")는 **프로세스 수명 동안 첫 상호작용 전까지만** 보인다. Play·App Store 생성형 AI 정책(C3) 대응 항목이라 예외 근거를 남긴다: 고지는 대화를 시작하기 전에 읽는 문장이고, 시작된 뒤에도 남으면 그 자리를 계속 뺏는다. 판정은 화면 top-level `aiDisclosureConsumed`(ViewModel은 시트 오픈을 넘어 살아 "이번 실행에 보여줬는가"를 못 든다)와 시트 루트 `pointerInput`이 함께 하며, `PointerEventPass.Initial`에서 **소비하지 않고 관찰만** 하므로 탭·스크롤·드래그·입력 무엇이든 그대로 통과하면서 고지가 사라진다.
 - **되돌리기는 확인을 거친다.** 전사 위에 떠 있는 좌상단 아이콘(`ic_chat_undo`)이 `RequestRestart` → `UntangleDialog` → `ConfirmRestart`로 이어진다. 노출 조건은 `State.undoVisible`(이번 세션에 되돌릴 사용자 발화가 있을 때)이고 `thinking` 중에는 비활성, 온보딩은 미노출이다. 확인 뒤 `System` 중앙 라인이 히스토리 맨 앞에 남는다.
 - **시트 높이는 열릴 때 한 번 잰 값으로 동결**한다(`resolveSheetBaseHeight` — 순수 함수, `ChatScreen.kt`). live fraction이면 키보드 애니메이션마다 드래그 앵커가 재산정돼 시트가 Hidden으로 미끄러진다. 얼리는 값은 **키보드가 실제로 뺏은 만큼만** 되돌린 높이다: 콘텐츠 인셋 `safeDrawing`이 `union(systemBars, ime, displayCutout)`의 `maxOf`라 키보드는 하단 인셋에 더해지지 않고 내비게이션 바 자리를 **대체**하므로, IME 전체를 되더하면 내비 바 높이만큼 과대평가된다. IME 애니메이션 중간 프레임은 측정과 인셋이 같은 순간을 가리키지 않아 **단조 증가 최대값**으로 수렴시킨다. 저장소에 Compose 계측 테스트 인프라가 없어 이 함수의 유닛 테스트가 유일한 자동 검증 경로다.
