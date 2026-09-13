@@ -47,6 +47,16 @@ class ChatContractStateTest {
     }
 
     @Test
+    fun `the onboarding picks sit under the first question until the user sends something`() {
+        val seeded = ChatContract.State(onboarding = true, history = onboardingGreetingHistory())
+        assertThat(seeded.onboardingPicksVisible).isTrue()
+        assertThat(seeded.copy(history = seeded.history + ChatMessage.User(splitRequestText(ONBOARDING_PICKS[0]))).onboardingPicksVisible)
+            .isFalse()
+        assertThat(seeded.copy(thinking = true).onboardingPicksVisible).isFalse()
+        assertThat(ChatContract.State(history = greetingHistory()).onboardingPicksVisible).isFalse()
+    }
+
+    @Test
     fun `the split chip needs both the chip row and something to break down`() {
         val candidates = listOf(savedTodo("t1"))
         assertThat(ChatContract.State(history = greetingHistory(), pickTargets = candidates).splitChipVisible)
