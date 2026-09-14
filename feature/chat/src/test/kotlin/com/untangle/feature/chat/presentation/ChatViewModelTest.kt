@@ -232,6 +232,7 @@ class ChatViewModelTest {
         assertThat(state.inputEnabled).isTrue()
         assertThat(state.homeCtaVisible).isFalse()
         assertThat(state.entryChips).isFalse()
+        assertThat(state.onboardingPicksVisible).isTrue()
     }
 
     @Test

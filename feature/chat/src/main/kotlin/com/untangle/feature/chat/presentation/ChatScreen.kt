@@ -223,6 +223,13 @@ internal fun ChatScreen(
                 }
             }
 
+            if (state.onboardingPicksVisible) {
+                SplitOptionsPanel(options = ONBOARDING_PICKS) { pick ->
+                    dismissKeyboard()
+                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(pick)))
+                }
+            }
+
             // 턴 선택지는 전사가 아니라 입력바 위 고정 패널이다 — 액션 표면이라 스크롤백을 따라
             // 흘러가면 답할 자리를 잃는다.
             if (state.options.isNotEmpty()) {
