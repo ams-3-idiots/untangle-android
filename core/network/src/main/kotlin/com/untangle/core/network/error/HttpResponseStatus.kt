@@ -28,3 +28,6 @@ enum class HttpResponseStatus(val code: Int, val msg: String) {
             entries.firstOrNull { it.code == code } ?: Unknown
     }
 }
+
+/** `null`(응답 없음)과 [HttpResponseStatus.Unknown]은 null — -1은 코드가 아니라 "모델에 없음"이다. */
+fun HttpResponseStatus?.httpCodeOrNull(): Int? = this?.code?.takeIf { it > 0 }

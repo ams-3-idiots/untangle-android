@@ -85,7 +85,11 @@ internal fun ChatMessageItem(
                 card = message,
                 onEdit = { onEditCard(message.id) },
                 onSave = { onIntent(ChatContract.Intent.SaveSplitCard(message.id)) },
-                onSplitMore = { onIntent(ChatContract.Intent.SplitMore(message.id)) },
+                onSplitMore = if (state.onboarding) {
+                    null
+                } else {
+                    { onIntent(ChatContract.Intent.SplitMore(message.id)) }
+                },
             )
         }
         is MessageUiState.System -> SystemLine(message.text)

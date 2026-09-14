@@ -580,7 +580,12 @@ internal class ChatViewModel @Inject constructor(
                             )
                             continue
                         }
-                        failTurn(conversationId, outcome, onboarding, sessionExpired = outcome.status?.code == 404)
+                        failTurn(
+                            conversationId,
+                            outcome,
+                            onboarding,
+                            sessionExpired = outcome.status == HttpResponseStatus.NotFound,
+                        )
                         return@launch
                     }
                 }
@@ -628,7 +633,7 @@ internal class ChatViewModel @Inject constructor(
             dispatch(ChatContract.Event.TurnFailed)
             setSideEffect(ChatContract.SideEffect.ShowMessage(failure.toUserMessage()))
         }
-        analyticsHelper.logChatAiFailed(onboarding = onboarding, status = failure.status)
+        analyticsHelper.logChatAiFailed(onboarding = onboarding, failure = failure)
         tti.end(TTI_TURN, TtiOutcome.FAILURE)
     }
 
@@ -636,18 +641,22 @@ internal class ChatViewModel @Inject constructor(
 
     private fun elapsedSince(startedAt: Long?): Long? = startedAt?.let { nowMs() - it }
 
-    private fun HttpResponseStatus?.toUserMessage(): UiText = when {
-        this == null -> uiText(R.string.chat_error_offline)
-        code == 429 -> uiText(R.string.chat_error_rate_limited)
-        code in 500..599 -> uiText(R.string.chat_error_server_busy)
-        code == 422 || code == 400 -> uiText(R.string.chat_error_bad_request)
-        code == 404 -> uiText(R.string.chat_error_session_expired)
-        code == 401 || code == 403 -> uiText(R.string.chat_error_unauthorized)
+    private fun ChatOutcome.Failure.toUserMessage(): UiText = when (status) {
+        null -> uiText(R.string.chat_error_offline)
+        HttpResponseStatus.TooManyRequests -> uiText(
+            if (quotaExceeded) R.string.chat_error_quota_exceeded else R.string.chat_error_rate_limited,
+        )
+        HttpResponseStatus.InternalServerError,
+        HttpResponseStatus.NotImplemented,
+        HttpResponseStatus.BadGateway,
+        HttpResponseStatus.ServiceUnavailable,
+        HttpResponseStatus.GatewayTimeout,
+        -> uiText(R.string.chat_error_server_busy)
+        HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> uiText(R.string.chat_error_bad_request)
+        HttpResponseStatus.NotFound -> uiText(R.string.chat_error_session_expired)
+        HttpResponseStatus.Unauthorized, HttpResponseStatus.Forbidden -> uiText(R.string.chat_error_unauthorized)
         else -> uiText(R.string.chat_error_unknown)
     }
-
-    private fun ChatOutcome.Failure.toUserMessage(): UiText =
-        if (quotaExceeded) uiText(R.string.chat_error_quota_exceeded) else status.toUserMessage()
 
     private fun Set<String>.toggle(id: String): Set<String> =
         if (id in this) this - id else this + id
@@ -658,6 +667,15 @@ internal class ChatViewModel @Inject constructor(
         /** Analytics event for a 👍 on an AI message (≤40 chars, alnum+underscore, letter-first). */
         const val EVENT_THUMBS_UP = "chat_ai_thumbs_up"
     }
+}
+
+/**
+ * 히스토리 뒤에 붙는 **live 마커** — 저장하지 않는 둘뿐이다. 순수 함수(같은 state → 같은 리스트)라
+ * 렌더마다 재계산해도 안전하고, 새 턴을 세우는 reduce 분기가 마커를 따로 지울 필요가 없다.
+ */
+internal fun activeSegment(state: ChatContract.State): List<MessageUiState> = buildList {
+    if (state.thinking) add(MessageUiState.Typing)
+    if (state.homeCtaVisible) add(MessageUiState.HomeCta)
 }
 
 private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard? =

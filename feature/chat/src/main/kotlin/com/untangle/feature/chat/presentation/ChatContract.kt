@@ -8,6 +8,7 @@ import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingAsk
 import com.untangle.feature.chat.presentation.contract.constants.OnboardingDone
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
@@ -66,6 +67,12 @@ internal interface ChatContract {
 
         /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
         val splitChipVisible: Boolean get() = entryChips && pickTargets.isNotEmpty()
+
+        /** 온보딩 첫 질문 아래 선택지 — 사용자가 아직 아무것도 보내지 않았을 때만. */
+        val onboardingPicksVisible: Boolean
+            get() = !thinking &&
+                history.none { it is MessageUiState.User } &&
+                history.any { it is MessageUiState.Ai && it.id == OnboardingAsk.id }
 
         /** 온보딩 완주 = 전사에 완주 문구가 있다 — 저장 행이라 프로세스 데스 복원 뒤에도 남는다. */
         val onboardingDone: Boolean
@@ -172,13 +179,4 @@ internal interface ChatContract {
         /** "dismiss 미발화" 계약의 **유일한 명시적 예외** — 온보딩 플로우는 CTA로 끝난다. */
         data object NavigateHome : SideEffect
     }
-}
-
-/**
- * 히스토리 뒤에 붙는 **live 마커** — 저장하지 않는 둘뿐이다. 순수 함수(같은 state → 같은 리스트)라
- * 렌더마다 재계산해도 안전하고, 새 턴을 세우는 reduce 분기가 마커를 따로 지울 필요가 없다.
- */
-internal fun activeSegment(state: ChatContract.State): List<MessageUiState> = buildList {
-    if (state.thinking) add(MessageUiState.Typing)
-    if (state.homeCtaVisible) add(MessageUiState.HomeCta)
 }

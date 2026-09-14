@@ -59,6 +59,7 @@ import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChatTaskEditSheet
 import com.untangle.feature.chat.presentation.component.ChoicePillList
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingPicks
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -222,6 +223,13 @@ internal fun ChatScreen(
                             onEditCard = { editingCardId = it },
                         )
                     }
+                }
+            }
+
+            if (state.onboardingPicksVisible) {
+                SplitOptionsPanel(options = OnboardingPicks) { pick ->
+                    dismissKeyboard()
+                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(pick)))
                 }
             }
 
