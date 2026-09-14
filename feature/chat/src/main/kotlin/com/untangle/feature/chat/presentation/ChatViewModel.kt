@@ -89,8 +89,13 @@ internal class ChatViewModel @Inject constructor(
                 }
                 .collect { (limit, window) ->
                     // 구독이 바뀌기 전에 이미 방출된 옛 창은 버린다.
-                    if (window != null && limit == windowLimit.value) {
+                    if (limit != windowLimit.value) return@collect
+                    if (window != null) {
                         dispatch(ChatContract.Event.ConversationLoaded(window))
+                    } else {
+                        // wipe로 포인터가 사라졌다 — 옛 대화를 쥐면 다음 진입이 다시 열지 않는다.
+                        windowLimit.value = null
+                        dispatch(ChatContract.Event.ConversationCleared)
                     }
                 }
         }
@@ -179,6 +184,8 @@ internal class ChatViewModel @Inject constructor(
                     },
                 )
             }
+
+            ChatContract.Event.ConversationCleared -> ChatContract.State()
 
             is ChatContract.Event.EntryResolved -> state.copy(pickTargets = event.candidates)
 

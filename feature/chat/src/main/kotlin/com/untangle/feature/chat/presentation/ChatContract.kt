@@ -111,6 +111,8 @@ internal interface ChatContract {
 
         data class ConversationLoaded(val window: ConversationWindow) : Event
 
+        data object ConversationCleared : Event
+
         data class EntryResolved(val candidates: List<SavedTodo>) : Event
 
         data object TurnSent : Event
