@@ -497,7 +497,7 @@ internal class ChatViewModel @Inject constructor(
         val s = currentState
         val targetId = s.reportTargetId ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
-        val sessionText = s.messages.toReportText(targetId)
+        val sessionText = s.messages.reportedText(targetId)
         val sessionId = s.aiSessionId?.takeIf { it.isNotBlank() }
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
@@ -669,19 +669,16 @@ private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard
 private fun ChatContract.State.findSplitCard(id: String): MessageUiState.SplitCard? =
     history.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }
 
-/** 신고 본문 텍스트 — 텍스트 턴만, 신고 대상 라인은 `"[신고 대상] "` 프리픽스, 마커류 생략. */
-private fun List<MessageUiState>.toReportText(targetId: String?): String =
-    mapNotNull { message ->
-        when (message) {
-            is MessageUiState.Ai ->
-                (if (message.id == targetId) "[신고 대상] " else "") + "AI: ${message.text}"
-            is MessageUiState.User -> "사용자: ${message.text}"
-            MessageUiState.Typing, MessageUiState.HomeCta -> null
-            // 카드도 AI가 낸 답이다 — 빠뜨리면 신고 본문이 사용자가 본 것과 달라진다.
-            is MessageUiState.DumpCard -> message.items.joinToString("\n") { "AI: - ${it.title}" }
-            is MessageUiState.SplitCard ->
-                (listOf("AI: ${message.parent.title}") + message.subtasks.map { "- ${it.title}" })
-                    .joinToString("\n")
-            is MessageUiState.System -> "안내: ${message.text}"
-        }
-    }.joinToString("\n")
+// 신고 버튼의 id는 카드 바로 앞 AI 버블의 id다 — ChatScreen이 카드에 turnId를 붙이는 규칙과 같아야 한다.
+private fun List<MessageUiState>.reportedText(targetId: String): String? {
+    val card = withIndex().firstOrNull { (i, m) ->
+        (m is MessageUiState.DumpCard || m is MessageUiState.SplitCard) &&
+            (subList(0, i).lastOrNull { it is MessageUiState.Ai } as? MessageUiState.Ai)?.id == targetId
+    }?.value
+    return when (card) {
+        is MessageUiState.DumpCard -> card.items.joinToString("\n") { "- ${it.title}" }
+        is MessageUiState.SplitCard ->
+            (listOf(card.parent.title) + card.subtasks.map { "- ${it.title}" }).joinToString("\n")
+        else -> filterIsInstance<MessageUiState.Ai>().find { it.id == targetId }?.text
+    }
+}
