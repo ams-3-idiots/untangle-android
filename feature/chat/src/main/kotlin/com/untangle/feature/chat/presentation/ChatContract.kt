@@ -6,12 +6,19 @@ import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
+import com.untangle.feature.chat.presentation.contract.constants.Greeting
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingAsk
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingDone
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
+import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 
 internal interface ChatContract {
 
     data class State(
         // 아래 여섯은 저장소 창([Event.ConversationLoaded])만 채운다 — 전사를 바꾸려면 저장소에 쓴다.
-        val history: List<ChatMessage> = emptyList(),
+        val history: List<MessageUiState> = emptyList(),
         /** [history]와 같은 자리의 저장 행 seq — 전사 리스트 key. */
         val historySeqs: List<Int> = emptyList(),
         val hasMore: Boolean = false,
@@ -42,20 +49,21 @@ internal interface ChatContract {
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
         val reportTargetId: String? = null,
+        val reportTarget: MessageUiState? = null,
     ) : BaseContract.State {
 
-        val messages: List<ChatMessage> get() = history + activeSegment(this)
+        val messages: List<MessageUiState> get() = history + activeSegment(this)
 
         /** 되돌리기 아이콘 노출 — 이번 대화에 되돌릴 사용자 발화가 있을 때만. */
-        val undoVisible: Boolean get() = history.any { it is ChatMessage.User }
+        val undoVisible: Boolean get() = history.any { it is MessageUiState.User }
 
         /**
          * 인사 아래 진입 칩([쏟아내기]·[쪼개기]) — 인사가 남아 있고 사용자 발화가 아직 없을 때만. 칩을 고르면
          * 인사가 안내 문구로 바뀌어 칩도 함께 내려간다.
          */
         val entryChips: Boolean
-            get() = history.none { it is ChatMessage.User } &&
-                history.any { it is ChatMessage.Ai && it.id == GREETING_ID }
+            get() = history.none { it is MessageUiState.User } &&
+                history.any { it is MessageUiState.Ai && it.id == Greeting.id }
 
         /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
         val splitChipVisible: Boolean get() = entryChips && pickTargets.isNotEmpty()
@@ -63,12 +71,12 @@ internal interface ChatContract {
         /** 온보딩 첫 질문 아래 선택지 — 사용자가 아직 아무것도 보내지 않았을 때만. */
         val onboardingPicksVisible: Boolean
             get() = !thinking &&
-                history.none { it is ChatMessage.User } &&
-                history.any { it is ChatMessage.Ai && it.id == ONB_ASK_ID }
+                history.none { it is MessageUiState.User } &&
+                history.any { it is MessageUiState.Ai && it.id == OnboardingAsk.id }
 
         /** 온보딩 완주 = 전사에 완주 문구가 있다 — 저장 행이라 프로세스 데스 복원 뒤에도 남는다. */
         val onboardingDone: Boolean
-            get() = history.any { it is ChatMessage.Ai && it.id == ONB_DONE_ID }
+            get() = history.any { it is MessageUiState.Ai && it.id == OnboardingDone.id }
 
         /**
          * 강제 온보딩 시트를 나가는 문 — 완주했거나, AI가 재시도를 소진했거나. 뒤쪽에서 입력을
@@ -89,17 +97,14 @@ internal interface ChatContract {
 
         data class ThumbsUp(val id: String) : Intent
 
-        data class ReportMessage(val id: String) : Intent
+        data class ReportMessage(val id: String, val target: MessageUiState) : Intent
 
         data class SubmitReport(val typeIndex: Int, val detailText: String?) : Intent
 
         data object DismissReport : Intent
 
-        /**
-         * [쏟아내기] 칩. [introIndex]는 안내 3종 중 뽑힌 자리 — 기본값이 뽑고, 테스트가 고정한다
-         * (`Random` 주입은 Hilt 바인딩을 하나 더 만들 뿐이다).
-         */
-        data class TapDumpChip(val introIndex: Int = DUMP_INTROS.indices.random()) : Intent
+        /** [쏟아내기] 칩. [introIndex]는 안내 3종 중 뽑힌 자리 — 기본값이 뽑는다. */
+        data class TapDumpChip(val introIndex: Int = DumpIntros.indices.random()) : Intent
 
         data object TapSplitChip : Intent
 
@@ -115,8 +120,8 @@ internal interface ChatContract {
         /** 「할 일 수정」 시트가 확정한 값 — 저장 전 카드의 초안만 바꾼다(할 일 목록·서버에는 쓰지 않는다). */
         data class EditSplitCard(
             val cardId: String,
-            val parent: CardTask,
-            val subtasks: List<CardSubtask>,
+            val parent: TaskUiState,
+            val subtasks: List<SubtaskUiState>,
         ) : Intent
 
         data class SaveSplitCard(val cardId: String) : Intent
@@ -146,7 +151,7 @@ internal interface ChatContract {
 
         data class ThumbsUpToggled(val id: String) : Event
 
-        data class ReportOpened(val id: String) : Event
+        data class ReportOpened(val id: String, val target: MessageUiState) : Event
 
         data object ReportClosed : Event
 

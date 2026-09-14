@@ -21,6 +21,25 @@ import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
+import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
+import com.untangle.feature.chat.presentation.contract.constants.Greeting
+import com.untangle.feature.chat.presentation.contract.constants.GreetingHistory
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingDone
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingGreetingHistory
+import com.untangle.feature.chat.presentation.contract.constants.RestartNotice
+import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
+import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
+import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
+import com.untangle.feature.chat.presentation.contract.constants.regenerateSplitText
+import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
+import com.untangle.feature.chat.presentation.contract.state.dumpCard
+import com.untangle.feature.chat.presentation.contract.state.resultId
+import com.untangle.feature.chat.presentation.contract.state.splitCard
+import com.untangle.feature.chat.presentation.contract.state.toStored
+import com.untangle.feature.chat.presentation.contract.state.toTask
+import com.untangle.feature.chat.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -115,7 +134,7 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.id)
 
             is ChatContract.Intent.ReportMessage ->
-                dispatch(ChatContract.Event.ReportOpened(intent.id))
+                dispatch(ChatContract.Event.ReportOpened(intent.id, intent.target))
 
             is ChatContract.Intent.SubmitReport -> onSubmitReport(intent.typeIndex, intent.detailText)
 
@@ -123,12 +142,12 @@ internal class ChatViewModel @Inject constructor(
                 dispatch(ChatContract.Event.ReportClosed)
 
             is ChatContract.Intent.TapDumpChip -> replaceGreeting(
-                ChatMessage.Ai(DUMP_INTRO_ID, DUMP_INTROS.getOrElse(intent.introIndex) { DUMP_INTROS.first() }),
+                DumpIntros.getOrElse(intent.introIndex) { DumpIntros.first() },
             )
 
             ChatContract.Intent.TapSplitChip -> viewModelScope.launch {
                 dispatch(ChatContract.Event.SplitChipTapped(repository.homeSnapshot().activeTasks))
-                replaceGreeting(ChatMessage.Ai(SPLIT_INTRO_ID, SPLIT_INTRO_TEXT))
+                replaceGreeting(SplitIntro)
             }
 
             is ChatContract.Intent.EnterSplitTarget -> onEnterSplitTarget(intent.itemId)
@@ -170,7 +189,7 @@ internal class ChatViewModel @Inject constructor(
         when (event) {
             is ChatContract.Event.ConversationLoaded -> {
                 val window = event.window
-                val rows = window.messages.mapNotNull { row -> row.toChatMessage()?.let { row.seq to it } }
+                val rows = window.messages.mapNotNull { row -> row.toUiState()?.let { row.seq to it } }
                 val history = rows.map { it.second }
                 state.copy(
                     history = history,
@@ -183,7 +202,7 @@ internal class ChatViewModel @Inject constructor(
                     resumed = if (window.conversationId == state.conversationId) {
                         state.resumed
                     } else {
-                        history.any { it is ChatMessage.User }
+                        history.any { it is MessageUiState.User }
                     },
                 )
             }
@@ -225,9 +244,9 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.ThumbsUpToggled ->
                 state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
 
-            is ChatContract.Event.ReportOpened -> state.copy(reportTargetId = event.id)
+            is ChatContract.Event.ReportOpened -> state.copy(reportTargetId = event.id, reportTarget = event.target)
 
-            ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null)
+            ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null, reportTarget = null)
 
             is ChatContract.Event.ReportSubmitted ->
                 state.copy(reportedIds = state.reportedIds + event.id)
@@ -296,7 +315,7 @@ internal class ChatViewModel @Inject constructor(
         val existing = if (fresh) null else repository.observeConversation(kind, 1).first()?.conversationId
         val conversationId = existing ?: repository.startConversation(
             kind,
-            (if (kind == ConversationKind.ONBOARDING) onboardingGreetingHistory() else greetingHistory())
+            (if (kind == ConversationKind.ONBOARDING) OnboardingGreetingHistory else GreetingHistory)
                 .map { it.toStored() },
         )
         subscription.value = Subscription(kind, TRANSCRIPT_PAGE_SIZE)
@@ -310,7 +329,7 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             repository.startConversation(
                 ConversationKind.CHAT,
-                (listOf(ChatMessage.System(RESTART_NOTICE)) + greetingHistory()).map { it.toStored() },
+                (listOf(RestartNotice) + GreetingHistory).map { it.toStored() },
             )
             // 더 불러온 창은 옛 대화의 것이다 — 새 대화는 첫 쪽부터.
             subscription.value = Subscription(ConversationKind.CHAT, TRANSCRIPT_PAGE_SIZE)
@@ -319,9 +338,9 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /** 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */
-    private fun replaceGreeting(intro: ChatMessage.Ai) {
+    private fun replaceGreeting(intro: MessageUiState.Ai) {
         val conversationId = currentState.conversationId ?: return
-        viewModelScope.launch { repository.replaceMessage(conversationId, GREETING_ID, intro.toStored()) }
+        viewModelScope.launch { repository.replaceMessage(conversationId, Greeting.id, intro.toStored()) }
     }
 
     /**
@@ -421,20 +440,20 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /** 저장한 카드를 잠그고, 온보딩이면 완주 문구로 대화를 닫는다 — 두 번째 저장은 문구를 다시 얹지 않는다. */
-    private suspend fun lockCard(conversationId: String, saved: ChatMessage, onboarding: Boolean) {
+    private suspend fun lockCard(conversationId: String, saved: MessageUiState, onboarding: Boolean) {
         updateStored(conversationId, saved)
         if (onboarding && !currentState.onboardingDone) {
-            repository.appendMessage(conversationId, ChatMessage.Ai(ONB_DONE_ID, ONB_DONE_TEXT).toStored())
+            repository.appendMessage(conversationId, OnboardingDone.toStored())
         }
     }
 
     /** 저장 전 카드의 초안을 고쳐 쓴다 — 화면은 저장소가 다시 방출한 창으로 바뀐다. */
-    private fun rewrite(card: ChatMessage) {
+    private fun rewrite(card: MessageUiState) {
         val conversationId = currentState.conversationId ?: return
         viewModelScope.launch { updateStored(conversationId, card) }
     }
 
-    private suspend fun updateStored(conversationId: String, message: ChatMessage) {
+    private suspend fun updateStored(conversationId: String, message: MessageUiState) {
         val stored = message.toStored()
         repository.updateMessage(conversationId, stored.messageId, stored.payload)
     }
@@ -478,7 +497,7 @@ internal class ChatViewModel @Inject constructor(
         val s = currentState
         val targetId = s.reportTargetId ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
-        val sessionText = serializeTranscript(s.messages, targetId)
+        val sessionText = s.reportTarget?.reportText()
         val sessionId = s.aiSessionId?.takeIf { it.isNotBlank() }
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
@@ -516,7 +535,7 @@ internal class ChatViewModel @Inject constructor(
                 textLength = text.length,
             )
             tti.start(TTI_TURN)
-            repository.appendMessage(conversationId, ChatMessage.User(text).toStored())
+            repository.appendMessage(conversationId, MessageUiState.User(text).toStored())
             repository.setTurnSeq(conversationId, turnSeq)
             val sessionId = state.aiSessionId ?: when (val opened = repository.createSession()) {
                 // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.
@@ -585,7 +604,7 @@ internal class ChatViewModel @Inject constructor(
         }
         repository.appendMessage(
             conversationId,
-            ChatMessage.Ai(resultId(TURN_RESULT_BASE, turnSeq), text).toStored(),
+            MessageUiState.Ai(resultId(TURN_RESULT_BASE, turnSeq), text).toStored(),
         )
         if (turn !is ChatTurn.Tasks) return
         when (turn.outcome) {
@@ -653,8 +672,24 @@ internal class ChatViewModel @Inject constructor(
     }
 }
 
-private fun ChatContract.State.findDumpCard(id: String): ChatMessage.DumpCard? =
-    history.filterIsInstance<ChatMessage.DumpCard>().find { it.id == id }
+/**
+ * 히스토리 뒤에 붙는 **live 마커** — 저장하지 않는 둘뿐이다. 순수 함수(같은 state → 같은 리스트)라
+ * 렌더마다 재계산해도 안전하고, 새 턴을 세우는 reduce 분기가 마커를 따로 지울 필요가 없다.
+ */
+internal fun activeSegment(state: ChatContract.State): List<MessageUiState> = buildList {
+    if (state.thinking) add(MessageUiState.Typing)
+    if (state.homeCtaVisible) add(MessageUiState.HomeCta)
+}
 
-private fun ChatContract.State.findSplitCard(id: String): ChatMessage.SplitCard? =
-    history.filterIsInstance<ChatMessage.SplitCard>().find { it.id == id }
+private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard? =
+    history.filterIsInstance<MessageUiState.DumpCard>().find { it.id == id }
+
+private fun ChatContract.State.findSplitCard(id: String): MessageUiState.SplitCard? =
+    history.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }
+
+private fun MessageUiState.reportText(): String? = when (this) {
+    is MessageUiState.DumpCard -> items.joinToString("\n") { "- ${it.title}" }
+    is MessageUiState.SplitCard -> (listOf(parent.title) + subtasks.map { "- ${it.title}" }).joinToString("\n")
+    is MessageUiState.Ai -> text
+    else -> null
+}

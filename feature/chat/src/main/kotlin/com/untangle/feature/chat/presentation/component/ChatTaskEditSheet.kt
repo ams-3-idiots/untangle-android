@@ -73,8 +73,8 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.chat.R
-import com.untangle.feature.chat.presentation.CardSubtask
-import com.untangle.feature.chat.presentation.CardTask
+import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
+import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -111,9 +111,9 @@ private val MemoBottomSpace = 60.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatTaskEditSheet(
-    parent: CardTask,
-    subtasks: List<CardSubtask>,
-    onConfirm: (CardTask, List<CardSubtask>) -> Unit,
+    parent: TaskUiState,
+    subtasks: List<SubtaskUiState>,
+    onConfirm: (TaskUiState, List<SubtaskUiState>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -516,8 +516,8 @@ private fun AttributePill(
 /** 행 순서는 화면 파티션일 뿐 — 카드가 실어 나르는 배열 순서(=실행 순서)를 재정렬하지 않는다. */
 @Composable
 private fun SubtaskCard(
-    steps: List<CardSubtask>,
-    onChange: (List<CardSubtask>) -> Unit,
+    steps: List<SubtaskUiState>,
+    onChange: (List<SubtaskUiState>) -> Unit,
     onDone: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -531,7 +531,7 @@ private fun SubtaskCard(
         SubtaskHeaderRow(doneCount = steps.count { it.isDone }, totalCount = steps.size)
         AddSubtaskRow(
             onSubmit = { title ->
-                onChange(steps + CardSubtask(id = UUID.randomUUID().toString(), title = title))
+                onChange(steps + SubtaskUiState(id = UUID.randomUUID().toString(), title = title))
             },
         )
 
@@ -634,7 +634,7 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
 
 @Composable
 private fun SubtaskDraftRow(
-    step: CardSubtask,
+    step: SubtaskUiState,
     onToggle: () -> Unit,
     onRename: (String) -> Unit,
     onDone: () -> Unit,

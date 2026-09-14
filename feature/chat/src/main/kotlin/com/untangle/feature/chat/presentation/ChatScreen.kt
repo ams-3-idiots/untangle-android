@@ -59,6 +59,9 @@ import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChatTaskEditSheet
 import com.untangle.feature.chat.presentation.component.ChoicePillList
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingPicks
+import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -210,8 +213,8 @@ internal fun ChatScreen(
                             message = message,
                             previous = previous,
                             // 카드는 tasks 턴의 답 — 피드백은 바로 앞 결과 버블의 턴 스코프 id에 붙는다.
-                            turnId = if (message is ChatMessage.DumpCard || message is ChatMessage.SplitCard) {
-                                (messages.subList(0, index).lastOrNull { it is ChatMessage.Ai } as? ChatMessage.Ai)?.id
+                            turnId = if (message is MessageUiState.DumpCard || message is MessageUiState.SplitCard) {
+                                (messages.subList(0, index).lastOrNull { it is MessageUiState.Ai } as? MessageUiState.Ai)?.id
                             } else {
                                 null
                             },
@@ -224,7 +227,7 @@ internal fun ChatScreen(
             }
 
             if (state.onboardingPicksVisible) {
-                SplitOptionsPanel(options = ONBOARDING_PICKS) { pick ->
+                SplitOptionsPanel(options = OnboardingPicks) { pick ->
                     dismissKeyboard()
                     onIntent(ChatContract.Intent.SendTurn(splitRequestText(pick)))
                 }
@@ -279,7 +282,7 @@ internal fun ChatScreen(
     // 시트는 자체 window라 전사 위에 nested로 뜬다. 대상은 아직 기기에 없는 카드 초안이므로
     // 확정값은 Room이 아니라 인텐트로 그 카드에 되돌아간다.
     editingCardId?.let { id ->
-        messages.filterIsInstance<ChatMessage.SplitCard>().find { it.id == id }?.let { card ->
+        messages.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }?.let { card ->
             ChatTaskEditSheet(
                 parent = card.parent,
                 subtasks = card.subtasks,
@@ -330,8 +333,8 @@ private var aiDisclosureConsumed = false
 private const val LOAD_MORE_THRESHOLD = 5
 
 /** 저장 행은 seq, live 마커는 고정 문자열 — 위로 올려 둔 채 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. */
-private fun ChatContract.State.messageKey(index: Int, message: ChatMessage): Any =
-    historySeqs.getOrNull(index) ?: if (message == ChatMessage.HomeCta) "home_cta" else "typing"
+private fun ChatContract.State.messageKey(index: Int, message: MessageUiState): Any =
+    historySeqs.getOrNull(index) ?: if (message == MessageUiState.HomeCta) "home_cta" else "typing"
 
 /**
  * 대화 꼬리의 액션 표면(진입 칩·쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
@@ -346,9 +349,9 @@ private fun TrailingAction(content: @Composable () -> Unit) {
  * 한 턴의 시작인가 — 아바타 하나 아래 묶이는 연속 AI 발화와 그 턴에 딸린 카드·피드백은 이어지는
  * 것으로 본다.
  */
-private fun ChatMessage.startsTurnGroup(previous: ChatMessage?): Boolean = when (this) {
-    is ChatMessage.Ai -> previous !is ChatMessage.Ai
-    is ChatMessage.User, ChatMessage.Typing, is ChatMessage.System -> true
+private fun MessageUiState.startsTurnGroup(previous: MessageUiState?): Boolean = when (this) {
+    is MessageUiState.Ai -> previous !is MessageUiState.Ai
+    is MessageUiState.User, MessageUiState.Typing, is MessageUiState.System -> true
     else -> false
 }
 

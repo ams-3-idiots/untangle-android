@@ -12,8 +12,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.ChatContract
-import com.untangle.feature.chat.presentation.ChatMessage
-import com.untangle.feature.chat.presentation.DUMP_INTRO_ID
+import com.untangle.feature.chat.presentation.contract.constants.DUMP_INTRO_ID
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 
 /* --------------------------------------------------------------------------------------
  * Input strip — 대화 캔버스(background.gray) 위에 그대로 얹히는 core:ui UntangleInputBar.
@@ -72,8 +72,8 @@ internal fun SplitOptionsPanel(
 private fun placeholderFor(state: ChatContract.State): String = stringResource(
     when {
         state.splitCandidates != null || state.onboardingPicksVisible -> R.string.chat_input_placeholder_split_pick
-        state.history.lastOrNull { it is ChatMessage.Ai || it is ChatMessage.User }
-            .let { it is ChatMessage.Ai && it.id == DUMP_INTRO_ID } ->
+        state.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
+            .let { it is MessageUiState.Ai && it.id == DUMP_INTRO_ID } ->
             R.string.chat_input_placeholder_dump
         state.resumed -> R.string.chat_input_placeholder_resume
         else -> R.string.chat_input_placeholder_default
