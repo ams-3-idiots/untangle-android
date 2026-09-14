@@ -557,7 +557,12 @@ internal class ChatViewModel @Inject constructor(
                             )
                             continue
                         }
-                        failTurn(conversationId, outcome, onboarding, sessionExpired = outcome.status?.code == 404)
+                        failTurn(
+                            conversationId,
+                            outcome,
+                            onboarding,
+                            sessionExpired = outcome.status == HttpResponseStatus.NotFound,
+                        )
                         return@launch
                     }
                 }
@@ -612,7 +617,7 @@ internal class ChatViewModel @Inject constructor(
             dispatch(ChatContract.Event.TurnFailed)
             setSideEffect(ChatContract.SideEffect.ShowMessage(failure.toUserMessage()))
         }
-        analyticsHelper.logChatAiFailed(onboarding = onboarding, status = failure.status)
+        analyticsHelper.logChatAiFailed(onboarding = onboarding, failure = failure)
         tti.end(TTI_TURN, TtiOutcome.FAILURE)
     }
 
@@ -620,18 +625,22 @@ internal class ChatViewModel @Inject constructor(
 
     private fun elapsedSince(startedAt: Long?): Long? = startedAt?.let { nowMs() - it }
 
-    private fun HttpResponseStatus?.toUserMessage(): UiText = when {
-        this == null -> uiText(R.string.chat_error_offline)
-        code == 429 -> uiText(R.string.chat_error_rate_limited)
-        code in 500..599 -> uiText(R.string.chat_error_server_busy)
-        code == 422 || code == 400 -> uiText(R.string.chat_error_bad_request)
-        code == 404 -> uiText(R.string.chat_error_session_expired)
-        code == 401 || code == 403 -> uiText(R.string.chat_error_unauthorized)
+    private fun ChatOutcome.Failure.toUserMessage(): UiText = when (status) {
+        null -> uiText(R.string.chat_error_offline)
+        HttpResponseStatus.TooManyRequests -> uiText(
+            if (quotaExceeded) R.string.chat_error_quota_exceeded else R.string.chat_error_rate_limited,
+        )
+        HttpResponseStatus.InternalServerError,
+        HttpResponseStatus.NotImplemented,
+        HttpResponseStatus.BadGateway,
+        HttpResponseStatus.ServiceUnavailable,
+        HttpResponseStatus.GatewayTimeout,
+        -> uiText(R.string.chat_error_server_busy)
+        HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> uiText(R.string.chat_error_bad_request)
+        HttpResponseStatus.NotFound -> uiText(R.string.chat_error_session_expired)
+        HttpResponseStatus.Unauthorized, HttpResponseStatus.Forbidden -> uiText(R.string.chat_error_unauthorized)
         else -> uiText(R.string.chat_error_unknown)
     }
-
-    private fun ChatOutcome.Failure.toUserMessage(): UiText =
-        if (quotaExceeded) uiText(R.string.chat_error_quota_exceeded) else status.toUserMessage()
 
     private fun Set<String>.toggle(id: String): Set<String> =
         if (id in this) this - id else this + id

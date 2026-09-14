@@ -587,6 +587,9 @@ class ChatViewModelTest {
             assertThat(effect.message).isInstanceOf(UiText.Res::class.java)
             cancelAndIgnoreRemainingEvents()
         }
+        val failure = events("chat_ai_failed").single()
+        assertThat(failure["status"]).isEqualTo("quota_exceeded")
+        assertThat(failure["http_code"]).isEqualTo(429)
     }
 
     @Test
@@ -628,7 +631,7 @@ class ChatViewModelTest {
         val failure = events("chat_ai_failed").single()
         assertThat(failure["onboarding"]).isEqualTo(false)
         assertThat(failure["status"]).isEqualTo("server_error")
-        assertThat(failure["http_code"]).isEqualTo(503L)
+        assertThat(failure["http_code"]).isEqualTo(503)
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.untangle.feature.chat.presentation
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.network.error.HttpResponseStatus
+import com.untangle.feature.chat.domain.model.ChatOutcome
 import org.junit.Test
 
 /**
@@ -13,17 +14,23 @@ class ChatAnalyticsTest {
 
     @Test
     fun `a null status means the request never reached the server`() {
-        assertThat((null as HttpResponseStatus?).wireName()).isEqualTo("offline")
+        assertThat(wire(null)).isEqualTo("offline")
     }
 
     @Test
     fun `failure buckets follow the same split as the user-facing copy`() {
-        assertThat(HttpResponseStatus.TooManyRequests.wireName()).isEqualTo("rate_limited")
-        assertThat(HttpResponseStatus.NotFound.wireName()).isEqualTo("session_expired")
-        assertThat(HttpResponseStatus.BadRequest.wireName()).isEqualTo("invalid_request")
-        assertThat(HttpResponseStatus.UnprocessableEntity.wireName()).isEqualTo("invalid_request")
-        assertThat(HttpResponseStatus.Unauthorized.wireName()).isEqualTo("unauthorized")
-        assertThat(HttpResponseStatus.Forbidden.wireName()).isEqualTo("unauthorized")
+        assertThat(wire(HttpResponseStatus.TooManyRequests)).isEqualTo("rate_limited")
+        assertThat(wire(HttpResponseStatus.NotFound)).isEqualTo("session_expired")
+        assertThat(wire(HttpResponseStatus.BadRequest)).isEqualTo("invalid_request")
+        assertThat(wire(HttpResponseStatus.UnprocessableEntity)).isEqualTo("invalid_request")
+        assertThat(wire(HttpResponseStatus.Unauthorized)).isEqualTo("unauthorized")
+        assertThat(wire(HttpResponseStatus.Forbidden)).isEqualTo("unauthorized")
+    }
+
+    @Test
+    fun `a spent quota splits only the 429 bucket`() {
+        assertThat(wire(HttpResponseStatus.TooManyRequests, quotaExceeded = true)).isEqualTo("quota_exceeded")
+        assertThat(wire(HttpResponseStatus.ServiceUnavailable, quotaExceeded = true)).isEqualTo("server_error")
     }
 
     @Test
@@ -31,28 +38,32 @@ class ChatAnalyticsTest {
         val serverErrors = HttpResponseStatus.entries.filter { it.code in 500..599 }
 
         assertThat(serverErrors).isNotEmpty()
-        serverErrors.forEach { assertThat(it.wireName()).isEqualTo("server_error") }
+        serverErrors.forEach { assertThat(wire(it)).isEqualTo("server_error") }
     }
 
     @Test
     fun `unmodelled codes stay in one low-cardinality bucket`() {
-        // Unknown의 code는 -1이라 어떤 범위 분기에도 걸리지 않고 폴백이 그 자리를 받는다.
-        assertThat(HttpResponseStatus.Unknown.wireName()).isEqualTo("unknown")
-        assertThat(HttpResponseStatus.Conflict.wireName()).isEqualTo("unknown")
-        assertThat(HttpResponseStatus.RequestTimeout.wireName()).isEqualTo("unknown")
+        assertThat(wire(HttpResponseStatus.Unknown)).isEqualTo("unknown")
+        assertThat(wire(HttpResponseStatus.Conflict)).isEqualTo("unknown")
+        assertThat(wire(HttpResponseStatus.RequestTimeout)).isEqualTo("unknown")
     }
 
     @Test
     fun `no status can produce a value outside the declared vocabulary`() {
         val vocabulary = setOf(
-            "offline", "rate_limited", "server_error",
+            "offline", "rate_limited", "quota_exceeded", "server_error",
             "invalid_request", "session_expired", "unauthorized", "unknown",
         )
 
-        val produced = (HttpResponseStatus.entries.map { it.wireName() } + null.wireName()).toSet()
+        val produced = (HttpResponseStatus.entries + null)
+            .flatMap { listOf(wire(it), wire(it, quotaExceeded = true)) }
+            .toSet()
 
         assertThat(vocabulary).containsAtLeastElementsIn(produced)
     }
+
+    private fun wire(status: HttpResponseStatus?, quotaExceeded: Boolean = false) =
+        ChatOutcome.Failure(status, quotaExceeded).wireName()
 
     @Test
     fun `a sent turn carries where it sits in the conversation, never what was said`() {
