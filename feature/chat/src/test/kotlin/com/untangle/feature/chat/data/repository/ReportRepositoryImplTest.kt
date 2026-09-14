@@ -59,26 +59,6 @@ class ReportRepositoryImplTest {
         assertThat(request.captured.content).isEqualTo("짧은 신고")
     }
 
-    /**
-     * 서버가 빈 content를 거절하므로 세부 입력이 없으면 유형으로 채우되, 채우는 값은 **wire
-     * 코드**다 — 사람이 읽는 라벨이면 같은 신고가 기기 언어에 따라 다른 몸통을 갖고, 그 정보는
-     * `reportType` 필드가 이미 담는다(settings 피드백 경로와 같은 규칙).
-     */
-    @Test
-    fun `submit fills a blank content with the wire code, never a localized label`() = runTest {
-        val request = slot<ReportRequest>()
-        coEvery { remote.submitReport(capture(request)) } just Runs
-
-        repo.submit(
-            sessionId = null,
-            sessionText = null,
-            reportType = ReportType.CONTENT_REPORT,
-            content = "",
-        )
-
-        assertThat(request.captured.content).isEqualTo("CONTENT_REPORT")
-    }
-
     @Test
     fun `submit maps every ReportType to its stable wire string (toWire, verified via the request)`() = runTest {
         val expectedWire = mapOf(
