@@ -14,6 +14,7 @@ import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.local.ChatConversationDao
 import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
+import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ProblemDto
@@ -26,6 +27,7 @@ import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TaskStatus
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -65,7 +67,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                 remindAt = task.remindAt,
                 estimatedMinutes = task.estimatedMinutes,
                 subtasks = dao.observeSubtasks(task.id).first()
-                    .filter { it.status == STATUS_ACTIVE }
+                    .filter { it.status == TaskStatus.ACTIVE.toCode() }
                     .sortedBy { it.sortOrder }
                     .map { Subtask(id = it.id, title = it.title) },
             )
@@ -109,7 +111,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                         estimatedMinutes = plan?.estimatedMinutes,
                         remindAt = plan?.remindAt,
                         plannedFor = today,
-                        status = STATUS_ACTIVE,
+                        status = TaskStatus.ACTIVE.toCode(),
                         parentId = parentId,
                         sortOrder = sortOrder,
                         // 새 항목만 출처를 남긴다 — 기존 행의 source_session_id는 첫 출처가 정본이다.
@@ -119,7 +121,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                     ),
                 )
                 // 대기 중 완료·보관된 항목은 상태도 내용도 지킨다.
-                existing.status != STATUS_ACTIVE -> return false
+                existing.status != TaskStatus.ACTIVE.toCode() -> return false
                 else -> {
                     // D8: 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다.
                     val mergedTitle =
@@ -245,7 +247,7 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun markDone(ids: List<String>) {
         val now = utcNowIsoMillis()
-        ids.forEach { dao.setStatus(id = it, status = STATUS_DONE, updatedAt = now) }
+        ids.forEach { dao.setStatus(id = it, status = TaskStatus.DONE.toCode(), updatedAt = now) }
     }
 
     override suspend fun chat(
@@ -320,10 +322,6 @@ internal class ChatRepositoryImpl @Inject constructor(
         const val MAX_RETRIES = 2
 
         const val RETRY_DELAY_MILLIS = 600L
-
-        const val STATUS_ACTIVE = "active"
-
-        const val STATUS_DONE = "done"
     }
 }
 
