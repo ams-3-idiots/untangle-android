@@ -12,6 +12,7 @@
 |---|---|
 | 시작 | `OnboardingViewModel.init`이 시드(인사+첫 질문, `seedHistory()`)를 State에 얹고, `onboarding_chat_entered` 계측과 `setOnboardingChatDone()`을 **fire-and-forget**으로 쏜다. 완주가 아니라 **진입 시점**에 쓰는 이유: prefs 기록 실패가 대화를 막아선 안 되고, 완료를 AI 성공에 걸면 호출이 계속 실패할 때 dismiss 불가 시트를 빠져나갈 길이 없다. |
 | 선택지 3개 | 첫 질문 아래 고정 패널(`SplitOptionsPanel`, `ONBOARDING_PICKS` = 방 청소하기·밀린 메일 답장하기·여행 계획 세우기)이 뜬다. 노출 조건 `picksVisible`(응답 대기 아님 ∧ 사용자 발화 없음)은 State에서 파생돼 프로세스 데스 복원 뒤에도 유지된다. 고르면 일반 입력과 같은 경로(`splitRequestText(pick)`)로 전송된다. |
+| AI 고지 | 선택지가 떠 있는 동안은 숨긴다(같은 자리를 다툰다). 선택지가 사라진 뒤(고르거나 직접 보낸 뒤) 뜨고, **뜬 뒤의 첫 입력**에 사라진다 — 고른 탭이 막 뜬 고지를 지우지 않게 관찰을 고지가 보일 때만 켠다. 프로세스 수명당 1회(`aiDisclosureConsumed`). 서버 선택지 패널이 함께 뜨면 패널이 고지 한 줄을 비켜 준다. |
 | 전송 | `onSendTurn`이 **전송 순간**(대기 중 바뀐 내용을 싣기 위해) `sessionTasks()` 스냅샷을 떠 `send()`를 부르고, 실패하면 **1회 재시도**(`ONBOARDING_TURN_RETRIES`)한다. trace(`chat:turn`)와 `chat_ai_failed`는 재시도를 통틀어 **최종 1회**다 — 뜻이 "요청 1건"이 아니라 "이 턴이 실패했다"이기 때문. |
 | 턴 표시 | 서버 턴 3종(`ChatTurn.Chat`/`Tasks`/`Unknown`)을 결과 버블로 얹는다. `Tasks`는 `DUMPED`면 `DumpCard`, `SPLIT`이면 `SplitCard`를 함께 얹는다. |
 | 카드 저장 | 체크·저장만 있다 — **수정 시트도 [더 쪼개기]도 없다**(온보딩 매트릭스에서 제외된 표면). `SaveDumpCard`/`SaveSplitCard`가 카드 자신의 `sessionId`(카드를 만든 턴의 서버 세션)로 `applyTurn`을 부른다 — 그 뒤 세션이 만료돼도 저장은 이 값을 쓴다. |
