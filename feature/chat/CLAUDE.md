@@ -26,10 +26,10 @@
 
 | 단계 | 동작 |
 |---|---|
-| 진입 | `enterOnboarding()`이 온보딩 대화(`ConversationKind.ONBOARDING`)를 열며 인사(`OnboardingGreeting`)와 첫 질문(`OnboardingAsk`)을 그 대화의 **시작 시드**로 심는다(`OnboardingGreetingHistory` → `startConversation`). 프로세스 데스 복원은 같은 대화를 다시 구독할 뿐 시드를 다시 심지 않는다. 진입 칩도 진입 판정도 없다. |
-| 입력 | 일반 대화와 같은 `Intent.SendTurn` 하나. 입력바가 온보딩을 가르지 않는다. |
+| 진입 | `enterOnboarding()`이 온보딩 대화(`ConversationKind.ONBOARDING`)를 열며 인사(`OnboardingGreeting`)와 첫 질문(`OnboardingAsk` = "시작하기 막막한 일 한 가지를 골라주세요.")을 그 대화의 **시작 시드**로 심는다(`OnboardingGreetingHistory` → `startConversation`). 프로세스 데스 복원은 같은 대화를 다시 구독할 뿐 시드를 다시 심지 않는다. 첫 질문 아래 고정 선택지 3개(`OnboardingPicks` = 방 청소하기·밀린 메일 답장하기·여행 계획 세우기)는 입력바 위 고정 패널(`SplitOptionsPanel`, 서버 선택지와 같은 자리)에 뜬다. 노출은 파생값 `onboardingPicksVisible`(응답 대기 중이 아니고, 사용자 발화가 없고, 전사에 첫 질문 버블 `OnboardingAsk.id`가 있을 때)이 결정한다 — 전사에서 파생하므로 프로세스 데스 뒤에도 복원된다. 진입 칩도 진입 판정도 없다. |
+| 입력 | 일반 대화와 같은 `Intent.SendTurn` 하나. 선택지를 고르면 기존 쪼개기 후보 pill과 같은 방식으로 `Intent.SendTurn(splitRequestText(pick))`가 `{선택} 쪼개줘` 턴을 보낸다. 입력바는 선택지가 떠 있는 동안에도 열려 있어 직접 적어도 된다. |
 | 전송 | `onSendTurn`이 온보딩일 때만 1회 재시도(`ONBOARDING_TURN_RETRIES`). trace와 `chat_ai_failed`는 재시도를 통틀어 **최종 1회**다: 뜻이 "요청 1건"이 아니라 "이 턴이 실패했다"라, 중간까지 세면 온보딩 실패율이 일반 챗과 비교 불가해진다. |
-| 응답·저장 | 일반 대화와 동일 — `DumpCard`/`SplitCard`를 받아 `SaveDumpCard`/`SaveSplitCard`가 `applyTurn`으로 반영한다. |
+| 응답·저장 | 일반 대화와 동일 — `DumpCard`/`SplitCard`를 받아 `SaveDumpCard`/`SaveSplitCard`가 `applyTurn`으로 반영한다. 온보딩 `SplitCard`는 `onRegenerate`를 넘기지 않아 [더 쪼개기]가 없다 — 한 번 쪼개 저장하고 [홈으로 가기]로 끝나는 흐름이다. |
 | 완주 | 카드 저장(`lockCard`)이 완주 버블(`OnboardingDone`)을 대화에 append한다 — `onboardingDone`은 그 버블이 전사에 있는가로 **파생**해 프로세스 데스 복원 뒤에도 유지된다(별도 플래그 없음). **저장 후 AI 턴을 더 보내지 않는다** — 작별 인사 뒤에 답이 붙으면 완주 문구가 파묻힌다. |
 | 실패 | `TurnFailed`가 `onboardingStuck = true`. **턴 스코프**라 다음 `TurnSent`가 끈다(계속 켜져 있으면 나가는 문이 대화 중간에 남는다). |
 | CTA·입력 잠금 | 파생값 **둘**: `homeCtaVisible = onboardingDone \|\| onboardingStuck`, `inputEnabled = !onboardingDone`. |
@@ -46,14 +46,14 @@
 - **전사에 보이는 것은 전부 저장한다**: 인사·진입 안내·사용자 발화·AI 답변·카드(체크·편집·저장 상태 포함)·시스템 라인·온보딩 완주 문구. 실시간 마커(`Typing`·`HomeCta`, `activeSegment`)만 저장하지 않는다. payload는 `MessageUiState`의 JSON이고, 각 서브타입의 `@SerialName`이 저장 계약이다(기본 판별자는 클래스 전체 이름이라 리네임이 저장 행을 깨뜨린다). 디코딩은 모르는 키를 무시하고 없는 필드는 기본값이며, 읽을 수 없는 행은 건너뛴다.
 - **쓰기**: 행이 생기면 append(`seq = 최대 + 1`), 카드가 바뀌면 그 행 update, 쪼개기 초안 교체와 진입 칩의 인사→안내 교체는 같은 자리 replace. 새 대화(되돌리기 확인)는 새 `conversation_id`를 만들어 포인터를 옮기고 옛 대화 행은 남긴다. 늦게 온 답은 **전송 시점의 대화 id**로 쓰고, 포인터 갱신(`setServerSession`·`setTurnSeq`)은 포인터가 그 대화를 가리킬 때만 적용된다.
 - **온보딩도 별도 대화**(`ConversationKind.ONBOARDING`)로 저장한다 — 일반 챗은 CHAT 포인터만 본다.
-- 계정 삭제 wipe는 `feature ↛ feature`라 이 DB를 지우지 못한다 — 후속 issue(#345).
+- **세션 소실(계정 삭제·강제 로그아웃 모두)이 이 DB를 비우는 신호이고, 판정은 이 피처 자신이 한다.** `ChatHistoryWipe.start()`가 `UserPreferencesDataSource.session`을 관찰하다 세션이 null이면 `ChatDatabase.clearAllTables()`를 호출한다 — 전이가 아니라 **상태** 판정이라 비우기 전에 프로세스가 죽어도 다음 콜드 스타트가 마저 비운다. 멱등 가드가 있고 실패는 `Log.w`로만 남긴다(던지면 로그아웃 상태 콜드 스타트마다 크래시 루프). 시작점은 app(`UntangleApplication.onCreate`)이 부르는 `start()`뿐이고, 언제 비울지는 이 피처가 정한다. `tasks`(할 일)는 강제 로그아웃에서 남으므로 대화 기록만 이 경로로 사라진다.
 
 ## 화면 규약
 - **아래 고정 리스트**(`LazyColumn(reverseLayout = true)`) — 대화의 끝이 뷰포트 바닥에 못 박혀 키보드가 오르내려도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로 공급**해야 시간 순서가 위→아래로 읽히고, 자동 스크롤 목표는 `scrollToItem(0)`이다. 트리거(`tailKey`)는 **꼬리 항목의 key가 바뀔 때**만이다 — 개수(`messages.size`)로 보면 위로 더 불러온 행에도 끌려 내려가고, 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지가 함께 떠 리스트 영역이 줄어드는데 방금 온 응답이 잘린 채 남는다).
 - **리스트 key**(`messageKey`)는 저장 행이면 `seq`(`State.historySeqs`), live 마커는 고정 문자열이다 — 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. **더 불러오기**는 처음 30행(`TRANSCRIPT_PAGE_SIZE`, 대화 약 15번)으로 열고, 리스트가 위쪽 끝 근처(5항목 이내, `LOAD_MORE_THRESHOLD`)에 들어설 때 `Intent.LoadMore` 한 번, `hasMore`일 때만 30행씩 늘린다.
 - **꼬리 액션 표면**(진입 칩·쪼개기 후보 pill)은 `MessageUiState`가 아니라 State를 읽어 리스트 **꼬리 item**으로 그린다. 서버 선택지(`State.options`)만 예외로 **입력바 위 고정 패널**(`SplitOptionsPanel`)이다 — 액션 표면이라 스크롤백을 따라 흘러가면 답할 자리를 잃는다.
 - **말풍선 묶음** — 연속 AI 발화는 아바타 하나 아래로 묶인다(`AiRow(showAvatar = false)`는 40dp 자리를 남겨 좌측 정렬을 지킨다). 리스트 간격은 8dp 균일이고 **턴이 바뀌는 항목만** 위 패딩 16dp를 더해 24dp가 된다(판정 = `MessageUiState.startsTurnGroup`).
-- **플레이스홀더 5분기**(`placeholderFor`): 쪼개기 후보 노출 중 / [쏟아내기] 안내 직후(히스토리 꼬리가 `DUMP_INTRO_ID` 버블인가) / `resumed`(보관 기록으로 이어 연 세션) / 온보딩 / 기본. `resumed`가 파생값이 될 수 없는 이유는 "이 프로세스에서 한 번이라도 보내면 꺼져야 한다"인데, 히스토리만으로는 복원된 발화와 방금 보낸 발화가 구분되지 않기 때문이다.
+- **플레이스홀더 4분기**(`placeholderFor`): 쪼개기 후보 또는 온보딩 선택지(`onboardingPicksVisible`) 노출 중(같은 `chat_input_placeholder_split_pick`) / [쏟아내기] 안내 직후(히스토리 꼬리가 `DUMP_INTRO_ID` 버블인가) / `resumed`(보관 기록으로 이어 연 세션) / 기본. `resumed`가 파생값이 될 수 없는 이유는 "이 프로세스에서 한 번이라도 보내면 꺼져야 한다"인데, 히스토리만으로는 복원된 발화와 방금 보낸 발화가 구분되지 않기 때문이다.
 - **AI 고지**("Untangle은 AI이며 실수할 수 있습니다")는 **프로세스 수명 동안 첫 상호작용 전까지만** 보인다. Play·App Store 생성형 AI 정책(C3) 대응 항목이라 예외 근거를 남긴다: 고지는 대화를 시작하기 전에 읽는 문장이고, 시작된 뒤에도 남으면 그 자리를 계속 뺏는다. 판정은 화면 top-level `aiDisclosureConsumed`(ViewModel은 시트 오픈을 넘어 살아 "이번 실행에 보여줬는가"를 못 든다)와 시트 루트 `pointerInput`이 함께 하며, `PointerEventPass.Initial`에서 **소비하지 않고 관찰만** 하므로 탭·스크롤·드래그·입력 무엇이든 그대로 통과하면서 고지가 사라진다.
 - **되돌리기는 확인을 거친다.** 전사 위에 떠 있는 좌상단 아이콘(`ic_chat_undo`)이 `RequestRestart` → `UntangleDialog` → `ConfirmRestart`로 이어진다. 노출 조건은 `State.undoVisible`(이번 세션에 되돌릴 사용자 발화가 있을 때)이고 `thinking` 중에는 비활성, 온보딩은 미노출이다. 확인 뒤 `System` 중앙 라인이 히스토리 맨 앞에 남는다.
 - **시트 높이는 열릴 때 한 번 잰 값으로 동결**한다(`resolveSheetBaseHeight` — 순수 함수, `ChatScreen.kt`). live fraction이면 키보드 애니메이션마다 드래그 앵커가 재산정돼 시트가 Hidden으로 미끄러진다. 얼리는 값은 **키보드가 실제로 뺏은 만큼만** 되돌린 높이다: 콘텐츠 인셋 `safeDrawing`이 `union(systemBars, ime, displayCutout)`의 `maxOf`라 키보드는 하단 인셋에 더해지지 않고 내비게이션 바 자리를 **대체**하므로, IME 전체를 되더하면 내비 바 높이만큼 과대평가된다. IME 애니메이션 중간 프레임은 측정과 인셋이 같은 순간을 가리키지 않아 **단조 증가 최대값**으로 수렴시킨다.
@@ -70,8 +70,9 @@
 - `SplitCard.regenerated` = 이 카드가 저장 전 초안을 갈아 끼웠는가. [더 쪼개기]는 저장 전 카드에만 뜨므로 교체 사실이 곧 그 흔적이고, `task_split_saved.regenerated`가 "AI가 한 번에 쓸 만한 결과를 냈나"를 가른다. 시간 축(`elapsed_ms`)은 싣지 않는다 — 새 경로엔 쪼개기 시작 시각을 붙잡는 자리가 없다.
 
 ## 여기 두는 것
-- `ChatSheet.kt` — **유일한 public** 진입점. 시트 state는 app이 소유하고 chat은 content만 제공한다. 화면 조회 계측(`chat`·`chat_onboarding`)도 여기서 심는다(NavDisplay entry가 아니라 백스택 기반 조회가 닿지 않는다).
-- `presentation/` — `ChatScreen`·`ChatViewModel`·`ChatContract`(State/Intent/Event/SideEffect 한 파일, `activeSegment`도 여기) · `contract/state/`(`MessageUiState`·`TaskUiState`·`SubtaskUiState` + 도메인·저장 매퍼 · 카드 생성 `dumpCard`/`splitCard` · 턴 결과 id `resultId`) · `contract/constants/`(`PresetMessages.kt` 고정 발화 — id·문구 묶음 값, 판정은 id 비교 — 와 사용자 전송 문구) · 신고 본문 텍스트 `toReportText`는 유일한 호출처 `ChatViewModel`의 private · 이벤트 계약 `ChatAnalytics.kt` · **`component/`**(화면 전용 컴포저블). `ChatScreen.kt`엔 화면 조립·AI 고지·드래그 가드·되돌리기 확인 다이얼로그·신고 시트·수정 시트 렌더 + **시트 높이 순수 함수**만 남는다.
+- `ChatSheet.kt` — 화면 진입점. 시트 state는 app이 소유하고 chat은 content만 제공한다. 화면 조회 계측(`chat`·`chat_onboarding`)도 여기서 심는다(NavDisplay entry가 아니라 백스택 기반 조회가 닿지 않는다).
+- `ChatHistoryWipe.kt` — **public** 진입점 둘째. `start()` 하나만 노출하고, app이 `UntangleApplication.onCreate`에서 부른다(위 "대화 기록 보관" 참조).
+- `presentation/` — `ChatScreen`·`ChatViewModel`·`ChatContract`(State/Intent/Event/SideEffect 한 파일) · `contract/state/`(`MessageUiState`·`TaskUiState`·`SubtaskUiState` + 도메인·저장 매퍼 · 카드 생성 `dumpCard`/`splitCard` · 턴 결과 id `resultId`) · `contract/constants/`(`PresetMessages.kt` 고정 발화 — id·문구 묶음 값, 판정은 id 비교 — 와 사용자 전송 문구) · 신고 본문 텍스트 `toReportText`는 유일한 호출처 `ChatViewModel`의 private · 이벤트 계약 `ChatAnalytics.kt` · **`component/`**(화면 전용 컴포저블). `ChatScreen.kt`엔 화면 조립·AI 고지·드래그 가드·되돌리기 확인 다이얼로그·신고 시트·수정 시트 렌더 + **시트 높이 순수 함수**만 남는다.
   - `component/` **4파일**: `ChatTranscript.kt`(전사 디스패치·말풍선·아바타·타이핑·피드백 행·진입 칩 `ChatEntryChips`·선택 pill `ChoicePillList`·시스템 라인) · `ChatConfirmation.kt`(`DumpCardView`·`SplitCardView`·`HomeCtaButton`·카드 CTA) · `ChatBottomBar.kt`(입력 스트립 + 플레이스홀더 + `SplitOptionsPanel`) · `ChatTaskEditSheet.kt`(「할 일 수정」 시트 + 휠 팝업 2종).
   - `MessageUiState`는 **7종**이다: `Ai`·`User`·`Typing`·`HomeCta`·`DumpCard`·`SplitCard`·`System`. `@Serializable`이라 저장 행의 payload로 얼려지고, 각 서브타입의 **`@SerialName`이 저장 계약**이다(기본 판별자는 클래스 전체 이름이라 리네임이 저장된 행을 깨뜨린다). 그래서 **히스토리에 실리는 카피는 리소스가 아니라 코드 상수**다.
   - `activeSegment(state)`는 얼려지지 않는 **live 마커 둘**(`Typing`·`HomeCta`)만 붙이는 순수 함수다. 리듀서는 fresh-State 재구성 대신 `copy`로 잇는다(재구성 분기는 온보딩 시드와 풀 리셋 둘뿐이다).

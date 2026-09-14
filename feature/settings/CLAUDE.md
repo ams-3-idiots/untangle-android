@@ -30,6 +30,7 @@
 - **서버가 성공(2xx/204)으로 받았을 때만** 로컬 wipe를 실행한다. 순서 고정: ① `TaskDao.deleteAll()`(Room 할 일 — soft-delete 원칙의 유일한 문서화 예외) → ② `TokenManager.forgetSession()`(내부적으로 `UserPreferencesDataSource.clear()` — 토큰·온보딩을 한 번의 원자적 `edit`으로 지우고 인메모리 캐시도 비움, 폐기 없음). prefs를 먼저 비우면 게이트가 즉시 전환돼 남은 wipe가 화면 전환과 경합한다.
 - wipe 각 단계는 **개별 `runCatching`** — 이 지점에선 서버 계정이 이미 사라져 되돌릴 수 없으므로, 한 단계 실패가 세션 clear를 건너뛰게 하거나(죽은 토큰에 갇힘) 위로 전파돼 크래시가 되어선 안 된다. 실패는 로그만 남기고 반환은 성공.
 - wipe 전체는 **`withContext(NonCancellable)`** 안에서 돈다 — ②의 clear가 로그인 게이트를 뒤집어 이 화면의 엔트리와 그 스코프를 걷어내므로, 취소 가능한 자리면 진행 중인 쓰기가 잘린다.
+- 대화 기록은 이 wipe가 지우지 않는다 — `feature:chat`이 세션 소실을 스스로 관찰해 비운다(`feature/chat/CLAUDE.md` "대화 기록 보관" 참조).
 - 원격 호출은 `runCatchingCancellable` — **취소는 실패 계열이 아니다**. `false`(=서버가 거절했다, 로컬 무변경)로 접으면 서버가 이미 삭제를 처리한 경우까지 "거절"로 보고된다.
 - **원격 실패 시엔 로컬 무변경**(실패 스낵바만) — 계정이 서버에 살아 있는데 기기만 비우면 복구 불가.
 - 성공 시 상태 리셋·성공 스낵바 없음 — 세션 clear가 이 화면 자체를 걷어낸다. 진행 중엔 `isDeletingAccount`로 삭제 행 **+ 헤더 뒤로가기** 비활성 + ViewModel 이중 가드(중복 `DELETE` 차단 / `Intent.Back` 무시) — 이탈은 `DELETE me` 왕복을 자르고, 서버가 이미 처리했으면 기기에만 데이터가 남는다.

@@ -10,7 +10,10 @@ internal val Greeting = MessageUiState.Ai("greeting", "안녕하세요!\n오늘 
 
 internal val OnboardingGreeting = MessageUiState.Ai("onb_greeting", "안녕하세요!\n만나서 반가워요!")
 
-internal val OnboardingAsk = MessageUiState.Ai("onb_ask", "오늘 꼭 끝내고 싶은 일 한 가지는 무엇인가요?")
+internal val OnboardingAsk = MessageUiState.Ai("onb_ask", "시작하기 막막한 일 한 가지를 골라주세요.")
+
+/** 온보딩 첫 질문의 선택지 — 고르면 [splitRequestText] 턴이 된다. */
+internal val OnboardingPicks: List<String> = listOf("방 청소하기", "밀린 메일 답장하기", "여행 계획 세우기")
 
 // TODO(디자인 카피): 온보딩 완주 버블 문구는 임시본 — 확정 카피 도착 시 교체.
 internal val OnboardingDone =

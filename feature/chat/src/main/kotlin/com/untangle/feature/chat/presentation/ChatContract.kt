@@ -8,6 +8,7 @@ import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingAsk
 import com.untangle.feature.chat.presentation.contract.constants.OnboardingDone
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
@@ -66,6 +67,12 @@ internal interface ChatContract {
 
         /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
         val splitChipVisible: Boolean get() = entryChips && pickTargets.isNotEmpty()
+
+        /** 온보딩 첫 질문 아래 선택지 — 사용자가 아직 아무것도 보내지 않았을 때만. */
+        val onboardingPicksVisible: Boolean
+            get() = !thinking &&
+                history.none { it is MessageUiState.User } &&
+                history.any { it is MessageUiState.Ai && it.id == OnboardingAsk.id }
 
         /** 온보딩 완주 = 전사에 완주 문구가 있다 — 저장 행이라 프로세스 데스 복원 뒤에도 남는다. */
         val onboardingDone: Boolean
