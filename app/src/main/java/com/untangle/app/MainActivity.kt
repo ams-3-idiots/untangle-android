@@ -77,6 +77,7 @@ import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.notification.logReminderOpened
 import com.untangle.feature.notification.taskIdFromReminderUri
+import com.untangle.feature.onboarding.OnboardingSheet
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
@@ -350,9 +351,7 @@ private fun UntangleApp(
             sheetGesturesEnabled = false,
         ) {
             TrackPageJank(pageName = "OnboardingChat")
-            ChatSheet(
-                itemId = null,
-                onboarding = true,
+            OnboardingSheet(
                 onDismiss = { onboardingSheetHeldOpen = false },
             )
         }
