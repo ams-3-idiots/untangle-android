@@ -95,10 +95,7 @@ internal interface ChatContract {
 
         data object DismissReport : Intent
 
-        /**
-         * [쏟아내기] 칩. [introIndex]는 안내 3종 중 뽑힌 자리 — 기본값이 뽑고, 테스트가 고정한다
-         * (`Random` 주입은 Hilt 바인딩을 하나 더 만들 뿐이다).
-         */
+        /** [쏟아내기] 칩. [introIndex]는 안내 3종 중 뽑힌 자리 — 기본값이 뽑는다. */
         data class TapDumpChip(val introIndex: Int = DumpIntros.indices.random()) : Intent
 
         data object TapSplitChip : Intent

@@ -11,7 +11,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * One item in the chat transcript(= [ChatContract.State.messages]). 저장 행의
+ * One item in the chat transcript(= `ChatContract.State.messages`). 저장 행의
  * payload라 각 종류의 `@SerialName`이 곧 저장 계약이다 — 기본 판별자는 클래스 전체 이름이라 패키지·클래스
  * 리네임이 저장된 행을 깨뜨린다.
  */

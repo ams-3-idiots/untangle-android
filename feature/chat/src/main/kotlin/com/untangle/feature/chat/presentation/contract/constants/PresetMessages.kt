@@ -3,7 +3,8 @@ package com.untangle.feature.chat.presentation.contract.constants
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 
 // 전부 히스토리에 직렬화되므로 리소스가 아니라 코드 상수다. 전사 판정은 값이 아니라 id로 비교한다 —
-// 문구를 바꾸면 옛 행이 새 값과 달라진다.
+// 문구를 바꾸면 옛 행이 새 값과 달라진다. 그래서 고정 발화끼리 id가 겹치면 안 된다: 진입 칩·온보딩 완주·
+// 입력창 안내가 이 id로 갈린다.
 
 internal val Greeting = MessageUiState.Ai("greeting", "안녕하세요!\n오늘 무엇을 함께 계획해볼까요?")
 
@@ -28,7 +29,7 @@ internal val DumpIntros: List<MessageUiState.Ai> = listOf(
 
 internal val RestartNotice = MessageUiState.System("새로운 대화를 시작했어요 · 이전 대화는 저장되지 않아요")
 
-/** 그릴 수 없는 턴의 말풍선 카피 — id는 턴 스코프([resultId])라 문구만 둔다. */
+/** 그릴 수 없는 턴의 말풍선 카피 — id는 턴 스코프라 문구만 둔다. */
 internal const val UNKNOWN_TURN_TEXT = "이 답변을 표시하려면 앱을 업데이트해 주세요."
 
 /** Leading turn: 인사 한 줄뿐 — 진입 칩은 State를 읽어 대화 꼬리에 그린다. */
