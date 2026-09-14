@@ -60,7 +60,7 @@ internal const val TRANSCRIPT_PAGE_SIZE = 30
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
-    private val repository: ChatRepository,
+    private val chatRepository: ChatRepository,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
@@ -86,7 +86,7 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             windowLimit.filterNotNull()
                 .flatMapLatest { limit ->
-                    repository.observeConversation(limit).map { limit to it }
+                    chatRepository.observeConversation(limit).map { limit to it }
                 }
                 .collect { (limit, window) ->
                     // 구독이 바뀌기 전에 이미 방출된 옛 창은 버린다.
@@ -234,8 +234,8 @@ internal class ChatViewModel @Inject constructor(
      * 발화는 창이 준 conversationId에만 쓸 수 있다.
      */
     private suspend fun open() {
-        val conversationId = repository.observeConversation(1).first()?.conversationId
-            ?: repository.startConversation(GreetingHistory.map { it.toStored() })
+        val conversationId = chatRepository.observeConversation(1).first()?.conversationId
+            ?: chatRepository.startConversation(GreetingHistory.map { it.toStored() })
         windowLimit.value = TRANSCRIPT_PAGE_SIZE
         uiState.first { it.sessionHistory.conversationId == conversationId }
     }
@@ -245,7 +245,7 @@ internal class ChatViewModel @Inject constructor(
         if (currentState.loading) return
         dispatch(ChatContract.Event.RestartConfirmed)
         viewModelScope.launch {
-            repository.startConversation((listOf(RestartNotice) + GreetingHistory).map { it.toStored() })
+            chatRepository.startConversation((listOf(RestartNotice) + GreetingHistory).map { it.toStored() })
             // 더 불러온 창은 옛 대화의 것이다 — 새 대화는 첫 쪽부터.
             windowLimit.value = TRANSCRIPT_PAGE_SIZE
             resolveEntry()
@@ -255,7 +255,7 @@ internal class ChatViewModel @Inject constructor(
     /** 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */
     private fun replaceGreeting(intro: MessageUiState.Ai) {
         val conversationId = currentState.sessionHistory.conversationId ?: return
-        viewModelScope.launch { repository.replaceMessage(conversationId, Greeting.id, intro.toStored()) }
+        viewModelScope.launch { chatRepository.replaceMessage(conversationId, Greeting.id, intro.toStored()) }
     }
 
     /**
@@ -265,7 +265,7 @@ internal class ChatViewModel @Inject constructor(
     private fun onEnterSplitTarget(itemId: String) {
         viewModelScope.launch {
             entryRestoreJob?.join()
-            val title = repository.getSplitTargetTitle(itemId) ?: return@launch
+            val title = chatRepository.getSplitTargetTitle(itemId) ?: return@launch
             onSendTurn(splitRequestText(title))
         }
     }
@@ -282,7 +282,7 @@ internal class ChatViewModel @Inject constructor(
         if (picked.isEmpty()) return
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
-            repository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
+            chatRepository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
             updateStored(conversationId, card.copy(saved = true))
             analyticsHelper.logChatCardSaved(
                 cardType = CardType.Dump,
@@ -320,9 +320,9 @@ internal class ChatViewModel @Inject constructor(
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
             val parent = card.parent
-            repository.applyTurn(sessionId, listOfNotNull(card.baseline?.toTask()), listOf(card.toTask()))
+            chatRepository.applyTurn(sessionId, listOfNotNull(card.baseline?.toTask()), listOf(card.toTask()))
             // 반영이 만든 행은 전부 active다 — 체크된 채 저장된 단계만 뒤이어 완료로 돌린다.
-            repository.markDone(card.subtasks.filter { it.isDone }.map { it.id })
+            chatRepository.markDone(card.subtasks.filter { it.isDone }.map { it.id })
             updateStored(conversationId, card.copy(saved = true))
             analyticsHelper.logChatCardSaved(
                 cardType = CardType.Split,
@@ -356,11 +356,11 @@ internal class ChatViewModel @Inject constructor(
 
     private suspend fun updateStored(conversationId: String, message: MessageUiState) {
         val stored = message.toStored()
-        repository.updateMessage(conversationId, stored.messageId, stored.payload)
+        chatRepository.updateMessage(conversationId, stored.messageId, stored.payload)
     }
 
     private suspend fun resolveEntry() {
-        dispatch(ChatContract.Event.EntryResolved(repository.sessionTasks().map { it.toUiState() }))
+        dispatch(ChatContract.Event.EntryResolved(chatRepository.sessionTasks().map { it.toUiState() }))
     }
 
     private fun launchWrite(block: suspend () -> Unit) {
@@ -422,23 +422,23 @@ internal class ChatViewModel @Inject constructor(
                 textLength = text.length,
             )
             tti.start(TTI_TURN)
-            repository.appendMessage(conversationId, MessageUiState.User(text).toStored())
-            repository.setTurnSeq(conversationId, turnSeq)
-            val sessionId = state.sessionHistory.serverSessionId ?: when (val opened = repository.createSession()) {
+            chatRepository.appendMessage(conversationId, MessageUiState.User(text).toStored())
+            chatRepository.setTurnSeq(conversationId, turnSeq)
+            val sessionId = state.sessionHistory.serverSessionId ?: when (val opened = chatRepository.createSession()) {
                 // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.
-                is ChatOutcome.Success -> opened.value.also { repository.setServerSession(conversationId, it) }
+                is ChatOutcome.Success -> opened.value.also { chatRepository.setServerSession(conversationId, it) }
                 is ChatOutcome.Failure -> {
                     failTurn(conversationId, opened, sessionExpired = false)
                     return@launch
                 }
             }
             // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
-            val sent = repository.sessionTasks()
-            when (val outcome = repository.chat(sessionId, text, sent)) {
+            val sent = chatRepository.sessionTasks()
+            when (val outcome = chatRepository.chat(sessionId, text, sent)) {
                 is ChatOutcome.Success -> {
                     val turn = outcome.value
                     if (turn is ChatTurn.Tasks) {
-                        repository.applyTurn(sessionId, sent, turn.appliedTasks())
+                        chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
                     }
                     writeAnswer(conversationId, turnSeq, sessionId, sent, turn)
                     if (currentState.sessionHistory.conversationId == conversationId) {
@@ -467,17 +467,17 @@ internal class ChatViewModel @Inject constructor(
             is ChatTurn.Tasks -> turn.message
             is ChatTurn.Unknown -> UNKNOWN_TURN_TEXT
         }
-        repository.appendMessage(
+        chatRepository.appendMessage(
             conversationId,
             MessageUiState.Ai(resultId(TURN_RESULT_BASE, turnSeq), text).toStored(),
         )
         if (turn !is ChatTurn.Tasks) return
         when (turn.outcome) {
             TurnOutcome.DUMPED -> dumpCard(turn, turnSeq, sessionId)?.let {
-                repository.appendMessage(conversationId, it.toStored())
+                chatRepository.appendMessage(conversationId, it.toStored())
             }
             TurnOutcome.SPLIT -> splitCard(turn, turnSeq, sessionId, sent)?.let {
-                repository.appendMessage(conversationId, it.toStored())
+                chatRepository.appendMessage(conversationId, it.toStored())
             }
             TurnOutcome.UNKNOWN -> Unit
         }
@@ -489,7 +489,7 @@ internal class ChatViewModel @Inject constructor(
         sessionExpired: Boolean,
     ) {
         // 발화는 그 대화에 남는다 — 다음 전송이 새 서버 세션을 열어 같은 대화에 잇는다.
-        if (sessionExpired) repository.setServerSession(conversationId, null)
+        if (sessionExpired) chatRepository.setServerSession(conversationId, null)
         if (currentState.sessionHistory.conversationId == conversationId) {
             dispatch(ChatContract.Event.TurnFailed)
             setSideEffect(ChatContract.SideEffect.ShowMessage(failure.toUserMessage()))
