@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
@@ -53,6 +54,7 @@ internal fun OnboardingInputStrip(
 @Composable
 internal fun SplitOptionsPanel(
     options: List<String>,
+    bottomSpace: Dp,
     onSelect: (String) -> Unit,
 ) {
     Column(
@@ -61,7 +63,7 @@ internal fun SplitOptionsPanel(
             .fillMaxWidth()
             .padding(horizontal = UntangleTheme.dimens.gutter)
             // 첫 pill이 방금 온 질문 버블에 바싹 붙으면 무엇을 묻는지가 먼저 읽히지 않는다.
-            .padding(top = UntangleTheme.dimens.space5, bottom = 8.dp),
+            .padding(top = UntangleTheme.dimens.space5, bottom = 8.dp + bottomSpace),
     ) {
         options.forEach { option ->
             ChoicePill(label = option, onClick = { onSelect(option) })

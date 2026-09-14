@@ -51,7 +51,9 @@ internal fun OnboardingScreen(
 ) {
     val listState = rememberLazyListState()
     val messages = state.messages
-    var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
+    var disclosureConsumed by remember { mutableStateOf(aiDisclosureConsumed) }
+    // 선택지가 떠 있는 동안은 고지를 띄우지 않는다 — 둘이 입력바 위 같은 자리를 차지한다.
+    val disclosureVisible = !state.picksVisible && !disclosureConsumed
 
     // 꼬리가 **다른 항목**이 될 때만 끝으로 내린다 — 개수로 보면 타이핑→결과처럼 개수가 같은 교체를 놓쳐
     // 선택지와 함께 온 응답이 잘린 채 남는다. 뒤집힌 리스트에서 대화의 끝은 0이다.
@@ -75,9 +77,11 @@ internal fun OnboardingScreen(
         modifier = modifier
             .fillMaxWidth()
             // Initial 패스에서 관찰만 하고 소비하지 않아야 탭·스크롤·입력이 그 이벤트를 그대로 받는다.
-            .pointerInput(Unit) {
+            // 고지가 보인 뒤의 입력만 센다 — 선택지를 고른 탭이 막 뜬 고지를 곧바로 지우지 않게.
+            .pointerInput(disclosureVisible) {
+                if (!disclosureVisible) return@pointerInput
                 awaitPointerEventScope { awaitPointerEvent(PointerEventPass.Initial) }
-                disclosureVisible = false
+                disclosureConsumed = true
                 aiDisclosureConsumed = true
             },
     ) {
@@ -102,6 +106,9 @@ internal fun OnboardingScreen(
                 // IME 인셋 소유는 이 Column 한 곳이다.
                 .imePadding(),
         ) {
+            val panelVisible = state.picksVisible || (state.options.isNotEmpty() && state.inputEnabled)
+            // AI 고지는 입력바 바로 위에 떠 있으므로 그 바로 위 요소(선택지 패널, 없으면 리스트)가 한 줄을 비켜 준다.
+            val disclosureSpace = if (disclosureVisible) DISCLOSURE_FLOAT_OFFSET else 0.dp
             // 아래 고정 리스트라 항목을 역순으로 공급해야 시간 순서가 위→아래로 읽힌다.
             LazyColumn(
                 state = listState,
@@ -109,12 +116,11 @@ internal fun OnboardingScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                // 아래 여백은 AI 고지가 떠 있는 동안 그 한 줄을 비켜 준다 — 안 비키면 라벨이 마지막 항목에 겹친다.
                 contentPadding = PaddingValues(
                     start = UntangleTheme.dimens.gutter,
                     end = UntangleTheme.dimens.gutter,
                     top = UntangleTheme.dimens.gutter,
-                    bottom = if (disclosureVisible) 8.dp + DISCLOSURE_FLOAT_OFFSET else 8.dp,
+                    bottom = if (panelVisible) 8.dp else 8.dp + disclosureSpace,
                 ),
                 verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
             ) {
@@ -156,7 +162,7 @@ internal fun OnboardingScreen(
             }
 
             if (state.picksVisible) {
-                SplitOptionsPanel(options = ONBOARDING_PICKS) { pick ->
+                SplitOptionsPanel(options = ONBOARDING_PICKS, bottomSpace = disclosureSpace) { pick ->
                     dismissKeyboard()
                     onIntent(OnboardingContract.Intent.SendTurn(splitRequestText(pick)))
                 }
@@ -164,7 +170,7 @@ internal fun OnboardingScreen(
 
             // 완주 뒤엔 AI 턴을 더 보내지 않는다 — 작별 인사 뒤에 답이 붙으면 완주 문구가 파묻힌다.
             if (state.options.isNotEmpty() && state.inputEnabled) {
-                SplitOptionsPanel(options = state.options) { option ->
+                SplitOptionsPanel(options = state.options, bottomSpace = disclosureSpace) { option ->
                     dismissKeyboard()
                     onIntent(OnboardingContract.Intent.SendTurn(option))
                 }
