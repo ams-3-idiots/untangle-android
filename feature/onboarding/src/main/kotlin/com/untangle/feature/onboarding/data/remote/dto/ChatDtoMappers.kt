@@ -1,0 +1,80 @@
+package com.untangle.feature.onboarding.data.remote.dto
+
+import com.untangle.feature.onboarding.domain.model.ChangeType
+import com.untangle.feature.onboarding.domain.model.ChatTurn
+import com.untangle.feature.onboarding.domain.model.Subtask
+import com.untangle.feature.onboarding.domain.model.Task
+import com.untangle.feature.onboarding.domain.model.TurnOutcome
+import java.util.UUID
+
+/**
+ * 턴 종류는 [ChatTurnResponse.type]만 본다 — 다른 필드 유무로 추론하면 서버가 새 종류를 추가할 때
+ * 엉뚱한 화면이 그려진다. `tasks`가 `null`인 `tasks` 턴은 [ChatTurn.Unknown]이다: 목록을 바꾸겠다면서
+ * 목록이 없는 응답은 그릴 것이 없다(빈 배열은 "반영할 항목 없음"이라 그대로 통과한다).
+ */
+internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
+    // 빈 말풍선 방지 — 그릴 문장이 없으면 종류를 따지지 않는다.
+    val text = message?.takeIf { it.isNotBlank() } ?: return ChatTurn.Unknown(message.orEmpty())
+    return when (type) {
+        "chat" -> ChatTurn.Chat(text, options.orEmpty())
+        "tasks" -> {
+            val dtos = tasks ?: return ChatTurn.Unknown(text)
+            val changes = mutableMapOf<String, ChangeType>()
+            val mapped = dtos.mapNotNull { it.toTask(changes) }
+            if (dtos.isNotEmpty() && mapped.isEmpty()) return ChatTurn.Unknown(text)
+            ChatTurn.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped, changes)
+        }
+        else -> ChatTurn.Unknown(text)
+    }
+}
+
+internal fun Task.toRequestDto(): TaskRequestDto = TaskRequestDto(
+    id = id,
+    title = title,
+    description = description,
+    remindAt = remindAt,
+    estimatedMinutes = estimatedMinutes,
+    subtasks = subtasks.map { SubtaskRequestDto(id = it.id, title = it.title) },
+)
+
+/** 제목 없는 항목은 그 항목만 버린다 — 한 줄 때문에 스냅샷 전체를 잃지 않는다. */
+private fun TaskDto.toTask(changes: MutableMap<String, ChangeType>): Task? {
+    val taskTitle = title?.takeIf { it.isNotBlank() } ?: return null
+    return Task(
+        id = changes.recordChange(id, changeType),
+        title = taskTitle,
+        description = description.orEmpty(),
+        remindAt = remindAt,
+        estimatedMinutes = estimatedMinutes,
+        subtasks = subtasks.orEmpty().mapNotNull { it.toSubtask(changes) },
+    )
+}
+
+private fun SubtaskDto.toSubtask(changes: MutableMap<String, ChangeType>): Subtask? {
+    val subtaskTitle = title?.takeIf { it.isNotBlank() } ?: return null
+    return Subtask(id = changes.recordChange(id, changeType), title = subtaskTitle)
+}
+
+/** 모르는 값은 실패가 아니다 — 결과 목록은 그대로 쓰고 분류만 포기한다. */
+private fun String?.toTurnOutcome(): TurnOutcome = when (this) {
+    "dumped" -> TurnOutcome.DUMPED
+    "splited", "split" -> TurnOutcome.SPLIT
+    else -> TurnOutcome.UNKNOWN
+}
+
+/**
+ * id가 없으면 새 항목이다 — 여기서 발급한 id가 곧 변경 맵 키라 둘을 한자리에서 만든다. 서버 changeType은
+ * 무시하고 CREATED로 둔다: 그 밖의 값이면 카드에도 반영 목록에도 들지 않아 조용히 사라진다.
+ */
+private fun MutableMap<String, ChangeType>.recordChange(id: String?, changeType: String?): String {
+    val serverId = id?.takeIf { it.isNotBlank() }
+        ?: return UUID.randomUUID().toString().also { put(it, ChangeType.CREATED) }
+    changeType.toChangeTypeOrNull()?.let { put(serverId, it) }
+    return serverId
+}
+
+private fun String?.toChangeTypeOrNull(): ChangeType? = when (this?.lowercase()) {
+    "created" -> ChangeType.CREATED
+    "edited" -> ChangeType.EDITED
+    else -> null
+}

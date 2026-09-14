@@ -41,6 +41,7 @@ include(":core:auth")
 
 include(":feature:login")
 include(":feature:chat")
+include(":feature:onboarding")
 include(":feature:todo")
 include(":feature:settings")
 include(":feature:notification")

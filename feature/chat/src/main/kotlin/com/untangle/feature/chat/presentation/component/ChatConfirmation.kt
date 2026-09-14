@@ -34,7 +34,6 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.chat.R
-import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 
@@ -115,15 +114,13 @@ internal fun DumpCardView(
  * 고치는 자리는 연필이 여는 [ChatTaskEditSheet]다(자체 window라 입력바와 커서가 경쟁하지 않는다).
  * 저장하면 카드가 잠긴다: 연필도 [다시 쪼개기]도 닫혀, 이미 반영된 하위 단계 위에 새 단계가 겹쳐
  * 쌓이거나 무엇을 저장했는지가 스크롤백에서 사라지는 경로를 막는다.
- *
- * 온보딩은 [onRegenerate]를 넘기지 않는다 — 한 번 쪼개 저장하고 끝나는 흐름이다.
  */
 @Composable
 internal fun SplitCardView(
     card: MessageUiState.SplitCard,
     onEdit: () -> Unit,
     onSave: () -> Unit,
-    onRegenerate: (() -> Unit)?,
+    onSplitMore: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
     UntangleCard(
@@ -146,7 +143,7 @@ internal fun SplitCardView(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (!card.saved) RowEditButton(onEdit)
+            if (!card.saved && !card.superseded) RowEditButton(onEdit)
         }
         FieldDivider()
         Column(
@@ -157,7 +154,7 @@ internal fun SplitCardView(
                 key(subtask.id) { SubtaskRow(subtask) }
             }
         }
-        Column(
+        if (!card.superseded) Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = UntangleTheme.dimens.space3),
@@ -174,8 +171,8 @@ internal fun SplitCardView(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !card.saved,
             )
-            if (!card.saved && onRegenerate != null) {
-                CardRetryButton(text = stringResource(R.string.chat_cta_split_more), onClick = onRegenerate)
+            if (!card.saved) {
+                CardRetryButton(text = stringResource(R.string.chat_cta_split_more), onClick = onSplitMore)
             }
         }
     }
@@ -207,18 +204,6 @@ private fun SubtaskRow(subtask: SubtaskUiState) {
             style = UntangleTheme.typography.body3,
             color = UntangleTheme.colors.label.normal,
             modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-/** 온보딩 완주 [홈으로 가기] CTA — 호스트가 시트를 닫는 "chat은 dismiss 미발화" 계약의 유일한 명시적 예외. */
-@Composable
-internal fun HomeCtaButton(onIntent: (ChatContract.Intent) -> Unit) {
-    AiAttachmentRow {
-        CardSaveButton(
-            text = stringResource(R.string.chat_cta_home),
-            onClick = { onIntent(ChatContract.Intent.GoHome) },
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }

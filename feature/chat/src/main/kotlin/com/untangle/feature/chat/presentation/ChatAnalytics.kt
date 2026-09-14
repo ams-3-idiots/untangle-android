@@ -10,8 +10,8 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
  * - **사용자가 쓴 문자열은 파라미터에 담지 않는다** — 제목·메모·대화 원문 대신 길이·개수만.
  * - **iOS와 공유하는 계약이다** — 같은 이름·같은 파라미터로 심어야 BigQuery에서 두 플랫폼이 합쳐진다.
  *
- * null 파라미터는 전송에서 빠져 "모름"을 뜻한다(0과 구분된다). `elapsed_ms`는 그 이벤트가 닫는
- * 단위의 지속 시간이다.
+ * null 파라미터는 전송에서 빠져 "모름"을 뜻한다(0과 구분된다). `onboarding`은 `feature:onboarding`과
+ * 공유하는 키라 chat은 늘 `false`를 싣는다.
  */
 
 /** `card_type`과 그 카드가 만든 할 일의 `task_created.source`는 같은 값이다. */
@@ -20,24 +20,10 @@ internal enum class CardType(val wire: String) {
     Split(SOURCE_SPLIT),
 }
 
-internal fun AnalyticsHelper.logOnboardingChatEntered() = logEvent(EVENT_ONBOARDING_CHAT_ENTERED)
-
-/** 진입 기록과 달리 **완주**한 사람만 센다. */
-internal fun AnalyticsHelper.logOnboardingCompleted(savedCount: Int, elapsedMs: Long?) = logEvent(
-    type = EVENT_ONBOARDING_COMPLETED,
-    params = mapOf(
-        PARAM_SAVED_COUNT to savedCount,
-        PARAM_ELAPSED_MS to elapsedMs,
-    ),
-)
-
-internal fun AnalyticsHelper.logChatAiFailed(
-    onboarding: Boolean,
-    failure: ChatOutcome.Failure,
-) = logEvent(
+internal fun AnalyticsHelper.logChatAiFailed(failure: ChatOutcome.Failure) = logEvent(
     type = EVENT_CHAT_AI_FAILED,
     params = mapOf(
-        PARAM_ONBOARDING to onboarding,
+        PARAM_ONBOARDING to false,
         PARAM_STATUS to if (failure.quotaExceeded) STATUS_QUOTA_EXCEEDED else failure.status?.msg ?: STATUS_OFFLINE,
         PARAM_HTTP_CODE to failure.status.httpCodeOrNull(),
     ),
@@ -49,13 +35,12 @@ internal fun AnalyticsHelper.logChatAiFailed(
  * `chat_card_saved`의 `card_type`이 답한다). 세션당 대화 수는 [turnIndex]의 세션별 max로 센다.
  */
 internal fun AnalyticsHelper.logChatTurnSent(
-    onboarding: Boolean,
     turnIndex: Int,
     textLength: Int,
 ) = logEvent(
     type = EVENT_CHAT_TURN_SENT,
     params = mapOf(
-        PARAM_ONBOARDING to onboarding,
+        PARAM_ONBOARDING to false,
         PARAM_TURN_INDEX to turnIndex,
         PARAM_TEXT_LENGTH to textLength,
     ),
@@ -66,14 +51,13 @@ internal fun AnalyticsHelper.logChatTurnSent(
  * 단계가 없어 [offeredCount]와 [savedCount]가 같다(빼는 쪽으로 고르는 것은 쏟아내기 카드뿐).
  */
 internal fun AnalyticsHelper.logChatCardSaved(
-    onboarding: Boolean,
     cardType: CardType,
     offeredCount: Int,
     savedCount: Int,
 ) = logEvent(
     type = EVENT_CHAT_CARD_SAVED,
     params = mapOf(
-        PARAM_ONBOARDING to onboarding,
+        PARAM_ONBOARDING to false,
         PARAM_CARD_TYPE to cardType.wire,
         PARAM_OFFERED_COUNT to offeredCount,
         PARAM_SAVED_COUNT to savedCount,
@@ -89,7 +73,6 @@ internal fun AnalyticsHelper.logChatCardSaved(
  * 아니라 `split`이다(그러지 않으면 AI가 만든 단계와 사람이 손으로 더한 단계가 한 값에 섞인다).
  */
 internal fun AnalyticsHelper.logTaskCreated(
-    onboarding: Boolean,
     taskId: String,
     source: CardType,
     sizeAtCreation: Int?,
@@ -98,7 +81,7 @@ internal fun AnalyticsHelper.logTaskCreated(
 ) = logEvent(
     type = EVENT_TASK_CREATED,
     params = mapOf(
-        PARAM_ONBOARDING to onboarding,
+        PARAM_ONBOARDING to false,
         PARAM_TASK_ID to taskId,
         PARAM_SOURCE to source.wire,
         PARAM_SIZE_AT_CREATION to sizeAtCreation,
@@ -109,35 +92,38 @@ internal fun AnalyticsHelper.logTaskCreated(
 
 /**
  * North Star — 할 일 하나가 시작 가능한 크기로 갈라져 기기에 앉은 사건. [taskId]는 쪼갠 **부모**이고
- * 하위 단계 각각은 `task_created`가 따로 센다. [regenerated] = 이 카드가 앞선 초안을 갈아 끼웠는가,
- * 즉 AI가 한 번에 쓸 만한 결과를 냈는지를 가른다.
+ * 하위 단계 각각은 `task_created`가 따로 센다.
  */
 internal fun AnalyticsHelper.logTaskSplitSaved(
-    onboarding: Boolean,
     taskId: String,
     subtaskCount: Int,
-    regenerated: Boolean,
 ) = logEvent(
     type = EVENT_TASK_SPLIT_SAVED,
     params = mapOf(
-        PARAM_ONBOARDING to onboarding,
+        PARAM_ONBOARDING to false,
         PARAM_TASK_ID to taskId,
         PARAM_SUBTASK_COUNT to subtaskCount,
-        PARAM_REGENERATED to regenerated,
     ),
 )
 
-private const val EVENT_ONBOARDING_CHAT_ENTERED = "onboarding_chat_entered"
-private const val EVENT_ONBOARDING_COMPLETED = "onboarding_completed"
+/** [taskId]는 [더 쪼개기]를 누른 카드의 부모다. */
+internal fun AnalyticsHelper.logChatSplitMoreTapped(taskId: String) = logEvent(
+    type = EVENT_CHAT_SPLIT_MORE_TAPPED,
+    params = mapOf(
+        PARAM_ONBOARDING to false,
+        PARAM_TASK_ID to taskId,
+    ),
+)
+
 private const val EVENT_CHAT_AI_FAILED = "chat_ai_failed"
 private const val EVENT_CHAT_TURN_SENT = "chat_turn_sent"
 private const val EVENT_CHAT_CARD_SAVED = "chat_card_saved"
 private const val EVENT_TASK_CREATED = "task_created"
 private const val EVENT_TASK_SPLIT_SAVED = "task_split_saved"
+private const val EVENT_CHAT_SPLIT_MORE_TAPPED = "chat_split_more_tapped"
 
 private const val PARAM_ONBOARDING = "onboarding"
 private const val PARAM_SAVED_COUNT = "saved_count"
-private const val PARAM_ELAPSED_MS = "elapsed_ms"
 private const val PARAM_STATUS = "status"
 private const val PARAM_HTTP_CODE = "http_code"
 private const val PARAM_TURN_INDEX = "turn_index"
@@ -150,7 +136,6 @@ private const val PARAM_SOURCE = "source"
 private const val PARAM_SIZE_AT_CREATION = "size_at_creation"
 private const val PARAM_TITLE_LENGTH = "title_length"
 private const val PARAM_SUBTASK_COUNT = "subtask_count"
-private const val PARAM_REGENERATED = "regenerated"
 
 private const val STATUS_OFFLINE = "offline"
 private const val STATUS_QUOTA_EXCEEDED = "quota_exceeded"

@@ -29,13 +29,11 @@ import com.untangle.feature.chat.presentation.ChatViewModel
  * 스낵바를 시트가 직접 호스팅한다 — 챗은 자체 window(`ModalBottomSheet`)라 app window의 스낵바는
  * 시트 **뒤에** 그려져 보이지 않는다.
  *
- * @param onDismiss chat은 이걸 내부에서 발화하지 않는다(저장=대화 지속, 닫기=스와이프/스크림) —
- *   유일한 예외가 온보딩 [홈으로 가기]다.
+ * @param onDismiss chat은 이걸 내부에서 발화하지 않는다(저장=대화 지속, 닫기=스와이프/스크림).
  */
 @Composable
 fun ChatSheet(
     itemId: String?,
-    onboarding: Boolean = false,
     onDismiss: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
@@ -44,7 +42,7 @@ fun ChatSheet(
     val context = LocalContext.current
 
     // 챗은 NavDisplay entry가 아니라 app이 여는 시트라 백스택 기반 화면 조회 계측이 닿지 않는다.
-    TrackScreenViewEvent(if (onboarding) SCREEN_CHAT_ONBOARDING else SCREEN_CHAT)
+    TrackScreenViewEvent(SCREEN_CHAT)
 
     // "오픈당 1회 리셋"을 만드는 건 VM 필드가 아니라 이 가드다 — 오버레이 VM은 Activity 스코프라
     // open/close를 넘어 살아남고, 없으면 재담기 중복 저장·재진입 stale 컨텍스트가 생긴다.
@@ -53,8 +51,8 @@ fun ChatSheet(
         if (!initialized) {
             initialized = true
             // 홈 카드 [쪼개기]는 이어가던 대화 위에 `{제목} 쪼개줘` 턴 하나를 얹는다 — 진입 자체는
-            // 인자 없는 열기와 같다(복원·진입 조회·플래그 정리).
-            viewModel.handleIntent(ChatContract.Intent.Enter(onboarding))
+            // 인자 없는 열기와 같다(복원·진입 조회).
+            viewModel.handleIntent(ChatContract.Intent.Enter)
             if (itemId != null) {
                 viewModel.handleIntent(ChatContract.Intent.EnterSplitTarget(itemId))
             }
@@ -68,7 +66,6 @@ fun ChatSheet(
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
                 is ChatContract.SideEffect.ShowMessage ->
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
-                ChatContract.SideEffect.NavigateHome -> onDismiss()
             }
         }
     }
@@ -93,4 +90,3 @@ fun ChatSheet(
 private val INPUT_STRIP_HEIGHT = 78.dp
 
 private const val SCREEN_CHAT = "chat"
-private const val SCREEN_CHAT_ONBOARDING = "chat_onboarding"

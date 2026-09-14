@@ -1,0 +1,270 @@
+package com.untangle.feature.onboarding.data.repository
+
+import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.analytics.tti.TtiStage
+import com.untangle.core.analytics.tti.TtiTracker
+import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.core.common.time.utcNowIsoMillis
+import com.untangle.core.database.TransactionRunner
+import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.network.error.HttpResponseException
+import com.untangle.core.network.error.HttpResponseStatus
+import com.untangle.feature.onboarding.data.mapper.toCode
+import com.untangle.feature.onboarding.data.remote.datasource.ChatRemoteDataSource
+import com.untangle.feature.onboarding.data.remote.dto.ChatTurnRequest
+import com.untangle.feature.onboarding.data.remote.dto.ProblemDto
+import com.untangle.feature.onboarding.data.remote.dto.toChatTurn
+import com.untangle.feature.onboarding.data.remote.dto.toRequestDto
+import com.untangle.feature.onboarding.domain.model.ChatOutcome
+import com.untangle.feature.onboarding.domain.model.ChatTurn
+import com.untangle.feature.onboarding.domain.model.SessionTurn
+import com.untangle.feature.onboarding.domain.model.Subtask
+import com.untangle.feature.onboarding.domain.model.Task
+import com.untangle.feature.onboarding.domain.model.TaskStatus
+import com.untangle.feature.onboarding.domain.repository.OnboardingRepository
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
+import java.io.IOException
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+// @Singleton이 서버 세션을 프로세스 수명으로 붙든다 — 스코프를 빼면 시트가 다시 뜰 때마다 세션을 새로 연다.
+@Singleton
+internal class OnboardingRepositoryImpl @Inject constructor(
+    private val dao: TaskDao,
+    private val remote: ChatRemoteDataSource,
+    private val crashReporter: CrashReporter,
+    private val userPreferences: UserPreferencesDataSource,
+    private val tti: TtiTracker,
+    private val transactions: TransactionRunner,
+) : OnboardingRepository {
+
+    private var currentSessionId: String? = null
+
+    override suspend fun send(text: String, sent: List<Task>): ChatOutcome<SessionTurn> =
+        sendInSession(text, sent, recoverExpiry = true)
+
+    private suspend fun sendInSession(
+        text: String,
+        sent: List<Task>,
+        recoverExpiry: Boolean,
+    ): ChatOutcome<SessionTurn> {
+        val id = currentSessionId ?: when (val opened = createSession()) {
+            is ChatOutcome.Success -> opened.value.also { currentSessionId = it }
+            is ChatOutcome.Failure -> return opened
+        }
+        return when (val outcome = chat(id, text, sent)) {
+            is ChatOutcome.Success -> ChatOutcome.Success(SessionTurn(id, outcome.value))
+            is ChatOutcome.Failure -> {
+                if (outcome.status != HttpResponseStatus.NotFound) return outcome
+                currentSessionId = null
+                if (recoverExpiry) sendInSession(text, sent, recoverExpiry = false) else outcome
+            }
+        }
+    }
+
+    // 홈과 같은 스트림·같은 순서로 읽는다 — 요청에 싣는 목록은 오늘의 활성 할 일 전부다.
+    override suspend fun sessionTasks(): List<Task> =
+        dao.observeActive(logicalTodayKey()).first().map { task ->
+            Task(
+                id = task.id,
+                title = task.title,
+                description = task.memo.orEmpty(),
+                remindAt = task.remindAt,
+                estimatedMinutes = task.estimatedMinutes,
+                subtasks = dao.observeSubtasks(task.id).first()
+                    .filter { it.status == TaskStatus.ACTIVE.toCode() }
+                    .sortedBy { it.sortOrder }
+                    .map { Subtask(id = it.id, title = it.title) },
+            )
+        }
+
+    override suspend fun applyTurn(
+        sessionId: String,
+        sent: List<Task>,
+        received: List<Task>,
+    ): List<Task> = transactions.run {
+        // 두 시각 모두 턴당 1회 — 항목마다 계산하면 04:00 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
+        val now = utcNowIsoMillis()
+        val today = logicalTodayKey()
+        val sentById = sent.associateBy { it.id }
+
+        /**
+         * 하위 단계는 [plan]이 null이다(소요 시간·알림 축이 없다) — 새 행은 비워 두고 기존 행의 값은 덮지 않는다.
+         *
+         * @return 반영했으면 true, 건너뛰었으면 false(하위도 손대지 않는다).
+         */
+        suspend fun applyNode(
+            id: String,
+            title: String,
+            description: String?,
+            sentTitle: String?,
+            sentDescription: String?,
+            parentId: String?,
+            sortOrder: Long,
+            plan: Task?,
+            sentPlan: Task?,
+        ): Boolean {
+            val existing = dao.getTask(id)
+            when {
+                // 대기 중 사용자가 지운 항목 — 서버는 아직 모른다. 되살리지 않는다.
+                existing == null && sentTitle != null -> return false
+                existing == null -> dao.upsert(
+                    TaskEntity(
+                        id = id,
+                        title = title,
+                        memo = description?.ifBlank { null },
+                        estimatedMinutes = plan?.estimatedMinutes,
+                        remindAt = plan?.remindAt,
+                        plannedFor = today,
+                        status = TaskStatus.ACTIVE.toCode(),
+                        parentId = parentId,
+                        sortOrder = sortOrder,
+                        // 새 항목만 출처를 남긴다 — 기존 행의 source_session_id는 첫 출처가 정본이다.
+                        sourceSessionId = sessionId,
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+                // 대기 중 완료·보관된 항목은 상태도 내용도 지킨다.
+                existing.status != TaskStatus.ACTIVE.toCode() -> return false
+                else -> {
+                    // 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다.
+                    val mergedTitle =
+                        if (sentTitle != null && existing.title != sentTitle) existing.title else title
+                    val mergedMemo = when {
+                        description == null -> existing.memo // 하위 단계엔 설명 축이 없다
+                        sentDescription != null && existing.memo.orEmpty() != sentDescription -> existing.memo
+                        else -> description.ifBlank { null }
+                    }
+                    // 두 축은 값 자체가 null일 수 있어 "보냈는가"를 값이 아니라 [sentPlan]의 유무로 가른다.
+                    val mergedMinutes = when {
+                        plan == null -> existing.estimatedMinutes
+                        sentPlan != null && existing.estimatedMinutes != sentPlan.estimatedMinutes ->
+                            existing.estimatedMinutes
+                        else -> plan.estimatedMinutes
+                    }
+                    val mergedRemindAt = when {
+                        plan == null -> existing.remindAt
+                        sentPlan != null && existing.remindAt != sentPlan.remindAt -> existing.remindAt
+                        else -> plan.remindAt
+                    }
+                    dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemindAt, sortOrder, now)
+                }
+            }
+            return true
+        }
+
+        received.forEachIndexed { index, task ->
+            val sentTask = sentById[task.id]
+            val applied = applyNode(
+                id = task.id,
+                title = task.title,
+                description = task.description,
+                sentTitle = sentTask?.title,
+                sentDescription = sentTask?.description,
+                parentId = null,
+                sortOrder = (index + 1) * SORT_ORDER_GAP,
+                plan = task,
+                sentPlan = sentTask,
+            )
+            if (!applied) return@forEachIndexed
+
+            val sentSubtasks = sentTask?.subtasks.orEmpty().associateBy { it.id }
+            task.subtasks.forEachIndexed { subIndex, subtask ->
+                applyNode(
+                    id = subtask.id,
+                    title = subtask.title,
+                    description = null,
+                    sentTitle = sentSubtasks[subtask.id]?.title,
+                    sentDescription = null,
+                    parentId = task.id,
+                    sortOrder = (subIndex + 1) * SORT_ORDER_GAP,
+                    plan = null,
+                    sentPlan = null,
+                )
+            }
+        }
+
+        sessionTasks()
+    }
+
+    override suspend fun setOnboardingChatDone() {
+        userPreferences.setOnboardingChatDone()
+    }
+
+    private suspend fun chat(sessionId: String, message: String, tasks: List<Task>): ChatOutcome<ChatTurn> =
+        callAi { key ->
+            remote.chat(sessionId, ChatTurnRequest(message, tasks.map { it.toRequestDto() }), key).toChatTurn()
+        }.markResponse()
+
+    // AI 응답 도착 지점 — [callAi] 안에 두면 [createSession] 응답까지 이 단계로 잡힌다.
+    private fun <T> ChatOutcome<T>.markResponse(): ChatOutcome<T> =
+        also { if (it is ChatOutcome.Success) tti.stage(TtiStage.RESPONSE) }
+
+    private suspend fun createSession(): ChatOutcome<String> =
+        callAi { key -> remote.createSession(key).sessionId ?: error("missing sessionId") }
+
+    // 유일한 예외→도메인 에러 번역 지점. 취소만은 잡지 않는다([runCatchingCancellable]): 접으면 화면을
+    // 떠난 사실이 잔여 버킷으로 분류돼 가짜 non-fatal 리포트와 FAILURE trace로 남는다.
+    private suspend fun <T> callAi(block: suspend (String) -> T): ChatOutcome<T> {
+        val key = UUID.randomUUID().toString()
+        var attempt = 0
+        while (true) {
+            val r = runCatchingCancellable { block(key) }
+            if (r.isSuccess) return ChatOutcome.Success(r.getOrThrow())
+            val e = r.exceptionOrNull()!!
+            if (isRetriable(e) && attempt < MAX_RETRIES) {
+                attempt++
+                tti.stage(TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
+                delay(RETRY_DELAY_MILLIS * attempt)
+                continue
+            }
+            // 잔여 버킷만 non-fatal로 보고한다(역직렬화·null body·missing sessionId 등) — 오프라인
+            // IOException과 구조화된 서버 에러는 예상된 실패라 보고하면 Crashlytics를 채운다.
+            if (e !is IOException && e !is HttpResponseException) {
+                // 브레드크럼은 상수만 — 변수·예외 메시지·응답 내용을 실으면 리포터가 걷어낸 유출을
+                // 브레드크럼으로 다시 연다.
+                crashReporter.log("callAi residual failure")
+                crashReporter.recordException(e)
+            }
+            return ChatOutcome.Failure(e.toFailureStatus(), quotaExceeded = e.isQuotaExceeded())
+        }
+    }
+
+    private fun isRetriable(e: Throwable): Boolean = when (e) {
+        is HttpResponseException -> e.status == HttpResponseStatus.ServiceUnavailable
+        is java.net.SocketTimeoutException -> true
+        else -> false
+    }
+
+    // 파싱 실패·본문 없음은 false — 할당량 소진이라 단정할 근거가 없으면 "잠시 몰림"으로 다룬다.
+    private fun Throwable.isQuotaExceeded(): Boolean {
+        if (this !is HttpResponseException || status != HttpResponseStatus.TooManyRequests) return false
+        val body = cause?.message ?: return false
+        val title = runCatching { PROBLEM_JSON.decodeFromString(ProblemDto.serializer(), body).title }.getOrNull()
+        return title?.trim().equals("Quota exceeded", ignoreCase = true)
+    }
+
+    private fun Throwable.toFailureStatus(): HttpResponseStatus? = when (this) {
+        is HttpResponseException -> status
+        else -> null
+    }
+
+    private companion object {
+        // 스키마 전역 형제 정렬 간격.
+        const val SORT_ORDER_GAP = 1024L
+
+        const val MAX_RETRIES = 2
+
+        const val RETRY_DELAY_MILLIS = 600L
+    }
+}
+
+// 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다.
+private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }

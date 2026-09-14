@@ -3,7 +3,6 @@
     <string name="chat_ai_disclosure">Untangle은 AI이며 실수할 수 있습니다</string>
 
     <string name="chat_card_cd_edit">수정</string>
-    <string name="chat_cta_home">홈으로 가기</string>
     <!-- 고른 개수가 실린 dumped 카드 저장 라벨. 0개면 `chat_dump_card_save_empty`로 폴백한다. -->
     <string name="chat_cta_save_count">%1$d가지 저장하기</string>
     <string name="chat_cta_split_more">더 쪼개기</string>

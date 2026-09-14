@@ -1,7 +1,5 @@
 package com.untangle.feature.chat.domain.model
 
-internal enum class ConversationKind { CHAT, ONBOARDING }
-
 /** [payload]는 presentation이 직렬화한 문자열이다 — 데이터 층은 해석하지 않는다. */
 internal data class StoredMessage(val messageId: String, val payload: String)
 

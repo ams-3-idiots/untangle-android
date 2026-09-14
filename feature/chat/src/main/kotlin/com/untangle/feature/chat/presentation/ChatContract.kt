@@ -8,8 +8,6 @@ import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
-import com.untangle.feature.chat.presentation.contract.constants.OnboardingAsk
-import com.untangle.feature.chat.presentation.contract.constants.OnboardingDone
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
@@ -25,12 +23,6 @@ internal interface ChatContract {
         val conversationId: String? = null,
         val aiSessionId: String? = null,
         val turnSeq: Int = 0,
-        val onboarding: Boolean = false,
-        /**
-         * 재시도를 소진한 온보딩 턴 — **턴 스코프다**: 다음 전송([Event.TurnSent])이 끈다. 계속
-         * 켜져 있으면 나가는 문이 대화 중간에 남는다.
-         */
-        val onboardingStuck: Boolean = false,
         val pickTargets: List<SavedTodo> = emptyList(),
         val thinking: Boolean = false,
         /** 서버 세션 목록의 로컬 사본 — 반영(`applyTurn`)을 거치지 않고 화면 목록만 바꾸지 않는다. */
@@ -67,33 +59,13 @@ internal interface ChatContract {
 
         /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
         val splitChipVisible: Boolean get() = entryChips && pickTargets.isNotEmpty()
-
-        /** 온보딩 첫 질문 아래 선택지 — 사용자가 아직 아무것도 보내지 않았을 때만. */
-        val onboardingPicksVisible: Boolean
-            get() = !thinking &&
-                history.none { it is MessageUiState.User } &&
-                history.any { it is MessageUiState.Ai && it.id == OnboardingAsk.id }
-
-        /** 온보딩 완주 = 전사에 완주 문구가 있다 — 저장 행이라 프로세스 데스 복원 뒤에도 남는다. */
-        val onboardingDone: Boolean
-            get() = history.any { it is MessageUiState.Ai && it.id == OnboardingDone.id }
-
-        /**
-         * 강제 온보딩 시트를 나가는 문 — 완주했거나, AI가 재시도를 소진했거나. 뒤쪽에서 입력을
-         * 닫지 않는 이유: 다시 적어 보는 것이 그 상황의 유일한 회복 수단이다.
-         */
-        val homeCtaVisible: Boolean get() = onboardingDone || onboardingStuck
-
-        val inputEnabled: Boolean get() = !onboardingDone
     }
 
     sealed interface Intent : BaseContract.Intent {
 
-        data class Enter(val onboarding: Boolean = false) : Intent
+        data object Enter : Intent
 
         data class SendTurn(val text: String) : Intent
-
-        data object GoHome : Intent
 
         data class ThumbsUp(val id: String) : Intent
 
@@ -115,7 +87,7 @@ internal interface ChatContract {
 
         data class SaveDumpCard(val cardId: String) : Intent
 
-        data class RegenerateSplit(val cardId: String) : Intent
+        data class SplitMore(val cardId: String) : Intent
 
         /** 「할 일 수정」 시트가 확정한 값 — 저장 전 카드의 초안만 바꾼다(할 일 목록·서버에는 쓰지 않는다). */
         data class EditSplitCard(
@@ -147,8 +119,6 @@ internal interface ChatContract {
 
         data object TurnFailed : Event
 
-        data object OnboardingStarted : Event
-
         data class ThumbsUpToggled(val id: String) : Event
 
         data class ReportOpened(val id: String, val target: MessageUiState) : Event
@@ -156,8 +126,6 @@ internal interface ChatContract {
         data object ReportClosed : Event
 
         data class ReportSubmitted(val id: String) : Event
-
-        data object FlowReset : Event
 
         data class SplitChipTapped(val candidates: List<SavedTodo>) : Event
 
@@ -175,8 +143,5 @@ internal interface ChatContract {
         data class ReportDone(val message: UiText) : SideEffect
 
         data class ShowMessage(val message: UiText) : SideEffect
-
-        /** "dismiss 미발화" 계약의 **유일한 명시적 예외** — 온보딩 플로우는 CTA로 끝난다. */
-        data object NavigateHome : SideEffect
     }
 }
