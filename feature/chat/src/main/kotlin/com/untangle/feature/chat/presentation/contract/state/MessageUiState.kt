@@ -19,7 +19,7 @@ import kotlinx.serialization.json.Json
 internal sealed interface MessageUiState {
 
     /**
-     * AI bubble. [id]는 **결정적**(e.g. `"greeting"`) — 저장 행을 고치는 키이자 전사 판정(진입 칩·온보딩 완주)의
+     * AI bubble. [id]는 **결정적**(e.g. `"greeting"`) — 저장 행을 고치는 키이자 전사 판정(진입 칩)의
      * 키다. 턴 결과 버블은 턴 스코프([resultId])이고 그 id가 카드 👍/신고 대상이다.
      */
     @Serializable
@@ -33,11 +33,6 @@ internal sealed interface MessageUiState {
     @Serializable
     @SerialName("typing")
     data object Typing : MessageUiState
-
-    /** 온보딩을 나가는 [홈으로 가기] CTA marker. */
-    @Serializable
-    @SerialName("home_cta")
-    data object HomeCta : MessageUiState
 
     /**
      * dumped 턴이 **새로 만든** 항목 카드 — 여기 있는 동안은 기기에 없다(체크한 것만 [saved]로 넘어간다).
@@ -95,7 +90,7 @@ internal fun MessageUiState.toStored(): StoredMessage = StoredMessage(
         is MessageUiState.Ai -> id
         is MessageUiState.DumpCard -> id
         is MessageUiState.SplitCard -> id
-        is MessageUiState.User, is MessageUiState.System, MessageUiState.Typing, MessageUiState.HomeCta -> ""
+        is MessageUiState.User, is MessageUiState.System, MessageUiState.Typing -> ""
     },
     payload = TRANSCRIPT_JSON.encodeToString(MessageUiState.serializer(), this),
 )

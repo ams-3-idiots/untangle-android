@@ -59,7 +59,6 @@ import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChatTaskEditSheet
 import com.untangle.feature.chat.presentation.component.ChoicePillList
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
-import com.untangle.feature.chat.presentation.contract.constants.OnboardingPicks
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -83,7 +82,7 @@ internal fun ChatScreen(
     // 대화 꼬리가 **다른 항목**이 될 때만 끝으로 내린다 — 개수로 보면 위로 더 불러온 행에도 끌려 내려가고,
     // 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지가 함께 떠 리스트 영역이 줄어 방금 온 응답이
     // 잘린 채 남는다). 뒤집힌 리스트에서 대화의 끝은 0이다.
-    val tailKey = messages.lastIndex.takeIf { it >= 0 }?.let { state.messageKey(it, messages[it]) }
+    val tailKey = messages.lastIndex.takeIf { it >= 0 }?.let { state.messageKey(it) }
     LaunchedEffect(tailKey) {
         listState.scrollToItem(0)
     }
@@ -192,7 +191,7 @@ internal fun ChatScreen(
                     count = messages.size,
                     key = { reverseIndex ->
                         val index = messages.lastIndex - reverseIndex
-                        state.messageKey(index, messages[index])
+                        state.messageKey(index)
                     },
                 ) { reverseIndex ->
                     val index = messages.lastIndex - reverseIndex
@@ -226,13 +225,6 @@ internal fun ChatScreen(
                 }
             }
 
-            if (state.onboardingPicksVisible) {
-                SplitOptionsPanel(options = OnboardingPicks) { pick ->
-                    dismissKeyboard()
-                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(pick)))
-                }
-            }
-
             // 턴 선택지는 전사가 아니라 입력바 위 고정 패널이다 — 액션 표면이라 스크롤백을 따라
             // 흘러가면 답할 자리를 잃는다.
             if (state.options.isNotEmpty()) {
@@ -262,9 +254,8 @@ internal fun ChatScreen(
             }
         }
 
-        // 되돌리기는 전사 위에 떠 있는다 — 행으로 세우면 그 높이만큼 대화가 잘린다. 온보딩은 1회
-        // 세션이라 새로 시작할 대화가 없고, 되돌릴 발화가 없으면 버튼도 없다.
-        if (!state.onboarding && state.undoVisible) {
+        // 되돌리기는 전사 위에 떠 있는다 — 행으로 세우면 그 높이만큼 대화가 잘린다.
+        if (state.undoVisible) {
             UntangleIconButton(
                 icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
                 onClick = { onIntent(ChatContract.Intent.RequestRestart) },
@@ -333,8 +324,7 @@ private var aiDisclosureConsumed = false
 private const val LOAD_MORE_THRESHOLD = 5
 
 /** 저장 행은 seq, live 마커는 고정 문자열 — 위로 올려 둔 채 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. */
-private fun ChatContract.State.messageKey(index: Int, message: MessageUiState): Any =
-    historySeqs.getOrNull(index) ?: if (message == MessageUiState.HomeCta) "home_cta" else "typing"
+private fun ChatContract.State.messageKey(index: Int): Any = historySeqs.getOrNull(index) ?: "typing"
 
 /**
  * 대화 꼬리의 액션 표면(진입 칩·쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에

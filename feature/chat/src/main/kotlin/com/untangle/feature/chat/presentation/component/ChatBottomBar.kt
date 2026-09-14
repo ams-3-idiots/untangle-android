@@ -30,9 +30,6 @@ internal fun ChatInputStrip(
         onSend = { onIntent(ChatContract.Intent.SendTurn(it)) },
         placeholder = placeholderFor(state),
         maxLines = 4,
-        // 자유 입력이 무의미한 단계에선 필드를 닫는다 — 입력해도 반응 없는 커서는 "고장난 화면"으로
-        // 읽히고, 왜 못 쓰는지는 placeholder가 말한다.
-        enabled = state.inputEnabled,
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
@@ -71,7 +68,7 @@ internal fun SplitOptionsPanel(
 @Composable
 private fun placeholderFor(state: ChatContract.State): String = stringResource(
     when {
-        state.splitCandidates != null || state.onboardingPicksVisible -> R.string.chat_input_placeholder_split_pick
+        state.splitCandidates != null -> R.string.chat_input_placeholder_split_pick
         state.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
             .let { it is MessageUiState.Ai && it.id == DUMP_INTRO_ID } ->
             R.string.chat_input_placeholder_dump

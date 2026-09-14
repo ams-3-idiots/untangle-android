@@ -70,7 +70,6 @@ internal fun ChatMessageItem(
         is MessageUiState.Ai -> AiMessage(message.text, showAvatar = previous !is MessageUiState.Ai)
         is MessageUiState.User -> UserMessage(message.text)
         MessageUiState.Typing -> TypingIndicator()
-        MessageUiState.HomeCta -> HomeCtaButton(onIntent = onIntent)
         is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
             DumpCardView(
                 card = message,
@@ -85,11 +84,7 @@ internal fun ChatMessageItem(
                 card = message,
                 onEdit = { onEditCard(message.id) },
                 onSave = { onIntent(ChatContract.Intent.SaveSplitCard(message.id)) },
-                onSplitMore = if (state.onboarding) {
-                    null
-                } else {
-                    { onIntent(ChatContract.Intent.SplitMore(message.id)) }
-                },
+                onSplitMore = { onIntent(ChatContract.Intent.SplitMore(message.id)) },
             )
         }
         is MessageUiState.System -> SystemLine(message.text)
