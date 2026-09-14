@@ -9,8 +9,8 @@ import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
-import com.untangle.feature.chat.presentation.ChatMessage
-import com.untangle.feature.chat.presentation.toChatMessage
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.toUiState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -127,8 +127,8 @@ internal class FakeConversationStore {
     fun conversationIds(kind: ConversationKind): List<String> =
         byId.filterValues { it.kind == kind }.keys.toList()
 
-    fun messages(conversationId: String): List<ChatMessage> =
-        byId.getValue(conversationId).rows.mapNotNull { it.toChatMessage() }
+    fun messages(conversationId: String): List<MessageUiState> =
+        byId.getValue(conversationId).rows.mapNotNull { it.toUiState() }
 
     private fun Conversation.add(message: StoredMessage) {
         rows += StoredRow(nextSeq++, message.messageId, message.payload)

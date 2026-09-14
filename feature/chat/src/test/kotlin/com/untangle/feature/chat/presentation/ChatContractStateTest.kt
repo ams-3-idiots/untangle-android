@@ -1,12 +1,13 @@
 package com.untangle.feature.chat.presentation
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.savedTodo
 import org.junit.Test
 
 class ChatContractStateTest {
 
-    private val done = ChatMessage.Ai(ONB_DONE_ID, ONB_DONE_TEXT)
+    private val done = MessageUiState.Ai(ONB_DONE_ID, ONB_DONE_TEXT)
 
     @Test
     fun `messages is the history followed by the live markers`() {
@@ -27,7 +28,7 @@ class ChatContractStateTest {
     fun `undoVisible waits for something of the user's to undo`() {
         assertThat(ChatContract.State(history = greetingHistory()).undoVisible).isFalse()
         assertThat(
-            ChatContract.State(history = greetingHistory() + ChatMessage.User("이사 준비")).undoVisible,
+            ChatContract.State(history = greetingHistory() + MessageUiState.User("이사 준비")).undoVisible,
         ).isTrue()
     }
 
@@ -36,12 +37,12 @@ class ChatContractStateTest {
         assertThat(ChatContract.State(history = greetingHistory()).entryChips).isTrue()
         // 되돌리기 뒤의 새 대화 — 시스템 라인이 앞에 있어도 인사 아래 칩이 다시 뜬다.
         assertThat(
-            ChatContract.State(history = listOf(ChatMessage.System(RESTART_NOTICE)) + greetingHistory()).entryChips,
+            ChatContract.State(history = listOf(MessageUiState.System(RESTART_NOTICE)) + greetingHistory()).entryChips,
         ).isTrue()
-        assertThat(ChatContract.State(history = greetingHistory() + ChatMessage.User("이사 준비")).entryChips)
+        assertThat(ChatContract.State(history = greetingHistory() + MessageUiState.User("이사 준비")).entryChips)
             .isFalse()
         // 칩을 고르면 인사가 안내 문구로 바뀐다.
-        assertThat(ChatContract.State(history = listOf(ChatMessage.Ai(DUMP_INTRO_ID, DUMP_INTROS[0]))).entryChips)
+        assertThat(ChatContract.State(history = listOf(MessageUiState.Ai(DUMP_INTRO_ID, DUMP_INTROS[0]))).entryChips)
             .isFalse()
         assertThat(ChatContract.State(history = onboardingGreetingHistory()).entryChips).isFalse()
     }
@@ -56,7 +57,7 @@ class ChatContractStateTest {
         // 칩 행 자체가 내려간 뒤엔 후보가 있어도 뜨지 않는다.
         assertThat(
             ChatContract.State(
-                history = greetingHistory() + ChatMessage.User("이사 준비"),
+                history = greetingHistory() + MessageUiState.User("이사 준비"),
                 pickTargets = candidates,
             ).splitChipVisible,
         ).isFalse()

@@ -6,12 +6,15 @@ import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
+import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 
 internal interface ChatContract {
 
     data class State(
         // 아래 여섯은 저장소 창([Event.ConversationLoaded])만 채운다 — 전사를 바꾸려면 저장소에 쓴다.
-        val history: List<ChatMessage> = emptyList(),
+        val history: List<MessageUiState> = emptyList(),
         /** [history]와 같은 자리의 저장 행 seq — 전사 리스트 key. */
         val historySeqs: List<Int> = emptyList(),
         val hasMore: Boolean = false,
@@ -44,25 +47,25 @@ internal interface ChatContract {
         val reportTargetId: String? = null,
     ) : BaseContract.State {
 
-        val messages: List<ChatMessage> get() = history + activeSegment(this)
+        val messages: List<MessageUiState> get() = history + activeSegment(this)
 
         /** 되돌리기 아이콘 노출 — 이번 대화에 되돌릴 사용자 발화가 있을 때만. */
-        val undoVisible: Boolean get() = history.any { it is ChatMessage.User }
+        val undoVisible: Boolean get() = history.any { it is MessageUiState.User }
 
         /**
          * 인사 아래 진입 칩([쏟아내기]·[쪼개기]) — 인사가 남아 있고 사용자 발화가 아직 없을 때만. 칩을 고르면
          * 인사가 안내 문구로 바뀌어 칩도 함께 내려간다.
          */
         val entryChips: Boolean
-            get() = history.none { it is ChatMessage.User } &&
-                history.any { it is ChatMessage.Ai && it.id == GREETING_ID }
+            get() = history.none { it is MessageUiState.User } &&
+                history.any { it is MessageUiState.Ai && it.id == GREETING_ID }
 
         /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
         val splitChipVisible: Boolean get() = entryChips && pickTargets.isNotEmpty()
 
         /** 온보딩 완주 = 전사에 완주 문구가 있다 — 저장 행이라 프로세스 데스 복원 뒤에도 남는다. */
         val onboardingDone: Boolean
-            get() = history.any { it is ChatMessage.Ai && it.id == ONB_DONE_ID }
+            get() = history.any { it is MessageUiState.Ai && it.id == ONB_DONE_ID }
 
         /**
          * 강제 온보딩 시트를 나가는 문 — 완주했거나, AI가 재시도를 소진했거나. 뒤쪽에서 입력을
@@ -109,8 +112,8 @@ internal interface ChatContract {
         /** 「할 일 수정」 시트가 확정한 값 — 저장 전 카드의 초안만 바꾼다(할 일 목록·서버에는 쓰지 않는다). */
         data class EditSplitCard(
             val cardId: String,
-            val parent: CardTask,
-            val subtasks: List<CardSubtask>,
+            val parent: TaskUiState,
+            val subtasks: List<SubtaskUiState>,
         ) : Intent
 
         data class SaveSplitCard(val cardId: String) : Intent

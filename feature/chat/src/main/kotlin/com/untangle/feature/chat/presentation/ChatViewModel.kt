@@ -21,6 +21,15 @@ import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
+import com.untangle.feature.chat.presentation.contract.state.dumpCard
+import com.untangle.feature.chat.presentation.contract.state.resultId
+import com.untangle.feature.chat.presentation.contract.state.serializeTranscript
+import com.untangle.feature.chat.presentation.contract.state.splitCard
+import com.untangle.feature.chat.presentation.contract.state.toStored
+import com.untangle.feature.chat.presentation.contract.state.toTask
+import com.untangle.feature.chat.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -123,12 +132,12 @@ internal class ChatViewModel @Inject constructor(
                 dispatch(ChatContract.Event.ReportClosed)
 
             is ChatContract.Intent.TapDumpChip -> replaceGreeting(
-                ChatMessage.Ai(DUMP_INTRO_ID, DUMP_INTROS.getOrElse(intent.introIndex) { DUMP_INTROS.first() }),
+                MessageUiState.Ai(DUMP_INTRO_ID, DUMP_INTROS.getOrElse(intent.introIndex) { DUMP_INTROS.first() }),
             )
 
             ChatContract.Intent.TapSplitChip -> viewModelScope.launch {
                 dispatch(ChatContract.Event.SplitChipTapped(repository.homeSnapshot().activeTasks))
-                replaceGreeting(ChatMessage.Ai(SPLIT_INTRO_ID, SPLIT_INTRO_TEXT))
+                replaceGreeting(MessageUiState.Ai(SPLIT_INTRO_ID, SPLIT_INTRO_TEXT))
             }
 
             is ChatContract.Intent.EnterSplitTarget -> onEnterSplitTarget(intent.itemId)
@@ -170,7 +179,7 @@ internal class ChatViewModel @Inject constructor(
         when (event) {
             is ChatContract.Event.ConversationLoaded -> {
                 val window = event.window
-                val rows = window.messages.mapNotNull { row -> row.toChatMessage()?.let { row.seq to it } }
+                val rows = window.messages.mapNotNull { row -> row.toUiState()?.let { row.seq to it } }
                 val history = rows.map { it.second }
                 state.copy(
                     history = history,
@@ -183,7 +192,7 @@ internal class ChatViewModel @Inject constructor(
                     resumed = if (window.conversationId == state.conversationId) {
                         state.resumed
                     } else {
-                        history.any { it is ChatMessage.User }
+                        history.any { it is MessageUiState.User }
                     },
                 )
             }
@@ -310,7 +319,7 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             repository.startConversation(
                 ConversationKind.CHAT,
-                (listOf(ChatMessage.System(RESTART_NOTICE)) + greetingHistory()).map { it.toStored() },
+                (listOf(MessageUiState.System(RESTART_NOTICE)) + greetingHistory()).map { it.toStored() },
             )
             // 더 불러온 창은 옛 대화의 것이다 — 새 대화는 첫 쪽부터.
             subscription.value = Subscription(ConversationKind.CHAT, TRANSCRIPT_PAGE_SIZE)
@@ -319,7 +328,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /** 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */
-    private fun replaceGreeting(intro: ChatMessage.Ai) {
+    private fun replaceGreeting(intro: MessageUiState.Ai) {
         val conversationId = currentState.conversationId ?: return
         viewModelScope.launch { repository.replaceMessage(conversationId, GREETING_ID, intro.toStored()) }
     }
@@ -421,20 +430,20 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /** 저장한 카드를 잠그고, 온보딩이면 완주 문구로 대화를 닫는다 — 두 번째 저장은 문구를 다시 얹지 않는다. */
-    private suspend fun lockCard(conversationId: String, saved: ChatMessage, onboarding: Boolean) {
+    private suspend fun lockCard(conversationId: String, saved: MessageUiState, onboarding: Boolean) {
         updateStored(conversationId, saved)
         if (onboarding && !currentState.onboardingDone) {
-            repository.appendMessage(conversationId, ChatMessage.Ai(ONB_DONE_ID, ONB_DONE_TEXT).toStored())
+            repository.appendMessage(conversationId, MessageUiState.Ai(ONB_DONE_ID, ONB_DONE_TEXT).toStored())
         }
     }
 
     /** 저장 전 카드의 초안을 고쳐 쓴다 — 화면은 저장소가 다시 방출한 창으로 바뀐다. */
-    private fun rewrite(card: ChatMessage) {
+    private fun rewrite(card: MessageUiState) {
         val conversationId = currentState.conversationId ?: return
         viewModelScope.launch { updateStored(conversationId, card) }
     }
 
-    private suspend fun updateStored(conversationId: String, message: ChatMessage) {
+    private suspend fun updateStored(conversationId: String, message: MessageUiState) {
         val stored = message.toStored()
         repository.updateMessage(conversationId, stored.messageId, stored.payload)
     }
@@ -516,7 +525,7 @@ internal class ChatViewModel @Inject constructor(
                 textLength = text.length,
             )
             tti.start(TTI_TURN)
-            repository.appendMessage(conversationId, ChatMessage.User(text).toStored())
+            repository.appendMessage(conversationId, MessageUiState.User(text).toStored())
             repository.setTurnSeq(conversationId, turnSeq)
             val sessionId = state.aiSessionId ?: when (val opened = repository.createSession()) {
                 // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.
@@ -580,7 +589,7 @@ internal class ChatViewModel @Inject constructor(
         }
         repository.appendMessage(
             conversationId,
-            ChatMessage.Ai(resultId(TURN_RESULT_BASE, turnSeq), text).toStored(),
+            MessageUiState.Ai(resultId(TURN_RESULT_BASE, turnSeq), text).toStored(),
         )
         if (turn !is ChatTurn.Tasks) return
         when (turn.outcome) {
@@ -644,8 +653,8 @@ internal class ChatViewModel @Inject constructor(
     }
 }
 
-private fun ChatContract.State.findDumpCard(id: String): ChatMessage.DumpCard? =
-    history.filterIsInstance<ChatMessage.DumpCard>().find { it.id == id }
+private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard? =
+    history.filterIsInstance<MessageUiState.DumpCard>().find { it.id == id }
 
-private fun ChatContract.State.findSplitCard(id: String): ChatMessage.SplitCard? =
-    history.filterIsInstance<ChatMessage.SplitCard>().find { it.id == id }
+private fun ChatContract.State.findSplitCard(id: String): MessageUiState.SplitCard? =
+    history.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }

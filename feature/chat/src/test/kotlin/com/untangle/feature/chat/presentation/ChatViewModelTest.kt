@@ -22,6 +22,13 @@ import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.homeSnapshot
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
+import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
+import com.untangle.feature.chat.presentation.contract.state.TaskUiState
+import com.untangle.feature.chat.presentation.contract.state.resultId
+import com.untangle.feature.chat.presentation.contract.state.toStored
+import com.untangle.feature.chat.presentation.contract.state.toTask
 import com.untangle.feature.chat.savedTodo
 import io.mockk.Runs
 import io.mockk.coEvery
@@ -173,7 +180,7 @@ class ChatViewModelTest {
     }
 
     /** dumped 턴 한 번으로 카드를 세우고, 그 뒤의 턴은 평범한 대화로 돌려놓는다. */
-    private fun vmWithDumpCard(onboarding: Boolean = false): Pair<ChatViewModel, ChatMessage.DumpCard> {
+    private fun vmWithDumpCard(onboarding: Boolean = false): Pair<ChatViewModel, MessageUiState.DumpCard> {
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(tasksTurn(sessionTask("t1"), sessionTask("t2")))
         val vm = startVm()
@@ -181,7 +188,7 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(ChatTurn.Chat("네", emptyList()))
-        return vm to state.history.filterIsInstance<ChatMessage.DumpCard>().single()
+        return vm to state.history.filterIsInstance<MessageUiState.DumpCard>().single()
     }
 
     /** 목록에 없던 부모 — 매퍼가 발급한 id를 달고, 부모도 하위 단계와 함께 CREATED로 온다. */
@@ -199,17 +206,17 @@ class ChatViewModelTest {
     /** 쪼개기 턴 한 번으로 카드를 세우고, 그 뒤의 턴은 평범한 대화로 돌려놓는다. */
     private fun vmWithSplitCard(
         turn: ChatTurn.Tasks = splitTurn(),
-    ): Pair<ChatViewModel, ChatMessage.SplitCard> {
+    ): Pair<ChatViewModel, MessageUiState.SplitCard> {
         coEvery { repository.chat(any(), any(), any()) } returns ChatOutcome.Success(turn)
         val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비 쪼개줘"))
         coEvery { repository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(ChatTurn.Chat("네", emptyList()))
-        return vm to state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+        return vm to state.history.filterIsInstance<MessageUiState.SplitCard>().single()
     }
 
     /** 목록에 이미 있는 "이사 준비"(예상 30분·알림)를 쪼갠 카드 — 서버는 두 축을 보낸 그대로 돌려준다. */
-    private fun vmWithExistingParentSplit(): Pair<ChatViewModel, ChatMessage.SplitCard> {
+    private fun vmWithExistingParentSplit(): Pair<ChatViewModel, MessageUiState.SplitCard> {
         val onList = Task(id = "p1", title = "이사 준비", remindAt = remindAt, estimatedMinutes = 30)
         coEvery { repository.sessionTasks() } returns listOf(onList)
         return vmWithSplitCard(
@@ -255,8 +262,8 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
         assertThat(state.onboarding).isTrue()
-        assertThat(state.history).contains(ChatMessage.User("이사 준비"))
-        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai("turn#1", "네, 알겠어요"))
+        assertThat(state.history).contains(MessageUiState.User("이사 준비"))
+        assertThat(state.history.last()).isEqualTo(MessageUiState.Ai("turn#1", "네, 알겠어요"))
     }
 
     @Test
@@ -290,7 +297,7 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
         coVerify(exactly = 2) { repository.chat(any(), any(), any()) }
-        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai("turn#1", "됐어요"))
+        assertThat(state.history.last()).isEqualTo(MessageUiState.Ai("turn#1", "됐어요"))
         assertThat(state.homeCtaVisible).isFalse()
     }
 
@@ -310,7 +317,7 @@ class ChatViewModelTest {
             expectNoEvents()
         }
         assertThat(events("chat_ai_failed")).hasSize(1)
-        assertThat(state.messages.last()).isEqualTo(ChatMessage.HomeCta)
+        assertThat(state.messages.last()).isEqualTo(MessageUiState.HomeCta)
         // 다시 적어 보는 것이 그 상황의 유일한 회복 수단이다 — 입력은 열어 둔다.
         assertThat(state.inputEnabled).isTrue()
     }
@@ -329,7 +336,7 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.SendTurn("다시 적을게요"))
 
         assertThat(state.onboardingStuck).isFalse()
-        assertThat(state.messages).doesNotContain(ChatMessage.HomeCta)
+        assertThat(state.messages).doesNotContain(MessageUiState.HomeCta)
     }
 
     @Test
@@ -351,8 +358,8 @@ class ChatViewModelTest {
 
         coVerify { repository.applyTurn("sess-1", emptyList(), listOf(sessionTask("t1"), sessionTask("t2"))) }
         assertThat(state.onboardingDone).isTrue()
-        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai(ONB_DONE_ID, ONB_DONE_TEXT))
-        assertThat(state.messages.last()).isEqualTo(ChatMessage.HomeCta)
+        assertThat(state.history.last()).isEqualTo(MessageUiState.Ai(ONB_DONE_ID, ONB_DONE_TEXT))
+        assertThat(state.messages.last()).isEqualTo(MessageUiState.HomeCta)
         // 완주 CTA가 뜬 뒤엔 입력이 잠긴다 — 온보딩 세션 안에서 새 대화가 시작되면 안 된다.
         assertThat(state.inputEnabled).isFalse()
     }
@@ -365,8 +372,8 @@ class ChatViewModelTest {
 
         // 첫 턴 하나뿐 — 완주 문구 뒤에 AI 턴이 더 붙으면 작별 인사가 스크롤백에 파묻힌다.
         coVerify(exactly = 1) { repository.chat(any(), any(), any()) }
-        assertThat(state.history.filterIsInstance<ChatMessage.User>())
-            .containsExactly(ChatMessage.User("정리해줘"))
+        assertThat(state.history.filterIsInstance<MessageUiState.User>())
+            .containsExactly(MessageUiState.User("정리해줘"))
     }
 
     @Test
@@ -376,7 +383,7 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
 
-        assertThat(state.history.count { it == ChatMessage.Ai(ONB_DONE_ID, ONB_DONE_TEXT) }).isEqualTo(1)
+        assertThat(state.history.count { it == MessageUiState.Ai(ONB_DONE_ID, ONB_DONE_TEXT) }).isEqualTo(1)
         assertThat(state.inputEnabled).isFalse()
     }
 
@@ -388,8 +395,8 @@ class ChatViewModelTest {
 
         assertThat(state.onboardingDone).isFalse()
         assertThat(state.inputEnabled).isTrue()
-        assertThat(state.messages).doesNotContain(ChatMessage.HomeCta)
-        assertThat(state.history).doesNotContain(ChatMessage.Ai(ONB_DONE_ID, ONB_DONE_TEXT))
+        assertThat(state.messages).doesNotContain(MessageUiState.HomeCta)
+        assertThat(state.history).doesNotContain(MessageUiState.Ai(ONB_DONE_ID, ONB_DONE_TEXT))
     }
 
     @Test
@@ -401,7 +408,7 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.Enter())
 
-        assertThat(store.messages(onboardingId)).contains(ChatMessage.User("이사 준비"))
+        assertThat(store.messages(onboardingId)).contains(MessageUiState.User("이사 준비"))
         assertThat(state.onboarding).isFalse()
         assertThat(state.conversationId).isEqualTo(store.pointer(ConversationKind.CHAT))
         assertThat(state.history).isEqualTo(greetingHistory())
@@ -418,9 +425,9 @@ class ChatViewModelTest {
 
         assertThat(state.onboarding).isTrue()
         assertThat(state.onboardingDone).isTrue()
-        assertThat(state.messages.last()).isEqualTo(ChatMessage.HomeCta)
+        assertThat(state.messages.last()).isEqualTo(MessageUiState.HomeCta)
         assertThat(state.inputEnabled).isFalse()
-        assertThat(state.history.filterIsInstance<ChatMessage.DumpCard>().single().saved).isTrue()
+        assertThat(state.history.filterIsInstance<MessageUiState.DumpCard>().single().saved).isTrue()
     }
 
     @Test
@@ -457,10 +464,10 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비"))
 
-        assertThat(state.history).contains(ChatMessage.User("이사 준비"))
-        assertThat(state.messages.last()).isEqualTo(ChatMessage.Typing)
+        assertThat(state.history).contains(MessageUiState.User("이사 준비"))
+        assertThat(state.messages.last()).isEqualTo(MessageUiState.Typing)
         // 타이핑은 live 마커다 — 저장된 전사에는 없다.
-        assertThat(state.history).doesNotContain(ChatMessage.Typing)
+        assertThat(state.history).doesNotContain(MessageUiState.Typing)
     }
 
     @Test
@@ -501,7 +508,7 @@ class ChatViewModelTest {
 
         coVerify { repository.applyTurn("sess-1", snapshot, listOf(sessionTask("t2"))) }
         assertThat(state.sessionTasks).isEqualTo(applied)
-        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai("turn#1", "정리했어요"))
+        assertThat(state.history.last()).isEqualTo(MessageUiState.Ai("turn#1", "정리했어요"))
     }
 
     @Test
@@ -525,7 +532,7 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SendTurn("음"))
 
-        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai("turn#2", UNKNOWN_TURN_TEXT))
+        assertThat(state.history.last()).isEqualTo(MessageUiState.Ai("turn#2", UNKNOWN_TURN_TEXT))
         assertThat(state.sessionTasks).isEqualTo(listOf(sessionTask("t1")))
     }
 
@@ -567,7 +574,7 @@ class ChatViewModelTest {
         assertThat(state.aiSessionId).isEqualTo("sess-2")
         assertThat(state.conversationId).isEqualTo(conversationId)
         assertThat(store.conversationIds(ConversationKind.CHAT)).hasSize(1)
-        assertThat(state.history.filterIsInstance<ChatMessage.User>().map { it.text })
+        assertThat(state.history.filterIsInstance<MessageUiState.User>().map { it.text })
             .containsExactly("이사 준비", "음", "다시").inOrder()
     }
 
@@ -611,7 +618,7 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.Enter(onboarding = true))
         gate.complete(ChatOutcome.Success(ChatTurn.Chat("늦은 답", listOf("오늘", "내일"))))
 
-        assertThat(store.messages(chatId).last()).isEqualTo(ChatMessage.Ai("turn#1", "늦은 답"))
+        assertThat(store.messages(chatId).last()).isEqualTo(MessageUiState.Ai("turn#1", "늦은 답"))
         assertThat(state.history).isEqualTo(onboardingGreetingHistory())
         assertThat(state.options).isEmpty()
     }
@@ -755,9 +762,9 @@ class ChatViewModelTest {
         val vm = startVm()
 
         assertThat(state.history).containsExactly(
-            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
-            ChatMessage.User("이사 준비"),
-            ChatMessage.Ai("turn#1", "네, 알겠어요"),
+            MessageUiState.Ai(GREETING_ID, GREETING_TEXT),
+            MessageUiState.User("이사 준비"),
+            MessageUiState.Ai("turn#1", "네, 알겠어요"),
         ).inOrder()
         assertThat(state.aiSessionId).isEqualTo("sess-1")
         assertThat(state.resumed).isTrue()
@@ -765,7 +772,7 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.SendTurn("하나 더"))
 
         // 턴 번호는 포인터에 산다 — 0부터 다시 세면 새 결과 버블이 복원된 turn#1과 겹친다.
-        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai("turn#2", "네, 알겠어요"))
+        assertThat(state.history.last()).isEqualTo(MessageUiState.Ai("turn#2", "네, 알겠어요"))
         coVerify(exactly = 1) { repository.createSession() }
     }
 
@@ -774,16 +781,16 @@ class ChatViewModelTest {
         store.start(
             ConversationKind.CHAT,
             listOf(
-                ChatMessage.User("이사 준비").toStored(),
-                ChatMessage.Ai("turn#4", "어떤 것부터 할까요?").toStored(),
+                MessageUiState.User("이사 준비").toStored(),
+                MessageUiState.Ai("turn#4", "어떤 것부터 할까요?").toStored(),
             ),
         )
 
         startVm().handleIntent(ChatContract.Intent.Enter())
 
         assertThat(state.history).containsExactly(
-            ChatMessage.User("이사 준비"),
-            ChatMessage.Ai("turn#4", "어떤 것부터 할까요?"),
+            MessageUiState.User("이사 준비"),
+            MessageUiState.Ai("turn#4", "어떤 것부터 할까요?"),
         ).inOrder()
         // 이어보기 대화 뒤에 인사·진입 칩이 다시 붙으면 안 된다.
         assertThat(state.entryChips).isFalse()
@@ -798,7 +805,7 @@ class ChatViewModelTest {
         startVm().handleIntent(ChatContract.Intent.Enter())
 
         assertThat(state.conversationId).isEqualTo(store.pointer(ConversationKind.CHAT))
-        assertThat(state.history).containsExactly(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history).containsExactly(MessageUiState.Ai(GREETING_ID, GREETING_TEXT))
         assertThat(state.pickTargets).containsExactly(savedTodo("t1"))
         assertThat(state.entryChips).isTrue()
         assertThat(state.resumed).isFalse()
@@ -809,9 +816,9 @@ class ChatViewModelTest {
         val (_, card) = vmWithDumpCard()
 
         assertThat(state.history).containsExactly(
-            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
-            ChatMessage.User("정리해줘"),
-            ChatMessage.Ai("turn#1", "정리했어요"),
+            MessageUiState.Ai(GREETING_ID, GREETING_TEXT),
+            MessageUiState.User("정리해줘"),
+            MessageUiState.Ai("turn#1", "정리했어요"),
             card,
         ).inOrder()
     }
@@ -823,7 +830,7 @@ class ChatViewModelTest {
 
         startVm().handleIntent(ChatContract.Intent.Enter())
 
-        val restored = state.history.filterIsInstance<ChatMessage.DumpCard>().single()
+        val restored = state.history.filterIsInstance<MessageUiState.DumpCard>().single()
         assertThat(restored.id).isEqualTo(card.id)
         assertThat(restored.checked).containsExactly("t1")
         assertThat(restored.sessionId).isEqualTo("sess-1")
@@ -847,7 +854,7 @@ class ChatViewModelTest {
         reopened.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
 
         coVerify { repository.applyTurn("sess-1", emptyList(), listOf(sessionTask("t1"), sessionTask("t2"))) }
-        assertThat(state.history.filterIsInstance<ChatMessage.DumpCard>().single().saved).isTrue()
+        assertThat(state.history.filterIsInstance<MessageUiState.DumpCard>().single().saved).isTrue()
     }
 
     @Test
@@ -877,10 +884,10 @@ class ChatViewModelTest {
     @Test
     fun `reaching the top loads another page until nothing is left`() {
         val total = 2 * TRANSCRIPT_PAGE_SIZE + 10
-        store.start(ConversationKind.CHAT, List(total) { ChatMessage.User("m$it").toStored() })
+        store.start(ConversationKind.CHAT, List(total) { MessageUiState.User("m$it").toStored() })
         val vm = openChat()
         assertThat(state.history).hasSize(TRANSCRIPT_PAGE_SIZE)
-        assertThat(state.history.first()).isEqualTo(ChatMessage.User("m${total - TRANSCRIPT_PAGE_SIZE}"))
+        assertThat(state.history.first()).isEqualTo(MessageUiState.User("m${total - TRANSCRIPT_PAGE_SIZE}"))
         assertThat(state.historySeqs.first()).isEqualTo(total - TRANSCRIPT_PAGE_SIZE)
         assertThat(state.hasMore).isTrue()
 
@@ -901,16 +908,16 @@ class ChatViewModelTest {
         store.start(
             ConversationKind.CHAT,
             listOf(
-                ChatMessage.User("이사 준비").toStored(),
+                MessageUiState.User("이사 준비").toStored(),
                 StoredMessage(messageId = "", payload = "{broken"),
-                ChatMessage.Ai("turn#1", "네").toStored(),
+                MessageUiState.Ai("turn#1", "네").toStored(),
             ),
         )
 
         openChat()
 
         assertThat(state.history)
-            .containsExactly(ChatMessage.User("이사 준비"), ChatMessage.Ai("turn#1", "네")).inOrder()
+            .containsExactly(MessageUiState.User("이사 준비"), MessageUiState.Ai("turn#1", "네")).inOrder()
         assertThat(state.historySeqs).containsExactly(0, 2).inOrder()
     }
 
@@ -930,8 +937,8 @@ class ChatViewModelTest {
         ready.complete(Unit)
 
         coVerify { repository.chat("sess-1", "이사 준비 쪼개줘", any()) }
-        assertThat(state.history.first()).isEqualTo(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
-        assertThat(state.history).contains(ChatMessage.User("이사 준비 쪼개줘"))
+        assertThat(state.history.first()).isEqualTo(MessageUiState.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history).contains(MessageUiState.User("이사 준비 쪼개줘"))
     }
 
     // ---- 카드 · 칩 · 되돌리기 ------------------------------------------------------------------------
@@ -950,7 +957,7 @@ class ChatViewModelTest {
 
         // 새로 만든 t2는 기기에 없다 — 카드에서 고른 것만 나중에 저장된다.
         coVerify { repository.applyTurn("sess-1", snapshot, listOf(sessionTask("t1"))) }
-        val card = state.history.filterIsInstance<ChatMessage.DumpCard>().single()
+        val card = state.history.filterIsInstance<MessageUiState.DumpCard>().single()
         assertThat(card.items.map { it.id }).containsExactly("t2")
         assertThat(card.checked).containsExactly("t2")
         assertThat(card.saved).isFalse()
@@ -966,8 +973,8 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
 
-        assertThat(state.history.filterIsInstance<ChatMessage.DumpCard>()).isEmpty()
-        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai("turn#1", "정리했어요"))
+        assertThat(state.history.filterIsInstance<MessageUiState.DumpCard>()).isEmpty()
+        assertThat(state.history.last()).isEqualTo(MessageUiState.Ai("turn#1", "정리했어요"))
     }
 
     @Test
@@ -979,8 +986,8 @@ class ChatViewModelTest {
 
         coVerify { repository.applyTurn("sess-1", emptyList(), listOf(sessionTask("t1"))) }
         coVerify { repository.chat("sess-1", "일-t1 저장했어", any()) }
-        assertThat(state.history).contains(ChatMessage.User("일-t1 저장했어"))
-        val saved = state.history.filterIsInstance<ChatMessage.DumpCard>().single { it.id == card.id }
+        assertThat(state.history).contains(MessageUiState.User("일-t1 저장했어"))
+        val saved = state.history.filterIsInstance<MessageUiState.DumpCard>().single { it.id == card.id }
         assertThat(saved.saved).isTrue()
     }
 
@@ -991,7 +998,7 @@ class ChatViewModelTest {
         )
         val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
-        val card = state.history.filterIsInstance<ChatMessage.DumpCard>().single()
+        val card = state.history.filterIsInstance<MessageUiState.DumpCard>().single()
 
         vm.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
 
@@ -1059,7 +1066,7 @@ class ChatViewModelTest {
         assertThat(card.saved).isFalse()
         assertThat(card.subtasks.map { it.title }).containsExactly("박스 사기", "업체 예약").inOrder()
         // 목록에 있던 부모 — 보낸 값이 저장의 기준선이 된다.
-        assertThat(card.baseline).isEqualTo(CardTask("p1", "일-p1"))
+        assertThat(card.baseline).isEqualTo(TaskUiState("p1", "일-p1"))
     }
 
     @Test
@@ -1071,7 +1078,7 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SendTurn("더 쪼개줘"))
 
-        val card = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+        val card = state.history.filterIsInstance<MessageUiState.SplitCard>().single()
         assertThat(card.subtasks.map { it.title }).containsExactly("박스 사기", "짐 싸기").inOrder()
     }
 
@@ -1088,7 +1095,7 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.SendTurn("오늘"))
 
         assertThat(state.options).isEmpty()
-        assertThat(state.history).contains(ChatMessage.User("오늘"))
+        assertThat(state.history).contains(MessageUiState.User("오늘"))
     }
 
     @Test
@@ -1097,7 +1104,7 @@ class ChatViewModelTest {
 
         startVm().handleIntent(ChatContract.Intent.Enter())
 
-        assertThat(state.history.first()).isEqualTo(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history.first()).isEqualTo(MessageUiState.Ai(GREETING_ID, GREETING_TEXT))
         assertThat(state.entryChips).isTrue()
         assertThat(state.splitChipVisible).isTrue()
         assertThat(state.undoVisible).isFalse()
@@ -1118,8 +1125,8 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.TapDumpChip(introIndex = 1))
 
         assertThat(state.entryChips).isFalse()
-        assertThat(state.history).doesNotContain(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
-        assertThat(state.history.last()).isEqualTo(ChatMessage.Ai(DUMP_INTRO_ID, DUMP_INTROS[1]))
+        assertThat(state.history).doesNotContain(MessageUiState.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history.last()).isEqualTo(MessageUiState.Ai(DUMP_INTRO_ID, DUMP_INTROS[1]))
     }
 
     @Test
@@ -1130,9 +1137,9 @@ class ChatViewModelTest {
         vm.handleIntent(ChatContract.Intent.TapSplitChip)
 
         assertThat(state.entryChips).isFalse()
-        assertThat(state.history).doesNotContain(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history).doesNotContain(MessageUiState.Ai(GREETING_ID, GREETING_TEXT))
         assertThat(state.history.last())
-            .isEqualTo(ChatMessage.Ai(SPLIT_INTRO_ID, SPLIT_INTRO_TEXT))
+            .isEqualTo(MessageUiState.Ai(SPLIT_INTRO_ID, SPLIT_INTRO_TEXT))
         assertThat(state.splitCandidates).containsExactly(savedTodo("t1"))
     }
 
@@ -1144,8 +1151,8 @@ class ChatViewModelTest {
 
         assertThat(state.entryChips).isFalse()
         assertThat(state.splitCandidates).isNull()
-        assertThat(state.history).contains(ChatMessage.Ai(GREETING_ID, GREETING_TEXT))
-        assertThat(state.history).contains(ChatMessage.User("이사 준비"))
+        assertThat(state.history).contains(MessageUiState.Ai(GREETING_ID, GREETING_TEXT))
+        assertThat(state.history).contains(MessageUiState.User("이사 준비"))
         assertThat(state.undoVisible).isTrue()
     }
 
@@ -1177,15 +1184,15 @@ class ChatViewModelTest {
         assertThat(state.restartDialog).isFalse()
         assertThat(state.conversationId).isNotEqualTo(oldId)
         assertThat(state.history).containsExactly(
-            ChatMessage.System(RESTART_NOTICE),
-            ChatMessage.Ai(GREETING_ID, GREETING_TEXT),
+            MessageUiState.System(RESTART_NOTICE),
+            MessageUiState.Ai(GREETING_ID, GREETING_TEXT),
         ).inOrder()
         assertThat(state.aiSessionId).isNull()
         assertThat(state.entryChips).isTrue()
         assertThat(state.undoVisible).isFalse()
         // 새 대화의 turn#1은 옛 대화의 것과 id가 같다 — 피드백 표시가 따라오면 유령 표시다.
         assertThat(state.thumbsUpIds).isEmpty()
-        assertThat(store.messages(oldId)).contains(ChatMessage.User("이사 준비"))
+        assertThat(store.messages(oldId)).contains(MessageUiState.User("이사 준비"))
     }
 
     @Test
@@ -1200,7 +1207,7 @@ class ChatViewModelTest {
         // 진입이 세운 대화 하나뿐이다.
         coVerify(exactly = 1) { repository.startConversation(any(), any()) }
         assertThat(state.thinking).isTrue()
-        assertThat(state.history).contains(ChatMessage.User("이사 준비"))
+        assertThat(state.history).contains(MessageUiState.User("이사 준비"))
     }
 
     @Test
@@ -1213,7 +1220,7 @@ class ChatViewModelTest {
     }
 
     /** 시트가 확정한 값 — 제목·소요시간·알림·하위 목록을 통째로 되밀어 준다. */
-    private fun editIntent(card: ChatMessage.SplitCard) = ChatContract.Intent.EditSplitCard(
+    private fun editIntent(card: MessageUiState.SplitCard) = ChatContract.Intent.EditSplitCard(
         cardId = card.id,
         parent = card.parent.copy(
             title = "이사 준비하기",
@@ -1222,8 +1229,8 @@ class ChatViewModelTest {
             remindAt = remindAt,
         ),
         subtasks = listOf(
-            CardSubtask("s1", "박스 주문", isDone = true),
-            CardSubtask("s2", "업체 예약"),
+            SubtaskUiState("s1", "박스 주문", isDone = true),
+            SubtaskUiState("s2", "업체 예약"),
         ),
     )
 
@@ -1236,7 +1243,7 @@ class ChatViewModelTest {
         // 첫 쪼개기 턴 1회뿐 — 초안 편집은 서버로도 할 일 목록으로도 가지 않는다.
         coVerify(exactly = 1) { repository.applyTurn(any(), any(), any()) }
         coVerify(exactly = 1) { repository.chat(any(), any(), any()) }
-        val edited = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+        val edited = state.history.filterIsInstance<MessageUiState.SplitCard>().single()
         assertThat(edited.id).isEqualTo(card.id)
         assertThat(edited.parent.title).isEqualTo("이사 준비하기")
         assertThat(edited.parent.estimatedMinutes).isEqualTo(30)
@@ -1274,8 +1281,8 @@ class ChatViewModelTest {
             repository.markDone(listOf("s1"))
         }
         coVerify { repository.chat("sess-1", "이사 준비하기 저장했어", any()) }
-        assertThat(state.history).contains(ChatMessage.User("이사 준비하기 저장했어"))
-        val saved = state.history.filterIsInstance<ChatMessage.SplitCard>().single { it.id == card.id }
+        assertThat(state.history).contains(MessageUiState.User("이사 준비하기 저장했어"))
+        val saved = state.history.filterIsInstance<MessageUiState.SplitCard>().single { it.id == card.id }
         assertThat(saved.saved).isTrue()
     }
 
@@ -1341,7 +1348,7 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SendTurn("이사 준비 더 쪼개줘"))
 
-        val cards = state.history.filterIsInstance<ChatMessage.SplitCard>()
+        val cards = state.history.filterIsInstance<MessageUiState.SplitCard>()
         assertThat(cards).hasSize(2)
         assertThat(cards.first().id).isEqualTo(card.id)
         assertThat(cards.first().saved).isTrue()
@@ -1375,7 +1382,7 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.RegenerateSplit(card.id))
 
-        val redrawn = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+        val redrawn = state.history.filterIsInstance<MessageUiState.SplitCard>().single()
         assertThat(state.history.indexOf(redrawn)).isEqualTo(position)
         // 같은 행이 내용만 바뀐다 — 리스트 key가 그대로라 보던 자리가 흔들리지 않는다.
         assertThat(state.historySeqs[position]).isEqualTo(key)
@@ -1393,7 +1400,7 @@ class ChatViewModelTest {
 
         vm.handleIntent(ChatContract.Intent.SendTurn("빨래 쪼개줘"))
 
-        return state.history.filterIsInstance<ChatMessage.SplitCard>().map { it.parent.id }
+        return state.history.filterIsInstance<MessageUiState.SplitCard>().map { it.parent.id }
     }
 
     @Test
@@ -1485,7 +1492,7 @@ class ChatViewModelTest {
         )
         val vm = openChat()
         vm.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
-        val card = state.history.filterIsInstance<ChatMessage.DumpCard>().single()
+        val card = state.history.filterIsInstance<MessageUiState.DumpCard>().single()
         vm.handleIntent(ChatContract.Intent.ToggleDumpItem(card.id, "t2"))
 
         vm.handleIntent(ChatContract.Intent.SaveDumpCard(card.id))
@@ -1538,7 +1545,7 @@ class ChatViewModelTest {
         )
 
         vm.handleIntent(ChatContract.Intent.RegenerateSplit(card.id))
-        val redrawn = state.history.filterIsInstance<ChatMessage.SplitCard>().single()
+        val redrawn = state.history.filterIsInstance<MessageUiState.SplitCard>().single()
         vm.handleIntent(ChatContract.Intent.SaveSplitCard(redrawn.id))
 
         assertThat(redrawn.id).isNotEqualTo(card.id)

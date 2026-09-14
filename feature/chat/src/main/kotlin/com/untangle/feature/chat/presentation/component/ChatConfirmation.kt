@@ -34,9 +34,9 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.chat.R
-import com.untangle.feature.chat.presentation.CardSubtask
 import com.untangle.feature.chat.presentation.ChatContract
-import com.untangle.feature.chat.presentation.ChatMessage
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 
 /**
  * dumped 턴이 새로 만든 항목 카드(Figma T1~T3) — 저장 전까지 기기에 없다. 저장하면 잠기고
@@ -45,7 +45,7 @@ import com.untangle.feature.chat.presentation.ChatMessage
  */
 @Composable
 internal fun DumpCardView(
-    card: ChatMessage.DumpCard,
+    card: MessageUiState.DumpCard,
     onToggle: (String) -> Unit,
     onSave: () -> Unit,
 ) {
@@ -118,7 +118,7 @@ internal fun DumpCardView(
  */
 @Composable
 internal fun SplitCardView(
-    card: ChatMessage.SplitCard,
+    card: MessageUiState.SplitCard,
     onEdit: () -> Unit,
     onSave: () -> Unit,
     onRegenerate: () -> Unit,
@@ -180,7 +180,7 @@ internal fun SplitCardView(
 }
 
 @Composable
-private fun SubtaskRow(subtask: CardSubtask) {
+private fun SubtaskRow(subtask: SubtaskUiState) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
