@@ -21,6 +21,17 @@ import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
+import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
+import com.untangle.feature.chat.presentation.contract.constants.Greeting
+import com.untangle.feature.chat.presentation.contract.constants.GreetingHistory
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingDone
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingGreetingHistory
+import com.untangle.feature.chat.presentation.contract.constants.RestartNotice
+import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
+import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
+import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
+import com.untangle.feature.chat.presentation.contract.constants.regenerateSplitText
+import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
 import com.untangle.feature.chat.presentation.contract.state.dumpCard
@@ -132,12 +143,12 @@ internal class ChatViewModel @Inject constructor(
                 dispatch(ChatContract.Event.ReportClosed)
 
             is ChatContract.Intent.TapDumpChip -> replaceGreeting(
-                MessageUiState.Ai(DUMP_INTRO_ID, DUMP_INTROS.getOrElse(intent.introIndex) { DUMP_INTROS.first() }),
+                DumpIntros.getOrElse(intent.introIndex) { DumpIntros.first() },
             )
 
             ChatContract.Intent.TapSplitChip -> viewModelScope.launch {
                 dispatch(ChatContract.Event.SplitChipTapped(repository.homeSnapshot().activeTasks))
-                replaceGreeting(MessageUiState.Ai(SPLIT_INTRO_ID, SPLIT_INTRO_TEXT))
+                replaceGreeting(SplitIntro)
             }
 
             is ChatContract.Intent.EnterSplitTarget -> onEnterSplitTarget(intent.itemId)
@@ -305,7 +316,7 @@ internal class ChatViewModel @Inject constructor(
         val existing = if (fresh) null else repository.observeConversation(kind, 1).first()?.conversationId
         val conversationId = existing ?: repository.startConversation(
             kind,
-            (if (kind == ConversationKind.ONBOARDING) onboardingGreetingHistory() else greetingHistory())
+            (if (kind == ConversationKind.ONBOARDING) OnboardingGreetingHistory else GreetingHistory)
                 .map { it.toStored() },
         )
         subscription.value = Subscription(kind, TRANSCRIPT_PAGE_SIZE)
@@ -319,7 +330,7 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             repository.startConversation(
                 ConversationKind.CHAT,
-                (listOf(MessageUiState.System(RESTART_NOTICE)) + greetingHistory()).map { it.toStored() },
+                (listOf(RestartNotice) + GreetingHistory).map { it.toStored() },
             )
             // 더 불러온 창은 옛 대화의 것이다 — 새 대화는 첫 쪽부터.
             subscription.value = Subscription(ConversationKind.CHAT, TRANSCRIPT_PAGE_SIZE)
@@ -330,7 +341,7 @@ internal class ChatViewModel @Inject constructor(
     /** 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */
     private fun replaceGreeting(intro: MessageUiState.Ai) {
         val conversationId = currentState.conversationId ?: return
-        viewModelScope.launch { repository.replaceMessage(conversationId, GREETING_ID, intro.toStored()) }
+        viewModelScope.launch { repository.replaceMessage(conversationId, Greeting.id, intro.toStored()) }
     }
 
     /**
@@ -433,7 +444,7 @@ internal class ChatViewModel @Inject constructor(
     private suspend fun lockCard(conversationId: String, saved: MessageUiState, onboarding: Boolean) {
         updateStored(conversationId, saved)
         if (onboarding && !currentState.onboardingDone) {
-            repository.appendMessage(conversationId, MessageUiState.Ai(ONB_DONE_ID, ONB_DONE_TEXT).toStored())
+            repository.appendMessage(conversationId, OnboardingDone.toStored())
         }
     }
 

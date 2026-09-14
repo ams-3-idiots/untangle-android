@@ -6,6 +6,9 @@ import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
+import com.untangle.feature.chat.presentation.contract.constants.Greeting
+import com.untangle.feature.chat.presentation.contract.constants.OnboardingDone
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
@@ -58,14 +61,14 @@ internal interface ChatContract {
          */
         val entryChips: Boolean
             get() = history.none { it is MessageUiState.User } &&
-                history.any { it is MessageUiState.Ai && it.id == GREETING_ID }
+                history.any { it is MessageUiState.Ai && it.id == Greeting.id }
 
         /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
         val splitChipVisible: Boolean get() = entryChips && pickTargets.isNotEmpty()
 
         /** 온보딩 완주 = 전사에 완주 문구가 있다 — 저장 행이라 프로세스 데스 복원 뒤에도 남는다. */
         val onboardingDone: Boolean
-            get() = history.any { it is MessageUiState.Ai && it.id == ONB_DONE_ID }
+            get() = history.any { it is MessageUiState.Ai && it.id == OnboardingDone.id }
 
         /**
          * 강제 온보딩 시트를 나가는 문 — 완주했거나, AI가 재시도를 소진했거나. 뒤쪽에서 입력을
@@ -96,7 +99,7 @@ internal interface ChatContract {
          * [쏟아내기] 칩. [introIndex]는 안내 3종 중 뽑힌 자리 — 기본값이 뽑고, 테스트가 고정한다
          * (`Random` 주입은 Hilt 바인딩을 하나 더 만들 뿐이다).
          */
-        data class TapDumpChip(val introIndex: Int = DUMP_INTROS.indices.random()) : Intent
+        data class TapDumpChip(val introIndex: Int = DumpIntros.indices.random()) : Intent
 
         data object TapSplitChip : Intent
 
