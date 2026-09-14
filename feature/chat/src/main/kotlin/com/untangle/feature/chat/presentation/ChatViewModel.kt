@@ -18,6 +18,7 @@ import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
+import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import com.untangle.feature.chat.presentation.contract.constants.GreetingHistory

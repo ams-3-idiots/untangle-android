@@ -1,4 +1,4 @@
-package com.untangle.feature.chat.presentation
+package com.untangle.feature.chat.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
@@ -6,6 +6,7 @@ import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.presentation.activeSegment
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState

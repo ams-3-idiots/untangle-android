@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
-import com.untangle.feature.chat.presentation.ChatContract
+import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.DUMP_INTRO_ID
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 
