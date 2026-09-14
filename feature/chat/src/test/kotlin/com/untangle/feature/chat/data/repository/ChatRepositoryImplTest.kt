@@ -69,67 +69,6 @@ class ChatRepositoryImplTest {
         coEvery { transactions.run<Any?>(any()) } coAnswers { firstArg<suspend () -> Any?>().invoke() }
     }
 
-
-    @Test
-    fun `homeSnapshot folds today's two home streams into one snapshot`() = runTest {
-        coEvery { dao.observeActive(any()) } returns flowOf(
-            listOf(
-                taskEntity("a0", title = "빨래", estimatedMinutes = 10),
-                taskEntity("a1", title = "설거지"),
-            ),
-        )
-        coEvery { dao.observeDone(any()) } returns flowOf(listOf(taskEntity("d0"), taskEntity("d1")))
-        coEvery { dao.observeSubtasks() } returns flowOf(emptyList())
-
-        val snapshot = repo.homeSnapshot()
-
-        // 미완료는 쪼개기 후보로 그대로 쓰이므로 DAO 정렬 순서를 보존한다.
-        assertThat(snapshot.activeTasks.map { it.id }).containsExactly("a0", "a1").inOrder()
-        assertThat(snapshot.activeTasks.map { it.title }).containsExactly("빨래", "설거지").inOrder()
-        assertThat(snapshot.activeTasks.first().estimatedMinutes).isEqualTo(10)
-        assertThat(snapshot.doneCount).isEqualTo(2)
-        assertThat(snapshot.total).isEqualTo(4)
-    }
-
-    @Test
-    fun `homeSnapshot reads both streams scoped to the logical today`() = runTest {
-        // 챗이 보는 "오늘"과 홈 카드가 보는 "오늘"은 같은 축이어야 한다.
-        val activeDay = slot<String>()
-        val doneDay = slot<String>()
-        coEvery { dao.observeActive(capture(activeDay)) } returns flowOf(emptyList())
-        coEvery { dao.observeDone(capture(doneDay)) } returns flowOf(emptyList())
-        coEvery { dao.observeSubtasks() } returns flowOf(emptyList())
-
-        val snapshot = repo.homeSnapshot()
-
-        assertThat(activeDay.captured).isEqualTo(logicalTodayKey())
-        assertThat(doneDay.captured).isEqualTo(logicalTodayKey())
-        assertThat(snapshot.total).isEqualTo(0)
-    }
-
-    @Test
-    fun `homeSnapshot counts each candidate's existing subtasks`() = runTest {
-        // 노출 시점의 하위 개수는 "이미 쪼갠 일"과 "통짜인 일"을 가른다 — 고르지 않은 후보는
-        // 이 값 말고 사후에 복원할 근거가 없다.
-        coEvery { dao.observeActive(any()) } returns flowOf(
-            listOf(taskEntity("a0"), taskEntity("a1")),
-        )
-        coEvery { dao.observeDone(any()) } returns flowOf(emptyList())
-        coEvery { dao.observeSubtasks() } returns flowOf(
-            listOf(
-                taskEntity("s0").copy(parentId = "a0"),
-                taskEntity("s1").copy(parentId = "a0"),
-                taskEntity("s2").copy(parentId = "other"),
-            ),
-        )
-
-        val snapshot = repo.homeSnapshot()
-
-        assertThat(snapshot.activeTasks.single { it.id == "a0" }.subtaskCount).isEqualTo(2)
-        assertThat(snapshot.activeTasks.single { it.id == "a1" }.subtaskCount).isEqualTo(0)
-    }
-
-
     // callAi의 재시도·취소·TTI 계측은 엔드포인트 중립 로직이라 chat을 vehicle로 계속 대조한다
     // (dump/suggest/startDecompose 등 옛 엔드포인트 전용 시나리오만 제거).
 

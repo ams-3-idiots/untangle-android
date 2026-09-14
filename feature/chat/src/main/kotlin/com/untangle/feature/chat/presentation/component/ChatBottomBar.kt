@@ -68,7 +68,7 @@ internal fun SplitOptionsPanel(
 @Composable
 private fun placeholderFor(state: ChatContract.State): String = stringResource(
     when {
-        state.splitCandidates != null -> R.string.chat_input_placeholder_split_pick
+        state.splitPickVisible -> R.string.chat_input_placeholder_split_pick
         state.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
             .let { it is MessageUiState.Ai && it.id == DUMP_INTRO_ID } ->
             R.string.chat_input_placeholder_dump

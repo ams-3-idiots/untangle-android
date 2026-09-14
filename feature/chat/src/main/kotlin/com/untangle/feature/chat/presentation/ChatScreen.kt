@@ -173,10 +173,10 @@ internal fun ChatScreen(
                 // 24dp가 된다 — LazyColumn 간격은 균일해서 차이는 항목 패딩이 만든다.
                 verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
             ) {
-                state.splitCandidates?.let { candidates ->
+                if (state.splitPickVisible) {
                     item(key = "split_candidates") {
                         TrailingAction {
-                            ChoicePillList(labels = candidates.map { it.title }) { title ->
+                            ChoicePillList(labels = state.splitTargets.map { it.title }) { title ->
                                 dismissKeyboard()
                                 onIntent(ChatContract.Intent.SendTurn(splitRequestText(title)))
                             }

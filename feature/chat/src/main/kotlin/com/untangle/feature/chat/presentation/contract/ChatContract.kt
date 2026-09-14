@@ -4,10 +4,10 @@ import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ConversationWindow
-import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.presentation.activeSegment
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
+import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
@@ -22,12 +22,10 @@ internal interface ChatContract {
         val conversationId: String? = null,
         val aiSessionId: String? = null,
         val turnSeq: Int = 0,
-        val pickTargets: List<SavedTodo> = emptyList(),
+        val splitTargets: List<TaskUiState> = emptyList(),
         val thinking: Boolean = false,
         /** 마지막 턴이 준 선택지. */
         val options: List<String> = emptyList(),
-        /** [쪼개기] 칩 뒤에 나열하는 오늘 활성 할 일. `null` = 미표시(빈 목록과 다르다). */
-        val splitCandidates: List<SavedTodo>? = null,
         val restartDialog: Boolean = false,
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
@@ -49,7 +47,13 @@ internal interface ChatContract {
                 history.any { it is MessageUiState.Ai && it.id == Greeting.id }
 
         /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
-        val splitChipVisible: Boolean get() = entryChips && pickTargets.isNotEmpty()
+        val splitChipVisible: Boolean get() = entryChips && splitTargets.isNotEmpty()
+
+        /** 쪼개기 후보 pill 노출 — [쏟아내기] 플레이스홀더와 같은 전사 꼬리 판정, Room에 저장돼 프로세스 데스 뒤에도 복원된다. */
+        val splitPickVisible: Boolean
+            get() = !thinking && splitTargets.isNotEmpty() &&
+                history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
+                    .let { it is MessageUiState.Ai && it.id == SplitIntro.id }
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -104,7 +108,7 @@ internal interface ChatContract {
 
         data object ConversationCleared : Event
 
-        data class EntryResolved(val candidates: List<SavedTodo>) : Event
+        data class EntryResolved(val targets: List<TaskUiState>) : Event
 
         data object TurnSent : Event
 
@@ -119,8 +123,6 @@ internal interface ChatContract {
         data object ReportClosed : Event
 
         data class ReportSubmitted(val id: String) : Event
-
-        data class SplitChipTapped(val candidates: List<SavedTodo>) : Event
 
         data class RestartRequested(val visible: Boolean) : Event
 

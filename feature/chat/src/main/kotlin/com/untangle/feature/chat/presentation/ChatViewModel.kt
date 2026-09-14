@@ -124,10 +124,7 @@ internal class ChatViewModel @Inject constructor(
                 DumpIntros.getOrElse(intent.introIndex) { DumpIntros.first() },
             )
 
-            ChatContract.Intent.TapSplitChip -> viewModelScope.launch {
-                dispatch(ChatContract.Event.SplitChipTapped(repository.homeSnapshot().activeTasks))
-                replaceGreeting(SplitIntro)
-            }
+            ChatContract.Intent.TapSplitChip -> replaceGreeting(SplitIntro)
 
             is ChatContract.Intent.EnterSplitTarget -> onEnterSplitTarget(intent.itemId)
 
@@ -180,12 +177,11 @@ internal class ChatViewModel @Inject constructor(
 
             ChatContract.Event.ConversationCleared -> ChatContract.State()
 
-            is ChatContract.Event.EntryResolved -> state.copy(pickTargets = event.candidates)
+            is ChatContract.Event.EntryResolved -> state.copy(splitTargets = event.targets)
 
             ChatContract.Event.TurnSent ->
                 state.copy(
                     thinking = true,
-                    splitCandidates = null,
                     options = emptyList(),
                 )
 
@@ -211,8 +207,6 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.ReportSubmitted ->
                 state.copy(reportedIds = state.reportedIds + event.id)
 
-            is ChatContract.Event.SplitChipTapped -> state.copy(splitCandidates = event.candidates)
-
             is ChatContract.Event.RestartRequested -> state.copy(restartDialog = event.visible)
 
             // 새 대화의 결과 버블 id(`turn#n`)는 옛 대화와 겹친다 — 피드백 표시를 비우지 않으면 유령 표시가 남는다.
@@ -220,7 +214,6 @@ internal class ChatViewModel @Inject constructor(
                 state.copy(
                     restartDialog = false,
                     options = emptyList(),
-                    splitCandidates = null,
                     thumbsUpIds = emptySet(),
                     reportedIds = emptySet(),
                 )
@@ -235,14 +228,14 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 이미 대화를 구독 중이면(VM이 살아 있는 재진입) 그대로 둔다. 칩이 떠 있으면 [쪼개기] 후보만 다시
-     * 읽는다 — 시트가 닫혀 있는 동안 할 일이 바뀌었을 수 있다.
+     * 이미 대화를 구독 중이면(VM이 살아 있는 재진입) 그대로 둔다. 쪼개기 후보는 매번 다시 읽는다 —
+     * 프로세스 데스 복원 직후엔 State가 비어 있고, 시트가 닫혀 있는 동안 할 일이 바뀌었을 수 있다.
      */
     private fun enterChat() {
         entryRestoreJob?.cancel()
         entryRestoreJob = viewModelScope.launch {
             if (windowLimit.value == null) open()
-            if (currentState.entryChips) resolveEntry()
+            resolveEntry()
         }
     }
 
@@ -377,7 +370,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private suspend fun resolveEntry() {
-        dispatch(ChatContract.Event.EntryResolved(repository.homeSnapshot().activeTasks))
+        dispatch(ChatContract.Event.EntryResolved(repository.sessionTasks().map { it.toUiState() }))
     }
 
     private fun launchWrite(block: suspend () -> Unit) {

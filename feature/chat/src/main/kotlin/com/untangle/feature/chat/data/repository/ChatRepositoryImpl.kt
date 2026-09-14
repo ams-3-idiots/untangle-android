@@ -23,8 +23,6 @@ import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ConversationWindow
-import com.untangle.feature.chat.domain.model.HomeSnapshot
-import com.untangle.feature.chat.domain.model.SavedTodo
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
@@ -58,24 +56,6 @@ internal class ChatRepositoryImpl @Inject constructor(
 
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
-
-    // 홈이 보는 **똑같은 두 스트림**의 [first]를 접는다 — 챗이 세는 "오늘 N개"는 홈 카드 개수와
-    // 정의상 같은 수여야 하므로 쿼리를 나누면 어긋난다.
-    override suspend fun homeSnapshot(): HomeSnapshot {
-        val today = logicalTodayKey()
-        val subtaskCounts = dao.observeSubtasks().first().groupingBy { it.parentId }.eachCount()
-        return HomeSnapshot(
-            activeTasks = dao.observeActive(today).first().map {
-                SavedTodo(
-                    id = it.id,
-                    title = it.title,
-                    estimatedMinutes = it.estimatedMinutes,
-                    subtaskCount = subtaskCounts[it.id] ?: 0,
-                )
-            },
-            doneCount = dao.observeDone(today).first().size,
-        )
-    }
 
     // 홈과 같은 스트림·같은 순서로 읽는다 — 요청에 싣는 목록은 오늘의 활성 할 일 전부다.
     override suspend fun sessionTasks(): List<Task> =
