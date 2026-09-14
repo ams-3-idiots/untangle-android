@@ -85,10 +85,10 @@ internal fun ChatMessageItem(
                 card = message,
                 onEdit = { onEditCard(message.id) },
                 onSave = { onIntent(ChatContract.Intent.SaveSplitCard(message.id)) },
-                onRegenerate = if (state.onboarding) {
+                onSplitMore = if (state.onboarding) {
                     null
                 } else {
-                    { onIntent(ChatContract.Intent.RegenerateSplit(message.id)) }
+                    { onIntent(ChatContract.Intent.SplitMore(message.id)) }
                 },
             )
         }

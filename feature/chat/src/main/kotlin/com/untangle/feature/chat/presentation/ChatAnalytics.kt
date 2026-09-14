@@ -133,21 +133,27 @@ internal fun AnalyticsHelper.logTaskCreated(
 
 /**
  * North Star — 할 일 하나가 시작 가능한 크기로 갈라져 기기에 앉은 사건. [taskId]는 쪼갠 **부모**이고
- * 하위 단계 각각은 `task_created`가 따로 센다. [regenerated] = 이 카드가 앞선 초안을 갈아 끼웠는가,
- * 즉 AI가 한 번에 쓸 만한 결과를 냈는지를 가른다.
+ * 하위 단계 각각은 `task_created`가 따로 센다.
  */
 internal fun AnalyticsHelper.logTaskSplitSaved(
     onboarding: Boolean,
     taskId: String,
     subtaskCount: Int,
-    regenerated: Boolean,
 ) = logEvent(
     type = EVENT_TASK_SPLIT_SAVED,
     params = mapOf(
         PARAM_ONBOARDING to onboarding,
         PARAM_TASK_ID to taskId,
         PARAM_SUBTASK_COUNT to subtaskCount,
-        PARAM_REGENERATED to regenerated,
+    ),
+)
+
+/** [taskId]는 [더 쪼개기]를 누른 카드의 부모다. */
+internal fun AnalyticsHelper.logChatSplitMoreTapped(onboarding: Boolean, taskId: String) = logEvent(
+    type = EVENT_CHAT_SPLIT_MORE_TAPPED,
+    params = mapOf(
+        PARAM_ONBOARDING to onboarding,
+        PARAM_TASK_ID to taskId,
     ),
 )
 
@@ -158,6 +164,7 @@ private const val EVENT_CHAT_TURN_SENT = "chat_turn_sent"
 private const val EVENT_CHAT_CARD_SAVED = "chat_card_saved"
 private const val EVENT_TASK_CREATED = "task_created"
 private const val EVENT_TASK_SPLIT_SAVED = "task_split_saved"
+private const val EVENT_CHAT_SPLIT_MORE_TAPPED = "chat_split_more_tapped"
 
 private const val PARAM_ONBOARDING = "onboarding"
 private const val PARAM_SAVED_COUNT = "saved_count"
@@ -174,4 +181,3 @@ private const val PARAM_SOURCE = "source"
 private const val PARAM_SIZE_AT_CREATION = "size_at_creation"
 private const val PARAM_TITLE_LENGTH = "title_length"
 private const val PARAM_SUBTASK_COUNT = "subtask_count"
-private const val PARAM_REGENERATED = "regenerated"

@@ -116,14 +116,14 @@ internal fun DumpCardView(
  * 저장하면 카드가 잠긴다: 연필도 [다시 쪼개기]도 닫혀, 이미 반영된 하위 단계 위에 새 단계가 겹쳐
  * 쌓이거나 무엇을 저장했는지가 스크롤백에서 사라지는 경로를 막는다.
  *
- * 온보딩은 [onRegenerate]를 넘기지 않는다 — 한 번 쪼개 저장하고 끝나는 흐름이다.
+ * 온보딩은 [onSplitMore]를 넘기지 않는다 — 한 번 쪼개 저장하고 끝나는 흐름이다.
  */
 @Composable
 internal fun SplitCardView(
     card: MessageUiState.SplitCard,
     onEdit: () -> Unit,
     onSave: () -> Unit,
-    onRegenerate: (() -> Unit)?,
+    onSplitMore: (() -> Unit)?,
 ) {
     val colors = UntangleTheme.colors
     UntangleCard(
@@ -146,7 +146,7 @@ internal fun SplitCardView(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (!card.saved) RowEditButton(onEdit)
+            if (!card.saved && !card.superseded) RowEditButton(onEdit)
         }
         FieldDivider()
         Column(
@@ -157,7 +157,7 @@ internal fun SplitCardView(
                 key(subtask.id) { SubtaskRow(subtask) }
             }
         }
-        Column(
+        if (!card.superseded) Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = UntangleTheme.dimens.space3),
@@ -174,8 +174,8 @@ internal fun SplitCardView(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !card.saved,
             )
-            if (!card.saved && onRegenerate != null) {
-                CardRetryButton(text = stringResource(R.string.chat_cta_split_more), onClick = onRegenerate)
+            if (!card.saved && onSplitMore != null) {
+                CardRetryButton(text = stringResource(R.string.chat_cta_split_more), onClick = onSplitMore)
             }
         }
     }

@@ -115,7 +115,7 @@ internal interface ChatContract {
 
         data class SaveDumpCard(val cardId: String) : Intent
 
-        data class RegenerateSplit(val cardId: String) : Intent
+        data class SplitMore(val cardId: String) : Intent
 
         /** 「할 일 수정」 시트가 확정한 값 — 저장 전 카드의 초안만 바꾼다(할 일 목록·서버에는 쓰지 않는다). */
         data class EditSplitCard(
