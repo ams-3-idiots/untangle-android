@@ -9,6 +9,7 @@ import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.contract.state.SessionHistoryUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
@@ -18,14 +19,13 @@ internal interface ChatContract {
     data class State(
         val sessionHistory: SessionHistoryUiState = SessionHistoryUiState(),
         val splitTargets: List<TaskUiState> = emptyList(),
-        val thinking: Boolean = false,
+        val loading: Boolean = false,
         /** 마지막 턴이 준 선택지. */
         val options: List<String> = emptyList(),
-        val restartDialog: Boolean = false,
+        val restartDialogVisible: Boolean = false,
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
-        val reportTargetId: String? = null,
-        val reportTarget: MessageUiState? = null,
+        val reportTarget: ReportTargetUiState? = null,
     ) : BaseContract.State {
 
         val messages: List<MessageUiState> get() = sessionHistory.history + activeSegment(this)
@@ -46,7 +46,7 @@ internal interface ChatContract {
 
         /** 쪼개기 후보 pill 노출 — [쏟아내기] 플레이스홀더와 같은 전사 꼬리 판정, Room에 저장돼 프로세스 데스 뒤에도 복원된다. */
         val splitPickVisible: Boolean
-            get() = !thinking && splitTargets.isNotEmpty() &&
+            get() = !loading && splitTargets.isNotEmpty() &&
                 sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
                     .let { it is MessageUiState.Ai && it.id == SplitIntro.id }
     }
@@ -59,7 +59,7 @@ internal interface ChatContract {
 
         data class ThumbsUp(val id: String) : Intent
 
-        data class ReportMessage(val id: String, val target: MessageUiState) : Intent
+        data class ReportMessage(val target: ReportTargetUiState) : Intent
 
         data class SubmitReport(val typeIndex: Int, val detailText: String?) : Intent
 
@@ -113,7 +113,7 @@ internal interface ChatContract {
 
         data class ThumbsUpToggled(val id: String) : Event
 
-        data class ReportOpened(val id: String, val target: MessageUiState) : Event
+        data class ReportOpened(val target: ReportTargetUiState) : Event
 
         data object ReportClosed : Event
 

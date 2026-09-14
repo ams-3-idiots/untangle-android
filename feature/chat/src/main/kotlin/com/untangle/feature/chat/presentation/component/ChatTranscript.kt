@@ -42,6 +42,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 
 // 10.dp = `shapes.sm`의 per-corner 적용 — 테마에 비대칭 shape 토큰 슬롯이 없어서지 ad-hoc radius가 아니다.
 private val AiBubbleShape: Shape =
@@ -297,7 +298,11 @@ private fun FeedbackRow(
                 tint = if (reported) colors.label.strong else colors.label.assistive,
                 modifier = Modifier
                     .size(16.dp)
-                    .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.ReportMessage(id, target)) }),
+                    .pressScaleClickable(
+                        onClick = {
+                            onIntent(ChatContract.Intent.ReportMessage(ReportTargetUiState(turnId = id, message = target)))
+                        },
+                    ),
             )
         }
     }

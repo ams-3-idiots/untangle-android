@@ -266,7 +266,7 @@ internal fun ChatScreen(
                 contentDescription = stringResource(R.string.chat_sheet_cd_refresh),
                 style = UntangleIconButtonStyle.Plain,
                 size = UNDO_BUTTON_SIZE,
-                enabled = !state.thinking,
+                enabled = !state.loading,
             )
         }
     }
@@ -287,7 +287,7 @@ internal fun ChatScreen(
         }
     }
 
-    if (state.restartDialog) {
+    if (state.restartDialogVisible) {
         UntangleDialog(
             title = stringResource(R.string.chat_restart_dialog_title),
             onConfirm = { onIntent(ChatContract.Intent.ConfirmRestart) },
@@ -297,7 +297,7 @@ internal fun ChatScreen(
         )
     }
 
-    if (state.reportTargetId != null) {
+    if (state.reportTarget != null) {
         UntangleReportSheet(
             title = stringResource(R.string.chat_report_sheet_title),
             typeOptions = reportTypeOptions(),

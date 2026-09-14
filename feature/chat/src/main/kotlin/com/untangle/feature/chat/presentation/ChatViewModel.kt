@@ -113,7 +113,7 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.id)
 
             is ChatContract.Intent.ReportMessage ->
-                dispatch(ChatContract.Event.ReportOpened(intent.id, intent.target))
+                dispatch(ChatContract.Event.ReportOpened(intent.target))
 
             is ChatContract.Intent.SubmitReport -> onSubmitReport(intent.typeIndex, intent.detailText)
 
@@ -171,13 +171,13 @@ internal class ChatViewModel @Inject constructor(
 
             ChatContract.Event.TurnSent ->
                 state.copy(
-                    thinking = true,
+                    loading = true,
                     options = emptyList(),
                 )
 
             is ChatContract.Event.TurnReceived ->
                 state.copy(
-                    thinking = false,
+                    loading = false,
                     options = when (val turn = event.turn) {
                         is ChatTurn.Chat -> turn.options
                         is ChatTurn.Tasks -> turn.options
@@ -185,24 +185,24 @@ internal class ChatViewModel @Inject constructor(
                     },
                 )
 
-            ChatContract.Event.TurnFailed -> state.copy(thinking = false)
+            ChatContract.Event.TurnFailed -> state.copy(loading = false)
 
             is ChatContract.Event.ThumbsUpToggled ->
                 state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
 
-            is ChatContract.Event.ReportOpened -> state.copy(reportTargetId = event.id, reportTarget = event.target)
+            is ChatContract.Event.ReportOpened -> state.copy(reportTarget = event.target)
 
-            ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null, reportTarget = null)
+            ChatContract.Event.ReportClosed -> state.copy(reportTarget = null)
 
             is ChatContract.Event.ReportSubmitted ->
                 state.copy(reportedIds = state.reportedIds + event.id)
 
-            is ChatContract.Event.RestartRequested -> state.copy(restartDialog = event.visible)
+            is ChatContract.Event.RestartRequested -> state.copy(restartDialogVisible = event.visible)
 
             // 새 대화의 결과 버블 id(`turn#n`)는 옛 대화와 겹친다 — 피드백 표시를 비우지 않으면 유령 표시가 남는다.
             ChatContract.Event.RestartConfirmed ->
                 state.copy(
-                    restartDialog = false,
+                    restartDialogVisible = false,
                     options = emptyList(),
                     thumbsUpIds = emptySet(),
                     reportedIds = emptySet(),
@@ -242,7 +242,7 @@ internal class ChatViewModel @Inject constructor(
 
     /** 되돌리기 확인 — 새 대화로 옮기고 무슨 일이 있었는지 한 줄 남긴다. 옛 대화 행은 지우지 않는다. */
     private fun onConfirmRestart() {
-        if (currentState.thinking) return
+        if (currentState.loading) return
         dispatch(ChatContract.Event.RestartConfirmed)
         viewModelScope.launch {
             repository.startConversation((listOf(RestartNotice) + GreetingHistory).map { it.toStored() })
@@ -305,7 +305,7 @@ internal class ChatViewModel @Inject constructor(
     private fun onSplitMore(cardId: String) {
         val state = currentState
         // 전송이 무시되는 동안 잠그면 새 카드 없이 초안만 잃는다.
-        if (state.thinking) return
+        if (state.loading) return
         val card = state.findSplitCard(cardId) ?: return
         rewrite(card.copy(superseded = true))
         analyticsHelper.logChatSplitMoreTapped(taskId = card.parent.id)
@@ -388,14 +388,14 @@ internal class ChatViewModel @Inject constructor(
      */
     private fun onSubmitReport(typeIndex: Int, detailText: String?) {
         val s = currentState
-        val targetId = s.reportTargetId ?: return
+        val target = s.reportTarget ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
-        val sessionText = s.reportTarget?.reportText()
+        val sessionText = target.message.reportText()
         val sessionId = s.sessionHistory.serverSessionId?.takeIf { it.isNotBlank() }
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
-            if (ok) dispatch(ChatContract.Event.ReportSubmitted(targetId))
+            if (ok) dispatch(ChatContract.Event.ReportSubmitted(target.turnId))
             setSideEffect(
                 ChatContract.SideEffect.ReportDone(
                     if (ok) uiText(R.string.chat_report_submit_success)
@@ -411,7 +411,7 @@ internal class ChatViewModel @Inject constructor(
      */
     private fun onSendTurn(text: String) {
         val state = currentState
-        if (text.isBlank() || state.thinking) return
+        if (text.isBlank() || state.loading) return
         val conversationId = state.sessionHistory.conversationId ?: return
         // 이 턴의 번호(1부터) — 결과 버블·카드 id와 `turn_index`가 함께 쓴다. 새 대화는 0부터 다시 센다.
         val turnSeq = state.sessionHistory.turnSeq + 1
@@ -529,7 +529,7 @@ internal class ChatViewModel @Inject constructor(
  * 렌더마다 재계산해도 안전하고, 새 턴을 세우는 reduce 분기가 마커를 따로 지울 필요가 없다.
  */
 internal fun activeSegment(state: ChatContract.State): List<MessageUiState> = buildList {
-    if (state.thinking) add(MessageUiState.Typing)
+    if (state.loading) add(MessageUiState.Typing)
 }
 
 private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard? =
