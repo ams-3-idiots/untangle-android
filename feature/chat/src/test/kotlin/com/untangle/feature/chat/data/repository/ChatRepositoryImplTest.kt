@@ -646,7 +646,10 @@ class ChatRepositoryImplConversationTest {
                 conversationId = new,
                 serverSessionId = null,
                 turnSeq = 0,
-                messages = listOf(StoredRow(0, "greet", "g2"), StoredRow(1, "dump_intro", "i2")),
+                messages = listOf(
+                    StoredRow(0, StoredMessage("greet", "g2")),
+                    StoredRow(1, StoredMessage("dump_intro", "i2")),
+                ),
             ),
         )
         assertThat(db.conversationDao().observeNewest(old, limit = 10).first().map { it.payload })
@@ -679,9 +682,9 @@ class ChatRepositoryImplConversationTest {
 
         val clipped = window(limit = 3)!!
         assertThat(clipped.messages).containsExactly(
-            StoredRow(2, "m2", "p2"),
-            StoredRow(3, "m3", "p3"),
-            StoredRow(4, "m4", "p4"),
+            StoredRow(2, StoredMessage("m2", "p2")),
+            StoredRow(3, StoredMessage("m3", "p3")),
+            StoredRow(4, StoredMessage("m4", "p4")),
         ).inOrder()
     }
 
@@ -703,7 +706,7 @@ class ChatRepositoryImplConversationTest {
         val resumed = window()!!
         assertThat(resumed.conversationId).isEqualTo(conversation)
         assertThat(resumed.serverSessionId).isEqualTo("s2")
-        assertThat(resumed.messages.map { it.payload }).containsExactly("g", "u1", "a1", "u2").inOrder()
+        assertThat(resumed.messages.map { it.message.payload }).containsExactly("g", "u1", "a1", "u2").inOrder()
         assertThat(messageRowCount()).isEqualTo(4)
     }
 
@@ -735,10 +738,10 @@ class ChatRepositoryImplConversationTest {
         repo.updateMessage(conversation, "turn#1", "a-edited")
 
         assertThat(window()!!.messages).containsExactly(
-            StoredRow(0, "greet", "g"),
-            StoredRow(1, "", "u"),
-            StoredRow(2, "split#p#2", "redraft"),
-            StoredRow(3, "turn#1", "a-edited"),
+            StoredRow(0, StoredMessage("greet", "g")),
+            StoredRow(1, StoredMessage("", "u")),
+            StoredRow(2, StoredMessage("split#p#2", "redraft")),
+            StoredRow(3, StoredMessage("turn#1", "a-edited")),
         ).inOrder()
     }
 
@@ -748,10 +751,10 @@ class ChatRepositoryImplConversationTest {
             assertThat(awaitItem()).isNull()
 
             val first = repo.startConversation(listOf(StoredMessage("greet", "g1")))
-            assertThat(awaitWindowOf(first).messages.map { it.payload }).containsExactly("g1")
+            assertThat(awaitWindowOf(first).messages.map { it.message.payload }).containsExactly("g1")
 
             val second = repo.startConversation(listOf(StoredMessage("greet", "g2")))
-            assertThat(awaitWindowOf(second).messages.map { it.payload }).containsExactly("g2")
+            assertThat(awaitWindowOf(second).messages.map { it.message.payload }).containsExactly("g2")
 
             cancelAndIgnoreRemainingEvents()
         }

@@ -335,5 +335,5 @@ private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>) = S
     conversationId = conversationId,
     serverSessionId = serverSessionId,
     turnSeq = turnSeq,
-    messages = newestFirst.reversed().map { StoredRow(it.seq, it.messageId, it.payload) },
+    messages = newestFirst.reversed().map { StoredRow(it.seq, StoredMessage(it.messageId, it.payload)) },
 )

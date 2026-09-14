@@ -97,7 +97,7 @@ internal fun MessageUiState.toStored(): StoredMessage = StoredMessage(
 
 /** 읽을 수 없는 행(모르는 종류·깨진 payload)은 null — 앱을 죽이지 않고 그 행만 건너뛴다. */
 internal fun StoredRow.toUiState(): MessageUiState? =
-    runCatching { TRANSCRIPT_JSON.decodeFromString(MessageUiState.serializer(), payload) }.getOrNull()
+    runCatching { TRANSCRIPT_JSON.decodeFromString(MessageUiState.serializer(), message.payload) }.getOrNull()
 
 internal const val TURN_RESULT_BASE = "turn"
 
