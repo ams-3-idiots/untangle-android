@@ -21,7 +21,9 @@ internal class ReportRepositoryImpl @Inject constructor(
             sessionId = sessionId,
             sessionText = sessionText?.take(20000),
             reportType = reportType.toWire(),
-            content = content.take(2000),
+            // 서버는 빈 content를 거절한다 — 세부 입력이 없으면 유형 코드로 채운다(사람이 읽는
+            // 라벨이 아니라 wire 코드다: 기기 언어가 신고 몸통을 바꾸면 안 된다).
+            content = content.ifBlank { reportType.toWire() }.take(2000),
         )
         return runCatchingCancellable { remote.submitReport(request) }
             .fold(onSuccess = { true }, onFailure = { false })
