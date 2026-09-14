@@ -121,7 +121,7 @@ internal fun SplitCardView(
     card: MessageUiState.SplitCard,
     onEdit: () -> Unit,
     onSave: () -> Unit,
-    onRegenerate: () -> Unit,
+    onSplitMore: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
     UntangleCard(
@@ -144,7 +144,7 @@ internal fun SplitCardView(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (!card.saved) RowEditButton(onEdit)
+            if (!card.saved && !card.superseded) RowEditButton(onEdit)
         }
         FieldDivider()
         Column(
@@ -155,7 +155,7 @@ internal fun SplitCardView(
                 key(subtask.id) { SubtaskRow(subtask) }
             }
         }
-        Column(
+        if (!card.superseded) Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = UntangleTheme.dimens.space3),
@@ -173,7 +173,7 @@ internal fun SplitCardView(
                 enabled = !card.saved,
             )
             if (!card.saved) {
-                CardRetryButton(text = stringResource(R.string.chat_cta_split_more), onClick = onRegenerate)
+                CardRetryButton(text = stringResource(R.string.chat_cta_split_more), onClick = onSplitMore)
             }
         }
     }

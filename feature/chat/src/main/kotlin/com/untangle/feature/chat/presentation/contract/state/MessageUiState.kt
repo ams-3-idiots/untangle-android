@@ -56,8 +56,8 @@ internal sealed interface MessageUiState {
 
     /**
      * splited 턴의 부모 카드 — 여기 있는 동안은 기기에 없다(「할 일 수정」 시트가 [parent]·[subtasks]를
-     * 고치고 [저장하기]가 반영한다). 저장 전 카드는 다음 쪼개기 답이 갈아 끼우고([splitCard]),
-     * [saved]로 잠긴 카드는 남아 무엇을 저장했는지 되짚을 수 있다.
+     * 고치고 [저장하기]가 반영한다). [saved]·[superseded]로 잠긴 카드는 남아 무엇을 저장했는지·무엇을
+     * 다시 쪼갰는지 되짚을 수 있다.
      */
     @Serializable
     @SerialName("split_card")
@@ -66,8 +66,8 @@ internal sealed interface MessageUiState {
         val parent: TaskUiState,
         val subtasks: List<SubtaskUiState>,
         val saved: Boolean = false,
-        /** 앞선 초안을 갈아 끼운 카드 — [더 쪼개기]가 저장 전 카드에만 뜨므로 이것이 그 흔적이다. */
-        val regenerated: Boolean = false,
+        /** [더 쪼개기]를 누른 카드 — 새 카드가 뒤에 붙고 이 카드는 저장·수정·[더 쪼개기]가 막힌다. */
+        val superseded: Boolean = false,
         val sessionId: String? = null,
         /**
          * 이미 할 일 목록에 있던 부모면 이 턴에 **보낸** 부모 값(하위 단계 없이), 새 부모면 null. 저장이 이것을
@@ -128,31 +128,21 @@ internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int, sessionId: String): Me
     )
 }
 
-/**
- * splited 턴의 부모 카드와, 그 카드가 **같은 자리에서** 갈아 끼울 저장 전 카드 id(null이면 뒤에 붙인다).
- * 새 부모 초안은 서버가 모르는 항목이라 다시 쪼개면 부모 id가 바뀐다 — 그래서 [더 쪼개기]로 누른 카드를
- * 먼저 찾고, 부모 id 일치는 버튼 없이 다시 쪼갠 경우만 잡는다. [sent]는 이 턴에 보낸 스냅샷이다.
- */
-internal fun List<MessageUiState>.splitCard(
+/** splited 턴의 부모 카드. [sent]는 이 턴에 보낸 스냅샷이다. */
+internal fun splitCard(
     turn: ChatTurn.Tasks,
     turnSeq: Int,
-    regenerateCardId: String?,
     sessionId: String,
     sent: List<Task>,
-): Pair<String?, MessageUiState.SplitCard>? {
+): MessageUiState.SplitCard? {
     val parent = turn.tasks.firstOrNull { it.subtasks.isNotEmpty() } ?: return null
-    val drafts = filterIsInstance<MessageUiState.SplitCard>().filterNot { it.saved }
-    val replaced = drafts.find { it.id == regenerateCardId }
-        ?: drafts.find { it.parent.id == parent.id }
-    val card = MessageUiState.SplitCard(
+    return MessageUiState.SplitCard(
         // 부모 + 턴 스코프 — 저장된 카드와 같은 부모의 다음 카드가 키를 공유하면 저장·편집 인텐트가
         // 잠긴 카드를 가리킨다.
         id = "split#${parent.id}#$turnSeq",
         parent = parent.toUiState(),
         subtasks = parent.subtasks.map { it.toUiState() },
-        regenerated = replaced != null,
         sessionId = sessionId,
         baseline = sent.find { it.id == parent.id }?.toUiState(),
     )
-    return replaced?.id to card
 }

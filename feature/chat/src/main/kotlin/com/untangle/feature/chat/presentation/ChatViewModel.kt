@@ -30,7 +30,7 @@ import com.untangle.feature.chat.presentation.contract.constants.RestartNotice
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
 import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
-import com.untangle.feature.chat.presentation.contract.constants.regenerateSplitText
+import com.untangle.feature.chat.presentation.contract.constants.splitMoreText
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
@@ -159,7 +159,7 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Intent.SaveDumpCard -> onSaveDumpCard(intent.cardId)
 
-            is ChatContract.Intent.RegenerateSplit -> onRegenerateSplit(intent.cardId)
+            is ChatContract.Intent.SplitMore -> onSplitMore(intent.cardId)
 
             is ChatContract.Intent.EditSplitCard ->
                 currentState.findSplitCard(intent.cardId)?.let { card ->
@@ -392,9 +392,14 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun onRegenerateSplit(cardId: String) {
-        val card = currentState.findSplitCard(cardId) ?: return
-        onSendTurn(regenerateSplitText(card.parent.title), regenerateCardId = card.id)
+    private fun onSplitMore(cardId: String) {
+        val state = currentState
+        // 전송이 무시되는 동안 잠그면 새 카드 없이 초안만 잃는다.
+        if (state.thinking) return
+        val card = state.findSplitCard(cardId) ?: return
+        rewrite(card.copy(superseded = true))
+        analyticsHelper.logChatSplitMoreTapped(onboarding = state.onboarding, taskId = card.parent.id)
+        onSendTurn(splitMoreText(card.parent.title))
     }
 
     /** 카드가 진실 공급원이다 — 시트가 고친 초안을 그대로 반영한다. */
@@ -421,7 +426,6 @@ internal class ChatViewModel @Inject constructor(
                 onboarding = onboarding,
                 taskId = parent.id,
                 subtaskCount = card.subtasks.size,
-                regenerated = card.regenerated,
             )
             // 부모는 세지 않는다 — 쪼갤 대상은 이미 기기에 있던 행일 수 있고 반영은 그 둘을 가르지
             // 않는다. 없는 생성을 지어내느니 `task_split_saved.task_id`가 부모를 가리키게 둔다.
@@ -520,7 +524,7 @@ internal class ChatViewModel @Inject constructor(
      * 턴의 쓰기는 전부 보낸 순간의 대화에 간다 — 답이 늦게 와 그사이 대화가 바뀌어도 새 대화에 섞이지
      * 않고, 새 대화의 화면 상태도 건드리지 않는다.
      */
-    private fun onSendTurn(text: String, regenerateCardId: String? = null) {
+    private fun onSendTurn(text: String) {
         val state = currentState
         if (text.isBlank() || state.thinking) return
         val conversationId = state.conversationId ?: return
@@ -558,7 +562,7 @@ internal class ChatViewModel @Inject constructor(
                         } else {
                             currentState.sessionTasks
                         }
-                        writeAnswer(conversationId, turnSeq, sessionId, sent, turn, regenerateCardId)
+                        writeAnswer(conversationId, turnSeq, sessionId, sent, turn)
                         if (currentState.conversationId == conversationId) {
                             dispatch(ChatContract.Event.TurnReceived(turn, tasks))
                         }
@@ -590,7 +594,6 @@ internal class ChatViewModel @Inject constructor(
         sessionId: String,
         sent: List<Task>,
         turn: ChatTurn,
-        regenerateCardId: String?,
     ) {
         val text = when (turn) {
             is ChatTurn.Chat -> turn.message
@@ -606,15 +609,9 @@ internal class ChatViewModel @Inject constructor(
             TurnOutcome.DUMPED -> dumpCard(turn, turnSeq, sessionId)?.let {
                 repository.appendMessage(conversationId, it.toStored())
             }
-            TurnOutcome.SPLIT ->
-                currentState.history.splitCard(turn, turnSeq, regenerateCardId, sessionId, sent)
-                    ?.let { (replacedId, card) ->
-                        if (replacedId == null) {
-                            repository.appendMessage(conversationId, card.toStored())
-                        } else {
-                            repository.replaceMessage(conversationId, replacedId, card.toStored())
-                        }
-                    }
+            TurnOutcome.SPLIT -> splitCard(turn, turnSeq, sessionId, sent)?.let {
+                repository.appendMessage(conversationId, it.toStored())
+            }
             TurnOutcome.UNKNOWN -> Unit
         }
     }

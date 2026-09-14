@@ -44,4 +44,4 @@ internal fun dumpSavedText(titles: List<String>): String = "${titles.joinToStrin
 
 internal fun splitRequestText(title: String): String = "$title 쪼개줘"
 
-internal fun regenerateSplitText(title: String): String = "$title 더 쪼개줘"
+internal fun splitMoreText(title: String): String = "$title 더 쪼개줘"
