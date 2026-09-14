@@ -149,7 +149,7 @@ internal class ChatViewModel @Inject constructor(
 
             ChatContract.Intent.LoadMore -> {
                 val limit = windowLimit.value
-                if (limit != null && currentState.hasMore) {
+                if (limit != null) {
                     windowLimit.value = limit + TRANSCRIPT_PAGE_SIZE
                 }
             }
@@ -169,20 +169,12 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.ConversationLoaded -> {
                 val window = event.window
                 val rows = window.messages.mapNotNull { row -> row.toUiState()?.let { row.seq to it } }
-                val history = rows.map { it.second }
                 state.copy(
-                    history = history,
+                    history = rows.map { it.second },
                     historySeqs = rows.map { it.first },
-                    hasMore = window.hasMore,
                     conversationId = window.conversationId,
                     aiSessionId = window.serverSessionId,
                     turnSeq = window.turnSeq,
-                    // 이어 연 대화인가는 대화가 바뀐 첫 창의 사실이다 — 뒤이은 쓰기의 방출이 다시 세우지 않는다.
-                    resumed = if (window.conversationId == state.conversationId) {
-                        state.resumed
-                    } else {
-                        history.any { it is MessageUiState.User }
-                    },
                 )
             }
 
@@ -195,13 +187,11 @@ internal class ChatViewModel @Inject constructor(
                     thinking = true,
                     splitCandidates = null,
                     options = emptyList(),
-                    resumed = false,
                 )
 
             is ChatContract.Event.TurnReceived ->
                 state.copy(
                     thinking = false,
-                    sessionTasks = event.tasks,
                     options = when (val turn = event.turn) {
                         is ChatTurn.Chat -> turn.options
                         is ChatTurn.Tasks -> turn.options
@@ -231,7 +221,6 @@ internal class ChatViewModel @Inject constructor(
                     restartDialog = false,
                     options = emptyList(),
                     splitCandidates = null,
-                    sessionTasks = emptyList(),
                     thumbsUpIds = emptySet(),
                     reportedIds = emptySet(),
                 )
@@ -465,14 +454,12 @@ internal class ChatViewModel @Inject constructor(
             when (val outcome = repository.chat(sessionId, text, sent)) {
                 is ChatOutcome.Success -> {
                     val turn = outcome.value
-                    val tasks = if (turn is ChatTurn.Tasks) {
+                    if (turn is ChatTurn.Tasks) {
                         repository.applyTurn(sessionId, sent, turn.appliedTasks())
-                    } else {
-                        currentState.sessionTasks
                     }
                     writeAnswer(conversationId, turnSeq, sessionId, sent, turn)
                     if (currentState.conversationId == conversationId) {
-                        dispatch(ChatContract.Event.TurnReceived(turn, tasks))
+                        dispatch(ChatContract.Event.TurnReceived(turn))
                     }
                     tti.end(TTI_TURN, TtiOutcome.SUCCESS)
                 }

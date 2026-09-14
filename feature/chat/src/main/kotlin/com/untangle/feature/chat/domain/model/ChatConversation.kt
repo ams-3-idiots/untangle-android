@@ -12,5 +12,4 @@ internal data class ConversationWindow(
     val turnSeq: Int,
     /** 시간순(오래된 것 → 최신). 최근 limit개만. */
     val messages: List<StoredRow>,
-    val hasMore: Boolean,
 )

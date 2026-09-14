@@ -213,8 +213,8 @@ internal class ChatRepositoryImpl @Inject constructor(
             } else {
                 combine(
                     pointer.filterNotNull().filter { it.conversationId == conversationId },
-                    conversations.observeNewest(conversationId, limit + 1),
-                ) { current, newestFirst -> current.toWindow(newestFirst, limit) }
+                    conversations.observeNewest(conversationId, limit),
+                ) { current, newestFirst -> current.toWindow(newestFirst) }
             }
         }.distinctUntilChanged()
     }
@@ -351,10 +351,9 @@ private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
 // 기기에 저장된 대화 포인터가 이 kind 값으로 찾아진다 — 바꾸면 기존 대화를 잃는다.
 private const val CHAT_POINTER_KIND = 1
 
-private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>, limit: Int) = ConversationWindow(
+private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>) = ConversationWindow(
     conversationId = conversationId,
     serverSessionId = serverSessionId,
     turnSeq = turnSeq,
-    messages = newestFirst.take(limit).reversed().map { StoredRow(it.seq, it.messageId, it.payload) },
-    hasMore = newestFirst.size > limit,
+    messages = newestFirst.reversed().map { StoredRow(it.seq, it.messageId, it.payload) },
 )

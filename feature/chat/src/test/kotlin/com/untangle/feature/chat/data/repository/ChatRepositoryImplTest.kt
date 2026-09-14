@@ -708,7 +708,6 @@ class ChatRepositoryImplConversationTest {
                 serverSessionId = null,
                 turnSeq = 0,
                 messages = listOf(StoredRow(0, "greet", "g2"), StoredRow(1, "dump_intro", "i2")),
-                hasMore = false,
             ),
         )
         assertThat(db.conversationDao().observeNewest(old, limit = 10).first().map { it.payload })
@@ -732,7 +731,7 @@ class ChatRepositoryImplConversationTest {
     }
 
     @Test
-    fun `a window lists the newest rows oldest first and reports hasMore only past the limit`() = runTest {
+    fun `a window lists the newest rows oldest first`() = runTest {
         val conversation = repo.startConversation(
             listOf(StoredMessage("m0", "p0"), StoredMessage("m1", "p1"), StoredMessage("m2", "p2")),
         )
@@ -745,9 +744,6 @@ class ChatRepositoryImplConversationTest {
             StoredRow(3, "m3", "p3"),
             StoredRow(4, "m4", "p4"),
         ).inOrder()
-        assertThat(clipped.hasMore).isTrue()
-        // 행 수가 limit과 같으면 더 없다.
-        assertThat(window(limit = 5)!!.hasMore).isFalse()
     }
 
     @Test

@@ -5,7 +5,6 @@ import com.untangle.core.common.ui.UiText
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.SavedTodo
-import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.presentation.activeSegment
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
@@ -16,28 +15,19 @@ import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 internal interface ChatContract {
 
     data class State(
-        // 아래 여섯은 저장소 창([Event.ConversationLoaded])만 채운다 — 전사를 바꾸려면 저장소에 쓴다.
+        // 아래 다섯은 저장소 창([Event.ConversationLoaded])만 채운다 — 전사를 바꾸려면 저장소에 쓴다.
         val history: List<MessageUiState> = emptyList(),
         /** [history]와 같은 자리의 저장 행 seq — 전사 리스트 key. */
         val historySeqs: List<Int> = emptyList(),
-        val hasMore: Boolean = false,
         val conversationId: String? = null,
         val aiSessionId: String? = null,
         val turnSeq: Int = 0,
         val pickTargets: List<SavedTodo> = emptyList(),
         val thinking: Boolean = false,
-        /** 서버 세션 목록의 로컬 사본 — 반영(`applyTurn`)을 거치지 않고 화면 목록만 바꾸지 않는다. */
-        val sessionTasks: List<Task> = emptyList(),
         /** 마지막 턴이 준 선택지. */
         val options: List<String> = emptyList(),
         /** [쪼개기] 칩 뒤에 나열하는 오늘 활성 할 일. `null` = 미표시(빈 목록과 다르다). */
         val splitCandidates: List<SavedTodo>? = null,
-        /**
-         * 보관된 기록으로 이어 연 대화 — 입력바가 "이어서" 플레이스홀더를 고르는 신호다. 파생값이
-         * 될 수 없는 이유: 이 프로세스에서 한 번이라도 보내면 꺼져야 하는데, 히스토리만 봐서는
-         * 복원된 사용자 발화와 방금 보낸 발화가 구분되지 않는다.
-         */
-        val resumed: Boolean = false,
         val restartDialog: Boolean = false,
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
@@ -118,7 +108,7 @@ internal interface ChatContract {
 
         data object TurnSent : Event
 
-        data class TurnReceived(val turn: ChatTurn, val tasks: List<Task>) : Event
+        data class TurnReceived(val turn: ChatTurn) : Event
 
         data object TurnFailed : Event
 
