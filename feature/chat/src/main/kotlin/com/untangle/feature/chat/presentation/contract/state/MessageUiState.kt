@@ -112,23 +112,6 @@ internal const val TURN_RESULT_BASE = "turn"
  */
 internal fun resultId(base: String, turnSeq: Int): String = "$base#$turnSeq"
 
-/** Report 본문 직렬화 — 텍스트 턴만, 신고 대상 라인은 `"[신고 대상] "` 프리픽스, 마커류 생략. 순수 함수. */
-internal fun serializeTranscript(messages: List<MessageUiState>, targetId: String?): String =
-    messages.mapNotNull { message ->
-        when (message) {
-            is MessageUiState.Ai ->
-                (if (message.id == targetId) "[신고 대상] " else "") + "AI: ${message.text}"
-            is MessageUiState.User -> "사용자: ${message.text}"
-            MessageUiState.Typing, MessageUiState.HomeCta -> null
-            // 카드도 AI가 낸 답이다 — 빠뜨리면 신고 본문이 사용자가 본 것과 달라진다.
-            is MessageUiState.DumpCard -> message.items.joinToString("\n") { "AI: - ${it.title}" }
-            is MessageUiState.SplitCard ->
-                (listOf("AI: ${message.parent.title}") + message.subtasks.map { "- ${it.title}" })
-                    .joinToString("\n")
-            is MessageUiState.System -> "안내: ${message.text}"
-        }
-    }.joinToString("\n")
-
 /**
  * dumped 턴이 띄우는 카드 — **CREATED만**(EDITED는 조용히 기기에 반영된다). 만든 것이 없으면 카드도
  * 없다. 전부 체크된 채 뜨고 사용자는 빼는 쪽으로 고른다.

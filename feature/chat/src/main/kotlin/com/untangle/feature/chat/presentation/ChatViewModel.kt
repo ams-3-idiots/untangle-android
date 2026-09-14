@@ -36,7 +36,6 @@ import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
 import com.untangle.feature.chat.presentation.contract.state.dumpCard
 import com.untangle.feature.chat.presentation.contract.state.resultId
-import com.untangle.feature.chat.presentation.contract.state.serializeTranscript
 import com.untangle.feature.chat.presentation.contract.state.splitCard
 import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toTask
@@ -498,7 +497,7 @@ internal class ChatViewModel @Inject constructor(
         val s = currentState
         val targetId = s.reportTargetId ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
-        val sessionText = serializeTranscript(s.messages, targetId)
+        val sessionText = s.messages.toReportText(targetId)
         val sessionId = s.aiSessionId?.takeIf { it.isNotBlank() }
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
@@ -669,3 +668,20 @@ private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard
 
 private fun ChatContract.State.findSplitCard(id: String): MessageUiState.SplitCard? =
     history.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }
+
+/** 신고 본문 텍스트 — 텍스트 턴만, 신고 대상 라인은 `"[신고 대상] "` 프리픽스, 마커류 생략. */
+private fun List<MessageUiState>.toReportText(targetId: String?): String =
+    mapNotNull { message ->
+        when (message) {
+            is MessageUiState.Ai ->
+                (if (message.id == targetId) "[신고 대상] " else "") + "AI: ${message.text}"
+            is MessageUiState.User -> "사용자: ${message.text}"
+            MessageUiState.Typing, MessageUiState.HomeCta -> null
+            // 카드도 AI가 낸 답이다 — 빠뜨리면 신고 본문이 사용자가 본 것과 달라진다.
+            is MessageUiState.DumpCard -> message.items.joinToString("\n") { "AI: - ${it.title}" }
+            is MessageUiState.SplitCard ->
+                (listOf("AI: ${message.parent.title}") + message.subtasks.map { "- ${it.title}" })
+                    .joinToString("\n")
+            is MessageUiState.System -> "안내: ${message.text}"
+        }
+    }.joinToString("\n")
