@@ -1,48 +1,18 @@
 package com.untangle.feature.chat.presentation
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.core.network.error.httpCodeOrNull
 import com.untangle.feature.chat.domain.model.ChatOutcome
 
 /**
  * 이벤트 이름·파라미터 키·wire 값의 단일 출처. 세 제약이 이 파일의 형태를 정한다.
- * - **enum `.name`을 싣지 않는다** — 심볼 리네임이 리포트의 값을 조용히 바꾼다. 도메인 → wire 변환은
- *   아래 `when`이 유일한 지점이다.
+ * - **enum `.name`을 싣지 않는다** — 심볼 리네임이 리포트의 값을 조용히 바꾼다. 선언된 값(`msg`·상수)만 싣는다.
  * - **사용자가 쓴 문자열은 파라미터에 담지 않는다** — 제목·메모·대화 원문 대신 길이·개수만.
  * - **iOS와 공유하는 계약이다** — 같은 이름·같은 파라미터로 심어야 BigQuery에서 두 플랫폼이 합쳐진다.
  *
  * null 파라미터는 전송에서 빠져 "모름"을 뜻한다(0과 구분된다). `elapsed_ms`는 그 이벤트가 닫는
  * 단위의 지속 시간이다.
  */
-
-/**
- * 챗이 낸 카드의 종류이자 그 카드가 만든 할 일의 출처 — 한 자리에서 짝지어 둔다(둘이 갈리면
- * `chat_card_saved`로 센 저장과 `task_created`로 센 항목이 다른 분류로 흩어진다).
- */
-internal enum class CardType(val wire: String, val taskSource: String) {
-    Dump("dump", "ai_dump"),
-    Split("split", "ai_split"),
-}
-
-/**
- * [ChatViewModel]이 사용자 문구를 고르는 분기와 **같은 분기** — 한쪽만 고치면 화면과 로그가 다른
- * 이야기를 한다. 원본 코드는 `http_code`가 따로 싣는다(5xx 안에서 503과 500은 다음 행동이 다르다).
- */
-internal fun ChatOutcome.Failure.wireName(): String = when (status) {
-    null -> "offline"
-    HttpResponseStatus.TooManyRequests -> if (quotaExceeded) "quota_exceeded" else "rate_limited"
-    HttpResponseStatus.InternalServerError,
-    HttpResponseStatus.NotImplemented,
-    HttpResponseStatus.BadGateway,
-    HttpResponseStatus.ServiceUnavailable,
-    HttpResponseStatus.GatewayTimeout,
-    -> "server_error"
-    HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> "invalid_request"
-    HttpResponseStatus.NotFound -> "session_expired"
-    HttpResponseStatus.Unauthorized, HttpResponseStatus.Forbidden -> "unauthorized"
-    else -> "unknown"
-}
 
 internal fun AnalyticsHelper.logOnboardingChatEntered() = logEvent(EVENT_ONBOARDING_CHAT_ENTERED)
 
@@ -62,7 +32,7 @@ internal fun AnalyticsHelper.logChatAiFailed(
     type = EVENT_CHAT_AI_FAILED,
     params = mapOf(
         PARAM_ONBOARDING to onboarding,
-        PARAM_STATUS to failure.wireName(),
+        PARAM_STATUS to if (failure.quotaExceeded) STATUS_QUOTA_EXCEEDED else failure.status?.msg ?: STATUS_OFFLINE,
         PARAM_HTTP_CODE to failure.status.httpCodeOrNull(),
     ),
 )
@@ -91,14 +61,14 @@ internal fun AnalyticsHelper.logChatTurnSent(
  */
 internal fun AnalyticsHelper.logChatCardSaved(
     onboarding: Boolean,
-    cardType: CardType,
+    split: Boolean,
     offeredCount: Int,
     savedCount: Int,
 ) = logEvent(
     type = EVENT_CHAT_CARD_SAVED,
     params = mapOf(
         PARAM_ONBOARDING to onboarding,
-        PARAM_CARD_TYPE to cardType.wire,
+        PARAM_CARD_TYPE to if (split) SOURCE_SPLIT else SOURCE_DUMP,
         PARAM_OFFERED_COUNT to offeredCount,
         PARAM_SAVED_COUNT to savedCount,
     ),
@@ -109,13 +79,12 @@ internal fun AnalyticsHelper.logChatCardSaved(
  * 리포트에서 합쳐진다. 파라미터는 언제나 그 행 자신을 설명한다: 하위 단계의 [sizeAtCreation]은
  * 자기 예상 시간이지 부모의 것이 아니고, 카드에 그 축이 없으면 `null`(**모른다**, 0이 아니다)이다.
  *
- * [source]는 만든 경로이고 부모 유무는 [parentId]가 말한다 — 그래서 쪼개기 하위 단계도 `subtask`가
- * 아니라 `ai_split`이다(그러지 않으면 AI가 만든 단계와 사람이 손으로 더한 단계가 한 값에 섞인다).
+ * 챗이 새로 만드는 행은 쏟아내기 항목(부모 없음)과 쪼개기 하위 단계(부모 있음)뿐이라 [parentId]가
+ * `source`를 정한다 — 쪼개기 부모는 여기로 오지 않는다.
  */
 internal fun AnalyticsHelper.logTaskCreated(
     onboarding: Boolean,
     taskId: String,
-    source: CardType,
     sizeAtCreation: Int?,
     titleLength: Int,
     parentId: String?,
@@ -124,7 +93,7 @@ internal fun AnalyticsHelper.logTaskCreated(
     params = mapOf(
         PARAM_ONBOARDING to onboarding,
         PARAM_TASK_ID to taskId,
-        PARAM_SOURCE to source.taskSource,
+        PARAM_SOURCE to if (parentId == null) SOURCE_DUMP else SOURCE_SPLIT,
         PARAM_SIZE_AT_CREATION to sizeAtCreation,
         PARAM_TITLE_LENGTH to titleLength,
         PARAM_PARENT_ID to parentId,
@@ -175,3 +144,9 @@ private const val PARAM_SIZE_AT_CREATION = "size_at_creation"
 private const val PARAM_TITLE_LENGTH = "title_length"
 private const val PARAM_SUBTASK_COUNT = "subtask_count"
 private const val PARAM_REGENERATED = "regenerated"
+
+private const val STATUS_OFFLINE = "offline"
+private const val STATUS_QUOTA_EXCEEDED = "quota_exceeded"
+
+private const val SOURCE_DUMP = "dump"
+private const val SOURCE_SPLIT = "split"

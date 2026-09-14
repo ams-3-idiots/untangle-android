@@ -373,7 +373,7 @@ internal class ChatViewModel @Inject constructor(
             lockCard(conversationId, card.copy(saved = true), onboarding)
             analyticsHelper.logChatCardSaved(
                 onboarding = onboarding,
-                cardType = CardType.Dump,
+                split = false,
                 offeredCount = card.items.size,
                 savedCount = picked.size,
             )
@@ -381,7 +381,6 @@ internal class ChatViewModel @Inject constructor(
                 analyticsHelper.logTaskCreated(
                     onboarding = onboarding,
                     taskId = item.id,
-                    source = CardType.Dump,
                     sizeAtCreation = item.estimatedMinutes,
                     titleLength = item.title.length,
                     parentId = null,
@@ -413,7 +412,7 @@ internal class ChatViewModel @Inject constructor(
             lockCard(conversationId, card.copy(saved = true), onboarding)
             analyticsHelper.logChatCardSaved(
                 onboarding = onboarding,
-                cardType = CardType.Split,
+                split = true,
                 offeredCount = card.subtasks.size,
                 savedCount = card.subtasks.size,
             )
@@ -429,7 +428,6 @@ internal class ChatViewModel @Inject constructor(
                 analyticsHelper.logTaskCreated(
                     onboarding = onboarding,
                     taskId = subtask.id,
-                    source = CardType.Split,
                     sizeAtCreation = null,
                     titleLength = subtask.title.length,
                     parentId = parent.id,
