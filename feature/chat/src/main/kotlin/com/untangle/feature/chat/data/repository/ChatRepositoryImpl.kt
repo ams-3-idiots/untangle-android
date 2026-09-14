@@ -22,9 +22,7 @@ import com.untangle.feature.chat.data.remote.dto.toChatTurn
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.ConversationWindow
-import com.untangle.feature.chat.domain.model.HomeSnapshot
-import com.untangle.feature.chat.domain.model.SavedTodo
+import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
@@ -58,24 +56,6 @@ internal class ChatRepositoryImpl @Inject constructor(
 
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
-
-    // 홈이 보는 **똑같은 두 스트림**의 [first]를 접는다 — 챗이 세는 "오늘 N개"는 홈 카드 개수와
-    // 정의상 같은 수여야 하므로 쿼리를 나누면 어긋난다.
-    override suspend fun homeSnapshot(): HomeSnapshot {
-        val today = logicalTodayKey()
-        val subtaskCounts = dao.observeSubtasks().first().groupingBy { it.parentId }.eachCount()
-        return HomeSnapshot(
-            activeTasks = dao.observeActive(today).first().map {
-                SavedTodo(
-                    id = it.id,
-                    title = it.title,
-                    estimatedMinutes = it.estimatedMinutes,
-                    subtaskCount = subtaskCounts[it.id] ?: 0,
-                )
-            },
-            doneCount = dao.observeDone(today).first().size,
-        )
-    }
 
     // 홈과 같은 스트림·같은 순서로 읽는다 — 요청에 싣는 목록은 오늘의 활성 할 일 전부다.
     override suspend fun sessionTasks(): List<Task> =
@@ -204,7 +184,7 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun observeConversation(limit: Int): Flow<ConversationWindow?> {
+    override fun observeConversation(limit: Int): Flow<SessionHistoryWindow?> {
         val pointer = conversations.observePointer(CHAT_POINTER_KIND)
         // 메시지 쿼리는 대화가 바뀔 때만 다시 구독한다 — turn_seq·server_session_id 갱신은 포인터 쿼리만 다시 돈다.
         return pointer.map { it?.conversationId }.distinctUntilChanged().flatMapLatest { conversationId ->
@@ -213,8 +193,8 @@ internal class ChatRepositoryImpl @Inject constructor(
             } else {
                 combine(
                     pointer.filterNotNull().filter { it.conversationId == conversationId },
-                    conversations.observeNewest(conversationId, limit + 1),
-                ) { current, newestFirst -> current.toWindow(newestFirst, limit) }
+                    conversations.observeNewest(conversationId, limit),
+                ) { current, newestFirst -> current.toWindow(newestFirst) }
             }
         }.distinctUntilChanged()
     }
@@ -351,10 +331,9 @@ private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
 // 기기에 저장된 대화 포인터가 이 kind 값으로 찾아진다 — 바꾸면 기존 대화를 잃는다.
 private const val CHAT_POINTER_KIND = 1
 
-private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>, limit: Int) = ConversationWindow(
+private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>) = SessionHistoryWindow(
     conversationId = conversationId,
     serverSessionId = serverSessionId,
     turnSeq = turnSeq,
-    messages = newestFirst.take(limit).reversed().map { StoredRow(it.seq, it.messageId, it.payload) },
-    hasMore = newestFirst.size > limit,
+    messages = newestFirst.reversed().map { StoredRow(it.seq, StoredMessage(it.messageId, it.payload)) },
 )

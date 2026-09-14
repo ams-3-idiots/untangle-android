@@ -24,7 +24,7 @@ import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.ConversationWindow
+import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
@@ -68,67 +68,6 @@ class ChatRepositoryImplTest {
     fun runTransactionsInline() {
         coEvery { transactions.run<Any?>(any()) } coAnswers { firstArg<suspend () -> Any?>().invoke() }
     }
-
-
-    @Test
-    fun `homeSnapshot folds today's two home streams into one snapshot`() = runTest {
-        coEvery { dao.observeActive(any()) } returns flowOf(
-            listOf(
-                taskEntity("a0", title = "빨래", estimatedMinutes = 10),
-                taskEntity("a1", title = "설거지"),
-            ),
-        )
-        coEvery { dao.observeDone(any()) } returns flowOf(listOf(taskEntity("d0"), taskEntity("d1")))
-        coEvery { dao.observeSubtasks() } returns flowOf(emptyList())
-
-        val snapshot = repo.homeSnapshot()
-
-        // 미완료는 쪼개기 후보로 그대로 쓰이므로 DAO 정렬 순서를 보존한다.
-        assertThat(snapshot.activeTasks.map { it.id }).containsExactly("a0", "a1").inOrder()
-        assertThat(snapshot.activeTasks.map { it.title }).containsExactly("빨래", "설거지").inOrder()
-        assertThat(snapshot.activeTasks.first().estimatedMinutes).isEqualTo(10)
-        assertThat(snapshot.doneCount).isEqualTo(2)
-        assertThat(snapshot.total).isEqualTo(4)
-    }
-
-    @Test
-    fun `homeSnapshot reads both streams scoped to the logical today`() = runTest {
-        // 챗이 보는 "오늘"과 홈 카드가 보는 "오늘"은 같은 축이어야 한다.
-        val activeDay = slot<String>()
-        val doneDay = slot<String>()
-        coEvery { dao.observeActive(capture(activeDay)) } returns flowOf(emptyList())
-        coEvery { dao.observeDone(capture(doneDay)) } returns flowOf(emptyList())
-        coEvery { dao.observeSubtasks() } returns flowOf(emptyList())
-
-        val snapshot = repo.homeSnapshot()
-
-        assertThat(activeDay.captured).isEqualTo(logicalTodayKey())
-        assertThat(doneDay.captured).isEqualTo(logicalTodayKey())
-        assertThat(snapshot.total).isEqualTo(0)
-    }
-
-    @Test
-    fun `homeSnapshot counts each candidate's existing subtasks`() = runTest {
-        // 노출 시점의 하위 개수는 "이미 쪼갠 일"과 "통짜인 일"을 가른다 — 고르지 않은 후보는
-        // 이 값 말고 사후에 복원할 근거가 없다.
-        coEvery { dao.observeActive(any()) } returns flowOf(
-            listOf(taskEntity("a0"), taskEntity("a1")),
-        )
-        coEvery { dao.observeDone(any()) } returns flowOf(emptyList())
-        coEvery { dao.observeSubtasks() } returns flowOf(
-            listOf(
-                taskEntity("s0").copy(parentId = "a0"),
-                taskEntity("s1").copy(parentId = "a0"),
-                taskEntity("s2").copy(parentId = "other"),
-            ),
-        )
-
-        val snapshot = repo.homeSnapshot()
-
-        assertThat(snapshot.activeTasks.single { it.id == "a0" }.subtaskCount).isEqualTo(2)
-        assertThat(snapshot.activeTasks.single { it.id == "a1" }.subtaskCount).isEqualTo(0)
-    }
-
 
     // callAi의 재시도·취소·TTI 계측은 엔드포인트 중립 로직이라 chat을 vehicle로 계속 대조한다
     // (dump/suggest/startDecompose 등 옛 엔드포인트 전용 시나리오만 제거).
@@ -681,9 +620,9 @@ class ChatRepositoryImplConversationTest {
         }
 
     // 대화가 바뀌는 사이엔 옛 대화의 재방출이 끼어들 수 있다 — 그 대화의 창이 올 때까지 넘긴다.
-    private suspend fun ReceiveTurbine<ConversationWindow?>.awaitWindowOf(
+    private suspend fun ReceiveTurbine<SessionHistoryWindow?>.awaitWindowOf(
         conversationId: String,
-    ): ConversationWindow {
+    ): SessionHistoryWindow {
         while (true) {
             val window = awaitItem()
             if (window?.conversationId == conversationId) return window
@@ -703,12 +642,14 @@ class ChatRepositoryImplConversationTest {
 
         assertThat(new).isNotEqualTo(old)
         assertThat(window()).isEqualTo(
-            ConversationWindow(
+            SessionHistoryWindow(
                 conversationId = new,
                 serverSessionId = null,
                 turnSeq = 0,
-                messages = listOf(StoredRow(0, "greet", "g2"), StoredRow(1, "dump_intro", "i2")),
-                hasMore = false,
+                messages = listOf(
+                    StoredRow(0, StoredMessage("greet", "g2")),
+                    StoredRow(1, StoredMessage("dump_intro", "i2")),
+                ),
             ),
         )
         assertThat(db.conversationDao().observeNewest(old, limit = 10).first().map { it.payload })
@@ -732,7 +673,7 @@ class ChatRepositoryImplConversationTest {
     }
 
     @Test
-    fun `a window lists the newest rows oldest first and reports hasMore only past the limit`() = runTest {
+    fun `a window lists the newest rows oldest first`() = runTest {
         val conversation = repo.startConversation(
             listOf(StoredMessage("m0", "p0"), StoredMessage("m1", "p1"), StoredMessage("m2", "p2")),
         )
@@ -741,13 +682,10 @@ class ChatRepositoryImplConversationTest {
 
         val clipped = window(limit = 3)!!
         assertThat(clipped.messages).containsExactly(
-            StoredRow(2, "m2", "p2"),
-            StoredRow(3, "m3", "p3"),
-            StoredRow(4, "m4", "p4"),
+            StoredRow(2, StoredMessage("m2", "p2")),
+            StoredRow(3, StoredMessage("m3", "p3")),
+            StoredRow(4, StoredMessage("m4", "p4")),
         ).inOrder()
-        assertThat(clipped.hasMore).isTrue()
-        // 행 수가 limit과 같으면 더 없다.
-        assertThat(window(limit = 5)!!.hasMore).isFalse()
     }
 
     @Test
@@ -768,7 +706,7 @@ class ChatRepositoryImplConversationTest {
         val resumed = window()!!
         assertThat(resumed.conversationId).isEqualTo(conversation)
         assertThat(resumed.serverSessionId).isEqualTo("s2")
-        assertThat(resumed.messages.map { it.payload }).containsExactly("g", "u1", "a1", "u2").inOrder()
+        assertThat(resumed.messages.map { it.message.payload }).containsExactly("g", "u1", "a1", "u2").inOrder()
         assertThat(messageRowCount()).isEqualTo(4)
     }
 
@@ -800,10 +738,10 @@ class ChatRepositoryImplConversationTest {
         repo.updateMessage(conversation, "turn#1", "a-edited")
 
         assertThat(window()!!.messages).containsExactly(
-            StoredRow(0, "greet", "g"),
-            StoredRow(1, "", "u"),
-            StoredRow(2, "split#p#2", "redraft"),
-            StoredRow(3, "turn#1", "a-edited"),
+            StoredRow(0, StoredMessage("greet", "g")),
+            StoredRow(1, StoredMessage("", "u")),
+            StoredRow(2, StoredMessage("split#p#2", "redraft")),
+            StoredRow(3, StoredMessage("turn#1", "a-edited")),
         ).inOrder()
     }
 
@@ -813,10 +751,10 @@ class ChatRepositoryImplConversationTest {
             assertThat(awaitItem()).isNull()
 
             val first = repo.startConversation(listOf(StoredMessage("greet", "g1")))
-            assertThat(awaitWindowOf(first).messages.map { it.payload }).containsExactly("g1")
+            assertThat(awaitWindowOf(first).messages.map { it.message.payload }).containsExactly("g1")
 
             val second = repo.startConversation(listOf(StoredMessage("greet", "g2")))
-            assertThat(awaitWindowOf(second).messages.map { it.payload }).containsExactly("g2")
+            assertThat(awaitWindowOf(second).messages.map { it.message.payload }).containsExactly("g2")
 
             cancelAndIgnoreRemainingEvents()
         }

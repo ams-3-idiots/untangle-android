@@ -3,13 +3,6 @@ package com.untangle.feature.chat
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
-import com.untangle.feature.chat.domain.model.HomeSnapshot
-import com.untangle.feature.chat.domain.model.SavedTodo
-
-internal fun homeSnapshot(
-    active: List<SavedTodo> = emptyList(),
-    doneCount: Int = 0,
-): HomeSnapshot = HomeSnapshot(activeTasks = active, doneCount = doneCount)
 
 internal fun taskEntity(
     id: String,

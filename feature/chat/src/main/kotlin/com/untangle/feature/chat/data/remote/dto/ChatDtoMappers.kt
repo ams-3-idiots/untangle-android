@@ -2,19 +2,10 @@ package com.untangle.feature.chat.data.remote.dto
 
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.Importance
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import java.util.UUID
-
-/** DIVERGENCE: missing/unknown → LOW. `TaskMapper.fromCode`의 null→MEDIUM과 다른 폴백이다(`TaskMapperTest` 대조). */
-internal fun Int?.toImportanceOrLow(): Importance = when (this) {
-    1 -> Importance.HIGH
-    2 -> Importance.MEDIUM
-    3 -> Importance.LOW
-    else -> Importance.LOW
-}
 
 /**
  * 턴 종류는 [ChatTurnResponse.type]만 본다 — 다른 필드 유무로 추론하면 서버가 새 종류를 추가할 때

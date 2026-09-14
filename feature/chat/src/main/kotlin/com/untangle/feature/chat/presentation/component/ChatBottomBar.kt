@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
-import com.untangle.feature.chat.presentation.ChatContract
+import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.DUMP_INTRO_ID
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 
@@ -68,11 +68,10 @@ internal fun SplitOptionsPanel(
 @Composable
 private fun placeholderFor(state: ChatContract.State): String = stringResource(
     when {
-        state.splitCandidates != null -> R.string.chat_input_placeholder_split_pick
-        state.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
+        state.splitPickVisible -> R.string.chat_input_placeholder_split_pick
+        state.sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
             .let { it is MessageUiState.Ai && it.id == DUMP_INTRO_ID } ->
             R.string.chat_input_placeholder_dump
-        state.resumed -> R.string.chat_input_placeholder_resume
         else -> R.string.chat_input_placeholder_default
     },
 )

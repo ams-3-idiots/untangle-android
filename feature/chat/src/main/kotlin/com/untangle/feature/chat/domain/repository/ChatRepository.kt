@@ -2,8 +2,7 @@ package com.untangle.feature.chat.domain.repository
 
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.ConversationWindow
-import com.untangle.feature.chat.domain.model.HomeSnapshot
+import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.Task
 import kotlinx.coroutines.flow.Flow
@@ -11,9 +10,6 @@ import kotlinx.coroutines.flow.Flow
 internal interface ChatRepository {
 
     suspend fun getSplitTargetTitle(id: String): String?
-
-    /** 오늘 홈의 **1회성 스냅샷**(관찰 아님 — 대화 도중 개수가 흔들려 화면이 재구성되면 안 된다). */
-    suspend fun homeSnapshot(): HomeSnapshot
 
     suspend fun createSession(): ChatOutcome<String>
 
@@ -43,7 +39,7 @@ internal interface ChatRepository {
     ): List<Task>
 
     /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
-    fun observeConversation(limit: Int): Flow<ConversationWindow?>
+    fun observeConversation(limit: Int): Flow<SessionHistoryWindow?>
 
     /**
      * 새 대화를 만들고 포인터를 옮긴다(서버 세션 null, turnSeq 0). 옛 대화 행은 지우지 않는다.

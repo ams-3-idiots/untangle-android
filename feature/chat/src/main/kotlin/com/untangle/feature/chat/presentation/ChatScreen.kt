@@ -59,6 +59,7 @@ import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChatTaskEditSheet
 import com.untangle.feature.chat.presentation.component.ChoicePillList
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
+import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -172,10 +173,10 @@ internal fun ChatScreen(
                 // 24dp가 된다 — LazyColumn 간격은 균일해서 차이는 항목 패딩이 만든다.
                 verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
             ) {
-                state.splitCandidates?.let { candidates ->
+                if (state.splitPickVisible) {
                     item(key = "split_candidates") {
                         TrailingAction {
-                            ChoicePillList(labels = candidates.map { it.title }) { title ->
+                            ChoicePillList(labels = state.splitTargets.map { it.title }) { title ->
                                 dismissKeyboard()
                                 onIntent(ChatContract.Intent.SendTurn(splitRequestText(title)))
                             }
@@ -265,7 +266,7 @@ internal fun ChatScreen(
                 contentDescription = stringResource(R.string.chat_sheet_cd_refresh),
                 style = UntangleIconButtonStyle.Plain,
                 size = UNDO_BUTTON_SIZE,
-                enabled = !state.thinking,
+                enabled = !state.loading,
             )
         }
     }
@@ -286,7 +287,7 @@ internal fun ChatScreen(
         }
     }
 
-    if (state.restartDialog) {
+    if (state.restartDialogVisible) {
         UntangleDialog(
             title = stringResource(R.string.chat_restart_dialog_title),
             onConfirm = { onIntent(ChatContract.Intent.ConfirmRestart) },
@@ -296,7 +297,7 @@ internal fun ChatScreen(
         )
     }
 
-    if (state.reportTargetId != null) {
+    if (state.reportTarget != null) {
         UntangleReportSheet(
             title = stringResource(R.string.chat_report_sheet_title),
             typeOptions = reportTypeOptions(),
@@ -324,7 +325,7 @@ private var aiDisclosureConsumed = false
 private const val LOAD_MORE_THRESHOLD = 5
 
 /** 저장 행은 seq, live 마커는 고정 문자열 — 위로 올려 둔 채 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. */
-private fun ChatContract.State.messageKey(index: Int): Any = historySeqs.getOrNull(index) ?: "typing"
+private fun ChatContract.State.messageKey(index: Int): Any = sessionHistory.historySeqs.getOrNull(index) ?: "typing"
 
 /**
  * 대화 꼬리의 액션 표면(진입 칩·쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
