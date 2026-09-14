@@ -41,7 +41,7 @@
 ## 계측
 - 이벤트 이름·파라미터 키·wire 값이 `feature:chat`의 `ChatAnalytics.kt`와 **글자 단위로 같아야** 하는 공유 계약이다(iOS·BigQuery가 두 소스를 하나로 합친다). 이 모듈의 모든 이벤트는 `onboarding = true`를 싣는다(chat은 같은 키에 `false`).
 - 화면 조회명은 `chat_onboarding`(`OnboardingSheet`의 `TrackScreenViewEvent`), TTI trace는 `chat:turn`(`TTI_TURN`) — 둘 다 chat과 같은 이름을 그대로 쓴다.
-- 단일 출처는 `presentation/OnboardingAnalytics.kt` — 도메인 값은 `.name`이 아니라 `when`/`wire` val로 명시 변환한다(심볼 리네임이 리포트 값을 조용히 바꾸지 않게).
+- 단일 출처는 `presentation/OnboardingAnalytics.kt` — 도메인 값은 `.name`이 아니라 선언된 값만 싣는다(심볼 리네임이 리포트 값을 조용히 바꾸지 않게). `chat_ai_failed.status`는 `HttpResponseStatus.msg`(응답 없음=`offline`, 할당량 소진 429=`quota_exceeded`), `card_type`·`source`는 둘 다 `CardType.wire`(`dump`·`split` 상수)로 `feature:chat`과 같다.
 
 ## 여기 두는 것
 - `OnboardingSheet.kt` — public 진입점. 시트 자체 `SnackbarHostState` 소유(chat과 같은 이유 — 시트가 자체 window라 app Scaffold의 스낵바가 뒤에 그려진다).

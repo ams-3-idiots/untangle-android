@@ -1,36 +1,20 @@
 package com.untangle.feature.onboarding.presentation
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.core.network.error.httpCodeOrNull
 import com.untangle.feature.onboarding.domain.model.ChatOutcome
 
 /*
  * 이벤트 이름·파라미터 키·wire 값은 feature:chat·iOS와 글자 단위로 같아야 BigQuery에서 합쳐진다.
- * 도메인 값은 `.name`이 아니라 `when`/`wire`로 변환하고, 사용자가 쓴 문자열은 길이·개수로만 싣는다.
+ * 도메인 값은 `.name`이 아니라 선언된 값(`msg`·상수)만 싣고, 사용자가 쓴 문자열은 길이·개수로만 싣는다.
  */
 
 internal const val TTI_TURN = "chat:turn"
 
-internal enum class CardType(val wire: String, val taskSource: String) {
-    Dump("dump", "ai_dump"),
-    Split("split", "ai_split"),
-}
-
-/** [OnboardingViewModel]의 사용자 문구 분기와 같은 분기여야 화면과 로그가 같은 이야기를 한다. */
-internal fun ChatOutcome.Failure.wireName(): String = when (status) {
-    null -> "offline"
-    HttpResponseStatus.TooManyRequests -> if (quotaExceeded) "quota_exceeded" else "rate_limited"
-    HttpResponseStatus.InternalServerError,
-    HttpResponseStatus.NotImplemented,
-    HttpResponseStatus.BadGateway,
-    HttpResponseStatus.ServiceUnavailable,
-    HttpResponseStatus.GatewayTimeout,
-    -> "server_error"
-    HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> "invalid_request"
-    HttpResponseStatus.NotFound -> "session_expired"
-    HttpResponseStatus.Unauthorized, HttpResponseStatus.Forbidden -> "unauthorized"
-    else -> "unknown"
+/** `card_type`과 그 카드가 만든 할 일의 `task_created.source`는 같은 값이다. */
+internal enum class CardType(val wire: String) {
+    Dump(SOURCE_DUMP),
+    Split(SOURCE_SPLIT),
 }
 
 internal fun AnalyticsHelper.logOnboardingChatEntered() = logEvent(EVENT_ONBOARDING_CHAT_ENTERED)
@@ -47,7 +31,7 @@ internal fun AnalyticsHelper.logChatAiFailed(failure: ChatOutcome.Failure) = log
     type = EVENT_CHAT_AI_FAILED,
     params = mapOf(
         PARAM_ONBOARDING to true,
-        PARAM_STATUS to failure.wireName(),
+        PARAM_STATUS to if (failure.quotaExceeded) STATUS_QUOTA_EXCEEDED else failure.status?.msg ?: STATUS_OFFLINE,
         PARAM_HTTP_CODE to failure.status.httpCodeOrNull(),
     ),
 )
@@ -86,7 +70,7 @@ internal fun AnalyticsHelper.logTaskCreated(
     params = mapOf(
         PARAM_ONBOARDING to true,
         PARAM_TASK_ID to taskId,
-        PARAM_SOURCE to source.taskSource,
+        PARAM_SOURCE to source.wire,
         PARAM_SIZE_AT_CREATION to sizeAtCreation,
         PARAM_TITLE_LENGTH to titleLength,
         PARAM_PARENT_ID to parentId,
@@ -129,3 +113,9 @@ private const val PARAM_SIZE_AT_CREATION = "size_at_creation"
 private const val PARAM_TITLE_LENGTH = "title_length"
 private const val PARAM_SUBTASK_COUNT = "subtask_count"
 private const val PARAM_REGENERATED = "regenerated"
+
+private const val STATUS_OFFLINE = "offline"
+private const val STATUS_QUOTA_EXCEEDED = "quota_exceeded"
+
+private const val SOURCE_DUMP = "dump"
+private const val SOURCE_SPLIT = "split"
