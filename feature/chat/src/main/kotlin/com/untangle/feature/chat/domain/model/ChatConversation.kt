@@ -6,7 +6,7 @@ internal data class StoredMessage(val messageId: String, val payload: String)
 /** [seq]는 대화 안에서 단조 증가하는 자리 번호다. */
 internal data class StoredRow(val seq: Int, val messageId: String, val payload: String)
 
-internal data class ConversationWindow(
+internal data class SessionHistoryWindow(
     val conversationId: String,
     val serverSessionId: String?,
     val turnSeq: Int,

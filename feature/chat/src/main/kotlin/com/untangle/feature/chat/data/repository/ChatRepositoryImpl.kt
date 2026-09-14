@@ -22,7 +22,7 @@ import com.untangle.feature.chat.data.remote.dto.toChatTurn
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.ConversationWindow
+import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
@@ -184,7 +184,7 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun observeConversation(limit: Int): Flow<ConversationWindow?> {
+    override fun observeConversation(limit: Int): Flow<SessionHistoryWindow?> {
         val pointer = conversations.observePointer(CHAT_POINTER_KIND)
         // 메시지 쿼리는 대화가 바뀔 때만 다시 구독한다 — turn_seq·server_session_id 갱신은 포인터 쿼리만 다시 돈다.
         return pointer.map { it?.conversationId }.distinctUntilChanged().flatMapLatest { conversationId ->
@@ -331,7 +331,7 @@ private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
 // 기기에 저장된 대화 포인터가 이 kind 값으로 찾아진다 — 바꾸면 기존 대화를 잃는다.
 private const val CHAT_POINTER_KIND = 1
 
-private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>) = ConversationWindow(
+private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>) = SessionHistoryWindow(
     conversationId = conversationId,
     serverSessionId = serverSessionId,
     turnSeq = turnSeq,

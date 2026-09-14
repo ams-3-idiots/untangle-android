@@ -325,7 +325,7 @@ private var aiDisclosureConsumed = false
 private const val LOAD_MORE_THRESHOLD = 5
 
 /** 저장 행은 seq, live 마커는 고정 문자열 — 위로 올려 둔 채 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. */
-private fun ChatContract.State.messageKey(index: Int): Any = historySeqs.getOrNull(index) ?: "typing"
+private fun ChatContract.State.messageKey(index: Int): Any = sessionHistory.historySeqs.getOrNull(index) ?: "typing"
 
 /**
  * 대화 꼬리의 액션 표면(진입 칩·쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에

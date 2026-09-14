@@ -24,7 +24,7 @@ import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.ConversationWindow
+import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
@@ -620,9 +620,9 @@ class ChatRepositoryImplConversationTest {
         }
 
     // 대화가 바뀌는 사이엔 옛 대화의 재방출이 끼어들 수 있다 — 그 대화의 창이 올 때까지 넘긴다.
-    private suspend fun ReceiveTurbine<ConversationWindow?>.awaitWindowOf(
+    private suspend fun ReceiveTurbine<SessionHistoryWindow?>.awaitWindowOf(
         conversationId: String,
-    ): ConversationWindow {
+    ): SessionHistoryWindow {
         while (true) {
             val window = awaitItem()
             if (window?.conversationId == conversationId) return window
@@ -642,7 +642,7 @@ class ChatRepositoryImplConversationTest {
 
         assertThat(new).isNotEqualTo(old)
         assertThat(window()).isEqualTo(
-            ConversationWindow(
+            SessionHistoryWindow(
                 conversationId = new,
                 serverSessionId = null,
                 turnSeq = 0,

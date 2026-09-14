@@ -2,7 +2,7 @@ package com.untangle.feature.chat.domain.repository
 
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.ConversationWindow
+import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.Task
 import kotlinx.coroutines.flow.Flow
@@ -39,7 +39,7 @@ internal interface ChatRepository {
     ): List<Task>
 
     /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
-    fun observeConversation(limit: Int): Flow<ConversationWindow?>
+    fun observeConversation(limit: Int): Flow<SessionHistoryWindow?>
 
     /**
      * 새 대화를 만들고 포인터를 옮긴다(서버 세션 null, turnSeq 0). 옛 대화 행은 지우지 않는다.

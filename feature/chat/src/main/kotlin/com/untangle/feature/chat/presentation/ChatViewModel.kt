@@ -163,17 +163,7 @@ internal class ChatViewModel @Inject constructor(
 
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
-            is ChatContract.Event.ConversationLoaded -> {
-                val window = event.window
-                val rows = window.messages.mapNotNull { row -> row.toUiState()?.let { row.seq to it } }
-                state.copy(
-                    history = rows.map { it.second },
-                    historySeqs = rows.map { it.first },
-                    conversationId = window.conversationId,
-                    aiSessionId = window.serverSessionId,
-                    turnSeq = window.turnSeq,
-                )
-            }
+            is ChatContract.Event.ConversationLoaded -> state.copy(sessionHistory = event.window.toUiState())
 
             ChatContract.Event.ConversationCleared -> ChatContract.State()
 
@@ -247,7 +237,7 @@ internal class ChatViewModel @Inject constructor(
         val conversationId = repository.observeConversation(1).first()?.conversationId
             ?: repository.startConversation(GreetingHistory.map { it.toStored() })
         windowLimit.value = TRANSCRIPT_PAGE_SIZE
-        uiState.first { it.conversationId == conversationId }
+        uiState.first { it.sessionHistory.conversationId == conversationId }
     }
 
     /** 되돌리기 확인 — 새 대화로 옮기고 무슨 일이 있었는지 한 줄 남긴다. 옛 대화 행은 지우지 않는다. */
@@ -264,7 +254,7 @@ internal class ChatViewModel @Inject constructor(
 
     /** 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */
     private fun replaceGreeting(intro: MessageUiState.Ai) {
-        val conversationId = currentState.conversationId ?: return
+        val conversationId = currentState.sessionHistory.conversationId ?: return
         viewModelScope.launch { repository.replaceMessage(conversationId, Greeting.id, intro.toStored()) }
     }
 
@@ -286,11 +276,11 @@ internal class ChatViewModel @Inject constructor(
      */
     private fun onSaveDumpCard(cardId: String) {
         val state = currentState
-        val conversationId = state.conversationId ?: return
+        val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findDumpCard(cardId) ?: return
         val picked = card.items.filter { it.id in card.checked }
         if (picked.isEmpty()) return
-        val sessionId = card.sessionId ?: state.aiSessionId ?: return
+        val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
             repository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
             updateStored(conversationId, card.copy(saved = true))
@@ -325,9 +315,9 @@ internal class ChatViewModel @Inject constructor(
     /** 카드가 진실 공급원이다 — 시트가 고친 초안을 그대로 반영한다. */
     private fun onSaveSplitCard(cardId: String) {
         val state = currentState
-        val conversationId = state.conversationId ?: return
+        val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findSplitCard(cardId) ?: return
-        val sessionId = card.sessionId ?: state.aiSessionId ?: return
+        val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
             val parent = card.parent
             repository.applyTurn(sessionId, listOfNotNull(card.baseline?.toTask()), listOf(card.toTask()))
@@ -360,7 +350,7 @@ internal class ChatViewModel @Inject constructor(
 
     /** 저장 전 카드의 초안을 고쳐 쓴다 — 화면은 저장소가 다시 방출한 창으로 바뀐다. */
     private fun rewrite(card: MessageUiState) {
-        val conversationId = currentState.conversationId ?: return
+        val conversationId = currentState.sessionHistory.conversationId ?: return
         viewModelScope.launch { updateStored(conversationId, card) }
     }
 
@@ -401,7 +391,7 @@ internal class ChatViewModel @Inject constructor(
         val targetId = s.reportTargetId ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
         val sessionText = s.reportTarget?.reportText()
-        val sessionId = s.aiSessionId?.takeIf { it.isNotBlank() }
+        val sessionId = s.sessionHistory.serverSessionId?.takeIf { it.isNotBlank() }
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
@@ -422,9 +412,9 @@ internal class ChatViewModel @Inject constructor(
     private fun onSendTurn(text: String) {
         val state = currentState
         if (text.isBlank() || state.thinking) return
-        val conversationId = state.conversationId ?: return
+        val conversationId = state.sessionHistory.conversationId ?: return
         // 이 턴의 번호(1부터) — 결과 버블·카드 id와 `turn_index`가 함께 쓴다. 새 대화는 0부터 다시 센다.
-        val turnSeq = state.turnSeq + 1
+        val turnSeq = state.sessionHistory.turnSeq + 1
         dispatch(ChatContract.Event.TurnSent)
         viewModelScope.launch {
             analyticsHelper.logChatTurnSent(
@@ -434,7 +424,7 @@ internal class ChatViewModel @Inject constructor(
             tti.start(TTI_TURN)
             repository.appendMessage(conversationId, MessageUiState.User(text).toStored())
             repository.setTurnSeq(conversationId, turnSeq)
-            val sessionId = state.aiSessionId ?: when (val opened = repository.createSession()) {
+            val sessionId = state.sessionHistory.serverSessionId ?: when (val opened = repository.createSession()) {
                 // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.
                 is ChatOutcome.Success -> opened.value.also { repository.setServerSession(conversationId, it) }
                 is ChatOutcome.Failure -> {
@@ -451,7 +441,7 @@ internal class ChatViewModel @Inject constructor(
                         repository.applyTurn(sessionId, sent, turn.appliedTasks())
                     }
                     writeAnswer(conversationId, turnSeq, sessionId, sent, turn)
-                    if (currentState.conversationId == conversationId) {
+                    if (currentState.sessionHistory.conversationId == conversationId) {
                         dispatch(ChatContract.Event.TurnReceived(turn))
                     }
                     tti.end(TTI_TURN, TtiOutcome.SUCCESS)
@@ -500,7 +490,7 @@ internal class ChatViewModel @Inject constructor(
     ) {
         // 발화는 그 대화에 남는다 — 다음 전송이 새 서버 세션을 열어 같은 대화에 잇는다.
         if (sessionExpired) repository.setServerSession(conversationId, null)
-        if (currentState.conversationId == conversationId) {
+        if (currentState.sessionHistory.conversationId == conversationId) {
             dispatch(ChatContract.Event.TurnFailed)
             setSideEffect(ChatContract.SideEffect.ShowMessage(failure.toUserMessage()))
         }
@@ -543,10 +533,10 @@ internal fun activeSegment(state: ChatContract.State): List<MessageUiState> = bu
 }
 
 private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard? =
-    history.filterIsInstance<MessageUiState.DumpCard>().find { it.id == id }
+    sessionHistory.history.filterIsInstance<MessageUiState.DumpCard>().find { it.id == id }
 
 private fun ChatContract.State.findSplitCard(id: String): MessageUiState.SplitCard? =
-    history.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }
+    sessionHistory.history.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }
 
 private fun MessageUiState.reportText(): String? = when (this) {
     is MessageUiState.DumpCard -> items.joinToString("\n") { "- ${it.title}" }

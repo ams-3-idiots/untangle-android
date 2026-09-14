@@ -3,25 +3,20 @@ package com.untangle.feature.chat.presentation.contract
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.ConversationWindow
+import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.presentation.activeSegment
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.SessionHistoryUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 
 internal interface ChatContract {
 
     data class State(
-        // 아래 다섯은 저장소 창([Event.ConversationLoaded])만 채운다 — 전사를 바꾸려면 저장소에 쓴다.
-        val history: List<MessageUiState> = emptyList(),
-        /** [history]와 같은 자리의 저장 행 seq — 전사 리스트 key. */
-        val historySeqs: List<Int> = emptyList(),
-        val conversationId: String? = null,
-        val aiSessionId: String? = null,
-        val turnSeq: Int = 0,
+        val sessionHistory: SessionHistoryUiState = SessionHistoryUiState(),
         val splitTargets: List<TaskUiState> = emptyList(),
         val thinking: Boolean = false,
         /** 마지막 턴이 준 선택지. */
@@ -33,18 +28,18 @@ internal interface ChatContract {
         val reportTarget: MessageUiState? = null,
     ) : BaseContract.State {
 
-        val messages: List<MessageUiState> get() = history + activeSegment(this)
+        val messages: List<MessageUiState> get() = sessionHistory.history + activeSegment(this)
 
         /** 되돌리기 아이콘 노출 — 이번 대화에 되돌릴 사용자 발화가 있을 때만. */
-        val undoVisible: Boolean get() = history.any { it is MessageUiState.User }
+        val undoVisible: Boolean get() = sessionHistory.history.any { it is MessageUiState.User }
 
         /**
          * 인사 아래 진입 칩([쏟아내기]·[쪼개기]) — 인사가 남아 있고 사용자 발화가 아직 없을 때만. 칩을 고르면
          * 인사가 안내 문구로 바뀌어 칩도 함께 내려간다.
          */
         val entryChips: Boolean
-            get() = history.none { it is MessageUiState.User } &&
-                history.any { it is MessageUiState.Ai && it.id == Greeting.id }
+            get() = sessionHistory.history.none { it is MessageUiState.User } &&
+                sessionHistory.history.any { it is MessageUiState.Ai && it.id == Greeting.id }
 
         /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
         val splitChipVisible: Boolean get() = entryChips && splitTargets.isNotEmpty()
@@ -52,7 +47,7 @@ internal interface ChatContract {
         /** 쪼개기 후보 pill 노출 — [쏟아내기] 플레이스홀더와 같은 전사 꼬리 판정, Room에 저장돼 프로세스 데스 뒤에도 복원된다. */
         val splitPickVisible: Boolean
             get() = !thinking && splitTargets.isNotEmpty() &&
-                history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
+                sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
                     .let { it is MessageUiState.Ai && it.id == SplitIntro.id }
     }
 
@@ -104,7 +99,7 @@ internal interface ChatContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
 
-        data class ConversationLoaded(val window: ConversationWindow) : Event
+        data class ConversationLoaded(val window: SessionHistoryWindow) : Event
 
         data object ConversationCleared : Event
 
