@@ -48,6 +48,7 @@ internal interface ChatContract {
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
         val reportTargetId: String? = null,
+        val reportTarget: MessageUiState? = null,
     ) : BaseContract.State {
 
         val messages: List<MessageUiState> get() = history + activeSegment(this)
@@ -89,7 +90,7 @@ internal interface ChatContract {
 
         data class ThumbsUp(val id: String) : Intent
 
-        data class ReportMessage(val id: String) : Intent
+        data class ReportMessage(val id: String, val target: MessageUiState) : Intent
 
         data class SubmitReport(val typeIndex: Int, val detailText: String?) : Intent
 
@@ -143,7 +144,7 @@ internal interface ChatContract {
 
         data class ThumbsUpToggled(val id: String) : Event
 
-        data class ReportOpened(val id: String) : Event
+        data class ReportOpened(val id: String, val target: MessageUiState) : Event
 
         data object ReportClosed : Event
 

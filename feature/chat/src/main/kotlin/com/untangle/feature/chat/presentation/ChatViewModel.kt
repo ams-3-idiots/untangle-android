@@ -134,7 +134,7 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.id)
 
             is ChatContract.Intent.ReportMessage ->
-                dispatch(ChatContract.Event.ReportOpened(intent.id))
+                dispatch(ChatContract.Event.ReportOpened(intent.id, intent.target))
 
             is ChatContract.Intent.SubmitReport -> onSubmitReport(intent.typeIndex, intent.detailText)
 
@@ -244,9 +244,9 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.ThumbsUpToggled ->
                 state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
 
-            is ChatContract.Event.ReportOpened -> state.copy(reportTargetId = event.id)
+            is ChatContract.Event.ReportOpened -> state.copy(reportTargetId = event.id, reportTarget = event.target)
 
-            ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null)
+            ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null, reportTarget = null)
 
             is ChatContract.Event.ReportSubmitted ->
                 state.copy(reportedIds = state.reportedIds + event.id)
@@ -497,7 +497,7 @@ internal class ChatViewModel @Inject constructor(
         val s = currentState
         val targetId = s.reportTargetId ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
-        val sessionText = s.messages.reportedText(targetId)
+        val sessionText = s.reportTarget?.reportText()
         val sessionId = s.aiSessionId?.takeIf { it.isNotBlank() }
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
@@ -669,16 +669,9 @@ private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard
 private fun ChatContract.State.findSplitCard(id: String): MessageUiState.SplitCard? =
     history.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }
 
-// 신고 버튼의 id는 카드 바로 앞 AI 버블의 id다 — ChatScreen이 카드에 turnId를 붙이는 규칙과 같아야 한다.
-private fun List<MessageUiState>.reportedText(targetId: String): String? {
-    val card = withIndex().firstOrNull { (i, m) ->
-        (m is MessageUiState.DumpCard || m is MessageUiState.SplitCard) &&
-            (subList(0, i).lastOrNull { it is MessageUiState.Ai } as? MessageUiState.Ai)?.id == targetId
-    }?.value
-    return when (card) {
-        is MessageUiState.DumpCard -> card.items.joinToString("\n") { "- ${it.title}" }
-        is MessageUiState.SplitCard ->
-            (listOf(card.parent.title) + card.subtasks.map { "- ${it.title}" }).joinToString("\n")
-        else -> filterIsInstance<MessageUiState.Ai>().find { it.id == targetId }?.text
-    }
+private fun MessageUiState.reportText(): String? = when (this) {
+    is MessageUiState.DumpCard -> items.joinToString("\n") { "- ${it.title}" }
+    is MessageUiState.SplitCard -> (listOf(parent.title) + subtasks.map { "- ${it.title}" }).joinToString("\n")
+    is MessageUiState.Ai -> text
+    else -> null
 }

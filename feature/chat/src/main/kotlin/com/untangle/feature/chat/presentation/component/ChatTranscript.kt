@@ -71,7 +71,7 @@ internal fun ChatMessageItem(
         is MessageUiState.User -> UserMessage(message.text)
         MessageUiState.Typing -> TypingIndicator()
         MessageUiState.HomeCta -> HomeCtaButton(onIntent = onIntent)
-        is MessageUiState.DumpCard -> CardTurn(turnId, state, onIntent) {
+        is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
             DumpCardView(
                 card = message,
                 onToggle = { taskId ->
@@ -80,7 +80,7 @@ internal fun ChatMessageItem(
                 onSave = { onIntent(ChatContract.Intent.SaveDumpCard(message.id)) },
             )
         }
-        is MessageUiState.SplitCard -> CardTurn(turnId, state, onIntent) {
+        is MessageUiState.SplitCard -> CardTurn(turnId, message, state, onIntent) {
             SplitCardView(
                 card = message,
                 onEdit = { onEditCard(message.id) },
@@ -99,13 +99,14 @@ internal fun ChatMessageItem(
 @Composable
 private fun CardTurn(
     turnId: String?,
+    message: MessageUiState,
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
     card: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
         AiAttachmentRow { Box(modifier = Modifier.widthIn(max = BubbleMaxWidth)) { card() } }
-        if (turnId != null) FeedbackRow(id = turnId, state = state, onIntent = onIntent)
+        if (turnId != null) FeedbackRow(id = turnId, target = message, state = state, onIntent = onIntent)
     }
 }
 
@@ -270,6 +271,7 @@ internal fun AiMessage(text: String, showAvatar: Boolean = true) {
 @Composable
 private fun FeedbackRow(
     id: String,
+    target: MessageUiState,
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
 ) {
@@ -296,7 +298,7 @@ private fun FeedbackRow(
                 tint = if (reported) colors.label.strong else colors.label.assistive,
                 modifier = Modifier
                     .size(16.dp)
-                    .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.ReportMessage(id)) }),
+                    .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.ReportMessage(id, target)) }),
             )
         }
     }
