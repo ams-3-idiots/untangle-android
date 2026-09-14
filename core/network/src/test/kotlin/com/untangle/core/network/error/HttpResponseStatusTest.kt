@@ -54,4 +54,11 @@ class HttpResponseStatusTest {
     fun `Unknown carries the -1 sentinel code`() {
         assertThat(HttpResponseStatus.Unknown.code).isEqualTo(-1)
     }
+
+    @Test
+    fun `httpCodeOrNull drops the Unknown sentinel and a missing response`() {
+        assertThat(HttpResponseStatus.ServiceUnavailable.httpCodeOrNull()).isEqualTo(503)
+        assertThat(HttpResponseStatus.Unknown.httpCodeOrNull()).isNull()
+        assertThat((null as HttpResponseStatus?).httpCodeOrNull()).isNull()
+    }
 }

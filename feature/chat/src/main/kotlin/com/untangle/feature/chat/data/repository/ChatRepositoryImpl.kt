@@ -324,14 +324,14 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     private fun isRetriable(e: Throwable): Boolean = when (e) {
-        is HttpResponseException -> e.rawCode == 503
+        is HttpResponseException -> e.status == HttpResponseStatus.ServiceUnavailable
         is java.net.SocketTimeoutException -> true
         else -> false
     }
 
     /** 파싱 실패·본문 없음은 false — 할당량 소진이라 단정할 근거가 없으면 "잠시 몰림"으로 다룬다. */
     private fun Throwable.isQuotaExceeded(): Boolean {
-        if (this !is HttpResponseException || rawCode != 429) return false
+        if (this !is HttpResponseException || status != HttpResponseStatus.TooManyRequests) return false
         val body = cause?.message ?: return false
         val title = runCatching { PROBLEM_JSON.decodeFromString(ProblemDto.serializer(), body).title }.getOrNull()
         return title?.trim().equals("Quota exceeded", ignoreCase = true)
