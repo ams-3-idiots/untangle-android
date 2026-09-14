@@ -2,7 +2,6 @@ package com.untangle.feature.chat.domain.repository
 
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.ConversationKind
 import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.StoredMessage
@@ -43,14 +42,8 @@ internal interface ChatRepository {
         received: List<Task>,
     ): List<Task>
 
-    /**
-     * 온보딩 챗 **진입을 1회 기록**. 완주가 아니라 진입 시점에 쓰는 이유: 완료를 AI 호출 성공에
-     * 걸면 호출이 계속 실패할 때 dismiss 불가 시트를 빠져나갈 방법이 없다.
-     */
-    suspend fun setOnboardingChatDone()
-
-    /** 그 종류의 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
-    fun observeConversation(kind: ConversationKind, limit: Int): Flow<ConversationWindow?>
+    /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
+    fun observeConversation(limit: Int): Flow<ConversationWindow?>
 
     /**
      * 새 대화를 만들고 포인터를 옮긴다(서버 세션 null, turnSeq 0). 옛 대화 행은 지우지 않는다.
@@ -58,7 +51,7 @@ internal interface ChatRepository {
      *
      * @return 새 conversationId
      */
-    suspend fun startConversation(kind: ConversationKind, seed: List<StoredMessage>): String
+    suspend fun startConversation(seed: List<StoredMessage>): String
 
     suspend fun appendMessage(conversationId: String, message: StoredMessage)
 

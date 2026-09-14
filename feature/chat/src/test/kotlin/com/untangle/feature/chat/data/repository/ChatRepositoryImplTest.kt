@@ -13,17 +13,17 @@ import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.local.ChatConversationDao
 import com.untangle.feature.chat.data.local.ChatDatabase
+import com.untangle.feature.chat.data.local.ChatMessageEntity
+import com.untangle.feature.chat.data.local.ChatPointerEntity
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.ConversationKind
 import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
@@ -58,12 +58,11 @@ class ChatRepositoryImplTest {
     private val dao: TaskDao = mockk()
     private val remote: ChatRemoteDataSource = mockk()
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
     private val tti: TtiTracker = mockk(relaxed = true)
     private val transactions: TransactionRunner = mockk()
     private val conversations: ChatConversationDao = mockk(relaxed = true)
     private val repo =
-        ChatRepositoryImpl(dao, remote, crashReporter, userPreferences, tti, transactions, conversations)
+        ChatRepositoryImpl(dao, remote, crashReporter, tti, transactions, conversations)
 
     @Before
     fun runTransactionsInline() {
@@ -128,18 +127,6 @@ class ChatRepositoryImplTest {
 
         assertThat(snapshot.activeTasks.single { it.id == "a0" }.subtaskCount).isEqualTo(2)
         assertThat(snapshot.activeTasks.single { it.id == "a1" }.subtaskCount).isEqualTo(0)
-    }
-
-
-    @Test
-    fun `setOnboardingChatDone only records the flag and touches nothing else`() = runTest {
-        coEvery { userPreferences.setOnboardingChatDone() } just Runs
-
-        repo.setOnboardingChatDone()
-
-        // 진입 기록은 플래그 한 번으로 끝난다 — 부수 조회·클리어가 다시 붙으면 여기서 잡힌다.
-        coVerify(exactly = 1) { userPreferences.setOnboardingChatDone() }
-        coVerify(exactly = 0) { dao.getTask(any()) }
     }
 
 
@@ -669,12 +656,11 @@ class ChatRepositoryImplConversationTest {
             ApplicationProvider.getApplicationContext<Context>(),
             ChatDatabase::class.java,
         ).allowMainThreadQueries().build()
-        // 대화 저장은 이 여섯에 닿지 않는다 — strict mock이라 닿으면 스텁 없는 호출에서 터진다.
+        // 대화 저장은 이 다섯에 닿지 않는다 — strict mock이라 닿으면 스텁 없는 호출에서 터진다.
         repo = ChatRepositoryImpl(
             dao = mockk(),
             remote = mockk(),
             crashReporter = mockk(),
-            userPreferences = mockk(),
             tti = mockk(),
             transactions = mockk(),
             conversations = db.conversationDao(),
@@ -686,8 +672,7 @@ class ChatRepositoryImplConversationTest {
         db.close()
     }
 
-    private suspend fun window(kind: ConversationKind = ConversationKind.CHAT, limit: Int = 50) =
-        repo.observeConversation(kind, limit).first()
+    private suspend fun window(limit: Int = 50) = repo.observeConversation(limit).first()
 
     private fun messageRowCount(): Int =
         db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM chat_messages").use {
@@ -707,13 +692,12 @@ class ChatRepositoryImplConversationTest {
 
     @Test
     fun `startConversation seeds from seq 0 and moves the pointer, keeping the old rows`() = runTest {
-        val old = repo.startConversation(ConversationKind.CHAT, listOf(StoredMessage("greet", "g1")))
+        val old = repo.startConversation(listOf(StoredMessage("greet", "g1")))
         repo.appendMessage(old, StoredMessage("", "u1"))
         repo.setServerSession(old, "s1")
         repo.setTurnSeq(old, 2)
 
         val new = repo.startConversation(
-            ConversationKind.CHAT,
             listOf(StoredMessage("greet", "g2"), StoredMessage("dump_intro", "i2")),
         )
 
@@ -729,14 +713,27 @@ class ChatRepositoryImplConversationTest {
         )
         assertThat(db.conversationDao().observeNewest(old, limit = 10).first().map { it.payload })
             .containsExactly("u1", "g1").inOrder()
-        // 온보딩 포인터는 따로 산다.
-        assertThat(window(ConversationKind.ONBOARDING)).isNull()
+    }
+
+    @Test
+    fun `the window follows the kind 1 pointer already on the device and ignores other kinds`() = runTest {
+        val dao = db.conversationDao()
+        dao.start(
+            ChatPointerEntity(kind = 2, conversationId = "other", serverSessionId = null, turnSeq = 0),
+            listOf(ChatMessageEntity("other", 0, "m", "o")),
+        )
+        assertThat(window()).isNull()
+
+        dao.start(
+            ChatPointerEntity(kind = 1, conversationId = "stored", serverSessionId = "s1", turnSeq = 3),
+            listOf(ChatMessageEntity("stored", 0, "greet", "g")),
+        )
+        assertThat(window()!!.conversationId).isEqualTo("stored")
     }
 
     @Test
     fun `a window lists the newest rows oldest first and reports hasMore only past the limit`() = runTest {
         val conversation = repo.startConversation(
-            ConversationKind.CHAT,
             listOf(StoredMessage("m0", "p0"), StoredMessage("m1", "p1"), StoredMessage("m2", "p2")),
         )
         repo.appendMessage(conversation, StoredMessage("m3", "p3"))
@@ -755,7 +752,7 @@ class ChatRepositoryImplConversationTest {
 
     @Test
     fun `a session expiry keeps writing into the same conversation without duplicating rows`() = runTest {
-        val conversation = repo.startConversation(ConversationKind.CHAT, listOf(StoredMessage("greet", "g")))
+        val conversation = repo.startConversation(listOf(StoredMessage("greet", "g")))
         repo.setServerSession(conversation, "s1")
         repo.appendMessage(conversation, StoredMessage("", "u1"))
         repo.appendMessage(conversation, StoredMessage("turn#1", "a1"))
@@ -777,8 +774,8 @@ class ChatRepositoryImplConversationTest {
 
     @Test
     fun `pointer writes land only while the pointer is on that conversation`() = runTest {
-        val old = repo.startConversation(ConversationKind.CHAT, emptyList())
-        val current = repo.startConversation(ConversationKind.CHAT, emptyList())
+        val old = repo.startConversation(emptyList())
+        val current = repo.startConversation(emptyList())
 
         // 되돌리기 전에 떠난 요청의 늦은 답
         repo.setServerSession(old, "late")
@@ -794,7 +791,7 @@ class ChatRepositoryImplConversationTest {
 
     @Test
     fun `update and replace reach the stored rows by message id`() = runTest {
-        val conversation = repo.startConversation(ConversationKind.CHAT, listOf(StoredMessage("greet", "g")))
+        val conversation = repo.startConversation(listOf(StoredMessage("greet", "g")))
         repo.appendMessage(conversation, StoredMessage("", "u"))
         repo.appendMessage(conversation, StoredMessage("split#p#1", "draft"))
         repo.appendMessage(conversation, StoredMessage("turn#1", "a"))
@@ -812,13 +809,13 @@ class ChatRepositoryImplConversationTest {
 
     @Test
     fun `observeConversation emits the new conversation's window when the pointer moves`() = runTest {
-        repo.observeConversation(ConversationKind.CHAT, limit = 10).test {
+        repo.observeConversation(limit = 10).test {
             assertThat(awaitItem()).isNull()
 
-            val first = repo.startConversation(ConversationKind.CHAT, listOf(StoredMessage("greet", "g1")))
+            val first = repo.startConversation(listOf(StoredMessage("greet", "g1")))
             assertThat(awaitWindowOf(first).messages.map { it.payload }).containsExactly("g1")
 
-            val second = repo.startConversation(ConversationKind.CHAT, listOf(StoredMessage("greet", "g2")))
+            val second = repo.startConversation(listOf(StoredMessage("greet", "g2")))
             assertThat(awaitWindowOf(second).messages.map { it.payload }).containsExactly("g2")
 
             cancelAndIgnoreRemainingEvents()
