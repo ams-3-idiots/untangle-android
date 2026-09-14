@@ -9,7 +9,6 @@ import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.local.ChatConversationDao
@@ -23,7 +22,6 @@ import com.untangle.feature.chat.data.remote.dto.toChatTurn
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
-import com.untangle.feature.chat.domain.model.ConversationKind
 import com.untangle.feature.chat.domain.model.ConversationWindow
 import com.untangle.feature.chat.domain.model.HomeSnapshot
 import com.untangle.feature.chat.domain.model.SavedTodo
@@ -53,7 +51,6 @@ internal class ChatRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
     private val remote: ChatRemoteDataSource,
     private val crashReporter: CrashReporter,
-    private val userPreferences: UserPreferencesDataSource,
     private val tti: TtiTracker,
     private val transactions: TransactionRunner,
     private val conversations: ChatConversationDao,
@@ -206,13 +203,9 @@ internal class ChatRepositoryImpl @Inject constructor(
         sessionTasks()
     }
 
-    override suspend fun setOnboardingChatDone() {
-        userPreferences.setOnboardingChatDone()
-    }
-
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun observeConversation(kind: ConversationKind, limit: Int): Flow<ConversationWindow?> {
-        val pointer = conversations.observePointer(kind.toCode())
+    override fun observeConversation(limit: Int): Flow<ConversationWindow?> {
+        val pointer = conversations.observePointer(CHAT_POINTER_KIND)
         // 메시지 쿼리는 대화가 바뀔 때만 다시 구독한다 — turn_seq·server_session_id 갱신은 포인터 쿼리만 다시 돈다.
         return pointer.map { it?.conversationId }.distinctUntilChanged().flatMapLatest { conversationId ->
             if (conversationId == null) {
@@ -226,11 +219,11 @@ internal class ChatRepositoryImpl @Inject constructor(
         }.distinctUntilChanged()
     }
 
-    override suspend fun startConversation(kind: ConversationKind, seed: List<StoredMessage>): String {
+    override suspend fun startConversation(seed: List<StoredMessage>): String {
         val conversationId = UUID.randomUUID().toString()
         conversations.start(
             pointer = ChatPointerEntity(
-                kind = kind.toCode(),
+                kind = CHAT_POINTER_KIND,
                 conversationId = conversationId,
                 serverSessionId = null,
                 turnSeq = 0,
@@ -355,11 +348,8 @@ internal class ChatRepositoryImpl @Inject constructor(
 /** 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다. */
 private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
 
-// 포인터 행의 kind 컬럼에 저장되는 값이다 — enum 순서·이름이 바뀌어도 기존 행을 계속 찾아야 한다.
-private fun ConversationKind.toCode(): Int = when (this) {
-    ConversationKind.CHAT -> 1
-    ConversationKind.ONBOARDING -> 2
-}
+// 기기에 저장된 대화 포인터가 이 kind 값으로 찾아진다 — 바꾸면 기존 대화를 잃는다.
+private const val CHAT_POINTER_KIND = 1
 
 private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>, limit: Int) = ConversationWindow(
     conversationId = conversationId,
