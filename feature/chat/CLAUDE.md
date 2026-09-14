@@ -46,7 +46,7 @@
 - **전사에 보이는 것은 전부 저장한다**: 인사·진입 안내·사용자 발화·AI 답변·카드(체크·편집·저장 상태 포함)·시스템 라인·온보딩 완주 문구. 실시간 마커(`Typing`·`HomeCta`, `activeSegment`)만 저장하지 않는다. payload는 `ChatMessage`의 JSON이고, 각 서브타입의 `@SerialName`이 저장 계약이다(기본 판별자는 클래스 전체 이름이라 리네임이 저장 행을 깨뜨린다). 디코딩은 모르는 키를 무시하고 없는 필드는 기본값이며, 읽을 수 없는 행은 건너뛴다.
 - **쓰기**: 행이 생기면 append(`seq = 최대 + 1`), 카드가 바뀌면 그 행 update, 쪼개기 초안 교체와 진입 칩의 인사→안내 교체는 같은 자리 replace. 새 대화(되돌리기 확인)는 새 `conversation_id`를 만들어 포인터를 옮기고 옛 대화 행은 남긴다. 늦게 온 답은 **전송 시점의 대화 id**로 쓰고, 포인터 갱신(`setServerSession`·`setTurnSeq`)은 포인터가 그 대화를 가리킬 때만 적용된다.
 - **온보딩도 별도 대화**(`ConversationKind.ONBOARDING`)로 저장한다 — 일반 챗은 CHAT 포인터만 본다.
-- 계정 삭제 wipe는 `feature ↛ feature`라 이 DB를 지우지 못한다 — 후속 issue(#345).
+- **세션 소실(계정 삭제·강제 로그아웃 모두)이 이 DB를 비우는 신호이고, 판정은 이 피처 자신이 한다.** `ChatHistoryWipe.start()`가 `UserPreferencesDataSource.session`을 관찰하다 세션이 null이면 `ChatDatabase.clearAllTables()`를 호출한다 — 전이가 아니라 **상태** 판정이라 비우기 전에 프로세스가 죽어도 다음 콜드 스타트가 마저 비운다. 멱등 가드가 있고 실패는 `Log.w`로만 남긴다(던지면 로그아웃 상태 콜드 스타트마다 크래시 루프). 시작점은 app(`UntangleApplication.onCreate`)이 부르는 `start()`뿐이고, 언제 비울지는 이 피처가 정한다. `tasks`(할 일)는 강제 로그아웃에서 남으므로 대화 기록만 이 경로로 사라진다.
 
 ## 화면 규약
 - **아래 고정 리스트**(`LazyColumn(reverseLayout = true)`) — 대화의 끝이 뷰포트 바닥에 못 박혀 키보드가 오르내려도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로 공급**해야 시간 순서가 위→아래로 읽히고, 자동 스크롤 목표는 `scrollToItem(0)`이다. 트리거(`tailKey`)는 **꼬리 항목의 key가 바뀔 때**만이다 — 개수(`messages.size`)로 보면 위로 더 불러온 행에도 끌려 내려가고, 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지가 함께 떠 리스트 영역이 줄어드는데 방금 온 응답이 잘린 채 남는다).
@@ -70,7 +70,8 @@
 - `SplitCard.regenerated` = 이 카드가 저장 전 초안을 갈아 끼웠는가. [더 쪼개기]는 저장 전 카드에만 뜨므로 교체 사실이 곧 그 흔적이고, `task_split_saved.regenerated`가 "AI가 한 번에 쓸 만한 결과를 냈나"를 가른다. 시간 축(`elapsed_ms`)은 싣지 않는다 — 새 경로엔 쪼개기 시작 시각을 붙잡는 자리가 없다.
 
 ## 여기 두는 것
-- `ChatSheet.kt` — **유일한 public** 진입점. 시트 state는 app이 소유하고 chat은 content만 제공한다. 화면 조회 계측(`chat`·`chat_onboarding`)도 여기서 심는다(NavDisplay entry가 아니라 백스택 기반 조회가 닿지 않는다).
+- `ChatSheet.kt` — 화면 진입점. 시트 state는 app이 소유하고 chat은 content만 제공한다. 화면 조회 계측(`chat`·`chat_onboarding`)도 여기서 심는다(NavDisplay entry가 아니라 백스택 기반 조회가 닿지 않는다).
+- `ChatHistoryWipe.kt` — **public** 진입점 둘째. `start()` 하나만 노출하고, app이 `UntangleApplication.onCreate`에서 부른다(위 "대화 기록 보관" 참조).
 - `presentation/` — `ChatScreen`·`ChatViewModel`·`ChatContract`(State/Intent/Event/SideEffect 한 파일) · transcript 모델 `ChatMessage.kt` · 이벤트 계약 `ChatAnalytics.kt` · **`component/`**(화면 전용 컴포저블). `ChatScreen.kt`엔 화면 조립·AI 고지·드래그 가드·되돌리기 확인 다이얼로그·신고 시트·수정 시트 렌더 + **시트 높이 순수 함수**만 남는다.
   - `component/` **4파일**: `ChatTranscript.kt`(전사 디스패치·말풍선·아바타·타이핑·피드백 행·진입 칩 `ChatEntryChips`·선택 pill `ChoicePillList`·시스템 라인) · `ChatConfirmation.kt`(`DumpCardView`·`SplitCardView`·`HomeCtaButton`·카드 CTA) · `ChatBottomBar.kt`(입력 스트립 + 플레이스홀더 + `SplitOptionsPanel`) · `ChatTaskEditSheet.kt`(「할 일 수정」 시트 + 휠 팝업 2종).
   - `ChatMessage`는 **7종**이다: `Ai`·`User`·`Typing`·`HomeCta`·`DumpCard`·`SplitCard`·`System`. `@Serializable`이라 저장 행의 payload로 얼려지고, 각 서브타입의 **`@SerialName`이 저장 계약**이다(기본 판별자는 클래스 전체 이름이라 리네임이 저장된 행을 깨뜨린다). 그래서 **히스토리에 실리는 카피는 리소스가 아니라 코드 상수**다.
