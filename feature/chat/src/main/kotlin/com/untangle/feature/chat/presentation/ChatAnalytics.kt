@@ -14,6 +14,12 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
  * 단위의 지속 시간이다.
  */
 
+/** `card_type`과 그 카드가 만든 할 일의 `task_created.source`는 같은 값이다. */
+internal enum class CardType(val wire: String) {
+    Dump(SOURCE_DUMP),
+    Split(SOURCE_SPLIT),
+}
+
 internal fun AnalyticsHelper.logOnboardingChatEntered() = logEvent(EVENT_ONBOARDING_CHAT_ENTERED)
 
 /** 진입 기록과 달리 **완주**한 사람만 센다. */
@@ -61,14 +67,14 @@ internal fun AnalyticsHelper.logChatTurnSent(
  */
 internal fun AnalyticsHelper.logChatCardSaved(
     onboarding: Boolean,
-    split: Boolean,
+    cardType: CardType,
     offeredCount: Int,
     savedCount: Int,
 ) = logEvent(
     type = EVENT_CHAT_CARD_SAVED,
     params = mapOf(
         PARAM_ONBOARDING to onboarding,
-        PARAM_CARD_TYPE to if (split) SOURCE_SPLIT else SOURCE_DUMP,
+        PARAM_CARD_TYPE to cardType.wire,
         PARAM_OFFERED_COUNT to offeredCount,
         PARAM_SAVED_COUNT to savedCount,
     ),
@@ -79,12 +85,13 @@ internal fun AnalyticsHelper.logChatCardSaved(
  * 리포트에서 합쳐진다. 파라미터는 언제나 그 행 자신을 설명한다: 하위 단계의 [sizeAtCreation]은
  * 자기 예상 시간이지 부모의 것이 아니고, 카드에 그 축이 없으면 `null`(**모른다**, 0이 아니다)이다.
  *
- * 챗이 새로 만드는 행은 쏟아내기 항목(부모 없음)과 쪼개기 하위 단계(부모 있음)뿐이라 [parentId]가
- * `source`를 정한다 — 쪼개기 부모는 여기로 오지 않는다.
+ * [source]는 만든 경로이고 부모 유무는 [parentId]가 말한다 — 그래서 쪼개기 하위 단계도 `subtask`가
+ * 아니라 `split`이다(그러지 않으면 AI가 만든 단계와 사람이 손으로 더한 단계가 한 값에 섞인다).
  */
 internal fun AnalyticsHelper.logTaskCreated(
     onboarding: Boolean,
     taskId: String,
+    source: CardType,
     sizeAtCreation: Int?,
     titleLength: Int,
     parentId: String?,
@@ -93,7 +100,7 @@ internal fun AnalyticsHelper.logTaskCreated(
     params = mapOf(
         PARAM_ONBOARDING to onboarding,
         PARAM_TASK_ID to taskId,
-        PARAM_SOURCE to if (parentId == null) SOURCE_DUMP else SOURCE_SPLIT,
+        PARAM_SOURCE to source.wire,
         PARAM_SIZE_AT_CREATION to sizeAtCreation,
         PARAM_TITLE_LENGTH to titleLength,
         PARAM_PARENT_ID to parentId,
