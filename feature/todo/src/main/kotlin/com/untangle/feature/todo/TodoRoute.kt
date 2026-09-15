@@ -4,19 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
-import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
-import kotlinx.coroutines.flow.first
 import com.untangle.core.navigation.TodoRoute as TodoNavKey
 
 @Composable
@@ -29,20 +26,11 @@ fun TodoRoute(
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val analyticsHelper = LocalAnalyticsHelper.current
     val context = LocalContext.current
 
-    // **로딩이 끝난 첫 상태**에서 진입당 1회. 진입 즉시 찍으면 아직 0인 개수가 기록돼 "목록을 봤는데
-    // 아무것도 안 했다" 집계가 오염된다. ViewModel이 아니라 여기 있는 이유도 그 "진입당 1회"다
-    // (ViewModel은 백스택에 남은 엔트리와 함께 살아남아 재진입을 보지 못한다).
+    // 진입마다 여기서 보낸다 — ViewModel은 백스택 엔트리와 함께 살아남아 init으로는 재진입을 못 본다.
     LaunchedEffect(Unit) {
-        val loaded = snapshotFlow { state }.first { it.home !is TodoHomeUiState.Loading }
-        val success = loaded.home as? TodoHomeUiState.Success
-        analyticsHelper.logTaskListViewed(
-            visibleCount = success?.totalCount ?: 0,
-            activeCount = success?.active?.size ?: 0,
-            subtaskVisibleCount = success?.subtaskVisibleCount ?: 0,
-        )
+        viewModel.handleIntent(TodoContract.Intent.Enter)
     }
 
     // 홈 상태를 키에 함께 넣는 이유: 진입 직후엔 로딩이라 한 번은 그냥 흘러가고, 첫 Room 방출로

@@ -71,9 +71,9 @@ class AddTodoUseCaseTest {
         coEvery { repository.add(any(), any(), any(), any()) } returns "new-id"
         coEvery { repository.setRemindAt(any(), any()) } returns false
 
-        val rejected = useCase(title = "할 일", estimatedMinutes = null, remindAt = LocalTime.of(9, 0))
+        val added = useCase(title = "할 일", estimatedMinutes = null, remindAt = LocalTime.of(9, 0))
 
-        assertThat(rejected).isTrue()
+        assertThat(added).isEqualTo(AddedTodo(id = "new-id", isReminderRejected = true))
         coVerify(exactly = 1) { repository.add(any(), any(), any(), any()) }
     }
 }

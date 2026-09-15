@@ -5,7 +5,6 @@ import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
-import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import io.mockk.coEvery
@@ -31,13 +30,11 @@ class TodoRepositoryImplTest {
 
     private val dao = mockk<TaskDao>(relaxUnitFun = true)
     private val userPreferences = mockk<UserPreferencesDataSource>(relaxed = true)
-    private val analytics = RecordingAnalyticsHelper()
-
     /** 04:00 = 논리적 하루의 시작이라, 그 경계 순간 자체가 아니면 오늘의 04:00은 이미 지난 시각이다. */
     private val dayStart = LocalDateTime.of(2026, 9, 9, 4, 0)
 
     private fun repositoryAt(nowLocal: LocalDateTime) =
-        TodoRepositoryImpl(dao, userPreferences, analytics, Clock.fixed(nowLocal.toInstant(ZoneOffset.UTC), ZoneOffset.UTC))
+        TodoRepositoryImpl(dao, userPreferences, Clock.fixed(nowLocal.toInstant(ZoneOffset.UTC), ZoneOffset.UTC))
 
     private val repository = repositoryAt(dayStart)
 
@@ -471,48 +468,5 @@ class TodoRepositoryImplTest {
 
         coVerify(exactly = 1) { dao.archiveStaleActive(today = today, updatedAt = any()) }
         coVerify(exactly = 1) { userPreferences.setLastRevisitDay(today) }
-    }
-
-    @Test
-    fun add_topLevel_logsTaskCreatedAsManual_withoutTheTitleItself() = runTest {
-        coEvery { dao.nextSortOrder(any()) } returns 1024L
-        val entitySlot = slot<TaskEntity>()
-        coEvery { dao.upsert(capture(entitySlot)) } returns Unit
-
-        repository.add(title = "우유 사기", estimatedMinutes = 25, parentId = null, memo = null)
-
-        val params = analytics.single("task_created")
-        assertThat(params["task_id"]).isEqualTo(entitySlot.captured.id)
-        assertThat(params["source"]).isEqualTo("manual")
-        assertThat(params["parent_id"]).isNull()
-        assertThat(params["size_at_creation"]).isEqualTo(25)
-        assertThat(params["title_length"]).isEqualTo("우유 사기".length)
-        // 홈·상세 시트는 강제 온보딩 구간 밖이다 — 활성화 분자가 이 값으로 걸러진다.
-        assertThat(params["onboarding"]).isEqualTo(false)
-        // 제목 원문은 어떤 키로도 나가지 않는다.
-        assertThat(params.values).doesNotContain("우유 사기")
-    }
-
-    @Test
-    fun add_child_logsTaskCreatedAsSubtask_carryingTheParent() = runTest {
-        coEvery { dao.nextSortOrder(any()) } returns 1024L
-        coEvery { dao.upsert(any()) } returns Unit
-
-        repository.add(title = "1단계", estimatedMinutes = null, parentId = "p1", memo = null)
-
-        val params = analytics.single("task_created")
-        assertThat(params["source"]).isEqualTo("subtask")
-        assertThat(params["parent_id"]).isEqualTo("p1")
-        assertThat(params["size_at_creation"]).isNull()
-    }
-
-    @Test
-    fun add_upsertFails_logsNothing() = runTest {
-        coEvery { dao.nextSortOrder(any()) } returns 1024L
-        coEvery { dao.upsert(any()) } throws IllegalStateException("db down")
-
-        runCatching { repository.add(title = "x", estimatedMinutes = null) }
-
-        assertThat(analytics.events).isEmpty()
     }
 }

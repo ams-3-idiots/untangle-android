@@ -1,0 +1,185 @@
+package com.untangle.feature.todo.presentation
+
+import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.todo.RecordingAnalyticsHelper
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.TodoHome
+import com.untangle.feature.todo.domain.repository.FeedbackRepository
+import com.untangle.feature.todo.domain.repository.TodoRepository
+import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
+import com.untangle.feature.todo.domain.usecase.AddedTodo
+import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
+import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
+import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
+import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
+import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.subtask
+import com.untangle.feature.todo.todo
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TodoViewModelTest {
+
+    private val observeHomeTodos: ObserveHomeTodosUseCase = mockk()
+    private val addTodo: AddTodoUseCase = mockk()
+    private val saveTodoEdit: SaveTodoEditUseCase = mockk()
+    private val analytics = RecordingAnalyticsHelper()
+
+    private val parent = todo(
+        id = "p1",
+        status = TaskStatus.ACTIVE,
+        estimatedMinutes = 45,
+        subtasks = listOf(
+            subtask(id = "s1", isDone = true, parentId = "p1", estimatedMinutes = 10),
+            subtask(id = "s2", isDone = false, parentId = "p1", estimatedMinutes = 5),
+        ),
+    )
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        coEvery { saveTodoEdit(any(), any()) } returns false
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun viewModel(
+        home: Flow<TodoHome> = flowOf(TodoHome(active = listOf(parent), done = emptyList())),
+    ): TodoViewModel {
+        every { observeHomeTodos() } returns home
+        return TodoViewModel(
+            observeHomeTodosUseCase = observeHomeTodos,
+            addTodoUseCase = addTodo,
+            toggleTodoUseCase = mockk<ToggleTodoUseCase>(relaxed = true),
+            saveTodoEditUseCase = saveTodoEdit,
+            todoRepository = mockk<TodoRepository>(relaxed = true),
+            checkFeedbackDueUseCase = mockk<CheckFeedbackDueUseCase>(relaxed = true),
+            feedbackRepository = mockk<FeedbackRepository>(relaxed = true),
+            chatAutoOpenGate = ChatAutoOpenGate(),
+            analyticsHelper = analytics,
+        )
+    }
+
+    @Test
+    fun `홈에서 추가하면 반환된 id로 task_created가 manual로 한 번 나간다`() = runTest {
+        coEvery { addTodo(any(), any(), any(), any()) } returns AddedTodo(id = "new-id", isReminderRejected = false)
+        val vm = viewModel()
+
+        vm.handleIntent(
+            TodoContract.Intent.SubmitNewTodo(title = "  우유 사기 ", estimatedMinutes = 25, memo = null, remindAt = null),
+        )
+
+        val params = analytics.single("task_created")
+        assertThat(params["task_id"]).isEqualTo("new-id")
+        assertThat(params["source"]).isEqualTo("manual")
+        assertThat(params).doesNotContainKey("parent_id")
+        assertThat(params["size_at_creation"]).isEqualTo(25)
+        assertThat(params["title_length"]).isEqualTo("우유 사기".length)
+        assertThat(params["onboarding"]).isEqualTo(false)
+        assertThat(params.values).doesNotContain("우유 사기")
+    }
+
+    @Test
+    fun `편집 시트 저장은 부모와 기존 하위의 완료 변경을 전이 전 값으로 찍는다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+        analytics.events.clear()
+
+        vm.handleIntent(TodoContract.Intent.DraftToggleDone)
+        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask("s1"))
+        vm.handleIntent(TodoContract.Intent.SaveEdit)
+
+        val events = analytics.ofType("task_status_changed")
+        assertThat(events).hasSize(2)
+        assertThat(events.single { it["task_id"] == "p1" }).containsExactly(
+            "task_id", "p1",
+            "parent_id", null,
+            "from", "active",
+            "to", "done",
+            "size_at_creation", 45,
+            "is_split", true,
+            "subtask_count", 2,
+            "completed_subtasks", 1,
+            "reset_date", null,
+        )
+        assertThat(events.single { it["task_id"] == "s1" }).containsExactly(
+            "task_id", "s1",
+            "parent_id", "p1",
+            "from", "done",
+            "to", "active",
+            "size_at_creation", 10,
+            "is_split", false,
+            "subtask_count", 0,
+            "completed_subtasks", 0,
+            "reset_date", null,
+        )
+    }
+
+    @Test
+    fun `편집 시트에서 새로 추가한 하위작업은 완료로 체크해도 이벤트를 남기지 않는다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+        analytics.events.clear()
+
+        vm.handleIntent(TodoContract.Intent.DraftAddSubtask("새 단계"))
+        val newKey = vm.uiState.value.edit!!.draft.subtasks.last().localKey
+        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask(newKey))
+        vm.handleIntent(TodoContract.Intent.SaveEdit)
+
+        assertThat(analytics.events).isEmpty()
+    }
+
+    @Test
+    fun `완료 여부가 원본과 같으면 토글을 오갔어도 저장 이벤트가 없다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+        analytics.events.clear()
+
+        vm.handleIntent(TodoContract.Intent.DraftToggleDone)
+        vm.handleIntent(TodoContract.Intent.DraftToggleDone)
+        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask("s2"))
+        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask("s2"))
+        vm.handleIntent(TodoContract.Intent.SaveEdit)
+
+        assertThat(analytics.events).isEmpty()
+    }
+
+    @Test
+    fun `진입하면 로딩이 끝난 첫 상태에서 task_list_viewed를 진입당 한 번 찍는다`() = runTest {
+        val home = MutableSharedFlow<TodoHome>()
+        val vm = viewModel(home)
+
+        vm.handleIntent(TodoContract.Intent.Enter)
+        assertThat(analytics.events).isEmpty()
+
+        home.emit(TodoHome(active = listOf(parent), done = listOf(todo(id = "d1", status = TaskStatus.DONE))))
+        assertThat(analytics.single("task_list_viewed")).containsExactly(
+            "visible_count", 2,
+            "active_count", 1,
+            "subtask_visible_count", 1,
+        )
+
+        home.emit(TodoHome(active = emptyList(), done = emptyList()))
+        assertThat(analytics.ofType("task_list_viewed")).hasSize(1)
+
+        vm.handleIntent(TodoContract.Intent.Enter)
+        assertThat(analytics.ofType("task_list_viewed")).hasSize(2)
+    }
+}

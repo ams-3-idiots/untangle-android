@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.data.repository
 
-import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atLogicalToday
 import com.untangle.core.common.time.logicalTodayKey
@@ -18,7 +17,6 @@ import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
-import com.untangle.feature.todo.logTaskCreated
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -34,7 +32,6 @@ private const val IMPORTANCE_LOW = 3
 internal class TodoRepositoryImpl internal constructor(
     private val dao: TaskDao,
     private val userPreferences: UserPreferencesDataSource,
-    private val analytics: AnalyticsHelper,
     private val clock: Clock,
 ) : TodoRepository {
 
@@ -43,8 +40,7 @@ internal class TodoRepositoryImpl internal constructor(
     constructor(
         dao: TaskDao,
         userPreferences: UserPreferencesDataSource,
-        analytics: AnalyticsHelper,
-    ) : this(dao, userPreferences, analytics, Clock.systemDefaultZone())
+    ) : this(dao, userPreferences, Clock.systemDefaultZone())
 
     /**
      * **알려진 한계**: 날짜는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채 새벽
@@ -84,13 +80,6 @@ internal class TodoRepositoryImpl internal constructor(
                 createdAt = now,
                 updatedAt = now,
             ),
-        )
-        // upsert 뒤에 — 실패한 insert가 생성 이벤트를 남기면 안 된다.
-        analytics.logTaskCreated(
-            taskId = id,
-            parentId = parentId,
-            sizeAtCreation = estimatedMinutes,
-            titleLength = title.length,
         )
         return id
     }
