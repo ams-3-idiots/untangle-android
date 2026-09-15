@@ -19,10 +19,16 @@ import com.untangle.feature.onboarding.domain.model.TurnOutcome
 import com.untangle.feature.onboarding.domain.model.appliedTasks
 import com.untangle.feature.onboarding.domain.repository.OnboardingRepository
 import com.untangle.feature.onboarding.domain.repository.ReportRepository
-import com.untangle.feature.onboarding.presentation.OnboardingContract.Event
-import com.untangle.feature.onboarding.presentation.OnboardingContract.Intent
-import com.untangle.feature.onboarding.presentation.OnboardingContract.SideEffect
-import com.untangle.feature.onboarding.presentation.OnboardingContract.State
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.Event
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.Intent
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.SideEffect
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.State
+import com.untangle.feature.onboarding.presentation.contract.constants.Done
+import com.untangle.feature.onboarding.presentation.contract.constants.GreetingHistory
+import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
+import com.untangle.feature.onboarding.presentation.contract.state.dumpCard
+import com.untangle.feature.onboarding.presentation.contract.state.resultBubble
+import com.untangle.feature.onboarding.presentation.contract.state.splitCard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -37,7 +43,7 @@ internal class OnboardingViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
-) : BaseViewModel<State, Intent, Event, SideEffect>(State(history = seedHistory())) {
+) : BaseViewModel<State, Intent, Event, SideEffect>(State(history = GreetingHistory)) {
 
     // System.nanoTime: 벽시계는 시각 보정에 점프하고 SystemClock은 JVM 유닛 테스트에서 던진다.
     private val startedAt = nowMs()
@@ -68,7 +74,7 @@ internal class OnboardingViewModel @Inject constructor(
 
     override fun reduce(state: State, event: Event): State = when (event) {
         is Event.TurnSent -> state.copy(
-            history = state.history + OnboardingMessage.User(event.text),
+            history = state.history + MessageUiState.User(event.text),
             turnSeq = state.turnSeq + 1,
             thinking = true,
             stuck = false,
@@ -100,7 +106,7 @@ internal class OnboardingViewModel @Inject constructor(
 
         is Event.DumpItemToggled -> state.copy(
             history = state.history.map {
-                if (it is OnboardingMessage.DumpCard && it.id == event.cardId) {
+                if (it is MessageUiState.DumpCard && it.id == event.cardId) {
                     it.copy(checked = it.checked.toggle(event.taskId))
                 } else {
                     it
@@ -111,12 +117,12 @@ internal class OnboardingViewModel @Inject constructor(
         is Event.CardSaved -> {
             val history = state.history.map {
                 when {
-                    it is OnboardingMessage.DumpCard && it.id == event.cardId -> it.copy(saved = true)
-                    it is OnboardingMessage.SplitCard && it.id == event.cardId -> it.copy(saved = true)
+                    it is MessageUiState.DumpCard && it.id == event.cardId -> it.copy(saved = true)
+                    it is MessageUiState.SplitCard && it.id == event.cardId -> it.copy(saved = true)
                     else -> it
                 }
             }
-            state.copy(history = if (state.done) history else history + doneBubble())
+            state.copy(history = if (state.done) history else history + Done)
         }
 
         is Event.ThumbsUpToggled -> state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
@@ -165,7 +171,7 @@ internal class OnboardingViewModel @Inject constructor(
     }
 
     private fun onSaveDumpCard(cardId: String) {
-        val card = currentState.history.filterIsInstance<OnboardingMessage.DumpCard>()
+        val card = currentState.history.filterIsInstance<MessageUiState.DumpCard>()
             .find { it.id == cardId } ?: return
         val picked = card.items.filter { it.id in card.checked }
         if (picked.isEmpty()) return
@@ -187,7 +193,7 @@ internal class OnboardingViewModel @Inject constructor(
     }
 
     private fun onSaveSplitCard(cardId: String) {
-        val card = currentState.history.filterIsInstance<OnboardingMessage.SplitCard>()
+        val card = currentState.history.filterIsInstance<MessageUiState.SplitCard>()
             .find { it.id == cardId } ?: return
         val parent = card.parent
         launchWrite {
@@ -280,3 +286,22 @@ internal class OnboardingViewModel @Inject constructor(
 
     private fun Set<String>.toggle(id: String): Set<String> = if (id in this) this - id else this + id
 }
+
+/**
+ * 신고 본문 — 서버로 가는 페이로드라 접두 문구는 코드 상수다. 리소스 문구(시드·완주·업데이트 안내)는
+ * AI 답변이 아니고 ViewModel이 풀 수 없어 싣지 않는다.
+ */
+private fun serializeTranscript(messages: List<MessageUiState>, targetId: String): String =
+    messages.mapNotNull { message ->
+        when (message) {
+            is MessageUiState.Ai -> (message.text as? UiText.Raw)?.let {
+                (if (message.id == targetId) "[신고 대상] " else "") + "AI: ${it.value}"
+            }
+            is MessageUiState.User -> "사용자: ${message.text}"
+            MessageUiState.Typing, MessageUiState.HomeCta -> null
+            is MessageUiState.DumpCard -> message.items.joinToString("\n") { "AI: - ${it.title}" }
+            is MessageUiState.SplitCard ->
+                (listOf("AI: ${message.parent.title}") + message.parent.subtasks.map { "- ${it.title}" })
+                    .joinToString("\n")
+        }
+    }.joinToString("\n")

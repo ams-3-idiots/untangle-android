@@ -42,6 +42,10 @@ import com.untangle.feature.onboarding.R
 import com.untangle.feature.onboarding.presentation.component.OnboardingInputStrip
 import com.untangle.feature.onboarding.presentation.component.OnboardingMessageItem
 import com.untangle.feature.onboarding.presentation.component.SplitOptionsPanel
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract
+import com.untangle.feature.onboarding.presentation.contract.constants.ONBOARDING_PICKS
+import com.untangle.feature.onboarding.presentation.contract.constants.splitRequestText
+import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
 
 @Composable
 internal fun OnboardingScreen(
@@ -149,8 +153,8 @@ internal fun OnboardingScreen(
                             message = message,
                             previous = previous,
                             // 카드는 tasks 턴의 답 — 피드백은 바로 앞 결과 버블의 턴 스코프 id에 붙는다.
-                            turnId = if (message is OnboardingMessage.DumpCard || message is OnboardingMessage.SplitCard) {
-                                messages.subList(0, index).filterIsInstance<OnboardingMessage.Ai>().lastOrNull()?.id
+                            turnId = if (message is MessageUiState.DumpCard || message is MessageUiState.SplitCard) {
+                                messages.subList(0, index).filterIsInstance<MessageUiState.Ai>().lastOrNull()?.id
                             } else {
                                 null
                             },
@@ -220,15 +224,15 @@ private val DISCLOSURE_FLOAT_OFFSET = 20.dp
 private var aiDisclosureConsumed = false
 
 /** 히스토리는 append·제자리 교체만 해야 인덱스가 안정 키로 남는다. */
-private fun OnboardingContract.State.messageKey(index: Int, message: OnboardingMessage): Any = when {
+private fun OnboardingContract.State.messageKey(index: Int, message: MessageUiState): Any = when {
     index < history.size -> index
-    message == OnboardingMessage.HomeCta -> "home_cta"
+    message == MessageUiState.HomeCta -> "home_cta"
     else -> "typing"
 }
 
-private fun OnboardingMessage.startsTurnGroup(previous: OnboardingMessage?): Boolean = when (this) {
-    is OnboardingMessage.Ai -> previous !is OnboardingMessage.Ai
-    is OnboardingMessage.User, OnboardingMessage.Typing -> true
+private fun MessageUiState.startsTurnGroup(previous: MessageUiState?): Boolean = when (this) {
+    is MessageUiState.Ai -> previous !is MessageUiState.Ai
+    is MessageUiState.User, MessageUiState.Typing -> true
     else -> false
 }
 

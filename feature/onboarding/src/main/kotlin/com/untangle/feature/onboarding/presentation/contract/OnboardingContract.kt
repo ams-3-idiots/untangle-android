@@ -1,13 +1,15 @@
-package com.untangle.feature.onboarding.presentation
+package com.untangle.feature.onboarding.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.onboarding.domain.model.ChatTurn
+import com.untangle.feature.onboarding.presentation.contract.constants.Done
+import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
 
 internal interface OnboardingContract {
 
     data class State(
-        val history: List<OnboardingMessage>,
+        val history: List<MessageUiState>,
         val aiSessionId: String? = null,
         val turnSeq: Int = 0,
         val thinking: Boolean = false,
@@ -19,16 +21,16 @@ internal interface OnboardingContract {
         val reportTargetId: String? = null,
     ) : BaseContract.State {
 
-        val messages: List<OnboardingMessage>
+        val messages: List<MessageUiState>
             get() = buildList {
                 addAll(history)
-                if (thinking) add(OnboardingMessage.Typing)
-                if (homeCtaVisible) add(OnboardingMessage.HomeCta)
+                if (thinking) add(MessageUiState.Typing)
+                if (homeCtaVisible) add(MessageUiState.HomeCta)
             }
 
-        val picksVisible: Boolean get() = !thinking && history.none { it is OnboardingMessage.User }
+        val picksVisible: Boolean get() = !thinking && history.none { it is MessageUiState.User }
 
-        val done: Boolean get() = history.any { it is OnboardingMessage.Ai && it.id == DONE_ID }
+        val done: Boolean get() = history.any { it is MessageUiState.Ai && it.id == Done.id }
 
         /**
          * 둘을 한 불리언으로 합치지 않는다 — 합치면 AI 실패가 입력까지 잠가, 아무것도 저장하지 못한 사용자가
