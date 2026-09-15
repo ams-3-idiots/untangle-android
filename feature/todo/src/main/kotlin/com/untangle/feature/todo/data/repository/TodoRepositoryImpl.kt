@@ -10,7 +10,6 @@ import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.todo.data.mapper.toCode
 import com.untangle.feature.todo.data.mapper.toDomain
 import com.untangle.feature.todo.data.mapper.toSubtask
-import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
@@ -43,10 +42,13 @@ internal class TodoRepositoryImpl internal constructor(
      * 4시를 넘기면 다음 진입(구독 재생성)에야 반영된다. 살아 있는 시계를 흘리는 복잡도가 이득보다 커 허용.
      */
     override fun observeHomeTasks(): Flow<List<Todo>> =
-        dao.observeHome(logicalTodayKey(clock)).map { rows -> rows.map(TaskEntity::toDomain) }
-
-    override fun observeSubtasks(): Flow<List<Subtask>> =
-        dao.observeSubtasks().map { rows -> rows.map(TaskEntity::toSubtask) }
+        dao.observeHome(logicalTodayKey(clock)).map { rows ->
+            val (parents, children) = rows.partition { it.parentId == null }
+            val byParent = children.groupBy(TaskEntity::parentId)
+            parents.map { parent ->
+                parent.toDomain().copy(subtasks = byParent[parent.id].orEmpty().map(TaskEntity::toSubtask))
+            }
+        }
 
     override fun observeArchived(): Flow<List<Todo>> =
         dao.observeArchived().map { rows -> rows.map(TaskEntity::toDomain) }
@@ -136,10 +138,10 @@ internal class TodoRepositoryImpl internal constructor(
     private suspend fun staleActive(today: String): List<Todo> {
         val parents = dao.getStaleActive(today)
         if (parents.isEmpty()) return emptyList()
-        // suspend 하위 쿼리가 없어 flat 스트림을 `first()`로 스냅샷 떠 붙인다 — 하루 한 번 도는 경로다.
-        val byParent = dao.observeSubtasks().first().groupBy(TaskEntity::parentId)
+        // 부모별 쿼리 N+1 — 하루 한 번 도는 경로라 비용을 허용한다.
         return parents.map { parent ->
-            parent.toDomain().copy(subtasks = byParent[parent.id].orEmpty().map(TaskEntity::toSubtask))
+            val subtasks = dao.observeSubtasks(parent.id).first().map(TaskEntity::toSubtask)
+            parent.toDomain().copy(subtasks = subtasks)
         }
     }
 

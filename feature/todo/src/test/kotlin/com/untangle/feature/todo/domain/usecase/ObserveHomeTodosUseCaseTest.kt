@@ -4,11 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.TodoHome
 import com.untangle.feature.todo.domain.repository.TodoRepository
-import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -25,70 +23,13 @@ class ObserveHomeTodosUseCaseTest {
     private val useCase = ObserveHomeTodosUseCase(repository)
 
     @Test
-    fun invoke_attachesChildrenToTheirParents_acrossActiveAndDone() = runTest {
-        every { repository.observeHomeTasks() } returns flowOf(
-            listOf(todo(id = "p1"), todo(id = "p2"), todo(id = "p3", status = TaskStatus.DONE)),
-        )
-        every { repository.observeSubtasks() } returns flowOf(
-            listOf(
-                subtask(id = "s1", parentId = "p1"),
-                subtask(id = "s2", parentId = "p1"),
-                subtask(id = "s3", parentId = "p3"),
-            ),
-        )
-
-        val home = useCase().first()
-
-        assertThat(home.active.map { it.id }).containsExactly("p1", "p2").inOrder()
-        assertThat(home.done.map { it.id }).containsExactly("p3")
-        assertThat(home.active.first { it.id == "p1" }.subtasks.map { it.id }).containsExactly("s1", "s2")
-        assertThat(home.active.first { it.id == "p2" }.subtasks).isEmpty()
-        assertThat(home.done.first { it.id == "p3" }.subtasks.map { it.id }).containsExactly("s3")
-    }
-
-    @Test
-    fun invoke_orphanChildWithNoMatchingParent_isDropped() = runTest {
-        every { repository.observeHomeTasks() } returns flowOf(listOf(todo(id = "p1")))
-        every { repository.observeSubtasks() } returns flowOf(listOf(subtask(id = "orphan", parentId = "ghost")))
-
-        val home = useCase().first()
-
-        assertThat(home.active.first { it.id == "p1" }.subtasks).isEmpty()
-        assertThat(home.active.flatMap { it.subtasks } + home.done.flatMap { it.subtasks }).isEmpty()
-    }
-
-    @Test
-    fun invoke_emptyStreams_yieldEmptyHome() = runTest {
+    fun invoke_emptyStream_yieldsEmptyHome() = runTest {
         every { repository.observeHomeTasks() } returns flowOf(emptyList())
-        every { repository.observeSubtasks() } returns flowOf(emptyList())
 
         val home = useCase().first()
 
         assertThat(home.active).isEmpty()
         assertThat(home.done).isEmpty()
-    }
-
-    @Test
-    fun invoke_parentWithoutSubtasks_getsEmptyList() = runTest {
-        every { repository.observeHomeTasks() } returns flowOf(listOf(todo(id = "p1")))
-        every { repository.observeSubtasks() } returns flowOf(emptyList())
-
-        val home = useCase().first()
-
-        assertThat(home.active).hasSize(1)
-        assertThat(home.active.single().subtasks).isEmpty()
-    }
-
-    @Test
-    fun invoke_subscribesToASingleParentStream() = runTest {
-        every { repository.observeHomeTasks() } returns flowOf(emptyList())
-        every { repository.observeSubtasks() } returns flowOf(emptyList())
-
-        useCase().first()
-
-        // 부모를 두 스트림으로 되돌리면 각 스트림이 따로 재방출해 status 전이 중 한 행이 양쪽에
-        // 동시에 실린다 — 홈은 그 둘을 한 key 공간에 이어 붙인다.
-        verify(exactly = 1) { repository.observeHomeTasks() }
     }
 
     @Test
@@ -101,7 +42,6 @@ class ObserveHomeTodosUseCaseTest {
             todo(id = "d2", status = TaskStatus.DONE),
         )
         every { repository.observeHomeTasks() } returns flowOf(rows)
-        every { repository.observeSubtasks() } returns flowOf(emptyList())
 
         val home = useCase().first()
 
@@ -122,7 +62,6 @@ class ObserveHomeTodosUseCaseTest {
                 todo(id = "early", remindAt = nine),
             ),
         )
-        every { repository.observeSubtasks() } returns flowOf(emptyList())
 
         val home = useCase().first()
 
@@ -141,7 +80,6 @@ class ObserveHomeTodosUseCaseTest {
                 todo(id = "d1", status = TaskStatus.DONE, remindAt = nine),
             ),
         )
-        every { repository.observeSubtasks() } returns flowOf(emptyList())
 
         val home = useCase().first()
 
@@ -153,7 +91,6 @@ class ObserveHomeTodosUseCaseTest {
     fun invoke_acrossAStatusTransition_neverPutsTheSameIdInBothLists() = runTest {
         val rows = MutableStateFlow(listOf(todo(id = "t1"), todo(id = "t2")))
         every { repository.observeHomeTasks() } returns rows
-        every { repository.observeSubtasks() } returns flowOf(emptyList())
 
         // Unconfined이라 상류 변경이 그 자리에서 방출로 이어진다 — 중간 상태가 하나라도 새어 나오면
         // 이 목록에 그대로 남는다.

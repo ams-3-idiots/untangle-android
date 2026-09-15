@@ -3,7 +3,6 @@ package com.untangle.core.database
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
@@ -102,82 +101,86 @@ class TaskDaoTest {
         }
 
     @Test
-    fun observeActive_ordersByImportanceNullLastThenSortOrder() = runTest {
+    fun observeHome_ordersActiveByImportanceNullLastThenSortOrder_thenDoneBySortOrderOnly() = runTest {
         seed(
             task(id = "iNull", importance = null, sortOrder = 1024),
             task(id = "i3", importance = 3, sortOrder = 1024),
             task(id = "i2b", importance = 2, sortOrder = 2048),
             task(id = "i2a", importance = 2, sortOrder = 1024),
             task(id = "i1", importance = 1, sortOrder = 1024),
-        )
-
-        dao.observeActive(DAY).test {
-            val ids = awaitItem().map { it.id }
-            assertThat(ids).containsExactly("i1", "i2a", "i2b", "i3", "iNull").inOrder()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun observeActive_excludesChildrenDoneAndDeleted() = runTest {
-        seed(
-            task(id = "parent", importance = 1, sortOrder = 1024),
-            task(id = "child", parentId = "parent", status = "active", sortOrder = 1024),
-            task(id = "doneTop", status = "done", sortOrder = 2048),
-            task(id = "deletedTop", status = "active", sortOrder = 3072, deletedAt = T1),
-        )
-
-        val ids = dao.observeActive(DAY).first().map { it.id }
-
-        assertThat(ids).containsExactly("parent")
-        assertThat(ids).containsNoneOf("child", "doneTop", "deletedTop")
-    }
-
-    @Test
-    fun observeActiveAndDone_matchTheDayExactly_excludingOtherDaysAndUnassigned() = runTest {
-        seed(
-            task(id = "todayA", plannedFor = TODAY, status = "active", sortOrder = 1024),
-            task(id = "todayD", plannedFor = TODAY, status = "done", sortOrder = 2048),
-            task(id = "prevA", plannedFor = DAY_PREV, status = "active", sortOrder = 3072),
-            task(id = "prevD", plannedFor = DAY_PREV, status = "done", sortOrder = 4096),
-            task(id = "futureA", plannedFor = DAY_FUTURE, status = "active", sortOrder = 5120),
-            task(id = "unassignedA", plannedFor = null, status = "active", sortOrder = 6144),
-            task(id = "unassignedD", plannedFor = null, status = "done", sortOrder = 7168),
-        )
-
-        assertThat(dao.observeActive(TODAY).first().map { it.id }).containsExactly("todayA")
-        assertThat(dao.observeDone(TODAY).first().map { it.id }).containsExactly("todayD")
-        // 어제 키로 읽으면 어제 것만 — 쿼리에 상수 날짜가 박히면 여기서만 깨진다.
-        assertThat(dao.observeActive(DAY_PREV).first().map { it.id }).containsExactly("prevA")
-        assertThat(dao.observeDone(DAY_PREV).first().map { it.id }).containsExactly("prevD")
-    }
-
-    /**
-     * 정렬 계약: 홈 한 스트림의 순서는 `observeActive + observeDone` 을 이어 붙인 것과 정확히 같아야
-     * 한다. 규칙을 여기 복제하면 두 구현이 함께 틀려도 통과하므로 두 경로를 실제로 실행해 대조한다.
-     * done 행에 importance 를 섞어 두는 것이 핵심 — done 블록은 sort_order 만 따르므로, 홈 쿼리가
-     * done 에도 importance 를 적용하면 여기서만 갈라진다.
-     */
-    @Test
-    fun observeHome_reproducesObserveActiveFollowedByObserveDone() = runTest {
-        seed(
-            task(id = "iNull", importance = null, sortOrder = 1024),
-            task(id = "i3", importance = 3, sortOrder = 1024),
-            task(id = "i2b", importance = 2, sortOrder = 2048),
-            task(id = "i2a", importance = 2, sortOrder = 1024),
-            task(id = "i1", importance = 1, sortOrder = 1024),
+            // done 행의 importance 를 sort_order 와 어긋나게 둔다 — done 블록이 importance 를
+            // 따르면 여기서 갈라진다.
             task(id = "dHigh", importance = 1, status = "done", sortOrder = 2048),
             task(id = "dLow", importance = 3, status = "done", sortOrder = 1024),
             task(id = "dNull", importance = null, status = "done", sortOrder = 3072),
         )
 
-        val expected = dao.observeActive(DAY).first().map { it.id } +
-            dao.observeDone(DAY).first().map { it.id }
-        val actual = dao.observeHome(DAY).first().map { it.id }
+        assertThat(dao.observeHome(DAY).first().map { it.id })
+            .containsExactly("i1", "i2a", "i2b", "i3", "iNull", "dLow", "dHigh", "dNull")
+            .inOrder()
+    }
 
-        // 양쪽이 비어서 통과하는 vacuous green 방지 — 순서 규칙 자체는 복제하지 않는다.
-        assertThat(expected).hasSize(8)
-        assertThat(actual).isEqualTo(expected)
+    @Test
+    fun observeHome_appendsChildrenAfterAllParents_inSortOrderOnly() = runTest {
+        seed(
+            task(id = "pA", importance = 2, sortOrder = 1024),
+            task(id = "pB", importance = 1, sortOrder = 2048),
+            task(id = "pD", status = "done", sortOrder = 3072),
+            task(id = "cA1", parentId = "pA", importance = 1, status = "done", sortOrder = 3072),
+            task(id = "cA2", parentId = "pA", importance = null, sortOrder = 1024),
+            task(id = "cB1", parentId = "pB", importance = 3, sortOrder = 2048),
+            task(id = "cD1", parentId = "pD", importance = 2, status = "done", sortOrder = 4096),
+        )
+
+        assertThat(dao.observeHome(DAY).first().map { it.id })
+            .containsExactly("pB", "pA", "pD", "cA2", "cB1", "cA1", "cD1")
+            .inOrder()
+    }
+
+    @Test
+    fun observeHome_includesOldDatedChildrenOfARestoredParent() = runTest {
+        seed(
+            task(id = "carried", plannedFor = DAY_PREV, sortOrder = 1024),
+            task(id = "carriedChild", parentId = "carried", plannedFor = DAY_PREV, sortOrder = 1024),
+        )
+
+        dao.archiveStaleActive(today = TODAY, updatedAt = T1)
+        dao.restore("carried", plannedFor = TODAY, updatedAt = T1)
+
+        assertThat(dao.getTask("carriedChild")!!.plannedFor).isEqualTo(DAY_PREV)
+        assertThat(dao.observeHome(TODAY).first().map { it.id })
+            .containsExactly("carried", "carriedChild")
+            .inOrder()
+    }
+
+    @Test
+    fun observeHome_excludesDeletedChildren_andChildrenOfOtherDayArchivedOrDeletedParents() = runTest {
+        seed(
+            task(id = "today", plannedFor = TODAY, sortOrder = 1024),
+            task(id = "otherDay", plannedFor = DAY_PREV, sortOrder = 2048),
+            task(id = "archived", plannedFor = TODAY, status = "archived", sortOrder = 3072),
+            task(id = "deletedParent", plannedFor = TODAY, sortOrder = 4096, deletedAt = T1),
+            task(id = "liveChild", parentId = "today", plannedFor = TODAY, sortOrder = 1024),
+            task(
+                id = "deletedChild",
+                parentId = "today",
+                plannedFor = TODAY,
+                sortOrder = 2048,
+                deletedAt = T1,
+            ),
+            task(id = "otherDayChild", parentId = "otherDay", plannedFor = TODAY, sortOrder = 1024),
+            task(id = "archivedChild", parentId = "archived", plannedFor = TODAY, sortOrder = 1024),
+            task(
+                id = "deletedParentChild",
+                parentId = "deletedParent",
+                plannedFor = TODAY,
+                sortOrder = 1024,
+            ),
+        )
+
+        assertThat(dao.observeHome(TODAY).first().map { it.id })
+            .containsExactly("today", "liveChild")
+            .inOrder()
     }
 
     /** 이 쿼리가 막는 결함의 직접 표현 — 한 행이 active·done 두 리스트에 동시에 나타날 수 없다. */
@@ -197,20 +200,21 @@ class TaskDaoTest {
     }
 
     @Test
-    fun observeHome_matchesTheDayExactly_excludingArchivedChildrenAndDeleted() = runTest {
+    fun observeHome_matchesTheDayExactly_excludingUnassignedArchivedAndDeleted() = runTest {
         seed(
             task(id = "todayA", plannedFor = TODAY, status = "active", sortOrder = 1024),
             task(id = "todayD", plannedFor = TODAY, status = "done", sortOrder = 2048),
             task(id = "prevA", plannedFor = DAY_PREV, status = "active", sortOrder = 3072),
-            task(id = "futureA", plannedFor = DAY_FUTURE, status = "active", sortOrder = 4096),
-            task(id = "unassignedA", plannedFor = null, status = "active", sortOrder = 5120),
-            task(id = "archived", plannedFor = TODAY, status = "archived", sortOrder = 6144),
-            task(id = "child", parentId = "todayA", plannedFor = TODAY, sortOrder = 1024),
+            task(id = "prevD", plannedFor = DAY_PREV, status = "done", sortOrder = 4096),
+            task(id = "futureA", plannedFor = DAY_FUTURE, status = "active", sortOrder = 5120),
+            task(id = "unassignedA", plannedFor = null, status = "active", sortOrder = 6144),
+            task(id = "unassignedD", plannedFor = null, status = "done", sortOrder = 7168),
+            task(id = "archived", plannedFor = TODAY, status = "archived", sortOrder = 8192),
             task(
                 id = "deleted",
                 plannedFor = TODAY,
                 status = "active",
-                sortOrder = 7168,
+                sortOrder = 9216,
                 deletedAt = T1,
             ),
         )
@@ -218,7 +222,8 @@ class TaskDaoTest {
         assertThat(dao.observeHome(TODAY).first().map { it.id })
             .containsExactly("todayA", "todayD").inOrder()
         // 어제 키로 읽으면 어제 것만 — 쿼리에 상수 날짜가 박히면 여기서만 깨진다.
-        assertThat(dao.observeHome(DAY_PREV).first().map { it.id }).containsExactly("prevA")
+        assertThat(dao.observeHome(DAY_PREV).first().map { it.id })
+            .containsExactly("prevA", "prevD").inOrder()
     }
 
     @Test
@@ -255,9 +260,10 @@ class TaskDaoTest {
         assertThat(dao.getTask("liveTop")).isNotNull()
         assertThat(dao.getTask("deletedTop")).isNull()
 
-        assertThat(dao.observeDone(DAY).first().map { it.id }).containsExactly("doneLive")
+        assertThat(dao.observeHome(DAY).first().map { it.id })
+            .containsExactly("liveTop", "doneLive", "subLive").inOrder()
         assertThat(dao.observeArchived().first().map { it.id }).containsExactly("archLive")
-        assertThat(dao.observeSubtasks().first().map { it.id }).containsExactly("subLive")
+        assertThat(dao.observeSubtasks("liveTop").first().map { it.id }).containsExactly("subLive")
     }
 
     @Test
@@ -319,7 +325,7 @@ class TaskDaoTest {
         // 삭제된 행의 알람을 취소하려면 그 행이 결과에 실려 와야 한다 — soft delete 가드의 예외.
         assertThat(dao.observeRemindable().first().map { it.id })
             .containsExactly("live", "gone")
-        assertThat(dao.observeActive(DAY).first().map { it.id })
+        assertThat(dao.observeHome(DAY).first().map { it.id })
             .containsExactly("live", "none")
     }
 
@@ -328,12 +334,12 @@ class TaskDaoTest {
         seed(task(id = "x", importance = 1, sortOrder = 1024))
         assertThat(dao.getTask("x")).isNotNull()
         // 행이 먼저 보여야 아래 isEmpty() 가 엉뚱한 이유(예: 날짜 키 불일치)로 통과하지 않는다.
-        assertThat(dao.observeActive(DAY).first().map { it.id }).containsExactly("x")
+        assertThat(dao.observeHome(DAY).first().map { it.id }).containsExactly("x")
 
         dao.softDelete("x", deletedAt = T1, updatedAt = T1)
 
         assertThat(dao.getTask("x")).isNull()
-        assertThat(dao.observeActive(DAY).first()).isEmpty()
+        assertThat(dao.observeHome(DAY).first()).isEmpty()
 
         // 물리 잔존의 증거 — 하드 DELETE 였다면 MAX 가 0 으로 떨어져 1024 가 나온다.
         assertThat(dao.nextSortOrder(null)).isEqualTo(2048L)
@@ -519,7 +525,7 @@ class TaskDaoTest {
     }
 
     @Test
-    fun observeSubtasks_overloadsDispatch_andIncludeDoneChildren() = runTest {
+    fun observeSubtasks_returnsOnlyThatParentsLiveChildren_includingDone() = runTest {
         seed(
             task(id = "p1", sortOrder = 1024),
             task(id = "p2", sortOrder = 2048),
@@ -528,12 +534,6 @@ class TaskDaoTest {
             task(id = "c1c", parentId = "p1", status = "active", sortOrder = 3072, deletedAt = T1),
             task(id = "c2a", parentId = "p2", status = "active", sortOrder = 1024),
         )
-
-        dao.observeSubtasks().test {
-            val ids = awaitItem().map { it.id }
-            assertThat(ids).containsExactly("c1a", "c1b", "c2a").inOrder()
-            cancelAndIgnoreRemainingEvents()
-        }
 
         val p1 = dao.observeSubtasks("p1").first().map { it.id }
         assertThat(p1).containsExactly("c1a", "c1b").inOrder()
@@ -664,7 +664,7 @@ class TaskDaoTest {
     }
 
     @Test
-    fun getTasksPlannedFor_includesDoneRows_unlikeObserveActive() = runTest {
+    fun getTasksPlannedFor_includesDoneRows() = runTest {
         seed(
             task(id = "act", plannedFor = DAY_PREV, status = "active", sortOrder = 1024),
             task(id = "fin", plannedFor = DAY_PREV, status = "done", sortOrder = 2048),
@@ -672,7 +672,6 @@ class TaskDaoTest {
 
         assertThat(dao.getTasksPlannedFor(DAY_PREV).map { it.id })
             .containsExactly("act", "fin").inOrder()
-        assertThat(dao.observeActive(DAY_PREV).first().map { it.id }).containsExactly("act")
     }
 
     @Test
@@ -748,7 +747,8 @@ class TaskDaoTest {
         assertThat(dao.getTask("todayActive")!!.status).isEqualTo("active")
         assertThat(dao.getTask("todayActive")!!.updatedAt).isEqualTo(T0)
         assertThat(dao.getTask("todayDone")!!.status).isEqualTo("done")
-        assertThat(dao.observeActive(TODAY).first().map { it.id }).containsExactly("todayActive")
+        assertThat(dao.observeHome(TODAY).first().map { it.id })
+            .containsExactly("todayActive", "todayDone").inOrder()
     }
 
     @Test
@@ -989,12 +989,12 @@ class TaskDaoTest {
         seed(task(id = "carried", plannedFor = DAY_PREV, status = "active", sortOrder = 1024))
 
         dao.archiveStaleActive(today = TODAY, updatedAt = T1)
-        assertThat(dao.observeActive(TODAY).first()).isEmpty()
+        assertThat(dao.observeHome(TODAY).first()).isEmpty()
         assertThat(dao.observeArchived().first().map { it.id }).containsExactly("carried")
 
         dao.restore("carried", plannedFor = TODAY, updatedAt = T1)
 
-        assertThat(dao.observeActive(TODAY).first().map { it.id }).containsExactly("carried")
+        assertThat(dao.observeHome(TODAY).first().map { it.id }).containsExactly("carried")
         assertThat(dao.observeArchived().first()).isEmpty()
     }
 
@@ -1007,7 +1007,7 @@ class TaskDaoTest {
 
         dao.restore("a", plannedFor = TODAY, updatedAt = T1)
 
-        assertThat(dao.observeActive(TODAY).first().map { it.id }).containsExactly("a")
+        assertThat(dao.observeHome(TODAY).first().map { it.id }).containsExactly("a")
         assertThat(dao.observeArchived().first().map { it.id }).containsExactly("b")
         assertThat(dao.getTask("b")!!.plannedFor).isEqualTo(DAY_PREV)
     }
@@ -1030,10 +1030,8 @@ class TaskDaoTest {
 
         dao.deleteAll()
 
-        assertThat(dao.observeActive(DAY).first()).isEmpty()
-        assertThat(dao.observeDone(DAY).first()).isEmpty()
+        assertThat(dao.observeHome(DAY).first()).isEmpty()
         assertThat(dao.observeArchived().first()).isEmpty()
-        assertThat(dao.observeSubtasks().first()).isEmpty()
         // 소프트 삭제가 아니라 물리 삭제임의 증거 — 할당기의 MAX 는 삭제 행까지 세기 때문이다.
         assertThat(dao.nextSortOrder(null)).isEqualTo(1024L)
         assertThat(dao.nextSortOrder("p1")).isEqualTo(1024L)

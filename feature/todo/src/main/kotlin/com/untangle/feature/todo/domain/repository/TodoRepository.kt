@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.domain.repository
 
-import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import kotlinx.coroutines.flow.Flow
@@ -14,12 +13,9 @@ internal interface TodoRepository {
      * 중간 상태가 새어 나가고, 같은 key 공간을 쓰는 목록이 중복 키로 죽는다.
      *
      * 논리적 오늘(새벽 4시 경계)에 배정된 행만 담는다. 순서는 active 블록(중요도 high→low) 뒤에
-     * done 블록. `subtasks = emptyList()` — 자식 조인은 UseCase 소관.
+     * done 블록. 각 [Todo.subtasks]는 이미 채워져 방출된다.
      */
     fun observeHomeTasks(): Flow<List<Todo>>
-
-    /** 부모 구분 없는 하위 행 **전체** — [Subtask.parentId]로 UseCase가 groupBy 조인한다. */
-    fun observeSubtasks(): Flow<List<Subtask>>
 
     /** 홈과 달리 **날짜 필터가 없다** — 보관함은 전체 기간을 모아 보는 화면이다. */
     fun observeArchived(): Flow<List<Todo>>
