@@ -31,8 +31,6 @@ private const val PARAM_SUBTASK_VISIBLE_COUNT = "subtask_visible_count"
 
 private const val SOURCE_MANUAL = "manual"
 
-private const val SOURCE_SUBTASK = "subtask"
-
 /**
  * 홈·상세 시트는 강제 온보딩 구간이 끝난 뒤에만 닿아 언제나 false다. 상수라도 싣는 이유는
  * 활성화 분자가 `onboarding = false`로 걸러지기 때문 — 컬럼이 비면 그 필터가 이벤트를 통째로 떨어뜨린다.
@@ -42,7 +40,6 @@ private const val TODO_ONBOARDING = false
 /** 제목 원문은 싣지 않는다 — [titleLength]만(프라이버시 + GA4 100자 제한). */
 internal fun AnalyticsHelper.logTaskCreated(
     taskId: String,
-    parentId: String?,
     sizeAtCreation: Int?,
     titleLength: Int,
 ) = logEvent(
@@ -50,10 +47,9 @@ internal fun AnalyticsHelper.logTaskCreated(
     params = mapOf(
         PARAM_TASK_ID to taskId,
         PARAM_ONBOARDING to TODO_ONBOARDING,
-        PARAM_SOURCE to if (parentId == null) SOURCE_MANUAL else SOURCE_SUBTASK,
+        PARAM_SOURCE to SOURCE_MANUAL,
         PARAM_SIZE_AT_CREATION to sizeAtCreation,
         PARAM_TITLE_LENGTH to titleLength,
-        PARAM_PARENT_ID to parentId,
     ),
 )
 

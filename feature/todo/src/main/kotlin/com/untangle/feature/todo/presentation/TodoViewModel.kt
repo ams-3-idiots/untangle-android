@@ -21,7 +21,9 @@ import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
+import com.untangle.feature.todo.logTaskCreated
 import com.untangle.feature.todo.logTaskDetailViewed
+import com.untangle.feature.todo.logTaskListViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
@@ -63,6 +65,16 @@ internal class TodoViewModel @Inject constructor(
 
     override fun handleIntent(intent: TodoContract.Intent) {
         when (intent) {
+            TodoContract.Intent.Enter -> viewModelScope.launch {
+                val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
+                val success = loaded.home as? TodoHomeUiState.Success
+                analyticsHelper.logTaskListViewed(
+                    visibleCount = success?.totalCount ?: 0,
+                    activeCount = success?.active?.size ?: 0,
+                    subtaskVisibleCount = success?.subtaskVisibleCount ?: 0,
+                )
+            }
+
             is TodoContract.Intent.ToggleDone ->
                 onToggleDone(intent.todo)
 
@@ -91,7 +103,13 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.SubmitNewTodo -> {
                 dispatch(TodoContract.Event.AddSheetClosed)
                 viewModelScope.launch {
-                    if (addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, intent.remindAt)) {
+                    val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, intent.remindAt)
+                    analyticsHelper.logTaskCreated(
+                        taskId = added.id,
+                        sizeAtCreation = intent.estimatedMinutes,
+                        titleLength = intent.title.trim().length,
+                    )
+                    if (added.isReminderRejected) {
                         notifyReminderRejected()
                     }
                     // 삽입이 끝난 뒤에 묻는다 — 앞에서 부르면 판정이 방금 적은 행을 못 본다.
@@ -251,12 +269,47 @@ internal class TodoViewModel @Inject constructor(
         val edit = currentState.edit
         dispatch(TodoContract.Event.EditClosed)
         if (edit != null) {
+            logEditTransitions(edit.origin, edit.draft)
             viewModelScope.launch {
                 if (saveTodoEditUseCase(edit.origin.toEditDraft(), edit.draft)) notifyReminderRejected()
             }
         }
         return edit?.origin?.id
     }
+
+    /** 조건은 [SaveTodoEditUseCase]의 토글 분기와 같아야 한다 — 이벤트가 실제 쓰기와 1:1로 대응한다. */
+    private fun logEditTransitions(origin: Todo, draft: TodoEditDraft) {
+        val originDone = origin.status == TaskStatus.DONE
+        if (draft.isDone != originDone) {
+            analyticsHelper.logTaskStatusChanged(
+                taskId = origin.id,
+                parentId = null,
+                from = origin.status,
+                to = statusOf(draft.isDone),
+                sizeAtCreation = origin.estimatedMinutes,
+                subtaskCount = origin.subtasks.size,
+                completedSubtasks = origin.subtasks.count { it.isDone },
+            )
+        }
+
+        val saved = origin.subtasks.associateBy { it.id }
+        draft.subtasks.forEach { row ->
+            val stored = row.remoteId?.let(saved::get) ?: return@forEach
+            if (row.isDone != stored.isDone) {
+                analyticsHelper.logTaskStatusChanged(
+                    taskId = stored.id,
+                    parentId = origin.id,
+                    from = statusOf(stored.isDone),
+                    to = statusOf(row.isDone),
+                    sizeAtCreation = stored.estimatedMinutes,
+                    subtaskCount = 0,
+                    completedSubtasks = 0,
+                )
+            }
+        }
+    }
+
+    private fun statusOf(isDone: Boolean) = if (isDone) TaskStatus.DONE else TaskStatus.ACTIVE
 
     /**
      * 거부는 아무것도 쓰지 않아 저장된 시각이 곧 이전 값이다 — 되돌릴 초안은 시트와 함께 이미 사라졌다.

@@ -28,6 +28,8 @@ internal interface TodoContract {
 
     sealed interface Intent : BaseContract.Intent {
 
+        data object Enter : Intent
+
         data class ToggleDone(val todo: Todo) : Intent
 
         data class EditTodo(val id: String) : Intent

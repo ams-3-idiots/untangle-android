@@ -14,18 +14,23 @@ import javax.inject.Inject
 internal class AddTodoUseCase @Inject constructor(
     private val repository: TodoRepository,
 ) {
-    /** @return 알림 시각이 지난 시각이라 저장되지 않았으면 `true`. */
     suspend operator fun invoke(
         title: String,
         estimatedMinutes: Int?,
         memo: String? = null,
         remindAt: LocalTime? = null,
-    ): Boolean {
+    ): AddedTodo {
         val id = repository.add(
             title = title.trim(),
             estimatedMinutes = estimatedMinutes,
             memo = memo?.trim()?.takeIf(String::isNotEmpty),
         )
-        return remindAt != null && !repository.setRemindAt(id, remindAt)
+        return AddedTodo(
+            id = id,
+            isReminderRejected = remindAt != null && !repository.setRemindAt(id, remindAt),
+        )
     }
 }
+
+/** @param isReminderRejected 알림 시각이 지난 시각이라 저장되지 않았으면 `true`. */
+internal data class AddedTodo(val id: String, val isReminderRejected: Boolean)
