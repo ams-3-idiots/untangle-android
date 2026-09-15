@@ -9,6 +9,7 @@ import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.model.todo.toEditDraft
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import java.time.LocalTime
 
 internal interface TodoContract {
@@ -21,8 +22,7 @@ internal interface TodoContract {
      * @param editDraft 수정 시트가 그리는 값. `null`이면 시트가 닫혀 있다.
      */
     data class State(
-        val active: List<Todo> = emptyList(),
-        val done: List<Todo> = emptyList(),
+        val home: TodoHomeUiState = TodoHomeUiState(),
         val isLoading: Boolean = true,
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
@@ -35,20 +35,12 @@ internal interface TodoContract {
         val feedbackStage: FeedbackStageUiState? = null,
     ) : BaseContract.State {
 
-        val items: List<Todo> get() = active + done
-
-        val completedCount: Int get() = done.size
-
-        val totalCount: Int get() = items.size
-
-        val isEmpty: Boolean get() = active.isEmpty() && done.isEmpty()
-
         /**
          * `TodoCard`의 렌더 규칙(활성 + 펼침 + 미완료 자식)을 그대로 따라야 "화면에 보이는 하위 행 수"라는
          * 뜻이 유지된다 — 카드 렌더가 바뀌면 여기도 함께 바꾼다.
          */
         val subtaskVisibleCount: Int
-            get() = active
+            get() = home.active
                 .filter { it.id !in collapsedIds }
                 .sumOf { parent -> parent.subtasks.count { !it.isDone } }
 

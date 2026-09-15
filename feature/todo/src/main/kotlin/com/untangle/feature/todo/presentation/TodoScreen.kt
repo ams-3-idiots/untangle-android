@@ -157,7 +157,7 @@ private enum class TodoBody { Loading, Empty, Items }
 private val TodoContract.State.body: TodoBody
     get() = when {
         isLoading -> TodoBody.Loading
-        isEmpty -> TodoBody.Empty
+        home.isEmpty -> TodoBody.Empty
         else -> TodoBody.Items
     }
 

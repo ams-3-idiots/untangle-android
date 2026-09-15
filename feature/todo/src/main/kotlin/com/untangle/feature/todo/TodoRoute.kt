@@ -37,15 +37,15 @@ fun TodoRoute(
     LaunchedEffect(Unit) {
         val loaded = snapshotFlow { state }.first { !it.isLoading }
         analyticsHelper.logTaskListViewed(
-            visibleCount = loaded.totalCount,
-            activeCount = loaded.active.size,
+            visibleCount = loaded.home.totalCount,
+            activeCount = loaded.home.active.size,
             subtaskVisibleCount = loaded.subtaskVisibleCount,
         )
     }
 
     // 홈 상태를 키에 함께 넣는 이유: 진입 직후엔 로딩이라 한 번은 그냥 흘러가고, 첫 Room 방출로
     // "오늘 0개"가 확정된 순간 다시 물어야 한다.
-    LaunchedEffect(homeUncovered, state.isLoading, state.isEmpty) {
+    LaunchedEffect(homeUncovered, state.isLoading, state.home.isEmpty) {
         if (homeUncovered) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 

@@ -114,10 +114,10 @@ internal fun HomeHeader(
         }
 
         // 날짜줄↔진행률 칸 12dp(목업 14px 근사). 할 일 0개면 칸 자체를 그리지 않는다.
-        if (state.totalCount > 0) {
+        if (state.home.totalCount > 0) {
             TodayProgressSegments(
-                total = state.totalCount,
-                completed = state.completedCount,
+                total = state.home.totalCount,
+                completed = state.home.completedCount,
                 modifier = Modifier.padding(top = dimens.space3),
             )
         }
