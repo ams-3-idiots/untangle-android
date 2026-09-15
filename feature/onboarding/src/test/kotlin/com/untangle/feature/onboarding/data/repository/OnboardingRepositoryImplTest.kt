@@ -237,7 +237,7 @@ class OnboardingRepositoryImplTest {
         coVerify(exactly = 1) { remote.createSession(any()) }
         coVerify(exactly = 1) { remote.chat("sess-1", any(), any()) }
         // 목록은 호출자가 든다 — strict mock이라 건드리면 여기서 터진다.
-        coVerify(exactly = 0) { dao.observeActive(any()) }
+        coVerify(exactly = 0) { dao.getTasksPlannedFor(any()) }
     }
 
     @Test
@@ -326,9 +326,8 @@ class OnboardingRepositoryImplTest {
     @Test
     fun `sessionTasks lifts every active task assigned to today, in home order`() = runTest {
         val tasks = (1..8).map { taskEntity("t$it", sortOrder = it * 1024L) }
-        coEvery { dao.observeActive(logicalTodayKey()) } returns flowOf(
-            listOf(taskEntity("t0", memo = "메모", sortOrder = 512L)) + tasks,
-        )
+        coEvery { dao.getTasksPlannedFor(logicalTodayKey()) } returns
+            listOf(taskEntity("t0", memo = "메모", sortOrder = 512L)) + tasks
         coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
 
         val lifted = repo.sessionTasks()
@@ -337,13 +336,24 @@ class OnboardingRepositoryImplTest {
             .containsExactly("t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8").inOrder()
         assertThat(lifted.first().description).isEqualTo("메모")
         assertThat(lifted.last().description).isEmpty()
-        // 완료·타인 날짜 행을 거르는 것은 이 쿼리다 — 목록을 다른 소스로 뜨면 홈과 어긋난다.
-        coVerify(exactly = 1) { dao.observeActive(logicalTodayKey()) }
+        coVerify(exactly = 1) { dao.getTasksPlannedFor(logicalTodayKey()) }
+    }
+
+    @Test
+    fun `sessionTasks filters out a done parent, keeping only active ones in order`() = runTest {
+        coEvery { dao.getTasksPlannedFor(any()) } returns listOf(
+            taskEntity("t1", sortOrder = 1024L),
+            taskEntity("t2", status = "done", sortOrder = 2048L),
+            taskEntity("t3", sortOrder = 3072L),
+        )
+        coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
+
+        assertThat(repo.sessionTasks().map { it.id }).containsExactly("t1", "t3").inOrder()
     }
 
     @Test
     fun `sessionTasks keeps only active subtasks, in sort order`() = runTest {
-        coEvery { dao.observeActive(any()) } returns flowOf(listOf(taskEntity("t1")))
+        coEvery { dao.getTasksPlannedFor(any()) } returns listOf(taskEntity("t1"))
         coEvery { dao.observeSubtasks("t1") } returns flowOf(
             listOf(
                 taskEntity("b", parentId = "t1", sortOrder = 2048L),
@@ -504,7 +514,7 @@ class OnboardingRepositoryImplTest {
 
     // [OnboardingRepositoryImpl.applyTurn]이 마지막에 다시 뜨는 반환 스냅샷 — 이 테스트들의 관심사가 아니다.
     private fun stubEmptySnapshot() {
-        coEvery { dao.observeActive(any()) } returns flowOf(emptyList())
+        coEvery { dao.getTasksPlannedFor(any()) } returns emptyList()
     }
 
     private fun sessionTask(

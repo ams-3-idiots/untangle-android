@@ -57,21 +57,23 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
 
-    // 홈과 같은 스트림·같은 순서로 읽는다 — 요청에 싣는 목록은 오늘의 활성 할 일 전부다.
+    // 요청에 싣는 목록은 오늘 배정된 활성 할 일 전부다.
     override suspend fun sessionTasks(): List<Task> =
-        dao.observeActive(logicalTodayKey()).first().map { task ->
-            Task(
-                id = task.id,
-                title = task.title,
-                description = task.memo.orEmpty(),
-                remindAt = task.remindAt,
-                estimatedMinutes = task.estimatedMinutes,
-                subtasks = dao.observeSubtasks(task.id).first()
-                    .filter { it.status == TaskStatus.ACTIVE.toCode() }
-                    .sortedBy { it.sortOrder }
-                    .map { Subtask(id = it.id, title = it.title) },
-            )
-        }
+        dao.getTasksPlannedFor(logicalTodayKey())
+            .filter { it.status == TaskStatus.ACTIVE.toCode() }
+            .map { task ->
+                Task(
+                    id = task.id,
+                    title = task.title,
+                    description = task.memo.orEmpty(),
+                    remindAt = task.remindAt,
+                    estimatedMinutes = task.estimatedMinutes,
+                    subtasks = dao.observeSubtasks(task.id).first()
+                        .filter { it.status == TaskStatus.ACTIVE.toCode() }
+                        .sortedBy { it.sortOrder }
+                        .map { Subtask(id = it.id, title = it.title) },
+                )
+            }
 
     override suspend fun applyTurn(
         sessionId: String,
