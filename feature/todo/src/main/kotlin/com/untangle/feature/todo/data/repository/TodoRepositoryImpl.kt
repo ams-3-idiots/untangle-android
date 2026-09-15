@@ -1,6 +1,7 @@
 package com.untangle.feature.todo.data.repository
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.utcNowIsoMillis
@@ -46,8 +47,12 @@ internal class TodoRepositoryImpl internal constructor(
         analytics: AnalyticsHelper,
     ) : this(dao, userPreferences, analytics, Clock.systemDefaultZone())
 
-    override fun observeHomeTasks(day: String): Flow<List<Todo>> =
-        dao.observeHome(day).map { rows -> rows.map(TaskEntity::toDomain) }
+    /**
+     * **알려진 한계**: 날짜는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채 새벽
+     * 4시를 넘기면 다음 진입(구독 재생성)에야 반영된다. 살아 있는 시계를 흘리는 복잡도가 이득보다 커 허용.
+     */
+    override fun observeHomeTasks(): Flow<List<Todo>> =
+        dao.observeHome(logicalTodayKey(clock)).map { rows -> rows.map(TaskEntity::toDomain) }
 
     override fun observeSubtasks(): Flow<List<Subtask>> =
         dao.observeSubtasks().map { rows -> rows.map(TaskEntity::toSubtask) }
@@ -131,14 +136,22 @@ internal class TodoRepositoryImpl internal constructor(
         dao.softDelete(id, deletedAt = now, updatedAt = now)
     }
 
-    override suspend fun lastDayRecord(today: String): RevisitRecord? {
-        val lastDay = dao.lastRecordDay(today) ?: return null
+    override suspend fun lastDayRecord(): RevisitRecord? {
+        val lastDay = dao.lastRecordDay(logicalTodayKey(clock)) ?: return null
         val rows = dao.getTasksPlannedFor(lastDay)
         if (rows.isEmpty()) return null
         return RevisitRecord(entries = rows.map(TaskEntity::toRevisitEntry))
     }
 
-    override suspend fun staleActive(today: String): List<Todo> {
+    override suspend fun archiveStaleActive(): List<Todo> {
+        val today = logicalTodayKey(clock)
+        // 일괄 UPDATE는 어떤 행이 바뀌었는지 남기지 않고 DB엔 상태 이력도 없어, 보관 직전에 읽어 둔다.
+        val archived = runCatchingCancellable { staleActive(today) }.getOrDefault(emptyList())
+        dao.archiveStaleActive(today = today, updatedAt = utcNowIsoMillis())
+        return archived
+    }
+
+    private suspend fun staleActive(today: String): List<Todo> {
         val parents = dao.getStaleActive(today)
         if (parents.isEmpty()) return emptyList()
         // suspend 하위 쿼리가 없어 flat 스트림을 `first()`로 스냅샷 떠 붙인다 — 하루 한 번 도는 경로다.
@@ -148,10 +161,10 @@ internal class TodoRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun archiveStaleActive(today: String) =
-        dao.archiveStaleActive(today = today, updatedAt = utcNowIsoMillis())
+    /** 1회 스냅샷으로 읽는다 — 계속 구독하면 [markRevisitShownToday]의 기록이 되먹임돼 회고 화면이 스스로 닫힌다. */
+    override suspend fun wasRevisitShownToday(): Boolean =
+        userPreferences.lastRevisitDay.first() == logicalTodayKey(clock)
 
-    override fun observeLastRevisitDay(): Flow<String?> = userPreferences.lastRevisitDay
-
-    override suspend fun setLastRevisitDay(day: String) = userPreferences.setLastRevisitDay(day)
+    override suspend fun markRevisitShownToday() =
+        userPreferences.setLastRevisitDay(logicalTodayKey(clock))
 }
