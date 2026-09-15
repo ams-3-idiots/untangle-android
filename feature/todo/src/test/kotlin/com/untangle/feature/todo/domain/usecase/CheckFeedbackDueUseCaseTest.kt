@@ -7,60 +7,39 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import java.time.LocalDate
 
 class CheckFeedbackDueUseCaseTest {
 
     private val feedback: FeedbackRepository = mockk(relaxUnitFun = true)
     private val useCase = CheckFeedbackDueUseCase(feedback)
 
-    private val today = LocalDate.of(2026, 9, 10)
-    private val yesterday = today.minusDays(1)
-
-    private fun givenDays(vararg days: LocalDate, allowed: Boolean = true) {
-        coEvery { feedback.createdDays() } returns days.toList()
-        coEvery { feedback.isAskAllowed(today) } returns allowed
+    private fun given(allowed: Boolean = true, created: Boolean = true) {
+        coEvery { feedback.isAskAllowed() } returns allowed
+        coEvery { feedback.hasCreatedTodayAndOnAnotherDay() } returns created
     }
 
     @Test
     fun `오늘 적은 할 일이 있고 다른 날의 기록이 있으면 마커를 박고 청한다`() = runTest {
-        givenDays(yesterday, today)
+        given()
 
-        assertThat(useCase(today)).isTrue()
-        coVerify(exactly = 1) { feedback.markAsked(today) }
-    }
-
-    /** 브레인덤프는 한 번의 저장으로 여러 할 일을 쓴다 — 순번을 세면 이 경로가 통째로 걸러진다. */
-    @Test
-    fun `한 번에 여러 할 일이 저장된 날에도 청한다`() = runTest {
-        givenDays(yesterday, today, today, today)
-
-        assertThat(useCase(today)).isTrue()
-        coVerify(exactly = 1) { feedback.markAsked(today) }
+        assertThat(useCase()).isTrue()
+        coVerify(exactly = 1) { feedback.markAsked() }
     }
 
     @Test
-    fun `오늘 적은 할 일이 없으면 청하지 않는다`() = runTest {
-        givenDays(yesterday, yesterday)
+    fun `생성 이력 조건을 채우지 못하면 청하지 않는다`() = runTest {
+        given(created = false)
 
-        assertThat(useCase(today)).isFalse()
-        coVerify(exactly = 0) { feedback.markAsked(any()) }
+        assertThat(useCase()).isFalse()
+        coVerify(exactly = 0) { feedback.markAsked() }
     }
 
     @Test
-    fun `방문 첫날이면 청하지 않는다`() = runTest {
-        givenDays(today)
+    fun `이미 종결됐거나 재청 간격 전이면 생성 이력을 읽지 않고 마커도 박지 않는다`() = runTest {
+        given(allowed = false)
 
-        assertThat(useCase(today)).isFalse()
-        coVerify(exactly = 0) { feedback.markAsked(any()) }
-    }
-
-    @Test
-    fun `이미 종결됐거나 재청 간격 전이면 마커를 박지 않는다`() = runTest {
-        givenDays(yesterday, today, allowed = false)
-
-        assertThat(useCase(today)).isFalse()
-        coVerify(exactly = 0) { feedback.markAsked(any()) }
-        coVerify(exactly = 0) { feedback.createdDays() }
+        assertThat(useCase()).isFalse()
+        coVerify(exactly = 0) { feedback.markAsked() }
+        coVerify(exactly = 0) { feedback.hasCreatedTodayAndOnAnotherDay() }
     }
 }

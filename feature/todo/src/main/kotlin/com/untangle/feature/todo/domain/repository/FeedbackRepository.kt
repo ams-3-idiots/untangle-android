@@ -1,16 +1,14 @@
 package com.untangle.feature.todo.domain.repository
 
-import java.time.LocalDate
-
 internal interface FeedbackRepository {
 
-    /** 할 일이 생성된 논리적 날짜들(중복 포함, 삭제행 포함). */
-    suspend fun createdDays(): List<LocalDate>
+    /** 날짜는 논리적 날짜(04시 경계)로 세고, 삭제된 행도 센다. */
+    suspend fun hasCreatedTodayAndOnAnotherDay(): Boolean
 
-    suspend fun isAskAllowed(today: LocalDate): Boolean
+    suspend fun isAskAllowed(): Boolean
 
     /** 띄우기 직전 호출. 이미 한 번 띄운 적이 있으면(=두 번째) 이번이 마지막이므로 종결도 함께 박는다. */
-    suspend fun markAsked(today: LocalDate)
+    suspend fun markAsked()
 
     /** 성공 시 종결 마커까지 박는다. */
     suspend fun send(text: String): Boolean
