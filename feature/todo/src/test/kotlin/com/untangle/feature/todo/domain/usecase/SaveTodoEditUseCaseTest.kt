@@ -31,7 +31,6 @@ class SaveTodoEditUseCaseTest {
 
     private val useCase = SaveTodoEditUseCase(
         repository = repository,
-        updateTodo = UpdateTodoUseCase(repository),
         toggleTodo = ToggleTodoUseCase(repository),
         setReminder = SetTodoReminderUseCase(repository, clock),
     )
@@ -61,6 +60,17 @@ class SaveTodoEditUseCaseTest {
 
         coVerify(exactly = 1) {
             repository.updateDetails(id = "t1", title = "원래 제목", memo = "메모", estimatedMinutes = null)
+        }
+    }
+
+    @Test
+    fun invoke_blankMemo_isPersistedAsNull() = runTest {
+        val origin = todo(id = "t1", memo = "옛 메모")
+
+        useCase(origin = origin, draft = origin.toEditDraft().copy(memo = "   "))
+
+        coVerify(exactly = 1) {
+            repository.updateDetails(id = "t1", title = origin.title, memo = null, estimatedMinutes = origin.estimatedMinutes)
         }
     }
 

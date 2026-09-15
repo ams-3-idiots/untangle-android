@@ -15,7 +15,6 @@ import javax.inject.Inject
  */
 internal class SaveTodoEditUseCase @Inject constructor(
     private val repository: TodoRepository,
-    private val updateTodo: UpdateTodoUseCase,
     private val toggleTodo: ToggleTodoUseCase,
     private val setReminder: SetTodoReminderUseCase,
 ) {
@@ -36,7 +35,7 @@ internal class SaveTodoEditUseCase @Inject constructor(
         val title = draft.title.trim().ifEmpty { origin.title }
         val memo = draft.memo.trim().takeIf(String::isNotEmpty)
         if (title != origin.title || memo != origin.memo || draft.estimatedMinutes != origin.estimatedMinutes) {
-            updateTodo(
+            repository.updateDetails(
                 id = origin.id,
                 title = title,
                 memo = memo,
