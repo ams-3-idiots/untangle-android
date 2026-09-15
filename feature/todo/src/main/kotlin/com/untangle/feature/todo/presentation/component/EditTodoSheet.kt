@@ -83,7 +83,7 @@ import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
-import com.untangle.feature.todo.presentation.TodoContract
+import com.untangle.feature.todo.presentation.contract.TodoContract
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch

@@ -28,7 +28,7 @@ import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.repository.FeedbackRepository.Companion.MAX_INPUT_LENGTH
-import com.untangle.feature.todo.presentation.FeedbackStage
+import com.untangle.feature.todo.presentation.contract.FeedbackStage
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.IntOffset
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
-import com.untangle.feature.todo.presentation.TodoContract
+import com.untangle.feature.todo.presentation.contract.TodoContract
 
 /**
  * 완료 자리로의 하단 이동은 지연 커밋의 결실이라 명시 스프링 `placementSpec`으로 애니메이트한다 —

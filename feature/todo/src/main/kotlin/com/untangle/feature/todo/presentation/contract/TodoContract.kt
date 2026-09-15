@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.presentation
+package com.untangle.feature.todo.presentation.contract
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract

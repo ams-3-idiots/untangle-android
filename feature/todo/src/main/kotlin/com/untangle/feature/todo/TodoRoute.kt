@@ -12,7 +12,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.component.resolve
-import com.untangle.feature.todo.presentation.TodoContract
+import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
 import kotlinx.coroutines.flow.first

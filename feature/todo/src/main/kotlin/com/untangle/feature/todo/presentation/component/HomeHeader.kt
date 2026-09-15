@@ -31,7 +31,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.presentation.TodoContract
+import com.untangle.feature.todo.presentation.contract.TodoContract
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
