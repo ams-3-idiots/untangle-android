@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
 import com.untangle.core.designsystem.component.UntangleDialog
@@ -231,7 +232,7 @@ internal fun EditTodoSheet(
                             )
                             AttributesCard(
                                 minutes = draft.estimatedMinutes,
-                                remindAt = draft.remindAt,
+                                remindAt = draft.remindAt?.toWallClockTime(),
                                 onIntent = onIntent,
                                 onBeforeOpen = dismissKeyboard,
                             )

@@ -23,14 +23,12 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.ZoneOffset
 
 class TodoRepositoryImplTest {
 
     private val dao = mockk<TaskDao>(relaxUnitFun = true)
     private val userPreferences = mockk<UserPreferencesDataSource>(relaxed = true)
-    /** 04:00 = 논리적 하루의 시작이라, 그 경계 순간 자체가 아니면 오늘의 04:00은 이미 지난 시각이다. */
     private val dayStart = LocalDateTime.of(2026, 9, 9, 4, 0)
 
     private fun repositoryAt(nowLocal: LocalDateTime) =
@@ -172,7 +170,7 @@ class TodoRepositoryImplTest {
         val updatedSlot = slot<String>()
         coEvery { dao.setRemindAt(any(), any(), capture(updatedSlot)) } returns Unit
 
-        val saved = repository.setRemindAt("id1", LocalTime.of(3, 59))
+        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-10T03:59:00Z"))
 
         assertThat(saved).isTrue()
         coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-10T03:59:00.000Z", any()) }
@@ -193,30 +191,10 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun setRemindAt_beforeDayStartHour_savesNextCalendarDate() = runTest {
-        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
-
-        val saved = repository.setRemindAt("id1", LocalTime.of(3, 59))
-
-        assertThat(saved).isTrue()
-        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-10T03:59:00.000Z", any()) }
-    }
-
-    @Test
-    fun setRemindAt_atDayStartHour_savesSameCalendarDate() = runTest {
-        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
-
-        val saved = repository.setRemindAt("id1", LocalTime.of(4, 0))
-
-        assertThat(saved).isTrue()
-        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-09T04:00:00.000Z", any()) }
-    }
-
-    @Test
     fun setRemindAt_pastTime_returnsFalse_andNeverWrites() = runTest {
         val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
 
-        val saved = repository.setRemindAt("id1", LocalTime.of(9, 0))
+        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-09T09:00:00Z"))
 
         assertThat(saved).isFalse()
         coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }

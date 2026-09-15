@@ -1,6 +1,6 @@
 package com.untangle.feature.todo.domain.model
 
-import java.time.LocalTime
+import java.time.Instant
 
 /**
  * 수정 시트가 그리는 편집 중 값 — 커밋은 ✓뿐이라 Room은 이 초안을 모른다.
@@ -9,14 +9,14 @@ import java.time.LocalTime
  * 사라지므로 재개 의미론은 "저장된 값에서 다시 연다"다.
  *
  * @param memo `null` 없이 빈 문자열로 정규화한다 — 입력 필드의 값이라 null과 ""을 가를 뜻이 없다.
- * @param remindAt `null`이 알림 꺼짐이다. 날짜를 붙여 인스턴트로 바꾸는 일은 저장 경로 소관이다.
+ * @param remindAt `null`이 알림 꺼짐이다.
  */
 internal data class TodoEditDraft(
     val id: String,
     val title: String,
     val memo: String,
     val estimatedMinutes: Int?,
-    val remindAt: LocalTime?,
+    val remindAt: Instant?,
     val isDone: Boolean,
     val subtasks: List<SubtaskDraft>,
 )

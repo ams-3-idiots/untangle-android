@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.time.atLogicalToday
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
@@ -103,7 +104,7 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.SubmitNewTodo -> {
                 dispatch(TodoContract.Event.AddSheetClosed)
                 viewModelScope.launch {
-                    val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, intent.remindAt)
+                    val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, intent.remindAt?.atLogicalToday())
                     analyticsHelper.logTaskCreated(
                         taskId = added.id,
                         sizeAtCreation = intent.estimatedMinutes,
@@ -163,7 +164,7 @@ internal class TodoViewModel @Inject constructor(
                 updateDraft { it.copy(estimatedMinutes = intent.minutes) }
 
             is TodoContract.Intent.DraftReminderChanged ->
-                updateDraft { it.copy(remindAt = intent.at) }
+                updateDraft { it.copy(remindAt = intent.at?.atLogicalToday()) }
 
             // 시트 안의 완료 토글은 지연 커밋([completionJobs])을 타지 않는다 — 초안이라 쓰기가 없다.
             TodoContract.Intent.DraftToggleDone ->

@@ -4,7 +4,7 @@ import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import kotlinx.coroutines.flow.Flow
-import java.time.LocalTime
+import java.time.Instant
 
 internal interface TodoRepository {
 
@@ -51,7 +51,7 @@ internal interface TodoRepository {
      *
      * @return 저장 여부. 지난 시각은 저장하지 않고 `false`, `null`은 알림 해제이며 `true`.
      */
-    suspend fun setRemindAt(id: String, at: LocalTime?): Boolean
+    suspend fun setRemindAt(id: String, remindAt: Instant?): Boolean
 
     /** 체크 토글 / 보관 전용 — 보관함 되돌리기는 [restore]가 담당한다. */
     suspend fun setStatus(id: String, status: TaskStatus)

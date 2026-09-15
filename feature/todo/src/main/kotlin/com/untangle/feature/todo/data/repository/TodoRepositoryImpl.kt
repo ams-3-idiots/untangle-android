@@ -1,7 +1,6 @@
 package com.untangle.feature.todo.data.repository
 
 import com.untangle.core.common.result.runCatchingCancellable
-import com.untangle.core.common.time.atLogicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.utcNowIsoMillis
@@ -20,7 +19,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Instant
-import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
 
@@ -104,10 +102,9 @@ internal class TodoRepositoryImpl internal constructor(
         dao.updateTitle(id = id, title = title, editedAt = now, updatedAt = now)
     }
 
-    override suspend fun setRemindAt(id: String, at: LocalTime?): Boolean {
-        val instant = at?.atLogicalToday(clock)
-        if (instant != null && instant.isBefore(Instant.now(clock))) return false
-        dao.setRemindAt(id, instant?.toUtcIsoMillis(), utcNowIsoMillis())
+    override suspend fun setRemindAt(id: String, remindAt: Instant?): Boolean {
+        if (remindAt != null && remindAt.isBefore(clock.instant())) return false
+        dao.setRemindAt(id, remindAt?.toUtcIsoMillis(), utcNowIsoMillis())
         return true
     }
 

@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.presentation.contract.state
 
-import com.untangle.core.common.time.toWallClockTime
 import com.untangle.feature.todo.domain.model.SubtaskDraft
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -20,7 +19,7 @@ internal fun Todo.toEditDraft(): TodoEditDraft = TodoEditDraft(
     title = title,
     memo = memo.orEmpty(),
     estimatedMinutes = estimatedMinutes,
-    remindAt = remindAt?.toWallClockTime(),
+    remindAt = remindAt,
     isDone = status == TaskStatus.DONE,
     subtasks = subtasks.map {
         SubtaskDraft(localKey = it.id, remoteId = it.id, title = it.title, isDone = it.isDone)

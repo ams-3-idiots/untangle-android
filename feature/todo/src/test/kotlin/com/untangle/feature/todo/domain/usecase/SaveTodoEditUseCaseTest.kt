@@ -15,7 +15,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import java.time.LocalTime
+import java.time.Instant
 
 /** 연 시점의 초안과의 diff만 쓴다 — 되쓰기는 손대지 않은 필드의 스탬프를 흔들고 남의 쓰기를 되돌린다. */
 class SaveTodoEditUseCaseTest {
@@ -24,7 +24,7 @@ class SaveTodoEditUseCaseTest {
 
     private val useCase = SaveTodoEditUseCase(repository = repository)
 
-    private val withReminder = todo(id = "t1").toEditDraft().copy(remindAt = LocalTime.of(19, 0))
+    private val withReminder = todo(id = "t1").toEditDraft().copy(remindAt = Instant.parse("2026-09-09T19:00:00Z"))
 
     @Test
     fun invoke_changedFields_areWrittenOnce() = runTest {
@@ -233,11 +233,11 @@ class SaveTodoEditUseCaseTest {
 
     @Test
     fun invoke_pastReminder_isRejected_andLeavesTheStoredTimeAlone() = runTest {
-        coEvery { repository.setRemindAt("t1", LocalTime.of(9, 0)) } returns false
+        coEvery { repository.setRemindAt("t1", Instant.parse("2026-09-09T09:00:00Z")) } returns false
 
-        val rejected = useCase(initial = withReminder, draft = withReminder.copy(remindAt = LocalTime.of(9, 0)))
+        val rejected = useCase(initial = withReminder, draft = withReminder.copy(remindAt = Instant.parse("2026-09-09T09:00:00Z")))
 
         assertThat(rejected).isTrue()
-        coVerify(exactly = 1) { repository.setRemindAt("t1", LocalTime.of(9, 0)) }
+        coVerify(exactly = 1) { repository.setRemindAt("t1", Instant.parse("2026-09-09T09:00:00Z")) }
     }
 }
