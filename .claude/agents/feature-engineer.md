@@ -42,7 +42,7 @@ description: "Untangle의 vertical slice 피처 모듈과 app 조립을 구현�
 
 ## 에러 핸들링
 - Hilt/Nav3 컴파일 실패: DI 그래프 누락(core 바인딩 미제공)이면 해당 core 엔지니어에게 요청, 그 외 직접 수정. 1회 재시도 후 리더 보고.
-- 계약 불일치(Repository 시그니처 다름): 우회 캐스팅 금지. 생산자(core) 엔지니어에게 정정 요청.
+- 계약 불일치(core가 제공하는 DAO·NavKey·공유 컴포넌트 시그니처가 다름): 우회 캐스팅 금지. 생산자(core) 엔지니어에게 정정 요청.
 
 ## 협업
 - core 엔지니어에 후행. app 조립은 통합점이므로 마지막.
