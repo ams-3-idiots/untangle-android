@@ -7,30 +7,20 @@ import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
-import com.untangle.feature.todo.domain.model.todo.toEditDraft
+import com.untangle.feature.todo.presentation.contract.state.EditSessionUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import java.time.LocalTime
 
 internal interface TodoContract {
 
-    /**
-     * @param editTargetId 목록에서 사라진 대상은 그 방출에서 함께 프룬돼야 한다([TodoViewModel]) —
-     *   화면에 없는 시트가 "열린 채"로 남으면 홈이 다시 컴포즈될 때 되살아난다.
-     * @param editOrigin 시트를 열 때 뜬 스냅샷이자 커밋 비교 기준 — 라이브 목록으로 재해석하면
-     *   Room 재방출이 편집 중인 초안을 덮는다.
-     * @param editDraft 수정 시트가 그리는 값. `null`이면 시트가 닫혀 있다.
-     */
     data class State(
         val home: TodoHomeUiState = TodoHomeUiState(),
         val isLoading: Boolean = true,
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
         val collapsedIds: Set<String> = emptySet(),
-        val editTargetId: String? = null,
-        val editOrigin: Todo? = null,
-        val editDraft: TodoEditDraft? = null,
-        val isDiscardPromptOpen: Boolean = false,
+        val edit: EditSessionUiState? = null,
         val completingIds: Set<String> = emptySet(),
         val feedbackStage: FeedbackStageUiState? = null,
     ) : BaseContract.State {
@@ -43,10 +33,6 @@ internal interface TodoContract {
             get() = home.active
                 .filter { it.id !in collapsedIds }
                 .sumOf { parent -> parent.subtasks.count { !it.isDone } }
-
-        /** 취소 확인 다이얼로그를 띄울지의 유일한 판정 — 되돌릴 것이 없으면 묻지 않는다. */
-        val isEditDirty: Boolean
-            get() = editDraft != null && editDraft != editOrigin?.toEditDraft()
     }
 
     sealed interface Intent : BaseContract.Intent {

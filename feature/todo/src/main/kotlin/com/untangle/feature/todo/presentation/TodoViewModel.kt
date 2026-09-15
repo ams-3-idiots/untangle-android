@@ -26,6 +26,7 @@ import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.state.EditSessionUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -183,7 +184,7 @@ internal class TodoViewModel @Inject constructor(
                 commitEditAndClose()
 
             TodoContract.Intent.RequestCloseEdit ->
-                if (currentState.isEditDirty) {
+                if (currentState.edit?.isDirty == true) {
                     dispatch(TodoContract.Event.DiscardPromptOpened)
                 } else {
                     dispatch(TodoContract.Event.EditClosed)
@@ -224,7 +225,7 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.FeedbackStageChanged(null))
 
             TodoContract.Intent.DeleteFromEdit -> {
-                val id = currentState.editTargetId
+                val id = currentState.edit?.origin?.id
                 dispatch(TodoContract.Event.EditClosed)
                 id?.let { viewModelScope.launch { repository.delete(it) } }
             }
@@ -232,7 +233,7 @@ internal class TodoViewModel @Inject constructor(
     }
 
     private fun updateDraft(transform: (TodoEditDraft) -> TodoEditDraft) {
-        val draft = currentState.editDraft ?: return
+        val draft = currentState.edit?.draft ?: return
         dispatch(TodoContract.Event.DraftChanged(transform(draft)))
     }
 
@@ -252,16 +253,14 @@ internal class TodoViewModel @Inject constructor(
 
     /** 커밋과 닫기는 늘 함께 간다 — 초안은 시트와 함께 사라진다. @return 닫힌 시트의 대상 id. */
     private fun commitEditAndClose(): String? {
-        val state = currentState
+        val edit = currentState.edit
         dispatch(TodoContract.Event.EditClosed)
-        val origin = state.editOrigin
-        val draft = state.editDraft
-        if (origin != null && draft != null) {
+        if (edit != null) {
             viewModelScope.launch {
-                if (saveTodoEdit(origin, draft)) notifyReminderRejected()
+                if (saveTodoEdit(edit.origin, edit.draft)) notifyReminderRejected()
             }
         }
-        return state.editTargetId
+        return edit?.origin?.id
     }
 
     /**
@@ -346,20 +345,14 @@ internal class TodoViewModel @Inject constructor(
     override fun reduce(state: TodoContract.State, event: TodoContract.Event): TodoContract.State =
         when (event) {
             is TodoContract.Event.HomeLoaded -> {
-                // 대상이 목록에서 사라지면(삭제/보관) 시트도 함께 접는다 — id만 남으면 화면에 없는
-                // 시트가 "열린 채"로 래치돼 홈이 다시 컴포즈될 때 되살아난다. 시트를 여는 경로는
-                // 목록에 있는 카드 탭뿐이라 이 프룬이 방금 연 시트를 닫을 수는 없다.
-                val keepEdit = state.editTargetId?.let { event.home.hasTask(it) } == true
                 state.copy(
                     home = event.home.toUiState(),
                     isLoading = false,
                     // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
                     completingIds = state.completingIds.intersect(event.home.incompleteIds()),
-                    editTargetId = state.editTargetId?.takeIf { keepEdit },
-                    // 스냅샷·초안은 여기서 갱신하지 않는다 — 재방출이 편집 중인 값을 덮는다.
-                    editOrigin = state.editOrigin?.takeIf { keepEdit },
-                    editDraft = state.editDraft?.takeIf { keepEdit },
-                    isDiscardPromptOpen = state.isDiscardPromptOpen && keepEdit,
+                    // 대상이 목록에서 사라지면(삭제/보관) 시트도 접는다. 스냅샷·초안은 갱신하지 않는다 — 재방출이
+                    // 편집 중인 값을 덮는다.
+                    edit = state.edit?.takeIf { event.home.hasTask(it.origin.id) },
                 )
             }
 
@@ -385,25 +378,19 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Event.EditOpened -> {
                 val origin = state.home.items.firstOrNull { it.id == event.id }
-                state.copy(
-                    editTargetId = event.id,
-                    editOrigin = origin,
-                    editDraft = origin?.toEditDraft(),
-                    isDiscardPromptOpen = false,
-                )
+                state.copy(edit = origin?.let { EditSessionUiState(it, it.toEditDraft()) })
             }
 
-            TodoContract.Event.EditClosed -> state.copy(
-                editTargetId = null,
-                editOrigin = null,
-                editDraft = null,
-                isDiscardPromptOpen = false,
-            )
+            TodoContract.Event.EditClosed -> state.copy(edit = null)
 
-            is TodoContract.Event.DraftChanged -> state.copy(editDraft = event.draft)
+            is TodoContract.Event.DraftChanged ->
+                state.copy(edit = state.edit?.copy(draft = event.draft))
 
-            TodoContract.Event.DiscardPromptOpened -> state.copy(isDiscardPromptOpen = true)
-            TodoContract.Event.DiscardPromptClosed -> state.copy(isDiscardPromptOpen = false)
+            TodoContract.Event.DiscardPromptOpened ->
+                state.copy(edit = state.edit?.copy(isDiscardDialogVisible = true))
+
+            TodoContract.Event.DiscardPromptClosed ->
+                state.copy(edit = state.edit?.copy(isDiscardDialogVisible = false))
 
             is TodoContract.Event.FeedbackStageChanged -> state.copy(feedbackStage = event.stage)
         }
@@ -415,7 +402,7 @@ internal class TodoViewModel @Inject constructor(
     private fun askFeedbackIfIdle() {
         val state = currentState
         if (state.feedbackStage != null || state.isAddSheetVisible || state.isMenuVisible ||
-            state.editDraft != null
+            state.edit != null
         ) {
             return
         }

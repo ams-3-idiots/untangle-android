@@ -139,7 +139,7 @@ private val ScrollResidueGuard = object : NestedScrollConnection {
 @Composable
 internal fun EditTodoSheet(
     draft: TodoEditDraft,
-    isDiscardPromptOpen: Boolean,
+    isDiscardDialogVisible: Boolean,
     isDirty: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
@@ -159,8 +159,8 @@ internal fun EditTodoSheet(
 
     // 스와이프 dismiss는 시트를 끝까지 내린 뒤에야 onDismissRequest를 부른다 — 되돌릴 값이 있어
     // 닫히지 않고 확인만 뜨는 경로에서 시트를 다시 올린다.
-    LaunchedEffect(isDiscardPromptOpen) {
-        if (isDiscardPromptOpen) sheetState.show()
+    LaunchedEffect(isDiscardDialogVisible) {
+        if (isDiscardDialogVisible) sheetState.show()
     }
 
     ModalBottomSheet(
@@ -274,7 +274,7 @@ internal fun EditTodoSheet(
                     )
                 }
                 // 두 버튼이 서로 다른 결과를 남기므로 바깥 탭으로는 닫지 않는다.
-                if (isDiscardPromptOpen) {
+                if (isDiscardDialogVisible) {
                     UntangleDialog(
                         title = stringResource(R.string.todo_edit_save_prompt_title),
                         text = stringResource(R.string.todo_edit_save_prompt_body),
