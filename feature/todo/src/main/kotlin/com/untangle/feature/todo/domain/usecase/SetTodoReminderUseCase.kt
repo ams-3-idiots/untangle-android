@@ -8,7 +8,7 @@ import java.time.LocalTime
 import javax.inject.Inject
 
 /**
- * 시트에서 고른 벽시계 시각을 인스턴트로 바꿔 저장한다. 호출자는 **상위 할 일**의 상세 시트뿐 —
+ * 시트에서 고른 벽시계 시각을 인스턴트로 바꿔 저장한다. 호출자는 **상위 할 일**의 추가·수정 경로뿐 —
  * `parent_id`가 있는 행의 알림 시각은 뜻이 미결정이라 이 경로로 들어오면 안 된다.
  */
 internal class SetTodoReminderUseCase(

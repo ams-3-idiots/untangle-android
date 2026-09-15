@@ -21,7 +21,6 @@ import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
-import com.untangle.feature.todo.domain.usecase.SetTodoReminderUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskStatusChanged
@@ -46,7 +45,6 @@ internal class TodoViewModel @Inject constructor(
     private val addTodo: AddTodoUseCase,
     private val toggleTodo: ToggleTodoUseCase,
     private val saveTodoEdit: SaveTodoEditUseCase,
-    private val setReminder: SetTodoReminderUseCase,
     private val repository: TodoRepository,
     private val considerFeedbackPrompt: CheckFeedbackDueUseCase,
     private val feedback: FeedbackRepository,
@@ -93,10 +91,7 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.SubmitNewTodo -> {
                 dispatch(TodoContract.Event.AddSheetClosed)
                 viewModelScope.launch {
-                    val id = addTodo(intent.title, intent.estimatedMinutes, intent.memo)
-                    // 시각이 거부돼도 할 일은 남긴다 — 적어둔 것을 통째로 버리는 손실이 더 크고,
-                    // 알림은 시트를 다시 열어 붙일 수 있다.
-                    if (intent.remindAt != null && !setReminder(id, intent.remindAt)) {
+                    if (addTodo(intent.title, intent.estimatedMinutes, intent.memo, intent.remindAt)) {
                         notifyReminderRejected()
                     }
                     // 삽입이 끝난 뒤에 묻는다 — 앞에서 부르면 판정이 방금 적은 행을 못 본다.
