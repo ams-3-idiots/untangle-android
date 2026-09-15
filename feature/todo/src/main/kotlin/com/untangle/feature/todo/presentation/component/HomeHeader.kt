@@ -101,7 +101,7 @@ internal fun HomeHeader(
                     contentColor = colors.label.assistive,
                     onClick = { onIntent(TodoContract.Intent.OpenMenu) },
                 )
-                HeaderMenu(expanded = state.isMenuOpen, onIntent = onIntent)
+                HeaderMenu(expanded = state.isMenuVisible, onIntent = onIntent)
             }
 
             HeaderActionButton(

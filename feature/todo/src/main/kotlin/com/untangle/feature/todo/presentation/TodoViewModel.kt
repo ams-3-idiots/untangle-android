@@ -369,11 +369,11 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.CompletionCancelled ->
                 state.copy(completingIds = state.completingIds - event.id)
 
-            TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetOpen = true)
-            TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetOpen = false)
+            TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetVisible = true)
+            TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetVisible = false)
 
-            TodoContract.Event.MenuOpened -> state.copy(isMenuOpen = true)
-            TodoContract.Event.MenuClosed -> state.copy(isMenuOpen = false)
+            TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
+            TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
 
             is TodoContract.Event.ExpandToggled -> state.copy(
                 collapsedIds = if (event.id in state.collapsedIds) {
@@ -414,7 +414,7 @@ internal class TodoViewModel @Inject constructor(
      */
     private fun askFeedbackIfIdle() {
         val state = currentState
-        if (state.feedbackStage != null || state.isAddSheetOpen || state.isMenuOpen ||
+        if (state.feedbackStage != null || state.isAddSheetVisible || state.isMenuVisible ||
             state.editDraft != null
         ) {
             return
