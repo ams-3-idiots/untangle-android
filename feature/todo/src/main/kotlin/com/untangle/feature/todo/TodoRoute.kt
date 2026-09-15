@@ -55,7 +55,7 @@ fun TodoRoute(
     // (홈에서 직접 추가한 경우는 ViewModel이 삽입 직후에 이미 물었다).
     LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading) {
         if (homeUncovered && state.home !is TodoHomeUiState.Loading) {
-            viewModel.handleIntent(TodoContract.Intent.ConsiderFeedbackPrompt)
+            viewModel.handleIntent(TodoContract.Intent.CheckFeedbackDue)
         }
     }
 

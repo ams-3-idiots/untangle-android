@@ -18,7 +18,7 @@ import com.untangle.feature.todo.domain.model.todo.toEditDraft
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
-import com.untangle.feature.todo.domain.usecase.ConsiderFeedbackPromptUseCase
+import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.SetTodoReminderUseCase
@@ -48,7 +48,7 @@ internal class TodoViewModel @Inject constructor(
     private val saveTodoEdit: SaveTodoEditUseCase,
     private val setReminder: SetTodoReminderUseCase,
     private val repository: TodoRepository,
-    private val considerFeedbackPrompt: ConsiderFeedbackPromptUseCase,
+    private val considerFeedbackPrompt: CheckFeedbackDueUseCase,
     private val feedback: FeedbackRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
     private val analytics: AnalyticsHelper,
@@ -218,7 +218,7 @@ internal class TodoViewModel @Inject constructor(
                 }
             }
 
-            TodoContract.Intent.ConsiderFeedbackPrompt ->
+            TodoContract.Intent.CheckFeedbackDue ->
                 askFeedbackIfIdle()
 
             TodoContract.Intent.CloseFeedbackSheet ->
