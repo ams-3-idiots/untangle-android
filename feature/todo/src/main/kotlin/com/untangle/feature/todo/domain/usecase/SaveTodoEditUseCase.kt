@@ -15,9 +15,6 @@ import javax.inject.Inject
  */
 internal class SaveTodoEditUseCase @Inject constructor(
     private val repository: TodoRepository,
-    private val updateTodo: UpdateTodoUseCase,
-    private val toggleTodo: ToggleTodoUseCase,
-    private val setReminder: SetTodoReminderUseCase,
 ) {
     /** @return 알림 시각이 지난 시각이라 저장되지 않았으면 `true` — 나머지 필드는 그대로 커밋된다. */
     suspend operator fun invoke(origin: Todo, draft: TodoEditDraft): Boolean {
@@ -28,7 +25,7 @@ internal class SaveTodoEditUseCase @Inject constructor(
 
     private suspend fun commitReminder(origin: Todo, draft: TodoEditDraft): Boolean {
         if (draft.remindAt == origin.remindAt?.toReminderTime()) return false
-        return !setReminder(origin.id, draft.remindAt)
+        return !repository.setRemindAt(origin.id, draft.remindAt)
     }
 
     private suspend fun commitFields(origin: Todo, draft: TodoEditDraft) {
@@ -36,7 +33,7 @@ internal class SaveTodoEditUseCase @Inject constructor(
         val title = draft.title.trim().ifEmpty { origin.title }
         val memo = draft.memo.trim().takeIf(String::isNotEmpty)
         if (title != origin.title || memo != origin.memo || draft.estimatedMinutes != origin.estimatedMinutes) {
-            updateTodo(
+            repository.updateDetails(
                 id = origin.id,
                 title = title,
                 memo = memo,
@@ -46,7 +43,7 @@ internal class SaveTodoEditUseCase @Inject constructor(
 
         val originDone = origin.status == TaskStatus.DONE
         if (draft.isDone != originDone) {
-            toggleTodo(origin.id, currentlyDone = originDone)
+            repository.setStatus(origin.id, if (draft.isDone) TaskStatus.DONE else TaskStatus.ACTIVE)
         }
     }
 
@@ -67,7 +64,7 @@ internal class SaveTodoEditUseCase @Inject constructor(
                         repository.updateTitle(stored.id, title)
                     }
                     if (row.isDone != stored.isDone) {
-                        toggleTodo(stored.id, currentlyDone = stored.isDone)
+                        repository.setStatus(stored.id, if (row.isDone) TaskStatus.DONE else TaskStatus.ACTIVE)
                     }
                 }
                 // 제목 없는 신규 행은 커밋하지 않는다 — 이름 없는 하위작업은 목록에서 지울 수도 없다.
@@ -79,7 +76,7 @@ internal class SaveTodoEditUseCase @Inject constructor(
                         estimatedMinutes = null,
                         parentId = origin.id,
                     )
-                    if (row.isDone) toggleTodo(id, currentlyDone = false)
+                    if (row.isDone) repository.setStatus(id, TaskStatus.DONE)
                 }
             }
         }

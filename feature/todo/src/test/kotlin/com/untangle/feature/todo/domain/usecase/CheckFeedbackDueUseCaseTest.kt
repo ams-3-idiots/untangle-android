@@ -9,17 +9,17 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.LocalDate
 
-class ConsiderFeedbackPromptUseCaseTest {
+class CheckFeedbackDueUseCaseTest {
 
     private val feedback: FeedbackRepository = mockk(relaxUnitFun = true)
-    private val useCase = ConsiderFeedbackPromptUseCase(feedback)
+    private val useCase = CheckFeedbackDueUseCase(feedback)
 
     private val today = LocalDate.of(2026, 9, 10)
     private val yesterday = today.minusDays(1)
 
     private fun givenDays(vararg days: LocalDate, allowed: Boolean = true) {
         coEvery { feedback.createdDays() } returns days.toList()
-        coEvery { feedback.isPromptAllowed(today) } returns allowed
+        coEvery { feedback.isAskAllowed(today) } returns allowed
     }
 
     @Test
@@ -27,7 +27,7 @@ class ConsiderFeedbackPromptUseCaseTest {
         givenDays(yesterday, today)
 
         assertThat(useCase(today)).isTrue()
-        coVerify(exactly = 1) { feedback.markPrompted(today) }
+        coVerify(exactly = 1) { feedback.markAsked(today) }
     }
 
     /** 브레인덤프는 한 번의 저장으로 여러 할 일을 쓴다 — 순번을 세면 이 경로가 통째로 걸러진다. */
@@ -36,7 +36,7 @@ class ConsiderFeedbackPromptUseCaseTest {
         givenDays(yesterday, today, today, today)
 
         assertThat(useCase(today)).isTrue()
-        coVerify(exactly = 1) { feedback.markPrompted(today) }
+        coVerify(exactly = 1) { feedback.markAsked(today) }
     }
 
     @Test
@@ -44,7 +44,7 @@ class ConsiderFeedbackPromptUseCaseTest {
         givenDays(yesterday, yesterday)
 
         assertThat(useCase(today)).isFalse()
-        coVerify(exactly = 0) { feedback.markPrompted(any()) }
+        coVerify(exactly = 0) { feedback.markAsked(any()) }
     }
 
     @Test
@@ -52,7 +52,7 @@ class ConsiderFeedbackPromptUseCaseTest {
         givenDays(today)
 
         assertThat(useCase(today)).isFalse()
-        coVerify(exactly = 0) { feedback.markPrompted(any()) }
+        coVerify(exactly = 0) { feedback.markAsked(any()) }
     }
 
     @Test
@@ -60,6 +60,7 @@ class ConsiderFeedbackPromptUseCaseTest {
         givenDays(yesterday, today, allowed = false)
 
         assertThat(useCase(today)).isFalse()
-        coVerify(exactly = 0) { feedback.markPrompted(any()) }
+        coVerify(exactly = 0) { feedback.markAsked(any()) }
+        coVerify(exactly = 0) { feedback.createdDays() }
     }
 }

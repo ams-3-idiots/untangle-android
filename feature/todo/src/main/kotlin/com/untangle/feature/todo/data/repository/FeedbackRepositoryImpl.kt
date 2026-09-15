@@ -36,17 +36,17 @@ internal class FeedbackRepositoryImpl @Inject constructor(
             }.getOrNull()
         }
 
-    override suspend fun isPromptAllowed(today: LocalDate): Boolean {
+    override suspend fun isAskAllowed(today: LocalDate): Boolean {
         if (userPreferences.feedbackPromptClosed.first()) return false
         // 온보딩을 마친 날은 건너뛴다 — 앱을 방금 시작한 사람에게 쓰면서 불편했던 점을 물을 수 없고,
         // 온보딩 챗이 저장한 할 일이 곧 그날의 생성 기록이라 판정만으로는 걸러지지 않는다.
         if (userPreferences.onboardingChatDoneDay.first() == today.toString()) return false
         val day = userPreferences.feedbackPromptDay.first() ?: return true
         val last = runCatching { LocalDate.parse(day) }.getOrNull() ?: return true
-        return !last.plusDays(REPROMPT_DAYS).isAfter(today)
+        return !last.plusDays(REASK_DAYS).isAfter(today)
     }
 
-    override suspend fun markPrompted(today: LocalDate) {
+    override suspend fun markAsked(today: LocalDate) {
         if (userPreferences.feedbackPromptDay.first() != null) {
             userPreferences.setFeedbackPromptClosed()
         }
@@ -86,7 +86,7 @@ internal class FeedbackRepositoryImpl @Inject constructor(
     }
 
     private companion object {
-        const val REPROMPT_DAYS = 14L
+        const val REASK_DAYS = 14L
         const val REPORT_TYPE = "OTHER"
         const val TAG = "UntangleFeedback"
     }

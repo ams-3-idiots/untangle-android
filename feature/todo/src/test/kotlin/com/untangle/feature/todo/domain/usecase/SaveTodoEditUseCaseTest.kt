@@ -15,7 +15,6 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import java.time.Clock
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
@@ -25,16 +24,7 @@ class SaveTodoEditUseCaseTest {
 
     private val repository = mockk<TodoRepository>(relaxUnitFun = true)
 
-    /** 시계를 고정해야 "지난 시각"이 달력이 아니라 이 값 기준으로 결정된다. */
-    private val now = LocalDateTime.of(2026, 9, 9, 10, 0).atZone(ZoneId.systemDefault()).toInstant()
-    private val clock = Clock.fixed(now, ZoneId.systemDefault())
-
-    private val useCase = SaveTodoEditUseCase(
-        repository = repository,
-        updateTodo = UpdateTodoUseCase(repository),
-        toggleTodo = ToggleTodoUseCase(repository),
-        setReminder = SetTodoReminderUseCase(repository, clock),
-    )
+    private val useCase = SaveTodoEditUseCase(repository = repository)
 
     private fun instantAt(time: LocalTime) =
         LocalDateTime.of(2026, 9, 9, time.hour, time.minute).atZone(ZoneId.systemDefault()).toInstant()
@@ -61,6 +51,17 @@ class SaveTodoEditUseCaseTest {
 
         coVerify(exactly = 1) {
             repository.updateDetails(id = "t1", title = "원래 제목", memo = "메모", estimatedMinutes = null)
+        }
+    }
+
+    @Test
+    fun invoke_blankMemo_isPersistedAsNull() = runTest {
+        val origin = todo(id = "t1", memo = "옛 메모")
+
+        useCase(origin = origin, draft = origin.toEditDraft().copy(memo = "   "))
+
+        coVerify(exactly = 1) {
+            repository.updateDetails(id = "t1", title = origin.title, memo = null, estimatedMinutes = origin.estimatedMinutes)
         }
     }
 
@@ -216,6 +217,7 @@ class SaveTodoEditUseCaseTest {
 
     @Test
     fun invoke_clearedReminder_writesNull() = runTest {
+        coEvery { repository.setRemindAt("t1", null) } returns true
         val origin = todo(id = "t1", remindAt = instantAt(LocalTime.of(19, 0)))
 
         val rejected = useCase(origin = origin, draft = origin.toEditDraft().copy(remindAt = null))
@@ -226,11 +228,12 @@ class SaveTodoEditUseCaseTest {
 
     @Test
     fun invoke_pastReminder_isRejected_andLeavesTheStoredTimeAlone() = runTest {
+        coEvery { repository.setRemindAt("t1", LocalTime.of(9, 0)) } returns false
         val origin = todo(id = "t1", remindAt = instantAt(LocalTime.of(19, 0)))
 
         val rejected = useCase(origin = origin, draft = origin.toEditDraft().copy(remindAt = LocalTime.of(9, 0)))
 
         assertThat(rejected).isTrue()
-        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+        coVerify(exactly = 1) { repository.setRemindAt("t1", LocalTime.of(9, 0)) }
     }
 }

@@ -41,7 +41,7 @@ feature/{name}/
     │   └── repository/       internal: Repository 구현체(offline-first; local DAO + remote RemoteDataSource 조합, Entity/DTO↔domain ACL, checkResponse 언랩 결과 소비 + runCatching 예외→도메인 에러 번역 단일 지점). @Module은 여기 두지 않음
     └── domain/               internal: data/·presentation/의 형제
         ├── model/            internal: 도메인 값 타입 + 피처 에러 타입 (Todo·Priority·SyncError·{Name}ErrorType 등)
-        ├── usecase/          internal: 피처 전용 UseCase (domain/repository 인터페이스에만 의존; 조합·규칙이 있을 때만, 계약 §4-B)
+        ├── usecase/          internal: 피처 전용 UseCase (domain/repository 인터페이스에만 의존·다른 UseCase 주입 금지; 조합·규칙이 있을 때만, 계약 §4-B)
         └── repository/       internal: Repository 인터페이스 (도메인 계약)
     # local datasource = core:database DAO — 피처 패키지 아님(core 소유). data/repository/ 구현에 주입된다
 ```

@@ -58,7 +58,7 @@ internal interface TodoContract {
         data object ConsiderAutoOpenChat : Intent
 
         /** 홈이 보이는 순간의 요청 판정 — 챗에서 저장된 할 일도 이 경로로 잡힌다. */
-        data object ConsiderFeedbackPrompt : Intent
+        data object CheckFeedbackDue : Intent
 
         data class ToggleExpand(val id: String) : Intent
 
