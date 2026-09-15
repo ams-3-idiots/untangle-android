@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleExpandVisibility
@@ -297,7 +298,7 @@ private fun CardMetaRow(minutes: Int?, progress: SubtaskProgress?, remindAt: Ins
     val pieces = listOfNotNull(
         minutes?.let { UntangleIcons.Time to estimateLabel(it) },
         progress?.let { UntangleIcons.Link to "${it.done}/${it.total}" },
-        remindAt?.let { UntangleIcons.Alarm to reminderLabel(it.toReminderTime()) },
+        remindAt?.let { UntangleIcons.Alarm to reminderLabel(it.toWallClockTime()) },
     )
     if (pieces.isEmpty()) return
 
