@@ -51,5 +51,5 @@
 
 ## 관련 모듈
 - 내부 의존 없음(leaf) — 도메인 타입은 전부 각 피처 `domain/`이 소유(#23, `core:model` 제거).
-- `:feature:*` — BaseViewModel/BaseContract 상속 + `utcNowIsoMillis`/`LogicalDay`/`UiText`/`runCatchingCancellable` 소비자. **시각 유틸(`utcNowIsoMillis`/`LogicalDay`)의 소비처는 피처 `data/repository/`(+ presentation의 표시용 변환)다 — `domain/`은 소비처가 아니다**(module-dependency-contract §1.7).
+- `:feature:*` — BaseViewModel/BaseContract 상속 + `utcNowIsoMillis`/`LogicalDay`/`UiText`/`runCatchingCancellable` 소비자. **시각 유틸(`utcNowIsoMillis`/`LogicalDay`)의 소비처는 피처 `data/repository/`(+ presentation의 화면 입력·표시용 변환 `atLogicalToday`/`toWallClockTime`)다 — `domain/`은 소비처가 아니다**(module-dependency-contract §1.7).
 - `:core:ui` — `UiText` 해석(`asString()`/`resolve(context)`)이 있는 곳. compose 의존은 전부 그쪽.

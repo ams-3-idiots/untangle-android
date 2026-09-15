@@ -20,7 +20,7 @@ description: "Untangle의 vertical slice 피처 모듈과 app 조립을 구현�
   - 피처 내부는 `presentation/`·`domain/`·`data/` 패키지(공유 UI 모듈 `core:ui`와 별개). 진입점 Route만 `public`(루트 패키지), 나머지 전부 `internal`.
   - **피처는 다른 피처를 import하지 않는다.** 피처 간 이동은 `core:navigation`의 NavKey를 backStack에 add.
   - 영속화·원격 접근은 피처 자기 `data/repository/`의 Repository 구현이 소유한다. `core:database`(DAO)·`core:datastore`·`core:network`를 **직접 의존해도 된다** — 공유 Repository 계층 `core:data`는 제거됐다(#23·TEA-239). Repository 인터페이스는 그 피처의 `domain/repository/`에 둔다.
-  - **`domain/`(model·usecase·repository 인터페이스)은 `core:common`을 의존하지 않는다** — core:common 유틸이 필요한 저장 값 계산(오늘 날짜 키·저장 시각 변환 등)은 `data/repository/` 구현이 맡고 domain은 결과만 받는다. 정본·검증 grep: `module-dependency-contract` §1.7.
+  - **`domain/`(model·usecase·repository 인터페이스)은 `core:common`을 의존하지 않는다** — core:common 유틸이 필요한 저장 값 계산(오늘 날짜 키·시각 스탬프 등)은 `data/repository/` 구현이 맡고 domain은 결과만 받는다. 정본·검증 grep: `module-dependency-contract` §1.7.
 - ViewModel은 `core:common`의 MVI base(`BaseViewModel`)를 상속. 일회성 효과는 `BaseContract.SideEffect`로.
 - app만이 피처들에 의존한다. NavDisplay에서 모든 피처 entryProvider를 모은다.
 - **주석 규율(하드 — 커밋 전 자기 검사)**: 코드 주석은 **현재형 제약·근거만** 남긴다. `internal`/`private` 심볼의 서술형 KDoc, 이름·쿼리·시그니처를 풀어 쓴 문장, 테스트 이름을 되풀이한 KDoc, 변경 서사("옛 X 대신"·"지우는 것이 아니라 옮기는 것이다")는 **쓰지 않는다** — 쓰고 나서 리뷰에서 지우는 비용이 그대로 낭비다. 남길 수 있는 것은 코드만으로 복원할 수 없고 다음 편집자가 실수할 사실(실행 순서·값의 비후퇴·플랫폼 제약·외부 계약)을 현재형 1~2줄로 적은 것뿐이다. 커밋 전 `.claude/skills/gradle-build-check/scripts/added-comments.sh`로 이번 변경의 추가 주석을 나열하고 줄마다 "지우면 다음 편집자가 무엇을 잘못하나?"에 답하지 못하는 줄을 지운다(절차: `gradle-build-check` §2-b). 완료 보고에 그 결과를 한 줄 적는다.
