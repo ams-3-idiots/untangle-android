@@ -79,9 +79,13 @@
 
 | Android | iOS (TCA) |
 |---------|-----------|
-| `sealed interface XxxState : BaseContract.State` | `@ObservableState struct State: Equatable` |
-| `sealed interface XxxIntent : BaseContract.Intent` | `enum Action` (`@CasePathable` 자동) |
-| `sealed interface XxxSideEffect : BaseContract.SideEffect` | Effect(`.run`) + one-off는 **delegate action** 또는 `@Presents` |
+| `interface XxxContract`(단일 파일)에 nested `data class State : BaseContract.State` | `@Reducer struct XxxFeature`(단일 파일)에 nested `@ObservableState struct State: Equatable` |
+| nested `sealed interface Intent : BaseContract.Intent` | nested `enum Action` (`@CasePathable` 자동) |
+| nested `sealed interface Event : BaseContract.ReducerEvent`(내부 상태 전이 전용, `reduce(state, event)`만 소비) | 별도 계층 없음 — action 처리 안에서 reducer가 `state`를 직접 변이 |
+| nested `sealed interface SideEffect : BaseContract.SideEffect` | Effect(`.run`) + one-off는 **delegate action** 또는 `@Presents` |
+| `XxxUiState`(+`toUiState()` 매퍼) | 같은 이름의 하위 `struct`(+ 같은 도메인→UI 매핑 함수) |
+| Boolean `is` 접두(`isLoading`·`isXxxVisible`) | 동일 이름 |
+| 주입 필드 = 타입명 camelCase(`chatRepository: ChatRepository`) | `@Dependency(\.chatRepository) var chatRepository` |
 | `handleIntent(intent)` when 블록 | `var body: some ReducerOf<Self> { Reduce { state, action in switch action {…} } }` |
 | `updateState { copy(...) }` | `state.field = ...` (직접 `inout` 변이) |
 | `setSideEffect(effect)` | `return .run { send in await send(.x) }` / delegate |
@@ -118,6 +122,7 @@ Android 피처 내부는 데이터 레이어(remote+repository 구현)를 `data/
 |---|---|---|
 | `<Name>Route.kt` (root package) | `<Name>View` + `@Reducer <Name>Feature` (root) | 유일 public 진입점 |
 | `presentation/` (Contract/Screen/ViewModel) | `Presentation/` (State/Action/Reducer/View) | **UNCHANGED** — MVI→TCA |
+| `presentation/XxxContract.kt`(단일 파일) → 하위 UiState·코드 상수가 생기면 `presentation/contract/`(`contract/state/`=UiState+`toUiState()` · `contract/constants/`=리소스가 될 수 없는 코드 상수) | `<Name>Feature.swift`(단일 파일) → 하위 State 타입·상수가 생기면 `Presentation/`의 하위 폴더로 승격(이름은 동일 — state 타입=같은 이름의 하위 `struct`, 상수=리소스 카탈로그가 될 수 없는 값) | 같은 조건부 배치 규칙(§4-A) — 얕은 화면은 파일 하나로 시작, 커지면 폴더로 나눈다 |
 | `presentation/component/` (화면 전용 컴포저블 `internal` sibling 파일) | `Presentation/Component/` (화면 전용 SwiftUI subview, `internal`/파일-스코프) | 화면 조립 View만 남기고 하위 뷰는 sibling 파일로. transcript 모델/State/Reducer는 컴포넌트 아님 |
 | `domain/model/` | `Domain/Model/` | 도메인 값 타입 + 피처 에러 타입(`struct`/`enum`, `Sendable`, `Equatable`; `Codable` 금지) |
 | `domain/usecase/` | `Domain/UseCase/` | thin UseCase(`struct`). TCA는 Reducer가 Repository `@Dependency`를 직접 호출하는 것도 관용 — 값 없으면 생략 |
@@ -255,10 +260,10 @@ import SwiftUI
 @Reducer
 struct TodoFeature {
   @ObservableState
-  struct State: Equatable {                 // ← TodoState : BaseContract.State
+  struct State: Equatable {                 // ← nested TodoContract.State : BaseContract.State
     var isLoading = false
   }
-  enum Action {                             // ← TodoIntent + 효과결과 + delegate 를 모두 포함
+  enum Action {                             // ← nested TodoContract.Intent + 효과결과 + delegate 를 모두 포함
     case refreshTapped
     case openChatTapped
     case delegate(Delegate)                 // ← SideEffect.Navigate 대응(부모가 듣는다)

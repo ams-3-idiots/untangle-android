@@ -48,7 +48,7 @@ description: "디자인 스펙 → 완전한 피처 화면 end-to-end 오케스�
 
 ## §3. 구현 (골든 예제 복제 + 하위 스킬 규약)
 
-1. **MVI Contract 세트** — 화면당 `XxxContract.kt` 단일 파일에 nested `State/Intent/SideEffect`(계약 §4-A), `BaseViewModel<State, Intent, SideEffect>` 상속 ViewModel, Route만 `public` 나머지 `internal`. §1 인벤토리의 인터랙션이 Intent로, 일회성(네비게이션·스낵바)은 SideEffect로.
+1. **MVI Contract 세트** — 화면당 `XxxContract` 하나에 nested `State/Intent/Event/SideEffect`(배치·State 모양·네이밍은 계약 §4-A), `BaseViewModel<State, Intent, Event, SideEffect>` 상속 ViewModel, Route만 `public` 나머지 `internal`. §1 인벤토리의 인터랙션이 Intent로, 일회성(네비게이션·스낵바)은 SideEffect로.
 2. **UI** — 전 컴포저블을 **compose-component 규약**으로: 토큰 경유(§1 매핑 표대로), 아톰 재사용 우선, 화면 전용은 `presentation/component/` 서브패키지 `internal` sibling 파일(작으면 Screen 파일 내부; 계약 §4-C), stateless Screen + stateful Route(`hiltViewModel()` + `uiState.collectAsStateWithLifecycle()` + `LaunchedEffect`로 sideEffect 수집 — `TodoRoute.kt` 동형).
 3. **모든 상태 렌더** — `State`가 표현하는 content/loading/empty/error 4종이 실제로 그려지는지 확인. 디자인에 있는 상태만 만들고 끝내지 마라(§1에서 확인받은 초안대로).
 4. **데이터** —
