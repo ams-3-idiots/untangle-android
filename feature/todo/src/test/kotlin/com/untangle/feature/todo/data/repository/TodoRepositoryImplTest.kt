@@ -191,6 +191,16 @@ class TodoRepositoryImplTest {
     }
 
     @Test
+    fun setRemindAt_exactlyNow_isSaved() = runTest {
+        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
+
+        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-09T10:00:00Z"))
+
+        assertThat(saved).isTrue()
+        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-09T10:00:00.000Z", any()) }
+    }
+
+    @Test
     fun setRemindAt_pastTime_returnsFalse_andNeverWrites() = runTest {
         val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
 

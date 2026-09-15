@@ -258,8 +258,8 @@ internal class TodoViewModel @Inject constructor(
         dispatch(TodoContract.Event.DraftChanged(transform(draft)))
     }
 
-    private fun Todo.mapSubtask(id: String, transform: (Subtask) -> Subtask): Todo =
-        copy(subtasks = subtasks.map { if (it.id == id) transform(it) else it })
+    private fun Todo.mapSubtask(subtaskId: String, transform: (Subtask) -> Subtask): Todo =
+        copy(subtasks = subtasks.map { if (it.id == subtaskId) transform(it) else it })
 
     /** 커밋과 닫기는 늘 함께 간다 — 초안은 시트와 함께 사라진다. @return 닫힌 시트의 대상 id. */
     private fun commitEditAndClose(): String? {
