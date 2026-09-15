@@ -9,6 +9,7 @@ import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.presentation.contract.state.EditSessionUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoBodyUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import java.time.LocalTime
 
@@ -33,6 +34,14 @@ internal interface TodoContract {
             get() = home.active
                 .filter { it.id !in collapsedIds }
                 .sumOf { parent -> parent.subtasks.count { !it.isDone } }
+
+        /** Crossfade 전환 축 — `State` 전체를 targetState로 쓰면 할 일 하나가 바뀔 때마다 본문이 통째로 교차 페이드된다. */
+        val body: TodoBodyUiState
+            get() = when {
+                isLoading -> TodoBodyUiState.Loading
+                home.isEmpty -> TodoBodyUiState.Empty
+                else -> TodoBodyUiState.Items
+            }
     }
 
     sealed interface Intent : BaseContract.Intent {

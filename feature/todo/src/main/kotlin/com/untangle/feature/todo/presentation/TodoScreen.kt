@@ -39,6 +39,7 @@ import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
 import com.untangle.feature.todo.presentation.component.homeItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.state.TodoBodyUiState
 
 /**
  * :baselineprofile은 com.android.test 모듈이라 프로젝트 모듈에 의존할 수 없어
@@ -84,9 +85,9 @@ internal fun TodoScreen(
                     .weight(1f),
             ) { body ->
                 when (body) {
-                    TodoBody.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
-                    TodoBody.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
-                    TodoBody.Items -> TodoListBody(
+                    TodoBodyUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
+                    TodoBodyUiState.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
+                    TodoBodyUiState.Items -> TodoListBody(
                         state = state,
                         onIntent = onIntent,
                         listState = listState,
@@ -147,19 +148,6 @@ internal fun TodoScreen(
         )
     }
 }
-
-/**
- * 크로스페이드의 전환 축 — [TodoContract.State] 전체를 targetState로 두면 할 일 하나가 바뀔 때마다
- * 본문이 통째로 교차 페이드된다.
- */
-private enum class TodoBody { Loading, Empty, Items }
-
-private val TodoContract.State.body: TodoBody
-    get() = when {
-        isLoading -> TodoBody.Loading
-        home.isEmpty -> TodoBody.Empty
-        else -> TodoBody.Items
-    }
 
 @Composable
 private fun TodoLoadingBody(modifier: Modifier = Modifier) {
