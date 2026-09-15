@@ -1,7 +1,6 @@
 package com.untangle.feature.todo.data.repository
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.utcNowIsoMillis
@@ -12,7 +11,6 @@ import com.untangle.feature.todo.data.mapper.toCode
 import com.untangle.feature.todo.data.mapper.toDomain
 import com.untangle.feature.todo.data.mapper.toRevisitEntry
 import com.untangle.feature.todo.data.mapper.toSubtask
-import com.untangle.feature.todo.domain.model.Importance
 import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -23,9 +21,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.Instant
-import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
+
+/** `tasks.importance` 컬럼의 LOW wire 코드 — 신규 행은 항상 이 값으로 고정 insert된다. */
+private const val IMPORTANCE_LOW = 3
 
 internal class TodoRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
@@ -55,7 +55,7 @@ internal class TodoRepositoryImpl @Inject constructor(
                 id = id,
                 title = title,
                 memo = memo,
-                importance = Importance.LOW.toCode(),
+                importance = IMPORTANCE_LOW,
                 estimatedMinutes = estimatedMinutes,
                 status = TaskStatus.ACTIVE.toCode(),
                 parentId = parentId,
@@ -119,9 +119,7 @@ internal class TodoRepositoryImpl @Inject constructor(
         val lastDay = dao.lastRecordDay(today) ?: return null
         val rows = dao.getTasksPlannedFor(lastDay)
         if (rows.isEmpty()) return null
-        // 값은 항상 'YYYY-MM-DD'지만 파싱 실패로 화면을 죽이지 않고 Skip으로 degrade한다.
-        val day = runCatchingCancellable { LocalDate.parse(lastDay) }.getOrNull() ?: return null
-        return RevisitRecord(day = day, entries = rows.map(TaskEntity::toRevisitEntry))
+        return RevisitRecord(entries = rows.map(TaskEntity::toRevisitEntry))
     }
 
     override suspend fun staleActive(today: String): List<Todo> {

@@ -26,7 +26,6 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.presentation.revisit.component.MemoryCard
 import com.untangle.feature.todo.presentation.revisit.component.SuggestCard
-import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -103,11 +102,10 @@ private fun RevisitScreenPreview() {
                 state = RevisitContract.State(
                     phase = RevisitContract.State.Phase.Show,
                     record = RevisitRecord(
-                        day = LocalDate.of(2026, 7, 21),
                         entries = listOf(
-                            RevisitRecord.Entry("1", "발표 자료 만들기", isDone = true),
-                            RevisitRecord.Entry("2", "팀플 자료 정리하기", isDone = true),
-                            RevisitRecord.Entry("3", "엄마 생신 선물 고르기", isDone = false),
+                            RevisitRecord.Entry("발표 자료 만들기", isDone = true),
+                            RevisitRecord.Entry("팀플 자료 정리하기", isDone = true),
+                            RevisitRecord.Entry("엄마 생신 선물 고르기", isDone = false),
                         ),
                     ),
                 ),

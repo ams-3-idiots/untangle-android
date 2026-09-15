@@ -12,5 +12,5 @@ internal data class Subtask(
     val title: String,
     val isDone: Boolean,
     val parentId: String,
-    val estimatedMinutes: Int? = null,
+    val estimatedMinutes: Int?,
 )

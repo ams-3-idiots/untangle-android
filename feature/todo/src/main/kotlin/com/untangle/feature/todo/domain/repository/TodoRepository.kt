@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.domain.repository
 
-import com.untangle.feature.todo.domain.model.Importance
 import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -27,8 +26,9 @@ internal interface TodoRepository {
     fun observeArchived(): Flow<List<Todo>>
 
     /**
-     * 항상 [TaskStatus.ACTIVE] + **고정 [Importance.LOW]** — 지정 UI가 없다(컬럼은 공동 스키마라
-     * 유지, AI/서버 기입 값과 구분). 생성 UUID를 돌려주는 이유는 추가 직후 편집 시트 직행 때문.
+     * 항상 [TaskStatus.ACTIVE] + **고정 importance 코드 3(LOW)** — 지정 UI가 없다(컬럼은 공동
+     * 스키마라 유지, AI/서버 기입 값과 구분). 생성 UUID를 돌려주는 이유는 추가 직후 편집 시트 직행
+     * 때문.
      */
     suspend fun add(
         title: String,

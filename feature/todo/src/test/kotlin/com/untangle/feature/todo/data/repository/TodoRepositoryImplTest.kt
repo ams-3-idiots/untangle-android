@@ -6,7 +6,6 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.todo.RecordingAnalyticsHelper
-import com.untangle.feature.todo.domain.model.Importance
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import io.mockk.coEvery
@@ -21,7 +20,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.Instant
-import java.time.LocalDate
 
 class TodoRepositoryImplTest {
 
@@ -243,7 +241,7 @@ class TodoRepositoryImplTest {
     fun observeHomeTasks_mapsBothStatusBlocksToDomain_withEmptySubtasks() = runTest {
         every { dao.observeHome(day) } returns flowOf(
             listOf(
-                taskEntity(id = "a", title = "활성", importance = 1, status = "active"),
+                taskEntity(id = "a", title = "활성", status = "active"),
                 taskEntity(id = "d", title = "완료", status = "done"),
             ),
         )
@@ -255,7 +253,6 @@ class TodoRepositoryImplTest {
         assertThat(mapped.map { it.status })
             .containsExactly(TaskStatus.ACTIVE, TaskStatus.DONE).inOrder()
         assertThat(mapped.first().title).isEqualTo("활성")
-        assertThat(mapped.first().importance).isEqualTo(Importance.HIGH)
         assertThat(mapped.flatMap { it.subtasks }).isEmpty()
     }
 
@@ -326,19 +323,9 @@ class TodoRepositoryImplTest {
 
         val record = repository.lastDayRecord(day)!!
 
-        assertThat(record.day).isEqualTo(LocalDate.of(2026, 7, 20))
-        assertThat(record.entries.map { it.id }).containsExactly("r1", "r2").inOrder()
         assertThat(record.entries.map { it.title }).containsExactly("장보기", "설거지").inOrder()
-        assertThat(record.entries.first { it.id == "r1" }.isDone).isTrue()
-        assertThat(record.entries.first { it.id == "r2" }.isDone).isFalse()
-    }
-
-    @Test
-    fun lastDayRecord_unparseableDayKey_degradesToNull() = runTest {
-        coEvery { dao.lastRecordDay(day) } returns "어제"
-        coEvery { dao.getTasksPlannedFor("어제") } returns listOf(taskEntity(id = "r1"))
-
-        assertThat(repository.lastDayRecord(day)).isNull()
+        assertThat(record.entries.first { it.title == "장보기" }.isDone).isTrue()
+        assertThat(record.entries.first { it.title == "설거지" }.isDone).isFalse()
     }
 
     @Test

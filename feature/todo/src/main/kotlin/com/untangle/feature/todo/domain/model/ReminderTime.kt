@@ -17,8 +17,8 @@ internal fun LocalTime.toReminderInstant(clock: Clock): Instant {
     return date.atTime(this).atZone(clock.zone).toInstant()
 }
 
-/** 저장 경로의 거부 조건이자 칩·행의 "지남" 상태 판정 — 두 곳이 같은 규칙을 봐야 한다. */
-internal fun LocalTime.isPastReminder(clock: Clock = Clock.systemDefaultZone()): Boolean =
+/** 저장 경로의 거부 조건 — 호출자는 `SetTodoReminderUseCase` 하나. */
+internal fun LocalTime.isPastReminder(clock: Clock): Boolean =
     toReminderInstant(clock).isBefore(Instant.now(clock))
 
 /** 저장된 인스턴트를 시트가 그리는 값으로 — 초안 비교 기준이라 커밋 경로도 이 함수를 쓴다. */

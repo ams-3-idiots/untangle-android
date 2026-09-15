@@ -28,8 +28,8 @@ class ResolveRevisitUseCaseTest {
 
     private val record = revisitRecord(
         entries = listOf(
-            revisitEntry(id = "r1", title = "장보기", isDone = true),
-            revisitEntry(id = "r2", title = "설거지", isDone = false),
+            revisitEntry(title = "장보기", isDone = true),
+            revisitEntry(title = "설거지", isDone = false),
         ),
     )
 
