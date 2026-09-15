@@ -17,7 +17,7 @@ import javax.inject.Singleton
 
 /**
  * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다 — 세션 토큰과 온보딩 상태는
- * 로그아웃에서 늘 함께 사라지므로, 나눠 두면 한쪽만 지우는 경로가 언제든 생길 수 있다. 기기 설정
+ * 세션이 사라질 때(강제 로그아웃·앱 초기화) 늘 함께 사라지므로, 나눠 두면 한쪽만 지우는 경로가 언제든 생길 수 있다. 기기 설정
  * (`untangle_settings`)은 계정보다 오래 살아서 여전히 다른 파일이다.
  *
  * Revisit 마커는 feature:todo 전용이지만 같은 계정 수명을 공유해 여기 둔다.
@@ -28,7 +28,7 @@ class UserPreferencesDataSource @Inject constructor(
 ) {
 
     /**
-     * 읽기 [IOException]은 `null`(=로그아웃)로 강등되고, 관찰은 계속돼 [clear]가 인증 게이트에 닿는다.
+     * 읽기 [IOException]은 `null`(=세션 소실)로 강등되고, 관찰은 계속돼 [clear]가 인증 게이트에 닿는다.
      *
      * [distinctUntilChanged]는 필수다 — 이 스토어엔 온보딩·Revisit 키가 함께 살아서, 그것들을
      * 쓸 때마다 토큰이 그대로인 방출이 한 번 더 온다. 없으면 세션 관찰자가 무관한 쓰기마다 깨어난다.
@@ -60,7 +60,7 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
-     * 토큰만 비운다 — 계정 데이터를 지울 이유가 없는 온보딩 이탈에서만 쓴다. 로그아웃·계정 삭제는
+     * 토큰만 비운다 — 계정 데이터를 지울 이유가 없는 온보딩 이탈에서만 쓴다. 강제 로그아웃·앱 초기화는
      * [clear]다.
      *
      * [USER_ID]도 **반드시** 함께 지운다 — 남으면 다음 사용자의 이벤트가 이전 사용자에게 붙는다.
@@ -92,7 +92,7 @@ class UserPreferencesDataSource @Inject constructor(
         .map { prefs -> prefs[ONBOARDING_CHAT_DONE_DAY] }
         .distinctUntilChanged()
 
-    /** 되돌리는 경로는 없고 로그아웃 [clear]만 지운다. */
+    /** 되돌리는 경로는 없고 강제 로그아웃·앱 초기화 [clear]만 지운다. */
     suspend fun setOnboardingChatDone() {
         val day = logicalTodayKey()
         dataStore.edit { prefs ->
@@ -142,7 +142,7 @@ class UserPreferencesDataSource @Inject constructor(
      * 중간 상태("인증됨 ∧ 온보딩 챗 완료 안 됨")가 관찰자에게 방출되지 않는다. 재로그인은 재온보딩이다.
      *
      * **[LAST_REVISIT_DAY]는 지우지 않는다.** 그것이 뜻하는 것은 "이 기기에서 오늘 회고를 이미
-     * 보여줬다"이고, 회고가 되짚는 할 일(Room)은 로그아웃을 살아남는다 — 마커만 지우면 로그아웃
+     * 보여줬다"이고, 회고가 되짚는 할 일(Room)은 강제 로그아웃을 살아남는다 — 마커만 지우면 강제 로그아웃
      * 후 재로그인마다 같은 아침 회고가 다시 재생된다(실측). 계정 삭제는 할 일까지 지우므로 남은
      * 마커가 무해하다(되짚을 기록이 없어 판정이 어차피 Skip이다).
      */
