@@ -33,12 +33,12 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.onboarding.R
 import com.untangle.feature.onboarding.domain.model.Subtask
-import com.untangle.feature.onboarding.presentation.OnboardingMessage
+import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
 
 /** 저장하면 체크 토글도 닫힌다 — 이미 반영된 목록을 다시 고르게 두면 무엇을 저장했는지가 스크롤백에서 사라진다. */
 @Composable
 internal fun DumpCardView(
-    card: OnboardingMessage.DumpCard,
+    card: MessageUiState.DumpCard,
     onToggle: (String) -> Unit,
     onSave: () -> Unit,
 ) {
@@ -105,7 +105,7 @@ internal fun DumpCardView(
 
 @Composable
 internal fun SplitCardView(
-    card: OnboardingMessage.SplitCard,
+    card: MessageUiState.SplitCard,
     onSave: () -> Unit,
 ) {
     val colors = UntangleTheme.colors

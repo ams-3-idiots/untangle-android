@@ -19,10 +19,17 @@ import com.untangle.feature.onboarding.domain.model.TurnOutcome
 import com.untangle.feature.onboarding.domain.model.appliedTasks
 import com.untangle.feature.onboarding.domain.repository.OnboardingRepository
 import com.untangle.feature.onboarding.domain.repository.ReportRepository
-import com.untangle.feature.onboarding.presentation.OnboardingContract.Event
-import com.untangle.feature.onboarding.presentation.OnboardingContract.Intent
-import com.untangle.feature.onboarding.presentation.OnboardingContract.SideEffect
-import com.untangle.feature.onboarding.presentation.OnboardingContract.State
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.Event
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.Intent
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.SideEffect
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.State
+import com.untangle.feature.onboarding.presentation.contract.constants.Done
+import com.untangle.feature.onboarding.presentation.contract.constants.GreetingHistory
+import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
+import com.untangle.feature.onboarding.presentation.contract.state.ReportTargetUiState
+import com.untangle.feature.onboarding.presentation.contract.state.dumpCard
+import com.untangle.feature.onboarding.presentation.contract.state.resultBubble
+import com.untangle.feature.onboarding.presentation.contract.state.splitCard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -33,11 +40,11 @@ private const val NANOS_PER_MILLI = 1_000_000L
 
 @HiltViewModel
 internal class OnboardingViewModel @Inject constructor(
-    private val repository: OnboardingRepository,
+    private val onboardingRepository: OnboardingRepository,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
-) : BaseViewModel<State, Intent, Event, SideEffect>(State(history = seedHistory())) {
+) : BaseViewModel<State, Intent, Event, SideEffect>(State(history = GreetingHistory)) {
 
     // System.nanoTime: 벽시계는 시각 보정에 점프하고 SystemClock은 JVM 유닛 테스트에서 던진다.
     private val startedAt = nowMs()
@@ -49,7 +56,7 @@ internal class OnboardingViewModel @Inject constructor(
     init {
         analyticsHelper.logOnboardingChatEntered()
         // 플래그 기록 실패가 대화를 막으면 안 된다 — 최악은 다음 실행에 한 번 더 강제되는 것이다.
-        viewModelScope.launch { runCatchingCancellable { repository.setOnboardingChatDone() } }
+        viewModelScope.launch { runCatchingCancellable { onboardingRepository.setOnboardingChatDone() } }
     }
 
     override fun handleIntent(intent: Intent) {
@@ -60,7 +67,7 @@ internal class OnboardingViewModel @Inject constructor(
             is Intent.SaveSplitCard -> onSaveSplitCard(intent.cardId)
             Intent.GoHome -> onGoHome()
             is Intent.ThumbsUp -> onThumbsUp(intent.id)
-            is Intent.ReportMessage -> dispatch(Event.ReportOpened(intent.id))
+            is Intent.ReportMessage -> dispatch(Event.ReportOpened(intent.target))
             is Intent.SubmitReport -> onSubmitReport(intent.typeIndex, intent.detailText)
             Intent.DismissReport -> dispatch(Event.ReportClosed)
         }
@@ -68,9 +75,9 @@ internal class OnboardingViewModel @Inject constructor(
 
     override fun reduce(state: State, event: Event): State = when (event) {
         is Event.TurnSent -> state.copy(
-            history = state.history + OnboardingMessage.User(event.text),
+            history = state.history + MessageUiState.User(event.text),
             turnSeq = state.turnSeq + 1,
-            thinking = true,
+            loading = true,
             stuck = false,
             options = emptyList(),
         )
@@ -86,8 +93,8 @@ internal class OnboardingViewModel @Inject constructor(
             }
             state.copy(
                 history = state.history + listOfNotNull(resultBubble(event.turnSeq, turn), card),
-                aiSessionId = event.sessionId,
-                thinking = false,
+                serverSessionId = event.sessionId,
+                loading = false,
                 options = when (turn) {
                     is ChatTurn.Chat -> turn.options
                     is ChatTurn.Tasks -> turn.options
@@ -96,11 +103,11 @@ internal class OnboardingViewModel @Inject constructor(
             )
         }
 
-        Event.TurnFailed -> state.copy(thinking = false, stuck = true)
+        Event.TurnFailed -> state.copy(loading = false, stuck = true)
 
         is Event.DumpItemToggled -> state.copy(
             history = state.history.map {
-                if (it is OnboardingMessage.DumpCard && it.id == event.cardId) {
+                if (it is MessageUiState.DumpCard && it.id == event.cardId) {
                     it.copy(checked = it.checked.toggle(event.taskId))
                 } else {
                     it
@@ -111,19 +118,19 @@ internal class OnboardingViewModel @Inject constructor(
         is Event.CardSaved -> {
             val history = state.history.map {
                 when {
-                    it is OnboardingMessage.DumpCard && it.id == event.cardId -> it.copy(saved = true)
-                    it is OnboardingMessage.SplitCard && it.id == event.cardId -> it.copy(saved = true)
+                    it is MessageUiState.DumpCard && it.id == event.cardId -> it.copy(saved = true)
+                    it is MessageUiState.SplitCard && it.id == event.cardId -> it.copy(saved = true)
                     else -> it
                 }
             }
-            state.copy(history = if (state.done) history else history + doneBubble())
+            state.copy(history = if (state.done) history else history + Done)
         }
 
         is Event.ThumbsUpToggled -> state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
 
-        is Event.ReportOpened -> state.copy(reportTargetId = event.id)
+        is Event.ReportOpened -> state.copy(reportTarget = event.target)
 
-        Event.ReportClosed -> state.copy(reportTargetId = null)
+        Event.ReportClosed -> state.copy(reportTarget = null)
 
         is Event.ReportSubmitted -> state.copy(reportedIds = state.reportedIds + event.id)
     }
@@ -134,23 +141,23 @@ internal class OnboardingViewModel @Inject constructor(
      */
     private fun onSendTurn(text: String) {
         val state = currentState
-        if (text.isBlank() || state.thinking) return
+        if (text.isBlank() || state.loading) return
         val turnSeq = state.turnSeq + 1
         dispatch(Event.TurnSent(text))
         viewModelScope.launch {
             analyticsHelper.logChatTurnSent(turnIndex = turnSeq, textLength = text.length)
             tti.start(TTI_TURN)
-            var outcome: ChatOutcome<SessionTurn> = repository.send(text)
+            var outcome: ChatOutcome<SessionTurn> = onboardingRepository.send(text)
             for (attempt in 2..ONBOARDING_TURN_RETRIES + 1) {
                 if (outcome is ChatOutcome.Success) break
                 tti.stage(TTI_TURN, TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
-                outcome = repository.send(text)
+                outcome = onboardingRepository.send(text)
             }
             when (val result = outcome) {
                 is ChatOutcome.Success -> {
                     val (sessionId, turn) = result.value
                     val applied = (turn as? ChatTurn.Tasks)?.appliedTasks().orEmpty()
-                    if (applied.isNotEmpty()) repository.applyTurn(sessionId, applied)
+                    if (applied.isNotEmpty()) onboardingRepository.applyTurn(sessionId, applied)
                     dispatch(Event.TurnReceived(turnSeq, sessionId, turn))
                     tti.end(TTI_TURN, TtiOutcome.SUCCESS)
                 }
@@ -165,12 +172,12 @@ internal class OnboardingViewModel @Inject constructor(
     }
 
     private fun onSaveDumpCard(cardId: String) {
-        val card = currentState.history.filterIsInstance<OnboardingMessage.DumpCard>()
+        val card = currentState.history.filterIsInstance<MessageUiState.DumpCard>()
             .find { it.id == cardId } ?: return
         val picked = card.items.filter { it.id in card.checked }
         if (picked.isEmpty()) return
         launchWrite {
-            repository.applyTurn(card.sessionId, picked)
+            onboardingRepository.applyTurn(card.sessionId, picked)
             savedCount += picked.size
             dispatch(Event.CardSaved(card.id))
             analyticsHelper.logChatCardSaved(CardType.Dump, offeredCount = card.items.size, savedCount = picked.size)
@@ -187,11 +194,11 @@ internal class OnboardingViewModel @Inject constructor(
     }
 
     private fun onSaveSplitCard(cardId: String) {
-        val card = currentState.history.filterIsInstance<OnboardingMessage.SplitCard>()
+        val card = currentState.history.filterIsInstance<MessageUiState.SplitCard>()
             .find { it.id == cardId } ?: return
         val parent = card.parent
         launchWrite {
-            repository.applyTurn(card.sessionId, listOf(parent))
+            onboardingRepository.applyTurn(card.sessionId, listOf(parent))
             savedCount += 1 + parent.subtasks.size
             dispatch(Event.CardSaved(card.id))
             analyticsHelper.logChatCardSaved(
@@ -242,14 +249,14 @@ internal class OnboardingViewModel @Inject constructor(
      */
     private fun onSubmitReport(typeIndex: Int, detailText: String?) {
         val state = currentState
-        val targetId = state.reportTargetId ?: return
+        val target = state.reportTarget ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
-        val sessionText = serializeTranscript(state.history, targetId)
-        val sessionId = state.aiSessionId?.takeIf { it.isNotBlank() }
+        val sessionText = target.message.reportText()
+        val sessionId = state.serverSessionId?.takeIf { it.isNotBlank() }
         dispatch(Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
-            if (ok) dispatch(Event.ReportSubmitted(targetId))
+            if (ok) dispatch(Event.ReportSubmitted(target.turnId))
             setSideEffect(
                 SideEffect.ShowMessage(
                     uiText(if (ok) R.string.onboarding_report_submit_success else R.string.onboarding_report_submit_failure),
@@ -279,4 +286,10 @@ internal class OnboardingViewModel @Inject constructor(
     }
 
     private fun Set<String>.toggle(id: String): Set<String> = if (id in this) this - id else this + id
+}
+
+private fun MessageUiState.reportText(): String? = when (this) {
+    is MessageUiState.DumpCard -> items.joinToString("\n") { "- ${it.title}" }
+    is MessageUiState.SplitCard -> (listOf(parent.title) + parent.subtasks.map { "- ${it.title}" }).joinToString("\n")
+    else -> null
 }

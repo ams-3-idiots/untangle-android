@@ -27,8 +27,9 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.asString
 import com.untangle.feature.onboarding.R
-import com.untangle.feature.onboarding.presentation.OnboardingContract
-import com.untangle.feature.onboarding.presentation.OnboardingMessage
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract
+import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
+import com.untangle.feature.onboarding.presentation.contract.state.ReportTargetUiState
 
 // 10.dp = `shapes.sm`의 per-corner 적용 — 테마에 비대칭 shape 토큰 슬롯이 없다.
 private val AiBubbleShape: Shape =
@@ -41,27 +42,27 @@ private val BubbleMaxWidth = 267.dp
 /** [turnId]가 non-null인 카드에만 👍/신고 행이 붙는다 — 고정 문구는 AI 답변이 아니다. */
 @Composable
 internal fun OnboardingMessageItem(
-    message: OnboardingMessage,
-    previous: OnboardingMessage?,
+    message: MessageUiState,
+    previous: MessageUiState?,
     turnId: String?,
     state: OnboardingContract.State,
     onIntent: (OnboardingContract.Intent) -> Unit,
 ) {
     when (message) {
-        is OnboardingMessage.Ai -> AiRow(showAvatar = previous !is OnboardingMessage.Ai) {
+        is MessageUiState.Ai -> AiRow(showAvatar = previous !is MessageUiState.Ai) {
             AiBubble(message.text.asString())
         }
-        is OnboardingMessage.User -> UserMessage(message.text)
-        OnboardingMessage.Typing -> TypingIndicator()
-        OnboardingMessage.HomeCta -> HomeCtaButton(onClick = { onIntent(OnboardingContract.Intent.GoHome) })
-        is OnboardingMessage.DumpCard -> CardTurn(turnId, state, onIntent) {
+        is MessageUiState.User -> UserMessage(message.text)
+        MessageUiState.Typing -> TypingIndicator()
+        MessageUiState.HomeCta -> HomeCtaButton(onClick = { onIntent(OnboardingContract.Intent.GoHome) })
+        is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
             DumpCardView(
                 card = message,
                 onToggle = { taskId -> onIntent(OnboardingContract.Intent.ToggleDumpItem(message.id, taskId)) },
                 onSave = { onIntent(OnboardingContract.Intent.SaveDumpCard(message.id)) },
             )
         }
-        is OnboardingMessage.SplitCard -> CardTurn(turnId, state, onIntent) {
+        is MessageUiState.SplitCard -> CardTurn(turnId, message, state, onIntent) {
             SplitCardView(
                 card = message,
                 onSave = { onIntent(OnboardingContract.Intent.SaveSplitCard(message.id)) },
@@ -73,13 +74,14 @@ internal fun OnboardingMessageItem(
 @Composable
 private fun CardTurn(
     turnId: String?,
+    message: MessageUiState,
     state: OnboardingContract.State,
     onIntent: (OnboardingContract.Intent) -> Unit,
     card: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
         AiAttachmentRow { Box(modifier = Modifier.widthIn(max = BubbleMaxWidth)) { card() } }
-        if (turnId != null) FeedbackRow(id = turnId, state = state, onIntent = onIntent)
+        if (turnId != null) FeedbackRow(id = turnId, target = message, state = state, onIntent = onIntent)
     }
 }
 
@@ -130,6 +132,7 @@ private fun AiBubble(text: String) {
 @Composable
 private fun FeedbackRow(
     id: String,
+    target: MessageUiState,
     state: OnboardingContract.State,
     onIntent: (OnboardingContract.Intent) -> Unit,
 ) {
@@ -156,7 +159,11 @@ private fun FeedbackRow(
                 tint = if (reported) colors.label.strong else colors.label.assistive,
                 modifier = Modifier
                     .size(16.dp)
-                    .pressScaleClickable(onClick = { onIntent(OnboardingContract.Intent.ReportMessage(id)) }),
+                    .pressScaleClickable(
+                        onClick = {
+                            onIntent(OnboardingContract.Intent.ReportMessage(ReportTargetUiState(turnId = id, message = target)))
+                        },
+                    ),
             )
         }
     }

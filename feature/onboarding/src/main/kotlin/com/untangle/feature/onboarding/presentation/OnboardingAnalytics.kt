@@ -77,14 +77,12 @@ internal fun AnalyticsHelper.logTaskCreated(
     ),
 )
 
-/** 온보딩 쪼개기 카드는 갈아 끼우는 경로가 없어 `regenerated`가 언제나 false다. */
 internal fun AnalyticsHelper.logTaskSplitSaved(taskId: String, subtaskCount: Int) = logEvent(
     type = EVENT_TASK_SPLIT_SAVED,
     params = mapOf(
         PARAM_ONBOARDING to true,
         PARAM_TASK_ID to taskId,
         PARAM_SUBTASK_COUNT to subtaskCount,
-        PARAM_REGENERATED to false,
     ),
 )
 
@@ -112,7 +110,6 @@ private const val PARAM_SOURCE = "source"
 private const val PARAM_SIZE_AT_CREATION = "size_at_creation"
 private const val PARAM_TITLE_LENGTH = "title_length"
 private const val PARAM_SUBTASK_COUNT = "subtask_count"
-private const val PARAM_REGENERATED = "regenerated"
 
 private const val STATUS_OFFLINE = "offline"
 private const val STATUS_QUOTA_EXCEEDED = "quota_exceeded"

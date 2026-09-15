@@ -1,34 +1,37 @@
-package com.untangle.feature.onboarding.presentation
+package com.untangle.feature.onboarding.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.onboarding.domain.model.ChatTurn
+import com.untangle.feature.onboarding.presentation.contract.constants.Done
+import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
+import com.untangle.feature.onboarding.presentation.contract.state.ReportTargetUiState
 
 internal interface OnboardingContract {
 
     data class State(
-        val history: List<OnboardingMessage>,
-        val aiSessionId: String? = null,
+        val history: List<MessageUiState>,
+        val serverSessionId: String? = null,
         val turnSeq: Int = 0,
-        val thinking: Boolean = false,
+        val loading: Boolean = false,
         /** 재시도를 소진한 턴 — 턴 스코프라 다음 전송이 끈다(켜진 채면 나가는 문이 대화 중간에 남는다). */
         val stuck: Boolean = false,
         val options: List<String> = emptyList(),
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
-        val reportTargetId: String? = null,
+        val reportTarget: ReportTargetUiState? = null,
     ) : BaseContract.State {
 
-        val messages: List<OnboardingMessage>
+        val messages: List<MessageUiState>
             get() = buildList {
                 addAll(history)
-                if (thinking) add(OnboardingMessage.Typing)
-                if (homeCtaVisible) add(OnboardingMessage.HomeCta)
+                if (loading) add(MessageUiState.Typing)
+                if (homeCtaVisible) add(MessageUiState.HomeCta)
             }
 
-        val picksVisible: Boolean get() = !thinking && history.none { it is OnboardingMessage.User }
+        val picksVisible: Boolean get() = !loading && history.none { it is MessageUiState.User }
 
-        val done: Boolean get() = history.any { it is OnboardingMessage.Ai && it.id == DONE_ID }
+        val done: Boolean get() = history.any { it is MessageUiState.Ai && it.id == Done.id }
 
         /**
          * 둘을 한 불리언으로 합치지 않는다 — 합치면 AI 실패가 입력까지 잠가, 아무것도 저장하지 못한 사용자가
@@ -53,7 +56,7 @@ internal interface OnboardingContract {
 
         data class ThumbsUp(val id: String) : Intent
 
-        data class ReportMessage(val id: String) : Intent
+        data class ReportMessage(val target: ReportTargetUiState) : Intent
 
         data class SubmitReport(val typeIndex: Int, val detailText: String?) : Intent
 
@@ -74,7 +77,7 @@ internal interface OnboardingContract {
 
         data class ThumbsUpToggled(val id: String) : Event
 
-        data class ReportOpened(val id: String) : Event
+        data class ReportOpened(val target: ReportTargetUiState) : Event
 
         data object ReportClosed : Event
 

@@ -19,9 +19,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.component.resolve
-import com.untangle.feature.onboarding.presentation.OnboardingContract
 import com.untangle.feature.onboarding.presentation.OnboardingScreen
 import com.untangle.feature.onboarding.presentation.OnboardingViewModel
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract
 import java.util.UUID
 
 /**

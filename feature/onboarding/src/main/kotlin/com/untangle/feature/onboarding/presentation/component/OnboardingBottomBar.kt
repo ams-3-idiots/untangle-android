@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.onboarding.R
-import com.untangle.feature.onboarding.presentation.OnboardingContract
+import com.untangle.feature.onboarding.presentation.contract.OnboardingContract
 
 /** 스트립에 배경을 두지 않는다 — 흰 블록이 바로 위 AI 고지까지 감싸 "고지가 입력바에 묶였다"로 읽힌다. */
 @Composable
