@@ -16,9 +16,10 @@ internal class ConsiderFeedbackPromptUseCase @Inject constructor(
      * 마커가 평생 2회로 묶으므로 순번을 세면 걸러지는 것이 사용자뿐이다.
      */
     suspend operator fun invoke(today: LocalDate = logicalToday()): Boolean {
+        // 허용 여부를 먼저 본다 — 판정이 끝난 뒤의 호출이 매번 전체 행을 읽지 않는다.
+        if (!feedback.isPromptAllowed(today)) return false
         val days = feedback.createdDays()
         if (today !in days || days.toSet().size < 2) return false
-        if (!feedback.isPromptAllowed(today)) return false
         feedback.markPrompted(today)
         return true
     }

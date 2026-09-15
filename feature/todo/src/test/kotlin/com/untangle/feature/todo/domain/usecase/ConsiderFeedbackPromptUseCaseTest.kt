@@ -61,5 +61,6 @@ class ConsiderFeedbackPromptUseCaseTest {
 
         assertThat(useCase(today)).isFalse()
         coVerify(exactly = 0) { feedback.markPrompted(any()) }
+        coVerify(exactly = 0) { feedback.createdDays() }
     }
 }
