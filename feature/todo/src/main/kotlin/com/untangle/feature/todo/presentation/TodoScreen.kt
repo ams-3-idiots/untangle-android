@@ -1,6 +1,8 @@
 package com.untangle.feature.todo.presentation
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +40,8 @@ import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
 import com.untangle.feature.todo.presentation.component.homeItems
+import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 
 /**
  * :baselineprofile은 com.android.test 모듈이라 프로젝트 모듈에 의존할 수 없어
@@ -47,6 +51,7 @@ internal const val TODAY_LIST_TEST_TAG = "today_list"
 internal const val TODO_ITEM_TEST_TAG = "todo_item"
 internal const val CHAT_FAB_TEST_TAG = "chat_fab"
 
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 internal fun TodoScreen(
     state: TodoContract.State,
@@ -74,19 +79,21 @@ internal fun TodoScreen(
                 onIntent = onIntent,
             )
 
-            Crossfade(
-                targetState = state.body,
+            // contentKey = 변형 종류만 축으로 삼는다 — targetState 전체(state.home)를 키로 쓰면
+            // 같은 Success 안에서 데이터만 바뀌어도(체크 토글 등) 본문이 통째로 교차 페이드된다.
+            val transition = updateTransition(state.home, label = "todo_body")
+            transition.Crossfade(
+                contentKey = { it::class },
                 animationSpec = UntangleTheme.motion.spec(),
-                label = "todo_body",
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-            ) { body ->
-                when (body) {
-                    TodoBody.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
-                    TodoBody.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
-                    TodoBody.Items -> TodoListBody(
-                        state = state,
+            ) { home ->
+                when (home) {
+                    is TodoHomeUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
+                    is TodoHomeUiState.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
+                    is TodoHomeUiState.Success -> TodoListBody(
+                        home = home,
                         onIntent = onIntent,
                         listState = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -120,7 +127,7 @@ internal fun TodoScreen(
         }
     }
 
-    if (state.isAddSheetOpen) {
+    if (state.isAddSheetVisible) {
         AddTodoSheet(
             onSubmit = { title, minutes, memo, remindAt ->
                 onIntent(TodoContract.Intent.SubmitNewTodo(title, minutes, memo, remindAt))
@@ -137,28 +144,15 @@ internal fun TodoScreen(
         )
     }
 
-    state.editDraft?.let { draft ->
+    state.edit?.let { edit ->
         EditTodoSheet(
-            draft = draft,
-            isDiscardPromptOpen = state.isDiscardPromptOpen,
-            isDirty = state.isEditDirty,
+            draft = edit.draft,
+            isDiscardDialogVisible = edit.isDiscardDialogVisible,
+            isDirty = edit.isDirty,
             onIntent = onIntent,
         )
     }
 }
-
-/**
- * 크로스페이드의 전환 축 — [TodoContract.State] 전체를 targetState로 두면 할 일 하나가 바뀔 때마다
- * 본문이 통째로 교차 페이드된다.
- */
-private enum class TodoBody { Loading, Empty, Items }
-
-private val TodoContract.State.body: TodoBody
-    get() = when {
-        isLoading -> TodoBody.Loading
-        isEmpty -> TodoBody.Empty
-        else -> TodoBody.Items
-    }
 
 @Composable
 private fun TodoLoadingBody(modifier: Modifier = Modifier) {
@@ -178,7 +172,7 @@ private fun TodoEmptyBody(modifier: Modifier = Modifier) {
 
 @Composable
 private fun TodoListBody(
-    state: TodoContract.State,
+    home: TodoHomeUiState.Success,
     onIntent: (TodoContract.Intent) -> Unit,
     listState: LazyListState,
     modifier: Modifier = Modifier,
@@ -194,6 +188,6 @@ private fun TodoListBody(
             bottom = 96.dp,
         ),
     ) {
-        homeItems(state = state, onIntent = onIntent)
+        homeItems(home = home, onIntent = onIntent)
     }
 }

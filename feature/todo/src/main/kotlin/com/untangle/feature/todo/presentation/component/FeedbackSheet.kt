@@ -28,12 +28,12 @@ import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.repository.FeedbackRepository.Companion.MAX_INPUT_LENGTH
-import com.untangle.feature.todo.presentation.FeedbackStage
+import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FeedbackSheet(
-    stage: FeedbackStage,
+    stage: FeedbackStageUiState,
     onSend: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -44,7 +44,7 @@ internal fun FeedbackSheet(
                 .fillMaxWidth()
                 .imePadding(),
         ) {
-            if (stage == FeedbackStage.Done) {
+            if (stage == FeedbackStageUiState.Done) {
                 ThanksScene(onDismiss = onDismiss)
             } else {
                 AskScene(stage = stage, onSend = onSend)
@@ -55,7 +55,7 @@ internal fun FeedbackSheet(
 
 @Composable
 private fun AskScene(
-    stage: FeedbackStage,
+    stage: FeedbackStageUiState,
     onSend: (String) -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -94,7 +94,7 @@ private fun AskScene(
         text = stringResource(R.string.todo_feedback_send),
         onClick = { onSend(draft.text) },
         modifier = Modifier.fillMaxWidth(),
-        enabled = draft.text.isNotBlank() && stage == FeedbackStage.Ask,
+        enabled = draft.text.isNotBlank() && stage == FeedbackStageUiState.Ask,
     )
 }
 
@@ -143,7 +143,7 @@ private fun ThanksScene(onDismiss: () -> Unit) {
 private fun FeedbackAskPreview() {
     UntangleTheme {
         Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3)) {
-            AskScene(stage = FeedbackStage.Ask, onSend = {})
+            AskScene(stage = FeedbackStageUiState.Ask, onSend = {})
         }
     }
 }

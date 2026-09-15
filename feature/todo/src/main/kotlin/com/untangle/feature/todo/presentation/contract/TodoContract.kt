@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.presentation
+package com.untangle.feature.todo.presentation.contract
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
@@ -7,56 +7,23 @@ import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
-import com.untangle.feature.todo.domain.model.todo.toEditDraft
+import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
+import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import java.time.LocalTime
-
-/** 피드백 요청 시트의 장면. `null`(State)이 닫힘이라 여기엔 닫힘 값이 없다. */
-internal enum class FeedbackStage { Ask, Sending, Done }
 
 internal interface TodoContract {
 
-    /**
-     * @param editTargetId 목록에서 사라진 대상은 그 방출에서 함께 프룬돼야 한다([TodoViewModel]) —
-     *   화면에 없는 시트가 "열린 채"로 남으면 홈이 다시 컴포즈될 때 되살아난다.
-     * @param editOrigin 시트를 열 때 뜬 스냅샷이자 커밋 비교 기준 — 라이브 목록으로 재해석하면
-     *   Room 재방출이 편집 중인 초안을 덮는다.
-     * @param editDraft 수정 시트가 그리는 값. `null`이면 시트가 닫혀 있다.
-     */
     data class State(
-        val active: List<Todo> = emptyList(),
-        val done: List<Todo> = emptyList(),
-        val isLoading: Boolean = true,
-        val isAddSheetOpen: Boolean = false,
-        val isMenuOpen: Boolean = false,
-        val collapsedIds: Set<String> = emptySet(),
-        val editTargetId: String? = null,
-        val editOrigin: Todo? = null,
-        val editDraft: TodoEditDraft? = null,
-        val isDiscardPromptOpen: Boolean = false,
-        val completingIds: Set<String> = emptySet(),
-        val feedbackStage: FeedbackStage? = null,
+        val home: TodoHomeUiState = TodoHomeUiState.Loading,
+        val isAddSheetVisible: Boolean = false,
+        val isMenuVisible: Boolean = false,
+        val edit: EditSheetUiState? = null,
+        val feedbackStage: FeedbackStageUiState? = null,
     ) : BaseContract.State {
 
-        val items: List<Todo> get() = active + done
-
-        val completedCount: Int get() = done.size
-
-        val totalCount: Int get() = items.size
-
-        val isEmpty: Boolean get() = active.isEmpty() && done.isEmpty()
-
-        /**
-         * `TodoCard`의 렌더 규칙(활성 + 펼침 + 미완료 자식)을 그대로 따라야 "화면에 보이는 하위 행 수"라는
-         * 뜻이 유지된다 — 카드 렌더가 바뀌면 여기도 함께 바꾼다.
-         */
-        val subtaskVisibleCount: Int
-            get() = active
-                .filter { it.id !in collapsedIds }
-                .sumOf { parent -> parent.subtasks.count { !it.isDone } }
-
-        /** 취소 확인 다이얼로그를 띄울지의 유일한 판정 — 되돌릴 것이 없으면 묻지 않는다. */
-        val isEditDirty: Boolean
-            get() = editDraft != null && editDraft != editOrigin?.toEditDraft()
+        val items: List<Todo>
+            get() = (home as? TodoHomeUiState.Success)?.let { it.active + it.done }.orEmpty()
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -169,7 +136,7 @@ internal interface TodoContract {
         data object DiscardPromptClosed : Event
 
         /** `null` = 시트 닫힘. */
-        data class FeedbackStageChanged(val stage: FeedbackStage?) : Event
+        data class FeedbackStageChanged(val stage: FeedbackStageUiState?) : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {

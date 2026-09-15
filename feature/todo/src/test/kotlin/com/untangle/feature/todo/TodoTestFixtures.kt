@@ -7,9 +7,6 @@ import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
-import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
-import com.untangle.feature.todo.presentation.TodoContract
-import com.untangle.feature.todo.presentation.revisit.RevisitContract
 import java.time.Instant
 import java.time.LocalDate
 
@@ -84,24 +81,6 @@ internal fun subtask(
     estimatedMinutes = estimatedMinutes,
 )
 
-internal fun todoState(
-    active: List<Todo> = emptyList(),
-    done: List<Todo> = emptyList(),
-    isLoading: Boolean = false,
-    editTargetId: String? = null,
-    editOrigin: Todo? = null,
-    editDraft: TodoEditDraft? = null,
-    collapsedIds: Set<String> = emptySet(),
-): TodoContract.State = TodoContract.State(
-    active = active,
-    done = done,
-    isLoading = isLoading,
-    editTargetId = editTargetId,
-    editOrigin = editOrigin,
-    editDraft = editDraft,
-    collapsedIds = collapsedIds,
-)
-
 /**
  * mockk 대신 실체를 쓰는 이유: 검증 대상이 "불렀는가"가 아니라 **어떤 이름·키·값으로 나갔는가**다.
  * 파라미터 맵은 호출부가 넘긴 그대로 보관한다(GA4 정규화는 core:analytics 소관).
@@ -134,8 +113,3 @@ internal fun revisitRecord(
     day: LocalDate = LocalDate.of(2026, 7, 21),
     entries: List<RevisitRecord.Entry> = emptyList(),
 ): RevisitRecord = RevisitRecord(day = day, entries = entries)
-
-internal fun revisitState(
-    phase: RevisitContract.State.Phase = RevisitContract.State.Phase.Show,
-    record: RevisitRecord? = null,
-): RevisitContract.State = RevisitContract.State(phase = phase, record = record)
