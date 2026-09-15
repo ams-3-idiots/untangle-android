@@ -297,35 +297,35 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun lastDayRecord_noPriorActivityDay_returnsNull_withoutFetchingRows() = runTest {
+    fun lastDayTodos_noPriorActivityDay_returnsEmptyList_withoutFetchingRows() = runTest {
         coEvery { dao.lastRecordDay(day) } returns null
 
-        assertThat(repository.lastDayRecord(day)).isNull()
+        assertThat(repository.lastDayTodos(day)).isEmpty()
 
         coVerify(exactly = 0) { dao.getTasksPlannedFor(any()) }
     }
 
     @Test
-    fun lastDayRecord_thatDaysRowsAllGone_returnsNull() = runTest {
+    fun lastDayTodos_thatDaysRowsAllGone_returnsEmptyList() = runTest {
         coEvery { dao.lastRecordDay(day) } returns "2026-07-20"
         coEvery { dao.getTasksPlannedFor("2026-07-20") } returns emptyList()
 
-        assertThat(repository.lastDayRecord(day)).isNull()
+        assertThat(repository.lastDayTodos(day)).isEmpty()
     }
 
     @Test
-    fun lastDayRecord_mapsRowsToEntries_preservingDaoOrder() = runTest {
+    fun lastDayTodos_mapsRowsToDomain_preservingDaoOrder() = runTest {
         coEvery { dao.lastRecordDay(day) } returns "2026-07-20"
         coEvery { dao.getTasksPlannedFor("2026-07-20") } returns listOf(
             taskEntity(id = "r1", title = "장보기", status = "done"),
             taskEntity(id = "r2", title = "설거지", status = "active"),
         )
 
-        val record = repository.lastDayRecord(day)!!
+        val result = repository.lastDayTodos(day)
 
-        assertThat(record.entries.map { it.title }).containsExactly("장보기", "설거지").inOrder()
-        assertThat(record.entries.first { it.title == "장보기" }.isDone).isTrue()
-        assertThat(record.entries.first { it.title == "설거지" }.isDone).isFalse()
+        assertThat(result.map { it.title }).containsExactly("장보기", "설거지").inOrder()
+        assertThat(result.first { it.title == "장보기" }.status).isEqualTo(TaskStatus.DONE)
+        assertThat(result.first { it.title == "설거지" }.status).isEqualTo(TaskStatus.ACTIVE)
     }
 
     @Test

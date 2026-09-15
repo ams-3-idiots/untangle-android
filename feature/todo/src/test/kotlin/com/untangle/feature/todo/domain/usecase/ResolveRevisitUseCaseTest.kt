@@ -2,9 +2,9 @@ package com.untangle.feature.todo.domain.usecase
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.repository.TodoRepository
-import com.untangle.feature.todo.revisitEntry
-import com.untangle.feature.todo.revisitRecord
+import com.untangle.feature.todo.todo
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -26,59 +26,57 @@ class ResolveRevisitUseCaseTest {
 
     private val today = logicalTodayKey()
 
-    private val record = revisitRecord(
-        entries = listOf(
-            revisitEntry(title = "장보기", isDone = true),
-            revisitEntry(title = "설거지", isDone = false),
-        ),
+    private val entries = listOf(
+        todo(id = "r1", title = "장보기", status = TaskStatus.DONE),
+        todo(id = "r2", title = "설거지", status = TaskStatus.ACTIVE),
     )
 
     @Test
-    fun invoke_alreadyShownToday_returnsNull_withoutLookingUpTheRecord() = runTest {
+    fun invoke_alreadyShownToday_returnsEmptyList_withoutLookingUpTodos() = runTest {
         every { repository.observeLastRevisitDay() } returns flowOf(today)
 
-        assertThat(useCase()).isNull()
+        assertThat(useCase()).isEmpty()
 
-        coVerify(exactly = 0) { repository.lastDayRecord(any()) }
+        coVerify(exactly = 0) { repository.lastDayTodos(any()) }
     }
 
     @Test
-    fun invoke_neverShown_returnsTheRecord() = runTest {
+    fun invoke_neverShown_returnsTheTodos() = runTest {
         every { repository.observeLastRevisitDay() } returns flowOf(null)
-        coEvery { repository.lastDayRecord(any()) } returns record
+        coEvery { repository.lastDayTodos(any()) } returns entries
 
-        assertThat(useCase()).isEqualTo(record)
+        assertThat(useCase()).isEqualTo(entries)
     }
 
     @Test
-    fun invoke_shownOnAnEarlierDay_returnsTheRecord() = runTest {
+    fun invoke_shownOnAnEarlierDay_returnsTheTodos() = runTest {
         every { repository.observeLastRevisitDay() } returns flowOf("2026-01-01")
-        coEvery { repository.lastDayRecord(any()) } returns record
+        coEvery { repository.lastDayTodos(any()) } returns entries
 
-        assertThat(useCase()).isEqualTo(record)
+        assertThat(useCase()).isEqualTo(entries)
     }
 
     @Test
-    fun invoke_neverShown_butNothingToShow_returnsNull() = runTest {
+    fun invoke_neverShown_butNothingToShow_returnsEmptyList() = runTest {
         every { repository.observeLastRevisitDay() } returns flowOf(null)
-        coEvery { repository.lastDayRecord(any()) } returns null
+        coEvery { repository.lastDayTodos(any()) } returns emptyList()
 
-        assertThat(useCase()).isNull()
+        assertThat(useCase()).isEmpty()
     }
 
     @Test
-    fun invoke_shownOnAnEarlierDay_butNothingToShow_returnsNull() = runTest {
+    fun invoke_shownOnAnEarlierDay_butNothingToShow_returnsEmptyList() = runTest {
         every { repository.observeLastRevisitDay() } returns flowOf("2026-01-01")
-        coEvery { repository.lastDayRecord(any()) } returns null
+        coEvery { repository.lastDayTodos(any()) } returns emptyList()
 
-        assertThat(useCase()).isNull()
+        assertThat(useCase()).isEmpty()
     }
 
     @Test
-    fun invoke_asksTheRecordForLogicalToday() = runTest {
+    fun invoke_asksTheTodosForLogicalToday() = runTest {
         val askedFor = slot<String>()
         every { repository.observeLastRevisitDay() } returns flowOf(null)
-        coEvery { repository.lastDayRecord(capture(askedFor)) } returns record
+        coEvery { repository.lastDayTodos(capture(askedFor)) } returns entries
 
         useCase()
 
@@ -91,8 +89,8 @@ class ResolveRevisitUseCaseTest {
     fun invoke_readsTheMarkerAsAOneShotSnapshot() = runTest {
         // 끝나지 않는 스트림(실제 DataStore가 그렇다)이어도 판정이 곧바로 반환돼야 한다.
         every { repository.observeLastRevisitDay() } returns MutableStateFlow("2026-01-01")
-        coEvery { repository.lastDayRecord(any()) } returns record
+        coEvery { repository.lastDayTodos(any()) } returns entries
 
-        assertThat(useCase()).isEqualTo(record)
+        assertThat(useCase()).isEqualTo(entries)
     }
 }

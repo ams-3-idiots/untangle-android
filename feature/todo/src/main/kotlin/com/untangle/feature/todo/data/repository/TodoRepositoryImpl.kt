@@ -9,9 +9,7 @@ import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.todo.data.mapper.toCode
 import com.untangle.feature.todo.data.mapper.toDomain
-import com.untangle.feature.todo.data.mapper.toRevisitEntry
 import com.untangle.feature.todo.data.mapper.toSubtask
-import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -115,11 +113,9 @@ internal class TodoRepositoryImpl @Inject constructor(
         dao.softDelete(id, deletedAt = now, updatedAt = now)
     }
 
-    override suspend fun lastDayRecord(today: String): RevisitRecord? {
-        val lastDay = dao.lastRecordDay(today) ?: return null
-        val rows = dao.getTasksPlannedFor(lastDay)
-        if (rows.isEmpty()) return null
-        return RevisitRecord(entries = rows.map(TaskEntity::toRevisitEntry))
+    override suspend fun lastDayTodos(today: String): List<Todo> {
+        val lastDay = dao.lastRecordDay(today) ?: return emptyList()
+        return dao.getTasksPlannedFor(lastDay).map(TaskEntity::toDomain)
     }
 
     override suspend fun staleActive(today: String): List<Todo> {

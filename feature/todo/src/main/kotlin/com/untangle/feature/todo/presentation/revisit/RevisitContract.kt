@@ -5,7 +5,8 @@ import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.RevisitRecord
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
 
 private const val MAX_DISPLAY_ENTRIES = 3
 
@@ -13,7 +14,7 @@ internal interface RevisitContract {
 
     data class State(
         val phase: Phase = Phase.Deciding,
-        val record: RevisitRecord? = null,
+        val entries: List<Todo> = emptyList(),
     ) : BaseContract.State {
 
         /**
@@ -23,39 +24,39 @@ internal interface RevisitContract {
          */
         enum class Phase { Deciding, Skip, Show }
 
-        val displayEntries: List<RevisitRecord.Entry>
-            get() = record?.entries.orEmpty()
-                .sortedBy { it.isDone }
+        val total: Int get() = entries.size
+
+        val completed: Int get() = entries.count { it.status == TaskStatus.DONE }
+
+        val firstUnfinishedTitle: String?
+            get() = entries.firstOrNull { it.status != TaskStatus.DONE }?.title
+
+        val displayEntries: List<Todo>
+            get() = entries
+                .sortedBy { it.status == TaskStatus.DONE }
                 .take(MAX_DISPLAY_ENTRIES)
 
-        val overflowCount: Int get() = (record?.total ?: 0) - displayEntries.size
+        val overflowCount: Int get() = total - displayEntries.size
 
         // TODO(카피 검토): headline/caption/suggestion은 개발 초안 —
         //  docs/design/designer-token-mapping-confirmation.md에 확인 항목 등재(확정 시 교체).
         //  "어제"는 실제로는 마지막 활동일.
         val headline: UiText?
-            get() = record?.let { r ->
-                when {
-                    r.total > 0 && r.completed == r.total ->
-                        uiText(R.string.todo_revisit_headline_all_done, r.total)
-                    r.completed == 0 ->
-                        uiText(R.string.todo_revisit_headline_none_done, r.total)
-                    else ->
-                        uiText(R.string.todo_revisit_headline_partial, r.total, r.completed)
-                }
+            get() = if (entries.isEmpty()) null else when {
+                completed == total -> uiText(R.string.todo_revisit_headline_all_done, total)
+                completed == 0 -> uiText(R.string.todo_revisit_headline_none_done, total)
+                else -> uiText(R.string.todo_revisit_headline_partial, total, completed)
             }
 
         val caption: UiText?
-            get() = record?.let { r ->
-                when {
-                    r.total > 0 && r.completed == r.total -> uiText(R.string.todo_revisit_caption_all_done)
-                    r.completed == 0 -> uiText(R.string.todo_revisit_caption_none_done)
-                    else -> uiText(R.string.todo_revisit_caption_partial)
-                }
+            get() = if (entries.isEmpty()) null else when {
+                completed == total -> uiText(R.string.todo_revisit_caption_all_done)
+                completed == 0 -> uiText(R.string.todo_revisit_caption_none_done)
+                else -> uiText(R.string.todo_revisit_caption_partial)
             }
 
         val suggestion: UiText
-            get() = record?.firstUnfinishedTitle
+            get() = firstUnfinishedTitle
                 ?.let { uiText(R.string.todo_revisit_suggestion, it) }
                 ?: uiText(R.string.todo_revisit_suggestion_fallback)
     }
@@ -68,7 +69,7 @@ internal interface RevisitContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
 
-        data class Resolved(val record: RevisitRecord?) : Event
+        data class Resolved(val entries: List<Todo>) : Event
 
         data object Closed : Event
     }
