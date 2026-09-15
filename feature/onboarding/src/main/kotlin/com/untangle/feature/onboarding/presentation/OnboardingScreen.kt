@@ -200,7 +200,7 @@ internal fun OnboardingScreen(
         }
     }
 
-    if (state.reportTargetId != null) {
+    if (state.reportTarget != null) {
         UntangleReportSheet(
             title = stringResource(R.string.onboarding_report_sheet_title),
             typeOptions = reportTypeOptions(),

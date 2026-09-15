@@ -5,6 +5,7 @@ import com.untangle.core.common.ui.UiText
 import com.untangle.feature.onboarding.domain.model.ChatTurn
 import com.untangle.feature.onboarding.presentation.contract.constants.Done
 import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
+import com.untangle.feature.onboarding.presentation.contract.state.ReportTargetUiState
 
 internal interface OnboardingContract {
 
@@ -18,7 +19,7 @@ internal interface OnboardingContract {
         val options: List<String> = emptyList(),
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
-        val reportTargetId: String? = null,
+        val reportTarget: ReportTargetUiState? = null,
     ) : BaseContract.State {
 
         val messages: List<MessageUiState>
@@ -55,7 +56,7 @@ internal interface OnboardingContract {
 
         data class ThumbsUp(val id: String) : Intent
 
-        data class ReportMessage(val id: String) : Intent
+        data class ReportMessage(val target: ReportTargetUiState) : Intent
 
         data class SubmitReport(val typeIndex: Int, val detailText: String?) : Intent
 
@@ -76,7 +77,7 @@ internal interface OnboardingContract {
 
         data class ThumbsUpToggled(val id: String) : Event
 
-        data class ReportOpened(val id: String) : Event
+        data class ReportOpened(val target: ReportTargetUiState) : Event
 
         data object ReportClosed : Event
 

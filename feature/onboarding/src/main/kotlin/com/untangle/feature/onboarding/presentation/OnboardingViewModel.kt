@@ -26,6 +26,7 @@ import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.
 import com.untangle.feature.onboarding.presentation.contract.constants.Done
 import com.untangle.feature.onboarding.presentation.contract.constants.GreetingHistory
 import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
+import com.untangle.feature.onboarding.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.onboarding.presentation.contract.state.dumpCard
 import com.untangle.feature.onboarding.presentation.contract.state.resultBubble
 import com.untangle.feature.onboarding.presentation.contract.state.splitCard
@@ -66,7 +67,7 @@ internal class OnboardingViewModel @Inject constructor(
             is Intent.SaveSplitCard -> onSaveSplitCard(intent.cardId)
             Intent.GoHome -> onGoHome()
             is Intent.ThumbsUp -> onThumbsUp(intent.id)
-            is Intent.ReportMessage -> dispatch(Event.ReportOpened(intent.id))
+            is Intent.ReportMessage -> dispatch(Event.ReportOpened(intent.target))
             is Intent.SubmitReport -> onSubmitReport(intent.typeIndex, intent.detailText)
             Intent.DismissReport -> dispatch(Event.ReportClosed)
         }
@@ -127,9 +128,9 @@ internal class OnboardingViewModel @Inject constructor(
 
         is Event.ThumbsUpToggled -> state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
 
-        is Event.ReportOpened -> state.copy(reportTargetId = event.id)
+        is Event.ReportOpened -> state.copy(reportTarget = event.target)
 
-        Event.ReportClosed -> state.copy(reportTargetId = null)
+        Event.ReportClosed -> state.copy(reportTarget = null)
 
         is Event.ReportSubmitted -> state.copy(reportedIds = state.reportedIds + event.id)
     }
@@ -248,14 +249,14 @@ internal class OnboardingViewModel @Inject constructor(
      */
     private fun onSubmitReport(typeIndex: Int, detailText: String?) {
         val state = currentState
-        val targetId = state.reportTargetId ?: return
+        val target = state.reportTarget ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
-        val sessionText = serializeTranscript(state.history, targetId)
+        val sessionText = target.message.reportText()
         val sessionId = state.serverSessionId?.takeIf { it.isNotBlank() }
         dispatch(Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
-            if (ok) dispatch(Event.ReportSubmitted(targetId))
+            if (ok) dispatch(Event.ReportSubmitted(target.turnId))
             setSideEffect(
                 SideEffect.ShowMessage(
                     uiText(if (ok) R.string.onboarding_report_submit_success else R.string.onboarding_report_submit_failure),
@@ -287,21 +288,8 @@ internal class OnboardingViewModel @Inject constructor(
     private fun Set<String>.toggle(id: String): Set<String> = if (id in this) this - id else this + id
 }
 
-/**
- * 신고 본문 — 서버로 가는 페이로드라 접두 문구는 코드 상수다. 리소스 문구(시드·완주·업데이트 안내)는
- * AI 답변이 아니고 ViewModel이 풀 수 없어 싣지 않는다.
- */
-private fun serializeTranscript(messages: List<MessageUiState>, targetId: String): String =
-    messages.mapNotNull { message ->
-        when (message) {
-            is MessageUiState.Ai -> (message.text as? UiText.Raw)?.let {
-                (if (message.id == targetId) "[신고 대상] " else "") + "AI: ${it.value}"
-            }
-            is MessageUiState.User -> "사용자: ${message.text}"
-            MessageUiState.Typing, MessageUiState.HomeCta -> null
-            is MessageUiState.DumpCard -> message.items.joinToString("\n") { "AI: - ${it.title}" }
-            is MessageUiState.SplitCard ->
-                (listOf("AI: ${message.parent.title}") + message.parent.subtasks.map { "- ${it.title}" })
-                    .joinToString("\n")
-        }
-    }.joinToString("\n")
+private fun MessageUiState.reportText(): String? = when (this) {
+    is MessageUiState.DumpCard -> items.joinToString("\n") { "- ${it.title}" }
+    is MessageUiState.SplitCard -> (listOf(parent.title) + parent.subtasks.map { "- ${it.title}" }).joinToString("\n")
+    else -> null
+}
