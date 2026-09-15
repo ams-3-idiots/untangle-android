@@ -3,7 +3,6 @@ package com.untangle.feature.onboarding.presentation
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.onboarding.domain.model.ChatTurn
-import com.untangle.feature.onboarding.domain.model.Task
 
 internal interface OnboardingContract {
 
@@ -65,12 +64,7 @@ internal interface OnboardingContract {
 
         data class TurnSent(val text: String) : Event
 
-        data class TurnReceived(
-            val turnSeq: Int,
-            val sessionId: String,
-            val turn: ChatTurn,
-            val sent: List<Task>,
-        ) : Event
+        data class TurnReceived(val turnSeq: Int, val sessionId: String, val turn: ChatTurn) : Event
 
         data object TurnFailed : Event
 

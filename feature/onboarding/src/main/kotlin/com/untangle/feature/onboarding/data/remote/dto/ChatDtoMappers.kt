@@ -28,15 +28,6 @@ internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
     }
 }
 
-internal fun Task.toRequestDto(): TaskRequestDto = TaskRequestDto(
-    id = id,
-    title = title,
-    description = description,
-    remindAt = remindAt,
-    estimatedMinutes = estimatedMinutes,
-    subtasks = subtasks.map { SubtaskRequestDto(id = it.id, title = it.title) },
-)
-
 /** 제목 없는 항목은 그 항목만 버린다 — 한 줄 때문에 스냅샷 전체를 잃지 않는다. */
 private fun TaskDto.toTask(changes: MutableMap<String, ChangeType>): Task? {
     val taskTitle = title?.takeIf { it.isNotBlank() } ?: return null

@@ -3,8 +3,6 @@ package com.untangle.feature.onboarding.data.remote.dto
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.onboarding.domain.model.ChangeType
 import com.untangle.feature.onboarding.domain.model.ChatTurn
-import com.untangle.feature.onboarding.domain.model.Subtask
-import com.untangle.feature.onboarding.domain.model.Task
 import com.untangle.feature.onboarding.domain.model.TurnOutcome
 import org.junit.Test
 
@@ -260,33 +258,5 @@ class ChatDtoMappersTest {
 
         // 길이 검증은 서버 몫 — 클라이언트가 자르거나 버리면 사용자가 적은 것이 조용히 사라진다.
         assertThat((turn as ChatTurn.Tasks).tasks.single().title).isEqualTo(longTitle)
-    }
-
-    @Test
-    fun `toRequestDto carries the subtasks, defaults and optional metadata onto the wire`() {
-        val dto = Task(
-            id = "t1",
-            title = "이사 준비",
-            remindAt = "2026-09-11T09:00:00Z",
-            estimatedMinutes = 120,
-            subtasks = listOf(
-                Subtask(id = "s1", title = "박스 사기"),
-                Subtask(id = "s2", title = "짐 싸기"),
-            ),
-        ).toRequestDto()
-
-        assertThat(dto.id).isEqualTo("t1")
-        assertThat(dto.title).isEqualTo("이사 준비")
-        assertThat(dto.description).isEqualTo("") // 없으면 빈 문자열(서버 계약)
-        assertThat(dto.remindAt).isEqualTo("2026-09-11T09:00:00Z")
-        assertThat(dto.estimatedMinutes).isEqualTo(120)
-        assertThat(dto.subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
-        assertThat(dto.subtasks.map { it.title }).containsExactly("박스 사기", "짐 싸기").inOrder()
-
-        val bare = Task(id = "t2", title = "빨래", description = "흰옷").toRequestDto()
-        assertThat(bare.description).isEqualTo("흰옷")
-        assertThat(bare.remindAt).isNull()
-        assertThat(bare.estimatedMinutes).isNull()
-        assertThat(bare.subtasks).isEmpty()
     }
 }
