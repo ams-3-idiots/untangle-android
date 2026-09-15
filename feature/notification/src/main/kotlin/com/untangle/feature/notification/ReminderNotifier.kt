@@ -7,9 +7,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.untangle.core.common.time.toWallClockTime
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
-import java.time.ZoneId
 import javax.inject.Inject
 
 private const val CHANNEL_ID = "task_reminder"
@@ -62,7 +62,7 @@ internal class SystemReminderNotifier @Inject constructor(
 
     /** 12시간 표기는 기기의 24시간 설정을 따르지 않는다 — 앱 안의 알림 칩과 같은 표기여야 한다. */
     private fun clockLabel(remindAt: Instant): String {
-        val time = remindAt.atZone(ZoneId.systemDefault()).toLocalTime()
+        val time = remindAt.toWallClockTime()
         val hour = (time.hour % 12).let { if (it == 0) 12 else it }
         return context.getString(
             if (time.hour >= 12) R.string.notification_reminder_time_pm
