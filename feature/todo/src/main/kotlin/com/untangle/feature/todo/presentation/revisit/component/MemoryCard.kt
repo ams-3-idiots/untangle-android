@@ -28,7 +28,7 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.asString
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
+import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.presentation.component.TodayProgressSegments
 import com.untangle.feature.todo.presentation.revisit.RevisitContract
 

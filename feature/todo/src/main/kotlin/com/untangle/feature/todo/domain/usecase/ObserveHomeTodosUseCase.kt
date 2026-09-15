@@ -1,8 +1,8 @@
 package com.untangle.feature.todo.domain.usecase
 
 import com.untangle.core.common.time.logicalTodayKey
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.TodoHome
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.TodoHome
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine

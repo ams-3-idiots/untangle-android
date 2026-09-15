@@ -1,9 +1,9 @@
 package com.untangle.feature.todo.domain.usecase
 
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.Todo
-import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
-import com.untangle.feature.todo.domain.model.todo.toReminderTime
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.domain.model.TodoEditDraft
+import com.untangle.feature.todo.domain.model.toReminderTime
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import javax.inject.Inject
 

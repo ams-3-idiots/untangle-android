@@ -1,7 +1,7 @@
 package com.untangle.feature.todo.domain.usecase
 
-import com.untangle.feature.todo.domain.model.todo.isPastReminder
-import com.untangle.feature.todo.domain.model.todo.toReminderInstant
+import com.untangle.feature.todo.domain.model.isPastReminder
+import com.untangle.feature.todo.domain.model.toReminderInstant
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import java.time.Clock
 import java.time.LocalTime

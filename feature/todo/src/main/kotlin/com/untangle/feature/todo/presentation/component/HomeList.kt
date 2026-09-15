@@ -10,7 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState

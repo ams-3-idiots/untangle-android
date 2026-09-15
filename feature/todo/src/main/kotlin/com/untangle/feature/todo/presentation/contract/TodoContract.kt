@@ -3,10 +3,10 @@ package com.untangle.feature.todo.presentation.contract
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
-import com.untangle.feature.todo.domain.model.todo.Subtask
-import com.untangle.feature.todo.domain.model.todo.Todo
-import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
-import com.untangle.feature.todo.domain.model.todo.TodoHome
+import com.untangle.feature.todo.domain.model.Subtask
+import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.domain.model.TodoEditDraft
+import com.untangle.feature.todo.domain.model.TodoHome
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState

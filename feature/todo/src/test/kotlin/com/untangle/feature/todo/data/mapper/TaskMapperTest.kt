@@ -1,8 +1,8 @@
 package com.untangle.feature.todo.data.mapper
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.feature.todo.domain.model.todo.Importance
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
+import com.untangle.feature.todo.domain.model.Importance
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import org.junit.Test
 import java.time.Instant

@@ -1,7 +1,7 @@
 package com.untangle.feature.todo.domain.usecase
 
 import com.untangle.core.common.time.logicalTodayKey
-import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
+import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject

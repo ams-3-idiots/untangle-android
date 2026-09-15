@@ -1,8 +1,8 @@
 package com.untangle.feature.todo.presentation.contract.state
 
-import com.untangle.feature.todo.domain.model.todo.Todo
-import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
-import com.untangle.feature.todo.domain.model.todo.toEditDraft
+import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.domain.model.TodoEditDraft
+import com.untangle.feature.todo.domain.model.toEditDraft
 
 internal data class EditSheetUiState(
     val origin: Todo,

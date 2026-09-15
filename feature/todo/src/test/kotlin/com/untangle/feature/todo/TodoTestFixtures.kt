@@ -2,11 +2,11 @@ package com.untangle.feature.todo
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
-import com.untangle.feature.todo.domain.model.todo.Importance
-import com.untangle.feature.todo.domain.model.todo.Subtask
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.Importance
+import com.untangle.feature.todo.domain.model.RevisitRecord
+import com.untangle.feature.todo.domain.model.Subtask
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
 import java.time.Instant
 import java.time.LocalDate
 

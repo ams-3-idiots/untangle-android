@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain.model.todo
+package com.untangle.feature.todo.domain.model
 
 import androidx.annotation.StringRes
 import com.untangle.feature.todo.R

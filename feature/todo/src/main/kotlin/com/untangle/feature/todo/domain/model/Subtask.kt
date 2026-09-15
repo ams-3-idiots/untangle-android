@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain.model.todo
+package com.untangle.feature.todo.domain.model
 
 /**
  * 의도적으로 lean하다(중요도·중첩 없음) — 하위작업은 체크오프 스텝이고, 별도 값 타입이라

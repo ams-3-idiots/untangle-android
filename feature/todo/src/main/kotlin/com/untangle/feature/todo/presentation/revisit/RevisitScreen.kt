@@ -23,7 +23,7 @@ import com.untangle.core.designsystem.component.UntangleButtonSize
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.asString
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
+import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.presentation.revisit.component.MemoryCard
 import com.untangle.feature.todo.presentation.revisit.component.SuggestCard
 import java.time.LocalDate

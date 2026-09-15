@@ -2,8 +2,8 @@ package com.untangle.feature.todo.domain.usecase
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.time.logicalTodayKey
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.TodoHome
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.TodoHome
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo

@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain.model.revisit
+package com.untangle.feature.todo.domain.model
 
 import java.time.LocalDate
 

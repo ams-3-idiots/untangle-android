@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain.model.todo
+package com.untangle.feature.todo.domain.model
 
 import com.untangle.core.common.time.DAY_START_HOUR
 import com.untangle.core.common.time.logicalToday

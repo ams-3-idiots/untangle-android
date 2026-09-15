@@ -1,7 +1,7 @@
 package com.untangle.feature.todo.presentation.contract.state
 
-import com.untangle.feature.todo.domain.model.todo.Todo
-import com.untangle.feature.todo.domain.model.todo.TodoHome
+import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.domain.model.TodoHome
 
 internal sealed interface TodoHomeUiState {
 

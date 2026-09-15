@@ -1,9 +1,9 @@
 package com.untangle.feature.todo.domain.usecase
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.toEditDraft
+import com.untangle.feature.todo.domain.model.SubtaskDraft
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.toEditDraft
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
