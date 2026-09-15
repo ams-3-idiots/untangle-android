@@ -82,8 +82,9 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.SubtaskDraft
-import com.untangle.feature.todo.domain.model.TodoEditDraft
+import com.untangle.feature.todo.domain.model.Subtask
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -139,7 +140,7 @@ private val ScrollResidueGuard = object : NestedScrollConnection {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun EditTodoSheet(
-    draft: TodoEditDraft,
+    draft: Todo,
     isDiscardDialogVisible: Boolean,
     isDirty: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
@@ -226,7 +227,7 @@ internal fun EditTodoSheet(
                         ) {
                             TitleCard(
                                 title = draft.title,
-                                isDone = draft.isDone,
+                                isDone = draft.status == TaskStatus.DONE,
                                 onIntent = onIntent,
                                 onDone = dismissKeyboard,
                             )
@@ -241,7 +242,7 @@ internal fun EditTodoSheet(
                                 onIntent = onIntent,
                                 onBeforeMenuOpen = dismissKeyboard,
                             )
-                            MemoCard(memo = draft.memo, onIntent = onIntent)
+                            MemoCard(memo = draft.memo.orEmpty(), onIntent = onIntent)
                         }
                     }
                 }
@@ -583,7 +584,7 @@ private fun AttributePill(
 /** 행 순서는 presentation 파티션일 뿐 — 저장된 `sort_order`를 재번호화하지 않는다. */
 @Composable
 private fun SubtaskCard(
-    draft: TodoEditDraft,
+    draft: Todo,
     onIntent: (TodoContract.Intent) -> Unit,
     onBeforeMenuOpen: () -> Unit,
 ) {
@@ -604,10 +605,10 @@ private fun SubtaskCard(
         )
         AddSubtaskRow(onSubmit = { onIntent(TodoContract.Intent.DraftAddSubtask(it)) })
 
-        // key(localKey) 필수: 완료된 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데, identity가
+        // key(id) 필수: 완료된 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데, identity가
         // 없으면 체크박스 애니메이션 상태까지 상속해 한 프레임 체크된 채 번쩍인다.
         (pending + completed).forEach { subtask ->
-            key(subtask.localKey) {
+            key(subtask.id) {
                 SubtaskRow(
                     subtask = subtask,
                     onIntent = onIntent,
@@ -736,7 +737,7 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
 
 @Composable
 private fun SubtaskRow(
-    subtask: SubtaskDraft,
+    subtask: Subtask,
     onIntent: (TodoContract.Intent) -> Unit,
     onBeforeMenuOpen: () -> Unit,
 ) {
@@ -760,7 +761,7 @@ private fun SubtaskRow(
         editing = value
         val trimmed = value.text.trim()
         if (trimmed.isNotEmpty() && trimmed != subtask.title) {
-            onIntent(TodoContract.Intent.DraftUpdateSubtaskTitle(subtask.localKey, trimmed))
+            onIntent(TodoContract.Intent.DraftUpdateSubtaskTitle(subtask.id, trimmed))
         }
     }
 
@@ -778,7 +779,7 @@ private fun SubtaskRow(
     ) {
         UntangleCheckbox(
             checked = subtask.isDone,
-            onToggle = { onIntent(TodoContract.Intent.DraftToggleSubtask(subtask.localKey)) },
+            onToggle = { onIntent(TodoContract.Intent.DraftToggleSubtask(subtask.id)) },
             size = SubtaskCheckSize,
             shape = UntangleCheckboxShape.Box,
         )
@@ -814,7 +815,7 @@ private fun SubtaskRow(
 
         SubtaskRowMenu(
             onEdit = { startEditing() },
-            onDelete = { onIntent(TodoContract.Intent.DraftDeleteSubtask(subtask.localKey)) },
+            onDelete = { onIntent(TodoContract.Intent.DraftDeleteSubtask(subtask.id)) },
             onBeforeOpen = onBeforeMenuOpen,
         )
     }

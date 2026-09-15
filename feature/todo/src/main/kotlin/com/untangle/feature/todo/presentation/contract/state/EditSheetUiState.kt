@@ -1,27 +1,16 @@
 package com.untangle.feature.todo.presentation.contract.state
 
-import com.untangle.feature.todo.domain.model.SubtaskDraft
-import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.model.TodoEditDraft
 
+/**
+ * [draft]는 프로세스 데스에서 폐기한다([androidx.lifecycle.SavedStateHandle]에 싣지 않는다): 시트도 함께
+ * 사라지므로 재개 의미론은 "저장된 값에서 다시 연다"다.
+ */
 internal data class EditSheetUiState(
     val origin: Todo,
-    val draft: TodoEditDraft,
+    val draft: Todo,
     val isDiscardDialogVisible: Boolean = false,
 ) {
 
-    val isDirty: Boolean get() = draft != origin.toEditDraft()
+    val isDirty: Boolean get() = draft != origin
 }
-
-internal fun Todo.toEditDraft(): TodoEditDraft = TodoEditDraft(
-    id = id,
-    title = title,
-    memo = memo.orEmpty(),
-    estimatedMinutes = estimatedMinutes,
-    remindAt = remindAt,
-    isDone = status == TaskStatus.DONE,
-    subtasks = subtasks.map {
-        SubtaskDraft(localKey = it.id, remoteId = it.id, title = it.title, isDone = it.isDone)
-    },
-)

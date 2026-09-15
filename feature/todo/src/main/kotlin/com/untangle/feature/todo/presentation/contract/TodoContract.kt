@@ -5,7 +5,6 @@ import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.model.TodoEditDraft
 import com.untangle.feature.todo.domain.model.TodoHome
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
@@ -79,11 +78,11 @@ internal interface TodoContract {
 
         data class DraftAddSubtask(val title: String) : Intent
 
-        data class DraftUpdateSubtaskTitle(val localKey: String, val title: String) : Intent
+        data class DraftUpdateSubtaskTitle(val id: String, val title: String) : Intent
 
-        data class DraftToggleSubtask(val localKey: String) : Intent
+        data class DraftToggleSubtask(val id: String) : Intent
 
-        data class DraftDeleteSubtask(val localKey: String) : Intent
+        data class DraftDeleteSubtask(val id: String) : Intent
 
         data object SaveEdit : Intent
 
@@ -131,7 +130,7 @@ internal interface TodoContract {
 
         data object EditClosed : Event
 
-        data class DraftChanged(val draft: TodoEditDraft) : Event
+        data class DraftChanged(val draft: Todo) : Event
 
         data object DiscardPromptOpened : Event
 

@@ -1,10 +1,8 @@
 package com.untangle.feature.todo.domain.usecase
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.feature.todo.domain.model.SubtaskDraft
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.repository.TodoRepository
-import com.untangle.feature.todo.presentation.contract.state.toEditDraft
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import io.mockk.Called
@@ -17,18 +15,18 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.Instant
 
-/** 연 시점의 초안과의 diff만 쓴다 — 되쓰기는 손대지 않은 필드의 스탬프를 흔들고 남의 쓰기를 되돌린다. */
+/** 연 시점의 값과의 diff만 쓴다 — 되쓰기는 손대지 않은 필드의 스탬프를 흔들고 남의 쓰기를 되돌린다. */
 class SaveTodoEditUseCaseTest {
 
     private val repository = mockk<TodoRepository>(relaxUnitFun = true)
 
     private val useCase = SaveTodoEditUseCase(repository = repository)
 
-    private val withReminder = todo(id = "t1").toEditDraft().copy(remindAt = Instant.parse("2026-09-09T19:00:00Z"))
+    private val withReminder = todo(id = "t1", remindAt = Instant.parse("2026-09-09T19:00:00Z"))
 
     @Test
     fun invoke_changedFields_areWrittenOnce() = runTest {
-        val initial = todo(id = "t1", title = "옛 제목").toEditDraft()
+        val initial = todo(id = "t1", title = "옛 제목")
 
         useCase(
             initial = initial,
@@ -42,7 +40,7 @@ class SaveTodoEditUseCaseTest {
 
     @Test
     fun invoke_blankTitle_keepsTheLastSavedName_withoutLosingSiblingFields() = runTest {
-        val initial = todo(id = "t1", title = "원래 제목").toEditDraft()
+        val initial = todo(id = "t1", title = "원래 제목")
 
         useCase(initial = initial, draft = initial.copy(title = "   ", memo = "메모"))
 
@@ -53,7 +51,7 @@ class SaveTodoEditUseCaseTest {
 
     @Test
     fun invoke_blankMemo_isPersistedAsNull() = runTest {
-        val initial = todo(id = "t1", memo = "옛 메모").toEditDraft()
+        val initial = todo(id = "t1", memo = "옛 메모")
 
         useCase(initial = initial, draft = initial.copy(memo = "   "))
 
@@ -65,13 +63,13 @@ class SaveTodoEditUseCaseTest {
     @Test
     fun invoke_newSubtaskRow_isInsertedUnderTheParent() = runTest {
         coEvery { repository.add(any(), any(), any(), any()) } returns "s-new"
-        val initial = todo(id = "t1").toEditDraft()
+        val initial = todo(id = "t1")
 
         useCase(
             initial = initial,
             draft = initial.copy(
                 subtasks = listOf(
-                    SubtaskDraft(localKey = "k1", remoteId = null, title = "  1단계  ", isDone = false),
+                    subtask(id = "draft-1", parentId = "t1", title = "  1단계  "),
                 ),
             ),
         )
@@ -84,15 +82,15 @@ class SaveTodoEditUseCaseTest {
 
     @Test
     fun invoke_newSubtaskCheckedInTheSheet_isInsertedThenToggled() = runTest {
-        // 저장 전 행에는 id가 없어 완료 상태를 insert에 실을 수 없다 — 발급된 id로 이어서 토글한다.
+        // 초안 행의 id는 임시 목록 키라 저장된 행을 가리키지 않는다 — 발급된 id로 이어서 토글한다.
         coEvery { repository.add(any(), any(), any(), any()) } returns "s-new"
-        val initial = todo(id = "t1").toEditDraft()
+        val initial = todo(id = "t1")
 
         useCase(
             initial = initial,
             draft = initial.copy(
                 subtasks = listOf(
-                    SubtaskDraft(localKey = "k1", remoteId = null, title = "1단계", isDone = true),
+                    subtask(id = "draft-1", parentId = "t1", title = "1단계", isDone = true),
                 ),
             ),
         )
@@ -101,17 +99,18 @@ class SaveTodoEditUseCaseTest {
             repository.add(title = "1단계", estimatedMinutes = null, parentId = "t1", memo = null)
             repository.setStatus("s-new", TaskStatus.DONE)
         }
+        coVerify(exactly = 0) { repository.setStatus("draft-1", any()) }
     }
 
     @Test
     fun invoke_emptyNewSubtaskRow_isNotCommitted() = runTest {
-        val initial = todo(id = "t1").toEditDraft()
+        val initial = todo(id = "t1")
 
         useCase(
             initial = initial,
             draft = initial.copy(
                 subtasks = listOf(
-                    SubtaskDraft(localKey = "k1", remoteId = null, title = "   ", isDone = false),
+                    subtask(id = "draft-1", parentId = "t1", title = "   "),
                 ),
             ),
         )
@@ -128,11 +127,10 @@ class SaveTodoEditUseCaseTest {
                 subtask(id = "s2", parentId = "t1"),
             ),
         )
-        val draft = origin.toEditDraft()
 
         useCase(
-            initial = draft,
-            draft = draft.copy(subtasks = draft.subtasks.filter { it.remoteId == "s1" }),
+            initial = origin,
+            draft = origin.copy(subtasks = origin.subtasks.filter { it.id == "s1" }),
         )
 
         coVerify(exactly = 1) { repository.delete("s2") }
@@ -142,11 +140,10 @@ class SaveTodoEditUseCaseTest {
     @Test
     fun invoke_renamedSubtask_goesThroughTheNarrowTitleSeam() = runTest {
         val origin = todo(id = "t1", subtasks = listOf(subtask(id = "s1", parentId = "t1", title = "1단계")))
-        val draft = origin.toEditDraft()
 
         useCase(
-            initial = draft,
-            draft = draft.copy(subtasks = draft.subtasks.map { it.copy(title = "  고친 단계  ") }),
+            initial = origin,
+            draft = origin.copy(subtasks = origin.subtasks.map { it.copy(title = "  고친 단계  ") }),
         )
 
         coVerify(exactly = 1) { repository.updateTitle("s1", "고친 단계") }
@@ -156,11 +153,10 @@ class SaveTodoEditUseCaseTest {
     @Test
     fun invoke_blankedSubtaskTitle_keepsTheStoredName() = runTest {
         val origin = todo(id = "t1", subtasks = listOf(subtask(id = "s1", parentId = "t1", title = "1단계")))
-        val draft = origin.toEditDraft()
 
         useCase(
-            initial = draft,
-            draft = draft.copy(subtasks = draft.subtasks.map { it.copy(title = "  ") }),
+            initial = origin,
+            draft = origin.copy(subtasks = origin.subtasks.map { it.copy(title = "  ") }),
         )
 
         coVerify(exactly = 0) { repository.updateTitle(any(), any()) }
@@ -173,11 +169,13 @@ class SaveTodoEditUseCaseTest {
             status = TaskStatus.ACTIVE,
             subtasks = listOf(subtask(id = "s1", parentId = "t1", isDone = true)),
         )
-        val draft = origin.toEditDraft()
 
         useCase(
-            initial = draft,
-            draft = draft.copy(isDone = true, subtasks = draft.subtasks.map { it.copy(isDone = false) }),
+            initial = origin,
+            draft = origin.copy(
+                status = TaskStatus.DONE,
+                subtasks = origin.subtasks.map { it.copy(isDone = false) },
+            ),
         )
 
         coVerify(exactly = 1) { repository.setStatus("t1", TaskStatus.DONE) }
@@ -197,16 +195,14 @@ class SaveTodoEditUseCaseTest {
             ),
         )
 
-        val initial = origin.toEditDraft()
-
-        useCase(initial = initial, draft = initial)
+        useCase(initial = origin, draft = origin)
 
         verify { repository wasNot Called }
     }
 
     @Test
     fun invoke_unchangedDraftWithoutMemo_writesNothing() = runTest {
-        val initial = todo(id = "t1", memo = null).toEditDraft()
+        val initial = todo(id = "t1", memo = null)
 
         useCase(initial = initial, draft = initial)
 
