@@ -9,15 +9,13 @@ import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
-import com.untangle.feature.todo.presentation.contract.state.TodoBodyUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import java.time.LocalTime
 
 internal interface TodoContract {
 
     data class State(
-        val home: TodoHomeUiState = TodoHomeUiState(),
-        val isLoading: Boolean = true,
+        val home: TodoHomeUiState = TodoHomeUiState.Loading,
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
         val collapsedIds: Set<String> = emptySet(),
@@ -26,22 +24,17 @@ internal interface TodoContract {
         val feedbackStage: FeedbackStageUiState? = null,
     ) : BaseContract.State {
 
+        val items: List<Todo>
+            get() = (home as? TodoHomeUiState.Success)?.let { it.active + it.done }.orEmpty()
+
         /**
          * `TodoCard`의 렌더 규칙(활성 + 펼침 + 미완료 자식)을 그대로 따라야 "화면에 보이는 하위 행 수"라는
          * 뜻이 유지된다 — 카드 렌더가 바뀌면 여기도 함께 바꾼다.
          */
         val subtaskVisibleCount: Int
-            get() = home.active
+            get() = (home as? TodoHomeUiState.Success)?.active.orEmpty()
                 .filter { it.id !in collapsedIds }
                 .sumOf { parent -> parent.subtasks.count { !it.isDone } }
-
-        /** Crossfade 전환 축 — `State` 전체를 targetState로 쓰면 할 일 하나가 바뀔 때마다 본문이 통째로 교차 페이드된다. */
-        val body: TodoBodyUiState
-            get() = when {
-                isLoading -> TodoBodyUiState.Loading
-                home.isEmpty -> TodoBodyUiState.Empty
-                else -> TodoBodyUiState.Items
-            }
     }
 
     sealed interface Intent : BaseContract.Intent {

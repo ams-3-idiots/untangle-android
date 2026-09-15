@@ -32,6 +32,7 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -114,10 +115,11 @@ internal fun HomeHeader(
         }
 
         // 날짜줄↔진행률 칸 12dp(목업 14px 근사). 할 일 0개면 칸 자체를 그리지 않는다.
-        if (state.home.totalCount > 0) {
+        val home = state.home
+        if (home is TodoHomeUiState.Success) {
             TodayProgressSegments(
-                total = state.home.totalCount,
-                completed = state.home.completedCount,
+                total = home.totalCount,
+                completed = home.completedCount,
                 modifier = Modifier.padding(top = dimens.space3),
             )
         }

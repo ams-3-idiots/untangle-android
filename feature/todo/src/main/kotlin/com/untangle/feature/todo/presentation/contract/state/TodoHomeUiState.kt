@@ -3,18 +3,23 @@ package com.untangle.feature.todo.presentation.contract.state
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 
-internal data class TodoHomeUiState(
-    val active: List<Todo> = emptyList(),
-    val done: List<Todo> = emptyList(),
-) {
+internal sealed interface TodoHomeUiState {
 
-    val items: List<Todo> get() = active + done
+    data object Loading : TodoHomeUiState
 
-    val completedCount: Int get() = done.size
+    data object Empty : TodoHomeUiState
 
-    val totalCount: Int get() = items.size
+    data class Success(val active: List<Todo>, val done: List<Todo>) : TodoHomeUiState {
 
-    val isEmpty: Boolean get() = active.isEmpty() && done.isEmpty()
+        val completedCount: Int get() = done.size
+
+        val totalCount: Int get() = active.size + done.size
+    }
 }
 
-internal fun TodoHome.toUiState(): TodoHomeUiState = TodoHomeUiState(active = active, done = done)
+internal fun TodoHome.toUiState(): TodoHomeUiState =
+    if (active.isEmpty() && done.isEmpty()) {
+        TodoHomeUiState.Empty
+    } else {
+        TodoHomeUiState.Success(active = active, done = done)
+    }

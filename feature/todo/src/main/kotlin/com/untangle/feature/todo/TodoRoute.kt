@@ -13,6 +13,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
 import kotlinx.coroutines.flow.first
@@ -35,24 +36,25 @@ fun TodoRoute(
     // 아무것도 안 했다" 집계가 오염된다. ViewModel이 아니라 여기 있는 이유도 그 "진입당 1회"다
     // (ViewModel은 백스택에 남은 엔트리와 함께 살아남아 재진입을 보지 못한다).
     LaunchedEffect(Unit) {
-        val loaded = snapshotFlow { state }.first { !it.isLoading }
+        val loaded = snapshotFlow { state }.first { it.home !is TodoHomeUiState.Loading }
+        val success = loaded.home as? TodoHomeUiState.Success
         analyticsHelper.logTaskListViewed(
-            visibleCount = loaded.home.totalCount,
-            activeCount = loaded.home.active.size,
+            visibleCount = success?.totalCount ?: 0,
+            activeCount = success?.active?.size ?: 0,
             subtaskVisibleCount = loaded.subtaskVisibleCount,
         )
     }
 
     // 홈 상태를 키에 함께 넣는 이유: 진입 직후엔 로딩이라 한 번은 그냥 흘러가고, 첫 Room 방출로
     // "오늘 0개"가 확정된 순간 다시 물어야 한다.
-    LaunchedEffect(homeUncovered, state.isLoading, state.home.isEmpty) {
+    LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading, state.home is TodoHomeUiState.Empty) {
         if (homeUncovered) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 
     // 챗 브레인덤프로 저장된 할 일도 대상이라, 오버레이가 걷혀 홈이 드러나는 순간 다시 판정한다
     // (홈에서 직접 추가한 경우는 ViewModel이 삽입 직후에 이미 물었다).
-    LaunchedEffect(homeUncovered, state.isLoading) {
-        if (homeUncovered && !state.isLoading) {
+    LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading) {
+        if (homeUncovered && state.home !is TodoHomeUiState.Loading) {
             viewModel.handleIntent(TodoContract.Intent.ConsiderFeedbackPrompt)
         }
     }

@@ -28,6 +28,7 @@ import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -71,14 +72,14 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.EditOpened(intent.id))
                 analytics.logTaskDetailViewed(
                     taskId = intent.id,
-                    isSplit = currentState.home.items.firstOrNull { it.id == intent.id }
+                    isSplit = currentState.items.firstOrNull { it.id == intent.id }
                         ?.subtasks?.isNotEmpty(),
                 )
             }
 
             is TodoContract.Intent.OpenFromReminder -> viewModelScope.launch {
-                val loaded = uiState.first { !it.isLoading }
-                if (loaded.home.items.any { it.id == intent.id }) {
+                val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
+                if (loaded.items.any { it.id == intent.id }) {
                     handleIntent(TodoContract.Intent.EditTodo(intent.id))
                 }
             }
@@ -123,10 +124,9 @@ internal class TodoViewModel @Inject constructor(
                 setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
 
             TodoContract.Intent.ConsiderAutoOpenChat -> {
-                // 로딩 중의 빈 목록은 "0개"가 아니라 "아직 모른다". 게이트 소비는 마지막 — 앞 조건이
-                // 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
+                // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
                 val state = currentState
-                if (!state.isLoading && state.home.isEmpty && chatAutoOpenGate.tryConsume()) {
+                if (state.home is TodoHomeUiState.Empty && chatAutoOpenGate.tryConsume()) {
                     setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
                 }
             }
@@ -302,7 +302,7 @@ internal class TodoViewModel @Inject constructor(
      * @param from 스냅샷에 없는 행(보관 등)일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
      */
     private fun logStatusChanged(id: String, from: TaskStatus, to: TaskStatus) {
-        val items = currentState.home.items
+        val items = currentState.items
         val parent = items.firstOrNull { it.id == id }
         val step = if (parent == null) {
             items.firstNotNullOfOrNull { p -> p.subtasks.firstOrNull { it.id == id } }
@@ -347,7 +347,6 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.HomeLoaded -> {
                 state.copy(
                     home = event.home.toUiState(),
-                    isLoading = false,
                     // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
                     completingIds = state.completingIds.intersect(event.home.incompleteIds()),
                     // 대상이 목록에서 사라지면(삭제/보관) 시트도 접는다. 스냅샷·초안은 갱신하지 않는다 — 재방출이
@@ -377,7 +376,7 @@ internal class TodoViewModel @Inject constructor(
             )
 
             is TodoContract.Event.EditOpened -> {
-                val origin = state.home.items.firstOrNull { it.id == event.id }
+                val origin = state.items.firstOrNull { it.id == event.id }
                 state.copy(edit = origin?.let { EditSheetUiState(it, it.toEditDraft()) })
             }
 

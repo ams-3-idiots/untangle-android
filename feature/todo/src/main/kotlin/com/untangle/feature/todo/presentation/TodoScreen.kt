@@ -1,6 +1,8 @@
 package com.untangle.feature.todo.presentation
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +41,7 @@ import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
 import com.untangle.feature.todo.presentation.component.homeItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
-import com.untangle.feature.todo.presentation.contract.state.TodoBodyUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 
 /**
  * :baselineprofile은 com.android.test 모듈이라 프로젝트 모듈에 의존할 수 없어
@@ -49,6 +51,7 @@ internal const val TODAY_LIST_TEST_TAG = "today_list"
 internal const val TODO_ITEM_TEST_TAG = "todo_item"
 internal const val CHAT_FAB_TEST_TAG = "chat_fab"
 
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 internal fun TodoScreen(
     state: TodoContract.State,
@@ -76,18 +79,20 @@ internal fun TodoScreen(
                 onIntent = onIntent,
             )
 
-            Crossfade(
-                targetState = state.body,
+            // contentKey = 변형 종류만 축으로 삼는다 — targetState 전체(state.home)를 키로 쓰면
+            // 같은 Success 안에서 데이터만 바뀌어도(체크 토글 등) 본문이 통째로 교차 페이드된다.
+            val transition = updateTransition(state.home, label = "todo_body")
+            transition.Crossfade(
+                contentKey = { it::class },
                 animationSpec = UntangleTheme.motion.spec(),
-                label = "todo_body",
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-            ) { body ->
-                when (body) {
-                    TodoBodyUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
-                    TodoBodyUiState.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
-                    TodoBodyUiState.Items -> TodoListBody(
+            ) { home ->
+                when (home) {
+                    is TodoHomeUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
+                    is TodoHomeUiState.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
+                    is TodoHomeUiState.Success -> TodoListBody(
                         state = state,
                         onIntent = onIntent,
                         listState = listState,
