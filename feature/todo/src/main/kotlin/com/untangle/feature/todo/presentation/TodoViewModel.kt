@@ -438,6 +438,6 @@ internal class TodoViewModel @Inject constructor(
 
     internal companion object {
         /** 레퍼런스 녹화 실측(체크 채움 ~0.2s + 유지 ~0.3s)을 반올림한 값. */
-        const val COMPLETION_HOLD_MS = 450L
+        const val COMPLETION_HOLD_MS = 200L
     }
 }
