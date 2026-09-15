@@ -43,7 +43,6 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.model.toReminderTime
 import java.time.Instant
 
 private val CardCheckSize = 24.dp

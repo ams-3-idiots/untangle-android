@@ -2,6 +2,8 @@ package com.untangle.feature.todo.data.repository
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.time.DAY_START_HOUR
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.utcNowIsoMillis
@@ -16,15 +18,13 @@ import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.model.isPastReminder
-import com.untangle.feature.todo.domain.model.toReminderInstant
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.logTaskCreated
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.Clock
-import java.time.LocalDate
+import java.time.Instant
 import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
@@ -119,9 +119,20 @@ internal class TodoRepositoryImpl internal constructor(
     }
 
     override suspend fun setRemindAt(id: String, at: LocalTime?): Boolean {
-        if (at != null && at.isPastReminder(clock)) return false
-        dao.setRemindAt(id, at?.toReminderInstant(clock)?.toUtcIsoMillis(), utcNowIsoMillis())
+        val instant = at?.toReminderInstant()
+        if (instant != null && instant.isBefore(Instant.now(clock))) return false
+        dao.setRemindAt(id, instant?.toUtcIsoMillis(), utcNowIsoMillis())
         return true
+    }
+
+    /**
+     * 시트가 내보내는 벽시계 시각에 날짜를 붙인다. 홈은 `planned_for = 논리적 오늘`인 행만 보여 주므로
+     * 배정일 = 논리적 오늘이고, 논리적 하루가 04시에 끊겨 그 앞 시각은 달력상 다음 날이다.
+     */
+    private fun LocalTime.toReminderInstant(): Instant {
+        val logicalDay = logicalToday(clock)
+        val date = if (hour < DAY_START_HOUR) logicalDay.plusDays(1) else logicalDay
+        return date.atTime(this).atZone(clock.zone).toInstant()
     }
 
     override suspend fun setStatus(id: String, status: TaskStatus) =

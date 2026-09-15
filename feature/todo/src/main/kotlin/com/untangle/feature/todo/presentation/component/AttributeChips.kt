@@ -28,7 +28,9 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
+import java.time.Instant
 import java.time.LocalTime
+import java.time.ZoneId
 
 /**
  * 칩 넷이 좁은 기기에서도 한 줄에 남는 치수 — 넘치면 알림 칩만 아랫줄로 떨어진다.
@@ -178,6 +180,8 @@ internal fun ReminderTimeChip(
 internal fun clockHour12(time: LocalTime): Int = (time.hour % 12).let { if (it == 0) 12 else it }
 
 internal fun isAfternoon(time: LocalTime): Boolean = time.hour >= 12
+
+internal fun Instant.toReminderTime(): LocalTime = atZone(ZoneId.systemDefault()).toLocalTime()
 
 /** 알림 시각 표기의 정본 — 소비처는 이 함수를 부를 뿐 자체 포맷을 두지 않는다. */
 @Composable
