@@ -25,6 +25,8 @@ description: "Untangle 멀티모듈의 의존성 규칙 위반, 모듈 간 API �
 
 보강: `grep -rn "import com.untangle.feature" feature/*/src` 로 피처 간 import 누설을 잡는다(build.gradle엔 없어도 소스에 있을 수 있음).
 
+보강: `grep -rn "^import com.untangle.core.common" feature/*/src/main/kotlin/**/domain` 로 피처 domain의 core:common 의존을 잡는다 — Gradle 매트릭스가 아니라 패키지 경계라 build.gradle.kts 대조로는 안 잡힌다(`module-dependency-contract` §1.7).
+
 ## 검증 2: API 계약 경계면 (양쪽 동시 읽기)
 | 경계면 | 왼쪽(생산자) | 오른쪽(소비자) | 점검 |
 |---|---|---|---|

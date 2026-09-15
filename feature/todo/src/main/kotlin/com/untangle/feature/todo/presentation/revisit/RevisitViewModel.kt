@@ -1,10 +1,16 @@
 package com.untangle.feature.todo.presentation.revisit
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.navigation.ChatRoute
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.usecase.CloseRevisitUseCase
 import com.untangle.feature.todo.domain.usecase.ResolveRevisitUseCase
+import com.untangle.feature.todo.logTaskStatusChanged
+import com.untangle.feature.todo.presentation.ChatAutoOpenGate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -17,6 +23,8 @@ import javax.inject.Inject
 internal class RevisitViewModel @Inject constructor(
     private val resolveRevisit: ResolveRevisitUseCase,
     private val closeRevisit: CloseRevisitUseCase,
+    private val chatAutoOpenGate: ChatAutoOpenGate,
+    private val analytics: AnalyticsHelper,
 ) : BaseViewModel<RevisitContract.State, RevisitContract.Intent, RevisitContract.Event, RevisitContract.SideEffect>(
     RevisitContract.State(),
 ) {
@@ -42,7 +50,26 @@ internal class RevisitViewModel @Inject constructor(
                 // 정리(closeRevisit)가 **끝난 뒤** 닫고 챗으로 — 반대면 정리 도중 앱이 죽었을 때
                 // 회고가 다시 뜨거나 어제 할 일이 오늘 홈에 남는다.
                 viewModelScope.launch {
-                    closeRevisit()
+                    val resetDate = logicalTodayKey()
+                    val archived = closeRevisit()
+                    // 계측 실패가 닫기·챗 이동을 막지 않는다.
+                    runCatchingCancellable {
+                        archived.forEach { todo ->
+                            analytics.logTaskStatusChanged(
+                                taskId = todo.id,
+                                // 리셋 대상은 최상위 행뿐이다 — 하위는 부모를 따라간다.
+                                parentId = null,
+                                from = todo.status,
+                                to = TaskStatus.ARCHIVED,
+                                sizeAtCreation = todo.estimatedMinutes,
+                                subtaskCount = todo.subtasks.size,
+                                completedSubtasks = todo.subtasks.count { it.isDone },
+                                resetDate = resetDate,
+                            )
+                        }
+                    }
+                    // 여기서 여는 챗이 그날의 자동 오픈을 대신한다 — 소비하지 않으면 챗을 닫는 순간 홈이 한 번 더 연다.
+                    chatAutoOpenGate.tryConsume()
                     dispatch(RevisitContract.Event.Closed)
                     setSideEffect(
                         RevisitContract.SideEffect.Navigate(ChatRoute()),

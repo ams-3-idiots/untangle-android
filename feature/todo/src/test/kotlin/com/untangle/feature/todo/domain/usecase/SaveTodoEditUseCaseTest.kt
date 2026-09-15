@@ -3,8 +3,8 @@ package com.untangle.feature.todo.domain.usecase
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.domain.model.SubtaskDraft
 import com.untangle.feature.todo.domain.model.TaskStatus
-import com.untangle.feature.todo.domain.model.toEditDraft
 import com.untangle.feature.todo.domain.repository.TodoRepository
+import com.untangle.feature.todo.presentation.contract.state.toEditDraft
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import io.mockk.Called
@@ -15,37 +15,24 @@ import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import java.time.Clock
-import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 
-/** 스냅샷과 초안의 diff만 쓴다 — 되쓰기는 손대지 않은 필드의 스탬프를 흔들고 남의 쓰기를 되돌린다. */
+/** 연 시점의 초안과의 diff만 쓴다 — 되쓰기는 손대지 않은 필드의 스탬프를 흔들고 남의 쓰기를 되돌린다. */
 class SaveTodoEditUseCaseTest {
 
     private val repository = mockk<TodoRepository>(relaxUnitFun = true)
 
-    /** 시계를 고정해야 "지난 시각"이 달력이 아니라 이 값 기준으로 결정된다. */
-    private val now = LocalDateTime.of(2026, 9, 9, 10, 0).atZone(ZoneId.systemDefault()).toInstant()
-    private val clock = Clock.fixed(now, ZoneId.systemDefault())
+    private val useCase = SaveTodoEditUseCase(repository = repository)
 
-    private val useCase = SaveTodoEditUseCase(
-        repository = repository,
-        updateTodo = UpdateTodoUseCase(repository),
-        toggleTodo = ToggleTodoUseCase(repository),
-        setReminder = SetTodoReminderUseCase(repository, clock),
-    )
-
-    private fun instantAt(time: LocalTime) =
-        LocalDateTime.of(2026, 9, 9, time.hour, time.minute).atZone(ZoneId.systemDefault()).toInstant()
+    private val withReminder = todo(id = "t1").toEditDraft().copy(remindAt = LocalTime.of(19, 0))
 
     @Test
     fun invoke_changedFields_areWrittenOnce() = runTest {
-        val origin = todo(id = "t1", title = "옛 제목")
+        val initial = todo(id = "t1", title = "옛 제목").toEditDraft()
 
         useCase(
-            origin = origin,
-            draft = origin.toEditDraft().copy(title = "새 제목", memo = "  메모  ", estimatedMinutes = 30),
+            initial = initial,
+            draft = initial.copy(title = "새 제목", memo = "  메모  ", estimatedMinutes = 30),
         )
 
         coVerify(exactly = 1) {
@@ -55,9 +42,9 @@ class SaveTodoEditUseCaseTest {
 
     @Test
     fun invoke_blankTitle_keepsTheLastSavedName_withoutLosingSiblingFields() = runTest {
-        val origin = todo(id = "t1", title = "원래 제목")
+        val initial = todo(id = "t1", title = "원래 제목").toEditDraft()
 
-        useCase(origin = origin, draft = origin.toEditDraft().copy(title = "   ", memo = "메모"))
+        useCase(initial = initial, draft = initial.copy(title = "   ", memo = "메모"))
 
         coVerify(exactly = 1) {
             repository.updateDetails(id = "t1", title = "원래 제목", memo = "메모", estimatedMinutes = null)
@@ -65,13 +52,24 @@ class SaveTodoEditUseCaseTest {
     }
 
     @Test
+    fun invoke_blankMemo_isPersistedAsNull() = runTest {
+        val initial = todo(id = "t1", memo = "옛 메모").toEditDraft()
+
+        useCase(initial = initial, draft = initial.copy(memo = "   "))
+
+        coVerify(exactly = 1) {
+            repository.updateDetails(id = "t1", title = initial.title, memo = null, estimatedMinutes = initial.estimatedMinutes)
+        }
+    }
+
+    @Test
     fun invoke_newSubtaskRow_isInsertedUnderTheParent() = runTest {
         coEvery { repository.add(any(), any(), any(), any()) } returns "s-new"
-        val origin = todo(id = "t1")
+        val initial = todo(id = "t1").toEditDraft()
 
         useCase(
-            origin = origin,
-            draft = origin.toEditDraft().copy(
+            initial = initial,
+            draft = initial.copy(
                 subtasks = listOf(
                     SubtaskDraft(localKey = "k1", remoteId = null, title = "  1단계  ", isDone = false),
                 ),
@@ -88,11 +86,11 @@ class SaveTodoEditUseCaseTest {
     fun invoke_newSubtaskCheckedInTheSheet_isInsertedThenToggled() = runTest {
         // 저장 전 행에는 id가 없어 완료 상태를 insert에 실을 수 없다 — 발급된 id로 이어서 토글한다.
         coEvery { repository.add(any(), any(), any(), any()) } returns "s-new"
-        val origin = todo(id = "t1")
+        val initial = todo(id = "t1").toEditDraft()
 
         useCase(
-            origin = origin,
-            draft = origin.toEditDraft().copy(
+            initial = initial,
+            draft = initial.copy(
                 subtasks = listOf(
                     SubtaskDraft(localKey = "k1", remoteId = null, title = "1단계", isDone = true),
                 ),
@@ -107,11 +105,11 @@ class SaveTodoEditUseCaseTest {
 
     @Test
     fun invoke_emptyNewSubtaskRow_isNotCommitted() = runTest {
-        val origin = todo(id = "t1")
+        val initial = todo(id = "t1").toEditDraft()
 
         useCase(
-            origin = origin,
-            draft = origin.toEditDraft().copy(
+            initial = initial,
+            draft = initial.copy(
                 subtasks = listOf(
                     SubtaskDraft(localKey = "k1", remoteId = null, title = "   ", isDone = false),
                 ),
@@ -133,7 +131,7 @@ class SaveTodoEditUseCaseTest {
         val draft = origin.toEditDraft()
 
         useCase(
-            origin = origin,
+            initial = draft,
             draft = draft.copy(subtasks = draft.subtasks.filter { it.remoteId == "s1" }),
         )
 
@@ -147,7 +145,7 @@ class SaveTodoEditUseCaseTest {
         val draft = origin.toEditDraft()
 
         useCase(
-            origin = origin,
+            initial = draft,
             draft = draft.copy(subtasks = draft.subtasks.map { it.copy(title = "  고친 단계  ") }),
         )
 
@@ -161,7 +159,7 @@ class SaveTodoEditUseCaseTest {
         val draft = origin.toEditDraft()
 
         useCase(
-            origin = origin,
+            initial = draft,
             draft = draft.copy(subtasks = draft.subtasks.map { it.copy(title = "  ") }),
         )
 
@@ -178,7 +176,7 @@ class SaveTodoEditUseCaseTest {
         val draft = origin.toEditDraft()
 
         useCase(
-            origin = origin,
+            initial = draft,
             draft = draft.copy(isDone = true, subtasks = draft.subtasks.map { it.copy(isDone = false) }),
         )
 
@@ -199,16 +197,25 @@ class SaveTodoEditUseCaseTest {
             ),
         )
 
-        useCase(origin = origin, draft = origin.toEditDraft())
+        val initial = origin.toEditDraft()
+
+        useCase(initial = initial, draft = initial)
+
+        verify { repository wasNot Called }
+    }
+
+    @Test
+    fun invoke_unchangedDraftWithoutMemo_writesNothing() = runTest {
+        val initial = todo(id = "t1", memo = null).toEditDraft()
+
+        useCase(initial = initial, draft = initial)
 
         verify { repository wasNot Called }
     }
 
     @Test
     fun invoke_unchangedReminder_isNotRewritten() = runTest {
-        val origin = todo(id = "t1", remindAt = instantAt(LocalTime.of(19, 0)))
-
-        val rejected = useCase(origin = origin, draft = origin.toEditDraft())
+        val rejected = useCase(initial = withReminder, draft = withReminder.copy(title = "고친 제목"))
 
         assertThat(rejected).isFalse()
         coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
@@ -216,9 +223,9 @@ class SaveTodoEditUseCaseTest {
 
     @Test
     fun invoke_clearedReminder_writesNull() = runTest {
-        val origin = todo(id = "t1", remindAt = instantAt(LocalTime.of(19, 0)))
+        coEvery { repository.setRemindAt("t1", null) } returns true
 
-        val rejected = useCase(origin = origin, draft = origin.toEditDraft().copy(remindAt = null))
+        val rejected = useCase(initial = withReminder, draft = withReminder.copy(remindAt = null))
 
         assertThat(rejected).isFalse()
         coVerify(exactly = 1) { repository.setRemindAt("t1", null) }
@@ -226,11 +233,11 @@ class SaveTodoEditUseCaseTest {
 
     @Test
     fun invoke_pastReminder_isRejected_andLeavesTheStoredTimeAlone() = runTest {
-        val origin = todo(id = "t1", remindAt = instantAt(LocalTime.of(19, 0)))
+        coEvery { repository.setRemindAt("t1", LocalTime.of(9, 0)) } returns false
 
-        val rejected = useCase(origin = origin, draft = origin.toEditDraft().copy(remindAt = LocalTime.of(9, 0)))
+        val rejected = useCase(initial = withReminder, draft = withReminder.copy(remindAt = LocalTime.of(9, 0)))
 
         assertThat(rejected).isTrue()
-        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+        coVerify(exactly = 1) { repository.setRemindAt("t1", LocalTime.of(9, 0)) }
     }
 }

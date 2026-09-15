@@ -58,9 +58,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
-import com.untangle.core.common.time.DAY_START_HOUR
-import com.untangle.core.common.time.logicalToday
+import com.untangle.core.common.time.atLogicalToday
 import com.untangle.core.common.time.toUtcIsoMillis
+import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
 import com.untangle.core.designsystem.component.UntangleIconCircle
@@ -77,7 +77,6 @@ import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import java.time.Instant
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -221,19 +220,9 @@ internal fun ChatTaskEditSheet(
  */
 private fun String?.toReminderTime(): LocalTime? = this
     ?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    ?.atZone(ZoneId.systemDefault())
-    ?.toLocalTime()
+    ?.toWallClockTime()
 
-/**
- * 벽시계 시각에 날짜를 붙여 카드가 실어 나르는 표현으로 되돌린다. 챗이 만드는 행은 논리적 오늘에
- * 배정되고 논리적 하루가 04시에 끊기므로, 그 앞 시각은 달력상 다음 날이다.
- */
-private fun LocalTime?.toRemindStamp(): String? {
-    if (this == null) return null
-    val logicalDay = logicalToday()
-    val date = if (hour < DAY_START_HOUR) logicalDay.plusDays(1) else logicalDay
-    return date.atTime(this).atZone(ZoneId.systemDefault()).toInstant().toUtcIsoMillis()
-}
+private fun LocalTime?.toRemindStamp(): String? = this?.atLogicalToday()?.toUtcIsoMillis()
 
 /* ===== 헤더 ===== */
 

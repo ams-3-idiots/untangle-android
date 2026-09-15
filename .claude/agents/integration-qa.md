@@ -32,6 +32,7 @@ description: "Untangle 멀티모듈의 의존성 규칙·모듈 간 계약 정�
 - `core:*`가 `feature:*` 또는 `app`을 의존하면 **위반**
 - `feature:*`가 `core:database`/`core:datastore`/`core:network`를 직접 의존하는 것은 **허용**이다 — 피처 자기 `data/repository/`의 Repository 구현이 이 하위 datasource들을 직접 조합한다(공유 Repository 계층 `core:data`는 #23·TEA-239로 제거됨). 위반은 그 반대 방향, 즉 `core:database`/`core:datastore`/`core:network`가 `feature:*`나 `app`을 의존하는 경우다
 - 공유 `core:model`은 제거됨(#23) — 피처 `domain/` 밖에 공유 도메인 타입 모듈이 재등장하거나 `core`/`common`에 도메인 버킷이 생기면 **위반**(도메인=피처 소유)
+- `grep -rn "^import com.untangle.core.common" feature/*/src/main/kotlin/**/domain` 결과가 있으면 **위반** — 피처 domain은 core:common을 의존하지 않는다(패키지 경계, `module-dependency-contract` §1.7)
 - `app` 외 모듈이 `feature:*`를 의존하면 **위반**
 - 정본은 `module-dependency-contract` 스킬의 매트릭스. 시작 시 Read한다.
 

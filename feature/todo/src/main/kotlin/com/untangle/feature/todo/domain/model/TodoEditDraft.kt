@@ -31,15 +31,3 @@ internal data class SubtaskDraft(
     val title: String,
     val isDone: Boolean,
 )
-
-internal fun Todo.toEditDraft(): TodoEditDraft = TodoEditDraft(
-    id = id,
-    title = title,
-    memo = memo.orEmpty(),
-    estimatedMinutes = estimatedMinutes,
-    remindAt = remindAt?.toReminderTime(),
-    isDone = status == TaskStatus.DONE,
-    subtasks = subtasks.map {
-        SubtaskDraft(localKey = it.id, remoteId = it.id, title = it.title, isDone = it.isDone)
-    },
-)
