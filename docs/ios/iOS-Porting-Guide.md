@@ -743,7 +743,7 @@ Android 계약을 그대로 이식한다. **방향: `App → Feature/* → Core/
 | App | ✓ | ✓ | ✓ | ✓ | ✓ | | | |
 
 - 도메인은 각 피처(Chat/Todo) `Domain/` 소유 — 공유 `Model` 모듈 없음(#23). App은 조립 전용이라 데이터 계층(Database/Preferences/Network)은 feature 통해 전이만(+ Chat·Todo 2피처 직접 의존).
-- **`Domain/`(Model·UseCase·Repository 프로토콜)은 `Common`을 의존하지 않는다(Android §1.7 미러 — 타깃 경계가 아니라 폴더 경계라 강제되지 않는다).** `Common`의 순수 유틸(예: 논리적 하루)이 필요한 계산은 `Data/Repository/` 구현이 맡고 `Domain/`은 결과(도메인 타입·`Bool` 등)만 받는다 — 저장된 값을 화면 값으로 바꾸는 표시용 변환은 `Presentation/`이 소유한다.
+- **`Domain/`(Model·UseCase·Repository 프로토콜)은 `Common`을 의존하지 않는다(Android §1.7 미러 — 타깃 경계가 아니라 폴더 경계라 강제되지 않는다).** `Common`의 순수 유틸(예: 논리적 하루)이 필요한 계산은 `Data/Repository/` 구현이 맡고 `Domain/`은 결과(도메인 타입·`Bool` 등)만 받는다 — **화면 입력·표시용 변환**(피커가 고른 벽시계 시각 → `Date`, 저장 `Date` → 화면 시각)은 `Presentation/`이 소유한다.
 - `Network`/`Database`는 `Common`에만 의존(전송 요소·영속 요소; 공유 도메인 없음). 피처(Chat/Todo)가 `Database`/`Network`를 직접 주입받아 자기 `Data/`에서 조합.
 - **feature↛feature 유지 장치:** feature 간 이동은 `Navigation`의 `AppRoute` **값**으로만(§5의 delegate→AppFeature 라우팅). 어떤 feature도 다른 feature를 import하지 않는다.
 - **`UI → Analytics`(Android #191 미러):** Compose 계측 확장(`LocalAnalyticsHelper`·`TrackScreenViewEvent`)이 `core:ui`에 살아 `AnalyticsHelper` 타입을 core:ui public API에 올리므로 Android가 이 셀을 열었다. iOS 대응물은 `.trackScreen(_:)` modifier + `AnalyticsEvent.screenView` 확장(§9·§9-B)이 `UI` 모듈에 살고 `AnalyticsClient`/`AnalyticsEvent`는 `Analytics` 모듈에 남는 형상 — 그래서 `UI`가 `Analytics`를 의존한다. **방향·순환 안전:** Core→Core 하강이라 `Core ↛ Feature/App` 불변이고, `Analytics`는 프로젝트 의존이 **0**인 그래프의 sink라(행 전체가 빈칸) 어떤 모듈이 의존해도 사이클이 불가능 — Tuist 그래프 검증(§11.2 1번)도 이를 자동 확인한다.
