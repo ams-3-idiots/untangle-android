@@ -40,7 +40,6 @@ writing-plans의 Global Constraints 블록. 모든 task의 요구사항이 이 �
 ### 문서
 - [ ] 변경 이력 행 추가 (`docs/decisions/changelog.md` — 루트 `CLAUDE.md`가 아니다)
 - [ ] `module-dependency-contract` 갱신 <!-- 모듈·의존성 변경 시 -->
-- [ ] `docs/ios/iOS-Porting-Guide.md` 갱신 <!-- 구조 변경 시 동반(같은 PR) -->
 
 ### 프로세스
 - [ ] 전용 브랜치 · PR 생성 · 이 issue 연결 <!-- 머지는 사용자 승인 후 -->
