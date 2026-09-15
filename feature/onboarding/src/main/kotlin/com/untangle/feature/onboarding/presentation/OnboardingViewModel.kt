@@ -39,7 +39,7 @@ private const val NANOS_PER_MILLI = 1_000_000L
 
 @HiltViewModel
 internal class OnboardingViewModel @Inject constructor(
-    private val repository: OnboardingRepository,
+    private val onboardingRepository: OnboardingRepository,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
@@ -55,7 +55,7 @@ internal class OnboardingViewModel @Inject constructor(
     init {
         analyticsHelper.logOnboardingChatEntered()
         // 플래그 기록 실패가 대화를 막으면 안 된다 — 최악은 다음 실행에 한 번 더 강제되는 것이다.
-        viewModelScope.launch { runCatchingCancellable { repository.setOnboardingChatDone() } }
+        viewModelScope.launch { runCatchingCancellable { onboardingRepository.setOnboardingChatDone() } }
     }
 
     override fun handleIntent(intent: Intent) {
@@ -76,7 +76,7 @@ internal class OnboardingViewModel @Inject constructor(
         is Event.TurnSent -> state.copy(
             history = state.history + MessageUiState.User(event.text),
             turnSeq = state.turnSeq + 1,
-            thinking = true,
+            loading = true,
             stuck = false,
             options = emptyList(),
         )
@@ -92,8 +92,8 @@ internal class OnboardingViewModel @Inject constructor(
             }
             state.copy(
                 history = state.history + listOfNotNull(resultBubble(event.turnSeq, turn), card),
-                aiSessionId = event.sessionId,
-                thinking = false,
+                serverSessionId = event.sessionId,
+                loading = false,
                 options = when (turn) {
                     is ChatTurn.Chat -> turn.options
                     is ChatTurn.Tasks -> turn.options
@@ -102,7 +102,7 @@ internal class OnboardingViewModel @Inject constructor(
             )
         }
 
-        Event.TurnFailed -> state.copy(thinking = false, stuck = true)
+        Event.TurnFailed -> state.copy(loading = false, stuck = true)
 
         is Event.DumpItemToggled -> state.copy(
             history = state.history.map {
@@ -140,23 +140,23 @@ internal class OnboardingViewModel @Inject constructor(
      */
     private fun onSendTurn(text: String) {
         val state = currentState
-        if (text.isBlank() || state.thinking) return
+        if (text.isBlank() || state.loading) return
         val turnSeq = state.turnSeq + 1
         dispatch(Event.TurnSent(text))
         viewModelScope.launch {
             analyticsHelper.logChatTurnSent(turnIndex = turnSeq, textLength = text.length)
             tti.start(TTI_TURN)
-            var outcome: ChatOutcome<SessionTurn> = repository.send(text)
+            var outcome: ChatOutcome<SessionTurn> = onboardingRepository.send(text)
             for (attempt in 2..ONBOARDING_TURN_RETRIES + 1) {
                 if (outcome is ChatOutcome.Success) break
                 tti.stage(TTI_TURN, TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
-                outcome = repository.send(text)
+                outcome = onboardingRepository.send(text)
             }
             when (val result = outcome) {
                 is ChatOutcome.Success -> {
                     val (sessionId, turn) = result.value
                     val applied = (turn as? ChatTurn.Tasks)?.appliedTasks().orEmpty()
-                    if (applied.isNotEmpty()) repository.applyTurn(sessionId, applied)
+                    if (applied.isNotEmpty()) onboardingRepository.applyTurn(sessionId, applied)
                     dispatch(Event.TurnReceived(turnSeq, sessionId, turn))
                     tti.end(TTI_TURN, TtiOutcome.SUCCESS)
                 }
@@ -176,7 +176,7 @@ internal class OnboardingViewModel @Inject constructor(
         val picked = card.items.filter { it.id in card.checked }
         if (picked.isEmpty()) return
         launchWrite {
-            repository.applyTurn(card.sessionId, picked)
+            onboardingRepository.applyTurn(card.sessionId, picked)
             savedCount += picked.size
             dispatch(Event.CardSaved(card.id))
             analyticsHelper.logChatCardSaved(CardType.Dump, offeredCount = card.items.size, savedCount = picked.size)
@@ -197,7 +197,7 @@ internal class OnboardingViewModel @Inject constructor(
             .find { it.id == cardId } ?: return
         val parent = card.parent
         launchWrite {
-            repository.applyTurn(card.sessionId, listOf(parent))
+            onboardingRepository.applyTurn(card.sessionId, listOf(parent))
             savedCount += 1 + parent.subtasks.size
             dispatch(Event.CardSaved(card.id))
             analyticsHelper.logChatCardSaved(
@@ -251,7 +251,7 @@ internal class OnboardingViewModel @Inject constructor(
         val targetId = state.reportTargetId ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
         val sessionText = serializeTranscript(state.history, targetId)
-        val sessionId = state.aiSessionId?.takeIf { it.isNotBlank() }
+        val sessionId = state.serverSessionId?.takeIf { it.isNotBlank() }
         dispatch(Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())

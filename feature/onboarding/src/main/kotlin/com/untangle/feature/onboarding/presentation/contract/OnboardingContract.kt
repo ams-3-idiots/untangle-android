@@ -10,9 +10,9 @@ internal interface OnboardingContract {
 
     data class State(
         val history: List<MessageUiState>,
-        val aiSessionId: String? = null,
+        val serverSessionId: String? = null,
         val turnSeq: Int = 0,
-        val thinking: Boolean = false,
+        val loading: Boolean = false,
         /** 재시도를 소진한 턴 — 턴 스코프라 다음 전송이 끈다(켜진 채면 나가는 문이 대화 중간에 남는다). */
         val stuck: Boolean = false,
         val options: List<String> = emptyList(),
@@ -24,11 +24,11 @@ internal interface OnboardingContract {
         val messages: List<MessageUiState>
             get() = buildList {
                 addAll(history)
-                if (thinking) add(MessageUiState.Typing)
+                if (loading) add(MessageUiState.Typing)
                 if (homeCtaVisible) add(MessageUiState.HomeCta)
             }
 
-        val picksVisible: Boolean get() = !thinking && history.none { it is MessageUiState.User }
+        val picksVisible: Boolean get() = !loading && history.none { it is MessageUiState.User }
 
         val done: Boolean get() = history.any { it is MessageUiState.Ai && it.id == Done.id }
 
