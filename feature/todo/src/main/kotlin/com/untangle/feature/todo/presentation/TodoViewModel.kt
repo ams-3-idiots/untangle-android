@@ -25,8 +25,8 @@ import com.untangle.feature.todo.domain.usecase.SetTodoReminderUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskStatusChanged
-import com.untangle.feature.todo.presentation.contract.FeedbackStage
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -202,14 +202,14 @@ internal class TodoViewModel @Inject constructor(
             }
 
             is TodoContract.Intent.SendFeedback -> viewModelScope.launch {
-                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Sending))
+                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Sending))
                 val sent = feedback.send(intent.text)
                 // 보내는 중에 닫았으면 결과로 시트를 되살리지 않는다 — 전송 자체는 이미 나갔다.
                 if (currentState.feedbackStage == null) return@launch
                 if (sent) {
-                    dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Done))
+                    dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Done))
                 } else {
-                    dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Ask))
+                    dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
                     setSideEffect(
                         TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_feedback_send_failure)),
                     )
@@ -421,7 +421,7 @@ internal class TodoViewModel @Inject constructor(
         }
         viewModelScope.launch {
             if (considerFeedbackPrompt()) {
-                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStage.Ask))
+                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
             }
         }
     }

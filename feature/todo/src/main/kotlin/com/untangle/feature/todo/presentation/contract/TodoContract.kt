@@ -8,10 +8,8 @@ import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
 import com.untangle.feature.todo.domain.model.todo.toEditDraft
+import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import java.time.LocalTime
-
-/** 피드백 요청 시트의 장면. `null`(State)이 닫힘이라 여기엔 닫힘 값이 없다. */
-internal enum class FeedbackStage { Ask, Sending, Done }
 
 internal interface TodoContract {
 
@@ -34,7 +32,7 @@ internal interface TodoContract {
         val editDraft: TodoEditDraft? = null,
         val isDiscardPromptOpen: Boolean = false,
         val completingIds: Set<String> = emptySet(),
-        val feedbackStage: FeedbackStage? = null,
+        val feedbackStage: FeedbackStageUiState? = null,
     ) : BaseContract.State {
 
         val items: List<Todo> get() = active + done
@@ -169,7 +167,7 @@ internal interface TodoContract {
         data object DiscardPromptClosed : Event
 
         /** `null` = 시트 닫힘. */
-        data class FeedbackStageChanged(val stage: FeedbackStage?) : Event
+        data class FeedbackStageChanged(val stage: FeedbackStageUiState?) : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
