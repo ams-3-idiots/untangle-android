@@ -26,7 +26,7 @@ import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.presentation.contract.TodoContract
-import com.untangle.feature.todo.presentation.contract.state.EditSessionUiState
+import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -378,7 +378,7 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Event.EditOpened -> {
                 val origin = state.home.items.firstOrNull { it.id == event.id }
-                state.copy(edit = origin?.let { EditSessionUiState(it, it.toEditDraft()) })
+                state.copy(edit = origin?.let { EditSheetUiState(it, it.toEditDraft()) })
             }
 
             TodoContract.Event.EditClosed -> state.copy(edit = null)

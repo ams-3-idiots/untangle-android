@@ -7,7 +7,7 @@ import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.Todo
 import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
 import com.untangle.feature.todo.domain.model.todo.TodoHome
-import com.untangle.feature.todo.presentation.contract.state.EditSessionUiState
+import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoBodyUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
@@ -21,7 +21,7 @@ internal interface TodoContract {
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
         val collapsedIds: Set<String> = emptySet(),
-        val edit: EditSessionUiState? = null,
+        val edit: EditSheetUiState? = null,
         val completingIds: Set<String> = emptySet(),
         val feedbackStage: FeedbackStageUiState? = null,
     ) : BaseContract.State {
