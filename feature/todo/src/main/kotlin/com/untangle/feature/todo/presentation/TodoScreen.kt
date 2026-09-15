@@ -93,7 +93,7 @@ internal fun TodoScreen(
                     is TodoHomeUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
                     is TodoHomeUiState.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
                     is TodoHomeUiState.Success -> TodoListBody(
-                        state = state,
+                        home = home,
                         onIntent = onIntent,
                         listState = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -172,7 +172,7 @@ private fun TodoEmptyBody(modifier: Modifier = Modifier) {
 
 @Composable
 private fun TodoListBody(
-    state: TodoContract.State,
+    home: TodoHomeUiState.Success,
     onIntent: (TodoContract.Intent) -> Unit,
     listState: LazyListState,
     modifier: Modifier = Modifier,
@@ -188,6 +188,6 @@ private fun TodoListBody(
             bottom = 96.dp,
         ),
     ) {
-        homeItems(state = state, onIntent = onIntent)
+        homeItems(home = home, onIntent = onIntent)
     }
 }

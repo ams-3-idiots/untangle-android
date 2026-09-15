@@ -41,7 +41,7 @@ fun TodoRoute(
         analyticsHelper.logTaskListViewed(
             visibleCount = success?.totalCount ?: 0,
             activeCount = success?.active?.size ?: 0,
-            subtaskVisibleCount = loaded.subtaskVisibleCount,
+            subtaskVisibleCount = success?.subtaskVisibleCount ?: 0,
         )
     }
 

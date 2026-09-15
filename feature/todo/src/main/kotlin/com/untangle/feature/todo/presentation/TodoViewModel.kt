@@ -345,10 +345,14 @@ internal class TodoViewModel @Inject constructor(
     override fun reduce(state: TodoContract.State, event: TodoContract.Event): TodoContract.State =
         when (event) {
             is TodoContract.Event.HomeLoaded -> {
+                // 방출마다 Success를 새로 만들므로 사용자 상호작용 값은 이전 Success에서 이어받는다.
+                val previous = state.home as? TodoHomeUiState.Success
                 state.copy(
-                    home = event.home.toUiState(),
-                    // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
-                    completingIds = state.completingIds.intersect(event.home.incompleteIds()),
+                    home = event.home.toUiState(
+                        collapsedIds = previous?.collapsedIds.orEmpty(),
+                        // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
+                        completingIds = previous?.completingIds.orEmpty().intersect(event.home.incompleteIds()),
+                    ),
                     // 대상이 목록에서 사라지면(삭제/보관) 시트도 접는다. 스냅샷·초안은 갱신하지 않는다 — 재방출이
                     // 편집 중인 값을 덮는다.
                     edit = state.edit?.takeIf { event.home.hasTask(it.origin.id) },
@@ -356,10 +360,10 @@ internal class TodoViewModel @Inject constructor(
             }
 
             is TodoContract.Event.CompletionStarted ->
-                state.copy(completingIds = state.completingIds + event.id)
+                state.updateSuccess { it.copy(completingIds = it.completingIds + event.id) }
 
             is TodoContract.Event.CompletionCancelled ->
-                state.copy(completingIds = state.completingIds - event.id)
+                state.updateSuccess { it.copy(completingIds = it.completingIds - event.id) }
 
             TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetVisible = true)
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetVisible = false)
@@ -367,13 +371,15 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
 
-            is TodoContract.Event.ExpandToggled -> state.copy(
-                collapsedIds = if (event.id in state.collapsedIds) {
-                    state.collapsedIds - event.id
-                } else {
-                    state.collapsedIds + event.id
-                },
-            )
+            is TodoContract.Event.ExpandToggled -> state.updateSuccess {
+                it.copy(
+                    collapsedIds = if (event.id in it.collapsedIds) {
+                        it.collapsedIds - event.id
+                    } else {
+                        it.collapsedIds + event.id
+                    },
+                )
+            }
 
             is TodoContract.Event.EditOpened -> {
                 val origin = state.items.firstOrNull { it.id == event.id }
@@ -411,6 +417,11 @@ internal class TodoViewModel @Inject constructor(
             }
         }
     }
+
+    private fun TodoContract.State.updateSuccess(
+        transform: (TodoHomeUiState.Success) -> TodoHomeUiState.Success,
+    ): TodoContract.State =
+        (home as? TodoHomeUiState.Success)?.let { copy(home = transform(it)) } ?: this
 
     /** 범위는 활성 ∪ 완료 — 좁히면 시트 안에서 완료한 할 일이 시트를 스스로 닫는다. */
     private fun TodoHome.hasTask(id: String): Boolean =
