@@ -3,16 +3,15 @@ package com.untangle.feature.todo.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.time.atLogicalToday
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
-import com.untangle.feature.todo.domain.model.SubtaskDraft
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.model.TodoEditDraft
 import com.untangle.feature.todo.domain.model.TodoHome
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
@@ -29,7 +28,6 @@ import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
-import com.untangle.feature.todo.presentation.contract.state.toEditDraft
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -103,7 +101,7 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.SubmitNewTodo -> {
                 dispatch(TodoContract.Event.AddSheetClosed)
                 viewModelScope.launch {
-                    val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, intent.remindAt)
+                    val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, intent.remindAt?.atLogicalToday())
                     analyticsHelper.logTaskCreated(
                         taskId = added.id,
                         sizeAtCreation = intent.estimatedMinutes,
@@ -157,40 +155,50 @@ internal class TodoViewModel @Inject constructor(
                 updateDraft { it.copy(title = intent.title) }
 
             is TodoContract.Intent.DraftMemoChanged ->
-                updateDraft { it.copy(memo = intent.memo) }
+                updateDraft { it.copy(memo = intent.memo.ifEmpty { null }) }
 
             is TodoContract.Intent.DraftMinutesChanged ->
                 updateDraft { it.copy(estimatedMinutes = intent.minutes) }
 
             is TodoContract.Intent.DraftReminderChanged ->
-                updateDraft { it.copy(remindAt = intent.at) }
+                updateDraft { it.copy(remindAt = intent.at?.atLogicalToday()) }
 
             // 시트 안의 완료 토글은 지연 커밋([completionJobs])을 타지 않는다 — 초안이라 쓰기가 없다.
             TodoContract.Intent.DraftToggleDone ->
-                updateDraft { it.copy(isDone = !it.isDone) }
+                updateDraft {
+                    it.copy(status = if (it.status == TaskStatus.DONE) TaskStatus.ACTIVE else TaskStatus.DONE)
+                }
 
             is TodoContract.Intent.DraftAddSubtask -> {
                 val title = intent.title.trim()
                 if (title.isNotEmpty()) {
                     updateDraft { draft ->
-                        draft.copy(subtasks = draft.subtasks + newSubtaskDraft(title))
+                        // id는 저장 전까지 목록 키로만 쓰는 임시 값이다 — 저장할 때 Repository가 새 id를 발급한다.
+                        val row = Subtask(
+                            id = UUID.randomUUID().toString(),
+                            title = title,
+                            isDone = false,
+                            parentId = draft.id,
+                            estimatedMinutes = null,
+                        )
+                        draft.copy(subtasks = draft.subtasks + row)
                     }
                 }
             }
 
             is TodoContract.Intent.DraftUpdateSubtaskTitle ->
                 updateDraft { draft ->
-                    draft.mapSubtask(intent.localKey) { it.copy(title = intent.title) }
+                    draft.mapSubtask(intent.id) { it.copy(title = intent.title) }
                 }
 
             is TodoContract.Intent.DraftToggleSubtask ->
                 updateDraft { draft ->
-                    draft.mapSubtask(intent.localKey) { it.copy(isDone = !it.isDone) }
+                    draft.mapSubtask(intent.id) { it.copy(isDone = !it.isDone) }
                 }
 
             is TodoContract.Intent.DraftDeleteSubtask ->
                 updateDraft { draft ->
-                    draft.copy(subtasks = draft.subtasks.filterNot { it.localKey == intent.localKey })
+                    draft.copy(subtasks = draft.subtasks.filterNot { it.id == intent.id })
                 }
 
             TodoContract.Intent.SaveEdit ->
@@ -245,24 +253,13 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
-    private fun updateDraft(transform: (TodoEditDraft) -> TodoEditDraft) {
+    private fun updateDraft(transform: (Todo) -> Todo) {
         val draft = currentState.edit?.draft ?: return
         dispatch(TodoContract.Event.DraftChanged(transform(draft)))
     }
 
-    private fun TodoEditDraft.mapSubtask(
-        localKey: String,
-        transform: (SubtaskDraft) -> SubtaskDraft,
-    ): TodoEditDraft =
-        copy(subtasks = subtasks.map { if (it.localKey == localKey) transform(it) else it })
-
-    /** 저장 전 행은 id가 없어 목록 키를 여기서 발급한다 — 커밋 때 `remoteId`가 채워진다. */
-    private fun newSubtaskDraft(title: String) = SubtaskDraft(
-        localKey = UUID.randomUUID().toString(),
-        remoteId = null,
-        title = title,
-        isDone = false,
-    )
+    private fun Todo.mapSubtask(subtaskId: String, transform: (Subtask) -> Subtask): Todo =
+        copy(subtasks = subtasks.map { if (it.id == subtaskId) transform(it) else it })
 
     /** 커밋과 닫기는 늘 함께 간다 — 초안은 시트와 함께 사라진다. @return 닫힌 시트의 대상 id. */
     private fun commitEditAndClose(): String? {
@@ -271,21 +268,20 @@ internal class TodoViewModel @Inject constructor(
         if (edit != null) {
             logEditTransitions(edit.origin, edit.draft)
             viewModelScope.launch {
-                if (saveTodoEditUseCase(edit.origin.toEditDraft(), edit.draft)) notifyReminderRejected()
+                if (saveTodoEditUseCase(edit.origin, edit.draft)) notifyReminderRejected()
             }
         }
         return edit?.origin?.id
     }
 
     /** 조건은 [SaveTodoEditUseCase]의 토글 분기와 같아야 한다 — 이벤트가 실제 쓰기와 1:1로 대응한다. */
-    private fun logEditTransitions(origin: Todo, draft: TodoEditDraft) {
-        val originDone = origin.status == TaskStatus.DONE
-        if (draft.isDone != originDone) {
+    private fun logEditTransitions(origin: Todo, draft: Todo) {
+        if (draft.status != origin.status) {
             analyticsHelper.logTaskStatusChanged(
                 taskId = origin.id,
                 parentId = null,
                 from = origin.status,
-                to = statusOf(draft.isDone),
+                to = draft.status,
                 sizeAtCreation = origin.estimatedMinutes,
                 subtaskCount = origin.subtasks.size,
                 completedSubtasks = origin.subtasks.count { it.isDone },
@@ -294,7 +290,7 @@ internal class TodoViewModel @Inject constructor(
 
         val saved = origin.subtasks.associateBy { it.id }
         draft.subtasks.forEach { row ->
-            val stored = row.remoteId?.let(saved::get) ?: return@forEach
+            val stored = saved[row.id] ?: return@forEach
             if (row.isDone != stored.isDone) {
                 analyticsHelper.logTaskStatusChanged(
                     taskId = stored.id,
@@ -431,7 +427,7 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Event.EditOpened -> {
                 val origin = state.items.firstOrNull { it.id == event.id }
-                state.copy(edit = origin?.let { EditSheetUiState(it, it.toEditDraft()) })
+                state.copy(edit = origin?.let { EditSheetUiState(origin = it, draft = it) })
             }
 
             TodoContract.Event.EditClosed -> state.copy(edit = null)

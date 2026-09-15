@@ -139,8 +139,8 @@ class TodoViewModelTest {
         analytics.events.clear()
 
         vm.handleIntent(TodoContract.Intent.DraftAddSubtask("새 단계"))
-        val newKey = vm.uiState.value.edit!!.draft.subtasks.last().localKey
-        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask(newKey))
+        val newId = vm.uiState.value.edit!!.draft.subtasks.last().id
+        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask(newId))
         vm.handleIntent(TodoContract.Intent.SaveEdit)
 
         assertThat(analytics.events).isEmpty()

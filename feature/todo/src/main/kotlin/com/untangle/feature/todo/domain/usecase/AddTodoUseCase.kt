@@ -1,7 +1,7 @@
 package com.untangle.feature.todo.domain.usecase
 
 import com.untangle.feature.todo.domain.repository.TodoRepository
-import java.time.LocalTime
+import java.time.Instant
 import javax.inject.Inject
 
 /**
@@ -18,7 +18,7 @@ internal class AddTodoUseCase @Inject constructor(
         title: String,
         estimatedMinutes: Int?,
         memo: String? = null,
-        remindAt: LocalTime? = null,
+        remindAt: Instant? = null,
     ): AddedTodo {
         val id = repository.add(
             title = title.trim(),
