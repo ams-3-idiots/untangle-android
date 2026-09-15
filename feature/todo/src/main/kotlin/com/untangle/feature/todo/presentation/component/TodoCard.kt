@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleExpandVisibility
@@ -40,10 +41,9 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.todo.Subtask
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.Todo
-import com.untangle.feature.todo.domain.model.todo.toReminderTime
+import com.untangle.feature.todo.domain.model.Subtask
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
 import java.time.Instant
 
 private val CardCheckSize = 24.dp
@@ -298,7 +298,7 @@ private fun CardMetaRow(minutes: Int?, progress: SubtaskProgress?, remindAt: Ins
     val pieces = listOfNotNull(
         minutes?.let { UntangleIcons.Time to estimateLabel(it) },
         progress?.let { UntangleIcons.Link to "${it.done}/${it.total}" },
-        remindAt?.let { UntangleIcons.Alarm to reminderLabel(it.toReminderTime()) },
+        remindAt?.let { UntangleIcons.Alarm to reminderLabel(it.toWallClockTime()) },
     )
     if (pieces.isEmpty()) return
 

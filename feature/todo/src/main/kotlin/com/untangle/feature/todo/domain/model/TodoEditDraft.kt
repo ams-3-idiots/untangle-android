@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.domain.model.todo
+package com.untangle.feature.todo.domain.model
 
 import java.time.LocalTime
 
@@ -30,16 +30,4 @@ internal data class SubtaskDraft(
     val remoteId: String?,
     val title: String,
     val isDone: Boolean,
-)
-
-internal fun Todo.toEditDraft(): TodoEditDraft = TodoEditDraft(
-    id = id,
-    title = title,
-    memo = memo.orEmpty(),
-    estimatedMinutes = estimatedMinutes,
-    remindAt = remindAt?.toReminderTime(),
-    isDone = status == TaskStatus.DONE,
-    subtasks = subtasks.map {
-        SubtaskDraft(localKey = it.id, remoteId = it.id, title = it.title, isDone = it.isDone)
-    },
 )

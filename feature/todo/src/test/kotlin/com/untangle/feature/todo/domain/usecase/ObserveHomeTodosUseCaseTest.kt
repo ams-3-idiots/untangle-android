@@ -1,15 +1,13 @@
 package com.untangle.feature.todo.domain.usecase
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.common.time.logicalTodayKey
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.TodoHome
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.TodoHome
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -21,9 +19,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.Instant
 
-/**
- * join을 다루는 테스트들은 날짜 축에 관심이 없어 `any()`로 두고, 날짜 계약 자체는 따로 고정한다.
- */
 class ObserveHomeTodosUseCaseTest {
 
     private val repository = mockk<TodoRepository>()
@@ -31,7 +26,7 @@ class ObserveHomeTodosUseCaseTest {
 
     @Test
     fun invoke_attachesChildrenToTheirParents_acrossActiveAndDone() = runTest {
-        every { repository.observeHomeTasks(any()) } returns flowOf(
+        every { repository.observeHomeTasks() } returns flowOf(
             listOf(todo(id = "p1"), todo(id = "p2"), todo(id = "p3", status = TaskStatus.DONE)),
         )
         every { repository.observeSubtasks() } returns flowOf(
@@ -53,7 +48,7 @@ class ObserveHomeTodosUseCaseTest {
 
     @Test
     fun invoke_orphanChildWithNoMatchingParent_isDropped() = runTest {
-        every { repository.observeHomeTasks(any()) } returns flowOf(listOf(todo(id = "p1")))
+        every { repository.observeHomeTasks() } returns flowOf(listOf(todo(id = "p1")))
         every { repository.observeSubtasks() } returns flowOf(listOf(subtask(id = "orphan", parentId = "ghost")))
 
         val home = useCase().first()
@@ -64,7 +59,7 @@ class ObserveHomeTodosUseCaseTest {
 
     @Test
     fun invoke_emptyStreams_yieldEmptyHome() = runTest {
-        every { repository.observeHomeTasks(any()) } returns flowOf(emptyList())
+        every { repository.observeHomeTasks() } returns flowOf(emptyList())
         every { repository.observeSubtasks() } returns flowOf(emptyList())
 
         val home = useCase().first()
@@ -75,7 +70,7 @@ class ObserveHomeTodosUseCaseTest {
 
     @Test
     fun invoke_parentWithoutSubtasks_getsEmptyList() = runTest {
-        every { repository.observeHomeTasks(any()) } returns flowOf(listOf(todo(id = "p1")))
+        every { repository.observeHomeTasks() } returns flowOf(listOf(todo(id = "p1")))
         every { repository.observeSubtasks() } returns flowOf(emptyList())
 
         val home = useCase().first()
@@ -86,14 +81,14 @@ class ObserveHomeTodosUseCaseTest {
 
     @Test
     fun invoke_subscribesToASingleParentStream() = runTest {
-        every { repository.observeHomeTasks(any()) } returns flowOf(emptyList())
+        every { repository.observeHomeTasks() } returns flowOf(emptyList())
         every { repository.observeSubtasks() } returns flowOf(emptyList())
 
         useCase().first()
 
         // 부모를 두 스트림으로 되돌리면 각 스트림이 따로 재방출해 status 전이 중 한 행이 양쪽에
         // 동시에 실린다 — 홈은 그 둘을 한 key 공간에 이어 붙인다.
-        verify(exactly = 1) { repository.observeHomeTasks(any()) }
+        verify(exactly = 1) { repository.observeHomeTasks() }
     }
 
     @Test
@@ -105,7 +100,7 @@ class ObserveHomeTodosUseCaseTest {
             todo(id = "d1", status = TaskStatus.DONE),
             todo(id = "d2", status = TaskStatus.DONE),
         )
-        every { repository.observeHomeTasks(any()) } returns flowOf(rows)
+        every { repository.observeHomeTasks() } returns flowOf(rows)
         every { repository.observeSubtasks() } returns flowOf(emptyList())
 
         val home = useCase().first()
@@ -119,7 +114,7 @@ class ObserveHomeTodosUseCaseTest {
     @Test
     fun invoke_activeBlock_ordersByRemindAt_withUnsetRowsLast() = runTest {
         val nine = Instant.parse("2026-09-09T09:00:00Z")
-        every { repository.observeHomeTasks(any()) } returns flowOf(
+        every { repository.observeHomeTasks() } returns flowOf(
             listOf(
                 todo(id = "none1"),
                 todo(id = "late", remindAt = nine.plusSeconds(3600)),
@@ -139,7 +134,7 @@ class ObserveHomeTodosUseCaseTest {
     @Test
     fun invoke_doneBlock_staysLast_evenWhenItsRowsHaveEarlierReminders() = runTest {
         val nine = Instant.parse("2026-09-09T09:00:00Z")
-        every { repository.observeHomeTasks(any()) } returns flowOf(
+        every { repository.observeHomeTasks() } returns flowOf(
             listOf(
                 todo(id = "a1"),
                 todo(id = "a2", remindAt = nine.plusSeconds(3600)),
@@ -157,7 +152,7 @@ class ObserveHomeTodosUseCaseTest {
     @Test
     fun invoke_acrossAStatusTransition_neverPutsTheSameIdInBothLists() = runTest {
         val rows = MutableStateFlow(listOf(todo(id = "t1"), todo(id = "t2")))
-        every { repository.observeHomeTasks(any()) } returns rows
+        every { repository.observeHomeTasks() } returns rows
         every { repository.observeSubtasks() } returns flowOf(emptyList())
 
         // Unconfined이라 상류 변경이 그 자리에서 방출로 이어진다 — 중간 상태가 하나라도 새어 나오면
@@ -174,18 +169,6 @@ class ObserveHomeTodosUseCaseTest {
         val transitioned = emissions.last()
         assertThat(transitioned.active.map { it.id }).containsExactly("t2")
         assertThat(transitioned.done.map { it.id }).containsExactly("t1")
-    }
-
-    @Test
-    fun invoke_scopesTheParentStreamToLogicalToday_andLeavesSubtasksUnfiltered() = runTest {
-        val homeDay = slot<String>()
-        every { repository.observeHomeTasks(capture(homeDay)) } returns flowOf(emptyList())
-        every { repository.observeSubtasks() } returns flowOf(emptyList())
-
-        useCase().first()
-
-        assertThat(homeDay.captured).isEqualTo(logicalTodayKey())
-        verify(exactly = 1) { repository.observeSubtasks() }
     }
 
     /** 두 블록은 한 LazyColumn key 공간을 쓴다 — id가 겹치는 방출이 하나라도 새면 목록이 죽는다. */

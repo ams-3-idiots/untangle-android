@@ -6,7 +6,7 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.TodoRoute
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.ObserveArchivedUseCase
 import com.untangle.feature.todo.logTaskStatusChanged

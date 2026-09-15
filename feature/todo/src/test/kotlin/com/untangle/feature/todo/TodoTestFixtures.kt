@@ -2,13 +2,11 @@ package com.untangle.feature.todo
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
-import com.untangle.feature.todo.domain.model.todo.Importance
-import com.untangle.feature.todo.domain.model.todo.Subtask
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.RevisitRecord
+import com.untangle.feature.todo.domain.model.Subtask
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
 import java.time.Instant
-import java.time.LocalDate
 
 /** [plannedFor] 기본값은 `null`(미배정) — 배정일을 보는 테스트는 반드시 명시해야 vacuous green이 아니다. */
 internal fun taskEntity(
@@ -48,21 +46,17 @@ internal fun taskEntity(
 internal fun todo(
     id: String = "id-1",
     title: String = "Task",
-    importance: Importance = Importance.MEDIUM,
     status: TaskStatus = TaskStatus.ACTIVE,
     estimatedMinutes: Int? = null,
     memo: String? = null,
-    sourceExcerpt: String? = null,
     remindAt: Instant? = null,
     subtasks: List<Subtask> = emptyList(),
 ): Todo = Todo(
     id = id,
     title = title,
-    importance = importance,
     status = status,
     estimatedMinutes = estimatedMinutes,
     memo = memo,
-    sourceExcerpt = sourceExcerpt,
     remindAt = remindAt,
     subtasks = subtasks,
 )
@@ -104,12 +98,10 @@ internal class RecordingAnalyticsHelper : AnalyticsHelper {
 }
 
 internal fun revisitEntry(
-    id: String = "e-1",
     title: String = "지난 할 일",
     isDone: Boolean = false,
-): RevisitRecord.Entry = RevisitRecord.Entry(id = id, title = title, isDone = isDone)
+): RevisitRecord.Entry = RevisitRecord.Entry(title = title, isDone = isDone)
 
 internal fun revisitRecord(
-    day: LocalDate = LocalDate.of(2026, 7, 21),
     entries: List<RevisitRecord.Entry> = emptyList(),
-): RevisitRecord = RevisitRecord(day = day, entries = entries)
+): RevisitRecord = RevisitRecord(entries = entries)

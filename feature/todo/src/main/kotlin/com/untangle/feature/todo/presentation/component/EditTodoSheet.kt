@@ -81,8 +81,8 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
-import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
+import com.untangle.feature.todo.domain.model.SubtaskDraft
+import com.untangle.feature.todo.domain.model.TodoEditDraft
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit

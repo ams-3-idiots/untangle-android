@@ -163,7 +163,7 @@ internal class <FeatureUpper>RemoteDataSource @Inject constructor(
 
 ## 5. 도메인 모델 + ACL 매핑
 
-도메인 모델은 피처 `domain/model`에 `internal`, **non-null + 의미 있는 기본값**(golden: `feature/todo/domain/model/todo/Todo.kt`). DTO/어노테이션 누출 금지 — 순수 Kotlin 값.
+도메인 모델은 피처 `domain/model`에 `internal`, **non-null + 의미 있는 기본값**(golden: `feature/todo/domain/model/Todo.kt`). DTO/어노테이션 누출 금지 — 순수 Kotlin 값.
 
 매핑 함수는 **`data/remote/dto`에만** 둔다(`toDomain()` 확장, `private` 또는 파일 internal). 도메인이 DTO를 아는 순간 ACL이 깨진다. Room 캐싱 대상이면 DTO→Entity 매퍼(`toEntity()`)도 같은 곳에.
 

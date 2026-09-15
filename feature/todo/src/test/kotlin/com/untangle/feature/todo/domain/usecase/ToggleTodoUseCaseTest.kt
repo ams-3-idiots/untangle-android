@@ -1,6 +1,6 @@
 package com.untangle.feature.todo.domain.usecase
 
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.todo
 import io.mockk.coVerify

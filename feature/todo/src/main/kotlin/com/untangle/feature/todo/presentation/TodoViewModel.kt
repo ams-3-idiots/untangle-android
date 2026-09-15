@@ -8,13 +8,12 @@ import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.todo.Subtask
-import com.untangle.feature.todo.domain.model.todo.SubtaskDraft
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.Todo
-import com.untangle.feature.todo.domain.model.todo.TodoEditDraft
-import com.untangle.feature.todo.domain.model.todo.TodoHome
-import com.untangle.feature.todo.domain.model.todo.toEditDraft
+import com.untangle.feature.todo.domain.model.Subtask
+import com.untangle.feature.todo.domain.model.SubtaskDraft
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.domain.model.TodoEditDraft
+import com.untangle.feature.todo.domain.model.TodoHome
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
@@ -28,6 +27,7 @@ import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.toEditDraft
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -252,7 +252,7 @@ internal class TodoViewModel @Inject constructor(
         dispatch(TodoContract.Event.EditClosed)
         if (edit != null) {
             viewModelScope.launch {
-                if (saveTodoEditUseCase(edit.origin, edit.draft)) notifyReminderRejected()
+                if (saveTodoEditUseCase(edit.origin.toEditDraft(), edit.draft)) notifyReminderRejected()
             }
         }
         return edit?.origin?.id

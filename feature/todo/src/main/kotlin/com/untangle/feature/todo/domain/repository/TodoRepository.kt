@@ -1,10 +1,9 @@
 package com.untangle.feature.todo.domain.repository
 
-import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
-import com.untangle.feature.todo.domain.model.todo.Importance
-import com.untangle.feature.todo.domain.model.todo.Subtask
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.RevisitRecord
+import com.untangle.feature.todo.domain.model.Subtask
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalTime
 
@@ -15,10 +14,10 @@ internal interface TodoRepository {
      * 스트림을 둘로 나누면 status 전이 때 각 스트림이 따로 재방출되어 한 행이 양쪽에 동시에 존재하는
      * 중간 상태가 새어 나가고, 같은 key 공간을 쓰는 목록이 중복 키로 죽는다.
      *
-     * [day] = 논리적 날짜 `'YYYY-MM-DD'`(새벽 4시 경계). 순서는 active 블록(중요도 high→low) 뒤에
+     * 논리적 오늘(새벽 4시 경계)에 배정된 행만 담는다. 순서는 active 블록(중요도 high→low) 뒤에
      * done 블록. `subtasks = emptyList()` — 자식 조인은 UseCase 소관.
      */
-    fun observeHomeTasks(day: String): Flow<List<Todo>>
+    fun observeHomeTasks(): Flow<List<Todo>>
 
     /** 부모 구분 없는 하위 행 **전체** — [Subtask.parentId]로 UseCase가 groupBy 조인한다. */
     fun observeSubtasks(): Flow<List<Subtask>>
@@ -27,8 +26,9 @@ internal interface TodoRepository {
     fun observeArchived(): Flow<List<Todo>>
 
     /**
-     * 항상 [TaskStatus.ACTIVE] + **고정 [Importance.LOW]** — 지정 UI가 없다(컬럼은 공동 스키마라
-     * 유지, AI/서버 기입 값과 구분). 생성 UUID를 돌려주는 이유는 추가 직후 편집 시트 직행 때문.
+     * 항상 [TaskStatus.ACTIVE] + **고정 importance 코드 3(LOW)** — 지정 UI가 없다(컬럼은 공동
+     * 스키마라 유지, AI/서버 기입 값과 구분). 생성 UUID를 돌려주는 이유는 추가 직후 편집 시트 직행
+     * 때문.
      */
     suspend fun add(
         title: String,
@@ -70,18 +70,16 @@ internal interface TodoRepository {
      * 오늘 **이전 마지막 활동일**의 기록 — "어제"가 아니다: 며칠을 쉬었어도 마지막으로 배정했던
      * 날을 되짚는다. `null` = 이전 활동일 없음 또는 그 날 행이 안 남음.
      */
-    suspend fun lastDayRecord(today: String): RevisitRecord?
+    suspend fun lastDayRecord(): RevisitRecord?
 
     /**
-     * [archiveStaleActive]가 지금 보관할 행들 — 일괄 UPDATE는 **어떤 행이 바뀌었는지 남기지 않고**
-     * DB엔 상태 이력도 없으므로, 보관 **직전에** 읽어 두지 않으면 미룸의 증거가 사라진다.
+     * 지난 날짜 배정분 중 아직 활성인 할 일 일괄 보관 — 오늘 배정분 불변.
+     *
+     * @return 보관 **직전에** 읽은 그 행들(하위작업 포함). 읽기에 실패하면 보관은 그대로 하고 빈 목록.
      */
-    suspend fun staleActive(today: String): List<Todo>
+    suspend fun archiveStaleActive(): List<Todo>
 
-    /** 지난 날짜 배정분 중 아직 활성인 할 일 일괄 보관 — 오늘 배정분 불변. */
-    suspend fun archiveStaleActive(today: String)
+    suspend fun wasRevisitShownToday(): Boolean
 
-    fun observeLastRevisitDay(): Flow<String?>
-
-    suspend fun setLastRevisitDay(day: String)
+    suspend fun markRevisitShownToday()
 }

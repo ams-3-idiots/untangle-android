@@ -5,7 +5,7 @@ import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
+import com.untangle.feature.todo.domain.model.RevisitRecord
 
 private const val MAX_DISPLAY_ENTRIES = 3
 
