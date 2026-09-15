@@ -339,36 +339,36 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun lastDayRecord_noPriorActivityDay_returnsNull_withoutFetchingRows() = runTest {
+    fun lastDayTodos_noPriorActivityDay_returnsEmptyList_withoutFetchingRows() = runTest {
         // 딱 오늘 키로만 스텁했다 — 기준일이 틀리면 오늘 기록이 회고로 새어 들어온다.
         coEvery { dao.lastRecordDay(today) } returns null
 
-        assertThat(repository.lastDayRecord()).isNull()
+        assertThat(repository.lastDayTodos()).isEmpty()
 
         coVerify(exactly = 0) { dao.getTasksPlannedFor(any()) }
     }
 
     @Test
-    fun lastDayRecord_thatDaysRowsAllGone_returnsNull() = runTest {
+    fun lastDayTodos_thatDaysRowsAllGone_returnsEmptyList() = runTest {
         coEvery { dao.lastRecordDay(today) } returns "2026-07-20"
         coEvery { dao.getTasksPlannedFor("2026-07-20") } returns emptyList()
 
-        assertThat(repository.lastDayRecord()).isNull()
+        assertThat(repository.lastDayTodos()).isEmpty()
     }
 
     @Test
-    fun lastDayRecord_mapsRowsToEntries_preservingDaoOrder() = runTest {
+    fun lastDayTodos_mapsRowsToDomain_preservingDaoOrder() = runTest {
         coEvery { dao.lastRecordDay(today) } returns "2026-07-20"
         coEvery { dao.getTasksPlannedFor("2026-07-20") } returns listOf(
             taskEntity(id = "r1", title = "장보기", status = "done"),
             taskEntity(id = "r2", title = "설거지", status = "active"),
         )
 
-        val record = repository.lastDayRecord()!!
+        val result = repository.lastDayTodos()
 
-        assertThat(record.entries.map { it.title }).containsExactly("장보기", "설거지").inOrder()
-        assertThat(record.entries.first { it.title == "장보기" }.isDone).isTrue()
-        assertThat(record.entries.first { it.title == "설거지" }.isDone).isFalse()
+        assertThat(result.map { it.title }).containsExactly("장보기", "설거지").inOrder()
+        assertThat(result.first { it.title == "장보기" }.status).isEqualTo(TaskStatus.DONE)
+        assertThat(result.first { it.title == "설거지" }.status).isEqualTo(TaskStatus.ACTIVE)
     }
 
     @Test

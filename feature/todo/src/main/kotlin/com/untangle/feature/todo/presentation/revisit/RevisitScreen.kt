@@ -23,7 +23,8 @@ import com.untangle.core.designsystem.component.UntangleButtonSize
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.asString
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.RevisitRecord
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.revisit.component.MemoryCard
 import com.untangle.feature.todo.presentation.revisit.component.SuggestCard
 import java.time.format.DateTimeFormatter
@@ -101,12 +102,10 @@ private fun RevisitScreenPreview() {
             RevisitScreen(
                 state = RevisitContract.State(
                     phase = RevisitContract.State.Phase.Show,
-                    record = RevisitRecord(
-                        entries = listOf(
-                            RevisitRecord.Entry("발표 자료 만들기", isDone = true),
-                            RevisitRecord.Entry("팀플 자료 정리하기", isDone = true),
-                            RevisitRecord.Entry("엄마 생신 선물 고르기", isDone = false),
-                        ),
+                    entries = listOf(
+                        previewTodo(id = "1", title = "발표 자료 만들기", status = TaskStatus.DONE),
+                        previewTodo(id = "2", title = "팀플 자료 정리하기", status = TaskStatus.DONE),
+                        previewTodo(id = "3", title = "엄마 생신 선물 고르기", status = TaskStatus.ACTIVE),
                     ),
                 ),
                 onIntent = {},
@@ -114,3 +113,13 @@ private fun RevisitScreenPreview() {
         }
     }
 }
+
+private fun previewTodo(id: String, title: String, status: TaskStatus): Todo = Todo(
+    id = id,
+    title = title,
+    status = status,
+    estimatedMinutes = null,
+    memo = null,
+    remindAt = null,
+    subtasks = emptyList(),
+)

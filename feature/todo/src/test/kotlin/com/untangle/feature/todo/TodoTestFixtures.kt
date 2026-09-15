@@ -2,7 +2,6 @@ package com.untangle.feature.todo
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -96,12 +95,3 @@ internal class RecordingAnalyticsHelper : AnalyticsHelper {
 
     fun single(type: String): Map<String, Any?> = ofType(type).single()
 }
-
-internal fun revisitEntry(
-    title: String = "지난 할 일",
-    isDone: Boolean = false,
-): RevisitRecord.Entry = RevisitRecord.Entry(title = title, isDone = isDone)
-
-internal fun revisitRecord(
-    entries: List<RevisitRecord.Entry> = emptyList(),
-): RevisitRecord = RevisitRecord(entries = entries)

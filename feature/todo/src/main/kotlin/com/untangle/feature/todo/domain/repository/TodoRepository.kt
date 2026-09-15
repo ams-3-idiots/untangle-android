@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.domain.repository
 
-import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -67,10 +66,10 @@ internal interface TodoRepository {
     suspend fun delete(id: String)
 
     /**
-     * 오늘 **이전 마지막 활동일**의 기록 — "어제"가 아니다: 며칠을 쉬었어도 마지막으로 배정했던
-     * 날을 되짚는다. `null` = 이전 활동일 없음 또는 그 날 행이 안 남음.
+     * 오늘 **이전 마지막 활동일**에 배정됐던 할 일 전체 — "어제"가 아니다: 며칠을 쉬었어도 마지막으로
+     * 배정했던 날을 되짚는다. 빈 목록 = 이전 활동일 없음 또는 그 날 행이 안 남음.
      */
-    suspend fun lastDayRecord(): RevisitRecord?
+    suspend fun lastDayTodos(): List<Todo>
 
     /**
      * 지난 날짜 배정분 중 아직 활성인 할 일 일괄 보관 — 오늘 배정분 불변.

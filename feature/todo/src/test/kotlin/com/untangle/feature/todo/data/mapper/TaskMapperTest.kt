@@ -104,24 +104,4 @@ class TaskMapperTest {
         assertThat(taskEntity(parentId = null).toSubtask().parentId).isEqualTo("")
     }
 
-    @Test
-    fun toRevisitEntry_carriesOnlyTitleAndDoneState() {
-        // 회고 화면이라 중요도/예상 시간/하위작업은 일부러 싣지 않는다(toDomain과 다른 지점).
-        val entry = taskEntity(
-            title = "쓰레기 버리기",
-            estimatedMinutes = 15,
-            plannedFor = "2026-07-20",
-            status = "done",
-        ).toRevisitEntry()
-
-        assertThat(entry.title).isEqualTo("쓰레기 버리기")
-        assertThat(entry.isDone).isTrue()
-    }
-
-    @Test
-    fun toRevisitEntry_isDoneOnlyWhenStatusDone() {
-        assertThat(taskEntity(status = "done").toRevisitEntry().isDone).isTrue()
-        assertThat(taskEntity(status = "active").toRevisitEntry().isDone).isFalse()
-        assertThat(taskEntity(status = "archived").toRevisitEntry().isDone).isFalse()
-    }
 }

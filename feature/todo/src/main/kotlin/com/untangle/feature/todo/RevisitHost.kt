@@ -73,7 +73,7 @@ fun RevisitHost(
             ) {
                 // `phase == Show`가 아닌 이유는 퇴장 애니메이션 — 닫히는 순간 phase는 이미 Skip이라
                 // 회고가 먼저 사라진 빈 배경만 페이드된다. 스냅샷은 닫힌 뒤에도 남는다.
-                if (state.record != null) {
+                if (state.entries.isNotEmpty()) {
                     RevisitScreen(
                         state = state,
                         onIntent = viewModel::handleIntent,

@@ -2,7 +2,6 @@ package com.untangle.feature.todo.data.mapper
 
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.feature.todo.domain.model.RevisitRecord
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -33,11 +32,6 @@ internal fun TaskEntity.toSubtask(): Subtask = Subtask(
     isDone = status.toTaskStatus() == TaskStatus.DONE,
     parentId = parentId.orEmpty(),
     estimatedMinutes = estimatedMinutes,
-)
-
-internal fun TaskEntity.toRevisitEntry(): RevisitRecord.Entry = RevisitRecord.Entry(
-    title = title,
-    isDone = status.toTaskStatus() == TaskStatus.DONE,
 )
 
 internal fun TaskStatus.toCode(): String = when (this) {

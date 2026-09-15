@@ -82,10 +82,10 @@ internal class RevisitViewModel @Inject constructor(
         state: RevisitContract.State,
         event: RevisitContract.Event,
     ): RevisitContract.State = when (event) {
-        is RevisitContract.Event.Resolved -> if (event.record == null) {
+        is RevisitContract.Event.Resolved -> if (event.entries.isEmpty()) {
             state.copy(phase = RevisitContract.State.Phase.Skip)
         } else {
-            state.copy(phase = RevisitContract.State.Phase.Show, record = event.record)
+            state.copy(phase = RevisitContract.State.Phase.Show, entries = event.entries)
         }
 
         RevisitContract.Event.Closed -> state.copy(phase = RevisitContract.State.Phase.Skip)
