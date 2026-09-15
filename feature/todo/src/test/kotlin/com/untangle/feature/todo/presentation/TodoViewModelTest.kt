@@ -3,13 +3,12 @@ package com.untangle.feature.todo.presentation
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
-import com.untangle.feature.todo.domain.model.TodoHome
+import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.AddedTodo
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
-import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
@@ -34,7 +33,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodoViewModelTest {
 
-    private val observeHomeTodos: ObserveHomeTodosUseCase = mockk()
+    private val todoRepository: TodoRepository = mockk(relaxed = true)
     private val addTodo: AddTodoUseCase = mockk()
     private val saveTodoEdit: SaveTodoEditUseCase = mockk()
     private val analytics = RecordingAnalyticsHelper()
@@ -61,15 +60,14 @@ class TodoViewModelTest {
     }
 
     private fun viewModel(
-        home: Flow<TodoHome> = flowOf(TodoHome(active = listOf(parent), done = emptyList())),
+        home: Flow<List<Todo>> = flowOf(listOf(parent)),
     ): TodoViewModel {
-        every { observeHomeTodos() } returns home
+        every { todoRepository.observeHomeTasks() } returns home
         return TodoViewModel(
-            observeHomeTodosUseCase = observeHomeTodos,
             addTodoUseCase = addTodo,
             toggleTodoUseCase = mockk<ToggleTodoUseCase>(relaxed = true),
             saveTodoEditUseCase = saveTodoEdit,
-            todoRepository = mockk<TodoRepository>(relaxed = true),
+            todoRepository = todoRepository,
             checkFeedbackDueUseCase = mockk<CheckFeedbackDueUseCase>(relaxed = true),
             feedbackRepository = mockk<FeedbackRepository>(relaxed = true),
             chatAutoOpenGate = ChatAutoOpenGate(),
@@ -163,20 +161,20 @@ class TodoViewModelTest {
 
     @Test
     fun `진입하면 로딩이 끝난 첫 상태에서 task_list_viewed를 진입당 한 번 찍는다`() = runTest {
-        val home = MutableSharedFlow<TodoHome>()
+        val home = MutableSharedFlow<List<Todo>>()
         val vm = viewModel(home)
 
         vm.handleIntent(TodoContract.Intent.Enter)
         assertThat(analytics.events).isEmpty()
 
-        home.emit(TodoHome(active = listOf(parent), done = listOf(todo(id = "d1", status = TaskStatus.DONE))))
+        home.emit(listOf(parent, todo(id = "d1", status = TaskStatus.DONE)))
         assertThat(analytics.single("task_list_viewed")).containsExactly(
             "visible_count", 2,
             "active_count", 1,
             "subtask_visible_count", 1,
         )
 
-        home.emit(TodoHome(active = emptyList(), done = emptyList()))
+        home.emit(emptyList())
         assertThat(analytics.ofType("task_list_viewed")).hasSize(1)
 
         vm.handleIntent(TodoContract.Intent.Enter)

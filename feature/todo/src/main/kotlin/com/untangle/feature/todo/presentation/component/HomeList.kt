@@ -23,7 +23,7 @@ internal fun LazyListScope.homeItems(
     home: TodoHomeUiState.Success,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
-    items(items = home.active + home.done, key = { it.id }) { todo ->
+    items(items = home.items, key = { it.id }) { todo ->
         val active = todo.status == TaskStatus.ACTIVE
         TodoCard(
             todo = todo,
