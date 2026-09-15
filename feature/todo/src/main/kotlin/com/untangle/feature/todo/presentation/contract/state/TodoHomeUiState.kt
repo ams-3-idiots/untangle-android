@@ -10,12 +10,15 @@ internal sealed interface TodoHomeUiState {
     data object Empty : TodoHomeUiState
 
     data class Success(
-        val items: List<Todo>,
+        val active: List<Todo>,
+        val done: List<Todo>,
         val collapsedIds: Set<String> = emptySet(),
         val completingIds: Set<String> = emptySet(),
     ) : TodoHomeUiState {
 
-        val completedCount: Int get() = items.count { it.status == TaskStatus.DONE }
+        val items: List<Todo> = active + done
+
+        val completedCount: Int get() = done.size
 
         val totalCount: Int get() = items.size
 
@@ -24,8 +27,8 @@ internal sealed interface TodoHomeUiState {
          * 뜻이 유지된다 — 카드 렌더가 바뀌면 여기도 함께 바꾼다.
          */
         val subtaskVisibleCount: Int
-            get() = items
-                .filter { it.status == TaskStatus.ACTIVE && it.id !in collapsedIds }
+            get() = active
+                .filter { it.id !in collapsedIds }
                 .sumOf { parent -> parent.subtasks.count { !it.isDone } }
     }
 }
@@ -38,7 +41,8 @@ internal fun List<Todo>.toUiState(
     // 알림 시각 정렬을 SQL로 내리지 않는다 — `remind_at`은 서버가 보낸 문자열 그대로 저장돼 문자열 순서가 시간순을 보장하지 않는다.
     val (active, done) = partition { it.status == TaskStatus.ACTIVE }
     return TodoHomeUiState.Success(
-        items = active.sortedWith(compareBy(nullsLast()) { it.remindAt }) + done,
+        active = active.sortedWith(compareBy(nullsLast()) { it.remindAt }),
+        done = done,
         collapsedIds = collapsedIds,
         completingIds = completingIds,
     )

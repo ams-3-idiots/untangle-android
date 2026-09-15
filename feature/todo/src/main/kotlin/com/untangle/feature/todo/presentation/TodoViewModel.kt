@@ -65,7 +65,7 @@ internal class TodoViewModel @Inject constructor(
                 val success = loaded.home as? TodoHomeUiState.Success
                 analyticsHelper.logTaskListViewed(
                     visibleCount = success?.totalCount ?: 0,
-                    activeCount = success?.items?.count { it.status == TaskStatus.ACTIVE } ?: 0,
+                    activeCount = success?.active?.size ?: 0,
                     subtaskVisibleCount = success?.subtaskVisibleCount ?: 0,
                 )
             }
