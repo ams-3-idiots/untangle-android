@@ -31,7 +31,6 @@ class SaveTodoEditUseCaseTest {
 
     private val useCase = SaveTodoEditUseCase(
         repository = repository,
-        toggleTodo = ToggleTodoUseCase(repository),
         setReminder = SetTodoReminderUseCase(repository, clock),
     )
 
