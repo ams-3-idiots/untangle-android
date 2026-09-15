@@ -27,12 +27,10 @@ internal sealed interface OnboardingMessage {
         val saved: Boolean = false,
     ) : OnboardingMessage
 
-    /** [baseline] = 이미 할 일 목록에 있던 부모를 이 턴에 보낸 값 — 저장이 `sent`로 넘겨야 그 사이 고친 값이 이긴다. */
     data class SplitCard(
         val id: String,
         val parent: Task,
         val sessionId: String,
-        val baseline: Task?,
         val saved: Boolean = false,
     ) : OnboardingMessage
 }
@@ -72,14 +70,9 @@ internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int, sessionId: String): On
     )
 }
 
-internal fun splitCard(turn: ChatTurn.Tasks, turnSeq: Int, sessionId: String, sent: List<Task>): OnboardingMessage.SplitCard? {
+internal fun splitCard(turn: ChatTurn.Tasks, turnSeq: Int, sessionId: String): OnboardingMessage.SplitCard? {
     val parent = turn.tasks.firstOrNull { it.subtasks.isNotEmpty() } ?: return null
-    return OnboardingMessage.SplitCard(
-        id = "split#$turnSeq",
-        parent = parent,
-        sessionId = sessionId,
-        baseline = sent.find { it.id == parent.id }?.copy(subtasks = emptyList()),
-    )
+    return OnboardingMessage.SplitCard(id = "split#$turnSeq", parent = parent, sessionId = sessionId)
 }
 
 /**

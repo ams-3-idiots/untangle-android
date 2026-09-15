@@ -5,7 +5,6 @@ import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.model.TodoHome
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
@@ -22,7 +21,7 @@ internal interface TodoContract {
     ) : BaseContract.State {
 
         val items: List<Todo>
-            get() = (home as? TodoHomeUiState.Success)?.let { it.active + it.done }.orEmpty()
+            get() = (home as? TodoHomeUiState.Success)?.items.orEmpty()
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -106,7 +105,7 @@ internal interface TodoContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
 
-        data class HomeLoaded(val home: TodoHome) : Event
+        data class HomeLoaded(val todos: List<Todo>) : Event
 
         data object AddSheetOpened : Event
 

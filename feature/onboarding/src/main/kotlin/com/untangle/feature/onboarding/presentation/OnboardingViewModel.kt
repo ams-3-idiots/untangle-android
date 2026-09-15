@@ -80,7 +80,7 @@ internal class OnboardingViewModel @Inject constructor(
             val card = (turn as? ChatTurn.Tasks)?.let {
                 when (it.outcome) {
                     TurnOutcome.DUMPED -> dumpCard(it, event.turnSeq, event.sessionId)
-                    TurnOutcome.SPLIT -> splitCard(it, event.turnSeq, event.sessionId, event.sent)
+                    TurnOutcome.SPLIT -> splitCard(it, event.turnSeq, event.sessionId)
                     TurnOutcome.UNKNOWN -> null
                 }
             }
@@ -140,20 +140,18 @@ internal class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             analyticsHelper.logChatTurnSent(turnIndex = turnSeq, textLength = text.length)
             tti.start(TTI_TURN)
-            // 전송 순간에 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
-            val sent = repository.sessionTasks()
-            var outcome: ChatOutcome<SessionTurn> = repository.send(text, sent)
+            var outcome: ChatOutcome<SessionTurn> = repository.send(text)
             for (attempt in 2..ONBOARDING_TURN_RETRIES + 1) {
                 if (outcome is ChatOutcome.Success) break
                 tti.stage(TTI_TURN, TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
-                outcome = repository.send(text, sent)
+                outcome = repository.send(text)
             }
             when (val result = outcome) {
                 is ChatOutcome.Success -> {
                     val (sessionId, turn) = result.value
                     val applied = (turn as? ChatTurn.Tasks)?.appliedTasks().orEmpty()
-                    if (applied.isNotEmpty()) repository.applyTurn(sessionId, sent, applied)
-                    dispatch(Event.TurnReceived(turnSeq, sessionId, turn, sent))
+                    if (applied.isNotEmpty()) repository.applyTurn(sessionId, applied)
+                    dispatch(Event.TurnReceived(turnSeq, sessionId, turn))
                     tti.end(TTI_TURN, TtiOutcome.SUCCESS)
                 }
                 is ChatOutcome.Failure -> {
@@ -166,14 +164,13 @@ internal class OnboardingViewModel @Inject constructor(
         }
     }
 
-    /** 카드 항목은 서버 스냅샷에 이미 있으므로 `sent`를 비운다 — 기준선이 있으면 "대기 중 지운 것"으로 오인된다. */
     private fun onSaveDumpCard(cardId: String) {
         val card = currentState.history.filterIsInstance<OnboardingMessage.DumpCard>()
             .find { it.id == cardId } ?: return
         val picked = card.items.filter { it.id in card.checked }
         if (picked.isEmpty()) return
         launchWrite {
-            repository.applyTurn(card.sessionId, emptyList(), picked)
+            repository.applyTurn(card.sessionId, picked)
             savedCount += picked.size
             dispatch(Event.CardSaved(card.id))
             analyticsHelper.logChatCardSaved(CardType.Dump, offeredCount = card.items.size, savedCount = picked.size)
@@ -194,7 +191,7 @@ internal class OnboardingViewModel @Inject constructor(
             .find { it.id == cardId } ?: return
         val parent = card.parent
         launchWrite {
-            repository.applyTurn(card.sessionId, listOfNotNull(card.baseline), listOf(parent))
+            repository.applyTurn(card.sessionId, listOf(parent))
             savedCount += 1 + parent.subtasks.size
             dispatch(Event.CardSaved(card.id))
             analyticsHelper.logChatCardSaved(

@@ -17,16 +17,13 @@ import com.untangle.feature.onboarding.data.remote.datasource.ChatRemoteDataSour
 import com.untangle.feature.onboarding.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.onboarding.data.remote.dto.ProblemDto
 import com.untangle.feature.onboarding.data.remote.dto.toChatTurn
-import com.untangle.feature.onboarding.data.remote.dto.toRequestDto
 import com.untangle.feature.onboarding.domain.model.ChatOutcome
 import com.untangle.feature.onboarding.domain.model.ChatTurn
 import com.untangle.feature.onboarding.domain.model.SessionTurn
-import com.untangle.feature.onboarding.domain.model.Subtask
 import com.untangle.feature.onboarding.domain.model.Task
 import com.untangle.feature.onboarding.domain.model.TaskStatus
 import com.untangle.feature.onboarding.domain.repository.OnboardingRepository
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.util.UUID
@@ -46,53 +43,28 @@ internal class OnboardingRepositoryImpl @Inject constructor(
 
     private var currentSessionId: String? = null
 
-    override suspend fun send(text: String, sent: List<Task>): ChatOutcome<SessionTurn> =
-        sendInSession(text, sent, recoverExpiry = true)
+    override suspend fun send(text: String): ChatOutcome<SessionTurn> =
+        sendInSession(text, recoverExpiry = true)
 
-    private suspend fun sendInSession(
-        text: String,
-        sent: List<Task>,
-        recoverExpiry: Boolean,
-    ): ChatOutcome<SessionTurn> {
+    private suspend fun sendInSession(text: String, recoverExpiry: Boolean): ChatOutcome<SessionTurn> {
         val id = currentSessionId ?: when (val opened = createSession()) {
             is ChatOutcome.Success -> opened.value.also { currentSessionId = it }
             is ChatOutcome.Failure -> return opened
         }
-        return when (val outcome = chat(id, text, sent)) {
+        return when (val outcome = chat(id, text)) {
             is ChatOutcome.Success -> ChatOutcome.Success(SessionTurn(id, outcome.value))
             is ChatOutcome.Failure -> {
                 if (outcome.status != HttpResponseStatus.NotFound) return outcome
                 currentSessionId = null
-                if (recoverExpiry) sendInSession(text, sent, recoverExpiry = false) else outcome
+                if (recoverExpiry) sendInSession(text, recoverExpiry = false) else outcome
             }
         }
     }
 
-    // 홈과 같은 스트림·같은 순서로 읽는다 — 요청에 싣는 목록은 오늘의 활성 할 일 전부다.
-    override suspend fun sessionTasks(): List<Task> =
-        dao.observeActive(logicalTodayKey()).first().map { task ->
-            Task(
-                id = task.id,
-                title = task.title,
-                description = task.memo.orEmpty(),
-                remindAt = task.remindAt,
-                estimatedMinutes = task.estimatedMinutes,
-                subtasks = dao.observeSubtasks(task.id).first()
-                    .filter { it.status == TaskStatus.ACTIVE.toCode() }
-                    .sortedBy { it.sortOrder }
-                    .map { Subtask(id = it.id, title = it.title) },
-            )
-        }
-
-    override suspend fun applyTurn(
-        sessionId: String,
-        sent: List<Task>,
-        received: List<Task>,
-    ): List<Task> = transactions.run {
+    override suspend fun applyTurn(sessionId: String, received: List<Task>) = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 04:00 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
         val today = logicalTodayKey()
-        val sentById = sent.associateBy { it.id }
 
         /**
          * 하위 단계는 [plan]이 null이다(소요 시간·알림 축이 없다) — 새 행은 비워 두고 기존 행의 값은 덮지 않는다.
@@ -103,17 +75,12 @@ internal class OnboardingRepositoryImpl @Inject constructor(
             id: String,
             title: String,
             description: String?,
-            sentTitle: String?,
-            sentDescription: String?,
             parentId: String?,
             sortOrder: Long,
             plan: Task?,
-            sentPlan: Task?,
         ): Boolean {
             val existing = dao.getTask(id)
             when {
-                // 대기 중 사용자가 지운 항목 — 서버는 아직 모른다. 되살리지 않는다.
-                existing == null && sentTitle != null -> return false
                 existing == null -> dao.upsert(
                     TaskEntity(
                         id = id,
@@ -131,77 +98,52 @@ internal class OnboardingRepositoryImpl @Inject constructor(
                         updatedAt = now,
                     ),
                 )
-                // 대기 중 완료·보관된 항목은 상태도 내용도 지킨다.
                 existing.status != TaskStatus.ACTIVE.toCode() -> return false
-                else -> {
-                    // 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다.
-                    val mergedTitle =
-                        if (sentTitle != null && existing.title != sentTitle) existing.title else title
-                    val mergedMemo = when {
-                        description == null -> existing.memo // 하위 단계엔 설명 축이 없다
-                        sentDescription != null && existing.memo.orEmpty() != sentDescription -> existing.memo
-                        else -> description.ifBlank { null }
-                    }
-                    // 두 축은 값 자체가 null일 수 있어 "보냈는가"를 값이 아니라 [sentPlan]의 유무로 가른다.
-                    val mergedMinutes = when {
-                        plan == null -> existing.estimatedMinutes
-                        sentPlan != null && existing.estimatedMinutes != sentPlan.estimatedMinutes ->
-                            existing.estimatedMinutes
-                        else -> plan.estimatedMinutes
-                    }
-                    val mergedRemindAt = when {
-                        plan == null -> existing.remindAt
-                        sentPlan != null && existing.remindAt != sentPlan.remindAt -> existing.remindAt
-                        else -> plan.remindAt
-                    }
-                    dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemindAt, sortOrder, now)
-                }
+                else -> dao.updateSnapshot(
+                    id = id,
+                    title = title,
+                    // 하위 단계엔 설명 축이 없다
+                    memo = if (description == null) existing.memo else description.ifBlank { null },
+                    estimatedMinutes = if (plan == null) existing.estimatedMinutes else plan.estimatedMinutes,
+                    remindAt = if (plan == null) existing.remindAt else plan.remindAt,
+                    sortOrder = sortOrder,
+                    updatedAt = now,
+                )
             }
             return true
         }
 
         received.forEachIndexed { index, task ->
-            val sentTask = sentById[task.id]
             val applied = applyNode(
                 id = task.id,
                 title = task.title,
                 description = task.description,
-                sentTitle = sentTask?.title,
-                sentDescription = sentTask?.description,
                 parentId = null,
                 sortOrder = (index + 1) * SORT_ORDER_GAP,
                 plan = task,
-                sentPlan = sentTask,
             )
             if (!applied) return@forEachIndexed
 
-            val sentSubtasks = sentTask?.subtasks.orEmpty().associateBy { it.id }
             task.subtasks.forEachIndexed { subIndex, subtask ->
                 applyNode(
                     id = subtask.id,
                     title = subtask.title,
                     description = null,
-                    sentTitle = sentSubtasks[subtask.id]?.title,
-                    sentDescription = null,
                     parentId = task.id,
                     sortOrder = (subIndex + 1) * SORT_ORDER_GAP,
                     plan = null,
-                    sentPlan = null,
                 )
             }
         }
-
-        sessionTasks()
     }
 
     override suspend fun setOnboardingChatDone() {
         userPreferences.setOnboardingChatDone()
     }
 
-    private suspend fun chat(sessionId: String, message: String, tasks: List<Task>): ChatOutcome<ChatTurn> =
-        callAi { key ->
-            remote.chat(sessionId, ChatTurnRequest(message, tasks.map { it.toRequestDto() }), key).toChatTurn()
-        }.markResponse()
+    private suspend fun chat(sessionId: String, message: String): ChatOutcome<ChatTurn> =
+        callAi { key -> remote.chat(sessionId, ChatTurnRequest(message, emptyList()), key).toChatTurn() }
+            .markResponse()
 
     // AI 응답 도착 지점 — [callAi] 안에 두면 [createSession] 응답까지 이 단계로 잡힌다.
     private fun <T> ChatOutcome<T>.markResponse(): ChatOutcome<T> =

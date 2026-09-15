@@ -287,6 +287,24 @@ class TodoRepositoryImplTest {
     }
 
     @Test
+    fun observeHomeTasks_attachesChildRowsFromTheSameEmissionToTheirParents() = runTest {
+        every { dao.observeHome(today) } returns flowOf(
+            listOf(
+                taskEntity(id = "p1", status = "active"),
+                taskEntity(id = "s1", parentId = "p1", status = "done"),
+                taskEntity(id = "s2", parentId = "p1", status = "active"),
+                taskEntity(id = "p2", status = "active"),
+            ),
+        )
+
+        val mapped = repository.observeHomeTasks().first()
+
+        assertThat(mapped.map { it.id }).containsExactly("p1", "p2").inOrder()
+        assertThat(mapped.first { it.id == "p1" }.subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
+        assertThat(mapped.first { it.id == "p2" }.subtasks).isEmpty()
+    }
+
+    @Test
     fun observeHomeTasks_queriesTheLogicalToday_notTheCalendarDate() = runTest {
         // 딱 이 키로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
         every { dao.observeHome("2026-01-30") } returns flowOf(emptyList())
@@ -294,9 +312,6 @@ class TodoRepositoryImplTest {
         repositoryAt(LocalDateTime.of(2026, 1, 31, 3, 59)).observeHomeTasks().first()
 
         verify(exactly = 1) { dao.observeHome("2026-01-30") }
-        // 홈이 분리 쿼리로 새면 두 스트림 레이스가 그대로 돌아온다(둘은 chat 소비처용으로만 남아 있다).
-        verify(exactly = 0) { dao.observeActive(any()) }
-        verify(exactly = 0) { dao.observeDone(any()) }
     }
 
     @Test
@@ -307,23 +322,6 @@ class TodoRepositoryImplTest {
 
         assertThat(mapped.id).isEqualTo("z")
         assertThat(mapped.status).isEqualTo(TaskStatus.ARCHIVED)
-    }
-
-    @Test
-    fun observeSubtasks_mapsChildRowsToSubtasks() = runTest {
-        every { dao.observeSubtasks() } returns flowOf(
-            listOf(
-                taskEntity(id = "s1", title = "1단계", status = "done", parentId = "p1"),
-                taskEntity(id = "s2", title = "2단계", status = "active", parentId = "p1"),
-            ),
-        )
-
-        val mapped = repository.observeSubtasks().first()
-
-        assertThat(mapped.map { it.id }).containsExactly("s1", "s2").inOrder()
-        assertThat(mapped.first { it.id == "s1" }.isDone).isTrue()
-        assertThat(mapped.first { it.id == "s2" }.isDone).isFalse()
-        assertThat(mapped.first { it.id == "s1" }.parentId).isEqualTo("p1")
     }
 
     @Test
@@ -390,19 +388,18 @@ class TodoRepositoryImplTest {
             taskEntity(id = "p1", estimatedMinutes = 45),
             taskEntity(id = "p2"),
         )
-        every { dao.observeSubtasks() } returns flowOf(
+        every { dao.observeSubtasks("p1") } returns flowOf(
             listOf(
                 taskEntity(id = "s1", parentId = "p1", status = "done"),
                 taskEntity(id = "s2", parentId = "p1"),
-                taskEntity(id = "s3", parentId = "other"),
             ),
         )
+        every { dao.observeSubtasks("p2") } returns flowOf(emptyList())
 
         val stale = repository.archiveStaleActive()
 
         assertThat(stale.map { it.id }).containsExactly("p1", "p2").inOrder()
         assertThat(stale.first().subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
-        // 다른 부모의 자식이 섞이면 "쪼갠 정도"가 부풀려진 채 이벤트로 나간다.
         assertThat(stale.last().subtasks).isEmpty()
         // 크기는 DB 원본 그대로 — 카드가 그리는 남은 시간이 아니다.
         assertThat(stale.first().estimatedMinutes).isEqualTo(45)
@@ -414,7 +411,7 @@ class TodoRepositoryImplTest {
 
         assertThat(repository.archiveStaleActive()).isEmpty()
 
-        verify(exactly = 0) { dao.observeSubtasks() }
+        verify(exactly = 0) { dao.observeSubtasks(any()) }
     }
 
     @Test

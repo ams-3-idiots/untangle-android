@@ -12,12 +12,10 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.model.TodoHome
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
-import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.logTaskCreated
@@ -41,7 +39,6 @@ import javax.inject.Inject
 
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
-    observeHomeTodosUseCase: ObserveHomeTodosUseCase,
     private val addTodoUseCase: AddTodoUseCase,
     private val toggleTodoUseCase: ToggleTodoUseCase,
     private val saveTodoEditUseCase: SaveTodoEditUseCase,
@@ -56,8 +53,8 @@ internal class TodoViewModel @Inject constructor(
     private val completionJobs = mutableMapOf<String, Job>()
 
     init {
-        observeHomeTodosUseCase()
-            .onEach { home -> dispatch(TodoContract.Event.HomeLoaded(home)) }
+        todoRepository.observeHomeTasks()
+            .onEach { todos -> dispatch(TodoContract.Event.HomeLoaded(todos)) }
             .launchIn(viewModelScope)
     }
 
@@ -392,14 +389,14 @@ internal class TodoViewModel @Inject constructor(
                 // 방출마다 Success를 새로 만들므로 사용자 상호작용 값은 이전 Success에서 이어받는다.
                 val previous = state.home as? TodoHomeUiState.Success
                 state.copy(
-                    home = event.home.toUiState(
+                    home = event.todos.toUiState(
                         collapsedIds = previous?.collapsedIds.orEmpty(),
                         // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
-                        completingIds = previous?.completingIds.orEmpty().intersect(event.home.incompleteIds()),
+                        completingIds = previous?.completingIds.orEmpty().intersect(event.todos.incompleteIds()),
                     ),
-                    // 대상이 목록에서 사라지면(삭제/보관) 시트도 접는다. 스냅샷·초안은 갱신하지 않는다 — 재방출이
-                    // 편집 중인 값을 덮는다.
-                    edit = state.edit?.takeIf { event.home.hasTask(it.origin.id) },
+                    // 대상이 목록에서 사라지면(삭제/보관) 시트도 접는다. 완료 행도 찾는 범위다 — 활성만 보면 시트 안에서
+                    // 완료한 할 일이 시트를 스스로 닫는다. 스냅샷·초안은 갱신하지 않는다 — 재방출이 편집 중인 값을 덮는다.
+                    edit = state.edit?.takeIf { edit -> event.todos.any { it.id == edit.origin.id } },
                 )
             }
 
@@ -467,17 +464,15 @@ internal class TodoViewModel @Inject constructor(
     ): TodoContract.State =
         (home as? TodoHomeUiState.Success)?.let { copy(home = transform(it)) } ?: this
 
-    /** 범위는 활성 ∪ 완료 — 좁히면 시트 안에서 완료한 할 일이 시트를 스스로 닫는다. */
-    private fun TodoHome.hasTask(id: String): Boolean =
-        active.any { it.id == id } || done.any { it.id == id }
-
     /** 지연 커밋 마크는 id가 여기 있는 동안만 산다. */
-    private fun TodoHome.incompleteIds(): Set<String> = buildSet {
-        active.forEach { add(it.id) }
-        // 완료된 부모의 하위도 센다: 상세 시트가 방금 완료된 부모에 열린 채 하위를 체크할 수 있다.
-        (active + done).forEach { parent ->
-            parent.subtasks.forEach { if (!it.isDone) add(it.id) }
+    private fun List<Todo>.incompleteIds(): Set<String> {
+        val ids = mutableSetOf<String>()
+        for (parent in this) {
+            if (parent.status == TaskStatus.ACTIVE) ids += parent.id
+            // 완료된 부모의 하위도 센다: 상세 시트가 방금 완료된 부모에 열린 채 하위를 체크할 수 있다.
+            parent.subtasks.forEach { if (!it.isDone) ids += it.id }
         }
+        return ids
     }
 
     internal companion object {

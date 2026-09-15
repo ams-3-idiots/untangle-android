@@ -10,39 +10,22 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface TaskDao {
 
-    @Query(
-        """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'active' AND planned_for = :day
-          AND deleted_at IS NULL
-        ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
-        """,
-    )
-    fun observeActive(day: String): Flow<List<TaskEntity>>
-
-    @Query(
-        """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'done' AND planned_for = :day
-          AND deleted_at IS NULL
-        ORDER BY sort_order
-        """,
-    )
-    fun observeDone(day: String): Flow<List<TaskEntity>>
-
     /**
-     * 홈 목록은 이 한 스트림으로 읽는다 — active/done 을 따로 관찰해 합치면 status 전이 중 한 행이
-     * 두 리스트에 동시에 나타나는 중간 상태가 방출된다. 정렬은 [observeActive] 결과 뒤에
-     * [observeDone] 결과를 이어 붙인 순서를 재현한다(done 블록에서는 importance 가 정렬에
-     * 관여하지 않는다).
+     * 홈은 이 한 스트림으로 읽는다 — 부모 active/done 이나 자식을 따로 관찰해 합치면 중간 상태가 방출된다.
+     * 자식에는 status·날짜 필터가 없다: done 자식이 빠지면 n/m 이 틀어지고, [restore]는 부모만 재스탬프한다.
+     * 바깥 부모 조건과 서브쿼리의 부모 조건은 항상 같아야 한다.
      */
     @Query(
         """
         SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status IN ('active', 'done') AND planned_for = :day
-          AND deleted_at IS NULL
-        ORDER BY CASE WHEN status = 'done' THEN 1 ELSE 0 END,
-                 CASE WHEN status = 'done' THEN 0
+        WHERE deleted_at IS NULL
+          AND ((parent_id IS NULL AND status IN ('active', 'done') AND planned_for = :day)
+            OR parent_id IN (SELECT id FROM tasks
+                             WHERE parent_id IS NULL AND status IN ('active', 'done')
+                               AND planned_for = :day AND deleted_at IS NULL))
+        ORDER BY parent_id IS NOT NULL,
+                 CASE WHEN parent_id IS NULL AND status = 'done' THEN 1 ELSE 0 END,
+                 CASE WHEN parent_id IS NOT NULL OR status = 'done' THEN 0
                       WHEN importance IS NULL THEN 4
                       ELSE importance END,
                  sort_order
@@ -59,19 +42,6 @@ interface TaskDao {
         """,
     )
     fun observeArchived(): Flow<List<TaskEntity>>
-
-    /**
-     * done 자식도 포함한다(빼면 n/m 진행률이 틀어진다). 날짜 무필터 — 날짜 축은 부모에 있어
-     * 부모가 걸러지면 자식은 조인에서 자연 탈락한다.
-     */
-    @Query(
-        """
-        SELECT * FROM tasks
-        WHERE parent_id IS NOT NULL AND deleted_at IS NULL
-        ORDER BY parent_id, sort_order
-        """,
-    )
-    fun observeSubtasks(): Flow<List<TaskEntity>>
 
     @Query(
         """
