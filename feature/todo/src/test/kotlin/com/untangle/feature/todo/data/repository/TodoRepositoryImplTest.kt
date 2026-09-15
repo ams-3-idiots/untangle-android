@@ -20,15 +20,25 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import java.time.Instant
+import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneOffset
 
 class TodoRepositoryImplTest {
 
     private val dao = mockk<TaskDao>(relaxUnitFun = true)
     private val userPreferences = mockk<UserPreferencesDataSource>(relaxed = true)
     private val analytics = RecordingAnalyticsHelper()
-    private val repository = TodoRepositoryImpl(dao, userPreferences, analytics)
+
+    /** 04:00 = 논리적 하루의 시작이라, 그 경계 순간 자체가 아니면 오늘의 04:00은 이미 지난 시각이다. */
+    private val dayStart = LocalDateTime.of(2026, 9, 9, 4, 0)
+
+    private fun repositoryAt(nowLocal: LocalDateTime) =
+        TodoRepositoryImpl(dao, userPreferences, analytics, Clock.fixed(nowLocal.toInstant(ZoneOffset.UTC), ZoneOffset.UTC))
+
+    private val repository = repositoryAt(dayStart)
 
     private val isoMillis = Regex("""^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$""")
 
@@ -164,8 +174,9 @@ class TodoRepositoryImplTest {
         val updatedSlot = slot<String>()
         coEvery { dao.setRemindAt(any(), any(), capture(updatedSlot)) } returns Unit
 
-        repository.setRemindAt("id1", Instant.parse("2026-09-10T03:59:00Z"))
+        val saved = repository.setRemindAt("id1", LocalTime.of(3, 59))
 
+        assertThat(saved).isTrue()
         coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-10T03:59:00.000Z", any()) }
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
         // edited_at을 쓰는 경로는 이 둘뿐 — 시각 지정이 AI locked 마커를 건드리면 안 된다.
@@ -177,9 +188,40 @@ class TodoRepositoryImplTest {
     fun setRemindAt_null_clearsColumn() = runTest {
         coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
 
-        repository.setRemindAt("id1", null)
+        val saved = repository.setRemindAt("id1", null)
 
+        assertThat(saved).isTrue()
         coVerify(exactly = 1) { dao.setRemindAt("id1", null, any()) }
+    }
+
+    @Test
+    fun setRemindAt_beforeDayStartHour_savesNextCalendarDate() = runTest {
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        val saved = repository.setRemindAt("id1", LocalTime.of(3, 59))
+
+        assertThat(saved).isTrue()
+        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-10T03:59:00.000Z", any()) }
+    }
+
+    @Test
+    fun setRemindAt_atDayStartHour_savesSameCalendarDate() = runTest {
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        val saved = repository.setRemindAt("id1", LocalTime.of(4, 0))
+
+        assertThat(saved).isTrue()
+        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-09T04:00:00.000Z", any()) }
+    }
+
+    @Test
+    fun setRemindAt_pastTime_returnsFalse_andNeverWrites() = runTest {
+        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
+
+        val saved = repository.setRemindAt("id1", LocalTime.of(9, 0))
+
+        assertThat(saved).isFalse()
+        coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
     }
 
     @Test

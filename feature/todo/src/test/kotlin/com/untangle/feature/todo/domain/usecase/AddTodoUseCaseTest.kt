@@ -7,21 +7,14 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import java.time.Clock
-import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 
 /** importance 인자가 없다 — 저장값은 repository 안에서 고정된다(`TodoRepositoryImplTest` 참조). */
 class AddTodoUseCaseTest {
 
     private val repository = mockk<TodoRepository>()
 
-    private val clock = Clock.fixed(
-        LocalDateTime.of(2026, 9, 9, 10, 0).atZone(ZoneId.systemDefault()).toInstant(),
-        ZoneId.systemDefault(),
-    )
-    private val useCase = AddTodoUseCase(repository, SetTodoReminderUseCase(repository, clock))
+    private val useCase = AddTodoUseCase(repository)
 
     @Test
     fun invoke_trimsTitle() = runTest {
@@ -76,11 +69,11 @@ class AddTodoUseCaseTest {
     @Test
     fun invoke_pastReminder_isRejected_andNeverSaved() = runTest {
         coEvery { repository.add(any(), any(), any(), any()) } returns "new-id"
+        coEvery { repository.setRemindAt(any(), any()) } returns false
 
         val rejected = useCase(title = "할 일", estimatedMinutes = null, remindAt = LocalTime.of(9, 0))
 
         assertThat(rejected).isTrue()
         coVerify(exactly = 1) { repository.add(any(), any(), any(), any()) }
-        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
     }
 }

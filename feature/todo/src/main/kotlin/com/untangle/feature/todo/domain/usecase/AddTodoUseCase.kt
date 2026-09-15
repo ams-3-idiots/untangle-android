@@ -13,7 +13,6 @@ import javax.inject.Inject
  */
 internal class AddTodoUseCase @Inject constructor(
     private val repository: TodoRepository,
-    private val setReminder: SetTodoReminderUseCase,
 ) {
     /** @return 알림 시각이 지난 시각이라 저장되지 않았으면 `true`. */
     suspend operator fun invoke(
@@ -27,6 +26,6 @@ internal class AddTodoUseCase @Inject constructor(
             estimatedMinutes = estimatedMinutes,
             memo = memo?.trim()?.takeIf(String::isNotEmpty),
         )
-        return remindAt != null && !setReminder(id, remindAt)
+        return remindAt != null && !repository.setRemindAt(id, remindAt)
     }
 }

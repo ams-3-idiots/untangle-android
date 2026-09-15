@@ -15,7 +15,6 @@ import javax.inject.Inject
  */
 internal class SaveTodoEditUseCase @Inject constructor(
     private val repository: TodoRepository,
-    private val setReminder: SetTodoReminderUseCase,
 ) {
     /** @return 알림 시각이 지난 시각이라 저장되지 않았으면 `true` — 나머지 필드는 그대로 커밋된다. */
     suspend operator fun invoke(origin: Todo, draft: TodoEditDraft): Boolean {
@@ -26,7 +25,7 @@ internal class SaveTodoEditUseCase @Inject constructor(
 
     private suspend fun commitReminder(origin: Todo, draft: TodoEditDraft): Boolean {
         if (draft.remindAt == origin.remindAt?.toReminderTime()) return false
-        return !setReminder(origin.id, draft.remindAt)
+        return !repository.setRemindAt(origin.id, draft.remindAt)
     }
 
     private suspend fun commitFields(origin: Todo, draft: TodoEditDraft) {
