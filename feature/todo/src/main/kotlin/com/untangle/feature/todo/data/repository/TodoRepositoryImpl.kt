@@ -17,21 +17,33 @@ import com.untangle.feature.todo.domain.model.todo.Importance
 import com.untangle.feature.todo.domain.model.todo.Subtask
 import com.untangle.feature.todo.domain.model.todo.TaskStatus
 import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.todo.isPastReminder
+import com.untangle.feature.todo.domain.model.todo.toReminderInstant
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.logTaskCreated
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.time.Instant
+import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
 
-internal class TodoRepositoryImpl @Inject constructor(
+internal class TodoRepositoryImpl internal constructor(
     private val dao: TaskDao,
     private val userPreferences: UserPreferencesDataSource,
     private val analytics: AnalyticsHelper,
+    private val clock: Clock,
 ) : TodoRepository {
+
+    /** Hilt는 기본값 파라미터를 채우지 못한다 — 주입 진입점은 시계 없는 이 생성자다. */
+    @Inject
+    constructor(
+        dao: TaskDao,
+        userPreferences: UserPreferencesDataSource,
+        analytics: AnalyticsHelper,
+    ) : this(dao, userPreferences, analytics, Clock.systemDefaultZone())
 
     override fun observeHomeTasks(day: String): Flow<List<Todo>> =
         dao.observeHome(day).map { rows -> rows.map(TaskEntity::toDomain) }
@@ -100,8 +112,11 @@ internal class TodoRepositoryImpl @Inject constructor(
         dao.updateTitle(id = id, title = title, editedAt = now, updatedAt = now)
     }
 
-    override suspend fun setRemindAt(id: String, remindAt: Instant?) =
-        dao.setRemindAt(id, remindAt?.toUtcIsoMillis(), utcNowIsoMillis())
+    override suspend fun setRemindAt(id: String, at: LocalTime?): Boolean {
+        if (at != null && at.isPastReminder(clock)) return false
+        dao.setRemindAt(id, at?.toReminderInstant(clock)?.toUtcIsoMillis(), utcNowIsoMillis())
+        return true
+    }
 
     override suspend fun setStatus(id: String, status: TaskStatus) =
         // 상태 전이는 콘텐츠 편집이 아니다 — updated_at만 갱신(edited_at 불변).

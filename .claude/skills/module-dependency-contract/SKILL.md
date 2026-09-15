@@ -204,6 +204,7 @@ feature/<name>/
 - 의존 방향: `domain/usecase → domain/repository 인터페이스 ← data/repository/ 구현체(@Binds)`.
 - **비즈니스 조합은 UseCase가 소유한다 — Repository는 얇게 유지한다(#108, NIA `UserDataRepository` 참조).** Repository 구현은 하위 datasource별 **raw 도메인 스트림을 그대로 위임**(DAO Flow → domain 매핑)하고 **ACL 매핑까지만** 책임진다(ACL 매퍼는 `data/mapper/`로 추출 — 예: `TaskMapper.kt`). 여러 스트림을 `combine`하거나 `groupBy`·섹션으로 묶는 **비즈니스 조합은 Repository가 아니라 domain UseCase**로 옮긴다(예: `ObserveHomeTodosUseCase` = active+done+subtasks `combine` → `parentId` `groupBy` → `TodoHome` 조립). 여기서 "조합"(datasource merge, offline-first local+remote)과 "비즈니스 리스트 조합"(여러 도메인 스트림 combine/section)은 구분한다 — 전자는 Repository, 후자는 UseCase.
 - **thin pass-through UseCase는 두지 않는다(#108).** Repository 메서드를 그대로 위임만 하는 UseCase(예: 과거 `ArchiveTodoUseCase`/`RestoreTodoUseCase`/`DeleteTodoUseCase`)는 삭제하고 ViewModel이 `Repository`를 직접 주입한다(NIA 스타일). UseCase는 **조합·규칙 등 실제 로직이 있을 때만** 둔다.
+- **UseCase는 다른 UseCase를 주입받지 않는다(#385).** 두 곳 이상이 쓰는 규칙은 Repository 메서드로 내리고(예: `TodoRepository.setRemindAt` — 지난 시각 거부·04시 경계 환산), 한 UseCase만 쓰는 규칙은 그 UseCase 안에 둔다. 위 조합 조항과 나뉘는 기준: 여러 스트림을 묶는 조합은 UseCase, 여러 호출처가 공유하는 단일 읽기·쓰기 규칙은 Repository다. UseCase끼리 호출하면 규칙이 어느 층에 있는지 가려져 같은 정규화가 두 층에 중복된다.
 
 ### 4-D. data/remote/ + data/di/ — RemoteDataSource seam + service/dto/di [TEA-258]
 - **`data/remote/service/`**: 피처 소유 Retrofit service interface(`@GET …: Response<Dto>`). `core:network`가 제공한 공유 `Retrofit`로 생성(`data/di/`의 `ServiceModule`).

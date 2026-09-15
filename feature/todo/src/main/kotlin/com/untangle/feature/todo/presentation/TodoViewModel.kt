@@ -18,10 +18,9 @@ import com.untangle.feature.todo.domain.model.todo.toEditDraft
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
-import com.untangle.feature.todo.domain.usecase.ConsiderFeedbackPromptUseCase
+import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.ObserveHomeTodosUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
-import com.untangle.feature.todo.domain.usecase.SetTodoReminderUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskStatusChanged
@@ -42,23 +41,22 @@ import javax.inject.Inject
 
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
-    observeHomeTodos: ObserveHomeTodosUseCase,
-    private val addTodo: AddTodoUseCase,
-    private val toggleTodo: ToggleTodoUseCase,
-    private val saveTodoEdit: SaveTodoEditUseCase,
-    private val setReminder: SetTodoReminderUseCase,
-    private val repository: TodoRepository,
-    private val considerFeedbackPrompt: ConsiderFeedbackPromptUseCase,
-    private val feedback: FeedbackRepository,
+    observeHomeTodosUseCase: ObserveHomeTodosUseCase,
+    private val addTodoUseCase: AddTodoUseCase,
+    private val toggleTodoUseCase: ToggleTodoUseCase,
+    private val saveTodoEditUseCase: SaveTodoEditUseCase,
+    private val todoRepository: TodoRepository,
+    private val checkFeedbackDueUseCase: CheckFeedbackDueUseCase,
+    private val feedbackRepository: FeedbackRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
-    private val analytics: AnalyticsHelper,
+    private val analyticsHelper: AnalyticsHelper,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
     /** plain map으로 충분한 이유: 모든 접근이 메인 디스패처(인텐트 처리 + [viewModelScope] 재개)다. */
     private val completionJobs = mutableMapOf<String, Job>()
 
     init {
-        observeHomeTodos()
+        observeHomeTodosUseCase()
             .onEach { home -> dispatch(TodoContract.Event.HomeLoaded(home)) }
             .launchIn(viewModelScope)
     }
@@ -70,7 +68,7 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.EditTodo -> {
                 dispatch(TodoContract.Event.EditOpened(intent.id))
-                analytics.logTaskDetailViewed(
+                analyticsHelper.logTaskDetailViewed(
                     taskId = intent.id,
                     isSplit = currentState.items.firstOrNull { it.id == intent.id }
                         ?.subtasks?.isNotEmpty(),
@@ -93,10 +91,7 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.SubmitNewTodo -> {
                 dispatch(TodoContract.Event.AddSheetClosed)
                 viewModelScope.launch {
-                    val id = addTodo(intent.title, intent.estimatedMinutes, intent.memo)
-                    // 시각이 거부돼도 할 일은 남긴다 — 적어둔 것을 통째로 버리는 손실이 더 크고,
-                    // 알림은 시트를 다시 열어 붙일 수 있다.
-                    if (intent.remindAt != null && !setReminder(id, intent.remindAt)) {
+                    if (addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, intent.remindAt)) {
                         notifyReminderRejected()
                     }
                     // 삽입이 끝난 뒤에 묻는다 — 앞에서 부르면 판정이 방금 적은 행을 못 본다.
@@ -205,7 +200,7 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.SendFeedback -> viewModelScope.launch {
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Sending))
-                val sent = feedback.send(intent.text)
+                val sent = feedbackRepository.send(intent.text)
                 // 보내는 중에 닫았으면 결과로 시트를 되살리지 않는다 — 전송 자체는 이미 나갔다.
                 if (currentState.feedbackStage == null) return@launch
                 if (sent) {
@@ -218,7 +213,7 @@ internal class TodoViewModel @Inject constructor(
                 }
             }
 
-            TodoContract.Intent.ConsiderFeedbackPrompt ->
+            TodoContract.Intent.CheckFeedbackDue ->
                 askFeedbackIfIdle()
 
             TodoContract.Intent.CloseFeedbackSheet ->
@@ -227,7 +222,7 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.DeleteFromEdit -> {
                 val id = currentState.edit?.origin?.id
                 dispatch(TodoContract.Event.EditClosed)
-                id?.let { viewModelScope.launch { repository.delete(it) } }
+                id?.let { viewModelScope.launch { todoRepository.delete(it) } }
             }
         }
     }
@@ -257,7 +252,7 @@ internal class TodoViewModel @Inject constructor(
         dispatch(TodoContract.Event.EditClosed)
         if (edit != null) {
             viewModelScope.launch {
-                if (saveTodoEdit(edit.origin, edit.draft)) notifyReminderRejected()
+                if (saveTodoEditUseCase(edit.origin, edit.draft)) notifyReminderRejected()
             }
         }
         return edit?.origin?.id
@@ -274,24 +269,24 @@ internal class TodoViewModel @Inject constructor(
     private fun onToggleDone(todo: Todo) {
         if (todo.status != TaskStatus.ACTIVE) {
             logStatusChanged(todo.id, from = todo.status, to = TaskStatus.ACTIVE)
-            viewModelScope.launch { toggleTodo(todo) }
+            viewModelScope.launch { toggleTodoUseCase(todo) }
             return
         }
         deferCompletion(todo.id) {
             logStatusChanged(todo.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
-            toggleTodo(todo)
+            toggleTodoUseCase(todo)
         }
     }
 
     private fun onToggleSubtask(subtask: Subtask) {
         if (subtask.isDone) {
             logStatusChanged(subtask.id, from = TaskStatus.DONE, to = TaskStatus.ACTIVE)
-            viewModelScope.launch { toggleTodo(subtask.id, currentlyDone = true) }
+            viewModelScope.launch { toggleTodoUseCase(subtask.id, currentlyDone = true) }
             return
         }
         deferCompletion(subtask.id) {
             logStatusChanged(subtask.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
-            toggleTodo(subtask.id, currentlyDone = false)
+            toggleTodoUseCase(subtask.id, currentlyDone = false)
         }
     }
 
@@ -311,7 +306,7 @@ internal class TodoViewModel @Inject constructor(
         }
         val stepStatus = step?.let { if (it.isDone) TaskStatus.DONE else TaskStatus.ACTIVE }
 
-        analytics.logTaskStatusChanged(
+        analyticsHelper.logTaskStatusChanged(
             taskId = id,
             parentId = step?.parentId,
             from = parent?.status ?: stepStatus ?: from,
@@ -412,7 +407,7 @@ internal class TodoViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            if (considerFeedbackPrompt()) {
+            if (checkFeedbackDueUseCase()) {
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
             }
         }
