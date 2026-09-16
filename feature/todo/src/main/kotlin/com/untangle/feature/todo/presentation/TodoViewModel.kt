@@ -8,6 +8,7 @@ import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.TimerRoute
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -219,6 +220,11 @@ internal class TodoViewModel @Inject constructor(
                 // 열린 ModalBottomSheet은 자체 window라 챗 오버레이 위를 덮는다.
                 val id = commitEditAndClose()
                 id?.let { setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = it))) }
+            }
+
+            TodoContract.Intent.StartFocusTimer -> {
+                val id = commitEditAndClose()
+                id?.let { setSideEffect(TodoContract.SideEffect.Navigate(TimerRoute(taskId = it))) }
             }
 
             is TodoContract.Intent.SendFeedback -> viewModelScope.launch {

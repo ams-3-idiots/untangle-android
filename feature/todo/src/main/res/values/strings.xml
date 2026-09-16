@@ -39,6 +39,7 @@
     <string name="todo_subtask_add_placeholder">하위 작업 추가하기</string>
     <string name="todo_delete_dialog_title">할 일을 삭제할까요?</string>
     <string name="todo_delete_dialog_body">삭제한 할 일은 되돌릴 수 없어요.</string>
+    <string name="todo_edit_start_timer">작업 시작</string>
 
     <!-- 두 시트가 함께 쓴다 — 추가 시트에서는 플레이스홀더와 칩 라벨, 수정 시트에서는 섹션 라벨이다. -->
     <string name="todo_memo_label">메모</string>
