@@ -161,8 +161,21 @@ internal class TimerService : Service() {
         stopSelf()
     }
 
-    /** 세션이 없을 때의 정리 — 저장된 세션은 건드리지 않는다(아직 복원되지 않았을 수 있다). */
+    /**
+     * 세션이 없을 때의 정리 — 저장된 세션은 건드리지 않는다(아직 복원되지 않았을 수 있다).
+     *
+     * 승격했다가 곧바로 내리는 이유는 진입이 전부 `startForegroundService`이기 때문이다.
+     * 한 번도 승격하지 않은 채 내려가면 시스템이 `ForegroundServiceDidNotStartInTimeException`으로
+     * 앱을 죽인다 — 제한 시간을 기다리는 것이 아니라 내려가는 그 자리에서 죽인다.
+     */
     private fun dismiss() {
+        ServiceCompat.startForeground(
+            this,
+            TIMER_NOTIFICATION_ID,
+            notifier.build(title, remainingMillis = 0L, isPaused = false),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+        )
+        stopForeground(STOP_FOREGROUND_REMOVE)
         notifier.cancel()
         stopSelf()
     }

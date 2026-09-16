@@ -45,6 +45,7 @@
 - **공개 표면은 최소** — `timerEntry`(Nav3 진입점)와 `TimerSessionRestore`(app이 부르는 복원 진입점) 둘만 `public`이고 후자는 생성자가 `internal`이라 주입으로만 얻는다. 스펙의 "진입점 Route만 public"에서 하나 늘어난 것은 세션을 Room에 남기기로 하면서(U9) 복원을 부르는 자리가 `app`이 됐기 때문이다.
 - **세션을 바꾸는 통로는 서비스 하나** — 화면과 알림이 같은 액션 인텐트로 들어온다. 어느 한쪽이 홀더를 직접 고치면 두 표면이 갈린다.
 - **`startForeground`는 서비스가 뜨자마자 부른다** — 저장·틱보다 먼저 올린다. 승격이 늦으면 시스템이 프로세스를 죽이고 `ForegroundServiceDidNotStartInTimeException`을 남긴다. 제한 시간은 기기·버전·`DeviceConfig`마다 달라 코드나 문서에 숫자로 박지 않는다(플랫폼 문서도 "ANR 간격에 준하는 시간"이라고만 한다).
+- **`startForegroundService`로 들어온 서비스는 어느 분기로 끝나든 한 번은 승격한다** — 한 번도 `startForeground`하지 않은 채 `stopSelf()`하면 시스템이 `ForegroundServiceDidNotStartInTimeException`으로 앱을 죽인다. 제한 시간을 기다리는 것이 아니라 내려가는 그 자리에서 죽이므로 "금방 끝나니 괜찮다"가 통하지 않는다. 세션이 없어 곧바로 내려가는 경로(`dismiss`)도 예외가 아니라 승격했다가 곧바로 내린다. 진입이 `TimerCommands`·알림 액션(`getForegroundService`) 전부 그 방식이다.
 - **세션을 끝낼 때는 `store.clear()`가 끝난 뒤 `stopSelf()`** — 순서가 바뀌면 `onDestroy`의 `scope.cancel()`이 지우기를 취소한다.
 - **알림 액션 `PendingIntent`는 `getForegroundService`** — 서비스가 이미 내려간 뒤의 탭이 백그라운드 시작 제한에 걸리지 않게 한다. 그 경로에서 세션이 없으면 알림만 내리고 **저장된 행은 건드리지 않는다**(복원 전일 수 있다).
 - **서비스 유형은 `specialUse`** — `shortService`는 3분 제한이 있어 최대 180분인 포모를 담지 못하고, 나머지 유형은 이 용도와 뜻이 맞지 않는다. Play Console의 유형 심사는 프로덕션 트랙 제출 시점의 별도 항목이다. 사유를 싣는 property 이름은 `PackageManager.PROPERTY_SPECIAL_USE_FGS_SUBTYPE`의 값(`android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE`)과 **정확히 같아야** 한다 — 값은 자유 형식이지만 키가 다르면 플랫폼이 그 문자열을 읽지 못한다.
