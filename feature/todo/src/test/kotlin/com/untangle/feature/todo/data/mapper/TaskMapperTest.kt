@@ -72,6 +72,37 @@ class TaskMapperTest {
     }
 
     @Test
+    fun toDomain_carriesFocusedSecondsAndCompletedAt() {
+        val domain = taskEntity(
+            status = "done",
+            focusedSeconds = 3000,
+            completedAt = "2026-09-16T12:30:00.000Z",
+        ).toDomain()
+
+        assertThat(domain.focusedSeconds).isEqualTo(3000)
+        assertThat(domain.completedAt).isEqualTo(Instant.parse("2026-09-16T12:30:00.000Z"))
+    }
+
+    @Test
+    fun toDomain_nullOrUnparsableCompletedAt_degradesToNull() {
+        assertThat(taskEntity(completedAt = null).toDomain().completedAt).isNull()
+        assertThat(taskEntity(completedAt = "어제").toDomain().completedAt).isNull()
+        assertThat(taskEntity(completedAt = "").toDomain().completedAt).isNull()
+    }
+
+    @Test
+    fun toSubtask_carriesFocusedSecondsAndCompletedAt() {
+        val subtask = taskEntity(
+            status = "done",
+            focusedSeconds = 720,
+            completedAt = "2026-09-16T12:48:00.000Z",
+        ).toSubtask()
+
+        assertThat(subtask.focusedSeconds).isEqualTo(720)
+        assertThat(subtask.completedAt).isEqualTo(Instant.parse("2026-09-16T12:48:00.000Z"))
+    }
+
+    @Test
     fun toSubtask_isDoneOnlyWhenStatusDone() {
         assertThat(taskEntity(status = "done").toSubtask().isDone).isTrue()
         assertThat(taskEntity(status = "active").toSubtask().isDone).isFalse()

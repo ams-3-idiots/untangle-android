@@ -15,4 +15,6 @@ internal data class Todo(
     val memo: String?,
     val remindAt: Instant?,
     val subtasks: List<Subtask>,
+    val focusedSeconds: Int = 0,
+    val completedAt: Instant? = null,
 )
