@@ -45,5 +45,6 @@ include(":feature:onboarding")
 include(":feature:todo")
 include(":feature:settings")
 include(":feature:notification")
+include(":feature:timer")
 
 include(":baselineprofile")

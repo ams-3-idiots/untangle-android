@@ -1,0 +1,7 @@
+<resources>
+    <string name="timer_screen_title">타이머</string>
+    <string name="timer_start_button">시작</string>
+    <string name="timer_stop_button">중지</string>
+    <string name="timer_resume_button">재개</string>
+    <string name="timer_cd_close">닫기</string>
+</resources>

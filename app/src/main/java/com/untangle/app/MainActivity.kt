@@ -63,6 +63,7 @@ import com.untangle.core.navigation.NotificationSettingsRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.TimerRoute
 import com.untangle.core.navigation.TodoRoute
 import com.untangle.core.navigation.rememberNavigator
 import com.untangle.core.ui.LocalAnalyticsHelper
@@ -81,6 +82,7 @@ import com.untangle.feature.onboarding.OnboardingSheet
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
+import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.RevisitHost
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
@@ -319,6 +321,7 @@ private fun UntangleApp(
                         // 개인정보·알림 설정 — 설정에서 push되는 일반 백스택 목적지.
                         privacyEntry(onBack = navigator::goBack)
                         notificationSettingsEntry(onBack = navigator::goBack)
+                        timerEntry(onBack = navigator::goBack)
                     },
                 )
             }
@@ -411,6 +414,7 @@ private fun NavKey?.analyticsScreenName(): String = when (this) {
     SettingsRoute -> "settings"
     PrivacyRoute -> "privacy"
     NotificationSettingsRoute -> "notification_settings"
+    is TimerRoute -> "timer"
     else -> "unknown"
 }
 
