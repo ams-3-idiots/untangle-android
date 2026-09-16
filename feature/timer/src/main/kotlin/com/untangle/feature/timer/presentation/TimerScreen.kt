@@ -60,7 +60,7 @@ internal fun TimerScreen(
             onBack = onBack,
         )
         // 할 일을 아직 못 읽은 구간에는 제목도 남은 시간도 댈 수 없다.
-        if (state.loading) return@Column
+        if (state.isLoading) return@Column
 
         Text(
             text = state.title,

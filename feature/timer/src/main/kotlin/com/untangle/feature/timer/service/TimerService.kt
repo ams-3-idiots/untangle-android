@@ -53,17 +53,17 @@ internal class TimerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        promote()
+        enterForeground()
         scope.launch { handle(intent) }
         return START_NOT_STICKY
     }
 
     /**
-     * 진입이 전부 `startForegroundService`라 어느 분기로 끝나든 한 번은 승격해야 한다 — 승격 없이
-     * 내려가면 시스템이 내려가는 그 자리에서 앱을 죽인다. 분기를 모른 채 부르므로 지금 아는 값으로
-     * 만들고, 뒤따르는 [applySession]이 내용을 채우거나 [dismiss]가 거둔다.
+     * 진입이 전부 `startForegroundService`라 어느 분기로 끝나든 한 번은 `startForeground`를 불러야
+     * 한다 — 부르지 않고 내려가면 시스템이 내려가는 그 자리에서 앱을 죽인다. 분기를 모른 채 부르므로
+     * 지금 아는 값으로 알림을 만들고, 뒤따르는 [applySession]이 내용을 채우거나 [dismiss]가 거둔다.
      */
-    private fun promote() {
+    private fun enterForeground() {
         val session = sessionRepository.session.value
         val now = SystemClock.elapsedRealtime()
         ServiceCompat.startForeground(

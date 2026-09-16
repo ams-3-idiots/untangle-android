@@ -17,14 +17,17 @@ internal const val BREAK_MINUTES = 5
 internal interface TimerContract {
 
     data class State(
-        val loading: Boolean = true,
-        val title: String = "",
-        val subtasks: List<Subtask> = emptyList(),
+        /** null = 할 일을 아직 읽지 못한 구간. 로딩 여부와 내용이 한 값이라 둘이 어긋나지 않는다. */
+        val task: Task? = null,
         val checkedOrder: List<String> = emptyList(),
         val durationMinutes: Int = 25,
         val session: TimerSession? = null,
         val nowElapsed: Long = 0L,
     ) : BaseContract.State {
+
+        val isLoading: Boolean get() = task == null
+
+        val title: String get() = task?.title.orEmpty()
 
         val phase: TimerPhase get() = session.phase(nowElapsed)
 
@@ -36,7 +39,7 @@ internal interface TimerContract {
          * [checkedOrder]에 없어 완료 구간의 맨 아래로 간다.
          */
         val orderedSubtasks: List<Subtask>
-            get() = subtasks.sortedBy { subtask ->
+            get() = task?.subtasks.orEmpty().sortedBy { subtask ->
                 if (!subtask.isDone) -1 else checkedOrder.size - checkedOrder.indexOf(subtask.id)
             }
     }

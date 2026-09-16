@@ -22,7 +22,7 @@ import javax.inject.Inject
 internal class TimerViewModel @Inject constructor(
     sessionRepository: SessionRepository,
     private val taskRepository: TaskRepository,
-    private val commands: TimerCommands,
+    private val timerCommands: TimerCommands,
 ) : BaseViewModel<TimerContract.State, TimerContract.Intent, TimerContract.Event, TimerContract.SideEffect>(
     TimerContract.State(),
 ) {
@@ -47,9 +47,9 @@ internal class TimerViewModel @Inject constructor(
                 start(currentState.durationMinutes, TimerMode.POMODORO)
             }
 
-            TimerContract.Intent.Pause -> commands.pause()
+            TimerContract.Intent.Pause -> timerCommands.pause()
 
-            TimerContract.Intent.Resume -> commands.resume()
+            TimerContract.Intent.Resume -> timerCommands.resume()
 
             TimerContract.Intent.StartBreak -> start(BREAK_MINUTES, TimerMode.BREAK)
 
@@ -58,11 +58,11 @@ internal class TimerViewModel @Inject constructor(
             TimerContract.Intent.CompleteTask -> onCompleteTask()
 
             TimerContract.Intent.EndSession -> {
-                commands.finish()
+                timerCommands.finish()
                 setSideEffect(TimerContract.SideEffect.NavigateBack)
             }
 
-            TimerContract.Intent.BackToReady -> commands.finish()
+            TimerContract.Intent.BackToReady -> timerCommands.finish()
         }
     }
 
@@ -70,11 +70,7 @@ internal class TimerViewModel @Inject constructor(
         when (event) {
             // TODO(#400): 지워진 할 일(`task == null`)의 화면 표현이 정해지면 바꾼다 — 그때까지
             //  마지막으로 읽은 값을 그대로 둔다.
-            is TimerContract.Event.TaskLoaded -> state.copy(
-                loading = false,
-                title = event.task?.title ?: state.title,
-                subtasks = event.task?.subtasks ?: state.subtasks,
-            )
+            is TimerContract.Event.TaskLoaded -> state.copy(task = event.task ?: state.task)
 
             is TimerContract.Event.SessionChanged ->
                 state.copy(session = event.session, nowElapsed = event.nowElapsed)
@@ -99,11 +95,11 @@ internal class TimerViewModel @Inject constructor(
 
     private fun start(minutes: Int, mode: TimerMode) {
         val taskId = taskId ?: return
-        commands.start(taskId, minutes * MILLIS_PER_MINUTE, mode)
+        timerCommands.start(taskId, minutes * MILLIS_PER_MINUTE, mode)
     }
 
     private fun onToggleSubtask(id: String) {
-        val subtask = currentState.subtasks.firstOrNull { it.id == id } ?: return
+        val subtask = currentState.task?.subtasks?.firstOrNull { it.id == id } ?: return
         val checked = !subtask.isDone
         dispatch(TimerContract.Event.SubtaskChecked(id, checked))
         // 목록은 Room `Flow`가 다시 방출한다 — 여기서 손으로 고치면 두 벌이 갈린다.
@@ -115,7 +111,7 @@ internal class TimerViewModel @Inject constructor(
         viewModelScope.launch {
             // 쓰기가 끝난 뒤 닫는다 — 먼저 닫으면 이 스코프가 취소돼 완료가 쓰이지 않는다.
             taskRepository.setStatus(taskId, isDone = true)
-            commands.finish()
+            timerCommands.finish()
             setSideEffect(TimerContract.SideEffect.NavigateBack)
         }
     }

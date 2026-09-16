@@ -53,7 +53,7 @@ class TimerViewModelTest {
     private fun viewModel() = TimerViewModel(
         sessionRepository = SessionRepository(SessionLocalDataSource()),
         taskRepository = taskRepository,
-        commands = commands,
+        timerCommands = commands,
     )
 
     @Test
