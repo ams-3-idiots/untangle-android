@@ -1,2 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" >
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <application>
+
+        <!-- 소스 패키지가 앱 namespace와 달라 컴포넌트는 FQCN으로 적는다.
+             `shortService`는 3분 제한이 있어 최대 180분인 포모 세션을 담지 못한다 —
+             property의 사유 문자열은 Play Console 심사가 읽는 값이다. -->
+        <service
+            android:name="com.untangle.feature.timer.service.TimerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse" >
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FOREGROUND_SERVICE_SUBTYPE"
+                android:value="Keeps showing the time left in a focus session the user chose, and alerts the moment it ends." />
+        </service>
+    </application>
+
+</manifest>
