@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.time.Instant
 
 private const val ISO_MILLIS = """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"""
 
@@ -29,8 +30,8 @@ class TaskRepositoryTest {
 
         assertThat(task.title).isEqualTo("보고서 쓰기")
         assertThat(task.subtasks).containsExactly(
-            Subtask(id = "s1", title = "자료 모으기", isDone = true),
-            Subtask(id = "s2", title = "초안", isDone = false),
+            Subtask(id = "s1", title = "자료 모으기", isDone = true, completedAt = null),
+            Subtask(id = "s2", title = "초안", isDone = false, completedAt = null),
         ).inOrder()
     }
 
@@ -83,15 +84,35 @@ class TaskRepositoryTest {
         assertThat(completedAt.captured).isEqualTo(updatedAt.captured)
     }
 
+    @Test
+    fun `하위 작업의 완료 시각을 옮기고 형식이 깨진 값은 비운다`() = runTest {
+        stored(
+            task("t1", "보고서 쓰기"),
+            task("s1", "자료 모으기", status = "done", completedAt = "2026-09-16T12:48:00.000Z"),
+            task("s2", "초안", status = "done", completedAt = "어제"),
+        )
+
+        val subtasks = repository.getTask("t1")!!.subtasks
+
+        assertThat(subtasks[0].completedAt).isEqualTo(Instant.parse("2026-09-16T12:48:00.000Z"))
+        assertThat(subtasks[1].completedAt).isNull()
+    }
+
     private fun stored(parent: TaskEntity?, vararg subtasks: TaskEntity) {
         coEvery { dao.getTask("t1") } returns parent
         every { dao.observeSubtasks("t1") } returns flowOf(subtasks.toList())
     }
 
-    private fun task(id: String, title: String, status: String = "active") = TaskEntity(
+    private fun task(
+        id: String,
+        title: String,
+        status: String = "active",
+        completedAt: String? = null,
+    ) = TaskEntity(
         id = id,
         title = title,
         status = status,
+        completedAt = completedAt,
         sortOrder = 1024,
         createdAt = "2026-09-16T09:00:00.000Z",
         updatedAt = "2026-09-16T09:00:00.000Z",

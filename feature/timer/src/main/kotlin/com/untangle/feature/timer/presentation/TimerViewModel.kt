@@ -48,10 +48,7 @@ internal class TimerViewModel @Inject constructor(
             is TimerContract.Intent.PickDuration ->
                 dispatch(TimerContract.Event.DurationPicked(intent.minutes.coerceIn(DURATION_MINUTES)))
 
-            TimerContract.Intent.Start -> {
-                dispatch(TimerContract.Event.SessionStarted)
-                start(currentState.durationMinutes, TimerMode.POMODORO)
-            }
+            TimerContract.Intent.Start -> start(currentState.durationMinutes, TimerMode.POMODORO)
 
             TimerContract.Intent.Pause -> timerCommands.pause()
 
@@ -86,13 +83,6 @@ internal class TimerViewModel @Inject constructor(
                 state.copy(session = event.session, nowElapsed = event.nowElapsed)
 
             is TimerContract.Event.DurationPicked -> state.copy(durationMinutes = event.minutes)
-
-            is TimerContract.Event.SubtaskChecked -> {
-                val others = state.checkedOrder - event.id
-                state.copy(checkedOrder = if (event.checked) others + event.id else others)
-            }
-
-            TimerContract.Event.SessionStarted -> state.copy(checkedOrder = emptyList())
         }
 
     private fun onEnter(taskId: String) {
@@ -111,7 +101,6 @@ internal class TimerViewModel @Inject constructor(
     private fun onToggleSubtask(id: String) {
         val subtask = currentState.orderedSubtasks.firstOrNull { it.id == id } ?: return
         val checked = !subtask.isDone
-        dispatch(TimerContract.Event.SubtaskChecked(id, checked))
         viewModelScope.launch {
             // 확정된 구간은 되돌리지 않는다 — 체크를 풀었다고 그 시간에 그 작업을 하지 않은 것이 되지 않는다.
             if (checked) confirmSegment(id)

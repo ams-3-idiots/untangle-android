@@ -7,6 +7,7 @@ import com.untangle.feature.timer.domain.model.Subtask
 import com.untangle.feature.timer.domain.model.Task
 import com.untangle.feature.timer.domain.model.phase
 import com.untangle.feature.timer.domain.model.remainingMillis
+import java.time.Instant
 
 internal const val MILLIS_PER_MINUTE = 60_000L
 
@@ -19,7 +20,6 @@ internal interface TimerContract {
     data class State(
         /** null = 할 일을 아직 읽지 못한 구간. 로딩 여부와 내용이 한 값이라 둘이 어긋나지 않는다. */
         val task: Task? = null,
-        val checkedOrder: List<String> = emptyList(),
         val durationMinutes: Int = 25,
         val session: TimerSession? = null,
         val nowElapsed: Long = 0L,
@@ -56,13 +56,14 @@ internal interface TimerContract {
             }
 
         /**
-         * 완료는 미완료 아래, 완료끼리는 나중에 체크한 것이 위. 세션 전부터 완료였던 항목은
-         * [checkedOrder]에 없어 완료 구간의 맨 아래로 간다.
+         * 완료는 미완료 아래, 완료끼리는 나중에 완료한 것이 위. 완료 시각이 없는 행은 순서를 판정할
+         * 근거가 없어 맨 아래로 간다 — 홈과 수정 시트도 같은 기준을 쓴다.
          */
         val orderedSubtasks: List<Subtask>
-            get() = task?.subtasks.orEmpty().sortedBy { subtask ->
-                if (!subtask.isDone) -1 else checkedOrder.size - checkedOrder.indexOf(subtask.id)
-            }
+            get() = task?.subtasks.orEmpty().sortedWith(
+                compareBy<Subtask> { it.isDone }
+                    .thenByDescending(nullsFirst<Instant>()) { it.completedAt },
+            )
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -100,10 +101,6 @@ internal interface TimerContract {
         data class SessionChanged(val session: TimerSession?, val nowElapsed: Long) : Event
 
         data class DurationPicked(val minutes: Int) : Event
-
-        data class SubtaskChecked(val id: String, val checked: Boolean) : Event
-
-        data object SessionStarted : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
