@@ -249,7 +249,9 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun markDone(ids: List<String>) {
         val now = utcNowIsoMillis()
-        ids.forEach { dao.setStatus(id = it, status = TaskStatus.DONE.toCode(), updatedAt = now) }
+        ids.forEach {
+            dao.setStatus(id = it, status = TaskStatus.DONE.toCode(), completedAt = now, updatedAt = now)
+        }
     }
 
     override suspend fun chat(

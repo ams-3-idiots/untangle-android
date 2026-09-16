@@ -110,9 +110,16 @@ internal class TodoRepositoryImpl internal constructor(
         return true
     }
 
-    override suspend fun setStatus(id: String, status: TaskStatus) =
+    override suspend fun setStatus(id: String, status: TaskStatus) {
+        val now = utcNowIsoMillis()
         // 상태 전이는 콘텐츠 편집이 아니다 — updated_at만 갱신(edited_at 불변).
-        dao.setStatus(id, status.toCode(), utcNowIsoMillis())
+        dao.setStatus(
+            id = id,
+            status = status.toCode(),
+            completedAt = if (status == TaskStatus.DONE) now else null,
+            updatedAt = now,
+        )
+    }
 
     override suspend fun restore(id: String) =
         dao.restore(id, plannedFor = logicalTodayKey(), updatedAt = utcNowIsoMillis())

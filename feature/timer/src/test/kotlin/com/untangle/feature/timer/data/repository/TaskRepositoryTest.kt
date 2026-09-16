@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
+private const val ISO_MILLIS = """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"""
+
 class TaskRepositoryTest {
 
     private val dao: TaskDao = mockk()
@@ -48,31 +50,37 @@ class TaskRepositoryTest {
     }
 
     @Test
-    fun `체크하면 done으로 쓴다`() = runTest {
-        coEvery { dao.setStatus(any(), any(), any()) } returns Unit
+    fun `체크하면 done으로 쓰고 완료 시각을 함께 싣는다`() = runTest {
+        val completedAt = slot<String>()
+        coEvery { dao.setStatus(any(), any(), capture(completedAt), any()) } returns Unit
 
         repository.setStatus("t1", isDone = true)
 
-        coVerify { dao.setStatus(id = "t1", status = "done", updatedAt = any()) }
+        coVerify { dao.setStatus(id = "t1", status = "done", completedAt = any(), updatedAt = any()) }
+        assertThat(completedAt.captured).matches(ISO_MILLIS)
     }
 
     @Test
-    fun `해제하면 active로 쓴다`() = runTest {
-        coEvery { dao.setStatus(any(), any(), any()) } returns Unit
+    fun `해제하면 active로 쓰고 완료 시각을 비운다`() = runTest {
+        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
 
         repository.setStatus("t1", isDone = false)
 
-        coVerify { dao.setStatus(id = "t1", status = "active", updatedAt = any()) }
+        coVerify { dao.setStatus(id = "t1", status = "active", completedAt = null, updatedAt = any()) }
     }
 
     @Test
-    fun `updated_at은 tasks 시각 컬럼 포맷이다`() = runTest {
+    fun `완료 시각과 updated_at은 같은 스탬프다`() = runTest {
+        val completedAt = slot<String>()
         val updatedAt = slot<String>()
-        coEvery { dao.setStatus(any(), any(), capture(updatedAt)) } returns Unit
+        coEvery {
+            dao.setStatus(any(), any(), capture(completedAt), capture(updatedAt))
+        } returns Unit
 
         repository.setStatus("t1", isDone = true)
 
-        assertThat(updatedAt.captured).matches("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z""")
+        assertThat(updatedAt.captured).matches(ISO_MILLIS)
+        assertThat(completedAt.captured).isEqualTo(updatedAt.captured)
     }
 
     private fun stored(parent: TaskEntity?, vararg subtasks: TaskEntity) {
