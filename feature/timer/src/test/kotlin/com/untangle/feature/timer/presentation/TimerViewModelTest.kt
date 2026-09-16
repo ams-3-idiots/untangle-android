@@ -32,7 +32,7 @@ import java.time.Instant
 class TimerViewModelTest {
 
     private val taskRepository: TaskRepository = mockk(relaxed = true)
-    private val commands: TimerCommands = mockk(relaxed = true)
+    private val timerCommands: TimerCommands = mockk(relaxed = true)
 
     private val stored = MutableStateFlow<Task?>(null)
 
@@ -57,7 +57,7 @@ class TimerViewModelTest {
     private fun viewModel() = TimerViewModel(
         sessionRepository = SessionRepository(SessionLocalDataSource()),
         taskRepository = taskRepository,
-        commands = commands,
+        timerCommands = timerCommands,
     )
 
     @Test
@@ -128,20 +128,30 @@ class TimerViewModelTest {
 
     @Test
     fun `우상단 완료 버튼은 준비 상태에만 있다`() {
-        assertThat(states.map { it.showCompleteChip })
+        assertThat(states.map { it.isCompleteChipVisible })
             .containsExactly(true, false, false, false, false).inOrder()
     }
 
     @Test
     fun `숫자 아래 문구는 정지 상태에만 있다`() {
-        assertThat(states.map { it.showPausedLabel })
+        assertThat(states.map { it.isPausedLabelVisible })
             .containsExactly(false, false, true, false, false).inOrder()
     }
 
     @Test
     fun `하위 작업 목록은 완료와 휴식에서 감춘다`() {
-        assertThat(states.map { it.showSubtasks })
+        assertThat(states.map { it.isSubtasksVisible })
             .containsExactly(true, true, true, false, false).inOrder()
+    }
+
+    @Test
+    fun `초기화 확인은 흐른 시간이 1분에 이르렀을 때만 필요하다`() {
+        val justBefore = TimerContract.State(session = session(), nowElapsed = 59_999L)
+
+        // 표본 중 완료만 정한 시간 60초를 다 써 1분에 이르렀다.
+        assertThat(states.map { it.isResetConfirmRequired })
+            .containsExactly(false, false, false, true, false).inOrder()
+        assertThat(justBefore.isResetConfirmRequired).isFalse()
     }
 
     @Test

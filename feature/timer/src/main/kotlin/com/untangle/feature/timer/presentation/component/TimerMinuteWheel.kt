@@ -2,7 +2,7 @@ package com.untangle.feature.timer.presentation.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -21,7 +21,8 @@ import com.untangle.feature.timer.presentation.DURATION_MINUTES
 private val MINUTE_OPTIONS: List<Int> = DURATION_MINUTES.toList()
 
 private val WHEEL_ITEM_HEIGHT = 40.dp
-private val WHEEL_HEIGHT = WHEEL_ITEM_HEIGHT * 5
+private val WHEEL_PICKER_HEIGHT = WHEEL_ITEM_HEIGHT * 5
+private val WHEEL_HEIGHT = 262.dp
 private val HIGHLIGHT_WIDTH = 168.dp
 /** 가운데 정렬 숫자의 오른쪽에 '분'을 세우는 거리 — 24sp 숫자 두 자리와 겹치지 않는 값. */
 private val UNIT_LABEL_OFFSET = 30.dp
@@ -47,7 +48,8 @@ internal fun TimerMinuteWheel(
             items = MINUTE_OPTIONS,
             selected = minutes,
             onSelect = onSelect,
-            modifier = Modifier.fillMaxSize(),
+            // 피커 높이가 보이는 칸 수를 정한다 — 바깥 자리 높이를 그대로 주면 다섯 칸이 깨진다.
+            modifier = Modifier.fillMaxWidth().height(WHEEL_PICKER_HEIGHT),
             showHighlight = false,
             itemHeight = WHEEL_ITEM_HEIGHT,
             // 페이드를 끈다 — 링 안에서 열리므로 가장자리를 덮으면 링 테두리가 끊겨 보인다.

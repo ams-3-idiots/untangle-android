@@ -32,8 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-private val TOGGLE_SIZE = 76.dp
-private val RESET_SIZE = 60.dp
+private val CONTROL_SIZE = 72.dp
 private val RESET_RING_WIDTH = 1.5.dp
 private val RESET_GLYPH_SIZE = 20.dp
 private val RESET_GLYPH_CORNER = 4.dp
@@ -68,7 +67,7 @@ internal fun TimerControls(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(RESET_SIZE)
+                .size(CONTROL_SIZE)
                 .clip(CircleShape)
                 .pressScaleClickable(onClick = onReset)
                 .semantics { contentDescription = resetLabel }
@@ -84,7 +83,7 @@ internal fun TimerControls(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(TOGGLE_SIZE)
+                .size(CONTROL_SIZE)
                 .clip(CircleShape)
                 .pressScaleClickable(onClick = onToggle)
                 .semantics { contentDescription = toggleLabel }
