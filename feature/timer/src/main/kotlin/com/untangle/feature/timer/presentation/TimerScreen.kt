@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.common.time.toWallClockTime
+import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.timer.R
 import com.untangle.feature.timer.domain.model.TimerPhase
@@ -38,7 +39,6 @@ import com.untangle.feature.timer.presentation.component.TimerActionButton
 import com.untangle.feature.timer.presentation.component.TimerControls
 import com.untangle.feature.timer.presentation.component.TimerFinishedContent
 import com.untangle.feature.timer.presentation.component.TimerMinuteWheel
-import com.untangle.feature.timer.presentation.component.TimerResetDialog
 import com.untangle.feature.timer.presentation.component.TimerRing
 import com.untangle.feature.timer.presentation.component.TimerRingCenter
 import com.untangle.feature.timer.presentation.component.TimerSubtaskList
@@ -216,12 +216,16 @@ private fun ColumnScope.SessionContent(
                     resetLabel = stringResource(R.string.timer_reset_button),
                 )
                 if (confirmingReset) {
-                    TimerResetDialog(
+                    UntangleDialog(
+                        title = stringResource(R.string.timer_reset_dialog_title),
                         onConfirm = {
                             confirmingReset = false
                             onIntent(TimerContract.Intent.BackToReady)
                         },
-                        onDismiss = { confirmingReset = false },
+                        onDismissRequest = { confirmingReset = false },
+                        text = stringResource(R.string.timer_reset_dialog_body),
+                        confirmLabel = stringResource(R.string.timer_reset_button),
+                        dismissLabel = stringResource(R.string.timer_reset_dialog_keep_button),
                     )
                 }
             }
