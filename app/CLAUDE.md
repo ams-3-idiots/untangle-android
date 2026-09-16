@@ -6,7 +6,7 @@
 - 앱을 하나로 **조립하는 유일한 지점**. 피처들을 모아 Nav3 host를 세우고, Hilt 최상위 그래프와 `Application`을 소유한다.
 - 제품 로직은 여기 없다 — 전부 피처로 내린다. app은 "어떻게 배선하느냐"만 안다.
 - **화면 전환·백스택 배선의 유일한 지점** — `NavDisplay`에 전환 3종(`transitionSpec`/`popTransitionSpec`/`predictivePopTransitionSpec` = 수평 슬라이드, `ScreenTransitions.kt`가 조립하고 값은 `UntangleTheme.motion`) · `onBack = navigator::goBack`(시스템 back도 Navigator 경유) · `entryDecorators`(SaveableStateHolder + **ViewModelStore** — 없으면 엔트리 `hiltViewModel()`이 Activity 스코프라 목적지를 떠나도 화면 상태가 남는다)를 전부 명시한다. 불변식 정본은 `navigation-conventions` §A 6~8.
-- 유일하게 `feature:*`를 의존하는 모듈(계약 §1.4). 피처는 **login · chat · todo · settings · notification · onboarding** 6개(notification만 화면이 없다) — **로그인 게이트를 이 모듈이 소유한다**(2026-08-07) — `MainActivityViewModel`이 `authState × onboardingChatDone`을 조합해 Splash/Login/App을 고르고 `MainActivity`가 그린다(NIA `MainActivityViewModel` 형상). 무엇을 그릴지 고르는 일은 조립이고 그 두 신호는 어느 한 피처의 것이 아니다. 피처는 분기가 부르는 화면(`LoginRoute()`)일 뿐이라 feature↛feature는 그대로다. 앱 콘텐츠 안쪽 `RevisitHost(...) { UntangleApp() }`는 여전히 슬롯 주입.
+- 유일하게 `feature:*`를 의존하는 모듈(계약 §1.4). 피처는 **login · chat · todo · settings · notification · onboarding · timer** 7개(notification만 화면이 없다) — **로그인 게이트를 이 모듈이 소유한다**(2026-08-07) — `MainActivityViewModel`이 `authState × onboardingChatDone`을 조합해 Splash/Login/App을 고르고 `MainActivity`가 그린다(NIA `MainActivityViewModel` 형상). 무엇을 그릴지 고르는 일은 조립이고 그 두 신호는 어느 한 피처의 것이 아니다. 피처는 분기가 부르는 화면(`LoginRoute()`)일 뿐이라 feature↛feature는 그대로다. 앱 콘텐츠 안쪽 `RevisitHost(...) { UntangleApp() }`는 여전히 슬롯 주입.
 
 ## 루트 게이트 (`MainActivity` + `MainActivityViewModel`, 2026-08-07)
 - **판정 2신호**: `TokenManager.authState`(core:auth) × `onboardingChatDone`(core:datastore). 둘을 `combine`하므로 전부 첫 방출을 마칠 때까지 `Loading`이다 — 콜드스타트에 prefs 로딩이 늦어 강제 온보딩 챗 시트가 뜨기 전에 홈이 노출되는 플리커가 구조적으로 없다.
@@ -58,7 +58,7 @@ prod는 스토어 빌드 하나만 산다 — `prodDebug`는 convention plugin�
 - 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` 패키지 **Repository**(app은 제품 데이터 계층을 직접 만지지 않는다 — 예외는 루트 소유 상태뿐: 게이트 판정 신호·설치 수명 계측 마커·알림 권한 요청 여부 마커, 위 "루트 게이트" 절).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
-- 의존(실제 선언): `feature:login`·`feature:chat`·`feature:todo`·`feature:settings`·`feature:notification`(화면 없는 피처 — 알림 예약 시작점 한 줄), `core:analytics`·`core:designsystem`·`core:navigation`·`core:ui`, Nav3 `navigation3-runtime`+`navigation3-ui`. (`core:common`은 피처/`core:ui` 통해 transitive, JankStats 타입은 `core:ui`가 api-expose.)
+- 의존(실제 선언): `feature:login`·`feature:chat`·`feature:todo`·`feature:settings`·`feature:notification`(화면 없는 피처 — 알림 예약 시작점 한 줄)·`feature:timer`(집중 타이머 — `timerEntry()` 백스택 목적지), `core:analytics`·`core:designsystem`·`core:navigation`·`core:ui`, Nav3 `navigation3-runtime`+`navigation3-ui`. (`core:common`은 피처/`core:ui` 통해 transitive, JankStats 타입은 `core:ui`가 api-expose.)
 - `core:analytics`는 `core:ui`의 `api(core:analytics)`로도 들어오지만 **직접 선언한다** — `MainActivity`·`MainActivityViewModel`이 `AnalyticsHelper`·`SessionRecorder`를 직접 주입받으므로 빌려 쓰지 않고 좌표를 명시한다(매트릭스에 이미 허용된 셀이라 계약 변경 없음).
 - 매트릭스상 추가 허용이지만 조립에 불필요해 **미선언**: `core:common` (#23로 `core:model` 제거).
 - 외부 좌표 중 **`libs.facebook.core`(Meta SDK)만 app이 단독 소비**한다 — 프로젝트 간 의존이 아니라 모듈 그래프·매트릭스 불변이고, 이것을 감쌀 core 모듈을 두지 않는 근거는 위 "여기 두는 것"의 Meta SDK 절.
@@ -67,7 +67,7 @@ prod는 스토어 빌드 하나만 산다 — `prodDebug`는 convention plugin�
 ## 관례
 - Composition root는 얇게 유지 — 로직이 늘면 피처로 밀어낸다.
 - 피처는 서로 모른다. 피처 간 이동은 `NavDisplay`가 모은 entryProvider + `onNavigate(NavKey)`로만 성립.
-- 백스택 홈 = `TodoRoute`(start), 그 위로 push되는 목적지는 `ArchiveRoute`·`SettingsRoute`·`PrivacyRoute`·`NotificationSettingsRoute`, Chat = 오버레이 시트.
+- 백스택 홈 = `TodoRoute`(start), 그 위로 push되는 목적지는 `ArchiveRoute`·`SettingsRoute`·`PrivacyRoute`·`NotificationSettingsRoute`·`TimerRoute(taskId)`, Chat = 오버레이 시트.
 - 새 백스택 목적지는 `entryProvider` 등록과 `analyticsScreenName()` 등재가 짝이다 — 후자가 빠지면 화면 집계가 `unknown`으로 뭉친다.
 
 ## 관련 모듈
