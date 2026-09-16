@@ -14,18 +14,8 @@ internal const val ACTION_RESTORE = "com.untangle.feature.timer.RESTORE"
 internal const val EXTRA_TASK_ID = "task_id"
 internal const val EXTRA_DURATION_MILLIS = "duration_millis"
 
+/** 값은 `TimerMode` 이름 — 없으면 포모다. */
+internal const val EXTRA_MODE = "mode"
+
 internal fun timerCommandIntent(context: Context, action: String): Intent =
     Intent(context, TimerService::class.java).setAction(action)
-
-/** 화면과 알림이 같은 지점으로 들어온다 — 세션을 바꾸는 통로가 서비스 하나여야 두 표면이 갈리지 않는다. */
-internal fun Context.sendTimerCommand(action: String) {
-    startForegroundService(timerCommandIntent(this, action))
-}
-
-internal fun Context.startTimerSession(taskId: String, durationMillis: Long) {
-    startForegroundService(
-        timerCommandIntent(this, ACTION_START)
-            .putExtra(EXTRA_TASK_ID, taskId)
-            .putExtra(EXTRA_DURATION_MILLIS, durationMillis),
-    )
-}

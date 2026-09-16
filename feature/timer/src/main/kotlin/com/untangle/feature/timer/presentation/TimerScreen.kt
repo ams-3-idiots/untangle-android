@@ -1,6 +1,5 @@
 package com.untangle.feature.timer.presentation
 
-import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,11 +7,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -27,17 +23,13 @@ import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.timer.R
 import com.untangle.feature.timer.data.TimerSessionHolder
 import com.untangle.feature.timer.data.repository.TimerTaskRepository
+import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.domain.model.TimerSession
 import com.untangle.feature.timer.domain.model.isPaused
 import com.untangle.feature.timer.domain.model.remainingMillis
-import com.untangle.feature.timer.service.ACTION_FINISH
-import com.untangle.feature.timer.service.ACTION_PAUSE
-import com.untangle.feature.timer.service.ACTION_RESUME
+import com.untangle.feature.timer.service.TimerCommands
 import com.untangle.feature.timer.service.formatRemaining
-import com.untangle.feature.timer.service.sendTimerCommand
-import com.untangle.feature.timer.service.startTimerSession
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -54,16 +46,9 @@ internal fun TimerScreen(
 ) {
     val context = LocalContext.current
     val session by viewModel.session.collectAsStateWithLifecycle()
+    val nowElapsed by viewModel.nowElapsed.collectAsStateWithLifecycle()
     val title by remember(taskId) { viewModel.observeTitle(taskId) }
         .collectAsStateWithLifecycle(initialValue = "")
-
-    var nowElapsed by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1_000)
-            nowElapsed = SystemClock.elapsedRealtime()
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -92,7 +77,13 @@ internal fun TimerScreen(
         if (running == null) {
             UntangleButton(
                 text = stringResource(R.string.timer_start_button),
-                onClick = { context.startTimerSession(taskId, DEFAULT_DURATION_MILLIS) },
+                onClick = {
+                    viewModel.commands.start(
+                        taskId,
+                        DEFAULT_DURATION_MILLIS,
+                        TimerMode.POMODORO,
+                    )
+                },
             )
         } else {
             UntangleButton(
@@ -101,14 +92,13 @@ internal fun TimerScreen(
                     else R.string.timer_stop_button,
                 ),
                 onClick = {
-                    context.sendTimerCommand(
-                        if (running.isPaused) ACTION_RESUME else ACTION_PAUSE,
-                    )
+                    if (running.isPaused) viewModel.commands.resume()
+                    else viewModel.commands.pause()
                 },
             )
             UntangleButton(
                 text = stringResource(R.string.timer_finish_button),
-                onClick = { context.sendTimerCommand(ACTION_FINISH) },
+                onClick = { viewModel.commands.finish() },
                 role = UntangleButtonRole.Secondary,
             )
         }
@@ -120,9 +110,11 @@ internal fun TimerScreen(
 internal class TimerScreenViewModel @Inject constructor(
     holder: TimerSessionHolder,
     private val tasks: TimerTaskRepository,
+    val commands: TimerCommands,
 ) : ViewModel() {
 
     val session: StateFlow<TimerSession?> = holder.session
+    val nowElapsed: StateFlow<Long> = holder.nowElapsed
 
     fun observeTitle(taskId: String): Flow<String> =
         tasks.observeTask(taskId).map { it?.title.orEmpty() }

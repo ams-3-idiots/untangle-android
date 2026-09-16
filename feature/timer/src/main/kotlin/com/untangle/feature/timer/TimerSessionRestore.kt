@@ -1,12 +1,9 @@
 package com.untangle.feature.timer
 
-import android.content.Context
 import android.os.SystemClock
 import com.untangle.feature.timer.data.TimerSessionHolder
 import com.untangle.feature.timer.data.repository.TimerSessionStore
-import com.untangle.feature.timer.service.ACTION_RESTORE
-import com.untangle.feature.timer.service.sendTimerCommand
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.untangle.feature.timer.service.TimerCommands
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -16,17 +13,18 @@ import javax.inject.Singleton
  */
 @Singleton
 class TimerSessionRestore @Inject internal constructor(
-    @ApplicationContext private val context: Context,
     private val store: TimerSessionStore,
     private val holder: TimerSessionHolder,
+    private val commands: TimerCommands,
 ) {
 
     /** 여러 번 불려도 안전하다 — 홀더에 세션이 있으면 이미 돌고 있다는 뜻이다. */
     suspend fun restore() {
         if (holder.session.value != null) return
-        val session = store.restore(SystemClock.elapsedRealtime()) ?: return
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val session = store.restore(nowElapsed) ?: return
         // 서비스가 홀더에서 세션을 읽으므로 인텐트보다 먼저 채운다.
-        holder.set(session)
-        context.sendTimerCommand(ACTION_RESTORE)
+        holder.set(session, nowElapsed)
+        commands.restore()
     }
 }

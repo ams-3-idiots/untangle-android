@@ -5,6 +5,8 @@
     <string name="timer_resume_button">재개</string>
     <string name="timer_finish_button">종료</string>
 
+    <string name="timer_finished_body">시간이 다 됐어요</string>
+
     <string name="timer_channel_name">진행 중인 타이머</string>
 
     <!-- 60분을 넘어도 시간 단위로 올리지 않는다 — 한 세션은 최대 180분이고 분이 계속 줄어드는 편이 읽기 쉽다. -->
