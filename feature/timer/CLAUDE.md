@@ -44,10 +44,10 @@
 - **`service/`는 `presentation/`·`data/`·`domain/`의 형제로 둔 넷째 패키지다** — foreground service는 화면도 데이터 계층도 도메인도 아닌 플랫폼 진입점이라, 셋 중 어디에 넣어도 그 계층의 뜻이 흐려진다. `data/di/`는 두지 않는다 — 생성자 주입만으로 Hilt가 전부 제공해 `@Module`이 필요 없다.
 - **공개 표면은 최소** — `timerEntry`(Nav3 진입점)와 `TimerSessionRestore`(app이 부르는 복원 진입점) 둘만 `public`이고 후자는 생성자가 `internal`이라 주입으로만 얻는다. 스펙의 "진입점 Route만 public"에서 하나 늘어난 것은 세션을 Room에 남기기로 하면서(U9) 복원을 부르는 자리가 `app`이 됐기 때문이다.
 - **세션을 바꾸는 통로는 서비스 하나** — 화면과 알림이 같은 액션 인텐트로 들어온다. 어느 한쪽이 홀더를 직접 고치면 두 표면이 갈린다.
-- **`startForeground`는 시작 요청 5초 안에** 불려야 한다 — 저장·틱보다 먼저 올린다.
+- **`startForeground`는 서비스가 뜨자마자 부른다** — 저장·틱보다 먼저 올린다. 승격이 늦으면 시스템이 프로세스를 죽이고 `ForegroundServiceDidNotStartInTimeException`을 남긴다. 제한 시간은 기기·버전·`DeviceConfig`마다 달라 코드나 문서에 숫자로 박지 않는다(플랫폼 문서도 "ANR 간격에 준하는 시간"이라고만 한다).
 - **세션을 끝낼 때는 `store.clear()`가 끝난 뒤 `stopSelf()`** — 순서가 바뀌면 `onDestroy`의 `scope.cancel()`이 지우기를 취소한다.
 - **알림 액션 `PendingIntent`는 `getForegroundService`** — 서비스가 이미 내려간 뒤의 탭이 백그라운드 시작 제한에 걸리지 않게 한다. 그 경로에서 세션이 없으면 알림만 내리고 **저장된 행은 건드리지 않는다**(복원 전일 수 있다).
-- **서비스 유형은 `specialUse`** — `shortService`는 3분 제한이 있어 최대 180분인 포모를 담지 못하고, 나머지 유형은 이 용도와 뜻이 맞지 않는다. Play Console의 유형 심사는 프로덕션 트랙 제출 시점의 별도 항목이다.
+- **서비스 유형은 `specialUse`** — `shortService`는 3분 제한이 있어 최대 180분인 포모를 담지 못하고, 나머지 유형은 이 용도와 뜻이 맞지 않는다. Play Console의 유형 심사는 프로덕션 트랙 제출 시점의 별도 항목이다. 사유를 싣는 property 이름은 `PackageManager.PROPERTY_SPECIAL_USE_FGS_SUBTYPE`의 값(`android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE`)과 **정확히 같아야** 한다 — 값은 자유 형식이지만 키가 다르면 플랫폼이 그 문자열을 읽지 못한다.
 - **여는 Activity는 FQCN 문자열**(`com.untangle.app.MainActivity`) — 이 모듈은 `app`을 의존할 수 없다. Activity 리네임 시 동반 수정 대상이다.
 - 남은 시간 표시는 `MM:SS`이며 60분을 넘어도 시간 단위로 올리지 않는다. 마지막 1초가 `00:00`으로 보이지 않도록 올림한다.
 

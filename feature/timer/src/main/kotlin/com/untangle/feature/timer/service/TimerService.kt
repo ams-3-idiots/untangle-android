@@ -103,7 +103,7 @@ internal class TimerService : Service() {
             return
         }
         title = task.title
-        // `startForeground`는 시작 요청 5초 안에 불려야 한다 — 저장·틱보다 먼저 올린다.
+        // 승격이 늦으면 시스템이 프로세스를 죽인다(제한 시간은 기기·버전마다 다르다) — 저장·틱보다 먼저 올린다.
         ServiceCompat.startForeground(
             this,
             TIMER_NOTIFICATION_ID,
