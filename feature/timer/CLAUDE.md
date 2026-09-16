@@ -15,7 +15,9 @@
 - `domain/model/Task`·`Subtask` — `TaskEntity`에서 **제목과 하위 작업의 체크 여부까지만** 옮긴 모델. 메모와 알림 시각은 옮기지 않는다.
 - `data/local/SessionLocalDataSource`(`@Singleton`) — **세션 상태의 소유자.** 세션의 사본은 프로세스에 하나뿐이고 서비스가 쓰며 화면이 읽는다. 서비스 인스턴스가 재생성되어도 이 값은 남으므로 **서비스는 세션 수명의 앵커이지 상태의 소유자가 아니다**(#403 U8 — `bindService`/`Binder` 대신 프로세스 범위 싱글턴을 고른 결정).
 - `data/repository/SessionRepository` — `data/local`을 감싸 두 스트림(`session`·`nowElapsed`)과 쓰기(`set`·`tick`)를 내는 얇은 위임. 화면과 서비스가 보는 것은 이쪽뿐이다.
-- `data/repository/TaskRepository` — `TaskDao`로 할 일과 하위 작업을 읽어 `Task`로 매핑. `TaskDao`에 부모 단건 관찰 쿼리가 없어 `observeTask`가 하위 작업 스트림에 부모 재읽기를 얹는다(Room 무효화가 테이블 단위라 제목만 바뀌어도 다시 방출된다).
+- `data/repository/TaskRepository` — `TaskDao`로 할 일과 하위 작업을 읽어 `Task`로 매핑. `TaskDao`에 부모 단건 관찰 쿼리가 없어 `observeTask`가 하위 작업 스트림에 부모 재읽기를 얹는다(Room 무효화가 테이블 단위라 제목만 바뀌어도 다시 방출된다). `setStatus`는 상태와 **완료 시각을 함께** 쓴다 — 완료면 지금 시각, 완료를 풀면 `null`이고 누적 집중 시간은 건드리지 않는다(이미 집중한 시간은 완료를 푼다고 사라지지 않는다). 시각을 만드는 것은 데이터 층 책임이라 화면·ViewModel은 `isDone`만 넘긴다.
+- `domain/model/FocusRecord` — 집중 구간 하나. 저장 시점에만 알 수 있는 값만 담고 **행 id와 생성 시각은 담지 않는다**(저장하는 쪽이 만든다).
+- `data/repository/FocusRecordRepository` — 구간 저장 경로. `FocusRecordDao`·`TaskDao`·`TransactionRunner`를 받아 **한 트랜잭션**으로 구간 행 삽입 + 귀속 대상(`taskId`) 누적 갱신 + `rootTaskId`가 다르면 부모 누적 갱신까지 쓴다. 한쪽만 쓰이면 화면이 보는 누적과 이력이 갈린다. **부모도 함께 올린다** — 할 일의 누적은 "그 할 일과 하위 작업 전체에 쓴 시간"이라, 하위 작업들의 누적 합과 부모의 누적은 일치하지 않는다. 행 id는 `tasks`와 같은 UUID 방식이고 `TimerMode.BREAK`는 저장할 `mode` 값이 없어 매핑이 깨진다(휴식은 구간을 만들지 않는다). **구간을 언제 확정하고 무엇에 귀속시킬지는 아직 부르는 곳이 없다**(#407).
 - `presentation/TimerContract`·`TimerViewModel` — **화면이 보는 값은 전부 `State`에서 파생한다**(`phase`·`remainingMillis`·`orderedSubtasks`). 계산해 둔 값을 필드로 들면 세션과 갈린다. ViewModel은 **세션을 자기 필드로 들지 않고 시계도 읽지 않는다**(#404 D4) — `SessionRepository`의 두 스트림을 구독하고 입력은 `TimerCommands`로 낸다. 할 일 id는 화면이 `Intent.Enter`로 한 번 넘긴다. 초기화·추가 집중·휴식 끝내기는 한 Intent(`BackToReady`)다 — 셋 다 세션을 버리고 준비로 가며 고른 길이는 남는다.
 - 하위 작업의 정렬은 **이 세션 동안 기억한 체크 순서**다 — 완료는 미완료 아래, 완료끼리는 나중에 체크한 것이 위. 세션 전부터 완료였던 항목은 순서가 없어 맨 아래다(저장된 완료 시각으로 바꾸는 일은 #402).
 - `service/TimerService`(`@AndroidEntryPoint`) — 세션이 시작될 때 foreground로 올라가고 버려질 때 내려간다. 명령은 `Intent` 액션으로 받고 1초마다 알림의 남은 시간을 갱신하며 그 틱이 `SessionRepository`의 `nowElapsed`를 민다. **포모는 남은 시간이 0에 닿아도 내려가지 않는다** — 완료 화면의 네 갈래를 기다려야 해서 세션을 남겨 둔 채 알림만 완료 문구로 바꾼다. 휴식만 스스로 정리한다.
@@ -28,8 +30,8 @@
 ## 여기 두지 않는 것
 - **`POST_NOTIFICATIONS` 선언과 요청 UI** → `app`이 갖는다. 이 권한이 거부된 상태에서도 **세션은 정상으로 시작하고 돈다** — 알림만 뜨지 않는다. 권한이 없다고 타이머를 막으면 사용자가 할 일을 시작할 수 없다.
 - **할 일 알림 채널** → `feature:notification`의 `task_reminder`. 이 모듈은 자기 채널(`timer_session`)을 만든다 — 할 일 알림과 타이머 알림은 사용자가 끄고 켜는 축이 다르다.
-- **할 일의 저장·수정** → `feature:todo`. 이 모듈이 `tasks`에 쓰는 것은 **상태 하나**뿐이다(하위 작업 체크·할 일 완료). 제목·메모·알림 시각의 편집은 열지 않는다.
-- **집중한 시간의 기록** → 아직 없다. `focus_records`와 누적 컬럼은 #402가 맡는다.
+- **할 일의 저장·수정** → `feature:todo`. 이 모듈이 `tasks`에 쓰는 것은 **상태(+완료 시각)와 누적 집중 초**뿐이다(하위 작업 체크·할 일 완료·구간 귀속). 제목·메모·알림 시각의 편집은 열지 않는다.
+- **집중 기록의 조회·통계** → 아직 없다. 이 모듈은 `focus_records`에 **쓰기만** 하고 읽어 보여주는 화면은 갖지 않는다(`FocusRecordDao.getByTask`의 소비처 없음).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - plugins: `untangle.android.feature`(→ `untangle.android.library.compose` + `untangle.android.hilt`). 화면이 있으므로 `feature:notification`과 달리 feature 플러그인을 쓴다.
@@ -51,7 +53,7 @@
 - 남은 시간 표시는 `MM:SS`이며 60분을 넘어도 시간 단위로 올리지 않는다. 마지막 1초가 `00:00`으로 보이지 않도록 올림한다.
 
 ## 관련 모듈
-- `:core:database` — `TaskDao`/`TaskEntity`(할 일 읽기)의 정의처.
+- `:core:database` — `TaskDao`/`TaskEntity`(할 일 읽기·상태/누적 쓰기)·`FocusRecordDao`/`FocusRecordEntity`(집중 구간)·`TransactionRunner`(두 쓰기를 묶는 seam)의 정의처.
 - `:core:navigation` — `TimerRoute(taskId)`의 정의처. `feature:todo`가 이 키로 타이머를 연다.
 - `:app` — `entryProvider`에 `timerEntry()`를 얹는다.
 - `:feature:todo` — `tasks`를 쓰는 쪽. 이 모듈을 **모르고**, 알 필요도 없다(변경은 Room `Flow`로 전파된다).
