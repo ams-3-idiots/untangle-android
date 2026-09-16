@@ -41,7 +41,8 @@
 - 금지: 모든 `feature:*`·`app`.
 
 ## 관례
-- **공개 표면은 최소** — `timerEntry`·`TimerSessionRestore`만 `public`.
+- **`service/`는 `presentation/`·`data/`·`domain/`의 형제로 둔 넷째 패키지다** — foreground service는 화면도 데이터 계층도 도메인도 아닌 플랫폼 진입점이라, 셋 중 어디에 넣어도 그 계층의 뜻이 흐려진다. `data/di/`는 두지 않는다 — 생성자 주입만으로 Hilt가 전부 제공해 `@Module`이 필요 없다.
+- **공개 표면은 최소** — `timerEntry`(Nav3 진입점)와 `TimerSessionRestore`(app이 부르는 복원 진입점) 둘만 `public`이고 후자는 생성자가 `internal`이라 주입으로만 얻는다. 스펙의 "진입점 Route만 public"에서 하나 늘어난 것은 세션을 Room에 남기기로 하면서(U9) 복원을 부르는 자리가 `app`이 됐기 때문이다.
 - **세션을 바꾸는 통로는 서비스 하나** — 화면과 알림이 같은 액션 인텐트로 들어온다. 어느 한쪽이 홀더를 직접 고치면 두 표면이 갈린다.
 - **`startForeground`는 시작 요청 5초 안에** 불려야 한다 — 저장·틱보다 먼저 올린다.
 - **세션을 끝낼 때는 `store.clear()`가 끝난 뒤 `stopSelf()`** — 순서가 바뀌면 `onDestroy`의 `scope.cancel()`이 지우기를 취소한다.
