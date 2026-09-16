@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.pressScaleClickable
@@ -65,20 +68,6 @@ internal fun TimerControls(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(TOGGLE_SIZE)
-                .clip(CircleShape)
-                .pressScaleClickable(onClick = onToggle)
-                .semantics { contentDescription = toggleLabel }
-                .background(colors.primary.strong, CircleShape),
-        ) {
-            Canvas(modifier = Modifier.size(GLYPH_SIZE)) {
-                if (paused) drawPlay(colors.staticWhite) else drawPause(colors.staticWhite)
-            }
-        }
-
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
                 .size(RESET_SIZE)
                 .clip(CircleShape)
                 .pressScaleClickable(onClick = onReset)
@@ -90,6 +79,20 @@ internal fun TimerControls(
                     .size(RESET_GLYPH_SIZE)
                     .background(colors.label.neutral, RoundedCornerShape(RESET_GLYPH_CORNER)),
             )
+        }
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(TOGGLE_SIZE)
+                .clip(CircleShape)
+                .pressScaleClickable(onClick = onToggle)
+                .semantics { contentDescription = toggleLabel }
+                .background(colors.primary.strong, CircleShape),
+        ) {
+            Canvas(modifier = Modifier.size(GLYPH_SIZE)) {
+                if (paused) drawPlay(colors.staticWhite) else drawPause(colors.staticWhite)
+            }
         }
     }
 }
@@ -121,4 +124,32 @@ private fun DrawScope.drawPlay(color: Color) {
         color = color,
         style = Stroke(width = PLAY_STROKE.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round),
     )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun TimerControlsPreview() {
+    UntangleTheme {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space4),
+            modifier = Modifier
+                .background(UntangleTheme.colors.background.gray)
+                .padding(UntangleTheme.dimens.space4),
+        ) {
+            TimerControls(
+                paused = false,
+                onToggle = {},
+                onReset = {},
+                toggleLabel = "중지",
+                resetLabel = "초기화",
+            )
+            TimerControls(
+                paused = true,
+                onToggle = {},
+                onReset = {},
+                toggleLabel = "재개",
+                resetLabel = "초기화",
+            )
+        }
+    }
 }
