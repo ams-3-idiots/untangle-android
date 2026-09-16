@@ -4,6 +4,11 @@
     <string name="timer_stop_button">중지</string>
     <string name="timer_resume_button">재개</string>
     <string name="timer_finish_button">종료</string>
+    <string name="timer_reset_button">초기화</string>
+    <string name="timer_extend_button">추가 집중</string>
+    <string name="timer_break_end_button">휴식 끝내기</string>
+    <string name="timer_break_button">5분 휴식</string>
+    <string name="timer_complete_button">할 일 완료</string>
 
     <string name="timer_finished_body">시간이 다 됐어요</string>
 

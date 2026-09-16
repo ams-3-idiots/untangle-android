@@ -15,6 +15,8 @@
 - `data/TimerSessionHolder`(`@Singleton`) — **세션 상태의 소유자.** 세션의 사본은 프로세스에 하나뿐이고 서비스가 쓰며 화면이 읽는다. 서비스 인스턴스가 재생성되어도 이 값은 남으므로 **서비스는 세션 수명의 앵커이지 상태의 소유자가 아니다**(#403 U8 — `bindService`/`Binder` 대신 프로세스 범위 싱글턴을 고른 결정).
 - `data/repository/TimerSessionStore` — 세션의 Room 왕복. **단조 축 ↔ 벽시계 축 환산이 사는 유일한 자리**(아래 "세션의 영속과 복원").
 - `data/repository/TimerTaskRepository` — `TaskDao`로 할 일과 하위 작업을 읽어 `TimerTask`로 매핑. `TaskDao`에 부모 단건 관찰 쿼리가 없어 `observeTask`가 하위 작업 스트림에 부모 재읽기를 얹는다(Room 무효화가 테이블 단위라 제목만 바뀌어도 다시 방출된다).
+- `presentation/TimerContract`·`TimerViewModel` — **화면이 보는 값은 전부 `State`에서 파생한다**(`phase`·`remainingMillis`·`orderedSubtasks`). 계산해 둔 값을 필드로 들면 세션과 갈린다. ViewModel은 **세션을 자기 필드로 들지 않고 시계도 읽지 않는다**(#404 D4) — 홀더의 두 스트림을 구독하고 입력은 `TimerCommands`로 낸다. 할 일 id는 화면이 `Intent.Enter`로 한 번 넘긴다. 초기화·추가 집중·휴식 끝내기는 한 Intent(`BackToReady`)다 — 셋 다 세션을 버리고 준비로 가며 고른 길이는 남는다.
+- 하위 작업의 정렬은 **이 세션 동안 기억한 체크 순서**다 — 완료는 미완료 아래, 완료끼리는 나중에 체크한 것이 위. 세션 전부터 완료였던 항목은 순서가 없어 맨 아래다(저장된 완료 시각으로 바꾸는 일은 #402).
 - `service/TimerService`(`@AndroidEntryPoint`) — 세션이 시작될 때 foreground로 올라가고 끝나거나 버려질 때 내려간다. 명령은 `Intent` 액션으로 받고 1초마다 알림의 남은 시간을 갱신한다.
 - `service/TimerServiceCommands` — 액션 상수와 인텐트 헬퍼. **화면과 알림이 같은 지점으로 들어온다** — 세션을 바꾸는 통로가 서비스 하나여야 두 표면이 갈리지 않는다.
 - `service/TimerNotifier` — 채널(`timer_session`, `IMPORTANCE_LOW`)·알림 구성·액션 `PendingIntent`. 알림 small icon은 `core:designsystem`의 `ic_untangle_time`을 쓴다.
@@ -33,7 +35,7 @@
 ## 여기 두지 않는 것
 - **`POST_NOTIFICATIONS` 선언과 요청 UI** → `app`이 갖는다. 이 권한이 거부된 상태에서도 **세션은 정상으로 시작하고 돈다** — 알림만 뜨지 않는다. 권한이 없다고 타이머를 막으면 사용자가 할 일을 시작할 수 없다.
 - **할 일 알림 채널** → `feature:notification`의 `task_reminder`. 이 모듈은 자기 채널(`timer_session`)을 만든다 — 할 일 알림과 타이머 알림은 사용자가 끄고 켜는 축이 다르다.
-- **할 일의 저장·수정** → `feature:todo`. 이 모듈은 `tasks`를 읽기만 한다(하위 작업 체크와 할 일 완료 쓰기는 #404가 연다).
+- **할 일의 저장·수정** → `feature:todo`. 이 모듈이 `tasks`에 쓰는 것은 **상태 하나**뿐이다(하위 작업 체크·할 일 완료). 제목·메모·알림 시각의 편집은 열지 않는다.
 - **집중한 시간의 기록** → 아직 없다. `focus_records`와 누적 컬럼은 #402가 맡는다.
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)

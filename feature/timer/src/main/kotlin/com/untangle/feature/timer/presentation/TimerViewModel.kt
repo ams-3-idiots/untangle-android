@@ -1,0 +1,121 @@
+package com.untangle.feature.timer.presentation
+
+import androidx.lifecycle.viewModelScope
+import com.untangle.core.common.base.BaseViewModel
+import com.untangle.feature.timer.data.TimerSessionHolder
+import com.untangle.feature.timer.data.repository.TimerTaskRepository
+import com.untangle.feature.timer.domain.model.TimerMode
+import com.untangle.feature.timer.service.TimerCommands
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * 세션을 자기 필드로 들지 않는다 — 화면과 함께 사라지는 이 클래스가 들면 화면이 닫힌 뒤의 알림이
+ * 무엇을 근거로 갱신되는지 답할 수 없다. 소유자는 [TimerSessionHolder]다.
+ */
+@HiltViewModel
+internal class TimerViewModel @Inject constructor(
+    holder: TimerSessionHolder,
+    private val tasks: TimerTaskRepository,
+    private val commands: TimerCommands,
+) : BaseViewModel<TimerContract.State, TimerContract.Intent, TimerContract.Event, TimerContract.SideEffect>(
+    TimerContract.State(),
+) {
+
+    private var taskId: String? = null
+
+    init {
+        combine(holder.session, holder.nowElapsed) { session, nowElapsed ->
+            TimerContract.Event.SessionChanged(session, nowElapsed)
+        }.onEach { dispatch(it) }.launchIn(viewModelScope)
+    }
+
+    override fun handleIntent(intent: TimerContract.Intent) {
+        when (intent) {
+            is TimerContract.Intent.Enter -> onEnter(intent.taskId)
+
+            is TimerContract.Intent.PickDuration ->
+                dispatch(TimerContract.Event.DurationPicked(intent.minutes.coerceIn(DURATION_MINUTES)))
+
+            TimerContract.Intent.Start -> {
+                dispatch(TimerContract.Event.SessionStarted)
+                start(currentState.durationMinutes, TimerMode.POMODORO)
+            }
+
+            TimerContract.Intent.Pause -> commands.pause()
+
+            TimerContract.Intent.Resume -> commands.resume()
+
+            TimerContract.Intent.StartBreak -> start(BREAK_MINUTES, TimerMode.BREAK)
+
+            is TimerContract.Intent.ToggleSubtask -> onToggleSubtask(intent.id)
+
+            TimerContract.Intent.CompleteTask -> onCompleteTask()
+
+            TimerContract.Intent.EndSession -> {
+                commands.finish()
+                setSideEffect(TimerContract.SideEffect.NavigateBack)
+            }
+
+            TimerContract.Intent.BackToReady -> commands.finish()
+        }
+    }
+
+    override fun reduce(state: TimerContract.State, event: TimerContract.Event): TimerContract.State =
+        when (event) {
+            // TODO(#400): 지워진 할 일(`task == null`)의 화면 표현이 정해지면 바꾼다 — 그때까지
+            //  마지막으로 읽은 값을 그대로 둔다.
+            is TimerContract.Event.TaskLoaded -> state.copy(
+                loading = false,
+                title = event.task?.title ?: state.title,
+                subtasks = event.task?.subtasks ?: state.subtasks,
+            )
+
+            is TimerContract.Event.SessionChanged ->
+                state.copy(session = event.session, nowElapsed = event.nowElapsed)
+
+            is TimerContract.Event.DurationPicked -> state.copy(durationMinutes = event.minutes)
+
+            is TimerContract.Event.SubtaskChecked -> {
+                val others = state.checkedOrder - event.id
+                state.copy(checkedOrder = if (event.checked) others + event.id else others)
+            }
+
+            TimerContract.Event.SessionStarted -> state.copy(checkedOrder = emptyList())
+        }
+
+    private fun onEnter(taskId: String) {
+        if (this.taskId == taskId) return
+        this.taskId = taskId
+        viewModelScope.launch {
+            tasks.observeTask(taskId).collect { dispatch(TimerContract.Event.TaskLoaded(it)) }
+        }
+    }
+
+    private fun start(minutes: Int, mode: TimerMode) {
+        val taskId = taskId ?: return
+        commands.start(taskId, minutes * MILLIS_PER_MINUTE, mode)
+    }
+
+    private fun onToggleSubtask(id: String) {
+        val subtask = currentState.subtasks.firstOrNull { it.id == id } ?: return
+        val checked = !subtask.isDone
+        dispatch(TimerContract.Event.SubtaskChecked(id, checked))
+        // 목록은 Room `Flow`가 다시 방출한다 — 여기서 손으로 고치면 두 벌이 갈린다.
+        viewModelScope.launch { tasks.setStatus(id, checked) }
+    }
+
+    private fun onCompleteTask() {
+        val taskId = taskId ?: return
+        viewModelScope.launch {
+            // 쓰기가 끝난 뒤 닫는다 — 먼저 닫으면 이 스코프가 취소돼 완료가 쓰이지 않는다.
+            tasks.setStatus(taskId, isDone = true)
+            commands.finish()
+            setSideEffect(TimerContract.SideEffect.NavigateBack)
+        }
+    }
+}

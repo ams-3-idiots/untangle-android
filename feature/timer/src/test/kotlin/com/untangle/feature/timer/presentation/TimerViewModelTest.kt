@@ -1,0 +1,124 @@
+package com.untangle.feature.timer.presentation
+
+import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.timer.data.TimerSessionHolder
+import com.untangle.feature.timer.data.repository.TimerTaskRepository
+import com.untangle.feature.timer.domain.model.TimerSubtask
+import com.untangle.feature.timer.domain.model.TimerTask
+import com.untangle.feature.timer.service.TimerCommands
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TimerViewModelTest {
+
+    private val tasks: TimerTaskRepository = mockk(relaxed = true)
+    private val commands: TimerCommands = mockk(relaxed = true)
+
+    private val stored = MutableStateFlow<TimerTask?>(null)
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        every { tasks.observeTask("t1") } returns stored
+        coEvery { tasks.setStatus(any(), any()) } answers {
+            val id = firstArg<String>()
+            val isDone = secondArg<Boolean>()
+            stored.value = stored.value?.let { task ->
+                task.copy(subtasks = task.subtasks.map { if (it.id == id) it.copy(isDone = isDone) else it })
+            }
+        }
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun viewModel() = TimerViewModel(
+        holder = TimerSessionHolder(),
+        tasks = tasks,
+        commands = commands,
+    )
+
+    @Test
+    fun `체크한 하위 작업은 미완료 아래로 내려가고 나중에 체크한 것이 그중 위에 온다`() = runTest {
+        stored.value = task(subtask("s0", isDone = true), subtask("s1"), subtask("s2"), subtask("s3"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+
+        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
+        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s3"))
+
+        // s0은 세션 전부터 완료라 체크 순서가 없어 맨 아래다.
+        assertThat(vm.uiState.value.orderedSubtasks.map { it.id })
+            .containsExactly("s2", "s3", "s1", "s0").inOrder()
+    }
+
+    @Test
+    fun `체크를 해제하면 미완료 자리로 돌아온다`() = runTest {
+        stored.value = task(subtask("s1"), subtask("s2"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+
+        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
+        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
+
+        assertThat(vm.uiState.value.orderedSubtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
+        assertThat(vm.uiState.value.checkedOrder).isEmpty()
+    }
+
+    @Test
+    fun `완료하지 않고 끝내기는 할 일 상태를 바꾸지 않는다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+
+        vm.handleIntent(TimerContract.Intent.EndSession)
+
+        coVerify(exactly = 0) { tasks.setStatus(any(), any()) }
+        assertThat(effects).containsExactly(TimerContract.SideEffect.NavigateBack)
+    }
+
+    @Test
+    fun `할 일 완료는 그 행을 done으로 쓴다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+
+        vm.handleIntent(TimerContract.Intent.CompleteTask)
+
+        coVerify(exactly = 1) { tasks.setStatus("t1", true) }
+        assertThat(effects).containsExactly(TimerContract.SideEffect.NavigateBack)
+    }
+
+    private fun TestScope.collectSideEffects(vm: TimerViewModel): List<TimerContract.SideEffect> {
+        val effects = mutableListOf<TimerContract.SideEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.sideEffect.collect { effects += it }
+        }
+        return effects
+    }
+
+    private fun task(vararg subtasks: TimerSubtask) =
+        TimerTask(id = "t1", title = "보고서 쓰기", subtasks = subtasks.toList())
+
+    private fun subtask(id: String, isDone: Boolean = false) =
+        TimerSubtask(id = id, title = id, isDone = isDone)
+}
