@@ -3,8 +3,8 @@ package com.untangle.feature.timer.presentation
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.timer.data.TimerSessionHolder
 import com.untangle.feature.timer.data.repository.TaskRepository
-import com.untangle.feature.timer.domain.model.TimerSubtask
-import com.untangle.feature.timer.domain.model.TimerTask
+import com.untangle.feature.timer.domain.model.Subtask
+import com.untangle.feature.timer.domain.model.Task
 import com.untangle.feature.timer.service.TimerCommands
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -29,7 +29,7 @@ class TimerViewModelTest {
     private val tasks: TaskRepository = mockk(relaxed = true)
     private val commands: TimerCommands = mockk(relaxed = true)
 
-    private val stored = MutableStateFlow<TimerTask?>(null)
+    private val stored = MutableStateFlow<Task?>(null)
 
     @Before
     fun setUp() {
@@ -116,9 +116,9 @@ class TimerViewModelTest {
         return effects
     }
 
-    private fun task(vararg subtasks: TimerSubtask) =
-        TimerTask(id = "t1", title = "보고서 쓰기", subtasks = subtasks.toList())
+    private fun task(vararg subtasks: Subtask) =
+        Task(id = "t1", title = "보고서 쓰기", subtasks = subtasks.toList())
 
     private fun subtask(id: String, isDone: Boolean = false) =
-        TimerSubtask(id = id, title = id, isDone = isDone)
+        Subtask(id = id, title = id, isDone = isDone)
 }

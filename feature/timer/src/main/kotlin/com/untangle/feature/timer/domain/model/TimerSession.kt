@@ -11,7 +11,7 @@ internal enum class TimerPhase { READY, RUNNING, PAUSED, FINISHED, BREAK }
  * 틱을 놓쳐도 값이 어긋나지 않게 한다.
  */
 internal data class TimerSession(
-    /** 세션마다 한 번 발급하고 복원을 넘어 유지한다 — 한 세션의 집중 구간들을 이 값으로 묶는다. */
+    /** 세션마다 한 번 발급한다 — 한 세션의 집중 구간들을 이 값으로 묶는다. */
     val id: String,
     val taskId: String,
     val mode: TimerMode,

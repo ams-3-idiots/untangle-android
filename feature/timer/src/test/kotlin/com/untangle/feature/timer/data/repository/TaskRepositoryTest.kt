@@ -3,7 +3,7 @@ package com.untangle.feature.timer.data.repository
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.feature.timer.domain.model.TimerSubtask
+import com.untangle.feature.timer.domain.model.Subtask
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -27,8 +27,8 @@ class TaskRepositoryTest {
 
         assertThat(task.title).isEqualTo("보고서 쓰기")
         assertThat(task.subtasks).containsExactly(
-            TimerSubtask(id = "s1", title = "자료 모으기", isDone = true),
-            TimerSubtask(id = "s2", title = "초안", isDone = false),
+            Subtask(id = "s1", title = "자료 모으기", isDone = true),
+            Subtask(id = "s2", title = "초안", isDone = false),
         ).inOrder()
     }
 

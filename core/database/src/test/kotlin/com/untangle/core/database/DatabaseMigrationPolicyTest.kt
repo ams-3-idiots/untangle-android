@@ -116,7 +116,7 @@ class DatabaseMigrationPolicyTest {
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 9
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 8
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.

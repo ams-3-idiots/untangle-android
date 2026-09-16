@@ -7,7 +7,6 @@ import android.os.IBinder
 import android.os.SystemClock
 import androidx.core.app.ServiceCompat
 import com.untangle.feature.timer.data.TimerSessionHolder
-import com.untangle.feature.timer.data.repository.TimerSessionStore
 import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.notification.TIMER_NOTIFICATION_ID
 import com.untangle.feature.timer.notification.TimerNotifier
@@ -41,8 +40,6 @@ private const val TICK_MILLIS = 1_000L
 internal class TimerService : Service() {
 
     @Inject lateinit var holder: TimerSessionHolder
-
-    @Inject lateinit var store: TimerSessionStore
 
     @Inject lateinit var tasks: TaskRepository
 
@@ -93,19 +90,10 @@ internal class TimerService : Service() {
         // 세션이 없는데 들어온 액션은 서비스가 내려간 뒤 남은 알림이다.
         val session = holder.session.value ?: return dismiss()
         when (intent?.action) {
-            ACTION_RESTORE -> restoreSession(session)
             ACTION_PAUSE -> applySession(session.pausedAt(SystemClock.elapsedRealtime()))
             ACTION_RESUME -> applySession(session.resumedAt(SystemClock.elapsedRealtime()))
             ACTION_FINISH -> stopSession()
         }
-    }
-
-    /** 되살아난 세션은 제목을 다시 읽어야 한다 — 알림 제목은 서비스 인스턴스와 함께 사라졌다. */
-    private suspend fun restoreSession(session: TimerSession) {
-        // 그 사이 지워진 할 일은 제목을 댈 수 없어 세션을 버린다.
-        val task = tasks.getTask(session.taskId) ?: return stopSession()
-        title = task.title
-        applySession(session)
     }
 
     private suspend fun start(taskId: String, durationMillis: Long, mode: TimerMode) {
@@ -129,10 +117,9 @@ internal class TimerService : Service() {
         applySession(session)
     }
 
-    private suspend fun applySession(session: TimerSession) {
+    private fun applySession(session: TimerSession) {
         val now = SystemClock.elapsedRealtime()
         holder.set(session, now)
-        store.save(session, now)
         if (session.isPaused) {
             ticker?.cancel()
             notifier.show(title, session.remainingMillis(now), session.phase(now))
@@ -164,11 +151,9 @@ internal class TimerService : Service() {
         }
     }
 
-    /** 저장된 행을 먼저 지우고 나서 내려간다 — 순서가 바뀌면 `onDestroy`가 지우기를 취소한다. */
-    private suspend fun stopSession() {
+    private fun stopSession() {
         ticker?.cancel()
         holder.set(null, SystemClock.elapsedRealtime())
-        store.clear()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -177,7 +162,6 @@ internal class TimerService : Service() {
         if (getStringExtra(EXTRA_MODE) == TimerMode.BREAK.name) TimerMode.BREAK
         else TimerMode.POMODORO
 
-    /** 세션이 없을 때의 정리 — 저장된 세션은 건드리지 않는다(아직 복원되지 않았을 수 있다). */
     private fun dismiss() {
         stopForeground(STOP_FOREGROUND_REMOVE)
         notifier.cancel()

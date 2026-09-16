@@ -11,9 +11,6 @@ internal const val ACTION_PAUSE = "com.untangle.feature.timer.PAUSE"
 internal const val ACTION_RESUME = "com.untangle.feature.timer.RESUME"
 internal const val ACTION_FINISH = "com.untangle.feature.timer.FINISH"
 
-/** 프로세스가 죽은 뒤 되살아난 세션을 서비스에 다시 얹는다 — 세션은 이미 홀더에 있다. */
-internal const val ACTION_RESTORE = "com.untangle.feature.timer.RESTORE"
-
 internal const val EXTRA_TASK_ID = "task_id"
 internal const val EXTRA_DURATION_MILLIS = "duration_millis"
 

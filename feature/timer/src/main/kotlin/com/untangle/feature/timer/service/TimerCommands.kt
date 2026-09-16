@@ -25,8 +25,6 @@ internal class TimerCommands @Inject constructor(
 
     fun finish() = send(ACTION_FINISH)
 
-    fun restore() = send(ACTION_RESTORE)
-
     private fun send(action: String) {
         context.startForegroundService(timerCommandIntent(context, action))
     }

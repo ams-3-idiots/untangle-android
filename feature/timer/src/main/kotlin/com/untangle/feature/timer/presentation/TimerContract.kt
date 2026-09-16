@@ -3,8 +3,8 @@ package com.untangle.feature.timer.presentation
 import com.untangle.core.common.base.BaseContract
 import com.untangle.feature.timer.domain.model.TimerPhase
 import com.untangle.feature.timer.domain.model.TimerSession
-import com.untangle.feature.timer.domain.model.TimerSubtask
-import com.untangle.feature.timer.domain.model.TimerTask
+import com.untangle.feature.timer.domain.model.Subtask
+import com.untangle.feature.timer.domain.model.Task
 import com.untangle.feature.timer.domain.model.phase
 import com.untangle.feature.timer.domain.model.remainingMillis
 
@@ -19,7 +19,7 @@ internal interface TimerContract {
     data class State(
         val loading: Boolean = true,
         val title: String = "",
-        val subtasks: List<TimerSubtask> = emptyList(),
+        val subtasks: List<Subtask> = emptyList(),
         val checkedOrder: List<String> = emptyList(),
         val durationMinutes: Int = 25,
         val session: TimerSession? = null,
@@ -35,7 +35,7 @@ internal interface TimerContract {
          * 완료는 미완료 아래, 완료끼리는 나중에 체크한 것이 위. 세션 전부터 완료였던 항목은
          * [checkedOrder]에 없어 완료 구간의 맨 아래로 간다.
          */
-        val orderedSubtasks: List<TimerSubtask>
+        val orderedSubtasks: List<Subtask>
             get() = subtasks.sortedBy { subtask ->
                 if (!subtask.isDone) -1 else checkedOrder.size - checkedOrder.indexOf(subtask.id)
             }
@@ -71,7 +71,7 @@ internal interface TimerContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
 
-        data class TaskLoaded(val task: TimerTask?) : Event
+        data class TaskLoaded(val task: Task?) : Event
 
         data class SessionChanged(val session: TimerSession?, val nowElapsed: Long) : Event
 
