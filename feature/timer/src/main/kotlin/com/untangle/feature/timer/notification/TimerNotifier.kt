@@ -1,4 +1,4 @@
-package com.untangle.feature.timer.service
+package com.untangle.feature.timer.notification
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -10,6 +10,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.untangle.feature.timer.R
 import com.untangle.feature.timer.domain.model.TimerPhase
+import com.untangle.feature.timer.service.ACTION_PAUSE
+import com.untangle.feature.timer.service.ACTION_RESUME
+import com.untangle.feature.timer.service.timerCommandIntent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import com.untangle.core.designsystem.R as DesignsystemR

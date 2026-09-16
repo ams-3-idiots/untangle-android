@@ -21,7 +21,7 @@
 - `service/TimerService`(`@AndroidEntryPoint`) — 세션이 시작될 때 foreground로 올라가고 버려질 때 내려간다. 명령은 `Intent` 액션으로 받고 1초마다 알림의 남은 시간을 갱신하며 그 틱이 홀더의 `nowElapsed`를 민다. **포모는 남은 시간이 0에 닿아도 내려가지 않는다** — 완료 화면의 네 갈래를 기다려야 해서 세션을 홀더에 둔 채 알림만 완료 문구로 바꾼다. 휴식만 스스로 정리한다.
 - `service/TimerCommands` — 화면·알림이 서비스로 들어가는 주입 가능한 통로. **세션을 바꾸는 통로가 서비스 하나여야 두 표면이 갈리지 않는다.** `Context`를 여기 가둬 ViewModel이 들지 않게 한다(들면 유닛 테스트에서 그 경로를 부를 수 없다).
 - `service/TimerServiceCommands` — 액션 상수와 인텐트 헬퍼. 알림도 이 헬퍼로 같은 인텐트를 만든다.
-- `service/TimerNotifier` — 채널(`timer_session`, `IMPORTANCE_LOW`)·알림 구성·액션 `PendingIntent`. 화면과 같은 `TimerPhase`를 보고 그리며 **시간이 흐르지 않는 상태(완료·휴식)에는 액션 버튼을 붙이지 않는다** — 누를 것이 없고 다음 갈래는 화면이 묻는다. 알림 small icon은 `core:designsystem`의 `ic_untangle_time`을 쓴다.
+- `notification/TimerNotifier` — 채널(`timer_session`, `IMPORTANCE_LOW`)·알림 구성·액션 `PendingIntent`·`formatRemaining`(`MM:SS` 변환 — 알림과 화면이 같은 형식을 써야 해 한 자리에 둔다). 채널은 이 클래스가 만들어질 때 함께 만든다(멱등이라 밖에 초기화 지점을 두면 그 호출 순서가 계약이 된다). 화면과 같은 `TimerPhase`를 보고 그리며 **시간이 흐르지 않는 상태(완료·휴식)에는 액션 버튼을 붙이지 않는다** — 누를 것이 없고 다음 갈래는 화면이 묻는다. 알림 small icon은 `core:designsystem`의 `ic_untangle_time`을 쓴다.
 - `res/values/strings.xml` — `timer_` 접두(접근성 라벨은 `timer_cd_`).
 - 매니페스트: `FOREGROUND_SERVICE`·`FOREGROUND_SERVICE_SPECIAL_USE` + `TimerService` 선언(`specialUse` + 사유 프로퍼티).
 
@@ -46,7 +46,7 @@
 - 금지: 모든 `feature:*`·`app`.
 
 ## 관례
-- **`service/`는 `presentation/`·`data/`·`domain/`의 형제로 둔 넷째 패키지다** — foreground service는 화면도 데이터 계층도 도메인도 아닌 플랫폼 진입점이라, 셋 중 어디에 넣어도 그 계층의 뜻이 흐려진다. `data/di/`는 두지 않는다 — 생성자 주입만으로 Hilt가 전부 제공해 `@Module`이 필요 없다.
+- **`service/`와 `notification/`은 `presentation/`·`data/`·`domain/`의 형제다** — foreground service도 알림도 화면·데이터 계층·도메인 어디에도 맞지 않는 플랫폼 표면이라, 셋 중 하나에 넣으면 그 계층의 뜻이 흐려진다. 알림을 `service/` 안에 두지 않는 것은 그것이 서비스의 부품이 아니라 **서비스와 나란한 또 하나의 출력 표면**이기 때문이다(화면도 `formatRemaining`을 같이 쓴다). `data/di/`는 두지 않는다 — 생성자 주입만으로 Hilt가 전부 제공해 `@Module`이 필요 없다.
 - **공개 표면은 최소** — `timerEntry`(Nav3 진입점)와 `TimerSessionRestore`(app이 부르는 복원 진입점) 둘만 `public`이고 후자는 생성자가 `internal`이라 주입으로만 얻는다. 스펙의 "진입점 Route만 public"에서 하나 늘어난 것은 세션을 Room에 남기기로 하면서(U9) 복원을 부르는 자리가 `app`이 됐기 때문이다.
 - **세션을 바꾸는 통로는 서비스 하나** — 화면과 알림이 같은 액션 인텐트로 들어온다. 어느 한쪽이 홀더를 직접 고치면 두 표면이 갈린다.
 - **초기화·추가 집중·휴식 끝내기·완료하지 않고 끝내기는 같은 액션**(`ACTION_FINISH`)이다 — 서비스 입장에서 넷 다 "세션을 버리고 내려간다"로 같고, 갈라지는 것은 화면이 그다음 무엇을 그리느냐뿐이다.

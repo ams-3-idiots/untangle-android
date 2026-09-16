@@ -24,7 +24,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.timer.R
 import com.untangle.feature.timer.domain.model.TimerPhase
-import com.untangle.feature.timer.service.formatRemaining
+import com.untangle.feature.timer.notification.formatRemaining
 
 // TODO(#405): 준비·진행·완료·휴식 화면은 이 파일을 통째로 대체한다 — 지금은 상태 전이를 눈으로
 //  확인하는 최소 배선이다.
