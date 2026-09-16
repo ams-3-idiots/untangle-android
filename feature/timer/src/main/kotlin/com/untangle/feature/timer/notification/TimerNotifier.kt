@@ -15,7 +15,6 @@ import com.untangle.feature.timer.service.ACTION_RESUME
 import com.untangle.feature.timer.service.timerCommandIntent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import com.untangle.core.designsystem.R as DesignsystemR
 
 private const val CHANNEL_ID = "timer_session"
 
@@ -46,7 +45,7 @@ internal class TimerNotifier @Inject constructor(
 
     fun build(title: String, remainingMillis: Long, phase: TimerPhase): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(DesignsystemR.drawable.ic_untangle_time)
+            .setSmallIcon(R.drawable.ic_notification_timer)
             .setContentTitle(title)
             .setContentText(
                 if (phase == TimerPhase.FINISHED) context.getString(R.string.timer_finished_body)

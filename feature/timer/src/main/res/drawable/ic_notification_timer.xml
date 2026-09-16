@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 알림 small icon 자산. `core:designsystem`을 쓰지 않는 이유는 ic_notification_reminder.xml과 같다 —
+     플랫폼은 small icon의 알파 채널만 읽어 흰 실루엣으로 렌더하므로 화면용 글리프와 쓰임이 갈리고,
+     리소스 하나로 모듈 의존 엣지를 늘리지 않는다.
+     path는 ic_launcher_monochrome.xml 원본 그대로(원 중심 (54,54) r27을 눈으로 evenOdd 도려낸 한 덩어리).
+     그 글리프의 실제 바운딩 박스는 x:[27,81] y:[27,81]인 54x54 정사각형이라 viewport를 54로 잡고
+     group을 (-27,-27) translate해 박스 원점을 캔버스 원점에 맞춘다 — 그래야 24dp 캔버스를 꽉 채운다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="54"
+    android:viewportHeight="54">
+    <group
+        android:translateX="-27"
+        android:translateY="-27">
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M54,27a27,27 0 1 1 0,54a27,27 0 1 1 0,-54zM38.912,46.852a3.176,3.176 0 0 1 6.353,0v3.972a3.176,3.176 0 0 1 -6.353,0zM50.824,46.852a3.176,3.176 0 0 1 6.353,0v3.972a3.176,3.176 0 0 1 -6.353,0z" />
+    </group>
+</vector>
