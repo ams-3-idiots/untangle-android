@@ -10,7 +10,8 @@
 
 ## 여기 두는 것
 - `timerEntry()`(**public** — Nav3 진입점). 나머지 심볼은 전부 `internal`.
-- `domain/model/TimerSession` — 종료 시각을 **단조 축**(`SystemClock.elapsedRealtime()`)으로 드는 세션. 남은 시간은 `remainingMillis(nowElapsed)`로 **역산**하고 매 초 빼지 않는다(틱을 놓쳐도 다음 틱에서 값이 맞는다). 정지 구간을 따로 누적하지 않는다 — `endsAtElapsed`와 `pausedAtElapsed` 두 값이면 남은 시간과 재개 후 종료 시각이 모두 나온다. `domain/`은 `core:common`을 의존하지 않는다(계약 §1.7). `id`·`startedAt`·`plannedMillis`는 **아직 읽는 곳이 없다** — 집중 구간 기록(#406)이 받을 값이고, 세션이 시작될 때가 아니면 소급해 채울 수 없어 처음부터 들고 있는다.
+- `domain/model/TimerSession` — 종료 시각을 **단조 축**(`SystemClock.elapsedRealtime()`)으로 드는 세션. 남은 시간은 `remainingMillis(nowElapsed)`로 **역산**하고 매 초 빼지 않는다(틱을 놓쳐도 다음 틱에서 값이 맞는다). 남은 시간에는 정지 누적이 필요 없다 — `endsAtElapsed`와 `pausedAtElapsed` 두 값이면 남은 시간과 재개 후 종료 시각이 나온다. **구간은 다르다**: 직전 확정 지점을 단조·벽시계 두 축으로(`segmentStartedAtElapsed`·`segmentStartedAt`) 들고 그 구간 안의 정지 누적(`pausedInSegmentMillis`)을 함께 세야 체크 사이의 초가 나온다. `domain/`은 `core:common`을 의존하지 않는다(계약 §1.7).
+- `domain/model`의 `segmentSeconds`·`segmentRecord`·`segmentConfirmedAt` — **구간을 자르고 옮기는 판정 전부**(#407 R3). 확정 지점은 하위 작업 체크와 세션 종료 둘뿐이고, 구간의 초는 흐른 시간에서 그 구간의 정지분을 뺀 값이다. `segmentRecord`는 **휴식 세션과 60초 미만 구간에 `null`**을 준다(휴식은 집중한 시간이 아니고, 1분이 되지 않는 구간은 남기지 않는다 — #402 U1). `rootTaskId`는 언제나 세션의 할 일이고 인자로 받은 `taskId`가 귀속 대상이다. 서비스가 아니라 도메인에 두는 것은 이 판정들이 유닛 테스트로 잡혀야 하기 때문이다.
 - `domain/model/TimerPhase`·`phase(nowElapsed)` — 준비·진행·정지·완료·휴식 다섯 상태를 세션 값에서 **파생**한다. 상태를 필드로 들지 않는 것은 `mode`·`pausedAtElapsed`·남은 시간에서 전부 나오기 때문이고, 화면과 알림이 이 한 함수를 함께 보므로 한쪽에만 있는 상태가 생기지 않는다(#404 R3).
 - `domain/model/Task`·`Subtask` — `TaskEntity`에서 **제목과 하위 작업의 체크 여부까지만** 옮긴 모델. 메모와 알림 시각은 옮기지 않는다.
 - `data/local/SessionLocalDataSource`(`@Singleton`) — **세션 상태의 소유자.** 세션의 사본은 프로세스에 하나뿐이고 서비스가 쓰며 화면이 읽는다. 서비스 인스턴스가 재생성되어도 이 값은 남으므로 **서비스는 세션 수명의 앵커이지 상태의 소유자가 아니다**(#403 U8 — `bindService`/`Binder` 대신 프로세스 범위 싱글턴을 고른 결정).
@@ -44,7 +45,7 @@
 - **세션은 프로세스 수명 동안 `data/local/SessionLocalDataSource`에만 산다 — 디스크에 남기지 않는다.** foreground service는 잘 죽지 않고, 실제로 죽는 가장 흔한 경우는 사용자가 앱을 밀어 없앤 것이라, 되살리면 껐는데 다시 켜지는 동작이 된다. 그래서 프로세스 안의 계산은 전부 단조 축(`SystemClock.elapsedRealtime()`)이면 되고 벽시계 축과의 환산도 필요 없다.
 - **`data/local/`은 사용자의 정보가 저장되고 조회되는 자리다** — 그것이 있으면 `presentation/`도 `service/`도 `data/repository/`를 거쳐 그 데이터에 닿고 보관 클래스를 직접 주입받지 않는다(`SessionRepository`↔`SessionLocalDataSource`는 `TaskRepository`↔`TaskDao`와 같은 모양).
 - **세션을 바꾸는 통로는 서비스 하나** — 화면과 알림이 같은 액션 인텐트로 들어온다. 어느 한쪽이 `SessionRepository`로 직접 쓰면 두 표면이 갈린다.
-- **초기화·추가 집중·휴식 끝내기·완료하지 않고 끝내기는 같은 액션**(`ACTION_FINISH`)이다 — 서비스 입장에서 넷 다 "세션을 버리고 내려간다"로 같고, 갈라지는 것은 화면이 그다음 무엇을 그리느냐뿐이다.
+- **세션을 내리는 두 길은 저장 여부로 갈린다** — `ACTION_FINISH`는 마지막 구간을 할 일 자신에게 귀속시켜 저장하고 내려가고(완료하지 않고 끝내기·할 일 완료), `ACTION_DISCARD`는 저장하지 않고 버린다(초기화·추가 집중·휴식 끝내기). 세션을 내리지 않는 셋째 확정 지점이 `ACTION_CHECK`다. 포모 시간이 다 되는 지점도 구간을 확정하므로 그 뒤 완료 화면에서 무엇을 눌러도 남은 구간은 1분 미만이다 — 중복 저장을 막는 별도 표시를 두지 않는다.
 - **승격은 `onStartCommand` 진입 지점에서 한 번**(`promote()`) — 진입이 `TimerCommands`·알림 액션(`getForegroundService`) 전부 `startForegroundService`라, **어느 분기로 끝나든** 한 번은 `startForeground`를 불러야 한다. 한 번도 승격하지 않은 채 `stopSelf()`하면 시스템이 `ForegroundServiceDidNotStartInTimeException`으로 앱을 죽인다 — 제한 시간을 기다리는 것이 아니라 **내려가는 그 자리에서** 죽이므로 "금방 끝나니 괜찮다"가 통하지 않는다(에뮬레이터 API 34 실측: 세션이 없는 상태로 알림 액션이 들어오면 시작 0.5초 만에 죽는다). 승격을 각 종료 경로에 두지 않고 진입에 둔 것은 새 종료 경로가 생겨도 규칙이 저절로 지켜지게 하기 위해서다. 제한 시간은 기기·버전·`DeviceConfig`마다 달라 코드나 문서에 숫자로 박지 않는다(플랫폼 문서도 "ANR 간격에 준하는 시간"이라고만 한다).
 - **승격에 쓰는 알림은 그 시점에 아는 값으로 만든다** — 진입 지점은 이 호출이 어느 분기로 끝날지 모른다. 제목과 남은 시간은 뒤따르는 `applySession`의 갱신이 채우고, 곧바로 내려가는 경로에서는 `dismiss`가 거둔다.
 - **알림 액션 `PendingIntent`는 `getForegroundService`** — 서비스가 이미 내려간 뒤의 탭이 백그라운드 시작 제한에 걸리지 않게 한다. 그 경로에서 세션이 없으면 알림만 내린다.
