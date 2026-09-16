@@ -9,10 +9,12 @@ private const val MINUTE = 60_000L
 class TimerSessionTest {
 
     private val session = TimerSession(
+        id = "s1",
         taskId = "t1",
         mode = TimerMode.POMODORO,
         endsAtElapsed = 25 * MINUTE,
         startedAt = Instant.parse("2026-09-16T09:00:00Z"),
+        plannedMillis = 25 * MINUTE,
     )
 
     @Test

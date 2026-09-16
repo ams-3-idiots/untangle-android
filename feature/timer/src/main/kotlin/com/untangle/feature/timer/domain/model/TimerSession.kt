@@ -11,12 +11,16 @@ internal enum class TimerPhase { READY, RUNNING, PAUSED, FINISHED, BREAK }
  * 틱을 놓쳐도 값이 어긋나지 않게 한다.
  */
 internal data class TimerSession(
+    /** 세션마다 한 번 발급하고 복원을 넘어 유지한다 — 한 세션의 집중 구간들을 이 값으로 묶는다. */
+    val id: String,
     val taskId: String,
     val mode: TimerMode,
     val endsAtElapsed: Long,
     /** 정지 시점의 단조 시각; null = 진행 중. */
     val pausedAtElapsed: Long? = null,
     val startedAt: Instant,
+    /** 정한 시간(밀리초 — 단조 축 값과 단위를 맞춘다); null = 시간 제한 없음. */
+    val plannedMillis: Long?,
 )
 
 internal fun TimerSession.remainingMillis(nowElapsed: Long): Long =

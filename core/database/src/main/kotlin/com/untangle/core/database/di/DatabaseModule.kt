@@ -70,9 +70,9 @@ private val MIGRATION_6_7 = object : Migration(6, 7) {
 private val MIGRATION_7_8 = object : Migration(7, 8) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `timer_session` (`id` INTEGER NOT NULL, `task_id` TEXT NOT NULL, " +
-                "`mode` TEXT NOT NULL, `ends_at` TEXT NOT NULL, `paused_at` TEXT, `started_at` TEXT NOT NULL, " +
-                "PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `timer_session` (`id` INTEGER NOT NULL, `session_id` TEXT NOT NULL, " +
+                "`task_id` TEXT NOT NULL, `mode` TEXT NOT NULL, `ends_at` TEXT NOT NULL, `paused_at` TEXT, " +
+                "`started_at` TEXT NOT NULL, `planned_seconds` INTEGER, PRIMARY KEY(`id`))",
         )
     }
 }

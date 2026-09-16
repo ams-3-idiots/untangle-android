@@ -48,6 +48,34 @@ class TimerSessionStoreTest {
     }
 
     @Test
+    fun `복원한 세션의 id는 저장한 값 그대로다`() = runTest {
+        store(at = START).save(session(endsAtElapsed = 25 * MINUTE), nowElapsed = 0L)
+
+        val restored = store(at = START.plusMillis(MINUTE)).restore(nowElapsed = 900_000L)!!
+
+        assertThat(restored.id).isEqualTo("s1")
+    }
+
+    @Test
+    fun `정한 시간은 초로 저장되어 밀리초로 돌아온다`() = runTest {
+        store(at = START).save(session(endsAtElapsed = 25 * MINUTE), nowElapsed = 0L)
+
+        assertThat(dao.row!!.plannedSeconds).isEqualTo(1_500)
+        assertThat(store(at = START).restore(nowElapsed = 0L)!!.plannedMillis).isEqualTo(25 * MINUTE)
+    }
+
+    @Test
+    fun `시간 제한이 없는 세션은 정한 시간이 null로 남는다`() = runTest {
+        store(at = START).save(
+            session(endsAtElapsed = 25 * MINUTE, plannedMillis = null),
+            nowElapsed = 0L,
+        )
+
+        assertThat(dao.row!!.plannedSeconds).isNull()
+        assertThat(store(at = START).restore(nowElapsed = 0L)!!.plannedMillis).isNull()
+    }
+
+    @Test
     fun `정지한 채 저장한 세션은 꺼져 있던 시간만큼 줄지 않는다`() = runTest {
         val paused = session(endsAtElapsed = 25 * MINUTE, pausedAtElapsed = 5 * MINUTE)
         store(at = START).save(paused, nowElapsed = 5 * MINUTE)
@@ -85,11 +113,17 @@ class TimerSessionStoreTest {
 
     private fun store(at: Instant) = TimerSessionStore(dao, Clock.fixed(at, ZoneOffset.UTC))
 
-    private fun session(endsAtElapsed: Long, pausedAtElapsed: Long? = null) = TimerSession(
+    private fun session(
+        endsAtElapsed: Long,
+        pausedAtElapsed: Long? = null,
+        plannedMillis: Long? = 25 * MINUTE,
+    ) = TimerSession(
+        id = "s1",
         taskId = "t1",
         mode = TimerMode.POMODORO,
         endsAtElapsed = endsAtElapsed,
         pausedAtElapsed = pausedAtElapsed,
         startedAt = START,
+        plannedMillis = plannedMillis,
     )
 }

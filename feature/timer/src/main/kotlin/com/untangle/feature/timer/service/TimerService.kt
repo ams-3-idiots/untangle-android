@@ -26,6 +26,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.util.UUID
 import javax.inject.Inject
 
 private const val TICK_MILLIS = 1_000L
@@ -106,10 +107,12 @@ internal class TimerService : Service() {
         val now = SystemClock.elapsedRealtime()
         // 세션은 한 번에 하나다 — 살아 있던 세션은 여기서 버려진다.
         val session = TimerSession(
+            id = UUID.randomUUID().toString(),
             taskId = taskId,
             mode = mode,
             endsAtElapsed = now + durationMillis,
             startedAt = Instant.now(),
+            plannedMillis = durationMillis,
         )
         // 승격이 늦으면 시스템이 프로세스를 죽인다(제한 시간은 기기·버전마다 다르다) — 저장·틱보다 먼저 올린다.
         ServiceCompat.startForeground(

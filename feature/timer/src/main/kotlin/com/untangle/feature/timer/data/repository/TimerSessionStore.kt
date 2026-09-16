@@ -30,11 +30,13 @@ internal class TimerSessionStore internal constructor(
         fun Long.toWall(): Instant = nowWall.plusMillis(this - nowElapsed)
         dao.upsert(
             TimerSessionEntity(
+                sessionId = session.id,
                 taskId = session.taskId,
                 mode = session.mode.toCode(),
                 endsAt = session.endsAtElapsed.toWall().toUtcIsoMillis(),
                 pausedAt = session.pausedAtElapsed?.toWall()?.toUtcIsoMillis(),
                 startedAt = session.startedAt.toUtcIsoMillis(),
+                plannedSeconds = session.plannedMillis?.let { (it / 1000L).toInt() },
             ),
         )
     }
@@ -51,11 +53,13 @@ internal class TimerSessionStore internal constructor(
             return null
         }
         return TimerSession(
+            id = row.sessionId,
             taskId = row.taskId,
             mode = row.mode.toTimerMode(),
             endsAtElapsed = nowElapsed + remaining,
             pausedAtElapsed = if (pausedAtWall != null) nowElapsed else null,
             startedAt = Instant.parse(row.startedAt),
+            plannedMillis = row.plannedSeconds?.let { it * 1000L },
         )
     }
 
