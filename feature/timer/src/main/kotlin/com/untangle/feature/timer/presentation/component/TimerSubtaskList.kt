@@ -1,5 +1,8 @@
 package com.untangle.feature.timer.presentation.component
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -26,6 +30,12 @@ import com.untangle.feature.timer.domain.model.Subtask
 
 private val ROW_HEIGHT = 44.dp
 private val ROW_CHECKBOX_SIZE = 24.dp
+
+// 체크한 행이 완료 자리로 내려가는 것은 눈이 따라갈 수 있어야 한다 — 보간이 없으면 행이 순간이동한다.
+private val ROW_PLACEMENT_SPEC = spring(
+    stiffness = Spring.StiffnessMediumLow,
+    visibilityThreshold = IntOffset.VisibilityThreshold,
+)
 
 @Composable
 internal fun TimerSubtaskList(
@@ -59,7 +69,11 @@ internal fun TimerSubtaskList(
             verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
         ) {
             items(items = subtasks, key = { it.id }) { subtask ->
-                SubtaskRow(subtask = subtask, onToggle = { onToggle(subtask.id) })
+                SubtaskRow(
+                    subtask = subtask,
+                    onToggle = { onToggle(subtask.id) },
+                    modifier = Modifier.animateItem(placementSpec = ROW_PLACEMENT_SPEC),
+                )
             }
         }
     }
@@ -69,9 +83,10 @@ internal fun TimerSubtaskList(
 private fun SubtaskRow(
     subtask: Subtask,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(ROW_HEIGHT)
             .background(UntangleTheme.colors.background.basic, UntangleTheme.shapes.lg)
