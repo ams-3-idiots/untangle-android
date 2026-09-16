@@ -53,8 +53,25 @@ internal class TimerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        promote()
         scope.launch { handle(intent) }
         return START_NOT_STICKY
+    }
+
+    /**
+     * 진입이 전부 `startForegroundService`라 어느 분기로 끝나든 한 번은 승격해야 한다 — 승격 없이
+     * 내려가면 시스템이 내려가는 그 자리에서 앱을 죽인다. 분기를 모른 채 부르므로 지금 아는 값으로
+     * 만들고, 뒤따르는 [applySession]이 내용을 채우거나 [dismiss]가 거둔다.
+     */
+    private fun promote() {
+        val session = holder.session.value
+        val now = SystemClock.elapsedRealtime()
+        ServiceCompat.startForeground(
+            this,
+            TIMER_NOTIFICATION_ID,
+            notifier.build(title, session?.remainingMillis(now) ?: 0L, session.phase(now)),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+        )
     }
 
     override fun onDestroy() {
@@ -86,13 +103,6 @@ internal class TimerService : Service() {
         // 그 사이 지워진 할 일은 제목을 댈 수 없어 세션을 버린다.
         val task = tasks.getTask(session.taskId) ?: return stopSession()
         title = task.title
-        val now = SystemClock.elapsedRealtime()
-        ServiceCompat.startForeground(
-            this,
-            TIMER_NOTIFICATION_ID,
-            notifier.build(title, session.remainingMillis(now), session.phase(now)),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-        )
         applySession(session)
     }
 
@@ -113,13 +123,6 @@ internal class TimerService : Service() {
             endsAtElapsed = now + durationMillis,
             startedAt = Instant.now(),
             plannedMillis = durationMillis,
-        )
-        // 승격이 늦으면 시스템이 프로세스를 죽인다(제한 시간은 기기·버전마다 다르다) — 저장·틱보다 먼저 올린다.
-        ServiceCompat.startForeground(
-            this,
-            TIMER_NOTIFICATION_ID,
-            notifier.build(title, durationMillis, session.phase(now)),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
         applySession(session)
     }
@@ -172,20 +175,8 @@ internal class TimerService : Service() {
         if (getStringExtra(EXTRA_MODE) == TimerMode.BREAK.name) TimerMode.BREAK
         else TimerMode.POMODORO
 
-    /**
-     * 세션이 없을 때의 정리 — 저장된 세션은 건드리지 않는다(아직 복원되지 않았을 수 있다).
-     *
-     * 승격했다가 곧바로 내리는 이유는 진입이 전부 `startForegroundService`이기 때문이다.
-     * 한 번도 승격하지 않은 채 내려가면 시스템이 `ForegroundServiceDidNotStartInTimeException`으로
-     * 앱을 죽인다 — 제한 시간을 기다리는 것이 아니라 내려가는 그 자리에서 죽인다.
-     */
+    /** 세션이 없을 때의 정리 — 저장된 세션은 건드리지 않는다(아직 복원되지 않았을 수 있다). */
     private fun dismiss() {
-        ServiceCompat.startForeground(
-            this,
-            TIMER_NOTIFICATION_ID,
-            notifier.build(title, remainingMillis = 0L, TimerPhase.READY),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-        )
         stopForeground(STOP_FOREGROUND_REMOVE)
         notifier.cancel()
         stopSelf()
