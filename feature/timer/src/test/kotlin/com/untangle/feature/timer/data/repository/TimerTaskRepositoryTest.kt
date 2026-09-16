@@ -5,8 +5,10 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.timer.domain.model.TimerSubtask
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -43,6 +45,34 @@ class TimerTaskRepositoryTest {
         stored(task("t1", "보고서 쓰기"), task("s1", "자료 모으기"))
 
         assertThat(repository.observeTask("t1").first()?.subtasks).hasSize(1)
+    }
+
+    @Test
+    fun `체크하면 done으로 쓴다`() = runTest {
+        coEvery { dao.setStatus(any(), any(), any()) } returns Unit
+
+        repository.setStatus("t1", isDone = true)
+
+        coVerify { dao.setStatus(id = "t1", status = "done", updatedAt = any()) }
+    }
+
+    @Test
+    fun `해제하면 active로 쓴다`() = runTest {
+        coEvery { dao.setStatus(any(), any(), any()) } returns Unit
+
+        repository.setStatus("t1", isDone = false)
+
+        coVerify { dao.setStatus(id = "t1", status = "active", updatedAt = any()) }
+    }
+
+    @Test
+    fun `updated_at은 tasks 시각 컬럼 포맷이다`() = runTest {
+        val updatedAt = slot<String>()
+        coEvery { dao.setStatus(any(), any(), capture(updatedAt)) } returns Unit
+
+        repository.setStatus("t1", isDone = true)
+
+        assertThat(updatedAt.captured).matches("""\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z""")
     }
 
     private fun stored(parent: TaskEntity?, vararg subtasks: TaskEntity) {

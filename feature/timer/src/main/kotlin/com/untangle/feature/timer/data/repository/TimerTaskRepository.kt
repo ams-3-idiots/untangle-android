@@ -1,5 +1,6 @@
 package com.untangle.feature.timer.data.repository
 
+import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.timer.domain.model.TimerSubtask
@@ -25,6 +26,15 @@ internal class TimerTaskRepository @Inject constructor(
         taskDao.observeSubtasks(taskId).map { subtasks ->
             taskDao.getTask(taskId)?.toTimerTask(subtasks)
         }
+
+    /** 하위 작업 체크와 부모 완료는 같은 `tasks` 행 쓰기라 하나로 받는다. */
+    suspend fun setStatus(taskId: String, isDone: Boolean) {
+        taskDao.setStatus(
+            id = taskId,
+            status = if (isDone) "done" else "active",
+            updatedAt = utcNowIsoMillis(),
+        )
+    }
 }
 
 private fun TaskEntity.toTimerTask(subtasks: List<TaskEntity>) = TimerTask(
