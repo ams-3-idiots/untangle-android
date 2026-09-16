@@ -4,6 +4,8 @@ import java.time.Instant
 
 internal enum class TimerMode { POMODORO, BREAK }
 
+internal enum class TimerPhase { READY, RUNNING, PAUSED, FINISHED, BREAK }
+
 /**
  * 종료 시각을 단조 축으로 들고 있는 세션. 남은 시간을 매 초 빼지 않고 [remainingMillis]로 역산해
  * 틱을 놓쳐도 값이 어긋나지 않게 한다.
@@ -30,3 +32,12 @@ internal fun TimerSession.resumedAt(nowElapsed: Long): TimerSession {
 
 internal fun TimerSession.pausedAt(nowElapsed: Long): TimerSession =
     if (isPaused) this else copy(pausedAtElapsed = nowElapsed)
+
+/** 화면과 알림이 같은 상태 집합을 보고 그린다 — 상태는 세션에서 파생하고 필드로 들지 않는다. */
+internal fun TimerSession?.phase(nowElapsed: Long): TimerPhase = when {
+    this == null -> TimerPhase.READY
+    mode == TimerMode.BREAK -> TimerPhase.BREAK
+    isPaused -> TimerPhase.PAUSED
+    remainingMillis(nowElapsed) == 0L -> TimerPhase.FINISHED
+    else -> TimerPhase.RUNNING
+}
