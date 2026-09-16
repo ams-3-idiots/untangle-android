@@ -2,7 +2,7 @@ package com.untangle.feature.timer.presentation
 
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
-import com.untangle.feature.timer.data.TimerSessionHolder
+import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.service.TimerCommands
@@ -15,12 +15,13 @@ import javax.inject.Inject
 
 /**
  * 세션을 자기 필드로 들지 않는다 — 화면과 함께 사라지는 이 클래스가 들면 화면이 닫힌 뒤의 알림이
- * 무엇을 근거로 갱신되는지 답할 수 없다. 소유자는 [TimerSessionHolder]다.
+ * 무엇을 근거로 갱신되는지 답할 수 없다. 소유자는 프로세스 범위의 `data/local`이고, 화면은
+ * [SessionRepository]를 거쳐 읽는다.
  */
 @HiltViewModel
 internal class TimerViewModel @Inject constructor(
-    holder: TimerSessionHolder,
-    private val tasks: TaskRepository,
+    sessionRepository: SessionRepository,
+    private val taskRepository: TaskRepository,
     private val commands: TimerCommands,
 ) : BaseViewModel<TimerContract.State, TimerContract.Intent, TimerContract.Event, TimerContract.SideEffect>(
     TimerContract.State(),
@@ -29,7 +30,7 @@ internal class TimerViewModel @Inject constructor(
     private var taskId: String? = null
 
     init {
-        combine(holder.session, holder.nowElapsed) { session, nowElapsed ->
+        combine(sessionRepository.session, sessionRepository.nowElapsed) { session, nowElapsed ->
             TimerContract.Event.SessionChanged(session, nowElapsed)
         }.onEach { dispatch(it) }.launchIn(viewModelScope)
     }
@@ -92,7 +93,7 @@ internal class TimerViewModel @Inject constructor(
         if (this.taskId == taskId) return
         this.taskId = taskId
         viewModelScope.launch {
-            tasks.observeTask(taskId).collect { dispatch(TimerContract.Event.TaskLoaded(it)) }
+            taskRepository.observeTask(taskId).collect { dispatch(TimerContract.Event.TaskLoaded(it)) }
         }
     }
 
@@ -106,14 +107,14 @@ internal class TimerViewModel @Inject constructor(
         val checked = !subtask.isDone
         dispatch(TimerContract.Event.SubtaskChecked(id, checked))
         // 목록은 Room `Flow`가 다시 방출한다 — 여기서 손으로 고치면 두 벌이 갈린다.
-        viewModelScope.launch { tasks.setStatus(id, checked) }
+        viewModelScope.launch { taskRepository.setStatus(id, checked) }
     }
 
     private fun onCompleteTask() {
         val taskId = taskId ?: return
         viewModelScope.launch {
             // 쓰기가 끝난 뒤 닫는다 — 먼저 닫으면 이 스코프가 취소돼 완료가 쓰이지 않는다.
-            tasks.setStatus(taskId, isDone = true)
+            taskRepository.setStatus(taskId, isDone = true)
             commands.finish()
             setSideEffect(TimerContract.SideEffect.NavigateBack)
         }

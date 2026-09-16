@@ -1,4 +1,4 @@
-package com.untangle.feature.timer.data
+package com.untangle.feature.timer.data.local
 
 import com.untangle.feature.timer.domain.model.TimerSession
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,7 +14,7 @@ import javax.inject.Singleton
  * 단조 시각도 여기서 함께 방출한다 — 읽는 쪽이 시계를 따로 읽으면 세션과 시각이 다른 순간을 가리킨다.
  */
 @Singleton
-internal class TimerSessionHolder @Inject constructor() {
+internal class SessionLocalDataSource @Inject constructor() {
 
     private val _session = MutableStateFlow<TimerSession?>(null)
     val session: StateFlow<TimerSession?> = _session.asStateFlow()

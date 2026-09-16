@@ -1,7 +1,8 @@
 package com.untangle.feature.timer.presentation
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.feature.timer.data.TimerSessionHolder
+import com.untangle.feature.timer.data.local.SessionLocalDataSource
+import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.domain.model.Subtask
 import com.untangle.feature.timer.domain.model.Task
@@ -26,7 +27,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimerViewModelTest {
 
-    private val tasks: TaskRepository = mockk(relaxed = true)
+    private val taskRepository: TaskRepository = mockk(relaxed = true)
     private val commands: TimerCommands = mockk(relaxed = true)
 
     private val stored = MutableStateFlow<Task?>(null)
@@ -34,8 +35,8 @@ class TimerViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        every { tasks.observeTask("t1") } returns stored
-        coEvery { tasks.setStatus(any(), any()) } answers {
+        every { taskRepository.observeTask("t1") } returns stored
+        coEvery { taskRepository.setStatus(any(), any()) } answers {
             val id = firstArg<String>()
             val isDone = secondArg<Boolean>()
             stored.value = stored.value?.let { task ->
@@ -50,8 +51,8 @@ class TimerViewModelTest {
     }
 
     private fun viewModel() = TimerViewModel(
-        holder = TimerSessionHolder(),
-        tasks = tasks,
+        sessionRepository = SessionRepository(SessionLocalDataSource()),
+        taskRepository = taskRepository,
         commands = commands,
     )
 
@@ -91,7 +92,7 @@ class TimerViewModelTest {
 
         vm.handleIntent(TimerContract.Intent.EndSession)
 
-        coVerify(exactly = 0) { tasks.setStatus(any(), any()) }
+        coVerify(exactly = 0) { taskRepository.setStatus(any(), any()) }
         assertThat(effects).containsExactly(TimerContract.SideEffect.NavigateBack)
     }
 
@@ -104,7 +105,7 @@ class TimerViewModelTest {
 
         vm.handleIntent(TimerContract.Intent.CompleteTask)
 
-        coVerify(exactly = 1) { tasks.setStatus("t1", true) }
+        coVerify(exactly = 1) { taskRepository.setStatus("t1", true) }
         assertThat(effects).containsExactly(TimerContract.SideEffect.NavigateBack)
     }
 

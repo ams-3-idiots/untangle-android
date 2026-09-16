@@ -6,7 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.SystemClock
 import androidx.core.app.ServiceCompat
-import com.untangle.feature.timer.data.TimerSessionHolder
+import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.notification.TIMER_NOTIFICATION_ID
 import com.untangle.feature.timer.notification.TimerNotifier
@@ -34,14 +34,15 @@ private const val TICK_MILLIS = 1_000L
 
 /**
  * 세션 수명의 앵커. 세션이 시작될 때 foreground로 올라가고 끝나거나 버려질 때 내려간다 —
- * 화면이 닫히는 것은 내려가는 조건이 아니다. 세션 상태의 소유자는 [TimerSessionHolder]다.
+ * 화면이 닫히는 것은 내려가는 조건이 아니다. 세션 상태의 소유자는 프로세스 범위의 `data/local`이고,
+ * 서비스는 [SessionRepository]를 거쳐 쓴다.
  */
 @AndroidEntryPoint
 internal class TimerService : Service() {
 
-    @Inject lateinit var holder: TimerSessionHolder
+    @Inject lateinit var sessionRepository: SessionRepository
 
-    @Inject lateinit var tasks: TaskRepository
+    @Inject lateinit var taskRepository: TaskRepository
 
     @Inject lateinit var notifier: TimerNotifier
 
@@ -63,7 +64,7 @@ internal class TimerService : Service() {
      * 만들고, 뒤따르는 [applySession]이 내용을 채우거나 [dismiss]가 거둔다.
      */
     private fun promote() {
-        val session = holder.session.value
+        val session = sessionRepository.session.value
         val now = SystemClock.elapsedRealtime()
         ServiceCompat.startForeground(
             this,
@@ -88,7 +89,7 @@ internal class TimerService : Service() {
             return
         }
         // 세션이 없는데 들어온 액션은 서비스가 내려간 뒤 남은 알림이다.
-        val session = holder.session.value ?: return dismiss()
+        val session = sessionRepository.session.value ?: return dismiss()
         when (intent?.action) {
             ACTION_PAUSE -> applySession(session.pausedAt(SystemClock.elapsedRealtime()))
             ACTION_RESUME -> applySession(session.resumedAt(SystemClock.elapsedRealtime()))
@@ -97,10 +98,10 @@ internal class TimerService : Service() {
     }
 
     private suspend fun start(taskId: String, durationMillis: Long, mode: TimerMode) {
-        val task = tasks.getTask(taskId)
+        val task = taskRepository.getTask(taskId)
         if (task == null || durationMillis <= 0L) {
             // 돌던 세션이 있으면 그대로 둔다 — 시작에 실패했다고 살아 있는 세션을 내리지 않는다.
-            if (holder.session.value == null) dismiss()
+            if (sessionRepository.session.value == null) dismiss()
             return
         }
         title = task.title
@@ -119,7 +120,7 @@ internal class TimerService : Service() {
 
     private fun applySession(session: TimerSession) {
         val now = SystemClock.elapsedRealtime()
-        holder.set(session, now)
+        sessionRepository.set(session, now)
         if (session.isPaused) {
             ticker?.cancel()
             notifier.show(title, session.remainingMillis(now), session.phase(now))
@@ -132,10 +133,10 @@ internal class TimerService : Service() {
         ticker?.cancel()
         ticker = scope.launch {
             while (true) {
-                val session = holder.session.value ?: return@launch
+                val session = sessionRepository.session.value ?: return@launch
                 val now = SystemClock.elapsedRealtime()
                 // 화면의 초 단위 갱신이 이 틱을 타고 간다.
-                holder.tick(now)
+                sessionRepository.tick(now)
                 val remaining = session.remainingMillis(now)
                 if (remaining == 0L) {
                     // 이 잡이 자기 자신을 취소하지 않도록 참조를 먼저 비운다.
@@ -153,7 +154,7 @@ internal class TimerService : Service() {
 
     private fun stopSession() {
         ticker?.cancel()
-        holder.set(null, SystemClock.elapsedRealtime())
+        sessionRepository.set(null, SystemClock.elapsedRealtime())
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
