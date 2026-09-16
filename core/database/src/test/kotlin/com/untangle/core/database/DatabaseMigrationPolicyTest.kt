@@ -62,16 +62,48 @@ class DatabaseMigrationPolicyTest {
         seedVersion6Database()
 
         val database = buildUntangleDatabase(context, DB_NAME)
-        // `remind_at` 로 거르는 것이 컬럼 존재까지 함께 단언한다 — 없으면 쿼리가 던진다.
+        // 새 컬럼으로 거르는 것이 컬럼 존재까지 함께 단언한다 — 없으면 쿼리가 던진다.
         val survivors = try {
             database.openHelper.writableDatabase
-                .query("SELECT title FROM tasks WHERE remind_at IS NULL")
+                .query(
+                    "SELECT title, focused_seconds, completed_at FROM tasks " +
+                        "WHERE remind_at IS NULL AND completed_at IS NULL",
+                )
+                .use { cursor ->
+                    buildList {
+                        while (cursor.moveToNext()) {
+                            add(Triple(cursor.getString(0), cursor.getInt(1), cursor.isNull(2)))
+                        }
+                    }
+                }
+        } finally {
+            database.close()
+        }
+
+        // 언제 완료했는지 알 수 없는 값을 지어내지 않으므로 기존 행의 완료 시각은 null 로 남는다.
+        assertThat(survivors).containsExactly(Triple(SEEDED_TITLE, 0, true))
+    }
+
+    @Test
+    fun `a shipped version 6 database gains the focus records table when upgraded`() {
+        seedVersion6Database()
+
+        val database = buildUntangleDatabase(context, DB_NAME)
+        val indices = try {
+            database.openHelper.writableDatabase.apply {
+                // 마이그레이션 DDL 이 내보낸 스키마와 어긋나면 Room 이 이 시점에 던진다.
+                query("SELECT COUNT(*) FROM focus_records").use { it.moveToFirst() }
+            }.query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'focus_records'")
                 .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
         } finally {
             database.close()
         }
 
-        assertThat(survivors).containsExactly(SEEDED_TITLE)
+        assertThat(indices).containsAtLeast(
+            "index_focus_records_task_id",
+            "index_focus_records_root_task_id",
+            "index_focus_records_started_at",
+        )
     }
 
 
@@ -116,7 +148,7 @@ class DatabaseMigrationPolicyTest {
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 8
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 9
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.

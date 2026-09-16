@@ -83,4 +83,10 @@ data class TaskEntity(
      */
     @ColumnInfo(name = "remind_at")
     val remindAt: String? = null,
+    /** 이 행에 누적된 집중 초. `focus_records` 구간 합의 사본이며, 어긋나면 그쪽이 정본이다. */
+    @ColumnInfo(name = "focused_seconds", defaultValue = "0")
+    val focusedSeconds: Int = 0,
+    /** 완료로 바뀐 시각([createdAt]과 같은 포맷); null = 완료 상태가 아니다. */
+    @ColumnInfo(name = "completed_at")
+    val completedAt: String? = null,
 )

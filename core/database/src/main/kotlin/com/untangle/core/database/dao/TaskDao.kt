@@ -137,17 +137,37 @@ interface TaskDao {
         updatedAt: String,
     )
 
-    @Query("UPDATE tasks SET status = :status, updated_at = :updatedAt WHERE id = :id")
-    suspend fun setStatus(id: String, status: String, updatedAt: String)
-
     /**
-     * 보관함 되돌리기. `planned_for`를 함께 재스탬프해야 한다 — 상태만 뒤집으면 지난 배정일에
-     * 묶인 채 활성이 되어 홈(날짜 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
+     * `completed_at` 은 `status` 와 이 한 지점에서만 함께 바뀐다 — 호출자가 빠뜨려 두 값이 어긋나지
+     * 않도록 인자를 필수로 둔다.
      */
     @Query(
         """
         UPDATE tasks
-        SET status = 'active', planned_for = :plannedFor, updated_at = :updatedAt
+        SET status = :status, completed_at = :completedAt, updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun setStatus(id: String, status: String, completedAt: String?, updatedAt: String)
+
+    @Query(
+        """
+        UPDATE tasks
+        SET focused_seconds = focused_seconds + :seconds, updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun addFocusedSeconds(id: String, seconds: Int, updatedAt: String)
+
+    /**
+     * 보관함 되돌리기. `planned_for`를 함께 재스탬프해야 한다 — 상태만 뒤집으면 지난 배정일에
+     * 묶인 채 활성이 되어 홈(날짜 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
+     * `completed_at` 도 함께 비운다 — 완료가 아닌 행에 완료 시각이 남으면 두 값이 어긋난다.
+     */
+    @Query(
+        """
+        UPDATE tasks
+        SET status = 'active', planned_for = :plannedFor, completed_at = NULL, updated_at = :updatedAt
         WHERE id = :id
         """,
     )
