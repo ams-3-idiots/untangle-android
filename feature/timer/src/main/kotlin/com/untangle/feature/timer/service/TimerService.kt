@@ -6,6 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.SystemClock
 import androidx.core.app.ServiceCompat
+import com.untangle.feature.timer.data.repository.FocusRecordRepository
 import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.notification.TIMER_NOTIFICATION_ID
@@ -18,6 +19,8 @@ import com.untangle.feature.timer.domain.model.pausedAt
 import com.untangle.feature.timer.domain.model.phase
 import com.untangle.feature.timer.domain.model.remainingMillis
 import com.untangle.feature.timer.domain.model.resumedAt
+import com.untangle.feature.timer.domain.model.segmentConfirmedAt
+import com.untangle.feature.timer.domain.model.segmentRecord
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +46,8 @@ internal class TimerService : Service() {
     @Inject lateinit var sessionRepository: SessionRepository
 
     @Inject lateinit var taskRepository: TaskRepository
+
+    @Inject lateinit var focusRecordRepository: FocusRecordRepository
 
     @Inject lateinit var notifier: TimerNotifier
 
@@ -93,7 +98,12 @@ internal class TimerService : Service() {
         when (intent?.action) {
             ACTION_PAUSE -> applySession(session.pausedAt(SystemClock.elapsedRealtime()))
             ACTION_RESUME -> applySession(session.resumedAt(SystemClock.elapsedRealtime()))
-            ACTION_FINISH -> stopSession()
+            ACTION_CHECK -> intent.getStringExtra(EXTRA_TASK_ID)?.let { check(session, it) }
+            ACTION_FINISH -> {
+                saveSegment(session, session.taskId, SystemClock.elapsedRealtime(), Instant.now())
+                stopSession()
+            }
+            ACTION_DISCARD -> stopSession()
         }
     }
 
@@ -112,10 +122,24 @@ internal class TimerService : Service() {
             taskId = taskId,
             mode = mode,
             endsAtElapsed = now + durationMillis,
+            segmentStartedAtElapsed = now,
             startedAt = Instant.now(),
             plannedMillis = durationMillis,
         )
         applySession(session)
+    }
+
+    /** 체크한 하위 작업이 그 구간의 귀속 대상이고, 확정 지점은 지금으로 옮겨 다음 구간이 여기서 시작한다. */
+    private suspend fun check(session: TimerSession, subtaskId: String) {
+        val now = SystemClock.elapsedRealtime()
+        val at = Instant.now()
+        saveSegment(session, subtaskId, now, at)
+        applySession(session.segmentConfirmedAt(now, at))
+    }
+
+    private suspend fun saveSegment(session: TimerSession, taskId: String, atElapsed: Long, at: Instant) {
+        val record = session.segmentRecord(taskId, atElapsed, at) ?: return
+        focusRecordRepository.save(record)
     }
 
     private fun applySession(session: TimerSession) {
@@ -142,8 +166,16 @@ internal class TimerService : Service() {
                     // 이 잡이 자기 자신을 취소하지 않도록 참조를 먼저 비운다.
                     ticker = null
                     // 휴식은 스스로 끝나고, 포모는 완료 상태로 남아 사용자가 고를 네 갈래를 기다린다.
-                    if (session.mode == TimerMode.BREAK) stopSession()
-                    else notifier.show(title, 0L, TimerPhase.FINISHED)
+                    if (session.mode == TimerMode.BREAK) {
+                        stopSession()
+                    } else {
+                        // 틱이 늦게 깨어나도 기록은 정한 시간을 넘지 않는다 — 끝은 깨어난 시각이
+                        // 아니라 `endsAtElapsed`이고, 벽시계 값도 그 차이만큼 당긴다.
+                        val at = Instant.now().minusMillis(now - session.endsAtElapsed)
+                        saveSegment(session, session.taskId, session.endsAtElapsed, at)
+                        sessionRepository.set(session.segmentConfirmedAt(session.endsAtElapsed, at), now)
+                        notifier.show(title, 0L, TimerPhase.FINISHED)
+                    }
                     return@launch
                 }
                 notifier.show(title, remaining, session.phase(now))
