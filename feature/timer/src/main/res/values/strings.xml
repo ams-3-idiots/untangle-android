@@ -1,0 +1,12 @@
+<resources>
+    <string name="timer_screen_title">타이머</string>
+    <string name="timer_start_button">시작</string>
+    <string name="timer_stop_button">중지</string>
+    <string name="timer_resume_button">재개</string>
+    <string name="timer_finish_button">종료</string>
+
+    <string name="timer_channel_name">진행 중인 타이머</string>
+
+    <!-- 60분을 넘어도 시간 단위로 올리지 않는다 — 한 세션은 최대 180분이고 분이 계속 줄어드는 편이 읽기 쉽다. -->
+    <string name="timer_remaining_format">%1$02d:%2$02d</string>
+</resources>

@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.metrics.performance.JankStats
 import androidx.navigation3.runtime.NavKey
@@ -63,6 +64,7 @@ import com.untangle.core.navigation.NotificationSettingsRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.TimerRoute
 import com.untangle.core.navigation.TodoRoute
 import com.untangle.core.navigation.rememberNavigator
 import com.untangle.core.ui.LocalAnalyticsHelper
@@ -81,11 +83,14 @@ import com.untangle.feature.onboarding.OnboardingSheet
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
+import com.untangle.feature.timer.TimerSessionRestore
+import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.RevisitHost
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -103,6 +108,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var sessionRecorder: SessionRecorder
 
+    @Inject
+    lateinit var timerSessionRestore: TimerSessionRestore
+
     @OptIn(ExperimentalComposeUiApi::class)
     private val viewModel: MainActivityViewModel by viewModels()
 
@@ -117,6 +125,9 @@ class MainActivity : ComponentActivity() {
         // 회전·프로세스 복원(savedInstanceState != null)은 새 탭이 아니다 — 매번 세면 재생성마다
         // 같은 알림 오픈이 중복 집계된다.
         if (savedInstanceState == null) handleReminderIntent(intent)
+        // 프로세스가 죽은 뒤 저장된 타이머 세션을 되살린다 — Activity가 뜨는 중이라야 시스템이
+        // foreground service 시작을 허용한다. 되살릴 세션이 없으면 아무 일도 하지 않는다.
+        lifecycleScope.launch { timerSessionRestore.restore() }
         setContent {
             CompositionLocalProvider(
                 LocalJankReporter provides jankReporter,
@@ -319,6 +330,7 @@ private fun UntangleApp(
                         // 개인정보·알림 설정 — 설정에서 push되는 일반 백스택 목적지.
                         privacyEntry(onBack = navigator::goBack)
                         notificationSettingsEntry(onBack = navigator::goBack)
+                        timerEntry(onBack = navigator::goBack)
                     },
                 )
             }
@@ -411,6 +423,7 @@ private fun NavKey?.analyticsScreenName(): String = when (this) {
     SettingsRoute -> "settings"
     PrivacyRoute -> "privacy"
     NotificationSettingsRoute -> "notification_settings"
+    is TimerRoute -> "timer"
     else -> "unknown"
 }
 
