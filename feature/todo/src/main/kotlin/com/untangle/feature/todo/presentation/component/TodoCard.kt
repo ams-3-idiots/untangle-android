@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.toWallClockTime
+import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleExpandVisibility
@@ -197,6 +198,8 @@ private fun CompletedCard(
 ) {
     val colors = UntangleTheme.colors
     val archived = todo.status == TaskStatus.ARCHIVED
+    // 보관 행의 trailing은 복원 아이콘이 쓰고 있고, 누적이 없는 행에는 실을 값이 없다.
+    val focusBadge = if (archived) null else focusBadgeLabel(todo.focusedSeconds)
 
     CardTitleRow(
         title = todo.title,
@@ -207,17 +210,23 @@ private fun CompletedCard(
         } else {
             null
         },
-        trailing = if (archived) {
-            {
-                Icon(
-                    imageVector = UntangleIcons.Refresh,
-                    contentDescription = stringResource(R.string.todo_card_cd_restore),
-                    tint = colors.label.neutral,
-                    modifier = Modifier.size(CardCheckSize),
-                )
+        trailing = when {
+            archived -> {
+                {
+                    Icon(
+                        imageVector = UntangleIcons.Refresh,
+                        contentDescription = stringResource(R.string.todo_card_cd_restore),
+                        tint = colors.label.neutral,
+                        modifier = Modifier.size(CardCheckSize),
+                    )
+                }
             }
-        } else {
-            null
+
+            focusBadge != null -> {
+                { UntangleBadge(text = focusBadge) }
+            }
+
+            else -> null
         },
     )
 }

@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.untangle.core.common.time.toWallClockTime
+import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
 import com.untangle.core.designsystem.component.UntangleDialog
@@ -86,6 +87,7 @@ import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.state.recentlyCompletedFirst
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch
@@ -237,6 +239,7 @@ internal fun EditTodoSheet(
                             )
                             AttributesCard(
                                 minutes = draft.estimatedMinutes,
+                                focusedSeconds = draft.focusedSeconds,
                                 remindAt = draft.remindAt?.toWallClockTime(),
                                 onIntent = onIntent,
                                 onBeforeOpen = dismissKeyboard,
@@ -413,6 +416,7 @@ private fun TitleCard(
 @Composable
 private fun AttributesCard(
     minutes: Int?,
+    focusedSeconds: Int,
     remindAt: LocalTime?,
     onIntent: (TodoContract.Intent) -> Unit,
     onBeforeOpen: () -> Unit,
@@ -444,6 +448,13 @@ private fun AttributesCard(
                         onDismissRequest = { wheelOpen = false },
                     )
                 }
+            }
+        }
+
+        // 누적이 없으면 행을 그리지 않는다 — 값 없는 행은 읽는 사람에게 아무것도 알려주지 않는다.
+        focusValueLabel(focusedSeconds)?.let { focused ->
+            AttributeRow(label = stringResource(R.string.todo_edit_focused_label)) {
+                UntangleBadge(text = focused)
             }
         }
 
@@ -615,7 +626,7 @@ private fun SubtaskCard(
 
         // key(id) 필수: 완료된 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데, identity가
         // 없으면 체크박스 애니메이션 상태까지 상속해 한 프레임 체크된 채 번쩍인다.
-        (pending + completed).forEach { subtask ->
+        (pending + completed.recentlyCompletedFirst { it.completedAt }).forEach { subtask ->
             key(subtask.id) {
                 SubtaskRow(
                     subtask = subtask,
@@ -819,6 +830,10 @@ private fun SubtaskRow(
                     .weight(1f)
                     .pressScaleClickable(onClick = { startEditing() }),
             )
+        }
+
+        if (subtask.isDone) {
+            focusBadgeLabel(subtask.focusedSeconds)?.let { UntangleBadge(text = it) }
         }
 
         SubtaskRowMenu(
