@@ -2,7 +2,7 @@ package com.untangle.feature.timer.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.timer.data.TimerSessionHolder
-import com.untangle.feature.timer.data.repository.TimerTaskRepository
+import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.domain.model.TimerSubtask
 import com.untangle.feature.timer.domain.model.TimerTask
 import com.untangle.feature.timer.service.TimerCommands
@@ -26,7 +26,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimerViewModelTest {
 
-    private val tasks: TimerTaskRepository = mockk(relaxed = true)
+    private val tasks: TaskRepository = mockk(relaxed = true)
     private val commands: TimerCommands = mockk(relaxed = true)
 
     private val stored = MutableStateFlow<TimerTask?>(null)

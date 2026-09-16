@@ -14,10 +14,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
-class TimerTaskRepositoryTest {
+class TaskRepositoryTest {
 
     private val dao: TaskDao = mockk()
-    private val repository = TimerTaskRepository(dao)
+    private val repository = TaskRepository(dao)
 
     @Test
     fun `제목과 하위 작업의 체크 여부를 옮긴다`() = runTest {

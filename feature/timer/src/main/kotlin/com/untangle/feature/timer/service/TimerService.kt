@@ -8,7 +8,7 @@ import android.os.SystemClock
 import androidx.core.app.ServiceCompat
 import com.untangle.feature.timer.data.TimerSessionHolder
 import com.untangle.feature.timer.data.repository.TimerSessionStore
-import com.untangle.feature.timer.data.repository.TimerTaskRepository
+import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.notification.TIMER_NOTIFICATION_ID
 import com.untangle.feature.timer.notification.TimerNotifier
 import com.untangle.feature.timer.domain.model.TimerMode
@@ -44,7 +44,7 @@ internal class TimerService : Service() {
 
     @Inject lateinit var store: TimerSessionStore
 
-    @Inject lateinit var tasks: TimerTaskRepository
+    @Inject lateinit var tasks: TaskRepository
 
     @Inject lateinit var notifier: TimerNotifier
 

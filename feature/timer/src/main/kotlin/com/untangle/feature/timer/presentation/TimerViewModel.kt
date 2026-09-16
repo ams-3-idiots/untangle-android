@@ -3,7 +3,7 @@ package com.untangle.feature.timer.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.feature.timer.data.TimerSessionHolder
-import com.untangle.feature.timer.data.repository.TimerTaskRepository
+import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.service.TimerCommands
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -20,7 +20,7 @@ import javax.inject.Inject
 @HiltViewModel
 internal class TimerViewModel @Inject constructor(
     holder: TimerSessionHolder,
-    private val tasks: TimerTaskRepository,
+    private val tasks: TaskRepository,
     private val commands: TimerCommands,
 ) : BaseViewModel<TimerContract.State, TimerContract.Intent, TimerContract.Event, TimerContract.SideEffect>(
     TimerContract.State(),

@@ -15,7 +15,7 @@
 - `domain/model/TimerTask`·`TimerSubtask` — `TaskEntity`에서 **제목과 하위 작업의 체크 여부까지만** 옮긴 모델. 메모와 알림 시각은 옮기지 않는다.
 - `data/TimerSessionHolder`(`@Singleton`) — **세션 상태의 소유자.** 세션의 사본은 프로세스에 하나뿐이고 서비스가 쓰며 화면이 읽는다. 서비스 인스턴스가 재생성되어도 이 값은 남으므로 **서비스는 세션 수명의 앵커이지 상태의 소유자가 아니다**(#403 U8 — `bindService`/`Binder` 대신 프로세스 범위 싱글턴을 고른 결정).
 - `data/repository/TimerSessionStore` — 세션의 Room 왕복. **단조 축 ↔ 벽시계 축 환산이 사는 유일한 자리**(아래 "세션의 영속과 복원").
-- `data/repository/TimerTaskRepository` — `TaskDao`로 할 일과 하위 작업을 읽어 `TimerTask`로 매핑. `TaskDao`에 부모 단건 관찰 쿼리가 없어 `observeTask`가 하위 작업 스트림에 부모 재읽기를 얹는다(Room 무효화가 테이블 단위라 제목만 바뀌어도 다시 방출된다).
+- `data/repository/TaskRepository` — `TaskDao`로 할 일과 하위 작업을 읽어 `TimerTask`로 매핑. `TaskDao`에 부모 단건 관찰 쿼리가 없어 `observeTask`가 하위 작업 스트림에 부모 재읽기를 얹는다(Room 무효화가 테이블 단위라 제목만 바뀌어도 다시 방출된다).
 - `presentation/TimerContract`·`TimerViewModel` — **화면이 보는 값은 전부 `State`에서 파생한다**(`phase`·`remainingMillis`·`orderedSubtasks`). 계산해 둔 값을 필드로 들면 세션과 갈린다. ViewModel은 **세션을 자기 필드로 들지 않고 시계도 읽지 않는다**(#404 D4) — 홀더의 두 스트림을 구독하고 입력은 `TimerCommands`로 낸다. 할 일 id는 화면이 `Intent.Enter`로 한 번 넘긴다. 초기화·추가 집중·휴식 끝내기는 한 Intent(`BackToReady`)다 — 셋 다 세션을 버리고 준비로 가며 고른 길이는 남는다.
 - 하위 작업의 정렬은 **이 세션 동안 기억한 체크 순서**다 — 완료는 미완료 아래, 완료끼리는 나중에 체크한 것이 위. 세션 전부터 완료였던 항목은 순서가 없어 맨 아래다(저장된 완료 시각으로 바꾸는 일은 #402).
 - `service/TimerService`(`@AndroidEntryPoint`) — 세션이 시작될 때 foreground로 올라가고 버려질 때 내려간다. 명령은 `Intent` 액션으로 받고 1초마다 알림의 남은 시간을 갱신하며 그 틱이 홀더의 `nowElapsed`를 민다. **포모는 남은 시간이 0에 닿아도 내려가지 않는다** — 완료 화면의 네 갈래를 기다려야 해서 세션을 홀더에 둔 채 알림만 완료 문구로 바꾼다. 휴식만 스스로 정리한다.

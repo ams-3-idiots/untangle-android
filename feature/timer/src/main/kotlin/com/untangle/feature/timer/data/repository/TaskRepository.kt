@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
-internal class TimerTaskRepository @Inject constructor(
+internal class TaskRepository @Inject constructor(
     private val taskDao: TaskDao,
 ) {
 
