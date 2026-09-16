@@ -3,6 +3,7 @@ package com.untangle.feature.timer.presentation.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -97,5 +99,29 @@ private fun SubtaskRow(
             onToggle = onToggle,
             size = ROW_CHECKBOX_SIZE,
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun TimerSubtaskListPreview() {
+    UntangleTheme {
+        Box(
+            modifier = Modifier
+                .background(UntangleTheme.colors.background.gray)
+                .padding(UntangleTheme.dimens.space4),
+        ) {
+            TimerSubtaskList(
+                header = "하위 작업",
+                count = "1 / 4",
+                subtasks = listOf(
+                    Subtask(id = "1", title = "레퍼런스 3개 찾기", isDone = false),
+                    Subtask(id = "2", title = "자료 디자인 다듬기", isDone = false),
+                    Subtask(id = "3", title = "PDF 용량 압축하기", isDone = false),
+                    Subtask(id = "4", title = "발표 가이드라인 확인", isDone = true),
+                ),
+                onToggle = {},
+            )
+        }
     }
 }

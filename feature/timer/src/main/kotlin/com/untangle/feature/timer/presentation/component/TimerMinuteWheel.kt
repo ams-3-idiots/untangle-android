@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -67,5 +69,27 @@ internal fun TimerMinuteWheel(
             color = UntangleTheme.colors.label.strong,
             modifier = Modifier.offset(x = UNIT_LABEL_OFFSET),
         )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun TimerMinuteWheelPreview() {
+    UntangleTheme {
+        Box(
+            modifier = Modifier
+                .background(UntangleTheme.colors.background.gray)
+                .padding(UntangleTheme.dimens.space4),
+        ) {
+            // 링 안에서 열리는 컴포넌트라 링과 함께 봐야 가장자리가 겹치는지 보인다.
+            TimerRing(progress = 0f, color = UntangleTheme.colors.primary.strong) {
+                TimerMinuteWheel(
+                    minutes = 25,
+                    onSelect = {},
+                    unitLabel = "분",
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+        }
     }
 }
