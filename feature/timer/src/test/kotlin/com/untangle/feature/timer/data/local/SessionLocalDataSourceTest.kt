@@ -41,6 +41,7 @@ class SessionLocalDataSourceTest {
         taskId = taskId,
         mode = TimerMode.POMODORO,
         endsAtElapsed = 1_500_000L,
+        segmentStartedAtElapsed = 0L,
         startedAt = Instant.parse("2026-09-16T09:00:00Z"),
         plannedMillis = 1_500_000L,
     )
