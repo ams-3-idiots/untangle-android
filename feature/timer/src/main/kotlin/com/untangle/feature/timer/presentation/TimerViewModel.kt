@@ -62,7 +62,7 @@ internal class TimerViewModel @Inject constructor(
                 setSideEffect(TimerContract.SideEffect.NavigateBack)
             }
 
-            TimerContract.Intent.BackToReady -> commands.finish()
+            TimerContract.Intent.BackToReady -> commands.discard()
         }
     }
 
@@ -106,6 +106,8 @@ internal class TimerViewModel @Inject constructor(
         val subtask = currentState.subtasks.firstOrNull { it.id == id } ?: return
         val checked = !subtask.isDone
         dispatch(TimerContract.Event.SubtaskChecked(id, checked))
+        // 확정된 구간은 되돌리지 않는다 — 체크를 풀었다고 그 시간에 그 작업을 하지 않은 것이 되지 않는다.
+        if (checked) commands.check(id)
         // 목록은 Room `Flow`가 다시 방출한다 — 여기서 손으로 고치면 두 벌이 갈린다.
         viewModelScope.launch { taskRepository.setStatus(id, checked) }
     }
