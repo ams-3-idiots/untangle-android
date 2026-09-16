@@ -11,15 +11,17 @@
 ## 여기 두는 것
 - `timerEntry()`(**public** — Nav3 진입점) · `TimerSessionRestore`(**public** — `app`이 부르는 복원 진입점). 나머지 심볼은 전부 `internal`.
 - `domain/model/TimerSession` — 종료 시각을 **단조 축**(`SystemClock.elapsedRealtime()`)으로 드는 세션. 남은 시간은 `remainingMillis(nowElapsed)`로 **역산**하고 매 초 빼지 않는다(틱을 놓쳐도 다음 틱에서 값이 맞는다). 정지 구간을 따로 누적하지 않는다 — `endsAtElapsed`와 `pausedAtElapsed` 두 값이면 남은 시간과 재개 후 종료 시각이 모두 나온다. `domain/`은 `core:common`을 의존하지 않는다(계약 §1.7).
+- `domain/model/TimerPhase`·`phase(nowElapsed)` — 준비·진행·정지·완료·휴식 다섯 상태를 세션 값에서 **파생**한다. 상태를 필드로 들지 않는 것은 `mode`·`pausedAtElapsed`·남은 시간에서 전부 나오기 때문이고, 화면과 알림이 이 한 함수를 함께 보므로 한쪽에만 있는 상태가 생기지 않는다(#404 R3).
 - `domain/model/TimerTask`·`TimerSubtask` — `TaskEntity`에서 **제목과 하위 작업의 체크 여부까지만** 옮긴 모델. 메모와 알림 시각은 옮기지 않는다.
 - `data/TimerSessionHolder`(`@Singleton`) — **세션 상태의 소유자.** 세션의 사본은 프로세스에 하나뿐이고 서비스가 쓰며 화면이 읽는다. 서비스 인스턴스가 재생성되어도 이 값은 남으므로 **서비스는 세션 수명의 앵커이지 상태의 소유자가 아니다**(#403 U8 — `bindService`/`Binder` 대신 프로세스 범위 싱글턴을 고른 결정).
 - `data/repository/TimerSessionStore` — 세션의 Room 왕복. **단조 축 ↔ 벽시계 축 환산이 사는 유일한 자리**(아래 "세션의 영속과 복원").
 - `data/repository/TimerTaskRepository` — `TaskDao`로 할 일과 하위 작업을 읽어 `TimerTask`로 매핑. `TaskDao`에 부모 단건 관찰 쿼리가 없어 `observeTask`가 하위 작업 스트림에 부모 재읽기를 얹는다(Room 무효화가 테이블 단위라 제목만 바뀌어도 다시 방출된다).
 - `presentation/TimerContract`·`TimerViewModel` — **화면이 보는 값은 전부 `State`에서 파생한다**(`phase`·`remainingMillis`·`orderedSubtasks`). 계산해 둔 값을 필드로 들면 세션과 갈린다. ViewModel은 **세션을 자기 필드로 들지 않고 시계도 읽지 않는다**(#404 D4) — 홀더의 두 스트림을 구독하고 입력은 `TimerCommands`로 낸다. 할 일 id는 화면이 `Intent.Enter`로 한 번 넘긴다. 초기화·추가 집중·휴식 끝내기는 한 Intent(`BackToReady`)다 — 셋 다 세션을 버리고 준비로 가며 고른 길이는 남는다.
 - 하위 작업의 정렬은 **이 세션 동안 기억한 체크 순서**다 — 완료는 미완료 아래, 완료끼리는 나중에 체크한 것이 위. 세션 전부터 완료였던 항목은 순서가 없어 맨 아래다(저장된 완료 시각으로 바꾸는 일은 #402).
-- `service/TimerService`(`@AndroidEntryPoint`) — 세션이 시작될 때 foreground로 올라가고 끝나거나 버려질 때 내려간다. 명령은 `Intent` 액션으로 받고 1초마다 알림의 남은 시간을 갱신한다.
-- `service/TimerServiceCommands` — 액션 상수와 인텐트 헬퍼. **화면과 알림이 같은 지점으로 들어온다** — 세션을 바꾸는 통로가 서비스 하나여야 두 표면이 갈리지 않는다.
-- `service/TimerNotifier` — 채널(`timer_session`, `IMPORTANCE_LOW`)·알림 구성·액션 `PendingIntent`. 알림 small icon은 `core:designsystem`의 `ic_untangle_time`을 쓴다.
+- `service/TimerService`(`@AndroidEntryPoint`) — 세션이 시작될 때 foreground로 올라가고 버려질 때 내려간다. 명령은 `Intent` 액션으로 받고 1초마다 알림의 남은 시간을 갱신하며 그 틱이 홀더의 `nowElapsed`를 민다. **포모는 남은 시간이 0에 닿아도 내려가지 않는다** — 완료 화면의 네 갈래를 기다려야 해서 세션을 홀더에 둔 채 알림만 완료 문구로 바꾼다. 휴식만 스스로 정리한다.
+- `service/TimerCommands` — 화면·알림이 서비스로 들어가는 주입 가능한 통로. **세션을 바꾸는 통로가 서비스 하나여야 두 표면이 갈리지 않는다.** `Context`를 여기 가둬 ViewModel이 들지 않게 한다(들면 유닛 테스트에서 그 경로를 부를 수 없다).
+- `service/TimerServiceCommands` — 액션 상수와 인텐트 헬퍼. 알림도 이 헬퍼로 같은 인텐트를 만든다.
+- `service/TimerNotifier` — 채널(`timer_session`, `IMPORTANCE_LOW`)·알림 구성·액션 `PendingIntent`. 화면과 같은 `TimerPhase`를 보고 그리며 **시간이 흐르지 않는 상태(완료·휴식)에는 액션 버튼을 붙이지 않는다** — 누를 것이 없고 다음 갈래는 화면이 묻는다. 알림 small icon은 `core:designsystem`의 `ic_untangle_time`을 쓴다.
 - `res/values/strings.xml` — `timer_` 접두(접근성 라벨은 `timer_cd_`).
 - 매니페스트: `FOREGROUND_SERVICE`·`FOREGROUND_SERVICE_SPECIAL_USE` + `TimerService` 선언(`specialUse` + 사유 프로퍼티).
 
@@ -47,6 +49,7 @@
 - **`service/`는 `presentation/`·`data/`·`domain/`의 형제로 둔 넷째 패키지다** — foreground service는 화면도 데이터 계층도 도메인도 아닌 플랫폼 진입점이라, 셋 중 어디에 넣어도 그 계층의 뜻이 흐려진다. `data/di/`는 두지 않는다 — 생성자 주입만으로 Hilt가 전부 제공해 `@Module`이 필요 없다.
 - **공개 표면은 최소** — `timerEntry`(Nav3 진입점)와 `TimerSessionRestore`(app이 부르는 복원 진입점) 둘만 `public`이고 후자는 생성자가 `internal`이라 주입으로만 얻는다. 스펙의 "진입점 Route만 public"에서 하나 늘어난 것은 세션을 Room에 남기기로 하면서(U9) 복원을 부르는 자리가 `app`이 됐기 때문이다.
 - **세션을 바꾸는 통로는 서비스 하나** — 화면과 알림이 같은 액션 인텐트로 들어온다. 어느 한쪽이 홀더를 직접 고치면 두 표면이 갈린다.
+- **초기화·추가 집중·휴식 끝내기·완료하지 않고 끝내기는 같은 액션**(`ACTION_FINISH`)이다 — 서비스 입장에서 넷 다 "세션을 버리고 내려간다"로 같고, 갈라지는 것은 화면이 그다음 무엇을 그리느냐뿐이다.
 - **`startForeground`는 서비스가 뜨자마자 부른다** — 저장·틱보다 먼저 올린다. 승격이 늦으면 시스템이 프로세스를 죽이고 `ForegroundServiceDidNotStartInTimeException`을 남긴다. 제한 시간은 기기·버전·`DeviceConfig`마다 달라 코드나 문서에 숫자로 박지 않는다(플랫폼 문서도 "ANR 간격에 준하는 시간"이라고만 한다).
 - **`startForegroundService`로 들어온 서비스는 어느 분기로 끝나든 한 번은 승격한다** — 한 번도 `startForeground`하지 않은 채 `stopSelf()`하면 시스템이 `ForegroundServiceDidNotStartInTimeException`으로 앱을 죽인다. 제한 시간을 기다리는 것이 아니라 내려가는 그 자리에서 죽이므로 "금방 끝나니 괜찮다"가 통하지 않는다. 세션이 없어 곧바로 내려가는 경로(`dismiss`)도 예외가 아니라 승격했다가 곧바로 내린다. 진입이 `TimerCommands`·알림 액션(`getForegroundService`) 전부 그 방식이다.
 - **세션을 끝낼 때는 `store.clear()`가 끝난 뒤 `stopSelf()`** — 순서가 바뀌면 `onDestroy`의 `scope.cancel()`이 지우기를 취소한다.
