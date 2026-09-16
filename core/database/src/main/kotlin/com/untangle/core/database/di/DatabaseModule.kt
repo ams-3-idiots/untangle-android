@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.database.dao.TimerSessionDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -27,6 +28,9 @@ internal object DatabaseModule {
 
     @Provides
     fun provideTaskDao(database: UntangleDatabase): TaskDao = database.taskDao()
+
+    @Provides
+    fun provideTimerSessionDao(database: UntangleDatabase): TimerSessionDao = database.timerSessionDao()
 
     @Provides
     fun provideTransactionRunner(database: UntangleDatabase): TransactionRunner =
@@ -54,11 +58,21 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
-    .addMigrations(MIGRATION_6_7)
+    .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
     .build()
 
 private val MIGRATION_6_7 = object : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE tasks ADD COLUMN remind_at TEXT")
+    }
+}
+
+private val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `timer_session` (`id` INTEGER NOT NULL, `task_id` TEXT NOT NULL, " +
+                "`mode` TEXT NOT NULL, `ends_at` TEXT NOT NULL, `paused_at` TEXT, `started_at` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+        )
     }
 }
