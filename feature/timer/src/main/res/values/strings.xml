@@ -21,8 +21,8 @@
     <string name="timer_paused_label">일시 정지됨</string>
     <string name="timer_minute_unit">분</string>
 
-    <string name="timer_reset_dialog_title">초기화하시겠습니까?</string>
-    <string name="timer_reset_dialog_body">지금까지 진행한 시간은 집중 시간에 기록됩니다.</string>
+    <string name="timer_reset_dialog_title">정말 초기화하실 건가요?</string>
+    <string name="timer_reset_dialog_body">1분 미만은 기록되지 않습니다.</string>
     <string name="timer_reset_dialog_keep_button">계속 집중</string>
 
     <string name="timer_subtask_header">하위 작업</string>

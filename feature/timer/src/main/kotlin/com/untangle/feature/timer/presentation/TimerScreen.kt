@@ -203,13 +203,8 @@ private fun ColumnScope.SessionContent(
                             if (paused) TimerContract.Intent.Resume else TimerContract.Intent.Pause,
                         )
                     },
-                    onReset = {
-                        if (state.isResetConfirmRequired) {
-                            confirmingReset = true
-                        } else {
-                            onIntent(TimerContract.Intent.BackToReady)
-                        }
-                    },
+                    // 흐른 시간이 얼마든 묻는다 — 1분 미만이라 남지 않는다는 사실도 눌러 보기 전에 알려야 한다.
+                    onReset = { confirmingReset = true },
                     toggleLabel = stringResource(
                         if (paused) R.string.timer_resume_button else R.string.timer_stop_button,
                     ),
