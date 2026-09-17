@@ -98,12 +98,7 @@ internal class TimerService : Service() {
         when (intent?.action) {
             ACTION_PAUSE -> applySession(session.pausedAt(SystemClock.elapsedRealtime()))
             ACTION_RESUME -> applySession(session.resumedAt(SystemClock.elapsedRealtime()))
-            ACTION_CHECK -> intent.getStringExtra(EXTRA_TASK_ID)?.let { check(session, it) }
-            ACTION_FINISH -> {
-                saveSegment(session, session.taskId, SystemClock.elapsedRealtime(), Instant.now())
-                stopSession()
-            }
-            ACTION_DISCARD -> stopSession()
+            ACTION_FINISH -> stopSession()
         }
     }
 
@@ -127,19 +122,6 @@ internal class TimerService : Service() {
             plannedMillis = durationMillis,
         )
         applySession(session)
-    }
-
-    /** 체크한 하위 작업이 그 구간의 귀속 대상이고, 확정 지점은 지금으로 옮겨 다음 구간이 여기서 시작한다. */
-    private suspend fun check(session: TimerSession, subtaskId: String) {
-        val now = SystemClock.elapsedRealtime()
-        val at = Instant.now()
-        saveSegment(session, subtaskId, now, at)
-        applySession(session.segmentConfirmedAt(now, at))
-    }
-
-    private suspend fun saveSegment(session: TimerSession, taskId: String, atElapsed: Long, at: Instant) {
-        val record = session.segmentRecord(taskId, atElapsed, at) ?: return
-        focusRecordRepository.save(record)
     }
 
     private fun applySession(session: TimerSession) {
@@ -172,7 +154,8 @@ internal class TimerService : Service() {
                         // 틱이 늦게 깨어나도 기록은 정한 시간을 넘지 않는다 — 끝은 깨어난 시각이
                         // 아니라 `endsAtElapsed`이고, 벽시계 값도 그 차이만큼 당긴다.
                         val at = Instant.now().minusMillis(now - session.endsAtElapsed)
-                        saveSegment(session, session.taskId, session.endsAtElapsed, at)
+                        session.segmentRecord(session.taskId, session.endsAtElapsed, at)
+                            ?.let { focusRecordRepository.save(it) }
                         sessionRepository.set(session.segmentConfirmedAt(session.endsAtElapsed, at), now)
                         notifier.show(title, 0L, TimerPhase.FINISHED)
                     }

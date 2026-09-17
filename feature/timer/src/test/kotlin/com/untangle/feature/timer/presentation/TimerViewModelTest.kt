@@ -2,15 +2,21 @@ package com.untangle.feature.timer.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.timer.data.local.SessionLocalDataSource
+import com.untangle.feature.timer.data.repository.FocusRecordRepository
 import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
+import com.untangle.feature.timer.domain.model.FocusRecord
 import com.untangle.feature.timer.domain.model.Subtask
 import com.untangle.feature.timer.domain.model.Task
+import com.untangle.feature.timer.domain.model.TimerMode
+import com.untangle.feature.timer.domain.model.TimerSession
 import com.untangle.feature.timer.service.TimerCommands
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,12 +29,15 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimerViewModelTest {
 
     private val taskRepository: TaskRepository = mockk(relaxed = true)
+    private val focusRecordRepository: FocusRecordRepository = mockk(relaxed = true)
     private val commands: TimerCommands = mockk(relaxed = true)
+    private val sessionRepository = SessionRepository(SessionLocalDataSource())
 
     private val stored = MutableStateFlow<Task?>(null)
 
@@ -51,10 +60,28 @@ class TimerViewModelTest {
     }
 
     private fun viewModel() = TimerViewModel(
-        sessionRepository = SessionRepository(SessionLocalDataSource()),
+        sessionRepository = sessionRepository,
         taskRepository = taskRepository,
+        focusRecordRepository = focusRecordRepository,
         commands = commands,
     )
+
+    /** 25분 포모를 0에서 시작시키고 [elapsed]만큼 흘려 보낸다. */
+    private fun runningSession(elapsed: Long) {
+        sessionRepository.set(
+            TimerSession(
+                id = "s1",
+                taskId = "t1",
+                mode = TimerMode.POMODORO,
+                endsAtElapsed = 25 * MILLIS_PER_MINUTE,
+                segmentStartedAtElapsed = 0L,
+                startedAt = Instant.EPOCH,
+                plannedMillis = 25 * MILLIS_PER_MINUTE,
+            ),
+            nowElapsed = 0L,
+        )
+        sessionRepository.tick(elapsed)
+    }
 
     @Test
     fun `체크한 하위 작업은 미완료 아래로 내려가고 나중에 체크한 것이 그중 위에 온다`() = runTest {
@@ -107,6 +134,64 @@ class TimerViewModelTest {
 
         coVerify(exactly = 1) { taskRepository.setStatus("t1", true) }
         assertThat(effects).containsExactly(TimerContract.SideEffect.NavigateBack)
+    }
+
+    @Test
+    fun `하위 작업을 체크하면 그 작업에 귀속된 구간이 저장되고 확정 지점이 옮겨진다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
+
+        val record = slot<FocusRecord>()
+        coVerify(exactly = 1) { focusRecordRepository.save(capture(record)) }
+        assertThat(record.captured.taskId).isEqualTo("s1")
+        assertThat(record.captured.rootTaskId).isEqualTo("t1")
+        assertThat(record.captured.seconds).isEqualTo(600)
+        assertThat(sessionRepository.session.value?.segmentStartedAtElapsed)
+            .isEqualTo(10 * MILLIS_PER_MINUTE)
+    }
+
+    @Test
+    fun `체크를 푸는 경우에는 구간을 저장하지 않는다`() = runTest {
+        stored.value = task(subtask("s1", isDone = true))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
+
+        coVerify(exactly = 0) { focusRecordRepository.save(any()) }
+    }
+
+    @Test
+    fun `완료하지 않고 끝내면 마지막 구간이 할 일 자신에게 귀속된다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.EndSession)
+
+        val record = slot<FocusRecord>()
+        coVerify(exactly = 1) { focusRecordRepository.save(capture(record)) }
+        assertThat(record.captured.taskId).isEqualTo("t1")
+        assertThat(record.captured.rootTaskId).isEqualTo("t1")
+    }
+
+    @Test
+    fun `초기화는 구간을 저장하지 않고 세션을 내린다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.BackToReady)
+
+        coVerify(exactly = 0) { focusRecordRepository.save(any()) }
+        verify { commands.finish() }
     }
 
     private fun TestScope.collectSideEffects(vm: TimerViewModel): List<TimerContract.SideEffect> {
