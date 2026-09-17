@@ -123,7 +123,6 @@ class FocusRecordDaoTest {
         seconds: Int = 300,
         mode: String = "focus",
         sessionId: String = "session",
-        plannedSeconds: Int? = 1500,
         createdAt: String = T1,
     ) = FocusRecordEntity(
         id = id,
@@ -134,7 +133,6 @@ class FocusRecordDaoTest {
         seconds = seconds,
         mode = mode,
         sessionId = sessionId,
-        plannedSeconds = plannedSeconds,
         createdAt = createdAt,
     )
 

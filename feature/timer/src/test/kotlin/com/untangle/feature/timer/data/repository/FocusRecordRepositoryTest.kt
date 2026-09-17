@@ -39,7 +39,6 @@ class FocusRecordRepositoryTest {
         assertThat(entity.captured.rootTaskId).isEqualTo("t1")
         assertThat(entity.captured.seconds).isEqualTo(1500)
         assertThat(entity.captured.sessionId).isEqualTo("sess-1")
-        assertThat(entity.captured.plannedSeconds).isEqualTo(1500)
         coVerify(exactly = 1) { taskDao.addFocusedSeconds("t1", 1500, any()) }
     }
 
@@ -112,6 +111,5 @@ class FocusRecordRepositoryTest {
         seconds = seconds,
         mode = TimerMode.POMODORO,
         sessionId = "sess-1",
-        plannedSeconds = 1500,
     )
 }

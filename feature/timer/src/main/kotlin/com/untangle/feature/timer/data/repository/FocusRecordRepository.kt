@@ -42,7 +42,6 @@ private fun FocusRecord.toEntity(createdAt: String) = FocusRecordEntity(
     seconds = seconds,
     mode = mode.toCode(),
     sessionId = sessionId,
-    plannedSeconds = plannedSeconds,
     createdAt = createdAt,
 )
 

@@ -12,6 +12,4 @@ internal data class FocusRecord(
     val seconds: Int,
     val mode: TimerMode,
     val sessionId: String,
-    /** 정한 시간(초); null = 시간 제한 없음. */
-    val plannedSeconds: Int?,
 )

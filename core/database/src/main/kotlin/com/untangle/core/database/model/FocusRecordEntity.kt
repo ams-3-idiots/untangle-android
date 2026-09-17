@@ -38,9 +38,6 @@ data class FocusRecordEntity(
     /** 한 번의 타이머 실행을 묶는 키 — 한 실행이 여러 구간 행으로 쪼개진다. */
     @ColumnInfo(name = "session_id")
     val sessionId: String,
-    /** 사용자가 설정한 목표 초; null = 목표 없이 잰 구간. */
-    @ColumnInfo(name = "planned_seconds")
-    val plannedSeconds: Int? = null,
     @ColumnInfo(name = "created_at")
     val createdAt: String,
 )

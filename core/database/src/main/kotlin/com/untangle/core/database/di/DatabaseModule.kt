@@ -77,8 +77,8 @@ private val MIGRATION_7_8 = object : Migration(7, 8) {
                 "`task_id` TEXT NOT NULL, `root_task_id` TEXT NOT NULL, " +
                 "`started_at` TEXT NOT NULL, `ended_at` TEXT NOT NULL, " +
                 "`seconds` INTEGER NOT NULL, `mode` TEXT NOT NULL, " +
-                "`session_id` TEXT NOT NULL, `planned_seconds` INTEGER, " +
-                "`created_at` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                "`session_id` TEXT NOT NULL, `created_at` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`))",
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_records_task_id` ON `focus_records` (`task_id`)")
         db.execSQL(
