@@ -1,5 +1,6 @@
 package com.untangle.feature.timer.presentation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -74,6 +75,9 @@ internal fun TimerScreen(
             }
         }
     }
+
+    // 닫기 버튼과 같은 자리로 모은다 — back이 백스택만 pop하면 세션과 서비스가 화면 없이 남는다.
+    BackHandler { onIntent(TimerContract.Intent.EndSession) }
 
     Column(
         modifier = Modifier
