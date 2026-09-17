@@ -45,6 +45,10 @@ internal interface TimerContract {
 
         val isPausedLabelVisible: Boolean get() = phase == TimerPhase.PAUSED
 
+        /** 나가기 확인 — 시간이 흐르는 중에만 묻는다. 준비에는 끝낼 세션이 없고 완료는 이미 끝났다. */
+        val isExitConfirmRequired: Boolean
+            get() = session != null && phase != TimerPhase.FINISHED
+
         val isSubtasksVisible: Boolean
             get() = phase == TimerPhase.READY || phase == TimerPhase.RUNNING || phase == TimerPhase.PAUSED
 
