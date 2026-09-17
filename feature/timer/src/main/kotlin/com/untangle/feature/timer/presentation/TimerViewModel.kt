@@ -62,11 +62,17 @@ internal class TimerViewModel @Inject constructor(
 
             TimerContract.Intent.CompleteTask -> onCompleteTask()
 
-            TimerContract.Intent.EndSession -> viewModelScope.launch {
-                confirmSegment()
-                timerCommands.finish()
-                setSideEffect(TimerContract.SideEffect.NavigateBack)
-            }
+            TimerContract.Intent.EndSession -> endSession()
+
+            TimerContract.Intent.RequestExit ->
+                if (currentState.isExitConfirmRequired) {
+                    dispatch(TimerContract.Event.ExitDialogToggled(isVisible = true))
+                } else {
+                    endSession()
+                }
+
+            TimerContract.Intent.DismissExitDialog ->
+                dispatch(TimerContract.Event.ExitDialogToggled(isVisible = false))
 
             TimerContract.Intent.BackToReady -> viewModelScope.launch {
                 confirmSegment()
@@ -87,7 +93,16 @@ internal class TimerViewModel @Inject constructor(
             is TimerContract.Event.DurationPicked -> state.copy(durationMinutes = event.minutes)
 
             is TimerContract.Event.ModePicked -> state.copy(mode = event.mode)
+
+            is TimerContract.Event.ExitDialogToggled ->
+                state.copy(isExitDialogVisible = event.isVisible)
         }
+
+    private fun endSession() = viewModelScope.launch {
+        confirmSegment()
+        timerCommands.finish()
+        setSideEffect(TimerContract.SideEffect.NavigateBack)
+    }
 
     private fun onEnter(taskId: String) {
         if (this.taskId == taskId) return

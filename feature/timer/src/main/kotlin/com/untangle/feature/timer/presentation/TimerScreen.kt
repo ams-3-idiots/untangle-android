@@ -79,19 +79,13 @@ internal fun TimerScreen(
         }
     }
 
-    var confirmingExit by remember { mutableStateOf(false) }
     // 닫기 버튼과 같은 자리로 모은다 — back이 백스택만 pop하면 세션과 서비스가 화면 없이 남는다.
-    BackHandler {
-        if (state.isExitConfirmRequired) confirmingExit = true else onIntent(TimerContract.Intent.EndSession)
-    }
-    if (confirmingExit) {
+    BackHandler { onIntent(TimerContract.Intent.RequestExit) }
+    if (state.isExitDialogVisible) {
         UntangleDialog(
             title = stringResource(R.string.timer_exit_dialog_title),
-            onConfirm = {
-                confirmingExit = false
-                onIntent(TimerContract.Intent.EndSession)
-            },
-            onDismissRequest = { confirmingExit = false },
+            onConfirm = { onIntent(TimerContract.Intent.EndSession) },
+            onDismissRequest = { onIntent(TimerContract.Intent.DismissExitDialog) },
             text = stringResource(R.string.timer_exit_dialog_body),
             confirmLabel = stringResource(R.string.timer_exit_button),
             dismissLabel = stringResource(R.string.timer_dialog_keep_button),
