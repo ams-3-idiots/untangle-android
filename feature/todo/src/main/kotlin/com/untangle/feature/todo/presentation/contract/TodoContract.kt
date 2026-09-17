@@ -96,6 +96,8 @@ internal interface TodoContract {
 
         data object SplitTodo : Intent
 
+        data object StartFocusTimer : Intent
+
         data object DeleteFromEdit : Intent
 
         data class SendFeedback(val text: String) : Intent

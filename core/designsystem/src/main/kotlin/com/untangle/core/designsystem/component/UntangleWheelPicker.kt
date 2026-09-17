@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,7 +41,7 @@ import kotlinx.coroutines.launch
 private val WHEEL_ITEM_HEIGHT = 32.dp
 private val WHEEL_DEFAULT_HEIGHT = 220.dp
 
-/** 여러 열을 나란히 세울 때 부모가 하이라이트 띠를 그리도록 내주는 높이. */
+/** 기본 항목 높이 — 부모가 하이라이트 띠를 그릴 때 쓴다. [itemHeight]를 넘긴 호출부는 그 값이 답이다. */
 val UntangleWheelItemHeight: Dp get() = WHEEL_ITEM_HEIGHT
 
 /**
@@ -54,6 +55,8 @@ fun <T> UntangleWheelPicker(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     showHighlight: Boolean = true,
+    itemHeight: Dp = WHEEL_ITEM_HEIGHT,
+    fadeColor: Color = UntangleTheme.colors.background.basic,
     itemContent: @Composable (item: T, isSelected: Boolean) -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -101,10 +104,10 @@ fun <T> UntangleWheelPicker(
         } else {
             with(density) { constraints.maxHeight.toDp() }
         }
-        val edgePadding = ((pickerHeight - WHEEL_ITEM_HEIGHT) / 2).coerceAtLeast(0.dp)
+        val edgePadding = ((pickerHeight - itemHeight) / 2).coerceAtLeast(0.dp)
         // 페이드는 여백 전체가 아니라 가장자리 한 칸 반만 덮는다 — 여백만큼 덮으면 바로 옆 항목까지
         // 배경색에 묻혀 읽히지 않는다.
-        val fadeHeight = edgePadding.coerceAtMost(WHEEL_ITEM_HEIGHT * 1.5f)
+        val fadeHeight = edgePadding.coerceAtMost(itemHeight * 1.5f)
 
         Box(
             modifier = Modifier
@@ -117,7 +120,7 @@ fun <T> UntangleWheelPicker(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .fillMaxWidth()
-                        .height(WHEEL_ITEM_HEIGHT)
+                        .height(itemHeight)
                         .clip(UntangleTheme.shapes.pill)
                         .background(colors.background.gray),
                 )
@@ -134,7 +137,7 @@ fun <T> UntangleWheelPicker(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(WHEEL_ITEM_HEIGHT)
+                            .height(itemHeight)
                             .pointerInput(index) {
                                 detectTapGestures(
                                     onTap = { scope.launch { listState.animateScrollToItem(index) } },
@@ -153,7 +156,7 @@ fun <T> UntangleWheelPicker(
                     .height(fadeHeight)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(colors.background.basic, colors.background.basic.copy(alpha = 0f)),
+                            colors = listOf(fadeColor, fadeColor.copy(alpha = 0f)),
                         ),
                     ),
             )
@@ -164,7 +167,7 @@ fun <T> UntangleWheelPicker(
                     .height(fadeHeight)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(colors.background.basic.copy(alpha = 0f), colors.background.basic),
+                            colors = listOf(fadeColor.copy(alpha = 0f), fadeColor),
                         ),
                     ),
             )

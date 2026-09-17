@@ -109,6 +109,10 @@ private val RowMenuButtonSize = 28.dp
 
 private val SplitGlyphSize = 16.dp
 
+private val StartTimerButtonHeight = 44.dp
+
+private val StartTimerButtonPaddingH = 22.dp
+
 /** 정본 742:12310 — 시각 줄은 알림 줄 라벨보다 안으로 들어간다. */
 private val ReminderTimeIndent = 40.dp
 
@@ -256,6 +260,10 @@ internal fun EditTodoSheet(
                             confirmDelete = true
                         },
                         modifier = Modifier.align(Alignment.BottomStart),
+                    )
+                    StartTimerButton(
+                        onClick = { onIntent(TodoContract.Intent.StartFocusTimer) },
+                        modifier = Modifier.align(Alignment.BottomEnd),
                     )
                 }
 
@@ -962,6 +970,34 @@ private fun DeleteButton(
             contentDescription = stringResource(R.string.todo_delete),
             tint = colors.priorityHigh.strong,
             modifier = Modifier.size(GlyphSize),
+        )
+    }
+}
+
+/** 스크롤과 무관하게 우하단에 뜬다 — 삭제 버튼과 같은 높이·같은 시트 Box의 형제다. */
+@Composable
+private fun StartTimerButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    val shape = UntangleTheme.shapes.pill
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .padding(end = 30.dp, bottom = dimens.space5)
+            .pressScaleClickable(onClick = onClick)
+            .height(StartTimerButtonHeight)
+            .shadow(dimens.cardElevation, shape)
+            .background(colors.background.basic, shape)
+            .border(dimens.hairline, colors.label.disable, shape)
+            .padding(horizontal = StartTimerButtonPaddingH),
+    ) {
+        Text(
+            text = stringResource(R.string.todo_edit_start_timer),
+            style = UntangleTheme.typography.button2,
+            color = colors.label.strong,
         )
     }
 }

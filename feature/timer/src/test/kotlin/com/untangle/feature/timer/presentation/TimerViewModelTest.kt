@@ -6,6 +6,9 @@ import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.domain.model.Subtask
 import com.untangle.feature.timer.domain.model.Task
+import com.untangle.feature.timer.domain.model.TimerMode
+import com.untangle.feature.timer.domain.model.TimerPhase
+import com.untangle.feature.timer.domain.model.TimerSession
 import com.untangle.feature.timer.service.TimerCommands
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -23,12 +26,13 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TimerViewModelTest {
 
     private val taskRepository: TaskRepository = mockk(relaxed = true)
-    private val commands: TimerCommands = mockk(relaxed = true)
+    private val timerCommands: TimerCommands = mockk(relaxed = true)
 
     private val stored = MutableStateFlow<Task?>(null)
 
@@ -53,7 +57,7 @@ class TimerViewModelTest {
     private fun viewModel() = TimerViewModel(
         sessionRepository = SessionRepository(SessionLocalDataSource()),
         taskRepository = taskRepository,
-        commands = commands,
+        timerCommands = timerCommands,
     )
 
     @Test
@@ -109,6 +113,57 @@ class TimerViewModelTest {
         assertThat(effects).containsExactly(TimerContract.SideEffect.NavigateBack)
     }
 
+    @Test
+    fun `다섯 상태의 표본은 각 phase를 가리킨다`() {
+        assertThat(states.map { it.phase })
+            .containsExactly(
+                TimerPhase.READY,
+                TimerPhase.RUNNING,
+                TimerPhase.PAUSED,
+                TimerPhase.FINISHED,
+                TimerPhase.BREAK,
+            )
+            .inOrder()
+    }
+
+    @Test
+    fun `우상단 완료 버튼은 준비 상태에만 있다`() {
+        assertThat(states.map { it.isCompleteChipVisible })
+            .containsExactly(true, false, false, false, false).inOrder()
+    }
+
+    @Test
+    fun `숫자 아래 문구는 정지 상태에만 있다`() {
+        assertThat(states.map { it.isPausedLabelVisible })
+            .containsExactly(false, false, true, false, false).inOrder()
+    }
+
+    @Test
+    fun `하위 작업 목록은 완료와 휴식에서 감춘다`() {
+        assertThat(states.map { it.isSubtasksVisible })
+            .containsExactly(true, true, true, false, false).inOrder()
+    }
+
+    @Test
+    fun `초기화 확인은 흐른 시간이 1분에 이르렀을 때만 필요하다`() {
+        val justBefore = TimerContract.State(session = session(), nowElapsed = 59_999L)
+
+        // 표본 중 완료만 정한 시간 60초를 다 써 1분에 이르렀다.
+        assertThat(states.map { it.isResetConfirmRequired })
+            .containsExactly(false, false, false, true, false).inOrder()
+        assertThat(justBefore.isResetConfirmRequired).isFalse()
+    }
+
+    @Test
+    fun `경과 비율은 정한 시간에 대한 비율이고 정한 시간이 없으면 0이다`() {
+        val quarter = TimerContract.State(session = session(), nowElapsed = 15_000L)
+        val unbounded = TimerContract.State(session = session(plannedMillis = null), nowElapsed = 15_000L)
+
+        assertThat(states.map { it.elapsedFraction }).containsExactly(0f, 0f, 0.5f, 1f, 0f).inOrder()
+        assertThat(quarter.elapsedFraction).isEqualTo(0.25f)
+        assertThat(unbounded.elapsedFraction).isEqualTo(0f)
+    }
+
     private fun TestScope.collectSideEffects(vm: TimerViewModel): List<TimerContract.SideEffect> {
         val effects = mutableListOf<TimerContract.SideEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -116,6 +171,29 @@ class TimerViewModelTest {
         }
         return effects
     }
+
+    /** 정한 시간 60초·종료 60_000의 표본 — 경과 비율 기대값이 이 두 값에서 나온다. */
+    private val states = listOf(
+        TimerContract.State(),
+        TimerContract.State(session = session(), nowElapsed = 0L),
+        TimerContract.State(session = session(pausedAtElapsed = 30_000L), nowElapsed = 40_000L),
+        TimerContract.State(session = session(), nowElapsed = 60_000L),
+        TimerContract.State(session = session(mode = TimerMode.BREAK), nowElapsed = 0L),
+    )
+
+    private fun session(
+        mode: TimerMode = TimerMode.POMODORO,
+        pausedAtElapsed: Long? = null,
+        plannedMillis: Long? = 60_000L,
+    ) = TimerSession(
+        id = "session",
+        taskId = "t1",
+        mode = mode,
+        endsAtElapsed = 60_000L,
+        pausedAtElapsed = pausedAtElapsed,
+        startedAt = Instant.EPOCH,
+        plannedMillis = plannedMillis,
+    )
 
     private fun task(vararg subtasks: Subtask) =
         Task(id = "t1", title = "보고서 쓰기", subtasks = subtasks.toList())

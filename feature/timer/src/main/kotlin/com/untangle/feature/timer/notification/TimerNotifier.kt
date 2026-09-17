@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.untangle.core.designsystem.R as DesignsystemR
 import com.untangle.feature.timer.R
 import com.untangle.feature.timer.domain.model.TimerPhase
 import com.untangle.feature.timer.service.ACTION_PAUSE
@@ -15,7 +16,6 @@ import com.untangle.feature.timer.service.ACTION_RESUME
 import com.untangle.feature.timer.service.timerCommandIntent
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import com.untangle.core.designsystem.R as DesignsystemR
 
 private const val CHANNEL_ID = "timer_session"
 
@@ -46,7 +46,7 @@ internal class TimerNotifier @Inject constructor(
 
     fun build(title: String, remainingMillis: Long, phase: TimerPhase): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(DesignsystemR.drawable.ic_untangle_time)
+            .setSmallIcon(DesignsystemR.drawable.ic_untangle_tangle)
             .setContentTitle(title)
             .setContentText(
                 if (phase == TimerPhase.FINISHED) context.getString(R.string.timer_finished_body)
