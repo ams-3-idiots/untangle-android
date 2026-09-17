@@ -53,12 +53,10 @@
 
     <!--
       집중 시간 표기의 정본 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
-      배지는 카드·하위 작업 행에 붙고(집중 접미), 값 쪽은 수정 시트의 '실제 집중 시간' 행이 쓴다.
+      카드·하위 작업 행의 배지와 수정 시트의 '실제 집중 시간' 행이 같은 문구를 쓴다.
     -->
-    <string name="todo_focus_badge_minutes">%1$d분 집중</string>
-    <string name="todo_focus_badge_hours">%1$d시간 %2$02d분 집중</string>
-    <string name="todo_focus_value_minutes">%1$d분</string>
-    <string name="todo_focus_value_hours">%1$d시간 %2$02d분</string>
+    <string name="todo_focus_minutes">%1$d분</string>
+    <string name="todo_focus_hours">%1$d시간 %2$02d분</string>
 
     <!-- 소요시간 휠 두 열 — 숫자와 단위를 띄운다, 열 안에서 두 조각이 각각 정렬돼야 읽힌다. -->
     <string name="todo_wheel_hours">%1$d 시간</string>

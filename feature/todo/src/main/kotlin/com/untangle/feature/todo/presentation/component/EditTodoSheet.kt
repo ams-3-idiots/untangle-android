@@ -452,7 +452,7 @@ private fun AttributesCard(
         }
 
         // 누적이 없으면 행을 그리지 않는다 — 값 없는 행은 읽는 사람에게 아무것도 알려주지 않는다.
-        focusValueLabel(focusedSeconds)?.let { focused ->
+        focusLabel(focusedSeconds)?.let { focused ->
             AttributeRow(label = stringResource(R.string.todo_edit_focused_label)) {
                 UntangleBadge(text = focused)
             }
@@ -833,7 +833,7 @@ private fun SubtaskRow(
         }
 
         if (subtask.isDone) {
-            focusBadgeLabel(subtask.focusedSeconds)?.let { UntangleBadge(text = it) }
+            focusLabel(subtask.focusedSeconds)?.let { UntangleBadge(text = it) }
         }
 
         SubtaskRowMenu(

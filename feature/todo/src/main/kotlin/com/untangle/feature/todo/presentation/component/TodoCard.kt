@@ -199,7 +199,7 @@ private fun CompletedCard(
     val colors = UntangleTheme.colors
     val archived = todo.status == TaskStatus.ARCHIVED
     // 보관 행의 trailing은 복원 아이콘이 쓰고 있고, 누적이 없는 행에는 실을 값이 없다.
-    val focusBadge = if (archived) null else focusBadgeLabel(todo.focusedSeconds)
+    val focusBadge = if (archived) null else focusLabel(todo.focusedSeconds)
 
     CardTitleRow(
         title = todo.title,
