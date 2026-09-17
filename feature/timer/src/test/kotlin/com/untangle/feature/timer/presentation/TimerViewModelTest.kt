@@ -145,6 +145,20 @@ class TimerViewModelTest {
     }
 
     @Test
+    fun `확정한 구간의 끝 시각이 다음 구간의 시작 시각이 된다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
+
+        val record = slot<FocusRecord>()
+        coVerify(exactly = 1) { focusRecordRepository.save(capture(record)) }
+        assertThat(sessionRepository.session.value?.segment?.startedAt).isEqualTo(record.captured.endedAt)
+    }
+
+    @Test
     fun `체크를 푸는 경우에는 구간을 저장하지 않는다`() = runTest {
         stored.value = task(subtask("s1", isDone = true))
         val vm = viewModel()
