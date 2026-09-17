@@ -50,7 +50,8 @@ import java.time.Instant
 import java.time.LocalTime
 
 private val ScreenGutter = 24.dp
-private val TitleGap = 17.dp
+/** Figma는 17dp — 모드 선택 버튼 바로 아래라 그 값으로는 제목이 붙어 보인다. */
+private val TitleGap = 32.dp
 private val SubtitleGap = 2.dp
 private val RingGap = 16.dp
 private val ControlsGap = 30.dp
