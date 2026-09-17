@@ -79,30 +79,25 @@ class TimerViewModelTest {
     }
 
     @Test
-    fun `체크한 하위 작업은 미완료 아래로 내려가고 나중에 체크한 것이 그중 위에 온다`() = runTest {
-        stored.value = task(subtask("s0", isDone = true), subtask("s1"), subtask("s2"), subtask("s3"))
-        val vm = viewModel()
-        vm.handleIntent(TimerContract.Intent.Enter("t1"))
-
-        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
-        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s3"))
-
-        // s0은 세션 전부터 완료라 체크 순서가 없어 맨 아래다.
-        assertThat(vm.uiState.value.orderedSubtasks.map { it.id })
-            .containsExactly("s2", "s3", "s1", "s0").inOrder()
-    }
-
-    @Test
-    fun `체크를 해제하면 미완료 자리로 돌아온다`() = runTest {
+    fun `하위 작업 체크는 그 행을 done으로 쓴다`() = runTest {
         stored.value = task(subtask("s1"), subtask("s2"))
         val vm = viewModel()
         vm.handleIntent(TimerContract.Intent.Enter("t1"))
 
         vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
+
+        coVerify(exactly = 1) { taskRepository.setStatus("s1", true) }
+    }
+
+    @Test
+    fun `체크를 풀면 그 행을 active로 쓴다`() = runTest {
+        stored.value = task(subtask("s1", isDone = true), subtask("s2"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+
         vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
 
-        assertThat(vm.uiState.value.orderedSubtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
-        assertThat(vm.uiState.value.checkedOrder).isEmpty()
+        coVerify(exactly = 1) { taskRepository.setStatus("s1", false) }
     }
 
     @Test
@@ -297,5 +292,5 @@ class TimerViewModelTest {
         Task(id = "t1", title = "보고서 쓰기", subtasks = subtasks.toList())
 
     private fun subtask(id: String, isDone: Boolean = false) =
-        Subtask(id = id, title = id, isDone = isDone)
+        Subtask(id = id, title = id, isDone = isDone, completedAt = null)
 }

@@ -18,8 +18,10 @@ internal fun TaskEntity.toDomain(): Todo = Todo(
     status = status.toTaskStatus(),
     estimatedMinutes = estimatedMinutes,
     memo = memo,
-    remindAt = remindAt?.let { stamp -> runCatchingCancellable { Instant.parse(stamp) }.getOrNull() },
+    remindAt = remindAt.toInstantOrNull(),
     subtasks = emptyList(),
+    focusedSeconds = focusedSeconds,
+    completedAt = completedAt.toInstantOrNull(),
 )
 
 /**
@@ -32,7 +34,12 @@ internal fun TaskEntity.toSubtask(): Subtask = Subtask(
     isDone = status.toTaskStatus() == TaskStatus.DONE,
     parentId = parentId.orEmpty(),
     estimatedMinutes = estimatedMinutes,
+    focusedSeconds = focusedSeconds,
+    completedAt = completedAt.toInstantOrNull(),
 )
+
+private fun String?.toInstantOrNull(): Instant? =
+    this?.let { stamp -> runCatchingCancellable { Instant.parse(stamp) }.getOrNull() }
 
 internal fun TaskStatus.toCode(): String = when (this) {
     TaskStatus.ACTIVE -> "active"

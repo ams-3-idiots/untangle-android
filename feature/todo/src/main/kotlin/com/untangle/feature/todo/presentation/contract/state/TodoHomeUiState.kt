@@ -2,6 +2,7 @@ package com.untangle.feature.todo.presentation.contract.state
 
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
+import java.time.Instant
 
 internal sealed interface TodoHomeUiState {
 
@@ -42,8 +43,15 @@ internal fun List<Todo>.toUiState(
     val (active, done) = partition { it.status == TaskStatus.ACTIVE }
     return TodoHomeUiState.Success(
         active = active.sortedWith(compareBy(nullsLast()) { it.remindAt }),
-        done = done,
+        done = done.recentlyCompletedFirst { it.completedAt },
         collapsedIds = collapsedIds,
         completingIds = completingIds,
     )
 }
+
+/**
+ * 완료한 행의 순서 정본 — 홈 목록과 수정 시트의 하위 작업이 함께 쓴다(타이머 화면도 자기 모듈에서
+ * 같은 기준을 쓴다). 완료 시각이 없는 행은 순서를 판정할 근거가 없어 맨 아래로 간다.
+ */
+internal fun <T> List<T>.recentlyCompletedFirst(completedAt: (T) -> Instant?): List<T> =
+    sortedWith(compareByDescending(nullsFirst()) { completedAt(it) })

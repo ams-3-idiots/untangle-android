@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.timer.domain.model.Subtask
@@ -109,6 +110,8 @@ private fun SubtaskRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        // 누적이 없는 행에는 실을 값이 없다 — 타이머 없이 체크만 한 하위 작업이 그렇다.
+        focusLabel(subtask.focusedSeconds)?.let { UntangleBadge(text = it) }
         UntangleCheckbox(
             checked = subtask.isDone,
             onToggle = onToggle,
@@ -133,7 +136,7 @@ private fun TimerSubtaskListPreview() {
                     Subtask(id = "1", title = "레퍼런스 3개 찾기", isDone = false),
                     Subtask(id = "2", title = "자료 디자인 다듬기", isDone = false),
                     Subtask(id = "3", title = "PDF 용량 압축하기", isDone = false),
-                    Subtask(id = "4", title = "발표 가이드라인 확인", isDone = true),
+                    Subtask(id = "4", title = "발표 가이드라인 확인", isDone = true, focusedSeconds = 720),
                 ),
                 onToggle = {},
             )

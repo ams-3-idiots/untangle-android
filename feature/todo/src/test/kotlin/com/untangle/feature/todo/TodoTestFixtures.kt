@@ -24,6 +24,8 @@ internal fun taskEntity(
     updatedAt: String = "2026-01-01T00:00:00.000Z",
     deletedAt: String? = null,
     remindAt: String? = null,
+    focusedSeconds: Int = 0,
+    completedAt: String? = null,
 ): TaskEntity = TaskEntity(
     id = id,
     title = title,
@@ -40,6 +42,8 @@ internal fun taskEntity(
     updatedAt = updatedAt,
     deletedAt = deletedAt,
     remindAt = remindAt,
+    focusedSeconds = focusedSeconds,
+    completedAt = completedAt,
 )
 
 internal fun todo(
@@ -50,6 +54,7 @@ internal fun todo(
     memo: String? = null,
     remindAt: Instant? = null,
     subtasks: List<Subtask> = emptyList(),
+    completedAt: Instant? = null,
 ): Todo = Todo(
     id = id,
     title = title,
@@ -58,6 +63,7 @@ internal fun todo(
     memo = memo,
     remindAt = remindAt,
     subtasks = subtasks,
+    completedAt = completedAt,
 )
 
 internal fun subtask(
@@ -66,12 +72,14 @@ internal fun subtask(
     isDone: Boolean = false,
     parentId: String = "id-1",
     estimatedMinutes: Int? = null,
+    completedAt: Instant? = null,
 ): Subtask = Subtask(
     id = id,
     title = title,
     isDone = isDone,
     parentId = parentId,
     estimatedMinutes = estimatedMinutes,
+    completedAt = completedAt,
 )
 
 /**

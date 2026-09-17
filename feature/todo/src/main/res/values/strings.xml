@@ -26,7 +26,8 @@
     <string name="todo_edit_sheet_title">할 일 수정</string>
     <string name="todo_edit_cd_close">닫기</string>
     <string name="todo_edit_cd_save">저장</string>
-    <string name="todo_edit_estimate_label">소요시간</string>
+    <string name="todo_edit_estimate_label">예상 소요시간</string>
+    <string name="todo_edit_focused_label">실제 집중 시간</string>
     <string name="todo_edit_reminder_time_label">시각</string>
     <string name="todo_edit_memo_placeholder">여기에 메모를 작성하세요</string>
     <string name="todo_edit_save_prompt_title">수정한 내용을 저장할까요?</string>
@@ -49,6 +50,13 @@
     <!-- 알림 시각 표기의 정본 — reminderLabel()이 오전/오후 분기로 이 둘 중 하나를 고른다. -->
     <string name="todo_reminder_time_am">오전 %1$d:%2$02d</string>
     <string name="todo_reminder_time_pm">오후 %1$d:%2$02d</string>
+
+    <!--
+      집중 시간 표기의 정본 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
+      카드·하위 작업 행의 배지와 수정 시트의 '실제 집중 시간' 행이 같은 문구를 쓴다.
+    -->
+    <string name="todo_focus_minutes">%1$d분</string>
+    <string name="todo_focus_hours">%1$d시간 %2$02d분</string>
 
     <!-- 소요시간 휠 두 열 — 숫자와 단위를 띄운다, 열 안에서 두 조각이 각각 정렬돼야 읽힌다. -->
     <string name="todo_wheel_hours">%1$d 시간</string>
