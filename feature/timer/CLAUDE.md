@@ -29,8 +29,8 @@
 - `service/TimerCommands` — 화면·알림이 서비스로 들어가는 주입 가능한 통로. **세션을 바꾸는 통로가 서비스 하나여야 두 표면이 갈리지 않는다.** `Context`를 여기 가둬 ViewModel이 들지 않게 한다(들면 유닛 테스트에서 그 경로를 부를 수 없다).
 - `service/TimerServiceCommands` — 액션 상수와 인텐트 헬퍼. 알림도 이 헬퍼로 같은 인텐트를 만든다.
 - `notification/TimerNotifier` — 채널(`timer_session`, `IMPORTANCE_LOW`)·알림 구성·액션 `PendingIntent`·`formatRemaining`(`MM:SS` 변환 — 알림과 화면이 같은 형식을 써야 해 한 자리에 둔다). 채널은 이 클래스가 만들어질 때 함께 만든다(멱등이라 밖에 초기화 지점을 두면 그 호출 순서가 계약이 된다). 화면과 같은 `TimerPhase`를 보고 그리며 **시간이 흐르지 않는 상태(완료·휴식)에는 액션 버튼을 붙이지 않는다** — 누를 것이 없고 다음 갈래는 화면이 묻는다. 알림 small icon은 `core:designsystem`의 `ic_untangle_time`을 쓴다.
-- `res/values/strings.xml` — `timer_` 접두(접근성 라벨은 `timer_cd_`). 집중 시간 표기(`timer_focus_minutes`·`timer_focus_hours`)는 `feature:todo`의 같은 표기와 **값이 겹치지만 각자 소유한다** — 문구는 모듈 소유라는 규약이고, 초→시간·분 환산만 `core:common` `focusedTimeOrNull`로 공유한다(#408).
-- `presentation/component/FocusLabel` — 누적 집중 초를 배지 문구로 바꾼다. 완료한 하위 작업 행에만 붙고 누적이 1분에 못 미치면 `null`이라 아무것도 그리지 않는다(타이머 없이 체크만 한 하위 작업이 그렇다).
+- `res/values/strings.xml` — `timer_` 접두(접근성 라벨은 `timer_cd_`). 집중 시간 표기(`timer_focus_minutes`·`timer_focus_hours`)는 `feature:todo`의 같은 표기와 **값이 겹치지만 각자 소유한다** — 집중 시간을 어떻게 적는지가 각 피처의 표시 정책이라 환산까지 모듈이 갖는다(#408).
+- `presentation/component/FocusLabel` — 누적 집중 초를 배지 문구로 바꾼다(나머지 초를 버리는 환산 `focusedMinutesOrNull` + 60분 경계 분기). 완료한 하위 작업 행에만 붙고 누적이 1분에 못 미치면 `null`이라 아무것도 그리지 않는다(타이머 없이 체크만 한 하위 작업이 그렇다).
 - 매니페스트: `FOREGROUND_SERVICE`·`FOREGROUND_SERVICE_SPECIAL_USE` + `TimerService` 선언(`specialUse` + 사유 프로퍼티).
 
 ## 여기 두지 않는 것
