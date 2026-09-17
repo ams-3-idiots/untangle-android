@@ -15,6 +15,7 @@ import com.untangle.feature.timer.domain.model.FocusSegment
 import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.domain.model.TimerPhase
 import com.untangle.feature.timer.domain.model.TimerSession
+import com.untangle.feature.timer.domain.model.displaySeconds
 import com.untangle.feature.timer.domain.model.isPaused
 import com.untangle.feature.timer.domain.model.pausedAt
 import com.untangle.feature.timer.domain.model.phase
@@ -75,7 +76,7 @@ internal class TimerService : Service() {
         ServiceCompat.startForeground(
             this,
             TIMER_NOTIFICATION_ID,
-            notifier.build(title, session?.remainingMillis(now) ?: 0L, session.phase(now)),
+            notifier.build(title, session?.displaySeconds(now) ?: 0L, session.phase(now)),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
     }
@@ -105,7 +106,9 @@ internal class TimerService : Service() {
 
     private suspend fun start(taskId: String, durationMillis: Long, mode: TimerMode) {
         val task = taskRepository.getTask(taskId)
-        if (task == null || durationMillis <= 0L) {
+        // 스톱워치에는 정한 시간이 없다 — 길이 검사는 끝이 정해진 모드에만 건다.
+        val planned = durationMillis.takeIf { mode != TimerMode.STOPWATCH }
+        if (task == null || (planned != null && planned <= 0L)) {
             // 돌던 세션이 있으면 그대로 둔다 — 시작에 실패했다고 살아 있는 세션을 내리지 않는다.
             if (sessionRepository.session.value == null) dismiss()
             return
@@ -115,8 +118,8 @@ internal class TimerService : Service() {
         // 세션은 한 번에 하나다 — 살아 있던 세션은 여기서 버려진다.
         val session = TimerSession(
             mode = mode,
-            endsAtElapsed = now + durationMillis,
-            plannedMillis = durationMillis,
+            anchorElapsed = if (planned == null) now else now + planned,
+            plannedMillis = planned,
             // 휴식은 집중한 시간이 아니라 구간을 만들지 않는다.
             segment = if (mode == TimerMode.BREAK) {
                 null
@@ -137,7 +140,7 @@ internal class TimerService : Service() {
         sessionRepository.set(session, now)
         if (session.isPaused) {
             ticker?.cancel()
-            notifier.show(title, session.remainingMillis(now), session.phase(now))
+            notifier.show(title, session.displaySeconds(now), session.phase(now))
         } else {
             runTicker()
         }
@@ -151,6 +154,12 @@ internal class TimerService : Service() {
                 val now = SystemClock.elapsedRealtime()
                 // 화면의 초 단위 갱신이 이 틱을 타고 간다.
                 sessionRepository.tick(now)
+                if (session.plannedMillis == null) {
+                    // 끝이 정해지지 않은 세션에는 0에 닿는 지점이 없다 — 알림만 갱신하며 계속 돈다.
+                    notifier.show(title, session.displaySeconds(now), session.phase(now))
+                    delay(TICK_MILLIS)
+                    continue
+                }
                 val remaining = session.remainingMillis(now)
                 if (remaining == 0L) {
                     // 이 잡이 자기 자신을 취소하지 않도록 참조를 먼저 비운다.
@@ -160,16 +169,16 @@ internal class TimerService : Service() {
                         stopSession()
                     } else {
                         // 틱이 늦게 깨어나도 기록은 정한 시간을 넘지 않는다 — 끝은 깨어난 시각이
-                        // 아니라 `endsAtElapsed`이고, 벽시계 값도 그 차이만큼 당긴다.
-                        val at = Instant.now().minusMillis(now - session.endsAtElapsed)
-                        session.segmentRecord(taskId = null, atElapsed = session.endsAtElapsed, at = at)
+                        // 아니라 `anchorElapsed`이고, 벽시계 값도 그 차이만큼 당긴다.
+                        val at = Instant.now().minusMillis(now - session.anchorElapsed)
+                        session.segmentRecord(taskId = null, atElapsed = session.anchorElapsed, at = at)
                             ?.let { focusRecordRepository.save(it) }
-                        sessionRepository.set(session.segmentConfirmedAt(session.endsAtElapsed, at), now)
+                        sessionRepository.set(session.segmentConfirmedAt(session.anchorElapsed, at), now)
                         notifier.show(title, 0L, TimerPhase.FINISHED)
                     }
                     return@launch
                 }
-                notifier.show(title, remaining, session.phase(now))
+                notifier.show(title, session.displaySeconds(now), session.phase(now))
                 delay(remaining.coerceAtMost(TICK_MILLIS))
             }
         }
@@ -183,8 +192,7 @@ internal class TimerService : Service() {
     }
 
     private fun Intent.mode(): TimerMode =
-        if (getStringExtra(EXTRA_MODE) == TimerMode.BREAK.name) TimerMode.BREAK
-        else TimerMode.POMODORO
+        TimerMode.entries.firstOrNull { it.name == getStringExtra(EXTRA_MODE) } ?: TimerMode.POMODORO
 
     private fun dismiss() {
         stopForeground(STOP_FOREGROUND_REMOVE)

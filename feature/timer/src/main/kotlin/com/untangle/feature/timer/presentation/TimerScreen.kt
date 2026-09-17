@@ -32,9 +32,11 @@ import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.timer.R
+import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.domain.model.TimerPhase
 import com.untangle.feature.timer.domain.model.TimerSession
-import com.untangle.feature.timer.notification.formatRemaining
+import com.untangle.feature.timer.domain.model.remainingMillis
+import com.untangle.feature.timer.notification.formatClock
 import com.untangle.feature.timer.presentation.component.TimerActionButton
 import com.untangle.feature.timer.presentation.component.TimerControls
 import com.untangle.feature.timer.presentation.component.TimerFinishedContent
@@ -48,7 +50,8 @@ import java.time.Instant
 import java.time.LocalTime
 
 private val ScreenGutter = 24.dp
-private val TitleGap = 17.dp
+/** Figma는 17dp — 모드 선택 버튼 바로 아래라 그 값으로는 제목이 붙어 보인다. */
+private val TitleGap = 32.dp
 private val SubtitleGap = 2.dp
 private val RingGap = 16.dp
 private val ControlsGap = 30.dp
@@ -85,8 +88,10 @@ internal fun TimerScreen(
         TimerTopBar(
             isFinished = state.phase == TimerPhase.FINISHED,
             isCompleteVisible = state.isCompleteChipVisible,
+            mode = state.mode.takeIf { state.isModePickerVisible },
             onClose = { onIntent(TimerContract.Intent.EndSession) },
             onComplete = { onIntent(TimerContract.Intent.CompleteTask) },
+            onPickMode = { onIntent(TimerContract.Intent.PickMode(it)) },
         )
         // 할 일을 아직 못 읽은 구간에는 제목도 남은 시간도 댈 수 없다.
         if (state.isLoading) return@Column
@@ -113,7 +118,8 @@ private fun ColumnScope.SessionContent(
     onIntent: (TimerContract.Intent) -> Unit,
 ) {
     var wheelRequested by remember { mutableStateOf(false) }
-    val wheelOpen = wheelRequested && state.phase == TimerPhase.READY
+    // 휠이 열린 채 스톱워치로 바꾸면 고를 것이 없어진다 — 준비를 벗어날 때와 같이 닫는다.
+    val wheelOpen = wheelRequested && state.isDurationEditable
     val session = state.session
 
     Column(
@@ -137,7 +143,11 @@ private fun ColumnScope.SessionContent(
         if (state.phase == TimerPhase.READY) {
             Spacer(Modifier.height(SubtitleGap))
             Text(
-                text = readySubtitle(state.durationMinutes),
+                text = if (state.mode == TimerMode.STOPWATCH) {
+                    stringResource(R.string.timer_stopwatch_ready_subtitle)
+                } else {
+                    readySubtitle(state.durationMinutes)
+                },
                 style = UntangleTheme.typography.caption2,
                 color = UntangleTheme.colors.label.neutral,
                 textAlign = TextAlign.Center,
@@ -155,12 +165,11 @@ private fun ColumnScope.SessionContent(
                 )
             } else {
                 TimerRingCenter(
-                    remainingText = formatRemaining(LocalContext.current, state.remainingMillis),
+                    remainingText = formatClock(LocalContext.current, state.displaySeconds),
                     modifier = Modifier.align(Alignment.Center),
-                    onClick = if (state.phase == TimerPhase.READY) ({ wheelRequested = true }) else null,
-                    // 정지 중에는 끝 시각이 계속 밀리므로 진행 중에만 붙인다.
-                    endsAtLabel = if (state.phase == TimerPhase.RUNNING && session != null) {
-                        runningEndsAtLabel(session, state.remainingMillis)
+                    onClick = if (state.isDurationEditable) ({ wheelRequested = true }) else null,
+                    endsAtLabel = if (state.isEndsAtLabelVisible && session != null) {
+                        runningEndsAtLabel(session, state.nowElapsed)
                     } else {
                         null
                     },
@@ -281,11 +290,11 @@ private fun readySubtitle(durationMinutes: Int): String {
 }
 
 @Composable
-private fun runningEndsAtLabel(session: TimerSession, remainingMillis: Long): String {
+private fun runningEndsAtLabel(session: TimerSession, nowElapsed: Long): String {
     // 끝 시각은 남은 시간에서 낸다 — 정한 시간을 시작 시각에 더하면 정지로 밀린 만큼 어긋난다.
     // 키가 재개할 때만 바뀌므로 진행 중에는 값이 흔들리지 않는다.
-    val endsAt = remember(session.endsAtElapsed, session.pausedAtElapsed) {
-        Instant.now().plusMillis(remainingMillis).toWallClockTime()
+    val endsAt = remember(session.anchorElapsed, session.pausedAtElapsed) {
+        Instant.now().plusMillis(session.remainingMillis(nowElapsed)).toWallClockTime()
     }
     return wallClockLabel(endsAt)
 }

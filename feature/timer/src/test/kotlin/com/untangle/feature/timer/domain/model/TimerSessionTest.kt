@@ -12,7 +12,7 @@ class TimerSessionTest {
 
     private val session = TimerSession(
         mode = TimerMode.POMODORO,
-        endsAtElapsed = 25 * MINUTE,
+        anchorElapsed = 25 * MINUTE,
         plannedMillis = 25 * MINUTE,
         segment = FocusSegment(
             sessionId = "s1",
@@ -20,6 +20,12 @@ class TimerSessionTest {
             startedAtElapsed = 0L,
             startedAt = startedAt,
         ),
+    )
+
+    private val stopwatch = session.copy(
+        mode = TimerMode.STOPWATCH,
+        anchorElapsed = 0L,
+        plannedMillis = null,
     )
 
     @Test
@@ -40,7 +46,7 @@ class TimerSessionTest {
         val resumed = session.pausedAt(nowElapsed = 5 * MINUTE).resumedAt(nowElapsed = 12 * MINUTE)
 
         assertThat(resumed.isPaused).isFalse()
-        assertThat(resumed.endsAtElapsed).isEqualTo(32 * MINUTE)
+        assertThat(resumed.anchorElapsed).isEqualTo(32 * MINUTE)
         assertThat(resumed.remainingMillis(nowElapsed = 12 * MINUTE)).isEqualTo(20 * MINUTE)
     }
 
@@ -71,6 +77,33 @@ class TimerSessionTest {
     @Test
     fun `남은 시간이 0이면 완료 상태다`() {
         assertThat(session.phase(nowElapsed = 25 * MINUTE)).isEqualTo(TimerPhase.FINISHED)
+    }
+
+    @Test
+    fun `스톱워치의 흐른 시간은 경과한 만큼 늘어난다`() {
+        assertThat(stopwatch.elapsedMillis(nowElapsed = 5 * MINUTE)).isEqualTo(5 * MINUTE)
+    }
+
+    @Test
+    fun `정지를 거친 스톱워치의 흐른 시간은 정지 구간만큼 늘지 않는다`() {
+        val resumed = stopwatch.pausedAt(nowElapsed = 5 * MINUTE).resumedAt(nowElapsed = 15 * MINUTE)
+
+        assertThat(resumed.elapsedMillis(nowElapsed = 15 * MINUTE)).isEqualTo(5 * MINUTE)
+        assertThat(resumed.elapsedMillis(nowElapsed = 20 * MINUTE)).isEqualTo(10 * MINUTE)
+    }
+
+    @Test
+    fun `스톱워치 세션은 정지하지 않는 한 언제나 진행 상태다`() {
+        assertThat(stopwatch.phase(nowElapsed = 0L)).isEqualTo(TimerPhase.RUNNING)
+        assertThat(stopwatch.phase(nowElapsed = 180 * MINUTE)).isEqualTo(TimerPhase.RUNNING)
+        assertThat(stopwatch.pausedAt(5 * MINUTE).phase(nowElapsed = 5 * MINUTE))
+            .isEqualTo(TimerPhase.PAUSED)
+    }
+
+    @Test
+    fun `표시할 초는 끝이 정해진 세션에서 올리고 스톱워치에서 내린다`() {
+        assertThat(session.displaySeconds(nowElapsed = 25 * MINUTE - 1)).isEqualTo(1L)
+        assertThat(stopwatch.displaySeconds(nowElapsed = 1_999L)).isEqualTo(1L)
     }
 
     @Test
