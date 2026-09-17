@@ -70,6 +70,8 @@ class TaskDaoTest {
         updatedAt: String = T0,
         deletedAt: String? = null,
         remindAt: String? = null,
+        focusedSeconds: Int = 0,
+        completedAt: String? = null,
     ) = TaskEntity(
         id = id,
         title = title,
@@ -86,6 +88,8 @@ class TaskDaoTest {
         updatedAt = updatedAt,
         deletedAt = deletedAt,
         remindAt = remindAt,
+        focusedSeconds = focusedSeconds,
+        completedAt = completedAt,
     )
 
     /** 자기참조 FK 때문에 부모가 자식보다 먼저 와야 한다. */
@@ -235,7 +239,7 @@ class TaskDaoTest {
         assertThat(dao.observeHome(DAY).first().map { it.id })
             .containsExactly("flipped", "stays").inOrder()
 
-        dao.setStatus("flipped", status = "done", updatedAt = T1)
+        dao.setStatus("flipped", status = "done", completedAt = T1, updatedAt = T1)
 
         val rows = dao.observeHome(DAY).first()
         assertThat(rows.filter { it.id == "flipped" }).hasSize(1)
@@ -496,7 +500,7 @@ class TaskDaoTest {
     }
 
     @Test
-    fun setStatus_changesStatusAndUpdatedAtOnly_notEditedAt() = runTest {
+    fun setStatus_changesStatusCompletedAtAndUpdatedAt_notEditedAt() = runTest {
         seed(
             task(
                 id = "s",
@@ -511,10 +515,11 @@ class TaskDaoTest {
             ),
         )
 
-        dao.setStatus("s", status = "done", updatedAt = T1)
+        dao.setStatus("s", status = "done", completedAt = T1, updatedAt = T1)
 
         val row = dao.getTask("s")!!
         assertThat(row.status).isEqualTo("done")
+        assertThat(row.completedAt).isEqualTo(T1)
         assertThat(row.updatedAt).isEqualTo(T1)
         // edited_at 은 사용자 콘텐츠 편집 마커라 라이프사이클 전환에는 찍히지 않는다.
         assertThat(row.editedAt).isEqualTo(E0)
@@ -1035,5 +1040,68 @@ class TaskDaoTest {
         // 소프트 삭제가 아니라 물리 삭제임의 증거 — 할당기의 MAX 는 삭제 행까지 세기 때문이다.
         assertThat(dao.nextSortOrder(null)).isEqualTo(1024L)
         assertThat(dao.nextSortOrder("p1")).isEqualTo(1024L)
+    }
+
+    @Test
+    fun addFocusedSeconds_addsToTheExistingTotal_ratherThanOverwritingIt() = runTest {
+        seed(
+            task(id = "f", focusedSeconds = 300, editedAt = E0, updatedAt = T0, sortOrder = 1024),
+            task(id = "other", focusedSeconds = 300, sortOrder = 2048),
+        )
+
+        dao.addFocusedSeconds("f", seconds = 120, updatedAt = T1)
+        dao.addFocusedSeconds("f", seconds = 45, updatedAt = T1)
+
+        val row = dao.getTask("f")!!
+        assertThat(row.focusedSeconds).isEqualTo(465)
+        assertThat(row.updatedAt).isEqualTo(T1)
+        assertThat(row.editedAt).isEqualTo(E0)
+        assertThat(dao.getTask("other")!!.focusedSeconds).isEqualTo(300)
+    }
+
+    @Test
+    fun addFocusedSeconds_accumulatesOnSubtaskRows() = runTest {
+        seed(
+            task(id = "p", sortOrder = 1024),
+            task(id = "c", parentId = "p", sortOrder = 1024),
+        )
+
+        dao.addFocusedSeconds("c", seconds = 90, updatedAt = T1)
+
+        assertThat(dao.getTask("c")!!.focusedSeconds).isEqualTo(90)
+        assertThat(dao.getTask("p")!!.focusedSeconds).isEqualTo(0)
+    }
+
+    @Test
+    fun setStatus_fillsCompletedAtOnDone_andClearsItWhenUnchecked() = runTest {
+        seed(task(id = "t", sortOrder = 1024))
+
+        dao.setStatus("t", status = "done", completedAt = T1, updatedAt = T1)
+        assertThat(dao.getTask("t")!!.completedAt).isEqualTo(T1)
+
+        dao.setStatus("t", status = "active", completedAt = null, updatedAt = T1)
+
+        val row = dao.getTask("t")!!
+        assertThat(row.status).isEqualTo("active")
+        assertThat(row.completedAt).isNull()
+    }
+
+    @Test
+    fun restore_clearsCompletedAt() = runTest {
+        seed(
+            task(
+                id = "arch",
+                plannedFor = DAY_PREV,
+                status = "archived",
+                completedAt = T0,
+                sortOrder = 1024,
+            ),
+        )
+
+        dao.restore("arch", plannedFor = TODAY, updatedAt = T1)
+
+        val row = dao.getTask("arch")!!
+        assertThat(row.status).isEqualTo("active")
+        assertThat(row.completedAt).isNull()
     }
 }

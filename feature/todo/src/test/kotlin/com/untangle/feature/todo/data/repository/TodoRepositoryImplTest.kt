@@ -213,25 +213,50 @@ class TodoRepositoryImplTest {
     @Test
     fun setStatus_stampsUpdatedOnly_inIsoFormat() = runTest {
         val updatedSlot = slot<String>()
-        coEvery { dao.setStatus(any(), any(), capture(updatedSlot)) } returns Unit
+        coEvery { dao.setStatus(any(), any(), any(), capture(updatedSlot)) } returns Unit
 
         repository.setStatus("id1", TaskStatus.DONE)
 
-        coVerify(exactly = 1) { dao.setStatus(id = "id1", status = "done", updatedAt = any()) }
+        coVerify(exactly = 1) {
+            dao.setStatus(id = "id1", status = "done", completedAt = any(), updatedAt = any())
+        }
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
     }
 
     @Test
     fun setStatus_mapsEachStatusToCanonicalCode() = runTest {
-        coEvery { dao.setStatus(any(), any(), any()) } returns Unit
+        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
 
         repository.setStatus("a", TaskStatus.ACTIVE)
         repository.setStatus("b", TaskStatus.DONE)
         repository.setStatus("c", TaskStatus.ARCHIVED)
 
-        coVerify(exactly = 1) { dao.setStatus("a", "active", any()) }
-        coVerify(exactly = 1) { dao.setStatus("b", "done", any()) }
-        coVerify(exactly = 1) { dao.setStatus("c", "archived", any()) }
+        coVerify(exactly = 1) { dao.setStatus("a", "active", null, any()) }
+        coVerify(exactly = 1) { dao.setStatus("b", "done", any(), any()) }
+        coVerify(exactly = 1) { dao.setStatus("c", "archived", null, any()) }
+    }
+
+    @Test
+    fun setStatus_done_stampsCompletedAt_matchingUpdatedAt() = runTest {
+        val completedSlot = slot<String>()
+        val updatedSlot = slot<String>()
+        coEvery {
+            dao.setStatus(any(), any(), capture(completedSlot), capture(updatedSlot))
+        } returns Unit
+
+        repository.setStatus("id1", TaskStatus.DONE)
+
+        assertThat(isoMillis.matches(completedSlot.captured)).isTrue()
+        assertThat(completedSlot.captured).isEqualTo(updatedSlot.captured)
+    }
+
+    @Test
+    fun setStatus_leavingDone_clearsCompletedAt() = runTest {
+        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+
+        repository.setStatus("id1", TaskStatus.ACTIVE)
+
+        coVerify(exactly = 1) { dao.setStatus("id1", "active", completedAt = null, updatedAt = any()) }
     }
 
     /**
@@ -251,7 +276,7 @@ class TodoRepositoryImplTest {
         assertThat(plannedSlot.captured).isEqualTo(logicalTodayKey())
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
         // 상태만 뒤집는 경로로 새지 않는다 — 그 구멍이 미아 버그였다.
-        coVerify(exactly = 0) { dao.setStatus(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.setStatus(any(), any(), any(), any()) }
     }
 
     @Test

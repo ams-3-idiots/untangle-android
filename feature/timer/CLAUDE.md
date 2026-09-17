@@ -15,7 +15,9 @@
 - `domain/model/Task`·`Subtask` — `TaskEntity`에서 **제목과 하위 작업의 체크 여부까지만** 옮긴 모델. 메모와 알림 시각은 옮기지 않는다.
 - `data/local/SessionLocalDataSource`(`@Singleton`) — **세션 상태의 소유자.** 세션의 사본은 프로세스에 하나뿐이고 서비스가 쓰며 화면이 읽는다. 서비스 인스턴스가 재생성되어도 이 값은 남으므로 **서비스는 세션 수명의 앵커이지 상태의 소유자가 아니다**(#403 U8 — `bindService`/`Binder` 대신 프로세스 범위 싱글턴을 고른 결정).
 - `data/repository/SessionRepository` — `data/local`을 감싸 두 스트림(`session`·`nowElapsed`)과 쓰기(`set`·`tick`)를 내는 얇은 위임. 화면과 서비스가 보는 것은 이쪽뿐이다.
-- `data/repository/TaskRepository` — `TaskDao`로 할 일과 하위 작업을 읽어 `Task`로 매핑. `TaskDao`에 부모 단건 관찰 쿼리가 없어 `observeTask`가 하위 작업 스트림에 부모 재읽기를 얹는다(Room 무효화가 테이블 단위라 제목만 바뀌어도 다시 방출된다).
+- `data/repository/TaskRepository` — `TaskDao`로 할 일과 하위 작업을 읽어 `Task`로 매핑. `TaskDao`에 부모 단건 관찰 쿼리가 없어 `observeTask`가 하위 작업 스트림에 부모 재읽기를 얹는다(Room 무효화가 테이블 단위라 제목만 바뀌어도 다시 방출된다). `setStatus`는 상태와 **완료 시각을 함께** 쓴다 — 완료면 지금 시각, 완료를 풀면 `null`이고 누적 집중 시간은 건드리지 않는다(이미 집중한 시간은 완료를 푼다고 사라지지 않는다). 시각을 만드는 것은 데이터 층 책임이라 화면·ViewModel은 `isDone`만 넘긴다.
+- `domain/model/FocusRecord` — 집중 구간 하나. 저장 시점에만 알 수 있는 값만 담고 **행 id와 생성 시각은 담지 않는다**(저장하는 쪽이 만든다).
+- `data/repository/FocusRecordRepository` — 구간 저장 경로. `FocusRecordDao`·`TaskDao`·`TransactionRunner`를 받아 **한 트랜잭션**으로 구간 행 삽입 + 귀속 대상(`taskId`) 누적 갱신 + `rootTaskId`가 다르면 부모 누적 갱신까지 쓴다. 한쪽만 쓰이면 화면이 보는 누적과 이력이 갈린다. **부모도 함께 올린다** — 할 일의 누적은 "그 할 일과 하위 작업 전체에 쓴 시간"이라, 하위 작업들의 누적 합과 부모의 누적은 일치하지 않는다. 행 id는 `tasks`와 같은 UUID 방식이고 `TimerMode.BREAK`는 저장할 `mode` 값이 없어 매핑이 깨진다(휴식은 구간을 만들지 않는다). **구간을 언제 확정하고 무엇에 귀속시킬지는 아직 부르는 곳이 없다**(#407).
 - `presentation/TimerContract`·`TimerViewModel` — **화면이 보는 값은 전부 `State`에서 파생한다**(`phase`·`remainingMillis`·`orderedSubtasks`). 계산해 둔 값을 필드로 들면 세션과 갈린다. ViewModel은 **세션을 자기 필드로 들지 않고 시계도 읽지 않는다**(#404 D4) — `SessionRepository`의 두 스트림을 구독하고 입력은 `TimerCommands`로 낸다. 할 일 id는 화면이 `Intent.Enter`로 한 번 넘긴다. 초기화·추가 집중·휴식 끝내기는 한 Intent(`BackToReady`)다 — 셋 다 세션을 버리고 준비로 가며 고른 길이는 남는다.
 - `presentation/TimerScreen` — **한 화면이 다섯 상태를 나누어 그린다**(#405 R5). 준비·진행·정지·휴식은 공통 뼈대(닫기 버튼 · 제목 · 링과 가운데 숫자 · 버튼 구획 · 하위 작업 목록)를 공유하고 완료만 다른 구성이다. 상태마다 갈리는 것: 우상단 완료 버튼과 제목 아래 부제는 **준비에만**, 숫자 아래 끝나는 시각(종 아이콘)은 **진행에만**, 숫자 아래 '일시 정지됨'은 **정지에만**, 하위 작업 목록은 **완료와 휴식에서 감춘다**(휴식은 Figma 08을 따른다 — 이슈 R5의 "다섯 상태 모두"를 개정한 결정). **정지 상태에는 끝나는 시각을 붙이지 않는다** — 멈춰 있는 동안 그 값이 계속 달라진다. 버튼은 준비에서 하나, 진행·정지에서 둘, 휴식에서 하나라 자리를 고정하지 않고 상태에서 만든다. 준비 상태에서 휠이 열려 있으면 그 버튼은 '시작'이 아니라 '완료'이고, 눌러도 세션을 시작하지 않고 휠만 닫는다. 초기화는 **흐른 시간이 1분에 이르렀을 때만** 확인 대화상자를 거친다(판정은 `State.isResetConfirmRequired` — 화면의 `if`에 흩지 않는다). **닫기 버튼은 어느 상태에서든 세션을 버리고 닫는다**(#400 U4).
 - `presentation/component/` — 화면 전용 컴포저블. **독립해 그려지는 단위만 여기 두고 화면 조립(다섯 상태 분기·세로 배치)은 `TimerScreen`에 남는다.** `TimerRing`(경과 비율을 12시부터 시계방향으로 그리는 링 — 비율을 0..1로 가두는 것은 `State.elapsedFraction` 한 곳이다) · `TimerRingCenter`(링 가운데 — 남은 시간 숫자와 그 아래 한 줄[진행=종 아이콘 + 끝나는 시각, 정지='일시 정지됨']) · `TimerControls`(진행·정지의 두 버튼 — **초기화가 왼쪽, 중지·재개가 오른쪽**이고 둘 다 72dp다) · `TimerSubtaskList`(헤더 + 목록만 스크롤) · `TimerMinuteWheel`(링 **안에서** 열리는 5~180분 휠 — 준비 상태에서 가운데 숫자를 눌러야 열리고 준비를 벗어나면 닫힌다, #405 D8) · `TimerActionButton`(이 화면의 모든 버튼 — 크기는 호출부가 `modifier`로 준다) · `TimerTopBar` · `TimerFinishedContent`(완료 화면 본문)(초기화 확인 — `core:designsystem`의 `UntangleDialog`는 Figma `Dialog/Reset`의 버튼 구획[같은 폭 둘 · 48dp · 모서리 20dp]을 낼 수 없어 이 화면이 직접 든다). 휠 본체는 `core:designsystem`의 `UntangleWheelPicker`이며 항목 높이와 가장자리 페이드 색을 넘겨 쓴다(링 안에서는 페이드를 끈다 — 가장자리를 덮으면 링 테두리가 끊겨 보인다).
@@ -31,8 +33,8 @@
 ## 여기 두지 않는 것
 - **`POST_NOTIFICATIONS` 선언과 요청 UI** → `app`이 갖는다. 이 권한이 거부된 상태에서도 **세션은 정상으로 시작하고 돈다** — 알림만 뜨지 않는다. 권한이 없다고 타이머를 막으면 사용자가 할 일을 시작할 수 없다.
 - **할 일 알림 채널** → `feature:notification`의 `task_reminder`. 이 모듈은 자기 채널(`timer_session`)을 만든다 — 할 일 알림과 타이머 알림은 사용자가 끄고 켜는 축이 다르다.
-- **할 일의 저장·수정** → `feature:todo`. 이 모듈이 `tasks`에 쓰는 것은 **상태 하나**뿐이다(하위 작업 체크·할 일 완료). 제목·메모·알림 시각의 편집은 열지 않는다.
-- **집중한 시간의 기록** → 아직 없다. `focus_records`와 누적 컬럼은 #402가 맡는다.
+- **할 일의 저장·수정** → `feature:todo`. 이 모듈이 `tasks`에 쓰는 것은 **상태(+완료 시각)와 누적 집중 초**뿐이다(하위 작업 체크·할 일 완료·구간 귀속). 제목·메모·알림 시각의 편집은 열지 않는다.
+- **집중 기록의 조회·통계** → 아직 없다. 이 모듈은 `focus_records`에 **쓰기만** 하고 읽어 보여주는 화면은 갖지 않는다(`FocusRecordDao.getByTask`의 소비처 없음).
 
 ## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
 - plugins: `untangle.android.feature`(→ `untangle.android.library.compose` + `untangle.android.hilt`). 화면이 있으므로 `feature:notification`과 달리 feature 플러그인을 쓴다.
@@ -54,7 +56,7 @@
 - 남은 시간 표시는 `MM:SS`이며 60분을 넘어도 시간 단위로 올리지 않는다. 마지막 1초가 `00:00`으로 보이지 않도록 올림한다.
 
 ## 관련 모듈
-- `:core:database` — `TaskDao`/`TaskEntity`(할 일 읽기)의 정의처.
+- `:core:database` — `TaskDao`/`TaskEntity`(할 일 읽기·상태/누적 쓰기)·`FocusRecordDao`/`FocusRecordEntity`(집중 구간)·`TransactionRunner`(두 쓰기를 묶는 seam)의 정의처.
 - `:core:navigation` — `TimerRoute(taskId)`의 정의처. `feature:todo`가 이 키로 타이머를 연다.
 - `:app` — `entryProvider`에 `timerEntry()`를 얹는다.
 - `:feature:todo` — `tasks`를 쓰는 쪽. 이 모듈을 **모르고**, 알 필요도 없다(변경은 Room `Flow`로 전파된다).

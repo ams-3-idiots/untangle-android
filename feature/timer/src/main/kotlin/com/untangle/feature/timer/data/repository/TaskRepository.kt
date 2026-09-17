@@ -29,10 +29,12 @@ internal class TaskRepository @Inject constructor(
 
     /** 하위 작업 체크와 부모 완료는 같은 `tasks` 행 쓰기라 하나로 받는다. */
     suspend fun setStatus(taskId: String, isDone: Boolean) {
+        val now = utcNowIsoMillis()
         taskDao.setStatus(
             id = taskId,
             status = if (isDone) "done" else "active",
-            updatedAt = utcNowIsoMillis(),
+            completedAt = if (isDone) now else null,
+            updatedAt = now,
         )
     }
 }
