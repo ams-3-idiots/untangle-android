@@ -48,13 +48,6 @@ internal interface TimerContract {
         val isSubtasksVisible: Boolean
             get() = phase == TimerPhase.READY || phase == TimerPhase.RUNNING || phase == TimerPhase.PAUSED
 
-        /** 1분 미만은 버려도 잃는 것이 없어 확인 없이 준비로 돌아간다. */
-        val isResetConfirmRequired: Boolean
-            get() {
-                val planned = session?.plannedMillis ?: return false
-                return planned - remainingMillis >= MILLIS_PER_MINUTE
-            }
-
         /**
          * 완료는 미완료 아래, 완료끼리는 나중에 완료한 것이 위. 완료 시각이 없는 행은 순서를 판정할
          * 근거가 없어 맨 아래로 간다 — 홈과 수정 시트도 같은 기준을 쓴다.

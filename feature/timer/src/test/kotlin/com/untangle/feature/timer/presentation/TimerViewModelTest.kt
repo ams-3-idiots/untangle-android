@@ -233,16 +233,6 @@ class TimerViewModelTest {
     }
 
     @Test
-    fun `초기화 확인은 흐른 시간이 1분에 이르렀을 때만 필요하다`() {
-        val justBefore = TimerContract.State(session = session(), nowElapsed = 59_999L)
-
-        // 표본 중 완료만 정한 시간 60초를 다 써 1분에 이르렀다.
-        assertThat(states.map { it.isResetConfirmRequired })
-            .containsExactly(false, false, false, true, false).inOrder()
-        assertThat(justBefore.isResetConfirmRequired).isFalse()
-    }
-
-    @Test
     fun `경과 비율은 정한 시간에 대한 비율이고 정한 시간이 없으면 0이다`() {
         val quarter = TimerContract.State(session = session(), nowElapsed = 15_000L)
         val unbounded = TimerContract.State(session = session(plannedMillis = null), nowElapsed = 15_000L)
