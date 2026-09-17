@@ -13,5 +13,6 @@ internal data class Subtask(
     val id: String,
     val title: String,
     val isDone: Boolean,
-    val completedAt: Instant?,
+    val focusedSeconds: Int = 0,
+    val completedAt: Instant? = null,
 )

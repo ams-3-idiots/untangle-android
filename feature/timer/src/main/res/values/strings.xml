@@ -37,6 +37,13 @@
 
     <string name="timer_channel_name">진행 중인 타이머</string>
 
+    <!--
+      집중 시간 표기 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
+      완료한 하위 작업 행의 배지가 쓴다(feature:todo의 같은 표기와 값이 겹치는 것은 의도다 — 문구는 모듈이 소유한다).
+    -->
+    <string name="timer_focus_minutes">%1$d분</string>
+    <string name="timer_focus_hours">%1$d시간 %2$02d분</string>
+
     <!-- 60분을 넘어도 시간 단위로 올리지 않는다 — 한 세션은 최대 180분이고 분이 계속 줄어드는 편이 읽기 쉽다. -->
     <string name="timer_remaining_format">%1$02d:%2$02d</string>
 </resources>

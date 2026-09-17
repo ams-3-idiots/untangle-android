@@ -14,7 +14,7 @@
 - `domain/model/FocusSegment` — **흐르고 있는 집중 구간**. 직전 확정 지점을 단조·벽시계 두 축으로(`startedAtElapsed`·`startedAt`) 들고 그 구간 안의 정지 누적(`pausedMillis`)을 함께 세야 체크 사이의 초가 나오며, 기록이 받을 `sessionId`·`rootTaskId`도 여기 있다. **정지 시각은 담지 않는다** — 그것은 타이머 축이고 구간은 `pausedSince`로 자기 창만 잘라서 본다(정지가 구간 시작보다 앞서면 시작부터만 센다. 같은 정지가 두 구간을 깎지 않게 하는 유일한 장치다). 세션에 `segment: FocusSegment?`로 얹히고 **`null`이 "남길 구간이 없다"는 뜻**이다 — 휴식 세션이 그렇게 만들어져 "휴식은 기록하지 않는다"가 런타임 분기가 아니라 타입으로 표현된다.
 - **구간을 자르고 옮기는 판정**(#407 R3)은 두 파일로 갈린다. `FocusSegment`의 `seconds`·`secondsOrNull`(1분 미만은 `null` — #402 U1)·`paused`·`restartedAt`이 창 안의 계산을 갖고, `TimerSession`의 `segmentRecord`·`segmentConfirmedAt`이 **두 축의 값을 합치는 조립**을 갖는다(모드와 정한 시간은 세션에만 있어 구간이 스스로 기록을 만들 수 없다). `segmentRecord`의 `taskId`가 `null`이면 할 일 자신에게 귀속시키고 `rootTaskId`는 언제나 세션의 할 일이다. 확정 지점은 하위 작업 체크와 세션 종료 둘뿐이다. 서비스가 아니라 도메인에 두는 것은 이 판정들이 유닛 테스트로 잡혀야 하기 때문이다.
 - `domain/model/TimerPhase`·`phase(nowElapsed)` — 준비·진행·정지·완료·휴식 다섯 상태를 세션 값에서 **파생**한다. 상태를 필드로 들지 않는 것은 `mode`·`pausedAtElapsed`·남은 시간에서 전부 나오기 때문이고, 화면과 알림이 이 한 함수를 함께 보므로 한쪽에만 있는 상태가 생기지 않는다(#404 R3).
-- `domain/model/Task`·`Subtask` — `TaskEntity`에서 **제목과 하위 작업의 체크 여부·완료 시각까지만** 옮긴 모델. 메모와 알림 시각은 옮기지 않는다. 누적 집중 초도 옮기지 않는다 — 타이머 화면에는 그 값을 그리는 자리가 아직 없다(#408).
+- `domain/model/Task`·`Subtask` — `TaskEntity`에서 **제목과 하위 작업의 체크 여부·완료 시각·누적 집중 초까지만** 옮긴 모델. 메모와 알림 시각은 옮기지 않는다.
 - `data/local/SessionLocalDataSource`(`@Singleton`) — **세션 상태의 소유자.** 세션의 사본은 프로세스에 하나뿐이고 서비스가 쓰며 화면이 읽는다. 서비스 인스턴스가 재생성되어도 이 값은 남으므로 **서비스는 세션 수명의 앵커이지 상태의 소유자가 아니다**(#403 U8 — `bindService`/`Binder` 대신 프로세스 범위 싱글턴을 고른 결정).
 - `data/repository/SessionRepository` — `data/local`을 감싸 두 스트림(`session`·`nowElapsed`)과 쓰기(`set`·`tick`)를 내는 얇은 위임. 화면과 서비스가 보는 것은 이쪽뿐이다.
 - `data/repository/TaskRepository` — `TaskDao`로 할 일과 하위 작업을 읽어 `Task`로 매핑. `TaskDao`에 부모 단건 관찰 쿼리가 없어 `observeTask`가 하위 작업 스트림에 부모 재읽기를 얹는다(Room 무효화가 테이블 단위라 제목만 바뀌어도 다시 방출된다). `setStatus`는 상태와 **완료 시각을 함께** 쓴다 — 완료면 지금 시각, 완료를 풀면 `null`이고 누적 집중 시간은 건드리지 않는다(이미 집중한 시간은 완료를 푼다고 사라지지 않는다). 시각을 만드는 것은 데이터 층 책임이라 화면·ViewModel은 `isDone`만 넘긴다.
@@ -29,7 +29,8 @@
 - `service/TimerCommands` — 화면·알림이 서비스로 들어가는 주입 가능한 통로. **세션을 바꾸는 통로가 서비스 하나여야 두 표면이 갈리지 않는다.** `Context`를 여기 가둬 ViewModel이 들지 않게 한다(들면 유닛 테스트에서 그 경로를 부를 수 없다).
 - `service/TimerServiceCommands` — 액션 상수와 인텐트 헬퍼. 알림도 이 헬퍼로 같은 인텐트를 만든다.
 - `notification/TimerNotifier` — 채널(`timer_session`, `IMPORTANCE_LOW`)·알림 구성·액션 `PendingIntent`·`formatRemaining`(`MM:SS` 변환 — 알림과 화면이 같은 형식을 써야 해 한 자리에 둔다). 채널은 이 클래스가 만들어질 때 함께 만든다(멱등이라 밖에 초기화 지점을 두면 그 호출 순서가 계약이 된다). 화면과 같은 `TimerPhase`를 보고 그리며 **시간이 흐르지 않는 상태(완료·휴식)에는 액션 버튼을 붙이지 않는다** — 누를 것이 없고 다음 갈래는 화면이 묻는다. 알림 small icon은 `core:designsystem`의 `ic_untangle_time`을 쓴다.
-- `res/values/strings.xml` — `timer_` 접두(접근성 라벨은 `timer_cd_`).
+- `res/values/strings.xml` — `timer_` 접두(접근성 라벨은 `timer_cd_`). 집중 시간 표기(`timer_focus_minutes`·`timer_focus_hours`)는 `feature:todo`의 같은 표기와 **값이 겹치지만 각자 소유한다** — 문구는 모듈 소유라는 규약이고, 초→시간·분 환산만 `core:common` `focusedTimeOrNull`로 공유한다(#408).
+- `presentation/component/FocusLabel` — 누적 집중 초를 배지 문구로 바꾼다. 완료한 하위 작업 행에만 붙고 누적이 1분에 못 미치면 `null`이라 아무것도 그리지 않는다(타이머 없이 체크만 한 하위 작업이 그렇다).
 - 매니페스트: `FOREGROUND_SERVICE`·`FOREGROUND_SERVICE_SPECIAL_USE` + `TimerService` 선언(`specialUse` + 사유 프로퍼티).
 
 ## 여기 두지 않는 것

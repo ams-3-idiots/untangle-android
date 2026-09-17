@@ -2,6 +2,7 @@ package com.untangle.feature.timer.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.timer.domain.model.Subtask
+import com.untangle.feature.timer.domain.model.Task
 import org.junit.Test
 import java.time.Instant
 
@@ -39,7 +40,8 @@ class TimerContractTest {
         assertThat(state.orderedSubtasks.map { it.id }).containsExactly("s2", "s1", "s0").inOrder()
     }
 
-    private fun state(vararg subtasks: Subtask) = TimerContract.State(subtasks = subtasks.toList())
+    private fun state(vararg subtasks: Subtask) =
+        TimerContract.State(task = Task(id = "t1", title = "보고서 쓰기", subtasks = subtasks.toList()))
 
     private fun subtask(
         id: String,

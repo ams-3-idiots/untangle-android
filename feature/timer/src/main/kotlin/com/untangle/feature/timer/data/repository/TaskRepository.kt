@@ -49,6 +49,7 @@ private fun TaskEntity.toTask(subtasks: List<TaskEntity>) = Task(
             id = it.id,
             title = it.title,
             isDone = it.status == "done",
+            focusedSeconds = it.focusedSeconds,
             completedAt = it.completedAt?.toInstantOrNull(),
         )
     },

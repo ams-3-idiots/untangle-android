@@ -85,6 +85,13 @@ class TaskRepositoryTest {
     }
 
     @Test
+    fun `하위 작업의 누적 집중 초를 옮긴다`() = runTest {
+        stored(task("t1", "보고서 쓰기"), task("s1", "자료 모으기", status = "done", focusedSeconds = 720))
+
+        assertThat(repository.getTask("t1")!!.subtasks.single().focusedSeconds).isEqualTo(720)
+    }
+
+    @Test
     fun `하위 작업의 완료 시각을 옮기고 형식이 깨진 값은 비운다`() = runTest {
         stored(
             task("t1", "보고서 쓰기"),
@@ -107,11 +114,13 @@ class TaskRepositoryTest {
         id: String,
         title: String,
         status: String = "active",
+        focusedSeconds: Int = 0,
         completedAt: String? = null,
     ) = TaskEntity(
         id = id,
         title = title,
         status = status,
+        focusedSeconds = focusedSeconds,
         completedAt = completedAt,
         sortOrder = 1024,
         createdAt = "2026-09-16T09:00:00.000Z",
