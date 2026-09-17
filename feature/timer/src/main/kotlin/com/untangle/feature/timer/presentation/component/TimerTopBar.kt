@@ -1,0 +1,108 @@
+package com.untangle.feature.timer.presentation.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleIconCircle
+import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.icon.UntangleIcons
+import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.timer.R
+
+private val TOP_BAR_GUTTER = 20.dp
+private val TOP_BAR_TOP = 16.dp
+private val CLOSE_BUTTON_SIZE = 44.dp
+private val CLOSE_ICON_SIZE = 20.dp
+private val COMPLETE_CHIP_WIDTH = 64.dp
+private val COMPLETE_CHIP_HEIGHT = 40.dp
+
+internal val TIMER_TOP_BAR_HEIGHT = TOP_BAR_TOP + CLOSE_BUTTON_SIZE
+
+@Composable
+internal fun TimerTopBar(
+    isFinished: Boolean,
+    isCompleteVisible: Boolean,
+    onClose: () -> Unit,
+    onComplete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = TOP_BAR_GUTTER, end = TOP_BAR_GUTTER, top = TOP_BAR_TOP),
+    ) {
+        UntangleIconCircle(
+            modifier = Modifier.pressScaleClickable(onClick = onClose),
+            backgroundColor = UntangleTheme.colors.background.basic,
+            contentColor = UntangleTheme.colors.label.strong,
+            size = CLOSE_BUTTON_SIZE,
+        ) {
+            Icon(
+                imageVector = UntangleIcons.X,
+                contentDescription = stringResource(R.string.timer_cd_close),
+                modifier = Modifier.size(CLOSE_ICON_SIZE),
+            )
+        }
+        if (isFinished) {
+            Text(
+                text = stringResource(R.string.timer_finished_label),
+                style = UntangleTheme.typography.caption1,
+                color = UntangleTheme.colors.label.neutral,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+        if (isCompleteVisible) {
+            TimerActionButton(
+                text = stringResource(R.string.timer_done_button),
+                onClick = onComplete,
+                background = UntangleTheme.colors.background.lightViolet,
+                contentColor = UntangleTheme.colors.primary.strong,
+                textStyle = UntangleTheme.typography.subtitle2,
+                shape = UntangleTheme.shapes.pill,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .size(width = COMPLETE_CHIP_WIDTH, height = COMPLETE_CHIP_HEIGHT),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun TimerTopBarPreview() {
+    UntangleTheme {
+        Box(modifier = Modifier.background(UntangleTheme.colors.background.gray)) {
+            TimerTopBar(
+                isFinished = false,
+                isCompleteVisible = true,
+                onClose = {},
+                onComplete = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun TimerTopBarFinishedPreview() {
+    UntangleTheme {
+        Box(modifier = Modifier.background(UntangleTheme.colors.background.gray)) {
+            TimerTopBar(
+                isFinished = true,
+                isCompleteVisible = false,
+                onClose = {},
+                onComplete = {},
+            )
+        }
+    }
+}
