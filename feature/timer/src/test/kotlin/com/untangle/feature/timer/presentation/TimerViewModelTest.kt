@@ -177,11 +177,28 @@ class TimerViewModelTest {
     }
 
     @Test
-    fun `초기화는 구간을 저장하지 않고 세션을 내린다`() = runTest {
+    fun `초기화도 마지막 구간을 할 일 자신에게 남기고 세션을 내린다`() = runTest {
         stored.value = task(subtask("s1"))
         val vm = viewModel()
         vm.handleIntent(TimerContract.Intent.Enter("t1"))
         runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.BackToReady)
+
+        val record = slot<FocusRecord>()
+        coVerify(exactly = 1) { focusRecordRepository.save(capture(record)) }
+        assertThat(record.captured.taskId).isEqualTo("t1")
+        assertThat(record.captured.seconds).isEqualTo(600)
+        verify { timerCommands.finish() }
+    }
+
+    @Test
+    fun `휴식을 끝내면 남길 구간이 없어 아무것도 저장하지 않는다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        sessionRepository.set(session(mode = TimerMode.BREAK), nowElapsed = 0L)
+        sessionRepository.tick(5 * MILLIS_PER_MINUTE)
 
         vm.handleIntent(TimerContract.Intent.BackToReady)
 

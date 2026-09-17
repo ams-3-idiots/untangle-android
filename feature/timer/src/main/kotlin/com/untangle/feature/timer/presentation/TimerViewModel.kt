@@ -69,7 +69,10 @@ internal class TimerViewModel @Inject constructor(
                 setSideEffect(TimerContract.SideEffect.NavigateBack)
             }
 
-            TimerContract.Intent.BackToReady -> timerCommands.finish()
+            TimerContract.Intent.BackToReady -> viewModelScope.launch {
+                confirmSegment()
+                timerCommands.finish()
+            }
         }
     }
 
@@ -119,6 +122,8 @@ internal class TimerViewModel @Inject constructor(
 
     /**
      * 지금까지의 구간을 [taskId]에 귀속시켜 저장하고 확정 지점을 옮긴다; null = 할 일 자신.
+     * 세션을 내리는 세 길이 모두 이 자리를 지난다 — 휴식은 구간이 없고 포모 시간 종료 뒤의 구간은
+     * 1분에 못 미쳐, 저장할 것이 없는 경우는 세지 않고도 걸러진다.
      * 단조 시각은 틱이 실어 보낸 값을 쓴다 — `SystemClock`은 이 클래스가 부를 자리가 아니고,
      * 확정 지점도 같은 값으로 옮기므로 틱 간격만큼의 오차는 다음 구간이 이어받는다.
      */
