@@ -2,8 +2,11 @@ package com.untangle.feature.timer.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.timer.data.local.SessionLocalDataSource
+import com.untangle.feature.timer.data.repository.FocusRecordRepository
 import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
+import com.untangle.feature.timer.domain.model.FocusRecord
+import com.untangle.feature.timer.domain.model.FocusSegment
 import com.untangle.feature.timer.domain.model.Subtask
 import com.untangle.feature.timer.domain.model.Task
 import com.untangle.feature.timer.domain.model.TimerMode
@@ -14,6 +17,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +37,9 @@ import java.time.Instant
 class TimerViewModelTest {
 
     private val taskRepository: TaskRepository = mockk(relaxed = true)
+    private val focusRecordRepository: FocusRecordRepository = mockk(relaxed = true)
     private val timerCommands: TimerCommands = mockk(relaxed = true)
+    private val sessionRepository = SessionRepository(SessionLocalDataSource())
 
     private val stored = MutableStateFlow<Task?>(null)
 
@@ -55,10 +62,21 @@ class TimerViewModelTest {
     }
 
     private fun viewModel() = TimerViewModel(
-        sessionRepository = SessionRepository(SessionLocalDataSource()),
+        sessionRepository = sessionRepository,
         taskRepository = taskRepository,
+        focusRecordRepository = focusRecordRepository,
         timerCommands = timerCommands,
     )
+
+    /** 25분 포모를 0에서 시작시키고 [elapsed]만큼 흘려 보낸다. */
+    private fun runningSession(elapsed: Long) {
+        val planned = 25 * MILLIS_PER_MINUTE
+        sessionRepository.set(
+            session(plannedMillis = planned, endsAtElapsed = planned),
+            nowElapsed = 0L,
+        )
+        sessionRepository.tick(elapsed)
+    }
 
     @Test
     fun `체크한 하위 작업은 미완료 아래로 내려가고 나중에 체크한 것이 그중 위에 온다`() = runTest {
@@ -111,6 +129,81 @@ class TimerViewModelTest {
 
         coVerify(exactly = 1) { taskRepository.setStatus("t1", true) }
         assertThat(effects).containsExactly(TimerContract.SideEffect.NavigateBack)
+    }
+
+    @Test
+    fun `하위 작업을 체크하면 그 작업에 귀속된 구간이 저장되고 확정 지점이 옮겨진다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
+
+        val record = slot<FocusRecord>()
+        coVerify(exactly = 1) { focusRecordRepository.save(capture(record)) }
+        assertThat(record.captured.taskId).isEqualTo("s1")
+        assertThat(record.captured.rootTaskId).isEqualTo("t1")
+        assertThat(record.captured.seconds).isEqualTo(600)
+        assertThat(sessionRepository.session.value?.segment?.startedAtElapsed)
+            .isEqualTo(10 * MILLIS_PER_MINUTE)
+    }
+
+    @Test
+    fun `체크를 푸는 경우에는 구간을 저장하지 않는다`() = runTest {
+        stored.value = task(subtask("s1", isDone = true))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
+
+        coVerify(exactly = 0) { focusRecordRepository.save(any()) }
+    }
+
+    @Test
+    fun `완료하지 않고 끝내면 마지막 구간이 할 일 자신에게 귀속된다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.EndSession)
+
+        val record = slot<FocusRecord>()
+        coVerify(exactly = 1) { focusRecordRepository.save(capture(record)) }
+        assertThat(record.captured.taskId).isEqualTo("t1")
+        assertThat(record.captured.rootTaskId).isEqualTo("t1")
+    }
+
+    @Test
+    fun `초기화도 마지막 구간을 할 일 자신에게 남기고 세션을 내린다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.BackToReady)
+
+        val record = slot<FocusRecord>()
+        coVerify(exactly = 1) { focusRecordRepository.save(capture(record)) }
+        assertThat(record.captured.taskId).isEqualTo("t1")
+        assertThat(record.captured.seconds).isEqualTo(600)
+        verify { timerCommands.finish() }
+    }
+
+    @Test
+    fun `휴식을 끝내면 남길 구간이 없어 아무것도 저장하지 않는다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        sessionRepository.set(session(mode = TimerMode.BREAK), nowElapsed = 0L)
+        sessionRepository.tick(5 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.BackToReady)
+
+        coVerify(exactly = 0) { focusRecordRepository.save(any()) }
+        verify { timerCommands.finish() }
     }
 
     @Test
@@ -185,14 +278,19 @@ class TimerViewModelTest {
         mode: TimerMode = TimerMode.POMODORO,
         pausedAtElapsed: Long? = null,
         plannedMillis: Long? = 60_000L,
+        endsAtElapsed: Long = 60_000L,
     ) = TimerSession(
-        id = "session",
-        taskId = "t1",
         mode = mode,
-        endsAtElapsed = 60_000L,
+        endsAtElapsed = endsAtElapsed,
         pausedAtElapsed = pausedAtElapsed,
-        startedAt = Instant.EPOCH,
         plannedMillis = plannedMillis,
+        // 휴식은 남길 구간이 없다.
+        segment = FocusSegment(
+            sessionId = "session",
+            rootTaskId = "t1",
+            startedAtElapsed = 0L,
+            startedAt = Instant.EPOCH,
+        ).takeIf { mode == TimerMode.POMODORO },
     )
 
     private fun task(vararg subtasks: Subtask) =

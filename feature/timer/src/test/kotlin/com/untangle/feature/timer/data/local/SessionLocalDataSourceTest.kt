@@ -1,6 +1,7 @@
 package com.untangle.feature.timer.data.local
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.timer.domain.model.FocusSegment
 import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.domain.model.TimerSession
 import org.junit.Test
@@ -37,11 +38,14 @@ class SessionLocalDataSourceTest {
     }
 
     private fun session(taskId: String) = TimerSession(
-        id = "s-$taskId",
-        taskId = taskId,
         mode = TimerMode.POMODORO,
         endsAtElapsed = 1_500_000L,
-        startedAt = Instant.parse("2026-09-16T09:00:00Z"),
         plannedMillis = 1_500_000L,
+        segment = FocusSegment(
+            sessionId = "s-$taskId",
+            rootTaskId = taskId,
+            startedAtElapsed = 0L,
+            startedAt = Instant.parse("2026-09-16T09:00:00Z"),
+        ),
     )
 }
