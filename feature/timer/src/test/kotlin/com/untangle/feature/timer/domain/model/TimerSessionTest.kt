@@ -114,7 +114,6 @@ class TimerSessionTest {
         assertThat(record.rootTaskId).isEqualTo("t1")
         assertThat(record.seconds).isEqualTo(25 * 60)
         assertThat(record.sessionId).isEqualTo("s1")
-        assertThat(record.plannedSeconds).isEqualTo(25 * 60)
     }
 
     @Test

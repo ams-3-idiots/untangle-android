@@ -73,7 +73,6 @@ internal fun TimerSession.segmentRecord(taskId: String, atElapsed: Long, at: Ins
         seconds = seconds,
         mode = mode,
         sessionId = id,
-        plannedSeconds = plannedMillis?.let { (it / MILLIS_PER_SECOND).toInt() },
     )
 }
 
