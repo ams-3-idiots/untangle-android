@@ -45,9 +45,12 @@ internal interface TimerContract {
 
         val isPausedLabelVisible: Boolean get() = phase == TimerPhase.PAUSED
 
-        /** 나가기 확인 — 시간이 흐르는 중에만 묻는다. 준비에는 끝낼 세션이 없고 완료는 이미 끝났다. */
+        /**
+         * 나가기 확인 — 집중이 흐르는 중에만 묻는다. 준비에는 끝낼 세션이 없고, 완료는 이미 끝났으며,
+         * 휴식은 남길 구간이 없어 나가도 잃는 것이 없다(문구의 '계속 집중'·'1분 미만'도 휴식에선 거짓말이다).
+         */
         val isExitConfirmRequired: Boolean
-            get() = session != null && phase != TimerPhase.FINISHED
+            get() = phase == TimerPhase.RUNNING || phase == TimerPhase.PAUSED
 
         val isSubtasksVisible: Boolean
             get() = phase == TimerPhase.READY || phase == TimerPhase.RUNNING || phase == TimerPhase.PAUSED
