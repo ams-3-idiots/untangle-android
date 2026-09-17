@@ -1,6 +1,5 @@
 package com.untangle.feature.timer.presentation
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -27,8 +26,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -63,24 +60,9 @@ private val BreakButtonBorder = 1.5.dp
 
 @Composable
 internal fun TimerScreen(
-    taskId: String,
-    onBack: () -> Unit,
-    viewModel: TimerViewModel = hiltViewModel(),
+    state: TimerContract.State,
+    onIntent: (TimerContract.Intent) -> Unit,
 ) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val onIntent = viewModel::handleIntent
-
-    LaunchedEffect(taskId) { viewModel.handleIntent(TimerContract.Intent.Enter(taskId)) }
-    LaunchedEffect(viewModel) {
-        viewModel.sideEffect.collect { effect ->
-            when (effect) {
-                TimerContract.SideEffect.NavigateBack -> onBack()
-            }
-        }
-    }
-
-    // 닫기 버튼과 같은 자리로 모은다 — back이 백스택만 pop하면 세션과 서비스가 화면 없이 남는다.
-    BackHandler { onIntent(TimerContract.Intent.RequestExit) }
     if (state.isExitDialogVisible) {
         UntangleDialog(
             title = stringResource(R.string.timer_exit_dialog_title),

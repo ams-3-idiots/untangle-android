@@ -9,7 +9,7 @@
 - **`feature:todo`에는 타이머를 여는 경로 키만 남는다.** 수정 시트의 '작업 시작'은 `core:navigation`의 `TimerRoute`로만 타이머를 연다 — 역방향 의존을 허용하면 두 모듈이 서로를 참조한다.
 
 ## 여기 두는 것
-- `timerEntry()`(**public** — Nav3 진입점). 나머지 심볼은 전부 `internal`.
+- `TimerRoute.kt` — **public 표면 둘**: `TimerRoute`(ViewModel 주입 · 상태 수집 · SideEffect 수집 · back 가로채기)와 `timerEntry()`(Nav3 등록). 다른 피처의 `TodoRoute.kt`·`PrivacyRoute.kt`와 같은 자리·같은 모양이다. 나머지 심볼은 전부 `internal`.
 - `domain/model/TimerSession` — 기준점을 **단조 축**(`SystemClock.elapsedRealtime()`)으로 드는 세션. 흐른 시간을 매 초 더하거나 빼지 않고 기준점에서 **역산**한다(틱을 놓쳐도 다음 틱에서 값이 맞는다). 역산에는 정지 누적이 필요 없다 — `anchorElapsed`와 `pausedAtElapsed` 두 값이면 나온다. **기준점 하나가 두 모드를 담고 방향만 갈린다** — 끝이 정해진 세션(포모·휴식)에는 끝나는 시각이고 스톱워치에는 시작한 시각이며, 재개가 그 값을 멈춰 있던 만큼 뒤로 미는 계산이 두 모드에서 똑같이 옳다. 그래서 `remainingMillis`는 기준점에서 지금을 빼고 `elapsedMillis`는 지금에서 기준점을 뺀다(각자 자기 모드만 답한다). **끝이 정해졌는지는 `plannedMillis`가 답한다** — 스톱워치는 `null`이고, 그 값 하나가 완료 전이의 유무(`phase`)와 표시 숫자의 방향(`displaySeconds`)을 함께 가른다. **타이머가 도는 데 필요한 값만 든다**: 모드·기준점·정지 시각·정한 시간(`plannedMillis` — 화면이 링 진행률에도 쓴다) 넷이고, 기록에 들어갈 값은 [FocusSegment]가 갖는다. `domain/`은 `core:common`을 의존하지 않는다(계약 §1.7).
 - `domain/model/FocusSegment` — **흐르고 있는 집중 구간**. 직전 확정 지점을 단조·벽시계 두 축으로(`startedAtElapsed`·`startedAt`) 들고 그 구간 안의 정지 누적(`pausedMillis`)을 함께 세야 체크 사이의 초가 나오며, 기록이 받을 `sessionId`·`rootTaskId`도 여기 있다. **정지 시각은 담지 않는다** — 그것은 타이머 축이고 구간은 `pausedSince`로 자기 창만 잘라서 본다(정지가 구간 시작보다 앞서면 시작부터만 센다. 같은 정지가 두 구간을 깎지 않게 하는 유일한 장치다). 세션에 `segment: FocusSegment?`로 얹히고 **`null`이 "남길 구간이 없다"는 뜻**이다 — 휴식 세션이 그렇게 만들어져 "휴식은 기록하지 않는다"가 런타임 분기가 아니라 타입으로 표현된다.
 - **구간을 자르고 옮기는 판정**(#407 R3)은 두 파일로 갈린다. `FocusSegment`의 `seconds`·`secondsOrNull`(1분 미만은 `null` — #402 U1)·`paused`·`restartedAt`이 창 안의 계산을 갖고, `TimerSession`의 `segmentRecord`·`segmentConfirmedAt`이 **두 축의 값을 합치는 조립**을 갖는다(모드와 정한 시간은 세션에만 있어 구간이 스스로 기록을 만들 수 없다). `segmentRecord`의 `taskId`가 `null`이면 할 일 자신에게 귀속시키고 `rootTaskId`는 언제나 세션의 할 일이다. 확정 지점은 하위 작업 체크와 세션 종료 둘뿐이다. 서비스가 아니라 도메인에 두는 것은 이 판정들이 유닛 테스트로 잡혀야 하기 때문이다.
@@ -46,7 +46,7 @@
 
 ## 관례
 - **`service/`와 `notification/`은 `presentation/`·`data/`·`domain/`의 형제다** — foreground service도 알림도 화면·데이터 계층·도메인 어디에도 맞지 않는 플랫폼 표면이라, 셋 중 하나에 넣으면 그 계층의 뜻이 흐려진다. 알림을 `service/` 안에 두지 않는 것은 그것이 서비스의 부품이 아니라 **서비스와 나란한 또 하나의 출력 표면**이기 때문이다(화면도 `formatRemaining`을 같이 쓴다). `data/di/`는 두지 않는다 — 생성자 주입만으로 Hilt가 전부 제공해 `@Module`이 필요 없다.
-- **공개 표면은 `timerEntry`(Nav3 진입점) 하나** — 스펙의 "진입점 Route만 public"을 그대로 지킨다.
+- **공개 표면은 `TimerRoute`와 `timerEntry` 둘** — 스펙의 "진입점 Route만 public"을 그대로 지킨다. `presentation/TimerScreen`은 `internal`이고 **상태와 콜백만 받는다**(`hiltViewModel()`도 네비게이션 콜백도 모른다) — 그 배선은 Route가 갖는다.
 - **세션은 프로세스 수명 동안 `data/local/SessionLocalDataSource`에만 산다 — 디스크에 남기지 않는다.** foreground service는 잘 죽지 않고, 실제로 죽는 가장 흔한 경우는 사용자가 앱을 밀어 없앤 것이라, 되살리면 껐는데 다시 켜지는 동작이 된다. 그래서 프로세스 안의 계산은 전부 단조 축(`SystemClock.elapsedRealtime()`)이면 되고 벽시계 축과의 환산도 필요 없다.
 - **`data/local/`은 사용자의 정보가 저장되고 조회되는 자리다** — 그것이 있으면 `presentation/`도 `service/`도 `data/repository/`를 거쳐 그 데이터에 닿고 보관 클래스를 직접 주입받지 않는다(`SessionRepository`↔`SessionLocalDataSource`는 `TaskRepository`↔`TaskDao`와 같은 모양).
 - **세션의 수명을 바꾸는 통로는 서비스 하나** — 시작·정지·재개·종료는 알림에도 있는 조작이라 화면과 알림이 같은 액션 인텐트로 들어온다. 어느 한쪽이 `SessionRepository`로 직접 내리거나 멈추면 두 표면이 갈린다. **수명이 아닌 변경은 이 규칙 밖이다** — 구간 확정은 화면에만 있는 조작이라 ViewModel이 `SessionRepository`로 직접 쓴다.
