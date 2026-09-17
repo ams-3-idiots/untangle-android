@@ -48,7 +48,9 @@ internal class TimerViewModel @Inject constructor(
             is TimerContract.Intent.PickDuration ->
                 dispatch(TimerContract.Event.DurationPicked(intent.minutes.coerceIn(DURATION_MINUTES)))
 
-            TimerContract.Intent.Start -> start(currentState.durationMinutes, TimerMode.POMODORO)
+            is TimerContract.Intent.PickMode -> dispatch(TimerContract.Event.ModePicked(intent.mode))
+
+            TimerContract.Intent.Start -> start(currentState.durationMinutes, currentState.mode)
 
             TimerContract.Intent.Pause -> timerCommands.pause()
 
@@ -83,6 +85,8 @@ internal class TimerViewModel @Inject constructor(
                 state.copy(session = event.session, nowElapsed = event.nowElapsed)
 
             is TimerContract.Event.DurationPicked -> state.copy(durationMinutes = event.minutes)
+
+            is TimerContract.Event.ModePicked -> state.copy(mode = event.mode)
         }
 
     private fun onEnter(taskId: String) {
@@ -95,7 +99,9 @@ internal class TimerViewModel @Inject constructor(
 
     private fun start(minutes: Int, mode: TimerMode) {
         val taskId = taskId ?: return
-        timerCommands.start(taskId, minutes * MILLIS_PER_MINUTE, mode)
+        // 스톱워치에는 정한 시간이 없다 — 서비스가 모드로 갈라 읽는다.
+        val duration = if (mode == TimerMode.STOPWATCH) 0L else minutes * MILLIS_PER_MINUTE
+        timerCommands.start(taskId, duration, mode)
     }
 
     private fun onToggleSubtask(id: String) {

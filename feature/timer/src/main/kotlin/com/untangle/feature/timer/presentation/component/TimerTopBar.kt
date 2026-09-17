@@ -18,6 +18,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.timer.R
+import com.untangle.feature.timer.domain.model.TimerMode
 
 private val TOP_BAR_GUTTER = 20.dp
 private val TOP_BAR_TOP = 16.dp
@@ -32,8 +33,10 @@ internal val TIMER_TOP_BAR_HEIGHT = TOP_BAR_TOP + CLOSE_BUTTON_SIZE
 internal fun TimerTopBar(
     isFinished: Boolean,
     isCompleteVisible: Boolean,
+    mode: TimerMode?,
     onClose: () -> Unit,
     onComplete: () -> Unit,
+    onPickMode: (TimerMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -61,6 +64,14 @@ internal fun TimerTopBar(
                 modifier = Modifier.align(Alignment.Center),
             )
         }
+        // 완료 문구와 같은 가운데 자리 — 완료와 준비는 겹치지 않아 자리를 다투지 않는다.
+        if (mode != null) {
+            TimerModePicker(
+                mode = mode,
+                onPick = onPickMode,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
         if (isCompleteVisible) {
             TimerActionButton(
                 text = stringResource(R.string.timer_done_button),
@@ -85,8 +96,10 @@ private fun TimerTopBarPreview() {
             TimerTopBar(
                 isFinished = false,
                 isCompleteVisible = true,
+                mode = TimerMode.POMODORO,
                 onClose = {},
                 onComplete = {},
+                onPickMode = {},
             )
         }
     }
@@ -100,8 +113,10 @@ private fun TimerTopBarFinishedPreview() {
             TimerTopBar(
                 isFinished = true,
                 isCompleteVisible = false,
+                mode = null,
                 onClose = {},
                 onComplete = {},
+                onPickMode = {},
             )
         }
     }

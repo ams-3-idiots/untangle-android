@@ -47,5 +47,6 @@ private fun FocusRecord.toEntity(createdAt: String) = FocusRecordEntity(
 
 private fun TimerMode.toCode(): String = when (this) {
     TimerMode.POMODORO -> "pomodoro"
+    TimerMode.STOPWATCH -> "stopwatch"
     TimerMode.BREAK -> error("휴식 구간은 저장하지 않는다")
 }

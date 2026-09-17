@@ -44,13 +44,13 @@ internal class TimerNotifier @Inject constructor(
         )
     }
 
-    fun build(title: String, remainingMillis: Long, phase: TimerPhase): Notification {
+    fun build(title: String, seconds: Long, phase: TimerPhase): Notification {
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(DesignsystemR.drawable.ic_untangle_tangle)
             .setContentTitle(title)
             .setContentText(
                 if (phase == TimerPhase.FINISHED) context.getString(R.string.timer_finished_body)
-                else formatRemaining(context, remainingMillis),
+                else formatClock(context, seconds),
             )
             .setContentIntent(openApp())
             .setOngoing(true)
@@ -69,8 +69,8 @@ internal class TimerNotifier @Inject constructor(
         return builder.build()
     }
 
-    fun show(title: String, remainingMillis: Long, phase: TimerPhase) {
-        manager.notify(TIMER_NOTIFICATION_ID, build(title, remainingMillis, phase))
+    fun show(title: String, seconds: Long, phase: TimerPhase) {
+        manager.notify(TIMER_NOTIFICATION_ID, build(title, seconds, phase))
     }
 
     fun cancel() {
@@ -100,8 +100,5 @@ internal class TimerNotifier @Inject constructor(
         )
 }
 
-/** 올림 — 마지막 1초가 00:00으로 보이면 아직 남은 시간을 끝난 것으로 읽는다. */
-internal fun formatRemaining(context: Context, millis: Long): String {
-    val seconds = (millis + 999) / 1000
-    return context.getString(R.string.timer_remaining_format, seconds / 60, seconds % 60)
-}
+internal fun formatClock(context: Context, seconds: Long): String =
+    context.getString(R.string.timer_remaining_format, seconds / 60, seconds % 60)
