@@ -39,7 +39,7 @@ class SessionLocalDataSourceTest {
 
     private fun session(taskId: String) = TimerSession(
         mode = TimerMode.POMODORO,
-        endsAtElapsed = 1_500_000L,
+        anchorElapsed = 1_500_000L,
         plannedMillis = 1_500_000L,
         segment = FocusSegment(
             sessionId = "s-$taskId",

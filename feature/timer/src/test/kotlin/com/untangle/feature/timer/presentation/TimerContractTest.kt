@@ -44,22 +44,57 @@ class TimerContractTest {
     }
 
     @Test
+    fun `스톱워치 링은 한 시간에 한 바퀴를 채우고 다시 0에서 시작한다`() {
+        val almostFull = stopwatchState(elapsed = 59 * MILLIS_PER_MINUTE)
+        val wrapped = stopwatchState(elapsed = 60 * MILLIS_PER_MINUTE)
+
+        assertThat(almostFull.elapsedFraction).isWithin(0.001f).of(59f / 60f)
+        assertThat(wrapped.elapsedFraction).isEqualTo(0f)
+    }
+
+    @Test
+    fun `스톱워치 준비 상태의 표시 초는 0이다`() {
+        val stopwatch = TimerContract.State(mode = TimerMode.STOPWATCH, durationMinutes = 25)
+        val pomodoro = TimerContract.State(mode = TimerMode.POMODORO, durationMinutes = 25)
+
+        assertThat(stopwatch.displaySeconds).isEqualTo(0L)
+        assertThat(pomodoro.displaySeconds).isEqualTo(25 * SECONDS_PER_MINUTE)
+    }
+
+    @Test
+    fun `스톱워치에서는 휠이 열리지 않고 끝나는 시각 줄도 없다`() {
+        val ready = TimerContract.State(mode = TimerMode.STOPWATCH)
+
+        assertThat(ready.isDurationEditable).isFalse()
+        assertThat(TimerContract.State(mode = TimerMode.POMODORO).isDurationEditable).isTrue()
+        assertThat(stopwatchState(elapsed = 10 * MILLIS_PER_MINUTE).isEndsAtLabelVisible).isFalse()
+    }
+
+    @Test
     fun `준비 상태는 나가기를 묻지 않는다`() {
         assertThat(TimerContract.State().isExitConfirmRequired).isFalse()
     }
 
     @Test
     fun `진행과 정지는 나가기를 묻는다`() {
-        val running = sessionState(pomodoro(endsAtElapsed = 60_000L))
-        val paused = sessionState(pomodoro(endsAtElapsed = 60_000L, pausedAtElapsed = 10_000L))
+        val running = sessionState(pomodoro(anchorElapsed = 60_000L))
+        val paused = sessionState(pomodoro(anchorElapsed = 60_000L, pausedAtElapsed = 10_000L))
 
         assertThat(running.isExitConfirmRequired).isTrue()
         assertThat(paused.isExitConfirmRequired).isTrue()
     }
 
+    /** 스톱워치에는 완료가 없어 이 둘이 끝까지 묻는 쪽에 남는다. */
+    @Test
+    fun `스톱워치의 진행과 정지도 나가기를 묻는다`() {
+        val running = stopwatchState(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        assertThat(running.isExitConfirmRequired).isTrue()
+    }
+
     @Test
     fun `완료는 나가기를 묻지 않는다`() {
-        val finished = sessionState(pomodoro(endsAtElapsed = 0L))
+        val finished = sessionState(pomodoro(anchorElapsed = 0L))
 
         assertThat(finished.isExitConfirmRequired).isFalse()
     }
@@ -69,7 +104,7 @@ class TimerContractTest {
     fun `휴식은 나가기를 묻지 않는다`() {
         val breakSession = TimerSession(
             mode = TimerMode.BREAK,
-            endsAtElapsed = 60_000L,
+            anchorElapsed = 60_000L,
             plannedMillis = 60_000L,
             segment = null,
         )
@@ -80,17 +115,30 @@ class TimerContractTest {
     private fun sessionState(session: TimerSession) =
         TimerContract.State(task = Task(id = "t1", title = "보고서 쓰기", subtasks = emptyList()), session = session)
 
-    private fun pomodoro(endsAtElapsed: Long, pausedAtElapsed: Long? = null) = TimerSession(
+    private fun pomodoro(anchorElapsed: Long, pausedAtElapsed: Long? = null) = TimerSession(
         mode = TimerMode.POMODORO,
-        endsAtElapsed = endsAtElapsed,
+        anchorElapsed = anchorElapsed,
         pausedAtElapsed = pausedAtElapsed,
         plannedMillis = 60_000L,
-        segment = FocusSegment(
-            sessionId = "s",
-            rootTaskId = "t1",
-            startedAtElapsed = 0L,
-            startedAt = Instant.parse("2026-09-17T02:00:00.000Z"),
+        segment = segment(),
+    )
+
+    private fun stopwatchState(elapsed: Long) = TimerContract.State(
+        mode = TimerMode.STOPWATCH,
+        session = TimerSession(
+            mode = TimerMode.STOPWATCH,
+            anchorElapsed = 0L,
+            plannedMillis = null,
+            segment = segment(),
         ),
+        nowElapsed = elapsed,
+    )
+
+    private fun segment() = FocusSegment(
+        sessionId = "session",
+        rootTaskId = "t1",
+        startedAtElapsed = 0L,
+        startedAt = Instant.EPOCH,
     )
 
     private fun state(vararg subtasks: Subtask) =

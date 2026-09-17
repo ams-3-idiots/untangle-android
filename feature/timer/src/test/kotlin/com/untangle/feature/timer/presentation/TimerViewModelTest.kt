@@ -72,10 +72,25 @@ class TimerViewModelTest {
     private fun runningSession(elapsed: Long) {
         val planned = 25 * MILLIS_PER_MINUTE
         sessionRepository.set(
-            session(plannedMillis = planned, endsAtElapsed = planned),
+            session(plannedMillis = planned, anchorElapsed = planned),
             nowElapsed = 0L,
         )
         sessionRepository.tick(elapsed)
+    }
+
+    @Test
+    fun `시작은 준비 상태에서 고른 모드로 들어간다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+
+        vm.handleIntent(TimerContract.Intent.Start)
+        vm.handleIntent(TimerContract.Intent.PickMode(TimerMode.STOPWATCH))
+        vm.handleIntent(TimerContract.Intent.Start)
+
+        verify { timerCommands.start("t1", 25 * MILLIS_PER_MINUTE, TimerMode.POMODORO) }
+        // 스톱워치에는 정한 시간이 없다.
+        verify { timerCommands.start("t1", 0L, TimerMode.STOPWATCH) }
     }
 
     @Test
@@ -142,6 +157,20 @@ class TimerViewModelTest {
         assertThat(record.captured.seconds).isEqualTo(600)
         assertThat(sessionRepository.session.value?.segment?.startedAtElapsed)
             .isEqualTo(10 * MILLIS_PER_MINUTE)
+    }
+
+    @Test
+    fun `확정한 구간의 끝 시각이 다음 구간의 시작 시각이 된다`() = runTest {
+        stored.value = task(subtask("s1"))
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+
+        vm.handleIntent(TimerContract.Intent.ToggleSubtask("s1"))
+
+        val record = slot<FocusRecord>()
+        coVerify(exactly = 1) { focusRecordRepository.save(capture(record)) }
+        assertThat(sessionRepository.session.value?.segment?.startedAt).isEqualTo(record.captured.endedAt)
     }
 
     @Test
@@ -233,7 +262,7 @@ class TimerViewModelTest {
     }
 
     @Test
-    fun `경과 비율은 정한 시간에 대한 비율이고 정한 시간이 없으면 0이다`() {
+    fun `포모의 경과 비율은 정한 시간에 대한 비율이고 정한 시간이 없으면 0이다`() {
         val quarter = TimerContract.State(session = session(), nowElapsed = 15_000L)
         val unbounded = TimerContract.State(session = session(plannedMillis = null), nowElapsed = 15_000L)
 
@@ -263,10 +292,10 @@ class TimerViewModelTest {
         mode: TimerMode = TimerMode.POMODORO,
         pausedAtElapsed: Long? = null,
         plannedMillis: Long? = 60_000L,
-        endsAtElapsed: Long = 60_000L,
+        anchorElapsed: Long = 60_000L,
     ) = TimerSession(
         mode = mode,
-        endsAtElapsed = endsAtElapsed,
+        anchorElapsed = anchorElapsed,
         pausedAtElapsed = pausedAtElapsed,
         plannedMillis = plannedMillis,
         // 휴식은 남길 구간이 없다.
@@ -275,7 +304,7 @@ class TimerViewModelTest {
             rootTaskId = "t1",
             startedAtElapsed = 0L,
             startedAt = Instant.EPOCH,
-        ).takeIf { mode == TimerMode.POMODORO },
+        ).takeIf { mode != TimerMode.BREAK },
     )
 
     private fun task(vararg subtasks: Subtask) =
