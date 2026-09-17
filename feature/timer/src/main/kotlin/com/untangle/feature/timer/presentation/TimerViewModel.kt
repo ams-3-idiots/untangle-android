@@ -130,8 +130,7 @@ internal class TimerViewModel @Inject constructor(
         val session = sessionRepository.session.value ?: return
         val nowElapsed = currentState.nowElapsed
         val at = Instant.now()
-        session.segmentRecord(taskId ?: session.taskId, nowElapsed, at)
-            ?.let { focusRecordRepository.save(it) }
+        session.segmentRecord(taskId, nowElapsed, at)?.let { focusRecordRepository.save(it) }
         sessionRepository.set(session.segmentConfirmedAt(nowElapsed, at), nowElapsed)
     }
 

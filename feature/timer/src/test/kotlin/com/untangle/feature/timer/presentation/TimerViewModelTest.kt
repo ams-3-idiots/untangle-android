@@ -8,6 +8,7 @@ import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.domain.model.FocusRecord
 import com.untangle.feature.timer.domain.model.Subtask
 import com.untangle.feature.timer.domain.model.Task
+import com.untangle.feature.timer.domain.model.FocusSegment
 import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.domain.model.TimerSession
 import com.untangle.feature.timer.service.TimerCommands
@@ -70,13 +71,15 @@ class TimerViewModelTest {
     private fun runningSession(elapsed: Long) {
         sessionRepository.set(
             TimerSession(
-                id = "s1",
-                taskId = "t1",
                 mode = TimerMode.POMODORO,
                 endsAtElapsed = 25 * MILLIS_PER_MINUTE,
-                segmentStartedAtElapsed = 0L,
-                startedAt = Instant.EPOCH,
                 plannedMillis = 25 * MILLIS_PER_MINUTE,
+                segment = FocusSegment(
+                    sessionId = "s1",
+                    rootTaskId = "t1",
+                    startedAtElapsed = 0L,
+                    startedAt = Instant.EPOCH,
+                ),
             ),
             nowElapsed = 0L,
         )
@@ -150,7 +153,7 @@ class TimerViewModelTest {
         assertThat(record.captured.taskId).isEqualTo("s1")
         assertThat(record.captured.rootTaskId).isEqualTo("t1")
         assertThat(record.captured.seconds).isEqualTo(600)
-        assertThat(sessionRepository.session.value?.segmentStartedAtElapsed)
+        assertThat(sessionRepository.session.value?.segment?.startedAtElapsed)
             .isEqualTo(10 * MILLIS_PER_MINUTE)
     }
 

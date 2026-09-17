@@ -11,6 +11,7 @@ import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
 import com.untangle.feature.timer.notification.TIMER_NOTIFICATION_ID
 import com.untangle.feature.timer.notification.TimerNotifier
+import com.untangle.feature.timer.domain.model.FocusSegment
 import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.domain.model.TimerPhase
 import com.untangle.feature.timer.domain.model.TimerSession
@@ -113,13 +114,20 @@ internal class TimerService : Service() {
         val now = SystemClock.elapsedRealtime()
         // 세션은 한 번에 하나다 — 살아 있던 세션은 여기서 버려진다.
         val session = TimerSession(
-            id = UUID.randomUUID().toString(),
-            taskId = taskId,
             mode = mode,
             endsAtElapsed = now + durationMillis,
-            segmentStartedAtElapsed = now,
-            startedAt = Instant.now(),
             plannedMillis = durationMillis,
+            // 휴식은 집중한 시간이 아니라 구간을 만들지 않는다.
+            segment = if (mode == TimerMode.BREAK) {
+                null
+            } else {
+                FocusSegment(
+                    sessionId = UUID.randomUUID().toString(),
+                    rootTaskId = taskId,
+                    startedAtElapsed = now,
+                    startedAt = Instant.now(),
+                )
+            },
         )
         applySession(session)
     }
@@ -154,7 +162,7 @@ internal class TimerService : Service() {
                         // 틱이 늦게 깨어나도 기록은 정한 시간을 넘지 않는다 — 끝은 깨어난 시각이
                         // 아니라 `endsAtElapsed`이고, 벽시계 값도 그 차이만큼 당긴다.
                         val at = Instant.now().minusMillis(now - session.endsAtElapsed)
-                        session.segmentRecord(session.taskId, session.endsAtElapsed, at)
+                        session.segmentRecord(taskId = null, atElapsed = session.endsAtElapsed, at = at)
                             ?.let { focusRecordRepository.save(it) }
                         sessionRepository.set(session.segmentConfirmedAt(session.endsAtElapsed, at), now)
                         notifier.show(title, 0L, TimerPhase.FINISHED)
