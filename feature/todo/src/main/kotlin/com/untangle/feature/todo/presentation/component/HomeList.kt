@@ -29,11 +29,9 @@ internal fun LazyListScope.homeItems(
             todo = todo,
             onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
             completingIds = home.completingIds,
-            onCardClick = if (active) {
-                { onIntent(TodoContract.Intent.EditTodo(todo.id)) }
-            } else {
-                null
-            },
+            // 완료한 카드도 연다 — 완료가 편집을 막을 이유가 없고, 시트가 제목·집중 시간·하위 작업을
+            // 보여 주는 유일한 자리다.
+            onCardClick = { onIntent(TodoContract.Intent.EditTodo(todo.id)) },
             expanded = todo.id !in home.collapsedIds,
             onToggleExpand = if (active) {
                 { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) }
