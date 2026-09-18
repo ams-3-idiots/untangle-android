@@ -24,7 +24,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 **PR 규율:** 하나의 PR은 **하나의 issue만** 닫는다 — 여러 sub-issue를 한 브랜치에 몰지 않는다. 리뷰 단위가 그 issue의 완료 판정과 1:1이라야 무엇을 검증하는 PR인지 흔들리지 않고, 되돌릴 때도 issue 단위로 끊긴다. 선행 issue가 있으면 그 브랜치를 base로 삼아 쌓는다(stacked PR — 앞이 머지되면 base가 자동으로 main이 된다). 문서·변경 이력 갱신은 그 변경을 낳은 issue의 PR에 함께 싣는다(2026-09-09, #312·#313). **사용자에게 보이는 화면을 바꾼 PR은 캡처를 반드시 싣는다** — 표면이 새로 생겼으면 **생긴 것만**, 이미 있던 것을 고쳤으면 **전후를 나란히** 놓고 무엇이 달라졌는지 한 줄로 적는다. 글로만 적으면 리뷰어가 무엇이 달라졌는지 앱을 켜 봐야 알고, 머지 뒤에는 그 시점의 화면을 되살릴 방법이 없다. 비공개 저장소라 캡처는 **보관 브랜치에 올려 같은 저장소 raw URL로 임베드**한다(`git hash-object -w` → `mktree` → `commit-tree` → `refs/heads/assets/<이름>` push, 워크트리 무관). GitHub는 자기 도메인 URL을 camo로 치환하지 않아 로그인 사용자에게 그대로 보인다 — 외부 호스트는 camo가 대신 가져가며 비공개 콘텐츠에 닿지 못한다(2026-09-16 #405, 2026-09-17 사용자 지시).
 
-**하네스 변경 규율:** 하네스(`.claude/agents`·`.claude/skills`·루트 `CLAUDE.md`) 변경은 테크 스펙·issue·PR·iOS parity issue 없이 main에 바로 커밋·푸시한다 — 소비자가 이 노트북의 세션뿐이라 리뷰할 사람이 없다. 커밋은 생략하지 않는다: 워크트리는 커밋된 파일만 체크아웃하고, 잘못 고친 하네스를 되돌릴 이력이 필요하다. 모듈 `CLAUDE.md`는 코드 구조 문서라 예외가 아니다 — 그 변경을 낳은 issue의 PR에 싣는다(2026-09-15).
+**하네스 변경 규율:** 하네스(`.claude/agents`·`.claude/skills`·루트 `CLAUDE.md`·루트 `AGENTS.md`) 변경은 테크 스펙·issue·PR·iOS parity issue 없이 main에 바로 커밋·푸시한다 — 소비자가 이 노트북의 세션뿐이라 리뷰할 사람이 없다. 커밋은 생략하지 않는다: 워크트리는 커밋된 파일만 체크아웃하고, 잘못 고친 하네스를 되돌릴 이력이 필요하다. 모듈 `CLAUDE.md`는 코드 구조 문서라 예외가 아니다 — 그 변경을 낳은 issue의 PR에 싣는다(2026-09-15).
 
 **테스트 범위 규율:** 피처의 유닛 테스트는 `*ViewModelTest.kt`와 data 층(repository · datasource · mapper)에 둔다. **`*ContractTest.kt`와 `presentation/component/**Test.kt`는 만들지 않는다** — State 파생 값과 컴포저블에 딸린 순수 함수를 각자 따로 세우면 테스트 파일이 화면 구조를 따라 늘어나고, 같은 판정을 ViewModel 테스트와 두 벌로 들게 된다. 그 판정이 정말 잠겨야 하면 그것을 쓰는 ViewModel 테스트에 케이스를 더한다(2026-09-17 사용자 지시).
 
@@ -45,6 +45,8 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 - 피처 내부는 `presentation/` + `data/`{`remote`{`dto`·`service`·`datasource`}·`di`(ServiceModule·RepositoryModule)·`repository`(구현)} + `domain/`{`model`·`usecase`·`repository`(인터페이스)} 패키지 — `data/`가 데이터 레이어(remote + repository 구현)를 묶고 `di/`는 `data/`의 **직계 자식**(`remote/`·`repository/`의 형제), `domain/`은 `data/`·`presentation/`의 형제(local datasource=core:database DAO는 core 소유·Repository에 주입; `data/remote/datasource`의 **RemoteDataSource**가 service 호출+`checkResponse` 언랩 seam), 진입점 Route만 `public` 나머지 `internal`. chat도 `data/remote/`를 실배선했다(AI·신고); todo는 `data/remote/`를 피드백 전송(POST report) 한 경로에만 쓴다(할 일 데이터는 Room 정본·sync 없음). `domain/`은 `core:common`을 의존하지 않는다 — core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, **화면 입력·표시용 변환**(피커가 고른 벽시계 시각 → `Instant`, 저장 `Instant` → 화면 시각)은 presentation이 맡는다(module-dependency-contract §1.7)
 
 **팀:** gradle-architect · core-foundation-engineer · core-data-engineer · network-engineer · analytics-engineer · jankstats-engineer · feature-engineer · integration-qa (정의: `.claude/agents/`)
+
+**PR 리뷰 게이트:** 머지 전 최종 검수는 **Codex 코드 리뷰**가 맡는다(GitHub PR에 자동 실행 · 재검토는 매 푸시마다 · 수동 트리거는 PR 코멘트 `@codex review`). Codex가 따르는 리뷰 규칙의 정본은 루트 **`AGENTS.md`의 `## Code Review Rules`** 절이다 — 이 파일의 규율(의존성 계약·문자열 리소스·주석·구조 근거·PR 범위)을 고칠 때 그 절도 같이 고친다. 한쪽만 고치면 리뷰어가 폐기된 규칙으로 지적한다. Codex는 `.claude/` 하네스를 쓰지 않으므로 `AGENTS.md`는 자족적이어야 한다(2026-09-18).
 
 **스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit+OkHttp+kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 36 / Java 17.
 
