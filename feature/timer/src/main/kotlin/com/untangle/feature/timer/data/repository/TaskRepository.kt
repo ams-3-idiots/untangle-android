@@ -2,6 +2,8 @@ package com.untangle.feature.timer.data.repository
 
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.utcNowIsoMillis
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.feature.timer.logTimerTaskStatusChanged
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.timer.domain.model.Subtask
@@ -14,6 +16,7 @@ import javax.inject.Inject
 
 internal class TaskRepository @Inject constructor(
     private val taskDao: TaskDao,
+    private val analytics: AnalyticsHelper,
 ) {
 
     /** 할 일이 없거나 삭제됐으면 null. */
@@ -31,19 +34,24 @@ internal class TaskRepository @Inject constructor(
 
     /** 하위 작업 체크와 부모 완료는 같은 `tasks` 행 쓰기라 하나로 받는다. */
     suspend fun setStatus(taskId: String, isDone: Boolean) {
+        val row = taskDao.getTask(taskId) ?: return
+        val status = if (isDone) "done" else "active"
+        if (row.status == status) return
         val now = utcNowIsoMillis()
         taskDao.setStatus(
             id = taskId,
-            status = if (isDone) "done" else "active",
+            status = status,
             completedAt = if (isDone) now else null,
             updatedAt = now,
         )
+        analytics.logTimerTaskStatusChanged(row, status)
     }
 }
 
 private fun TaskEntity.toTask(subtasks: List<TaskEntity>) = Task(
     id = id,
     title = title,
+    estimatedMinutes = estimatedMinutes,
     subtasks = subtasks.map {
         Subtask(
             id = it.id,

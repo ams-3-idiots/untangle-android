@@ -6,6 +6,9 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.os.SystemClock
 import androidx.core.app.ServiceCompat
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.feature.timer.logFocusStarted
+import com.untangle.feature.timer.logFocusEnded
 import com.untangle.feature.timer.data.repository.FocusRecordRepository
 import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
@@ -53,6 +56,8 @@ internal class TimerService : Service() {
 
     @Inject lateinit var notifier: TimerNotifier
 
+    @Inject lateinit var analytics: AnalyticsHelper
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var ticker: Job? = null
     private var title: String = ""
@@ -61,7 +66,7 @@ internal class TimerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         enterForeground()
-        scope.launch { handle(intent) }
+        scope.launch { sessionRepository.withSessionLock { handle(intent) } }
         return START_NOT_STICKY
     }
 
@@ -113,6 +118,7 @@ internal class TimerService : Service() {
             if (sessionRepository.session.value == null) dismiss()
             return
         }
+        finishFocus("replaced")
         title = task.title
         val now = SystemClock.elapsedRealtime()
         // 세션은 한 번에 하나다 — 살아 있던 세션은 여기서 버려진다.
@@ -133,6 +139,7 @@ internal class TimerService : Service() {
             },
         )
         applySession(session)
+        analytics.logFocusStarted(session, task.estimatedMinutes)
     }
 
     private fun applySession(session: TimerSession) {
@@ -150,45 +157,53 @@ internal class TimerService : Service() {
         ticker?.cancel()
         ticker = scope.launch {
             while (true) {
-                val session = sessionRepository.session.value ?: return@launch
-                val now = SystemClock.elapsedRealtime()
-                // 화면의 초 단위 갱신이 이 틱을 타고 간다.
-                sessionRepository.tick(now)
-                if (session.plannedMillis == null) {
-                    // 끝이 정해지지 않은 세션에는 0에 닿는 지점이 없다 — 알림만 갱신하며 계속 돈다.
-                    notifier.show(title, session.displaySeconds(now), session.phase(now))
-                    delay(TICK_MILLIS)
-                    continue
-                }
-                val remaining = session.remainingMillis(now)
-                if (remaining == 0L) {
-                    // 이 잡이 자기 자신을 취소하지 않도록 참조를 먼저 비운다.
-                    ticker = null
-                    // 휴식은 스스로 끝나고, 포모는 완료 상태로 남아 사용자가 고를 네 갈래를 기다린다.
-                    if (session.mode == TimerMode.BREAK) {
-                        stopSession()
-                    } else {
-                        // 틱이 늦게 깨어나도 기록은 정한 시간을 넘지 않는다 — 끝은 깨어난 시각이
-                        // 아니라 `anchorElapsed`이고, 벽시계 값도 그 차이만큼 당긴다.
-                        val at = Instant.now().minusMillis(now - session.anchorElapsed)
-                        session.segmentRecord(taskId = null, atElapsed = session.anchorElapsed, at = at)
-                            ?.let { focusRecordRepository.save(it) }
-                        sessionRepository.set(session.segmentConfirmedAt(session.anchorElapsed, at), now)
-                        notifier.show(title, 0L, TimerPhase.FINISHED)
+                val waitMillis = sessionRepository.withSessionLock {
+                    val session = sessionRepository.session.value ?: return@withSessionLock null
+                    val now = SystemClock.elapsedRealtime()
+                    sessionRepository.tick(now)
+                    if (session.plannedMillis == null) {
+                        notifier.show(title, session.displaySeconds(now), session.phase(now))
+                        return@withSessionLock TICK_MILLIS
                     }
-                    return@launch
-                }
-                notifier.show(title, session.displaySeconds(now), session.phase(now))
-                delay(remaining.coerceAtMost(TICK_MILLIS))
+                    val remaining = session.remainingMillis(now)
+                    if (remaining == 0L) {
+                        ticker = null
+                        if (session.mode == TimerMode.BREAK) {
+                            stopSession()
+                        } else {
+                            val at = Instant.now().minusMillis(now - session.anchorElapsed)
+                            session.segmentRecord(null, session.anchorElapsed, at)
+                                ?.let { focusRecordRepository.save(it) }
+                            sessionRepository.set(session.segmentConfirmedAt(session.anchorElapsed, at), now)
+                            notifier.show(title, 0L, TimerPhase.FINISHED)
+                        }
+                        return@withSessionLock null
+                    }
+                    notifier.show(title, session.displaySeconds(now), session.phase(now))
+                    remaining.coerceAtMost(TICK_MILLIS)
+                } ?: return@launch
+                delay(waitMillis)
             }
         }
     }
 
-    private fun stopSession() {
-        ticker?.cancel()
+    private suspend fun stopSession() {
+        finishFocus("stopped")
         sessionRepository.set(null, SystemClock.elapsedRealtime())
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    private suspend fun finishFocus(reason: String) {
+        ticker?.cancel()
+        val session = sessionRepository.session.value ?: return
+        val now = SystemClock.elapsedRealtime()
+        val finished = session.phase(now) == TimerPhase.FINISHED
+        val end = if (finished) session.anchorElapsed else now
+        val at = Instant.now().minusMillis(now - end)
+        session.segmentRecord(null, end, at)?.let { focusRecordRepository.save(it) }
+        sessionRepository.set(session.segmentConfirmedAt(end, at), now)
+        analytics.logFocusEnded(session, if (finished) "elapsed" else reason)
     }
 
     private fun Intent.mode(): TimerMode =

@@ -19,6 +19,7 @@ import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
+import com.untangle.feature.todo.logReminderChanged
 import com.untangle.feature.todo.logTaskCreated
 import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskListViewed
@@ -99,7 +100,9 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.SubmitNewTodo -> {
                 dispatch(TodoContract.Event.AddSheetClosed)
                 viewModelScope.launch {
-                    val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, intent.remindAt?.atLogicalToday())
+                    val remindAt = intent.remindAt?.atLogicalToday()
+                    val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, remindAt)
+                    if (!added.isReminderRejected) analyticsHelper.logReminderChanged(added.id, null, remindAt)
                     analyticsHelper.logTaskCreated(
                         taskId = added.id,
                         sizeAtCreation = intent.estimatedMinutes,
@@ -271,7 +274,11 @@ internal class TodoViewModel @Inject constructor(
         if (edit != null) {
             logEditTransitions(edit.origin, edit.draft)
             viewModelScope.launch {
-                if (saveTodoEditUseCase(edit.origin, edit.draft)) notifyReminderRejected()
+                if (saveTodoEditUseCase(edit.origin, edit.draft)) {
+                    notifyReminderRejected()
+                } else {
+                    analyticsHelper.logReminderChanged(edit.origin.id, edit.origin.remindAt, edit.draft.remindAt)
+                }
             }
         }
         return edit?.origin?.id

@@ -21,7 +21,7 @@ internal class SystemTaskAlarmScheduler @Inject constructor(
     private val alarmManager = context.getSystemService(AlarmManager::class.java)
 
     override fun schedule(taskId: String, atMillis: Long) {
-        val pending = pendingIntent(taskId, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+        val pending = pendingIntent(taskId, PendingIntent.FLAG_UPDATE_CURRENT, atMillis) ?: return
         // 권한 없이 정확 알람을 부르면 SecurityException 이다.
         if (canScheduleExact()) {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
@@ -38,11 +38,13 @@ internal class SystemTaskAlarmScheduler @Inject constructor(
      * 예약과 취소가 **같은** `PendingIntent` 를 만들어야 취소가 성립한다 — 그래서 둘이 이 한 자리를
      * 지난다. 요청 코드는 id 의 해시라 충돌할 수 있지만 동일성은 data URI 로 갈린다.
      */
-    private fun pendingIntent(taskId: String, flag: Int): PendingIntent? =
+    private fun pendingIntent(taskId: String, flag: Int, scheduledAtMillis: Long? = null): PendingIntent? =
         PendingIntent.getBroadcast(
             context,
             taskId.hashCode(),
-            Intent(context, TaskAlarmReceiver::class.java).setData(taskReminderUri(taskId)),
+            Intent(context, TaskAlarmReceiver::class.java).setData(taskReminderUri(taskId)).apply {
+                if (scheduledAtMillis != null) putExtra(EXTRA_REMINDER_SCHEDULED_AT, scheduledAtMillis)
+            },
             flag or PendingIntent.FLAG_IMMUTABLE,
         )
 

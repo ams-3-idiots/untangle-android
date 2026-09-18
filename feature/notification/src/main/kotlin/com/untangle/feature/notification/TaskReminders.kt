@@ -1,5 +1,8 @@
 package com.untangle.feature.notification
 
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
@@ -28,6 +31,7 @@ class TaskReminders internal constructor(
     private val settings: SettingsPreferencesDataSource,
     private val alarms: TaskAlarmScheduler,
     private val scope: CoroutineScope,
+    private val analytics: AnalyticsHelper,
 ) {
 
     // 생성자 파라미터가 internal 이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
@@ -36,14 +40,18 @@ class TaskReminders internal constructor(
         taskDao: TaskDao,
         settings: SettingsPreferencesDataSource,
         alarms: TaskAlarmScheduler,
+        analytics: AnalyticsHelper,
     ) : this(
         taskDao = taskDao,
         settings = settings,
         alarms = alarms,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        analytics = analytics,
     )
 
     private val started = AtomicBoolean(false)
+    private val syncMutex = Mutex()
+    private val scheduled = mutableMapOf<String, Long>()
 
     /**
      * `tasks` 와 리마인더 토글 관찰을 켠다 — **컴포지션 루트가 부른다**. 두 스트림 모두 구독 시 현재
@@ -76,12 +84,41 @@ class TaskReminders internal constructor(
      * 토글이 꺼져 있으면 예약 대상이 없다 — 전부 취소하되 `remind_at` 은 건드리지 않아, 다시 켜면
      * 정해 둔 시각이 그대로 살아난다.
      */
-    private fun sync(rows: List<TaskEntity>, reminderEnabled: Boolean) {
+    private suspend fun sync(rows: List<TaskEntity>, reminderEnabled: Boolean) = syncMutex.withLock {
         val now = utcNowIsoMillis()
+        val nowMillis = Instant.parse(now).toEpochMilli()
+        val byId = rows.associateBy { it.id }
+        val cancelled = mutableSetOf<String>()
+        scheduled.toMap().forEach { (id, at) ->
+            val row = byId[id]
+            val retained = reminderEnabled && row?.isRemindable() == true &&
+                row.remindAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } == at
+            if (!retained) {
+                alarms.cancel(id)
+                cancelled += id
+                if (at > nowMillis) analytics.logReminderSchedule(id, at, scheduled = false)
+                scheduled.remove(id)
+            }
+        }
         rows.forEach { row ->
             val at = if (reminderEnabled) row.alarmAtOrNull(now) else null
-            if (at == null) alarms.cancel(row.id) else alarms.schedule(row.id, at)
+            if (at == null) {
+                if (row.id !in cancelled) {
+                    alarms.cancel(row.id)
+                    row.remindAt?.let { stamp ->
+                        val previous = runCatching { Instant.parse(stamp).toEpochMilli() }.getOrNull()
+                        if (previous != null && previous > nowMillis) {
+                            analytics.logReminderSchedule(row.id, previous, scheduled = false)
+                        }
+                    }
+                }
+            } else {
+                alarms.schedule(row.id, at)
+                if (scheduled[row.id] != at) analytics.logReminderSchedule(row.id, at, scheduled = true)
+                scheduled[row.id] = at
+            }
         }
+        scheduled.entries.removeAll { it.value <= nowMillis }
     }
 }
 

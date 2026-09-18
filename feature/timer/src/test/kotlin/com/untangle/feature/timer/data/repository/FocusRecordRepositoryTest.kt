@@ -11,6 +11,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -21,7 +23,8 @@ class FocusRecordRepositoryTest {
     private val focusRecordDao: FocusRecordDao = mockk(relaxUnitFun = true)
     private val taskDao: TaskDao = mockk(relaxUnitFun = true)
     private val transactions: TransactionRunner = mockk()
-    private val repository = FocusRecordRepository(focusRecordDao, taskDao, transactions)
+    private val analytics: AnalyticsHelper = mockk(relaxed = true)
+    private val repository = FocusRecordRepository(focusRecordDao, taskDao, transactions, analytics)
 
     @Before
     fun runTransactionsInline() {
@@ -35,6 +38,7 @@ class FocusRecordRepositoryTest {
 
         repository.save(record(taskId = "t1", rootTaskId = "t1", seconds = 1500))
 
+        verify(exactly = 1) { analytics.logEvent("focus_record_saved", match { it["record_id"] == entity.captured.id && it["focused_seconds"] == 1500 && it["session_id"] == "sess-1" }) }
         assertThat(entity.captured.taskId).isEqualTo("t1")
         assertThat(entity.captured.rootTaskId).isEqualTo("t1")
         assertThat(entity.captured.seconds).isEqualTo(1500)
@@ -63,6 +67,7 @@ class FocusRecordRepositoryTest {
 
         runCatching { repository.save(record(taskId = "s1", rootTaskId = "t1", seconds = 900)) }
 
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
         coVerify(exactly = 0) { focusRecordDao.insert(any()) }
         coVerify(exactly = 0) { taskDao.addFocusedSeconds(any(), any(), any()) }
     }
@@ -100,6 +105,7 @@ class FocusRecordRepositoryTest {
         val rest = record(taskId = "t1", rootTaskId = "t1", seconds = 60).copy(mode = TimerMode.BREAK)
 
         assertThat(runCatching { repository.save(rest) }.isFailure).isTrue()
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
         coVerify(exactly = 0) { focusRecordDao.insert(any()) }
     }
 
