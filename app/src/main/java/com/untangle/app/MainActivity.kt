@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleReminderIntent(intent: Intent?) {
         taskIdFromReminderUri(intent?.data)?.let {
-            analyticsHelper.logReminderOpened(it)
+            analyticsHelper.logReminderOpened(it, intent?.data?.getQueryParameter("reservation_id"))
             reminderTodoId.value = it
         }
     }

@@ -123,3 +123,19 @@ private fun TaskStatus.toAnalyticsValue(): String = when (this) {
     TaskStatus.DONE -> "done"
     TaskStatus.ARCHIVED -> "archived"
 }
+
+internal fun AnalyticsHelper.logReminderChanged(taskId: String, before: java.time.Instant?, after: java.time.Instant?) {
+    if (before == after) return
+    val event = when {
+        after == null -> "reminder_cancelled"
+        before == null -> "reminder_set"
+        else -> "reminder_updated"
+    }
+    logEvent(event, mapOf(
+        "task_id" to taskId,
+        "reservation_id" to after?.let { "$taskId:${it.toEpochMilli()}" },
+        "previous_reservation_id" to before?.let { "$taskId:${it.toEpochMilli()}" },
+        "scheduled_at_ms" to after?.toEpochMilli(),
+        "previous_scheduled_at_ms" to before?.toEpochMilli(),
+    ))
+}

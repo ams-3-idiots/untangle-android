@@ -19,6 +19,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -269,6 +270,31 @@ class TimerViewModelTest {
         assertThat(states.map { it.elapsedFraction }).containsExactly(0f, 0f, 0.5f, 1f, 0f).inOrder()
         assertThat(quarter.elapsedFraction).isEqualTo(0.25f)
         assertThat(unbounded.elapsedFraction).isEqualTo(0f)
+    }
+
+    @Test
+    fun `저장 중 두 번째 종료 요청이 와도 집중 구간은 한 번만 저장한다`() = runTest {
+        val saved = CompletableDeferred<Unit>()
+        coEvery { focusRecordRepository.save(any()) } coAnswers { saved.await() }
+        stored.value = task()
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        runningSession(elapsed = 10 * MILLIS_PER_MINUTE)
+        vm.handleIntent(TimerContract.Intent.BackToReady)
+        vm.handleIntent(TimerContract.Intent.BackToReady)
+        coVerify(exactly = 1) { focusRecordRepository.save(any()) }
+        saved.complete(Unit)
+        coVerify(exactly = 1) { focusRecordRepository.save(any()) }
+    }
+
+    @Test
+    fun `자동 완료 전에 늦은 틱을 받아도 포모 목표를 넘어 기록하지 않는다`() = runTest {
+        stored.value = task()
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.Enter("t1"))
+        sessionRepository.set(session(), nowElapsed = 120_000)
+        vm.handleIntent(TimerContract.Intent.BackToReady)
+        coVerify(exactly = 1) { focusRecordRepository.save(match { it.seconds == 60 }) }
     }
 
     private fun TestScope.collectSideEffects(vm: TimerViewModel): List<TimerContract.SideEffect> {

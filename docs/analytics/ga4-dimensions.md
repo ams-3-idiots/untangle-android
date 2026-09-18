@@ -3,7 +3,7 @@
 앱이 보내는 **wire 이름**과 GA4 콘솔에 등록된 **표시 이름**의 대응표. 코드와 콘솔 중 한쪽만 바뀌면 조용히 어긋나므로 양쪽을 여기 함께 적는다.
 
 - 속성: prod = Firebase `untangle-a5c8e` / 앱 `untangle.ai.kr` · dev = `untangle-dev-8372d` / 앱 `untangle.ai.kr.dev`
-- 이벤트 분류 체계 자체(20종)의 정본은 issue #191. 이 문서는 **측정기준·식별자**만 다룬다.
+- 기존 이벤트의 설계 이력은 issue #191, 계획 실행·타이머·알람 계측 계약은 [planning-metrics.md](planning-metrics.md). 이 문서는 **측정기준·식별자**만 다룬다.
 
 ## ⚠️ 등록일이 왜 중요한가
 

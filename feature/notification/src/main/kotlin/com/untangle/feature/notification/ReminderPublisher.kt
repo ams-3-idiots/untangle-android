@@ -38,18 +38,26 @@ internal class ReminderPublisher(
      * 행을 다시 읽는 것이 취소가 누락된 알람과 계정 초기화 뒤 남은 알람의 최종 방어선이다. 삭제된
      * 행은 `getTask`의 soft delete 가드로 null 로 온다.
      */
-    suspend fun publish(taskId: String) {
+    suspend fun publish(taskId: String, scheduledAtMillis: Long) {
         val row = taskDao.getTask(taskId) ?: return
         if (!row.isRemindable()) return
         val remindAt = row.remindAt ?: return
-        notifier.notify(row.id, row.title, Instant.parse(remindAt))
-        analytics.logReminderShown(row.id, delaySecondsSince(remindAt))
+        if (Instant.parse(remindAt).toEpochMilli() != scheduledAtMillis) return
+        if (notifier.notify(row.id, row.title, Instant.parse(remindAt))) {
+            analytics.logReminderShown(row.id, delaySecondsSince(remindAt), remindAt)
+        } else {
+            analytics.logEvent("reminder_blocked", mapOf(
+                "task_id" to row.id,
+                "reservation_id" to reminderReservationId(row.id, remindAt),
+                "reason" to "notifications_disabled",
+            ))
+        }
     }
 
-    fun publishAsync(taskId: String, onDone: () -> Unit) {
+    fun publishAsync(taskId: String, scheduledAtMillis: Long, onDone: () -> Unit) {
         scope.launch {
             try {
-                publish(taskId)
+                publish(taskId, scheduledAtMillis)
             } finally {
                 onDone()
             }

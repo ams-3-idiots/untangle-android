@@ -88,3 +88,7 @@
 
 ## 관련 모듈
 - `:core:database`(할일 저장/조회 SSOT, 명시 선언)·`:core:datastore`(Revisit 표시 이력 prefs, 명시 선언 #141)·`:core:designsystem`/`:core:ui`(공유 아톰·stateful 컴포넌트)·`:core:navigation`(`TodoRoute` 홈·`ArchiveRoute`·소비하는 `ChatRoute(startMode)` 키)·`:app`(`todoEntry`를 start destination으로 조립 + `RevisitHost`로 앱 콘텐츠를 감싸 슬롯 주입).
+
+## 알람 설정 계측
+- ViewModel은 알람 시각 저장 성공 후 `logReminderChanged`로 reminder_set/updated/cancelled를 보낸다. 지난 시각 거부와 값이 같은 저장은 이벤트를 만들지 않는다. 시스템 예약 성공과는 별개다.
+- 계산 계약과 한계: `docs/analytics/planning-metrics.md`.

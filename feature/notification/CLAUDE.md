@@ -53,3 +53,10 @@
 - `:core:datastore` — 리마인더 토글의 정의처(`settings/SettingsPreferencesDataSource`, 기기 수명 `untangle_settings`). 쓰기는 `feature:settings`의 알림 설정 화면, 읽기는 여기와 그 화면.
 - `:app` — `UntangleApplication.onCreate`가 `start()`를 부른다. `MainActivity`는 알림 인텐트로 열린 실행을 `taskIdFromReminderUri()`로 알아보고 `logReminderOpened()`를 부르며, 콜드 스타트(`onCreate`)·웜 스타트(`onNewIntent`) 둘 다 같은 처리 함수를 지난다.
 - `:feature:todo` — `remind_at`을 쓰는 쪽. 이 모듈을 **모르고**, 알 필요도 없다(변경은 Room `Flow`로 전파된다).
+
+## 계획 실행 계측
+- `ReminderAnalytics`는 시스템 예약·취소·게시·차단·열기를 기록한다. 사용자 설정·변경·해제는 값을 저장하는 todo ViewModel이 기록한다.
+- `TaskReminders`는 프로세스 내 예약 시각을 추적해 행이 사라진 예약도 취소한다. 동시 재동기화는 mutex로 직렬화한다. 재시작 뒤 예약 이벤트는 다시 생길 수 있어 분석은 reservation_id별 이력으로 계산한다.
+- `ReminderNotifier.notify`는 알림/채널 차단 시 false를 반환한다. 게시 성공에만 reminder_shown, 차단에는 reminder_blocked를 보낸다. 탭 PendingIntent URI에는 reservation_id를 실어 app이 열린 예약을 식별한다.
+- 계산 계약과 한계: `docs/analytics/planning-metrics.md`.
+- 시스템 알람의 PendingIntent extra에 예정 시각을 보존한다. 수신 시 현재 예약 시각과 다르거나 extra가 없으면 게시하지 않아 이전 예약을 새 예약의 게시로 집계하지 않는다.

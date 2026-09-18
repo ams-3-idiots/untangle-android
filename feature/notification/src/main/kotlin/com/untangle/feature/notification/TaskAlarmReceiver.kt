@@ -8,7 +8,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 
-/** 시각이 되어 시스템이 앱을 깨우는 자리. 알람의 `PendingIntent` 가 가리키는 컴포넌트다. */
+internal const val EXTRA_REMINDER_SCHEDULED_AT = "scheduled_at_ms"
+
 internal class TaskAlarmReceiver : BroadcastReceiver() {
 
     @EntryPoint
@@ -19,10 +20,12 @@ internal class TaskAlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val taskId = taskIdFromReminderUri(intent.data) ?: return
+        if (!intent.hasExtra(EXTRA_REMINDER_SCHEDULED_AT)) return
+        val scheduledAt = intent.getLongExtra(EXTRA_REMINDER_SCHEDULED_AT, 0L)
         val publisher = EntryPointAccessors
             .fromApplication(context.applicationContext, Deps::class.java)
             .reminderPublisher()
         val pending = goAsync()
-        publisher.publishAsync(taskId, onDone = pending::finish)
+        publisher.publishAsync(taskId, scheduledAt, onDone = pending::finish)
     }
 }
