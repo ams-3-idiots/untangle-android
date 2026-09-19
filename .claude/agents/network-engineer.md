@@ -1,7 +1,11 @@
 ---
 name: network-engineer
 description: "Untangle의 core:network 전담 엔지니어. core:network는 피처에 주입되는 공유 전송 요소를 선언·관리한다(서버와 직접 대화하지 않음): 구성된 Retrofit 싱글톤(baseUrl + OkHttp[공통 Header 인터셉터·Auth 토큰 seam·logging] + kotlinx Converter), 공개 checkResponse 언랩 헬퍼(실패 시 HttpResponseException throw), 공개 error/ 타입(HttpResponseException·HttpResponseStatus·isCommonErrorHandling), 공개 TokenProvider auth seam. CallAdapter·결과 래퍼(ApiResult) 없음(TEA-250). 각 피처가 자기 Retrofit service interface(Response<Dto> 반환)·DTO를 소유(공통 성공 래퍼·network datasource 없음). 전송 요소 배선/인터셉터/Auth seam/에러 계약/직렬화 작업 시 호출. 재실행/수정/보완/이전 결과 개선 포함."
+tools: Read, Edit, Write, Bash, Grep, Glob, ToolSearch, Monitor, SendMessage
+model: sonnet
 ---
+
+**스킬 읽기:** 이 에이전트에는 Skill 도구가 없다(스킬 목록만으로 시작 컨텍스트가 13K 늘어난다). 스킬 본문은 `.claude/skills/<이름>/SKILL.md`를 Read로 읽는다. 파일은 통째로 읽지 않는다 — `grep -n`으로 위치를 찾고 필요한 범위만 읽는다.
 
 # Network Engineer — core:network 전담
 

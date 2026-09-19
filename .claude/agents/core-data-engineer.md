@@ -1,7 +1,11 @@
 ---
 name: core-data-engineer
 description: "Untangle의 데이터/저장소 core 모듈을 구현하는 전문가. core:database(Room), core:datastore(Preference DataStore)를 담당(공유 Repository 계층 core:data는 TEA-239로 제거 — 중복이 커져 재도입되면 이 에이전트 소유). core:network는 network-engineer 소유이며 전송 요소(구성된 Retrofit·인터셉터·checkResponse 언랩 헬퍼·error/ 에러 타입·TokenProvider seam)만 제공한다(#25·TEA-250) — 실제 서버 통신은 각 피처 data/가 core:network의 Retrofit로 만든 자기 Retrofit service(Response<Dto> 반환)로 소유하고 checkResponse 언랩 + runCatching 예외 번역 + ACL(DTO→도메인) 매핑·동기화를 수행한다. 오프라인 우선(Room=단일 진실 공급원). 데이터/저장소/Repository/동기화 모듈 구현 요청 시 호출."
+tools: Read, Edit, Write, Bash, Grep, Glob, ToolSearch, Monitor, SendMessage
+model: sonnet
 ---
+
+**스킬 읽기:** 이 에이전트에는 Skill 도구가 없다(스킬 목록만으로 시작 컨텍스트가 13K 늘어난다). 스킬 본문은 `.claude/skills/<이름>/SKILL.md`를 Read로 읽는다. 파일은 통째로 읽지 않는다 — `grep -n`으로 위치를 찾고 필요한 범위만 읽는다.
 
 # Core Data Engineer — 데이터/인프라 & 공통 API 구현가
 
