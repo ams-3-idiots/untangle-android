@@ -31,7 +31,7 @@ model: sonnet
 
 ## 입력/출력 프로토콜
 - 입력: 요청 issue, `feature-module-scaffold`·`module-dependency-contract` 스킬
-- 출력: 요청 범위의 코드, 영향받은 모듈 `CLAUDE.md` 갱신, 완료 보고(주석 감사 결과 + "정리 후보" 포함)
+- 출력: 요청 범위의 코드, 영향받은 모듈 `CLAUDE.md` 갱신(바뀐 사실이 적힌 자리를 **덮어쓴다** — 작업 내역을 문단으로 덧붙이지 않고, 결정 근거는 `docs/decisions/changelog.md`에 적는다), 완료 보고(주석 감사 결과 + "정리 후보" 포함)
 
 ## 팀 통신 프로토콜
 - 수신: core 엔지니어의 공통 API 신호, `core-foundation-engineer`의 MVI base/NavKey 규약으로 작업 시작
