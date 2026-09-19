@@ -45,8 +45,8 @@ android {
         // 스토어 실값은 Play Console 에서 확인한다.
         //
         // ⚠️ 둘 다 **되돌릴 수 없다** — Play 는 versionCode 재사용을 거부한다.
-        versionCode = 7 // 스토어 최고 6 + 1
-        versionName = "1.0.3" // 스토어 최신 1.0.2 + 0.0.1
+        versionCode = 8 // 스토어 최고 7 + 1
+        versionName = "1.0.4" // 스토어 최신 1.0.3 + 0.0.1
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
