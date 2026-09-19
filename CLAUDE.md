@@ -46,7 +46,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 **팀:** gradle-architect · core-foundation-engineer · core-data-engineer · network-engineer · analytics-engineer · jankstats-engineer · feature-engineer · integration-qa (정의: `.claude/agents/`)
 
-**PR 리뷰 게이트:** 머지 전 최종 검수는 **Codex 코드 리뷰**가 맡는다(GitHub PR에 자동 실행 · 재검토는 매 푸시마다 · 수동 트리거는 PR 코멘트 `@codex review`). Codex가 따르는 리뷰 규칙의 정본은 루트 **`AGENTS.md`의 `## Code Review Rules`** 절이다 — 이 파일의 규율(의존성 계약·문자열 리소스·주석·구조 근거·PR 범위)을 고칠 때 그 절도 같이 고친다. 한쪽만 고치면 리뷰어가 폐기된 규칙으로 지적한다. Codex는 `.claude/` 하네스를 쓰지 않으므로 `AGENTS.md`는 자족적이어야 한다(2026-09-18).
+**PR 리뷰 게이트:** 머지 전 최종 검수는 **Codex 코드 리뷰**가 맡는다(**자동으로 돌리지 않는다** — 사용자가 요청할 때, 머지 직전에 한 번 PR 코멘트 `@codex review`로 돌린다. 세션이 임의로 트리거하지 않고, PR을 열거나 커밋을 올릴 때마다 리뷰를 기다리지도 않는다. 자동 리뷰 여부는 ChatGPT Codex 설정의 저장소별 토글이라 저장소 파일로는 제어되지 않는다, 2026-09-19 사용자 지시). Codex가 따르는 리뷰 규칙의 정본은 루트 **`AGENTS.md`의 `## Code Review Rules`** 절이다 — 이 파일의 규율(의존성 계약·문자열 리소스·주석·구조 근거·PR 범위)을 고칠 때 그 절도 같이 고친다. 한쪽만 고치면 리뷰어가 폐기된 규칙으로 지적한다. Codex는 `.claude/` 하네스를 쓰지 않으므로 `AGENTS.md`는 자족적이어야 한다(2026-09-18).
 
 **스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit+OkHttp+kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 36 / Java 17.
 
