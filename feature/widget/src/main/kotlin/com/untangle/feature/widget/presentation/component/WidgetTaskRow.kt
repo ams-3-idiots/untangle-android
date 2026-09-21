@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
+import androidx.glance.action.clickable
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -27,6 +28,8 @@ import com.untangle.feature.widget.domain.model.WidgetTask
 import com.untangle.feature.widget.presentation.WidgetColors
 import com.untangle.feature.widget.presentation.WidgetLayout
 import com.untangle.feature.widget.presentation.WidgetMetrics
+import com.untangle.feature.widget.presentation.openApp
+import com.untangle.feature.widget.widgetTaskUri
 import java.time.Instant
 
 private const val NOON = 12
@@ -65,9 +68,13 @@ internal fun WidgetTaskRow(
 @Composable
 private fun CompactTaskRow(task: WidgetTask, bottomGap: Dp) {
     Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = bottomGap)) {
-        WidgetCheckbox(task.title, size = 22.dp)
+        WidgetCheckbox(task, size = 22.dp)
         Spacer(GlanceModifier.width(10.dp))
-        Column(modifier = GlanceModifier.defaultWeight()) {
+        Column(
+            modifier = GlanceModifier
+                .defaultWeight()
+                .clickable(openApp(widgetTaskUri(task.id))),
+        ) {
             TaskTitle(task.title, fontSize = 15.sp)
             // 시각이 없는 행은 그 자리를 비우고 제목만 그린다 — 대체 문구를 넣지 않는다.
             task.remindAt?.let { at ->
@@ -84,9 +91,13 @@ private fun WideTaskRow(task: WidgetTask) {
         modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
-        WidgetCheckbox(task.title, size = 26.dp)
+        WidgetCheckbox(task, size = 26.dp)
         Spacer(GlanceModifier.width(12.dp))
-        Box(modifier = GlanceModifier.defaultWeight()) {
+        Box(
+            modifier = GlanceModifier
+                .defaultWeight()
+                .clickable(openApp(widgetTaskUri(task.id))),
+        ) {
             TaskTitle(task.title, fontSize = 17.sp)
         }
         task.remindAt?.let { at ->

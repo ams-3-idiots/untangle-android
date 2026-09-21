@@ -3,6 +3,9 @@ package com.untangle.feature.widget.data.repository
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -72,6 +75,45 @@ class WidgetTasksRepositoryTest {
         assertThat(tasks.last().remindAt).isEqualTo(Instant.parse("2026-06-02T00:30:00.000Z"))
     }
 
+    @Test
+    fun markDone_writesStatusAndCompletedAtInOneGuardedCall() = runTest {
+        var written: List<Any?>? = null
+        coEvery { taskDao.setStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } answers {
+            written = (0..5).map { arg<Any?>(it) }
+            1
+        }
+
+        val applied = repositoryAt("2026-06-02T09:00:00").markDone("a")
+
+        val args = checkNotNull(written)
+        assertThat(applied).isTrue()
+        assertThat(args[0]).isEqualTo("a")
+        assertThat(args[1]).isEqualTo("2026-06-02")
+        assertThat(args[2]).isEqualTo("active")
+        assertThat(args[3]).isEqualTo("done")
+        assertThat(args[4]).isEqualTo(args[5])
+        assertThat(args[4]).isNotNull()
+    }
+
+    @Test
+    fun markDone_reportsNoTransition_whenTheRowNoLongerMatches() = runTest {
+        coEvery { taskDao.setStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns 0
+
+        assertThat(repositoryAt("2026-06-02T09:00:00").markDone("a")).isFalse()
+    }
+
+    @Test
+    fun markDone_isTheOnlyWriteTheWidgetMakes() = runTest {
+        coEvery { taskDao.setStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns 1
+
+        repositoryAt("2026-06-02T09:00:00").markDone("a")
+
+        coVerify(exactly = 1) {
+            taskDao.setStatusOfPlannedParent("a", any(), any(), any(), any(), any())
+        }
+        confirmVerified(taskDao)
+    }
+
     private fun repositoryAt(localDateTime: String) = WidgetTasksRepository(
         taskDao = taskDao,
         clock = Clock.fixed(Instant.parse("${localDateTime}Z"), ZoneId.of("UTC")),
@@ -87,4 +129,3 @@ class WidgetTasksRepositoryTest {
         remindAt = remindAt,
     )
 }
-

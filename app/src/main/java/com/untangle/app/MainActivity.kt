@@ -78,6 +78,8 @@ import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.notification.logReminderOpened
 import com.untangle.feature.notification.taskIdFromReminderUri
+import com.untangle.feature.widget.WidgetEntry
+import com.untangle.feature.widget.widgetEntryFrom
 import com.untangle.feature.onboarding.OnboardingSheet
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
@@ -110,6 +112,8 @@ class MainActivity : ComponentActivity() {
 
     private val reminderTodoId = mutableStateOf<String?>(null)
 
+    private val widgetEntry = mutableStateOf<WidgetEntry?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -118,7 +122,7 @@ class MainActivity : ComponentActivity() {
         sessionRecorder.start()
         // 회전·프로세스 복원(savedInstanceState != null)은 새 탭이 아니다 — 매번 세면 재생성마다
         // 같은 알림 오픈이 중복 집계된다.
-        if (savedInstanceState == null) handleReminderIntent(intent)
+        if (savedInstanceState == null) handleEntryIntent(intent)
         setContent {
             CompositionLocalProvider(
                 LocalJankReporter provides jankReporter,
@@ -170,6 +174,8 @@ class MainActivity : ComponentActivity() {
                                             viewModel::markNotificationPermissionRequested,
                                         reminderTodoId = reminderTodoId.value,
                                         onReminderTodoIdTaken = { reminderTodoId.value = null },
+                                        widgetEntry = widgetEntry.value,
+                                        onWidgetEntryTaken = { widgetEntry.value = null },
                                     )
                                 }
                             }
@@ -184,7 +190,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // setIntent 없이는 Activity의 intent 프로퍼티가 예전 값에 머문다.
         setIntent(intent)
-        handleReminderIntent(intent)
+        handleEntryIntent(intent)
     }
 
     override fun onResume() {
@@ -202,11 +208,14 @@ class MainActivity : ComponentActivity() {
         jankReporter.onAppBackground()
     }
 
-    private fun handleReminderIntent(intent: Intent?) {
-        taskIdFromReminderUri(intent?.data)?.let {
-            analyticsHelper.logReminderOpened(it, intent?.data?.getQueryParameter("reservation_id"))
+    private fun handleEntryIntent(intent: Intent?) {
+        val data = intent?.data
+        taskIdFromReminderUri(data)?.let {
+            analyticsHelper.logReminderOpened(it, data?.getQueryParameter("reservation_id"))
             reminderTodoId.value = it
+            return
         }
+        widgetEntryFrom(data)?.let { widgetEntry.value = it }
     }
 }
 
@@ -225,6 +234,8 @@ private fun UntangleApp(
     onNotificationPermissionRequested: () -> Unit,
     reminderTodoId: String?,
     onReminderTodoIdTaken: () -> Unit,
+    widgetEntry: WidgetEntry?,
+    onWidgetEntryTaken: () -> Unit,
 ) {
     val navigator = rememberNavigator()
     LaunchedEffect(reminderTodoId) {
@@ -232,6 +243,15 @@ private fun UntangleApp(
             navigator.requestOpenTodo(it)
             onReminderTodoIdTaken()
         }
+    }
+    LaunchedEffect(widgetEntry) {
+        when (widgetEntry) {
+            null -> return@LaunchedEffect
+            WidgetEntry.Home -> navigator.requestHome()
+            WidgetEntry.AddTodo -> navigator.requestAddTodo()
+            is WidgetEntry.OpenTodo -> navigator.requestOpenTodo(widgetEntry.taskId)
+        }
+        onWidgetEntryTaken()
     }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -268,9 +288,15 @@ private fun UntangleApp(
         // 잠그지 않으면 방금 띄운 BRAIN_DUMP를 인자 없는 자동 오픈이 갈아치운다.
         // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
         val homeUncovered = rememberUpdatedState(
-            !showOnboardingChat && !revisitCovering && navigator.state.chatOverlay == null,
+            !showOnboardingChat &&
+                !revisitCovering &&
+                navigator.state.chatOverlay == null &&
+                !navigator.state.pendingAddTodo &&
+                !navigator.state.pendingDismissTodoSheets,
         )
         val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
+        val pendingAddTodo = rememberUpdatedState(navigator.state.pendingAddTodo)
+        val pendingDismissTodoSheets = rememberUpdatedState(navigator.state.pendingDismissTodoSheets)
 
         Scaffold(
             containerColor = Color.Transparent,
@@ -308,6 +334,10 @@ private fun UntangleApp(
                             homeUncovered = homeUncovered,
                             pendingTodoId = pendingTodoId,
                             onPendingTodoConsumed = navigator::consumePendingTodo,
+                            pendingAddTodo = pendingAddTodo,
+                            onPendingAddTodoConsumed = navigator::consumePendingAddTodo,
+                            pendingDismissTodoSheets = pendingDismissTodoSheets,
+                            onPendingDismissTodoSheetsConsumed = navigator::consumePendingDismissTodoSheets,
                         )
                         archiveEntry(
                             onNavigate = navigator::navigate,

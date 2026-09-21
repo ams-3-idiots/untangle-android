@@ -11,11 +11,11 @@
 | 파일 | 내용 |
 | --- | --- |
 | `TopLevelRoutes.kt` | 백스택 목적지(`TodoRoute`=start · `ArchiveRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute`)와 오버레이 키 `ChatRoute`. 전부 `@Serializable` + `NavKey`. |
-| `NavigationState.kt` | 단일 `NavBackStack<NavKey>` + `chatOverlay: ChatRoute?` + `pendingTodoId: String?`, `rememberNavigationState()`. |
-| `Navigator.kt` | `navigate`/`goBack`/`dismissChat`/`requestOpenTodo`/`consumePendingTodo`, `rememberNavigator()`. |
+| `NavigationState.kt` | 단일 `NavBackStack<NavKey>` + `chatOverlay: ChatRoute?` + 홈이 한 번 소비하는 외부 진입 신호들, `rememberNavigationState()`. |
+| `Navigator.kt` | 백스택·오버레이 조작과 외부 Home/Add/OpenTodo 요청, 각 pending 신호 소비, `rememberNavigator()`. |
 
 - **`ChatRoute`는 백스택 목적지가 아니다** — app 라우터가 가로채 ModalBottomSheet 오버레이로 연다. **진입 모드 파라미터를 두지 않는다**: 챗은 열리면 언제나 인사와 진입 칩으로 시작하고 무엇을 할지는 사용자가 그 자리에서 고른다.
-- `pendingTodoId`는 홈 밖에서 온 상세 열기 요청을 나르는 단일 값이다. 생산자는 `app`(알림 탭 → `requestOpenTodo`), 소비자는 `feature:todo`의 `todoEntry`(소비 즉시 `consumePendingTodo`). 홈 복귀 의미론은 `NavigatorTest`가 잠근다.
+- `pendingTodoId`·`pendingAddTodo`·`pendingDismissTodoSheets`는 홈 밖에서 온 상세/추가/Home 요청을 나른다. 생산자는 app, 소비자는 `feature:todo`의 `todoEntry`이며 처리 즉시 각 신호를 비운다. 외부 요청은 먼저 Chat 오버레이를 닫고 홈으로 복귀한다.
 - 가시성: `Navigator`·`NavigationState`·`remember*`는 **public**(app 소비), 상태 setter만 `internal`.
 
 ## 여기 두지 않는 것

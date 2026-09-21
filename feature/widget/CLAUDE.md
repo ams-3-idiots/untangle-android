@@ -4,10 +4,10 @@
 
 ## 역할
 - 홈 화면 위젯에 **오늘 남은 상위 할 일**을 그 위젯에 들어가는 만큼 그린다. 헤더 숫자는 크기와 무관하게 조건을 만족하는 행의 전체 개수다.
-- `tasks` 변경을 관찰해 위젯을 갱신하는 **한 지점**을 소유한다. 쓰는 쪽은 갱신을 부르지 않는다.
+- `tasks` 변경 관찰자가 일반 갱신을 소유하고, Glance 동작 콜백은 콜드 프로세스에서도 결과를 보이도록 자기 쓰기 직후 대상 위젯을 직접 갱신한다.
 - `app → feature:widget → core:database · core:common · core:designsystem` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
-- 진입점은 Route가 아니라 `app`이 부르는 `TodayTasksWidgetUpdates.start()` 하나다. 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
-- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — `app`이 관찰을 켜는 데 필요한 최소다. 나머지는 전부 `internal`.
+- 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
+- **공개 표면은 `TodayTasksWidgetUpdates`와 `WidgetEntry`/`widgetEntryFrom()`** — app이 관찰을 시작하고 위젯 URI를 앱 동작으로 번역하는 데 필요한 최소다. 스킴 상수와 URI 생성 함수는 모듈 안에 둔다.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
 - Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 `untangle.android.library.compose` 규약은 쓰지 않는다 — `core:ui`와 Material3가 컴파일 클래스패스에 없어 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다. 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.
@@ -40,6 +40,7 @@
 
 ## 갱신
 - 갱신을 부르는 자리는 이 모듈 안에만 있다. 다른 모듈은 위젯 갱신을 부르지 않는다(`feature ↛ feature`라 부를 수도 없다).
+- Room 관찰자가 일반 쓰기를 따라가고, `CheckTaskAction`은 프로세스를 막 깨운 쓰기에서도 관찰자 시작을 기다리지 않도록 콜백이 받은 위젯 식별자를 즉시 갱신한다.
 - 관찰은 붙어 있는 위젯이 하나 이상일 때만 돈다. 시작 **시점**은 `app`이 정하고 조건 판정은 이 모듈이 한다.
 - **논리적 하루 경계를 데이터 관찰로 잡으려 하지 않는다.** 날짜가 바뀌는 것은 행 변경이 아니라 Room이 발화하지 않는다 — 그 경계는 위젯 정보 XML의 주기 갱신이 받는다.
 

@@ -9,6 +9,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.appWidgetBackground
@@ -25,8 +26,12 @@ import com.untangle.feature.widget.domain.model.WidgetTask
 import com.untangle.feature.widget.presentation.component.WidgetEmptyList
 import com.untangle.feature.widget.presentation.component.WidgetHeader
 import com.untangle.feature.widget.presentation.component.WidgetTaskList
+import com.untangle.feature.widget.widgetHomeUri
 
 private val WIDGET_CORNER_RADIUS = 28.dp
+
+/** 로그인 게이트를 한 Activity에 유지하고 feature → app 의존 없이 정규화된 이름으로 연다. */
+private const val MAIN_ACTIVITY = "com.untangle.app.MainActivity"
 
 internal class TodayTasksWidget : GlanceAppWidget() {
 
@@ -60,6 +65,8 @@ private fun TodayTasksWidgetContent(tasks: List<WidgetTask>) {
             .appWidgetBackground()
             .background(WidgetColors.surface)
             .cornerRadius(WIDGET_CORNER_RADIUS)
+            // 헤더·빈 상태·여백은 앱 홈만 연다. 안쪽의 `+`·제목·체크박스가 자기 영역을 가져간다.
+            .clickable(openApp(widgetHomeUri()))
             .padding(metrics.padding),
     ) {
         WidgetHeader(layout = layout, remainingCount = tasks.size)

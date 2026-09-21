@@ -36,6 +36,8 @@ internal interface TodoContract {
 
         data object OpenAddSheet : Intent
 
+        data object DismissSheets : Intent
+
         data object CloseAddSheet : Intent
 
         data class SubmitNewTodo(
@@ -112,6 +114,8 @@ internal interface TodoContract {
         data object AddSheetOpened : Event
 
         data object AddSheetClosed : Event
+
+        data object SheetsDismissed : Event
 
         data object MenuOpened : Event
 

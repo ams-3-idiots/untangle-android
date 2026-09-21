@@ -13,18 +13,22 @@ class NavigatorTest {
             backStack = NavBackStack<NavKey>(TodoRoute),
             chatOverlayState = mutableStateOf(null),
             pendingTodoState = mutableStateOf(null),
+            pendingAddTodoState = mutableStateOf(false),
+            pendingDismissTodoSheetsState = mutableStateOf(false),
         ),
     )
 
     @Test
     fun requestOpenTodo_recordsIdAndReturnsHome() {
         val navigator = navigator()
+        navigator.navigate(ChatRoute("chat-task"))
         navigator.navigate(SettingsRoute)
 
         navigator.requestOpenTodo("a")
 
         assertThat(navigator.state.pendingTodoId).isEqualTo("a")
         assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+        assertThat(navigator.state.chatOverlay).isNull()
     }
 
     @Test
@@ -46,5 +50,51 @@ class NavigatorTest {
         navigator.consumePendingTodo()
 
         assertThat(navigator.state.pendingTodoId).isNull()
+    }
+
+    @Test
+    fun requestAddTodo_raisesTheSignalAndReturnsHome() {
+        val navigator = navigator()
+        navigator.navigate(ChatRoute("chat-task"))
+        navigator.navigate(SettingsRoute)
+
+        navigator.requestAddTodo()
+
+        assertThat(navigator.state.pendingAddTodo).isTrue()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+        assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun requestHome_returnsHomeAndRequestsTodoSheetsToClose() {
+        val navigator = navigator()
+        navigator.navigate(ChatRoute("chat-task"))
+        navigator.navigate(SettingsRoute)
+
+        navigator.requestHome()
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+        assertThat(navigator.state.chatOverlay).isNull()
+        assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
+    }
+
+    @Test
+    fun consumePendingAddTodo_clearsTheSignal_andItDoesNotRevive() {
+        val navigator = navigator()
+        navigator.requestAddTodo()
+
+        navigator.consumePendingAddTodo()
+        navigator.consumePendingAddTodo()
+
+        assertThat(navigator.state.pendingAddTodo).isFalse()
+    }
+
+    @Test
+    fun addTodoSignal_isSeparateFromTheTodoSignal() {
+        val navigator = navigator()
+
+        navigator.requestOpenTodo("a")
+
+        assertThat(navigator.state.pendingAddTodo).isFalse()
     }
 }

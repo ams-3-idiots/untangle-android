@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.presentation
 
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -157,6 +158,63 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.SaveEdit)
 
         assertThat(analytics.events).isEmpty()
+    }
+
+    @Test
+    fun `외부 추가 진입은 열려 있던 편집 시트를 대체한다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+        assertThat(vm.uiState.value.edit).isNull()
+    }
+
+    @Test
+    fun `외부 할 일 진입은 열려 있던 추가 시트를 대체한다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("p1"))
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
+        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
+    }
+
+    @Test
+    fun `외부 홈 진입은 열려 있던 시트를 닫는다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+
+        vm.handleIntent(TodoContract.Intent.DismissSheets)
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
+        assertThat(vm.uiState.value.edit).isNull()
+    }
+
+    @Test
+    fun `외부 추가 진입 뒤 빈 홈의 챗 자동 오픈을 억제한다`() = runTest {
+        val vm = viewModel(home = flowOf(emptyList()))
+
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `외부 홈 진입 뒤 빈 홈의 챗 자동 오픈을 억제한다`() = runTest {
+        val vm = viewModel(home = flowOf(emptyList()))
+
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.DismissSheets)
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+
+            expectNoEvents()
+        }
     }
 
     @Test

@@ -84,15 +84,25 @@ internal class TodoViewModel @Inject constructor(
                 )
             }
 
-            is TodoContract.Intent.OpenFromReminder -> viewModelScope.launch {
-                val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
-                if (loaded.items.any { it.id == intent.id }) {
-                    handleIntent(TodoContract.Intent.EditTodo(intent.id))
+            is TodoContract.Intent.OpenFromReminder -> {
+                chatAutoOpenGate.tryConsume()
+                viewModelScope.launch {
+                    val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
+                    if (loaded.items.any { it.id == intent.id }) {
+                        handleIntent(TodoContract.Intent.EditTodo(intent.id))
+                    }
                 }
             }
 
-            TodoContract.Intent.OpenAddSheet ->
+            TodoContract.Intent.OpenAddSheet -> {
+                chatAutoOpenGate.tryConsume()
                 dispatch(TodoContract.Event.AddSheetOpened)
+            }
+
+            TodoContract.Intent.DismissSheets -> {
+                chatAutoOpenGate.tryConsume()
+                dispatch(TodoContract.Event.SheetsDismissed)
+            }
 
             TodoContract.Intent.CloseAddSheet ->
                 dispatch(TodoContract.Event.AddSheetClosed)
@@ -419,8 +429,9 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.CompletionCancelled ->
                 state.updateSuccess { it.copy(completingIds = it.completingIds - event.id) }
 
-            TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetVisible = true)
+            TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetVisible = true, edit = null)
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetVisible = false)
+            TodoContract.Event.SheetsDismissed -> state.copy(isAddSheetVisible = false, edit = null)
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
@@ -437,7 +448,10 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Event.EditOpened -> {
                 val origin = state.items.firstOrNull { it.id == event.id }
-                state.copy(edit = origin?.let { EditSheetUiState(origin = it, draft = it) })
+                state.copy(
+                    isAddSheetVisible = false,
+                    edit = origin?.let { EditSheetUiState(origin = it, draft = it) },
+                )
             }
 
             TodoContract.Event.EditClosed -> state.copy(edit = null)

@@ -7,6 +7,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -15,6 +16,8 @@ import androidx.glance.layout.size
 import com.untangle.core.designsystem.R as DesignSystemR
 import com.untangle.feature.widget.R
 import com.untangle.feature.widget.presentation.WidgetColors
+import com.untangle.feature.widget.presentation.openApp
+import com.untangle.feature.widget.widgetAddUri
 
 /** `+` 는 기본 상태와 빈 상태 모두에 둔다 — 할 일이 없을 때야말로 추가 진입이 필요하다. */
 @Composable
@@ -24,7 +27,8 @@ internal fun WidgetAddButton(compact: Boolean) {
         modifier = GlanceModifier
             .size(diameter)
             .background(WidgetColors.accent)
-            .cornerRadius(diameter / 2),
+            .cornerRadius(diameter / 2)
+            .clickable(openApp(widgetAddUri())),
         contentAlignment = Alignment.Center,
     ) {
         Image(

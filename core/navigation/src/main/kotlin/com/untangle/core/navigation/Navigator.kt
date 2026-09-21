@@ -39,12 +39,33 @@ class Navigator(val state: NavigationState) {
     }
 
     fun requestOpenTodo(id: String) {
+        dismissChat()
         navigate(state.startKey)
         state.pendingTodoId = id
     }
 
+    fun requestHome() {
+        dismissChat()
+        navigate(state.startKey)
+        state.pendingDismissTodoSheets = true
+    }
+
     fun consumePendingTodo() {
         state.pendingTodoId = null
+    }
+
+    fun requestAddTodo() {
+        dismissChat()
+        navigate(state.startKey)
+        state.pendingAddTodo = true
+    }
+
+    fun consumePendingAddTodo() {
+        state.pendingAddTodo = false
+    }
+
+    fun consumePendingDismissTodoSheets() {
+        state.pendingDismissTodoSheets = false
     }
 
     fun dismissChat() {
