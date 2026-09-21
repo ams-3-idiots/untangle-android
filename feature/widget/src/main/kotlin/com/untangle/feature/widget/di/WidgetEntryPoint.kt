@@ -1,0 +1,35 @@
+package com.untangle.feature.widget.di
+
+import android.content.Context
+import com.untangle.feature.widget.GlanceWidgetSurface
+import com.untangle.feature.widget.TodayTasksWidgetUpdates
+import com.untangle.feature.widget.WidgetSurface
+import com.untangle.feature.widget.WidgetTasksRepository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+
+/**
+ * Glance 는 위젯과 동작 콜백 인스턴스를 **직접** 만든다 — 생성자 주입이 성립하지 않아 의존을 여기서
+ * 꺼낸다.
+ */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface WidgetEntryPoint {
+    fun widgetTasks(): WidgetTasksRepository
+    fun widgetUpdates(): TodayTasksWidgetUpdates
+}
+
+internal fun Context.widgetEntryPoint(): WidgetEntryPoint =
+    EntryPointAccessors.fromApplication(applicationContext, WidgetEntryPoint::class.java)
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal abstract class WidgetModule {
+
+    @Binds
+    abstract fun bindWidgetSurface(surface: GlanceWidgetSurface): WidgetSurface
+}

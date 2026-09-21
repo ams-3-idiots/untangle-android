@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.database.model.WidgetTaskRow
 import kotlinx.coroutines.flow.Flow
 
 /** 새 읽기 쿼리에도 `deleted_at IS NULL` 가드가 필수다(soft delete 불변식) — 예외는 [observeRemindable]. */
@@ -54,6 +55,33 @@ interface TaskDao {
 
     @Query("SELECT * FROM tasks WHERE id = :id AND deleted_at IS NULL")
     suspend fun getTask(id: String): TaskEntity?
+
+    /**
+     * 홈 화면 위젯이 읽는 한 지점 — 목록과 헤더 숫자를 **한 쿼리에서** 준다. [limit] 은 읽기 상한이라
+     * 목록만 자르고, `remaining_count` 는 그 상한과 무관하게 조건을 만족하는 행 전체를 센다(상한에
+     * 걸린 목록의 길이를 개수로 쓰면 헤더 숫자가 그 상한에서 멈춘다).
+     *
+     * **바깥 WHERE 절과 서브쿼리의 WHERE 절은 한 술어를 두 번 쓴 것이라 항상 같아야 한다** — 한쪽만
+     * 바뀌면 목록에 실린 행이 개수에서 빠지거나 그 반대가 되고, 그 어긋남은 화면에서만 드러난다.
+     *
+     * 정렬 근거는 [observeHome] 의 active 블록과 같다(중요도 오름차순, 값이 없으면 맨 뒤 →
+     * `sort_order`). 두 순서가 갈리면 같은 할 일이 앱과 위젯에서 다른 자리에 놓인다.
+     */
+    @Query(
+        """
+        SELECT id, title, remind_at, (
+            SELECT COUNT(*) FROM tasks
+            WHERE parent_id IS NULL AND status = 'active'
+              AND planned_for = :day AND deleted_at IS NULL
+        ) AS remaining_count
+        FROM tasks
+        WHERE parent_id IS NULL AND status = 'active'
+          AND planned_for = :day AND deleted_at IS NULL
+        ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
+        LIMIT :limit
+        """,
+    )
+    fun observeWidgetTasks(day: String, limit: Int): Flow<List<WidgetTaskRow>>
 
     @Query(
         """
