@@ -80,6 +80,7 @@ import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.notification.logReminderOpened
 import com.untangle.feature.notification.taskIdFromReminderUri
 import com.untangle.feature.widget.WidgetEntry
+import com.untangle.feature.widget.logWidgetEntry
 import com.untangle.feature.widget.widgetEntryFrom
 import com.untangle.feature.onboarding.OnboardingSheet
 import com.untangle.feature.settings.notificationSettingsEntry
@@ -213,7 +214,10 @@ class MainActivity : ComponentActivity() {
             viewModel.replacePendingExternalUri(data.toString())
             return
         }
-        widgetEntryFrom(data)?.let { viewModel.replacePendingExternalUri(data.toString()) }
+        widgetEntryFrom(data)?.let {
+            analyticsHelper.logWidgetEntry(it)
+            viewModel.replacePendingExternalUri(data.toString())
+        }
     }
 }
 

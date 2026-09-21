@@ -9,6 +9,7 @@ import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
+import com.untangle.feature.widget.logWidgetTaskStatusChanged
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -20,7 +21,8 @@ internal class TodayTasksWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val repository = context.widgetEntryPoint().widgetTasks()
+        val entryPoint = context.widgetEntryPoint()
+        val repository = entryPoint.widgetTasks()
         // 세션이 사는 동안 이 함수는 다시 불리지 않는다 — 바깥에서 한 번 읽어 두면 그 값이 세션
         // 수명 내내 얼어붙어 갱신이 화면에 닿지 않는다. 그래서 컴포지션이 직접 관찰하고, 첫
         // 프레임만 여기서 읽어 빈 상태가 깜빡이지 않게 한다.
@@ -44,7 +46,10 @@ internal class TodayTasksWidget : GlanceAppWidget() {
                                     checkAnimation.advance(task.id)
                                 }
                                 delay(CHECK_ANIMATION_FRAME_MILLIS)
-                                write.await().getOrThrow()
+                                val transitioned = write.await().getOrThrow()
+                                if (transitioned) {
+                                    entryPoint.analytics().logWidgetTaskStatusChanged(task.id)
+                                }
                             } finally {
                                 checkAnimation.finish(task.id)
                             }

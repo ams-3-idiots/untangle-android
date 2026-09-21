@@ -13,16 +13,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * `tasks` 변경을 관찰해 위젯을 갱신하는 한 지점. 쓰는 쪽은 갱신을 부르지 않는다 — Room 의 무효화는
- * 누가 썼는지와 무관하게 발화하므로 새 쓰기 경로가 생겨도 여기 배선할 것이 없다.
- *
- * 논리적 하루 경계는 이 경로가 받지 못한다. 날짜가 바뀌는 것은 행 변경이 아니라 Room 이 발화하지
- * 않는다 — 그 경계는 위젯 정보 XML 의 주기 갱신이 받는다.
+ * 일반 `tasks` 변경은 Room 관찰로 갱신한다. 동작 콜백의 직접 갱신은 콜드 프로세스에서 관찰자보다
+ * 먼저 결과를 보여 주기 위한 예외다. 논리적 하루 경계는 위젯 정보 XML의 주기 갱신이 받는다.
  */
 @Singleton
 class TodayTasksWidgetUpdates internal constructor(
     private val tasks: WidgetTasksRepository,
     private val surface: WidgetSurface,
+    private val presence: WidgetPresence,
     private val scope: CoroutineScope,
 ) {
 
@@ -31,16 +29,19 @@ class TodayTasksWidgetUpdates internal constructor(
     internal constructor(
         tasks: WidgetTasksRepository,
         surface: WidgetSurface,
-    ) : this(tasks, surface, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        presence: WidgetPresence,
+    ) : this(tasks, surface, presence, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     private val observing = AtomicReference<Job?>(null)
 
     /**
      * 관찰을 켠다 — **컴포지션 루트가 부른다**. 붙어 있는 위젯이 하나도 없으면 켜지 않는다: 아무도
      * 보지 않는 갱신에 DB 구독을 쓰지 않는다. 루트가 정하는 것은 시작 시점뿐이고 그 판정은 여기가 한다.
+     *
+     * 앱이 시작할 때 보유 수 사용자 속성도 여기서 함께 맞춘다 — 같은 개수를 두 번 읽지 않는다.
      */
     fun start() {
-        scope.launch { if (surface.attachedCount() > 0) observe() }
+        scope.launch { if (presence.sync() > 0) observe() }
     }
 
     /** 첫 위젯이 붙었다 — 그 전까지는 [start] 가 관찰을 켜지 않았다. */
@@ -59,4 +60,3 @@ class TodayTasksWidgetUpdates internal constructor(
         if (observing.compareAndSet(null, job)) job.start() else job.cancel()
     }
 }
-

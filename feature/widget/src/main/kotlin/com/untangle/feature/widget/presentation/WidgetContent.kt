@@ -62,7 +62,7 @@ internal fun TodayTasksWidgetContent(
             .background(WidgetColors.surface)
             .cornerRadius(WIDGET_CORNER_RADIUS)
             // 헤더·빈 상태·여백은 앱 홈만 연다. 안쪽의 `+`·제목·체크박스가 자기 영역을 가져간다.
-            .clickable(openApp(widgetHomeUri()))
+            .clickable(openApp(widgetHomeUri(tasks.size)))
             .padding(metrics.padding),
     ) {
         WidgetHeader(layout = layout, remainingCount = tasks.size)
@@ -84,14 +84,14 @@ internal fun TodayTasksWidgetContent(
 
 /** `+` 는 기본 상태와 빈 상태 모두에 둔다 — 할 일이 없을 때야말로 추가 진입이 필요하다. */
 @Composable
-private fun WidgetAddButton(compact: Boolean) {
+private fun WidgetAddButton(compact: Boolean, remainingCount: Int) {
     val diameter = if (compact) 28.dp else 32.dp
     Box(
         modifier = GlanceModifier
             .size(diameter)
             .background(WidgetColors.accent)
             .cornerRadius(diameter / 2)
-            .clickable(openApp(widgetAddUri())),
+            .clickable(openApp(widgetAddUri(remainingCount))),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -227,7 +227,7 @@ private fun WidgetHeader(layout: WidgetLayout, remainingCount: Int) {
             )
         }
         Spacer(GlanceModifier.defaultWeight())
-        WidgetAddButton(compact)
+        WidgetAddButton(compact = compact, remainingCount = remainingCount)
     }
 }
 
@@ -252,6 +252,7 @@ private fun WidgetTaskList(
                 layout = layout,
                 metrics = metrics,
                 task = task,
+                remainingCount = rows.size,
                 last = index == visible - 1,
                 checkFrame = checkFrames[task.id],
                 onCheck = { onCheckTask(task, index) },
@@ -271,6 +272,7 @@ private fun WidgetTaskRow(
     layout: WidgetLayout,
     metrics: WidgetMetrics,
     task: WidgetTask,
+    remainingCount: Int,
     last: Boolean,
     checkFrame: Int?,
     onCheck: () -> Unit,
@@ -278,13 +280,14 @@ private fun WidgetTaskRow(
     when (layout) {
         WidgetLayout.Compact -> CompactTaskRow(
             task = task,
+            remainingCount = remainingCount,
             bottomGap = if (last) 0.dp else metrics.rowSeparator,
             checkFrame = checkFrame,
             onCheck = onCheck,
         )
 
         WidgetLayout.Wide -> Column(modifier = GlanceModifier.fillMaxWidth()) {
-            WideTaskRow(task, checkFrame, onCheck)
+            WideTaskRow(task, remainingCount, checkFrame, onCheck)
             if (!last) {
                 Spacer(
                     GlanceModifier
@@ -300,6 +303,7 @@ private fun WidgetTaskRow(
 @Composable
 private fun CompactTaskRow(
     task: WidgetTask,
+    remainingCount: Int,
     bottomGap: Dp,
     checkFrame: Int?,
     onCheck: () -> Unit,
@@ -315,7 +319,7 @@ private fun CompactTaskRow(
         Column(
             modifier = GlanceModifier
                 .defaultWeight()
-                .clickable(openApp(widgetTaskUri(task.id, task.plannedFor))),
+                .clickable(openApp(widgetTaskUri(task.id, task.plannedFor, remainingCount))),
         ) {
             TaskTitle(task.title, fontSize = 15.sp)
             // 시각이 없는 행은 그 자리를 비우고 제목만 그린다 — 대체 문구를 넣지 않는다.
@@ -328,7 +332,12 @@ private fun CompactTaskRow(
 }
 
 @Composable
-private fun WideTaskRow(task: WidgetTask, checkFrame: Int?, onCheck: () -> Unit) {
+private fun WideTaskRow(
+    task: WidgetTask,
+    remainingCount: Int,
+    checkFrame: Int?,
+    onCheck: () -> Unit,
+) {
     Row(
         modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.Vertical.CenterVertically,
@@ -343,7 +352,7 @@ private fun WideTaskRow(task: WidgetTask, checkFrame: Int?, onCheck: () -> Unit)
         Box(
             modifier = GlanceModifier
                 .defaultWeight()
-                .clickable(openApp(widgetTaskUri(task.id, task.plannedFor))),
+                .clickable(openApp(widgetTaskUri(task.id, task.plannedFor, remainingCount))),
         ) {
             TaskTitle(task.title, fontSize = 17.sp)
         }

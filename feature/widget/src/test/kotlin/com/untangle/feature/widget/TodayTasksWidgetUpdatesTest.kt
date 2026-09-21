@@ -99,6 +99,7 @@ class TodayTasksWidgetUpdatesTest {
     private fun TestScope.updates(surface: WidgetSurface) = TodayTasksWidgetUpdates(
         tasks = WidgetTasksRepository(taskDao, Clock.systemDefaultZone()),
         surface = surface,
+        presence = WidgetPresence(surface, FakeAnalyticsHelper(), backgroundScope),
         // 관찰은 끝나지 않는다 — `runTest` 가 기다리지 않는 스코프여야 한다.
         scope = backgroundScope,
     )
