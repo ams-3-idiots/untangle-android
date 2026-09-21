@@ -1,0 +1,127 @@
+package com.untangle.feature.widget.presentation
+
+import androidx.compose.ui.unit.dp
+import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.widget.domain.model.WidgetTask
+import java.time.Instant
+import org.junit.Test
+
+/** 시안 크기 — 배치와 줄 수 계산이 이 두 크기에서 시안과 같은 화면을 내야 한다. */
+private val COMPACT_SPEC_SIZE = 168.dp to 276.dp
+private val WIDE_SPEC_SIZE = 344.dp to 276.dp
+
+/** 위젯 정보 XML 의 `maxResizeHeight`·`minResizeHeight`. 읽기·그리기 상한과 짝이라 함께 고친다. */
+private val MAX_RESIZE_HEIGHT = 400.dp
+private val MIN_RESIZE_HEIGHT = 150.dp
+
+private const val DEFAULT_FONT_SCALE = 1f
+
+class WidgetMetricsTest {
+
+    @Test
+    fun widgetLayoutFor_picksTheLayoutFromWidthAlone() {
+        assertThat(widgetLayoutFor(COMPACT_SPEC_SIZE.first)).isEqualTo(WidgetLayout.Compact)
+        assertThat(widgetLayoutFor(WIDE_SPEC_SIZE.first)).isEqualTo(WidgetLayout.Wide)
+    }
+
+    @Test
+    fun fittingRowCount_isFive_atBothSpecSizes() {
+        // 시안의 목록: 시각이 있는 행 셋과 없는 행 둘.
+        val rows = tasks(withTime = 3, withoutTime = 2)
+
+        listOf(COMPACT_SPEC_SIZE, WIDE_SPEC_SIZE).forEach { (width, height) ->
+            val metrics = metrics(widgetLayoutFor(width))
+
+            assertThat(metrics.fittingRowCount(metrics.listHeight(height), rows)).isEqualTo(5)
+        }
+    }
+
+    @Test
+    fun fittingRowCount_growsWithHeight() {
+        val rows = tasks(withTime = 12, withoutTime = 0)
+
+        WidgetLayout.entries.forEach { layout ->
+            val metrics = metrics(layout)
+            val short = metrics.fittingRowCount(metrics.listHeight(276.dp), rows)
+            val tall = metrics.fittingRowCount(metrics.listHeight(MAX_RESIZE_HEIGHT), rows)
+
+            assertThat(tall).isGreaterThan(short)
+        }
+    }
+
+    @Test
+    fun fittingRowCount_shrinksWhenTheUserEnlargesTheSystemFont() {
+        val (width, height) = COMPACT_SPEC_SIZE
+        val rows = tasks(withTime = 3, withoutTime = 2)
+        val layout = widgetLayoutFor(width)
+
+        val atDefault = metrics(layout).let { it.fittingRowCount(it.listHeight(height), rows) }
+        val atLargeFont = metrics(layout, fontScale = 1.5f)
+            .let { it.fittingRowCount(it.listHeight(height), rows) }
+
+        // 글자만 커지고 행 높이가 고정이면 계산이 담을 수 있다고 한 줄이 화면에서 잘린다.
+        assertThat(atLargeFont).isLessThan(atDefault)
+    }
+
+    @Test
+    fun fittingRowCount_roundsDown_soTheLastRowIsNeverClipped() {
+        val metrics = metrics(WidgetLayout.Wide)
+        val rows = tasks(withTime = 6, withoutTime = 0)
+        val threeRows = metrics.rowHeight(hasTime = true) * 3 + metrics.rowSeparator * 2
+
+        // 세 줄에 1dp 모자라면 두 줄이다 — 올림하면 마지막 줄이 잘려 할 일 하나가 반쯤 가려진다.
+        assertThat(metrics.fittingRowCount(threeRows - 1.dp, rows)).isEqualTo(2)
+        assertThat(metrics.fittingRowCount(threeRows, rows)).isEqualTo(3)
+    }
+
+    @Test
+    fun fittingRowCount_countsShortRows_thatATallestRowDivisionWouldDrop() {
+        val metrics = metrics(WidgetLayout.Compact)
+        val listHeight = metrics.listHeight(COMPACT_SPEC_SIZE.second)
+
+        val allTimed = metrics.fittingRowCount(listHeight, tasks(withTime = 6, withoutTime = 0))
+        val noneTimed = metrics.fittingRowCount(listHeight, tasks(withTime = 0, withoutTime = 6))
+
+        // 가장 높은 행으로 나누면 시각 없는 행만 있는 위젯이 담을 수 있는 줄을 비워 둔다.
+        assertThat(noneTimed).isGreaterThan(allTimed)
+    }
+
+    @Test
+    fun fittingRowCount_stopsAtTheContainerChildLimit_evenWhenHeightAllowsMore() {
+        val metrics = metrics(WidgetLayout.Compact)
+        val plenty = tasks(withTime = 0, withoutTime = WIDGET_MAX_ROWS * 3)
+        // 상한을 넘긴 자식은 조용히 사라진다 — 높이가 허락해도 그만큼만 센다.
+        val roomForEveryRow = metrics.rowHeight(hasTime = true) * plenty.size
+
+        assertThat(metrics.fittingRowCount(roomForEveryRow, plenty)).isEqualTo(WIDGET_MAX_ROWS)
+    }
+
+    @Test
+    fun fittingRowCount_isZero_whenNothingIsGiven() {
+        val metrics = metrics(WidgetLayout.Compact)
+
+        assertThat(metrics.fittingRowCount(metrics.listHeight(276.dp), emptyList())).isEqualTo(0)
+    }
+
+    @Test
+    fun emptyState_dropsTheIllustration_atTheSmallestAllowedHeight() {
+        WidgetLayout.entries.forEach { layout ->
+            val metrics = metrics(layout)
+
+            // 일러스트가 자리를 다 먹으면 정작 읽어야 할 안내가 잘린다.
+            assertThat(metrics.fitsEmptyIllustration(metrics.listHeight(MIN_RESIZE_HEIGHT))).isFalse()
+            assertThat(metrics.fitsEmptyIllustration(metrics.listHeight(276.dp))).isTrue()
+        }
+    }
+
+    private fun metrics(layout: WidgetLayout, fontScale: Float = DEFAULT_FONT_SCALE) =
+        WidgetMetrics.of(layout, fontScale)
+
+    private fun tasks(withTime: Int, withoutTime: Int): List<WidgetTask> =
+        List(withTime) { task(id = "t$it", remindAt = Instant.EPOCH) } +
+            List(withoutTime) { task(id = "n$it", remindAt = null) }
+
+    private fun task(id: String, remindAt: Instant?) =
+        WidgetTask(id = id, title = "task-$id", remindAt = remindAt)
+}
+
