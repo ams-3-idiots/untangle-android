@@ -117,6 +117,10 @@ dependencies {
     // 프로세스 시작 시 알림 재동기화 관찰을 켠다 — app 은 시작점만 부르고 Room 을 읽지 않는다.
     implementation(projects.feature.notification)
 
+    // 서버 동기화. 시작 신호를 부르는 배선은 후속이고, 지금은 이 엣지가 모듈을 앱 빌드에 들인다 —
+    // 없으면 R8 축과 Hilt 집계가 이 모듈의 `@Serializable`·`@Module` 을 한 번도 보지 못한다.
+    implementation(projects.feature.sync)
+
     // 루트 게이트 판정 전용 — 인증 상태와 온보딩 신호를 읽는다(계약 §2 예외).
     implementation(projects.core.auth)
     implementation(projects.core.datastore)

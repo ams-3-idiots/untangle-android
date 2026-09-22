@@ -46,5 +46,6 @@ include(":feature:todo")
 include(":feature:settings")
 include(":feature:notification")
 include(":feature:timer")
+include(":feature:sync")
 
 include(":baselineprofile")

@@ -1,0 +1,34 @@
+// 화면 없는 피처라 `untangle.android.feature`를 쓰지 않는다 — 그 플러그인이 붙이는 Compose·
+// Nav3·core:ui·designsystem·navigation이 전부 미사용 의존이 된다. 선례는 `feature:notification`.
+plugins {
+    id("untangle.android.library")
+    id("untangle.android.hilt")
+    alias(libs.plugins.kotlin.serialization)
+}
+
+android {
+    namespace = "com.untangle.feature.sync"
+}
+
+dependencies {
+    // 서버가 준 offset 시각을 Room 의 UTC 밀리초 포맷으로 정규화한다.
+    implementation(projects.core.common)
+
+    // 동기화가 읽고 쓰는 유일한 데이터 — `tasks` 와 `task_sync_state` 행.
+    implementation(projects.core.database)
+
+    // 구성된 Retrofit 과 `checkResponse`. `Authorization` 헤더와 401 재시도는 이쪽 인터셉터가 맡는다.
+    implementation(projects.core.network)
+
+    implementation(libs.retrofit.core)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.retrofit.kotlinx.serialization)
+    testImplementation(platform(libs.okhttp.bom))
+    testImplementation(libs.okhttp.core)
+}
