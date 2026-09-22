@@ -7,13 +7,11 @@ import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.Clock
 import java.time.Instant
 import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 /** 위젯이 `tasks` 를 읽는 유일한 자리. 위젯은 이 표에 새 행을 만들지 않는다. */
-@Singleton
 internal class WidgetTasksRepository internal constructor(
     private val taskDao: TaskDao,
     private val clock: Clock,
