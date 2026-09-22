@@ -1,0 +1,35 @@
+# :feature:sync — 서버 동기화 (화면 없는 피처)
+
+> 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기는 이 모듈의 역할과 함정만 적는다.
+
+## 역할
+- `tasks`·`focus_records`를 서버와 맞춘다. 무엇을 어떤 순서로 보내는지, 충돌한 행을 어떻게 다루는지, 언제 도는지가 이 모듈 소유다.
+- 밖으로 나가는 심볼은 `app`이 부르는 시작 신호 하나뿐이고 나머지는 전부 `internal`이다.
+- `tasks`를 쓰는 다섯 피처(todo·chat·onboarding·timer·settings)는 이 모듈을 **모른다**. 어느 방향으로도 엣지가 없고 공유하는 것은 테이블뿐이다.
+
+## 여기 두는 것
+
+| 파일 | 메모 |
+|---|---|
+| `data/remote/dto/` | 요청·응답 DTO와 ACL. **응답 DTO는 전 필드 nullable** — 서버가 빠뜨린 필드에서 역직렬화가 터지는 대신 그 행 하나만 보류한다. **요청 DTO에는 기본값을 두지 않는다** — kotlinx.serialization 이 기본값과 같은 값을 본문에서 빼는데, PATCH 에서 "생략"은 "유지한다"는 뜻이라 그 생략이 곧 계약 위반이다. |
+| `data/remote/dto/SyncTimestamps` | 서버의 offset ISO-8601 ↔ Room 의 UTC 밀리초. 읽지 못한 값은 null 이고 그 행은 적용하지 않는다. `focusedSeconds`는 서버 64비트·Room 32비트라 범위를 넘으면 잘라 저장하지 않고 보류한다. |
+| `data/remote/service/TaskSyncService` | 경로는 앞슬래시 없는 상대 경로(baseUrl 이 `/api/v1/` 로 끝난다). `Response<Dto>` 를 반환하고 언랩은 `checkResponse` 가 한다. |
+| `data/remote/datasource/` | 언랩만 한다. 실패를 삼키거나 번역하지 않는다. |
+| `data/remote/SyncFailure` | 실패 번역의 **단일 지점**. 본문을 여는 것은 409 하나뿐이다. |
+
+## 여기 두지 않는 것
+- **공통 성공 래퍼·결과 CallAdapter.** `core:network` 는 전송 요소(구성된 `Retrofit`·인터셉터·`checkResponse`·에러 계약)만 준다.
+- **에러 본문 파싱의 core 승격.** 409 의 `code` 를 읽는 것은 이 피처의 계약이다.
+- **토큰 문자열.** `core:auth` 에서 읽는 것은 계정 식별자와 인증 상태뿐이고, `Authorization` 헤더와 401 재시도는 `core:network` 인터셉터가 맡는다.
+- **도메인 모델 경유.** `TaskEntity`·`FocusRecordEntity` 컬럼만 읽고 쓴다. 피처의 도메인 모델을 거치면 동기화가 그 피처의 화면 코드 변경에 끌려간다.
+
+## 관례
+- `If-Match` 에는 저장한 `last_server_revision` 을 **큰따옴표로 감싸** 보낸다. 값이 없는 행은 그 요청을 보내지 않고 생성 경로로 간다.
+- 요청에 싣는 시각은 Room 에 저장된 값 그대로다. 보내는 시점의 현재 시각으로 바꾸면 재시도마다 본문이 달라져 서버가 같은 요청으로 알아보지 못한다.
+- 서버 값을 기존 행에 반영할 때 `due_date`·`due_time`·`reminder_minutes_before`·`source_excerpt`·`edited_at` 을 null 로 덮지 않는다. 이번 계약의 범위 밖이라 서버가 값을 모른다.
+- 응답 배열의 순서에 기대지 않고 `id` 로 로컬 행과 맞춘다. 요청한 id 집합에서 응답에 온 id 를 뺀 것이 미발견 id 이고, 그것만으로 로컬 행을 지우지 않는다.
+- 한 요청의 크기는 ID 대조 1~200(기본 100), 상세 일괄 조회 100 이다.
+
+## 의존성
+- plugins: `untangle.android.library`, `untangle.android.hilt`, `kotlin.serialization`. **`untangle.android.feature` 는 쓰지 않는다** — 화면·Route·NavKey 가 없어 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.
+- 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore`. 금지: 다른 feature · app.
