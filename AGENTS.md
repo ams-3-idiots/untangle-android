@@ -27,6 +27,10 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 ## Code Review Rules
 
+### 리뷰 언어
+
+- 리뷰 코멘트·요약·제안 설명은 전부 한국어로 쓴다. 영어는 식별자(심볼·파일명·모듈명)·에러 메시지·코드 인용에만 쓴다.
+
 ### 모듈 의존성 방향
 
 - 허용 방향은 `app → feature/* → core/*` 하나뿐이다. diff가 `feature → feature`, `core → feature`, `core → app` 엣지를 새로 만들면 지적한다.
