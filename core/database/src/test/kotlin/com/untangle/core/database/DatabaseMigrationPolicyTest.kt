@@ -106,6 +106,73 @@ class DatabaseMigrationPolicyTest {
         )
     }
 
+    @Test
+    fun `a shipped version 8 database keeps its rows and classifies them as insufficient data`() {
+        seedVersion8Database()
+
+        val database = buildUntangleDatabase(context, DB_NAME)
+        val classified = try {
+            database.openHelper.writableDatabase
+                .query(
+                    "SELECT tasks.id, task_sync_state.measurement_status, " +
+                        "task_sync_state.last_server_revision, task_sync_state.synced_updated_at " +
+                        "FROM tasks JOIN task_sync_state ON task_sync_state.task_id = tasks.id",
+                )
+                .use { cursor ->
+                    buildList {
+                        while (cursor.moveToNext()) {
+                            add(
+                                listOf(
+                                    cursor.getString(0),
+                                    cursor.getString(1),
+                                    cursor.isNull(2),
+                                    cursor.isNull(3),
+                                ),
+                            )
+                        }
+                    }
+                }
+        } finally {
+            database.close()
+        }
+
+        // 서버에 한 번도 보내지 않은 행이므로 revision 과 전송 스탬프는 비어 있어야 한다 —
+        // 값이 채워지면 그 행이 미전송에서 빠져 영영 올라가지 않는다.
+        assertThat(classified).containsExactly(
+            listOf("orphan-parent", "INSUFFICIENT_DATA", true, true),
+            listOf("orphan-child", "INSUFFICIENT_DATA", true, true),
+            listOf("live", "INSUFFICIENT_DATA", true, true),
+        )
+    }
+
+    @Test
+    fun `upgrading from version 8 propagates a deleted parent's tombstone to its children`() {
+        seedVersion8Database()
+
+        val database = buildUntangleDatabase(context, DB_NAME)
+        val tombstones = try {
+            database.openHelper.writableDatabase
+                .query("SELECT id, deleted_at, updated_at FROM tasks ORDER BY id")
+                .use { cursor ->
+                    buildList {
+                        while (cursor.moveToNext()) {
+                            add(Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2)))
+                        }
+                    }
+                }
+        } finally {
+            database.close()
+        }
+
+        // 자식은 부모와 **같은** 삭제 시각을 받고, `updated_at` 은 그대로다 — 언제 지워졌는지는
+        // 부모가 알고, 전송 여부는 비어 있는 synced_updated_at 이 답한다.
+        assertThat(tombstones).containsExactly(
+            Triple("live", null, SEEDED_AT),
+            Triple("orphan-child", DELETED_AT, SEEDED_AT),
+            Triple("orphan-parent", DELETED_AT, DELETED_AT),
+        )
+    }
+
 
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
@@ -133,6 +200,34 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
+    /** 부모만 지워진 채 자식이 살아 있는 상태 — 이 결함이 version 9 마이그레이션의 대상이다. */
+    private fun seedVersion8Database() {
+        val file = context.getDatabasePath(DB_NAME)
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            VERSION_8_DDL.forEach(db::execSQL)
+            db.execSQL(
+                """
+                INSERT INTO tasks (id, title, sort_order, created_at, updated_at, deleted_at)
+                VALUES ('orphan-parent', 'deleted parent', 1024, '$SEEDED_AT', '$DELETED_AT', '$DELETED_AT')
+                """,
+            )
+            db.execSQL(
+                """
+                INSERT INTO tasks (id, title, parent_id, sort_order, created_at, updated_at)
+                VALUES ('orphan-child', 'surviving child', 'orphan-parent', 1024, '$SEEDED_AT', '$SEEDED_AT')
+                """,
+            )
+            db.execSQL(
+                """
+                INSERT INTO tasks (id, title, sort_order, created_at, updated_at)
+                VALUES ('live', '$SEEDED_TITLE', 2048, '$SEEDED_AT', '$SEEDED_AT')
+                """,
+            )
+            db.version = 8
+        }
+    }
+
     private fun readSeededRowCount(): Int =
         SQLiteDatabase.openDatabase(
             context.getDatabasePath(DB_NAME).path,
@@ -144,11 +239,12 @@ class DatabaseMigrationPolicyTest {
         const val DB_NAME = "migration-policy-test.db"
         const val SEEDED_TITLE = "a task the user typed"
         const val SEEDED_AT = "2026-01-01T00:00:00.000Z"
+        const val DELETED_AT = "2026-02-02T02:02:02.000Z"
 
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 9
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 10
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
@@ -164,6 +260,31 @@ class DatabaseMigrationPolicyTest {
             "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id` ON `tasks` (`parent_id`)",
             "CREATE INDEX IF NOT EXISTS `index_tasks_status` ON `tasks` (`status`)",
             "CREATE INDEX IF NOT EXISTS `index_tasks_planned_for` ON `tasks` (`planned_for`)",
+        )
+
+        // `schemas/com.untangle.core.database.UntangleDatabase/8.json` 의 createSql 그대로.
+        val VERSION_8_DDL = listOf(
+            "CREATE TABLE IF NOT EXISTS `tasks` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`memo` TEXT, `importance` INTEGER, `estimated_minutes` INTEGER, `due_date` TEXT, " +
+                "`due_time` TEXT, `reminder_minutes_before` INTEGER, `planned_for` TEXT, " +
+                "`source_excerpt` TEXT, `status` TEXT NOT NULL DEFAULT 'active', `parent_id` TEXT, " +
+                "`sort_order` INTEGER NOT NULL, `source_session_id` TEXT, `edited_at` TEXT, " +
+                "`created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, " +
+                "`remind_at` TEXT, `focused_seconds` INTEGER NOT NULL DEFAULT 0, " +
+                "`completed_at` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`parent_id`) " +
+                "REFERENCES `tasks`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id` ON `tasks` (`parent_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_status` ON `tasks` (`status`)",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_planned_for` ON `tasks` (`planned_for`)",
+            "CREATE TABLE IF NOT EXISTS `focus_records` (`id` TEXT NOT NULL, " +
+                "`task_id` TEXT NOT NULL, `root_task_id` TEXT NOT NULL, " +
+                "`started_at` TEXT NOT NULL, `ended_at` TEXT NOT NULL, " +
+                "`seconds` INTEGER NOT NULL, `mode` TEXT NOT NULL, " +
+                "`session_id` TEXT NOT NULL, `created_at` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_focus_records_task_id` ON `focus_records` (`task_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_focus_records_root_task_id` ON `focus_records` (`root_task_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_focus_records_started_at` ON `focus_records` (`started_at`)",
         )
     }
 }
