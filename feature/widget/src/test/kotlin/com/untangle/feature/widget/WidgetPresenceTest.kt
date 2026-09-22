@@ -2,6 +2,7 @@ package com.untangle.feature.widget
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.widget.presentation.WidgetSurface
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -63,6 +64,43 @@ class WidgetPresenceTest {
         assertThat(analytics.userProperties).containsExactly(WIDGET_COUNT to "2+", WIDGET_COUNT to "2+")
     }
 
+    @Test
+    fun syncAsync_rewritesTheCount_withoutLoggingAChange() = runTest {
+        var finished = false
+
+        presence(attached = 2).syncAsync { finished = true }
+        assertThat(finished).isFalse()
+        runCurrent()
+
+        assertThat(analytics.userProperties).containsExactly(WIDGET_COUNT to "2+")
+        assertThat(analytics.events).isEmpty()
+        assertThat(finished).isTrue()
+    }
+
+    @Test
+    fun overlappingReports_finishInBroadcastOrder() = runTest {
+        val surface = BlockingSurface()
+        val presence = WidgetPresence(surface, analytics, backgroundScope)
+        val finished = mutableListOf<String>()
+
+        presence.reportFirstAttachedAsync { finished += "placed" }
+        runCurrent()
+        presence.reportDetachedAsync { finished += "removed" }
+        runCurrent()
+
+        assertThat(analytics.events).isEmpty()
+        surface.releaseFirstRead.complete(Unit)
+        runCurrent()
+
+        assertThat(analytics.events.map { it.type })
+            .containsExactly("widget_placed", "widget_removed")
+            .inOrder()
+        assertThat(analytics.userProperties)
+            .containsExactly(WIDGET_COUNT to "1", WIDGET_COUNT to "0")
+            .inOrder()
+        assertThat(finished).containsExactly("placed", "removed").inOrder()
+    }
+
     private fun TestScope.presence(attached: Int) =
         WidgetPresence(CountingSurface(attached), analytics, backgroundScope)
 
@@ -73,6 +111,23 @@ class WidgetPresenceTest {
         override suspend fun attachedCount(): Int {
             reads++
             return attached
+        }
+
+        override suspend fun updateAll() = Unit
+    }
+
+    private class BlockingSurface : WidgetSurface {
+        val releaseFirstRead = CompletableDeferred<Unit>()
+        private var reads = 0
+
+        override suspend fun attachedCount(): Int {
+            reads++
+            return if (reads == 1) {
+                releaseFirstRead.await()
+                1
+            } else {
+                0
+            }
         }
 
         override suspend fun updateAll() = Unit

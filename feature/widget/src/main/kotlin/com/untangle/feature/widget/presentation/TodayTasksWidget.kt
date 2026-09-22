@@ -47,8 +47,11 @@ internal class TodayTasksWidget : GlanceAppWidget() {
                                 }
                                 delay(CHECK_ANIMATION_FRAME_MILLIS)
                                 val transitioned = write.await().getOrThrow()
-                                if (transitioned) {
-                                    entryPoint.analytics().logWidgetTaskStatusChanged(task.id)
+                                if (transitioned != null) {
+                                    entryPoint.analytics().logWidgetTaskStatusChanged(
+                                        task.id,
+                                        transitioned.sizeAtCreation,
+                                    )
                                 }
                             } finally {
                                 checkAnimation.finish(task.id)

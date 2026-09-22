@@ -78,15 +78,15 @@ class WidgetTasksRepositoryTest {
     @Test
     fun markDone_writesStatusAndCompletedAtInOneGuardedCall() = runTest {
         var written: List<Any?>? = null
-        coEvery { taskDao.setStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } answers {
+        coEvery { taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } answers {
             written = (0..5).map { arg<Any?>(it) }
-            1
+            row(id = "a", estimatedMinutes = 45)
         }
 
         val applied = repositoryAt("2026-06-02T09:00:00").markDone("a")
 
+        assertThat(applied?.sizeAtCreation).isEqualTo(45)
         val args = checkNotNull(written)
-        assertThat(applied).isTrue()
         assertThat(args[0]).isEqualTo("a")
         assertThat(args[1]).isEqualTo("2026-06-02")
         assertThat(args[2]).isEqualTo("active")
@@ -97,19 +97,35 @@ class WidgetTasksRepositoryTest {
 
     @Test
     fun markDone_reportsNoTransition_whenTheRowNoLongerMatches() = runTest {
-        coEvery { taskDao.setStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns 0
+        coEvery {
+            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
+        } returns null
 
-        assertThat(repositoryAt("2026-06-02T09:00:00").markDone("a")).isFalse()
+        assertThat(repositoryAt("2026-06-02T09:00:00").markDone("a")).isNull()
+    }
+
+    @Test
+    fun markDone_distinguishesARealTransitionWithoutAnEstimateFromNoTransition() = runTest {
+        coEvery {
+            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
+        } returns row(id = "a", estimatedMinutes = null)
+
+        val applied = repositoryAt("2026-06-02T09:00:00").markDone("a")
+
+        assertThat(applied).isNotNull()
+        assertThat(applied?.sizeAtCreation).isNull()
     }
 
     @Test
     fun markDone_isTheOnlyWriteTheWidgetMakes() = runTest {
-        coEvery { taskDao.setStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns 1
+        coEvery {
+            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
+        } returns row(id = "a")
 
         repositoryAt("2026-06-02T09:00:00").markDone("a")
 
         coVerify(exactly = 1) {
-            taskDao.setStatusOfPlannedParent("a", any(), any(), any(), any(), any())
+            taskDao.transitionStatusOfPlannedParent("a", any(), any(), any(), any(), any())
         }
         confirmVerified(taskDao)
     }
@@ -119,7 +135,7 @@ class WidgetTasksRepositoryTest {
         clock = Clock.fixed(Instant.parse("${localDateTime}Z"), ZoneId.of("UTC")),
     )
 
-    private fun row(id: String, remindAt: String? = null) = TaskEntity(
+    private fun row(id: String, remindAt: String? = null, estimatedMinutes: Int? = null) = TaskEntity(
         id = id,
         title = "task-$id",
         plannedFor = "2026-06-02",
@@ -127,5 +143,6 @@ class WidgetTasksRepositoryTest {
         createdAt = "2026-06-02T00:00:00.000Z",
         updatedAt = "2026-06-02T00:00:00.000Z",
         remindAt = remindAt,
+        estimatedMinutes = estimatedMinutes,
     )
 }

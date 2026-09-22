@@ -5,9 +5,13 @@ import com.untangle.feature.widget.presentation.WidgetSurface
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 보유 수 사용자 속성과 그 변화 이벤트를 소유한다.
@@ -24,6 +28,10 @@ internal class WidgetPresence internal constructor(
     private val scope: CoroutineScope,
 ) {
 
+    private val syncMutex = Mutex()
+    private val queueLock = Any()
+    private var reportTail: Job? = null
+
     // 생성자 파라미터가 internal 이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
     @Inject
     internal constructor(
@@ -32,25 +40,41 @@ internal class WidgetPresence internal constructor(
     ) : this(surface, analytics, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     /** 실제 개수를 읽어 덮어쓰기만 한다 — 변화 이벤트는 남기지 않는다. */
-    suspend fun sync(): Int = surface.attachedCount().also { analytics.setWidgetCount(it) }
+    suspend fun sync(): Int = syncMutex.withLock { syncNow() }
+
+    fun syncAsync(onDone: () -> Unit) {
+        enqueueReport(event = null, onDone = onDone)
+    }
 
     fun reportFirstAttachedAsync(onDone: () -> Unit) {
-        scope.launch {
-            try {
-                analytics.logWidgetPlaced(sync())
-            } finally {
-                onDone()
-            }
-        }
+        enqueueReport(event = PresenceEvent.Placed, onDone = onDone)
     }
 
     fun reportDetachedAsync(onDone: () -> Unit) {
-        scope.launch {
-            try {
-                analytics.logWidgetRemoved(sync())
-            } finally {
-                onDone()
-            }
-        }
+        enqueueReport(event = PresenceEvent.Removed, onDone = onDone)
     }
+
+    private fun enqueueReport(event: PresenceEvent?, onDone: () -> Unit) {
+        val report = synchronized(queueLock) {
+            val previous = reportTail
+            scope.launch(start = CoroutineStart.LAZY) {
+                previous?.join()
+                syncMutex.withLock {
+                    val count = syncNow()
+                    when (event) {
+                        PresenceEvent.Placed -> analytics.logWidgetPlaced(count)
+                        PresenceEvent.Removed -> analytics.logWidgetRemoved(count)
+                        null -> Unit
+                    }
+                }
+            }
+                .also { reportTail = it }
+        }
+        report.invokeOnCompletion { onDone() }
+        report.start()
+    }
+
+    private suspend fun syncNow(): Int = surface.attachedCount().also { analytics.setWidgetCount(it) }
+
+    private enum class PresenceEvent { Placed, Removed }
 }
