@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.component
 
 import android.content.Context
 import android.text.format.DateFormat
@@ -17,7 +17,7 @@ import org.robolectric.shadows.ShadowSettings
 // booting the default fails.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class WidgetTimeLabelTest {
+class WidgetTaskRowTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
