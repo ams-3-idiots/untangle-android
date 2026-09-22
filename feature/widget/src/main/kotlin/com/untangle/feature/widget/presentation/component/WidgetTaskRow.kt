@@ -1,5 +1,6 @@
 package com.untangle.feature.widget.presentation.component
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -20,12 +21,15 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import com.untangle.core.common.time.toWallClockTime
+import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
 import com.untangle.feature.widget.presentation.WidgetColors
 import com.untangle.feature.widget.presentation.WidgetLayout
 import com.untangle.feature.widget.presentation.WidgetMetrics
-import com.untangle.feature.widget.presentation.widgetTimeLabel
 import java.time.Instant
+
+private const val NOON = 12
 
 /**
  * 목록의 자식 하나. 행 사이 여백·구분선을 행이 스스로 품는다 — 목록 컨테이너의 자식 수가 줄 수와
@@ -113,4 +117,14 @@ private fun TaskTime(at: Instant, fontSize: TextUnit) {
         maxLines = 1,
         style = TextStyle(color = WidgetColors.secondary, fontSize = fontSize),
     )
+}
+
+/**
+ * 오전·오후를 앞에 붙인 12시간 표기. 기기의 24시간 설정을 따르지 않는 것은 앱 안의 알림 칩이 같은
+ * 표기를 쓰기 때문이다 — 같은 할 일의 시각이 두 자리에서 다르게 읽히면 안 된다.
+ */
+internal fun Context.widgetTimeLabel(at: Instant): String {
+    val time = at.toWallClockTime()
+    val hour = (time.hour % NOON).let { if (it == 0) NOON else it }
+    return getString(if (time.hour < NOON) R.string.widget_time_am else R.string.widget_time_pm, hour, time.minute)
 }

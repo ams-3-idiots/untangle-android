@@ -8,11 +8,9 @@
     <string name="widget_empty_title_compact">아직 할 일이\n없어요</string>
     <string name="widget_empty_message">머릿속에 떠오르는 할 일들을 편하게 이야기해보세요</string>
 
-    <string name="widget_time_am">오전</string>
-    <string name="widget_time_pm">오후</string>
-    <!-- 기기의 24시간 설정을 따르지 않는다 — 앱 안의 알림 칩과 같은 표기여야 같은 할 일의 시각이
-         두 자리에서 다르게 읽히지 않는다. -->
-    <string name="widget_time_format">%1\$s %2\$d:%3\$02d</string>
+    <!-- 앱 홈 카드의 알림 칩(todo_reminder_time_am·_pm)과 같은 표기 — 기기의 24시간 설정을 따르지 않는다. -->
+    <string name="widget_time_am">오전 %1\$d:%2\$02d</string>
+    <string name="widget_time_pm">오후 %1\$d:%2\$02d</string>
 
     <string name="widget_cd_add">할 일 추가</string>
     <string name="widget_cd_check">%1\$s 완료하기</string>
