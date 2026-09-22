@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.metrics.performance.JankStats
 import androidx.navigation3.runtime.NavKey
@@ -110,10 +111,6 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     private val viewModel: MainActivityViewModel by viewModels()
 
-    private val reminderTodoId = mutableStateOf<String?>(null)
-
-    private val widgetEntry = mutableStateOf<WidgetEntry?>(null)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -167,15 +164,16 @@ class MainActivity : ComponentActivity() {
                                     val notificationPermissionPending by
                                         viewModel.notificationPermissionPending
                                             .collectAsStateWithLifecycle()
+                                    val pendingExternalUri by viewModel.pendingExternalUri
+                                        .collectAsStateWithLifecycle()
                                     UntangleApp(
                                         onboardingChatPending = pending,
                                         notificationPermissionPending = notificationPermissionPending,
                                         onNotificationPermissionRequested =
                                             viewModel::markNotificationPermissionRequested,
-                                        reminderTodoId = reminderTodoId.value,
-                                        onReminderTodoIdTaken = { reminderTodoId.value = null },
-                                        widgetEntry = widgetEntry.value,
-                                        onWidgetEntryTaken = { widgetEntry.value = null },
+                                        pendingExternalUri = pendingExternalUri,
+                                        onPendingExternalUriTaken =
+                                            viewModel::consumePendingExternalUri,
                                     )
                                 }
                             }
@@ -212,10 +210,10 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data
         taskIdFromReminderUri(data)?.let {
             analyticsHelper.logReminderOpened(it, data?.getQueryParameter("reservation_id"))
-            reminderTodoId.value = it
+            viewModel.replacePendingExternalUri(data.toString())
             return
         }
-        widgetEntryFrom(data)?.let { widgetEntry.value = it }
+        widgetEntryFrom(data)?.let { viewModel.replacePendingExternalUri(data.toString()) }
     }
 }
 
@@ -232,26 +230,29 @@ private fun UntangleApp(
     onboardingChatPending: Boolean,
     notificationPermissionPending: Boolean,
     onNotificationPermissionRequested: () -> Unit,
-    reminderTodoId: String?,
-    onReminderTodoIdTaken: () -> Unit,
-    widgetEntry: WidgetEntry?,
-    onWidgetEntryTaken: () -> Unit,
+    pendingExternalUri: String?,
+    onPendingExternalUriTaken: (String) -> Unit,
 ) {
     val navigator = rememberNavigator()
-    LaunchedEffect(reminderTodoId) {
-        reminderTodoId?.let {
-            navigator.requestOpenTodo(it)
-            onReminderTodoIdTaken()
+    LaunchedEffect(pendingExternalUri) {
+        val encoded = pendingExternalUri ?: return@LaunchedEffect
+        val uri = encoded.toUri()
+        val reminderTodoId = taskIdFromReminderUri(uri)
+        if (reminderTodoId != null) {
+            navigator.requestOpenTodo(reminderTodoId)
+        } else {
+            when (val widgetEntry = widgetEntryFrom(uri)) {
+                null -> Unit
+                is WidgetEntry.Home -> navigator.requestHome()
+                is WidgetEntry.AddTodo -> navigator.requestAddTodo()
+                is WidgetEntry.OpenTodo -> if (widgetEntry.isCurrentLogicalDay) {
+                    navigator.requestOpenTodo(widgetEntry.taskId)
+                } else {
+                    navigator.requestHome()
+                }
+            }
         }
-    }
-    LaunchedEffect(widgetEntry) {
-        when (widgetEntry) {
-            null -> return@LaunchedEffect
-            WidgetEntry.Home -> navigator.requestHome()
-            WidgetEntry.AddTodo -> navigator.requestAddTodo()
-            is WidgetEntry.OpenTodo -> navigator.requestOpenTodo(widgetEntry.taskId)
-        }
-        onWidgetEntryTaken()
+        onPendingExternalUriTaken(encoded)
     }
     val snackbarHostState = remember { SnackbarHostState() }
 

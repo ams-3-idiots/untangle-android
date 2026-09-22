@@ -137,7 +137,7 @@ class WidgetMetricsTest {
             List(withoutTime) { task(id = "n$it", remindAt = null) }
 
     private fun task(id: String, remindAt: Instant?) =
-        WidgetTask(id = id, title = "task-$id", remindAt = remindAt)
+        WidgetTask(id = id, title = "task-$id", remindAt = remindAt, plannedFor = "2026-06-01")
 }
 
 private fun File.dpAttribute(name: String): Dp {

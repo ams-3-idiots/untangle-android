@@ -8,6 +8,7 @@
 - `app → feature:widget → core:database · core:common · core:designsystem` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
 - 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
 - **공개 표면은 `TodayTasksWidgetUpdates`와 `WidgetEntry`/`widgetEntryFrom()`** — app이 관찰을 시작하고 위젯 URI를 앱 동작으로 번역하는 데 필요한 최소다. 스킴 상수와 URI 생성 함수는 모듈 안에 둔다.
+- 행 URI에는 화면을 만든 논리 날짜를 싣는다. 앱이 열릴 때 날짜가 달라졌으면 상세 시트를 열지 않고 Home으로 정규화하며, 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
 - Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 `untangle.android.library.compose` 규약은 쓰지 않는다 — `core:ui`와 Material3가 컴파일 클래스패스에 없어 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다. 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.

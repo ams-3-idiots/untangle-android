@@ -62,6 +62,7 @@ class TodoViewModelTest {
 
     private fun viewModel(
         home: Flow<List<Todo>> = flowOf(listOf(parent)),
+        checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
         return TodoViewModel(
@@ -69,7 +70,7 @@ class TodoViewModelTest {
             toggleTodoUseCase = mockk<ToggleTodoUseCase>(relaxed = true),
             saveTodoEditUseCase = saveTodoEdit,
             todoRepository = todoRepository,
-            checkFeedbackDueUseCase = mockk<CheckFeedbackDueUseCase>(relaxed = true),
+            checkFeedbackDueUseCase = checkFeedbackDue,
             feedbackRepository = mockk<FeedbackRepository>(relaxed = true),
             chatAutoOpenGate = ChatAutoOpenGate(),
             analyticsHelper = analytics,
@@ -191,6 +192,44 @@ class TodoViewModelTest {
 
         assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
         assertThat(vm.uiState.value.edit).isNull()
+    }
+
+    @Test
+    fun `외부 추가 진입은 피드백 시트를 닫고 추가 시트를 연다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+
+        assertThat(vm.uiState.value.feedbackStage).isNull()
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+    }
+
+    @Test
+    fun `외부 할 일 진입은 피드백 시트를 닫고 편집 시트를 연다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("p1"))
+
+        assertThat(vm.uiState.value.feedbackStage).isNull()
+        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
+    }
+
+    @Test
+    fun `외부 홈 진입은 피드백 시트도 닫는다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        vm.handleIntent(TodoContract.Intent.DismissSheets)
+
+        assertThat(vm.uiState.value.feedbackStage).isNull()
     }
 
     @Test

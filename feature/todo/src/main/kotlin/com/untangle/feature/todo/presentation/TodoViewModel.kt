@@ -429,9 +429,19 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.CompletionCancelled ->
                 state.updateSuccess { it.copy(completingIds = it.completingIds - event.id) }
 
-            TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetVisible = true, edit = null)
+            TodoContract.Event.AddSheetOpened -> state.copy(
+                isAddSheetVisible = true,
+                isMenuVisible = false,
+                edit = null,
+                feedbackStage = null,
+            )
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetVisible = false)
-            TodoContract.Event.SheetsDismissed -> state.copy(isAddSheetVisible = false, edit = null)
+            TodoContract.Event.SheetsDismissed -> state.copy(
+                isAddSheetVisible = false,
+                isMenuVisible = false,
+                edit = null,
+                feedbackStage = null,
+            )
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
@@ -450,7 +460,9 @@ internal class TodoViewModel @Inject constructor(
                 val origin = state.items.firstOrNull { it.id == event.id }
                 state.copy(
                     isAddSheetVisible = false,
+                    isMenuVisible = false,
                     edit = origin?.let { EditSheetUiState(origin = it, draft = it) },
+                    feedbackStage = null,
                 )
             }
 

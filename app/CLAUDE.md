@@ -24,7 +24,7 @@
 ## 여기 두는 것
 - `UntangleApplication` — `@HiltAndroidApp`. **관찰의 시작 *시점*만** 정하는 자리: `TaskReminders.start()`(조건 판정·조회·예약은 `feature:notification`), `ChatHistoryWipe.start()`(세션 소실 판정과 DB 비우기는 `feature:chat`), `TodayTasksWidgetUpdates.start()`(붙어 있는 위젯이 있는지와 갱신 관찰은 `feature:widget`). app은 Room을 읽지 않는다.
 - `MainActivity` — `@AndroidEntryPoint`, edge-to-edge, 테마·`Surface`·`UntangleApp()` 세팅, `LocalAnalyticsHelper`·`LocalSessionRecorder`·`LocalJankReporter` provide. **세션 리플레이 초기화(`SessionRecorder.start()`)도 여기** — Clarity가 Application이 아니라 스타트업 Activity의 `onCreate`를 요구한다. Clarity는 **prod flavor 전용**이라 dev APK엔 SDK가 없고 seam이 no-op이 된다(호출부는 그대로).
-- **알림·위젯 외부 진입 브리지** — 매니페스트의 `android:launchMode="singleTop"` + `handleEntryIntent`(콜드=`onCreate`의 `savedInstanceState == null`, 웜=`onNewIntent` 단일 접점). Activity 필드에서 App 단계까지 보관한 뒤 Navigator의 Home/Add/OpenTodo 요청으로 옮기고 브리지를 비운다. 위젯 요청은 Chat을 닫고 기존 Todo 시트를 요청한 표면으로 교체한다.
+- **알림·위젯 외부 진입 브리지** — 매니페스트의 `android:launchMode="singleTop"` + `handleEntryIntent`(콜드=`onCreate`의 `savedInstanceState == null`, 웜=`onNewIntent` 단일 접점). `SavedStateHandle`에 최신 URI 하나만 보관해 로그인·Activity 재생성을 지나며, 소비 시 같은 URI일 때만 비워 더 늦게 온 요청을 지우지 않는다. App 단계에서 Navigator의 Home/Add/OpenTodo 요청으로 옮긴다. 위젯 요청은 Chat을 닫고 기존 Todo 시트를 요청한 표면으로 교체한다.
 - `UntangleApp()` 조립 — 백스택·오버레이 상태와 조작은 app이 아니라 `core:navigation`의 `Navigator`/`NavigationState`가 소유한다. app은 `navigator.state`를 읽어 그리고 `navigator::navigate`를 피처 helper에 넘길 뿐이며, "ChatRoute는 백스택이 아닌 오버레이"라는 **분기 판단도 `Navigator.navigate`가 갖는다**.
 - **앱 레벨 시트 2종**(둘 다 백스택 목적지가 아니다 — Chat은 `navigator.state.chatOverlay`가, 온보딩은 `navigator`와 무관한 게이트 신호가 연다):
   - **Chat 오버레이** — `navigator.state.chatOverlay`가 열려 있을 때만 앱 소유 `ModalBottomSheet`로 `ChatSheet`를 띄운다(가시성+인자를 단일 `ChatRoute?` 필드에서 함께 읽는다).

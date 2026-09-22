@@ -17,26 +17,51 @@ class WidgetEntryTest {
     fun eachUri_roundTripsToItsOwnEntry() {
         assertThat(widgetEntryFrom(widgetHomeUri())).isEqualTo(WidgetEntry.Home)
         assertThat(widgetEntryFrom(widgetAddUri())).isEqualTo(WidgetEntry.AddTodo)
-        assertThat(widgetEntryFrom(widgetTaskUri("abc"))).isEqualTo(WidgetEntry.OpenTodo("abc"))
+        assertThat(widgetEntryFrom(widgetTaskUri("abc", "2026-09-22")))
+            .isEqualTo(WidgetEntry.OpenTodo(taskId = "abc", logicalDay = "2026-09-22"))
     }
 
     @Test
     fun theThreeUris_areAllDifferent() {
-        val uris = listOf(widgetHomeUri(), widgetAddUri(), widgetTaskUri("abc")).map { it.toString() }
+        val uris = listOf(widgetHomeUri(), widgetAddUri(), widgetTaskUri("abc", "2026-09-22"))
+            .map { it.toString() }
 
         assertThat(uris.toSet()).hasSize(3)
     }
 
     @Test
     fun taskUris_differPerTask() {
-        assertThat(widgetTaskUri("a").toString()).isNotEqualTo(widgetTaskUri("b").toString())
+        assertThat(widgetTaskUri("a", "2026-09-22").toString())
+            .isNotEqualTo(widgetTaskUri("b", "2026-09-22").toString())
     }
 
     @Test
     fun taskUri_keepsTheIdThroughTheRoundTrip() {
         val id = "5f2b1c8e-0000-4a11-9c33-abcdef012345"
 
-        assertThat(widgetEntryFrom(widgetTaskUri(id))).isEqualTo(WidgetEntry.OpenTodo(id))
+        assertThat(widgetEntryFrom(widgetTaskUri(id, "2026-09-22")))
+            .isEqualTo(WidgetEntry.OpenTodo(id, logicalDay = "2026-09-22"))
+    }
+
+    @Test
+    fun taskUri_changesAtTheLogicalDayBoundary() {
+        assertThat(widgetTaskUri("a", "2026-09-21").toString())
+            .isNotEqualTo(widgetTaskUri("a", "2026-09-22").toString())
+    }
+
+    @Test
+    fun aPreviousDayTaskEntry_isMarkedStale() {
+        val entry = widgetEntryFrom(widgetTaskUri("a", "1900-01-01")) as WidgetEntry.OpenTodo
+
+        assertThat(entry.isCurrentLogicalDay).isFalse()
+    }
+
+    @Test
+    fun aLegacyTaskUri_withoutADay_remainsOpenable() {
+        val entry = widgetEntryFrom("$WIDGET_SCHEME://task/a".toUri()) as WidgetEntry.OpenTodo
+
+        assertThat(entry.logicalDay).isNull()
+        assertThat(entry.isCurrentLogicalDay).isTrue()
     }
 
     @Test

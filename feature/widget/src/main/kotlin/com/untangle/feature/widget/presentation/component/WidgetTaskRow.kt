@@ -73,7 +73,7 @@ private fun CompactTaskRow(task: WidgetTask, bottomGap: Dp) {
         Column(
             modifier = GlanceModifier
                 .defaultWeight()
-                .clickable(openApp(widgetTaskUri(task.id))),
+                .clickable(openApp(widgetTaskUri(task.id, task.plannedFor))),
         ) {
             TaskTitle(task.title, fontSize = 15.sp)
             // 시각이 없는 행은 그 자리를 비우고 제목만 그린다 — 대체 문구를 넣지 않는다.
@@ -96,7 +96,7 @@ private fun WideTaskRow(task: WidgetTask) {
         Box(
             modifier = GlanceModifier
                 .defaultWeight()
-                .clickable(openApp(widgetTaskUri(task.id))),
+                .clickable(openApp(widgetTaskUri(task.id, task.plannedFor))),
         ) {
             TaskTitle(task.title, fontSize = 17.sp)
         }

@@ -1,6 +1,7 @@
 package com.untangle.app
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.app.attribution.InstallAttribution
 import com.untangle.core.analytics.event.api.AnalyticsHelper
@@ -33,6 +34,7 @@ internal sealed interface MainActivityUiState {
  */
 @HiltViewModel
 internal class MainActivityViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     tokenManager: TokenManager,
     userPreferences: UserPreferencesDataSource,
     private val settingsPreferences: SettingsPreferencesDataSource,
@@ -40,6 +42,9 @@ internal class MainActivityViewModel @Inject constructor(
     private val sessionRecorder: SessionRecorder,
     installAttribution: InstallAttribution,
 ) : ViewModel() {
+
+    private val pendingExternalEntry = PendingExternalEntryState(savedStateHandle)
+    val pendingExternalUri: StateFlow<String?> = pendingExternalEntry.uri
 
     init {
         // 하이드레이션은 답이 필요한 UI가 생겼을 때 시작한다. 싱글턴 생성자에 걸면 "누가 먼저
@@ -124,6 +129,14 @@ internal class MainActivityViewModel @Inject constructor(
 
     fun markNotificationPermissionRequested() {
         viewModelScope.launch { settingsPreferences.incrementNotificationPermissionRequestCount() }
+    }
+
+    fun replacePendingExternalUri(uri: String) {
+        pendingExternalEntry.replace(uri)
+    }
+
+    fun consumePendingExternalUri(uri: String) {
+        pendingExternalEntry.consume(uri)
     }
 }
 
