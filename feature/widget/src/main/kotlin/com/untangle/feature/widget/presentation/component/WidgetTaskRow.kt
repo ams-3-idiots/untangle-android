@@ -44,15 +44,17 @@ internal fun WidgetTaskRow(
     metrics: WidgetMetrics,
     task: WidgetTask,
     last: Boolean,
+    checking: Boolean,
 ) {
     when (layout) {
         WidgetLayout.Compact -> CompactTaskRow(
             task = task,
             bottomGap = if (last) 0.dp else metrics.rowSeparator,
+            checking = checking,
         )
 
         WidgetLayout.Wide -> Column(modifier = GlanceModifier.fillMaxWidth()) {
-            WideTaskRow(task)
+            WideTaskRow(task, checking)
             if (!last) {
                 Spacer(
                     GlanceModifier
@@ -66,9 +68,9 @@ internal fun WidgetTaskRow(
 }
 
 @Composable
-private fun CompactTaskRow(task: WidgetTask, bottomGap: Dp) {
+private fun CompactTaskRow(task: WidgetTask, bottomGap: Dp, checking: Boolean) {
     Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = bottomGap)) {
-        WidgetCheckbox(task, size = 22.dp)
+        WidgetCheckbox(task, size = 22.dp, checked = checking)
         Spacer(GlanceModifier.width(10.dp))
         Column(
             modifier = GlanceModifier
@@ -86,12 +88,12 @@ private fun CompactTaskRow(task: WidgetTask, bottomGap: Dp) {
 }
 
 @Composable
-private fun WideTaskRow(task: WidgetTask) {
+private fun WideTaskRow(task: WidgetTask, checking: Boolean) {
     Row(
         modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
-        WidgetCheckbox(task, size = 26.dp)
+        WidgetCheckbox(task, size = 26.dp, checked = checking)
         Spacer(GlanceModifier.width(12.dp))
         Box(
             modifier = GlanceModifier

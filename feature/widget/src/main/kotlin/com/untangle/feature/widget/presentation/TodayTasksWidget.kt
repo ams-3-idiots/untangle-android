@@ -21,6 +21,10 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.currentState
+import androidx.glance.state.GlanceStateDefinition
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import androidx.datastore.preferences.core.Preferences
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import com.untangle.feature.widget.domain.model.WidgetTask
 import com.untangle.feature.widget.presentation.component.WidgetEmptyList
@@ -37,6 +41,7 @@ internal class TodayTasksWidget : GlanceAppWidget() {
 
     /** 가로 리사이즈 중 실제 폭을 받아 2×2와 4×2 배치를 고른다. */
     override val sizeMode: SizeMode = SizeMode.Exact
+    override val stateDefinition: GlanceStateDefinition<Preferences> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repository = context.widgetEntryPoint().widgetTasks()
@@ -46,13 +51,14 @@ internal class TodayTasksWidget : GlanceAppWidget() {
         val initial = repository.load()
         provideContent {
             val tasks by repository.observe().collectAsState(initial)
-            TodayTasksWidgetContent(tasks)
+            val checkingTaskIds = currentState(CheckingTaskIdsKey) ?: emptySet()
+            TodayTasksWidgetContent(tasks, checkingTaskIds)
         }
     }
 }
 
 @Composable
-private fun TodayTasksWidgetContent(tasks: List<WidgetTask>) {
+private fun TodayTasksWidgetContent(tasks: List<WidgetTask>, checkingTaskIds: Set<String>) {
     val size = LocalSize.current
     val layout = widgetLayoutFor(size.width)
     // 글자 크기가 `sp` 라 행 높이가 사용자의 글꼴 배율을 탄다.
@@ -79,6 +85,7 @@ private fun TodayTasksWidgetContent(tasks: List<WidgetTask>) {
                 metrics = metrics,
                 rows = tasks,
                 listHeight = listHeight,
+                checkingTaskIds = checkingTaskIds,
             )
         }
     }

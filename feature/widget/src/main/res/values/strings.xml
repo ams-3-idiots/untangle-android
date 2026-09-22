@@ -14,4 +14,5 @@
 
     <string name="widget_cd_add">할 일 추가</string>
     <string name="widget_cd_check">%1\$s 완료하기</string>
+    <string name="widget_cd_checked">%1\$s 완료됨</string>
 </resources>

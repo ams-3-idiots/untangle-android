@@ -21,6 +21,7 @@ internal fun WidgetTaskList(
     metrics: WidgetMetrics,
     rows: List<WidgetTask>,
     listHeight: Dp,
+    checkingTaskIds: Set<String>,
 ) {
     val visible = metrics.fittingRowCount(listHeight, rows)
     Column(modifier = GlanceModifier.fillMaxWidth()) {
@@ -30,6 +31,7 @@ internal fun WidgetTaskList(
                 metrics = metrics,
                 task = task,
                 last = index == visible - 1,
+                checking = task.id in checkingTaskIds,
             )
         }
     }
