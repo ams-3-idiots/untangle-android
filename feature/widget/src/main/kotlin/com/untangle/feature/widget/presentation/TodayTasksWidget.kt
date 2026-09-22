@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -21,16 +23,14 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
-import androidx.glance.currentState
-import androidx.glance.state.GlanceStateDefinition
-import androidx.glance.state.PreferencesGlanceStateDefinition
-import androidx.datastore.preferences.core.Preferences
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import com.untangle.feature.widget.domain.model.WidgetTask
 import com.untangle.feature.widget.presentation.component.WidgetEmptyList
 import com.untangle.feature.widget.presentation.component.WidgetHeader
 import com.untangle.feature.widget.presentation.component.WidgetTaskList
 import com.untangle.feature.widget.widgetHomeUri
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val WIDGET_CORNER_RADIUS = 28.dp
 
@@ -41,7 +41,6 @@ internal class TodayTasksWidget : GlanceAppWidget() {
 
     /** 가로 리사이즈 중 실제 폭을 받아 2×2와 4×2 배치를 고른다. */
     override val sizeMode: SizeMode = SizeMode.Exact
-    override val stateDefinition: GlanceStateDefinition<Preferences> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val repository = context.widgetEntryPoint().widgetTasks()
@@ -51,14 +50,34 @@ internal class TodayTasksWidget : GlanceAppWidget() {
         val initial = repository.load()
         provideContent {
             val tasks by repository.observe().collectAsState(initial)
-            val checkingTaskIds = currentState(CheckingTaskIdsKey) ?: emptySet()
-            TodayTasksWidgetContent(tasks, checkingTaskIds)
+            val checkFeedback = remember { WidgetCheckFeedbackState() }
+            val actionScope = rememberCoroutineScope()
+            TodayTasksWidgetContent(
+                tasks = tasks,
+                checkingTaskIds = checkFeedback.taskIds,
+                onCheckTask = { taskId ->
+                    if (checkFeedback.begin(taskId)) {
+                        actionScope.launch {
+                            try {
+                                delay(CHECK_FEEDBACK_MILLIS)
+                                repository.markDone(taskId)
+                            } finally {
+                                checkFeedback.finish(taskId)
+                            }
+                        }
+                    }
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun TodayTasksWidgetContent(tasks: List<WidgetTask>, checkingTaskIds: Set<String>) {
+private fun TodayTasksWidgetContent(
+    tasks: List<WidgetTask>,
+    checkingTaskIds: Set<String>,
+    onCheckTask: (String) -> Unit,
+) {
     val size = LocalSize.current
     val layout = widgetLayoutFor(size.width)
     // 글자 크기가 `sp` 라 행 높이가 사용자의 글꼴 배율을 탄다.
@@ -86,6 +105,7 @@ private fun TodayTasksWidgetContent(tasks: List<WidgetTask>, checkingTaskIds: Se
                 rows = tasks,
                 listHeight = listHeight,
                 checkingTaskIds = checkingTaskIds,
+                onCheckTask = onCheckTask,
             )
         }
     }

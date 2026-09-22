@@ -45,16 +45,18 @@ internal fun WidgetTaskRow(
     task: WidgetTask,
     last: Boolean,
     checking: Boolean,
+    onCheckTask: (String) -> Unit,
 ) {
     when (layout) {
         WidgetLayout.Compact -> CompactTaskRow(
             task = task,
             bottomGap = if (last) 0.dp else metrics.rowSeparator,
             checking = checking,
+            onCheckTask = onCheckTask,
         )
 
         WidgetLayout.Wide -> Column(modifier = GlanceModifier.fillMaxWidth()) {
-            WideTaskRow(task, checking)
+            WideTaskRow(task, checking, onCheckTask)
             if (!last) {
                 Spacer(
                     GlanceModifier
@@ -68,9 +70,19 @@ internal fun WidgetTaskRow(
 }
 
 @Composable
-private fun CompactTaskRow(task: WidgetTask, bottomGap: Dp, checking: Boolean) {
+private fun CompactTaskRow(
+    task: WidgetTask,
+    bottomGap: Dp,
+    checking: Boolean,
+    onCheckTask: (String) -> Unit,
+) {
     Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = bottomGap)) {
-        WidgetCheckbox(task, size = 22.dp, checked = checking)
+        WidgetCheckbox(
+            task = task,
+            size = 22.dp,
+            checked = checking,
+            onClick = { onCheckTask(task.id) },
+        )
         Spacer(GlanceModifier.width(10.dp))
         Column(
             modifier = GlanceModifier
@@ -88,12 +100,17 @@ private fun CompactTaskRow(task: WidgetTask, bottomGap: Dp, checking: Boolean) {
 }
 
 @Composable
-private fun WideTaskRow(task: WidgetTask, checking: Boolean) {
+private fun WideTaskRow(task: WidgetTask, checking: Boolean, onCheckTask: (String) -> Unit) {
     Row(
         modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
-        WidgetCheckbox(task, size = 26.dp, checked = checking)
+        WidgetCheckbox(
+            task = task,
+            size = 26.dp,
+            checked = checking,
+            onClick = { onCheckTask(task.id) },
+        )
         Spacer(GlanceModifier.width(12.dp))
         Box(
             modifier = GlanceModifier
