@@ -20,6 +20,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import com.untangle.feature.widget.R
+import com.untangle.feature.widget.presentation.EmptyListContent
 import com.untangle.feature.widget.presentation.WidgetColors
 import com.untangle.feature.widget.presentation.WidgetLayout
 import com.untangle.feature.widget.presentation.WidgetMetrics
@@ -33,12 +34,13 @@ import com.untangle.feature.widget.presentation.WidgetMetrics
 internal fun WidgetEmptyList(layout: WidgetLayout, metrics: WidgetMetrics, listHeight: Dp) {
     val context = LocalContext.current
     val compact = layout == WidgetLayout.Compact
+    val content = metrics.emptyListContent(listHeight)
     Column(
         modifier = GlanceModifier.fillMaxSize(),
         horizontalAlignment = Alignment.Horizontal.CenterHorizontally,
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
-        if (metrics.fitsEmptyIllustration(listHeight)) {
+        if (content == EmptyListContent.IllustrationAndText) {
             Image(
                 provider = ImageProvider(R.drawable.ic_widget_tangle),
                 contentDescription = null,
@@ -70,16 +72,18 @@ internal fun WidgetEmptyList(layout: WidgetLayout, metrics: WidgetMetrics, listH
                         textAlign = TextAlign.Center,
                     ),
                 )
-                Spacer(GlanceModifier.height(4.dp))
-                Text(
-                    text = context.getString(R.string.widget_empty_message),
-                    maxLines = 2,
-                    style = TextStyle(
-                        color = WidgetColors.secondary,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center,
-                    ),
-                )
+                if (content != EmptyListContent.TitleOnly) {
+                    Spacer(GlanceModifier.height(4.dp))
+                    Text(
+                        text = context.getString(R.string.widget_empty_message),
+                        maxLines = 2,
+                        style = TextStyle(
+                            color = WidgetColors.secondary,
+                            fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                        ),
+                    )
+                }
             }
         }
     }

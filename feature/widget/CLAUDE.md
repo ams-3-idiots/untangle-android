@@ -10,7 +10,8 @@
 - **공개 표면은 `TodayTasksWidgetUpdates` 하나** — `app`이 관찰을 켜는 데 필요한 최소다. 나머지는 전부 `internal`.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
-- Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 Compose UI 런타임은 의존하지 않는다. `core:ui`도 Material3도 클래스패스에 없어야 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다 — 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.
+- Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 `untangle.android.library.compose` 규약은 쓰지 않는다 — `core:ui`와 Material3가 컴파일 클래스패스에 없어 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다. 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.
+- `core:designsystem`은 색 토큰과 드로어블 때문에 의존하는데 그 안의 Compose 컴포넌트·아이콘·테마도 함께 컴파일된다. 그래서 위젯 소스가 디자인 시스템과 `androidx.compose`에서 가져올 수 있는 심볼은 `WidgetComposeIsolationTest`가 allowlist로 잠근다 — 새 토큰이 필요하면 그 목록을 넓히고, 컴포넌트가 필요하면 이 모듈의 드로어블로 다시 만든다.
 - **`provideGlance`는 세션 하나당 한 번만 불린다.** 그 바깥에서 읽은 값은 세션 수명 내내 얼어붙어 갱신이 화면에 닿지 않는다 — 목록은 `provideContent` **안에서** 관찰한다. 바깥의 한 번 읽기는 첫 프레임이 빈 상태로 깜빡이지 않게 하는 용도다.
 - **목록의 자식은 줄 하나당 하나다.** 구분선·행 사이 여백을 형제로 두면 자식 수가 두 배가 되어 Glance 컨테이너의 자식 상한(`WIDGET_MAX_ROWS`)에 걸린다 — 넘친 자식은 빌드도 런타임도 알리지 않고 **조용히 사라지고**, 마지막 구분선만 홀로 남는다.
 - Glance가 위젯 인스턴스를 직접 만들어 생성자 주입이 성립하지 않는다 — 의존은 Hilt 진입점으로 꺼낸다.
@@ -53,4 +54,3 @@
 - `:core:common` — `logicalTodayKey`(논리적 오늘) · `toWallClockTime`(시각 표시 변환)의 정의처.
 - `:core:designsystem` — 색 토큰과 `+` 글리프의 정의처. 위젯은 소비만 한다.
 - `:app` — `UntangleApplication.onCreate`가 `start()`를 부른다.
-

@@ -25,6 +25,9 @@ private val WIDE_LAYOUT_MIN_WIDTH = 256.dp
 internal fun widgetLayoutFor(width: Dp): WidgetLayout =
     if (width >= WIDE_LAYOUT_MIN_WIDTH) WidgetLayout.Wide else WidgetLayout.Compact
 
+/** 빈 목록이 그릴 수 있는 것. 제목은 어느 경우에도 그린다. */
+internal enum class EmptyListContent { IllustrationAndText, Text, TitleOnly }
+
 /**
  * 한 배치의 세로 치수. 수치의 정본은 Figma 시안이고 여기는 그 사본이다.
  *
@@ -48,7 +51,9 @@ internal class WidgetMetrics private constructor(
     private val rowTextWithTime: Dp,
     private val rowTextTitleOnly: Dp,
     private val rowPadding: Dp,
-    private val emptyText: Dp,
+    private val emptyTitle: Dp,
+    /** 제목 아래 안내 한 줄과 그 사이 여백. [WidgetLayout.Compact] 는 안내가 없어 0 이다. */
+    private val emptyMessage: Dp,
     private val fontScale: Float,
 ) {
 
@@ -61,11 +66,18 @@ internal class WidgetMetrics private constructor(
     fun listHeight(widgetHeight: Dp): Dp = widgetHeight - padding * 2 - headerHeight - headerGap
 
     /**
-     * 빈 상태에 일러스트를 그릴 자리가 있는가. 없으면 문구만 그린다 — 최소 크기까지 줄인 위젯에서
-     * 일러스트가 자리를 다 먹으면 정작 읽어야 할 안내가 잘린다.
+     * 빈 목록에 무엇까지 그릴 수 있는가. 위에서부터 들어가는 가장 큰 것을 고른다 — 최소 크기까지
+     * 줄인 위젯이나 큰 글꼴에서는 일러스트가, 그다음엔 안내 문구가 자리를 다 먹어 정작 읽어야 할
+     * 제목이 잘린다.
      */
-    fun fitsEmptyIllustration(listHeight: Dp): Boolean =
-        listHeight >= emptyIllustration + emptyIllustrationGap + emptyText * fontScale
+    fun emptyListContent(listHeight: Dp): EmptyListContent {
+        val text = (emptyTitle + emptyMessage) * fontScale
+        return when {
+            listHeight >= emptyIllustration + emptyIllustrationGap + text -> EmptyListContent.IllustrationAndText
+            listHeight >= text -> EmptyListContent.Text
+            else -> EmptyListContent.TitleOnly
+        }
+    }
 
     internal companion object {
         fun of(layout: WidgetLayout, fontScale: Float): WidgetMetrics = when (layout) {
@@ -81,7 +93,8 @@ internal class WidgetMetrics private constructor(
                 rowTextWithTime = 34.dp,
                 rowTextTitleOnly = 18.dp,
                 rowPadding = 0.dp,
-                emptyText = 37.dp,
+                emptyTitle = 37.dp,
+                emptyMessage = 0.dp,
                 fontScale = fontScale,
             )
 
@@ -98,7 +111,8 @@ internal class WidgetMetrics private constructor(
                 rowTextWithTime = 21.dp,
                 rowTextTitleOnly = 21.dp,
                 rowPadding = 16.dp,
-                emptyText = 63.dp,
+                emptyTitle = 24.dp,
+                emptyMessage = 39.dp,
                 fontScale = fontScale,
             )
         }
@@ -125,4 +139,3 @@ internal fun WidgetMetrics.fittingRowCount(listHeight: Dp, rows: List<WidgetTask
     }
     return count
 }
-
