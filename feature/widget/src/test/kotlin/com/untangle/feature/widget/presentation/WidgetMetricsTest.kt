@@ -17,8 +17,7 @@ private val WIDE_SPEC_SIZE = 344.dp to 276.dp
  * 변경이 이 테스트를 그대로 지나간다.
  */
 private val WIDGET_INFO = File("src/main/res/xml/today_tasks_widget_info.xml")
-private val MIN_RESIZE_HEIGHT by lazy { WIDGET_INFO.dpAttribute("minResizeHeight") }
-private val MAX_RESIZE_HEIGHT by lazy { WIDGET_INFO.dpAttribute("maxResizeHeight") }
+private val MIN_HEIGHT by lazy { WIDGET_INFO.dpAttribute("minHeight") }
 
 private const val DEFAULT_FONT_SCALE = 1f
 
@@ -43,16 +42,12 @@ class WidgetMetricsTest {
     }
 
     @Test
-    fun fittingRowCount_growsWithHeight() {
-        val rows = tasks(withTime = 12, withoutTime = 0)
-
-        WidgetLayout.entries.forEach { layout ->
-            val metrics = metrics(layout)
-            val short = metrics.fittingRowCount(metrics.listHeight(276.dp), rows)
-            val tall = metrics.fittingRowCount(metrics.listHeight(MAX_RESIZE_HEIGHT), rows)
-
-            assertThat(tall).isGreaterThan(short)
-        }
+    fun widgetInfo_keepsBothLayoutsAtTwoRowsHigh() {
+        assertThat(MIN_HEIGHT).isEqualTo(110.dp)
+        assertThat(WIDGET_INFO.attribute("resizeMode")).isEqualTo("horizontal")
+        assertThat(WIDGET_INFO.attribute("targetCellHeight")).isEqualTo("2")
+        assertThat(WIDGET_INFO.readText()).doesNotContain("minResizeHeight")
+        assertThat(WIDGET_INFO.readText()).doesNotContain("maxResizeHeight")
     }
 
     @Test
@@ -62,7 +57,7 @@ class WidgetMetricsTest {
             val tallestRow = tasks(withTime = 1, withoutTime = 0)
 
             // 한 줄도 안 들어가면 헤더는 남은 개수를 말하는데 목록은 비어 있다.
-            assertThat(metrics.fittingRowCount(metrics.listHeight(MIN_RESIZE_HEIGHT), tallestRow))
+            assertThat(metrics.fittingRowCount(metrics.listHeight(COMPACT_SPEC_SIZE.second), tallestRow))
                 .isAtLeast(1)
         }
     }
@@ -115,24 +110,22 @@ class WidgetMetricsTest {
     }
 
     @Test
-    fun emptyList_dropsTheIllustration_atTheSmallestAllowedHeight() {
+    fun emptyList_keepsTheIllustration_atTheFixedHeight() {
         WidgetLayout.entries.forEach { layout ->
             val metrics = metrics(layout)
 
-            // 일러스트가 자리를 다 먹으면 정작 읽어야 할 안내가 잘린다.
-            assertThat(metrics.emptyListContent(metrics.listHeight(MIN_RESIZE_HEIGHT)))
-                .isEqualTo(EmptyListContent.Text)
-            assertThat(metrics.emptyListContent(metrics.listHeight(276.dp)))
+            // 고정된 2행 높이는 시안의 일러스트와 문구를 함께 담는다.
+            assertThat(metrics.emptyListContent(metrics.listHeight(COMPACT_SPEC_SIZE.second)))
                 .isEqualTo(EmptyListContent.IllustrationAndText)
         }
     }
 
     @Test
     fun emptyList_keepsOnlyTheTitle_whenALargeFontLeavesNoRoomForTheMessage() {
-        val metrics = metrics(WidgetLayout.Wide, fontScale = 2f)
+        val metrics = metrics(WidgetLayout.Wide, fontScale = 3f)
 
         // 안내까지 그리면 제목이 밀려 잘린다 — 읽어야 할 것은 제목이다.
-        assertThat(metrics.emptyListContent(metrics.listHeight(MIN_RESIZE_HEIGHT)))
+        assertThat(metrics.emptyListContent(metrics.listHeight(WIDE_SPEC_SIZE.second)))
             .isEqualTo(EmptyListContent.TitleOnly)
     }
 
@@ -150,4 +143,9 @@ class WidgetMetricsTest {
 private fun File.dpAttribute(name: String): Dp {
     val match = Regex("""android:$name="(\d+)dp"""").find(readText())
     return checkNotNull(match) { "$path 에 android:$name 이 없다" }.groupValues[1].toInt().dp
+}
+
+private fun File.attribute(name: String): String {
+    val match = Regex("""android:$name="([^"]+)"""").find(readText())
+    return checkNotNull(match) { "$path 에 android:$name 이 없다" }.groupValues[1]
 }

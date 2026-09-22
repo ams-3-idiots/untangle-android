@@ -65,14 +65,14 @@ internal fun WidgetTaskRow(
 @Composable
 private fun CompactTaskRow(task: WidgetTask, bottomGap: Dp) {
     Row(modifier = GlanceModifier.fillMaxWidth().padding(bottom = bottomGap)) {
-        WidgetCheckbox(task.title, size = 18.dp)
-        Spacer(GlanceModifier.width(8.dp))
+        WidgetCheckbox(task.title, size = 22.dp)
+        Spacer(GlanceModifier.width(10.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
-            TaskTitle(task.title, fontSize = 13.sp)
+            TaskTitle(task.title, fontSize = 15.sp)
             // 시각이 없는 행은 그 자리를 비우고 제목만 그린다 — 대체 문구를 넣지 않는다.
             task.remindAt?.let { at ->
                 Spacer(GlanceModifier.height(1.dp))
-                TaskTime(at = at, fontSize = 11.sp)
+                TaskTime(at = at, fontSize = 13.sp)
             }
         }
     }
@@ -81,17 +81,17 @@ private fun CompactTaskRow(task: WidgetTask, bottomGap: Dp) {
 @Composable
 private fun WideTaskRow(task: WidgetTask) {
     Row(
-        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
-        WidgetCheckbox(task.title, size = 22.dp)
-        Spacer(GlanceModifier.width(10.dp))
+        WidgetCheckbox(task.title, size = 26.dp)
+        Spacer(GlanceModifier.width(12.dp))
         Box(modifier = GlanceModifier.defaultWeight()) {
-            TaskTitle(task.title, fontSize = 15.sp)
+            TaskTitle(task.title, fontSize = 17.sp)
         }
         task.remindAt?.let { at ->
-            Spacer(GlanceModifier.width(10.dp))
-            TaskTime(at = at, fontSize = 13.sp)
+            Spacer(GlanceModifier.width(12.dp))
+            TaskTime(at = at, fontSize = 14.sp)
         }
     }
 }

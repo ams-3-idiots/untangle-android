@@ -2,11 +2,8 @@
 <!-- 주기 갱신 30분의 역할은 하나다: 논리적 하루 경계(새벽 4시)를 따라잡는 것. 날짜가 바뀌는 것은
      행 변경이 아니라 Room 무효화가 발화하지 않고, 그 경계를 데이터 관찰로 잡지 않는다.
 
-     세로 리사이즈 범위(minResizeHeight·maxResizeHeight)와 WidgetMetrics 의 치수는 짝이다 —
-     WidgetMetricsTest 가 이 파일에서 두 값을 읽어, 최소 높이에서 행이 하나는 들어가고 최대
-     높이에서 시안보다 줄이 늘어나는 것을 잠근다.
-     최소 높이는 넓은 배치의 행 하나가 들어가는 값이다. 더 낮추면 헤더는 남은 개수를 말하는데
-     목록에는 한 줄도 그려지지 않는다.
+     Android 시안은 2×2·4×2 둘뿐이라 targetCellHeight로 2행을 고정한다. Android 11 이하의
+     minHeight는 2행 권장치 110dp를 쓰고, 세로 리사이즈를 열지 않는다.
 
      최소 너비는 기본 배치 폭보다 **작아야** 한다 — 런처는 최소 스팬과 현재 스팬이 같으면 가로
      리사이즈 손잡이를 내주지 않고, 그러면 넓은 배치에 닿을 길이 사라진다(에뮬레이터에서 이 값이
@@ -14,13 +11,11 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/glance_default_loading_layout"
-    android:maxResizeHeight="400dp"
     android:maxResizeWidth="408dp"
-    android:minHeight="150dp"
-    android:minResizeHeight="150dp"
+    android:minHeight="110dp"
     android:minResizeWidth="110dp"
     android:minWidth="150dp"
-    android:resizeMode="horizontal|vertical"
+    android:resizeMode="horizontal"
     android:targetCellHeight="2"
     android:targetCellWidth="4"
     android:updatePeriodMillis="1800000"

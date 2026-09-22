@@ -30,10 +30,7 @@ private val WIDGET_CORNER_RADIUS = 28.dp
 
 internal class TodayTasksWidget : GlanceAppWidget() {
 
-    /**
-     * 등재한 크기 중 하나를 고르게 하지 않고 런처가 준 크기를 그대로 받는다 — 등재한 크기만 보고
-     * 줄 수를 정하면 세로로 키운 위젯이 여전히 시안과 같은 줄 수로 그려진다.
-     */
+    /** 가로 리사이즈 중 실제 폭을 받아 2×2와 4×2 배치를 고른다. */
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
