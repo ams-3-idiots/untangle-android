@@ -49,7 +49,7 @@
 - **하루 경계는 자정이 아니라 새벽 4시** — 날짜가 필요하면 `LocalDate.now()`가 아니라 core:common `logicalToday()`/`logicalTodayKey()`를 쓴다(홈 헤더 날짜 줄 포함). 안 쓰면 00:00~04:00에 화면 날짜와 목록 기준일이 하루 어긋난다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
 - **`ChatAutoOpenGate`는 `@Singleton` = 프로세스당 1회 가드.** ViewModel 로컬 플래그로는 부족하다 — `TodoViewModel`은 Nav3 엔트리에 묶여 보관함·설정에 다녀오는 것만으로 폐기되고, 그러면 방금 닫은 챗이 되돌아온다. 영구 저장도 하지 않는다(하루가 바뀌면 다시 띄워야 한다). 홈 자동 오픈·회고 CTA는 다른 조건을 모두 통과한 뒤 마지막에 소비하고, 외부 Home/Add/OpenTodo 요청은 요청한 표면을 Chat이 덮지 않도록 먼저 소비한다. 읽고 쓰는 곳이 인텐트 처리(메인 스레드)뿐이라 동기화하지 않는다.
-- Todo의 Add/Edit 시트는 동시에 열리지 않는다. 외부 Add는 Edit을, 외부 OpenTodo는 Add를 대체하며 외부 Home은 둘을 닫는다. 세 요청 모두 메뉴와 피드백 시트도 닫아 요청한 표면을 가리지 않게 한다.
+- Todo의 Add/Edit 시트는 동시에 열리지 않는다. 외부 Add는 Edit을, 외부 OpenTodo는 Add를 대체하며 외부 Home은 둘을 닫는다. 대상이 목록에 없는 외부 OpenTodo는 Home처럼 전부 닫는다. 세 요청 모두 메뉴와 피드백 시트도 닫아 요청한 표면을 가리지 않게 한다.
 - **`CloseRevisitUseCase`의 순서가 계약**: ① 지난 활성 일괄 보관 → ② 표시 이력 기록. 뒤집으면 "이력은 남았는데 지난 할 일은 활성인 채 홈에 섞인" 상태로 굳어 복구 경로가 사라진다.
 - **`restore(id)`와 `setStatus(id, ACTIVE)`는 다르다.** 되돌리기는 상태와 `planned_for`를 **함께 오늘로** 옮긴다 — 상태만 뒤집으면 홈(날짜 불일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
 - 시트 편집은 **초안 커밋**이다: `EditSheetUiState`가 `origin`(연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). Room 재방출은 초안을 덮지 않는다.

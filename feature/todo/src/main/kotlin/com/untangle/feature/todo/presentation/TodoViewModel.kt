@@ -90,6 +90,8 @@ internal class TodoViewModel @Inject constructor(
                     val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
                     if (loaded.items.any { it.id == intent.id }) {
                         handleIntent(TodoContract.Intent.EditTodo(intent.id))
+                    } else {
+                        dispatch(TodoContract.Event.SheetsDismissed)
                     }
                 }
             }

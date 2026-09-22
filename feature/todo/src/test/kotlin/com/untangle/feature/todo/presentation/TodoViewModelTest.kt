@@ -184,6 +184,19 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `외부 할 일 진입은 대상이 목록에 없어도 열려 있던 시트를 닫는다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+        analytics.events.clear()
+
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("missing"))
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
+        assertThat(vm.uiState.value.edit).isNull()
+        assertThat(analytics.ofType("task_detail_viewed")).isEmpty()
+    }
+
+    @Test
     fun `외부 홈 진입은 열려 있던 시트를 닫는다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
