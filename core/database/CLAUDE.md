@@ -5,7 +5,7 @@
 ## 역할
 - Room `Entity`/`DAO`/`Database`로 앱의 **공유 로컬 영속화**를 담당한다(offline-first SSOT). 순수 저장/조회 메커니즘(HOW)만 알고, "무엇을·왜 저장하는지"는 소비자 피처가 안다.
 - 테이블: `tasks`(홈 화면 unit of work) · `focus_records`(집중 타이머가 잰 구간).
-- 소비자: `feature:todo`·`chat`·`notification`·`timer`·`settings`·`onboarding`이 `implementation(projects.core.database)`로 직접 의존한다. 밖으로 나가는 심볼은 `TaskDao`·`FocusRecordDao`·`TaskEntity`·`FocusRecordEntity`·`TransactionRunner`뿐이다.
+- 소비자: `feature:todo`·`chat`·`notification`·`timer`·`settings`·`onboarding`·`widget`이 `implementation(projects.core.database)`로 직접 의존한다. 밖으로 나가는 심볼은 `TaskDao`·`FocusRecordDao`·`TaskEntity`·`FocusRecordEntity`·`TransactionRunner`뿐이다.
 
 ## 여기 두는 것
 

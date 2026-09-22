@@ -1,9 +1,9 @@
-package com.untangle.feature.widget
+package com.untangle.feature.widget.presentation
 
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import com.untangle.feature.widget.di.widgetEntryPoint
+import com.untangle.feature.widget.data.di.widgetEntryPoint
 
 internal class TodayTasksWidgetReceiver : GlanceAppWidgetReceiver() {
 
@@ -19,3 +19,4 @@ internal class TodayTasksWidgetReceiver : GlanceAppWidgetReceiver() {
         context.widgetEntryPoint().widgetUpdates().onLastDetached()
     }
 }
+

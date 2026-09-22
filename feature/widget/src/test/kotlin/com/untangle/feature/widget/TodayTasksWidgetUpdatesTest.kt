@@ -2,7 +2,9 @@ package com.untangle.feature.widget
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.database.model.WidgetTaskRow
+import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.presentation.WidgetSurface
 import io.mockk.every
 import io.mockk.mockk
 import java.time.Clock
@@ -17,9 +19,9 @@ import org.junit.Test
 class TodayTasksWidgetUpdatesTest {
 
     // 버퍼가 없으면 `emit` 이 수집을 기다리며 멈춰 테스트가 수집 순서에 얽힌다.
-    private val rows = MutableSharedFlow<List<WidgetTaskRow>>(extraBufferCapacity = 8)
+    private val rows = MutableSharedFlow<List<TaskEntity>>(extraBufferCapacity = 8)
     private val taskDao = mockk<TaskDao> {
-        every { observeWidgetTasks(any(), any()) } returns rows
+        every { observeActiveParents(any()) } returns rows
     }
 
     @Test
@@ -112,3 +114,4 @@ class TodayTasksWidgetUpdatesTest {
         }
     }
 }
+

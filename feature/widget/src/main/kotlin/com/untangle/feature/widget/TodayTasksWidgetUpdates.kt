@@ -1,5 +1,7 @@
 package com.untangle.feature.widget
 
+import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.presentation.WidgetSurface
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -52,8 +54,9 @@ class TodayTasksWidgetUpdates internal constructor(
     /** 두 번째 호출부터는 무시된다 — 중복 수집은 방출마다 갱신을 두 번 부른다. */
     private fun observe() {
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            tasks.observe(WIDGET_READ_LIMIT).collect { surface.refreshAll() }
+            tasks.observe().collect { surface.refreshAll() }
         }
         if (observing.compareAndSet(null, job)) job.start() else job.cancel()
     }
 }
+

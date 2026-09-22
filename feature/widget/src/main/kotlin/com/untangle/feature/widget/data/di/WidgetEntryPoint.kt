@@ -1,10 +1,10 @@
-package com.untangle.feature.widget.di
+package com.untangle.feature.widget.data.di
 
 import android.content.Context
-import com.untangle.feature.widget.GlanceWidgetSurface
 import com.untangle.feature.widget.TodayTasksWidgetUpdates
-import com.untangle.feature.widget.WidgetSurface
-import com.untangle.feature.widget.WidgetTasksRepository
+import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.presentation.GlanceWidgetSurface
+import com.untangle.feature.widget.presentation.WidgetSurface
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.EntryPoint
@@ -33,3 +33,4 @@ internal abstract class WidgetModule {
     @Binds
     abstract fun bindWidgetSurface(surface: GlanceWidgetSurface): WidgetSurface
 }
+

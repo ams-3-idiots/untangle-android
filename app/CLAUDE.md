@@ -4,7 +4,7 @@
 
 ## 역할
 - 앱을 하나로 **조립하는 유일한 지점** — Nav3 host, Hilt 최상위 그래프, `Application`, 로그인 게이트를 소유한다. 로직이 늘면 피처로 밀어낸다.
-- 유일하게 `feature:*`를 의존하는 모듈. 피처는 **login · chat · todo · settings · notification · onboarding · timer** 7개.
+- 유일하게 `feature:*`를 의존하는 모듈. 피처는 **login · chat · todo · settings · notification · onboarding · timer · widget** 8개.
 - **화면 전환·백스택 배선의 유일한 지점** — `NavDisplay`의 전환 3종 · `onBack = navigator::goBack` · `entryDecorators`를 전부 명시한다(명시하는 순간 기본값이 사라지므로 `SaveableStateHolder`와 `ViewModelStore`를 함께 넘긴다).
 
 ## 루트 게이트 (`MainActivity` + `MainActivityViewModel`)
@@ -22,7 +22,7 @@
 - `app → core:auth`는 게이트 판정 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**(게이트 신호 · 설치 수명 마커 `untangle_install` · 알림 권한 요청 횟수). 셋 다 제품 데이터가 아니라 조립 지점의 시스템 관문 판정이다 — 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
 
 ## 여기 두는 것
-- `UntangleApplication` — `@HiltAndroidApp`. **관찰의 시작 *시점*만** 정하는 자리: `TaskReminders.start()`(조건 판정·조회·예약은 `feature:notification`), `ChatHistoryWipe.start()`(세션 소실 판정과 DB 비우기는 `feature:chat`). app은 Room을 읽지 않는다.
+- `UntangleApplication` — `@HiltAndroidApp`. **관찰의 시작 *시점*만** 정하는 자리: `TaskReminders.start()`(조건 판정·조회·예약은 `feature:notification`), `ChatHistoryWipe.start()`(세션 소실 판정과 DB 비우기는 `feature:chat`), `TodayTasksWidgetUpdates.start()`(붙어 있는 위젯이 있는지와 갱신 관찰은 `feature:widget`). app은 Room을 읽지 않는다.
 - `MainActivity` — `@AndroidEntryPoint`, edge-to-edge, 테마·`Surface`·`UntangleApp()` 세팅, `LocalAnalyticsHelper`·`LocalSessionRecorder`·`LocalJankReporter` provide. **세션 리플레이 초기화(`SessionRecorder.start()`)도 여기** — Clarity가 Application이 아니라 스타트업 Activity의 `onCreate`를 요구한다. Clarity는 **prod flavor 전용**이라 dev APK엔 SDK가 없고 seam이 no-op이 된다(호출부는 그대로).
 - **알림 탭 → 할 일 열기 브리지** — 매니페스트의 `android:launchMode="singleTop"` + `handleReminderIntent`(콜드=`onCreate`의 `savedInstanceState == null`, 웜=`onNewIntent` 단일 접점, `reminder_opened` 발화도 이 접점). 할 일 id는 Activity 필드 → 컴포지션 브리지로 넘기고 `UntangleApp`이 `navigator.requestOpenTodo(id)` 후 비운다. 프로세스 데스 생존은 `core:navigation`의 `pendingTodoId` 몫. `App` 단계에서만 읽으므로 로그인 중 탭한 알림은 홈 도착 뒤 처리된다.
 - `UntangleApp()` 조립 — 백스택·오버레이 상태와 조작은 app이 아니라 `core:navigation`의 `Navigator`/`NavigationState`가 소유한다. app은 `navigator.state`를 읽어 그리고 `navigator::navigate`를 피처 helper에 넘길 뿐이며, "ChatRoute는 백스택이 아닌 오버레이"라는 **분기 판단도 `Navigator.navigate`가 갖는다**.
@@ -60,7 +60,7 @@
 - 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` Repository. 예외는 위 "루트 게이트"의 루트 소유 상태 셋뿐이다.
 
 ## 의존성
-- 피처 7개 + `core:analytics`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(게이트 예외) + Nav3 runtime/ui. `core:common`은 매트릭스상 허용이지만 조립에 불필요해 미선언(피처·`core:ui` 통해 transitive).
+- 피처 8개 + `core:analytics`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(게이트 예외) + Nav3 runtime/ui. `core:common`은 매트릭스상 허용이지만 조립에 불필요해 미선언(피처·`core:ui` 통해 transitive).
 - `core:analytics`는 `core:ui`가 `api`로 노출하지만 **직접 선언한다** — `MainActivity`·`MainActivityViewModel`이 직접 주입받으므로 좌표를 빌려 쓰지 않는다.
 - 외부 좌표 중 **`libs.facebook.core`만 app이 단독 소비**한다.
 - 최상위 모듈이라 아무도 app을 의존하지 않는다.

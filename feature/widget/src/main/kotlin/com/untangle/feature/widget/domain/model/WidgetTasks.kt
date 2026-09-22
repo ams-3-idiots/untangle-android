@@ -1,10 +1,10 @@
-package com.untangle.feature.widget
+package com.untangle.feature.widget.domain.model
 
 import java.time.Instant
 
 /**
- * 위젯 한 번의 읽기. [rows] 는 읽기 상한에 잘리지만 [remainingCount] 는 오늘 남은 행의 **전체**
- * 개수다 — 헤더 숫자는 위젯 크기와 무관하게 이 값이다.
+ * 위젯 한 번의 읽기. [rows] 는 그릴 수 있는 줄 수에 잘리지만 [remainingCount] 는 오늘 남은 행의
+ * **전체** 개수다 — 헤더 숫자는 위젯 크기와 무관하게 이 값이다.
  */
 internal data class WidgetTasks(
     val rows: List<WidgetTask>,
@@ -18,3 +18,4 @@ internal data class WidgetTask(
     /** 사용자가 정한 알림 시각. 마감 축(`due_date`·`due_time`)은 위젯에 쓰지 않는다. */
     val remindAt: Instant?,
 )
+

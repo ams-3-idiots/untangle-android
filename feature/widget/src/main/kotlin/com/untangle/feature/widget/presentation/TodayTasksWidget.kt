@@ -1,7 +1,11 @@
-package com.untangle.feature.widget
+package com.untangle.feature.widget.presentation
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -21,20 +25,19 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.common.time.toWallClockTime
-import com.untangle.feature.widget.di.widgetEntryPoint
+import com.untangle.feature.widget.R
+import com.untangle.feature.widget.data.di.widgetEntryPoint
+import com.untangle.feature.widget.domain.model.WidgetTask
+import com.untangle.feature.widget.domain.model.WidgetTasks
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * 읽기 상한 — 지원하는 가장 큰 위젯이 그릴 수 있는 줄 수 **이상**이어야 한다. 그 최대는
- * `res/xml/today_tasks_widget_info.xml` 의 `maxResizeHeight` 가 정하므로 그 값을 키우면 이 값도
- * 함께 키운다. 더 작으면 큰 위젯의 아래쪽 줄이 데이터가 모자라 비는데, 그 빈 줄은 할 일이 없어서
- * 빈 것과 화면에서 구분되지 않는다.
+ * 목록이 그릴 수 있는 줄 수의 상한. Glance 컨테이너 하나가 담는 자식 수가 열로 묶여 있어서다 —
+ * 넘긴 자식은 **조용히 사라진다**(빌드도 런타임도 알려주지 않고 화면에서만 줄이 빈다).
  */
-internal const val WIDGET_READ_LIMIT = 12
+internal const val WIDGET_MAX_ROWS = 10
 
 internal class TodayTasksWidget : GlanceAppWidget() {
 
@@ -42,8 +45,15 @@ internal class TodayTasksWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val tasks = context.widgetEntryPoint().widgetTasks().load(WIDGET_READ_LIMIT)
-        provideContent { TodayTasksWidgetContent(tasks) }
+        val repository = context.widgetEntryPoint().widgetTasks()
+        // 세션이 사는 동안 이 함수는 다시 불리지 않는다 — 바깥에서 한 번 읽어 두면 그 값이 세션
+        // 수명 내내 얼어붙어 갱신이 화면에 닿지 않는다. 그래서 컴포지션이 직접 관찰하고, 첫
+        // 프레임만 여기서 읽어 빈 상태가 깜빡이지 않게 한다.
+        val initial = repository.load()
+        provideContent {
+            val tasks by repository.observe().collectAsState(initial)
+            TodayTasksWidgetContent(tasks)
+        }
     }
 }
 
@@ -58,7 +68,7 @@ private fun TodayTasksWidgetContent(tasks: WidgetTasks) {
         ) {
             WidgetHeader(remainingCount = tasks.remainingCount)
             Spacer(GlanceModifier.height(12.dp))
-            tasks.rows.forEach { task -> WidgetTaskRow(task) }
+            tasks.rows.take(WIDGET_MAX_ROWS).forEach { task -> TaskRow(task) }
         }
     }
 }
@@ -83,7 +93,7 @@ private fun WidgetHeader(remainingCount: Int) {
 }
 
 @Composable
-private fun WidgetTaskRow(task: WidgetTask) {
+private fun TaskRow(task: WidgetTask) {
     Column(modifier = GlanceModifier.padding(bottom = 10.dp)) {
         Text(
             text = task.title,
@@ -101,3 +111,4 @@ private fun WidgetTaskRow(task: WidgetTask) {
 }
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("H:mm", Locale.ROOT)
+

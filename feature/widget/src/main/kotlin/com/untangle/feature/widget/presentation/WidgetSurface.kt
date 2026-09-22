@@ -1,4 +1,4 @@
-package com.untangle.feature.widget
+package com.untangle.feature.widget.presentation
 
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -27,3 +27,4 @@ internal class GlanceWidgetSurface @Inject constructor(
 
     override suspend fun refreshAll() = TodayTasksWidget().updateAll(context)
 }
+
