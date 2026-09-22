@@ -29,7 +29,6 @@ import com.untangle.core.common.time.toWallClockTime
 import com.untangle.feature.widget.R
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import com.untangle.feature.widget.domain.model.WidgetTask
-import com.untangle.feature.widget.domain.model.WidgetTasks
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -58,7 +57,7 @@ internal class TodayTasksWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun TodayTasksWidgetContent(tasks: WidgetTasks) {
+private fun TodayTasksWidgetContent(tasks: List<WidgetTask>) {
     GlanceTheme {
         Column(
             modifier = GlanceModifier
@@ -66,9 +65,9 @@ private fun TodayTasksWidgetContent(tasks: WidgetTasks) {
                 .background(GlanceTheme.colors.widgetBackground)
                 .padding(16.dp),
         ) {
-            WidgetHeader(remainingCount = tasks.remainingCount)
+            WidgetHeader(remainingCount = tasks.size)
             Spacer(GlanceModifier.height(12.dp))
-            tasks.rows.take(WIDGET_MAX_ROWS).forEach { task -> TaskRow(task) }
+            tasks.take(WIDGET_MAX_ROWS).forEach { task -> TaskRow(task) }
         }
     }
 }

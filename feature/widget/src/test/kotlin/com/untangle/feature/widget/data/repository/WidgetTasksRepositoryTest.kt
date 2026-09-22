@@ -44,18 +44,16 @@ class WidgetTasksRepositoryTest {
         val tasks = repositoryAt("2026-06-02T09:00:00").load()
 
         // 헤더 숫자는 화면이 그리는 줄 수와 무관하게 조건을 만족하는 행의 전체 개수다.
-        assertThat(tasks.remainingCount).isEqualTo(17)
-        assertThat(tasks.rows).hasSize(17)
+        assertThat(tasks).hasSize(17)
     }
 
     @Test
-    fun load_reportsZero_whenNoRowMatches() = runTest {
+    fun load_isEmpty_whenNoRowMatches() = runTest {
         every { taskDao.observeActiveParents(any()) } returns flowOf(emptyList())
 
         val tasks = repositoryAt("2026-06-02T09:00:00").load()
 
-        assertThat(tasks.rows).isEmpty()
-        assertThat(tasks.remainingCount).isEqualTo(0)
+        assertThat(tasks).isEmpty()
     }
 
     @Test
@@ -69,9 +67,9 @@ class WidgetTasksRepositoryTest {
 
         val tasks = repositoryAt("2026-06-02T09:00:00").load()
 
-        assertThat(tasks.rows.map { it.id }).containsExactly("broken", "ok").inOrder()
-        assertThat(tasks.rows.first().remindAt).isNull()
-        assertThat(tasks.rows.last().remindAt).isEqualTo(Instant.parse("2026-06-02T00:30:00.000Z"))
+        assertThat(tasks.map { it.id }).containsExactly("broken", "ok").inOrder()
+        assertThat(tasks.first().remindAt).isNull()
+        assertThat(tasks.last().remindAt).isEqualTo(Instant.parse("2026-06-02T00:30:00.000Z"))
     }
 
     private fun repositoryAt(localDateTime: String) = WidgetTasksRepository(
