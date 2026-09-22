@@ -54,7 +54,7 @@ class TodayTasksWidgetUpdates internal constructor(
     /** 두 번째 호출부터는 무시된다 — 중복 수집은 방출마다 갱신을 두 번 부른다. */
     private fun observe() {
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            tasks.observe().collect { surface.refreshAll() }
+            tasks.observe().collect { surface.updateAll() }
         }
         if (observing.compareAndSet(null, job)) job.start() else job.cancel()
     }

@@ -33,11 +33,11 @@ class TodayTasksWidgetUpdatesTest {
 
         // 아무도 보지 않는 갱신에 DB 구독을 쓰지 않는다.
         assertThat(rows.subscriptionCount.value).isEqualTo(0)
-        assertThat(surface.refreshes).isEqualTo(0)
+        assertThat(surface.updates).isEqualTo(0)
     }
 
     @Test
-    fun start_refreshesOnEveryEmission_whenAWidgetIsAttached() = runTest {
+    fun start_updatesOnEveryEmission_whenAWidgetIsAttached() = runTest {
         val surface = FakeWidgetSurface(attached = 1)
 
         updates(surface).start()
@@ -46,7 +46,7 @@ class TodayTasksWidgetUpdatesTest {
         rows.emit(emptyList())
         runCurrent()
 
-        assertThat(surface.refreshes).isEqualTo(2)
+        assertThat(surface.updates).isEqualTo(2)
     }
 
     @Test
@@ -61,7 +61,7 @@ class TodayTasksWidgetUpdatesTest {
         rows.emit(emptyList())
         runCurrent()
 
-        assertThat(surface.refreshes).isEqualTo(1)
+        assertThat(surface.updates).isEqualTo(1)
     }
 
     @Test
@@ -77,7 +77,7 @@ class TodayTasksWidgetUpdatesTest {
 
         // 중복 수집은 방출 하나에 갱신을 두 번 부른다.
         assertThat(rows.subscriptionCount.value).isEqualTo(1)
-        assertThat(surface.refreshes).isEqualTo(1)
+        assertThat(surface.updates).isEqualTo(1)
     }
 
     @Test
@@ -93,7 +93,7 @@ class TodayTasksWidgetUpdatesTest {
         runCurrent()
 
         assertThat(rows.subscriptionCount.value).isEqualTo(0)
-        assertThat(surface.refreshes).isEqualTo(0)
+        assertThat(surface.updates).isEqualTo(0)
     }
 
     private fun TestScope.updates(surface: WidgetSurface) = TodayTasksWidgetUpdates(
@@ -104,14 +104,13 @@ class TodayTasksWidgetUpdatesTest {
     )
 
     private class FakeWidgetSurface(private val attached: Int) : WidgetSurface {
-        var refreshes = 0
+        var updates = 0
             private set
 
         override suspend fun attachedCount(): Int = attached
 
-        override suspend fun refreshAll() {
-            refreshes++
+        override suspend fun updateAll() {
+            updates++
         }
     }
 }
-

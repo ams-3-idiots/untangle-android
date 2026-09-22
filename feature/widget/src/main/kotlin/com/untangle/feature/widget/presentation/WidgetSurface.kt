@@ -14,7 +14,7 @@ internal interface WidgetSurface {
     suspend fun attachedCount(): Int
 
     /** 붙어 있는 위젯 전부를 다시 그린다. */
-    suspend fun refreshAll()
+    suspend fun updateAll()
 }
 
 @Singleton
@@ -25,6 +25,6 @@ internal class GlanceWidgetSurface @Inject constructor(
     override suspend fun attachedCount(): Int =
         GlanceAppWidgetManager(context).getGlanceIds(TodayTasksWidget::class.java).size
 
-    override suspend fun refreshAll() = TodayTasksWidget().updateAll(context)
+    override suspend fun updateAll() = TodayTasksWidget().updateAll(context)
 }
 
