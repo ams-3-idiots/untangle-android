@@ -120,9 +120,20 @@ class WidgetMetricsTest {
             val metrics = metrics(layout)
 
             // 일러스트가 자리를 다 먹으면 정작 읽어야 할 안내가 잘린다.
-            assertThat(metrics.fitsEmptyIllustration(metrics.listHeight(MIN_RESIZE_HEIGHT))).isFalse()
-            assertThat(metrics.fitsEmptyIllustration(metrics.listHeight(276.dp))).isTrue()
+            assertThat(metrics.emptyListContent(metrics.listHeight(MIN_RESIZE_HEIGHT)))
+                .isEqualTo(EmptyListContent.Text)
+            assertThat(metrics.emptyListContent(metrics.listHeight(276.dp)))
+                .isEqualTo(EmptyListContent.IllustrationAndText)
         }
+    }
+
+    @Test
+    fun emptyList_keepsOnlyTheTitle_whenALargeFontLeavesNoRoomForTheMessage() {
+        val metrics = metrics(WidgetLayout.Wide, fontScale = 2f)
+
+        // 안내까지 그리면 제목이 밀려 잘린다 — 읽어야 할 것은 제목이다.
+        assertThat(metrics.emptyListContent(metrics.listHeight(MIN_RESIZE_HEIGHT)))
+            .isEqualTo(EmptyListContent.TitleOnly)
     }
 
     private fun metrics(layout: WidgetLayout, fontScale: Float = DEFAULT_FONT_SCALE) =
