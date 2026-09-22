@@ -1,0 +1,23 @@
+package com.untangle.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Upsert
+import com.untangle.core.database.model.TaskSyncStateEntity
+
+@Dao
+interface TaskSyncStateDao {
+
+    @Query("SELECT * FROM task_sync_state WHERE task_id = :taskId")
+    suspend fun get(taskId: String): TaskSyncStateEntity?
+
+    @Upsert
+    suspend fun upsert(state: TaskSyncStateEntity)
+
+    /**
+     * 계정이 바뀐 실행이 처음부터 올리도록 비운다. 할 일 행은 지우지 않는다 — 지우는 결정은 초기화
+     * 화면의 것이고, 여기서 지우면 초기화가 절반만 끝나 남은 사용자 데이터를 동기화가 없앤다.
+     */
+    @Query("DELETE FROM task_sync_state")
+    suspend fun deleteAll()
+}

@@ -9,6 +9,7 @@ import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.database.dao.TaskSyncStateDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -31,6 +32,9 @@ internal object DatabaseModule {
 
     @Provides
     fun provideFocusRecordDao(database: UntangleDatabase): FocusRecordDao = database.focusRecordDao()
+
+    @Provides
+    fun provideTaskSyncStateDao(database: UntangleDatabase): TaskSyncStateDao = database.taskSyncStateDao()
 
     @Provides
     fun provideTransactionRunner(database: UntangleDatabase): TransactionRunner =
@@ -58,7 +62,7 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
-    .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
+    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
     .build()
 
 private val MIGRATION_6_7 = object : Migration(6, 7) {
@@ -85,5 +89,31 @@ private val MIGRATION_7_8 = object : Migration(7, 8) {
             "CREATE INDEX IF NOT EXISTS `index_focus_records_root_task_id` ON `focus_records` (`root_task_id`)",
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_records_started_at` ON `focus_records` (`started_at`)")
+    }
+}
+
+private val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `task_sync_state` (`task_id` TEXT NOT NULL, " +
+                "`measurement_status` TEXT NOT NULL, `last_server_revision` INTEGER, " +
+                "`synced_updated_at` TEXT, PRIMARY KEY(`task_id`), " +
+                "FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        // 이 시점에 있던 행은 계측을 보장할 근거가 없다 — 완료 여부로 가르지 않는다(서버 계약).
+        // 상태 행이 없는 행 = 이 마이그레이션 뒤에 생긴 행이라는 판정이 여기서 성립한다.
+        db.execSQL(
+            "INSERT INTO task_sync_state (task_id, measurement_status) " +
+                "SELECT id, 'INSUFFICIENT_DATA' FROM tasks",
+        )
+        // 부모만 지워진 채 남아 있던 자식에 부모와 같은 삭제 표식을 전파한다. `updated_at`은 건드리지
+        // 않는다 — 언제 지워졌는지는 부모가 알고, 전송 여부는 비어 있는 synced_updated_at 이 답한다.
+        db.execSQL(
+            "UPDATE tasks SET deleted_at = " +
+                "(SELECT p.deleted_at FROM tasks p WHERE p.id = tasks.parent_id) " +
+                "WHERE parent_id IS NOT NULL AND deleted_at IS NULL " +
+                "AND (SELECT p.deleted_at FROM tasks p WHERE p.id = tasks.parent_id) IS NOT NULL",
+        )
     }
 }

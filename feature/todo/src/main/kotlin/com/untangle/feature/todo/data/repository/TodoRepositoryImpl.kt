@@ -126,7 +126,7 @@ internal class TodoRepositoryImpl internal constructor(
 
     override suspend fun delete(id: String) {
         val now = utcNowIsoMillis()
-        dao.softDelete(id, deletedAt = now, updatedAt = now)
+        dao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
     }
 
     override suspend fun lastDayTodos(): List<Todo> {
