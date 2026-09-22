@@ -42,10 +42,6 @@ internal class WidgetPresence internal constructor(
     /** 실제 개수를 읽어 덮어쓰기만 한다 — 변화 이벤트는 남기지 않는다. */
     suspend fun sync(): Int = syncMutex.withLock { syncNow() }
 
-    fun syncAsync(onDone: () -> Unit) {
-        enqueueReport(event = null, onDone = onDone)
-    }
-
     fun reportFirstAttachedAsync(onDone: () -> Unit) {
         enqueueReport(event = PresenceEvent.Placed, onDone = onDone)
     }
@@ -54,7 +50,7 @@ internal class WidgetPresence internal constructor(
         enqueueReport(event = PresenceEvent.Removed, onDone = onDone)
     }
 
-    private fun enqueueReport(event: PresenceEvent?, onDone: () -> Unit) {
+    private fun enqueueReport(event: PresenceEvent, onDone: () -> Unit) {
         val report = synchronized(queueLock) {
             val previous = reportTail
             scope.launch(start = CoroutineStart.LAZY) {
@@ -64,7 +60,6 @@ internal class WidgetPresence internal constructor(
                     when (event) {
                         PresenceEvent.Placed -> analytics.logWidgetPlaced(count)
                         PresenceEvent.Removed -> analytics.logWidgetRemoved(count)
-                        null -> Unit
                     }
                 }
             }

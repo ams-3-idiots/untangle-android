@@ -22,6 +22,9 @@ internal class TodayTasksWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entryPoint = context.widgetEntryPoint()
+        // Glance가 소유한 onUpdate 코루틴 안에서 맞춘다. 여기면 두 번째 인스턴스 추가·복원도 잡고,
+        // 수신기에서 Glance와 goAsync()를 두 번 소비하는 경쟁도 생기지 않는다.
+        entryPoint.widgetPresence().sync()
         val repository = entryPoint.widgetTasks()
         // 세션이 사는 동안 이 함수는 다시 불리지 않는다 — 바깥에서 한 번 읽어 두면 그 값이 세션
         // 수명 내내 얼어붙어 갱신이 화면에 닿지 않는다. 그래서 컴포지션이 직접 관찰하고, 첫

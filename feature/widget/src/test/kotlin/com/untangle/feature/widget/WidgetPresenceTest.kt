@@ -65,19 +65,6 @@ class WidgetPresenceTest {
     }
 
     @Test
-    fun syncAsync_rewritesTheCount_withoutLoggingAChange() = runTest {
-        var finished = false
-
-        presence(attached = 2).syncAsync { finished = true }
-        assertThat(finished).isFalse()
-        runCurrent()
-
-        assertThat(analytics.userProperties).containsExactly(WIDGET_COUNT to "2+")
-        assertThat(analytics.events).isEmpty()
-        assertThat(finished).isTrue()
-    }
-
-    @Test
     fun overlappingReports_finishInBroadcastOrder() = runTest {
         val surface = BlockingSurface()
         val presence = WidgetPresence(surface, analytics, backgroundScope)
