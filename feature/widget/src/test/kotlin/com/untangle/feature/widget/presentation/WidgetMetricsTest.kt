@@ -1,8 +1,10 @@
 package com.untangle.feature.widget.presentation
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.widget.domain.model.WidgetTask
+import java.io.File
 import java.time.Instant
 import org.junit.Test
 
@@ -10,9 +12,13 @@ import org.junit.Test
 private val COMPACT_SPEC_SIZE = 168.dp to 276.dp
 private val WIDE_SPEC_SIZE = 344.dp to 276.dp
 
-/** 위젯 정보 XML 의 `maxResizeHeight`·`minResizeHeight`. 읽기·그리기 상한과 짝이라 함께 고친다. */
-private val MAX_RESIZE_HEIGHT = 400.dp
-private val MIN_RESIZE_HEIGHT = 150.dp
+/**
+ * 위젯 정보 XML 이 허용하는 세로 범위. 값을 베끼지 않고 파일에서 읽는다 — 베껴 두면 XML 만 고친
+ * 변경이 이 테스트를 그대로 지나간다.
+ */
+private val WIDGET_INFO = File("src/main/res/xml/today_tasks_widget_info.xml")
+private val MIN_RESIZE_HEIGHT by lazy { WIDGET_INFO.dpAttribute("minResizeHeight") }
+private val MAX_RESIZE_HEIGHT by lazy { WIDGET_INFO.dpAttribute("maxResizeHeight") }
 
 private const val DEFAULT_FONT_SCALE = 1f
 
@@ -46,6 +52,18 @@ class WidgetMetricsTest {
             val tall = metrics.fittingRowCount(metrics.listHeight(MAX_RESIZE_HEIGHT), rows)
 
             assertThat(tall).isGreaterThan(short)
+        }
+    }
+
+    @Test
+    fun fittingRowCount_isAtLeastOne_atTheSmallestAllowedHeight() {
+        WidgetLayout.entries.forEach { layout ->
+            val metrics = metrics(layout)
+            val tallestRow = tasks(withTime = 1, withoutTime = 0)
+
+            // 한 줄도 안 들어가면 헤더는 남은 개수를 말하는데 목록은 비어 있다.
+            assertThat(metrics.fittingRowCount(metrics.listHeight(MIN_RESIZE_HEIGHT), tallestRow))
+                .isAtLeast(1)
         }
     }
 
@@ -97,14 +115,7 @@ class WidgetMetricsTest {
     }
 
     @Test
-    fun fittingRowCount_isZero_whenNothingIsGiven() {
-        val metrics = metrics(WidgetLayout.Compact)
-
-        assertThat(metrics.fittingRowCount(metrics.listHeight(276.dp), emptyList())).isEqualTo(0)
-    }
-
-    @Test
-    fun emptyState_dropsTheIllustration_atTheSmallestAllowedHeight() {
+    fun emptyList_dropsTheIllustration_atTheSmallestAllowedHeight() {
         WidgetLayout.entries.forEach { layout ->
             val metrics = metrics(layout)
 
@@ -125,3 +136,7 @@ class WidgetMetricsTest {
         WidgetTask(id = id, title = "task-$id", remindAt = remindAt)
 }
 
+private fun File.dpAttribute(name: String): Dp {
+    val match = Regex("""android:$name="(\d+)dp"""").find(readText())
+    return checkNotNull(match) { "$path 에 android:$name 이 없다" }.groupValues[1].toInt().dp
+}

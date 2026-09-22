@@ -1,6 +1,7 @@
 package com.untangle.feature.widget.presentation
 
 import android.content.Context
+import android.text.format.DateFormat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
@@ -10,6 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSettings
 
 // `@Config(sdk = [34])`: Robolectric 4.14.1 supports SDK <= 35 while `compileSdk` is 36 —
 // booting the default fails.
@@ -19,6 +21,7 @@ class WidgetTimeLabelTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    /** 앱 홈 카드의 알림 칩(`todo_reminder_time_am`·`_pm`)과 글자 그대로 같은 표기여야 한다. */
     @Test
     fun widgetTimeLabel_writesMorningAndAfternoonInTwelveHourForm() {
         assertThat(context.widgetTimeLabel(at(9, 0))).isEqualTo("오전 9:00")
@@ -35,6 +38,9 @@ class WidgetTimeLabelTest {
 
     @Test
     fun widgetTimeLabel_ignoresTheDeviceTwentyFourHourSetting() {
+        ShadowSettings.set24HourTimeFormat(true)
+        assertThat(DateFormat.is24HourFormat(context)).isTrue()
+
         // 앱 안의 알림 칩과 같은 표기여야 같은 할 일의 시각이 두 자리에서 다르게 읽히지 않는다.
         assertThat(context.widgetTimeLabel(at(23, 59))).isEqualTo("오후 11:59")
     }
