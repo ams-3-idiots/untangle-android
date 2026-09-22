@@ -15,6 +15,13 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // 리시버 클래스와 appwidget-provider 메타데이터를 실제 병합 매니페스트에서 검증한다.
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 dependencies {
@@ -30,6 +37,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.mockk)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
 }
