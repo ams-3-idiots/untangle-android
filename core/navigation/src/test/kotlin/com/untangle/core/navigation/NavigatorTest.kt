@@ -97,4 +97,25 @@ class NavigatorTest {
 
         assertThat(navigator.state.pendingAddTodo).isFalse()
     }
+
+    @Test
+    fun newestExternalRequest_replacesEveryOlderRequest() {
+        val navigator = navigator()
+
+        navigator.requestOpenTodo("old")
+        navigator.requestAddTodo()
+        assertThat(navigator.state.pendingTodoId).isNull()
+        assertThat(navigator.state.pendingAddTodo).isTrue()
+        assertThat(navigator.state.pendingDismissTodoSheets).isFalse()
+
+        navigator.requestHome()
+        assertThat(navigator.state.pendingTodoId).isNull()
+        assertThat(navigator.state.pendingAddTodo).isFalse()
+        assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
+
+        navigator.requestOpenTodo("new")
+        assertThat(navigator.state.pendingTodoId).isEqualTo("new")
+        assertThat(navigator.state.pendingAddTodo).isFalse()
+        assertThat(navigator.state.pendingDismissTodoSheets).isFalse()
+    }
 }

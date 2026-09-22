@@ -53,6 +53,7 @@ internal class TodoViewModel @Inject constructor(
 
     /** plain map으로 충분한 이유: 모든 접근이 메인 디스패처(인텐트 처리 + [viewModelScope] 재개)다. */
     private val completionJobs = mutableMapOf<String, Job>()
+    private var feedbackCheckJob: Job? = null
 
     init {
         todoRepository.observeHomeTasks()
@@ -76,6 +77,7 @@ internal class TodoViewModel @Inject constructor(
                 onToggleDone(intent.todo)
 
             is TodoContract.Intent.EditTodo -> {
+                cancelFeedbackCheck()
                 dispatch(TodoContract.Event.EditOpened(intent.id))
                 analyticsHelper.logTaskDetailViewed(
                     taskId = intent.id,
@@ -85,6 +87,7 @@ internal class TodoViewModel @Inject constructor(
             }
 
             is TodoContract.Intent.OpenFromReminder -> {
+                cancelFeedbackCheck()
                 chatAutoOpenGate.tryConsume()
                 viewModelScope.launch {
                     val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
@@ -97,11 +100,13 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.OpenAddSheet -> {
+                cancelFeedbackCheck()
                 chatAutoOpenGate.tryConsume()
                 dispatch(TodoContract.Event.AddSheetOpened)
             }
 
             TodoContract.Intent.DismissSheets -> {
+                cancelFeedbackCheck()
                 chatAutoOpenGate.tryConsume()
                 dispatch(TodoContract.Event.SheetsDismissed)
             }
@@ -128,8 +133,10 @@ internal class TodoViewModel @Inject constructor(
                 }
             }
 
-            TodoContract.Intent.OpenMenu ->
+            TodoContract.Intent.OpenMenu -> {
+                cancelFeedbackCheck()
                 dispatch(TodoContract.Event.MenuOpened)
+            }
 
             TodoContract.Intent.CloseMenu ->
                 dispatch(TodoContract.Event.MenuClosed)
@@ -487,17 +494,24 @@ internal class TodoViewModel @Inject constructor(
      * 못한 요청이 소진된다. 알림 탭으로 상세 시트가 열린 진입이 그 자리다.
      */
     private fun askFeedbackIfIdle() {
-        val state = currentState
-        if (state.feedbackStage != null || state.isAddSheetVisible || state.isMenuVisible ||
-            state.edit != null
-        ) {
-            return
-        }
-        viewModelScope.launch {
-            if (checkFeedbackDueUseCase()) {
+        if (!isFeedbackSurfaceIdle()) return
+        feedbackCheckJob?.cancel()
+        feedbackCheckJob = viewModelScope.launch {
+            if (checkFeedbackDueUseCase() && isFeedbackSurfaceIdle()) {
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
             }
         }
+    }
+
+    private fun cancelFeedbackCheck() {
+        feedbackCheckJob?.cancel()
+        feedbackCheckJob = null
+    }
+
+    private fun isFeedbackSurfaceIdle(): Boolean {
+        val state = currentState
+        return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
+            state.edit == null
     }
 
     private fun TodoContract.State.updateSuccess(

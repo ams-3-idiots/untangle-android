@@ -18,6 +18,7 @@ import com.untangle.feature.todo.todo
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +28,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -215,6 +217,27 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
 
         vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+
+        assertThat(vm.uiState.value.feedbackStage).isNull()
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+    }
+
+    @Test
+    fun `피드백 판정 중 외부 추가 진입이 오면 판정 완료 뒤에도 피드백 시트를 열지 않는다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        val checkStarted = CompletableDeferred<Unit>()
+        val checkResult = CompletableDeferred<Boolean>()
+        coEvery { feedbackDue() } coAnswers {
+            checkStarted.complete(Unit)
+            checkResult.await()
+        }
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+        checkStarted.await()
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+        checkResult.complete(true)
+        yield()
 
         assertThat(vm.uiState.value.feedbackStage).isNull()
         assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
