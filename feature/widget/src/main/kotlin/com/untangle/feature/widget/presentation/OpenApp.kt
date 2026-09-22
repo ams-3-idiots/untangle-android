@@ -18,4 +18,3 @@ internal fun openApp(uri: Uri): Action = actionStartActivity(
         ComponentName(LocalContext.current.packageName, MAIN_ACTIVITY),
     ),
 )
-
