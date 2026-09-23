@@ -45,7 +45,7 @@
 
 ## 관례·함정
 - ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 `SideEffect.Navigate(...)` → Route가 `onNavigate`로 hoist(피처는 백스택·오버레이 개폐를 모른다). 챗 자동 오픈도 FAB 탭과 **같은 통로**다.
-- **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 값(`task_id`, 리셋으로 보관된 행)은 usecase 반환값으로 VM에 올린다. 편집 시트에서 **사람이** 추가한 하위작업은 `task_created`를 남기지 않는다(쪼개기 계측 대상은 AI 쪼개기뿐).
+- **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. 수동 하위작업도 편집 저장 성공 후 `task_created(source=manual, parent_id)`로 기록하며, 초안 ID는 계측에 쓰지 않는다.
 - **하루 경계는 자정이 아니라 새벽 4시** — 날짜가 필요하면 `LocalDate.now()`가 아니라 core:common `logicalToday()`/`logicalTodayKey()`를 쓴다(홈 헤더 날짜 줄 포함). 안 쓰면 00:00~04:00에 화면 날짜와 목록 기준일이 하루 어긋난다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
 - **`ChatAutoOpenGate`는 `@Singleton` = 프로세스당 1회 가드.** ViewModel 로컬 플래그로는 부족하다 — `TodoViewModel`은 Nav3 엔트리에 묶여 보관함·설정에 다녀오는 것만으로 폐기되고, 그러면 방금 닫은 챗이 되돌아온다. 영구 저장도 하지 않는다(하루가 바뀌면 다시 띄워야 한다). 홈 자동 오픈·회고 CTA는 다른 조건을 모두 통과한 뒤 마지막에 소비하고, 외부 Home/Add/OpenTodo 요청은 요청한 표면을 Chat이 덮지 않도록 먼저 소비한다. 읽고 쓰는 곳이 인텐트 처리(메인 스레드)뿐이라 동기화하지 않는다.

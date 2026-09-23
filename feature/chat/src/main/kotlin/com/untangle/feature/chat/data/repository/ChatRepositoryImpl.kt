@@ -21,6 +21,7 @@ import com.untangle.feature.chat.data.remote.dto.ProblemDto
 import com.untangle.feature.chat.data.remote.dto.toChatTurn
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
@@ -79,10 +80,11 @@ internal class ChatRepositoryImpl @Inject constructor(
         sessionId: String,
         sent: List<Task>,
         received: List<Task>,
-    ): List<Task> = transactions.run {
+    ): List<CreatedTask> = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 04:00 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
         val today = logicalTodayKey()
+        val createdTasks = mutableListOf<CreatedTask>()
         val sentById = sent.associateBy { it.id }
 
         /**
@@ -105,8 +107,8 @@ internal class ChatRepositoryImpl @Inject constructor(
             when {
                 // 대기 중 사용자가 지운 항목 — 서버는 아직 모른다. 되살리지 않는다.
                 existing == null && sentTitle != null -> return false
-                existing == null -> dao.upsert(
-                    TaskEntity(
+                existing == null -> {
+                    val entity = TaskEntity(
                         id = id,
                         title = title,
                         memo = description?.ifBlank { null },
@@ -120,8 +122,16 @@ internal class ChatRepositoryImpl @Inject constructor(
                         sourceSessionId = sessionId,
                         createdAt = now,
                         updatedAt = now,
-                    ),
-                )
+                    )
+                    if (dao.insertIfAbsent(entity) == -1L) return false
+                    createdTasks += CreatedTask(
+                        id = entity.id,
+                        parentId = entity.parentId,
+                        titleLength = entity.title.length,
+                        memoLength = entity.memo?.length ?: 0,
+                        estimatedMinutes = entity.estimatedMinutes,
+                    )
+                }
                 // 대기 중 완료·보관된 항목은 상태도 내용도 지킨다.
                 existing.status != TaskStatus.ACTIVE.toCode() -> return false
                 else -> {
@@ -182,7 +192,7 @@ internal class ChatRepositoryImpl @Inject constructor(
             }
         }
 
-        sessionTasks()
+        createdTasks
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -226,9 +236,8 @@ internal class ChatRepositoryImpl @Inject constructor(
         conversations.append(conversationId, message.messageId, message.payload)
     }
 
-    override suspend fun updateMessage(conversationId: String, messageId: String, payload: String) {
-        conversations.updatePayload(conversationId, messageId, payload)
-    }
+    override suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean =
+        conversations.updatePayload(conversationId, messageId, payload) > 0
 
     override suspend fun replaceMessage(conversationId: String, oldMessageId: String, message: StoredMessage) {
         conversations.replace(
@@ -247,10 +256,16 @@ internal class ChatRepositoryImpl @Inject constructor(
         conversations.setTurnSeq(conversationId, turnSeq)
     }
 
-    override suspend fun markDone(ids: List<String>) {
+    override suspend fun markDone(ids: List<String>): List<String> = transactions.run {
         val now = utcNowIsoMillis()
-        ids.forEach {
-            dao.setStatus(id = it, status = TaskStatus.DONE.toCode(), completedAt = now, updatedAt = now)
+        ids.distinct().filter { id ->
+            val task = dao.getTask(id)
+            if (task == null || task.status != TaskStatus.ACTIVE.toCode()) {
+                false
+            } else {
+                dao.setStatus(id = id, status = TaskStatus.DONE.toCode(), completedAt = now, updatedAt = now)
+                true
+            }
         }
     }
 

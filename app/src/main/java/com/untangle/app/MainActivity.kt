@@ -172,6 +172,8 @@ class MainActivity : ComponentActivity() {
                                         notificationPermissionPending = notificationPermissionPending,
                                         onNotificationPermissionRequested =
                                             viewModel::markNotificationPermissionRequested,
+                                        onNotificationPermissionResult =
+                                            viewModel::onNotificationPermissionResult,
                                         pendingExternalUri = pendingExternalUri,
                                         onPendingExternalUriTaken =
                                             viewModel::consumePendingExternalUri,
@@ -195,6 +197,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         lazyStats.get().isTrackingEnabled = true
+        viewModel.updateNotificationPermission(
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null
+            else checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
     }
 
     override fun onPause() {
@@ -234,6 +241,7 @@ private fun UntangleApp(
     onboardingChatPending: Boolean,
     notificationPermissionPending: Boolean,
     onNotificationPermissionRequested: () -> Unit,
+    onNotificationPermissionResult: (Boolean) -> Unit,
     pendingExternalUri: String?,
     onPendingExternalUriTaken: (String) -> Unit,
 ) {
@@ -271,6 +279,7 @@ private fun UntangleApp(
     RequestNotificationPermissionEffect(
         shouldRequest = notificationPermissionPending && !showOnboardingChat,
         onRequested = onNotificationPermissionRequested,
+        onResult = onNotificationPermissionResult,
     )
 
     val onShowSnackbar: suspend (String, String?) -> Boolean = { message, actionLabel ->
@@ -395,6 +404,7 @@ private fun UntangleApp(
         }
     } else {
         navigator.state.chatOverlay?.let { chat ->
+            val analytics = LocalAnalyticsHelper.current
             UntangleBottomSheet(
                 onDismissRequest = navigator::dismissChat,
                 // 시트는 자기 window라 루트의 testTagsAsResourceId가 닿지 않는다 — 다시 세운다.
@@ -407,6 +417,12 @@ private fun UntangleApp(
                 ChatSheet(
                     itemId = chat.itemId,
                     onDismiss = navigator::dismissChat,
+                    onOpened = {
+                        analytics.logEvent(
+                            "chat_opened",
+                            mapOf("source" to chat.source, "onboarding" to false),
+                        )
+                    },
                 )
             }
         }
@@ -419,14 +435,17 @@ private fun UntangleApp(
  * 요청이 설정 화면 몫까지 소진시킨다 — 그래서 요청 직전에 시스템 값을 확인한다.
  */
 @Composable
-private fun RequestNotificationPermissionEffect(shouldRequest: Boolean, onRequested: () -> Unit) {
+private fun RequestNotificationPermissionEffect(
+    shouldRequest: Boolean,
+    onRequested: () -> Unit,
+    onResult: (Boolean) -> Unit,
+) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
 
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-        // 허용 여부의 정본은 시스템이다 — 앱이 남기는 것은 요청 횟수뿐.
-        onResult = {},
+        onResult = onResult,
     )
     LaunchedEffect(shouldRequest) {
         if (!shouldRequest) return@LaunchedEffect

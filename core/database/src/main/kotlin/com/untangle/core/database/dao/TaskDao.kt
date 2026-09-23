@@ -1,6 +1,8 @@
 package com.untangle.core.database.dao
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -98,6 +100,9 @@ interface TaskDao {
 
     @Upsert
     suspend fun upsert(task: TaskEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(task: TaskEntity): Long
 
     /**
      * 형제 간 다음 `sort_order` 슬롯(1024 gap ordering). `MAX`가 soft-deleted 행을 **의도적으로
@@ -232,10 +237,10 @@ interface TaskDao {
         """
         UPDATE tasks
         SET status = 'active', planned_for = :plannedFor, completed_at = NULL, updated_at = :updatedAt
-        WHERE id = :id
+        WHERE id = :id AND status = 'archived' AND deleted_at IS NULL AND parent_id IS NULL
         """,
     )
-    suspend fun restore(id: String, plannedFor: String, updatedAt: String)
+    suspend fun restore(id: String, plannedFor: String, updatedAt: String): Int
 
     /**
      * 일괄 UPDATE는 행 신원을 남기지 않으므로, 리셋된 행을 알아야 하면 실행 **전에** 여기서 읽는다.

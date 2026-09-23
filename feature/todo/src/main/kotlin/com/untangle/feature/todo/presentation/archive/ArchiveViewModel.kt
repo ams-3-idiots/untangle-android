@@ -33,7 +33,8 @@ internal class ArchiveViewModel @Inject constructor(
 
     override fun handleIntent(intent: ArchiveContract.Intent) {
         when (intent) {
-            is ArchiveContract.Intent.Restore -> {
+            is ArchiveContract.Intent.Restore -> viewModelScope.launch {
+                if (!repository.restore(intent.todo.id)) return@launch
                 analytics.logTaskStatusChanged(
                     taskId = intent.todo.id,
                     parentId = null,
@@ -43,8 +44,8 @@ internal class ArchiveViewModel @Inject constructor(
                     // 보관함 스트림은 자식을 붙이지 않는다 — 0으로 적으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
                     subtaskCount = null,
                     completedSubtasks = null,
+                    source = "archive_restore",
                 )
-                viewModelScope.launch { repository.restore(intent.todo.id) }
                 setSideEffect(ArchiveContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_restored)))
             }
 

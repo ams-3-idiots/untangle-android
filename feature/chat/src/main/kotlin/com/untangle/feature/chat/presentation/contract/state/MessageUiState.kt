@@ -24,7 +24,12 @@ internal sealed interface MessageUiState {
      */
     @Serializable
     @SerialName("ai")
-    data class Ai(val id: String, val text: String) : MessageUiState
+    data class Ai(
+        val id: String,
+        val text: String,
+        val sessionId: String? = null,
+        val turnIndex: Int? = null,
+    ) : MessageUiState
 
     @Serializable
     @SerialName("user")
@@ -47,6 +52,7 @@ internal sealed interface MessageUiState {
         val saved: Boolean = false,
         /** 카드를 만든 턴의 서버 세션 — 저장의 출처다. 그 세션이 만료된 뒤에도 초안은 이 값으로 저장된다. */
         val sessionId: String? = null,
+        val turnIndex: Int? = null,
     ) : MessageUiState
 
     /**
@@ -69,6 +75,7 @@ internal sealed interface MessageUiState {
          * 기준선(`sent`)으로 넘겨야 초안 뒤 할 일 화면에서 고친 값이 이긴다.
          */
         val baseline: TaskUiState? = null,
+        val turnIndex: Int? = null,
     ) : MessageUiState
 
     /** 중앙 시스템 라인(되돌리기 안내 등) — AI 발화가 아니라 👍/신고가 붙지 않는다. */
@@ -120,6 +127,7 @@ internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int, sessionId: String): Me
         items = created.map { it.toUiState() },
         checked = created.map { it.id }.toSet(),
         sessionId = sessionId,
+        turnIndex = turnSeq,
     )
 }
 
@@ -138,6 +146,23 @@ internal fun splitCard(
         parent = parent.toUiState(),
         subtasks = parent.subtasks.map { it.toUiState() },
         sessionId = sessionId,
+        turnIndex = turnSeq,
         baseline = sent.find { it.id == parent.id }?.toUiState(),
     )
 }
+
+internal val MessageUiState.sessionId: String?
+    get() = when (this) {
+        is MessageUiState.Ai -> sessionId
+        is MessageUiState.DumpCard -> sessionId
+        is MessageUiState.SplitCard -> sessionId
+        else -> null
+    }
+
+internal val MessageUiState.turnIndex: Int?
+    get() = when (this) {
+        is MessageUiState.Ai -> turnIndex
+        is MessageUiState.DumpCard -> turnIndex
+        is MessageUiState.SplitCard -> turnIndex
+        else -> null
+    }

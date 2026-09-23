@@ -4,6 +4,7 @@ import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.onboarding.domain.model.ChatTurn
 import com.untangle.feature.onboarding.presentation.contract.constants.Done
+import com.untangle.feature.onboarding.presentation.contract.constants.OnboardingPick
 import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
 import com.untangle.feature.onboarding.presentation.contract.state.ReportTargetUiState
 
@@ -46,6 +47,8 @@ internal interface OnboardingContract {
 
         data class SendTurn(val text: String) : Intent
 
+        data class Pick(val pick: OnboardingPick) : Intent
+
         data class ToggleDumpItem(val cardId: String, val taskId: String) : Intent
 
         data class SaveDumpCard(val cardId: String) : Intent
@@ -54,7 +57,7 @@ internal interface OnboardingContract {
 
         data object GoHome : Intent
 
-        data class ThumbsUp(val id: String) : Intent
+        data class ThumbsUp(val target: ReportTargetUiState) : Intent
 
         data class ReportMessage(val target: ReportTargetUiState) : Intent
 

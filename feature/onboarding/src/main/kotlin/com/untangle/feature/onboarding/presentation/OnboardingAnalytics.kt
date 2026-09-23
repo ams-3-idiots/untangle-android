@@ -3,6 +3,11 @@ package com.untangle.feature.onboarding.presentation
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.network.error.httpCodeOrNull
 import com.untangle.feature.onboarding.domain.model.ChatOutcome
+import com.untangle.feature.onboarding.domain.model.CreatedTask
+import com.untangle.feature.onboarding.domain.model.TurnOutcome
+import com.untangle.feature.onboarding.domain.model.ChatTurn
+import com.untangle.feature.onboarding.domain.model.ReportType
+import com.untangle.feature.onboarding.presentation.contract.constants.OnboardingPick
 
 /*
  * 이벤트 이름·파라미터 키·wire 값은 feature:chat·iOS와 글자 단위로 같아야 BigQuery에서 합쳐진다.
@@ -36,7 +41,6 @@ internal fun AnalyticsHelper.logChatAiFailed(failure: ChatOutcome.Failure) = log
     ),
 )
 
-internal fun AnalyticsHelper.logChatAiThumbsUp() = logEvent(EVENT_CHAT_AI_THUMBS_UP)
 
 /** 응답이 아니라 전송에서 센다 — 실패한 턴도 분모에 남아야 `chat_ai_failed`와 짝지어 성공률이 나온다. */
 internal fun AnalyticsHelper.logChatTurnSent(turnIndex: Int, textLength: Int) = logEvent(
@@ -58,22 +62,16 @@ internal fun AnalyticsHelper.logChatCardSaved(cardType: CardType, offeredCount: 
     ),
 )
 
-/** `feature:todo`와 공유하는 이름·파라미터다. [sizeAtCreation] null = 모름(0이 아니다). */
-internal fun AnalyticsHelper.logTaskCreated(
-    taskId: String,
-    source: CardType,
-    sizeAtCreation: Int?,
-    titleLength: Int,
-    parentId: String?,
-) = logEvent(
+internal fun AnalyticsHelper.logTaskCreated(task: CreatedTask, source: CardType?) = logEvent(
     type = EVENT_TASK_CREATED,
     params = mapOf(
         PARAM_ONBOARDING to true,
-        PARAM_TASK_ID to taskId,
-        PARAM_SOURCE to source.wire,
-        PARAM_SIZE_AT_CREATION to sizeAtCreation,
-        PARAM_TITLE_LENGTH to titleLength,
-        PARAM_PARENT_ID to parentId,
+        PARAM_TASK_ID to task.id,
+        PARAM_SOURCE to source?.wire,
+        PARAM_SIZE_AT_CREATION to task.estimatedMinutes,
+        PARAM_TITLE_LENGTH to task.titleLength,
+        PARAM_PARENT_ID to task.parentId,
+        PARAM_MEMO_LENGTH to task.memoLength,
     ),
 )
 
@@ -105,6 +103,7 @@ private const val PARAM_TEXT_LENGTH = "text_length"
 private const val PARAM_CARD_TYPE = "card_type"
 private const val PARAM_OFFERED_COUNT = "offered_count"
 private const val PARAM_TASK_ID = "task_id"
+private const val PARAM_MEMO_LENGTH = "memo_length"
 private const val PARAM_PARENT_ID = "parent_id"
 private const val PARAM_SOURCE = "source"
 private const val PARAM_SIZE_AT_CREATION = "size_at_creation"
@@ -116,3 +115,56 @@ private const val STATUS_QUOTA_EXCEEDED = "quota_exceeded"
 
 private const val SOURCE_DUMP = "dump"
 private const val SOURCE_SPLIT = "split"
+
+internal fun AnalyticsHelper.logChatTurnReceived(turn: ChatTurn, sessionId: String, turnIndex: Int) = logEvent(
+    type = EVENT_CHAT_TURN_RECEIVED,
+    params = mapOf(
+        PARAM_ONBOARDING to true,
+        PARAM_TYPE to turn.responseType.wire,
+        PARAM_TASK_COUNT to ((turn as? ChatTurn.Tasks)?.tasks?.size ?: 0),
+        PARAM_SESSION_ID to sessionId,
+        PARAM_TURN_INDEX to turnIndex,
+    ),
+)
+
+internal fun AnalyticsHelper.logChatAiThumbsUp(sessionId: String?, turnIndex: Int?) = logEvent(
+    type = EVENT_CHAT_AI_THUMBS_UP,
+    params = mapOf(
+        PARAM_ONBOARDING to true,
+        PARAM_SESSION_ID to sessionId,
+        PARAM_TURN_INDEX to turnIndex,
+    ),
+)
+
+internal fun AnalyticsHelper.logChatReportSubmitted(sessionId: String?, turnIndex: Int?, reportType: ReportType) = logEvent(
+    type = EVENT_CHAT_REPORT_SUBMITTED,
+    params = mapOf(
+        PARAM_ONBOARDING to true,
+        PARAM_SESSION_ID to sessionId,
+        PARAM_TURN_INDEX to turnIndex,
+        PARAM_REPORT_TYPE to when (reportType) {
+            ReportType.INACCURATE -> "INACCURATE"
+            ReportType.INCOMPLETE_RESPONSE -> "INCOMPLETE_RESPONSE"
+            ReportType.CONTENT_REPORT -> "CONTENT_REPORT"
+            ReportType.OTHER -> "OTHER"
+        },
+    ),
+)
+
+private const val EVENT_CHAT_TURN_RECEIVED = "chat_turn_received"
+private const val EVENT_CHAT_REPORT_SUBMITTED = "chat_report_submitted"
+private const val PARAM_TYPE = "type"
+private const val PARAM_TASK_COUNT = "task_count"
+private const val PARAM_SESSION_ID = "session_id"
+private const val PARAM_REPORT_TYPE = "report_type"
+
+internal fun AnalyticsHelper.logOnboardingPick(pick: OnboardingPick?, textLength: Int) = logEvent(
+    type = "onboarding_pick",
+    params = mapOf(PARAM_ONBOARDING to true, "choice" to (pick?.wire ?: "custom"), PARAM_TEXT_LENGTH to textLength),
+)
+
+internal fun TurnOutcome.cardTypeOrNull(): CardType? = when (this) {
+    TurnOutcome.DUMPED -> CardType.Dump
+    TurnOutcome.SPLIT -> CardType.Split
+    TurnOutcome.UNKNOWN -> null
+}

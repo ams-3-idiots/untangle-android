@@ -3,6 +3,10 @@ package com.untangle.feature.chat.presentation
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.network.error.httpCodeOrNull
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.CreatedTask
+import com.untangle.feature.chat.domain.model.TurnOutcome
+import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ReportType
 
 /**
  * 이벤트 이름·파라미터 키·wire 값의 단일 출처. 세 제약이 이 파일의 형태를 정한다.
@@ -29,11 +33,7 @@ internal fun AnalyticsHelper.logChatAiFailed(failure: ChatOutcome.Failure) = log
     ),
 )
 
-/**
- * 대화량 지표의 분모 — 응답이 아니라 **전송**을 센다. 실패한 턴도 남아야 `chat_ai_failed`와 짝지어
- * 성공률이 나오고, 그래서 응답 종류는 싣지 않는다(보내는 시점엔 아직 모른다 — 무엇이 왔는지는
- * `chat_card_saved`의 `card_type`이 답한다). 세션당 대화 수는 [turnIndex]의 세션별 max로 센다.
- */
+/** 전송 시도마다 1회 — 실패한 턴도 분모에 남긴다. 번호는 로컬 대화에서 1부터 센다. */
 internal fun AnalyticsHelper.logChatTurnSent(
     turnIndex: Int,
     textLength: Int,
@@ -64,29 +64,16 @@ internal fun AnalyticsHelper.logChatCardSaved(
     ),
 )
 
-/**
- * 기기에 **새로 생긴** 행마다 1회 — `feature:todo`와 공유하는 이름·파라미터라 두 출처의 생성이 한
- * 리포트에서 합쳐진다. 파라미터는 언제나 그 행 자신을 설명한다: 하위 단계의 [sizeAtCreation]은
- * 자기 예상 시간이지 부모의 것이 아니고, 카드에 그 축이 없으면 `null`(**모른다**, 0이 아니다)이다.
- *
- * [source]는 만든 경로이고 부모 유무는 [parentId]가 말한다 — 그래서 쪼개기 하위 단계도 `subtask`가
- * 아니라 `split`이다(그러지 않으면 AI가 만든 단계와 사람이 손으로 더한 단계가 한 값에 섞인다).
- */
-internal fun AnalyticsHelper.logTaskCreated(
-    taskId: String,
-    source: CardType,
-    sizeAtCreation: Int?,
-    titleLength: Int,
-    parentId: String?,
-) = logEvent(
+internal fun AnalyticsHelper.logTaskCreated(task: CreatedTask, source: CardType?) = logEvent(
     type = EVENT_TASK_CREATED,
     params = mapOf(
         PARAM_ONBOARDING to false,
-        PARAM_TASK_ID to taskId,
-        PARAM_SOURCE to source.wire,
-        PARAM_SIZE_AT_CREATION to sizeAtCreation,
-        PARAM_TITLE_LENGTH to titleLength,
-        PARAM_PARENT_ID to parentId,
+        PARAM_TASK_ID to task.id,
+        PARAM_SOURCE to source?.wire,
+        PARAM_SIZE_AT_CREATION to task.estimatedMinutes,
+        PARAM_TITLE_LENGTH to task.titleLength,
+        PARAM_PARENT_ID to task.parentId,
+        PARAM_MEMO_LENGTH to task.memoLength,
     ),
 )
 
@@ -131,6 +118,7 @@ private const val PARAM_TEXT_LENGTH = "text_length"
 private const val PARAM_CARD_TYPE = "card_type"
 private const val PARAM_OFFERED_COUNT = "offered_count"
 private const val PARAM_TASK_ID = "task_id"
+private const val PARAM_MEMO_LENGTH = "memo_length"
 private const val PARAM_PARENT_ID = "parent_id"
 private const val PARAM_SOURCE = "source"
 private const val PARAM_SIZE_AT_CREATION = "size_at_creation"
@@ -142,3 +130,88 @@ private const val STATUS_QUOTA_EXCEEDED = "quota_exceeded"
 
 private const val SOURCE_DUMP = "dump"
 private const val SOURCE_SPLIT = "split"
+
+private const val EVENT_CHAT_AI_THUMBS_UP = "chat_ai_thumbs_up"
+
+internal fun AnalyticsHelper.logChatTurnReceived(turn: ChatTurn, sessionId: String, turnIndex: Int) = logEvent(
+    type = EVENT_CHAT_TURN_RECEIVED,
+    params = mapOf(
+        PARAM_ONBOARDING to false,
+        PARAM_TYPE to turn.responseType.wire,
+        PARAM_TASK_COUNT to ((turn as? ChatTurn.Tasks)?.tasks?.size ?: 0),
+        PARAM_SESSION_ID to sessionId,
+        PARAM_TURN_INDEX to turnIndex,
+    ),
+)
+
+internal fun AnalyticsHelper.logChatAiThumbsUp(sessionId: String?, turnIndex: Int?) = logEvent(
+    type = EVENT_CHAT_AI_THUMBS_UP,
+    params = mapOf(
+        PARAM_ONBOARDING to false,
+        PARAM_SESSION_ID to sessionId,
+        PARAM_TURN_INDEX to turnIndex,
+    ),
+)
+
+internal fun AnalyticsHelper.logChatReportSubmitted(sessionId: String?, turnIndex: Int?, reportType: ReportType) = logEvent(
+    type = EVENT_CHAT_REPORT_SUBMITTED,
+    params = mapOf(
+        PARAM_ONBOARDING to false,
+        PARAM_SESSION_ID to sessionId,
+        PARAM_TURN_INDEX to turnIndex,
+        PARAM_REPORT_TYPE to when (reportType) {
+            ReportType.INACCURATE -> "INACCURATE"
+            ReportType.INCOMPLETE_RESPONSE -> "INCOMPLETE_RESPONSE"
+            ReportType.CONTENT_REPORT -> "CONTENT_REPORT"
+            ReportType.OTHER -> "OTHER"
+        },
+    ),
+)
+
+private const val EVENT_CHAT_TURN_RECEIVED = "chat_turn_received"
+private const val EVENT_CHAT_REPORT_SUBMITTED = "chat_report_submitted"
+private const val PARAM_TYPE = "type"
+private const val PARAM_TASK_COUNT = "task_count"
+private const val PARAM_SESSION_ID = "session_id"
+private const val PARAM_REPORT_TYPE = "report_type"
+
+internal enum class CardField(val wire: String) {
+    Title("title"), Estimate("estimate"), Reminder("reminder"), Subtask("subtask"), Memo("memo"),
+}
+
+internal fun AnalyticsHelper.logChatChipTapped(chip: CardType) = logEvent(
+    type = "chat_chip_tapped",
+    params = mapOf(PARAM_ONBOARDING to false, "chip" to chip.wire),
+)
+
+internal fun AnalyticsHelper.logChatCardEdited(cardType: CardType, field: CardField) = logEvent(
+    type = "chat_card_edited",
+    params = mapOf(PARAM_ONBOARDING to false, PARAM_CARD_TYPE to cardType.wire, "field" to field.wire),
+)
+
+internal fun AnalyticsHelper.logChatClosed(turns: Int, cardsSaved: Int, elapsedMs: Long) = logEvent(
+    type = "chat_closed",
+    params = mapOf("turns" to turns, "cards_saved" to cardsSaved, "elapsed_ms" to elapsedMs),
+)
+
+internal fun TurnOutcome.cardTypeOrNull(): CardType? = when (this) {
+    TurnOutcome.DUMPED -> CardType.Dump
+    TurnOutcome.SPLIT -> CardType.Split
+    TurnOutcome.UNKNOWN -> null
+}
+
+internal fun AnalyticsHelper.logCreatedSubtaskCompleted(task: CreatedTask) = logEvent(
+    type = "task_status_changed",
+    params = mapOf(
+        PARAM_TASK_ID to task.id,
+        PARAM_PARENT_ID to task.parentId,
+        PARAM_ONBOARDING to false,
+        PARAM_SOURCE to SOURCE_SPLIT,
+        PARAM_SIZE_AT_CREATION to task.estimatedMinutes,
+        "from" to "active",
+        "to" to "done",
+        "is_split" to false,
+        PARAM_SUBTASK_COUNT to 0,
+        "completed_subtasks" to 0,
+    ),
+)

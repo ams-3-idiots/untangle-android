@@ -268,15 +268,33 @@ class TodoRepositoryImplTest {
     fun restore_stampsTodaysPlannedFor_viaTheDedicatedRestoreQuery() = runTest {
         val plannedSlot = slot<String>()
         val updatedSlot = slot<String>()
-        coEvery { dao.restore(any(), capture(plannedSlot), capture(updatedSlot)) } returns Unit
+        coEvery { dao.restore(any(), capture(plannedSlot), capture(updatedSlot)) } returns 1
 
-        repository.restore("id1")
+        val restored = repository.restore("id1")
 
+        assertThat(restored).isTrue()
         coVerify(exactly = 1) { dao.restore(id = "id1", plannedFor = any(), updatedAt = any()) }
-        assertThat(plannedSlot.captured).isEqualTo(logicalTodayKey())
+        assertThat(plannedSlot.captured).isEqualTo(today)
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
         // 상태만 뒤집는 경로로 새지 않는다 — 그 구멍이 미아 버그였다.
         coVerify(exactly = 0) { dao.setStatus(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun restore_beforeFour_stampsThePreviousLogicalDay() = runTest {
+        coEvery { dao.restore(any(), any(), any()) } returns 1
+
+        val restored = repositoryAt(dayStart.minusMinutes(1)).restore("id1")
+
+        assertThat(restored).isTrue()
+        coVerify(exactly = 1) { dao.restore("id1", plannedFor = "2026-09-08", updatedAt = any()) }
+    }
+
+    @Test
+    fun restore_zeroUpdatedRows_returnsFalse() = runTest {
+        coEvery { dao.restore(any(), any(), any()) } returns 0
+
+        assertThat(repository.restore("id1")).isFalse()
     }
 
     @Test

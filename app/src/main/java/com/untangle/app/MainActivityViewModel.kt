@@ -131,6 +131,25 @@ internal class MainActivityViewModel @Inject constructor(
         viewModelScope.launch { settingsPreferences.incrementNotificationPermissionRequestCount() }
     }
 
+    fun updateNotificationPermission(granted: Boolean?) {
+        analytics.setUserProperty(
+            "notif_permission",
+            when (granted) {
+                true -> "granted"
+                false -> "denied"
+                null -> "n_a"
+            },
+        )
+    }
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        updateNotificationPermission(granted)
+        analytics.logEvent(
+            "notification_permission_result",
+            mapOf("granted" to granted, "source" to "startup"),
+        )
+    }
+
     fun replacePendingExternalUri(uri: String) {
         pendingExternalEntry.replace(uri)
     }

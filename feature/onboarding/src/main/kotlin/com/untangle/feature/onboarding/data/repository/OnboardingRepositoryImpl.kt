@@ -18,6 +18,7 @@ import com.untangle.feature.onboarding.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.onboarding.data.remote.dto.ProblemDto
 import com.untangle.feature.onboarding.data.remote.dto.toChatTurn
 import com.untangle.feature.onboarding.domain.model.ChatOutcome
+import com.untangle.feature.onboarding.domain.model.CreatedTask
 import com.untangle.feature.onboarding.domain.model.ChatTurn
 import com.untangle.feature.onboarding.domain.model.SessionTurn
 import com.untangle.feature.onboarding.domain.model.Task
@@ -61,10 +62,11 @@ internal class OnboardingRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun applyTurn(sessionId: String, received: List<Task>) = transactions.run {
+    override suspend fun applyTurn(sessionId: String, received: List<Task>): List<CreatedTask> = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 04:00 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
         val today = logicalTodayKey()
+        val createdTasks = mutableListOf<CreatedTask>()
 
         /**
          * 하위 단계는 [plan]이 null이다(소요 시간·알림 축이 없다) — 새 행은 비워 두고 기존 행의 값은 덮지 않는다.
@@ -81,8 +83,8 @@ internal class OnboardingRepositoryImpl @Inject constructor(
         ): Boolean {
             val existing = dao.getTask(id)
             when {
-                existing == null -> dao.upsert(
-                    TaskEntity(
+                existing == null -> {
+                    val entity = TaskEntity(
                         id = id,
                         title = title,
                         memo = description?.ifBlank { null },
@@ -96,8 +98,16 @@ internal class OnboardingRepositoryImpl @Inject constructor(
                         sourceSessionId = sessionId,
                         createdAt = now,
                         updatedAt = now,
-                    ),
-                )
+                    )
+                    if (dao.insertIfAbsent(entity) == -1L) return false
+                    createdTasks += CreatedTask(
+                        id = entity.id,
+                        parentId = entity.parentId,
+                        titleLength = entity.title.length,
+                        memoLength = entity.memo?.length ?: 0,
+                        estimatedMinutes = entity.estimatedMinutes,
+                    )
+                }
                 existing.status != TaskStatus.ACTIVE.toCode() -> return false
                 else -> dao.updateSnapshot(
                     id = id,
@@ -135,6 +145,7 @@ internal class OnboardingRepositoryImpl @Inject constructor(
                 )
             }
         }
+        createdTasks
     }
 
     override suspend fun setOnboardingChatDone() {

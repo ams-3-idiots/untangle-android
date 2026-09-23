@@ -1017,6 +1017,45 @@ class TaskDaoTest {
         assertThat(dao.getTask("b")!!.plannedFor).isEqualTo(DAY_PREV)
     }
 
+    @Test
+    fun restore_reportsOnlyTheFirstActualArchivedParentTransition() = runTest {
+        seed(task(id = "arch", plannedFor = DAY_PREV, status = "archived"))
+
+        assertThat(dao.restore("arch", TODAY, T1)).isEqualTo(1)
+        assertThat(dao.restore("arch", DAY_FUTURE, E1)).isEqualTo(0)
+        assertThat(dao.getTask("arch")!!.plannedFor).isEqualTo(TODAY)
+        assertThat(dao.getTask("arch")!!.updatedAt).isEqualTo(T1)
+    }
+
+    @Test
+    fun insertIfAbsent_reportsNewRowsWithoutOverwritingExistingOrDeletedRows() = runTest {
+        val original = task(id = "new", title = "original")
+        assertThat(dao.insertIfAbsent(original)).isNotEqualTo(-1L)
+        assertThat(dao.insertIfAbsent(original.copy(title = "replacement"))).isEqualTo(-1L)
+        assertThat(dao.getTask("new")!!.title).isEqualTo("original")
+
+        seed(task(id = "deleted", deletedAt = T0))
+        assertThat(dao.insertIfAbsent(task(id = "deleted"))).isEqualTo(-1L)
+        assertThat(dao.getTask("deleted")).isNull()
+    }
+
+    @Test
+    fun restore_ignoresMissingDeletedActiveDoneAndChildRows() = runTest {
+        seed(
+            task(id = "parent", status = "active"),
+            task(id = "done", status = "done", completedAt = T0),
+            task(id = "deleted", status = "archived", deletedAt = T0),
+            task(id = "child", parentId = "parent", status = "archived"),
+        )
+
+        listOf("missing", "deleted", "parent", "done", "child").forEach { id ->
+            assertThat(dao.restore(id, TODAY, T1)).isEqualTo(0)
+        }
+        assertThat(dao.getTask("parent")!!.plannedFor).isEqualTo(DAY)
+        assertThat(dao.getTask("done")!!.completedAt).isEqualTo(T0)
+        assertThat(dao.getTask("child")!!.status).isEqualTo("archived")
+    }
+
     /**
      * 계정 삭제 wipe 는 soft delete 원칙의 문서화된 예외 — 테이블을 물리적으로 비운다. 자기참조
      * `parent_id` FK 는 NO ACTION 이고 "부모는 하드 삭제되지 않는다"를 전제하므로, 부모를 자식보다

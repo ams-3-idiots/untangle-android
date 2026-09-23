@@ -14,7 +14,7 @@
 | `NavigationState.kt` | 단일 `NavBackStack<NavKey>` + `chatOverlay: ChatRoute?` + 홈이 한 번 소비하는 외부 진입 신호들, `rememberNavigationState()`. |
 | `Navigator.kt` | 백스택·오버레이 조작과 외부 Home/Add/OpenTodo 요청, 각 pending 신호 소비, `rememberNavigator()`. |
 
-- **`ChatRoute`는 백스택 목적지가 아니다** — app 라우터가 가로채 ModalBottomSheet 오버레이로 연다. **진입 모드 파라미터를 두지 않는다**: 챗은 열리면 언제나 인사와 진입 칩으로 시작하고 무엇을 할지는 사용자가 그 자리에서 고른다.
+- **`ChatRoute`는 백스택 목적지가 아니다** — app 라우터가 가로채 ModalBottomSheet 오버레이로 연다. `itemId`는 쪼개기 대상이고 `source`는 진입 경로 계측 값이다. `source`가 챗 동작을 결정하지 않는다. 저장된 구버전 키에 경로가 없으면 `unknown`으로 복원한다.
 - `pendingTodoId`·`pendingAddTodo`·`pendingDismissTodoSheets`는 홈 밖에서 온 상세/추가/Home 요청을 나른다. 생산자는 app, 소비자는 `feature:todo`의 `todoEntry`이며 처리 즉시 각 신호를 비운다. 외부 요청은 먼저 Chat 오버레이를 닫고 홈으로 복귀한다.
 - 가시성: `Navigator`·`NavigationState`·`remember*`는 **public**(app 소비), 상태 setter만 `internal`.
 

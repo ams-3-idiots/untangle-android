@@ -2,6 +2,7 @@ package com.untangle.feature.onboarding.data.remote.dto
 
 import com.untangle.feature.onboarding.domain.model.ChangeType
 import com.untangle.feature.onboarding.domain.model.ChatTurn
+import com.untangle.feature.onboarding.domain.model.ChatResponseType
 import com.untangle.feature.onboarding.domain.model.Subtask
 import com.untangle.feature.onboarding.domain.model.Task
 import com.untangle.feature.onboarding.domain.model.TurnOutcome
@@ -13,18 +14,24 @@ import java.util.UUID
  * 목록이 없는 응답은 그릴 것이 없다(빈 배열은 "반영할 항목 없음"이라 그대로 통과한다).
  */
 internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
+    val responseType = when (type) {
+        "chat" -> ChatResponseType.CHAT
+        "question" -> ChatResponseType.QUESTION
+        "tasks" -> ChatResponseType.TASKS
+        else -> ChatResponseType.UNKNOWN
+    }
     // 빈 말풍선 방지 — 그릴 문장이 없으면 종류를 따지지 않는다.
-    val text = message?.takeIf { it.isNotBlank() } ?: return ChatTurn.Unknown(message.orEmpty())
+    val text = message?.takeIf { it.isNotBlank() } ?: return ChatTurn.Unknown(message.orEmpty(), responseType)
     return when (type) {
         "chat" -> ChatTurn.Chat(text, options.orEmpty())
         "tasks" -> {
-            val dtos = tasks ?: return ChatTurn.Unknown(text)
+            val dtos = tasks ?: return ChatTurn.Unknown(text, responseType)
             val changes = mutableMapOf<String, ChangeType>()
             val mapped = dtos.mapNotNull { it.toTask(changes) }
-            if (dtos.isNotEmpty() && mapped.isEmpty()) return ChatTurn.Unknown(text)
+            if (dtos.isNotEmpty() && mapped.isEmpty()) return ChatTurn.Unknown(text, responseType)
             ChatTurn.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped, changes)
         }
-        else -> ChatTurn.Unknown(text)
+        else -> ChatTurn.Unknown(text, responseType)
     }
 }
 
