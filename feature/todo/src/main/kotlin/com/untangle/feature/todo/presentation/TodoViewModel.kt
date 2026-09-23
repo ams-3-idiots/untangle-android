@@ -79,6 +79,12 @@ internal class TodoViewModel @Inject constructor(
      */
     private var requestedViewMode: HomeViewMode? = null
 
+    /**
+     * 답을 받아 0 으로 돌리기로 한 행동. DataStore 왕복 전에는 [currentState] 에 옛 횟수가 남아,
+     * 그 사이에 한 번 더 뒤로 보내면 방금 답한 시트가 곧바로 다시 뜬다.
+     */
+    private val pendingSentBackClears = mutableSetOf<String>()
+
     init {
         // 두 스트림을 한 방출로 합친다 — 따로 받으면 덮어쓰기 값이 먼저 와서 아직 없는 행동을
         // 가리키거나, 할 일이 먼저 와서 방금 바꾼 지금·다음이 한 프레임 동안 파생 값으로 튄다.
@@ -89,6 +95,7 @@ internal class TodoViewModel @Inject constructor(
         )
             .onEach { event ->
                 if (event.cardState.viewMode == requestedViewMode) requestedViewMode = null
+                pendingSentBackClears.removeAll { it !in event.cardState.sentBackCounts }
                 dispatch(event)
             }
             .launchIn(viewModelScope)
@@ -505,8 +512,9 @@ internal class TodoViewModel @Inject constructor(
         val now = card.now ?: return
         val next = card.next ?: return
         val queueIds = (currentState.home as? TodoHomeUiState.Success)?.actionQueue()?.map { it.id }.orEmpty()
-        val count = (currentState.cardState.sentBackCounts[now.id] ?: 0) + 1
-        val counts = currentState.cardState.sentBackCounts.filterKeys { it in queueIds } + (now.id to count)
+        val stored = currentState.cardState.sentBackCounts - pendingSentBackClears
+        val count = (stored[now.id] ?: 0) + 1
+        val counts = stored.filterKeys { it in queueIds } + (now.id to count)
         viewModelScope.launch {
             todoRepository.setNowNext(
                 nowActionId = next.id,
@@ -520,6 +528,7 @@ internal class TodoViewModel @Inject constructor(
                 sentBackCount = count,
             )
             if (count >= RENEGOTIATE_AT) {
+                cancelFeedbackCheck()
                 dispatch(
                     TodoContract.Event.RenegotiationOpened(
                         RenegotiateSheetUiState(actionId = now.id, todoId = now.todoId),
@@ -536,7 +545,8 @@ internal class TodoViewModel @Inject constructor(
     private fun onAnswerRenegotiation(answer: RenegotiationAnswer) {
         val sheet = currentState.renegotiate ?: return
         dispatch(TodoContract.Event.RenegotiationClosed)
-        val counts = currentState.cardState.sentBackCounts - sheet.actionId
+        pendingSentBackClears += sheet.actionId
+        val counts = currentState.cardState.sentBackCounts - pendingSentBackClears
         analyticsHelper.logNowCardRenegotiated(
             taskId = sheet.actionId,
             parentId = sheet.todoId.takeIf { it != sheet.actionId },
@@ -815,7 +825,7 @@ internal class TodoViewModel @Inject constructor(
     private fun isFeedbackSurfaceIdle(): Boolean {
         val state = currentState
         return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
-            state.edit == null && state.pick == null
+            state.edit == null && state.pick == null && state.renegotiate == null
     }
 
     private fun TodoContract.State.updateSuccess(
