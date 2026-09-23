@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.presentation
 
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -17,15 +18,18 @@ import com.untangle.feature.todo.todo
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -61,6 +65,7 @@ class TodoViewModelTest {
 
     private fun viewModel(
         home: Flow<List<Todo>> = flowOf(listOf(parent)),
+        checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
         return TodoViewModel(
@@ -68,7 +73,7 @@ class TodoViewModelTest {
             toggleTodoUseCase = mockk<ToggleTodoUseCase>(relaxed = true),
             saveTodoEditUseCase = saveTodoEdit,
             todoRepository = todoRepository,
-            checkFeedbackDueUseCase = mockk<CheckFeedbackDueUseCase>(relaxed = true),
+            checkFeedbackDueUseCase = checkFeedbackDue,
             feedbackRepository = mockk<FeedbackRepository>(relaxed = true),
             chatAutoOpenGate = ChatAutoOpenGate(),
             analyticsHelper = analytics,
@@ -92,6 +97,34 @@ class TodoViewModelTest {
         assertThat(params["title_length"]).isEqualTo("우유 사기".length)
         assertThat(params["onboarding"]).isEqualTo(false)
         assertThat(params.values).doesNotContain("우유 사기")
+    }
+
+    @Test
+    fun `새 할 일은 Room 방출에 나타난 뒤 추가 시트를 닫는다`() = runTest {
+        val home = MutableStateFlow(listOf(parent))
+        coEvery { addTodo(any(), any(), any(), any()) } returns AddedTodo(
+            id = "new-id",
+            isReminderRejected = false,
+        )
+        val vm = viewModel(home)
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+
+        vm.handleIntent(
+            TodoContract.Intent.SubmitNewTodo(
+                title = "우유 사기",
+                estimatedMinutes = 15,
+                memo = null,
+                remindAt = null,
+            ),
+        )
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+
+        home.value = listOf(parent, todo(id = "new-id"))
+        yield()
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
+        assertThat(vm.uiState.value.items.map(Todo::id)).contains("new-id")
     }
 
     @Test
@@ -157,6 +190,135 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.SaveEdit)
 
         assertThat(analytics.events).isEmpty()
+    }
+
+    @Test
+    fun `외부 추가 진입은 열려 있던 편집 시트를 대체한다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+        assertThat(vm.uiState.value.edit).isNull()
+    }
+
+    @Test
+    fun `외부 할 일 진입은 열려 있던 추가 시트를 대체한다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("p1"))
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
+        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
+    }
+
+    @Test
+    fun `외부 할 일 진입은 대상이 목록에 없어도 열려 있던 시트를 닫는다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+        analytics.events.clear()
+
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("missing"))
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
+        assertThat(vm.uiState.value.edit).isNull()
+        assertThat(analytics.ofType("task_detail_viewed")).isEmpty()
+    }
+
+    @Test
+    fun `외부 홈 진입은 열려 있던 시트를 닫는다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+
+        vm.handleIntent(TodoContract.Intent.DismissSheets)
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
+        assertThat(vm.uiState.value.edit).isNull()
+    }
+
+    @Test
+    fun `외부 추가 진입은 피드백 시트를 닫고 추가 시트를 연다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+
+        assertThat(vm.uiState.value.feedbackStage).isNull()
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+    }
+
+    @Test
+    fun `피드백 판정 중 외부 추가 진입이 오면 판정 완료 뒤에도 피드백 시트를 열지 않는다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        val checkStarted = CompletableDeferred<Unit>()
+        val checkResult = CompletableDeferred<Boolean>()
+        coEvery { feedbackDue() } coAnswers {
+            checkStarted.complete(Unit)
+            checkResult.await()
+        }
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+        checkStarted.await()
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+        checkResult.complete(true)
+        yield()
+
+        assertThat(vm.uiState.value.feedbackStage).isNull()
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+    }
+
+    @Test
+    fun `외부 할 일 진입은 피드백 시트를 닫고 편집 시트를 연다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("p1"))
+
+        assertThat(vm.uiState.value.feedbackStage).isNull()
+        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
+    }
+
+    @Test
+    fun `외부 홈 진입은 피드백 시트도 닫는다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        vm.handleIntent(TodoContract.Intent.DismissSheets)
+
+        assertThat(vm.uiState.value.feedbackStage).isNull()
+    }
+
+    @Test
+    fun `외부 추가 진입 뒤 빈 홈의 챗 자동 오픈을 억제한다`() = runTest {
+        val vm = viewModel(home = flowOf(emptyList()))
+
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `외부 홈 진입 뒤 빈 홈의 챗 자동 오픈을 억제한다`() = runTest {
+        val vm = viewModel(home = flowOf(emptyList()))
+
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.DismissSheets)
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+
+            expectNoEvents()
+        }
     }
 
     @Test

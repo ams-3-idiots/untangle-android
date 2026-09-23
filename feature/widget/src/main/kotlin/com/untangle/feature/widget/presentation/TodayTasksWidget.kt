@@ -1,32 +1,18 @@
 package com.untangle.feature.widget.presentation
 
 import android.content.Context
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.LocalContext
-import androidx.glance.LocalSize
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
-import androidx.glance.layout.Column
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
 import com.untangle.feature.widget.data.di.widgetEntryPoint
-import com.untangle.feature.widget.domain.model.WidgetTask
-import com.untangle.feature.widget.presentation.component.WidgetEmptyList
-import com.untangle.feature.widget.presentation.component.WidgetHeader
-import com.untangle.feature.widget.presentation.component.WidgetTaskList
-
-private val WIDGET_CORNER_RADIUS = 28.dp
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 internal class TodayTasksWidget : GlanceAppWidget() {
 
@@ -41,37 +27,30 @@ internal class TodayTasksWidget : GlanceAppWidget() {
         val initial = repository.load()
         provideContent {
             val tasks by repository.observe().collectAsState(initial)
-            TodayTasksWidgetContent(tasks)
-        }
-    }
-}
-
-@Composable
-private fun TodayTasksWidgetContent(tasks: List<WidgetTask>) {
-    val size = LocalSize.current
-    val layout = widgetLayoutFor(size.width)
-    // 글자 크기가 `sp` 라 행 높이가 사용자의 글꼴 배율을 탄다.
-    val metrics = WidgetMetrics.of(layout, LocalContext.current.resources.configuration.fontScale)
-    val listHeight = metrics.listHeight(size.height)
-
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .appWidgetBackground()
-            .background(WidgetColors.surface)
-            .cornerRadius(WIDGET_CORNER_RADIUS)
-            .padding(metrics.padding),
-    ) {
-        WidgetHeader(layout = layout, remainingCount = tasks.size)
-        Spacer(GlanceModifier.height(metrics.headerGap))
-        if (tasks.isEmpty()) {
-            WidgetEmptyList(layout = layout, metrics = metrics, listHeight = listHeight)
-        } else {
-            WidgetTaskList(
-                layout = layout,
-                metrics = metrics,
-                rows = tasks,
-                listHeight = listHeight,
+            val checkAnimation = remember { WidgetCheckAnimationState() }
+            val actionScope = rememberCoroutineScope()
+            TodayTasksWidgetContent(
+                tasks = checkAnimation.mergeWith(tasks),
+                checkFrames = checkAnimation.frames,
+                onCheckTask = { task, index ->
+                    if (checkAnimation.begin(task, index)) {
+                        actionScope.launch {
+                            // 저장은 탭과 동시에 시작한다. 200ms는 Room 쓰기 대기가 아니라
+                            // RemoteViews에 체크 글리프의 크기 프레임을 보내는 시간이다.
+                            val write = async { runCatching { repository.markDone(task.id) } }
+                            try {
+                                repeat(CHECK_ANIMATION_FRAME_COUNT - 1) {
+                                    delay(CHECK_ANIMATION_FRAME_MILLIS)
+                                    checkAnimation.advance(task.id)
+                                }
+                                delay(CHECK_ANIMATION_FRAME_MILLIS)
+                                write.await().getOrThrow()
+                            } finally {
+                                checkAnimation.finish(task.id)
+                            }
+                        }
+                    }
+                },
             )
         }
     }

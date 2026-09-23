@@ -171,6 +171,24 @@ interface TaskDao {
     )
     suspend fun setStatus(id: String, status: String, completedAt: String?, updatedAt: String)
 
+    /** 판정을 UPDATE 안에서 다시 하고 바뀐 행 수를 돌려 낡은 화면의 중복·무효 전이를 거른다. */
+    @Query(
+        """
+        UPDATE tasks
+        SET status = :to, completed_at = :completedAt, updated_at = :updatedAt
+        WHERE id = :id AND parent_id IS NULL AND deleted_at IS NULL
+          AND status = :from AND planned_for = :day
+        """,
+    )
+    suspend fun setStatusOfPlannedParent(
+        id: String,
+        day: String,
+        from: String,
+        to: String,
+        completedAt: String?,
+        updatedAt: String,
+    ): Int
+
     @Query(
         """
         UPDATE tasks

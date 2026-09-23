@@ -1,8 +1,11 @@
 package com.untangle.feature.widget.data.repository
 
 import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
+import com.untangle.feature.widget.domain.model.STATUS_DONE
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.Clock
 import java.time.Instant
@@ -28,16 +31,30 @@ internal class WidgetTasksRepository internal constructor(
      * 읽기에 상한을 두지 않는다 — 이 목록의 길이가 곧 헤더 숫자라, 잘라 읽으면 숫자가 상한에서
      * 멈춘다. 몇 줄을 그릴지는 화면이 정한다.
      */
-    fun observe(): Flow<List<WidgetTask>> =
-        taskDao.observeActiveParents(logicalTodayKey(clock)).map { rows -> rows.map { it.toWidgetTask() } }
+    fun observe(): Flow<List<WidgetTask>> {
+        val day = logicalTodayKey(clock)
+        return taskDao.observeActiveParents(day).map { rows -> rows.map { it.toWidgetTask(day) } }
+    }
 
     /** 위젯을 그리기 직전의 한 번 읽기 — 날짜 키는 이 호출 시점의 논리적 오늘이다. */
     suspend fun load(): List<WidgetTask> = observe().first()
+
+    /** 상태·완료 시각·수정 시각을 원자적으로 쓰고, UPDATE 술어가 맞아 실제 전이됐을 때만 true다. */
+    suspend fun markDone(id: String): Boolean {
+        val now = utcNowIsoMillis()
+        return taskDao.setStatusOfPlannedParent(
+            id = id,
+            day = logicalTodayKey(clock),
+            from = STATUS_ACTIVE,
+            to = STATUS_DONE,
+            completedAt = now,
+            updatedAt = now,
+        ) == 1
+    }
 }
 
-private fun TaskEntity.toWidgetTask() =
-    WidgetTask(id = id, title = title, remindAt = remindAt?.toInstantOrNull())
+private fun TaskEntity.toWidgetTask(day: String) =
+    WidgetTask(id = id, title = title, remindAt = remindAt?.toInstantOrNull(), plannedFor = day)
 
 /** 한 행의 깨진 값이 목록 전체를 못 그리게 두지 않는다. */
 private fun String.toInstantOrNull(): Instant? = runCatching { Instant.parse(this) }.getOrNull()
-

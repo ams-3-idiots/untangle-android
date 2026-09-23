@@ -53,6 +53,8 @@ internal class TodoViewModel @Inject constructor(
 
     /** plain map으로 충분한 이유: 모든 접근이 메인 디스패처(인텐트 처리 + [viewModelScope] 재개)다. */
     private val completionJobs = mutableMapOf<String, Job>()
+    private var feedbackCheckJob: Job? = null
+    private var addTodoInFlight = false
 
     init {
         todoRepository.observeHomeTasks()
@@ -76,6 +78,7 @@ internal class TodoViewModel @Inject constructor(
                 onToggleDone(intent.todo)
 
             is TodoContract.Intent.EditTodo -> {
+                cancelFeedbackCheck()
                 dispatch(TodoContract.Event.EditOpened(intent.id))
                 analyticsHelper.logTaskDetailViewed(
                     taskId = intent.id,
@@ -84,40 +87,64 @@ internal class TodoViewModel @Inject constructor(
                 )
             }
 
-            is TodoContract.Intent.OpenFromReminder -> viewModelScope.launch {
-                val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
-                if (loaded.items.any { it.id == intent.id }) {
-                    handleIntent(TodoContract.Intent.EditTodo(intent.id))
+            is TodoContract.Intent.OpenFromReminder -> {
+                cancelFeedbackCheck()
+                chatAutoOpenGate.tryConsume()
+                viewModelScope.launch {
+                    val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
+                    if (loaded.items.any { it.id == intent.id }) {
+                        handleIntent(TodoContract.Intent.EditTodo(intent.id))
+                    } else {
+                        dispatch(TodoContract.Event.SheetsDismissed)
+                    }
                 }
             }
 
-            TodoContract.Intent.OpenAddSheet ->
+            TodoContract.Intent.OpenAddSheet -> {
+                cancelFeedbackCheck()
+                chatAutoOpenGate.tryConsume()
                 dispatch(TodoContract.Event.AddSheetOpened)
+            }
+
+            TodoContract.Intent.DismissSheets -> {
+                cancelFeedbackCheck()
+                chatAutoOpenGate.tryConsume()
+                dispatch(TodoContract.Event.SheetsDismissed)
+            }
 
             TodoContract.Intent.CloseAddSheet ->
                 dispatch(TodoContract.Event.AddSheetClosed)
 
             is TodoContract.Intent.SubmitNewTodo -> {
-                dispatch(TodoContract.Event.AddSheetClosed)
+                if (addTodoInFlight) return
+                addTodoInFlight = true
                 viewModelScope.launch {
-                    val remindAt = intent.remindAt?.atLogicalToday()
-                    val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, remindAt)
-                    if (!added.isReminderRejected) analyticsHelper.logReminderChanged(added.id, null, remindAt)
-                    analyticsHelper.logTaskCreated(
-                        taskId = added.id,
-                        sizeAtCreation = intent.estimatedMinutes,
-                        titleLength = intent.title.trim().length,
-                    )
-                    if (added.isReminderRejected) {
-                        notifyReminderRejected()
+                    try {
+                        val remindAt = intent.remindAt?.atLogicalToday()
+                        val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, remindAt)
+                        if (!added.isReminderRejected) analyticsHelper.logReminderChanged(added.id, null, remindAt)
+                        analyticsHelper.logTaskCreated(
+                            taskId = added.id,
+                            sizeAtCreation = intent.estimatedMinutes,
+                            titleLength = intent.title.trim().length,
+                        )
+                        uiState.first { state -> state.items.any { it.id == added.id } }
+                        dispatch(TodoContract.Event.AddSheetClosed)
+                        if (added.isReminderRejected) {
+                            notifyReminderRejected()
+                        }
+                        // 삽입이 홈 관찰에 반영된 뒤에 묻는다 — 앞에서 부르면 방금 적은 행을 못 본다.
+                        askFeedbackIfIdle()
+                    } finally {
+                        addTodoInFlight = false
                     }
-                    // 삽입이 끝난 뒤에 묻는다 — 앞에서 부르면 판정이 방금 적은 행을 못 본다.
-                    askFeedbackIfIdle()
                 }
             }
 
-            TodoContract.Intent.OpenMenu ->
+            TodoContract.Intent.OpenMenu -> {
+                cancelFeedbackCheck()
                 dispatch(TodoContract.Event.MenuOpened)
+            }
 
             TodoContract.Intent.CloseMenu ->
                 dispatch(TodoContract.Event.MenuClosed)
@@ -419,8 +446,19 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.CompletionCancelled ->
                 state.updateSuccess { it.copy(completingIds = it.completingIds - event.id) }
 
-            TodoContract.Event.AddSheetOpened -> state.copy(isAddSheetVisible = true)
+            TodoContract.Event.AddSheetOpened -> state.copy(
+                isAddSheetVisible = true,
+                isMenuVisible = false,
+                edit = null,
+                feedbackStage = null,
+            )
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetVisible = false)
+            TodoContract.Event.SheetsDismissed -> state.copy(
+                isAddSheetVisible = false,
+                isMenuVisible = false,
+                edit = null,
+                feedbackStage = null,
+            )
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
@@ -437,7 +475,12 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Event.EditOpened -> {
                 val origin = state.items.firstOrNull { it.id == event.id }
-                state.copy(edit = origin?.let { EditSheetUiState(origin = it, draft = it) })
+                state.copy(
+                    isAddSheetVisible = false,
+                    isMenuVisible = false,
+                    edit = origin?.let { EditSheetUiState(origin = it, draft = it) },
+                    feedbackStage = null,
+                )
             }
 
             TodoContract.Event.EditClosed -> state.copy(edit = null)
@@ -459,17 +502,24 @@ internal class TodoViewModel @Inject constructor(
      * 못한 요청이 소진된다. 알림 탭으로 상세 시트가 열린 진입이 그 자리다.
      */
     private fun askFeedbackIfIdle() {
-        val state = currentState
-        if (state.feedbackStage != null || state.isAddSheetVisible || state.isMenuVisible ||
-            state.edit != null
-        ) {
-            return
-        }
-        viewModelScope.launch {
-            if (checkFeedbackDueUseCase()) {
+        if (!isFeedbackSurfaceIdle()) return
+        feedbackCheckJob?.cancel()
+        feedbackCheckJob = viewModelScope.launch {
+            if (checkFeedbackDueUseCase() && isFeedbackSurfaceIdle()) {
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
             }
         }
+    }
+
+    private fun cancelFeedbackCheck() {
+        feedbackCheckJob?.cancel()
+        feedbackCheckJob = null
+    }
+
+    private fun isFeedbackSurfaceIdle(): Boolean {
+        val state = currentState
+        return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
+            state.edit == null
     }
 
     private fun TodoContract.State.updateSuccess(

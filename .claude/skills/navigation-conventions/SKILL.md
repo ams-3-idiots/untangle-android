@@ -22,6 +22,7 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 - **단일 백스택**: `NavigationState.backStack: NavBackStack<NavKey>`, 홈 = `TodoRoute`(`startKey`). `rememberNavBackStack(TodoRoute)`로 생성 — 백스택 자체는 saveable.
 - **오버레이 정확히 1개**: `chatOverlay: ChatRoute?` 단일 nullable 값(`internal set`). 백스택 목적지가 아니라 app이 `ModalBottomSheet`로 렌더한다.
 - **홈 밖 상세 열기 요청**: `pendingTodoId: String?` 단일 nullable 값(`internal set`, #302) — 알림 등 홈 밖에서 온 "이 할 일을 열어줘" 요청을 나른다. 오버레이와 달리 백스택 목적지도 렌더 대상도 아니고, `feature:todo`의 `todoEntry`가 소비해 `EditTodo` 인텐트로 번역한다.
+- **홈 밖 추가·Home 요청**: `pendingAddTodo: Boolean`과 `pendingDismissTodoSheets: Boolean`은 위젯의 `+`와 Home 진입을 홈 ViewModel에 한 번 전달하고 소비 즉시 비운다. Home 신호가 없으면 start destination에 이미 있던 ViewModel의 Add/Edit 시트를 외부 Home 탭이 닫을 방법이 없다.
 - NavKey 정의(`TopLevelRoutes.kt`, 전부 kotlinx `@Serializable`):
   ```kotlin
   @Serializable data object TodoRoute : NavKey
@@ -38,8 +39,10 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
   - 그 외 → `state.backStack.add(key)` (push)
 - `fun goBack()` — 오버레이 열림 → 오버레이만 닫음; 스택 크기 ≤ 1 → no-op(시스템 back에 양보, throw하지 않음); 그 외 → pop
 - `fun dismissChat()` — `state.chatOverlay = null` (가시성+itemId 원자적 클리어)
-- `fun requestOpenTodo(id: String)` — `navigate(state.startKey)`로 홈까지 clear-to-root 후 `pendingTodoId = id` 세팅(#302). 홈 위에 다른 화면이 떠 있으면 요청이 보이지 않는 곳에 잠들지 않도록 먼저 홈으로 되돌린다.
+- `fun requestOpenTodo(id: String)` — Chat을 닫고 `navigate(state.startKey)`로 홈까지 clear-to-root 후 `pendingTodoId = id` 세팅(#302). 홈 위에 다른 화면이 떠 있으면 요청이 보이지 않는 곳에 잠들지 않도록 먼저 홈으로 되돌린다.
 - `fun consumePendingTodo()` — `pendingTodoId = null`.
+- `fun requestAddTodo()` / `consumePendingAddTodo()` — Chat을 닫고 홈으로 돌아가 추가 시트 요청을 한 번 전달한다.
+- `fun requestHome()` / `consumePendingDismissTodoSheets()` — Chat을 닫고 홈으로 돌아가 기존 Todo Add/Edit 시트를 닫는 요청을 한 번 전달한다.
 - `@Composable fun rememberNavigator(): Navigator` — app 셸의 단일 진입점
 
 피처에는 중립 콜백 `navigator::navigate`(`(NavKey) -> Unit`)만 넘긴다. `goBack`/`dismissChat`은 app 셸 전용.

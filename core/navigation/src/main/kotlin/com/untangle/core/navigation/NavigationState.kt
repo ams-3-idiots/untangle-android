@@ -22,6 +22,8 @@ class NavigationState internal constructor(
     val backStack: NavBackStack<NavKey>,
     private val chatOverlayState: MutableState<ChatRoute?>,
     private val pendingTodoState: MutableState<String?>,
+    private val pendingAddTodoState: MutableState<Boolean>,
+    private val pendingDismissTodoSheetsState: MutableState<Boolean>,
 ) {
     /**
      * `null`이 두 겹이다 — **바깥**(`chatOverlay == null`)은 닫힘, **안쪽**
@@ -41,6 +43,19 @@ class NavigationState internal constructor(
             pendingTodoState.value = value
         }
 
+    /** 밖에서(위젯) 들어온 "추가 시트를 열어라" 신호. 홈 진입점이 한 번 소비하고 비운다. */
+    var pendingAddTodo: Boolean
+        get() = pendingAddTodoState.value
+        internal set(value) {
+            pendingAddTodoState.value = value
+        }
+
+    var pendingDismissTodoSheets: Boolean
+        get() = pendingDismissTodoSheetsState.value
+        internal set(value) {
+            pendingDismissTodoSheetsState.value = value
+        }
+
     val startKey: NavKey get() = TodoRoute
 
     val currentKey: NavKey? get() = backStack.lastOrNull()
@@ -51,11 +66,15 @@ fun rememberNavigationState(): NavigationState {
     val backStack = rememberNavBackStack(TodoRoute)
     val chatOverlay = rememberSaveable(saver = ChatOverlaySaver) { mutableStateOf<ChatRoute?>(null) }
     val pendingTodoId = rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingAddTodo = rememberSaveable { mutableStateOf(false) }
+    val pendingDismissTodoSheets = rememberSaveable { mutableStateOf(false) }
     return remember(backStack) {
         NavigationState(
             backStack = backStack,
             chatOverlayState = chatOverlay,
             pendingTodoState = pendingTodoId,
+            pendingAddTodoState = pendingAddTodo,
+            pendingDismissTodoSheetsState = pendingDismissTodoSheets,
         )
     }
 }

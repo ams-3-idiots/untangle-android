@@ -39,16 +39,47 @@ class Navigator(val state: NavigationState) {
     }
 
     fun requestOpenTodo(id: String) {
+        dismissChat()
         navigate(state.startKey)
-        state.pendingTodoId = id
+        replacePendingExternalEntry(todoId = id)
+    }
+
+    fun requestHome() {
+        dismissChat()
+        navigate(state.startKey)
+        replacePendingExternalEntry(dismissTodoSheets = true)
     }
 
     fun consumePendingTodo() {
         state.pendingTodoId = null
     }
 
+    fun requestAddTodo() {
+        dismissChat()
+        navigate(state.startKey)
+        replacePendingExternalEntry(addTodo = true)
+    }
+
+    fun consumePendingAddTodo() {
+        state.pendingAddTodo = false
+    }
+
+    fun consumePendingDismissTodoSheets() {
+        state.pendingDismissTodoSheets = false
+    }
+
     fun dismissChat() {
         state.chatOverlay = null
+    }
+
+    private fun replacePendingExternalEntry(
+        todoId: String? = null,
+        addTodo: Boolean = false,
+        dismissTodoSheets: Boolean = false,
+    ) {
+        state.pendingTodoId = todoId
+        state.pendingAddTodo = addTodo
+        state.pendingDismissTodoSheets = dismissTodoSheets
     }
 }
 
