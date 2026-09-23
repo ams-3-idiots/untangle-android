@@ -32,7 +32,6 @@ import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskListViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.presentation.contract.TodoContract
-import com.untangle.feature.todo.presentation.contract.ViewChangeSource
 import com.untangle.feature.todo.presentation.contract.state.ActionUiState
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.domain.model.HomeViewMode
@@ -124,7 +123,7 @@ internal class TodoViewModel @Inject constructor(
                 onPickNext(intent.actionId)
 
             is TodoContract.Intent.SetViewMode ->
-                onSetViewMode(intent.mode, intent.source)
+                onSetViewMode(intent.mode)
 
             is TodoContract.Intent.EditTodo -> {
                 dispatch(TodoContract.Event.EditOpened(intent.id))
@@ -461,12 +460,12 @@ internal class TodoViewModel @Inject constructor(
      * 같은 값이면 쓰지도 찍지도 않는다 — 이미 선택된 칸을 다시 누른 것은 전환이 아니다. 저장된 값으로
      * 시작할 때 찍지 않는 것은 이 함수가 Intent 에서만 불리기 때문이다.
      */
-    private fun onSetViewMode(mode: HomeViewMode, source: ViewChangeSource) {
+    private fun onSetViewMode(mode: HomeViewMode) {
         if ((requestedViewMode ?: currentState.cardState.viewMode) == mode) return
         requestedViewMode = mode
         viewModelScope.launch {
             todoRepository.setViewMode(mode)
-            analyticsHelper.logHomeViewChanged(to = mode, source = source)
+            analyticsHelper.logHomeViewChanged(to = mode)
         }
     }
 
