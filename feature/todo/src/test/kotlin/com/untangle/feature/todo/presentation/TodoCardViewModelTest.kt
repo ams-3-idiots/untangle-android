@@ -2,6 +2,7 @@ package com.untangle.feature.todo.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.RecordingAnalyticsHelper
+import com.untangle.core.navigation.ChatRoute
 import com.untangle.feature.todo.domain.model.HomeCardState
 import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.domain.model.NextOrigin
@@ -14,7 +15,9 @@ import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.RenegotiationChoice
 import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
+import com.untangle.feature.todo.presentation.contract.state.RenegotiateSheetUiState
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import io.mockk.coEvery
@@ -26,6 +29,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -129,7 +134,8 @@ class TodoCardViewModelTest {
 
         vm.handleIntent(TodoContract.Intent.SwapNowNext)
 
-        coVerify(exactly = 1) { todoRepository.setNowNext("p2", "p1", NextOrigin.SENT_BACK) }
+        // 맞바꿈과 뒤로 보내진 행동의 횟수 +1 이 한 번의 쓰기다.
+        coVerify(exactly = 1) { todoRepository.setNowNext("p2", "p1", NextOrigin.SENT_BACK, mapOf("p1" to 1)) }
     }
 
     @Test
@@ -138,7 +144,7 @@ class TodoCardViewModelTest {
 
         vm.handleIntent(TodoContract.Intent.SwapNowNext)
 
-        coVerify(exactly = 0) { todoRepository.setNowNext(any(), any(), any()) }
+        coVerify(exactly = 0) { todoRepository.setNowNext(any(), any(), any(), any()) }
     }
 
     @Test
@@ -169,7 +175,7 @@ class TodoCardViewModelTest {
 
         vm.handleIntent(TodoContract.Intent.PickNext("p1"))
 
-        coVerify(exactly = 0) { todoRepository.setNowNext(any(), any(), any()) }
+        coVerify(exactly = 0) { todoRepository.setNowNext(any(), any(), any(), any()) }
         assertThat(vm.uiState.value.pick).isNull()
     }
 
@@ -353,7 +359,143 @@ class TodoCardViewModelTest {
         assertThat(analytics.single("now_card_swapped")).containsExactly(
             "task_id", "s1",
             "parent_id", "p1",
+            "sent_back_count", 1,
         )
+    }
+
+    @Test
+    fun `같은 행동을 세 번 뒤로 보내면 세 번째 탭에서 시트가 열리고 카드는 이미 바뀌어 있다`() = runTest {
+        persistWrites()
+        val vm = viewModel(todo(id = "a"), todo(id = "b"))
+
+        // a ↔ b 를 오가며 a 를 세 번 뒤로 보낸다(탭마다 지금이 바뀐다).
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // a 뒤로 (a=1)
+        assertThat(vm.uiState.value.renegotiate).isNull()
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // b 뒤로 (b=1)
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // a 뒤로 (a=2)
+        assertThat(vm.uiState.value.renegotiate).isNull()
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // b 뒤로 (b=2)
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // a 뒤로 (a=3)
+
+        // 사이에 다른 행동을 보내도 횟수가 남는다 — 판정은 연속이 아니라 누적이다.
+        assertThat(vm.uiState.value.renegotiate).isEqualTo(RenegotiateSheetUiState(actionId = "a", todoId = "a"))
+        assertThat(vm.uiState.value.card?.now?.id).isEqualTo("b")
+        assertThat(vm.uiState.value.card?.next?.id).isEqualTo("a")
+        assertThat(vm.uiState.value.card?.isNextSentBack).isTrue()
+        assertThat(analytics.ofType("now_card_swapped").last()["sent_back_count"]).isEqualTo(3)
+    }
+
+    @Test
+    fun `시트를 닫으면 그 행동의 횟수만 0이고 카드는 바뀐 채이며 아무것도 되돌리지 않는다`() = runTest {
+        persistWrites()
+        cardState.value = HomeCardState.Derived.copy(sentBackCounts = mapOf("a" to 2, "b" to 1))
+        val vm = viewModel(todo(id = "a"), todo(id = "b"))
+        vm.handleIntent(TodoContract.Intent.SwapNowNext)
+        assertThat(vm.uiState.value.renegotiate?.actionId).isEqualTo("a")
+        analytics.events.clear()
+
+        vm.handleIntent(TodoContract.Intent.CloseRenegotiation)
+
+        assertThat(vm.uiState.value.renegotiate).isNull()
+        assertThat(vm.uiState.value.cardState.sentBackCounts).containsExactly("b", 1)
+        assertThat(vm.uiState.value.card?.now?.id).isEqualTo("b")
+        coVerify(exactly = 1) { todoRepository.setNowNext(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { toggleTodo(any<Todo>()) }
+        assertThat(analytics.single("now_card_renegotiated")).containsExactly(
+            "task_id", "a",
+            "parent_id", null,
+            "choice", "dismissed",
+        )
+
+        // 세 번을 더 보내야 다시 뜬다.
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // b 뒤로 (b=2)
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // a 뒤로 (a=1)
+        assertThat(vm.uiState.value.renegotiate).isNull()
+    }
+
+    @Test
+    fun `그냥 뒤로는 횟수만 돌리고 쓰지 않는다`() = runTest {
+        persistWrites()
+        cardState.value = HomeCardState.Derived.copy(sentBackCounts = mapOf("a" to 2))
+        val vm = viewModel(todo(id = "a"), todo(id = "b"))
+        val effects = collectSideEffects(vm)
+        vm.handleIntent(TodoContract.Intent.SwapNowNext)
+
+        vm.handleIntent(TodoContract.Intent.AnswerRenegotiation(RenegotiationChoice.KEEP))
+
+        assertThat(vm.uiState.value.renegotiate).isNull()
+        assertThat(effects).isEmpty()
+        coVerify(exactly = 1) { todoRepository.setSentBackCounts(emptyMap()) }
+        assertThat(analytics.single("now_card_renegotiated")["choice"]).isEqualTo("keep")
+    }
+
+    @Test
+    fun `하위 행동의 쪼개기는 부모 id 로 chat 을 연다`() = runTest {
+        persistWrites()
+        cardState.value = HomeCardState.Derived.copy(sentBackCounts = mapOf("s1" to 2))
+        val set = todo(id = "p1", subtasks = listOf(subtask(id = "s1", parentId = "p1")))
+        val vm = viewModel(set, todo(id = "p2"))
+        val effects = collectSideEffects(vm)
+        vm.handleIntent(TodoContract.Intent.SwapNowNext)
+        assertThat(vm.uiState.value.renegotiate).isEqualTo(RenegotiateSheetUiState(actionId = "s1", todoId = "p1"))
+
+        vm.handleIntent(TodoContract.Intent.AnswerRenegotiation(RenegotiationChoice.SPLIT))
+
+        // chat 쪼개기는 최상위 할 일을 받는다 — 하위 작업 id 로 열지 않는다.
+        assertThat(effects).containsExactly(TodoContract.SideEffect.Navigate(ChatRoute(itemId = "p1")))
+        assertThat(analytics.single("now_card_renegotiated")).containsExactly(
+            "task_id", "s1",
+            "parent_id", "p1",
+            "choice", "split",
+        )
+    }
+
+    @Test
+    fun `시트가 열린 사이 그 행동이 큐에서 사라지면 시트를 닫는다`() = runTest {
+        persistWrites()
+        cardState.value = HomeCardState.Derived.copy(sentBackCounts = mapOf("a" to 2))
+        val todos = MutableStateFlow(listOf(todo(id = "a"), todo(id = "b")))
+        val vm = viewModel(todos)
+        vm.handleIntent(TodoContract.Intent.SwapNowNext)
+        assertThat(vm.uiState.value.renegotiate).isNotNull()
+
+        // 없는 행을 쪼개지 않는다.
+        todos.value = listOf(todo(id = "b"))
+
+        assertThat(vm.uiState.value.renegotiate).isNull()
+    }
+
+    @Test
+    fun `큐에 없는 id 의 횟수는 다음 쓰기에서 지운다`() = runTest {
+        cardState.value = HomeCardState.Derived.copy(sentBackCounts = mapOf("사라진-행동" to 2, "b" to 1))
+        val vm = viewModel(todo(id = "a"), todo(id = "b"))
+
+        vm.handleIntent(TodoContract.Intent.SwapNowNext)
+
+        coVerify(exactly = 1) { todoRepository.setNowNext("b", "a", NextOrigin.SENT_BACK, mapOf("b" to 1, "a" to 1)) }
+    }
+
+    /** DataStore 왕복을 흉내 낸다 — 쓴 값이 관찰 스트림으로 되돌아와야 다음 탭이 그 횟수를 본다. */
+    private fun persistWrites() {
+        coEvery { todoRepository.setNowNext(any(), any(), any(), any()) } answers {
+            cardState.value = cardState.value.copy(
+                nowActionId = arg(0),
+                nextActionId = arg(1),
+                nextOrigin = arg(2),
+                sentBackCounts = arg<Map<String, Int>?>(3) ?: cardState.value.sentBackCounts,
+            )
+        }
+        coEvery { todoRepository.setSentBackCounts(any()) } answers {
+            cardState.value = cardState.value.copy(sentBackCounts = arg(0))
+        }
+    }
+
+    private fun TestScope.collectSideEffects(vm: TodoViewModel): List<TodoContract.SideEffect> {
+        val effects = mutableListOf<TodoContract.SideEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.sideEffect.collect { effects += it }
+        }
+        return effects
     }
 
     @Test

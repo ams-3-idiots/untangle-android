@@ -67,12 +67,17 @@ internal class TodoRepositoryImpl internal constructor(
         nowActionId: String?,
         nextActionId: String?,
         nextOrigin: NextOrigin?,
+        sentBackCounts: Map<String, Int>?,
     ) = userPreferences.setHomeNowNext(
         nowTaskId = nowActionId,
         nextTaskId = nextActionId,
         nextOrigin = nextOrigin?.toCode(),
         day = logicalTodayKey(clock),
+        sentBackCounts = sentBackCounts?.toCode(),
     )
+
+    override suspend fun setSentBackCounts(sentBackCounts: Map<String, Int>) =
+        userPreferences.setHomeSentBackCounts(sentBackCounts.toCode())
 
     override suspend fun setViewMode(mode: HomeViewMode) =
         userPreferences.setHomeViewMode(mode.toCode(), logicalTodayKey(clock))

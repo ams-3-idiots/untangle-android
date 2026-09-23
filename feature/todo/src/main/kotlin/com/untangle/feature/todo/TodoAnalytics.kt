@@ -16,6 +16,7 @@ private const val EVENT_TASK_DETAIL_VIEWED = "task_detail_viewed"
 private const val EVENT_NOW_CARD_SWAPPED = "now_card_swapped"
 private const val EVENT_NEXT_PICKED = "next_picked"
 private const val EVENT_HOME_VIEW_CHANGED = "home_view_changed"
+private const val EVENT_NOW_CARD_RENEGOTIATED = "now_card_renegotiated"
 
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_PARENT_ID = "parent_id"
@@ -34,6 +35,8 @@ private const val PARAM_ACTIVE_COUNT = "active_count"
 private const val PARAM_SUBTASK_VISIBLE_COUNT = "subtask_visible_count"
 private const val PARAM_KIND = "kind"
 private const val PARAM_VIEW = "view"
+private const val PARAM_SENT_BACK_COUNT = "sent_back_count"
+private const val PARAM_CHOICE = "choice"
 
 private const val SOURCE_MANUAL = "manual"
 
@@ -46,6 +49,9 @@ internal enum class TaskStatusSource { CARD }
 
 /** 고른 행이 세트였는지 단독이었는지. 단독은 부모 id 를 싣지 않는다. */
 internal enum class PickedKind { SET, SINGLE }
+
+/** 재협상 시트의 답. 시트가 열렸다는 사실은 따로 찍지 않는다 — 답 이벤트가 열림을 함께 뜻한다. */
+internal enum class RenegotiationAnswer { SPLIT, KEEP, DISMISSED }
 
 /**
  * 홈·상세 시트는 강제 온보딩 구간이 끝난 뒤에만 닿아 언제나 false다. 상수라도 싣는 이유는
@@ -141,12 +147,29 @@ internal fun AnalyticsHelper.logTaskDetailViewed(taskId: String, isSplit: Boolea
 /**
  * 뒷 카드 탭. [taskId] 는 **뒤로 보내진 행동**(탭 직전의 지금)이다 — 올라온 행동을 실으면 회피의
  * 대상이 바뀐다. [parentId] 는 그 행동이 하위 작업일 때의 부모이고 부모 자신이면 null 이다.
+ *
+ * @param sentBackCount 그 탭 뒤 그 행동의 그날 누적 횟수. 세 번째 탭이면 3 이다.
  */
-internal fun AnalyticsHelper.logNowCardSwapped(taskId: String, parentId: String?) = logEvent(
+internal fun AnalyticsHelper.logNowCardSwapped(taskId: String, parentId: String?, sentBackCount: Int) = logEvent(
     type = EVENT_NOW_CARD_SWAPPED,
     params = mapOf(
         PARAM_TASK_ID to taskId,
         PARAM_PARENT_ID to parentId,
+        PARAM_SENT_BACK_COUNT to sentBackCount,
+    ),
+)
+
+/** [taskId] 는 뒤로 보내진 행동, [parentId] 는 그 부모다 — [logNowCardSwapped] 와 같은 주체다. */
+internal fun AnalyticsHelper.logNowCardRenegotiated(
+    taskId: String,
+    parentId: String?,
+    answer: RenegotiationAnswer,
+) = logEvent(
+    type = EVENT_NOW_CARD_RENEGOTIATED,
+    params = mapOf(
+        PARAM_TASK_ID to taskId,
+        PARAM_PARENT_ID to parentId,
+        PARAM_CHOICE to answer.toAnalyticsValue(),
     ),
 )
 
@@ -195,6 +218,12 @@ private fun TaskStatusSource.toAnalyticsValue(): String = when (this) {
 private fun PickedKind.toAnalyticsValue(): String = when (this) {
     PickedKind.SET -> "set"
     PickedKind.SINGLE -> "single"
+}
+
+private fun RenegotiationAnswer.toAnalyticsValue(): String = when (this) {
+    RenegotiationAnswer.SPLIT -> "split"
+    RenegotiationAnswer.KEEP -> "keep"
+    RenegotiationAnswer.DISMISSED -> "dismissed"
 }
 
 internal fun AnalyticsHelper.logReminderChanged(taskId: String, before: java.time.Instant?, after: java.time.Instant?) {

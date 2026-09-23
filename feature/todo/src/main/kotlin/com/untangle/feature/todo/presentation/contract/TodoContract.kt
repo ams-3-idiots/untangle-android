@@ -12,6 +12,7 @@ import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiStat
 import com.untangle.feature.todo.presentation.contract.state.HomeCardUiState
 import com.untangle.feature.todo.presentation.contract.state.PickCandidateUiState
 import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
+import com.untangle.feature.todo.presentation.contract.state.RenegotiateSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.contract.state.pickCandidates
 import com.untangle.feature.todo.presentation.contract.state.toCardUiState
@@ -28,6 +29,8 @@ internal interface TodoContract {
         val edit: EditSheetUiState? = null,
         /** null = 다음 작업 고르기 시트가 닫혀 있다. */
         val pick: PickSheetUiState? = null,
+        /** null = 재협상 시트가 닫혀 있다. 같은 행동을 그날 세 번 뒤로 보낸 그 탭에서 한 번 열린다. */
+        val renegotiate: RenegotiateSheetUiState? = null,
         val feedbackStage: FeedbackStageUiState? = null,
     ) : BaseContract.State {
 
@@ -75,8 +78,15 @@ internal interface TodoContract {
         /** 시트의 '다음으로' — 다음 자리 하나만 덮어쓴다. */
         data class PickNext(val actionId: String) : Intent
 
+        /** 재협상 시트의 두 답. 어느 쪽이든 그 행동의 횟수를 0 으로 돌린다. */
+        data class AnswerRenegotiation(val choice: RenegotiationChoice) : Intent
+
+        /** 바깥 탭·스와이프로 닫음. '그냥 뒤로'와 같이 아무것도 되돌리지 않고 횟수만 0 으로 돌린다. */
+        data object CloseRenegotiation : Intent
+
         /** 헤더 토글이 쓴다 — 뷰 모드를 바꾸는 자리는 이것 하나다. */
         data class SetViewMode(val mode: HomeViewMode) : Intent
+
 
         data class EditTodo(val id: String) : Intent
 
@@ -177,6 +187,10 @@ internal interface TodoContract {
         /** 세트를 펼치거나 단독을 고른다. 둘 중 하나만 값이 남는다. */
         data class PickRowSelected(val setId: String?, val singleId: String?) : Event
 
+        data class RenegotiationOpened(val sheet: RenegotiateSheetUiState) : Event
+
+        data object RenegotiationClosed : Event
+
         data class ExpandToggled(val id: String) : Event
 
         /**
@@ -211,3 +225,8 @@ internal interface TodoContract {
 }
 
 /** 뷰 모드를 바꾸는 자리는 둘이지만 값은 하나다 — 이 구분은 어디서 바꿨는지를 재는 데만 쓴다. */
+/**
+ * 재협상 시트의 출구는 쪼개기 하나다 — 시트의 물음이 "시작하기 힘든가"이므로 그 답이 쪼개기다.
+ * '이번 주는 놓을까' 같은 보관 출구는 두지 않는다.
+ */
+internal enum class RenegotiationChoice { SPLIT, KEEP }

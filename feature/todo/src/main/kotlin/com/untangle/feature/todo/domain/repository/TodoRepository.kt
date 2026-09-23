@@ -28,8 +28,21 @@ internal interface TodoRepository {
      */
     fun observeHomeCardState(): Flow<HomeCardState>
 
-    /** 완료·교환·고르기가 지금·다음을 한 번에 쓴다. 뷰 모드는 건드리지 않는다. */
-    suspend fun setNowNext(nowActionId: String?, nextActionId: String?, nextOrigin: NextOrigin?)
+    /**
+     * 완료·교환·고르기가 지금·다음을 한 번에 쓴다. 뷰 모드는 건드리지 않는다.
+     *
+     * @param sentBackCounts 교환만 넘긴다 — 맞바꿈과 그 행동의 횟수 +1 이 한 번의 쓰기여야 둘이 갈린
+     *   방출이 없다. null 이면 횟수 맵을 그대로 둔다.
+     */
+    suspend fun setNowNext(
+        nowActionId: String?,
+        nextActionId: String?,
+        nextOrigin: NextOrigin?,
+        sentBackCounts: Map<String, Int>? = null,
+    )
+
+    /** 재협상 시트의 답이 그 행동의 횟수를 0 으로 돌릴 때 쓴다. 지금·다음은 건드리지 않는다. */
+    suspend fun setSentBackCounts(sentBackCounts: Map<String, Int>)
 
     suspend fun setViewMode(mode: HomeViewMode)
 

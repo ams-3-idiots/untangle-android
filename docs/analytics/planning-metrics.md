@@ -106,15 +106,18 @@
 | 이벤트 | 발생 지점 | 파라미터 |
 |---|---|---|
 | task_status_changed | 카드 뷰 완료 버튼 | 기존 파라미터 + source=card. 목록 뷰의 체크는 source를 싣지 않는다 |
-| now_card_swapped | 뒷 카드 탭(교환 쓰기 직후) | task_id(뒤로 보내진 행동 — 탭 직전의 지금), parent_id(그 행동이 하위 작업일 때의 부모) |
+| now_card_swapped | 뒷 카드 탭(교환 쓰기 직후) | task_id(뒤로 보내진 행동 — 탭 직전의 지금), parent_id(그 행동이 하위 작업일 때의 부모), sent_back_count(그 탭 뒤 그 행동의 그날 누적 횟수 — 세 번째 탭이면 3) |
 | next_picked | 시트의 '다음으로'(고르기 쓰기 직후) | task_id, kind(set/single), parent_id(kind=set일 때만) |
 | home_view_changed | 헤더 토글 | to(card/list) |
 | task_list_viewed | 기존과 같이 로딩이 끝난 첫 상태 | 기존 파라미터 + view(card/list — 첫 상태가 그려진 뷰 모드) |
+| now_card_renegotiated | 재협상 시트의 답(같은 행동을 그날 세 번 뒤로 보낸 그 탭에서 시트가 뜬다) | task_id(뒤로 보내진 행동), parent_id(그 부모), choice(split/keep/dismissed) |
 
 - 이벤트 이름·파라미터 키·wire 값은 `feature/todo`의 `TodoAnalytics.kt` 한 곳에 있고 호출은 `TodoViewModel`이 Intent를 처리하며 쓰기를 부른 자리에서만 한다.
 - `task_status_changed`의 `source`는 카드 뷰 완료 버튼에서만 `card`다. 카드에서 끝낸 마지막 하위로 함께 완료된 부모의 이벤트도 `card`다. 타이머(`timer`)·위젯(`widget`)은 각자 같은 키에 자기 값을 싣는다. 한 완료가 두 값으로 나가면 코호트가 겹친다.
 - `now_card_swapped`의 `task_id`는 뒤로 보내진 행동이다. 올라온 행동을 실으면 회피의 대상이 바뀐다.
 - `next_picked`의 `parent_id`는 `kind=set`일 때만 있다. 단독 행동에 자기 id를 부모로 실으면 세트로 읽힌다.
+- 재협상 시트가 열렸다는 사실은 따로 찍지 않는다. 답 이벤트가 열림을 함께 뜻하고, `choice=dismissed`는 바깥 탭·스와이프로 닫은 것이다. 시트 뒤의 맞바꿈은 이미 끝나 있어 어느 답도 `tasks`나 지금·다음을 쓰지 않는다.
+- 재협상률은 `sent_back_count=3`인 `now_card_swapped` 대비 `choice=split`인 `now_card_renegotiated`로 센다. 횟수는 그날 누적이고 답이 나오면 0으로 돌아가므로 같은 행동에 시트가 하루 여러 번 뜰 수 있다.
 - `home_view_changed`는 저장된 값으로 시작할 때 찍지 않고, 이미 선택된 칸을 다시 눌러 값이 그대로일 때도 찍지 않는다. 시작을 찍으면 매 진입이 전환으로 세어진다.
 - 제목 원문은 어느 이벤트에도 싣지 않는다.
 - 카드 뷰가 화면에 보인 시간은 재지 않는다. 사용은 완료·교환·고르기·전환 네 행동으로만 본다. "카드 뷰로 시작하는 사용자 비율"은 `task_list_viewed.view` 로 낸다(`home_view_changed` 가 시작을 찍지 않으므로 그쪽으로는 나오지 않는다). 오늘 0개인 진입은 두 뷰 어느 쪽도 그려지지 않아 `view` 가 비므로 분모에서 빠진다.
