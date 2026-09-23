@@ -102,8 +102,8 @@
     -->
     <string name="todo_renegotiate_title">이거 세 번째 뒤로 보냈어요</string>
     <string name="todo_renegotiate_body">순서 문제가 아닐 수도 있어요.</string>
-    <string name="todo_renegotiate_split">더 작게 쪼갤까요</string>
-    <string name="todo_renegotiate_keep">그냥 뒤로</string>
+    <string name="todo_renegotiate_split">작게 쪼개기</string>
+    <string name="todo_renegotiate_keep">뒤로 보내기</string>
 
     <!-- 보관함 — 홈 햄버거 메뉴 항목과 화면 제목이 같은 말이라 한 키다. -->
     <string name="todo_archive">보관함</string>
