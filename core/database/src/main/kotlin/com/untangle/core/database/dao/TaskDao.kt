@@ -150,6 +150,28 @@ interface TaskDao {
     )
     suspend fun setStatus(id: String, status: String, completedAt: String?, updatedAt: String)
 
+    /**
+     * 하위 작업 하나를 done 으로 쓴 **뒤에** 부른다 — 그 부모가 active 이고 살아 있는 하위가 전부 done 이면
+     * 부모도 done 으로 만든다. 부모 행이 아니거나(`parent_id` 없음) 미완료 하위가 남았거나 부모가 이미
+     * done/archived 면 아무 행도 바꾸지 않는다. 반환은 바뀐 행 수(0 또는 1)라 호출자가 부모 완료를 알 수
+     * 있다. `completed_at` 은 [setStatus] 와 같은 이유로 여기서만 `status` 와 함께 바뀐다.
+     */
+    @Query(
+        """
+        UPDATE tasks
+        SET status = 'done', completed_at = :completedAt, updated_at = :updatedAt
+        WHERE id = (SELECT parent_id FROM tasks WHERE id = :subtaskId)
+          AND status = 'active' AND deleted_at IS NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM tasks s
+              WHERE s.parent_id = tasks.id AND s.deleted_at IS NULL AND s.status != 'done')
+        """,
+    )
+    suspend fun completeParentIfSubtasksDone(subtaskId: String, completedAt: String, updatedAt: String): Int
+
+    @Query("SELECT parent_id FROM tasks WHERE id = :id")
+    suspend fun parentIdOf(id: String): String?
+
     @Query(
         """
         UPDATE tasks

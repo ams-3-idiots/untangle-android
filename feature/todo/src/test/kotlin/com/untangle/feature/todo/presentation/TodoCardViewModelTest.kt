@@ -36,10 +36,14 @@ class TodoCardViewModelTest {
     private val todoRepository = mockk<TodoRepository>(relaxed = true)
     private val toggleTodo = mockk<ToggleTodoUseCase>(relaxed = true)
     private val cardState = MutableStateFlow(HomeCardState.Derived)
+    private val analytics = RecordingAnalyticsHelper()
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        // relaxed 목은 String? 에 "" 를 돌려줘 부모가 완료된 것으로 읽힌다 — 기본은 "부모 완료 없음".
+        coEvery { toggleTodo(any<String>(), any()) } returns null
+        coEvery { toggleTodo(any<Todo>()) } returns null
     }
 
     @After
@@ -77,6 +81,22 @@ class TodoCardViewModelTest {
         // 부모를 쓰면 하위 하나를 끝낸 것이 할 일 전체를 끝낸 것이 된다.
         coVerify(exactly = 1) { toggleTodo("s1", currentlyDone = false) }
         coVerify(exactly = 0) { toggleTodo(any<Todo>()) }
+    }
+
+    @Test
+    fun `마지막 하위를 완료해 부모까지 완료되면 부모의 완료 이벤트도 전이 전 값으로 찍는다`() = runTest {
+        val parent = todo(id = "p1", estimatedMinutes = 30, subtasks = listOf(subtask(id = "s1", parentId = "p1")))
+        val vm = viewModel(parent)
+        coEvery { toggleTodo("s1", currentlyDone = false) } returns "p1"
+
+        vm.handleIntent(TodoContract.Intent.CompleteNow)
+
+        val events = analytics.ofType("task_status_changed")
+        assertThat(events.map { it["task_id"] }).containsExactly("s1", "p1").inOrder()
+        val parentEvent = events.last()
+        assertThat(parentEvent["from"]).isEqualTo("active")
+        assertThat(parentEvent["to"]).isEqualTo("done")
+        assertThat(parentEvent["subtask_count"]).isEqualTo(1)
     }
 
     @Test
@@ -171,7 +191,7 @@ class TodoCardViewModelTest {
             checkFeedbackDueUseCase = mockk<CheckFeedbackDueUseCase>(relaxed = true),
             feedbackRepository = mockk<FeedbackRepository>(relaxed = true),
             chatAutoOpenGate = ChatAutoOpenGate(),
-            analyticsHelper = RecordingAnalyticsHelper(),
+            analyticsHelper = analytics,
         )
     }
 }

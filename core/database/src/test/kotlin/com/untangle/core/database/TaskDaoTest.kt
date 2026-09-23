@@ -1087,6 +1087,48 @@ class TaskDaoTest {
     }
 
     @Test
+    fun completeParentIfSubtasksDone_completesParent_whenLastSubtaskIsDone() = runTest {
+        seed(
+            task(id = "p", sortOrder = 1024),
+            task(id = "s1", parentId = "p", status = "done", completedAt = T0, sortOrder = 1),
+            task(id = "s2", parentId = "p", sortOrder = 2),
+            // 삭제된 하위는 세지 않는다.
+            task(id = "s3", parentId = "p", deletedAt = T0, sortOrder = 3),
+        )
+        dao.setStatus("s2", status = "done", completedAt = T1, updatedAt = T1)
+
+        val changed = dao.completeParentIfSubtasksDone("s2", completedAt = T1, updatedAt = T1)
+
+        assertThat(changed).isEqualTo(1)
+        val parent = dao.getTask("p")!!
+        assertThat(parent.status).isEqualTo("done")
+        assertThat(parent.completedAt).isEqualTo(T1)
+        assertThat(parent.updatedAt).isEqualTo(T1)
+        assertThat(dao.parentIdOf("s2")).isEqualTo("p")
+    }
+
+    @Test
+    fun completeParentIfSubtasksDone_leavesParent_whenSubtaskPendingOrRowIsParent() = runTest {
+        seed(
+            task(id = "p", sortOrder = 1024),
+            task(id = "s1", parentId = "p", status = "done", completedAt = T0, sortOrder = 1),
+            task(id = "s2", parentId = "p", sortOrder = 2),
+            task(id = "q", status = "done", completedAt = T0, sortOrder = 2048),
+            task(id = "q1", parentId = "q", status = "done", completedAt = T0, sortOrder = 1),
+        )
+
+        // 미완료 하위(s2)가 남아 있다.
+        assertThat(dao.completeParentIfSubtasksDone("s1", completedAt = T1, updatedAt = T1)).isEqualTo(0)
+        assertThat(dao.getTask("p")!!.status).isEqualTo("active")
+        // 부모 행 자신은 parent_id 가 없어 대상이 없다.
+        assertThat(dao.completeParentIfSubtasksDone("p", completedAt = T1, updatedAt = T1)).isEqualTo(0)
+        assertThat(dao.parentIdOf("p")).isNull()
+        // 이미 done 인 부모는 다시 찍지 않는다.
+        assertThat(dao.completeParentIfSubtasksDone("q1", completedAt = T1, updatedAt = T1)).isEqualTo(0)
+        assertThat(dao.getTask("q")!!.completedAt).isEqualTo(T0)
+    }
+
+    @Test
     fun restore_clearsCompletedAt() = runTest {
         seed(
             task(
