@@ -1087,6 +1087,32 @@ class TaskDaoTest {
     }
 
     @Test
+    fun transitionStatusOfPlannedParent_returnsTheOriginalRowOnlyForARealTransition() = runTest {
+        seed(task(id = "widget", estimatedMinutes = 45))
+
+        val transitioned = dao.transitionStatusOfPlannedParent(
+            id = "widget",
+            day = DAY,
+            from = "active",
+            to = "done",
+            completedAt = T1,
+            updatedAt = T1,
+        )
+        val duplicate = dao.transitionStatusOfPlannedParent(
+            id = "widget",
+            day = DAY,
+            from = "active",
+            to = "done",
+            completedAt = T1,
+            updatedAt = T1,
+        )
+
+        assertThat(transitioned?.estimatedMinutes).isEqualTo(45)
+        assertThat(dao.getTask("widget")?.status).isEqualTo("done")
+        assertThat(duplicate).isNull()
+    }
+
+    @Test
     fun restore_clearsCompletedAt() = runTest {
         seed(
             task(

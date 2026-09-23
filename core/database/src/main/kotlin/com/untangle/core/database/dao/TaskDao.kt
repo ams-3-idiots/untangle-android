@@ -2,6 +2,7 @@ package com.untangle.core.database.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.flow.Flow
@@ -188,6 +189,30 @@ interface TaskDao {
         completedAt: String?,
         updatedAt: String,
     ): Int
+
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE id = :id AND parent_id IS NULL AND deleted_at IS NULL
+          AND status = :status AND planned_for = :day
+        """,
+    )
+    suspend fun getPlannedParentForTransition(id: String, day: String, status: String): TaskEntity?
+
+    /** 성공한 전이의 직전 행을 돌려 계측이 저장 당시 속성을 잃지 않게 한다. */
+    @Transaction
+    suspend fun transitionStatusOfPlannedParent(
+        id: String,
+        day: String,
+        from: String,
+        to: String,
+        completedAt: String?,
+        updatedAt: String,
+    ): TaskEntity? {
+        val before = getPlannedParentForTransition(id = id, day = day, status = from) ?: return null
+        val changed = setStatusOfPlannedParent(id, day, from, to, completedAt, updatedAt)
+        return before.takeIf { changed == 1 }
+    }
 
     @Query(
         """

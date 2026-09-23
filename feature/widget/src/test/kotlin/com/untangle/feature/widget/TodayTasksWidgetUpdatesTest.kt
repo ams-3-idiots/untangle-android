@@ -1,6 +1,7 @@
 package com.untangle.feature.widget
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
@@ -99,6 +100,7 @@ class TodayTasksWidgetUpdatesTest {
     private fun TestScope.updates(surface: WidgetSurface) = TodayTasksWidgetUpdates(
         tasks = WidgetTasksRepository(taskDao, Clock.systemDefaultZone()),
         surface = surface,
+        presence = WidgetPresence(surface, mockk<AnalyticsHelper>(relaxed = true), backgroundScope),
         // 관찰은 끝나지 않는다 — `runTest` 가 기다리지 않는 스코프여야 한다.
         scope = backgroundScope,
     )

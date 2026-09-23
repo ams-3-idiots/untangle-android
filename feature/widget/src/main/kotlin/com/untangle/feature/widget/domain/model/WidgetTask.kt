@@ -18,3 +18,6 @@ internal data class WidgetTask(
      */
     val plannedFor: String,
 )
+
+/** 바깥 null은 전이 없음, 안쪽 null은 전이됐지만 예상 시간이 없음을 구분한다. */
+internal data class WidgetCompletion(val sizeAtCreation: Int?)
