@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -96,6 +97,34 @@ class TodoViewModelTest {
         assertThat(params["title_length"]).isEqualTo("우유 사기".length)
         assertThat(params["onboarding"]).isEqualTo(false)
         assertThat(params.values).doesNotContain("우유 사기")
+    }
+
+    @Test
+    fun `새 할 일은 Room 방출에 나타난 뒤 추가 시트를 닫는다`() = runTest {
+        val home = MutableStateFlow(listOf(parent))
+        coEvery { addTodo(any(), any(), any(), any()) } returns AddedTodo(
+            id = "new-id",
+            isReminderRejected = false,
+        )
+        val vm = viewModel(home)
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+
+        vm.handleIntent(
+            TodoContract.Intent.SubmitNewTodo(
+                title = "우유 사기",
+                estimatedMinutes = 15,
+                memo = null,
+                remindAt = null,
+            ),
+        )
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+
+        home.value = listOf(parent, todo(id = "new-id"))
+        yield()
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
+        assertThat(vm.uiState.value.items.map(Todo::id)).contains("new-id")
     }
 
     @Test

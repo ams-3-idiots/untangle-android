@@ -54,6 +54,7 @@ internal class TodoViewModel @Inject constructor(
     /** plain map으로 충분한 이유: 모든 접근이 메인 디스패처(인텐트 처리 + [viewModelScope] 재개)다. */
     private val completionJobs = mutableMapOf<String, Job>()
     private var feedbackCheckJob: Job? = null
+    private var addTodoInFlight = false
 
     init {
         todoRepository.observeHomeTasks()
@@ -115,21 +116,28 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.AddSheetClosed)
 
             is TodoContract.Intent.SubmitNewTodo -> {
-                dispatch(TodoContract.Event.AddSheetClosed)
+                if (addTodoInFlight) return
+                addTodoInFlight = true
                 viewModelScope.launch {
-                    val remindAt = intent.remindAt?.atLogicalToday()
-                    val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, remindAt)
-                    if (!added.isReminderRejected) analyticsHelper.logReminderChanged(added.id, null, remindAt)
-                    analyticsHelper.logTaskCreated(
-                        taskId = added.id,
-                        sizeAtCreation = intent.estimatedMinutes,
-                        titleLength = intent.title.trim().length,
-                    )
-                    if (added.isReminderRejected) {
-                        notifyReminderRejected()
+                    try {
+                        val remindAt = intent.remindAt?.atLogicalToday()
+                        val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, remindAt)
+                        if (!added.isReminderRejected) analyticsHelper.logReminderChanged(added.id, null, remindAt)
+                        analyticsHelper.logTaskCreated(
+                            taskId = added.id,
+                            sizeAtCreation = intent.estimatedMinutes,
+                            titleLength = intent.title.trim().length,
+                        )
+                        uiState.first { state -> state.items.any { it.id == added.id } }
+                        dispatch(TodoContract.Event.AddSheetClosed)
+                        if (added.isReminderRejected) {
+                            notifyReminderRejected()
+                        }
+                        // 삽입이 홈 관찰에 반영된 뒤에 묻는다 — 앞에서 부르면 방금 적은 행을 못 본다.
+                        askFeedbackIfIdle()
+                    } finally {
+                        addTodoInFlight = false
                     }
-                    // 삽입이 끝난 뒤에 묻는다 — 앞에서 부르면 판정이 방금 적은 행을 못 본다.
-                    askFeedbackIfIdle()
                 }
             }
 
