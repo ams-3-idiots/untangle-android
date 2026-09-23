@@ -20,7 +20,7 @@
 | `UntangleDatabase` | internal | `@Database(version = 9, exportSchema = true)`. DI만 생성. |
 | `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` 제공, **`Migration` 등록처**(`buildUntangleDatabase`). |
 
-컬럼별 의미·포맷은 Entity KDoc이, 쿼리별 계약은 DAO KDoc이 그 자리에서 말한다. 동작 불변식은 `TaskDaoTest`·`FocusRecordDaoTest`·`DatabaseMigrationPolicyTest`가 잠근다 — 여기 산문으로 옮겨 적지 말 것.
+컬럼별 의미·포맷은 Entity KDoc이, 쿼리별 계약은 DAO KDoc이 그 자리에서 말한다. 동작 불변식은 `TaskDao*Test`(쿼리 가족별 파일, 공통 픽스처 `TaskDaoTestBase`)·`FocusRecordDaoTest`·`DatabaseMigrationPolicyTest`가 잠근다 — 여기 산문으로 옮겨 적지 말 것.
 
 ## 여기 두지 않는 것
 - **도메인 타입·ACL 매핑** — 공유 도메인 모듈은 없다. Entity↔domain 매핑은 소비자 피처 `data/repository/`가 자기 `domain/model` 타입으로 한다.
