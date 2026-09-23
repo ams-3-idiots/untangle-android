@@ -10,8 +10,10 @@ import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.HomeCardUiState
+import com.untangle.feature.todo.presentation.contract.state.PickCandidateUiState
 import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.pickCandidates
 import com.untangle.feature.todo.presentation.contract.state.toCardUiState
 import java.time.LocalTime
 
@@ -38,6 +40,13 @@ internal interface TodoContract {
          */
         val card: HomeCardUiState?
             get() = (home as? TodoHomeUiState.Success)?.toCardUiState(cardState)
+
+        /**
+         * 다음 작업 고르기 시트의 후보. 시트가 닫혀 있어도 계산된다 — 하단 '다음 작업 고르기' 버튼이
+         * 후보가 없을 때 비활성으로 그려야 해서다.
+         */
+        val pickCandidates: List<PickCandidateUiState>
+            get() = (home as? TodoHomeUiState.Success)?.pickCandidates(card?.now?.id).orEmpty()
     }
 
     sealed interface Intent : BaseContract.Intent {

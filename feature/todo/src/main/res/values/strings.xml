@@ -88,6 +88,14 @@
     <string name="todo_card_cd_view_card">카드로 보기</string>
     <string name="todo_card_cd_view_list">목록으로 보기</string>
 
+    <!-- 다음 작업 고르기 시트 — 정본은 Figma 08·09·10. 찾기 필드는 없다. -->
+    <string name="todo_pick_title">다음에 뭐 할까요?</string>
+    <string name="todo_pick_no_subtasks">하위 작업 없음</string>
+    <string name="todo_pick_next_up">다음에 올라올 것</string>
+    <string name="todo_pick_confirm">다음으로</string>
+    <!-- 완료/전체 하위 작업 수 — 세트 행과 하위를 전부 완료한 단독 행이 같은 표기를 쓴다. -->
+    <string name="todo_pick_subtask_count">%1$d/%2$d</string>
+
     <!-- 보관함 — 홈 햄버거 메뉴 항목과 화면 제목이 같은 말이라 한 키다. -->
     <string name="todo_archive">보관함</string>
     <string name="todo_archive_empty_title">보관함이 비어 있어요</string>

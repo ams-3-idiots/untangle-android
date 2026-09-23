@@ -12,6 +12,7 @@ import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import io.mockk.coEvery
@@ -20,6 +21,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -167,7 +169,11 @@ class TodoCardViewModelTest {
 
     @Test
     fun `시트는 세트를 펼치거나 단독을 고르고 둘 중 하나만 남는다`() = runTest {
-        val set = todo(id = "p1", subtasks = listOf(subtask(id = "s1", parentId = "p1")))
+        // s1 이 지금이라 p1 은 s2 를 고를 세트로 남는다.
+        val set = todo(
+            id = "p1",
+            subtasks = listOf(subtask(id = "s1", parentId = "p1"), subtask(id = "s2", parentId = "p1")),
+        )
         val vm = viewModel(set, todo(id = "p2"))
         vm.handleIntent(TodoContract.Intent.OpenPickSheet)
 
@@ -180,8 +186,48 @@ class TodoCardViewModelTest {
         assertThat(vm.uiState.value.pick?.selectedSingleId).isEqualTo("p2")
     }
 
-    private fun viewModel(vararg todos: Todo): TodoViewModel {
-        every { todoRepository.observeHomeTasks() } returns flowOf(todos.toList())
+    @Test
+    fun `후보가 하나도 없으면 시트를 열지 않는다`() = runTest {
+        // 지금이 부모 자신인 할 일 하나뿐이라 고를 것이 없다.
+        val vm = viewModel(todo(id = "p1"))
+
+        vm.handleIntent(TodoContract.Intent.OpenPickSheet)
+
+        assertThat(vm.uiState.value.pickCandidates).isEmpty()
+        assertThat(vm.uiState.value.pick).isNull()
+    }
+
+    @Test
+    fun `후보에 없는 행은 시트의 선택으로 받지 않는다`() = runTest {
+        val vm = viewModel(todo(id = "p1"), todo(id = "p2"))
+        vm.handleIntent(TodoContract.Intent.OpenPickSheet)
+
+        // p1 은 지금 행동이라 후보가 아니다.
+        vm.handleIntent(TodoContract.Intent.SelectPickRow("p1"))
+
+        assertThat(vm.uiState.value.pick).isEqualTo(PickSheetUiState())
+    }
+
+    @Test
+    fun `시트가 열린 사이 펼친 세트가 후보에서 사라지면 펼침만 푼다`() = runTest {
+        val set = todo(id = "p1", subtasks = listOf(subtask(id = "s1", parentId = "p1")))
+        val single = todo(id = "p2")
+        val todos = MutableStateFlow(listOf(single, set))
+        val vm = viewModel(todos)
+        vm.handleIntent(TodoContract.Intent.OpenPickSheet)
+        vm.handleIntent(TodoContract.Intent.SelectPickRow("p1"))
+        assertThat(vm.uiState.value.pick?.expandedSetId).isEqualTo("p1")
+
+        // 유일한 미완료 하위가 다른 경로에서 완료되면 p1 은 세트가 아니라 부모 자신이 행동인 단독이 된다.
+        todos.value = listOf(single, set.copy(subtasks = listOf(subtask(id = "s1", parentId = "p1", isDone = true))))
+
+        assertThat(vm.uiState.value.pick).isEqualTo(PickSheetUiState())
+    }
+
+    private fun viewModel(vararg todos: Todo): TodoViewModel = viewModel(flowOf(todos.toList()))
+
+    private fun viewModel(todos: Flow<List<Todo>>): TodoViewModel {
+        every { todoRepository.observeHomeTasks() } returns todos
         every { todoRepository.observeHomeCardState() } returns cardState
         return TodoViewModel(
             addTodoUseCase = mockk<AddTodoUseCase>(relaxed = true),
