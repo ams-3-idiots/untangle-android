@@ -1,41 +1,18 @@
 package com.untangle.feature.widget.presentation
 
 import android.content.Context
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.unit.dp
 import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.LocalContext
-import androidx.glance.LocalSize
-import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.background
-import androidx.glance.layout.Column
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
 import com.untangle.feature.widget.data.di.widgetEntryPoint
-import com.untangle.feature.widget.domain.model.WidgetTask
-import com.untangle.feature.widget.presentation.component.WidgetEmptyList
-import com.untangle.feature.widget.presentation.component.WidgetHeader
-import com.untangle.feature.widget.presentation.component.WidgetTaskList
-import com.untangle.feature.widget.widgetHomeUri
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private val WIDGET_CORNER_RADIUS = 28.dp
-
-/** 로그인 게이트를 한 Activity에 유지하고 feature → app 의존 없이 정규화된 이름으로 연다. */
-private const val MAIN_ACTIVITY = "com.untangle.app.MainActivity"
 
 internal class TodayTasksWidget : GlanceAppWidget() {
 
@@ -50,62 +27,30 @@ internal class TodayTasksWidget : GlanceAppWidget() {
         val initial = repository.load()
         provideContent {
             val tasks by repository.observe().collectAsState(initial)
-            val checkFeedback = remember { WidgetCheckFeedbackState() }
+            val checkAnimation = remember { WidgetCheckAnimationState() }
             val actionScope = rememberCoroutineScope()
             TodayTasksWidgetContent(
-                tasks = tasks,
-                checkingTaskIds = checkFeedback.taskIds,
-                onCheckTask = { taskId ->
-                    if (checkFeedback.begin(taskId)) {
+                tasks = checkAnimation.mergeWith(tasks),
+                checkFrames = checkAnimation.frames,
+                onCheckTask = { task, index ->
+                    if (checkAnimation.begin(task, index)) {
                         actionScope.launch {
+                            // 저장은 탭과 동시에 시작한다. 200ms는 Room 쓰기 대기가 아니라
+                            // RemoteViews에 체크 글리프의 크기 프레임을 보내는 시간이다.
+                            val write = async { runCatching { repository.markDone(task.id) } }
                             try {
-                                delay(CHECK_FEEDBACK_MILLIS)
-                                repository.markDone(taskId)
+                                repeat(CHECK_ANIMATION_FRAME_COUNT - 1) {
+                                    delay(CHECK_ANIMATION_FRAME_MILLIS)
+                                    checkAnimation.advance(task.id)
+                                }
+                                delay(CHECK_ANIMATION_FRAME_MILLIS)
+                                write.await().getOrThrow()
                             } finally {
-                                checkFeedback.finish(taskId)
+                                checkAnimation.finish(task.id)
                             }
                         }
                     }
                 },
-            )
-        }
-    }
-}
-
-@Composable
-private fun TodayTasksWidgetContent(
-    tasks: List<WidgetTask>,
-    checkingTaskIds: Set<String>,
-    onCheckTask: (String) -> Unit,
-) {
-    val size = LocalSize.current
-    val layout = widgetLayoutFor(size.width)
-    // 글자 크기가 `sp` 라 행 높이가 사용자의 글꼴 배율을 탄다.
-    val metrics = WidgetMetrics.of(layout, LocalContext.current.resources.configuration.fontScale)
-    val listHeight = metrics.listHeight(size.height)
-
-    Column(
-        modifier = GlanceModifier
-            .fillMaxSize()
-            .appWidgetBackground()
-            .background(WidgetColors.surface)
-            .cornerRadius(WIDGET_CORNER_RADIUS)
-            // 헤더·빈 상태·여백은 앱 홈만 연다. 안쪽의 `+`·제목·체크박스가 자기 영역을 가져간다.
-            .clickable(openApp(widgetHomeUri()))
-            .padding(metrics.padding),
-    ) {
-        WidgetHeader(layout = layout, remainingCount = tasks.size)
-        Spacer(GlanceModifier.height(metrics.headerGap))
-        if (tasks.isEmpty()) {
-            WidgetEmptyList(layout = layout, metrics = metrics, listHeight = listHeight)
-        } else {
-            WidgetTaskList(
-                layout = layout,
-                metrics = metrics,
-                rows = tasks,
-                listHeight = listHeight,
-                checkingTaskIds = checkingTaskIds,
-                onCheckTask = onCheckTask,
             )
         }
     }
