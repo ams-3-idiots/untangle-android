@@ -1,7 +1,11 @@
 package com.untangle.feature.widget
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.widget.presentation.WidgetSurface
+import io.mockk.mockk
+import io.mockk.verify
+import io.mockk.verifySequence
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -12,15 +16,15 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class WidgetPresenceTest {
 
-    private val analytics = FakeAnalyticsHelper()
+    private val analytics = mockk<AnalyticsHelper>(relaxed = true)
 
     @Test
     fun sync_writesTheProperty_withoutLoggingAChange() = runTest {
         presence(attached = 2).sync()
 
         // 앱 시작·주기 갱신은 값을 맞추기만 한다 — 그때마다 배치 이벤트가 나가면 안 된다.
-        assertThat(analytics.userProperties).containsExactly(WIDGET_COUNT to "2+")
-        assertThat(analytics.events).isEmpty()
+        verify(exactly = 1) { analytics.setUserProperty(WIDGET_COUNT, "2+") }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test
@@ -31,9 +35,10 @@ class WidgetPresenceTest {
         assertThat(finished).isFalse()
         runCurrent()
 
-        assertThat(analytics.events.map { it.type }).containsExactly("widget_placed")
-        assertThat(analytics.events.single().params).containsExactly(WIDGET_COUNT, 1)
-        assertThat(analytics.userProperties).containsExactly(WIDGET_COUNT to "1")
+        verifySequence {
+            analytics.setUserProperty(WIDGET_COUNT, "1")
+            analytics.logEvent("widget_placed", mapOf(WIDGET_COUNT to 1))
+        }
         assertThat(finished).isTrue()
     }
 
@@ -45,8 +50,10 @@ class WidgetPresenceTest {
         assertThat(finished).isFalse()
         runCurrent()
 
-        assertThat(analytics.events.map { it.type }).containsExactly("widget_removed")
-        assertThat(analytics.userProperties).containsExactly(WIDGET_COUNT to "0")
+        verifySequence {
+            analytics.setUserProperty(WIDGET_COUNT, "0")
+            analytics.logEvent("widget_removed", mapOf(WIDGET_COUNT to 0))
+        }
         assertThat(finished).isTrue()
     }
 
@@ -61,7 +68,7 @@ class WidgetPresenceTest {
         runCurrent()
 
         assertThat(surface.reads).isEqualTo(2)
-        assertThat(analytics.userProperties).containsExactly(WIDGET_COUNT to "2+", WIDGET_COUNT to "2+")
+        verify(exactly = 2) { analytics.setUserProperty(WIDGET_COUNT, "2+") }
     }
 
     @Test
@@ -75,16 +82,16 @@ class WidgetPresenceTest {
         presence.reportDetachedAsync { finished += "removed" }
         runCurrent()
 
-        assertThat(analytics.events).isEmpty()
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
         surface.releaseFirstRead.complete(Unit)
         runCurrent()
 
-        assertThat(analytics.events.map { it.type })
-            .containsExactly("widget_placed", "widget_removed")
-            .inOrder()
-        assertThat(analytics.userProperties)
-            .containsExactly(WIDGET_COUNT to "1", WIDGET_COUNT to "0")
-            .inOrder()
+        verifySequence {
+            analytics.setUserProperty(WIDGET_COUNT, "1")
+            analytics.logEvent("widget_placed", mapOf(WIDGET_COUNT to 1))
+            analytics.setUserProperty(WIDGET_COUNT, "0")
+            analytics.logEvent("widget_removed", mapOf(WIDGET_COUNT to 0))
+        }
         assertThat(finished).containsExactly("placed", "removed").inOrder()
     }
 
