@@ -3,17 +3,22 @@ package com.untangle.feature.todo.presentation.contract
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
+import com.untangle.feature.todo.domain.model.HomeCardState
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
+import com.untangle.feature.todo.presentation.contract.state.HomeCardUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.toCardUiState
 import java.time.LocalTime
 
 internal interface TodoContract {
 
     data class State(
         val home: TodoHomeUiState = TodoHomeUiState.Loading,
+        /** 사용자가 바꾼 지금·다음과 뷰 모드. 쓰는 쪽이 직전 값을 알아야 해서 파생이 아니라 값으로 든다. */
+        val cardState: HomeCardState = HomeCardState.Derived,
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
         val edit: EditSheetUiState? = null,
@@ -22,6 +27,13 @@ internal interface TodoContract {
 
         val items: List<Todo>
             get() = (home as? TodoHomeUiState.Success)?.items.orEmpty()
+
+        /**
+         * 카드 뷰가 그리는 지금·다음. 로딩과 오늘 0개 빈 상태에서는 null 이다 — 그 둘은 뷰 모드와
+         * 무관하게 기존 본문을 그린다.
+         */
+        val card: HomeCardUiState?
+            get() = (home as? TodoHomeUiState.Success)?.toCardUiState(cardState)
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -107,7 +119,8 @@ internal interface TodoContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
 
-        data class HomeLoaded(val todos: List<Todo>) : Event
+        /** 홈 스트림과 덮어쓰기 스트림이 합쳐진 한 방출. 둘을 따로 받으면 한 프레임이 어긋난다. */
+        data class HomeLoaded(val todos: List<Todo>, val cardState: HomeCardState) : Event
 
         data object AddSheetOpened : Event
 

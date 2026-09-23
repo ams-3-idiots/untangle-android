@@ -1,6 +1,9 @@
 package com.untangle.feature.todo.domain.repository
 
 import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.HomeCardState
+import com.untangle.feature.todo.domain.model.HomeViewMode
+import com.untangle.feature.todo.domain.model.NextOrigin
 import com.untangle.feature.todo.domain.model.Todo
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
@@ -16,6 +19,19 @@ internal interface TodoRepository {
      * done 블록. 각 [Todo.subtasks]는 이미 채워져 방출된다.
      */
     fun observeHomeTasks(): Flow<List<Todo>>
+
+    /**
+     * 사용자가 카드 뷰에서 바꾼 지금·다음과 뷰 모드. [observeHomeTasks]와 다른 저장소에 있어 화면이
+     * 두 스트림을 합친다 — 할 일 행과 수명이 다르고(하루 경계로 버린다) 공동 DDL을 건드리지 않는다.
+     *
+     * 하루가 지난 값은 여기서 이미 걸러져 [HomeCardState.Derived]로 온다.
+     */
+    fun observeHomeCardState(): Flow<HomeCardState>
+
+    /** 완료·교환·고르기가 지금·다음을 한 번에 쓴다. 뷰 모드는 건드리지 않는다. */
+    suspend fun setNowNext(nowActionId: String?, nextActionId: String?, nextOrigin: NextOrigin?)
+
+    suspend fun setViewMode(mode: HomeViewMode)
 
     /** 홈과 달리 **날짜 필터가 없다** — 보관함은 전체 기간을 모아 보는 화면이다. */
     fun observeArchived(): Flow<List<Todo>>

@@ -10,6 +10,9 @@ import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.todo.data.mapper.toCode
 import com.untangle.feature.todo.data.mapper.toDomain
 import com.untangle.feature.todo.data.mapper.toSubtask
+import com.untangle.feature.todo.domain.model.HomeCardState
+import com.untangle.feature.todo.domain.model.HomeViewMode
+import com.untangle.feature.todo.domain.model.NextOrigin
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
@@ -52,6 +55,27 @@ internal class TodoRepositoryImpl internal constructor(
 
     override fun observeArchived(): Flow<List<Todo>> =
         dao.observeArchived().map { rows -> rows.map(TaskEntity::toDomain) }
+
+    /**
+     * 날짜 키를 여기서 찍는다 — `domain/`은 `core:common`을 의존하지 않으므로 논리적 오늘을
+     * 아는 자리가 이 구현이다. [observeHomeTasks]와 같은 한계를 갖는다(구독 시점 1회 계산).
+     */
+    override fun observeHomeCardState(): Flow<HomeCardState> =
+        userPreferences.homeCardState.map { stored -> stored.toDomain(logicalTodayKey(clock)) }
+
+    override suspend fun setNowNext(
+        nowActionId: String?,
+        nextActionId: String?,
+        nextOrigin: NextOrigin?,
+    ) = userPreferences.setHomeNowNext(
+        nowTaskId = nowActionId,
+        nextTaskId = nextActionId,
+        nextOrigin = nextOrigin?.toCode(),
+        day = logicalTodayKey(clock),
+    )
+
+    override suspend fun setViewMode(mode: HomeViewMode) =
+        userPreferences.setHomeViewMode(mode.toCode(), logicalTodayKey(clock))
 
     override suspend fun add(
         title: String,
