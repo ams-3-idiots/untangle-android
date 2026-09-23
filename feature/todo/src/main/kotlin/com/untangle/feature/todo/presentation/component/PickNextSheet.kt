@@ -42,15 +42,14 @@ internal const val PICK_ROW_TEST_TAG = "pick_row"
 internal const val PICK_CONFIRM_TEST_TAG = "pick_confirm"
 
 // Figma 실측의 1회성 치수 — UntangleDimens 슬롯에 대응하지 않는다.
-/** 펼치거나 고른 행의 보더. 접힌 행은 hairline 이다. */
 private val SelectedBorder = 1.5.dp
 private val TrailingIconSize = 16.dp
 private val PendingRingSize = 20.dp
 private val PendingRowMinHeight = 34.dp
 
 /**
- * 다음 작업 고르기. 후보 행은 세트와 단독 두 모양이고, 펼친 세트나 고른 단독 행 바로 아래에만
- * '다음으로'가 온다 — 고른 것이 없을 때 누를 수 있는 버튼을 내보내지 않는다.
+ * '다음으로'는 펼친 세트나 고른 단독 행 바로 아래에만 둔다 — 고른 것이 없을 때 누를 수 있는
+ * 버튼을 내보내지 않는다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,8 +105,8 @@ internal fun PickNextSheet(
 }
 
 /**
- * 세트 행. 펼치면 지금을 뺀 미완료 하위 목록이 보이고 첫 행에 '다음에 올라올 것'이 붙는다. 하위 행은
- * 표시만 한다 — 체크 원처럼 보이는 링은 장식이고 탭을 받지 않는다.
+ * 탭은 헤더 Row 만 받는다 — 하위 행은 표시 전용이고 체크 원처럼 보이는 링도 장식이라,
+ * 바깥을 누르게 두면 스펙이 탭 대상이 아니라고 정한 행이 눌린다.
  */
 @Composable
 private fun SetRow(
@@ -121,7 +120,6 @@ private fun SetRow(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .pressScaleClickable(onClick = onClick)
             .candidateFrame(isSelected = isExpanded, background = colors.background.basic)
             .testTag(PICK_ROW_TEST_TAG),
     ) {
@@ -130,6 +128,7 @@ private fun SetRow(
             horizontalArrangement = Arrangement.spacedBy(dimens.space1),
             modifier = Modifier
                 .fillMaxWidth()
+                .pressScaleClickable(onClick = onClick)
                 .padding(horizontal = dimens.space4, vertical = dimens.space4),
         ) {
             Text(
@@ -217,10 +216,7 @@ private fun PendingRow(
     }
 }
 
-/**
- * 단독 행. 고르면 연보라 채움과 보라 보더로 바뀐다(Figma 10). 하위 작업이 하나도 없으면 '하위 작업
- * 없음'을 적고, 전부 완료한 하위가 있으면 세트처럼 그 수를 적되 펼침 화살표는 없다.
- */
+/** 하위를 전부 완료해 단독이 된 부모는 '하위 작업 없음' 대신 n/n 을 적는다 — 하위가 있었다는 사실이 지워진다. */
 @Composable
 private fun SingleRow(
     candidate: PickCandidateUiState.Single,
@@ -282,7 +278,6 @@ private fun SubtaskCount(completed: Int, total: Int) {
     )
 }
 
-/** 후보 행의 테두리. 고른 행만 보라 보더가 굵고, 그 밖은 hairline 회색이다. */
 @Composable
 private fun Modifier.candidateFrame(isSelected: Boolean, background: Color): Modifier {
     val colors = UntangleTheme.colors

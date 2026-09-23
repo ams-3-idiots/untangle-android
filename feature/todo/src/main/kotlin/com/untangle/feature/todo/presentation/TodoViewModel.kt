@@ -96,7 +96,10 @@ internal class TodoViewModel @Inject constructor(
 
             // 후보가 하나도 없으면 열지 않는다 — 고를 것이 없는 빈 시트를 내보내지 않는다.
             TodoContract.Intent.OpenPickSheet ->
-                if (currentState.pickCandidates.isNotEmpty()) dispatch(TodoContract.Event.PickSheetOpened)
+                if (currentState.pickCandidates.isNotEmpty()) {
+                    cancelFeedbackCheck()
+                    dispatch(TodoContract.Event.PickSheetOpened)
+                }
 
             TodoContract.Intent.ClosePickSheet ->
                 dispatch(TodoContract.Event.PickSheetClosed)
@@ -651,6 +654,10 @@ internal class TodoViewModel @Inject constructor(
      * 다른 시트·메뉴가 떠 있으면 청하지 않는다 — 시트 둘이 겹치고, 그 상태로 마커를 박으면 보지도
      * 못한 요청이 소진된다. 알림 탭으로 상세 시트가 열린 진입이 그 자리다.
      */
+    /**
+     * 유휴 판정은 판정 **뒤에** 한 번 더 한다 — [checkFeedbackDueUseCase] 가 중단된 사이 사용자가 연
+     * 시트 위로 피드백 시트가 겹쳐 뜨면, 그것을 닫아야 원래 시트가 다시 보인다.
+     */
     private fun askFeedbackIfIdle() {
         if (!isFeedbackSurfaceIdle()) return
         feedbackCheckJob?.cancel()
@@ -669,7 +676,7 @@ internal class TodoViewModel @Inject constructor(
     private fun isFeedbackSurfaceIdle(): Boolean {
         val state = currentState
         return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
-            state.edit == null
+            state.edit == null && state.pick == null
     }
 
     private fun TodoContract.State.updateSuccess(
