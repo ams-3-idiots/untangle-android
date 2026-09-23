@@ -3,7 +3,6 @@ package com.untangle.feature.todo
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.domain.model.TaskStatus
-import com.untangle.feature.todo.presentation.contract.ViewChangeSource
 
 /**
  * 이 슬라이스 이벤트 택소노미의 단일 출처. 이름·키·wire 값은 **BigQuery 컬럼 계약**이라
@@ -165,15 +164,12 @@ internal fun AnalyticsHelper.logNextPicked(taskId: String, parentId: String?, ki
 )
 
 /**
- * 헤더 토글 또는 전부 완료 본문의 '할 일 전체 보기'. **저장된 값으로 시작할 때는 부르지 않는다** — 시작을
- * 찍으면 매 진입이 전환으로 세어진다.
+ * 헤더 토글. 뷰 모드를 바꾸는 자리가 토글 하나라 출처 값이 없다. **저장된 값으로 시작할 때는 부르지
+ * 않는다** — 시작을 찍으면 매 진입이 전환으로 세어진다.
  */
-internal fun AnalyticsHelper.logHomeViewChanged(to: HomeViewMode, source: ViewChangeSource) = logEvent(
+internal fun AnalyticsHelper.logHomeViewChanged(to: HomeViewMode) = logEvent(
     type = EVENT_HOME_VIEW_CHANGED,
-    params = mapOf(
-        PARAM_TO to to.toAnalyticsValue(),
-        PARAM_SOURCE to source.toAnalyticsValue(),
-    ),
+    params = mapOf(PARAM_TO to to.toAnalyticsValue()),
 )
 
 /**
@@ -199,11 +195,6 @@ private fun TaskStatusSource.toAnalyticsValue(): String = when (this) {
 private fun PickedKind.toAnalyticsValue(): String = when (this) {
     PickedKind.SET -> "set"
     PickedKind.SINGLE -> "single"
-}
-
-private fun ViewChangeSource.toAnalyticsValue(): String = when (this) {
-    ViewChangeSource.TOGGLE -> "toggle"
-    ViewChangeSource.EMPTY_CTA -> "empty_cta"
 }
 
 internal fun AnalyticsHelper.logReminderChanged(taskId: String, before: java.time.Instant?, after: java.time.Instant?) {

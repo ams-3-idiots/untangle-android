@@ -14,7 +14,6 @@ import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
-import com.untangle.feature.todo.presentation.contract.ViewChangeSource
 import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
@@ -396,24 +395,13 @@ class TodoCardViewModelTest {
         val vm = viewModel(todo(id = "p1"))
 
         // 이미 선택된 칸을 다시 누른 것은 전환이 아니다.
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.TOGGLE))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
         coVerify(exactly = 0) { todoRepository.setViewMode(any()) }
         assertThat(analytics.ofType("home_view_changed")).isEmpty()
 
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD, ViewChangeSource.TOGGLE))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD))
         coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.CARD) }
-        assertThat(analytics.single("home_view_changed")).containsExactly(
-            "to", "card",
-            "source", "toggle",
-        )
-
-        cardState.value = HomeCardState.Derived
-        analytics.events.clear()
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.EMPTY_CTA))
-        assertThat(analytics.single("home_view_changed")).containsExactly(
-            "to", "list",
-            "source", "empty_cta",
-        )
+        assertThat(analytics.single("home_view_changed")).containsExactly("to", "card")
     }
 
     @Test
@@ -432,8 +420,8 @@ class TodoCardViewModelTest {
         val vm = viewModel(todo(id = "p1"))
 
         // cardState 는 아직 card 다 — 저장된 값만 보면 둘째 입력이 \'같은 값\' 으로 버려진다.
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.TOGGLE))
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD, ViewChangeSource.TOGGLE))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD))
 
         coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.LIST) }
         coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.CARD) }
@@ -445,8 +433,8 @@ class TodoCardViewModelTest {
     fun `저장이 돌아오기 전에 같은 뷰를 다시 누르면 한 번만 쓴다`() = runTest {
         val vm = viewModel(todo(id = "p1"))
 
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.TOGGLE))
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.TOGGLE))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
 
         coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.LIST) }
         assertThat(analytics.ofType("home_view_changed")).hasSize(1)

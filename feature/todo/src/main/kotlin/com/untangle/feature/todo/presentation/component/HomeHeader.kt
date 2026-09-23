@@ -34,7 +34,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.presentation.contract.TodoContract
-import com.untangle.feature.todo.presentation.contract.ViewChangeSource
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -169,13 +168,13 @@ private fun ViewModeToggle(
             icon = UntangleIcons.Menu,
             contentDescription = stringResource(R.string.todo_card_cd_view_list),
             isSelected = mode == HomeViewMode.LIST,
-            onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.TOGGLE)) },
+            onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST)) },
         )
         ViewModeSlot(
             icon = UntangleIcons.Box,
             contentDescription = stringResource(R.string.todo_card_cd_view_card),
             isSelected = mode == HomeViewMode.CARD,
-            onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD, ViewChangeSource.TOGGLE)) },
+            onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD)) },
         )
     }
 }

@@ -75,8 +75,8 @@ internal interface TodoContract {
         /** 시트의 '다음으로' — 다음 자리 하나만 덮어쓴다. */
         data class PickNext(val actionId: String) : Intent
 
-        /** 헤더 토글이 쓴다 — 뷰 모드를 바꾸는 자리는 이것 하나다. [source] 는 계측만 가른다. */
-        data class SetViewMode(val mode: HomeViewMode, val source: ViewChangeSource) : Intent
+        /** 헤더 토글이 쓴다 — 뷰 모드를 바꾸는 자리는 이것 하나다. */
+        data class SetViewMode(val mode: HomeViewMode) : Intent
 
         data class EditTodo(val id: String) : Intent
 
@@ -211,4 +211,3 @@ internal interface TodoContract {
 }
 
 /** 뷰 모드를 바꾸는 자리는 둘이지만 값은 하나다 — 이 구분은 어디서 바꿨는지를 재는 데만 쓴다. */
-internal enum class ViewChangeSource { TOGGLE, EMPTY_CTA }

@@ -108,7 +108,7 @@
 | task_status_changed | 카드 뷰 완료 버튼 | 기존 파라미터 + source=card. 목록 뷰의 체크는 source를 싣지 않는다 |
 | now_card_swapped | 뒷 카드 탭(교환 쓰기 직후) | task_id(뒤로 보내진 행동 — 탭 직전의 지금), parent_id(그 행동이 하위 작업일 때의 부모) |
 | next_picked | 시트의 '다음으로'(고르기 쓰기 직후) | task_id, kind(set/single), parent_id(kind=set일 때만) |
-| home_view_changed | 헤더 토글 또는 전부 완료 본문의 '할 일 전체 보기' | to(card/list), source(toggle/empty_cta) |
+| home_view_changed | 헤더 토글 | to(card/list) |
 | task_list_viewed | 기존과 같이 로딩이 끝난 첫 상태 | 기존 파라미터 + view(card/list — 첫 상태가 그려진 뷰 모드) |
 
 - 이벤트 이름·파라미터 키·wire 값은 `feature/todo`의 `TodoAnalytics.kt` 한 곳에 있고 호출은 `TodoViewModel`이 Intent를 처리하며 쓰기를 부른 자리에서만 한다.
