@@ -45,6 +45,7 @@ import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
 import com.untangle.feature.todo.presentation.component.NowNextStack
+import com.untangle.feature.todo.presentation.component.PickNextSheet
 import com.untangle.feature.todo.presentation.component.homeItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.HomeCardUiState
@@ -111,6 +112,7 @@ internal fun TodoScreen(
                     } else {
                         TodoCardBody(
                             card = state.card,
+                            hasCandidates = state.pickCandidates.isNotEmpty(),
                             onIntent = onIntent,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -154,6 +156,14 @@ internal fun TodoScreen(
         )
     }
 
+    state.pick?.let { pick ->
+        PickNextSheet(
+            candidates = state.pickCandidates,
+            sheet = pick,
+            onIntent = onIntent,
+        )
+    }
+
     state.feedbackStage?.let { stage ->
         FeedbackSheet(
             stage = stage,
@@ -191,11 +201,12 @@ private fun TodoEmptyBody(modifier: Modifier = Modifier) {
 /**
  * 카드 뷰 본문의 세 모양 — 지금 있음 · 다음 없음(스택 안에서 갈린다) · 전부 완료. 완료 버튼과
  * 하단 '다음 작업 고르기'는 앞 카드가 있을 때만 있다 — 전부 완료(Figma 05)에는 버튼이 없고,
- * 목록 뷰에는 카드 뷰의 버튼이 없다(사용자 결정).
+ * 목록 뷰에는 카드 뷰의 버튼이 없다(사용자 결정). 고를 후보가 없으면 '다음 작업 고르기'는 비활성이다.
  */
 @Composable
 private fun TodoCardBody(
     card: HomeCardUiState?,
+    hasCandidates: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -227,6 +238,7 @@ private fun TodoCardBody(
             style = UntangleButtonStyle.Outlined,
             role = UntangleButtonRole.Assistive,
             leadingIcon = UntangleIcons.Align,
+            enabled = hasCandidates,
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()

@@ -49,6 +49,13 @@ class HomeCardStateMapperTest {
     }
 
     @Test
+    fun `뷰 모드 값이 없으면 오늘 키라도 카드다`() {
+        // 지금·다음만 쓴 날에는 뷰 모드 키가 비어 있을 수 있다 — 하루의 시작 화면은 카드다.
+        assertThat(stored(day = TODAY, viewMode = null).toDomain(TODAY).viewMode)
+            .isEqualTo(HomeViewMode.CARD)
+    }
+
+    @Test
     fun `도메인 값과 저장 코드가 왕복한다`() {
         // 호출부가 문자열을 직접 적지 않도록 대응표를 한 곳에 두었다는 사실을 잠근다.
         assertThat(NextOrigin.SENT_BACK.toCode()).isEqualTo("sent_back")

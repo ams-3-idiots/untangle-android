@@ -23,7 +23,7 @@
 | 패키지 | 내용 |
 | --- | --- |
 | `TodoAnalytics.kt`(루트) | 이 슬라이스 이벤트(`task_created`·`task_status_changed`·`task_list_viewed`·`task_detail_viewed`·`reminder_*`)의 이름·파라미터 키·wire 값 단일 출처. enum `.name`을 싣지 않고 `when`으로 명시 변환 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게 |
-| `presentation/` | `TodoScreen`·`TodoViewModel` · `contract/TodoContract`(State/Intent/SideEffect 통합, 전이는 `Event`+`reduce`) · `contract/state/`(`TodoHomeUiState`·`EditSheetUiState`·`FeedbackStageUiState`·`HomeCardUiState` — 행동 큐 파생이 여기 있다) · `archive/` · `revisit/` · `component/`(화면 전용 `internal` 컴포저블) · `ChatAutoOpenGate` |
+| `presentation/` | `TodoScreen`·`TodoViewModel` · `contract/TodoContract`(State/Intent/SideEffect 통합, 전이는 `Event`+`reduce`) · `contract/state/`(`TodoHomeUiState`·`EditSheetUiState`·`FeedbackStageUiState`·`HomeCardUiState`·`PickSheetUiState` — 행동 큐와 고르기 후보의 파생이 여기 있다) · `archive/` · `revisit/` · `component/`(화면 전용 `internal` 컴포저블) · `ChatAutoOpenGate` |
 | `domain/` | `model/`(서브패키지 없이 평탄) · `usecase/` · `repository/`(인터페이스 `TodoRepository`·`FeedbackRepository`) |
 | `data/repository/` | 구현 `TodoRepositoryImpl`(core:database `TaskDao` 주입)·`FeedbackRepositoryImpl` |
 | `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL · `HomeCardStateMapper.kt` — 저장 문자열 ↔ 도메인 enum 대응표와 날짜 키 판정 |

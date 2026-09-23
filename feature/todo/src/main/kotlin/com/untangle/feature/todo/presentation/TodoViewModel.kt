@@ -29,6 +29,7 @@ import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
+import com.untangle.feature.todo.presentation.contract.state.PickCandidateUiState
 import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.contract.state.toUiState
@@ -93,8 +94,9 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.SwapNowNext ->
                 onSwapNowNext()
 
+            // 후보가 하나도 없으면 열지 않는다 — 고를 것이 없는 빈 시트를 내보내지 않는다.
             TodoContract.Intent.OpenPickSheet ->
-                dispatch(TodoContract.Event.PickSheetOpened)
+                if (currentState.pickCandidates.isNotEmpty()) dispatch(TodoContract.Event.PickSheetOpened)
 
             TodoContract.Intent.ClosePickSheet ->
                 dispatch(TodoContract.Event.PickSheetClosed)
@@ -458,10 +460,10 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
-    /** 하위 작업이 남은 부모면 펼치고, 단독 행이면 고른 것으로 둔다. */
+    /** 세트 행이면 펼치고, 단독 행이면 고른 것으로 둔다. 후보에 없는 행은 받지 않는다. */
     private fun onSelectPickRow(parentId: String) {
-        val parent = currentState.items.firstOrNull { it.id == parentId } ?: return
-        val isSet = parent.subtasks.any { !it.isDone }
+        val candidate = currentState.pickCandidates.firstOrNull { it.parentId == parentId } ?: return
+        val isSet = candidate is PickCandidateUiState.Set
         dispatch(
             TodoContract.Event.PickRowSelected(
                 setId = parentId.takeIf { isSet },
@@ -564,7 +566,7 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.HomeLoaded -> {
                 // 방출마다 Success를 새로 만들므로 사용자 상호작용 값은 이전 Success에서 이어받는다.
                 val previous = state.home as? TodoHomeUiState.Success
-                state.copy(
+                val loaded = state.copy(
                     home = event.todos.toUiState(
                         collapsedIds = previous?.collapsedIds.orEmpty(),
                         // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
@@ -575,6 +577,8 @@ internal class TodoViewModel @Inject constructor(
                     // 완료한 할 일이 시트를 스스로 닫는다. 스냅샷·초안은 갱신하지 않는다 — 재방출이 편집 중인 값을 덮는다.
                     edit = state.edit?.takeIf { edit -> event.todos.any { it.id == edit.origin.id } },
                 )
+                // 고르기 시트는 이 방출의 후보를 그대로 따른다. 펼쳤던 세트가 후보에서 빠지면 펼침만 푼다.
+                loaded.copy(pick = state.pick?.retainIn(loaded.pickCandidates))
             }
 
             is TodoContract.Event.CompletionStarted ->
