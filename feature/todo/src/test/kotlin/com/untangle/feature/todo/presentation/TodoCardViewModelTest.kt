@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.HomeCardState
 import com.untangle.feature.todo.domain.model.NextOrigin
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
@@ -223,6 +224,44 @@ class TodoCardViewModelTest {
         todos.value = listOf(single, set.copy(subtasks = listOf(subtask(id = "s1", parentId = "p1", isDone = true))))
 
         assertThat(vm.uiState.value.pick).isEqualTo(PickSheetUiState())
+    }
+
+    @Test
+    fun `시트가 닫힌 뒤 도착한 행 탭은 시트를 되살리지 않는다`() = runTest {
+        val vm = viewModel(todo(id = "p1"), todo(id = "p2"), todo(id = "p3"))
+        vm.handleIntent(TodoContract.Intent.OpenPickSheet)
+        vm.handleIntent(TodoContract.Intent.PickNext("p2"))
+        assertThat(vm.uiState.value.pick).isNull()
+
+        // '다음으로'와 거의 동시에 누른 다른 행.
+        vm.handleIntent(TodoContract.Intent.SelectPickRow("p3"))
+
+        assertThat(vm.uiState.value.pick).isNull()
+    }
+
+    @Test
+    fun `시트가 열린 사이 후보가 하나도 남지 않으면 시트를 닫는다`() = runTest {
+        val todos = MutableStateFlow(listOf(todo(id = "p1"), todo(id = "p2")))
+        val vm = viewModel(todos)
+        vm.handleIntent(TodoContract.Intent.OpenPickSheet)
+        assertThat(vm.uiState.value.pick).isNotNull()
+
+        // 유일한 후보 p2 가 다른 경로(위젯 등)에서 완료된다.
+        todos.value = listOf(todo(id = "p1"), todo(id = "p2", status = TaskStatus.DONE))
+
+        assertThat(vm.uiState.value.pick).isNull()
+    }
+
+    @Test
+    fun `수정 시트가 열리면 고르기 시트는 닫힌다`() = runTest {
+        val vm = viewModel(todo(id = "p1"), todo(id = "p2"))
+        vm.handleIntent(TodoContract.Intent.OpenPickSheet)
+
+        // 알림 탭 진입은 시트가 열린 채 올 수 있다 — 시트 둘을 겹치지 않는다.
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("p2"))
+
+        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p2")
+        assertThat(vm.uiState.value.pick).isNull()
     }
 
     @Test

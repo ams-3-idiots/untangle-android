@@ -42,8 +42,7 @@ internal sealed interface PickCandidateUiState {
 
     /**
      * 미완료 하위 작업이 남은 부모. 펼치면 [pending] 이 보이고 그 첫 행이 고정된 행동이다 — 하위 행은
-     * 표시만 하고 탭 대상이 아니다. 셋째를 먼저 고르게 하면 그것이 지금이 된 뒤 다음이 다시 첫째로
-     * 파생되어 방금 건너뛴 것이 곧바로 되돌아온다.
+     * 표시만 하고 탭 대상이 아니다.
      */
     data class Set(
         override val parentId: String,
@@ -73,14 +72,16 @@ internal data class PickRowUiState(val id: String, val title: String)
 
 /**
  * 후보는 이 방출의 활성 부모 전부다. 완료·보관 부모는 [TodoHomeUiState.Success.active] 에 없어
- * 여기서도 없다. 커밋 대기 중인 행은 [TodoHomeUiState.Success.actionQueue] 와 같은 이유로 뺀다.
+ * 여기서도 없다. 커밋 대기 중인 행의 처리는 [TodoHomeUiState.Success.actionQueue] 와 같다 — 부모가
+ * 자신을 행동으로 올리는지는 `isDone` 만 보고, 커밋 대기 중인 하위 행은 그 뒤에 뺀다. 여기서 먼저
+ * 빼면 마지막 미완료 하위가 커밋 대기인 부모가 큐에는 없는데 후보에는 단독으로 오른다.
  *
  * @param nowActionId 지금 행동. 세트에서는 이것을 뺀 첫 미완료 하위가 고를 행동이고, 지금을 빼면
  *   미완료가 없는 세트와 지금이 부모 자신인 단독 행은 후보에서 빠진다.
  */
 internal fun TodoHomeUiState.Success.pickCandidates(nowActionId: String?): List<PickCandidateUiState> =
     active.mapNotNull { parent ->
-        val pending = parent.subtasks.filter { !it.isDone && it.id !in completingIds }
+        val pending = parent.subtasks.filter { !it.isDone }
         if (pending.isEmpty()) {
             if (parent.id == nowActionId || parent.id in completingIds) {
                 null
@@ -92,7 +93,9 @@ internal fun TodoHomeUiState.Success.pickCandidates(nowActionId: String?): List<
                 )
             }
         } else {
-            val rows = pending.filterNot { it.id == nowActionId }.map { PickRowUiState(it.id, it.title) }
+            val rows = pending
+                .filterNot { it.id == nowActionId || it.id in completingIds }
+                .map { PickRowUiState(it.id, it.title) }
             if (rows.isEmpty()) {
                 null
             } else {

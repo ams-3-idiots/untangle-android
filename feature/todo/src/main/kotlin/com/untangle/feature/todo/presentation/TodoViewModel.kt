@@ -433,8 +433,12 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
-    /** 세트 행이면 펼치고, 단독 행이면 고른 것으로 둔다. 후보에 없는 행은 받지 않는다. */
+    /**
+     * 세트 행이면 펼치고, 단독 행이면 고른 것으로 둔다. 후보에 없는 행은 받지 않고, 시트가 닫힌 뒤
+     * 도착한 탭('다음으로'와 거의 동시에 누른 행)도 받지 않는다 — 받으면 닫힌 시트가 되살아난다.
+     */
     private fun onSelectPickRow(parentId: String) {
+        if (currentState.pick == null) return
         val candidate = currentState.pickCandidates.firstOrNull { it.parentId == parentId } ?: return
         val isSet = candidate is PickCandidateUiState.Set
         dispatch(
@@ -550,8 +554,10 @@ internal class TodoViewModel @Inject constructor(
                     // 완료한 할 일이 시트를 스스로 닫는다. 스냅샷·초안은 갱신하지 않는다 — 재방출이 편집 중인 값을 덮는다.
                     edit = state.edit?.takeIf { edit -> event.todos.any { it.id == edit.origin.id } },
                 )
-                // 고르기 시트는 이 방출의 후보를 그대로 따른다. 펼쳤던 세트가 후보에서 빠지면 펼침만 푼다.
-                loaded.copy(pick = state.pick?.retainIn(loaded.pickCandidates))
+                // 고르기 시트는 이 방출의 후보를 그대로 따른다. 펼쳤던 세트가 후보에서 빠지면 펼침만 풀고,
+                // 후보가 하나도 남지 않으면 시트를 닫는다 — 열 때 후보 0이면 열지 않는 것과 같은 규칙이다.
+                val candidates = loaded.pickCandidates
+                loaded.copy(pick = state.pick?.takeIf { candidates.isNotEmpty() }?.retainIn(candidates))
             }
 
             is TodoContract.Event.CompletionStarted ->
@@ -587,7 +593,8 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Event.EditOpened -> {
                 val origin = state.items.firstOrNull { it.id == event.id }
-                state.copy(edit = origin?.let { EditSheetUiState(origin = it, draft = it) })
+                // 알림 탭 진입은 고르기 시트가 열린 채 올 수 있다 — 시트 둘을 겹치지 않는다.
+                state.copy(edit = origin?.let { EditSheetUiState(origin = it, draft = it) }, pick = null)
             }
 
             TodoContract.Event.EditClosed -> state.copy(edit = null)
