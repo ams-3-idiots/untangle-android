@@ -267,8 +267,10 @@ private fun BottomAction(
                 },
             )
         },
-        style = UntangleButtonStyle.Outlined,
-        role = UntangleButtonRole.Secondary,
+        // Outlined 전열은 디자이너 컴포넌트 시트가 확정되기 전까지 Solid 폴백이라, Figma 의 흰 pill
+        // 대신 이미 정의된 Assistive(Gray100 + 보더)를 쓴다. 시트가 확정되면 그때 맞춘다.
+        style = UntangleButtonStyle.Solid,
+        role = UntangleButtonRole.Assistive,
         leadingIcon = UntangleIcons.Align,
         modifier = modifier,
     )
