@@ -47,9 +47,11 @@ private val HeaderButtonIconSize = 24.dp
 private val MenuWidth = 200.dp
 private val MenuIconSize = 20.dp
 
-/** 뷰 토글. Figma 의 Toggle/View — 트랙 74×36, 칸 34×30, 트랙 안쪽 여백 3, 글리프 20. */
-private val ViewToggleSlotWidth = 34.dp
-private val ViewToggleHeight = 30.dp
+/**
+ * 뷰 토글. 칸 38×38 + 안쪽 여백 3 = 트랙 높이 44 — 옆 액션 버튼(44)과 같은 높이·같은 윗선에 놓는다
+ * (사용자 결정 — Figma 의 Toggle/View 는 74×36). 글리프 20.
+ */
+private val ViewToggleSlotSize = 38.dp
 private val ViewTogglePadding = 3.dp
 private val ViewToggleIconSize = 20.dp
 private val ViewToggleSelectedElevation = 1.dp
@@ -103,11 +105,11 @@ internal fun HomeHeader(
             }
 
             // 토글은 타이틀 Row 안, 액션 버튼 왼쪽이다(Figma 01). 별도 줄에 두면 진행 바가 밀린다.
+            // 버튼과 같은 44 높이라 Row 의 Top 정렬을 그대로 따라 윗선이 맞는다.
             if (state.home is TodoHomeUiState.Success) {
                 ViewModeToggle(
                     mode = state.cardState.viewMode,
                     onIntent = onIntent,
-                    modifier = Modifier.align(Alignment.CenterVertically),
                 )
             }
 
@@ -188,7 +190,7 @@ private fun ViewModeSlot(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(width = ViewToggleSlotWidth, height = ViewToggleHeight)
+            .size(ViewToggleSlotSize)
             .pressScaleClickable(onClick = onClick)
             .then(
                 if (isSelected) {
