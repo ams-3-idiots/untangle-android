@@ -442,7 +442,8 @@ class ChatRepositoryImplTest {
     fun `applyTurn deletes nothing the response left out`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1")
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
-        coEvery { dao.softDelete(any(), any(), any()) } just Runs
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } just Runs
+        stubEmptySnapshot()
 
         // 보낸 최상위 "gone"·보낸 하위 "sub"가 응답에서 빠졌다 — 서버가 모른다는 뜻이지 삭제가 아니다.
         repo.applyTurn(
@@ -454,7 +455,7 @@ class ChatRepositoryImplTest {
             received = listOf(sessionTask("t1")),
         )
 
-        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
     @Test
@@ -496,7 +497,7 @@ class ChatRepositoryImplTest {
         )
 
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
     @Test
@@ -541,7 +542,11 @@ class ChatRepositoryImplTest {
         // strict mock이라 블록이 새 나가면 스텁 없는 호출에서 먼저 깨진다 — 아래는 그 확인의 명시.
         coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
+    }
+
+    private fun stubEmptySnapshot() {
+        coEvery { dao.getTasksPlannedFor(any()) } returns emptyList()
     }
 
     private fun sessionTask(

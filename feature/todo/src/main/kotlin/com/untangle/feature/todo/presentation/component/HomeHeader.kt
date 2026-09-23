@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -31,6 +32,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import java.time.format.DateTimeFormatter
@@ -44,6 +46,15 @@ private val HeaderButtonIconSize = 24.dp
 /** 헤더 메뉴 드롭다운의 폭과 leading 글리프 크기. */
 private val MenuWidth = 200.dp
 private val MenuIconSize = 20.dp
+
+/**
+ * 뷰 토글. 칸 38×38 + 안쪽 여백 3 = 트랙 높이 44 — 옆 액션 버튼(44)과 같은 높이·같은 윗선에 놓는다
+ * (사용자 결정 — Figma 의 Toggle/View 는 74×36). 글리프 20.
+ */
+private val ViewToggleSlotSize = 38.dp
+private val ViewTogglePadding = 3.dp
+private val ViewToggleIconSize = 20.dp
+private val ViewToggleSelectedElevation = 1.dp
 
 /**
  * 홈 헤더 3단: 타이틀 → 날짜 줄 → [TodayProgressSegments]. 앞 두 줄만 액션 버튼과 같은 Row에 있고
@@ -93,6 +104,15 @@ internal fun HomeHeader(
                 )
             }
 
+            // 토글은 타이틀 Row 안, 액션 버튼 왼쪽이다(Figma 01). 별도 줄에 두면 진행 바가 밀린다.
+            // 버튼과 같은 44 높이라 Row 의 Top 정렬을 그대로 따라 윗선이 맞는다.
+            if (state.home is TodoHomeUiState.Success) {
+                ViewModeToggle(
+                    mode = state.cardState.viewMode,
+                    onIntent = onIntent,
+                )
+            }
+
             // 드롭다운은 이 Box를 앵커로 삼는다 — 트리거 버튼과 같은 Box 안에 있어야 버튼 아래로 붙는다.
             Box {
                 HeaderActionButton(
@@ -123,6 +143,71 @@ internal fun HomeHeader(
                 modifier = Modifier.padding(top = dimens.space3),
             )
         }
+    }
+}
+
+/**
+ * 목록·카드 토글. 목록 칸이 앞이다(사용자 결정 — Figma 01 은 카드가 앞이다). Figma 의
+ * `Icon/List view`·`Icon/Card view` 는 각각 `Icon/Menu`·`Icon/Box` 와 같은 경로라 그 글리프를 쓴다.
+ * 트랙은 페이지 배경(Gray50)보다 한 단계 진한 Gray100 이어야 트랙으로 보인다.
+ */
+@Composable
+private fun ViewModeToggle(
+    mode: HomeViewMode,
+    onIntent: (TodoContract.Intent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    Row(
+        modifier = modifier
+            .clip(UntangleTheme.shapes.pill)
+            .background(colors.background.darkgray)
+            .padding(ViewTogglePadding),
+    ) {
+        ViewModeSlot(
+            icon = UntangleIcons.Menu,
+            contentDescription = stringResource(R.string.todo_card_cd_view_list),
+            isSelected = mode == HomeViewMode.LIST,
+            onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST)) },
+        )
+        ViewModeSlot(
+            icon = UntangleIcons.Box,
+            contentDescription = stringResource(R.string.todo_card_cd_view_card),
+            isSelected = mode == HomeViewMode.CARD,
+            onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD)) },
+        )
+    }
+}
+
+@Composable
+private fun ViewModeSlot(
+    icon: ImageVector,
+    contentDescription: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(ViewToggleSlotSize)
+            .pressScaleClickable(onClick = onClick)
+            .then(
+                if (isSelected) {
+                    Modifier.shadow(ViewToggleSelectedElevation, UntangleTheme.shapes.pill)
+                } else {
+                    Modifier
+                },
+            )
+            .clip(UntangleTheme.shapes.pill)
+            .background(if (isSelected) colors.background.basic else Color.Transparent),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (isSelected) colors.label.strong else colors.label.alternative,
+            modifier = Modifier.size(ViewToggleIconSize),
+        )
     }
 }
 

@@ -1,6 +1,9 @@
 package com.untangle.feature.todo.domain.repository
 
 import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.HomeCardState
+import com.untangle.feature.todo.domain.model.HomeViewMode
+import com.untangle.feature.todo.domain.model.NextOrigin
 import com.untangle.feature.todo.domain.model.Todo
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
@@ -16,6 +19,32 @@ internal interface TodoRepository {
      * done 블록. 각 [Todo.subtasks]는 이미 채워져 방출된다.
      */
     fun observeHomeTasks(): Flow<List<Todo>>
+
+    /**
+     * 사용자가 카드 뷰에서 바꾼 지금·다음과 뷰 모드. [observeHomeTasks]와 다른 저장소에 있어 화면이
+     * 두 스트림을 합친다 — 할 일 행과 수명이 다르고(하루 경계로 버린다) 공동 DDL을 건드리지 않는다.
+     *
+     * 하루가 지난 값은 여기서 이미 걸러져 [HomeCardState.Derived]로 온다.
+     */
+    fun observeHomeCardState(): Flow<HomeCardState>
+
+    /**
+     * 완료·교환·고르기가 지금·다음을 한 번에 쓴다. 뷰 모드는 건드리지 않는다.
+     *
+     * @param sentBackCounts 교환만 넘긴다 — 맞바꿈과 그 행동의 횟수 +1 이 한 번의 쓰기여야 둘이 갈린
+     *   방출이 없다. null 이면 횟수 맵을 그대로 둔다.
+     */
+    suspend fun setNowNext(
+        nowActionId: String?,
+        nextActionId: String?,
+        nextOrigin: NextOrigin?,
+        sentBackCounts: Map<String, Int>? = null,
+    )
+
+    /** 재협상 시트의 답이 그 행동의 횟수를 0 으로 돌릴 때 쓴다. 지금·다음은 건드리지 않는다. */
+    suspend fun setSentBackCounts(sentBackCounts: Map<String, Int>)
+
+    suspend fun setViewMode(mode: HomeViewMode)
 
     /** 홈과 달리 **날짜 필터가 없다** — 보관함은 전체 기간을 모아 보는 화면이다. */
     fun observeArchived(): Flow<List<Todo>>
@@ -50,7 +79,11 @@ internal interface TodoRepository {
     suspend fun setRemindAt(id: String, remindAt: Instant?): Boolean
 
     /** 체크 토글 / 보관 전용 — 보관함 되돌리기는 [restore]가 담당한다. */
-    suspend fun setStatus(id: String, status: TaskStatus)
+    /**
+     * 하위 작업 행을 [TaskStatus.DONE] 으로 쓰면 형제가 전부 done 일 때 부모도 done 이 된다 — 하위를 다
+     * 끝내면 할 일이 끝난 것이다. 그렇게 완료된 부모의 id 를 돌려주고, 그 밖에는 null 이다.
+     */
+    suspend fun setStatus(id: String, status: TaskStatus): String?
 
     /**
      * 상태와 함께 **배정일도 오늘로** 찍는다. [setStatus]로 상태만 뒤집으면 지난 날짜에 묶인 활성

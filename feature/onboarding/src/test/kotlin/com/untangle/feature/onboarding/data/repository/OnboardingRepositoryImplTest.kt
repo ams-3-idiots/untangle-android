@@ -439,7 +439,7 @@ class OnboardingRepositoryImplTest {
         coVerify(exactly = 0) { dao.getTask("s") }
         coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
     @Test
@@ -477,7 +477,7 @@ class OnboardingRepositoryImplTest {
         // strict mock이라 블록이 새 나가면 스텁 없는 호출에서 먼저 깨진다 — 아래는 그 확인의 명시.
         coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
     private fun sessionTask(

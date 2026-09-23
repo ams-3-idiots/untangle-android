@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.feature.todo.RecordingAnalyticsHelper
+import com.untangle.feature.todo.domain.model.HomeCardState
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
@@ -73,6 +74,7 @@ class TodoViewModelTest {
         feedbackRepository: FeedbackRepository = mockk(relaxed = true),
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
+        every { todoRepository.observeHomeCardState() } returns flowOf(HomeCardState.Derived)
         return TodoViewModel(
             addTodoUseCase = addTodo,
             toggleTodoUseCase = ToggleTodoUseCase(todoRepository),
@@ -238,7 +240,10 @@ class TodoViewModelTest {
     fun `새 하위행 삽입과 완료 쓰기가 끝나기 전에는 저장 이벤트가 없다`() = runTest {
         val statusWritten = CompletableDeferred<Unit>()
         coEvery { todoRepository.add(any(), any(), any(), any()) } returns "persisted"
-        coEvery { todoRepository.setStatus("persisted", TaskStatus.DONE) } coAnswers { statusWritten.await() }
+        coEvery { todoRepository.setStatus("persisted", TaskStatus.DONE) } coAnswers {
+            statusWritten.await()
+            null
+        }
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
         vm.handleIntent(TodoContract.Intent.DraftAddSubtask("단계"))
@@ -344,6 +349,7 @@ class TodoViewModelTest {
         coEvery { todoRepository.setStatus("p1", TaskStatus.DONE) } coAnswers {
             written.await()
             home.value = listOf(parent.copy(status = TaskStatus.DONE))
+            null
         }
         val vm = viewModel(home)
 
@@ -546,6 +552,7 @@ class TodoViewModelTest {
             "visible_count", 2,
             "active_count", 1,
             "subtask_visible_count", 1,
+            "view", "card",
         )
 
         home.emit(emptyList())

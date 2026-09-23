@@ -6,6 +6,7 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.TodoRoute
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.TaskStatusSource
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.ObserveArchivedUseCase
@@ -44,7 +45,7 @@ internal class ArchiveViewModel @Inject constructor(
                     // 보관함 스트림은 자식을 붙이지 않는다 — 0으로 적으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
                     subtaskCount = null,
                     completedSubtasks = null,
-                    source = "archive_restore",
+                    source = TaskStatusSource.ARCHIVE_RESTORE,
                 )
                 setSideEffect(ArchiveContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_restored)))
             }
