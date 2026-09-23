@@ -160,7 +160,9 @@ private fun NowCard(
 
 /**
  * 뒷 카드. 라벨은 다음의 출처로 갈린다 — 뒤로 보낸 카드가 '다음'으로 보이면 사용자가 방금 한
- * 일이 화면에 남지 않는다. 제목은 앞 카드보다 한 단계 옅어야 지금이 아니라는 것이 읽힌다.
+ * 일이 화면에 남지 않는다. 줄 순서는 앞 카드와 같다(라벨 → 목표 줄 → 제목, 사용자 결정 — Figma 는
+ * 제목 → 목표 줄) — 두 카드가 같은 자리에 같은 것을 두어야 교환해도 눈이 새로 읽지 않는다. 제목은
+ * 앞 카드보다 한 단계 옅어야 지금이 아니라는 것이 읽힌다.
  */
 @Composable
 private fun NextCard(
@@ -189,14 +191,6 @@ private fun NextCard(
             style = UntangleTheme.typography.caption1,
             color = colors.label.neutral,
         )
-        Text(
-            text = action.title,
-            style = UntangleTheme.typography.title3,
-            color = colors.label.normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = dimens.space3),
-        )
         action.goal?.let { goal ->
             Text(
                 text = goal,
@@ -204,8 +198,17 @@ private fun NextCard(
                 color = colors.label.neutral,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = dimens.space2),
+                modifier = Modifier.padding(top = dimens.space3),
             )
         }
+        // 보이는 띠가 104dp 라 제목은 한 줄이다 — 두 줄이면 앞 카드 아래로 잘린다.
+        Text(
+            text = action.title,
+            style = UntangleTheme.typography.title2,
+            color = colors.label.normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = dimens.space1),
+        )
     }
 }
