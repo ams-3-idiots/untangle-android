@@ -39,6 +39,7 @@ class TodoCardViewModelTest {
     private val toggleTodo = mockk<ToggleTodoUseCase>(relaxed = true)
     private val cardState = MutableStateFlow(HomeCardState.Derived)
     private val analytics = RecordingAnalyticsHelper()
+    private val checkFeedbackDue = mockk<CheckFeedbackDueUseCase>(relaxed = true)
 
     @Before
     fun setUp() {
@@ -224,6 +225,30 @@ class TodoCardViewModelTest {
         assertThat(vm.uiState.value.pick).isEqualTo(PickSheetUiState())
     }
 
+    @Test
+    fun `시트가 없으면 같은 경로가 피드백을 연다`() = runTest {
+        coEvery { checkFeedbackDue() } returns true
+        val vm = viewModel(todo(id = "p1"), todo(id = "p2"))
+
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        // 위 테스트가 vacuous 하지 않다는 대조군 — 막는 것은 시트이지 경로가 아니다.
+        assertThat(vm.uiState.value.feedbackStage).isNotNull()
+    }
+
+    @Test
+    fun `고르기 시트가 열려 있으면 피드백을 묻지 않는다`() = runTest {
+        coEvery { checkFeedbackDue() } returns true
+        val vm = viewModel(todo(id = "p1"), todo(id = "p2"))
+        vm.handleIntent(TodoContract.Intent.OpenPickSheet)
+
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        // 두 ModalBottomSheet 가 겹치면 피드백을 닫아야 고르던 시트가 다시 보인다.
+        assertThat(vm.uiState.value.feedbackStage).isNull()
+        assertThat(vm.uiState.value.pick).isNotNull()
+    }
+
     private fun viewModel(vararg todos: Todo): TodoViewModel = viewModel(flowOf(todos.toList()))
 
     private fun viewModel(todos: Flow<List<Todo>>): TodoViewModel {
@@ -234,7 +259,7 @@ class TodoCardViewModelTest {
             toggleTodoUseCase = toggleTodo,
             saveTodoEditUseCase = mockk<SaveTodoEditUseCase>(relaxed = true),
             todoRepository = todoRepository,
-            checkFeedbackDueUseCase = mockk<CheckFeedbackDueUseCase>(relaxed = true),
+            checkFeedbackDueUseCase = checkFeedbackDue,
             feedbackRepository = mockk<FeedbackRepository>(relaxed = true),
             chatAutoOpenGate = ChatAutoOpenGate(),
             analyticsHelper = analytics,

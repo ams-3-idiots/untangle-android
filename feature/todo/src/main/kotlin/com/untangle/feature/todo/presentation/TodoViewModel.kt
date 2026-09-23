@@ -608,19 +608,22 @@ internal class TodoViewModel @Inject constructor(
      * 다른 시트·메뉴가 떠 있으면 청하지 않는다 — 시트 둘이 겹치고, 그 상태로 마커를 박으면 보지도
      * 못한 요청이 소진된다. 알림 탭으로 상세 시트가 열린 진입이 그 자리다.
      */
+    /**
+     * 유휴 판정은 판정 **뒤에** 한 번 더 한다 — [checkFeedbackDueUseCase] 가 중단된 사이 사용자가 연
+     * 시트 위로 피드백 시트가 겹쳐 뜨면, 그것을 닫아야 원래 시트가 다시 보인다.
+     */
     private fun askFeedbackIfIdle() {
-        val state = currentState
-        if (state.feedbackStage != null || state.isAddSheetVisible || state.isMenuVisible ||
-            state.edit != null
-        ) {
-            return
-        }
+        if (!currentState.isIdleForFeedback) return
         viewModelScope.launch {
-            if (checkFeedbackDueUseCase()) {
+            if (checkFeedbackDueUseCase() && currentState.isIdleForFeedback) {
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
             }
         }
     }
+
+    private val TodoContract.State.isIdleForFeedback: Boolean
+        get() = feedbackStage == null && !isAddSheetVisible && !isMenuVisible &&
+            edit == null && pick == null
 
     private fun TodoContract.State.updateSuccess(
         transform: (TodoHomeUiState.Success) -> TodoHomeUiState.Success,
