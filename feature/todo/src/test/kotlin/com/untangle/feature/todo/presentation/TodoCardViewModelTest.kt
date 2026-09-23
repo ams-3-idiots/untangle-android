@@ -386,6 +386,54 @@ class TodoCardViewModelTest {
         )
     }
 
+    @Test
+    fun `오늘 0개면 진입 이벤트에 뷰가 없다`() = runTest {
+        cardState.value = HomeCardState.Derived.copy(viewMode = HomeViewMode.LIST)
+        val vm = viewModel(flowOf(emptyList()))
+
+        vm.handleIntent(TodoContract.Intent.Enter)
+
+        // 빈 본문은 뷰 모드와 무관한 한 벌이라, 여기에 list 를 실으면 보지 않은 화면이 기록된다.
+        assertThat(analytics.single("task_list_viewed")["view"]).isNull()
+    }
+
+    @Test
+    fun `저장이 돌아오기 전에 다른 뷰를 누르면 마지막 요청이 남는다`() = runTest {
+        val vm = viewModel(todo(id = "p1"))
+
+        // cardState 는 아직 card 다 — 저장된 값만 보면 둘째 입력이 \'같은 값\' 으로 버려진다.
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.TOGGLE))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD, ViewChangeSource.TOGGLE))
+
+        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.LIST) }
+        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.CARD) }
+        assertThat(analytics.ofType("home_view_changed").map { it["to"] })
+            .containsExactly("list", "card").inOrder()
+    }
+
+    @Test
+    fun `저장이 돌아오기 전에 같은 뷰를 다시 누르면 한 번만 쓴다`() = runTest {
+        val vm = viewModel(todo(id = "p1"))
+
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.TOGGLE))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.TOGGLE))
+
+        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.LIST) }
+        assertThat(analytics.ofType("home_view_changed")).hasSize(1)
+    }
+
+    @Test
+    fun `완료 쓰기가 실패하면 상태 이벤트를 찍지 않는다`() = runTest {
+        coEvery { toggleTodo(any<Todo>()) } throws IllegalStateException("write failed")
+        val vm = viewModel(todo(id = "p1"), todo(id = "p2"))
+
+        vm.handleIntent(TodoContract.Intent.CompleteNow)
+        advanceUntilIdle()
+
+        // 되돌린 완료가 남으면 카드 완료 코호트와 to=done 분자가 부풀린다.
+        assertThat(analytics.ofType("task_status_changed")).isEmpty()
+    }
+
     private fun viewModel(vararg todos: Todo): TodoViewModel = viewModel(flowOf(todos.toList()))
 
     private fun viewModel(todos: Flow<List<Todo>>): TodoViewModel {

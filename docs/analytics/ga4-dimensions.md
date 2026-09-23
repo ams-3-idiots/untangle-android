@@ -19,7 +19,7 @@
 | `entry_medium` | Entry medium | 사용자 | 2026-09-04 | `referral` \| `paid` \| `store_organic` \| `unknown` \| passthrough(#261 매핑) — iOS는 `unknown` | `InstallAttribution` (app) → `setUserProperty`, 설치당 1회 |
 | `entry_source` | Entry source | 사용자 | 2026-09-04 | `utm_source` 원값(`threads`·`instagram`·`google-play`…) \| `unknown` — iOS는 `appstore` | `InstallAttribution` (app), 설치당 1회 |
 | `widget_count` | Widget count | 사용자 | **_(미등록 — 배포와 같은 시점에 등록한다)_** | `0` \| `1` \| `2+` — 지금 홈 화면에 붙어 있는 위젯 개수를 세 값으로 접은 것 | `WidgetPresence`(`:feature:widget`) → `setUserProperty`. 앱 시작·첫 위젯 부착·위젯 삭제 시 **실제 개수를 읽어 덮어쓴다** |
-| `source` | _(미등록)_ | 이벤트 | _(미등록 — 카드 뷰 배포와 같은 시점에 등록)_ | `task_status_changed`: `card` \| `timer` \| `widget` \| 없음(목록 체크) · `home_view_changed`: `toggle` \| `empty_cta` · `task_created`: `manual` | `feature:todo` `TodoAnalytics.kt` · `feature:timer` `TimerAnalytics.kt` |
+| `source` | _(미등록)_ | 이벤트 | _(미등록 — 카드 뷰 배포와 같은 시점에 등록)_ | `task_status_changed`: `card` \| `timer` \| `widget`(위젯 스택 #433) \| 없음(목록 체크) · `home_view_changed`: `toggle` \| `empty_cta` · `task_created`: `manual` | `feature:todo` `TodoAnalytics.kt` · `feature:timer` `TimerAnalytics.kt` · `feature:widget` `WidgetAnalytics.kt` |
 | `kind` | _(미등록)_ | 이벤트 | _(미등록 — 위와 같음)_ | `next_picked`: `set` \| `single` | `feature:todo` `TodoAnalytics.kt` |
 | `to` | _(미등록)_ | 이벤트 | _(미등록 — 위와 같음)_ | `home_view_changed`: `card` \| `list` · `task_status_changed`: `active` \| `done` \| `archived`(기존) | `feature:todo` `TodoAnalytics.kt` |
 | `view` | _(미등록)_ | 이벤트 | _(미등록 — 위와 같음)_ | `task_list_viewed`: `card` \| `list` | `feature:todo` `TodoAnalytics.kt` |
