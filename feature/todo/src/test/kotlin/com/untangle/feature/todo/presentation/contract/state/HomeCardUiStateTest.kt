@@ -46,6 +46,37 @@ class HomeCardUiStateTest {
     }
 
     @Test
+    fun `마지막 미완료 하위가 지금이면 다른 부모가 아니라 부모 자신이 다음이다`() {
+        val card = success(split("p1", done = listOf("s1"), pending = listOf("s2")), todo(id = "p2"))
+            .toCardUiState(HomeCardState.Derived)
+
+        assertThat(card.now?.id).isEqualTo("s2")
+        assertThat(card.next?.id).isEqualTo("p1")
+        assertThat(card.next?.goal).isNull()
+    }
+
+    @Test
+    fun `다음은 지금의 부모를 먼저 소진하고 그다음에야 다른 부모로 간다`() {
+        val todos = arrayOf(
+            split("p1", done = emptyList(), pending = listOf("s1", "s2")),
+            split("p2", done = emptyList(), pending = listOf("t1", "t2")),
+        )
+
+        // 고른 다음(t1)이 지금이 된 뒤 — 목록상 앞선 p1 의 s1 이 아니라 p2 의 t2 가 다음이다.
+        val inP2 = success(*todos).toCardUiState(HomeCardState.Derived.copy(nowActionId = "t1"))
+        assertThat(inP2.now?.id).isEqualTo("t1")
+        assertThat(inP2.next?.id).isEqualTo("t2")
+
+        // p2 의 하위를 다 끝내 p2 자신이 지금이면 p2 에 남은 행동이 없어 목록 순서의 다른 부모(p1)로 간다.
+        val p2Done = success(
+            split("p1", done = emptyList(), pending = listOf("s1", "s2")),
+            split("p2", done = listOf("t1", "t2"), pending = emptyList()),
+        ).toCardUiState(HomeCardState.Derived.copy(nowActionId = "p2"))
+        assertThat(p2Done.now?.id).isEqualTo("p2")
+        assertThat(p2Done.next?.id).isEqualTo("s1")
+    }
+
+    @Test
     fun `카드의 알림 시각은 언제나 부모의 값이다`() {
         val at = Instant.parse("2026-09-22T05:00:00.000Z")
         val parent = todo(
