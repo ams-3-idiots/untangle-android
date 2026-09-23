@@ -9,6 +9,7 @@ import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.HomeCardUiState
+import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.contract.state.toCardUiState
 import java.time.LocalTime
@@ -22,6 +23,8 @@ internal interface TodoContract {
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
         val edit: EditSheetUiState? = null,
+        /** null = 다음 작업 고르기 시트가 닫혀 있다. */
+        val pick: PickSheetUiState? = null,
         val feedbackStage: FeedbackStageUiState? = null,
     ) : BaseContract.State {
 
@@ -41,6 +44,26 @@ internal interface TodoContract {
         data object Enter : Intent
 
         data class ToggleDone(val todo: Todo) : Intent
+
+        /** 카드 뷰의 완료 버튼 — 목록 뷰의 체크 원과 달리 유예 없이 바로 커밋한다. */
+        data object CompleteNow : Intent
+
+        /** 뒷 카드 탭 — 지금과 다음을 맞바꾼다. `tasks`에는 쓰지 않는다. */
+        data object SwapNowNext : Intent
+
+        data object OpenPickSheet : Intent
+
+        data object ClosePickSheet : Intent
+
+        /**
+         * 시트의 후보 행 탭. 하위 작업이 남은 부모면 그 세트를 펼치고, 단독 행이면 그것을 고른 것으로
+         * 둔다 — 한 손짓이 행의 모양에 따라 두 뜻을 갖는 것이 아니라, 행이 무엇인지에 따라 결과가
+         * 정해진다.
+         */
+        data class SelectPickRow(val parentId: String) : Intent
+
+        /** 시트의 '다음으로' — 다음 자리 하나만 덮어쓴다. */
+        data class PickNext(val actionId: String) : Intent
 
         data class EditTodo(val id: String) : Intent
 
@@ -129,6 +152,13 @@ internal interface TodoContract {
         data object MenuOpened : Event
 
         data object MenuClosed : Event
+
+        data object PickSheetOpened : Event
+
+        data object PickSheetClosed : Event
+
+        /** 세트를 펼치거나 단독을 고른다. 둘 중 하나만 값이 남는다. */
+        data class PickRowSelected(val setId: String?, val singleId: String?) : Event
 
         data class ExpandToggled(val id: String) : Event
 
