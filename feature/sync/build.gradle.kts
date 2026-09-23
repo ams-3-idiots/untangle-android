@@ -20,6 +20,15 @@ dependencies {
     // 구성된 Retrofit 과 `checkResponse`. `Authorization` 헤더와 401 재시도는 이쪽 인터셉터가 맡는다.
     implementation(projects.core.network)
 
+    // 계정 식별자와 인증 상태. 토큰 문자열은 읽지 않는다.
+    implementation(projects.core.auth)
+
+    // 마지막으로 동기화한 계정과 마지막 성공 시각.
+    implementation(projects.core.datastore)
+
+    // 앱이 전면으로 돌아오는 신호.
+    implementation(libs.androidx.lifecycle.process)
+
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
