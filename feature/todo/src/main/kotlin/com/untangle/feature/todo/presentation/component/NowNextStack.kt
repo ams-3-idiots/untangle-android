@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,10 +35,11 @@ internal const val NOW_CARD_TEST_TAG = "now_card"
 internal const val NEXT_CARD_TEST_TAG = "next_card"
 
 // Figma 실측의 1회성 치수 — UntangleDimens 슬롯에 대응하지 않는다.
-/** 겹친 두 카드가 차지하는 높이와 카드 한 장의 높이, 앞 카드가 내려오는 양. */
+/** 겹친 두 카드가 차지하는 높이와 카드 한 장의 높이, 앞 카드가 내려오는 양, 앞 카드의 그림자. */
 private val StackHeight = 300.dp
 private val CardHeight = 196.dp
 private val NowCardOffset = 104.dp
+private val NowCardElevation = 8.dp
 private val AlarmIconSize = 18.dp
 
 /**
@@ -66,7 +68,7 @@ internal fun NowNextStack(
                 Text(
                     text = stringResource(R.string.todo_card_no_next),
                     style = UntangleTheme.typography.body3,
-                    color = UntangleTheme.colors.label.assistive,
+                    color = UntangleTheme.colors.label.alternative,
                     modifier = Modifier.padding(bottom = UntangleTheme.dimens.space4),
                 )
             }
@@ -88,7 +90,7 @@ internal fun NowNextStack(
 
 /**
  * 앞 카드. 탭은 완료가 아니라 **그 행동이 속한 부모의 수정 시트**를 연다 — 완료는 아래 버튼이
- * 하는 다른 일이다.
+ * 하는 다른 일이다. 그림자가 있어야 뒷 카드(Gray100) 위에 떠 있는 것으로 보인다.
  */
 @Composable
 private fun NowCard(
@@ -103,6 +105,7 @@ private fun NowCard(
             .fillMaxWidth()
             .height(CardHeight)
             .pressScaleClickable(onClick = onClick)
+            .shadow(NowCardElevation, UntangleTheme.shapes.card)
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic)
             .padding(horizontal = dimens.space5, vertical = dimens.space5)
@@ -118,7 +121,7 @@ private fun NowCard(
             Text(
                 text = goal,
                 style = UntangleTheme.typography.caption1,
-                color = colors.label.assistive,
+                color = colors.label.neutral,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = dimens.space3),
@@ -126,7 +129,7 @@ private fun NowCard(
         }
         Text(
             text = action.title,
-            style = UntangleTheme.typography.title3,
+            style = UntangleTheme.typography.title2,
             color = colors.label.strong,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -157,7 +160,7 @@ private fun NowCard(
 
 /**
  * 뒷 카드. 라벨은 다음의 출처로 갈린다 — 뒤로 보낸 카드가 '다음'으로 보이면 사용자가 방금 한
- * 일이 화면에 남지 않는다. Figma 의 접기 아이콘은 동작이 없는 것으로 정해져 그리지 않는다.
+ * 일이 화면에 남지 않는다. 제목은 앞 카드보다 한 단계 옅어야 지금이 아니라는 것이 읽힌다.
  */
 @Composable
 private fun NextCard(
@@ -184,12 +187,12 @@ private fun NextCard(
                 if (isSentBack) R.string.todo_card_sent_back_label else R.string.todo_card_next_label,
             ),
             style = UntangleTheme.typography.caption1,
-            color = colors.label.assistive,
+            color = colors.label.neutral,
         )
         Text(
             text = action.title,
-            style = UntangleTheme.typography.body1,
-            color = colors.label.strong,
+            style = UntangleTheme.typography.title3,
+            color = colors.label.normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = dimens.space3),
@@ -198,7 +201,7 @@ private fun NextCard(
             Text(
                 text = goal,
                 style = UntangleTheme.typography.caption1,
-                color = colors.label.assistive,
+                color = colors.label.neutral,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = dimens.space2),

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -116,18 +117,6 @@ internal fun TodoScreen(
                     }
                 }
             }
-
-            // 하단 버튼은 본문 밖에 둔다 — 카드 뷰와 목록 뷰가 같은 버튼을 쓴다.
-            if (state.home is TodoHomeUiState.Success) {
-                BottomAction(
-                    isQueueEmpty = state.card?.now == null,
-                    onIntent = onIntent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(start = dimens.gutter, end = dimens.gutter, bottom = dimens.space5),
-                )
-            }
         }
 
         val fabContentDescription = stringResource(R.string.todo_fab_cd_open_chat)
@@ -200,8 +189,9 @@ private fun TodoEmptyBody(modifier: Modifier = Modifier) {
 }
 
 /**
- * 카드 뷰 본문의 세 모양 — 지금 있음 · 다음 없음(스택 안에서 갈린다) · 전부 완료. 완료 버튼은
- * 앞 카드가 있을 때만 있다.
+ * 카드 뷰 본문의 세 모양 — 지금 있음 · 다음 없음(스택 안에서 갈린다) · 전부 완료. 완료 버튼과
+ * 하단 '다음 작업 고르기'는 앞 카드가 있을 때만 있다 — 전부 완료(Figma 05)에는 버튼이 없고,
+ * 목록 뷰에는 카드 뷰의 버튼이 없다(사용자 결정).
  */
 @Composable
 private fun TodoCardBody(
@@ -220,7 +210,7 @@ private fun TodoCardBody(
         NowNextStack(
             card = card,
             onIntent = onIntent,
-            modifier = Modifier.padding(top = dimens.space2),
+            modifier = Modifier.padding(top = dimens.space6),
         )
         UntangleButton(
             text = stringResource(R.string.todo_card_complete),
@@ -229,6 +219,18 @@ private fun TodoCardBody(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = dimens.space5),
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        UntangleButton(
+            text = stringResource(R.string.todo_card_pick_next),
+            onClick = { onIntent(TodoContract.Intent.OpenPickSheet) },
+            style = UntangleButtonStyle.Outlined,
+            role = UntangleButtonRole.Assistive,
+            leadingIcon = UntangleIcons.Align,
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = dimens.space5),
         )
     }
 }
@@ -243,35 +245,6 @@ private fun AllDoneBody(modifier: Modifier = Modifier) {
         icon = UntangleIcons.Check,
         title = stringResource(R.string.todo_card_all_done_title),
         description = stringResource(R.string.todo_card_all_done_description),
-        modifier = modifier,
-    )
-}
-
-/** 큐가 비지 않았으면 '다음 작업 고르기', 비었으면 '할 일 전체 보기'다. */
-@Composable
-private fun BottomAction(
-    isQueueEmpty: Boolean,
-    onIntent: (TodoContract.Intent) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    UntangleButton(
-        text = stringResource(
-            if (isQueueEmpty) R.string.todo_card_view_all else R.string.todo_card_pick_next,
-        ),
-        onClick = {
-            onIntent(
-                if (isQueueEmpty) {
-                    TodoContract.Intent.SetViewMode(HomeViewMode.LIST)
-                } else {
-                    TodoContract.Intent.OpenPickSheet
-                },
-            )
-        },
-        // Outlined 전열은 디자이너 컴포넌트 시트가 확정되기 전까지 Solid 폴백이라, Figma 의 흰 pill
-        // 대신 이미 정의된 Assistive(Gray100 + 보더)를 쓴다. 시트가 확정되면 그때 맞춘다.
-        style = UntangleButtonStyle.Solid,
-        role = UntangleButtonRole.Assistive,
-        leadingIcon = UntangleIcons.Align,
         modifier = modifier,
     )
 }
