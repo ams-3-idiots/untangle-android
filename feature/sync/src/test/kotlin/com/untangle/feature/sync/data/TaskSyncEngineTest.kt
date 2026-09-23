@@ -3,6 +3,10 @@ package com.untangle.feature.sync.data
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.dao.TaskSyncStateDao
+import com.untangle.core.database.dao.FocusRecordDao
+import com.untangle.core.database.dao.FocusRecordUploadStateDao
+import com.untangle.core.database.model.FocusRecordEntity
+import com.untangle.core.database.model.FocusRecordUploadStateEntity
 import com.untangle.core.database.model.MeasurementStatus
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.model.TaskSyncStateEntity
@@ -28,18 +32,28 @@ class TaskSyncEngineTest {
 
     private val taskDao = mockk<TaskDao>(relaxed = true)
     private val syncStateDao = mockk<TaskSyncStateDao>(relaxed = true)
+    private val focusRecordDao = mockk<FocusRecordDao>(relaxed = true)
+    private val focusUploadStateDao = mockk<FocusRecordUploadStateDao>(relaxed = true)
     private val remote = mockk<TaskSyncRemoteDataSource>(relaxed = true)
     private lateinit var engine: TaskSyncEngine
 
     @Before
     fun setUp() {
-        engine = TaskSyncEngine(taskDao, syncStateDao, remote, Json { ignoreUnknownKeys = true })
+        engine = TaskSyncEngine(
+            taskDao,
+            syncStateDao,
+            focusRecordDao,
+            focusUploadStateDao,
+            remote,
+            Json { ignoreUnknownKeys = true },
+        )
         coEvery { remote.taskIds(any(), any()) } returns TaskIdsResponse(emptyList(), null)
         coEvery { taskDao.getAllIds() } returns emptyList()
         coEvery { taskDao.getPendingSync(any()) } returns emptyList()
         coEvery { syncStateDao.getAll() } returns emptyList()
         coEvery { syncStateDao.get(any()) } returns null
         coEvery { taskDao.getTaskIncludingDeleted(any()) } returns null
+        coEvery { focusRecordDao.getPendingUpload(any()) } returns emptyList()
     }
 
     @Test
@@ -225,6 +239,58 @@ class TaskSyncEngineTest {
         coEvery { remote.taskIds(null, any()) } returns TaskIdsResponse(items.toList(), null)
     }
 
+    @Test
+    fun aFocusSegmentWaitsUntilBothOfItsTasksAreOnTheServer() = runTest {
+        coEvery { focusRecordDao.getPendingUpload(any()) } returns listOf(segment())
+        coEvery { syncStateDao.get(ID) } returns state(ID, revision = null)
+
+        engine.runOnce()
+
+        // 보내 봐야 결과가 같고 왕복만 는다 — 실패를 흐름 제어로 쓰지 않는다.
+        coVerify(exactly = 0) { remote.uploadFocusRecord(any()) }
+        coVerify(exactly = 0) { focusUploadStateDao.upsert(any()) }
+    }
+
+    @Test
+    fun aFocusSegmentGoesUpOnceItsTasksAreOnTheServerAndIsThenMarkedUploaded() = runTest {
+        coEvery { focusRecordDao.getPendingUpload(any()) } returns listOf(segment())
+        coEvery { syncStateDao.get(ID) } returns state(ID, revision = 3)
+
+        engine.runOnce()
+
+        coVerify(exactly = 1) { remote.uploadFocusRecord(any()) }
+        val marks = mutableListOf<FocusRecordUploadStateEntity>()
+        coVerify { focusUploadStateDao.upsert(capture(marks)) }
+        assertThat(marks.single().recordId).isEqualTo(SEGMENT)
+        // 누적은 구간을 저장할 때 이미 한 번 더했다.
+        coVerify(exactly = 0) { taskDao.addFocusedSeconds(any(), any(), any()) }
+    }
+
+    @Test
+    fun aSegmentRejectedForDifferentContentIsHeldInsteadOfGettingANewId() = runTest {
+        coEvery { focusRecordDao.getPendingUpload(any()) } returns listOf(segment())
+        coEvery { syncStateDao.get(ID) } returns state(ID, revision = 3)
+        coEvery { remote.uploadFocusRecord(any()) } throws httpError(409, RECORD_CONFLICT_BODY)
+
+        val result = engine.runOnce()
+
+        // 우회하면 같은 집중 시간이 서버에 두 번 쌓인다.
+        coVerify(exactly = 0) { focusUploadStateDao.upsert(any()) }
+        assertThat((result as SyncRunResult.Completed).held).isEqualTo(1)
+    }
+
+    private fun segment() = FocusRecordEntity(
+        id = SEGMENT,
+        taskId = ID,
+        rootTaskId = ID,
+        startedAt = OLD,
+        endedAt = NOW,
+        seconds = 540,
+        mode = "stopwatch",
+        sessionId = "7e23f208-8dd1-4a4e-b7f5-464efcb4e782",
+        createdAt = NOW,
+    )
+
     private fun pendingForUpload(vararg rows: TaskEntity) {
         coEvery { taskDao.getPendingSync(TaskSyncEngine.UPLOAD_LIMIT) } returns rows.toList()
         coEvery { taskDao.getPendingSync(TaskSyncEngine.NO_LIMIT) } returns rows.toList()
@@ -290,5 +356,7 @@ class TaskSyncEngineTest {
         const val NOW = "2026-09-22T02:00:00.000Z"
         const val ALREADY_EXISTS_BODY = "{\"code\":\"TASK_ALREADY_EXISTS\"}"
         const val TASK_DELETED_BODY = "{\"code\":\"TASK_DELETED\"}"
+        const val RECORD_CONFLICT_BODY = "{\"code\":\"RECORD_CONTENT_CONFLICT\"}"
+        const val SEGMENT = "34d73cfb-c6f6-4c91-a8d5-7f5424e7fd4d"
     }
 }

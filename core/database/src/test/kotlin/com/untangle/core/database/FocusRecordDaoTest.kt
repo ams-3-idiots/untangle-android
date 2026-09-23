@@ -5,9 +5,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.FocusRecordDao
+import com.untangle.core.database.dao.FocusRecordUploadStateDao
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.di.DatabaseModule
 import com.untangle.core.database.model.FocusRecordEntity
+import com.untangle.core.database.model.FocusRecordUploadStateEntity
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -24,6 +26,7 @@ class FocusRecordDaoTest {
 
     private lateinit var db: UntangleDatabase
     private lateinit var dao: FocusRecordDao
+    private lateinit var uploadStateDao: FocusRecordUploadStateDao
     private lateinit var taskDao: TaskDao
     private lateinit var transactions: TransactionRunner
 
@@ -34,6 +37,7 @@ class FocusRecordDaoTest {
             UntangleDatabase::class.java,
         ).build()
         dao = db.focusRecordDao()
+        uploadStateDao = db.focusRecordUploadStateDao()
         taskDao = db.taskDao()
         // 실 저장 경로(`feature:timer`)가 Hilt 로 받는 것과 같은 구현이라야 롤백 단언이 실물을 잰다.
         transactions = DatabaseModule.provideTransactionRunner(db)
@@ -99,6 +103,45 @@ class FocusRecordDaoTest {
         assertThat(taskDao.getTask("root")!!.focusedSeconds).isEqualTo(420)
     }
 
+    @Test
+    fun getPendingUpload_dropsASegmentOnlyOnceItsUploadIsConfirmed() = runTest {
+        taskDao.upsert(task("root"))
+        dao.insert(record(id = "r1", startedAt = T0, endedAt = T1, createdAt = T1))
+        dao.insert(record(id = "r2", startedAt = T2, endedAt = T3, createdAt = T3))
+        assertThat(dao.getPendingUpload(LIMIT).map { it.id }).containsExactly("r1", "r2").inOrder()
+
+        uploadStateDao.upsert(FocusRecordUploadStateEntity(recordId = "r1", uploadedAt = T3))
+
+        // 확인은 구간 id 로만 한다 — 타이머의 session_id 로 중복을 제거하면 한 실행의 여러 구간이
+        // 한꺼번에 사라진다.
+        assertThat(dao.getPendingUpload(LIMIT).map { it.id }).containsExactly("r2")
+    }
+
+    @Test
+    fun getPendingUpload_stopsAtTheLimit() = runTest {
+        taskDao.upsert(task("root"))
+        dao.insert(record(id = "r1", createdAt = T0))
+        dao.insert(record(id = "r2", createdAt = T1))
+        dao.insert(record(id = "r3", createdAt = T2))
+
+        assertThat(dao.getPendingUpload(limit = 2).map { it.id }).containsExactly("r1", "r2").inOrder()
+    }
+
+    @Test
+    fun deleteAll_takesTheUploadMarksWithItSoTheNextAccountInheritsNothing() = runTest {
+        taskDao.upsert(task("root"))
+        dao.insert(record(id = "r1"))
+        uploadStateDao.upsert(FocusRecordUploadStateEntity(recordId = "r1", uploadedAt = T1))
+
+        dao.deleteAll()
+
+        assertThat(dao.getByTask("root")).isEmpty()
+        // 외래 키가 표식도 함께 지운다 — 남으면 같은 id 의 새 구간이 올라가지 않은 채 대상에서 빠진다.
+        assertThat(dao.getPendingUpload(LIMIT)).isEmpty()
+        dao.insert(record(id = "r1"))
+        assertThat(dao.getPendingUpload(LIMIT).map { it.id }).containsExactly("r1")
+    }
+
     private fun task(
         id: String,
         parentId: String? = null,
@@ -141,5 +184,6 @@ class FocusRecordDaoTest {
         const val T1 = "2026-06-01T09:10:00.000Z"
         const val T2 = "2026-06-01T11:00:00.000Z"
         const val T3 = "2026-06-01T11:15:00.000Z"
+        const val LIMIT = 100
     }
 }

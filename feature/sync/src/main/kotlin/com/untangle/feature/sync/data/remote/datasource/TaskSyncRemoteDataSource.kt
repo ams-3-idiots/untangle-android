@@ -1,6 +1,8 @@
 package com.untangle.feature.sync.data.remote.datasource
 
 import com.untangle.core.network.checkResponse
+import com.untangle.feature.sync.data.remote.dto.FocusRecordCreatedResponse
+import com.untangle.feature.sync.data.remote.dto.FocusRecordUploadRequest
 import com.untangle.feature.sync.data.remote.dto.TaskBatchReadRequest
 import com.untangle.feature.sync.data.remote.dto.TaskCreatedResponse
 import com.untangle.feature.sync.data.remote.dto.TaskDeletedResponse
@@ -34,6 +36,9 @@ internal class TaskSyncRemoteDataSource @Inject constructor(
 
     suspend fun deleteTask(taskId: String, revision: Long): TaskDeletedResponse =
         checkResponse(service.deleteTask(taskId, revision.asIfMatch()))
+
+    suspend fun uploadFocusRecord(body: FocusRecordUploadRequest): FocusRecordCreatedResponse =
+        checkResponse(service.uploadFocusRecord(body))
 
     internal companion object {
         /** 서버가 받는 ID 대조 한 페이지의 크기(1..200). */

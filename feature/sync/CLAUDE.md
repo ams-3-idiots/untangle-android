@@ -16,6 +16,7 @@
 | `data/remote/service/TaskSyncService` | 경로는 앞슬래시 없는 상대 경로(baseUrl 이 `/api/v1/` 로 끝난다). `Response<Dto>` 를 반환하고 언랩은 `checkResponse` 가 한다. |
 | `data/remote/datasource/` | 언랩만 한다. 실패를 삼키거나 번역하지 않는다. |
 | `data/remote/SyncFailure` | 실패 번역의 **단일 지점**. 본문을 여는 것은 409 하나뿐이다. |
+| `data/remote/dto/FocusRecordDto` | 집중 구간 업로드 요청·응답. 구간은 정정 대상이 아니라 수집 기록이라 `If-Match` 가 없다. |
 | `data/TaskSyncEngine` | 한 번의 실행이 도는 순서를 이 클래스 **하나가** 소유한다. 조각이 갈리면 무엇이 먼저 나가는지를 한자리에서 읽을 수 없다. 언제 실행이 시작되는지는 모른다. |
 | `TaskSync` | 밖으로 나가는 유일한 심볼. 네 신호를 켜고 하나의 뮤텍스로 직렬화하며 계정 귀속을 판정한다. 컴포지션 루트가 `start()` 하나만 부른다. |
 
@@ -42,6 +43,10 @@
 - 서버 값을 기존 행에 반영할 때 `due_date`·`due_time`·`reminder_minutes_before`·`source_excerpt`·`edited_at` 을 null 로 덮지 않는다. 이번 계약의 범위 밖이라 서버가 값을 모른다.
 - 응답 배열의 순서에 기대지 않고 `id` 로 로컬 행과 맞춘다. 요청한 id 집합에서 응답에 온 id 를 뺀 것이 미발견 id 이고, 그것만으로 로컬 행을 지우지 않는다.
 - 한 요청의 크기는 ID 대조 1~200(기본 100), 상세 일괄 조회 100 이다.
+- 구간은 **할 일 전송이 끝난 뒤에** 올리고, 올리기 전에 `task_id` 와 `root_task_id` 가 서버에 있는지 확인한다. 그 시점에 서버에 없는 할 일은 이번 실행에서 못 올린 할 일이라, 보내 봐야 결과가 같고 왕복만 는다.
+- 업로드 대상은 확인 표식이 없는 구간뿐이고 판정은 **구간 `id`** 로만 한다. 타이머의 `session_id` 로 중복을 제거하지 않는다 — 한 번의 타이머 실행이 여러 구간을 만든다.
+- 같은 id 에 다른 내용이라는 충돌은 보류한다. 새 id 를 발급해 우회하면 같은 집중 시간이 서버에 두 번 쌓인다.
+- 업로드가 성공해도 `tasks.focused_seconds` 를 건드리지 않는다. 누적은 구간을 저장할 때 이미 한 번 더했다.
 
 ## 의존성
 - plugins: `untangle.android.library`, `untangle.android.hilt`, `kotlin.serialization`. **`untangle.android.feature` 는 쓰지 않는다** — 화면·Route·NavKey 가 없어 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.

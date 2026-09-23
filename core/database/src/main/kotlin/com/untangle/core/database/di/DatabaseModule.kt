@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.dao.FocusRecordDao
+import com.untangle.core.database.dao.FocusRecordUploadStateDao
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.dao.TaskSyncStateDao
 import dagger.Module
@@ -37,6 +38,10 @@ internal object DatabaseModule {
     fun provideTaskSyncStateDao(database: UntangleDatabase): TaskSyncStateDao = database.taskSyncStateDao()
 
     @Provides
+    fun provideFocusRecordUploadStateDao(database: UntangleDatabase): FocusRecordUploadStateDao =
+        database.focusRecordUploadStateDao()
+
+    @Provides
     fun provideTransactionRunner(database: UntangleDatabase): TransactionRunner =
         object : TransactionRunner {
             override suspend fun <T> run(block: suspend () -> T): T =
@@ -62,7 +67,7 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
-    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
     .build()
 
 private val MIGRATION_6_7 = object : Migration(6, 7) {
@@ -114,6 +119,18 @@ private val MIGRATION_8_9 = object : Migration(8, 9) {
                 "(SELECT p.deleted_at FROM tasks p WHERE p.id = tasks.parent_id) " +
                 "WHERE parent_id IS NOT NULL AND deleted_at IS NULL " +
                 "AND (SELECT p.deleted_at FROM tasks p WHERE p.id = tasks.parent_id) IS NOT NULL",
+        )
+    }
+}
+
+private val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 기존 구간에 확인 행을 만들지 않는다 — 그 구간들도 아직 올라가야 하는 원본이다.
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `focus_record_upload_state` (`record_id` TEXT NOT NULL, " +
+                "`uploaded_at` TEXT NOT NULL, PRIMARY KEY(`record_id`), " +
+                "FOREIGN KEY(`record_id`) REFERENCES `focus_records`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )",
         )
     }
 }
