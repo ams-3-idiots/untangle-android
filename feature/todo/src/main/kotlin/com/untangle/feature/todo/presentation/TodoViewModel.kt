@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atLogicalToday
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ArchiveRoute
@@ -11,6 +12,7 @@ import com.untangle.core.navigation.SettingsRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
+import com.untangle.feature.todo.domain.model.NextOrigin
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
@@ -27,6 +29,7 @@ import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
+import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -83,6 +86,24 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.ToggleDone ->
                 onToggleDone(intent.todo)
+
+            TodoContract.Intent.CompleteNow ->
+                onCompleteNow()
+
+            TodoContract.Intent.SwapNowNext ->
+                onSwapNowNext()
+
+            TodoContract.Intent.OpenPickSheet ->
+                dispatch(TodoContract.Event.PickSheetOpened)
+
+            TodoContract.Intent.ClosePickSheet ->
+                dispatch(TodoContract.Event.PickSheetClosed)
+
+            is TodoContract.Intent.SelectPickRow ->
+                onSelectPickRow(intent.parentId)
+
+            is TodoContract.Intent.PickNext ->
+                onPickNext(intent.actionId)
 
             is TodoContract.Intent.EditTodo -> {
                 cancelFeedbackCheck()
@@ -371,6 +392,94 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 카드 뷰의 완료. 목록 뷰의 유예를 타지 않는 것은 완료 버튼에 체크 원이 없어 재탭이 취소가
+     * 되면 "완료를 두 번 눌렀더니 되돌아간다"가 되기 때문이다.
+     *
+     * 순서는 ① 커밋 대기 표시 ② 덮어쓰기 값 ③ Room 이다. ②가 ③보다 앞인 이유는 Room 방출이 먼저
+     * 오면 저장된 지금 id 가 완료된 행을 가리켜 한 프레임 동안 파생 값으로 튀기 때문이다.
+     */
+    private fun onCompleteNow() {
+        val now = currentState.card?.now ?: return
+        val next = currentState.card?.next
+        val restored = currentState.cardState
+        viewModelScope.launch {
+            dispatch(TodoContract.Event.CompletionStarted(now.id))
+            todoRepository.setNowNext(
+                nowActionId = next?.id,
+                nextActionId = null,
+                nextOrigin = null,
+            )
+            logStatusChanged(now.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
+            val written = runCatchingCancellable { completeAction(now.id, now.todoId) }
+            if (written.isFailure) {
+                // 되돌리지 않으면 완료되지 않은 행동이 다음 자리로 밀린 채 남는다.
+                dispatch(TodoContract.Event.CompletionCancelled(now.id))
+                todoRepository.setNowNext(
+                    nowActionId = restored.nowActionId,
+                    nextActionId = restored.nextActionId,
+                    nextOrigin = restored.nextOrigin,
+                )
+                setSideEffect(
+                    TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_complete_failed)),
+                )
+            }
+        }
+    }
+
+    /** 행동이 부모 자신이면 부모 행을, 하위 작업이면 그 하위 행을 쓴다. */
+    private suspend fun completeAction(actionId: String, todoId: String) {
+        if (actionId == todoId) {
+            val todo = currentState.items.firstOrNull { it.id == actionId } ?: return
+            toggleTodoUseCase(todo)
+        } else {
+            toggleTodoUseCase(actionId, currentlyDone = false)
+        }
+    }
+
+    /** 다음이 있을 때만 받는다 — 맞바꿀 상대가 없으면 뒷 카드도 없다. */
+    private fun onSwapNowNext() {
+        val card = currentState.card ?: return
+        val now = card.now ?: return
+        val next = card.next ?: return
+        viewModelScope.launch {
+            todoRepository.setNowNext(
+                nowActionId = next.id,
+                nextActionId = now.id,
+                nextOrigin = NextOrigin.SENT_BACK,
+            )
+        }
+    }
+
+    /** 하위 작업이 남은 부모면 펼치고, 단독 행이면 고른 것으로 둔다. */
+    private fun onSelectPickRow(parentId: String) {
+        val parent = currentState.items.firstOrNull { it.id == parentId } ?: return
+        val isSet = parent.subtasks.any { !it.isDone }
+        dispatch(
+            TodoContract.Event.PickRowSelected(
+                setId = parentId.takeIf { isSet },
+                singleId = parentId.takeUnless { isSet },
+            ),
+        )
+    }
+
+    /**
+     * 다음 자리 하나만 덮어쓴다. 지금은 **저장된 값 그대로** 다시 쓴다 — 화면이 파생으로 들고 있던
+     * 지금을 여기서 적으면 고르기가 지금까지 고정해 버린다.
+     */
+    private fun onPickNext(actionId: String) {
+        dispatch(TodoContract.Event.PickSheetClosed)
+        if (currentState.card?.now?.id == actionId) return
+        val storedNow = currentState.cardState.nowActionId
+        viewModelScope.launch {
+            todoRepository.setNowNext(
+                nowActionId = storedNow,
+                nextActionId = actionId,
+                nextOrigin = NextOrigin.PICKED,
+            )
+        }
+    }
+
     private fun onToggleSubtask(subtask: Subtask) {
         if (subtask.isDone) {
             logStatusChanged(subtask.id, from = TaskStatus.DONE, to = TaskStatus.ACTIVE)
@@ -450,6 +559,15 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Event.CompletionStarted ->
                 state.updateSuccess { it.copy(completingIds = it.completingIds + event.id) }
+
+            TodoContract.Event.PickSheetOpened ->
+                state.copy(pick = PickSheetUiState())
+
+            TodoContract.Event.PickSheetClosed ->
+                state.copy(pick = null)
+
+            is TodoContract.Event.PickRowSelected ->
+                state.copy(pick = PickSheetUiState(event.setId, event.singleId))
 
             is TodoContract.Event.CompletionCancelled ->
                 state.updateSuccess { it.copy(completingIds = it.completingIds - event.id) }
