@@ -67,6 +67,12 @@ internal class TodoViewModel @Inject constructor(
     /** plain map으로 충분한 이유: 모든 접근이 메인 디스패처(인텐트 처리 + [viewModelScope] 재개)다. */
     private val completionJobs = mutableMapOf<String, Job>()
 
+    /**
+     * 마지막으로 요청한 뷰 모드. DataStore 왕복이 끝나기 전에는 [currentState] 가 아직 옛 값이라,
+     * 이것 없이 연타하면 두 번째 입력이 \'같은 값\' 으로 버려지거나 같은 전환이 두 번 찍힌다.
+     */
+    private var requestedViewMode: HomeViewMode? = null
+
     init {
         // 두 스트림을 한 방출로 합친다 — 따로 받으면 덮어쓰기 값이 먼저 와서 아직 없는 행동을
         // 가리키거나, 할 일이 먼저 와서 방금 바꾼 지금·다음이 한 프레임 동안 파생 값으로 튄다.
@@ -75,7 +81,10 @@ internal class TodoViewModel @Inject constructor(
             todoRepository.observeHomeCardState(),
             TodoContract.Event::HomeLoaded,
         )
-            .onEach { event -> dispatch(event) }
+            .onEach { event ->
+                if (event.cardState.viewMode == requestedViewMode) requestedViewMode = null
+                dispatch(event)
+            }
             .launchIn(viewModelScope)
     }
 
@@ -88,7 +97,7 @@ internal class TodoViewModel @Inject constructor(
                     visibleCount = success?.totalCount ?: 0,
                     activeCount = success?.active?.size ?: 0,
                     subtaskVisibleCount = success?.subtaskVisibleCount ?: 0,
-                    view = loaded.cardState.viewMode,
+                    view = loaded.cardState.viewMode.takeIf { success != null },
                 )
             }
 
@@ -397,9 +406,12 @@ internal class TodoViewModel @Inject constructor(
                 nextActionId = null,
                 nextOrigin = null,
             )
-            logStatusChanged(now.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE, source = TaskStatusSource.CARD)
             val written = runCatchingCancellable { completeAction(now.id, now.todoId) }
-            if (written.isFailure) {
+            // 목록 체크와 달리 이 경로에는 실패 롤백이 있다. 쓰기 앞에서 찍으면 되돌린 완료가
+            // 카드 완료 코호트에 남는다.
+            if (written.isSuccess) {
+                logStatusChanged(now.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE, source = TaskStatusSource.CARD)
+            } else {
                 // 되돌리지 않으면 완료되지 않은 행동이 다음 자리로 밀린 채 남는다.
                 dispatch(TodoContract.Event.CompletionCancelled(now.id))
                 todoRepository.setNowNext(
@@ -448,7 +460,8 @@ internal class TodoViewModel @Inject constructor(
      * 시작할 때 찍지 않는 것은 이 함수가 Intent 에서만 불리기 때문이다.
      */
     private fun onSetViewMode(mode: HomeViewMode, source: ViewChangeSource) {
-        if (currentState.cardState.viewMode == mode) return
+        if ((requestedViewMode ?: currentState.cardState.viewMode) == mode) return
+        requestedViewMode = mode
         viewModelScope.launch {
             todoRepository.setViewMode(mode)
             analyticsHelper.logHomeViewChanged(to = mode, source = source)
@@ -496,7 +509,6 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
-    /** 행동이 부모 자신이면 부모 id 가 없다. */
     private fun ActionUiState.parentIdOrNull(): String? = todoId.takeIf { it != id }
 
     private fun onToggleSubtask(subtask: Subtask) {
