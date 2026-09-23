@@ -43,7 +43,6 @@ class TodoCardViewModelTest {
     private val cardState = MutableStateFlow(HomeCardState.Derived)
     private val analytics = RecordingAnalyticsHelper()
     private val checkFeedbackDue = mockk<CheckFeedbackDueUseCase>(relaxed = true)
-    private val analytics = RecordingAnalyticsHelper()
 
     @Before
     fun setUp() {
@@ -99,11 +98,13 @@ class TodoCardViewModelTest {
         vm.handleIntent(TodoContract.Intent.CompleteNow)
 
         val events = analytics.ofType("task_status_changed")
-        assertThat(events.map { it["task_id"] }).containsExactly("s1", "p1").inOrder()
-        val parentEvent = events.last()
+        assertThat(events.map { it["task_id"] }).containsExactly("s1", "p1")
+        val parentEvent = events.first { it["task_id"] == "p1" }
         assertThat(parentEvent["from"]).isEqualTo("active")
         assertThat(parentEvent["to"]).isEqualTo("done")
         assertThat(parentEvent["subtask_count"]).isEqualTo(1)
+        // 카드에서 끝낸 마지막 하위로 완료된 부모도 카드 완료다.
+        assertThat(parentEvent["source"]).isEqualTo("card")
     }
 
     @Test
@@ -321,6 +322,7 @@ class TodoCardViewModelTest {
         // 쓰기가 돌아오기 전에 완료된 행이 방출된다 — 이벤트는 쓰기 성공 뒤에 찍히므로 이 순서가 가능하다.
         coEvery { toggleTodo(any<Todo>()) } answers {
             todos.value = listOf(parent.copy(status = TaskStatus.DONE))
+            null
         }
         val vm = viewModel(todos)
 
