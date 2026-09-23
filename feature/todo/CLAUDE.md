@@ -22,11 +22,11 @@
 ### 패키지
 | 패키지 | 내용 |
 | --- | --- |
-| `TodoAnalytics.kt`(루트) | 이 슬라이스 이벤트(`task_created`·`task_status_changed`·`task_list_viewed`·`task_detail_viewed`·`reminder_*`)의 이름·파라미터 키·wire 값 단일 출처. enum `.name`을 싣지 않고 `when`으로 명시 변환 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게 |
-| `presentation/` | `TodoScreen`·`TodoViewModel` · `contract/TodoContract`(State/Intent/SideEffect 통합, 전이는 `Event`+`reduce`) · `contract/state/`(`TodoHomeUiState`·`EditSheetUiState`·`FeedbackStageUiState`) · `archive/` · `revisit/` · `component/`(화면 전용 `internal` 컴포저블) · `ChatAutoOpenGate` |
+| `TodoAnalytics.kt`(루트) | 이 슬라이스 이벤트(`task_created`·`task_status_changed`·`task_list_viewed`·`task_detail_viewed`·`reminder_*`·`now_card_swapped`·`next_picked`·`home_view_changed`·`now_card_renegotiated`)의 이름·파라미터 키·wire 값 단일 출처. enum `.name`을 싣지 않고 `when`으로 명시 변환 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게. `task_status_changed`의 `source`는 카드 뷰 완료 버튼에서만 `card`이고 목록 뷰 체크는 싣지 않는다 |
+| `presentation/` | `TodoScreen`·`TodoViewModel` · `contract/TodoContract`(State/Intent/SideEffect 통합, 전이는 `Event`+`reduce`) · `contract/state/`(`TodoHomeUiState`·`EditSheetUiState`·`FeedbackStageUiState`·`HomeCardUiState`·`PickSheetUiState` — 행동 큐·고르기 후보·재협상 시트의 파생이 여기 있다) · `archive/` · `revisit/` · `component/`(화면 전용 `internal` 컴포저블) · `ChatAutoOpenGate` |
 | `domain/` | `model/`(서브패키지 없이 평탄) · `usecase/` · `repository/`(인터페이스 `TodoRepository`·`FeedbackRepository`) |
 | `data/repository/` | 구현 `TodoRepositoryImpl`(core:database `TaskDao` 주입)·`FeedbackRepositoryImpl` |
-| `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL |
+| `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL · `HomeCardStateMapper.kt` — 저장 문자열 ↔ 도메인 enum 대응표·날짜 키 판정·뒤로 보낸 횟수 맵의 JSON 형식 |
 | `data/remote/` | 피드백 전송 한 경로(`ReportRequest`·`ReportService`·`ReportRemoteDataSource`) |
 | `data/di/` | `TodoRepositoryModule`(Repository `@Binds` 전부) · `ReportServiceModule` |
 
@@ -40,7 +40,7 @@
 
 ## 의존성
 - feature convention 주입: `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`.
-- 명시 선언: `core:database`(SSOT) · `core:datastore`(회고 표시 이력·피드백 마커) · `core:network`+retrofit+kotlinx.serialization(**피드백 전송 전용**).
+- 명시 선언: `core:database`(SSOT) · `core:datastore`(회고 표시 이력·피드백 마커·홈 카드 뷰의 덮어쓰기 값) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송 · `homeSentBackCounts` 맵 직렬화).
 - 금지: 다른 `feature:*`, `app`.
 
 ## 관례·함정

@@ -1,6 +1,7 @@
 package com.untangle.feature.todo
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.domain.model.TaskStatus
 
 /**
@@ -12,6 +13,10 @@ private const val EVENT_TASK_CREATED = "task_created"
 private const val EVENT_TASK_STATUS_CHANGED = "task_status_changed"
 private const val EVENT_TASK_LIST_VIEWED = "task_list_viewed"
 private const val EVENT_TASK_DETAIL_VIEWED = "task_detail_viewed"
+private const val EVENT_NOW_CARD_SWAPPED = "now_card_swapped"
+private const val EVENT_NEXT_PICKED = "next_picked"
+private const val EVENT_HOME_VIEW_CHANGED = "home_view_changed"
+private const val EVENT_NOW_CARD_RENEGOTIATED = "now_card_renegotiated"
 
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_PARENT_ID = "parent_id"
@@ -28,8 +33,25 @@ private const val PARAM_RESET_DATE = "reset_date"
 private const val PARAM_VISIBLE_COUNT = "visible_count"
 private const val PARAM_ACTIVE_COUNT = "active_count"
 private const val PARAM_SUBTASK_VISIBLE_COUNT = "subtask_visible_count"
+private const val PARAM_KIND = "kind"
+private const val PARAM_VIEW = "view"
+private const val PARAM_SENT_BACK_COUNT = "sent_back_count"
+private const val PARAM_CHOICE = "choice"
 
 private const val SOURCE_MANUAL = "manual"
+
+/**
+ * 완료의 출처. 타이머(`timer`)·위젯(`widget`)은 각자 모듈에서 같은 키에 자기 값을 싣는다 — 여기는 이
+ * 피처가 보내는 값만 있다. 목록 뷰의 체크는 출처를 싣지 않는다(한 완료가 두 값으로 나가면 코호트가
+ * 겹친다).
+ */
+internal enum class TaskStatusSource { CARD }
+
+/** 고른 행이 세트였는지 단독이었는지. 단독은 부모 id 를 싣지 않는다. */
+internal enum class PickedKind { SET, SINGLE }
+
+/** 재협상 시트의 답. 시트가 열렸다는 사실은 따로 찍지 않는다 — 답 이벤트가 열림을 함께 뜻한다. */
+internal enum class RenegotiationAnswer { SPLIT, KEEP, DISMISSED }
 
 /**
  * 홈·상세 시트는 강제 온보딩 구간이 끝난 뒤에만 닿아 언제나 false다. 상수라도 싣는 이유는
@@ -73,6 +95,7 @@ internal fun AnalyticsHelper.logTaskStatusChanged(
     subtaskCount: Int?,
     completedSubtasks: Int?,
     resetDate: String? = null,
+    source: TaskStatusSource? = null,
 ) = logEvent(
     type = EVENT_TASK_STATUS_CHANGED,
     params = mapOf(
@@ -85,23 +108,30 @@ internal fun AnalyticsHelper.logTaskStatusChanged(
         PARAM_SUBTASK_COUNT to subtaskCount,
         PARAM_COMPLETED_SUBTASKS to completedSubtasks,
         PARAM_RESET_DATE to resetDate,
+        PARAM_SOURCE to source?.toAnalyticsValue(),
     ),
 )
 
 /**
  * 셋 다 **로딩이 끝난 첫 상태**의 값이어야 한다 — 진입 즉시 찍으면 0이 기록돼
  * "목록을 봤는데 아무것도 안 했다"가 조용히 오염된다.
+ *
+ * @param view 첫 상태가 그려진 뷰 모드. `null` = 오늘 0개라 두 뷰 어느 쪽도 그려지지 않았다 —
+ *   빈 본문은 뷰 모드와 무관한 한 벌이라 여기에 `card`/`list` 를 실으면 보지 않은 화면이 기록된다.
+ *   그 뒤 토글로 바꾼 것은 [logHomeViewChanged] 가 담는다.
  */
 internal fun AnalyticsHelper.logTaskListViewed(
     visibleCount: Int,
     activeCount: Int,
     subtaskVisibleCount: Int,
+    view: HomeViewMode?,
 ) = logEvent(
     type = EVENT_TASK_LIST_VIEWED,
     params = mapOf(
         PARAM_VISIBLE_COUNT to visibleCount,
         PARAM_ACTIVE_COUNT to activeCount,
         PARAM_SUBTASK_VISIBLE_COUNT to subtaskVisibleCount,
+        PARAM_VIEW to view?.toAnalyticsValue(),
     ),
 )
 
@@ -115,6 +145,57 @@ internal fun AnalyticsHelper.logTaskDetailViewed(taskId: String, isSplit: Boolea
 )
 
 /**
+ * 뒷 카드 탭. [taskId] 는 **뒤로 보내진 행동**(탭 직전의 지금)이다 — 올라온 행동을 실으면 회피의
+ * 대상이 바뀐다. [parentId] 는 그 행동이 하위 작업일 때의 부모이고 부모 자신이면 null 이다.
+ *
+ * @param sentBackCount 그 탭 뒤 그 행동의 그날 누적 횟수. 세 번째 탭이면 3 이다.
+ */
+internal fun AnalyticsHelper.logNowCardSwapped(taskId: String, parentId: String?, sentBackCount: Int) = logEvent(
+    type = EVENT_NOW_CARD_SWAPPED,
+    params = mapOf(
+        PARAM_TASK_ID to taskId,
+        PARAM_PARENT_ID to parentId,
+        PARAM_SENT_BACK_COUNT to sentBackCount,
+    ),
+)
+
+/** [taskId] 는 뒤로 보내진 행동, [parentId] 는 그 부모다 — [logNowCardSwapped] 와 같은 주체다. */
+internal fun AnalyticsHelper.logNowCardRenegotiated(
+    taskId: String,
+    parentId: String?,
+    answer: RenegotiationAnswer,
+) = logEvent(
+    type = EVENT_NOW_CARD_RENEGOTIATED,
+    params = mapOf(
+        PARAM_TASK_ID to taskId,
+        PARAM_PARENT_ID to parentId,
+        PARAM_CHOICE to answer.toAnalyticsValue(),
+    ),
+)
+
+/**
+ * 시트의 '다음으로'. [parentId] 는 [PickedKind.SET] 일 때만 싣는다 — 단독 행동에 자기 id 를 부모로
+ * 실으면 세트로 읽힌다.
+ */
+internal fun AnalyticsHelper.logNextPicked(taskId: String, parentId: String?, kind: PickedKind) = logEvent(
+    type = EVENT_NEXT_PICKED,
+    params = mapOf(
+        PARAM_TASK_ID to taskId,
+        PARAM_PARENT_ID to parentId.takeIf { kind == PickedKind.SET },
+        PARAM_KIND to kind.toAnalyticsValue(),
+    ),
+)
+
+/**
+ * 헤더 토글. 뷰 모드를 바꾸는 자리가 토글 하나라 출처 값이 없다. **저장된 값으로 시작할 때는 부르지
+ * 않는다** — 시작을 찍으면 매 진입이 전환으로 세어진다.
+ */
+internal fun AnalyticsHelper.logHomeViewChanged(to: HomeViewMode) = logEvent(
+    type = EVENT_HOME_VIEW_CHANGED,
+    params = mapOf(PARAM_TO to to.toAnalyticsValue()),
+)
+
+/**
  * `data/mapper`의 `toCode()`와 값이 같지만 **일부러 따로 쓴다** — 저장 코드를 바꾸는 리팩터가
  * 택소노미를 조용히 재정의하면 안 된다. 두 `when`은 서로 독립이다.
  */
@@ -122,6 +203,27 @@ private fun TaskStatus.toAnalyticsValue(): String = when (this) {
     TaskStatus.ACTIVE -> "active"
     TaskStatus.DONE -> "done"
     TaskStatus.ARCHIVED -> "archived"
+}
+
+/** `HomeCardStateMapper.toCode()` 와 값이 같지만 같은 이유로 따로 쓴다. */
+private fun HomeViewMode.toAnalyticsValue(): String = when (this) {
+    HomeViewMode.CARD -> "card"
+    HomeViewMode.LIST -> "list"
+}
+
+private fun TaskStatusSource.toAnalyticsValue(): String = when (this) {
+    TaskStatusSource.CARD -> "card"
+}
+
+private fun PickedKind.toAnalyticsValue(): String = when (this) {
+    PickedKind.SET -> "set"
+    PickedKind.SINGLE -> "single"
+}
+
+private fun RenegotiationAnswer.toAnalyticsValue(): String = when (this) {
+    RenegotiationAnswer.SPLIT -> "split"
+    RenegotiationAnswer.KEEP -> "keep"
+    RenegotiationAnswer.DISMISSED -> "dismissed"
 }
 
 internal fun AnalyticsHelper.logReminderChanged(taskId: String, before: java.time.Instant?, after: java.time.Instant?) {

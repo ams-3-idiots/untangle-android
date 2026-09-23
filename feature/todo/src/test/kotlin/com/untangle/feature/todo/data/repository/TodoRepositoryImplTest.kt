@@ -214,9 +214,11 @@ class TodoRepositoryImplTest {
     fun setStatus_stampsUpdatedOnly_inIsoFormat() = runTest {
         val updatedSlot = slot<String>()
         coEvery { dao.setStatus(any(), any(), any(), capture(updatedSlot)) } returns Unit
+        coEvery { dao.completeParentIfSubtasksDone(any(), any(), any()) } returns 0
 
-        repository.setStatus("id1", TaskStatus.DONE)
+        val cascaded = repository.setStatus("id1", TaskStatus.DONE)
 
+        assertThat(cascaded).isNull()
         coVerify(exactly = 1) {
             dao.setStatus(id = "id1", status = "done", completedAt = any(), updatedAt = any())
         }
@@ -224,8 +226,32 @@ class TodoRepositoryImplTest {
     }
 
     @Test
+    fun setStatus_completesParentWithSameStamp_whenLastSubtaskIsDone() = runTest {
+        val stamps = mutableListOf<String>()
+        coEvery { dao.setStatus(any(), any(), any(), capture(stamps)) } returns Unit
+        coEvery { dao.completeParentIfSubtasksDone("s2", any(), capture(stamps)) } returns 1
+        coEvery { dao.parentIdOf("s2") } returns "p1"
+
+        val cascaded = repository.setStatus("s2", TaskStatus.DONE)
+
+        // 하위를 다 끝내면 할 일이 끝난 것이다 — 부모의 완료 스탬프는 하위와 같다.
+        assertThat(cascaded).isEqualTo("p1")
+        assertThat(stamps.toSet()).hasSize(1)
+    }
+
+    @Test
+    fun setStatus_doesNotTouchParent_whenUnchecking() = runTest {
+        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+
+        assertThat(repository.setStatus("s2", TaskStatus.ACTIVE)).isNull()
+
+        coVerify(exactly = 0) { dao.completeParentIfSubtasksDone(any(), any(), any()) }
+    }
+
+    @Test
     fun setStatus_mapsEachStatusToCanonicalCode() = runTest {
         coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+        coEvery { dao.completeParentIfSubtasksDone(any(), any(), any()) } returns 0
 
         repository.setStatus("a", TaskStatus.ACTIVE)
         repository.setStatus("b", TaskStatus.DONE)
@@ -243,6 +269,7 @@ class TodoRepositoryImplTest {
         coEvery {
             dao.setStatus(any(), any(), capture(completedSlot), capture(updatedSlot))
         } returns Unit
+        coEvery { dao.completeParentIfSubtasksDone(any(), any(), any()) } returns 0
 
         repository.setStatus("id1", TaskStatus.DONE)
 

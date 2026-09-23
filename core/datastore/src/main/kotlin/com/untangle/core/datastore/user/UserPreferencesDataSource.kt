@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.datastore.dataOrEmpty
@@ -138,6 +139,67 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
+     * 홈 카드 뷰의 덮어쓰기 값. 여섯이 한 묶음인 이유는 다섯의 유효 여부를 [StoredHomeCardState.queueDay]
+     * 하나가 결정해, 따로 읽으면 날짜 없이 id만 본 판정이 생기기 때문이다.
+     *
+     * 계정 초기화([clear])에서 지우지 않는다 — 가리키는 `tasks` 행이 함께 사라지므로 남은 id 는
+     * 읽는 쪽의 유효성 판정에서 걸러지고, 날짜 키도 하루 뒤면 무효가 된다.
+     */
+    val homeCardState: Flow<StoredHomeCardState> = dataStore.dataOrEmpty()
+        .map { prefs ->
+            StoredHomeCardState(
+                nowTaskId = prefs[HOME_NOW_TASK_ID],
+                nextTaskId = prefs[HOME_NEXT_TASK_ID],
+                nextOrigin = prefs[HOME_NEXT_ORIGIN],
+                queueDay = prefs[HOME_QUEUE_DAY],
+                viewMode = prefs[HOME_VIEW_MODE],
+                sentBackCounts = prefs[HOME_SENT_BACK_COUNTS],
+            )
+        }
+        .distinctUntilChanged()
+
+    /**
+     * 지금·다음을 한 번의 `edit`으로 쓴다 — 둘이 갈린 중간 상태가 방출되면 카드가 한 프레임 동안
+     * 같은 행동을 두 자리에 그린다. 뷰 모드는 건드리지 않는다.
+     *
+     * @param sentBackCounts 뒷 카드 탭이 지금·다음과 **같은 edit** 으로 올리는 횟수 맵. null 이면 그
+     *   키를 그대로 둔다 — 완료·고르기는 횟수를 모른다.
+     */
+    suspend fun setHomeNowNext(
+        nowTaskId: String?,
+        nextTaskId: String?,
+        nextOrigin: String?,
+        day: String,
+        sentBackCounts: String? = null,
+    ) {
+        dataStore.edit { prefs ->
+            prefs.putOrRemove(HOME_NOW_TASK_ID, nowTaskId)
+            prefs.putOrRemove(HOME_NEXT_TASK_ID, nextTaskId)
+            prefs.putOrRemove(HOME_NEXT_ORIGIN, nextOrigin)
+            prefs[HOME_QUEUE_DAY] = day
+            if (sentBackCounts != null) prefs[HOME_SENT_BACK_COUNTS] = sentBackCounts
+        }
+    }
+
+    /**
+     * 횟수 맵만 쓴다. 날짜 키를 찍지 않는 것은 이 쓰기가 뒷 카드 탭 뒤에만 오기 때문이다 — 그 탭이
+     * 이미 오늘 키를 찍었다.
+     */
+    suspend fun setHomeSentBackCounts(sentBackCounts: String) {
+        dataStore.edit { prefs ->
+            prefs[HOME_SENT_BACK_COUNTS] = sentBackCounts
+        }
+    }
+
+    /** 뷰 모드만 쓴다. 날짜 키를 함께 찍는 것은 하루가 바뀌면 카드로 돌아가기 위해서다. */
+    suspend fun setHomeViewMode(mode: String, day: String) {
+        dataStore.edit { prefs ->
+            prefs[HOME_VIEW_MODE] = mode
+            prefs[HOME_QUEUE_DAY] = day
+        }
+    }
+
+    /**
      * 계정 수명을 공유하는 키를 한 번의 `edit`으로 비운다 — 토큰과 [ONBOARDING_CHAT_DONE]이 갈린
      * 중간 상태("인증됨 ∧ 온보딩 챗 완료 안 됨")가 관찰자에게 방출되지 않는다. 재로그인은 재온보딩이다.
      *
@@ -167,5 +229,16 @@ class UserPreferencesDataSource @Inject constructor(
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
+        val HOME_NOW_TASK_ID = stringPreferencesKey("homeNowTaskId")
+        val HOME_NEXT_TASK_ID = stringPreferencesKey("homeNextTaskId")
+        val HOME_NEXT_ORIGIN = stringPreferencesKey("homeNextOrigin")
+        val HOME_QUEUE_DAY = stringPreferencesKey("homeQueueDay")
+        val HOME_VIEW_MODE = stringPreferencesKey("homeViewMode")
+        val HOME_SENT_BACK_COUNTS = stringPreferencesKey("homeSentBackCounts")
     }
+}
+
+/** null 을 빈 문자열로 저장하면 "값 없음"과 "빈 값"이 같아진다 — 키 자체를 지운다. */
+private fun MutablePreferences.putOrRemove(key: Preferences.Key<String>, value: String?) {
+    if (value == null) remove(key) else set(key, value)
 }

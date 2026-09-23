@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.RecordingAnalyticsHelper
+import com.untangle.feature.todo.domain.model.HomeCardState
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
@@ -68,9 +69,13 @@ class TodoViewModelTest {
         checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
+        every { todoRepository.observeHomeCardState() } returns flowOf(HomeCardState.Derived)
         return TodoViewModel(
             addTodoUseCase = addTodo,
-            toggleTodoUseCase = mockk<ToggleTodoUseCase>(relaxed = true),
+            toggleTodoUseCase = mockk<ToggleTodoUseCase>(relaxed = true) {
+                coEvery { this@mockk(any<String>(), any()) } returns null
+                coEvery { this@mockk(any<Todo>()) } returns null
+            },
             saveTodoEditUseCase = saveTodoEdit,
             todoRepository = todoRepository,
             checkFeedbackDueUseCase = checkFeedbackDue,
@@ -149,6 +154,7 @@ class TodoViewModelTest {
             "subtask_count", 2,
             "completed_subtasks", 1,
             "reset_date", null,
+            "source", null,
         )
         assertThat(events.single { it["task_id"] == "s1" }).containsExactly(
             "task_id", "s1",
@@ -160,6 +166,7 @@ class TodoViewModelTest {
             "subtask_count", 0,
             "completed_subtasks", 0,
             "reset_date", null,
+            "source", null,
         )
     }
 
@@ -334,6 +341,7 @@ class TodoViewModelTest {
             "visible_count", 2,
             "active_count", 1,
             "subtask_visible_count", 1,
+            "view", "card",
         )
 
         home.emit(emptyList())

@@ -42,6 +42,8 @@ class UserPreferencesDataSourceTest {
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
+        val HOME_NOW_TASK_ID = stringPreferencesKey("homeNowTaskId")
+        val HOME_SENT_BACK_COUNTS = stringPreferencesKey("homeSentBackCounts")
 
         val SESSION = StoredSession(
             accessToken = "access-1",
@@ -232,6 +234,28 @@ class UserPreferencesDataSourceTest {
         assertThat(source.lastRevisitDay.first()).isEqualTo("2026-08-05")
     }
 
+    /** 뒷 카드 탭은 지금·다음과 횟수를 한 edit 으로, 완료·고르기는 횟수를 모른 채 쓴다. */
+    @Test
+    fun setHomeNowNext_writesSentBackCountsOnlyWhenGiven() = runTest {
+        source.setHomeNowNext(
+            nowTaskId = "b",
+            nextTaskId = "a",
+            nextOrigin = "sent_back",
+            day = "2026-09-23",
+            sentBackCounts = "{\"a\":1}",
+        )
+        assertThat(source.homeCardState.first().sentBackCounts).isEqualTo("{\"a\":1}")
+
+        source.setHomeNowNext(nowTaskId = "a", nextTaskId = null, nextOrigin = null, day = "2026-09-23")
+        val stored = source.homeCardState.first()
+        assertThat(stored.nowTaskId).isEqualTo("a")
+        assertThat(stored.sentBackCounts).isEqualTo("{\"a\":1}")
+
+        source.setHomeSentBackCounts("{}")
+        assertThat(source.homeCardState.first().sentBackCounts).isEqualTo("{}")
+        assertThat(dataStore.data.first()[HOME_SENT_BACK_COUNTS]).isEqualTo("{}")
+        assertThat(dataStore.data.first()[HOME_NOW_TASK_ID]).isEqualTo("a")
+    }
 
     @Test
     fun readFailure_degradesEachFlowInItsOwnSafeDirection() = runTest {

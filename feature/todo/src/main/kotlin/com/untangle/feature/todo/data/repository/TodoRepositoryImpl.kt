@@ -10,6 +10,9 @@ import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.todo.data.mapper.toCode
 import com.untangle.feature.todo.data.mapper.toDomain
 import com.untangle.feature.todo.data.mapper.toSubtask
+import com.untangle.feature.todo.domain.model.HomeCardState
+import com.untangle.feature.todo.domain.model.HomeViewMode
+import com.untangle.feature.todo.domain.model.NextOrigin
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
@@ -52,6 +55,32 @@ internal class TodoRepositoryImpl internal constructor(
 
     override fun observeArchived(): Flow<List<Todo>> =
         dao.observeArchived().map { rows -> rows.map(TaskEntity::toDomain) }
+
+    /**
+     * 날짜 키를 여기서 찍는다 — `domain/`은 `core:common`을 의존하지 않으므로 논리적 오늘을
+     * 아는 자리가 이 구현이다. [observeHomeTasks]와 같은 한계를 갖는다(구독 시점 1회 계산).
+     */
+    override fun observeHomeCardState(): Flow<HomeCardState> =
+        userPreferences.homeCardState.map { stored -> stored.toDomain(logicalTodayKey(clock)) }
+
+    override suspend fun setNowNext(
+        nowActionId: String?,
+        nextActionId: String?,
+        nextOrigin: NextOrigin?,
+        sentBackCounts: Map<String, Int>?,
+    ) = userPreferences.setHomeNowNext(
+        nowTaskId = nowActionId,
+        nextTaskId = nextActionId,
+        nextOrigin = nextOrigin?.toCode(),
+        day = logicalTodayKey(clock),
+        sentBackCounts = sentBackCounts?.toCode(),
+    )
+
+    override suspend fun setSentBackCounts(sentBackCounts: Map<String, Int>) =
+        userPreferences.setHomeSentBackCounts(sentBackCounts.toCode())
+
+    override suspend fun setViewMode(mode: HomeViewMode) =
+        userPreferences.setHomeViewMode(mode.toCode(), logicalTodayKey(clock))
 
     override suspend fun add(
         title: String,
@@ -110,7 +139,7 @@ internal class TodoRepositoryImpl internal constructor(
         return true
     }
 
-    override suspend fun setStatus(id: String, status: TaskStatus) {
+    override suspend fun setStatus(id: String, status: TaskStatus): String? {
         val now = utcNowIsoMillis()
         // 상태 전이는 콘텐츠 편집이 아니다 — updated_at만 갱신(edited_at 불변).
         dao.setStatus(
@@ -119,6 +148,10 @@ internal class TodoRepositoryImpl internal constructor(
             completedAt = if (status == TaskStatus.DONE) now else null,
             updatedAt = now,
         )
+        if (status != TaskStatus.DONE) return null
+        // 마지막 하위를 끝내면 부모도 같은 스탬프로 done 이다. 부모 행이면 대상이 없어 0 이다.
+        val cascaded = dao.completeParentIfSubtasksDone(subtaskId = id, completedAt = now, updatedAt = now) > 0
+        return if (cascaded) dao.parentIdOf(id) else null
     }
 
     override suspend fun restore(id: String) =
