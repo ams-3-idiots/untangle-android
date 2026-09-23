@@ -11,6 +11,10 @@ interface TaskSyncStateDao {
     @Query("SELECT * FROM task_sync_state WHERE task_id = :taskId")
     suspend fun get(taskId: String): TaskSyncStateEntity?
 
+    /** ID 대조가 서버 revision 과 맞대어 볼 값. 행 수가 `tasks` 를 넘지 않아 통째로 읽는다. */
+    @Query("SELECT * FROM task_sync_state")
+    suspend fun getAll(): List<TaskSyncStateEntity>
+
     @Upsert
     suspend fun upsert(state: TaskSyncStateEntity)
 
