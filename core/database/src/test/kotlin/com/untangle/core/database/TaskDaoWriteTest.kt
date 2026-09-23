@@ -353,4 +353,16 @@ internal class TaskDaoWriteTest : TaskDaoTestBase() {
         assertThat(dao.completeParentIfSubtasksDone("q1", completedAt = T1, updatedAt = T1)).isEqualTo(0)
         assertThat(dao.getTask("q")!!.completedAt).isEqualTo(T0)
     }
+
+    @Test
+    fun insertIfAbsent_reportsNewRowsWithoutOverwritingExistingOrDeletedRows() = runTest {
+        val original = task(id = "new", title = "original")
+        assertThat(dao.insertIfAbsent(original)).isNotEqualTo(-1L)
+        assertThat(dao.insertIfAbsent(original.copy(title = "replacement"))).isEqualTo(-1L)
+        assertThat(dao.getTask("new")!!.title).isEqualTo("original")
+
+        seed(task(id = "deleted", deletedAt = T0))
+        assertThat(dao.insertIfAbsent(task(id = "deleted"))).isEqualTo(-1L)
+        assertThat(dao.getTask("deleted")).isNull()
+    }
 }

@@ -3,6 +3,7 @@ package com.untangle.feature.todo
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
 
 /**
  * 이 슬라이스 이벤트 택소노미의 단일 출처. 이름·키·wire 값은 **BigQuery 컬럼 계약**이라
@@ -13,6 +14,9 @@ private const val EVENT_TASK_CREATED = "task_created"
 private const val EVENT_TASK_STATUS_CHANGED = "task_status_changed"
 private const val EVENT_TASK_LIST_VIEWED = "task_list_viewed"
 private const val EVENT_TASK_DETAIL_VIEWED = "task_detail_viewed"
+private const val EVENT_TASK_EDITED = "task_edited"
+private const val EVENT_TODO_EDIT_OPENED = "todo_edit_opened"
+private const val EVENT_FEEDBACK_SENT = "feedback_sent"
 private const val EVENT_NOW_CARD_SWAPPED = "now_card_swapped"
 private const val EVENT_NEXT_PICKED = "next_picked"
 private const val EVENT_HOME_VIEW_CHANGED = "home_view_changed"
@@ -24,6 +28,9 @@ private const val PARAM_ONBOARDING = "onboarding"
 private const val PARAM_SOURCE = "source"
 private const val PARAM_SIZE_AT_CREATION = "size_at_creation"
 private const val PARAM_TITLE_LENGTH = "title_length"
+private const val PARAM_MEMO_LENGTH = "memo_length"
+private const val PARAM_FIELDS = "fields"
+private const val PARAM_ELAPSED_MS = "elapsed_ms"
 private const val PARAM_FROM = "from"
 private const val PARAM_TO = "to"
 private const val PARAM_IS_SPLIT = "is_split"
@@ -45,7 +52,7 @@ private const val SOURCE_MANUAL = "manual"
  * 피처가 보내는 값만 있다. 목록 뷰의 체크는 출처를 싣지 않는다(한 완료가 두 값으로 나가면 코호트가
  * 겹친다).
  */
-internal enum class TaskStatusSource { CARD }
+internal enum class TaskStatusSource { CARD, ARCHIVE_RESTORE }
 
 /** 고른 행이 세트였는지 단독이었는지. 단독은 부모 id 를 싣지 않는다. */
 internal enum class PickedKind { SET, SINGLE }
@@ -55,23 +62,71 @@ internal enum class RenegotiationAnswer { SPLIT, KEEP, DISMISSED }
 
 /**
  * 홈·상세 시트는 강제 온보딩 구간이 끝난 뒤에만 닿아 언제나 false다. 상수라도 싣는 이유는
- * 활성화 분자가 `onboarding = false`로 걸러지기 때문 — 컬럼이 비면 그 필터가 이벤트를 통째로 떨어뜨린다.
+ * First value·Engaged의 `onboarding = false` 필터에 필요하기 때문이다. 활성화에는 온보딩 계획도 포함한다.
  */
 private const val TODO_ONBOARDING = false
 
 /** 제목 원문은 싣지 않는다 — [titleLength]만(프라이버시 + GA4 100자 제한). */
 internal fun AnalyticsHelper.logTaskCreated(
     taskId: String,
+    parentId: String?,
     sizeAtCreation: Int?,
     titleLength: Int,
+    memoLength: Int,
 ) = logEvent(
     type = EVENT_TASK_CREATED,
     params = mapOf(
         PARAM_TASK_ID to taskId,
+        PARAM_PARENT_ID to parentId,
         PARAM_ONBOARDING to TODO_ONBOARDING,
         PARAM_SOURCE to SOURCE_MANUAL,
         PARAM_SIZE_AT_CREATION to sizeAtCreation,
         PARAM_TITLE_LENGTH to titleLength,
+        PARAM_MEMO_LENGTH to memoLength,
+    ),
+)
+
+internal fun AnalyticsHelper.logTodoEditOpened(taskId: String, isSplit: Boolean) = logEvent(
+    type = EVENT_TODO_EDIT_OPENED,
+    params = mapOf(PARAM_TASK_ID to taskId, PARAM_IS_SPLIT to isSplit),
+)
+
+internal fun AnalyticsHelper.logTaskEdited(origin: Todo, saved: Todo, elapsedMs: Long) {
+    val previousSubtasks = origin.subtasks.associateBy { it.id }
+    val savedIds = saved.subtasks.mapTo(mutableSetOf()) { it.id }
+    val existing = saved.subtasks.mapNotNull { row -> previousSubtasks[row.id]?.let { it to row } }
+    // 순서와 어휘는 wire 계약이다. 전부 바뀌어도 GA4 문자열 상한 100자를 넘지 않는다.
+    val fields = buildList {
+        if (origin.title != saved.title) add("title")
+        if (origin.memo.orEmpty().trim() != saved.memo.orEmpty().trim()) add("memo")
+        if (origin.estimatedMinutes != saved.estimatedMinutes) add("estimate")
+        if (origin.status != saved.status) add("status")
+        if (origin.remindAt != saved.remindAt) add("remind_at")
+        if (existing.any { (before, after) -> before.title != after.title }) add("subtask_title")
+        if (previousSubtasks.keys.any { it !in savedIds }) add("subtask_deleted")
+        if (saved.subtasks.any { it.id !in previousSubtasks }) add("subtask_added")
+        if (existing.any { (before, after) -> before.isDone != after.isDone }) add("subtask_status")
+    }
+    if (fields.isEmpty()) return
+    logEvent(
+        type = EVENT_TASK_EDITED,
+        params = mapOf(
+            PARAM_TASK_ID to origin.id,
+            PARAM_FIELDS to fields.joinToString(","),
+            // 마지막 하위 행을 지운 편집도 쪼갠 할 일의 수정으로 남긴다.
+            PARAM_IS_SPLIT to origin.subtasks.isNotEmpty(),
+            PARAM_MEMO_LENGTH to saved.memo.orEmpty().length,
+            PARAM_ELAPSED_MS to elapsedMs,
+        ),
+    )
+}
+
+internal fun AnalyticsHelper.logHomeFeedbackSent(textLength: Int) = logEvent(
+    type = EVENT_FEEDBACK_SENT,
+    params = mapOf(
+        PARAM_SOURCE to "home_prompt",
+        "type" to "other",
+        "text_length" to textLength,
     ),
 )
 
@@ -213,6 +268,7 @@ private fun HomeViewMode.toAnalyticsValue(): String = when (this) {
 
 private fun TaskStatusSource.toAnalyticsValue(): String = when (this) {
     TaskStatusSource.CARD -> "card"
+    TaskStatusSource.ARCHIVE_RESTORE -> "archive_restore"
 }
 
 private fun PickedKind.toAnalyticsValue(): String = when (this) {

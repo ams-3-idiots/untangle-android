@@ -55,6 +55,8 @@ fun LoginRoute() {
             state = state,
             onGuestStartClick = { viewModel.handleIntent(LoginContract.Intent.StartAsGuest) },
             onDevStartClick = { viewModel.handleIntent(LoginContract.Intent.StartAsDev) },
+            onTermsClick = { viewModel.handleIntent(LoginContract.Intent.TermsTapped) },
+            onPrivacyClick = { viewModel.handleIntent(LoginContract.Intent.PrivacyTapped) },
             modifier = Modifier.padding(padding),
         )
     }

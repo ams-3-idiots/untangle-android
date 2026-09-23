@@ -4,9 +4,31 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import org.junit.Test
 
 class NavigatorTest {
+
+    @Test
+    fun chatEntrySource_survivesSerializationAndNavigation() {
+        val route = ChatRoute(itemId = "task", source = "detail_split_more")
+        val restored = Json.decodeFromString<ChatRoute>(Json.encodeToString(route))
+        val navigator = navigator()
+
+        navigator.navigate(restored)
+
+        assertThat(navigator.state.chatOverlay).isEqualTo(route)
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+    }
+
+    @Test
+    fun olderSavedChatRoute_canStillBeRestored() {
+        val restored = Json.decodeFromString<ChatRoute>("""{"itemId":"task"}""")
+
+        assertThat(restored.itemId).isEqualTo("task")
+        assertThat(restored.source).isEqualTo("unknown")
+    }
 
     private fun navigator() = Navigator(
         NavigationState(

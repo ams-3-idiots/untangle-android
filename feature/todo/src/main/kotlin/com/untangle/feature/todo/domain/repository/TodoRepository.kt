@@ -88,8 +88,9 @@ internal interface TodoRepository {
     /**
      * 상태와 함께 **배정일도 오늘로** 찍는다. [setStatus]로 상태만 뒤집으면 지난 날짜에 묶인 활성
      * 행이 홈(오늘 정확 일치)에도 보관함에도 없는 미아가 된다.
+     * @return 미삭제 최상위 보관 행이 실제로 복원됐으면 `true`.
      */
-    suspend fun restore(id: String)
+    suspend fun restore(id: String): Boolean
 
     /** soft delete — 하드 DELETE는 모바일 계약 금지. */
     suspend fun delete(id: String)

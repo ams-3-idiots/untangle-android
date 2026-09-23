@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.domain.usecase
 
+import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
@@ -14,11 +15,17 @@ import javax.inject.Inject
 internal class SaveTodoEditUseCase @Inject constructor(
     private val repository: TodoRepository,
 ) {
-    /** @return 알림 시각이 지난 시각이라 저장되지 않았으면 `true` — 나머지 필드는 그대로 커밋된다. */
-    suspend operator fun invoke(initial: Todo, draft: Todo): Boolean {
-        commitFields(initial, draft)
-        commitSubtasks(initial, draft)
-        return commitReminder(initial, draft)
+    suspend operator fun invoke(initial: Todo, draft: Todo): SavedTodoEdit {
+        val fields = commitFields(initial, draft)
+        val subtasks = commitSubtasks(initial, draft)
+        val isReminderRejected = commitReminder(initial, draft)
+        return SavedTodoEdit(
+            todo = fields.copy(
+                subtasks = subtasks,
+                remindAt = if (isReminderRejected) initial.remindAt else draft.remindAt,
+            ),
+            isReminderRejected = isReminderRejected,
+        )
     }
 
     private suspend fun commitReminder(initial: Todo, draft: Todo): Boolean {
@@ -27,13 +34,13 @@ internal class SaveTodoEditUseCase @Inject constructor(
         return !repository.setRemindAt(initial.id, draft.remindAt)
     }
 
-    private suspend fun commitFields(initial: Todo, draft: Todo) {
+    private suspend fun commitFields(initial: Todo, draft: Todo): Todo {
         // 빈 제목은 마지막 저장 제목으로 폴백 — 제목을 지우던 중에 저장해도 이름이 사라지지 않는다.
         val title = draft.title.trim().ifEmpty { initial.title }
         val memo = draft.memo.normalizedMemo()
-        if (title != initial.title || memo != initial.memo.normalizedMemo() ||
+        val detailsChanged = title != initial.title || memo != initial.memo.normalizedMemo() ||
             draft.estimatedMinutes != initial.estimatedMinutes
-        ) {
+        if (detailsChanged) {
             repository.updateDetails(
                 id = initial.id,
                 title = title,
@@ -45,15 +52,21 @@ internal class SaveTodoEditUseCase @Inject constructor(
         if (draft.status != initial.status) {
             repository.setStatus(initial.id, draft.status)
         }
+        return initial.copy(
+            title = if (detailsChanged) title else initial.title,
+            memo = if (detailsChanged) memo else initial.memo,
+            estimatedMinutes = if (detailsChanged) draft.estimatedMinutes else initial.estimatedMinutes,
+            status = draft.status,
+        )
     }
 
-    private suspend fun commitSubtasks(initial: Todo, draft: Todo) {
+    private suspend fun commitSubtasks(initial: Todo, draft: Todo): List<Subtask> {
         val saved = initial.subtasks.associateBy { it.id }
         val kept = draft.subtasks.mapTo(mutableSetOf()) { it.id }
 
         (saved.keys - kept).forEach { repository.delete(it) }
 
-        draft.subtasks.forEach { row ->
+        return draft.subtasks.mapNotNull { row ->
             val title = row.title.trim()
             val stored = saved[row.id]
             when {
@@ -64,6 +77,7 @@ internal class SaveTodoEditUseCase @Inject constructor(
                     if (row.isDone != stored.isDone) {
                         repository.setStatus(row.id, if (row.isDone) TaskStatus.DONE else TaskStatus.ACTIVE)
                     }
+                    stored.copy(title = title.ifEmpty { stored.title }, isDone = row.isDone)
                 }
                 // 제목 없는 신규 행은 커밋하지 않는다 — 이름 없는 하위작업은 목록에서 지울 수도 없다.
                 title.isNotEmpty() -> {
@@ -75,7 +89,9 @@ internal class SaveTodoEditUseCase @Inject constructor(
                         parentId = initial.id,
                     )
                     if (row.isDone) repository.setStatus(newId, TaskStatus.DONE)
+                    row.copy(id = newId, title = title, parentId = initial.id, estimatedMinutes = null)
                 }
+                else -> null
             }
         }
     }
@@ -83,3 +99,5 @@ internal class SaveTodoEditUseCase @Inject constructor(
     /** 비교는 양쪽 다 이 형태로 한다 — 한쪽만 정규화하면 메모 없는 할 일이 저장할 때마다 쓰인다. */
     private fun String?.normalizedMemo(): String? = this?.trim()?.takeIf(String::isNotEmpty)
 }
+
+internal data class SavedTodoEdit(val todo: Todo, val isReminderRejected: Boolean)

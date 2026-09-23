@@ -24,6 +24,7 @@ import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
+import com.untangle.feature.todo.logHomeFeedbackSent
 import com.untangle.feature.todo.logHomeViewChanged
 import com.untangle.feature.todo.logNextPicked
 import com.untangle.feature.todo.logNowCardRenegotiated
@@ -31,8 +32,10 @@ import com.untangle.feature.todo.logNowCardSwapped
 import com.untangle.feature.todo.logReminderChanged
 import com.untangle.feature.todo.logTaskCreated
 import com.untangle.feature.todo.logTaskDetailViewed
+import com.untangle.feature.todo.logTaskEdited
 import com.untangle.feature.todo.logTaskListViewed
 import com.untangle.feature.todo.logTaskStatusChanged
+import com.untangle.feature.todo.logTodoEditOpened
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.RenegotiationChoice
 import com.untangle.feature.todo.presentation.contract.state.ActionUiState
@@ -165,6 +168,9 @@ internal class TodoViewModel @Inject constructor(
                     isSplit = currentState.items.firstOrNull { it.id == intent.id }
                         ?.subtasks?.isNotEmpty(),
                 )
+                currentState.edit?.let { edit ->
+                    analyticsHelper.logTodoEditOpened(edit.origin.id, edit.origin.subtasks.isNotEmpty())
+                }
             }
 
             is TodoContract.Intent.OpenFromReminder -> {
@@ -205,8 +211,10 @@ internal class TodoViewModel @Inject constructor(
                         if (!added.isReminderRejected) analyticsHelper.logReminderChanged(added.id, null, remindAt)
                         analyticsHelper.logTaskCreated(
                             taskId = added.id,
+                            parentId = null,
                             sizeAtCreation = intent.estimatedMinutes,
                             titleLength = intent.title.trim().length,
+                            memoLength = intent.memo.orEmpty().trim().length,
                         )
                         uiState.first { state -> state.items.any { it.id == added.id } }
                         dispatch(TodoContract.Event.AddSheetClosed)
@@ -240,13 +248,13 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.OpenChatFab ->
-                setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
+                setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(source = "fab")))
 
             TodoContract.Intent.ConsiderAutoOpenChat -> {
                 // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
                 val state = currentState
                 if (state.home is TodoHomeUiState.Empty && chatAutoOpenGate.tryConsume()) {
-                    setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
+                    setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
                 }
             }
 
@@ -328,8 +336,13 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.SplitTodo -> {
                 // AI가 붙일 하위작업이 초안을 덮지 않도록 먼저 커밋한다. 편집 시트를 닫는 것도 필수 —
                 // 열린 ModalBottomSheet은 자체 window라 챗 오버레이 위를 덮는다.
+                val source = if (currentState.edit?.draft?.subtasks?.isNotEmpty() == true) {
+                    "detail_split_more"
+                } else {
+                    "detail_split"
+                }
                 val id = commitEditAndClose()
-                id?.let { setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = it))) }
+                id?.let { setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = it, source = source))) }
             }
 
             TodoContract.Intent.StartFocusTimer -> {
@@ -340,6 +353,11 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.SendFeedback -> viewModelScope.launch {
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Sending))
                 val sent = feedbackRepository.send(intent.text)
+                if (sent) {
+                    analyticsHelper.logHomeFeedbackSent(
+                        textLength = intent.text.trim().take(FeedbackRepository.MAX_INPUT_LENGTH).length,
+                    )
+                }
                 // 보내는 중에 닫았으면 결과로 시트를 되살리지 않는다 — 전송 자체는 이미 나갔다.
                 if (currentState.feedbackStage == null) return@launch
                 if (sent) {
@@ -379,12 +397,40 @@ internal class TodoViewModel @Inject constructor(
         val edit = currentState.edit
         dispatch(TodoContract.Event.EditClosed)
         if (edit != null) {
-            logEditTransitions(edit.origin, edit.draft)
             viewModelScope.launch {
-                if (saveTodoEditUseCase(edit.origin, edit.draft)) {
+                val result = saveTodoEditUseCase(edit.origin, edit.draft)
+                val saved = result.todo
+                val existingIds = edit.origin.subtasks.mapTo(mutableSetOf()) { it.id }
+                saved.subtasks.filter { it.id !in existingIds }.forEach { row ->
+                    analyticsHelper.logTaskCreated(
+                        taskId = row.id,
+                        parentId = saved.id,
+                        sizeAtCreation = row.estimatedMinutes,
+                        titleLength = row.title.length,
+                        memoLength = 0,
+                    )
+                    if (row.isDone) {
+                        analyticsHelper.logTaskStatusChanged(
+                            taskId = row.id,
+                            parentId = saved.id,
+                            from = TaskStatus.ACTIVE,
+                            to = TaskStatus.DONE,
+                            sizeAtCreation = row.estimatedMinutes,
+                            subtaskCount = 0,
+                            completedSubtasks = 0,
+                        )
+                    }
+                }
+                logEditTransitions(edit.origin, saved)
+                analyticsHelper.logTaskEdited(
+                    origin = edit.origin,
+                    saved = saved,
+                    elapsedMs = edit.openedAt.elapsedNow().inWholeMilliseconds,
+                )
+                if (result.isReminderRejected) {
                     notifyReminderRejected()
                 } else {
-                    analyticsHelper.logReminderChanged(edit.origin.id, edit.origin.remindAt, edit.draft.remindAt)
+                    analyticsHelper.logReminderChanged(edit.origin.id, edit.origin.remindAt, saved.remindAt)
                 }
             }
         }
@@ -434,13 +480,13 @@ internal class TodoViewModel @Inject constructor(
 
     private fun onToggleDone(todo: Todo) {
         if (todo.status != TaskStatus.ACTIVE) {
-            logStatusChanged(todo.id, from = todo.status, to = TaskStatus.ACTIVE)
-            viewModelScope.launch { toggleTodoUseCase(todo) }
+            viewModelScope.launch {
+                commitStatusChange(todo.id, from = todo.status, to = TaskStatus.ACTIVE) { toggleTodoUseCase(todo) }
+            }
             return
         }
         deferCompletion(todo.id) {
-            logStatusChanged(todo.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
-            toggleTodoUseCase(todo)
+            commitStatusChange(todo.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE) { toggleTodoUseCase(todo) }
         }
     }
 
@@ -633,28 +679,43 @@ internal class TodoViewModel @Inject constructor(
 
     private fun onToggleSubtask(subtask: Subtask) {
         if (subtask.isDone) {
-            logStatusChanged(subtask.id, from = TaskStatus.DONE, to = TaskStatus.ACTIVE)
-            viewModelScope.launch { toggleTodoUseCase(subtask.id, currentlyDone = true) }
+            viewModelScope.launch {
+                commitStatusChange(subtask.id, from = TaskStatus.DONE, to = TaskStatus.ACTIVE) {
+                    toggleTodoUseCase(subtask.id, currentlyDone = true)
+                }
+            }
             return
         }
         deferCompletion(subtask.id) {
-            logStatusChanged(subtask.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
-            val logParentCompleted = statusChangedLogger(subtask.parentId, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
-            // 마지막 하위를 끝내면 부모도 완료된다 — 그 이벤트가 없으면 당일 완료율의 분자에서 부모가 빠진다.
-            if (toggleTodoUseCase(subtask.id, currentlyDone = false) != null) logParentCompleted()
+            val logParentCompleted = statusChangedLogger(
+                subtask.parentId,
+                from = TaskStatus.ACTIVE,
+                to = TaskStatus.DONE,
+            )
+            commitStatusChange(subtask.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE) {
+                // 마지막 하위를 끝내면 부모도 완료된다 — 그 이벤트가 없으면 당일 완료율의 분자에서 부모가 빠진다.
+                if (toggleTodoUseCase(subtask.id, currentlyDone = false) != null) logParentCompleted()
+            }
         }
     }
 
     /**
-     * **쓰기 직전에만** 부른다 — (a) 유예 창에서 취소된 완료는 여기 도달하지 못해 이벤트를 남기지
-     * 않고, (b) 스냅샷이 아직 전이 전 값이라 크기·하위 수가 사후값으로 흔들리지 않는다.
+     * 전이 전 스냅샷을 잡고 쓰기 성공 후 기록한다. 취소·실패는 완료로 세지 않으며
+     * Room 재방출이 완료 수나 이전 상태를 사후값으로 바꾸지 못한다.
+     *
+     * @param from 스냅샷에 없는 행(보관 등)일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
      */
-    private fun logStatusChanged(
+    private suspend fun commitStatusChange(
         id: String,
         from: TaskStatus,
         to: TaskStatus,
         source: TaskStatusSource? = null,
-    ) = statusChangedLogger(id, from, to, source)()
+        commit: suspend () -> Unit,
+    ) {
+        val logStatusChanged = statusChangedLogger(id, from, to, source)
+        commit()
+        logStatusChanged()
+    }
 
     /**
      * 스냅샷은 지금 뜨고 전송은 돌려준 람다가 한다 — 쓰기가 성공한 뒤에만 찍어야 하는 경로(카드 완료,

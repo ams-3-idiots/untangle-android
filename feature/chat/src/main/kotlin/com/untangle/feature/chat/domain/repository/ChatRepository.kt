@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.domain.repository
 
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
@@ -27,7 +28,7 @@ internal interface ChatRepository {
     suspend fun sessionTasks(): List<Task>
 
     /**
-     * type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). 반환은 반영 후 새 스냅샷.
+     * type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). 반환은 이 트랜잭션에서 실제로 삽입한 행뿐이다.
      *
      * [sent]는 이 턴에 서버로 보낸 목록 — 대기 중 사용자가 손댄 것을 가려내는 기준선이다.
      * 응답에 없는 항목은 손대지 않는다(서버는 빼는 방식으로 삭제를 표현하지 않는다).
@@ -36,7 +37,7 @@ internal interface ChatRepository {
         sessionId: String,
         sent: List<Task>,
         received: List<Task>,
-    ): List<Task>
+    ): List<CreatedTask>
 
     /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
     fun observeConversation(limit: Int): Flow<SessionHistoryWindow?>
@@ -52,7 +53,7 @@ internal interface ChatRepository {
     suspend fun appendMessage(conversationId: String, message: StoredMessage)
 
     // 아래 둘은 그 대화에서 messageId가 같은 행 전부에 닿는다 — id가 빈 사용자 발화 행을 대상으로 삼지 않는다.
-    suspend fun updateMessage(conversationId: String, messageId: String, payload: String)
+    suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean
 
     /** 같은 자리(seq)에서 id와 내용을 함께 바꾼다 — 쪼개기 초안 교체용. */
     suspend fun replaceMessage(conversationId: String, oldMessageId: String, message: StoredMessage)
@@ -64,5 +65,5 @@ internal interface ChatRepository {
     suspend fun setTurnSeq(conversationId: String, turnSeq: Int)
 
     /** 이미 완료로 체크된 채 저장된 항목 — [applyTurn]이 쓰는 새 행은 전부 `active`다. */
-    suspend fun markDone(ids: List<String>)
+    suspend fun markDone(ids: List<String>): List<String>
 }

@@ -17,7 +17,7 @@
 - Repository — 404(세션 만료)면 세션(`currentSessionId`, `@Singleton` 메모리 필드)을 버리고 새로 열어 같은 요청을 1회 재전송한다(`sendInSession(recoverExpiry = false)`).
 - **계층이 달라 각자 최대 1회**다. 404에서 복구한 턴은 실패 분기 자체를 타지 않으므로 `chat_ai_failed`를 남기지 않는다.
 - 턴 요청에 할 일 목록을 싣지 않는다(`ChatTurnRequest(message, emptyList())`) — 첫 실행이라 오늘 할 일이 없고, 시트가 홈을 덮어 응답 대기 중 고칠 수도 없다.
-- 신고는 **바로 그 카드 내용만**(`reportText()`) `sessionText`로 싣는다 — 대화 전체는 보내지 않는다(chat과 같다).
+- 신고는 **바로 그 카드 내용만**(`reportText()`) `sessionText`로 싣는다 — 대화 전체는 보내지 않는다(chat과 같다). 신고 요청과 피드백 계측은 대상의 수신 당시 `sessionId`·`turnIndex`를 사용한다. 404 복구 시 수신 메타데이터는 성공한 재요청의 세션을 사용한다.
 
 ## chat과의 관계 — 코드 공유 없는 복제본
 **`feature ↛ feature`라 턴·신고 service/DTO/매퍼·`applyTurn` 반영 로직을 `feature:chat`에서 복제해 이 모듈이 전부 소유한다.** import 관계는 없다.
@@ -25,12 +25,16 @@
 > ⚠️ **서버 계약(DTO 필드·wire 키·에러 분류)이 바뀌면 `feature:chat`과 이 모듈을 함께 고쳐야 한다.** 자동으로 맞춰 주는 공유 코드가 없다.
 
 - `data/remote/`의 파일명·클래스명을 chat과 **글자 단위로 같게** 둔다 — 두 복제본을 diff 한 번으로 대조하기 위해서다.
-- 단 이 모듈의 `applyTurn`에는 보낸 목록 기준선이 없다 — 받은 값을 그대로 쓰고 활성이 아닌 기존 행(과 그 하위)만 건너뛴다.
+- 단 이 모듈의 `applyTurn`에는 보낸 목록 기준선이 없다 — 받은 값을 그대로 쓰고 활성이 아닌 기존 행(과 그 하위)은 건너뛴다. 신규 쓰기는 `TaskDao.insertIfAbsent`의 성공으로 판정하고 soft-delete 충돌이면 부모와 하위 모두 건너뛴다. 반환은 해당 트랜잭션에서 실제로 삽입한 행의 메타데이터뿐이다.
 
 ## 계측
-- 이벤트 이름·파라미터 키·wire 값이 chat의 `ChatAnalytics.kt`와 **글자 단위로 같아야** 하는 공유 계약이다(iOS·BigQuery가 두 소스를 하나로 합친다). 이 모듈의 모든 이벤트는 `onboarding = true`를 싣는다(chat은 같은 키에 `false`).
+- 이벤트 이름·파라미터 키·wire 값이 chat의 `ChatAnalytics.kt`와 **글자 단위로 같아야** 하는 공유 계약이다(iOS·BigQuery가 두 소스를 하나로 합친다). 공유 챗 이벤트는 `onboarding = true`를 싣는다(chat은 같은 키에 `false`).
 - 화면 조회명 `chat_onboarding`, TTI trace `chat:turn`(`TTI_TURN`) — 둘 다 chat과 같은 이름을 그대로 쓴다.
-- 단일 출처는 `presentation/OnboardingAnalytics.kt` — 도메인 값은 `.name`이 아니라 선언된 wire 상수만 싣는다(심볼 리네임이 리포트 값을 조용히 바꾸지 않게).
+- 단일 출처는 `presentation/OnboardingAnalytics.kt` — 도메인 값은 `.name`이 아니라 선언된 wire 상수만 싣는다(심볼 리네임이 리포트 값을 조용히 바꾸지 않게). 응답 `type`은 `ChatResponseType`의 명시 wire 값이다. `question`은 미지원 화면 처리를 유지하면서 받은 유형만 보존하고, `task_count`는 매핑된 최상위 항목 수다.
+- `turn_index`는 **온보딩 ViewModel 수명의 전송 시도 번호(1부터)**다. 최종 실패도 번호를 소비하고 내부 재시도·404 세션 복구는 같은 번호를 유지한다. 서버가 저장한 턴 ordinal이나 서버 세션별 순번으로 해석하지 않는다.
+- `onboarding_pick`은 첫 유효 전송에 한 번 기록한다. `OnboardingPick`의 실제 탭이 `room`·`mail`·`trip`을 결정하며 직접 입력은 문구가 같아도 `custom`이다. `text_length`는 선택지 제목 또는 직접 입력의 길이이며 요청에 붙이는 접미사는 제외한다. 원문은 보내지 않는다.
+- `chat_report_submitted`는 서버 접수 성공 후에만 기록한다. `task_created`는 카드 저장·턴 자동 반영의 `applyTurn`이 반환한 `CreatedTask`만 기록해 새 쪼개기 부모도 포함한다. `memo_length`·예상 시간·부모 id는 실제 삽입 값이며 원문은 보내지 않는다. 신규 하위 단계의 메모 null은 확인된 값이므로 길이는 0이다. 불명 outcome의 자동 반영은 `source`를 생략한다.
+- 시트 드래그는 app의 `sheetGesturesEnabled = false`로 차단되므로 이 피처에는 `onboarding_sheet_dismiss_attempted`를 보낼 실제 감지 지점이 없다. 닫기 시도 분석은 Clarity 리플레이를 사용한다.
 
 ## 여기 두는 것
 

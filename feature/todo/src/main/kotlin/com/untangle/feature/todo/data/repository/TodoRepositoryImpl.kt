@@ -154,8 +154,8 @@ internal class TodoRepositoryImpl internal constructor(
         return if (cascaded) dao.parentIdOf(id) else null
     }
 
-    override suspend fun restore(id: String) =
-        dao.restore(id, plannedFor = logicalTodayKey(), updatedAt = utcNowIsoMillis())
+    override suspend fun restore(id: String): Boolean =
+        dao.restore(id, plannedFor = logicalTodayKey(clock), updatedAt = utcNowIsoMillis()) == 1
 
     override suspend fun delete(id: String) {
         val now = utcNowIsoMillis()

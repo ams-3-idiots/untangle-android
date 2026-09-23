@@ -2,6 +2,7 @@ package com.untangle.feature.todo.presentation.revisit
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.core.navigation.ChatRoute
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.usecase.CloseRevisitUseCase
 import com.untangle.feature.todo.domain.usecase.ResolveRevisitUseCase
@@ -100,7 +101,7 @@ class RevisitViewModelTest {
 
         assertThat(vm.uiState.value.phase).isEqualTo(RevisitContract.State.Phase.Skip)
         assertThat(effects).hasSize(1)
-        assertThat(effects.single()).isInstanceOf(RevisitContract.SideEffect.Navigate::class.java)
+        assertThat(effects.single()).isEqualTo(RevisitContract.SideEffect.Navigate(ChatRoute(source = "revisit")))
     }
 
     private fun TestScope.collectSideEffects(vm: RevisitViewModel): List<RevisitContract.SideEffect> {

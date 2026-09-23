@@ -20,7 +20,7 @@
 | `presentation/login/` | `LoginRoute`(**유일한 public** · 루트가 app Scaffold 위에서 부르므로 자체 Scaffold·스낵바 로컬 호스팅) · `LoginContract`·`LoginViewModel`·stateless `LoginScreen` |
 | `presentation/component/LegalConsentNotice` | 법정 고지. 문장은 한 리소스에 두고 **링크 라벨만 인자로** 끼운다(조각으로 쪼개면 어순이 한국어에 묶인다) |
 | `domain/` | `LoginFailure`/`LoginFailureReason` · `LoginRepository` **인터페이스**. **usecase 층을 두지 않는다** — ViewModel이 repository를 직접 주입해 부른다 |
-| `data/repository/LoginRepositoryImpl` | 계측 발화 + 예외 → 사용자 문구 **단일 번역 지점**(`toFailure()`) |
+| `data/repository/LoginRepositoryImpl` | 세션 시작 성공 계측 + 예외 → 사용자 문구 **단일 번역 지점**(`toFailure()`) |
 | `data/repository/TestLogin` | dev 세션 seam(`isAvailable`·`attempt(): AuthTokens?`). 구현은 flavor 소스셋마다 하나 |
 | `data/remote/dto/ProblemDto` | RFC7807 본문 — 발급 실패 응답 파싱 전용(에러 본문 파싱은 피처 소유) |
 | `data/di/LoginRepositoryModule` | `@Binds LoginRepository`. **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다**(`:core:auth` 소관) |
@@ -33,10 +33,11 @@
 - `src/prod` — no-op `TestLogin`(`isAvailable = false`) + 같은 두 문자열 키를 **빈 값**으로만 선언(`src/main`의 참조가 두 flavor에서 모두 해석돼야 하고, 값을 채우면 개발 계정 문구가 스토어 `resources.arsc`에 실린다).
 - 스토어 아티팩트에 dev 경로가 없는지 확인할 때는 **APK 엔트리 raw 스캔**으로 한다 — `dexdump`는 Retrofit 애노테이션 메타데이터를 놓쳐 거짓 0을 낸다.
 
-## 계측 (`login_completed` · `login_failed`)
+## 계측 (`login_completed` · `login_failed` · `login_link_tapped`)
 - `login_completed`는 `LoginRepositoryImpl`에서만 발화하고 `method`는 `guest`(스토어 빌드에서 나올 수 있는 유일한 값)·`dev` 둘이다. 게스트는 `ensureGuestSession()`이 `true`(새로 발급)를 준 경우에만 찍는다 — `false`까지 찍으면 로그인 수가 부풀려진다. 401 rotation은 이 경로를 지나지 않는다.
 - `login_failed`의 `reason`은 `LoginFailureReason.wire` 값이 전부다(고정 집합 — 서버 메시지를 그대로 실으면 카디널리티가 늘고 분류 체계가 흔들린다). 분류는 `toFailure()` 한 곳에서만 붙는다.
-- 발화 지점은 `LoginViewModel.reportFailure()` 하나 — **계측과 스낵바는 한쪽만 빠질 수 없다**.
+- 실패 발화 지점은 `LoginViewModel.reportFailure()` 하나 — **계측과 스낵바는 한쪽만 빠질 수 없다**.
+- 약관·개인정보 링크 탭 계측은 `LoginViewModel`, URL 열기는 `LegalConsentNotice`가 소유한다. `LinkAnnotation.Url`에 클릭 콜백을 달면 Compose 기본 URL 열기를 대체하므로, 콜백에서 `LocalUriHandler`로 주소를 열어야 한다.
 - `setUserId`·user property는 이 피처가 하지 않는다 — `:app`이 `TokenManager.userId` 한 스트림을 관찰해 배선한다.
 
 ## 의존성

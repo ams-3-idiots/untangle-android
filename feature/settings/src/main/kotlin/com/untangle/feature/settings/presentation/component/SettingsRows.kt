@@ -119,6 +119,7 @@ internal fun ExternalLinkRow(
     icon: ImageVector,
     url: String,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
 ) {
     val uriHandler = LocalUriHandler.current
 
@@ -126,7 +127,10 @@ internal fun ExternalLinkRow(
         title = title,
         icon = icon,
         // openUri는 처리할 앱이 없으면 던진다 — 법적 문서로 가는 길의 크래시가 최악이라 삼킨다.
-        onClick = { runCatching { uriHandler.openUri(url) } },
+        onClick = {
+            onClick()
+            runCatching { uriHandler.openUri(url) }
+        },
         modifier = modifier,
     )
 }

@@ -44,7 +44,6 @@ import com.untangle.feature.onboarding.presentation.component.OnboardingMessageI
 import com.untangle.feature.onboarding.presentation.component.SplitOptionsPanel
 import com.untangle.feature.onboarding.presentation.contract.OnboardingContract
 import com.untangle.feature.onboarding.presentation.contract.constants.ONBOARDING_PICKS
-import com.untangle.feature.onboarding.presentation.contract.constants.splitRequestText
 import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
 
 @Composable
@@ -166,9 +165,9 @@ internal fun OnboardingScreen(
             }
 
             if (state.picksVisible) {
-                SplitOptionsPanel(options = ONBOARDING_PICKS, bottomSpace = disclosureSpace) { pick ->
+                SplitOptionsPanel(options = ONBOARDING_PICKS.map { it.title }, bottomSpace = disclosureSpace) { pick ->
                     dismissKeyboard()
-                    onIntent(OnboardingContract.Intent.SendTurn(splitRequestText(pick)))
+                    onIntent(OnboardingContract.Intent.Pick(ONBOARDING_PICKS.first { it.title == pick }))
                 }
             }
 

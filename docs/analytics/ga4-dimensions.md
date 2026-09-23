@@ -36,6 +36,29 @@
 
 `setUserId`와 값이 중복되는 것은 의도다: GA4 표준 리포트는 `user_id`를 측정기준으로 노출하지 않는다(User Explorer·BigQuery 전용). 리포트에서 자르려면 user property가 한 벌 더 필요하다.
 
+## 지표 가설 계측의 등록 대기 항목
+
+아래 항목은 코드 배포 전에 기존 정의와 중복 여부를 확인하고 등록한다. **현재 콘솔 등록 여부·등록일은 확인하지 않았다.** 등록을 마친 항목만 실제 날짜를 기록한다. 수집 계약과 검증 경계는 [metric-instrumentation.md](metric-instrumentation.md)를 따른다.
+
+| wire 이름 | 권장 표시 이름 | 범위 | 등록일 | 값 |
+|---|---|---|---|---|
+| `source` | Source | 이벤트 | 미확인 | 이벤트별 어휘: 챗 진입 · 피드백 경로 · 권한 요청 경로 · 작업 생성/복원 경로 |
+| `card_type` | Card type | 이벤트 | 미확인 | `dump` · `split`(현재 편집은 `split`만) |
+| `chip` | Chat chip | 이벤트 | 미확인 | `dump` · `split` |
+| `choice` | Onboarding choice | 이벤트 | 미확인 | `room` · `mail` · `trip` · `custom` |
+| `type` | Response or feedback type | 이벤트 | 미확인 | `chat_turn_received`는 `chat` · `question` · `tasks` · `unknown`, 피드백은 해당 신고 유형 |
+| `report_type` | AI report type | 이벤트 | 미확인 | `INACCURATE` · `INCOMPLETE_RESPONSE` · `CONTENT_REPORT` · `OTHER` |
+| `field` | Edited card field | 이벤트 | 미확인 | `title` · `estimate` · `reminder` · `subtask` · `memo` |
+| `fields` | Edited task fields | 이벤트 | 미확인 | 실제 바뀐 필드의 고정 어휘 목록 |
+| `granted` | Permission granted | 이벤트 | 미확인 | `true` · `false` |
+| `enabled` | Notification enabled | 이벤트 | 미확인 | `true` · `false` |
+| `which` | Login link | 이벤트 | 미확인 | `terms` · `privacy` |
+| `notif_permission` | Notification permission | 사용자 | 미확인 | `granted` · `denied` · `n_a`(API 33 미만) |
+
+`source`와 `type`은 여러 이벤트가 재사용하므로 해당 이벤트명으로 필터한 뒤 해석한다. `session_id` · `turn_index` · `task_id` · `parent_id`는 BigQuery 조인용이며 맞춤 측정기준으로 일괄 등록하지 않는다. `elapsed_ms` · `text_length` · `memo_length` · `turns` · `cards_saved` · `task_count`는 숫자 파라미터다. GA4 UI 집계가 필요한 값만 기존 맞춤 측정항목을 확인해 등록한다.
+
+A/B 키·변형 문구와 서버 주제 라벨 계약이 없는 `onboarding_variant` · `chat_variant` · `topic`은 현재 코드에서 보내지 않는다. 실제 노출된 변형/서버 라벨과 연결한 뒤 등록한다.
+
 ## 보고 ID
 
 Admin → 데이터 표시 → 보고 ID → **혼합(Blended)** (최소 *관찰됨*).

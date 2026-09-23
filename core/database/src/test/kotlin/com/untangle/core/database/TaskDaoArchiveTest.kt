@@ -365,4 +365,31 @@ internal class TaskDaoArchiveTest : TaskDaoTestBase() {
         assertThat(dao.observeHome(TODAY).first().map { it.id }).containsExactly("carried")
         assertThat(dao.observeArchived().first()).isEmpty()
     }
+
+    @Test
+    fun restore_reportsOnlyTheFirstActualArchivedParentTransition() = runTest {
+        seed(task(id = "arch", plannedFor = DAY_PREV, status = "archived"))
+
+        assertThat(dao.restore("arch", TODAY, T1)).isEqualTo(1)
+        assertThat(dao.restore("arch", DAY_FUTURE, E1)).isEqualTo(0)
+        assertThat(dao.getTask("arch")!!.plannedFor).isEqualTo(TODAY)
+        assertThat(dao.getTask("arch")!!.updatedAt).isEqualTo(T1)
+    }
+
+    @Test
+    fun restore_ignoresMissingDeletedActiveDoneAndChildRows() = runTest {
+        seed(
+            task(id = "parent", status = "active"),
+            task(id = "done", status = "done", completedAt = T0),
+            task(id = "deleted", status = "archived", deletedAt = T0),
+            task(id = "child", parentId = "parent", status = "archived"),
+        )
+
+        listOf("missing", "deleted", "parent", "done", "child").forEach { id ->
+            assertThat(dao.restore(id, TODAY, T1)).isEqualTo(0)
+        }
+        assertThat(dao.getTask("parent")!!.plannedFor).isEqualTo(DAY)
+        assertThat(dao.getTask("done")!!.completedAt).isEqualTo(T0)
+        assertThat(dao.getTask("child")!!.status).isEqualTo("archived")
+    }
 }

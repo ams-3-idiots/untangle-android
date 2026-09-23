@@ -2,23 +2,29 @@ package com.untangle.feature.settings.presentation.notification
 
 import android.util.Log
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
 @HiltViewModel
 internal class NotificationSettingsViewModel @Inject constructor(
     private val settingsPreferences: SettingsPreferencesDataSource,
+    private val analytics: AnalyticsHelper,
 ) : BaseViewModel<
     NotificationSettingsContract.State,
     NotificationSettingsContract.Intent,
     NotificationSettingsContract.Event,
     NotificationSettingsContract.SideEffect,
     >(NotificationSettingsContract.State()) {
+
+    private val reminderWriteMutex = Mutex()
 
     init {
         viewModelScope.launch {
@@ -36,15 +42,31 @@ internal class NotificationSettingsViewModel @Inject constructor(
             is NotificationSettingsContract.Intent.SetReminder -> setReminder(intent.enabled)
 
             is NotificationSettingsContract.Intent.PermissionRefreshed ->
-                dispatch(NotificationSettingsContract.Event.PermissionChanged(intent.granted))
+                updatePermission(intent.granted, intent.isRuntimePermissionRequired)
 
             is NotificationSettingsContract.Intent.PermissionRequestResult -> {
-                dispatch(NotificationSettingsContract.Event.PermissionChanged(intent.granted))
+                analytics.logEvent(
+                    "notification_permission_result",
+                    mapOf("granted" to intent.granted, "source" to "settings"),
+                )
+                updatePermission(intent.granted, isRuntimePermissionRequired = true)
                 // 거절이면 저장하지 않는다 — 켜 둔 채 알림이 오지 않는 상태를 만들지 않는다.
                 if (intent.granted) setReminder(enabled = true)
             }
 
         }
+    }
+
+    private fun updatePermission(granted: Boolean, isRuntimePermissionRequired: Boolean) {
+        dispatch(NotificationSettingsContract.Event.PermissionChanged(granted))
+        analytics.setUserProperty(
+            "notif_permission",
+            when {
+                !isRuntimePermissionRequired -> "n_a"
+                granted -> "granted"
+                else -> "denied"
+            },
+        )
     }
 
     /**
@@ -55,17 +77,27 @@ internal class NotificationSettingsViewModel @Inject constructor(
     private fun setReminder(enabled: Boolean) {
         viewModelScope.launch {
             runCatchingCancellable {
-                when {
-                    !enabled || currentState.hasPermission ->
-                        settingsPreferences.setReminderEnabled(enabled)
+                reminderWriteMutex.withLock {
+                    when {
+                        !enabled || currentState.hasPermission -> {
+                            val previous = settingsPreferences.reminderEnabled.first()
+                            settingsPreferences.setReminderEnabled(enabled)
+                            if (previous != enabled) {
+                                analytics.logEvent(
+                                    "notification_toggle_changed",
+                                    mapOf("enabled" to enabled),
+                                )
+                            }
+                        }
 
-                    settingsPreferences.notificationPermissionRequestCount.first() < MAX_PERMISSION_REQUESTS -> {
-                        settingsPreferences.incrementNotificationPermissionRequestCount()
-                        setSideEffect(NotificationSettingsContract.SideEffect.RequestPermission)
+                        settingsPreferences.notificationPermissionRequestCount.first() < MAX_PERMISSION_REQUESTS -> {
+                            settingsPreferences.incrementNotificationPermissionRequestCount()
+                            setSideEffect(NotificationSettingsContract.SideEffect.RequestPermission)
+                        }
+
+                        // OS가 더는 대화상자를 띄우지 않는 지점 — 남은 길은 시스템 설정뿐이라 바로 보낸다.
+                        else -> setSideEffect(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
                     }
-
-                    // OS가 더는 대화상자를 띄우지 않는 지점 — 남은 길은 시스템 설정뿐이라 바로 보낸다.
-                    else -> setSideEffect(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
                 }
             }.onFailure { Log.w(TAG, "reminder preference write failed", it) }
         }

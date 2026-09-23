@@ -29,13 +29,16 @@ import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
 import com.untangle.feature.chat.presentation.contract.constants.splitMoreText
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
 import com.untangle.feature.chat.presentation.contract.state.dumpCard
 import com.untangle.feature.chat.presentation.contract.state.resultId
+import com.untangle.feature.chat.presentation.contract.state.sessionId
 import com.untangle.feature.chat.presentation.contract.state.splitCard
 import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toTask
 import com.untangle.feature.chat.presentation.contract.state.toUiState
+import com.untangle.feature.chat.presentation.contract.state.turnIndex
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -77,6 +80,30 @@ internal class ChatViewModel @Inject constructor(
      */
     private var writeInFlight = false
 
+    private class SheetLifetime(
+        val startedAtNanos: Long = System.nanoTime(),
+        var turns: Int = 0,
+        var cardsSaved: Int = 0,
+    )
+
+    private var sheetLifetime: SheetLifetime? = null
+
+    fun onSheetShown(): Boolean {
+        if (sheetLifetime != null) return false
+        sheetLifetime = SheetLifetime()
+        return true
+    }
+
+    fun onSheetClosed() {
+        val lifetime = sheetLifetime ?: return
+        sheetLifetime = null
+        analyticsHelper.logChatClosed(
+            turns = lifetime.turns,
+            cardsSaved = lifetime.cardsSaved,
+            elapsedMs = (System.nanoTime() - lifetime.startedAtNanos) / 1_000_000L,
+        )
+    }
+
     /**
      * 진입 준비 — 포인터가 서고 그 대화의 첫 창이 State에 착지할 때까지다. 새 진입은 옛 것을 취소한다.
      */
@@ -110,7 +137,7 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Intent.SendTurn -> onSendTurn(intent.text)
 
-            is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.id)
+            is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.target)
 
             is ChatContract.Intent.ReportMessage ->
                 dispatch(ChatContract.Event.ReportOpened(intent.target))
@@ -120,11 +147,15 @@ internal class ChatViewModel @Inject constructor(
             ChatContract.Intent.DismissReport ->
                 dispatch(ChatContract.Event.ReportClosed)
 
-            is ChatContract.Intent.TapDumpChip -> replaceGreeting(
-                DumpIntros.getOrElse(intent.introIndex) { DumpIntros.first() },
-            )
+            is ChatContract.Intent.TapDumpChip -> {
+                analyticsHelper.logChatChipTapped(CardType.Dump)
+                replaceGreeting(DumpIntros.getOrElse(intent.introIndex) { DumpIntros.first() })
+            }
 
-            ChatContract.Intent.TapSplitChip -> replaceGreeting(SplitIntro)
+            ChatContract.Intent.TapSplitChip -> {
+                analyticsHelper.logChatChipTapped(CardType.Split)
+                replaceGreeting(SplitIntro)
+            }
 
             is ChatContract.Intent.EnterSplitTarget -> onEnterSplitTarget(intent.itemId)
 
@@ -137,10 +168,7 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Intent.SplitMore -> onSplitMore(intent.cardId)
 
-            is ChatContract.Intent.EditSplitCard ->
-                currentState.findSplitCard(intent.cardId)?.let { card ->
-                    rewrite(card.copy(parent = intent.parent, subtasks = intent.subtasks))
-                }
+            is ChatContract.Intent.EditSplitCard -> onEditSplitCard(intent)
 
             is ChatContract.Intent.SaveSplitCard -> onSaveSplitCard(intent.cardId)
 
@@ -278,27 +306,23 @@ internal class ChatViewModel @Inject constructor(
         val state = currentState
         val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findDumpCard(cardId) ?: return
+        if (card.saved) return
+        val lifetime = sheetLifetime
         val picked = card.items.filter { it.id in card.checked }
         if (picked.isEmpty()) return
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
-            chatRepository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
+            val created = chatRepository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
+            created.forEach { analyticsHelper.logTaskCreated(it, CardType.Dump) }
             updateStored(conversationId, card.copy(saved = true))
+            if (lifetime != null && sheetLifetime === lifetime) lifetime.cardsSaved += 1
             analyticsHelper.logChatCardSaved(
                 cardType = CardType.Dump,
                 offeredCount = card.items.size,
                 savedCount = picked.size,
             )
-            picked.forEach { item ->
-                analyticsHelper.logTaskCreated(
-                    taskId = item.id,
-                    source = CardType.Dump,
-                    sizeAtCreation = item.estimatedMinutes,
-                    titleLength = item.title.length,
-                    parentId = null,
-                )
-            }
-            onSendTurn(dumpSavedText(picked.map { it.title }))
+
+            onSendTurn(dumpSavedText(picked.map { it.title }), lifetime)
         }
     }
 
@@ -317,13 +341,19 @@ internal class ChatViewModel @Inject constructor(
         val state = currentState
         val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findSplitCard(cardId) ?: return
+        if (card.saved || card.superseded) return
+        val lifetime = sheetLifetime
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
             val parent = card.parent
-            chatRepository.applyTurn(sessionId, listOfNotNull(card.baseline?.toTask()), listOf(card.toTask()))
+            val created = chatRepository.applyTurn(sessionId, listOfNotNull(card.baseline?.toTask()), listOf(card.toTask()))
+            created.forEach { analyticsHelper.logTaskCreated(it, CardType.Split) }
             // 반영이 만든 행은 전부 active다 — 체크된 채 저장된 단계만 뒤이어 완료로 돌린다.
-            chatRepository.markDone(card.subtasks.filter { it.isDone }.map { it.id })
+            val completedIds = chatRepository.markDone(card.subtasks.filter { it.isDone }.map { it.id }).toSet()
+            created.filter { it.parentId != null && it.id in completedIds }
+                .forEach { analyticsHelper.logCreatedSubtaskCompleted(it) }
             updateStored(conversationId, card.copy(saved = true))
+            if (lifetime != null && sheetLifetime === lifetime) lifetime.cardsSaved += 1
             analyticsHelper.logChatCardSaved(
                 cardType = CardType.Split,
                 offeredCount = card.subtasks.size,
@@ -333,18 +363,28 @@ internal class ChatViewModel @Inject constructor(
                 taskId = parent.id,
                 subtaskCount = card.subtasks.size,
             )
-            // 부모는 세지 않는다 — 쪼갤 대상은 이미 기기에 있던 행일 수 있고 반영은 그 둘을 가르지
-            // 않는다. 없는 생성을 지어내느니 `task_split_saved.task_id`가 부모를 가리키게 둔다.
-            card.subtasks.forEach { subtask ->
-                analyticsHelper.logTaskCreated(
-                    taskId = subtask.id,
-                    source = CardType.Split,
-                    sizeAtCreation = null,
-                    titleLength = subtask.title.length,
-                    parentId = parent.id,
-                )
+
+            onSendTurn(dumpSavedText(listOf(parent.title)), lifetime)
+        }
+    }
+
+    private fun onEditSplitCard(intent: ChatContract.Intent.EditSplitCard) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findSplitCard(intent.cardId) ?: return
+        if (card.saved || card.superseded) return
+        val fields = buildList {
+            if (card.parent.title != intent.parent.title) add(CardField.Title)
+            if (card.parent.estimatedMinutes != intent.parent.estimatedMinutes) add(CardField.Estimate)
+            if (card.parent.remindAt != intent.parent.remindAt) add(CardField.Reminder)
+            if (card.subtasks != intent.subtasks) add(CardField.Subtask)
+            if (card.parent.description != intent.parent.description) add(CardField.Memo)
+        }
+        if (fields.isEmpty()) return
+        launchWrite {
+            if (updateStored(conversationId, card.copy(parent = intent.parent, subtasks = intent.subtasks))) {
+                fields.forEach { analyticsHelper.logChatCardEdited(CardType.Split, it) }
             }
-            onSendTurn(dumpSavedText(listOf(parent.title)))
         }
     }
 
@@ -354,9 +394,9 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch { updateStored(conversationId, card) }
     }
 
-    private suspend fun updateStored(conversationId: String, message: MessageUiState) {
+    private suspend fun updateStored(conversationId: String, message: MessageUiState): Boolean {
         val stored = message.toStored()
-        chatRepository.updateMessage(conversationId, stored.messageId, stored.payload)
+        return chatRepository.updateMessage(conversationId, stored.messageId, stored.payload)
     }
 
     private suspend fun resolveEntry() {
@@ -375,10 +415,10 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun onThumbsUp(id: String) {
-        val turningOn = id !in currentState.thumbsUpIds
-        dispatch(ChatContract.Event.ThumbsUpToggled(id))
-        if (turningOn) analyticsHelper.logEvent(EVENT_THUMBS_UP)
+    private fun onThumbsUp(target: ReportTargetUiState) {
+        val turningOn = target.turnId !in currentState.thumbsUpIds
+        dispatch(ChatContract.Event.ThumbsUpToggled(target.turnId))
+        if (turningOn) analyticsHelper.logChatAiThumbsUp(target.message.sessionId, target.message.turnIndex)
     }
 
     /**
@@ -391,11 +431,15 @@ internal class ChatViewModel @Inject constructor(
         val target = s.reportTarget ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
         val sessionText = target.message.reportText()
-        val sessionId = s.sessionHistory.serverSessionId?.takeIf { it.isNotBlank() }
+        val sessionId = target.message.sessionId?.takeIf { it.isNotBlank() }
+        val turnIndex = target.message.turnIndex
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
-            if (ok) dispatch(ChatContract.Event.ReportSubmitted(target.turnId))
+            if (ok) {
+                dispatch(ChatContract.Event.ReportSubmitted(target.turnId))
+                analyticsHelper.logChatReportSubmitted(sessionId, turnIndex, reportType)
+            }
             setSideEffect(
                 ChatContract.SideEffect.ReportDone(
                     if (ok) uiText(R.string.chat_report_submit_success)
@@ -409,12 +453,13 @@ internal class ChatViewModel @Inject constructor(
      * 턴의 쓰기는 전부 보낸 순간의 대화에 간다 — 답이 늦게 와 그사이 대화가 바뀌어도 새 대화에 섞이지
      * 않고, 새 대화의 화면 상태도 건드리지 않는다.
      */
-    private fun onSendTurn(text: String) {
+    private fun onSendTurn(text: String, lifetime: SheetLifetime? = sheetLifetime) {
         val state = currentState
         if (text.isBlank() || state.loading) return
         val conversationId = state.sessionHistory.conversationId ?: return
         // 이 턴의 번호(1부터) — 결과 버블·카드 id와 `turn_index`가 함께 쓴다. 새 대화는 0부터 다시 센다.
         val turnSeq = state.sessionHistory.turnSeq + 1
+        if (lifetime != null && sheetLifetime === lifetime) lifetime.turns += 1
         dispatch(ChatContract.Event.TurnSent)
         viewModelScope.launch {
             analyticsHelper.logChatTurnSent(
@@ -437,8 +482,10 @@ internal class ChatViewModel @Inject constructor(
             when (val outcome = chatRepository.chat(sessionId, text, sent)) {
                 is ChatOutcome.Success -> {
                     val turn = outcome.value
+                    analyticsHelper.logChatTurnReceived(turn, sessionId, turnSeq)
                     if (turn is ChatTurn.Tasks) {
-                        chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
+                        val created = chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
+                        created.forEach { analyticsHelper.logTaskCreated(it, turn.outcome.cardTypeOrNull()) }
                     }
                     writeAnswer(conversationId, turnSeq, sessionId, sent, turn)
                     if (currentState.sessionHistory.conversationId == conversationId) {
@@ -469,7 +516,12 @@ internal class ChatViewModel @Inject constructor(
         }
         chatRepository.appendMessage(
             conversationId,
-            MessageUiState.Ai(resultId(TURN_RESULT_BASE, turnSeq), text).toStored(),
+            MessageUiState.Ai(
+                id = resultId(TURN_RESULT_BASE, turnSeq),
+                text = text,
+                sessionId = sessionId,
+                turnIndex = turnSeq,
+            ).toStored(),
         )
         if (turn !is ChatTurn.Tasks) return
         when (turn.outcome) {
@@ -517,11 +569,6 @@ internal class ChatViewModel @Inject constructor(
 
     private fun Set<String>.toggle(id: String): Set<String> =
         if (id in this) this - id else this + id
-
-    private companion object {
-        /** Analytics event for a 👍 on an AI message (≤40 chars, alnum+underscore, letter-first). */
-        const val EVENT_THUMBS_UP = "chat_ai_thumbs_up"
-    }
 }
 
 /**

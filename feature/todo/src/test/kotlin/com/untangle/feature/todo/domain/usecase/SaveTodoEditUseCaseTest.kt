@@ -28,10 +28,14 @@ class SaveTodoEditUseCaseTest {
     fun invoke_changedFields_areWrittenOnce() = runTest {
         val initial = todo(id = "t1", title = "옛 제목")
 
-        useCase(
+        val result = useCase(
             initial = initial,
             draft = initial.copy(title = "새 제목", memo = "  메모  ", estimatedMinutes = 30),
         )
+
+        assertThat(result.todo.title).isEqualTo("새 제목")
+        assertThat(result.todo.memo).isEqualTo("메모")
+        assertThat(result.todo.estimatedMinutes).isEqualTo(30)
 
         coVerify(exactly = 1) {
             repository.updateDetails(id = "t1", title = "새 제목", memo = "메모", estimatedMinutes = 30)
@@ -42,7 +46,9 @@ class SaveTodoEditUseCaseTest {
     fun invoke_blankTitle_keepsTheLastSavedName_withoutLosingSiblingFields() = runTest {
         val initial = todo(id = "t1", title = "원래 제목")
 
-        useCase(initial = initial, draft = initial.copy(title = "   ", memo = "메모"))
+        val result = useCase(initial = initial, draft = initial.copy(title = "   ", memo = "메모"))
+
+        assertThat(result.todo.title).isEqualTo("원래 제목")
 
         coVerify(exactly = 1) {
             repository.updateDetails(id = "t1", title = "원래 제목", memo = "메모", estimatedMinutes = null)
@@ -65,13 +71,17 @@ class SaveTodoEditUseCaseTest {
         coEvery { repository.add(any(), any(), any(), any()) } returns "s-new"
         val initial = todo(id = "t1")
 
-        useCase(
+        val result = useCase(
             initial = initial,
             draft = initial.copy(
                 subtasks = listOf(
                     subtask(id = "draft-1", parentId = "t1", title = "  1단계  "),
                 ),
             ),
+        )
+
+        assertThat(result.todo.subtasks).containsExactly(
+            subtask(id = "s-new", parentId = "t1", title = "1단계"),
         )
 
         coVerify(exactly = 1) {
@@ -86,13 +96,17 @@ class SaveTodoEditUseCaseTest {
         coEvery { repository.add(any(), any(), any(), any()) } returns "s-new"
         val initial = todo(id = "t1")
 
-        useCase(
+        val result = useCase(
             initial = initial,
             draft = initial.copy(
                 subtasks = listOf(
                     subtask(id = "draft-1", parentId = "t1", title = "1단계", isDone = true),
                 ),
             ),
+        )
+
+        assertThat(result.todo.subtasks).containsExactly(
+            subtask(id = "s-new", parentId = "t1", title = "1단계", isDone = true),
         )
 
         coVerifyOrder {
@@ -106,7 +120,7 @@ class SaveTodoEditUseCaseTest {
     fun invoke_emptyNewSubtaskRow_isNotCommitted() = runTest {
         val initial = todo(id = "t1")
 
-        useCase(
+        val result = useCase(
             initial = initial,
             draft = initial.copy(
                 subtasks = listOf(
@@ -114,6 +128,8 @@ class SaveTodoEditUseCaseTest {
                 ),
             ),
         )
+
+        assertThat(result.todo).isEqualTo(initial)
 
         coVerify(exactly = 0) { repository.add(any(), any(), any(), any()) }
     }
@@ -195,8 +211,9 @@ class SaveTodoEditUseCaseTest {
             ),
         )
 
-        useCase(initial = origin, draft = origin)
+        val result = useCase(initial = origin, draft = origin)
 
+        assertThat(result.todo).isEqualTo(origin)
         verify { repository wasNot Called }
     }
 
@@ -210,10 +227,32 @@ class SaveTodoEditUseCaseTest {
     }
 
     @Test
+    fun invoke_statusOnlyEdit_preservesTheMemoThatWasNotWritten() = runTest {
+        val initial = todo(id = "t1", memo = "  메모  ")
+
+        val result = useCase(initial = initial, draft = initial.copy(status = TaskStatus.DONE))
+
+        assertThat(result.todo.memo).isEqualTo("  메모  ")
+        assertThat(result.todo.status).isEqualTo(TaskStatus.DONE)
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { repository.setStatus("t1", TaskStatus.DONE) }
+    }
+
+    @Test
+    fun invoke_unchangedMemoWithWhitespace_doesNotNormalizeOnlyTheResult() = runTest {
+        val initial = todo(id = "t1", memo = "  메모  ")
+
+        val result = useCase(initial = initial, draft = initial)
+
+        assertThat(result.todo).isEqualTo(initial)
+        verify { repository wasNot Called }
+    }
+
+    @Test
     fun invoke_unchangedReminder_isNotRewritten() = runTest {
         val rejected = useCase(initial = withReminder, draft = withReminder.copy(title = "고친 제목"))
 
-        assertThat(rejected).isFalse()
+        assertThat(rejected.isReminderRejected).isFalse()
         coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
     }
 
@@ -223,7 +262,8 @@ class SaveTodoEditUseCaseTest {
 
         val rejected = useCase(initial = withReminder, draft = withReminder.copy(remindAt = null))
 
-        assertThat(rejected).isFalse()
+        assertThat(rejected.isReminderRejected).isFalse()
+        assertThat(rejected.todo.remindAt).isNull()
         coVerify(exactly = 1) { repository.setRemindAt("t1", null) }
     }
 
@@ -233,7 +273,8 @@ class SaveTodoEditUseCaseTest {
 
         val rejected = useCase(initial = withReminder, draft = withReminder.copy(remindAt = Instant.parse("2026-09-09T09:00:00Z")))
 
-        assertThat(rejected).isTrue()
+        assertThat(rejected.isReminderRejected).isTrue()
+        assertThat(rejected.todo.remindAt).isEqualTo(withReminder.remindAt)
         coVerify(exactly = 1) { repository.setRemindAt("t1", Instant.parse("2026-09-09T09:00:00Z")) }
     }
 }

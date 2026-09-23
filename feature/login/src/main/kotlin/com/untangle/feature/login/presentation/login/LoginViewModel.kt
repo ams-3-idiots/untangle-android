@@ -22,6 +22,12 @@ internal class LoginViewModel @Inject constructor(
 
     override fun handleIntent(intent: LoginContract.Intent) {
         when (intent) {
+            LoginContract.Intent.TermsTapped ->
+                analytics.logEvent("login_link_tapped", mapOf("which" to "terms"))
+
+            LoginContract.Intent.PrivacyTapped ->
+                analytics.logEvent("login_link_tapped", mapOf("which" to "privacy"))
+
             LoginContract.Intent.StartAsGuest -> {
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
