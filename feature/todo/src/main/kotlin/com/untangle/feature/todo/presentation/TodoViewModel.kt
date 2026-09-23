@@ -436,11 +436,13 @@ internal class TodoViewModel @Inject constructor(
                 nextActionId = null,
                 nextOrigin = null,
             )
+            // 스냅샷은 쓰기 전에 뜬다 — Room 재방출이 먼저 도착하면 완료된 행에서 읽어 from 이 done 이 된다.
+            val logCompleted = statusChangedLogger(now.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE, source = TaskStatusSource.CARD)
             val written = runCatchingCancellable { completeAction(now.id, now.todoId) }
             // 목록 체크와 달리 이 경로에는 실패 롤백이 있다. 쓰기 앞에서 찍으면 되돌린 완료가
             // 카드 완료 코호트에 남는다.
             if (written.isSuccess) {
-                logStatusChanged(now.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE, source = TaskStatusSource.CARD)
+                logCompleted()
             } else {
                 // 되돌리지 않으면 완료되지 않은 행동이 다음 자리로 밀린 채 남는다.
                 dispatch(TodoContract.Event.CompletionCancelled(now.id))
@@ -558,8 +560,6 @@ internal class TodoViewModel @Inject constructor(
     /**
      * **쓰기 직전에만** 부른다 — (a) 유예 창에서 취소된 완료는 여기 도달하지 못해 이벤트를 남기지
      * 않고, (b) 스냅샷이 아직 전이 전 값이라 크기·하위 수가 사후값으로 흔들리지 않는다.
-     *
-     * @param from 스냅샷에 없는 행(보관 등)일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
      */
     private fun logStatusChanged(
         id: String,
@@ -569,8 +569,10 @@ internal class TodoViewModel @Inject constructor(
     ) = statusChangedLogger(id, from, to, source)()
 
     /**
-     * 스냅샷은 지금 뜨고 전송은 돌려준 람다가 한다 — 쓰기 뒤에만 찍어야 하는 경로(하위 완료로 함께
-     * 완료된 부모)가 전이 전 값을 실을 수 있게.
+     * 스냅샷은 지금 뜨고 전송은 돌려준 람다가 한다 — 쓰기가 성공한 뒤에만 찍어야 하는 경로(카드 완료,
+     * 하위 완료로 함께 완료된 부모)가 전이 전 값을 실을 수 있게.
+     *
+     * @param from 스냅샷에 없는 행(보관 등)일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
      */
     private fun statusChangedLogger(
         id: String,
