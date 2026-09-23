@@ -68,8 +68,7 @@ class TaskSync internal constructor(
      * 두 번째 호출부터는 무시된다.
      *
      * 앱 시작과 포그라운드 복귀는 프로세스 생명주기의 같은 콜백이 답한다. 첫 전면 진입이 곧 앱
-     * 시작이고, 그 자리는 [android.app.Application.onCreate] 보다 늦어 인증 하이드레이션이 끝난
-     * 뒤다 — 더 이른 자리에서 부르면 [AuthState.Loading] 을 로그아웃으로 읽게 된다.
+     * 시작이다. 그 자리는 인증 하이드레이션이 끝났다는 보장이 없어 실행 쪽이 판정을 기다린다.
      */
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -129,8 +128,9 @@ class TaskSync internal constructor(
     }
 
     private suspend fun runOnce() {
-        // 하이드레이션이 끝나기 전의 빈 상태를 로그아웃으로 읽으면 안 된다.
-        if (tokenManager.authState.value != AuthState.Authenticated) return
+        // 콜드 스타트의 첫 전면 진입은 하이드레이션(DataStore 읽기)이 끝나기 전에 온다. 그 빈
+        // 상태를 로그아웃으로 읽고 돌아가면 앱 시작 신호가 통째로 사라지므로 판정을 기다린다.
+        if (tokenManager.authState.first { it != AuthState.Loading } != AuthState.Authenticated) return
         val accountId = tokenManager.userId.value ?: return
 
         // 이전 계정의 revision 을 새 계정에 보내면 그 행은 영영 올라가지 못한다. 할 일 행은

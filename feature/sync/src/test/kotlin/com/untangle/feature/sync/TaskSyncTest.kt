@@ -48,12 +48,33 @@ class TaskSyncTest {
     }
 
     @Test
-    fun theRunIsSkippedWhileAuthenticationIsStillHydrating() = runTest {
-        val sync = taskSync(account = ACCOUNT, lastAccount = ACCOUNT, authState = AuthState.Loading)
+    fun aSignalDuringHydrationWaitsForTheVerdictInsteadOfBeingDropped() = runTest(StandardTestDispatcher()) {
+        val auth = MutableStateFlow<AuthState>(AuthState.Loading)
+        val sync = taskSync(account = ACCOUNT, lastAccount = ACCOUNT, authFlow = auth)
 
-        sync.runIfIdle()
+        launch { sync.runIfIdle() }
+        testScheduler.advanceUntilIdle()
 
-        // 하이드레이션이 끝나기 전의 빈 상태를 로그아웃으로 읽으면 안 된다.
+        // 콜드 스타트의 첫 전면 진입은 하이드레이션이 끝나기 전에 온다. 그 빈 상태를 로그아웃으로
+        // 읽고 돌아가면 앱 시작 신호가 통째로 사라진다.
+        coVerify(exactly = 0) { engine.runOnce() }
+
+        auth.value = AuthState.Authenticated
+        testScheduler.advanceUntilIdle()
+
+        coVerify(exactly = 1) { engine.runOnce() }
+    }
+
+    @Test
+    fun aSignalDuringHydrationEndsWithoutARunWhenTheVerdictIsUnauthenticated() = runTest(StandardTestDispatcher()) {
+        val auth = MutableStateFlow<AuthState>(AuthState.Loading)
+        val sync = taskSync(account = ACCOUNT, lastAccount = ACCOUNT, authFlow = auth)
+
+        launch { sync.runIfIdle() }
+        testScheduler.advanceUntilIdle()
+        auth.value = AuthState.Unauthenticated
+        testScheduler.advanceUntilIdle()
+
         coVerify(exactly = 0) { engine.runOnce() }
     }
 
@@ -129,10 +150,10 @@ class TaskSyncTest {
     private fun CoroutineScope.taskSync(
         account: String?,
         lastAccount: String?,
-        authState: AuthState = AuthState.Authenticated,
+        authFlow: MutableStateFlow<AuthState> = MutableStateFlow(AuthState.Authenticated),
         accountFlow: MutableStateFlow<String?> = MutableStateFlow(account),
     ): TaskSync {
-        every { tokenManager.authState } returns MutableStateFlow(authState)
+        every { tokenManager.authState } returns authFlow
         every { tokenManager.userId } returns accountFlow
         every { prefs.lastSyncedAccountId } returns flowOf(lastAccount)
         coEvery { engine.runOnce() } returns SyncRunResult.Completed(0, 0, 0)
