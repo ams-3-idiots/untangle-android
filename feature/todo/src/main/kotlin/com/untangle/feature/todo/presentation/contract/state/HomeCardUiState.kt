@@ -33,17 +33,16 @@ internal data class HomeCardUiState(
  * 방출에서 스스로 맞는다.
  *
  * 순서는 [TodoHomeUiState.Success.active] 그대로다. 카드 뷰가 새 순서를 만들면 같은 할 일에
- * 순서가 둘이 되고, 목록 뷰·위젯·서버가 읽는 순서와 갈린다.
+ * 순서가 둘이 되고, 목록 뷰·위젯·서버가 읽는 순서와 갈린다. 부모 하나의 행동은 미완료 하위
+ * 작업들 뒤에 **부모 자신**이 붙는 순서다 — 마지막 하위를 완료해도 부모를 자동 완료하지 않으므로
+ * 부모가 마지막 행동으로 한 번 더 오르고, 그래서 마지막 하위가 지금일 때 다음 카드가 부모다.
  *
  * 커밋 대기 중인 행동은 빠진다. 그 행은 아직 완료로 방출되지 않았지만 사용자에게는 이미 끝낸
  * 것이라, 남겨 두면 방금 체크한 것이 지금 카드로 되돌아온다.
  */
 internal fun TodoHomeUiState.Success.actionQueue(): List<ActionUiState> =
     active.flatMap { parent ->
-        val pending = parent.subtasks.filter { !it.isDone }
-        // 하위 작업이 없거나 전부 완료된 부모는 부모 자신이 행동 하나다. 마지막 하위를 완료해도
-        // 부모를 자동 완료하지 않으므로 그 부모가 마지막 '지금'으로 한 번 더 올라온다.
-        if (pending.isEmpty()) listOf(parent.toAction()) else pending.map { it.toAction(parent) }
+        parent.subtasks.filter { !it.isDone }.map { it.toAction(parent) } + parent.toAction()
     }.filterNot { it.id in completingIds }
 
 /**
@@ -54,7 +53,7 @@ internal fun TodoHomeUiState.Success.toCardUiState(card: HomeCardState): HomeCar
     val queue = actionQueue()
     val now = queue.firstOrNull { it.id == card.nowActionId } ?: queue.firstOrNull()
     val next = queue.firstOrNull { it.id == card.nextActionId && it.id != now?.id }
-        ?: queue.firstOrNull { it.id != now?.id }
+        ?: now?.let { queue.nextAfter(it) }
     return HomeCardUiState(
         now = now,
         next = next,
@@ -64,6 +63,15 @@ internal fun TodoHomeUiState.Success.toCardUiState(card: HomeCardState): HomeCar
             card.nextOrigin == NextOrigin.SENT_BACK,
     )
 }
+
+/**
+ * 파생 다음은 **지금의 부모를 먼저 소진**한다 — 같은 부모의 남은 행동(하위 → 부모 자신) 중 첫째,
+ * 없으면 목록 순서에서 다른 부모의 첫 행동. 고른 다음이 소비된 뒤에도 그 부모 안에서 이어지고,
+ * 다른 부모로 넘어가는 것은 지금의 부모가 끝났을 때뿐이다.
+ */
+private fun List<ActionUiState>.nextAfter(now: ActionUiState): ActionUiState? =
+    firstOrNull { it.id != now.id && it.todoId == now.todoId }
+        ?: firstOrNull { it.todoId != now.todoId }
 
 private fun Todo.toAction() = ActionUiState(
     id = id,
