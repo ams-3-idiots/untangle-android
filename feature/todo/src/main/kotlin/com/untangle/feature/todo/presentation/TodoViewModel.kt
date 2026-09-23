@@ -103,6 +103,9 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.PickNext ->
                 onPickNext(intent.actionId)
 
+            is TodoContract.Intent.SetViewMode ->
+                viewModelScope.launch { todoRepository.setViewMode(intent.mode) }
+
             is TodoContract.Intent.EditTodo -> {
                 dispatch(TodoContract.Event.EditOpened(intent.id))
                 analyticsHelper.logTaskDetailViewed(
