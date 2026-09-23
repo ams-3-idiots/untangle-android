@@ -466,7 +466,13 @@ internal class TodoViewModel @Inject constructor(
             val todo = currentState.items.firstOrNull { it.id == actionId } ?: return
             toggleTodoUseCase(todo)
         } else {
-            val logParentCompleted = statusChangedLogger(todoId, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
+            // 카드에서 끝낸 마지막 하위로 완료된 부모도 카드 완료 코호트에 든다.
+            val logParentCompleted = statusChangedLogger(
+                todoId,
+                from = TaskStatus.ACTIVE,
+                to = TaskStatus.DONE,
+                source = TaskStatusSource.CARD,
+            )
             if (toggleTodoUseCase(actionId, currentlyDone = false) != null) logParentCompleted()
         }
     }
