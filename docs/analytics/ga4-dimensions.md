@@ -19,8 +19,14 @@
 | `entry_medium` | Entry medium | 사용자 | 2026-09-04 | `referral` \| `paid` \| `store_organic` \| `unknown` \| passthrough(#261 매핑) — iOS는 `unknown` | `InstallAttribution` (app) → `setUserProperty`, 설치당 1회 |
 | `entry_source` | Entry source | 사용자 | 2026-09-04 | `utm_source` 원값(`threads`·`instagram`·`google-play`…) \| `unknown` — iOS는 `appstore` | `InstallAttribution` (app), 설치당 1회 |
 | `widget_count` | Widget count | 사용자 | **_(미등록 — 배포와 같은 시점에 등록한다)_** | `0` \| `1` \| `2+` — 지금 홈 화면에 붙어 있는 위젯 개수를 세 값으로 접은 것 | `WidgetPresence`(`:feature:widget`) → `setUserProperty`. 앱 시작·첫 위젯 부착·위젯 삭제 시 **실제 개수를 읽어 덮어쓴다** |
+| `source` | _(미등록)_ | 이벤트 | _(미등록 — 카드 뷰 배포와 같은 시점에 등록)_ | `task_status_changed`: `card` \| `timer` \| `widget` \| 없음(목록 체크) · `home_view_changed`: `toggle` \| `empty_cta` · `task_created`: `manual` | `feature:todo` `TodoAnalytics.kt` · `feature:timer` `TimerAnalytics.kt` |
+| `kind` | _(미등록)_ | 이벤트 | _(미등록 — 위와 같음)_ | `next_picked`: `set` \| `single` | `feature:todo` `TodoAnalytics.kt` |
+| `to` | _(미등록)_ | 이벤트 | _(미등록 — 위와 같음)_ | `home_view_changed`: `card` \| `list` · `task_status_changed`: `active` \| `done` \| `archived`(기존) | `feature:todo` `TodoAnalytics.kt` |
+| `view` | _(미등록)_ | 이벤트 | _(미등록 — 위와 같음)_ | `task_list_viewed`: `card` \| `list` | `feature:todo` `TodoAnalytics.kt` |
 
 `widget_count`는 **증감 누적이 아니라 그때그때 읽은 실제 개수**다. 플랫폼이 "인스턴스 하나가 새로 추가됨"을 정확히 알려주는 콜백을 주지 않고 갱신 콜백은 추가·복원·주기 갱신에 모두 불려, 그것으로 세면 보유 수가 실제보다 커지고 기기 복원이나 재설치 뒤에 그 오차가 영구히 남는다. 읽어 덮어쓰면 콜백을 몇 번 놓쳐도 다음 갱신에서 스스로 맞춰지고, "위젯을 가진 사용자"를 GA4 표준 리포트에서 바로 잘라 코호트 비교의 축으로 쓸 수 있다. 같은 이름이 `widget_placed`·`widget_removed`의 **이벤트 파라미터**로도 실린다 — 파라미터는 그 순간의 개수, 속성은 지금의 개수다. 사용자 속성은 마지막 값이라 기간 중간의 변화가 속성만으로는 보이지 않아 변화 이벤트를 함께 둔다. 이벤트 계약은 [planning-metrics.md](planning-metrics.md).
+
+카드 뷰의 네 파라미터는 코드 변경으로 자동 등록되지 않는다. 등록하면 이 표의 표시 이름과 등록일을 채운다 — 등록 전 수집분에는 값이 붙지 않으므로 리포트의 유효 시작일이 곧 이 등록일이다. 지표 정의와 이벤트 계약은 [planning-metrics.md](planning-metrics.md#카드-뷰-계측).
 
 `entry_*` 두 값은 **양 플랫폼 공유 계약**이다(untangle-ios#200). Android `google-play`는 referrer 부재가 확인된 직접 설치에만 붙고 iOS `appstore`는 전원에 붙으므로, 두 값을 "스토어 설치"로 묶어 세지 않는다. GA4 내장 `first user source/medium`(SDK 자동 수집)은 원시 utm 어휘라 이 두 값과 어휘가 다르다 — 교차 검증용이지 같은 축이 아니다. 두 property는 첫 실행 뒤 비동기로 세팅되므로 SDK 자동 `first_open` 행에는 붙지 않는다 — GA4 UI 리포트는 사용자 범위 해석이라 영향이 없지만, BigQuery에서는 `user_properties`가 이벤트 행 스냅샷이라 `first_open`에 `entry_*` 키가 없다. 채널별 퍼널의 첫 단계는 `user_pseudo_id`로 뒤 이벤트의 값을 조인해서 센다.
 

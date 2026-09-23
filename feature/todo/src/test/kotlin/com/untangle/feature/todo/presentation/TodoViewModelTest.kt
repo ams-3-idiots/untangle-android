@@ -154,6 +154,7 @@ class TodoViewModelTest {
             "subtask_count", 2,
             "completed_subtasks", 1,
             "reset_date", null,
+            "source", null,
         )
         assertThat(events.single { it["task_id"] == "s1" }).containsExactly(
             "task_id", "s1",
@@ -165,6 +166,7 @@ class TodoViewModelTest {
             "subtask_count", 0,
             "completed_subtasks", 0,
             "reset_date", null,
+            "source", null,
         )
     }
 
@@ -339,6 +341,7 @@ class TodoViewModelTest {
             "visible_count", 2,
             "active_count", 1,
             "subtask_visible_count", 1,
+            "view", "card",
         )
 
         home.emit(emptyList())
