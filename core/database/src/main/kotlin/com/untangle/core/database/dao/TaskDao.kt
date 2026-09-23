@@ -308,13 +308,68 @@ interface TaskDao {
     @Query("SELECT created_at FROM tasks WHERE parent_id IS NULL")
     suspend fun getCreatedAtStamps(): List<String>
 
-    /** 하드 DELETE 금지 — 유일한 예외는 [deleteAll]. */
-    @Query("UPDATE tasks SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id")
-    suspend fun softDelete(id: String, deletedAt: String, updatedAt: String)
+    /**
+     * 서버로 아직 보내지 않은 행. 판정은 `task_sync_state` 행이 없거나 `synced_updated_at`이 지금
+     * `updated_at`과 다른 것 하나뿐이다 — 기준이 둘이 되면 어느 쪽이 정본인지 정할 근거가 없다.
+     *
+     * soft delete 불변식(`deleted_at IS NULL` 가드)의 문서화 예외다 — 지워진 행이야말로 서버에
+     * 삭제를 알려야 하므로 결과에 실려 와야 한다.
+     *
+     * 부모가 자식보다 먼저 나온다. 서버가 자식의 `parentId`로 같은 사용자의 최상위 행을 찾으므로
+     * 자식을 먼저 보내면 그 요청이 거절된다.
+     *
+     * [limit]이 음수면 상한이 없다(SQLite `LIMIT` 의미). 올려보내기는 한 실행의 상한을 넘기고,
+     * "이 행이 미전송인가"를 묻는 쪽은 상한 없이 부른다 — 같은 술어를 두 쿼리로 복제하지 않는다.
+     */
+    @Query(
+        """
+        SELECT tasks.* FROM tasks
+        LEFT JOIN task_sync_state ON task_sync_state.task_id = tasks.id
+        WHERE task_sync_state.task_id IS NULL
+           OR task_sync_state.synced_updated_at IS NULL
+           OR task_sync_state.synced_updated_at != tasks.updated_at
+        ORDER BY tasks.parent_id IS NOT NULL, tasks.created_at, tasks.id
+        LIMIT :limit
+        """,
+    )
+    suspend fun getPendingSync(limit: Int): List<TaskEntity>
+
+    /**
+     * 동기화의 ID 대조가 "서버에만 있는 id"를 가려내는 입력. soft delete 가드의 예외다 — 지워진
+     * 행도 기기에 **있는** 행이라, 빠지면 그 id 를 새로 내려받아 살아 있는 행으로 되살린다.
+     */
+    @Query("SELECT id FROM tasks")
+    suspend fun getAllIds(): List<String>
+
+    /**
+     * 서버 값을 기존 행에 반영할 때 로컬 전용 컬럼을 넘겨받으려고 읽는다. soft delete 가드의
+     * 예외다 — 지워진 행에 서버가 준 값을 반영해야 할 수도 있고, [getTask]는 그 행을 null 로 준다.
+     */
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun getTaskIncludingDeleted(id: String): TaskEntity?
+
+    /**
+     * 하드 DELETE 금지 — 유일한 예외는 [deleteAll].
+     *
+     * 부모와 자식을 한 문장으로 지우는 것은 화면에서 보이지 않는 것과 기기에서 지워진 것을 같게
+     * 두기 위해서다 — 홈 쿼리가 부모를 통해 자식을 고르므로 부모만 지워도 화면에서는 사라지지만,
+     * 서버는 자식이 지워졌다는 사실을 자식 행에서 읽는다. 하위 작업 자신을 지울 때는
+     * `parent_id = :id`가 아무 행도 고르지 않아 한 행만 지워진다.
+     *
+     * 이미 지워진 행은 다시 스탬프하지 않는다 — 부모를 두 번 지웠을 때 먼저 지워진 자식의 삭제 시각이
+     * 나중 값으로 밀리면 서버에 보낸 tombstone 과 어긋난다.
+     */
+    @Query(
+        """
+        UPDATE tasks SET deleted_at = :deletedAt, updated_at = :updatedAt
+        WHERE (id = :id OR parent_id = :id) AND deleted_at IS NULL
+        """,
+    )
+    suspend fun softDeleteWithSubtasks(id: String, deletedAt: String, updatedAt: String)
 
     /**
      * 계정 삭제 wipe 전용 — soft delete의 유일한 문서화 예외다. 서버 계정이 사라지면 tombstone을
-     * 대조할 대상이 없고, 지워달라고 한 제목을 기기에 남기지 않는다. 행 단위 삭제는 [softDelete].
+     * 대조할 대상이 없고, 지워달라고 한 제목을 기기에 남기지 않는다. 행 단위 삭제는 [softDeleteWithSubtasks].
      */
     @Query("DELETE FROM tasks")
     suspend fun deleteAll()

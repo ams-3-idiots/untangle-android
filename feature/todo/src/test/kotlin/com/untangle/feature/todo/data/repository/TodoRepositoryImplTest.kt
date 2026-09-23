@@ -310,11 +310,11 @@ class TodoRepositoryImplTest {
     fun delete_softDeletes_stampsDeletedAndUpdated() = runTest {
         val deletedSlot = slot<String>()
         val updatedSlot = slot<String>()
-        coEvery { dao.softDelete(any(), capture(deletedSlot), capture(updatedSlot)) } returns Unit
+        coEvery { dao.softDeleteWithSubtasks(any(), capture(deletedSlot), capture(updatedSlot)) } returns Unit
 
         repository.delete("id1")
 
-        coVerify(exactly = 1) { dao.softDelete(id = "id1", deletedAt = any(), updatedAt = any()) }
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks(id = "id1", deletedAt = any(), updatedAt = any()) }
         assertThat(deletedSlot.captured).isEqualTo(updatedSlot.captured)
         assertThat(isoMillis.matches(deletedSlot.captured)).isTrue()
     }

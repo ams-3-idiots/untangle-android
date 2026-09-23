@@ -200,6 +200,27 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
+     * 서버 동기화에 마지막으로 성공한 계정; null = 이 기기에서 아직 성공한 적 없음. 실행을 시작할
+     * 때 현재 계정과 비교해 다르면 동기화 상태를 비운다.
+     */
+    val lastSyncedAccountId: Flow<String?> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[LAST_SYNCED_ACCOUNT_ID] }
+        .distinctUntilChanged()
+
+    /** 마지막으로 동기화에 성공한 시각(UTC ISO-8601 밀리초). 기록만 하고 실행 여부를 가르지 않는다. */
+    val lastSyncSuccessAt: Flow<String?> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[LAST_SYNC_SUCCESS_AT] }
+        .distinctUntilChanged()
+
+    /** 두 값을 한 번의 `edit`으로 쓴다 — 계정만 바뀌고 시각이 옛 값인 중간 상태를 만들지 않는다. */
+    suspend fun markTaskSyncSuccess(accountId: String, at: String) {
+        dataStore.edit { prefs ->
+            prefs[LAST_SYNCED_ACCOUNT_ID] = accountId
+            prefs[LAST_SYNC_SUCCESS_AT] = at
+        }
+    }
+
+    /**
      * 계정 수명을 공유하는 키를 한 번의 `edit`으로 비운다 — 토큰과 [ONBOARDING_CHAT_DONE]이 갈린
      * 중간 상태("인증됨 ∧ 온보딩 챗 완료 안 됨")가 관찰자에게 방출되지 않는다. 재로그인은 재온보딩이다.
      *
@@ -207,6 +228,10 @@ class UserPreferencesDataSource @Inject constructor(
      * 보여줬다"이고, 회고가 되짚는 할 일(Room)은 강제 로그아웃을 살아남는다 — 마커만 지우면 강제 로그아웃
      * 후 재로그인마다 같은 아침 회고가 다시 재생된다(실측). 계정 삭제는 할 일까지 지우므로 남은
      * 마커가 무해하다(되짚을 기록이 없어 판정이 어차피 Skip이다).
+     *
+     * **[LAST_SYNCED_ACCOUNT_ID]도 지우지 않는다.** 이 값이 답하는 질문은 "기기에 남은 동기화
+     * 상태가 누구 것인가"이고, 그것을 물어야 하는 경우가 바로 초기화가 절반만 끝나 Room 행이
+     * 남은 때다. 여기서 함께 지우면 그 상황에서 계정 불일치를 알아볼 근거가 사라진다.
      */
     suspend fun clear() {
         dataStore.edit { prefs ->
@@ -235,6 +260,8 @@ class UserPreferencesDataSource @Inject constructor(
         val HOME_QUEUE_DAY = stringPreferencesKey("homeQueueDay")
         val HOME_VIEW_MODE = stringPreferencesKey("homeViewMode")
         val HOME_SENT_BACK_COUNTS = stringPreferencesKey("homeSentBackCounts")
+        val LAST_SYNCED_ACCOUNT_ID = stringPreferencesKey("lastSyncedAccountId")
+        val LAST_SYNC_SUCCESS_AT = stringPreferencesKey("lastSyncSuccessAt")
     }
 }
 
