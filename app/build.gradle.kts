@@ -117,6 +117,9 @@ dependencies {
     // 프로세스 시작 시 알림 재동기화 관찰을 켠다 — app 은 시작점만 부르고 Room 을 읽지 않는다.
     implementation(projects.feature.notification)
 
+    // 프로세스 시작 시 위젯 갱신 관찰을 켠다 — 여기서도 app 은 시작점만 부른다.
+    implementation(projects.feature.widget)
+
     // 루트 게이트 판정 전용 — 인증 상태와 온보딩 신호를 읽는다(계약 §2 예외).
     implementation(projects.core.auth)
     implementation(projects.core.datastore)

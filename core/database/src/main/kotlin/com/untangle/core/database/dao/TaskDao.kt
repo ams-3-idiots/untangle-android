@@ -55,6 +55,27 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id AND deleted_at IS NULL")
     suspend fun getTask(id: String): TaskEntity?
 
+    /**
+     * 그 날짜에 배정된 **남은 상위 할 일** 전부. [observeHome] 과 달리 자식 행도 완료한 행도 싣지
+     * 않아, 오늘의 목록을 화면 밖(위젯)에서 읽는 소비자가 걸러 내지 않아도 된다.
+     *
+     * **상한을 두지 않는다** — 몇 줄을 그릴지는 소비자가 정하고, 그 소비자가 헤더에 적는 "남은
+     * 개수"도 이 결과의 길이다. 상한을 두면 그 둘이 갈려 개수가 상한에서 멈춘다.
+     *
+     * 정렬 근거는 [observeHome] 의 active 블록과 같다(중요도 오름차순, 값이 없으면 맨 뒤 →
+     * `sort_order`). 두 순서가 갈리면 같은 할 일이 두 표면에서 다른 자리에 놓인다.
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE parent_id IS NULL AND status = 'active'
+          AND planned_for = :day AND deleted_at IS NULL
+        ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
+        """,
+    )
+    fun observeActiveParents(day: String): Flow<List<TaskEntity>>
+
+
     @Query(
         """
         SELECT MAX(planned_for) FROM tasks

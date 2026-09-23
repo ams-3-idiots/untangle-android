@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 주기 갱신 30분의 역할은 하나다: 논리적 하루 경계(새벽 4시)를 따라잡는 것. 날짜가 바뀌는 것은
+     행 변경이 아니라 Room 무효화가 발화하지 않고, 그 경계를 데이터 관찰로 잡지 않는다.
+     세로 리사이즈 상한(maxResizeHeight)이 위젯이 그릴 수 있는 줄 수의 최대를 정하므로 이 값을
+     키우면 WIDGET_READ_LIMIT 도 함께 키운다. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:maxResizeHeight="480dp"
+    android:maxResizeWidth="408dp"
+    android:minHeight="110dp"
+    android:minResizeHeight="110dp"
+    android:minResizeWidth="150dp"
+    android:minWidth="150dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="3"
+    android:targetCellWidth="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />
