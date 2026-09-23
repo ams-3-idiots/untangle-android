@@ -317,6 +317,9 @@ interface TaskDao {
      *
      * 부모가 자식보다 먼저 나온다. 서버가 자식의 `parentId`로 같은 사용자의 최상위 행을 찾으므로
      * 자식을 먼저 보내면 그 요청이 거절된다.
+     *
+     * [limit]이 음수면 상한이 없다(SQLite `LIMIT` 의미). 올려보내기는 한 실행의 상한을 넘기고,
+     * "이 행이 미전송인가"를 묻는 쪽은 상한 없이 부른다 — 같은 술어를 두 쿼리로 복제하지 않는다.
      */
     @Query(
         """
@@ -330,6 +333,20 @@ interface TaskDao {
         """,
     )
     suspend fun getPendingSync(limit: Int): List<TaskEntity>
+
+    /**
+     * 동기화의 ID 대조가 "서버에만 있는 id"를 가려내는 입력. soft delete 가드의 예외다 — 지워진
+     * 행도 기기에 **있는** 행이라, 빠지면 그 id 를 새로 내려받아 살아 있는 행으로 되살린다.
+     */
+    @Query("SELECT id FROM tasks")
+    suspend fun getAllIds(): List<String>
+
+    /**
+     * 서버 값을 기존 행에 반영할 때 로컬 전용 컬럼을 넘겨받으려고 읽는다. soft delete 가드의
+     * 예외다 — 지워진 행에 서버가 준 값을 반영해야 할 수도 있고, [getTask]는 그 행을 null 로 준다.
+     */
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun getTaskIncludingDeleted(id: String): TaskEntity?
 
     /**
      * 하드 DELETE 금지 — 유일한 예외는 [deleteAll].
