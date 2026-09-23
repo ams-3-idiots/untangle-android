@@ -31,6 +31,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import java.time.format.DateTimeFormatter
@@ -44,6 +45,11 @@ private val HeaderButtonIconSize = 24.dp
 /** 헤더 메뉴 드롭다운의 폭과 leading 글리프 크기. */
 private val MenuWidth = 200.dp
 private val MenuIconSize = 20.dp
+
+/** 뷰 토글 한 칸과 글리프. Figma 의 Toggle/View(74×36, 선택 칸 34×30, 아이콘 20). */
+private val ViewToggleSlotWidth = 34.dp
+private val ViewToggleHeight = 30.dp
+private val ViewToggleIconSize = 20.dp
 
 /**
  * 홈 헤더 3단: 타이틀 → 날짜 줄 → [TodayProgressSegments]. 앞 두 줄만 액션 버튼과 같은 Row에 있고
@@ -114,6 +120,15 @@ internal fun HomeHeader(
             )
         }
 
+        // 할 일 0개일 때는 토글을 그리지 않는다 — 카드 뷰도 목록 뷰도 보여줄 것이 없다.
+        if (state.home is TodoHomeUiState.Success) {
+            ViewModeToggle(
+                mode = state.cardState.viewMode,
+                onIntent = onIntent,
+                modifier = Modifier.padding(top = dimens.space3),
+            )
+        }
+
         // 날짜줄↔진행률 칸 12dp(목업 14px 근사). 할 일 0개면 칸 자체를 그리지 않는다.
         val home = state.home
         if (home is TodoHomeUiState.Success) {
@@ -123,6 +138,63 @@ internal fun HomeHeader(
                 modifier = Modifier.padding(top = dimens.space3),
             )
         }
+    }
+}
+
+/**
+ * 카드·목록 토글. Figma 의 `Icon/Card view`·`Icon/List view` 글리프가 아직 아이콘 세트에 없어
+ * 기존 글리프로 대신한다 — 디자인이 확정되어 컴포넌트로 등재되면 그때 교체한다.
+ */
+@Composable
+private fun ViewModeToggle(
+    mode: HomeViewMode,
+    onIntent: (TodoContract.Intent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    Row(
+        modifier = modifier
+            .clip(UntangleTheme.shapes.sm)
+            .background(colors.background.gray),
+    ) {
+        ViewModeSlot(
+            icon = UntangleIcons.Checkboard,
+            contentDescription = stringResource(R.string.todo_card_cd_view_card),
+            isSelected = mode == HomeViewMode.CARD,
+            onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD)) },
+        )
+        ViewModeSlot(
+            icon = UntangleIcons.Menu,
+            contentDescription = stringResource(R.string.todo_card_cd_view_list),
+            isSelected = mode == HomeViewMode.LIST,
+            onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST)) },
+        )
+    }
+}
+
+@Composable
+private fun ViewModeSlot(
+    icon: ImageVector,
+    contentDescription: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .padding(UntangleTheme.dimens.space1 / 2)
+            .size(width = ViewToggleSlotWidth, height = ViewToggleHeight)
+            .pressScaleClickable(onClick = onClick)
+            .clip(UntangleTheme.shapes.sm)
+            .background(if (isSelected) colors.background.basic else Color.Transparent),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (isSelected) colors.label.strong else colors.label.assistive,
+            modifier = Modifier.size(ViewToggleIconSize),
+        )
     }
 }
 
