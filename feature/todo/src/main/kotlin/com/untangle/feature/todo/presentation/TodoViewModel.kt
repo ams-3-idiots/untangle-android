@@ -94,7 +94,11 @@ internal class TodoViewModel @Inject constructor(
             .onEach { event ->
                 if (event.cardState.viewMode == requestedViewMode) requestedViewMode = null
                 pendingSentBackClears.removeAll { it !in event.cardState.sentBackCounts }
+                val openSheet = currentState.renegotiate
                 dispatch(event)
+                // 대상이 큐에서 사라져 시트가 스스로 닫혔다 — 답과 같이 횟수를 0 으로 돌린다. 남겨 두면
+                // 그 행동이 큐로 돌아온 뒤 한 번만 보내도 4 로 세어 시트가 곧장 다시 뜬다.
+                if (openSheet != null && currentState.renegotiate == null) clearSentBackCount(openSheet.actionId)
             }
             .launchIn(viewModelScope)
     }
@@ -481,10 +485,9 @@ internal class TodoViewModel @Inject constructor(
         val card = currentState.card ?: return
         val now = card.now ?: return
         val next = card.next ?: return
-        val queueIds = (currentState.home as? TodoHomeUiState.Success)?.actionQueue()?.map { it.id }.orEmpty()
-        val stored = currentState.cardState.sentBackCounts - pendingSentBackClears
+        val stored = prunedSentBackCounts()
         val count = (stored[now.id] ?: 0) + 1
-        val counts = stored.filterKeys { it in queueIds } + (now.id to count)
+        val counts = stored + (now.id to count)
         viewModelScope.launch {
             todoRepository.setNowNext(
                 nowActionId = next.id,
@@ -514,17 +517,31 @@ internal class TodoViewModel @Inject constructor(
     private fun onAnswerRenegotiation(answer: RenegotiationAnswer) {
         val sheet = currentState.renegotiate ?: return
         dispatch(TodoContract.Event.RenegotiationClosed)
-        pendingSentBackClears += sheet.actionId
-        val counts = currentState.cardState.sentBackCounts - pendingSentBackClears
         analyticsHelper.logNowCardRenegotiated(
             taskId = sheet.actionId,
             parentId = sheet.todoId.takeIf { it != sheet.actionId },
             answer = answer,
         )
-        viewModelScope.launch { todoRepository.setSentBackCounts(counts) }
+        clearSentBackCount(sheet.actionId)
         if (answer == RenegotiationAnswer.SPLIT) {
             setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = sheet.todoId)))
         }
+    }
+
+    /** 그 행동의 횟수를 0 으로 돌린다(항목을 지운다). 지금·다음은 건드리지 않는다. */
+    private fun clearSentBackCount(actionId: String) {
+        pendingSentBackClears += actionId
+        val counts = prunedSentBackCounts()
+        viewModelScope.launch { todoRepository.setSentBackCounts(counts) }
+    }
+
+    /**
+     * 저장된 횟수 맵에서 답을 기다리는 항목과 큐에 없는 id(완료·보관·삭제)를 뺀 것. 횟수를 쓰는 두
+     * 자리(교환·답)가 같은 프룬을 타야 "큐에 없는 항목은 다음 쓰기에서 지운다"가 한 규칙으로 남는다.
+     */
+    private fun prunedSentBackCounts(): Map<String, Int> {
+        val queueIds = (currentState.home as? TodoHomeUiState.Success)?.actionQueue()?.map { it.id }.orEmpty()
+        return (currentState.cardState.sentBackCounts - pendingSentBackClears).filterKeys { it in queueIds }
     }
 
     /**

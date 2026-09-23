@@ -26,7 +26,7 @@
 | `presentation/` | `TodoScreen`·`TodoViewModel` · `contract/TodoContract`(State/Intent/SideEffect 통합, 전이는 `Event`+`reduce`) · `contract/state/`(`TodoHomeUiState`·`EditSheetUiState`·`FeedbackStageUiState`·`HomeCardUiState`·`PickSheetUiState` — 행동 큐·고르기 후보·재협상 시트의 파생이 여기 있다) · `archive/` · `revisit/` · `component/`(화면 전용 `internal` 컴포저블) · `ChatAutoOpenGate` |
 | `domain/` | `model/`(서브패키지 없이 평탄) · `usecase/` · `repository/`(인터페이스 `TodoRepository`·`FeedbackRepository`) |
 | `data/repository/` | 구현 `TodoRepositoryImpl`(core:database `TaskDao` 주입)·`FeedbackRepositoryImpl` |
-| `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL · `HomeCardStateMapper.kt` — 저장 문자열 ↔ 도메인 enum 대응표와 날짜 키 판정 |
+| `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL · `HomeCardStateMapper.kt` — 저장 문자열 ↔ 도메인 enum 대응표·날짜 키 판정·뒤로 보낸 횟수 맵의 JSON 형식 |
 | `data/remote/` | 피드백 전송 한 경로(`ReportRequest`·`ReportService`·`ReportRemoteDataSource`) |
 | `data/di/` | `TodoRepositoryModule`(Repository `@Binds` 전부) · `ReportServiceModule` |
 
@@ -40,7 +40,7 @@
 
 ## 의존성
 - feature convention 주입: `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`.
-- 명시 선언: `core:database`(SSOT) · `core:datastore`(회고 표시 이력·피드백 마커) · `core:network`+retrofit+kotlinx.serialization(**피드백 전송 전용**).
+- 명시 선언: `core:database`(SSOT) · `core:datastore`(회고 표시 이력·피드백 마커·홈 카드 뷰의 덮어쓰기 값) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송 · `homeSentBackCounts` 맵 직렬화).
 - 금지: 다른 `feature:*`, `app`.
 
 ## 관례·함정

@@ -28,10 +28,7 @@ internal const val RENEGOTIATE_KEEP_TEST_TAG = "renegotiate_keep"
 /** Figma 07 의 선택 버튼 높이 — UntangleButton 의 pill 과 다른 모양이라 여기서 그린다. */
 private val ChoiceHeight = 56.dp
 
-/**
- * 같은 카드를 그날 세 번 뒤로 보냈을 때의 물음. 문구 넷은 포맷 인자 없는 고정 문자열이고 정본은
- * Figma 07 이다 — 시트가 뜨는 지점이 3 하나뿐이라 '세 번째'를 변수로 만들면 언제나 같은 값이 된다.
- */
+/** 같은 카드를 그날 세 번 뒤로 보냈을 때의 물음. 문구의 정본은 Figma 07 이다. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RenegotiateSheet(onIntent: (TodoContract.Intent) -> Unit) {
@@ -93,4 +90,3 @@ private fun ChoiceButton(
         )
     }
 }
-
