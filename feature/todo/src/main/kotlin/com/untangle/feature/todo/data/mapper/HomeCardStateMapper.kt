@@ -4,7 +4,6 @@ import com.untangle.core.datastore.user.StoredHomeCardState
 import com.untangle.feature.todo.domain.model.HomeCardState
 import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.domain.model.NextOrigin
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 /** 저장 문자열 ↔ 도메인 enum 의 유일한 대응표. 호출부에 문자열을 직접 적지 않는다. */
@@ -60,9 +59,8 @@ private fun String?.toSentBackCounts(): Map<String, Int> {
     if (this == null) return emptyMap()
     return try {
         json.decodeFromString<Map<String, Int>>(this)
-    } catch (e: SerializationException) {
-        emptyMap()
     } catch (e: IllegalArgumentException) {
+        // SerializationException 도 이 하위 타입이다 — 깨진 JSON 과 맞지 않는 타입을 한 분기로 받는다.
         emptyMap()
     }
 }

@@ -407,10 +407,17 @@ class TodoCardViewModelTest {
             "choice", "dismissed",
         )
 
-        // 세 번을 더 보내야 다시 뜬다.
+        // 세 번을 더 보내야 다시 뜬다 — 두 번까지는 잠잠하고 셋째에 같은 행동으로 다시 열린다.
         vm.handleIntent(TodoContract.Intent.SwapNowNext) // b 뒤로 (b=2)
         vm.handleIntent(TodoContract.Intent.SwapNowNext) // a 뒤로 (a=1)
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // b 뒤로 (b=3) → b 의 시트
+        assertThat(vm.uiState.value.renegotiate?.actionId).isEqualTo("b")
+        vm.handleIntent(TodoContract.Intent.CloseRenegotiation)
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // a 뒤로 (a=2)
         assertThat(vm.uiState.value.renegotiate).isNull()
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // b 뒤로 (b=1)
+        vm.handleIntent(TodoContract.Intent.SwapNowNext) // a 뒤로 (a=3)
+        assertThat(vm.uiState.value.renegotiate?.actionId).isEqualTo("a")
     }
 
     @Test
@@ -459,10 +466,13 @@ class TodoCardViewModelTest {
         vm.handleIntent(TodoContract.Intent.SwapNowNext)
         assertThat(vm.uiState.value.renegotiate).isNotNull()
 
-        // 없는 행을 쪼개지 않는다.
+        // 없는 행을 쪼개지 않는다. 답과 같이 횟수도 0 으로 돌린다 — 남겨 두면 그 행동이 큐로 돌아온 뒤
+        // 한 번만 보내도 4 로 세어 시트가 곧장 다시 뜬다.
         todos.value = listOf(todo(id = "b"))
 
         assertThat(vm.uiState.value.renegotiate).isNull()
+        coVerify(exactly = 1) { todoRepository.setSentBackCounts(emptyMap()) }
+        assertThat(analytics.ofType("now_card_renegotiated")).isEmpty()
     }
 
     @Test
