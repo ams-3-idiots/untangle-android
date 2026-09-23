@@ -315,6 +315,36 @@ class TodoCardViewModelTest {
     }
 
     @Test
+    fun `카드 완료 이벤트는 Room 재방출이 먼저 와도 전이 전 값을 싣는다`() = runTest {
+        val parent = todo(
+            id = "p1",
+            estimatedMinutes = 30,
+            subtasks = listOf(subtask(id = "s0", parentId = "p1", isDone = true)),
+        )
+        val todos = MutableStateFlow(listOf(parent))
+        // 쓰기가 돌아오기 전에 완료된 행이 방출된다 — 이벤트는 쓰기 성공 뒤에 찍히므로 이 순서가 가능하다.
+        coEvery { toggleTodo(any<Todo>()) } answers {
+            todos.value = listOf(parent.copy(status = TaskStatus.DONE))
+        }
+        val vm = viewModel(todos)
+
+        vm.handleIntent(TodoContract.Intent.CompleteNow)
+
+        assertThat(analytics.single("task_status_changed")).containsExactly(
+            "task_id", "p1",
+            "parent_id", null,
+            "from", "active",
+            "to", "done",
+            "size_at_creation", 30,
+            "is_split", true,
+            "subtask_count", 1,
+            "completed_subtasks", 1,
+            "reset_date", null,
+            "source", "card",
+        )
+    }
+
+    @Test
     fun `교환 이벤트의 task_id 는 뒤로 보내진 행동이고 parent_id 는 그 부모다`() = runTest {
         val set = todo(id = "p1", subtasks = listOf(subtask(id = "s1", parentId = "p1")))
         val vm = viewModel(set, todo(id = "p2"))
