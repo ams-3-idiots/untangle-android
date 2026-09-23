@@ -81,7 +81,7 @@ internal interface TodoContract {
         /** 재협상 시트의 두 답. 어느 쪽이든 그 행동의 횟수를 0 으로 돌린다. */
         data class AnswerRenegotiation(val choice: RenegotiationChoice) : Intent
 
-        /** 바깥 탭·스와이프로 닫음. '그냥 뒤로'와 같이 아무것도 되돌리지 않고 횟수만 0 으로 돌린다. */
+        /** 바깥 탭·스와이프로 닫음. '뒤로 보내기'와 같이 아무것도 되돌리지 않고 횟수만 0 으로 돌린다. */
         data object CloseRenegotiation : Intent
 
         /** 헤더 토글이 쓴다 — 뷰 모드를 바꾸는 자리는 이것 하나다. */

@@ -511,7 +511,7 @@ internal class TodoViewModel @Inject constructor(
     }
 
     /**
-     * 어느 답이든 그 행동의 횟수를 0 으로 돌린다(항목을 지운다). 쪼개기는 chat 을 열고, 그냥 뒤로와
+     * 어느 답이든 그 행동의 횟수를 0 으로 돌린다(항목을 지운다). 쪼개기는 chat 을 열고, 뒤로 보내기와
      * 닫기는 아무것도 되돌리지 않는다 — 맞바꿈은 시트가 뜨기 전에 끝나 있다.
      */
     private fun onAnswerRenegotiation(answer: RenegotiationAnswer) {
