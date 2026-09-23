@@ -55,18 +55,17 @@ class PickCandidatesTest {
     }
 
     @Test
-    fun `하위 작업이 없는 부모는 단독 행이고 하위를 전부 완료한 부모는 그 수를 가진 단독 행이다`() {
+    fun `하위 작업이 없는 부모는 단독 행이고 하위를 전부 완료한 부모는 후보가 아니다`() {
         val candidates = success(
             todo(id = "p1"),
             split("p2", done = listOf("s1", "s2"), pending = emptyList()),
         ).pickCandidates(nowActionId = null)
 
-        val bare = candidates[0] as PickCandidateUiState.Single
-        val allDone = candidates[1] as PickCandidateUiState.Single
-        assertThat(bare.subtaskCount).isEqualTo(0)
-        assertThat(allDone.subtaskCount).isEqualTo(2)
+        // 하위가 있는 부모는 자기 카드로 오르지 않으므로 고를 것도 없다 — 목록 뷰에서 직접 체크한다.
+        val bare = candidates.single() as PickCandidateUiState.Single
+        assertThat(bare.parentId).isEqualTo("p1")
         // 단독 행이 고르는 행동은 부모 자신이다.
-        assertThat(allDone.actionId).isEqualTo("p2")
+        assertThat(bare.actionId).isEqualTo("p1")
     }
 
     @Test
@@ -77,13 +76,12 @@ class PickCandidatesTest {
 
         // 남은 미완료가 지금뿐이라 고를 것이 없다.
         assertThat(state.pickCandidates(nowActionId = "s1")).isEmpty()
-        // 마지막 미완료 하위가 커밋 대기이면 부모 자신은 큐에 남아 지금으로 올라오지만, 후보로는
-        // 커밋이 끝나 단독이 될 때까지 오르지 않는다 — 고를 하위가 없는 세트를 올리지 않는다.
+        // 마지막 미완료 하위가 커밋 대기이면 그 부모는 큐에도 후보에도 없다 — 고를 하위가 없는 세트를 올리지 않는다.
         val lastPending = listOf(split("p1", pending = listOf("s2")), todo(id = "p2"))
             .toUiState(collapsedIds = emptySet(), completingIds = setOf("s2"))
             as TodoHomeUiState.Success
         assertThat(lastPending.pickCandidates(nowActionId = "p2").map { it.parentId }).isEmpty()
-        assertThat(lastPending.actionQueue().map { it.id }).containsExactly("p1", "p2").inOrder()
+        assertThat(lastPending.actionQueue().map { it.id }).containsExactly("p2")
     }
 
     @Test

@@ -214,16 +214,19 @@ class TodoCardViewModelTest {
     fun `시트가 열린 사이 펼친 세트가 후보에서 사라지면 펼침만 푼다`() = runTest {
         val set = todo(id = "p1", subtasks = listOf(subtask(id = "s1", parentId = "p1")))
         val single = todo(id = "p2")
-        val todos = MutableStateFlow(listOf(single, set))
+        val other = todo(id = "p3")
+        val todos = MutableStateFlow(listOf(single, set, other))
         val vm = viewModel(todos)
         vm.handleIntent(TodoContract.Intent.OpenPickSheet)
         vm.handleIntent(TodoContract.Intent.SelectPickRow("p1"))
         assertThat(vm.uiState.value.pick?.expandedSetId).isEqualTo("p1")
 
-        // 유일한 미완료 하위가 다른 경로에서 완료되면 p1 은 세트가 아니라 부모 자신이 행동인 단독이 된다.
-        todos.value = listOf(single, set.copy(subtasks = listOf(subtask(id = "s1", parentId = "p1", isDone = true))))
+        // 유일한 미완료 하위가 다른 경로에서 완료되면 p1 은 후보에서 빠진다 — 하위가 있는 부모는 자기
+        // 카드로 오르지 않는다. 남은 후보(p3)가 있어 시트는 열린 채 펼침만 풀린다.
+        todos.value = listOf(single, set.copy(subtasks = listOf(subtask(id = "s1", parentId = "p1", isDone = true))), other)
 
         assertThat(vm.uiState.value.pick).isEqualTo(PickSheetUiState())
+        assertThat(vm.uiState.value.pickCandidates.map { it.parentId }).containsExactly("p3")
     }
 
     @Test

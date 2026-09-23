@@ -247,17 +247,12 @@ private fun SingleRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (candidate.subtaskCount == 0) {
-                Text(
-                    text = stringResource(R.string.todo_pick_no_subtasks),
-                    style = UntangleTheme.typography.caption2,
-                    color = colors.label.alternative,
-                    modifier = Modifier.padding(top = dimens.space1),
-                )
-            }
-        }
-        if (candidate.subtaskCount > 0) {
-            SubtaskCount(completed = candidate.subtaskCount, total = candidate.subtaskCount)
+            Text(
+                text = stringResource(R.string.todo_pick_no_subtasks),
+                style = UntangleTheme.typography.caption2,
+                color = colors.label.alternative,
+                modifier = Modifier.padding(top = dimens.space1),
+            )
         }
     }
 }
