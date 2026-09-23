@@ -593,6 +593,34 @@ class TodoCardViewModelTest {
         assertThat(analytics.ofType("task_status_changed")).isEmpty()
     }
 
+    @Test
+    fun `답한 뒤 저장이 돌아오기 전에 다시 보내도 시트가 곧바로 열리지 않는다`() = runTest {
+        cardState.value = HomeCardState.Derived.copy(sentBackCounts = mapOf("p1" to 2))
+        val vm = viewModel(todo(id = "p1"), todo(id = "p2"))
+        vm.handleIntent(TodoContract.Intent.SwapNowNext)
+        assertThat(vm.uiState.value.renegotiate).isNotNull()
+
+        vm.handleIntent(TodoContract.Intent.AnswerRenegotiation(RenegotiationChoice.KEEP))
+        // 저장은 아직 돌아오지 않아 cardState 에는 3 이 남아 있다.
+        vm.handleIntent(TodoContract.Intent.SwapNowNext)
+
+        // 옛 횟수로 세면 4 가 되어 방금 답한 시트가 곧바로 다시 뜬다.
+        assertThat(vm.uiState.value.renegotiate).isNull()
+    }
+
+    @Test
+    fun `재협상 시트가 열려 있으면 피드백을 묻지 않는다`() = runTest {
+        coEvery { checkFeedbackDue() } returns true
+        cardState.value = HomeCardState.Derived.copy(sentBackCounts = mapOf("p1" to 2))
+        val vm = viewModel(todo(id = "p1"), todo(id = "p2"))
+        vm.handleIntent(TodoContract.Intent.SwapNowNext)
+        assertThat(vm.uiState.value.renegotiate).isNotNull()
+
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        assertThat(vm.uiState.value.feedbackStage).isNull()
+    }
+
     private fun viewModel(vararg todos: Todo): TodoViewModel = viewModel(flowOf(todos.toList()))
 
     private fun viewModel(todos: Flow<List<Todo>>): TodoViewModel {
