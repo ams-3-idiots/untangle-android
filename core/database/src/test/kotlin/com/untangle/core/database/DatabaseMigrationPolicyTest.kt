@@ -173,6 +173,30 @@ class DatabaseMigrationPolicyTest {
         )
     }
 
+    @Test
+    fun `a shipped version 9 database keeps its focus records and marks none of them uploaded`() {
+        seedVersion9Database()
+
+        val database = buildUntangleDatabase(context, DB_NAME)
+        val state = try {
+            val db = database.openHelper.writableDatabase
+            val segments = db.query("SELECT id FROM focus_records").use { cursor ->
+                buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+            }
+            val marks = db.query("SELECT COUNT(*) FROM focus_record_upload_state").use { cursor ->
+                cursor.moveToFirst()
+                cursor.getInt(0)
+            }
+            segments to marks
+        } finally {
+            database.close()
+        }
+
+        // 마이그레이션이 확인 행을 만들면 기존 구간이 한 번도 올라가지 않은 채 대상에서 빠진다.
+        assertThat(state.first).containsExactly("segment")
+        assertThat(state.second).isEqualTo(0)
+    }
+
 
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
@@ -228,6 +252,29 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
+    /** version 9 = version 8 스키마 + `task_sync_state`. 구간 하나를 심어 두고 올린다. */
+    private fun seedVersion9Database() {
+        val file = context.getDatabasePath(DB_NAME)
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            (VERSION_8_DDL + TASK_SYNC_STATE_DDL).forEach(db::execSQL)
+            db.execSQL(
+                """
+                INSERT INTO tasks (id, title, sort_order, created_at, updated_at)
+                VALUES ('live', '$SEEDED_TITLE', 1024, '$SEEDED_AT', '$SEEDED_AT')
+                """,
+            )
+            db.execSQL(
+                """
+                INSERT INTO focus_records
+                    (id, task_id, root_task_id, started_at, ended_at, seconds, mode, session_id, created_at)
+                VALUES ('segment', 'live', 'live', '$SEEDED_AT', '$SEEDED_AT', 540, 'stopwatch', 'sess', '$SEEDED_AT')
+                """,
+            )
+            db.version = 9
+        }
+    }
+
     private fun readSeededRowCount(): Int =
         SQLiteDatabase.openDatabase(
             context.getDatabasePath(DB_NAME).path,
@@ -244,7 +291,7 @@ class DatabaseMigrationPolicyTest {
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 10
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 11
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
@@ -285,6 +332,15 @@ class DatabaseMigrationPolicyTest {
             "CREATE INDEX IF NOT EXISTS `index_focus_records_task_id` ON `focus_records` (`task_id`)",
             "CREATE INDEX IF NOT EXISTS `index_focus_records_root_task_id` ON `focus_records` (`root_task_id`)",
             "CREATE INDEX IF NOT EXISTS `index_focus_records_started_at` ON `focus_records` (`started_at`)",
+        )
+
+        // `schemas/com.untangle.core.database.UntangleDatabase/9.json` 의 createSql 그대로.
+        val TASK_SYNC_STATE_DDL = listOf(
+            "CREATE TABLE IF NOT EXISTS `task_sync_state` (`task_id` TEXT NOT NULL, " +
+                "`measurement_status` TEXT NOT NULL, `last_server_revision` INTEGER, " +
+                "`synced_updated_at` TEXT, PRIMARY KEY(`task_id`), " +
+                "FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )",
         )
     }
 }

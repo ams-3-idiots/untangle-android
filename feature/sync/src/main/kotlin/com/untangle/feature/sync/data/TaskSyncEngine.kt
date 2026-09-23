@@ -1,9 +1,12 @@
 package com.untangle.feature.sync.data
 
 import com.untangle.core.common.time.utcNowIsoMillis
+import com.untangle.core.database.dao.FocusRecordDao
+import com.untangle.core.database.dao.FocusRecordUploadStateDao
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.dao.TaskSyncStateDao
 import com.untangle.core.database.model.MeasurementStatus
+import com.untangle.core.database.model.FocusRecordUploadStateEntity
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.model.TaskSyncStateEntity
 import com.untangle.feature.sync.data.remote.SyncFailure
@@ -13,6 +16,7 @@ import com.untangle.feature.sync.data.remote.dto.TaskIdDto
 import com.untangle.feature.sync.data.remote.dto.toEntityOrNull
 import com.untangle.feature.sync.data.remote.dto.toPatchRequest
 import com.untangle.feature.sync.data.remote.dto.toUpsertRequest
+import com.untangle.feature.sync.data.remote.dto.toUploadRequest
 import com.untangle.feature.sync.data.remote.toSyncFailure
 import kotlinx.serialization.json.Json
 import javax.inject.Inject
@@ -35,6 +39,8 @@ internal sealed interface SyncRunResult {
 internal class TaskSyncEngine @Inject constructor(
     private val taskDao: TaskDao,
     private val syncStateDao: TaskSyncStateDao,
+    private val focusRecordDao: FocusRecordDao,
+    private val focusUploadStateDao: FocusRecordUploadStateDao,
     private val remote: TaskSyncRemoteDataSource,
     private val json: Json,
 ) {
@@ -60,7 +66,15 @@ internal class TaskSyncEngine @Inject constructor(
 
         return when (val outcome = upload()) {
             is Upload.Aborted -> SyncRunResult.Unauthenticated
-            is Upload.Done -> SyncRunResult.Completed(applied, outcome.sent, outcome.held)
+            is Upload.Done -> {
+                // 구간은 그것이 가리키는 두 할 일이 서버에 올라간 뒤에 올린다 — 계약이 정한 순서다.
+                val records = uploadFocusRecords()
+                SyncRunResult.Completed(
+                    applied = applied,
+                    sent = outcome.sent + records.sent,
+                    held = outcome.held + records.held,
+                )
+            }
         }
     }
 
@@ -212,6 +226,46 @@ internal class TaskSyncEngine @Inject constructor(
     }
 
     private enum class Disposition { Sent, Held, Abort }
+
+    // ---------- 집중 구간 ----------
+
+    /**
+     * 대상은 확인 표식이 없는 구간뿐이다. 구간 `id` 로만 중복을 가르며 타이머의 `session_id` 는
+     * 쓰지 않는다 — 한 번의 타이머 실행이 여러 구간을 만든다.
+     *
+     * 올리기 전에 `task_id` 와 `root_task_id` 가 서버에 있는지 확인한다. 이 시점은 할 일 전송이
+     * 이미 끝난 뒤라, 서버에 없는 할 일은 이번 실행에서 못 올린 할 일이다. 보내 봐야 결과가 같고
+     * 왕복만 는다.
+     */
+    private suspend fun uploadFocusRecords(): Upload.Done {
+        val pending = focusRecordDao.getPendingUpload(UPLOAD_LIMIT)
+        if (pending.isEmpty()) return Upload.Done(sent = 0, held = 0)
+
+        var sent = 0
+        var held = 0
+        for (record in pending) {
+            val onServer = syncStateDao.get(record.taskId)?.lastServerRevision != null &&
+                syncStateDao.get(record.rootTaskId)?.lastServerRevision != null
+            if (!onServer) {
+                held++
+                continue
+            }
+            try {
+                remote.uploadFocusRecord(record.toUploadRequest())
+                // 누적은 구간을 저장할 때 이미 한 번 더했다 — 여기서 다시 더하지 않는다.
+                focusUploadStateDao.upsert(
+                    FocusRecordUploadStateEntity(recordId = record.id, uploadedAt = utcNowIsoMillis()),
+                )
+                sent++
+            } catch (t: Throwable) {
+                // 같은 id 에 다른 내용이면 보류한다. 새 id 를 발급해 우회하면 같은 집중 시간이
+                // 서버에 두 번 쌓인다.
+                if (t.toSyncFailure(json) == SyncFailure.Unauthorized) return Upload.Done(sent, held)
+                held++
+            }
+        }
+        return Upload.Done(sent, held)
+    }
 
     /**
      * 한 행의 실패는 그 행에서 끝난다 — 실행 전체를 멈추는 것은 인증 실패뿐이다. 실패 번역은

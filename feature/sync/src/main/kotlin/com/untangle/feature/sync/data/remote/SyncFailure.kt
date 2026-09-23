@@ -25,6 +25,9 @@ internal enum class SyncFailure {
     /** 409 인데 본문에서 코드를 읽지 못했다. 어느 갈래인지 모르는 채 지우거나 다시 만들지 않는다. */
     UnclassifiedConflict,
 
+    /** 409 `RECORD_CONTENT_CONFLICT`. 같은 id 에 다른 내용이다. 새 id 로 우회하지 않는다. */
+    RecordContentConflict,
+
     /** 412. 기기 값을 그대로 두고 보류한다. 회수는 revision 재조회 뒤 다음 실행이 한다. */
     RevisionConflict,
 
@@ -45,6 +48,7 @@ internal enum class SyncFailure {
         const val CODE_ALREADY_EXISTS = "TASK_ALREADY_EXISTS"
         const val CODE_PARENT_DELETED = "PARENT_DELETED"
         const val CODE_TASK_DELETED = "TASK_DELETED"
+        const val CODE_RECORD_CONTENT_CONFLICT = "RECORD_CONTENT_CONFLICT"
     }
 }
 
@@ -74,6 +78,7 @@ private fun HttpResponseException.conflictFailure(json: Json): SyncFailure {
     return when (code) {
         SyncFailure.CODE_ALREADY_EXISTS -> SyncFailure.AlreadyExists
         SyncFailure.CODE_PARENT_DELETED, SyncFailure.CODE_TASK_DELETED -> SyncFailure.RemotelyDeleted
+        SyncFailure.CODE_RECORD_CONTENT_CONFLICT -> SyncFailure.RecordContentConflict
         else -> SyncFailure.UnclassifiedConflict
     }
 }

@@ -8,6 +8,8 @@ import com.untangle.feature.sync.data.remote.dto.TaskDto
 import com.untangle.feature.sync.data.remote.dto.TaskIdsResponse
 import com.untangle.feature.sync.data.remote.dto.TaskPatchRequest
 import com.untangle.feature.sync.data.remote.dto.TaskUpsertRequest
+import com.untangle.feature.sync.data.remote.dto.FocusRecordCreatedResponse
+import com.untangle.feature.sync.data.remote.dto.FocusRecordUploadRequest
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -55,4 +57,10 @@ internal interface TaskSyncService {
         @Path("taskId") taskId: String,
         @Header("If-Match") ifMatch: String,
     ): Response<TaskDeletedResponse>
+
+    /** 구간은 정정 대상이 아니라 수집 기록이라 `If-Match` 가 없다. */
+    @POST("focus-records")
+    suspend fun uploadFocusRecord(
+        @Body body: FocusRecordUploadRequest,
+    ): Response<FocusRecordCreatedResponse>
 }
