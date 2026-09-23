@@ -32,12 +32,16 @@ internal class TaskRepository @Inject constructor(
             taskDao.getTask(taskId)?.toTask(subtasks)
         }
 
-    /** 하위 작업 체크와 부모 완료는 같은 `tasks` 행 쓰기라 하나로 받는다. */
+    /**
+     * 하위 작업 체크와 부모 완료는 같은 `tasks` 행 쓰기라 하나로 받는다. 마지막 하위를 끝내면 부모도
+     * 완료되고 그 이벤트도 찍는다 — 부모 스냅샷은 쓰기 전에 뜬다.
+     */
     suspend fun setStatus(taskId: String, isDone: Boolean) {
         val row = taskDao.getTask(taskId) ?: return
         val status = if (isDone) "done" else "active"
         if (row.status == status) return
         val now = utcNowIsoMillis()
+        val parentBefore = if (isDone) row.parentId?.let { taskDao.getTask(it) } else null
         taskDao.setStatus(
             id = taskId,
             status = status,
@@ -45,6 +49,9 @@ internal class TaskRepository @Inject constructor(
             updatedAt = now,
         )
         analytics.logTimerTaskStatusChanged(row, status)
+        if (parentBefore != null && taskDao.completeParentIfSubtasksDone(taskId, completedAt = now, updatedAt = now) > 0) {
+            analytics.logTimerTaskStatusChanged(parentBefore, "done")
+        }
     }
 }
 

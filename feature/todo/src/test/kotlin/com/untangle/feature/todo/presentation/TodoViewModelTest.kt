@@ -72,7 +72,10 @@ class TodoViewModelTest {
         every { todoRepository.observeHomeCardState() } returns flowOf(HomeCardState.Derived)
         return TodoViewModel(
             addTodoUseCase = addTodo,
-            toggleTodoUseCase = mockk<ToggleTodoUseCase>(relaxed = true),
+            toggleTodoUseCase = mockk<ToggleTodoUseCase>(relaxed = true) {
+                coEvery { this@mockk(any<String>(), any()) } returns null
+                coEvery { this@mockk(any<Todo>()) } returns null
+            },
             saveTodoEditUseCase = saveTodoEdit,
             todoRepository = todoRepository,
             checkFeedbackDueUseCase = checkFeedbackDue,

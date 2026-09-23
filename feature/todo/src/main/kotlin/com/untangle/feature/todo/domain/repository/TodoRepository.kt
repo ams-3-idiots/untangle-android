@@ -66,7 +66,11 @@ internal interface TodoRepository {
     suspend fun setRemindAt(id: String, remindAt: Instant?): Boolean
 
     /** 체크 토글 / 보관 전용 — 보관함 되돌리기는 [restore]가 담당한다. */
-    suspend fun setStatus(id: String, status: TaskStatus)
+    /**
+     * 하위 작업 행을 [TaskStatus.DONE] 으로 쓰면 형제가 전부 done 일 때 부모도 done 이 된다 — 하위를 다
+     * 끝내면 할 일이 끝난 것이다. 그렇게 완료된 부모의 id 를 돌려주고, 그 밖에는 null 이다.
+     */
+    suspend fun setStatus(id: String, status: TaskStatus): String?
 
     /**
      * 상태와 함께 **배정일도 오늘로** 찍는다. [setStatus]로 상태만 뒤집으면 지난 날짜에 묶인 활성

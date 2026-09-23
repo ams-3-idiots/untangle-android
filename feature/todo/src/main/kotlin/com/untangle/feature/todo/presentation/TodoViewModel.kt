@@ -427,13 +427,17 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
-    /** 행동이 부모 자신이면 부모 행을, 하위 작업이면 그 하위 행을 쓴다. */
+    /**
+     * 행동이 부모 자신이면 부모 행을, 하위 작업이면 그 하위 행을 쓴다. 마지막 하위를 끝내 부모까지
+     * 완료되면 부모의 완료 이벤트도 찍는다 — 스냅샷은 쓰기 전에 떠야 전이 전 값이 실린다.
+     */
     private suspend fun completeAction(actionId: String, todoId: String) {
         if (actionId == todoId) {
             val todo = currentState.items.firstOrNull { it.id == actionId } ?: return
             toggleTodoUseCase(todo)
         } else {
-            toggleTodoUseCase(actionId, currentlyDone = false)
+            val logParentCompleted = statusChangedLogger(todoId, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
+            if (toggleTodoUseCase(actionId, currentlyDone = false) != null) logParentCompleted()
         }
     }
 
@@ -488,7 +492,9 @@ internal class TodoViewModel @Inject constructor(
         }
         deferCompletion(subtask.id) {
             logStatusChanged(subtask.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
-            toggleTodoUseCase(subtask.id, currentlyDone = false)
+            val logParentCompleted = statusChangedLogger(subtask.parentId, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
+            // 마지막 하위를 끝내면 부모도 완료된다 — 그 이벤트가 없으면 당일 완료율의 분자에서 부모가 빠진다.
+            if (toggleTodoUseCase(subtask.id, currentlyDone = false) != null) logParentCompleted()
         }
     }
 
@@ -498,7 +504,13 @@ internal class TodoViewModel @Inject constructor(
      *
      * @param from 스냅샷에 없는 행(보관 등)일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
      */
-    private fun logStatusChanged(id: String, from: TaskStatus, to: TaskStatus) {
+    private fun logStatusChanged(id: String, from: TaskStatus, to: TaskStatus) = statusChangedLogger(id, from, to)()
+
+    /**
+     * 스냅샷은 지금 뜨고 전송은 돌려준 람다가 한다 — 쓰기 뒤에만 찍어야 하는 경로(하위 완료로 함께
+     * 완료된 부모)가 전이 전 값을 실을 수 있게.
+     */
+    private fun statusChangedLogger(id: String, from: TaskStatus, to: TaskStatus): () -> Unit {
         val items = currentState.items
         val parent = items.firstOrNull { it.id == id }
         val step = if (parent == null) {
@@ -507,17 +519,22 @@ internal class TodoViewModel @Inject constructor(
             null
         }
         val stepStatus = step?.let { if (it.isDone) TaskStatus.DONE else TaskStatus.ACTIVE }
-
-        analyticsHelper.logTaskStatusChanged(
-            taskId = id,
-            parentId = step?.parentId,
-            from = parent?.status ?: stepStatus ?: from,
-            to = to,
-            sizeAtCreation = parent?.estimatedMinutes ?: step?.estimatedMinutes,
-            // 하위 행의 자식 수는 0이고 부모의 수를 빌려 오지 않는다 — 둘 다 못 찾으면 null(모름).
-            subtaskCount = parent?.subtasks?.size ?: step?.let { 0 },
-            completedSubtasks = parent?.subtasks?.count { it.isDone } ?: step?.let { 0 },
-        )
+        val resolvedFrom = parent?.status ?: stepStatus ?: from
+        val sizeAtCreation = parent?.estimatedMinutes ?: step?.estimatedMinutes
+        // 하위 행의 자식 수는 0이고 부모의 수를 빌려 오지 않는다 — 둘 다 못 찾으면 null(모름).
+        val subtaskCount = parent?.subtasks?.size ?: step?.let { 0 }
+        val completedSubtasks = parent?.subtasks?.count { it.isDone } ?: step?.let { 0 }
+        return {
+            analyticsHelper.logTaskStatusChanged(
+                taskId = id,
+                parentId = step?.parentId,
+                from = resolvedFrom,
+                to = to,
+                sizeAtCreation = sizeAtCreation,
+                subtaskCount = subtaskCount,
+                completedSubtasks = completedSubtasks,
+            )
+        }
     }
 
     /**
