@@ -36,23 +36,22 @@ class HomeCardUiStateTest {
     }
 
     @Test
-    fun `하위 작업을 전부 완료한 부모가 마지막 행동으로 오른다`() {
-        val card = success(split("p1", done = listOf("s1", "s2"), pending = emptyList()))
+    fun `하위 작업을 전부 완료한 부모는 큐에 오르지 않는다`() {
+        val card = success(split("p1", done = listOf("s1", "s2"), pending = emptyList()), todo(id = "p2"))
             .toCardUiState(HomeCardState.Derived)
 
-        // 마지막 하위를 완료해도 부모를 자동 완료하지 않으므로 부모가 한 번 더 올라온다.
-        assertThat(card.now?.id).isEqualTo("p1")
-        assertThat(card.now?.goal).isNull()
+        // 하위가 있는 부모는 자기 카드로 오르지 않는다 — 목록 뷰에서 직접 체크한다.
+        assertThat(card.now?.id).isEqualTo("p2")
+        assertThat(card.next).isNull()
     }
 
     @Test
-    fun `마지막 미완료 하위가 지금이면 다른 부모가 아니라 부모 자신이 다음이다`() {
+    fun `마지막 미완료 하위가 지금이면 부모 자신이 아니라 다른 부모의 첫 행동이 다음이다`() {
         val card = success(split("p1", done = listOf("s1"), pending = listOf("s2")), todo(id = "p2"))
             .toCardUiState(HomeCardState.Derived)
 
         assertThat(card.now?.id).isEqualTo("s2")
-        assertThat(card.next?.id).isEqualTo("p1")
-        assertThat(card.next?.goal).isNull()
+        assertThat(card.next?.id).isEqualTo("p2")
     }
 
     @Test
@@ -67,13 +66,13 @@ class HomeCardUiStateTest {
         assertThat(inP2.now?.id).isEqualTo("t1")
         assertThat(inP2.next?.id).isEqualTo("t2")
 
-        // p2 의 하위를 다 끝내 p2 자신이 지금이면 p2 에 남은 행동이 없어 목록 순서의 다른 부모(p1)로 간다.
-        val p2Done = success(
+        // p2 의 마지막 하위(t2)가 지금이면 p2 에 남은 하위가 없어 목록 순서의 다른 부모(p1)로 간다.
+        val lastInP2 = success(
             split("p1", done = emptyList(), pending = listOf("s1", "s2")),
-            split("p2", done = listOf("t1", "t2"), pending = emptyList()),
-        ).toCardUiState(HomeCardState.Derived.copy(nowActionId = "p2"))
-        assertThat(p2Done.now?.id).isEqualTo("p2")
-        assertThat(p2Done.next?.id).isEqualTo("s1")
+            split("p2", done = listOf("t1"), pending = listOf("t2")),
+        ).toCardUiState(HomeCardState.Derived.copy(nowActionId = "t2"))
+        assertThat(lastInP2.now?.id).isEqualTo("t2")
+        assertThat(lastInP2.next?.id).isEqualTo("s1")
     }
 
     @Test
