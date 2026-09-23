@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.HomeCardState
+import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.domain.model.NextOrigin
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -13,6 +14,7 @@ import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.ViewChangeSource
 import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -41,6 +44,7 @@ class TodoCardViewModelTest {
     private val cardState = MutableStateFlow(HomeCardState.Derived)
     private val analytics = RecordingAnalyticsHelper()
     private val checkFeedbackDue = mockk<CheckFeedbackDueUseCase>(relaxed = true)
+    private val analytics = RecordingAnalyticsHelper()
 
     @Before
     fun setUp() {
@@ -289,6 +293,97 @@ class TodoCardViewModelTest {
         // 두 ModalBottomSheet 가 겹치면 피드백을 닫아야 고르던 시트가 다시 보인다.
         assertThat(vm.uiState.value.feedbackStage).isNull()
         assertThat(vm.uiState.value.pick).isNotNull()
+    }
+
+    @Test
+    fun `카드 완료는 출처 card 를 싣고 목록 완료는 출처를 싣지 않는다`() = runTest {
+        val vm = viewModel(todo(id = "p1"), todo(id = "p2"))
+
+        vm.handleIntent(TodoContract.Intent.CompleteNow)
+        val fromCard = analytics.single("task_status_changed")
+        assertThat(fromCard["task_id"]).isEqualTo("p1")
+        assertThat(fromCard["to"]).isEqualTo("done")
+        assertThat(fromCard["source"]).isEqualTo("card")
+
+        // 한 완료가 두 값으로 나가면 코호트가 겹친다 — 목록 뷰의 체크는 출처가 없다.
+        analytics.events.clear()
+        vm.handleIntent(TodoContract.Intent.ToggleDone(todo(id = "p2")))
+        advanceUntilIdle()
+        val fromList = analytics.single("task_status_changed")
+        assertThat(fromList["task_id"]).isEqualTo("p2")
+        assertThat(fromList["source"]).isNull()
+    }
+
+    @Test
+    fun `교환 이벤트의 task_id 는 뒤로 보내진 행동이고 parent_id 는 그 부모다`() = runTest {
+        val set = todo(id = "p1", subtasks = listOf(subtask(id = "s1", parentId = "p1")))
+        val vm = viewModel(set, todo(id = "p2"))
+
+        vm.handleIntent(TodoContract.Intent.SwapNowNext)
+
+        // 올라온 행동(p2)을 실으면 회피의 대상이 바뀐다.
+        assertThat(analytics.single("now_card_swapped")).containsExactly(
+            "task_id", "s1",
+            "parent_id", "p1",
+        )
+    }
+
+    @Test
+    fun `단독 고르기는 parent_id 가 비어 있고 세트 고르기는 부모를 싣는다`() = runTest {
+        val set = todo(id = "p2", subtasks = listOf(subtask(id = "s1", parentId = "p2")))
+        val vm = viewModel(todo(id = "p1"), set, todo(id = "p3"))
+
+        vm.handleIntent(TodoContract.Intent.PickNext("p3"))
+        assertThat(analytics.single("next_picked")).containsExactly(
+            "task_id", "p3",
+            "parent_id", null,
+            "kind", "single",
+        )
+
+        analytics.events.clear()
+        vm.handleIntent(TodoContract.Intent.PickNext("s1"))
+        assertThat(analytics.single("next_picked")).containsExactly(
+            "task_id", "s1",
+            "parent_id", "p2",
+            "kind", "set",
+        )
+    }
+
+    @Test
+    fun `저장된 뷰 모드로 시작하면 전환 이벤트가 없고 진입 이벤트가 그 뷰를 싣는다`() = runTest {
+        cardState.value = HomeCardState.Derived.copy(viewMode = HomeViewMode.LIST)
+        val vm = viewModel(todo(id = "p1"))
+
+        vm.handleIntent(TodoContract.Intent.Enter)
+
+        assertThat(analytics.ofType("home_view_changed")).isEmpty()
+        assertThat(analytics.single("task_list_viewed")["view"]).isEqualTo("list")
+    }
+
+    @Test
+    fun `토글은 값이 바뀔 때만 쓰고 찍는다`() = runTest {
+        cardState.value = HomeCardState.Derived.copy(viewMode = HomeViewMode.LIST)
+        val vm = viewModel(todo(id = "p1"))
+
+        // 이미 선택된 칸을 다시 누른 것은 전환이 아니다.
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.TOGGLE))
+        coVerify(exactly = 0) { todoRepository.setViewMode(any()) }
+        assertThat(analytics.ofType("home_view_changed")).isEmpty()
+
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD, ViewChangeSource.TOGGLE))
+        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.CARD) }
+        assertThat(analytics.single("home_view_changed")).containsExactly(
+            "to", "card",
+            "source", "toggle",
+        )
+
+        cardState.value = HomeCardState.Derived
+        analytics.events.clear()
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST, ViewChangeSource.EMPTY_CTA))
+        assertThat(analytics.single("home_view_changed")).containsExactly(
+            "to", "list",
+            "source", "empty_cta",
+        )
     }
 
     private fun viewModel(vararg todos: Todo): TodoViewModel = viewModel(flowOf(todos.toList()))

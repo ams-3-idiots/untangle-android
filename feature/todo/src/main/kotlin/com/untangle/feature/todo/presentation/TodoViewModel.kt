@@ -11,6 +11,8 @@ import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.PickedKind
+import com.untangle.feature.todo.TaskStatusSource
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.NextOrigin
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -21,13 +23,19 @@ import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
+import com.untangle.feature.todo.logHomeViewChanged
+import com.untangle.feature.todo.logNextPicked
+import com.untangle.feature.todo.logNowCardSwapped
 import com.untangle.feature.todo.logReminderChanged
 import com.untangle.feature.todo.logTaskCreated
 import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskListViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.ViewChangeSource
+import com.untangle.feature.todo.presentation.contract.state.ActionUiState
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
+import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.PickCandidateUiState
 import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
@@ -80,6 +88,7 @@ internal class TodoViewModel @Inject constructor(
                     visibleCount = success?.totalCount ?: 0,
                     activeCount = success?.active?.size ?: 0,
                     subtaskVisibleCount = success?.subtaskVisibleCount ?: 0,
+                    view = loaded.cardState.viewMode,
                 )
             }
 
@@ -106,7 +115,7 @@ internal class TodoViewModel @Inject constructor(
                 onPickNext(intent.actionId)
 
             is TodoContract.Intent.SetViewMode ->
-                viewModelScope.launch { todoRepository.setViewMode(intent.mode) }
+                onSetViewMode(intent.mode, intent.source)
 
             is TodoContract.Intent.EditTodo -> {
                 dispatch(TodoContract.Event.EditOpened(intent.id))
@@ -388,7 +397,7 @@ internal class TodoViewModel @Inject constructor(
                 nextActionId = null,
                 nextOrigin = null,
             )
-            logStatusChanged(now.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE)
+            logStatusChanged(now.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE, source = TaskStatusSource.CARD)
             val written = runCatchingCancellable { completeAction(now.id, now.todoId) }
             if (written.isFailure) {
                 // 되돌리지 않으면 완료되지 않은 행동이 다음 자리로 밀린 채 남는다.
@@ -430,6 +439,19 @@ internal class TodoViewModel @Inject constructor(
                 nextActionId = now.id,
                 nextOrigin = NextOrigin.SENT_BACK,
             )
+            analyticsHelper.logNowCardSwapped(taskId = now.id, parentId = now.parentIdOrNull())
+        }
+    }
+
+    /**
+     * 같은 값이면 쓰지도 찍지도 않는다 — 이미 선택된 칸을 다시 누른 것은 전환이 아니다. 저장된 값으로
+     * 시작할 때 찍지 않는 것은 이 함수가 Intent 에서만 불리기 때문이다.
+     */
+    private fun onSetViewMode(mode: HomeViewMode, source: ViewChangeSource) {
+        if (currentState.cardState.viewMode == mode) return
+        viewModelScope.launch {
+            todoRepository.setViewMode(mode)
+            analyticsHelper.logHomeViewChanged(to = mode, source = source)
         }
     }
 
@@ -454,6 +476,7 @@ internal class TodoViewModel @Inject constructor(
      * 지금을 여기서 적으면 고르기가 지금까지 고정해 버린다.
      */
     private fun onPickNext(actionId: String) {
+        val picked = currentState.pickCandidates.firstOrNull { it.actionId == actionId }
         dispatch(TodoContract.Event.PickSheetClosed)
         if (currentState.card?.now?.id == actionId) return
         val storedNow = currentState.cardState.nowActionId
@@ -463,8 +486,18 @@ internal class TodoViewModel @Inject constructor(
                 nextActionId = actionId,
                 nextOrigin = NextOrigin.PICKED,
             )
+            if (picked != null) {
+                analyticsHelper.logNextPicked(
+                    taskId = actionId,
+                    parentId = picked.parentId,
+                    kind = if (picked is PickCandidateUiState.Set) PickedKind.SET else PickedKind.SINGLE,
+                )
+            }
         }
     }
+
+    /** 행동이 부모 자신이면 부모 id 가 없다. */
+    private fun ActionUiState.parentIdOrNull(): String? = todoId.takeIf { it != id }
 
     private fun onToggleSubtask(subtask: Subtask) {
         if (subtask.isDone) {
@@ -486,13 +519,23 @@ internal class TodoViewModel @Inject constructor(
      *
      * @param from 스냅샷에 없는 행(보관 등)일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
      */
-    private fun logStatusChanged(id: String, from: TaskStatus, to: TaskStatus) = statusChangedLogger(id, from, to)()
+    private fun logStatusChanged(
+        id: String,
+        from: TaskStatus,
+        to: TaskStatus,
+        source: TaskStatusSource? = null,
+    ) = statusChangedLogger(id, from, to, source)()
 
     /**
      * 스냅샷은 지금 뜨고 전송은 돌려준 람다가 한다 — 쓰기 뒤에만 찍어야 하는 경로(하위 완료로 함께
      * 완료된 부모)가 전이 전 값을 실을 수 있게.
      */
-    private fun statusChangedLogger(id: String, from: TaskStatus, to: TaskStatus): () -> Unit {
+    private fun statusChangedLogger(
+        id: String,
+        from: TaskStatus,
+        to: TaskStatus,
+        source: TaskStatusSource? = null,
+    ): () -> Unit {
         val items = currentState.items
         val parent = items.firstOrNull { it.id == id }
         val step = if (parent == null) {
@@ -515,6 +558,7 @@ internal class TodoViewModel @Inject constructor(
                 sizeAtCreation = sizeAtCreation,
                 subtaskCount = subtaskCount,
                 completedSubtasks = completedSubtasks,
+                source = source,
             )
         }
     }
