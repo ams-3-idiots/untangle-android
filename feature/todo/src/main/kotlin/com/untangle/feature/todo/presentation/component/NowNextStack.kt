@@ -44,7 +44,7 @@ private val AlarmIconSize = 18.dp
  * 겹친 두 카드. 뒷 카드가 먼저 그려지고 앞 카드가 그 위를 덮는다 — 그래서 뒷 카드의 아래쪽만
  * 보이고 그 영역이 곧 교환을 받는 자리다.
  *
- * 큐에 행동이 하나뿐이면 뒷 카드 자리에 '다음 작업 없음'만 적는다.
+ * 큐에 행동이 하나뿐이면 뒷 카드 자리에 '다음 작업 없음'만 적고, 그 줄은 앞 카드 바로 위에 붙는다.
  */
 @Composable
 internal fun NowNextStack(
@@ -56,12 +56,20 @@ internal fun NowNextStack(
     Box(modifier = modifier.fillMaxWidth().height(StackHeight)) {
         val next = card.next
         if (next == null) {
-            Text(
-                text = stringResource(R.string.todo_card_no_next),
-                style = UntangleTheme.typography.body3,
-                color = UntangleTheme.colors.label.assistive,
-                modifier = Modifier.align(Alignment.TopStart).padding(top = UntangleTheme.dimens.space5),
-            )
+            Box(
+                contentAlignment = Alignment.BottomStart,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .height(NowCardOffset),
+            ) {
+                Text(
+                    text = stringResource(R.string.todo_card_no_next),
+                    style = UntangleTheme.typography.body3,
+                    color = UntangleTheme.colors.label.assistive,
+                    modifier = Modifier.padding(bottom = UntangleTheme.dimens.space4),
+                )
+            }
         } else {
             NextCard(
                 action = next,
@@ -166,7 +174,8 @@ private fun NextCard(
             .height(CardHeight)
             .pressScaleClickable(onClick = onClick)
             .clip(UntangleTheme.shapes.card)
-            .background(colors.background.gray)
+            // 페이지 배경이 Gray50 이라 뒷 카드는 한 단계 진한 Gray100 이어야 카드로 보인다.
+            .background(colors.background.darkgray)
             .padding(horizontal = dimens.space5, vertical = dimens.space5)
             .testTag(NEXT_CARD_TEST_TAG),
     ) {

@@ -99,6 +99,15 @@ internal fun HomeHeader(
                 )
             }
 
+            // 토글은 타이틀 Row 안, 액션 버튼 왼쪽이다(Figma 01). 별도 줄에 두면 진행 바가 밀린다.
+            if (state.home is TodoHomeUiState.Success) {
+                ViewModeToggle(
+                    mode = state.cardState.viewMode,
+                    onIntent = onIntent,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+            }
+
             // 드롭다운은 이 Box를 앵커로 삼는다 — 트리거 버튼과 같은 Box 안에 있어야 버튼 아래로 붙는다.
             Box {
                 HeaderActionButton(
@@ -117,15 +126,6 @@ internal fun HomeHeader(
                 background = colors.background.lightViolet,
                 contentColor = colors.primary.normal,
                 onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
-            )
-        }
-
-        // 할 일 0개일 때는 토글을 그리지 않는다 — 카드 뷰도 목록 뷰도 보여줄 것이 없다.
-        if (state.home is TodoHomeUiState.Success) {
-            ViewModeToggle(
-                mode = state.cardState.viewMode,
-                onIntent = onIntent,
-                modifier = Modifier.padding(top = dimens.space3),
             )
         }
 
