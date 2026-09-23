@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -50,6 +51,13 @@ fun UntangleButton(
         modifier = modifier
             .pressScaleClickable(onClick = onClick, enabled = enabled)
             .height(sizeSpec.height)
+            .then(
+                if (colorSpec.elevated) {
+                    Modifier.shadow(UntangleTheme.dimens.cardElevation, UntangleTheme.shapes.pill)
+                } else {
+                    Modifier
+                },
+            )
             .clip(UntangleTheme.shapes.pill)
             .background(colorSpec.background)
             .then(
@@ -77,7 +85,13 @@ fun UntangleButton(
     }
 }
 
-private data class ButtonColorSpec(val background: Color, val foreground: Color, val border: Color?)
+private data class ButtonColorSpec(
+    val background: Color,
+    val foreground: Color,
+    val border: Color?,
+    /** 흰 바탕 버튼은 페이지 배경(Gray50)과 구분되려면 그림자가 있어야 한다. */
+    val elevated: Boolean = false,
+)
 
 private fun spec(
     style: UntangleButtonStyle,
@@ -110,8 +124,19 @@ private fun spec(
                 }
         }
 
-        // TODO(디자이너 컴포넌트 시트): Outlined 전열은 아직 사용처가 없다 — 시트 확정 전까지 Solid spec 폴백.
-        UntangleButtonStyle.Outlined -> spec(UntangleButtonStyle.Solid, role, c, enabled)
+        UntangleButtonStyle.Outlined -> when (role) {
+            // Figma Btn/Secondary(카드 뷰 '다음 작업 고르기'): 흰 바탕 · Gray200 보더 · 옅은 그림자.
+            UntangleButtonRole.Assistive ->
+                ButtonColorSpec(
+                    background = c.background.basic,
+                    foreground = if (enabled) c.label.strong else c.label.disable,
+                    border = c.line.normal,
+                    elevated = true,
+                )
+            // TODO(디자이너 컴포넌트 시트): Outlined/Primary·Outlined/Secondary는 아직 사용처가 없다 — Solid spec 폴백.
+            UntangleButtonRole.Primary, UntangleButtonRole.Secondary ->
+                spec(UntangleButtonStyle.Solid, role, c, enabled)
+        }
 
         // TODO(디자이너 컴포넌트 시트): Text의 Disable은 미정의 — 라벨만 뮤트 폴백.
         UntangleButtonStyle.Text -> when (role) {
@@ -151,6 +176,12 @@ private fun UntangleButtonPreview() {
                 onClick = {},
                 role = UntangleButtonRole.Assistive,
                 size = UntangleButtonSize.Medium,
+            )
+            UntangleButton(
+                text = "다음 작업 고르기",
+                onClick = {},
+                style = UntangleButtonStyle.Outlined,
+                role = UntangleButtonRole.Assistive,
             )
             UntangleButton(
                 text = "건너뛰기",

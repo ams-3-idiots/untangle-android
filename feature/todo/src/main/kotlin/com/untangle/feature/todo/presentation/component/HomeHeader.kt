@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -46,10 +47,12 @@ private val HeaderButtonIconSize = 24.dp
 private val MenuWidth = 200.dp
 private val MenuIconSize = 20.dp
 
-/** 뷰 토글 한 칸과 글리프. Figma 의 Toggle/View(74×36, 선택 칸 34×30, 아이콘 20). */
+/** 뷰 토글. Figma 의 Toggle/View — 트랙 74×36, 칸 34×30, 트랙 안쪽 여백 3, 글리프 20. */
 private val ViewToggleSlotWidth = 34.dp
 private val ViewToggleHeight = 30.dp
+private val ViewTogglePadding = 3.dp
 private val ViewToggleIconSize = 20.dp
+private val ViewToggleSelectedElevation = 1.dp
 
 /**
  * 홈 헤더 3단: 타이틀 → 날짜 줄 → [TodayProgressSegments]. 앞 두 줄만 액션 버튼과 같은 Row에 있고
@@ -142,8 +145,9 @@ internal fun HomeHeader(
 }
 
 /**
- * 카드·목록 토글. Figma 의 `Icon/Card view`·`Icon/List view` 글리프가 아직 아이콘 세트에 없어
- * 기존 글리프로 대신한다 — 디자인이 확정되어 컴포넌트로 등재되면 그때 교체한다.
+ * 목록·카드 토글. 목록 칸이 앞이다(사용자 결정 — Figma 01 은 카드가 앞이다). Figma 의
+ * `Icon/List view`·`Icon/Card view` 는 각각 `Icon/Menu`·`Icon/Box` 와 같은 경로라 그 글리프를 쓴다.
+ * 트랙은 페이지 배경(Gray50)보다 한 단계 진한 Gray100 이어야 트랙으로 보인다.
  */
 @Composable
 private fun ViewModeToggle(
@@ -154,20 +158,21 @@ private fun ViewModeToggle(
     val colors = UntangleTheme.colors
     Row(
         modifier = modifier
-            .clip(UntangleTheme.shapes.sm)
-            .background(colors.background.gray),
+            .clip(UntangleTheme.shapes.pill)
+            .background(colors.background.darkgray)
+            .padding(ViewTogglePadding),
     ) {
-        ViewModeSlot(
-            icon = UntangleIcons.Checkboard,
-            contentDescription = stringResource(R.string.todo_card_cd_view_card),
-            isSelected = mode == HomeViewMode.CARD,
-            onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD)) },
-        )
         ViewModeSlot(
             icon = UntangleIcons.Menu,
             contentDescription = stringResource(R.string.todo_card_cd_view_list),
             isSelected = mode == HomeViewMode.LIST,
             onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST)) },
+        )
+        ViewModeSlot(
+            icon = UntangleIcons.Box,
+            contentDescription = stringResource(R.string.todo_card_cd_view_card),
+            isSelected = mode == HomeViewMode.CARD,
+            onClick = { onIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD)) },
         )
     }
 }
@@ -183,16 +188,22 @@ private fun ViewModeSlot(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .padding(UntangleTheme.dimens.space1 / 2)
             .size(width = ViewToggleSlotWidth, height = ViewToggleHeight)
             .pressScaleClickable(onClick = onClick)
-            .clip(UntangleTheme.shapes.sm)
+            .then(
+                if (isSelected) {
+                    Modifier.shadow(ViewToggleSelectedElevation, UntangleTheme.shapes.pill)
+                } else {
+                    Modifier
+                },
+            )
+            .clip(UntangleTheme.shapes.pill)
             .background(if (isSelected) colors.background.basic else Color.Transparent),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (isSelected) colors.label.strong else colors.label.assistive,
+            tint = if (isSelected) colors.label.strong else colors.label.alternative,
             modifier = Modifier.size(ViewToggleIconSize),
         )
     }

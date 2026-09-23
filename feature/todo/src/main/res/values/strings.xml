@@ -83,7 +83,6 @@
     <string name="todo_card_alarm_pattern">a h:mm</string>
     <string name="todo_card_complete">완료</string>
     <string name="todo_card_pick_next">다음 작업 고르기</string>
-    <string name="todo_card_view_all">할 일 전체 보기</string>
     <string name="todo_card_all_done_title">지금 올릴 게 없어요</string>
     <string name="todo_card_all_done_description">오늘 잡아둔 일을 다 끝냈어요</string>
     <string name="todo_card_cd_view_card">카드로 보기</string>

@@ -32,6 +32,7 @@ data class LabelColors(
 
 @Immutable
 data class LineColors(
+    val normal: Color,
     val light: Color,
     val lighter: Color,
 )
@@ -148,6 +149,7 @@ val UntangleLightColors: UntangleColors = UntangleColors(
         disable = UntanglePalette.Gray200,
     ),
     line = LineColors(
+        normal = UntanglePalette.Gray200,
         light = UntanglePalette.Gray100,
         lighter = UntanglePalette.Gray50,
     ),
