@@ -23,7 +23,7 @@
 | 세션 토큰 | `core:auth`(`TokenManager`) | `core:auth`, `feature:chat`(`ChatHistoryWipe` — 세션 소실 관찰) |
 | `onboardingChatDone` / `…Day` | `feature:onboarding` | `:app`(`MainActivityViewModel` 로그인 게이트) / `feature:todo`(피드백 요청 판정) |
 | `lastRevisitDay`, `feedbackPrompt*` | `feature:todo` | `feature:todo` |
-| `home*`(`StoredHomeCardState` 다섯 키) | `feature:todo` | `feature:todo` — 다섯이 한 묶음이라 Flow 하나로 읽는다. `queueDay`가 나머지 넷의 유효 여부를 정하므로 따로 읽지 않는다. **`clear()`가 지우지 않는다**: 가리키는 `tasks` 행이 함께 사라져 남은 id는 읽는 쪽 판정에서 걸러지고 날짜 키도 하루 뒤면 무효다 |
+| `home*`(`StoredHomeCardState` 여섯 키) | `feature:todo` | `feature:todo` — 여섯이 한 묶음이라 Flow 하나로 읽는다. `queueDay`가 나머지 다섯의 유효 여부를 정하므로 따로 읽지 않는다. `homeSentBackCounts`는 행동 id → 횟수 맵을 피처가 정한 형식(JSON)으로 직렬화한 문자열이고, 이 모듈은 그 안을 해석하지 않는다. **`clear()`가 지우지 않는다**: 가리키는 `tasks` 행이 함께 사라져 남은 id는 읽는 쪽 판정에서 걸러지고 날짜 키도 하루 뒤면 무효다 |
 | `sessionRecordingEnabled` | `feature:settings` | `core:analytics`(`feature:settings`의 `PrefsSessionRecordingPreference` 바인딩 경유) |
 | `notificationPermissionRequestCount` | `:app`, `feature:settings` | 같음 — 진입점을 구분하지 않는 하나의 카운터 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |

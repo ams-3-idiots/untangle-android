@@ -46,6 +46,7 @@ import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
 import com.untangle.feature.todo.presentation.component.NowNextStack
 import com.untangle.feature.todo.presentation.component.PickNextSheet
+import com.untangle.feature.todo.presentation.component.RenegotiateSheet
 import com.untangle.feature.todo.presentation.component.homeItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.HomeCardUiState
@@ -162,6 +163,10 @@ internal fun TodoScreen(
             sheet = pick,
             onIntent = onIntent,
         )
+    }
+
+    if (state.renegotiate != null) {
+        RenegotiateSheet(onIntent = onIntent)
     }
 
     state.feedbackStage?.let { stage ->

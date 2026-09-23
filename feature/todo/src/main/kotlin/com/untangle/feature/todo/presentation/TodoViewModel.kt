@@ -12,6 +12,7 @@ import com.untangle.core.navigation.SettingsRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.PickedKind
+import com.untangle.feature.todo.RenegotiationAnswer
 import com.untangle.feature.todo.TaskStatusSource
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.NextOrigin
@@ -25,6 +26,7 @@ import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.logHomeViewChanged
 import com.untangle.feature.todo.logNextPicked
+import com.untangle.feature.todo.logNowCardRenegotiated
 import com.untangle.feature.todo.logNowCardSwapped
 import com.untangle.feature.todo.logReminderChanged
 import com.untangle.feature.todo.logTaskCreated
@@ -32,13 +34,16 @@ import com.untangle.feature.todo.logTaskDetailViewed
 import com.untangle.feature.todo.logTaskListViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.RenegotiationChoice
 import com.untangle.feature.todo.presentation.contract.state.ActionUiState
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.PickCandidateUiState
 import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
+import com.untangle.feature.todo.presentation.contract.state.RenegotiateSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.actionQueue
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -121,6 +126,17 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.PickNext ->
                 onPickNext(intent.actionId)
+
+            is TodoContract.Intent.AnswerRenegotiation ->
+                onAnswerRenegotiation(
+                    when (intent.choice) {
+                        RenegotiationChoice.SPLIT -> RenegotiationAnswer.SPLIT
+                        RenegotiationChoice.KEEP -> RenegotiationAnswer.KEEP
+                    },
+                )
+
+            TodoContract.Intent.CloseRenegotiation ->
+                onAnswerRenegotiation(RenegotiationAnswer.DISMISSED)
 
             is TodoContract.Intent.SetViewMode ->
                 onSetViewMode(intent.mode)
@@ -447,18 +463,58 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
-    /** 다음이 있을 때만 받는다 — 맞바꿀 상대가 없으면 뒷 카드도 없다. */
+    /**
+     * 다음이 있을 때만 받는다 — 맞바꿀 상대가 없으면 뒷 카드도 없다.
+     *
+     * 맞바꿈과 그 행동의 횟수 +1 은 한 번의 쓰기다. 횟수가 [RENEGOTIATE_AT] 에 닿는 그 탭에서 시트를
+     * 여는데, 시트는 맞바꿈이 끝난 뒤에 뜬다 — 맞바꿈을 보류하고 답을 기다리면 시트를 닫았을 때 탭이
+     * 없던 일이 된다. 큐에 없는 id 의 항목(완료·보관·삭제)은 이 쓰기에서 지운다.
+     */
     private fun onSwapNowNext() {
         val card = currentState.card ?: return
         val now = card.now ?: return
         val next = card.next ?: return
+        val queueIds = (currentState.home as? TodoHomeUiState.Success)?.actionQueue()?.map { it.id }.orEmpty()
+        val count = (currentState.cardState.sentBackCounts[now.id] ?: 0) + 1
+        val counts = currentState.cardState.sentBackCounts.filterKeys { it in queueIds } + (now.id to count)
         viewModelScope.launch {
             todoRepository.setNowNext(
                 nowActionId = next.id,
                 nextActionId = now.id,
                 nextOrigin = NextOrigin.SENT_BACK,
+                sentBackCounts = counts,
             )
-            analyticsHelper.logNowCardSwapped(taskId = now.id, parentId = now.parentIdOrNull())
+            analyticsHelper.logNowCardSwapped(
+                taskId = now.id,
+                parentId = now.parentIdOrNull(),
+                sentBackCount = count,
+            )
+            if (count >= RENEGOTIATE_AT) {
+                dispatch(
+                    TodoContract.Event.RenegotiationOpened(
+                        RenegotiateSheetUiState(actionId = now.id, todoId = now.todoId),
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * 어느 답이든 그 행동의 횟수를 0 으로 돌린다(항목을 지운다). 쪼개기는 chat 을 열고, 그냥 뒤로와
+     * 닫기는 아무것도 되돌리지 않는다 — 맞바꿈은 시트가 뜨기 전에 끝나 있다.
+     */
+    private fun onAnswerRenegotiation(answer: RenegotiationAnswer) {
+        val sheet = currentState.renegotiate ?: return
+        dispatch(TodoContract.Event.RenegotiationClosed)
+        val counts = currentState.cardState.sentBackCounts - sheet.actionId
+        analyticsHelper.logNowCardRenegotiated(
+            taskId = sheet.actionId,
+            parentId = sheet.todoId.takeIf { it != sheet.actionId },
+            answer = answer,
+        )
+        viewModelScope.launch { todoRepository.setSentBackCounts(counts) }
+        if (answer == RenegotiationAnswer.SPLIT) {
+            setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = sheet.todoId)))
         }
     }
 
@@ -620,7 +676,13 @@ internal class TodoViewModel @Inject constructor(
                 // 고르기 시트는 이 방출의 후보를 그대로 따른다. 펼쳤던 세트가 후보에서 빠지면 펼침만 풀고,
                 // 후보가 하나도 남지 않으면 시트를 닫는다 — 열 때 후보 0이면 열지 않는 것과 같은 규칙이다.
                 val candidates = loaded.pickCandidates
-                loaded.copy(pick = state.pick?.takeIf { candidates.isNotEmpty() }?.retainIn(candidates))
+                loaded.copy(
+                    pick = state.pick?.takeIf { candidates.isNotEmpty() }?.retainIn(candidates),
+                    // 재협상 대상이 큐에서 사라지면(완료·보관·삭제) 시트를 닫는다 — 없는 행을 쪼개지 않는다.
+                    renegotiate = state.renegotiate?.takeIf { sheet ->
+                        (loaded.home as? TodoHomeUiState.Success)?.actionQueue()?.any { it.id == sheet.actionId } == true
+                    },
+                )
             }
 
             is TodoContract.Event.CompletionStarted ->
@@ -634,6 +696,12 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Event.PickRowSelected ->
                 state.copy(pick = PickSheetUiState(event.setId, event.singleId))
+
+            is TodoContract.Event.RenegotiationOpened ->
+                state.copy(renegotiate = event.sheet)
+
+            TodoContract.Event.RenegotiationClosed ->
+                state.copy(renegotiate = null)
 
             is TodoContract.Event.CompletionCancelled ->
                 state.updateSuccess { it.copy(completingIds = it.completingIds - event.id) }
@@ -714,5 +782,8 @@ internal class TodoViewModel @Inject constructor(
     internal companion object {
         /** 레퍼런스 녹화 실측(체크 채움 ~0.2s + 유지 ~0.3s)을 반올림한 값. */
         const val COMPLETION_HOLD_MS = 200L
+
+        /** 같은 행동을 그날 이만큼 뒤로 보내면 재협상을 묻는다. 설정으로 바꾸지 않는다. */
+        const val RENEGOTIATE_AT = 3
     }
 }

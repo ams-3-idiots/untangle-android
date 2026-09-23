@@ -12,6 +12,12 @@ internal data class HomeCardState(
     val nextActionId: String?,
     val nextOrigin: NextOrigin?,
     val viewMode: HomeViewMode,
+    /**
+     * 행동 id → 그날 뒤로 보낸 누적 횟수. 연속이 아니라 누적이다 — 마지막 id 하나와 횟수 하나만 두면
+     * 두 카드를 번갈아 미루는 사용자에게는 재협상이 영영 뜨지 않는다. 큐에 없는 id 의 항목은 읽을 때
+     * 무시하고 다음 쓰기에서 지운다.
+     */
+    val sentBackCounts: Map<String, Int>,
 ) {
     internal companion object {
         /** 아무것도 정해지지 않은 상태 — 지금·다음이 전부 파생이고 카드 뷰로 연다. */
@@ -20,6 +26,7 @@ internal data class HomeCardState(
             nextActionId = null,
             nextOrigin = null,
             viewMode = HomeViewMode.CARD,
+            sentBackCounts = emptyMap(),
         )
     }
 }
