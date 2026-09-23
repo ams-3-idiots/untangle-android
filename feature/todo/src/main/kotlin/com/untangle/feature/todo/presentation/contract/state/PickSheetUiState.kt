@@ -72,9 +72,10 @@ internal data class PickRowUiState(val id: String, val title: String)
 
 /**
  * 후보는 이 방출의 활성 부모 전부다. 완료·보관 부모는 [TodoHomeUiState.Success.active] 에 없어
- * 여기서도 없다. 커밋 대기 중인 행의 처리는 [TodoHomeUiState.Success.actionQueue] 와 같다 — 부모가
- * 자신을 행동으로 올리는지는 `isDone` 만 보고, 커밋 대기 중인 하위 행은 그 뒤에 뺀다. 여기서 먼저
- * 빼면 마지막 미완료 하위가 커밋 대기인 부모가 큐에는 없는데 후보에는 단독으로 오른다.
+ * 여기서도 없다. 세트인지 단독인지는 `isDone` 만 보고, 커밋 대기 중인 하위 행은 그 뒤에 뺀다 —
+ * 여기서 먼저 빼면 마지막 미완료 하위가 커밋 대기인 부모가 커밋이 끝나기 전에 단독으로 오른다.
+ * [TodoHomeUiState.Success.actionQueue] 는 그 부모 자신을 큐에 두므로 지금 카드는 부모로 넘어가고,
+ * 후보는 커밋이 끝나 단독이 된 뒤에야 오른다.
  *
  * @param nowActionId 지금 행동. 세트에서는 이것을 뺀 첫 미완료 하위가 고를 행동이고, 지금을 빼면
  *   미완료가 없는 세트와 지금이 부모 자신인 단독 행은 후보에서 빠진다.

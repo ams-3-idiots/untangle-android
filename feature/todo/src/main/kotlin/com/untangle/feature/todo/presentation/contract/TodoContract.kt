@@ -75,7 +75,7 @@ internal interface TodoContract {
         /** 시트의 '다음으로' — 다음 자리 하나만 덮어쓴다. */
         data class PickNext(val actionId: String) : Intent
 
-        /** 헤더 토글과 전부 완료 본문의 '할 일 전체 보기'가 같은 값에 쓴다. */
+        /** 헤더 토글이 쓴다 — 뷰 모드를 바꾸는 자리는 이것 하나다. */
         data class SetViewMode(val mode: HomeViewMode) : Intent
 
         data class EditTodo(val id: String) : Intent
