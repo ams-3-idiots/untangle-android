@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.todo.RecordingAnalyticsHelper
+import com.untangle.feature.todo.domain.model.HomeCardState
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
@@ -68,6 +69,7 @@ class TodoViewModelTest {
         checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
+        every { todoRepository.observeHomeCardState() } returns flowOf(HomeCardState.Derived)
         return TodoViewModel(
             addTodoUseCase = addTodo,
             toggleTodoUseCase = mockk<ToggleTodoUseCase>(relaxed = true),

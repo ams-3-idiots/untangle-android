@@ -32,6 +32,7 @@ import com.untangle.feature.todo.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -57,8 +58,14 @@ internal class TodoViewModel @Inject constructor(
     private var addTodoInFlight = false
 
     init {
-        todoRepository.observeHomeTasks()
-            .onEach { todos -> dispatch(TodoContract.Event.HomeLoaded(todos)) }
+        // 두 스트림을 한 방출로 합친다 — 따로 받으면 덮어쓰기 값이 먼저 와서 아직 없는 행동을
+        // 가리키거나, 할 일이 먼저 와서 방금 바꾼 지금·다음이 한 프레임 동안 파생 값으로 튄다.
+        combine(
+            todoRepository.observeHomeTasks(),
+            todoRepository.observeHomeCardState(),
+            TodoContract.Event::HomeLoaded,
+        )
+            .onEach { event -> dispatch(event) }
             .launchIn(viewModelScope)
     }
 
@@ -434,6 +441,7 @@ internal class TodoViewModel @Inject constructor(
                         // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
                         completingIds = previous?.completingIds.orEmpty().intersect(event.todos.incompleteIds()),
                     ),
+                    cardState = event.cardState,
                     // 대상이 목록에서 사라지면(삭제/보관) 시트도 접는다. 완료 행도 찾는 범위다 — 활성만 보면 시트 안에서
                     // 완료한 할 일이 시트를 스스로 닫는다. 스냅샷·초안은 갱신하지 않는다 — 재방출이 편집 중인 값을 덮는다.
                     edit = state.edit?.takeIf { edit -> event.todos.any { it.id == edit.origin.id } },
