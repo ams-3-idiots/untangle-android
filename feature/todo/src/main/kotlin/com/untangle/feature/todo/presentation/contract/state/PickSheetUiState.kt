@@ -55,14 +55,10 @@ internal sealed interface PickCandidateUiState {
         override val actionId: String get() = pending.first().id
     }
 
-    /**
-     * 미완료 하위 작업이 없는 부모 — 부모 자신이 행동이다. [subtaskCount] 가 0 이면 '하위 작업 없음'을
-     * 적고, 전부 완료한 하위가 있으면 그 수를 적는다.
-     */
+    /** 하위 작업이 없는 부모 — 부모 자신이 행동이다. 행에는 '하위 작업 없음'을 적는다. */
     data class Single(
         override val parentId: String,
         override val title: String,
-        val subtaskCount: Int,
     ) : PickCandidateUiState {
         override val actionId: String get() = parentId
     }
@@ -72,29 +68,27 @@ internal data class PickRowUiState(val id: String, val title: String)
 
 /**
  * 후보는 이 방출의 활성 부모 전부다. 완료·보관 부모는 [TodoHomeUiState.Success.active] 에 없어
- * 여기서도 없다. 세트인지 단독인지는 `isDone` 만 보고, 커밋 대기 중인 하위 행은 그 뒤에 뺀다 —
- * 여기서 먼저 빼면 마지막 미완료 하위가 커밋 대기인 부모가 커밋이 끝나기 전에 단독으로 오른다.
- * [TodoHomeUiState.Success.actionQueue] 는 그 부모 자신을 큐에 두므로 지금 카드는 부모로 넘어가고,
- * 후보는 커밋이 끝나 단독이 된 뒤에야 오른다.
+ * 여기서도 없다. 하위 작업이 있는 부모는 자기 카드로 오르지 않으므로([TodoHomeUiState.Success.actionQueue]
+ * 와 같은 판정) 하위를 전부 완료한 부모는 후보가 아니다 — 목록 뷰에서 직접 체크한다. 커밋 대기 중인
+ * 하위 행은 세트의 행에서 뺀다.
  *
  * @param nowActionId 지금 행동. 세트에서는 이것을 뺀 첫 미완료 하위가 고를 행동이고, 지금을 빼면
  *   미완료가 없는 세트와 지금이 부모 자신인 단독 행은 후보에서 빠진다.
  */
 internal fun TodoHomeUiState.Success.pickCandidates(nowActionId: String?): List<PickCandidateUiState> =
     active.mapNotNull { parent ->
-        val pending = parent.subtasks.filter { !it.isDone }
-        if (pending.isEmpty()) {
+        if (parent.subtasks.isEmpty()) {
             if (parent.id == nowActionId || parent.id in completingIds) {
                 null
             } else {
                 PickCandidateUiState.Single(
                     parentId = parent.id,
                     title = parent.title,
-                    subtaskCount = parent.subtasks.size,
                 )
             }
         } else {
-            val rows = pending
+            val rows = parent.subtasks
+                .filter { !it.isDone }
                 .filterNot { it.id == nowActionId || it.id in completingIds }
                 .map { PickRowUiState(it.id, it.title) }
             if (rows.isEmpty()) {
