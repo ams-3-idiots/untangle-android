@@ -45,7 +45,7 @@ android {
         // 스토어 실값은 Play Console 에서 확인한다.
         //
         // ⚠️ 둘 다 **되돌릴 수 없다** — Play 는 versionCode 재사용을 거부한다.
-        versionCode = 11 // release 10 + 1
+        versionCode = 12 // release 11 + 1
         versionName = "2.2.5" // iOS 마케팅 버전과 정렬
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
