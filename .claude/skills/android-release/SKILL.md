@@ -26,7 +26,8 @@ read -r CODE NAME < <($S/version.sh origin/release); echo "release 정본: $CODE
 2. **작업 트리 분리** — 본 체크아웃에 사용자 미커밋 파일이 흔하므로 워크트리에서 한다:
    ```bash
    NEW=$((CODE+1)); W=../Untangle-release-$NEW
-   git worktree add -b release-prep/$NAME-$NEW "$W" origin/main   # `release/…` 는 `release` 브랜치와 ref 이름이 충돌해 만들 수 없다 && cp local.properties "$W"/ && cd "$W"
+   # 브랜치 이름은 release-prep/ — `release/…` 는 `release` 브랜치와 ref 이름이 충돌해 만들 수 없다
+   git worktree add -b release-prep/$NAME-$NEW "$W" origin/main && cp local.properties "$W"/ && cd "$W"
    .claude/skills/android-release/scripts/bump.sh $NEW <versionName>
    git commit -am "chore(release): <versionName> ($NEW)으로 올린다"
    ```
