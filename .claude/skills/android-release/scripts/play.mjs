@@ -89,6 +89,7 @@ if (cmd === 'status') {
   const { bundles } = await snapshot();
   const codes = bundles.map((b) => b.versionCode);
   const max = Math.max(0, ...codes);
+  // ⚠️ 폐기된 edit 에 업로드된 번호는 이 목록에 안 나오지만 이미 사용된 것으로 취급된다 — 통과가 미사용을 보장하지 않는다.
   if (codes.includes(want)) die(`versionCode ${want} 는 이미 소비됐다(Play 라이브러리에 존재). 재사용 불가 — ${max + 1} 이상으로 새 release PR`, 3);
   if (want <= max) die(`versionCode ${want} ≤ Play 최대 ${max}. release 브랜치가 스토어보다 뒤처져 있다 — 누군가 release 를 우회해 업로드했다`, 3);
   console.log(`✓ versionCode ${want} 사용 가능 (Play 최대 ${max})`);
@@ -121,7 +122,7 @@ if (cmd === 'status') {
       console.log(`▶︎ AAB 업로드 (${(fs.statSync(aab).size / 1e6).toFixed(1)}MB)`);
       const up = await call('POST', `${UPLOAD_API}/edits/${id}/bundles?uploadType=media`, fs.readFileSync(aab), { 'content-type': 'application/octet-stream' });
       if (up.status !== 200) { await discard(id); die(`업로드 실패 HTTP ${up.status}: ${JSON.stringify(up.json)}`); }
-      if (up.json.versionCode !== code) { await discard(id); die(`AAB 의 versionCode ${up.json.versionCode} ≠ 기대값 ${code} — 다른 커밋을 빌드했다. edit 폐기(번호 미소비)`); }
+      if (up.json.versionCode !== code) { await discard(id); die(`AAB 의 versionCode ${up.json.versionCode} ≠ 기대값 ${code} — 다른 커밋을 빌드했다. ⚠️ 업로드된 ${up.json.versionCode} 는 edit 폐기와 무관하게 소비됐다`); }
       console.log(`   versionCode ${up.json.versionCode} 확인 · sha256 ${up.json.sha256.slice(0, 12)}…`);
     }
     const cur = (await call('GET', `${API}/edits/${id}/tracks/${track}`)).json;
