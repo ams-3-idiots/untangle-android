@@ -2,14 +2,10 @@ package com.untangle.feature.todo
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
-import com.untangle.feature.todo.domain.model.todo.Importance
-import com.untangle.feature.todo.domain.model.todo.Subtask
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.Todo
-import com.untangle.feature.todo.presentation.TodoContract
-import com.untangle.feature.todo.presentation.revisit.RevisitContract
-import java.time.LocalDate
+import com.untangle.feature.todo.domain.model.Subtask
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
+import java.time.Instant
 
 /** [plannedFor] 기본값은 `null`(미배정) — 배정일을 보는 테스트는 반드시 명시해야 vacuous green이 아니다. */
 internal fun taskEntity(
@@ -27,6 +23,9 @@ internal fun taskEntity(
     createdAt: String = "2026-01-01T00:00:00.000Z",
     updatedAt: String = "2026-01-01T00:00:00.000Z",
     deletedAt: String? = null,
+    remindAt: String? = null,
+    focusedSeconds: Int = 0,
+    completedAt: String? = null,
 ): TaskEntity = TaskEntity(
     id = id,
     title = title,
@@ -42,26 +41,29 @@ internal fun taskEntity(
     createdAt = createdAt,
     updatedAt = updatedAt,
     deletedAt = deletedAt,
+    remindAt = remindAt,
+    focusedSeconds = focusedSeconds,
+    completedAt = completedAt,
 )
 
 internal fun todo(
     id: String = "id-1",
     title: String = "Task",
-    importance: Importance = Importance.MEDIUM,
     status: TaskStatus = TaskStatus.ACTIVE,
     estimatedMinutes: Int? = null,
     memo: String? = null,
-    sourceExcerpt: String? = null,
+    remindAt: Instant? = null,
     subtasks: List<Subtask> = emptyList(),
+    completedAt: Instant? = null,
 ): Todo = Todo(
     id = id,
     title = title,
-    importance = importance,
     status = status,
     estimatedMinutes = estimatedMinutes,
     memo = memo,
-    sourceExcerpt = sourceExcerpt,
+    remindAt = remindAt,
     subtasks = subtasks,
+    completedAt = completedAt,
 )
 
 internal fun subtask(
@@ -70,26 +72,14 @@ internal fun subtask(
     isDone: Boolean = false,
     parentId: String = "id-1",
     estimatedMinutes: Int? = null,
+    completedAt: Instant? = null,
 ): Subtask = Subtask(
     id = id,
     title = title,
     isDone = isDone,
     parentId = parentId,
     estimatedMinutes = estimatedMinutes,
-)
-
-internal fun todoState(
-    active: List<Todo> = emptyList(),
-    done: List<Todo> = emptyList(),
-    isLoading: Boolean = false,
-    editTargetId: String? = null,
-    collapsedIds: Set<String> = emptySet(),
-): TodoContract.State = TodoContract.State(
-    active = active,
-    done = done,
-    isLoading = isLoading,
-    editTargetId = editTargetId,
-    collapsedIds = collapsedIds,
+    completedAt = completedAt,
 )
 
 /**
@@ -113,20 +103,3 @@ internal class RecordingAnalyticsHelper : AnalyticsHelper {
 
     fun single(type: String): Map<String, Any?> = ofType(type).single()
 }
-
-internal fun revisitEntry(
-    id: String = "e-1",
-    title: String = "지난 할 일",
-    isDone: Boolean = false,
-): RevisitRecord.Entry = RevisitRecord.Entry(id = id, title = title, isDone = isDone)
-
-internal fun revisitRecord(
-    day: LocalDate = LocalDate.of(2026, 7, 21),
-    entries: List<RevisitRecord.Entry> = emptyList(),
-): RevisitRecord = RevisitRecord(day = day, entries = entries)
-
-internal fun revisitState(
-    phase: RevisitContract.State.Phase = RevisitContract.State.Phase.Show,
-    userName: String? = null,
-    record: RevisitRecord? = null,
-): RevisitContract.State = RevisitContract.State(phase = phase, userName = userName, record = record)

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 마스코트의 단색 실루엣. 화면용 [TangleFace]는 그라디언트와 눈 색을 쓰므로 단색만 남는 자리
+     (알림 small icon처럼 플랫폼이 알파 채널만 읽는 표면)에는 쓸 수 없어 이 자산이 따로 있다.
+     path는 app의 ic_launcher_monochrome.xml 원본 그대로다(원 중심 (54,54) r27을 눈으로 evenOdd
+     도려낸 한 덩어리) — 마스코트 형상이 바뀌면 그 파일과 함께 갱신해야 한다.
+     그 글리프의 바운딩 박스는 x:[27,81] y:[27,81]인 54x54 정사각형이라 viewport를 54로 잡고
+     group을 (-27,-27) translate해 박스 원점을 캔버스 원점에 맞춘다 — 그래야 캔버스를 꽉 채운다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="54"
+    android:viewportHeight="54">
+    <group
+        android:translateX="-27"
+        android:translateY="-27">
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M54,27a27,27 0 1 1 0,54a27,27 0 1 1 0,-54zM38.912,46.852a3.176,3.176 0 0 1 6.353,0v3.972a3.176,3.176 0 0 1 -6.353,0zM50.824,46.852a3.176,3.176 0 0 1 6.353,0v3.972a3.176,3.176 0 0 1 -6.353,0z" />
+    </group>
+</vector>

@@ -163,7 +163,7 @@ internal class <FeatureUpper>RemoteDataSource @Inject constructor(
 
 ## 5. 도메인 모델 + ACL 매핑
 
-도메인 모델은 피처 `domain/model`에 `internal`, **non-null + 의미 있는 기본값**(golden: `feature/todo/domain/model/todo/Todo.kt`). DTO/어노테이션 누출 금지 — 순수 Kotlin 값.
+도메인 모델은 피처 `domain/model`에 `internal`, **non-null + 의미 있는 기본값**(golden: `feature/todo/domain/model/Todo.kt`). DTO/어노테이션 누출 금지 — 순수 Kotlin 값.
 
 매핑 함수는 **`data/remote/dto`에만** 둔다(`toDomain()` 확장, `private` 또는 파일 internal). 도메인이 DTO를 아는 순간 ACL이 깨진다. Room 캐싱 대상이면 DTO→Entity 매퍼(`toEntity()`)도 같은 곳에.
 
@@ -216,6 +216,7 @@ internal interface <FeatureUpper>Repository {
 package com.untangle.feature.<featureLower>.data.repository
 
 import com.untangle.core.network.error.HttpResponseException
+import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.<featureLower>.domain.model.<FeatureUpper>
 import com.untangle.feature.<featureLower>.domain.model.SyncError
 import com.untangle.feature.<featureLower>.domain.repository.<FeatureUpper>Repository
@@ -250,9 +251,12 @@ internal class OfflineFirst<FeatureUpper>Repository @Inject constructor(
 
 /** 전송 예외 → 피처 도메인 에러 번역. 이 함수 밖에서 전송 예외를 분기하지 않는다. */
 private fun Throwable.toSyncError(): SyncError = when (this) {
-    is HttpResponseException -> when {
-        rawCode == 401 -> SyncError.UNAUTHORIZED
-        rawCode >= 500 -> SyncError.TEMPORARY
+    is HttpResponseException -> when (status) {
+        HttpResponseStatus.Unauthorized -> SyncError.UNAUTHORIZED
+        HttpResponseStatus.InternalServerError,
+        HttpResponseStatus.BadGateway,
+        HttpResponseStatus.ServiceUnavailable,
+        HttpResponseStatus.GatewayTimeout -> SyncError.TEMPORARY
         else -> SyncError.UNKNOWN
     }
     is IOException -> SyncError.OFFLINE             // CallAdapter가 없으므로 오프라인은 표준 IOException으로 온다
@@ -285,8 +289,8 @@ Room 캐싱 비대상(단순 조회 API)이면 `refresh(): SyncError?` 대신 `s
 
 1. **service (`data/remote/service`)**: `Response<Dto>`를 반환할 뿐 아무것도 처리하지 않는다. 언랩·분기·try/catch 전부 금지 — service는 선언만.
 2. **RemoteDataSource 언랩 (`data/remote/datasource`)**: 모든 service 호출은 `checkResponse(...)`를 통과한다(생 `response.body()!!` 금지). RemoteDataSource는 DTO를 돌려줄 뿐 **예외를 잡지 않고 그대로 전파**한다(when-분기 없음). 이때 던져지는 예외 3계열: **`HttpResponseException`**(비2xx — `rawCode`/`status`/에러 본문=`cause?.message`), **`IOException`**(오프라인/전송 — CallAdapter가 없어 표준 예외로 그대로 전파), **기타**(역직렬화 실패·null body 등).
-3. **Repository (`data/repository/`)**: `runCatching`으로 예외 3계열을 도메인 에러(`SyncError`)로 번역하는 **유일한 지점**(위 `toSyncError()`). when-분기는 여기 한 곳에만 존재한다. UseCase/ViewModel/화면에 `HttpResponseException`/`IOException`이 보이면 위반. 분류 도우미: `isCommonErrorHandling()`(401/404/5xx이면 공통 정책으로 빠지는 AndroidArchi 관례)를 써도 되고, 위처럼 rawCode를 직접 분기해도 된다 — 피처가 선택하되 한 곳에서만.
-4. **에러 본문 키로 분기 (선택)**: rawCode만으로 갈라지지 않는 실패(같은 400 안의 여러 사유)를 구분해야 할 때만. **본문 파싱은 피처가 자기 DTO로** 한다 — core:network는 `cause?.message`에 원문을 실어줄 뿐이다. 백엔드가 RFC7807이면 `data/remote/dto`에 방어적 `ProblemDto`를 두고 Repository 번역 지점 안에서 읽는다:
+3. **Repository (`data/repository/`)**: `runCatching`으로 예외 3계열을 도메인 에러(`SyncError`)로 번역하는 **유일한 지점**(위 `toSyncError()`). when-분기는 여기 한 곳에만 존재한다. UseCase/ViewModel/화면에 `HttpResponseException`/`IOException`이 보이면 위반. 분류 도우미: `isCommonErrorHandling()`(401/404/5xx이면 공통 정책으로 빠지는 AndroidArchi 관례)를 써도 되고, 위처럼 `status` enum 항목으로 분기해도 된다 — 피처가 선택하되 한 곳에서만.
+4. **에러 본문 키로 분기 (선택)**: `status`만으로 갈라지지 않는 실패(같은 400 안의 여러 사유)를 구분해야 할 때만. **본문 파싱은 피처가 자기 DTO로** 한다 — core:network는 `cause?.message`에 원문을 실어줄 뿐이다. 백엔드가 RFC7807이면 `data/remote/dto`에 방어적 `ProblemDto`를 두고 Repository 번역 지점 안에서 읽는다:
    ```kotlin
    // data/remote/dto — 전 필드 nullable(에러 본문은 성공 응답보다 모양이 덜 안정적이다)
    @Serializable
@@ -300,7 +304,7 @@ Room 캐싱 비대상(단순 조회 API)이면 `refresh(): SyncError?` 대신 `s
    // toSyncError() 안에서 — 파싱 실패는 조용히 폴백(본문이 JSON이 아닐 수 있다: 프록시 HTML 등)
    is HttpResponseException -> when {
        problemTypeOrNull() == "api.<featureLower>.duplicate" -> SyncError.DUPLICATE
-       rawCode == 401 -> SyncError.UNAUTHORIZED
+       status == HttpResponseStatus.Unauthorized -> SyncError.UNAUTHORIZED
        ...
    }
 
@@ -309,7 +313,7 @@ Room 캐싱 비대상(단순 조회 API)이면 `refresh(): SyncError?` 대신 `s
            runCatching { PROBLEM_JSON.decodeFromString<ProblemDto>(body).type }.getOrNull()
        }
    ```
-   **rawCode 폴백을 함께 두어라** — 서버가 키를 안 실어 보내는 경로가 반드시 생긴다. 공유 에러 enum도, 공유 파서도 없다(2026-08-07: 본문 **전문**과 키를 문자열 비교하던 `matchErrorTypeOrNull` seam은 JSON 본문에서 발화하지 못해 제거됐다 — 파싱 없이 키를 맞추려 하지 마라).
+   **`status` 폴백을 함께 두어라** — 서버가 키를 안 실어 보내는 경로가 반드시 생긴다. 공유 에러 enum도, 공유 파서도 없다(2026-08-07: 본문 **전문**과 키를 문자열 비교하던 `matchErrorTypeOrNull` seam은 JSON 본문에서 발화하지 못해 제거됐다 — 파싱 없이 키를 맞추려 하지 마라).
 5. **offline-first**: 원격 실패는 **부가 신호**다. 화면 데이터는 Room(SSOT) Flow가 계속 지탱하므로 실패해도 빈 화면/크래시가 아니라 "캐시 + 안내"가 된다.
 6. **ViewModel (presentation)**: 도메인 에러를 MVI **`SideEffect`**(스낵바/토스트 — 일회성)로 노출한다. `UiState`에는 `isSyncing` 같은 최소 플래그만. `BaseViewModel`(core:common `base/BaseViewModel.kt`)의 `setSideEffect(...)`를 사용한다 — 별도 메시지 채널을 만들지 않는다.
 
@@ -343,9 +347,9 @@ override fun reduce(state: <FeatureUpper>Contract.State, event: <FeatureUpper>Co
 
 | 분류 | 원인 | 권장 기본 처리 |
 |---|---|---|
-| `HttpResponseException(rawCode=401)` → `UNAUTHORIZED` | 인증 만료/부재 | 현재 `TokenProvider`는 no-op(비인증) — 세션/재인증 흐름 미확정. 일반 오류 안내 + `// TODO: 세션 처리(TokenProvider override 시)` 주석 |
-| `HttpResponseException(rawCode=5xx)` → `TEMPORARY` | 일시 서버 오류 | "잠시 후 다시 시도" 안내(SideEffect), 캐시 유지. 재시도 버튼은 제품 결정 대기 |
-| `HttpResponseException(rawCode=4xx 기타)` → `UNKNOWN` | 요청 오류 | 재시도 무의미 — 일반 오류 안내, `cause?.message`(에러 본문)·`errorRequestUrl` 로그 |
+| `HttpResponseException(status=Unauthorized)` → `UNAUTHORIZED` | 인증 만료/부재 | 현재 `TokenProvider`는 no-op(비인증) — 세션/재인증 흐름 미확정. 일반 오류 안내 + `// TODO: 세션 처리(TokenProvider override 시)` 주석 |
+| `HttpResponseException(status=InternalServerError/BadGateway/ServiceUnavailable/GatewayTimeout)` → `TEMPORARY` | 일시 서버 오류 | "잠시 후 다시 시도" 안내(SideEffect), 캐시 유지. 재시도 버튼은 제품 결정 대기 |
+| `HttpResponseException(그 외 status)` → `UNKNOWN` | 요청 오류 | 재시도 무의미 — 일반 오류 안내, `cause?.message`(에러 본문)·`errorRequestUrl` 로그 |
 | `IOException` → `OFFLINE` | 연결 없음/타임아웃 | 오프라인 안내 + Room 캐시 그대로 표시(offline-first가 본체) |
 | 기타 예외 → `UNKNOWN` | 역직렬화 실패·null body 등 | 일반 오류 안내, throwable 로그(방어적 DTO가 대부분 예방) |
 

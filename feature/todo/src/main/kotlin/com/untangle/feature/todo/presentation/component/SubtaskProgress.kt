@@ -1,6 +1,6 @@
 package com.untangle.feature.todo.presentation.component
 
-import com.untangle.feature.todo.domain.model.todo.Subtask
+import com.untangle.feature.todo.domain.model.Subtask
 
 internal data class SubtaskProgress(
     val done: Int,

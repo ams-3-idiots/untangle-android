@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.datastore.ScriptedDataStore
 import com.untangle.core.datastore.failingRead
 import com.untangle.core.datastore.hangingRead
@@ -37,9 +38,12 @@ class UserPreferencesDataSourceTest {
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val USER_ID = stringPreferencesKey("userId")
-        val USER_NAME = stringPreferencesKey("userName")
         val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
+        val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
+        val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
+        val HOME_NOW_TASK_ID = stringPreferencesKey("homeNowTaskId")
+        val HOME_SENT_BACK_COUNTS = stringPreferencesKey("homeSentBackCounts")
 
         val SESSION = StoredSession(
             accessToken = "access-1",
@@ -109,11 +113,11 @@ class UserPreferencesDataSourceTest {
         assertThat(source.session.first()?.userId).isNull()
     }
 
-    /** 토큰만 지운다 — 이름을 세우기 전 온보딩 이탈이 계정 데이터까지 날리면 안 된다. */
+    /** 토큰만 지운다 — 온보딩 이탈이 계정 데이터까지 날리면 안 된다. */
     @Test
     fun clearSession_removesTokensAndUserIdButKeepsAccountData() = runTest {
         source.updateSession(SESSION)
-        source.setUserName("beom")
+        source.setOnboardingChatDone()
 
         source.clearSession()
 
@@ -121,7 +125,7 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[ACCESS_TOKEN]).isNull()
         assertThat(prefs[REFRESH_TOKEN]).isNull()
         assertThat(prefs[USER_ID]).isNull()
-        assertThat(prefs[USER_NAME]).isEqualTo("beom")
+        assertThat(prefs[ONBOARDING_CHAT_DONE]).isTrue()
         assertThat(source.session.first()).isNull()
     }
 
@@ -133,33 +137,13 @@ class UserPreferencesDataSourceTest {
         source.session.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isEqualTo(SESSION)
 
-            source.setUserName("beom")
+            source.setOnboardingChatDone()
             source.setLastRevisitDay("2026-08-05")
             expectNoEvents()
 
             cancelAndIgnoreRemainingEvents()
         }
     }
-
-    @Test
-    fun userName_isNullWhenUnset() = runTest {
-        assertThat(source.userName.first()).isNull()
-    }
-
-    @Test
-    fun setUserName_roundTrips() = runTest {
-        source.setUserName("beom")
-
-        assertThat(source.userName.first()).isEqualTo("beom")
-    }
-
-    @Test
-    fun userName_isNullWhenStoredBlank() = runTest {
-        dataStore.edit { it[USER_NAME] = "   " }
-
-        assertThat(source.userName.first()).isNull()
-    }
-
 
     @Test
     fun onboardingChatDone_isFalseWhenUnset() = runTest {
@@ -174,6 +158,15 @@ class UserPreferencesDataSourceTest {
     }
 
     @Test
+    fun setOnboardingChatDone_stampsLogicalDay() = runTest {
+        assertThat(source.onboardingChatDoneDay.first()).isNull()
+
+        source.setOnboardingChatDone()
+
+        assertThat(source.onboardingChatDoneDay.first()).isEqualTo(logicalTodayKey())
+    }
+
+    @Test
     fun lastRevisitDay_roundTrips() = runTest {
         assertThat(source.lastRevisitDay.first()).isNull()
 
@@ -183,13 +176,36 @@ class UserPreferencesDataSourceTest {
     }
 
 
+    @Test
+    fun feedbackPromptDay_roundTrips() = runTest {
+        assertThat(source.feedbackPromptDay.first()).isNull()
+
+        source.setFeedbackPromptDay("2026-08-05")
+
+        assertThat(source.feedbackPromptDay.first()).isEqualTo("2026-08-05")
+    }
+
+    @Test
+    fun feedbackPromptClosed_isFalseWhenUnset() = runTest {
+        assertThat(source.feedbackPromptClosed.first()).isFalse()
+    }
+
+    @Test
+    fun setFeedbackPromptClosed_recordsTrue() = runTest {
+        source.setFeedbackPromptClosed()
+
+        assertThat(source.feedbackPromptClosed.first()).isTrue()
+    }
+
+
     /** 로그아웃이 계정 수명을 공유하는 키를 **하나도 남기지 않는다** — 남으면 다음 사용자가 물려받는다. */
     @Test
-    fun clear_removesTokensNameAndOnboardingFlag() = runTest {
+    fun clear_removesTokensAndOnboardingFlag() = runTest {
         source.updateSession(SESSION)
-        source.setUserName("beom")
         source.setOnboardingChatDone()
         source.setLastRevisitDay("2026-08-05")
+        source.setFeedbackPromptDay("2026-08-05")
+        source.setFeedbackPromptClosed()
 
         source.clear()
 
@@ -197,8 +213,10 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[ACCESS_TOKEN]).isNull()
         assertThat(prefs[REFRESH_TOKEN]).isNull()
         assertThat(prefs[USER_ID]).isNull()
-        assertThat(prefs[USER_NAME]).isNull()
         assertThat(prefs[ONBOARDING_CHAT_DONE]).isNull()
+        assertThat(source.onboardingChatDoneDay.first()).isNull()
+        assertThat(source.feedbackPromptDay.first()).isNull()
+        assertThat(source.feedbackPromptClosed.first()).isFalse()
     }
 
     /**
@@ -208,7 +226,7 @@ class UserPreferencesDataSourceTest {
     @Test
     fun clear_keepsTheRevisitMarker() = runTest {
         source.setLastRevisitDay("2026-08-05")
-        source.setUserName("beom")
+        source.setOnboardingChatDone()
 
         source.clear()
 
@@ -216,15 +234,33 @@ class UserPreferencesDataSourceTest {
         assertThat(source.lastRevisitDay.first()).isEqualTo("2026-08-05")
     }
 
+    /** 뒷 카드 탭은 지금·다음과 횟수를 한 edit 으로, 완료·고르기는 횟수를 모른 채 쓴다. */
+    @Test
+    fun setHomeNowNext_writesSentBackCountsOnlyWhenGiven() = runTest {
+        source.setHomeNowNext(
+            nowTaskId = "b",
+            nextTaskId = "a",
+            nextOrigin = "sent_back",
+            day = "2026-09-23",
+            sentBackCounts = "{\"a\":1}",
+        )
+        assertThat(source.homeCardState.first().sentBackCounts).isEqualTo("{\"a\":1}")
+
+        source.setHomeNowNext(nowTaskId = "a", nextTaskId = null, nextOrigin = null, day = "2026-09-23")
+        val stored = source.homeCardState.first()
+        assertThat(stored.nowTaskId).isEqualTo("a")
+        assertThat(stored.sentBackCounts).isEqualTo("{\"a\":1}")
+
+        source.setHomeSentBackCounts("{}")
+        assertThat(source.homeCardState.first().sentBackCounts).isEqualTo("{}")
+        assertThat(dataStore.data.first()[HOME_SENT_BACK_COUNTS]).isEqualTo("{}")
+        assertThat(dataStore.data.first()[HOME_NOW_TASK_ID]).isEqualTo("a")
+    }
 
     @Test
     fun readFailure_degradesEachFlowInItsOwnSafeDirection() = runTest {
         val failing = { ScriptedDataStore(listOf(failingRead(), hangingRead())) }
 
-        UserPreferencesDataSource(failing()).userName.test(timeout = 5.seconds) {
-            assertThat(awaitItem()).isNull()
-            cancelAndIgnoreRemainingEvents()
-        }
         UserPreferencesDataSource(failing()).onboardingChatDone.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isFalse()
             cancelAndIgnoreRemainingEvents()
@@ -265,27 +301,6 @@ class UserPreferencesDataSourceTest {
             assertThat(awaitItem()).isNull() // 강등
             assertThat(awaitItem()?.accessToken).isEqualTo("access-1") // 재로그인
             assertThat(awaitItem()).isNull() // 로그아웃 clear 가 도착한다
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun readFailure_isNotTerminal_laterWritesStillArrive() = runTest {
-        val store = ScriptedDataStore(
-            listOf(
-                flow { throw IOException("read failed") },
-                flow {
-                    emit(preferencesOf(USER_NAME to "beom"))
-                    emit(preferencesOf())
-                    awaitCancellation()
-                },
-            ),
-        )
-
-        UserPreferencesDataSource(store).userName.test(timeout = 5.seconds) {
-            assertThat(awaitItem()).isNull() // 강등
-            assertThat(awaitItem()).isEqualTo("beom")
-            assertThat(awaitItem()).isNull() // clear
             cancelAndIgnoreRemainingEvents()
         }
     }

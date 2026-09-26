@@ -1,10 +1,10 @@
 package com.untangle.feature.todo.data.mapper
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.feature.todo.domain.model.todo.Importance
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import org.junit.Test
+import java.time.Instant
 
 class TaskMapperTest {
 
@@ -38,52 +38,12 @@ class TaskMapperTest {
     }
 
     @Test
-    fun importance_toCode_isIntegerCode() {
-        assertThat(Importance.HIGH.toCode()).isEqualTo(1)
-        assertThat(Importance.MEDIUM.toCode()).isEqualTo(2)
-        assertThat(Importance.LOW.toCode()).isEqualTo(3)
-    }
-
-    @Test
-    fun intToImportance_mapsKnownCodes() {
-        assertThat(1.toImportance()).isEqualTo(Importance.HIGH)
-        assertThat(2.toImportance()).isEqualTo(Importance.MEDIUM)
-        assertThat(3.toImportance()).isEqualTo(Importance.LOW)
-    }
-
-    @Test
-    fun importance_codeRoundTrip_isStable() {
-        // LOW는 명시 케이스가 아니라 `else` 분기로 왕복한다(3 -> LOW).
-        for (importance in Importance.entries) {
-            assertThat(importance.toCode().toImportance()).isEqualTo(importance)
-        }
-    }
-
-    @Test
-    fun intToImportance_nullDegradesToLow() {
-        // DIVERGENCE: feature:todo는 null -> LOW, feature:chat의 `TaskMapper.fromCode`는 null -> MEDIUM.
-        // 둘 다 현행 확정 동작이라 여기서는 todo 쪽을 고정한다.
-        val nullCode: Int? = null
-        assertThat(nullCode.toImportance()).isEqualTo(Importance.LOW)
-    }
-
-    @Test
-    fun intToImportance_outOfRangeDegradesToLow() {
-        assertThat(0.toImportance()).isEqualTo(Importance.LOW)
-        assertThat(4.toImportance()).isEqualTo(Importance.LOW)
-        assertThat((-1).toImportance()).isEqualTo(Importance.LOW)
-        assertThat(999.toImportance()).isEqualTo(Importance.LOW)
-    }
-
-    @Test
     fun toDomain_mapsEveryFieldWithEmptySubtasks() {
         val entity = taskEntity(
             id = "parent-1",
             title = "쓰레기 버리기",
             memo = "분리수거",
-            importance = 1,
             estimatedMinutes = 15,
-            sourceExcerpt = "원문 발췌",
             status = "done",
             parentId = null,
         )
@@ -93,16 +53,53 @@ class TaskMapperTest {
         assertThat(domain.id).isEqualTo("parent-1")
         assertThat(domain.title).isEqualTo("쓰레기 버리기")
         assertThat(domain.memo).isEqualTo("분리수거")
-        assertThat(domain.importance).isEqualTo(Importance.HIGH)
         assertThat(domain.estimatedMinutes).isEqualTo(15)
-        assertThat(domain.sourceExcerpt).isEqualTo("원문 발췌")
         assertThat(domain.status).isEqualTo(TaskStatus.DONE)
         assertThat(domain.subtasks).isEmpty()
     }
 
     @Test
-    fun toDomain_nullImportanceFallsBackToLow() {
-        assertThat(taskEntity(importance = null).toDomain().importance).isEqualTo(Importance.LOW)
+    fun toDomain_parsesRemindAtAsInstant() {
+        val domain = taskEntity(remindAt = "2026-09-10T03:59:00.000Z").toDomain()
+        assertThat(domain.remindAt).isEqualTo(Instant.parse("2026-09-10T03:59:00.000Z"))
+    }
+
+    @Test
+    fun toDomain_nullOrUnparsableRemindAt_degradesToNull() {
+        assertThat(taskEntity(remindAt = null).toDomain().remindAt).isNull()
+        assertThat(taskEntity(remindAt = "오늘 저녁").toDomain().remindAt).isNull()
+        assertThat(taskEntity(remindAt = "").toDomain().remindAt).isNull()
+    }
+
+    @Test
+    fun toDomain_carriesFocusedSecondsAndCompletedAt() {
+        val domain = taskEntity(
+            status = "done",
+            focusedSeconds = 3000,
+            completedAt = "2026-09-16T12:30:00.000Z",
+        ).toDomain()
+
+        assertThat(domain.focusedSeconds).isEqualTo(3000)
+        assertThat(domain.completedAt).isEqualTo(Instant.parse("2026-09-16T12:30:00.000Z"))
+    }
+
+    @Test
+    fun toDomain_nullOrUnparsableCompletedAt_degradesToNull() {
+        assertThat(taskEntity(completedAt = null).toDomain().completedAt).isNull()
+        assertThat(taskEntity(completedAt = "어제").toDomain().completedAt).isNull()
+        assertThat(taskEntity(completedAt = "").toDomain().completedAt).isNull()
+    }
+
+    @Test
+    fun toSubtask_carriesFocusedSecondsAndCompletedAt() {
+        val subtask = taskEntity(
+            status = "done",
+            focusedSeconds = 720,
+            completedAt = "2026-09-16T12:48:00.000Z",
+        ).toSubtask()
+
+        assertThat(subtask.focusedSeconds).isEqualTo(720)
+        assertThat(subtask.completedAt).isEqualTo(Instant.parse("2026-09-16T12:48:00.000Z"))
     }
 
     @Test
@@ -138,27 +135,4 @@ class TaskMapperTest {
         assertThat(taskEntity(parentId = null).toSubtask().parentId).isEqualTo("")
     }
 
-    @Test
-    fun toRevisitEntry_carriesOnlyIdTitleAndDoneState() {
-        // 회고 화면이라 중요도/예상 시간/하위작업은 일부러 싣지 않는다(toDomain과 다른 지점).
-        val entry = taskEntity(
-            id = "row-7",
-            title = "쓰레기 버리기",
-            importance = 1,
-            estimatedMinutes = 15,
-            plannedFor = "2026-07-20",
-            status = "done",
-        ).toRevisitEntry()
-
-        assertThat(entry.id).isEqualTo("row-7")
-        assertThat(entry.title).isEqualTo("쓰레기 버리기")
-        assertThat(entry.isDone).isTrue()
-    }
-
-    @Test
-    fun toRevisitEntry_isDoneOnlyWhenStatusDone() {
-        assertThat(taskEntity(status = "done").toRevisitEntry().isDone).isTrue()
-        assertThat(taskEntity(status = "active").toRevisitEntry().isDone).isFalse()
-        assertThat(taskEntity(status = "archived").toRevisitEntry().isDone).isFalse()
-    }
 }

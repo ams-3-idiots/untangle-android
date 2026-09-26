@@ -5,6 +5,7 @@ import org.junit.Test
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 
 class LogicalDayTest {
@@ -116,5 +117,42 @@ class LogicalDayTest {
     @Test
     fun dayStartHour_isFourAm() {
         assertThat(DAY_START_HOUR).isEqualTo(4)
+    }
+
+    @Test
+    fun atLogicalToday_beforeDayStartHour_landsOnNextCalendarDay() {
+        val clock = clockAt(2026, 6, 10, 12, 0)
+
+        val instant = LocalTime.of(3, 59).atLogicalToday(clock)
+
+        assertThat(instant).isEqualTo(LocalDateTime.of(2026, 6, 11, 3, 59).atZone(ZONE).toInstant())
+    }
+
+    @Test
+    fun atLogicalToday_atDayStartHour_landsOnSameCalendarDay() {
+        val clock = clockAt(2026, 6, 10, 12, 0)
+
+        val instant = LocalTime.of(4, 0).atLogicalToday(clock)
+
+        assertThat(instant).isEqualTo(LocalDateTime.of(2026, 6, 10, 4, 0).atZone(ZONE).toInstant())
+    }
+
+    @Test
+    fun atLogicalToday_whenNowIsInPreviousLogicalDay_usesThatLogicalDate() {
+        val clock = clockAt(2026, 6, 10, 0, 30)
+
+        val instant = LocalTime.of(23, 0).atLogicalToday(clock)
+
+        assertThat(instant).isEqualTo(LocalDateTime.of(2026, 6, 9, 23, 0).atZone(ZONE).toInstant())
+    }
+
+    @Test
+    fun toWallClockTime_roundTripsAtLogicalToday() {
+        val clock = clockAt(2026, 6, 10, 12, 0)
+        val time = LocalTime.of(9, 30)
+
+        val instant = time.atLogicalToday(clock)
+
+        assertThat(instant.toWallClockTime(ZONE)).isEqualTo(time)
     }
 }

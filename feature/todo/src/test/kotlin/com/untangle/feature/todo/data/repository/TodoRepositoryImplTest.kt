@@ -5,9 +5,7 @@ import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
-import com.untangle.feature.todo.RecordingAnalyticsHelper
-import com.untangle.feature.todo.domain.model.todo.Importance
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -16,24 +14,33 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 
 class TodoRepositoryImplTest {
 
     private val dao = mockk<TaskDao>(relaxUnitFun = true)
     private val userPreferences = mockk<UserPreferencesDataSource>(relaxed = true)
-    private val analytics = RecordingAnalyticsHelper()
-    private val repository = TodoRepositoryImpl(dao, userPreferences, analytics)
+    private val dayStart = LocalDateTime.of(2026, 9, 9, 4, 0)
+
+    private fun repositoryAt(nowLocal: LocalDateTime) =
+        TodoRepositoryImpl(dao, userPreferences, Clock.fixed(nowLocal.toInstant(ZoneOffset.UTC), ZoneOffset.UTC))
+
+    private val repository = repositoryAt(dayStart)
 
     private val isoMillis = Regex("""^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$""")
 
     private val uuidShape = Regex("""^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$""")
 
-    private val day = "2026-07-21"
+    private val today = "2026-09-09"
 
     @Test
     fun add_buildsActiveEntity_claimsSortOrderBeforeUpsert_returnsGeneratedId() = runTest {
@@ -159,27 +166,124 @@ class TodoRepositoryImplTest {
     }
 
     @Test
+    fun setRemindAt_writesRemindAtAndUpdatedOnly_leavingEditedAtUntouched() = runTest {
+        val updatedSlot = slot<String>()
+        coEvery { dao.setRemindAt(any(), any(), capture(updatedSlot)) } returns Unit
+
+        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-10T03:59:00Z"))
+
+        assertThat(saved).isTrue()
+        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-10T03:59:00.000Z", any()) }
+        assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
+        // edited_at을 쓰는 경로는 이 둘뿐 — 시각 지정이 AI locked 마커를 건드리면 안 된다.
+        coVerify(exactly = 0) { dao.updateDetails(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateTitle(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun setRemindAt_null_clearsColumn() = runTest {
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        val saved = repository.setRemindAt("id1", null)
+
+        assertThat(saved).isTrue()
+        coVerify(exactly = 1) { dao.setRemindAt("id1", null, any()) }
+    }
+
+    @Test
+    fun setRemindAt_exactlyNow_isSaved() = runTest {
+        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
+
+        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-09T10:00:00Z"))
+
+        assertThat(saved).isTrue()
+        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-09T10:00:00.000Z", any()) }
+    }
+
+    @Test
+    fun setRemindAt_pastTime_returnsFalse_andNeverWrites() = runTest {
+        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
+
+        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-09T09:00:00Z"))
+
+        assertThat(saved).isFalse()
+        coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
+    }
+
+    @Test
     fun setStatus_stampsUpdatedOnly_inIsoFormat() = runTest {
         val updatedSlot = slot<String>()
-        coEvery { dao.setStatus(any(), any(), capture(updatedSlot)) } returns Unit
+        coEvery { dao.setStatus(any(), any(), any(), capture(updatedSlot)) } returns Unit
+        coEvery { dao.completeParentIfSubtasksDone(any(), any(), any()) } returns 0
 
-        repository.setStatus("id1", TaskStatus.DONE)
+        val cascaded = repository.setStatus("id1", TaskStatus.DONE)
 
-        coVerify(exactly = 1) { dao.setStatus(id = "id1", status = "done", updatedAt = any()) }
+        assertThat(cascaded).isNull()
+        coVerify(exactly = 1) {
+            dao.setStatus(id = "id1", status = "done", completedAt = any(), updatedAt = any())
+        }
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
     }
 
     @Test
+    fun setStatus_completesParentWithSameStamp_whenLastSubtaskIsDone() = runTest {
+        val stamps = mutableListOf<String>()
+        coEvery { dao.setStatus(any(), any(), any(), capture(stamps)) } returns Unit
+        coEvery { dao.completeParentIfSubtasksDone("s2", any(), capture(stamps)) } returns 1
+        coEvery { dao.parentIdOf("s2") } returns "p1"
+
+        val cascaded = repository.setStatus("s2", TaskStatus.DONE)
+
+        // 하위를 다 끝내면 할 일이 끝난 것이다 — 부모의 완료 스탬프는 하위와 같다.
+        assertThat(cascaded).isEqualTo("p1")
+        assertThat(stamps.toSet()).hasSize(1)
+    }
+
+    @Test
+    fun setStatus_doesNotTouchParent_whenUnchecking() = runTest {
+        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+
+        assertThat(repository.setStatus("s2", TaskStatus.ACTIVE)).isNull()
+
+        coVerify(exactly = 0) { dao.completeParentIfSubtasksDone(any(), any(), any()) }
+    }
+
+    @Test
     fun setStatus_mapsEachStatusToCanonicalCode() = runTest {
-        coEvery { dao.setStatus(any(), any(), any()) } returns Unit
+        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+        coEvery { dao.completeParentIfSubtasksDone(any(), any(), any()) } returns 0
 
         repository.setStatus("a", TaskStatus.ACTIVE)
         repository.setStatus("b", TaskStatus.DONE)
         repository.setStatus("c", TaskStatus.ARCHIVED)
 
-        coVerify(exactly = 1) { dao.setStatus("a", "active", any()) }
-        coVerify(exactly = 1) { dao.setStatus("b", "done", any()) }
-        coVerify(exactly = 1) { dao.setStatus("c", "archived", any()) }
+        coVerify(exactly = 1) { dao.setStatus("a", "active", null, any()) }
+        coVerify(exactly = 1) { dao.setStatus("b", "done", any(), any()) }
+        coVerify(exactly = 1) { dao.setStatus("c", "archived", null, any()) }
+    }
+
+    @Test
+    fun setStatus_done_stampsCompletedAt_matchingUpdatedAt() = runTest {
+        val completedSlot = slot<String>()
+        val updatedSlot = slot<String>()
+        coEvery {
+            dao.setStatus(any(), any(), capture(completedSlot), capture(updatedSlot))
+        } returns Unit
+        coEvery { dao.completeParentIfSubtasksDone(any(), any(), any()) } returns 0
+
+        repository.setStatus("id1", TaskStatus.DONE)
+
+        assertThat(isoMillis.matches(completedSlot.captured)).isTrue()
+        assertThat(completedSlot.captured).isEqualTo(updatedSlot.captured)
+    }
+
+    @Test
+    fun setStatus_leavingDone_clearsCompletedAt() = runTest {
+        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+
+        repository.setStatus("id1", TaskStatus.ACTIVE)
+
+        coVerify(exactly = 1) { dao.setStatus("id1", "active", completedAt = null, updatedAt = any()) }
     }
 
     /**
@@ -191,61 +295,93 @@ class TodoRepositoryImplTest {
     fun restore_stampsTodaysPlannedFor_viaTheDedicatedRestoreQuery() = runTest {
         val plannedSlot = slot<String>()
         val updatedSlot = slot<String>()
-        coEvery { dao.restore(any(), capture(plannedSlot), capture(updatedSlot)) } returns Unit
+        coEvery { dao.restore(any(), capture(plannedSlot), capture(updatedSlot)) } returns 1
 
-        repository.restore("id1")
+        val restored = repository.restore("id1")
 
+        assertThat(restored).isTrue()
         coVerify(exactly = 1) { dao.restore(id = "id1", plannedFor = any(), updatedAt = any()) }
-        assertThat(plannedSlot.captured).isEqualTo(logicalTodayKey())
+        assertThat(plannedSlot.captured).isEqualTo(today)
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
         // 상태만 뒤집는 경로로 새지 않는다 — 그 구멍이 미아 버그였다.
-        coVerify(exactly = 0) { dao.setStatus(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.setStatus(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun restore_beforeFour_stampsThePreviousLogicalDay() = runTest {
+        coEvery { dao.restore(any(), any(), any()) } returns 1
+
+        val restored = repositoryAt(dayStart.minusMinutes(1)).restore("id1")
+
+        assertThat(restored).isTrue()
+        coVerify(exactly = 1) { dao.restore("id1", plannedFor = "2026-09-08", updatedAt = any()) }
+    }
+
+    @Test
+    fun restore_zeroUpdatedRows_returnsFalse() = runTest {
+        coEvery { dao.restore(any(), any(), any()) } returns 0
+
+        assertThat(repository.restore("id1")).isFalse()
     }
 
     @Test
     fun delete_softDeletes_stampsDeletedAndUpdated() = runTest {
         val deletedSlot = slot<String>()
         val updatedSlot = slot<String>()
-        coEvery { dao.softDelete(any(), capture(deletedSlot), capture(updatedSlot)) } returns Unit
+        coEvery { dao.softDeleteWithSubtasks(any(), capture(deletedSlot), capture(updatedSlot)) } returns Unit
 
         repository.delete("id1")
 
-        coVerify(exactly = 1) { dao.softDelete(id = "id1", deletedAt = any(), updatedAt = any()) }
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks(id = "id1", deletedAt = any(), updatedAt = any()) }
         assertThat(deletedSlot.captured).isEqualTo(updatedSlot.captured)
         assertThat(isoMillis.matches(deletedSlot.captured)).isTrue()
     }
 
     @Test
     fun observeHomeTasks_mapsBothStatusBlocksToDomain_withEmptySubtasks() = runTest {
-        every { dao.observeHome(day) } returns flowOf(
+        every { dao.observeHome(today) } returns flowOf(
             listOf(
-                taskEntity(id = "a", title = "활성", importance = 1, status = "active"),
+                taskEntity(id = "a", title = "활성", status = "active"),
                 taskEntity(id = "d", title = "완료", status = "done"),
             ),
         )
 
-        val mapped = repository.observeHomeTasks(day).first()
+        val mapped = repository.observeHomeTasks().first()
 
         // 홈은 status를 보고 두 블록으로 가르므로 매핑이 그 축을 정확히 옮겨야 한다.
         assertThat(mapped.map { it.id }).containsExactly("a", "d").inOrder()
         assertThat(mapped.map { it.status })
             .containsExactly(TaskStatus.ACTIVE, TaskStatus.DONE).inOrder()
         assertThat(mapped.first().title).isEqualTo("활성")
-        assertThat(mapped.first().importance).isEqualTo(Importance.HIGH)
         assertThat(mapped.flatMap { it.subtasks }).isEmpty()
     }
 
     @Test
-    fun observeHomeTasks_passesTheCallersDayThroughToTheDao_unchanged() = runTest {
+    fun observeHomeTasks_attachesChildRowsFromTheSameEmissionToTheirParents() = runTest {
+        every { dao.observeHome(today) } returns flowOf(
+            listOf(
+                taskEntity(id = "p1", status = "active"),
+                taskEntity(id = "s1", parentId = "p1", status = "done"),
+                taskEntity(id = "s2", parentId = "p1", status = "active"),
+                taskEntity(id = "p2", status = "active"),
+            ),
+        )
+
+        val mapped = repository.observeHomeTasks().first()
+
+        assertThat(mapped.map { it.id }).containsExactly("p1", "p2").inOrder()
+        assertThat(mapped.first { it.id == "p1" }.subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
+        assertThat(mapped.first { it.id == "p2" }.subtasks).isEmpty()
+    }
+
+    @Test
+    fun observeHomeTasks_queriesTheLogicalToday_notTheCalendarDate() = runTest {
         // 딱 이 키로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
-        every { dao.observeHome("2026-01-31") } returns flowOf(emptyList())
+        every { dao.observeHome("2026-01-30") } returns flowOf(emptyList())
 
-        repository.observeHomeTasks("2026-01-31").first()
+        repositoryAt(LocalDateTime.of(2026, 1, 31, 3, 59)).observeHomeTasks().first()
 
-        verify(exactly = 1) { dao.observeHome("2026-01-31") }
-        // 홈이 분리 쿼리로 새면 두 스트림 레이스가 그대로 돌아온다(둘은 chat 소비처용으로만 남아 있다).
-        verify(exactly = 0) { dao.observeActive(any()) }
-        verify(exactly = 0) { dao.observeDone(any()) }
+        verify(exactly = 1) { dao.observeHome("2026-01-30") }
     }
 
     @Test
@@ -259,148 +395,133 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun observeSubtasks_mapsChildRowsToSubtasks() = runTest {
-        every { dao.observeSubtasks() } returns flowOf(
-            listOf(
-                taskEntity(id = "s1", title = "1단계", status = "done", parentId = "p1"),
-                taskEntity(id = "s2", title = "2단계", status = "active", parentId = "p1"),
-            ),
-        )
+    fun lastDayTodos_noPriorActivityDay_returnsEmptyList_withoutFetchingRows() = runTest {
+        // 딱 오늘 키로만 스텁했다 — 기준일이 틀리면 오늘 기록이 회고로 새어 들어온다.
+        coEvery { dao.lastRecordDay(today) } returns null
 
-        val mapped = repository.observeSubtasks().first()
-
-        assertThat(mapped.map { it.id }).containsExactly("s1", "s2").inOrder()
-        assertThat(mapped.first { it.id == "s1" }.isDone).isTrue()
-        assertThat(mapped.first { it.id == "s2" }.isDone).isFalse()
-        assertThat(mapped.first { it.id == "s1" }.parentId).isEqualTo("p1")
-    }
-
-    @Test
-    fun lastDayRecord_noPriorActivityDay_returnsNull_withoutFetchingRows() = runTest {
-        coEvery { dao.lastRecordDay(day) } returns null
-
-        assertThat(repository.lastDayRecord(day)).isNull()
+        assertThat(repository.lastDayTodos()).isEmpty()
 
         coVerify(exactly = 0) { dao.getTasksPlannedFor(any()) }
     }
 
     @Test
-    fun lastDayRecord_thatDaysRowsAllGone_returnsNull() = runTest {
-        coEvery { dao.lastRecordDay(day) } returns "2026-07-20"
+    fun lastDayTodos_thatDaysRowsAllGone_returnsEmptyList() = runTest {
+        coEvery { dao.lastRecordDay(today) } returns "2026-07-20"
         coEvery { dao.getTasksPlannedFor("2026-07-20") } returns emptyList()
 
-        assertThat(repository.lastDayRecord(day)).isNull()
+        assertThat(repository.lastDayTodos()).isEmpty()
     }
 
     @Test
-    fun lastDayRecord_mapsRowsToEntries_preservingDaoOrder() = runTest {
-        coEvery { dao.lastRecordDay(day) } returns "2026-07-20"
+    fun lastDayTodos_mapsRowsToDomain_preservingDaoOrder() = runTest {
+        coEvery { dao.lastRecordDay(today) } returns "2026-07-20"
         coEvery { dao.getTasksPlannedFor("2026-07-20") } returns listOf(
             taskEntity(id = "r1", title = "장보기", status = "done"),
             taskEntity(id = "r2", title = "설거지", status = "active"),
         )
 
-        val record = repository.lastDayRecord(day)!!
+        val result = repository.lastDayTodos()
 
-        assertThat(record.day).isEqualTo(LocalDate.of(2026, 7, 20))
-        assertThat(record.entries.map { it.id }).containsExactly("r1", "r2").inOrder()
-        assertThat(record.entries.map { it.title }).containsExactly("장보기", "설거지").inOrder()
-        assertThat(record.entries.first { it.id == "r1" }.isDone).isTrue()
-        assertThat(record.entries.first { it.id == "r2" }.isDone).isFalse()
+        assertThat(result.map { it.title }).containsExactly("장보기", "설거지").inOrder()
+        assertThat(result.first { it.title == "장보기" }.status).isEqualTo(TaskStatus.DONE)
+        assertThat(result.first { it.title == "설거지" }.status).isEqualTo(TaskStatus.ACTIVE)
     }
 
     @Test
-    fun lastDayRecord_unparseableDayKey_degradesToNull() = runTest {
-        coEvery { dao.lastRecordDay(day) } returns "어제"
-        coEvery { dao.getTasksPlannedFor("어제") } returns listOf(taskEntity(id = "r1"))
-
-        assertThat(repository.lastDayRecord(day)).isNull()
-    }
-
-    @Test
-    fun archiveStaleActive_passesDayThrough_stampsUpdatedOnly() = runTest {
+    fun archiveStaleActive_usesTheLogicalToday_stampsUpdatedOnly() = runTest {
         val updatedSlot = slot<String>()
-        coEvery { dao.archiveStaleActive(today = day, updatedAt = capture(updatedSlot)) } returns Unit
+        coEvery { dao.getStaleActive(today) } returns emptyList()
+        coEvery { dao.archiveStaleActive(today = today, updatedAt = capture(updatedSlot)) } returns Unit
 
-        repository.archiveStaleActive(day)
+        repository.archiveStaleActive()
 
-        coVerify(exactly = 1) { dao.archiveStaleActive(today = day, updatedAt = any()) }
+        coVerify(exactly = 1) { dao.archiveStaleActive(today = today, updatedAt = any()) }
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
     }
 
     @Test
-    fun staleActive_attachesSubtasksToTheirParents() = runTest {
-        coEvery { dao.getStaleActive(day) } returns listOf(
+    fun archiveStaleActive_readsTheRowsBeforeArchivingThem() = runTest {
+        coEvery { dao.getStaleActive(today) } returns emptyList()
+
+        repository.archiveStaleActive()
+
+        // 보관 뒤에 읽으면 대상이 이미 archived라 조회 결과가 비고, 미룸이 통째로 기록되지 않는다.
+        coVerifyOrder {
+            dao.getStaleActive(today)
+            dao.archiveStaleActive(today = today, updatedAt = any())
+        }
+    }
+
+    @Test
+    fun archiveStaleActive_returnsTheRowsWithTheirOwnSubtasks() = runTest {
+        coEvery { dao.getStaleActive(today) } returns listOf(
             taskEntity(id = "p1", estimatedMinutes = 45),
             taskEntity(id = "p2"),
         )
-        every { dao.observeSubtasks() } returns flowOf(
+        every { dao.observeSubtasks("p1") } returns flowOf(
             listOf(
                 taskEntity(id = "s1", parentId = "p1", status = "done"),
                 taskEntity(id = "s2", parentId = "p1"),
-                taskEntity(id = "s3", parentId = "other"),
             ),
         )
+        every { dao.observeSubtasks("p2") } returns flowOf(emptyList())
 
-        val stale = repository.staleActive(day)
+        val stale = repository.archiveStaleActive()
 
         assertThat(stale.map { it.id }).containsExactly("p1", "p2").inOrder()
         assertThat(stale.first().subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
-        // 다른 부모의 자식이 섞이면 "쪼갠 정도"가 부풀려진 채 이벤트로 나간다.
         assertThat(stale.last().subtasks).isEmpty()
         // 크기는 DB 원본 그대로 — 카드가 그리는 남은 시간이 아니다.
         assertThat(stale.first().estimatedMinutes).isEqualTo(45)
     }
 
     @Test
-    fun staleActive_noStaleRows_skipsTheSubtaskRead() = runTest {
-        coEvery { dao.getStaleActive(day) } returns emptyList()
+    fun archiveStaleActive_noStaleRows_skipsTheSubtaskRead() = runTest {
+        coEvery { dao.getStaleActive(today) } returns emptyList()
 
-        assertThat(repository.staleActive(day)).isEmpty()
+        assertThat(repository.archiveStaleActive()).isEmpty()
 
-        verify(exactly = 0) { dao.observeSubtasks() }
+        verify(exactly = 0) { dao.observeSubtasks(any()) }
     }
 
     @Test
-    fun add_topLevel_logsTaskCreatedAsManual_withoutTheTitleItself() = runTest {
-        coEvery { dao.nextSortOrder(any()) } returns 1024L
-        val entitySlot = slot<TaskEntity>()
-        coEvery { dao.upsert(capture(entitySlot)) } returns Unit
+    fun archiveStaleActive_readingTheRowsFails_stillArchives_andReturnsEmpty() = runTest {
+        coEvery { dao.getStaleActive(today) } throws IllegalStateException("db down")
 
-        repository.add(title = "우유 사기", estimatedMinutes = 25, parentId = null, memo = null)
+        // 로그를 못 남기는 것보다 리셋을 못 끝내는 쪽이 훨씬 나쁘다.
+        assertThat(repository.archiveStaleActive()).isEmpty()
 
-        val params = analytics.single("task_created")
-        assertThat(params["task_id"]).isEqualTo(entitySlot.captured.id)
-        assertThat(params["source"]).isEqualTo("manual")
-        assertThat(params["parent_id"]).isNull()
-        assertThat(params["size_at_creation"]).isEqualTo(25)
-        assertThat(params["title_length"]).isEqualTo("우유 사기".length)
-        // 홈·상세 시트는 강제 온보딩 구간 밖이다 — 활성화 분자가 이 값으로 걸러진다.
-        assertThat(params["onboarding"]).isEqualTo(false)
-        // 제목 원문은 어떤 키로도 나가지 않는다.
-        assertThat(params.values).doesNotContain("우유 사기")
+        coVerify(exactly = 1) { dao.archiveStaleActive(today = today, updatedAt = any()) }
     }
 
     @Test
-    fun add_child_logsTaskCreatedAsSubtask_carryingTheParent() = runTest {
-        coEvery { dao.nextSortOrder(any()) } returns 1024L
-        coEvery { dao.upsert(any()) } returns Unit
+    fun wasRevisitShownToday_isTrueOnlyWhenTheMarkerIsTheLogicalToday() = runTest {
+        every { userPreferences.lastRevisitDay } returns flowOf(today)
+        assertThat(repository.wasRevisitShownToday()).isTrue()
 
-        repository.add(title = "1단계", estimatedMinutes = null, parentId = "p1", memo = null)
+        every { userPreferences.lastRevisitDay } returns flowOf("2026-09-08")
+        assertThat(repository.wasRevisitShownToday()).isFalse()
 
-        val params = analytics.single("task_created")
-        assertThat(params["source"]).isEqualTo("subtask")
-        assertThat(params["parent_id"]).isEqualTo("p1")
-        assertThat(params["size_at_creation"]).isNull()
+        every { userPreferences.lastRevisitDay } returns flowOf(null)
+        assertThat(repository.wasRevisitShownToday()).isFalse()
     }
 
     @Test
-    fun add_upsertFails_logsNothing() = runTest {
-        coEvery { dao.nextSortOrder(any()) } returns 1024L
-        coEvery { dao.upsert(any()) } throws IllegalStateException("db down")
+    fun wasRevisitShownToday_readsTheMarkerAsAOneShotSnapshot() = runTest {
+        // 끝나지 않는 스트림(실제 DataStore가 그렇다)이어도 판정이 곧바로 반환돼야 한다.
+        every { userPreferences.lastRevisitDay } returns MutableStateFlow("2026-09-08")
 
-        runCatching { repository.add(title = "x", estimatedMinutes = null) }
+        assertThat(repository.wasRevisitShownToday()).isFalse()
+    }
 
-        assertThat(analytics.events).isEmpty()
+    @Test
+    fun markRevisitShownToday_recordsTheSameDayTheArchiveUsed() = runTest {
+        coEvery { dao.getStaleActive(today) } returns emptyList()
+
+        repository.archiveStaleActive()
+        repository.markRevisitShownToday()
+
+        coVerify(exactly = 1) { dao.archiveStaleActive(today = today, updatedAt = any()) }
+        coVerify(exactly = 1) { userPreferences.setLastRevisitDay(today) }
     }
 }

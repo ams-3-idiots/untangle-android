@@ -9,7 +9,7 @@ import com.untangle.core.designsystem.R
  * Figma "[Design] UX-UI" [Icon] 시트 `31:1011` — 각 getter의 node id가 재export 앵커다
  * (프로퍼티명은 Figma 접미 약칭을 푼 것: `Arrow_r` → [ArrowRight]).
  *
- * 글리프는 20×20 그리드로 그려졌고([Memo]·Thumbs 계열 24×24, [Link] 16×16) 렌더 크기는
+ * 글리프는 20×20 그리드로 그려졌고([Memo]·Thumbs 계열 24×24, [Link] 16×16, [Tangle] 54×54) 렌더 크기는
  * 호출부 `Modifier.size(...)` 소관. 애셋은 전부 불투명 검정으로 정규화돼 있어 색은
  * `Icon(tint = ...)`로만 준다 — 애셋을 고쳐 칠하지 않는다.
  */
@@ -83,6 +83,10 @@ object UntangleIcons {
     val Time: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_time)
 
+    /** Figma Icon/Alarm `728:511`. */
+    val Alarm: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_alarm)
+
     /** Figma Icon/Checkboard `79:789`. */
     val Checkboard: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_checkboard)
@@ -135,7 +139,18 @@ object UntangleIcons {
     val ThumbsDownBold: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_thumbs_down_bold)
 
+    /** Figma Icon/Shield `845:590`. */
+    val Shield: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_shield)
+
     /** 출처가 claude.ai/design 목업(`Tangle Prototype.dc.html`)이라 Figma node id가 없다. */
     val Link: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_link)
+
+    /**
+     * Figma Etc/Tangle `112:572`의 단색 실루엣 — 색이 살아남지 못하는 표면(알림 small icon)용이다.
+     * 색이 있는 마스코트가 필요하면 `TangleFace`를 쓴다.
+     */
+    val Tangle: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_tangle)
 }

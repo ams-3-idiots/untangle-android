@@ -1,7 +1,6 @@
 <resources>
     <!-- 홈(오늘 할 일) -->
     <string name="todo_home_title">오늘 할 일</string>
-    <string name="todo_home_subtitle">%1$s · 오늘 꼭 끝낼 %2$d가지</string>
     <string name="todo_home_cd_add">할 일 추가</string>
     <string name="todo_home_cd_menu">메뉴</string>
     <string name="todo_menu_settings">설정</string>
@@ -21,37 +20,90 @@
     <string name="todo_card_cd_expand_subtasks">하위 작업 펼치기</string>
 
     <!-- 추가 시트 -->
-    <string name="todo_add_sheet_title">다음은 뭘 해야 할까요?</string>
-    <string name="todo_add_sheet_title_placeholder">할 일을 빠르게 적어보세요</string>
-    <string name="todo_add_sheet_memo_placeholder">메모 (선택)</string>
+    <string name="todo_add_sheet_title_placeholder">" 해야 할 일이 무엇인가요?"</string>
 
     <!-- 상세/편집 시트 -->
+    <string name="todo_edit_sheet_title">할 일 수정</string>
+    <string name="todo_edit_cd_close">닫기</string>
+    <string name="todo_edit_cd_save">저장</string>
+    <string name="todo_edit_estimate_label">예상 소요시간</string>
+    <string name="todo_edit_focused_label">실제 집중 시간</string>
+    <string name="todo_edit_reminder_time_label">시각</string>
+    <string name="todo_edit_memo_placeholder">여기에 메모를 작성하세요</string>
+    <string name="todo_edit_save_prompt_title">수정한 내용을 저장할까요?</string>
+    <string name="todo_edit_save_prompt_body">저장하지 않으면 변경한 내용이 사라져요.</string>
+    <string name="todo_edit_discard">저장 안 함</string>
     <string name="todo_detail_split_cta">할 일 쪼개기</string>
     <string name="todo_detail_split_more_cta">더 쪼개기</string>
-    <string name="todo_detail_cd_more">더 보기</string>
-    <string name="todo_detail_menu_archive">보관함으로 보내기</string>
     <string name="todo_detail_subtask_section">하위 작업</string>
-    <string name="todo_detail_show_completed">완료된 작업 보기</string>
-    <string name="todo_detail_hide_completed">완료된 작업 숨기기</string>
     <string name="todo_subtask_cd_options">하위 작업 옵션</string>
     <string name="todo_subtask_add_placeholder">하위 작업 추가하기</string>
     <string name="todo_delete_dialog_title">할 일을 삭제할까요?</string>
     <string name="todo_delete_dialog_body">삭제한 할 일은 되돌릴 수 없어요.</string>
+    <string name="todo_edit_start_timer">작업 시작</string>
+
+    <!-- 두 시트가 함께 쓴다 — 추가 시트에서는 플레이스홀더와 칩 라벨, 수정 시트에서는 섹션 라벨이다. -->
+    <string name="todo_memo_label">메모</string>
+
+    <!-- 알림 — 추가 시트 칩과 수정 시트 행 라벨이 같은 말이라 한 키다. -->
+    <string name="todo_reminder_label">알림</string>
+    <!-- 알림 시각 표기의 정본 — reminderLabel()이 오전/오후 분기로 이 둘 중 하나를 고른다. -->
+    <string name="todo_reminder_time_am">오전 %1$d:%2$02d</string>
+    <string name="todo_reminder_time_pm">오후 %1$d:%2$02d</string>
+
+    <!--
+      집중 시간 표기의 정본 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
+      카드·하위 작업 행의 배지와 수정 시트의 '실제 집중 시간' 행이 같은 문구를 쓴다.
+    -->
+    <string name="todo_focus_minutes">%1$d분</string>
+    <string name="todo_focus_hours">%1$d시간 %2$02d분</string>
+
+    <!-- 소요시간 휠 두 열 — 숫자와 단위를 띄운다, 열 안에서 두 조각이 각각 정렬돼야 읽힌다. -->
+    <string name="todo_wheel_hours">%1$d 시간</string>
+    <string name="todo_wheel_minutes">%1$d 분</string>
+    <!-- 알림 휠 세 열 — 오전/오후·시(단위 없이 숫자만)·분(두 자리 0채움). -->
+    <string name="todo_wheel_meridiem_am">오전</string>
+    <string name="todo_wheel_meridiem_pm">오후</string>
+    <string name="todo_wheel_hour_number">%1$d</string>
+    <string name="todo_wheel_minute_two_digit">%1$02d</string>
 
     <!-- 공용 액션 -->
     <string name="todo_edit">수정</string>
     <string name="todo_delete">삭제</string>
     <string name="todo_cancel">취소</string>
 
-    <!-- 중요도 — 컴포저블이 아니라 Importance 항목의 labelRes가 직접 참조한다. -->
-    <string name="todo_importance_high">높음</string>
-    <string name="todo_importance_medium">중간</string>
-    <string name="todo_importance_low">낮음</string>
-
     <!-- 스낵바 -->
-    <string name="todo_snackbar_undo">실행취소</string>
-    <string name="todo_snackbar_archived">보관함으로 옮겼어요</string>
     <string name="todo_snackbar_restored">할 일로 되돌렸어요</string>
+    <string name="todo_snackbar_reminder_past">이미 지난 시각이라 알림을 저장하지 않았어요</string>
+    <string name="todo_snackbar_complete_failed">완료를 저장하지 못했어요</string>
+    <string name="todo_card_now_label">지금</string>
+    <string name="todo_card_next_label">다음</string>
+    <string name="todo_card_sent_back_label">뒤로 보냄</string>
+    <string name="todo_card_no_next">다음 작업 없음</string>
+    <string name="todo_card_alarm_pattern">a h:mm</string>
+    <string name="todo_card_complete">완료</string>
+    <string name="todo_card_pick_next">다음 작업 고르기</string>
+    <string name="todo_card_all_done_title">지금 올릴 게 없어요</string>
+    <string name="todo_card_all_done_description">오늘 잡아둔 일을 다 끝냈어요</string>
+    <string name="todo_card_cd_view_card">카드로 보기</string>
+    <string name="todo_card_cd_view_list">목록으로 보기</string>
+
+    <!-- 다음 작업 고르기 시트 — 정본은 Figma 08·09·10. 찾기 필드는 없다. -->
+    <string name="todo_pick_title">다음에 뭐 할까요?</string>
+    <string name="todo_pick_no_subtasks">하위 작업 없음</string>
+    <string name="todo_pick_next_up">다음에 올라올 것</string>
+    <string name="todo_pick_confirm">다음으로</string>
+    <!-- 완료/전체 하위 작업 수 — 세트 행과 하위를 전부 완료한 단독 행이 같은 표기를 쓴다. -->
+    <string name="todo_pick_subtask_count">%1$d/%2$d</string>
+
+    <!--
+      재협상 시트 — 정본은 Figma 07. 넷 다 포맷 인자 없는 고정 문자열이다. 제목의 '세 번째'를 횟수
+      변수로 만들지 않는다 — 시트가 뜨는 지점이 3 하나뿐이라 그 변수는 언제나 같은 값이 된다.
+    -->
+    <string name="todo_renegotiate_title">이거 세 번째 뒤로 보냈어요</string>
+    <string name="todo_renegotiate_body">순서 문제가 아닐 수도 있어요.</string>
+    <string name="todo_renegotiate_split">작게 쪼개기</string>
+    <string name="todo_renegotiate_keep">뒤로 보내기</string>
 
     <!-- 보관함 — 홈 햄버거 메뉴 항목과 화면 제목이 같은 말이라 한 키다. -->
     <string name="todo_archive">보관함</string>
@@ -62,7 +114,6 @@
     <string name="todo_revisit_cta">오늘 할 일 정하기</string>
     <string name="todo_revisit_date_today">%1$s · 오늘</string>
     <string name="todo_revisit_greeting">다시 만나서 반가워요</string>
-    <string name="todo_revisit_greeting_named">다시 만나서 반가워요,\n%1$s님</string>
 
     <!-- 어제의 기록 카드 — headline/caption은 같은 3분기(전부 완료 / 하나도 못 함 / 일부). -->
     <string name="todo_revisit_memory_card_title">어제의 기록</string>
@@ -78,4 +129,15 @@
     <string name="todo_revisit_suggest_card_title">탱글이의 제안</string>
     <string name="todo_revisit_suggestion">어제 남은 \'%1$s\'부터 가볍게 시작해볼까요? 잘게 쪼개면 훨씬 쉬워요.</string>
     <string name="todo_revisit_suggestion_fallback">어제처럼 오늘도 가볍게 시작해볼까요?</string>
+
+    <!-- 피드백 요청 시트 — 닫기 버튼은 todo_edit_cd_close 재사용. -->
+    <string name="todo_feedback_title">쓰면서 불편한 점 없으셨나요?</string>
+    <string name="todo_feedback_placeholder">무엇이든 적어주세요.</string>
+    <string name="todo_feedback_notice">보내주신 피드백은 사용자의 서비스 경험 개선을 위해 사용됩니다!</string>
+    <string name="todo_feedback_send">보내기</string>
+    <string name="todo_feedback_done_title">의견 감사합니다</string>
+    <string name="todo_feedback_done_body">소중한 의견과 함께 더 나은 Untangle이 되겠습니다.</string>
+    <string name="todo_feedback_done_hint">더 빠른 피드백을 원하신다면 아래의 방법을 이용해보세요.</string>
+    <string name="todo_feedback_done_route">설정 → 문의하기 → 오픈채팅방에서 언제든지 피드백 발송</string>
+    <string name="todo_feedback_send_failure">전송에 실패했어요. 잠시 후 다시 시도해주세요</string>
 </resources>

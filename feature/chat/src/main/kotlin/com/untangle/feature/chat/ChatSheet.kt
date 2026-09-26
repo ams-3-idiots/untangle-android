@@ -23,26 +23,23 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.navigation.ChatStartMode
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.component.resolve
-import com.untangle.feature.chat.presentation.ChatContract
 import com.untangle.feature.chat.presentation.ChatScreen
 import com.untangle.feature.chat.presentation.ChatViewModel
+import com.untangle.feature.chat.presentation.contract.ChatContract
 
 /**
  * 스낵바를 시트가 직접 호스팅한다 — 챗은 자체 window(`ModalBottomSheet`)라 app window의 스낵바는
  * 시트 **뒤에** 그려져 보이지 않는다.
  *
- * @param onDismiss chat은 이걸 내부에서 발화하지 않는다(저장=대화 지속, 닫기=스와이프/스크림) —
- *   유일한 예외가 온보딩 [홈으로 가기]다.
+ * @param onDismiss chat은 이걸 내부에서 발화하지 않는다(저장=대화 지속, 닫기=스와이프/스크림).
  */
 @Composable
 fun ChatSheet(
     itemId: String?,
-    onboarding: Boolean = false,
-    startMode: ChatStartMode? = null,
     onDismiss: () -> Unit,
+    onOpened: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -50,14 +47,12 @@ fun ChatSheet(
     val context = LocalContext.current
 
     // 챗은 NavDisplay entry가 아니라 app이 여는 시트라 백스택 기반 화면 조회 계측이 닿지 않는다.
-    TrackScreenViewEvent(if (onboarding) SCREEN_CHAT_ONBOARDING else SCREEN_CHAT)
+    TrackScreenViewEvent(SCREEN_CHAT)
 
-    // 설정 변경 재생성은 닫힘이 아니다 — 걸러내지 않으면 이어지는 세션이 이탈로 오기록된다.
-    DisposableEffect(context) {
+    DisposableEffect(viewModel) {
+        if (viewModel.onSheetShown()) onOpened()
         onDispose {
-            if (context.findActivity()?.isChangingConfigurations != true) {
-                viewModel.handleIntent(ChatContract.Intent.SheetClosed)
-            }
+            if (context.activity()?.isChangingConfigurations != true) viewModel.onSheetClosed()
         }
     }
 
@@ -67,7 +62,12 @@ fun ChatSheet(
     LaunchedEffect(Unit) {
         if (!initialized) {
             initialized = true
-            viewModel.handleIntent(ChatContract.Intent.Enter(itemId, onboarding, startMode))
+            // 홈 카드 [쪼개기]는 이어가던 대화 위에 `{제목} 쪼개줘` 턴 하나를 얹는다 — 진입 자체는
+            // 인자 없는 열기와 같다(복원·진입 조회).
+            viewModel.handleIntent(ChatContract.Intent.Enter)
+            if (itemId != null) {
+                viewModel.handleIntent(ChatContract.Intent.EnterSplitTarget(itemId))
+            }
         }
     }
     // 문구는 값이 실려 오므로 수집 코루틴 안에서 `resolve(context)`로 푼다.
@@ -78,7 +78,6 @@ fun ChatSheet(
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
                 is ChatContract.SideEffect.ShowMessage ->
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
-                ChatContract.SideEffect.NavigateHome -> onDismiss()
             }
         }
     }
@@ -103,10 +102,9 @@ fun ChatSheet(
 private val INPUT_STRIP_HEIGHT = 78.dp
 
 private const val SCREEN_CHAT = "chat"
-private const val SCREEN_CHAT_ONBOARDING = "chat_onboarding"
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+private tailrec fun Context.activity(): Activity? = when (this) {
     is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
+    is ContextWrapper -> baseContext.activity()
     else -> null
 }

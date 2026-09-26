@@ -21,6 +21,8 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 
 - **단일 백스택**: `NavigationState.backStack: NavBackStack<NavKey>`, 홈 = `TodoRoute`(`startKey`). `rememberNavBackStack(TodoRoute)`로 생성 — 백스택 자체는 saveable.
 - **오버레이 정확히 1개**: `chatOverlay: ChatRoute?` 단일 nullable 값(`internal set`). 백스택 목적지가 아니라 app이 `ModalBottomSheet`로 렌더한다.
+- **홈 밖 상세 열기 요청**: `pendingTodoId: String?` 단일 nullable 값(`internal set`, #302) — 알림 등 홈 밖에서 온 "이 할 일을 열어줘" 요청을 나른다. 오버레이와 달리 백스택 목적지도 렌더 대상도 아니고, `feature:todo`의 `todoEntry`가 소비해 `EditTodo` 인텐트로 번역한다.
+- **홈 밖 추가·Home 요청**: `pendingAddTodo: Boolean`과 `pendingDismissTodoSheets: Boolean`은 위젯의 `+`와 Home 진입을 홈 ViewModel에 한 번 전달하고 소비 즉시 비운다. Home 신호가 없으면 start destination에 이미 있던 ViewModel의 Add/Edit 시트를 외부 Home 탭이 닫을 방법이 없다.
 - NavKey 정의(`TopLevelRoutes.kt`, 전부 kotlinx `@Serializable`):
   ```kotlin
   @Serializable data object TodoRoute : NavKey
@@ -37,6 +39,10 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
   - 그 외 → `state.backStack.add(key)` (push)
 - `fun goBack()` — 오버레이 열림 → 오버레이만 닫음; 스택 크기 ≤ 1 → no-op(시스템 back에 양보, throw하지 않음); 그 외 → pop
 - `fun dismissChat()` — `state.chatOverlay = null` (가시성+itemId 원자적 클리어)
+- `fun requestOpenTodo(id: String)` — Chat을 닫고 `navigate(state.startKey)`로 홈까지 clear-to-root 후 `pendingTodoId = id` 세팅(#302). 홈 위에 다른 화면이 떠 있으면 요청이 보이지 않는 곳에 잠들지 않도록 먼저 홈으로 되돌린다.
+- `fun consumePendingTodo()` — `pendingTodoId = null`.
+- `fun requestAddTodo()` / `consumePendingAddTodo()` — Chat을 닫고 홈으로 돌아가 추가 시트 요청을 한 번 전달한다.
+- `fun requestHome()` / `consumePendingDismissTodoSheets()` — Chat을 닫고 홈으로 돌아가 기존 Todo Add/Edit 시트를 닫는 요청을 한 번 전달한다.
 - `@Composable fun rememberNavigator(): Navigator` — app 셸의 단일 진입점
 
 피처에는 중립 콜백 `navigator::navigate`(`(NavKey) -> Unit`)만 넘긴다. `goBack`/`dismissChat`은 app 셸 전용.
@@ -58,6 +64,7 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
    ```
    후자가 없으면 엔트리 안의 `hiltViewModel()`이 **Activity 스코프**로 해석돼 목적지를 떠나도 그 화면의 상태(열린 시트 플래그 등)가 살아남는다. 전자를 전제하므로 둘을 함께 넘겨야 하고, 명시하는 순간 기본값(전자 하나)이 사라진다. 홈은 start destination이라 pop되지 않아 `TodoViewModel`은 여전히 앱 수명 내내 산다 — **엔트리 스코프는 "떠나면 정리"를 보장할 뿐 "홈 상태가 리셋된다"를 뜻하지 않는다**(홈 화면 상태의 수명은 그 피처가 따로 책임진다).
 8. **화면 전환은 `NavDisplay` 한 곳에서 정한다.** `transitionSpec`·`popTransitionSpec`·`predictivePopTransitionSpec` 세 개를 **모두** 넘긴다(app `ScreenTransitions.kt`, 값은 `UntangleTheme.motion`). 지정하지 않으면 Nav3 기본값이 push·pop을 700ms 크로스페이드로, 스와이프 back만 spring+0.7 축소로 그려 **같은 뒤로가기가 버튼과 제스처에서 다르게** 보인다. predictive는 스와이프 edge를 받지만 무시하고 pop과 같은 결과를 낸다. `entry<X>(metadata = NavDisplay.transitionSpec { … })` 목적지별 오버라이드는 **쓰지 않는다** — 열면 화면마다 다시 갈라진다.
+9. **홈 밖에서 온 상세 열기 요청은 `pendingTodoId` 단일 nullable 값 하나로만 표현하고 홈이 소비한다.** 상세 전용 NavKey·`TodoRoute` 인자 금지(#302) — 상세는 화면이 아니라 홈 안의 시트라 상세 전용 NavKey를 두면 홈의 `editTargetId`와 이중 관리가 되고, `TodoRoute`에 인자를 붙이면 시작 키 동일성으로 clear-to-root를 판정하는 `navigate`가 깨져 백스택에 id가 잔존한다.
 
 ### 새 화면 추가 — shape 2가지
 
@@ -103,6 +110,7 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 - MainActivity에 `android:launchMode="singleTop"` 추가 + `onNewIntent`에서 재매칭.
 - **leaf 딥링크**: 기존 스택 보존 + bring-to-front. `Navigator.navigate`가 이미 remove-후-add로 이를 구현하므로(§A 중복 키) **웜 스타트 leaf는 `navigator.navigate(matchedKey)` 호출로 충분**하다 — Nav3 contentKey 중복 크래시도 같은 분기가 막는다.
 - **루트(홈) 딥링크**: 스택 리셋 정책 — 역시 `navigate(TodoRoute)`가 clear-to-root로 이미 구현. 별도 코드를 만들지 말고 Navigator 정책을 재사용하라.
+- **현황(#302)**: `singleTop` + `onNewIntent`는 이미 매니페스트·`MainActivity`에 들어와 있다(알림 탭 처리 — 콜드=`onCreate`·웜=`onNewIntent` 단일 접점). 다만 알림 인텐트는 URL 매칭 없이 `data` URI 스킴(`untangle-reminder://`)만으로 판별하므로, 위 §B.1~3의 범용 패턴 매칭·synthetic 백스택 구성은 여전히 미구현이다.
 
 ### 5. 매니페스트·검증
 - App Links intent-filter(`android.intent.action.VIEW` + `autoVerify`)는 **app 매니페스트 소유**(피처에 두지 않는다). 도메인은 제품 미확정이므로 도입 시 확정해 기입.
@@ -131,5 +139,6 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 - [ ] 새 NavKey가 `@Serializable`인가; 새 오버레이/보존 상태에 커스텀 Saver를 붙였는가 (불변식 3)
 - [ ] 오버레이 상태가 단일 nullable 값인가 — Boolean/id 분리 금지 (불변식 1·2)
 - [ ] `navigate`의 bring-to-front/clear-to-root 분기를 우회하지 않았는가 (§A 중복 키)
+- [ ] 홈 밖 상세 열기 요청이면: `pendingTodoId` 단일 값 하나로만 표현했는가 — 상세 전용 NavKey·Route 인자 금지 (§A 불변식 9)
 - [ ] 딥링크 작업이면: 매칭 로직 순수 Kotlin + 유닛테스트, synthetic 스택 단일 소스, Chat은 오버레이로 (§B)
-- [ ] 구조가 바뀌었으면(오버레이 추가·Navigator 정책 변경 등) 이 스킬과 변경 이력(`docs/decisions/changelog.md`), iOS parity(`docs/ios/iOS-Porting-Guide.md`)를 갱신했는가
+- [ ] 구조가 바뀌었으면(오버레이 추가·Navigator 정책 변경 등) 이 스킬과 변경 이력(`docs/decisions/changelog.md`)을 갱신했는가, iOS parity issue(`cross-repo-parity`)를 만들었는가

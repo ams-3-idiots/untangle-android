@@ -3,6 +3,7 @@ package com.untangle.feature.settings.data.repository
 import android.util.Log
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.TokenManager
+import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
@@ -40,9 +41,11 @@ class AccountRepositoryImplTest {
 
     private val remote: AccountRemoteDataSource = mockk()
     private val taskDao: TaskDao = mockk(relaxed = true)
+    private val focusRecordDao: FocusRecordDao = mockk(relaxed = true)
     private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
     private val tokenManager: TokenManager = mockk(relaxed = true)
-    private val repo = AccountRepositoryImpl(remote, taskDao, userPreferences, tokenManager)
+    private val repo =
+        AccountRepositoryImpl(remote, taskDao, focusRecordDao, userPreferences, tokenManager)
 
     /**
      * 실패 분기는 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 — 모듈 전체의

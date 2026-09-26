@@ -1,46 +1,56 @@
 # :core:database — Room 영속화 계층 (공유 SSOT)
 
-> 정본: 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 이 파일은 그 요약 + 이 모듈의 역할 안내다.
+> 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기는 이 모듈의 역할과 함정만 적는다.
 
 ## 역할
-- Room `Entity`/`DAO`/`Database`로 앱의 **공유 로컬 영속화**를 담당한다. offline-first의 **단일 진실 공급원(SSOT)**.
-- 순수 저장/조회 메커니즘(HOW)만 안다. "무엇을·왜 저장하는지"(도메인 규칙)는 여기 없다.
-- 현재 테이블: `tasks`(홈 화면 SSOT — **모바일 Android·iOS 공동 확정 DDL**, #95). 구 `notes` 샘플 레일은 제거됨(미소비 dead rail, #108). 이후 테이블은 같은 패턴으로 추가.
-- **app 그래프 편입됨**: `feature:todo`·`feature:chat`이 `implementation(projects.core.database)`로 직접 의존(TaskDao 소비). settings 포함·독립 컴파일 유지.
+- Room `Entity`/`DAO`/`Database`로 앱의 **공유 로컬 영속화**를 담당한다(offline-first SSOT). 순수 저장/조회 메커니즘(HOW)만 알고, "무엇을·왜 저장하는지"는 소비자 피처가 안다.
+- 테이블: `tasks`(홈 화면 unit of work) · `focus_records`(집중 타이머가 잰 구간) · `task_sync_state`(서버 동기화가 `tasks` 행마다 드는 값) · `focus_record_upload_state`(구간이 서버로 올라갔다는 표식).
+- 소비자: `feature:todo`·`chat`·`notification`·`timer`·`settings`·`onboarding`·`widget`·`sync`가 `implementation(projects.core.database)`로 직접 의존한다. 밖으로 나가는 심볼은 `TaskDao`·`FocusRecordDao`·`TaskSyncStateDao`·`FocusRecordUploadStateDao`·`TaskEntity`·`FocusRecordEntity`·`TaskSyncStateEntity`·`FocusRecordUploadStateEntity`·`MeasurementStatus`·`TransactionRunner`뿐이다.
 
 ## 여기 두는 것
-- `model/TaskEntity` — `@Entity(tableName="tasks")`. 홈 화면 unit of work, **컬럼 계약은 모바일 확정 DDL 1:1**(이름·타입·NULL 여부 — `@ColumnInfo` snake_case 핀, #95). **public**. 핵심 계약:
-  - `id: String` — **UUID 문자열 PK**(생성은 소비자 피처 Repository 책임, 이 모듈은 저장만).
-  - `importance: Int?` — 정수 코드 1(높음)|2(중간)|3(낮음), NULL=미지정(구 name String 저장 폐기 — 도메인 enum 미의존, 코드↔enum 매핑은 피처 ACL).
-  - `status: String` — canonical **소문자** `'active'|'done'|'archived'`(DEFAULT 'active', 구 대문자 enum name 폐기).
-  - `parentId`(1단계 하위작업, **FK `parent_id`→`id` 실선언**[NO ACTION — soft delete 체계라 하드 삭제 없음] + 인덱스) · `sortOrder: Long`(형제 간 실행 순서, **1024 gap ordering**) · `status` 인덱스.
-  - 시각 4종(`created_at`/`updated_at`/`edited_at`/`deleted_at`) = **UTC ISO-8601 밀리초 고정 포맷 `YYYY-MM-DDTHH:mm:ss.SSS'Z'`**(사전순=시간순). 값 세팅은 소비자 Repository 책임. `due_date`(`'YYYY-MM-DD'`)/`due_time`(`'HH:MM'`, due_date 있을 때만 의미)은 로컬 벽시계 텍스트.
-  - `planned_for: String?`(`'YYYY-MM-DD'`, 로컬 벽시계 + **인덱스**) — 이 할 일이 **배정된 논리적 날짜**(하루 경계 04:00, `core:common` `logicalTodayKey`), NULL=미배정 [#141]. **`due_date`와 다른 축**: `planned_for`=오늘의 목록에 올라오는 배정일 / `due_date`=마감일(현재 휴면, `due_time`·`reminder_minutes_before`가 매달린 축). 둘을 섞지 말 것. 값 세팅은 다른 시각 컬럼과 동일하게 소비자 Repository 책임.
-  - `deleted_at` = **soft delete**(하드 DELETE 금지 — 유일한 문서화 예외는 `TaskDao.deleteAll()`: 계정 삭제 wipe 전용, 서버 계정이 사라지면 tombstone 대조 대상이 없고 지워달라던 제목을 기기에 남기지 않는다) · `source_excerpt`(AI 원문, 구 raw 승계)·`source_session_id`·`reminder_minutes_before`(10|30|60|180|1440).
-  - CHECK 제약은 Room 미표현 → status/importance/reminder 유효값·"due_time은 due_date 있을 때만" 불변식 강제는 피처 ACL/UseCase 소관.
-- `dao/TaskDao` — `@Dao` **public**. **모든 읽기 쿼리에 `deleted_at IS NULL` 가드**(soft delete 불변식). 홈 스트림(`observeHome(day)`[**홈 목록의 정본** — `status IN ('active','done')` 단일 쿼리, active 블록(importance 1→2→3·NULL 마지막, sort_order) 뒤에 done 블록(sort_order만); **홈은 이 한 스트림으로만 읽는다** — active/done을 따로 관찰해 합치면 status 전이 중 두 쿼리의 재방출 순서가 보장되지 않아 한 행이 두 리스트에 동시에 나타나는 중간 상태가 새고, 같은 key 공간으로 그리는 목록이 중복 key로 죽는다]·`observeActive(day)`[importance 1→2→3·NULL 마지막, sort_order]·`observeDone(day)`[sort_order]·`observeArchived()`[sort_order], 모두 부모만·소문자 status 필터) — 분리 스트림 2종은 **1회성 스냅샷 소비자 전용**(feature:chat `homeSnapshot()`·`existingTitles()`·`todayTaskDtos()`가 `first()`로 읽는다 — 관찰이 아니라 그때의 값 한 벌이라 위 중간 상태 문제가 없다); **새 관찰형 소비자는 `observeHome`을 쓴다**. — **오늘 축(#141)**: active/done/home은 `planned_for = :day` 정확 일치라 미배정(NULL) 행은 안 뜨고, `observeArchived()`는 **날짜 무관**(보관함은 전체 기간). `observeSubtasks()`도 날짜 무필터(날짜 축은 부모에 있고 자식은 `parentId` 조인이라 부모가 걸러지면 자연 탈락) + 하위작업 실 행 관찰(`observeSubtasks()` 전 자식·`observeSubtasks(parentId: String)` 오버로드) + 단건 조회(`getTask(id): TaskEntity?` suspend 1회성) + 쓰기(`upsert`[String PK라 Unit 반환]·`nextSortOrder(parentId?)` gap 슬롯 헬퍼[MAX+1024, deleted 포함 — 슬롯 재사용 금지]·`updateDetails` 부분 편집[title/memo/estimated_minutes만 — status/sourceExcerpt/parentId/sortOrder 보존 + **importance 미기입**(#138: 상세 시트가 우선순위를 편집하지 않으므로 AI/서버가 넣은 값을 덮어쓰지 않는다), **edited_at+updated_at 스탬프**]·`updateTitle` 좁은 부분 편집[#138 하위작업 인라인 제목 편집 — title만, 나머지 전 컬럼 보존, edited_at+updated_at 스탬프]·`setStatus`[updated_at만 — 콘텐츠 편집 아님, 체크토글·보관 전용]·`restore(id, plannedFor, updatedAt)`[보관함 되돌리기 전용 — status를 `'active'`로 되돌리면서 **`planned_for`를 함께 재스탬프**; `setStatus`로 상태만 뒤집으면 지난 배정일에 묶인 채 활성이 되어 홈(날짜 불일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다. 상태 변경이라 `edited_at`은 불변 #141]·`softDelete(id, deletedAt, updatedAt)`[구 deleteById 폐기, DELETE 문 금지]) + **Revisit 3종[#141]**(`lastRecordDay(today): String?`[오늘 이전 마지막 활동일 = `MAX(planned_for) < :today`, archived 제외 — "어제"는 달력상 하루 전이 아니라 마지막 활동일] · `getTasksPlannedFor(day): List<TaskEntity>` suspend 1회성[정적 스냅샷이라 Flow 아님 — `getTask` 선례, 홈과 동일 정렬] · `archiveStaleActive(today, updatedAt)`[지난 날짜의 **active 부모만** 일괄 보관 — done은 불변, `edited_at` 미변경(`setStatus` 규율), `planned_for` 보존, NULL 배정 행은 SQL NULL 비교로 자연 제외]). 읽기=`Flow`(반응형)·`getTask`/`lastRecordDay`/`getTasksPlannedFor`만 예외적 suspend 1회성, 쓰기=`suspend`. **updated_at 규율**: 모든 write가 갱신, `edited_at`은 사용자 콘텐츠 편집(`updateDetails`·`updateTitle`)만(AI locked 판별용). 시각 값은 호출자(피처 Repository)가 공급. **하위작업 진행률/다음 집계는 DAO가 소유하지 않는다** — 구 `SubtaskProgress` projection POJO + `observeSubtaskProgress()` 집계 쿼리는 제거되고(#108), 진행률(done/total)·"다음" 계산은 피처 presentation이 `observeSubtasks()` 실 행 스트림에서 파생한다(집계 로직을 SQL에서 화면으로 이동).
-- `UntangleDatabase` — `@Database(version=6, exportSchema=true)` **internal abstract**. DI만 생성. **destructive fallback은 출시 전 버전(1~5)에서만** 허용(`fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)`) — 아래 "마이그레이션 정책" 참조.
-- `di/DatabaseModule` — Hilt `@Provides`(DB 싱글톤 + 각 DAO).
+
+| 파일 | 가시성 | 메모 |
+|---|---|---|
+| `model/TaskEntity` | public | `tasks` 행. 컬럼 계약(이름·타입·nullability)은 **모바일 Android·iOS 공동 확정 DDL과 1:1** — 플랫폼별로 갈라지면 안 된다. 인덱스·FK는 플랫폼 로컬 추가. |
+| `model/FocusRecordEntity` | public | `focus_records` 행. **`tasks`에 FK를 걸지 않는다** — soft delete 체계라 참조 대상이 사라지지 않고, 유일한 하드 삭제인 계정 wipe(`TaskDao.deleteAll`)가 오히려 FK에 걸린다. soft delete 컬럼도 없다(구간은 정정 대상이 아니라 계측 기록). |
+| `model/TaskSyncStateEntity` | public | `task_sync_state` 행. `tasks`와 1:1이고 `task_id`에 **`ON DELETE CASCADE` FK** — 상태 행의 수명을 할 일 행에 묶어 계정 wipe가 revision까지 함께 지우게 한다. **`tasks` 컬럼으로 올리지 않는다**: `tasks`의 컬럼 계약은 iOS와 1:1인 공동 DDL인데 `measurement_status` 밖의 값은 모바일 내부 구현이라 두 플랫폼이 이름을 맞출 근거가 없다. 유효값 상수는 같은 파일의 `MeasurementStatus`. |
+| `dao/TaskDao`, `dao/FocusRecordDao` | public | Hilt 제공 대상이자 외부의 유일한 진입점(`UntangleDatabase` 직접 의존 금지). |
+| `dao/TaskSyncStateDao` | public | 동기화 상태 읽기·쓰기. 미전송 행을 고르는 쿼리는 `tasks`가 주어라 `TaskDao.getPendingSync`가 갖는다. |
+| `model/FocusRecordUploadStateEntity`, `dao/FocusRecordUploadStateDao` | public | 구간 업로드 확인 표식. `focus_records.id`에 `ON DELETE CASCADE` FK — 초기화가 구간을 지우면 표식도 함께 사라진다. 미업로드 구간을 고르는 쿼리는 `FocusRecordDao.getPendingUpload`가 갖는다. |
+| `TransactionRunner` | public | `suspend fun <T> run(block: suspend () -> T): T`. `UntangleDatabase`가 `internal`이라 피처가 직접 트랜잭션을 열 수 없어 두는 seam — chat·timer·onboarding이 여러 쓰기를 한 트랜잭션으로 묶는 데 쓴다. |
+| `UntangleDatabase` | internal | `@Database(version = 10, exportSchema = true)`. DI만 생성. |
+| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` 제공, **`Migration` 등록처**(`buildUntangleDatabase`). |
+
+컬럼별 의미·포맷은 Entity KDoc이, 쿼리별 계약은 DAO KDoc이 그 자리에서 말한다. 동작 불변식은 `TaskDao*Test`(쿼리 가족별 파일, 공통 픽스처 `TaskDaoTestBase`)·`FocusRecordDaoTest`·`DatabaseMigrationPolicyTest`가 잠근다 — 여기 산문으로 옮겨 적지 말 것.
 
 ## 여기 두지 않는 것
-- 공유 도메인 타입 모듈은 없다(#23, `core:model` 제거) — Entity의 domain 매핑은 그것을 소비하는 피처 `data/repository/`(구현)가 **자기 `domain/model` 타입**으로 수행(ACL). UUID 생성·시각 스탬프·유효값 강제도 피처 Repository/UseCase 소관.
-- Repository·동기화·비즈니스 규칙 → 현재 공유 계층 없음(각 피처 `data/repository/`가 소유). 겹치는 코드 커지면 `core:data` 재도입(YAGNI).
-- 설정/토글 영속화 → `core:datastore`. 원격 접근(Retrofit service·DTO)은 각 피처 `data/remote/` 소유(`core:network`가 제공하는 `Retrofit`로 생성; core:network 자체는 전송 요소만 — network datasource·DTO 미보유, #25).
+- **도메인 타입·ACL 매핑** — 공유 도메인 모듈은 없다. Entity↔domain 매핑은 소비자 피처 `data/repository/`가 자기 `domain/model` 타입으로 한다.
+- **값 생성 일체** — UUID PK, 시각 스탬프, 날짜 키는 전부 호출자가 공급한다. **DAO는 시계를 묻지 않는다.**
+- **유효값 강제** — CHECK 제약을 Room이 표현하지 못한다. `status`/`importance`/`reminder_minutes_before` 유효값, "`due_time`은 `due_date`가 있을 때만" 같은 불변식은 피처 ACL/UseCase 소관.
+- **집계·파생** — 하위작업 진행률(done/total)·"다음" 계산은 홈 스트림의 자식 행에서 피처 presentation이 파생한다. 집계 쿼리·projection POJO를 다시 들이지 말 것.
+- Repository·동기화·비즈니스 규칙(각 피처 `data/repository/` 소유. 겹치는 코드가 커지면 `core:data` 재도입) · 설정 영속화(`core:datastore`) · 원격 접근(피처 `data/remote/`).
 
-## 의존성 (build.gradle.kts + 계약 매트릭스 기준)
+## 의존성
 - plugins: `untangle.android.library`, `untangle.android.room`, `untangle.android.hilt`.
-- 의존 가능: `core:common` + `kotlinx.coroutines.android`(Flow 반환 DAO) (#23로 `core:model` 제거).
-- 금지: 다른 core(datastore/network)·app 의존. **피처는 실제 사용 시 build에 `projects.core.database`를 추가해 직접 의존**(피처 `data/repository/` 패키지의 Repository 구현이 이 DAO(local datasource, 주입)를 조합, Entity↔domain ACL 매핑은 그 Repository).
+- 의존 가능: `core:common` · `kotlinx.coroutines.android`(Flow 반환 DAO). 금지: 다른 core(datastore/network) · app · feature.
 
-## 관례
-- **읽기=Flow(반응형), 쓰기=suspend.** 새 테이블도 이 패턴 준수.
-- **soft delete 테이블은 모든 읽기에 `deleted_at IS NULL` 가드** — 새 쿼리 추가 시 누락 금지. 하드 삭제는 `deleteAll()`(계정 삭제 wipe) 하나만 허용.
-- **정렬 축 = `sort_order`**(UUID PK라 `ORDER BY id` 무의미 — 삽입순은 sort_order가 승계). insert 시 `nextSortOrder`로 gap 슬롯 발급(간격 소진 renumber는 후속 스코프).
-- **날짜 축 = `planned_for`**(#141). "오늘의 목록"성 쿼리는 `planned_for = :day`, 지난 날짜 조회는 `planned_for < :today`. **DAO는 시계를 묻지 않는다** — 날짜 키는 시각 스탬프와 동일하게 호출자(피처 Repository)가 `core:common` `logicalTodayKey()`로 공급. 마감일(`due_date`)과 혼용 금지.
-- Entity/DAO는 Hilt 제공 위해 `public`, Database·Module은 `internal`. 외부는 DAO에만 의존(Database 직접 X).
-- 새 테이블: `Entity` 추가 → `@Database.entities`에 등록 → DAO accessor + `DatabaseModule`에 `@Provides` DAO.
-- **마이그레이션 정책 — version 6 이상 bump는 `Migration` 필수.** destructive fallback은 출시 전 스키마(1~5)에서만 열려 있다. 그 버전을 가진 설치는 내부 테스터뿐이라 데이터 보존 가치가 없지만, **6 이상은 실사용자 데이터**다 — `tasks`는 유일한 사본이고(`feature:todo` offline-only·Auto Backup 전면 차단 #205) 조용히 지워지면 되돌릴 서버도 백업도 없다. 그래서 마이그레이션 없이 version을 올리면 Room이 `IllegalStateException`으로 **크게 실패**한다(조용한 삭제보다 낫다). 스키마를 바꿀 때는 version↑ + `Migration` 객체 + `addMigrations` 등록을 함께 한다. `exportSchema=true`로 `schemas/`에 커밋된 json이 마이그레이션 작성·검증의 기준. 경계 자체는 `DatabaseMigrationPolicyTest`가 고정.
+## 관례 (새 쿼리·새 테이블을 추가할 때)
+- **읽기=`Flow`, 쓰기=`suspend`.** 정적 스냅샷이라 반응형일 이유가 없는 읽기만 suspend 1회성이다(`getTask`·`lastRecordDay`·`getTasksPlannedFor`·`getStaleActive`·`getCreatedAtStamps`·`FocusRecordDao.getByTask`).
+- **`tasks`는 soft delete 테이블 — 모든 읽기에 `deleted_at IS NULL` 가드.** 예외는 둘뿐이다: `observeRemindable()`(삭제된 행의 알람을 취소하려면 그 행이 결과에 실려 와야 한다)과 `getPendingSync()`(지워진 행이야말로 서버에 삭제를 알려야 한다). 하드 DELETE는 `TaskDao.deleteAll()`과 `FocusRecordDao.deleteAll()` 둘뿐이고 **둘 다 앱 초기화 전용**이다(한쪽만 부르는 경로를 만들지 않는다 — 남은 쪽이 다음 계정의 데이터가 된다),, 행 단위 삭제는 `softDeleteWithSubtasks()`가 부모와 자식을 한 문장으로 지운다 — 화면에서 보이지 않는 것과 기기에서 지워진 것이 갈리면 서버가 자식 행에서 삭제를 읽지 못한다.
+- **미전송 판정의 기준은 하나다** — `task_sync_state` 행이 없거나 `synced_updated_at`이 지금 `tasks.updated_at`과 다르면 미전송이다. 그래서 `tasks`의 한 행에 **한 밀리초 안에 두 번 쓰지 않는다**(같은 스탬프를 재사용하면 두 번째 변경이 서버에 가지 않는다. 한 트랜잭션에서 서로 다른 여러 행에 같은 스탬프를 쓰는 것은 문제가 없다). `last_server_revision`과 `synced_updated_at`은 **서버 응답으로만** 바꾼다.
+- **홈은 `observeHome(day)` 한 스트림으로만 읽는다** — 부모 active/done과 자식을 따로 관찰해 합치면 중간 상태가 방출된다.
+- **`edited_at`은 사용자 콘텐츠 편집만 스탬프한다**(`updateDetails`·`updateTitle`). AI locked 판별 마커라 상태 전환·AI 스냅샷 반영·알림 설정·집중 시간 누적은 건드리지 않는다. 반면 `updated_at`은 모든 쓰기가 갱신한다.
+- **부분 update는 "무엇을 안 건드리는가"가 계약이다** — 예: `updateDetails`가 `importance`를 쓰지 않아 AI/서버가 넣은 우선순위가 사용자 편집 뒤에도 살아남는다. 새 update 문을 쓸 때 보존 컬럼을 먼저 정할 것.
+- **정렬 축 = `sort_order`**(UUID PK라 `ORDER BY id`는 무의미). 삽입은 `nextSortOrder`로 1024 gap 슬롯 발급 — soft-deleted 행까지 포함해 `MAX`를 잡아 빈 슬롯을 재발급하지 않는다. 간격 소진 시 renumber는 미구현.
+- **날짜 축 = `planned_for`**(배정된 논리적 날짜, 경계는 `core:common` `DAY_START_HOUR`). "오늘의 목록"성 쿼리는 `planned_for = :day`, 지난 날짜 조회는 `planned_for < :today`. 마감 축(`due_date`/`due_time`/`reminder_minutes_before`)은 **현재 휴면**이고 별개 축이다. 사용자가 정한 알림 시각은 또 다른 축인 `remind_at`. 셋을 섞지 말 것.
+- **`tasks.focused_seconds`는 `focus_records` 구간 합의 사본**이다(읽는 화면이 조인 없이 한 행만 읽게 하려는 비정규화). 기기 안에서 어긋나면 `focus_records`가 정본이다. **서버 대비로는 이 컬럼이 정본**이라 서버가 계산한 구간 합으로 이 값을 고치지 않는다(1분 미만 구간을 저장하지 않아 서버 합이 구조적으로 작다). 갱신은 `addFocusedSeconds`(덮어쓰기가 아니라 `+=`)이며 호출자가 구간 insert와 한 트랜잭션으로 묶는다.
+- 새 테이블: `Entity` 추가 → `@Database.entities` 등록 → DAO accessor → `DatabaseModule`에 `@Provides` DAO.
 
-## 관련 모듈
-- 공유 도메인 타입 모듈 없음(#23, `core:model` 제거) — Entity가 매핑될 도메인 타입은 소비자 피처가 자기 `domain/model`에 정의하고, Entity↔domain 매핑은 그 피처 `data/repository/`(+ DTO→Entity는 `data/remote/dto`)에서 수행.
-- **각 피처 `data/repository/` 패키지의 Repository 구현** — 이 DAO(local datasource, 주입)의 소비자. Repository가 이 DAO를 조합하고 Entity↔domain ACL·UUID 생성·시각 스탬프를 여기서 수행. 공유 Repository 계층은 현재 없음(겹치면 `core:data` 재도입).
+## 스키마를 바꿀 때
+destructive fallback은 **출시 전 스키마(1~5)에서만** 열려 있다. version 6부터 `tasks`는 사용자 데이터의 유일한 사본이라(todo는 offline-only + Auto Backup 차단) 조용히 지워지면 되돌릴 서버도 백업도 없다. 그래서 마이그레이션 없이 version을 올리면 Room이 `IllegalStateException`으로 **크게 실패**한다. 다섯 가지를 한 번에 한다:
+
+1. `@Database(version)` ↑ (현재 **10**)
+2. `Migration` 객체 작성 + `buildUntangleDatabase`의 `addMigrations`에 등록
+3. 빌드로 나온 `schemas/com.untangle.core.database.UntangleDatabase/<version>.json`을 **커밋**. 마이그레이션이 만드는 DDL은 그 json의 `createSql`과 **글자 그대로** 같아야 한다 — Room이 마이그레이션 직후 스키마를 검증한다.
+4. `DatabaseMigrationPolicyTest.SHIPPED_VERSION_AHEAD_OF_CODE`를 **코드 version보다 앞서게** 올린다. 같아지면 그 판정이 vacuous해진다.
+5. `tasks` 컬럼 계약이 바뀌면 iOS(GRDB)도 같은 DDL이어야 한다 — iOS parity issue 대상.

@@ -5,7 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
@@ -33,8 +34,12 @@ import com.untangle.core.ui.R
 
 /**
  * Figma TF/Aichat `196:20892`. 드래프트 소유가 두 모드다 — uncontrolled([value]/[onValueChange]
- * 둘 다 null)는 바가 제출 후 **스스로 비우고**, controlled(둘 다 non-null)는 비우는 것이
- * **호출부 책임**이다(한쪽만 넘기면 `require` 실패 — 반쪽 controlled로 흘러가지 않는다).
+ * 둘 다 null)는 바가 자기 값만 들고, controlled(둘 다 non-null)는 호출부가 그 값을 함께 관찰한다
+ * (한쪽만 넘기면 `require` 실패 — 반쪽 controlled로 흘러가지 않는다).
+ *
+ * **IME 조합 범위는 두 모드 모두 이 바가 든다** — 바깥으로 오가는 값이 평문 [String]이라 조합
+ * 상태를 실을 수 없다. 그래서 제출 후 필드를 비우는 것도 바의 몫이고(호출부가 자기 값을 비워도
+ * 조합 중인 필드에는 닿지 못한다), 그 클리어를 [onValueChange]로 함께 알린다.
  *
  * [focusRequester]는 호출부가 포커스 시점을 정하는 seam이다. 바가 auto-focus 정책을 갖지 않는
  * 이유: 첫 프레임에 포커스하면 시트 진입 애니메이션과 키보드가 겹쳐 시트→키보드→시트로 보인다.
@@ -50,22 +55,23 @@ fun UntangleInputBar(
     onLeadingClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
+    /** 1이면 Enter = 전송(IME Send). 2 이상이면 Enter = 줄바꿈이고 전송은 버튼만 — 여러 줄 입력의 관례. */
+    maxLines: Int = 1,
 ) {
     require((value == null) == (onValueChange == null)) {
         "UntangleInputBar controlled mode requires both value and onValueChange (or neither)."
     }
-    val controlled = value != null
 
-    // controlled 모드에서도 선언은 항상 한다 — 조건부 remember는 컴포지션 규칙 위반.
-    var internalDraft by rememberSaveable { mutableStateOf("") }
-    val fieldValue = value ?: internalDraft
-    val onFieldChange: (String) -> Unit = onValueChange ?: { internalDraft = it }
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(TextFieldValue(value.orEmpty()))
+    }
 
     val submit: () -> Unit = {
-        val trimmed = fieldValue.trim()
+        val trimmed = field.text.trim()
         if (trimmed.isNotEmpty()) {
             onSend(trimmed)
-            if (!controlled) internalDraft = ""
+            field = TextFieldValue()
+            onValueChange?.invoke("")
         }
     }
 
@@ -91,7 +97,7 @@ fun UntangleInputBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .weight(1f)
-                .height(56.dp)
+                .heightIn(min = 56.dp)
                 .clip(UntangleTheme.shapes.pill)
                 .background(UntangleTheme.colors.background.basic)
                 .border(
@@ -102,13 +108,20 @@ fun UntangleInputBar(
                 .padding(end = 8.dp),
         ) {
             UntangleTextField(
-                value = fieldValue,
-                onValueChange = onFieldChange,
+                value = field,
+                onValueChange = {
+                    field = it
+                    onValueChange?.invoke(it.text)
+                },
                 modifier = Modifier.weight(1f),
                 placeholder = placeholder,
                 backgroundColor = Color.Transparent,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardOptions = KeyboardOptions(
+                    imeAction = if (maxLines > 1) ImeAction.Default else ImeAction.Send,
+                ),
                 keyboardActions = KeyboardActions(onSend = { submit() }),
+                singleLine = maxLines == 1,
+                maxLines = maxLines,
                 enabled = enabled,
                 focusRequester = focusRequester,
             )
@@ -121,7 +134,7 @@ fun UntangleInputBar(
                 contentDescription = stringResource(R.string.ui_input_bar_cd_send),
                 style = UntangleIconButtonStyle.Solid,
                 size = 40.dp,
-                enabled = enabled && fieldValue.isNotBlank(),
+                enabled = enabled && field.text.isNotBlank(),
             )
         }
     }

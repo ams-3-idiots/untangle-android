@@ -1,0 +1,58 @@
+package com.untangle.feature.chat.domain.model
+
+internal enum class ChatResponseType(val wire: String) {
+    CHAT("chat"), QUESTION("question"), TASKS("tasks"), UNKNOWN("unknown"),
+}
+
+internal sealed interface ChatTurn {
+
+    val responseType: ChatResponseType
+
+    data class Chat(val message: String, val options: List<String>) : ChatTurn {
+        override val responseType: ChatResponseType = ChatResponseType.CHAT
+    }
+
+    /** [tasks]는 이 턴이 반영할 항목들(순서 = 실행 순서) — 여기 없는 항목은 손대지 않는다. */
+    data class Tasks(
+        val outcome: TurnOutcome,
+        val message: String,
+        val options: List<String>,
+        val tasks: List<Task>,
+        /** 항목·하위 단계 id → 이 턴이 만든/고친 것. 없는 id는 unchanged. 화면 변경 표시 전용이라 Room에 저장하지 않는다. */
+        val changes: Map<String, ChangeType>,
+    ) : ChatTurn {
+        override val responseType: ChatResponseType = ChatResponseType.TASKS
+    }
+
+    data class Unknown(
+        val message: String,
+        override val responseType: ChatResponseType = ChatResponseType.UNKNOWN,
+    ) : ChatTurn
+}
+
+internal enum class TurnOutcome { DUMPED, SPLIT, UNKNOWN }
+
+/**
+ * 이 턴이 **기기에 반영할** 항목. AI가 새로 제안한 것은 사용자가 카드에서 저장하기 전까지 기기에
+ * 없다 — dumped는 고친 것(EDITED)만 조용히 반영하고, splited는 부모·하위 단계가 전부 카드의 초안이라
+ * 아무것도 반영하지 않는다. 나머지 outcome은 받은 그대로 반영한다.
+ */
+internal fun ChatTurn.Tasks.appliedTasks(): List<Task> = when (outcome) {
+    TurnOutcome.DUMPED -> tasks.filter { changes[it.id] == ChangeType.EDITED }
+    TurnOutcome.SPLIT -> emptyList()
+    TurnOutcome.UNKNOWN -> tasks
+}
+
+/** "바뀌지 않음"은 [ChatTurn.Tasks.changes]에 키가 없는 것으로 표현한다. */
+internal enum class ChangeType { CREATED, EDITED }
+
+internal data class Task(
+    val id: String,
+    val title: String,
+    val description: String = "",
+    val remindAt: String? = null,
+    val estimatedMinutes: Int? = null,
+    val subtasks: List<Subtask> = emptyList(),
+)
+
+internal data class Subtask(val id: String, val title: String)

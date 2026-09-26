@@ -28,10 +28,9 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.asString
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.revisit.RevisitRecord
-import com.untangle.feature.todo.domain.model.todo.Importance
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.component.TodayProgressSegments
-import com.untangle.feature.todo.presentation.component.priority
 import com.untangle.feature.todo.presentation.revisit.RevisitContract
 
 private val HeaderCircleSize = 26.dp
@@ -103,10 +102,9 @@ internal fun MemoryCard(
                 verticalArrangement = Arrangement.spacedBy(dimens.space2),
             ) {
                 TodayProgressSegments(
-                    total = state.record?.total ?: 0,
-                    completed = state.record?.completed ?: 0,
+                    total = state.total,
+                    completed = state.completed,
                     fillColor = colors.primary.strong,
-                    fillFromEnd = false,
                 )
                 Text(
                     text = state.caption?.asString().orEmpty(),
@@ -154,11 +152,12 @@ internal fun MemoryCard(
  */
 @Composable
 private fun RevisitEntryRow(
-    entry: RevisitRecord.Entry,
+    entry: Todo,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
-    val doneColor = colors.priority(Importance.HIGH).strong
+    val doneColor = colors.priorityHigh.strong
+    val isDone = entry.status == TaskStatus.DONE
 
     Row(
         modifier = modifier
@@ -172,14 +171,14 @@ private fun RevisitEntryRow(
             modifier = Modifier
                 .size(EntryCheckSize)
                 .clip(CircleShape)
-                .background(if (entry.isDone) doneColor else Color.Transparent)
+                .background(if (isDone) doneColor else Color.Transparent)
                 .border(
                     width = EntryCheckBorder,
-                    color = if (entry.isDone) doneColor else colors.label.assistive,
+                    color = if (isDone) doneColor else colors.label.assistive,
                     shape = CircleShape,
                 ),
         ) {
-            if (entry.isDone) {
+            if (isDone) {
                 Icon(
                     imageVector = UntangleIcons.Check,
                     contentDescription = null,
@@ -191,7 +190,7 @@ private fun RevisitEntryRow(
         Text(
             text = entry.title,
             style = UntangleTheme.typography.body3,
-            color = if (entry.isDone) colors.label.alternative else colors.label.normal,
+            color = if (isDone) colors.label.alternative else colors.label.normal,
             modifier = Modifier.weight(1f),
         )
     }

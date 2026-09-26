@@ -1,8 +1,10 @@
 package com.untangle.feature.settings.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.uiText
+import com.untangle.core.navigation.NotificationSettingsRoute
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.domain.model.ReportType
@@ -16,6 +18,7 @@ import javax.inject.Inject
 internal class SettingsViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     private val accountRepository: AccountRepository,
+    private val analytics: AnalyticsHelper,
 ) : BaseViewModel<SettingsContract.State, SettingsContract.Intent, SettingsContract.Event, SettingsContract.SideEffect>(
     SettingsContract.State(),
 ) {
@@ -43,6 +46,16 @@ internal class SettingsViewModel @Inject constructor(
                 val content = intent.detailText.orEmpty()
                 viewModelScope.launch {
                     val success = reportRepository.submitFeedback(reportType, content)
+                    if (success) {
+                        analytics.logEvent(
+                            "feedback_sent",
+                            mapOf(
+                                "source" to "settings",
+                                "type" to reportType.analyticsValue(),
+                                "text_length" to content.trim().length.coerceAtMost(2000),
+                            ),
+                        )
+                    }
                     val message = uiText(
                         if (success) R.string.settings_feedback_submit_success
                         else R.string.settings_feedback_submit_failure,
@@ -51,8 +64,14 @@ internal class SettingsViewModel @Inject constructor(
                 }
             }
 
+            SettingsContract.Intent.OpenNotificationSettings ->
+                setSideEffect(SettingsContract.SideEffect.Navigate(NotificationSettingsRoute))
+
             SettingsContract.Intent.OpenPrivacy ->
                 setSideEffect(SettingsContract.SideEffect.Navigate(PrivacyRoute))
+
+            SettingsContract.Intent.ContactTapped ->
+                analytics.logEvent("settings_contact_tapped")
 
             SettingsContract.Intent.DeleteAccount -> {
                 // 중복 DELETE 최종 게이트(행 비활성은 화면 쪽 방어).
@@ -79,4 +98,11 @@ internal class SettingsViewModel @Inject constructor(
             SettingsContract.Event.AccountDeletionStarted -> state.copy(isDeletingAccount = true)
             SettingsContract.Event.AccountDeletionFailed -> state.copy(isDeletingAccount = false)
         }
+}
+
+private fun ReportType.analyticsValue(): String = when (this) {
+    ReportType.INACCURATE -> "inaccurate"
+    ReportType.INCOMPLETE_RESPONSE -> "incomplete_response"
+    ReportType.CONTENT_REPORT -> "content_report"
+    ReportType.OTHER -> "other"
 }

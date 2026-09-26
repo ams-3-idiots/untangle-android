@@ -1,29 +1,107 @@
 package com.untangle.feature.settings.presentation.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
+import com.untangle.core.designsystem.component.UntangleToggle
+import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.feature.settings.R
+
+private val ROW_HEIGHT = 60.dp
+private val ROW_DIVIDER_INSET = 52.dp
+
+/** 흰 카드 안에 [rows]를 세로로 쌓고 사이마다 [SettingsDivider]를 끼운다. */
+@Composable
+internal fun SettingsGroup(
+    rows: List<@Composable () -> Unit>,
+    modifier: Modifier = Modifier,
+) {
+    UntangleCard(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(0.dp),
+    ) {
+        rows.forEachIndexed { index, row ->
+            row()
+            if (index != rows.lastIndex) SettingsDivider()
+        }
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    Spacer(
+        modifier = Modifier
+            .padding(start = ROW_DIVIDER_INSET)
+            .fillMaxWidth()
+            .height(UntangleTheme.dimens.hairline)
+            .background(UntangleTheme.colors.background.darkgray),
+    )
+}
+
+@Composable
+private fun SettingsRow(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentColor: Color = UntangleTheme.colors.label.strong,
+    trailing: (@Composable () -> Unit)? = { SettingsChevron() },
+) {
+    val dimens = UntangleTheme.dimens
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(ROW_HEIGHT)
+            .pressScaleClickable(onClick = onClick)
+            .padding(horizontal = dimens.space5),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(dimens.space5),
+        )
+        Spacer(Modifier.width(dimens.space3))
+        Text(
+            text = title,
+            style = UntangleTheme.typography.body1,
+            color = contentColor,
+            modifier = Modifier.weight(1f),
+        )
+        trailing?.invoke()
+    }
+}
+
+@Composable
+private fun SettingsChevron() {
+    Icon(
+        imageVector = UntangleIcons.ArrowRight,
+        contentDescription = null,
+        tint = UntangleTheme.colors.label.assistive,
+        modifier = Modifier.size(UntangleTheme.dimens.space5),
+    )
+}
 
 @Composable
 internal fun SettingsNavRow(
@@ -32,11 +110,47 @@ internal fun SettingsNavRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    SettingsRow(title = title, icon = icon, onClick = onClick, modifier = modifier)
+}
+
+@Composable
+internal fun ExternalLinkRow(
+    title: String,
+    icon: ImageVector,
+    url: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
+) {
+    val uriHandler = LocalUriHandler.current
+
+    SettingsNavRow(
+        title = title,
+        icon = icon,
+        // openUri는 처리할 앱이 없으면 던진다 — 법적 문서로 가는 길의 크래시가 최악이라 삼킨다.
+        onClick = {
+            onClick()
+            runCatching { uriHandler.openUri(url) }
+        },
+        modifier = modifier,
+    )
+}
+
+/** [note]는 토글 상태를 풀어 쓰는 보조 문구라 본문([body])과 달리 회색 블록으로 갈라 둔다. */
+@Composable
+internal fun SettingsToggleRow(
+    title: String,
+    body: String,
+    icon: ImageVector,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    note: String? = null,
+) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
 
     UntangleCard(
-        onClick = onClick,
+        onClick = { onCheckedChange(!checked) },
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -47,85 +161,33 @@ internal fun SettingsNavRow(
                 modifier = Modifier.size(dimens.avatar),
             )
             Spacer(Modifier.width(dimens.space3))
-            Text(
-                text = title,
-                style = UntangleTheme.typography.body1,
-                color = colors.label.strong,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = colors.label.alternative,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun ExternalLinkRow(
-    title: String,
-    icon: ImageVector,
-    url: String,
-    modifier: Modifier = Modifier,
-) {
-    val uriHandler = LocalUriHandler.current
-
-    SettingsNavRow(
-        title = title,
-        icon = icon,
-        // openUri는 처리할 앱이 없으면 던진다 — 법적 문서로 가는 길의 크래시가 최악이라 삼킨다.
-        onClick = { runCatching { uriHandler.openUri(url) } },
-        modifier = modifier,
-    )
-}
-
-@Composable
-internal fun SessionRecordingRow(
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
-
-    UntangleCard(
-        onClick = { onToggle(!enabled) },
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Outlined.Visibility,
-                contentDescription = null,
-                tint = colors.label.neutral,
-                modifier = Modifier.size(dimens.avatar),
-            )
-            Spacer(Modifier.width(dimens.space3))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.settings_session_recording_title),
+                    text = title,
                     style = UntangleTheme.typography.body1,
                     color = colors.label.strong,
                 )
                 Spacer(Modifier.height(dimens.space1))
                 Text(
-                    text = stringResource(R.string.settings_session_recording_caption),
+                    text = body,
                     style = UntangleTheme.typography.caption1,
                     color = colors.label.neutral,
                 )
             }
             Spacer(Modifier.width(dimens.space3))
-            Switch(
-                checked = enabled,
-                onCheckedChange = onToggle,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = colors.staticWhite,
-                    checkedTrackColor = colors.primary.normal,
-                    checkedBorderColor = Color.Transparent,
-                    uncheckedThumbColor = colors.staticWhite,
-                    uncheckedTrackColor = colors.label.disable,
-                    uncheckedBorderColor = Color.Transparent,
-                ),
+            UntangleToggle(checked = checked, onCheckedChange = onCheckedChange)
+        }
+        if (note != null) {
+            Spacer(Modifier.height(dimens.space3))
+            Text(
+                text = note,
+                style = UntangleTheme.typography.caption1,
+                color = colors.label.alternative,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(UntangleTheme.shapes.sm)
+                    .background(colors.background.gray)
+                    .padding(dimens.space3),
             )
         }
     }
@@ -141,27 +203,14 @@ internal fun DangerActionRow(
     enabled: Boolean = true,
 ) {
     val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
     val contentColor = if (enabled) colors.priorityHigh.strong else colors.label.disable
 
-    UntangleCard(
+    SettingsRow(
+        title = title,
+        icon = icon,
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(dimens.avatar),
-            )
-            Spacer(Modifier.width(dimens.space3))
-            Text(
-                text = title,
-                style = UntangleTheme.typography.body1,
-                color = contentColor,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
+        modifier = modifier,
+        contentColor = contentColor,
+        trailing = null,
+    )
 }

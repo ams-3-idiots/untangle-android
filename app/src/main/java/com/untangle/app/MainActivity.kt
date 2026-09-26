@@ -1,8 +1,13 @@
 package com.untangle.app
 
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -38,10 +43,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.metrics.performance.JankStats
 import androidx.navigation3.runtime.NavKey
@@ -53,9 +60,11 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.navigation.ArchiveRoute
+import com.untangle.core.navigation.NotificationSettingsRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.TimerRoute
 import com.untangle.core.navigation.TodoRoute
 import com.untangle.core.navigation.rememberNavigator
 import com.untangle.core.ui.LocalAnalyticsHelper
@@ -68,9 +77,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.app.ui.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
-import com.untangle.feature.onboarding.OnboardingNameRoute
+import com.untangle.feature.notification.logReminderOpened
+import com.untangle.feature.notification.taskIdFromReminderUri
+import com.untangle.feature.widget.WidgetEntry
+import com.untangle.feature.widget.logWidgetEntry
+import com.untangle.feature.widget.widgetEntryFrom
+import com.untangle.feature.onboarding.OnboardingSheet
+import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
+import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.RevisitHost
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
@@ -102,6 +118,9 @@ class MainActivity : ComponentActivity() {
         // Clarity requires initialization from the startup activity's onCreate specifically, not
         // from Application. Activity re-creation re-enters here; the seam absorbs the repeat.
         sessionRecorder.start()
+        // 회전·프로세스 복원(savedInstanceState != null)은 새 탭이 아니다 — 매번 세면 재생성마다
+        // 같은 알림 오픈이 중복 집계된다.
+        if (savedInstanceState == null) handleEntryIntent(intent)
         setContent {
             CompositionLocalProvider(
                 LocalJankReporter provides jankReporter,
@@ -140,12 +159,25 @@ class MainActivity : ComponentActivity() {
 
                                 MainActivityUiState.Login -> LoginRoute()
 
-                                MainActivityUiState.Onboarding -> OnboardingNameRoute()
-
                                 MainActivityUiState.App -> {
                                     val pending by viewModel.onboardingChatPending
                                         .collectAsStateWithLifecycle()
-                                    UntangleApp(onboardingChatPending = pending)
+                                    val notificationPermissionPending by
+                                        viewModel.notificationPermissionPending
+                                            .collectAsStateWithLifecycle()
+                                    val pendingExternalUri by viewModel.pendingExternalUri
+                                        .collectAsStateWithLifecycle()
+                                    UntangleApp(
+                                        onboardingChatPending = pending,
+                                        notificationPermissionPending = notificationPermissionPending,
+                                        onNotificationPermissionRequested =
+                                            viewModel::markNotificationPermissionRequested,
+                                        onNotificationPermissionResult =
+                                            viewModel::onNotificationPermissionResult,
+                                        pendingExternalUri = pendingExternalUri,
+                                        onPendingExternalUriTaken =
+                                            viewModel::consumePendingExternalUri,
+                                    )
                                 }
                             }
                         }
@@ -155,9 +187,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // setIntent 없이는 Activity의 intent 프로퍼티가 예전 값에 머문다.
+        setIntent(intent)
+        handleEntryIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
         lazyStats.get().isTrackingEnabled = true
+        viewModel.updateNotificationPermission(
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null
+            else checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
     }
 
     override fun onPause() {
@@ -168,6 +212,19 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         jankReporter.onAppBackground()
+    }
+
+    private fun handleEntryIntent(intent: Intent?) {
+        val data = intent?.data
+        taskIdFromReminderUri(data)?.let {
+            analyticsHelper.logReminderOpened(it, data?.getQueryParameter("reservation_id"))
+            viewModel.replacePendingExternalUri(data.toString())
+            return
+        }
+        widgetEntryFrom(data)?.let {
+            analyticsHelper.logWidgetEntry(it)
+            viewModel.replacePendingExternalUri(data.toString())
+        }
     }
 }
 
@@ -180,8 +237,35 @@ class MainActivity : ComponentActivity() {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun UntangleApp(onboardingChatPending: Boolean) {
+private fun UntangleApp(
+    onboardingChatPending: Boolean,
+    notificationPermissionPending: Boolean,
+    onNotificationPermissionRequested: () -> Unit,
+    onNotificationPermissionResult: (Boolean) -> Unit,
+    pendingExternalUri: String?,
+    onPendingExternalUriTaken: (String) -> Unit,
+) {
     val navigator = rememberNavigator()
+    LaunchedEffect(pendingExternalUri) {
+        val encoded = pendingExternalUri ?: return@LaunchedEffect
+        val uri = encoded.toUri()
+        val reminderTodoId = taskIdFromReminderUri(uri)
+        if (reminderTodoId != null) {
+            navigator.requestOpenTodo(reminderTodoId)
+        } else {
+            when (val widgetEntry = widgetEntryFrom(uri)) {
+                null -> Unit
+                is WidgetEntry.Home -> navigator.requestHome()
+                is WidgetEntry.AddTodo -> navigator.requestAddTodo()
+                is WidgetEntry.OpenTodo -> if (widgetEntry.isCurrentLogicalDay) {
+                    navigator.requestOpenTodo(widgetEntry.taskId)
+                } else {
+                    navigator.requestHome()
+                }
+            }
+        }
+        onPendingExternalUriTaken(encoded)
+    }
     val snackbarHostState = remember { SnackbarHostState() }
 
     // plain remember(≠rememberSaveable)는 정책 그 자체다: 프로세스가 죽으면 래치가 사라지고
@@ -191,6 +275,12 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
         if (onboardingChatPending) onboardingSheetHeldOpen = true
     }
     val showOnboardingChat = onboardingChatPending || onboardingSheetHeldOpen
+
+    RequestNotificationPermissionEffect(
+        shouldRequest = notificationPermissionPending && !showOnboardingChat,
+        onRequested = onNotificationPermissionRequested,
+        onResult = onNotificationPermissionResult,
+    )
 
     val onShowSnackbar: suspend (String, String?) -> Boolean = { message, actionLabel ->
         snackbarHostState.showSnackbar(
@@ -211,9 +301,16 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
         // 회고 CTA가 직접 챗을 열기 때문에, 회고가 덮고 있거나 오버레이가 이미 열린 동안
         // 잠그지 않으면 방금 띄운 BRAIN_DUMP를 인자 없는 자동 오픈이 갈아치운다.
         // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-        val autoOpenChatEnabled = rememberUpdatedState(
-            !showOnboardingChat && !revisitCovering && navigator.state.chatOverlay == null,
+        val homeUncovered = rememberUpdatedState(
+            !showOnboardingChat &&
+                !revisitCovering &&
+                navigator.state.chatOverlay == null &&
+                !navigator.state.pendingAddTodo &&
+                !navigator.state.pendingDismissTodoSheets,
         )
+        val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
+        val pendingAddTodo = rememberUpdatedState(navigator.state.pendingAddTodo)
+        val pendingDismissTodoSheets = rememberUpdatedState(navigator.state.pendingDismissTodoSheets)
 
         Scaffold(
             containerColor = Color.Transparent,
@@ -248,7 +345,13 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
                         todoEntry(
                             onNavigate = navigator::navigate,
                             onShowSnackbar = onShowSnackbar,
-                            autoOpenChatEnabled = autoOpenChatEnabled,
+                            homeUncovered = homeUncovered,
+                            pendingTodoId = pendingTodoId,
+                            onPendingTodoConsumed = navigator::consumePendingTodo,
+                            pendingAddTodo = pendingAddTodo,
+                            onPendingAddTodoConsumed = navigator::consumePendingAddTodo,
+                            pendingDismissTodoSheets = pendingDismissTodoSheets,
+                            onPendingDismissTodoSheetsConsumed = navigator::consumePendingDismissTodoSheets,
                         )
                         archiveEntry(
                             onNavigate = navigator::navigate,
@@ -259,8 +362,10 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
                             onNavigate = navigator::navigate,
                             onShowSnackbar = onShowSnackbar,
                         )
-                        // 개인정보 — 설정에서 push되는 일반 백스택 목적지.
+                        // 개인정보·알림 설정 — 설정에서 push되는 일반 백스택 목적지.
                         privacyEntry(onBack = navigator::goBack)
+                        notificationSettingsEntry(onBack = navigator::goBack)
+                        timerEntry(onBack = navigator::goBack)
                     },
                 )
             }
@@ -293,14 +398,13 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
             sheetGesturesEnabled = false,
         ) {
             TrackPageJank(pageName = "OnboardingChat")
-            ChatSheet(
-                itemId = null,
-                onboarding = true,
+            OnboardingSheet(
                 onDismiss = { onboardingSheetHeldOpen = false },
             )
         }
     } else {
         navigator.state.chatOverlay?.let { chat ->
+            val analytics = LocalAnalyticsHelper.current
             UntangleBottomSheet(
                 onDismissRequest = navigator::dismissChat,
                 // 시트는 자기 window라 루트의 testTagsAsResourceId가 닿지 않는다 — 다시 세운다.
@@ -312,11 +416,44 @@ private fun UntangleApp(onboardingChatPending: Boolean) {
                 TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
                 ChatSheet(
                     itemId = chat.itemId,
-                    startMode = chat.startMode,
                     onDismiss = navigator::dismissChat,
+                    onOpened = {
+                        analytics.logEvent(
+                            "chat_opened",
+                            mapOf("source" to chat.source, "onboarding" to false),
+                        )
+                    },
                 )
             }
         }
+    }
+}
+
+/**
+ * API 33 미만은 런타임 알림 권한이 없어 launcher를 아예 만들지 않는다. 이미 허용된 상태에서는
+ * `launch`가 대화상자 없이 즉시 답하므로, 그 경로에서 카운터가 올라가면 사용자가 본 적 없는
+ * 요청이 설정 화면 몫까지 소진시킨다 — 그래서 요청 직전에 시스템 값을 확인한다.
+ */
+@Composable
+private fun RequestNotificationPermissionEffect(
+    shouldRequest: Boolean,
+    onRequested: () -> Unit,
+    onResult: (Boolean) -> Unit,
+) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = onResult,
+    )
+    LaunchedEffect(shouldRequest) {
+        if (!shouldRequest) return@LaunchedEffect
+        val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) return@LaunchedEffect
+        onRequested()
+        launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 }
 
@@ -330,6 +467,8 @@ private fun NavKey?.analyticsScreenName(): String = when (this) {
     ArchiveRoute -> "archive"
     SettingsRoute -> "settings"
     PrivacyRoute -> "privacy"
+    NotificationSettingsRoute -> "notification_settings"
+    is TimerRoute -> "timer"
     else -> "unknown"
 }
 

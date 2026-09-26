@@ -1,0 +1,99 @@
+# Untangle (Android)
+
+ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
+멀티모듈 + vertical slice 아키텍처. 모듈 목록의 정본은 `settings.gradle.kts`.
+
+**스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit + OkHttp + kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 36 / Java 17.
+
+**정본 문서**
+
+| 무엇 | 어디 |
+| --- | --- |
+| 제품 동작 | `docs/product/screen-flow-v1.md` |
+| 구조·계약·제품 결정 이력 | `docs/decisions/changelog.md` |
+| 모듈 경계·허용 의존성 | `.claude/skills/module-dependency-contract/SKILL.md` |
+| 모듈 수준 제약 | 각 모듈의 `CLAUDE.md` |
+
+**빌드 검증** (로컬 작업용 — 리뷰 대상 아님)
+
+```bash
+./gradlew :app:assembleDevDebug     # 개발 축
+./gradlew :app:assembleProdRelease  # 스토어 축(R8) — 한쪽만으로는 못 잡는다
+```
+
+> 루트 `CLAUDE.md`의 하네스 절(superpowers · `.claude/agents` · 스킬 위임 · issue/spec 절차)은 Claude Code 세션 전용이다. Codex는 이 파일과 모듈 `CLAUDE.md`, 위 정본 문서만 따른다.
+
+---
+
+## Code Review Rules
+
+### 리뷰 언어
+
+- 리뷰 코멘트·요약·제안 설명은 전부 한국어로 쓴다. 영어는 식별자(심볼·파일명·모듈명)·에러 메시지·코드 인용에만 쓴다.
+
+### 모듈 의존성 방향
+
+- 허용 방향은 `app → feature/* → core/*` 하나뿐이다. diff가 `feature → feature`, `core → feature`, `core → app` 엣지를 새로 만들면 지적한다.
+- 안전한 경로: 피처 간 공유가 필요하면 `core`로 올리거나 `app` 컴포지션 루트에서 배선한다. 진짜 공유 도메인은 `:feature:<name>:common:domain` 스코프 서브모듈로 제한 노출한다.
+- 예외(정상): `app`은 로그인 게이트 판정을 위해 `core:auth`(판정 전용)·`core:datastore`(루트 소유 상태 전용)를 직접 의존한다. 피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.
+- 공유 도메인 버킷(`core:model` 류)을 새로 만들지 않는다. 도메인은 피처 `domain/` 소유다.
+
+### 피처 내부 구조와 가시성
+
+- 피처 내부는 `presentation/` + `data/`(`remote/{dto,service,datasource}` · `di/` · `repository/` 구현) + `domain/`(`model` · `usecase` · `repository` 인터페이스)이다. `di/`는 `data/`의 직계 자식이다.
+- 피처 밖으로 나가는 `public` 심볼은 진입점 Route뿐이다. 새로 생긴 `public`은 `internal`이어야 하지 않은지 묻는다.
+- `domain/`은 `core:common`을 의존하지 않는다. `core:common` 유틸이 필요한 저장 값 계산은 `data/repository/`가, 화면 입력·표시용 시각 변환(피커 벽시계 시각 ↔ `Instant`)은 `presentation`이 맡는다.
+
+### 네트워크·인증 계약
+
+- 피처 Retrofit service는 `Response<Dto>`를 반환하고 `checkResponse`로 언랩한다. 공통 성공 래퍼나 결과 CallAdapter를 새로 도입하면 지적한다 — `core:network`는 전송 요소(구성된 `Retrofit` · 인터셉터 · `checkResponse` · 에러 계약 · `TokenProvider`/`TokenRefresher` seam)만 제공한다.
+- `IOException`은 매핑 없이 전파한다. 도메인 에러 번역의 단일 지점은 피처 Repository의 `runCatching` 3분기(HTTP / 오프라인 / 기타)다. 그 밖에서 에러를 삼키거나 번역하면 지적한다.
+- 에러 **본문 파싱은 피처 소유**다. `core:network`로 올리지 않는다.
+- 토큰 문자열은 `core:auth` 밖으로 나가지 않는다. 다른 모듈이 raw 토큰을 읽거나, 로그·analytics·크래시 리포트에 실으면 **P0**로 올린다. 다른 피처는 `core:network`의 `TokenProvider` seam으로만 인증 요청을 보낸다.
+
+### 문자열 리소스
+
+- 사용자에게 보이는 카피는 그 모듈 `res/values/strings.xml`에 둔다. 코드에 리터럴로 적으면 지적한다.
+- 키는 `<모듈접두>_<표면>_<역할>`, 접근성 라벨은 `_cd_`. 접두: `todo_` · `chat_` · `settings_` · `login_` · `notification_` · `onboarding_` · `timer_` · `widget_` · `ui_` · `ds_` · `app_`.
+- 새 키를 추가하기 전에 **같은 모듈 파일에 같은 값이 이미 있는지** 확인한다 — 모듈 내 값 중복은 `:app`의 `StringResourceHygieneTest`가 실패로 잡는다.
+- 모듈을 넘나드는 동일 값은 **의도된 허용**이다. 합치라고 요구하지 않는다.
+- 값이 같아도 뜻이 다르면 합치지 않는다(예: 신고 고지는 chat만 대화 내용을 함께 보내므로 settings와 별개 키다).
+- 리소스로 옮기면 안 되는 것: 서버로 보내는 페이로드 문자열 · `@Serializable` 상태에 얼려지는 텍스트 · 로그·analytics 키.
+- `@Composable` 밖에서 만드는 문구는 `core:common`의 `UiText`(`Res`/`Raw`)로 싣고 `asString()`(컴포지션) 또는 `resolve(context)`(코루틴)로 해석한다.
+
+### 테스트가 실제로 무엇을 잠그는가
+
+- 유닛 테스트에서 `R.string.*`은 전부 `0`이다(스텁 `R.jar`). 리소스 id 비교로 문구를 구분하는 단언은 항상 참이라 **vacuous**하다 — 타입·인자로 단언하도록 지적한다.
+- 검증 가능한 새 불변식은 주석이 아니라 테스트로 잠근다. 정본 3층: 테스트 > 모듈 `CLAUDE.md` > 그 자리 주석.
+
+### R8 / prodRelease 축
+
+- 리플렉션 · `@Serializable` 계약 · Hilt/Room 생성 코드 경계 · keep 규칙을 건드리는 diff는 `devDebug`에서 green이어도 `prodRelease`에서 깨질 수 있다. 그런 변경엔 R8 영향 가능성을 명시적으로 짚는다.
+
+### 구조를 늘리는 변경
+
+- 새 인터페이스 · 위임 어댑터 · seam · 우회 · 방어 검증 · 정본이 있는데 만드는 리소스/자산 사본에는 하나만 묻는다: **"이걸 없애면 무엇이 깨지나?"** 답이 "관례라서" · "나중에 필요할 수도" · "혹시 몰라서"면 제거를 제안한다.
+- 호출자가 0인 코드는 자동으로 죽은 코드가 아니다. **"죽은 코드"와 "배선 누락"을 먼저 가른다.**
+- 선례를 복제하는 변경은 그 선례가 적은 근거가 지금 모듈에도 성립하는지 `build.gradle.kts`로 확인한다 — 조건부 근거를 일반 관례로 읽어 자산을 복제한 실사례가 있다.
+
+### 주석
+
+- 주석은 **현재형 제약·근거만** 남긴다. 변경 서사("옛 X 대신", "#N에서 바뀜")와 코드가 이미 말하는 what 중복은 지적한다.
+- 이슈 번호는 TODO에만 쓴다. 처리된 TODO는 통삭제한다.
+- `internal` 심볼의 서술형 KDoc은 삭제가 기본이다 — "코드만으로 복원 불가 + 다음 편집자가 실수할 사실"일 때만 1~2줄 남긴다.
+
+### PR 범위와 문서 동조
+
+- 하나의 PR은 **하나의 issue만** 닫는다. 여러 sub-issue가 한 diff에 섞이면 지적한다. 선행 issue가 있으면 그 브랜치를 base로 쌓는다(stacked PR).
+- 모듈 분리 · 소유권 이관 · 리네임을 담은 PR은 영향받는 모듈 `CLAUDE.md`의 소비처 서술("누가 이걸 쓰는가")과 "여기 두는 것" 인벤토리를 함께 갱신한다. 못 갱신했으면 그 사실이 PR 본문에 적혀 있어야 한다.
+- 모듈 `CLAUDE.md`는 **현재형 제약만** 담는다. diff가 모듈 `CLAUDE.md`에 이슈 번호 · 날짜 · "옛 X 대신" · "이번에 ~를 했다" 류의 **변경 서사를 추가**하면 지적한다 — 고칠 방법은 그 사실이 적힌 기존 문장을 현재 상태로 덮어쓰는 것이다. 파일별 인벤토리, 테스트가 이미 잠근 동작의 산문 재서술도 같은 지적 대상이다.
+- 모듈 `CLAUDE.md`에 새 결정 근거가 들어왔는데 같은 PR에 `docs/decisions/changelog.md` 행이 없으면 지적한다. 결정 이력의 자리는 changelog 하나다.
+- 모듈 `CLAUDE.md`가 심볼 · 파라미터 · 파일 이름을 말하는데 같은 diff가 그 이름을 바꾸거나 지웠다면, 문서가 함께 고쳐졌는지 확인한다.
+- 구조 변경(모듈 추가/제거/리네임 · 의존성 방향 변경)은 `docs/decisions/changelog.md`에 행이 추가돼야 한다.
+
+### 리뷰하지 않을 것
+
+- 포매팅 · lint · import 정렬 등 기계적 검사.
+- 커밋 메시지 문구, 브랜치 이름.
+- 빌드 성공 여부 — 로컬 `gradle-build-check`가 담당한다.
+- 모듈 간 문자열 값 중복(위 규칙대로 의도된 허용이다).

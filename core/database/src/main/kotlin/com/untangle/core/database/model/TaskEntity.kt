@@ -77,4 +77,16 @@ data class TaskEntity(
     /** soft delete 시각; null = 살아 있는 행. 하드 DELETE 금지. */
     @ColumnInfo(name = "deleted_at")
     val deletedAt: String? = null,
+    /**
+     * 사용자가 정한 알림 시각(UTC ISO-8601 밀리초, [createdAt]과 같은 포맷); null = 알림 없음.
+     * 마감 축([dueDate]·[dueTime]·[reminderMinutesBefore])과 무관한 별개 축이다.
+     */
+    @ColumnInfo(name = "remind_at")
+    val remindAt: String? = null,
+    /** 이 행에 누적된 집중 초. `focus_records` 구간 합의 사본이며, 어긋나면 그쪽이 정본이다. */
+    @ColumnInfo(name = "focused_seconds", defaultValue = "0")
+    val focusedSeconds: Int = 0,
+    /** 완료로 바뀐 시각([createdAt]과 같은 포맷); null = 완료 상태가 아니다. */
+    @ColumnInfo(name = "completed_at")
+    val completedAt: String? = null,
 )

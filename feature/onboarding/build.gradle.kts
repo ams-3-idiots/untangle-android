@@ -1,5 +1,6 @@
 plugins {
     id("untangle.android.feature")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -7,10 +8,13 @@ android {
 }
 
 dependencies {
-    implementation(projects.core.datastore)
+    implementation(projects.core.database)
 
-    // SideEffect.ExitApp이 쓰는 LocalActivity — feature convention 기본 의존에 없다.
-    implementation(libs.androidx.activity.compose)
+    implementation(projects.core.network)
+    implementation(libs.retrofit.core)
+    implementation(libs.kotlinx.serialization.json)
+
+    implementation(projects.core.datastore)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

@@ -3,7 +3,7 @@ package com.untangle.feature.todo.presentation.archive
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
-import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.Todo
 
 internal interface ArchiveContract {
 

@@ -1,8 +1,9 @@
 package com.untangle.feature.todo.domain.usecase
 
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.todo
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -11,7 +12,7 @@ import org.junit.Test
 /** ARCHIVED는 `status != DONE`이라 되살아나는 게 아니라 완료된다. */
 class ToggleTodoUseCaseTest {
 
-    private val repository = mockk<TodoRepository>(relaxUnitFun = true)
+    private val repository = mockk<TodoRepository>(relaxUnitFun = true).also { coEvery { it.setStatus(any(), any()) } returns null }
     private val useCase = ToggleTodoUseCase(repository)
 
     @Test

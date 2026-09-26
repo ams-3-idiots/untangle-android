@@ -4,549 +4,403 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.tti.TtiOutcome
-import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.base.BaseViewModel
-import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
-import com.untangle.core.navigation.ChatStartMode
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.ChatOutcome
-import com.untangle.feature.chat.domain.model.Task
-import com.untangle.feature.chat.domain.model.CommittedTask
-import com.untangle.feature.chat.domain.model.DecomposeResult
-import com.untangle.feature.chat.domain.model.Importance
+import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ReportType
-import com.untangle.feature.chat.domain.model.SavedTodo
+import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TurnOutcome
+import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
+import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
+import com.untangle.feature.chat.presentation.contract.constants.Greeting
+import com.untangle.feature.chat.presentation.contract.constants.GreetingHistory
+import com.untangle.feature.chat.presentation.contract.constants.RestartNotice
+import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
+import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
+import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
+import com.untangle.feature.chat.presentation.contract.constants.splitMoreText
+import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
+import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
+import com.untangle.feature.chat.presentation.contract.state.dumpCard
+import com.untangle.feature.chat.presentation.contract.state.resultId
+import com.untangle.feature.chat.presentation.contract.state.sessionId
+import com.untangle.feature.chat.presentation.contract.state.splitCard
+import com.untangle.feature.chat.presentation.contract.state.toStored
+import com.untangle.feature.chat.presentation.contract.state.toTask
+import com.untangle.feature.chat.presentation.contract.state.toUiState
+import com.untangle.feature.chat.presentation.contract.state.turnIndex
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import java.util.UUID
 import javax.inject.Inject
 
-private const val KEY_HISTORY = "chat_history"
+// 프로세스 데스 복원은 ChatSheet의 rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지 않으므로
+// 이 값이 복원 여부의 유일한 표식이다.
+private const val KEY_ENTERED = "chat.entered"
 
-private const val ONBOARDING_DECOMPOSE_RETRIES = 1
+/** 대화 엔드포인트 턴의 TTI trace — 이름은 임시(개요 U8 미결). */
+private const val TTI_TURN = "chat:turn"
 
-/**
- * 이 플래그가 없으면 새로운 락이 생긴다: 진입 시 기록하는 완료 플래그가 착지하기 전에 프로세스가
- * 죽으면 게이트는 여전히 시트를 강제하는데, [com.untangle.feature.chat.ChatSheet]의
- * `rememberSaveable initialized` 가드는 복원되어 `Enter`를 다시 쏘지 않는다 → 온보딩 시드가 없는
- * dismiss 불가 시트만 남는다.
- */
-private const val KEY_ONBOARDING = "chat.onboarding"
+/** 전사를 한 번에 불러오는 행 수(대화 약 15번). 위쪽 끝에 닿으면 이만큼씩 늘린다. */
+internal const val TRANSCRIPT_PAGE_SIZE = 30
 
-/**
- * 함께 저장해 프로세스 데스 복원이 **fresh** 결과 id를 이어 발급하게 한다: 복원된 스크롤백엔 죽기
- * 전 `"bd_result#n"` 버블이 남아 있어, 카운터를 0부터 다시 세면 새 턴이 그 id를 재사용한다(신고가
- * 두 줄을 대상으로 지목).
- */
-private const val KEY_TURN_SEQ = "chat.turn_seq"
-
-private fun restoreInitialHistory(handle: SavedStateHandle): List<ChatMessage> {
-    if (handle.get<Boolean>(KEY_ONBOARDING) == true) return onboardingGreetingHistory()
-    val restored = handle.get<String>(KEY_HISTORY)?.let { json ->
-        runCatching { Json.decodeFromString<List<ChatMessage>>(json) }.getOrNull()
-    }
-    return restored?.takeIf { it.isNotEmpty() } ?: greetingHistory()
-}
-
-/**
- * 쪼개기의 분리 축은 **요청 종류**(`startDecompose`/`continueDecompose`)다 — 이름은 추적을 **열 때**
- * 정해져야 하므로(Firebase `Trace` 이름은 생성 시 고정) 응답 모양(되묻는 질문이냐 단계 목록이냐)은
- * 축이 될 수 없다. 둘은 강하게 상관하지만 동치는 아니다.
- */
-private object ChatTti {
-    const val BRAIN_DUMP = "chat:brain_dump"
-
-    // 도달 경로 없음 — 진입 정책이 오늘 배정 개수로 대화를 정하면서 4모드 칩이 은퇴했고, QuickAdd·
-    // WhatNow로 들어갈 방법이 남아 있지 않다. 콘솔에서 이 두 지표는 영원히 비어 있다(핸들러·서버
-    // API는 살아 있어, 진입점이 돌아오면 계측도 그대로 발화한다).
-    const val QUICK_ADD = "chat:quick_add"
-    const val WHAT_NOW = "chat:what_now"
-
-    const val SPLIT_START = "chat:split_start"
-    const val SPLIT_CONTINUE = "chat:split_continue"
-}
-
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
-    private val repository: ChatRepository,
+    private val chatRepository: ChatRepository,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
     private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
-    ChatContract.State(
-        history = restoreInitialHistory(savedStateHandle),
-        turnSeq = savedStateHandle.get<Int>(KEY_TURN_SEQ) ?: 0,
-    ),
+    ChatContract.State(),
 ) {
 
-    /**
-     * 계측 원장 — `reduce`는 순수해야 하므로 시각·UUID는 [ChatContract.State] 밖에 둔다. 시계는
-     * [System.nanoTime]: 벽시계는 시각 보정·타임존 변경에 점프하고 `SystemClock`은 JVM 유닛
-     * 테스트에서 not-mocked로 던진다.
-     */
-    private var turnPromptAt: Long = nowMs()
-    private var splitStartedAt: Long? = null
-    private var splitTaskId: String? = null
+    private val windowLimit = MutableStateFlow<Int?>(null)
 
     /**
-     * 지금까지 **뜬** 질문 수 = 화면에 있는 질문의 번호. 질문 이벤트와 답변 이벤트가 이 한 값을 함께
-     * 읽어 `(task_id, question_index)`로 조인된다 — 답한 횟수를 세면 [다시 쪼개기]가 낀 대화에서 같은
-     * 번호가 두 질문을 가리킨다.
-     */
-    private var splitQuestionsShown: Int = 0
-    private var splitRegenerated: Boolean = false
-    private var onboardingStartedAt: Long? = null
-    private var onboardingSavedCount: Int = 0
-
-    /**
-     * 할 일을 만드는 write는 한 번에 하나 — 저장 CTA·전송 버튼에 디바운스가 없고 상태는 write가
-     * **반환된 뒤에야** 서므로 상태만으로는 더블탭을 막을 수 없다(같은 항목이 두 벌 쓰인다).
+     * 할 일을 만드는 write는 한 번에 하나 — 저장 CTA에 디바운스가 없고 상태는 write가 **반환된
+     * 뒤에야** 서므로 상태만으로는 더블탭을 막을 수 없다(같은 항목이 두 벌 쓰인다).
      */
     private var writeInFlight = false
 
+    private class SheetLifetime(
+        val startedAtNanos: Long = System.nanoTime(),
+        var turns: Int = 0,
+        var cardsSaved: Int = 0,
+    )
+
+    private var sheetLifetime: SheetLifetime? = null
+
+    fun onSheetShown(): Boolean {
+        if (sheetLifetime != null) return false
+        sheetLifetime = SheetLifetime()
+        return true
+    }
+
+    fun onSheetClosed() {
+        val lifetime = sheetLifetime ?: return
+        sheetLifetime = null
+        analyticsHelper.logChatClosed(
+            turns = lifetime.turns,
+            cardsSaved = lifetime.cardsSaved,
+            elapsedMs = (System.nanoTime() - lifetime.startedAtNanos) / 1_000_000L,
+        )
+    }
+
     /**
-     * 복원된 일반 세션의 진입 재판정(아래 init) — **온보딩 진입이 확정되면 취소한다**. 판정은
-     * `homeSnapshot()` 조회를 기다렸다 `EntryResolved`를 쏘는데, 그 사이 도착한
-     * `Enter(onboarding = true)`가 세운 시드를 늦게 도착한 판정이 덮는다.
+     * 진입 준비 — 포인터가 서고 그 대화의 첫 창이 State에 착지할 때까지다. 새 진입은 옛 것을 취소한다.
      */
     private var entryRestoreJob: Job? = null
 
     init {
         viewModelScope.launch {
-            var wasVisible = false
-            uiState.collect { state ->
-                val visible = state.splitPickVisible
-                if (visible && !wasVisible) logCandidateExposure(state)
-                wasVisible = visible
-            }
+            windowLimit.filterNotNull()
+                .flatMapLatest { limit ->
+                    chatRepository.observeConversation(limit).map { limit to it }
+                }
+                .collect { (limit, window) ->
+                    // 구독이 바뀌기 전에 이미 방출된 옛 창은 버린다.
+                    if (limit != windowLimit.value) return@collect
+                    if (window != null) {
+                        dispatch(ChatContract.Event.ConversationLoaded(window))
+                    } else {
+                        // wipe로 포인터가 사라졌다 — 옛 대화를 쥐면 다음 진입이 다시 열지 않는다.
+                        windowLimit.value = null
+                        dispatch(ChatContract.Event.ConversationCleared)
+                    }
+                }
         }
 
-        viewModelScope.launch {
-            uiState.map { it.history }.distinctUntilChanged().collect { history ->
-                savedStateHandle[KEY_HISTORY] = Json.encodeToString(history)
-            }
-        }
-
-        viewModelScope.launch {
-            uiState.map { it.turnSeq }.distinctUntilChanged().collect { turnSeq ->
-                savedStateHandle[KEY_TURN_SEQ] = turnSeq
-            }
-        }
-
-        viewModelScope.launch {
-            repository.observeUserName().collect { name ->
-                dispatch(ChatContract.Event.UserNameChanged(name))
-            }
-        }
-
-        if (savedStateHandle.get<Boolean>(KEY_ONBOARDING) == true) {
-            enterOnboarding()
-        } else if (savedStateHandle.get<String>(KEY_HISTORY) != null) {
-            entryRestoreJob = viewModelScope.launch { resolveEntry() }
-        }
+        if (savedStateHandle.get<Boolean>(KEY_ENTERED) == true) enterChat()
     }
 
     override fun handleIntent(intent: ChatContract.Intent) {
         when (intent) {
-            is ChatContract.Intent.Enter -> onEnter(intent.itemId, intent.onboarding, intent.startMode)
+            ChatContract.Intent.Enter -> onEnter()
 
-            is ChatContract.Intent.SelectMode ->
-                dispatch(ChatContract.Event.ModeSelected(intent.mode))
+            is ChatContract.Intent.SendTurn -> onSendTurn(intent.text)
 
-            is ChatContract.Intent.Send -> onSend(intent.text)
-
-            is ChatContract.Intent.ToggleCard ->
-                dispatch(ChatContract.Event.CardToggled(intent.id))
-
-            is ChatContract.Intent.OpenCardDetail ->
-                dispatch(ChatContract.Event.CardDetailOpened(intent.id))
-
-            ChatContract.Intent.CloseCardDetail ->
-                dispatch(ChatContract.Event.CardDetailClosed)
-
-            is ChatContract.Intent.UpdateCardDraft ->
-                dispatch(
-                    ChatContract.Event.CardDraftUpdated(
-                        id = intent.id,
-                        draft = CardDraft(intent.title, intent.memo, intent.importance, intent.minutes),
-                    ),
-                )
-
-            ChatContract.Intent.Regenerate -> onRegenerate()
-
-            is ChatContract.Intent.ToggleSplitPick ->
-                dispatch(ChatContract.Event.SplitPickToggled(intent.id))
-
-            ChatContract.Intent.ConfirmSplitPick -> onConfirmSplitPick()
-
-            ChatContract.Intent.DeclineSplit -> onDeclineSplit()
-
-            ChatContract.Intent.GoHome -> onGoHome()
-
-            ChatContract.Intent.SheetClosed -> onSheetClosed()
-
-            is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.id)
+            is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.target)
 
             is ChatContract.Intent.ReportMessage ->
-                dispatch(ChatContract.Event.ReportOpened(intent.id))
+                dispatch(ChatContract.Event.ReportOpened(intent.target))
 
             is ChatContract.Intent.SubmitReport -> onSubmitReport(intent.typeIndex, intent.detailText)
 
             ChatContract.Intent.DismissReport ->
                 dispatch(ChatContract.Event.ReportClosed)
 
-            ChatContract.Intent.Commit -> onCommit()
+            is ChatContract.Intent.TapDumpChip -> {
+                analyticsHelper.logChatChipTapped(CardType.Dump)
+                replaceGreeting(DumpIntros.getOrElse(intent.introIndex) { DumpIntros.first() })
+            }
+
+            ChatContract.Intent.TapSplitChip -> {
+                analyticsHelper.logChatChipTapped(CardType.Split)
+                replaceGreeting(SplitIntro)
+            }
+
+            is ChatContract.Intent.EnterSplitTarget -> onEnterSplitTarget(intent.itemId)
+
+            is ChatContract.Intent.ToggleDumpItem ->
+                currentState.findDumpCard(intent.cardId)?.let { card ->
+                    rewrite(card.copy(checked = card.checked.toggle(intent.taskId)))
+                }
+
+            is ChatContract.Intent.SaveDumpCard -> onSaveDumpCard(intent.cardId)
+
+            is ChatContract.Intent.SplitMore -> onSplitMore(intent.cardId)
+
+            is ChatContract.Intent.EditSplitCard -> onEditSplitCard(intent)
+
+            is ChatContract.Intent.SaveSplitCard -> onSaveSplitCard(intent.cardId)
+
+            ChatContract.Intent.LoadMore -> {
+                val limit = windowLimit.value
+                if (limit != null) {
+                    windowLimit.value = limit + TRANSCRIPT_PAGE_SIZE
+                }
+            }
+
+            ChatContract.Intent.RequestRestart ->
+                dispatch(ChatContract.Event.RestartRequested(visible = true))
+
+            ChatContract.Intent.DismissRestart ->
+                dispatch(ChatContract.Event.RestartRequested(visible = false))
+
+            ChatContract.Intent.ConfirmRestart -> onConfirmRestart()
         }
     }
 
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
-            is ChatContract.Event.EntryResolved -> {
-                val frozen = state.freeze()
-                val turns = entryTurns(event.entry)
-                ChatContract.State(
-                    // 복원은 이미 그 안내로 끝나는 history를 되살린 뒤 판정을 다시 세운다 — 그대로
-                    // 붙이면 같은 버블이 두 번 보인다(세션 중 재판정은 꼬리가 달라 그대로 붙는다).
-                    history = if (turns.isNotEmpty() && frozen.takeLast(turns.size) == turns) {
-                        frozen
-                    } else {
-                        frozen + turns
-                    },
-                    entry = event.entry,
-                    pickTargets = event.candidates,
-                    mode = when (event.entry) {
-                        ChatEntry.FreshStart -> ChatMode.BrainDump
-                        else -> ChatMode.None
-                    },
-                    chipEntered = false,
-                    // BD 인트로는 entryTurns가 아니라 activeSegment가 그리므로 위 꼬리 비교로는
-                    // 안 걸린다 — 복원된 스크롤백이 이미 그 턴을 얼려 두고 있으면 다시 그리지 않는다.
-                    introShown = frozen.any { it is ChatMessage.Ai && it.id == BD_INTRO_ID },
-                    turnSeq = state.turnSeq,
-                    thumbsUpIds = state.thumbsUpIds,
-                    reportedIds = state.reportedIds,
-                    userName = state.userName,
-                    onboarding = state.onboarding,
-                )
-            }
+            is ChatContract.Event.ConversationLoaded -> state.copy(sessionHistory = event.window.toUiState())
 
-            // Fresh-State 재구성의 승계 규율(모든 분기 공통): turnSeq·피드백 세트·userName·
-            // onboarding·entry·pickTargets를 반드시 실어 나른다 — 빠뜨리면 이름·온보딩 세션·피드백
-            // 표시가 조용히 사라지고 리셋된 카운터는 결과 id를 재발급하며, pickTargets를 날리면
-            // [쪼개기] 칩 경로에서 대상 선택 카드가 빈 채로 열린다.
-            is ChatContract.Event.ModeSelected ->
-                ChatContract.State(
-                    history = state.freeze(),
-                    mode = event.mode,
-                    chipEntered = true,
-                    turnSeq = state.turnSeq,
-                    entry = state.entry,
-                    pickTargets = state.pickTargets,
-                    thumbsUpIds = state.thumbsUpIds,
-                    reportedIds = state.reportedIds,
-                    userName = state.userName,
-                    onboarding = state.onboarding,
-                )
+            ChatContract.Event.ConversationCleared -> ChatContract.State()
 
-            is ChatContract.Event.ContextEntered ->
-                ChatContract.State(
-                    history = state.freeze() + listOfNotNull(
-                        ChatMessage.User(event.title).takeIf { event.echoTitle },
-                    ),
-                    mode = ChatMode.Split,
-                    splitTarget = event.title,
-                    splitTargetId = event.id,
-                    fromContext = true,
-                    chipEntered = false,
-                    thinking = true,
-                    turnSeq = state.turnSeq + 1,
-                    entry = state.entry,
-                    pickTargets = state.pickTargets,
-                    thumbsUpIds = state.thumbsUpIds,
-                    reportedIds = state.reportedIds,
-                    userName = state.userName,
-                    onboarding = state.onboarding,
-                )
+            is ChatContract.Event.EntryResolved -> state.copy(splitTargets = event.targets)
 
-            is ChatContract.Event.SplitTargetCreated ->
-                ChatContract.State(
-                    history = state.freeze() + ChatMessage.User(event.title),
-                    mode = ChatMode.Split,
-                    splitTarget = event.title,
-                    splitTargetId = event.id,
-                    fromContext = false,
-                    chipEntered = false,
-                    thinking = true,
-                    turnSeq = state.turnSeq + 1,
-                    entry = state.entry,
-                    pickTargets = state.pickTargets,
-                    thumbsUpIds = state.thumbsUpIds,
-                    reportedIds = state.reportedIds,
-                    userName = state.userName,
-                    onboarding = state.onboarding,
-                )
-
-            is ChatContract.Event.TurnSubmitted -> when {
-                state.mode == ChatMode.None || state.committed ->
-                    ChatContract.State(
-                        history = state.freeze(),
-                        mode = ChatMode.BrainDump,
-                        chipEntered = false,
-                        userText = event.text,
-                        turnSeq = state.turnSeq + 1,
-                        entry = state.entry,
-                        pickTargets = state.pickTargets,
-                        thumbsUpIds = state.thumbsUpIds,
-                        reportedIds = state.reportedIds,
-                        userName = state.userName,
-                        onboarding = state.onboarding,
-                    )
-
-                // 직전 교환을 얼려 위에 남긴다 — copy로 userText만 덮으면 이어지는 ThinkingStarted가
-                // 결과를 지워 직전 교환이 통째로 사라진다.
-                state.userText != null ->
-                    ChatContract.State(
-                        history = state.freeze(),
-                        mode = state.mode,
-                        chipEntered = false,
-                        introShown = true,
-                        userText = event.text,
-                        turnSeq = state.turnSeq + 1,
-                        entry = state.entry,
-                        pickTargets = state.pickTargets,
-                        thumbsUpIds = state.thumbsUpIds,
-                        reportedIds = state.reportedIds,
-                        userName = state.userName,
-                        onboarding = state.onboarding,
-                    )
-
-                else -> state.copy(userText = event.text, turnSeq = state.turnSeq + 1)
-            }
-
-            is ChatContract.Event.SplitContinued ->
+            ChatContract.Event.TurnSent ->
                 state.copy(
-                    history = state.freeze() + ChatMessage.User(event.text),
-                    assistantText = null,
-                    resultCards = emptyList(),
-                    splitOptions = emptyList(),
-                    resultVisible = false,
-                    thinking = true,
-                    onboardingFailure = null,
-                    turnSeq = state.turnSeq + 1,
-                    cardDrafts = emptyMap(),
-                    detailCardId = null,
+                    loading = true,
+                    options = emptyList(),
                 )
 
-            is ChatContract.Event.CardToggled ->
-                if (event.id in state.checkedCardIds) {
-                    state.copy(checkedCardIds = state.checkedCardIds - event.id)
-                } else {
-                    state.copy(checkedCardIds = state.checkedCardIds + event.id)
-                }
-
-            ChatContract.Event.OnboardingStarted ->
-                ChatContract.State(
-                    history = onboardingGreetingHistory(),
-                    mode = ChatMode.Split,
-                    chipEntered = false,
-                    onboarding = true,
-                    userName = state.userName,
+            is ChatContract.Event.TurnReceived ->
+                state.copy(
+                    loading = false,
+                    options = when (val turn = event.turn) {
+                        is ChatTurn.Chat -> turn.options
+                        is ChatTurn.Tasks -> turn.options
+                        is ChatTurn.Unknown -> emptyList()
+                    },
                 )
 
-            is ChatContract.Event.SplitPickToggled ->
-                state.copy(splitPickId = if (state.splitPickId == event.id) null else event.id)
-
-            ChatContract.Event.SplitSkipped ->
-                ChatContract.State(
-                    history = state.freeze() + ChatMessage.User(SPLIT_SKIP_LABEL),
-                    mode = ChatMode.None,
-                    turnSeq = state.turnSeq,
-                    entry = state.entry,
-                    pickTargets = state.pickTargets,
-                    thumbsUpIds = state.thumbsUpIds,
-                    reportedIds = state.reportedIds,
-                    userName = state.userName,
-                    onboarding = state.onboarding,
-                )
-
-            is ChatContract.Event.CardDetailOpened ->
-                state.copy(detailCardId = event.id)
-
-            ChatContract.Event.CardDetailClosed ->
-                state.copy(detailCardId = null)
-
-            is ChatContract.Event.CardDraftUpdated ->
-                state.copy(cardDrafts = state.cardDrafts + (event.id to event.draft))
+            ChatContract.Event.TurnFailed -> state.copy(loading = false)
 
             is ChatContract.Event.ThumbsUpToggled ->
                 state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
 
-            is ChatContract.Event.ReportOpened -> state.copy(reportTargetId = event.id)
+            is ChatContract.Event.ReportOpened -> state.copy(reportTarget = event.target)
 
-            ChatContract.Event.ReportClosed -> state.copy(reportTargetId = null)
+            ChatContract.Event.ReportClosed -> state.copy(reportTarget = null)
 
             is ChatContract.Event.ReportSubmitted ->
                 state.copy(reportedIds = state.reportedIds + event.id)
 
-            // 인사만 남기는 풀 리셋 — userName은 유지한다(onEnter가 매 오픈 dispatch하므로 떨구면
-            // 인사가 잠깐 탈개인화된다). turnSeq 0 + 피드백 세트 클리어 = 재사용될 id에 유령 표시 없음.
-            ChatContract.Event.FlowReset ->
-                ChatContract.State(
-                    history = greetingHistory(),
-                    userName = state.userName,
-                )
+            is ChatContract.Event.RestartRequested -> state.copy(restartDialogVisible = event.visible)
 
-            // 둘 다 새 AI 턴이라 +1 — BD/AD/CV는 뒤따르는 TurnSubmitted가 한 번 더 올리지만 단조
-            // 증가 카운터라 값이 건너뛰어도 무방하다.
-            ChatContract.Event.Regenerated -> when (state.mode) {
-                ChatMode.BrainDump, ChatMode.QuickAdd, ChatMode.WhatNow ->
-                    ChatContract.State(
-                        history = state.freeze(),
-                        mode = state.mode,
-                        chipEntered = false,
-                        turnSeq = state.turnSeq + 1,
-                        entry = state.entry,
-                        pickTargets = state.pickTargets,
-                        thumbsUpIds = state.thumbsUpIds,
-                        reportedIds = state.reportedIds,
-                        userName = state.userName,
-                        onboarding = state.onboarding,
-                    )
-                ChatMode.Split ->
-                    ChatContract.State(
-                        history = state.freeze(),
-                        mode = ChatMode.Split,
-                        chipEntered = false,
-                        splitTarget = state.splitTarget,
-                        splitTargetId = state.splitTargetId,
-                        fromContext = state.fromContext,
-                        aiSessionId = state.aiSessionId,
-                        thinking = true,
-                        turnSeq = state.turnSeq + 1,
-                        entry = state.entry,
-                        pickTargets = state.pickTargets,
-                        thumbsUpIds = state.thumbsUpIds,
-                        reportedIds = state.reportedIds,
-                        userName = state.userName,
-                        onboarding = state.onboarding,
-                    )
-                ChatMode.None -> state
-            }
-
-            ChatContract.Event.ThinkingStarted ->
+            // 새 대화의 결과 버블 id(`turn#n`)는 옛 대화와 겹친다 — 피드백 표시를 비우지 않으면 유령 표시가 남는다.
+            ChatContract.Event.RestartConfirmed ->
                 state.copy(
-                    thinking = true,
-                    resultVisible = false,
-                    assistantText = null,
-                    resultCards = emptyList(),
-                    splitOptions = emptyList(),
-                    whatNowRec = null,
-                    onboardingFailure = null,
-                    checkedCardIds = emptySet(),
-                    splitPickId = null,
-                    savedTasks = emptyList(),
-                    cardDrafts = emptyMap(),
-                    detailCardId = null,
+                    restartDialogVisible = false,
+                    options = emptyList(),
+                    thumbsUpIds = emptySet(),
+                    reportedIds = emptySet(),
                 )
-
-            is ChatContract.Event.AiCardsRevealed ->
-                state.copy(
-                    thinking = false,
-                    resultVisible = event.cards.isNotEmpty(),
-                    assistantText = event.assistantText,
-                    resultCards = event.cards,
-                    splitOptions = event.options,
-                    onboardingFailure = null,
-                    aiSessionId = event.sessionId ?: state.aiSessionId,
-                    checkedCardIds = event.cards.map { it.id }.toSet(),
-                )
-
-            is ChatContract.Event.WhatNowRevealed ->
-                state.copy(
-                    thinking = false,
-                    resultVisible = true,
-                    assistantText = event.assistantText,
-                    whatNowRec = event.rec,
-                    aiSessionId = event.sessionId ?: state.aiSessionId,
-                )
-
-            ChatContract.Event.AiFailed -> state.copy(thinking = false)
-
-            is ChatContract.Event.OnboardingDecomposeFailed ->
-                state.copy(
-                    thinking = event.willRetry,
-                    onboardingFailure = if (event.willRetry) {
-                        OnboardingAiFailure.Retrying
-                    } else {
-                        OnboardingAiFailure.Exhausted
-                    },
-                )
-
-            is ChatContract.Event.Committed ->
-                state.copy(
-                    committed = true,
-                    savedCount = event.count,
-                    savedTitle = event.title,
-                    savedTasks = event.savedTasks,
-                    pickTargets = event.savedTasks,
-                    detailCardId = null,
-                )
-
-            is ChatContract.Event.UserNameChanged -> state.copy(userName = event.name)
         }
 
-    private fun onEnter(itemId: String?, onboarding: Boolean, startMode: ChatStartMode?) {
+    private fun onEnter() {
         // 오버레이 VM은 시트 close를 넘어 살아남는다 — 직전 오픈에서 결과를 못 보고 나간 턴을 여기서
         // 회수하지 않으면 다음 오픈의 턴 시간에 섞인다.
         tti.cancelAll()
-        if (onboarding) {
-            enterOnboarding()
-            return
-        }
-        // 일반 진입: 남은 온보딩 플래그를 지운다 — 이후 프로세스 데스 복원이 온보딩 경로로 새지 않게.
-        savedStateHandle[KEY_ONBOARDING] = false
-        dispatch(ChatContract.Event.FlowReset)
-        resetSplitLedger()
-        turnPromptAt = nowMs()
-        if (itemId != null) {
-            viewModelScope.launch {
-                val title = repository.getSplitTargetTitle(itemId) ?: "이 할 일"
-                dispatch(ChatContract.Event.ContextEntered(itemId, title))
-                startSplitLedger(itemId, SplitTrigger.EditSheet)
-                handleDecompose(ChatTti.SPLIT_START) {
-                    repository.startDecompose(title, instruction = null)
-                }
-            }
-            return
-        }
-        viewModelScope.launch { resolveEntry(startMode) }
+        savedStateHandle[KEY_ENTERED] = true
+        enterChat()
     }
 
-    private suspend fun resolveEntry(startMode: ChatStartMode? = null) {
-        val snapshot = repository.homeSnapshot()
-        dispatch(
-            ChatContract.Event.EntryResolved(
-                entry = if (startMode != null) ChatEntry.Standard else snapshot.toChatEntry(),
-                candidates = snapshot.activeTasks,
-            ),
-        )
-        // 위 분기와 반드시 짝으로 움직인다: 한쪽만 서면 startMode 진입이 모드 없이 열린다.
-        startMode?.let { dispatch(ChatContract.Event.ModeSelected(it.toChatMode())) }
-        turnPromptAt = nowMs()
+    /**
+     * 이미 대화를 구독 중이면(VM이 살아 있는 재진입) 그대로 둔다. 쪼개기 후보는 매번 다시 읽는다 —
+     * 프로세스 데스 복원 직후엔 State가 비어 있고, 시트가 닫혀 있는 동안 할 일이 바뀌었을 수 있다.
+     */
+    private fun enterChat() {
+        entryRestoreJob?.cancel()
+        entryRestoreJob = viewModelScope.launch {
+            if (windowLimit.value == null) open()
+            resolveEntry()
+        }
+    }
+
+    /**
+     * 포인터를 세우고(없으면 시드로 새 대화) 구독한 뒤, 그 대화의 창이 State에 착지해야 돌아온다 —
+     * 발화는 창이 준 conversationId에만 쓸 수 있다.
+     */
+    private suspend fun open() {
+        val conversationId = chatRepository.observeConversation(1).first()?.conversationId
+            ?: chatRepository.startConversation(GreetingHistory.map { it.toStored() })
+        windowLimit.value = TRANSCRIPT_PAGE_SIZE
+        uiState.first { it.sessionHistory.conversationId == conversationId }
+    }
+
+    /** 되돌리기 확인 — 새 대화로 옮기고 무슨 일이 있었는지 한 줄 남긴다. 옛 대화 행은 지우지 않는다. */
+    private fun onConfirmRestart() {
+        if (currentState.loading) return
+        dispatch(ChatContract.Event.RestartConfirmed)
+        viewModelScope.launch {
+            chatRepository.startConversation((listOf(RestartNotice) + GreetingHistory).map { it.toStored() })
+            // 더 불러온 창은 옛 대화의 것이다 — 새 대화는 첫 쪽부터.
+            windowLimit.value = TRANSCRIPT_PAGE_SIZE
+            resolveEntry()
+        }
+    }
+
+    /** 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */
+    private fun replaceGreeting(intro: MessageUiState.Ai) {
+        val conversationId = currentState.sessionHistory.conversationId ?: return
+        viewModelScope.launch { chatRepository.replaceMessage(conversationId, Greeting.id, intro.toStored()) }
+    }
+
+    /**
+     * 홈 카드 [쪼개기] — 세션 유무는 [onSendTurn]이 처리한다. 진입 준비를 **기다린 뒤** 얹는다: 포인터와 첫
+     * 창이 서기 전엔 발화를 쓸 대화가 없다.
+     */
+    private fun onEnterSplitTarget(itemId: String) {
+        viewModelScope.launch {
+            entryRestoreJob?.join()
+            val title = chatRepository.getSplitTargetTitle(itemId) ?: return@launch
+            onSendTurn(splitRequestText(title))
+        }
+    }
+
+    /**
+     * 체크한 것만 기기에 반영한다 — 이 카드의 항목은 서버 스냅샷에 이미 있으므로 `sent`는 비운다
+     * (기준선이 비면 [ChatRepository.applyTurn]이 "대기 중 사용자가 지운 것"으로 오인하지 않는다).
+     */
+    private fun onSaveDumpCard(cardId: String) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findDumpCard(cardId) ?: return
+        if (card.saved) return
+        val lifetime = sheetLifetime
+        val picked = card.items.filter { it.id in card.checked }
+        if (picked.isEmpty()) return
+        val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
+        launchWrite {
+            val created = chatRepository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
+            created.forEach { analyticsHelper.logTaskCreated(it, CardType.Dump) }
+            updateStored(conversationId, card.copy(saved = true))
+            if (lifetime != null && sheetLifetime === lifetime) lifetime.cardsSaved += 1
+            analyticsHelper.logChatCardSaved(
+                cardType = CardType.Dump,
+                offeredCount = card.items.size,
+                savedCount = picked.size,
+            )
+
+            onSendTurn(dumpSavedText(picked.map { it.title }), lifetime)
+        }
+    }
+
+    private fun onSplitMore(cardId: String) {
+        val state = currentState
+        // 전송이 무시되는 동안 잠그면 새 카드 없이 초안만 잃는다.
+        if (state.loading) return
+        val card = state.findSplitCard(cardId) ?: return
+        rewrite(card.copy(superseded = true))
+        analyticsHelper.logChatSplitMoreTapped(taskId = card.parent.id)
+        onSendTurn(splitMoreText(card.parent.title))
+    }
+
+    /** 카드가 진실 공급원이다 — 시트가 고친 초안을 그대로 반영한다. */
+    private fun onSaveSplitCard(cardId: String) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findSplitCard(cardId) ?: return
+        if (card.saved || card.superseded) return
+        val lifetime = sheetLifetime
+        val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
+        launchWrite {
+            val parent = card.parent
+            val created = chatRepository.applyTurn(sessionId, listOfNotNull(card.baseline?.toTask()), listOf(card.toTask()))
+            created.forEach { analyticsHelper.logTaskCreated(it, CardType.Split) }
+            // 반영이 만든 행은 전부 active다 — 체크된 채 저장된 단계만 뒤이어 완료로 돌린다.
+            val completedIds = chatRepository.markDone(card.subtasks.filter { it.isDone }.map { it.id }).toSet()
+            created.filter { it.parentId != null && it.id in completedIds }
+                .forEach { analyticsHelper.logCreatedSubtaskCompleted(it) }
+            updateStored(conversationId, card.copy(saved = true))
+            if (lifetime != null && sheetLifetime === lifetime) lifetime.cardsSaved += 1
+            analyticsHelper.logChatCardSaved(
+                cardType = CardType.Split,
+                offeredCount = card.subtasks.size,
+                savedCount = card.subtasks.size,
+            )
+            analyticsHelper.logTaskSplitSaved(
+                taskId = parent.id,
+                subtaskCount = card.subtasks.size,
+            )
+
+            onSendTurn(dumpSavedText(listOf(parent.title)), lifetime)
+        }
+    }
+
+    private fun onEditSplitCard(intent: ChatContract.Intent.EditSplitCard) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findSplitCard(intent.cardId) ?: return
+        if (card.saved || card.superseded) return
+        val fields = buildList {
+            if (card.parent.title != intent.parent.title) add(CardField.Title)
+            if (card.parent.estimatedMinutes != intent.parent.estimatedMinutes) add(CardField.Estimate)
+            if (card.parent.remindAt != intent.parent.remindAt) add(CardField.Reminder)
+            if (card.subtasks != intent.subtasks) add(CardField.Subtask)
+            if (card.parent.description != intent.parent.description) add(CardField.Memo)
+        }
+        if (fields.isEmpty()) return
+        launchWrite {
+            if (updateStored(conversationId, card.copy(parent = intent.parent, subtasks = intent.subtasks))) {
+                fields.forEach { analyticsHelper.logChatCardEdited(CardType.Split, it) }
+            }
+        }
+    }
+
+    /** 저장 전 카드의 초안을 고쳐 쓴다 — 화면은 저장소가 다시 방출한 창으로 바뀐다. */
+    private fun rewrite(card: MessageUiState) {
+        val conversationId = currentState.sessionHistory.conversationId ?: return
+        viewModelScope.launch { updateStored(conversationId, card) }
+    }
+
+    private suspend fun updateStored(conversationId: String, message: MessageUiState): Boolean {
+        val stored = message.toStored()
+        return chatRepository.updateMessage(conversationId, stored.messageId, stored.payload)
+    }
+
+    private suspend fun resolveEntry() {
+        dispatch(ChatContract.Event.EntryResolved(chatRepository.sessionTasks().map { it.toUiState() }))
     }
 
     private fun launchWrite(block: suspend () -> Unit) {
@@ -561,65 +415,10 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun ChatStartMode.toChatMode(): ChatMode = when (this) {
-        ChatStartMode.BRAIN_DUMP -> ChatMode.BrainDump
-    }
-
-    private fun enterOnboarding() {
-        entryRestoreJob?.cancel()
-        savedStateHandle[KEY_ONBOARDING] = true
-        dispatch(ChatContract.Event.OnboardingStarted)
-        resetSplitLedger()
-        turnPromptAt = nowMs()
-        onboardingStartedAt = nowMs()
-        onboardingSavedCount = 0
-        analyticsHelper.logOnboardingChatEntered()
-        viewModelScope.launch { runCatchingCancellable { repository.setOnboardingChatDone() } }
-    }
-
-    private fun onGoHome() {
-        analyticsHelper.logOnboardingCompleted(
-            savedCount = onboardingSavedCount,
-            elapsedMs = elapsedSince(onboardingStartedAt),
-        )
-        setSideEffect(ChatContract.SideEffect.NavigateHome)
-    }
-
-    private fun onSheetClosed() {
-        val startedAt = splitStartedAt ?: return
-        val state = currentState
-        analyticsHelper.logSplitAbandoned(
-            onboarding = state.onboarding,
-            taskId = splitTaskId,
-            lastQuestionIndex = splitQuestionsShown,
-            sawResult = state.resultVisible && state.resultCards.isNotEmpty(),
-            elapsedMs = nowMs() - startedAt,
-        )
-        resetSplitLedger()
-    }
-
-    private fun onConfirmSplitPick() {
-        val s = currentState
-        val pick = s.pickTargets.find { it.id == s.splitPickId } ?: return
-        dispatch(ChatContract.Event.ContextEntered(pick.id, pick.title, echoTitle = true))
-        startSplitLedger(pick.id, SplitTrigger.Candidate)
-        viewModelScope.launch {
-            handleDecompose(ChatTti.SPLIT_START) {
-                repository.startDecompose(pick.title, instruction = null)
-            }
-        }
-    }
-
-    private fun onDeclineSplit() {
-        if (currentState.onboarding) return
-        dispatch(ChatContract.Event.SplitSkipped)
-        viewModelScope.launch { resolveEntry() }
-    }
-
-    private fun onThumbsUp(id: String) {
-        val turningOn = id !in currentState.thumbsUpIds
-        dispatch(ChatContract.Event.ThumbsUpToggled(id))
-        if (turningOn) analyticsHelper.logEvent(EVENT_THUMBS_UP)
+    private fun onThumbsUp(target: ReportTargetUiState) {
+        val turningOn = target.turnId !in currentState.thumbsUpIds
+        dispatch(ChatContract.Event.ThumbsUpToggled(target.turnId))
+        if (turningOn) analyticsHelper.logChatAiThumbsUp(target.message.sessionId, target.message.turnIndex)
     }
 
     /**
@@ -629,14 +428,18 @@ internal class ChatViewModel @Inject constructor(
      */
     private fun onSubmitReport(typeIndex: Int, detailText: String?) {
         val s = currentState
-        val targetId = s.reportTargetId ?: return
+        val target = s.reportTarget ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
-        val sessionText = serializeTranscript(s.messages, targetId)
-        val sessionId = s.aiSessionId?.takeIf { it.isNotBlank() }
+        val sessionText = target.message.reportText()
+        val sessionId = target.message.sessionId?.takeIf { it.isNotBlank() }
+        val turnIndex = target.message.turnIndex
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
-            if (ok) dispatch(ChatContract.Event.ReportSubmitted(targetId))
+            if (ok) {
+                dispatch(ChatContract.Event.ReportSubmitted(target.turnId))
+                analyticsHelper.logChatReportSubmitted(sessionId, turnIndex, reportType)
+            }
             setSideEffect(
                 ChatContract.SideEffect.ReportDone(
                     if (ok) uiText(R.string.chat_report_submit_success)
@@ -646,498 +449,145 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun onCommit() {
-        val s = currentState
-        val items = when (s.mode) {
-            ChatMode.WhatNow -> {
-                val title = s.whatNowRec?.taskTitle ?: return
-                listOf(
-                    CommittedTask(
-                        title = title,
-                        memo = null,
-                        importance = Importance.MEDIUM,
-                        estimatedMinutes = null,
-                        // WhatNow의 wire 타입은 제목·이유·첫 걸음만 줘 실어 올 서버 메타데이터가 없다.
-                        dueDate = null,
-                        dueTime = null,
-                        reminderMinutesBefore = null,
-                        sourceExcerpt = null,
-                    ),
-                )
-            }
-            else -> {
-                val checked = s.visibleCards.filter { s.isChecked(it.id) }
-                if (checked.isEmpty()) return
-                checked.sortedBy { it.order ?: 0 }.map { card ->
-                    val d = s.effectiveDraft(card)
-                    CommittedTask(
-                        title = d.title,
-                        memo = d.memo.ifBlank { null },
-                        importance = d.importance,
-                        estimatedMinutes = d.minutes,
-                        dueDate = card.dueDate,
-                        dueTime = card.dueTime,
-                        reminderMinutesBefore = card.reminderMinutesBefore,
-                        sourceExcerpt = card.sourceExcerpt,
-                    )
-                }
-            }
-        }
-        val parentId = if (s.mode == ChatMode.Split) s.splitTargetId else null
-        val raw = if (s.mode == ChatMode.Split) s.splitTarget else s.userText
-        val savedTitle = when (s.mode) {
-            ChatMode.QuickAdd -> items.firstOrNull()?.title
-            ChatMode.Split -> s.splitTarget
-            ChatMode.WhatNow -> items.firstOrNull()?.title
-            else -> null
-        }
-        val mode = s.mode
-        val onboarding = s.onboarding
-        launchWrite {
-            val saved = repository.commit(items, parentId, raw)
-            logCommit(saved, mode, parentId, onboarding)
-            dispatch(
-                ChatContract.Event.Committed(
-                    count = items.size,
-                    title = savedTitle,
-                    savedTasks = if (mode == ChatMode.BrainDump) saved else emptyList(),
-                ),
-            )
-            turnPromptAt = nowMs()
-            // 쪼개기 저장은 한 단계가 끝난 것이라 재판정이 다음 안내를 붙인다. 쏟아내기 저장은
-            // 쪼개기 질문으로 이어지는 자기 계약이 있어 재판정이 그 대화를 갈아엎으므로 건너뛴다.
-            // 온보딩은 완주 CTA로 종결되는 자기 계약이라 어느 쪽도 하지 않는다.
-            if (!onboarding && mode == ChatMode.Split) resolveEntry()
-        }
-    }
-
     /**
-     * 반드시 write가 끝난 **뒤에** 부른다: 저장되지 않은 할 일이 로그에만 존재하면 이후 어떤 집계도
-     * 그 유령을 분모에 넣는다.
+     * 턴의 쓰기는 전부 보낸 순간의 대화에 간다 — 답이 늦게 와 그사이 대화가 바뀌어도 새 대화에 섞이지
+     * 않고, 새 대화의 화면 상태도 건드리지 않는다.
      */
-    private fun logCommit(
-        saved: List<SavedTodo>,
-        mode: ChatMode,
-        parentId: String?,
-        onboarding: Boolean,
-    ) {
-        val source = mode.committedTaskSource()
-        saved.forEach { todo ->
-            analyticsHelper.logTaskCreated(
-                onboarding = onboarding,
-                taskId = todo.id,
-                source = source,
-                sizeAtCreation = todo.estimatedMinutes,
-                titleLength = todo.title.length,
-                parentId = parentId,
+    private fun onSendTurn(text: String, lifetime: SheetLifetime? = sheetLifetime) {
+        val state = currentState
+        if (text.isBlank() || state.loading) return
+        val conversationId = state.sessionHistory.conversationId ?: return
+        // 이 턴의 번호(1부터) — 결과 버블·카드 id와 `turn_index`가 함께 쓴다. 새 대화는 0부터 다시 센다.
+        val turnSeq = state.sessionHistory.turnSeq + 1
+        if (lifetime != null && sheetLifetime === lifetime) lifetime.turns += 1
+        dispatch(ChatContract.Event.TurnSent)
+        viewModelScope.launch {
+            analyticsHelper.logChatTurnSent(
+                turnIndex = turnSeq,
+                textLength = text.length,
             )
-        }
-        if (onboarding) onboardingSavedCount += saved.size
-        if (mode != ChatMode.Split) return
-        analyticsHelper.logTaskSplitSaved(
-            onboarding = onboarding,
-            taskId = parentId,
-            subtaskCount = saved.size,
-            elapsedMs = elapsedSince(splitStartedAt),
-            regenerated = splitRegenerated,
-        )
-        resetSplitLedger()
-    }
-
-    private fun onSend(text: String) {
-        val s = currentState
-        if (!s.inputEnabled) return
-        when {
-            s.committed || s.mode == ChatMode.None -> startBrainDump(text)
-
-            s.mode == ChatMode.BrainDump && !s.thinking && !s.resultVisible -> startBrainDump(text)
-
-            s.mode == ChatMode.QuickAdd && !s.thinking && !s.resultVisible -> {
-                dispatch(ChatContract.Event.TurnSubmitted(text))
-                dispatch(ChatContract.Event.ThinkingStarted)
-                viewModelScope.launch { handleSingleAdd(text) }
-            }
-
-            s.mode == ChatMode.WhatNow && !s.thinking && !s.resultVisible -> {
-                dispatch(ChatContract.Event.TurnSubmitted(text))
-                dispatch(ChatContract.Event.ThinkingStarted)
-                viewModelScope.launch { handleSuggest(text) }
-            }
-
-            s.mode == ChatMode.Split && s.splitTarget == null -> {
-                launchWrite {
-                    val id = repository.addSplitTarget(text)
-                    analyticsHelper.logTaskCreated(
-                        onboarding = s.onboarding,
-                        taskId = id,
-                        source = TaskSource.SplitTarget,
-                        sizeAtCreation = null,
-                        titleLength = text.length,
-                        parentId = null,
-                    )
-                    if (s.onboarding) onboardingSavedCount += 1
-                    dispatch(ChatContract.Event.SplitTargetCreated(id, text))
-                    startSplitLedger(id, SplitTrigger.WriteFirst)
-                    handleDecompose(ChatTti.SPLIT_START) {
-                        repository.startDecompose(text, instruction = null)
-                    }
-                }
-            }
-
-            s.mode == ChatMode.Split && s.splitTarget != null && !s.thinking -> {
-                analyticsHelper.logSplitQuestionAnswered(
-                    onboarding = s.onboarding,
-                    taskId = s.splitTargetId,
-                    questionIndex = splitQuestionsShown,
-                    // 서버가 준 선택지와 글자까지 같으면 칩 탭이다 — 두 경로가 같은 `Send`로 들어와
-                    // 구분할 다른 표식이 없고, 같은 문장을 직접 친 경우도 의미상 같은 답이다.
-                    fromOption = text in s.splitOptions,
-                    elapsedMs = nowMs() - turnPromptAt,
-                )
-                dispatch(ChatContract.Event.SplitContinued(text))
-                viewModelScope.launch {
-                    // API 선택과 trace 이름은 **같은 값**에서 나온다 — 갈라지면 폴백이 이어가기로
-                    // 기록돼 지표가 요청 종류와 어긋난다.
-                    val session = currentState.aiSessionId
-                    handleDecompose(
-                        if (session != null) ChatTti.SPLIT_CONTINUE else ChatTti.SPLIT_START,
-                    ) {
-                        if (session != null) repository.continueDecompose(session, text)
-                        else repository.startDecompose(currentState.splitTarget.orEmpty(), instruction = text)
-                    }
-                }
-            }
-
-            else -> Unit
-        }
-    }
-
-    private fun startBrainDump(text: String) {
-        analyticsHelper.logBrainDumpSubmitted(
-            onboarding = currentState.onboarding,
-            inputLength = text.length,
-            elapsedMs = nowMs() - turnPromptAt,
-        )
-        dispatch(ChatContract.Event.TurnSubmitted(text))
-        dispatch(ChatContract.Event.ThinkingStarted)
-        viewModelScope.launch { handleDump(text) }
-    }
-
-    private fun onRegenerate() {
-        val s = currentState
-        when {
-            s.mode == ChatMode.Split && s.splitTarget != null -> {
-                splitRegenerated = true
-                dispatch(ChatContract.Event.Regenerated)
-                viewModelScope.launch {
-                    val session = currentState.aiSessionId
-                    handleDecompose(
-                        if (session != null) ChatTti.SPLIT_CONTINUE else ChatTti.SPLIT_START,
-                    ) {
-                        if (session != null) repository.continueDecompose(session, REGEN_SPLIT_MESSAGE)
-                        else repository.startDecompose(currentState.splitTarget.orEmpty(), instruction = null)
-                    }
-                }
-            }
-
-            s.mode == ChatMode.BrainDump && s.userText != null -> {
-                val text = s.userText
-                dispatch(ChatContract.Event.Regenerated)
-                startBrainDump(text)
-            }
-
-            else -> dispatch(ChatContract.Event.Regenerated)
-        }
-    }
-
-    private suspend fun handleDump(text: String) {
-        val calledAt = nowMs()
-        val trace = ChatTti.BRAIN_DUMP
-        tti.start(trace)
-        when (val outcome = repository.dump(text)) {
-            is ChatOutcome.Success -> {
-                val r = outcome.value
-                analyticsHelper.logBrainDumpResult(
-                    onboarding = currentState.onboarding,
-                    extractedCount = r.tasks.size,
-                    latencyMs = nowMs() - calledAt,
-                )
-                reveal(ChatMode.BrainDump) {
-                    ChatContract.Event.AiCardsRevealed(
-                        assistantText = r.assistantText.ifBlank { BD_RESULT_FALLBACK },
-                        cards = r.tasks.toCards("bd", currentState.turnSeq),
-                        options = emptyList(),
-                        sessionId = r.sessionId,
-                    )
-                }
-                tti.end(trace, TtiOutcome.SUCCESS)
-            }
-            is ChatOutcome.Failure -> {
-                failAi(ChatMode.BrainDump, outcome.status)
-                tti.end(trace, TtiOutcome.FAILURE)
-            }
-        }
-    }
-
-    private suspend fun handleSingleAdd(text: String) {
-        val trace = ChatTti.QUICK_ADD
-        tti.start(trace)
-        when (val outcome = repository.singleAdd(text)) {
-            is ChatOutcome.Success -> {
-                val r = outcome.value
-                reveal(ChatMode.QuickAdd) {
-                    ChatContract.Event.AiCardsRevealed(
-                        assistantText = r.assistantText.ifBlank { AD_RESULT_FALLBACK },
-                        cards = r.task?.let { listOf(it).toCards("ad", currentState.turnSeq) } ?: emptyList(),
-                        options = emptyList(),
-                        sessionId = r.sessionId,
-                    )
-                }
-                tti.end(trace, TtiOutcome.SUCCESS)
-            }
-            is ChatOutcome.Failure -> {
-                failAi(ChatMode.QuickAdd, outcome.status)
-                tti.end(trace, TtiOutcome.FAILURE)
-            }
-        }
-    }
-
-    private suspend fun handleSuggest(text: String) {
-        val trace = ChatTti.WHAT_NOW
-        tti.start(trace)
-        when (val outcome = repository.suggest(text)) {
-            is ChatOutcome.Success -> {
-                val r = outcome.value
-                reveal(ChatMode.WhatNow) {
-                    ChatContract.Event.WhatNowRevealed(
-                        assistantText = r.assistantText.ifBlank { CV_INTRO },
-                        rec = WhatNowRecommendation(
-                            taskTitle = r.nowTaskTitle,
-                            reason = r.nowTaskReason,
-                            firstStep = r.nowTaskFirstStep,
-                        ),
-                        sessionId = r.sessionId,
-                    )
-                }
-                tti.end(trace, TtiOutcome.SUCCESS)
-            }
-            is ChatOutcome.Failure -> {
-                failAi(ChatMode.WhatNow, outcome.status)
-                tti.end(trace, TtiOutcome.FAILURE)
-            }
-        }
-    }
-
-    /**
-     * 반복은 `1 + `[ONBOARDING_DECOMPOSE_RETRIES]로 지역 변수가 고정한다 — 상태를 보고 재호출하면
-     * 루프가 열린다. trace와 `chat_ai_failed`는 재시도를 통틀어 **최종 1회**: 뜻이 "요청 1건"이 아니라
-     * "이 턴이 실패했다"라, 중간까지 세면 온보딩 실패율이 일반 챗과 비교 불가해진다.
-     */
-    private suspend fun handleDecompose(
-        trace: String,
-        call: suspend () -> ChatOutcome<DecomposeResult>,
-    ) {
-        tti.start(trace)
-        val onboarding = currentState.onboarding
-        var retriesLeft = if (onboarding) ONBOARDING_DECOMPOSE_RETRIES else 0
-        var attempt = 1
-        while (true) {
-            when (val outcome = call()) {
-                is ChatOutcome.Success -> {
-                    val r = outcome.value
-                    // items == null → 질문 턴(옵션만); firstStep은 단계 앞에 붙여 담기가 첫 하위로 저장한다.
-                    val cards = r.items
-                        ?.let { (listOfNotNull(r.firstStep) + it).toCards("sp", currentState.turnSeq) }
-                        ?: emptyList()
-                    val shown = reveal(ChatMode.Split) {
-                        ChatContract.Event.AiCardsRevealed(
-                            assistantText = r.assistantText.ifBlank { SP_RESULT_FALLBACK },
-                            cards = cards,
-                            options = r.options,
-                            sessionId = r.sessionId,
-                        )
-                    }
-                    if (shown) logDecomposeTurn(cards.size, r.options.size)
-                    tti.end(trace, TtiOutcome.SUCCESS)
-                    return
-                }
+            tti.start(TTI_TURN)
+            chatRepository.appendMessage(conversationId, MessageUiState.User(text).toStored())
+            chatRepository.setTurnSeq(conversationId, turnSeq)
+            val sessionId = state.sessionHistory.serverSessionId ?: when (val opened = chatRepository.createSession()) {
+                // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.
+                is ChatOutcome.Success -> opened.value.also { chatRepository.setServerSession(conversationId, it) }
                 is ChatOutcome.Failure -> {
-                    if (currentState.mode != ChatMode.Split || !currentState.thinking) {
-                        tti.end(trace, TtiOutcome.FAILURE)
-                        return
-                    }
-                    if (retriesLeft > 0) {
-                        retriesLeft--
-                        attempt++
-                        dispatch(ChatContract.Event.OnboardingDecomposeFailed(willRetry = true))
-                        tti.stage(trace, TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
-                        continue
-                    }
-                    if (onboarding) {
-                        dispatch(ChatContract.Event.OnboardingDecomposeFailed(willRetry = false))
-                        analyticsHelper.logChatAiFailed(
-                            onboarding = true,
-                            mode = ChatMode.Split,
-                            status = outcome.status,
-                        )
-                        turnPromptAt = nowMs()
-                    } else {
-                        failAi(ChatMode.Split, outcome.status)
-                    }
-                    tti.end(trace, TtiOutcome.FAILURE)
-                    return
+                    failTurn(conversationId, opened, sessionExpired = false)
+                    return@launch
                 }
+            }
+            // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
+            val sent = chatRepository.sessionTasks()
+            when (val outcome = chatRepository.chat(sessionId, text, sent)) {
+                is ChatOutcome.Success -> {
+                    val turn = outcome.value
+                    analyticsHelper.logChatTurnReceived(turn, sessionId, turnSeq)
+                    if (turn is ChatTurn.Tasks) {
+                        val created = chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
+                        created.forEach { analyticsHelper.logTaskCreated(it, turn.outcome.cardTypeOrNull()) }
+                    }
+                    writeAnswer(conversationId, turnSeq, sessionId, sent, turn)
+                    if (currentState.sessionHistory.conversationId == conversationId) {
+                        dispatch(ChatContract.Event.TurnReceived(turn))
+                    }
+                    tti.end(TTI_TURN, TtiOutcome.SUCCESS)
+                }
+                is ChatOutcome.Failure -> failTurn(
+                    conversationId,
+                    outcome,
+                    sessionExpired = outcome.status == HttpResponseStatus.NotFound,
+                )
             }
         }
     }
 
-    /**
-     * 반환값은 **실제로 화면에 반영됐는가** — await 중 모드 전환/리셋이 stale 결과를 흘리지 못하게
-     * 막는 가드이자, `_shown` 계측이 이름과 사실을 맞추는 근거다.
-     */
-    private fun reveal(mode: ChatMode, event: () -> ChatContract.Event): Boolean {
-        if (currentState.mode != mode || !currentState.thinking) return false
-        dispatch(event())
-        // 결과가 떴다 = 공이 사용자에게 넘어갔다. 다음 행동까지의 시간은 여기부터 잰다.
-        turnPromptAt = nowMs()
-        return true
-    }
-
-    private fun failAi(mode: ChatMode, status: HttpResponseStatus?) {
-        if (currentState.mode != mode || !currentState.thinking) return
-        dispatch(ChatContract.Event.AiFailed)
-        analyticsHelper.logChatAiFailed(
-            onboarding = currentState.onboarding,
-            mode = mode,
-            status = status,
-        )
-        turnPromptAt = nowMs()
-        setSideEffect(ChatContract.SideEffect.ShowMessage(status.toUserMessage()))
-    }
-
-    /**
-     * 분기 기준은 `items != null`이 아니라 **그려진 카드 수**다: 빈 목록이 와도 화면은 질문 턴과
-     * 똑같이 보이므로, 화면이 쓰는 판정을 그대로 써야 로그가 화면과 갈리지 않는다.
-     */
-    private fun logDecomposeTurn(stepCount: Int, optionCount: Int) {
-        if (stepCount > 0) {
-            analyticsHelper.logSplitResultShown(
-                onboarding = currentState.onboarding,
-                taskId = splitTaskId,
-                stepCount = stepCount,
-                questionCount = splitQuestionsShown,
-                elapsedMs = elapsedSince(splitStartedAt),
-            )
-            return
+    private suspend fun writeAnswer(
+        conversationId: String,
+        turnSeq: Int,
+        sessionId: String,
+        sent: List<Task>,
+        turn: ChatTurn,
+    ) {
+        val text = when (turn) {
+            is ChatTurn.Chat -> turn.message
+            is ChatTurn.Tasks -> turn.message
+            is ChatTurn.Unknown -> UNKNOWN_TURN_TEXT
         }
-        splitQuestionsShown += 1
-        analyticsHelper.logSplitQuestionShown(
-            onboarding = currentState.onboarding,
-            taskId = splitTaskId,
-            questionIndex = splitQuestionsShown,
-            optionCount = optionCount,
+        chatRepository.appendMessage(
+            conversationId,
+            MessageUiState.Ai(
+                id = resultId(TURN_RESULT_BASE, turnSeq),
+                text = text,
+                sessionId = sessionId,
+                turnIndex = turnSeq,
+            ).toStored(),
         )
-    }
-
-    private fun startSplitLedger(taskId: String, trigger: SplitTrigger) {
-        splitStartedAt = nowMs()
-        splitTaskId = taskId
-        splitQuestionsShown = 0
-        splitRegenerated = false
-        analyticsHelper.logSplitStarted(
-            onboarding = currentState.onboarding,
-            taskId = taskId,
-            trigger = trigger,
-        )
-    }
-
-    private fun resetSplitLedger() {
-        splitStartedAt = null
-        splitTaskId = null
-        splitQuestionsShown = 0
-        splitRegenerated = false
-    }
-
-    /** 노출 1건 = 요약 이벤트 하나 + 후보 수만큼의 행, [impressionId]로 묶인다(GA4엔 배열이 없다). */
-    private fun logCandidateExposure(state: ChatContract.State) {
-        val candidates = state.pickTargets
-        if (candidates.isEmpty()) return
-        val impressionId = UUID.randomUUID().toString()
-        val trigger = if (state.mode == ChatMode.BrainDump) {
-            CandidateTrigger.AfterSave
-        } else {
-            CandidateTrigger.EntryPolicy
-        }
-        analyticsHelper.logSplitCandidatesShown(
-            onboarding = state.onboarding,
-            impressionId = impressionId,
-            candidateCount = candidates.size,
-            trigger = trigger,
-        )
-        candidates.forEachIndexed { index, candidate ->
-            analyticsHelper.logSplitCandidateImpression(
-                onboarding = state.onboarding,
-                impressionId = impressionId,
-                index = index,
-                taskId = candidate.id,
-                sizeAtCreation = candidate.estimatedMinutes,
-                subtaskCount = candidate.subtaskCount,
-            )
+        if (turn !is ChatTurn.Tasks) return
+        when (turn.outcome) {
+            TurnOutcome.DUMPED -> dumpCard(turn, turnSeq, sessionId)?.let {
+                chatRepository.appendMessage(conversationId, it.toStored())
+            }
+            TurnOutcome.SPLIT -> splitCard(turn, turnSeq, sessionId, sent)?.let {
+                chatRepository.appendMessage(conversationId, it.toStored())
+            }
+            TurnOutcome.UNKNOWN -> Unit
         }
     }
 
-    private fun nowMs(): Long = System.nanoTime() / NANOS_PER_MILLI
-
-    private fun elapsedSince(startedAt: Long?): Long? = startedAt?.let { nowMs() - it }
-
-    /**
-     * [turnSeq]는 호출부의 `currentState.turnSeq` — 모든 AI 호출은 턴 시작 이벤트가 `+1`을 dispatch한
-     * **뒤에** 뜨고 읽기~reveal 사이 suspend가 없어, 정확히 이 카드들의 턴 값이다.
-     */
-    private fun List<Task>.toCards(prefix: String, turnSeq: Int): List<SuggestionCard> =
-        mapIndexed { index, draft ->
-            SuggestionCard(
-                id = cardId(prefix, index, turnSeq),
-                title = draft.title,
-                memo = draft.memo,
-                importance = draft.importance,
-                estimateMinutes = draft.estimatedMinutes,
-                order = index + 1,
-                dueDate = draft.dueDate,
-                dueTime = draft.dueTime,
-                reminderMinutesBefore = draft.reminderMinutesBefore,
-                sourceExcerpt = draft.sourceExcerpt,
-            )
+    private suspend fun failTurn(
+        conversationId: String,
+        failure: ChatOutcome.Failure,
+        sessionExpired: Boolean,
+    ) {
+        // 발화는 그 대화에 남는다 — 다음 전송이 새 서버 세션을 열어 같은 대화에 잇는다.
+        if (sessionExpired) chatRepository.setServerSession(conversationId, null)
+        if (currentState.sessionHistory.conversationId == conversationId) {
+            dispatch(ChatContract.Event.TurnFailed)
+            setSideEffect(ChatContract.SideEffect.ShowMessage(failure.toUserMessage()))
         }
+        analyticsHelper.logChatAiFailed(failure = failure)
+        tti.end(TTI_TURN, TtiOutcome.FAILURE)
+    }
 
-    private fun HttpResponseStatus?.toUserMessage(): UiText = when {
-        this == null -> uiText(R.string.chat_error_offline)
-        code == 429 -> uiText(R.string.chat_error_rate_limited)
-        code in 500..599 -> uiText(R.string.chat_error_server_busy)
-        code == 422 || code == 400 -> uiText(R.string.chat_error_bad_request)
-        code == 404 -> uiText(R.string.chat_error_session_expired)
-        code == 401 || code == 403 -> uiText(R.string.chat_error_unauthorized)
+    private fun ChatOutcome.Failure.toUserMessage(): UiText = when (status) {
+        null -> uiText(R.string.chat_error_offline)
+        HttpResponseStatus.TooManyRequests -> uiText(
+            if (quotaExceeded) R.string.chat_error_quota_exceeded else R.string.chat_error_rate_limited,
+        )
+        HttpResponseStatus.InternalServerError,
+        HttpResponseStatus.NotImplemented,
+        HttpResponseStatus.BadGateway,
+        HttpResponseStatus.ServiceUnavailable,
+        HttpResponseStatus.GatewayTimeout,
+        -> uiText(R.string.chat_error_server_busy)
+        HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> uiText(R.string.chat_error_bad_request)
+        HttpResponseStatus.NotFound -> uiText(R.string.chat_error_session_expired)
+        HttpResponseStatus.Unauthorized, HttpResponseStatus.Forbidden -> uiText(R.string.chat_error_unauthorized)
         else -> uiText(R.string.chat_error_unknown)
     }
 
     private fun Set<String>.toggle(id: String): Set<String> =
         if (id in this) this - id else this + id
+}
 
-    private companion object {
-        const val NANOS_PER_MILLI = 1_000_000L
+/**
+ * 히스토리 뒤에 붙는 **live 마커** — 저장하지 않는다. 순수 함수(같은 state → 같은 리스트)라
+ * 렌더마다 재계산해도 안전하고, 새 턴을 세우는 reduce 분기가 마커를 따로 지울 필요가 없다.
+ */
+internal fun activeSegment(state: ChatContract.State): List<MessageUiState> = buildList {
+    if (state.loading) add(MessageUiState.Typing)
+}
 
-        /** Analytics event for a 👍 on an AI message (≤40 chars, alnum+underscore, letter-first). */
-        const val EVENT_THUMBS_UP = "chat_ai_thumbs_up"
+private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard? =
+    sessionHistory.history.filterIsInstance<MessageUiState.DumpCard>().find { it.id == id }
 
-        /**
-         * 서버가 빈 assistantText를 준 턴의 결과 버블 폴백. 리소스가 아닌 이유: `State.assistantText`
-         * 를 거쳐 [ChatMessage.Ai]의 `text`가 되어 히스토리에 **직렬화**된다 — 옮기려면 payload가
-         * 문구 대신 키를 싣도록 모델을 바꿔야 한다.
-         */
-        const val BD_RESULT_FALLBACK = "해야 할 일을 이렇게 정리해 봤어요."
-        const val AD_RESULT_FALLBACK = "말씀하신 내용을 바탕으로 할 일을 정리했어요."
-        const val SP_RESULT_FALLBACK = "아래와 같은 단계로 나눠봤어요."
+private fun ChatContract.State.findSplitCard(id: String): MessageUiState.SplitCard? =
+    sessionHistory.history.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }
 
-        const val REGEN_SPLIT_MESSAGE = "더 잘게 쪼개주세요"
-    }
+private fun MessageUiState.reportText(): String? = when (this) {
+    is MessageUiState.DumpCard -> items.joinToString("\n") { "- ${it.title}" }
+    is MessageUiState.SplitCard -> (listOf(parent.title) + subtasks.map { "- ${it.title}" }).joinToString("\n")
+    is MessageUiState.Ai -> text
+    else -> null
 }

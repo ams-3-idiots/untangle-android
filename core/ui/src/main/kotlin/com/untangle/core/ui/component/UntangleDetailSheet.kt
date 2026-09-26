@@ -19,6 +19,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -27,6 +31,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleTextField
@@ -57,6 +62,9 @@ fun UntangleDetailSheet(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
+    // 메모의 IME 조합 범위는 이 셸이 든다 — [memo]는 평문이라 조합 상태를 실을 수 없다. 시드는
+    // 열릴 때 한 번이고, 이후 [memo]는 이 필드가 밀어 올린 값의 메아리라 되받지 않는다.
+    var memoField by remember { mutableStateOf(TextFieldValue(memo)) }
     UntangleBottomSheet(onDismissRequest = onDismissRequest, modifier = modifier) {
         // ⚠️ 포커스·키보드 핸들은 **반드시 시트 콘텐츠 안에서** 읽는다. `ModalBottomSheet`은 자체
         // window(별도 `AndroidComposeView`)에 그려지므로, 바깥에서 읽은 핸들은 메인 window를
@@ -115,8 +123,11 @@ fun UntangleDetailSheet(
 
                 // Figma TF/Memo `189:12834`.
                 UntangleTextField(
-                    value = memo,
-                    onValueChange = onMemoChange,
+                    value = memoField,
+                    onValueChange = {
+                        memoField = it
+                        onMemoChange(it.text)
+                    },
                     placeholder = stringResource(R.string.ui_detail_sheet_memo_placeholder),
                     textStyle = typography.body2.copy(color = colors.label.normal),
                     shape = UntangleTheme.shapes.md,

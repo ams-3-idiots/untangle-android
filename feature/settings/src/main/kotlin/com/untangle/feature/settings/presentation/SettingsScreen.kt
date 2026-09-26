@@ -1,6 +1,7 @@
 package com.untangle.feature.settings.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -10,9 +11,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Feedback
-import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +32,7 @@ import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.presentation.component.DangerActionRow
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
+import com.untangle.feature.settings.presentation.component.SettingsGroup
 import com.untangle.feature.settings.presentation.component.SettingsNavRow
 
 @Composable
@@ -59,7 +60,7 @@ internal fun SettingsScreen(
 
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
 
-    val rowModifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2)
+    val groupModifier = Modifier.padding(horizontal = dimens.gutter)
 
     Box(
         modifier = modifier
@@ -79,41 +80,78 @@ internal fun SettingsScreen(
                 enabled = !state.isDeletingAccount,
             )
 
-            SettingsNavRow(
-                title = stringResource(R.string.settings_row_feedback),
-                icon = Icons.Outlined.Feedback,
-                onClick = { onIntent(SettingsContract.Intent.OpenReportSheet) },
-                modifier = rowModifier,
-            )
+            Column(
+                modifier = Modifier.padding(top = dimens.space3),
+                verticalArrangement = Arrangement.spacedBy(dimens.space4),
+            ) {
+                SettingsGroup(
+                    modifier = groupModifier,
+                    rows = listOf(
+                        {
+                            SettingsNavRow(
+                                title = stringResource(R.string.settings_row_notification),
+                                icon = UntangleIcons.Alarm,
+                                onClick = { onIntent(SettingsContract.Intent.OpenNotificationSettings) },
+                            )
+                        },
+                    ),
+                )
 
-            ExternalLinkRow(
-                title = stringResource(R.string.settings_row_contact),
-                icon = UntangleIcons.Message,
-                url = LegalLinks.CONTACT_URL,
-                modifier = rowModifier,
-            )
+                SettingsGroup(
+                    modifier = groupModifier,
+                    rows = listOf(
+                        {
+                            SettingsNavRow(
+                                title = stringResource(R.string.settings_row_feedback),
+                                icon = Icons.Filled.Feedback,
+                                onClick = { onIntent(SettingsContract.Intent.OpenReportSheet) },
+                            )
+                        },
+                        {
+                            ExternalLinkRow(
+                                title = stringResource(R.string.settings_row_contact),
+                                icon = UntangleIcons.Link,
+                                url = LegalLinks.CONTACT_URL,
+                                onClick = { onIntent(SettingsContract.Intent.ContactTapped) },
+                            )
+                        },
+                    ),
+                )
 
-            ExternalLinkRow(
-                title = stringResource(R.string.settings_row_terms),
-                icon = Icons.Outlined.Description,
-                url = LegalLinks.TERMS_OF_SERVICE_URL,
-                modifier = rowModifier,
-            )
+                SettingsGroup(
+                    modifier = groupModifier,
+                    rows = listOf(
+                        {
+                            ExternalLinkRow(
+                                title = stringResource(R.string.settings_row_terms),
+                                icon = Icons.Filled.Description,
+                                url = LegalLinks.TERMS_OF_SERVICE_URL,
+                            )
+                        },
+                        {
+                            SettingsNavRow(
+                                title = stringResource(R.string.settings_row_privacy),
+                                icon = UntangleIcons.Shield,
+                                onClick = { onIntent(SettingsContract.Intent.OpenPrivacy) },
+                            )
+                        },
+                    ),
+                )
 
-            SettingsNavRow(
-                title = stringResource(R.string.settings_row_privacy),
-                icon = Icons.Outlined.PrivacyTip,
-                onClick = { onIntent(SettingsContract.Intent.OpenPrivacy) },
-                modifier = rowModifier,
-            )
-
-            DangerActionRow(
-                title = stringResource(R.string.settings_row_delete_account),
-                icon = UntangleIcons.Trash,
-                onClick = { if (!state.isDeletingAccount) showDeleteAccountDialog = true },
-                modifier = rowModifier,
-                enabled = !state.isDeletingAccount,
-            )
+                SettingsGroup(
+                    modifier = groupModifier,
+                    rows = listOf(
+                        {
+                            DangerActionRow(
+                                title = stringResource(R.string.settings_row_delete_account),
+                                icon = UntangleIcons.Trash,
+                                onClick = { if (!state.isDeletingAccount) showDeleteAccountDialog = true },
+                                enabled = !state.isDeletingAccount,
+                            )
+                        },
+                    ),
+                )
+            }
 
             Spacer(Modifier.weight(1f))
 

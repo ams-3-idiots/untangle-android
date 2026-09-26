@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -31,6 +31,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.untangle.core.common.time.toWallClockTime
+import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleExpandVisibility
@@ -40,9 +42,10 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.todo.Subtask
-import com.untangle.feature.todo.domain.model.todo.TaskStatus
-import com.untangle.feature.todo.domain.model.todo.Todo
+import com.untangle.feature.todo.domain.model.Subtask
+import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
+import java.time.Instant
 
 private val CardCheckSize = 24.dp
 
@@ -142,12 +145,7 @@ private fun ActiveWithSubtasksCard(
 
         CardMemoLine(memo = todo.memo)
 
-        Spacer(Modifier.height(dimens.space2))
-        CardMetaRow {
-            if (remaining != null) TimeLabel(minutes = remaining)
-            if (remaining != null && progress != null) Dot()
-            if (progress != null) SubtaskCountLabel(progress = progress)
-        }
+        CardMetaRow(minutes = remaining, progress = progress, remindAt = todo.remindAt)
 
         if (onToggleSubtask != null && pendingSubtasks.isNotEmpty()) {
             UntangleExpandVisibility(visible = expanded, animateCollapse = false) {
@@ -178,7 +176,6 @@ private fun ActiveSimpleCard(
     completing: Boolean,
     onToggle: (() -> Unit)?,
 ) {
-    val dimens = UntangleTheme.dimens
     Column {
         CardTitleRow(
             title = todo.title,
@@ -190,10 +187,7 @@ private fun ActiveSimpleCard(
 
         CardMemoLine(memo = todo.memo)
 
-        todo.estimatedMinutes?.let { minutes ->
-            Spacer(Modifier.height(dimens.space2))
-            CardMetaRow { TimeLabel(minutes = minutes) }
-        }
+        CardMetaRow(minutes = todo.estimatedMinutes, progress = null, remindAt = todo.remindAt)
     }
 }
 
@@ -204,6 +198,8 @@ private fun CompletedCard(
 ) {
     val colors = UntangleTheme.colors
     val archived = todo.status == TaskStatus.ARCHIVED
+    // 보관 행의 trailing은 복원 아이콘이 쓰고 있고, 누적이 없는 행에는 실을 값이 없다.
+    val focusBadge = if (archived) null else focusLabel(todo.focusedSeconds)
 
     CardTitleRow(
         title = todo.title,
@@ -214,17 +210,23 @@ private fun CompletedCard(
         } else {
             null
         },
-        trailing = if (archived) {
-            {
-                Icon(
-                    imageVector = UntangleIcons.Refresh,
-                    contentDescription = stringResource(R.string.todo_card_cd_restore),
-                    tint = colors.label.neutral,
-                    modifier = Modifier.size(CardCheckSize),
-                )
+        trailing = when {
+            archived -> {
+                {
+                    Icon(
+                        imageVector = UntangleIcons.Refresh,
+                        contentDescription = stringResource(R.string.todo_card_cd_restore),
+                        tint = colors.label.neutral,
+                        modifier = Modifier.size(CardCheckSize),
+                    )
+                }
             }
-        } else {
-            null
+
+            focusBadge != null -> {
+                { UntangleBadge(text = focusBadge) }
+            }
+
+            else -> null
         },
     )
 }
@@ -280,28 +282,46 @@ private fun CardCheck(
     )
 }
 
+/** 카드는 메모를 첫 줄만 보여준다 — 뒤에 더 있으면 말줄임표가 그 사실을 대신한다. */
 @Composable
 private fun CardMemoLine(memo: String?) {
     val text = memo?.takeIf { it.isNotBlank() } ?: return
+    val line = remember(text) {
+        val lines = text.lines()
+        if (lines.size > 1) lines.first().trimEnd() + "…" else text
+    }
     Spacer(Modifier.height(UntangleTheme.dimens.space1))
     Text(
-        text = text,
+        text = line,
         style = UntangleTheme.typography.caption2,
         color = UntangleTheme.colors.label.neutral,
-        maxLines = 2,
+        maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.padding(start = CardContentIndent),
     )
 }
 
+/** 순서는 소요시간 · 하위작업 · 알림 시각 고정이고, 값이 있는 조각만(구분점도 그에 맞춰) 그린다. */
 @Composable
-private fun CardMetaRow(content: @Composable RowScope.() -> Unit) {
+private fun CardMetaRow(minutes: Int?, progress: SubtaskProgress?, remindAt: Instant?) {
+    val pieces = listOfNotNull(
+        minutes?.let { UntangleIcons.Time to estimateLabel(it) },
+        progress?.let { UntangleIcons.Link to "${it.done}/${it.total}" },
+        remindAt?.let { UntangleIcons.Alarm to reminderLabel(it.toWallClockTime()) },
+    )
+    if (pieces.isEmpty()) return
+
+    Spacer(Modifier.height(UntangleTheme.dimens.space2))
     Row(
         modifier = Modifier.padding(start = CardContentIndent),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
-        content = content,
-    )
+    ) {
+        pieces.forEachIndexed { index, (icon, text) ->
+            if (index > 0) Dot()
+            MetaLabel(icon = icon, text = text)
+        }
+    }
 }
 
 @Composable
@@ -323,16 +343,6 @@ private fun MetaLabel(icon: ImageVector, text: String) {
             color = colors.label.neutral,
         )
     }
-}
-
-@Composable
-private fun TimeLabel(minutes: Int) {
-    MetaLabel(icon = UntangleIcons.Time, text = estimateLabel(minutes))
-}
-
-@Composable
-private fun SubtaskCountLabel(progress: SubtaskProgress) {
-    MetaLabel(icon = UntangleIcons.Link, text = "${progress.done}/${progress.total}")
 }
 
 @Composable
