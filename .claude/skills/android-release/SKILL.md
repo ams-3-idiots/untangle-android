@@ -12,7 +12,7 @@ description: "Untangle Android 스토어 배포 절차 — release 브랜치를 
 3. **versionCode 는 한 번 소비되면 끝**이다. 업로드가 commit 된 순간 소비되고, 초안에서 빼거나 교체해도 재사용 불가(2026-09-19 의 8). versionName 은 자유 문자열 — iOS 마케팅 버전과 같게 사람이 정한다.
 4. **빌드하는 코드와 버전은 같은 커밋**이어야 한다. B 단계는 `origin/release` HEAD 를 그대로 빌드하고 파일을 고치지 않는다.
 5. **심사 제출은 사람**이 한다. 이 스킬은 트랙에 `draft` 까지만 만든다.
-6. 머지는 사람이 한다 — release PR 머지가 곧 배포 승인이다.
+6. 머지는 사람이 한다 — release PR 머지가 곧 배포 승인이다. **머지를 물을 때는 반드시 마케팅 버전(versionName)과 릴리즈 버전(versionCode)을 현재 release 대비로 먼저 보여준다**(A6 형식).
 
 ## A. 준비 — main → release PR
 
@@ -48,12 +48,28 @@ read -r CODE NAME < <($S/version.sh origin/release); echo "release 정본: $CODE
    ```
    새 권한이 있으면 Play 앱 콘텐츠 선언이 필요하다. 포그라운드 서비스는 **동영상 링크까지 필수**라 사람이 미리 준비해야 한다 — PR 본문 맨 위에 적는다.
 5. **출시 노트** `docs/release/notes/<versionCode>.ko-KR.txt` (≤ 500자). 근거는 `git log origin/release..HEAD --no-merges --format=%s | grep -E '^(feat|fix)'`. 형식: `[섹션]` + `• ` 불릿 + "~해요" 종결. 사용자 눈에 보이는 이름(버튼·위젯 이름)은 `strings.xml` 에서 확인해 그대로 쓴다. 초안은 사용자에게 확인받는다. 노트 파일도 같은 커밋 흐름에 넣는다.
-6. **PR**:
+6. **PR + 머지 요청** — 버전 표를 먼저 만든다:
    ```bash
+   SUMMARY=$(.claude/skills/android-release/scripts/merge-summary.sh HEAD)   # exit 1 = 릴리즈 버전 규칙 위반 → 멈춘다
    git push -u origin HEAD
-   gh pr create --base release --title "release: <versionName> ($NEW)" --body "<포함 PR 목록 · 권한 변화 · 스모크 결과 · 출시 노트>"
+   gh pr create --base release --title "release: <versionName> ($NEW)" \
+     --body "$(printf '## 버전\n%s\n\n## 포함 PR\n…\n## 권한 변화\n…\n## 기동 스모크\n…\n## 출시 노트\n…' "$SUMMARY")"
    ```
-   여기서 멈추고 사람에게 머지를 요청한다.
+   PR 본문 **맨 위는 항상 버전 표**다. 그리고 여기서 멈추고 사람에게 머지를 묻는다. **머지 요청 메시지는 이 형식으로 시작한다** — 버전 표를 빼거나 문장 속에 섞지 않는다:
+   ```
+   release PR #<번호> 을 머지할까요?
+
+   | | 현재 release | 이번 PR |
+   |---|---|---|
+   | 마케팅 버전 (versionName) | 2.2.5 | **2.2.6** |
+   | 릴리즈 버전 (versionCode) | 11 | **12** |
+   | iOS release 마케팅 버전 | 2.2.6 | 정렬됨 |
+
+   - 포함: <사용자에게 보이는 변경 2~4줄>
+   - 권한 변화: <없음 | 새 권한과 필요한 Play 선언>
+   - 기동 스모크: <통과 | 미실행(기기 없음)>
+   ```
+   (`merge-summary.sh` 출력을 그대로 붙인다. 바뀌지 않은 값은 "(유지)", iOS 와 마케팅 버전이 다르면 "⚠️ 다름" — 의도한 차이인지 같이 묻는다.)
 
 ## B. 배포 — release 머지 후
 
