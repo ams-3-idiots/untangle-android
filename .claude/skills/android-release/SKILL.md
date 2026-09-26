@@ -73,14 +73,16 @@ git worktree add --detach "$W" origin/release && cp local.properties "$W"/ && cd
    ```bash
    ./gradlew :app:bundleProdRelease
    ```
-5. **업로드** (internal → production 순, 둘 다 draft):
-   ```bash
-   node $S/play.mjs upload --aab app/build/outputs/bundle/prodRelease/app-prod-release.aab \
-     --version-code $CODE --version-name $NAME --notes docs/release/notes/$CODE.ko-KR.txt \
-     --tracks internal,production
-   ```
-   - 스크립트가 업로드 응답의 versionCode 를 기대값과 대조하고, 다르면 edit 를 폐기한다(번호 미소비).
-   - production 이 `commit 403` 이면 서비스 계정 권한 부족이다. 안내대로 Play 콘솔 > 프로덕션 > 버전 수정 > "라이브러리에서 추가"로 `$CODE` 를 붙이고 노트를 넣어 **임시보관함에 저장**한다(이미 초안이 있으면 "새 버전 만들기"가 비활성 — 기존 초안의 "버전 수정"으로 들어가 옛 번들을 "app bundle 삭제" 후 추가).
+5. **업로드** — 먼저 Play 콘솔 > **게시 개요**를 연다.
+   - **이 앱의 API commit 은 자동으로 검토에 제출된다**(끌 수 없음, 2026-09-26 실측). 그래서 **production 은 API 로 올리지 않는다** — `play.mjs` 가 `--submit-for-review yes` 없이는 거부한다.
+   - 게시 개요에 **미제출 변경사항이 있으면 API commit 이 그것까지 제출할 수 있다** → 그때는 internal 도 API 로 올리지 말고 전부 콘솔로 한다.
+   - **기본 경로 (콘솔)**: 테스트 및 출시 > 프로덕션 > (기존 초안이 있으면 "버전 수정", 없으면 "새 버전 만들기") > **업로드**로 `app/build/outputs/bundle/prodRelease/app-prod-release.aab` 선택 → 교체할 옛 번들은 "app bundle 삭제" → 출시명 `$CODE ($NAME)` · 노트 `<ko-KR>…</ko-KR>` 전체 문자열 → **임시보관함에 저장**. 이 단계는 사람이 파일을 드래그하는 것이 가장 확실하다(브라우저 자동화의 파일 전달은 2026-09-26 에 13MB AAB 업로드 오류가 두 번 났다).
+   - **게시 개요가 비어 있을 때만** internal 초안을 API 로:
+     ```bash
+     node $S/play.mjs upload --aab app/build/outputs/bundle/prodRelease/app-prod-release.aab \
+       --version-code $CODE --version-name $NAME --notes docs/release/notes/$CODE.ko-KR.txt --tracks internal
+     ```
+     스크립트가 업로드 응답의 versionCode 를 기대값과 대조하고, 다르면 edit 를 폐기한다(번호 미소비). 이미 올린 번호를 다른 트랙에 붙일 땐 `--skip-upload yes`, 트랙의 옛 릴리스를 걷을 땐 `--drop-codes <code>`.
 6. **사람에게 넘길 확인 목록**:
    - Play 콘솔 > 게시 개요 > "발견된 문제" / 사전 출시 보고서 — **비정상 종료 경고를 "무시하고 계속하기" 하지 말 것**.
    - 앱 콘텐츠 선언(A4 에서 나온 것).
@@ -111,7 +113,7 @@ git worktree add --detach "$W" origin/release && cp local.properties "$W"/ && cd
 ## 자격증명·권한
 
 - 서명: `local.properties` 의 `UNTANGLE_UPLOAD_STORE_FILE/…PASSWORD/…KEY_ALIAS/…KEY_PASSWORD`. 워크트리에 복사해야 한다(gitignore).
-- Play API: 서비스 계정 `play-publisher@untangle-a5c8e.iam.gserviceaccount.com`, 키 `~/.playconsole/play-publisher-sa.json`(`PLAY_SA_JSON` 으로 변경 가능). 현재 권한은 **테스트 트랙 출시만** → production commit 403. 프로덕션까지 API 로 가려면 Play 콘솔 > 사용자 및 권한에서 이 계정에 프로덕션 출시 권한을 준다(사람 결정).
+- Play API: 서비스 계정 `play-publisher@untangle-a5c8e.iam.gserviceaccount.com`, 키 `~/.playconsole/play-publisher-sa.json`(`PLAY_SA_JSON` 으로 변경 가능). 2026-09-26 에 프로덕션 출시 권한까지 받았다(정책 선언·딥 링크 관리 동반). 다만 API commit 이 곧 검토 제출이라 production 은 B5 대로 콘솔을 기본으로 한다.
 - 키 파일은 절대 커밋하지 않는다.
 
 ## 트러블슈팅
