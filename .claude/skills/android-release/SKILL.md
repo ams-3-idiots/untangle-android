@@ -9,10 +9,10 @@ description: "Untangle Android 스토어 배포 절차 — release 브랜치를 
 
 1. **버전 정본 = `origin/release` 의 `app/build.gradle.kts`.** 스토어를 보고 버전을 정하지 않는다. 다음 versionCode 는 항상 `release 값 + 1`.
 2. **스토어로 가는 길은 하나뿐**: `release` 에 머지된 커밋을 이 스킬 B 단계로 빌드·업로드. 로컬에서 Play 콘솔에 AAB 를 직접 올리거나, release 를 거치지 않은 커밋을 올리면 정본이 깨진다(2026-09 에 versionCode 7~10 이 전부 release 를 우회해 release 가 6 에 멈춰 있었다).
-3. **versionCode 는 한 번 소비되면 끝**이다. 업로드가 commit 된 순간 소비되고, 초안에서 빼거나 교체해도 재사용 불가(2026-09-19 의 8). versionName 은 자유 문자열 — iOS 마케팅 버전과 같게 사람이 정한다.
+3. **versionCode 는 한 번 소비되면 끝**이다. **commit 이 아니라 업로드 순간** 소비된다 — edit 를 commit 하지 않고 폐기해도 그 번호는 "이미 사용됨"이다(2026-09-26 의 11: API 업로드 후 commit 400 → edit 폐기 → 콘솔 업로드가 "11 버전 코드는 이미 사용되었습니다"). 초안에서 빼거나 교체해도 재사용 불가(2026-09-19 의 8). 그리고 이렇게 소비된 번호는 `play.mjs status/check` 의 번들 목록에 **보이지 않는다** — check 통과가 미사용을 보장하지 않는다. versionName 은 자유 문자열 — iOS 마케팅 버전과 같게 사람이 정한다.
 4. **빌드하는 코드와 버전은 같은 커밋**이어야 한다. B 단계는 `origin/release` HEAD 를 그대로 빌드하고 파일을 고치지 않는다.
 5. **심사 제출은 사람**이 한다. 이 스킬은 트랙에 `draft` 까지만 만든다.
-6. 머지는 사람이 한다 — release PR 머지가 곧 배포 승인이다.
+6. 머지는 사람이 한다 — release PR 머지가 곧 배포 승인이다. **머지를 물을 때는 반드시 마케팅 버전(versionName)과 릴리즈 버전(versionCode)을 현재 release 대비로 먼저 보여준다**(A6 형식).
 
 ## A. 준비 — main → release PR
 
@@ -48,12 +48,28 @@ read -r CODE NAME < <($S/version.sh origin/release); echo "release 정본: $CODE
    ```
    새 권한이 있으면 Play 앱 콘텐츠 선언이 필요하다. 포그라운드 서비스는 **동영상 링크까지 필수**라 사람이 미리 준비해야 한다 — PR 본문 맨 위에 적는다.
 5. **출시 노트** `docs/release/notes/<versionCode>.ko-KR.txt` (≤ 500자). 근거는 `git log origin/release..HEAD --no-merges --format=%s | grep -E '^(feat|fix)'`. 형식: `[섹션]` + `• ` 불릿 + "~해요" 종결. 사용자 눈에 보이는 이름(버튼·위젯 이름)은 `strings.xml` 에서 확인해 그대로 쓴다. 초안은 사용자에게 확인받는다. 노트 파일도 같은 커밋 흐름에 넣는다.
-6. **PR**:
+6. **PR + 머지 요청** — 버전 표를 먼저 만든다:
    ```bash
+   SUMMARY=$(.claude/skills/android-release/scripts/merge-summary.sh HEAD)   # exit 1 = 릴리즈 버전 규칙 위반 → 멈춘다
    git push -u origin HEAD
-   gh pr create --base release --title "release: <versionName> ($NEW)" --body "<포함 PR 목록 · 권한 변화 · 스모크 결과 · 출시 노트>"
+   gh pr create --base release --title "release: <versionName> ($NEW)" \
+     --body "$(printf '## 버전\n%s\n\n## 포함 PR\n…\n## 권한 변화\n…\n## 기동 스모크\n…\n## 출시 노트\n…' "$SUMMARY")"
    ```
-   여기서 멈추고 사람에게 머지를 요청한다.
+   PR 본문 **맨 위는 항상 버전 표**다. 그리고 여기서 멈추고 사람에게 머지를 묻는다. **머지 요청 메시지는 이 형식으로 시작한다** — 버전 표를 빼거나 문장 속에 섞지 않는다:
+   ```
+   release PR #<번호> 을 머지할까요?
+
+   | | 현재 release | 이번 PR |
+   |---|---|---|
+   | 마케팅 버전 (versionName) | 2.2.5 | **2.2.6** |
+   | 릴리즈 버전 (versionCode) | 11 | **12** |
+   | iOS release 마케팅 버전 | 2.2.6 | 정렬됨 |
+
+   - 포함: <사용자에게 보이는 변경 2~4줄>
+   - 권한 변화: <없음 | 새 권한과 필요한 Play 선언>
+   - 기동 스모크: <통과 | 미실행(기기 없음)>
+   ```
+   (`merge-summary.sh` 출력을 그대로 붙인다. 바뀌지 않은 값은 "(유지)", iOS 와 마케팅 버전이 다르면 "⚠️ 다름" — 의도한 차이인지 같이 묻는다.)
 
 ## B. 배포 — release 머지 후
 
@@ -73,14 +89,16 @@ git worktree add --detach "$W" origin/release && cp local.properties "$W"/ && cd
    ```bash
    ./gradlew :app:bundleProdRelease
    ```
-5. **업로드** (internal → production 순, 둘 다 draft):
-   ```bash
-   node $S/play.mjs upload --aab app/build/outputs/bundle/prodRelease/app-prod-release.aab \
-     --version-code $CODE --version-name $NAME --notes docs/release/notes/$CODE.ko-KR.txt \
-     --tracks internal,production
-   ```
-   - 스크립트가 업로드 응답의 versionCode 를 기대값과 대조하고, 다르면 edit 를 폐기한다(번호 미소비).
-   - production 이 `commit 403` 이면 서비스 계정 권한 부족이다. 안내대로 Play 콘솔 > 프로덕션 > 버전 수정 > "라이브러리에서 추가"로 `$CODE` 를 붙이고 노트를 넣어 **임시보관함에 저장**한다(이미 초안이 있으면 "새 버전 만들기"가 비활성 — 기존 초안의 "버전 수정"으로 들어가 옛 번들을 "app bundle 삭제" 후 추가).
+5. **업로드** — 먼저 Play 콘솔 > **게시 개요**를 연다.
+   - **이 앱의 API commit 은 자동으로 검토에 제출된다**(끌 수 없음, 2026-09-26 실측). 그래서 **production 은 API 로 올리지 않는다** — `play.mjs` 가 `--submit-for-review yes` 없이는 거부한다.
+   - 게시 개요에 **미제출 변경사항이 있으면 API commit 이 그것까지 제출할 수 있다** → 그때는 internal 도 API 로 올리지 말고 전부 콘솔로 한다.
+   - **기본 경로 (콘솔)**: 테스트 및 출시 > 프로덕션 > (기존 초안이 있으면 "버전 수정", 없으면 "새 버전 만들기") > **업로드**로 `app/build/outputs/bundle/prodRelease/app-prod-release.aab` 선택 → 교체할 옛 번들은 "app bundle 삭제" → 출시명 `$CODE ($NAME)` · 노트 `<ko-KR>…</ko-KR>` 전체 문자열 → **임시보관함에 저장**. 이 단계는 사람이 파일을 드래그하는 것이 가장 확실하다. 브라우저 자동화로 할 때 **Aside 류 에이전트의 filechooser/setInputFiles 는 브라우저에 0바이트·읽기 불가 파일을 넘긴다**(2026-09-26 실측: 1KB~13MB 모두, tmp/artifacts 모두) → Play 는 원인 없는 "업로드하는 중에 오류"만 띄운다. 우회: 페이지 JS 에서 base64 청크로 `File` 을 만들어 `DataTransfer` 로 `input[type=file][accept*=aab]` 에 넣고 `change` 를 발생시킨다.
+   - **게시 개요가 비어 있을 때만** internal 초안을 API 로:
+     ```bash
+     node $S/play.mjs upload --aab app/build/outputs/bundle/prodRelease/app-prod-release.aab \
+       --version-code $CODE --version-name $NAME --notes docs/release/notes/$CODE.ko-KR.txt --tracks internal
+     ```
+     스크립트가 업로드 응답의 versionCode 를 기대값과 대조한다. 업로드가 끝났다면 이후 실패로 edit 를 폐기해도 **번호는 소비된다**(원칙 3). 이미 올린 번호를 다른 트랙에 붙일 땐 `--skip-upload yes`, 트랙의 옛 릴리스를 걷을 땐 `--drop-codes <code>`.
 6. **사람에게 넘길 확인 목록**:
    - Play 콘솔 > 게시 개요 > "발견된 문제" / 사전 출시 보고서 — **비정상 종료 경고를 "무시하고 계속하기" 하지 말 것**.
    - 앱 콘텐츠 선언(A4 에서 나온 것).
@@ -98,11 +116,12 @@ git worktree add --detach "$W" origin/release && cp local.properties "$W"/ && cd
 | 상황 | 번호 | 조치 |
 |---|---|---|
 | 빌드/테스트 실패, 업로드 전 | 미소비 | 고쳐서 같은 번호로 재시도 (release 에 수정 PR) |
-| 업로드 응답 versionCode 불일치 | 미소비 (edit 폐기) | 빌드한 커밋 확인 후 재시도 |
+| 업로드 응답 versionCode 불일치 | 업로드된 그 번호는 **소비** | 빌드한 커밋 확인, 소비된 번호면 `+1` 새 release PR |
+| 업로드 후 트랙 설정·commit 실패 (edit 폐기) | **소비** (라이브러리에 안 보임) | `+1` 새 release PR |
 | 업로드 edit 가 commit 됨, 이후 문제 발견 (예: 기동 크래시) | **소비** | 수정 → A 단계부터 `+1` 로 새 release PR. 문제 번호는 제출하지 않는다 |
 | production commit 403 | internal 에서 이미 소비 | 콘솔에서 라이브러리 추가(B5) |
 
-소비 여부가 애매하면 `node $S/play.mjs status` 의 "업로드된 번들" 목록에 있는지로 판정한다.
+소비 여부: `play.mjs status` 의 "업로드된 번들" 목록에 있으면 확실히 소비다. **없어도 미사용이라는 보장은 없다** — 폐기된 edit 에 업로드된 번호는 목록에 안 나오고, 콘솔 업로드 시 "이미 사용되었습니다"로만 드러난다.
 
 ## 초기 정렬 기록 (2026-09-26, 다시 할 일 아님)
 
@@ -111,7 +130,7 @@ git worktree add --detach "$W" origin/release && cp local.properties "$W"/ && cd
 ## 자격증명·권한
 
 - 서명: `local.properties` 의 `UNTANGLE_UPLOAD_STORE_FILE/…PASSWORD/…KEY_ALIAS/…KEY_PASSWORD`. 워크트리에 복사해야 한다(gitignore).
-- Play API: 서비스 계정 `play-publisher@untangle-a5c8e.iam.gserviceaccount.com`, 키 `~/.playconsole/play-publisher-sa.json`(`PLAY_SA_JSON` 으로 변경 가능). 현재 권한은 **테스트 트랙 출시만** → production commit 403. 프로덕션까지 API 로 가려면 Play 콘솔 > 사용자 및 권한에서 이 계정에 프로덕션 출시 권한을 준다(사람 결정).
+- Play API: 서비스 계정 `play-publisher@untangle-a5c8e.iam.gserviceaccount.com`, 키 `~/.playconsole/play-publisher-sa.json`(`PLAY_SA_JSON` 으로 변경 가능). 2026-09-26 에 프로덕션 출시 권한까지 받았다(정책 선언·딥 링크 관리 동반). 다만 API commit 이 곧 검토 제출이라 production 은 B5 대로 콘솔을 기본으로 한다.
 - 키 파일은 절대 커밋하지 않는다.
 
 ## 트러블슈팅
