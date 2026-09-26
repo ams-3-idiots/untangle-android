@@ -19,6 +19,8 @@ class UntangleApplication : Application() {
 
     @Inject
     lateinit var todayTasksWidgetUpdates: TodayTasksWidgetUpdates
+
+    @Inject
     lateinit var taskSync: TaskSync
 
     override fun onCreate() {
