@@ -11,10 +11,10 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 **빌드 검증:** `.kt`/`.kts`를 수정한 턴은 종료 전 `gradle-build-check` 스킬로 빌드를 검증한다(`:app:assembleDevDebug`·`:app:assembleProdRelease` green 불변 — 개발 축과 스토어 축[R8]이 갈려 한쪽만으로는 못 잡는다).
 
-**작업 브리핑:** substantive 작업은 `superpowers:brainstorming`(spec) → `superpowers:writing-plans`(플랜)로 확정하고, 종료 시 `superpowers:verification-before-completion`으로 대조한다. Superpowers 기본값 위에 이 저장소가 덮어쓰는 **적용 델타 4건**:
+**작업 브리핑:** substantive 작업은 `superpowers:brainstorming`(spec) → `superpowers:writing-plans`(플랜)로 확정한다. `superpowers:verification-before-completion`은 쓰지 않는다 — 현 모델은 스스로 검증하므로 별도 검증 단계는 과잉 검증만 늘리고, 외부 증거는 `gradle-build-check`(빌드)와 디스크 대조(위임 산출물)가 맡는다. Superpowers 기본값 위에 이 저장소가 덮어쓰는 **적용 델타 4건**:
 - **테크 스펙 단계** — `brainstorming`(설계 합의) 다음, issue 생성 **앞**에 테크 스펙을 쓴다: 10절 양식(요약/배경/목표/계획/보안·리스크/초안 이후 수정/마일스톤/질문/QA 히스토리/체크리스트, `.github/ISSUE_TEMPLATE/tech-spec.md`)을 **부모 issue 본문**에 채우고 사용자 검토를 받는다. 스펙 없이 issue를 먼저 만들지 않는다. issue 작성은 **표 우선** — 부모는 테크 스펙, 파일 목록·검증 세부는 sub-issue로 내린다(2026-09-03, #254).
 - **기록처** — spec·플랜은 `docs/superpowers/{specs,plans}/*.md`가 아니라 **GitHub issue 본문**에 쓴다(저장소 안에 브리프 파일 금지). 두 스킬 모두 "User preferences for location override this default"를 명시하므로 규약 위반이 아니다. 작업 추적은 Android GitHub issue로 일원화 — Linear 티켓은 만들지 않는다(2026-07-07, #65).
-- **산출물 4범주** — `writing-plans`의 **Global Constraints** 블록에 코드·문서·프로세스·검증 증거 4범주를 전부 적는다(해당 없으면 "해당 없음" 명시). `verification-before-completion`의 대조는 **플랜에 있는 것만** 훑으므로, 플랜에 안 들어간 문서·프로세스 산출물은 모든 항목이 ✅인 채로 유실된다 — `.github/ISSUE_TEMPLATE/task.md`가 그 망라를 강제한다.
+- **산출물 4범주** — `writing-plans`의 **Global Constraints** 블록에 코드·문서·프로세스·검증 증거 4범주를 전부 적는다(해당 없으면 "해당 없음" 명시). 완료 판정은 **플랜에 있는 것만** 훑으므로, 플랜에 안 들어간 문서·프로세스 산출물은 모든 항목이 ✅인 채로 유실된다 — `.github/ISSUE_TEMPLATE/task.md`가 그 망라를 강제한다.
 - **비발동 조건** — `brainstorming`의 HARD-GATE("아무리 단순해도 설계 승인 전 착수 금지")는 **정보성 질문·단일 파일 사소 수정**(오타·주석·한 줄 값 조정)에 한해 면제한다.
 
 ⚠️ `superpowers:using-git-worktrees`는 6.x부터 프로젝트 `.worktrees/`에 워크트리를 만든다 — 이 저장소는 **비ASCII 경로에서 Gradle 프로젝트 간 의존성 해석이 깨지므로**(실측) 저장소 경로가 ASCII인지 먼저 확인한다.

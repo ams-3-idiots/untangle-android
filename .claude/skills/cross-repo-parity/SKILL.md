@@ -116,4 +116,3 @@ digraph parity {
 
 - **산출물 계약에 parity 행을 넣는 것**은 `superpowers:writing-plans`(Global Constraints)와 `.github/ISSUE_TEMPLATE/task.md` 소관. 이 스킬은 그 행의 값을 정하는 **판정 절차**와 **issue 작성**만 소유한다.
 - **모듈 경계·허용 의존성**의 정본은 `module-dependency-contract`. 판정 ①이 "구조 변경인가"를 물을 때 그 계약을 참조한다.
-- **종료 대조**는 `superpowers:verification-before-completion` 소관. 이 스킬은 대조 대상이 될 parity 항목만 만든다.

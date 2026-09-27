@@ -77,7 +77,6 @@ writing-plans의 Global Constraints 블록. 모든 task의 요구사항이 이 �
 ---
 
 <!--
-종료 시 `superpowers:verification-before-completion`으로 대조한다.
 완료 기준은 "전부 ✅"가 아니라 **"모든 항목이 설명됨"** 이다 —
 누락(❌)을 숨기지 말고 사유와 함께 남겨라.
 -->
