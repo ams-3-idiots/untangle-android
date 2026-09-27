@@ -9,7 +9,9 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 | 무엇 | 어디 |
 | --- | --- |
-| 제품 동작 | `docs/product/screen-flow-v1.md` |
+| 기능별 동작 | Untangle-Project(`/Users/beom/Desktop/Untangle-Project`) 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더 |
+| 경험 원칙 | Untangle-Project 위키 `wiki/02-디자인/핵심-경험-원칙.md` |
+| 화면과 문구 | Figma |
 | 구조·계약·제품 결정 이력 | `docs/decisions/changelog.md` |
 | 모듈 경계·허용 의존성 | `.claude/skills/module-dependency-contract/SKILL.md` |
 | 모듈 수준 제약 | 각 모듈의 `CLAUDE.md` |

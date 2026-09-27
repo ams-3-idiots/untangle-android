@@ -1,7 +1,7 @@
 # Untangle
 
 ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
-멀티모듈 + vertical slice 아키텍처. 피처 모듈: **login · chat · onboarding · todo · timer · settings · notification · widget · sync**(notification·widget·sync는 앱 화면이 없다). 제품 동작 정본: `docs/product/screen-flow-v1.md`.
+멀티모듈 + vertical slice 아키텍처. 피처 모듈: **login · chat · onboarding · todo · timer · settings · notification · widget · sync**(notification·widget·sync는 앱 화면이 없다). 제품 동작 정본은 Android 저장소 밖의 Untangle-Project(`/Users/beom/Desktop/Untangle-Project`, 원격 없음)에 있다: 기능별 동작은 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더, 경험 원칙은 위키 `wiki/02-디자인/핵심-경험-원칙.md`. 화면과 문구의 정본은 Figma다.
 
 ## 하네스: Android 멀티모듈 아키텍처
 
@@ -57,7 +57,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 이 앱은 **동일 제품의 iOS 네이티브 포트**를 별도 저장소 `/Users/beom/Documents/IOS/Untangle`(SwiftUI · TCA `@Reducer` · swift-dependencies · Tuist · GRDB · `@Shared`, iOS 17+ / Swift 6)로 병행 개발한다. Android의 멀티모듈 + vertical slice 아키텍처를 **철학·구조만 1:1 이식**한다 — KMP 아님, 로직은 Swift로 재구현. 두 저장소는 같은 제품·같은 계약을 공유하되 코드는 각자 소유한다.
 
 - **정본 매핑:** iOS 저장소 `/Users/beom/Documents/IOS/Untangle`의 `docs/ios/iOS-Porting-Guide.md` — Android↔iOS 스택/모듈/계층 매핑 · 의존성 계약(iOS 판) · 버전 핀. 이 매핑의 정본은 iOS 저장소에 있다(Swift 쪽 대응은 iOS 코드로만 검증되고 읽는 쪽도 iOS 작업자다).
-- **정본 방향:** **Android가 아키텍처 정본**, iOS는 이를 미러링한다. (기술 스택·모듈 구조·의존성 규칙에 더해 제품 동작도 `docs/product/screen-flow-v1.md`가 정본이고, AI·원격 연동도 실 백엔드로 연결돼 있다 — 플랫폼별 구현 자체는 각자 진행하되 아래 판정 3분기로 전파한다.) 이 절은 정본/미러 방향·규칙·형상 기준 등 **값**만 담는다 — 판정 시점·issue 작성 절차는 `cross-repo-parity` 스킬이 정본이다(값과 절차가 갈리면 한쪽만 갱신되는 것을 막기 위한 분리).
+- **정본 방향:** **Android가 아키텍처 정본**, iOS는 이를 미러링한다. (기술 스택·모듈 구조·의존성 규칙이 그 범위다. 제품 동작의 정본은 두 플랫폼이 함께 따르는 Untangle-Project(머리말)이고, AI·원격 연동도 실 백엔드로 연결돼 있다 — 플랫폼별 구현 자체는 각자 진행하되 아래 판정 3분기로 전파한다.) 이 절은 정본/미러 방향·규칙·형상 기준 등 **값**만 담는다 — 판정 시점·issue 작성 절차는 `cross-repo-parity` 스킬이 정본이다(값과 절차가 갈리면 한쪽만 갱신되는 것을 막기 위한 분리).
 - **미러 형상 기준(2026-07-08, #69):** 미러는 값·계약뿐 아니라 **타입·파일 구조·전달 메커니즘까지 최대한 1:1**로 이식한다. 플랫폼 제약이 1:1을 불가능하게 만드는 지점만 편차로 허용하고 **반드시 근거를 기록**한다(예: CompositionLocal 직행→`EnvironmentValues`[커스텀 `EnvironmentKey`]는 형상 대응 / 가변 폰트→정적 4 weight·Compose lineHeight→`.lineSpacing` 환산·`object` 접근자→`@Environment`는 제약 편차). **"상대 저장소 기존 관례 우선" 판단은 폐기 — 정본 형상이 iOS 기존 관례에 우선한다**(목업 단계에 선행 iOS 코드가 있으면 관례 우선 조항이 매번 정본 형상에서 멀어지는 방향으로 작동 — TEA-293 실측: 정적 네임스페이스 수렴·`UntangleTheme`/`Shapes`/`Dimens` 구조 누락). 역반영(iOS→Android)에도 대칭 적용.
 - **Parity 규칙 — 구조 변경 시 필수 parity 절차:** 변경 이력(`docs/decisions/changelog.md`)에 행이 추가되는 수준의 구조 변경(모듈 추가/제거/리네임 · 의존성 방향·매트릭스 변경 · `module-dependency-contract` §변경)은 아래를 **반드시** 따른다:
   1. **포팅 가이드는 고치지 않는다:** Android PR은 iOS 포팅 가이드를 직접 수정하지 않는다 — 바뀌어야 할 절과 내용을 아래 미러 issue의 ③ 번안 포인트에 적는다. 가이드 갱신은 그 issue를 실행하는 iOS 작업의 산출물이다.
