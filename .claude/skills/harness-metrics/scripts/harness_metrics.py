@@ -162,6 +162,26 @@ def report_cost(mains, subs):
               f" · 호출 중앙 {st.median(len(c) for c in runs):4.0f} · 비용 {sum(weighted(totals(c)) for c in runs) / sub_total * 100:5.1f}%")
 
 
+def read_paths(ents, lo, hi):
+    return {x.get('input', {}).get('file_path') for o in ents if lo < o['timestamp'] <= hi
+            for x in ((o.get('message') or {}).get('content') or []) if isinstance(x, dict) and x.get('name') == 'Read'}
+
+
+def report_compaction(mains):
+    # 압축 표지 형식은 실측한 적이 없으므로 직전 호출 대비 컨텍스트가 절반 아래로 떨어진 지점을 압축으로 본다
+    cuts, sessions, reread = 0, 0, 0
+    for _, ents in mains:
+        calls = calls_of(ents)
+        ts = [b['ts'] for a, b in zip(calls, calls[1:]) if a['ctx'] > 100e3 and b['ctx'] < a['ctx'] / 2]
+        if not ts:
+            continue
+        cuts, sessions = cuts + len(ts), sessions + 1
+        for t, nxt in zip(ts, ts[1:] + ['~']):
+            reread += len(read_paths(ents, '', t) & read_paths(ents, t, nxt))
+    per = f" · 압축 뒤 다시 읽은 파일 압축당 {reread / cuts:.1f}개" if cuts else ''
+    print(f"압축(자동·수동) {cuts}회 · 압축이 있었던 세션 {sessions}개{per}")
+
+
 def report_time(mains, subs):
     cat, lat = defaultdict(float), defaultdict(list)
     for _, ents in mains:
@@ -247,6 +267,7 @@ def main():
         print('해당 구간의 세션이 없다')
         return
     report_cost(mains, subs)
+    report_compaction(mains)
     report_time(mains, subs)
 
 
