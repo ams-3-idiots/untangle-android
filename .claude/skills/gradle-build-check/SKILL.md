@@ -72,6 +72,9 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 | `SDK location not found` | `local.properties` 없는 체크아웃 | `ANDROID_HOME="$HOME/Library/Android/sdk" ./gradlew ...` |
 | 유령 같은 캐시성 실패(방금 지운 심볼 참조 등) | KSP/incremental 캐시 오염 | **이때만** `./gradlew clean` — 평소엔 incremental을 신뢰하고 clean 남발 금지 |
 
+<!-- learn-eval 2026-09-28 -->
+**비ASCII 경로 워크트리:** 경로에 한글 같은 비ASCII 문자가 있으면 Gradle의 프로젝트·소스셋 간 심볼 해석이 깨지는데, 증상이 코드 오류로 위장한다. 외부 라이브러리는 정상인데 다른 모듈 심볼(예: `core:ui`가 보는 `core:analytics`·`core:designsystem`)이 전부 unresolved로 쏟아지고, 의존 모듈은 개별 컴파일되며 `dependencies`에도 정상으로 나온다. 같은 모듈의 test 소스셋이 main 심볼을 못 보는 형태도 있다 — 이때 `:app:assemble*` 두 축은 통과하고 `test*UnitTest`만 실패한다. 판별은 같은 커밋을 ASCII 워크트리(`git worktree add -f /Users/beom/orca/workspaces/untangle-<topic>-ascii --detach <branch>` + `local.properties` 복사)에서 빌드하거나 `gh run list`로 CI가 green인지 보는 것이다. 이미 비ASCII 경로에서 작업 중이면 편집은 거기서 하고 빌드·테스트만 ASCII 워크트리에서 돌린 뒤 그 사실을 보고한다.
+
 ## 6. 이 스킬이 하지 않는 것
 
 - 의존성 방향 위반·vertical slice 가시성 누설·모듈 간 계약 불일치 탐지 → **integration-qa 에이전트** (빌드는 방향 위반을 잡지 못한다 — 통과해도 위반일 수 있음).

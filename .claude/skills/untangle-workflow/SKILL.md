@@ -12,7 +12,7 @@ substantive 작업은 `superpowers:brainstorming`(spec) → `superpowers:writing
 - **산출물 4범주** — `writing-plans`의 **Global Constraints** 블록에 코드·문서·프로세스·검증 증거 4범주를 전부 적는다(해당 없으면 "해당 없음" 명시). 완료 판정은 **플랜에 있는 것만** 훑으므로, 플랜에 안 들어간 문서·프로세스 산출물은 모든 항목이 ✅인 채로 유실된다 — `.github/ISSUE_TEMPLATE/task.md`가 그 망라를 강제한다.
 - **iOS parity** — issue를 만드는 시점에 `cross-repo-parity` 스킬로 판정한다.
 
-⚠️ `superpowers:using-git-worktrees`는 6.x부터 프로젝트 `.worktrees/`에 워크트리를 만든다 — 이 저장소는 **비ASCII 경로에서 Gradle 프로젝트 간 의존성 해석이 깨지므로**(실측) 저장소 경로가 ASCII인지 먼저 확인한다.
+⚠️ `superpowers:using-git-worktrees`는 6.x부터 프로젝트 `.worktrees/`에 워크트리를 만든다 — 이 저장소는 **비ASCII 경로에서 Gradle 프로젝트 간 의존성 해석이 깨지므로**(실측) 저장소 경로가 ASCII인지 먼저 확인한다(증상·판별은 `gradle-build-check` §5).
 
 ## 커밋
 
@@ -27,6 +27,9 @@ substantive 작업의 커밋은 **작업 단위별로 쪼갠다**(배선·모듈
 하나의 PR은 **하나의 issue만** 닫는다 — 여러 sub-issue를 한 브랜치에 몰지 않는다. 리뷰 단위가 그 issue의 완료 판정과 1:1이라야 무엇을 검증하는 PR인지 흔들리지 않고, 되돌릴 때도 issue 단위로 끊긴다. 선행 issue가 있으면 그 브랜치를 base로 삼아 쌓는다(stacked PR — 앞이 머지되면 base가 자동으로 main이 된다). 문서·변경 이력 갱신은 그 변경을 낳은 issue의 PR에 함께 싣는다(2026-09-09, #312·#313).
 
 **사용자에게 보이는 화면을 바꾼 PR은 캡처를 반드시 싣는다** — 표면이 새로 생겼으면 **생긴 것만**, 이미 있던 것을 고쳤으면 **전후를 나란히** 놓고 무엇이 달라졌는지 한 줄로 적는다. 글로만 적으면 리뷰어가 무엇이 달라졌는지 앱을 켜 봐야 알고, 머지 뒤에는 그 시점의 화면을 되살릴 방법이 없다. 비공개 저장소라 캡처는 **보관 브랜치에 올려 같은 저장소 raw URL로 임베드**한다(`git hash-object -w` → `mktree` → `commit-tree` → `refs/heads/assets/<이름>` push, 워크트리 무관). GitHub는 자기 도메인 URL을 camo로 치환하지 않아 로그인 사용자에게 그대로 보인다 — 외부 호스트는 camo가 대신 가져가며 비공개 콘텐츠에 닿지 못한다(2026-09-16 #405, 2026-09-17 사용자 지시).
+
+<!-- learn-eval 2026-09-28 -->
+캡처 세부: URL은 `https://github.com/<owner>/<repo>/raw/<커밋SHA>/<파일>` 형태다(비인증 `raw.githubusercontent.com`은 404이고, 웹 드래그 `user-attachments`는 CLI 경로가 없다). 보관 브랜치는 `assets/<이슈>-screens`처럼 머지 대상과 구분되게 짓는다(`git update-ref refs/heads/assets/<이름>` → push). 본문에는 `<img width="240">`로 폭을 줄여 표에 나란히 둔다. 캡처는 PR 전 실기기 확인 때 함께 찍는다.
 
 ## Codex 리뷰 게이트
 

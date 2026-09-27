@@ -77,3 +77,13 @@ ADB="$SDK/platform-tools/adb"; EMU="$SDK/emulator/emulator"
 
 - 에뮬레이터 밀도/해상도에 따라 목업과 비율이 다를 수 있다 — 절대 픽셀이 아니라 비례·위계로 비교.
 - 코드 수정이 있었다면 캡처 전 반드시 gradle-build-check 관문 통과.
+
+<!-- learn-eval 2026-09-28 -->
+## 날짜를 옮겨 재현할 때
+
+날짜 조건이 있는 기능(회고 화면·피드백 요청 시트)은 `adb root` → `adb shell settings put global auto_time 0` → `adb shell date MMDDhhmmYYYY` 순서로 옮긴다. `auto_time`을 끄지 않으면 시계가 곧 실시간으로 돌아가 "그날 첫 생성" 같은 판정이 조용히 어긋난다("시트 미노출" 오보고 원인). 날짜를 옮기면 액세스·refresh 토큰이 만료돼 첫 서버 호출이 401 → `core:auth` 강제 로그아웃 → 온보딩부터 다시 시작된다. 그래서 옮긴 에뮬에서는 로컬 판정만 확인하고, 서버 왕복이 필요한 장면(전송 성공·감사 시트)은 실기기에서 본다. 끝나면 `auto_time 1`과 실시간으로 복구한다. 앱 상태는 `adb exec-out run-as untangle.ai.kr.dev cat databases/untangle-database{,-wal}`와 `files/datastore/untangle_user.preferences_pb`(strings로 읽힌다)로 확인한다.
+
+<!-- learn-eval 2026-09-28 -->
+## 글자 크기를 비교할 때
+
+플랫폼 간 텍스트 크기·스크린샷을 대조하기 전에 `adb shell settings get system font_scale`과 `adb shell wm density`를 먼저 본다. 테스트 폰(Galaxy S21)은 `font_scale=1.15`이고, Android 타이포 토큰은 sp라 이 배율을 받지만 iOS는 Dynamic Type을 쓰지 않는 고정 pt라 영향이 없다(토큰 값과 Pretendard 버전은 두 플랫폼이 같다). 에뮬은 override density(490, 물리 440) 때문에 글자가 커 보인 적이 있다. 남는 코드 차이는 줄 높이 적용 방식이다 — Android는 한 줄도 lineHeight 박스, iOS는 `.lineSpacing`이라 한 줄은 자연 행높이다. 배율을 존중할지 iOS에 Dynamic Type을 도입할지는 사용자 결정이다.
