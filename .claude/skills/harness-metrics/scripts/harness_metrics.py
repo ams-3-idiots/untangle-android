@@ -182,6 +182,29 @@ def report_compaction(mains):
     print(f"압축(자동·수동) {cuts}회 · 압축이 있었던 세션 {sessions}개{per}")
 
 
+def report_learning(mains, subs):
+    mark = '<!-- learn-eval'
+    files = glob.glob(REPO + '/.claude/rules/**/*.md', recursive=True) + glob.glob(REPO + '/.claude/skills/*/SKILL.md')
+    # learn-eval 스킬 본문은 표지 형식을 예시로 적고 있어 세지 않는다
+    marks = {p: open(p).read().count(mark) for p in files if '/skills/learn-eval/' not in p}
+    learned = {p.split('/')[-2] for p, n in marks.items() if n and p.endswith('SKILL.md')}
+    runs = used = 0
+    for _, ents in mains + subs:
+        for o in ents:
+            t = text_of(o)
+            runs += '<command-name>/learn-eval</command-name>' in t
+            used += any(f'<command-name>/{s}</command-name>' in t for s in learned)
+            for x in (o.get('message') or {}).get('content') or []:
+                if isinstance(x, dict) and x.get('name') == 'Skill':
+                    s = (x.get('input') or {}).get('skill')
+                    runs, used = runs + (s == 'learn-eval'), used + (s in learned)
+    idx = os.path.join(ROOT, REPO.replace('/', '-'), 'memory', 'MEMORY.md')
+    lines = open(idx).read().count('\n- ') if os.path.exists(idx) else 0
+    size = os.path.getsize(idx) if os.path.exists(idx) else 0
+    print(f"\n## 학습 루프\nlearn-eval 실행 {runs}회 · 학습 표지 {sum(marks.values())}개(표지가 있는 스킬 {len(learned)}개, 그 스킬 호출 {used}회)"
+          f" · 메모리 인덱스 {lines}항목 {size / 1e3:.1f}KB(집계 구간과 무관한 현재 값)")
+
+
 def report_time(mains, subs):
     cat, lat = defaultdict(float), defaultdict(list)
     for _, ents in mains:
@@ -268,6 +291,7 @@ def main():
         return
     report_cost(mains, subs)
     report_compaction(mains)
+    report_learning(mains, subs)
     report_time(mains, subs)
 
 

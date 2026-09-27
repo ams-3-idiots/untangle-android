@@ -48,7 +48,7 @@ def main():
     with open(state, 'w') as f:
         f.write(str(bucket))
     if bucket > last:
-        print(json.dumps({'systemMessage': f'컨텍스트 약 {tokens // 1000}K: 다음 요청이 새 작업 단위라면 /compact 하거나 새 세션에서 이어가세요.'},
+        print(json.dumps({'systemMessage': f'컨텍스트 약 {tokens // 1000}K: 다음 요청이 새 작업 단위라면 /compact 하거나 새 세션에서 이어가세요(남길 패턴이 있으면 먼저 /learn-eval).'},
                          ensure_ascii=False))
 
 
