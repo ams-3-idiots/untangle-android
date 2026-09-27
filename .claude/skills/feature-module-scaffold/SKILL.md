@@ -8,7 +8,7 @@ description: "Untangle의 vertical slice 피처 모듈(chat, todo 등)과 app �
 `feature-engineer`가 따르는 절차. 시작 전 `module-dependency-contract` 스킬을 Read한다.
 
 ## 범위
-이 절차는 **구조와 배선을 세운다**: Route 진입점, `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` 패키지(§4), MVI 골격, Nav3 entry, Hilt 연결. 피처 목록은 루트 `CLAUDE.md`, 제품 동작 정본은 `docs/product/screen-flow-v1.md`다.
+이 절차는 **구조와 배선을 세운다**: Route 진입점, `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` 패키지(§4), MVI 골격, Nav3 entry, Hilt 연결. 피처 목록과 제품 동작 정본은 루트 `CLAUDE.md` 머리말에 있다.
 
 ## Vertical Slice 불변 규칙
 - 피처 내부는 **패키지**로 self-contained: `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` (§4, [TEA-258]). `data/`가 데이터 레이어를 묶고 `di/`는 `data/`의 직계 자식(`remote/`·`repository/`의 형제), `domain/`은 `data/`·`presentation/`의 형제. (모듈로 쪼개지 않음). 주의: 피처 내부 `presentation/`은 화면계층 패키지이고, 공유 UI 모듈 `core:ui`와는 별개다.
