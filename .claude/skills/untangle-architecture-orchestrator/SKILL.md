@@ -14,15 +14,15 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 | 팀원 | agent_type | model | 담당 | 스킬 | 출력 contracts |
 |------|-----------|-------|------|------|------|
 | gradle-architect | gradle-architect | opus | build-logic·카탈로그·settings·의존성 그래프 권위 | gradle-convention-setup, module-dependency-contract | `gradle-contracts.md` |
-| core-foundation-engineer | core-foundation-engineer | opus | common·designsystem·ui·navigation (공유 도메인 모델 없음 #23) | core-module-scaffold, module-dependency-contract, justify-or-remove, navigation-conventions | `core-foundation-api.md` |
-| core-data-engineer | core-data-engineer | opus | database·datastore·data(공통 API) | core-module-scaffold, module-dependency-contract, justify-or-remove | `core-data-api.md` |
-| network-engineer | network-engineer | opus | core:network 전송 요소(구성된 Retrofit·인터셉터[Header/Auth]·checkResponse 언랩 헬퍼·error/ 에러 타입·TokenProvider seam; CallAdapter 없음 TEA-250; 서버 통신은 피처 소유) | core-module-scaffold, module-dependency-contract, justify-or-remove, api-dto-code-gen(피처 배선 자문) | `core-network-api.md` |
-| analytics-engineer | analytics-engineer | opus | core:analytics(logEvent·이벤트·Stub/실구현) + core:ui analytics 확장 | core-module-scaffold, module-dependency-contract, justify-or-remove | `core-analytics-api.md` |
-| jankstats-engineer | jankstats-engineer | opus | jank/프레임 성능(:app JankStatsModule + core:ui jank 확장) | module-dependency-contract, performance-measurement | `jankstats-setup.md` |
-| feature-engineer | feature-engineer | opus | chat·todo + app 조립 | feature-module-scaffold, module-dependency-contract, justify-or-remove, navigation-conventions, api-dto-code-gen | `feature-nav.md` |
-| integration-qa | general-purpose | opus | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract, gradle-build-check, verify-screen(화면 시각 검증 시) | `qa/qa-report-*.md` |
+| core-foundation-engineer | core-foundation-engineer | sonnet | common·designsystem·ui·navigation (공유 도메인 모델 없음 #23) | core-module-scaffold, module-dependency-contract, justify-or-remove, navigation-conventions | `core-foundation-api.md` |
+| core-data-engineer | core-data-engineer | sonnet | database·datastore·data(공통 API) | core-module-scaffold, module-dependency-contract, justify-or-remove | `core-data-api.md` |
+| network-engineer | network-engineer | sonnet | core:network 전송 요소(구성된 Retrofit·인터셉터[Header/Auth]·checkResponse 언랩 헬퍼·error/ 에러 타입·TokenProvider seam; CallAdapter 없음 TEA-250; 서버 통신은 피처 소유) | core-module-scaffold, module-dependency-contract, justify-or-remove, api-dto-code-gen(피처 배선 자문) | `core-network-api.md` |
+| analytics-engineer | analytics-engineer | sonnet | core:analytics(logEvent·이벤트·Stub/실구현) + core:ui analytics 확장 | core-module-scaffold, module-dependency-contract, justify-or-remove | `core-analytics-api.md` |
+| jankstats-engineer | jankstats-engineer | sonnet | jank/프레임 성능(:app JankStatsModule + core:ui jank 확장) | module-dependency-contract, performance-measurement | `jankstats-setup.md` |
+| feature-engineer | feature-engineer | sonnet | 피처 모듈(feature/*) + app 조립 | feature-module-scaffold, module-dependency-contract, justify-or-remove, navigation-conventions, api-dto-code-gen | `feature-nav.md` |
+| integration-qa | integration-qa | sonnet | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract, gradle-build-check, verify-screen(화면 시각 검증 시) | `qa/qa-report-*.md` |
 
-> 모든 Agent/TeamCreate 호출에 `model: "opus"`를 명시한다. 각 팀원은 자신의 `.claude/agents/{name}.md` 정의로 스폰된다.
+> `model` 열은 각 에이전트 frontmatter의 기본값이다. 호출마다 `model`을 명시하되, 의존성 계약·모듈 경계가 걸린 구현만 opus로 올린다(루트 CLAUDE.md "실행 방식"). 각 팀원은 자신의 `.claude/agents/{name}.md` 정의로 스폰된다.
 > **8개 전부를 매번 띄우지 않는다.** 작업 스코프에 맞는 팀원만 스폰한다 — 풀 빌드면 토대팀(foundation+data+network+analytics)+feature, 특정 도메인만 손볼 땐 해당 전담 + gradle-architect + QA. 활성 팀 크기는 5~7을 목표로 스코프로 조절(analytics/jankstats는 cross-cutting이라 최소 빌드엔 생략 가능).
 > **공통 스킬(전 에이전트·오케스트레이터 공용):** 착수 전 spec·플랜 확정은 `superpowers:brainstorming` → `superpowers:writing-plans`, 종료 대조는 `superpowers:verification-before-completion`(아래 워크플로우의 브리핑 게이트 참조). 위임 산출물 검증은 `verifying-work-artifacts`(**개인 스킬** `~/.claude/skills/` — 저장소에 없으므로 다른 사람 환경엔 없을 수 있다), iOS 반영 판정은 `cross-repo-parity`. 팀별 매핑 밖의, 팀 전체가 공유하는 절차. **모든 subagent dispatch는 모델을 명시한다**(v6.0.0 규율 — 미지정 시 세션 최상위 티어 상속). **모든 코드 dispatch 프롬프트에 주석 규율을 넣는다** — "internal/private KDoc·서술형 주석 금지, 커밋 전 `gradle-build-check` §2-b `added-comments.sh` 실행, 결과를 보고에 한 줄"(2026-09-10 실측: 규율이 루트 CLAUDE.md 산문에만 있을 때 서브에이전트 둘이 KDoc 20여 줄을 써서 통합 단계에서 전부 지웠다).
 > **보조 스킬(AndroidArchi 이식, TEA-248):** 코드 수정 턴의 경량 빌드 검증은 `gradle-build-check`(전체 정합성 QA는 module-integration-qa), 화면 시각 검증은 `verify-screen`, 런타임 네비게이션 불변식·딥링크 정본은 `navigation-conventions`, JSON→피처 데이터 레이어는 `api-dto-code-gen`, 성능 측정 플레이북은 `performance-measurement`.
@@ -49,13 +49,13 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
    ```
    TeamCreate(team_name: "untangle-arch", members: [
      { name: "gradle-architect",         agent_type: "gradle-architect",         model: "opus", prompt: "토대(build-logic/카탈로그/settings) 구축 + 의존성 그래프 권위. gradle-convention-setup 스킬을 따른다. 완료 시 contracts/gradle-contracts.md 기록 후 엔지니어들에게 알림." },
-     { name: "core-foundation-engineer", agent_type: "core-foundation-engineer", model: "opus", prompt: "core 토대(common·designsystem·ui·navigation) 구현. 토대 신호 대기 후 시작. 공유 도메인 모델 없음(#23) — 데이터·네트워크 엔지니어와 병렬." },
-     { name: "core-data-engineer",       agent_type: "core-data-engineer",       model: "opus", prompt: "데이터 계층(database·datastore·data) 구현. 토대(gradle) 후 시작(공유 도메인 모델 선행 없음). network-engineer가 제공하는 전송 요소(구성된 Retrofit·checkResponse 언랩·error/ 예외 계약·TokenProvider)로 자기 Retrofit service(Response<Dto>)를 만들어 runCatching 예외 번역 + ACL 매핑(#25·TEA-250 — 공유 NetworkDataSource·CallAdapter 없음). Repository 공통 API 계약을 contracts에 기록." },
-     { name: "network-engineer",         agent_type: "network-engineer",         model: "opus", prompt: "core:network 전송 요소(구성된 Retrofit + OkHttp 인터셉터[Header/Auth] + kotlinx Converter + checkResponse 언랩 헬퍼 + error/ 에러 타입[HttpResponseException·HttpResponseStatus·isCommonErrorHandling] + TokenProvider seam) 구현 — CallAdapter 없음(TEA-250), 서버와 직접 대화하지 않고 피처가 Retrofit을 주입받아 자기 service(Response<Dto>)를 만든다(#25, NetworkDataSource·공통 성공 래퍼 없음). 토대(gradle) 후 시작(공유 도메인 모델 선행 없음). 전송 요소 계약을 contracts에 기록 후 feature-engineer에 공유." },
-     { name: "analytics-engineer",       agent_type: "analytics-engineer",       model: "opus", prompt: "core:analytics(단일 logEvent + Stub/실구현 @Binds) + core:ui의 analytics 확장 구현. core:ui 셸 후 시작. core:ui→core:analytics 매트릭스 추가를 gradle-architect에 요청." },
-     { name: "jankstats-engineer",       agent_type: "jankstats-engineer",       model: "opus", prompt: "JankStats 성능 모니터링(:app JankStatsModule + core:ui jank 확장) 구현. core:ui·app 셸 후 시작. MainActivity 편집은 feature-engineer와 조율." },
-     { name: "feature-engineer",         agent_type: "feature-engineer",         model: "opus", prompt: "vertical slice 피처(chat·todo) 구조 + app 조립. core 계약 준비 후 시작. 2개 피처는 독립 병렬. 동작은 미확정이므로 placeholder 골격만." },
-     { name: "integration-qa",           agent_type: "general-purpose",          model: "opus", prompt: "module-integration-qa 스킬로 각 tier 직후 점진 검증. 위반은 책임 엔지니어에게 SendMessage. 양쪽 동시 읽기 원칙." }
+     { name: "core-foundation-engineer", agent_type: "core-foundation-engineer", model: "sonnet", prompt: "core 토대(common·designsystem·ui·navigation) 구현. 토대 신호 대기 후 시작. 공유 도메인 모델 없음(#23) — 데이터·네트워크 엔지니어와 병렬." },
+     { name: "core-data-engineer",       agent_type: "core-data-engineer",       model: "sonnet", prompt: "데이터 계층(database·datastore·data) 구현. 토대(gradle) 후 시작(공유 도메인 모델 선행 없음). network-engineer가 제공하는 전송 요소(구성된 Retrofit·checkResponse 언랩·error/ 예외 계약·TokenProvider)로 자기 Retrofit service(Response<Dto>)를 만들어 runCatching 예외 번역 + ACL 매핑(#25·TEA-250 — 공유 NetworkDataSource·CallAdapter 없음). Repository 공통 API 계약을 contracts에 기록." },
+     { name: "network-engineer",         agent_type: "network-engineer",         model: "sonnet", prompt: "core:network 전송 요소(구성된 Retrofit + OkHttp 인터셉터[Header/Auth] + kotlinx Converter + checkResponse 언랩 헬퍼 + error/ 에러 타입[HttpResponseException·HttpResponseStatus·isCommonErrorHandling] + TokenProvider seam) 구현 — CallAdapter 없음(TEA-250), 서버와 직접 대화하지 않고 피처가 Retrofit을 주입받아 자기 service(Response<Dto>)를 만든다(#25, NetworkDataSource·공통 성공 래퍼 없음). 토대(gradle) 후 시작(공유 도메인 모델 선행 없음). 전송 요소 계약을 contracts에 기록 후 feature-engineer에 공유." },
+     { name: "analytics-engineer",       agent_type: "analytics-engineer",       model: "sonnet", prompt: "core:analytics(단일 logEvent + Stub/실구현 @Binds) + core:ui의 analytics 확장 구현. core:ui 셸 후 시작. core:ui→core:analytics 매트릭스 추가를 gradle-architect에 요청." },
+     { name: "jankstats-engineer",       agent_type: "jankstats-engineer",       model: "sonnet", prompt: "JankStats 성능 모니터링(:app JankStatsModule + core:ui jank 확장) 구현. core:ui·app 셸 후 시작. MainActivity 편집은 feature-engineer와 조율." },
+     { name: "feature-engineer",         agent_type: "feature-engineer",         model: "sonnet", prompt: "vertical slice 피처 구조 + app 조립. core 계약 준비 후 시작. 피처끼리는 독립 병렬. 동작은 미확정이므로 placeholder 골격만." },
+     { name: "integration-qa",           agent_type: "integration-qa",           model: "sonnet", prompt: "module-integration-qa 스킬로 각 tier 직후 점진 검증. 위반은 책임 엔지니어에게 SendMessage. 양쪽 동시 읽기 원칙." }
    ])
    ```
 2. 작업 등록 (tier 의존성 명시):
@@ -67,9 +67,9 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
      { title: "T3 데이터 계층",          assignee: "core-data-engineer",       depends_on: ["T0 토대 구축","T3n core:network"] },
      { title: "T3a core:analytics(+ui확장)", assignee: "analytics-engineer",   depends_on: ["T1 core 토대"] },
      { title: "QA tier-core",           assignee: "integration-qa",           depends_on: ["T1 core 토대","T3 데이터 계층","T3n core:network","T3a core:analytics(+ui확장)"] },
-     { title: "T4 피처 chat/todo", assignee: "feature-engineer",       depends_on: ["T3 데이터 계층","T1 core 토대"] },
-     { title: "QA tier-feature",        assignee: "integration-qa",           depends_on: ["T4 피처 chat/todo"] },
-     { title: "T5 app 조립",            assignee: "feature-engineer",         depends_on: ["T4 피처 chat/todo"] },
+     { title: "T4 피처", assignee: "feature-engineer",       depends_on: ["T3 데이터 계층","T1 core 토대"] },
+     { title: "QA tier-feature",        assignee: "integration-qa",           depends_on: ["T4 피처"] },
+     { title: "T5 app 조립",            assignee: "feature-engineer",         depends_on: ["T4 피처"] },
      { title: "T6 JankStats 성능 모니터링", assignee: "jankstats-engineer",     depends_on: ["T5 app 조립","T1 core 토대"] },
      { title: "QA tier-app(전체빌드)",   assignee: "integration-qa",           depends_on: ["T5 app 조립","T6 JankStats 성능 모니터링"] }
    ])
@@ -84,7 +84,7 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 T0(gradle) ─┬─→ T1(core 토대) ───────────────┐
             ├─→ T3n(network) ─→ T3(데이터 계층) ┤
             └─────────────────────────────────┴─→ QA(core)
-                                                   └─→ T4(피처 ×2 병렬) ─→ QA(feature) ─→ T5(app) ─→ QA(app/전체빌드)
+                                                   └─→ T4(피처 병렬) ─→ QA(feature) ─→ T5(app) ─→ QA(app/전체빌드)
 ```
 > 공유 도메인 모델이 없어(#23) T0 직후 core 토대·network·데이터 계층이 서로 **병렬**로 열린다(선행 model 없음).
 
@@ -104,7 +104,7 @@ T0(gradle) ─┬─→ T1(core 토대) ─────────────�
 | network-engineer | `core/network/`, `_workspace/contracts/core-network-api.md` |
 | analytics-engineer | `core/analytics/`, `core/ui/**/AnalyticsExtensions.kt`, `_workspace/contracts/core-analytics-api.md` |
 | jankstats-engineer | `app/**/JankStatsModule.kt`, `core/ui/**/JankStatsExtensions.kt`, `MainActivity`(jank 훅), `_workspace/contracts/jankstats-setup.md` |
-| feature-engineer | `feature/{chat,todo}/`, `app/`, `_workspace/contracts/feature-nav.md` |
+| feature-engineer | `feature/*/`, `app/`, `_workspace/contracts/feature-nav.md` |
 | integration-qa | `_workspace/qa/qa-report-{tier}.md` |
 
 **리더 모니터링:** 팀원 유휴 알림 수신, 막힌 팀원에 SendMessage 개입/재할당, TaskGet으로 진행률 확인.

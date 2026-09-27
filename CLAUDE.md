@@ -1,7 +1,7 @@
 # Untangle
 
 ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
-멀티모듈 + vertical slice 아키텍처. 피처 모듈: **login · chat · todo · settings · notification · onboarding**(notification만 화면이 없다). 제품 동작 정본: `docs/product/screen-flow-v1.md`.
+멀티모듈 + vertical slice 아키텍처. 피처 모듈: **login · chat · onboarding · todo · timer · settings · notification · widget · sync**(notification·widget·sync는 앱 화면이 없다). 제품 동작 정본: `docs/product/screen-flow-v1.md`.
 
 ## 하네스: Android 멀티모듈 아키텍처
 
