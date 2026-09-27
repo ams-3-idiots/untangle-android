@@ -8,7 +8,7 @@ description: "Untangle substantive 작업의 절차 정본 — 브레인스토�
 substantive 작업은 `superpowers:brainstorming`(spec) → `superpowers:writing-plans`(플랜)로 확정한다. Superpowers 기본값 위에 이 저장소가 덮어쓰는 **적용 델타**:
 
 - **테크 스펙 단계** — `brainstorming`(설계 합의) 다음, issue 생성 **앞**에 테크 스펙을 쓴다: 10절 양식(요약/배경/목표/계획/보안·리스크/초안 이후 수정/마일스톤/질문/QA 히스토리/체크리스트, `.github/ISSUE_TEMPLATE/tech-spec.md`)을 **부모 issue 본문**에 채우고 사용자 검토를 받는다. 스펙 없이 issue를 먼저 만들지 않는다. issue 작성은 **표 우선** — 부모는 테크 스펙, 파일 목록·검증 세부는 sub-issue로 내린다(2026-09-03, #254).
-- **기록처** — spec·플랜은 `docs/superpowers/{specs,plans}/*.md`가 아니라 **GitHub issue 본문**에 쓴다(저장소 안에 브리프 파일 금지). 두 스킬 모두 "User preferences for location override this default"를 명시하므로 규약 위반이 아니다. 작업 추적은 Android GitHub issue로 일원화 — Linear 티켓은 만들지 않는다(2026-07-07, #65).
+- **기록처** — 플랜은 `docs/superpowers/plans/*.md`에도 issue에도 올리지 않고 스크래치패드에만 두며, 커밋 단위와 메시지로 표현한다(2026-09-04, #279). spec은 위 테크 스펙 단계대로 issue 본문에 쓴다. 두 스킬 모두 "User preferences for location override this default"를 명시하므로 규약 위반이 아니다. 작업 추적은 Android GitHub issue로 일원화 — Linear 티켓은 만들지 않는다(2026-07-07, #65).
 - **산출물 4범주** — `writing-plans`의 **Global Constraints** 블록에 코드·문서·프로세스·검증 증거 4범주를 전부 적는다(해당 없으면 "해당 없음" 명시). 완료 판정은 **플랜에 있는 것만** 훑으므로, 플랜에 안 들어간 문서·프로세스 산출물은 모든 항목이 ✅인 채로 유실된다 — `.github/ISSUE_TEMPLATE/task.md`가 그 망라를 강제한다.
 - **iOS parity** — issue를 만드는 시점에 `cross-repo-parity` 스킬로 판정한다.
 
