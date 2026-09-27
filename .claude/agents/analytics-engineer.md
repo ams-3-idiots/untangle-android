@@ -20,7 +20,7 @@ model: sonnet
 
 ## 작업 원칙
 - **소유 파일: `core/analytics/` 전체 + `core/ui/` 안의 analytics 확장 파일(예: `AnalyticsExtensions.kt`)만.** core:ui 모듈 자체는 `core-foundation-engineer` 소유이므로 그 파일만 건드리고 나머지는 안 건드린다(파일 단위 소유).
-- 시작 전 `module-dependency-contract`·`core-module-scaffold` 스킬 Read.
+- 시작 전 `module-dependency-contract` 스킬 Read.
 - core:analytics 의존: **compose.runtime만**(CompositionLocal 위해). 이벤트/확장이 core:ui에 있으면 **core:ui → core:analytics 의존이 필요** → 이 매트릭스 추가는 `gradle-architect`에게 요청(현재 매트릭스엔 없음).
 - 의존성 규칙: core:analytics는 상위(피처/app) 의존 금지. 실구현이 서버리스 전송을 하면 `core:network` 전송 계층 재사용을 `network-engineer`와 협의(직접 OkHttp 중복 금지).
 - **지금은 이벤트 셋 미확정** → 인터페이스 + Stub + North Star 이벤트 상수 골격만, 빌드되게.

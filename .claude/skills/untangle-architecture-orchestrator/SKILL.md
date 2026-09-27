@@ -13,13 +13,13 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 
 | 팀원 | agent_type | model | 담당 | 스킬 | 출력 contracts |
 |------|-----------|-------|------|------|------|
-| gradle-architect | gradle-architect | opus | build-logic·카탈로그·settings·의존성 그래프 권위 | gradle-convention-setup, module-dependency-contract | `gradle-contracts.md` |
-| core-foundation-engineer | core-foundation-engineer | sonnet | common·designsystem·ui·navigation (공유 도메인 모델 없음 #23) | core-module-scaffold, module-dependency-contract, justify-or-remove, navigation-conventions | `core-foundation-api.md` |
-| core-data-engineer | core-data-engineer | sonnet | database·datastore·data(공통 API) | core-module-scaffold, module-dependency-contract, justify-or-remove | `core-data-api.md` |
-| network-engineer | network-engineer | sonnet | core:network 전송 요소(구성된 Retrofit·인터셉터[Header/Auth]·checkResponse 언랩 헬퍼·error/ 에러 타입·TokenProvider seam; CallAdapter 없음 TEA-250; 서버 통신은 피처 소유) | core-module-scaffold, module-dependency-contract, justify-or-remove, api-dto-code-gen(피처 배선 자문) | `core-network-api.md` |
-| analytics-engineer | analytics-engineer | sonnet | core:analytics(logEvent·이벤트·Stub/실구현) + core:ui analytics 확장 | core-module-scaffold, module-dependency-contract, justify-or-remove | `core-analytics-api.md` |
+| gradle-architect | gradle-architect | opus | build-logic·카탈로그·settings·의존성 그래프 권위 | module-dependency-contract | `gradle-contracts.md` |
+| core-foundation-engineer | core-foundation-engineer | sonnet | common·designsystem·ui·navigation (공유 도메인 모델 없음 #23) | module-dependency-contract, justify-or-remove, navigation-conventions | `core-foundation-api.md` |
+| core-data-engineer | core-data-engineer | sonnet | database·datastore·data(공통 API) | module-dependency-contract, justify-or-remove | `core-data-api.md` |
+| network-engineer | network-engineer | sonnet | core:network 전송 요소(구성된 Retrofit·인터셉터[Header/Auth]·checkResponse 언랩 헬퍼·error/ 에러 타입·TokenProvider seam; CallAdapter 없음 TEA-250; 서버 통신은 피처 소유) | module-dependency-contract, justify-or-remove, api-dto-code-gen(피처 배선 자문) | `core-network-api.md` |
+| analytics-engineer | analytics-engineer | sonnet | core:analytics(logEvent·이벤트·Stub/실구현) + core:ui analytics 확장 | module-dependency-contract, justify-or-remove | `core-analytics-api.md` |
 | jankstats-engineer | jankstats-engineer | sonnet | jank/프레임 성능(:app JankStatsModule + core:ui jank 확장) | module-dependency-contract, performance-measurement | `jankstats-setup.md` |
-| feature-engineer | feature-engineer | sonnet | 피처 모듈(feature/*) + app 조립 | feature-module-scaffold, module-dependency-contract, justify-or-remove, navigation-conventions, api-dto-code-gen | `feature-nav.md` |
+| feature-engineer | feature-engineer | sonnet | 피처 모듈(feature/*) + app 조립 | module-dependency-contract, justify-or-remove, navigation-conventions, api-dto-code-gen | `feature-nav.md` |
 | integration-qa | integration-qa | sonnet | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract, gradle-build-check, verify-screen(화면 시각 검증 시) | `qa/qa-report-*.md` |
 
 > `model` 열은 각 에이전트 frontmatter의 기본값이다. 호출마다 `model`을 명시하되, 의존성 계약·모듈 경계가 걸린 구현만 opus로 올린다(루트 CLAUDE.md "실행 방식"). 각 팀원은 자신의 `.claude/agents/{name}.md` 정의로 스폰된다.
@@ -48,7 +48,7 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 1. 팀 생성:
    ```
    TeamCreate(team_name: "untangle-arch", members: [
-     { name: "gradle-architect",         agent_type: "gradle-architect",         model: "opus", prompt: "토대(build-logic/카탈로그/settings) 구축 + 의존성 그래프 권위. gradle-convention-setup 스킬을 따른다. 완료 시 contracts/gradle-contracts.md 기록 후 엔지니어들에게 알림." },
+     { name: "gradle-architect",         agent_type: "gradle-architect",         model: "opus", prompt: "토대(build-logic/카탈로그/settings) 구축 + 의존성 그래프 권위. 완료 시 contracts/gradle-contracts.md 기록 후 엔지니어들에게 알림." },
      { name: "core-foundation-engineer", agent_type: "core-foundation-engineer", model: "sonnet", prompt: "core 토대(common·designsystem·ui·navigation) 구현. 토대 신호 대기 후 시작. 공유 도메인 모델 없음(#23) — 데이터·네트워크 엔지니어와 병렬." },
      { name: "core-data-engineer",       agent_type: "core-data-engineer",       model: "sonnet", prompt: "데이터 계층(database·datastore·data) 구현. 토대(gradle) 후 시작(공유 도메인 모델 선행 없음). network-engineer가 제공하는 전송 요소(구성된 Retrofit·checkResponse 언랩·error/ 예외 계약·TokenProvider)로 자기 Retrofit service(Response<Dto>)를 만들어 runCatching 예외 번역 + ACL 매핑(#25·TEA-250 — 공유 NetworkDataSource·CallAdapter 없음). Repository 공통 API 계약을 contracts에 기록." },
      { name: "network-engineer",         agent_type: "network-engineer",         model: "sonnet", prompt: "core:network 전송 요소(구성된 Retrofit + OkHttp 인터셉터[Header/Auth] + kotlinx Converter + checkResponse 언랩 헬퍼 + error/ 에러 타입[HttpResponseException·HttpResponseStatus·isCommonErrorHandling] + TokenProvider seam) 구현 — CallAdapter 없음(TEA-250), 서버와 직접 대화하지 않고 피처가 Retrofit을 주입받아 자기 service(Response<Dto>)를 만든다(#25, NetworkDataSource·공통 성공 래퍼 없음). 토대(gradle) 후 시작(공유 도메인 모델 선행 없음). 전송 요소 계약을 contracts에 기록 후 feature-engineer에 공유." },

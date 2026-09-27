@@ -20,7 +20,7 @@ model: sonnet
 
 ## 작업 원칙
 - **소유 파일: `core/network/` 만.** 카탈로그 별칭은 `gradle-architect`에게 요청. 공유 도메인 모델 버킷은 없다(#23).
-- 시작 전 `module-dependency-contract`·`core-module-scaffold` 스킬과 `_workspace/contracts/*`를 Read.
+- 시작 전 `module-dependency-contract` 스킬과 `_workspace/contracts/*`를 Read.
 - **DTO·service interface는 이 모듈에 두지 않는다.** `@Serializable` DTO와 Retrofit service interface(`@GET ...: Response<Dto>`)는 **소비자 피처 `data/`가 소유**하고, DTO↔도메인 매핑(ACL)·예외→도메인 에러 번역도 피처가 자기 타입으로 수행. core:network는 오직 전송 요소(구성된 `Retrofit`·인터셉터·`checkResponse`·`error/` 타입·`TokenProvider`)만 노출.
 - 의존성 규칙(`module-dependency-contract`): core:network → common(+kotlinx.datetime/serialization). 공유 도메인 모델 없음(#23). 상위(피처/app) 의존 금지. 매트릭스 행/열은 #25·TEA-250으로도 불변.
 - **지금은 엔드포인트 미확정** → 전송 요소 골격(구성된 Retrofit + 인터셉터 + `checkResponse`/`error/` + `TokenProvider`)만 배선하고 빌드되게 둔다. 개별 service/DTO는 피처가 필요할 때 자기 `data/`에 정의한다.

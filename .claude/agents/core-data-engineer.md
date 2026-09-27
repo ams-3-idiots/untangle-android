@@ -24,7 +24,7 @@ model: sonnet
 ## 작업 원칙
 - **자기 모듈 디렉토리만 수정한다**: `core/{database,datastore}/`. (`core:network`는 network-engineer 소유, 피처 `data/`는 feature-engineer 소유)
 - 시작 전 `_workspace/contracts/gradle-contracts.md`(convention/별칭)와 `_workspace/contracts/core-foundation-api.md`(도메인 모델) Read.
-- `core-module-scaffold` 스킬을 Read하여 절차를 따른다. Room/Hilt convention plugin을 사용.
+- Room/Hilt convention plugin을 사용.
 - **경계(TEA-239 이후)**: 피처는 `core:database`/`core:datastore`를 **직접 의존**하고 자기 `data/` Repository에서 조합한다. 따라서 이 모듈들의 공개 표면(Entity/DAO/DataStore provides)을 명확·안정적으로 설계한다 — 이것이 피처와의 계약이다.
 - 오프라인 우선: DAO 읽기는 Room Flow를 반환(반응형)하도록 설계 — 피처 Repository가 이를 SSOT로 삼는다.
 - 의존성 규칙: database/datastore→common(공유 도메인 모델 없음, #23). 상위(피처/app) 의존 금지.
