@@ -28,6 +28,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 - 브랜치 이름은 `{종류}/tea-{번호}-{짧은-설명}`이다(예: `feat/tea-755-card-view-queue`). 종류는 변경의 성격을 나타내는 짧은 영어 단어로 고른다: `feat`(새 기능) · `fix`(버그 수정) · `refactor` · `chore` · `docs` · `test` · `perf` 등.
 - `tea-{번호}`는 부모 issue 첫 줄에 적힌 Linear 플랫폼 이슈 번호다. Linear의 GitHub 연동이 이 번호로 PR을 그 이슈에 붙인다. Linear 티켓을 새로 만들지 않는다 — 작업 추적은 GitHub issue가 하고, Linear 번호는 연결에만 쓴다.
 - PR 본문에서 GitHub issue는 `Closes #번호`로 닫는다. Linear 이슈는 중간 PR이면 `Part of TEA-번호`, 그 플랫폼 이슈의 마지막 PR이면 `Fixes TEA-번호`로 잇는다.
+- Linear 이슈가 없는 작업(문서 정리 등)은 브랜치를 `{종류}/{짧은-설명}`으로 쓰고(예: `docs/screen-flow-removal`), PR 본문의 Linear 줄은 생략한다.
 
 ---
 
