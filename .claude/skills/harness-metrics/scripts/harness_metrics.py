@@ -5,6 +5,7 @@ import argparse
 import glob
 import json
 import os
+import re
 import statistics as st
 import subprocess
 from collections import defaultdict
@@ -183,10 +184,10 @@ def report_compaction(mains):
 
 
 def report_learning(mains, subs):
-    mark = '<!-- learn-eval'
+    # 날짜가 든 표지만 센다 — 표지 형식을 설명하는 문서(learn-eval·이 스킬)가 걸리지 않게 한다
+    mark = re.compile(r'<!-- learn-eval \d{4}-\d{2}-\d{2} -->')
     files = glob.glob(REPO + '/.claude/rules/**/*.md', recursive=True) + glob.glob(REPO + '/.claude/skills/*/SKILL.md')
-    # learn-eval 스킬 본문은 표지 형식을 예시로 적고 있어 세지 않는다
-    marks = {p: open(p).read().count(mark) for p in files if '/skills/learn-eval/' not in p}
+    marks = {p: len(mark.findall(open(p).read())) for p in files}
     learned = {p.split('/')[-2] for p, n in marks.items() if n and p.endswith('SKILL.md')}
     runs = used = 0
     for _, ents in mains + subs:
