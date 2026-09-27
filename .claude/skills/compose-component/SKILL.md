@@ -1,6 +1,6 @@
 ---
 name: compose-component
-description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정본 — 버튼/카드/칩/배지/시트/리스트아이템/다이얼로그 등 'UI 컴포넌트 만들어/고쳐', '이 버튼 추가', 'variant 추가', '아톰 승격' 요청 시 반드시 이 규약을 따르라. 후속 작업(스타일 수정·파라미터 추가·재사용 승격·Preview 추가)에도 반드시 재사용. 경계: 화면 전체(스크린+MVI+데이터) 구현은 design-to-feature, 토큰 값 자체의 갱신은 design-token-sync, 화면 시각 확인은 verify-screen — 이 스킬은 '컴포저블 하나를 올바른 위치에 올바른 토큰으로' 만드는 규약만 담당한다."
+description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정본 — 버튼/카드/칩/배지/시트/리스트아이템/다이얼로그 등 'UI 컴포넌트 만들어/고쳐', '이 버튼 추가', 'variant 추가', '아톰 승격' 요청 시 반드시 이 규약을 따르라. 후속 작업(스타일 수정·파라미터 추가·재사용 승격·Preview 추가)에도 반드시 재사용. 경계: 화면 전체(스크린+MVI+데이터) 구현은 feature-module-scaffold, 화면 시각 확인은 verify-screen — 이 스킬은 '컴포저블 하나를 올바른 위치에 올바른 토큰으로' 만드는 규약만 담당한다."
 ---
 
 # Compose Component — Composable 추가 규약
@@ -51,7 +51,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 - **타이포**: `UntangleTheme.typography.<슬롯>` — 디자이너 명명 16슬롯 커스텀 `UntangleTypography`(`LocalUntangleTypography`, **Pretendard 가변 폰트 번들**): `display1`(화면 헤더 32/700)·`title1~3`(24·20·18/600)·`subtitle1~2`(16·14/600 — 칩 텍스트=subtitle2)·`body1~4`(16·14 × 500·400 — 기본 본문=body1, 입력 필드=body2)·`button1~2`(16/600·500, 대형 CTA=button1)·`label1~2`(14/500·400)·`caption1~2`(12/500·400 — 배지/메타=caption1). `UntangleType.kt` 슬롯 주석이 정본. 새 `TextStyle`/raw `.sp` 창작 금지. 슬롯 `.copy(...)` 인라인 오버라이드는 디자인 스펙이 명시한 예외에서만.
 - **쉐이프**: `UntangleTheme.shapes.<xs|sm|md|lg|card|xl|sheet|pill>` — #97에서 디자이너 Round 스케일로 전면 재피닝(xs5·sm10·md12·lg15·card20·xl20·sheet30 top-only·pill). raw `RoundedCornerShape(n.dp)` 금지. 완전 원형(`UntangleIconButton`·`UntangleCheckbox`·아이콘 서클)만 `CircleShape` 관례 허용.
 - **간격/크기**: `UntangleTheme.dimens.<슬롯>` 우선 — `space1~8`(4dp 그리드, space8=32 섹션 리듬)·`gutter`(20)·`hairline`·`accentStripe`·엘리베이션(`cardElevation`·`popElevation`·`fabElevation`·`sheetElevation`)·크기(`checkCircle 28`·`fabSize 64`·`sendButton 48`·`iconTile 48`·`avatar`·`handleWidth/Height 48×6`·`progressTrack 6`). 대응 슬롯이 없는 1회성 미세 패딩만 리터럴 `.dp` 허용(골든 예제 관례) — 같은 값이 반복되면 dimens 슬롯 승격 후보다.
-- **필요한 토큰 슬롯이 없으면 STOP.** 값을 하드코딩해 때우지 말고 `design-token-sync`를 먼저 실행해 토큰을 확장(슬롯 구조 변경은 사용자 확인)한 뒤 복귀하라.
+- **필요한 토큰 슬롯이 없으면 STOP.** 값을 하드코딩해 때우지 말고 `core:designsystem`의 `theme/Untangle*.kt` 토큰 파일에 슬롯을 먼저 추가(슬롯 구조 변경은 사용자 확인)한 뒤 복귀하라.
 
 ## 4. 구조 규약
 
@@ -80,7 +80,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 
 ## 함정
 
-- 색을 "임시로" 하드코딩 — 임시는 없다. 토큰이 없으면 design-token-sync가 선행이다.
+- 색을 "임시로" 하드코딩 — 임시는 없다. 토큰이 없으면 토큰 추가가 선행이다.
 - designsystem 아톰에 `feature.*`/도메인 import — 즉시 위반. 토큰 enum으로 분리하라(§1).
 - Material ripple 복원(`clickable` 기본 indication) — Untangle 모션은 press-shrink다. `pressScaleClickable`을 써라.
 - 한 화면 전용 컴포저블을 `core`로 승격하거나 별도 **모듈**로 분리 — 같은 피처 `presentation/component/`의 `internal` sibling 파일이 기본(계약 §4-C). `public` 노출 금지(Route만 public).

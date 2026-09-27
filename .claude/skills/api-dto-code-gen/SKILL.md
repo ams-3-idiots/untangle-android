@@ -419,7 +419,7 @@ internal abstract class <FeatureUpper>RepositoryModule {
 - [ ] 모든 service 호출이 `checkResponse`를 통과하는가 (생 `body()` 접근 0)
 - [ ] 예외→도메인 에러 번역(when-분기)이 Repository 한 곳뿐인가
 - [ ] service에 `@Headers`(특히 Authorization)가 없는가
-- [ ] 의존성 선언이 계약 §2 매트릭스 안인가 (의심되면 `module-integration-qa`로 검증)
+- [ ] 의존성 선언이 계약 §2 매트릭스 안인가 (의심되면 `integration-qa` 에이전트로 검증)
 
 ## 함정 (반복 위반 지점)
 

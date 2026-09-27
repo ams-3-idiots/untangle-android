@@ -7,7 +7,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 **목표:** core/feature 모듈을 vertical slice(+공통 API는 core)로 스캐폴딩·구현하고, 모듈 간 의존성을 에이전트 팀으로 관리·검증한다.
 
-**트리거:** 아키텍처 구성·모듈 추가/수정·의존성 배선/검증·build-logic·core/feature 구현 요청 시 `untangle-architecture-orchestrator` 스킬을 사용하라(빌드 토대는 `gradle-convention-setup`, 모듈 간 정합 검증은 `module-integration-qa`로 위임). 단일 파일 질문이나 사소한 편집은 직접 응답 가능.
+**트리거:** 아키텍처 구성·모듈 추가/수정·의존성 배선/검증·build-logic·core/feature 구현 요청 시 `untangle-architecture-orchestrator` 스킬을 사용하라(빌드 토대는 `gradle-architect`, 모듈 간 정합 검증은 `integration-qa` 에이전트로 위임). 단일 파일 질문이나 사소한 편집은 직접 응답 가능.
 
 **빌드 검증:** `.kt`/`.kts`를 수정한 턴은 종료 전 `gradle-build-check` 스킬로 빌드를 검증한다(`:app:assembleDevDebug`·`:app:assembleProdRelease` green 불변 — 개발 축과 스토어 축[R8]이 갈려 한쪽만으로는 못 잡는다).
 

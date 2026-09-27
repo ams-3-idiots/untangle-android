@@ -20,12 +20,12 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 | analytics-engineer | analytics-engineer | sonnet | core:analytics(logEvent·이벤트·Stub/실구현) + core:ui analytics 확장 | module-dependency-contract, justify-or-remove | `core-analytics-api.md` |
 | jankstats-engineer | jankstats-engineer | sonnet | jank/프레임 성능(:app JankStatsModule + core:ui jank 확장) | module-dependency-contract, performance-measurement | `jankstats-setup.md` |
 | feature-engineer | feature-engineer | sonnet | 피처 모듈(feature/*) + app 조립 | module-dependency-contract, justify-or-remove, navigation-conventions, api-dto-code-gen | `feature-nav.md` |
-| integration-qa | integration-qa | sonnet | 의존성·계약·빌드 검증(점진적) | module-integration-qa, module-dependency-contract, gradle-build-check, verify-screen(화면 시각 검증 시) | `qa/qa-report-*.md` |
+| integration-qa | integration-qa | sonnet | 의존성·계약·빌드 검증(점진적) | module-dependency-contract, gradle-build-check, verify-screen(화면 시각 검증 시) | `qa/qa-report-*.md` |
 
 > `model` 열은 각 에이전트 frontmatter의 기본값이다. 호출마다 `model`을 명시하되, 의존성 계약·모듈 경계가 걸린 구현만 opus로 올린다(루트 CLAUDE.md "실행 방식"). 각 팀원은 자신의 `.claude/agents/{name}.md` 정의로 스폰된다.
 > **8개 전부를 매번 띄우지 않는다.** 작업 스코프에 맞는 팀원만 스폰한다 — 풀 빌드면 토대팀(foundation+data+network+analytics)+feature, 특정 도메인만 손볼 땐 해당 전담 + gradle-architect + QA. 활성 팀 크기는 5~7을 목표로 스코프로 조절(analytics/jankstats는 cross-cutting이라 최소 빌드엔 생략 가능).
 > **공통 스킬(전 에이전트·오케스트레이터 공용):** 착수 전 spec·플랜 확정은 `superpowers:brainstorming` → `superpowers:writing-plans`(아래 워크플로우의 브리핑 게이트 참조). 위임 산출물 검증은 `verifying-work-artifacts`(**개인 스킬** `~/.claude/skills/` — 저장소에 없으므로 다른 사람 환경엔 없을 수 있다), iOS 반영 판정은 `cross-repo-parity`. 팀별 매핑 밖의, 팀 전체가 공유하는 절차. **모든 subagent dispatch는 모델을 명시한다**(v6.0.0 규율 — 미지정 시 세션 최상위 티어 상속). **모든 코드 dispatch 프롬프트에 주석 규율을 넣는다** — "internal/private KDoc·서술형 주석 금지, 커밋 전 `gradle-build-check` §2-b `added-comments.sh` 실행, 결과를 보고에 한 줄"(2026-09-10 실측: 규율이 루트 CLAUDE.md 산문에만 있을 때 서브에이전트 둘이 KDoc 20여 줄을 써서 통합 단계에서 전부 지웠다).
-> **보조 스킬(AndroidArchi 이식, TEA-248):** 코드 수정 턴의 경량 빌드 검증은 `gradle-build-check`(전체 정합성 QA는 module-integration-qa), 화면 시각 검증은 `verify-screen`, 런타임 네비게이션 불변식·딥링크 정본은 `navigation-conventions`, JSON→피처 데이터 레이어는 `api-dto-code-gen`, 성능 측정 플레이북은 `performance-measurement`.
+> **보조 스킬(AndroidArchi 이식, TEA-248):** 코드 수정 턴의 경량 빌드 검증은 `gradle-build-check`(전체 정합성 QA는 integration-qa 에이전트), 화면 시각 검증은 `verify-screen`, 런타임 네비게이션 불변식·딥링크 정본은 `navigation-conventions`, JSON→피처 데이터 레이어는 `api-dto-code-gen`, 성능 측정 플레이북은 `performance-measurement`.
 
 ## 워크플로우
 
@@ -55,7 +55,7 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
      { name: "analytics-engineer",       agent_type: "analytics-engineer",       model: "sonnet", prompt: "core:analytics(단일 logEvent + Stub/실구현 @Binds) + core:ui의 analytics 확장 구현. core:ui 셸 후 시작. core:ui→core:analytics 매트릭스 추가를 gradle-architect에 요청." },
      { name: "jankstats-engineer",       agent_type: "jankstats-engineer",       model: "sonnet", prompt: "JankStats 성능 모니터링(:app JankStatsModule + core:ui jank 확장) 구현. core:ui·app 셸 후 시작. MainActivity 편집은 feature-engineer와 조율." },
      { name: "feature-engineer",         agent_type: "feature-engineer",         model: "sonnet", prompt: "vertical slice 피처 구조 + app 조립. core 계약 준비 후 시작. 피처끼리는 독립 병렬. 동작은 미확정이므로 placeholder 골격만." },
-     { name: "integration-qa",           agent_type: "integration-qa",           model: "sonnet", prompt: "module-integration-qa 스킬로 각 tier 직후 점진 검증. 위반은 책임 엔지니어에게 SendMessage. 양쪽 동시 읽기 원칙." }
+     { name: "integration-qa",           agent_type: "integration-qa",           model: "sonnet", prompt: "각 tier 직후 점진 검증. 위반은 책임 엔지니어에게 SendMessage. 양쪽 동시 읽기 원칙." }
    ])
    ```
 2. 작업 등록 (tier 의존성 명시):
