@@ -107,7 +107,7 @@ fun EntryProviderScope<NavKey>.todoEntry(onNavigate: (NavKey) -> Unit) {
 - app의 허용 의존성은 `module-dependency-contract` §2 매트릭스를 따른다.
 
 ## 마치고
-- 영향받은 모듈 `CLAUDE.md`의 소비처·"여기 두는 것"을 현재 상태로 **덮어쓴다**(루트 `CLAUDE.md` 모듈 문서 규율 — 작업 내역을 덧붙이지 않고, 결정 근거는 changelog에 적는다).
+- 영향받은 모듈 `CLAUDE.md`의 소비처·"여기 두는 것"을 현재 상태로 **덮어쓴다**(`.claude/rules/module-docs.md` — 작업 내역을 덧붙이지 않고, 결정 근거는 changelog에 적는다).
 - `gradle-build-check`로 빌드를 확인한다. DI 그래프 누락(core 바인딩 부재)이면 해당 core 엔지니어에게 요청.
 
 ## 함정

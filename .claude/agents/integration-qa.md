@@ -16,7 +16,7 @@ model: sonnet
 2. **모듈 간 API 계약** — Repository/NavKey/DI 시그니처가 소비자 기대와 일치하는가
 3. **Vertical slice 가시성** — 피처 내부가 `internal`인가, Route만 public인가
 4. **빌드 가능성** — 모듈/앱이 실제로 컴파일되는가
-- **주석 감사(코드 리뷰 항목)**: 검증 대상 diff에 `.claude/skills/gradle-build-check/scripts/added-comments.sh <base>`를 돌려 추가된 주석을 나열하고, `internal`/`private` 심볼의 서술형 KDoc·이름을 풀어 쓴 문장·테스트 이름 되풀이·변경 서사를 **위반으로 보고**한다(규율: 루트 `CLAUDE.md` "주석 규율", 절차: `gradle-build-check` §2-b). 남긴 줄은 작성자가 "지우면 다음 편집자가 무엇을 잘못하나?"에 답했는지 확인한다.
+- **주석 감사(코드 리뷰 항목)**: 검증 대상 diff에 `.claude/skills/gradle-build-check/scripts/added-comments.sh <base>`를 돌려 추가된 주석을 나열하고, `internal`/`private` 심볼의 서술형 KDoc·이름을 풀어 쓴 문장·테스트 이름 되풀이·변경 서사를 **위반으로 보고**한다(규율: `.claude/rules/code.md` "주석 규율", 절차: `gradle-build-check` §2-b). 남긴 줄은 작성자가 "지우면 다음 편집자가 무엇을 잘못하나?"에 답했는지 확인한다.
 
 ## 검증 방법: "양쪽 동시 읽기" (경계면 교차 비교)
 경계면 버그는 한쪽만 봐선 못 잡는다. 반드시 생산자와 소비자를 같이 열어 비교한다:

@@ -9,16 +9,18 @@ description: "정본 저장소의 변경을 미러 저장소에 반영할지 판
 
 **핵심 원칙:** 판정은 자동이고, 실행은 분리한다. 판정을 사람 지시에 맡기면 누락되고, 실행을 같은 세션에 붙이면 드리프트가 생긴다.
 
-## 이 저장소의 값 (절차 ≠ 값)
+## 이 저장소의 값
 
-절차는 아래에 있고, **값은 여기 적지 않는다** — 중복되면 한쪽만 갱신된다:
+이 앱은 **동일 제품의 iOS 네이티브 포트**를 별도 저장소 `/Users/beom/Documents/IOS/Untangle`(SwiftUI · TCA `@Reducer` · swift-dependencies · Tuist · GRDB · `@Shared`, iOS 17+ / Swift 6)로 병행 개발한다. Android의 멀티모듈 + vertical slice 아키텍처를 **철학·구조만 1:1 이식**한다 — KMP 아님, 로직은 Swift로 재구현. 두 저장소는 같은 제품·같은 계약을 공유하되 코드는 각자 소유한다. 모듈 경계·의존성 매트릭스는 `module-dependency-contract` 스킬이 정본이다.
 
-| 무엇 | 어디 |
-|---|---|
-| 정본/미러 방향 · parity 규칙 · 미러 형상 기준 | 루트 `CLAUDE.md` "iOS 병행 포트(parity)" 절 |
-| 스택·모듈·계층 매핑 | iOS 저장소 `docs/ios/iOS-Porting-Guide.md`(`/Users/beom/Documents/IOS/Untangle`) |
-| 미러 저장소 경로 | 루트 `CLAUDE.md` "iOS 병행 포트(parity)" 절 |
-| 모듈 경계·의존성 매트릭스 | `module-dependency-contract` 스킬 |
+- **정본 매핑:** iOS 저장소 `/Users/beom/Documents/IOS/Untangle`의 `docs/ios/iOS-Porting-Guide.md` — Android↔iOS 스택/모듈/계층 매핑 · 의존성 계약(iOS 판) · 버전 핀. 이 매핑의 정본은 iOS 저장소에 있다(Swift 쪽 대응은 iOS 코드로만 검증되고 읽는 쪽도 iOS 작업자다).
+- **정본 방향:** **Android가 아키텍처 정본**, iOS는 이를 미러링한다. (기술 스택·모듈 구조·의존성 규칙이 그 범위다. 제품 동작의 정본은 두 플랫폼이 함께 따르는 Untangle-Project(루트 `CLAUDE.md` 머리말)이고, AI·원격 연동도 실 백엔드로 연결돼 있다 — 플랫폼별 구현 자체는 각자 진행하되 아래 판정 3분기로 전파한다.)
+- **미러 형상 기준(2026-07-08, #69):** 미러는 값·계약뿐 아니라 **타입·파일 구조·전달 메커니즘까지 최대한 1:1**로 이식한다. 플랫폼 제약이 1:1을 불가능하게 만드는 지점만 편차로 허용하고 **반드시 근거를 기록**한다(예: CompositionLocal 직행→`EnvironmentValues`[커스텀 `EnvironmentKey`]는 형상 대응 / 가변 폰트→정적 4 weight·Compose lineHeight→`.lineSpacing` 환산·`object` 접근자→`@Environment`는 제약 편차). **"상대 저장소 기존 관례 우선" 판단은 폐기 — 정본 형상이 iOS 기존 관례에 우선한다**(목업 단계에 선행 iOS 코드가 있으면 관례 우선 조항이 매번 정본 형상에서 멀어지는 방향으로 작동 — TEA-293 실측: 정적 네임스페이스 수렴·`UntangleTheme`/`Shapes`/`Dimens` 구조 누락). 역반영(iOS→Android)에도 대칭 적용.
+- **Parity 규칙 — 구조 변경 시 필수 parity 절차:** 변경 이력(`docs/decisions/changelog.md`)에 행이 추가되는 수준의 구조 변경(모듈 추가/제거/리네임 · 의존성 방향·매트릭스 변경 · `module-dependency-contract` §변경)은 아래를 **반드시** 따른다:
+  1. **포팅 가이드는 고치지 않는다:** Android PR은 iOS 포팅 가이드를 직접 수정하지 않는다 — 바뀌어야 할 절과 내용을 아래 미러 issue의 ③ 번안 포인트에 적는다. 가이드 갱신은 그 issue를 실행하는 iOS 작업의 산출물이다.
+  2. **미러 issue 생성(Android issue 생성 시):** iOS 저장소 미러링은 이 PR에서 동반 실행하지 않고, **Android issue(스펙)를 만드는 시점에 iOS 저장소(`/Users/beom/Documents/IOS/Untangle`)에 "미러 issue"를 생성**하는 것으로 이행한다. 실행은 그 issue가 트리거하는 **별도 작업**(iOS 하네스 `ios-architecture-orchestrator` 위임)이다. 미러 issue는 4가지를 명시한다: ① Android PR/커밋 링크(정본 diff=스펙) ② 산출물 계약의 iOS 번안 ③ 번안 포인트(스택 매핑 · iOS 포팅 가이드에서 바뀌어야 할 절과 내용) ④ 선행 조건(iOS WIP·머지 대기 등). 근거: 판정을 PR까지 미루면 누락되고(지시 대기로 흐른다), 실행을 같은 세션에 붙이면 드리프트가 생긴다(동반 실행이 세션 ~70% 차지 — TEA-344 실측) — 그래서 **판정은 issue 시점, 실행은 별도 작업**으로 가른다. 미러 issue의 스펙 링크는 Android PR이 생긴 뒤 그 diff로 채운다. iOS WIP 충돌 선례(TEA-250·TEA-258 연기)는 선행 조건으로 흡수한다.
+  순수 Android 구현 디테일(예: 디자인 예시·seed 데이터 등 iOS 무관)은 제외 가능하되, 스킵 시 판단 근거를 변경 이력에 남기고 **이 경우 미러 issue도 생성하지 않는다**.
+- **iOS 반영 issue 자동 생성 — 판정 3분기(2026-07-10, #102 · 시점 개정 2026-09-03):** **Android issue(스펙) 생성 시점**에 iOS parity를 판정하고 해당 issue를 **자동 생성**한다(사용자 별도 지시 불요 — **Android 특화가 아니면 반드시 생성**한다). ① **미러 issue** — 구조 변경(위 Parity 규칙 그대로). ② **구현 issue(신설)** — 구조 변경은 아니지만 iOS에도 동일 반영이 필요한 **제품·데이터 변경**(화면/UX 동작 · DB 스키마/저장 계약 · 도메인 규칙 · 플랫폼 공유 계약 값[포맷·enum 값 등]): 미러 issue와 동일 4요소(① Android PR 링크=스펙 ② 산출물 계약 iOS 번안 ③ 번안 포인트 ④ 선행 조건) + **플랫폼 완료 현황**(Android ✅/iOS ⬜)을 담아 iOS 저장소에 생성하며, 실행은 그 issue가 트리거하는 별도 작업(기존 프로토콜과 동일). 과거 "iOS는 별도 구현 이슈로 진행" 서술의 수동 생성을 의무 자동화한 것(TEA-295/296 산개 방지). ③ **issue 없음** — iOS에 대응 표면이 없는 순수 Android 플랫폼 구현 디테일(Gradle·JankStats·Baseline Profile·에뮬 검증·debug mock 등): 근거를 변경 이력에 남긴다. **애매하면 생성 쪽이 기본**(누락 비용 > 중복 비용). 첫 적용: tasks 스키마 구현 issue [untangle-ios#45](https://github.com/ams-3-idiots/untangle-ios/issues/45)(#95).
 
 ## 언제 판정하는가
 
@@ -56,7 +58,7 @@ digraph parity {
 - **"구조가 아니니 ③"** — 구조가 아니어도 화면·저장 계약이 바뀌면 ②다. ③은 *대응 표면 자체가 없을 때*만.
 - **계층 형상 변경은 ①이다** — 그래프·매트릭스가 그대로여도 "어느 계층이 무엇을 소유하는가"가 바뀌면 미러 대상(형상 1:1 때문).
 - **공유 계약 값은 ②다** — 같은 분석 속성에 두 플랫폼이 다른 이벤트명을 심으면 데이터가 합쳐지지 않는다. URL·enum·포맷도 같다.
-- **하네스(에이전트·스킬·루트 CLAUDE.md) 변경은 판정하지 않는다** — 저장소마다 따로 고치고 issue 없이 main에 커밋한다(루트 CLAUDE.md "하네스 변경 규율").
+- **하네스(에이전트·스킬·룰·루트 CLAUDE.md) 변경은 판정하지 않는다** — 저장소마다 따로 고치고 issue 없이 main에 커밋한다(`.claude/rules/harness.md`).
 
 ## issue 필수 요소
 
@@ -67,14 +69,6 @@ digraph parity {
 4. 선행 조건 — 미러 저장소 WIP·머지 대기 등
 
 **구현 issue (②)** — 위 4요소 + 5. **플랫폼 완료 현황**(Android ✅ / iOS ⬜)
-
-## 미러 형상 기준 — 값이 아니라 형상까지 1:1
-
-미러는 값·계약뿐 아니라 **타입·파일 구조·전달 메커니즘까지 최대한 1:1**로 이식한다.
-
-플랫폼 제약이 1:1을 불가능하게 만드는 지점만 편차로 허용하고 **반드시 근거를 기록**한다.
-
-> **"상대 저장소 기존 관례 우선"은 폐기된 판단이다.** 정본 형상이 미러의 기존 관례에 우선한다 — 선행 코드가 있으면 관례 우선 판단이 매번 정본에서 멀어지는 방향으로 작동한다(실측).
 
 ## 실행은 분리한다
 

@@ -29,7 +29,7 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 
 ## 워크플로우
 
-> **브리핑 게이트 (Phase 0 선행):** substantive 요청인데 확정된 spec·플랜이 없으면, 팀을 스폰하기 **전에** `superpowers:brainstorming` → `superpowers:writing-plans`를 먼저 수행한다 — 산출물 계약(코드·문서·프로세스·검증 증거 4범주)·체크 가능 완료 기준·iOS parity 판정을 **GitHub issue 본문**에 기록한다(`.github/ISSUE_TEMPLATE/task.md`가 4범주 망라를 강제하고, 기록처가 `docs/superpowers/`가 아닌 이유는 루트 CLAUDE.md "작업 브리핑" 델타 참조). 이미 확정 플랜이 있는 후속/부분 재실행이면 그것을 따르고, 산출물이 바뀔 때만 갱신한다.
+> **브리핑 게이트 (Phase 0 선행):** substantive 요청인데 확정된 spec·플랜이 없으면, 팀을 스폰하기 **전에** `superpowers:brainstorming` → `superpowers:writing-plans`를 먼저 수행한다 — 산출물 계약(코드·문서·프로세스·검증 증거 4범주)·체크 가능 완료 기준·iOS parity 판정을 **GitHub issue 본문**에 기록한다(`.github/ISSUE_TEMPLATE/task.md`가 4범주 망라를 강제하고, 기록처가 `docs/superpowers/`가 아닌 이유는 `untangle-workflow` 스킬 참조). 이미 확정 플랜이 있는 후속/부분 재실행이면 그것을 따르고, 산출물이 바뀔 때만 갱신한다.
 
 ### Phase 0: 컨텍스트 확인 (후속 작업 지원)
 1. `_workspace/` 존재 여부 확인.
