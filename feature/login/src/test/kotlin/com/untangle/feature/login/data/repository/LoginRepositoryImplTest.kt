@@ -1,6 +1,7 @@
 package com.untangle.feature.login.data.repository
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.auth.AuthTokens
 import com.untangle.core.auth.TokenManager
@@ -29,8 +30,9 @@ class LoginRepositoryImplTest {
     private val tokenManager: TokenManager = mockk(relaxed = true)
     private val devSession: TestLogin = mockk(relaxed = true)
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
+    private val attributionTracker: AttributionTracker = mockk(relaxed = true)
 
-    private val repo = LoginRepositoryImpl(tokenManager, devSession, analytics)
+    private val repo = LoginRepositoryImpl(tokenManager, devSession, analytics, attributionTracker)
 
     @Test
     fun `startGuestSession - 새 세션이 발급되면(true) method=guest로 1회 기록된다`() = runTest {
@@ -39,6 +41,7 @@ class LoginRepositoryImplTest {
         assertThat(repo.startGuestSession().isSuccess).isTrue()
 
         verify(exactly = 1) { analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf("method" to "guest")) }
+        verify(exactly = 1) { attributionTracker.trackSignUp("guest") }
     }
 
     @Test
@@ -48,6 +51,7 @@ class LoginRepositoryImplTest {
         assertThat(repo.startGuestSession().isSuccess).isTrue()
 
         verify(exactly = 0) { analytics.logEvent(EVENT_LOGIN_COMPLETED, any()) }
+        verify(exactly = 0) { attributionTracker.trackSignUp(any()) }
     }
 
     @Test
@@ -107,6 +111,8 @@ class LoginRepositoryImplTest {
 
         coVerify(exactly = 1) { tokenManager.persist(tokens) }
         verify(exactly = 1) { analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf("method" to "dev")) }
+        // 내부 계정이 광고 전환으로 집계되면 안 된다 — dev 경로는 어트리뷰션을 부르지 않는다.
+        verify(exactly = 0) { attributionTracker.trackSignUp(any()) }
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.untangle.feature.onboarding.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.tti.TtiOutcome
 import com.untangle.core.analytics.tti.TtiStage
@@ -48,6 +49,7 @@ internal class OnboardingViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
+    private val attributionTracker: AttributionTracker,
 ) : BaseViewModel<State, Intent, Event, SideEffect>(State(history = GreetingHistory)) {
 
     // System.nanoTime: 벽시계는 시각 보정에 점프하고 SystemClock은 JVM 유닛 테스트에서 던진다.
@@ -228,6 +230,7 @@ internal class OnboardingViewModel @Inject constructor(
 
     private fun onGoHome() {
         analyticsHelper.logOnboardingCompleted(savedCount = savedCount, elapsedMs = nowMs() - startedAt)
+        attributionTracker.trackTutorialCompleted()
         setSideEffect(SideEffect.NavigateHome)
     }
 
