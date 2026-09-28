@@ -24,12 +24,12 @@ Untangle Android 멀티모듈(vertical slice + 공통 API는 core) 아키텍처�
 
 > `model` 열은 각 에이전트 frontmatter의 기본값이다. 호출마다 `model`을 명시하되, 의존성 계약·모듈 경계가 걸린 구현만 opus로 올린다(루트 CLAUDE.md "실행 방식"). 각 팀원은 자신의 `.claude/agents/{name}.md` 정의로 스폰된다.
 > **8개 전부를 매번 띄우지 않는다.** 작업 스코프에 맞는 팀원만 스폰한다 — 풀 빌드면 토대팀(foundation+data+network+analytics)+feature, 특정 도메인만 손볼 땐 해당 전담 + gradle-architect + QA. 활성 팀 크기는 5~7을 목표로 스코프로 조절(analytics/jankstats는 cross-cutting이라 최소 빌드엔 생략 가능).
-> **공통 스킬(전 에이전트·오케스트레이터 공용):** 착수 전 spec·플랜 확정은 `superpowers:brainstorming` → `superpowers:writing-plans`(아래 워크플로우의 브리핑 게이트 참조). 위임 산출물 검증은 `verifying-work-artifacts`(**개인 스킬** `~/.claude/skills/` — 저장소에 없으므로 다른 사람 환경엔 없을 수 있다), iOS 반영 판정은 `cross-repo-parity`. 팀별 매핑 밖의, 팀 전체가 공유하는 절차. **모든 subagent dispatch는 모델을 명시한다**(v6.0.0 규율 — 미지정 시 세션 최상위 티어 상속). **모든 코드 dispatch 프롬프트에 주석 규율을 넣는다** — "internal/private KDoc·서술형 주석 금지, 커밋 전 `gradle-build-check` §2-b `added-comments.sh` 실행, 결과를 보고에 한 줄"(2026-09-10 실측: 규율이 루트 CLAUDE.md 산문에만 있을 때 서브에이전트 둘이 KDoc 20여 줄을 써서 통합 단계에서 전부 지웠다).
+> **공통 스킬(전 에이전트·오케스트레이터 공용):** 착수 전 플랜 확정은 issue(spec) → `superpowers:writing-plans`(아래 워크플로우의 브리핑 게이트 참조). 위임 산출물 검증은 `verifying-work-artifacts`(**개인 스킬** `~/.claude/skills/` — 저장소에 없으므로 다른 사람 환경엔 없을 수 있다), iOS 반영 판정은 `cross-repo-parity`. 팀별 매핑 밖의, 팀 전체가 공유하는 절차. **모든 subagent dispatch는 모델을 명시한다**(v6.0.0 규율 — 미지정 시 세션 최상위 티어 상속). **모든 코드 dispatch 프롬프트에 주석 규율을 넣는다** — "internal/private KDoc·서술형 주석 금지, 커밋 전 `gradle-build-check` §2-b `added-comments.sh` 실행, 결과를 보고에 한 줄"(2026-09-10 실측: 규율이 루트 CLAUDE.md 산문에만 있을 때 서브에이전트 둘이 KDoc 20여 줄을 써서 통합 단계에서 전부 지웠다).
 > **보조 스킬(AndroidArchi 이식, TEA-248):** 코드 수정 턴의 경량 빌드 검증은 `gradle-build-check`(전체 정합성 QA는 integration-qa 에이전트), 화면 시각 검증은 `verify-screen`, 런타임 네비게이션 불변식·딥링크 정본은 `navigation-conventions`, JSON→피처 데이터 레이어는 `api-dto-code-gen`, 성능 측정 플레이북은 `performance-measurement`.
 
 ## 워크플로우
 
-> **브리핑 게이트 (Phase 0 선행):** substantive 요청인데 확정된 spec·플랜이 없으면, 팀을 스폰하기 **전에** `superpowers:brainstorming` → `superpowers:writing-plans`를 먼저 수행한다 — 산출물 계약(코드·문서·프로세스·검증 증거 4범주)·체크 가능 완료 기준·iOS parity 판정을 **GitHub issue 본문**에 기록한다(`.github/ISSUE_TEMPLATE/task.md`가 4범주 망라를 강제하고, 기록처가 `docs/superpowers/`가 아닌 이유는 `untangle-workflow` 스킬 참조). 이미 확정 플랜이 있는 후속/부분 재실행이면 그것을 따르고, 산출물이 바뀔 때만 갱신한다.
+> **브리핑 게이트 (Phase 0 선행):** 팀을 스폰하기 **전에** issue(spec)를 읽어 `superpowers:writing-plans`로 플랜을 확정한다 — 산출물 계약(코드·문서·프로세스·검증 증거 4범주)과 체크 가능 완료 기준을 플랜의 Global Constraints에 적는다(기록처와 iOS parity 판정 시점은 `untangle-workflow` 스킬 참조). issue 없이 들어온 substantive 요청이면 `superpowers:brainstorming`으로 설계부터 합의한다. 이미 확정 플랜이 있는 후속/부분 재실행이면 그것을 따르고, 산출물이 바뀔 때만 갱신한다.
 
 ### Phase 0: 컨텍스트 확인 (후속 작업 지원)
 1. `_workspace/` 존재 여부 확인.

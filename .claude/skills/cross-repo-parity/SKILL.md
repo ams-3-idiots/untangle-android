@@ -1,6 +1,6 @@
 ---
 name: cross-repo-parity
-description: "정본 저장소의 변경을 미러 저장소에 반영할지 판정하고 그 반영 issue를 쓰는 절차의 정본. Untangle은 Android가 아키텍처 정본, iOS(`/Users/beom/Documents/IOS/Untangle`)가 미러다. **Android issue(스펙) 생성 시점**에 판정 3분기(구조=미러 issue · 제품/데이터=구현 issue · 플랫폼 디테일=issue 없음)를 적용해 issue를 **자동** 생성한다. 'iOS 반영', 'parity', '미러 issue', '구현 issue', 'iOS도 해야 하나', '이거 iOS에는', issue 생성 직전, 역반영(iOS→Android) 판단 시 사용. 경계: 산출물 계약에 parity 행을 넣는 것은 `superpowers:writing-plans`(Global Constraints)와 issue 템플릿 소관 — 이 스킬은 판정 자체와 issue 작성만 담당한다."
+description: "정본 저장소의 변경을 미러 저장소에 반영할지 판정하고 그 반영 issue를 쓰는 절차의 정본. Untangle은 Android가 아키텍처 정본, iOS(`/Users/beom/Documents/IOS/Untangle`)가 미러다. **Android 구현을 마치고 PR을 올릴 때** 판정 3분기(구조=미러 issue · 제품/데이터=구현 issue · 플랫폼 디테일=issue 없음)를 적용해 issue를 **자동** 생성한다. 'iOS 반영', 'parity', '미러 issue', '구현 issue', 'iOS도 해야 하나', '이거 iOS에는', PR을 올리기 직전, 역반영(iOS→Android) 판단 시 사용. 경계: 산출물 계약에 parity 행을 넣는 것은 `superpowers:writing-plans`(Global Constraints)와 issue 템플릿 소관 — 이 스킬은 판정 자체와 issue 작성만 담당한다."
 ---
 
 # Cross-Repo Parity — 미러 반영 판정 정본
@@ -18,15 +18,15 @@ description: "정본 저장소의 변경을 미러 저장소에 반영할지 판
 - **미러 형상 기준(2026-07-08, #69):** 미러는 값·계약뿐 아니라 **타입·파일 구조·전달 메커니즘까지 최대한 1:1**로 이식한다. 플랫폼 제약이 1:1을 불가능하게 만드는 지점만 편차로 허용하고 **반드시 근거를 기록**한다(예: CompositionLocal 직행→`EnvironmentValues`[커스텀 `EnvironmentKey`]는 형상 대응 / 가변 폰트→정적 4 weight·Compose lineHeight→`.lineSpacing` 환산·`object` 접근자→`@Environment`는 제약 편차). **"상대 저장소 기존 관례 우선" 판단은 폐기 — 정본 형상이 iOS 기존 관례에 우선한다**(목업 단계에 선행 iOS 코드가 있으면 관례 우선 조항이 매번 정본 형상에서 멀어지는 방향으로 작동 — TEA-293 실측: 정적 네임스페이스 수렴·`UntangleTheme`/`Shapes`/`Dimens` 구조 누락). 역반영(iOS→Android)에도 대칭 적용.
 - **Parity 규칙 — 구조 변경 시 필수 parity 절차:** 변경 이력(`docs/decisions/changelog.md`)에 행이 추가되는 수준의 구조 변경(모듈 추가/제거/리네임 · 의존성 방향·매트릭스 변경 · `module-dependency-contract` §변경)은 아래를 **반드시** 따른다:
   1. **포팅 가이드는 고치지 않는다:** Android PR은 iOS 포팅 가이드를 직접 수정하지 않는다 — 바뀌어야 할 절과 내용을 아래 미러 issue의 ③ 번안 포인트에 적는다. 가이드 갱신은 그 issue를 실행하는 iOS 작업의 산출물이다.
-  2. **미러 issue 생성(Android issue 생성 시):** iOS 저장소 미러링은 이 PR에서 동반 실행하지 않고, **Android issue(스펙)를 만드는 시점에 iOS 저장소(`/Users/beom/Documents/IOS/Untangle`)에 "미러 issue"를 생성**하는 것으로 이행한다. 실행은 그 issue가 트리거하는 **별도 작업**(iOS 하네스 `ios-architecture-orchestrator` 위임)이다. 미러 issue는 4가지를 명시한다: ① Android PR/커밋 링크(정본 diff=스펙) ② 산출물 계약의 iOS 번안 ③ 번안 포인트(스택 매핑 · iOS 포팅 가이드에서 바뀌어야 할 절과 내용) ④ 선행 조건(iOS WIP·머지 대기 등). 근거: 판정을 PR까지 미루면 누락되고(지시 대기로 흐른다), 실행을 같은 세션에 붙이면 드리프트가 생긴다(동반 실행이 세션 ~70% 차지 — TEA-344 실측) — 그래서 **판정은 issue 시점, 실행은 별도 작업**으로 가른다. 미러 issue의 스펙 링크는 Android PR이 생긴 뒤 그 diff로 채운다. iOS WIP 충돌 선례(TEA-250·TEA-258 연기)는 선행 조건으로 흡수한다.
+  2. **미러 issue 생성(Android 구현 완료 시):** iOS 저장소 미러링은 이 PR에서 동반 실행하지 않고, **Android 구현을 마치고 PR을 올릴 때 iOS 저장소(`/Users/beom/Documents/IOS/Untangle`)에 "미러 issue"를 생성**하는 것으로 이행한다. 실행은 그 issue가 트리거하는 **별도 작업**(iOS 하네스 `ios-architecture-orchestrator` 위임)이다. 미러 issue는 4가지를 명시한다: ① Android PR/커밋 링크(정본 diff=스펙) ② 산출물 계약의 iOS 번안 ③ 번안 포인트(스택 매핑 · iOS 포팅 가이드에서 바뀌어야 할 절과 내용) ④ 선행 조건(iOS WIP·머지 대기 등). 근거: 실행을 같은 세션에 붙이면 드리프트가 생긴다(동반 실행이 세션 ~70% 차지 — TEA-344 실측) — 그래서 **판정은 구현 완료 시점, 실행은 별도 작업**으로 가른다. iOS WIP 충돌 선례(TEA-250·TEA-258 연기)는 선행 조건으로 흡수한다.
   순수 Android 구현 디테일(예: 디자인 예시·seed 데이터 등 iOS 무관)은 제외 가능하되, 스킵 시 판단 근거를 변경 이력에 남기고 **이 경우 미러 issue도 생성하지 않는다**.
-- **iOS 반영 issue 자동 생성 — 판정 3분기(2026-07-10, #102 · 시점 개정 2026-09-03):** **Android issue(스펙) 생성 시점**에 iOS parity를 판정하고 해당 issue를 **자동 생성**한다(사용자 별도 지시 불요 — **Android 특화가 아니면 반드시 생성**한다). ① **미러 issue** — 구조 변경(위 Parity 규칙 그대로). ② **구현 issue(신설)** — 구조 변경은 아니지만 iOS에도 동일 반영이 필요한 **제품·데이터 변경**(화면/UX 동작 · DB 스키마/저장 계약 · 도메인 규칙 · 플랫폼 공유 계약 값[포맷·enum 값 등]): 미러 issue와 동일 4요소(① Android PR 링크=스펙 ② 산출물 계약 iOS 번안 ③ 번안 포인트 ④ 선행 조건) + **플랫폼 완료 현황**(Android ✅/iOS ⬜)을 담아 iOS 저장소에 생성하며, 실행은 그 issue가 트리거하는 별도 작업(기존 프로토콜과 동일). 과거 "iOS는 별도 구현 이슈로 진행" 서술의 수동 생성을 의무 자동화한 것(TEA-295/296 산개 방지). ③ **issue 없음** — iOS에 대응 표면이 없는 순수 Android 플랫폼 구현 디테일(Gradle·JankStats·Baseline Profile·에뮬 검증·debug mock 등): 근거를 변경 이력에 남긴다. **애매하면 생성 쪽이 기본**(누락 비용 > 중복 비용). 첫 적용: tasks 스키마 구현 issue [untangle-ios#45](https://github.com/ams-3-idiots/untangle-ios/issues/45)(#95).
+- **iOS 반영 issue 자동 생성 — 판정 3분기(2026-07-10, #102 · 시점 개정 2026-09-03 · 2026-09-28):** **Android 구현을 마치고 PR을 올릴 때** iOS parity를 판정하고 해당 issue를 **자동 생성**한다(사용자 별도 지시 불요 — **Android 특화가 아니면 반드시 생성**한다). ① **미러 issue** — 구조 변경(위 Parity 규칙 그대로). ② **구현 issue(신설)** — 구조 변경은 아니지만 iOS에도 동일 반영이 필요한 **제품·데이터 변경**(화면/UX 동작 · DB 스키마/저장 계약 · 도메인 규칙 · 플랫폼 공유 계약 값[포맷·enum 값 등]): 미러 issue와 동일 4요소(① Android PR 링크=스펙 ② 산출물 계약 iOS 번안 ③ 번안 포인트 ④ 선행 조건) + **플랫폼 완료 현황**(Android ✅/iOS ⬜)을 담아 iOS 저장소에 생성하며, 실행은 그 issue가 트리거하는 별도 작업(기존 프로토콜과 동일). 과거 "iOS는 별도 구현 이슈로 진행" 서술의 수동 생성을 의무 자동화한 것(TEA-295/296 산개 방지). ③ **issue 없음** — iOS에 대응 표면이 없는 순수 Android 플랫폼 구현 디테일(Gradle·JankStats·Baseline Profile·에뮬 검증·debug mock 등): 근거를 변경 이력에 남긴다. **애매하면 생성 쪽이 기본**(누락 비용 > 중복 비용). 첫 적용: tasks 스키마 구현 issue [untangle-ios#45](https://github.com/ams-3-idiots/untangle-ios/issues/45)(#95).
 
 ## 언제 판정하는가
 
-**Android issue(스펙) 생성 시점.** 판정을 PR까지 미루면 지시 대기로 흘러 누락된다 — Android 특화가 아니면 반드시 생성한다.
+**Android 구현을 마치고 PR을 올릴 때.** issue는 Untangle-Project에서 내려오므로 이 저장소에는 issue를 만드는 시점이 없고, 구현을 마친 시점에는 정본 diff가 있어 미러 issue의 PR 링크를 바로 채울 수 있다(2026-09-28 사용자 지시). 판정은 PR 준비 절차의 한 단계라 지시를 기다리지 않는다 — Android 특화가 아니면 반드시 생성한다.
 
-**판정과 실행은 시점이 다르다.** 판정·issue 생성은 여기, 미러 실행은 별도 작업이다. 미러 issue의 스펙 링크(정본 diff)는 Android PR이 생긴 뒤 채운다 — 머지된 diff + 산출물 계약이 최선의 이식 스펙이고, 실행을 같은 세션에 붙이면 리뷰 반영분이 미러에 안 들어간다.
+**판정과 실행은 시점이 다르다.** 판정·issue 생성은 PR을 올릴 때, 미러 실행은 머지 뒤 별도 작업이다 — 머지된 diff + 산출물 계약이 최선의 이식 스펙이고, 실행을 같은 세션에 붙이면 리뷰 반영분이 미러에 안 들어간다.
 
 ## 판정 3분기
 
@@ -88,7 +88,7 @@ digraph parity {
 
 ## Red Flags — STOP
 
-- issue를 만들면서 parity 판정을 **건너뜀**(지시가 없었다는 이유로 — 판정은 자동이다)
+- PR을 올리면서 parity 판정을 **건너뜀**(지시가 없었다는 이유로 — 판정은 자동이다)
 - "구조 변경이 아니다"로 ②까지 함께 기각
 - 미러 issue에 "Android 참고해서 구현" 한 줄만 — 4요소 없음
 - 같은 세션에서 미러 저장소 코드를 함께 수정

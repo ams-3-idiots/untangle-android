@@ -11,7 +11,7 @@ description: "Untangle substantive 작업의 절차 정본 — Untangle-Project 
 - **기록처** — 플랜은 `docs/superpowers/plans/*.md`에도 issue에도 올리지 않고 스크래치패드에만 두며, 커밋 단위와 메시지로 표현한다(2026-09-04, #279). `writing-plans`가 "User preferences for location override this default"를 명시하므로 규약 위반이 아니다.
 - **구현 중 바뀐 점** — 플랜·구현 중 issue의 결정·범위가 바뀌면 **무엇이** 바뀌었는지는 issue 본문에 반영하고, **왜** 바뀌었는지는 그 테크스펙 문서의 `초안 작성 이후 수정 사항` 표(`| 일시 | 수정 내용 | 변경 사항이 생긴 이유 |`)에 행으로 더한다. issue만 고치면 테크스펙이 배경을 잃고, 테크스펙만 고치면 리뷰어가 옛 범위로 PR을 판정한다(2026-09-28 사용자 지시).
 - **산출물 4범주** — `writing-plans`의 **Global Constraints** 블록에 코드·문서·프로세스·검증 증거 4범주를 전부 적는다(해당 없으면 "해당 없음" 명시). 완료 판정은 **플랜에 있는 것만** 훑으므로, 플랜에 안 들어간 문서·프로세스 산출물은 모든 항목이 ✅인 채로 유실된다 — `.github/ISSUE_TEMPLATE/task.md`가 그 망라를 강제한다.
-- **iOS parity** — issue를 만드는 시점에 `cross-repo-parity` 스킬로 판정한다.
+- **iOS parity** — 구현을 마치고 PR을 올릴 때 `cross-repo-parity` 스킬로 판정한다(2026-09-28 사용자 지시).
 
 ⚠️ `superpowers:using-git-worktrees`는 6.x부터 프로젝트 `.worktrees/`에 워크트리를 만든다 — 이 저장소는 **비ASCII 경로에서 Gradle 프로젝트 간 의존성 해석이 깨지므로**(실측) 저장소 경로가 ASCII인지 먼저 확인한다(증상·판별은 `gradle-build-check` §5).
 
