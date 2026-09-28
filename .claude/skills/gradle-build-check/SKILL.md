@@ -1,6 +1,6 @@
 ---
 name: gradle-build-check
-description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코드를 고친 뒤, 커밋/PR 전, 작업 완료 보고 전에는 반드시 이 절차로 컴파일을 확인하라. '빌드 확인', '컴파일 체크', '빌드 돌려', '되는지 확인', 코딩 완료 직후 + 후속(다시 빌드/재검증/에러 고친 뒤 재확인) 시 사용. 경계: 의존성 그래프·모듈 계약 정합성의 전체 QA는 integration-qa 에이전트 소관 — 이 스킬은 '컴파일/조립이 되는가'만 빠르게 답한다."
+description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코드를 고친 뒤, 커밋/PR 전, 작업 완료 보고 전에는 반드시 이 절차로 컴파일을 확인하라. '빌드 확인', '컴파일 체크', '빌드 돌려', '되는지 확인', 코딩 완료 직후 + 후속(다시 빌드/재검증/에러 고친 뒤 재확인) 시 사용. 경계: 의존성 그래프·모듈 계약 정합성 검증은 module-dependency-contract 스킬 기준 리뷰 소관 — 이 스킬은 '컴파일/조립이 되는가'만 빠르게 답한다."
 ---
 
 # Gradle Build Check — 경량 빌드 검증
@@ -66,7 +66,7 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 | 증상 | 원인 | 처방 |
 |---|---|---|
-| `Unresolved reference: libs.xxx` (build.gradle.kts) | 카탈로그 미등록 | `gradle/libs.versions.toml`에 별칭 추가(gradle-architect 소관) |
+| `Unresolved reference: libs.xxx` (build.gradle.kts) | 카탈로그 미등록 | `gradle/libs.versions.toml`에 별칭 추가 |
 | `Unresolved reference` (다른 모듈의 타입) | 모듈 의존 미선언 또는 `internal` 가시성 | **먼저 `module-dependency-contract` 스킬로 허용 여부 확인** 후에만 `implementation(projects.xxx)` 선언. 금지 방향이면 설계를 고쳐라(의존을 추가하지 말 것) |
 | `[Dagger/MissingBinding]`, KSP 실패 | `@Module`/`@Binds`/`@Provides` 배선 누락, `@AndroidEntryPoint`/`@HiltViewModel` 누락 | 에러 메시지의 요구 타입 기준으로 제공처 배선 |
 | `SDK location not found` | `local.properties` 없는 체크아웃 | `ANDROID_HOME="$HOME/Library/Android/sdk" ./gradlew ...` |
@@ -77,6 +77,6 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 ## 6. 이 스킬이 하지 않는 것
 
-- 의존성 방향 위반·vertical slice 가시성 누설·모듈 간 계약 불일치 탐지 → **integration-qa 에이전트** (빌드는 방향 위반을 잡지 못한다 — 통과해도 위반일 수 있음).
+- 의존성 방향 위반·vertical slice 가시성 누설·모듈 간 계약 불일치 탐지 → **리뷰**(`module-dependency-contract` 기준) (빌드는 방향 위반을 잡지 못한다 — 통과해도 위반일 수 있음).
 - 에뮬레이터 실행·화면 확인 → **verify-screen**.
 - 성능 측정 → **performance-measurement**.

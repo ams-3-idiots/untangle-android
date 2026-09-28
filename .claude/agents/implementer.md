@@ -26,7 +26,7 @@ model: sonnet
 | 새 인터페이스·어댑터·우회를 넣기 전 | `justify-or-remove` |
 
 ## 구현 원칙
-- 프롬프트가 정한 파일 범위만 고친다. `gradle/libs.versions.toml`·`settings.gradle.kts`·`build-logic/`은 `gradle-architect` 소관이라 고치지 않고 필요한 변경을 보고에 적는다.
+- 프롬프트가 정한 파일 범위만 고친다. `gradle/libs.versions.toml`·`settings.gradle.kts`·`build-logic/`도 파일 목록에 있을 때만 고치고, 없으면 필요한 변경을 보고에 적는다.
 - 계약이 안 맞으면(다른 모듈의 DAO·NavKey·공유 컴포넌트 시그니처가 다름) 캐스팅·복제로 우회하지 않고 보고한다.
 - 이번 변경이 남긴 잔여물은 같은 변경에서 지운다: 읽는 곳이 사라진 State 필드, 호출자가 0이 된 심볼, 쓰이지 않게 된 문자열 키. State 필드는 화면이나 ViewModel이 읽을 때만 추가한다.
 - 건드린 파일에서 이번 변경과 무관한 구조 문제를 보면 고치지 말고 보고의 "정리 후보"로 적는다.

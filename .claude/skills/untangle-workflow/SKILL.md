@@ -1,6 +1,6 @@
 ---
 name: untangle-workflow
-description: "Untangle substantive 작업의 절차 정본 — Untangle-Project 테크스펙에서 나뉘어 내려온 issue를 구현하는 절차: 계획·리뷰 에이전트 호출 조건, 플랜 산출물 4범주, 구현 중 바뀐 점의 기록, 워크트리 경로, 커밋 단위, 브랜치 이름·Linear 연결, PR 범위·화면 캡처·Codex 리뷰. issue 구현을 시작할 때, 플랜을 쓸 때, 구현 중 issue의 결정·범위가 바뀔 때, 브랜치·워크트리를 만들 때, 커밋·PR을 준비할 때, PR에 캡처를 올릴 때, Codex 리뷰를 요청받았을 때 사용."
+description: "Untangle substantive 작업의 절차 정본 — Untangle-Project 테크스펙에서 나뉘어 내려온 issue를 구현하는 절차: 계획·구현·문서·리뷰 에이전트 호출 조건, 플랜 산출물 4범주, 구현 중 바뀐 점의 기록, 워크트리 경로, 커밋 단위, 브랜치 이름·Linear 연결, PR 범위·화면 캡처·Codex 리뷰. issue 구현을 시작할 때, 모듈 추가·의존성 배선·core/feature 구현을 요청받았을 때, 플랜을 쓸 때, 구현 중 issue의 결정·범위가 바뀔 때, 브랜치·워크트리를 만들 때, 커밋·PR을 준비할 때, PR에 캡처를 올릴 때, Codex 리뷰를 요청받았을 때 사용."
 ---
 
 # Untangle 작업 절차
@@ -17,7 +17,7 @@ description: "Untangle substantive 작업의 절차 정본 — Untangle-Project 
 
 ## 계획과 리뷰
 
-ECC(affaan-m/ECC@e482e579)에서 번안한 에이전트로 계획하고 리뷰한다(2026-09-28, ECC 로드맵 5-1). 에이전트는 사용자와 대화하지 못하므로 질문은 메인이 하고, 답과 결정은 다음 디스패치 프롬프트에 넣는다.
+ECC(affaan-m/ECC@e482e579)에서 번안한 에이전트로 계획·구현·리뷰한다(2026-09-28, ECC 로드맵 5-1~5-4). 에이전트는 사용자와 대화하지 못하므로 질문은 메인이 하고, 답과 결정은 다음 디스패치 프롬프트에 넣는다.
 
 | 단계 | 에이전트 | 부르는 때 | 결과를 두는 곳 |
 |---|---|---|---|
@@ -25,6 +25,7 @@ ECC(affaan-m/ECC@e482e579)에서 번안한 에이전트로 계획하고 리뷰�
 | 구조 결정 | `architect` | 모듈 경계·의존성 계약·새 간접층이 걸릴 때만 | issue 본문과 `docs/decisions/changelog.md` |
 | 청사진 | `code-architect` | 새 화면·모듈·data 경로처럼 새 파일이 여럿 생길 때 | `planner` 입력 |
 | 플랜 | `planner` | substantive 작업마다 | 스크래치패드. 사용자 승인 뒤 착수 |
+| 구현 | `implementer` | 플랜의 태스크마다. 프롬프트에 파일 목록·검증 명령을 적는다. 파일이 겹치지 않는 태스크는 병렬로 | 메인이 커밋 단위로 나눠 커밋 |
 | 태스크 리뷰 | `kotlin-reviewer` | 구현 태스크마다 | 메인이 반영 |
 | 문서 | `doc-updater` | 구현을 모두 마친 뒤 최종 리뷰 전에 한 번. 구현 보고의 "필요한 문서 변경"을 프롬프트로 넘긴다 | 모듈 `CLAUDE.md`·`docs/decisions/changelog.md`. 메인이 확인해 문서 커밋으로 나눈다 |
 | 최종 리뷰 | `kotlin-reviewer` · `silent-failure-hunter` · `comment-analyzer` 병렬 | PR 전 한 번 | 확신도 80 이상 지적만 심각도순으로 합쳐 반영 |
