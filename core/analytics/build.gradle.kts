@@ -30,9 +30,8 @@ android {
     }
 }
 
-// 토큰 없이 나간 스토어 빌드는 어트리뷰션이 소리 없이 사라진다 — dev는 이 SDK 자체가 없어 영향받지
-// 않지만, prod release만은 preBuild에서 명확한 메시지로 막는다. AGP가 variant task를 만드는 시점은
-// 이 스크립트 본문보다 늦으므로(`afterEvaluate`) `preProdReleaseBuild`는 그 뒤에야 이름으로 찾힌다.
+// AGP가 variant task를 만드는 시점이 이 스크립트 본문보다 늦어 `preProdReleaseBuild`는
+// `afterEvaluate` 뒤에야 이름으로 찾힌다.
 afterEvaluate {
     tasks.named("preProdReleaseBuild") {
         doLast {
