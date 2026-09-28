@@ -1,6 +1,6 @@
 ---
 name: cross-repo-parity
-description: "정본 저장소의 변경을 미러 저장소에 반영할지 판정하고 그 반영 issue를 쓰는 절차의 정본. Untangle은 Android가 아키텍처 정본, iOS(`/Users/beom/Documents/IOS/Untangle`)가 미러다. **Android 구현을 마치고 PR을 올릴 때** 판정 3분기(구조=미러 issue · 제품/데이터=구현 issue · 플랫폼 디테일=issue 없음)를 적용해 issue를 **자동** 생성한다. 'iOS 반영', 'parity', '미러 issue', '구현 issue', 'iOS도 해야 하나', '이거 iOS에는', PR을 올리기 직전, 역반영(iOS→Android) 판단 시 사용. 경계: 산출물 계약에 parity 행을 넣는 것은 `superpowers:writing-plans`(Global Constraints) 소관 — 이 스킬은 판정 자체와 issue 작성만 담당한다."
+description: "정본 저장소의 변경을 미러 저장소에 반영할지 판정하고 그 반영 issue를 쓰는 절차의 정본. Untangle은 Android가 아키텍처 정본, iOS(`/Users/beom/Documents/IOS/Untangle`)가 미러다. **Android 구현을 마치고 PR을 올릴 때** 판정 3분기(구조=미러 issue · 제품/데이터=구현 issue · 플랫폼 디테일=issue 없음)를 적용해 issue를 **자동** 생성한다. 'iOS 반영', 'parity', '미러 issue', '구현 issue', 'iOS도 해야 하나', '이거 iOS에는', PR을 올리기 직전, 역반영(iOS→Android) 판단 시 사용. 경계: 산출물 계약에 parity 행을 넣는 것은 `planner`의 플랜 산출물 절 소관 — 이 스킬은 판정 자체와 issue 작성만 담당한다."
 ---
 
 # Cross-Repo Parity — 미러 반영 판정 정본
@@ -108,5 +108,5 @@ digraph parity {
 
 ## 경계
 
-- **산출물 계약에 parity 행을 넣는 것**은 `superpowers:writing-plans`(Global Constraints) 소관. 이 스킬은 그 행의 값을 정하는 **판정 절차**와 **issue 작성**만 소유한다.
+- **산출물 계약에 parity 행을 넣는 것**은 `planner`의 플랜 산출물 절(`untangle-workflow` 4범주) 소관. 이 스킬은 그 행의 값을 정하는 **판정 절차**와 **issue 작성**만 소유한다.
 - **모듈 경계·허용 의존성**의 정본은 `module-dependency-contract`. 판정 ①이 "구조 변경인가"를 물을 때 그 계약을 참조한다.

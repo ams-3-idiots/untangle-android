@@ -9,7 +9,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 **트리거:** 아키텍처 구성·모듈 추가/수정·의존성 배선/검증·build-logic·core/feature 구현 요청 시 `untangle-architecture-orchestrator` 스킬을 사용하라(빌드 토대는 `gradle-architect`, 모듈 간 정합 검증은 `integration-qa` 에이전트로 위임). 단일 파일 질문이나 사소한 편집은 직접 응답 가능.
 
-**작업 브리핑:** substantive 작업의 spec은 Untangle-Project 테크스펙에서 나뉘어 내려온 **GitHub issue 본문**이다. issue를 읽어 `superpowers:writing-plans`(플랜)로 확정하고, 구현 중 바뀐 점·브랜치·커밋·PR 절차는 `untangle-workflow` 스킬을 따른다. 플랜은 스크래치패드에만 둔다(저장소 안에 브리프 파일 금지). `brainstorming`의 HARD-GATE("아무리 단순해도 설계 승인 전 착수 금지")는 **issue가 있는 구현**(issue 본문이 승인된 설계다)과 **정보성 질문·단일 파일 사소 수정**(오타·주석·한 줄 값 조정)에 한해 면제한다. `superpowers:verification-before-completion`은 쓰지 않는다 — 현 모델은 스스로 검증하므로 별도 검증 단계는 과잉 검증만 늘리고, 외부 증거는 `gradle-build-check`(빌드)와 디스크 대조(위임 산출물)가 맡는다.
+**작업 브리핑:** substantive 작업의 spec은 Untangle-Project 테크스펙에서 나뉘어 내려온 **GitHub issue 본문**이다. 계획은 `code-explorer`(현황 추적) → 필요하면 `architect`(구조 결정)·`code-architect`(청사진) → `planner`(플랜) 에이전트로 세우고, 리뷰는 태스크마다 `kotlin-reviewer`, PR 전에 `kotlin-reviewer`·`silent-failure-hunter`·`comment-analyzer`로 한다 — 호출 조건과 구현 중 바뀐 점·브랜치·커밋·PR 절차는 `untangle-workflow` 스킬을 따른다. 에이전트는 사용자와 대화하지 못하므로 질문은 메인이 한다. 플랜은 스크래치패드에만 둔다(저장소 안에 브리프 파일 금지). issue 없는 substantive 작업은 설계를 사용자에게 승인받은 뒤 착수한다 — **정보성 질문·단일 파일 사소 수정**(오타·주석·한 줄 값 조정)은 면제. 별도 검증 단계는 두지 않는다 — 외부 증거는 `gradle-build-check`(빌드)와 디스크 대조(위임 산출물)가 맡는다.
 
 **경로별 규율:** 빌드 검증·테스트 범위·주석·구조 근거·문자열 리소스·모듈 의존성·모듈 문서·하네스 변경 규율은 `.claude/rules/`에 있고, 그 경로의 파일을 `Read`할 때 로드된다. Bash(`sed`·`cat`)로 읽거나 고치면 로드되지 않으므로, 규율이 걸린 파일은 `Read`(범위 지정 가능)로 연 뒤 고친다.
 

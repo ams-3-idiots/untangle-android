@@ -1,19 +1,32 @@
 ---
 name: untangle-workflow
-description: "Untangle substantive 작업의 절차 정본 — Untangle-Project 테크스펙에서 나뉘어 내려온 issue를 구현하는 절차: 플랜 산출물 4범주, 구현 중 바뀐 점의 기록, 워크트리 경로, 커밋 단위, 브랜치 이름·Linear 연결, PR 범위·화면 캡처·Codex 리뷰. issue 구현을 시작할 때, 플랜을 쓸 때, 구현 중 issue의 결정·범위가 바뀔 때, 브랜치·워크트리를 만들 때, 커밋·PR을 준비할 때, PR에 캡처를 올릴 때, Codex 리뷰를 요청받았을 때 사용."
+description: "Untangle substantive 작업의 절차 정본 — Untangle-Project 테크스펙에서 나뉘어 내려온 issue를 구현하는 절차: 계획·리뷰 에이전트 호출 조건, 플랜 산출물 4범주, 구현 중 바뀐 점의 기록, 워크트리 경로, 커밋 단위, 브랜치 이름·Linear 연결, PR 범위·화면 캡처·Codex 리뷰. issue 구현을 시작할 때, 플랜을 쓸 때, 구현 중 issue의 결정·범위가 바뀔 때, 브랜치·워크트리를 만들 때, 커밋·PR을 준비할 때, PR에 캡처를 올릴 때, Codex 리뷰를 요청받았을 때 사용."
 ---
 
 # Untangle 작업 절차
 
-구현의 입력은 Untangle-Project(`/Users/beom/Desktop/Untangle-Project`) 테크스펙에서 이미 나뉘어 내려온 GitHub issue다. 테크스펙 작성·issue 분할·Linear 등록은 그 저장소의 일이고, 이 저장소는 issue 하나를 구현해 PR 머지로 닫는 데까지 맡는다(2026-09-28 사용자 지시). Superpowers 기본값 위에 이 저장소가 덮어쓰는 **적용 델타**:
+구현의 입력은 Untangle-Project(`/Users/beom/Desktop/Untangle-Project`) 테크스펙에서 이미 나뉘어 내려온 GitHub issue다. 테크스펙 작성·issue 분할·Linear 등록은 그 저장소의 일이고, 이 저장소는 issue 하나를 구현해 PR 머지로 닫는 데까지 맡는다(2026-09-28 사용자 지시).
 
-- **issue가 spec이다** — issue 본문이 합의된 설계이므로 `brainstorming`으로 spec을 다시 짓지 않고, issue를 읽어 `superpowers:writing-plans`로 구현 계획을 세운다. 결정의 근거는 issue가 가리키는 테크스펙 문서(`techspec/specs/`)에 있다. 테크스펙·issue·sub-issue를 이 저장소에서 새로 만들지 않는다.
-- **기록처** — 플랜은 `docs/superpowers/plans/*.md`에도 issue에도 올리지 않고 스크래치패드에만 두며, 커밋 단위와 메시지로 표현한다(2026-09-04, #279). `writing-plans`가 "User preferences for location override this default"를 명시하므로 규약 위반이 아니다.
+- **issue가 spec이다** — issue 본문이 합의된 설계이므로 spec을 다시 짓지 않고, issue를 읽어 아래 계획 에이전트로 구현 계획을 세운다. 결정의 근거는 issue가 가리키는 테크스펙 문서(`techspec/specs/`)에 있다. 테크스펙·issue·sub-issue를 이 저장소에서 새로 만들지 않는다.
+- **기록처** — 플랜은 저장소에도 issue에도 올리지 않고 스크래치패드에만 두며, 커밋 단위와 메시지로 표현한다(2026-09-04, #279).
 - **구현 중 바뀐 점** — 플랜·구현 중 issue의 결정·범위가 바뀌면 **무엇이** 바뀌었는지는 issue 본문에 반영하고, **왜** 바뀌었는지는 그 테크스펙 문서의 `초안 작성 이후 수정 사항` 표(`| 일시 | 수정 내용 | 변경 사항이 생긴 이유 |`)에 행으로 더한다. issue만 고치면 테크스펙이 배경을 잃고, 테크스펙만 고치면 리뷰어가 옛 범위로 PR을 판정한다(2026-09-28 사용자 지시).
-- **산출물 4범주** — `writing-plans`의 **Global Constraints** 블록에 코드·문서·프로세스·검증 증거 4범주를 전부 적는다(해당 없으면 "해당 없음" 명시). 완료 판정은 **플랜에 있는 것만** 훑으므로, 플랜에 안 들어간 문서·프로세스 산출물은 모든 항목이 ✅인 채로 유실된다.
+- **산출물 4범주** — 플랜의 **산출물** 절에 코드·문서·프로세스·검증 증거 4범주를 전부 적는다(해당 없으면 "해당 없음" 명시). 완료 판정은 **플랜에 있는 것만** 훑으므로, 플랜에 안 들어간 문서·프로세스 산출물은 모든 항목이 ✅인 채로 유실된다.
 - **iOS parity** — 구현을 마치고 PR을 올릴 때 `cross-repo-parity` 스킬로 판정한다(2026-09-28 사용자 지시).
 
-⚠️ `superpowers:using-git-worktrees`는 6.x부터 프로젝트 `.worktrees/`에 워크트리를 만든다 — 이 저장소는 **비ASCII 경로에서 Gradle 프로젝트 간 의존성 해석이 깨지므로**(실측) 저장소 경로가 ASCII인지 먼저 확인한다(증상·판별은 `gradle-build-check` §5).
+⚠️ 워크트리는 ASCII 경로에 만든다 — **비ASCII 경로에서 Gradle 프로젝트 간 의존성 해석이 깨진다**(실측, 증상·판별은 `gradle-build-check` §5).
+
+## 계획과 리뷰
+
+ECC(affaan-m/ECC@e482e579)에서 번안한 에이전트로 계획하고 리뷰한다(2026-09-28, ECC 로드맵 5-1). 에이전트는 사용자와 대화하지 못하므로 질문은 메인이 하고, 답과 결정은 다음 디스패치 프롬프트에 넣는다.
+
+| 단계 | 에이전트 | 부르는 때 | 결과를 두는 곳 |
+|---|---|---|---|
+| 탐색 | `code-explorer` | 계획 전, issue가 건드리는 코드를 추적할 때. 넓은 이름 검색은 `Explore` | 메인이 읽고 버린다 |
+| 구조 결정 | `architect` | 모듈 경계·의존성 계약·새 간접층이 걸릴 때만 | issue 본문과 `docs/decisions/changelog.md` |
+| 청사진 | `code-architect` | 새 화면·모듈·data 경로처럼 새 파일이 여럿 생길 때 | `planner` 입력 |
+| 플랜 | `planner` | substantive 작업마다 | 스크래치패드. 사용자 승인 뒤 착수 |
+| 태스크 리뷰 | `kotlin-reviewer` | 구현 태스크마다 | 메인이 반영 |
+| 최종 리뷰 | `kotlin-reviewer` · `silent-failure-hunter` · `comment-analyzer` 병렬 | PR 전 한 번 | 확신도 80 이상 지적만 심각도순으로 합쳐 반영 |
 
 ## 커밋
 
