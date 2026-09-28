@@ -164,7 +164,8 @@ def report_cost(mains, subs):
     print("서브에이전트 유형별(비용순):")
     for t, runs in sorted(by.items(), key=lambda kv: -sum(weighted(totals(c)) for c in kv[1]))[:8]:
         print(f"  {t:26s} 실행 {len(runs):4d} · 첫 호출 중앙 {st.median(c[0]['ctx'] for c in runs) / 1e3:5.1f}K"
-              f" · 호출 중앙 {st.median(len(c) for c in runs):4.0f} · 비용 {sum(weighted(totals(c)) for c in runs) / sub_total * 100:5.1f}%")
+              f" · 호출 중앙 {st.median(len(c) for c in runs):4.0f} · 비용 {sum(weighted(totals(c)) for c in runs) / sub_total * 100:5.1f}%"
+              f" ({sum(weighted(totals(c)) for c in runs) / 1e6:.2f}M)")
 
 
 def read_paths(ents, lo, hi):
@@ -277,6 +278,7 @@ def main():
     ap.add_argument('--until', help='세션 시작 시각 상한(미포함)')
     ap.add_argument('--with-commit', help='이 커밋을 포함한 브랜치에서 돈 세션만 센다')
     ap.add_argument('--branch', help='이 브랜치에서 기록된 줄만 센다(과제별 기준선)')
+    ap.add_argument('--dirs', help='이 문자열이 든 프로젝트 폴더만 읽는다(집계 경로 밖에 둔 5단계 재실행 워크트리)')
     args = ap.parse_args()
     if args.with_commit:
         # 브랜치 포함 여부는 지금 시점의 ref로만 판정되므로, 커밋 전에 시작한 세션은 시각으로 거른다
@@ -285,7 +287,7 @@ def main():
         committed = datetime.fromisoformat(iso).astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S')
         args.since = max(args.since, committed)
     bf = BranchFilter(args.with_commit)
-    dirs = untangle_dirs()
+    dirs = [d for d in glob.glob(ROOT + '/*') if args.dirs in d] if args.dirs else untangle_dirs()
     # 서브에이전트는 메인 트랜스크립트에 없고 <세션id>/subagents/ 아래 따로 쌓인다
     mains = select([f for d in dirs for f in glob.glob(d + '/*.jsonl')], args, bf)
     subs = select([f for d in dirs for f in glob.glob(d + '/*/subagents/agent-*.jsonl')], args, bf)
