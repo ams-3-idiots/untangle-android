@@ -4,17 +4,17 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- 광고 ID(GAID)를 수집하지 않는 앱 — Firebase Analytics(play-services-measurement)와
-         Meta SDK(facebook-core)가 병합하는 광고 식별자·Privacy Sandbox 권한을 전부 제거한다.
-         Play 데이터 보안 신고("광고 ID 미사용")와 매니페스트가 어긋나면 심사가 막힌다.
-         뒤 두 줄은 facebook-core 가 새로 들여오는 것으로, 맞춤 타겟 대상과 관심사 주제라
-         광고 ID 차단 결정과 어긋난다.
+    <!-- 광고 ID(GAID)는 Airbridge(MMP 어트리뷰션)만 수집한다 — Firebase Analytics와 Meta SDK는
+         각각의 meta-data 설정(아래 google_analytics_adid_collection_enabled·
+         com.facebook.sdk.AdvertiserIDCollectionEnabled)으로 계속 수집하지 않는다. 그래서 AD_ID
+         권한은 제거하지 않는다. Play Console의 광고 ID 선언은 "사용"이어야 하고, 매니페스트가
+         그와 어긋나면 심사가 막힌다.
+         Privacy Sandbox 권한(아래 네 줄)은 광고 ID 와 별개로 계속 제거한다 — 뒤 두 줄은
+         facebook-core 가 새로 들여오는 맞춤 타겟 대상·관심사 주제 권한으로, 광고 ID 차단
+         범위 밖이라도 이 앱이 쓰지 않는 기능이다.
          반면 facebook-core 가 함께 들여오는 BIND_GET_INSTALL_REFERRER_SERVICE 는 남긴다 —
          Play 설치 referrer 를 읽는 통로이고, Meta 가 Android 에서 설치를 귀속하는 방식이
          기기 식별자가 아니라 그 referrer 문자열이다. -->
-    <uses-permission
-        android:name="com.google.android.gms.permission.AD_ID"
-        tools:node="remove" />
     <uses-permission
         android:name="android.permission.ACCESS_ADSERVICES_AD_ID"
         tools:node="remove" />
@@ -39,7 +39,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Untangle" >
 
-        <!-- 권한 제거와 짝 — Analytics가 광고 ID 수집을 시도하지 않게 끈다. -->
+        <!-- AD_ID 권한을 더는 제거하지 않으므로(Airbridge가 읽는다) 이 설정이 Analytics의
+             광고 ID 수집을 막는 유일한 장치다. -->
         <meta-data
             android:name="google_analytics_adid_collection_enabled"
             android:value="false" />
@@ -71,7 +72,8 @@
         <meta-data
             android:name="com.facebook.sdk.AutoLogAppEventsEnabled"
             android:value="true" />
-        <!-- 위 광고 ID 권한 제거와 짝 — iOS 의 IDFA 미수집 결정에 대응한다. -->
+        <!-- AD_ID 권한을 더는 제거하지 않으므로(Airbridge가 읽는다) 이 설정이 Meta SDK의
+             광고 ID 수집을 막는 유일한 장치다 — iOS 의 IDFA 미수집 결정에 대응한다. -->
         <meta-data
             android:name="com.facebook.sdk.AdvertiserIDCollectionEnabled"
             android:value="false" />
