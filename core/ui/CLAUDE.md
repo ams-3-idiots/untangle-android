@@ -32,8 +32,3 @@
 
 ## 함정
 - ⚠️ 시트 안의 포커스·키보드 핸들(`LocalFocusManager`·`LocalSoftwareKeyboardController`)은 **반드시 시트 콘텐츠 안에서** 읽는다 — `ModalBottomSheet`은 자체 window라 바깥에서 읽은 핸들은 메인 window를 가리켜 IME를 내리지 못한다. 내릴 때 순서는 `hide()` → `clearFocus(force = true)`(hide는 입력 세션 위임이라 포커스를 먼저 풀면 no-op).
-
-## 파일 소유(에이전트)
-- `JankStatsExtensions.kt` + `jank/`(빌드타입 소스셋 포함) → **jankstats-engineer**.
-- `AnalyticsExtensions.kt` → **analytics-engineer**.
-- 나머지(build.gradle·컴포넌트) → **core-foundation-engineer**.
