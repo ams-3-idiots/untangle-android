@@ -71,6 +71,9 @@ def select(paths, args, bf):
     picked = []
     for p in paths:
         ents = entries(p)
+        if args.branch:
+            # 메인 세션은 도중에 브랜치를 바꾸므로 세션이 아니라 줄 단위로 거른다
+            ents = [o for o in ents if o.get('gitBranch') == args.branch]
         if not ents:
             continue
         t0 = ents[0]['timestamp']
@@ -139,6 +142,7 @@ def report_cost(mains, subs):
     print(f"비용 비중(가격 비율 가중) 메인 {weighted(mt) / total * 100:.0f} : 서브 {weighted(stt) / total * 100:.0f}")
     print('항목별 비중: ' + ', '.join(f"{k} {(mt[k] + stt[k]) * W[k] / total * 100:.1f}%" for k in W))
     n = [len(c) for c in ms]
+    print(f"합계 호출 메인 {sum(n)} · 서브 {sum(len(c) for _, c in sub_calls)} · 가중 비용 {total / 1e6:.1f}M(입력 토큰 환산)")
     peaks = [max(x['ctx'] for x in c) for c in ms]
     firsts = [c[0]['ctx'] for c in ms]
     print(f"세션당 호출 수 중앙 {st.median(n):.0f} · p90 {p90(n)} · 최대 {max(n)}")
@@ -207,7 +211,7 @@ def report_learning(mains, subs):
 
 
 def report_time(mains, subs):
-    cat, lat = defaultdict(float), defaultdict(list)
+    cat, lat, inputs = defaultdict(float), defaultdict(list), 0
     for _, ents in mains:
         for a, b, dt in gaps(ents):
             if b['type'] == 'assistant':
@@ -228,6 +232,7 @@ def report_time(mains, subs):
                     cat['시스템 이벤트'] += dt
                 else:
                     cat['사용자 입력 사이 간격'] += dt
+                    inputs += 1
         prev, seen = None, set()
         for o in ents:
             if o['type'] == 'user':
@@ -244,7 +249,7 @@ def report_time(mains, subs):
                 lat[next(k for lo, hi, k in BUCKETS if lo <= ctx < hi)].append(dt)
             prev = None
     total = sum(cat.values())
-    print(f"\n## 시간 분해: 메인 세션 벽시계 {total / 3600:.0f}시간({MAX_GAP // 60}분 넘는 간격 제외)")
+    print(f"\n## 시간 분해: 메인 세션 벽시계 {total / 3600:.1f}시간({MAX_GAP // 60}분 넘는 간격 제외) · 사용자 입력 {inputs}회")
     for k, v in sorted(cat.items(), key=lambda kv: -kv[1]):
         print(f"  {k:26s} {v / 3600:6.1f}시간 {v / total * 100:5.1f}%")
     print("컨텍스트 크기별 모델 응답 지연(중앙 · p90):")
@@ -271,6 +276,7 @@ def main():
     ap.add_argument('--since', required=True, help='세션 시작 시각 하한(YYYY-MM-DD, UTC)')
     ap.add_argument('--until', help='세션 시작 시각 상한(미포함)')
     ap.add_argument('--with-commit', help='이 커밋을 포함한 브랜치에서 돈 세션만 센다')
+    ap.add_argument('--branch', help='이 브랜치에서 기록된 줄만 센다(과제별 기준선)')
     args = ap.parse_args()
     if args.with_commit:
         # 브랜치 포함 여부는 지금 시점의 ref로만 판정되므로, 커밋 전에 시작한 세션은 시각으로 거른다
@@ -283,7 +289,8 @@ def main():
     # 서브에이전트는 메인 트랜스크립트에 없고 <세션id>/subagents/ 아래 따로 쌓인다
     mains = select([f for d in dirs for f in glob.glob(d + '/*.jsonl')], args, bf)
     subs = select([f for d in dirs for f in glob.glob(d + '/*/subagents/agent-*.jsonl')], args, bf)
-    window = f"{args.since} ~ {args.until or '현재'}" + (f", {args.with_commit[:8]} 포함 브랜치만" if args.with_commit else '')
+    window = f"{args.since} ~ {args.until or '현재'}" + (f", {args.with_commit[:8]} 포함 브랜치만" if args.with_commit else '') \
+        + (f", 브랜치 {args.branch}" if args.branch else '')
     print(f"# 하네스 지표 ({window})")
     if bf.unknown:
         print(f"(브랜치가 지워져 판정하지 못해 제외한 브랜치 {bf.unknown}개)")
