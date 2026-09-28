@@ -12,10 +12,10 @@ description: "Untangle의 vertical slice 피처 모듈(chat, todo 등)과 app �
 
 ## Vertical Slice 불변 규칙
 - 피처 내부는 **패키지**로 self-contained: `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` (§4, [TEA-258]). `data/`가 데이터 레이어를 묶고 `di/`는 `data/`의 직계 자식(`remote/`·`repository/`의 형제), `domain/`은 `data/`·`presentation/`의 형제. (모듈로 쪼개지 않음). 주의: 피처 내부 `presentation/`은 화면계층 패키지이고, 공유 UI 모듈 `core:ui`와는 별개다.
-- **진입점 Route만 `public`. 나머지(Screen·ViewModel·UseCase·Repository·RemoteDataSource·service·DTO)는 전부 `internal`.**
+- 가시성은 `.claude/rules/kotlin/coding-style.md`를 따른다(Route만 `public`, 나머지 전부 `internal`).
 - **피처는 다른 피처를 import하지 않는다.** 이동은 `core:navigation` NavKey를 backStack에 add.
 - 영속화·원격 접근: **Repository 인터페이스는 피처 `domain/repository/`, 구현체는 피처 `data/repository/`**. 구현체를 domain 인터페이스에 바인딩하는 `@Binds` `RepositoryModule`은 **`data/di/` 패키지**(`ServiceModule`과 함께, core 모듈들과 일관; `di/`는 `remote/`·`repository/`의 형제). 구현체가 하위 datasource(local=`core:database` DAO(주입) / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service `data/remote/service`(`@GET ...: Response<Dto>`) 호출 + `checkResponse` 언랩) / prefs=`core:datastore` DataStore)를 **조합**하고 runCatching으로 예외→도메인 에러를 번역한다(단일 지점). domain UseCase(`domain/usecase`)는 domain Repository 인터페이스에만 의존(구현을 모름). 공유 core Repository 계층 없음(계약 §1·§4·§4-B·§4-D). [TEA-258]
-  - **타입명은 `<FeatureUpper>Service` — `*Api` 금지**(#245). Hilt 제공자 이름도 대상과 일치(`providesXxxService`).
+  - Service 네이밍은 `.claude/rules/kotlin/coding-style.md`를 따른다. Hilt 제공자 이름도 대상과 일치(`providesXxxService`).
 - **`domain/`(model·usecase·repository 인터페이스)은 `core:common`을 의존하지 않는다.** core:common 유틸이 필요한 저장 값 계산(오늘 날짜 키·시각 스탬프 등)은 domain이 아니라 `data/repository/` 구현이 맡고 domain은 결과만 받는다; 화면 입력·표시용 변환(피커 시각 → `Instant`, 저장 `Instant` → 화면 시각)은 presentation 소유(정본·검증 grep: 계약 §1.7).
 
 ## 피처 모듈 구조

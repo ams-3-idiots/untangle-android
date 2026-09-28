@@ -1,0 +1,24 @@
+---
+paths:
+  - "**/*.kt"
+---
+
+**DI:** Hilt 생성자 주입만(`@Inject constructor`, ViewModel은 `@HiltViewModel`) — Koin 없음.
+
+**MVI:** 화면당 `XxxContract` 파일 1개에 nested `State`/`Intent`/`Event`/`SideEffect`(`core:common`의 `BaseContract` 구현). ViewModel은 `BaseViewModel`을 상속하고 `reduce` 한 곳만 상태를 변이한다(`dispatch(event)` 경로 하나 — `updateState` 류 헬퍼를 새로 만들지 않는다). `sideEffect`는 `Channel.receiveAsFlow()`라 정확히 1회 소비된다.
+
+**에러 처리:** 예외(`HttpResponseException`/`IOException`)는 그대로 전파하고, 피처 Repository의 `runCatching` 한 곳(HTTP/오프라인/기타 3분기)에서 도메인 에러로 번역한다 — `Result<T>` 반환형·CallAdapter를 새로 만들지 않는다(TEA-250). 취소를 실패로 접지 않는 suspend 헬퍼는 `core:common`의 `runCatchingCancellable`.
+
+**코루틴·Flow:** 부수효과는 `viewModelScope.launch`. Repository의 `Flow`는 `init`에서 구독한다:
+```kotlin
+combine(todoRepository.observeHomeTasks(), todoRepository.observeHomeCardState(), TodoContract.Event::HomeLoaded)
+    .onEach(::dispatch)
+    .launchIn(viewModelScope)
+```
+`BaseViewModel` 화면에서는 `stateIn`으로 별도 `StateFlow`를 만들지 않는다 — 화면 상태는 `MutableStateFlow`+`reduce` 하나뿐이다(MVI 밖인 `MainActivityViewModel`은 `stateIn`을 쓴다).
+
+**표시용 분할·계측:** 화면용 분할·정렬·개수(active/done 등)는 domain이 아니라 presentation `UiState`에서 만든다. analytics는 ViewModel이 intent를 처리하며 usecase를 호출하는 시점에 찍는다 — 하위 층의 쓰기 성공 시점이 아니다.
+
+**레이어 위치:** Repository(인터페이스=`domain/repository`, 구현=`data/repository/`) · UseCase(`domain/usecase`, thin pass-through) · RemoteDataSource(`data/remote/datasource`, service 호출+`checkResponse` 언랩만) — "어디에 두는가"는 `module-dependency-contract`·`api-dto-code-gen` 스킬이 정본이다.
+
+출처: affaan-m/ECC@e482e579 rules/kotlin/patterns.md 형식 (MIT, 고지는 .claude/hooks/LICENSE-ECC)
