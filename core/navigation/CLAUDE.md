@@ -29,7 +29,6 @@
 
 ## 관례
 - 키는 인자 없으면 `data object`, 있으면 `data class`. 인자는 원시/직렬화 가능 타입만.
-- 새 목적지 추가 시 피처·app 배선을 feature-engineer와 조율한다.
 
 ## 관련 모듈
 - `:app` — 이 키를 NavEntry/오버레이로 조립하는 유일한 곳. 유일하게 `build.gradle.kts`에 직접 선언한다.

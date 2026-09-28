@@ -86,7 +86,7 @@
 - **법적 후속(미완)**: Microsoft 문서가 세션 리플레이 도입 후 이용약관·개인정보 처리방침 갱신을 요구한다.
 
 ## 여기 두지 않는 것
-- **Compose 확장**(`logScreenView`·`TrackScreenViewEvent`·`LocalAnalyticsHelper`·`LocalSessionRecorder`) → `core:ui`의 `AnalyticsExtensions.kt`. Compose 의존 분리 목적이고, 그 파일만 analytics-engineer 소유(모듈은 foundation 소유).
+- **Compose 확장**(`logScreenView`·`TrackScreenViewEvent`·`LocalAnalyticsHelper`·`LocalSessionRecorder`) → `core:ui`의 `AnalyticsExtensions.kt`. Compose 의존 분리 목적이다.
 - **이벤트명·파라미터 키 상수** → 발화하는 쪽. 계측 seam은 분류 체계를 모른다.
 - 화면/피처별 이벤트 빌더 → 단일 피처 전용이면 그 피처 로컬, 2+ 피처 공용이면 `core:ui`.
 - fatal 크래시 자동 캡처 → `:app` 빌드 배선. 프레임/jank 측정 → `core:ui`.
