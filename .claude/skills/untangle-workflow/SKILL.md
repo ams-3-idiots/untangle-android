@@ -26,6 +26,7 @@ ECC(affaan-m/ECC@e482e579)에서 번안한 에이전트로 계획하고 리뷰�
 | 청사진 | `code-architect` | 새 화면·모듈·data 경로처럼 새 파일이 여럿 생길 때 | `planner` 입력 |
 | 플랜 | `planner` | substantive 작업마다 | 스크래치패드. 사용자 승인 뒤 착수 |
 | 태스크 리뷰 | `kotlin-reviewer` | 구현 태스크마다 | 메인이 반영 |
+| 문서 | `doc-updater` | 구현을 모두 마친 뒤 최종 리뷰 전에 한 번. 구현 보고의 "필요한 문서 변경"을 프롬프트로 넘긴다 | 모듈 `CLAUDE.md`·`docs/decisions/changelog.md`. 메인이 확인해 문서 커밋으로 나눈다 |
 | 최종 리뷰 | `kotlin-reviewer` · `silent-failure-hunter` · `comment-analyzer` 병렬 | PR 전 한 번 | 확신도 80 이상 지적만 심각도순으로 합쳐 반영 |
 
 ## 커밋
