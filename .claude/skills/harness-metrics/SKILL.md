@@ -21,7 +21,9 @@ python3 .claude/skills/harness-metrics/scripts/harness_metrics.py --since 2026-0
 
 ## 평가 과제
 
-에이전트를 바꿀 때(ECC 로드맵 5단계)는 `eval/`의 과제로 비교한다. `eval/<PR>/`에 디스패치별 프롬프트와 base 커밋이, `eval/baseline.md`에 과제별 기준선과 한계가, `eval/review-5-1.md`에 리뷰어 비교의 방법과 결과가 있다.
+에이전트를 바꿀 때(ECC 로드맵 5단계)는 `eval/`의 과제로 비교한다. `eval/<PR>/`에 디스패치별 프롬프트와 base 커밋이, `eval/baseline.md`에 과제별 기준선과 한계가, `eval/review-5-1.md`·`eval/impl-5-2.md`에 리뷰어·구현 에이전트 비교의 방법과 결과가 있다.
+
+재실행 래퍼(`claude -p`가 Agent 도구로 에이전트를 한 번 디스패치)는 백그라운드 서브에이전트를 600초까지만 기다리고 "Background tasks still running after 600s; terminating"으로 끊는다. 구현처럼 오래 도는 디스패치는 `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`을 주고 프롬프트에서 `run_in_background=false`를 지시한다. 잰 때는 `--dirs=-Users-beom-eval-wt-<이름>`처럼 폴더 이름 전체를 `=`로 넘긴다(부분 문자열 매칭이라 짧게 주면 옆 폴더가 섞인다).
 
 ## 읽는 법
 
