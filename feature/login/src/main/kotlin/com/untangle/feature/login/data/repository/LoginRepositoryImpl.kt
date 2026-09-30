@@ -1,6 +1,7 @@
 package com.untangle.feature.login.data.repository
 
 import com.untangle.core.analytics.attribution.api.AttributionTracker
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.auth.AuthTokens
 import com.untangle.core.auth.TokenManager
@@ -26,10 +27,18 @@ internal class LoginRepositoryImpl @Inject constructor(
     private val devSession: TestLogin,
     private val analytics: AnalyticsHelper,
     private val attributionTracker: AttributionTracker,
+    private val sampleTaskSeeder: SampleTaskSeeder,
+    private val crashReporter: CrashReporter,
 ) : LoginRepository {
 
-    override suspend fun startGuestSession(): Result<Unit> =
-        tokenManager.ensureGuestSession().fold(
+    /**
+     * 시드는 발급 **전**이다 — 토큰이 저장되는 순간 루트가 홈을 그리므로, 뒤에 넣으면 빈 홈이 먼저 보여
+     * 채팅이 자동으로 열린다. 시드 실패는 발급을 막지 않는다.
+     */
+    override suspend fun startGuestSession(): Result<Unit> {
+        runCatchingCancellable { sampleTaskSeeder.seed() }
+            .onFailure { crashReporter.recordException(it) }
+        return tokenManager.ensureGuestSession().fold(
             onSuccess = { issued ->
                 // 저장된 세션이 있어 호출되지 않은 경우(false)까지 찍으면 로그인 수가 부풀려진다.
                 if (issued) {
@@ -40,6 +49,7 @@ internal class LoginRepositoryImpl @Inject constructor(
             },
             onFailure = { Result.failure(it.toFailure()) },
         )
+    }
 
     override val isDevSessionAvailable: Boolean get() = devSession.isAvailable
 

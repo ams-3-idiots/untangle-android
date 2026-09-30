@@ -2,6 +2,7 @@ package com.untangle.feature.login.data.repository
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.attribution.api.AttributionTracker
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.auth.AuthTokens
 import com.untangle.core.auth.TokenManager
@@ -11,6 +12,7 @@ import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
@@ -27,8 +29,41 @@ class LoginRepositoryImplTest {
     private val devSession: TestLogin = mockk(relaxed = true)
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val attributionTracker: AttributionTracker = mockk(relaxed = true)
+    private val sampleTaskSeeder: SampleTaskSeeder = mockk(relaxed = true)
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
 
-    private val repo = LoginRepositoryImpl(tokenManager, devSession, analytics, attributionTracker)
+    private val repo = LoginRepositoryImpl(
+        tokenManager,
+        devSession,
+        analytics,
+        attributionTracker,
+        sampleTaskSeeder,
+        crashReporter,
+    )
+
+    @Test
+    fun `startGuestSession - 설명용 할 일을 발급 전에 넣는다`() = runTest {
+        coEvery { tokenManager.ensureGuestSession() } returns Result.success(true)
+
+        repo.startGuestSession()
+
+        coVerifyOrder {
+            sampleTaskSeeder.seed()
+            tokenManager.ensureGuestSession()
+        }
+    }
+
+    @Test
+    fun `startGuestSession - 시드가 실패해도 발급하고 실패를 보고한다`() = runTest {
+        val boom = IllegalStateException("seed")
+        coEvery { sampleTaskSeeder.seed() } throws boom
+        coEvery { tokenManager.ensureGuestSession() } returns Result.success(true)
+
+        assertThat(repo.startGuestSession().isSuccess).isTrue()
+
+        coVerify(exactly = 1) { tokenManager.ensureGuestSession() }
+        verify(exactly = 1) { crashReporter.recordException(boom) }
+    }
 
     @Test
     fun `startGuestSession - 새 세션이 발급되면(true) method=guest로 1회 기록된다`() = runTest {
@@ -109,6 +144,8 @@ class LoginRepositoryImplTest {
         verify(exactly = 1) { analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf("method" to "dev")) }
         // 내부 계정이 광고 전환으로 집계되면 안 된다 — dev 경로는 어트리뷰션을 부르지 않는다.
         verify(exactly = 0) { attributionTracker.trackSignUp(any()) }
+        // 개발 계정은 서버에 할 일이 이미 있을 수 있다.
+        coVerify(exactly = 0) { sampleTaskSeeder.seed() }
     }
 
     @Test
