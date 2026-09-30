@@ -3,6 +3,7 @@ package com.untangle.feature.login.presentation.login
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.login.R
 import com.untangle.feature.login.domain.model.LoginFailure
@@ -51,16 +52,25 @@ internal class LoginViewModel @Inject constructor(
     /** 계측과 스낵바가 한쪽만 빠질 수 없도록 실패 경로는 이 함수 하나를 지난다. */
     private fun reportFailure(error: Throwable) {
         val failure = error as? LoginFailure
-        analytics.logEvent(
-            EVENT_LOGIN_FAILED,
-            mapOf(PARAM_REASON to (failure?.reason ?: LoginFailureReason.UNKNOWN).wire),
-        )
+        val reason = failure?.reason ?: LoginFailureReason.UNKNOWN
+        analytics.logEvent(EVENT_LOGIN_FAILED, mapOf(PARAM_REASON to reason.wire))
         setSideEffect(
             LoginContract.SideEffect.ShowMessage(
-                failure?.userMessage ?: uiText(R.string.login_error_generic),
+                failure?.serverDetail?.let(UiText::Raw) ?: reason.message(),
             ),
         )
     }
+
+    private fun LoginFailureReason.message(): UiText = uiText(
+        when (this) {
+            LoginFailureReason.VALIDATION -> R.string.login_error_validation
+            LoginFailureReason.SERVER -> R.string.login_error_server
+            LoginFailureReason.OFFLINE -> R.string.login_error_offline
+            LoginFailureReason.RATE_LIMITED -> R.string.login_error_rate_limited
+            LoginFailureReason.DEV_UNAVAILABLE -> R.string.login_error_dev_unavailable
+            LoginFailureReason.UNKNOWN -> R.string.login_error_generic
+        },
+    )
 
     override fun reduce(
         state: LoginContract.State,
