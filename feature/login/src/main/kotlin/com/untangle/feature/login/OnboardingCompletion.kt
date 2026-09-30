@@ -18,10 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * 완료 대기가 켜진 뒤 사용자가 직접 만든 첫 할 일을 `tasks`에서 관찰해 온보딩 완료를 설치당 한 번
- * 보낸다. 생성 경로를 보지 않으므로 어느 피처가 행을 쓰든 같이 센다.
- */
+/** 생성 경로를 보지 않는다 — 어느 피처가 행을 쓰든 첫 자기 할 일로 센다. */
 @Singleton
 class OnboardingCompletion internal constructor(
     private val install: InstallPreferencesDataSource,
@@ -55,7 +52,7 @@ class OnboardingCompletion internal constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
-            // 전송 기록이 대기 값을 null로 바꾸므로 collectLatest로 받으면 완료 처리가 자기 블록을 취소한다.
+            // 대기 시각은 한 번만 읽는다 — 전송 기록이 대기 값을 null로 바꾸므로 계속 수집하면 완료 처리가 자기 관찰을 끊는다.
             // 실패는 이 프로세스에서 다시 시도하지 않는다 — 판정이 상태라 다음 콜드 스타트가 이어받는다.
             runCatchingCancellable {
                 val since = install.onboardingPendingSince.filterNotNull().first()

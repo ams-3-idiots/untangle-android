@@ -33,7 +33,7 @@ internal class LoginRepositoryImpl @Inject constructor(
 
     /**
      * 시드는 발급 **전**이다 — 토큰이 저장되는 순간 루트가 홈을 그리므로, 뒤에 넣으면 빈 홈이 먼저 보여
-     * 채팅이 자동으로 열린다. 시드 실패는 발급을 막지 않는다.
+     * 채팅이 자동으로 열린다.
      */
     override suspend fun startGuestSession(): Result<Unit> {
         runCatchingCancellable { sampleTaskSeeder.seed() }

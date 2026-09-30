@@ -49,7 +49,7 @@ class InstallPreferencesDataSource @Inject constructor(
         if (prefs[ONBOARDING_COMPLETED_SENT] == true) null else prefs[ONBOARDING_PENDING_SINCE]
     }
 
-    /** 처음 기록을 유지한다: 전송 기록이 있거나 대기 값이 이미 있으면 쓰지 않는다. */
+    // 재시도·재로그인이 대기 시각을 뒤로 밀지 않게 처음 값을 유지한다.
     suspend fun armOnboardingCompletion(since: String, seededDay: String) {
         dataStore.edit { prefs ->
             if (prefs[ONBOARDING_COMPLETED_SENT] == true || prefs[ONBOARDING_PENDING_SINCE] != null) return@edit
@@ -58,7 +58,6 @@ class InstallPreferencesDataSource @Inject constructor(
         }
     }
 
-    /** [SAMPLE_SEEDED_DAY]는 지우지 않는다. */
     suspend fun markOnboardingCompleted() {
         dataStore.edit { prefs ->
             prefs.remove(ONBOARDING_PENDING_SINCE)
