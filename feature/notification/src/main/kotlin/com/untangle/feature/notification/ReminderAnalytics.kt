@@ -13,7 +13,6 @@ private const val EVENT_REMINDER_OPENED = "reminder_opened"
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_DELAY_SECONDS = "delay_seconds"
 
-/** `task_id`를 싣는 모든 이벤트가 함께 싣는다 — 샘플 할 일의 이벤트를 걸러 셀 수 있어야 한다. */
 private const val PARAM_IS_SAMPLE = "is_sample"
 
 /** @param delaySeconds 예약 시각 대비 실제 게시가 늦은 초 — 비정확 알람의 지연을 보는 값이다. */

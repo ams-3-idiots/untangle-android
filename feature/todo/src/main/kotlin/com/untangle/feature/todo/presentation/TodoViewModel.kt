@@ -691,7 +691,7 @@ internal class TodoViewModel @Inject constructor(
 
     private fun ActionUiState.parentIdOrNull(): String? = todoId.takeIf { it != id }
 
-    /** 홈 스냅샷에 없는 할 일은 표식을 알 수 없어 false — 샘플이 아니라는 단정이 아니라 계측 기본값이다. */
+    /** 홈 스냅샷에 없으면 false — 계측 기본값이지 비샘플 단정이 아니다. */
     private fun isSampleTodo(todoId: String): Boolean =
         currentState.items.firstOrNull { it.id == todoId }?.isSample ?: false
 

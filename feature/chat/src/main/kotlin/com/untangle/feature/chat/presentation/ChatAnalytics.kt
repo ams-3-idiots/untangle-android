@@ -122,7 +122,7 @@ private const val PARAM_CARD_TYPE = "card_type"
 private const val PARAM_OFFERED_COUNT = "offered_count"
 private const val PARAM_TASK_ID = "task_id"
 
-// 항상 false: 채팅은 세션 목록에서 샘플을 빼고, 샘플에서 쪼개기를 눌러도 id 없이 진입하므로 채팅이 다루는 할 일은 샘플이 아니다.
+// 항상 false — chat은 세션 목록에서 샘플을 뺀다.
 private const val PARAM_IS_SAMPLE = "is_sample"
 private const val PARAM_MEMO_LENGTH = "memo_length"
 private const val PARAM_PARENT_ID = "parent_id"

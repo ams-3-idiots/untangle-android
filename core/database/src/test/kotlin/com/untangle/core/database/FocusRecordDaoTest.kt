@@ -125,7 +125,7 @@ class FocusRecordDaoTest {
         dao.insert(record(id = "on-sample", taskId = "sample-root", createdAt = T0))
         dao.insert(record(id = "on-sample-child", taskId = "sample-child", rootTaskId = "sample-root", createdAt = T1))
         dao.insert(record(id = "on-real", taskId = "real", createdAt = T2))
-        // tasks 행이 없는 구간은 지금처럼 업로드 대상이다 — JOIN 이 아니라 NOT EXISTS 여야 한다.
+        // tasks 행이 없는 구간은 업로드 대상이다 — JOIN 이 아니라 NOT EXISTS 여야 한다.
         dao.insert(record(id = "no-task-row", taskId = "gone", createdAt = T3))
 
         assertThat(dao.getPendingUpload(LIMIT).map { it.id }).containsExactly("on-real", "no-task-row").inOrder()

@@ -304,7 +304,7 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
-    /** version 10 = version 9 스키마 + `focus_record_upload_state`. `tasks`에 `is_sample`이 아직 없다. */
+    /** version 10 스키마 — `tasks`에 `is_sample`이 아직 없다. */
     private fun seedVersion10Database() {
         val file = context.getDatabasePath(DB_NAME)
         file.parentFile?.mkdirs()
