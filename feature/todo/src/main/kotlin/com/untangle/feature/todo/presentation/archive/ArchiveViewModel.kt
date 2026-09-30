@@ -39,6 +39,7 @@ internal class ArchiveViewModel @Inject constructor(
                 analytics.logTaskStatusChanged(
                     taskId = intent.todo.id,
                     parentId = null,
+                    isSample = intent.todo.isSample,
                     from = TaskStatus.ARCHIVED,
                     to = TaskStatus.ACTIVE,
                     sizeAtCreation = intent.todo.estimatedMinutes,

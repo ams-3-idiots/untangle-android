@@ -60,6 +60,7 @@ class ArchiveViewModelTest {
 
             assertThat(analytics.single("task_status_changed")).containsAtLeast(
                 "task_id", "archived",
+                "is_sample", false,
                 "from", "archived",
                 "to", "active",
                 "source", "archive_restore",

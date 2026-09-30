@@ -59,6 +59,12 @@ class TaskMapperTest {
     }
 
     @Test
+    fun toDomain_carriesIsSample() {
+        assertThat(taskEntity(isSample = true).toDomain().isSample).isTrue()
+        assertThat(taskEntity().toDomain().isSample).isFalse()
+    }
+
+    @Test
     fun toDomain_parsesRemindAtAsInstant() {
         val domain = taskEntity(remindAt = "2026-09-10T03:59:00.000Z").toDomain()
         assertThat(domain.remindAt).isEqualTo(Instant.parse("2026-09-10T03:59:00.000Z"))

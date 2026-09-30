@@ -23,6 +23,7 @@ private const val EVENT_HOME_VIEW_CHANGED = "home_view_changed"
 private const val EVENT_NOW_CARD_RENEGOTIATED = "now_card_renegotiated"
 
 private const val PARAM_TASK_ID = "task_id"
+private const val PARAM_IS_SAMPLE = "is_sample"
 private const val PARAM_PARENT_ID = "parent_id"
 private const val PARAM_ONBOARDING = "onboarding"
 private const val PARAM_SOURCE = "source"
@@ -70,6 +71,7 @@ private const val TODO_ONBOARDING = false
 internal fun AnalyticsHelper.logTaskCreated(
     taskId: String,
     parentId: String?,
+    isSample: Boolean,
     sizeAtCreation: Int?,
     titleLength: Int,
     memoLength: Int,
@@ -77,6 +79,7 @@ internal fun AnalyticsHelper.logTaskCreated(
     type = EVENT_TASK_CREATED,
     params = mapOf(
         PARAM_TASK_ID to taskId,
+        PARAM_IS_SAMPLE to isSample,
         PARAM_PARENT_ID to parentId,
         PARAM_ONBOARDING to TODO_ONBOARDING,
         PARAM_SOURCE to SOURCE_MANUAL,
@@ -86,9 +89,9 @@ internal fun AnalyticsHelper.logTaskCreated(
     ),
 )
 
-internal fun AnalyticsHelper.logTodoEditOpened(taskId: String, isSplit: Boolean) = logEvent(
+internal fun AnalyticsHelper.logTodoEditOpened(taskId: String, isSample: Boolean, isSplit: Boolean) = logEvent(
     type = EVENT_TODO_EDIT_OPENED,
-    params = mapOf(PARAM_TASK_ID to taskId, PARAM_IS_SPLIT to isSplit),
+    params = mapOf(PARAM_TASK_ID to taskId, PARAM_IS_SAMPLE to isSample, PARAM_IS_SPLIT to isSplit),
 )
 
 internal fun AnalyticsHelper.logTaskEdited(origin: Todo, saved: Todo, elapsedMs: Long) {
@@ -112,6 +115,7 @@ internal fun AnalyticsHelper.logTaskEdited(origin: Todo, saved: Todo, elapsedMs:
         type = EVENT_TASK_EDITED,
         params = mapOf(
             PARAM_TASK_ID to origin.id,
+            PARAM_IS_SAMPLE to origin.isSample,
             PARAM_FIELDS to fields.joinToString(","),
             // 마지막 하위 행을 지운 편집도 쪼갠 할 일의 수정으로 남긴다.
             PARAM_IS_SPLIT to origin.subtasks.isNotEmpty(),
@@ -144,6 +148,7 @@ internal fun AnalyticsHelper.logHomeFeedbackSent(textLength: Int) = logEvent(
 internal fun AnalyticsHelper.logTaskStatusChanged(
     taskId: String,
     parentId: String?,
+    isSample: Boolean,
     from: TaskStatus,
     to: TaskStatus,
     sizeAtCreation: Int?,
@@ -155,6 +160,7 @@ internal fun AnalyticsHelper.logTaskStatusChanged(
     type = EVENT_TASK_STATUS_CHANGED,
     params = mapOf(
         PARAM_TASK_ID to taskId,
+        PARAM_IS_SAMPLE to isSample,
         PARAM_PARENT_ID to parentId,
         PARAM_FROM to from.toAnalyticsValue(),
         PARAM_TO to to.toAnalyticsValue(),
@@ -191,10 +197,11 @@ internal fun AnalyticsHelper.logTaskListViewed(
 )
 
 /** [isSplit] `null` = 대상을 홈 스냅샷에서 찾지 못함(모름). */
-internal fun AnalyticsHelper.logTaskDetailViewed(taskId: String, isSplit: Boolean?) = logEvent(
+internal fun AnalyticsHelper.logTaskDetailViewed(taskId: String, isSample: Boolean, isSplit: Boolean?) = logEvent(
     type = EVENT_TASK_DETAIL_VIEWED,
     params = mapOf(
         PARAM_TASK_ID to taskId,
+        PARAM_IS_SAMPLE to isSample,
         PARAM_IS_SPLIT to isSplit,
     ),
 )
@@ -205,10 +212,16 @@ internal fun AnalyticsHelper.logTaskDetailViewed(taskId: String, isSplit: Boolea
  *
  * @param sentBackCount 그 탭 뒤 그 행동의 그날 누적 횟수. 세 번째 탭이면 3 이다.
  */
-internal fun AnalyticsHelper.logNowCardSwapped(taskId: String, parentId: String?, sentBackCount: Int) = logEvent(
+internal fun AnalyticsHelper.logNowCardSwapped(
+    taskId: String,
+    parentId: String?,
+    isSample: Boolean,
+    sentBackCount: Int,
+) = logEvent(
     type = EVENT_NOW_CARD_SWAPPED,
     params = mapOf(
         PARAM_TASK_ID to taskId,
+        PARAM_IS_SAMPLE to isSample,
         PARAM_PARENT_ID to parentId,
         PARAM_SENT_BACK_COUNT to sentBackCount,
     ),
@@ -218,11 +231,13 @@ internal fun AnalyticsHelper.logNowCardSwapped(taskId: String, parentId: String?
 internal fun AnalyticsHelper.logNowCardRenegotiated(
     taskId: String,
     parentId: String?,
+    isSample: Boolean,
     answer: RenegotiationAnswer,
 ) = logEvent(
     type = EVENT_NOW_CARD_RENEGOTIATED,
     params = mapOf(
         PARAM_TASK_ID to taskId,
+        PARAM_IS_SAMPLE to isSample,
         PARAM_PARENT_ID to parentId,
         PARAM_CHOICE to answer.toAnalyticsValue(),
     ),
@@ -232,10 +247,16 @@ internal fun AnalyticsHelper.logNowCardRenegotiated(
  * 시트의 '다음으로'. [parentId] 는 [PickedKind.SET] 일 때만 싣는다 — 단독 행동에 자기 id 를 부모로
  * 실으면 세트로 읽힌다.
  */
-internal fun AnalyticsHelper.logNextPicked(taskId: String, parentId: String?, kind: PickedKind) = logEvent(
+internal fun AnalyticsHelper.logNextPicked(
+    taskId: String,
+    parentId: String?,
+    isSample: Boolean,
+    kind: PickedKind,
+) = logEvent(
     type = EVENT_NEXT_PICKED,
     params = mapOf(
         PARAM_TASK_ID to taskId,
+        PARAM_IS_SAMPLE to isSample,
         PARAM_PARENT_ID to parentId.takeIf { kind == PickedKind.SET },
         PARAM_KIND to kind.toAnalyticsValue(),
     ),
@@ -282,7 +303,12 @@ private fun RenegotiationAnswer.toAnalyticsValue(): String = when (this) {
     RenegotiationAnswer.DISMISSED -> "dismissed"
 }
 
-internal fun AnalyticsHelper.logReminderChanged(taskId: String, before: java.time.Instant?, after: java.time.Instant?) {
+internal fun AnalyticsHelper.logReminderChanged(
+    taskId: String,
+    isSample: Boolean,
+    before: java.time.Instant?,
+    after: java.time.Instant?,
+) {
     if (before == after) return
     val event = when {
         after == null -> "reminder_cancelled"
@@ -291,6 +317,7 @@ internal fun AnalyticsHelper.logReminderChanged(taskId: String, before: java.tim
     }
     logEvent(event, mapOf(
         "task_id" to taskId,
+        PARAM_IS_SAMPLE to isSample,
         "reservation_id" to after?.let { "$taskId:${it.toEpochMilli()}" },
         "previous_reservation_id" to before?.let { "$taskId:${it.toEpochMilli()}" },
         "scheduled_at_ms" to after?.toEpochMilli(),

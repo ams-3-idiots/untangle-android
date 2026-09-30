@@ -82,6 +82,7 @@ class TodoRepositoryImplTest {
     fun add_subtask_passesParentIdToSortOrderAndEntity() = runTest {
         val entitySlot = slot<TaskEntity>()
         coEvery { dao.nextSortOrder("parent-1") } returns 1024L
+        coEvery { dao.getTask("parent-1") } returns null
         coEvery { dao.upsert(capture(entitySlot)) } returns Unit
 
         repository.add(
@@ -104,6 +105,7 @@ class TodoRepositoryImplTest {
         // 우선순위 UI가 은퇴해 호출부가 중요도를 전달할 수 없다 — 컬럼은 AI·서버가 채우는 값으로 남는다.
         val entitySlot = slot<TaskEntity>()
         coEvery { dao.nextSortOrder(any()) } returns 1024L
+        coEvery { dao.getTask(any()) } returns null
         coEvery { dao.upsert(capture(entitySlot)) } returns Unit
 
         repository.add(title = "제목만", estimatedMinutes = null)
@@ -114,6 +116,24 @@ class TodoRepositoryImplTest {
 
         repository.add(title = "하위", estimatedMinutes = null, parentId = "p1")
         assertThat(entitySlot.captured.importance).isEqualTo(3)
+    }
+
+    @Test
+    fun add_subtaskUnderSampleParent_followsParentSampleFlag() = runTest {
+        val entitySlot = slot<TaskEntity>()
+        coEvery { dao.nextSortOrder(any()) } returns 1024L
+        coEvery { dao.upsert(capture(entitySlot)) } returns Unit
+        coEvery { dao.getTask("sample") } returns taskEntity(id = "sample", isSample = true)
+        coEvery { dao.getTask("real") } returns taskEntity(id = "real")
+
+        repository.add(title = "샘플 하위", estimatedMinutes = null, parentId = "sample")
+        assertThat(entitySlot.captured.isSample).isTrue()
+
+        repository.add(title = "일반 하위", estimatedMinutes = null, parentId = "real")
+        assertThat(entitySlot.captured.isSample).isFalse()
+
+        repository.add(title = "최상위", estimatedMinutes = null)
+        assertThat(entitySlot.captured.isSample).isFalse()
     }
 
     @Test

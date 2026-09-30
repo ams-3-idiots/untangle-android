@@ -59,6 +59,7 @@ internal class RevisitViewModel @Inject constructor(
                                 taskId = todo.id,
                                 // 리셋 대상은 최상위 행뿐이다 — 하위는 부모를 따라간다.
                                 parentId = null,
+                                isSample = todo.isSample,
                                 from = todo.status,
                                 to = TaskStatus.ARCHIVED,
                                 sizeAtCreation = todo.estimatedMinutes,
