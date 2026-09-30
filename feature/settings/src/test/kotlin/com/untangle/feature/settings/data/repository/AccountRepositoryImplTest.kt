@@ -5,7 +5,6 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.settings.data.remote.datasource.AccountRemoteDataSource
@@ -42,10 +41,8 @@ class AccountRepositoryImplTest {
     private val remote: AccountRemoteDataSource = mockk()
     private val taskDao: TaskDao = mockk(relaxed = true)
     private val focusRecordDao: FocusRecordDao = mockk(relaxed = true)
-    private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
     private val tokenManager: TokenManager = mockk(relaxed = true)
-    private val repo =
-        AccountRepositoryImpl(remote, taskDao, focusRecordDao, userPreferences, tokenManager)
+    private val repo = AccountRepositoryImpl(remote, taskDao, focusRecordDao, tokenManager)
 
     /**
      * 실패 분기는 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 — 모듈 전체의
@@ -73,7 +70,6 @@ class AccountRepositoryImplTest {
             taskDao.deleteAll()
             tokenManager.forgetSession()
         }
-        coVerify(exactly = 0) { userPreferences.clear() }
     }
 
     @Test
@@ -153,7 +149,6 @@ class AccountRepositoryImplTest {
     private fun assertLocalDataUntouched() {
         coVerify(exactly = 0) { taskDao.deleteAll() }
         coVerify(exactly = 0) { tokenManager.forgetSession() }
-        coVerify(exactly = 0) { userPreferences.clear() }
     }
 
     private fun httpError(
