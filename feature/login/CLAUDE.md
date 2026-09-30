@@ -17,10 +17,10 @@
 ## 여기 두는 것
 | 경로 | 제약 |
 |---|---|
-| `presentation/login/` | `LoginRoute`(**유일한 public** · 루트가 app Scaffold 위에서 부르므로 자체 Scaffold·스낵바 로컬 호스팅) · `LoginContract`·`LoginViewModel`·stateless `LoginScreen` |
+| `presentation/login/` | `LoginRoute`(**유일한 public** · 루트가 app Scaffold 위에서 부르므로 자체 Scaffold·스낵바 로컬 호스팅) · `LoginContract`·`LoginViewModel`(`LoginFailure` → 사용자 문구 매핑: 서버 사유가 있으면 그대로, 없으면 `reason`별 리소스)·stateless `LoginScreen` |
 | `presentation/component/LegalConsentNotice` | 법정 고지. 문장은 한 리소스에 두고 **링크 라벨만 인자로** 끼운다(조각으로 쪼개면 어순이 한국어에 묶인다) |
 | `domain/` | `LoginFailure`/`LoginFailureReason` · `LoginRepository` **인터페이스**. **usecase 층을 두지 않는다** — ViewModel이 repository를 직접 주입해 부른다 |
-| `data/repository/LoginRepositoryImpl` | 세션 시작 성공 계측 + 예외 → 사용자 문구 **단일 번역 지점**(`toFailure()`) |
+| `data/repository/LoginRepositoryImpl` | 세션 시작 성공 계측 + 예외 → `LoginFailure` **단일 번역 지점**(`toFailure()`) — 문구는 고르지 않는다 |
 | `data/repository/TestLogin` | dev 세션 seam(`isAvailable`·`attempt(): AuthTokens?`). 구현은 flavor 소스셋마다 하나 |
 | `data/remote/dto/ProblemDto` | RFC7807 본문 — 발급 실패 응답 파싱 전용(에러 본문 파싱은 피처 소유) |
 | `data/di/LoginRepositoryModule` | `@Binds LoginRepository`. **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다**(`:core:auth` 소관) |
