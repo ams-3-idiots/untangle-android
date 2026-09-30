@@ -481,7 +481,7 @@ class TokenManagerTest {
 
         val failed = manager.ensureGuestSession()
 
-        // 사용자 문구로의 번역은 feature:login의 Repository 한 곳이 맡는다 — 여기선 그대로 싣는다.
+        // 실패 분류와 사용자 문구는 feature:login이 맡는다 — 여기선 그대로 싣는다.
         assertThat(failed.exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(cache.refreshToken()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
