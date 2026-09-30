@@ -5,7 +5,6 @@ import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.auth.AuthTokens
 import com.untangle.core.auth.TokenManager
-import com.untangle.core.common.ui.UiText
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.login.domain.model.LoginFailure
@@ -21,9 +20,6 @@ import java.io.IOException
 /**
  * 이 계층이 지키는 것은 둘이다: 세션이 실제로 발급됐을 때만 계측한다는 것과, 예외를 도메인 실패로
  * 번역하는 지점이 여기 하나뿐이라는 것.
- *
- * 유닛 테스트에서 `R.string.*`은 전부 `0`이라 문구로는 분기를 구분할 수 없다 —
- * [LoginFailureReason]으로 단언한다.
  */
 class LoginRepositoryImplTest {
 
@@ -86,7 +82,7 @@ class LoginRepositoryImplTest {
     }
 
     @Test
-    fun `startGuestSession - 분류되지 않은 HTTP는 problem body의 detail을 사용자 문구로 쓴다`() = runTest {
+    fun `startGuestSession - 분류되지 않은 HTTP는 problem body의 detail을 서버 사유로 싣는다`() = runTest {
         // 이 폴백이 유일하게 서버의 구체적 사유를 전달한다 — 깨지면 사용자는 원인을 알 수 없는
         // 일반 오류 문구만 본다.
         coEvery { tokenManager.ensureGuestSession() } returns Result.failure(
@@ -99,7 +95,7 @@ class LoginRepositoryImplTest {
         val failure = repo.startGuestSession().failure()
 
         assertThat(failure.reason).isEqualTo(LoginFailureReason.UNKNOWN)
-        assertThat(failure.userMessage).isEqualTo(UiText.Raw("기기당 계정 수를 초과했습니다"))
+        assertThat(failure.serverDetail).isEqualTo("기기당 계정 수를 초과했습니다")
     }
 
     @Test
