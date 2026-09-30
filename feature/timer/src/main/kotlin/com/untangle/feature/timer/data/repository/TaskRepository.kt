@@ -59,6 +59,7 @@ private fun TaskEntity.toTask(subtasks: List<TaskEntity>) = Task(
     id = id,
     title = title,
     estimatedMinutes = estimatedMinutes,
+    isSample = isSample,
     subtasks = subtasks.map {
         Subtask(
             id = it.id,

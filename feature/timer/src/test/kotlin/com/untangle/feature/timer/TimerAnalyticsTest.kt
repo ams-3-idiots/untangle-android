@@ -31,8 +31,17 @@ class TimerAnalyticsTest {
         analytics.logFocusStarted(session, 60)
         verify(exactly = 1) { analytics.logEvent("focus_session_started", match {
             it["estimated_minutes"] == 60 && it["planned_seconds"] == 1500L &&
-                it["task_id"] == "task" && it["session_id"] == "session"
+                it["task_id"] == "task" && it["session_id"] == "session" && it["is_sample"] == false
         }) }
+    }
+
+    @Test
+    fun `샘플 구간은 시작과 종료 이벤트에 is_sample true를 싣는다`() {
+        val sample = session.copy(segment = session.segment!!.copy(isSample = true))
+        analytics.logFocusStarted(sample, null)
+        analytics.logFocusEnded(sample, "elapsed")
+        verify(exactly = 1) { analytics.logEvent("focus_session_started", match { it["is_sample"] == true }) }
+        verify(exactly = 1) { analytics.logEvent("focus_session_ended", match { it["is_sample"] == true }) }
     }
 
     @Test

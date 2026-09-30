@@ -133,6 +133,7 @@ internal class TimerService : Service() {
                 FocusSegment(
                     sessionId = UUID.randomUUID().toString(),
                     rootTaskId = taskId,
+                    isSample = task.isSample,
                     startedAtElapsed = now,
                     startedAt = Instant.now(),
                 )

@@ -77,6 +77,7 @@ internal fun TimerSession.segmentRecord(taskId: String?, atElapsed: Long, at: In
         seconds = seconds,
         mode = mode,
         sessionId = segment.sessionId,
+        isSample = segment.isSample,
     )
 }
 

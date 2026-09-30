@@ -154,6 +154,14 @@ class TimerSessionTest {
     }
 
     @Test
+    fun `구간의 샘플 여부를 기록으로 옮긴다`() {
+        val sample = session.copy(segment = session.segment!!.copy(isSample = true))
+
+        assertThat(sample.segmentRecord(null, atElapsed = 25 * MINUTE, at = at(25 * MINUTE))!!.isSample).isTrue()
+        assertThat(session.segmentRecord(null, atElapsed = 25 * MINUTE, at = at(25 * MINUTE))!!.isSample).isFalse()
+    }
+
+    @Test
     fun `하위 작업에 귀속된 구간은 할 일을 뿌리로 갖는다`() {
         val record = session.segmentRecord("sub1", atElapsed = 10 * MINUTE, at = at(10 * MINUTE))!!
 

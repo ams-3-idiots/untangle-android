@@ -8,6 +8,8 @@ internal data class Task(
     val title: String,
     val subtasks: List<Subtask>,
     val estimatedMinutes: Int? = null,
+    /** 설명용 샘플 할 일 — 분석 이벤트가 실제 할 일과 가르는 데 쓴다. */
+    val isSample: Boolean = false,
 )
 
 internal data class Subtask(

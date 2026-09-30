@@ -22,6 +22,8 @@ internal data class FocusSegment(
     val startedAt: Instant,
     /** 이 구간 안에서 정지로 멈춰 있던 누적. */
     val pausedMillis: Long = 0L,
+    /** 시작 시점의 값을 든다 — 이벤트 시점에 다시 읽으면 삭제된 행에서 조용히 false가 된다. */
+    val isSample: Boolean = false,
 )
 
 /** 정지로 멈춰 있던 만큼을 이 구간에서 뺄 몫에 더한다. */

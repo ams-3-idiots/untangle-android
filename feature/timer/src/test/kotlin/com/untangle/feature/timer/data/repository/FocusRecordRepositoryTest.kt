@@ -38,12 +38,19 @@ class FocusRecordRepositoryTest {
 
         repository.save(record(taskId = "t1", rootTaskId = "t1", seconds = 1500))
 
-        verify(exactly = 1) { analytics.logEvent("focus_record_saved", match { it["record_id"] == entity.captured.id && it["focused_seconds"] == 1500 && it["session_id"] == "sess-1" }) }
+        verify(exactly = 1) { analytics.logEvent("focus_record_saved", match { it["record_id"] == entity.captured.id && it["focused_seconds"] == 1500 && it["session_id"] == "sess-1" && it["is_sample"] == false }) }
         assertThat(entity.captured.taskId).isEqualTo("t1")
         assertThat(entity.captured.rootTaskId).isEqualTo("t1")
         assertThat(entity.captured.seconds).isEqualTo(1500)
         assertThat(entity.captured.sessionId).isEqualTo("sess-1")
         coVerify(exactly = 1) { taskDao.addFocusedSeconds("t1", 1500, any()) }
+    }
+
+    @Test
+    fun `샘플 기록은 저장 이벤트에 is_sample true를 싣는다`() = runTest {
+        repository.save(record(taskId = "t1", rootTaskId = "t1", seconds = 1500, isSample = true))
+
+        verify(exactly = 1) { analytics.logEvent("focus_record_saved", match { it["is_sample"] == true }) }
     }
 
     @Test
@@ -109,7 +116,7 @@ class FocusRecordRepositoryTest {
         coVerify(exactly = 0) { focusRecordDao.insert(any()) }
     }
 
-    private fun record(taskId: String, rootTaskId: String, seconds: Int) = FocusRecord(
+    private fun record(taskId: String, rootTaskId: String, seconds: Int, isSample: Boolean = false) = FocusRecord(
         taskId = taskId,
         rootTaskId = rootTaskId,
         startedAt = Instant.parse("2026-09-16T09:00:00Z"),
@@ -117,5 +124,6 @@ class FocusRecordRepositoryTest {
         seconds = seconds,
         mode = TimerMode.POMODORO,
         sessionId = "sess-1",
+        isSample = isSample,
     )
 }

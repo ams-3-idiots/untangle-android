@@ -33,7 +33,7 @@ internal class FocusRecordRepository @Inject constructor(
                 taskDao.addFocusedSeconds(record.rootTaskId, record.seconds, now)
             }
         }
-        analytics.logFocusRecordSaved(entity)
+        analytics.logFocusRecordSaved(entity, record.isSample)
     }
 }
 
