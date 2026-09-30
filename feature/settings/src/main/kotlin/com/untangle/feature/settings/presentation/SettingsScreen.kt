@@ -112,6 +112,7 @@ internal fun SettingsScreen(
                                 title = stringResource(R.string.settings_row_contact),
                                 icon = UntangleIcons.Link,
                                 url = LegalLinks.CONTACT_URL,
+                                onClick = { onIntent(SettingsContract.Intent.ContactTapped) },
                             )
                         },
                     ),

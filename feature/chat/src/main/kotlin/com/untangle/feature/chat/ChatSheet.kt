@@ -1,11 +1,15 @@
 package com.untangle.feature.chat
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +39,7 @@ import com.untangle.feature.chat.presentation.contract.ChatContract
 fun ChatSheet(
     itemId: String?,
     onDismiss: () -> Unit,
+    onOpened: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -43,6 +48,13 @@ fun ChatSheet(
 
     // 챗은 NavDisplay entry가 아니라 app이 여는 시트라 백스택 기반 화면 조회 계측이 닿지 않는다.
     TrackScreenViewEvent(SCREEN_CHAT)
+
+    DisposableEffect(viewModel) {
+        if (viewModel.onSheetShown()) onOpened()
+        onDispose {
+            if (context.activity()?.isChangingConfigurations != true) viewModel.onSheetClosed()
+        }
+    }
 
     // "오픈당 1회 리셋"을 만드는 건 VM 필드가 아니라 이 가드다 — 오버레이 VM은 Activity 스코프라
     // open/close를 넘어 살아남고, 없으면 재담기 중복 저장·재진입 stale 컨텍스트가 생긴다.
@@ -90,3 +102,9 @@ fun ChatSheet(
 private val INPUT_STRIP_HEIGHT = 78.dp
 
 private const val SCREEN_CHAT = "chat"
+
+private tailrec fun Context.activity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.activity()
+    else -> null
+}

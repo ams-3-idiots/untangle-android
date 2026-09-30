@@ -137,12 +137,13 @@ internal class TimerViewModel @Inject constructor(
      * 단조 시각은 틱이 실어 보낸 값을 쓴다 — `SystemClock`은 이 클래스가 부를 자리가 아니고,
      * 확정 지점도 같은 값으로 옮기므로 틱 간격만큼의 오차는 다음 구간이 이어받는다.
      */
-    private suspend fun confirmSegment(taskId: String? = null) {
-        val session = sessionRepository.session.value ?: return
-        val nowElapsed = currentState.nowElapsed
-        val at = Instant.now()
+    private suspend fun confirmSegment(taskId: String? = null) = sessionRepository.withSessionLock {
+        val session = sessionRepository.session.value ?: return@withSessionLock
+        val observed = sessionRepository.nowElapsed.value
+        val nowElapsed = if (session.plannedMillis == null) observed else minOf(observed, session.anchorElapsed)
+        val at = Instant.now().minusMillis(observed - nowElapsed)
         session.segmentRecord(taskId, nowElapsed, at)?.let { focusRecordRepository.save(it) }
-        sessionRepository.set(session.segmentConfirmedAt(nowElapsed, at), nowElapsed)
+        sessionRepository.set(session.segmentConfirmedAt(nowElapsed, at), observed)
     }
 
     private fun onCompleteTask() {

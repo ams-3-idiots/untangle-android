@@ -15,6 +15,8 @@ import com.untangle.feature.onboarding.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.onboarding.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.onboarding.data.remote.dto.CreateSessionResponse
 import com.untangle.feature.onboarding.domain.model.ChatOutcome
+import com.untangle.feature.onboarding.domain.model.ChatResponseType
+import com.untangle.feature.onboarding.domain.model.CreatedTask
 import com.untangle.feature.onboarding.domain.model.ChatTurn
 import com.untangle.feature.onboarding.domain.model.SessionTurn
 import com.untangle.feature.onboarding.domain.model.Subtask
@@ -55,6 +57,90 @@ class OnboardingRepositoryImplTest {
     }
 
     private val chatOk = ChatTurnResponse(type = "chat", message = "됐어요")
+
+    @Test
+    fun `applyTurn reports fresh split parent and child metadata and reports nothing on replay`() = runTest {
+        val rows = mutableMapOf<String, TaskEntity>()
+        coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+        coEvery { dao.insertIfAbsent(any()) } coAnswers {
+            val row = firstArg<TaskEntity>()
+            if (rows.containsKey(row.id)) -1L else {
+                rows[row.id] = row
+                1L
+            }
+        }
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        val parent = Task(
+            id = "parent", title = "split parent", description = "server memo", estimatedMinutes = 25,
+            subtasks = listOf(Subtask("child", "first step")),
+        )
+
+        val created = repo.applyTurn("session", received = listOf(parent))
+        val replay = repo.applyTurn("session", received = listOf(parent))
+
+        assertThat(created).containsExactly(
+            CreatedTask("parent", null, "split parent".length, "server memo".length, 25),
+            CreatedTask("child", "parent", "first step".length, 0, null),
+        ).inOrder()
+        assertThat(rows["parent"]!!.memo).isEqualTo("server memo")
+        assertThat(rows["child"]!!.memo).isNull()
+        assertThat(replay).isEmpty()
+        coVerify(exactly = 2) { dao.insertIfAbsent(any()) }
+    }
+
+    @Test
+    fun `applyTurn reports only newly inserted child when split parent already exists`() = runTest {
+        coEvery { dao.getTask("parent") } returns taskEntity("parent", memo = "existing memo")
+        coEvery { dao.getTask("child") } returns null
+        coEvery { dao.insertIfAbsent(any()) } returns 1L
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+
+        val created = repo.applyTurn(
+            "session", received = listOf(Task("parent", "parent title", subtasks = listOf(Subtask("child", "step")))),
+        )
+
+        assertThat(created).containsExactly(CreatedTask("child", "parent", 4, 0, null))
+        coVerify(exactly = 0) { dao.insertIfAbsent(match { it.id == "parent" }) }
+    }
+
+    @Test
+    fun `applyTurn reports no creation for inactive parents or ignored tombstone insertion`() = runTest {
+        for (status in listOf("done", "archived")) {
+            coEvery { dao.getTask("parent") } returns taskEntity("parent", status = status)
+            assertThat(repo.applyTurn(
+                "session", received = listOf(Task("parent", "title", subtasks = listOf(Subtask("child", "step")))),
+            )).isEmpty()
+        }
+        coEvery { dao.getTask("parent") } returns null
+        coEvery { dao.insertIfAbsent(any()) } returns -1L
+
+        assertThat(repo.applyTurn(
+            "session", received = listOf(Task("parent", "title", subtasks = listOf(Subtask("child", "step")))),
+        )).isEmpty()
+
+        coVerify(exactly = 0) { dao.getTask("child") }
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `response type preserves question and bounds unknown wire values at repository boundary`() = runTest {
+        val cases = listOf(
+            ChatTurnResponse(type = "chat", message = "answer") to ChatResponseType.CHAT,
+            ChatTurnResponse(type = "question", message = "question", options = listOf("choice")) to ChatResponseType.QUESTION,
+            ChatTurnResponse(type = "tasks", message = "tasks", tasks = emptyList()) to ChatResponseType.TASKS,
+            ChatTurnResponse(type = "future-private-type", message = "answer") to ChatResponseType.UNKNOWN,
+            ChatTurnResponse(type = null, message = "answer") to ChatResponseType.UNKNOWN,
+            ChatTurnResponse(type = "question", message = "") to ChatResponseType.QUESTION,
+        )
+        for ((response, expected) in cases) {
+            coEvery { remote.chat(any(), any(), any()) } returns response
+
+            val turn = (repo.send("request") as ChatOutcome.Success).value.turn
+
+            assertThat(turn.responseType).isEqualTo(expected)
+            if (expected == ChatResponseType.QUESTION) assertThat(turn).isInstanceOf(ChatTurn.Unknown::class.java)
+        }
+    }
 
     @Test
     fun `setOnboardingChatDone only records the flag and touches nothing else`() = runTest {
@@ -249,13 +335,15 @@ class OnboardingRepositoryImplTest {
             httpError(HttpResponseStatus.NotFound)
         coEvery { remote.chat("sess-new", capture(bodies), capture(keys)) } returns
             ChatTurnResponse(type = "chat", message = "이어서 할게요")
-        repo.send("첫 턴")
+        val first = (repo.send("첫 턴") as ChatOutcome.Success).value
 
         val outcome = repo.send("오래 쉬었다 보냄")
 
         assertThat(outcome).isEqualTo(
             ChatOutcome.Success(SessionTurn("sess-new", ChatTurn.Chat("이어서 할게요", emptyList()))),
         )
+        assertThat(first.sessionId).isEqualTo("sess-old")
+        assertThat((outcome as ChatOutcome.Success).value.sessionId).isEqualTo("sess-new")
         val (expired, resent) = bodies.drop(1)
         assertThat(resent).isEqualTo(expired)
         assertThat(resent.message).isEqualTo("오래 쉬었다 보냄")
@@ -311,7 +399,7 @@ class OnboardingRepositoryImplTest {
         runTest {
             val captured = mutableListOf<TaskEntity>()
             coEvery { dao.getTask(any()) } returns null
-            coEvery { dao.upsert(capture(captured)) } just Runs
+            coEvery { dao.insertIfAbsent(capture(captured)) } returns 1L
 
             repo.applyTurn(
                 sessionId = "s1",
@@ -326,7 +414,7 @@ class OnboardingRepositoryImplTest {
         }
 
     @Test
-    fun `applyTurn updates an existing active task through updateSnapshot, never upsert`() = runTest {
+    fun `applyTurn updates an existing active task through updateSnapshot, never insert`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1", title = "옛 제목", memo = "옛 메모", sortOrder = 99L)
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
 
@@ -336,7 +424,7 @@ class OnboardingRepositoryImplTest {
         )
 
         coVerify(exactly = 1) { dao.updateSnapshot("t1", "새 제목", "새 메모", any(), any(), 1024L, any()) }
-        coVerify(exactly = 0) { dao.upsert(any()) }
+        coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
     }
 
     @Test
@@ -349,16 +437,16 @@ class OnboardingRepositoryImplTest {
         )
 
         coVerify(exactly = 0) { dao.getTask("s") }
-        coVerify(exactly = 0) { dao.upsert(any()) }
+        coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
     @Test
     fun `applyTurn files new subtasks under their parent with sibling-index sort order`() = runTest {
         val captured = mutableListOf<TaskEntity>()
         coEvery { dao.getTask(any()) } returns null
-        coEvery { dao.upsert(capture(captured)) } just Runs
+        coEvery { dao.insertIfAbsent(capture(captured)) } returns 1L
 
         repo.applyTurn(
             sessionId = "s1",
@@ -387,9 +475,9 @@ class OnboardingRepositoryImplTest {
         runCatching { repo.applyTurn(sessionId = "s1", received = listOf(sessionTask("t2"))) }
 
         // strict mock이라 블록이 새 나가면 스텁 없는 호출에서 먼저 깨진다 — 아래는 그 확인의 명시.
-        coVerify(exactly = 0) { dao.upsert(any()) }
+        coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
     private fun sessionTask(
@@ -412,7 +500,7 @@ class OnboardingRepositoryImplTest {
     fun `applyTurn stores the AI's estimate and reminder on a new task but none on its new steps`() = runTest {
         val inserted = mutableListOf<TaskEntity>()
         coEvery { dao.getTask(any()) } returns null
-        coEvery { dao.upsert(capture(inserted)) } just Runs
+        coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
 
         repo.applyTurn(
             sessionId = "s1",

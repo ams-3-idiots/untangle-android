@@ -1,7 +1,10 @@
 package com.untangle.core.database.dao
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +58,27 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id AND deleted_at IS NULL")
     suspend fun getTask(id: String): TaskEntity?
 
+    /**
+     * 그 날짜에 배정된 **남은 상위 할 일** 전부. [observeHome] 과 달리 자식 행도 완료한 행도 싣지
+     * 않아, 오늘의 목록을 화면 밖(위젯)에서 읽는 소비자가 걸러 내지 않아도 된다.
+     *
+     * **상한을 두지 않는다** — 몇 줄을 그릴지는 소비자가 정하고, 그 소비자가 헤더에 적는 "남은
+     * 개수"도 이 결과의 길이다. 상한을 두면 그 둘이 갈려 개수가 상한에서 멈춘다.
+     *
+     * 정렬 근거는 [observeHome] 의 active 블록과 같다(중요도 오름차순, 값이 없으면 맨 뒤 →
+     * `sort_order`). 두 순서가 갈리면 같은 할 일이 두 표면에서 다른 자리에 놓인다.
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE parent_id IS NULL AND status = 'active'
+          AND planned_for = :day AND deleted_at IS NULL
+        ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
+        """,
+    )
+    fun observeActiveParents(day: String): Flow<List<TaskEntity>>
+
+
     @Query(
         """
         SELECT MAX(planned_for) FROM tasks
@@ -76,6 +100,9 @@ interface TaskDao {
 
     @Upsert
     suspend fun upsert(task: TaskEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(task: TaskEntity): Long
 
     /**
      * 형제 간 다음 `sort_order` 슬롯(1024 gap ordering). `MAX`가 soft-deleted 행을 **의도적으로
@@ -150,6 +177,70 @@ interface TaskDao {
     )
     suspend fun setStatus(id: String, status: String, completedAt: String?, updatedAt: String)
 
+    /** 판정을 UPDATE 안에서 다시 하고 바뀐 행 수를 돌려 낡은 화면의 중복·무효 전이를 거른다. */
+    @Query(
+        """
+        UPDATE tasks
+        SET status = :to, completed_at = :completedAt, updated_at = :updatedAt
+        WHERE id = :id AND parent_id IS NULL AND deleted_at IS NULL
+          AND status = :from AND planned_for = :day
+        """,
+    )
+    suspend fun setStatusOfPlannedParent(
+        id: String,
+        day: String,
+        from: String,
+        to: String,
+        completedAt: String?,
+        updatedAt: String,
+    ): Int
+
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE id = :id AND parent_id IS NULL AND deleted_at IS NULL
+          AND status = :status AND planned_for = :day
+        """,
+    )
+    suspend fun getPlannedParentForTransition(id: String, day: String, status: String): TaskEntity?
+
+    /** 성공한 전이의 직전 행을 돌려 계측이 저장 당시 속성을 잃지 않게 한다. */
+    @Transaction
+    suspend fun transitionStatusOfPlannedParent(
+        id: String,
+        day: String,
+        from: String,
+        to: String,
+        completedAt: String?,
+        updatedAt: String,
+    ): TaskEntity? {
+        val before = getPlannedParentForTransition(id = id, day = day, status = from) ?: return null
+        val changed = setStatusOfPlannedParent(id, day, from, to, completedAt, updatedAt)
+        return before.takeIf { changed == 1 }
+    }
+
+    /**
+     * 하위 작업 하나를 done 으로 쓴 **뒤에** 부른다 — 그 부모가 active 이고 살아 있는 하위가 전부 done 이면
+     * 부모도 done 으로 만든다. 부모 행이 아니거나(`parent_id` 없음) 미완료 하위가 남았거나 부모가 이미
+     * done/archived 면 아무 행도 바꾸지 않는다. 반환은 바뀐 행 수(0 또는 1)라 호출자가 부모 완료를 알 수
+     * 있다. `completed_at` 은 [setStatus] 와 같은 이유로 여기서만 `status` 와 함께 바뀐다.
+     */
+    @Query(
+        """
+        UPDATE tasks
+        SET status = 'done', completed_at = :completedAt, updated_at = :updatedAt
+        WHERE id = (SELECT parent_id FROM tasks WHERE id = :subtaskId)
+          AND status = 'active' AND deleted_at IS NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM tasks s
+              WHERE s.parent_id = tasks.id AND s.deleted_at IS NULL AND s.status != 'done')
+        """,
+    )
+    suspend fun completeParentIfSubtasksDone(subtaskId: String, completedAt: String, updatedAt: String): Int
+
+    @Query("SELECT parent_id FROM tasks WHERE id = :id")
+    suspend fun parentIdOf(id: String): String?
+
     @Query(
         """
         UPDATE tasks
@@ -168,10 +259,10 @@ interface TaskDao {
         """
         UPDATE tasks
         SET status = 'active', planned_for = :plannedFor, completed_at = NULL, updated_at = :updatedAt
-        WHERE id = :id
+        WHERE id = :id AND status = 'archived' AND deleted_at IS NULL AND parent_id IS NULL
         """,
     )
-    suspend fun restore(id: String, plannedFor: String, updatedAt: String)
+    suspend fun restore(id: String, plannedFor: String, updatedAt: String): Int
 
     /**
      * 일괄 UPDATE는 행 신원을 남기지 않으므로, 리셋된 행을 알아야 하면 실행 **전에** 여기서 읽는다.
@@ -222,13 +313,68 @@ interface TaskDao {
     @Query("SELECT created_at FROM tasks WHERE parent_id IS NULL")
     suspend fun getCreatedAtStamps(): List<String>
 
-    /** 하드 DELETE 금지 — 유일한 예외는 [deleteAll]. */
-    @Query("UPDATE tasks SET deleted_at = :deletedAt, updated_at = :updatedAt WHERE id = :id")
-    suspend fun softDelete(id: String, deletedAt: String, updatedAt: String)
+    /**
+     * 서버로 아직 보내지 않은 행. 판정은 `task_sync_state` 행이 없거나 `synced_updated_at`이 지금
+     * `updated_at`과 다른 것 하나뿐이다 — 기준이 둘이 되면 어느 쪽이 정본인지 정할 근거가 없다.
+     *
+     * soft delete 불변식(`deleted_at IS NULL` 가드)의 문서화 예외다 — 지워진 행이야말로 서버에
+     * 삭제를 알려야 하므로 결과에 실려 와야 한다.
+     *
+     * 부모가 자식보다 먼저 나온다. 서버가 자식의 `parentId`로 같은 사용자의 최상위 행을 찾으므로
+     * 자식을 먼저 보내면 그 요청이 거절된다.
+     *
+     * [limit]이 음수면 상한이 없다(SQLite `LIMIT` 의미). 올려보내기는 한 실행의 상한을 넘기고,
+     * "이 행이 미전송인가"를 묻는 쪽은 상한 없이 부른다 — 같은 술어를 두 쿼리로 복제하지 않는다.
+     */
+    @Query(
+        """
+        SELECT tasks.* FROM tasks
+        LEFT JOIN task_sync_state ON task_sync_state.task_id = tasks.id
+        WHERE task_sync_state.task_id IS NULL
+           OR task_sync_state.synced_updated_at IS NULL
+           OR task_sync_state.synced_updated_at != tasks.updated_at
+        ORDER BY tasks.parent_id IS NOT NULL, tasks.created_at, tasks.id
+        LIMIT :limit
+        """,
+    )
+    suspend fun getPendingSync(limit: Int): List<TaskEntity>
+
+    /**
+     * 동기화의 ID 대조가 "서버에만 있는 id"를 가려내는 입력. soft delete 가드의 예외다 — 지워진
+     * 행도 기기에 **있는** 행이라, 빠지면 그 id 를 새로 내려받아 살아 있는 행으로 되살린다.
+     */
+    @Query("SELECT id FROM tasks")
+    suspend fun getAllIds(): List<String>
+
+    /**
+     * 서버 값을 기존 행에 반영할 때 로컬 전용 컬럼을 넘겨받으려고 읽는다. soft delete 가드의
+     * 예외다 — 지워진 행에 서버가 준 값을 반영해야 할 수도 있고, [getTask]는 그 행을 null 로 준다.
+     */
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun getTaskIncludingDeleted(id: String): TaskEntity?
+
+    /**
+     * 하드 DELETE 금지 — 유일한 예외는 [deleteAll].
+     *
+     * 부모와 자식을 한 문장으로 지우는 것은 화면에서 보이지 않는 것과 기기에서 지워진 것을 같게
+     * 두기 위해서다 — 홈 쿼리가 부모를 통해 자식을 고르므로 부모만 지워도 화면에서는 사라지지만,
+     * 서버는 자식이 지워졌다는 사실을 자식 행에서 읽는다. 하위 작업 자신을 지울 때는
+     * `parent_id = :id`가 아무 행도 고르지 않아 한 행만 지워진다.
+     *
+     * 이미 지워진 행은 다시 스탬프하지 않는다 — 부모를 두 번 지웠을 때 먼저 지워진 자식의 삭제 시각이
+     * 나중 값으로 밀리면 서버에 보낸 tombstone 과 어긋난다.
+     */
+    @Query(
+        """
+        UPDATE tasks SET deleted_at = :deletedAt, updated_at = :updatedAt
+        WHERE (id = :id OR parent_id = :id) AND deleted_at IS NULL
+        """,
+    )
+    suspend fun softDeleteWithSubtasks(id: String, deletedAt: String, updatedAt: String)
 
     /**
      * 계정 삭제 wipe 전용 — soft delete의 유일한 문서화 예외다. 서버 계정이 사라지면 tombstone을
-     * 대조할 대상이 없고, 지워달라고 한 제목을 기기에 남기지 않는다. 행 단위 삭제는 [softDelete].
+     * 대조할 대상이 없고, 지워달라고 한 제목을 기기에 남기지 않는다. 행 단위 삭제는 [softDeleteWithSubtasks].
      */
     @Query("DELETE FROM tasks")
     suspend fun deleteAll()

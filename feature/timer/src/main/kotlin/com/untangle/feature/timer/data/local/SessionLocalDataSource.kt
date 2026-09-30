@@ -1,6 +1,8 @@
 package com.untangle.feature.timer.data.local
 
 import com.untangle.feature.timer.domain.model.TimerSession
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +17,10 @@ import javax.inject.Singleton
  */
 @Singleton
 internal class SessionLocalDataSource @Inject constructor() {
+
+    private val mutex = Mutex()
+
+    suspend fun <T> withSessionLock(block: suspend () -> T): T = mutex.withLock { block() }
 
     private val _session = MutableStateFlow<TimerSession?>(null)
     val session: StateFlow<TimerSession?> = _session.asStateFlow()

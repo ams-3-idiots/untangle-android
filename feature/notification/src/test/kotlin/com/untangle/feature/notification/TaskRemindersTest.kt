@@ -6,6 +6,8 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import io.mockk.every
+import io.mockk.verify
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -41,6 +43,7 @@ class TaskRemindersTest {
 
     private val dao: TaskDao = mockk()
     private val alarms = RecordingAlarms()
+    private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val toggle = MutableStateFlow(true)
     private val settings: SettingsPreferencesDataSource = mockk {
         every { reminderEnabled } returns toggle
@@ -128,7 +131,7 @@ class TaskRemindersTest {
     fun `테이블 변경 방출 하나에 재동기화가 한 번 돈다`() = runTest {
         val emissions = MutableSharedFlow<List<TaskEntity>>()
         every { dao.observeRemindable() } returns emissions
-        TaskReminders(dao, settings, alarms, backgroundScope).start()
+        TaskReminders(dao, settings, alarms, backgroundScope, analytics).start()
         runCurrent()
 
         emissions.emit(listOf(task()))
@@ -165,7 +168,7 @@ class TaskRemindersTest {
     @Test
     fun `토글 값 변경 하나에 재동기화가 한 번 돈다`() = runTest {
         remindable(task())
-        TaskReminders(dao, settings, alarms, backgroundScope).start()
+        TaskReminders(dao, settings, alarms, backgroundScope, analytics).start()
         runCurrent()
 
         toggle.value = false
@@ -174,7 +177,43 @@ class TaskRemindersTest {
         assertThat(alarms.calls).containsExactly("schedule:t1", "cancel:t1").inOrder()
     }
 
-    private fun TestScope.reminders() = TaskReminders(dao, settings, alarms, backgroundScope)
+    @Test
+    fun `같은 프로세스에서 재동기화해도 예약 이벤트를 중복 기록하지 않는다`() = runTest {
+        remindable(task())
+        val reminders = reminders()
+        reminders.resync()
+        reminders.resync()
+        verify(exactly = 1) { analytics.logEvent("reminder_scheduled", any()) }
+    }
+
+    @Test
+    fun `시각 변경은 이전 예약 취소와 새 예약을 연결한다`() = runTest {
+        val reminders = reminders()
+        remindable(task())
+        reminders.resync()
+        val later = Instant.parse(future).plusSeconds(3600).toUtcIsoMillis()
+        remindable(task(remindAt = later))
+        reminders.resync()
+        verify(exactly = 1) { analytics.logEvent("reminder_schedule_cancelled", match {
+            it["reservation_id"] == reminderReservationId("t1", future)
+        }) }
+        verify(exactly = 1) { analytics.logEvent("reminder_scheduled", match {
+            it["reservation_id"] == reminderReservationId("t1", later)
+        }) }
+    }
+
+    @Test
+    fun `행이 사라지면 남아 있던 시스템 예약도 취소한다`() = runTest {
+        val reminders = reminders()
+        remindable(task())
+        reminders.resync()
+        remindable()
+        reminders.resync()
+        assertThat(alarms.scheduled).isEmpty()
+        verify(exactly = 1) { analytics.logEvent("reminder_schedule_cancelled", any()) }
+    }
+
+    private fun TestScope.reminders() = TaskReminders(dao, settings, alarms, backgroundScope, analytics)
 
     private fun remindable(vararg rows: TaskEntity) {
         every { dao.observeRemindable() } returns flowOf(rows.toList())

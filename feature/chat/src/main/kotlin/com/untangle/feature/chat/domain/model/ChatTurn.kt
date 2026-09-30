@@ -1,9 +1,16 @@
 package com.untangle.feature.chat.domain.model
 
-/** [Unknown] = 서버가 준 것을 화면에 그릴 수 없는 턴 — 목록을 바꾸지 않고 말풍선만 남긴다. */
+internal enum class ChatResponseType(val wire: String) {
+    CHAT("chat"), QUESTION("question"), TASKS("tasks"), UNKNOWN("unknown"),
+}
+
 internal sealed interface ChatTurn {
 
-    data class Chat(val message: String, val options: List<String>) : ChatTurn
+    val responseType: ChatResponseType
+
+    data class Chat(val message: String, val options: List<String>) : ChatTurn {
+        override val responseType: ChatResponseType = ChatResponseType.CHAT
+    }
 
     /** [tasks]는 이 턴이 반영할 항목들(순서 = 실행 순서) — 여기 없는 항목은 손대지 않는다. */
     data class Tasks(
@@ -13,9 +20,14 @@ internal sealed interface ChatTurn {
         val tasks: List<Task>,
         /** 항목·하위 단계 id → 이 턴이 만든/고친 것. 없는 id는 unchanged. 화면 변경 표시 전용이라 Room에 저장하지 않는다. */
         val changes: Map<String, ChangeType>,
-    ) : ChatTurn
+    ) : ChatTurn {
+        override val responseType: ChatResponseType = ChatResponseType.TASKS
+    }
 
-    data class Unknown(val message: String) : ChatTurn
+    data class Unknown(
+        val message: String,
+        override val responseType: ChatResponseType = ChatResponseType.UNKNOWN,
+    ) : ChatTurn
 }
 
 internal enum class TurnOutcome { DUMPED, SPLIT, UNKNOWN }

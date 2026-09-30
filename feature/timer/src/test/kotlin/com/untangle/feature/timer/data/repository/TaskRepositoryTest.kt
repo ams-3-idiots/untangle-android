@@ -9,6 +9,8 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -20,7 +22,8 @@ private const val ISO_MILLIS = """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"""
 class TaskRepositoryTest {
 
     private val dao: TaskDao = mockk()
-    private val repository = TaskRepository(dao)
+    private val analytics: AnalyticsHelper = mockk(relaxed = true)
+    private val repository = TaskRepository(dao, analytics)
 
     @Test
     fun `제목과 하위 작업의 체크 여부를 옮긴다`() = runTest {
@@ -52,6 +55,7 @@ class TaskRepositoryTest {
 
     @Test
     fun `체크하면 done으로 쓰고 완료 시각을 함께 싣는다`() = runTest {
+        stored(task("t1", "task"))
         val completedAt = slot<String>()
         coEvery { dao.setStatus(any(), any(), capture(completedAt), any()) } returns Unit
 
@@ -59,10 +63,12 @@ class TaskRepositoryTest {
 
         coVerify { dao.setStatus(id = "t1", status = "done", completedAt = any(), updatedAt = any()) }
         assertThat(completedAt.captured).matches(ISO_MILLIS)
+        verify(exactly = 1) { analytics.logEvent("task_status_changed", match { it["from"] == "active" && it["to"] == "done" && it["task_id"] == "t1" }) }
     }
 
     @Test
     fun `해제하면 active로 쓰고 완료 시각을 비운다`() = runTest {
+        stored(task("t1", "task", status = "done"))
         coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
 
         repository.setStatus("t1", isDone = false)
@@ -72,6 +78,7 @@ class TaskRepositoryTest {
 
     @Test
     fun `완료 시각과 updated_at은 같은 스탬프다`() = runTest {
+        stored(task("t1", "task"))
         val completedAt = slot<String>()
         val updatedAt = slot<String>()
         coEvery {
@@ -103,6 +110,22 @@ class TaskRepositoryTest {
 
         assertThat(subtasks[0].completedAt).isEqualTo(Instant.parse("2026-09-16T12:48:00.000Z"))
         assertThat(subtasks[1].completedAt).isNull()
+    }
+
+    @Test
+    fun `이미 완료된 작업의 중복 요청은 이벤트를 만들지 않는다`() = runTest {
+        stored(task("t1", "task", status = "done"))
+        repository.setStatus("t1", true)
+        coVerify(exactly = 0) { dao.setStatus(any(), any(), any(), any()) }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `상태 저장 실패는 완료 이벤트를 만들지 않는다`() = runTest {
+        stored(task("t1", "task"))
+        coEvery { dao.setStatus(any(), any(), any(), any()) } throws IllegalStateException("failed")
+        runCatching { repository.setStatus("t1", true) }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     private fun stored(parent: TaskEntity?, vararg subtasks: TaskEntity) {

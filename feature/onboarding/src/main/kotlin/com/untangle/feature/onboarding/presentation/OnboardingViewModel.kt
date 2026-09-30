@@ -1,6 +1,7 @@
 package com.untangle.feature.onboarding.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.tti.TtiOutcome
 import com.untangle.core.analytics.tti.TtiStage
@@ -25,11 +26,15 @@ import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.
 import com.untangle.feature.onboarding.presentation.contract.OnboardingContract.State
 import com.untangle.feature.onboarding.presentation.contract.constants.Done
 import com.untangle.feature.onboarding.presentation.contract.constants.GreetingHistory
+import com.untangle.feature.onboarding.presentation.contract.constants.OnboardingPick
+import com.untangle.feature.onboarding.presentation.contract.constants.splitRequestText
 import com.untangle.feature.onboarding.presentation.contract.state.MessageUiState
 import com.untangle.feature.onboarding.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.onboarding.presentation.contract.state.dumpCard
 import com.untangle.feature.onboarding.presentation.contract.state.resultBubble
 import com.untangle.feature.onboarding.presentation.contract.state.splitCard
+import com.untangle.feature.onboarding.presentation.contract.state.sessionId
+import com.untangle.feature.onboarding.presentation.contract.state.turnIndex
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -44,6 +49,7 @@ internal class OnboardingViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
+    private val attributionTracker: AttributionTracker,
 ) : BaseViewModel<State, Intent, Event, SideEffect>(State(history = GreetingHistory)) {
 
     // System.nanoTime: 벽시계는 시각 보정에 점프하고 SystemClock은 JVM 유닛 테스트에서 던진다.
@@ -62,11 +68,12 @@ internal class OnboardingViewModel @Inject constructor(
     override fun handleIntent(intent: Intent) {
         when (intent) {
             is Intent.SendTurn -> onSendTurn(intent.text)
+            is Intent.Pick -> onSendTurn(splitRequestText(intent.pick.title), intent.pick)
             is Intent.ToggleDumpItem -> dispatch(Event.DumpItemToggled(intent.cardId, intent.taskId))
             is Intent.SaveDumpCard -> onSaveDumpCard(intent.cardId)
             is Intent.SaveSplitCard -> onSaveSplitCard(intent.cardId)
             Intent.GoHome -> onGoHome()
-            is Intent.ThumbsUp -> onThumbsUp(intent.id)
+            is Intent.ThumbsUp -> onThumbsUp(intent.target)
             is Intent.ReportMessage -> dispatch(Event.ReportOpened(intent.target))
             is Intent.SubmitReport -> onSubmitReport(intent.typeIndex, intent.detailText)
             Intent.DismissReport -> dispatch(Event.ReportClosed)
@@ -92,7 +99,7 @@ internal class OnboardingViewModel @Inject constructor(
                 }
             }
             state.copy(
-                history = state.history + listOfNotNull(resultBubble(event.turnSeq, turn), card),
+                history = state.history + listOfNotNull(resultBubble(event.turnSeq, event.sessionId, turn), card),
                 serverSessionId = event.sessionId,
                 loading = false,
                 options = when (turn) {
@@ -139,9 +146,10 @@ internal class OnboardingViewModel @Inject constructor(
      * 재시도 횟수는 지역 루프가 고정한다 — 상태를 보고 재호출하면 리듀서 왕복 어딘가에서 루프가 열린다.
      * trace와 `chat_ai_failed`는 재시도를 통틀어 최종 1회다(뜻이 "요청 1건"이 아니라 "이 턴이 실패했다").
      */
-    private fun onSendTurn(text: String) {
+    private fun onSendTurn(text: String, pick: OnboardingPick? = null) {
         val state = currentState
-        if (text.isBlank() || state.loading) return
+        if (text.isBlank() || state.loading || state.done) return
+        if (state.turnSeq == 0) analyticsHelper.logOnboardingPick(pick, pick?.title?.length ?: text.length)
         val turnSeq = state.turnSeq + 1
         dispatch(Event.TurnSent(text))
         viewModelScope.launch {
@@ -156,8 +164,11 @@ internal class OnboardingViewModel @Inject constructor(
             when (val result = outcome) {
                 is ChatOutcome.Success -> {
                     val (sessionId, turn) = result.value
-                    val applied = (turn as? ChatTurn.Tasks)?.appliedTasks().orEmpty()
-                    if (applied.isNotEmpty()) onboardingRepository.applyTurn(sessionId, applied)
+                    analyticsHelper.logChatTurnReceived(turn, sessionId, turnSeq)
+                    if (turn is ChatTurn.Tasks) {
+                        val created = onboardingRepository.applyTurn(sessionId, turn.appliedTasks())
+                        created.forEach { analyticsHelper.logTaskCreated(it, turn.outcome.cardTypeOrNull()) }
+                    }
                     dispatch(Event.TurnReceived(turnSeq, sessionId, turn))
                     tti.end(TTI_TURN, TtiOutcome.SUCCESS)
                 }
@@ -174,31 +185,26 @@ internal class OnboardingViewModel @Inject constructor(
     private fun onSaveDumpCard(cardId: String) {
         val card = currentState.history.filterIsInstance<MessageUiState.DumpCard>()
             .find { it.id == cardId } ?: return
+        if (card.saved) return
         val picked = card.items.filter { it.id in card.checked }
         if (picked.isEmpty()) return
         launchWrite {
-            onboardingRepository.applyTurn(card.sessionId, picked)
+            val created = onboardingRepository.applyTurn(card.sessionId, picked)
+            created.forEach { analyticsHelper.logTaskCreated(it, CardType.Dump) }
             savedCount += picked.size
             dispatch(Event.CardSaved(card.id))
             analyticsHelper.logChatCardSaved(CardType.Dump, offeredCount = card.items.size, savedCount = picked.size)
-            picked.forEach { item ->
-                analyticsHelper.logTaskCreated(
-                    taskId = item.id,
-                    source = CardType.Dump,
-                    sizeAtCreation = item.estimatedMinutes,
-                    titleLength = item.title.length,
-                    parentId = null,
-                )
-            }
         }
     }
 
     private fun onSaveSplitCard(cardId: String) {
         val card = currentState.history.filterIsInstance<MessageUiState.SplitCard>()
             .find { it.id == cardId } ?: return
+        if (card.saved) return
         val parent = card.parent
         launchWrite {
-            onboardingRepository.applyTurn(card.sessionId, listOf(parent))
+            val created = onboardingRepository.applyTurn(card.sessionId, listOf(parent))
+            created.forEach { analyticsHelper.logTaskCreated(it, CardType.Split) }
             savedCount += 1 + parent.subtasks.size
             dispatch(Event.CardSaved(card.id))
             analyticsHelper.logChatCardSaved(
@@ -207,16 +213,6 @@ internal class OnboardingViewModel @Inject constructor(
                 savedCount = parent.subtasks.size,
             )
             analyticsHelper.logTaskSplitSaved(taskId = parent.id, subtaskCount = parent.subtasks.size)
-            // 부모는 `task_created`를 쏘지 않는다 — 이미 기기에 있던 행일 수 있고 반영은 생성과 갱신을 가르지 않는다.
-            parent.subtasks.forEach { subtask ->
-                analyticsHelper.logTaskCreated(
-                    taskId = subtask.id,
-                    source = CardType.Split,
-                    sizeAtCreation = null,
-                    titleLength = subtask.title.length,
-                    parentId = parent.id,
-                )
-            }
         }
     }
 
@@ -234,13 +230,14 @@ internal class OnboardingViewModel @Inject constructor(
 
     private fun onGoHome() {
         analyticsHelper.logOnboardingCompleted(savedCount = savedCount, elapsedMs = nowMs() - startedAt)
+        attributionTracker.trackTutorialCompleted()
         setSideEffect(SideEffect.NavigateHome)
     }
 
-    private fun onThumbsUp(id: String) {
-        val turningOn = id !in currentState.thumbsUpIds
-        dispatch(Event.ThumbsUpToggled(id))
-        if (turningOn) analyticsHelper.logChatAiThumbsUp()
+    private fun onThumbsUp(target: ReportTargetUiState) {
+        val turningOn = target.turnId !in currentState.thumbsUpIds
+        dispatch(Event.ThumbsUpToggled(target.turnId))
+        if (turningOn) analyticsHelper.logChatAiThumbsUp(target.message.sessionId, target.message.turnIndex)
     }
 
     /**
@@ -252,11 +249,15 @@ internal class OnboardingViewModel @Inject constructor(
         val target = state.reportTarget ?: return
         val reportType = ReportType.entries.getOrElse(typeIndex) { ReportType.OTHER }
         val sessionText = target.message.reportText()
-        val sessionId = state.serverSessionId?.takeIf { it.isNotBlank() }
+        val sessionId = target.message.sessionId?.takeIf { it.isNotBlank() }
+        val turnIndex = target.message.turnIndex
         dispatch(Event.ReportClosed)
         viewModelScope.launch {
             val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
-            if (ok) dispatch(Event.ReportSubmitted(target.turnId))
+            if (ok) {
+                dispatch(Event.ReportSubmitted(target.turnId))
+                analyticsHelper.logChatReportSubmitted(sessionId, turnIndex, reportType)
+            }
             setSideEffect(
                 SideEffect.ShowMessage(
                     uiText(if (ok) R.string.onboarding_report_submit_success else R.string.onboarding_report_submit_failure),

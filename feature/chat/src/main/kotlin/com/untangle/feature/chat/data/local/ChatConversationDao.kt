@@ -43,9 +43,9 @@ internal interface ChatConversationDao {
 
     @Query(
         "UPDATE chat_messages SET payload = :payload " +
-            "WHERE conversation_id = :conversationId AND message_id = :messageId",
+            "WHERE conversation_id = :conversationId AND message_id = :messageId AND payload != :payload",
     )
-    suspend fun updatePayload(conversationId: String, messageId: String, payload: String)
+    suspend fun updatePayload(conversationId: String, messageId: String, payload: String): Int
 
     @Query(
         "UPDATE chat_messages SET message_id = :newMessageId, payload = :payload " +

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -28,6 +29,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleFace
+import com.untangle.core.designsystem.component.UntangleButton
+import com.untangle.core.designsystem.component.UntangleButtonRole
+import com.untangle.core.designsystem.component.UntangleButtonStyle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -35,12 +39,17 @@ import com.untangle.core.ui.TrackScrollJank
 import com.untangle.core.ui.component.UntangleEmptyState
 import com.untangle.core.ui.component.UntangleLoadingState
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
+import com.untangle.feature.todo.presentation.component.NowNextStack
+import com.untangle.feature.todo.presentation.component.PickNextSheet
+import com.untangle.feature.todo.presentation.component.RenegotiateSheet
 import com.untangle.feature.todo.presentation.component.homeItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.state.HomeCardUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 
 /**
@@ -79,25 +88,36 @@ internal fun TodoScreen(
                 onIntent = onIntent,
             )
 
-            // contentKey = 변형 종류만 축으로 삼는다 — targetState 전체(state.home)를 키로 쓰면
-            // 같은 Success 안에서 데이터만 바뀌어도(체크 토글 등) 본문이 통째로 교차 페이드된다.
-            val transition = updateTransition(state.home, label = "todo_body")
+            // contentKey = 변형 종류와 뷰 모드의 쌍이다 — 같은 Success 안에서 데이터만 바뀌어도
+            // (체크 토글 등) 본문이 통째로 교차 페이드되지 않으면서, 뷰를 바꿀 때는 페이드된다.
+            val viewMode = state.cardState.viewMode
+            val transition = updateTransition(state.home to viewMode, label = "todo_body")
             transition.Crossfade(
-                contentKey = { it::class },
+                contentKey = { (home, mode) -> home::class to mode },
                 animationSpec = UntangleTheme.motion.spec(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-            ) { home ->
+            ) { (home, mode) ->
                 when (home) {
                     is TodoHomeUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
+                    // 로딩과 오늘 0개 빈 상태는 뷰 모드와 무관하게 기존 본문을 그린다.
                     is TodoHomeUiState.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
-                    is TodoHomeUiState.Success -> TodoListBody(
-                        home = home,
-                        onIntent = onIntent,
-                        listState = listState,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    is TodoHomeUiState.Success -> if (mode == HomeViewMode.LIST) {
+                        TodoListBody(
+                            home = home,
+                            onIntent = onIntent,
+                            listState = listState,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        TodoCardBody(
+                            card = state.card,
+                            hasCandidates = state.pickCandidates.isNotEmpty(),
+                            onIntent = onIntent,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }
@@ -105,7 +125,8 @@ internal fun TodoScreen(
         val fabContentDescription = stringResource(R.string.todo_fab_cd_open_chat)
 
         // [TangleFace]는 정사각을 채우므로 원형 클립·글로우는 호출부 소관이 마스코트 계약.
-        Box(
+        // 카드 뷰에는 FAB 를 그리지 않는다 — Figma 의 카드 화면에 없다.
+        if (state.cardState.viewMode == HomeViewMode.LIST) Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -134,6 +155,18 @@ internal fun TodoScreen(
             },
             onDismiss = { onIntent(TodoContract.Intent.CloseAddSheet) },
         )
+    }
+
+    state.pick?.let { pick ->
+        PickNextSheet(
+            candidates = state.pickCandidates,
+            sheet = pick,
+            onIntent = onIntent,
+        )
+    }
+
+    if (state.renegotiate != null) {
+        RenegotiateSheet(onIntent = onIntent)
     }
 
     state.feedbackStage?.let { stage ->
@@ -166,6 +199,69 @@ private fun TodoEmptyBody(modifier: Modifier = Modifier) {
         icon = UntangleIcons.Checkboard,
         title = stringResource(R.string.todo_empty_title),
         description = stringResource(R.string.todo_empty_description),
+        modifier = modifier,
+    )
+}
+
+/**
+ * 카드 뷰 본문의 세 모양 — 지금 있음 · 다음 없음(스택 안에서 갈린다) · 전부 완료. 완료 버튼과
+ * 하단 '다음 작업 고르기'는 앞 카드가 있을 때만 있다 — 전부 완료(Figma 05)에는 버튼이 없고,
+ * 목록 뷰에는 카드 뷰의 버튼이 없다(사용자 결정). 고를 후보가 없으면 '다음 작업 고르기'는 비활성이다.
+ */
+@Composable
+private fun TodoCardBody(
+    card: HomeCardUiState?,
+    hasCandidates: Boolean,
+    onIntent: (TodoContract.Intent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dimens = UntangleTheme.dimens
+    if (card?.now == null) {
+        AllDoneBody(modifier = modifier)
+        return
+    }
+    Column(
+        modifier = modifier.padding(horizontal = dimens.gutter),
+    ) {
+        NowNextStack(
+            card = card,
+            onIntent = onIntent,
+            modifier = Modifier.padding(top = dimens.space6),
+        )
+        UntangleButton(
+            text = stringResource(R.string.todo_card_complete),
+            onClick = { onIntent(TodoContract.Intent.CompleteNow) },
+            leadingIcon = UntangleIcons.Check,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = dimens.space5),
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        UntangleButton(
+            text = stringResource(R.string.todo_card_pick_next),
+            onClick = { onIntent(TodoContract.Intent.OpenPickSheet) },
+            style = UntangleButtonStyle.Outlined,
+            role = UntangleButtonRole.Assistive,
+            leadingIcon = UntangleIcons.Align,
+            enabled = hasCandidates,
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = dimens.space5),
+        )
+    }
+}
+
+/**
+ * 전부 완료. 기존 [TodoEmptyBody]와 문구가 다르다 — 그쪽은 오늘 배정분이 0개일 때이고 그 조건에
+ * 챗 자동 오픈이 걸려 있다. 여기서는 걸지 않는다.
+ */
+@Composable
+private fun AllDoneBody(modifier: Modifier = Modifier) {
+    UntangleEmptyState(
+        icon = UntangleIcons.Check,
+        title = stringResource(R.string.todo_card_all_done_title),
+        description = stringResource(R.string.todo_card_all_done_description),
         modifier = modifier,
     )
 }

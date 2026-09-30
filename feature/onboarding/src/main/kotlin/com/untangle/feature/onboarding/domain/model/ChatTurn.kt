@@ -2,10 +2,17 @@ package com.untangle.feature.onboarding.domain.model
 
 internal data class SessionTurn(val sessionId: String, val turn: ChatTurn)
 
-/** [Unknown] = 서버가 준 것을 화면에 그릴 수 없는 턴 — 목록을 바꾸지 않고 말풍선만 남긴다. */
+internal enum class ChatResponseType(val wire: String) {
+    CHAT("chat"), QUESTION("question"), TASKS("tasks"), UNKNOWN("unknown"),
+}
+
 internal sealed interface ChatTurn {
 
-    data class Chat(val message: String, val options: List<String>) : ChatTurn
+    val responseType: ChatResponseType
+
+    data class Chat(val message: String, val options: List<String>) : ChatTurn {
+        override val responseType: ChatResponseType = ChatResponseType.CHAT
+    }
 
     /** [tasks]는 이 턴이 반영할 항목들(순서 = 실행 순서) — 여기 없는 항목은 손대지 않는다. */
     data class Tasks(
@@ -14,9 +21,14 @@ internal sealed interface ChatTurn {
         val options: List<String>,
         val tasks: List<Task>,
         val changes: Map<String, ChangeType>,
-    ) : ChatTurn
+    ) : ChatTurn {
+        override val responseType: ChatResponseType = ChatResponseType.TASKS
+    }
 
-    data class Unknown(val message: String) : ChatTurn
+    data class Unknown(
+        val message: String,
+        override val responseType: ChatResponseType = ChatResponseType.UNKNOWN,
+    ) : ChatTurn
 }
 
 internal enum class TurnOutcome { DUMPED, SPLIT, UNKNOWN }

@@ -23,7 +23,10 @@ internal interface NotificationSettingsContract {
         data class SetReminder(val enabled: Boolean) : Intent
 
         /** 화면이 다시 보일 때 읽은 시스템 값 — 저장된 토글은 건드리지 않는다. */
-        data class PermissionRefreshed(val granted: Boolean) : Intent
+        data class PermissionRefreshed(
+            val granted: Boolean,
+            val isRuntimePermissionRequired: Boolean,
+        ) : Intent
 
         /** 권한 대화상자의 답 — 허용이면 사용자가 방금 요청한 켜기를 완결한다. */
         data class PermissionRequestResult(val granted: Boolean) : Intent

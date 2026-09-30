@@ -34,19 +34,9 @@ android {
     defaultConfig {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
-        // ── 버전 규칙(사용자 결정 2026-09-07) ────────────────────────────────────
-        // versionCode = **스토어 최고값 + 1** · versionName = **스토어 최신값 + 0.0.1**
-        //
-        // 기준은 이 파일의 직전 값이 아니라 **Play 가 실제로 가진 값**이다. 둘은 갈라 있었다 —
-        // 2026-09-07 실측: 이 파일은 4/"1.0" 인데 Play 프로덕션은 이미 **5(1.0.1)** 이었다.
-        // 누군가 로컬에서 값을 올려 빌드·업로드하고 그 변경을 커밋하지 않았기 때문이다
-        // (`git log -L` 상 versionCode 변경 커밋은 4까지뿐이다). 그래서 이 값을 손으로 올릴 땐
-        // **이 파일을 보고 +1 하지 말 것** — 드리프트가 재발하면 같은 번호를 다시 쓰게 된다.
-        // 스토어 실값은 Play Console 에서 확인한다.
-        //
-        // ⚠️ 둘 다 **되돌릴 수 없다** — Play 는 versionCode 재사용을 거부한다.
-        versionCode = 7 // 스토어 최고 6 + 1
-        versionName = "1.0.3" // 스토어 최신 1.0.2 + 0.0.1
+        // 버전 규칙의 정본은 .claude/skills/android-release/SKILL.md 다. 값은 그 스킬의 scripts/bump.sh 로만 올린다.
+        versionCode = 12 // release 11 + 1
+        versionName = "2.2.5" // iOS 마케팅 버전과 정렬
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -116,6 +106,13 @@ dependencies {
 
     // 프로세스 시작 시 알림 재동기화 관찰을 켠다 — app 은 시작점만 부르고 Room 을 읽지 않는다.
     implementation(projects.feature.notification)
+
+    // 프로세스 시작 시 위젯 갱신 관찰을 켠다 — 여기서도 app 은 시작점만 부른다.
+    implementation(projects.feature.widget)
+
+    // 서버 동기화. 시작 신호를 부르는 배선은 후속이고, 지금은 이 엣지가 모듈을 앱 빌드에 들인다 —
+    // 없으면 R8 축과 Hilt 집계가 이 모듈의 `@Serializable`·`@Module` 을 한 번도 보지 못한다.
+    implementation(projects.feature.sync)
 
     // 루트 게이트 판정 전용 — 인증 상태와 온보딩 신호를 읽는다(계약 §2 예외).
     implementation(projects.core.auth)

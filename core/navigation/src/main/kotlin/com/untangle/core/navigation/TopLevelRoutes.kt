@@ -16,6 +16,7 @@ data object ArchiveRoute : NavKey
 @Serializable
 data class ChatRoute(
     val itemId: String? = null,
+    val source: String = "unknown",
 ) : NavKey
 
 @Serializable

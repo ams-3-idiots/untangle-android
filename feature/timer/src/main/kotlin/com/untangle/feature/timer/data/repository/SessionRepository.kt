@@ -15,5 +15,7 @@ internal class SessionRepository @Inject constructor(
 
     fun set(session: TimerSession?, nowElapsed: Long) = local.set(session, nowElapsed)
 
+    suspend fun <T> withSessionLock(block: suspend () -> T): T = local.withSessionLock(block)
+
     fun tick(nowElapsed: Long) = local.tick(nowElapsed)
 }

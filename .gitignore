@@ -26,3 +26,5 @@ _workspace/
 # Claude Code native worktrees + Superpowers SDD scratch (both live inside the checkout)
 .claude/worktrees/
 .superpowers/
+
+__pycache__/

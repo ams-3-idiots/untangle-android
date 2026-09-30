@@ -13,6 +13,8 @@ internal interface LoginContract {
     sealed interface Intent : BaseContract.Intent {
         data object StartAsGuest : Intent
         data object StartAsDev : Intent
+        data object TermsTapped : Intent
+        data object PrivacyTapped : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {

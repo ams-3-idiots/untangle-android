@@ -34,6 +34,8 @@ internal fun LoginScreen(
     state: LoginContract.State,
     onGuestStartClick: () -> Unit,
     onDevStartClick: () -> Unit,
+    onTermsClick: () -> Unit,
+    onPrivacyClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -112,7 +114,7 @@ internal fun LoginScreen(
         }
 
         Spacer(Modifier.height(UntangleTheme.dimens.space4))
-        LegalConsentNotice()
+        LegalConsentNotice(onTermsClick = onTermsClick, onPrivacyClick = onPrivacyClick)
         Spacer(Modifier.height(UntangleTheme.dimens.space8))
     }
 }
@@ -127,6 +129,8 @@ private fun LoginScreenPreview() {
             state = LoginContract.State(),
             onGuestStartClick = {},
             onDevStartClick = {},
+            onTermsClick = {},
+            onPrivacyClick = {},
         )
     }
 }
@@ -139,6 +143,8 @@ private fun LoginScreenLoadingPreview() {
             state = LoginContract.State(isLoading = true),
             onGuestStartClick = {},
             onDevStartClick = {},
+            onTermsClick = {},
+            onPrivacyClick = {},
         )
     }
 }
@@ -151,6 +157,8 @@ private fun LoginScreenDevSessionPreview() {
             state = LoginContract.State(devSessionAvailable = true),
             onGuestStartClick = {},
             onDevStartClick = {},
+            onTermsClick = {},
+            onPrivacyClick = {},
         )
     }
 }

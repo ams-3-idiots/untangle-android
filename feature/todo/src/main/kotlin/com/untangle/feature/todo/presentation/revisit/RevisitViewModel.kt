@@ -72,7 +72,7 @@ internal class RevisitViewModel @Inject constructor(
                     chatAutoOpenGate.tryConsume()
                     dispatch(RevisitContract.Event.Closed)
                     setSideEffect(
-                        RevisitContract.SideEffect.Navigate(ChatRoute()),
+                        RevisitContract.SideEffect.Navigate(ChatRoute(source = "revisit")),
                     )
                 }
         }

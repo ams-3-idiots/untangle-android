@@ -23,7 +23,7 @@ private const val MAIN_ACTIVITY = "com.untangle.app.MainActivity"
 
 /** 구현은 하나뿐이고, 이 seam 이 사는 이유는 유닛 테스트가 플랫폼 알림을 대역으로 바꿔 끼우는 것이다. */
 internal interface ReminderNotifier {
-    fun notify(taskId: String, title: String, remindAt: Instant)
+    fun notify(taskId: String, title: String, remindAt: Instant): Boolean
 }
 
 internal class SystemReminderNotifier @Inject constructor(
@@ -32,7 +32,7 @@ internal class SystemReminderNotifier @Inject constructor(
 
     private val manager = NotificationManagerCompat.from(context)
 
-    override fun notify(taskId: String, title: String, remindAt: Instant) {
+    override fun notify(taskId: String, title: String, remindAt: Instant): Boolean {
         // 채널 생성은 멱등이라 게시 직전에 부른다 — 별도 초기화 지점을 두면 그 호출 순서가 계약이 된다.
         manager.createNotificationChannel(
             NotificationChannel(
@@ -42,6 +42,10 @@ internal class SystemReminderNotifier @Inject constructor(
                 NotificationManager.IMPORTANCE_HIGH,
             ),
         )
+
+        if (!manager.areNotificationsEnabled() ||
+            manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+        ) return false
 
         // 알람 요청 코드와 같은 유도 — 한 할 일에 알림도 하나다.
         val id = taskId.hashCode()
@@ -54,10 +58,11 @@ internal class SystemReminderNotifier @Inject constructor(
             .setContentText(
                 context.getString(R.string.notification_reminder_body, clockLabel(remindAt)),
             )
-            .setContentIntent(openIntent(taskId, id))
+            .setContentIntent(openIntent(taskId, id, remindAt))
             .setAutoCancel(true)
             .build()
         manager.notify(id, notification)
+        return true
     }
 
     /** 12시간 표기는 기기의 24시간 설정을 따르지 않는다 — 앱 안의 알림 칩과 같은 표기여야 한다. */
@@ -76,13 +81,14 @@ internal class SystemReminderNotifier @Inject constructor(
      * `SINGLE_TOP`이 없으면 앱이 떠 있을 때 탭이 새 인스턴스를 쌓아 `onNewIntent`로 들어오지 않고,
      * 그 경로가 없으면 웜 스타트의 탭이 계측되지 않는다.
      */
-    private fun openIntent(taskId: String, requestCode: Int): PendingIntent =
+    private fun openIntent(taskId: String, requestCode: Int, remindAt: Instant): PendingIntent =
         PendingIntent.getActivity(
             context,
             requestCode,
             Intent()
                 .setClassName(context, MAIN_ACTIVITY)
-                .setData(taskReminderUri(taskId))
+                .setData(taskReminderUri(taskId).buildUpon()
+                    .appendQueryParameter("reservation_id", "$taskId:${remindAt.toEpochMilli()}").build())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

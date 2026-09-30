@@ -23,12 +23,21 @@ import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatResponseType
+import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.TaskUiState
+import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
+import com.untangle.feature.chat.presentation.contract.state.sessionId
+import com.untangle.feature.chat.presentation.contract.state.turnIndex
+import com.untangle.feature.chat.presentation.contract.state.toStored
+import com.untangle.feature.chat.presentation.contract.state.toUiState
 import com.untangle.feature.chat.httpError
 import com.untangle.feature.chat.taskEntity
 import io.mockk.Runs
@@ -71,6 +80,105 @@ class ChatRepositoryImplTest {
 
     // callAi의 재시도·취소·TTI 계측은 엔드포인트 중립 로직이라 chat을 vehicle로 계속 대조한다
     // (dump/suggest/startDecompose 등 옛 엔드포인트 전용 시나리오만 제거).
+
+    @Test
+    fun `markDone returns only confirmed active transitions and skips missing or inactive rows`() = runTest {
+        coEvery { dao.getTask("new-child") } returns taskEntity("new-child", parentId = "parent")
+        coEvery { dao.getTask("done-child") } returns taskEntity("done-child", status = "done")
+        coEvery { dao.getTask("archived-child") } returns taskEntity("archived-child", status = "archived")
+        coEvery { dao.getTask("deleted-child") } returns null
+        coEvery { dao.setStatus(any(), any(), any(), any()) } just Runs
+
+        val changed = repo.markDone(listOf("new-child", "done-child", "archived-child", "deleted-child", "new-child"))
+
+        assertThat(changed).containsExactly("new-child")
+        coVerify(exactly = 1) { dao.setStatus("new-child", "done", any(), any()) }
+        coVerify(exactly = 1) { dao.setStatus(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `applyTurn reports fresh split parent and child metadata and reports nothing on replay`() = runTest {
+        val rows = mutableMapOf<String, TaskEntity>()
+        coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+        coEvery { dao.insertIfAbsent(any()) } coAnswers {
+            val row = firstArg<TaskEntity>()
+            if (rows.containsKey(row.id)) -1L else {
+                rows[row.id] = row
+                1L
+            }
+        }
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        val parent = Task(
+            id = "parent", title = "split parent", description = "server memo", estimatedMinutes = 25,
+            subtasks = listOf(Subtask("child", "first step")),
+        )
+
+        val created = repo.applyTurn("session", sent = emptyList(), received = listOf(parent))
+        val replay = repo.applyTurn("session", sent = emptyList(), received = listOf(parent))
+
+        assertThat(created).containsExactly(
+            CreatedTask("parent", null, "split parent".length, "server memo".length, 25),
+            CreatedTask("child", "parent", "first step".length, 0, null),
+        ).inOrder()
+        assertThat(rows["parent"]!!.memo).isEqualTo("server memo")
+        assertThat(rows["child"]!!.memo).isNull()
+        assertThat(replay).isEmpty()
+        coVerify(exactly = 2) { dao.insertIfAbsent(any()) }
+    }
+
+    @Test
+    fun `applyTurn reports only newly inserted child when split parent already exists`() = runTest {
+        coEvery { dao.getTask("parent") } returns taskEntity("parent", memo = "existing memo")
+        coEvery { dao.getTask("child") } returns null
+        coEvery { dao.insertIfAbsent(any()) } returns 1L
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+
+        val created = repo.applyTurn(
+            "session", sent = emptyList(), received = listOf(Task("parent", "parent title", subtasks = listOf(Subtask("child", "step")))),
+        )
+
+        assertThat(created).containsExactly(CreatedTask("child", "parent", 4, 0, null))
+        coVerify(exactly = 0) { dao.insertIfAbsent(match { it.id == "parent" }) }
+    }
+
+    @Test
+    fun `applyTurn reports no creation for inactive parents or ignored tombstone insertion`() = runTest {
+        for (status in listOf("done", "archived")) {
+            coEvery { dao.getTask("parent") } returns taskEntity("parent", status = status)
+            assertThat(repo.applyTurn(
+                "session", sent = emptyList(), received = listOf(Task("parent", "title", subtasks = listOf(Subtask("child", "step")))),
+            )).isEmpty()
+        }
+        coEvery { dao.getTask("parent") } returns null
+        coEvery { dao.insertIfAbsent(any()) } returns -1L
+
+        assertThat(repo.applyTurn(
+            "session", sent = emptyList(), received = listOf(Task("parent", "title", subtasks = listOf(Subtask("child", "step")))),
+        )).isEmpty()
+
+        coVerify(exactly = 0) { dao.getTask("child") }
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `response type preserves question and bounds unknown wire values at repository boundary`() = runTest {
+        val cases = listOf(
+            ChatTurnResponse(type = "chat", message = "answer") to ChatResponseType.CHAT,
+            ChatTurnResponse(type = "question", message = "question", options = listOf("choice")) to ChatResponseType.QUESTION,
+            ChatTurnResponse(type = "tasks", message = "tasks", tasks = emptyList()) to ChatResponseType.TASKS,
+            ChatTurnResponse(type = "future-private-type", message = "answer") to ChatResponseType.UNKNOWN,
+            ChatTurnResponse(type = null, message = "answer") to ChatResponseType.UNKNOWN,
+            ChatTurnResponse(type = "question", message = "") to ChatResponseType.QUESTION,
+        )
+        for ((response, expected) in cases) {
+            coEvery { remote.chat(any(), any(), any()) } returns response
+
+            val turn = (repo.chat("session", "request", emptyList()) as ChatOutcome.Success).value
+
+            assertThat(turn.responseType).isEqualTo(expected)
+            if (expected == ChatResponseType.QUESTION) assertThat(turn).isInstanceOf(ChatTurn.Unknown::class.java)
+        }
+    }
 
     @Test
     fun `callAi retries a socket timeout and succeeds`() = runTest {
@@ -300,8 +408,7 @@ class ChatRepositoryImplTest {
         runTest {
             val captured = mutableListOf<TaskEntity>()
             coEvery { dao.getTask(any()) } returns null
-            coEvery { dao.upsert(capture(captured)) } just Runs
-            stubEmptySnapshot()
+            coEvery { dao.insertIfAbsent(capture(captured)) } returns 1L
 
             repo.applyTurn(
                 sessionId = "s1",
@@ -317,10 +424,9 @@ class ChatRepositoryImplTest {
         }
 
     @Test
-    fun `applyTurn updates an existing active task through updateSnapshot, never upsert`() = runTest {
+    fun `applyTurn updates an existing active task through updateSnapshot, never insert`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1", title = "옛 제목", memo = "옛 메모", sortOrder = 99L)
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
-        stubEmptySnapshot()
 
         repo.applyTurn(
             sessionId = "s1",
@@ -329,14 +435,14 @@ class ChatRepositoryImplTest {
         )
 
         coVerify(exactly = 1) { dao.updateSnapshot("t1", "새 제목", "새 메모", any(), any(), 1024L, any()) }
-        coVerify(exactly = 0) { dao.upsert(any()) }
+        coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
     }
 
     @Test
     fun `applyTurn deletes nothing the response left out`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1")
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
-        coEvery { dao.softDelete(any(), any(), any()) } just Runs
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } just Runs
         stubEmptySnapshot()
 
         // 보낸 최상위 "gone"·보낸 하위 "sub"가 응답에서 빠졌다 — 서버가 모른다는 뜻이지 삭제가 아니다.
@@ -349,14 +455,13 @@ class ChatRepositoryImplTest {
             received = listOf(sessionTask("t1")),
         )
 
-        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
     @Test
     fun `applyTurn keeps a title the user edited while waiting and still takes the new memo`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1", title = "사용자가 고친 제목", memo = "보낸 메모")
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
-        stubEmptySnapshot()
 
         repo.applyTurn(
             sessionId = "s1",
@@ -370,21 +475,20 @@ class ChatRepositoryImplTest {
     @Test
     fun `applyTurn does not resurrect a task the user deleted while waiting`() = runTest {
         coEvery { dao.getTask("t1") } returns null
-        stubEmptySnapshot()
 
-        repo.applyTurn(
+        val created = repo.applyTurn(
             sessionId = "s1",
             sent = listOf(Task(id = "t1", title = "보낸 것")),
             received = listOf(sessionTask("t1", subtasks = listOf(Subtask("s", "하위")))),
         )
 
-        coVerify(exactly = 0) { dao.upsert(any()) }
+        assertThat(created).isEmpty()
+        coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
     }
 
     @Test
     fun `applyTurn touches neither the content nor the status of a task completed while waiting`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1", status = "done")
-        stubEmptySnapshot()
 
         repo.applyTurn(
             sessionId = "s1",
@@ -393,15 +497,14 @@ class ChatRepositoryImplTest {
         )
 
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
     @Test
     fun `applyTurn files new subtasks under their parent with sibling-index sort order`() = runTest {
         val captured = mutableListOf<TaskEntity>()
         coEvery { dao.getTask(any()) } returns null
-        coEvery { dao.upsert(capture(captured)) } just Runs
-        stubEmptySnapshot()
+        coEvery { dao.insertIfAbsent(capture(captured)) } returns 1L
 
         repo.applyTurn(
             sessionId = "s1",
@@ -437,12 +540,11 @@ class ChatRepositoryImplTest {
         }
 
         // strict mock이라 블록이 새 나가면 스텁 없는 호출에서 먼저 깨진다 — 아래는 그 확인의 명시.
-        coVerify(exactly = 0) { dao.upsert(any()) }
+        coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.softDelete(any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
-    /** [ChatRepositoryImpl.applyTurn]이 마지막에 다시 뜨는 반환 스냅샷 — 이 테스트들의 관심사가 아니다. */
     private fun stubEmptySnapshot() {
         coEvery { dao.getTasksPlannedFor(any()) } returns emptyList()
     }
@@ -461,9 +563,8 @@ class ChatRepositoryImplTest {
         coEvery { dao.getTask("a") } returns null
         coEvery { dao.getTask("b") } returns null
         val inserted = mutableListOf<TaskEntity>()
-        coEvery { dao.upsert(capture(inserted)) } just Runs
+        coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
-        stubEmptySnapshot()
 
         repo.applyTurn(
             sessionId = "s1",
@@ -499,8 +600,7 @@ class ChatRepositoryImplTest {
     fun `applyTurn stores the AI's estimate and reminder on a new task but none on its new steps`() = runTest {
         val inserted = mutableListOf<TaskEntity>()
         coEvery { dao.getTask(any()) } returns null
-        coEvery { dao.upsert(capture(inserted)) } just Runs
-        stubEmptySnapshot()
+        coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
 
         repo.applyTurn(
             sessionId = "s1",
@@ -531,7 +631,6 @@ class ChatRepositoryImplTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1", estimatedMinutes = 45, remindAt = remindSent)
         coEvery { dao.getTask("t2") } returns taskEntity("t2", estimatedMinutes = 45)
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
-        stubEmptySnapshot()
 
         repo.applyTurn(
             sessionId = "s1",
@@ -556,7 +655,6 @@ class ChatRepositoryImplTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1", estimatedMinutes = 30, remindAt = remindSent)
         coEvery { dao.getTask("t2") } returns taskEntity("t2", estimatedMinutes = 45)
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
-        stubEmptySnapshot()
 
         repo.applyTurn(
             sessionId = "s1",
@@ -578,7 +676,6 @@ class ChatRepositoryImplTest {
         coEvery { dao.getTask("a") } returns
             taskEntity("a", parentId = "p", estimatedMinutes = 15, remindAt = remindSent)
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
-        stubEmptySnapshot()
 
         repo.applyTurn(
             sessionId = "s1",
@@ -637,6 +734,79 @@ class ChatRepositoryImplConversationTest {
             val window = awaitItem()
             if (window?.conversationId == conversationId) return window
         }
+    }
+
+    @Test
+    fun `received metadata survives repository rehydration and server session replacement`() = runTest {
+        val messages = listOf(
+            MessageUiState.Ai("turn#3", "response", sessionId = "received-session", turnIndex = 3),
+            MessageUiState.DumpCard(
+                id = "dump#3",
+                items = listOf(TaskUiState("task", "title", description = "memo")),
+                checked = setOf("task"),
+                sessionId = "received-session",
+                turnIndex = 3,
+            ),
+            MessageUiState.SplitCard(
+                id = "split#parent#3",
+                parent = TaskUiState("parent", "title"),
+                subtasks = listOf(SubtaskUiState("child", "step")),
+                sessionId = "received-session",
+                turnIndex = 3,
+            ),
+        )
+        val conversation = repo.startConversation(messages.map { it.toStored() })
+        repo.setServerSession(conversation, "received-session")
+        repo.setTurnSeq(conversation, 3)
+        repo.setServerSession(conversation, null)
+        repo.setServerSession(conversation, "replacement-session")
+        repo.setTurnSeq(conversation, 8)
+
+        val rehydrated = ChatRepositoryImpl(
+            dao = mockk(), remote = mockk(), crashReporter = mockk(), tti = mockk(),
+            transactions = mockk(), conversations = db.conversationDao(),
+        ).observeConversation(50).first()!!
+        val restored = rehydrated.messages.mapNotNull { it.toUiState() }
+
+        assertThat(rehydrated.serverSessionId).isEqualTo("replacement-session")
+        assertThat(rehydrated.turnSeq).isEqualTo(8)
+        assertThat(restored).containsExactlyElementsIn(messages).inOrder()
+        assertThat(restored.map { it.sessionId }).containsExactly(
+            "received-session", "received-session", "received-session",
+        )
+        assertThat(restored.map { it.turnIndex }).containsExactly(3, 3, 3)
+    }
+
+    @Test
+    fun `legacy transcript without metadata stays readable and does not inherit pointer correlation`() = runTest {
+        val conversation = repo.startConversation(
+            listOf(
+                StoredMessage("turn#1", """{"type":"ai","id":"turn#1","text":"old response"}"""),
+                StoredMessage("dump#1", """{"type":"dump_card","id":"dump#1","items":[],"checked":[],"sessionId":"old-session"}"""),
+                StoredMessage("split#parent#1", """{"type":"split_card","id":"split#parent#1","parent":{"id":"parent","title":"old title"},"subtasks":[]}"""),
+            ),
+        )
+        repo.setServerSession(conversation, "current-session")
+        repo.setTurnSeq(conversation, 10)
+
+        val restored = window()!!.messages.mapNotNull { it.toUiState() }
+
+        assertThat(restored).hasSize(3)
+        assertThat(restored.map { it.turnIndex }).containsExactly(null, null, null)
+        assertThat(restored.map { it.sessionId }).containsExactly(null, "old-session", null).inOrder()
+        assertThat((restored[0] as MessageUiState.Ai).text).isEqualTo("old response")
+    }
+
+    @Test
+    fun `updateMessage reports whether the draft still exists after history is cleared`() = runTest {
+        val conversation = repo.startConversation(listOf(StoredMessage("split#parent#1", "draft")))
+
+        assertThat(repo.updateMessage(conversation, "split#parent#1", "edited")).isTrue()
+        assertThat(window()!!.messages.single().message.payload).isEqualTo("edited")
+        assertThat(repo.updateMessage(conversation, "split#parent#1", "edited")).isFalse()
+        assertThat(repo.updateMessage(conversation, "missing", "edited")).isFalse()
+        db.clearAllTables()
+        assertThat(repo.updateMessage(conversation, "split#parent#1", "edited again")).isFalse()
     }
 
     @Test

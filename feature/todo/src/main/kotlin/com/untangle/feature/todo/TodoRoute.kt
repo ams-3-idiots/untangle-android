@@ -23,6 +23,10 @@ fun TodoRoute(
     homeUncovered: Boolean,
     pendingTodoId: String?,
     onPendingTodoConsumed: () -> Unit,
+    pendingAddTodo: Boolean,
+    onPendingAddTodoConsumed: () -> Unit,
+    pendingDismissTodoSheets: Boolean,
+    onPendingDismissTodoSheetsConsumed: () -> Unit,
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -51,6 +55,19 @@ fun TodoRoute(
         val id = pendingTodoId ?: return@LaunchedEffect
         viewModel.handleIntent(TodoContract.Intent.OpenFromReminder(id))
         onPendingTodoConsumed()
+    }
+
+    // 신호를 비우지 않으면 화면이 다시 구성될 때마다 시트가 또 열린다.
+    LaunchedEffect(pendingAddTodo) {
+        if (!pendingAddTodo) return@LaunchedEffect
+        viewModel.handleIntent(TodoContract.Intent.OpenAddSheet)
+        onPendingAddTodoConsumed()
+    }
+
+    LaunchedEffect(pendingDismissTodoSheets) {
+        if (!pendingDismissTodoSheets) return@LaunchedEffect
+        viewModel.handleIntent(TodoContract.Intent.DismissSheets)
+        onPendingDismissTodoSheetsConsumed()
     }
 
     LaunchedEffect(viewModel) {
@@ -83,6 +100,10 @@ fun EntryProviderScope<NavKey>.todoEntry(
     homeUncovered: State<Boolean>,
     pendingTodoId: State<String?>,
     onPendingTodoConsumed: () -> Unit,
+    pendingAddTodo: State<Boolean>,
+    onPendingAddTodoConsumed: () -> Unit,
+    pendingDismissTodoSheets: State<Boolean>,
+    onPendingDismissTodoSheetsConsumed: () -> Unit,
 ) {
     entry<TodoNavKey> {
         TodoRoute(
@@ -91,6 +112,10 @@ fun EntryProviderScope<NavKey>.todoEntry(
             homeUncovered = homeUncovered.value,
             pendingTodoId = pendingTodoId.value,
             onPendingTodoConsumed = onPendingTodoConsumed,
+            pendingAddTodo = pendingAddTodo.value,
+            onPendingAddTodoConsumed = onPendingAddTodoConsumed,
+            pendingDismissTodoSheets = pendingDismissTodoSheets.value,
+            onPendingDismissTodoSheetsConsumed = onPendingDismissTodoSheetsConsumed,
         )
     }
 }

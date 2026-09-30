@@ -57,7 +57,7 @@ internal interface ChatContract {
 
         data class SendTurn(val text: String) : Intent
 
-        data class ThumbsUp(val id: String) : Intent
+        data class ThumbsUp(val target: ReportTargetUiState) : Intent
 
         data class ReportMessage(val target: ReportTargetUiState) : Intent
 

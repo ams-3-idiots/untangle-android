@@ -33,7 +33,10 @@ fun NotificationSettingsRoute(
     // 시스템 설정에서 권한을 바꾸고 돌아오는 경로가 있어 화면이 보일 때마다 다시 읽는다.
     LifecycleResumeEffect(viewModel) {
         viewModel.handleIntent(
-            NotificationSettingsContract.Intent.PermissionRefreshed(context.hasNotificationPermission()),
+            NotificationSettingsContract.Intent.PermissionRefreshed(
+                granted = context.hasNotificationPermission(),
+                isRuntimePermissionRequired = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+            ),
         )
         onPauseOrDispose {}
     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -27,8 +28,11 @@ import com.untangle.feature.login.R
  */
 @Composable
 internal fun LegalConsentNotice(
+    onTermsClick: () -> Unit,
+    onPrivacyClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uriHandler = LocalUriHandler.current
     val colors = UntangleTheme.colors
     val linkStyles = TextLinkStyles(
         style = SpanStyle(
@@ -42,11 +46,15 @@ internal fun LegalConsentNotice(
     val sentence = stringResource(R.string.login_legal_consent, termsLabel, privacyLabel)
 
     Text(
-        text = buildAnnotatedString {
-            append(sentence)
-            addLegalLink(sentence, termsLabel, LegalLinks.TERMS_OF_SERVICE_URL, linkStyles)
-            addLegalLink(sentence, privacyLabel, LegalLinks.PRIVACY_POLICY_URL, linkStyles)
-        },
+        text = legalConsentText(
+            sentence = sentence,
+            termsLabel = termsLabel,
+            privacyLabel = privacyLabel,
+            styles = linkStyles,
+            onTermsClick = onTermsClick,
+            onPrivacyClick = onPrivacyClick,
+            openUri = uriHandler::openUri,
+        ),
         style = UntangleTheme.typography.caption1,
         color = colors.label.assistive,
         textAlign = TextAlign.Center,
@@ -54,14 +62,41 @@ internal fun LegalConsentNotice(
     )
 }
 
+internal fun legalConsentText(
+    sentence: String,
+    termsLabel: String,
+    privacyLabel: String,
+    styles: TextLinkStyles,
+    onTermsClick: () -> Unit,
+    onPrivacyClick: () -> Unit,
+    openUri: (String) -> Unit,
+): AnnotatedString = buildAnnotatedString {
+    append(sentence)
+    addLegalLink(sentence, termsLabel, LegalLinks.TERMS_OF_SERVICE_URL, styles, onTermsClick, openUri)
+    addLegalLink(sentence, privacyLabel, LegalLinks.PRIVACY_POLICY_URL, styles, onPrivacyClick, openUri)
+}
+
 private fun AnnotatedString.Builder.addLegalLink(
     sentence: String,
     label: String,
     url: String,
     styles: TextLinkStyles,
+    onClick: () -> Unit,
+    openUri: (String) -> Unit,
 ) {
     val range = legalLinkRange(sentence, label) ?: return
-    addLink(LinkAnnotation.Url(url, styles), range.first, range.last + 1)
+    addLink(
+        LinkAnnotation.Url(url, styles) {
+            onClick()
+            try {
+                openUri(url)
+            } catch (_: IllegalArgumentException) {
+                // Compose의 기본 URL 링크와 같이 처리할 앱이 없으면 클릭을 무시한다.
+            }
+        },
+        range.first,
+        range.last + 1,
+    )
 }
 
 internal fun legalLinkRange(sentence: String, label: String): IntRange? {
@@ -74,6 +109,10 @@ internal fun legalLinkRange(sentence: String, label: String): IntRange? {
 @Composable
 private fun LegalConsentNoticePreview() {
     UntangleTheme {
-        LegalConsentNotice(modifier = Modifier.padding(20.dp))
+        LegalConsentNotice(
+            onTermsClick = {},
+            onPrivacyClick = {},
+            modifier = Modifier.padding(20.dp),
+        )
     }
 }

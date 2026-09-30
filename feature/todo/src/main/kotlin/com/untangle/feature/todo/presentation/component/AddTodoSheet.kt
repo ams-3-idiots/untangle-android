@@ -82,7 +82,6 @@ internal fun AddTodoSheet(
         val trimmed = titleDraft.text.trim()
         if (trimmed.isNotEmpty()) {
             onSubmit(trimmed, minutesDraft, memoDraft.text, remindAt)
-            onDismiss()
         }
     }
 

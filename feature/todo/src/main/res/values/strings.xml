@@ -75,6 +75,35 @@
     <!-- 스낵바 -->
     <string name="todo_snackbar_restored">할 일로 되돌렸어요</string>
     <string name="todo_snackbar_reminder_past">이미 지난 시각이라 알림을 저장하지 않았어요</string>
+    <string name="todo_snackbar_complete_failed">완료를 저장하지 못했어요</string>
+    <string name="todo_card_now_label">지금</string>
+    <string name="todo_card_next_label">다음</string>
+    <string name="todo_card_sent_back_label">뒤로 보냄</string>
+    <string name="todo_card_no_next">다음 작업 없음</string>
+    <string name="todo_card_alarm_pattern">a h:mm</string>
+    <string name="todo_card_complete">완료</string>
+    <string name="todo_card_pick_next">다음 작업 고르기</string>
+    <string name="todo_card_all_done_title">지금 올릴 게 없어요</string>
+    <string name="todo_card_all_done_description">오늘 잡아둔 일을 다 끝냈어요</string>
+    <string name="todo_card_cd_view_card">카드로 보기</string>
+    <string name="todo_card_cd_view_list">목록으로 보기</string>
+
+    <!-- 다음 작업 고르기 시트 — 정본은 Figma 08·09·10. 찾기 필드는 없다. -->
+    <string name="todo_pick_title">다음에 뭐 할까요?</string>
+    <string name="todo_pick_no_subtasks">하위 작업 없음</string>
+    <string name="todo_pick_next_up">다음에 올라올 것</string>
+    <string name="todo_pick_confirm">다음으로</string>
+    <!-- 완료/전체 하위 작업 수 — 세트 행과 하위를 전부 완료한 단독 행이 같은 표기를 쓴다. -->
+    <string name="todo_pick_subtask_count">%1$d/%2$d</string>
+
+    <!--
+      재협상 시트 — 정본은 Figma 07. 넷 다 포맷 인자 없는 고정 문자열이다. 제목의 '세 번째'를 횟수
+      변수로 만들지 않는다 — 시트가 뜨는 지점이 3 하나뿐이라 그 변수는 언제나 같은 값이 된다.
+    -->
+    <string name="todo_renegotiate_title">이거 세 번째 뒤로 보냈어요</string>
+    <string name="todo_renegotiate_body">순서 문제가 아닐 수도 있어요.</string>
+    <string name="todo_renegotiate_split">작게 쪼개기</string>
+    <string name="todo_renegotiate_keep">뒤로 보내기</string>
 
     <!-- 보관함 — 홈 햄버거 메뉴 항목과 화면 제목이 같은 말이라 한 키다. -->
     <string name="todo_archive">보관함</string>

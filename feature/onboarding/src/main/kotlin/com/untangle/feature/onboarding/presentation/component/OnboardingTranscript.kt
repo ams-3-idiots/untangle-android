@@ -147,7 +147,7 @@ private fun FeedbackRow(
                 tint = if (thumbedUp) colors.label.strong else colors.label.assistive,
                 modifier = Modifier
                     .size(16.dp)
-                    .pressScaleClickable(onClick = { onIntent(OnboardingContract.Intent.ThumbsUp(id)) }),
+                    .pressScaleClickable(onClick = { onIntent(OnboardingContract.Intent.ThumbsUp(ReportTargetUiState(id, target))) }),
             )
             Icon(
                 imageVector = if (reported) UntangleIcons.ThumbsDownBold else UntangleIcons.ThumbsDown,

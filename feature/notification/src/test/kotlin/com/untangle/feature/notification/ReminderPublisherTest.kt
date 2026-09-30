@@ -16,8 +16,12 @@ import java.time.Instant
 private class RecordingNotifier : ReminderNotifier {
     val posted = mutableListOf<Triple<String, String, Instant>>()
 
-    override fun notify(taskId: String, title: String, remindAt: Instant) {
+    var enabled = true
+
+    override fun notify(taskId: String, title: String, remindAt: Instant): Boolean {
+        if (!enabled) return false
         posted += Triple(taskId, title, remindAt)
+        return true
     }
 }
 
@@ -46,7 +50,7 @@ class ReminderPublisherTest {
     fun `활성인 행은 한 번 게시되고 reminder_shown 도 한 번이다`() = runTest {
         stored(task())
 
-        publisher().publish("t1")
+        publisher().publish("t1", Instant.parse(past).toEpochMilli())
 
         assertThat(notifier.posted)
             .containsExactly(Triple("t1", "할 일", Instant.parse(past)))
@@ -57,7 +61,7 @@ class ReminderPublisherTest {
     fun `완료된 행은 게시되지 않는다`() = runTest {
         stored(task(status = "done"))
 
-        publisher().publish("t1")
+        publisher().publish("t1", Instant.parse(past).toEpochMilli())
 
         assertThat(notifier.posted).isEmpty()
         assertThat(analytics.events).isEmpty()
@@ -67,7 +71,7 @@ class ReminderPublisherTest {
     fun `보관된 행은 게시되지 않는다`() = runTest {
         stored(task(status = "archived"))
 
-        publisher().publish("t1")
+        publisher().publish("t1", Instant.parse(past).toEpochMilli())
 
         assertThat(notifier.posted).isEmpty()
         assertThat(analytics.events).isEmpty()
@@ -78,7 +82,7 @@ class ReminderPublisherTest {
         // soft delete 가드가 걸린 `getTask` 는 삭제된 행을 null 로 준다.
         stored(null)
 
-        publisher().publish("t1")
+        publisher().publish("t1", Instant.parse(past).toEpochMilli())
 
         assertThat(notifier.posted).isEmpty()
         assertThat(analytics.events).isEmpty()
@@ -88,10 +92,27 @@ class ReminderPublisherTest {
     fun `게시되는 제목은 예약 시점이 아니라 지금 저장된 제목이다`() = runTest {
         stored(task(title = "고친 제목"))
 
-        publisher().publish("t1")
+        publisher().publish("t1", Instant.parse(past).toEpochMilli())
 
         assertThat(notifier.posted)
             .containsExactly(Triple("t1", "고친 제목", Instant.parse(past)))
+    }
+
+    @Test
+    fun `알림 차단은 게시 성공으로 집계하지 않는다`() = runTest {
+        stored(task())
+        notifier.enabled = false
+        publisher().publish("t1", Instant.parse(past).toEpochMilli())
+        assertThat(notifier.posted).isEmpty()
+        assertThat(analytics.events).containsExactly("reminder_blocked")
+    }
+
+    @Test
+    fun `수정 전 예약의 늦은 브로드캐스트는 새 예약으로 게시하지 않는다`() = runTest {
+        stored(task())
+        publisher().publish("t1", Instant.parse(past).minusSeconds(3600).toEpochMilli())
+        assertThat(notifier.posted).isEmpty()
+        assertThat(analytics.events).isEmpty()
     }
 
     private fun TestScope.publisher() =

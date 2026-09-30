@@ -1,6 +1,7 @@
 package com.untangle.feature.onboarding.domain.repository
 
 import com.untangle.feature.onboarding.domain.model.ChatOutcome
+import com.untangle.feature.onboarding.domain.model.CreatedTask
 import com.untangle.feature.onboarding.domain.model.SessionTurn
 import com.untangle.feature.onboarding.domain.model.Task
 
@@ -10,7 +11,7 @@ internal interface OnboardingRepository {
     suspend fun send(text: String): ChatOutcome<SessionTurn>
 
     /** type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). */
-    suspend fun applyTurn(sessionId: String, received: List<Task>)
+    suspend fun applyTurn(sessionId: String, received: List<Task>): List<CreatedTask>
 
     /**
      * 완주가 아니라 **진입 시점에** 부른다: 완료를 AI 호출 성공에 걸면 호출이 계속 실패할 때 dismiss

@@ -25,6 +25,8 @@ internal interface SettingsContract {
 
         data object OpenPrivacy : Intent
 
+        data object ContactTapped : Intent
+
         data object DeleteAccount : Intent
     }
 

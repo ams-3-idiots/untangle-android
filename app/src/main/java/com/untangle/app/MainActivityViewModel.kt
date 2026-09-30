@@ -1,8 +1,10 @@
 package com.untangle.app
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.app.attribution.InstallAttribution
+import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.auth.AuthState
@@ -33,13 +35,18 @@ internal sealed interface MainActivityUiState {
  */
 @HiltViewModel
 internal class MainActivityViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     tokenManager: TokenManager,
     userPreferences: UserPreferencesDataSource,
     private val settingsPreferences: SettingsPreferencesDataSource,
     private val analytics: AnalyticsHelper,
     private val sessionRecorder: SessionRecorder,
+    private val attributionTracker: AttributionTracker,
     installAttribution: InstallAttribution,
 ) : ViewModel() {
+
+    private val pendingExternalEntry = PendingExternalEntryState(savedStateHandle)
+    val pendingExternalUri: StateFlow<String?> = pendingExternalEntry.uri
 
     init {
         // 하이드레이션은 답이 필요한 UI가 생겼을 때 시작한다. 싱글턴 생성자에 걸면 "누가 먼저
@@ -48,12 +55,13 @@ internal class MainActivityViewModel @Inject constructor(
 
         // 계측 신원 배선은 **여기**다 — core:auth는 토큰만 알고 계측 벤더를 모른다. 세션이 바뀌는
         // 모든 경로(로그인·회전·하이드레이션·로그아웃 네 갈래)가 이 한 스트림으로 수렴하므로
-        // 경로별 중복 배선이 없다. 이벤트와 리플레이에 **같은 값을 같은 시점에** 넣는 지점이기도 하다.
+        // 경로별 중복 배선이 없다. 이벤트와 리플레이·어트리뷰션에 **같은 값을 같은 시점에** 넣는 지점이기도 하다.
         viewModelScope.launch {
             tokenManager.userId.collect { id ->
                 analytics.setUserId(id)
                 analytics.setUserProperty(PROP_APP_USER_ID, id)
                 sessionRecorder.setUserId(id)
+                attributionTracker.setUserId(id)
             }
         }
 
@@ -124,6 +132,33 @@ internal class MainActivityViewModel @Inject constructor(
 
     fun markNotificationPermissionRequested() {
         viewModelScope.launch { settingsPreferences.incrementNotificationPermissionRequestCount() }
+    }
+
+    fun updateNotificationPermission(granted: Boolean?) {
+        analytics.setUserProperty(
+            "notif_permission",
+            when (granted) {
+                true -> "granted"
+                false -> "denied"
+                null -> "n_a"
+            },
+        )
+    }
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        updateNotificationPermission(granted)
+        analytics.logEvent(
+            "notification_permission_result",
+            mapOf("granted" to granted, "source" to "startup"),
+        )
+    }
+
+    fun replacePendingExternalUri(uri: String) {
+        pendingExternalEntry.replace(uri)
+    }
+
+    fun consumePendingExternalUri(uri: String) {
+        pendingExternalEntry.consume(uri)
     }
 }
 

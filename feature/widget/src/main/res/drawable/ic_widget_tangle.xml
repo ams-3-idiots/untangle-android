@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma Etc/Tangle `112:572`(Eye=Up)의 위젯용 사본. 디자인 시스템의 TangleFace 는 Compose
+     Canvas 라 RemoteViews 가 그리지 못한다. 단색 실루엣 ic_untangle_tangle 은 알파 채널만 읽는
+     표면을 위한 것이라 이 그라데이션 일러스트와 다르다.
+
+     그라데이션은 틴트가 닿지 않아 값을 여기 적는다 — 색 값을 모듈에 다시 적지 않는다는 규칙의
+     문서화 예외이며, 디자인 시스템의 TangleFace 와 **같은 값**이라 한쪽을 고치면 다른 쪽도 고친다.
+     좌표는 원본 68×68 그리드 그대로다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="68dp"
+    android:height="68dp"
+    android:viewportWidth="68"
+    android:viewportHeight="68">
+    <path android:pathData="M34,0 A34,34 0 1,1 33.99,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="5"
+                android:centerY="-9.5"
+                android:gradientRadius="100.262"
+                android:type="radial">
+                <item
+                    android:color="#FFB9A6FE"
+                    android:offset="0" />
+                <item
+                    android:color="#FFEAE4FF"
+                    android:offset="0.375" />
+                <item
+                    android:color="#FFF4F2FF"
+                    android:offset="0.841346" />
+                <item
+                    android:color="#FFEAE4FF"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FF6A45E7"
+        android:pathData="M19,20 a4,4 0 0 1 4,4 V29 a4,4 0 0 1 -4,4 a4,4 0 0 1 -4,-4 V24 a4,4 0 0 1 4,-4 Z" />
+    <path
+        android:fillColor="#FF6A45E7"
+        android:pathData="M34,20 a4,4 0 0 1 4,4 V29 a4,4 0 0 1 -4,4 a4,4 0 0 1 -4,-4 V24 a4,4 0 0 1 4,-4 Z" />
+</vector>

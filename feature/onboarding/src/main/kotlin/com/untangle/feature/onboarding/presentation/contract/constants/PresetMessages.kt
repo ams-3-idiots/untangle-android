@@ -10,6 +10,12 @@ internal val Done = MessageUiState.Ai("onb_done", uiText(R.string.onboarding_bub
 internal val GreetingHistory: List<MessageUiState> = listOf(Greeting, Ask)
 
 /** 고르면 [splitRequestText] 턴으로 서버에 간다 — 화면 라벨이 곧 페이로드라 리소스가 아니다. */
-internal val ONBOARDING_PICKS: List<String> = listOf("방 청소하기", "밀린 메일 답장하기", "여행 계획 세우기")
+internal enum class OnboardingPick(val title: String, val wire: String) {
+    Room("방 청소하기", "room"),
+    Mail("밀린 메일 답장하기", "mail"),
+    Trip("여행 계획 세우기", "trip"),
+}
+
+internal val ONBOARDING_PICKS: List<OnboardingPick> = OnboardingPick.entries
 
 internal fun splitRequestText(title: String): String = "$title 쪼개줘"
