@@ -45,10 +45,11 @@ internal interface ChatContract {
         val splitChipVisible: Boolean get() = entryChips && splitTargets.isNotEmpty()
 
         /** 쪼개기 후보 pill 노출 — [쏟아내기] 플레이스홀더와 같은 전사 꼬리 판정, Room에 저장돼 프로세스 데스 뒤에도 복원된다. */
-        val splitPickVisible: Boolean
-            get() = !loading && splitTargets.isNotEmpty() &&
-                sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
-                    .let { it is MessageUiState.Ai && it.id == SplitIntro.id }
+        val splitPickVisible: Boolean get() = !loading && splitTargets.isNotEmpty() && splitIntroAtTail
+
+        val splitIntroAtTail: Boolean
+            get() = sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
+                .let { it is MessageUiState.Ai && it.id == SplitIntro.id }
     }
 
     sealed interface Intent : BaseContract.Intent {

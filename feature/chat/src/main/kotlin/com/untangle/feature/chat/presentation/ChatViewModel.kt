@@ -301,11 +301,11 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /** 진입 칩 상태면 인사를 갈아끼우고, 이어가던 대화면 안내를 덧붙인다. */
+    /** 진입 칩 상태면 인사를 갈아끼우고, 이어가던 대화면 안내를 덧붙인다(이미 꼬리에 있으면 다시 열어도 쌓지 않는다). */
     private fun onEnterSplitIntro() {
         viewModelScope.launch {
             entryRestoreJob?.join()
-            if (currentState.loading) return@launch
+            if (currentState.loading || currentState.splitIntroAtTail) return@launch
             if (currentState.entryChips) {
                 replaceGreeting(SampleSplitIntro)
             } else {
