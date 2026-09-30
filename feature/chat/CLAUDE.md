@@ -40,11 +40,11 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - 신고 payload: `sessionId`는 **서버 AI 세션 id**여야 한다(다른 값은 `404 ai session not found`, AI 턴 전이면 null). `sessionText`는 대화 전체가 아니라 **신고 버튼이 붙은 카드 내용**이고, 카드가 `ReportTargetUiState`로 자신을 넘기므로 ViewModel은 전사를 뒤지지 않는다. 신고와 👍·신고 계측은 대상의 `sessionId`·`turnIndex`를 쓰고 현재 포인터로 보충하지 않는다. `content`가 비면 유형 wire 코드로 채운다(서버가 빈 값을 거절). **`ReportType`은 선언 순서가 계약**이다 — 신고 시트 라벨과 인덱스 정렬이라 순서를 바꾸면 다른 카테고리로 전송된다.
 
 ## 계측
-- 이벤트 이름·파라미터 키·wire 값의 정본은 `presentation/ChatAnalytics.kt`다. 응답 `type`은 `ChatResponseType`의 명시 wire 값이고, `question`은 표시 가능한 턴이 아니지만 서버가 보낸 유형은 보존한다. `task_count`는 매핑된 최상위 항목 수다.
+- 이벤트 이름·파라미터 키·wire 값의 정본은 `presentation/ChatAnalytics.kt`다. 응답 `type`은 `ChatResponseType`의 명시 wire 값이고, `question`은 표시 가능한 턴이 아니지만 서버가 보낸 유형은 보존한다. `task_count`는 매핑된 최상위 항목 수다. `sessionTasks`는 샘플 할 일(과 하위 작업)을 뺀다 그래서 `task_id` 이벤트의 `is_sample`은 false 고정이다.
 - `turn_index`는 **로컬 대화의 전송 시도 번호(1부터)**다 — 재열기·서버 세션 교체에 이어지고 되돌리기에서 초기화되며, 실패한 전송도 번호를 소비하고 HTTP 재시도는 같은 번호를 쓴다. 서버 저장 턴 ordinal과 같다고 가정하지 않는다. `session_id`는 받은 응답과 피드백에만 실제 요청의 서버 세션을 싣는다.
 - `chat_closed`는 시트의 실제 dispose에서 한 번 기록한다 — 구성 변경은 종료가 아니고, `onOpened`는 `onSheetShown()`이 새 계측 수명을 만든 `DisposableEffect`에서만 부른다(회전은 수명 유지, 프로세스 복원은 새 수명). `turns`는 그 열림에서 수락한 전송(저장 후 자동 발화 포함), `cards_saved`는 그 열림에서 시작해 닫히기 전 성공한 저장 수, `elapsed_ms`는 단조 시계다. 복원된 기록과 이전 열림에서 늦게 끝난 저장은 섞지 않는다.
 - `chat_card_edited`는 잠기지 않은 초안의 실제 변경 필드마다 하나이고 Room 갱신 행이 있을 때만 남긴다. `chat_report_submitted`는 서버 접수 성공에만 남긴다.
-- `task_created`는 `applyTurn`이 반환한 `CreatedTask`마다 한 번(카드 저장·자동 반영 공통, 새 쪼개기 부모 포함)이고 값은 삽입한 행에서 읽는다. 신규 하위 단계의 빈 메모는 `memo_length` 0이고, outcome 불명인 자동 반영은 `source`를 생략한다. 새 하위 단계가 체크돼 있으면 `markDone`의 실제 active→done 전이와 교집합을 내 `task_status_changed`를 남긴다.
+- `task_created`는 `applyTurn`이 반환한 `CreatedTask`마다 한 번(카드 저장·자동 반영 공통, 새 쪼개기 부모 포함)이고 값은 삽입한 행에서 읽는다. outcome 불명인 자동 반영은 `source`를 생략한다. 새 하위 단계가 체크돼 있으면 `markDone`의 실제 active→done 전이와 교집합을 내 `task_status_changed`를 남긴다.
 - `task_created`·`chat_ai_thumbs_up`은 `feature:todo`·`feature:onboarding`·iOS와 **이름·파라미터를 공유하는 계약**이다 — 한쪽만 고치면 BigQuery에서 합쳐지지 않는다.
 - TTI trace `chat:turn`은 **이 슬라이스 소유**다. 개폐는 `ChatViewModel`, 단계는 `ChatRepositoryImpl`이 **이름 없는 `stage` 오버로드**로 찍는다(그 계층은 trace 이름을 모른다).
 
