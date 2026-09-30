@@ -73,6 +73,9 @@ internal interface ChatContract {
         /** 홈 카드 [쪼개기] 진입 — 제목을 읽어 `{제목} 쪼개줘` 턴을 보낸다. */
         data class EnterSplitTarget(val itemId: String) : Intent
 
+        /** 대상 없이 쪼개기 모드로 여는 진입 — 인사를 쪼개기 안내로 바꾼다. */
+        data object EnterSplitIntro : Intent
+
         data class ToggleDumpItem(val cardId: String, val taskId: String) : Intent
 
         data class SaveDumpCard(val cardId: String) : Intent

@@ -3,8 +3,8 @@
 ## 역할
 AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
 
-- 진입점 `ChatSheet(itemId, onDismiss, onOpened)`는 **백스택 목적지가 아니라 네비게이션 leaf**다 — app 소유 `ModalBottomSheet`의 content로만 렌더하므로 `EntryProviderScope` helper가 없고 `ChatRoute`는 백스택에 add되지 않는다. 백스택 기반 화면 조회가 닿지 않아 조회 계측은 시트가 직접 심는다.
-- 인자 없이 열면 언제나 인사 + 진입 칩 2개다 — 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. `itemId`(홈 카드 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다.
+- 진입점 `ChatSheet(itemId, splitIntro, onDismiss, onOpened)`는 **백스택 목적지가 아니라 네비게이션 leaf**다 — app 소유 `ModalBottomSheet`의 content로만 렌더하므로 `EntryProviderScope` helper가 없고 `ChatRoute`는 백스택에 add되지 않는다. 백스택 기반 화면 조회가 닿지 않아 조회 계측은 시트가 직접 심는다.
+- 인자 없이 열면 언제나 인사 + 진입 칩 2개다 — 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. `itemId`(홈 카드 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `splitIntro`(itemId 없이 쪼개기 모드로 열기)도 진입을 바꾸지 않고 인사를 쪼개기 안내(`SampleSplitIntro`, `SplitIntro`와 id 공유)로 바꾸거나 이어가던 대화에 그 안내를 덧붙일 뿐이다.
 - **오픈당 1회 리셋은 VM 필드가 아니라 `ChatSheet`의 `rememberSaveable initialized` 가드**다(오버레이 VM은 Activity 스코프라 open/close를 넘어 산다). 프로세스 데스 복원은 `SavedStateHandle[KEY_ENTERED]`가 `init`에서 대화를 다시 구독하게 한다.
 
 ## 대화 한 턴
