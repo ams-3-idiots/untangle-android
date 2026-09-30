@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.core.datastore.di.InstallDataStore
 import kotlinx.coroutines.flow.Flow
@@ -43,8 +44,33 @@ class InstallPreferencesDataSource @Inject constructor(
         dataStore.edit { prefs -> prefs[ENTRY_POINT_ATTEMPTS] = (prefs[ENTRY_POINT_ATTEMPTS] ?: 0) + 1 }
     }
 
+    /** 전송 기록이 서면 null — 대기 값이 남아 있어도 다시 켜지지 않는다. */
+    val onboardingPendingSince: Flow<String?> = dataStore.dataOrEmpty().map { prefs ->
+        if (prefs[ONBOARDING_COMPLETED_SENT] == true) null else prefs[ONBOARDING_PENDING_SINCE]
+    }
+
+    /** 처음 기록을 유지한다: 전송 기록이 있거나 대기 값이 이미 있으면 쓰지 않는다. */
+    suspend fun armOnboardingCompletion(since: String, seededDay: String) {
+        dataStore.edit { prefs ->
+            if (prefs[ONBOARDING_COMPLETED_SENT] == true || prefs[ONBOARDING_PENDING_SINCE] != null) return@edit
+            prefs[ONBOARDING_PENDING_SINCE] = since
+            prefs[SAMPLE_SEEDED_DAY] = seededDay
+        }
+    }
+
+    /** [SAMPLE_SEEDED_DAY]는 지우지 않는다. */
+    suspend fun markOnboardingCompleted() {
+        dataStore.edit { prefs ->
+            prefs.remove(ONBOARDING_PENDING_SINCE)
+            prefs[ONBOARDING_COMPLETED_SENT] = true
+        }
+    }
+
     private companion object {
         val ENTRY_POINT_CAPTURED = booleanPreferencesKey("entryPointCaptured")
         val ENTRY_POINT_ATTEMPTS = intPreferencesKey("entryPointAttempts")
+        val ONBOARDING_PENDING_SINCE = stringPreferencesKey("onboardingPendingSince")
+        val SAMPLE_SEEDED_DAY = stringPreferencesKey("sampleSeededDay")
+        val ONBOARDING_COMPLETED_SENT = booleanPreferencesKey("onboardingCompletedSent")
     }
 }
