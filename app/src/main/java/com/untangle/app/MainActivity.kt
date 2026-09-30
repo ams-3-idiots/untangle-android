@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.app.ui.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
+import com.untangle.feature.notification.isSampleFromReminderUri
 import com.untangle.feature.notification.logReminderOpened
 import com.untangle.feature.notification.taskIdFromReminderUri
 import com.untangle.feature.widget.WidgetEntry
@@ -217,7 +218,7 @@ class MainActivity : ComponentActivity() {
     private fun handleEntryIntent(intent: Intent?) {
         val data = intent?.data
         taskIdFromReminderUri(data)?.let {
-            analyticsHelper.logReminderOpened(it, data?.getQueryParameter("reservation_id"))
+            analyticsHelper.logReminderOpened(it, isSampleFromReminderUri(data), data?.getQueryParameter("reservation_id"))
             viewModel.replacePendingExternalUri(data.toString())
             return
         }

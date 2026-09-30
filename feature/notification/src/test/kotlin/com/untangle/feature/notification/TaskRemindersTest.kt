@@ -187,6 +187,34 @@ class TaskRemindersTest {
     }
 
     @Test
+    fun `예약 이벤트는 행의 is_sample 을 싣는다`() = runTest {
+        val reminders = reminders()
+        remindable(task(isSample = true))
+        reminders.resync()
+        remindable(task(isSample = true, status = "done"))
+        reminders.resync()
+        verify(exactly = 1) { analytics.logEvent("reminder_scheduled", match { it["is_sample"] == true }) }
+        verify(exactly = 1) { analytics.logEvent("reminder_schedule_cancelled", match { it["is_sample"] == true }) }
+    }
+
+    @Test
+    fun `행이 목록에서 사라진 취소도 예약 시점의 is_sample 을 싣는다`() = runTest {
+        val reminders = reminders()
+        remindable(task(isSample = true))
+        reminders.resync()
+        remindable()
+        reminders.resync()
+        verify(exactly = 1) { analytics.logEvent("reminder_schedule_cancelled", match { it["is_sample"] == true }) }
+    }
+
+    @Test
+    fun `일반 행의 예약 이벤트는 is_sample false 를 싣는다`() = runTest {
+        remindable(task())
+        reminders().resync()
+        verify(exactly = 1) { analytics.logEvent("reminder_scheduled", match { it["is_sample"] == false }) }
+    }
+
+    @Test
     fun `시각 변경은 이전 예약 취소와 새 예약을 연결한다`() = runTest {
         val reminders = reminders()
         remindable(task())
@@ -225,6 +253,7 @@ class TaskRemindersTest {
         parentId: String? = null,
         deletedAt: String? = null,
         remindAt: String? = future,
+        isSample: Boolean = false,
     ) = TaskEntity(
         id = id,
         title = "할 일",
@@ -235,5 +264,6 @@ class TaskRemindersTest {
         updatedAt = past,
         deletedAt = deletedAt,
         remindAt = remindAt,
+        isSample = isSample,
     )
 }

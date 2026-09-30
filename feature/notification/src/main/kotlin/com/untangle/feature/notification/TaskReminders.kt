@@ -51,7 +51,8 @@ class TaskReminders internal constructor(
 
     private val started = AtomicBoolean(false)
     private val syncMutex = Mutex()
-    private val scheduled = mutableMapOf<String, Long>()
+    // 행이 목록에서 사라진 뒤의 취소 이벤트도 샘플 여부를 싣도록 예약 시점의 값을 함께 둔다.
+    private val scheduled = mutableMapOf<String, Scheduled>()
 
     /**
      * `tasks` 와 리마인더 토글 관찰을 켠다 — **컴포지션 루트가 부른다**. 두 스트림 모두 구독 시 현재
@@ -89,14 +90,17 @@ class TaskReminders internal constructor(
         val nowMillis = Instant.parse(now).toEpochMilli()
         val byId = rows.associateBy { it.id }
         val cancelled = mutableSetOf<String>()
-        scheduled.toMap().forEach { (id, at) ->
+        scheduled.toMap().forEach { (id, entry) ->
+            val at = entry.at
             val row = byId[id]
             val retained = reminderEnabled && row?.isRemindable() == true &&
                 row.remindAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } == at
             if (!retained) {
                 alarms.cancel(id)
                 cancelled += id
-                if (at > nowMillis) analytics.logReminderSchedule(id, at, scheduled = false)
+                if (at > nowMillis) {
+                    analytics.logReminderSchedule(id, entry.isSample, at, scheduled = false)
+                }
                 scheduled.remove(id)
             }
         }
@@ -108,18 +112,20 @@ class TaskReminders internal constructor(
                     row.remindAt?.let { stamp ->
                         val previous = runCatching { Instant.parse(stamp).toEpochMilli() }.getOrNull()
                         if (previous != null && previous > nowMillis) {
-                            analytics.logReminderSchedule(row.id, previous, scheduled = false)
+                            analytics.logReminderSchedule(row.id, row.isSample, previous, scheduled = false)
                         }
                     }
                 }
             } else {
                 alarms.schedule(row.id, at)
-                if (scheduled[row.id] != at) analytics.logReminderSchedule(row.id, at, scheduled = true)
-                scheduled[row.id] = at
+                if (scheduled[row.id]?.at != at) analytics.logReminderSchedule(row.id, row.isSample, at, scheduled = true)
+                scheduled[row.id] = Scheduled(at, row.isSample)
             }
         }
-        scheduled.entries.removeAll { it.value <= nowMillis }
+        scheduled.entries.removeAll { it.value.at <= nowMillis }
     }
+
+    private data class Scheduled(val at: Long, val isSample: Boolean)
 }
 
 /**
