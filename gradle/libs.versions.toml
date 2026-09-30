@@ -1,4 +1,5 @@
 [versions]
+lottie = "6.7.1"
 agp = "9.1.1"
 # core 1.19.0 requires compileSdk 37; 1.18.0 is the highest with minCompileSdk 36.
 coreKtx = "1.18.0"
@@ -100,6 +101,7 @@ truth = "1.4.4"
 robolectric = "4.14.1"
 
 [libraries]
+lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottie" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "androidxAnnotation" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
