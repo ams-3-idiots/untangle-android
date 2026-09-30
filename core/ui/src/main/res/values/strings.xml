@@ -6,9 +6,6 @@
     <string name="ui_estimate_chip_label">걸리는 시간</string>
     <string name="ui_estimate_option_none">없음</string>
 
-    <string name="ui_detail_sheet_title_placeholder">할 일 제목</string>
-    <string name="ui_detail_sheet_memo_placeholder">필요한 내용을 메모하세요</string>
-
     <!--
       예상 시간 표기의 정본 — estimateLabel()이 h/r 분기로 이 넷 중 하나를 고른다.
       90 → "1.5시간" · 120 → "2시간" · 75 → "1시간 15분" · 45 → "45분".
@@ -17,8 +14,6 @@
     <string name="ui_duration_hours_minutes">%1$d시간 %2$d분</string>
     <string name="ui_duration_hours">%1$d시간</string>
     <string name="ui_duration_minutes">%1$d분</string>
-
-    <string name="ui_error_state_retry">다시 시도</string>
 
     <string name="ui_input_bar_cd_add">추가</string>
     <string name="ui_input_bar_cd_send">보내기</string>

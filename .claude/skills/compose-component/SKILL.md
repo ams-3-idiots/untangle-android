@@ -14,7 +14,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 | 판정 | 위치 |
 |---|---|
 | 여러 피처가 쓰는 **stateless 디자인 아톰** | `core/designsystem/component/` (도메인·상태를 모름) |
-| 여러 피처가 쓰는 **stateful 컴포넌트**(도메인-free) | `core:ui` (현재 6종 + picker chips, 정본 정합 #98: `UntangleInputBar`(TF/Aichat 상태·Send, `autoFocus` 옵션 #138)·`UntangleCheckRow`·`UntangleEmptyState`(탱글 마스코트 `TangleFace`)·`UntangleErrorState`·`UntangleLoadingState`(`UntangleLoadingDots` 조합)·`UntangleDetailSheet`(도메인-free slot 상세 편집 시트, #84 — chip row는 **걸리는 시간만**, #138에서 `priority`/`onPriorityChange` 파라미터·체크 중요도 틴트 제거) + `AttributePicker.kt`의 `EstimatePickerChip`·`AttributeDropdownMenu<T>`·`PickerOption<T>`(도메인-free — `Int?` 기반; **`PriorityPickerChip`은 #138에서 삭제** — 우선순위 UI 제품 은퇴) @ `core/ui/.../component/`, TEA-326·#77·#84·#98·#138) |
+| 여러 피처가 쓰는 **stateful 컴포넌트**(도메인-free) | `core:ui` (현재 4종 + picker chips, 정본 정합 #98: `UntangleInputBar`(TF/Aichat 상태·Send, `autoFocus` 옵션 #138)·`UntangleCheckRow`·`UntangleEmptyState`(탱글 마스코트 `TangleFace`)·`UntangleLoadingState`(`UntangleLoadingDots` 조합) + `AttributePicker.kt`의 `EstimatePickerChip`·`AttributeDropdownMenu<T>`·`PickerOption<T>`(도메인-free — `Int?` 기반; **`PriorityPickerChip`은 #138에서 삭제** — 우선순위 UI 제품 은퇴) @ `core/ui/.../component/`, TEA-326·#77·#84·#98·#138) |
 | **한 화면 전용** | 그 피처 `presentation/component/` 서브패키지의 **`internal` sibling 파일**(작으면 Screen 파일 내부) — 파일이 커지면 논리 그룹으로 분리(계약 §4-C, [TEA-246 · #75]). 별도 모듈 아님·Route만 public |
 
 - 정본 규칙(module-dependency-contract §3): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 designsystem/core:ui로 올린다.
