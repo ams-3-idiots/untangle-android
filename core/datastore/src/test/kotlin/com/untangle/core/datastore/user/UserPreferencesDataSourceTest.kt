@@ -113,22 +113,6 @@ class UserPreferencesDataSourceTest {
         assertThat(source.session.first()?.userId).isNull()
     }
 
-    /** 토큰만 지운다 — 온보딩 이탈이 계정 데이터까지 날리면 안 된다. */
-    @Test
-    fun clearSession_removesTokensAndUserIdButKeepsAccountData() = runTest {
-        source.updateSession(SESSION)
-        source.setOnboardingChatDone()
-
-        source.clearSession()
-
-        val prefs = dataStore.data.first()
-        assertThat(prefs[ACCESS_TOKEN]).isNull()
-        assertThat(prefs[REFRESH_TOKEN]).isNull()
-        assertThat(prefs[USER_ID]).isNull()
-        assertThat(prefs[ONBOARDING_CHAT_DONE]).isTrue()
-        assertThat(source.session.first()).isNull()
-    }
-
     /** 무관한 키 쓰기가 세션 관찰자를 깨우면 콜드스타트 우회 판정·계측 신원이 매번 다시 돈다. */
     @Test
     fun session_doesNotReEmitWhenAnUnrelatedKeyChanges() = runTest {

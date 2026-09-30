@@ -61,20 +61,6 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
-     * 토큰만 비운다 — 계정 데이터를 지울 이유가 없는 온보딩 이탈에서만 쓴다. 강제 로그아웃·앱 초기화는
-     * [clear]다.
-     *
-     * [USER_ID]도 **반드시** 함께 지운다 — 남으면 다음 사용자의 이벤트가 이전 사용자에게 붙는다.
-     */
-    suspend fun clearSession() {
-        dataStore.edit { prefs ->
-            prefs.remove(ACCESS_TOKEN)
-            prefs.remove(REFRESH_TOKEN)
-            prefs.remove(USER_ID)
-        }
-    }
-
-    /**
      * 온보딩 챗을 **한 번 열었는가** — "완주"가 아니라 "진입"이 기준이다. 완료를 기준으로 삼으면
      * 완료 조건(AI 호출 성공)이 계속 실패할 때 dismiss 불가 시트에 갇힌다. 강제는 **최초 1회
      * 세션**으로 소진되고, 그 세션을 끝까지 끄는 것은 app의 시트 래치 몫이다.
