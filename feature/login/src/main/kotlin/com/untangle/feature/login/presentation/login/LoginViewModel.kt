@@ -21,6 +21,8 @@ internal class LoginViewModel @Inject constructor(
     LoginContract.State(devSessionAvailable = loginRepository.isDevSessionAvailable),
 ) {
 
+    private var lastViewedPage: Int? = null
+
     override fun handleIntent(intent: LoginContract.Intent) {
         when (intent) {
             LoginContract.Intent.NextTapped ->
@@ -29,10 +31,14 @@ internal class LoginViewModel @Inject constructor(
                 }
 
             // 장 정착 계측은 이 한 곳에서만 보낸다 — NextTapped도 정착 후 여기로 돌아온다.
+            // 직전에 보낸 장과 같으면 건너뛴다: 제자리로 되돌아온 스와이프나 화면 재생성도 정착으로 보고된다.
             is LoginContract.Intent.PageSettled -> if (!currentState.isLoading) {
                 val page = intent.page.coerceIn(0, LoginContract.LAST_PAGE)
                 dispatch(LoginContract.Event.PageChanged(page))
-                analytics.logEvent("intro_page_viewed", mapOf("page" to (page + 1).toString()))
+                if (page != lastViewedPage) {
+                    lastViewedPage = page
+                    analytics.logEvent("intro_page_viewed", mapOf("page" to (page + 1).toString()))
+                }
             }
 
             LoginContract.Intent.TermsTapped ->

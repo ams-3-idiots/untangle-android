@@ -47,12 +47,15 @@ class LoginIntroViewModelTest {
     }
 
     @Test
-    fun `PageSettled는 page를 바꾸고 1부터 세는 page 파라미터로 계측한다`() {
+    fun `PageSettled는 page를 바꾸고 다른 장으로 옮겨 갈 때마다 계측한다`() {
         viewModel.handleIntent(LoginContract.Intent.PageSettled(1))
+        viewModel.handleIntent(LoginContract.Intent.PageSettled(1))
+        viewModel.handleIntent(LoginContract.Intent.PageSettled(0))
         viewModel.handleIntent(LoginContract.Intent.PageSettled(1))
 
         assertThat(page).isEqualTo(1)
         verify(exactly = 2) { analytics.logEvent("intro_page_viewed", mapOf("page" to "2")) }
+        verify(exactly = 1) { analytics.logEvent("intro_page_viewed", mapOf("page" to "1")) }
     }
 
     @Test

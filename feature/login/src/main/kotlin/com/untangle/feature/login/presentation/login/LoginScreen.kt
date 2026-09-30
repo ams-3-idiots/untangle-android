@@ -28,7 +28,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.snapshotFlow
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -41,6 +40,7 @@ import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.R
 import com.untangle.feature.login.presentation.component.LegalConsentNotice
+import kotlinx.coroutines.flow.filterNotNull
 
 @Composable
 internal fun LoginScreen(
@@ -59,8 +59,11 @@ internal fun LoginScreen(
     LaunchedEffect(pagerState, state.page) {
         if (pagerState.currentPage != state.page) pagerState.animateScrollToPage(state.page)
     }
+    // 스크롤이 멈출 때마다 보고한다 — 넘김 애니메이션을 스와이프로 끊어 원래 장에 돌아오면 settledPage가 그대로라 값만 봐서는 알 수 없다.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect(onPageSettled)
+        snapshotFlow { if (pagerState.isScrollInProgress) null else pagerState.settledPage }
+            .filterNotNull()
+            .collect(onPageSettled)
     }
 
     val isLastPage = state.page == INTRO_PAGES.lastIndex
