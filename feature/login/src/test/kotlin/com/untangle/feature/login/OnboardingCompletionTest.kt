@@ -6,6 +6,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.datastore.install.InstallPreferencesDataSource
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
@@ -79,6 +80,36 @@ class OnboardingCompletionTest {
             analytics.logEvent(EVENT, any())
         }
         verify(exactly = 1) { analytics.logEvent(EVENT, mapOf(PARAM_ELAPSED_MS to ELAPSED_MS)) }
+        verify(exactly = 1) { attributionTracker.trackTutorialCompleted() }
+    }
+
+    @Test
+    fun `자기 할 일이 생기기 전에는 전송하지 않는다`() = runTest {
+        val created = MutableStateFlow(false)
+        every { taskDao.observeOwnTaskCreatedAfter(any()) } returns created
+        pendingSince.value = SINCE
+
+        completion().start()
+        runCurrent()
+        coVerify(exactly = 0) { install.markOnboardingCompleted() }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+
+        created.value = true
+        runCurrent()
+
+        coVerify(exactly = 1) { install.markOnboardingCompleted() }
+        verify(exactly = 1) { analytics.logEvent(EVENT, any()) }
+    }
+
+    @Test
+    fun `전송 기록이 대기를 지워도 이벤트는 끝까지 나간다`() = runTest {
+        coEvery { install.markOnboardingCompleted() } coAnswers { pendingSince.value = null }
+        pendingSince.value = SINCE
+
+        completion().start()
+        runCurrent()
+
+        verify(exactly = 1) { analytics.logEvent(EVENT, any()) }
         verify(exactly = 1) { attributionTracker.trackTutorialCompleted() }
     }
 

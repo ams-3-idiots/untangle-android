@@ -26,7 +26,7 @@
 | `domain/` | `LoginFailure`/`LoginFailureReason` · `LoginRepository` **인터페이스**. **usecase 층을 두지 않는다** — ViewModel이 repository를 직접 주입해 부른다 |
 | `data/repository/LoginRepositoryImpl` | 세션 시작 성공 계측 + 예외 → `LoginFailure` **단일 번역 지점**(`toFailure()`) — 문구는 고르지 않는다 |
 | `data/repository/SampleTaskSeeder` | 설명용 할 일 3개 + 1번의 하위 작업 3개(`is_sample = true`, 논리적 오늘, 알림 꺼짐)와 완료 대기 기록 |
-| `OnboardingCompletion` | 온보딩 완료 관찰기(`@Singleton`, `start()` 멱등). `TaskReminders`와 같은 구조로 scope·`Clock`을 internal 생성자로 받는다 |
+| `OnboardingCompletion` | 온보딩 완료 관찰기(`@Singleton`, `start()` 멱등). `TaskReminders`처럼 scope를 internal 생성자로 받고, 경과 시간 계산용 `Clock`도 받는다 |
 | `data/repository/TestLogin` | dev 세션 seam(`isAvailable`·`attempt(): AuthTokens?`). 구현은 flavor 소스셋마다 하나 |
 | `data/remote/dto/ProblemDto` | RFC7807 본문 — 발급 실패 응답 파싱 전용(에러 본문 파싱은 피처 소유) |
 | `data/di/LoginRepositoryModule` | `@Binds LoginRepository`. **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다**(`:core:auth` 소관) |

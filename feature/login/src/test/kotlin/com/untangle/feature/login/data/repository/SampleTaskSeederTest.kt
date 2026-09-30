@@ -38,6 +38,7 @@ class SampleTaskSeederTest {
         coEvery { transactions.run<Any?>(any()) } coAnswers { firstArg<suspend () -> Any?>().invoke() }
         coEvery { taskDao.insertIfAbsent(capture(inserted)) } returns 1L
         coEvery { taskDao.nextSortOrder(null) } returnsMany listOf(1024L, 2048L, 3072L)
+        coEvery { taskDao.nextSortOrder("sample-split") } returnsMany listOf(1L, 2L, 3L)
     }
 
     @Test
@@ -72,7 +73,7 @@ class SampleTaskSeederTest {
             "sample-widget",
         ).inOrder()
         assertThat(inserted.all { it.isSample }).isTrue()
-        assertThat(inserted.all { it.remindAt == null }).isTrue()
+        assertThat(inserted.all { it.remindAt == null && it.reminderMinutesBefore == null }).isTrue()
         assertThat(inserted.map { it.plannedFor }.toSet()).containsExactly(TODAY)
         assertThat(inserted.map { it.createdAt }.toSet()).containsExactly(NOW)
         assertThat(inserted.map { it.updatedAt }.toSet()).containsExactly(NOW)
@@ -87,6 +88,7 @@ class SampleTaskSeederTest {
         // 홈은 sort_order 오름차순이다 — 1번이 맨 위.
         assertThat(listOf("sample-split", "sample-reminder", "sample-widget").map { byId.getValue(it).sortOrder })
             .isInStrictOrder()
+        assertThat((1..3).map { byId.getValue("sample-split-$it").sortOrder }).containsExactly(1L, 2L, 3L).inOrder()
     }
 
     @Test
