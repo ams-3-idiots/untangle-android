@@ -390,6 +390,19 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `sessionTasks drops a sample parent together with its subtasks and keeps the rest`() = runTest {
+        coEvery { dao.getTasksPlannedFor(any()) } returns listOf(
+            taskEntity("t1", sortOrder = 1024L),
+            taskEntity("sample", isSample = true, sortOrder = 2048L),
+            taskEntity("t3", sortOrder = 3072L),
+        )
+        coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
+
+        assertThat(repo.sessionTasks().map { it.id }).containsExactly("t1", "t3").inOrder()
+        coVerify(exactly = 0) { dao.observeSubtasks("sample") }
+    }
+
+    @Test
     fun `sessionTasks keeps only active subtasks, in sort order`() = runTest {
         coEvery { dao.getTasksPlannedFor(any()) } returns listOf(taskEntity("t1"))
         coEvery { dao.observeSubtasks("t1") } returns flowOf(

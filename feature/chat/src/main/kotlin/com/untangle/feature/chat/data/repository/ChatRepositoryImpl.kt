@@ -58,10 +58,10 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun getSplitTargetTitle(id: String): String? = dao.getTask(id)?.title
 
-    // 요청에 싣는 목록은 오늘 배정된 활성 할 일 전부다.
+    // 요청에 싣는 목록은 오늘 배정된 활성 할 일 전부다. 샘플은 AI가 사용자 일로 보고 고치거나 쪼갤 수 있어 뺀다.
     override suspend fun sessionTasks(): List<Task> =
         dao.getTasksPlannedFor(logicalTodayKey())
-            .filter { it.status == TaskStatus.ACTIVE.toCode() }
+            .filter { it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
             .map { task ->
                 Task(
                     id = task.id,
