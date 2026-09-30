@@ -1,5 +1,9 @@
 package com.untangle.feature.login.presentation.login
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,18 +90,16 @@ internal fun LoginScreen(
         PageDots(pagerState = pagerState)
         Spacer(Modifier.height(UntangleTheme.dimens.space4))
 
-        if (isLastPage) {
-            // 높이를 고정해 로딩 표시가 나타나고 사라질 때 버튼이 튀지 않게 한다.
-            Box(
-                modifier = Modifier.height(UntangleTheme.dimens.space6),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (state.isLoading) {
-                    UntangleLoadingDots()
-                }
+        // 높이를 고정해 로딩 표시가 나타나고 사라질 때 버튼이 튀지 않게 한다.
+        Box(
+            modifier = Modifier.height(UntangleTheme.dimens.space6),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (state.isLoading) {
+                UntangleLoadingDots()
             }
-            Spacer(Modifier.height(UntangleTheme.dimens.space2))
         }
+        Spacer(Modifier.height(UntangleTheme.dimens.space2))
 
         UntangleButton(
             text = stringResource(if (isLastPage) R.string.login_guest_start else R.string.login_intro_next),
@@ -110,23 +112,42 @@ internal fun LoginScreen(
             enabled = !state.isLoading,
         )
 
-        if (isLastPage) {
-            // dev flavor 전용 진입점 — 주 CTA와 혼동되지 않게 낮은 위계로 둔다. `auth/test-login`은
-            // 멱등이라 QA가 눌러도 계정이 쌓이지 않지만, 실 발급 경로의 회귀는 주 CTA로만 잡힌다.
-            if (state.devSessionAvailable) {
-                Spacer(Modifier.height(UntangleTheme.dimens.space2))
-                UntangleButton(
-                    text = stringResource(R.string.login_dev_start),
-                    onClick = onDevStartClick,
-                    style = UntangleButtonStyle.Text,
-                    role = UntangleButtonRole.Assistive,
-                    size = UntangleButtonSize.Small,
-                    enabled = !state.isLoading,
+        // 3장 전용 영역도 모든 장에서 자리를 차지한다 — 3장에 도착할 때 생기면 Pager 높이가 줄어 화면이 툭 올라간다.
+        // 투명도는 스와이프 진행도를 따르고, 보이지 않는 동안은 탭을 막는다.
+        Box {
+            Column(
+                modifier = Modifier
+                    .graphicsLayer {
+                        alpha = (pagerState.currentPage + pagerState.currentPageOffsetFraction - (INTRO_PAGES.lastIndex - 1))
+                            .coerceIn(0f, 1f)
+                    }
+                    .then(if (isLastPage) Modifier else Modifier.clearAndSetSemantics {}),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // dev flavor 전용 진입점 — 주 CTA와 혼동되지 않게 낮은 위계로 둔다. `auth/test-login`은
+                // 멱등이라 QA가 눌러도 계정이 쌓이지 않지만, 실 발급 경로의 회귀는 주 CTA로만 잡힌다.
+                if (state.devSessionAvailable) {
+                    Spacer(Modifier.height(UntangleTheme.dimens.space2))
+                    UntangleButton(
+                        text = stringResource(R.string.login_dev_start),
+                        onClick = onDevStartClick,
+                        style = UntangleButtonStyle.Text,
+                        role = UntangleButtonRole.Assistive,
+                        size = UntangleButtonSize.Small,
+                        enabled = !state.isLoading,
+                    )
+                }
+
+                Spacer(Modifier.height(UntangleTheme.dimens.space4))
+                LegalConsentNotice(onTermsClick = onTermsClick, onPrivacyClick = onPrivacyClick)
+            }
+            if (!isLastPage) {
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .pointerInput(Unit) { detectTapGestures {} },
                 )
             }
-
-            Spacer(Modifier.height(UntangleTheme.dimens.space4))
-            LegalConsentNotice(onTermsClick = onTermsClick, onPrivacyClick = onPrivacyClick)
         }
         Spacer(Modifier.height(UntangleTheme.dimens.space8))
     }
