@@ -118,6 +118,20 @@ class FocusRecordDaoTest {
     }
 
     @Test
+    fun getPendingUpload_skipsSegmentsWhoseRootIsASampleButKeepsTheRest() = runTest {
+        taskDao.upsert(task("sample-root").copy(isSample = true))
+        taskDao.upsert(task("sample-child", parentId = "sample-root").copy(isSample = true))
+        taskDao.upsert(task("real"))
+        dao.insert(record(id = "on-sample", taskId = "sample-root", createdAt = T0))
+        dao.insert(record(id = "on-sample-child", taskId = "sample-child", rootTaskId = "sample-root", createdAt = T1))
+        dao.insert(record(id = "on-real", taskId = "real", createdAt = T2))
+        // tasks 행이 없는 구간은 지금처럼 업로드 대상이다 — JOIN 이 아니라 NOT EXISTS 여야 한다.
+        dao.insert(record(id = "no-task-row", taskId = "gone", createdAt = T3))
+
+        assertThat(dao.getPendingUpload(LIMIT).map { it.id }).containsExactly("on-real", "no-task-row").inOrder()
+    }
+
+    @Test
     fun getPendingUpload_stopsAtTheLimit() = runTest {
         taskDao.upsert(task("root"))
         dao.insert(record(id = "r1", createdAt = T0))

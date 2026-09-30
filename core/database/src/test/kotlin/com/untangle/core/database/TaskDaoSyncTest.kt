@@ -89,6 +89,34 @@ internal class TaskDaoSyncTest : TaskDaoTestBase() {
     }
 
     @Test
+    fun getPendingSync_skipsSampleRowsWhetherNewEditedOrDeleted() = runTest {
+        seed(
+            task(id = "sample", sortOrder = 1024).copy(isSample = true),
+            task(id = "sample-child", parentId = "sample", sortOrder = 1024).copy(isSample = true),
+            task(id = "sample-deleted", sortOrder = 2048, deletedAt = T1, updatedAt = T1).copy(isSample = true),
+            task(id = "sample-edited", sortOrder = 3072, updatedAt = T1).copy(isSample = true),
+        )
+        syncStateDao.upsert(syncState(taskId = "sample-edited", syncedUpdatedAt = T0))
+
+        assertThat(dao.getPendingSync(LIMIT)).isEmpty()
+    }
+
+    @Test
+    fun getPendingSync_stillCarriesEachNonSampleBranchNextToASampleRow() = runTest {
+        seed(
+            task(id = "sample", sortOrder = 512).copy(isSample = true),
+            task(id = "no-state", sortOrder = 1024, createdAt = T0),
+            task(id = "never-sent", sortOrder = 2048, createdAt = T1),
+            task(id = "edited", sortOrder = 3072, createdAt = E0, updatedAt = T1),
+        )
+        syncStateDao.upsert(syncState(taskId = "never-sent", syncedUpdatedAt = null))
+        syncStateDao.upsert(syncState(taskId = "edited", syncedUpdatedAt = T0))
+
+        assertThat(dao.getPendingSync(LIMIT).map { it.id })
+            .containsExactly("edited", "no-state", "never-sent")
+    }
+
+    @Test
     fun deleteAll_takesSyncStateRowsWithIt() = runTest {
         seed(task(id = "t", sortOrder = 1024))
         syncStateDao.upsert(syncState(taskId = "t", syncedUpdatedAt = T0))
