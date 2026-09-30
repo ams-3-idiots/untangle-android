@@ -5,7 +5,6 @@ import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.settings.data.remote.datasource.AccountRemoteDataSource
 import com.untangle.feature.settings.domain.repository.AccountRepository
@@ -22,7 +21,6 @@ internal class AccountRepositoryImpl @Inject constructor(
     private val remote: AccountRemoteDataSource,
     private val taskDao: TaskDao,
     private val focusRecordDao: FocusRecordDao,
-    private val userPreferences: UserPreferencesDataSource,
     private val tokenManager: TokenManager,
 ) : AccountRepository {
 

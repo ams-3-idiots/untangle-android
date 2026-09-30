@@ -41,7 +41,7 @@
 
 ## 의존성
 - convention 주입: `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics` + Hilt.
-- 명시 선언: `core:auth`(`forgetSession()`) · `core:network`(전송 요소·`checkResponse`) · `core:datastore`(계정 prefs clear + 설정 prefs) · `core:database`(초기화 wipe의 `TaskDao`).
+- 명시 선언: `core:auth`(`forgetSession()`) · `core:network`(전송 요소·`checkResponse`) · `core:datastore`(기기 수명 설정 prefs) · `core:database`(초기화 wipe의 `TaskDao`·`FocusRecordDao`).
 - 금지: 다른 `feature:*`(특히 login·chat)·`app`.
 
 ## 관례
@@ -52,7 +52,7 @@
 |---|---|
 | `:core:navigation` | `SettingsRoute`·`PrivacyRoute`·`NotificationSettingsRoute` NavKey |
 | `:core:ui` | `UntangleReportSheet`(chat과 공동 소비) · `UntangleScreenHeader`(보관함과 공동 소비) |
-| `:core:datastore` | 계정 prefs(`forgetSession()` 경유) + 기기 수명 설정 prefs(`sessionRecordingEnabled`·`reminderEnabled`·`notificationPermissionRequestCount`) |
-| `:core:database` | 초기화가 지우는 `TaskDao` |
-| `:core:auth` | `forgetSession()` 소유자 |
+| `:core:datastore` | 기기 수명 설정 prefs(`sessionRecordingEnabled`·`reminderEnabled`·`notificationPermissionRequestCount`) |
+| `:core:database` | 초기화가 지우는 `TaskDao`·`FocusRecordDao` |
+| `:core:auth` | `forgetSession()` 소유자 — 계정 prefs는 이 경로로만 비운다 |
 | `:feature:notification` | `reminderEnabled`의 **읽는 쪽** — 서로 의존하지 않고 `core:datastore` 값 하나로만 만난다 |
