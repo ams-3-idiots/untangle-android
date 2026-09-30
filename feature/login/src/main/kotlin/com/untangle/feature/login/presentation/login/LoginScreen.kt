@@ -71,7 +71,6 @@ internal fun LoginScreen(
             .collect(onPageSettled)
     }
 
-    val isLastPage = state.page == INTRO_PAGES.lastIndex
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -92,7 +91,7 @@ internal fun LoginScreen(
         Spacer(Modifier.height(UntangleTheme.dimens.space4))
 
         // 3장 전용 영역은 높이와 투명도를 함께 애니메이션한다 — 한 번에 생기면 Pager 높이가 줄어 화면이 툭 올라간다.
-        AnimatedVisibility(visible = isLastPage, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        AnimatedVisibility(visible = state.isLastPage, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column {
                 // 높이를 고정해 로딩 표시가 나타나고 사라질 때 버튼이 튀지 않게 한다.
                 Box(
@@ -108,9 +107,9 @@ internal fun LoginScreen(
         }
 
         UntangleButton(
-            text = stringResource(if (isLastPage) R.string.login_guest_start else R.string.login_intro_next),
+            text = stringResource(if (state.isLastPage) R.string.login_guest_start else R.string.login_intro_next),
             // 넘기는 애니메이션 도중의 재탭은 무시한다 — 애니메이션이 끊기며 중간 장이 정착 값으로 보고되면 뒤로 튄다.
-            onClick = if (isLastPage) onGuestStartClick else { { if (!pagerState.isScrollInProgress) onNextClick() } },
+            onClick = if (state.isLastPage) onGuestStartClick else { { if (!pagerState.isScrollInProgress) onNextClick() } },
             modifier = Modifier.fillMaxWidth(),
             style = UntangleButtonStyle.Solid,
             role = UntangleButtonRole.Primary,
@@ -118,7 +117,7 @@ internal fun LoginScreen(
             enabled = !state.isLoading,
         )
 
-        AnimatedVisibility(visible = isLastPage, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+        AnimatedVisibility(visible = state.isLastPage, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 // dev flavor 전용 진입점 — 주 CTA와 혼동되지 않게 낮은 위계로 둔다. `auth/test-login`은
                 // 멱등이라 QA가 눌러도 계정이 쌓이지 않지만, 실 발급 경로의 회귀는 주 CTA로만 잡힌다.

@@ -26,7 +26,7 @@ internal class LoginViewModel @Inject constructor(
     override fun handleIntent(intent: LoginContract.Intent) {
         when (intent) {
             LoginContract.Intent.NextTapped ->
-                if (!currentState.isLoading && currentState.page < LoginContract.LAST_PAGE) {
+                if (!currentState.isLoading && !currentState.isLastPage) {
                     dispatch(LoginContract.Event.PageChanged(currentState.page + 1))
                 }
 

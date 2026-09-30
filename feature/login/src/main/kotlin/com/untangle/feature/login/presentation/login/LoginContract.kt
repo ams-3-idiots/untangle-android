@@ -5,15 +5,13 @@ import com.untangle.core.common.ui.UiText
 
 internal interface LoginContract {
 
-    companion object {
-        const val LAST_PAGE = 2
-    }
-
     data class State(
         val page: Int = 0,
         val isLoading: Boolean = false,
         val devSessionAvailable: Boolean = false,
-    ) : BaseContract.State
+    ) : BaseContract.State {
+        val isLastPage: Boolean get() = page == LAST_PAGE
+    }
 
     sealed interface Intent : BaseContract.Intent {
         data object NextTapped : Intent
@@ -32,5 +30,9 @@ internal interface LoginContract {
 
     sealed interface SideEffect : BaseContract.SideEffect {
         data class ShowMessage(val message: UiText) : SideEffect
+    }
+
+    companion object {
+        const val LAST_PAGE = 2
     }
 }
