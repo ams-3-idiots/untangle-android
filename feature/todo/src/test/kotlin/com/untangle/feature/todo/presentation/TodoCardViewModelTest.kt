@@ -336,6 +336,7 @@ class TodoCardViewModelTest {
 
         assertThat(analytics.single("task_status_changed")).containsExactly(
             "task_id", "p1",
+            "is_sample", false,
             "parent_id", null,
             "from", "active",
             "to", "done",
@@ -350,7 +351,7 @@ class TodoCardViewModelTest {
 
     @Test
     fun `교환 이벤트의 task_id 는 뒤로 보내진 행동이고 parent_id 는 그 부모다`() = runTest {
-        val set = todo(id = "p1", subtasks = listOf(subtask(id = "s1", parentId = "p1")))
+        val set = todo(id = "p1", isSample = true, subtasks = listOf(subtask(id = "s1", parentId = "p1")))
         val vm = viewModel(set, todo(id = "p2"))
 
         vm.handleIntent(TodoContract.Intent.SwapNowNext)
@@ -358,6 +359,7 @@ class TodoCardViewModelTest {
         // 올라온 행동(p2)을 실으면 회피의 대상이 바뀐다.
         assertThat(analytics.single("now_card_swapped")).containsExactly(
             "task_id", "s1",
+            "is_sample", true,
             "parent_id", "p1",
             "sent_back_count", 1,
         )
@@ -403,6 +405,7 @@ class TodoCardViewModelTest {
         coVerify(exactly = 0) { toggleTodo(any<Todo>()) }
         assertThat(analytics.single("now_card_renegotiated")).containsExactly(
             "task_id", "a",
+            "is_sample", false,
             "parent_id", null,
             "choice", "dismissed",
         )
@@ -452,6 +455,7 @@ class TodoCardViewModelTest {
         assertThat(effects).containsExactly(TodoContract.SideEffect.Navigate(ChatRoute(itemId = "p1")))
         assertThat(analytics.single("now_card_renegotiated")).containsExactly(
             "task_id", "s1",
+            "is_sample", false,
             "parent_id", "p1",
             "choice", "split",
         )
@@ -516,6 +520,7 @@ class TodoCardViewModelTest {
         vm.handleIntent(TodoContract.Intent.PickNext("p3"))
         assertThat(analytics.single("next_picked")).containsExactly(
             "task_id", "p3",
+            "is_sample", false,
             "parent_id", null,
             "kind", "single",
         )
@@ -524,6 +529,7 @@ class TodoCardViewModelTest {
         vm.handleIntent(TodoContract.Intent.PickNext("s1"))
         assertThat(analytics.single("next_picked")).containsExactly(
             "task_id", "s1",
+            "is_sample", false,
             "parent_id", "p2",
             "kind", "set",
         )

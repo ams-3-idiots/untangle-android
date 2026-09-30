@@ -63,7 +63,18 @@ class TaskRepositoryTest {
 
         coVerify { dao.setStatus(id = "t1", status = "done", completedAt = any(), updatedAt = any()) }
         assertThat(completedAt.captured).matches(ISO_MILLIS)
-        verify(exactly = 1) { analytics.logEvent("task_status_changed", match { it["from"] == "active" && it["to"] == "done" && it["task_id"] == "t1" }) }
+        verify(exactly = 1) { analytics.logEvent("task_status_changed", match { it["from"] == "active" && it["to"] == "done" && it["task_id"] == "t1" && it["is_sample"] == false }) }
+    }
+
+    @Test
+    fun `샘플 여부를 옮기고 상태 변경 이벤트에도 싣는다`() = runTest {
+        stored(task("t1", "task", isSample = true))
+        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+
+        assertThat(repository.getTask("t1")!!.isSample).isTrue()
+        repository.setStatus("t1", isDone = true)
+
+        verify(exactly = 1) { analytics.logEvent("task_status_changed", match { it["is_sample"] == true }) }
     }
 
     @Test
@@ -139,12 +150,14 @@ class TaskRepositoryTest {
         status: String = "active",
         focusedSeconds: Int = 0,
         completedAt: String? = null,
+        isSample: Boolean = false,
     ) = TaskEntity(
         id = id,
         title = title,
         status = status,
         focusedSeconds = focusedSeconds,
         completedAt = completedAt,
+        isSample = isSample,
         sortOrder = 1024,
         createdAt = "2026-09-16T09:00:00.000Z",
         updatedAt = "2026-09-16T09:00:00.000Z",

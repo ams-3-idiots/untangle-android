@@ -12,11 +12,11 @@
 ## 여기 두는 것
 
 ### domain/
-- `TimerSession` — 기준점을 **단조 축**(`SystemClock.elapsedRealtime()`)으로 들고 흐른 시간을 기준점에서 역산한다. **기준점 하나가 두 모드를 담는다** — 끝이 정해진 세션(포모·휴식)은 끝나는 시각, 스톱워치는 시작한 시각이라 재개가 기준점을 정지분만큼 뒤로 미는 계산이 두 모드에서 똑같이 옳다. **스톱워치는 `plannedMillis`가 `null`**이고 그 값 하나가 완료 전이의 유무(`phase`)와 표시 방향(`displaySeconds`)을 함께 가른다. 기록에 들어갈 값은 `FocusSegment`가 갖는다.
+- `TimerSession` — 기준점을 **단조 축**(`SystemClock.elapsedRealtime()`)으로 들고 흐른 시간을 기준점에서 역산한다. **기준점 하나가 두 모드를 담는다** — 끝이 정해진 세션(포모·휴식)은 끝나는 시각, 스톱워치는 시작한 시각이라 재개가 기준점을 정지분만큼 뒤로 미는 계산이 두 모드에서 똑같이 옳다. **스톱워치는 `plannedMillis`가 `null`**이고 그 값 하나가 완료 전이의 유무(`phase`)와 표시 방향(`displaySeconds`)을 함께 가른다. 기록에 들어갈 값은 `FocusSegment`가 갖고, `isSample`도 구간 시작 시점 값을 든다 — 이벤트 시점에 DB를 다시 읽으면 삭제된 행에서 조용히 false가 된다.
 - `FocusSegment` — 흐르고 있는 집중 구간. 세션에 `segment: FocusSegment?`로 얹히고 **`null`이 "남길 구간이 없다"는 뜻**이라 "휴식은 기록하지 않는다"가 런타임 분기가 아니라 타입으로 표현된다.
 - 구간을 기록으로 조립하는 `TimerSession.segmentRecord`·`segmentConfirmedAt`은 서비스가 아니라 도메인에 둔다 — 이 판정이 유닛 테스트로 잡혀야 한다(`TimerSessionTest`).
 - `TimerPhase`·`phase(nowElapsed)` — 다섯 상태를 세션 값에서 파생한다. 화면과 알림이 이 한 함수를 함께 본다.
-- `Task`·`Subtask` — `TaskEntity`에서 타이머가 읽는 만큼만 옮긴 모델. `Task.estimatedMinutes`는 계측이 시작 시 예상값을 찍으려고만 읽는다 — 타이머 목표 시간과 작업 예상 시간은 별개다.
+- `Task`·`Subtask` — `TaskEntity`에서 타이머가 읽는 만큼만 옮긴 모델. `Task.estimatedMinutes`는 계측이 시작 시 예상값을 찍으려고만 읽는다 — 타이머 목표 시간과 작업 예상 시간은 별개다. `Task.isSample`은 계측 전용이다.
 
 ### data/
 - `local/SessionLocalDataSource`(`@Singleton`) — **세션 상태의 소유자.** 서비스는 세션 수명의 앵커일 뿐 상태를 들지 않는다.
@@ -64,7 +64,7 @@
 - **알림 액션 `PendingIntent`는 `getForegroundService`** — 그 경로에서 세션이 없으면 알림만 내린다.
 - **서비스 유형은 `specialUse`**(`FOREGROUND_SERVICE_SPECIAL_USE`) — 다른 유형은 최대 180분 포모나 이 용도와 맞지 않는다. 사유 property 이름 제약은 매니페스트 주석에 있다. Play Console의 유형 심사는 프로덕션 트랙 제출 시점의 별도 항목이다.
 - **여는 Activity는 FQCN 문자열**(`com.untangle.app.MainActivity`) — 이 모듈은 `app`을 의존할 수 없다. Activity 리네임 시 동반 수정 대상이다.
-- **계측은 서비스와 Repository가 찍는다 — 저장소 전역 규율("계측 호출은 ViewModel만")의 명시적 예외다.** 서비스는 화면 수명과 별개인 세션 시작/종료를, 저장 Repository는 DB 성공을 기준으로 구간·상태 변경을 기록한다. 이벤트는 `TimerAnalytics.kt`, 계산 계약·한계는 `docs/analytics/planning-metrics.md`.
+- **계측은 서비스와 Repository가 찍는다 — 저장소 전역 규율("계측 호출은 ViewModel만")의 명시적 예외다.** 서비스는 화면 수명과 별개인 세션 시작/종료를, 저장 Repository는 DB 성공을 기준으로 구간·상태 변경을 기록한다. `task_id`를 싣는 이벤트(`focus_session_started`·`focus_session_ended`·`focus_record_saved`·`task_status_changed`)는 `is_sample`도 싣는다. 이벤트는 `TimerAnalytics.kt`, 계산 계약·한계는 `docs/analytics/planning-metrics.md`.
 
 ## 관련 모듈
 - `:core:database` — `TaskDao`/`TaskEntity`(할 일 읽기·상태/누적 쓰기)·`FocusRecordDao`/`FocusRecordEntity`·`TransactionRunner`(두 쓰기를 묶는 seam)의 정의처.

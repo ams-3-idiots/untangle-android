@@ -17,6 +17,7 @@ interface FocusRecordDao {
     /**
      * 아직 서버로 올리지 않은 구간. 판정은 `focus_record_upload_state` 에 짝이 있는지 하나뿐이다 —
      * 타이머의 `session_id` 로 중복을 제거하지 않는다. 한 번의 타이머 실행이 여러 구간을 만든다.
+     * root 가 샘플 행인 구간은 뺀다(`tasks` 행이 없는 구간은 업로드 대상이다).
      *
      * [limit] 이 음수면 상한이 없다(SQLite `LIMIT` 의미).
      */
@@ -26,6 +27,10 @@ interface FocusRecordDao {
         LEFT JOIN focus_record_upload_state
                ON focus_record_upload_state.record_id = focus_records.id
         WHERE focus_record_upload_state.record_id IS NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM tasks
+              WHERE tasks.id = focus_records.root_task_id AND tasks.is_sample = 1
+          )
         ORDER BY focus_records.created_at, focus_records.id
         LIMIT :limit
         """,

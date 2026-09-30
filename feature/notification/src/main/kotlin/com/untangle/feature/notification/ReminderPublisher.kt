@@ -43,11 +43,12 @@ internal class ReminderPublisher(
         if (!row.isRemindable()) return
         val remindAt = row.remindAt ?: return
         if (Instant.parse(remindAt).toEpochMilli() != scheduledAtMillis) return
-        if (notifier.notify(row.id, row.title, Instant.parse(remindAt))) {
-            analytics.logReminderShown(row.id, delaySecondsSince(remindAt), remindAt)
+        if (notifier.notify(row.id, row.title, Instant.parse(remindAt), row.isSample)) {
+            analytics.logReminderShown(row.id, row.isSample, delaySecondsSince(remindAt), remindAt)
         } else {
             analytics.logEvent("reminder_blocked", mapOf(
                 "task_id" to row.id,
+                "is_sample" to row.isSample,
                 "reservation_id" to reminderReservationId(row.id, remindAt),
                 "reason" to "notifications_disabled",
             ))

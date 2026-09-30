@@ -59,7 +59,7 @@ class RevisitViewModelTest {
                     subtask(id = "s2", parentId = "p1"),
                 ),
             ),
-            todo(id = "p2"),
+            todo(id = "p2", isSample = true),
         )
         val vm = viewModel()
 
@@ -70,6 +70,7 @@ class RevisitViewModelTest {
         val first = events.first()
         assertThat(first["task_id"]).isEqualTo("p1")
         assertThat(first["parent_id"]).isNull()
+        assertThat(first["is_sample"]).isEqualTo(false)
         assertThat(first["from"]).isEqualTo("active")
         assertThat(first["to"]).isEqualTo("archived")
         assertThat(first["reset_date"]).isEqualTo(today)
@@ -77,6 +78,7 @@ class RevisitViewModelTest {
         assertThat(first["completed_subtasks"]).isEqualTo(1)
         val second = events.last()
         assertThat(second["task_id"]).isEqualTo("p2")
+        assertThat(second["is_sample"]).isEqualTo(true)
         assertThat(second["subtask_count"]).isEqualTo(0)
         assertThat(second["completed_subtasks"]).isEqualTo(0)
     }

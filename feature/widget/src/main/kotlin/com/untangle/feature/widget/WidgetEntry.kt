@@ -25,6 +25,7 @@ sealed interface WidgetEntry {
     data class OpenTodo(
         val taskId: String,
         val logicalDay: String?,
+        val isSample: Boolean,
         override val remainingCount: Int?,
     ) : WidgetEntry {
         val isCurrentLogicalDay: Boolean
@@ -36,6 +37,7 @@ private const val HOME_HOST = "home"
 private const val ADD_HOST = "add"
 private const val TASK_HOST = "task"
 private const val DAY_PARAM = "day"
+private const val IS_SAMPLE_PARAM = "is_sample"
 private const val REMAINING_PARAM = "remaining"
 
 fun widgetEntryFrom(uri: Uri?): WidgetEntry? {
@@ -50,6 +52,7 @@ fun widgetEntryFrom(uri: Uri?): WidgetEntry? {
                 WidgetEntry.OpenTodo(
                     taskId = it,
                     logicalDay = uri.getQueryParameter(DAY_PARAM),
+                    isSample = uri.getBooleanQueryParameter(IS_SAMPLE_PARAM, false),
                     remainingCount = remaining,
                 )
             }
@@ -62,10 +65,11 @@ internal fun widgetHomeUri(remainingCount: Int): Uri = widgetUri(HOME_HOST, rema
 internal fun widgetAddUri(remainingCount: Int): Uri = widgetUri(ADD_HOST, remainingCount)
 
 /** task마다, 그리고 날짜마다 URI identity가 달라야 PendingIntent가 서로를 덮어쓰지 않는다. */
-internal fun widgetTaskUri(taskId: String, logicalDay: String, remainingCount: Int): Uri =
+internal fun widgetTaskUri(taskId: String, logicalDay: String, isSample: Boolean, remainingCount: Int): Uri =
     widgetUri("$TASK_HOST/$taskId", remainingCount)
         .buildUpon()
         .appendQueryParameter(DAY_PARAM, logicalDay)
+        .appendQueryParameter(IS_SAMPLE_PARAM, isSample.toString())
         .build()
 
 private fun widgetUri(path: String, remainingCount: Int): Uri =

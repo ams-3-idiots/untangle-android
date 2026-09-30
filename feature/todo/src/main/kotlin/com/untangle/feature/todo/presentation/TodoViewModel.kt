@@ -165,11 +165,12 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.EditOpened(intent.id))
                 analyticsHelper.logTaskDetailViewed(
                     taskId = intent.id,
+                    isSample = isSampleTodo(intent.id),
                     isSplit = currentState.items.firstOrNull { it.id == intent.id }
                         ?.subtasks?.isNotEmpty(),
                 )
                 currentState.edit?.let { edit ->
-                    analyticsHelper.logTodoEditOpened(edit.origin.id, edit.origin.subtasks.isNotEmpty())
+                    analyticsHelper.logTodoEditOpened(edit.origin.id, edit.origin.isSample, edit.origin.subtasks.isNotEmpty())
                 }
             }
 
@@ -208,10 +209,11 @@ internal class TodoViewModel @Inject constructor(
                     try {
                         val remindAt = intent.remindAt?.atLogicalToday()
                         val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, remindAt)
-                        if (!added.isReminderRejected) analyticsHelper.logReminderChanged(added.id, null, remindAt)
+                        if (!added.isReminderRejected) analyticsHelper.logReminderChanged(added.id, isSample = false, before = null, after = remindAt)
                         analyticsHelper.logTaskCreated(
                             taskId = added.id,
                             parentId = null,
+                            isSample = false,
                             sizeAtCreation = intent.estimatedMinutes,
                             titleLength = intent.title.trim().length,
                             memoLength = intent.memo.orEmpty().trim().length,
@@ -405,6 +407,7 @@ internal class TodoViewModel @Inject constructor(
                     analyticsHelper.logTaskCreated(
                         taskId = row.id,
                         parentId = saved.id,
+                        isSample = edit.origin.isSample,
                         sizeAtCreation = row.estimatedMinutes,
                         titleLength = row.title.length,
                         memoLength = 0,
@@ -413,6 +416,7 @@ internal class TodoViewModel @Inject constructor(
                         analyticsHelper.logTaskStatusChanged(
                             taskId = row.id,
                             parentId = saved.id,
+                            isSample = edit.origin.isSample,
                             from = TaskStatus.ACTIVE,
                             to = TaskStatus.DONE,
                             sizeAtCreation = row.estimatedMinutes,
@@ -430,7 +434,12 @@ internal class TodoViewModel @Inject constructor(
                 if (result.isReminderRejected) {
                     notifyReminderRejected()
                 } else {
-                    analyticsHelper.logReminderChanged(edit.origin.id, edit.origin.remindAt, saved.remindAt)
+                    analyticsHelper.logReminderChanged(
+                        taskId = edit.origin.id,
+                        isSample = edit.origin.isSample,
+                        before = edit.origin.remindAt,
+                        after = saved.remindAt,
+                    )
                 }
             }
         }
@@ -443,6 +452,7 @@ internal class TodoViewModel @Inject constructor(
             analyticsHelper.logTaskStatusChanged(
                 taskId = origin.id,
                 parentId = null,
+                isSample = origin.isSample,
                 from = origin.status,
                 to = draft.status,
                 sizeAtCreation = origin.estimatedMinutes,
@@ -458,6 +468,7 @@ internal class TodoViewModel @Inject constructor(
                 analyticsHelper.logTaskStatusChanged(
                     taskId = stored.id,
                     parentId = origin.id,
+                    isSample = origin.isSample,
                     from = statusOf(stored.isDone),
                     to = statusOf(row.isDone),
                     sizeAtCreation = stored.estimatedMinutes,
@@ -574,6 +585,7 @@ internal class TodoViewModel @Inject constructor(
             analyticsHelper.logNowCardSwapped(
                 taskId = now.id,
                 parentId = now.parentIdOrNull(),
+                isSample = isSampleTodo(now.todoId),
                 sentBackCount = count,
             )
             if (count >= RENEGOTIATE_AT) {
@@ -597,6 +609,7 @@ internal class TodoViewModel @Inject constructor(
         analyticsHelper.logNowCardRenegotiated(
             taskId = sheet.actionId,
             parentId = sheet.todoId.takeIf { it != sheet.actionId },
+            isSample = isSampleTodo(sheet.todoId),
             answer = answer,
         )
         clearSentBackCount(sheet.actionId)
@@ -669,6 +682,7 @@ internal class TodoViewModel @Inject constructor(
                 analyticsHelper.logNextPicked(
                     taskId = actionId,
                     parentId = picked.parentId,
+                    isSample = isSampleTodo(picked.parentId),
                     kind = if (picked is PickCandidateUiState.Set) PickedKind.SET else PickedKind.SINGLE,
                 )
             }
@@ -676,6 +690,10 @@ internal class TodoViewModel @Inject constructor(
     }
 
     private fun ActionUiState.parentIdOrNull(): String? = todoId.takeIf { it != id }
+
+    /** 홈 스냅샷에 없으면 false — 계측 기본값이지 비샘플 단정이 아니다. */
+    private fun isSampleTodo(todoId: String): Boolean =
+        currentState.items.firstOrNull { it.id == todoId }?.isSample ?: false
 
     private fun onToggleSubtask(subtask: Subtask) {
         if (subtask.isDone) {
@@ -736,6 +754,8 @@ internal class TodoViewModel @Inject constructor(
         } else {
             null
         }
+        val owner = parent ?: items.firstOrNull { p -> p.subtasks.any { it.id == id } }
+        val isSample = owner?.isSample ?: false
         val stepStatus = step?.let { if (it.isDone) TaskStatus.DONE else TaskStatus.ACTIVE }
         val resolvedFrom = parent?.status ?: stepStatus ?: from
         val sizeAtCreation = parent?.estimatedMinutes ?: step?.estimatedMinutes
@@ -746,6 +766,7 @@ internal class TodoViewModel @Inject constructor(
             analyticsHelper.logTaskStatusChanged(
                 taskId = id,
                 parentId = step?.parentId,
+                isSample = isSample,
                 from = resolvedFrom,
                 to = to,
                 sizeAtCreation = sizeAtCreation,

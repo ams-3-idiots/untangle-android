@@ -22,6 +22,7 @@ internal fun TaskEntity.toDomain(): Todo = Todo(
     subtasks = emptyList(),
     focusedSeconds = focusedSeconds,
     completedAt = completedAt.toInstantOrNull(),
+    isSample = isSample,
 )
 
 /**

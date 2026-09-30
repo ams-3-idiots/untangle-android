@@ -67,6 +67,7 @@ internal fun AnalyticsHelper.logTaskCreated(task: CreatedTask, source: CardType?
     params = mapOf(
         PARAM_ONBOARDING to true,
         PARAM_TASK_ID to task.id,
+        PARAM_IS_SAMPLE to false,
         PARAM_SOURCE to source?.wire,
         PARAM_SIZE_AT_CREATION to task.estimatedMinutes,
         PARAM_TITLE_LENGTH to task.titleLength,
@@ -80,6 +81,7 @@ internal fun AnalyticsHelper.logTaskSplitSaved(taskId: String, subtaskCount: Int
     params = mapOf(
         PARAM_ONBOARDING to true,
         PARAM_TASK_ID to taskId,
+        PARAM_IS_SAMPLE to false,
         PARAM_SUBTASK_COUNT to subtaskCount,
     ),
 )
@@ -103,6 +105,7 @@ private const val PARAM_TEXT_LENGTH = "text_length"
 private const val PARAM_CARD_TYPE = "card_type"
 private const val PARAM_OFFERED_COUNT = "offered_count"
 private const val PARAM_TASK_ID = "task_id"
+private const val PARAM_IS_SAMPLE = "is_sample"
 private const val PARAM_MEMO_LENGTH = "memo_length"
 private const val PARAM_PARENT_ID = "parent_id"
 private const val PARAM_SOURCE = "source"

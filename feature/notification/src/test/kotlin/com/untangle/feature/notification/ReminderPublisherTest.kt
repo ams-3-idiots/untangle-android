@@ -16,20 +16,25 @@ import java.time.Instant
 private class RecordingNotifier : ReminderNotifier {
     val posted = mutableListOf<Triple<String, String, Instant>>()
 
+    val sampleFlags = mutableListOf<Boolean>()
+
     var enabled = true
 
-    override fun notify(taskId: String, title: String, remindAt: Instant): Boolean {
+    override fun notify(taskId: String, title: String, remindAt: Instant, isSample: Boolean): Boolean {
         if (!enabled) return false
         posted += Triple(taskId, title, remindAt)
+        sampleFlags += isSample
         return true
     }
 }
 
 private class RecordingAnalytics : AnalyticsHelper {
     val events = mutableListOf<String>()
+    val params = mutableListOf<Map<String, Any?>>()
 
     override fun logEvent(type: String, params: Map<String, Any?>) {
         events += type
+        this.params += params
     }
 
     override fun setUserId(id: String?) = Unit
@@ -55,6 +60,29 @@ class ReminderPublisherTest {
         assertThat(notifier.posted)
             .containsExactly(Triple("t1", "할 일", Instant.parse(past)))
         assertThat(analytics.events).containsExactly("reminder_shown")
+        assertThat(analytics.params.single()["is_sample"]).isEqualTo(false)
+        assertThat(notifier.sampleFlags).containsExactly(false)
+    }
+
+    @Test
+    fun `샘플 행의 게시는 알림과 reminder_shown 에 is_sample true 를 싣는다`() = runTest {
+        stored(task(isSample = true))
+
+        publisher().publish("t1", Instant.parse(past).toEpochMilli())
+
+        assertThat(notifier.sampleFlags).containsExactly(true)
+        assertThat(analytics.params.single()["is_sample"]).isEqualTo(true)
+    }
+
+    @Test
+    fun `샘플 행의 알림 차단은 reminder_blocked 에 is_sample true 를 싣는다`() = runTest {
+        stored(task(isSample = true))
+        notifier.enabled = false
+
+        publisher().publish("t1", Instant.parse(past).toEpochMilli())
+
+        assertThat(analytics.events).containsExactly("reminder_blocked")
+        assertThat(analytics.params.single()["is_sample"]).isEqualTo(true)
     }
 
     @Test
@@ -125,6 +153,7 @@ class ReminderPublisherTest {
     private fun task(
         title: String = "할 일",
         status: String = "active",
+        isSample: Boolean = false,
     ) = TaskEntity(
         id = "t1",
         title = title,
@@ -134,5 +163,6 @@ class ReminderPublisherTest {
         updatedAt = past,
         // 알람이 울린 시점이라 예약 시각은 이미 과거다.
         remindAt = past,
+        isSample = isSample,
     )
 }

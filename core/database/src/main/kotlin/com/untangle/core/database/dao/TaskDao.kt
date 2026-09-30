@@ -320,6 +320,8 @@ interface TaskDao {
      * soft delete 불변식(`deleted_at IS NULL` 가드)의 문서화 예외다 — 지워진 행이야말로 서버에
      * 삭제를 알려야 하므로 결과에 실려 와야 한다.
      *
+     * 샘플 행(`is_sample = 1`, 하위 작업 포함, 생성·수정·삭제 모두)은 서버에 없어야 하므로 빠진다.
+     *
      * 부모가 자식보다 먼저 나온다. 서버가 자식의 `parentId`로 같은 사용자의 최상위 행을 찾으므로
      * 자식을 먼저 보내면 그 요청이 거절된다.
      *
@@ -330,9 +332,10 @@ interface TaskDao {
         """
         SELECT tasks.* FROM tasks
         LEFT JOIN task_sync_state ON task_sync_state.task_id = tasks.id
-        WHERE task_sync_state.task_id IS NULL
-           OR task_sync_state.synced_updated_at IS NULL
-           OR task_sync_state.synced_updated_at != tasks.updated_at
+        WHERE tasks.is_sample = 0
+          AND (task_sync_state.task_id IS NULL
+               OR task_sync_state.synced_updated_at IS NULL
+               OR task_sync_state.synced_updated_at != tasks.updated_at)
         ORDER BY tasks.parent_id IS NOT NULL, tasks.created_at, tasks.id
         LIMIT :limit
         """,

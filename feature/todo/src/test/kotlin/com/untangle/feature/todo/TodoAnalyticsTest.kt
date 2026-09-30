@@ -38,6 +38,7 @@ class TodoAnalyticsTest {
         val fields = "title,memo,estimate,status,remind_at,subtask_title,subtask_deleted,subtask_added,subtask_status"
         assertThat(params).containsExactly(
             "task_id", "parent",
+            "is_sample", false,
             "fields", fields,
             "is_split", true,
             "memo_length", "새 메모".length,

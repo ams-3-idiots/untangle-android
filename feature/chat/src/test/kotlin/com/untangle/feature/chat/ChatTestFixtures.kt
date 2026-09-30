@@ -15,6 +15,7 @@ internal fun taskEntity(
     parentId: String? = null,
     sortOrder: Long = 1024L,
     remindAt: String? = null,
+    isSample: Boolean = false,
     createdAt: String = "2026-07-13T00:00:00.000Z",
     updatedAt: String = "2026-07-13T00:00:00.000Z",
 ): TaskEntity = TaskEntity(
@@ -28,6 +29,7 @@ internal fun taskEntity(
     parentId = parentId,
     sortOrder = sortOrder,
     remindAt = remindAt,
+    isSample = isSample,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )

@@ -197,6 +197,35 @@ class DatabaseMigrationPolicyTest {
         assertThat(state.second).isEqualTo(0)
     }
 
+    @Test
+    fun `a shipped version 10 database keeps its rows and marks none of them as sample`() {
+        seedVersion10Database()
+
+        val database = buildUntangleDatabase(context, DB_NAME)
+        val rows = try {
+            database.openHelper.writableDatabase
+                .query("SELECT id, title, sort_order, created_at, updated_at, is_sample FROM tasks ORDER BY id")
+                .use { cursor ->
+                    buildList {
+                        while (cursor.moveToNext()) {
+                            add(
+                                listOf(
+                                    cursor.getString(0), cursor.getString(1), cursor.getLong(2),
+                                    cursor.getString(3), cursor.getString(4), cursor.getInt(5),
+                                ),
+                            )
+                        }
+                    }
+                }
+        } finally {
+            database.close()
+        }
+
+        assertThat(rows).containsExactly(
+            listOf("live", SEEDED_TITLE, 1024L, SEEDED_AT, SEEDED_AT, 0),
+            listOf("other", "another task", 2048L, SEEDED_AT, SEEDED_AT, 0),
+        ).inOrder()
+    }
 
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
@@ -275,6 +304,23 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
+    /** version 10 스키마 — `tasks`에 `is_sample`이 아직 없다. */
+    private fun seedVersion10Database() {
+        val file = context.getDatabasePath(DB_NAME)
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            (VERSION_8_DDL + TASK_SYNC_STATE_DDL + FOCUS_RECORD_UPLOAD_STATE_DDL).forEach(db::execSQL)
+            db.execSQL(
+                """
+                INSERT INTO tasks (id, title, sort_order, created_at, updated_at)
+                VALUES ('live', '$SEEDED_TITLE', 1024, '$SEEDED_AT', '$SEEDED_AT'),
+                       ('other', 'another task', 2048, '$SEEDED_AT', '$SEEDED_AT')
+                """,
+            )
+            db.version = 10
+        }
+    }
+
     private fun readSeededRowCount(): Int =
         SQLiteDatabase.openDatabase(
             context.getDatabasePath(DB_NAME).path,
@@ -291,7 +337,7 @@ class DatabaseMigrationPolicyTest {
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 11
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 12
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
@@ -340,6 +386,14 @@ class DatabaseMigrationPolicyTest {
                 "`measurement_status` TEXT NOT NULL, `last_server_revision` INTEGER, " +
                 "`synced_updated_at` TEXT, PRIMARY KEY(`task_id`), " +
                 "FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+
+        // `schemas/com.untangle.core.database.UntangleDatabase/10.json` 의 createSql 그대로.
+        val FOCUS_RECORD_UPLOAD_STATE_DDL = listOf(
+            "CREATE TABLE IF NOT EXISTS `focus_record_upload_state` (`record_id` TEXT NOT NULL, " +
+                "`uploaded_at` TEXT NOT NULL, PRIMARY KEY(`record_id`), " +
+                "FOREIGN KEY(`record_id`) REFERENCES `focus_records`(`id`) " +
                 "ON UPDATE NO ACTION ON DELETE CASCADE )",
         )
     }
