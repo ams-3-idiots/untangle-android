@@ -403,6 +403,15 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `getSplitTargetTitle refuses a sample task`() = runTest {
+        coEvery { dao.getTask("sample") } returns taskEntity("sample", isSample = true)
+        coEvery { dao.getTask("t1") } returns taskEntity("t1")
+
+        assertThat(repo.getSplitTargetTitle("sample")).isNull()
+        assertThat(repo.getSplitTargetTitle("t1")).isNotNull()
+    }
+
+    @Test
     fun `sessionTasks keeps only active subtasks, in sort order`() = runTest {
         coEvery { dao.getTasksPlannedFor(any()) } returns listOf(taskEntity("t1"))
         coEvery { dao.observeSubtasks("t1") } returns flowOf(
