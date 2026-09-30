@@ -431,6 +431,20 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `설명용 할 일의 쪼개기는 id 없이 splitIntro로 챗을 연다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(parent.copy(isSample = true))))
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+            vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s1"))
+            vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
+            vm.handleIntent(TodoContract.Intent.SplitTodo)
+            assertThat(awaitItem()).isEqualTo(
+                TodoContract.SideEffect.Navigate(ChatRoute(splitIntro = true, source = "detail_split")),
+            )
+        }
+    }
+
+    @Test
     fun `외부 추가 진입은 열려 있던 편집 시트를 대체한다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
