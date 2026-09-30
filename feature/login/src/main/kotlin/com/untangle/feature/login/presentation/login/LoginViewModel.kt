@@ -23,6 +23,18 @@ internal class LoginViewModel @Inject constructor(
 
     override fun handleIntent(intent: LoginContract.Intent) {
         when (intent) {
+            LoginContract.Intent.NextTapped ->
+                if (!currentState.isLoading && currentState.page < LoginContract.LAST_PAGE) {
+                    dispatch(LoginContract.Event.PageChanged(currentState.page + 1))
+                }
+
+            // 장 정착 계측은 이 한 곳에서만 보낸다 — NextTapped도 정착 후 여기로 돌아온다.
+            is LoginContract.Intent.PageSettled -> if (!currentState.isLoading) {
+                val page = intent.page.coerceIn(0, LoginContract.LAST_PAGE)
+                dispatch(LoginContract.Event.PageChanged(page))
+                analytics.logEvent("intro_page_viewed", mapOf("page" to (page + 1).toString()))
+            }
+
             LoginContract.Intent.TermsTapped ->
                 analytics.logEvent("login_link_tapped", mapOf("which" to "terms"))
 
@@ -76,6 +88,7 @@ internal class LoginViewModel @Inject constructor(
         state: LoginContract.State,
         event: LoginContract.Event,
     ): LoginContract.State = when (event) {
+        is LoginContract.Event.PageChanged -> state.copy(page = event.page)
         LoginContract.Event.LoginStarted -> state.copy(isLoading = true)
         LoginContract.Event.LoginFinished -> state.copy(isLoading = false)
     }

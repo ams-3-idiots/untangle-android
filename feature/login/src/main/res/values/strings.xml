@@ -1,8 +1,13 @@
 <resources>
-    <string name="login_hero_title">생각을 정리하고,\n바로 시작해보세요</string>
-    <string name="login_hero_subtitle">Untangle과 함께 할 일을 잘게 나눠\n오늘 할 하나를 정해요</string>
+    <string name="login_intro_1_title">막막한 일도\n시작할 수 있게 쪼개 드려요</string>
+    <string name="login_intro_1_body">할 일을 말하면 바로 시작할 수 있는\n작은 단계로 나눠요</string>
+    <string name="login_intro_2_title">지금은\n이것 하나만 하면 돼요</string>
+    <string name="login_intro_2_body">하나씩 체크하면 각 단계에\n실제로 걸린 시간이 기록돼요</string>
+    <string name="login_intro_3_title">잊어버려도\n제때 다시 알려 드려요</string>
+    <string name="login_intro_3_body">정한 시각에 알림이 오고, 홈 화면\n위젯에서 바로 확인하고 체크할 수 있어요</string>
+    <string name="login_intro_next">다음</string>
 
-    <!-- 이 화면의 유일한 CTA — 계정 없이 게스트 세션으로 바로 시작한다. -->
+    <!-- 인트로 3장의 CTA — 계정 없이 게스트 세션으로 바로 시작한다. -->
     <string name="login_guest_start">시작하기</string>
 
     <!-- 게스트 세션 발급 실패 스낵바. 분류는 LoginRepositoryImpl의 3분기(HTTP/오프라인/기타)가 정한다. -->
