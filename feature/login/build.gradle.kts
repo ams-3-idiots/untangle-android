@@ -41,6 +41,7 @@ dependencies {
     devImplementation(libs.retrofit.core)
 
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.lottie.compose)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)
