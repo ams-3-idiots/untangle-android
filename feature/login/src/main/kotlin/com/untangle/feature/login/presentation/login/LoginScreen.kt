@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleButtonRole
 import com.untangle.core.designsystem.component.UntangleButtonSize
@@ -64,36 +67,31 @@ internal fun LoginScreen(
         modifier = modifier
             .fillMaxSize()
             .systemBarsPadding()
-            .padding(horizontal = UntangleTheme.dimens.gutter),
+            // 위에서부터 고정 간격으로 쌓아 세 장의 버튼 높이를 맞춘다 — 화면이 짧거나 글자가 크면 넘치는 만큼 스크롤된다.
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = UntangleTheme.dimens.space6),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // dev 진입 버튼이 3장 하단을 차지하는 dev 빌드는 위 여백을 줄여 약관까지 한 화면에 담는다.
+        Spacer(Modifier.height(if (state.devSessionAvailable) UntangleTheme.dimens.space2 else UntangleTheme.dimens.space5))
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.weight(1f),
             userScrollEnabled = !state.isLoading,
         ) { index ->
             IntroPage(INTRO_PAGES[index])
         }
 
-        Spacer(Modifier.height(UntangleTheme.dimens.space4))
-        PageDots(pagerState = pagerState)
-        Spacer(Modifier.height(UntangleTheme.dimens.space4))
-
-        // 3장 전용 영역은 높이와 투명도를 함께 애니메이션한다 — 한 번에 생기면 Pager 높이가 줄어 화면이 툭 올라간다.
-        AnimatedVisibility(visible = state.isLastPage, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Column {
-                // 높이를 고정해 로딩 표시가 나타나고 사라질 때 버튼이 튀지 않게 한다.
-                Box(
-                    modifier = Modifier.height(UntangleTheme.dimens.space6).fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (state.isLoading) {
-                        UntangleLoadingDots()
-                    }
-                }
-                Spacer(Modifier.height(UntangleTheme.dimens.space2))
+        // 로딩 표시는 설명과 점 사이의 고정 간격 안에 띄운다 — 버튼 위에 자리를 더하면 3장만 버튼이 내려간다.
+        Box(
+            modifier = Modifier.height(44.dp).fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (state.isLoading) {
+                UntangleLoadingDots()
             }
         }
+        PageDots(pagerState = pagerState)
+        Spacer(Modifier.height(UntangleTheme.dimens.space6))
 
         UntangleButton(
             text = stringResource(if (state.isLastPage) R.string.login_guest_start else R.string.login_intro_next),
