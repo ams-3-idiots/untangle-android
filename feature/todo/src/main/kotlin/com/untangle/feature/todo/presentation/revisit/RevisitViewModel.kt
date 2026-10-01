@@ -15,10 +15,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/**
- * 판정은 **`init`에서 자동으로 돌지 않는다** — 호스트가 [resolve]를 명시 호출하고 ViewModel은
- * 중복만 막는다.
- */
 @HiltViewModel
 internal class RevisitViewModel @Inject constructor(
     private val resolveRevisit: ResolveRevisitUseCase,
