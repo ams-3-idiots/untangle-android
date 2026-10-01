@@ -17,7 +17,7 @@
 
 - **`todoEntry`는 값이 아니라 `State<…>`를 받는다**(`homeUncovered`와 외부 진입 pending 신호). Nav3 `NavDisplay`는 엔트리를 백스택 내용으로만 `remember`하므로 `entry { }`가 **값**을 캡처하면 백스택이 바뀌기 전까지 갱신되지 않는다 — 회고가 덮은 첫 컴포지션의 `false`가 굳어 챗 자동 오픈이 영영 막힌다. 같은 이유로 `RevisitHost`는 "지금 덮고 있는가"를 `content` 슬롯 **인자**로 넘긴다.
 - **`RevisitHost`의 `content()` 호출 자리는 한 곳**이다(덮는 쪽만 `AnimatedVisibility`). `when` 분기마다 호출하면 Compose가 다른 그룹으로 취급해 NavDisplay/Navigator 백스택이 유실된다.
-- "지금 챗을 띄워도 되는 상황인가"는 **호스트가 준다** — 온보딩 강제 시트·회고 덮임·챗 오버레이 개폐는 app만 아는 사실이다(배선은 `app/CLAUDE.md`).
+- "지금 챗을 띄워도 되는 상황인가"는 **호스트가 준다** — 회고 덮임·챗 오버레이 개폐는 app만 아는 사실이다(배선은 `app/CLAUDE.md`).
 
 ### 패키지
 | 패키지 | 내용 |
@@ -40,7 +40,7 @@
 
 ## 의존성
 - feature convention 주입: `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`.
-- 명시 선언: `core:database`(SSOT) · `core:datastore`(회고 표시 이력·피드백 마커·홈 카드 뷰의 덮어쓰기 값) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송 · `homeSentBackCounts` 맵 직렬화).
+- 명시 선언: `core:database`(SSOT) · `core:datastore`(회고 표시 이력·피드백 마커·홈 카드 뷰의 덮어쓰기 값·설치 시드일 읽기) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송 · `homeSentBackCounts` 맵 직렬화).
 - 금지: 다른 `feature:*`, `app`.
 
 ## 관례·함정

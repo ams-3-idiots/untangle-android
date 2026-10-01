@@ -45,7 +45,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - `chat_closed`는 시트의 실제 dispose에서 한 번 기록한다 — 구성 변경은 종료가 아니고, `onOpened`는 `onSheetShown()`이 새 계측 수명을 만든 `DisposableEffect`에서만 부른다(회전은 수명 유지, 프로세스 복원은 새 수명). `turns`는 그 열림에서 수락한 전송(저장 후 자동 발화 포함), `cards_saved`는 그 열림에서 시작해 닫히기 전 성공한 저장 수, `elapsed_ms`는 단조 시계다. 복원된 기록과 이전 열림에서 늦게 끝난 저장은 섞지 않는다.
 - `chat_card_edited`는 잠기지 않은 초안의 실제 변경 필드마다 하나이고 Room 갱신 행이 있을 때만 남긴다. `chat_report_submitted`는 서버 접수 성공에만 남긴다.
 - `task_created`는 `applyTurn`이 반환한 `CreatedTask`마다 한 번(카드 저장·자동 반영 공통, 새 쪼개기 부모 포함)이고 값은 삽입한 행에서 읽는다. outcome 불명인 자동 반영은 `source`를 생략한다. 새 하위 단계가 체크돼 있으면 `markDone`의 실제 active→done 전이와 교집합을 내 `task_status_changed`를 남긴다.
-- `task_created`·`chat_ai_thumbs_up`은 `feature:todo`·`feature:onboarding`·iOS와 **이름·파라미터를 공유하는 계약**이다 — 한쪽만 고치면 BigQuery에서 합쳐지지 않는다.
+- `task_created`·`chat_ai_thumbs_up`은 `feature:todo`·iOS와 **이름·파라미터를 공유하는 계약**이다 — 한쪽만 고치면 BigQuery에서 합쳐지지 않는다.
 - TTI trace `chat:turn`은 **이 슬라이스 소유**다. 개폐는 `ChatViewModel`, 단계는 `ChatRepositoryImpl`이 **이름 없는 `stage` 오버로드**로 찍는다(그 계층은 trace 이름을 모른다).
 
 ## 여기 두는 것
@@ -59,7 +59,6 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 
 ## 여기 두지 않는 것
 - 시트 개폐 결정(오버레이 라우팅) — app 라우터.
-- 강제 온보딩 챗 — `feature:onboarding` 소유다. chat에는 온보딩 진입·상태·계측이 없다.
 - 알림 예약 — `feature:notification`이 `TaskDao.observeRemindable()`을 구독해 `remind_at` 변경에 스스로 재동기화한다.
 
 ## 의존성

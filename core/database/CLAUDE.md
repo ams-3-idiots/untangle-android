@@ -5,7 +5,7 @@
 ## 역할
 - Room `Entity`/`DAO`/`Database`로 앱의 **공유 로컬 영속화**를 담당한다(offline-first SSOT). 순수 저장/조회 메커니즘(HOW)만 알고, "무엇을·왜 저장하는지"는 소비자 피처가 안다.
 - 테이블: `tasks`(홈 화면 unit of work) · `focus_records`(집중 타이머가 잰 구간) · `task_sync_state`(서버 동기화가 `tasks` 행마다 드는 값) · `focus_record_upload_state`(구간이 서버로 올라갔다는 표식).
-- 소비자: `feature:todo`·`chat`·`notification`·`timer`·`settings`·`onboarding`·`login`·`widget`·`sync`가 `implementation(projects.core.database)`로 직접 의존한다. 밖으로 나가는 심볼은 `TaskDao`·`FocusRecordDao`·`TaskSyncStateDao`·`FocusRecordUploadStateDao`·`TaskEntity`·`FocusRecordEntity`·`TaskSyncStateEntity`·`FocusRecordUploadStateEntity`·`MeasurementStatus`·`TransactionRunner`뿐이다.
+- 소비자: `feature:todo`·`chat`·`notification`·`timer`·`settings`·`login`·`widget`·`sync`가 `implementation(projects.core.database)`로 직접 의존한다. 밖으로 나가는 심볼은 `TaskDao`·`FocusRecordDao`·`TaskSyncStateDao`·`FocusRecordUploadStateDao`·`TaskEntity`·`FocusRecordEntity`·`TaskSyncStateEntity`·`FocusRecordUploadStateEntity`·`MeasurementStatus`·`TransactionRunner`뿐이다.
 
 ## 여기 두는 것
 
@@ -17,7 +17,7 @@
 | `dao/TaskDao`, `dao/FocusRecordDao` | public | Hilt 제공 대상이자 외부의 유일한 진입점(`UntangleDatabase` 직접 의존 금지). |
 | `dao/TaskSyncStateDao` | public | 동기화 상태 읽기·쓰기. 미전송 행을 고르는 쿼리는 `tasks`가 주어라 `TaskDao.getPendingSync`가 갖고, 샘플 행(`is_sample = 1`, 하위 작업 포함, 생성·수정·삭제 모두)은 여기서 빠진다. |
 | `model/FocusRecordUploadStateEntity`, `dao/FocusRecordUploadStateDao` | public | 구간 업로드 확인 표식. `focus_records.id`에 `ON DELETE CASCADE` FK — 초기화가 구간을 지우면 표식도 함께 사라진다. 미업로드 구간을 고르는 쿼리는 `FocusRecordDao.getPendingUpload`가 갖고, root 할 일이 샘플인 구간은 빠진다(`tasks` 행이 없는 구간은 대상이다). |
-| `TransactionRunner` | public | `suspend fun <T> run(block: suspend () -> T): T`. `UntangleDatabase`가 `internal`이라 피처가 직접 트랜잭션을 열 수 없어 두는 seam — chat·timer·onboarding이 여러 쓰기를 한 트랜잭션으로 묶는 데 쓴다. |
+| `TransactionRunner` | public | `suspend fun <T> run(block: suspend () -> T): T`. `UntangleDatabase`가 `internal`이라 피처가 직접 트랜잭션을 열 수 없어 두는 seam — chat·timer·login이 여러 쓰기를 한 트랜잭션으로 묶는 데 쓴다. |
 | `UntangleDatabase` | internal | `@Database(version = 11, exportSchema = true)`. DI만 생성. |
 | `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` 제공, **`Migration` 등록처**(`buildUntangleDatabase`). |
 

@@ -19,7 +19,7 @@
 | `entry_medium` | Entry medium | 사용자 | 2026-09-04 | `referral` \| `paid` \| `store_organic` \| `unknown` \| passthrough(#261 매핑) — iOS는 `unknown` | `InstallAttribution` (app) → `setUserProperty`, 설치당 1회 |
 | `entry_source` | Entry source | 사용자 | 2026-09-04 | `utm_source` 원값(`threads`·`instagram`·`google-play`…) \| `unknown` — iOS는 `appstore` | `InstallAttribution` (app), 설치당 1회 |
 | `widget_count` | Widget count | 사용자 | **_(미등록 — 배포와 같은 시점에 등록한다)_** | `0` \| `1` \| `2+` — 지금 홈 화면에 붙어 있는 위젯 개수를 세 값으로 접은 것 | `WidgetPresence`(`:feature:widget`) → `setUserProperty`. 앱 시작·첫 위젯 부착·위젯 삭제 시 **실제 개수를 읽어 덮어쓴다** |
-| `source` | _(등록 여부 미확인)_ | 이벤트 | _(미확인 — #191 이후 있던 키라 이미 등록됐을 수 있다. 카드 뷰 배포 시 콘솔에서 확인하고 없으면 등록)_ | `task_status_changed`: `card` \| `timer` \| `widget`(위젯 스택 #433) \| 없음(목록 체크) · `task_created`: `manual`(todo) \| `dump` \| `split`(chat·onboarding) | `feature:todo` `TodoAnalytics.kt` · `feature:timer` `TimerAnalytics.kt` · `feature:widget` `WidgetAnalytics.kt` · `feature:chat` `ChatAnalytics.kt` · `feature:onboarding` `OnboardingAnalytics.kt` |
+| `source` | _(등록 여부 미확인)_ | 이벤트 | _(미확인 — #191 이후 있던 키라 이미 등록됐을 수 있다. 카드 뷰 배포 시 콘솔에서 확인하고 없으면 등록)_ | `task_status_changed`: `card` \| `timer` \| `widget`(위젯 스택 #433) \| 없음(목록 체크) · `task_created`: `manual`(todo) \| `dump` \| `split`(chat) | `feature:todo` `TodoAnalytics.kt` · `feature:timer` `TimerAnalytics.kt` · `feature:widget` `WidgetAnalytics.kt` · `feature:chat` `ChatAnalytics.kt` |
 | `is_sample` | _(미등록)_ | 이벤트 | _(미등록 — 새 wire 이름. 지표를 콘솔에서 거르려면 등록, BigQuery만 쓰면 불필요)_ | `task_id`를 싣는 이벤트 전부: `true` \| `false`(설명용 할 일 여부. chat은 항상 `false`) | `feature:todo`·`timer`·`notification`·`widget`·`chat`의 `*Analytics.kt` |
 | `kind` | _(미등록)_ | 이벤트 | _(미등록 — 새 wire 이름. 카드 뷰 배포와 같은 시점에 등록)_ | `next_picked`: `set` \| `single` | `feature:todo` `TodoAnalytics.kt` |
 | `to` | _(등록 여부 미확인)_ | 이벤트 | _(미확인 — `source`와 같음)_ | `home_view_changed`: `card` \| `list` · `task_status_changed`: `active` \| `done` \| `archived`(기존) | `feature:todo` `TodoAnalytics.kt` |
@@ -46,7 +46,7 @@
 | `source` | Source | 이벤트 | 미확인 | 이벤트별 어휘: 챗 진입 · 피드백 경로 · 권한 요청 경로 · 작업 생성/복원 경로 |
 | `card_type` | Card type | 이벤트 | 미확인 | `dump` · `split`(현재 편집은 `split`만) |
 | `chip` | Chat chip | 이벤트 | 미확인 | `dump` · `split` |
-| `choice` | Onboarding choice | 이벤트 | 미확인 | `room` · `mail` · `trip` · `custom` |
+| `choice` | Onboarding choice | 이벤트 | 미확인 | `room` · `mail` · `trip` · `custom` — `onboarding_pick`이 싣던 값이고, 그 이벤트는 새 버전에서 전송되지 않는다(폐기) |
 | `type` | Response or feedback type | 이벤트 | 미확인 | `chat_turn_received`는 `chat` · `question` · `tasks` · `unknown`, 피드백은 해당 신고 유형 |
 | `report_type` | AI report type | 이벤트 | 미확인 | `INACCURATE` · `INCOMPLETE_RESPONSE` · `CONTENT_REPORT` · `OTHER` |
 | `field` | Edited card field | 이벤트 | 미확인 | `title` · `estimate` · `reminder` · `subtask` · `memo` |
@@ -59,6 +59,8 @@
 `source`와 `type`은 여러 이벤트가 재사용하므로 해당 이벤트명으로 필터한 뒤 해석한다. `session_id` · `turn_index` · `task_id` · `parent_id`는 BigQuery 조인용이며 맞춤 측정기준으로 일괄 등록하지 않는다. `elapsed_ms` · `text_length` · `memo_length` · `turns` · `cards_saved` · `task_count`는 숫자 파라미터다. GA4 UI 집계가 필요한 값만 기존 맞춤 측정항목을 확인해 등록한다.
 
 A/B 키·변형 문구와 서버 주제 라벨 계약이 없는 `onboarding_variant` · `chat_variant` · `topic`은 현재 코드에서 보내지 않는다. 실제 노출된 변형/서버 라벨과 연결한 뒤 등록한다.
+
+`onboarding_chat_entered`·`onboarding_pick`은 온보딩 채팅과 함께 사라져 새 버전에서 전송되지 않는다(폐기). `onboarding_completed`는 사용자가 자기 할 일을 처음 만든 순간이며 `feature:login`이 보낸다.
 
 ## 보고 ID
 

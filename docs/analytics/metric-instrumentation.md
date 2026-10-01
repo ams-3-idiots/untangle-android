@@ -8,7 +8,7 @@
 |---|---|---|
 | 어디서 챗을 열고 아무 행동 없이 닫는가 | app → ChatSheet | `chat_opened(source,onboarding=false)` · `chat_closed(turns,cards_saved,elapsed_ms)` |
 | 쏟아내기와 쪼개기 중 무엇을 고르는가 | ChatViewModel | `chat_chip_tapped(chip)` |
-| 온보딩 선택과 AI 응답이 맞는가 | OnboardingViewModel · 두 챗 Repository/VM | `onboarding_pick(choice,text_length)` · `chat_turn_received(type,task_count,turn_index,onboarding)` |
+| AI 응답이 맞는가 | 챗 Repository/VM | `chat_turn_received(type,task_count,turn_index,onboarding)` |
 | 어떤 AI 응답을 평가·신고했는가 | 응답 카드의 맥락 보존 | `chat_ai_thumbs_up` · `chat_report_submitted(session_id,turn_index,report_type)`에 해당 응답의 맥락 전달 |
 | 저장 전 카드의 무엇을 고치는가 | 챗 카드 편집 | `chat_card_edited(card_type,field)` |
 | 저장 후 계획을 어떻게 조정하는가 | Todo 편집 저장 성공 | `task_edited(task_id,fields,is_split,memo_length,elapsed_ms)` · `todo_edit_opened(task_id,is_split)` |
@@ -23,8 +23,8 @@
 
 - `chat_opened.source`는 `fab` · `auto_empty` · `revisit` · `detail_split` · `detail_split_more`다. 구버전 저장 키에 경로가 없으면 `unknown`이다. 알림 탭은 현재 할 일 상세를 여므로 `reminder_opened`로 수집하고 `chat_opened(source=reminder)`를 만들어 내지 않는다.
 - 챗을 열 때 불러온 과거 대화는 해당 열기의 발화·저장 횟수에 합치지 않는다. 구성 변경을 닫기로 세지 않는다. 프로세스 강제 종료는 정상 dispose/전송을 보장하지 않아 `chat_closed`가 없을 수 있다.
-- `session_id`는 해당 응답을 낸 실제 서버 AI 세션이다. `turn_index`는 서버 응답에 ordinal이 없어 클라이언트의 전송 순번을 보존한다(일반 챗은 로컬 대화, 온보딩은 ViewModel 수명 기준). 실패도 번호를 소비하고 내부 재시도는 같은 번호를 쓰므로 서버 저장 턴 순번과 동일하다고 가정하지 않는다. 서버의 정확한 턴 단위 조인에는 서버 계약 확인이 필요하며, 구버전 저장 메시지의 모르는 값은 생략한다.
-- 온보딩 선택의 `text_length`는 선택한 일/직접 입력한 내용의 길이다. 서버에 덧붙이는 쪼개기 요청 문구의 길이와 구분한다.
+- `session_id`는 해당 응답을 낸 실제 서버 AI 세션이다. `turn_index`는 서버 응답에 ordinal이 없어 클라이언트의 전송 순번을 보존한다(챗 로컬 대화 기준). 실패도 번호를 소비하고 내부 재시도는 같은 번호를 쓰므로 서버 저장 턴 순번과 동일하다고 가정하지 않는다. 서버의 정확한 턴 단위 조인에는 서버 계약 확인이 필요하며, 구버전 저장 메시지의 모르는 값은 생략한다.
+- 온보딩 채팅은 없다. `onboarding_chat_entered`·`onboarding_pick`은 새 버전에서 전송되지 않는다(폐기). `onboarding_completed`는 사용자가 **자기 할 일을 처음 만든 순간**이며 `feature:login`의 `OnboardingCompletion`이 보낸다. 다른 이벤트의 `onboarding` 파라미터는 늘 `false`인 상수이고, GA4 First value·Engaged의 `onboarding = false` 필터가 읽으므로 값을 유지한다.
 - 새 부모·하위 작업의 `task_created`는 저장 트랜잭션이 실제로 삽입한 행만 기록한다. 기존 부모를 다시 쪼개거나 같은 카드를 다시 저장해도 새 생성으로 세지 않는다. 보관함 복원 역시 미삭제 최상위 `archived` 행이 실제 전이한 경우만 `source=archive_restore`로 기록한다. 분석 분모는 사용자·논리 날짜·`task_id`별로 중복 제거한다.
 - 저장 전 `chat_card_edited`는 현재 편집 표면인 쪼개기 카드(`card_type=split`)에서 변경된 필드마다 한 건씩 보낸다. 단순 편집 시트 열기·무변경 저장은 제외한다.
 - `task_edited.fields`는 실제 저장된 결과와 편집 시작값을 비교한다. 바뀐 값이 없으면 수정 이벤트를 보내지 않는다. `is_split`은 수정 전 하위 작업 유무여서 마지막 하위 작업을 삭제한 경우도 분석할 수 있다.
@@ -34,7 +34,6 @@
 
 ## 조건이 없어 구현하지 않는 항목
 
-- `onboarding_sheet_dismiss_attempted`: 현재 강제 시트는 `sheetGesturesEnabled=false`로 드래그 인식 자체가 없다. 거부 콜백에 이벤트를 붙여도 드래그를 측정할 수 없으므로 설계의 조건대로 Clarity를 사용한다.
 - `onboarding_variant` · `chat_variant`: Remote Config 배선과 실제 변형 문구/노출 계약이 없다. 가상의 `control` 값을 보내지 않는다. 실험 구현 시 노출된 값과 같은 지점에서 연결한다.
 - P2: 서버의 동기화 전이 시각·`planned_for`·생성 경로, 주제 분류·라벨, AI 서버 로그, 신고 분류는 Android에서 임의로 만들 수 없다. 해당 서버 계약이 필요하다.
 
@@ -50,4 +49,4 @@
 
 AI 서버 응답·카드 저장·신고/피드백 전송은 유닛 테스트 범위이며 이번 에뮬레이터 검증에서 실제 요청을 보내지 않았다. GA4 콘솔 등록·SDK 수신 확인·대시보드 생성은 수행하지 않았다.
 
-배포 전에 맞춤 정의를 확인하고 실제 등록일을 등재한다. `devDebug`는 logcat 전용이므로 Firebase 수신 검증은 `devRelease`의 dev 프로젝트 DebugView에서 진행한다. 신규 설치 온보딩 → 직접 입력/선택 → AI 응답 → 이전 카드 평가/신고, 챗의 각 진입 경로 → 칩 → 편집 → 저장 → 닫기, 할 일 메모·하위 추가/수정/삭제, 보관함 복원, 권한 거절/허용·설정 복귀·토글, 두 피드백 경로를 확인한다. 원문이 없고 성공 이벤트가 실패 때 남지 않는지도 확인한다.
+배포 전에 맞춤 정의를 확인하고 실제 등록일을 등재한다. `devDebug`는 logcat 전용이므로 Firebase 수신 검증은 `devRelease`의 dev 프로젝트 DebugView에서 진행한다. 신규 설치의 첫 할 일 생성(`onboarding_completed`), 챗의 AI 응답 → 이전 카드 평가/신고, 챗의 각 진입 경로 → 칩 → 편집 → 저장 → 닫기, 할 일 메모·하위 추가/수정/삭제, 보관함 복원, 권한 거절/허용·설정 복귀·토글, 두 피드백 경로를 확인한다. 원문이 없고 성공 이벤트가 실패 때 남지 않는지도 확인한다.
