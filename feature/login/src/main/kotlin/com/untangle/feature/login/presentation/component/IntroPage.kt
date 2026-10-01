@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -31,14 +31,15 @@ import com.untangle.feature.login.R
 @Composable
 internal fun IntroPage(page: IntroPage) {
     Column(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(page.animation))
+        // 남는 높이를 채우게 두면 화면 높이에 따라 아래 간격이 달라진다 — 애니메이션 캔버스(354×460) 비율로 고정한다.
         LottieAnimation(
             composition = composition,
             iterations = LottieConstants.IterateForever,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().aspectRatio(354f / 460f),
         )
         Spacer(Modifier.height(UntangleTheme.dimens.space6))
         Text(
@@ -50,7 +51,7 @@ internal fun IntroPage(page: IntroPage) {
         Spacer(Modifier.height(UntangleTheme.dimens.space3))
         Text(
             text = stringResource(page.body),
-            style = UntangleTheme.typography.body1,
+            style = UntangleTheme.typography.body4,
             color = UntangleTheme.colors.label.neutral,
             textAlign = TextAlign.Center,
         )
@@ -60,7 +61,7 @@ internal fun IntroPage(page: IntroPage) {
 @Composable
 internal fun PageDots(pagerState: PagerState) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
+        horizontalArrangement = Arrangement.spacedBy(DOT_SIZE),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(INTRO_PAGES.size) { index ->
@@ -86,5 +87,5 @@ internal val INTRO_PAGES = listOf(
     IntroPage(R.raw.login_intro_3, R.string.login_intro_3_title, R.string.login_intro_3_body),
 )
 
-private val DOT_SIZE = 8.dp
-private val DOT_SELECTED_WIDTH = 24.dp
+private val DOT_SIZE = 6.dp
+private val DOT_SELECTED_WIDTH = 20.dp

@@ -1,9 +1,9 @@
 <resources>
-    <string name="login_intro_1_title">막막한 일도\n시작할 수 있게 쪼개 드려요</string>
+    <string name="login_intro_1_title">막막한 일은 쪼개 드려요</string>
     <string name="login_intro_1_body">할 일을 말하면 바로 시작할 수 있는\n작은 단계로 나눠요</string>
-    <string name="login_intro_2_title">지금은\n이것 하나만 하면 돼요</string>
+    <string name="login_intro_2_title">얼마나 걸렸는지 측정해보세요</string>
     <string name="login_intro_2_body">하나씩 체크하면 각 단계에\n실제로 걸린 시간이 기록돼요</string>
-    <string name="login_intro_3_title">잊어버려도\n제때 다시 알려 드려요</string>
+    <string name="login_intro_3_title">잊지 않게 다시 알려줘요</string>
     <string name="login_intro_3_body">정한 시각에 알림이 오고, 홈 화면\n위젯에서 바로 확인하고 체크할 수 있어요</string>
     <string name="login_intro_next">다음</string>
 

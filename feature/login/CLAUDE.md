@@ -53,6 +53,6 @@
 - **`buildConfig`를 켠다** — `TEST_KEY`는 gitignore된 `local.properties`에서 읽어 **`productFlavors { getByName("dev") }`에만** `buildConfigField`로 넣는다. 소스에 하드코딩하지 않는다(서버가 refresh 토큰을 회전시켜 하드코딩한 토큰은 한 번 쓰면 죽는다). `prod`에 달면 스토어 빌드에 키가 실린다.
 
 ## 관례
-- 인트로 애니메이션은 `res/raw/login_intro_1..3.json`이다 — 모듈 리소스가 한 이름공간으로 합쳐지므로 `login_intro_` 접두를 지킨다. Lottie 로드가 실패하면 목업 영역만 비고 제목·설명·버튼은 그려진다.
+- 인트로 애니메이션은 `res/raw/login_intro_1..3.lottie`(dotLottie, `RawRes`가 zip을 풀어 읽는다)이다 — 모듈 리소스가 한 이름공간으로 합쳐지므로 `login_intro_` 접두를 지킨다. Lottie 로드가 실패하면 목업 영역만 비고 제목·설명·버튼은 그려진다.
 - `LoginRoute`·`OnboardingCompletion`만 public, 나머지 전부 `internal`.
 - 세션 시작 성공은 **전역 `authState`를 뒤집을 뿐** — 네비게이션 효과가 없다(게이트가 콘텐츠를 교체). 실패만 `SideEffect.ShowMessage` 스낵바.
