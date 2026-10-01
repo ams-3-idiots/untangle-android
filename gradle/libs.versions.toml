@@ -65,6 +65,10 @@ installreferrer = "2.2"
 # (2026-06-25) 실측. iOS 가 핀한 18.1.0 은 iOS SDK 번호라 대응하지 않는다.
 # AAR minSdkVersion 15 라 minSdk 28 과 충돌 없다.
 facebookSdk = "18.3.0"
+# Airbridge SDK — MMP 어트리뷰션(설치·회원가입·튜토리얼 완료). 일반 SDK(restricted 아님).
+# 4.11.3 = Airbridge 자체 Maven(io.airbridge, settings.gradle.kts에 별도 등록)의 최신 안정
+# 버전(2026-09-28 실측). 동적 버전을 안 쓰는 이유는 clarity 항목과 같다(재현 가능한 빌드).
+airbridge = "4.11.3"
 # Baseline Profile / Macrobenchmark (:baselineprofile com.android.test module) [TEA-252].
 # benchmark pins BOTH the androidx.baselineprofile gradle plugin and benchmark-macro-junit4.
 # 1.4.1 (latest stable) is NOT AGP 9-compatible — its app-target plugin fails with
@@ -180,6 +184,9 @@ play-installreferrer = { group = "com.android.installreferrer", name = "installr
 # Meta SDK — app 이 직접 링크한다(격리 모듈 없음). SDK 가 ContentProvider 로 스스로 초기화하므로
 # 우리 Kotlin 코드가 참조할 심볼이 없고, 담을 코드가 없는 모듈은 만들지 않았다(#214).
 facebook-core = { group = "com.facebook.android", name = "facebook-core", version.ref = "facebookSdk" }
+
+# Airbridge SDK — encapsulated as `prodImplementation` inside core:analytics (not api), like clarity.
+airbridge-sdk = { group = "io.airbridge", name = "sdk-android", version.ref = "airbridge" }
 
 # Baseline Profile / Macrobenchmark [TEA-252] — consumed by :baselineprofile (test/uiautomator/
 # macro-junit4/runner) and :app (profileinstaller, required so the OS installs the generated profile).

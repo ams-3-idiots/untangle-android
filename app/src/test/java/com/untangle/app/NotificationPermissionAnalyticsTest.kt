@@ -3,6 +3,7 @@ package com.untangle.app
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.untangle.app.attribution.InstallAttribution
+import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
@@ -40,7 +41,8 @@ class NotificationPermissionAnalyticsTest {
         every { settingsPreferences.notificationPermissionRequestCount } returns flowOf(0)
         viewModel = MainActivityViewModel(
             SavedStateHandle(), tokenManager, userPreferences, settingsPreferences,
-            analytics, mockk(relaxed = true), mockk<InstallAttribution>(relaxed = true),
+            analytics, mockk(relaxed = true), mockk<AttributionTracker>(relaxed = true),
+            mockk<InstallAttribution>(relaxed = true),
         )
         store.put("root", viewModel)
     }

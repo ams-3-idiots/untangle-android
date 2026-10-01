@@ -1,5 +1,6 @@
 package com.untangle.feature.login.data.repository
 
+import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.auth.AuthTokens
 import com.untangle.core.auth.TokenManager
@@ -27,6 +28,7 @@ internal class LoginRepositoryImpl @Inject constructor(
     private val tokenManager: TokenManager,
     private val devSession: TestLogin,
     private val analytics: AnalyticsHelper,
+    private val attributionTracker: AttributionTracker,
 ) : LoginRepository {
 
     override suspend fun startGuestSession(): Result<Unit> =
@@ -35,6 +37,7 @@ internal class LoginRepositoryImpl @Inject constructor(
                 // 저장된 세션이 있어 호출되지 않은 경우(false)까지 찍으면 로그인 수가 부풀려진다.
                 if (issued) {
                     analytics.logEvent(EVENT_LOGIN_COMPLETED, mapOf(PARAM_METHOD to METHOD_GUEST))
+                    attributionTracker.trackSignUp(METHOD_GUEST)
                 }
                 Result.success(Unit)
             },

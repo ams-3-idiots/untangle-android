@@ -138,7 +138,8 @@ internal fun splitCard(
     sessionId: String,
     sent: List<Task>,
 ): MessageUiState.SplitCard? {
-    val parent = turn.tasks.firstOrNull { it.subtasks.isNotEmpty() } ?: return null
+    // 스냅샷에는 이미 쪼갠 부모도 하위 단계를 단 채 오므로, 이번 턴에 생기거나 바뀐 하위 단계로 고른다.
+    val parent = turn.tasks.firstOrNull { task -> task.subtasks.any { it.id in turn.changes } } ?: return null
     return MessageUiState.SplitCard(
         // 부모 + 턴 스코프 — 저장된 카드와 같은 부모의 다음 카드가 키를 공유하면 저장·편집 인텐트가
         // 잠긴 카드를 가리킨다.
