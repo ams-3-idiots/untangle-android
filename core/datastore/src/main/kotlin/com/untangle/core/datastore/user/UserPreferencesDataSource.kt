@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.core.datastore.di.UserDataStore
 import kotlinx.coroutines.flow.Flow
@@ -17,7 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다 — 세션 토큰과 온보딩 상태는
+ * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다 — 세션 토큰과 피드백 요청 마커는
  * 세션이 사라질 때(강제 로그아웃·앱 초기화) 늘 함께 사라지므로, 나눠 두면 한쪽만 지우는 경로가 언제든 생길 수 있다. 기기 설정
  * (`untangle_settings`)은 계정보다 오래 살아서 여전히 다른 파일이다.
  *
@@ -31,7 +30,7 @@ class UserPreferencesDataSource @Inject constructor(
     /**
      * 읽기 [IOException]은 `null`(=세션 소실)로 강등되고, 관찰은 계속돼 [clear]가 인증 게이트에 닿는다.
      *
-     * [distinctUntilChanged]는 필수다 — 이 스토어엔 온보딩·Revisit 키가 함께 살아서, 그것들을
+     * [distinctUntilChanged]는 필수다 — 이 스토어엔 Revisit·피드백 키가 함께 살아서, 그것들을
      * 쓸 때마다 토큰이 그대로인 방출이 한 번 더 온다. 없으면 세션 관찰자가 무관한 쓰기마다 깨어난다.
      */
     val session: Flow<StoredSession?> = dataStore.dataOrEmpty()
@@ -57,34 +56,6 @@ class UserPreferencesDataSource @Inject constructor(
             // Preferences는 null을 담지 못한다 — 부재는 키 제거로 표현한다.
             val userId = session.userId
             if (userId != null) prefs[USER_ID] = userId else prefs.remove(USER_ID)
-        }
-    }
-
-    /**
-     * 온보딩 챗을 **한 번 열었는가** — "완주"가 아니라 "진입"이 기준이다. 완료를 기준으로 삼으면
-     * 완료 조건(AI 호출 성공)이 계속 실패할 때 dismiss 불가 시트에 갇힌다. 강제는 **최초 1회
-     * 세션**으로 소진되고, 그 세션을 끝까지 끄는 것은 app의 시트 래치 몫이다.
-     *
-     * 키 없음/읽기 [IOException] → `false`(새 스토어·손상 시 안전하게 재온보딩).
-     */
-    val onboardingChatDone: Flow<Boolean> = dataStore.dataOrEmpty()
-        .map { prefs -> prefs[ONBOARDING_CHAT_DONE] ?: false }
-        .distinctUntilChanged()
-
-    /**
-     * 온보딩 챗을 마친 논리적 날짜(`'YYYY-MM-DD'`); null = 아직 마치지 않음. 플래그만으로는
-     * "방금 마쳤는지"를 알 수 없어, 온보딩 당일을 건너뛰어야 하는 판정(피드백 요청)이 이 값을 읽는다.
-     */
-    val onboardingChatDoneDay: Flow<String?> = dataStore.dataOrEmpty()
-        .map { prefs -> prefs[ONBOARDING_CHAT_DONE_DAY] }
-        .distinctUntilChanged()
-
-    /** 되돌리는 경로는 없고 강제 로그아웃·앱 초기화 [clear]만 지운다. */
-    suspend fun setOnboardingChatDone() {
-        val day = logicalTodayKey()
-        dataStore.edit { prefs ->
-            prefs[ONBOARDING_CHAT_DONE] = true
-            prefs[ONBOARDING_CHAT_DONE_DAY] = day
         }
     }
 
@@ -207,8 +178,8 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
-     * 계정 수명을 공유하는 키를 한 번의 `edit`으로 비운다 — 토큰과 [ONBOARDING_CHAT_DONE]이 갈린
-     * 중간 상태("인증됨 ∧ 온보딩 챗 완료 안 됨")가 관찰자에게 방출되지 않는다. 재로그인은 재온보딩이다.
+     * 계정 수명을 공유하는 키를 한 번의 `edit`으로 비운다 — 토큰과 나머지 계정 키가 갈린 중간
+     * 상태가 관찰자에게 방출되지 않는다.
      *
      * **[LAST_REVISIT_DAY]는 지우지 않는다.** 그것이 뜻하는 것은 "이 기기에서 오늘 회고를 이미
      * 보여줬다"이고, 회고가 되짚는 할 일(Room)은 강제 로그아웃을 살아남는다 — 마커만 지우면 강제 로그아웃
@@ -224,8 +195,6 @@ class UserPreferencesDataSource @Inject constructor(
             prefs.remove(ACCESS_TOKEN)
             prefs.remove(REFRESH_TOKEN)
             prefs.remove(USER_ID)
-            prefs.remove(ONBOARDING_CHAT_DONE)
-            prefs.remove(ONBOARDING_CHAT_DONE_DAY)
             prefs.remove(FEEDBACK_PROMPT_DAY)
             prefs.remove(FEEDBACK_PROMPT_CLOSED)
         }
@@ -235,8 +204,6 @@ class UserPreferencesDataSource @Inject constructor(
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val USER_ID = stringPreferencesKey("userId")
-        val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
-        val ONBOARDING_CHAT_DONE_DAY = stringPreferencesKey("onboardingChatDoneDay")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")

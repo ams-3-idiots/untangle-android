@@ -206,7 +206,7 @@ class TokenManager internal constructor(
      * 새 계정 = 서버 기록 단절).
      *
      * **세션이 애초에 없었으면 아무것도 지우지 않는다.** 미인증 요청도 401을 받고, 그 401이 여기까지
-     * 오면(예: 로그인 교환 자체의 401) 지울 세션은 없는데 이름·온보딩 상태만 날아간다.
+     * 오면(예: 로그인 교환 자체의 401) 지울 세션은 없는데 계정 상태만 날아간다.
      */
     private suspend fun forceLogout(): String? {
         if (cache.refreshToken() != null) forgetSession()

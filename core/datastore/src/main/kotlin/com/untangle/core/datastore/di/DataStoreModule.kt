@@ -17,7 +17,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-/** 세션 토큰 + 온보딩 상태 — 계정 수명을 공유하는 키는 전부 이 파일이다. */
+/** 세션 토큰 + 피드백 요청 마커 — 계정 수명을 공유하는 키는 전부 이 파일이다. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class UserDataStore
@@ -56,9 +56,8 @@ internal object DataStoreModule {
      * 세션이 `untangle_session`에 따로 살던 시절의 잔재 정리.
      *
      * 그 파일이 남아 있다는 것은 이 설치가 병합 이전에 만들어졌다는 뜻이고, 그러면 토큰은 새
-     * 스토어에 없는데 **이름·온보딩 완료 표시만 살아남는다** — "로그인은 안 됐는데 온보딩은 끝났다"는
-     * 조합이라 재로그인해도 온보딩 챗이 뜨지 않는다(실기기 실측). 세션을 승계하지 않기로 한 이상
-     * 계정 상태도 승계하지 않는 것이 일관된다.
+     * 스토어에 없는데 **이전 계정의 표시만 살아남을 수 있다** — "로그인은 안 됐는데 계정 상태는
+     * 남은" 조합이다. 세션을 승계하지 않기로 한 이상 계정 상태도 승계하지 않는 것이 일관된다.
      *
      * 신규 설치엔 그 파일이 없어 no-op이고, 한 번 돌면 파일을 지워 다시 돌지 않는다.
      * TODO: 내부 테스터 설치가 모두 갱신되면 삭제.
