@@ -50,7 +50,7 @@ internal fun IntroPage(page: IntroPage) {
         Spacer(Modifier.height(UntangleTheme.dimens.space3))
         Text(
             text = stringResource(page.body),
-            style = UntangleTheme.typography.body1,
+            style = UntangleTheme.typography.body4,
             color = UntangleTheme.colors.label.neutral,
             textAlign = TextAlign.Center,
         )
