@@ -61,7 +61,12 @@ class LoginLinkAnalyticsTest {
         verify(exactly = 1) { analytics.logEvent("login_link_tapped", mapOf("which" to "terms")) }
     }
 
-    private fun consentText(openUri: (String) -> Unit) = LoginViewModel(loginRepository, analytics, mockk<SeedSampleTasksUseCase>(), mockk<CrashReporter>()).let { vm ->
+    private fun consentText(openUri: (String) -> Unit) = LoginViewModel(
+        loginRepository,
+        analytics,
+        mockk<SeedSampleTasksUseCase>(),
+        mockk<CrashReporter>(),
+    ).let { vm ->
         legalConsentText(
             sentence = "만 14세 이상이며 서비스 이용약관 및 개인정보 처리방침에 동의합니다.",
             termsLabel = "서비스 이용약관",
