@@ -49,6 +49,9 @@ class InstallPreferencesDataSource @Inject constructor(
         if (prefs[ONBOARDING_COMPLETED_SENT] == true) null else prefs[ONBOARDING_PENDING_SINCE]
     }
 
+    /** 설명용 할 일을 시드한 논리적 날짜 `'YYYY-MM-DD'`, 시드 전이면 null. */
+    val sampleSeededDay: Flow<String?> = dataStore.dataOrEmpty().map { prefs -> prefs[SAMPLE_SEEDED_DAY] }
+
     // 재시도·재로그인이 대기 시각을 뒤로 밀지 않게 처음 값을 유지한다.
     suspend fun armOnboardingCompletion(since: String, seededDay: String) {
         dataStore.edit { prefs ->

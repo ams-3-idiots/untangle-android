@@ -2,6 +2,7 @@ package com.untangle.feature.todo.data.repository
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.datastore.install.InstallPreferencesDataSource
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.todo.data.remote.datasource.ReportRemoteDataSource
 import com.untangle.feature.todo.data.remote.dto.ReportRequest
@@ -24,10 +25,12 @@ class FeedbackRepositoryImplTest {
 
     private val dao: TaskDao = mockk()
     private val prefs: UserPreferencesDataSource = mockk(relaxUnitFun = true)
+    private val install: InstallPreferencesDataSource = mockk()
     private val remote: ReportRemoteDataSource = mockk()
     private val repository = FeedbackRepositoryImpl(
         dao,
         prefs,
+        install,
         remote,
         Clock.fixed(Instant.parse("2026-09-10T12:00:00Z"), ZoneOffset.UTC),
     )
@@ -37,10 +40,10 @@ class FeedbackRepositoryImplTest {
     private val yesterdayStamp = "2026-09-09T12:00:00.000Z"
     private val todayStamp = "2026-09-10T05:00:00.000Z"
 
-    private fun givenMarkers(day: String?, closed: Boolean = false, onboardingDay: String? = null) {
+    private fun givenMarkers(day: String?, closed: Boolean = false, seededDay: String? = null) {
         every { prefs.feedbackPromptDay } returns flowOf(day)
         every { prefs.feedbackPromptClosed } returns flowOf(closed)
-        every { prefs.onboardingChatDoneDay } returns flowOf(onboardingDay)
+        every { install.sampleSeededDay } returns flowOf(seededDay)
     }
 
     @Test
@@ -83,11 +86,11 @@ class FeedbackRepositoryImplTest {
     }
 
     @Test
-    fun `온보딩을 마친 날에는 청하지 않고 다음 날부터 청한다`() = runTest {
-        givenMarkers(day = null, onboardingDay = today.toString())
+    fun `시드한 날에는 청하지 않고 다음 날부터 청한다`() = runTest {
+        givenMarkers(day = null, seededDay = today.toString())
         assertThat(repository.isAskAllowed()).isFalse()
 
-        givenMarkers(day = null, onboardingDay = today.minusDays(1).toString())
+        givenMarkers(day = null, seededDay = today.minusDays(1).toString())
         assertThat(repository.isAskAllowed()).isTrue()
     }
 

@@ -4,6 +4,7 @@ import android.util.Log
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.datastore.install.InstallPreferencesDataSource
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.todo.data.remote.datasource.ReportRemoteDataSource
@@ -21,6 +22,7 @@ import javax.inject.Inject
 internal class FeedbackRepositoryImpl internal constructor(
     private val dao: TaskDao,
     private val userPreferences: UserPreferencesDataSource,
+    private val install: InstallPreferencesDataSource,
     private val remote: ReportRemoteDataSource,
     private val clock: Clock,
 ) : FeedbackRepository {
@@ -30,8 +32,9 @@ internal class FeedbackRepositoryImpl internal constructor(
     constructor(
         dao: TaskDao,
         userPreferences: UserPreferencesDataSource,
+        install: InstallPreferencesDataSource,
         remote: ReportRemoteDataSource,
-    ) : this(dao, userPreferences, remote, Clock.systemDefaultZone())
+    ) : this(dao, userPreferences, install, remote, Clock.systemDefaultZone())
 
     /**
      * 스탬프는 UTC지만 판정 축은 로컬 04시 경계다 — 시계를 그 순간에 고정해 `logicalToday`의 경계를
@@ -47,9 +50,9 @@ internal class FeedbackRepositoryImpl internal constructor(
     override suspend fun isAskAllowed(): Boolean {
         val today = logicalToday(clock)
         if (userPreferences.feedbackPromptClosed.first()) return false
-        // 온보딩을 마친 날은 건너뛴다 — 앱을 방금 시작한 사람에게 쓰면서 불편했던 점을 물을 수 없고,
-        // 온보딩 챗이 저장한 할 일이 곧 그날의 생성 기록이라 판정만으로는 걸러지지 않는다.
-        if (userPreferences.onboardingChatDoneDay.first() == today.toString()) return false
+        // 시드한 날(설치 당일)은 건너뛴다 — 방금 시작한 사람에게 불편했던 점을 물을 수 없고,
+        // 설명용 할 일이 그날의 생성 기록으로 잡혀 판정만으로는 걸러지지 않는다.
+        if (install.sampleSeededDay.first() == today.toString()) return false
         val day = userPreferences.feedbackPromptDay.first() ?: return true
         val last = runCatching { LocalDate.parse(day) }.getOrNull() ?: return true
         return !last.plusDays(REASK_DAYS).isAfter(today)
