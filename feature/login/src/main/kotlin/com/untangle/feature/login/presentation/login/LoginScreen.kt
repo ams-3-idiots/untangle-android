@@ -78,7 +78,7 @@ internal fun LoginScreen(
             state = pagerState,
             userScrollEnabled = !state.isLoading,
         ) { index ->
-            IntroPage(INTRO_PAGES[index])
+            IntroPage(INTRO_PAGES[index], isPlaying = pagerState.settledPage == index)
         }
 
         // 로딩 표시는 설명과 점 사이의 고정 간격 안에 띄운다 — 버튼 위에 자리를 더하면 3장만 버튼이 내려간다.
