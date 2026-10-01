@@ -3,8 +3,8 @@
 ## 역할
 AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
 
-- 진입점 `ChatSheet(itemId, onDismiss, onOpened)`는 **백스택 목적지가 아니라 네비게이션 leaf**다 — app 소유 `ModalBottomSheet`의 content로만 렌더하므로 `EntryProviderScope` helper가 없고 `ChatRoute`는 백스택에 add되지 않는다. 백스택 기반 화면 조회가 닿지 않아 조회 계측은 시트가 직접 심는다.
-- 인자 없이 열면 언제나 인사 + 진입 칩 2개다 — 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. `itemId`(홈 카드 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다.
+- 진입점 `ChatSheet(itemId, splitIntro, onDismiss, onOpened)`는 **백스택 목적지가 아니라 네비게이션 leaf**다 — app 소유 `ModalBottomSheet`의 content로만 렌더하므로 `EntryProviderScope` helper가 없고 `ChatRoute`는 백스택에 add되지 않는다. 백스택 기반 화면 조회가 닿지 않아 조회 계측은 시트가 직접 심는다.
+- 인자 없이 열면 언제나 인사 + 진입 칩 2개다 — 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. `itemId`(홈 카드 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `splitIntro`(대상 없는 쪼개기)는 `SampleSplitIntro`(`SplitIntro`와 같은 id)로 인사를 갈거나 대화에 덧붙인다.
 - **오픈당 1회 리셋은 VM 필드가 아니라 `ChatSheet`의 `rememberSaveable initialized` 가드**다(오버레이 VM은 Activity 스코프라 open/close를 넘어 산다). 프로세스 데스 복원은 `SavedStateHandle[KEY_ENTERED]`가 `init`에서 대화를 다시 구독하게 한다.
 
 ## 대화 한 턴
@@ -67,6 +67,6 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 
 ## 관례
 - chat은 leaf라 **dismiss를 발화하지 않는다**(저장 = 대화 지속, 닫기 = 시트의 스와이프/스크림/백프레스). `SideEffect`는 `ReportDone`·`ShowMessage` 둘이고 둘 다 시트를 유지한다.
-- `ChatSheet`는 `Enter`와 `EnterSplitTarget`을 **둘로 나눠** 보내고, `onEnterSplitTarget`은 `entryRestoreJob`(진입 준비)을 기다린 뒤 턴을 얹는다 — 그 전엔 발화를 쓸 대화가 없다.
+- `ChatSheet`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`(진입 준비)을 기다린 뒤 얹는다 — 그 전엔 쓸 대화가 없다.
 - **날짜 축**: chat이 만드는 모든 행은 **논리적 오늘**(`logicalTodayKey()`, 04:00 경계)에 배정된다 — 홈의 오늘 필터가 그 축을 읽는다.
 - 유닛 테스트는 data 계층과 `ChatHistoryWipeTest`뿐이고 presentation 테스트는 두지 않는다.

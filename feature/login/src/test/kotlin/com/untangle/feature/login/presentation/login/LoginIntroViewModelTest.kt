@@ -1,11 +1,15 @@
 package com.untangle.feature.login.presentation.login
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
 import com.untangle.feature.login.domain.repository.LoginRepository
+import com.untangle.feature.login.domain.usecase.SeedSampleTasksUseCase
 import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -23,6 +27,8 @@ import org.junit.Test
 class LoginIntroViewModelTest {
 
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
+    private val seedSampleTasks: SeedSampleTasksUseCase = mockk(relaxed = true)
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val loginRepository: LoginRepository = mockk {
         every { isDevSessionAvailable } returns false
     }
@@ -31,7 +37,7 @@ class LoginIntroViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        viewModel = LoginViewModel(loginRepository, analytics)
+        viewModel = LoginViewModel(loginRepository, analytics, seedSampleTasks, crashReporter)
     }
 
     @After
@@ -89,5 +95,39 @@ class LoginIntroViewModelTest {
         assertThat(page).isEqualTo(2)
         assertThat(viewModel.uiState.value.isLoading).isFalse()
         verify { analytics.logEvent("login_failed", mapOf("reason" to LoginFailureReason.OFFLINE.wire)) }
+    }
+
+    @Test
+    fun `게스트 시작은 설명용 할 일을 발급 전에 넣는다`() {
+        coEvery { loginRepository.startGuestSession() } returns Result.success(Unit)
+
+        viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
+
+        coVerifyOrder {
+            seedSampleTasks()
+            loginRepository.startGuestSession()
+        }
+    }
+
+    @Test
+    fun `시드가 실패해도 발급하고 실패를 보고한다`() {
+        val boom = IllegalStateException("seed")
+        coEvery { seedSampleTasks() } throws boom
+        coEvery { loginRepository.startGuestSession() } returns Result.success(Unit)
+
+        viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
+
+        coVerify(exactly = 1) { loginRepository.startGuestSession() }
+        verify(exactly = 1) { crashReporter.recordException(boom) }
+    }
+
+    @Test
+    fun `개발 계정 시작은 시드하지 않는다`() {
+        coEvery { loginRepository.startDevSession() } returns Result.success(Unit)
+
+        viewModel.handleIntent(LoginContract.Intent.StartAsDev)
+
+        coVerify(exactly = 1) { loginRepository.startDevSession() }
+        coVerify(exactly = 0) { seedSampleTasks() }
     }
 }

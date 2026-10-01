@@ -20,12 +20,12 @@ internal data class HomeCardState(
     val sentBackCounts: Map<String, Int>,
 ) {
     internal companion object {
-        /** 아무것도 정해지지 않은 상태 — 지금·다음이 전부 파생이고 카드 뷰로 연다. */
+        /** 아무것도 정해지지 않은 상태 — 지금·다음이 전부 파생이고 리스트 뷰로 연다. */
         val Derived = HomeCardState(
             nowActionId = null,
             nextActionId = null,
             nextOrigin = null,
-            viewMode = HomeViewMode.CARD,
+            viewMode = HomeViewMode.LIST,
             sentBackCounts = emptyMap(),
         )
     }

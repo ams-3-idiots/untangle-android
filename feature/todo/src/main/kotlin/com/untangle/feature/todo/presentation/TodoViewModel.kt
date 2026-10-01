@@ -343,8 +343,12 @@ internal class TodoViewModel @Inject constructor(
                 } else {
                     "detail_split"
                 }
+                val isSample = currentState.edit?.origin?.isSample == true
                 val id = commitEditAndClose()
-                id?.let { setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(itemId = it, source = source))) }
+                id?.let {
+                    val route = if (isSample) ChatRoute(splitIntro = true, source = source) else ChatRoute(itemId = it, source = source)
+                    setSideEffect(TodoContract.SideEffect.Navigate(route))
+                }
             }
 
             TodoContract.Intent.StartFocusTimer -> {

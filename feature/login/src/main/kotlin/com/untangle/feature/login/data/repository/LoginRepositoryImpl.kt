@@ -28,8 +28,8 @@ internal class LoginRepositoryImpl @Inject constructor(
     private val attributionTracker: AttributionTracker,
 ) : LoginRepository {
 
-    override suspend fun startGuestSession(): Result<Unit> =
-        tokenManager.ensureGuestSession().fold(
+    override suspend fun startGuestSession(): Result<Unit> {
+        return tokenManager.ensureGuestSession().fold(
             onSuccess = { issued ->
                 // 저장된 세션이 있어 호출되지 않은 경우(false)까지 찍으면 로그인 수가 부풀려진다.
                 if (issued) {
@@ -40,6 +40,7 @@ internal class LoginRepositoryImpl @Inject constructor(
             },
             onFailure = { Result.failure(it.toFailure()) },
         )
+    }
 
     override val isDevSessionAvailable: Boolean get() = devSession.isAvailable
 

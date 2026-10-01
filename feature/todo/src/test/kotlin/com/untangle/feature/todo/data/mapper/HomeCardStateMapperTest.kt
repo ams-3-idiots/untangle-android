@@ -56,15 +56,21 @@ class HomeCardStateMapperTest {
     }
 
     @Test
-    fun `모르는 뷰 모드 코드는 카드다`() {
+    fun `모르는 뷰 모드 코드는 리스트다`() {
         assertThat(stored(day = TODAY, viewMode = "무언가").toDomain(TODAY).viewMode)
-            .isEqualTo(HomeViewMode.CARD)
+            .isEqualTo(HomeViewMode.LIST)
     }
 
     @Test
-    fun `뷰 모드 값이 없으면 오늘 키라도 카드다`() {
-        // 지금·다음만 쓴 날에는 뷰 모드 키가 비어 있을 수 있다 — 하루의 시작 화면은 카드다.
+    fun `뷰 모드 값이 없으면 오늘 키라도 리스트다`() {
+        // 지금·다음만 쓴 날에는 뷰 모드 키가 비어 있을 수 있다 — 하루의 시작 화면은 리스트다.
         assertThat(stored(day = TODAY, viewMode = null).toDomain(TODAY).viewMode)
+            .isEqualTo(HomeViewMode.LIST)
+    }
+
+    @Test
+    fun `오늘 고른 카드는 유지된다`() {
+        assertThat(stored(day = TODAY, viewMode = HomeViewMode.CARD.toCode()).toDomain(TODAY).viewMode)
             .isEqualTo(HomeViewMode.CARD)
     }
 

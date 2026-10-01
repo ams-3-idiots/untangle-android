@@ -28,7 +28,12 @@ class LoginRepositoryImplTest {
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val attributionTracker: AttributionTracker = mockk(relaxed = true)
 
-    private val repo = LoginRepositoryImpl(tokenManager, devSession, analytics, attributionTracker)
+    private val repo = LoginRepositoryImpl(
+        tokenManager,
+        devSession,
+        analytics,
+        attributionTracker,
+    )
 
     @Test
     fun `startGuestSession - 새 세션이 발급되면(true) method=guest로 1회 기록된다`() = runTest {

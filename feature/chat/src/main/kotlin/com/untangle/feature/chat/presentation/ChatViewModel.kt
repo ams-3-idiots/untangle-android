@@ -23,6 +23,7 @@ import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import com.untangle.feature.chat.presentation.contract.constants.GreetingHistory
 import com.untangle.feature.chat.presentation.contract.constants.RestartNotice
+import com.untangle.feature.chat.presentation.contract.constants.SampleSplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
 import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
@@ -158,6 +159,8 @@ internal class ChatViewModel @Inject constructor(
             }
 
             is ChatContract.Intent.EnterSplitTarget -> onEnterSplitTarget(intent.itemId)
+
+            ChatContract.Intent.EnterSplitIntro -> onEnterSplitIntro()
 
             is ChatContract.Intent.ToggleDumpItem ->
                 currentState.findDumpCard(intent.cardId)?.let { card ->
@@ -295,6 +298,20 @@ internal class ChatViewModel @Inject constructor(
             entryRestoreJob?.join()
             val title = chatRepository.getSplitTargetTitle(itemId) ?: return@launch
             onSendTurn(splitRequestText(title))
+        }
+    }
+
+    private fun onEnterSplitIntro() {
+        viewModelScope.launch {
+            entryRestoreJob?.join()
+            // 다시 열어도 안내가 쌓이지 않게, 꼬리에 이미 있으면 건너뛴다.
+            if (currentState.loading || currentState.splitIntroAtTail) return@launch
+            if (currentState.entryChips) {
+                replaceGreeting(SampleSplitIntro)
+            } else {
+                val conversationId = currentState.sessionHistory.conversationId ?: return@launch
+                chatRepository.appendMessage(conversationId, SampleSplitIntro.toStored())
+            }
         }
     }
 

@@ -314,6 +314,16 @@ interface TaskDao {
     suspend fun getCreatedAtStamps(): List<String>
 
     /**
+     * [since] 이후에 사용자가 직접 만든 할 일(샘플·하위 작업·삭제된 행 제외)이 있는가. `created_at`이
+     * UTC ISO 밀리초라 문자열 비교가 곧 시간순이다.
+     */
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM tasks WHERE parent_id IS NULL AND is_sample = 0 " +
+            "AND deleted_at IS NULL AND created_at > :since)",
+    )
+    fun observeOwnTaskCreatedAfter(since: String): Flow<Boolean>
+
+    /**
      * 서버로 아직 보내지 않은 행. 판정은 `task_sync_state` 행이 없거나 `synced_updated_at`이 지금
      * `updated_at`과 다른 것 하나뿐이다 — 기준이 둘이 되면 어느 쪽이 정본인지 정할 근거가 없다.
      *

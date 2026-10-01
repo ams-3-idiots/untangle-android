@@ -3,12 +3,15 @@ package com.untangle.feature.chat.presentation.contract.constants
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 
 // 전부 히스토리에 직렬화되므로 리소스가 아니라 코드 상수다. 전사 판정은 값이 아니라 id로 비교한다 —
-// 문구를 바꾸면 옛 행이 새 값과 달라진다. 그래서 고정 발화끼리 id가 겹치면 안 된다: 진입 칩·입력창 안내가
-// 이 id로 갈린다.
+// 문구를 바꾸면 옛 행이 새 값과 달라진다. 그래서 다른 모드의 고정 발화끼리는 id가 겹치면 안 된다: 진입 칩·입력창 안내가
+// 이 id로 갈린다. 같은 모드의 문구만 id를 공유한다.
 
 internal val Greeting = MessageUiState.Ai("greeting", "안녕하세요!\n오늘 무엇을 함께 계획해볼까요?")
 
 internal val SplitIntro = MessageUiState.Ai("split_intro", "시작하기 어려운 일은 무엇인가요?")
+
+internal val SampleSplitIntro =
+    MessageUiState.Ai(SplitIntro.id, "오늘 해야 하는 일 한 가지만 말씀해 주세요. 제가 쪼개드릴게요!")
 
 internal const val DUMP_INTRO_ID = "dump_intro"
 

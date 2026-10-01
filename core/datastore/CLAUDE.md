@@ -11,7 +11,7 @@
 | --- | --- | --- | --- | --- |
 | `untangle_user` | `@UserDataStore` | 계정 | 세션 토큰(`StoredSession`)·온보딩 챗 진입 기록·Revisit 마커·피드백 요청 마커·홈 카드 뷰의 덮어쓰기 값(`StoredHomeCardState`) | `UserPreferencesDataSource.clear()` — 강제 로그아웃·앱 초기화. 유일한 호출자는 `core:auth`의 `TokenManager.forgetSession()` |
 | `untangle_settings` | `@SettingsDataStore` | 기기 | 세션 리플레이 수집 여부·알림 권한 요청 횟수·리마인더 토글 | **없음**(어느 경로도 지우지 않는다) |
-| `untangle_install` | `@InstallDataStore` | 설치 | 유입 경로 캡처 마커 | **없음** |
+| `untangle_install` | `@InstallDataStore` | 설치 | 유입 경로 캡처 마커·온보딩 완료 판정 마커 | **없음** |
 
 - 파일을 나눠 두는 값은 `clear()`가 계정 파일만 통째로 비우고 나머지는 건드리지 않는다는 것이다. 새 키는 수명이 같은 파일에 넣고, 수명이 다르면 파일·qualifier를 새로 만든다.
 - 새 스토어에는 `ReplaceFileCorruptionHandler`(→`emptyPreferences`)를 **반드시** 단다 — 없으면 손상된 파일이 읽기·쓰기 양쪽에서 영구히 던져 앱 데이터 삭제 말고는 회복 경로가 없다.
@@ -28,6 +28,7 @@
 | `notificationPermissionRequestCount` | `:app`, `feature:settings` | 같음 — 진입점을 구분하지 않는 하나의 카운터 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |
 | `entryPointCapture` | `:app`(`InstallAttribution`) | 같음 |
+| `onboardingPendingSince`·`sampleSeededDay`·`onboardingCompletedSent` | `feature:login` | `feature:login` — 전송 기록이 서면 대기 값은 무시된다. `sampleSeededDay`는 읽는 API가 없다 |
 
 ## 여기 두지 않는 것
 - 엔티티/목록 데이터 → `core:database`.

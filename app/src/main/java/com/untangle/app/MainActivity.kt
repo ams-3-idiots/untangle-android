@@ -417,6 +417,7 @@ private fun UntangleApp(
                 TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
                 ChatSheet(
                     itemId = chat.itemId,
+                    splitIntro = chat.splitIntro,
                     onDismiss = navigator::dismissChat,
                     onOpened = {
                         analytics.logEvent(

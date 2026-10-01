@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.datastore.ScriptedDataStore
@@ -35,6 +36,9 @@ class InstallPreferencesDataSourceTest {
     private companion object {
         val ENTRY_POINT_CAPTURED = booleanPreferencesKey("entryPointCaptured")
         val ENTRY_POINT_ATTEMPTS = intPreferencesKey("entryPointAttempts")
+        val ONBOARDING_PENDING_SINCE = stringPreferencesKey("onboardingPendingSince")
+        val SAMPLE_SEEDED_DAY = stringPreferencesKey("sampleSeededDay")
+        val ONBOARDING_COMPLETED_SENT = booleanPreferencesKey("onboardingCompletedSent")
     }
 
     @get:Rule
@@ -79,6 +83,47 @@ class InstallPreferencesDataSourceTest {
 
         assertThat(source.entryPointCapture.first().attempts).isEqualTo(2)
         assertThat(dataStore.data.first()[ENTRY_POINT_ATTEMPTS]).isEqualTo(2)
+    }
+
+    @Test
+    fun armOnboardingCompletion_emitsPendingSinceUnderContractKeys() = runTest {
+        assertThat(source.onboardingPendingSince.first()).isNull()
+
+        source.armOnboardingCompletion(since = "2026-09-30T01:00:00.000Z", seededDay = "2026-09-30")
+
+        assertThat(source.onboardingPendingSince.first()).isEqualTo("2026-09-30T01:00:00.000Z")
+        assertThat(dataStore.data.first()[ONBOARDING_PENDING_SINCE]).isEqualTo("2026-09-30T01:00:00.000Z")
+        assertThat(dataStore.data.first()[SAMPLE_SEEDED_DAY]).isEqualTo("2026-09-30")
+    }
+
+    @Test
+    fun armOnboardingCompletion_keepsFirstRecordWhenAlreadyPending() = runTest {
+        source.armOnboardingCompletion(since = "2026-09-30T01:00:00.000Z", seededDay = "2026-09-30")
+        source.armOnboardingCompletion(since = "2026-10-01T02:00:00.000Z", seededDay = "2026-10-01")
+
+        assertThat(source.onboardingPendingSince.first()).isEqualTo("2026-09-30T01:00:00.000Z")
+        assertThat(dataStore.data.first()[SAMPLE_SEEDED_DAY]).isEqualTo("2026-09-30")
+    }
+
+    @Test
+    fun markOnboardingCompleted_clearsPending_keepsSentAndSeededDay() = runTest {
+        source.armOnboardingCompletion(since = "2026-09-30T01:00:00.000Z", seededDay = "2026-09-30")
+
+        source.markOnboardingCompleted()
+
+        assertThat(source.onboardingPendingSince.first()).isNull()
+        assertThat(dataStore.data.first()[ONBOARDING_COMPLETED_SENT]).isTrue()
+        assertThat(dataStore.data.first()[SAMPLE_SEEDED_DAY]).isEqualTo("2026-09-30")
+    }
+
+    @Test
+    fun armOnboardingCompletion_doesNotRearmAfterSent() = runTest {
+        source.markOnboardingCompleted()
+
+        source.armOnboardingCompletion(since = "2026-09-30T01:00:00.000Z", seededDay = "2026-09-30")
+
+        assertThat(source.onboardingPendingSince.first()).isNull()
+        assertThat(dataStore.data.first()[ONBOARDING_PENDING_SINCE]).isNull()
     }
 
     @Test

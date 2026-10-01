@@ -576,24 +576,24 @@ class TodoCardViewModelTest {
     fun `저장이 돌아오기 전에 다른 뷰를 누르면 마지막 요청이 남는다`() = runTest {
         val vm = viewModel(todo(id = "p1"))
 
-        // cardState 는 아직 card 다 — 저장된 값만 보면 둘째 입력이 \'같은 값\' 으로 버려진다.
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
+        // cardState 는 아직 list 다 — 저장된 값만 보면 둘째 입력이 \'같은 값\' 으로 버려진다.
         vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
 
-        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.LIST) }
         coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.CARD) }
+        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.LIST) }
         assertThat(analytics.ofType("home_view_changed").map { it["to"] })
-            .containsExactly("list", "card").inOrder()
+            .containsExactly("card", "list").inOrder()
     }
 
     @Test
     fun `저장이 돌아오기 전에 같은 뷰를 다시 누르면 한 번만 쓴다`() = runTest {
         val vm = viewModel(todo(id = "p1"))
 
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD))
 
-        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.LIST) }
+        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.CARD) }
         assertThat(analytics.ofType("home_view_changed")).hasSize(1)
     }
 

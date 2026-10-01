@@ -38,6 +38,7 @@ import com.untangle.feature.chat.presentation.contract.ChatContract
 @Composable
 fun ChatSheet(
     itemId: String?,
+    splitIntro: Boolean,
     onDismiss: () -> Unit,
     onOpened: () -> Unit,
 ) {
@@ -67,6 +68,8 @@ fun ChatSheet(
             viewModel.handleIntent(ChatContract.Intent.Enter)
             if (itemId != null) {
                 viewModel.handleIntent(ChatContract.Intent.EnterSplitTarget(itemId))
+            } else if (splitIntro) {
+                viewModel.handleIntent(ChatContract.Intent.EnterSplitIntro)
             }
         }
     }
