@@ -62,8 +62,8 @@ internal enum class PickedKind { SET, SINGLE }
 internal enum class RenegotiationAnswer { SPLIT, KEEP, DISMISSED }
 
 /**
- * 홈·상세 시트는 강제 온보딩 구간이 끝난 뒤에만 닿아 언제나 false다. 상수라도 싣는 이유는
- * First value·Engaged의 `onboarding = false` 필터에 필요하기 때문이다. 활성화에는 온보딩 계획도 포함한다.
+ * 온보딩 챗이 없어 언제나 false다. 상수라도 싣는 이유는 First value·Engaged의
+ * `onboarding = false` 필터에 필요하기 때문이다.
  */
 private const val TODO_ONBOARDING = false
 

@@ -69,6 +69,5 @@ class OnboardingCompletion internal constructor(
     }
 }
 
-// feature:onboarding의 채팅 온보딩과 같은 wire 이름이다 — 한쪽만 바꾸면 GA4에서 합쳐지지 않는다.
 private const val EVENT_ONBOARDING_COMPLETED = "onboarding_completed"
 private const val PARAM_ELAPSED_MS = "elapsed_ms"

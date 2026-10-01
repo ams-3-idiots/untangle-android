@@ -8,7 +8,6 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -35,12 +34,10 @@ class NotificationPermissionAnalyticsTest {
         val tokenManager = mockk<TokenManager>(relaxed = true)
         every { tokenManager.authState } returns MutableStateFlow(AuthState.Loading)
         every { tokenManager.userId } returns MutableStateFlow(null)
-        val userPreferences = mockk<UserPreferencesDataSource>()
-        every { userPreferences.onboardingChatDone } returns flowOf(false)
         val settingsPreferences = mockk<SettingsPreferencesDataSource>()
         every { settingsPreferences.notificationPermissionRequestCount } returns flowOf(0)
         viewModel = MainActivityViewModel(
-            SavedStateHandle(), tokenManager, userPreferences, settingsPreferences,
+            SavedStateHandle(), tokenManager, settingsPreferences,
             analytics, mockk(relaxed = true), mockk<AttributionTracker>(relaxed = true),
             mockk<InstallAttribution>(relaxed = true),
         )

@@ -12,7 +12,7 @@
 | 토큰 | 값 | 쓰이는 곳 | 근거 |
 |---|---|---|---|
 | `durationFast` | 180ms | 다이얼로그 등장, 접힘 | 기존 `UntangleExpandVisibility` 접힘 180ms 승계 |
-| `durationMedium` | 250ms | **화면 전환**, 게이트 교체(스플래시→로그인→온보딩→홈), 회고 덮기 | Material shared-axis 권장 대역(200~400ms)의 짧은 쪽 — ADHD 사용자 대상이라 대기감을 최소화 |
+| `durationMedium` | 250ms | **화면 전환**, 게이트 교체(스플래시→로그인→홈), 회고 덮기 | Material shared-axis 권장 대역(200~400ms)의 짧은 쪽 — ADHD 사용자 대상이라 대기감을 최소화 |
 | `durationSlow` | 320ms | 진행률 칸 채움 | 기존 `TodayProgressSegments` 320ms 승계 |
 | `easing` | `FastOutSlowIn` | 위 전부 | 기존 `UntangleExpandVisibility` 승계 |
 

@@ -171,7 +171,7 @@ tracker.cancelAll()                                   // 열린 것 전부 BOUNC
 **측정 구간** = 입력이 AI 턴을 시작한 순간 → 결과가 상태로 반영돼 다시 입력 가능해진 순간. 픽셀 draw가 아니라 **ViewModel 상태 방출** 기준이다(차이는 한 프레임 수준).
 
 - **trace 이름은 피처 소유**(중앙 enum 없음): `chat:turn` 하나 — `ChatViewModel`의 private `ChatTti` 상수. 대화가 엔드포인트 하나(`ai-sessions/{id}/chat`)로 모여 요청 종류로 나눌 축이 없다.
-- **개폐 = `ChatViewModel`**: `onSendTurn`이 `start(ChatTti.TURN)` → 성공/실패 분기에서 각각 `end(TURN, SUCCESS)` / `end(TURN, FAILURE)`. 온보딩 재시도는 `stage(TURN, RETRY, {attempt})`로 남는다. `onEnter`가 `cancelAll()` — 오버레이 ViewModel은 시트 close를 넘어 살아남으므로, 결과를 못 보고 나간 직전 턴을 여기서 BOUNCE로 회수하지 않으면 다음 오픈의 턴 시간에 섞인다.
+- **개폐 = `ChatViewModel`**: `onSendTurn`이 `start(ChatTti.TURN)` → 성공/실패 분기에서 각각 `end(TURN, SUCCESS)` / `end(TURN, FAILURE)`. 재시도는 `stage(TURN, RETRY, {attempt})`로 남는다. `onEnter`가 `cancelAll()` — 오버레이 ViewModel은 시트 close를 넘어 살아남으므로, 결과를 못 보고 나간 직전 턴을 여기서 BOUNCE로 회수하지 않으면 다음 오픈의 턴 시간에 섞인다.
 - **단계 = `ChatRepositoryImpl`**: 이 계층은 trace 이름을 모르므로 **이름 없는 `stage` 오버로드만** 쓴다. 세션이 없어 `createSession()`을 먼저 타는 턴은 그 성공 직후 `SESSION_READY`, 대화 응답이 `RESPONSE`, 재시도 분기가 `RETRY{attempt}`.
 - **함정 — `RESPONSE`는 `callAi` 안에 두지 않는다**: `createSession()`도 `callAi`를 타므로 안에 두면 세션 생성 응답까지 `RESPONSE`로 잡힌다. `chat()`이 `markResponse()`로 찍는다.
 

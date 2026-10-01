@@ -33,5 +33,5 @@
 
 ## 소비처
 - 화면이 있는 피처 전부가 `BaseViewModel`/`BaseContract`를 상속하고 `UiText`·`runCatchingCancellable`을 쓴다(화면 없는 `feature:notification`은 시각 유틸만 쓴다) — 공개 시그니처는 **안정성 최우선**, 표면은 필요 최소로.
-- 시각 유틸은 피처 `data/repository/`·`presentation/`과 `core:datastore`(`UserPreferencesDataSource`)가 쓴다.
+- 시각 유틸은 피처 `data/repository/`·`presentation/`가 쓴다.
 - `core:ui` — `UiText` 해석이 있는 곳. compose 의존은 전부 그쪽.

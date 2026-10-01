@@ -88,10 +88,12 @@ class InstallPreferencesDataSourceTest {
     @Test
     fun armOnboardingCompletion_emitsPendingSinceUnderContractKeys() = runTest {
         assertThat(source.onboardingPendingSince.first()).isNull()
+        assertThat(source.sampleSeededDay.first()).isNull()
 
         source.armOnboardingCompletion(since = "2026-09-30T01:00:00.000Z", seededDay = "2026-09-30")
 
         assertThat(source.onboardingPendingSince.first()).isEqualTo("2026-09-30T01:00:00.000Z")
+        assertThat(source.sampleSeededDay.first()).isEqualTo("2026-09-30")
         assertThat(dataStore.data.first()[ONBOARDING_PENDING_SINCE]).isEqualTo("2026-09-30T01:00:00.000Z")
         assertThat(dataStore.data.first()[SAMPLE_SEEDED_DAY]).isEqualTo("2026-09-30")
     }
@@ -102,6 +104,7 @@ class InstallPreferencesDataSourceTest {
         source.armOnboardingCompletion(since = "2026-10-01T02:00:00.000Z", seededDay = "2026-10-01")
 
         assertThat(source.onboardingPendingSince.first()).isEqualTo("2026-09-30T01:00:00.000Z")
+        assertThat(source.sampleSeededDay.first()).isEqualTo("2026-09-30")
         assertThat(dataStore.data.first()[SAMPLE_SEEDED_DAY]).isEqualTo("2026-09-30")
     }
 

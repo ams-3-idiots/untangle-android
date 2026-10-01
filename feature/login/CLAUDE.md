@@ -9,7 +9,7 @@
 - **dev flavor에만 보조 진입점 "개발 계정으로 시작하기"가 있다.** `POST auth/test-login`은 멱등이라 QA가 몇 번을 눌러도 계정이 쌓이지 않고, 주 CTA의 `auth/guest`는 누를 때마다 계정을 하나씩 만든다. **주 CTA를 이 버튼으로 바꾸지 말 것** — QA가 실 발급 경로를 한 번도 안 타면 그 경로의 회귀를 못 잡는다.
 - **게스트 시작하기는 발급 전에 설명용 할 일을 넣는다**(`LoginViewModel`이 `SeedSampleTasksUseCase` → `startGuestSession` 순서로 부른다). 토큰이 저장되는 순간 루트가 홈을 그리므로 뒤에 넣으면 빈 홈이 먼저 보여 채팅이 자동으로 열린다. 시드 실패는 `CrashReporter`로만 보고하고 발급은 진행한다. dev 경로는 시드하지 않는다(서버에 할 일이 이미 있을 수 있다). 고정 id + `insertIfAbsent`라 발급 실패 뒤 재시도해도 행이 늘지 않고, 문구는 저장 시점의 리소스 값으로 고정된다.
 - **온보딩 완료 = 완료 대기가 켜진 뒤 사용자가 직접 만든 첫 상위 할 일**(`OnboardingCompletion`). 판정은 `TaskDao.observeOwnTaskCreatedAfter` 한 쿼리라 생성 경로(todo·chat·widget)를 보지 않는다. 대기가 없거나 전송 기록이 있으면 관찰하지 않는다.
-- **소비처는 `:app` 하나.** 무엇을 그릴지 고르는 게이트는 app이 소유하고(`MainActivityViewModel`이 `authState × onboardingChatDone`으로 Loading/Login/App 선택), 이 피처는 `Login` 분기가 렌더하는 화면이다. 진입점 `LoginRoute()`는 백스택 목적지도 오버레이도 아니라 NavKey를 정의·소비하지 않는다. app은 프로세스 시작 시 `OnboardingCompletion.start()`만 부른다.
+- **소비처는 `:app` 하나.** 무엇을 그릴지 고르는 게이트는 app이 소유하고(`MainActivityViewModel`이 `authState`로 Loading/Login/App 선택), 이 피처는 `Login` 분기가 렌더하는 화면이다. 진입점 `LoginRoute()`는 백스택 목적지도 오버레이도 아니라 NavKey를 정의·소비하지 않는다. app은 프로세스 시작 시 `OnboardingCompletion.start()`만 부른다.
 - **로그아웃은 없다** — 게스트 전용에선 돌아갈 계정이 없어 순수 파괴적이다. 세션이 사라지는 경로 둘은 모두 이 피처 밖이다: `feature:settings`의 앱 초기화(`DELETE /me` → `forgetSession()`)와 갱신이 **서버에 거절**됐을 때(`core:auth`의 `forceLogout()`). 저장소가 비면 `authState`가 `Unauthenticated`로 바뀌어 게이트가 이 화면으로 돌아오고, 사용자는 시작하기로 새 세션을 받는다.
 
 ## :core:auth 경계 — 토큰은 이 피처를 지나지 않는다
@@ -45,7 +45,7 @@
 - 실패 발화 지점은 `LoginViewModel.reportFailure()` 하나 — **계측과 스낵바는 한쪽만 빠질 수 없다**.
 - 약관·개인정보 링크 탭 계측은 `LoginViewModel`, URL 열기는 `LegalConsentNotice`가 소유한다. `LinkAnnotation.Url`에 클릭 콜백을 달면 Compose 기본 URL 열기를 대체하므로, 콜백에서 `LocalUriHandler`로 주소를 열어야 한다.
 - `intro_page_viewed`(`page` = "1"~"3")는 `PageSettled` 처리 한 곳에서만 보내고, 같은 장에 다시 오면 다시 보낸다. `screen_view` `login`은 그대로다.
-- `onboarding_completed`(`elapsed_ms` = 완료 대기 시각 → 전송 시각)는 `OnboardingCompletion`에서만 발화하고 `trackTutorialCompleted()`를 함께 부른다. 이름·키는 `feature:onboarding`의 채팅 온보딩 이벤트와 글자 단위로 같아야 하고(한쪽만 바꾸면 합쳐지지 않는다), `saved_count`는 싣지 않는다.
+- `onboarding_completed`(`elapsed_ms` = 완료 대기 시각 → 전송 시각)는 `OnboardingCompletion`에서만 발화하고 `trackTutorialCompleted()`를 함께 부른다. `saved_count`는 싣지 않는다.
 - `setUserId`·user property는 이 피처가 하지 않는다 — `:app`이 `TokenManager.userId` 한 스트림을 관찰해 배선한다.
 
 ## 의존성

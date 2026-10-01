@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -24,9 +23,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
  *
  * @param showDragHandle `false`면 핸들 자리까지 사라진다 — 그 여백이 필요하면 [contentPadding]의
  * top으로 준다.
- * @param sheetGesturesEnabled `false`면 스와이프 입력 자체가 붙지 않는다 — 닫을 수 없어야 하는
- * 강제 시트용. `confirmValueChange`로 Hidden을 거부하는 방식은 최종 상태만 막고 드래그 제스처는
- * 살아 있어(실기기에서 내려감) 확실한 차단이 되지 않는다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,8 +31,6 @@ fun UntangleBottomSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     contentPadding: PaddingValues = PaddingValues(start = 22.dp, end = 22.dp, bottom = 30.dp),
-    properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
-    sheetGesturesEnabled: Boolean = true,
     showDragHandle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -44,8 +38,6 @@ fun UntangleBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
-        sheetGesturesEnabled = sheetGesturesEnabled,
-        properties = properties,
         shape = UntangleTheme.shapes.sheet,
         containerColor = UntangleTheme.colors.background.basic,
         contentColor = UntangleTheme.colors.label.strong,
