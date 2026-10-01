@@ -21,6 +21,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.airbnb.lottie.AsyncUpdates
+import com.airbnb.lottie.RenderMode
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
@@ -29,7 +31,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.R
 
 @Composable
-internal fun IntroPage(page: IntroPage) {
+internal fun IntroPage(page: IntroPage, isPlaying: Boolean) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -38,7 +40,13 @@ internal fun IntroPage(page: IntroPage) {
         // 남는 높이를 채우게 두면 화면 높이에 따라 아래 간격이 달라진다 — 애니메이션 캔버스(354×460) 비율로 고정한다.
         LottieAnimation(
             composition = composition,
+            isPlaying = isPlaying,
             iterations = LottieConstants.IterateForever,
+            asyncUpdates = AsyncUpdates.ENABLED,
+            // 마스크가 4개를 넘는 파일이라 AUTOMATIC이면 메인 스레드 소프트웨어 렌더링으로 떨어진다.
+            renderMode = RenderMode.HARDWARE,
+            // true면 그림자가 붙은 precomp를 Android 12(API 31) 이하에서 매 프레임 CPU 비트맵으로 그린다.
+            applyShadowToLayers = false,
             modifier = Modifier.fillMaxWidth().aspectRatio(354f / 460f),
         )
         Spacer(Modifier.height(UntangleTheme.dimens.space6))
