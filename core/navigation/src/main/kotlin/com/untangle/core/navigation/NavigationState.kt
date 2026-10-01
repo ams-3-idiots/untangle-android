@@ -35,8 +35,6 @@ class NavigationState internal constructor(
             chatOverlayState.value = value
         }
 
-    val isChatVisible: Boolean get() = chatOverlay != null
-
     var pendingTodoId: String?
         get() = pendingTodoState.value
         internal set(value) {

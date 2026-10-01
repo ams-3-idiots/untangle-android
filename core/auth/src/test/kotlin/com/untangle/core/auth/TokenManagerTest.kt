@@ -226,7 +226,7 @@ class TokenManagerTest {
 
     @Test
     fun `refresh - 세션이 없으면 계정 데이터를 건드리지 않는다`() = runTest {
-        // 미인증 요청의 401(로그인 교환 자체 등)도 여기 닿는다 — 지울 세션이 없는데 이름·온보딩
+        // 미인증 요청의 401(로그인 교환 자체 등)도 여기 닿는다 — 지울 세션이 없는데 계정
         // 상태만 날리면 로그인 실패가 기존 계정 상태를 파괴한다.
         val manager = tokenManager()
 
@@ -283,7 +283,7 @@ class TokenManagerTest {
 
         assertThat(cache.token()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
-        // 이름·온보딩 상태가 남으면 다음 사용자가 이전 사용자 것을 물려받는다.
+        // 계정 상태가 남으면 다음 사용자가 이전 사용자 것을 물려받는다.
         coVerify(exactly = 1) { prefs.clear() }
     }
 
@@ -481,7 +481,7 @@ class TokenManagerTest {
 
         val failed = manager.ensureGuestSession()
 
-        // 사용자 문구로의 번역은 feature:login의 Repository 한 곳이 맡는다 — 여기선 그대로 싣는다.
+        // 실패 분류와 사용자 문구는 feature:login이 맡는다 — 여기선 그대로 싣는다.
         assertThat(failed.exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(cache.refreshToken()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)

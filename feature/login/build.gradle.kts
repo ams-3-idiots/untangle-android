@@ -37,10 +37,15 @@ dependencies {
     implementation(projects.core.network)
     implementation(libs.kotlinx.serialization.json)
 
+    // 설명용 할 일 시드와 온보딩 완료 관찰 — tasks 행과 설치 수명 마커(untangle_install).
+    implementation(projects.core.database)
+    implementation(projects.core.datastore)
+
     // Retrofit service는 dev flavor의 개발 계정 진입점 하나뿐이다.
     devImplementation(libs.retrofit.core)
 
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.lottie.compose)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

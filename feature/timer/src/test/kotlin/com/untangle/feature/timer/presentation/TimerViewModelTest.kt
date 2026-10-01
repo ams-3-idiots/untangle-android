@@ -273,6 +273,45 @@ class TimerViewModelTest {
     }
 
     @Test
+    fun `물을 상태의 이탈 요청은 확인만 띄우고 세션을 건드리지 않는다`() = runTest {
+        runningSession(elapsed = 3 * MILLIS_PER_MINUTE)
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(TimerContract.Intent.RequestExit)
+
+        assertThat(vm.uiState.value.isExitDialogVisible).isTrue()
+        assertThat(effects).isEmpty()
+        verify(exactly = 0) { timerCommands.finish() }
+    }
+
+    @Test
+    fun `묻지 않을 상태의 이탈 요청은 그대로 세션을 끝낸다`() = runTest {
+        sessionRepository.set(session(mode = TimerMode.BREAK), nowElapsed = 0L)
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(TimerContract.Intent.RequestExit)
+
+        assertThat(vm.uiState.value.isExitDialogVisible).isFalse()
+        assertThat(effects).containsExactly(TimerContract.SideEffect.NavigateBack)
+        verify { timerCommands.finish() }
+    }
+
+    @Test
+    fun `확인을 물린 뒤에는 세션이 그대로 남는다`() = runTest {
+        runningSession(elapsed = 3 * MILLIS_PER_MINUTE)
+        val vm = viewModel()
+        vm.handleIntent(TimerContract.Intent.RequestExit)
+
+        vm.handleIntent(TimerContract.Intent.DismissExitDialog)
+
+        assertThat(vm.uiState.value.isExitDialogVisible).isFalse()
+        assertThat(sessionRepository.session.value).isNotNull()
+        verify(exactly = 0) { timerCommands.finish() }
+    }
+
+    @Test
     fun `저장 중 두 번째 종료 요청이 와도 집중 구간은 한 번만 저장한다`() = runTest {
         val saved = CompletableDeferred<Unit>()
         coEvery { focusRecordRepository.save(any()) } coAnswers { saved.await() }

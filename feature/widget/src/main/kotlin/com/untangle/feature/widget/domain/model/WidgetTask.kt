@@ -17,7 +17,8 @@ internal data class WidgetTask(
      * 행 URI에 실어, 앱이 열릴 때 날짜가 바뀌었으면 상세 시트 대신 홈으로 정규화한다.
      */
     val plannedFor: String,
+    val isSample: Boolean = false,
 )
 
 /** 바깥 null은 전이 없음, 안쪽 null은 전이됐지만 예상 시간이 없음을 구분한다. */
-internal data class WidgetCompletion(val sizeAtCreation: Int?)
+internal data class WidgetCompletion(val sizeAtCreation: Int?, val isSample: Boolean)

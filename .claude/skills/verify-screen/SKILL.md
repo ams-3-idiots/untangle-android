@@ -1,6 +1,6 @@
 ---
 name: verify-screen
-description: "에뮬레이터에서 구현 화면을 캡처해 디자인 레퍼런스와 시각 비교하는 절차 — UI를 구현/수정했다면 반드시 이 절차로 실화면을 확인하고 보고하라. '화면 검증', '디자인과 비교', '스크린샷 찍어 확인', '실제로 어떻게 보여', UI 구현 완료 직후 + 후속(다시 찍어/수정 후 재검증) 시 사용. 경계: 컴파일 확인은 gradle-build-check, 모듈 계약 QA는 module-integration-qa — 이 스킬은 픽셀/레이아웃의 시각 정합만 다룬다. 주의: 현 UI는 claude.ai/design 목업 기반 예시 구현[TEA-246]이므로 비교 대상은 목업 스크린샷/디자인 파일(사용자 제공)이다."
+description: "에뮬레이터에서 구현 화면을 캡처해 디자인 레퍼런스와 시각 비교하는 절차 — UI를 구현/수정했다면 반드시 이 절차로 실화면을 확인하고 보고하라. '화면 검증', '디자인과 비교', '스크린샷 찍어 확인', '실제로 어떻게 보여', UI 구현 완료 직후 + 후속(다시 찍어/수정 후 재검증) 시 사용. 경계: 컴파일 확인은 gradle-build-check, 모듈 계약 QA는 module-dependency-contract 기준 리뷰 — 이 스킬은 픽셀/레이아웃의 시각 정합만 다룬다. 주의: 현 UI는 claude.ai/design 목업 기반 예시 구현[TEA-246]이므로 비교 대상은 목업 스크린샷/디자인 파일(사용자 제공)이다."
 ---
 
 # Verify Screen — 에뮬레이터 시각 검증
@@ -18,6 +18,9 @@ SDK=$(grep '^sdk.dir' local.properties | cut -d= -f2)   # 정본: local.properti
 SDK=${SDK:-$HOME/Library/Android/sdk}                    # 없으면 macOS 표준 경로 (이 머신에서 실존 확인됨)
 ADB="$SDK/platform-tools/adb"; EMU="$SDK/emulator/emulator"
 ```
+
+<!-- learn-eval 2026-10-01 -->
+bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라운드로 기다릴 때도 `until "$ADB" devices | grep -qw 'device$'; do sleep 5; done`처럼 `$ADB`를 쓴다 — bare `adb`면 `command not found`가 grep에 걸리지 않아 루프가 오류 없이 영원히 돈다(#498).
 
 ## 2. 에뮬레이터 부팅/재사용
 
@@ -77,3 +80,13 @@ ADB="$SDK/platform-tools/adb"; EMU="$SDK/emulator/emulator"
 
 - 에뮬레이터 밀도/해상도에 따라 목업과 비율이 다를 수 있다 — 절대 픽셀이 아니라 비례·위계로 비교.
 - 코드 수정이 있었다면 캡처 전 반드시 gradle-build-check 관문 통과.
+
+<!-- learn-eval 2026-09-28 -->
+## 날짜를 옮겨 재현할 때
+
+날짜 조건이 있는 기능(회고 화면·피드백 요청 시트)은 `adb root` → `adb shell settings put global auto_time 0` → `adb shell date MMDDhhmmYYYY` 순서로 옮긴다. `auto_time`을 끄지 않으면 시계가 곧 실시간으로 돌아가 "그날 첫 생성" 같은 판정이 조용히 어긋난다("시트 미노출" 오보고 원인). 날짜를 옮기면 액세스·refresh 토큰이 만료돼 첫 서버 호출이 401 → `core:auth` 강제 로그아웃 → 온보딩부터 다시 시작된다. 그래서 옮긴 에뮬에서는 로컬 판정만 확인하고, 서버 왕복이 필요한 장면(전송 성공·감사 시트)은 실기기에서 본다. 끝나면 `auto_time 1`과 실시간으로 복구한다. 앱 상태는 `adb exec-out run-as untangle.ai.kr.dev cat databases/untangle-database{,-wal}`와 `files/datastore/untangle_user.preferences_pb`(strings로 읽힌다)로 확인한다.
+
+<!-- learn-eval 2026-09-28 -->
+## 글자 크기를 비교할 때
+
+플랫폼 간 텍스트 크기·스크린샷을 대조하기 전에 `adb shell settings get system font_scale`과 `adb shell wm density`를 먼저 본다. 테스트 폰(Galaxy S21)은 `font_scale=1.15`이고, Android 타이포 토큰은 sp라 이 배율을 받지만 iOS는 Dynamic Type을 쓰지 않는 고정 pt라 영향이 없다(토큰 값과 Pretendard 버전은 두 플랫폼이 같다). 에뮬은 override density(490, 물리 440) 때문에 글자가 커 보인 적이 있다. 남는 코드 차이는 줄 높이 적용 방식이다 — Android는 한 줄도 lineHeight 박스, iOS는 `.lineSpacing`이라 한 줄은 자연 행높이다. 배율을 존중할지 iOS에 Dynamic Type을 도입할지는 사용자 결정이다.

@@ -17,7 +17,7 @@
 
 - **`todoEntry`는 값이 아니라 `State<…>`를 받는다**(`homeUncovered`와 외부 진입 pending 신호). Nav3 `NavDisplay`는 엔트리를 백스택 내용으로만 `remember`하므로 `entry { }`가 **값**을 캡처하면 백스택이 바뀌기 전까지 갱신되지 않는다 — 회고가 덮은 첫 컴포지션의 `false`가 굳어 챗 자동 오픈이 영영 막힌다. 같은 이유로 `RevisitHost`는 "지금 덮고 있는가"를 `content` 슬롯 **인자**로 넘긴다.
 - **`RevisitHost`의 `content()` 호출 자리는 한 곳**이다(덮는 쪽만 `AnimatedVisibility`). `when` 분기마다 호출하면 Compose가 다른 그룹으로 취급해 NavDisplay/Navigator 백스택이 유실된다.
-- "지금 챗을 띄워도 되는 상황인가"는 **호스트가 준다** — 온보딩 강제 시트·회고 덮임·챗 오버레이 개폐는 app만 아는 사실이다(배선은 `app/CLAUDE.md`).
+- "지금 챗을 띄워도 되는 상황인가"는 **호스트가 준다** — 회고 덮임·챗 오버레이 개폐는 app만 아는 사실이다(배선은 `app/CLAUDE.md`).
 
 ### 패키지
 | 패키지 | 내용 |
@@ -40,12 +40,12 @@
 
 ## 의존성
 - feature convention 주입: `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`.
-- 명시 선언: `core:database`(SSOT) · `core:datastore`(회고 표시 이력·피드백 마커·홈 카드 뷰의 덮어쓰기 값) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송 · `homeSentBackCounts` 맵 직렬화).
+- 명시 선언: `core:database`(SSOT) · `core:datastore`(회고 표시 이력·피드백 마커·홈 카드 뷰의 덮어쓰기 값·설치 시드일 읽기) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송 · `homeSentBackCounts` 맵 직렬화).
 - 금지: 다른 `feature:*`, `app`.
 
 ## 관례·함정
 - ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 `SideEffect.Navigate(...)` → Route가 `onNavigate`로 hoist(피처는 백스택·오버레이 개폐를 모른다). 챗 자동 오픈도 FAB 탭과 **같은 통로**다.
-- **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. 수동 하위작업도 편집 저장 성공 후 `task_created(source=manual, parent_id)`로 기록하며, 초안 ID는 계측에 쓰지 않는다.
+- **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. 수동 하위작업도 편집 저장 성공 후 `task_created(source=manual, parent_id)`로 기록하며, 초안 ID는 계측에 쓰지 않는다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, 홈 스냅샷에 없으면 false다.
 - **하루 경계는 자정이 아니라 새벽 4시** — 날짜가 필요하면 `LocalDate.now()`가 아니라 core:common `logicalToday()`/`logicalTodayKey()`를 쓴다(홈 헤더 날짜 줄 포함). 안 쓰면 00:00~04:00에 화면 날짜와 목록 기준일이 하루 어긋난다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
 - **`ChatAutoOpenGate`는 `@Singleton` = 프로세스당 1회 가드.** ViewModel 로컬 플래그로는 부족하다 — `TodoViewModel`은 Nav3 엔트리에 묶여 보관함·설정에 다녀오는 것만으로 폐기되고, 그러면 방금 닫은 챗이 되돌아온다. 영구 저장도 하지 않는다(하루가 바뀌면 다시 띄워야 한다). 홈 자동 오픈·회고 CTA는 다른 조건을 모두 통과한 뒤 마지막에 소비하고, 외부 Home/Add/OpenTodo 요청은 요청한 표면을 Chat이 덮지 않도록 먼저 소비한다. 읽고 쓰는 곳이 인텐트 처리(메인 스레드)뿐이라 동기화하지 않는다.
@@ -58,7 +58,7 @@
 ## 데이터 흐름
 **Write**: Intent → `TodoViewModel` → (규칙 있으면 UseCase / 얇은 write는 `TodoRepository` 직접) → `TodoRepositoryImpl` → `TaskDao` → Room. 화면 갱신은 리턴값이 아니라 **DAO Flow 재방출**로 돈다.
 
-`TodoRepositoryImpl`이 지는 저장 계약: UUID id 생성 · UTC ISO-8601 밀리초 시각 스탬프(core:common `utcNowIsoMillis`) · `nextSortOrder` gap 슬롯 · soft delete · 쓰기 시 `planned_for`(논리적 오늘) 스탬프. **논리적 오늘은 저장·조회 키라 이 구현이 계산한다** — 날짜 인자를 받는 seam이 없고, 테스트만 내부 생성자로 `Clock`을 주입한다. `setRemindAt`은 지난 시각이면 쓰지 않고 `false`를 돌려준다.
+`TodoRepositoryImpl`이 지는 저장 계약: UUID id 생성 · UTC ISO-8601 밀리초 시각 스탬프(core:common `utcNowIsoMillis`) · `nextSortOrder` gap 슬롯 · soft delete · 쓰기 시 `planned_for`(논리적 오늘) 스탬프. **논리적 오늘은 저장·조회 키라 이 구현이 계산한다** — 날짜 인자를 받는 seam이 없고, 테스트만 내부 생성자로 `Clock`을 주입한다. `setRemindAt`은 지난 시각이면 쓰지 않고 `false`를 돌려준다. `Todo.isSample`은 읽기 전용 표식이고 `add`가 하위 작업에 부모 행의 값을 물려준다 — 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다.
 
 **홈 관찰(read)**: `observeHomeTasks()`가 `planned_for = 논리적 오늘`인 부모(active·done)와 그 하위작업을 **DAO 한 방출**로 받아 부모/자식으로 나눠 `Todo.subtasks`에 붙인 스트림 하나를 낸다.
 - **반드시 한 Flow여야 한다** — 부모 active/done이나 하위작업을 따로 관찰해 합치면 status 전이 때 한 행이 양쪽에 동시에 존재하는 중간 상태가 새고, id를 key로 그리는 `LazyColumn`이 중복 key로 죽는다.

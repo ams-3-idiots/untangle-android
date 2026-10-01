@@ -10,8 +10,8 @@
 ## 여기 두는 것
 | 자리 | 제약 |
 | --- | --- |
-| `component/` 공유 컴포넌트 (`UntangleInputBar`·`UntangleCheckRow`·`UntangleScreenHeader`·`UntangleDetailSheet`·`UntangleReportSheet`·상태 뷰 3종+`StatusColumn`·`AttributePicker`) | 값 전부 hoisted, 문구·아이콘·콜백은 호출부가 넘긴다. 저장·포커스 타이밍 같은 **정책은 컴포넌트가 갖지 않는다**(계약 세부는 각 파일 KDoc). |
-| `estimateLabel(minutes)` (`AttributePicker.kt`) | 분 → 라벨 변환의 **앱 전체 단일 구현**. 소비처(todo·chat·onboarding)는 이 함수를 호출할 뿐 자체 포맷을 두지 않는다 — 벌이 갈리면 홈 카드와 시트 칩이 같은 값을 다르게 표기한다. 문구가 리소스라 `@Composable`이다. |
+| `component/` 공유 컴포넌트 (`UntangleInputBar`·`UntangleCheckRow`·`UntangleScreenHeader`·`UntangleReportSheet`·상태 뷰 2종(빈·로딩)+`StatusColumn`·`AttributePicker`) | 값 전부 hoisted, 문구·아이콘·콜백은 호출부가 넘긴다. 저장·포커스 타이밍 같은 **정책은 컴포넌트가 갖지 않는다**(계약 세부는 각 파일 KDoc). |
+| `estimateLabel(minutes)` (`AttributePicker.kt`) | 분 → 라벨 변환의 **앱 전체 단일 구현**. 소비처(todo·chat)는 이 함수를 호출할 뿐 자체 포맷을 두지 않는다 — 벌이 갈리면 홈 카드와 시트 칩이 같은 값을 다르게 표기한다. 문구가 리소스라 `@Composable`이다. |
 | `component/UiTextExtensions.kt` | `core:common`이 compose-free라 ViewModel·Repository가 만든 문구는 해석되지 않은 `UiText`로 올라오고, 푸는 일은 이 층이 한다(`asString()`=컴포지션 / `resolve(context)`=코루틴). |
 | `AnalyticsExtensions.kt` | `LocalAnalyticsHelper`·`LocalSessionRecorder`는 **fallback 없음**(미제공 시 `error`). `TrackScreenViewEvent`가 GA4와 세션 리플레이를 **한 자리에서** 몬다 — 같은 화면이 두 이름을 가지면 나중에 둘을 조인할 수 없다. 기본값·이벤트 이름은 `AnalyticsExtensionsTest`가 잠근다. |
 | `JankStatsExtensions.kt` + `jank/` 패키지 | 집계형 수집기(`JankReporter`·`LocalJankReporter` + `src/debug`=logcat / `src/release`=no-op `@Binds` sink). 이 모듈이 `untangle.android.hilt`를 적용하는 이유다. |
@@ -32,8 +32,3 @@
 
 ## 함정
 - ⚠️ 시트 안의 포커스·키보드 핸들(`LocalFocusManager`·`LocalSoftwareKeyboardController`)은 **반드시 시트 콘텐츠 안에서** 읽는다 — `ModalBottomSheet`은 자체 window라 바깥에서 읽은 핸들은 메인 window를 가리켜 IME를 내리지 못한다. 내릴 때 순서는 `hide()` → `clearFocus(force = true)`(hide는 입력 세션 위임이라 포커스를 먼저 풀면 no-op).
-
-## 파일 소유(에이전트)
-- `JankStatsExtensions.kt` + `jank/`(빌드타입 소스셋 포함) → **jankstats-engineer**.
-- `AnalyticsExtensions.kt` → **analytics-engineer**.
-- 나머지(build.gradle·컴포넌트) → **core-foundation-engineer**.

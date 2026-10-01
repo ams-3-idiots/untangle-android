@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.core.datastore.di.InstallDataStore
 import kotlinx.coroutines.flow.Flow
@@ -43,8 +44,35 @@ class InstallPreferencesDataSource @Inject constructor(
         dataStore.edit { prefs -> prefs[ENTRY_POINT_ATTEMPTS] = (prefs[ENTRY_POINT_ATTEMPTS] ?: 0) + 1 }
     }
 
+    /** 전송 기록이 서면 null — 대기 값이 남아 있어도 다시 켜지지 않는다. */
+    val onboardingPendingSince: Flow<String?> = dataStore.dataOrEmpty().map { prefs ->
+        if (prefs[ONBOARDING_COMPLETED_SENT] == true) null else prefs[ONBOARDING_PENDING_SINCE]
+    }
+
+    /** 설명용 할 일을 시드한 논리적 날짜 `'YYYY-MM-DD'`, 시드 전이면 null. */
+    val sampleSeededDay: Flow<String?> = dataStore.dataOrEmpty().map { prefs -> prefs[SAMPLE_SEEDED_DAY] }
+
+    // 재시도·재로그인이 대기 시각을 뒤로 밀지 않게 처음 값을 유지한다.
+    suspend fun armOnboardingCompletion(since: String, seededDay: String) {
+        dataStore.edit { prefs ->
+            if (prefs[ONBOARDING_COMPLETED_SENT] == true || prefs[ONBOARDING_PENDING_SINCE] != null) return@edit
+            prefs[ONBOARDING_PENDING_SINCE] = since
+            prefs[SAMPLE_SEEDED_DAY] = seededDay
+        }
+    }
+
+    suspend fun markOnboardingCompleted() {
+        dataStore.edit { prefs ->
+            prefs.remove(ONBOARDING_PENDING_SINCE)
+            prefs[ONBOARDING_COMPLETED_SENT] = true
+        }
+    }
+
     private companion object {
         val ENTRY_POINT_CAPTURED = booleanPreferencesKey("entryPointCaptured")
         val ENTRY_POINT_ATTEMPTS = intPreferencesKey("entryPointAttempts")
+        val ONBOARDING_PENDING_SINCE = stringPreferencesKey("onboardingPendingSince")
+        val SAMPLE_SEEDED_DAY = stringPreferencesKey("sampleSeededDay")
+        val ONBOARDING_COMPLETED_SENT = booleanPreferencesKey("onboardingCompletedSent")
     }
 }

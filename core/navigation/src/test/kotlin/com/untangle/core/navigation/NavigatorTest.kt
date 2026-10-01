@@ -28,6 +28,17 @@ class NavigatorTest {
 
         assertThat(restored.itemId).isEqualTo("task")
         assertThat(restored.source).isEqualTo("unknown")
+        assertThat(restored.splitIntro).isFalse()
+    }
+
+    @Test
+    fun splitIntro_survivesSerialization() {
+        val route = ChatRoute(splitIntro = true)
+
+        val restored = Json.decodeFromString<ChatRoute>(Json.encodeToString(route))
+
+        assertThat(restored).isEqualTo(route)
+        assertThat(restored.splitIntro).isTrue()
     }
 
     private fun navigator() = Navigator(

@@ -89,7 +89,7 @@ class TokenManager internal constructor(
     /**
      * 저장된 세션이 없을 때만 익명 세션을 발급한다. `true`는 발급해 커밋했다는 뜻이고, `false`는
      * 이미 세션이 있어 부르지 않았다는 뜻이다. 실패는 던져진 예외를 그대로 실어 보낸다 —
-     * 사용자 문구로의 번역은 `feature:login`의 Repository 한 곳이 맡는다.
+     * 실패 분류와 사용자 문구는 `feature:login`이 맡는다.
      *
      * **갱신과 같은 [mutex]를 쓴다.** 서버 발급은 멱등하지 않아 두 번 부르면 계정이 둘
      * 생긴다. 같은 락이라야 "저장된 토큰 검사"와 "발급"이 한 임계 구역으로 묶이고, 발급·갱신이
@@ -206,7 +206,7 @@ class TokenManager internal constructor(
      * 새 계정 = 서버 기록 단절).
      *
      * **세션이 애초에 없었으면 아무것도 지우지 않는다.** 미인증 요청도 401을 받고, 그 401이 여기까지
-     * 오면(예: 로그인 교환 자체의 401) 지울 세션은 없는데 이름·온보딩 상태만 날아간다.
+     * 오면(예: 로그인 교환 자체의 401) 지울 세션은 없는데 계정 상태만 날아간다.
      */
     private suspend fun forceLogout(): String? {
         if (cache.refreshToken() != null) forgetSession()

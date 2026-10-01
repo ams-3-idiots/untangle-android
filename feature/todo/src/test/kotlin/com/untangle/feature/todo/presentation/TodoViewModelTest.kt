@@ -151,6 +151,7 @@ class TodoViewModelTest {
         assertThat(events).hasSize(2)
         assertThat(events.single { it["task_id"] == "p1" }).containsExactly(
             "task_id", "p1",
+            "is_sample", false,
             "parent_id", null,
             "from", "active",
             "to", "done",
@@ -163,6 +164,7 @@ class TodoViewModelTest {
         )
         assertThat(events.single { it["task_id"] == "s1" }).containsExactly(
             "task_id", "s1",
+            "is_sample", false,
             "parent_id", "p1",
             "from", "done",
             "to", "active",
@@ -173,6 +175,23 @@ class TodoViewModelTest {
             "reset_date", null,
             "source", null,
         )
+    }
+
+    @Test
+    fun `샘플 할 일의 편집 이벤트는 부모와 하위 모두 is_sample true를 싣는다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(parent.copy(isSample = true))))
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+        assertThat(analytics.single("task_detail_viewed")["is_sample"]).isEqualTo(true)
+        assertThat(analytics.single("todo_edit_opened")["is_sample"]).isEqualTo(true)
+        analytics.events.clear()
+
+        vm.handleIntent(TodoContract.Intent.DraftToggleDone)
+        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask("s1"))
+        vm.handleIntent(TodoContract.Intent.SaveEdit)
+
+        val events = analytics.ofType("task_status_changed")
+        assertThat(events).hasSize(2)
+        assertThat(events.map { it["is_sample"] }).containsExactly(true, true)
     }
 
     @Test
@@ -189,6 +208,7 @@ class TodoViewModelTest {
 
         assertThat(analytics.single("task_created")).containsExactly(
             "task_id", "persisted-child",
+            "is_sample", false,
             "parent_id", "p1",
             "onboarding", false,
             "source", "manual",
@@ -225,7 +245,7 @@ class TodoViewModelTest {
         assertThat(analytics.ofType("todo_edit_opened")).isEmpty()
 
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-        assertThat(analytics.single("todo_edit_opened")).containsExactly("task_id", "p1", "is_split", true)
+        assertThat(analytics.single("todo_edit_opened")).containsExactly("task_id", "p1", "is_sample", false, "is_split", true)
         vm.handleIntent(TodoContract.Intent.DraftMemoChanged("  준비물  "))
         vm.handleIntent(TodoContract.Intent.SaveEdit)
 
@@ -411,6 +431,20 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `설명용 할 일의 쪼개기는 id 없이 splitIntro로 챗을 연다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(parent.copy(isSample = true))))
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+            vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s1"))
+            vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
+            vm.handleIntent(TodoContract.Intent.SplitTodo)
+            assertThat(awaitItem()).isEqualTo(
+                TodoContract.SideEffect.Navigate(ChatRoute(splitIntro = true, source = "detail_split")),
+            )
+        }
+    }
+
+    @Test
     fun `외부 추가 진입은 열려 있던 편집 시트를 대체한다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
@@ -552,7 +586,7 @@ class TodoViewModelTest {
             "visible_count", 2,
             "active_count", 1,
             "subtask_visible_count", 1,
-            "view", "card",
+            "view", "list",
         )
 
         home.emit(emptyList())

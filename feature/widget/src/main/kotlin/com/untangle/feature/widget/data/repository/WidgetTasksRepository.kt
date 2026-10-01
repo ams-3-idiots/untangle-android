@@ -51,7 +51,7 @@ internal class WidgetTasksRepository internal constructor(
             to = STATUS_DONE,
             completedAt = now,
             updatedAt = now,
-        )?.let { WidgetCompletion(sizeAtCreation = it.estimatedMinutes) }
+        )?.let { WidgetCompletion(sizeAtCreation = it.estimatedMinutes, isSample = it.isSample) }
     }
 }
 
@@ -61,6 +61,7 @@ private fun TaskEntity.toWidgetTask(day: String) =
         title = title,
         remindAt = remindAt?.toInstantOrNull(),
         plannedFor = day,
+        isSample = isSample,
     )
 
 /** 한 행의 깨진 값이 목록 전체를 못 그리게 두지 않는다. */

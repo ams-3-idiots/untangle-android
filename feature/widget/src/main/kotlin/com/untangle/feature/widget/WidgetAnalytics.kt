@@ -33,6 +33,7 @@ internal const val WIDGET_COUNT = "widget_count"
 private const val PARAM_REMAINING_COUNT = "remaining_count"
 private const val PARAM_TARGET = "target"
 private const val PARAM_TASK_ID = "task_id"
+private const val PARAM_IS_SAMPLE = "is_sample"
 private const val PARAM_PARENT_ID = "parent_id"
 private const val PARAM_FROM = "from"
 private const val PARAM_TO = "to"
@@ -81,6 +82,7 @@ fun AnalyticsHelper.logWidgetEntry(entry: WidgetEntry) = when (entry) {
         mapOf(
             PARAM_TARGET to TARGET_TASK,
             PARAM_TASK_ID to entry.taskId,
+            PARAM_IS_SAMPLE to entry.isSample,
             PARAM_REMAINING_COUNT to entry.remainingCount,
         ),
     )
@@ -101,10 +103,15 @@ fun AnalyticsHelper.logWidgetEntry(entry: WidgetEntry) = when (entry) {
  * 읽지 않아 그 값을 모르고, 0 을 실으면 "쪼개지 않은 할 일"이라는 거짓이 남는다. 위젯은 상위 할
  * 일만 다루므로 부모 id 도 없다. (`null` 파라미터는 전송 단계에서 빠진다.)
  */
-internal fun AnalyticsHelper.logWidgetTaskStatusChanged(taskId: String, sizeAtCreation: Int?) = logEvent(
+internal fun AnalyticsHelper.logWidgetTaskStatusChanged(
+    taskId: String,
+    sizeAtCreation: Int?,
+    isSample: Boolean,
+) = logEvent(
     EVENT_TASK_STATUS_CHANGED,
     mapOf(
         PARAM_TASK_ID to taskId,
+        PARAM_IS_SAMPLE to isSample,
         PARAM_PARENT_ID to null,
         PARAM_FROM to STATUS_ACTIVE,
         PARAM_TO to STATUS_DONE,

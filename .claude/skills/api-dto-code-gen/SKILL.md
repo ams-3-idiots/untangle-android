@@ -107,7 +107,7 @@ internal data class <FeatureUpper>Dto(
 
 ## 4. Retrofit service — 피처 소유 (`data/remote/service`)
 
-**타입명은 `<FeatureUpper>Service` — `*Api` 금지**(저장소 전역 관례이고 어긴 곳은 되돌린다, #245). 제공자 이름도 대상과 일치시킨다(`providesLoginService`, `providesAuthApi` 아님). 메서드명은 **`{동사}{리소스}`**(동사=HTTP 메서드와 일치: get/post/put/delete/patch). 반환은 **반드시 `Response<XxxDto>`**(`retrofit2.Response`) — 생 DTO 반환 금지(비2xx에서 Retrofit이 `HttpException`을 던져 규격이 갈라진다), `Call<T>` 금지. 언랩은 service가 아니라 `data/remote/datasource`의 **RemoteDataSource**가 `checkResponse`로 하고(§4.5), 예외→도메인 에러 번역은 `data/repository/`가 한다(§6).
+네이밍(타입 `<FeatureUpper>Service`·메서드 `{동사}{리소스}`)은 `.claude/rules/kotlin/coding-style.md`를 따른다. 제공자 이름도 대상과 일치시킨다(`providesLoginService`, `providesAuthApi` 아님). 반환은 **반드시 `Response<XxxDto>`**(`retrofit2.Response`) — 생 DTO 반환 금지(비2xx에서 Retrofit이 `HttpException`을 던져 규격이 갈라진다), `Call<T>` 금지. 언랩은 service가 아니라 `data/remote/datasource`의 **RemoteDataSource**가 `checkResponse`로 하고(§4.5), 예외→도메인 에러 번역은 `data/repository/`가 한다(§6).
 
 ```kotlin
 // data/remote/service/<FeatureUpper>Service.kt
@@ -227,7 +227,7 @@ import java.io.IOException
 import javax.inject.Inject
 
 internal class OfflineFirst<FeatureUpper>Repository @Inject constructor(
-    private val dao: <FeatureUpper>Dao,                     // local SSOT (core:database — 필요 메서드 없으면 core-data-engineer에 요청)
+    private val dao: <FeatureUpper>Dao,                     // local SSOT (core:database — 필요 메서드 없으면 추가)
     private val remote: <FeatureUpper>RemoteDataSource,     // remote seam (§4.5) — service 호출 + checkResponse 언랩까지
 ) : <FeatureUpper>Repository {
 
@@ -419,7 +419,7 @@ internal abstract class <FeatureUpper>RepositoryModule {
 - [ ] 모든 service 호출이 `checkResponse`를 통과하는가 (생 `body()` 접근 0)
 - [ ] 예외→도메인 에러 번역(when-분기)이 Repository 한 곳뿐인가
 - [ ] service에 `@Headers`(특히 Authorization)가 없는가
-- [ ] 의존성 선언이 계약 §2 매트릭스 안인가 (의심되면 `module-integration-qa`로 검증)
+- [ ] 의존성 선언이 계약 §2 매트릭스 안인가 (의심되면 리뷰나 `gradle-build-check`로 검증)
 
 ## 함정 (반복 위반 지점)
 
@@ -432,6 +432,6 @@ internal abstract class <FeatureUpper>RepositoryModule {
 - **에러 본문 파싱을 core:network로 올리지 마라** — 본문 스키마는 엔드포인트 소유다. 공유 에러 enum도, 공유 파서도 없다(§7-4).
 - **DTO→도메인 매핑을 domain/presentation에 두지 마라** — ACL은 `data/remote/`·`data/repository/` 전용. 도메인 모델에 `@Serializable`이 붙는 순간 위반.
 - **금액을 Double로 받지 마라** — String? → BigDecimal (§3 표).
-- **피처에서 `Json`/OkHttp/baseUrl을 새로 만들지 마라** — 전송 요소는 core:network 소유. 필요한 설정 변경(타임아웃 등)은 network-engineer 소관.
+- **피처에서 `Json`/OkHttp/baseUrl을 새로 만들지 마라** — 전송 요소는 core:network 소유.
 - **미사용 의존 선언 금지** — service만 만들고 Room 캐싱이 없으면 core:database를 추가하지 않는다.
 - 후속 요청("필드 추가해줘", "다른 피처에도 붙여줘")도 이 절차의 해당 §만 다시 밟는다 — 임의 스타일로 덧대지 말 것.

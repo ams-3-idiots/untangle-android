@@ -9,7 +9,9 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 | 무엇 | 어디 |
 | --- | --- |
-| 제품 동작 | `docs/product/screen-flow-v1.md` |
+| 기능별 동작 | Untangle-Project(`/Users/beom/Desktop/Untangle-Project`) 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더 |
+| 경험 원칙 | Untangle-Project 위키 `wiki/02-디자인/핵심-경험-원칙.md` |
+| 화면과 문구 | Figma |
 | 구조·계약·제품 결정 이력 | `docs/decisions/changelog.md` |
 | 모듈 경계·허용 의존성 | `.claude/skills/module-dependency-contract/SKILL.md` |
 | 모듈 수준 제약 | 각 모듈의 `CLAUDE.md` |
@@ -22,6 +24,13 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 ```
 
 > 루트 `CLAUDE.md`의 하네스 절(superpowers · `.claude/agents` · 스킬 위임 · issue/spec 절차)은 Claude Code 세션 전용이다. Codex는 이 파일과 모듈 `CLAUDE.md`, 위 정본 문서만 따른다.
+
+## 작업 방식
+
+- 브랜치 이름은 `{종류}/tea-{번호}-{짧은-설명}`이다(예: `feat/tea-755-card-view-queue`). 종류는 변경의 성격을 나타내는 짧은 영어 단어로 고른다: `feat`(새 기능) · `fix`(버그 수정) · `refactor` · `chore` · `docs` · `test` · `perf` 등.
+- `tea-{번호}`는 부모 issue 첫 줄에 적힌 Linear 플랫폼 이슈 번호다. Linear의 GitHub 연동이 이 번호로 PR을 그 이슈에 붙인다. Linear 티켓을 새로 만들지 않는다 — 작업 추적은 GitHub issue가 하고, Linear 번호는 연결에만 쓴다.
+- PR 본문에서 GitHub issue는 `Closes #번호`로 닫는다. Linear 이슈는 중간 PR이면 `Part of TEA-번호`, 그 플랫폼 이슈의 마지막 PR이면 `Fixes TEA-번호`로 잇는다.
+- Linear 이슈가 없는 작업(문서 정리 등)은 브랜치를 `{종류}/{짧은-설명}`으로 쓰고(예: `docs/screen-flow-removal`), PR 본문의 Linear 줄은 생략한다.
 
 ---
 
@@ -44,6 +53,14 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 - 피처 밖으로 나가는 `public` 심볼은 진입점 Route뿐이다. 새로 생긴 `public`은 `internal`이어야 하지 않은지 묻는다.
 - `domain/`은 `core:common`을 의존하지 않는다. `core:common` 유틸이 필요한 저장 값 계산은 `data/repository/`가, 화면 입력·표시용 시각 변환(피커 벽시계 시각 ↔ `Instant`)은 `presentation`이 맡는다.
 
+### Kotlin 작성 규칙
+
+- `!!` 금지 — `?:`·`requireNotNull()`/`checkNotNull()`로 대체한다. 저장·전송 값 enum(`TaskStatus`·`HttpResponseStatus` 등)을 상수·숫자로 접자는 제안이 보이면 지적한다.
+- DI는 Hilt 생성자 주입만이다. Koin 등 새 DI 프레임워크가 보이면 지적한다.
+- MVI 상태 변이는 `reduce` 한 곳뿐이다(`dispatch(event)` 경로 하나). `BaseViewModel` 화면에서 `uiState`를 직접 갱신하는 헬퍼나 `stateIn`으로 만든 별도 `StateFlow`가 보이면 지적한다 — 화면 상태는 `BaseViewModel`의 `MutableStateFlow`+`reduce` 하나다.
+- 피처 Retrofit 인터페이스는 `<Feature>Service`(`*Api` 금지), Repository를 받는 파라미터·필드는 타입 이름 그대로 쓴다(`taskRepository` 등, `repo` 축약 금지).
+- 유닛 테스트는 JUnit4 + Truth `assertThat` + MockK가 표준이다. 직접 만든 fake·kotlin.test·JUnit5가 새로 보이면 이유를 묻는다.
+
 ### 네트워크·인증 계약
 
 - 피처 Retrofit service는 `Response<Dto>`를 반환하고 `checkResponse`로 언랩한다. 공통 성공 래퍼나 결과 CallAdapter를 새로 도입하면 지적한다 — `core:network`는 전송 요소(구성된 `Retrofit` · 인터셉터 · `checkResponse` · 에러 계약 · `TokenProvider`/`TokenRefresher` seam)만 제공한다.
@@ -54,7 +71,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 ### 문자열 리소스
 
 - 사용자에게 보이는 카피는 그 모듈 `res/values/strings.xml`에 둔다. 코드에 리터럴로 적으면 지적한다.
-- 키는 `<모듈접두>_<표면>_<역할>`, 접근성 라벨은 `_cd_`. 접두: `todo_` · `chat_` · `settings_` · `login_` · `notification_` · `onboarding_` · `timer_` · `widget_` · `ui_` · `ds_` · `app_`.
+- 키는 `<모듈접두>_<표면>_<역할>`, 접근성 라벨은 `_cd_`. 접두: `todo_` · `chat_` · `settings_` · `login_` · `notification_` · `timer_` · `widget_` · `ui_` · `ds_` · `app_`.
 - 새 키를 추가하기 전에 **같은 모듈 파일에 같은 값이 이미 있는지** 확인한다 — 모듈 내 값 중복은 `:app`의 `StringResourceHygieneTest`가 실패로 잡는다.
 - 모듈을 넘나드는 동일 값은 **의도된 허용**이다. 합치라고 요구하지 않는다.
 - 값이 같아도 뜻이 다르면 합치지 않는다(예: 신고 고지는 chat만 대화 내용을 함께 보내므로 settings와 별개 키다).

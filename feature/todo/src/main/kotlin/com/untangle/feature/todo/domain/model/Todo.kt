@@ -17,4 +17,5 @@ internal data class Todo(
     val subtasks: List<Subtask>,
     val focusedSeconds: Int = 0,
     val completedAt: Instant? = null,
+    val isSample: Boolean = false,
 )

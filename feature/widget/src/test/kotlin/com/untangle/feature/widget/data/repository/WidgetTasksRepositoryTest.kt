@@ -117,6 +117,28 @@ class WidgetTasksRepositoryTest {
     }
 
     @Test
+    fun markDone_carriesTheSampleFlagOfThePreTransitionRow() = runTest {
+        coEvery {
+            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
+        } returns row(id = "a", isSample = true)
+
+        val applied = repositoryAt("2026-06-02T09:00:00").markDone("a")
+
+        assertThat(applied?.isSample).isTrue()
+    }
+
+    @Test
+    fun load_carriesTheSampleFlag() = runTest {
+        every { taskDao.observeActiveParents(any()) } returns flowOf(
+            listOf(row(id = "s", isSample = true), row(id = "r")),
+        )
+
+        val tasks = repositoryAt("2026-06-02T09:00:00").load()
+
+        assertThat(tasks.map { it.isSample }).containsExactly(true, false).inOrder()
+    }
+
+    @Test
     fun markDone_isTheOnlyWriteTheWidgetMakes() = runTest {
         coEvery {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
@@ -135,7 +157,12 @@ class WidgetTasksRepositoryTest {
         clock = Clock.fixed(Instant.parse("${localDateTime}Z"), ZoneId.of("UTC")),
     )
 
-    private fun row(id: String, remindAt: String? = null, estimatedMinutes: Int? = null) = TaskEntity(
+    private fun row(
+        id: String,
+        remindAt: String? = null,
+        estimatedMinutes: Int? = null,
+        isSample: Boolean = false,
+    ) = TaskEntity(
         id = id,
         title = "task-$id",
         plannedFor = "2026-06-02",
@@ -144,5 +171,6 @@ class WidgetTasksRepositoryTest {
         updatedAt = "2026-06-02T00:00:00.000Z",
         remindAt = remindAt,
         estimatedMinutes = estimatedMinutes,
+        isSample = isSample,
     )
 }

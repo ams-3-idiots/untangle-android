@@ -8,6 +8,7 @@ internal data class Task(
     val title: String,
     val subtasks: List<Subtask>,
     val estimatedMinutes: Int? = null,
+    val isSample: Boolean = false,
 )
 
 internal data class Subtask(

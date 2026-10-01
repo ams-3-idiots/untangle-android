@@ -336,6 +336,7 @@ class TodoCardViewModelTest {
 
         assertThat(analytics.single("task_status_changed")).containsExactly(
             "task_id", "p1",
+            "is_sample", false,
             "parent_id", null,
             "from", "active",
             "to", "done",
@@ -350,7 +351,7 @@ class TodoCardViewModelTest {
 
     @Test
     fun `교환 이벤트의 task_id 는 뒤로 보내진 행동이고 parent_id 는 그 부모다`() = runTest {
-        val set = todo(id = "p1", subtasks = listOf(subtask(id = "s1", parentId = "p1")))
+        val set = todo(id = "p1", isSample = true, subtasks = listOf(subtask(id = "s1", parentId = "p1")))
         val vm = viewModel(set, todo(id = "p2"))
 
         vm.handleIntent(TodoContract.Intent.SwapNowNext)
@@ -358,6 +359,7 @@ class TodoCardViewModelTest {
         // 올라온 행동(p2)을 실으면 회피의 대상이 바뀐다.
         assertThat(analytics.single("now_card_swapped")).containsExactly(
             "task_id", "s1",
+            "is_sample", true,
             "parent_id", "p1",
             "sent_back_count", 1,
         )
@@ -403,6 +405,7 @@ class TodoCardViewModelTest {
         coVerify(exactly = 0) { toggleTodo(any<Todo>()) }
         assertThat(analytics.single("now_card_renegotiated")).containsExactly(
             "task_id", "a",
+            "is_sample", false,
             "parent_id", null,
             "choice", "dismissed",
         )
@@ -452,6 +455,7 @@ class TodoCardViewModelTest {
         assertThat(effects).containsExactly(TodoContract.SideEffect.Navigate(ChatRoute(itemId = "p1")))
         assertThat(analytics.single("now_card_renegotiated")).containsExactly(
             "task_id", "s1",
+            "is_sample", false,
             "parent_id", "p1",
             "choice", "split",
         )
@@ -516,6 +520,7 @@ class TodoCardViewModelTest {
         vm.handleIntent(TodoContract.Intent.PickNext("p3"))
         assertThat(analytics.single("next_picked")).containsExactly(
             "task_id", "p3",
+            "is_sample", false,
             "parent_id", null,
             "kind", "single",
         )
@@ -524,6 +529,7 @@ class TodoCardViewModelTest {
         vm.handleIntent(TodoContract.Intent.PickNext("s1"))
         assertThat(analytics.single("next_picked")).containsExactly(
             "task_id", "s1",
+            "is_sample", false,
             "parent_id", "p2",
             "kind", "set",
         )
@@ -570,24 +576,24 @@ class TodoCardViewModelTest {
     fun `저장이 돌아오기 전에 다른 뷰를 누르면 마지막 요청이 남는다`() = runTest {
         val vm = viewModel(todo(id = "p1"))
 
-        // cardState 는 아직 card 다 — 저장된 값만 보면 둘째 입력이 \'같은 값\' 으로 버려진다.
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
+        // cardState 는 아직 list 다 — 저장된 값만 보면 둘째 입력이 \'같은 값\' 으로 버려진다.
         vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
 
-        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.LIST) }
         coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.CARD) }
+        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.LIST) }
         assertThat(analytics.ofType("home_view_changed").map { it["to"] })
-            .containsExactly("list", "card").inOrder()
+            .containsExactly("card", "list").inOrder()
     }
 
     @Test
     fun `저장이 돌아오기 전에 같은 뷰를 다시 누르면 한 번만 쓴다`() = runTest {
         val vm = viewModel(todo(id = "p1"))
 
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
-        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.LIST))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD))
+        vm.handleIntent(TodoContract.Intent.SetViewMode(HomeViewMode.CARD))
 
-        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.LIST) }
+        coVerify(exactly = 1) { todoRepository.setViewMode(HomeViewMode.CARD) }
         assertThat(analytics.ofType("home_view_changed")).hasSize(1)
     }
 

@@ -67,7 +67,7 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
-    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
     .build()
 
 private val MIGRATION_6_7 = object : Migration(6, 7) {
@@ -132,5 +132,11 @@ private val MIGRATION_9_10 = object : Migration(9, 10) {
                 "FOREIGN KEY(`record_id`) REFERENCES `focus_records`(`id`) " +
                 "ON UPDATE NO ACTION ON DELETE CASCADE )",
         )
+    }
+}
+
+private val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN is_sample INTEGER NOT NULL DEFAULT 0")
     }
 }

@@ -89,4 +89,7 @@ data class TaskEntity(
     /** 완료로 바뀐 시각([createdAt]과 같은 포맷); null = 완료 상태가 아니다. */
     @ColumnInfo(name = "completed_at")
     val completedAt: String? = null,
+    /** 설명용 샘플 행 표식 — 서버로 나가지 않는 로컬 전용 값이다. */
+    @ColumnInfo(name = "is_sample", defaultValue = "0")
+    val isSample: Boolean = false,
 )

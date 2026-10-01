@@ -12,15 +12,15 @@ class ReminderAnalyticsTest {
 
     @Test
     fun `변경 없는 저장은 새 설정으로 세지 않는다`() {
-        analytics.logReminderChanged("task", at, at)
-        analytics.logReminderChanged("task", null, null)
+        analytics.logReminderChanged("task", false, at, at)
+        analytics.logReminderChanged("task", false, null, null)
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test
     fun `예약 수정은 이전과 새 예약을 연결한다`() {
         val later = at.plusSeconds(3600)
-        analytics.logReminderChanged("task", at, later)
+        analytics.logReminderChanged("task", false, at, later)
         verify(exactly = 1) { analytics.logEvent("reminder_updated", match {
             it["previous_reservation_id"] == "task:${at.toEpochMilli()}" &&
                 it["reservation_id"] == "task:${later.toEpochMilli()}"
@@ -29,9 +29,14 @@ class ReminderAnalyticsTest {
 
     @Test
     fun `설정과 해제는 별개의 사건이다`() {
-        analytics.logReminderChanged("task", null, at)
-        analytics.logReminderChanged("task", at, null)
-        verify(exactly = 1) { analytics.logEvent("reminder_set", match { it["reservation_id"] == "task:${at.toEpochMilli()}" }) }
+        analytics.logReminderChanged("task", true, null, at)
+        analytics.logReminderChanged("task", false, at, null)
+        verify(exactly = 1) {
+            analytics.logEvent(
+                "reminder_set",
+                match { it["reservation_id"] == "task:${at.toEpochMilli()}" && it["is_sample"] == true },
+            )
+        }
         verify(exactly = 1) { analytics.logEvent("reminder_cancelled", match { it["previous_reservation_id"] == "task:${at.toEpochMilli()}" }) }
     }
 }

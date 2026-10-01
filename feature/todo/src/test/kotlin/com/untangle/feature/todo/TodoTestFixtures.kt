@@ -26,6 +26,7 @@ internal fun taskEntity(
     remindAt: String? = null,
     focusedSeconds: Int = 0,
     completedAt: String? = null,
+    isSample: Boolean = false,
 ): TaskEntity = TaskEntity(
     id = id,
     title = title,
@@ -44,6 +45,7 @@ internal fun taskEntity(
     remindAt = remindAt,
     focusedSeconds = focusedSeconds,
     completedAt = completedAt,
+    isSample = isSample,
 )
 
 internal fun todo(
@@ -55,6 +57,7 @@ internal fun todo(
     remindAt: Instant? = null,
     subtasks: List<Subtask> = emptyList(),
     completedAt: Instant? = null,
+    isSample: Boolean = false,
 ): Todo = Todo(
     id = id,
     title = title,
@@ -64,6 +67,7 @@ internal fun todo(
     remindAt = remindAt,
     subtasks = subtasks,
     completedAt = completedAt,
+    isSample = isSample,
 )
 
 internal fun subtask(

@@ -38,9 +38,9 @@ private fun String.toNextOrigin(): NextOrigin? = when (this) {
     else -> null
 }
 
-/** 값이 없거나 모르는 값이면 카드다. 하루의 시작 화면이 카드 뷰다. */
+/** 값이 없거나 모르는 값이면 리스트다. 하루의 시작 화면이 리스트 뷰다. */
 private fun String?.toViewMode(): HomeViewMode =
-    if (this == VIEW_MODE_LIST) HomeViewMode.LIST else HomeViewMode.CARD
+    if (this == VIEW_MODE_CARD) HomeViewMode.CARD else HomeViewMode.LIST
 
 internal fun NextOrigin.toCode(): String = when (this) {
     NextOrigin.SENT_BACK -> ORIGIN_SENT_BACK

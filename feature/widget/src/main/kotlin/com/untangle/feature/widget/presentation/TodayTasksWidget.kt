@@ -54,6 +54,7 @@ internal class TodayTasksWidget : GlanceAppWidget() {
                                     entryPoint.analytics().logWidgetTaskStatusChanged(
                                         task.id,
                                         transitioned.sizeAtCreation,
+                                        transitioned.isSample,
                                     )
                                 }
                             } finally {

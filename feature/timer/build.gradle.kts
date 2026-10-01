@@ -9,6 +9,8 @@ android {
 dependencies {
     implementation(projects.core.database)
 
+    implementation(libs.androidx.activity.compose)
+
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.mockk)

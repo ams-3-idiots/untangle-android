@@ -14,8 +14,8 @@ import com.untangle.feature.chat.domain.model.ReportType
  * - **사용자가 쓴 문자열은 파라미터에 담지 않는다** — 제목·메모·대화 원문 대신 길이·개수만.
  * - **iOS와 공유하는 계약이다** — 같은 이름·같은 파라미터로 심어야 BigQuery에서 두 플랫폼이 합쳐진다.
  *
- * null 파라미터는 전송에서 빠져 "모름"을 뜻한다(0과 구분된다). `onboarding`은 `feature:onboarding`과
- * 공유하는 키라 chat은 늘 `false`를 싣는다.
+ * null 파라미터는 전송에서 빠져 "모름"을 뜻한다(0과 구분된다). `onboarding`은 온보딩 챗이 없어 늘
+ * `false`지만, First value·Engaged의 `onboarding = false` 필터가 읽으므로 싣는다.
  */
 
 /** `card_type`과 그 카드가 만든 할 일의 `task_created.source`는 같은 값이다. */
@@ -69,6 +69,7 @@ internal fun AnalyticsHelper.logTaskCreated(task: CreatedTask, source: CardType?
     params = mapOf(
         PARAM_ONBOARDING to false,
         PARAM_TASK_ID to task.id,
+        PARAM_IS_SAMPLE to false,
         PARAM_SOURCE to source?.wire,
         PARAM_SIZE_AT_CREATION to task.estimatedMinutes,
         PARAM_TITLE_LENGTH to task.titleLength,
@@ -89,6 +90,7 @@ internal fun AnalyticsHelper.logTaskSplitSaved(
     params = mapOf(
         PARAM_ONBOARDING to false,
         PARAM_TASK_ID to taskId,
+        PARAM_IS_SAMPLE to false,
         PARAM_SUBTASK_COUNT to subtaskCount,
     ),
 )
@@ -99,6 +101,7 @@ internal fun AnalyticsHelper.logChatSplitMoreTapped(taskId: String) = logEvent(
     params = mapOf(
         PARAM_ONBOARDING to false,
         PARAM_TASK_ID to taskId,
+        PARAM_IS_SAMPLE to false,
     ),
 )
 
@@ -118,6 +121,9 @@ private const val PARAM_TEXT_LENGTH = "text_length"
 private const val PARAM_CARD_TYPE = "card_type"
 private const val PARAM_OFFERED_COUNT = "offered_count"
 private const val PARAM_TASK_ID = "task_id"
+
+// 항상 false — chat은 세션 목록에서 샘플을 뺀다.
+private const val PARAM_IS_SAMPLE = "is_sample"
 private const val PARAM_MEMO_LENGTH = "memo_length"
 private const val PARAM_PARENT_ID = "parent_id"
 private const val PARAM_SOURCE = "source"
@@ -204,6 +210,7 @@ internal fun AnalyticsHelper.logCreatedSubtaskCompleted(task: CreatedTask) = log
     type = "task_status_changed",
     params = mapOf(
         PARAM_TASK_ID to task.id,
+        PARAM_IS_SAMPLE to false,
         PARAM_PARENT_ID to task.parentId,
         PARAM_ONBOARDING to false,
         PARAM_SOURCE to SOURCE_SPLIT,

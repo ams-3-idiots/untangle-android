@@ -53,6 +53,8 @@ fun LoginRoute() {
     ) { padding ->
         LoginScreen(
             state = state,
+            onNextClick = { viewModel.handleIntent(LoginContract.Intent.NextTapped) },
+            onPageSettled = { viewModel.handleIntent(LoginContract.Intent.PageSettled(it)) },
             onGuestStartClick = { viewModel.handleIntent(LoginContract.Intent.StartAsGuest) },
             onDevStartClick = { viewModel.handleIntent(LoginContract.Intent.StartAsDev) },
             onTermsClick = { viewModel.handleIntent(LoginContract.Intent.TermsTapped) },

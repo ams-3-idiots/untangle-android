@@ -1,8 +1,13 @@
 <resources>
-    <string name="login_hero_title">생각을 정리하고,\n바로 시작해보세요</string>
-    <string name="login_hero_subtitle">Untangle과 함께 할 일을 잘게 나눠\n오늘 할 하나를 정해요</string>
+    <string name="login_intro_1_title">막막한 일은 쪼개 드려요</string>
+    <string name="login_intro_1_body">할 일을 말하면 바로 시작할 수 있는\n작은 단계로 나눠요</string>
+    <string name="login_intro_2_title">얼마나 걸렸는지 측정해보세요</string>
+    <string name="login_intro_2_body">하나씩 체크하면 각 단계에\n실제로 걸린 시간이 기록돼요</string>
+    <string name="login_intro_3_title">잊지 않게 다시 알려줘요</string>
+    <string name="login_intro_3_body">정한 시각에 알림이 오고, 홈 화면\n위젯에서 바로 확인하고 체크할 수 있어요</string>
+    <string name="login_intro_next">다음</string>
 
-    <!-- 이 화면의 유일한 CTA — 계정 없이 게스트 세션으로 바로 시작한다. -->
+    <!-- 인트로 3장의 CTA — 계정 없이 게스트 세션으로 바로 시작한다. -->
     <string name="login_guest_start">시작하기</string>
 
     <!-- 게스트 세션 발급 실패 스낵바. 분류는 LoginRepositoryImpl의 3분기(HTTP/오프라인/기타)가 정한다. -->
@@ -19,4 +24,13 @@
     <string name="login_legal_consent">진행함으로써 만 14세 이상임을 확인하고, %1$s 및 %2$s에 동의하게 됩니다.</string>
     <string name="login_legal_terms">서비스 이용약관</string>
     <string name="login_legal_privacy">개인정보 처리방침</string>
+
+    <!-- 시작하기가 넣는 설명용 할 일. 저장 시점의 값으로 행에 고정되어 이후 언어 변경을 따르지 않는다. -->
+    <string name="login_sample_split_title">✂️ 할 일을 쪼개 보세요</string>
+    <string name="login_sample_split_step_1">작업 시작을 누르면 25분 타이머가 돌아요</string>
+    <string name="login_sample_split_step_2">타이머가 도는 동안 하위 작업을 하나씩 체크해요</string>
+    <string name="login_sample_split_step_3">체크하면 각 단계에 실제로 걸린 시간이 남아요</string>
+    <string name="login_sample_reminder_title">🔔 알림을 켜고 제때 시작해요</string>
+    <string name="login_sample_widget_title">📱 홈 화면에 위젯을 추가해요</string>
+    <string name="login_sample_widget_memo">1. 홈 화면의 빈 곳을 길게 눌러요\n2. \'위젯\'을 누르고 Untangle을 찾아 끌어다 놓아요\n3. 위젯을 추가하면 오늘 할 일을 앱을 열지 않고 보고 체크할 수 있어요</string>
 </resources>

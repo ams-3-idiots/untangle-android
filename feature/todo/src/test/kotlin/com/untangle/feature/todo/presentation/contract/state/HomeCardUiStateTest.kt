@@ -170,7 +170,7 @@ class HomeCardUiStateTest {
 
         assertThat(card.now).isNull()
         assertThat(card.next).isNull()
-        assertThat(HomeCardState.Derived.viewMode).isEqualTo(HomeViewMode.CARD)
+        assertThat(HomeCardState.Derived.viewMode).isEqualTo(HomeViewMode.LIST)
     }
 
     private fun success(vararg todos: Todo) =

@@ -15,10 +15,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/**
- * 판정은 **`init`에서 자동으로 돌지 않는다** — 보여주면 안 되는 상황(온보딩 챗 강제 등)의 판단이
- * 호스트 소관이라, 호스트가 [resolve]를 명시 호출하고 ViewModel은 중복만 막는다.
- */
 @HiltViewModel
 internal class RevisitViewModel @Inject constructor(
     private val resolveRevisit: ResolveRevisitUseCase,
@@ -59,6 +55,7 @@ internal class RevisitViewModel @Inject constructor(
                                 taskId = todo.id,
                                 // 리셋 대상은 최상위 행뿐이다 — 하위는 부모를 따라간다.
                                 parentId = null,
+                                isSample = todo.isSample,
                                 from = todo.status,
                                 to = TaskStatus.ARCHIVED,
                                 sizeAtCreation = todo.estimatedMinutes,

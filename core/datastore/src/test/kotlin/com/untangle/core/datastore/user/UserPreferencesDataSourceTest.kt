@@ -10,7 +10,6 @@ import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.datastore.ScriptedDataStore
 import com.untangle.core.datastore.failingRead
 import com.untangle.core.datastore.hangingRead
@@ -38,7 +37,6 @@ class UserPreferencesDataSourceTest {
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val USER_ID = stringPreferencesKey("userId")
-        val ONBOARDING_CHAT_DONE = booleanPreferencesKey("onboardingChatDone")
         val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
@@ -113,22 +111,6 @@ class UserPreferencesDataSourceTest {
         assertThat(source.session.first()?.userId).isNull()
     }
 
-    /** 토큰만 지운다 — 온보딩 이탈이 계정 데이터까지 날리면 안 된다. */
-    @Test
-    fun clearSession_removesTokensAndUserIdButKeepsAccountData() = runTest {
-        source.updateSession(SESSION)
-        source.setOnboardingChatDone()
-
-        source.clearSession()
-
-        val prefs = dataStore.data.first()
-        assertThat(prefs[ACCESS_TOKEN]).isNull()
-        assertThat(prefs[REFRESH_TOKEN]).isNull()
-        assertThat(prefs[USER_ID]).isNull()
-        assertThat(prefs[ONBOARDING_CHAT_DONE]).isTrue()
-        assertThat(source.session.first()).isNull()
-    }
-
     /** 무관한 키 쓰기가 세션 관찰자를 깨우면 콜드스타트 우회 판정·계측 신원이 매번 다시 돈다. */
     @Test
     fun session_doesNotReEmitWhenAnUnrelatedKeyChanges() = runTest {
@@ -137,33 +119,12 @@ class UserPreferencesDataSourceTest {
         source.session.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isEqualTo(SESSION)
 
-            source.setOnboardingChatDone()
+            source.setFeedbackPromptDay("2026-08-05")
             source.setLastRevisitDay("2026-08-05")
             expectNoEvents()
 
             cancelAndIgnoreRemainingEvents()
         }
-    }
-
-    @Test
-    fun onboardingChatDone_isFalseWhenUnset() = runTest {
-        assertThat(source.onboardingChatDone.first()).isFalse()
-    }
-
-    @Test
-    fun setOnboardingChatDone_recordsTrue() = runTest {
-        source.setOnboardingChatDone()
-
-        assertThat(source.onboardingChatDone.first()).isTrue()
-    }
-
-    @Test
-    fun setOnboardingChatDone_stampsLogicalDay() = runTest {
-        assertThat(source.onboardingChatDoneDay.first()).isNull()
-
-        source.setOnboardingChatDone()
-
-        assertThat(source.onboardingChatDoneDay.first()).isEqualTo(logicalTodayKey())
     }
 
     @Test
@@ -200,9 +161,8 @@ class UserPreferencesDataSourceTest {
 
     /** 로그아웃이 계정 수명을 공유하는 키를 **하나도 남기지 않는다** — 남으면 다음 사용자가 물려받는다. */
     @Test
-    fun clear_removesTokensAndOnboardingFlag() = runTest {
+    fun clear_removesTokensAndFeedbackMarkers() = runTest {
         source.updateSession(SESSION)
-        source.setOnboardingChatDone()
         source.setLastRevisitDay("2026-08-05")
         source.setFeedbackPromptDay("2026-08-05")
         source.setFeedbackPromptClosed()
@@ -213,8 +173,6 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[ACCESS_TOKEN]).isNull()
         assertThat(prefs[REFRESH_TOKEN]).isNull()
         assertThat(prefs[USER_ID]).isNull()
-        assertThat(prefs[ONBOARDING_CHAT_DONE]).isNull()
-        assertThat(source.onboardingChatDoneDay.first()).isNull()
         assertThat(source.feedbackPromptDay.first()).isNull()
         assertThat(source.feedbackPromptClosed.first()).isFalse()
     }
@@ -226,7 +184,6 @@ class UserPreferencesDataSourceTest {
     @Test
     fun clear_keepsTheRevisitMarker() = runTest {
         source.setLastRevisitDay("2026-08-05")
-        source.setOnboardingChatDone()
 
         source.clear()
 
@@ -261,7 +218,7 @@ class UserPreferencesDataSourceTest {
     fun readFailure_degradesEachFlowInItsOwnSafeDirection() = runTest {
         val failing = { ScriptedDataStore(listOf(failingRead(), hangingRead())) }
 
-        UserPreferencesDataSource(failing()).onboardingChatDone.test(timeout = 5.seconds) {
+        UserPreferencesDataSource(failing()).feedbackPromptClosed.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isFalse()
             cancelAndIgnoreRemainingEvents()
         }

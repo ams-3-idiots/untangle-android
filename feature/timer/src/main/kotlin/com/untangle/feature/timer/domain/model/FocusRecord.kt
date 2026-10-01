@@ -12,4 +12,5 @@ internal data class FocusRecord(
     val seconds: Int,
     val mode: TimerMode,
     val sessionId: String,
+    val isSample: Boolean = false,
 )

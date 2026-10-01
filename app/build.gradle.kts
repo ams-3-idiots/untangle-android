@@ -34,19 +34,9 @@ android {
     defaultConfig {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
-        // ── 버전 규칙(사용자 결정 2026-09-07) ────────────────────────────────────
-        // versionCode = **스토어 최고값 + 1** · versionName = **스토어 최신값 + 0.0.1**
-        //
-        // 기준은 이 파일의 직전 값이 아니라 **Play 가 실제로 가진 값**이다. 둘은 갈라 있었다 —
-        // 2026-09-07 실측: 이 파일은 4/"1.0" 인데 Play 프로덕션은 이미 **5(1.0.1)** 이었다.
-        // 누군가 로컬에서 값을 올려 빌드·업로드하고 그 변경을 커밋하지 않았기 때문이다
-        // (`git log -L` 상 versionCode 변경 커밋은 4까지뿐이다). 그래서 이 값을 손으로 올릴 땐
-        // **이 파일을 보고 +1 하지 말 것** — 드리프트가 재발하면 같은 번호를 다시 쓰게 된다.
-        // 스토어 실값은 Play Console 에서 확인한다.
-        //
-        // ⚠️ 둘 다 **되돌릴 수 없다** — Play 는 versionCode 재사용을 거부한다.
-        versionCode = 13 // release 12 + 1
-        versionName = "2.2.6" // iOS 마케팅 버전과 정렬
+        // 버전 규칙의 정본은 .claude/skills/android-release/SKILL.md 다. 값은 그 스킬의 scripts/bump.sh 로만 올린다.
+        versionCode = 14 // release 13 + 1
+        versionName = "2.2.7" // iOS 마케팅 버전과 정렬
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -111,7 +101,6 @@ dependencies {
     implementation(projects.feature.chat)
     implementation(projects.feature.todo)
     implementation(projects.feature.settings)
-    implementation(projects.feature.onboarding)
     implementation(projects.feature.timer)
 
     // 프로세스 시작 시 알림 재동기화 관찰을 켠다 — app 은 시작점만 부르고 Room 을 읽지 않는다.
@@ -124,7 +113,7 @@ dependencies {
     // 없으면 R8 축과 Hilt 집계가 이 모듈의 `@Serializable`·`@Module` 을 한 번도 보지 못한다.
     implementation(projects.feature.sync)
 
-    // 루트 게이트 판정 전용 — 인증 상태와 온보딩 신호를 읽는다(계약 §2 예외).
+    // 루트 전용 — 인증 상태(core:auth), 알림 권한 요청 횟수와 설치 유입 마커(core:datastore)를 읽는다(계약 §2 예외).
     implementation(projects.core.auth)
     implementation(projects.core.datastore)
 
