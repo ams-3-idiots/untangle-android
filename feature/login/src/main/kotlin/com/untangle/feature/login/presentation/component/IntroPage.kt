@@ -45,6 +45,8 @@ internal fun IntroPage(page: IntroPage, isPlaying: Boolean) {
             asyncUpdates = AsyncUpdates.ENABLED,
             // 마스크가 4개를 넘는 파일이라 AUTOMATIC이면 메인 스레드 소프트웨어 렌더링으로 떨어진다.
             renderMode = RenderMode.HARDWARE,
+            // true면 그림자가 붙은 precomp를 Android 12(API 31) 이하에서 매 프레임 CPU 비트맵으로 그린다.
+            applyShadowToLayers = false,
             modifier = Modifier.fillMaxWidth().aspectRatio(354f / 460f),
         )
         Spacer(Modifier.height(UntangleTheme.dimens.space6))
