@@ -7,7 +7,7 @@
 - 장 인덱스의 정본은 `LoginContract.State.page`이고 `NextTapped`·`PageSettled`로만 움직인다. 발급 중에는 둘 다 무시하고 화면도 스와이프를 막는다.
 - 발급은 언제나 탭 뒤에 나간다(콜드스타트 자동 발급 아님). **고지가 3장에 있어야 하는 이유는 `LegalConsentNotice`다** — 만 14세 하한(개인정보 보호법 제22조의2)을 앱 안에서 알리는 유일한 표면이라, 발급을 자동화하려면 고지를 놓을 다른 표면을 먼저 만들어야 한다.
 - **dev flavor에만 보조 진입점 "개발 계정으로 시작하기"가 있다.** `POST auth/test-login`은 멱등이라 QA가 몇 번을 눌러도 계정이 쌓이지 않고, 주 CTA의 `auth/guest`는 누를 때마다 계정을 하나씩 만든다. **주 CTA를 이 버튼으로 바꾸지 말 것** — QA가 실 발급 경로를 한 번도 안 타면 그 경로의 회귀를 못 잡는다.
-- **게스트 시작하기는 발급 전에 설명용 할 일을 넣는다**(`SampleTaskSeeder`). 토큰이 저장되는 순간 루트가 홈을 그리므로 뒤에 넣으면 빈 홈이 먼저 보여 채팅이 자동으로 열린다. 시드 실패는 `CrashReporter`로만 보고하고 발급은 진행한다. dev 경로는 시드하지 않는다(서버에 할 일이 이미 있을 수 있다). 고정 id + `insertIfAbsent`라 발급 실패 뒤 재시도해도 행이 늘지 않고, 문구는 저장 시점의 리소스 값으로 고정된다.
+- **게스트 시작하기는 발급 전에 설명용 할 일을 넣는다**(`LoginViewModel`이 `SeedSampleTasksUseCase` → `startGuestSession` 순서로 부른다). 토큰이 저장되는 순간 루트가 홈을 그리므로 뒤에 넣으면 빈 홈이 먼저 보여 채팅이 자동으로 열린다. 시드 실패는 `CrashReporter`로만 보고하고 발급은 진행한다. dev 경로는 시드하지 않는다(서버에 할 일이 이미 있을 수 있다). 고정 id + `insertIfAbsent`라 발급 실패 뒤 재시도해도 행이 늘지 않고, 문구는 저장 시점의 리소스 값으로 고정된다.
 - **온보딩 완료 = 완료 대기가 켜진 뒤 사용자가 직접 만든 첫 상위 할 일**(`OnboardingCompletion`). 판정은 `TaskDao.observeOwnTaskCreatedAfter` 한 쿼리라 생성 경로(todo·chat·widget)를 보지 않는다. 대기가 없거나 전송 기록이 있으면 관찰하지 않는다.
 - **소비처는 `:app` 하나.** 무엇을 그릴지 고르는 게이트는 app이 소유하고(`MainActivityViewModel`이 `authState × onboardingChatDone`으로 Loading/Login/App 선택), 이 피처는 `Login` 분기가 렌더하는 화면이다. 진입점 `LoginRoute()`는 백스택 목적지도 오버레이도 아니라 NavKey를 정의·소비하지 않는다. app은 프로세스 시작 시 `OnboardingCompletion.start()`만 부른다.
 - **로그아웃은 없다** — 게스트 전용에선 돌아갈 계정이 없어 순수 파괴적이다. 세션이 사라지는 경로 둘은 모두 이 피처 밖이다: `feature:settings`의 앱 초기화(`DELETE /me` → `forgetSession()`)와 갱신이 **서버에 거절**됐을 때(`core:auth`의 `forceLogout()`). 저장소가 비면 `authState`가 `Unauthenticated`로 바뀌어 게이트가 이 화면으로 돌아오고, 사용자는 시작하기로 새 세션을 받는다.
@@ -23,13 +23,13 @@
 | `presentation/login/` | `LoginRoute`(**유일한 public** · 루트가 app Scaffold 위에서 부르므로 자체 Scaffold·스낵바 로컬 호스팅) · `LoginContract`·`LoginViewModel`(`LoginFailure` → 사용자 문구 매핑: 서버 사유가 있으면 그대로, 없으면 `reason`별 리소스)·stateless `LoginScreen` |
 | `presentation/component/IntroPage` | 인트로 한 장(`IntroPage`) · 페이지 점(`PageDots`) · 장 데이터(`IntroPage` 클래스, `INTRO_PAGES`). Pager와 하단 버튼은 `LoginScreen` 소유 |
 | `presentation/component/LegalConsentNotice` | 법정 고지. 문장은 한 리소스에 두고 **링크 라벨만 인자로** 끼운다(조각으로 쪼개면 어순이 한국어에 묶인다) |
-| `domain/` | `LoginFailure`/`LoginFailureReason` · `LoginRepository` **인터페이스**. **usecase 층을 두지 않는다** — ViewModel이 repository를 직접 주입해 부른다 |
+| `domain/` | `LoginFailure`/`LoginFailureReason` · `LoginRepository`·`SampleTaskRepository` **인터페이스** · `SeedSampleTasksUseCase`(심을 할 일 목록과 "완료 대기 기록 → 삽입" 순서를 정의한다. 문구는 `SampleTaskText` 키로만 들고 리소스 해석은 data가 한다). 세션 시작은 usecase 없이 ViewModel이 `LoginRepository`를 직접 부른다 |
 | `data/repository/LoginRepositoryImpl` | 세션 시작 성공 계측 + 예외 → `LoginFailure` **단일 번역 지점**(`toFailure()`) — 문구는 고르지 않는다 |
-| `data/repository/SampleTaskSeeder` | 설명용 할 일 3개 + 1번의 하위 작업 3개(`is_sample = true`, 논리적 오늘, 알림 꺼짐)와 완료 대기 기록 |
+| `data/repository/SampleTaskRepositoryImpl` | 받은 목록을 한 트랜잭션에 `insertIfAbsent`(`is_sample = true`, 논리적 오늘, 알림 꺼짐)하고 완료 대기를 기록한다. 무엇을 심는지는 정하지 않는다 |
 | `OnboardingCompletion` | 온보딩 완료 관찰기(`@Singleton`, `start()` 멱등) |
 | `data/repository/TestLogin` | dev 세션 seam(`isAvailable`·`attempt(): AuthTokens?`). 구현은 flavor 소스셋마다 하나 |
 | `data/remote/dto/ProblemDto` | RFC7807 본문 — 발급 실패 응답 파싱 전용(에러 본문 파싱은 피처 소유) |
-| `data/di/LoginRepositoryModule` | `@Binds LoginRepository`. **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다**(`:core:auth` 소관) |
+| `data/di/LoginRepositoryModule` | `@Binds LoginRepository`·`SampleTaskRepository`. **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다**(`:core:auth` 소관) |
 
 여기 두지 않는 것: 인증 상태 타입(`AuthState`는 `:core:auth`) · 토큰 저장 · 로그아웃 진입점.
 

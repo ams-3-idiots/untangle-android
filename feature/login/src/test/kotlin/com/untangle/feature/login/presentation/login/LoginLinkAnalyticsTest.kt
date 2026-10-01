@@ -2,9 +2,11 @@ package com.untangle.feature.login.presentation.login
 
 import androidx.compose.ui.text.TextLinkStyles
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.legal.LegalLinks
 import com.untangle.feature.login.domain.repository.LoginRepository
+import com.untangle.feature.login.domain.usecase.SeedSampleTasksUseCase
 import com.untangle.feature.login.presentation.component.legalConsentText
 import io.mockk.coVerify
 import io.mockk.every
@@ -59,7 +61,7 @@ class LoginLinkAnalyticsTest {
         verify(exactly = 1) { analytics.logEvent("login_link_tapped", mapOf("which" to "terms")) }
     }
 
-    private fun consentText(openUri: (String) -> Unit) = LoginViewModel(loginRepository, analytics).let { vm ->
+    private fun consentText(openUri: (String) -> Unit) = LoginViewModel(loginRepository, analytics, mockk<SeedSampleTasksUseCase>(), mockk<CrashReporter>()).let { vm ->
         legalConsentText(
             sentence = "만 14세 이상이며 서비스 이용약관 및 개인정보 처리방침에 동의합니다.",
             termsLabel = "서비스 이용약관",

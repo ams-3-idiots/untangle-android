@@ -1,14 +1,17 @@
 package com.untangle.feature.login.presentation.login
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.login.R
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
 import com.untangle.feature.login.domain.repository.LoginRepository
+import com.untangle.feature.login.domain.usecase.SeedSampleTasksUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -17,6 +20,8 @@ import javax.inject.Inject
 internal class LoginViewModel @Inject constructor(
     private val loginRepository: LoginRepository,
     private val analytics: AnalyticsHelper,
+    private val seedSampleTasks: SeedSampleTasksUseCase,
+    private val crashReporter: CrashReporter,
 ) : BaseViewModel<LoginContract.State, LoginContract.Intent, LoginContract.Event, LoginContract.SideEffect>(
     LoginContract.State(devSessionAvailable = loginRepository.isDevSessionAvailable),
 ) {
@@ -50,6 +55,8 @@ internal class LoginViewModel @Inject constructor(
             LoginContract.Intent.StartAsGuest -> {
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
+                    // 토큰이 저장되는 순간 루트가 홈을 그리므로 발급 전에 심는다. 실패해도 발급은 진행한다.
+                    runCatchingCancellable { seedSampleTasks() }.onFailure(crashReporter::recordException)
                     loginRepository.startGuestSession()
                         .also { dispatch(LoginContract.Event.LoginFinished) }
                         .onFailure { reportFailure(it) }
