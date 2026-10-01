@@ -177,7 +177,7 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
-    /** 뷰 모드만 쓴다. 날짜 키를 함께 찍는 것은 하루가 바뀌면 카드로 돌아가기 위해서다. */
+    /** 뷰 모드만 쓴다. 날짜 키를 함께 찍는 것은 하루가 바뀌면 기본 뷰로 돌아가기 위해서다. */
     suspend fun setHomeViewMode(mode: String, day: String) {
         dataStore.edit { prefs ->
             prefs[HOME_VIEW_MODE] = mode

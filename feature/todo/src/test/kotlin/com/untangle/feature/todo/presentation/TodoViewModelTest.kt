@@ -586,7 +586,7 @@ class TodoViewModelTest {
             "visible_count", 2,
             "active_count", 1,
             "subtask_visible_count", 1,
-            "view", "card",
+            "view", "list",
         )
 
         home.emit(emptyList())
