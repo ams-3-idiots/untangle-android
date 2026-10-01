@@ -19,6 +19,9 @@ SDK=${SDK:-$HOME/Library/Android/sdk}                    # 없으면 macOS 표�
 ADB="$SDK/platform-tools/adb"; EMU="$SDK/emulator/emulator"
 ```
 
+<!-- learn-eval 2026-10-01 -->
+bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라운드로 기다릴 때도 `until "$ADB" devices | grep -qw 'device$'; do sleep 5; done`처럼 `$ADB`를 쓴다 — bare `adb`면 `command not found`가 grep에 걸리지 않아 루프가 오류 없이 영원히 돈다(#498).
+
 ## 2. 에뮬레이터 부팅/재사용
 
 ```bash
