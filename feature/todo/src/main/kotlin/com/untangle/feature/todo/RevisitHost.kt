@@ -27,25 +27,19 @@ import com.untangle.feature.todo.presentation.revisit.RevisitViewModel
  * 판정 중(Deciding)에도 덮는 이유는 판정이 DB 조회라 한 프레임에 끝나지 않기 때문 — 먼저 [content]가
  * 보이면 홈이 번쩍였다 덮인다. 터치는 M3 `Surface`가 자체 `pointerInput`으로 막는다.
  *
- * @param enabled `false`면 판정 자체가 돌지 않는다 — 온보딩 챗 강제 중 회고가 조용히 소비된다.
  * @param content 앱 콘텐츠 슬롯(app 주입 — feature ↛ feature). 인자는 **회고가 지금 덮고 있는지**
  *   (판정 중 포함): 그 아래 화면이 스스로 뜨는 표면(오늘 0개의 챗 자동 오픈)을 눌러 두는 데 쓴다.
  */
 @Composable
 fun RevisitHost(
-    enabled: Boolean,
     onNavigate: (NavKey) -> Unit,
     content: @Composable (revisitCovering: Boolean) -> Unit,
 ) {
     val viewModel: RevisitViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    // 판정은 허용된 순간에 한 번만 — 중복 호출 가드는 ViewModel이 쥔다(구성 변경을 넘어 유지).
-    LaunchedEffect(enabled) {
-        if (enabled) viewModel.resolve()
-    }
-
     LaunchedEffect(viewModel) {
+        viewModel.resolve()
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is RevisitContract.SideEffect.Navigate -> onNavigate(effect.key)
@@ -54,7 +48,7 @@ fun RevisitHost(
     }
 
     // 아래 오버레이 렌더 조건과 **같은 식** — 갈라지면 덮여 있는데 안 덮였다고 알리게 된다.
-    val covering = enabled && state.phase != RevisitContract.State.Phase.Skip
+    val covering = state.phase != RevisitContract.State.Phase.Skip
 
     val motion = UntangleTheme.motion
 

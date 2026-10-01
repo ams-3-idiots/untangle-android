@@ -14,8 +14,8 @@ import com.untangle.feature.chat.domain.model.ReportType
  * - **사용자가 쓴 문자열은 파라미터에 담지 않는다** — 제목·메모·대화 원문 대신 길이·개수만.
  * - **iOS와 공유하는 계약이다** — 같은 이름·같은 파라미터로 심어야 BigQuery에서 두 플랫폼이 합쳐진다.
  *
- * null 파라미터는 전송에서 빠져 "모름"을 뜻한다(0과 구분된다). `onboarding`은 `feature:onboarding`과
- * 공유하는 키라 chat은 늘 `false`를 싣는다.
+ * null 파라미터는 전송에서 빠져 "모름"을 뜻한다(0과 구분된다). `onboarding`은 온보딩 챗이 없어 늘
+ * `false`지만, First value·Engaged의 `onboarding = false` 필터가 읽으므로 싣는다.
  */
 
 /** `card_type`과 그 카드가 만든 할 일의 `task_created.source`는 같은 값이다. */
