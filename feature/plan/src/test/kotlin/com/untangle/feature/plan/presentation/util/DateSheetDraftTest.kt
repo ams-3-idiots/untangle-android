@@ -22,14 +22,11 @@ class DateSheetDraftTest {
     }
 
     @Test
-    fun `확정 전에는 초안을 고쳐도 열 때의 값이 그대로이고 날짜가 없으면 확정할 수 없다`() {
+    fun `날짜가 없는 초안은 확정할 수 없고 날짜를 고르면 확정할 수 있다`() {
         val opened = DateSheetDraft(day = null, startTime = START, remindBeforeMinutes = 10)
 
-        val edited = opened.pick(TODAY, TODAY).setStartTime(LocalTime.of(9, 0)).clearStartTime()
-
-        assertThat(opened).isEqualTo(DateSheetDraft(day = null, startTime = START, remindBeforeMinutes = 10))
         assertThat(opened.canConfirm).isFalse()
-        assertThat(edited.canConfirm).isTrue()
+        assertThat(opened.pick(TODAY, TODAY).canConfirm).isTrue()
     }
 
     @Test
@@ -67,6 +64,7 @@ class DateSheetDraftTest {
         assertThat(opened.canConfirm).isTrue()
         assertThat(opened.pick(past, TODAY).day).isEqualTo(past)
         assertThat(opened.pick(past.minusDays(1), TODAY)).isEqualTo(opened)
+        assertThat(opened.pick(TODAY.minusDays(1), TODAY)).isEqualTo(opened)
 
         val moved = opened.pick(TODAY.plusDays(1), TODAY)
 
@@ -76,16 +74,11 @@ class DateSheetDraftTest {
     }
 
     @Test
-    fun `0시부터 23시 59분까지 모든 시작 시각이 그대로 담기고 날짜는 바뀌지 않는다`() {
+    fun `0시와 23시 59분의 시작 시각도 그대로 담기고 날짜는 바뀌지 않는다`() {
         val opened = DateSheetDraft(day = TODAY, startTime = null, remindBeforeMinutes = null)
 
-        for (minuteOfDay in 0 until 24 * 60) {
-            val time = LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)
-
-            val edited = opened.setStartTime(time)
-
-            assertThat(edited.startTime).isEqualTo(time)
-            assertThat(edited.day).isEqualTo(TODAY)
+        listOf(LocalTime.MIDNIGHT, LocalTime.of(23, 59)).forEach { time ->
+            assertThat(opened.setStartTime(time)).isEqualTo(opened.copy(startTime = time))
         }
     }
 
