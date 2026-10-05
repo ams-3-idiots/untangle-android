@@ -66,7 +66,8 @@
 | widget_opened | 위젯 탭으로 앱 진입 | target, task_id, remaining_count |
 | widget_add_opened | 위젯의 + 탭으로 앱 진입 | remaining_count |
 | task_status_changed | 위젯 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=widget |
-| task_status_changed | 계획 탭 블록 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=plan. size_at_creation은 `estimated_minutes` 원본이고 화면용 블록 길이가 아니다 |
+| task_status_changed | 계획 탭 블록 체크나 수정 시트 저장이 부모·하위 완료를 바꾼 뒤 | 기존 파라미터 + source=plan. size_at_creation은 `estimated_minutes` 원본이고 화면용 블록 길이가 아니다 |
+| task_detail_viewed · todo_edit_opened · task_edited | 계획 탭 수정 시트를 열었을 때 · 저장이 값을 바꾼 뒤 | 할 일 탭과 같은 파라미터 + source=plan. 할 일 탭은 source가 없다 |
 
 - 예상 시간 저장 필드는 estimatedMinutes(분), 기존 생성 이벤트 파라미터는 size_at_creation이다. 새 시작 이벤트의 estimated_minutes는 **작업 예상**, planned_seconds는 **해당 타이머 목표**다.
 - 휴식은 집중 이벤트에서 제외한다. 시작 이벤트는 실제 기록 길이와 무관하게 세션이 시작되면 남긴다.
