@@ -335,9 +335,8 @@ internal class TaskDaoArchiveTest : TaskDaoTestBase() {
     }
 
     @Test
-    fun restore_clearsPlannedTimeAndReleasesTheMark() = runTest {
+    fun restore_clearsPlannedTime() = runTest {
         seed(task(id = "arch", plannedFor = DAY_PREV, status = "archived", plannedTime = "09:30"))
-        markForRefetch("arch")
 
         dao.restore("arch", plannedFor = TODAY, updatedAt = T1)
 
@@ -345,13 +344,11 @@ internal class TaskDaoArchiveTest : TaskDaoTestBase() {
         assertThat(row.plannedFor).isEqualTo(TODAY)
         assertThat(row.plannedTime).isNull()
         assertThat(row.updatedAt).isEqualTo(T1)
-        assertThat(dao.refetchMarkIds()).isEmpty()
     }
 
     @Test
-    fun restore_thatChangesNothingKeepsTimeAndMark() = runTest {
+    fun restore_thatChangesNothingKeepsTheTime() = runTest {
         seed(task(id = "live", plannedFor = DAY_PREV, status = "active", plannedTime = "09:30"))
-        markForRefetch("live")
 
         assertThat(dao.restore("live", plannedFor = TODAY, updatedAt = T1)).isEqualTo(0)
 
@@ -359,7 +356,6 @@ internal class TaskDaoArchiveTest : TaskDaoTestBase() {
         assertThat(row.plannedFor).isEqualTo(DAY_PREV)
         assertThat(row.plannedTime).isEqualTo("09:30")
         assertThat(row.updatedAt).isEqualTo(T0)
-        assertThat(dao.refetchMarkIds()).containsExactly("live")
     }
 
     @Test

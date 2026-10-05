@@ -143,16 +143,7 @@ private val MIGRATION_10_11 = object : Migration(10, 11) {
 
 private val MIGRATION_11_12 = object : Migration(11, 12) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE tasks ADD COLUMN planned_time TEXT")
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `task_planned_time_refetch` (`task_id` TEXT NOT NULL, " +
-                "PRIMARY KEY(`task_id`), FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) " +
-                "ON UPDATE NO ACTION ON DELETE CASCADE )",
-        )
-        // 삭제된 행과 자식 행에도 세운다 — 서버 시각을 받기 전에는 어느 행도 기기의 null 을 올리면 안 된다.
         // 옛 due_* 는 옮기지 않는다: 옛 AI 경로가 사용자의 의도 없이 채운 값이다.
-        db.execSQL(
-            "INSERT INTO task_planned_time_refetch (task_id) SELECT id FROM tasks WHERE is_sample = 0",
-        )
+        db.execSQL("ALTER TABLE tasks ADD COLUMN planned_time TEXT")
     }
 }

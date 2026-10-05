@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 12,
-    "identityHash": "c5227cb5d8f37f780dc3a2cf37546078",
+    "identityHash": "3ed3e0c648becb1fd93c647ab3f35eae",
     "entities": [
       {
         "tableName": "tasks",
@@ -362,42 +362,11 @@
             ]
           }
         ]
-      },
-      {
-        "tableName": "task_planned_time_refetch",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`task_id` TEXT NOT NULL, PRIMARY KEY(`task_id`), FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "taskId",
-            "columnName": "task_id",
-            "affinity": "TEXT",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "task_id"
-          ]
-        },
-        "foreignKeys": [
-          {
-            "table": "tasks",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "task_id"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          }
-        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c5227cb5d8f37f780dc3a2cf37546078')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '3ed3e0c648becb1fd93c647ab3f35eae')"
     ]
   }
 }

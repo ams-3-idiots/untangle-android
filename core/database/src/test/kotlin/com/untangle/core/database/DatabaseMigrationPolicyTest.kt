@@ -228,17 +228,14 @@ class DatabaseMigrationPolicyTest {
     }
 
     @Test
-    fun `a shipped version 11 database gets a null planned_time and a refetch mark on every non-sample row`() {
+    fun `a shipped version 11 database gets a null planned_time on every row and keeps its due columns`() {
         seedVersion11Database()
 
         val database = buildUntangleDatabase(context, DB_NAME)
-        val (plannedTimes, markedIds, dueColumns) = try {
+        val (plannedTimes, dueColumns) = try {
             val db = database.openHelper.writableDatabase
-            Triple(
+            Pair(
                 db.query("SELECT planned_time FROM tasks").use { cursor ->
-                    buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
-                },
-                db.query("SELECT task_id FROM task_planned_time_refetch").use { cursor ->
                     buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
                 },
                 db.query("SELECT due_date, due_time, reminder_minutes_before FROM tasks WHERE id = 'live'")
@@ -253,7 +250,6 @@ class DatabaseMigrationPolicyTest {
 
         assertThat(plannedTimes).hasSize(5)
         assertThat(plannedTimes.filterNotNull()).isEmpty()
-        assertThat(markedIds).containsExactly("live", "child", "deleted")
         assertThat(dueColumns).containsExactly("2026-06-01", "09:00", 30).inOrder()
     }
 

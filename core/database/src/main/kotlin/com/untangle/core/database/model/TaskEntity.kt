@@ -94,7 +94,7 @@ data class TaskEntity(
     val isSample: Boolean = false,
     /**
      * [plannedFor] 날짜 위의 벽시계 시작 시각 `'HH:mm'`; null = 시각 없음이고 [plannedFor]가 null이면 항상 null.
-     * 사용자·AI의 쓰기는 `TaskDao.setPlannedDateTime` 하나(서버 값 반영은 제외), 재조회 표식이 있는 행의 null은 "아직 모름"이다.
+     * 사용자·AI의 쓰기는 `TaskDao.setPlannedDateTime` 하나다(서버 값 반영은 제외).
      */
     @ColumnInfo(name = "planned_time")
     val plannedTime: String? = null,
