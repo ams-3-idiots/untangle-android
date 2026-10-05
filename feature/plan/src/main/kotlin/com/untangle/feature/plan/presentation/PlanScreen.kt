@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.component.DayTimeline
+import com.untangle.feature.plan.presentation.contract.PlanContract
 
 @Composable
 internal fun PlanScreen(

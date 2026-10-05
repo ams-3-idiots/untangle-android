@@ -36,7 +36,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanTask
-import com.untangle.feature.plan.presentation.PlanContract
+import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.util.COLUMN_GAP_DP
 import com.untangle.feature.plan.presentation.util.HOUR_HEIGHT_DP
 import com.untangle.feature.plan.presentation.util.MINUTES_PER_DAY

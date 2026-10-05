@@ -12,9 +12,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.component.resolve
-import com.untangle.feature.plan.presentation.PlanContract
 import com.untangle.feature.plan.presentation.PlanScreen
 import com.untangle.feature.plan.presentation.PlanViewModel
+import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.core.navigation.PlanRoute as PlanNavKey
 
 @Composable
@@ -36,6 +36,7 @@ fun PlanRoute(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is PlanContract.SideEffect.ShowMessage -> onShowSnackbar(effect.message.resolve(context), null)
+                is PlanContract.SideEffect.Navigate -> Unit
             }
         }
     }

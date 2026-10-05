@@ -32,7 +32,7 @@ import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
-import com.untangle.feature.plan.presentation.PlanContract
+import com.untangle.feature.plan.presentation.contract.PlanContract
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
 private val SubtaskMetaColor = Color(0xFF8C8CA0)

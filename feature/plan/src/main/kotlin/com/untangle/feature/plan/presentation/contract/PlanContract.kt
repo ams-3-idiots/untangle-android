@@ -1,20 +1,25 @@
-package com.untangle.feature.plan.presentation
+package com.untangle.feature.plan.presentation.contract
 
+import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
 import com.untangle.feature.plan.presentation.util.BlockPlacement
 import com.untangle.feature.plan.presentation.util.blockHeightDp
 import com.untangle.feature.plan.presentation.util.blockTopDp
 import com.untangle.feature.plan.presentation.util.placeBlocks
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import java.time.LocalDate
+import java.time.LocalTime
 
 internal interface PlanContract {
     data class State(
         val day: LocalDate,
         val tasks: List<PlanTask> = emptyList(),
         val savedScrollPx: Int? = null,
+        val edit: PlanEditUiState? = null,
     ) : BaseContract.State {
         val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
     }
@@ -38,16 +43,62 @@ internal interface PlanContract {
         data class ToggleDone(val taskId: String) : Intent
 
         data class SaveScroll(val px: Int) : Intent
+
+        data class OpenTask(val id: String) : Intent
+
+        data class DraftTitleChanged(val title: String) : Intent
+
+        data class DraftMemoChanged(val memo: String) : Intent
+
+        data class DraftMinutesChanged(val minutes: Int?) : Intent
+
+        data class DraftReminderChanged(val at: LocalTime?) : Intent
+
+        data object DraftToggleDone : Intent
+
+        data class DraftAddSubtask(val title: String) : Intent
+
+        data class DraftUpdateSubtaskTitle(val id: String, val title: String) : Intent
+
+        data class DraftToggleSubtask(val id: String) : Intent
+
+        data class DraftDeleteSubtask(val id: String) : Intent
+
+        data object SaveEdit : Intent
+
+        data object RequestCloseEdit : Intent
+
+        data object ConfirmDiscard : Intent
+
+        data object DismissDiscardPrompt : Intent
+
+        data object SplitTask : Intent
+
+        data object StartFocusTimer : Intent
+
+        data object DeleteFromEdit : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
         data class DayLoaded(val day: LocalDate, val tasks: List<PlanTask>) : Event
 
         data class ScrollSaved(val px: Int) : Event
+
+        data class EditOpened(val edit: PlanEditUiState) : Event
+
+        data object EditClosed : Event
+
+        data class DraftChanged(val draft: PlanTaskDetail) : Event
+
+        data object DiscardPromptOpened : Event
+
+        data object DiscardPromptClosed : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
         data class ShowMessage(val message: UiText) : SideEffect
+
+        data class Navigate(val key: NavKey) : SideEffect
     }
 }
 

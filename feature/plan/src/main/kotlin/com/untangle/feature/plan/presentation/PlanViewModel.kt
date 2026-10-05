@@ -8,6 +8,7 @@ import com.untangle.core.common.ui.uiText
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.logPlanTaskStatusChanged
+import com.untangle.feature.plan.presentation.contract.PlanContract
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -42,6 +43,24 @@ internal class PlanViewModel @Inject constructor(
             PlanContract.Intent.Resumed -> requestedDay.value = planRepository.today()
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.px))
+            is PlanContract.Intent.OpenTask,
+            is PlanContract.Intent.DraftTitleChanged,
+            is PlanContract.Intent.DraftMemoChanged,
+            is PlanContract.Intent.DraftMinutesChanged,
+            is PlanContract.Intent.DraftReminderChanged,
+            PlanContract.Intent.DraftToggleDone,
+            is PlanContract.Intent.DraftAddSubtask,
+            is PlanContract.Intent.DraftUpdateSubtaskTitle,
+            is PlanContract.Intent.DraftToggleSubtask,
+            is PlanContract.Intent.DraftDeleteSubtask,
+            PlanContract.Intent.SaveEdit,
+            PlanContract.Intent.RequestCloseEdit,
+            PlanContract.Intent.ConfirmDiscard,
+            PlanContract.Intent.DismissDiscardPrompt,
+            PlanContract.Intent.SplitTask,
+            PlanContract.Intent.StartFocusTimer,
+            PlanContract.Intent.DeleteFromEdit,
+            -> Unit
         }
     }
 
@@ -49,6 +68,12 @@ internal class PlanViewModel @Inject constructor(
         when (event) {
             is PlanContract.Event.DayLoaded -> state.copy(day = event.day, tasks = event.tasks)
             is PlanContract.Event.ScrollSaved -> state.copy(savedScrollPx = event.px)
+            is PlanContract.Event.EditOpened,
+            PlanContract.Event.EditClosed,
+            is PlanContract.Event.DraftChanged,
+            PlanContract.Event.DiscardPromptOpened,
+            PlanContract.Event.DiscardPromptClosed,
+            -> state
         }
 
     private fun toggleDone(taskId: String) {
