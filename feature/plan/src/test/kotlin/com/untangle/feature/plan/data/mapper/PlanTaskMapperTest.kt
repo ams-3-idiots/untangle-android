@@ -3,6 +3,7 @@ package com.untangle.feature.plan.data.mapper
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.model.TaskEntity
 import java.time.LocalDate
+import java.time.LocalTime
 import org.junit.Test
 
 class PlanTaskMapperTest {
@@ -43,10 +44,16 @@ class PlanTaskMapperTest {
     }
 
     @Test
-    fun `시작 시각은 항상 null이다`() {
-        val tasks = listOf(task("a"), task("b", dueTime = "09:30")).toPlanTasks()
+    fun `시작 시각은 planned_time을 읽고 없거나 깨지면 null로 두되 행은 남긴다`() {
+        val tasks = listOf(
+            task("ok", plannedTime = "09:30"),
+            task("none"),
+            task("broken", plannedTime = "아침"),
+            task("due", dueTime = "09:30"),
+        ).toPlanTasks()
 
-        assertThat(tasks.map { it.startTime }).containsExactly(null, null)
+        assertThat(tasks.map { it.id }).containsExactly("ok", "none", "broken", "due").inOrder()
+        assertThat(tasks.map { it.startTime }).containsExactly(LocalTime.of(9, 30), null, null, null).inOrder()
     }
 
     @Test
@@ -90,12 +97,14 @@ class PlanTaskMapperTest {
         estimatedMinutes: Int? = null,
         isSample: Boolean = false,
         dueTime: String? = null,
+        plannedTime: String? = null,
         createdAt: String = "2026-10-01T00:00:00.000Z",
     ) = TaskEntity(
         id = id,
         title = title,
         estimatedMinutes = estimatedMinutes,
         dueTime = dueTime,
+        plannedTime = plannedTime,
         plannedFor = plannedFor,
         status = status,
         parentId = parentId,
