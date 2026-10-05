@@ -3,8 +3,11 @@ package com.untangle.feature.plan.presentation
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.repository.PlanRepository
+import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
+import com.untangle.feature.plan.presentation.util.RelativeDay
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -13,11 +16,14 @@ import io.mockk.slot
 import io.mockk.verify
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
@@ -387,6 +393,190 @@ class PlanViewModelTest {
 
         assertThat(viewModel.uiState.value.savedScrollPx).isEqualTo(480)
     }
+
+    @Test
+    fun `+ 는 보고 있는 날짜로 열리고 시작 시각은 비고 소요시간은 15분이다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        assertThat(viewModel.uiState.value.add)
+            .isEqualTo(PlanAddUiState(day = DAY, today = DAY, startTime = null, estimatedMinutes = 15))
+    }
+
+    @Test
+    fun `지난 날을 보고 있어도 그 날짜로 열린다`() {
+        val viewModel = viewModel()
+        today = DAY.plusDays(1)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        assertThat(viewModel.uiState.value.add?.day).isEqualTo(DAY)
+        assertThat(viewModel.uiState.value.add?.today).isEqualTo(DAY.plusDays(1))
+    }
+
+    @Test
+    fun `열려 있을 때 다시 열어도 고른 소요시간이 남는다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ChangeAddMinutes(45))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        assertThat(viewModel.uiState.value.add?.estimatedMinutes).isEqualTo(45)
+    }
+
+    @Test
+    fun `칩은 전날 당일 다음 날이면 어제 오늘 내일이고 그 밖의 날은 월일이다`() {
+        val chips = (-2L..2L).map { offset ->
+            today = DAY
+            val viewModel = viewModel()
+            today = DAY.minusDays(offset)
+            viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+            viewModel.uiState.value.add?.relativeDay
+        }
+
+        assertThat(chips)
+            .containsExactly(null, RelativeDay.YESTERDAY, RelativeDay.TODAY, RelativeDay.TOMORROW, null)
+            .inOrder()
+    }
+
+    @Test
+    fun `보내면 날짜 시작 시각 소요시간 알림을 쓰기 한 번으로 저장한다`() = runTest {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", "메모"))
+
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        coVerify(exactly = 1) { repository.addTask("제목", "메모", DAY, null, 15, null) }
+    }
+
+    @Test
+    fun `소요시간을 바꾸면 그 값으로 저장한다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ChangeAddMinutes(45))
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 1) { repository.addTask("제목", null, DAY, null, 45, null) }
+    }
+
+    @Test
+    fun `오늘이 아닌 날짜로 보내도 저장이 끝나면 시트가 닫히고 다시 열 수 있다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        today = DAY.plusDays(1)
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        assertThat(viewModel.uiState.value.add).isNull()
+        verify(exactly = 1) { analytics.logEvent("task_created", match { it["is_today"] == false }) }
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        assertThat(viewModel.uiState.value.add?.day).isEqualTo(DAY)
+    }
+
+    @Test
+    fun `제목이 공백뿐이면 저장하지 않는다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("   ", "메모"))
+
+        coVerify(exactly = 0) { repository.addTask(any(), any(), any(), any(), any(), any()) }
+        assertThat(viewModel.uiState.value.add).isNotNull()
+    }
+
+    @Test
+    fun `저장 중 다시 보내도 한 번만 쓴다`() {
+        val viewModel = viewModel()
+        val gate = CompletableDeferred<Unit>()
+        coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } coAnswers {
+            gate.await()
+            AddedPlanTask("new", isReminderRejected = false)
+        }
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+        gate.complete(Unit)
+
+        coVerify(exactly = 1) { repository.addTask(any(), any(), any(), any(), any(), any()) }
+        assertThat(viewModel.uiState.value.add).isNull()
+    }
+
+    @Test
+    fun `저장이 실패하면 시트를 닫은 뒤 메시지를 내고 계측하지 않는다`() = runTest {
+        val viewModel = viewModel()
+        coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("disk")
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.effectsWithAdd().test {
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+            val (effect, addWhenReceived) = awaitItem()
+            assertThat(effect).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+            assertThat(addWhenReceived).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `지난 알림으로 거절되면 시트를 닫은 뒤 알림 문구를 낸다`() = runTest {
+        val viewModel = viewModel()
+        stubAdd(AddedPlanTask("new", isReminderRejected = true))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.effectsWithAdd().test {
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+            val (effect, addWhenReceived) = awaitItem()
+            assertThat(effect).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+            assertThat(addWhenReceived).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `저장 성공 뒤 task_created를 source plan과 is_today has_start_time으로 보낸다`() {
+        val viewModel = viewModel()
+        stubAdd(AddedPlanTask("new", isReminderRejected = false))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("  제목 ", " 메모입니다 "))
+
+        val params = slot<Map<String, Any?>>()
+        verify(exactly = 1) { analytics.logEvent("task_created", capture(params)) }
+        assertThat(params.captured).containsExactlyEntriesIn(
+            mapOf(
+                "task_id" to "new",
+                "is_sample" to false,
+                "parent_id" to null,
+                "onboarding" to false,
+                "source" to "plan",
+                "size_at_creation" to 15,
+                "title_length" to 2,
+                "memo_length" to 5,
+                "is_today" to true,
+                "has_start_time" to false,
+            ),
+        )
+    }
+
+    private fun stubAdd(result: AddedPlanTask = AddedPlanTask("new", isReminderRejected = false)) {
+        coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } returns result
+    }
+
+    // 받는 순간의 add를 함께 담는다. 문구가 시트를 닫기 전에 나가면 null이 아니다.
+    private fun PlanViewModel.effectsWithAdd() = sideEffect.map { it to uiState.value.add }
 
     private fun statusChangedEvent(): Map<String, Any?> {
         val params = slot<Map<String, Any?>>()

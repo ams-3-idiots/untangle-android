@@ -7,7 +7,9 @@ import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.repository.PlanRepository
+import com.untangle.feature.plan.logPlanTaskCreated
 import com.untangle.feature.plan.logPlanTaskStatusChanged
+import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,6 +28,7 @@ internal class PlanViewModel @Inject constructor(
 ) {
 
     private val requestedDay = MutableStateFlow(currentState.day)
+    private var addInFlight = false
 
     init {
         viewModelScope.launch {
@@ -42,6 +45,10 @@ internal class PlanViewModel @Inject constructor(
             PlanContract.Intent.Resumed -> requestedDay.value = planRepository.today()
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.px))
+            PlanContract.Intent.OpenAdd -> openAdd()
+            PlanContract.Intent.CloseAdd -> dispatch(PlanContract.Event.AddClosed)
+            is PlanContract.Intent.ChangeAddMinutes -> dispatch(PlanContract.Event.AddMinutesChanged(intent.minutes))
+            is PlanContract.Intent.SubmitAdd -> submitAdd(intent.title, intent.memo)
         }
     }
 
@@ -49,6 +56,9 @@ internal class PlanViewModel @Inject constructor(
         when (event) {
             is PlanContract.Event.DayLoaded -> state.copy(day = event.day, tasks = event.tasks)
             is PlanContract.Event.ScrollSaved -> state.copy(savedScrollPx = event.px)
+            is PlanContract.Event.AddOpened -> state.copy(add = event.add)
+            PlanContract.Event.AddClosed -> state.copy(add = null)
+            is PlanContract.Event.AddMinutesChanged -> state.copy(add = state.add?.copy(estimatedMinutes = event.minutes))
         }
 
     private fun toggleDone(taskId: String) {
@@ -72,6 +82,45 @@ internal class PlanViewModel @Inject constructor(
                 .onFailure {
                     setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
                 }
+        }
+    }
+
+    private fun openAdd() {
+        if (currentState.add != null) return
+        dispatch(PlanContract.Event.AddOpened(PlanAddUiState(day = currentState.day, today = planRepository.today())))
+    }
+
+    private fun submitAdd(title: String, memo: String?) {
+        val add = currentState.add ?: return
+        if (title.isBlank() || addInFlight) return
+        addInFlight = true
+        // 문구는 시트를 닫은 뒤에 낸다. 시트는 별도 window라 앱 스낵바가 그 뒤에 깔린다.
+        viewModelScope.launch {
+            try {
+                runCatchingCancellable {
+                    planRepository.addTask(title, memo, add.day, add.startTime, add.estimatedMinutes, remindAt = null)
+                }
+                    .onSuccess { added ->
+                        analyticsHelper.logPlanTaskCreated(
+                            taskId = added.id,
+                            sizeAtCreation = add.estimatedMinutes,
+                            titleLength = title.trim().length,
+                            memoLength = memo.orEmpty().trim().length,
+                            isToday = planRepository.today() == add.day,
+                            hasStartTime = add.startTime != null,
+                        )
+                        dispatch(PlanContract.Event.AddClosed)
+                        if (added.isReminderRejected) {
+                            setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_reminder_past)))
+                        }
+                    }
+                    .onFailure {
+                        dispatch(PlanContract.Event.AddClosed)
+                        setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_add_failed)))
+                    }
+            } finally {
+                addInFlight = false
+            }
         }
     }
 }

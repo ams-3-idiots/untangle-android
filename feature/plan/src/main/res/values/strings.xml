@@ -4,4 +4,6 @@
     <string name="plan_hour_pm">오후 %1$d시</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>
     <string name="plan_snackbar_check_failed">완료를 저장하지 못했어요</string>
+    <string name="plan_snackbar_add_failed">할 일을 추가하지 못했어요</string>
+    <string name="plan_snackbar_reminder_past">이미 지난 시각이라 알림을 저장하지 않았어요</string>
 </resources>
