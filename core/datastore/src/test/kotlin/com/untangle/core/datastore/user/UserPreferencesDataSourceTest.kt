@@ -165,6 +165,68 @@ class UserPreferencesDataSourceTest {
         assertThat(source.feedbackPromptClosed.first()).isFalse()
     }
 
+    @Test
+    fun legacySession_readsTheRawTokenKeys() = runTest {
+        dataStore.edit {
+            it[ACCESS_TOKEN] = "access-1"
+            it[REFRESH_TOKEN] = "refresh-1"
+            it[USER_ID] = "user-1"
+        }
+
+        assertThat(source.legacySession()).isEqualTo(SESSION)
+    }
+
+    @Test
+    fun legacySession_isNullWhenNothingIsStoredOrEitherTokenIsMissingOrBlank() = runTest {
+        assertThat(source.legacySession()).isNull()
+
+        dataStore.edit { it[ACCESS_TOKEN] = "access-1" }
+        assertThat(source.legacySession()).isNull()
+
+        dataStore.edit {
+            it.remove(ACCESS_TOKEN)
+            it[REFRESH_TOKEN] = "refresh-1"
+        }
+        assertThat(source.legacySession()).isNull()
+
+        dataStore.edit { it[ACCESS_TOKEN] = "   " }
+        assertThat(source.legacySession()).isNull()
+    }
+
+    @Test
+    fun legacySession_rethrowsAReadFailureInsteadOfFoldingItToNull() = runTest {
+        val unreadable = UserPreferencesDataSource(ScriptedDataStore(listOf(failingRead())))
+
+        val failure = runCatching { unreadable.legacySession() }.exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(IOException::class.java)
+    }
+
+    @Test
+    fun clearLegacySession_removesOnlyTheThreeTokenKeys() = runTest {
+        dataStore.edit {
+            it[ACCESS_TOKEN] = "access-1"
+            it[REFRESH_TOKEN] = "refresh-1"
+            it[USER_ID] = "user-1"
+        }
+        source.setFeedbackPromptDay("2026-08-05")
+        source.setFeedbackPromptClosed()
+        source.setHomeNowNext(nowTaskId = "a", nextTaskId = null, nextOrigin = null, day = "2026-09-23")
+        source.markTaskSyncSuccess(accountId = "user-1", at = "2026-10-05T00:00:00.000Z")
+
+        source.clearLegacySession()
+
+        val prefs = dataStore.data.first()
+        assertThat(prefs[ACCESS_TOKEN]).isNull()
+        assertThat(prefs[REFRESH_TOKEN]).isNull()
+        assertThat(prefs[USER_ID]).isNull()
+        assertThat(prefs[FEEDBACK_PROMPT_DAY]).isEqualTo("2026-08-05")
+        assertThat(prefs[FEEDBACK_PROMPT_CLOSED]).isTrue()
+        assertThat(prefs[HOME_NOW_TASK_ID]).isEqualTo("a")
+        assertThat(source.lastSyncedAccountId.first()).isEqualTo("user-1")
+        assertThat(source.lastSyncSuccessAt.first()).isEqualTo("2026-10-05T00:00:00.000Z")
+    }
+
     /** 뒷 카드 탭은 지금·다음과 횟수를 한 edit 으로, 완료·고르기는 횟수를 모른 채 쓴다. */
     @Test
     fun setHomeNowNext_writesSentBackCountsOnlyWhenGiven() = runTest {

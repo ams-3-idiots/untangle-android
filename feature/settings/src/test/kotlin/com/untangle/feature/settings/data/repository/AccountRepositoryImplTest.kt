@@ -2,6 +2,8 @@ package com.untangle.feature.settings.data.repository
 
 import android.util.Log
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.database.dao.FocusRecordDao
@@ -93,11 +95,13 @@ class AccountRepositoryImplTest {
     @Test
     fun `deleteAccount empties both feedback prompt keys while leaving the stored session to the token manager`() = runTest {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob()).also { storeScope = it }
-        val store = UserPreferencesDataSource(
-            PreferenceDataStoreFactory.create(scope = scope) { File(tempFolder.root, "user.preferences_pb") },
-        )
-        val session = StoredSession(accessToken = "access-1", refreshToken = "refresh-1", userId = "user-1")
-        store.updateSession(session)
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope) { File(tempFolder.root, "user.preferences_pb") }
+        val store = UserPreferencesDataSource(dataStore)
+        dataStore.edit {
+            it[stringPreferencesKey("accessToken")] = "access-1"
+            it[stringPreferencesKey("refreshToken")] = "refresh-1"
+            it[stringPreferencesKey("userId")] = "user-1"
+        }
         store.setFeedbackPromptDay("2026-10-05")
         store.setFeedbackPromptClosed()
         coEvery { remote.deleteAccount() } just Runs
@@ -108,7 +112,8 @@ class AccountRepositoryImplTest {
 
         assertThat(store.feedbackPromptDay.first()).isNull()
         assertThat(store.feedbackPromptClosed.first()).isFalse()
-        assertThat(store.session.first()).isEqualTo(session)
+        assertThat(store.legacySession())
+            .isEqualTo(StoredSession(accessToken = "access-1", refreshToken = "refresh-1", userId = "user-1"))
     }
 
     @Test

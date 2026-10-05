@@ -10,6 +10,7 @@ import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.core.datastore.di.UserDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
@@ -32,20 +33,28 @@ class UserPreferencesDataSource @Inject constructor(
      * 쓸 때마다 토큰이 그대로인 방출이 한 번 더 온다. 없으면 세션 관찰자가 무관한 쓰기마다 깨어난다.
      */
     val session: Flow<StoredSession?> = dataStore.dataOrEmpty()
-        .map { prefs ->
-            val accessToken = prefs[ACCESS_TOKEN].orEmpty()
-            val refreshToken = prefs[REFRESH_TOKEN].orEmpty()
-            if (accessToken.isBlank() || refreshToken.isBlank()) {
-                null
-            } else {
-                StoredSession(
-                    accessToken = accessToken,
-                    refreshToken = refreshToken,
-                    userId = prefs[USER_ID],
-                )
-            }
-        }
+        .map { prefs -> prefs.toStoredSession() }
         .distinctUntilChanged()
+
+    /**
+     * `core:auth` 마이그레이션 전용(#548에서 [session]과 함께 사라진다) — 옛 계정 파일에 남은 세션을
+     * 한 번 읽는다. [session]과 달리 `dataOrEmpty`를 지나지 않아 읽기 [IOException]을 그대로 던진다:
+     * 빈 값으로 접으면 마이그레이션이 옮길 토큰이 없다고 판정하고, 그 사이 새 계정이 발급된 뒤 다음
+     * 실행이 옛 토큰을 버려 계정을 영구히 잃는다.
+     */
+    suspend fun legacySession(): StoredSession? = dataStore.data.first().toStoredSession()
+
+    /**
+     * `core:auth` 마이그레이션 전용(#548에서 사라진다) — 토큰 세 키만 한 번의 `edit`으로 지운다.
+     * 피드백 마커·홈 카드·동기화 키는 계정 파일에 남는다.
+     */
+    suspend fun clearLegacySession() {
+        dataStore.edit { prefs ->
+            prefs.remove(ACCESS_TOKEN)
+            prefs.remove(REFRESH_TOKEN)
+            prefs.remove(USER_ID)
+        }
+    }
 
     suspend fun updateSession(session: StoredSession) {
         dataStore.edit { prefs ->
@@ -184,6 +193,16 @@ class UserPreferencesDataSource @Inject constructor(
         dataStore.edit { prefs ->
             prefs.remove(FEEDBACK_PROMPT_DAY)
             prefs.remove(FEEDBACK_PROMPT_CLOSED)
+        }
+    }
+
+    private fun Preferences.toStoredSession(): StoredSession? {
+        val accessToken = this[ACCESS_TOKEN].orEmpty()
+        val refreshToken = this[REFRESH_TOKEN].orEmpty()
+        return if (accessToken.isBlank() || refreshToken.isBlank()) {
+            null
+        } else {
+            StoredSession(accessToken = accessToken, refreshToken = refreshToken, userId = this[USER_ID])
         }
     }
 
