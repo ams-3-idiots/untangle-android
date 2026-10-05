@@ -15,7 +15,6 @@ internal data class BlockPlacement(
     val columnCount: Int,
 )
 
-// 구간은 반열린 [start, end)라 맞닿은 두 블록은 겹치지 않는다.
 private class Piece(val task: PlanTask, val start: Int, val end: Int) {
     fun overlaps(other: Piece): Boolean = start < other.end && other.start < end
 }

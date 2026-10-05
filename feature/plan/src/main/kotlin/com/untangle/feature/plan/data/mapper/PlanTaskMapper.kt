@@ -20,7 +20,7 @@ private fun TaskEntity.toPlanTask(subtasks: List<TaskEntity>): PlanTask? {
         id = id,
         title = title,
         plannedFor = plannedDay,
-        // tasks에 시작 시각 칸이 아직 없어 항상 null이다. 칸이 생기면 여기서 읽는다.
+        // tasks에 시작 시각 칸이 없어 항상 null이다.
         startTime = null,
         blockMinutes = blockMinutes(estimatedMinutes, subtasks.sumOf { it.estimatedMinutes ?: 0 }),
         estimatedMinutes = estimatedMinutes,

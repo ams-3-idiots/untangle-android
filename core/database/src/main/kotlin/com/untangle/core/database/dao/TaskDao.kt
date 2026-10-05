@@ -37,9 +37,9 @@ interface TaskDao {
     fun observeHome(day: String): Flow<List<TaskEntity>>
 
     /**
-     * 계획 탭 타임라인은 이 한 스트림으로 읽는다 — [day] 와 그 전날 배정된 부모 active/done 과 그 자식.
+     * [observeHome]과 같은 한 스트림 구조에 자정을 넘는 블록용 전날 배정 행이 더해진다.
      * 바깥 부모 조건과 서브쿼리의 부모 조건은 항상 같아야 하고, 자식에는 status·날짜 필터가 없다.
-     * 전날 행이 자정을 넘어 [day] 로 이어지는지는 이 쿼리가 가르지 않고 소비자가 거른다.
+     * 전날 행이 자정을 넘어 [day] 로 이어지는지는 이 쿼리가 가르지 않고 소비자(placeBlocks)가 거른다.
      */
     @Query(
         """

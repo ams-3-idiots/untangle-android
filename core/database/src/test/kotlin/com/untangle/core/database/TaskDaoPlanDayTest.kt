@@ -8,10 +8,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * 계획 탭이 읽는 스트림 — [TaskDao.observePlanDay] 의 그날·전날 선택과 부모 경유 자식 선택,
- * 그리고 전날 행에도 걸리는 [TaskDao.transitionStatusOfPlannedParent].
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
@@ -56,7 +52,6 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
             task(id = "cActive", parentId = "p"),
             task(id = "cDone", parentId = "p", status = "done", completedAt = T1),
             task(id = "cDeleted", parentId = "p", deletedAt = T1),
-            // 자식에는 날짜·상태 필터가 없다 — 날짜가 어긋난 자식도 부모를 따라온다.
             task(id = "cOtherDay", parentId = "p", plannedFor = DAY_OLD),
             task(id = "cPrev", parentId = "prevP", plannedFor = DAY_BEFORE),
             task(id = "cArchivedParent", parentId = "archivedP"),

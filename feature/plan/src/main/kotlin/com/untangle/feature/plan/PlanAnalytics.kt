@@ -6,6 +6,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
  * 이름·키·wire 값은 todo·timer·widget의 같은 이벤트와 한 BigQuery 컬럼을 쓴다. 한쪽만 바꾸면
  * 컴파일과 테스트는 통과하고 데이터에서만 갈린다.
  */
+
 private const val EVENT_TASK_STATUS_CHANGED = "task_status_changed"
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_IS_SAMPLE = "is_sample"
