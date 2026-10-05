@@ -5,6 +5,7 @@ import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.settings.data.remote.datasource.AccountRemoteDataSource
 import com.untangle.feature.settings.domain.repository.AccountRepository
@@ -22,6 +23,7 @@ internal class AccountRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val focusRecordDao: FocusRecordDao,
     private val tokenManager: TokenManager,
+    private val userPreferences: UserPreferencesDataSource,
 ) : AccountRepository {
 
     override suspend fun deleteAccount(): Boolean =
@@ -48,8 +50,8 @@ internal class AccountRepositoryImpl @Inject constructor(
 
     /**
      * 서버 계정이 이미 사라진 되돌릴 수 없는 구간이라 **취소 밖에서** 돈다 — 취소 가능한 자리면
-     * prefs clear가 게이트를 뒤집어 자기 뒤를 잘라낸다. 단계별 개별 `runCatching`인 이유는 Room이
-     * 던지면 뒤의 prefs clear가 스킵돼 죽은 토큰에 갇히고, `onSuccess` 안이라 예외가 호출부까지
+     * 세션 clear가 게이트를 뒤집어 자기 뒤를 잘라낸다. 단계별 개별 `runCatching`인 이유는 Room이
+     * 던지면 뒤의 세션 clear가 스킵돼 죽은 토큰에 갇히고, `onSuccess` 안이라 예외가 호출부까지
      * 올라가 크래시가 되기 때문.
      */
     private suspend fun wipeLocalData() = withContext(NonCancellable) {
@@ -59,7 +61,11 @@ internal class AccountRepositoryImpl @Inject constructor(
         // 이전 계정의 계측을 만든다. 외래 키가 업로드 확인 표식도 함께 지운다.
         runCatching { focusRecordDao.deleteAll() }
             .onFailure { Log.w(TAG, "local focus record wipe failed — account is already deleted", it) }
-        // prefs를 직접 비우지 않는다 — 그러면 인메모리 토큰이 남아, DataStore 방출이 도착하기 전까지
+        // 세션보다 먼저 — `forgetSession()`이 마커를 지우는지에 기대지 않는다. 세션이 사라지면
+        // 이 경로를 다시 돌 기회가 없다.
+        runCatching { userPreferences.clearFeedbackPrompt() }
+            .onFailure { Log.w(TAG, "feedback prompt wipe failed — account is already deleted", it) }
+        // 토큰 prefs를 직접 비우지 않는다 — 그러면 인메모리 토큰이 남아, DataStore 방출이 도착하기 전까지
         // 게이트는 인증 상태고 대기 중이던 요청에 **삭제된 계정의 Bearer**가 붙는다(그 401이 없는
         // 계정으로 갱신까지 시도한다). 폐기는 하지 않는다 — 서버 세션이 계정과 함께 이미 사라졌다.
         runCatching { tokenManager.forgetSession() }

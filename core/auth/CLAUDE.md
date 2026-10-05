@@ -25,6 +25,7 @@
 | 모듈 | 쓰는 것 |
 |---|---|
 | `:app` | `start()`(하이드레이션 기동, 멱등) · `authState`(루트 게이트) · `userId`(계측 신원 배선) |
+| `:feature:chat` | `authState` — `Unauthenticated`면 채팅 기록을 비우고 `Loading`은 거른다 |
 | `:feature:login` | `ensureGuestSession()` — 실패를 `LoginFailure`로 분류 |
 | `:feature:settings` | 계정 삭제(`DELETE me`) 뒤 `forgetSession()` |
 | `:core:network` | `TokenProvider`/`TokenRefresher`/`AUTH_SKIP_HEADER` 정의처 — 실 바인딩은 이 모듈이 채운다 |
