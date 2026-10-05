@@ -179,6 +179,14 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
+    /** 앱 초기화가 부른다. 토큰 키는 건드리지 않아 인증 게이트를 뒤집지 않는다. */
+    suspend fun clearFeedbackPrompt() {
+        dataStore.edit { prefs ->
+            prefs.remove(FEEDBACK_PROMPT_DAY)
+            prefs.remove(FEEDBACK_PROMPT_CLOSED)
+        }
+    }
+
     private companion object {
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
