@@ -60,10 +60,7 @@ interface TaskDao {
     )
     fun observePlanDay(day: String): Flow<List<TaskEntity>>
 
-    /**
-     * 계획 탭 날짜 줄의 점용: [from]..[to](양끝 포함)에 상위 할 일이 있는 날짜를 오름차순으로 돌려준다.
-     * 완료만 있는 날도 점이라 status 는 [observeHome] 의 부모 조건과 같다. 행 전체를 싣는 할 일 탭 조회와 따로 둔다.
-     */
+    /** 완료만 있는 날도 점이라 status 조건은 [observeHome] 의 부모 조건과 같다. */
     @Query(
         """
         SELECT DISTINCT planned_for FROM tasks
