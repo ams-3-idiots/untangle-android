@@ -6,6 +6,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object TodoRoute : NavKey
 
+/** 계획 탭 목적지 — 하단 바에서 [TodoRoute] 위에 push된다. */
+@Serializable
+data object PlanRoute : NavKey
+
 @Serializable
 data object ArchiveRoute : NavKey
 
