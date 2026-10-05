@@ -15,10 +15,12 @@ import com.untangle.core.ui.component.resolve
 import com.untangle.feature.plan.presentation.PlanScreen
 import com.untangle.feature.plan.presentation.PlanViewModel
 import com.untangle.feature.plan.presentation.contract.PlanContract
+import kotlinx.coroutines.launch
 import com.untangle.core.navigation.PlanRoute as PlanNavKey
 
 @Composable
 fun PlanRoute(
+    onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     val activity = checkNotNull(LocalActivity.current as? ComponentActivity)
@@ -35,8 +37,9 @@ fun PlanRoute(
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                is PlanContract.SideEffect.ShowMessage -> onShowSnackbar(effect.message.resolve(context), null)
-                is PlanContract.SideEffect.Navigate -> Unit
+                // 스낵바가 떠 있는 동안 뒤따르는 Navigate가 밀리지 않게 따로 띄운다.
+                is PlanContract.SideEffect.ShowMessage -> launch { onShowSnackbar(effect.message.resolve(context), null) }
+                is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
             }
         }
     }
@@ -44,12 +47,12 @@ fun PlanRoute(
     PlanScreen(
         state = state,
         onIntent = viewModel::handleIntent,
-        onOpenTask = {},
     )
 }
 
 fun EntryProviderScope<NavKey>.planEntry(
+    onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
-    entry<PlanNavKey> { PlanRoute(onShowSnackbar = onShowSnackbar) }
+    entry<PlanNavKey> { PlanRoute(onNavigate = onNavigate, onShowSnackbar = onShowSnackbar) }
 }
