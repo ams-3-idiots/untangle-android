@@ -48,6 +48,9 @@ enum class UntangleCheckboxShape { Circle, Box }
  *
  * [color]는 현재 실호출부가 없다(preview만) — 우선순위 틴트가 아톰 변경 없이 복귀할 수
  * 있도록 남긴 시임.
+ *
+ * 터치 영역은 [size]가 48dp 미만이어도 Compose의 포인터 hit test가 `minimumTouchTargetSize`(48dp)까지
+ * 레이아웃 변화 없이 넓혀 잡는다. 형제의 직접 hit과 클립된 조상의 경계는 그 확장을 끊는다.
  */
 @Composable
 fun UntangleCheckbox(
