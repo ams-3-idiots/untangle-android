@@ -197,37 +197,14 @@ private fun CompletedCard(
     onToggle: (() -> Unit)?,
 ) {
     val colors = UntangleTheme.colors
-    val archived = todo.status == TaskStatus.ARCHIVED
-    // 보관 행의 trailing은 복원 아이콘이 쓰고 있고, 누적이 없는 행에는 실을 값이 없다.
-    val focusBadge = if (archived) null else focusLabel(todo.focusedSeconds)
+    val focusBadge = focusLabel(todo.focusedSeconds)
 
     CardTitleRow(
         title = todo.title,
         titleColor = colors.label.neutral,
-        strikethrough = !archived,
-        leading = if (!archived) {
-            { CardCheck(checked = true, onToggle = onToggle) }
-        } else {
-            null
-        },
-        trailing = when {
-            archived -> {
-                {
-                    Icon(
-                        imageVector = UntangleIcons.Refresh,
-                        contentDescription = stringResource(R.string.todo_card_cd_restore),
-                        tint = colors.label.neutral,
-                        modifier = Modifier.size(CardCheckSize),
-                    )
-                }
-            }
-
-            focusBadge != null -> {
-                { UntangleBadge(text = focusBadge) }
-            }
-
-            else -> null
-        },
+        strikethrough = true,
+        leading = { CardCheck(checked = true, onToggle = onToggle) },
+        trailing = focusBadge?.let { badge -> { UntangleBadge(text = badge) } },
     )
 }
 
@@ -235,7 +212,7 @@ private fun CompletedCard(
 private fun CardTitleRow(
     title: String,
     titleColor: Color,
-    leading: @Composable (() -> Unit)?,
+    leading: @Composable () -> Unit,
     trailing: @Composable (() -> Unit)?,
     strikethrough: Boolean = false,
 ) {
@@ -243,7 +220,7 @@ private fun CardTitleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
     ) {
-        leading?.invoke()
+        leading()
         Text(
             text = title,
             style = UntangleTheme.typography.subtitle1,

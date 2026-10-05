@@ -19,7 +19,7 @@ interface TaskDao {
 
     /**
      * 홈은 이 한 스트림으로 읽는다 — 부모 active/done 이나 자식을 따로 관찰해 합치면 중간 상태가 방출된다.
-     * 자식에는 status·날짜 필터가 없다: done 자식이 빠지면 n/m 이 틀어지고, [restore]는 부모만 재스탬프한다.
+     * 자식에는 status·날짜 필터가 없다: done 자식이 빠지면 n/m 이 틀어진다.
      * 바깥 부모 조건과 서브쿼리의 부모 조건은 항상 같아야 한다.
      */
     @Query(
@@ -59,16 +59,6 @@ interface TaskDao {
         """,
     )
     fun observePlanDay(day: String): Flow<List<TaskEntity>>
-
-    /** 날짜 무관 — 보관함은 전체 기간을 담는다(홈 스트림과 달리 `planned_for` 필터가 없다). */
-    @Query(
-        """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'archived' AND deleted_at IS NULL
-        ORDER BY sort_order
-        """,
-    )
-    fun observeArchived(): Flow<List<TaskEntity>>
 
     @Query(
         """
@@ -267,29 +257,6 @@ interface TaskDao {
         """,
     )
     suspend fun addFocusedSeconds(id: String, seconds: Int, updatedAt: String)
-
-    /**
-     * 보관함 되돌리기. `planned_for`를 함께 재스탬프해야 한다 — 상태만 뒤집으면 지난 배정일에
-     * 묶인 채 활성이 되어 홈(날짜 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
-     * `completed_at` 도 함께 비운다 — 완료가 아닌 행에 완료 시각이 남으면 두 값이 어긋난다.
-     * 시작 시각도 비운다 — 날짜가 바뀌면 서버가 시각을 지우므로 기기도 같은 결과여야 한다.
-     */
-    @Transaction
-    suspend fun restore(id: String, plannedFor: String, updatedAt: String): Int {
-        val changed = reopenArchived(id, updatedAt)
-        if (changed == 1) setPlannedDateTime(id, plannedFor, null, updatedAt)
-        return changed
-    }
-
-    /** [restore]만 부른다 — 날짜·시각은 [setPlannedDateTime]이 쓴다. */
-    @Query(
-        """
-        UPDATE tasks
-        SET status = 'active', completed_at = NULL, updated_at = :updatedAt
-        WHERE id = :id AND status = 'archived' AND deleted_at IS NULL AND parent_id IS NULL
-        """,
-    )
-    suspend fun reopenArchived(id: String, updatedAt: String): Int
 
     /**
      * 사용자·AI가 `planned_for`·`planned_time`을 바꾸는 유일한 길(세 칸을 한 문장으로 쓴다).

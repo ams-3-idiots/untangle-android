@@ -305,44 +305,6 @@ class TodoRepositoryImplTest {
         coVerify(exactly = 1) { dao.setStatus("id1", "active", completedAt = null, updatedAt = any()) }
     }
 
-    /**
-     * 되돌리기는 [TaskDao.setStatus]가 아니라 전용 [TaskDao.restore]로 간다 — 상태와 함께 **배정일을
-     * 오늘로 다시 찍어야** 하기 때문이다. 지난 날짜에 묶인 채 활성이 되면 홈(오늘 정확 일치)에도
-     * 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
-     */
-    @Test
-    fun restore_stampsTodaysPlannedFor_viaTheDedicatedRestoreQuery() = runTest {
-        val plannedSlot = slot<String>()
-        val updatedSlot = slot<String>()
-        coEvery { dao.restore(any(), capture(plannedSlot), capture(updatedSlot)) } returns 1
-
-        val restored = repository.restore("id1")
-
-        assertThat(restored).isTrue()
-        coVerify(exactly = 1) { dao.restore(id = "id1", plannedFor = any(), updatedAt = any()) }
-        assertThat(plannedSlot.captured).isEqualTo(today)
-        assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
-        // 상태만 뒤집는 경로로 새지 않는다 — 그 구멍이 미아 버그였다.
-        coVerify(exactly = 0) { dao.setStatus(any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun restore_beforeMidnight_stampsThePreviousLogicalDay() = runTest {
-        coEvery { dao.restore(any(), any(), any()) } returns 1
-
-        val restored = repositoryAt(dayStart.minusMinutes(1)).restore("id1")
-
-        assertThat(restored).isTrue()
-        coVerify(exactly = 1) { dao.restore("id1", plannedFor = "2026-09-08", updatedAt = any()) }
-    }
-
-    @Test
-    fun restore_zeroUpdatedRows_returnsFalse() = runTest {
-        coEvery { dao.restore(any(), any(), any()) } returns 0
-
-        assertThat(repository.restore("id1")).isFalse()
-    }
-
     @Test
     fun delete_softDeletes_stampsDeletedAndUpdated() = runTest {
         val deletedSlot = slot<String>()
@@ -401,15 +363,5 @@ class TodoRepositoryImplTest {
         repositoryAt(LocalDateTime.of(2026, 1, 31, 23, 59)).observeHomeTasks().first()
 
         verify(exactly = 1) { dao.observeHome("2026-01-31") }
-    }
-
-    @Test
-    fun observeArchived_mapsEntitiesToDomain() = runTest {
-        every { dao.observeArchived() } returns flowOf(listOf(taskEntity(id = "z", status = "archived")))
-
-        val mapped = repository.observeArchived().first().single()
-
-        assertThat(mapped.id).isEqualTo("z")
-        assertThat(mapped.status).isEqualTo(TaskStatus.ARCHIVED)
     }
 }

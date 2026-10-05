@@ -6,7 +6,6 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atLogicalToday
 import com.untangle.core.common.ui.uiText
-import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
 import com.untangle.core.navigation.TimerRoute
@@ -238,11 +237,6 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.CloseMenu ->
                 dispatch(TodoContract.Event.MenuClosed)
-
-            TodoContract.Intent.OpenArchive -> {
-                dispatch(TodoContract.Event.MenuClosed)
-                setSideEffect(TodoContract.SideEffect.Navigate(ArchiveRoute))
-            }
 
             TodoContract.Intent.OpenSettings -> {
                 dispatch(TodoContract.Event.MenuClosed)

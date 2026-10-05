@@ -51,9 +51,6 @@ internal class TodoRepositoryImpl internal constructor(
             }
         }
 
-    override fun observeArchived(): Flow<List<Todo>> =
-        dao.observeArchived().map { rows -> rows.map(TaskEntity::toDomain) }
-
     /**
      * 날짜 키를 여기서 찍는다 — `domain/`은 `core:common`을 의존하지 않으므로 논리적 오늘을
      * 아는 자리가 이 구현이다. [observeHomeTasks]와 같은 한계를 갖는다(구독 시점 1회 계산).
@@ -153,9 +150,6 @@ internal class TodoRepositoryImpl internal constructor(
         val cascaded = dao.completeParentIfSubtasksDone(subtaskId = id, completedAt = now, updatedAt = now) > 0
         return if (cascaded) dao.parentIdOf(id) else null
     }
-
-    override suspend fun restore(id: String): Boolean =
-        dao.restore(id, plannedFor = logicalTodayKey(clock), updatedAt = utcNowIsoMillis()) == 1
 
     override suspend fun delete(id: String) {
         val now = utcNowIsoMillis()

@@ -59,7 +59,6 @@ import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
-import com.untangle.core.navigation.ArchiveRoute
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.NotificationSettingsRoute
 import com.untangle.core.navigation.PlanRoute
@@ -91,7 +90,6 @@ import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.plan.planEntry
 import com.untangle.feature.timer.timerEntry
-import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -363,10 +361,6 @@ private fun UntangleApp(
                         pendingDismissTodoSheets = pendingDismissTodoSheets,
                         onPendingDismissTodoSheetsConsumed = navigator::consumePendingDismissTodoSheets,
                     )
-                    archiveEntry(
-                        onNavigate = navigator::navigate,
-                        onShowSnackbar = onShowSnackbar,
-                    )
                     settingsEntry(
                         onBack = navigator::goBack,
                         onNavigate = navigator::navigate,
@@ -444,7 +438,6 @@ private fun RequestNotificationPermissionEffect(
 private fun NavKey?.analyticsScreenName(): String = when (this) {
     TodoRoute -> "home"
     PlanRoute -> "plan"
-    ArchiveRoute -> "archive"
     SettingsRoute -> "settings"
     PrivacyRoute -> "privacy"
     NotificationSettingsRoute -> "notification_settings"

@@ -46,9 +46,6 @@ internal interface TodoRepository {
 
     suspend fun setViewMode(mode: HomeViewMode)
 
-    /** 홈과 달리 **날짜 필터가 없다** — 보관함은 전체 기간을 모아 보는 화면이다. */
-    fun observeArchived(): Flow<List<Todo>>
-
     /**
      * 항상 [TaskStatus.ACTIVE] + **고정 importance 코드 3(LOW)** — 지정 UI가 없다(컬럼은 공동
      * 스키마라 유지, AI/서버 기입 값과 구분). 생성 UUID를 돌려주는 이유는 추가 직후 편집 시트 직행
@@ -78,19 +75,11 @@ internal interface TodoRepository {
      */
     suspend fun setRemindAt(id: String, remindAt: Instant?): Boolean
 
-    /** 체크 토글 / 보관 전용 — 보관함 되돌리기는 [restore]가 담당한다. */
     /**
      * 하위 작업 행을 [TaskStatus.DONE] 으로 쓰면 형제가 전부 done 일 때 부모도 done 이 된다 — 하위를 다
      * 끝내면 할 일이 끝난 것이다. 그렇게 완료된 부모의 id 를 돌려주고, 그 밖에는 null 이다.
      */
     suspend fun setStatus(id: String, status: TaskStatus): String?
-
-    /**
-     * 상태와 함께 **배정일도 오늘로** 찍는다. [setStatus]로 상태만 뒤집으면 지난 날짜에 묶인 활성
-     * 행이 홈(오늘 정확 일치)에도 보관함에도 없는 미아가 된다.
-     * @return 미삭제 최상위 보관 행이 실제로 복원됐으면 `true`.
-     */
-    suspend fun restore(id: String): Boolean
 
     /** soft delete — 하드 DELETE는 모바일 계약 금지. */
     suspend fun delete(id: String)

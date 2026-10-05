@@ -259,25 +259,6 @@ internal fun HeaderMenu(
         DropdownMenuItem(
             text = {
                 Text(
-                    text = stringResource(R.string.todo_archive),
-                    style = typography.body1,
-                    color = colors.label.strong,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = UntangleIcons.Box,
-                    contentDescription = null,
-                    tint = colors.label.normal,
-                    modifier = Modifier.size(MenuIconSize),
-                )
-            },
-            contentPadding = itemPadding,
-            onClick = { onIntent(TodoContract.Intent.OpenArchive) },
-        )
-        DropdownMenuItem(
-            text = {
-                Text(
                     text = stringResource(R.string.todo_menu_settings),
                     style = typography.body1,
                     color = colors.label.strong,
