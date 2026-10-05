@@ -1,6 +1,6 @@
 package com.untangle.core.auth
 
-import com.untangle.core.network.TokenRefresher
+import com.untangle.core.network.authenticator.TokenRefresher
 import javax.inject.Inject
 
 /**

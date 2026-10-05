@@ -3,8 +3,8 @@ package com.untangle.core.auth.di
 import com.untangle.core.auth.AuthTokenRefresher
 import com.untangle.core.auth.TokenMemoryCache
 import com.untangle.core.auth.remote.AuthService
-import com.untangle.core.network.TokenProvider
-import com.untangle.core.network.TokenRefresher
+import com.untangle.core.network.authenticator.TokenRefresher
+import com.untangle.core.network.interceptor.TokenProvider
 import dagger.Binds
 import dagger.Module
 import dagger.Provides

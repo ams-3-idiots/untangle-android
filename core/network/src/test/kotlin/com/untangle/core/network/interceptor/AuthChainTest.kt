@@ -1,9 +1,8 @@
 package com.untangle.core.network.interceptor
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.network.AUTH_SKIP_HEADER
-import com.untangle.core.network.TokenProvider
-import com.untangle.core.network.TokenRefresher
+import com.untangle.core.network.authenticator.TokenAuthenticator
+import com.untangle.core.network.authenticator.TokenRefresher
 import com.untangle.core.network.di.buildUntangleOkHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
