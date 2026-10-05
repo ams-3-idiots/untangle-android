@@ -51,12 +51,13 @@ class PickerOption<T>(
  * 정합 정본: Figma [Component] Btn/Time `182:12050`.
  * `UntangleChip` 아톰이 아니라 토큰 조합인 이유는 아톰의 고정 style enum이 상태별 채움을
  * 표현하지 못하기 때문이다(아톰 API 변경 없이는).
+ * [onClick]이 null이면 누를 수 없는 표시 칩이라 클릭 시맨틱도 눌림 효과도 걸지 않는다.
  */
 @Composable
 fun AttributeChip(
     label: String,
     icon: ImageVector,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     background: Color,
     contentColor: Color,
     textStyle: TextStyle,
@@ -67,7 +68,7 @@ fun AttributeChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = modifier
-            .pressScaleClickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier)
             .clip(UntangleTheme.shapes.pill)
             .background(background)
             .then(
