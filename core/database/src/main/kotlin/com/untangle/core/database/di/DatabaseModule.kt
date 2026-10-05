@@ -67,7 +67,7 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
-    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
     .build()
 
 private val MIGRATION_6_7 = object : Migration(6, 7) {
@@ -138,5 +138,12 @@ private val MIGRATION_9_10 = object : Migration(9, 10) {
 private val MIGRATION_10_11 = object : Migration(10, 11) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE tasks ADD COLUMN is_sample INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+private val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 옛 due_* 는 옮기지 않는다: 옛 AI 경로가 사용자의 의도 없이 채운 값이다.
+        db.execSQL("ALTER TABLE tasks ADD COLUMN planned_time TEXT")
     }
 }

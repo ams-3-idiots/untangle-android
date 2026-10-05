@@ -8,6 +8,9 @@ import com.untangle.feature.sync.data.remote.dto.TaskUpsertRequest
 import com.untangle.feature.sync.data.remote.service.TaskSyncService
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -55,6 +58,7 @@ class TaskSyncRemoteDataSourceTest {
         assertThat(body).contains(""""memo":null""")
         assertThat(body).contains(""""completedAt":null""")
         assertThat(body).contains(""""measurementStatus":"OBSERVABLE"""")
+        assertThat(body).contains(""""plannedTime":null""")
         assertThat(created.revision).isEqualTo(1L)
     }
 
@@ -116,6 +120,21 @@ class TaskSyncRemoteDataSourceTest {
         assertThat(recorded.path).isEqualTo("/api/v1/tasks/$ID")
         // 큰따옴표가 빠지면 서버가 ETag 로 읽지 못해 428 로 되돌아온다.
         assertThat(recorded.getHeader("If-Match")).isEqualTo(""""1"""")
+    }
+
+    @Test
+    fun patchTask_sendsPlannedForAndPlannedTimeTogether() = runTest {
+        server.enqueue(jsonResponse(200, """{"id":"$ID","title":"t","revision":2}"""))
+        server.enqueue(jsonResponse(200, """{"id":"$ID","title":"t","revision":3}"""))
+
+        dataSource.patchTask(ID, revision = 1, body = patchRequest(plannedTime = "14:30"))
+        dataSource.patchTask(ID, revision = 2, body = patchRequest(plannedTime = null))
+
+        val withTime = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertThat(withTime["plannedFor"]).isEqualTo(JsonPrimitive("2026-09-22"))
+        assertThat(withTime["plannedTime"]).isEqualTo(JsonPrimitive("14:30"))
+        val cleared = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertThat(cleared["plannedTime"]).isEqualTo(JsonNull)
     }
 
     @Test
@@ -183,6 +202,7 @@ class TaskSyncRemoteDataSourceTest {
         importance = 3,
         estimatedMinutes = null,
         plannedFor = "2026-09-22",
+        plannedTime = null,
         status = "active",
         parentId = null,
         sortOrder = 1024,
@@ -196,11 +216,12 @@ class TaskSyncRemoteDataSourceTest {
         measurementStatus = "OBSERVABLE",
     )
 
-    private fun patchRequest() = TaskPatchRequest(
+    private fun patchRequest(plannedTime: String? = "14:30") = TaskPatchRequest(
         title = "발표 자료 초안 만들기",
         memo = null,
         estimatedMinutes = null,
         plannedFor = "2026-09-22",
+        plannedTime = plannedTime,
         status = "done",
         sortOrder = 1024,
         updatedAt = ROOM_AT,

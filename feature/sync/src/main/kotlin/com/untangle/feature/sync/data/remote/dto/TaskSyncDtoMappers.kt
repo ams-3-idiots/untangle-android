@@ -6,6 +6,7 @@ import com.untangle.core.database.model.TaskEntity
  * 서버 값을 기존 행에 반영할 때 **API 에 없는 로컬 컬럼을 null 로 덮지 않는다** — 다섯 컬럼
  * (`due_date`·`due_time`·`reminder_minutes_before`·`source_excerpt`·`edited_at`)은 이번 계약의
  * 범위 밖이라 서버가 값을 모른다. 서버에서 처음 내려받아 새 행을 만들 때는 로컬 기본값을 쓴다.
+ * `planned_time` 은 반대로 서버 값을 따른다 — 기존 행에서 넘겨받으면 서버가 지운 시각이 기기에 남는다.
  *
  * null 을 돌려주면 그 행은 적용하지 않고 보류한다 — 필수 값이 비었거나 시각을 읽지 못했거나
  * 누적 초가 Room 의 32비트를 넘은 경우다.
@@ -32,6 +33,7 @@ internal fun TaskDto.toEntityOrNull(existing: TaskEntity?): TaskEntity? {
         dueTime = existing?.dueTime,
         reminderMinutesBefore = existing?.reminderMinutesBefore,
         plannedFor = plannedFor,
+        plannedTime = plannedTime,
         sourceExcerpt = existing?.sourceExcerpt,
         status = rowStatus,
         parentId = parentId,
@@ -58,6 +60,7 @@ internal fun TaskEntity.toUpsertRequest(measurementStatus: String) = TaskUpsertR
     importance = importance,
     estimatedMinutes = estimatedMinutes,
     plannedFor = plannedFor,
+    plannedTime = plannedTime,
     status = status,
     parentId = parentId,
     sortOrder = sortOrder,
@@ -81,6 +84,7 @@ internal fun TaskEntity.toPatchRequest() = TaskPatchRequest(
     memo = memo,
     estimatedMinutes = estimatedMinutes,
     plannedFor = plannedFor,
+    plannedTime = plannedTime,
     status = status,
     sortOrder = sortOrder,
     updatedAt = updatedAt,
