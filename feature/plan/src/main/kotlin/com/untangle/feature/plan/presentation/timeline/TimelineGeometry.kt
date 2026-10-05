@@ -1,0 +1,15 @@
+package com.untangle.feature.plan.presentation.timeline
+
+internal const val HOUR_HEIGHT_DP = 52f
+internal const val BLOCK_INSET_DP = 2f
+internal const val COLUMN_GAP_DP = 4f
+internal const val META_MIN_HEIGHT_DP = 45f
+
+internal fun minutesToDp(minutes: Int): Float = minutes * HOUR_HEIGHT_DP / 60f
+
+internal fun blockTopDp(startMinute: Int): Float = minutesToDp(startMinute) + BLOCK_INSET_DP
+
+internal fun blockHeightDp(lengthMinutes: Int): Float =
+    (minutesToDp(lengthMinutes) - 2 * BLOCK_INSET_DP).coerceAtLeast(0f)
+
+internal fun showsSubtaskMeta(heightDp: Float): Boolean = heightDp >= META_MIN_HEIGHT_DP
