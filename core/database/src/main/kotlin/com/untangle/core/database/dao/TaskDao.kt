@@ -313,8 +313,8 @@ interface TaskDao {
     suspend fun deleteRefetchMark(taskId: String)
 
     /**
-     * 표식 행의 PATCH 응답 시각을 쓰고 표식을 푼다. `updated_at`을 올리면 방금 올린 행이 다시 미전송이 되고,
-     * 응답을 기다리는 사이 [setPlannedDateTime]이 표식을 풀었으면 쓰지 않는다(사용자의 값이 이긴다).
+     * 표식 행의 PATCH 응답 시각을 쓰고 표식을 푼다. `updated_at`은 올리지 않는다 — 올리면 방금 올린 행이 다시
+     * 미전송이 된다. 응답을 기다리는 사이 [setPlannedDateTime]이 표식을 풀었으면 쓰지 않는다(사용자의 값이 이긴다).
      */
     @Transaction
     suspend fun applyPatchedPlannedTime(id: String, plannedTime: String?) {

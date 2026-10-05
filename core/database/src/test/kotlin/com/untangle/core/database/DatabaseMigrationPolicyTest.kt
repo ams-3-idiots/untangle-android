@@ -351,7 +351,7 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
-    /** version 11 스키마 — `planned_time`·표식 테이블이 아직 없다. 옛 `due_*` 값 행·삭제 행·자식·샘플을 심는다. */
+    /** version 11 스키마 — `planned_time`·표식 테이블이 아직 없다. */
     private fun seedVersion11Database() {
         val file = context.getDatabasePath(DB_NAME)
         file.parentFile?.mkdirs()

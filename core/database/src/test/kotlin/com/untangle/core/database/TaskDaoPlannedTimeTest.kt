@@ -11,7 +11,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.LocalTime
 
-/** 시작 시각 쓰기와 재조회 표식 쿼리 가족. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 internal class TaskDaoPlannedTimeTest : TaskDaoTestBase() {

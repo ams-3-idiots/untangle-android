@@ -26,7 +26,6 @@ internal data class PlannedTimeRefetchEntity(
     val taskId: String,
 )
 
-/** 표식 해제 쓰기가 함께 받는, 표식이 풀린 경로. */
 enum class PlannedTimeRefetchRelease {
     BATCH_READ,
     PATCH_RESPONSE,

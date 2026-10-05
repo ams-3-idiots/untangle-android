@@ -408,7 +408,7 @@ internal class TaskSyncEngine @Inject constructor(
         return Disposition.Sent
     }
 
-    /** 표식 행은 시각 없이 PATCH 하고 응답의 시각을 받아 적는다. 표식이 이미 풀렸다면 DAO 가 쓰지 않는다. */
+    /** `marked`는 전송 전 값이다 — 응답 전에 표식이 풀렸으면 DAO 가 쓰지 않는다. */
     private suspend fun sendPatch(row: TaskEntity, revision: Long, status: String, marked: Boolean) {
         val updated = remote.patchTask(row.id, revision, row.toPatchBody(json, withPlannedTime = !marked))
         markSynced(row, updated.revision, status)
