@@ -311,6 +311,7 @@ class TaskSyncEngineTest {
         engine.runOnce()
 
         // 기기의 날짜가 서버와 다를 수 있어 일괄 조회 값을 쓰지 않는다 — 시각은 PATCH 응답으로 받는다.
+        coVerify(exactly = 1) { remote.batchRead(listOf(ID)) }
         coVerify(exactly = 0) { taskDao.upsert(any()) }
         coVerify(exactly = 0) { taskDao.releaseRefetchMark(any(), any()) }
     }

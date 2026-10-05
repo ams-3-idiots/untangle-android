@@ -34,6 +34,16 @@ internal class TaskDaoPlannedTimeTest : TaskDaoTestBase() {
     }
 
     @Test
+    fun upsertingAMarkedRowKeepsItsMark() = runTest {
+        seed(task(id = "t"))
+        markForRefetch("t")
+
+        dao.upsert(task(id = "t", title = "서버 값", plannedTime = "09:00"))
+
+        assertThat(dao.refetchMarkIds()).containsExactly("t")
+    }
+
+    @Test
     fun deleteAll_takesTheRefetchMarksWithIt() = runTest {
         seed(task(id = "t"))
         markForRefetch("t")
