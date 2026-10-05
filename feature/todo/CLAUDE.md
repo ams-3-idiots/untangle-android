@@ -53,7 +53,7 @@
 - Todo의 Add/Edit 시트는 동시에 열리지 않는다. 외부 Add는 Edit을, 외부 OpenTodo는 `editingId`를 세워 Add를 대체하며 외부 Home은 둘을 닫는다. OpenTodo의 대상이 없으면 호스트 VM이 `Dismissed`를 보내 `CloseEdit`이 `editingId`를 비운다. 세 요청 모두 메뉴와 피드백 시트도 닫아 요청한 표면을 가리지 않게 한다.
 - **`CloseRevisitUseCase`의 순서가 계약**: ① 지난 활성 일괄 보관 → ② 표시 이력 기록. 뒤집으면 "이력은 남았는데 지난 할 일은 활성인 채 홈에 섞인" 상태로 굳어 복구 경로가 사라진다.
 - **`restore(id)`와 `setStatus(id, ACTIVE)`는 다르다.** 되돌리기는 상태와 `planned_for`를 **함께 오늘로** 옮기고 `planned_time`은 비운다 — 상태만 뒤집으면 홈(날짜 불일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
-- 시트 편집은 **초안 커밋**이다: 초안의 주인은 `EditTodoViewModel`이고, `EditSheetUiState`가 `origin`(`getTodo(id)`로 연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). VM이 Room을 관찰하지 않으므로 다른 곳에서 바뀌거나 지워져도 열린 시트의 초안은 그대로고 시트도 닫히지 않는다. 알림 시각은 그 할 일의 `plannedFor` 날짜 위(없으면 논리적 오늘)다.
+- 시트 편집은 **초안 커밋**이다: 초안의 주인은 `EditTodoViewModel`이고, `EditSheetUiState`가 `origin`(`getTodo(id)`로 연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). VM이 Room을 관찰하지 않으므로 다른 곳에서 바뀌거나 지워져도 열린 시트의 초안은 그대로고 시트도 닫히지 않는다. 다만 보관된 행은 열지 않고, 저장 직전에 다시 읽어 지워졌거나 보관된 행에는 쓰지 않는다(안내 없음). 알림 시각은 그 할 일의 `plannedFor` 날짜 위(없으면 논리적 오늘)다.
 - `ModalBottomSheet`은 자체 window다 — 시트 **바깥**에서 읽은 `LocalFocusManager`/`LocalSoftwareKeyboardController`는 메인 window를 가리켜 무동작이고, 스낵바는 시트에 가려 보이지 않는다(그래서 시트 안 삭제는 실행취소 없이 다이얼로그 확인).
 
 ## 데이터 흐름

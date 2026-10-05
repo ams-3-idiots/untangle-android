@@ -119,7 +119,7 @@
 | task_list_viewed | 기존과 같이 로딩이 끝난 첫 상태 | 기존 파라미터 + view(card/list — 첫 상태가 그려진 뷰 모드) |
 | now_card_renegotiated | 재협상 시트의 답(같은 행동을 그날 세 번 뒤로 보낸 그 탭에서 시트가 뜬다) | task_id(뒤로 보내진 행동), parent_id(그 부모), choice(split/keep/dismissed) |
 
-- 이벤트 이름·파라미터 키·wire 값은 `feature/todo`의 `TodoAnalytics.kt` 한 곳에 있고 호출은 `TodoViewModel`이 Intent를 처리하며 쓰기를 부른 자리에서만 한다.
+- 이벤트 이름·파라미터 키·wire 값은 `feature/todo`의 `TodoAnalytics.kt` 한 곳에 있고 호출은 `TodoViewModel`이 Intent를 처리하며 쓰기를 부른 자리에서만 한다. 수정 시트의 계측은 `EditTodoViewModel`이 같은 방식으로 부른다.
 - `task_status_changed`의 `source`는 카드 뷰 완료 버튼에서만 `card`다. 카드에서 끝낸 마지막 하위로 함께 완료된 부모의 이벤트도 `card`다. 타이머(`timer`)·위젯(`widget`)·계획 탭(`plan`)은 각자 같은 키에 자기 값을 싣는다. 한 완료가 두 값으로 나가면 코호트가 겹친다.
 - `now_card_swapped`의 `task_id`는 뒤로 보내진 행동이다. 올라온 행동을 실으면 회피의 대상이 바뀐다.
 - `next_picked`의 `parent_id`는 `kind=set`일 때만 있다. 단독 행동에 자기 id를 부모로 실으면 세트로 읽힌다.
