@@ -40,7 +40,7 @@ internal abstract class TaskDaoTestBase {
         const val E1 = "2026-06-02T09:30:00.000Z"
         const val E0 = "2026-02-02T02:02:02.000Z"
 
-        // 날짜 기반 읽기는 정확 일치라 `planned_for IS NULL` 로 둔 행이 통째로 사라진다 — 픽스처 기본값
+        // 날짜 기반 읽기는 `=`·`<` 비교라 `planned_for IS NULL` 로 둔 행이 통째로 사라진다 — 픽스처 기본값
         // [DAY] 가 없으면 그 단언들이 vacuous green 이 된다. `observeHome` 만 반대로 날짜 없는 행을
         // 읽으므로 그 테스트는 `plannedFor = null` 을 명시한다.
         const val DAY = "2026-06-01"

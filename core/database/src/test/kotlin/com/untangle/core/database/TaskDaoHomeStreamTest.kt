@@ -231,10 +231,15 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
                 sortOrder = 3072,
             ),
             task(id = "noStamp", plannedFor = null, status = "done", completedAt = null, sortOrder = 4096),
+            // 서브쿼리의 부모 조건이 바깥과 같아야 경계 안쪽 부모의 자식만 따라온다.
+            task(id = "c-atBound", parentId = "atBound", plannedFor = null, sortOrder = 1024),
+            task(id = "c-nextDay", parentId = "nextDay", plannedFor = null, sortOrder = 2048),
+            task(id = "c-yesterday", parentId = "yesterday", plannedFor = null, sortOrder = 3072),
+            task(id = "c-noStamp", parentId = "noStamp", plannedFor = null, sortOrder = 4096),
         )
 
         assertThat(dao.observeHome(TODAY_START).first().map { it.id })
-            .containsExactly("atBound", "nextDay")
+            .containsExactly("atBound", "nextDay", "c-atBound", "c-nextDay")
             .inOrder()
     }
 
