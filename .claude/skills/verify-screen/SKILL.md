@@ -44,9 +44,9 @@ bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라�
 
 ## 4. 화면 진입 방법 (실제 앱 구조 기준)
 
-- **Today(Todo)** = 시작 화면. `NavigationState`의 start key가 `TodoRoute` — 실행하면 바로 이 화면이다. 백스택 목적지는 이것 하나뿐.
+- **Today(Todo)** = 시작 화면. `NavigationState`의 start key가 `TodoRoute` — 실행하면 바로 이 화면이다. 하단 바(할 일 · 계획 · 채팅)가 이 화면과 계획 탭(`PlanRoute`)에서 보인다.
 - **Chat** = 화면이 아니라 **ModalBottomSheet 오버레이**(`chatOverlay: ChatRoute?`). 진입 경로 2가지:
-  1. Today 우하단 **FAB 탭** → 빈 컨텍스트 Chat (`OpenChatFab` 인텐트)
+  1. 하단 바의 **채팅 항목 탭** → 빈 컨텍스트 Chat (`ChatRoute(source = "fab")`)
   2. todo 행 **long-press** → 옵션 시트 → **"할 일 쪼개기"** 탭 → 해당 todo 컨텍스트 Chat (`SheetSplit`)
 - long-press는 `input swipe x y x y 800`(같은 좌표로 800ms)로 시뮬레이션. 시트/오버레이 닫기는 `input keyevent 4`(back) 또는 시트 밖 탭.
 - 좌표 찾기: **먼저 스크린샷을 찍어 Read로 보고 좌표를 추정**하라. Compose 트리는 testTag/`testTagsAsResourceId`가 없어(이 프로젝트엔 미사용) `uiautomator dump`에 제대로 안 잡힌다.
@@ -59,7 +59,7 @@ bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라�
 
 캡처는 항상 세션 스크래치패드 디렉토리에 저장(프로젝트 트리 오염 금지). 구현 캡처와 디자인 레퍼런스를 **둘 다 Read**한 뒤 다음 순서로 비교한다:
 
-1. **구조** — 컴포넌트 유무/배치(헤더, priority 섹션, 카드, FAB, 시트 구성)
+1. **구조** — 컴포넌트 유무/배치(헤더, priority 섹션, 카드, 하단 바, 시트 구성)
 2. **색/타이포** — warm-paper 배경, Nunito, priority pill 색, 강조색
 3. **간격/정렬** — 패딩, 카드 radius(pill/16dp), 리스트 간격
 4. **상태** — 체크 완료 스타일, 시트 열림, Chat 말풍선/입력바
