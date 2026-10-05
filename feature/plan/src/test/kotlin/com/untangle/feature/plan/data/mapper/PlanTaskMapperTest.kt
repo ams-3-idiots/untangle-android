@@ -8,46 +8,17 @@ import org.junit.Test
 class PlanTaskMapperTest {
 
     @Test
-    fun `상위의 예상 시간이 있으면 하위 합보다 먼저다`() {
+    fun `하위 예상 시간 합은 비어 있는 하위를 0으로 세고 상위의 예상 시간과 따로 담는다`() {
         val tasks = listOf(
             task("p", estimatedMinutes = 25),
             task("s1", parentId = "p", estimatedMinutes = 10),
             task("s2", parentId = "p", estimatedMinutes = 20),
-        ).toPlanTasks()
-
-        assertThat(tasks.single().blockMinutes).isEqualTo(25)
-    }
-
-    @Test
-    fun `상위에 예상 시간이 없으면 하위 합이고 비어 있는 하위는 0으로 센다`() {
-        val tasks = listOf(
-            task("p"),
-            task("s1", parentId = "p", estimatedMinutes = 10),
-            task("s2", parentId = "p", estimatedMinutes = 20),
             task("s3", parentId = "p"),
+            task("alone"),
         ).toPlanTasks()
 
-        assertThat(tasks.single().blockMinutes).isEqualTo(30)
-        assertThat(tasks.single().estimatedMinutes).isNull()
-    }
-
-    @Test
-    fun `예상 시간이 어디에도 없으면 60분이다`() {
-        val tasks = listOf(task("a"), task("b"), task("s", parentId = "b")).toPlanTasks()
-
-        assertThat(tasks.map { it.blockMinutes }).containsExactly(60, 60)
-    }
-
-    @Test
-    fun `상위의 0분은 없는 값으로 보고 하위 합이나 60분을 쓴다`() {
-        val tasks = listOf(
-            task("withSubtasks", estimatedMinutes = 0),
-            task("s", parentId = "withSubtasks", estimatedMinutes = 15),
-            task("alone", estimatedMinutes = 0),
-        ).toPlanTasks()
-
-        assertThat(tasks.associate { it.id to it.blockMinutes })
-            .containsExactly("withSubtasks", 15, "alone", 60)
+        assertThat(tasks.associate { it.id to it.subtaskMinutesSum }).containsExactly("p", 30, "alone", 0)
+        assertThat(tasks.first().estimatedMinutes).isEqualTo(25)
     }
 
     @Test

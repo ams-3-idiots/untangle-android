@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.domain.timeline
+package com.untangle.feature.plan.presentation.timeline
 
 import com.untangle.feature.plan.domain.model.PlanTask
 import java.time.LocalDate
@@ -32,7 +32,7 @@ internal fun placeBlocks(
 
 private fun PlanTask.pieceOn(day: LocalDate): Piece? {
     val start = startTime?.let { it.hour * 60 + it.minute } ?: return null
-    val end = start + blockMinutes
+    val end = start + blockMinutes(estimatedMinutes, subtaskMinutesSum)
     return when (plannedFor) {
         day -> Piece(this, start, min(end, MINUTES_PER_DAY))
         day.minusDays(1) ->

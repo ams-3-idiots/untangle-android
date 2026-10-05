@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.domain.timeline
+package com.untangle.feature.plan.presentation.timeline
 
 private const val DEFAULT_BLOCK_MINUTES = 60
 

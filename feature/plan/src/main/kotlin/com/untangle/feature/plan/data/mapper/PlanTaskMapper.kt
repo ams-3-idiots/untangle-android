@@ -2,7 +2,6 @@ package com.untangle.feature.plan.data.mapper
 
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.plan.domain.model.PlanTask
-import com.untangle.feature.plan.domain.timeline.blockMinutes
 import java.time.LocalDate
 
 private const val STATUS_DONE = "done"
@@ -22,8 +21,8 @@ private fun TaskEntity.toPlanTask(subtasks: List<TaskEntity>): PlanTask? {
         plannedFor = plannedDay,
         // tasks에 시작 시각 칸이 없어 항상 null이다.
         startTime = null,
-        blockMinutes = blockMinutes(estimatedMinutes, subtasks.sumOf { it.estimatedMinutes ?: 0 }),
         estimatedMinutes = estimatedMinutes,
+        subtaskMinutesSum = subtasks.sumOf { it.estimatedMinutes ?: 0 },
         isSample = isSample,
         createdAt = createdAt,
         isDone = status == STATUS_DONE,

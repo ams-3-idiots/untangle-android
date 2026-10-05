@@ -69,7 +69,7 @@ class PlanViewModelTest {
 
     @Test
     fun `01시 시작 블록의 top은 54dp다`() {
-        val viewModel = viewModel(task("a", start = "01:00", minutes = 60))
+        val viewModel = viewModel(task("a", start = "01:00", estimated = 60))
 
         assertThat(viewModel.block("a").topDp).isWithin(TOLERANCE).of(54f)
         assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(48f)
@@ -78,8 +78,8 @@ class PlanViewModelTest {
     @Test
     fun `15분 블록은 높이 9dp이고 바로 뒤에 시작하는 블록과 4dp 떨어져 같은 칸이다`() {
         val viewModel = viewModel(
-            task("a", start = "09:00", minutes = 15, order = 1),
-            task("b", start = "09:15", minutes = 15, order = 2),
+            task("a", start = "09:00", estimated = 15, order = 1),
+            task("b", start = "09:15", estimated = 15, order = 2),
         )
         val a = viewModel.block("a")
         val b = viewModel.block("b")
@@ -88,6 +88,38 @@ class PlanViewModelTest {
         assertThat(b.topDp - (a.topDp + a.heightDp)).isWithin(TOLERANCE).of(4f)
         assertThat(listOf(a.column, b.column)).containsExactly(0, 0)
         assertThat(listOf(a.columnCount, b.columnCount)).containsExactly(1, 1)
+    }
+
+    @Test
+    fun `상위의 예상 시간이 있으면 하위 합보다 먼저다`() {
+        val viewModel = viewModel(task("a", start = "01:00", estimated = 25, subtasks = 2, subtaskMinutes = 30))
+
+        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(heightOf(25))
+    }
+
+    @Test
+    fun `상위에 예상 시간이 없으면 하위 합이다`() {
+        val viewModel = viewModel(task("a", start = "01:00", estimated = null, subtasks = 2, subtaskMinutes = 30))
+
+        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(heightOf(30))
+    }
+
+    @Test
+    fun `예상 시간이 어디에도 없으면 60분이다`() {
+        val viewModel = viewModel(task("a", start = "01:00", estimated = null))
+
+        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(heightOf(60))
+    }
+
+    @Test
+    fun `상위의 0분은 없는 값으로 보고 하위 합이나 60분을 쓴다`() {
+        val viewModel = viewModel(
+            task("withSubtasks", start = "01:00", estimated = 0, subtasks = 1, subtaskMinutes = 15, order = 1),
+            task("alone", start = "03:00", estimated = 0, order = 2),
+        )
+
+        assertThat(viewModel.block("withSubtasks").heightDp).isWithin(TOLERANCE).of(heightOf(15))
+        assertThat(viewModel.block("alone").heightDp).isWithin(TOLERANCE).of(heightOf(60))
     }
 
     @Test
@@ -106,9 +138,9 @@ class PlanViewModelTest {
     @Test
     fun `A와 B가 겹치고 B와 C가 겹치면 C는 A의 칸에 놓여 2칸이다`() {
         val viewModel = viewModel(
-            task("a", start = "09:00", minutes = 60, order = 1),
-            task("b", start = "09:30", minutes = 60, order = 2),
-            task("c", start = "10:00", minutes = 60, order = 3),
+            task("a", start = "09:00", estimated = 60, order = 1),
+            task("b", start = "09:30", estimated = 60, order = 2),
+            task("c", start = "10:00", estimated = 60, order = 3),
         )
 
         assertThat(viewModel.block("a").column).isEqualTo(0)
@@ -135,8 +167,8 @@ class PlanViewModelTest {
     @Test
     fun `맞닿은 두 블록은 각각 1칸이다`() {
         val viewModel = viewModel(
-            task("a", start = "09:00", minutes = 60, order = 1),
-            task("b", start = "10:00", minutes = 60, order = 2),
+            task("a", start = "09:00", estimated = 60, order = 1),
+            task("b", start = "10:00", estimated = 60, order = 2),
         )
 
         assertThat(viewModel.blocks.map { it.column to it.columnCount }).containsExactly(0 to 1, 0 to 1)
@@ -145,10 +177,10 @@ class PlanViewModelTest {
     @Test
     fun `A C B X를 이 순서로 만들면 X가 셋째 칸이고 A와 C가 첫째 칸 B가 둘째 칸이다`() {
         val viewModel = viewModel(
-            task("a", start = "09:00", minutes = 120, order = 1),
-            task("c", start = "13:00", minutes = 120, order = 2),
-            task("b", start = "12:00", minutes = 120, order = 3),
-            task("x", start = "10:00", minutes = 150, order = 4),
+            task("a", start = "09:00", estimated = 120, order = 1),
+            task("c", start = "13:00", estimated = 120, order = 2),
+            task("b", start = "12:00", estimated = 120, order = 3),
+            task("x", start = "10:00", estimated = 150, order = 4),
         )
 
         assertThat(viewModel.block("a").column).isEqualTo(0)
@@ -160,7 +192,7 @@ class PlanViewModelTest {
 
     @Test
     fun `23시에 시작한 120분 할 일은 그날은 자정까지 다음 날은 자정부터 한 시간으로 두 조각이다`() {
-        val late = task("late", start = "23:00", minutes = 120)
+        val late = task("late", start = "23:00", estimated = 120)
         val viewModel = viewModel(late)
         dayFlow(DAY.plusDays(1)).value = listOf(late)
 
@@ -178,9 +210,9 @@ class PlanViewModelTest {
     @Test
     fun `하위 할 일 메타는 블록 높이가 45dp 이상이고 하위가 있을 때만 보인다`() {
         val viewModel = viewModel(
-            task("short", start = "01:00", minutes = 56, subtasks = 2, order = 1),
-            task("fits", start = "03:00", minutes = 57, subtasks = 2, order = 2),
-            task("noSubtasks", start = "05:00", minutes = 180, subtasks = 0, order = 3),
+            task("short", start = "01:00", estimated = 56, subtasks = 2, order = 1),
+            task("fits", start = "03:00", estimated = 57, subtasks = 2, order = 2),
+            task("noSubtasks", start = "05:00", estimated = 180, subtasks = 0, order = 3),
         )
 
         assertThat(viewModel.block("short").heightDp).isLessThan(45f)
@@ -245,7 +277,7 @@ class PlanViewModelTest {
 
     @Test
     fun `쪼갠 할 일의 size_at_creation은 하위 합이 아니라 상위 예상 시간 원본이다`() {
-        val viewModel = viewModel(task("a", subtasks = 2, minutes = 90, estimated = null))
+        val viewModel = viewModel(task("a", subtasks = 2, estimated = null, subtaskMinutes = 90))
         coEvery { repository.setDone("a", DAY, true) } returns PlanStatusChange(sizeAtCreation = null, isSample = false)
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
@@ -256,7 +288,7 @@ class PlanViewModelTest {
     @Test
     fun `전날 할 일은 그 행의 plannedFor로 쓴다`() {
         val yesterday = DAY.minusDays(1)
-        val viewModel = viewModel(task("a", start = "23:00", minutes = 120, plannedFor = yesterday))
+        val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = yesterday))
         coEvery { repository.setDone(any(), any(), any()) } returns PlanStatusChange(null, false)
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
@@ -356,24 +388,26 @@ class PlanViewModelTest {
         assertThat(viewModel.uiState.value.savedScrollPx).isEqualTo(480)
     }
 
+    private fun heightOf(minutes: Int) = minutes * 52f / 60f - 4f
+
     private fun task(
         id: String,
         start: String? = null,
-        minutes: Int = 60,
         order: Int = 1,
         plannedFor: LocalDate = DAY,
         isDone: Boolean = false,
         subtasks: Int = 0,
         completedSubtasks: Int = 0,
-        estimated: Int? = minutes,
+        estimated: Int? = 60,
+        subtaskMinutes: Int = 0,
         isSample: Boolean = false,
     ) = PlanTask(
         id = id,
         title = id,
         plannedFor = plannedFor,
         startTime = start?.let(LocalTime::parse),
-        blockMinutes = minutes,
         estimatedMinutes = estimated,
+        subtaskMinutesSum = subtaskMinutes,
         isSample = isSample,
         createdAt = "2026-10-01T00:00:0$order.000Z",
         isDone = isDone,

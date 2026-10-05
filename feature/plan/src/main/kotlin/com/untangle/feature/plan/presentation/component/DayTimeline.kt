@@ -35,8 +35,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanTask
-import com.untangle.feature.plan.domain.timeline.MINUTES_PER_DAY
 import com.untangle.feature.plan.presentation.PlanContract
+import com.untangle.feature.plan.presentation.timeline.MINUTES_PER_DAY
 import com.untangle.feature.plan.presentation.util.COLUMN_GAP_DP
 import com.untangle.feature.plan.presentation.util.HOUR_HEIGHT_DP
 import com.untangle.feature.plan.presentation.util.minutesToDp
@@ -227,8 +227,8 @@ private fun previewTask(
     title = title,
     plannedFor = day,
     startTime = start,
-    blockMinutes = minutes,
     estimatedMinutes = minutes,
+    subtaskMinutesSum = 0,
     isSample = false,
     createdAt = "2026-01-14T00:00:00.000Z",
     isDone = isDone,
