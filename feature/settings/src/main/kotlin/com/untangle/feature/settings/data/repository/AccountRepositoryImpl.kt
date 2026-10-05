@@ -5,6 +5,7 @@ import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.settings.data.remote.datasource.AccountRemoteDataSource
 import com.untangle.feature.settings.domain.repository.AccountRepository
@@ -22,6 +23,7 @@ internal class AccountRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val focusRecordDao: FocusRecordDao,
     private val tokenManager: TokenManager,
+    private val userPreferences: UserPreferencesDataSource,
 ) : AccountRepository {
 
     override suspend fun deleteAccount(): Boolean =
@@ -59,6 +61,9 @@ internal class AccountRepositoryImpl @Inject constructor(
         // 이전 계정의 계측을 만든다. 외래 키가 업로드 확인 표식도 함께 지운다.
         runCatching { focusRecordDao.deleteAll() }
             .onFailure { Log.w(TAG, "local focus record wipe failed — account is already deleted", it) }
+        // 세션보다 먼저 — 세션이 먼저 사라진 직후 프로세스가 죽으면 마커가 다음 계정에 남는다.
+        runCatching { userPreferences.clearFeedbackPrompt() }
+            .onFailure { Log.w(TAG, "feedback prompt wipe failed — account is already deleted", it) }
         // prefs를 직접 비우지 않는다 — 그러면 인메모리 토큰이 남아, DataStore 방출이 도착하기 전까지
         // 게이트는 인증 상태고 대기 중이던 요청에 **삭제된 계정의 Bearer**가 붙는다(그 401이 없는
         // 계정으로 갱신까지 시도한다). 폐기는 하지 않는다 — 서버 세션이 계정과 함께 이미 사라졌다.
