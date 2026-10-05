@@ -17,7 +17,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-/** 세션 토큰 + 피드백 요청 마커 — 계정 수명을 공유하는 키는 전부 이 파일이다. */
+/** 계정 수명을 공유하는 키(피드백 마커·홈 카드·동기화 기록). 세션 토큰은 `core:auth`의 `untangle_auth`에 있다. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class UserDataStore
@@ -33,7 +33,7 @@ internal annotation class SettingsDataStore
 internal annotation class InstallDataStore
 
 /**
- * **수명 경계 = 파일 경계** — 로그아웃이 계정 파일을 통째로 비우면서 설정·설치 파일은 건드리지 않는다.
+ * **수명 경계 = 파일 경계** — 계정 키를 지우는 쓰기가 계정보다 오래 사는 설정·설치 파일에 닿지 않는다.
  * 세 파일 전부 손상 핸들러를 단다(아래 [replaceCorruptedStore]).
  */
 @Module

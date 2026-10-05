@@ -17,9 +17,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다 — 세션 토큰과 피드백 요청 마커는
- * 세션이 사라질 때(강제 로그아웃·앱 초기화) 늘 함께 사라지므로, 나눠 두면 한쪽만 지우는 경로가 언제든 생길 수 있다. 기기 설정
- * (`untangle_settings`)은 계정보다 오래 살아서 여전히 다른 파일이다.
+ * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다 — 피드백 요청 마커·홈 카드 뷰·동기화 기록.
+ * 기기 설정(`untangle_settings`)은 계정보다 오래 살아서 다른 파일이다.
+ *
+ * 세션 토큰은 `core:auth`의 `untangle_auth`로 옮겨졌다. 이 파일에는 `core:auth` 마이그레이션이 지울 옛 토큰
+ * 키만 남아 있어 [legacySession]·[clearLegacySession]만 닿는다. 피드백 마커는 앱 초기화가 [clearFeedbackPrompt]로
+ * 지운다.
  */
 @Singleton
 class UserPreferencesDataSource @Inject constructor(
@@ -27,20 +30,10 @@ class UserPreferencesDataSource @Inject constructor(
 ) {
 
     /**
-     * 읽기 [IOException]은 `null`(=세션 소실)로 강등되고, 관찰은 계속돼 [clear]가 인증 게이트에 닿는다.
-     *
-     * [distinctUntilChanged]는 필수다 — 이 스토어엔 피드백 키가 함께 살아서, 그것을
-     * 쓸 때마다 토큰이 그대로인 방출이 한 번 더 온다. 없으면 세션 관찰자가 무관한 쓰기마다 깨어난다.
-     */
-    val session: Flow<StoredSession?> = dataStore.dataOrEmpty()
-        .map { prefs -> prefs.toStoredSession() }
-        .distinctUntilChanged()
-
-    /**
-     * `core:auth` 마이그레이션 전용(#548에서 [session]과 함께 사라진다) — 옛 계정 파일에 남은 세션을
-     * 한 번 읽는다. [session]과 달리 `dataOrEmpty`를 지나지 않아 읽기 [IOException]을 그대로 던진다:
-     * 빈 값으로 접으면 마이그레이션이 옮길 토큰이 없다고 판정하고, 그 사이 새 계정이 발급된 뒤 다음
-     * 실행이 옛 토큰을 버려 계정을 영구히 잃는다.
+     * `core:auth` 마이그레이션 전용(#548에서 사라진다) — 옛 계정 파일에 남은 세션을 한 번 읽는다.
+     * `dataOrEmpty`를 지나지 않아 읽기 [IOException]을 그대로 던진다: 빈 값으로 접으면 마이그레이션이
+     * 옮길 토큰이 없다고 판정하고, 그 사이 새 계정이 발급된 뒤 다음 실행이 옛 토큰을 버려 계정을 영구히
+     * 잃는다.
      */
     suspend fun legacySession(): StoredSession? = dataStore.data.first().toStoredSession()
 
@@ -53,16 +46,6 @@ class UserPreferencesDataSource @Inject constructor(
             prefs.remove(ACCESS_TOKEN)
             prefs.remove(REFRESH_TOKEN)
             prefs.remove(USER_ID)
-        }
-    }
-
-    suspend fun updateSession(session: StoredSession) {
-        dataStore.edit { prefs ->
-            prefs[ACCESS_TOKEN] = session.accessToken
-            prefs[REFRESH_TOKEN] = session.refreshToken
-            // Preferences는 null을 담지 못한다 — 부재는 키 제거로 표현한다.
-            val userId = session.userId
-            if (userId != null) prefs[USER_ID] = userId else prefs.remove(USER_ID)
         }
     }
 
@@ -92,7 +75,7 @@ class UserPreferencesDataSource @Inject constructor(
      * 홈 카드 뷰의 덮어쓰기 값. 여섯이 한 묶음인 이유는 다섯의 유효 여부를 [StoredHomeCardState.queueDay]
      * 하나가 결정해, 따로 읽으면 날짜 없이 id만 본 판정이 생기기 때문이다.
      *
-     * 계정 초기화([clear])에서 지우지 않는다 — 가리키는 `tasks` 행이 함께 사라지므로 남은 id 는
+     * 앱 초기화가 지우지 않는다 — 가리키는 `tasks` 행이 함께 사라지므로 남은 id 는
      * 읽는 쪽의 유효성 판정에서 걸러지고, 날짜 키도 하루 뒤면 무효가 된다.
      */
     val homeCardState: Flow<StoredHomeCardState> = dataStore.dataOrEmpty()
@@ -152,6 +135,10 @@ class UserPreferencesDataSource @Inject constructor(
     /**
      * 서버 동기화에 마지막으로 성공한 계정; null = 이 기기에서 아직 성공한 적 없음. 실행을 시작할
      * 때 현재 계정과 비교해 다르면 동기화 상태를 비운다.
+     *
+     * **앱 초기화가 지우지 않는다.** 이 값이 답하는 질문은 "기기에 남은 동기화 상태가 누구 것인가"이고,
+     * 그것을 물어야 하는 경우가 바로 초기화가 절반만 끝나 Room 행이 남은 때다. 함께 지우면 그 상황에서
+     * 계정 불일치를 알아볼 근거가 사라진다.
      */
     val lastSyncedAccountId: Flow<String?> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[LAST_SYNCED_ACCOUNT_ID] }
@@ -170,25 +157,7 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
-    /**
-     * 계정 수명을 공유하는 키를 한 번의 `edit`으로 비운다 — 토큰과 나머지 계정 키가 갈린 중간
-     * 상태가 관찰자에게 방출되지 않는다.
-     *
-     * **[LAST_SYNCED_ACCOUNT_ID]는 지우지 않는다.** 이 값이 답하는 질문은 "기기에 남은 동기화
-     * 상태가 누구 것인가"이고, 그것을 물어야 하는 경우가 바로 초기화가 절반만 끝나 Room 행이
-     * 남은 때다. 여기서 함께 지우면 그 상황에서 계정 불일치를 알아볼 근거가 사라진다.
-     */
-    suspend fun clear() {
-        dataStore.edit { prefs ->
-            prefs.remove(ACCESS_TOKEN)
-            prefs.remove(REFRESH_TOKEN)
-            prefs.remove(USER_ID)
-            prefs.remove(FEEDBACK_PROMPT_DAY)
-            prefs.remove(FEEDBACK_PROMPT_CLOSED)
-        }
-    }
-
-    /** 마커 두 키만 지운다 — [clear]와 달리 토큰 키를 건드리지 않아 인증 게이트를 뒤집지 않는다. */
+    /** 앱 초기화가 쓴다 — 마커 두 키만 지우고 홈 카드·동기화 키는 남긴다. */
     suspend fun clearFeedbackPrompt() {
         dataStore.edit { prefs ->
             prefs.remove(FEEDBACK_PROMPT_DAY)
