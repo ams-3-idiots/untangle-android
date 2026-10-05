@@ -94,7 +94,7 @@ internal class PlanViewModel @Inject constructor(
         val add = currentState.add ?: return
         if (title.isBlank() || addInFlight) return
         addInFlight = true
-        // 문구는 시트를 닫은 뒤에 낸다. 시트는 별도 window라 앱 스낵바가 그 뒤에 깔린다.
+        // 시트를 닫아야 문구가 보인다. 시트는 별도 window라 열린 채면 앱 스낵바가 그 뒤에 깔린다.
         viewModelScope.launch {
             try {
                 runCatchingCancellable {

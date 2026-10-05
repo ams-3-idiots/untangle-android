@@ -20,7 +20,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -513,36 +512,63 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `저장이 실패하면 시트를 닫은 뒤 메시지를 내고 계측하지 않는다`() = runTest {
+    fun `저장이 실패하면 시트가 닫히고 메시지를 내며 계측하지 않는다`() = runTest {
         val viewModel = viewModel()
         coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("disk")
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
 
-        viewModel.effectsWithAdd().test {
+        viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
 
-            val (effect, addWhenReceived) = awaitItem()
-            assertThat(effect).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
-            assertThat(addWhenReceived).isNull()
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
             cancelAndIgnoreRemainingEvents()
         }
+        assertThat(viewModel.uiState.value.add).isNull()
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test
-    fun `지난 알림으로 거절되면 시트를 닫은 뒤 알림 문구를 낸다`() = runTest {
+    fun `지난 알림으로 거절되면 시트가 닫히고 알림 문구를 낸다`() = runTest {
         val viewModel = viewModel()
         stubAdd(AddedPlanTask("new", isReminderRejected = true))
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
 
-        viewModel.effectsWithAdd().test {
+        viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
 
-            val (effect, addWhenReceived) = awaitItem()
-            assertThat(effect).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
-            assertThat(addWhenReceived).isNull()
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
             cancelAndIgnoreRemainingEvents()
         }
+        assertThat(viewModel.uiState.value.add).isNull()
+    }
+
+    @Test
+    fun `저장이 끝난 뒤 다시 열어 보내면 한 번 더 쓴다`() {
+        val viewModel = viewModel()
+        stubAdd()
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 2) { repository.addTask(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `저장이 취소되면 실패 메시지도 계측도 없고 시트가 남는다`() = runTest {
+        val viewModel = viewModel()
+        coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } throws CancellationException("cancelled")
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.uiState.value.add).isNotNull()
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test
@@ -574,9 +600,6 @@ class PlanViewModelTest {
     private fun stubAdd(result: AddedPlanTask = AddedPlanTask("new", isReminderRejected = false)) {
         coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } returns result
     }
-
-    // 받는 순간의 add를 함께 담는다. 문구가 시트를 닫기 전에 나가면 null이 아니다.
-    private fun PlanViewModel.effectsWithAdd() = sideEffect.map { it to uiState.value.add }
 
     private fun statusChangedEvent(): Map<String, Any?> {
         val params = slot<Map<String, Any?>>()
