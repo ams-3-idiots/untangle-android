@@ -3,7 +3,6 @@ package com.untangle.feature.plan.presentation
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.feature.plan.domain.model.PlanStatusChange
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import io.mockk.coEvery
@@ -240,7 +239,7 @@ class PlanViewModelTest {
         val viewModel = viewModel(item)
         coEvery { repository.setDone("a", DAY, true) } answers {
             dayFlow(DAY).value = listOf(item.copy(isDone = true))
-            PlanStatusChange(sizeAtCreation = 25, isSample = true)
+            true
         }
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
@@ -263,7 +262,7 @@ class PlanViewModelTest {
     @Test
     fun `되돌리기는 done에서 active로 쓰고 이벤트의 from이 done이다`() {
         val viewModel = viewModel(task("a", isDone = true, estimated = null))
-        coEvery { repository.setDone("a", DAY, false) } returns PlanStatusChange(sizeAtCreation = null, isSample = false)
+        coEvery { repository.setDone("a", DAY, false) } returns true
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
@@ -279,7 +278,7 @@ class PlanViewModelTest {
     @Test
     fun `쪼갠 할 일의 size_at_creation은 하위 합이 아니라 상위 예상 시간 원본이다`() {
         val viewModel = viewModel(task("a", subtasks = 2, estimated = null, subtaskMinutes = 90))
-        coEvery { repository.setDone("a", DAY, true) } returns PlanStatusChange(sizeAtCreation = null, isSample = false)
+        coEvery { repository.setDone("a", DAY, true) } returns true
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
@@ -290,7 +289,7 @@ class PlanViewModelTest {
     fun `전날 할 일은 그 행의 plannedFor로 쓴다`() {
         val yesterday = DAY.minusDays(1)
         val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = yesterday))
-        coEvery { repository.setDone(any(), any(), any()) } returns PlanStatusChange(null, false)
+        coEvery { repository.setDone(any(), any(), any()) } returns true
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
@@ -300,7 +299,7 @@ class PlanViewModelTest {
     @Test
     fun `바뀐 행이 없으면 계측하지 않는다`() {
         val viewModel = viewModel(task("a"))
-        coEvery { repository.setDone(any(), any(), any()) } returns null
+        coEvery { repository.setDone(any(), any(), any()) } returns false
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 

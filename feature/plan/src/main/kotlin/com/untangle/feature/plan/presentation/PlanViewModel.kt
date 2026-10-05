@@ -57,13 +57,13 @@ internal class PlanViewModel @Inject constructor(
         val toDone = !task.isDone
         viewModelScope.launch {
             runCatchingCancellable { planRepository.setDone(task.id, task.plannedFor, toDone) }
-                .onSuccess { change ->
-                    change?.let {
+                .onSuccess { changed ->
+                    if (changed) {
                         analyticsHelper.logPlanTaskStatusChanged(
                             taskId = task.id,
-                            isSample = it.isSample,
+                            isSample = task.isSample,
                             toDone = toDone,
-                            sizeAtCreation = it.sizeAtCreation,
+                            sizeAtCreation = task.estimatedMinutes,
                             subtaskCount = task.subtaskCount,
                             completedSubtasks = task.completedSubtaskCount,
                         )
