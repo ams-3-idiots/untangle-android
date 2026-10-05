@@ -37,9 +37,9 @@ import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.timeline.MINUTES_PER_DAY
 import com.untangle.feature.plan.presentation.PlanContract
-import com.untangle.feature.plan.presentation.timeline.COLUMN_GAP_DP
-import com.untangle.feature.plan.presentation.timeline.HOUR_HEIGHT_DP
-import com.untangle.feature.plan.presentation.timeline.minutesToDp
+import com.untangle.feature.plan.presentation.util.COLUMN_GAP_DP
+import com.untangle.feature.plan.presentation.util.HOUR_HEIGHT_DP
+import com.untangle.feature.plan.presentation.util.minutesToDp
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
