@@ -1,4 +1,4 @@
-package com.untangle.core.network
+package com.untangle.core.network.di
 
 /**
  * Auth seam. `null` = 요청을 미인증으로 내보낸다. **non-suspend** — 동기 OkHttp `Interceptor`가
