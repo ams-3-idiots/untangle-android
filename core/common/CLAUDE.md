@@ -7,7 +7,7 @@
 |---|---|
 | `base/` | `BaseContract`(State·Intent·ReducerEvent·SideEffect 마커) + `BaseViewModel` |
 | `time/Timestamps.kt` | DB `tasks` 시각 컬럼용 UTC ISO-8601 밀리초 포맷(`utcNowIsoMillis`·`Instant.toUtcIsoMillis`) |
-| `time/LogicalDay.kt` | 하루 경계 = 새벽 4시. **로컬 벽시계 축**(`planned_for`·`due_date`와 같은 축, UTC 스탬프와 다름) |
+| `time/LogicalDay.kt` | 하루 경계 = 자정(기기 시간대의 달력 날짜). **로컬 벽시계 축**(`planned_for`·`due_date`와 같은 축, UTC 스탬프와 다름). 알림을 켤 때 채우는 기본 시각 `defaultReminderTime`(다음 정각, 23시대는 23:59)도 여기 둔다 |
 | `ui/UiText.kt` | 문구를 **해석하지 않고** 나르는 seam(`Res`/`Raw`·`uiText()`). `Raw`는 리소스가 없는 서버 문장 전용 |
 | `result/RunCatchingCancellable.kt` | suspend 블록용 `runCatching` — 취소를 실패로 접지 않는다 |
 | `legal/LegalLinks.kt` | 약관·처리방침·문의 URL(양 플랫폼 + 스토어 콘솔 공용) |
