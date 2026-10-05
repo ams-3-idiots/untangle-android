@@ -20,7 +20,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 - 정본 규칙(module-dependency-contract §3): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 designsystem/core:ui로 올린다.
 - **core:designsystem·core:ui 둘 다 도메인 타입을 import하지 않는다**(designsystem은 의존 0, core:ui는 feature를 의존할 수 없고 공유 도메인 버킷도 없다 — 계약 §1.5). 도메인 결합이 필요하면 designsystem엔 **순수 색 슬롯만**(`priorityHigh/Medium/Low` = `PriorityColors` 트리플) 두고, 도메인 enum→슬롯 매핑은 **그 enum을 소유한 피처**의 `presentation/component/PriorityColorMapping.kt`가 `internal` 확장 + **명시 `when`** 으로 소유한다(ordinal 인덱싱 금지 — enum 선언 순서가 바뀌면 조용히 틀린 색이 된다). todo·chat이 각자 한 벌씩 갖는 것이 정상이다.
 
-## 2. 기존 아톰 재사용 우선 — 범용 프리미티브 15종 인벤토리 (실코드 시그니처, TEA-293 아토믹 재구조화 → #97 정본 정합)
+## 2. 기존 아톰 재사용 우선 — 범용 프리미티브 17종 인벤토리 (실코드 시그니처, TEA-293 아토믹 재구조화 → #97 정본 정합)
 
 새로 만들기 전에 이 표에서 조합 가능한지 먼저 확인하라. **아이콘은 `UntangleIcons.<name>`(커스텀 26종, `icon/UntangleIcons.kt` — Figma [Icon] 31:1011 정본, #97)이 정본** — 신규 코드에서 Material Icons 사용 금지(피처 잔존분은 #99/#100에서 교체).
 
@@ -41,6 +41,8 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 | `UntangleDialogueChip` | `(text, modifier)` | 토스트형 오버레이 메시지 필(Etc/Dialogue 183:12669 정합 — dim 50% bg+staticWhite/body4). backdrop blur 4dp는 미표현 편차 |
 | `UntangleIconCircle` | `(modifier, backgroundColor = colors.background.lightViolet, contentColor = colors.primary.normal, size = dimens.iconTile, content)` | 48dp 틴트 원형 아이콘 배경("soft spot" — 다른 계열은 `priorityMedium`/`priorityLow`의 `light`+`strong` 틴트) |
 | `TangleFace` | `(eyesUp: Boolean, modifier, size = 68.dp)` | 탱글 마스코트 얼굴(Etc/Tangle 정합 — Canvas 프로그래매틱: primary 램프 라디얼 그라디언트+눈 2개, Eye=Up/Down 변형, #97). FAB·빈 상태 소비는 #99/#100 |
+| `UntangleBottomBar` / `UntangleBottomBarItem` | `UntangleBottomBar(modifier, content: RowScope.() -> Unit)` · `RowScope.UntangleBottomBarItem(selected, onClick, label: String, icon, modifier)` | 하단 바(Bar/Nav Android — M3 `NavigationBar` 래퍼: background.basic 배경 + 위 hairline, 항목 label.strong · 표시기 line.normal · 라벨 caption1). 라우트를 모른다 — 탭 배선은 app `ui/AppBottomBar`. 아이콘 슬롯은 24 기준이라 크기가 다른 아이콘은 호출부가 24 레이아웃에 맞춘다(#521) |
+| `UntangleSnackbar` | `(data: SnackbarData, modifier)` | `SnackbarHost`의 `snackbar` 슬롯용 흰 pill(Etc/Dialogue — popElevation 그림자, 메시지 body3 + 선택 동작 subtitle2/primary.strong). 바깥 여백은 호스트를 두는 쪽이 정한다(#521) |
 | `pressScale` / `pressScaleClickable` | `Modifier.pressScale(pressedScale = 0.95f, enabled, onClick?, onLongClick?)` · `Modifier.pressScaleClickable(onClick, pressedScale = 0.95f, enabled = true, role = Role.Button)` | press-shrink 모션 modifier(아톰 아님). 컨트롤 0.95(`PRESS_SCALE_CONTROL`)·카드 0.98(`PRESS_SCALE_CARD`). **ripple 대신 이걸 쓴다**(pressScaleClickable이 indication=null로 억제) |
 
 ## 3. 토큰 하드 규칙 (실코드 접근 표현 — 이대로만)

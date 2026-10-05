@@ -16,6 +16,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수·모션)와 **
 - **모션 토큰**(`UntangleMotion`): 값을 직접 쓰지 말고 `motion.spec(...)`을 쓴다 — 이징을 함께 내주므로 호출부가 감속 곡선을 빠뜨릴 수 없다. 화면 전환 조립(Nav3 `ContentTransform`)은 app 소유(`ScreenTransitions.kt`)이고 designsystem은 Nav3를 모른다.
 - **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플)은 순수 색 슬롯이라 도메인을 모른다.
 - `UntangleIcons` getter KDoc의 Figma node id는 재export 시 대조 앵커다 — 아이콘을 갈아끼울 때 함께 갱신한다.
+- **`UntangleBottomBar`는 라우트를 모른다** — 모양(배경 · hairline · 항목 색 · 라벨 타이포)만 정하고, 어느 항목이 어느 화면으로 가는지와 라벨 리소스는 app `ui/AppBottomBar`가 배선한다.
 - `TangleFace`는 정사각을 채운다. 원형이 필요하면 **호출부에서 클립**한다(designsystem은 shape를 강제하지 않는다).
 
 ### 함정
