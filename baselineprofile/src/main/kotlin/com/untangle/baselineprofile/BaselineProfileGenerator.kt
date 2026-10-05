@@ -14,8 +14,8 @@ import org.junit.Test
  * ### Hardcoded tag duplication — keep in sync
  * A `com.android.test` module cannot depend on any project module, so the constants below are
  * **hardcoded copies** of the originals:
- * - `today_list` / `todo_item` / `chat_fab` → `feature/todo/.../presentation/TodoScreen.kt`
- * - `chat_sheet` → `app/.../MainActivity.kt`
+ * - `today_list` / `todo_item` → `feature/todo/.../presentation/TodoScreen.kt`
+ * - `chat_fab` (bottom bar chat item), `chat_sheet` → `app/.../MainActivity.kt`
  * Renaming a tag there without updating here silently breaks this journey (the wait times out and
  * the profile degrades to startup-only).
  *

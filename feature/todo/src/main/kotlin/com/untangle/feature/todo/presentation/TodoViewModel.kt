@@ -249,9 +249,6 @@ internal class TodoViewModel @Inject constructor(
                 setSideEffect(TodoContract.SideEffect.Navigate(SettingsRoute))
             }
 
-            TodoContract.Intent.OpenChatFab ->
-                setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(source = "fab")))
-
             TodoContract.Intent.ConsiderAutoOpenChat -> {
                 // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
                 val state = currentState

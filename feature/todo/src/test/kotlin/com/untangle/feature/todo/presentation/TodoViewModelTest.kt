@@ -400,11 +400,9 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `홈 챗 진입은 FAB와 빈 홈 자동 열기를 구분한다`() = runTest {
+    fun `빈 홈은 챗을 auto_empty 출처로 자동 연다`() = runTest {
         val vm = viewModel(home = flowOf(emptyList()))
         vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.OpenChatFab)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "fab")))
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
             assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
         }

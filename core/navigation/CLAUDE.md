@@ -10,12 +10,13 @@
 ## 여기 두는 것
 | 파일 | 내용 |
 | --- | --- |
-| `TopLevelRoutes.kt` | 백스택 목적지(`TodoRoute`=start · `ArchiveRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute`)와 오버레이 키 `ChatRoute`. 전부 `@Serializable` + `NavKey`. |
+| `TopLevelRoutes.kt` | 백스택 목적지(`TodoRoute`=start · `PlanRoute` · `ArchiveRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute`)와 오버레이 키 `ChatRoute`. 전부 `@Serializable` + `NavKey`. |
 | `NavigationState.kt` | 단일 `NavBackStack<NavKey>` + `chatOverlay: ChatRoute?` + 홈이 한 번 소비하는 외부 진입 신호들, `rememberNavigationState()`. |
 | `Navigator.kt` | 백스택·오버레이 조작과 외부 Home/Add/OpenTodo 요청, 각 pending 신호 소비, `rememberNavigator()`. |
 
 - **`ChatRoute`는 백스택 목적지가 아니다** — app 라우터가 가로채 ModalBottomSheet 오버레이로 연다. `itemId`는 쪼개기 대상이고 `splitIntro`는 쪼갤 대상 없이 설명용 할 일의 쪼개기 인사로 여는 플래그다(`itemId`와 함께 쓰지 않는다). `source`는 진입 경로 계측 값이며 챗 동작을 결정하지 않는다. 저장된 구버전 키에 경로가 없으면 `unknown`, `splitIntro`가 없으면 `false`로 복원한다.
-- `pendingTodoId`·`pendingAddTodo`·`pendingDismissTodoSheets`는 홈 밖에서 온 상세/추가/Home 요청을 나른다. 생산자는 app, 소비자는 `feature:todo`의 `todoEntry`이며 처리 즉시 각 신호를 비운다. 외부 요청은 먼저 Chat 오버레이를 닫고 홈으로 복귀한다.
+- `pendingTodoId`·`pendingAddTodo`·`pendingDismissTodoSheets`는 홈 밖에서 온 상세/추가/Home 요청을 나른다. 생산자는 app, 소비자는 `feature:todo`의 `todoEntry`이며 처리 즉시 각 신호를 비운다. 외부 요청은 먼저 Chat 오버레이를 닫고 홈으로 복귀한다 — 계획 탭 위에서도 백스택은 `[TodoRoute]`가 된다.
+- **탭은 단일 백스택 위의 목적지다.** `TodoRoute`와 `PlanRoute`는 탭별 백스택이 없고, `navigate(PlanRoute)`는 `TodoRoute` 위에 push, `navigate(TodoRoute)`는 루트까지 pop한다. 하단 바의 할 일 탭과 위젯·알림 진입이 계획 탭을 따로 처리하지 않아도 되는 이유이며, 탭 전용 조작은 `Navigator`에 두지 않는다.
 - 가시성: `Navigator`·`NavigationState`·`remember*`는 **public**(app 소비), 상태 setter만 `internal`.
 
 ## 여기 두지 않는 것

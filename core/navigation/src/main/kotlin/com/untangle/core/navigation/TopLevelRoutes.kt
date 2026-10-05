@@ -7,6 +7,9 @@ import kotlinx.serialization.Serializable
 data object TodoRoute : NavKey
 
 @Serializable
+data object PlanRoute : NavKey
+
+@Serializable
 data object ArchiveRoute : NavKey
 
 /**
