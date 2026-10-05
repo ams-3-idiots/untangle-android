@@ -1,0 +1,424 @@
+package com.untangle.feature.plan.presentation
+
+import app.cash.turbine.test
+import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.domain.repository.PlanRepository
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import kotlin.coroutines.cancellation.CancellationException
+
+private val DAY = LocalDate.of(2026, 10, 5)
+private const val TOLERANCE = 0.001f
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class PlanViewModelTest {
+
+    private val repository: PlanRepository = mockk()
+    private val analytics: AnalyticsHelper = mockk(relaxed = true)
+
+    private var today = DAY
+    private val tasksByDay = mutableMapOf<LocalDate, MutableStateFlow<List<PlanTask>>>()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        every { repository.today() } answers { today }
+        every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private fun dayFlow(day: LocalDate) = tasksByDay.getOrPut(day) { MutableStateFlow(emptyList()) }
+
+    private fun viewModel(vararg tasks: PlanTask, day: LocalDate = DAY): PlanViewModel {
+        dayFlow(day).value = tasks.toList()
+        return PlanViewModel(repository, analytics)
+    }
+
+    private val PlanViewModel.blocks get() = uiState.value.blocks
+
+    private fun PlanViewModel.block(id: String) = blocks.single { it.taskId == id }
+
+    @Test
+    fun `시작 시각이 없는 할 일은 블록이 없다`() {
+        val viewModel = viewModel(task("a", start = null))
+
+        assertThat(viewModel.uiState.value.tasks).hasSize(1)
+        assertThat(viewModel.blocks).isEmpty()
+    }
+
+    @Test
+    fun `01시 시작 블록의 top은 54dp다`() {
+        val viewModel = viewModel(task("a", start = "01:00", estimated = 60))
+
+        assertThat(viewModel.block("a").topDp).isWithin(TOLERANCE).of(54f)
+        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(48f)
+    }
+
+    @Test
+    fun `15분 블록은 높이 9dp이고 바로 뒤에 시작하는 블록과 4dp 떨어져 같은 칸이다`() {
+        val viewModel = viewModel(
+            task("a", start = "09:00", estimated = 15, order = 1),
+            task("b", start = "09:15", estimated = 15, order = 2),
+        )
+        val a = viewModel.block("a")
+        val b = viewModel.block("b")
+
+        assertThat(a.heightDp).isWithin(TOLERANCE).of(9f)
+        assertThat(b.topDp - (a.topDp + a.heightDp)).isWithin(TOLERANCE).of(4f)
+        assertThat(listOf(a.column, b.column)).containsExactly(0, 0)
+        assertThat(listOf(a.columnCount, b.columnCount)).containsExactly(1, 1)
+    }
+
+    @Test
+    fun `상위의 예상 시간이 있으면 하위 합보다 먼저다`() {
+        val viewModel = viewModel(task("a", start = "01:00", estimated = 25, subtasks = 2, subtaskMinutes = 30))
+
+        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(heightOf(25))
+    }
+
+    @Test
+    fun `상위에 예상 시간이 없으면 하위 합이다`() {
+        val viewModel = viewModel(task("a", start = "01:00", estimated = null, subtasks = 2, subtaskMinutes = 30))
+
+        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(heightOf(30))
+    }
+
+    @Test
+    fun `예상 시간이 어디에도 없으면 60분이다`() {
+        val viewModel = viewModel(task("a", start = "01:00", estimated = null))
+
+        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(heightOf(60))
+    }
+
+    @Test
+    fun `상위의 0분은 없는 값으로 보고 하위 합이나 60분을 쓴다`() {
+        val viewModel = viewModel(
+            task("withSubtasks", start = "01:00", estimated = 0, subtasks = 1, subtaskMinutes = 15, order = 1),
+            task("alone", start = "03:00", estimated = 0, order = 2),
+        )
+
+        assertThat(viewModel.block("withSubtasks").heightDp).isWithin(TOLERANCE).of(heightOf(15))
+        assertThat(viewModel.block("alone").heightDp).isWithin(TOLERANCE).of(heightOf(60))
+    }
+
+    @Test
+    fun `넷이 겹치면 4칸이다`() {
+        val viewModel = viewModel(
+            task("a", start = "09:00", order = 1),
+            task("b", start = "09:00", order = 2),
+            task("c", start = "09:00", order = 3),
+            task("d", start = "09:00", order = 4),
+        )
+
+        assertThat(viewModel.blocks.map { it.columnCount }).containsExactly(4, 4, 4, 4)
+        assertThat(viewModel.blocks.map { it.column }).containsExactly(0, 1, 2, 3)
+    }
+
+    @Test
+    fun `A와 B가 겹치고 B와 C가 겹치면 C는 A의 칸에 놓여 2칸이다`() {
+        val viewModel = viewModel(
+            task("a", start = "09:00", estimated = 60, order = 1),
+            task("b", start = "09:30", estimated = 60, order = 2),
+            task("c", start = "10:00", estimated = 60, order = 3),
+        )
+
+        assertThat(viewModel.block("a").column).isEqualTo(0)
+        assertThat(viewModel.block("b").column).isEqualTo(1)
+        assertThat(viewModel.block("c").column).isEqualTo(0)
+        assertThat(viewModel.blocks.map { it.columnCount }).containsExactly(2, 2, 2)
+    }
+
+    @Test
+    fun `입력 순서를 뒤집어도 먼저 만든 쪽이 왼쪽이다`() {
+        val first = task("z", start = "09:00", order = 1)
+        val second = task("a", start = "09:30", order = 2)
+        val viewModel = viewModel(first, second)
+
+        assertThat(viewModel.block("z").column).isEqualTo(0)
+        assertThat(viewModel.block("a").column).isEqualTo(1)
+
+        dayFlow(DAY).value = listOf(second, first)
+
+        assertThat(viewModel.block("z").column).isEqualTo(0)
+        assertThat(viewModel.block("a").column).isEqualTo(1)
+    }
+
+    @Test
+    fun `맞닿은 두 블록은 각각 1칸이다`() {
+        val viewModel = viewModel(
+            task("a", start = "09:00", estimated = 60, order = 1),
+            task("b", start = "10:00", estimated = 60, order = 2),
+        )
+
+        assertThat(viewModel.blocks.map { it.column to it.columnCount }).containsExactly(0 to 1, 0 to 1)
+    }
+
+    @Test
+    fun `A C B X를 이 순서로 만들면 X가 셋째 칸이고 A와 C가 첫째 칸 B가 둘째 칸이다`() {
+        val viewModel = viewModel(
+            task("a", start = "09:00", estimated = 120, order = 1),
+            task("c", start = "13:00", estimated = 120, order = 2),
+            task("b", start = "12:00", estimated = 120, order = 3),
+            task("x", start = "10:00", estimated = 150, order = 4),
+        )
+
+        assertThat(viewModel.block("a").column).isEqualTo(0)
+        assertThat(viewModel.block("c").column).isEqualTo(0)
+        assertThat(viewModel.block("b").column).isEqualTo(1)
+        assertThat(viewModel.block("x").column).isEqualTo(2)
+        assertThat(viewModel.blocks.map { it.columnCount }).containsExactly(3, 3, 3, 3)
+    }
+
+    @Test
+    fun `23시에 시작한 120분 할 일은 그날은 자정까지 다음 날은 자정부터 한 시간으로 두 조각이다`() {
+        val late = task("late", start = "23:00", estimated = 120)
+        val viewModel = viewModel(late)
+        dayFlow(DAY.plusDays(1)).value = listOf(late)
+
+        assertThat(viewModel.block("late").topDp).isWithin(TOLERANCE).of(1380 * 52f / 60f + 2f)
+        assertThat(viewModel.block("late").heightDp).isWithin(TOLERANCE).of(52f - 4f)
+
+        today = DAY.plusDays(1)
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+
+        assertThat(viewModel.uiState.value.day).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.block("late").topDp).isWithin(TOLERANCE).of(2f)
+        assertThat(viewModel.block("late").heightDp).isWithin(TOLERANCE).of(52f - 4f)
+    }
+
+    @Test
+    fun `하위 할 일 메타는 블록 높이가 45dp 이상이고 하위가 있을 때만 보인다`() {
+        val viewModel = viewModel(
+            task("short", start = "01:00", estimated = 56, subtasks = 2, order = 1),
+            task("fits", start = "03:00", estimated = 57, subtasks = 2, order = 2),
+            task("noSubtasks", start = "05:00", estimated = 180, subtasks = 0, order = 3),
+        )
+
+        assertThat(viewModel.block("short").heightDp).isLessThan(45f)
+        assertThat(viewModel.block("short").showsSubtaskMeta).isFalse()
+        assertThat(viewModel.block("fits").heightDp).isAtLeast(45f)
+        assertThat(viewModel.block("fits").showsSubtaskMeta).isTrue()
+        assertThat(viewModel.block("noSubtasks").showsSubtaskMeta).isFalse()
+    }
+
+    @Test
+    fun `블록은 제목과 완료 여부와 하위 진행을 그대로 싣는다`() {
+        val viewModel = viewModel(task("a", start = "09:00", subtasks = 3, completedSubtasks = 1, isDone = true))
+
+        val block = viewModel.block("a")
+        assertThat(block.title).isEqualTo("a")
+        assertThat(block.isDone).isTrue()
+        assertThat(block.subtaskCount).isEqualTo(3)
+        assertThat(block.completedSubtaskCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `체크하면 쓰기 뒤 계측 맵 전체가 todo와 같은 키로 나가고 from은 쓰기 전 상태다`() {
+        val item = task("a", subtasks = 3, completedSubtasks = 1, estimated = 25, isSample = true)
+        val viewModel = viewModel(item)
+        coEvery { repository.setDone("a", DAY, true) } answers {
+            dayFlow(DAY).value = listOf(item.copy(isDone = true))
+            true
+        }
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+
+        assertThat(statusChangedEvent()).containsExactly(
+            "task_id", "a",
+            "is_sample", true,
+            "parent_id", null,
+            "from", "active",
+            "to", "done",
+            "size_at_creation", 25,
+            "is_split", true,
+            "subtask_count", 3,
+            "completed_subtasks", 1,
+            "source", "plan",
+        )
+        verify(exactly = 1) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `되돌리기는 done에서 active로 쓰고 이벤트의 from이 done이다`() {
+        val viewModel = viewModel(task("a", isDone = true, estimated = null))
+        coEvery { repository.setDone("a", DAY, false) } returns true
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+
+        val event = statusChangedEvent()
+        assertThat(event["from"]).isEqualTo("done")
+        assertThat(event["to"]).isEqualTo("active")
+        assertThat(event["size_at_creation"]).isNull()
+        assertThat(event["is_split"]).isEqualTo(false)
+        assertThat(event["subtask_count"]).isEqualTo(0)
+        assertThat(event).doesNotContainKey("reset_date")
+    }
+
+    @Test
+    fun `쪼갠 할 일의 size_at_creation은 하위 합이 아니라 상위 예상 시간 원본이다`() {
+        val viewModel = viewModel(task("a", subtasks = 2, estimated = null, subtaskMinutes = 90))
+        coEvery { repository.setDone("a", DAY, true) } returns true
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+
+        assertThat(statusChangedEvent()["size_at_creation"]).isNull()
+    }
+
+    @Test
+    fun `전날 할 일은 그 행의 plannedFor로 쓴다`() {
+        val yesterday = DAY.minusDays(1)
+        val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = yesterday))
+        coEvery { repository.setDone(any(), any(), any()) } returns true
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+
+        coVerify(exactly = 1) { repository.setDone("a", yesterday, true) }
+    }
+
+    @Test
+    fun `바뀐 행이 없으면 계측하지 않는다`() {
+        val viewModel = viewModel(task("a"))
+        coEvery { repository.setDone(any(), any(), any()) } returns false
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `모르는 id는 쓰지도 계측하지도 않는다`() {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("ghost"))
+
+        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `쓰기가 실패하면 메시지를 내고 계측하지 않는다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = viewModel(task("a"))
+        coEvery { repository.setDone(any(), any(), any()) } throws IllegalStateException("disk")
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `취소는 실패 메시지로 바뀌지 않고 계측도 하지 않는다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = viewModel(task("a"))
+        coEvery { repository.setDone(any(), any(), any()) } throws CancellationException("cancelled")
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `같은 날로 돌아오면 다시 구독하지 않는다`() {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+
+        verify(exactly = 1) { repository.observeDay(DAY) }
+        assertThat(viewModel.uiState.value.tasks.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `날짜가 바뀐 채 돌아오면 새 날짜를 구독해 day와 할 일이 한 번에 바뀐다`() {
+        val viewModel = viewModel(task("a"))
+        val tomorrow = DAY.plusDays(1)
+        dayFlow(tomorrow).value = listOf(task("b", plannedFor = tomorrow))
+
+        today = tomorrow
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+
+        verify(exactly = 1) { repository.observeDay(tomorrow) }
+        assertThat(viewModel.uiState.value.day).isEqualTo(tomorrow)
+        assertThat(viewModel.uiState.value.tasks.map { it.id }).containsExactly("b")
+    }
+
+    @Test
+    fun `저장소 방출이 오면 할 일이 갱신된다`() {
+        val viewModel = viewModel(task("a"))
+
+        dayFlow(DAY).value = listOf(task("a", isDone = true), task("b"))
+
+        assertThat(viewModel.uiState.value.tasks.map { it.id to it.isDone }).containsExactly("a" to true, "b" to false)
+    }
+
+    @Test
+    fun `스크롤 위치는 저장하기 전에는 null이고 저장하면 State에 남는다`() {
+        val viewModel = viewModel()
+        assertThat(viewModel.uiState.value.savedScrollPx).isNull()
+
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(480))
+
+        assertThat(viewModel.uiState.value.savedScrollPx).isEqualTo(480)
+    }
+
+    private fun statusChangedEvent(): Map<String, Any?> {
+        val params = slot<Map<String, Any?>>()
+        verify(exactly = 1) { analytics.logEvent("task_status_changed", capture(params)) }
+        return params.captured
+    }
+
+    private fun heightOf(minutes: Int) = minutes * 52f / 60f - 4f
+
+    private fun task(
+        id: String,
+        start: String? = null,
+        order: Int = 1,
+        plannedFor: LocalDate = DAY,
+        isDone: Boolean = false,
+        subtasks: Int = 0,
+        completedSubtasks: Int = 0,
+        estimated: Int? = 60,
+        subtaskMinutes: Int = 0,
+        isSample: Boolean = false,
+    ) = PlanTask(
+        id = id,
+        title = id,
+        plannedFor = plannedFor,
+        startTime = start?.let(LocalTime::parse),
+        estimatedMinutes = estimated,
+        subtaskMinutesSum = subtaskMinutes,
+        isSample = isSample,
+        createdAt = "2026-10-01T00:00:0$order.000Z",
+        isDone = isDone,
+        subtaskCount = subtasks,
+        completedSubtaskCount = completedSubtasks,
+    )
+}

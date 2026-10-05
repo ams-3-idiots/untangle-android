@@ -1,0 +1,337 @@
+package com.untangle.feature.plan.presentation.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.plan.R
+import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.presentation.PlanContract
+import com.untangle.feature.plan.presentation.util.COLUMN_GAP_DP
+import com.untangle.feature.plan.presentation.util.HOUR_HEIGHT_DP
+import com.untangle.feature.plan.presentation.util.MINUTES_PER_DAY
+import com.untangle.feature.plan.presentation.util.minutesToDp
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import kotlin.math.max
+import kotlinx.coroutines.delay
+
+// 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
+private val GridLineColor = Color(0xFFECECF1)
+private val HourLabelColor = Color(0xFFA3A3B5)
+private val NowLineColor = Color(0xFFF0506E)
+
+private val GridLineStart = 58.dp
+private val BlockAreaStart = 64.dp
+private val HourLabelWidth = 56.dp
+private val HourLabelHeight = 14.dp
+private val NowLineThickness = 2.dp
+private val NowDotSize = 8.dp
+private val TimelineVerticalPadding = 16.dp
+private val TimelineHeight = minutesToDp(MINUTES_PER_DAY).dp
+private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
+
+@Composable
+internal fun DayTimeline(
+    state: PlanContract.State,
+    onIntent: (PlanContract.Intent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val blocks = remember(state.day, state.tasks) { state.blocks }
+    val now = rememberNow()
+    val nowDate = now.toLocalDate()
+    val nowMinute = if (nowDate == state.day) now.hour * 60 + now.minute else null
+    val density = LocalDensity.current
+    val currentOnIntent by rememberUpdatedState(onIntent)
+
+    // 화면을 켠 채 자정을 넘기면 RESUMED가 다시 오지 않으므로, 날짜가 바뀐 순간 하루를 다시 읽게 한다.
+    LaunchedEffect(nowDate) {
+        if (nowDate != state.day) currentOnIntent(PlanContract.Intent.Resumed)
+    }
+
+    BoxWithConstraints(modifier = modifier) {
+        val viewportPx = constraints.maxHeight
+        // ScrollState.maxValue는 레이아웃 전에 Int.MAX_VALUE라 클램프 상한을 직접 계산한다.
+        val initialScroll = state.savedScrollPx ?: nowMinute?.let { minute ->
+            val nowY = with(density) { (TimelineVerticalPadding + minutesToDp(minute).dp).roundToPx() }
+            val contentPx = with(density) { (TimelineVerticalPadding * 2 + TimelineHeight).roundToPx() }
+            (nowY - viewportPx / 3).coerceIn(0, max(0, contentPx - viewportPx))
+        } ?: 0
+        val scrollState = rememberScrollState(initialScroll)
+
+        DisposableEffect(scrollState) {
+            onDispose { currentOnIntent(PlanContract.Intent.SaveScroll(scrollState.value)) }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(UntangleTheme.colors.background.basic)
+                .verticalScroll(scrollState),
+        ) {
+            DayTimelineBody(
+                blocks = blocks,
+                nowMinute = nowMinute,
+                onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberNow(): LocalDateTime {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val now by produceState(LocalDateTime.now(), lifecycleOwner) {
+        // delay는 uptime 기준이라 기기가 잠든 동안 흐르지 않으므로, RESUMED에 들어올 때마다 시각을 다시 읽는다.
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            value = LocalDateTime.now()
+            while (true) {
+                val time = LocalTime.now()
+                delay(60_000L - (time.second * 1_000L + time.nano / 1_000_000L))
+                value = LocalDateTime.now()
+            }
+        }
+    }
+    return now
+}
+
+@Composable
+private fun DayTimelineBody(
+    blocks: List<PlanContract.TimelineBlock>,
+    nowMinute: Int?,
+    onToggleDone: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = UntangleTheme.dimens.space6, vertical = TimelineVerticalPadding)
+            .height(TimelineHeight),
+    ) {
+        for (hour in 0..HOURS_PER_DAY) HourMark(hour)
+
+        BoxWithConstraints(modifier = Modifier.padding(start = BlockAreaStart).fillMaxSize()) {
+            for (block in blocks) {
+                key(block.taskId) {
+                    val gap = COLUMN_GAP_DP.dp
+                    val width = (maxWidth - gap * (block.columnCount - 1)) / block.columnCount
+                    TimelineBlockCard(
+                        block = block,
+                        onToggleDone = { onToggleDone(block.taskId) },
+                        modifier = Modifier
+                            .offset(x = (width + gap) * block.column, y = block.topDp.dp)
+                            .size(width, block.heightDp.dp),
+                    )
+                }
+            }
+        }
+
+        if (nowMinute != null) NowLine(nowMinute)
+    }
+}
+
+@Composable
+private fun HourMark(hour: Int) {
+    val y = minutesToDp(hour * 60).dp
+    Box(
+        modifier = Modifier
+            .offset(y = y)
+            .padding(start = GridLineStart)
+            .fillMaxWidth()
+            .height(UntangleTheme.dimens.hairline)
+            .background(GridLineColor),
+    )
+    Text(
+        text = hourLabel(hour),
+        style = UntangleTheme.typography.caption2,
+        color = HourLabelColor,
+        modifier = Modifier
+            .offset(y = y - HourLabelHeight / 2)
+            .width(HourLabelWidth)
+            .height(HourLabelHeight)
+            .wrapContentHeight(Alignment.CenterVertically, unbounded = true),
+    )
+}
+
+@Composable
+private fun hourLabel(hour: Int): String {
+    val displayHour = if (hour % 12 == 0) 12 else hour % 12
+    return if (hour in 12 until 24) {
+        stringResource(R.string.plan_hour_pm, displayHour)
+    } else {
+        stringResource(R.string.plan_hour_am, displayHour)
+    }
+}
+
+@Composable
+private fun NowLine(nowMinute: Int) {
+    Box(
+        modifier = Modifier
+            .offset(y = minutesToDp(nowMinute).dp - NowDotSize / 2)
+            .fillMaxWidth()
+            .height(NowDotSize),
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = GridLineStart)
+                .fillMaxWidth()
+                .height(NowLineThickness)
+                .background(NowLineColor),
+        )
+        Box(
+            modifier = Modifier
+                .padding(start = GridLineStart - NowDotSize / 2)
+                .size(NowDotSize)
+                .background(NowLineColor, CircleShape),
+        )
+    }
+}
+
+private val PreviewDay: LocalDate = LocalDate.of(2026, 1, 15)
+
+private fun previewTask(
+    id: String,
+    title: String,
+    start: LocalTime,
+    minutes: Int,
+    day: LocalDate = PreviewDay,
+    isDone: Boolean = false,
+    subtaskCount: Int = 0,
+    completedSubtaskCount: Int = 0,
+) = PlanTask(
+    id = id,
+    title = title,
+    plannedFor = day,
+    startTime = start,
+    estimatedMinutes = minutes,
+    subtaskMinutesSum = 0,
+    isSample = false,
+    createdAt = "2026-01-14T00:00:00.000Z",
+    isDone = isDone,
+    subtaskCount = subtaskCount,
+    completedSubtaskCount = completedSubtaskCount,
+)
+
+@Composable
+private fun TimelinePreviewFrame(
+    tasks: List<PlanTask>,
+    fromHour: Int,
+    hours: Int,
+    day: LocalDate = PreviewDay,
+    nowMinute: Int? = null,
+) {
+    val blocks = remember(day, tasks) { PlanContract.State(day = day, tasks = tasks).blocks }
+    val fromPx = with(LocalDensity.current) { (fromHour * HOUR_HEIGHT_DP).dp.roundToPx() }
+    UntangleTheme {
+        Box(
+            modifier = Modifier
+                .height((hours * HOUR_HEIGHT_DP).dp + TimelineVerticalPadding * 2)
+                .background(UntangleTheme.colors.background.basic)
+                .verticalScroll(rememberScrollState(fromPx), enabled = false),
+        ) {
+            DayTimelineBody(blocks = blocks, nowMinute = nowMinute, onToggleDone = {})
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun DayTimelineOverlapPreview() {
+    TimelinePreviewFrame(
+        fromHour = 9,
+        hours = 7,
+        nowMinute = 10 * 60 + 20,
+        tasks = listOf(
+            previewTask("a1", "기획서 초안", LocalTime.of(9, 0), 60),
+            previewTask("a2", "디자인 리뷰", LocalTime.of(9, 30), 60),
+            previewTask("b1", "A 블록", LocalTime.of(11, 0), 60),
+            previewTask("b2", "B 블록", LocalTime.of(11, 30), 60),
+            previewTask("b3", "C 블록", LocalTime.of(12, 15), 45),
+            previewTask("c1", "하나", LocalTime.of(14, 0), 60),
+            previewTask("c2", "둘", LocalTime.of(14, 15), 60),
+            previewTask("c3", "셋", LocalTime.of(14, 30), 60),
+            previewTask("c4", "넷", LocalTime.of(14, 45), 60),
+        ),
+    )
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun DayTimelineHeightsPreview() {
+    TimelinePreviewFrame(
+        fromHour = 10,
+        hours = 4,
+        tasks = listOf(
+            previewTask("h15", "15분짜리 할 일", LocalTime.of(10, 0), 15, subtaskCount = 3, completedSubtaskCount = 1),
+            previewTask("h30", "30분짜리 할 일", LocalTime.of(10, 30), 30, subtaskCount = 3, completedSubtaskCount = 1),
+            previewTask("h45", "45분짜리 할 일", LocalTime.of(11, 15), 45, subtaskCount = 3, completedSubtaskCount = 1),
+            previewTask("h60", "한 시간짜리 할 일", LocalTime.of(12, 15), 60, subtaskCount = 4, completedSubtaskCount = 1),
+        ),
+    )
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun DayTimelineDonePreview() {
+    TimelinePreviewFrame(
+        fromHour = 15,
+        hours = 3,
+        tasks = listOf(
+            previewTask("d1", "끝낸 할 일", LocalTime.of(15, 0), 60, isDone = true, subtaskCount = 2, completedSubtaskCount = 2),
+            previewTask("d2", "끝낸 짧은 할 일", LocalTime.of(16, 30), 30, isDone = true),
+        ),
+    )
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun DayTimelineMidnightStartDayPreview() {
+    TimelinePreviewFrame(
+        fromHour = 21,
+        hours = 3,
+        tasks = listOf(previewTask("m", "밤샘 작업", LocalTime.of(23, 0), 120)),
+    )
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun DayTimelineMidnightNextDayPreview() {
+    TimelinePreviewFrame(
+        fromHour = 0,
+        hours = 3,
+        day = PreviewDay.plusDays(1),
+        tasks = listOf(previewTask("m", "밤샘 작업", LocalTime.of(23, 0), 120)),
+    )
+}

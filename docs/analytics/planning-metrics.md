@@ -66,6 +66,7 @@
 | widget_opened | 위젯 탭으로 앱 진입 | target, task_id, remaining_count |
 | widget_add_opened | 위젯의 + 탭으로 앱 진입 | remaining_count |
 | task_status_changed | 위젯 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=widget |
+| task_status_changed | 계획 탭 블록 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=plan. size_at_creation은 `estimated_minutes` 원본이고 화면용 블록 길이가 아니다 |
 
 - 예상 시간 저장 필드는 estimatedMinutes(분), 기존 생성 이벤트 파라미터는 size_at_creation이다. 새 시작 이벤트의 estimated_minutes는 **작업 예상**, planned_seconds는 **해당 타이머 목표**다.
 - 휴식은 집중 이벤트에서 제외한다. 시작 이벤트는 실제 기록 길이와 무관하게 세션이 시작되면 남긴다.
@@ -119,7 +120,7 @@
 | now_card_renegotiated | 재협상 시트의 답(같은 행동을 그날 세 번 뒤로 보낸 그 탭에서 시트가 뜬다) | task_id(뒤로 보내진 행동), parent_id(그 부모), choice(split/keep/dismissed) |
 
 - 이벤트 이름·파라미터 키·wire 값은 `feature/todo`의 `TodoAnalytics.kt` 한 곳에 있고 호출은 `TodoViewModel`이 Intent를 처리하며 쓰기를 부른 자리에서만 한다.
-- `task_status_changed`의 `source`는 카드 뷰 완료 버튼에서만 `card`다. 카드에서 끝낸 마지막 하위로 함께 완료된 부모의 이벤트도 `card`다. 타이머(`timer`)·위젯(`widget`)은 각자 같은 키에 자기 값을 싣는다. 한 완료가 두 값으로 나가면 코호트가 겹친다.
+- `task_status_changed`의 `source`는 카드 뷰 완료 버튼에서만 `card`다. 카드에서 끝낸 마지막 하위로 함께 완료된 부모의 이벤트도 `card`다. 타이머(`timer`)·위젯(`widget`)·계획 탭(`plan`)은 각자 같은 키에 자기 값을 싣는다. 한 완료가 두 값으로 나가면 코호트가 겹친다.
 - `now_card_swapped`의 `task_id`는 뒤로 보내진 행동이다. 올라온 행동을 실으면 회피의 대상이 바뀐다.
 - `next_picked`의 `parent_id`는 `kind=set`일 때만 있다. 단독 행동에 자기 id를 부모로 실으면 세트로 읽힌다.
 - 재협상 시트가 열렸다는 사실은 따로 찍지 않는다. 답 이벤트가 열림을 함께 뜻하고, `choice=dismissed`는 바깥 탭·스와이프로 닫은 것이다. 시트 뒤의 맞바꿈은 이미 끝나 있어 어느 답도 `tasks`나 지금·다음을 쓰지 않는다.

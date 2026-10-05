@@ -12,6 +12,21 @@
 - **`PlanViewModel`은 `LocalActivity`를 owner로 받아 Activity 범위로 만든다** — 탭 전환이 `PlanRoute` 엔트리를 pop하므로 엔트리 범위 owner면 탭을 오갈 때마다 ViewModel이 새로 만들어져 화면 상태가 사라진다. 엔트리 범위로 되돌리지 않는다.
 - 문자열 키 접두는 `plan_`.
 
+## 데이터
+- ViewModel은 `domain/repository/PlanRepository` 인터페이스만 본다. 구현 `PlanRepositoryImpl`(`data/repository`)이 `TaskDao.observePlanDay` 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮기고, `data/di/PlanRepositoryModule`이 바인딩한다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`가 한다.
+- 화면을 그리려고 정하는 값은 domain에 두지 않는다. `PlanTask`는 블록 길이를 모르고 `estimatedMinutes`와 `subtaskMinutesSum`만 싣는다. 이 계산은 `presentation/util`에 모으고 파일을 역할로 나눈다: 블록 길이 `BlockMinutes.kt`(`blockMinutes`), 겹침 칸 배치 `BlockPlacement.kt`(`placeBlocks`), 분↔dp 좌표 `TimelineGeometry.kt`. 컴포저블은 `presentation/component`에 둔다.
+- 체크는 `transitionStatusOfPlannedParent`로 쓴다. `status`·`completed_at`·`updated_at`만 바꾸고 `edited_at`은 그대로다. 날짜 인자는 화면의 `day`가 아니라 그 할 일의 `plannedFor`다 — 전날 행에 `day`를 넘기면 WHERE에 걸리지 않아 체크가 무시된다.
+- `PlanTask.startTime`은 `tasks`에 시작 시각 칸이 생기기 전까지 매퍼가 늘 null을 넣는다. 그동안 실제 화면에는 블록이 보이지 않는다.
+
+## 계측
+- 체크 성공 시 `task_status_changed`를 `source="plan"`으로 보낸다(`PlanAnalytics.kt`).
+
+## Route·스크롤
+- `PlanRoute`는 resume마다 `Resumed`를 보내 논리적 오늘을 다시 계산하고, `ShowMessage`를 `onShowSnackbar`로 넘긴다.
+- 스크롤 위치는 ViewModel이 `savedScrollPx`로 쥔다. `DayTimeline`(`presentation/component/`)은 `savedScrollPx == null`이면 `BoxWithConstraints`의 뷰포트 높이로 지금 시각 선이 위쪽 1/3에 오는 위치를 계산해 `ScrollState`의 초기값으로 쓴다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다. 떠날 때 `onDispose`에서 늘 `SaveScroll`을 보낸다.
+- 지금 시각 선은 RESUMED 동안만 분마다 갱신하고, RESUMED에 들어올 때 시각을 다시 읽는다. 갱신된 날짜가 `state.day`와 달라지면 `DayTimeline`이 `Intent.Resumed`를 보내 새 하루를 읽는다 — 화면을 켠 채 자정을 넘기면 RESUMED가 다시 오지 않는다.
+- 배치·좌표 판정은 `PlanContract.State.blocks` 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
+
 ## 의존성
-- 허용 매트릭스상 `core:database`는 ✓지만 지금은 선언하지 않는다 — 소비처(저장소)가 생길 때 건다. 명시 선언은 `androidx.activity.compose`(`LocalActivity`)뿐이다.
+- `core:database`는 `TaskDao`를 읽고 쓰려고 선언한다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity`)뿐이다.
 - 금지: 다른 `feature:*`, `app`.
