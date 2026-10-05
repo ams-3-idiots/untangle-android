@@ -272,7 +272,6 @@ class PlanViewModelTest {
         assertThat(event["size_at_creation"]).isNull()
         assertThat(event["is_split"]).isEqualTo(false)
         assertThat(event["subtask_count"]).isEqualTo(0)
-        assertThat(event).doesNotContainKey("reset_date")
     }
 
     @Test

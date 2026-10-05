@@ -91,7 +91,6 @@ import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.plan.planEntry
 import com.untangle.feature.timer.timerEntry
-import com.untangle.feature.todo.RevisitHost
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
@@ -285,105 +284,101 @@ private fun UntangleApp(
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
-    RevisitHost(onNavigate = navigator::navigate) { revisitCovering ->
-        // 회고 CTA가 직접 챗을 열기 때문에, 회고가 덮고 있거나 오버레이가 이미 열린 동안
-        // 잠그지 않으면 방금 띄운 BRAIN_DUMP를 인자 없는 자동 오픈이 갈아치운다.
-        // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
-        // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-        val homeUncovered = rememberUpdatedState(
-            topKey == TodoRoute &&
-                !revisitCovering &&
-                navigator.state.chatOverlay == null &&
-                !navigator.state.pendingAddTodo &&
-                !navigator.state.pendingDismissTodoSheets,
-        )
-        val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
-        val pendingAddTodo = rememberUpdatedState(navigator.state.pendingAddTodo)
-        val pendingDismissTodoSheets = rememberUpdatedState(navigator.state.pendingDismissTodoSheets)
+    // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
+    // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
+    // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
+    val homeUncovered = rememberUpdatedState(
+        topKey == TodoRoute &&
+            navigator.state.chatOverlay == null &&
+            !navigator.state.pendingAddTodo &&
+            !navigator.state.pendingDismissTodoSheets,
+    )
+    val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
+    val pendingAddTodo = rememberUpdatedState(navigator.state.pendingAddTodo)
+    val pendingDismissTodoSheets = rememberUpdatedState(navigator.state.pendingDismissTodoSheets)
 
-        Scaffold(
-            containerColor = Color.Transparent,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            bottomBar = {
-                if (showBottomBar) {
-                    UntangleBottomBar {
-                        TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
-                            UntangleBottomBarItem(
-                                selected = navKey == topKey,
-                                onClick = { navigator.navigate(navKey) },
-                                icon = navItem.icon(),
-                                label = stringResource(navItem.labelTextId),
-                            )
-                        }
-                        UntangleBottomBarTangleItem(
-                            label = stringResource(R.string.app_bottom_bar_label_chat),
-                            onClick = { navigator.navigate(ChatRoute(source = "fab")) },
-                            modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
+    Scaffold(
+        containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (showBottomBar) {
+                UntangleBottomBar {
+                    TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
+                        UntangleBottomBarItem(
+                            selected = navKey == topKey,
+                            onClick = { navigator.navigate(navKey) },
+                            icon = navItem.icon(),
+                            label = stringResource(navItem.labelTextId),
                         )
                     }
+                    UntangleBottomBarTangleItem(
+                        label = stringResource(R.string.app_bottom_bar_label_chat),
+                        onClick = { navigator.navigate(ChatRoute(source = "fab")) },
+                        modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
+                    )
                 }
-            },
-            snackbarHost = {
-                val dimens = UntangleTheme.dimens
-                // 하단 바가 보이면 Scaffold가 스낵바를 바 위에 놓고, 바가 내비 영역을 이미 품는다.
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier
-                        .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
-                        .padding(start = dimens.space4, end = dimens.space4, bottom = dimens.space3),
-                    snackbar = { UntangleSnackbar(it) },
-                )
-            },
-        ) { padding ->
-            // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
-            Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
-                val motion = UntangleTheme.motion
-                NavDisplay(
-                    backStack = navigator.state.backStack,
-                    // 시스템 back도 Navigator를 지난다 — 기본값은 백스택을 직접 pop해
-                    // "변이는 전부 Navigator 경유"(navigation-conventions §A)를 우회한다.
-                    // 스택이 1이면 goBack은 no-op이라 루트에서의 동작은 그대로다.
-                    onBack = navigator::goBack,
-                    // ViewModelStore 데코레이터가 있어야 엔트리의 hiltViewModel()이 Activity가
-                    // 아니라 그 목적지에 스코프된다(떠나면 정리). SaveableStateHolder를
-                    // 전제하므로 둘을 함께 넘긴다 — 명시하는 순간 기본값이 사라진다.
-                    entryDecorators = listOf(
-                        rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
-                        rememberViewModelStoreNavEntryDecorator<NavKey>(),
-                    ),
-                    transitionSpec = pushTransition(motion),
-                    popTransitionSpec = popTransition(motion),
-                    // 스와이프 edge는 무시한다 — pop과 같은 모양이어야 한다.
-                    predictivePopTransitionSpec = predictivePopTransition(motion),
-                    entryProvider = entryProvider {
-                        todoEntry(
-                            onNavigate = navigator::navigate,
-                            onShowSnackbar = onShowSnackbar,
-                            homeUncovered = homeUncovered,
-                            pendingTodoId = pendingTodoId,
-                            onPendingTodoConsumed = navigator::consumePendingTodo,
-                            pendingAddTodo = pendingAddTodo,
-                            onPendingAddTodoConsumed = navigator::consumePendingAddTodo,
-                            pendingDismissTodoSheets = pendingDismissTodoSheets,
-                            onPendingDismissTodoSheetsConsumed = navigator::consumePendingDismissTodoSheets,
-                        )
-                        archiveEntry(
-                            onNavigate = navigator::navigate,
-                            onShowSnackbar = onShowSnackbar,
-                        )
-                        settingsEntry(
-                            onBack = navigator::goBack,
-                            onNavigate = navigator::navigate,
-                            onShowSnackbar = onShowSnackbar,
-                        )
-                        // 개인정보·알림 설정 — 설정에서 push되는 일반 백스택 목적지.
-                        privacyEntry(onBack = navigator::goBack)
-                        notificationSettingsEntry(onBack = navigator::goBack)
-                        timerEntry(onBack = navigator::goBack)
-                        planEntry(onShowSnackbar = onShowSnackbar)
-                    },
-                )
             }
+        },
+        snackbarHost = {
+            val dimens = UntangleTheme.dimens
+            // 하단 바가 보이면 Scaffold가 스낵바를 바 위에 놓고, 바가 내비 영역을 이미 품는다.
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
+                    .padding(start = dimens.space4, end = dimens.space4, bottom = dimens.space3),
+                snackbar = { UntangleSnackbar(it) },
+            )
+        },
+    ) { padding ->
+        // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
+        Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
+            val motion = UntangleTheme.motion
+            NavDisplay(
+                backStack = navigator.state.backStack,
+                // 시스템 back도 Navigator를 지난다 — 기본값은 백스택을 직접 pop해
+                // "변이는 전부 Navigator 경유"(navigation-conventions §A)를 우회한다.
+                // 스택이 1이면 goBack은 no-op이라 루트에서의 동작은 그대로다.
+                onBack = navigator::goBack,
+                // ViewModelStore 데코레이터가 있어야 엔트리의 hiltViewModel()이 Activity가
+                // 아니라 그 목적지에 스코프된다(떠나면 정리). SaveableStateHolder를
+                // 전제하므로 둘을 함께 넘긴다 — 명시하는 순간 기본값이 사라진다.
+                entryDecorators = listOf(
+                    rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+                    rememberViewModelStoreNavEntryDecorator<NavKey>(),
+                ),
+                transitionSpec = pushTransition(motion),
+                popTransitionSpec = popTransition(motion),
+                // 스와이프 edge는 무시한다 — pop과 같은 모양이어야 한다.
+                predictivePopTransitionSpec = predictivePopTransition(motion),
+                entryProvider = entryProvider {
+                    todoEntry(
+                        onNavigate = navigator::navigate,
+                        onShowSnackbar = onShowSnackbar,
+                        homeUncovered = homeUncovered,
+                        pendingTodoId = pendingTodoId,
+                        onPendingTodoConsumed = navigator::consumePendingTodo,
+                        pendingAddTodo = pendingAddTodo,
+                        onPendingAddTodoConsumed = navigator::consumePendingAddTodo,
+                        pendingDismissTodoSheets = pendingDismissTodoSheets,
+                        onPendingDismissTodoSheetsConsumed = navigator::consumePendingDismissTodoSheets,
+                    )
+                    archiveEntry(
+                        onNavigate = navigator::navigate,
+                        onShowSnackbar = onShowSnackbar,
+                    )
+                    settingsEntry(
+                        onBack = navigator::goBack,
+                        onNavigate = navigator::navigate,
+                        onShowSnackbar = onShowSnackbar,
+                    )
+                    // 개인정보·알림 설정 — 설정에서 push되는 일반 백스택 목적지.
+                    privacyEntry(onBack = navigator::goBack)
+                    notificationSettingsEntry(onBack = navigator::goBack)
+                    timerEntry(onBack = navigator::goBack)
+                    planEntry(onShowSnackbar = onShowSnackbar)
+                },
+            )
         }
     }
 

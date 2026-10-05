@@ -102,16 +102,6 @@ interface TaskDao {
     )
     fun observeActiveParents(day: String): Flow<List<TaskEntity>>
 
-
-    @Query(
-        """
-        SELECT MAX(planned_for) FROM tasks
-        WHERE parent_id IS NULL AND planned_for < :today
-          AND status != 'archived' AND deleted_at IS NULL
-        """,
-    )
-    suspend fun lastRecordDay(today: String): String?
-
     @Query(
         """
         SELECT * FROM tasks
@@ -318,33 +308,6 @@ interface TaskDao {
         """,
     )
     suspend fun writePlannedDateTime(id: String, plannedFor: String?, plannedTime: String?, updatedAt: String)
-
-    /**
-     * 일괄 UPDATE는 행 신원을 남기지 않으므로, 리셋된 행을 알아야 하면 실행 **전에** 여기서 읽는다.
-     *
-     * **이 WHERE 절과 [archiveStaleActive]의 WHERE 절은 한 술어를 두 번 쓴 것이라 항상 같아야
-     * 한다.** 한쪽만 바뀌면 보고는 됐는데 보관 안 된 행(또는 그 반대)이 생기고, 그 어긋남은 데이터로만
-     * 드러나지 호출부에서 실패로 나타나지 않는다. `ORDER BY`는 이 읽기만의 것이다.
-     */
-    @Query(
-        """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'active'
-          AND planned_for < :today AND deleted_at IS NULL
-        ORDER BY sort_order
-        """,
-    )
-    suspend fun getStaleActive(today: String): List<TaskEntity>
-
-    /** [getStaleActive]와 같은 행을 고른다 — 두 WHERE 절은 함께 고쳐라. */
-    @Query(
-        """
-        UPDATE tasks SET status = 'archived', updated_at = :updatedAt
-        WHERE parent_id IS NULL AND status = 'active'
-          AND planned_for < :today AND deleted_at IS NULL
-        """,
-    )
-    suspend fun archiveStaleActive(today: String, updatedAt: String)
 
     /**
      * 알림 시각을 정하는 것은 사용자 콘텐츠 편집이 아니므로 `edited_at`(AI locked 판별 마커)을

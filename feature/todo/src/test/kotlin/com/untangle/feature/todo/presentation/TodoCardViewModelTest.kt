@@ -344,7 +344,6 @@ class TodoCardViewModelTest {
             "is_split", false,
             "subtask_count", 0,
             "completed_subtasks", 0,
-            "reset_date", null,
             "source", "card",
         )
     }

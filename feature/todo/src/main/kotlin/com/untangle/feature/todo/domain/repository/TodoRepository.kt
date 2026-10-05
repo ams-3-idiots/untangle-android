@@ -94,21 +94,4 @@ internal interface TodoRepository {
 
     /** soft delete — 하드 DELETE는 모바일 계약 금지. */
     suspend fun delete(id: String)
-
-    /**
-     * 오늘 **이전 마지막 활동일**에 배정됐던 할 일 전체 — "어제"가 아니다: 며칠을 쉬었어도 마지막으로
-     * 배정했던 날을 되짚는다. 빈 목록 = 이전 활동일 없음 또는 그 날 행이 안 남음.
-     */
-    suspend fun lastDayTodos(): List<Todo>
-
-    /**
-     * 지난 날짜 배정분 중 아직 활성인 할 일 일괄 보관 — 오늘 배정분 불변.
-     *
-     * @return 보관 **직전에** 읽은 그 행들(하위작업 포함). 읽기에 실패하면 보관은 그대로 하고 빈 목록.
-     */
-    suspend fun archiveStaleActive(): List<Todo>
-
-    suspend fun wasRevisitShownToday(): Boolean
-
-    suspend fun markRevisitShownToday()
 }
