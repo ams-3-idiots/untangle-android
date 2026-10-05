@@ -2,9 +2,6 @@ package com.untangle.feature.sync.data.remote.dto
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.model.TaskEntity
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Test
 
 class TaskSyncDtoMappersTest {
@@ -114,29 +111,6 @@ class TaskSyncDtoMappersTest {
         assertThat(request.plannedTime).isEqualTo("14:30")
     }
 
-    @Test
-    fun toPatchBody_dropsOnlyThePlannedTimeKeyWhenHeld() {
-        val row = entity().copy(plannedFor = "2026-09-22", plannedTime = "14:30")
-
-        val full = row.toPatchBody(json, withPlannedTime = true)
-        val held = row.toPatchBody(json, withPlannedTime = false)
-
-        assertThat(full["plannedFor"]).isEqualTo(JsonPrimitive("2026-09-22"))
-        assertThat(full["plannedTime"]).isEqualTo(JsonPrimitive("14:30"))
-        assertThat(held.containsKey("plannedTime")).isFalse()
-        assertThat(held["memo"]).isEqualTo(JsonNull)
-        assertThat(held["plannedFor"]).isEqualTo(JsonPrimitive("2026-09-22"))
-        assertThat(held.keys).containsExactlyElementsIn(full.keys - "plannedTime")
-    }
-
-    @Test
-    fun toPatchBody_sendsAnExplicitNullTimeWhenNotHeld() {
-        val body = entity().copy(plannedFor = "2026-09-22", plannedTime = null)
-            .toPatchBody(json, withPlannedTime = true)
-
-        assertThat(body["plannedTime"]).isEqualTo(JsonNull)
-    }
-
     private fun dto(
         id: String? = ID,
         title: String? = "발표 자료 초안 만들기",
@@ -172,8 +146,6 @@ class TaskSyncDtoMappersTest {
         updatedAt = ROOM_AT,
         focusedSeconds = 540,
     )
-
-    private val json = Json { ignoreUnknownKeys = true }
 
     private companion object {
         const val ID = "f1506d62-f730-4c5c-8c11-e12ce895e471"

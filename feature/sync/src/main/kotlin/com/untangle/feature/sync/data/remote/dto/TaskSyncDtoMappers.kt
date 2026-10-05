@@ -1,9 +1,6 @@
 package com.untangle.feature.sync.data.remote.dto
 
 import com.untangle.core.database.model.TaskEntity
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
 
 /**
  * 서버 값을 기존 행에 반영할 때 **API 에 없는 로컬 컬럼을 null 로 덮지 않는다** — 다섯 컬럼
@@ -95,14 +92,3 @@ internal fun TaskEntity.toPatchRequest() = TaskPatchRequest(
     focusedSeconds = focusedSeconds.toLong(),
     completedAt = completedAt,
 )
-
-private const val PLANNED_TIME_KEY = "plannedTime"
-
-/**
- * 재조회 표식이 있는 행은 `plannedTime` 키를 **뺀다** — 그 행의 기기 값 null 은 "아직 모름"이라 실으면
- * 서버가 다른 기기가 정한 시각을 지운다. 요청 DTO 에 기본값을 둘 수 없어 직렬화한 본문에서 뺀다.
- */
-internal fun TaskEntity.toPatchBody(json: Json, withPlannedTime: Boolean): JsonObject {
-    val body = json.encodeToJsonElement(TaskPatchRequest.serializer(), toPatchRequest()).jsonObject
-    return if (withPlannedTime) body else JsonObject(body - PLANNED_TIME_KEY)
-}

@@ -6,10 +6,10 @@ import com.untangle.feature.sync.data.remote.dto.TaskCreatedResponse
 import com.untangle.feature.sync.data.remote.dto.TaskDeletedResponse
 import com.untangle.feature.sync.data.remote.dto.TaskDto
 import com.untangle.feature.sync.data.remote.dto.TaskIdsResponse
+import com.untangle.feature.sync.data.remote.dto.TaskPatchRequest
 import com.untangle.feature.sync.data.remote.dto.TaskUpsertRequest
 import com.untangle.feature.sync.data.remote.dto.FocusRecordCreatedResponse
 import com.untangle.feature.sync.data.remote.dto.FocusRecordUploadRequest
-import kotlinx.serialization.json.JsonObject
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -41,12 +41,11 @@ internal interface TaskSyncService {
     @POST("tasks/batch-read")
     suspend fun batchRead(@Body body: TaskBatchReadRequest): Response<TaskBatchReadResponse>
 
-    /** 본문은 `toPatchBody` 가 만든 JSON — 재조회 표식이 있는 행에서는 `plannedTime` 키가 없다. */
     @PATCH("tasks/{taskId}")
     suspend fun patchTask(
         @Path("taskId") taskId: String,
         @Header("If-Match") ifMatch: String,
-        @Body body: JsonObject,
+        @Body body: TaskPatchRequest,
     ): Response<TaskDto>
 
     /**

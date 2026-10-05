@@ -8,9 +8,9 @@ import com.untangle.feature.sync.data.remote.dto.TaskCreatedResponse
 import com.untangle.feature.sync.data.remote.dto.TaskDeletedResponse
 import com.untangle.feature.sync.data.remote.dto.TaskDto
 import com.untangle.feature.sync.data.remote.dto.TaskIdsResponse
+import com.untangle.feature.sync.data.remote.dto.TaskPatchRequest
 import com.untangle.feature.sync.data.remote.dto.TaskUpsertRequest
 import com.untangle.feature.sync.data.remote.service.TaskSyncService
-import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 
 /**
@@ -31,7 +31,7 @@ internal class TaskSyncRemoteDataSource @Inject constructor(
     suspend fun batchRead(ids: List<String>): List<TaskDto> =
         checkResponse(service.batchRead(TaskBatchReadRequest(ids))).items.orEmpty()
 
-    suspend fun patchTask(taskId: String, revision: Long, body: JsonObject): TaskDto =
+    suspend fun patchTask(taskId: String, revision: Long, body: TaskPatchRequest): TaskDto =
         checkResponse(service.patchTask(taskId, revision.asIfMatch(), body))
 
     suspend fun deleteTask(taskId: String, revision: Long): TaskDeletedResponse =

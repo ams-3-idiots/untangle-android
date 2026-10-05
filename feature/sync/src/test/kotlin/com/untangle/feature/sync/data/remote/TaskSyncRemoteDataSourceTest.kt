@@ -1,16 +1,14 @@
 package com.untangle.feature.sync.data.remote
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.sync.data.remote.datasource.TaskSyncRemoteDataSource
+import com.untangle.feature.sync.data.remote.dto.TaskPatchRequest
 import com.untangle.feature.sync.data.remote.dto.TaskUpsertRequest
-import com.untangle.feature.sync.data.remote.dto.toPatchBody
 import com.untangle.feature.sync.data.remote.service.TaskSyncService
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import okhttp3.MediaType.Companion.toMediaType
@@ -115,7 +113,7 @@ class TaskSyncRemoteDataSourceTest {
     fun patchTask_wrapsTheStoredRevisionInDoubleQuotesForIfMatch() = runTest {
         server.enqueue(jsonResponse(200, """{"id":"$ID","title":"t","revision":2}"""))
 
-        dataSource.patchTask(ID, revision = 1, body = patchBody())
+        dataSource.patchTask(ID, revision = 1, body = patchRequest())
 
         val recorded = server.takeRequest()
         assertThat(recorded.method).isEqualTo("PATCH")
@@ -125,27 +123,12 @@ class TaskSyncRemoteDataSourceTest {
     }
 
     @Test
-    fun patchTask_omitsThePlannedTimeKeyButKeepsTheOtherNullsOnTheWire() = runTest {
-        server.enqueue(jsonResponse(200, """{"id":"$ID","title":"t","plannedTime":"14:30","revision":2}"""))
-
-        val response = dataSource.patchTask(ID, revision = 1, body = patchBody(withPlannedTime = false))
-
-        val sent = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
-        assertThat(sent.containsKey("plannedTime")).isFalse()
-        assertThat(sent["memo"]).isEqualTo(JsonNull)
-        assertThat(sent["estimatedMinutes"]).isEqualTo(JsonNull)
-        assertThat(sent["remindAt"]).isEqualTo(JsonNull)
-        assertThat(sent["plannedFor"]).isEqualTo(JsonPrimitive("2026-09-22"))
-        assertThat(response.plannedTime).isEqualTo("14:30")
-    }
-
-    @Test
     fun patchTask_sendsPlannedForAndPlannedTimeTogether() = runTest {
         server.enqueue(jsonResponse(200, """{"id":"$ID","title":"t","revision":2}"""))
         server.enqueue(jsonResponse(200, """{"id":"$ID","title":"t","revision":3}"""))
 
-        dataSource.patchTask(ID, revision = 1, body = patchBody(plannedTime = "14:30"))
-        dataSource.patchTask(ID, revision = 2, body = patchBody(plannedTime = null))
+        dataSource.patchTask(ID, revision = 1, body = patchRequest(plannedTime = "14:30"))
+        dataSource.patchTask(ID, revision = 2, body = patchRequest(plannedTime = null))
 
         val withTime = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
         assertThat(withTime["plannedFor"]).isEqualTo(JsonPrimitive("2026-09-22"))
@@ -201,7 +184,7 @@ class TaskSyncRemoteDataSourceTest {
     private suspend fun failureFor(code: Int, body: String): SyncFailure {
         server.enqueue(jsonResponse(code, body))
         val thrown = assertThrows(HttpResponseException::class.java) {
-            kotlinx.coroutines.runBlocking { dataSource.patchTask(ID, revision = 1, body = patchBody()) }
+            kotlinx.coroutines.runBlocking { dataSource.patchTask(ID, revision = 1, body = patchRequest()) }
         }
         server.takeRequest()
         return thrown.toSyncFailure(json)
@@ -233,19 +216,19 @@ class TaskSyncRemoteDataSourceTest {
         measurementStatus = "OBSERVABLE",
     )
 
-    private fun patchBody(plannedTime: String? = "14:30", withPlannedTime: Boolean = true): JsonObject =
-        TaskEntity(
-            id = ID,
-            title = "발표 자료 초안 만들기",
-            plannedFor = "2026-09-22",
-            plannedTime = plannedTime,
-            status = "done",
-            sortOrder = 1024,
-            createdAt = ROOM_AT,
-            updatedAt = ROOM_AT,
-            focusedSeconds = 540,
-            completedAt = ROOM_AT,
-        ).toPatchBody(json, withPlannedTime)
+    private fun patchRequest(plannedTime: String? = "14:30") = TaskPatchRequest(
+        title = "발표 자료 초안 만들기",
+        memo = null,
+        estimatedMinutes = null,
+        plannedFor = "2026-09-22",
+        plannedTime = plannedTime,
+        status = "done",
+        sortOrder = 1024,
+        updatedAt = ROOM_AT,
+        remindAt = null,
+        focusedSeconds = 540,
+        completedAt = ROOM_AT,
+    )
 
     private companion object {
         const val ID = "f1506d62-f730-4c5c-8c11-e12ce895e471"
