@@ -24,12 +24,9 @@
 - 체크 성공 시 `task_status_changed`를 `source="plan"`으로 보낸다(`PlanAnalytics.kt`).
 
 ## Route·화면 상태
-- `PlanRoute`는 resume마다 `Resumed`를 보내 논리적 오늘(`today`)을 다시 계산하고, `ShowMessage`를 `onShowSnackbar`로, `Navigate`를 `onNavigate`로 넘긴다.
-- `State`의 날짜는 셋이다. `today`는 논리적 오늘이고 날짜 줄(`weekDays`, `today`가 속한 주의 월~일)을 정하며 `Resumed`가 바꾸는 것은 이것뿐이다. `selectedDay`는 날짜를 누르는 즉시 바뀌고, `day`는 `tasks`가 속한 날이라 DB 방출이 올 때 `tasks`와 함께 바뀐다. 고른 날짜는 Activity 범위 ViewModel 메모리에만 있고 저장하지 않으므로 앱을 새로 시작하면 다시 오늘이다.
-- 스크롤은 ViewModel이 `savedScroll`(`SavedScroll(day, px)`)로 쥔다. `ScrollSaved`는 날짜를 따지지 않고 저장하고, `restoredScrollPx`가 `savedScroll.day == day`일 때만 값을 내며, `DaySelected`가 `savedScroll`을 지운다.
-- `DayTimeline`은 `key(state.day)`로 날짜마다 `ScrollState`를 새로 만든다. 초기값은 `restoredScrollPx ?: scrollTarget`을 `BoxWithConstraints`의 뷰포트 높이로 px에 옮긴 값이다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다. `scrollTarget`은 `day`가 오늘이면 지금 선이 뷰포트 위쪽 1/3이고, 다른 날이면 첫 블록 시작 분, 블록이 없으면 오전 9시가 위 패딩 아래에 온다. 떠날 때 `onDispose`에서 늘 `SaveScroll(day, px)`를 보낸다.
-- 지금 시각 선(`nowMinute`)은 `day`가 오늘일 때만 그리고, RESUMED 동안만 분마다 갱신하며 RESUMED에 들어올 때 시각을 다시 읽는다. 갱신된 날짜가 `state.today`와 달라지면 `DayTimeline`이 `Intent.Resumed`를 보낸다 — 화면을 켠 채 자정을 넘기면 RESUMED가 다시 오지 않고, 고른 날 `state.day`는 오늘이 아닐 수 있어 비교 대상이 아니다.
-- 배치·좌표·날짜 줄·스크롤 판정은 `PlanContract.State`의 파생 값(`blocks`·`weekDays`·`restoredScrollPx`·`scrollTarget`·`nowMinute`)이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
+- 고른 날짜는 Activity 범위 ViewModel 메모리에만 두고 기기에 저장하지 않는다(제품 결정). 앱을 새로 시작하면 다시 오늘이다.
+- 초기 스크롤은 레이아웃 전에 계산해 `ScrollState`의 초기값으로 준다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다.
+- 배치·날짜 줄·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
 
 ## 의존성
 - `core:database`는 `TaskDao`를 읽고 쓰려고 선언한다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity`)뿐이다.
