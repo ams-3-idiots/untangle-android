@@ -22,7 +22,6 @@ data class UntangleDimens(
     val accentStripe: Dp = 3.dp,
     val cardElevation: Dp = 2.dp,
     val popElevation: Dp = 12.dp,
-    val fabElevation: Dp = 10.dp,
     val sheetElevation: Dp = 16.dp,
     val checkCircle: Dp = 28.dp,
     val fabSize: Dp = 64.dp,
