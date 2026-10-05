@@ -159,7 +159,6 @@ class TodoViewModelTest {
             "is_split", true,
             "subtask_count", 2,
             "completed_subtasks", 1,
-            "reset_date", null,
             "source", null,
         )
         assertThat(events.single { it["task_id"] == "s1" }).containsExactly(
@@ -172,7 +171,6 @@ class TodoViewModelTest {
             "is_split", false,
             "subtask_count", 0,
             "completed_subtasks", 0,
-            "reset_date", null,
             "source", null,
         )
     }

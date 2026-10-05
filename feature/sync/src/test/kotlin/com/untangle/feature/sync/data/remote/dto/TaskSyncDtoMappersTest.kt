@@ -14,7 +14,6 @@ class TaskSyncDtoMappersTest {
             completedAt = "2026-09-22T10:30:00+09:00",
         ).toEntityOrNull(existing = null)!!
 
-        // 사전순 = 시간순이 정렬의 전제라 포맷이 갈리면 홈과 보관함의 순서가 조용히 틀어진다.
         assertThat(entity.createdAt).isEqualTo("2026-09-22T01:00:00.000Z")
         assertThat(entity.updatedAt).isEqualTo("2026-09-22T01:30:00.000Z")
         assertThat(entity.completedAt).isEqualTo("2026-09-22T01:30:00.000Z")

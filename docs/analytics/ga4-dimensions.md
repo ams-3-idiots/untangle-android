@@ -22,7 +22,7 @@
 | `source` | _(등록 여부 미확인)_ | 이벤트 | _(미확인 — #191 이후 있던 키라 이미 등록됐을 수 있다. 카드 뷰 배포 시 콘솔에서 확인하고 없으면 등록)_ | `task_status_changed`: `card` \| `timer` \| `widget`(위젯 스택 #433) \| `plan`(계획 탭 블록 체크) \| 없음(목록 체크) · `task_created`: `manual`(todo) \| `dump` \| `split`(chat) | `feature:todo` `TodoAnalytics.kt` · `feature:timer` `TimerAnalytics.kt` · `feature:widget` `WidgetAnalytics.kt` · `feature:plan` `PlanAnalytics.kt` · `feature:chat` `ChatAnalytics.kt` |
 | `is_sample` | _(미등록)_ | 이벤트 | _(미등록 — 새 wire 이름. 지표를 콘솔에서 거르려면 등록, BigQuery만 쓰면 불필요)_ | `task_id`를 싣는 이벤트 전부: `true` \| `false`(설명용 할 일 여부. chat은 항상 `false`) | `feature:todo`·`timer`·`notification`·`widget`·`chat`의 `*Analytics.kt` |
 | `kind` | _(미등록)_ | 이벤트 | _(미등록 — 새 wire 이름. 카드 뷰 배포와 같은 시점에 등록)_ | `next_picked`: `set` \| `single` | `feature:todo` `TodoAnalytics.kt` |
-| `to` | _(등록 여부 미확인)_ | 이벤트 | _(미확인 — `source`와 같음)_ | `home_view_changed`: `card` \| `list` · `task_status_changed`: `active` \| `done` \| `archived`(기존) | `feature:todo` `TodoAnalytics.kt` |
+| `to` | _(등록 여부 미확인)_ | 이벤트 | _(미확인 — `source`와 같음)_ | `home_view_changed`: `card` \| `list` · `task_status_changed`: `active` \| `done` \| `archived`(기존 값 — 앱이 보내는 경로는 없다) | `feature:todo` `TodoAnalytics.kt` |
 | `view` | _(미등록)_ | 이벤트 | _(미등록 — `kind`와 같음)_ | `task_list_viewed`: `card` \| `list` | `feature:todo` `TodoAnalytics.kt` |
 | `choice` | _(미등록)_ | 이벤트 | _(미등록 — 새 wire 이름. 재협상 시트 배포와 같은 시점에 등록)_ | `now_card_renegotiated`: `split` \| `keep` \| `dismissed` | `feature:todo` `TodoAnalytics.kt` |
 

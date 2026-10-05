@@ -9,9 +9,6 @@ data object TodoRoute : NavKey
 @Serializable
 data object PlanRoute : NavKey
 
-@Serializable
-data object ArchiveRoute : NavKey
-
 /**
  * 백스택 목적지가 아니라 **오버레이 키** — app 라우터가 가로채 자기 ModalBottomSheet로 연다.
  * [itemId]는 쪼개기 컨텍스트 대상 id(없으면 일반 진입).

@@ -10,7 +10,7 @@
 ## 여기 두는 것
 | 파일 | 내용 |
 | --- | --- |
-| `TopLevelRoutes.kt` | 백스택 목적지(`TodoRoute`=start · `PlanRoute` · `ArchiveRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute`)와 오버레이 키 `ChatRoute`. 전부 `@Serializable` + `NavKey`. |
+| `TopLevelRoutes.kt` | 백스택 목적지(`TodoRoute`=start · `PlanRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute`)와 오버레이 키 `ChatRoute`. 전부 `@Serializable` + `NavKey`. |
 | `NavigationState.kt` | 단일 `NavBackStack<NavKey>` + `chatOverlay: ChatRoute?` + 홈이 한 번 소비하는 외부 진입 신호들, `rememberNavigationState()`. |
 | `Navigator.kt` | 백스택·오버레이 조작과 외부 Home/Add/OpenTodo 요청, 각 pending 신호 소비, `rememberNavigator()`. |
 
