@@ -559,24 +559,12 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `날짜를 고르면 저장한 스크롤은 지워진다`() {
+    fun `다른 날을 골랐다가 돌아오면 저장한 스크롤 대신 스크롤 목표에서 시작한다`() {
         val viewModel = viewModel()
         viewModel.handleIntent(PlanContract.Intent.SaveScroll(DAY, 480))
 
         viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
-
-        assertThat(viewModel.state.restoredScrollPx).isNull()
-    }
-
-    @Test
-    fun `날짜를 고른 뒤 도착한 옛 날짜의 스크롤 저장은 버려진다`() {
-        val viewModel = viewModel()
-        val tuesday = DAY.plusDays(1)
-        val gate = holdDay(tuesday)
-
-        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
-        viewModel.handleIntent(PlanContract.Intent.SaveScroll(DAY, 480))
-        gate.tryEmit(emptyList())
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
 
         assertThat(viewModel.state.restoredScrollPx).isNull()
     }

@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +69,10 @@ private fun WeekCell(
     val colors = UntangleTheme.colors
     val weekday = stringResource(day.date.dayOfWeek.labelRes())
     val description = stringResource(R.string.plan_week_cd_day, day.date.monthValue, day.date.dayOfMonth, weekday)
+    val state = listOfNotNull(
+        stringResource(R.string.plan_week_cd_today).takeIf { day.isToday },
+        stringResource(R.string.plan_week_cd_has_tasks).takeIf { day.hasDot },
+    ).joinToString(", ")
     val numberColor = when {
         day.isSelected -> colors.staticWhite
         day.isToday -> colors.primary.strong
@@ -82,6 +87,7 @@ private fun WeekCell(
             // 요일·숫자·점이 따로 읽히지 않게 칸 하나를 한 번에 읽는다.
             .clearAndSetSemantics {
                 contentDescription = description
+                stateDescription = state
                 selected = day.isSelected
             },
     ) {

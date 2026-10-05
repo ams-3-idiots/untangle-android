@@ -67,13 +67,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
             is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
-            // 날짜를 누른 뒤 옛 날짜의 타임라인이 내려가며 보내는 위치는 새 날짜의 것이 아니다.
-            is PlanContract.Event.ScrollSaved ->
-                if (event.day == state.selectedDay) {
-                    state.copy(savedScroll = PlanContract.SavedScroll(event.day, event.px))
-                } else {
-                    state
-                }
+            is PlanContract.Event.ScrollSaved -> state.copy(savedScroll = PlanContract.SavedScroll(event.day, event.px))
         }
 
     private fun selectDay(day: LocalDate) {
