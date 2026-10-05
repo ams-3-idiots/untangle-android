@@ -8,6 +8,7 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.dao.TaskSyncStateDao
 import com.untangle.core.database.model.FocusRecordEntity
 import com.untangle.core.database.model.FocusRecordUploadStateEntity
+import com.untangle.core.database.model.PlannedTimeRefetchEntity
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.model.TaskSyncStateEntity
 
@@ -17,8 +18,9 @@ import com.untangle.core.database.model.TaskSyncStateEntity
         FocusRecordEntity::class,
         TaskSyncStateEntity::class,
         FocusRecordUploadStateEntity::class,
+        PlannedTimeRefetchEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 internal abstract class UntangleDatabase : RoomDatabase() {

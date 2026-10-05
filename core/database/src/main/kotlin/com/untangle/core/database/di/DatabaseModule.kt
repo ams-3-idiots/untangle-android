@@ -67,7 +67,7 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
-    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
     .build()
 
 private val MIGRATION_6_7 = object : Migration(6, 7) {
@@ -138,5 +138,21 @@ private val MIGRATION_9_10 = object : Migration(9, 10) {
 private val MIGRATION_10_11 = object : Migration(10, 11) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE tasks ADD COLUMN is_sample INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+private val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN planned_time TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `task_planned_time_refetch` (`task_id` TEXT NOT NULL, " +
+                "PRIMARY KEY(`task_id`), FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        // 삭제된 행과 자식 행에도 세운다 — 서버 시각을 받기 전에는 어느 행도 기기의 null 을 올리면 안 된다.
+        // 옛 due_* 는 옮기지 않는다: 옛 AI 경로가 사용자의 의도 없이 채운 값이다.
+        db.execSQL(
+            "INSERT INTO task_planned_time_refetch (task_id) SELECT id FROM tasks WHERE is_sample = 0",
+        )
     }
 }

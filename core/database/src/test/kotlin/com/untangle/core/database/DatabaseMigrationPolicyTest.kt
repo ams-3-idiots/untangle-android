@@ -227,6 +227,36 @@ class DatabaseMigrationPolicyTest {
         ).inOrder()
     }
 
+    @Test
+    fun `a shipped version 11 database gets a null planned_time and a refetch mark on every non-sample row`() {
+        seedVersion11Database()
+
+        val database = buildUntangleDatabase(context, DB_NAME)
+        val (plannedTimes, markedIds, dueColumns) = try {
+            val db = database.openHelper.writableDatabase
+            Triple(
+                db.query("SELECT planned_time FROM tasks").use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                },
+                db.query("SELECT task_id FROM task_planned_time_refetch").use { cursor ->
+                    buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+                },
+                db.query("SELECT due_date, due_time, reminder_minutes_before FROM tasks WHERE id = 'live'")
+                    .use { cursor ->
+                        cursor.moveToFirst()
+                        listOf(cursor.getString(0), cursor.getString(1), cursor.getInt(2))
+                    },
+            )
+        } finally {
+            database.close()
+        }
+
+        assertThat(plannedTimes).hasSize(5)
+        assertThat(plannedTimes.filterNotNull()).isEmpty()
+        assertThat(markedIds).containsExactly("live", "child", "deleted")
+        assertThat(dueColumns).containsExactly("2026-06-01", "09:00", 30).inOrder()
+    }
+
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
         val file = context.getDatabasePath(DB_NAME)
@@ -321,6 +351,33 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
+    /** version 11 스키마 — `planned_time`·표식 테이블이 아직 없다. 옛 `due_*` 값 행·삭제 행·자식·샘플을 심는다. */
+    private fun seedVersion11Database() {
+        val file = context.getDatabasePath(DB_NAME)
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            VERSION_11_DDL.forEach(db::execSQL)
+            db.execSQL(
+                """
+                INSERT INTO tasks
+                    (id, title, parent_id, sort_order, created_at, updated_at, deleted_at, is_sample,
+                     due_date, due_time, reminder_minutes_before, planned_for)
+                VALUES ('live', '$SEEDED_TITLE', NULL, 1024, '$SEEDED_AT', '$SEEDED_AT', NULL, 0,
+                        '2026-06-01', '09:00', 30, '2026-06-01'),
+                       ('child', 'a subtask', 'live', 1024, '$SEEDED_AT', '$SEEDED_AT', NULL, 0,
+                        NULL, NULL, NULL, '2026-06-01'),
+                       ('deleted', 'a deleted task', NULL, 2048, '$SEEDED_AT', '$DELETED_AT', '$DELETED_AT', 0,
+                        NULL, NULL, NULL, NULL),
+                       ('sample', 'a sample task', NULL, 3072, '$SEEDED_AT', '$SEEDED_AT', NULL, 1,
+                        NULL, NULL, NULL, '2026-06-01'),
+                       ('sample-child', 'a sample subtask', 'sample', 1024, '$SEEDED_AT', '$SEEDED_AT', NULL, 1,
+                        NULL, NULL, NULL, '2026-06-01')
+                """,
+            )
+            db.version = 11
+        }
+    }
+
     private fun readSeededRowCount(): Int =
         SQLiteDatabase.openDatabase(
             context.getDatabasePath(DB_NAME).path,
@@ -337,7 +394,7 @@ class DatabaseMigrationPolicyTest {
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 12
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 13
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
@@ -396,6 +453,31 @@ class DatabaseMigrationPolicyTest {
                 "FOREIGN KEY(`record_id`) REFERENCES `focus_records`(`id`) " +
                 "ON UPDATE NO ACTION ON DELETE CASCADE )",
         )
+
+        // `schemas/com.untangle.core.database.UntangleDatabase/11.json` 의 createSql 그대로.
+        val VERSION_11_DDL = listOf(
+            "CREATE TABLE IF NOT EXISTS `tasks` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`memo` TEXT, `importance` INTEGER, `estimated_minutes` INTEGER, `due_date` TEXT, " +
+                "`due_time` TEXT, `reminder_minutes_before` INTEGER, `planned_for` TEXT, " +
+                "`source_excerpt` TEXT, `status` TEXT NOT NULL DEFAULT 'active', `parent_id` TEXT, " +
+                "`sort_order` INTEGER NOT NULL, `source_session_id` TEXT, `edited_at` TEXT, " +
+                "`created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, " +
+                "`remind_at` TEXT, `focused_seconds` INTEGER NOT NULL DEFAULT 0, " +
+                "`completed_at` TEXT, `is_sample` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`), " +
+                "FOREIGN KEY(`parent_id`) REFERENCES `tasks`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id` ON `tasks` (`parent_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_status` ON `tasks` (`status`)",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_planned_for` ON `tasks` (`planned_for`)",
+            "CREATE TABLE IF NOT EXISTS `focus_records` (`id` TEXT NOT NULL, " +
+                "`task_id` TEXT NOT NULL, `root_task_id` TEXT NOT NULL, " +
+                "`started_at` TEXT NOT NULL, `ended_at` TEXT NOT NULL, " +
+                "`seconds` INTEGER NOT NULL, `mode` TEXT NOT NULL, " +
+                "`session_id` TEXT NOT NULL, `created_at` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_focus_records_task_id` ON `focus_records` (`task_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_focus_records_root_task_id` ON `focus_records` (`root_task_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_focus_records_started_at` ON `focus_records` (`started_at`)",
+        ) + TASK_SYNC_STATE_DDL + FOCUS_RECORD_UPLOAD_STATE_DDL
     }
 }
 
