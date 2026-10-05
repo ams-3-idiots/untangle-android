@@ -17,8 +17,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.designsystem.component.TangleFace
@@ -60,11 +62,13 @@ internal fun AppBottomBar(
             label = stringResource(R.string.app_bottom_bar_label_plan),
             icon = { Icon(UntangleIcons.Calendar, contentDescription = null) },
         )
+        val chatLabel = stringResource(R.string.app_bottom_bar_label_chat)
+        val openChat = { onNavigate(ChatRoute(source = "fab")) }
         BarItem(
             // 오버레이를 여는 버튼이라 선택되지 않는다.
             selected = false,
-            onClick = { onNavigate(ChatRoute(source = "fab")) },
-            label = stringResource(R.string.app_bottom_bar_label_chat),
+            onClick = openChat,
+            label = chatLabel,
             // M3는 아이콘 높이로 표시기 높이를 잡아 라벨을 내리므로, 레이아웃은 다른 아이콘과 같은 24로 두고 32로 넘쳐 그린다.
             icon = {
                 TangleFace(
@@ -76,9 +80,14 @@ internal fun AppBottomBar(
                     size = dimens.space8,
                 )
             },
+            // NavigationBarItem이 붙이는 Tab 역할과 "선택되지 않음" 낭독을 지운다. testTag가 지워지지 않게 바깥에 둔다.
             modifier = Modifier
-                .semantics { role = Role.Button }
-                .testTag(CHAT_FAB_TEST_TAG),
+                .testTag(CHAT_FAB_TEST_TAG)
+                .clearAndSetSemantics {
+                    role = Role.Button
+                    contentDescription = chatLabel
+                    onClick { openChat(); true }
+                },
         )
     }
 }

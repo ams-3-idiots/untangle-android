@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -19,7 +18,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-private val SnackbarShape = RoundedCornerShape(24.dp)
 private val SnackbarMinHeight = 48.dp
 private const val SNACKBAR_SHADOW_ALPHA = 0.1f
 
@@ -32,11 +30,12 @@ internal fun UntangleSnackbar(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
+    val shape = UntangleTheme.shapes.pill
     val shadowColor = colors.label.strong.copy(alpha = SNACKBAR_SHADOW_ALPHA)
     Row(
         modifier = modifier
-            .shadow(dimens.popElevation, SnackbarShape, ambientColor = shadowColor, spotColor = shadowColor)
-            .background(colors.background.basic, SnackbarShape)
+            .shadow(dimens.popElevation, shape, ambientColor = shadowColor, spotColor = shadowColor)
+            .background(colors.background.basic, shape)
             .heightIn(min = SnackbarMinHeight)
             .padding(start = dimens.space5, end = dimens.space4)
             .semantics(mergeDescendants = true) {},
