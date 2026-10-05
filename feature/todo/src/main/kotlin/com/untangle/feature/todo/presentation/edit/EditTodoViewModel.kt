@@ -23,7 +23,9 @@ import com.untangle.feature.todo.logTodoEditOpened
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
@@ -143,7 +145,7 @@ internal class EditTodoViewModel @Inject constructor(
             EditTodoContract.Intent.DeleteFromEdit -> {
                 val id = currentState.edit?.origin?.id
                 closeSheet()
-                id?.let { viewModelScope.launch { todoRepository.delete(it) } }
+                id?.let { viewModelScope.launch { withContext(NonCancellable) { todoRepository.delete(it) } } }
             }
         }
     }
@@ -179,7 +181,8 @@ internal class EditTodoViewModel @Inject constructor(
         closeSheet()
         if (edit != null) {
             viewModelScope.launch {
-                val result = saveTodoEditUseCase(edit.origin, edit.draft)
+                // 계획 탭 엔트리는 탭 전환으로 pop되어 VM이 지워진다 — 순차 쓰기를 반쯤 남기지 않는다.
+                val result = withContext(NonCancellable) { saveTodoEditUseCase(edit.origin, edit.draft) }
                 val saved = result.todo
                 val existingIds = edit.origin.subtasks.mapTo(mutableSetOf()) { it.id }
                 saved.subtasks.filter { it.id !in existingIds }.forEach { row ->

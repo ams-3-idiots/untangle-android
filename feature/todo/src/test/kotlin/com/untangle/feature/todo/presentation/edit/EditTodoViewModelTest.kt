@@ -97,6 +97,35 @@ class EditTodoViewModelTest {
     }
 
     @Test
+    fun `다른 할 일을 읽는 중에 원래 할 일로 돌아오면 늦게 온 결과가 초안을 덮지 않는다`() = runTest {
+        val slowRead = CompletableDeferred<Todo?>()
+        coEvery { todoRepository.getTodo("p2") } coAnswers { slowRead.await() }
+        val vm = viewModel()
+        vm.handleIntent(EditTodoContract.Intent.Open("p1"))
+        vm.handleIntent(EditTodoContract.Intent.DraftTitleChanged("고친 제목"))
+
+        vm.handleIntent(EditTodoContract.Intent.Open("p2"))
+        vm.handleIntent(EditTodoContract.Intent.Open("p1"))
+        slowRead.complete(todo(id = "p2"))
+
+        assertThat(vm.draft().title).isEqualTo("고친 제목")
+    }
+
+    @Test
+    fun `읽는 중에 닫으면 늦게 온 결과가 시트를 열지 않는다`() = runTest {
+        val slowRead = CompletableDeferred<Todo?>()
+        coEvery { todoRepository.getTodo("p2") } coAnswers { slowRead.await() }
+        val vm = viewModel()
+
+        vm.handleIntent(EditTodoContract.Intent.Open("p2"))
+        vm.handleIntent(EditTodoContract.Intent.Close)
+        slowRead.complete(todo(id = "p2"))
+
+        assertThat(vm.uiState.value.edit).isNull()
+        assertThat(analytics.ofType("task_detail_viewed")).isEmpty()
+    }
+
+    @Test
     fun `다른 날 할 일의 알림은 그 날짜 위의 시각으로 저장한다`() = runTest {
         coEvery { todoRepository.setRemindAt(any(), any()) } returns true
         val vm = viewModel(todo(id = "o1", plannedFor = otherDay))

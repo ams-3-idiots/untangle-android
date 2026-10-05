@@ -12,6 +12,7 @@ import com.untangle.core.ui.component.resolve
 import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.edit.EditTodoContract
 import com.untangle.feature.todo.presentation.edit.EditTodoViewModel
+import kotlinx.coroutines.launch
 
 /** [todoId]가 null이어도 늘 컴포즈한다 — 알림 거부 안내는 시트가 닫힌 뒤 비동기 저장에서 나온다. */
 @Composable
@@ -36,8 +37,9 @@ fun EditTodoSheetHost(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is EditTodoContract.SideEffect.Navigate -> onNavigate(effect.key)
+                // 스낵바가 사라질 때까지 기다리면 뒤의 Dismissed가 밀려 열린 id가 비지 않는다.
                 is EditTodoContract.SideEffect.ShowMessage ->
-                    onShowSnackbar(effect.message.resolve(context), null)
+                    launch { onShowSnackbar(effect.message.resolve(context), null) }
                 EditTodoContract.SideEffect.Dismissed -> currentOnDismiss()
             }
         }
