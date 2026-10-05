@@ -164,6 +164,9 @@ internal class TodoRepositoryImpl internal constructor(
         dao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
     }
 
+    override suspend fun getTodo(id: String): Todo? =
+        dao.getTask(id)?.toDomain()?.copy(subtasks = dao.observeSubtasks(id).first().map(TaskEntity::toSubtask))
+
     override suspend fun lastDayTodos(): List<Todo> {
         val lastDay = dao.lastRecordDay(logicalTodayKey(clock)) ?: return emptyList()
         return dao.getTasksPlannedFor(lastDay).map(TaskEntity::toDomain)

@@ -1,6 +1,7 @@
 package com.untangle.feature.todo.domain.model
 
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * @param subtasks 완료 포함 자식 행 — `data/`는 빈 리스트로 매핑하고 Repository가 붙인다.
@@ -18,4 +19,5 @@ internal data class Todo(
     val focusedSeconds: Int = 0,
     val completedAt: Instant? = null,
     val isSample: Boolean = false,
+    val plannedFor: LocalDate? = null,
 )

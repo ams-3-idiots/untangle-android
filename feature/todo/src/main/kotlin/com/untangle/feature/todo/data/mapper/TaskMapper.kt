@@ -6,6 +6,7 @@ import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * code↔enum은 explicit `when`으로만 — `valueOf`/`.name`/`.ordinal`은 컬럼 값을 enum 선언 순서에
@@ -23,6 +24,7 @@ internal fun TaskEntity.toDomain(): Todo = Todo(
     focusedSeconds = focusedSeconds,
     completedAt = completedAt.toInstantOrNull(),
     isSample = isSample,
+    plannedFor = plannedFor.toLocalDateOrNull(),
 )
 
 /**
@@ -41,6 +43,9 @@ internal fun TaskEntity.toSubtask(): Subtask = Subtask(
 
 private fun String?.toInstantOrNull(): Instant? =
     this?.let { stamp -> runCatchingCancellable { Instant.parse(stamp) }.getOrNull() }
+
+private fun String?.toLocalDateOrNull(): LocalDate? =
+    this?.let { day -> runCatchingCancellable { LocalDate.parse(day) }.getOrNull() }
 
 internal fun TaskStatus.toCode(): String = when (this) {
     TaskStatus.ACTIVE -> "active"
