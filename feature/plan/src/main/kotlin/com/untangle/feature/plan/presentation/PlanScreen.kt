@@ -13,13 +13,13 @@ import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.component.DayTimeline
+import com.untangle.feature.plan.presentation.component.EditTaskSheet
 import com.untangle.feature.plan.presentation.contract.PlanContract
 
 @Composable
 internal fun PlanScreen(
     state: PlanContract.State,
     onIntent: (PlanContract.Intent) -> Unit,
-    onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
@@ -40,10 +40,19 @@ internal fun PlanScreen(
         DayTimeline(
             state = state,
             onIntent = onIntent,
-            onOpenTask = onOpenTask,
+            onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
             modifier = Modifier
                 .weight(1f)
                 .padding(top = dimens.space3),
+        )
+    }
+
+    state.edit?.let {
+        EditTaskSheet(
+            draft = it.draft,
+            isDiscardDialogVisible = it.isDiscardDialogVisible,
+            isDirty = it.isDirty,
+            onIntent = onIntent,
         )
     }
 }
