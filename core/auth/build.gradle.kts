@@ -16,9 +16,9 @@ dependencies {
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
 
-    // 토큰의 영속 사본.
+    // 옛 계정 파일의 토큰을 untangle_auth로 옮기는 마이그레이션만 쓴다. #548에서 사라진다.
     implementation(projects.core.datastore)
-
+    implementation(libs.androidx.datastore.preferences)
 
     implementation(libs.kotlinx.coroutines.android)
 
