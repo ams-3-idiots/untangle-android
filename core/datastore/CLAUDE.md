@@ -4,12 +4,12 @@
 
 ## 역할
 - key-value 영속화 축(설정·토글·마커). 엔티티 데이터는 `core:database`(Room, SSOT)가 따로 맡는다.
-- **소유 원칙:** 여기엔 **여러 소비자가 공유하거나 계정/기기/설치 수명에 묶인 prefs**만 둔다. 한 피처 안에서만 쓰이고 수명도 그 피처가 정하는 값은 피처 `data/`가 소유한다. 단일 피처 전용이라도 계정 수명을 공유하면(예: 피드백 요청 마커, feature:todo) 여기 둔다 — `clear()` 한 번으로 함께 지워져야 하기 때문.
+- **소유 원칙:** 여기엔 **여러 소비자가 공유하거나 계정/기기/설치 수명에 묶인 prefs**만 둔다. 한 피처 안에서만 쓰이고 수명도 그 피처가 정하는 값은 피처 `data/`가 소유한다. 단일 피처 전용이라도 계정 수명을 공유하면(예: 피드백 요청 마커, feature:todo) 여기 둔다 — 로그아웃·앱 초기화에서 토큰과 함께 지워져야 하기 때문(`clear()`가 한 번에 지운다. 앱 초기화는 `clearFeedbackPrompt()`로도 지워 같은 두 키가 두 번 지워진다 — 무해한 중복).
 
 ## 여기 두는 것 — 수명 경계 = 파일 경계
 | 파일 | qualifier | 수명 | 담는 것 | 초기화 |
 | --- | --- | --- | --- | --- |
-| `untangle_user` | `@UserDataStore` | 계정 | 세션 토큰(`StoredSession`)·피드백 요청 마커·홈 카드 뷰의 덮어쓰기 값(`StoredHomeCardState`) | `UserPreferencesDataSource.clear()` — 강제 로그아웃·앱 초기화. 유일한 호출자는 `core:auth`의 `TokenManager.forgetSession()` |
+| `untangle_user` | `@UserDataStore` | 계정 | 세션 토큰(`StoredSession`)·피드백 요청 마커·홈 카드 뷰의 덮어쓰기 값(`StoredHomeCardState`) | `UserPreferencesDataSource.clear()` — 강제 로그아웃·앱 초기화. 유일한 호출자는 `core:auth`의 `TokenManager.forgetSession()`. 마커 두 키만 지우는 `clearFeedbackPrompt()`는 토큰 키를 건드리지 않아 인증 게이트를 뒤집지 않는다 |
 | `untangle_settings` | `@SettingsDataStore` | 기기 | 세션 리플레이 수집 여부·알림 권한 요청 횟수·리마인더 토글 | **없음**(어느 경로도 지우지 않는다) |
 | `untangle_install` | `@InstallDataStore` | 설치 | 유입 경로 캡처 마커·온보딩 완료 판정 마커 | **없음** |
 
@@ -21,8 +21,8 @@
 ## 소비처
 | 키 그룹 | 쓰기 | 읽기 |
 | --- | --- | --- |
-| 세션 토큰 | `core:auth`(`TokenManager`) | `core:auth`, `feature:chat`(`ChatHistoryWipe` — 세션 소실 관찰) |
-| `feedbackPrompt*` | `feature:todo` | `feature:todo` |
+| 세션 토큰 | `core:auth`(`TokenManager`) | `core:auth` |
+| `feedbackPrompt*` | `feature:todo`, `feature:settings`(앱 초기화의 `clearFeedbackPrompt()` — 지우기만) | `feature:todo` |
 | `home*`(`StoredHomeCardState` 여섯 키) | `feature:todo` | `feature:todo` — 여섯이 한 묶음이라 Flow 하나로 읽는다. `queueDay`가 나머지 다섯의 유효 여부를 정하므로 따로 읽지 않는다. `homeSentBackCounts`는 행동 id → 횟수 맵을 피처가 정한 형식(JSON)으로 직렬화한 문자열이고, 이 모듈은 그 안을 해석하지 않는다. **`clear()`가 지우지 않는다**: 가리키는 `tasks` 행이 함께 사라져 남은 id는 읽는 쪽 판정에서 걸러지고 날짜 키도 하루 뒤면 무효다 |
 | `sessionRecordingEnabled` | `feature:settings` | `core:analytics`(`feature:settings`의 `PrefsSessionRecordingPreference` 바인딩 경유) |
 | `notificationPermissionRequestCount` | `:app`, `feature:settings` | 같음 — 진입점을 구분하지 않는 하나의 카운터 |
