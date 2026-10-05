@@ -1,4 +1,4 @@
-package com.untangle.core.network
+package com.untangle.core.network.authenticator
 
 /**
  * Refresh seam. **non-suspend** — OkHttp `Authenticator`가 메인스레드 밖에서 동기 실행하므로
