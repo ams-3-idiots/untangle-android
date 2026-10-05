@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.untangle.core.common.time.defaultReminderTime
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCheckbox
@@ -89,7 +90,6 @@ import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.recentlyCompletedFirst
 import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch
 
 private val CardMargin = 16.dp
@@ -469,9 +469,9 @@ private fun AttributesCard(
             UntangleToggle(
                 checked = remindAt != null,
                 // 켤 때 다음 정각에서 시작한다 — 정본이 기본값을 정하지 않았고, 지난 시각을 실으면
-                // 켜자마자 못 쓰는 값이 된다(23시대의 0시는 논리적 하루가 04시에 끊겨 같은 하루다).
+                // 켜자마자 못 쓰는 값이 된다(23시대는 자정을 넘기지 않게 23:59).
                 onCheckedChange = { on ->
-                    val at = if (on) LocalTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1) else null
+                    val at = if (on) defaultReminderTime() else null
                     onIntent(TodoContract.Intent.DraftReminderChanged(at))
                 },
             )
