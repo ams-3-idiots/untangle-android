@@ -29,7 +29,7 @@ class TodoRepositoryImplTest {
 
     private val dao = mockk<TaskDao>(relaxUnitFun = true)
     private val userPreferences = mockk<UserPreferencesDataSource>(relaxed = true)
-    private val dayStart = LocalDateTime.of(2026, 9, 9, 4, 0)
+    private val dayStart = LocalDateTime.of(2026, 9, 9, 0, 0)
 
     private fun repositoryAt(nowLocal: LocalDateTime) =
         TodoRepositoryImpl(dao, userPreferences, Clock.fixed(nowLocal.toInstant(ZoneOffset.UTC), ZoneOffset.UTC))
@@ -190,10 +190,10 @@ class TodoRepositoryImplTest {
         val updatedSlot = slot<String>()
         coEvery { dao.setRemindAt(any(), any(), capture(updatedSlot)) } returns Unit
 
-        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-10T03:59:00Z"))
+        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-09T23:59:00Z"))
 
         assertThat(saved).isTrue()
-        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-10T03:59:00.000Z", any()) }
+        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-09T23:59:00.000Z", any()) }
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
         // edited_at을 쓰는 경로는 이 둘뿐 — 시각 지정이 AI locked 마커를 건드리면 안 된다.
         coVerify(exactly = 0) { dao.updateDetails(any(), any(), any(), any(), any(), any()) }
@@ -328,7 +328,7 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun restore_beforeFour_stampsThePreviousLogicalDay() = runTest {
+    fun restore_beforeMidnight_stampsThePreviousLogicalDay() = runTest {
         coEvery { dao.restore(any(), any(), any()) } returns 1
 
         val restored = repositoryAt(dayStart.minusMinutes(1)).restore("id1")
@@ -395,13 +395,13 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun observeHomeTasks_queriesTheLogicalToday_notTheCalendarDate() = runTest {
+    fun observeHomeTasks_queriesTheLogicalToday_atTheLastMinute() = runTest {
         // 딱 이 키로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
-        every { dao.observeHome("2026-01-30") } returns flowOf(emptyList())
+        every { dao.observeHome("2026-01-31") } returns flowOf(emptyList())
 
-        repositoryAt(LocalDateTime.of(2026, 1, 31, 3, 59)).observeHomeTasks().first()
+        repositoryAt(LocalDateTime.of(2026, 1, 31, 23, 59)).observeHomeTasks().first()
 
-        verify(exactly = 1) { dao.observeHome("2026-01-30") }
+        verify(exactly = 1) { dao.observeHome("2026-01-31") }
     }
 
     @Test
