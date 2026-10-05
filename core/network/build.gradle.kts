@@ -29,8 +29,6 @@ android {
 }
 
 dependencies {
-    implementation(projects.core.common)
-
     implementation(libs.retrofit.core)
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(platform(libs.okhttp.bom))
