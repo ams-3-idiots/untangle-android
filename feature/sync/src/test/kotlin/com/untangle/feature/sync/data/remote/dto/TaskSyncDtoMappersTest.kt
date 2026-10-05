@@ -42,6 +42,18 @@ class TaskSyncDtoMappersTest {
     }
 
     @Test
+    fun toEntityOrNull_takesPlannedTimeFromTheServerAndNeverFromTheExistingRow() {
+        val existing = entity().copy(plannedFor = "2026-09-22", plannedTime = "09:30")
+
+        assertThat(dto(plannedFor = "2026-09-23", plannedTime = "14:30").toEntityOrNull(existing)!!.plannedTime)
+            .isEqualTo("14:30")
+        assertThat(dto(plannedFor = "2026-09-23", plannedTime = null).toEntityOrNull(existing)!!.plannedTime)
+            .isNull()
+        assertThat(dto(plannedFor = "2026-09-23", plannedTime = "14:30").toEntityOrNull(existing = null)!!.plannedTime)
+            .isEqualTo("14:30")
+    }
+
+    @Test
     fun toEntityOrNull_usesLocalDefaultsWhenTheRowIsNewToThisDevice() {
         val applied = dto().toEntityOrNull(existing = null)!!
 
@@ -73,7 +85,9 @@ class TaskSyncDtoMappersTest {
 
     @Test
     fun toPatchRequest_carriesEveryMutableFieldAndLeavesTheImmutableOnesOut() {
-        val request = entity().copy(status = "done", completedAt = ROOM_AT).toPatchRequest()
+        val request = entity()
+            .copy(status = "done", completedAt = ROOM_AT, plannedFor = "2026-09-22", plannedTime = "14:30")
+            .toPatchRequest()
 
         // 서버 revision 이 우리가 아는 값과 같다는 전제 위에서 전부 싣는다 — 바뀐 필드를 추릴
         // 입력이 애초에 없다.
@@ -81,17 +95,20 @@ class TaskSyncDtoMappersTest {
         assertThat(request.completedAt).isEqualTo(ROOM_AT)
         assertThat(request.focusedSeconds).isEqualTo(540L)
         assertThat(request.updatedAt).isEqualTo(ROOM_AT)
+        assertThat(request.plannedTime).isEqualTo("14:30")
     }
 
     @Test
     fun toUpsertRequest_sendsTheStoredTimestampsUnchanged() {
-        val request = entity().toUpsertRequest(measurementStatus = "INSUFFICIENT_DATA")
+        val request = entity().copy(plannedFor = "2026-09-22", plannedTime = "14:30")
+            .toUpsertRequest(measurementStatus = "INSUFFICIENT_DATA")
 
         // 보내는 시점의 현재 시각으로 바꾸면 재시도마다 본문이 달라져 서버가 같은 요청으로
         // 알아보지 못한다.
         assertThat(request.createdAt).isEqualTo(ROOM_AT)
         assertThat(request.updatedAt).isEqualTo(ROOM_AT)
         assertThat(request.measurementStatus).isEqualTo("INSUFFICIENT_DATA")
+        assertThat(request.plannedTime).isEqualTo("14:30")
     }
 
     private fun dto(
@@ -104,9 +121,13 @@ class TaskSyncDtoMappersTest {
         deletedAt: String? = null,
         completedAt: String? = null,
         focusedSeconds: Long? = 540,
+        plannedFor: String? = null,
+        plannedTime: String? = null,
     ) = TaskDto(
         id = id,
         title = title,
+        plannedFor = plannedFor,
+        plannedTime = plannedTime,
         status = status,
         sortOrder = sortOrder,
         createdAt = createdAt,

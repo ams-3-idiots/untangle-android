@@ -18,7 +18,7 @@ import com.untangle.core.database.model.TaskSyncStateEntity
         TaskSyncStateEntity::class,
         FocusRecordUploadStateEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = true,
 )
 internal abstract class UntangleDatabase : RoomDatabase() {

@@ -68,6 +68,7 @@ internal abstract class TaskDaoTestBase {
         remindAt: String? = null,
         focusedSeconds: Int = 0,
         completedAt: String? = null,
+        plannedTime: String? = null,
     ) = TaskEntity(
         id = id,
         title = title,
@@ -86,6 +87,7 @@ internal abstract class TaskDaoTestBase {
         remindAt = remindAt,
         focusedSeconds = focusedSeconds,
         completedAt = completedAt,
+        plannedTime = plannedTime,
     )
 
     /** 자기참조 FK 때문에 부모가 자식보다 먼저 와야 한다. */

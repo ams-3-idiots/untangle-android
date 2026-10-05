@@ -14,6 +14,7 @@ internal data class TaskDto(
     val importance: Int? = null,
     val estimatedMinutes: Int? = null,
     val plannedFor: String? = null,
+    val plannedTime: String? = null,
     val status: String? = null,
     val parentId: String? = null,
     val sortOrder: Long? = null,
