@@ -45,6 +45,24 @@ class PlanRepositoryImplTest {
     }
 
     @Test
+    fun `날짜 줄의 점은 범위 양끝 날짜 키로 조회해 날짜 집합으로 돌려준다`() = runTest {
+        every { dao.observeDaysWithParents("2026-10-05", "2026-10-11") } returns flowOf(listOf("2026-10-05", "2026-10-07"))
+
+        val days = repository.observeDaysWithTasks(DAY, DAY.plusDays(6)).first()
+
+        assertThat(days).containsExactly(DAY, DAY.plusDays(2))
+        verify(exactly = 1) { dao.observeDaysWithParents("2026-10-05", "2026-10-11") }
+        confirmVerified(dao)
+    }
+
+    @Test
+    fun `날짜로 읽을 수 없는 문자열은 점에서 버린다`() = runTest {
+        every { dao.observeDaysWithParents(any(), any()) } returns flowOf(listOf("2026-10-05", "garbage", ""))
+
+        assertThat(repository.observeDaysWithTasks(DAY, DAY.plusDays(6)).first()).containsExactly(DAY)
+    }
+
+    @Test
     fun `체크는 active에서 done으로 바꾸고 완료 시각과 수정 시각에 같은 now를 쓴다`() = runTest {
         coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns row("a")
 
