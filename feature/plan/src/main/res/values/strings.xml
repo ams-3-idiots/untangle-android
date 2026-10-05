@@ -1,5 +1,14 @@
 <resources>
     <string name="plan_title">계획</string>
+    <string name="plan_header_year_month">%1$d년 %2$d월</string>
+    <string name="plan_week_day_mon">월</string>
+    <string name="plan_week_day_tue">화</string>
+    <string name="plan_week_day_wed">수</string>
+    <string name="plan_week_day_thu">목</string>
+    <string name="plan_week_day_fri">금</string>
+    <string name="plan_week_day_sat">토</string>
+    <string name="plan_week_day_sun">일</string>
+    <string name="plan_week_cd_day">%1$d월 %2$d일 %3$s요일</string>
     <string name="plan_hour_am">오전 %1$d시</string>
     <string name="plan_hour_pm">오후 %1$d시</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>
@@ -17,4 +26,14 @@
     <string name="plan_snackbar_check_failed">완료를 저장하지 못했어요</string>
     <string name="plan_snackbar_add_failed">할 일을 추가하지 못했어요</string>
     <string name="plan_snackbar_reminder_past">이미 지난 시각이라 알림을 저장하지 않았어요</string>
+    <string name="plan_date_sheet_title">날짜</string>
+    <string name="plan_date_sheet_next_week">다음 주</string>
+    <string name="plan_date_sheet_time">시간</string>
+    <string name="plan_date_sheet_remind">알림</string>
+    <string name="plan_date_sheet_none">없음</string>
+    <string name="plan_date_sheet_cd_close">닫기</string>
+    <string name="plan_date_sheet_cd_confirm">확인</string>
+    <string name="plan_date_sheet_cd_prev_month">이전 달</string>
+    <string name="plan_date_sheet_cd_next_month">다음 달</string>
+    <string name="plan_date_sheet_cd_clear_time">시작 시각 지우기</string>
 </resources>

@@ -28,6 +28,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -44,6 +47,8 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.AttributeChip
 import com.untangle.core.ui.component.EstimatePickerChip
 import com.untangle.core.ui.component.MemoToggleChip
+import com.untangle.core.ui.component.clockHour12
+import com.untangle.core.ui.component.isAfternoon
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.RelativeDay
@@ -56,18 +61,21 @@ import kotlinx.coroutines.flow.first
 internal fun PlanAddSheet(
     add: PlanAddUiState,
     onMinutesChange: (Int?) -> Unit,
+    onScheduleConfirm: (LocalDate, LocalTime?) -> Unit,
     onSubmit: (title: String, memo: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var titleDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var memoDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var memoVisible by rememberSaveable { mutableStateOf(false) }
+    var dateSheetOpen by rememberSaveable { mutableStateOf(false) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocus = remember { FocusRequester() }
     val memoFocus = remember { FocusRequester() }
     // 칩 탭만 세우는 1회성 요청 — memoVisible을 키로 쓰면 구성 변경 복원 때도 발화해 제목 포커스와 경합한다.
     var pendingMemoFocus by remember { mutableStateOf(false) }
+    var pendingTitleFocus by remember { mutableStateOf(false) }
 
     LaunchedEffect(sheetState) {
         // 포커스는 시트 안착 후. 첫 프레임에 요청하면 IME가 진입 애니메이션과 겹쳐 시트가 출렁인다.
@@ -82,6 +90,25 @@ internal fun PlanAddSheet(
     }
 
     UntangleBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        // 핸들은 이 시트의 window 안에서 읽는다 — 바깥에서 읽으면 메인 window를 가리킨다.
+        val keyboard = LocalSoftwareKeyboardController.current
+        val focusManager = LocalFocusManager.current
+        val windowInfo = LocalWindowInfo.current
+
+        LaunchedEffect(pendingTitleFocus) {
+            if (pendingTitleFocus) {
+                // 날짜 시트 창이 사라지고 이 창이 포커스를 되찾은 뒤에 요청해야 키보드가 이 창에 붙는다.
+                snapshotFlow { windowInfo.isWindowFocused }.first { it }
+                titleFocus.requestFocus()
+                keyboard?.show()
+                pendingTitleFocus = false
+            }
+        }
+        val closeDateSheet = {
+            dateSheetOpen = false
+            pendingTitleFocus = true
+        }
+
         PlanAddSheetContent(
             add = add,
             title = titleDraft,
@@ -97,11 +124,29 @@ internal fun PlanAddSheet(
             titleFocus = titleFocus,
             memoFocus = memoFocus,
             onMinutesChange = onMinutesChange,
+            onDateClick = {
+                keyboard?.hide()
+                focusManager.clearFocus(force = true)
+                dateSheetOpen = true
+            },
             onSubmit = {
                 val trimmed = titleDraft.text.trim()
                 if (trimmed.isNotEmpty()) onSubmit(trimmed, memoDraft.text)
             },
         )
+        if (dateSheetOpen) {
+            DateSheet(
+                day = add.day,
+                startTime = add.startTime,
+                remindBeforeMinutes = null,
+                today = add.today,
+                onConfirm = { day, time ->
+                    onScheduleConfirm(day, time)
+                    closeDateSheet()
+                },
+                onDismiss = closeDateSheet,
+            )
+        }
     }
 }
 
@@ -118,6 +163,7 @@ private fun PlanAddSheetContent(
     titleFocus: FocusRequester,
     memoFocus: FocusRequester,
     onMinutesChange: (Int?) -> Unit,
+    onDateClick: () -> Unit,
     onSubmit: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -172,7 +218,7 @@ private fun PlanAddSheetContent(
                 AttributeChip(
                     label = dayChipLabel(add),
                     icon = UntangleIcons.Calendar,
-                    onClick = null,
+                    onClick = onDateClick,
                     background = colors.background.gray,
                     contentColor = colors.label.neutral,
                     textStyle = UntangleTheme.typography.label1,
@@ -207,14 +253,15 @@ private fun dayChipLabel(add: PlanAddUiState): String {
         null -> stringResource(R.string.plan_add_day_month_day, add.day.monthValue, add.day.dayOfMonth)
     }
     val time = add.startTime ?: return day
-    val hour = if (time.hour % 12 == 0) 12 else time.hour % 12
-    val clock = stringResource(
-        if (time.hour < 12) R.string.plan_add_time_am else R.string.plan_add_time_pm,
-        hour,
-        time.minute,
-    )
-    return stringResource(R.string.plan_add_day_with_time, day, clock)
+    return stringResource(R.string.plan_add_day_with_time, day, clockLabel(time))
 }
+
+@Composable
+internal fun clockLabel(time: LocalTime): String = stringResource(
+    if (isAfternoon(time)) R.string.plan_add_time_pm else R.string.plan_add_time_am,
+    clockHour12(time),
+    time.minute,
+)
 
 private val PreviewDay: LocalDate = LocalDate.of(2026, 9, 29)
 
@@ -234,6 +281,7 @@ private fun PlanAddSheetEmptyPreview() {
                 titleFocus = remember { FocusRequester() },
                 memoFocus = remember { FocusRequester() },
                 onMinutesChange = {},
+                onDateClick = {},
                 onSubmit = {},
             )
         }
@@ -261,6 +309,7 @@ private fun PlanAddSheetFilledPreview() {
                 titleFocus = remember { FocusRequester() },
                 memoFocus = remember { FocusRequester() },
                 onMinutesChange = {},
+                onDateClick = {},
                 onSubmit = {},
             )
         }
