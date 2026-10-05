@@ -4,10 +4,10 @@ import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.presentation.timeline.BlockPlacement
+import com.untangle.feature.plan.presentation.timeline.blockHeightDp
+import com.untangle.feature.plan.presentation.timeline.blockTopDp
 import com.untangle.feature.plan.presentation.timeline.placeBlocks
-import com.untangle.feature.plan.presentation.util.blockHeightDp
-import com.untangle.feature.plan.presentation.util.blockTopDp
-import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
+import com.untangle.feature.plan.presentation.timeline.showsSubtaskMeta
 import java.time.LocalDate
 
 internal interface PlanContract {

@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.presentation.util
+package com.untangle.feature.plan.presentation.timeline
 
 internal const val HOUR_HEIGHT_DP = 52f
 internal const val BLOCK_INSET_DP = 2f
