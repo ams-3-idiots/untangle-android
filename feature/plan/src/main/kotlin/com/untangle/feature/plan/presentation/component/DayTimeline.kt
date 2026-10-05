@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.presentation.component
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,13 +17,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlin.math.max
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
 private val GridLineColor = Color(0xFFECECF1)
@@ -88,10 +90,14 @@ internal fun DayTimeline(
             val day = state.day
             val initialScroll = state.restoredScrollPx
                 ?: density.scrollPxFor(state.scrollTarget(now), viewportPx)
-            val scrollState = rememberScrollState(initialScroll)
+            // 설정 화면으로 나가는 전환 중에는 하단 바가 사라져 뷰포트가 커지고 값이 낮아진 maxValue로 깎인다.
+            // 그래서 떠날 때 값(onDispose·rememberSaveable)을 쓰지 않고, 스크롤이 멈출 때마다 저장한 값만 복원한다.
+            val scrollState = remember { ScrollState(initialScroll) }
 
-            DisposableEffect(scrollState) {
-                onDispose { currentOnIntent(PlanContract.Intent.SaveScroll(day, scrollState.value)) }
+            LaunchedEffect(scrollState) {
+                snapshotFlow { scrollState.isScrollInProgress }
+                    .filter { !it }
+                    .collect { currentOnIntent(PlanContract.Intent.SaveScroll(day, scrollState.value)) }
             }
 
             Box(
