@@ -40,6 +40,11 @@ internal class PlanRepositoryImpl internal constructor(
     override fun observeDay(day: LocalDate): Flow<List<PlanTask>> =
         taskDao.observePlanDay(day.toString()).map { it.toPlanTasks() }
 
+    override fun observeDaysWithTasks(from: LocalDate, to: LocalDate): Flow<Set<LocalDate>> =
+        taskDao.observeDaysWithParents(from.toString(), to.toString()).map { days ->
+            days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
+        }
+
     override suspend fun setDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean {
         val now = Instant.now(clock).toUtcIsoMillis()
         return taskDao.transitionStatusOfPlannedParent(

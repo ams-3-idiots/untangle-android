@@ -13,6 +13,8 @@ internal interface PlanRepository {
 
     fun observeDay(day: LocalDate): Flow<List<PlanTask>>
 
+    fun observeDaysWithTasks(from: LocalDate, to: LocalDate): Flow<Set<LocalDate>>
+
     suspend fun setDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean
 
     suspend fun addTask(
