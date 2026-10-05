@@ -335,6 +335,30 @@ internal class TaskDaoArchiveTest : TaskDaoTestBase() {
     }
 
     @Test
+    fun restore_clearsPlannedTime() = runTest {
+        seed(task(id = "arch", plannedFor = DAY_PREV, status = "archived", plannedTime = "09:30"))
+
+        dao.restore("arch", plannedFor = TODAY, updatedAt = T1)
+
+        val row = dao.getTask("arch")!!
+        assertThat(row.plannedFor).isEqualTo(TODAY)
+        assertThat(row.plannedTime).isNull()
+        assertThat(row.updatedAt).isEqualTo(T1)
+    }
+
+    @Test
+    fun restore_thatChangesNothingKeepsTheTime() = runTest {
+        seed(task(id = "live", plannedFor = DAY_PREV, status = "active", plannedTime = "09:30"))
+
+        assertThat(dao.restore("live", plannedFor = TODAY, updatedAt = T1)).isEqualTo(0)
+
+        val row = dao.getTask("live")!!
+        assertThat(row.plannedFor).isEqualTo(DAY_PREV)
+        assertThat(row.plannedTime).isEqualTo("09:30")
+        assertThat(row.updatedAt).isEqualTo(T0)
+    }
+
+    @Test
     fun restore_affectsOnlyTheTargetRow() = runTest {
         seed(
             task(id = "a", plannedFor = DAY_PREV, status = "archived", sortOrder = 1024),

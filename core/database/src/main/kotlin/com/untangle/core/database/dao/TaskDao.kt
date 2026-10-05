@@ -9,7 +9,11 @@ import androidx.room.Upsert
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.flow.Flow
 
-/** 새 읽기 쿼리에도 `deleted_at IS NULL` 가드가 필수다(soft delete 불변식) — 예외는 [observeRemindable]. */
+/**
+ * 새 읽기 쿼리에도 `deleted_at IS NULL` 가드가 필수다(soft delete 불변식). 지워진 행을 일부러 읽는 예외는
+ * [nextSortOrder]·[parentIdOf]·[observeRemindable]·[getCreatedAtStamps]·[getPendingSync]·[getAllIds]·
+ * [getTaskIncludingDeleted]뿐이고, 각자의 이유는 그 KDoc에 있다.
+ */
 @Dao
 interface TaskDao {
 
@@ -258,6 +262,10 @@ interface TaskDao {
     )
     suspend fun completeParentIfSubtasksDone(subtaskId: String, completedAt: String, updatedAt: String): Int
 
+    /**
+     * soft delete 가드의 예외다 — [completeParentIfSubtasksDone]의 서브쿼리와 같은 행을 골라야 한다. 한쪽에만
+     * 가드를 걸면 부모는 완료됐는데 그 부모 id가 null로 나온다.
+     */
     @Query("SELECT parent_id FROM tasks WHERE id = :id")
     suspend fun parentIdOf(id: String): String?
 
@@ -274,15 +282,42 @@ interface TaskDao {
      * 보관함 되돌리기. `planned_for`를 함께 재스탬프해야 한다 — 상태만 뒤집으면 지난 배정일에
      * 묶인 채 활성이 되어 홈(날짜 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
      * `completed_at` 도 함께 비운다 — 완료가 아닌 행에 완료 시각이 남으면 두 값이 어긋난다.
+     * 시작 시각도 비운다 — 날짜가 바뀌면 서버가 시각을 지우므로 기기도 같은 결과여야 한다.
      */
+    @Transaction
+    suspend fun restore(id: String, plannedFor: String, updatedAt: String): Int {
+        val changed = reopenArchived(id, updatedAt)
+        if (changed == 1) setPlannedDateTime(id, plannedFor, null, updatedAt)
+        return changed
+    }
+
+    /** [restore]만 부른다 — 날짜·시각은 [setPlannedDateTime]이 쓴다. */
     @Query(
         """
         UPDATE tasks
-        SET status = 'active', planned_for = :plannedFor, completed_at = NULL, updated_at = :updatedAt
+        SET status = 'active', completed_at = NULL, updated_at = :updatedAt
         WHERE id = :id AND status = 'archived' AND deleted_at IS NULL AND parent_id IS NULL
         """,
     )
-    suspend fun restore(id: String, plannedFor: String, updatedAt: String): Int
+    suspend fun reopenArchived(id: String, updatedAt: String): Int
+
+    /**
+     * 사용자·AI가 `planned_for`·`planned_time`을 바꾸는 유일한 길(세 칸을 한 문장으로 쓴다).
+     * 시각은 `HH:mm` 문자열로 받는다. 날짜 없이 시각만 받으면 거절한다.
+     */
+    suspend fun setPlannedDateTime(id: String, plannedFor: String?, plannedTime: String?, updatedAt: String) {
+        require(plannedFor != null || plannedTime == null) { "planned_time needs planned_for" }
+        writePlannedDateTime(id, plannedFor, plannedTime, updatedAt)
+    }
+
+    /** [setPlannedDateTime]만 부른다. `planned_for`를 쓰는 SET 절은 이것 하나다. */
+    @Query(
+        """
+        UPDATE tasks SET planned_for = :plannedFor, planned_time = :plannedTime, updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun writePlannedDateTime(id: String, plannedFor: String?, plannedTime: String?, updatedAt: String)
 
     /**
      * 일괄 UPDATE는 행 신원을 남기지 않으므로, 리셋된 행을 알아야 하면 실행 **전에** 여기서 읽는다.

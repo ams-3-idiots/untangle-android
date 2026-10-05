@@ -40,7 +40,7 @@
 - 서버가 내려준 `focusedSeconds` 를 기기 누적값과 더하거나 구간 합으로 재계산하지 않는다. 집중 시간의 정본은 기기의 `tasks.focused_seconds` 다.
 - `If-Match` 에는 저장한 `last_server_revision` 을 **큰따옴표로 감싸** 보낸다. 값이 없는 행은 그 요청을 보내지 않고 생성 경로로 간다.
 - 요청에 싣는 시각은 Room 에 저장된 값 그대로다. 보내는 시점의 현재 시각으로 바꾸면 재시도마다 본문이 달라져 서버가 같은 요청으로 알아보지 못한다.
-- 서버 값을 기존 행에 반영할 때 `due_date`·`due_time`·`reminder_minutes_before`·`source_excerpt`·`edited_at` 을 null 로 덮지 않는다. 이번 계약의 범위 밖이라 서버가 값을 모른다.
+- 서버 값을 기존 행에 반영할 때 `due_date`·`due_time`·`reminder_minutes_before`·`source_excerpt`·`edited_at` 을 null 로 덮지 않는다. 이번 계약의 범위 밖이라 서버가 값을 모른다. `plannedTime` 은 반대로 서버 값을 따르고 기존 행에서 넘겨받지 않는다 — 넘겨받으면 서버가 지운 시각이 기기에 남는다. 생성·PATCH 요청은 `plannedFor` 와 `plannedTime` 을 함께 싣고, 값이 없으면 키를 빼지 않고 명시적 null 로 싣는다.
 - 응답 배열의 순서에 기대지 않고 `id` 로 로컬 행과 맞춘다. 요청한 id 집합에서 응답에 온 id 를 뺀 것이 미발견 id 이고, 그것만으로 로컬 행을 지우지 않는다.
 - 한 요청의 크기는 ID 대조 1~200(기본 100), 상세 일괄 조회 100 이다.
 - 구간은 **할 일 전송이 끝난 뒤에** 올리고, 올리기 전에 `task_id` 와 `root_task_id` 가 서버에 있는지 확인한다. 그 시점에 서버에 없는 할 일은 이번 실행에서 못 올린 할 일이라, 보내 봐야 결과가 같고 왕복만 는다.

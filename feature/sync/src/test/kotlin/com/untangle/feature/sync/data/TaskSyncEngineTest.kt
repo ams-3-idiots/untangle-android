@@ -18,6 +18,8 @@ import com.untangle.feature.sync.data.remote.dto.TaskDeletedResponse
 import com.untangle.feature.sync.data.remote.dto.TaskDto
 import com.untangle.feature.sync.data.remote.dto.TaskIdDto
 import com.untangle.feature.sync.data.remote.dto.TaskIdsResponse
+import com.untangle.feature.sync.data.remote.dto.TaskPatchRequest
+import com.untangle.feature.sync.data.remote.dto.TaskUpsertRequest
 import io.mockk.Ordering
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -235,6 +237,64 @@ class TaskSyncEngineTest {
         assertThat(states.last { it.taskId == ID }.syncedUpdatedAt).isEqualTo(NOW)
     }
 
+    @Test
+    fun aServerPlannedTimeIsStoredAsTheSameString() = runTest {
+        serverHas(TaskIdDto(id = ID, revision = 3))
+        coEvery { taskDao.getAllIds() } returns listOf(ID)
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, revision = 2, synced = OLD))
+        coEvery { remote.batchRead(listOf(ID)) } returns listOf(
+            serverRow(ID, revision = 3, plannedFor = "2026-09-22", plannedTime = "14:30"),
+        )
+
+        engine.runOnce()
+
+        val written = slot<TaskEntity>()
+        coVerify { taskDao.upsert(capture(written)) }
+        assertThat(written.captured.plannedFor).isEqualTo("2026-09-22")
+        assertThat(written.captured.plannedTime).isEqualTo("14:30")
+    }
+
+    @Test
+    fun aWipedLocalCacheIsRestoredWithTheServersDateAndTime() = runTest {
+        serverHas(TaskIdDto(id = ID, revision = 1))
+        coEvery { remote.batchRead(listOf(ID)) } returns listOf(
+            serverRow(ID, plannedFor = "2026-09-22", plannedTime = "14:30"),
+        )
+
+        engine.runOnce()
+
+        val written = slot<TaskEntity>()
+        coVerify { taskDao.upsert(capture(written)) }
+        assertThat(written.captured.plannedFor).isEqualTo("2026-09-22")
+        assertThat(written.captured.plannedTime).isEqualTo("14:30")
+    }
+
+    @Test
+    fun aPatchCarriesPlannedForAndPlannedTimeTogether() = runTest {
+        pendingForUpload(row(ID, updatedAt = NOW, plannedFor = "2026-09-22", plannedTime = "16:00"))
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, 1))
+        coEvery { remote.patchTask(ID, 1, any()) } returns serverRow(ID, revision = 2)
+
+        engine.runOnce()
+
+        val body = slot<TaskPatchRequest>()
+        coVerify { remote.patchTask(ID, 1, capture(body)) }
+        assertThat(body.captured.plannedFor).isEqualTo("2026-09-22")
+        assertThat(body.captured.plannedTime).isEqualTo("16:00")
+    }
+
+    @Test
+    fun aCreateRequestCarriesTheDevicesPlannedTime() = runTest {
+        pendingForUpload(row(ID, updatedAt = NOW, plannedFor = "2026-09-22", plannedTime = "14:30"))
+        coEvery { remote.createTask(any()) } returns TaskCreatedResponse(id = ID, revision = 1)
+
+        engine.runOnce()
+
+        val request = slot<TaskUpsertRequest>()
+        coVerify(exactly = 1) { remote.createTask(capture(request)) }
+        assertThat(request.captured.plannedTime).isEqualTo("14:30")
+    }
+
     private fun serverHas(vararg items: TaskIdDto) {
         coEvery { remote.taskIds(null, any()) } returns TaskIdsResponse(items.toList(), null)
     }
@@ -302,9 +362,13 @@ class TaskSyncEngineTest {
         deletedAt: String? = null,
         focusedSeconds: Int = 0,
         parentId: String? = null,
+        plannedFor: String? = null,
+        plannedTime: String? = null,
     ) = TaskEntity(
         id = id,
         title = "할 일",
+        plannedFor = plannedFor,
+        plannedTime = plannedTime,
         parentId = parentId,
         sortOrder = 1024,
         createdAt = OLD,
@@ -319,9 +383,13 @@ class TaskSyncEngineTest {
         parentId: String? = null,
         focusedSeconds: Long = 0,
         revision: Long = 1,
+        plannedFor: String? = null,
+        plannedTime: String? = null,
     ) = TaskDto(
         id = id,
         title = title,
+        plannedFor = plannedFor,
+        plannedTime = plannedTime,
         status = "active",
         parentId = parentId,
         sortOrder = 1024,

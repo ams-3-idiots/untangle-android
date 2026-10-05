@@ -102,6 +102,12 @@ class LogicalDayTest {
     }
 
     @Test
+    fun toPlannedTimeKey_keepsOnlyHoursAndMinutes() {
+        assertThat(LocalTime.of(9, 5, 59, 123_000_000).toPlannedTimeKey()).isEqualTo("09:05")
+        assertThat(LocalTime.MIDNIGHT.toPlannedTimeKey()).isEqualTo("00:00")
+    }
+
+    @Test
     fun atLogicalToday_smallHours_landOnTodayNotTomorrow() {
         val clock = clockAt(2026, 6, 10, 12, 0)
 
