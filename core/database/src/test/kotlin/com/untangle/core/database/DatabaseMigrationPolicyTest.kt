@@ -1,10 +1,12 @@
 package com.untangle.core.database
 
 import android.content.Context
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.di.buildUntangleDatabase
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -253,6 +255,59 @@ class DatabaseMigrationPolicyTest {
         assertThat(dueColumns).containsExactly("2026-06-01", "09:00", 30).inOrder()
     }
 
+    @Test
+    fun `a shipped version 11 database gets its archived parents back as active without touching their day`() {
+        seedVersion11ArchivedDatabase()
+
+        val revived = migrateAndReadTasks().getValue("revived")
+
+        assertThat(revived.status).isEqualTo("active")
+        assertThat(revived.completedAt).isNull()
+        assertThat(revived.updatedAt).isGreaterThan(SEEDED_AT)
+        assertThat(revived.updatedAt).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z")
+        assertThat(revived.plannedFor).isEqualTo(PLANNED_FOR)
+        assertThat(revived.remindAt).isEqualTo(REMIND_AT)
+        assertThat(revived.editedAt).isEqualTo(EDITED_AT)
+    }
+
+    @Test
+    fun `the version 12 migration leaves deleted, child, active and done rows alone`() {
+        seedVersion11ArchivedDatabase()
+        val untouched = mapOf(
+            "archived-deleted" to "archived",
+            "archived-child" to "archived",
+            "revived-child" to "done",
+            "active-parent" to "active",
+            "done-parent" to "done",
+        )
+        val before = readSeededTasks().filterKeys(untouched::containsKey)
+
+        val after = migrateAndReadTasks().filterKeys(untouched::containsKey)
+
+        assertThat(after.mapValues { it.value.status }).isEqualTo(untouched)
+        assertThat(after).isEqualTo(before)
+    }
+
+    @Test
+    fun `the version 12 migration keeps the sync state rows and queues only the revived parent for upload`() = runTest {
+        seedVersion11ArchivedDatabase()
+        val database = buildUntangleDatabase(context, DB_NAME)
+
+        val (syncedStamps, pendingIds) = try {
+            val stamps = database.openHelper.writableDatabase
+                .query("SELECT task_id, synced_updated_at FROM task_sync_state")
+                .use { cursor ->
+                    buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getString(1)) }
+                }
+            Pair(stamps, database.taskDao().getPendingSync(limit = -1).map { it.id })
+        } finally {
+            database.close()
+        }
+
+        assertThat(syncedStamps).isEqualTo(ARCHIVED_SEED_TASK_IDS.associateWith { SEEDED_AT })
+        assertThat(pendingIds).containsExactly("revived")
+    }
+
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
         val file = context.getDatabasePath(DB_NAME)
@@ -374,6 +429,60 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
+    private fun seedVersion11ArchivedDatabase() {
+        val file = context.getDatabasePath(DB_NAME)
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            VERSION_11_DDL.forEach(db::execSQL)
+            db.execSQL(
+                """
+                INSERT INTO tasks
+                    (id, title, parent_id, status, sort_order, created_at, updated_at, deleted_at,
+                     completed_at, planned_for, remind_at, edited_at)
+                VALUES ('revived', 'an archived parent', NULL, 'archived', 1024, '$SEEDED_AT', '$SEEDED_AT', NULL,
+                        '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT', '$EDITED_AT'),
+                       ('archived-deleted', 'a deleted archived parent', NULL, 'archived', 2048, '$SEEDED_AT',
+                        '$SEEDED_AT', '$DELETED_AT', '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT',
+                        '$EDITED_AT'),
+                       ('active-parent', 'an active parent', NULL, 'active', 3072, '$SEEDED_AT', '$SEEDED_AT', NULL,
+                        NULL, '$PLANNED_FOR', '$REMIND_AT', '$EDITED_AT'),
+                       ('archived-child', 'an archived subtask', 'active-parent', 'archived', 1024, '$SEEDED_AT',
+                        '$SEEDED_AT', NULL, '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT',
+                        '$EDITED_AT'),
+                       ('done-parent', 'a done parent', NULL, 'done', 4096, '$SEEDED_AT', '$SEEDED_AT', NULL,
+                        '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT', '$EDITED_AT'),
+                       ('revived-child', 'a done subtask of the revived parent', 'revived', 'done', 1024,
+                        '$SEEDED_AT', '$SEEDED_AT', NULL, '$COMPLETED_AT', '$PLANNED_FOR', NULL, NULL)
+                """,
+            )
+            ARCHIVED_SEED_TASK_IDS.forEach { id ->
+                db.execSQL(
+                    """
+                    INSERT INTO task_sync_state (task_id, measurement_status, synced_updated_at)
+                    VALUES ('$id', 'INSUFFICIENT_DATA', '$SEEDED_AT')
+                    """,
+                )
+            }
+            db.version = 11
+        }
+    }
+
+    private fun readSeededTasks(): Map<String, TaskRow> =
+        SQLiteDatabase.openDatabase(
+            context.getDatabasePath(DB_NAME).path,
+            null,
+            SQLiteDatabase.OPEN_READONLY,
+        ).use { db -> db.rawQuery(TASK_ROWS_SQL, null).use { it.toTaskRows() } }
+
+    private fun migrateAndReadTasks(): Map<String, TaskRow> {
+        val database = buildUntangleDatabase(context, DB_NAME)
+        return try {
+            database.openHelper.writableDatabase.query(TASK_ROWS_SQL).use { it.toTaskRows() }
+        } finally {
+            database.close()
+        }
+    }
+
     private fun readSeededRowCount(): Int =
         SQLiteDatabase.openDatabase(
             context.getDatabasePath(DB_NAME).path,
@@ -386,6 +495,14 @@ class DatabaseMigrationPolicyTest {
         const val SEEDED_TITLE = "a task the user typed"
         const val SEEDED_AT = "2026-01-01T00:00:00.000Z"
         const val DELETED_AT = "2026-02-02T02:02:02.000Z"
+        const val COMPLETED_AT = "2026-01-03T00:00:00.000Z"
+        const val EDITED_AT = "2026-01-02T00:00:00.000Z"
+        const val REMIND_AT = "2026-06-01T00:30:00.000Z"
+        const val PLANNED_FOR = "2026-06-01"
+        val ARCHIVED_SEED_TASK_IDS =
+            listOf("revived", "archived-deleted", "active-parent", "archived-child", "done-parent", "revived-child")
+        const val TASK_ROWS_SQL =
+            "SELECT id, status, completed_at, updated_at, planned_for, remind_at, edited_at FROM tasks"
 
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
@@ -474,6 +591,31 @@ class DatabaseMigrationPolicyTest {
             "CREATE INDEX IF NOT EXISTS `index_focus_records_root_task_id` ON `focus_records` (`root_task_id`)",
             "CREATE INDEX IF NOT EXISTS `index_focus_records_started_at` ON `focus_records` (`started_at`)",
         ) + TASK_SYNC_STATE_DDL + FOCUS_RECORD_UPLOAD_STATE_DDL
+    }
+}
+
+private data class TaskRow(
+    val status: String,
+    val completedAt: String?,
+    val updatedAt: String,
+    val plannedFor: String?,
+    val remindAt: String?,
+    val editedAt: String?,
+)
+
+private fun Cursor.toTaskRows(): Map<String, TaskRow> = buildMap {
+    while (moveToNext()) {
+        put(
+            getString(0),
+            TaskRow(
+                status = getString(1),
+                completedAt = getString(2),
+                updatedAt = getString(3),
+                plannedFor = getString(4),
+                remindAt = getString(5),
+                editedAt = getString(6),
+            ),
+        )
     }
 }
 

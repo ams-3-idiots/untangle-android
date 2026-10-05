@@ -54,14 +54,11 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
     }
 
     @Test
-    fun observeHome_includesOldDatedChildrenOfARestoredParent() = runTest {
+    fun observeHome_includesOldDatedChildrenOfATodayParent() = runTest {
         seed(
-            task(id = "carried", plannedFor = DAY_PREV, sortOrder = 1024),
+            task(id = "carried", plannedFor = TODAY, sortOrder = 1024),
             task(id = "carriedChild", parentId = "carried", plannedFor = DAY_PREV, sortOrder = 1024),
         )
-
-        dao.archiveStaleActive(today = TODAY, updatedAt = T1)
-        dao.restore("carried", plannedFor = TODAY, updatedAt = T1)
 
         assertThat(dao.getTask("carriedChild")!!.plannedFor).isEqualTo(DAY_PREV)
         assertThat(dao.observeHome(TODAY).first().map { it.id })

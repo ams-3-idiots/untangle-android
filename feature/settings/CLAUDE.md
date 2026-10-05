@@ -51,7 +51,7 @@
 | 모듈 | 이 모듈이 쓰는 것 |
 |---|---|
 | `:core:navigation` | `SettingsRoute`·`PrivacyRoute`·`NotificationSettingsRoute` NavKey |
-| `:core:ui` | `UntangleReportSheet`(chat과 공동 소비) · `UntangleScreenHeader`(보관함과 공동 소비) |
+| `:core:ui` | `UntangleReportSheet`(chat과 공동 소비) · `UntangleScreenHeader`(소비처는 settings뿐) |
 | `:core:datastore` | 기기 수명 설정 prefs(`sessionRecordingEnabled`·`reminderEnabled`·`notificationPermissionRequestCount`) |
 | `:core:database` | 초기화가 지우는 `TaskDao`·`FocusRecordDao` |
 | `:core:auth` | `forgetSession()` 소유자 — 계정 prefs는 이 경로로만 비운다 |

@@ -34,7 +34,6 @@ internal class TaskDaoDeleteTest : TaskDaoTestBase() {
 
         assertThat(dao.observeHome(DAY).first().map { it.id })
             .containsExactly("liveTop", "doneLive", "subLive").inOrder()
-        assertThat(dao.observeArchived().first().map { it.id }).containsExactly("archLive")
         assertThat(dao.observeSubtasks("liveTop").first().map { it.id }).containsExactly("subLive")
     }
 
@@ -124,7 +123,6 @@ internal class TaskDaoDeleteTest : TaskDaoTestBase() {
         dao.deleteAll()
 
         assertThat(dao.observeHome(DAY).first()).isEmpty()
-        assertThat(dao.observeArchived().first()).isEmpty()
         // 소프트 삭제가 아니라 물리 삭제임의 증거 — 할당기의 MAX 는 삭제 행까지 세기 때문이다.
         assertThat(dao.nextSortOrder(null)).isEqualTo(1024L)
         assertThat(dao.nextSortOrder("p1")).isEqualTo(1024L)

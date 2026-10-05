@@ -4,25 +4,25 @@
 
 ## 역할
 - key-value 영속화 축(설정·토글·마커). 엔티티 데이터는 `core:database`(Room, SSOT)가 따로 맡는다.
-- **소유 원칙:** 여기엔 **여러 소비자가 공유하거나 계정/기기/설치 수명에 묶인 prefs**만 둔다. 한 피처 안에서만 쓰이고 수명도 그 피처가 정하는 값은 피처 `data/`가 소유한다. 단일 피처 전용이라도 계정 수명을 공유하면(예: Revisit·피드백 요청 마커, feature:todo) 여기 둔다 — `clear()` 한 번으로 함께 지워져야 하기 때문.
+- **소유 원칙:** 여기엔 **여러 소비자가 공유하거나 계정/기기/설치 수명에 묶인 prefs**만 둔다. 한 피처 안에서만 쓰이고 수명도 그 피처가 정하는 값은 피처 `data/`가 소유한다. 단일 피처 전용이라도 계정 수명을 공유하면(예: 피드백 요청 마커, feature:todo) 여기 둔다 — `clear()` 한 번으로 함께 지워져야 하기 때문.
 
 ## 여기 두는 것 — 수명 경계 = 파일 경계
 | 파일 | qualifier | 수명 | 담는 것 | 초기화 |
 | --- | --- | --- | --- | --- |
-| `untangle_user` | `@UserDataStore` | 계정 | 세션 토큰(`StoredSession`)·Revisit 마커·피드백 요청 마커·홈 카드 뷰의 덮어쓰기 값(`StoredHomeCardState`) | `UserPreferencesDataSource.clear()` — 강제 로그아웃·앱 초기화. 유일한 호출자는 `core:auth`의 `TokenManager.forgetSession()` |
+| `untangle_user` | `@UserDataStore` | 계정 | 세션 토큰(`StoredSession`)·피드백 요청 마커·홈 카드 뷰의 덮어쓰기 값(`StoredHomeCardState`) | `UserPreferencesDataSource.clear()` — 강제 로그아웃·앱 초기화. 유일한 호출자는 `core:auth`의 `TokenManager.forgetSession()` |
 | `untangle_settings` | `@SettingsDataStore` | 기기 | 세션 리플레이 수집 여부·알림 권한 요청 횟수·리마인더 토글 | **없음**(어느 경로도 지우지 않는다) |
 | `untangle_install` | `@InstallDataStore` | 설치 | 유입 경로 캡처 마커·온보딩 완료 판정 마커 | **없음** |
 
 - 파일을 나눠 두는 값은 `clear()`가 계정 파일만 통째로 비우고 나머지는 건드리지 않는다는 것이다. 새 키는 수명이 같은 파일에 넣고, 수명이 다르면 파일·qualifier를 새로 만든다.
 - 새 스토어에는 `ReplaceFileCorruptionHandler`(→`emptyPreferences`)를 **반드시** 단다 — 없으면 손상된 파일이 읽기·쓰기 양쪽에서 영구히 던져 앱 데이터 삭제 말고는 회복 경로가 없다.
 - 각 키의 기본값·강등 규칙·그 근거는 해당 DataSource의 KDoc에 있다(값을 바꾸기 전에 읽을 것).
-- **폐기 키 — 이름 재사용 금지:** `untangle_user`의 `onboardingChatDone`·`onboardingChatDoneDay`는 코드에서 지웠지만 이미 설치된 기기에 값이 남아 있다(마이그레이션 없음). 같은 이름을 다른 뜻으로 쓰면 옛 값이 새 값으로 읽힌다.
+- **폐기 키 — 이름 재사용 금지:** `untangle_user`의 `onboardingChatDone`·`onboardingChatDoneDay`·`lastRevisitDay`는 코드에서 지웠지만 이미 설치된 기기에 값이 남아 있다(마이그레이션 없음). 같은 이름을 다른 뜻으로 쓰면 옛 값이 새 값으로 읽힌다.
 
 ## 소비처
 | 키 그룹 | 쓰기 | 읽기 |
 | --- | --- | --- |
 | 세션 토큰 | `core:auth`(`TokenManager`) | `core:auth`, `feature:chat`(`ChatHistoryWipe` — 세션 소실 관찰) |
-| `lastRevisitDay`, `feedbackPrompt*` | `feature:todo` | `feature:todo` |
+| `feedbackPrompt*` | `feature:todo` | `feature:todo` |
 | `home*`(`StoredHomeCardState` 여섯 키) | `feature:todo` | `feature:todo` — 여섯이 한 묶음이라 Flow 하나로 읽는다. `queueDay`가 나머지 다섯의 유효 여부를 정하므로 따로 읽지 않는다. `homeSentBackCounts`는 행동 id → 횟수 맵을 피처가 정한 형식(JSON)으로 직렬화한 문자열이고, 이 모듈은 그 안을 해석하지 않는다. **`clear()`가 지우지 않는다**: 가리키는 `tasks` 행이 함께 사라져 남은 id는 읽는 쪽 판정에서 걸러지고 날짜 키도 하루 뒤면 무효다 |
 | `sessionRecordingEnabled` | `feature:settings` | `core:analytics`(`feature:settings`의 `PrefsSessionRecordingPreference` 바인딩 경유) |
 | `notificationPermissionRequestCount` | `:app`, `feature:settings` | 같음 — 진입점을 구분하지 않는 하나의 카운터 |

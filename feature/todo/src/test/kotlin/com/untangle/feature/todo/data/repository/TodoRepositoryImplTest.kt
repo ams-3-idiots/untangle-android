@@ -14,7 +14,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -306,44 +305,6 @@ class TodoRepositoryImplTest {
         coVerify(exactly = 1) { dao.setStatus("id1", "active", completedAt = null, updatedAt = any()) }
     }
 
-    /**
-     * 되돌리기는 [TaskDao.setStatus]가 아니라 전용 [TaskDao.restore]로 간다 — 상태와 함께 **배정일을
-     * 오늘로 다시 찍어야** 하기 때문이다. 지난 날짜에 묶인 채 활성이 되면 홈(오늘 정확 일치)에도
-     * 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
-     */
-    @Test
-    fun restore_stampsTodaysPlannedFor_viaTheDedicatedRestoreQuery() = runTest {
-        val plannedSlot = slot<String>()
-        val updatedSlot = slot<String>()
-        coEvery { dao.restore(any(), capture(plannedSlot), capture(updatedSlot)) } returns 1
-
-        val restored = repository.restore("id1")
-
-        assertThat(restored).isTrue()
-        coVerify(exactly = 1) { dao.restore(id = "id1", plannedFor = any(), updatedAt = any()) }
-        assertThat(plannedSlot.captured).isEqualTo(today)
-        assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
-        // 상태만 뒤집는 경로로 새지 않는다 — 그 구멍이 미아 버그였다.
-        coVerify(exactly = 0) { dao.setStatus(any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun restore_beforeMidnight_stampsThePreviousLogicalDay() = runTest {
-        coEvery { dao.restore(any(), any(), any()) } returns 1
-
-        val restored = repositoryAt(dayStart.minusMinutes(1)).restore("id1")
-
-        assertThat(restored).isTrue()
-        coVerify(exactly = 1) { dao.restore("id1", plannedFor = "2026-09-08", updatedAt = any()) }
-    }
-
-    @Test
-    fun restore_zeroUpdatedRows_returnsFalse() = runTest {
-        coEvery { dao.restore(any(), any(), any()) } returns 0
-
-        assertThat(repository.restore("id1")).isFalse()
-    }
-
     @Test
     fun delete_softDeletes_stampsDeletedAndUpdated() = runTest {
         val deletedSlot = slot<String>()
@@ -402,146 +363,5 @@ class TodoRepositoryImplTest {
         repositoryAt(LocalDateTime.of(2026, 1, 31, 23, 59)).observeHomeTasks().first()
 
         verify(exactly = 1) { dao.observeHome("2026-01-31") }
-    }
-
-    @Test
-    fun observeArchived_mapsEntitiesToDomain() = runTest {
-        every { dao.observeArchived() } returns flowOf(listOf(taskEntity(id = "z", status = "archived")))
-
-        val mapped = repository.observeArchived().first().single()
-
-        assertThat(mapped.id).isEqualTo("z")
-        assertThat(mapped.status).isEqualTo(TaskStatus.ARCHIVED)
-    }
-
-    @Test
-    fun lastDayTodos_noPriorActivityDay_returnsEmptyList_withoutFetchingRows() = runTest {
-        // 딱 오늘 키로만 스텁했다 — 기준일이 틀리면 오늘 기록이 회고로 새어 들어온다.
-        coEvery { dao.lastRecordDay(today) } returns null
-
-        assertThat(repository.lastDayTodos()).isEmpty()
-
-        coVerify(exactly = 0) { dao.getTasksPlannedFor(any()) }
-    }
-
-    @Test
-    fun lastDayTodos_thatDaysRowsAllGone_returnsEmptyList() = runTest {
-        coEvery { dao.lastRecordDay(today) } returns "2026-07-20"
-        coEvery { dao.getTasksPlannedFor("2026-07-20") } returns emptyList()
-
-        assertThat(repository.lastDayTodos()).isEmpty()
-    }
-
-    @Test
-    fun lastDayTodos_mapsRowsToDomain_preservingDaoOrder() = runTest {
-        coEvery { dao.lastRecordDay(today) } returns "2026-07-20"
-        coEvery { dao.getTasksPlannedFor("2026-07-20") } returns listOf(
-            taskEntity(id = "r1", title = "장보기", status = "done"),
-            taskEntity(id = "r2", title = "설거지", status = "active"),
-        )
-
-        val result = repository.lastDayTodos()
-
-        assertThat(result.map { it.title }).containsExactly("장보기", "설거지").inOrder()
-        assertThat(result.first { it.title == "장보기" }.status).isEqualTo(TaskStatus.DONE)
-        assertThat(result.first { it.title == "설거지" }.status).isEqualTo(TaskStatus.ACTIVE)
-    }
-
-    @Test
-    fun archiveStaleActive_usesTheLogicalToday_stampsUpdatedOnly() = runTest {
-        val updatedSlot = slot<String>()
-        coEvery { dao.getStaleActive(today) } returns emptyList()
-        coEvery { dao.archiveStaleActive(today = today, updatedAt = capture(updatedSlot)) } returns Unit
-
-        repository.archiveStaleActive()
-
-        coVerify(exactly = 1) { dao.archiveStaleActive(today = today, updatedAt = any()) }
-        assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
-    }
-
-    @Test
-    fun archiveStaleActive_readsTheRowsBeforeArchivingThem() = runTest {
-        coEvery { dao.getStaleActive(today) } returns emptyList()
-
-        repository.archiveStaleActive()
-
-        // 보관 뒤에 읽으면 대상이 이미 archived라 조회 결과가 비고, 미룸이 통째로 기록되지 않는다.
-        coVerifyOrder {
-            dao.getStaleActive(today)
-            dao.archiveStaleActive(today = today, updatedAt = any())
-        }
-    }
-
-    @Test
-    fun archiveStaleActive_returnsTheRowsWithTheirOwnSubtasks() = runTest {
-        coEvery { dao.getStaleActive(today) } returns listOf(
-            taskEntity(id = "p1", estimatedMinutes = 45),
-            taskEntity(id = "p2"),
-        )
-        every { dao.observeSubtasks("p1") } returns flowOf(
-            listOf(
-                taskEntity(id = "s1", parentId = "p1", status = "done"),
-                taskEntity(id = "s2", parentId = "p1"),
-            ),
-        )
-        every { dao.observeSubtasks("p2") } returns flowOf(emptyList())
-
-        val stale = repository.archiveStaleActive()
-
-        assertThat(stale.map { it.id }).containsExactly("p1", "p2").inOrder()
-        assertThat(stale.first().subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
-        assertThat(stale.last().subtasks).isEmpty()
-        // 크기는 DB 원본 그대로 — 카드가 그리는 남은 시간이 아니다.
-        assertThat(stale.first().estimatedMinutes).isEqualTo(45)
-    }
-
-    @Test
-    fun archiveStaleActive_noStaleRows_skipsTheSubtaskRead() = runTest {
-        coEvery { dao.getStaleActive(today) } returns emptyList()
-
-        assertThat(repository.archiveStaleActive()).isEmpty()
-
-        verify(exactly = 0) { dao.observeSubtasks(any()) }
-    }
-
-    @Test
-    fun archiveStaleActive_readingTheRowsFails_stillArchives_andReturnsEmpty() = runTest {
-        coEvery { dao.getStaleActive(today) } throws IllegalStateException("db down")
-
-        // 로그를 못 남기는 것보다 리셋을 못 끝내는 쪽이 훨씬 나쁘다.
-        assertThat(repository.archiveStaleActive()).isEmpty()
-
-        coVerify(exactly = 1) { dao.archiveStaleActive(today = today, updatedAt = any()) }
-    }
-
-    @Test
-    fun wasRevisitShownToday_isTrueOnlyWhenTheMarkerIsTheLogicalToday() = runTest {
-        every { userPreferences.lastRevisitDay } returns flowOf(today)
-        assertThat(repository.wasRevisitShownToday()).isTrue()
-
-        every { userPreferences.lastRevisitDay } returns flowOf("2026-09-08")
-        assertThat(repository.wasRevisitShownToday()).isFalse()
-
-        every { userPreferences.lastRevisitDay } returns flowOf(null)
-        assertThat(repository.wasRevisitShownToday()).isFalse()
-    }
-
-    @Test
-    fun wasRevisitShownToday_readsTheMarkerAsAOneShotSnapshot() = runTest {
-        // 끝나지 않는 스트림(실제 DataStore가 그렇다)이어도 판정이 곧바로 반환돼야 한다.
-        every { userPreferences.lastRevisitDay } returns MutableStateFlow("2026-09-08")
-
-        assertThat(repository.wasRevisitShownToday()).isFalse()
-    }
-
-    @Test
-    fun markRevisitShownToday_recordsTheSameDayTheArchiveUsed() = runTest {
-        coEvery { dao.getStaleActive(today) } returns emptyList()
-
-        repository.archiveStaleActive()
-        repository.markRevisitShownToday()
-
-        coVerify(exactly = 1) { dao.archiveStaleActive(today = today, updatedAt = any()) }
-        coVerify(exactly = 1) { userPreferences.setLastRevisitDay(today) }
     }
 }

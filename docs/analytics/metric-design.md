@@ -280,7 +280,7 @@ flowchart LR
   H --> Q5["기본 추가와 챗 추가 중 무엇을 쓰나"]
   Q5 --> M9["출처별 생성 사용자 비율 · 완료율 →①②"]
   H --> Q6["챗을 어떻게 여나 · 예상 플로우대로 쓰나"]
-  Q6 --> M10["챗 진입 경로 · FAB / 자동 / Revisit / 상세 →②"]
+  Q6 --> M10["챗 진입 경로 · FAB / 자동 / 상세 →②"]
   classDef q fill:#fff3cd,stroke:#b8860b,color:#000
   classDef m fill:#eef,stroke:#557,color:#000
   class Q1,Q2,Q3,Q4,Q5,Q6 q
@@ -333,11 +333,11 @@ flowchart LR
   class M1,M2,M3,M4,M5,M6,M7,M10,M11 m
 ```
 
-### 5.6 Revisit · 알림
+### 5.6 재방문 · 알림
 
 ```mermaid
 flowchart LR
-  R["🔁 Revisit · 알림"]
+  R["🔁 재방문 · 알림"]
   R --> Q1["재방문을 언제 떠올리나"]
   Q1 --> M1["세션 시작 시각대 분포 →⑤"]
   Q1 --> M2["알림 탭으로 시작한 세션 비율"]

@@ -21,11 +21,12 @@
 
 ## 해석 규칙
 
-- `chat_opened.source`는 `fab`(하단 바의 채팅 항목) · `auto_empty` · `revisit` · `detail_split` · `detail_split_more`다. 구버전 저장 키에 경로가 없으면 `unknown`이다. 알림 탭은 현재 할 일 상세를 여므로 `reminder_opened`로 수집하고 `chat_opened(source=reminder)`를 만들어 내지 않는다.
+- `chat_opened.source`는 `fab`(하단 바의 채팅 항목) · `auto_empty` · `detail_split` · `detail_split_more`다. 구버전 저장 키에 경로가 없으면 `unknown`이다. 알림 탭은 현재 할 일 상세를 여므로 `reminder_opened`로 수집하고 `chat_opened(source=reminder)`를 만들어 내지 않는다.
+- 회고와 보관함은 없다. 앱은 `chat_opened(source=revisit)`·`task_status_changed`의 `source=archive_restore`와 회고의 `to=archived`(`reset_date` 동반)·화면 이름 `archive`를 더 보내지 않는다(2026-10-05 이전 수집분에만 있다). `to=archived` 값은 매핑에 남지만 보내는 경로가 없다. 이관(DB 11→12)이 `archived` 상위 행을 `active`로 되돌리는 것은 계측하지 않는다.
 - 챗을 열 때 불러온 과거 대화는 해당 열기의 발화·저장 횟수에 합치지 않는다. 구성 변경을 닫기로 세지 않는다. 프로세스 강제 종료는 정상 dispose/전송을 보장하지 않아 `chat_closed`가 없을 수 있다.
 - `session_id`는 해당 응답을 낸 실제 서버 AI 세션이다. `turn_index`는 서버 응답에 ordinal이 없어 클라이언트의 전송 순번을 보존한다(챗 로컬 대화 기준). 실패도 번호를 소비하고 내부 재시도는 같은 번호를 쓰므로 서버 저장 턴 순번과 동일하다고 가정하지 않는다. 서버의 정확한 턴 단위 조인에는 서버 계약 확인이 필요하며, 구버전 저장 메시지의 모르는 값은 생략한다.
 - 온보딩 채팅은 없다. `onboarding_chat_entered`·`onboarding_pick`은 새 버전에서 전송되지 않는다(폐기). `onboarding_completed`는 사용자가 **자기 할 일을 처음 만든 순간**이며 `feature:login`의 `OnboardingCompletion`이 보낸다. 다른 이벤트의 `onboarding` 파라미터는 늘 `false`인 상수이고, GA4 First value·Engaged의 `onboarding = false` 필터가 읽으므로 값을 유지한다.
-- 새 부모·하위 작업의 `task_created`는 저장 트랜잭션이 실제로 삽입한 행만 기록한다. 기존 부모를 다시 쪼개거나 같은 카드를 다시 저장해도 새 생성으로 세지 않는다. 보관함 복원 역시 미삭제 최상위 `archived` 행이 실제 전이한 경우만 `source=archive_restore`로 기록한다. 분석 분모는 사용자·논리 날짜·`task_id`별로 중복 제거한다.
+- 새 부모·하위 작업의 `task_created`는 저장 트랜잭션이 실제로 삽입한 행만 기록한다. 기존 부모를 다시 쪼개거나 같은 카드를 다시 저장해도 새 생성으로 세지 않는다. 분석 분모는 사용자·논리 날짜·`task_id`별로 중복 제거한다.
 - 저장 전 `chat_card_edited`는 현재 편집 표면인 쪼개기 카드(`card_type=split`)에서 변경된 필드마다 한 건씩 보낸다. 단순 편집 시트 열기·무변경 저장은 제외한다.
 - `task_edited.fields`는 실제 저장된 결과와 편집 시작값을 비교한다. 바뀐 값이 없으면 수정 이벤트를 보내지 않는다. `is_split`은 수정 전 하위 작업 유무여서 마지막 하위 작업을 삭제한 경우도 분석할 수 있다.
 - `feedback_sent`는 전송 성공이며 시도 횟수가 아니다. `text_length`는 입력 공백을 정리한 사용자 본문 길이를 전송 상한 2,000자로 제한한 값이며, 본문 없이 유형만 보낸 경우 서버 폴백 코드를 길이로 세지 않고 0을 보낸다. 권한 결과 이벤트도 실제 시스템 요청 콜백만 뜻하고 앱 실행 때의 속성 갱신은 결과 이벤트를 만들지 않는다.
@@ -49,4 +50,4 @@
 
 AI 서버 응답·카드 저장·신고/피드백 전송은 유닛 테스트 범위이며 이번 에뮬레이터 검증에서 실제 요청을 보내지 않았다. GA4 콘솔 등록·SDK 수신 확인·대시보드 생성은 수행하지 않았다.
 
-배포 전에 맞춤 정의를 확인하고 실제 등록일을 등재한다. `devDebug`는 logcat 전용이므로 Firebase 수신 검증은 `devRelease`의 dev 프로젝트 DebugView에서 진행한다. 신규 설치의 첫 할 일 생성(`onboarding_completed`), 챗의 AI 응답 → 이전 카드 평가/신고, 챗의 각 진입 경로 → 칩 → 편집 → 저장 → 닫기, 할 일 메모·하위 추가/수정/삭제, 보관함 복원, 권한 거절/허용·설정 복귀·토글, 두 피드백 경로를 확인한다. 원문이 없고 성공 이벤트가 실패 때 남지 않는지도 확인한다.
+배포 전에 맞춤 정의를 확인하고 실제 등록일을 등재한다. `devDebug`는 logcat 전용이므로 Firebase 수신 검증은 `devRelease`의 dev 프로젝트 DebugView에서 진행한다. 신규 설치의 첫 할 일 생성(`onboarding_completed`), 챗의 AI 응답 → 이전 카드 평가/신고, 챗의 각 진입 경로 → 칩 → 편집 → 저장 → 닫기, 할 일 메모·하위 추가/수정/삭제, 권한 거절/허용·설정 복귀·토글, 두 피드백 경로를 확인한다. 원문이 없고 성공 이벤트가 실패 때 남지 않는지도 확인한다.

@@ -145,5 +145,11 @@ private val MIGRATION_11_12 = object : Migration(11, 12) {
     override fun migrate(db: SupportSQLiteDatabase) {
         // 옛 due_* 는 옮기지 않는다: 옛 AI 경로가 사용자의 의도 없이 채운 값이다.
         db.execSQL("ALTER TABLE tasks ADD COLUMN planned_time TEXT")
+        // updated_at 을 올려야 서버로 올라간다 — 미전송 판정이 synced_updated_at != updated_at 이다.
+        db.execSQL(
+            "UPDATE tasks SET status = 'active', completed_at = NULL, " +
+                "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
+                "WHERE parent_id IS NULL AND status = 'archived' AND deleted_at IS NULL",
+        )
     }
 }

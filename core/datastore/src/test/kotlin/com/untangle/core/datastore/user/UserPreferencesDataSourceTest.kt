@@ -37,7 +37,6 @@ class UserPreferencesDataSourceTest {
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val USER_ID = stringPreferencesKey("userId")
-        val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
         val HOME_NOW_TASK_ID = stringPreferencesKey("homeNowTaskId")
@@ -120,22 +119,12 @@ class UserPreferencesDataSourceTest {
             assertThat(awaitItem()).isEqualTo(SESSION)
 
             source.setFeedbackPromptDay("2026-08-05")
-            source.setLastRevisitDay("2026-08-05")
+            source.setHomeSentBackCounts("{}")
             expectNoEvents()
 
             cancelAndIgnoreRemainingEvents()
         }
     }
-
-    @Test
-    fun lastRevisitDay_roundTrips() = runTest {
-        assertThat(source.lastRevisitDay.first()).isNull()
-
-        source.setLastRevisitDay("2026-08-05")
-
-        assertThat(source.lastRevisitDay.first()).isEqualTo("2026-08-05")
-    }
-
 
     @Test
     fun feedbackPromptDay_roundTrips() = runTest {
@@ -163,7 +152,6 @@ class UserPreferencesDataSourceTest {
     @Test
     fun clear_removesTokensAndFeedbackMarkers() = runTest {
         source.updateSession(SESSION)
-        source.setLastRevisitDay("2026-08-05")
         source.setFeedbackPromptDay("2026-08-05")
         source.setFeedbackPromptClosed()
 
@@ -175,20 +163,6 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[USER_ID]).isNull()
         assertThat(source.feedbackPromptDay.first()).isNull()
         assertThat(source.feedbackPromptClosed.first()).isFalse()
-    }
-
-    /**
-     * 회고 마커는 "이 기기에서 오늘 이미 보여줬다"는 뜻이고 되짚는 대상(Room 할 일)은 로그아웃을
-     * 살아남는다 — 마커만 지우면 재로그인마다 같은 아침 회고가 다시 재생된다(실기기 실측).
-     */
-    @Test
-    fun clear_keepsTheRevisitMarker() = runTest {
-        source.setLastRevisitDay("2026-08-05")
-
-        source.clear()
-
-        assertThat(dataStore.data.first()[LAST_REVISIT_DAY]).isEqualTo("2026-08-05")
-        assertThat(source.lastRevisitDay.first()).isEqualTo("2026-08-05")
     }
 
     /** 뒷 카드 탭은 지금·다음과 횟수를 한 edit 으로, 완료·고르기는 횟수를 모른 채 쓴다. */
@@ -220,10 +194,6 @@ class UserPreferencesDataSourceTest {
 
         UserPreferencesDataSource(failing()).feedbackPromptClosed.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isFalse()
-            cancelAndIgnoreRemainingEvents()
-        }
-        UserPreferencesDataSource(failing()).lastRevisitDay.test(timeout = 5.seconds) {
-            assertThat(awaitItem()).isNull()
             cancelAndIgnoreRemainingEvents()
         }
         UserPreferencesDataSource(failing()).session.test(timeout = 5.seconds) {
