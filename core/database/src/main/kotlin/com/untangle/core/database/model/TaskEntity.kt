@@ -46,9 +46,9 @@ data class TaskEntity(
     @ColumnInfo(name = "reminder_minutes_before")
     val reminderMinutesBefore: Int? = null,
     /**
-     * 배정된 논리적 날짜 `'YYYY-MM-DD'`(로컬 벽시계) — 홈·Revisit이 읽는 날짜 축으로
-     * **마감일 [dueDate]와는 다른 축**이다([dueTime]·리마인더는 마감 축에 매달린다). 값은 소비자
-     * Repository가 `core:common`의 `logicalTodayKey`로 세팅한다.
+     * 배정된 논리적 날짜 `'YYYY-MM-DD'`(로컬 벽시계), null 이면 날짜 없는 할 일로 할 일 탭만 읽는다.
+     * **마감일 [dueDate]와는 다른 축**이다([dueTime]·리마인더는 마감 축에 매달린다). `=`·`<` 비교는 null 행을
+     * 말없이 빼므로 날짜 없는 할 일을 넣을 조회는 `planned_for IS NULL` 을 따로 적는다.
      */
     @ColumnInfo(name = "planned_for")
     val plannedFor: String? = null,
