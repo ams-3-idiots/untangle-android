@@ -93,7 +93,7 @@ per-frame `Log.v`(프레임당 1건 = 스팸·비용)를 **집계기**로 교체
 |---|---|---|
 | `today_list` | `TODAY_LIST_TEST_TAG` — `feature/todo/.../presentation/TodoScreen.kt` | Today LazyColumn |
 | `todo_item` | `TODO_ITEM_TEST_TAG` — 〃 | `TodoRow` 호출부 modifier |
-| `chat_fab` | `CHAT_FAB_TEST_TAG` — `app/.../ui/AppBottomBar.kt` | 하단 바 채팅 항목 modifier |
+| `chat_fab` | `CHAT_FAB_TEST_TAG` — `app/.../MainActivity.kt` | 하단 바 채팅 버튼(`UntangleBottomBar`의 `actionModifier`) |
 | `chat_sheet` | `CHAT_SHEET_TEST_TAG` — `app/.../MainActivity.kt` | Chat `ModalBottomSheet` modifier |
 
 - **루트 플래그 2곳**: `MainActivity`의 루트 `Surface`에 `Modifier.semantics { testTagsAsResourceId = true }` + Chat `ModalBottomSheet`에도 재설정(시트는 **별도 window**라 메인 루트의 플래그가 닿지 않는다).
