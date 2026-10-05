@@ -102,8 +102,6 @@ internal class TodoRepositoryImpl internal constructor(
                 parentId = parentId,
                 // 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다 — 샘플 아래 행은 부모를 따른다.
                 isSample = parentId?.let { dao.getTask(it)?.isSample } ?: false,
-                // 하위작업도 오늘로 찍는다 — 홈 쿼리는 부모만 필터하지만, 배정 축이 빈 행
-                // (planned_for = NULL)을 남기지 않기 위해서다.
                 plannedFor = logicalTodayKey(),
                 // UUID PK엔 삽입 순서가 없어 sort_order가 대신한다 — insert 전에 형제 gap 슬롯을 선점.
                 sortOrder = dao.nextSortOrder(parentId),

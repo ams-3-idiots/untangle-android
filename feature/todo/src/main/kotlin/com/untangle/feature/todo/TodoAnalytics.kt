@@ -177,7 +177,7 @@ internal fun AnalyticsHelper.logTaskStatusChanged(
  * 셋 다 **로딩이 끝난 첫 상태**의 값이어야 한다 — 진입 즉시 찍으면 0이 기록돼
  * "목록을 봤는데 아무것도 안 했다"가 조용히 오염된다.
  *
- * @param view 첫 상태가 그려진 뷰 모드. `null` = 오늘 0개라 두 뷰 어느 쪽도 그려지지 않았다 —
+ * @param view 첫 상태가 그려진 뷰 모드. `null` = 할 일 0개라 두 뷰 어느 쪽도 그려지지 않았다 —
  *   빈 본문은 뷰 모드와 무관한 한 벌이라 여기에 `card`/`list` 를 실으면 보지 않은 화면이 기록된다.
  *   그 뒤 토글로 바꾼 것은 [logHomeViewChanged] 가 담는다.
  */

@@ -15,7 +15,7 @@ internal interface TodoRepository {
      * 스트림을 둘로 나누면 status 전이 때 각 스트림이 따로 재방출되어 한 행이 양쪽에 동시에 존재하는
      * 중간 상태가 새어 나가고, 같은 key 공간을 쓰는 목록이 중복 키로 죽는다.
      *
-     * 논리적 오늘에 배정된 행만 담는다. 순서는 active 블록(중요도 high→low) 뒤에
+     * 날짜 없는 상위 할 일과 그 하위 할 일만 담는다. 순서는 active 블록(중요도 high→low) 뒤에
      * done 블록. 각 [Todo.subtasks]는 이미 채워져 방출된다.
      */
     fun observeHomeTasks(): Flow<List<Todo>>
@@ -87,7 +87,7 @@ internal interface TodoRepository {
 
     /**
      * 상태와 함께 **배정일도 오늘로** 찍는다. [setStatus]로 상태만 뒤집으면 지난 날짜에 묶인 활성
-     * 행이 홈(오늘 정확 일치)에도 보관함에도 없는 미아가 된다.
+     * 행이 날짜별 조회(정확 일치)에도 보관함에도 없는 미아가 된다.
      * @return 미삭제 최상위 보관 행이 실제로 복원됐으면 `true`.
      */
     suspend fun restore(id: String): Boolean

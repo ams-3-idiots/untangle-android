@@ -28,7 +28,7 @@ import com.untangle.feature.todo.presentation.revisit.RevisitViewModel
  * 보이면 홈이 번쩍였다 덮인다. 터치는 M3 `Surface`가 자체 `pointerInput`으로 막는다.
  *
  * @param content 앱 콘텐츠 슬롯(app 주입 — feature ↛ feature). 인자는 **회고가 지금 덮고 있는지**
- *   (판정 중 포함): 그 아래 화면이 스스로 뜨는 표면(오늘 0개의 챗 자동 오픈)을 눌러 두는 데 쓴다.
+ *   (판정 중 포함): 그 아래 화면이 스스로 뜨는 표면(할 일 0개의 챗 자동 오픈)을 눌러 두는 데 쓴다.
  */
 @Composable
 fun RevisitHost(
