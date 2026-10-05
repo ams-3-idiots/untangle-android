@@ -7,8 +7,8 @@ import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.plan.data.mapper.toPlanTasks
+import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
-import com.untangle.feature.plan.domain.repository.AddedPlanTask
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import java.time.Clock
 import java.time.Instant
