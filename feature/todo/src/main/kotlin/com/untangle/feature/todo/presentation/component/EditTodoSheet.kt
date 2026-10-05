@@ -87,8 +87,8 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.recentlyCompletedFirst
+import com.untangle.feature.todo.presentation.edit.EditTodoContract
 import java.time.LocalTime
 import kotlinx.coroutines.launch
 
@@ -149,7 +149,7 @@ internal fun EditTodoSheet(
     draft: Todo,
     isDiscardDialogVisible: Boolean,
     isDirty: Boolean,
-    onIntent: (TodoContract.Intent) -> Unit,
+    onIntent: (EditTodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
@@ -158,7 +158,7 @@ internal fun EditTodoSheet(
 
     // 인텐트를 먼저 보내면 초안이 사라지며 컴포저블이 걷어져 시트가 애니메이션 없이 없어진다 —
     // 내려가는 애니메이션이 끝난 뒤에 알린다.
-    fun slideOutThen(intent: TodoContract.Intent) {
+    fun slideOutThen(intent: EditTodoContract.Intent) {
         scope.launch {
             sheetState.hide()
             onIntent(intent)
@@ -172,7 +172,7 @@ internal fun EditTodoSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = { onIntent(TodoContract.Intent.RequestCloseEdit) },
+        onDismissRequest = { onIntent(EditTodoContract.Intent.RequestCloseEdit) },
         sheetState = sheetState,
         shape = UntangleTheme.shapes.sheet,
         containerColor = colors.background.gray,
@@ -209,12 +209,12 @@ internal fun EditTodoSheet(
                     EditSheetHeader(
                         onClose = {
                             if (isDirty) {
-                                onIntent(TodoContract.Intent.RequestCloseEdit)
+                                onIntent(EditTodoContract.Intent.RequestCloseEdit)
                             } else {
-                                slideOutThen(TodoContract.Intent.RequestCloseEdit)
+                                slideOutThen(EditTodoContract.Intent.RequestCloseEdit)
                             }
                         },
-                        onSave = { slideOutThen(TodoContract.Intent.SaveEdit) },
+                        onSave = { slideOutThen(EditTodoContract.Intent.SaveEdit) },
                     )
                     Column(
                         modifier = Modifier
@@ -265,7 +265,7 @@ internal fun EditTodoSheet(
                         modifier = Modifier.align(Alignment.BottomStart),
                     )
                     StartTimerButton(
-                        onClick = { onIntent(TodoContract.Intent.StartFocusTimer) },
+                        onClick = { onIntent(EditTodoContract.Intent.StartFocusTimer) },
                         modifier = Modifier.align(Alignment.BottomEnd),
                     )
                 }
@@ -281,7 +281,7 @@ internal fun EditTodoSheet(
                         destructive = true,
                         onConfirm = {
                             confirmDelete = false
-                            slideOutThen(TodoContract.Intent.DeleteFromEdit)
+                            slideOutThen(EditTodoContract.Intent.DeleteFromEdit)
                         },
                         onDismissRequest = { confirmDelete = false },
                     )
@@ -294,8 +294,8 @@ internal fun EditTodoSheet(
                         confirmLabel = stringResource(R.string.todo_edit_cd_save),
                         dismissLabel = stringResource(R.string.todo_edit_discard),
                         dismissOnOutside = false,
-                        onConfirm = { slideOutThen(TodoContract.Intent.SaveEdit) },
-                        onDismissRequest = { slideOutThen(TodoContract.Intent.ConfirmDiscard) },
+                        onConfirm = { slideOutThen(EditTodoContract.Intent.SaveEdit) },
+                        onDismissRequest = { slideOutThen(EditTodoContract.Intent.ConfirmDiscard) },
                     )
                 }
             }
@@ -371,7 +371,7 @@ private fun HeaderCircleButton(
 private fun TitleCard(
     title: String,
     isDone: Boolean,
-    onIntent: (TodoContract.Intent) -> Unit,
+    onIntent: (EditTodoContract.Intent) -> Unit,
     onDone: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -388,7 +388,7 @@ private fun TitleCard(
     ) {
         UntangleCheckbox(
             checked = isDone,
-            onToggle = { onIntent(TodoContract.Intent.DraftToggleDone) },
+            onToggle = { onIntent(EditTodoContract.Intent.DraftToggleDone) },
             size = TitleCheckSize,
         )
         UntangleTextField(
@@ -398,7 +398,7 @@ private fun TitleCard(
             onValueChange = { value ->
                 val folded = value.text.replace("\n", " ")
                 field = if (folded == value.text) value else value.copy(text = folded, selection = TextRange(folded.length))
-                onIntent(TodoContract.Intent.DraftTitleChanged(field.text))
+                onIntent(EditTodoContract.Intent.DraftTitleChanged(field.text))
             },
             textStyle = UntangleTheme.typography.title3.copy(color = colors.label.strong),
             backgroundColor = Color.Transparent,
@@ -418,7 +418,7 @@ private fun AttributesCard(
     minutes: Int?,
     focusedSeconds: Int,
     remindAt: LocalTime?,
-    onIntent: (TodoContract.Intent) -> Unit,
+    onIntent: (EditTodoContract.Intent) -> Unit,
     onBeforeOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -444,7 +444,7 @@ private fun AttributesCard(
                     // 닫는 것은 바깥 탭이나 뒤로가기다.
                     EstimateWheelPopup(
                         minutes = minutes,
-                        onSelect = { onIntent(TodoContract.Intent.DraftMinutesChanged(it)) },
+                        onSelect = { onIntent(EditTodoContract.Intent.DraftMinutesChanged(it)) },
                         onDismissRequest = { wheelOpen = false },
                     )
                 }
@@ -470,7 +470,7 @@ private fun AttributesCard(
                 checked = remindAt != null,
                 onCheckedChange = { on ->
                     val at = if (on) defaultReminderTime() else null
-                    onIntent(TodoContract.Intent.DraftReminderChanged(at))
+                    onIntent(EditTodoContract.Intent.DraftReminderChanged(at))
                 },
             )
         }
@@ -510,7 +510,7 @@ private fun AttributeRow(
 @Composable
 private fun ReminderTimeRow(
     remindAt: LocalTime,
-    onIntent: (TodoContract.Intent) -> Unit,
+    onIntent: (EditTodoContract.Intent) -> Unit,
     onBeforeOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -544,7 +544,7 @@ private fun ReminderTimeRow(
             if (wheelOpen) {
                 ReminderWheelPopup(
                     time = remindAt,
-                    onSelect = { onIntent(TodoContract.Intent.DraftReminderChanged(it)) },
+                    onSelect = { onIntent(EditTodoContract.Intent.DraftReminderChanged(it)) },
                     onDismissRequest = { wheelOpen = false },
                 )
             }
@@ -602,7 +602,7 @@ private fun AttributePill(
 @Composable
 private fun SubtaskCard(
     draft: Todo,
-    onIntent: (TodoContract.Intent) -> Unit,
+    onIntent: (EditTodoContract.Intent) -> Unit,
     onBeforeMenuOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -618,9 +618,9 @@ private fun SubtaskCard(
         SubtaskHeaderRow(
             doneCount = completed.size,
             totalCount = draft.subtasks.size,
-            onSplit = { onIntent(TodoContract.Intent.SplitTodo) },
+            onSplit = { onIntent(EditTodoContract.Intent.SplitTodo) },
         )
-        AddSubtaskRow(onSubmit = { onIntent(TodoContract.Intent.DraftAddSubtask(it)) })
+        AddSubtaskRow(onSubmit = { onIntent(EditTodoContract.Intent.DraftAddSubtask(it)) })
 
         // key(id) 필수: 완료된 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데, identity가
         // 없으면 체크박스 애니메이션 상태까지 상속해 한 프레임 체크된 채 번쩍인다.
@@ -755,7 +755,7 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
 @Composable
 private fun SubtaskRow(
     subtask: Subtask,
-    onIntent: (TodoContract.Intent) -> Unit,
+    onIntent: (EditTodoContract.Intent) -> Unit,
     onBeforeMenuOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -778,7 +778,7 @@ private fun SubtaskRow(
         editing = value
         val trimmed = value.text.trim()
         if (trimmed.isNotEmpty() && trimmed != subtask.title) {
-            onIntent(TodoContract.Intent.DraftUpdateSubtaskTitle(subtask.id, trimmed))
+            onIntent(EditTodoContract.Intent.DraftUpdateSubtaskTitle(subtask.id, trimmed))
         }
     }
 
@@ -796,7 +796,7 @@ private fun SubtaskRow(
     ) {
         UntangleCheckbox(
             checked = subtask.isDone,
-            onToggle = { onIntent(TodoContract.Intent.DraftToggleSubtask(subtask.id)) },
+            onToggle = { onIntent(EditTodoContract.Intent.DraftToggleSubtask(subtask.id)) },
             size = SubtaskCheckSize,
             shape = UntangleCheckboxShape.Box,
         )
@@ -836,7 +836,7 @@ private fun SubtaskRow(
 
         SubtaskRowMenu(
             onEdit = { startEditing() },
-            onDelete = { onIntent(TodoContract.Intent.DraftDeleteSubtask(subtask.id)) },
+            onDelete = { onIntent(EditTodoContract.Intent.DraftDeleteSubtask(subtask.id)) },
             onBeforeOpen = onBeforeMenuOpen,
         )
     }
@@ -922,7 +922,7 @@ private fun SubtaskRowMenu(
 @Composable
 private fun MemoCard(
     memo: String,
-    onIntent: (TodoContract.Intent) -> Unit,
+    onIntent: (EditTodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
     var field by remember { mutableStateOf(TextFieldValue(memo)) }
@@ -948,7 +948,7 @@ private fun MemoCard(
             value = field,
             onValueChange = {
                 field = it
-                onIntent(TodoContract.Intent.DraftMemoChanged(it.text))
+                onIntent(EditTodoContract.Intent.DraftMemoChanged(it.text))
             },
             placeholder = stringResource(R.string.todo_edit_memo_placeholder),
             textStyle = UntangleTheme.typography.body4.copy(color = colors.label.normal),

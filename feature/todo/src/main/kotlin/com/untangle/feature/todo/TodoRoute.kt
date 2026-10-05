@@ -85,6 +85,13 @@ fun TodoRoute(
         state = state,
         onIntent = viewModel::handleIntent,
     )
+
+    EditTodoSheetHost(
+        todoId = state.editingId,
+        onDismiss = { viewModel.handleIntent(TodoContract.Intent.CloseEdit) },
+        onNavigate = onNavigate,
+        onShowSnackbar = onShowSnackbar,
+    )
 }
 
 /**

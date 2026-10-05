@@ -7,7 +7,6 @@ import com.untangle.feature.todo.domain.model.HomeCardState
 import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.HomeCardUiState
 import com.untangle.feature.todo.presentation.contract.state.PickCandidateUiState
@@ -26,7 +25,7 @@ internal interface TodoContract {
         val cardState: HomeCardState = HomeCardState.Derived,
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
-        val edit: EditSheetUiState? = null,
+        val editingId: String? = null,
         /** null = 다음 작업 고르기 시트가 닫혀 있다. */
         val pick: PickSheetUiState? = null,
         /** null = 재협상 시트가 닫혀 있다. 같은 행동을 그날 세 번 뒤로 보낸 그 탭에서 한 번 열린다. */
@@ -123,40 +122,7 @@ internal interface TodoContract {
         /** 홈 카드의 하위 행 체크 — 지연 커밋을 타고 바로 Room에 쓴다(시트 초안과 다른 경로). */
         data class ToggleSubtask(val subtask: Subtask) : Intent
 
-        data class DraftTitleChanged(val title: String) : Intent
-
-        data class DraftMemoChanged(val memo: String) : Intent
-
-        data class DraftMinutesChanged(val minutes: Int?) : Intent
-
-        data class DraftReminderChanged(val at: LocalTime?) : Intent
-
-        data object DraftToggleDone : Intent
-
-        data class DraftAddSubtask(val title: String) : Intent
-
-        data class DraftUpdateSubtaskTitle(val id: String, val title: String) : Intent
-
-        data class DraftToggleSubtask(val id: String) : Intent
-
-        data class DraftDeleteSubtask(val id: String) : Intent
-
-        data object SaveEdit : Intent
-
-        data object RequestCloseEdit : Intent
-
-        data object ConfirmDiscard : Intent
-
-        data object DismissDiscardPrompt : Intent
-
-        /** 확인 없이 닫는다 — 되돌릴 값이 있는지 묻는 경로는 [RequestCloseEdit]다. */
         data object CloseEdit : Intent
-
-        data object SplitTodo : Intent
-
-        data object StartFocusTimer : Intent
-
-        data object DeleteFromEdit : Intent
 
         data class SendFeedback(val text: String) : Intent
 
@@ -202,12 +168,6 @@ internal interface TodoContract {
         data class EditOpened(val id: String) : Event
 
         data object EditClosed : Event
-
-        data class DraftChanged(val draft: Todo) : Event
-
-        data object DiscardPromptOpened : Event
-
-        data object DiscardPromptClosed : Event
 
         /** `null` = 시트 닫힘. */
         data class FeedbackStageChanged(val stage: FeedbackStageUiState?) : Event

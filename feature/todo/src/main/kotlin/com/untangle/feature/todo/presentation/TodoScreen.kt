@@ -30,7 +30,6 @@ import com.untangle.core.ui.component.UntangleLoadingState
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
-import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
 import com.untangle.feature.todo.presentation.component.NowNextStack
@@ -131,15 +130,6 @@ internal fun TodoScreen(
             stage = stage,
             onSend = { onIntent(TodoContract.Intent.SendFeedback(it)) },
             onDismiss = { onIntent(TodoContract.Intent.CloseFeedbackSheet) },
-        )
-    }
-
-    state.edit?.let { edit ->
-        EditTodoSheet(
-            draft = edit.draft,
-            isDiscardDialogVisible = edit.isDiscardDialogVisible,
-            isDirty = edit.isDirty,
-            onIntent = onIntent,
         )
     }
 }

@@ -12,13 +12,11 @@ import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.AddedTodo
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
-import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
@@ -38,14 +36,12 @@ import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
-import java.time.LocalTime
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodoViewModelTest {
 
     private val todoRepository: TodoRepository = mockk(relaxed = true)
     private val addTodo: AddTodoUseCase = mockk()
-    private val saveTodoEdit = SaveTodoEditUseCase(todoRepository)
     private val analytics = RecordingAnalyticsHelper()
 
     private val parent = todo(
@@ -78,7 +74,6 @@ class TodoViewModelTest {
         return TodoViewModel(
             addTodoUseCase = addTodo,
             toggleTodoUseCase = ToggleTodoUseCase(todoRepository),
-            saveTodoEditUseCase = saveTodoEdit,
             todoRepository = todoRepository,
             checkFeedbackDueUseCase = checkFeedbackDue,
             feedbackRepository = feedbackRepository,
@@ -135,198 +130,6 @@ class TodoViewModelTest {
 
         assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
         assertThat(vm.uiState.value.items.map(Todo::id)).contains("new-id")
-    }
-
-    @Test
-    fun `편집 시트 저장은 부모와 기존 하위의 완료 변경을 전이 전 값으로 찍는다`() = runTest {
-        val vm = viewModel()
-        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-        analytics.events.clear()
-
-        vm.handleIntent(TodoContract.Intent.DraftToggleDone)
-        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask("s1"))
-        vm.handleIntent(TodoContract.Intent.SaveEdit)
-
-        val events = analytics.ofType("task_status_changed")
-        assertThat(events).hasSize(2)
-        assertThat(events.single { it["task_id"] == "p1" }).containsExactly(
-            "task_id", "p1",
-            "is_sample", false,
-            "parent_id", null,
-            "from", "active",
-            "to", "done",
-            "size_at_creation", 45,
-            "is_split", true,
-            "subtask_count", 2,
-            "completed_subtasks", 1,
-            "reset_date", null,
-            "source", null,
-        )
-        assertThat(events.single { it["task_id"] == "s1" }).containsExactly(
-            "task_id", "s1",
-            "is_sample", false,
-            "parent_id", "p1",
-            "from", "done",
-            "to", "active",
-            "size_at_creation", 10,
-            "is_split", false,
-            "subtask_count", 0,
-            "completed_subtasks", 0,
-            "reset_date", null,
-            "source", null,
-        )
-    }
-
-    @Test
-    fun `샘플 할 일의 편집 이벤트는 부모와 하위 모두 is_sample true를 싣는다`() = runTest {
-        val vm = viewModel(home = flowOf(listOf(parent.copy(isSample = true))))
-        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-        assertThat(analytics.single("task_detail_viewed")["is_sample"]).isEqualTo(true)
-        assertThat(analytics.single("todo_edit_opened")["is_sample"]).isEqualTo(true)
-        analytics.events.clear()
-
-        vm.handleIntent(TodoContract.Intent.DraftToggleDone)
-        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask("s1"))
-        vm.handleIntent(TodoContract.Intent.SaveEdit)
-
-        val events = analytics.ofType("task_status_changed")
-        assertThat(events).hasSize(2)
-        assertThat(events.map { it["is_sample"] }).containsExactly(true, true)
-    }
-
-    @Test
-    fun `수동 하위작업은 실제 저장 id로 생성과 완료를 기록한다`() = runTest {
-        coEvery { todoRepository.add(any(), any(), any(), any()) } returns "persisted-child"
-        val vm = viewModel()
-        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-        analytics.events.clear()
-
-        vm.handleIntent(TodoContract.Intent.DraftAddSubtask("새 단계"))
-        val newId = vm.uiState.value.edit!!.draft.subtasks.last().id
-        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask(newId))
-        vm.handleIntent(TodoContract.Intent.SaveEdit)
-
-        assertThat(analytics.single("task_created")).containsExactly(
-            "task_id", "persisted-child",
-            "is_sample", false,
-            "parent_id", "p1",
-            "onboarding", false,
-            "source", "manual",
-            "size_at_creation", null,
-            "title_length", "새 단계".length,
-            "memo_length", 0,
-        )
-        assertThat(analytics.single("task_status_changed")["task_id"]).isEqualTo("persisted-child")
-        assertThat(analytics.single("task_status_changed")["to"]).isEqualTo("done")
-        assertThat(analytics.single("task_edited")["fields"]).isEqualTo("subtask_added")
-        assertThat(analytics.events.flatMap { it.second.values }).doesNotContain(newId)
-        coVerify(exactly = 1) { todoRepository.setStatus("persisted-child", TaskStatus.DONE) }
-    }
-
-    @Test
-    fun `완료 여부가 원본과 같으면 토글을 오갔어도 저장 이벤트가 없다`() = runTest {
-        val vm = viewModel()
-        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-        analytics.events.clear()
-
-        vm.handleIntent(TodoContract.Intent.DraftToggleDone)
-        vm.handleIntent(TodoContract.Intent.DraftToggleDone)
-        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask("s2"))
-        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask("s2"))
-        vm.handleIntent(TodoContract.Intent.SaveEdit)
-
-        assertThat(analytics.events).isEmpty()
-    }
-
-    @Test
-    fun `열린 편집 시트만 기록하며 저장 뒤 경과 시간을 붙인다`() = runTest {
-        val vm = viewModel()
-        vm.handleIntent(TodoContract.Intent.EditTodo("missing"))
-        assertThat(analytics.ofType("todo_edit_opened")).isEmpty()
-
-        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-        assertThat(analytics.single("todo_edit_opened")).containsExactly("task_id", "p1", "is_sample", false, "is_split", true)
-        vm.handleIntent(TodoContract.Intent.DraftMemoChanged("  준비물  "))
-        vm.handleIntent(TodoContract.Intent.SaveEdit)
-
-        val edit = analytics.single("task_edited")
-        assertThat(edit["fields"]).isEqualTo("memo")
-        assertThat(edit["memo_length"]).isEqualTo("준비물".length)
-        assertThat(edit["elapsed_ms"] as Long).isAtLeast(0L)
-        assertThat(edit.values).doesNotContain("준비물")
-    }
-
-    @Test
-    fun `새 하위행 삽입과 완료 쓰기가 끝나기 전에는 저장 이벤트가 없다`() = runTest {
-        val statusWritten = CompletableDeferred<Unit>()
-        coEvery { todoRepository.add(any(), any(), any(), any()) } returns "persisted"
-        coEvery { todoRepository.setStatus("persisted", TaskStatus.DONE) } coAnswers {
-            statusWritten.await()
-            null
-        }
-        val vm = viewModel()
-        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-        vm.handleIntent(TodoContract.Intent.DraftAddSubtask("단계"))
-        vm.handleIntent(TodoContract.Intent.DraftToggleSubtask(vm.uiState.value.edit!!.draft.subtasks.last().id))
-        analytics.events.clear()
-
-        vm.handleIntent(TodoContract.Intent.SaveEdit)
-        assertThat(analytics.events).isEmpty()
-        statusWritten.complete(Unit)
-        yield()
-
-        assertThat(analytics.single("task_created")["task_id"]).isEqualTo("persisted")
-        assertThat(analytics.single("task_status_changed")["task_id"]).isEqualTo("persisted")
-        assertThat(analytics.single("task_edited")["fields"]).isEqualTo("subtask_added")
-    }
-
-    @Test
-    fun `편집의 후속 쓰기가 실패하면 생성 완료 편집 성공 이벤트를 남기지 않는다`() {
-        coEvery { todoRepository.add(any(), any(), any(), any()) } returns "persisted"
-        coEvery { todoRepository.setStatus("persisted", TaskStatus.DONE) } throws IllegalStateException("write failed")
-
-        assertThrows(IllegalStateException::class.java) {
-            runTest {
-                val vm = viewModel()
-                vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-                vm.handleIntent(TodoContract.Intent.DraftAddSubtask("단계"))
-                vm.handleIntent(TodoContract.Intent.DraftToggleSubtask(vm.uiState.value.edit!!.draft.subtasks.last().id))
-                analytics.events.clear()
-                vm.handleIntent(TodoContract.Intent.SaveEdit)
-                advanceUntilIdle()
-            }
-        }
-
-        assertThat(analytics.events).isEmpty()
-    }
-
-    @Test
-    fun `초안에서 추가 후 지운 하위행과 공백 제목은 수정으로 세지 않는다`() = runTest {
-        val vm = viewModel()
-        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-        vm.handleIntent(TodoContract.Intent.DraftAddSubtask("단계"))
-        vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask(vm.uiState.value.edit!!.draft.subtasks.last().id))
-        vm.handleIntent(TodoContract.Intent.DraftTitleChanged("  "))
-        analytics.events.clear()
-
-        vm.handleIntent(TodoContract.Intent.SaveEdit)
-
-        assertThat(analytics.events).isEmpty()
-    }
-
-    @Test
-    fun `거부된 알림 수정은 편집 필드에 없고 함께 저장한 메모만 기록한다`() = runTest {
-        coEvery { todoRepository.setRemindAt(any(), any()) } returns false
-        val vm = viewModel()
-        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(LocalTime.NOON))
-        vm.handleIntent(TodoContract.Intent.DraftMemoChanged("메모"))
-        analytics.events.clear()
-
-        vm.handleIntent(TodoContract.Intent.SaveEdit)
-
-        assertThat(analytics.single("task_edited")["fields"]).isEqualTo("memo")
-        assertThat(analytics.ofType("reminder_set")).isEmpty()
     }
 
     @Test
@@ -409,40 +212,6 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `상세 챗은 실제 버튼 문구를 정한 초안의 하위 유무로 출처를 나눈다`() = runTest {
-        val vm = viewModel()
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-            vm.handleIntent(TodoContract.Intent.SplitTodo)
-            assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split_more")),
-            )
-
-            vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-            vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s1"))
-            vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
-            vm.handleIntent(TodoContract.Intent.SplitTodo)
-            assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split")),
-            )
-        }
-    }
-
-    @Test
-    fun `설명용 할 일의 쪼개기는 id 없이 splitIntro로 챗을 연다`() = runTest {
-        val vm = viewModel(home = flowOf(listOf(parent.copy(isSample = true))))
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-            vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s1"))
-            vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
-            vm.handleIntent(TodoContract.Intent.SplitTodo)
-            assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatRoute(splitIntro = true, source = "detail_split")),
-            )
-        }
-    }
-
-    @Test
     fun `외부 추가 진입은 열려 있던 편집 시트를 대체한다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
@@ -450,7 +219,7 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.OpenAddSheet)
 
         assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
-        assertThat(vm.uiState.value.edit).isNull()
+        assertThat(vm.uiState.value.editingId).isNull()
     }
 
     @Test
@@ -461,20 +230,31 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.OpenFromReminder("p1"))
 
         assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
-        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
+        assertThat(vm.uiState.value.editingId).isEqualTo("p1")
     }
 
     @Test
-    fun `외부 할 일 진입은 대상이 목록에 없어도 열려 있던 시트를 닫는다`() = runTest {
+    fun `외부 할 일 진입은 대상이 목록에 없어도 추가 시트를 닫고 그 id로 편집을 연다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.OpenAddSheet)
-        analytics.events.clear()
 
         vm.handleIntent(TodoContract.Intent.OpenFromReminder("missing"))
 
         assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
-        assertThat(vm.uiState.value.edit).isNull()
-        assertThat(analytics.ofType("task_detail_viewed")).isEmpty()
+        assertThat(vm.uiState.value.editingId).isEqualTo("missing")
+    }
+
+    @Test
+    fun `오늘 목록에 없는 할 일도 편집으로 열고 이후 홈 방출이 닫지 않는다`() = runTest {
+        val home = MutableStateFlow(listOf(parent))
+        val vm = viewModel(home)
+
+        vm.handleIntent(TodoContract.Intent.EditTodo("other-day"))
+        home.value = listOf(parent, todo(id = "new-id"))
+        yield()
+
+        assertThat(vm.uiState.value.items.map(Todo::id)).contains("new-id")
+        assertThat(vm.uiState.value.editingId).isEqualTo("other-day")
     }
 
     @Test
@@ -485,7 +265,7 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.DismissSheets)
 
         assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
-        assertThat(vm.uiState.value.edit).isNull()
+        assertThat(vm.uiState.value.editingId).isNull()
     }
 
     @Test
@@ -532,7 +312,7 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.OpenFromReminder("p1"))
 
         assertThat(vm.uiState.value.feedbackStage).isNull()
-        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
+        assertThat(vm.uiState.value.editingId).isEqualTo("p1")
     }
 
     @Test
