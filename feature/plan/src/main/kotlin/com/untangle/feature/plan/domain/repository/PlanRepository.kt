@@ -1,6 +1,5 @@
 package com.untangle.feature.plan.domain.repository
 
-import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import java.time.Instant
 import java.time.LocalDate
@@ -24,3 +23,5 @@ internal interface PlanRepository {
         remindAt: Instant?,
     ): AddedPlanTask
 }
+
+internal data class AddedPlanTask(val id: String, val isReminderRejected: Boolean)
