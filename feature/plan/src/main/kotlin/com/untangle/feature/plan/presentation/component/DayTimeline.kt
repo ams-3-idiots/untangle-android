@@ -17,23 +17,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanTask
@@ -71,50 +69,50 @@ internal fun DayTimeline(
 ) {
     val blocks = remember(state.day, state.tasks) { state.blocks }
     val nowMinute = rememberNowMinute(state.day)
-    val scrollState = rememberScrollState(state.savedScrollPx ?: 0)
     val density = LocalDensity.current
     val currentOnIntent by rememberUpdatedState(onIntent)
-    var viewportPx by remember { mutableIntStateOf(0) }
-    var positioned by remember { mutableStateOf(state.savedScrollPx != null) }
 
-    // ScrollState.maxValue는 레이아웃 전에 Int.MAX_VALUE라 클램프 상한을 직접 계산한다.
-    LaunchedEffect(positioned, nowMinute != null, viewportPx) {
-        val minute = nowMinute
-        if (positioned || minute == null || viewportPx == 0) return@LaunchedEffect
-        val nowY = with(density) { (TimelineVerticalPadding + minutesToDp(minute).dp).roundToPx() }
-        val contentPx = with(density) { (TimelineVerticalPadding * 2 + TimelineHeight).roundToPx() }
-        scrollState.scrollTo((nowY - viewportPx / 3).coerceIn(0, max(0, contentPx - viewportPx)))
-        positioned = true
-        currentOnIntent(PlanContract.Intent.SaveScroll(scrollState.value))
-    }
+    BoxWithConstraints(modifier = modifier) {
+        val viewportPx = constraints.maxHeight
+        // ScrollState.maxValue는 레이아웃 전에 Int.MAX_VALUE라 클램프 상한을 직접 계산한다.
+        val initialScroll = state.savedScrollPx ?: nowMinute?.let { minute ->
+            val nowY = with(density) { (TimelineVerticalPadding + minutesToDp(minute).dp).roundToPx() }
+            val contentPx = with(density) { (TimelineVerticalPadding * 2 + TimelineHeight).roundToPx() }
+            (nowY - viewportPx / 3).coerceIn(0, max(0, contentPx - viewportPx))
+        } ?: 0
+        val scrollState = rememberScrollState(initialScroll)
 
-    DisposableEffect(scrollState) {
-        onDispose {
-            if (positioned) currentOnIntent(PlanContract.Intent.SaveScroll(scrollState.value))
+        DisposableEffect(scrollState) {
+            onDispose { currentOnIntent(PlanContract.Intent.SaveScroll(scrollState.value)) }
         }
-    }
 
-    Box(
-        modifier = modifier
-            .background(UntangleTheme.colors.background.basic)
-            .onSizeChanged { viewportPx = it.height }
-            .verticalScroll(scrollState),
-    ) {
-        DayTimelineBody(
-            blocks = blocks,
-            nowMinute = nowMinute,
-            onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(UntangleTheme.colors.background.basic)
+                .verticalScroll(scrollState),
+        ) {
+            DayTimelineBody(
+                blocks = blocks,
+                nowMinute = nowMinute,
+                onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+            )
+        }
     }
 }
 
 @Composable
 private fun rememberNowMinute(day: LocalDate): Int? {
-    val now by produceState(LocalDateTime.now()) {
-        while (true) {
-            val time = LocalTime.now()
-            delay(60_000L - (time.second * 1_000L + time.nano / 1_000_000L))
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val now by produceState(LocalDateTime.now(), lifecycleOwner) {
+        // delay는 uptime 기준이라 기기가 잠든 동안 흐르지 않으므로, RESUMED에 들어올 때마다 시각을 다시 읽는다.
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             value = LocalDateTime.now()
+            while (true) {
+                val time = LocalTime.now()
+                delay(60_000L - (time.second * 1_000L + time.nano / 1_000_000L))
+                value = LocalDateTime.now()
+            }
         }
     }
     return if (now.toLocalDate() == day) now.hour * 60 + now.minute else null
