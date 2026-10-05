@@ -128,6 +128,19 @@ internal class TaskDaoSyncTest : TaskDaoTestBase() {
         assertThat(syncStateDao.get("t")).isNull()
     }
 
+    @Test
+    fun wipingTheSyncState_leavesTheRefetchMarks() = runTest {
+        seed(task(id = "t", sortOrder = 1024))
+        markForRefetch("t")
+        syncStateDao.upsert(syncState(taskId = "t", syncedUpdatedAt = T0))
+
+        syncStateDao.deleteAll()
+
+        // 계정이 바뀌어 동기화 상태만 비워도 표식이 남아야 다음 PATCH 가 기기의 null 시각을 싣지 않는다.
+        assertThat(syncStateDao.get("t")).isNull()
+        assertThat(dao.refetchMarkIds()).containsExactly("t")
+    }
+
     private fun syncState(
         taskId: String,
         syncedUpdatedAt: String?,

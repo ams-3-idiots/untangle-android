@@ -68,6 +68,7 @@ internal abstract class TaskDaoTestBase {
         remindAt: String? = null,
         focusedSeconds: Int = 0,
         completedAt: String? = null,
+        plannedTime: String? = null,
     ) = TaskEntity(
         id = id,
         title = title,
@@ -86,6 +87,7 @@ internal abstract class TaskDaoTestBase {
         remindAt = remindAt,
         focusedSeconds = focusedSeconds,
         completedAt = completedAt,
+        plannedTime = plannedTime,
     )
 
     /** 자기참조 FK 때문에 부모가 자식보다 먼저 와야 한다. */
@@ -99,4 +101,10 @@ internal abstract class TaskDaoTestBase {
         db.query("SELECT $column FROM tasks WHERE id = ?", arrayOf<Any?>(id)).use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
         }
+
+    /** 표식은 마이그레이션만 세우므로 DAO 를 거치지 않고 직접 넣는다. */
+    protected fun markForRefetch(vararg ids: String) = ids.forEach { id ->
+        db.openHelper.writableDatabase
+            .execSQL("INSERT INTO task_planned_time_refetch (task_id) VALUES (?)", arrayOf<Any?>(id))
+    }
 }

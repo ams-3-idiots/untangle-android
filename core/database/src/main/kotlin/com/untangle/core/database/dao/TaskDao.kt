@@ -6,8 +6,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.untangle.core.database.model.PlannedTimeRefetchRelease
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.flow.Flow
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val PLANNED_TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
 /** 새 읽기 쿼리에도 `deleted_at IS NULL` 가드가 필수다(soft delete 불변식) — 예외는 [observeRemindable]. */
 @Dao
@@ -254,15 +260,77 @@ interface TaskDao {
      * 보관함 되돌리기. `planned_for`를 함께 재스탬프해야 한다 — 상태만 뒤집으면 지난 배정일에
      * 묶인 채 활성이 되어 홈(날짜 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
      * `completed_at` 도 함께 비운다 — 완료가 아닌 행에 완료 시각이 남으면 두 값이 어긋난다.
+     * 시작 시각도 비운다 — 날짜가 바뀌면 서버가 시각을 지우므로 기기도 같은 결과여야 한다.
      */
+    @Transaction
+    suspend fun restore(id: String, plannedFor: String, updatedAt: String): Int {
+        val changed = reopenArchived(id, updatedAt)
+        if (changed == 1) setPlannedDateTime(id, plannedFor, null, updatedAt)
+        return changed
+    }
+
+    /** [restore]만 부른다 — 날짜·시각은 [setPlannedDateTime]이 쓴다. */
     @Query(
         """
         UPDATE tasks
-        SET status = 'active', planned_for = :plannedFor, completed_at = NULL, updated_at = :updatedAt
+        SET status = 'active', completed_at = NULL, updated_at = :updatedAt
         WHERE id = :id AND status = 'archived' AND deleted_at IS NULL AND parent_id IS NULL
         """,
     )
-    suspend fun restore(id: String, plannedFor: String, updatedAt: String): Int
+    suspend fun reopenArchived(id: String, updatedAt: String): Int
+
+    /**
+     * 사용자·AI가 `planned_for`·`planned_time`을 바꾸는 유일한 길(세 칸과 표식 해제가 한 트랜잭션).
+     * 시각은 여기서만 `HH:mm`으로 바꾼다 — 서버가 초가 붙은 값을 422로 거절한다. 날짜 없이 시각만 받으면 거절한다.
+     */
+    @Transaction
+    suspend fun setPlannedDateTime(id: String, plannedFor: String?, plannedTime: LocalTime?, updatedAt: String) {
+        require(plannedFor != null || plannedTime == null) { "planned_time needs planned_for" }
+        writePlannedDateTime(id, plannedFor, plannedTime?.format(PLANNED_TIME_FORMAT), updatedAt)
+        releaseRefetchMark(id, PlannedTimeRefetchRelease.PLANNED_DATE_TIME_WRITE)
+    }
+
+    /** [setPlannedDateTime]만 부른다. `planned_for`를 쓰는 SET 절은 이것 하나다. */
+    @Query(
+        """
+        UPDATE tasks SET planned_for = :plannedFor, planned_time = :plannedTime, updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun writePlannedDateTime(id: String, plannedFor: String?, plannedTime: String?, updatedAt: String)
+
+    @Query("SELECT task_id FROM task_planned_time_refetch")
+    suspend fun refetchMarkIds(): List<String>
+
+    /** 표식을 지우는 유일한 길. [path]는 풀린 경로를 호출부가 밝히는 값이고 쓰기는 같다. */
+    @Transaction
+    suspend fun releaseRefetchMark(taskId: String, path: PlannedTimeRefetchRelease) {
+        deleteRefetchMark(taskId)
+    }
+
+    /** [releaseRefetchMark]만 부른다. */
+    @Query("DELETE FROM task_planned_time_refetch WHERE task_id = :taskId")
+    suspend fun deleteRefetchMark(taskId: String)
+
+    /**
+     * 표식 행의 PATCH 응답 시각을 쓰고 표식을 푼다. `updated_at`을 올리면 방금 올린 행이 다시 미전송이 되고,
+     * 응답을 기다리는 사이 [setPlannedDateTime]이 표식을 풀었으면 쓰지 않는다(사용자의 값이 이긴다).
+     */
+    @Transaction
+    suspend fun applyPatchedPlannedTime(id: String, plannedTime: String?) {
+        if (writePlannedTimeIfMarked(id, plannedTime) == 1) {
+            releaseRefetchMark(id, PlannedTimeRefetchRelease.PATCH_RESPONSE)
+        }
+    }
+
+    /** [applyPatchedPlannedTime]만 부른다. */
+    @Query(
+        """
+        UPDATE tasks SET planned_time = :plannedTime
+        WHERE id = :id AND EXISTS (SELECT 1 FROM task_planned_time_refetch WHERE task_id = :id)
+        """,
+    )
+    suspend fun writePlannedTimeIfMarked(id: String, plannedTime: String?): Int
 
     /**
      * 일괄 UPDATE는 행 신원을 남기지 않으므로, 리셋된 행을 알아야 하면 실행 **전에** 여기서 읽는다.
