@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.common.time.atLogicalToday
+import com.untangle.core.common.time.defaultReminderTime
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleCheckbox
@@ -77,7 +78,6 @@ import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import java.time.Instant
 import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -377,12 +377,8 @@ private fun AttributesCard(
         AttributeRow(label = stringResource(R.string.chat_edit_reminder_label)) {
             UntangleToggle(
                 checked = remindAt != null,
-                // 켤 때 다음 정각에서 시작한다 — 정본이 기본값을 정하지 않았고, 지난 시각을 실으면
-                // 켜자마자 못 쓰는 값이 된다.
                 onCheckedChange = { on ->
-                    onReminderChange(
-                        if (on) LocalTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1) else null,
-                    )
+                    onReminderChange(if (on) defaultReminderTime() else null)
                 },
             )
         }

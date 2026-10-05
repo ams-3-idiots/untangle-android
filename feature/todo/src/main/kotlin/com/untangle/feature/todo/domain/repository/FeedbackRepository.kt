@@ -2,7 +2,7 @@ package com.untangle.feature.todo.domain.repository
 
 internal interface FeedbackRepository {
 
-    /** 날짜는 논리적 날짜(04시 경계)로 세고, 삭제된 행도 센다. */
+    /** 날짜는 논리적 날짜로 세고, 삭제된 행도 센다. */
     suspend fun hasCreatedTodayAndOnAnotherDay(): Boolean
 
     suspend fun isAskAllowed(): Boolean

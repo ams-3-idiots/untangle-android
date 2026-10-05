@@ -60,7 +60,7 @@ class UserPreferencesDataSource @Inject constructor(
     }
 
     /**
-     * Revisit 화면을 마지막으로 보여준 논리적 날짜(`'YYYY-MM-DD'`, 04:00 경계). 키 없음/읽기
+     * Revisit 화면을 마지막으로 보여준 논리적 날짜(`'YYYY-MM-DD'`). 키 없음/읽기
      * [IOException] → `null`, 즉 조용히 건너뛰는 쪽이 아니라 **표시하는 쪽**으로 degrade 한다.
      */
     val lastRevisitDay: Flow<String?> = dataStore.dataOrEmpty()

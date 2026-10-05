@@ -31,13 +31,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.untangle.core.common.time.defaultReminderTime
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimatePickerChip
 import com.untangle.feature.todo.R
 import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -152,7 +152,7 @@ internal fun AddTodoSheet(
                     enabled = remindAt != null,
                     onClick = {
                         remindMinutes = if (remindAt == null) {
-                            LocalTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1).toSecondOfDay() / 60
+                            defaultReminderTime().toSecondOfDay() / 60
                         } else {
                             null
                         }

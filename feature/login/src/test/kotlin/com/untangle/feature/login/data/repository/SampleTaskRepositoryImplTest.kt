@@ -28,7 +28,7 @@ class SampleTaskRepositoryImplTest {
         every { getString(any()) } returns "문구"
     }
 
-    // 서울 19:00 — 논리적 하루 경계(04:00)와 멀어 날짜가 흔들리지 않는다.
+    // 서울 19:00 — 논리적 하루 경계(자정)와 멀어 날짜가 흔들리지 않는다.
     private val clock = Clock.fixed(Instant.parse("2026-09-30T10:00:00Z"), ZoneId.of("Asia/Seoul"))
     private val repository = SampleTaskRepositoryImpl(taskDao, transactions, install, context, clock)
 

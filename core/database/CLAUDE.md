@@ -42,7 +42,7 @@
 - **`edited_at`은 사용자 콘텐츠 편집만 스탬프한다**(`updateDetails`·`updateTitle`). AI locked 판별 마커라 상태 전환·AI 스냅샷 반영·알림 설정·집중 시간 누적은 건드리지 않는다. 반면 `updated_at`은 모든 쓰기가 갱신한다.
 - **부분 update는 "무엇을 안 건드리는가"가 계약이다** — 예: `updateDetails`가 `importance`를 쓰지 않아 AI/서버가 넣은 우선순위가 사용자 편집 뒤에도 살아남는다. 새 update 문을 쓸 때 보존 컬럼을 먼저 정할 것.
 - **정렬 축 = `sort_order`**(UUID PK라 `ORDER BY id`는 무의미). 삽입은 `nextSortOrder`로 1024 gap 슬롯 발급 — soft-deleted 행까지 포함해 `MAX`를 잡아 빈 슬롯을 재발급하지 않는다. 간격 소진 시 renumber는 미구현.
-- **날짜 축 = `planned_for`**(배정된 논리적 날짜, 경계는 `core:common` `DAY_START_HOUR`). "오늘의 목록"성 쿼리는 `planned_for = :day`, 지난 날짜 조회는 `planned_for < :today`. 마감 축(`due_date`/`due_time`/`reminder_minutes_before`)은 **현재 휴면**이고 별개 축이다. 사용자가 정한 알림 시각은 또 다른 축인 `remind_at`. 셋을 섞지 말 것.
+- **날짜 축 = `planned_for`**(배정된 논리적 날짜, 하루 계산은 `core:common` `logicalToday`). "오늘의 목록"성 쿼리는 `planned_for = :day`, 지난 날짜 조회는 `planned_for < :today`. 마감 축(`due_date`/`due_time`/`reminder_minutes_before`)은 **현재 휴면**이고 별개 축이다. 사용자가 정한 알림 시각은 또 다른 축인 `remind_at`. 셋을 섞지 말 것.
 - **`tasks.focused_seconds`는 `focus_records` 구간 합의 사본**이다(읽는 화면이 조인 없이 한 행만 읽게 하려는 비정규화). 기기 안에서 어긋나면 `focus_records`가 정본이다. **서버 대비로는 이 컬럼이 정본**이라 서버가 계산한 구간 합으로 이 값을 고치지 않는다(1분 미만 구간을 저장하지 않아 서버 합이 구조적으로 작다). 갱신은 `addFocusedSeconds`(덮어쓰기가 아니라 `+=`)이며 호출자가 구간 insert와 한 트랜잭션으로 묶는다.
 - 새 테이블: `Entity` 추가 → `@Database.entities` 등록 → DAO accessor → `DatabaseModule`에 `@Provides` DAO.
 

@@ -45,7 +45,6 @@ internal fun RevisitScreen(
     val typography = UntangleTheme.typography
 
     val datePattern = stringResource(R.string.todo_date_pattern_month_day)
-    // 하루 경계가 새벽 4시라 LocalDate.now()면 00:00~04:00에 하루 어긋난다.
     val date = remember(datePattern) {
         logicalToday().format(DateTimeFormatter.ofPattern(datePattern, Locale.KOREAN))
     }
