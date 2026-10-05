@@ -29,7 +29,7 @@ class PlanRepositoryImplTest {
     private val dao: TaskDao = mockk()
     private val transactions: TransactionRunner = mockk()
     private val clock = Clock.fixed(Instant.parse("2026-10-05T03:00:00Z"), ZoneId.of("Asia/Seoul"))
-    private val repository = PlanRepositoryImpl(dao, transactions, clock)
+    private val repository = PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), clock)
 
     private var inTransaction = false
     private val callsInTransaction = mutableMapOf<String, Boolean>()

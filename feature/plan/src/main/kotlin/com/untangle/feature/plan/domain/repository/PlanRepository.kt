@@ -25,4 +25,9 @@ internal interface PlanRepository {
         estimatedMinutes: Int?,
         remindAt: Instant?,
     ): AddedPlanTask
+
+    /** 날짜와 무관한 값 하나이고 로그아웃 때 지워진다. */
+    fun observeAnytimeCollapsed(): Flow<Boolean>
+
+    suspend fun setAnytimeCollapsed(collapsed: Boolean)
 }
