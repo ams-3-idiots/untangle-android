@@ -47,12 +47,13 @@ class PickerOption<T>(
 )
 
 /**
+ * 속성 칩 바탕 — 라벨·아이콘·채움·글자 스타일은 호출부가 정하고 칩은 그리기만 한다.
  * 정합 정본: Figma [Component] Btn/Time `182:12050`.
  * `UntangleChip` 아톰이 아니라 토큰 조합인 이유는 아톰의 고정 style enum이 상태별 채움을
  * 표현하지 못하기 때문이다(아톰 API 변경 없이는).
  */
 @Composable
-private fun AttributeChip(
+fun AttributeChip(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit,
@@ -180,6 +181,38 @@ fun EstimatePickerChip(
     }
 }
 
+/** 정합 정본: Figma [Component] Btn/Memo `196:16119`. */
+@Composable
+fun MemoToggleChip(
+    hasMemo: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    if (hasMemo) {
+        AttributeChip(
+            label = stringResource(R.string.ui_memo_label),
+            icon = UntangleIcons.Memo,
+            onClick = onClick,
+            modifier = modifier,
+            background = colors.background.gray,
+            contentColor = colors.label.neutral,
+            textStyle = UntangleTheme.typography.label1,
+        )
+    } else {
+        AttributeChip(
+            label = stringResource(R.string.ui_memo_label),
+            icon = UntangleIcons.Memo,
+            onClick = onClick,
+            modifier = modifier,
+            background = colors.background.basic,
+            contentColor = colors.label.alternative,
+            textStyle = UntangleTheme.typography.label2,
+            borderColor = colors.line.light,
+        )
+    }
+}
+
 @Composable
 fun estimateLabel(minutes: Int): String {
     val hours = minutes / 60
@@ -206,6 +239,10 @@ private fun AttributePickerChipsPreview() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EstimatePickerChip(minutes = null, reflectValue = true, onSelect = {})
                 EstimatePickerChip(minutes = 30, reflectValue = true, onSelect = {})
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MemoToggleChip(hasMemo = false, onClick = {})
+                MemoToggleChip(hasMemo = true, onClick = {})
             }
         }
     }
