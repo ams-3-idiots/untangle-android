@@ -105,12 +105,12 @@ internal class PlanViewModel @Inject constructor(
                     closeEdit()
                 }
 
-            PlanContract.Intent.ConfirmDiscard -> closeEdit()
+            PlanContract.Intent.ConfirmDiscard, PlanContract.Intent.CloseEdit -> closeEdit()
 
             PlanContract.Intent.DismissDiscardPrompt -> dispatch(PlanContract.Event.DiscardPromptClosed)
 
             // AI가 붙일 하위 할 일이 초안을 덮지 않도록 먼저 커밋한다. 시트를 닫는 것도 필수 — 열린 ModalBottomSheet은 자체 window라 챗 오버레이 위를 덮는다.
-            PlanContract.Intent.SplitTask -> commitEditAndClose()?.let { edit ->
+            PlanContract.Intent.SplitTask -> commitEditAndClose { edit ->
                 // 챗 진입 source는 todo의 상세와 같은 값이다 — `chat_opened.source`는 닫힌 어휘라 계획 탭 전용 값이 없다.
                 val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
                 val route = if (edit.origin.isSample) {
@@ -121,7 +121,7 @@ internal class PlanViewModel @Inject constructor(
                 setSideEffect(PlanContract.SideEffect.Navigate(route))
             }
 
-            PlanContract.Intent.StartFocusTimer -> commitEditAndClose()?.let { edit ->
+            PlanContract.Intent.StartFocusTimer -> commitEditAndClose { edit ->
                 setSideEffect(PlanContract.SideEffect.Navigate(TimerRoute(taskId = edit.origin.id)))
             }
 
@@ -152,7 +152,7 @@ internal class PlanViewModel @Inject constructor(
 
     private fun openTask(id: String) {
         openJob?.cancel()
-        // 회전·탭 복귀로 화면이 다시 컴포지션에 들어와도 같은 id의 OpenTask가 온다 — 다시 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
+        // 이미 열린 블록을 다시 누르면 다시 읽지 않는다 — 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
         if (currentState.edit?.origin?.id == id) return
         openJob = viewModelScope.launch {
             val task = planRepository.getTaskDetail(id) ?: return@launch
@@ -176,12 +176,14 @@ internal class PlanViewModel @Inject constructor(
     private fun PlanTaskDetail.mapSubtask(subtaskId: String, transform: (PlanSubtask) -> PlanSubtask) =
         copy(subtasks = subtasks.map { if (it.id == subtaskId) transform(it) else it })
 
-    /** 커밋과 닫기는 늘 함께 간다 — 초안은 시트와 함께 사라진다. @return 닫힌 시트, 열려 있지 않았으면 null. */
-    private fun commitEditAndClose(): PlanEditUiState? {
-        val edit = currentState.edit ?: return null
+    /** 시트는 바로 닫고 [afterCommit]은 쓰기가 끝난 뒤에 부른다 — 챗은 진입 때 제목을 한 번만 읽는다. */
+    private fun commitEditAndClose(afterCommit: (PlanEditUiState) -> Unit = {}) {
+        val edit = currentState.edit ?: return
         closeEdit()
-        if (edit.isDirty) viewModelScope.launch { commitEdit(edit) }
-        return edit
+        viewModelScope.launch {
+            if (edit.isDirty) commitEdit(edit)
+            afterCommit(edit)
+        }
     }
 
     private suspend fun commitEdit(edit: PlanEditUiState) {

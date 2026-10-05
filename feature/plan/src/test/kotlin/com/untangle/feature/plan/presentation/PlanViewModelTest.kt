@@ -795,6 +795,7 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
+        coVerify(exactly = 2) { repository.getTaskDetail("p1") }
         coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
         assertThat(events).isEmpty()
     }
@@ -887,18 +888,72 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `작업 시작은 초안을 먼저 저장하고 타이머 키로 이동한다`() = kotlinx.coroutines.test.runTest {
+    fun `쪼개기는 저장이 끝난 뒤에야 이동하고 시트는 바로 닫힌다`() = kotlinx.coroutines.test.runTest {
+        val titleWritten = CompletableDeferred<Unit>()
         val viewModel = editViewModel()
+        coEvery { repository.updateDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+            viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+            viewModel.handleIntent(PlanContract.Intent.SplitTask)
+
+            assertThat(viewModel.uiState.value.edit).isNull()
+            expectNoEvents()
+
+            titleWritten.complete(Unit)
+            assertThat(awaitItem()).isEqualTo(
+                PlanContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split_more")),
+            )
+        }
+        coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }
+    }
+
+    @Test
+    fun `작업 시작은 저장이 끝난 뒤에야 타이머 키로 이동하고 시트는 바로 닫힌다`() = kotlinx.coroutines.test.runTest {
+        val titleWritten = CompletableDeferred<Unit>()
+        val viewModel = editViewModel()
+        coEvery { repository.updateDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
             viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
             viewModel.handleIntent(PlanContract.Intent.StartFocusTimer)
 
+            assertThat(viewModel.uiState.value.edit).isNull()
+            expectNoEvents()
+
+            titleWritten.complete(Unit)
             assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(TimerRoute(taskId = "p1")))
         }
-
         coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }
+    }
+
+    @Test
+    fun `저장 직전 재확인에서 지워진 할 일도 쓰기 없이 이동은 한다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = editViewModel()
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+            viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+            coEvery { repository.getTaskDetail("p1") } returns null
+            viewModel.handleIntent(PlanContract.Intent.StartFocusTimer)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(TimerRoute(taskId = "p1")))
+        }
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `CloseEdit은 바뀐 초안도 확인 없이 닫고 쓰기도 계측도 하지 않는다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.CloseEdit)
+
         assertThat(viewModel.uiState.value.edit).isNull()
+        coVerify(exactly = 1) { repository.getTaskDetail(any()) }
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        assertThat(events).isEmpty()
     }
 
     @Test

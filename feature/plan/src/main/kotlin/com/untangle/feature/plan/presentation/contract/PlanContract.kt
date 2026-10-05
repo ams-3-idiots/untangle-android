@@ -68,6 +68,9 @@ internal interface PlanContract {
 
         data object RequestCloseEdit : Intent
 
+        /** 확인 없이 닫는다 — 되돌릴 값이 있는지 묻는 경로는 [RequestCloseEdit]다. */
+        data object CloseEdit : Intent
+
         data object ConfirmDiscard : Intent
 
         data object DismissDiscardPrompt : Intent
