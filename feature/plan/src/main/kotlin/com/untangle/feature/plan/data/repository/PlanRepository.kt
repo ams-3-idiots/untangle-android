@@ -1,0 +1,43 @@
+package com.untangle.feature.plan.data.repository
+
+import com.untangle.core.common.time.logicalToday
+import com.untangle.core.common.time.toUtcIsoMillis
+import com.untangle.core.database.dao.TaskDao
+import com.untangle.feature.plan.data.mapper.toPlanTasks
+import com.untangle.feature.plan.domain.model.PlanStatusChange
+import com.untangle.feature.plan.domain.model.PlanTask
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private const val STATUS_ACTIVE = "active"
+private const val STATUS_DONE = "done"
+
+internal class PlanRepository internal constructor(
+    private val taskDao: TaskDao,
+    private val clock: Clock,
+) {
+
+    @Inject
+    constructor(taskDao: TaskDao) : this(taskDao, Clock.systemDefaultZone())
+
+    fun today(): LocalDate = logicalToday(clock)
+
+    fun observeDay(day: LocalDate): Flow<List<PlanTask>> =
+        taskDao.observePlanDay(day.toString()).map { it.toPlanTasks() }
+
+    suspend fun setDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): PlanStatusChange? {
+        val now = Instant.now(clock).toUtcIsoMillis()
+        return taskDao.transitionStatusOfPlannedParent(
+            id = taskId,
+            day = plannedFor.toString(),
+            from = if (isDone) STATUS_ACTIVE else STATUS_DONE,
+            to = if (isDone) STATUS_DONE else STATUS_ACTIVE,
+            completedAt = if (isDone) now else null,
+            updatedAt = now,
+        )?.let { PlanStatusChange(sizeAtCreation = it.estimatedMinutes, isSample = it.isSample) }
+    }
+}
