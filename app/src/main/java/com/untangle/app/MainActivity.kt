@@ -52,10 +52,10 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.component.UntangleBottomBar
-import com.untangle.core.designsystem.component.UntangleBottomBarTab
+import com.untangle.core.designsystem.component.UntangleBottomBarItem
+import com.untangle.core.designsystem.component.UntangleBottomBarTangleItem
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleSnackbar
-import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
@@ -76,6 +76,7 @@ import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.app.ui.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
@@ -280,11 +281,7 @@ private fun UntangleApp(
     }
 
     val topKey = navigator.state.backStack.lastOrNull()
-    val bottomBarTabs = listOf(
-        UntangleBottomBarTab(TodoRoute, stringResource(R.string.app_bottom_bar_label_todo), UntangleIcons.Checkboard),
-        UntangleBottomBarTab(PlanRoute, stringResource(R.string.app_bottom_bar_label_plan), UntangleIcons.Calendar),
-    )
-    val showBottomBar = bottomBarTabs.any { it.key == topKey }
+    val showBottomBar = topKey in TOP_LEVEL_NAV_ITEMS.keys
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
@@ -309,14 +306,21 @@ private fun UntangleApp(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 if (showBottomBar) {
-                    UntangleBottomBar(
-                        tabs = bottomBarTabs,
-                        selectedKey = topKey,
-                        onSelect = navigator::navigate,
-                        actionLabel = stringResource(R.string.app_bottom_bar_label_chat),
-                        onAction = { navigator.navigate(ChatRoute(source = "fab")) },
-                        actionModifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
-                    )
+                    UntangleBottomBar {
+                        TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
+                            UntangleBottomBarItem(
+                                selected = navKey == topKey,
+                                onClick = { navigator.navigate(navKey) },
+                                icon = navItem.icon(),
+                                label = stringResource(navItem.labelTextId),
+                            )
+                        }
+                        UntangleBottomBarTangleItem(
+                            label = stringResource(R.string.app_bottom_bar_label_chat),
+                            onClick = { navigator.navigate(ChatRoute(source = "fab")) },
+                            modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
+                        )
+                    }
                 }
             },
             snackbarHost = {
