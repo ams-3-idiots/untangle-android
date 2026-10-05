@@ -93,7 +93,6 @@ internal class PlanRepositoryImpl internal constructor(
                 parentId = parentId,
                 // 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다 — 샘플 아래 행은 부모를 따른다.
                 isSample = parent.isSample,
-                // 하위 행도 부모의 배정일을 따라야 그 날 타임라인과 완료 연쇄가 같은 날짜 축에 선다.
                 plannedFor = parent.plannedFor,
                 sortOrder = taskDao.nextSortOrder(parentId),
                 createdAt = now,

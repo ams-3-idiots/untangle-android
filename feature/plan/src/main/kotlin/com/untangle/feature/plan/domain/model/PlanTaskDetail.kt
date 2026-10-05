@@ -4,7 +4,6 @@ import java.time.Instant
 import java.time.LocalDate
 
 /**
- * @param plannedFor 부모 완료 전이의 날짜 조건이다.
  * @param remindAt 값만 담는다 — 알람 예약은 이 모듈 밖(`:notification`)이 `tasks` 변경을 관찰해 맞춘다.
  */
 internal data class PlanTaskDetail(

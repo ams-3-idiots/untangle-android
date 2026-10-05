@@ -928,7 +928,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `저장 직전 재확인에서 지워진 할 일도 쓰기 없이 이동은 한다`() = kotlinx.coroutines.test.runTest {
+    fun `저장 직전 재확인에서 지워진 할 일은 쓰지도 이동하지도 않는다`() = kotlinx.coroutines.test.runTest {
         val viewModel = editViewModel()
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
@@ -936,7 +936,8 @@ class PlanViewModelTest {
             coEvery { repository.getTaskDetail("p1") } returns null
             viewModel.handleIntent(PlanContract.Intent.StartFocusTimer)
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(TimerRoute(taskId = "p1")))
+            assertThat(viewModel.uiState.value.edit).isNull()
+            expectNoEvents()
         }
         coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
     }

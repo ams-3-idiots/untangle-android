@@ -109,7 +109,6 @@ internal class PlanViewModel @Inject constructor(
 
             PlanContract.Intent.DismissDiscardPrompt -> dispatch(PlanContract.Event.DiscardPromptClosed)
 
-            // AI가 붙일 하위 할 일이 초안을 덮지 않도록 먼저 커밋한다. 시트를 닫는 것도 필수 — 열린 ModalBottomSheet은 자체 window라 챗 오버레이 위를 덮는다.
             PlanContract.Intent.SplitTask -> commitEditAndClose { edit ->
                 // 챗 진입 source는 todo의 상세와 같은 값이다 — `chat_opened.source`는 닫힌 어휘라 계획 탭 전용 값이 없다.
                 val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
@@ -176,19 +175,24 @@ internal class PlanViewModel @Inject constructor(
     private fun PlanTaskDetail.mapSubtask(subtaskId: String, transform: (PlanSubtask) -> PlanSubtask) =
         copy(subtasks = subtasks.map { if (it.id == subtaskId) transform(it) else it })
 
-    /** 시트는 바로 닫고 [afterCommit]은 쓰기가 끝난 뒤에 부른다 — 챗은 진입 때 제목을 한 번만 읽는다. */
+    /**
+     * 시트는 바로 닫고(열린 ModalBottomSheet은 자체 window라 챗 오버레이를 덮는다) [afterCommit]은 쓰기가 끝난 뒤에 부른다 —
+     * 챗은 진입 때 제목을 한 번만 읽고, AI가 붙인 하위 할 일을 낡은 초안이 덮으면 안 된다.
+     * 저장 직전 재확인에서 할 일이 사라졌으면 사라진 id로 이동하지 않도록 부르지 않는다.
+     */
     private fun commitEditAndClose(afterCommit: (PlanEditUiState) -> Unit = {}) {
         val edit = currentState.edit ?: return
         closeEdit()
         viewModelScope.launch {
-            if (edit.isDirty) commitEdit(edit)
+            if (edit.isDirty && !commitEdit(edit)) return@launch
             afterCommit(edit)
         }
     }
 
-    private suspend fun commitEdit(edit: PlanEditUiState) {
+    /** 할 일이 그새 사라져 쓰지 못했으면 false. */
+    private suspend fun commitEdit(edit: PlanEditUiState): Boolean {
         // 순차 쓰기를 NonCancellable로 끝내 VM이 지워져도 반쯤 남기지 않는다.
-        val result = withContext(NonCancellable) { savePlanEditUseCase(edit.origin, edit.draft) } ?: return
+        val result = withContext(NonCancellable) { savePlanEditUseCase(edit.origin, edit.draft) } ?: return false
         val saved = result.task
         val origin = edit.origin
         val existingIds = origin.subtasks.mapTo(mutableSetOf()) { it.id }
@@ -219,7 +223,6 @@ internal class PlanViewModel @Inject constructor(
             elapsedMs = edit.openedAt.elapsedNow().inWholeMilliseconds,
         )
         if (result.isReminderRejected) {
-            // 거부는 아무것도 쓰지 않아 저장된 시각이 곧 이전 값이다 — 되돌릴 초안은 시트와 함께 이미 사라졌다.
             setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_reminder_past)))
         } else {
             analyticsHelper.logPlanReminderChanged(
@@ -229,9 +232,10 @@ internal class PlanViewModel @Inject constructor(
                 after = saved.remindAt,
             )
         }
+        return true
     }
 
-    /** 조건은 [SavePlanEditUseCase]의 쓰기 분기와 같아야 한다 — 이벤트가 실제 쓰기와 1:1로 대응한다. */
+    /** 조건은 [SavePlanEditUseCase]의 쓰기 분기와 같아야 한다. */
     private fun logEditTransitions(origin: PlanTaskDetail, saved: PlanTaskDetail) {
         if (saved.isDone != origin.isDone) {
             analyticsHelper.logPlanTaskStatusChanged(

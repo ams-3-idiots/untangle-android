@@ -30,7 +30,7 @@ fun LocalDate.atWallClock(time: LocalTime, zone: ZoneId = ZoneId.systemDefault()
 fun LocalTime.atLogicalToday(clock: Clock = Clock.systemDefaultZone()): Instant =
     logicalToday(clock).atWallClock(this, clock.zone)
 
-/** [atWallClock]의 역변환. */
+/** [atLogicalToday]의 역변환. */
 fun Instant.toWallClockTime(zone: ZoneId = ZoneId.systemDefault()): LocalTime =
     atZone(zone).toLocalTime()
 

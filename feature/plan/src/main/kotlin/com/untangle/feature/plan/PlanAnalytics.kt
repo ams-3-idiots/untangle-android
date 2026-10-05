@@ -111,7 +111,7 @@ internal fun AnalyticsHelper.logPlanTaskEdited(origin: PlanTaskDetail, saved: Pl
     val previousSubtasks = origin.subtasks.associateBy { it.id }
     val savedIds = saved.subtasks.mapTo(mutableSetOf()) { it.id }
     val existing = saved.subtasks.mapNotNull { row -> previousSubtasks[row.id]?.let { it to row } }
-    // 순서와 어휘는 todo의 `task_edited`와 같은 wire 계약이다.
+    // 순서와 어휘는 todo의 `task_edited`와 같은 wire 계약이다. 전부 바뀌어도 GA4 문자열 상한 100자를 넘지 않는다.
     val fields = buildList {
         if (origin.title != saved.title) add("title")
         if (origin.memo.orEmpty().trim() != saved.memo.orEmpty().trim()) add("memo")
@@ -139,7 +139,7 @@ internal fun AnalyticsHelper.logPlanTaskEdited(origin: PlanTaskDetail, saved: Pl
     )
 }
 
-/** 알림 이벤트는 출처를 싣지 않는다 — todo·notification의 같은 이벤트와 한 코호트다. */
+/** 알림 이벤트는 출처를 싣지 않는다 — todo의 같은 이벤트와 한 코호트다. */
 internal fun AnalyticsHelper.logPlanReminderChanged(
     taskId: String,
     isSample: Boolean,
