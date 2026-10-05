@@ -136,6 +136,16 @@ class LogicalDayTest {
     }
 
     @Test
+    fun atWallClock_afternoonAndSmallHours_bothLandOnThatDate() {
+        val date = LocalDate.of(2030, 1, 2)
+
+        assertThat(date.atWallClock(LocalTime.of(15, 0), ZONE))
+            .isEqualTo(LocalDateTime.of(2030, 1, 2, 15, 0).atZone(ZONE).toInstant())
+        assertThat(date.atWallClock(LocalTime.of(2, 0), ZONE))
+            .isEqualTo(LocalDateTime.of(2030, 1, 2, 2, 0).atZone(ZONE).toInstant())
+    }
+
+    @Test
     fun toWallClockTime_roundTripsAtLogicalToday() {
         val clock = clockAt(2026, 6, 10, 12, 0)
         val time = LocalTime.of(9, 30)
