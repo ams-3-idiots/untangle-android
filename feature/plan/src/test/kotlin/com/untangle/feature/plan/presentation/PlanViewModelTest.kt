@@ -3,6 +3,7 @@ package com.untangle.feature.plan.presentation
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.navigation.SettingsRoute
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import io.mockk.coEvery
@@ -350,6 +351,18 @@ class PlanViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `OpenSettings는 설정 화면으로 이동하는 사이드 이펙트를 낸다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenSettings)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(SettingsRoute))
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     @Test

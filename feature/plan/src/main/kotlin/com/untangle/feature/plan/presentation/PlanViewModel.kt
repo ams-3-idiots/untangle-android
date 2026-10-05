@@ -5,6 +5,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.ui.uiText
+import com.untangle.core.navigation.SettingsRoute
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.logPlanTaskStatusChanged
@@ -56,6 +57,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.SelectDay -> selectDay(intent.day)
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
+            PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.Navigate(SettingsRoute))
         }
     }
 

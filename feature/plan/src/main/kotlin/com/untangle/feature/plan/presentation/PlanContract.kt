@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.presentation
 
+import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanTask
@@ -83,6 +84,8 @@ internal interface PlanContract {
         data class ToggleDone(val taskId: String) : Intent
 
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
+
+        data object OpenSettings : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -99,6 +102,8 @@ internal interface PlanContract {
 
     sealed interface SideEffect : BaseContract.SideEffect {
         data class ShowMessage(val message: UiText) : SideEffect
+
+        data class Navigate(val key: NavKey) : SideEffect
     }
 }
 
