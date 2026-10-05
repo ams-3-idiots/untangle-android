@@ -716,7 +716,7 @@ internal class TodoViewModel @Inject constructor(
      * 전이 전 스냅샷을 잡고 쓰기 성공 후 기록한다. 취소·실패는 완료로 세지 않으며
      * Room 재방출이 완료 수나 이전 상태를 사후값으로 바꾸지 못한다.
      *
-     * @param from 스냅샷에 없는 행(보관 등)일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
+     * @param from 스냅샷에 없는 행일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
      */
     private suspend fun commitStatusChange(
         id: String,
@@ -734,7 +734,7 @@ internal class TodoViewModel @Inject constructor(
      * 스냅샷은 지금 뜨고 전송은 돌려준 람다가 한다 — 쓰기가 성공한 뒤에만 찍어야 하는 경로(카드 완료,
      * 하위 완료로 함께 완료된 부모)가 전이 전 값을 실을 수 있게.
      *
-     * @param from 스냅샷에 없는 행(보관 등)일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
+     * @param from 스냅샷에 없는 행일 때만 쓰이는 폴백 — 목록에 있으면 그 행의 실제 상태가 이긴다.
      */
     private fun statusChangedLogger(
         id: String,

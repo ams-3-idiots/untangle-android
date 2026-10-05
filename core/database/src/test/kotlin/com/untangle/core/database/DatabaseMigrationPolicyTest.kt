@@ -430,7 +430,6 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
-    /** 모든 행이 이미 전송된 상태(`synced_updated_at` = `updated_at`)라, 미전송으로 남는 행은 마이그레이션이 올린 행뿐이다. */
     private fun seedVersion12Database() {
         val file = context.getDatabasePath(DB_NAME)
         file.parentFile?.mkdirs()

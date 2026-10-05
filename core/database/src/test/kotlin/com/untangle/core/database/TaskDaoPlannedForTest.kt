@@ -7,7 +7,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 한 날짜에 배정된 최상위 행을 읽는 [TaskDao.getTasksPlannedFor]. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 internal class TaskDaoPlannedForTest : TaskDaoTestBase() {
