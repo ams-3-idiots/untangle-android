@@ -80,7 +80,6 @@ class ChatHistoryWipeTest {
 
     @Test
     fun `처음부터 Unauthenticated면 포인터와 메시지가 비워진다`() = runTest {
-        // 전이가 아니라 상태로 판정한다 — 관찰을 시작할 때 이미 세션이 없어도 비운다.
         seed()
         val tokenManager: TokenManager = mockk {
             every { authState } returns MutableStateFlow<AuthState>(AuthState.Unauthenticated)

@@ -16,7 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 판정은 전이가 아니라 상태다 — 지우는 도중 죽어도 다음 실행의 하이드레이션 뒤 마저 비운다([AuthState.Loading]은 비우지 않는다).
+ * 판정은 전이가 아니라 상태다 — 세션이 지워진 직후 죽어도 다음 실행의 하이드레이션 뒤 마저 비운다.
  * 남기면 다음 계정의 첫 턴이 사라진 `server_session_id`로 404를 받는다.
  */
 @Singleton
