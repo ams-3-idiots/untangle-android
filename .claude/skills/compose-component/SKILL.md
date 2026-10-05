@@ -20,7 +20,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 - 정본 규칙(module-dependency-contract §3): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 designsystem/core:ui로 올린다.
 - **core:designsystem·core:ui 둘 다 도메인 타입을 import하지 않는다**(designsystem은 의존 0, core:ui는 feature를 의존할 수 없고 공유 도메인 버킷도 없다 — 계약 §1.5). 도메인 결합이 필요하면 designsystem엔 **순수 색 슬롯만**(`priorityHigh/Medium/Low` = `PriorityColors` 트리플) 두고, 도메인 enum→슬롯 매핑은 **그 enum을 소유한 피처**의 `presentation/component/PriorityColorMapping.kt`가 `internal` 확장 + **명시 `when`** 으로 소유한다(ordinal 인덱싱 금지 — enum 선언 순서가 바뀌면 조용히 틀린 색이 된다). todo·chat이 각자 한 벌씩 갖는 것이 정상이다.
 
-## 2. 기존 아톰 재사용 우선 — 범용 프리미티브 15종 인벤토리 (실코드 시그니처, TEA-293 아토믹 재구조화 → #97 정본 정합)
+## 2. 기존 아톰 재사용 우선 — 범용 프리미티브 17종 인벤토리 (실코드 시그니처, TEA-293 아토믹 재구조화 → #97 정본 정합)
 
 새로 만들기 전에 이 표에서 조합 가능한지 먼저 확인하라. **아이콘은 `UntangleIcons.<name>`(커스텀 26종, `icon/UntangleIcons.kt` — Figma [Icon] 31:1011 정본, #97)이 정본** — 신규 코드에서 Material Icons 사용 금지(피처 잔존분은 #99/#100에서 교체).
 
@@ -41,6 +41,8 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 | `UntangleDialogueChip` | `(text, modifier)` | 토스트형 오버레이 메시지 필(Etc/Dialogue 183:12669 정합 — dim 50% bg+staticWhite/body4). backdrop blur 4dp는 미표현 편차 |
 | `UntangleIconCircle` | `(modifier, backgroundColor = colors.background.lightViolet, contentColor = colors.primary.normal, size = dimens.iconTile, content)` | 48dp 틴트 원형 아이콘 배경("soft spot" — 다른 계열은 `priorityMedium`/`priorityLow`의 `light`+`strong` 틴트) |
 | `TangleFace` | `(eyesUp: Boolean, modifier, size = 68.dp)` | 탱글 마스코트 얼굴(Etc/Tangle 정합 — Canvas 프로그래매틱: primary 램프 라디얼 그라디언트+눈 2개, Eye=Up/Down 변형, #97). FAB·빈 상태 소비는 #99/#100 |
+| `UntangleBottomBar` / `UntangleBottomBarItem` / `UntangleBottomBarTangleItem` | `UntangleBottomBar(modifier, content: RowScope.() -> Unit)` · `RowScope.UntangleBottomBarItem(selected, onClick, icon: ImageVector, label: String, modifier)` · `RowScope.UntangleBottomBarTangleItem(label, onClick, modifier)` | 하단 바(Bar/Nav Android — M3 `NavigationBar` 래퍼: background.basic 배경 + 위 hairline, 항목 label.strong · 표시기 line.normal · 라벨 caption1). NIA `NiaNavigationBar`처럼 슬롯 API라 라우트를 모른다 — 탭 목록은 app `navigation/TopLevelNavItem`. 탭 아이콘은 24로 맞춘다. 탱글 항목은 채팅 같은 동작 버튼(Button 역할, 선택 없음, 24 레이아웃에 32로 넘쳐 그림)이고, testTag는 `modifier`로 넘기면 시맨틱 정리보다 바깥에 붙어 남는다(#521) |
+| `UntangleSnackbar` | `(data: SnackbarData, modifier)` | `SnackbarHost`의 `snackbar` 슬롯용 흰 pill(Etc/Dialogue — popElevation 그림자, 메시지 body3 + 선택 동작 subtitle2/primary.strong). 바깥 여백은 호스트를 두는 쪽이 정한다(#521) |
 | `pressScale` / `pressScaleClickable` | `Modifier.pressScale(pressedScale = 0.95f, enabled, onClick?, onLongClick?)` · `Modifier.pressScaleClickable(onClick, pressedScale = 0.95f, enabled = true, role = Role.Button)` | press-shrink 모션 modifier(아톰 아님). 컨트롤 0.95(`PRESS_SCALE_CONTROL`)·카드 0.98(`PRESS_SCALE_CARD`). **ripple 대신 이걸 쓴다**(pressScaleClickable이 indication=null로 억제) |
 
 ## 3. 토큰 하드 규칙 (실코드 접근 표현 — 이대로만)
@@ -50,7 +52,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 - **색**: `UntangleTheme.colors.<그룹>.<슬롯>` (예: `.primary.normal`, `.background.gray`, `.label.strong`, `.border`, `.priorityHigh.strong`(도메인 enum 경유는 core:ui 확장 `.priority(importance).strong`) — #96 중첩 시맨틱 그룹: `staticWhite/staticBlack`·`label`·`line`·`background`·`primary/secondary` 램프·`priorityHigh/Medium/Low`·extra `border/scrim`). `LocalUntangleColors` 기반 커스텀 팔레트다. **raw `Color(0xFF...)` 절대 금지.** `MaterialTheme.colorScheme.*`도 금지 — MaterialTheme은 bare(스톡 기본값)라 브랜드값이 없다. M3-native 위젯을 쓰면 호출부에서 명시 색을 전달하라(`UntangleBottomSheet`의 `containerColor`/`scrimColor` 참고).
 - **타이포**: `UntangleTheme.typography.<슬롯>` — 디자이너 명명 16슬롯 커스텀 `UntangleTypography`(`LocalUntangleTypography`, **Pretendard 가변 폰트 번들**): `display1`(화면 헤더 32/700)·`title1~3`(24·20·18/600)·`subtitle1~2`(16·14/600 — 칩 텍스트=subtitle2)·`body1~4`(16·14 × 500·400 — 기본 본문=body1, 입력 필드=body2)·`button1~2`(16/600·500, 대형 CTA=button1)·`label1~2`(14/500·400)·`caption1~2`(12/500·400 — 배지/메타=caption1). `UntangleType.kt` 슬롯 주석이 정본. 새 `TextStyle`/raw `.sp` 창작 금지. 슬롯 `.copy(...)` 인라인 오버라이드는 디자인 스펙이 명시한 예외에서만.
 - **쉐이프**: `UntangleTheme.shapes.<xs|sm|md|lg|card|xl|sheet|pill>` — #97에서 디자이너 Round 스케일로 전면 재피닝(xs5·sm10·md12·lg15·card20·xl20·sheet30 top-only·pill). raw `RoundedCornerShape(n.dp)` 금지. 완전 원형(`UntangleIconButton`·`UntangleCheckbox`·아이콘 서클)만 `CircleShape` 관례 허용.
-- **간격/크기**: `UntangleTheme.dimens.<슬롯>` 우선 — `space1~8`(4dp 그리드, space8=32 섹션 리듬)·`gutter`(20)·`hairline`·`accentStripe`·엘리베이션(`cardElevation`·`popElevation`·`fabElevation`·`sheetElevation`)·크기(`checkCircle 28`·`fabSize 64`·`sendButton 48`·`iconTile 48`·`avatar`·`handleWidth/Height 48×6`·`progressTrack 6`). 대응 슬롯이 없는 1회성 미세 패딩만 리터럴 `.dp` 허용(골든 예제 관례) — 같은 값이 반복되면 dimens 슬롯 승격 후보다.
+- **간격/크기**: `UntangleTheme.dimens.<슬롯>` 우선 — `space1~8`(4dp 그리드, space8=32 섹션 리듬)·`gutter`(20)·`hairline`·`accentStripe`·엘리베이션(`cardElevation`·`popElevation`·`sheetElevation`)·크기(`checkCircle 28`·`fabSize 64`·`sendButton 48`·`iconTile 48`·`avatar`·`handleWidth/Height 48×6`·`progressTrack 6`). 대응 슬롯이 없는 1회성 미세 패딩만 리터럴 `.dp` 허용(골든 예제 관례) — 같은 값이 반복되면 dimens 슬롯 승격 후보다.
 - **필요한 토큰 슬롯이 없으면 STOP.** 값을 하드코딩해 때우지 말고 `core:designsystem`의 `theme/Untangle*.kt` 토큰 파일에 슬롯을 먼저 추가(슬롯 구조 변경은 사용자 확인)한 뒤 복귀하라.
 
 ## 4. 구조 규약

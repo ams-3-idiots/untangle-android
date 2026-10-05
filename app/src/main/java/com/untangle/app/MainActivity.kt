@@ -17,6 +17,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -49,12 +51,18 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.untangle.core.designsystem.component.UntangleBottomBar
+import com.untangle.core.designsystem.component.UntangleBottomBarItem
+import com.untangle.core.designsystem.component.UntangleBottomBarTangleItem
 import com.untangle.core.designsystem.component.UntangleBottomSheet
+import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.navigation.ArchiveRoute
+import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.NotificationSettingsRoute
+import com.untangle.core.navigation.PlanRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.core.navigation.SettingsRoute
@@ -68,6 +76,7 @@ import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.app.ui.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
@@ -80,12 +89,14 @@ import com.untangle.feature.widget.widgetEntryFrom
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
+import com.untangle.feature.plan.planEntry
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.RevisitHost
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import untangle.ai.kr.R
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -270,15 +281,18 @@ private fun UntangleApp(
     }
 
     val topKey = navigator.state.backStack.lastOrNull()
+    val showBottomBar = topKey in TOP_LEVEL_NAV_ITEMS.keys
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
     RevisitHost(onNavigate = navigator::navigate) { revisitCovering ->
         // 회고 CTA가 직접 챗을 열기 때문에, 회고가 덮고 있거나 오버레이가 이미 열린 동안
         // 잠그지 않으면 방금 띄운 BRAIN_DUMP를 인자 없는 자동 오픈이 갈아치운다.
+        // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
         // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
         val homeUncovered = rememberUpdatedState(
-            !revisitCovering &&
+            topKey == TodoRoute &&
+                !revisitCovering &&
                 navigator.state.chatOverlay == null &&
                 !navigator.state.pendingAddTodo &&
                 !navigator.state.pendingDismissTodoSheets,
@@ -290,14 +304,39 @@ private fun UntangleApp(
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                if (showBottomBar) {
+                    UntangleBottomBar {
+                        TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
+                            UntangleBottomBarItem(
+                                selected = navKey == topKey,
+                                onClick = { navigator.navigate(navKey) },
+                                icon = navItem.icon(),
+                                label = stringResource(navItem.labelTextId),
+                            )
+                        }
+                        UntangleBottomBarTangleItem(
+                            label = stringResource(R.string.app_bottom_bar_label_chat),
+                            onClick = { navigator.navigate(ChatRoute(source = "fab")) },
+                            modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
+                        )
+                    }
+                }
+            },
             snackbarHost = {
+                val dimens = UntangleTheme.dimens
+                // 하단 바가 보이면 Scaffold가 스낵바를 바 위에 놓고, 바가 내비 영역을 이미 품는다.
                 SnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.navigationBarsPadding(),
+                    modifier = Modifier
+                        .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
+                        .padding(start = dimens.space4, end = dimens.space4, bottom = dimens.space3),
+                    snackbar = { UntangleSnackbar(it) },
                 )
             },
         ) { padding ->
-            Box(modifier = Modifier.padding(padding)) {
+            // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
+            Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
                 val motion = UntangleTheme.motion
                 NavDisplay(
                     backStack = navigator.state.backStack,
@@ -341,6 +380,7 @@ private fun UntangleApp(
                         privacyEntry(onBack = navigator::goBack)
                         notificationSettingsEntry(onBack = navigator::goBack)
                         timerEntry(onBack = navigator::goBack)
+                        planEntry(onShowSnackbar = onShowSnackbar)
                     },
                 )
             }
@@ -408,6 +448,7 @@ private fun RequestNotificationPermissionEffect(
  */
 private fun NavKey?.analyticsScreenName(): String = when (this) {
     TodoRoute -> "home"
+    PlanRoute -> "plan"
     ArchiveRoute -> "archive"
     SettingsRoute -> "settings"
     PrivacyRoute -> "privacy"
@@ -421,3 +462,6 @@ private fun NavKey?.analyticsScreenName(): String = when (this) {
  * `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정.
  */
 private const val CHAT_SHEET_TEST_TAG = "chat_sheet"
+
+/** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
+private const val CHAT_FAB_TEST_TAG = "chat_fab"

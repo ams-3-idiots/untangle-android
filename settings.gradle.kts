@@ -51,5 +51,6 @@ include(":feature:notification")
 include(":feature:timer")
 include(":feature:widget")
 include(":feature:sync")
+include(":feature:plan")
 
 include(":baselineprofile")

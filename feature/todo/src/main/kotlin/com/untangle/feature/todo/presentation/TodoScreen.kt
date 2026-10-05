@@ -4,7 +4,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -12,27 +11,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
-import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleButtonRole
 import com.untangle.core.designsystem.component.UntangleButtonStyle
-import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScrollJank
@@ -58,7 +47,6 @@ import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
  */
 internal const val TODAY_LIST_TEST_TAG = "today_list"
 internal const val TODO_ITEM_TEST_TAG = "todo_item"
-internal const val CHAT_FAB_TEST_TAG = "chat_fab"
 
 @OptIn(ExperimentalAnimationApi::class)
 @Composable
@@ -68,83 +56,52 @@ internal fun TodoScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
 
     val listState = rememberLazyListState()
     TrackScrollJank(scrollableState = listState, stateName = "todo:list")
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background.gray),
+            .background(colors.background.gray)
+            .statusBarsPadding(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-        ) {
-            HomeHeader(
-                state = state,
-                onIntent = onIntent,
-            )
+        HomeHeader(
+            state = state,
+            onIntent = onIntent,
+        )
 
-            // contentKey = 변형 종류와 뷰 모드의 쌍이다 — 같은 Success 안에서 데이터만 바뀌어도
-            // (체크 토글 등) 본문이 통째로 교차 페이드되지 않으면서, 뷰를 바꿀 때는 페이드된다.
-            val viewMode = state.cardState.viewMode
-            val transition = updateTransition(state.home to viewMode, label = "todo_body")
-            transition.Crossfade(
-                contentKey = { (home, mode) -> home::class to mode },
-                animationSpec = UntangleTheme.motion.spec(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-            ) { (home, mode) ->
-                when (home) {
-                    is TodoHomeUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
-                    // 로딩과 오늘 0개 빈 상태는 뷰 모드와 무관하게 기존 본문을 그린다.
-                    is TodoHomeUiState.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
-                    is TodoHomeUiState.Success -> if (mode == HomeViewMode.LIST) {
-                        TodoListBody(
-                            home = home,
-                            onIntent = onIntent,
-                            listState = listState,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        TodoCardBody(
-                            card = state.card,
-                            hasCandidates = state.pickCandidates.isNotEmpty(),
-                            onIntent = onIntent,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+        // contentKey = 변형 종류와 뷰 모드의 쌍이다 — 같은 Success 안에서 데이터만 바뀌어도
+        // (체크 토글 등) 본문이 통째로 교차 페이드되지 않으면서, 뷰를 바꿀 때는 페이드된다.
+        val viewMode = state.cardState.viewMode
+        val transition = updateTransition(state.home to viewMode, label = "todo_body")
+        transition.Crossfade(
+            contentKey = { (home, mode) -> home::class to mode },
+            animationSpec = UntangleTheme.motion.spec(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) { (home, mode) ->
+            when (home) {
+                is TodoHomeUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
+                // 로딩과 오늘 0개 빈 상태는 뷰 모드와 무관하게 기존 본문을 그린다.
+                is TodoHomeUiState.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
+                is TodoHomeUiState.Success -> if (mode == HomeViewMode.LIST) {
+                    TodoListBody(
+                        home = home,
+                        onIntent = onIntent,
+                        listState = listState,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    TodoCardBody(
+                        card = state.card,
+                        hasCandidates = state.pickCandidates.isNotEmpty(),
+                        onIntent = onIntent,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             }
-        }
-
-        val fabContentDescription = stringResource(R.string.todo_fab_cd_open_chat)
-
-        // [TangleFace]는 정사각을 채우므로 원형 클립·글로우는 호출부 소관이 마스코트 계약.
-        // 카드 뷰에는 FAB 를 그리지 않는다 — Figma 의 카드 화면에 없다.
-        if (state.cardState.viewMode == HomeViewMode.LIST) Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = dimens.gutter, bottom = dimens.space7)
-                .shadow(
-                    elevation = dimens.fabElevation,
-                    shape = CircleShape,
-                    spotColor = colors.primary.normal,
-                    ambientColor = colors.primary.normal,
-                )
-                .clip(CircleShape)
-                .size(dimens.fabSize)
-                .pressScaleClickable(onClick = { onIntent(TodoContract.Intent.OpenChatFab) })
-                .semantics { contentDescription = fabContentDescription }
-                .testTag(CHAT_FAB_TEST_TAG),
-        ) {
-            TangleFace(eyesUp = true, size = dimens.fabSize)
         }
     }
 
@@ -281,7 +238,7 @@ private fun TodoListBody(
             start = dimens.gutter,
             end = dimens.gutter,
             top = dimens.space2,
-            bottom = 96.dp,
+            bottom = dimens.space5,
         ),
     ) {
         homeItems(home = home, onIntent = onIntent)
