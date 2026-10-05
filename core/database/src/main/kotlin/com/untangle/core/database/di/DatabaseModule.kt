@@ -67,7 +67,15 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
-    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+    .addMigrations(
+        MIGRATION_6_7,
+        MIGRATION_7_8,
+        MIGRATION_8_9,
+        MIGRATION_9_10,
+        MIGRATION_10_11,
+        MIGRATION_11_12,
+        MIGRATION_12_13,
+    )
     .build()
 
 private val MIGRATION_6_7 = object : Migration(6, 7) {
@@ -145,5 +153,16 @@ private val MIGRATION_11_12 = object : Migration(11, 12) {
     override fun migrate(db: SupportSQLiteDatabase) {
         // 옛 due_* 는 옮기지 않는다: 옛 AI 경로가 사용자의 의도 없이 채운 값이다.
         db.execSQL("ALTER TABLE tasks ADD COLUMN planned_time TEXT")
+    }
+}
+
+private val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // updated_at 을 올려야 서버로 올라간다 — 미전송 판정이 synced_updated_at != updated_at 이다.
+        db.execSQL(
+            "UPDATE tasks SET status = 'active', completed_at = NULL, " +
+                "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
+                "WHERE parent_id IS NULL AND status = 'archived' AND deleted_at IS NULL",
+        )
     }
 }
