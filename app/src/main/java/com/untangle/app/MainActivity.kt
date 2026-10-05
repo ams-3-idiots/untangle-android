@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -50,12 +51,16 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.untangle.core.designsystem.component.UntangleBottomBar
+import com.untangle.core.designsystem.component.UntangleBottomBarTab
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleSnackbar
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.navigation.ArchiveRoute
+import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.NotificationSettingsRoute
 import com.untangle.core.navigation.PlanRoute
 import com.untangle.core.navigation.Navigator
@@ -71,7 +76,6 @@ import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.untangle.app.ui.AppBottomBar
 import com.untangle.app.ui.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
@@ -91,6 +95,7 @@ import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import untangle.ai.kr.R
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -275,7 +280,11 @@ private fun UntangleApp(
     }
 
     val topKey = navigator.state.backStack.lastOrNull()
-    val showBottomBar = topKey == TodoRoute || topKey == PlanRoute
+    val bottomBarTabs = listOf(
+        UntangleBottomBarTab(TodoRoute, stringResource(R.string.app_bottom_bar_label_todo), UntangleIcons.Checkboard),
+        UntangleBottomBarTab(PlanRoute, stringResource(R.string.app_bottom_bar_label_plan), UntangleIcons.Calendar),
+    )
+    val showBottomBar = bottomBarTabs.any { it.key == topKey }
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
@@ -299,7 +308,16 @@ private fun UntangleApp(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                if (showBottomBar) AppBottomBar(topKey = topKey, onNavigate = navigator::navigate)
+                if (showBottomBar) {
+                    UntangleBottomBar(
+                        tabs = bottomBarTabs,
+                        selectedKey = topKey,
+                        onSelect = navigator::navigate,
+                        actionLabel = stringResource(R.string.app_bottom_bar_label_chat),
+                        onAction = { navigator.navigate(ChatRoute(source = "fab")) },
+                        actionModifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
+                    )
+                }
             },
             snackbarHost = {
                 val dimens = UntangleTheme.dimens
@@ -440,3 +458,6 @@ private fun NavKey?.analyticsScreenName(): String = when (this) {
  * `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정.
  */
 private const val CHAT_SHEET_TEST_TAG = "chat_sheet"
+
+/** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
+private const val CHAT_FAB_TEST_TAG = "chat_fab"
