@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma “[Design] UX-UI” Icon/Calendar 1518:681. Geometry is verbatim from the SVG export, offset to
+     its position inside the 24dp frame; colour normalised to black for Icon-tint colouring. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:translateX="2.58"
+        android:translateY="1.44">
+        <path
+            android:pathData="M0 7.68H18.84V9.72H0V7.68Z"
+            android:fillColor="#FF000000" />
+        <path
+            android:pathData="M4.32 1.02C4.32 0.45667 4.77667 0 5.34 0C5.90333 0 6.36 0.45667 6.36 1.02V4.26C6.36 4.82333 5.90333 5.28 5.34 5.28C4.77667 5.28 4.32 4.82333 4.32 4.26V1.02Z"
+            android:fillColor="#FF000000" />
+        <path
+            android:pathData="M12.48 1.02C12.48 0.45667 12.9367 0 13.5 0C14.0633 0 14.52 0.45667 14.52 1.02V4.26C14.52 4.82333 14.0633 5.28 13.5 5.28C12.9367 5.28 12.48 4.82333 12.48 4.26V1.02Z"
+            android:fillColor="#FF000000" />
+        <path
+            android:pathData="M4.14 13.2C4.14 12.6698 4.56981 12.24 5.1 12.24H7.02C7.55019 12.24 7.98 12.6698 7.98 13.2V15.12C7.98 15.6502 7.55019 16.08 7.02 16.08H5.1C4.56981 16.08 4.14 15.6502 4.14 15.12V13.2Z"
+            android:fillColor="#FF000000" />
+        <path
+            android:pathData="M15.24 18.7198V20.76H3.59996V18.7198H15.24ZM16.7998 17.16V6.11995C16.7998 5.25848 16.1015 4.56033 15.24 4.56021H3.59996C2.7384 4.56021 2.04021 5.2584 2.04021 6.11995V17.16C2.04034 18.0215 2.73848 18.7198 3.59996 18.7198V20.76L3.4148 20.7553C1.57404 20.6621 0.0980624 19.1859 0.00468744 17.3452L0 17.16V6.11995C0 4.13175 1.61175 2.52 3.59996 2.52H15.24L15.4252 2.52469C17.3272 2.62117 18.84 4.19393 18.84 6.11995V17.16L18.8353 17.3452C18.7419 19.1859 17.2659 20.6619 15.4252 20.7553L15.24 20.76V18.7198C16.1014 18.7197 16.7997 18.0214 16.7998 17.16Z"
+            android:fillColor="#FF000000" />
+    </group>
+</vector>
