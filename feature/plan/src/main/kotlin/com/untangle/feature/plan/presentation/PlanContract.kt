@@ -10,6 +10,7 @@ import com.untangle.feature.plan.presentation.util.blockTopDp
 import com.untangle.feature.plan.presentation.util.placeBlocks
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import java.time.LocalDate
+import java.time.LocalTime
 
 internal interface PlanContract {
     data class State(
@@ -48,6 +49,8 @@ internal interface PlanContract {
         data class ChangeAddMinutes(val minutes: Int?) : Intent
 
         data class SubmitAdd(val title: String, val memo: String?) : Intent
+
+        data class ConfirmAddSchedule(val day: LocalDate, val startTime: LocalTime?) : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -60,6 +63,8 @@ internal interface PlanContract {
         data object AddClosed : Event
 
         data class AddMinutesChanged(val minutes: Int?) : Event
+
+        data class AddScheduleChanged(val day: LocalDate, val startTime: LocalTime?) : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {

@@ -470,6 +470,71 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `일정을 확정하면 날짜와 시작 시각이 바뀌고 소요시간은 그대로다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ChangeAddMinutes(45))
+
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(2), LocalTime.of(14, 30)))
+
+        assertThat(viewModel.uiState.value.add)
+            .isEqualTo(PlanAddUiState(day = DAY.plusDays(2), today = DAY, startTime = LocalTime.of(14, 30), estimatedMinutes = 45))
+    }
+
+    @Test
+    fun `시작 시각 없이 확정하면 이전에 고른 시작 시각이 비워진다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY, LocalTime.of(9, 0)))
+
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), null))
+
+        assertThat(viewModel.uiState.value.add?.day).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.uiState.value.add?.startTime).isNull()
+    }
+
+    @Test
+    fun `확정한 일정으로 보내면 그 날짜와 시작 시각으로 저장하고 has_start_time이 true다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(2), LocalTime.of(14, 30)))
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 1) { repository.addTask("제목", null, DAY.plusDays(2), LocalTime.of(14, 30), 15, null) }
+        verify(exactly = 1) {
+            analytics.logEvent("task_created", match { it["has_start_time"] == true && it["is_today"] == false })
+        }
+    }
+
+    @Test
+    fun `0시와 23시 59분도 확정한 날짜의 시각으로 저장한다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        val times = listOf(LocalTime.MIDNIGHT, LocalTime.of(23, 59))
+
+        times.forEach { time ->
+            viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+            viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), time))
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+        }
+
+        times.forEach { time ->
+            coVerify(exactly = 1) { repository.addTask("제목", null, DAY.plusDays(1), time, 15, null) }
+        }
+    }
+
+    @Test
+    fun `시트가 닫혀 있을 때의 일정 확정은 무시된다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), LocalTime.of(9, 0)))
+
+        assertThat(viewModel.uiState.value.add).isNull()
+    }
+
+    @Test
     fun `오늘이 아닌 날짜로 보내도 저장이 끝나면 시트가 닫히고 다시 열 수 있다`() {
         val viewModel = viewModel()
         stubAdd()
