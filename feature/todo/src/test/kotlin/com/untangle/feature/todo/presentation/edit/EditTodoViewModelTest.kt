@@ -85,6 +85,38 @@ class EditTodoViewModelTest {
     }
 
     @Test
+    fun `보관된 할 일은 시트를 열지 않고 상세 계측을 보내지 않는다`() = runTest {
+        val vm = viewModel(todo(id = "a1", status = TaskStatus.ARCHIVED))
+
+        vm.sideEffect.test {
+            vm.handleIntent(EditTodoContract.Intent.Open("a1"))
+            assertThat(awaitItem()).isEqualTo(EditTodoContract.SideEffect.Dismissed)
+        }
+
+        assertThat(vm.uiState.value.edit).isNull()
+        assertThat(analytics.ofType("task_detail_viewed")).isEmpty()
+        assertThat(analytics.ofType("todo_edit_opened")).isEmpty()
+    }
+
+    @Test
+    fun `열린 동안 지워진 할 일에는 저장하지 않고 이벤트와 안내도 없다`() = runTest {
+        val vm = viewModel()
+        coEvery { todoRepository.getTodo("p1") } returnsMany listOf(parent, null)
+        vm.handleIntent(EditTodoContract.Intent.Open("p1"))
+        vm.handleIntent(EditTodoContract.Intent.DraftTitleChanged("고친 제목"))
+        analytics.events.clear()
+
+        vm.sideEffect.test {
+            vm.handleIntent(EditTodoContract.Intent.SaveEdit)
+            assertThat(awaitItem()).isEqualTo(EditTodoContract.SideEffect.Dismissed)
+            expectNoEvents()
+        }
+
+        coVerify(exactly = 0) { todoRepository.updateDetails(any(), any(), any(), any()) }
+        assertThat(analytics.events).isEmpty()
+    }
+
+    @Test
     fun `같은 id로 다시 열면 편집 중인 초안을 지킨다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(EditTodoContract.Intent.Open("p1"))

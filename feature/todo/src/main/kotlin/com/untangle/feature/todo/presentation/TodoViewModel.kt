@@ -197,7 +197,7 @@ internal class TodoViewModel @Inject constructor(
                         uiState.first { state -> state.items.any { it.id == added.id } }
                         dispatch(TodoContract.Event.AddSheetClosed)
                         if (added.isReminderRejected) {
-                            notifyReminderRejected()
+                            setSideEffect(TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_reminder_past)))
                         }
                         // 삽입이 홈 관찰에 반영된 뒤에 묻는다 — 앞에서 부르면 방금 적은 행을 못 본다.
                         askFeedbackIfIdle()
@@ -268,14 +268,6 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.CloseFeedbackSheet ->
                 dispatch(TodoContract.Event.FeedbackStageChanged(null))
         }
-    }
-
-    /**
-     * 거부는 아무것도 쓰지 않아 저장된 시각이 곧 이전 값이다 — 되돌릴 초안은 시트와 함께 이미 사라졌다.
-     * 안내를 띄우는 자리는 `TodoRoute`가 정한다.
-     */
-    private fun notifyReminderRejected() {
-        setSideEffect(TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_reminder_past)))
     }
 
     private fun onToggleDone(todo: Todo) {

@@ -17,7 +17,7 @@ internal interface EditTodoContract {
 
         data class Open(val id: String) : Intent
 
-        /** 확인 없이 닫는다 — 되돌릴 값이 있는지 묻는 경로는 [RequestCloseEdit]다. */
+        /** 호스트의 id가 이미 비어 상태만 비운다 — 저장·확인·[SideEffect.Dismissed] 없이 초안을 버린다. 사용자의 닫기는 [RequestCloseEdit]다. */
         data object Close : Intent
 
         data class DraftTitleChanged(val title: String) : Intent
@@ -72,7 +72,7 @@ internal interface EditTodoContract {
 
         data class ShowMessage(val message: UiText) : SideEffect
 
-        /** 시트 안에서 닫혔다 — 호스트가 자기 쪽의 열린 id를 비운다. */
+        /** 시트가 닫혔거나 열 대상이 없다 — 호스트가 자기 쪽의 열린 id를 비운다. */
         data object Dismissed : SideEffect
     }
 }

@@ -24,14 +24,13 @@ fun logicalTodayKey(clock: Clock = Clock.systemDefaultZone()): String =
 /** `tasks.planned_time`의 `HH:mm` — 서버가 초가 붙은 값을 422로 거절하므로 초 이하는 버린다. */
 fun LocalTime.toPlannedTimeKey(): String = format(PLANNED_TIME_FORMAT)
 
-/** 0시부터 23시 59분까지 모두 이 날짜 위의 시각이다 — 새벽도 다음 날로 넘기지 않는다. */
 fun LocalDate.atWallClock(time: LocalTime, zone: ZoneId = ZoneId.systemDefault()): Instant =
     atTime(time).atZone(zone).toInstant()
 
 fun LocalTime.atLogicalToday(clock: Clock = Clock.systemDefaultZone()): Instant =
     logicalToday(clock).atWallClock(this, clock.zone)
 
-/** [atLogicalToday]의 역변환. */
+/** [atWallClock]의 역변환. */
 fun Instant.toWallClockTime(zone: ZoneId = ZoneId.systemDefault()): LocalTime =
     atZone(zone).toLocalTime()
 

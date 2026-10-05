@@ -44,7 +44,7 @@ internal class EditTodoViewModel @Inject constructor(
         when (intent) {
             is EditTodoContract.Intent.Open -> {
                 openJob?.cancel()
-                // 재구성마다 다시 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
+                // 회전·탭 복귀로 호스트가 다시 컴포지션에 들어와도 같은 id의 Open이 온다 — 다시 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
                 if (currentState.edit?.origin?.id == intent.id) return
                 openJob = viewModelScope.launch { open(intent.id) }
             }
@@ -122,8 +122,8 @@ internal class EditTodoViewModel @Inject constructor(
                 dispatch(EditTodoContract.Event.DiscardPromptClosed)
 
             EditTodoContract.Intent.SplitTodo -> {
-                // AI가 붙일 하위작업이 초안을 덮지 않도록 먼저 커밋한다. 편집 시트를 닫는 것도 필수 —
-                // 열린 ModalBottomSheet은 자체 window라 챗 오버레이 위를 덮는다.
+                // AI가 붙일 하위작업이 초안을 덮지 않도록 먼저 커밋한다.
+                // 시트를 닫는 것도 필수 — 열린 ModalBottomSheet은 자체 window라 챗 오버레이 위를 덮는다.
                 val source = if (currentState.edit?.draft?.subtasks?.isNotEmpty() == true) {
                     "detail_split_more"
                 } else {
@@ -150,8 +150,11 @@ internal class EditTodoViewModel @Inject constructor(
         }
     }
 
+    private suspend fun readEditable(id: String): Todo? =
+        todoRepository.getTodo(id)?.takeIf { it.status != TaskStatus.ARCHIVED }
+
     private suspend fun open(id: String) {
-        val todo = todoRepository.getTodo(id)
+        val todo = readEditable(id)
         if (todo == null) {
             setSideEffect(EditTodoContract.SideEffect.Dismissed)
             return
@@ -175,14 +178,15 @@ internal class EditTodoViewModel @Inject constructor(
     private fun Todo.mapSubtask(subtaskId: String, transform: (Subtask) -> Subtask): Todo =
         copy(subtasks = subtasks.map { if (it.id == subtaskId) transform(it) else it })
 
-    /** 커밋과 닫기는 늘 함께 간다 — 초안은 시트와 함께 사라진다. @return 닫힌 시트의 대상 id. */
     private fun commitEditAndClose(): String? {
         val edit = currentState.edit
         closeSheet()
         if (edit != null) {
             viewModelScope.launch {
-                // 계획 탭 엔트리는 탭 전환으로 pop되어 VM이 지워진다 — 순차 쓰기를 반쯤 남기지 않는다.
-                val result = withContext(NonCancellable) { saveTodoEditUseCase(edit.origin, edit.draft) }
+                // 호스트를 든 엔트리는 탭 전환으로 pop되어 VM이 지워진다 — 순차 쓰기를 NonCancellable로 끝내 반쯤 남기지 않는다.
+                val result = withContext(NonCancellable) {
+                    readEditable(edit.origin.id)?.let { saveTodoEditUseCase(edit.origin, edit.draft) }
+                } ?: return@launch
                 val saved = result.todo
                 val existingIds = edit.origin.subtasks.mapTo(mutableSetOf()) { it.id }
                 saved.subtasks.filter { it.id !in existingIds }.forEach { row ->

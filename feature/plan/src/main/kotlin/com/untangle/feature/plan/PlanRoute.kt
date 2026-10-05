@@ -20,10 +20,6 @@ import com.untangle.feature.plan.presentation.PlanScreen
 import com.untangle.feature.plan.presentation.PlanViewModel
 import com.untangle.core.navigation.PlanRoute as PlanNavKey
 
-/**
- * [editSheet]는 열린 할 일이 없을 때도 늘 호출된다(`todoId == null`이면 닫힘). 닫힌 뒤 도착하는
- * 스낵바 SideEffect를 슬롯 쪽 호스트가 받으려면 늘 컴포지션에 있어야 하기 때문이다.
- */
 @Composable
 fun PlanRoute(
     onShowSnackbar: suspend (String, String?) -> Boolean,
@@ -54,6 +50,7 @@ fun PlanRoute(
         onIntent = viewModel::handleIntent,
         onOpenTask = { openTodoId = it },
     )
+    // 닫혀 있어도(null) 늘 호출한다 — 슬롯이 시트가 닫힌 뒤 도착하는 안내를 받아야 한다.
     editSheet(openTodoId) { openTodoId = null }
 }
 

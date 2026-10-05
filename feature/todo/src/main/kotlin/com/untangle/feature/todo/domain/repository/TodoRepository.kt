@@ -95,7 +95,7 @@ internal interface TodoRepository {
     /** soft delete — 하드 DELETE는 모바일 계약 금지. */
     suspend fun delete(id: String)
 
-    /** 지워졌거나 없으면 null. */
+    /** 날짜와 무관하게 id로 읽는다(하위 작업 포함) — 지워졌거나 없으면 null. */
     suspend fun getTodo(id: String): Todo?
 
     /**

@@ -14,7 +14,7 @@ import com.untangle.feature.todo.presentation.edit.EditTodoContract
 import com.untangle.feature.todo.presentation.edit.EditTodoViewModel
 import kotlinx.coroutines.launch
 
-/** [todoId]가 null이어도 늘 컴포즈한다 — 알림 거부 안내는 시트가 닫힌 뒤 비동기 저장에서 나온다. */
+/** 호출자는 [todoId]가 null이어도 이 호스트를 늘 컴포즈한다 — 알림 거부 안내가 시트가 닫힌 뒤 비동기 저장에서 나온다. */
 @Composable
 fun EditTodoSheetHost(
     todoId: String?,
