@@ -8,6 +8,7 @@ import com.untangle.core.database.dao.FocusRecordUploadStateDao
 import com.untangle.core.database.model.FocusRecordEntity
 import com.untangle.core.database.model.FocusRecordUploadStateEntity
 import com.untangle.core.database.model.MeasurementStatus
+import com.untangle.core.database.model.PlannedTimeRefetchRelease
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.model.TaskSyncStateEntity
 import com.untangle.core.network.error.HttpResponseException
@@ -18,6 +19,7 @@ import com.untangle.feature.sync.data.remote.dto.TaskDeletedResponse
 import com.untangle.feature.sync.data.remote.dto.TaskDto
 import com.untangle.feature.sync.data.remote.dto.TaskIdDto
 import com.untangle.feature.sync.data.remote.dto.TaskIdsResponse
+import com.untangle.feature.sync.data.remote.dto.TaskUpsertRequest
 import io.mockk.Ordering
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -25,6 +27,8 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Before
 import org.junit.Test
 
@@ -50,6 +54,7 @@ class TaskSyncEngineTest {
         coEvery { remote.taskIds(any(), any()) } returns TaskIdsResponse(emptyList(), null)
         coEvery { taskDao.getAllIds() } returns emptyList()
         coEvery { taskDao.getPendingSync(any()) } returns emptyList()
+        coEvery { taskDao.refetchMarkIds() } returns emptyList()
         coEvery { syncStateDao.getAll() } returns emptyList()
         coEvery { syncStateDao.get(any()) } returns null
         coEvery { taskDao.getTaskIncludingDeleted(any()) } returns null
@@ -235,6 +240,231 @@ class TaskSyncEngineTest {
         assertThat(states.last { it.taskId == ID }.syncedUpdatedAt).isEqualTo(NOW)
     }
 
+    @Test
+    fun aServerPlannedTimeIsStoredAsTheSameStringAndReleasesTheMarkByBatchRead() = runTest {
+        serverHas(TaskIdDto(id = ID, revision = 3))
+        coEvery { taskDao.getAllIds() } returns listOf(ID)
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, revision = 2, synced = OLD))
+        marked(ID)
+        coEvery { remote.batchRead(listOf(ID)) } returns listOf(
+            serverRow(ID, revision = 3, plannedFor = "2026-09-22", plannedTime = "14:30"),
+        )
+
+        engine.runOnce()
+
+        val written = slot<TaskEntity>()
+        coVerify { taskDao.upsert(capture(written)) }
+        assertThat(written.captured.plannedFor).isEqualTo("2026-09-22")
+        assertThat(written.captured.plannedTime).isEqualTo("14:30")
+        // 쓰기가 실패한 행의 표식이 먼저 풀려 사라지지 않게, 푸는 것은 쓴 뒤다.
+        coVerify(ordering = Ordering.ORDERED) {
+            taskDao.upsert(any())
+            taskDao.releaseRefetchMark(ID, PlannedTimeRefetchRelease.BATCH_READ)
+        }
+    }
+
+    @Test
+    fun aWipedLocalCacheIsRestoredWithTheServersDateAndTime() = runTest {
+        serverHas(TaskIdDto(id = ID, revision = 1))
+        coEvery { remote.batchRead(listOf(ID)) } returns listOf(
+            serverRow(ID, plannedFor = "2026-09-22", plannedTime = "14:30"),
+        )
+
+        engine.runOnce()
+
+        val written = slot<TaskEntity>()
+        coVerify { taskDao.upsert(capture(written)) }
+        assertThat(written.captured.plannedFor).isEqualTo("2026-09-22")
+        assertThat(written.captured.plannedTime).isEqualTo("14:30")
+    }
+
+    @Test
+    fun aMarkedRowWhoseRevisionMatchesTheServerIsStillBatchReadAndReleased() = runTest {
+        serverHas(TaskIdDto(id = ID, revision = 3), TaskIdDto(id = SECOND, revision = 3))
+        coEvery { taskDao.getAllIds() } returns listOf(ID, SECOND)
+        coEvery { syncStateDao.getAll() } returns listOf(
+            state(ID, revision = 3, synced = OLD),
+            state(SECOND, revision = 3, synced = OLD),
+        )
+        marked(ID)
+        coEvery { remote.batchRead(listOf(ID)) } returns listOf(serverRow(ID, revision = 3, plannedTime = "14:30"))
+
+        engine.runOnce()
+
+        coVerify(exactly = 1) { remote.batchRead(listOf(ID)) }
+        coVerify(exactly = 0) { remote.batchRead(match { SECOND in it }) }
+        coVerify(exactly = 1) { taskDao.releaseRefetchMark(ID, PlannedTimeRefetchRelease.BATCH_READ) }
+    }
+
+    @Test
+    fun aMarkedRowWithUnsentEditsIsNotOverwrittenByTheBatchRead() = runTest {
+        serverHas(TaskIdDto(id = ID, revision = 2))
+        coEvery { taskDao.getAllIds() } returns listOf(ID)
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, revision = 2, synced = OLD))
+        marked(ID)
+        pendingForUpload(row(ID, updatedAt = NOW))
+        coEvery { remote.batchRead(listOf(ID)) } returns listOf(
+            serverRow(ID, revision = 2, plannedFor = "2026-09-23", plannedTime = "14:30"),
+        )
+        coEvery { remote.patchTask(ID, 2, any()) } returns serverRow(ID, revision = 3, plannedTime = "14:30")
+
+        engine.runOnce()
+
+        // 기기의 날짜가 서버와 다를 수 있어 일괄 조회 값을 쓰지 않는다 — 시각은 PATCH 응답으로 받는다.
+        coVerify(exactly = 0) { taskDao.upsert(any()) }
+        coVerify(exactly = 0) { taskDao.releaseRefetchMark(any(), any()) }
+    }
+
+    @Test
+    fun aMarkedRowsPatchBodyHasNoPlannedTimeKeyWhileAnUnmarkedRowSendsDateAndTime() = runTest {
+        marked(ID)
+        pendingForUpload(
+            row(ID, updatedAt = NOW, plannedFor = "2026-09-22"),
+            row(SECOND, updatedAt = NOW, plannedFor = "2026-09-22", plannedTime = "16:00"),
+        )
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, 1), state(SECOND, 1))
+        coEvery { remote.patchTask(ID, 1, any()) } returns serverRow(ID, revision = 2)
+        coEvery { remote.patchTask(SECOND, 1, any()) } returns serverRow(SECOND, revision = 2)
+
+        engine.runOnce()
+
+        val markedBody = slot<JsonObject>()
+        val unmarkedBody = slot<JsonObject>()
+        coVerify { remote.patchTask(ID, 1, capture(markedBody)) }
+        coVerify { remote.patchTask(SECOND, 1, capture(unmarkedBody)) }
+        assertThat(markedBody.captured.containsKey("plannedTime")).isFalse()
+        assertThat(markedBody.captured.containsKey("plannedFor")).isTrue()
+        assertThat(unmarkedBody.captured.containsKey("plannedFor")).isTrue()
+        assertThat(unmarkedBody.captured["plannedTime"]).isEqualTo(JsonPrimitive("16:00"))
+    }
+
+    @Test
+    fun aPatchResponseTimeIsAppliedOnlyForMarkedRowsAndKeepsTheSentStamp() = runTest {
+        marked(ID)
+        pendingForUpload(row(ID, updatedAt = NOW), row(SECOND, updatedAt = NOW))
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, 1), state(SECOND, 1))
+        coEvery { remote.patchTask(ID, 1, any()) } returns serverRow(ID, revision = 2, plannedTime = "14:30")
+        coEvery { remote.patchTask(SECOND, 1, any()) } returns serverRow(SECOND, revision = 2, plannedTime = "16:00")
+
+        engine.runOnce()
+
+        coVerify(exactly = 1) { taskDao.applyPatchedPlannedTime(ID, "14:30") }
+        coVerify(exactly = 0) { taskDao.applyPatchedPlannedTime(SECOND, any()) }
+        coVerify(exactly = 0) { taskDao.releaseRefetchMark(any(), any()) }
+        coVerify(exactly = 0) { taskDao.upsert(any()) }
+        val states = mutableListOf<TaskSyncStateEntity>()
+        coVerify { syncStateDao.upsert(capture(states)) }
+        assertThat(states.last { it.taskId == ID }.syncedUpdatedAt).isEqualTo(NOW)
+        coVerify(ordering = Ordering.ORDERED) {
+            syncStateDao.upsert(match { it.taskId == ID })
+            taskDao.applyPatchedPlannedTime(ID, "14:30")
+        }
+    }
+
+    @Test
+    fun aRevisionConflictKeepsTheMarkAndTheNextRunStillOmitsPlannedTime() = runTest {
+        marked(ID)
+        pendingForUpload(row(ID, updatedAt = NOW, plannedFor = "2026-09-22"))
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, 1))
+        coEvery { remote.patchTask(ID, 1, any()) } throws httpError(412)
+        coEvery { remote.batchRead(listOf(ID)) } returns listOf(serverRow(ID, revision = 9, plannedTime = "14:30"))
+
+        engine.runOnce()
+
+        coVerify(exactly = 0) { taskDao.releaseRefetchMark(any(), any()) }
+        coVerify(exactly = 0) { taskDao.applyPatchedPlannedTime(any(), any()) }
+
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, 9))
+        coEvery { remote.patchTask(ID, 9, any()) } returns serverRow(ID, revision = 10, plannedTime = "14:30")
+        engine.runOnce()
+
+        val body = slot<JsonObject>()
+        coVerify { remote.patchTask(ID, 9, capture(body)) }
+        assertThat(body.captured.containsKey("plannedTime")).isFalse()
+    }
+
+    @Test
+    fun aMarkedRowTheServerLacksIsCreatedWithTheDeviceValueAndReleasedByTheCreatedPath() = runTest {
+        marked(ID)
+        pendingForUpload(
+            row(ID, updatedAt = NOW, plannedFor = "2026-09-22", plannedTime = "14:30"),
+            row(SECOND, updatedAt = NOW),
+        )
+        coEvery { remote.createTask(any()) } returns TaskCreatedResponse(id = ID, revision = 1)
+
+        engine.runOnce()
+
+        val requests = mutableListOf<TaskUpsertRequest>()
+        coVerify(exactly = 2) { remote.createTask(capture(requests)) }
+        assertThat(requests.first { it.id == ID }.plannedTime).isEqualTo("14:30")
+        coVerify(exactly = 1) { taskDao.releaseRefetchMark(ID, PlannedTimeRefetchRelease.CREATED) }
+        coVerify(exactly = 0) { taskDao.releaseRefetchMark(SECOND, any()) }
+        coVerify(ordering = Ordering.ORDERED) {
+            syncStateDao.upsert(match { it.taskId == ID })
+            taskDao.releaseRefetchMark(ID, PlannedTimeRefetchRelease.CREATED)
+        }
+    }
+
+    @Test
+    fun aMarkedRowTurnedIntoAPatchByAnAlreadyExistsConflictStillOmitsPlannedTime() = runTest {
+        marked(ID)
+        pendingForUpload(row(ID, updatedAt = NOW, plannedFor = "2026-09-22"))
+        coEvery { remote.createTask(any()) } throws httpError(409, ALREADY_EXISTS_BODY)
+        coEvery { remote.batchRead(listOf(ID)) } returns listOf(serverRow(ID, revision = 4))
+        coEvery { remote.patchTask(ID, 4, any()) } returns serverRow(ID, revision = 5, plannedTime = "14:30")
+
+        engine.runOnce()
+
+        val body = slot<JsonObject>()
+        coVerify { remote.patchTask(ID, 4, capture(body)) }
+        assertThat(body.captured.containsKey("plannedTime")).isFalse()
+        coVerify(exactly = 1) { taskDao.applyPatchedPlannedTime(ID, "14:30") }
+        coVerify(exactly = 0) { taskDao.releaseRefetchMark(any(), any()) }
+    }
+
+    @Test
+    fun aNotFoundOrRemotelyDeletedRowLeavesItsMark() = runTest {
+        marked(ID, SECOND)
+        pendingForUpload(row(ID, updatedAt = NOW), row(SECOND, updatedAt = NOW))
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, 1), state(SECOND, 1))
+        coEvery { remote.patchTask(ID, 1, any()) } throws httpError(404)
+        coEvery { remote.patchTask(SECOND, 1, any()) } throws httpError(409, TASK_DELETED_BODY)
+        coEvery { taskDao.getTaskIncludingDeleted(SECOND) } returns row(SECOND, updatedAt = NOW, deletedAt = NOW)
+
+        engine.runOnce()
+
+        coVerify(exactly = 1) { taskDao.softDeleteWithSubtasks(SECOND, any(), any()) }
+        coVerify(exactly = 0) { taskDao.releaseRefetchMark(any(), any()) }
+        coVerify(exactly = 0) { taskDao.applyPatchedPlannedTime(any(), any()) }
+    }
+
+    @Test
+    fun marksAreReadAfterThePendingRowsSoARowReleasedInBetweenIsNotSentWithoutItsTime() = runTest {
+        var marks = listOf(ID)
+        coEvery { taskDao.refetchMarkIds() } coAnswers { marks }
+        coEvery { taskDao.getPendingSync(TaskSyncEngine.UPLOAD_LIMIT) } coAnswers {
+            // 미전송 행을 읽은 직후 사용자가 시각을 정해 표식이 풀린다.
+            listOf(row(ID, updatedAt = NOW, plannedFor = "2026-09-22")).also { marks = emptyList() }
+        }
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, 1))
+        coEvery { remote.patchTask(ID, 1, any()) } returns serverRow(ID, revision = 2)
+
+        engine.runOnce()
+
+        val body = slot<JsonObject>()
+        coVerify { remote.patchTask(ID, 1, capture(body)) }
+        assertThat(body.captured.containsKey("plannedTime")).isTrue()
+        coVerify(exactly = 0) { taskDao.applyPatchedPlannedTime(any(), any()) }
+        coVerify(ordering = Ordering.ORDERED) {
+            taskDao.getPendingSync(TaskSyncEngine.UPLOAD_LIMIT)
+            taskDao.refetchMarkIds()
+        }
+    }
+
+    private fun marked(vararg ids: String) {
+        coEvery { taskDao.refetchMarkIds() } returns ids.toList()
+    }
+
     private fun serverHas(vararg items: TaskIdDto) {
         coEvery { remote.taskIds(null, any()) } returns TaskIdsResponse(items.toList(), null)
     }
@@ -302,9 +532,13 @@ class TaskSyncEngineTest {
         deletedAt: String? = null,
         focusedSeconds: Int = 0,
         parentId: String? = null,
+        plannedFor: String? = null,
+        plannedTime: String? = null,
     ) = TaskEntity(
         id = id,
         title = "할 일",
+        plannedFor = plannedFor,
+        plannedTime = plannedTime,
         parentId = parentId,
         sortOrder = 1024,
         createdAt = OLD,
@@ -319,9 +553,13 @@ class TaskSyncEngineTest {
         parentId: String? = null,
         focusedSeconds: Long = 0,
         revision: Long = 1,
+        plannedFor: String? = null,
+        plannedTime: String? = null,
     ) = TaskDto(
         id = id,
         title = title,
+        plannedFor = plannedFor,
+        plannedTime = plannedTime,
         status = "active",
         parentId = parentId,
         sortOrder = 1024,

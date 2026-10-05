@@ -7,6 +7,7 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.dao.TaskSyncStateDao
 import com.untangle.core.database.model.MeasurementStatus
 import com.untangle.core.database.model.FocusRecordUploadStateEntity
+import com.untangle.core.database.model.PlannedTimeRefetchRelease
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.model.TaskSyncStateEntity
 import com.untangle.feature.sync.data.remote.SyncFailure
@@ -14,7 +15,7 @@ import com.untangle.feature.sync.data.remote.datasource.TaskSyncRemoteDataSource
 import com.untangle.feature.sync.data.remote.dto.TaskDto
 import com.untangle.feature.sync.data.remote.dto.TaskIdDto
 import com.untangle.feature.sync.data.remote.dto.toEntityOrNull
-import com.untangle.feature.sync.data.remote.dto.toPatchRequest
+import com.untangle.feature.sync.data.remote.dto.toPatchBody
 import com.untangle.feature.sync.data.remote.dto.toUpsertRequest
 import com.untangle.feature.sync.data.remote.dto.toUploadRequest
 import com.untangle.feature.sync.data.remote.toSyncFailure
@@ -103,12 +104,14 @@ internal class TaskSyncEngine @Inject constructor(
     private suspend fun applyServerRows(serverIds: List<TaskIdDto>): Int {
         val localIds = taskDao.getAllIds().toMutableSet()
         val states = syncStateDao.getAll().associateBy { it.taskId }
+        val marked = taskDao.refetchMarkIds().toSet()
 
         // 기기에 없는 id 와 저장한 revision 이 서버와 다른 id. 캐시가 비어 있으면 전부가 대상이
-        // 되고 그것이 곧 복구 경로다 — 복구를 위한 별도 분기를 두지 않는다.
+        // 되고 그것이 곧 복구 경로다 — 복구를 위한 별도 분기를 두지 않는다. 재조회 표식이 있는
+        // 행은 revision 이 같아도 대상이다 — 서버의 시작 시각을 아직 받지 못했다.
         val serverRevisions = serverIds.mapNotNull { dto -> dto.id?.let { it to dto.revision } }.toMap()
         val stale = serverRevisions.keys.filter { id ->
-            id !in localIds || states[id]?.lastServerRevision != serverRevisions[id]
+            id !in localIds || id in marked || states[id]?.lastServerRevision != serverRevisions[id]
         }
         if (stale.isEmpty()) return 0
 
@@ -161,6 +164,7 @@ internal class TaskSyncEngine @Inject constructor(
                 syncedUpdatedAt = entity.updatedAt,
             ),
         )
+        taskDao.releaseRefetchMark(id, PlannedTimeRefetchRelease.BATCH_READ)
         localIds += id
         return true
     }
@@ -175,6 +179,9 @@ internal class TaskSyncEngine @Inject constructor(
     private suspend fun upload(): Upload {
         val pending = taskDao.getPendingSync(UPLOAD_LIMIT)
         if (pending.isEmpty()) return Upload.Done(sent = 0, held = 0)
+        // 미전송 행을 읽은 **뒤에** 읽는다. 역순이면 그 사이에 사용자가 시각을 정한 행이 표식 있음으로
+        // 취급돼 시각 없이 나가고, 사용자의 시각이 전송 완료로 적혀 영영 올라가지 않는다.
+        val marked = taskDao.refetchMarkIds().toSet()
         val states = syncStateDao.getAll().associateBy { it.taskId }
 
         val creates = mutableListOf<TaskEntity>()
@@ -195,14 +202,14 @@ internal class TaskSyncEngine @Inject constructor(
         var deletedAnyParent = false
 
         for (row in creates) {
-            when (sendRow { create(row, states) }) {
+            when (sendRow { create(row, states, row.id in marked) }) {
                 Disposition.Sent -> sent++
                 Disposition.Held -> held++
                 Disposition.Abort -> return Upload.Aborted
             }
         }
         for (row in patches) {
-            when (sendRow { patch(row, states) }) {
+            when (sendRow { patch(row, states, row.id in marked) }) {
                 Disposition.Sent -> sent++
                 Disposition.Held -> held++
                 Disposition.Abort -> return Upload.Aborted
@@ -280,16 +287,21 @@ internal class TaskSyncEngine @Inject constructor(
         if (t.toSyncFailure(json) == SyncFailure.Unauthorized) Disposition.Abort else Disposition.Held
     }
 
-    private suspend fun create(row: TaskEntity, states: Map<String, TaskSyncStateEntity>): Disposition {
+    private suspend fun create(
+        row: TaskEntity,
+        states: Map<String, TaskSyncStateEntity>,
+        marked: Boolean,
+    ): Disposition {
         val status = states[row.id]?.measurementStatus ?: MeasurementStatus.OBSERVABLE
         return try {
             val created = remote.createTask(row.toUpsertRequest(status))
             markSynced(row, created.revision, status)
+            if (marked) taskDao.releaseRefetchMark(row.id, PlannedTimeRefetchRelease.CREATED)
             Disposition.Sent
         } catch (t: Throwable) {
             when (t.toSyncFailure(json)) {
                 // 새 UUID 로 다시 만들지 않는다 — 같은 데이터가 두 행이 된다.
-                SyncFailure.AlreadyExists -> adoptServerRevisionThenPatch(row, status)
+                SyncFailure.AlreadyExists -> adoptServerRevisionThenPatch(row, status, marked)
                 SyncFailure.RemotelyDeleted -> {
                     reflectRemoteDeletion(row, status)
                     Disposition.Held
@@ -299,13 +311,16 @@ internal class TaskSyncEngine @Inject constructor(
         }
     }
 
-    private suspend fun patch(row: TaskEntity, states: Map<String, TaskSyncStateEntity>): Disposition {
+    private suspend fun patch(
+        row: TaskEntity,
+        states: Map<String, TaskSyncStateEntity>,
+        marked: Boolean,
+    ): Disposition {
         val state = states[row.id]
         val status = state?.measurementStatus ?: MeasurementStatus.INSUFFICIENT_DATA
         val revision = state?.lastServerRevision ?: return Disposition.Held
         return try {
-            val updated = remote.patchTask(row.id, revision, row.toPatchRequest())
-            markSynced(row, updated.revision, status)
+            sendPatch(row, revision, status, marked)
             Disposition.Sent
         } catch (t: Throwable) {
             when (t.toSyncFailure(json)) {
@@ -381,13 +396,23 @@ internal class TaskSyncEngine @Inject constructor(
         )
     }
 
-    private suspend fun adoptServerRevisionThenPatch(row: TaskEntity, status: String): Disposition {
+    private suspend fun adoptServerRevisionThenPatch(
+        row: TaskEntity,
+        status: String,
+        marked: Boolean,
+    ): Disposition {
         val current = remote.batchRead(listOf(row.id)).firstOrNull { it.id == row.id }
             ?: return Disposition.Held
         val revision = current.revision ?: return Disposition.Held
-        val updated = remote.patchTask(row.id, revision, row.toPatchRequest())
-        markSynced(row, updated.revision, status)
+        sendPatch(row, revision, status, marked)
         return Disposition.Sent
+    }
+
+    /** 표식 행은 시각 없이 PATCH 하고 응답의 시각을 받아 적는다. 표식이 이미 풀렸다면 DAO 가 쓰지 않는다. */
+    private suspend fun sendPatch(row: TaskEntity, revision: Long, status: String, marked: Boolean) {
+        val updated = remote.patchTask(row.id, revision, row.toPatchBody(json, withPlannedTime = !marked))
+        markSynced(row, updated.revision, status)
+        if (marked) taskDao.applyPatchedPlannedTime(row.id, updated.plannedTime)
     }
 
     private suspend fun markUnsaved(taskId: String, status: String) {
