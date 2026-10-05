@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -27,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.untangle.core.designsystem.component.UntangleHeaderActionButton
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -43,8 +43,8 @@ private val HeaderProgressTop = 66.dp
 /** 타이틀 28sp — 타이포그래피 토큰에 28 슬롯이 없어 title1 의 글자 크기만 키운다. */
 private val HeaderTitleFontSize = 28.sp
 
+/** [UntangleHeaderActionButton]의 한 변 — 메뉴 오프셋이 두 버튼의 위치를 이 값으로 계산한다. */
 private val HeaderButtonSize = 44.dp
-private val HeaderButtonIconSize = 24.dp
 
 /** 헤더 메뉴 드롭다운의 폭과 leading 글리프 크기. */
 private val MenuWidth = 200.dp
@@ -99,7 +99,7 @@ internal fun HomeHeader(
 
                 // 드롭다운은 이 Box를 앵커로 삼는다 — 트리거 버튼과 같은 Box 안에 있어야 버튼 아래로 붙는다.
                 Box {
-                    HeaderActionButton(
+                    UntangleHeaderActionButton(
                         icon = UntangleIcons.MeatballHorizontal,
                         contentDescription = stringResource(R.string.todo_home_cd_menu),
                         onClick = { onIntent(TodoContract.Intent.OpenMenu) },
@@ -107,7 +107,7 @@ internal fun HomeHeader(
                     HeaderMenu(expanded = state.isMenuVisible, onIntent = onIntent)
                 }
 
-                HeaderActionButton(
+                UntangleHeaderActionButton(
                     icon = UntangleIcons.Plus,
                     contentDescription = stringResource(R.string.todo_home_cd_add),
                     onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
@@ -187,40 +187,6 @@ private fun ViewModeSlot(
             contentDescription = contentDescription,
             tint = if (isSelected) colors.label.strong else colors.label.alternative,
             modifier = Modifier.size(ViewToggleIconSize),
-        )
-    }
-}
-
-/**
- * 44 원형 흰 배경 헤더 액션 버튼 — 공유 UntangleIconButton 을 쓰지 않는 이유: 그쪽은 글리프가 버튼 크기의
- * 절반(22)이고 그림자가 없으며, Circle 의 배경은 style 이 정한다. 그림자는 Figma 의 `0 6 24 rgba(26,26,36,0.1)`
- * 을 [Modifier.shadow] 고도로 근사한 값이다.
- */
-@Composable
-private fun HeaderActionButton(
-    icon: ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(HeaderButtonSize)
-            .pressScaleClickable(onClick = onClick)
-            .shadow(
-                elevation = UntangleTheme.dimens.popElevation,
-                shape = CircleShape,
-                ambientColor = colors.label.strong,
-                spotColor = colors.label.strong,
-            )
-            .background(colors.background.basic, CircleShape),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = colors.label.strong,
-            modifier = Modifier.size(HeaderButtonIconSize),
         )
     }
 }
