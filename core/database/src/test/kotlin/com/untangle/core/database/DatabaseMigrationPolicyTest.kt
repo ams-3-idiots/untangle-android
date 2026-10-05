@@ -256,8 +256,8 @@ class DatabaseMigrationPolicyTest {
     }
 
     @Test
-    fun `a shipped version 12 database gets its archived parents back as active without touching their day`() {
-        seedVersion12Database()
+    fun `a shipped version 11 database gets its archived parents back as active without touching their day`() {
+        seedVersion11ArchivedDatabase()
 
         val revived = migrateAndReadTasks().getValue("revived")
 
@@ -266,14 +266,13 @@ class DatabaseMigrationPolicyTest {
         assertThat(revived.updatedAt).isGreaterThan(SEEDED_AT)
         assertThat(revived.updatedAt).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z")
         assertThat(revived.plannedFor).isEqualTo(PLANNED_FOR)
-        assertThat(revived.plannedTime).isEqualTo(PLANNED_TIME)
         assertThat(revived.remindAt).isEqualTo(REMIND_AT)
         assertThat(revived.editedAt).isEqualTo(EDITED_AT)
     }
 
     @Test
-    fun `the version 13 migration leaves deleted, child, active and done rows alone`() {
-        seedVersion12Database()
+    fun `the version 12 migration leaves deleted, child, active and done rows alone`() {
+        seedVersion11ArchivedDatabase()
         val untouched = mapOf(
             "archived-deleted" to "archived",
             "archived-child" to "archived",
@@ -290,8 +289,8 @@ class DatabaseMigrationPolicyTest {
     }
 
     @Test
-    fun `the version 13 migration keeps the sync state rows and queues only the revived parent for upload`() = runTest {
-        seedVersion12Database()
+    fun `the version 12 migration keeps the sync state rows and queues only the revived parent for upload`() = runTest {
+        seedVersion11ArchivedDatabase()
         val database = buildUntangleDatabase(context, DB_NAME)
 
         val (syncedStamps, pendingIds) = try {
@@ -305,7 +304,7 @@ class DatabaseMigrationPolicyTest {
             database.close()
         }
 
-        assertThat(syncedStamps).isEqualTo(VERSION_12_TASK_IDS.associateWith { SEEDED_AT })
+        assertThat(syncedStamps).isEqualTo(ARCHIVED_SEED_TASK_IDS.associateWith { SEEDED_AT })
         assertThat(pendingIds).containsExactly("revived")
     }
 
@@ -430,33 +429,33 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
-    private fun seedVersion12Database() {
+    private fun seedVersion11ArchivedDatabase() {
         val file = context.getDatabasePath(DB_NAME)
         file.parentFile?.mkdirs()
         SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
-            VERSION_12_DDL.forEach(db::execSQL)
+            VERSION_11_DDL.forEach(db::execSQL)
             db.execSQL(
                 """
                 INSERT INTO tasks
                     (id, title, parent_id, status, sort_order, created_at, updated_at, deleted_at,
-                     completed_at, planned_for, planned_time, remind_at, edited_at)
+                     completed_at, planned_for, remind_at, edited_at)
                 VALUES ('revived', 'an archived parent', NULL, 'archived', 1024, '$SEEDED_AT', '$SEEDED_AT', NULL,
-                        '$COMPLETED_AT', '$PLANNED_FOR', '$PLANNED_TIME', '$REMIND_AT', '$EDITED_AT'),
+                        '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT', '$EDITED_AT'),
                        ('archived-deleted', 'a deleted archived parent', NULL, 'archived', 2048, '$SEEDED_AT',
-                        '$SEEDED_AT', '$DELETED_AT', '$COMPLETED_AT', '$PLANNED_FOR', '$PLANNED_TIME', '$REMIND_AT',
+                        '$SEEDED_AT', '$DELETED_AT', '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT',
                         '$EDITED_AT'),
                        ('active-parent', 'an active parent', NULL, 'active', 3072, '$SEEDED_AT', '$SEEDED_AT', NULL,
-                        NULL, '$PLANNED_FOR', '$PLANNED_TIME', '$REMIND_AT', '$EDITED_AT'),
+                        NULL, '$PLANNED_FOR', '$REMIND_AT', '$EDITED_AT'),
                        ('archived-child', 'an archived subtask', 'active-parent', 'archived', 1024, '$SEEDED_AT',
-                        '$SEEDED_AT', NULL, '$COMPLETED_AT', '$PLANNED_FOR', '$PLANNED_TIME', '$REMIND_AT',
+                        '$SEEDED_AT', NULL, '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT',
                         '$EDITED_AT'),
                        ('done-parent', 'a done parent', NULL, 'done', 4096, '$SEEDED_AT', '$SEEDED_AT', NULL,
-                        '$COMPLETED_AT', '$PLANNED_FOR', '$PLANNED_TIME', '$REMIND_AT', '$EDITED_AT'),
+                        '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT', '$EDITED_AT'),
                        ('revived-child', 'a done subtask of the revived parent', 'revived', 'done', 1024,
-                        '$SEEDED_AT', '$SEEDED_AT', NULL, '$COMPLETED_AT', '$PLANNED_FOR', NULL, NULL, NULL)
+                        '$SEEDED_AT', '$SEEDED_AT', NULL, '$COMPLETED_AT', '$PLANNED_FOR', NULL, NULL)
                 """,
             )
-            VERSION_12_TASK_IDS.forEach { id ->
+            ARCHIVED_SEED_TASK_IDS.forEach { id ->
                 db.execSQL(
                     """
                     INSERT INTO task_sync_state (task_id, measurement_status, synced_updated_at)
@@ -464,7 +463,7 @@ class DatabaseMigrationPolicyTest {
                     """,
                 )
             }
-            db.version = 12
+            db.version = 11
         }
     }
 
@@ -500,16 +499,15 @@ class DatabaseMigrationPolicyTest {
         const val EDITED_AT = "2026-01-02T00:00:00.000Z"
         const val REMIND_AT = "2026-06-01T00:30:00.000Z"
         const val PLANNED_FOR = "2026-06-01"
-        const val PLANNED_TIME = "09:30"
-        val VERSION_12_TASK_IDS =
+        val ARCHIVED_SEED_TASK_IDS =
             listOf("revived", "archived-deleted", "active-parent", "archived-child", "done-parent", "revived-child")
         const val TASK_ROWS_SQL =
-            "SELECT id, status, completed_at, updated_at, planned_for, planned_time, remind_at, edited_at FROM tasks"
+            "SELECT id, status, completed_at, updated_at, planned_for, remind_at, edited_at FROM tasks"
 
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 14
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 13
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
@@ -593,32 +591,6 @@ class DatabaseMigrationPolicyTest {
             "CREATE INDEX IF NOT EXISTS `index_focus_records_root_task_id` ON `focus_records` (`root_task_id`)",
             "CREATE INDEX IF NOT EXISTS `index_focus_records_started_at` ON `focus_records` (`started_at`)",
         ) + TASK_SYNC_STATE_DDL + FOCUS_RECORD_UPLOAD_STATE_DDL
-
-        // `schemas/com.untangle.core.database.UntangleDatabase/12.json` 의 createSql 그대로.
-        val VERSION_12_DDL = listOf(
-            "CREATE TABLE IF NOT EXISTS `tasks` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, " +
-                "`memo` TEXT, `importance` INTEGER, `estimated_minutes` INTEGER, `due_date` TEXT, " +
-                "`due_time` TEXT, `reminder_minutes_before` INTEGER, `planned_for` TEXT, " +
-                "`source_excerpt` TEXT, `status` TEXT NOT NULL DEFAULT 'active', `parent_id` TEXT, " +
-                "`sort_order` INTEGER NOT NULL, `source_session_id` TEXT, `edited_at` TEXT, " +
-                "`created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, " +
-                "`remind_at` TEXT, `focused_seconds` INTEGER NOT NULL DEFAULT 0, " +
-                "`completed_at` TEXT, `is_sample` INTEGER NOT NULL DEFAULT 0, `planned_time` TEXT, " +
-                "PRIMARY KEY(`id`), " +
-                "FOREIGN KEY(`parent_id`) REFERENCES `tasks`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
-            "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id` ON `tasks` (`parent_id`)",
-            "CREATE INDEX IF NOT EXISTS `index_tasks_status` ON `tasks` (`status`)",
-            "CREATE INDEX IF NOT EXISTS `index_tasks_planned_for` ON `tasks` (`planned_for`)",
-            "CREATE TABLE IF NOT EXISTS `focus_records` (`id` TEXT NOT NULL, " +
-                "`task_id` TEXT NOT NULL, `root_task_id` TEXT NOT NULL, " +
-                "`started_at` TEXT NOT NULL, `ended_at` TEXT NOT NULL, " +
-                "`seconds` INTEGER NOT NULL, `mode` TEXT NOT NULL, " +
-                "`session_id` TEXT NOT NULL, `created_at` TEXT NOT NULL, " +
-                "PRIMARY KEY(`id`))",
-            "CREATE INDEX IF NOT EXISTS `index_focus_records_task_id` ON `focus_records` (`task_id`)",
-            "CREATE INDEX IF NOT EXISTS `index_focus_records_root_task_id` ON `focus_records` (`root_task_id`)",
-            "CREATE INDEX IF NOT EXISTS `index_focus_records_started_at` ON `focus_records` (`started_at`)",
-        ) + TASK_SYNC_STATE_DDL + FOCUS_RECORD_UPLOAD_STATE_DDL
     }
 }
 
@@ -627,7 +599,6 @@ private data class TaskRow(
     val completedAt: String?,
     val updatedAt: String,
     val plannedFor: String?,
-    val plannedTime: String?,
     val remindAt: String?,
     val editedAt: String?,
 )
@@ -641,9 +612,8 @@ private fun Cursor.toTaskRows(): Map<String, TaskRow> = buildMap {
                 completedAt = getString(2),
                 updatedAt = getString(3),
                 plannedFor = getString(4),
-                plannedTime = getString(5),
-                remindAt = getString(6),
-                editedAt = getString(7),
+                remindAt = getString(5),
+                editedAt = getString(6),
             ),
         )
     }
