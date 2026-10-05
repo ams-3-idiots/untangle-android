@@ -79,16 +79,14 @@ class ChatHistoryWipeTest {
     }
 
     @Test
-    fun `Authenticated에서 Unauthenticated로 바뀌면 포인터와 메시지가 비워진다`() = runTest {
+    fun `처음부터 Unauthenticated면 포인터와 메시지가 비워진다`() = runTest {
+        // 전이가 아니라 상태로 판정한다 — 관찰을 시작할 때 이미 세션이 없어도 비운다.
         seed()
-        val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
         val tokenManager: TokenManager = mockk {
-            every { this@mockk.authState } returns authState
+            every { authState } returns MutableStateFlow<AuthState>(AuthState.Unauthenticated)
         }
-        ChatHistoryWipe(tokenManager, db, backgroundScope).start()
-        runCurrent()
 
-        authState.value = AuthState.Unauthenticated
+        ChatHistoryWipe(tokenManager, db, backgroundScope).start()
         runCurrent()
 
         assertThat(dao.observePointer(KIND).first()).isNull()
