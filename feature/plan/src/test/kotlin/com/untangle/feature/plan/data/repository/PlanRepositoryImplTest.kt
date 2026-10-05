@@ -48,7 +48,10 @@ class PlanRepositoryImplTest {
         coEvery { dao.upsert(capture(upserted)) } coAnswers {
             callsInTransaction["upsert"] = inTransaction
         }
-        coEvery { dao.nextSortOrder(null) } returns 2048L
+        coEvery { dao.nextSortOrder(null) } coAnswers {
+            callsInTransaction["nextSortOrder"] = inTransaction
+            2048L
+        }
         coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } coAnswers {
             callsInTransaction["setPlannedDateTime"] = inTransaction
         }
@@ -164,7 +167,9 @@ class PlanRepositoryImplTest {
         assertThat(entity.updatedAt).isEqualTo(NOW_ISO)
         coVerify(exactly = 1) { dao.setPlannedDateTime(entity.id, "2026-10-01", "14:00", NOW_ISO) }
         coVerify(exactly = 1) { transactions.run<Any?>(any()) }
-        assertThat(callsInTransaction).containsExactly("upsert", true, "setPlannedDateTime", true)
+        assertThat(callsInTransaction)
+            .containsExactly("nextSortOrder", true, "upsert", true, "setPlannedDateTime", true)
+            .inOrder()
     }
 
     @Test

@@ -72,7 +72,7 @@ internal class PlanRepositoryImpl internal constructor(
                     importance = IMPORTANCE_LOW,
                     estimatedMinutes = estimatedMinutes,
                     remindAt = remindAt?.takeUnless { isReminderRejected }?.toUtcIsoMillis(),
-                    // 날짜와 시각은 setPlannedDateTime만 쓴다 — 두 곳이 쓰면 옛 시각이 새 날짜와 함께 서버로 간다.
+                    // 날짜와 시각은 계획 탭의 쓰기 경로가 하나가 되도록 setPlannedDateTime으로만 쓴다.
                     plannedFor = null,
                     plannedTime = null,
                     sortOrder = taskDao.nextSortOrder(null),
