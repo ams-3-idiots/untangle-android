@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -68,9 +69,16 @@ internal fun DayTimeline(
     modifier: Modifier = Modifier,
 ) {
     val blocks = remember(state.day, state.tasks) { state.blocks }
-    val nowMinute = rememberNowMinute(state.day)
+    val now = rememberNow()
+    val nowDate = now.toLocalDate()
+    val nowMinute = if (nowDate == state.day) now.hour * 60 + now.minute else null
     val density = LocalDensity.current
     val currentOnIntent by rememberUpdatedState(onIntent)
+
+    // 화면을 켠 채 자정을 넘기면 RESUMED가 다시 오지 않으므로, 날짜가 바뀐 순간 하루를 다시 읽게 한다.
+    LaunchedEffect(nowDate) {
+        if (nowDate != state.day) currentOnIntent(PlanContract.Intent.Resumed)
+    }
 
     BoxWithConstraints(modifier = modifier) {
         val viewportPx = constraints.maxHeight
@@ -102,7 +110,7 @@ internal fun DayTimeline(
 }
 
 @Composable
-private fun rememberNowMinute(day: LocalDate): Int? {
+private fun rememberNow(): LocalDateTime {
     val lifecycleOwner = LocalLifecycleOwner.current
     val now by produceState(LocalDateTime.now(), lifecycleOwner) {
         // delay는 uptime 기준이라 기기가 잠든 동안 흐르지 않으므로, RESUMED에 들어올 때마다 시각을 다시 읽는다.
@@ -115,7 +123,7 @@ private fun rememberNowMinute(day: LocalDate): Int? {
             }
         }
     }
-    return if (now.toLocalDate() == day) now.hour * 60 + now.minute else null
+    return now
 }
 
 @Composable

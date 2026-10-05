@@ -364,6 +364,7 @@ class PlanViewModelTest {
 
         today = tomorrow
         viewModel.handleIntent(PlanContract.Intent.Resumed)
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
 
         verify(exactly = 1) { repository.observeDay(tomorrow) }
         assertThat(viewModel.uiState.value.day).isEqualTo(tomorrow)
