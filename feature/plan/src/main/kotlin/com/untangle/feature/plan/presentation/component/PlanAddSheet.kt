@@ -1,0 +1,268 @@
+package com.untangle.feature.plan.presentation.component
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.untangle.core.designsystem.component.UntangleBottomSheet
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.component.UntangleTextField
+import com.untangle.core.designsystem.icon.UntangleIcons
+import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.AttributeChip
+import com.untangle.core.ui.component.EstimatePickerChip
+import com.untangle.core.ui.component.MemoToggleChip
+import com.untangle.feature.plan.R
+import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
+import com.untangle.feature.plan.presentation.util.RelativeDay
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlinx.coroutines.flow.first
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PlanAddSheet(
+    add: PlanAddUiState,
+    onMinutesChange: (Int?) -> Unit,
+    onSubmit: (title: String, memo: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var titleDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var memoDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var memoVisible by rememberSaveable { mutableStateOf(false) }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val titleFocus = remember { FocusRequester() }
+    val memoFocus = remember { FocusRequester() }
+    // 칩 탭만 세우는 1회성 요청 — memoVisible을 키로 쓰면 구성 변경 복원 때도 발화해 제목 포커스와 경합한다.
+    var pendingMemoFocus by remember { mutableStateOf(false) }
+
+    LaunchedEffect(sheetState) {
+        // 포커스는 시트 안착 후. 첫 프레임에 요청하면 IME가 진입 애니메이션과 겹쳐 시트가 출렁인다.
+        snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
+        titleFocus.requestFocus()
+    }
+    LaunchedEffect(pendingMemoFocus) {
+        if (pendingMemoFocus) {
+            memoFocus.requestFocus()
+            pendingMemoFocus = false
+        }
+    }
+
+    UntangleBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        PlanAddSheetContent(
+            add = add,
+            title = titleDraft,
+            onTitleChange = { titleDraft = it },
+            memo = memoDraft,
+            onMemoChange = { memoDraft = it },
+            memoVisible = memoVisible,
+            onMemoToggle = {
+                memoVisible = !memoVisible
+                // 접을 때 포커스를 제목으로 넘긴다 — 사라진 필드와 함께 포커스를 죽이면 IME가 접혔다 다시 올라온다.
+                if (memoVisible) pendingMemoFocus = true else titleFocus.requestFocus()
+            },
+            titleFocus = titleFocus,
+            memoFocus = memoFocus,
+            onMinutesChange = onMinutesChange,
+            onSubmit = {
+                val trimmed = titleDraft.text.trim()
+                if (trimmed.isNotEmpty()) onSubmit(trimmed, memoDraft.text)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlanAddSheetContent(
+    add: PlanAddUiState,
+    title: TextFieldValue,
+    onTitleChange: (TextFieldValue) -> Unit,
+    memo: TextFieldValue,
+    onMemoChange: (TextFieldValue) -> Unit,
+    memoVisible: Boolean,
+    onMemoToggle: () -> Unit,
+    titleFocus: FocusRequester,
+    memoFocus: FocusRequester,
+    onMinutesChange: (Int?) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+
+    Column(modifier = Modifier.imePadding().padding(top = dimens.space3)) {
+        UntangleTextField(
+            value = title,
+            onValueChange = onTitleChange,
+            placeholder = stringResource(R.string.plan_add_sheet_title_placeholder),
+            textStyle = UntangleTheme.typography.title2.copy(
+                fontWeight = FontWeight.Medium,
+                color = colors.label.strong,
+            ),
+            backgroundColor = Color.Transparent,
+            contentPadding = PaddingValues(0.dp),
+            cursorColor = colors.label.strong,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+            focusRequester = titleFocus,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        if (memoVisible) {
+            Spacer(Modifier.height(dimens.space2))
+            UntangleTextField(
+                value = memo,
+                onValueChange = onMemoChange,
+                placeholder = stringResource(R.string.plan_add_sheet_memo_placeholder),
+                textStyle = UntangleTheme.typography.body4.copy(
+                    fontSize = 15.sp,
+                    color = colors.label.neutral,
+                ),
+                backgroundColor = Color.Transparent,
+                contentPadding = PaddingValues(0.dp),
+                singleLine = false,
+                focusRequester = memoFocus,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Spacer(Modifier.height(dimens.space4))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(dimens.space2),
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(dimens.space2),
+                verticalArrangement = Arrangement.spacedBy(dimens.space2),
+                modifier = Modifier.weight(1f),
+            ) {
+                AttributeChip(
+                    label = dayChipLabel(add),
+                    icon = UntangleIcons.Calendar,
+                    onClick = null,
+                    background = colors.background.gray,
+                    contentColor = colors.label.neutral,
+                    textStyle = UntangleTheme.typography.label1,
+                )
+                EstimatePickerChip(
+                    minutes = add.estimatedMinutes,
+                    reflectValue = true,
+                    onSelect = onMinutesChange,
+                )
+                MemoToggleChip(
+                    hasMemo = memoVisible || memo.text.isNotBlank(),
+                    onClick = onMemoToggle,
+                )
+            }
+            UntangleIconButton(
+                icon = UntangleIcons.Send,
+                onClick = onSubmit,
+                contentDescription = stringResource(R.string.plan_add_sheet_cd_submit),
+                style = UntangleIconButtonStyle.Solid,
+                enabled = title.text.isNotBlank(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun dayChipLabel(add: PlanAddUiState): String {
+    val day = when (add.relativeDay) {
+        RelativeDay.YESTERDAY -> stringResource(R.string.plan_add_day_yesterday)
+        RelativeDay.TODAY -> stringResource(R.string.plan_add_day_today)
+        RelativeDay.TOMORROW -> stringResource(R.string.plan_add_day_tomorrow)
+        null -> stringResource(R.string.plan_add_day_month_day, add.day.monthValue, add.day.dayOfMonth)
+    }
+    val time = add.startTime ?: return day
+    val hour = if (time.hour % 12 == 0) 12 else time.hour % 12
+    val clock = stringResource(
+        if (time.hour < 12) R.string.plan_add_time_am else R.string.plan_add_time_pm,
+        hour,
+        time.minute,
+    )
+    return stringResource(R.string.plan_add_day_with_time, day, clock)
+}
+
+private val PreviewDay: LocalDate = LocalDate.of(2026, 9, 29)
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun PlanAddSheetEmptyPreview() {
+    UntangleTheme {
+        Column(modifier = Modifier.padding(horizontal = 22.dp)) {
+            PlanAddSheetContent(
+                add = PlanAddUiState(day = PreviewDay, today = PreviewDay),
+                title = TextFieldValue(),
+                onTitleChange = {},
+                memo = TextFieldValue(),
+                onMemoChange = {},
+                memoVisible = false,
+                onMemoToggle = {},
+                titleFocus = remember { FocusRequester() },
+                memoFocus = remember { FocusRequester() },
+                onMinutesChange = {},
+                onSubmit = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360)
+@Composable
+private fun PlanAddSheetFilledPreview() {
+    UntangleTheme {
+        Column(modifier = Modifier.padding(horizontal = 22.dp)) {
+            PlanAddSheetContent(
+                add = PlanAddUiState(
+                    day = PreviewDay,
+                    today = PreviewDay,
+                    startTime = LocalTime.of(14, 0),
+                    estimatedMinutes = 30,
+                ),
+                title = TextFieldValue("은행 들르기"),
+                onTitleChange = {},
+                memo = TextFieldValue("신분증 챙기기"),
+                onMemoChange = {},
+                memoVisible = true,
+                onMemoToggle = {},
+                titleFocus = remember { FocusRequester() },
+                memoFocus = remember { FocusRequester() },
+                onMinutesChange = {},
+                onSubmit = {},
+            )
+        }
+    }
+}

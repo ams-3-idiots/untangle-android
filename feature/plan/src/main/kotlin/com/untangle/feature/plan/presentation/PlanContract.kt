@@ -3,6 +3,7 @@ package com.untangle.feature.plan.presentation
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.BlockPlacement
 import com.untangle.feature.plan.presentation.util.blockHeightDp
 import com.untangle.feature.plan.presentation.util.blockTopDp
@@ -15,6 +16,7 @@ internal interface PlanContract {
         val day: LocalDate,
         val tasks: List<PlanTask> = emptyList(),
         val savedScrollPx: Int? = null,
+        val add: PlanAddUiState? = null,
     ) : BaseContract.State {
         val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
     }
@@ -38,12 +40,26 @@ internal interface PlanContract {
         data class ToggleDone(val taskId: String) : Intent
 
         data class SaveScroll(val px: Int) : Intent
+
+        data object OpenAdd : Intent
+
+        data object CloseAdd : Intent
+
+        data class ChangeAddMinutes(val minutes: Int?) : Intent
+
+        data class SubmitAdd(val title: String, val memo: String?) : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
         data class DayLoaded(val day: LocalDate, val tasks: List<PlanTask>) : Event
 
         data class ScrollSaved(val px: Int) : Event
+
+        data class AddOpened(val add: PlanAddUiState) : Event
+
+        data object AddClosed : Event
+
+        data class AddMinutesChanged(val minutes: Int?) : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
