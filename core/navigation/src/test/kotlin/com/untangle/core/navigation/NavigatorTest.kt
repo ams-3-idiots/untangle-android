@@ -162,6 +162,15 @@ class NavigatorTest {
     }
 
     @Test
+    fun navigateToPlan_whenOnPlan_keepsSingleEntry() {
+        val navigator = navigatorOnPlan()
+
+        navigator.navigate(PlanRoute)
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+    }
+
+    @Test
     fun navigateToTodo_fromPlan_popsBackToTodo() {
         val navigator = navigatorOnPlan()
 
