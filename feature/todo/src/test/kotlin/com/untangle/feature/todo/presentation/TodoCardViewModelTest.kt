@@ -12,6 +12,7 @@ import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
+import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.RenegotiationChoice
@@ -272,7 +273,7 @@ class TodoCardViewModelTest {
         // 알림 탭 진입은 시트가 열린 채 올 수 있다 — 시트 둘을 겹치지 않는다.
         vm.handleIntent(TodoContract.Intent.OpenFromReminder("p2"))
 
-        assertThat(vm.uiState.value.editingId).isEqualTo("p2")
+        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p2")
         assertThat(vm.uiState.value.pick).isNull()
     }
 
@@ -644,6 +645,7 @@ class TodoCardViewModelTest {
         return TodoViewModel(
             addTodoUseCase = mockk<AddTodoUseCase>(relaxed = true),
             toggleTodoUseCase = toggleTodo,
+            saveTodoEditUseCase = mockk<SaveTodoEditUseCase>(relaxed = true),
             todoRepository = todoRepository,
             checkFeedbackDueUseCase = checkFeedbackDue,
             feedbackRepository = mockk<FeedbackRepository>(relaxed = true),

@@ -6,7 +6,6 @@ import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import java.time.Instant
-import java.time.LocalDate
 
 /** [plannedFor] 기본값은 `null`(미배정) — 배정일을 보는 테스트는 반드시 명시해야 vacuous green이 아니다. */
 internal fun taskEntity(
@@ -59,7 +58,6 @@ internal fun todo(
     subtasks: List<Subtask> = emptyList(),
     completedAt: Instant? = null,
     isSample: Boolean = false,
-    plannedFor: LocalDate? = null,
 ): Todo = Todo(
     id = id,
     title = title,
@@ -70,7 +68,6 @@ internal fun todo(
     subtasks = subtasks,
     completedAt = completedAt,
     isSample = isSample,
-    plannedFor = plannedFor,
 )
 
 internal fun subtask(

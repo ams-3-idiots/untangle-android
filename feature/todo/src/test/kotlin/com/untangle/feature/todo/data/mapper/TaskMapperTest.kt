@@ -5,7 +5,6 @@ import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import org.junit.Test
 import java.time.Instant
-import java.time.LocalDate
 
 class TaskMapperTest {
 
@@ -76,19 +75,6 @@ class TaskMapperTest {
         assertThat(taskEntity(remindAt = null).toDomain().remindAt).isNull()
         assertThat(taskEntity(remindAt = "오늘 저녁").toDomain().remindAt).isNull()
         assertThat(taskEntity(remindAt = "").toDomain().remindAt).isNull()
-    }
-
-    @Test
-    fun toDomain_parsesPlannedForAsLocalDate() {
-        assertThat(taskEntity(plannedFor = "2026-09-12").toDomain().plannedFor)
-            .isEqualTo(LocalDate.of(2026, 9, 12))
-    }
-
-    @Test
-    fun toDomain_nullOrUnparsablePlannedFor_degradesToNull() {
-        assertThat(taskEntity(plannedFor = null).toDomain().plannedFor).isNull()
-        assertThat(taskEntity(plannedFor = "내일").toDomain().plannedFor).isNull()
-        assertThat(taskEntity(plannedFor = "").toDomain().plannedFor).isNull()
     }
 
     @Test

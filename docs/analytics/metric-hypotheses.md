@@ -293,8 +293,8 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 
 | 이벤트 / 속성 | 파라미터 | 답하는 질문 | 심는 곳 |
 |---|---|---|---|
-| `task_edited` | `task_id` · `fields`("title,memo,subtask_deleted" 식 고정 어휘 나열) · `is_split` · `memo_length` | 3.4 쪼갠 하위작업 수정·삭제 · 메모 · 재계획률(§1.5) | EditTodoViewModel `SaveEdit` |
-| todo `task_created`에 `parent_id` · `memo_length` | 수동 하위 추가가 지금 미기록 | 3.4 하위작업·메모 | TodoViewModel `SubmitNewTodo` · EditTodoViewModel 편집 저장 시 새 하위 행 |
+| `task_edited` | `task_id` · `fields`("title,memo,subtask_deleted" 식 고정 어휘 나열) · `is_split` · `memo_length` | 3.4 쪼갠 하위작업 수정·삭제 · 메모 · 재계획률(§1.5) | TodoViewModel `SaveEdit` |
+| todo `task_created`에 `parent_id` · `memo_length` | 수동 하위 추가가 지금 미기록 | 3.4 하위작업·메모 | TodoViewModel `SubmitNewTodo` · 편집 저장 시 새 하위 행 |
 | `feedback_sent` | `source` · `type` · `text_length` | 3.5 | TodoViewModel `SendFeedback` · SettingsViewModel |
 | `settings_contact_tapped` · `notification_toggle_changed` | `enabled` | 3.5 | SettingsViewModel |
 | user property `notif_permission` | granted · denied · n_a — 앱 시작마다 시스템 값 | 3.4 · 3.5 | MainActivityViewModel |

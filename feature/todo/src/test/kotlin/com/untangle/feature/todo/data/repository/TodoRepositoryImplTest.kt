@@ -358,26 +358,6 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun getTodo_attachesSubtasksAndPlannedFor() = runTest {
-        coEvery { dao.getTask("p1") } returns taskEntity(id = "p1", plannedFor = "2026-09-12")
-        every { dao.observeSubtasks("p1") } returns flowOf(
-            listOf(taskEntity(id = "s1", parentId = "p1"), taskEntity(id = "s2", parentId = "p1")),
-        )
-
-        val todo = repository.getTodo("p1")
-
-        assertThat(todo?.plannedFor).isEqualTo(LocalDate.of(2026, 9, 12))
-        assertThat(todo?.subtasks?.map { it.id }).containsExactly("s1", "s2").inOrder()
-    }
-
-    @Test
-    fun getTodo_missingOrDeletedRow_returnsNull() = runTest {
-        coEvery { dao.getTask("gone") } returns null
-
-        assertThat(repository.getTodo("gone")).isNull()
-    }
-
-    @Test
     fun observeHomeTasks_mapsBothStatusBlocksToDomain_withEmptySubtasks() = runTest {
         every { dao.observeHome(today) } returns flowOf(
             listOf(

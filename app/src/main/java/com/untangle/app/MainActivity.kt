@@ -91,7 +91,6 @@ import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.plan.planEntry
 import com.untangle.feature.timer.timerEntry
-import com.untangle.feature.todo.EditTodoSheetHost
 import com.untangle.feature.todo.RevisitHost
 import com.untangle.feature.todo.archiveEntry
 import com.untangle.feature.todo.todoEntry
@@ -381,17 +380,7 @@ private fun UntangleApp(
                         privacyEntry(onBack = navigator::goBack)
                         notificationSettingsEntry(onBack = navigator::goBack)
                         timerEntry(onBack = navigator::goBack)
-                        planEntry(
-                            onShowSnackbar = onShowSnackbar,
-                            editSheet = { todoId, onDismiss ->
-                                EditTodoSheetHost(
-                                    todoId = todoId,
-                                    onDismiss = onDismiss,
-                                    onNavigate = navigator::navigate,
-                                    onShowSnackbar = onShowSnackbar,
-                                )
-                            },
-                        )
+                        planEntry(onShowSnackbar = onShowSnackbar)
                     },
                 )
             }

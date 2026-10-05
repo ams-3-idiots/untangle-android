@@ -196,7 +196,8 @@ internal fun AnalyticsHelper.logTaskListViewed(
     ),
 )
 
-internal fun AnalyticsHelper.logTaskDetailViewed(taskId: String, isSample: Boolean, isSplit: Boolean) = logEvent(
+/** [isSplit] `null` = 대상을 홈 스냅샷에서 찾지 못함(모름). */
+internal fun AnalyticsHelper.logTaskDetailViewed(taskId: String, isSample: Boolean, isSplit: Boolean?) = logEvent(
     type = EVENT_TASK_DETAIL_VIEWED,
     params = mapOf(
         PARAM_TASK_ID to taskId,

@@ -74,6 +74,7 @@ fun TodoRoute(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
+                // 안내가 커밋 결과라 시트가 아니라 홈 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
                 is TodoContract.SideEffect.ShowMessage ->
                     onShowSnackbar(effect.message.resolve(context), null)
             }
@@ -83,13 +84,6 @@ fun TodoRoute(
     TodoScreen(
         state = state,
         onIntent = viewModel::handleIntent,
-    )
-
-    EditTodoSheetHost(
-        todoId = state.editingId,
-        onDismiss = { viewModel.handleIntent(TodoContract.Intent.CloseEdit) },
-        onNavigate = onNavigate,
-        onShowSnackbar = onShowSnackbar,
     )
 }
 
