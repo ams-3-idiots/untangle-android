@@ -3,7 +3,7 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈에만 있는 제약을 적는다.
 
 ## 역할
-- 오늘 할 일 **홈**(원탭 백스택의 start destination) · **보관함** 화면 · 하루 리셋 **회고(Revisit)** · **피드백 요청 시트**를 담는다. Chat(오버레이)·Timer·Settings로 나가는 허브.
+- 오늘 할 일 **홈**(원탭 백스택의 start destination) · **보관함** 화면 · 하루 리셋 **회고(Revisit)** · **피드백 요청 시트**를 담는다. Chat(오버레이)·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고(채팅 항목이 연다), 본문은 하단 바를 피하는 여백을 따로 두지 않는다(app Scaffold padding과 `consumeWindowInsets`가 맡는다).
 - **할 일 데이터의 정본은 Room이고 서버 sync가 없다.** 원격은 피드백 전송(`POST report`) 한 경로뿐이라 `core:network`를 그 경로에만 쓴다.
 
 ## 여기 두는 것
@@ -17,7 +17,7 @@
 
 - **`todoEntry`는 값이 아니라 `State<…>`를 받는다**(`homeUncovered`와 외부 진입 pending 신호). Nav3 `NavDisplay`는 엔트리를 백스택 내용으로만 `remember`하므로 `entry { }`가 **값**을 캡처하면 백스택이 바뀌기 전까지 갱신되지 않는다 — 회고가 덮은 첫 컴포지션의 `false`가 굳어 챗 자동 오픈이 영영 막힌다. 같은 이유로 `RevisitHost`는 "지금 덮고 있는가"를 `content` 슬롯 **인자**로 넘긴다.
 - **`RevisitHost`의 `content()` 호출 자리는 한 곳**이다(덮는 쪽만 `AnimatedVisibility`). `when` 분기마다 호출하면 Compose가 다른 그룹으로 취급해 NavDisplay/Navigator 백스택이 유실된다.
-- "지금 챗을 띄워도 되는 상황인가"는 **호스트가 준다** — 회고 덮임·챗 오버레이 개폐는 app만 아는 사실이다(배선은 `app/CLAUDE.md`).
+- "지금 챗을 띄워도 되는 상황인가"는 **호스트가 준다** — 회고 덮임·챗 오버레이 개폐·할 일 탭이 맨 위인지는 app만 아는 사실이다(배선은 `app/CLAUDE.md`). 빈 홈의 챗 자동 오픈과 피드백 시트는 이 신호가 참일 때만 동작한다.
 
 ### 패키지
 | 패키지 | 내용 |
@@ -44,9 +44,9 @@
 - 금지: 다른 `feature:*`, `app`.
 
 ## 관례·함정
-- ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 `SideEffect.Navigate(...)` → Route가 `onNavigate`로 hoist(피처는 백스택·오버레이 개폐를 모른다). 챗 자동 오픈도 FAB 탭과 **같은 통로**다.
+- ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 `SideEffect.Navigate(...)` → Route가 `onNavigate`로 hoist(피처는 백스택·오버레이 개폐를 모른다). 챗 자동 오픈도 쪼개기·회고 CTA의 챗 진입과 **같은 통로**다.
 - **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. 수동 하위작업도 편집 저장 성공 후 `task_created(source=manual, parent_id)`로 기록하며, 초안 ID는 계측에 쓰지 않는다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, 홈 스냅샷에 없으면 false다.
-- **하루 경계는 자정이 아니라 새벽 4시** — 날짜가 필요하면 `LocalDate.now()`가 아니라 core:common `logicalToday()`/`logicalTodayKey()`를 쓴다(홈 헤더 날짜 줄 포함). 안 쓰면 00:00~04:00에 화면 날짜와 목록 기준일이 하루 어긋난다.
+- **하루 경계는 자정이 아니라 새벽 4시** — 날짜가 필요하면 `LocalDate.now()`가 아니라 core:common `logicalToday()`/`logicalTodayKey()`를 쓴다(회고 화면의 날짜 표기 포함). 안 쓰면 00:00~04:00에 화면 날짜와 목록 기준일이 하루 어긋난다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
 - **`ChatAutoOpenGate`는 `@Singleton` = 프로세스당 1회 가드.** ViewModel 로컬 플래그로는 부족하다 — `TodoViewModel`은 Nav3 엔트리에 묶여 보관함·설정에 다녀오는 것만으로 폐기되고, 그러면 방금 닫은 챗이 되돌아온다. 영구 저장도 하지 않는다(하루가 바뀌면 다시 띄워야 한다). 홈 자동 오픈·회고 CTA는 다른 조건을 모두 통과한 뒤 마지막에 소비하고, 외부 Home/Add/OpenTodo 요청은 요청한 표면을 Chat이 덮지 않도록 먼저 소비한다. 읽고 쓰는 곳이 인텐트 처리(메인 스레드)뿐이라 동기화하지 않는다.
 - Todo의 Add/Edit 시트는 동시에 열리지 않는다. 외부 Add는 Edit을, 외부 OpenTodo는 Add를 대체하며 외부 Home은 둘을 닫는다. 대상이 목록에 없는 외부 OpenTodo는 Home처럼 전부 닫는다. 세 요청 모두 메뉴와 피드백 시트도 닫아 요청한 표면을 가리지 않게 한다.
