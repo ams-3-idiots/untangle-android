@@ -1,12 +1,11 @@
 package com.untangle.core.network.di
 
 import com.untangle.core.network.BuildConfig
-import com.untangle.core.network.TokenProvider
-import com.untangle.core.network.TokenRefresher
+import com.untangle.core.network.authenticator.TokenAuthenticator
+import com.untangle.core.network.authenticator.TokenRefresher
 import com.untangle.core.network.interceptor.AuthInterceptor
 import com.untangle.core.network.interceptor.AuthSkipStripInterceptor
 import com.untangle.core.network.interceptor.HeaderInterceptor
-import com.untangle.core.network.interceptor.TokenAuthenticator
 import dagger.Lazy
 import dagger.Module
 import dagger.Provides
