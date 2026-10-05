@@ -4,7 +4,6 @@
     <string name="todo_home_cd_add">할 일 추가</string>
     <string name="todo_home_cd_menu">메뉴</string>
     <string name="todo_menu_settings">설정</string>
-    <string name="todo_fab_cd_open_chat">AI 코플래너 열기</string>
     <string name="todo_empty_title">아직 할 일이 없어요</string>
     <string name="todo_empty_description">머릿속에 떠오르는 할 일들을 탱글이에게 편하게 쏟아내보세요</string>
 
