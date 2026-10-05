@@ -144,10 +144,12 @@ class LogicalDayTest {
         assertThat(defaultReminderTime(clockAt(2026, 6, 10, 22, 30))).isEqualTo(LocalTime.of(23, 0))
         assertThat(defaultReminderTime(clockAt(2026, 6, 10, 9, 0))).isEqualTo(LocalTime.of(10, 0))
         assertThat(defaultReminderTime(clockAt(2026, 6, 10, 0, 0))).isEqualTo(LocalTime.of(1, 0))
+        assertThat(defaultReminderTime(clockAt(2026, 6, 10, 22, 59, 59))).isEqualTo(LocalTime.of(23, 0))
     }
 
     @Test
     fun defaultReminderTime_inTheLastHour_staysOnToday() {
+        assertThat(defaultReminderTime(clockAt(2026, 6, 10, 23, 0))).isEqualTo(LocalTime.of(23, 59))
         assertThat(defaultReminderTime(clockAt(2026, 6, 10, 23, 10))).isEqualTo(LocalTime.of(23, 59))
         assertThat(defaultReminderTime(clockAt(2026, 6, 10, 23, 59, 59))).isEqualTo(LocalTime.of(23, 59))
     }

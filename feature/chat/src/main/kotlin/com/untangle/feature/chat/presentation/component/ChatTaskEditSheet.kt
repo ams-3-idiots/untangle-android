@@ -377,8 +377,6 @@ private fun AttributesCard(
         AttributeRow(label = stringResource(R.string.chat_edit_reminder_label)) {
             UntangleToggle(
                 checked = remindAt != null,
-                // 켤 때 다음 정각에서 시작한다 — 정본이 기본값을 정하지 않았고, 지난 시각을 실으면
-                // 켜자마자 못 쓰는 값이 된다(23시대는 자정을 넘기지 않게 23:59).
                 onCheckedChange = { on ->
                     onReminderChange(if (on) defaultReminderTime() else null)
                 },

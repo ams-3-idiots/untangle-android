@@ -27,7 +27,10 @@ fun LocalTime.atLogicalToday(clock: Clock = Clock.systemDefaultZone()): Instant 
 fun Instant.toWallClockTime(zone: ZoneId = ZoneId.systemDefault()): LocalTime =
     atZone(zone).toLocalTime()
 
-/** 알림을 켤 때 채우는 기본 시각 — 지금의 다음 정각, 다음 정각이 자정을 넘기는 23시대에는 `23:59`. */
+/**
+ * 알림을 켤 때 채우는 기본 시각 — 지금의 다음 정각. 지난 시각을 실으면 켜자마자 못 쓰는 값이 된다.
+ * 다음 정각이 자정을 넘기는 23시대는 오늘 위에 남도록 `23:59`이고, 23:59 그 1분 안에서는 지난 시각이다.
+ */
 fun defaultReminderTime(clock: Clock = Clock.systemDefaultZone()): LocalTime {
     val now = LocalTime.now(clock)
     return if (now.hour == 23) LocalTime.of(23, 59) else now.truncatedTo(ChronoUnit.HOURS).plusHours(1)
