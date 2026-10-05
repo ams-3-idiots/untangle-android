@@ -37,7 +37,7 @@ internal class FeedbackRepositoryImpl internal constructor(
     ) : this(dao, userPreferences, install, remote, Clock.systemDefaultZone())
 
     /**
-     * 스탬프는 UTC지만 판정 축은 로컬 04시 경계다 — 시계를 그 순간에 고정해 `logicalToday`의 경계를
+     * 스탬프는 UTC지만 판정 축은 로컬 달력 날짜다 — 시계를 그 순간에 고정해 `logicalToday`를
      * 그대로 재사용한다. 읽지 못한 행은 건너뛴다(한 행이 전체 판정을 죽이지 않는다).
      */
     override suspend fun hasCreatedTodayAndOnAnotherDay(): Boolean {

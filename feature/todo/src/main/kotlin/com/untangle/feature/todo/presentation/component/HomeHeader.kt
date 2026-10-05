@@ -72,8 +72,7 @@ internal fun HomeHeader(
 
     // `remember`의 람다는 비-Composable이라 패턴은 밖에서 읽어 캡처하고 키에 넣는다.
     val datePattern = stringResource(R.string.todo_date_pattern_month_day)
-    // 리스트가 새벽 4시 경계로 필터되므로 헤더도 logicalToday()를 쓴다 — LocalDate.now()면
-    // 00:00~04:00에 날짜 줄과 목록 기준일이 하루 어긋난다. remember: 매 Room 방출마다 재계산 방지.
+    // 날짜 줄이 목록 기준일과 같은 하루 계산(logicalToday())을 거친다. remember: 매 Room 방출마다 재계산 방지.
     val today = remember(datePattern) {
         logicalToday().format(DateTimeFormatter.ofPattern(datePattern, Locale.KOREAN))
     }
