@@ -18,6 +18,7 @@ import com.untangle.feature.plan.presentation.component.DayTimeline
 internal fun PlanScreen(
     state: PlanContract.State,
     onIntent: (PlanContract.Intent) -> Unit,
+    onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
@@ -38,6 +39,7 @@ internal fun PlanScreen(
         DayTimeline(
             state = state,
             onIntent = onIntent,
+            onOpenTask = onOpenTask,
             modifier = Modifier
                 .weight(1f)
                 .padding(top = dimens.space3),
