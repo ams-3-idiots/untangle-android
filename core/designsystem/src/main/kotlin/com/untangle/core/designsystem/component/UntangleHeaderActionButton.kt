@@ -21,11 +21,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 private val HeaderActionButtonSize = 44.dp
 private val HeaderActionButtonIconSize = 24.dp
 
-/**
- * 44 원형 흰 배경 헤더 액션 버튼 — [UntangleIconButton]을 쓰지 않는 이유: 그쪽은 글리프가 버튼 크기의
- * 절반(22)이고 그림자가 없으며, Circle 의 배경은 style 이 정한다. 그림자는 Figma 의 `0 6 24 rgba(26,26,36,0.1)`
- * 을 [Modifier.shadow] 고도로 근사한 값이다.
- */
+/** [UntangleIconButton]과 달리 글리프가 버튼의 절반이 아니라 24dp이고 그림자가 있다. 그림자는 Figma의 `0 6 24 rgba(26,26,36,0.1)`을 [Modifier.shadow] 고도로 근사한 값이다. */
 @Composable
 fun UntangleHeaderActionButton(
     icon: ImageVector,

@@ -59,7 +59,6 @@ internal fun PlanAddSheet(
     onSubmit: (title: String, memo: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // 초안은 이 시트가 든다 — 시트가 닫혀 컴포지션에서 빠지면 함께 사라지는 것이 의도다.
     var titleDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var memoDraft by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var memoVisible by rememberSaveable { mutableStateOf(false) }
@@ -67,7 +66,7 @@ internal fun PlanAddSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocus = remember { FocusRequester() }
     val memoFocus = remember { FocusRequester() }
-    // 칩 탭만 세우는 1회성 요청 — memoVisible을 키로 쓰면 프로세스 데스 복원 때도 발화해 제목 포커스와 경합한다.
+    // 칩 탭만 세우는 1회성 요청 — memoVisible을 키로 쓰면 구성 변경 복원 때도 발화해 제목 포커스와 경합한다.
     var pendingMemoFocus by remember { mutableStateOf(false) }
 
     LaunchedEffect(sheetState) {
@@ -142,7 +141,6 @@ private fun PlanAddSheetContent(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // 메모는 Enter = 줄바꿈 — 제목과 달리 IME Done 액션을 주지 않는다.
         if (memoVisible) {
             Spacer(Modifier.height(dimens.space2))
             UntangleTextField(
@@ -171,7 +169,6 @@ private fun PlanAddSheetContent(
                 verticalArrangement = Arrangement.spacedBy(dimens.space2),
                 modifier = Modifier.weight(1f),
             ) {
-                // 날짜를 바꾸는 동작이 없어 누를 수 없는 표시 칩이다.
                 AttributeChip(
                     label = dayChipLabel(add),
                     icon = UntangleIcons.Calendar,

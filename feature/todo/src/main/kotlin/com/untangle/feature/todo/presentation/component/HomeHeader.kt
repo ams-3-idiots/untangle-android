@@ -43,7 +43,7 @@ private val HeaderProgressTop = 66.dp
 /** 타이틀 28sp — 타이포그래피 토큰에 28 슬롯이 없어 title1 의 글자 크기만 키운다. */
 private val HeaderTitleFontSize = 28.sp
 
-/** [UntangleHeaderActionButton]의 한 변 — 메뉴 오프셋이 두 버튼의 위치를 이 값으로 계산한다. */
+/** [UntangleHeaderActionButton]의 한 변(44dp)과 같아야 한다 — 메뉴 오프셋 계산에 쓴다. */
 private val HeaderButtonSize = 44.dp
 
 /** 헤더 메뉴 드롭다운의 폭과 leading 글리프 크기. */

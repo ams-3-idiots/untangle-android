@@ -53,7 +53,7 @@ internal fun AnalyticsHelper.logPlanTaskStatusChanged(
     ),
 )
 
-/** 제목 원문은 싣지 않는다 — [titleLength]만(프라이버시 + GA4 100자 제한). */
+/** 제목·메모 원문은 싣지 않는다 — 길이만(프라이버시). */
 internal fun AnalyticsHelper.logPlanTaskCreated(
     taskId: String,
     sizeAtCreation: Int?,
@@ -67,7 +67,6 @@ internal fun AnalyticsHelper.logPlanTaskCreated(
         PARAM_TASK_ID to taskId,
         PARAM_IS_SAMPLE to false,
         PARAM_PARENT_ID to null,
-        // 온보딩 챗이 없어 언제나 false다. First value·Engaged의 `onboarding = false` 필터가 읽는다.
         PARAM_ONBOARDING to false,
         PARAM_SOURCE to SOURCE_PLAN,
         PARAM_SIZE_AT_CREATION to sizeAtCreation,
