@@ -3,9 +3,9 @@ package com.untangle.feature.plan.presentation
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.plan.RecordingAnalyticsHelper
-import com.untangle.feature.plan.data.repository.PlanRepository
 import com.untangle.feature.plan.domain.model.PlanStatusChange
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.domain.repository.PlanRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every

@@ -6,7 +6,7 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.plan.R
-import com.untangle.feature.plan.data.repository.PlanRepository
+import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.logPlanTaskStatusChanged
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject

@@ -22,11 +22,11 @@ import org.junit.Test
 private val DAY = LocalDate.of(2026, 10, 5)
 private const val NOW_ISO = "2026-10-05T03:00:00.000Z"
 
-class PlanRepositoryTest {
+class PlanRepositoryImplTest {
 
     private val dao: TaskDao = mockk()
     private val clock = Clock.fixed(Instant.parse("2026-10-05T03:00:00Z"), ZoneId.of("Asia/Seoul"))
-    private val repository = PlanRepository(dao, clock)
+    private val repository = PlanRepositoryImpl(dao, clock)
 
     @Test
     fun `오늘은 시계가 가리키는 날짜다`() {

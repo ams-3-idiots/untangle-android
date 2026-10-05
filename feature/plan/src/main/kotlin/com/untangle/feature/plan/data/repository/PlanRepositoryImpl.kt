@@ -6,6 +6,7 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.feature.plan.data.mapper.toPlanTasks
 import com.untangle.feature.plan.domain.model.PlanStatusChange
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.domain.repository.PlanRepository
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -16,20 +17,20 @@ import kotlinx.coroutines.flow.map
 private const val STATUS_ACTIVE = "active"
 private const val STATUS_DONE = "done"
 
-internal class PlanRepository internal constructor(
+internal class PlanRepositoryImpl internal constructor(
     private val taskDao: TaskDao,
     private val clock: Clock,
-) {
+) : PlanRepository {
 
     @Inject
     constructor(taskDao: TaskDao) : this(taskDao, Clock.systemDefaultZone())
 
-    fun today(): LocalDate = logicalToday(clock)
+    override fun today(): LocalDate = logicalToday(clock)
 
-    fun observeDay(day: LocalDate): Flow<List<PlanTask>> =
+    override fun observeDay(day: LocalDate): Flow<List<PlanTask>> =
         taskDao.observePlanDay(day.toString()).map { it.toPlanTasks() }
 
-    suspend fun setDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): PlanStatusChange? {
+    override suspend fun setDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): PlanStatusChange? {
         val now = Instant.now(clock).toUtcIsoMillis()
         return taskDao.transitionStatusOfPlannedParent(
             id = taskId,
