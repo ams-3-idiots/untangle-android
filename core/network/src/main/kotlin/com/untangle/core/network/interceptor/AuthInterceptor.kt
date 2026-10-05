@@ -1,5 +1,6 @@
 package com.untangle.core.network.interceptor
 
+import com.untangle.core.network.di.TokenProvider
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -9,14 +10,6 @@ import okhttp3.Response
  * 재진입 = 데드락). wire 직전 [AuthSkipStripInterceptor]가 제거한다.
  */
 const val AUTH_SKIP_HEADER = "X-Untangle-Auth-Skip"
-
-/**
- * Auth seam. `null` = 요청을 미인증으로 내보낸다. **non-suspend** — 동기 OkHttp `Interceptor`가
- * `runBlocking` 없이 읽어야 한다.
- */
-fun interface TokenProvider {
-    fun token(): String?
-}
 
 /**
  * sentinel은 여기서 **읽기만** 한다 — `RetryAndFollowUpInterceptor` 위에서 지우면

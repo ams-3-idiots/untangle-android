@@ -1,6 +1,6 @@
 package com.untangle.core.auth
 
-import com.untangle.core.network.interceptor.TokenProvider
+import com.untangle.core.network.di.TokenProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

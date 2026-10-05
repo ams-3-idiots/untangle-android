@@ -3,6 +3,7 @@ package com.untangle.core.network.interceptor
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.network.authenticator.TokenAuthenticator
 import com.untangle.core.network.authenticator.TokenRefresher
+import com.untangle.core.network.di.TokenProvider
 import com.untangle.core.network.di.buildUntangleOkHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request

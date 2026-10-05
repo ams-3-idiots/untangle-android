@@ -6,7 +6,6 @@ import com.untangle.core.network.authenticator.TokenRefresher
 import com.untangle.core.network.interceptor.AuthInterceptor
 import com.untangle.core.network.interceptor.AuthSkipStripInterceptor
 import com.untangle.core.network.interceptor.HeaderInterceptor
-import com.untangle.core.network.interceptor.TokenProvider
 import dagger.Lazy
 import dagger.Module
 import dagger.Provides
