@@ -1,4 +1,4 @@
-package com.untangle.app.ui
+package com.untangle.core.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarData
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -15,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
@@ -23,7 +26,7 @@ private const val SNACKBAR_SHADOW_ALPHA = 0.1f
 
 /** Figma Etc/Dialogue. 바깥 여백은 `SnackbarHost`를 두는 쪽이 정한다. */
 @Composable
-internal fun UntangleSnackbar(
+fun UntangleSnackbar(
     data: SnackbarData,
     modifier: Modifier = Modifier,
 ) {
@@ -60,5 +63,25 @@ internal fun UntangleSnackbar(
                     .clickable(role = Role.Button, onClick = data::performAction),
             )
         }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF9F9FB)
+@Composable
+private fun UntangleSnackbarPreview() {
+    val data = object : SnackbarData {
+        override val visuals = object : SnackbarVisuals {
+            override val message = "할 일을 삭제했어요"
+            override val actionLabel: String? = "실행 취소"
+            override val withDismissAction = false
+            override val duration = SnackbarDuration.Short
+        }
+
+        override fun performAction() = Unit
+
+        override fun dismiss() = Unit
+    }
+    UntangleTheme {
+        UntangleSnackbar(data = data, modifier = Modifier.padding(8.dp))
     }
 }

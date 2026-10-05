@@ -1,19 +1,12 @@
 package com.untangle.app.ui
 
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -21,9 +14,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.designsystem.component.TangleFace
+import com.untangle.core.designsystem.component.UntangleBottomBar
+import com.untangle.core.designsystem.component.UntangleBottomBarItem
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.navigation.ChatRoute
@@ -37,18 +31,10 @@ internal fun AppBottomBar(
     onNavigate: (NavKey) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
-    val lineColor = colors.line.normal
-    NavigationBar(
-        modifier = modifier.drawWithContent {
-            drawContent()
-            drawRect(lineColor, size = Size(size.width, dimens.hairline.toPx()))
-        },
-        containerColor = colors.background.basic,
-    ) {
+    UntangleBottomBar(modifier = modifier) {
         // Checkboard 드로어블은 20dp 뷰포트라 Figma의 24 프레임에 맞춰 키운다.
-        BarItem(
+        UntangleBottomBarItem(
             selected = topKey == TodoRoute,
             onClick = { onNavigate(TodoRoute) },
             label = stringResource(R.string.app_bottom_bar_label_todo),
@@ -56,7 +42,7 @@ internal fun AppBottomBar(
                 Icon(UntangleIcons.Checkboard, contentDescription = null, modifier = Modifier.size(dimens.space6))
             },
         )
-        BarItem(
+        UntangleBottomBarItem(
             selected = topKey == PlanRoute,
             onClick = { onNavigate(PlanRoute) },
             label = stringResource(R.string.app_bottom_bar_label_plan),
@@ -64,7 +50,7 @@ internal fun AppBottomBar(
         )
         val chatLabel = stringResource(R.string.app_bottom_bar_label_chat)
         val openChat = { onNavigate(ChatRoute(source = "fab")) }
-        BarItem(
+        UntangleBottomBarItem(
             // 오버레이를 여는 버튼이라 선택되지 않는다.
             selected = false,
             onClick = openChat,
@@ -92,38 +78,5 @@ internal fun AppBottomBar(
     }
 }
 
-@Composable
-private fun RowScope.BarItem(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: String,
-    icon: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    NavigationBarItem(
-        selected = selected,
-        onClick = onClick,
-        icon = icon,
-        modifier = modifier,
-        label = { Text(label, style = UntangleTheme.typography.caption1) },
-        colors = NavigationBarItemDefaults.colors(
-            selectedIconColor = colors.label.strong,
-            selectedTextColor = colors.label.strong,
-            unselectedIconColor = colors.label.strong,
-            unselectedTextColor = colors.label.strong,
-            indicatorColor = colors.line.normal,
-        ),
-    )
-}
-
 /** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
-
-@Preview(showBackground = true)
-@Composable
-private fun AppBottomBarPreview() {
-    UntangleTheme {
-        AppBottomBar(topKey = TodoRoute, onNavigate = {})
-    }
-}
