@@ -14,7 +14,8 @@ import org.junit.Test
  * ### Hardcoded tag duplication — keep in sync
  * A `com.android.test` module cannot depend on any project module, so the constants below are
  * **hardcoded copies** of the originals:
- * - `today_list` / `todo_item` / `chat_fab` → `feature/todo/.../presentation/TodoScreen.kt`
+ * - `today_list` / `todo_item` → `feature/todo/.../presentation/TodoScreen.kt`
+ * - `chat_fab` (bottom bar chat item) → `app/.../ui/AppBottomBar.kt`
  * - `chat_sheet` → `app/.../MainActivity.kt`
  * Renaming a tag there without updating here silently breaks this journey (the wait times out and
  * the profile degrades to startup-only).
@@ -57,7 +58,7 @@ class BaselineProfileGenerator {
         /** Hardcoded copy of `:app` applicationId for the dev flavor (defaultConfig + ".dev" suffix). */
         private const val PACKAGE_NAME = "untangle.ai.kr.dev"
 
-        // Hardcoded copies — originals live in TodoScreen.kt / MainActivity.kt (see class KDoc).
+        // Hardcoded copies — originals live in TodoScreen.kt / AppBottomBar.kt / MainActivity.kt (see class KDoc).
         private const val TODAY_LIST_TAG = "today_list"
         private const val CHAT_FAB_TAG = "chat_fab"
         private const val CHAT_SHEET_TAG = "chat_sheet"
