@@ -2,6 +2,7 @@ package com.untangle.feature.plan.presentation
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
@@ -37,6 +38,7 @@ class PlanViewModelTest {
 
     private val repository: PlanRepository = mockk()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
 
     private var today = DAY
     private val tasksByDay = mutableMapOf<LocalDate, MutableStateFlow<List<PlanTask>>>()
@@ -57,7 +59,7 @@ class PlanViewModelTest {
 
     private fun viewModel(vararg tasks: PlanTask, day: LocalDate = DAY): PlanViewModel {
         dayFlow(day).value = tasks.toList()
-        return PlanViewModel(repository, analytics)
+        return PlanViewModel(repository, analytics, crashReporter)
     }
 
     private val PlanViewModel.blocks get() = uiState.value.blocks
@@ -514,7 +516,8 @@ class PlanViewModelTest {
     @Test
     fun `저장이 실패하면 시트가 닫히고 메시지를 내며 계측하지 않는다`() = runTest {
         val viewModel = viewModel()
-        coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("disk")
+        val failure = IllegalStateException("disk")
+        coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } throws failure
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
 
         viewModel.sideEffect.test {
@@ -525,6 +528,7 @@ class PlanViewModelTest {
         }
         assertThat(viewModel.uiState.value.add).isNull()
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
+        verify(exactly = 1) { crashReporter.recordException(failure) }
     }
 
     @Test
@@ -569,6 +573,7 @@ class PlanViewModelTest {
         }
         assertThat(viewModel.uiState.value.add).isNotNull()
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
+        verify(exactly = 0) { crashReporter.recordException(any()) }
     }
 
     @Test

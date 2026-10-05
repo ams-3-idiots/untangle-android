@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 internal class PlanViewModel @Inject constructor(
     private val planRepository: PlanRepository,
     private val analyticsHelper: AnalyticsHelper,
+    private val crashReporter: CrashReporter,
 ) : BaseViewModel<PlanContract.State, PlanContract.Intent, PlanContract.Event, PlanContract.SideEffect>(
     PlanContract.State(day = planRepository.today()),
 ) {
@@ -94,7 +96,6 @@ internal class PlanViewModel @Inject constructor(
         val add = currentState.add ?: return
         if (title.isBlank() || addInFlight) return
         addInFlight = true
-        // 시트를 닫아야 문구가 보인다. 시트는 별도 window라 열린 채면 앱 스낵바가 그 뒤에 깔린다.
         viewModelScope.launch {
             try {
                 runCatchingCancellable {
@@ -115,6 +116,7 @@ internal class PlanViewModel @Inject constructor(
                         }
                     }
                     .onFailure {
+                        crashReporter.recordException(it)
                         dispatch(PlanContract.Event.AddClosed)
                         setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_add_failed)))
                     }
