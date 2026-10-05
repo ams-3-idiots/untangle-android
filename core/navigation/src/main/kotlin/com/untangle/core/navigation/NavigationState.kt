@@ -27,7 +27,7 @@ class NavigationState internal constructor(
 ) {
     /**
      * `null`이 두 겹이다 — **바깥**(`chatOverlay == null`)은 닫힘, **안쪽**
-     * (`chatOverlay.itemId == null`)은 빈 대화로 **열림**(하단 바 채팅 항목 진입).
+     * (`chatOverlay.itemId == null`)은 빈 대화로 **열림**.
      */
     var chatOverlay: ChatRoute?
         get() = chatOverlayState.value

@@ -29,7 +29,6 @@ import com.untangle.core.navigation.PlanRoute
 import com.untangle.core.navigation.TodoRoute
 import untangle.ai.kr.R
 
-/** 채팅 항목은 탭이 아니라 오버레이를 여는 버튼이라 선택 상태가 되지 않는다. 표시 여부는 호출부가 정한다. */
 @Composable
 internal fun AppBottomBar(
     topKey: NavKey?,
@@ -62,6 +61,7 @@ internal fun AppBottomBar(
             icon = { Icon(UntangleIcons.Calendar, contentDescription = null) },
         )
         BarItem(
+            // 오버레이를 여는 버튼이라 선택되지 않는다.
             selected = false,
             onClick = { onNavigate(ChatRoute(source = "fab")) },
             label = stringResource(R.string.app_bottom_bar_label_chat),

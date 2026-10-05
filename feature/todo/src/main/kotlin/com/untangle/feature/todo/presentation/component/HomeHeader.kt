@@ -36,7 +36,6 @@ import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 
 // 목업 실측의 1회성 미세 치수 — UntangleDimens 슬롯에 대응하지 않는다.
-/** 헤더 영역 높이(상태 바 아래). 액션 줄·진행 칸이 이 안에 위에서부터 놓인다. */
 private val HeaderHeight = 90.dp
 private val HeaderActionsTop = 10.dp
 private val HeaderProgressTop = 66.dp
@@ -44,7 +43,6 @@ private val HeaderProgressTop = 66.dp
 /** 타이틀 28sp — 타이포그래피 토큰에 28 슬롯이 없어 title1 의 글자 크기만 키운다. */
 private val HeaderTitleFontSize = 28.sp
 
-/** 헤더 액션 버튼 지름(Btn/Icon 44) + 글리프 24. */
 private val HeaderButtonSize = 44.dp
 private val HeaderButtonIconSize = 24.dp
 
@@ -62,9 +60,8 @@ private val ViewToggleIconSize = 20.dp
 private val ViewToggleSelectedElevation = 1.dp
 
 /**
- * 홈 헤더(높이 [HeaderHeight]): 왼쪽 위 타이틀, 오른쪽 위 액션 줄(뷰 토글 · ⋯ · [+]), 그 아래
- * [TodayProgressSegments]를 위에서부터 놓는다. 진행률 칸은 액션 줄 밖이라 버튼 폭만큼 잘리지 않고
- * 타이틀과 같은 좌우 여백으로 전폭을 쓴다. 뷰 토글은 Figma 헤더 프레임에 없지만 유지한다(사용자 결정).
+ * 진행률 칸은 액션 줄 밖에 둬서 버튼 폭만큼 잘리지 않고 전폭을 쓴다.
+ * 뷰 토글은 Figma 헤더 프레임에 없지만 유지한다(사용자 결정).
  */
 @Composable
 internal fun HomeHeader(
@@ -93,7 +90,6 @@ internal fun HomeHeader(
                 modifier = Modifier.padding(top = HeaderActionsTop),
                 horizontalArrangement = Arrangement.spacedBy(dimens.space2),
             ) {
-                // 토글은 액션 버튼 왼쪽이다(Figma 01). 버튼과 같은 44 높이·같은 Row 라 윗선이 맞는다.
                 if (home is TodoHomeUiState.Success) {
                     ViewModeToggle(
                         mode = state.cardState.viewMode,

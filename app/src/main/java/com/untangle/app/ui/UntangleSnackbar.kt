@@ -23,7 +23,7 @@ private val SnackbarShape = RoundedCornerShape(24.dp)
 private val SnackbarMinHeight = 48.dp
 private const val SNACKBAR_SHADOW_ALPHA = 0.1f
 
-/** Figma Etc/Dialogue. 바깥 여백(좌우 16, 하단 바 위 12)은 `SnackbarHost`를 두는 쪽이 정한다. */
+/** Figma Etc/Dialogue. 바깥 여백은 `SnackbarHost`를 두는 쪽이 정한다. */
 @Composable
 internal fun UntangleSnackbar(
     data: SnackbarData,

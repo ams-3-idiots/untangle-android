@@ -282,7 +282,7 @@ private fun UntangleApp(
     RevisitHost(onNavigate = navigator::navigate) { revisitCovering ->
         // 회고 CTA가 직접 챗을 열기 때문에, 회고가 덮고 있거나 오버레이가 이미 열린 동안
         // 잠그지 않으면 방금 띄운 BRAIN_DUMP를 인자 없는 자동 오픈이 갈아치운다.
-        // 할 일 탭이 맨 위가 아니어도 잠근다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
+        // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
         // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
         val homeUncovered = rememberUpdatedState(
             topKey == TodoRoute &&
@@ -313,7 +313,7 @@ private fun UntangleApp(
                 )
             },
         ) { padding ->
-            // consume이 없으면 하단 바 아래 화면의 navigationBarsPadding()이 내비 영역을 한 번 더 받는다.
+            // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
             Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
                 val motion = UntangleTheme.motion
                 NavDisplay(
