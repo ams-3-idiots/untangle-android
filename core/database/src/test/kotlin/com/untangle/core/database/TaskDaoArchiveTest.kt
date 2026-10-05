@@ -208,8 +208,6 @@ internal class TaskDaoArchiveTest : TaskDaoTestBase() {
         assertThat(dao.getTask("todayActive")!!.status).isEqualTo("active")
         assertThat(dao.getTask("todayActive")!!.updatedAt).isEqualTo(T0)
         assertThat(dao.getTask("todayDone")!!.status).isEqualTo("done")
-        assertThat(dao.observeHome(TODAY).first().map { it.id })
-            .containsExactly("todayActive", "todayDone").inOrder()
     }
 
     @Test
@@ -367,26 +365,26 @@ internal class TaskDaoArchiveTest : TaskDaoTestBase() {
 
         dao.restore("a", plannedFor = TODAY, updatedAt = T1)
 
-        assertThat(dao.observeHome(TODAY).first().map { it.id }).containsExactly("a")
+        assertThat(dao.getTask("a")?.status).isEqualTo("active")
         assertThat(dao.observeArchived().first().map { it.id }).containsExactly("b")
         assertThat(dao.getTask("b")!!.plannedFor).isEqualTo(DAY_PREV)
     }
 
     /**
      * 실제로 났던 버그의 재현: 상태만 뒤집으면(`setStatus`) `planned_for` 가 어제에 묶인 채라
-     * 홈(오늘 정확 일치)에도 없고 보관함(더 이상 archived 아님)에도 없는 미아가 됐다.
+     * 오늘 목록(오늘 정확 일치)에도 없고 보관함(더 이상 archived 아님)에도 없는 미아가 됐다.
      */
     @Test
-    fun archivedByDailyReset_thenRestored_reappearsOnTodaysHome() = runTest {
+    fun archivedByDailyReset_thenRestored_reappearsOnTodaysPlannedList() = runTest {
         seed(task(id = "carried", plannedFor = DAY_PREV, status = "active", sortOrder = 1024))
 
         dao.archiveStaleActive(today = TODAY, updatedAt = T1)
-        assertThat(dao.observeHome(TODAY).first()).isEmpty()
+        assertThat(dao.getTasksPlannedFor(DAY_PREV)).isEmpty()
         assertThat(dao.observeArchived().first().map { it.id }).containsExactly("carried")
 
         dao.restore("carried", plannedFor = TODAY, updatedAt = T1)
 
-        assertThat(dao.observeHome(TODAY).first().map { it.id }).containsExactly("carried")
+        assertThat(dao.getTasksPlannedFor(TODAY).map { it.id }).containsExactly("carried")
         assertThat(dao.observeArchived().first()).isEmpty()
     }
 

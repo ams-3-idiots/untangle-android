@@ -18,18 +18,23 @@ import kotlinx.coroutines.flow.Flow
 interface TaskDao {
 
     /**
-     * 홈은 이 한 스트림으로 읽는다 — 부모 active/done 이나 자식을 따로 관찰해 합치면 중간 상태가 방출된다.
-     * 자식에는 status·날짜 필터가 없다: done 자식이 빠지면 n/m 이 틀어지고, [restore]는 부모만 재스탬프한다.
+     * 할 일 탭은 이 한 스트림으로 읽는다 — 부모 active/done 이나 자식을 따로 관찰해 합치면 중간 상태가 방출된다.
+     * 부모는 날짜 없는 행만이고, done 은 [doneSince](`completed_at` 과 같은 UTC ISO 밀리초라 문자열 비교가 곧
+     * 시간 비교) 이후 완료한 것만이다. 상한을 두지 않아 구독 중 자정을 넘긴 뒤 완료한 행도 그 자리에 남는다.
+     * `completed_at` 이 빈 done 은 비교가 거짓이라 빠진다.
+     * 자식에는 status·날짜 필터가 없다: done 자식이 빠지면 n/m 이 틀어지고, 자식의 `planned_for` 는 부모와 다를 수 있다.
      * 바깥 부모 조건과 서브쿼리의 부모 조건은 항상 같아야 한다.
      */
     @Query(
         """
         SELECT * FROM tasks
         WHERE deleted_at IS NULL
-          AND ((parent_id IS NULL AND status IN ('active', 'done') AND planned_for = :day)
+          AND ((parent_id IS NULL AND planned_for IS NULL
+                AND (status = 'active' OR (status = 'done' AND completed_at >= :doneSince)))
             OR parent_id IN (SELECT id FROM tasks
-                             WHERE parent_id IS NULL AND status IN ('active', 'done')
-                               AND planned_for = :day AND deleted_at IS NULL))
+                             WHERE parent_id IS NULL AND planned_for IS NULL
+                               AND (status = 'active' OR (status = 'done' AND completed_at >= :doneSince))
+                               AND deleted_at IS NULL))
         ORDER BY parent_id IS NOT NULL,
                  CASE WHEN parent_id IS NULL AND status = 'done' THEN 1 ELSE 0 END,
                  CASE WHEN parent_id IS NOT NULL OR status = 'done' THEN 0
@@ -38,7 +43,7 @@ interface TaskDao {
                  sort_order
         """,
     )
-    fun observeHome(day: String): Flow<List<TaskEntity>>
+    fun observeHome(doneSince: String): Flow<List<TaskEntity>>
 
     /** 날짜 무관 — 보관함은 전체 기간을 담는다(홈 스트림과 달리 `planned_for` 필터가 없다). */
     @Query(
@@ -260,7 +265,7 @@ interface TaskDao {
 
     /**
      * 보관함 되돌리기. `planned_for`를 함께 재스탬프해야 한다 — 상태만 뒤집으면 지난 배정일에
-     * 묶인 채 활성이 되어 홈(날짜 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
+     * 묶인 채 활성이 되어 날짜별 조회에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
      * `completed_at` 도 함께 비운다 — 완료가 아닌 행에 완료 시각이 남으면 두 값이 어긋난다.
      * 시작 시각도 비운다 — 날짜가 바뀌면 서버가 시각을 지우므로 기기도 같은 결과여야 한다.
      */

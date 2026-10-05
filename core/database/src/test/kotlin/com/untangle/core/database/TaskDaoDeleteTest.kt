@@ -19,10 +19,29 @@ internal class TaskDaoDeleteTest : TaskDaoTestBase() {
     @Test
     fun softDeletedRows_areHiddenFromEveryRead() = runTest {
         seed(
-            task(id = "liveTop", status = "active", sortOrder = 1024),
-            task(id = "deletedTop", status = "active", sortOrder = 2048, deletedAt = T1),
-            task(id = "doneLive", status = "done", sortOrder = 3072),
-            task(id = "doneDeleted", status = "done", sortOrder = 4096, deletedAt = T1),
+            task(id = "liveTop", status = "active", plannedFor = null, sortOrder = 1024),
+            task(
+                id = "deletedTop",
+                status = "active",
+                plannedFor = null,
+                sortOrder = 2048,
+                deletedAt = T1,
+            ),
+            task(
+                id = "doneLive",
+                status = "done",
+                plannedFor = null,
+                completedAt = TODAY_DONE_AT,
+                sortOrder = 3072,
+            ),
+            task(
+                id = "doneDeleted",
+                status = "done",
+                plannedFor = null,
+                completedAt = TODAY_DONE_AT,
+                sortOrder = 4096,
+                deletedAt = T1,
+            ),
             task(id = "archLive", status = "archived", sortOrder = 5120),
             task(id = "archDeleted", status = "archived", sortOrder = 6144, deletedAt = T1),
             task(id = "subLive", parentId = "liveTop", sortOrder = 1024),
@@ -32,7 +51,7 @@ internal class TaskDaoDeleteTest : TaskDaoTestBase() {
         assertThat(dao.getTask("liveTop")).isNotNull()
         assertThat(dao.getTask("deletedTop")).isNull()
 
-        assertThat(dao.observeHome(DAY).first().map { it.id })
+        assertThat(dao.observeHome(TODAY_START).first().map { it.id })
             .containsExactly("liveTop", "doneLive", "subLive").inOrder()
         assertThat(dao.observeArchived().first().map { it.id }).containsExactly("archLive")
         assertThat(dao.observeSubtasks("liveTop").first().map { it.id }).containsExactly("subLive")
@@ -41,34 +60,34 @@ internal class TaskDaoDeleteTest : TaskDaoTestBase() {
     @Test
     fun observeRemindable_carriesSoftDeletedRows_unlikeEveryOtherRead() = runTest {
         seed(
-            task(id = "live", remindAt = T1),
-            task(id = "gone", remindAt = T1, deletedAt = T1),
-            task(id = "none"),
+            task(id = "live", remindAt = T1, plannedFor = null),
+            task(id = "gone", remindAt = T1, plannedFor = null, deletedAt = T1),
+            task(id = "none", plannedFor = null),
         )
 
         // 삭제된 행의 알람을 취소하려면 그 행이 결과에 실려 와야 한다 — soft delete 가드의 예외.
         assertThat(dao.observeRemindable().first().map { it.id })
             .containsExactly("live", "gone")
-        assertThat(dao.observeHome(DAY).first().map { it.id })
+        assertThat(dao.observeHome(TODAY_START).first().map { it.id })
             .containsExactly("live", "none")
     }
 
     @Test
     fun softDelete_removesFromReads_butRowPhysicallyRemains() = runTest {
-        seed(task(id = "x", importance = 1, sortOrder = 1024))
+        seed(task(id = "x", importance = 1, plannedFor = null, sortOrder = 1024))
         assertThat(dao.getTask("x")).isNotNull()
         // 행이 먼저 보여야 아래 isEmpty() 가 엉뚱한 이유(예: 날짜 키 불일치)로 통과하지 않는다.
-        assertThat(dao.observeHome(DAY).first().map { it.id }).containsExactly("x")
+        assertThat(dao.observeHome(TODAY_START).first().map { it.id }).containsExactly("x")
 
         dao.softDeleteWithSubtasks("x", deletedAt = T1, updatedAt = T1)
 
         assertThat(dao.getTask("x")).isNull()
-        assertThat(dao.observeHome(DAY).first()).isEmpty()
+        assertThat(dao.observeHome(TODAY_START).first()).isEmpty()
 
         // 물리 잔존의 증거 — 하드 DELETE 였다면 MAX 가 0 으로 떨어져 1024 가 나온다.
         assertThat(dao.nextSortOrder(null)).isEqualTo(2048L)
 
-        seed(task(id = "x", importance = 1, sortOrder = 1024, deletedAt = null))
+        seed(task(id = "x", importance = 1, plannedFor = null, sortOrder = 1024, deletedAt = null))
         assertThat(dao.getTask("x")).isNotNull()
     }
 
@@ -113,17 +132,26 @@ internal class TaskDaoDeleteTest : TaskDaoTestBase() {
     @Test
     fun deleteAll_removesEveryRowIncludingParentsWithChildrenAndSoftDeletedOnes() = runTest {
         seed(
-            task(id = "p1", sortOrder = 1024),
-            task(id = "p2", status = "done", sortOrder = 2048),
+            task(id = "p1", plannedFor = null, sortOrder = 1024),
+            task(
+                id = "p2",
+                status = "done",
+                plannedFor = null,
+                completedAt = TODAY_DONE_AT,
+                sortOrder = 2048,
+            ),
             task(id = "p3", status = "archived", sortOrder = 3072),
             task(id = "c1a", parentId = "p1", sortOrder = 1024),
             task(id = "c1b", parentId = "p1", sortOrder = 2048, deletedAt = T1),
             task(id = "c2a", parentId = "p2", sortOrder = 1024),
         )
+        // 삭제 전에 비어 있지 않아야 아래 isEmpty() 가 엉뚱한 이유로 통과하지 않는다.
+        assertThat(dao.observeHome(TODAY_START).first().map { it.id })
+            .containsExactly("p1", "p2", "c1a", "c2a")
 
         dao.deleteAll()
 
-        assertThat(dao.observeHome(DAY).first()).isEmpty()
+        assertThat(dao.observeHome(TODAY_START).first()).isEmpty()
         assertThat(dao.observeArchived().first()).isEmpty()
         // 소프트 삭제가 아니라 물리 삭제임의 증거 — 할당기의 MAX 는 삭제 행까지 세기 때문이다.
         assertThat(dao.nextSortOrder(null)).isEqualTo(1024L)
