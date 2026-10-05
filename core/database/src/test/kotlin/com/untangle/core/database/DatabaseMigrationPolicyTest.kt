@@ -277,6 +277,7 @@ class DatabaseMigrationPolicyTest {
         val untouched = mapOf(
             "archived-deleted" to "archived",
             "archived-child" to "archived",
+            "revived-child" to "done",
             "active-parent" to "active",
             "done-parent" to "done",
         )
@@ -451,7 +452,9 @@ class DatabaseMigrationPolicyTest {
                         '$SEEDED_AT', NULL, '$COMPLETED_AT', '$PLANNED_FOR', '$PLANNED_TIME', '$REMIND_AT',
                         '$EDITED_AT'),
                        ('done-parent', 'a done parent', NULL, 'done', 4096, '$SEEDED_AT', '$SEEDED_AT', NULL,
-                        '$COMPLETED_AT', '$PLANNED_FOR', '$PLANNED_TIME', '$REMIND_AT', '$EDITED_AT')
+                        '$COMPLETED_AT', '$PLANNED_FOR', '$PLANNED_TIME', '$REMIND_AT', '$EDITED_AT'),
+                       ('revived-child', 'a done subtask of the revived parent', 'revived', 'done', 1024,
+                        '$SEEDED_AT', '$SEEDED_AT', NULL, '$COMPLETED_AT', '$PLANNED_FOR', NULL, NULL, NULL)
                 """,
             )
             VERSION_12_TASK_IDS.forEach { id ->
@@ -500,7 +503,7 @@ class DatabaseMigrationPolicyTest {
         const val PLANNED_FOR = "2026-06-01"
         const val PLANNED_TIME = "09:30"
         val VERSION_12_TASK_IDS =
-            listOf("revived", "archived-deleted", "active-parent", "archived-child", "done-parent")
+            listOf("revived", "archived-deleted", "active-parent", "archived-child", "done-parent", "revived-child")
         const val TASK_ROWS_SQL =
             "SELECT id, status, completed_at, updated_at, planned_for, planned_time, remind_at, edited_at FROM tasks"
 
