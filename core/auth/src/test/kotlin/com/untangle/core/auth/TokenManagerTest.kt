@@ -283,7 +283,6 @@ class TokenManagerTest {
 
         assertThat(cache.token()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
-        // 계정 상태가 남으면 다음 사용자가 이전 사용자 것을 물려받는다.
         coVerify(exactly = 1) { store.clear() }
     }
 

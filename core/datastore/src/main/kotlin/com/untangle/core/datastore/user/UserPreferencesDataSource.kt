@@ -29,8 +29,9 @@ class UserPreferencesDataSource @Inject constructor(
     @UserDataStore private val dataStore: DataStore<Preferences>,
 ) {
 
+    // TODO(#548): 아래 둘은 core:auth 마이그레이션 전용이다 — 마이그레이션과 함께 지운다.
     /**
-     * `core:auth` 마이그레이션 전용(#548에서 사라진다) — 옛 계정 파일에 남은 세션을 한 번 읽는다.
+     * 옛 계정 파일에 남은 세션을 한 번 읽는다.
      * `dataOrEmpty`를 지나지 않아 읽기 [IOException]을 그대로 던진다: 빈 값으로 접으면 마이그레이션이
      * 옮길 토큰이 없다고 판정하고, 그 사이 새 계정이 발급된 뒤 다음 실행이 옛 토큰을 버려 계정을 영구히
      * 잃는다.
@@ -38,7 +39,7 @@ class UserPreferencesDataSource @Inject constructor(
     suspend fun legacySession(): StoredSession? = dataStore.data.first().toStoredSession()
 
     /**
-     * `core:auth` 마이그레이션 전용(#548에서 사라진다) — 토큰 세 키만 한 번의 `edit`으로 지운다.
+     * 토큰 세 키만 한 번의 `edit`으로 지운다.
      * 피드백 마커·홈 카드·동기화 키는 계정 파일에 남는다.
      */
     suspend fun clearLegacySession() {
