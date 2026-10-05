@@ -5,8 +5,6 @@ import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.auth.remote.TokenResponseDto
-import com.untangle.core.datastore.user.StoredSession
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import io.mockk.coEvery
@@ -24,11 +22,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -40,25 +40,25 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * 두 사본(인메모리 스냅샷 + 영속 prefs)이 함께 움직이므로 [cache]는 실체를 쓰고 prefs는 [persisted]
- * StateFlow를 감싼 mock으로 둔다 — `updateSession`/`clear`가 그 흐름에 되먹임되어 프로덕션의
+ * 두 사본(인메모리 스냅샷 + 영속 파일)이 함께 움직이므로 [cache]는 실체를 쓰고 store는 [persisted]
+ * StateFlow를 감싼 mock으로 둔다 — `write`/`clear`가 그 흐름에 되먹임되어 프로덕션의
  * DataStore 왕복(쓰면 collect로 되돌아옴)이 그대로 재현된다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TokenManagerTest {
 
     private val cache = TokenMemoryCache()
-    private val prefs: UserPreferencesDataSource = mockk(relaxed = true)
+    private val store: AuthTokenStore = mockk(relaxed = true)
     private val remote: AuthRemoteDataSource = mockk()
 
     /** 시작 상태는 이 값을 세팅해서 만든다 — 콜드스타트 = 하이드레이션 첫 방출. */
-    private val persisted = MutableStateFlow<StoredSession?>(null)
+    private val persisted = MutableStateFlow<AuthTokens?>(null)
 
     @Before
     fun setUp() {
-        every { prefs.session } returns persisted
-        coEvery { prefs.updateSession(any()) } answers { persisted.value = firstArg() }
-        coEvery { prefs.clear() } answers { persisted.value = null }
+        every { store.session } returns persisted
+        coEvery { store.write(any()) } answers { persisted.value = firstArg() }
+        coEvery { store.clear() } answers { persisted.value = null }
     }
 
     /**
@@ -72,7 +72,7 @@ class TokenManagerTest {
      */
     private fun TestScope.tokenManager(): TokenManager = TokenManager(
         cache = cache,
-        prefs = prefs,
+        store = store,
         remote = remote,
         scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
     ).apply { start() }
@@ -155,7 +155,7 @@ class TokenManagerTest {
 
         assertThat(cache.refreshToken()).isEqualTo(OLD_REFRESH)
         assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
-        coVerify(exactly = 0) { prefs.clear() }
+        coVerify(exactly = 0) { store.clear() }
     }
 
     @Test
@@ -168,7 +168,7 @@ class TokenManagerTest {
         assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
 
         assertThat(cache.refreshToken()).isEqualTo(OLD_REFRESH)
-        coVerify(exactly = 0) { prefs.clear() }
+        coVerify(exactly = 0) { store.clear() }
     }
 
     @Test
@@ -182,17 +182,17 @@ class TokenManagerTest {
         assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
 
         assertThat(cache.token()).isNull()
-        coVerify(exactly = 1) { prefs.clear() }
+        coVerify(exactly = 1) { store.clear() }
     }
 
     @Test
     fun `forgetSession - 영속 사본을 먼저 비운다`() = runTest {
-        // 뒤집히면 prefs.clear()가 던져도 캐시는 이미 비어 로그아웃이 성공한 것처럼 보이고,
+        // 뒤집히면 store.clear()가 던져도 캐시는 이미 비어 로그아웃이 성공한 것처럼 보이고,
         // 파일에 남은 토큰을 다음 콜드스타트가 되살린다.
         persisted.value = storedSession(refreshToken = OLD_REFRESH)
         val manager = tokenManager()
         var cacheAtPersistClear: String? = null
-        coEvery { prefs.clear() } answers {
+        coEvery { store.clear() } answers {
             cacheAtPersistClear = cache.refreshToken()
             persisted.value = null
         }
@@ -211,7 +211,7 @@ class TokenManagerTest {
         val manager = tokenManager()
         val job = Job()
         var finished = false
-        coEvery { prefs.clear() } coAnswers {
+        coEvery { store.clear() } coAnswers {
             job.cancel()
             currentCoroutineContext().ensureActive()
             persisted.value = null
@@ -225,21 +225,21 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `refresh - 세션이 없으면 계정 데이터를 건드리지 않는다`() = runTest {
-        // 미인증 요청의 401(로그인 교환 자체 등)도 여기 닿는다 — 지울 세션이 없는데 계정
-        // 상태만 날리면 로그인 실패가 기존 계정 상태를 파괴한다.
+    fun `refresh - 세션이 없으면 저장소를 건드리지 않는다`() = runTest {
+        // 미인증 요청의 401(로그인 교환 자체 등)도 여기 닿는다 — 지울 세션이 없는데 저장소를
+        // 비우면 로그인 실패가 기존 상태를 파괴한다.
         val manager = tokenManager()
 
         assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
 
-        coVerify(exactly = 0) { prefs.clear() }
+        coVerify(exactly = 0) { store.clear() }
     }
 
     @Test
     fun `persist - 영속 사본보다 인메모리 스냅샷을 먼저 쓴다`() = runTest {
         val manager = tokenManager()
         var memoryAtPersist: String? = null
-        coEvery { prefs.updateSession(any()) } answers {
+        coEvery { store.write(any()) } answers {
             memoryAtPersist = cache.token()
             persisted.value = firstArg()
         }
@@ -258,7 +258,7 @@ class TokenManagerTest {
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java)
         assertThat(cache.token()).isNull()
-        coVerify(exactly = 0) { prefs.updateSession(any()) }
+        coVerify(exactly = 0) { store.write(any()) }
     }
 
     @Test
@@ -269,11 +269,11 @@ class TokenManagerTest {
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java)
         assertThat(cache.token()).isNull()
-        coVerify(exactly = 0) { prefs.updateSession(any()) }
+        coVerify(exactly = 0) { store.write(any()) }
     }
 
     @Test
-    fun `refresh - 서버가 토큰을 거절하면 메모리와 계정 prefs를 모두 비우고 null`() = runTest {
+    fun `refresh - 서버가 토큰을 거절하면 메모리와 영속 사본을 모두 비우고 null`() = runTest {
         // 대조군: 위 두 건이 "항상 유지"로 무너지면 회수된 세션이 영영 남는다.
         persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
         val manager = tokenManager()
@@ -284,7 +284,7 @@ class TokenManagerTest {
         assertThat(cache.token()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
         // 계정 상태가 남으면 다음 사용자가 이전 사용자 것을 물려받는다.
-        coVerify(exactly = 1) { prefs.clear() }
+        coVerify(exactly = 1) { store.clear() }
     }
 
     @Test
@@ -298,7 +298,7 @@ class TokenManagerTest {
         // 취소를 실패로 접으면 서버가 거절한 적도 없는데 세션이 지워져 정상 사용자가 쫓겨난다.
         assertThat(thrown).isInstanceOf(CancellationException::class.java)
         assertThat(cache.refreshToken()).isEqualTo(OLD_REFRESH)
-        coVerify(exactly = 0) { prefs.clear() }
+        coVerify(exactly = 0) { store.clear() }
     }
 
     @Test
@@ -336,7 +336,7 @@ class TokenManagerTest {
         // 생성자에 관찰을 걸면 "누가 이 싱글턴을 먼저 주입하느냐"에 시점이 달린다.
         val manager = TokenManager(
             cache = cache,
-            prefs = prefs,
+            store = store,
             remote = remote,
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
@@ -358,7 +358,7 @@ class TokenManagerTest {
 
         // 중복 수집이면 같은 방출을 두 번 처리한다 — 캐시 쓰기가 두 번 나간다.
         assertThat(manager.userId.value).isEqualTo(USER_ID)
-        verify(exactly = 1) { prefs.session }
+        verify(exactly = 1) { store.session }
     }
 
     @Test
@@ -378,7 +378,7 @@ class TokenManagerTest {
         persisted.value = storedSession(userId = USER_ID)
         val manager = tokenManager()
 
-        // 설정 화면 로그아웃·계정 삭제가 지나는 경로 — 계정 prefs를 비우는 것이 전부다.
+        // 저장소 쪽에서 세션이 사라지는 경로 — 방출이 null이 되는 것이 전부다.
         persisted.value = null
 
         assertThat(cache.token()).isNull()
@@ -422,7 +422,7 @@ class TokenManagerTest {
         persisted.value = storedSession(userId = USER_ID)
         val manager = TokenManager(
             cache = cache,
-            prefs = prefs,
+            store = store,
             remote = remote,
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
@@ -437,10 +437,10 @@ class TokenManagerTest {
     @Test
     fun `guest - 저장 사본을 읽지 못하면 발급하지 않고 실패한다`() = runTest {
         // 세션 유무를 모르는 채 발급하면 기존 사용자를 새 계정으로 덮을 수 있다 — 닫히는 쪽으로 실패한다.
-        every { prefs.session } returns flow { throw IllegalStateException("store unreadable") }
+        every { store.session } returns flow { throw IOException("store unreadable") }
         val manager = TokenManager(
             cache = cache,
-            prefs = prefs,
+            store = store,
             remote = remote,
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
@@ -448,6 +448,72 @@ class TokenManagerTest {
         assertThat(manager.ensureGuestSession().isFailure).isTrue()
 
         coVerify(exactly = 0) { remote.guest(any()) }
+    }
+
+    @Test
+    fun `읽기 에러가 이어지는 동안 Loading에 머물고 Unauthenticated가 나오지 않는다`() = runTest {
+        var attempts = 0
+        every { store.session } returns flow { attempts++; throw IOException("store unreadable") }
+        val states = mutableListOf<AuthState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            cache.authState.collect { states += it }
+        }
+
+        tokenManager()
+        advanceTimeBy(READ_RETRY_MS)
+        runCurrent()
+        advanceTimeBy(READ_RETRY_MS)
+        runCurrent()
+
+        assertThat(attempts).isAtLeast(3)
+        assertThat(states).containsExactly(AuthState.Loading)
+    }
+
+    @Test
+    fun `읽기 에러 동안 게스트 발급은 실패하고 발급을 부르지 않는다`() = runTest {
+        every { store.session } returns flow { throw IOException("store unreadable") }
+        val manager = tokenManager()
+
+        val result = manager.ensureGuestSession()
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        coVerify(exactly = 0) { remote.guest(any()) }
+        assertThat(manager.authState.value).isEqualTo(AuthState.Loading)
+    }
+
+    @Test
+    fun `읽기가 몇 번 실패한 뒤 성공하면 저장된 세션으로 Authenticated가 된다`() = runTest {
+        var attempts = 0
+        every { store.session } returns flow {
+            if (attempts++ < 2) throw IOException("store unreadable")
+            emitAll(persisted)
+        }
+        persisted.value = storedSession(userId = USER_ID)
+
+        val manager = tokenManager()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Loading)
+        advanceTimeBy(READ_RETRY_MS)
+        runCurrent()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Loading)
+        advanceTimeBy(READ_RETRY_MS)
+        runCurrent()
+
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        assertThat(cache.token()).isEqualTo(NEW_ACCESS)
+        assertThat(manager.userId.value).isEqualTo(USER_ID)
+    }
+
+    @Test
+    fun `읽기 에러 동안 refresh는 세션을 비우지 않는다`() = runTest {
+        // 하이드레이션이 못 끝나 캐시가 비어도 그것은 세션 없음이 아니다 — 비우면 파일에 남은 세션을 잃는다.
+        every { store.session } returns flow { throw IOException("store unreadable") }
+        val manager = tokenManager()
+
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+
+        coVerify(exactly = 0) { store.clear() }
+        coVerify(exactly = 0) { remote.refresh(any()) }
+        assertThat(manager.authState.value).isEqualTo(AuthState.Loading)
     }
 
     @Test
@@ -485,7 +551,7 @@ class TokenManagerTest {
         assertThat(failed.exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(cache.refreshToken()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
-        coVerify(exactly = 0) { prefs.updateSession(any()) }
+        coVerify(exactly = 0) { store.write(any()) }
 
         coEvery { remote.guest(any()) } returns tokens()
         assertThat(manager.ensureGuestSession().getOrNull()).isTrue()
@@ -501,7 +567,7 @@ class TokenManagerTest {
         assertThat(manager.ensureGuestSession().isFailure).isTrue()
 
         assertThat(cache.token()).isNull()
-        coVerify(exactly = 0) { prefs.updateSession(any()) }
+        coVerify(exactly = 0) { store.write(any()) }
     }
 
     @Test
@@ -524,9 +590,9 @@ class TokenManagerTest {
         assertThat(stored.userId).isEqualTo(USER_ID)
     }
 
-    private fun persistedSession(): StoredSession {
-        val written = slot<StoredSession>()
-        coVerify { prefs.updateSession(capture(written)) }
+    private fun persistedSession(): AuthTokens {
+        val written = slot<AuthTokens>()
+        coVerify { store.write(capture(written)) }
         return written.captured
     }
 
@@ -540,7 +606,7 @@ class TokenManagerTest {
         accessToken: String = NEW_ACCESS,
         refreshToken: String = NEW_REFRESH,
         userId: String? = null,
-    ): StoredSession = StoredSession(
+    ): AuthTokens = AuthTokens(
         accessToken = accessToken,
         refreshToken = refreshToken,
         userId = userId,
@@ -558,6 +624,7 @@ class TokenManagerTest {
 
     private companion object {
         const val OVERLAP_TIMEOUT_SEC = 5L
+        const val READ_RETRY_MS = 500L
 
         const val STALE_ACCESS = "access-stale"
         const val NEW_ACCESS = "access-new"
