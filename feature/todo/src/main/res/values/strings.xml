@@ -1,6 +1,6 @@
 <resources>
     <!-- 홈(오늘 할 일) -->
-    <string name="todo_home_title">오늘 할 일</string>
+    <string name="todo_home_title">할 일</string>
     <string name="todo_home_cd_add">할 일 추가</string>
     <string name="todo_home_cd_menu">메뉴</string>
     <string name="todo_menu_settings">설정</string>
