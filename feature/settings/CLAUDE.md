@@ -19,7 +19,7 @@
 ## 앱 초기화 (`DELETE me`)
 불변식은 `AccountRepositoryImplTest`가 잠근다(순서·실패 3분기·취소). 코드·테스트가 말하지 않는 것만:
 - 사용자가 읽는 라벨은 **"앱 초기화하기"** — 계정을 만든 적 없는 게스트에게 "계정 삭제"는 무엇이 지워지는지 알려주지 못한다. 서버 계약(`DELETE me` + `TokenManager.forgetSession()`)은 그대로다.
-- wipe 순서가 ① `TaskDao`·`FocusRecordDao`의 `deleteAll()` → ② `clearFeedbackPrompt()` → ③ `forgetSession()`인 이유: 세션을 먼저 비우면 로그인 게이트가 즉시 전환돼 남은 wipe가 화면 전환과 경합한다. 마커(②)가 세션보다 앞인 이유는 세션이 먼저 사라진 직후 프로세스가 죽으면 마커가 다음 계정에 남기 때문이다(②는 토큰 키를 건드리지 않아 게이트를 뒤집지 않는다). 같은 이유로 wipe 전체가 `NonCancellable`이고, 각 단계는 개별 `runCatching`이다 — 이 지점에선 서버 계정이 이미 사라져 되돌릴 수 없으므로 한 단계 실패가 세션 clear를 건너뛰거나(죽은 토큰에 갇힘) 크래시가 되어선 안 된다.
+- wipe 순서가 ① `TaskDao`·`FocusRecordDao`의 `deleteAll()` → ② `clearFeedbackPrompt()` → ③ `forgetSession()`인 이유: 세션을 먼저 비우면 로그인 게이트가 즉시 전환돼 남은 wipe가 화면 전환과 경합한다. 마커(②)가 세션보다 앞인 이유는 `forgetSession()`이 마커를 지우는지에 기대지 않기 위해서다 — 세션이 사라지면 이 경로를 다시 돌 기회가 없다(②는 토큰 키를 건드리지 않아 게이트를 뒤집지 않는다). 같은 이유로 wipe 전체가 `NonCancellable`이고, 각 단계는 개별 `runCatching`이다 — 이 지점에선 서버 계정이 이미 사라져 되돌릴 수 없으므로 한 단계 실패가 세션 clear를 건너뛰거나(죽은 토큰에 갇힘) 크래시가 되어선 안 된다.
 - `TaskDao.deleteAll()`은 **soft-delete 원칙의 유일한 문서화 예외**.
 - 대화 기록은 이 wipe가 지우지 않는다 — `feature:chat`이 세션 소실을 스스로 관찰해 비운다(`feature/chat/CLAUDE.md`).
 - 성공 스낵바·상태 리셋 없음(세션 clear가 이 화면을 걷어낸다). 진행 중엔 삭제 행 **+ 헤더 뒤로가기**를 막는다 — 이탈은 왕복을 자르고, 서버가 이미 처리했으면 기기에만 데이터가 남는다.

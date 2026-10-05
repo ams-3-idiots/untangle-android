@@ -92,7 +92,6 @@ class AccountRepositoryImplTest {
 
     @Test
     fun `deleteAccount empties both feedback prompt keys while leaving the stored session to the token manager`() = runTest {
-        // 세션 비우기는 대역이다 — 마커 정리가 그 뒤에 기대지 않고 끝난다는 증거.
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob()).also { storeScope = it }
         val store = UserPreferencesDataSource(
             PreferenceDataStoreFactory.create(scope = scope) { File(tempFolder.root, "user.preferences_pb") },
