@@ -2,6 +2,7 @@ package com.untangle.app.ui
 
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -64,7 +65,17 @@ internal fun AppBottomBar(
             selected = false,
             onClick = { onNavigate(ChatRoute(source = "fab")) },
             label = stringResource(R.string.app_bottom_bar_label_chat),
-            icon = { TangleFace(eyesUp = true, modifier = Modifier.clip(CircleShape), size = dimens.space8) },
+            // M3는 아이콘 높이로 표시기 높이를 잡아 라벨을 내리므로, 레이아웃은 다른 아이콘과 같은 24로 두고 32로 넘쳐 그린다.
+            icon = {
+                TangleFace(
+                    eyesUp = true,
+                    modifier = Modifier
+                        .size(dimens.space6)
+                        .wrapContentSize(unbounded = true)
+                        .clip(CircleShape),
+                    size = dimens.space8,
+                )
+            },
             modifier = Modifier
                 .semantics { role = Role.Button }
                 .testTag(CHAT_FAB_TEST_TAG),

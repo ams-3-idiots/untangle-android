@@ -14,9 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -41,7 +39,7 @@ internal fun UntangleSnackbar(
             .background(colors.background.basic, SnackbarShape)
             .heightIn(min = SnackbarMinHeight)
             .padding(start = dimens.space5, end = dimens.space4)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            .semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(dimens.space3),
         verticalAlignment = Alignment.CenterVertically,
     ) {
