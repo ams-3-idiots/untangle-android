@@ -1,14 +1,14 @@
 package com.untangle.feature.plan.presentation.component
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -21,21 +21,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.component.UntangleHeaderActionButton
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import java.time.LocalDate
 
 private val ActionButtonTop = 10.dp
+
+// UntangleHeaderActionButton의 한 변과 같아야 한다 — 메뉴 오프셋 계산에 쓴다.
 private val ActionButtonSize = 44.dp
-private val ActionIconSize = 24.dp
 private val MenuWidth = 200.dp
 private val MenuIconSize = 20.dp
 
@@ -46,6 +46,7 @@ private val TitleFontSize = 28.sp
 internal fun PlanHeader(
     selectedDay: LocalDate,
     onOpenSettings: () -> Unit,
+    onOpenAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
@@ -67,48 +68,34 @@ internal fun PlanHeader(
             )
         }
 
-        // 드롭다운은 이 Box를 앵커로 삼으므로 트리거 버튼과 같은 Box 안에 둔다.
-        Box(
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(dimens.space2),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = ActionButtonTop, end = dimens.gutter),
         ) {
-            MenuButton(onClick = { menuExpanded = true })
-            HeaderMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                onSettingsClick = {
-                    menuExpanded = false
-                    onOpenSettings()
-                },
+            // 드롭다운은 이 Box를 앵커로 삼으므로 트리거 버튼과 같은 Box 안에 둔다.
+            Box {
+                UntangleHeaderActionButton(
+                    icon = UntangleIcons.MeatballHorizontal,
+                    contentDescription = stringResource(R.string.plan_header_cd_menu),
+                    onClick = { menuExpanded = true },
+                )
+                HeaderMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    onSettingsClick = {
+                        menuExpanded = false
+                        onOpenSettings()
+                    },
+                )
+            }
+            UntangleHeaderActionButton(
+                icon = UntangleIcons.Plus,
+                contentDescription = stringResource(R.string.plan_header_cd_add),
+                onClick = onOpenAdd,
             )
         }
-    }
-}
-
-// 공유 UntangleIconButton은 글리프가 버튼 크기의 절반(22)이고 그림자가 없어 쓰지 않는다.
-@Composable
-private fun MenuButton(onClick: () -> Unit) {
-    val colors = UntangleTheme.colors
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(ActionButtonSize)
-            .pressScaleClickable(onClick = onClick)
-            .shadow(
-                elevation = UntangleTheme.dimens.popElevation,
-                shape = CircleShape,
-                ambientColor = colors.label.strong,
-                spotColor = colors.label.strong,
-            )
-            .background(colors.background.basic, CircleShape),
-    ) {
-        Icon(
-            imageVector = UntangleIcons.MeatballHorizontal,
-            contentDescription = stringResource(R.string.plan_header_cd_menu),
-            tint = colors.label.strong,
-            modifier = Modifier.size(ActionIconSize),
-        )
     }
 }
 
@@ -164,6 +151,6 @@ private fun HeaderMenu(
 @Composable
 private fun PlanHeaderPreview() {
     UntangleTheme {
-        PlanHeader(selectedDay = LocalDate.of(2026, 10, 1), onOpenSettings = {})
+        PlanHeader(selectedDay = LocalDate.of(2026, 10, 1), onOpenSettings = {}, onOpenAdd = {})
     }
 }

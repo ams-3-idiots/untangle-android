@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
@@ -8,7 +9,9 @@ import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.SettingsRoute
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.repository.PlanRepository
+import com.untangle.feature.plan.logPlanTaskCreated
 import com.untangle.feature.plan.logPlanTaskStatusChanged
+import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.weekOf
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
@@ -25,11 +28,13 @@ import kotlinx.coroutines.launch
 internal class PlanViewModel @Inject constructor(
     private val planRepository: PlanRepository,
     private val analyticsHelper: AnalyticsHelper,
+    private val crashReporter: CrashReporter,
 ) : BaseViewModel<PlanContract.State, PlanContract.Intent, PlanContract.Event, PlanContract.SideEffect>(
     PlanContract.State(today = planRepository.today()),
 ) {
 
     private val requestedDay = MutableStateFlow(currentState.selectedDay)
+    private var addInFlight = false
 
     init {
         viewModelScope.launch {
@@ -58,6 +63,10 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
             PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.Navigate(SettingsRoute))
+            PlanContract.Intent.OpenAdd -> openAdd()
+            PlanContract.Intent.CloseAdd -> dispatch(PlanContract.Event.AddClosed)
+            is PlanContract.Intent.ChangeAddMinutes -> dispatch(PlanContract.Event.AddMinutesChanged(intent.minutes))
+            is PlanContract.Intent.SubmitAdd -> submitAdd(intent.title, intent.memo)
         }
     }
 
@@ -68,6 +77,9 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
             is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
             is PlanContract.Event.ScrollSaved -> state.copy(savedScroll = PlanContract.SavedScroll(event.day, event.px))
+            is PlanContract.Event.AddOpened -> state.copy(add = event.add)
+            PlanContract.Event.AddClosed -> state.copy(add = null)
+            is PlanContract.Event.AddMinutesChanged -> state.copy(add = state.add?.copy(estimatedMinutes = event.minutes))
         }
 
     private fun selectDay(day: LocalDate) {
@@ -97,6 +109,45 @@ internal class PlanViewModel @Inject constructor(
                 .onFailure {
                     setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
                 }
+        }
+    }
+
+    private fun openAdd() {
+        if (currentState.add != null) return
+        dispatch(PlanContract.Event.AddOpened(PlanAddUiState(day = currentState.selectedDay, today = planRepository.today())))
+    }
+
+    private fun submitAdd(title: String, memo: String?) {
+        val add = currentState.add ?: return
+        if (title.isBlank() || addInFlight) return
+        addInFlight = true
+        viewModelScope.launch {
+            try {
+                runCatchingCancellable {
+                    planRepository.addTask(title, memo, add.day, add.startTime, add.estimatedMinutes, remindAt = null)
+                }
+                    .onSuccess { added ->
+                        analyticsHelper.logPlanTaskCreated(
+                            taskId = added.id,
+                            sizeAtCreation = add.estimatedMinutes,
+                            titleLength = title.trim().length,
+                            memoLength = memo.orEmpty().trim().length,
+                            isToday = planRepository.today() == add.day,
+                            hasStartTime = add.startTime != null,
+                        )
+                        dispatch(PlanContract.Event.AddClosed)
+                        if (added.isReminderRejected) {
+                            setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_reminder_past)))
+                        }
+                    }
+                    .onFailure {
+                        crashReporter.recordException(it)
+                        dispatch(PlanContract.Event.AddClosed)
+                        setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_add_failed)))
+                    }
+            } finally {
+                addInFlight = false
+            }
         }
     }
 }

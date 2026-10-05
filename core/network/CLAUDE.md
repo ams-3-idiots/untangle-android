@@ -8,10 +8,10 @@
 | --- | --- | --- |
 | `checkResponse` (`ResponseUnwrapper.kt`) | public | 3 오버로드(`Response<T>`→T · 변환 람다 · `Response<Unit>`). 동작은 `ResponseUnwrapperTest`가 고정 |
 | `error/`(`HttpResponseException` · `HttpResponseStatus` · `httpCodeOrNull` · `isCommonErrorHandling`) | public | 에러 **본문은 파싱하지 않는다** — 원문을 `cause?.message`로 나르기만 |
-| `TokenProvider` · `TokenRefresher` | public `fun interface` | seam 정의만, 기본 바인딩 없음(§함정) |
-| `AUTH_SKIP_HEADER` (`AuthHeaders.kt`) | public const | 재귀 방지 sentinel. 부착은 그 요청을 소유한 모듈 몫(`:core:auth`의 `auth/guest`·`auth/refresh`) |
+| `TokenProvider` (`di/`) · `TokenRefresher` (`authenticator/`) | public `fun interface` | seam 정의만, 기본 바인딩 없음(§함정) |
+| `AUTH_SKIP_HEADER` (`interceptor/AuthInterceptor.kt`) | public const | 재귀 방지 sentinel. 부착은 그 요청을 소유한 모듈 몫(`:core:auth`의 `auth/guest`·`auth/refresh`) |
 | `di/NetworkModule` — `Retrofit`·`Call.Factory`·`Json`·`Authenticator` | internal | baseUrl=`BuildConfig.BASE_URL`, CallAdapter 없음 |
-| `interceptor/` — Header · Auth · AuthSkipStrip · TokenAuthenticator | internal | 체인 배치·401 재시도 불변식은 `AuthChainTest`가 고정 |
+| `interceptor/` — Header · Auth · AuthSkipStrip, `authenticator/` — TokenAuthenticator | internal | 체인 배치·401 재시도 불변식은 `AuthChainTest`가 고정 |
 
 ## 여기 두지 않는 것
 

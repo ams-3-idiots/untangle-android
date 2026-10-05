@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.BlockPlacement
 import com.untangle.feature.plan.presentation.util.blockHeightDp
 import com.untangle.feature.plan.presentation.util.blockTopDp
@@ -25,6 +26,7 @@ internal interface PlanContract {
         val tasks: List<PlanTask> = emptyList(),
         val datesWithTasks: Set<LocalDate> = emptySet(),
         val savedScroll: SavedScroll? = null,
+        val add: PlanAddUiState? = null,
     ) : BaseContract.State {
         val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
 
@@ -86,6 +88,14 @@ internal interface PlanContract {
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
         data object OpenSettings : Intent
+
+        data object OpenAdd : Intent
+
+        data object CloseAdd : Intent
+
+        data class ChangeAddMinutes(val minutes: Int?) : Intent
+
+        data class SubmitAdd(val title: String, val memo: String?) : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -98,6 +108,12 @@ internal interface PlanContract {
         data class DatesWithTasksLoaded(val dates: Set<LocalDate>) : Event
 
         data class ScrollSaved(val day: LocalDate, val px: Int) : Event
+
+        data class AddOpened(val add: PlanAddUiState) : Event
+
+        data object AddClosed : Event
+
+        data class AddMinutesChanged(val minutes: Int?) : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {

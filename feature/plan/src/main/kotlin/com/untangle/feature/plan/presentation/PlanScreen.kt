@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.presentation.component.DayTimeline
+import com.untangle.feature.plan.presentation.component.PlanAddSheet
 import com.untangle.feature.plan.presentation.component.PlanHeader
 import com.untangle.feature.plan.presentation.component.WeekStrip
 
@@ -35,6 +36,7 @@ internal fun PlanScreen(
         PlanHeader(
             selectedDay = state.selectedDay,
             onOpenSettings = { onIntent(PlanContract.Intent.OpenSettings) },
+            onOpenAdd = { onIntent(PlanContract.Intent.OpenAdd) },
         )
         WeekStrip(
             days = state.weekDays,
@@ -52,6 +54,15 @@ internal fun PlanScreen(
             state = state,
             onIntent = onIntent,
             modifier = Modifier.weight(1f),
+        )
+    }
+
+    state.add?.let { add ->
+        PlanAddSheet(
+            add = add,
+            onMinutesChange = { onIntent(PlanContract.Intent.ChangeAddMinutes(it)) },
+            onSubmit = { title, memo -> onIntent(PlanContract.Intent.SubmitAdd(title, memo)) },
+            onDismiss = { onIntent(PlanContract.Intent.CloseAdd) },
         )
     }
 }
