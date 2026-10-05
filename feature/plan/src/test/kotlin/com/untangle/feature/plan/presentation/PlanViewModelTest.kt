@@ -2,7 +2,7 @@ package com.untangle.feature.plan.presentation
 
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
-import com.untangle.feature.plan.RecordingAnalyticsHelper
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.plan.domain.model.PlanStatusChange
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.repository.PlanRepository
@@ -10,6 +10,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import java.time.LocalDate
 import java.time.LocalTime
@@ -31,7 +32,7 @@ private const val TOLERANCE = 0.001f
 class PlanViewModelTest {
 
     private val repository: PlanRepository = mockk()
-    private val analytics = RecordingAnalyticsHelper()
+    private val analytics: AnalyticsHelper = mockk(relaxed = true)
 
     private var today = DAY
     private val tasksByDay = mutableMapOf<LocalDate, MutableStateFlow<List<PlanTask>>>()
@@ -244,7 +245,7 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
-        assertThat(analytics.single("task_status_changed")).containsExactly(
+        assertThat(statusChangedEvent()).containsExactly(
             "task_id", "a",
             "is_sample", true,
             "parent_id", null,
@@ -256,7 +257,7 @@ class PlanViewModelTest {
             "completed_subtasks", 1,
             "source", "plan",
         )
-        assertThat(analytics.events).hasSize(1)
+        verify(exactly = 1) { analytics.logEvent(any(), any()) }
     }
 
     @Test
@@ -266,7 +267,7 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
-        val event = analytics.single("task_status_changed")
+        val event = statusChangedEvent()
         assertThat(event["from"]).isEqualTo("done")
         assertThat(event["to"]).isEqualTo("active")
         assertThat(event["size_at_creation"]).isNull()
@@ -282,7 +283,7 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
-        assertThat(analytics.single("task_status_changed")["size_at_creation"]).isNull()
+        assertThat(statusChangedEvent()["size_at_creation"]).isNull()
     }
 
     @Test
@@ -303,7 +304,7 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
-        assertThat(analytics.events).isEmpty()
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test
@@ -313,7 +314,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("ghost"))
 
         coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
-        assertThat(analytics.events).isEmpty()
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test
@@ -327,7 +328,7 @@ class PlanViewModelTest {
             assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
             cancelAndIgnoreRemainingEvents()
         }
-        assertThat(analytics.events).isEmpty()
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test
@@ -341,7 +342,7 @@ class PlanViewModelTest {
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
-        assertThat(analytics.events).isEmpty()
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test
@@ -386,6 +387,12 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.SaveScroll(480))
 
         assertThat(viewModel.uiState.value.savedScrollPx).isEqualTo(480)
+    }
+
+    private fun statusChangedEvent(): Map<String, Any?> {
+        val params = slot<Map<String, Any?>>()
+        verify(exactly = 1) { analytics.logEvent("task_status_changed", capture(params)) }
+        return params.captured
     }
 
     private fun heightOf(minutes: Int) = minutes * 52f / 60f - 4f
