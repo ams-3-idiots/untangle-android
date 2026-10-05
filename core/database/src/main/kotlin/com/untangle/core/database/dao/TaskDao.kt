@@ -40,6 +40,26 @@ interface TaskDao {
     )
     fun observeHome(day: String): Flow<List<TaskEntity>>
 
+    /**
+     * [observeHome]과 같은 한 스트림 구조에 자정을 넘는 블록용 전날 배정 행이 더해진다.
+     * 바깥 부모 조건과 서브쿼리의 부모 조건은 항상 같아야 하고, 자식에는 status·날짜 필터가 없다.
+     * 전날 행이 자정을 넘어 [day] 로 이어지는지는 이 쿼리가 가르지 않고 소비자(placeBlocks)가 거른다.
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE deleted_at IS NULL
+          AND ((parent_id IS NULL AND status IN ('active', 'done')
+                AND planned_for IN (:day, date(:day, '-1 day')))
+            OR parent_id IN (SELECT id FROM tasks
+                             WHERE parent_id IS NULL AND status IN ('active', 'done')
+                               AND planned_for IN (:day, date(:day, '-1 day'))
+                               AND deleted_at IS NULL))
+        ORDER BY created_at, id
+        """,
+    )
+    fun observePlanDay(day: String): Flow<List<TaskEntity>>
+
     /** 날짜 무관 — 보관함은 전체 기간을 담는다(홈 스트림과 달리 `planned_for` 필터가 없다). */
     @Query(
         """

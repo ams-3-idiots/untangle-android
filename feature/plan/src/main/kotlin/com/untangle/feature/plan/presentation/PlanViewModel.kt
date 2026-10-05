@@ -1,16 +1,77 @@
 package com.untangle.feature.plan.presentation
 
+import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.ui.uiText
+import com.untangle.feature.plan.R
+import com.untangle.feature.plan.domain.repository.PlanRepository
+import com.untangle.feature.plan.logPlanTaskStatusChanged
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-internal class PlanViewModel @Inject constructor() :
-    BaseViewModel<PlanContract.State, PlanContract.Intent, PlanContract.Event, PlanContract.SideEffect>(
-        PlanContract.State,
-    ) {
+internal class PlanViewModel @Inject constructor(
+    private val planRepository: PlanRepository,
+    private val analyticsHelper: AnalyticsHelper,
+) : BaseViewModel<PlanContract.State, PlanContract.Intent, PlanContract.Event, PlanContract.SideEffect>(
+    PlanContract.State(day = planRepository.today()),
+) {
 
-    override fun handleIntent(intent: PlanContract.Intent) = Unit
+    private val requestedDay = MutableStateFlow(currentState.day)
 
-    override fun reduce(state: PlanContract.State, event: PlanContract.Event): PlanContract.State = state
+    init {
+        viewModelScope.launch {
+            requestedDay
+                .flatMapLatest { day ->
+                    planRepository.observeDay(day).map { tasks -> PlanContract.Event.DayLoaded(day, tasks) }
+                }
+                .collect { dispatch(it) }
+        }
+    }
+
+    override fun handleIntent(intent: PlanContract.Intent) {
+        when (intent) {
+            PlanContract.Intent.Resumed -> requestedDay.value = planRepository.today()
+            is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
+            is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.px))
+        }
+    }
+
+    override fun reduce(state: PlanContract.State, event: PlanContract.Event): PlanContract.State =
+        when (event) {
+            is PlanContract.Event.DayLoaded -> state.copy(day = event.day, tasks = event.tasks)
+            is PlanContract.Event.ScrollSaved -> state.copy(savedScrollPx = event.px)
+        }
+
+    private fun toggleDone(taskId: String) {
+        // 스냅샷은 쓰기 전에 뜬다. Room 재방출이 먼저 도착하면 완료된 행에서 읽어 from이 뒤집힌다.
+        val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
+        val toDone = !task.isDone
+        viewModelScope.launch {
+            runCatchingCancellable { planRepository.setDone(task.id, task.plannedFor, toDone) }
+                .onSuccess { changed ->
+                    if (changed) {
+                        analyticsHelper.logPlanTaskStatusChanged(
+                            taskId = task.id,
+                            isSample = task.isSample,
+                            toDone = toDone,
+                            sizeAtCreation = task.estimatedMinutes,
+                            subtaskCount = task.subtaskCount,
+                            completedSubtasks = task.completedSubtaskCount,
+                        )
+                    }
+                }
+                .onFailure {
+                    setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
+                }
+        }
+    }
 }

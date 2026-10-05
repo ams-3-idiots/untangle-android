@@ -12,9 +12,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
+import com.untangle.feature.plan.presentation.component.DayTimeline
 
 @Composable
-internal fun PlanScreen(modifier: Modifier = Modifier) {
+internal fun PlanScreen(
+    state: PlanContract.State,
+    onIntent: (PlanContract.Intent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
 
@@ -29,6 +34,13 @@ internal fun PlanScreen(modifier: Modifier = Modifier) {
             style = UntangleTheme.typography.title1.copy(fontSize = 28.sp),
             color = colors.label.strong,
             modifier = Modifier.padding(start = dimens.space6, top = dimens.space3),
+        )
+        DayTimeline(
+            state = state,
+            onIntent = onIntent,
+            modifier = Modifier
+                .weight(1f)
+                .padding(top = dimens.space3),
         )
     }
 }
