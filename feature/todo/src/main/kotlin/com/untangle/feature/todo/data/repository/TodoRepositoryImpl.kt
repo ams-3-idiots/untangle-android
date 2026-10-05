@@ -41,8 +41,8 @@ internal class TodoRepositoryImpl internal constructor(
     ) : this(dao, userPreferences, Clock.systemDefaultZone())
 
     /**
-     * **알려진 한계**: 날짜는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채 새벽
-     * 4시를 넘기면 다음 진입(구독 재생성)에야 반영된다. 살아 있는 시계를 흘리는 복잡도가 이득보다 커 허용.
+     * **알려진 한계**: 날짜는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채
+     * 자정을 넘기면 다음 진입(구독 재생성)에야 반영된다. 살아 있는 시계를 흘리는 복잡도가 이득보다 커 허용.
      */
     override fun observeHomeTasks(): Flow<List<Todo>> =
         dao.observeHome(logicalTodayKey(clock)).map { rows ->

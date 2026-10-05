@@ -83,7 +83,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         sent: List<Task>,
         received: List<Task>,
     ): List<CreatedTask> = transactions.run {
-        // 두 시각 모두 턴당 1회 — 항목마다 계산하면 04:00 경계를 걸친 반영에서 형제가 다른 날로 갈린다.
+        // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
         val today = logicalTodayKey()
         val createdTasks = mutableListOf<CreatedTask>()

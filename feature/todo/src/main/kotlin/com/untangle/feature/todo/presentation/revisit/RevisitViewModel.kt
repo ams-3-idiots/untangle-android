@@ -29,7 +29,7 @@ internal class RevisitViewModel @Inject constructor(
     private var resolveRequested = false
 
     /**
-     * 두 번째 호출부터 무시한다 — 재판정은 이미 닫은 회고를 되살리거나, 새벽 4시를 넘긴 순간
+     * 두 번째 호출부터 무시한다 — 재판정은 이미 닫은 회고를 되살리거나, 자정을 넘긴 순간
      * 실행 중인 앱에 회고를 끼워 넣는다.
      */
     internal fun resolve() {

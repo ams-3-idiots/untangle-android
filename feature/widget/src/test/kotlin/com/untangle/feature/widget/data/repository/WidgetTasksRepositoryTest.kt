@@ -21,23 +21,23 @@ class WidgetTasksRepositoryTest {
     private val taskDao = mockk<TaskDao>()
 
     @Test
-    fun load_readsYesterday_beforeTheLogicalDayBoundary() = runTest {
+    fun load_readsToday_justBeforeMidnight() = runTest {
         val day = slot<String>()
         every { taskDao.observeActiveParents(capture(day)) } returns flowOf(emptyList())
 
-        repositoryAt("2026-06-02T03:59:00").load()
+        repositoryAt("2026-06-02T23:59:00").load()
 
-        assertThat(day.captured).isEqualTo("2026-06-01")
+        assertThat(day.captured).isEqualTo("2026-06-02")
     }
 
     @Test
-    fun load_readsToday_fromTheLogicalDayBoundary() = runTest {
+    fun load_readsTheNextDay_atMidnight() = runTest {
         val day = slot<String>()
         every { taskDao.observeActiveParents(capture(day)) } returns flowOf(emptyList())
 
-        repositoryAt("2026-06-02T04:00:00").load()
+        repositoryAt("2026-06-03T00:00:00").load()
 
-        assertThat(day.captured).isEqualTo("2026-06-02")
+        assertThat(day.captured).isEqualTo("2026-06-03")
     }
 
     @Test
