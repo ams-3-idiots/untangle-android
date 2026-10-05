@@ -19,7 +19,7 @@ class PlanTaskMapperTest {
         ).toPlanTasks()
 
         assertThat(tasks.associate { it.id to it.subtaskMinutesSum }).containsExactly("p", 30, "alone", 0)
-        assertThat(tasks.first().estimatedMinutes).isEqualTo(25)
+        assertThat(tasks.single { it.id == "p" }.estimatedMinutes).isEqualTo(25)
     }
 
     @Test
@@ -40,7 +40,7 @@ class PlanTaskMapperTest {
         val tasks = listOf(task("a", status = "done"), task("b")).toPlanTasks()
 
         assertThat(tasks.map { it.subtaskCount to it.completedSubtaskCount }).containsExactly(0 to 0, 0 to 0)
-        assertThat(tasks.map { it.isDone }).containsExactly(true, false).inOrder()
+        assertThat(tasks.associate { it.id to it.isDone }).containsExactly("a", true, "b", false)
     }
 
     @Test
@@ -52,26 +52,42 @@ class PlanTaskMapperTest {
             task("due", dueTime = "09:30"),
         ).toPlanTasks()
 
-        assertThat(tasks.map { it.id }).containsExactly("ok", "none", "broken", "due").inOrder()
-        assertThat(tasks.map { it.startTime }).containsExactly(LocalTime.of(9, 30), null, null, null).inOrder()
+        assertThat(tasks.associate { it.id to it.startTime })
+            .containsExactly("ok", LocalTime.of(9, 30), "none", null, "broken", null, "due", null)
     }
 
     @Test
-    fun `원본 값은 그대로 옮기고 입력 순서를 지킨다`() {
+    fun `상위 할 일은 할 일 탭 순서로 내보낸다`() {
+        val tasks = listOf(
+            task("G", status = "done", sortOrder = 1),
+            task("C", importance = 1, sortOrder = 5),
+            task("A", remindAt = "2026-10-05T18:00:00.000Z"),
+            task("F", status = "done", completedAt = "2026-10-05T12:00:00.000Z"),
+            task("D", sortOrder = 1),
+            task("B", remindAt = "2026-10-05T09:00:00.000Z"),
+            task("E", status = "done", completedAt = "2026-10-05T08:00:00.000Z"),
+        ).toPlanTasks()
+
+        assertThat(tasks.map { it.id }).containsExactly("B", "A", "C", "D", "F", "E", "G").inOrder()
+    }
+
+    @Test
+    fun `원본 값은 그대로 옮긴다`() {
         val tasks = listOf(
             task("b", title = "둘째", plannedFor = "2026-10-04", estimatedMinutes = null, isSample = true, createdAt = "2026-10-01T00:00:02.000Z"),
             task("a", title = "첫째", plannedFor = "2026-10-05", estimatedMinutes = 25, createdAt = "2026-10-01T00:00:01.000Z"),
         ).toPlanTasks()
 
-        assertThat(tasks.map { it.id }).containsExactly("b", "a").inOrder()
-        val first = tasks[0]
-        assertThat(first.title).isEqualTo("둘째")
-        assertThat(first.plannedFor).isEqualTo(LocalDate.of(2026, 10, 4))
-        assertThat(first.estimatedMinutes).isNull()
-        assertThat(first.isSample).isTrue()
-        assertThat(first.createdAt).isEqualTo("2026-10-01T00:00:02.000Z")
-        assertThat(tasks[1].estimatedMinutes).isEqualTo(25)
-        assertThat(tasks[1].isSample).isFalse()
+        val byId = tasks.associateBy { it.id }
+        assertThat(byId.keys).containsExactly("a", "b")
+        val b = byId.getValue("b")
+        assertThat(b.title).isEqualTo("둘째")
+        assertThat(b.plannedFor).isEqualTo(LocalDate.of(2026, 10, 4))
+        assertThat(b.estimatedMinutes).isNull()
+        assertThat(b.isSample).isTrue()
+        assertThat(b.createdAt).isEqualTo("2026-10-01T00:00:02.000Z")
+        assertThat(byId.getValue("a").estimatedMinutes).isEqualTo(25)
+        assertThat(byId.getValue("a").isSample).isFalse()
     }
 
     @Test
@@ -98,17 +114,24 @@ class PlanTaskMapperTest {
         isSample: Boolean = false,
         dueTime: String? = null,
         plannedTime: String? = null,
+        remindAt: String? = null,
+        importance: Int? = null,
+        sortOrder: Long = 1024,
+        completedAt: String? = null,
         createdAt: String = "2026-10-01T00:00:00.000Z",
     ) = TaskEntity(
         id = id,
         title = title,
+        importance = importance,
         estimatedMinutes = estimatedMinutes,
         dueTime = dueTime,
         plannedTime = plannedTime,
         plannedFor = plannedFor,
+        remindAt = remindAt,
         status = status,
+        completedAt = completedAt,
         parentId = parentId,
-        sortOrder = 1024,
+        sortOrder = sortOrder,
         createdAt = createdAt,
         updatedAt = createdAt,
         isSample = isSample,
