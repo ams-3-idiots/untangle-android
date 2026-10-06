@@ -24,7 +24,7 @@
 - **`untangle_auth`의 파일 이름과 세 키 이름은 바꿀 수 없다** — 바꾸면 설치된 기기의 토큰이 사라져 게스트가 새 계정이 된다. 옛 이름 `untangle_session`도 쓰면 안 된다: `core:datastore`의 잔재 정리 마이그레이션이 그 이름의 파일을 지워 앱을 켤 때마다 세션이 사라진다.
 - **한정자 없는 `DataStore<Preferences>`를 Hilt 그래프에 올리지 않는다** — `AuthTokenStoreModule`은 `AuthTokenStore`만 바인딩한다. 올리면 어느 모듈이든 토큰 파일을 주입받는다.
 - **토큰 파일의 읽기 `IOException`은 세션 없음이 아니다** — 세션 없음으로 판정되면 채팅 기록이 지워지고 게스트가 새로 발급된다. 읽기가 실패하는 동안 `authState`는 `Loading`에 머물고, 빈 값으로 바꾸는 것은 손상된 파일뿐이다.
-- **`forgetSession()`은 토큰 파일만 비운다** — 피드백 마커는 앱 초기화의 `clearFeedbackPrompt()` 몫이라, refresh가 거절돼 세션이 사라지는 경로에서는 남는다.
+- **`forgetSession()`은 토큰 파일만 비운다** — 계정 키(피드백 마커·계획 탭 접힘 값)는 앱 초기화 몫이라, refresh가 거절돼 세션이 사라지는 경로에서는 남는다.
 
 ## 소비처
 | 모듈 | 쓰는 것 |

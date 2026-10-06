@@ -61,10 +61,12 @@ internal class AccountRepositoryImpl @Inject constructor(
         // 이전 계정의 계측을 만든다. 외래 키가 업로드 확인 표식도 함께 지운다.
         runCatching { focusRecordDao.deleteAll() }
             .onFailure { Log.w(TAG, "local focus record wipe failed — account is already deleted", it) }
-        // 세션보다 먼저 — `forgetSession()`은 마커를 지우지 않고, 세션이 사라지면 이 경로를 다시 돌
+        // 세션보다 먼저 — `forgetSession()`은 계정 키를 지우지 않고, 세션이 사라지면 이 경로를 다시 돌
         // 기회가 없다.
         runCatching { userPreferences.clearFeedbackPrompt() }
             .onFailure { Log.w(TAG, "feedback prompt wipe failed — account is already deleted", it) }
+        runCatching { userPreferences.clearPlanAnytimeCollapsed() }
+            .onFailure { Log.w(TAG, "plan collapse wipe failed — account is already deleted", it) }
         // 폐기는 하지 않는다 — 서버 세션이 계정과 함께 이미 사라졌다.
         runCatching { tokenManager.forgetSession() }
             .onFailure { Log.w(TAG, "session forget failed — account is already deleted", it) }
