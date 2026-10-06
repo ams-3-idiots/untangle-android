@@ -41,7 +41,7 @@ private fun PlanTaskDetail.moveTo(day: LocalDate, newStart: LocalTime?): PlanTas
     val oldStart = startTime
     val moved = when {
         remind == null -> null
-        // 시작 시각을 지우면 그 시각에 매달린 알림도 사라진다. 원래 없던 벽시계 알림만 남는다.
+        // 시작 시각을 지우면 그 시각에 매달린 알림도 사라진다. 시작 시각이 원래 없던 벽시계 알림만 남는다.
         newStart == null -> remind.takeIf { oldStart == null }
         oldStart == null -> remind
         else -> remind.plus(Duration.between(plannedFor.atWallClock(oldStart), day.atWallClock(newStart)))

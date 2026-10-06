@@ -51,7 +51,6 @@ private val TrailingSlotSize = 32.dp
 
 internal class ScheduleRowSpec(
     val height: Dp,
-    /** 오른쪽 글리프 끝에서 줄 오른쪽 끝까지. */
     val glyphEndInset: Dp,
     /** 알림 메뉴 오른쪽 끝에서 줄 오른쪽 끝까지. */
     val menuEndInset: Dp,
@@ -196,7 +195,7 @@ internal fun StartTimeRow(
     }
 }
 
-/** [actualTime]은 간격으로 말할 수 없는 알림(범위 밖 간격, 시작 시각 없는 옛 알림)일 때만 채운다. */
+/** [actualTime]은 [minutesBefore]를 메뉴 간격으로 말할 수 없을 때(범위 밖 간격, 시작 시각 없는 옛 알림)만 쓰인다. */
 @Composable
 internal fun ReminderRow(
     startTime: LocalTime?,
@@ -207,8 +206,8 @@ internal fun ReminderRow(
     onBeforeOpen: () -> Unit = {},
 ) {
     val colors = UntangleTheme.colors
-    // 휠 열림을 간격이 CUSTOM인지에서 파생하면 휠에서 30분에 멈추는 순간 팝업이 닫힌다.
     var menuOpen by remember { mutableStateOf(false) }
+    // 휠 열림을 간격이 CUSTOM인지에서 파생하면 휠에서 30분에 멈추는 순간 팝업이 닫힌다.
     var wheelOpen by remember { mutableStateOf(false) }
     // 휠 위치의 출처 — onChange가 ViewModel을 거쳐 늦게 돌아와도 휠이 옛 값에 서지 않는다.
     var wheelMinutes by remember { mutableIntStateOf(0) }
@@ -302,7 +301,7 @@ private fun ReminderMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.width(MenuWidth),
-        // 앵커는 오른쪽 글리프 슬롯이다. 메뉴 오른쪽 끝은 줄 끝에서 menuEndInset, 위쪽은 줄 바닥에서 menuGap 아래에 둔다.
+        // 앵커는 오른쪽 글리프 슬롯이다.
         offset = DpOffset(
             x = -(MenuWidth - TrailingSlotSize) + spec.endPadding - spec.menuEndInset,
             y = (spec.height - TrailingSlotSize) / 2 + spec.menuGap,

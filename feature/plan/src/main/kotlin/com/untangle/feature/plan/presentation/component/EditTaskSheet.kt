@@ -431,7 +431,7 @@ private fun TitleCard(
     }
 }
 
-/** Figma M-2~M-5 `1745:43652` — 날짜·시간·알림 줄, 구분선, 예상 소요시간, 실제 집중 시간. */
+/** Figma M-2~M-5 `1745:43652`. */
 @Composable
 private fun AttributesCard(
     draft: PlanTaskDetail,

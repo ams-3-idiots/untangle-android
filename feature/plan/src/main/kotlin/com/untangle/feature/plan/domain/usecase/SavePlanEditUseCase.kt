@@ -42,7 +42,6 @@ internal class SavePlanEditUseCase @Inject constructor(
         startTime: LocalTime?,
         remindAt: Instant?,
     ): Boolean {
-        // 셋 다 그대로면 쓰지 않는다 — 지난 알림이 걸린 할 일의 제목만 고쳐도 거부 안내가 뜨는 것을 막는다.
         val unchanged = day == current.plannedFor && startTime == current.startTime && remindAt == current.remindAt
         if (unchanged) return false
         return !repository.setSchedule(current.id, day, startTime, remindAt)
