@@ -48,8 +48,8 @@ internal interface TodoRepository {
 
     /**
      * 항상 [TaskStatus.ACTIVE] + **고정 importance 코드 3(LOW)** — 지정 UI가 없다(컬럼은 공동
-     * 스키마라 유지, AI/서버 기입 값과 구분). 생성 UUID를 돌려주는 이유는 추가 직후 편집 시트 직행
-     * 때문.
+     * 스키마라 유지, AI/서버 기입 값과 구분). 생성 UUID를 돌려주는 이유는 호출자가 그 행을 가리켜야
+     * 해서다(`task_created`의 id, 홈 방출 대기, 하위 상태 쓰기).
      */
     suspend fun add(
         title: String,

@@ -206,22 +206,17 @@ internal class TodoViewModel @Inject constructor(
                 addTodoInFlight = true
                 viewModelScope.launch {
                     try {
-                        val remindAt = intent.remindAt?.atLogicalToday()
-                        val added = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo, remindAt)
-                        if (!added.isReminderRejected) analyticsHelper.logReminderChanged(added.id, isSample = false, before = null, after = remindAt)
+                        val id = addTodoUseCase(intent.title, intent.estimatedMinutes, intent.memo)
                         analyticsHelper.logTaskCreated(
-                            taskId = added.id,
+                            taskId = id,
                             parentId = null,
                             isSample = false,
                             sizeAtCreation = intent.estimatedMinutes,
                             titleLength = intent.title.trim().length,
                             memoLength = intent.memo.orEmpty().trim().length,
                         )
-                        uiState.first { state -> state.items.any { it.id == added.id } }
+                        uiState.first { state -> state.items.any { it.id == id } }
                         dispatch(TodoContract.Event.AddSheetClosed)
-                        if (added.isReminderRejected) {
-                            notifyReminderRejected()
-                        }
                         // 삽입이 홈 관찰에 반영된 뒤에 묻는다 — 앞에서 부르면 방금 적은 행을 못 본다.
                         askFeedbackIfIdle()
                     } finally {
