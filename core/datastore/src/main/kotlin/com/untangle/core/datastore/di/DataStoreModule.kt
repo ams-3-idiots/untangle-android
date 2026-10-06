@@ -18,7 +18,7 @@ import java.io.IOException
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-/** 계정 수명을 공유하는 키(피드백 마커·홈 카드·동기화 기록). */
+/** 계정 수명을 공유하는 키(피드백 마커·계획 탭 접힘·동기화 기록). */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class UserDataStore
