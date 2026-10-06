@@ -46,16 +46,16 @@ private val TrailingGlyphSize = 16.dp
 private val TrailingSlotSize = 32.dp
 
 class ScheduleRowSpec internal constructor(
-    val height: Dp,
-    val glyphEndInset: Dp,
+    internal val height: Dp,
+    internal val glyphEndInset: Dp,
     /** 알림 메뉴 오른쪽 끝에서 줄 오른쪽 끝까지. */
-    val menuEndInset: Dp,
+    internal val menuEndInset: Dp,
     /** 줄과 알림 메뉴 사이. */
-    val menuGap: Dp,
+    internal val menuGap: Dp,
     /** DropdownMenu는 위로 뒤집을 때 y 오프셋을 반전하지 않아, 위로 띄울 표면은 부호를 직접 뒤집는다. */
-    val isMenuAbove: Boolean,
+    internal val isMenuAbove: Boolean,
 ) {
-    val endPadding: Dp = slotEndPadding(glyphEndInset)
+    internal val endPadding: Dp = slotEndPadding(glyphEndInset)
 }
 
 // 오른쪽 슬롯이 글리프보다 넓어 그 여유만큼 끝 여백을 줄여야 글리프 끝이 glyphEndInset에 선다.
