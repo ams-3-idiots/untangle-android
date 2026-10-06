@@ -8,7 +8,6 @@ import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
-import java.time.LocalTime
 
 internal interface TodoContract {
 
@@ -68,7 +67,7 @@ internal interface TodoContract {
 
         data class DraftMinutesChanged(val minutes: Int?) : Intent
 
-        data class DraftReminderChanged(val at: LocalTime?) : Intent
+        data class DraftReminderToggled(val on: Boolean) : Intent
 
         data object DraftToggleDone : Intent
 
