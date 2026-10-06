@@ -38,7 +38,7 @@ fun TodoRoute(
     }
 
     // 홈 상태를 키에 함께 넣는 이유: 진입 직후엔 로딩이라 한 번은 그냥 흘러가고, 첫 Room 방출로
-    // "오늘 0개"가 확정된 순간 다시 물어야 한다.
+    // "할 일 0개"가 확정된 순간 다시 물어야 한다.
     LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading, state.home is TodoHomeUiState.Empty) {
         if (homeUncovered) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }

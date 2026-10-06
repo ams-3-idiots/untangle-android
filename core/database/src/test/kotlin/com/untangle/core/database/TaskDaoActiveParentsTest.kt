@@ -72,13 +72,20 @@ class TaskDaoActiveParentsTest {
             task(id = "i2b", importance = 2, sortOrder = 2048),
             task(id = "i2a", importance = 2, sortOrder = 1024),
             task(id = "i1", importance = 1, sortOrder = 1024),
+            // 같은 모양의 행을 홈이 읽는 날짜 없는 쪽에도 한 벌 더 둔다.
+            task(id = "h-iNull", importance = null, plannedFor = null, sortOrder = 1024),
+            task(id = "h-i3", importance = 3, plannedFor = null, sortOrder = 1024),
+            task(id = "h-i2b", importance = 2, plannedFor = null, sortOrder = 2048),
+            task(id = "h-i2a", importance = 2, plannedFor = null, sortOrder = 1024),
+            task(id = "h-i1", importance = 1, plannedFor = null, sortOrder = 1024),
         )
 
         val order = dao.observeActiveParents(DAY).first().map { it.id }
 
         assertThat(order).containsExactly("i1", "i2a", "i2b", "i3", "iNull").inOrder()
         // 홈과 근거가 갈리면 같은 할 일이 앱과 위젯에서 다른 자리에 놓인다.
-        assertThat(order).isEqualTo(dao.observeHome(DAY).first().map { it.id })
+        assertThat(dao.observeHome(TODAY_START).first().map { it.id.removePrefix("h-") })
+            .isEqualTo(order)
     }
 
     @Test
@@ -132,6 +139,7 @@ class TaskDaoActiveParentsTest {
         const val DAY = "2026-06-01"
         const val DAY_PREV = "2026-05-31"
         const val DAY_NEXT = "2026-06-02"
+        const val TODAY_START = "2026-06-10T00:00:00.000Z"
     }
 }
 
