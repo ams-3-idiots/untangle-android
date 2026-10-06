@@ -209,7 +209,7 @@ internal interface PlanContract {
 
         data class Navigate(val key: NavKey) : SideEffect
 
-        data object DropFailed : SideEffect
+        data class DropFailed(val taskId: String) : SideEffect
     }
 }
 

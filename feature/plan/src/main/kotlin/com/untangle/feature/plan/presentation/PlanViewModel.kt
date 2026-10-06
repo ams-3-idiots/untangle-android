@@ -366,10 +366,12 @@ internal class PlanViewModel @Inject constructor(
                     DroppedAtWrite.Stamp,
                 )
             }
-                .onSuccess { placed -> if (placed == null) setSideEffect(PlanContract.SideEffect.DropFailed) }
+                .onSuccess { placed ->
+                    if (placed == null) setSideEffect(PlanContract.SideEffect.DropFailed(task.id))
+                }
                 .onFailure {
                     crashReporter.recordException(it)
-                    setSideEffect(PlanContract.SideEffect.DropFailed)
+                    setSideEffect(PlanContract.SideEffect.DropFailed(task.id))
                 }
         }
     }

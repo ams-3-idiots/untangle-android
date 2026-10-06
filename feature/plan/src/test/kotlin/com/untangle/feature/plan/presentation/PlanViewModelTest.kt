@@ -515,7 +515,7 @@ class PlanViewModelTest {
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed)
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
             cancelAndIgnoreRemainingEvents()
         }
         verify(exactly = 1) { crashReporter.recordException(failure) }
@@ -529,7 +529,7 @@ class PlanViewModelTest {
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed)
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
             cancelAndIgnoreRemainingEvents()
         }
         verify(exactly = 0) { crashReporter.recordException(any()) }
