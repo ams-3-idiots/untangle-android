@@ -84,3 +84,5 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 - Material ripple 복원(`clickable` 기본 indication) — Untangle 모션은 press-shrink다. `pressScaleClickable`을 써라.
 - 한 화면 전용 컴포저블을 `core`로 승격하거나 별도 **모듈**로 분리 — 같은 피처 `presentation/component/`의 `internal` sibling 파일이 기본(계약 §4-C). `public` 노출 금지(Route만 public).
 - 기존 아톰 시그니처 변경(파라미터 순서/기본값) — 전 피처가 소비하므로 호환성 유지, 변경 필요 시 사용자 확인.
+<!-- learn-eval 2026-10-06 -->
+- `DropdownMenu`의 `offset.y`를 위로 뒤집힌 메뉴에도 아래 방향 간격으로 쓰기 — M3 1.4.0은 앵커 아래(topToAnchorBottom)와 앵커 위(bottomToAnchorTop) 후보에 같은 y를 **더한다**. 위로 뜬 메뉴에 양수 간격을 주면 앵커와 겹치고, 앵커 기준 후보가 창 위아래 여백 48dp 안에 들지 않으면 창 가장자리 후보로 넘어가 오프셋이 무시된다("간격을 바꿔도 메뉴가 안 움직인다"). 위로 띄우는 표면은 호출부가 y 부호를 뒤집는다(`feature/plan` `ScheduleRows.kt`의 `ScheduleRowSpec.isMenuAbove`). 근거: M3 소스 `internal/MenuPosition.kt`의 `DropdownMenuPositionProvider.calculatePosition`(#538).
