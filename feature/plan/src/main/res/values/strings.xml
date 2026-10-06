@@ -11,7 +11,6 @@
     <string name="plan_week_day_sat">토</string>
     <string name="plan_week_day_sun">일</string>
     <string name="plan_week_cd_day">%1$d월 %2$d일 %3$s요일</string>
-    <string name="plan_week_cd_today">오늘</string>
     <string name="plan_week_cd_has_tasks">할 일 있음</string>
     <string name="plan_hour_am">오전 %1$d시</string>
     <string name="plan_hour_pm">오후 %1$d시</string>
