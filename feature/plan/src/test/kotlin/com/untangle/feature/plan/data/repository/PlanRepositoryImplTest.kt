@@ -468,6 +468,25 @@ class PlanRepositoryImplTest {
     }
 
     @Test
+    fun `받은 알림 값이 지금과 같은 순간이면 지난 시각으로 치지 않는다`() = runTest {
+        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
+
+        val placed = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(Instant.parse(NOW_ISO)))
+
+        assertThat(placed!!.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setRemindAt("a", NOW_ISO, NOW_ISO) }
+    }
+
+    @Test
+    fun `놓기 전 값이 없던 행은 놓기 전 네 값을 null로 돌려준다`() = runTest {
+        givenPlaced(row("a", plannedTime = null, remindAt = null, estimatedMinutes = null))
+
+        val placed = place(LocalTime.of(15, 0))
+
+        assertThat(placed).isEqualTo(PlacedPlanTask(isReminderDropped = false))
+    }
+
+    @Test
     fun `놓기는 쓰기 전 시작 시각 소요시간 알림 끌어 놓은 시각을 돌려준다`() = runTest {
         givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z", estimatedMinutes = 30))
         coEvery { dao.getDroppedAt("a") } returns "2026-10-04T00:00:00.000Z"
