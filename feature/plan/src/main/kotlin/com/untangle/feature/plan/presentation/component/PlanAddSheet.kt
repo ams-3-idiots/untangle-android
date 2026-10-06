@@ -2,8 +2,7 @@ package com.untangle.feature.plan.presentation.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -150,7 +149,6 @@ internal fun PlanAddSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlanAddSheetContent(
     add: PlanAddUiState,
@@ -210,28 +208,34 @@ private fun PlanAddSheetContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(dimens.space2),
         ) {
-            FlowRow(
+            LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(dimens.space2),
-                verticalArrangement = Arrangement.spacedBy(dimens.space2),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f),
             ) {
-                AttributeChip(
-                    label = dayChipLabel(add),
-                    icon = UntangleIcons.Calendar,
-                    onClick = onDateClick,
-                    background = colors.background.gray,
-                    contentColor = colors.label.neutral,
-                    textStyle = UntangleTheme.typography.label1,
-                )
-                EstimatePickerChip(
-                    minutes = add.estimatedMinutes,
-                    reflectValue = true,
-                    onSelect = onMinutesChange,
-                )
-                MemoToggleChip(
-                    hasMemo = memoVisible || memo.text.isNotBlank(),
-                    onClick = onMemoToggle,
-                )
+                item {
+                    AttributeChip(
+                        label = dayChipLabel(add),
+                        icon = UntangleIcons.Calendar,
+                        onClick = onDateClick,
+                        background = colors.background.gray,
+                        contentColor = colors.label.neutral,
+                        textStyle = UntangleTheme.typography.label1,
+                    )
+                }
+                item {
+                    EstimatePickerChip(
+                        minutes = add.estimatedMinutes,
+                        reflectValue = true,
+                        onSelect = onMinutesChange,
+                    )
+                }
+                item {
+                    MemoToggleChip(
+                        hasMemo = memoVisible || memo.text.isNotBlank(),
+                        onClick = onMemoToggle,
+                    )
+                }
             }
             UntangleIconButton(
                 icon = UntangleIcons.Send,
