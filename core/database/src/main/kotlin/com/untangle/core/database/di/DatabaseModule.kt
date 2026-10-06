@@ -159,9 +159,8 @@ private val MIGRATION_11_12 = object : Migration(11, 12) {
     }
 }
 
-// 못 읽는 값은 건너뛴다: 알림 예약도 건너뛰어 울리지 않으니 옮길 것이 없고, 던지면 DB가 열리지 않는다.
-// 상태로 가르지 않는다: 완료·지난 알림은 예약이 보지 않아 옮겨도 다시 울리지 않는다.
 private fun SupportSQLiteDatabase.moveRemindersToPlannedDateTime() {
+    // status로 가르지 않는다: 시작 시각 없이 알림만 남은 행을 두지 않는다. remind_at은 그대로라 완료·지난 알림이 다시 울리지 않는다.
     val reminders = query(
         "SELECT id, remind_at FROM tasks " +
             "WHERE parent_id IS NULL AND deleted_at IS NULL AND remind_at IS NOT NULL",
@@ -169,6 +168,7 @@ private fun SupportSQLiteDatabase.moveRemindersToPlannedDateTime() {
         buildList { while (cursor.moveToNext()) add(cursor.getString(0) to cursor.getString(1)) }
     }
     for ((id, remindAt) in reminders) {
+        // 못 읽는 값은 건너뛴다: 알림 예약(feature:notification)도 같은 Instant.parse로 못 읽어 울리지 않고, 던지면 DB가 열리지 않는다.
         val local = runCatching { Instant.parse(remindAt).atZone(ZoneId.systemDefault()) }.getOrNull() ?: continue
         execSQL(
             "UPDATE tasks SET planned_for = ?, planned_time = ?, " +

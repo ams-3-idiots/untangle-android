@@ -278,7 +278,7 @@ interface TaskDao {
         writePlannedDateTime(id, plannedFor, plannedTime, updatedAt)
     }
 
-    /** [setPlannedDateTime]만 부른다. `planned_for`를 쓰는 SET 절은 이것 하나다. */
+    /** [setPlannedDateTime]만 부른다. DAO 안에서 `planned_for`를 쓰는 SET 절은 이것 하나다(11→12 알림 이관은 마이그레이션 SQL). */
     @Query(
         """
         UPDATE tasks SET planned_for = :plannedFor, planned_time = :plannedTime, updated_at = :updatedAt

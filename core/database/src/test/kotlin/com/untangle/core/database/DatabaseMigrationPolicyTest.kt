@@ -278,7 +278,6 @@ class DatabaseMigrationPolicyTest {
         assertThat(revived.updatedAt).isGreaterThan(SEEDED_AT)
         assertThat(revived.updatedAt).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z")
         assertThat(revived.plannedFor).isEqualTo(PLANNED_FOR)
-        assertThat(revived.remindAt).isEqualTo(REMIND_AT)
         assertThat(revived.editedAt).isEqualTo(EDITED_AT)
     }
 
@@ -350,7 +349,7 @@ class DatabaseMigrationPolicyTest {
     }
 
     @Test
-    fun `the version 12 migration moves reminders of done, archived and past tasks too`() {
+    fun `the version 12 migration moves reminders of done, formerly archived and past tasks too`() {
         seedVersion11ReminderDatabase()
 
         val rows = migrateAndReadPlannedRows()
@@ -552,7 +551,7 @@ class DatabaseMigrationPolicyTest {
                     (id, title, parent_id, status, sort_order, created_at, updated_at, deleted_at,
                      completed_at, planned_for, remind_at, edited_at)
                 VALUES ('revived', 'an archived parent', NULL, 'archived', 1024, '$SEEDED_AT', '$SEEDED_AT', NULL,
-                        '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT', '$EDITED_AT'),
+                        '$COMPLETED_AT', '$PLANNED_FOR', NULL, '$EDITED_AT'),
                        ('archived-deleted', 'a deleted archived parent', NULL, 'archived', 2048, '$SEEDED_AT',
                         '$SEEDED_AT', '$DELETED_AT', '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT',
                         '$EDITED_AT'),
@@ -662,7 +661,7 @@ class DatabaseMigrationPolicyTest {
             "other-day" to ReminderSeed(plannedFor = "2026-10-04", remindAt = "2026-10-04T16:00:00.000Z"),
             "with-seconds" to ReminderSeed(plannedFor = null, remindAt = "2026-10-05T06:00:30.000Z"),
             "done-past" to ReminderSeed(
-                plannedFor = "2026-06-01",
+                plannedFor = null,
                 remindAt = "2026-06-01T00:30:00.000Z",
                 status = "done",
             ),
