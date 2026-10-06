@@ -52,7 +52,7 @@ feature/{name}/
 - `core:network`는 **전송 요소만** 제공한다: 구성된 `Retrofit`(baseUrl + OkHttp 인터셉터[Header/Auth] + kotlinx `Converter`) + 공개 `checkResponse` 언랩 헬퍼(비2xx→`HttpResponseException` throw) + 공개 `error/` 타입(`HttpResponseException`·`HttpResponseStatus`·`isCommonErrorHandling`) + `TokenProvider` seam. **CallAdapter·결과 래퍼(`ApiResult`)·공유 `UntangleNetworkDataSource`·공통 성공 래퍼(`NetworkResponse`)·공유 DTO(`NetworkItem`)는 없다.**
 - 피처는 `implementation(projects.core.network)`를 추가하고 → **주입받은 `Retrofit`(`data/di`의 `ServiceModule`)으로 `data/remote/service`에 own service interface를 정의**한다: `@GET("...") suspend fun getX(): Response<XDto>`. `XDto`도 `data/remote/dto` 소유(`@Serializable`).
 - 성공 본문은 **피처 자신의 DTO**(공통 envelope 없음, `.data` 언랩 없음) — `data/remote/datasource`의 **RemoteDataSource**가 `checkResponse(service.getX())`로 언랩해 DTO를 `data/repository/`에 돌려준다. 실패는 예외로 전파: 비2xx=`HttpResponseException`, 오프라인=`IOException`(표준 전파, core:network가 매핑하지 않음), 기타=해당 예외 — `data/repository/` 구현의 `runCatching` 한 곳에서 domain 에러로 번역(상세 절차는 `api-dto-code-gen` §7). Repository가 DTO를 domain 타입으로 매핑(ACL) → Room(SSOT)에 커밋. Retrofit/DTO/전송 예외는 `data/remote/`·`data/repository/` 밖(presentation/domain)으로 누설 금지.
-- 교차/공통 sync는 향후 `:sync` 모듈(app → :sync → core:network + core:database)이 소유하고 Room을 갱신하며, 피처는 Room `Flow`만 관찰한다(후속 PR·미구축).
+- 교차/공통 sync는 최상위 `:sync` 모듈(app → :sync → core/*)이 소유하고 Room을 갱신하며, 피처는 Room `Flow`만 관찰한다. `feature/` 아래에는 사용자가 보거나 조작하는 표면(화면·알림·위젯)이 있는 모듈만 두고, 그런 표면이 없는 백그라운드 계층은 feature 밖에 둔다 — 화면이 없다는 것만으로는 feature 밖으로 옮길 이유가 되지 않는다.
 
 ## MVI ViewModel 골격
 ```kotlin

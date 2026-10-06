@@ -3,6 +3,7 @@ paths:
   - "app/**/CLAUDE.md"
   - "core/**/CLAUDE.md"
   - "feature/**/CLAUDE.md"
+  - "sync/CLAUDE.md"
   - "build-logic/**/CLAUDE.md"
   - "**/build.gradle.kts"
   - "settings.gradle.kts"
