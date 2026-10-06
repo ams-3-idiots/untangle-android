@@ -23,8 +23,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleCheckbox
@@ -88,7 +90,7 @@ internal fun TimelineBlockCard(
 }
 
 @Composable
-private fun BlockCheckbox(checked: Boolean, onToggle: () -> Unit) {
+internal fun BlockCheckbox(checked: Boolean, onToggle: () -> Unit, size: Dp = CheckboxSize) {
     val haptic = LocalHapticFeedback.current
     UntangleCheckbox(
         checked = checked,
@@ -96,17 +98,21 @@ private fun BlockCheckbox(checked: Boolean, onToggle: () -> Unit) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onToggle()
         },
-        size = CheckboxSize,
+        size = size,
         color = UntangleTheme.colors.label.assistive,
     )
 }
 
 @Composable
-private fun BlockTitle(title: String, isDone: Boolean) {
+internal fun BlockTitle(
+    title: String,
+    isDone: Boolean,
+    style: TextStyle = UntangleTheme.typography.subtitle1.copy(fontSize = 15.sp, lineHeight = 21.sp),
+) {
     val colors = UntangleTheme.colors
     Text(
         text = title,
-        style = UntangleTheme.typography.subtitle1.copy(fontSize = 15.sp, lineHeight = 21.sp),
+        style = style,
         color = if (isDone) colors.label.assistive else colors.label.strong,
         textDecoration = if (isDone) TextDecoration.LineThrough else null,
         maxLines = 1,

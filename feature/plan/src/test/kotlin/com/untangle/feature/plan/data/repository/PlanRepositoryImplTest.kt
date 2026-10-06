@@ -30,7 +30,7 @@ class PlanRepositoryImplTest {
     private val dao: TaskDao = mockk()
     private val transactions: TransactionRunner = mockk()
     private val clock = Clock.fixed(Instant.parse("2026-10-05T03:00:00Z"), ZoneId.of("Asia/Seoul"))
-    private val repository = PlanRepositoryImpl(dao, transactions, clock)
+    private val repository = PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), clock)
 
     private var inTransaction = false
     private val callsInTransaction = mutableMapOf<String, Boolean>()
@@ -218,7 +218,7 @@ class PlanRepositoryImplTest {
     fun `새벽 2시에도 오늘은 달력상 그날이다`() {
         val dawn = Clock.fixed(Instant.parse("2026-10-04T17:00:00Z"), ZoneId.of("Asia/Seoul"))
 
-        assertThat(PlanRepositoryImpl(dao, transactions, dawn).today()).isEqualTo(DAY)
+        assertThat(PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), dawn).today()).isEqualTo(DAY)
     }
 
     @Test

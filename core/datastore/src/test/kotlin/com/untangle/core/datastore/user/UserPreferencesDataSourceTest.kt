@@ -41,6 +41,7 @@ class UserPreferencesDataSourceTest {
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
         val HOME_NOW_TASK_ID = stringPreferencesKey("homeNowTaskId")
         val HOME_SENT_BACK_COUNTS = stringPreferencesKey("homeSentBackCounts")
+        val PLAN_ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
 
         val SESSION = StoredSession(
             accessToken = "access-1",
@@ -147,13 +148,25 @@ class UserPreferencesDataSourceTest {
         assertThat(source.feedbackPromptClosed.first()).isTrue()
     }
 
+    @Test
+    fun planAnytimeCollapsed_roundTripsUnderItsWireKey() = runTest {
+        assertThat(source.planAnytimeCollapsed.first()).isFalse()
+
+        source.setPlanAnytimeCollapsed(true)
+        assertThat(source.planAnytimeCollapsed.first()).isTrue()
+        assertThat(dataStore.data.first()[PLAN_ANYTIME_COLLAPSED]).isTrue()
+
+        source.setPlanAnytimeCollapsed(false)
+        assertThat(source.planAnytimeCollapsed.first()).isFalse()
+    }
 
     /** 로그아웃이 계정 수명을 공유하는 키를 **하나도 남기지 않는다** — 남으면 다음 사용자가 물려받는다. */
     @Test
-    fun clear_removesTokensAndFeedbackMarkers() = runTest {
+    fun clear_removesTokensFeedbackMarkersAndPlanAnytimeCollapsed() = runTest {
         source.updateSession(SESSION)
         source.setFeedbackPromptDay("2026-08-05")
         source.setFeedbackPromptClosed()
+        source.setPlanAnytimeCollapsed(true)
 
         source.clear()
 
@@ -163,6 +176,7 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[USER_ID]).isNull()
         assertThat(source.feedbackPromptDay.first()).isNull()
         assertThat(source.feedbackPromptClosed.first()).isFalse()
+        assertThat(source.planAnytimeCollapsed.first()).isFalse()
     }
 
     /** 뒷 카드 탭은 지금·다음과 횟수를 한 edit 으로, 완료·고르기는 횟수를 모른 채 쓴다. */

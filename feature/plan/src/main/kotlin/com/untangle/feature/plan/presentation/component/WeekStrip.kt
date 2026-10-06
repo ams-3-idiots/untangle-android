@@ -63,7 +63,7 @@ private fun WeekCell(
     val weekday = stringResource(day.date.dayOfWeek.labelRes())
     val description = stringResource(R.string.plan_week_cd_day, day.date.monthValue, day.date.dayOfMonth, weekday)
     val state = listOfNotNull(
-        stringResource(R.string.plan_add_day_today).takeIf { day.isToday },
+        stringResource(R.string.plan_day_today).takeIf { day.isToday },
         stringResource(R.string.plan_week_cd_has_tasks).takeIf { day.hasDot },
     ).joinToString(", ")
 

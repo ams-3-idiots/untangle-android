@@ -252,7 +252,7 @@ private fun PlanAddSheetContent(
 private fun dayChipLabel(add: PlanAddUiState): String {
     val day = when (add.relativeDay) {
         RelativeDay.YESTERDAY -> stringResource(R.string.plan_add_day_yesterday)
-        RelativeDay.TODAY -> stringResource(R.string.plan_add_day_today)
+        RelativeDay.TODAY -> stringResource(R.string.plan_day_today)
         RelativeDay.TOMORROW -> stringResource(R.string.plan_add_day_tomorrow)
         null -> stringResource(R.string.plan_add_day_month_day, add.day.monthValue, add.day.dayOfMonth)
     }

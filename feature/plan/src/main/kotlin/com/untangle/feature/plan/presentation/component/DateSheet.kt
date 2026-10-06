@@ -305,7 +305,7 @@ private fun QuickPickCard(
     onPick: (LocalDate) -> Unit,
 ) {
     val options = listOf(
-        stringResource(R.string.plan_add_day_today) to today,
+        stringResource(R.string.plan_day_today) to today,
         stringResource(R.string.plan_add_day_tomorrow) to today.plusDays(1),
         stringResource(R.string.plan_date_sheet_next_week) to nextWeekStart(today),
     )
