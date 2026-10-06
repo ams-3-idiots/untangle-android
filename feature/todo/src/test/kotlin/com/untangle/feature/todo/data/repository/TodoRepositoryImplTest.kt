@@ -65,7 +65,9 @@ class TodoRepositoryImplTest {
         assertThat(entity.sortOrder).isEqualTo(2048L)
         assertThat(entity.createdAt).isEqualTo(entity.updatedAt)
         assertThat(isoMillis.matches(entity.createdAt)).isTrue()
-        assertThat(entity.plannedFor).isEqualTo(logicalTodayKey())
+        assertThat(entity.plannedFor).isNull()
+        assertThat(entity.plannedTime).isNull()
+        assertThat(entity.remindAt).isNull()
         assertThat(entity.editedAt).isNull()
         assertThat(entity.deletedAt).isNull()
         assertThat(uuidShape.matches(entity.id)).isTrue()
@@ -97,6 +99,7 @@ class TodoRepositoryImplTest {
         assertThat(entitySlot.captured.status).isEqualTo("active")
         // 홈 쿼리는 부모만 필터해 동작엔 영향이 없지만, 축이 비어 있는 행(planned_for = NULL)을 남기지 않는다.
         assertThat(entitySlot.captured.plannedFor).isEqualTo(logicalTodayKey())
+        assertThat(entitySlot.captured.plannedTime).isNull()
         coVerify(exactly = 1) { dao.nextSortOrder("parent-1") }
     }
 
@@ -374,5 +377,20 @@ class TodoRepositoryImplTest {
         repositoryAt(LocalDateTime.of(2026, 9, 9, 3, 0), ZoneId.of("Asia/Seoul")).observeHomeTasks().first()
 
         verify(exactly = 1) { dao.observeHome("2026-09-08T15:00:00.000Z") }
+    }
+
+    @Test
+    fun hasTodayTodos_rowsPlannedForToday_returnsTrue() = runTest {
+        // 딱 오늘 키로만 스텁했다 — 기준일이 틀리면 다른 날의 행이 오늘 할 일로 읽힌다.
+        coEvery { dao.getTasksPlannedFor(today) } returns listOf(taskEntity(id = "r1", status = "done"))
+
+        assertThat(repository.hasTodayTodos()).isTrue()
+    }
+
+    @Test
+    fun hasTodayTodos_noRowsPlannedForToday_returnsFalse() = runTest {
+        coEvery { dao.getTasksPlannedFor(today) } returns emptyList()
+
+        assertThat(repository.hasTodayTodos()).isFalse()
     }
 }

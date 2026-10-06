@@ -7,7 +7,6 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import java.time.Instant
 
 /** importance 인자가 없다 — 저장값은 repository 안에서 고정된다(`TodoRepositoryImplTest` 참조). */
 class AddTodoUseCaseTest {
@@ -20,8 +19,9 @@ class AddTodoUseCaseTest {
     fun invoke_trimsTitle() = runTest {
         coEvery { repository.add(any(), any(), any(), any()) } returns "new-id"
 
-        useCase(title = "  우유 사기  ", estimatedMinutes = 15)
+        val id = useCase(title = "  우유 사기  ", estimatedMinutes = 15)
 
+        assertThat(id).isEqualTo("new-id")
         coVerify(exactly = 1) {
             repository.add(
                 title = "우유 사기",
@@ -64,16 +64,5 @@ class AddTodoUseCaseTest {
         useCase(title = "할 일", estimatedMinutes = null, memo = "  분리수거  ")
 
         coVerify(exactly = 1) { repository.add(any(), any(), any(), memo = "분리수거") }
-    }
-
-    @Test
-    fun invoke_pastReminder_isRejected_andNeverSaved() = runTest {
-        coEvery { repository.add(any(), any(), any(), any()) } returns "new-id"
-        coEvery { repository.setRemindAt(any(), any()) } returns false
-
-        val added = useCase(title = "할 일", estimatedMinutes = null, remindAt = Instant.parse("2026-09-09T09:00:00Z"))
-
-        assertThat(added).isEqualTo(AddedTodo(id = "new-id", isReminderRejected = true))
-        coVerify(exactly = 1) { repository.add(any(), any(), any(), any()) }
     }
 }

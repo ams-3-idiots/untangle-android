@@ -10,7 +10,6 @@ import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
-import com.untangle.feature.todo.domain.usecase.AddedTodo
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
@@ -89,11 +88,11 @@ class TodoViewModelTest {
 
     @Test
     fun `홈에서 추가하면 반환된 id로 task_created가 manual로 한 번 나간다`() = runTest {
-        coEvery { addTodo(any(), any(), any(), any()) } returns AddedTodo(id = "new-id", isReminderRejected = false)
+        coEvery { addTodo(any(), any(), any()) } returns "new-id"
         val vm = viewModel()
 
         vm.handleIntent(
-            TodoContract.Intent.SubmitNewTodo(title = "  우유 사기 ", estimatedMinutes = 25, memo = "  준비물  ", remindAt = null),
+            TodoContract.Intent.SubmitNewTodo(title = "  우유 사기 ", estimatedMinutes = 25, memo = "  준비물  "),
         )
 
         val params = analytics.single("task_created")
@@ -107,26 +106,17 @@ class TodoViewModelTest {
         assertThat(params["onboarding"]).isEqualTo(false)
         assertThat(params.values).doesNotContain("우유 사기")
         assertThat(params.values).doesNotContain("준비물")
+        assertThat(analytics.events.map { it.first }).containsNoneOf("reminder_set", "reminder_updated", "reminder_cancelled")
     }
 
     @Test
     fun `새 할 일은 Room 방출에 나타난 뒤 추가 시트를 닫는다`() = runTest {
         val home = MutableStateFlow(listOf(parent))
-        coEvery { addTodo(any(), any(), any(), any()) } returns AddedTodo(
-            id = "new-id",
-            isReminderRejected = false,
-        )
+        coEvery { addTodo(any(), any(), any()) } returns "new-id"
         val vm = viewModel(home)
         vm.handleIntent(TodoContract.Intent.OpenAddSheet)
 
-        vm.handleIntent(
-            TodoContract.Intent.SubmitNewTodo(
-                title = "우유 사기",
-                estimatedMinutes = 15,
-                memo = null,
-                remindAt = null,
-            ),
-        )
+        vm.handleIntent(TodoContract.Intent.SubmitNewTodo(title = "우유 사기", estimatedMinutes = 15, memo = null))
 
         assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
 
@@ -135,6 +125,10 @@ class TodoViewModelTest {
 
         assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
         assertThat(vm.uiState.value.items.map(Todo::id)).contains("new-id")
+
+        vm.handleIntent(TodoContract.Intent.SubmitNewTodo(title = "빨래", estimatedMinutes = null, memo = null))
+
+        coVerify(exactly = 2) { addTodo(any(), any(), any()) }
     }
 
     @Test
@@ -398,12 +392,64 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `빈 홈은 챗을 auto_empty 출처로 자동 연다`() = runTest {
+    fun `빈 할 일 탭에 오늘 할 일도 없으면 챗을 auto_empty 출처로 자동 연다`() = runTest {
+        coEvery { todoRepository.hasTodayTodos() } returns false
         val vm = viewModel(home = flowOf(emptyList()))
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
             assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
         }
+    }
+
+    @Test
+    fun `오늘 할 일이 있으면 빈 할 일 탭에서도 챗을 자동으로 열지 않는다`() = runTest {
+        coEvery { todoRepository.hasTodayTodos() } returns true
+        val vm = viewModel(home = flowOf(emptyList()))
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `오늘 할 일이 있어 열지 않은 판정은 게이트를 소비하지 않아 다음 판정이 연다`() = runTest {
+        coEvery { todoRepository.hasTodayTodos() } returnsMany listOf(true, false)
+        val vm = viewModel(home = flowOf(emptyList()))
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            expectNoEvents()
+
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+        }
+    }
+
+    @Test
+    fun `오늘 할 일을 조회하는 사이 할 일 탭이 채워지면 챗을 열지 않고 게이트도 남긴다`() = runTest {
+        val home = MutableStateFlow(emptyList<Todo>())
+        val lookup = CompletableDeferred<Boolean>()
+        coEvery { todoRepository.hasTodayTodos() } coAnswers { lookup.await() }
+        val vm = viewModel(home = home)
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            home.value = listOf(parent)
+            lookup.complete(false)
+            expectNoEvents()
+
+            home.value = emptyList()
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+        }
+    }
+
+    @Test
+    fun `할 일 탭을 처음 읽는 중에는 오늘 할 일을 묻지 않는다`() = runTest {
+        val vm = viewModel(home = MutableSharedFlow<List<Todo>>())
+
+        vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+
+        coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
     }
 
     @Test

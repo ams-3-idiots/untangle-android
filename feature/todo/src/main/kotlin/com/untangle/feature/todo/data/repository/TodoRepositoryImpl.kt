@@ -97,7 +97,8 @@ internal class TodoRepositoryImpl internal constructor(
                 parentId = parentId,
                 // 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다 — 샘플 아래 행은 부모를 따른다.
                 isSample = parentId?.let { dao.getTask(it)?.isSample } ?: false,
-                plannedFor = logicalTodayKey(),
+                // TODO(#532): 하위 할 일의 날짜 규칙이 정해지면 바꾼다. 지금은 논리적 오늘이다.
+                plannedFor = if (parentId == null) null else logicalTodayKey(),
                 // UUID PK엔 삽입 순서가 없어 sort_order가 대신한다 — insert 전에 형제 gap 슬롯을 선점.
                 sortOrder = dao.nextSortOrder(parentId),
                 createdAt = now,
@@ -154,4 +155,7 @@ internal class TodoRepositoryImpl internal constructor(
         val now = utcNowIsoMillis()
         dao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
     }
+
+    override suspend fun hasTodayTodos(): Boolean =
+        dao.getTasksPlannedFor(logicalTodayKey(clock)).isNotEmpty()
 }

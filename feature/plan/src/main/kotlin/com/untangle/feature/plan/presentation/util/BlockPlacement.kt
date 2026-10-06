@@ -22,7 +22,7 @@ private class Piece(val task: PlanTask, val start: Int, val end: Int) {
 internal fun placeBlocks(
     day: LocalDate,
     tasks: List<PlanTask>,
-    order: Comparator<PlanTask> = compareBy({ it.createdAt }, { it.id }),
+    order: Comparator<PlanTask> = compareBy({ it.droppedAt ?: it.createdAt }, { it.id }),
 ): List<BlockPlacement> =
     tasks.mapNotNull { it.pieceOn(day) }
         .sortedWith(compareBy<Piece> { it.start }.thenBy(order) { it.task })
