@@ -17,9 +17,8 @@ internal fun anytimeUiState(
     day: LocalDate,
     tasks: List<PlanTask>,
     storedCollapsed: Boolean,
-): AnytimeUiState? {
+): AnytimeUiState {
     val anytimeTasks = tasks.filter { it.plannedFor == day && it.startTime == null }
-    if (anytimeTasks.isEmpty()) return null
     val showsToggle = anytimeTasks.size >= MIN_CARDS_FOR_TOGGLE
     return AnytimeUiState(
         tasks = anytimeTasks,

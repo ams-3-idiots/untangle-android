@@ -1,6 +1,5 @@
 package com.untangle.feature.plan.presentation.component
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -16,6 +15,9 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import com.untangle.feature.plan.presentation.contract.PlanContract.TimelineBlock
+import com.untangle.feature.plan.presentation.util.DropTarget
+import com.untangle.feature.plan.presentation.util.startMinuteAt
+import java.time.LocalTime
 import kotlin.coroutines.cancellation.CancellationException
 
 // 좌표를 State에 담으면 스크롤 프레임마다 재구성되므로 살아 있는 LayoutCoordinates만 쥔다.
@@ -29,8 +31,8 @@ private class CardCoordinates {
 internal fun Modifier.blockDragGesture(
     block: TimelineBlock,
     drag: BlockDragState,
-    scroll: ScrollState,
-    onDrop: (Int) -> Unit,
+    onDrop: (LocalTime?) -> Unit,
+    fromAnytime: Boolean = false,
 ): Modifier {
     val density = LocalDensity.current
     val currentBlock by rememberUpdatedState(block)
@@ -44,15 +46,25 @@ internal fun Modifier.blockDragGesture(
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
                 val coordinates = card.value ?: return@awaitEachGesture
+                val scroll = drag.timelineScroll ?: return@awaitEachGesture
                 // 다른 손가락이 끄는 중이면 그 상태를 덮지 않는다.
                 if (drag.lifted != null && drag.placedStartMinute == null) return@awaitEachGesture
+                val blockRoot = coordinates.positionInRoot()
+                // 줄 카드의 블록은 시작 분이 0이라, 들 때 한 번 같은 화면 높이의 타임라인 시작 분으로 바꾼다. 그 뒤로는 타임라인 블록과 같은 상대 공식을 쓴다.
+                val lifted = if (fromAnytime) {
+                    val topInContentDp = (blockRoot.y - drag.viewport.top + scroll.value) / density.density - TimelineVerticalPadding.value
+                    currentBlock.copy(startMinute = startMinuteAt(topInContentDp))
+                } else {
+                    currentBlock
+                }
                 drag.start(
-                    block = currentBlock,
-                    blockRoot = coordinates.positionInRoot(),
+                    block = lifted,
+                    blockRoot = blockRoot,
                     blockSize = coordinates.size,
                     fingerRoot = coordinates.localToRoot(press.position),
                     scroll = scroll,
                     density = density,
+                    fromAnytime = fromAnytime,
                 )
                 try {
                     while (true) {
@@ -67,12 +79,19 @@ internal fun Modifier.blockDragGesture(
                         val cancelled = change.isConsumed
                         change.consume()
                         if (!change.pressed) {
-                            val minute = if (cancelled) null else drag.dropMinute(viewConfiguration.touchSlop)
-                            if (minute == null) {
-                                drag.clear()
-                            } else {
-                                drag.place(minute)
-                                currentOnDrop(minute)
+                            when (val target = if (cancelled) null else drag.drop(viewConfiguration.touchSlop)) {
+                                is DropTarget.Timeline -> {
+                                    val minute = target.startMinute
+                                    drag.place(minute)
+                                    drag.dropResizePending = true
+                                    currentOnDrop(LocalTime.of(minute / 60, minute % 60))
+                                }
+                                DropTarget.Anytime -> {
+                                    drag.clear()
+                                    drag.dropResizePending = true
+                                    currentOnDrop(null)
+                                }
+                                null -> drag.clear()
                             }
                             break
                         }

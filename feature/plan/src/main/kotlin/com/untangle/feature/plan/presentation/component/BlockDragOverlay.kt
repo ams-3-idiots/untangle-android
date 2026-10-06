@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -14,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -51,16 +53,71 @@ internal fun BlockDragOverlay(
     }
 }
 
+private enum class DragZone { Timeline, Anytime, Outside }
+
 @Composable
 private fun DragLayer(
     drag: BlockDragState,
     lifted: BlockDragState.Lifted,
     origin: () -> Offset,
 ) {
+    val zone by remember(drag) {
+        derivedStateOf {
+            when {
+                drag.viewport.contains(drag.fingerRoot) -> DragZone.Timeline
+                drag.anytimeArea.contains(drag.fingerRoot) -> DragZone.Anytime
+                else -> DragZone.Outside
+            }
+        }
+    }
+
+    if (zone == DragZone.Anytime || (zone == DragZone.Outside && lifted.fromAnytime)) {
+        AnytimeCardLayer(drag = drag, lifted = lifted, origin = origin)
+    } else {
+        BlockLayer(drag = drag, lifted = lifted, origin = origin, showsTimeLabels = zone == DragZone.Timeline)
+    }
+}
+
+// 가로는 줄 카드 열에 붙이고 세로만 손가락을 따른다. 잡은 높이는 카드 높이 안으로 줄여 손가락이 카드 안에 든다.
+@Composable
+private fun AnytimeCardLayer(
+    drag: BlockDragState,
+    lifted: BlockDragState.Lifted,
+    origin: () -> Offset,
+) {
+    val density = LocalDensity.current
+    val heightPx = with(density) { AnytimeCardHeight.toPx() }
+    val startPx = with(density) { AnytimeCardStart.toPx() }
+    val widthDp = with(density) { (drag.anytimeArea.width - startPx - AnytimeCardEnd.toPx()).toDp() }
+
+    AnytimeCard(
+        title = lifted.block.title,
+        isDone = lifted.block.isDone,
+        onToggleDone = {},
+        onClick = {},
+        modifier = Modifier
+            .offset {
+                val grab = (lifted.startFinger.y - lifted.blockRoot.y).coerceIn(0f, heightPx)
+                IntOffset(
+                    (drag.anytimeArea.left + startPx - origin().x).roundToInt(),
+                    (drag.fingerRoot.y - grab - origin().y).roundToInt(),
+                )
+            }
+            .width(widthDp)
+            .liftedShadow(AnytimeCardShape),
+    )
+}
+
+@Composable
+private fun BlockLayer(
+    drag: BlockDragState,
+    lifted: BlockDragState.Lifted,
+    origin: () -> Offset,
+    showsTimeLabels: Boolean,
+) {
     val startMinute by remember { derivedStateOf { drag.startMinute() } }
     val card = remember(lifted, startMinute) { lifted.block.drawnAt(startMinute) }
     val heightDp = card.heightDp
-    val shadowColor = UntangleTheme.colors.label.strong.copy(alpha = LIFTED_SHADOW_ALPHA)
     val widthDp = with(LocalDensity.current) { lifted.blockSize.width.toDp() }
 
     // 오버레이 원점 기준 들린 블록의 왼쪽 위다. 레이아웃 단계에서만 읽어 손가락이 움직여도 재구성하지 않는다.
@@ -73,15 +130,10 @@ private fun DragLayer(
         modifier = Modifier
             .offset { blockTopLeft().round() }
             .size(widthDp, heightDp.dp)
-            .shadow(
-                elevation = UntangleTheme.dimens.popElevation,
-                shape = UntangleTheme.shapes.md,
-                ambientColor = shadowColor,
-                spotColor = shadowColor,
-            )
-            .clearAndSetSemantics {},
+            .liftedShadow(UntangleTheme.shapes.md),
     )
 
+    if (!showsTimeLabels) return
     val labelLeft: Density.() -> Float = { drag.viewport.left - origin().x + LabelStart.toPx() }
     DragTimeLabel(
         text = clockLabel(timeOf(startMinute)),
@@ -95,6 +147,17 @@ private fun DragLayer(
             IntOffset(labelLeft().roundToInt(), (blockTopLeft().y + heightDp.dp.toPx()).roundToInt())
         },
     )
+}
+
+@Composable
+private fun Modifier.liftedShadow(shape: Shape): Modifier {
+    val shadowColor = UntangleTheme.colors.label.strong.copy(alpha = LIFTED_SHADOW_ALPHA)
+    return shadow(
+        elevation = UntangleTheme.dimens.popElevation,
+        shape = shape,
+        ambientColor = shadowColor,
+        spotColor = shadowColor,
+    ).clearAndSetSemantics {}
 }
 
 // Figma Label/Drag time과 달리 배경을 두지 않는다 — 뒤의 블록이 보이게 하는 사용자 결정이다.

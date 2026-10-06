@@ -19,10 +19,12 @@ private class Piece(val task: PlanTask, val start: Int, val end: Int) {
     fun overlaps(other: Piece): Boolean = start < other.end && other.start < end
 }
 
+internal val dropOrder: Comparator<PlanTask> = compareBy({ it.droppedAt ?: it.createdAt }, { it.id })
+
 internal fun placeBlocks(
     day: LocalDate,
     tasks: List<PlanTask>,
-    order: Comparator<PlanTask> = compareBy({ it.droppedAt ?: it.createdAt }, { it.id }),
+    order: Comparator<PlanTask> = dropOrder,
 ): List<BlockPlacement> =
     tasks.mapNotNull { it.pieceOn(day) }
         .sortedWith(compareBy<Piece> { it.start }.thenBy(order) { it.task })

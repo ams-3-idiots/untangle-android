@@ -188,7 +188,8 @@ internal class PlanViewModel @Inject constructor(
 
     override fun reduce(state: PlanContract.State, event: PlanContract.Event): PlanContract.State =
         when (event) {
-            is PlanContract.Event.DayLoaded -> state.copy(day = event.day, tasks = event.tasks)
+            is PlanContract.Event.DayLoaded ->
+                state.copy(day = event.day, tasks = event.tasks, pendingStarts = state.stillPending(event))
             is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
             is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
@@ -205,12 +206,27 @@ internal class PlanViewModel @Inject constructor(
                     ),
                 )
             is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
+            is PlanContract.Event.TaskDropped ->
+                state.copy(pendingStarts = state.pendingStarts + (event.taskId to event.startTime))
+            // 대기 값이 그 놓기의 값일 때만 지워, 같은 할 일을 다른 시각으로 다시 놓았으면 뒤의 놓기를 남긴다.
+            is PlanContract.Event.DropReverted ->
+                if (state.pendingStarts.containsKey(event.taskId) && state.pendingStarts[event.taskId] == event.startTime) {
+                    state.copy(pendingStarts = state.pendingStarts - event.taskId)
+                } else {
+                    state
+                }
             is PlanContract.Event.EditOpened -> state.copy(edit = event.edit)
             PlanContract.Event.EditClosed -> state.copy(edit = null)
             is PlanContract.Event.DraftChanged -> state.copy(edit = state.edit?.copy(draft = event.draft))
             PlanContract.Event.DiscardPromptOpened -> state.copy(edit = state.edit?.copy(isDiscardDialogVisible = true))
             PlanContract.Event.DiscardPromptClosed -> state.copy(edit = state.edit?.copy(isDiscardDialogVisible = false))
         }
+
+    private fun PlanContract.State.stillPending(event: PlanContract.Event.DayLoaded): Map<String, LocalTime?> {
+        if (event.day != day) return emptyMap()
+        val emitted = event.tasks.associateBy { it.id }
+        return pendingStarts.filter { (id, start) -> emitted[id]?.let { it.startTime != start } == true }
+    }
 
     private fun selectDay(day: LocalDate) {
         if (day == currentState.selectedDay) return
@@ -365,8 +381,9 @@ internal class PlanViewModel @Inject constructor(
         }
     }
 
-    private fun dropTask(taskId: String, startTime: LocalTime) {
+    private fun dropTask(taskId: String, startTime: LocalTime?) {
         val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
+        dispatch(PlanContract.Event.TaskDropped(task.id, startTime))
         viewModelScope.launch {
             runCatchingCancellable {
                 planRepository.placeTask(
@@ -375,17 +392,20 @@ internal class PlanViewModel @Inject constructor(
                     startTime,
                     EstimatedMinutesWrite.Keep,
                     ReminderMove.Shift,
-                    DroppedAtWrite.Stamp,
+                    if (startTime == null) DroppedAtWrite.Keep else DroppedAtWrite.Stamp,
                 )
             }
-                .onSuccess { placed ->
-                    if (placed == null) setSideEffect(PlanContract.SideEffect.DropFailed(task.id))
-                }
+                .onSuccess { placed -> if (placed == null) revertDrop(task.id, startTime) }
                 .onFailure {
                     crashReporter.recordException(it)
-                    setSideEffect(PlanContract.SideEffect.DropFailed(task.id))
+                    revertDrop(task.id, startTime)
                 }
         }
+    }
+
+    private fun revertDrop(taskId: String, startTime: LocalTime?) {
+        dispatch(PlanContract.Event.DropReverted(taskId, startTime))
+        setSideEffect(PlanContract.SideEffect.DropFailed(taskId))
     }
 
     // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 접힘 상태는 그대로 남는다.

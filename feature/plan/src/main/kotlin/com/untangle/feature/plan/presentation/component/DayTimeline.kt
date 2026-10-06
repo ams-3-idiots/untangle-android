@@ -26,6 +26,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -77,7 +79,7 @@ private val HourLabelWidth = 56.dp
 private val HourLabelHeight = 14.dp
 private val NowLineThickness = 2.dp
 private val NowDotSize = 8.dp
-private val TimelineVerticalPadding = 16.dp
+internal val TimelineVerticalPadding = 16.dp
 private val TimelineHeight = minutesToDp(MINUTES_PER_DAY).dp
 private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 
@@ -85,9 +87,9 @@ private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 private val EdgeScrollBand = 48.dp
 private const val EDGE_DWELL_MS = 300L
 private val EdgeScrollSpeed = 320.dp
-private const val DRAG_SOURCE_ALPHA = 0.3f
-private val DropZoneStrokeWidth = 1.dp
-private val DropZoneDash = 4.dp
+internal const val DRAG_SOURCE_ALPHA = 0.3f
+internal val DropZoneStrokeWidth = 1.dp
+internal val DropZoneDash = 4.dp
 
 @Composable
 internal fun DayTimeline(
@@ -97,7 +99,7 @@ internal fun DayTimeline(
     drag: BlockDragState,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(state.day, state.tasks) { state.blocks }
+    val blocks = remember(state.day, state.tasks, state.pendingStarts) { state.blocks }
     val now = rememberNow()
     val nowDate = now.toLocalDate()
     val nowMinute = state.nowMinute(now)
@@ -128,7 +130,12 @@ internal fun DayTimeline(
 
             DisposableEffect(Unit) { onDispose { drag.clear() } }
 
-            // 화면은 observeDay 재방출로 갱신되므로 반영 전에 지우면 블록이 원래 자리로 튄다(쓰기 실패는 PlanRoute가 지운다).
+            DisposableEffect(scrollState) {
+                drag.timelineScroll = scrollState
+                onDispose { drag.timelineScroll = null }
+            }
+
+            // 놓은 블록은 방출이 같은 시각을 실을 때까지 놓은 자리에 둔다. 언제든지 줄에서 온 카드는 방출 전 시각이 null이라 곧바로 지우고 pendingStarts가 그린다(쓰기 실패는 PlanRoute가 지운다).
             LaunchedEffect(state.tasks, drag.placedStartMinute) {
                 val placed = drag.placedStartMinute ?: return@LaunchedEffect
                 val taskId = drag.lifted?.block?.taskId ?: return@LaunchedEffect
@@ -160,17 +167,28 @@ internal fun DayTimeline(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(UntangleTheme.colors.background.basic)
+                    // 줄 높이가 바뀐 만큼(drag.timelineShiftPx) 배치 전에 스크롤해 같은 프레임에 내용의 화면 위치를 지킨다(화면 y = top - scroll + 오프셋).
+                    // 목표는 측정 전 값으로 잡아야 측정이 새 maxValue로 깎은 값과 겹치지 않고, 측정 뒤에 맞춰야 줄이 늘 때 늘어난 maxValue를 쓴다.
+                    // ponytail: 레이아웃 중에는 SaveScroll을 보내지 않아 놓은 뒤 스크롤 없이 탭을 떠나면 복원 위치가 줄 높이 변화만큼 다르다.
+                    // 스크롤 값은 관찰하지 않고 읽고 써서, 스크롤할 때마다 이 노드가 다시 측정되지 않게 한다.
+                    .layout { measurable, constraints ->
+                        val shift = drag.timelineShiftPx
+                        drag.timelineShiftPx = 0
+                        val before = Snapshot.withoutReadObservation { scrollState.value }
+                        val placeable = measurable.measure(constraints)
+                        if (shift != 0) {
+                            Snapshot.withoutReadObservation { scrollState.dispatchRawDelta((before + shift - scrollState.value).toFloat()) }
+                        }
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    }
                     .verticalScroll(scrollState),
             ) {
                 DayTimelineBody(
                     blocks = blocks,
                     nowMinute = nowMinute,
                     drag = drag,
-                    scrollState = scrollState,
                     onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
-                    onDropTask = { taskId, minute ->
-                        onIntent(PlanContract.Intent.DropTask(taskId, LocalTime.of(minute / 60, minute % 60)))
-                    },
+                    onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
                     onOpenTask = onOpenTask,
                 )
             }
@@ -209,9 +227,8 @@ private fun DayTimelineBody(
     blocks: List<PlanContract.TimelineBlock>,
     nowMinute: Int?,
     drag: BlockDragState,
-    scrollState: ScrollState,
     onToggleDone: (String) -> Unit,
-    onDropTask: (taskId: String, startMinute: Int) -> Unit,
+    onDropTask: (taskId: String, startTime: LocalTime?) -> Unit,
     onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -249,8 +266,7 @@ private fun DayTimelineBody(
                             Modifier.blockDragGesture(
                                 block = block,
                                 drag = drag,
-                                scroll = scrollState,
-                                onDrop = { minute -> onDropTask(block.taskId, minute) },
+                                onDrop = { startTime -> onDropTask(block.taskId, startTime) },
                             )
                         } else {
                             Modifier
@@ -424,7 +440,6 @@ private fun TimelinePreviewFrame(
                 blocks = blocks,
                 nowMinute = nowMinute,
                 drag = drag,
-                scrollState = scrollState,
                 onToggleDone = {},
                 onDropTask = { _, _ -> },
                 onOpenTask = {},

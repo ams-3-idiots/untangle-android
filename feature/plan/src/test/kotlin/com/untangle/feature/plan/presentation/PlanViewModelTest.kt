@@ -558,6 +558,213 @@ class PlanViewModelTest {
         coVerify(exactly = 0) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
     }
 
+    private fun holdWrite() = CompletableDeferred<PlacedPlanTask?>().also { write ->
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } coAnswers { write.await() }
+    }
+
+    @Test
+    fun `소요시간 없는 카드를 놓으면 쓰기 전에 60분 블록이 생기고 줄에서 빠진다`() {
+        val viewModel = viewModel(task("a", estimated = null))
+        holdWrite()
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+
+        assertThat(viewModel.block("a").startMinute).isEqualTo(900)
+        assertThat(viewModel.block("a").blockMinutes).isEqualTo(60)
+        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(heightOf(60))
+        assertThat(viewModel.anytimeRow.tasks).isEmpty()
+        coVerify(exactly = 1) {
+            repository.placeTask(
+                "a",
+                DAY,
+                LocalTime.of(15, 0),
+                EstimatedMinutesWrite.Keep,
+                ReminderMove.Shift,
+                DroppedAtWrite.Stamp,
+            )
+        }
+    }
+
+    @Test
+    fun `블록을 줄에 놓으면 쓰기 전에 블록이 사라지고 줄의 원래 자리에 선다`() {
+        val viewModel = viewModel(task("b"), task("a", start = "10:00"), task("c"))
+        holdWrite()
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", null))
+
+        assertThat(viewModel.blocks).isEmpty()
+        assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("b", "a", "c").inOrder()
+        coVerify(exactly = 1) {
+            repository.placeTask("a", DAY, null, EstimatedMinutesWrite.Keep, ReminderMove.Shift, DroppedAtWrite.Keep)
+        }
+    }
+
+    @Test
+    fun `다른 할 일의 방출이 먼저 와도 놓은 자리를 지킨다`() {
+        val viewModel = viewModel(task("a"), task("b", start = "09:00"))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+
+        dayFlow(DAY).value = listOf(task("a"), task("b", start = "09:00", isDone = true))
+
+        assertThat(viewModel.block("a").startMinute).isEqualTo(900)
+        assertThat(viewModel.anytimeRow.tasks).isEmpty()
+        assertThat(viewModel.state.pendingStarts).containsExactly("a", LocalTime.of(15, 0))
+    }
+
+    @Test
+    fun `놓은 시각이 방출되면 대기 값이 비고 블록은 방출된 값으로 남는다`() {
+        val viewModel = viewModel(task("a"))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+
+        dayFlow(DAY).value = listOf(task("a", start = "15:00", droppedAt = "2026-10-06T00:00:00.000Z"))
+
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.block("a").startMinute).isEqualTo(900)
+        assertThat(viewModel.anytimeRow.tasks).isEmpty()
+    }
+
+    @Test
+    fun `시각을 지운 방출이 오면 대기 값이 빈다`() {
+        val viewModel = viewModel(task("a", start = "10:00"))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", null))
+
+        dayFlow(DAY).value = listOf(task("a"))
+
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.blocks).isEmpty()
+        assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `놓기 쓰기가 실패하면 원래 자리로 돌아가고 돌아가는 사이드 이펙트를 낸다`() = runTest {
+        val viewModel = viewModel(task("a"))
+        val write = holdWrite()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+            assertThat(viewModel.block("a").startMinute).isEqualTo(900)
+
+            write.completeExceptionally(IllegalStateException("disk"))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.blocks).isEmpty()
+        assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `놓을 행이 없으면 원래 자리로 돌아가고 돌아가는 사이드 이펙트를 낸다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:00"))
+        val write = holdWrite()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", null))
+            assertThat(viewModel.blocks).isEmpty()
+
+            write.complete(null)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.block("a").startMinute).isEqualTo(600)
+        assertThat(viewModel.anytimeRow.tasks).isEmpty()
+    }
+
+    @Test
+    fun `같은 할 일을 다시 놓은 뒤 앞선 놓기가 실패해도 뒤의 놓은 자리를 지킨다`() = runTest {
+        val viewModel = viewModel(task("a"))
+        val firstWrite = holdWrite()
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+            holdWrite()
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(16, 0)))
+
+            firstWrite.completeExceptionally(IllegalStateException("disk"))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.state.pendingStarts).containsExactly("a", LocalTime.of(16, 0))
+        assertThat(viewModel.block("a").startMinute).isEqualTo(960)
+        assertThat(viewModel.anytimeRow.tasks).isEmpty()
+    }
+
+    @Test
+    fun `줄에 다시 놓은 뒤 앞선 시각 놓기가 실패해도 줄에 놓은 자리를 지킨다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:00"))
+        val firstWrite = holdWrite()
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+            holdWrite()
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", null))
+
+            firstWrite.complete(null)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.state.pendingStarts).containsExactly("a", null)
+        assertThat(viewModel.blocks).isEmpty()
+        assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `대기 중인 할 일이 방출에서 사라지면 대기 값이 빈다`() {
+        val viewModel = viewModel(task("a"), task("b", start = "09:00"))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+
+        dayFlow(DAY).value = listOf(task("b", start = "09:00"))
+
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.blocks.map { it.taskId }).containsExactly("b")
+    }
+
+    @Test
+    fun `날짜가 바뀌면 대기 값을 비운다`() {
+        val viewModel = viewModel(task("a"))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+
+        assertThat(viewModel.state.day).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+    }
+
+    @Test
+    fun `겹친 블록 사이에 놓으면 놓은 블록이 마지막 칸에 서고 방출 뒤에도 칸이 같다`() {
+        val viewModel = viewModel(
+            task("a", order = 0),
+            task("x", start = "10:00", order = 1),
+            task("y", start = "10:00", order = 2),
+        )
+        holdWrite()
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(10, 30)))
+
+        assertThat(viewModel.block("x").column).isEqualTo(0)
+        assertThat(viewModel.block("y").column).isEqualTo(1)
+        assertThat(viewModel.block("a").column).isEqualTo(2)
+        assertThat(viewModel.blocks.map { it.columnCount }).containsExactly(3, 3, 3)
+
+        dayFlow(DAY).value = listOf(
+            task("a", start = "10:30", order = 0, droppedAt = "2026-10-06T00:00:00.000Z"),
+            task("x", start = "10:00", order = 1),
+            task("y", start = "10:00", order = 2),
+        )
+
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.block("a").column).isEqualTo(2)
+        assertThat(viewModel.blocks.map { it.columnCount }).containsExactly(3, 3, 3)
+    }
+
     @Test
     fun `OpenSettings는 설정 화면으로 이동하는 사이드 이펙트를 낸다`() = kotlinx.coroutines.test.runTest {
         val viewModel = viewModel(task("a"))
@@ -1198,11 +1405,15 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `담을 할 일이 없으면 언제든지 줄은 null이다`() {
+    fun `담을 할 일이 없어도 언제든지 줄은 빈 채로 있고 저장값이 접힘이어도 접히지 않는다`() {
+        collapsedFlow.value = true
         val viewModel = viewModel(task("timed", start = "09:00"), task("prev", plannedFor = DAY.minusDays(1)))
 
-        assertThat(viewModel.state.anytime).isNull()
-        assertThat(viewModel().state.anytime).isNull()
+        assertThat(viewModel.anytimeRow.tasks).isEmpty()
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(0)
+        assertThat(viewModel.anytimeRow.showsToggle).isFalse()
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+        assertThat(viewModel().anytimeRow.tasks).isEmpty()
     }
 
     @Test
@@ -1338,7 +1549,7 @@ class PlanViewModelTest {
         assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(1)
     }
 
-    private val PlanViewModel.anytimeRow get() = checkNotNull(state.anytime)
+    private val PlanViewModel.anytimeRow get() = state.anytime
 
     private fun stubAdd(result: AddedPlanTask = AddedPlanTask("new", isReminderRejected = false)) {
         coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } returns result

@@ -61,8 +61,11 @@ fun PlanRoute(
                 is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
                 is PlanContract.SideEffect.OpenTodoFromReminder -> onOpenTodoFromReminder(effect.id)
                 // 놓기 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
-                is PlanContract.SideEffect.DropFailed ->
+                // 되돌림이 언제든지 줄 높이를 되돌리므로 그 변화도 타임라인 스크롤로 갚는다.
+                is PlanContract.SideEffect.DropFailed -> {
+                    drag.dropResizePending = true
                     if (drag.placedStartMinute != null && drag.lifted?.block?.taskId == effect.taskId) drag.clear()
+                }
             }
         }
     }
