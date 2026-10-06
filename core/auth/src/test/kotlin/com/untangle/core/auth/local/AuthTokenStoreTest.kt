@@ -13,12 +13,17 @@ import com.untangle.core.auth.AuthTokens
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okio.Buffer
 import okio.BufferedSource
@@ -34,6 +39,7 @@ import java.io.File
 import java.io.IOException
 
 /** 파일·키 이름은 설치된 기기에 쓰인 wire 문자열이라 본체 상수 대신 리터럴로 복제한다. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AuthTokenStoreTest {
 
     private companion object {
@@ -111,6 +117,31 @@ class AuthTokenStoreTest {
 
         assertThat(store.session.first()?.userId).isNull()
         assertThat(dataStore.data.first()[USER_ID_KEY]).isNull()
+    }
+
+    @Test
+    fun `onlyIf는 큐에서 차례가 온 뒤 변환 안에서 평가된다`() = runTest {
+        store.write(TOKENS)
+        val entered = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val blocker = launch {
+            dataStore.edit {
+                entered.complete(Unit)
+                gate.await()
+            }
+        }
+        entered.await()
+        var wanted = true
+        val queued = launch {
+            store.write(TOKENS.copy(accessToken = "access-2", refreshToken = "refresh-2")) { wanted }
+        }
+        // 막는 edit 뒤 큐에 들어간 뒤에야 조건을 뒤집는다 — 호출 시점에 평가하면 true로 통과해 쓴다.
+        runCurrent()
+        wanted = false
+        gate.complete(Unit)
+        joinAll(blocker, queued)
+
+        assertThat(store.session.first()).isEqualTo(TOKENS)
     }
 
     @Test

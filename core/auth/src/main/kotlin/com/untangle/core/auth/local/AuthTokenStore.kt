@@ -26,8 +26,10 @@ internal class AuthTokenStore(private val dataStore: DataStore<Preferences>) {
 
     val session: Flow<AuthTokens?> = dataStore.data.map { it.toAuthTokens() }
 
-    suspend fun write(tokens: AuthTokens) {
+    // onlyIf는 변환 안에서 평가해야 끼어든 clear·새 쓰기를 옛 세션이 덮지 않는다.
+    suspend fun write(tokens: AuthTokens, onlyIf: () -> Boolean = { true }) {
         dataStore.edit { prefs ->
+            if (!onlyIf()) return@edit
             prefs[ACCESS_TOKEN] = tokens.accessToken
             prefs[REFRESH_TOKEN] = tokens.refreshToken
             val userId = tokens.userId
