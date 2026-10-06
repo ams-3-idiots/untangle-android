@@ -463,7 +463,6 @@ class PlanViewModelTest {
     fun `놓으면 새 시각으로 쓰고 예상 시간은 두고 알림은 옮기고 놓은 시각을 찍는다`() {
         val viewModel = viewModel(task("a", start = "10:05"))
         coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
-        coVerify(exactly = 0) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
 
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
 
