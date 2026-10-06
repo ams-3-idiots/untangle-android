@@ -45,6 +45,7 @@
 
 ## 관례·함정
 - ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 `SideEffect.Navigate(...)` → Route가 `onNavigate`로 hoist(피처는 백스택·오버레이 개폐를 모른다). 챗 자동 오픈도 쪼개기·회고 CTA의 챗 진입과 **같은 통로**다.
+- **챗 자동 오픈은 홈이 `Empty`로 보이는 것만으로는 부족하다.** 홈은 날짜 없는 할 일만 읽어서 오늘 할 일을 계획 탭에만 둔 사용자도 `Empty`다 — `TodoRepository.hasTodayTodos()`(논리적 오늘에 놓인 상위 할 일, 활성·완료 포함·보관·삭제 제외)도 false일 때만 연다. `Loading`·`Success`에서는 조회하지 않는다. 조회가 도는 사이 홈이 채워질 수 있어, 조회 뒤 홈이 아직 `Empty`인지 다시 보고 그 뒤 마지막에 `ChatAutoOpenGate`를 소비한다. `feature:plan`에 기대지 않고 이 저장소 질의로 답한다.
 - **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. 수동 하위작업도 편집 저장 성공 후 `task_created(source=manual, parent_id)`로 기록하며, 초안 ID는 계측에 쓰지 않는다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, 홈 스냅샷에 없으면 false다.
 - **하루 계산은 core:common 한 곳** — 날짜가 필요하면 `LocalDate.now()`가 아니라 `logicalToday()`/`logicalTodayKey()`를 쓴다(회고 화면의 날짜 표기 포함). 따로 계산하면 `planned_for` 축과 화면 날짜가 갈라질 수 있다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
@@ -62,7 +63,7 @@
 
 **홈 관찰(read)**: `observeHomeTasks()`가 날짜 없는(`planned_for` null) 부모(active·done)와 그 하위작업을 **DAO 한 방출**로 받아 부모/자식으로 나눠 `Todo.subtasks`에 붙인 스트림 하나를 낸다.
 - **반드시 한 Flow여야 한다** — 부모 active/done이나 하위작업을 따로 관찰해 합치면 status 전이 때 한 행이 양쪽에 동시에 존재하는 중간 상태가 새고, id를 key로 그리는 `LazyColumn`이 중복 key로 죽는다.
-- 날짜가 있는 부모는 오늘이어도 읽지 않는다(계획 탭 몫). 완료한 부모는 기기 시간대 오늘 0시 이후 `completed_at`만 읽는다 — 그 0시를 UTC ISO 밀리초로 바꿔 `observeHome(doneSince)`에 넘기고, 상한은 두지 않는다.
+- 홈 목록은 날짜가 있는 부모를 오늘이어도 읽지 않는다(계획 탭 몫) — 오늘 날짜 부모의 유무를 읽는 곳은 챗 자동 오픈 판정(`hasTodayTodos`)뿐이다. 완료한 부모는 기기 시간대 오늘 0시 이후 `completed_at`만 읽는다 — 그 0시를 UTC ISO 밀리초로 바꿔 `observeHome(doneSince)`에 넘기고, 상한은 두지 않는다.
 - 0시는 구독 시점에 고정된다 — **앱을 켜 둔 채 자정을 넘기면 어제 완료한 할 일이 다음 구독까지 남는다**(살아 있는 시계를 흘리는 복잡도가 이득보다 커서 허용).
 - 하위작업과 보관함은 **부모 상태·날짜 무필터**(하위작업은 읽는 부모의 자식이면 status·날짜와 관계없이 실린다 — 하위작업 쓰기(`add`)는 오늘을 찍어 날짜 없는 부모와 날짜가 다르다. 보관함은 전 기간을 모아 보는 화면).
 - **active/done 구분·개수·화면 정렬은 presentation `List<Todo>.toUiState`가 한다.**
