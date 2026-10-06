@@ -214,8 +214,7 @@ private fun SubtaskRow(subtask: SubtaskUiState) {
 private val RowMinTouchTarget = 44.dp
 
 /**
- * 행 전체 = 토글. `pressScale`은 raw pointerInput이라 TalkBack이 활성화할 수 없어 쓰지 않는다
- * (클릭 시맨틱이 붙는 `clickable`). ripple 대신 무표시 — 상태 변화는 체크 글리프가 말한다.
+ * 행 전체 = 토글. ripple 대신 무표시 — 상태 변화는 체크 글리프가 말한다.
  */
 @Composable
 private fun Modifier.rowToggleClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier {

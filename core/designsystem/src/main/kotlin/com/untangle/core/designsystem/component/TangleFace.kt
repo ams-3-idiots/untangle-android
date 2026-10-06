@@ -93,7 +93,7 @@ private fun TangleFaceFabPreview() {
                 .padding(16.dp)
                 .size(fabSize)
                 .clip(CircleShape)
-                .pressScale(pressedScale = UntangleDimens.PRESS_SCALE_CONTROL, onClick = {}),
+                .pressScaleClickable(onClick = {}, pressedScale = UntangleDimens.PRESS_SCALE_CONTROL),
         ) {
             TangleFace(eyesUp = true, size = fabSize)
         }
