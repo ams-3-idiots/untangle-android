@@ -87,7 +87,6 @@ private val MenuItemPaddingH = 12.dp
 private val MenuCheckSize = 20.dp
 private val MenuArrowSize = 16.dp
 
-private const val MINUTE_STEP = 5
 private const val MINUTES_PER_HOUR = 60
 private const val REMINDER_WHEEL_MAX_HOURS = 23
 
@@ -165,7 +164,7 @@ internal fun StartTimeRow(
             onClick = {
                 onBeforeOpen()
                 // 휠을 연 순간 시간 줄에 값이 보여야 해서 시각이 없으면 먼저 채운다. 시계는 이 클릭에서만 읽는다.
-                if (startTime == null) onChange(defaultWheelTime())
+                if (startTime == null) onChange(defaultReminderTime())
                 wheelOpen = true
             },
             pressedScale = UntangleDimens.PRESS_SCALE_CARD,
@@ -190,7 +189,6 @@ internal fun StartTimeRow(
                         time = startTime,
                         onSelect = onChange,
                         onDismissRequest = { wheelOpen = false },
-                        minuteStep = MINUTE_STEP,
                     )
                 }
             }
@@ -370,11 +368,6 @@ private fun reminderLabel(minutes: Int): String = when {
         minutes / MINUTES_PER_HOUR,
         minutes % MINUTES_PER_HOUR,
     )
-}
-
-private fun defaultWheelTime(): LocalTime {
-    val time = defaultReminderTime()
-    return time.withMinute(time.minute / MINUTE_STEP * MINUTE_STEP)
 }
 
 @Preview(showBackground = true, widthDp = 402)

@@ -11,7 +11,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,7 +24,6 @@ import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 import java.time.LocalTime
-import kotlin.math.abs
 
 private val WHEEL_COLUMN_WIDTH = 80.dp
 internal val WHEEL_POPUP_HEIGHT = 224.dp
@@ -33,26 +31,24 @@ internal val WHEEL_POPUP_PADDING = 20.dp
 
 private val HOUR_OPTIONS: List<Int> = (1..12).toList()
 
+private val MINUTE_OPTIONS: List<Int> = (0..59).toList()
+
 /**
- * 오전/오후·시·분 세 열의 시각 앵커 팝업. 정본 732:530.
+ * 오전/오후·시·분(1분 단위) 세 열의 시각 앵커 팝업. 정본 732:530.
  *
  * `DropdownMenu` 안에서 고정 크기로 감싼다 — 무제한 높이 측정이 휠의 `BoxWithConstraints`를
  * 폴백시키고, `LazyColumn`은 intrinsic 측정을 지원하지 않는다.
- * 눈금 밖의 [time] 분은 가장 가까운 눈금으로 붙인다 — 휠은 목록에 없는 값이면 첫 항목으로 튄다.
- * [onSelect]는 휠을 돌려 멈췄을 때만 부르므로, 붙인 눈금은 돌리기 전까지 값으로 나가지 않는다.
+ * [onSelect]는 휠을 돌려 멈췄을 때만 부른다.
  */
 @Composable
 fun ClockWheelPopup(
     time: LocalTime,
     onSelect: (LocalTime) -> Unit,
     onDismissRequest: () -> Unit,
-    minuteStep: Int = 1,
 ) {
-    require(minuteStep > 0 && 60 % minuteStep == 0) { "minuteStep must divide 60: $minuteStep" }
-    val minuteOptions = remember(minuteStep) { (0 until 60 step minuteStep).toList() }
     val isPm = isAfternoon(time)
     val selectedHour = clockHour12(time)
-    val selectedMinute = minuteOptions.minBy { abs(it - time.minute) }
+    val selectedMinute = time.minute
 
     fun emit(pm: Boolean, hour: Int, minute: Int) {
         val hour24 = when {
@@ -100,7 +96,7 @@ fun ClockWheelPopup(
                 )
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
-                    items = minuteOptions,
+                    items = MINUTE_OPTIONS,
                     selected = selectedMinute,
                     onSelect = { emit(isPm, selectedHour, it) },
                     label = { stringResource(R.string.ui_wheel_minute_two_digit, it) },
@@ -165,7 +161,7 @@ private fun ClockWheelPopupPreview() {
                 )
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
-                    items = (0 until 60 step 5).toList(),
+                    items = MINUTE_OPTIONS,
                     selected = 0,
                     onSelect = {},
                     label = { stringResource(R.string.ui_wheel_minute_two_digit, it) },
