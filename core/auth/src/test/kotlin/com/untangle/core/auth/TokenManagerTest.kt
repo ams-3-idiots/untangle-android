@@ -330,6 +330,31 @@ class TokenManagerTest {
     }
 
     @Test
+    fun `persist - 호출 스코프가 걷혀도 실패한 쓰기를 재시도한다`() = runTest {
+        // cache.set이 인증 게이트를 뒤집어 로그인 스코프가 걷히는 상황 — 취소가 IOException catch를
+        // 지나치면 재시도 없이 파일엔 옛 세션이 남는다.
+        val manager = tokenManager()
+        val job = Job()
+        var failed = false
+        coEvery { store.write(any(), any()) } coAnswers {
+            if (!failed) {
+                failed = true
+                job.cancel()
+                currentCoroutineContext().ensureActive()
+                throw IOException("disk full")
+            }
+            if (secondArg<() -> Boolean>()()) persisted.value = firstArg()
+        }
+
+        CoroutineScope(UnconfinedTestDispatcher(testScheduler) + job)
+            .launch { manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH)) }
+        advanceTimeBy(WRITE_RETRY_MS)
+        runCurrent()
+
+        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH))
+    }
+
+    @Test
     fun `refresh - 서버가 토큰을 거절하면 메모리와 영속 사본을 모두 비우고 null`() = runTest {
         // 대조군: 위 두 건이 "항상 유지"로 무너지면 회수된 세션이 영영 남는다.
         persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)

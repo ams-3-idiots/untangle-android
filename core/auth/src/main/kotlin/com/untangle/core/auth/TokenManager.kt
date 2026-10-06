@@ -159,7 +159,9 @@ class TokenManager internal constructor(
         cache.set(session)
         pending.set(session)
         try {
-            store.write(session)
+            // cache.set이 게이트를 뒤집어 호출자 스코프가 걷혀도 쓰기가 재시도 없이 끊기지 않게 한다.
+            // onlyIf: pending.set과 큐 진입 사이에 낀 forgetSession의 clear를 이 세션이 덮지 않는다.
+            withContext(NonCancellable) { store.write(session) { pending.get() === session } }
             pending.compareAndSet(session, null)
         } catch (e: IOException) {
             retryWrite(session)
@@ -173,9 +175,7 @@ class TokenManager internal constructor(
                 try {
                     store.write(session) { pending.get() === session }
                     pending.compareAndSet(session, null)
-                } catch (e: IOException) {
-                    // 다음 주기에 다시 시도한다.
-                }
+                } catch (e: IOException) {}
             }
         }
     }
