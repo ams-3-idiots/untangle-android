@@ -14,7 +14,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수·모션)와 **
 
 - **`UntangleTheme`은 토큰을 CompositionLocal로 직행 제공하고 `MaterialTheme`는 bare wrapper다** — 브랜드 토큰이 M3 슬롯을 거치지 않으므로 M3-native 위젯(`ModalBottomSheet` 등)을 쓸 땐 containerColor·scrimColor 등을 호출부가 토큰으로 **명시**해야 한다(안 주면 M3 기본 보라가 샌다).
 - **모션 토큰**(`UntangleMotion`): 값을 직접 쓰지 말고 `motion.spec(...)`을 쓴다 — 이징을 함께 내주므로 호출부가 감속 곡선을 빠뜨릴 수 없다. 화면 전환 조립(Nav3 `ContentTransform`)은 app 소유(`ScreenTransitions.kt`)이고 designsystem은 Nav3를 모른다.
-- **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플)은 순수 색 슬롯이라 도메인을 모른다.
+- **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플)은 순수 색 슬롯이라 도메인을 모른다. `redVivid`(Figma `Red/Vivid`)도 같다 — 어디에 쓰는지는 호출부가 정한다(지금은 `feature:todo`의 밀기 삭제 버튼).
 - `UntangleIcons` getter KDoc의 Figma node id는 재export 시 대조 앵커다 — 아이콘을 갈아끼울 때 함께 갱신한다.
 - **`UntangleBottomBar`는 라우트를 모른다** — 슬롯 API(`UntangleBottomBar { UntangleBottomBarItem …; UntangleBottomBarTangleItem }`)라 어떤 항목을 어떤 순서로 둘지와 이동은 app(`navigation/TopLevelNavItem`, `MainActivity`)이 정한다.
 - `TangleFace`는 정사각을 채운다. 원형이 필요하면 **호출부에서 클립**한다(designsystem은 shape를 강제하지 않는다).
@@ -37,7 +37,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수·모션)와 **
 ## 관례
 - 모든 컴포넌트는 stateless + slot API, Preview 동반.
 - 색·치수 하드코딩 금지 → 테마 토큰 경유.
-- **가장 추상화된 계층이라 한 컴포넌트만 쓰는 값은 올리지 않는다** — 한 컴포넌트 전용 치수·상수·유틸은 그 컴포넌트 파일의 private로 둔다(`UntangleCard`의 `ACCENT_STRIPE_WIDTH`, `UntangleBottomSheet`의 `SHEET_HANDLE_WIDTH/HEIGHT`). `UntangleDimens`에는 둘 이상이 쓰는 값만 둔다(`PRESS_SCALE_CARD`는 `UntangleCard`와 `feature:plan`의 `DateSheet`가 쓴다). 호출처가 없는 아톰은 두지 않고 지운다.
+- **가장 추상화된 계층이라 한 컴포넌트만 쓰는 값은 올리지 않는다** — 한 컴포넌트 전용 치수·상수·유틸은 그 컴포넌트 파일의 private로 둔다(`UntangleCard`의 `ACCENT_STRIPE_WIDTH`, `UntangleBottomSheet`의 `SHEET_HANDLE_WIDTH/HEIGHT`). `UntangleDimens`에는 둘 이상이 쓰는 값만 둔다(`PRESS_SCALE_CARD`는 `UntangleCard`·`core:ui`의 `DateSheet`와 일정 줄·`feature:plan` 수정 시트가 쓴다). 호출처가 없는 아톰은 두지 않고 지운다.
 - **의도적 light-only** — 다크 스킴 파라미터가 없다. 다크 모드는 토큰 계층 재설계가 선행돼야 하는 별도 결정.
 - 디자이너 확인 대기 값(shapes 근사 스냅·색 시맨틱 단계·모션 값)은 `docs/design/designer-token-mapping-confirmation.md`에 등재돼 있다 — 그 슬롯을 바꿀 땐 먼저 대조.
 

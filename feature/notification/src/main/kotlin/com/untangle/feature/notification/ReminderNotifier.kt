@@ -90,7 +90,7 @@ internal class SystemReminderNotifier @Inject constructor(
         return context.getString(R.string.notification_reminder_body_ahead, leadLabel(start.leadMinutes), startLabel)
     }
 
-    /** `feature:plan`의 `reminderLabel`을 의존 없이 복제한 분기와 문자열이다 — 한쪽을 고치면 다른 쪽도 고친다. */
+    /** `core:ui`의 `reminderLabel`을 의존 없이 복제한 분기와 문자열이다 — 한쪽을 고치면 다른 쪽도 고친다. */
     private fun leadLabel(minutes: Int): String = when {
         minutes == MINUTES_PER_DAY -> context.getString(R.string.notification_reminder_lead_day)
         minutes % MINUTES_PER_HOUR == 0 ->

@@ -32,7 +32,7 @@
 ## 함정
 - **수신자에서 코루틴을 돌리면 `goAsync()` + `finish()`** — 짝을 놓치면 브로드캐스트가 끝나기 전에 프로세스가 정리된다.
 - **여는 Activity는 FQCN 문자열**(`com.untangle.app.MainActivity`) — 이 모듈은 `app`을 의존할 수 없다. Activity 리네임 시 동반 수정 대상이다.
-- **간격 문구는 `feature:plan`의 `reminderLabel`(`ScheduleRows.kt`)과 같은 분기(하루·N시간·N분·N시간 M분)를 의존 없이 중복한다**(`feature ↛ feature`) — 한쪽의 분기나 문자열이 바뀌면 다른 쪽도 함께 고친다.
+- **간격 문구는 `core:ui`의 `reminderLabel`(`ScheduleRows.kt`, private 컴포저블)과 같은 분기(하루·N시간·N분·N시간 M분)를 의존 없이 중복한다**(화면 없는 피처라 `core:ui`를 의존하지 않는다) — 한쪽의 분기나 문자열이 바뀌면 다른 쪽도 함께 고친다.
 - 계측 소유 경계: 시스템 예약·취소·게시·차단·탭은 이 모듈이, 사용자의 알림 설정·변경·해제는 값을 저장하는 todo ViewModel이 찍는다. 프로세스가 재시작하면 같은 예약이 다시 기록되므로 집계는 `reservation_id` 이력으로 센다(계산 계약과 한계: `docs/analytics/planning-metrics.md`).
 
 ## 관련 모듈
