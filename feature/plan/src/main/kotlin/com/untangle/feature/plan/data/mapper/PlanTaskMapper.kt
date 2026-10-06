@@ -36,7 +36,7 @@ private fun TaskEntity.toPlanTask(subtasks: List<TaskEntity>): PlanTask? {
         id = id,
         title = title,
         plannedFor = plannedDay,
-        startTime = plannedTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
+        startTime = plannedTime.toLocalTimeOrNull(),
         estimatedMinutes = estimatedMinutes,
         subtaskMinutesSum = subtasks.sumOf { it.estimatedMinutes ?: 0 },
         isSample = isSample,
@@ -58,6 +58,7 @@ internal fun TaskEntity.toPlanTaskDetail(subtasks: List<TaskEntity>): PlanTaskDe
         isDone = status == STATUS_DONE,
         remindAt = remindAt.toInstantOrNull(),
         plannedFor = plannedDay,
+        startTime = plannedTime.toLocalTimeOrNull(),
         focusedSeconds = focusedSeconds,
         isSample = isSample,
         subtasks = subtasks.map { it.toPlanSubtask() },
@@ -73,4 +74,6 @@ private fun TaskEntity.toPlanSubtask(): PlanSubtask = PlanSubtask(
     completedAt = completedAt.toInstantOrNull(),
 )
 
-private fun String?.toInstantOrNull(): Instant? = this?.let { runCatching { Instant.parse(it) }.getOrNull() }
+private fun String?.toLocalTimeOrNull(): LocalTime? = this?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+
+internal fun String?.toInstantOrNull(): Instant? = this?.let { runCatching { Instant.parse(it) }.getOrNull() }

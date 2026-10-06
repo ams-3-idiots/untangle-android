@@ -3,6 +3,9 @@ package com.untangle.feature.plan.domain.usecase
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.repository.PlanRepository
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import javax.inject.Inject
 
 /**
@@ -17,20 +20,32 @@ internal class SavePlanEditUseCase @Inject constructor(
         val current = repository.getTaskDetail(origin.id) ?: return null
         val fields = commitFields(origin, current, draft)
         val subtasks = commitSubtasks(origin, draft)
-        val isReminderRejected = commitReminder(origin, draft)
+        val day = if (draft.plannedFor != origin.plannedFor) draft.plannedFor else current.plannedFor
+        val startTime = if (draft.startTime != origin.startTime) draft.startTime else current.startTime
+        val remindAt = if (draft.remindAt != origin.remindAt) draft.remindAt else current.remindAt
+        // commitFields 뒤여야 한다 — 완료 전이는 옮기기 전의 planned_for를 조건으로 쓴다.
+        val isReminderRejected = commitSchedule(current, day, startTime, remindAt)
         return SavedPlanEdit(
             task = fields.copy(
                 subtasks = subtasks,
-                remindAt = if (isReminderRejected) origin.remindAt else draft.remindAt,
+                plannedFor = day,
+                startTime = startTime,
+                remindAt = if (isReminderRejected) null else remindAt,
             ),
             isReminderRejected = isReminderRejected,
         )
     }
 
-    private suspend fun commitReminder(origin: PlanTaskDetail, draft: PlanTaskDetail): Boolean {
-        // 손대지 않은 알림을 다시 쓰면 지난 알림이 걸린 할 일의 제목만 고쳐도 거부 안내가 뜬다.
-        if (draft.remindAt == origin.remindAt) return false
-        return !repository.setRemindAt(origin.id, draft.remindAt)
+    private suspend fun commitSchedule(
+        current: PlanTaskDetail,
+        day: LocalDate,
+        startTime: LocalTime?,
+        remindAt: Instant?,
+    ): Boolean {
+        // 셋 다 그대로면 쓰지 않는다 — 지난 알림이 걸린 할 일의 제목만 고쳐도 거부 안내가 뜨는 것을 막는다.
+        val unchanged = day == current.plannedFor && startTime == current.startTime && remindAt == current.remindAt
+        if (unchanged) return false
+        return !repository.setSchedule(current.id, day, startTime, remindAt)
     }
 
     private suspend fun commitFields(
@@ -102,5 +117,5 @@ internal class SavePlanEditUseCase @Inject constructor(
     private fun String?.normalizedMemo(): String? = this?.trim()?.takeIf(String::isNotEmpty)
 }
 
-/** [task]의 isDone은 쓰기가 성공했을 때만 초안을 따르고, [isReminderRejected]면 알림은 열 때의 값이다. */
+/** [task]의 isDone은 쓰기가 성공했을 때만 초안을 따르고, [isReminderRejected]면 알림은 비어 있다. */
 internal data class SavedPlanEdit(val task: PlanTaskDetail, val isReminderRejected: Boolean)

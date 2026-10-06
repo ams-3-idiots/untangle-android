@@ -129,6 +129,7 @@ class PlanTaskMapperTest {
             status = "done",
             isSample = true,
             remindAt = "2026-10-05T04:00:00.000Z",
+            plannedTime = "09:30",
             focusedSeconds = 90,
         ).toPlanTaskDetail(
             listOf(
@@ -140,6 +141,7 @@ class PlanTaskMapperTest {
         assertThat(detail.memo).isEqualTo("메모")
         assertThat(detail.estimatedMinutes).isEqualTo(25)
         assertThat(detail.plannedFor).isEqualTo(LocalDate.of(2026, 10, 4))
+        assertThat(detail.startTime).isEqualTo(LocalTime.of(9, 30))
         assertThat(detail.isDone).isTrue()
         assertThat(detail.isSample).isTrue()
         assertThat(detail.remindAt).isEqualTo(Instant.parse("2026-10-05T04:00:00Z"))
@@ -151,6 +153,7 @@ class PlanTaskMapperTest {
         assertThat(detail.subtasks[0].completedAt).isEqualTo(Instant.parse("2026-10-05T02:00:00Z"))
         assertThat(detail.subtasks[1].completedAt).isNull()
         assertThat(task("broken", remindAt = "곧").toPlanTaskDetail(emptyList())!!.remindAt).isNull()
+        assertThat(task("broken", plannedTime = "아침").toPlanTaskDetail(emptyList())!!.startTime).isNull()
     }
 
     private fun task(

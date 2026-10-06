@@ -1190,7 +1190,7 @@ class PlanViewModelTest {
 
         coVerify(exactly = 1) { repository.updateDetails("p1", "p1", "준비물", 45) }
         coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
-        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+        coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
         coVerify(exactly = 0) { repository.addSubtask(any(), any()) }
         val edit = single("task_edited")
         assertThat(edit["fields"]).isEqualTo("memo")
@@ -1242,7 +1242,7 @@ class PlanViewModelTest {
 
         coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
         coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
-        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+        coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
         coVerify(exactly = 0) { repository.addSubtask(any(), any()) }
         coVerify(exactly = 0) { repository.setSubtaskDone(any(), any()) }
         coVerify(exactly = 0) { repository.updateSubtaskTitle(any(), any()) }
@@ -1292,7 +1292,7 @@ class PlanViewModelTest {
 
                 viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
-                coVerify(exactly = 1) { repository.setRemindAt(id, expected) }
+                coVerify(exactly = 1) { repository.setSchedule(id, planned, null, expected) }
             }
         }
     }
@@ -1320,14 +1320,14 @@ class PlanViewModelTest {
         withReminder.handleIntent(PlanContract.Intent.DraftReminderChanged(null))
         withReminder.handleIntent(PlanContract.Intent.SaveEdit)
 
-        coVerify(exactly = 1) { repository.setRemindAt("r2", null) }
+        coVerify(exactly = 1) { repository.setSchedule("r2", DAY, null, null) }
         assertThat(single("reminder_cancelled")["task_id"]).isEqualTo("r2")
     }
 
     @Test
     fun `지난 시각의 알림은 스낵바만 띄우고 함께 저장한 메모만 기록한다`() = kotlinx.coroutines.test.runTest {
         val viewModel = editViewModel()
-        coEvery { repository.setRemindAt(any(), any()) } returns false
+        coEvery { repository.setSchedule(any(), any(), any(), any()) } returns false
         viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
         viewModel.handleIntent(PlanContract.Intent.DraftReminderChanged(LocalTime.NOON))
         viewModel.handleIntent(PlanContract.Intent.DraftMemoChanged("메모"))
@@ -1678,7 +1678,7 @@ class PlanViewModelTest {
     private fun editViewModel(stored: PlanTaskDetail = parent): PlanViewModel {
         coEvery { repository.getTaskDetail(stored.id) } returns stored
         coEvery { repository.setDone(any(), any(), any()) } returns true
-        coEvery { repository.setRemindAt(any(), any()) } returns true
+        coEvery { repository.setSchedule(any(), any(), any(), any()) } returns true
         return viewModel()
     }
 
@@ -1694,6 +1694,7 @@ class PlanViewModelTest {
         isSample: Boolean = false,
         estimated: Int? = null,
         remindAt: Instant? = null,
+        startTime: LocalTime? = null,
         subtasks: List<PlanSubtask> = emptyList(),
     ) = PlanTaskDetail(
         id = id,
@@ -1703,6 +1704,7 @@ class PlanViewModelTest {
         isDone = false,
         remindAt = remindAt,
         plannedFor = plannedFor,
+        startTime = startTime,
         focusedSeconds = 0,
         isSample = isSample,
         subtasks = subtasks,
