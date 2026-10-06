@@ -3,7 +3,10 @@ package com.untangle.feature.plan.data.repository
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.plan.domain.model.DroppedAtWrite
+import com.untangle.feature.plan.domain.model.ReminderMove
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -59,6 +62,18 @@ class PlanRepositoryImplTest {
         coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } coAnswers {
             callsInTransaction["setPlannedDateTime"] = inTransaction
         }
+        coEvery { dao.setRemindAt(any(), any(), any()) } coAnswers {
+            callsInTransaction["setRemindAt"] = inTransaction
+        }
+        coEvery { dao.setEstimatedMinutes(any(), any(), any(), any()) } coAnswers {
+            callsInTransaction["setEstimatedMinutes"] = inTransaction
+        }
+        coEvery { dao.setDroppedAt(any(), any()) } coAnswers {
+            callsInTransaction["setDroppedAt"] = inTransaction
+        }
+        coEvery { dao.clearDroppedAt(any()) } coAnswers {
+            callsInTransaction["clearDroppedAt"] = inTransaction
+        }
     }
 
     @Test
@@ -68,7 +83,7 @@ class PlanRepositoryImplTest {
 
     @Test
     fun `하루를 읽을 때 그 날짜 키로 조회만 하고 어떤 쓰기도 하지 않는다`() = runTest {
-        every { dao.observePlanDay("2026-10-05") } returns flowOf(listOf(row("a", estimatedMinutes = null)))
+        every { dao.observePlanDay("2026-10-05") } returns flowOf(listOf(PlanDayRow(row("a", estimatedMinutes = null), droppedAt = null)))
 
         val tasks = repository.observeDay(DAY).first()
 
@@ -244,6 +259,205 @@ class PlanRepositoryImplTest {
     }
 
     @Test
+    fun `놓기는 한 트랜잭션 안에서 날짜 시각 알림 소요시간 끌어 놓은 시각을 같은 now로 쓴다`() = runTest {
+        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z", estimatedMinutes = 30))
+
+        val placed = place(LocalTime.of(15, 0), day = DAY.plusDays(1), minutes = 45, dropped = DroppedAtWrite.Stamp)
+
+        assertThat(placed!!.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-06", "15:00", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-06T05:30:00.000Z", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setEstimatedMinutes("a", 45, NOW_ISO, NOW_ISO) }
+        coVerify(exactly = 1) { dao.setDroppedAt("a", NOW_ISO) }
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
+        assertThat(callsInTransaction)
+            .containsExactly(
+                "getTask", true,
+                "setPlannedDateTime", true,
+                "setRemindAt", true,
+                "setEstimatedMinutes", true,
+                "setDroppedAt", true,
+            )
+            .inOrder()
+    }
+
+    @Test
+    fun `30분 일찍 알림은 새 시작 시각의 30분 전으로 옮겨진다`() = runTest {
+        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
+
+        place(LocalTime.of(16, 0))
+
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T06:30:00.000Z", NOW_ISO) }
+    }
+
+    @Test
+    fun `새벽 1시 시작의 알림도 날짜가 바뀌어도 같은 간격으로 옮겨진다`() = runTest {
+        givenPlaced(row("a", plannedFor = "2026-10-06", plannedTime = "01:00", remindAt = "2026-10-05T15:30:00.000Z"))
+
+        place(LocalTime.of(2, 0), day = DAY.plusDays(2))
+
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-06T16:30:00.000Z", NOW_ISO) }
+    }
+
+    @Test
+    fun `시작 00시 10분의 30분 일찍 알림은 새 시작의 전날 23시 40분으로 옮겨진다`() = runTest {
+        givenPlaced(row("a", plannedFor = "2026-10-06", plannedTime = "00:10", remindAt = "2026-10-05T14:40:00.000Z"))
+
+        place(LocalTime.of(0, 10), day = DAY.plusDays(3))
+
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-07T14:40:00.000Z", NOW_ISO) }
+    }
+
+    @Test
+    fun `옮긴 알림이 지난 시각이면 null로 쓰고 알림이 빠졌다고 돌려준다`() = runTest {
+        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
+
+        val placed = place(LocalTime.of(12, 20))
+
+        assertThat(placed!!.isReminderDropped).isTrue()
+        coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", "12:20", NOW_ISO) }
+    }
+
+    @Test
+    fun `시작 시각을 처음 주어도 알림을 쓰지 않는다`() = runTest {
+        givenPlaced(row("a", plannedTime = null, remindAt = "2026-10-05T04:30:00.000Z"))
+
+        val placed = place(LocalTime.of(14, 0))
+
+        assertThat(placed!!.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", "14:00", NOW_ISO) }
+        coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
+    }
+
+    @Test
+    fun `시작 시각을 지워도 알림을 쓰지 않는다`() = runTest {
+        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
+
+        val placed = place(start = null)
+
+        assertThat(placed!!.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", null, NOW_ISO) }
+        coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
+    }
+
+    @Test
+    fun `알림이 없던 할 일은 옮겨도 알림이 새로 걸리지 않는다`() = runTest {
+        givenPlaced(row("a", plannedTime = "14:00", remindAt = null))
+
+        place(LocalTime.of(16, 0))
+
+        coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
+    }
+
+    @Test
+    fun `시작 시각이 그대로면 지난 알림이어도 건드리지 않고 길이만 쓴다`() = runTest {
+        givenPlaced(row("a", plannedTime = "11:00", remindAt = "2026-10-05T01:30:00.000Z", estimatedMinutes = 60))
+
+        val placed = place(LocalTime.of(11, 0), minutes = 90)
+
+        assertThat(placed!!.isReminderDropped).isFalse()
+        coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
+        coVerify(exactly = 1) { dao.setEstimatedMinutes("a", 90, NOW_ISO, NOW_ISO) }
+    }
+
+    @Test
+    fun `행의 날짜나 시작 시각이나 알림을 읽을 수 없으면 알림을 옮기지 않는다`() = runTest {
+        val broken = listOf(
+            row("a", plannedFor = null, plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"),
+            row("a", plannedFor = "내일", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"),
+            row("a", plannedTime = "오후", remindAt = "2026-10-05T04:30:00.000Z"),
+            row("a", plannedTime = "14:00", remindAt = "곧"),
+        )
+
+        for (row in broken) {
+            givenPlaced(row)
+            place(LocalTime.of(16, 0))
+        }
+
+        coVerify(exactly = broken.size) { dao.setPlannedDateTime("a", "2026-10-05", "16:00", NOW_ISO) }
+        coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
+    }
+
+    @Test
+    fun `소요시간이 행의 값과 같으면 쓰지 않는다`() = runTest {
+        for (stored in listOf(60, null)) {
+            givenPlaced(row("a", estimatedMinutes = stored))
+            place(LocalTime.of(9, 0), minutes = stored)
+        }
+
+        coVerify(exactly = 0) { dao.setEstimatedMinutes(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `소요시간이 행의 값과 다르면 편집 시각과 수정 시각에 now를 쓴다`() = runTest {
+        givenPlaced(row("a", estimatedMinutes = null))
+        place(LocalTime.of(9, 0), minutes = 45)
+        givenPlaced(row("a", estimatedMinutes = 45))
+        place(LocalTime.of(9, 0), minutes = null)
+
+        coVerify(exactly = 1) { dao.setEstimatedMinutes("a", 45, NOW_ISO, NOW_ISO) }
+        coVerify(exactly = 1) { dao.setEstimatedMinutes("a", null, NOW_ISO, NOW_ISO) }
+    }
+
+    @Test
+    fun `받은 알림 값은 계산도 지난 시각 검사도 없이 그대로 쓴다`() = runTest {
+        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
+
+        val restored = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(Instant.parse("2026-10-05T02:00:00Z")))
+        val cleared = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(null))
+
+        assertThat(restored!!.isReminderDropped).isFalse()
+        assertThat(cleared!!.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T02:00:00.000Z", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
+    }
+
+    @Test
+    fun `끌어 놓은 시각은 Keep이면 건드리지 않는다`() = runTest {
+        givenPlaced(row("a"))
+
+        place(LocalTime.of(9, 0), dropped = DroppedAtWrite.Keep)
+
+        coVerify(exactly = 0) { dao.setDroppedAt(any(), any()) }
+        coVerify(exactly = 0) { dao.clearDroppedAt(any()) }
+    }
+
+    @Test
+    fun `끌어 놓은 시각은 받은 값을 그대로 쓰고 null이면 지운다`() = runTest {
+        givenPlaced(row("a"))
+
+        place(LocalTime.of(9, 0), dropped = DroppedAtWrite.Set("2026-10-04T00:00:00.000Z"))
+        place(LocalTime.of(9, 0), dropped = DroppedAtWrite.Set(null))
+
+        coVerify(exactly = 1) { dao.setDroppedAt("a", "2026-10-04T00:00:00.000Z") }
+        coVerify(exactly = 1) { dao.setDroppedAt(any(), any()) }
+        coVerify(exactly = 1) { dao.clearDroppedAt("a") }
+    }
+
+    @Test
+    fun `행이 없으면 아무것도 쓰지 않고 null을 돌려준다`() = runTest {
+        coEvery { dao.getTask("ghost") } returns null
+
+        val placed = place(LocalTime.of(9, 0), dropped = DroppedAtWrite.Stamp, id = "ghost")
+
+        assertThat(placed).isNull()
+        coVerify(exactly = 1) { dao.getTask("ghost") }
+        confirmVerified(dao)
+    }
+
+    @Test
+    fun `놓기 쓰기 실패는 삼키지 않고 던진다`() = runTest {
+        givenPlaced(row("a"))
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } throws IllegalStateException("disk")
+
+        val error = runCatching { place(LocalTime.of(9, 0), dropped = DroppedAtWrite.Stamp) }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(IllegalStateException::class.java)
+        coVerify(exactly = 0) { dao.setDroppedAt(any(), any()) }
+    }
+
+    @Test
     fun `상세는 상위 행과 하위 행을 옮겨 담고 하위 순서를 지킨다`() = runTest {
         coEvery { dao.getTask("a") } returns row("a", status = "done", memo = "메모", remindAt = "2026-10-05T04:00:00.000Z", focusedSeconds = 90)
         every { dao.observeSubtasks("a") } returns flowOf(
@@ -387,12 +601,29 @@ class PlanRepositoryImplTest {
         coVerify(exactly = 1) { dao.softDeleteWithSubtasks("a", deletedAt = NOW_ISO, updatedAt = NOW_ISO) }
     }
 
+    private fun givenPlaced(row: TaskEntity) {
+        coEvery { dao.getTask(row.id) } coAnswers {
+            callsInTransaction["getTask"] = inTransaction
+            row
+        }
+    }
+
+    private suspend fun place(
+        start: LocalTime?,
+        day: LocalDate = DAY,
+        minutes: Int? = null,
+        reminder: ReminderMove = ReminderMove.Shift,
+        dropped: DroppedAtWrite = DroppedAtWrite.Keep,
+        id: String = "a",
+    ) = repository.placeTask(id, day, start, minutes, reminder, dropped)
+
     private fun row(
         id: String,
         status: String = "active",
         estimatedMinutes: Int? = null,
         parentId: String? = null,
         plannedFor: String? = "2026-10-05",
+        plannedTime: String? = null,
         memo: String? = null,
         remindAt: String? = null,
         focusedSeconds: Int = 0,
@@ -404,6 +635,7 @@ class PlanRepositoryImplTest {
         memo = memo,
         estimatedMinutes = estimatedMinutes,
         plannedFor = plannedFor,
+        plannedTime = plannedTime,
         status = status,
         parentId = parentId,
         sortOrder = 1024,

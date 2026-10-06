@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.data.repository
 
+import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toPlannedTimeKey
 import com.untangle.core.common.time.toUtcIsoMillis
@@ -7,13 +8,18 @@ import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.feature.plan.data.mapper.toInstantOrNull
 import com.untangle.feature.plan.data.mapper.toPlanTaskDetail
 import com.untangle.feature.plan.data.mapper.toPlanTasks
 import com.untangle.feature.plan.domain.model.AddedPlanTask
+import com.untangle.feature.plan.domain.model.DroppedAtWrite
+import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -94,6 +100,63 @@ internal class PlanRepositoryImpl internal constructor(
             taskDao.setPlannedDateTime(id, day.toString(), startTime?.toPlannedTimeKey(), now)
         }
         return AddedPlanTask(id, isReminderRejected)
+    }
+
+    override suspend fun placeTask(
+        id: String,
+        day: LocalDate,
+        startTime: LocalTime?,
+        estimatedMinutes: Int?,
+        reminder: ReminderMove,
+        dropped: DroppedAtWrite,
+    ): PlacedPlanTask? {
+        val now = nowStamp()
+        return transactionRunner.run {
+            val row = taskDao.getTask(id) ?: return@run null
+            taskDao.setPlannedDateTime(id, day.toString(), startTime?.toPlannedTimeKey(), now)
+            val isReminderDropped = when (reminder) {
+                ReminderMove.Shift -> shiftReminder(row, day, startTime, now)
+                is ReminderMove.Set -> {
+                    taskDao.setRemindAt(id, reminder.remindAt?.toUtcIsoMillis(), now)
+                    false
+                }
+            }
+            if (estimatedMinutes != row.estimatedMinutes) {
+                taskDao.setEstimatedMinutes(id, estimatedMinutes, editedAt = now, updatedAt = now)
+            }
+            when (dropped) {
+                DroppedAtWrite.Stamp -> taskDao.setDroppedAt(id, now)
+                DroppedAtWrite.Keep -> Unit
+                is DroppedAtWrite.Set -> {
+                    val value = dropped.droppedAt
+                    if (value != null) taskDao.setDroppedAt(id, value) else taskDao.clearDroppedAt(id)
+                }
+            }
+            PlacedPlanTask(isReminderDropped)
+        }
+    }
+
+    /** @return 옮긴 알림이 지난 시각이라 지웠으면 true. */
+    private suspend fun shiftReminder(
+        row: TaskEntity,
+        day: LocalDate,
+        startTime: LocalTime?,
+        now: String,
+    ): Boolean {
+        val oldStart = row.startInstant() ?: return false
+        val newStart = startTime?.let { day.atWallClock(it, clock.zone) } ?: return false
+        val remindAt = row.remindAt.toInstantOrNull() ?: return false
+        if (oldStart == newStart) return false
+        val moved = remindAt.plus(Duration.between(oldStart, newStart))
+        val isPast = moved.isBefore(clock.instant())
+        taskDao.setRemindAt(row.id, moved.takeUnless { isPast }?.toUtcIsoMillis(), now)
+        return isPast
+    }
+
+    private fun TaskEntity.startInstant(): Instant? {
+        val date = plannedFor?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+        val time = plannedTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: return null
+        return date.atWallClock(time, clock.zone)
     }
 
     override fun observeAnytimeCollapsed(): Flow<Boolean> = userPreferences.planAnytimeCollapsed
