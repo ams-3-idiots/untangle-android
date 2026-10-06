@@ -645,6 +645,8 @@ internal class TodoViewModel @Inject constructor(
                 isMenuVisible = false,
                 edit = null,
                 feedbackStage = null,
+                swipeOpenId = null,
+                dateSheetTodoId = null,
             )
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetVisible = false)
             TodoContract.Event.SheetsDismissed -> state.copy(
@@ -652,6 +654,8 @@ internal class TodoViewModel @Inject constructor(
                 isMenuVisible = false,
                 edit = null,
                 feedbackStage = null,
+                swipeOpenId = null,
+                dateSheetTodoId = null,
             )
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
@@ -674,6 +678,8 @@ internal class TodoViewModel @Inject constructor(
                     isMenuVisible = false,
                     edit = origin?.let { EditSheetUiState(origin = it, draft = it) },
                     feedbackStage = null,
+                    swipeOpenId = null,
+                    dateSheetTodoId = null,
                 )
             }
 

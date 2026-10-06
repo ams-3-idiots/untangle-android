@@ -31,6 +31,7 @@ internal fun LazyListScope.homeItems(
 ) {
     items(items = home.items, key = { it.id }) { todo ->
         val active = todo.status == TaskStatus.ACTIVE
+        val isSwipeOpen = swipeOpenId == todo.id
         val moveDateAction = CustomAccessibilityAction(stringResource(R.string.todo_card_action_move_date)) {
             onIntent(TodoContract.Intent.OpenDateSheet(todo.id))
             true
@@ -40,7 +41,7 @@ internal fun LazyListScope.homeItems(
             true
         }
         TodoSwipeBox(
-            open = swipeOpenId == todo.id,
+            open = isSwipeOpen,
             onOpen = { onIntent(TodoContract.Intent.OpenSwipe(todo.id)) },
             onClose = { onIntent(TodoContract.Intent.CloseSwipe) },
             onMoveDate = { onIntent(TodoContract.Intent.OpenDateSheet(todo.id)) },
@@ -63,7 +64,7 @@ internal fun LazyListScope.homeItems(
                 // 보여 주는 유일한 자리다.
                 onCardClick = {
                     onIntent(
-                        if (swipeOpenId != null) TodoContract.Intent.CloseSwipe else TodoContract.Intent.EditTodo(todo.id),
+                        if (isSwipeOpen) TodoContract.Intent.CloseSwipe else TodoContract.Intent.EditTodo(todo.id),
                     )
                 },
                 expanded = todo.id !in home.collapsedIds,

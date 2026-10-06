@@ -951,4 +951,27 @@ class TodoViewModelTest {
         assertThat(vm.uiState.value.swipeOpenId).isNull()
         assertThat(vm.uiState.value.dateSheetTodoId).isNull()
     }
+
+    @Test
+    fun `다른 카드의 수정 시트를 열면 열린 밀기가 닫힌다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(parent, todo(id = "p2"))))
+        vm.handleIntent(TodoContract.Intent.OpenSwipe("p1"))
+
+        vm.handleIntent(TodoContract.Intent.EditTodo("p2"))
+
+        assertThat(vm.uiState.value.swipeOpenId).isNull()
+        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p2")
+    }
+
+    @Test
+    fun `외부 홈·추가 요청은 날짜 시트와 열린 밀기를 닫는다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.OpenDateSheet("p1"))
+        vm.handleIntent(TodoContract.Intent.DismissSheets)
+        assertThat(vm.uiState.value.dateSheetTodoId).isNull()
+
+        vm.handleIntent(TodoContract.Intent.OpenSwipe("p1"))
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+        assertThat(vm.uiState.value.swipeOpenId).isNull()
+    }
 }
