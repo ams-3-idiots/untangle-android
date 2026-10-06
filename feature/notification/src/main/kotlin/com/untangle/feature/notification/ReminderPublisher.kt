@@ -82,7 +82,7 @@ internal class ReminderPublisher(
         val at = date.atWallClock(time, clock.zone)
         val lead = Duration.between(remindAt.truncatedTo(ChronoUnit.MINUTES), at).toMinutes()
         if (lead !in 0..MINUTES_PER_DAY.toLong()) return null
-        return ReminderStart(at, lead.toInt(), isTomorrow = date == logicalToday(clock).plusDays(1))
+        return ReminderStart(time, lead.toInt(), isTomorrow = date == logicalToday(clock).plusDays(1))
     }
 
     /** 깨진 값 하나가 이미 게시된 알림의 계측을 크래시로 바꾸지 않게 한다. 이른 게시는 0. */

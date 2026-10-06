@@ -1,7 +1,7 @@
 <resources>
     <string name="notification_reminder_channel_name">할 일 알림</string>
 
-    <!-- 제목 자리에 할 일 제목이 오므로 본문은 행동 권유와 정한 시각이다. 실패감 금지 원칙상 긍정형을 유지한다. -->
+    <!-- 제목 자리에 할 일 제목이 오므로 본문은 행동 권유와 시작 시각(없으면 알림 시각)이다. 실패감 금지 원칙상 긍정형을 유지한다. -->
     <string name="notification_reminder_body">지금 시작 | %1$s</string>
 
     <!-- 간격 문구는 feature:plan 알림 행과 같은 분기다. -->

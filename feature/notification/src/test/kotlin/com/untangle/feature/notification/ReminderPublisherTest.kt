@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 
@@ -159,28 +160,28 @@ class ReminderPublisherTest {
     fun `같은 날 30분 뒤 시작은 간격 30에 내일이 아니다`() = runTest {
         val start = startOf(remindAt = "2026-10-06T14:30:00Z", plannedFor = "2026-10-06", plannedTime = "15:00")
 
-        assertThat(start).isEqualTo(ReminderStart(Instant.parse("2026-10-06T15:00:00Z"), 30, isTomorrow = false))
+        assertThat(start).isEqualTo(ReminderStart(LocalTime.of(15, 0), 30, isTomorrow = false))
     }
 
     @Test
     fun `알림이 시작 시각과 같으면 간격은 0이다`() = runTest {
         val start = startOf(remindAt = "2026-10-06T15:00:00Z", plannedFor = "2026-10-06", plannedTime = "15:00")
 
-        assertThat(start).isEqualTo(ReminderStart(Instant.parse("2026-10-06T15:00:00Z"), 0, isTomorrow = false))
+        assertThat(start).isEqualTo(ReminderStart(LocalTime.of(15, 0), 0, isTomorrow = false))
     }
 
     @Test
     fun `하루 일찍 알림은 1440이고 시작일이 다음 날이면 내일이다`() = runTest {
         val start = startOf(remindAt = "2026-10-06T09:00:00Z", plannedFor = "2026-10-07", plannedTime = "09:00")
 
-        assertThat(start).isEqualTo(ReminderStart(Instant.parse("2026-10-07T09:00:00Z"), 1440, isTomorrow = true))
+        assertThat(start).isEqualTo(ReminderStart(LocalTime.of(9, 0), 1440, isTomorrow = true))
     }
 
     @Test
     fun `23시 50분 알림의 00시 20분 시작은 자정을 넘겨 내일이다`() = runTest {
         val start = startOf(remindAt = "2026-10-06T23:50:00Z", plannedFor = "2026-10-07", plannedTime = "00:20")
 
-        assertThat(start).isEqualTo(ReminderStart(Instant.parse("2026-10-07T00:20:00Z"), 30, isTomorrow = true))
+        assertThat(start).isEqualTo(ReminderStart(LocalTime.of(0, 20), 30, isTomorrow = true))
     }
 
     @Test
@@ -195,7 +196,7 @@ class ReminderPublisherTest {
         )
 
         // 서울은 7일 00:30이라 8일이 내일이다(UTC 달력이면 6일이다).
-        assertThat(start).isEqualTo(ReminderStart(Instant.parse("2026-10-07T15:30:00Z"), 1440, isTomorrow = true))
+        assertThat(start).isEqualTo(ReminderStart(LocalTime.of(0, 30), 1440, isTomorrow = true))
     }
 
     @Test

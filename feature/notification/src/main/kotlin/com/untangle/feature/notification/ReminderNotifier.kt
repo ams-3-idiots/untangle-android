@@ -10,6 +10,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.untangle.core.common.time.toWallClockTime
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
+import java.time.LocalTime
 import javax.inject.Inject
 
 private const val CHANNEL_ID = "task_reminder"
@@ -25,7 +26,7 @@ internal const val MINUTES_PER_DAY = 1440
 private const val MAIN_ACTIVITY = "com.untangle.app.MainActivity"
 
 /** 본문이 말하는 시작 시각 — 탭 URI의 `reservation_id`와 계측은 `remindAt` 축이라 섞지 않는다. */
-internal data class ReminderStart(val at: Instant, val leadMinutes: Int, val isTomorrow: Boolean)
+internal data class ReminderStart(val time: LocalTime, val leadMinutes: Int, val isTomorrow: Boolean)
 
 /** 구현은 하나뿐이고, 이 seam 이 사는 이유는 유닛 테스트가 플랫폼 알림을 대역으로 바꿔 끼우는 것이다. */
 internal interface ReminderNotifier {
@@ -71,8 +72,8 @@ internal class SystemReminderNotifier @Inject constructor(
             .setSmallIcon(R.drawable.ic_notification_reminder)
             // 제목은 게시 시점에 조회한 값이다(인텐트에 실어 오면 예약 뒤의 수정이 반영되지 않는다).
             .setContentTitle(title)
-            // 본문의 시각은 **정한 시각**이다 — 시스템이 우측에 찍는 것은 게시 시각이라, 비정확
-            // 알람이 몇 분 늦게 울리면 두 값이 갈린다.
+            // 본문의 시각은 정한 시각(시작 시각, 없으면 `remindAt`)이다 — 시스템이 우측에 찍는 것은
+            // 게시 시각이라, 비정확 알람이 몇 분 늦게 울리면 두 값이 갈린다.
             .setContentText(body(remindAt, start))
             .setContentIntent(openIntent(taskId, id, remindAt, isSample))
             .setAutoCancel(true)
@@ -82,8 +83,8 @@ internal class SystemReminderNotifier @Inject constructor(
     }
 
     private fun body(remindAt: Instant, start: ReminderStart?): String {
-        if (start == null) return context.getString(R.string.notification_reminder_body, clockLabel(remindAt))
-        val startLabel = clockLabel(start.at).let {
+        if (start == null) return context.getString(R.string.notification_reminder_body, clockLabel(remindAt.toWallClockTime()))
+        val startLabel = clockLabel(start.time).let {
             if (start.isTomorrow) context.getString(R.string.notification_reminder_time_tomorrow, it) else it
         }
         if (start.leadMinutes == 0) return context.getString(R.string.notification_reminder_body, startLabel)
@@ -104,8 +105,7 @@ internal class SystemReminderNotifier @Inject constructor(
     }
 
     /** 12시간 표기는 기기의 24시간 설정을 따르지 않는다 — 앱 안의 알림 칩과 같은 표기여야 한다. */
-    private fun clockLabel(remindAt: Instant): String {
-        val time = remindAt.toWallClockTime()
+    private fun clockLabel(time: LocalTime): String {
         val hour = (time.hour % 12).let { if (it == 0) 12 else it }
         return context.getString(
             if (time.hour >= 12) R.string.notification_reminder_time_pm
