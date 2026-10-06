@@ -317,6 +317,9 @@ interface TaskDao {
     @Query("DELETE FROM task_drop_state WHERE task_id = :id")
     suspend fun clearDroppedAt(id: String)
 
+    @Query("SELECT dropped_at FROM task_drop_state WHERE task_id = :id")
+    suspend fun getDroppedAt(id: String): String?
+
     /**
      * soft delete 불변식(`deleted_at IS NULL` 가드)의 문서화 예외 — 삭제된 행의 알람을 취소하려면
      * 그 행이 결과에 실려 와야 한다.
