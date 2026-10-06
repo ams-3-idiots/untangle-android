@@ -439,7 +439,7 @@ class DatabaseMigrationPolicyTest {
 
         val rows = migrateAndReadTodayRows()
 
-        listOf("today-done", "yesterday", "today-deleted", "today-child").forEach { id ->
+        listOf("today-done", "yesterday", "tomorrow", "today-deleted", "today-child").forEach { id ->
             assertThat(rows.getValue(id)).isEqualTo(seeds.getValue(id).toRow(id))
         }
     }
@@ -466,12 +466,11 @@ class DatabaseMigrationPolicyTest {
 
     @Test
     fun `the version 12 migration gives a today task whose reminder is on another day the reminder's day and time`() {
-        val tomorrow = logicalToday().plusDays(1).toString()
-        seedVersion11TodayDatabase()
+        val seeds = seedVersion11TodayDatabase()
 
         val moved = migrateAndReadTodayRows().getValue("remind-other-day")
 
-        assertThat(moved.plannedFor).isEqualTo(tomorrow)
+        assertThat(moved.plannedFor).isEqualTo(seeds.getValue("tomorrow").plannedFor)
         assertThat(moved.plannedTime).isEqualTo("15:00")
     }
 
@@ -506,6 +505,37 @@ class DatabaseMigrationPolicyTest {
 
         assertThat(pendingIds)
             .containsExactly("today-plain", "remind-today", "remind-other-day", "today-archived")
+    }
+
+    @Test
+    fun `a version 12 database opened again does not move a today task added after the upgrade`() {
+        val today = seedVersion11TodayDatabase().getValue("today-plain").plannedFor
+        migrateAndReadTodayRows()
+        SQLiteDatabase.openDatabase(
+            context.getDatabasePath(DB_NAME).path,
+            null,
+            SQLiteDatabase.OPEN_READWRITE,
+        ).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO tasks (id, title, sort_order, created_at, updated_at, planned_for)
+                VALUES ('added-later', 'added after the upgrade', 1024, ?, ?, ?)
+                """,
+                arrayOf(SEEDED_AT, SEEDED_AT, today),
+            )
+            db.execSQL(
+                """
+                INSERT INTO task_sync_state (task_id, measurement_status, synced_updated_at)
+                VALUES ('added-later', 'INSUFFICIENT_DATA', ?)
+                """,
+                arrayOf(SEEDED_AT),
+            )
+        }
+
+        val added = migrateAndReadTodayRows().getValue("added-later")
+
+        assertThat(added.plannedFor).isEqualTo(today)
+        assertThat(added.updatedAt).isEqualTo(SEEDED_AT)
     }
 
     @Test
@@ -752,6 +782,7 @@ class DatabaseMigrationPolicyTest {
             "today-sample" to TodaySeed(plannedFor = todayKey, isSample = true),
             "today-done" to TodaySeed(plannedFor = todayKey, status = "done", completedAt = COMPLETED_AT),
             "yesterday" to TodaySeed(plannedFor = today.minusDays(1).toString()),
+            "tomorrow" to TodaySeed(plannedFor = today.plusDays(1).toString()),
             "today-archived" to TodaySeed(plannedFor = todayKey, status = "archived", completedAt = COMPLETED_AT),
             "today-deleted" to TodaySeed(plannedFor = todayKey, deletedAt = DELETED_AT),
             "today-child" to TodaySeed(plannedFor = todayKey, parentId = "today-plain"),
