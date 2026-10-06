@@ -22,6 +22,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 class TodoRepositoryImplTest {
@@ -30,8 +31,8 @@ class TodoRepositoryImplTest {
     private val userPreferences = mockk<UserPreferencesDataSource>(relaxed = true)
     private val dayStart = LocalDateTime.of(2026, 9, 9, 0, 0)
 
-    private fun repositoryAt(nowLocal: LocalDateTime) =
-        TodoRepositoryImpl(dao, userPreferences, Clock.fixed(nowLocal.toInstant(ZoneOffset.UTC), ZoneOffset.UTC))
+    private fun repositoryAt(nowLocal: LocalDateTime, zone: ZoneId = ZoneOffset.UTC) =
+        TodoRepositoryImpl(dao, userPreferences, Clock.fixed(nowLocal.atZone(zone).toInstant(), zone))
 
     private val repository = repositoryAt(dayStart)
 
@@ -64,7 +65,9 @@ class TodoRepositoryImplTest {
         assertThat(entity.sortOrder).isEqualTo(2048L)
         assertThat(entity.createdAt).isEqualTo(entity.updatedAt)
         assertThat(isoMillis.matches(entity.createdAt)).isTrue()
-        assertThat(entity.plannedFor).isEqualTo(logicalTodayKey())
+        assertThat(entity.plannedFor).isNull()
+        assertThat(entity.plannedTime).isNull()
+        assertThat(entity.remindAt).isNull()
         assertThat(entity.editedAt).isNull()
         assertThat(entity.deletedAt).isNull()
         assertThat(uuidShape.matches(entity.id)).isTrue()
@@ -96,6 +99,7 @@ class TodoRepositoryImplTest {
         assertThat(entitySlot.captured.status).isEqualTo("active")
         // 홈 쿼리는 부모만 필터해 동작엔 영향이 없지만, 축이 비어 있는 행(planned_for = NULL)을 남기지 않는다.
         assertThat(entitySlot.captured.plannedFor).isEqualTo(logicalTodayKey())
+        assertThat(entitySlot.captured.plannedTime).isNull()
         coVerify(exactly = 1) { dao.nextSortOrder("parent-1") }
     }
 
@@ -320,7 +324,7 @@ class TodoRepositoryImplTest {
 
     @Test
     fun observeHomeTasks_mapsBothStatusBlocksToDomain_withEmptySubtasks() = runTest {
-        every { dao.observeHome(today) } returns flowOf(
+        every { dao.observeHome(any()) } returns flowOf(
             listOf(
                 taskEntity(id = "a", title = "활성", status = "active"),
                 taskEntity(id = "d", title = "완료", status = "done"),
@@ -339,7 +343,7 @@ class TodoRepositoryImplTest {
 
     @Test
     fun observeHomeTasks_attachesChildRowsFromTheSameEmissionToTheirParents() = runTest {
-        every { dao.observeHome(today) } returns flowOf(
+        every { dao.observeHome(any()) } returns flowOf(
             listOf(
                 taskEntity(id = "p1", status = "active"),
                 taskEntity(id = "s1", parentId = "p1", status = "done"),
@@ -356,12 +360,37 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun observeHomeTasks_queriesTheLogicalToday_atTheLastMinute() = runTest {
-        // 딱 이 키로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
-        every { dao.observeHome("2026-01-31") } returns flowOf(emptyList())
+    fun observeHomeTasks_asksForCompletionsSinceTodaysMidnight_atTheLastMinute() = runTest {
+        // 딱 이 값으로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
+        every { dao.observeHome("2026-01-31T00:00:00.000Z") } returns flowOf(emptyList())
 
         repositoryAt(LocalDateTime.of(2026, 1, 31, 23, 59)).observeHomeTasks().first()
 
-        verify(exactly = 1) { dao.observeHome("2026-01-31") }
+        verify(exactly = 1) { dao.observeHome("2026-01-31T00:00:00.000Z") }
+    }
+
+    @Test
+    fun observeHomeTasks_lowerBoundIsTheDeviceZonesMidnight_notUtcs() = runTest {
+        // 서울 09-09 03:00은 UTC로 09-08 18:00이다. UTC 날짜로 자정을 잡으면 09-08T00:00Z가 되어 스텁과 어긋난다.
+        every { dao.observeHome("2026-09-08T15:00:00.000Z") } returns flowOf(emptyList())
+
+        repositoryAt(LocalDateTime.of(2026, 9, 9, 3, 0), ZoneId.of("Asia/Seoul")).observeHomeTasks().first()
+
+        verify(exactly = 1) { dao.observeHome("2026-09-08T15:00:00.000Z") }
+    }
+
+    @Test
+    fun hasTodayTodos_rowsPlannedForToday_returnsTrue() = runTest {
+        // 딱 오늘 키로만 스텁했다 — 기준일이 틀리면 다른 날의 행이 오늘 할 일로 읽힌다.
+        coEvery { dao.getTasksPlannedFor(today) } returns listOf(taskEntity(id = "r1", status = "done"))
+
+        assertThat(repository.hasTodayTodos()).isTrue()
+    }
+
+    @Test
+    fun hasTodayTodos_noRowsPlannedForToday_returnsFalse() = runTest {
+        coEvery { dao.getTasksPlannedFor(today) } returns emptyList()
+
+        assertThat(repository.hasTodayTodos()).isFalse()
     }
 }

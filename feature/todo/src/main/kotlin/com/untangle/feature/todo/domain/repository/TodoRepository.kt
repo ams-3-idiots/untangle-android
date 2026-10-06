@@ -15,7 +15,7 @@ internal interface TodoRepository {
      * 스트림을 둘로 나누면 status 전이 때 각 스트림이 따로 재방출되어 한 행이 양쪽에 동시에 존재하는
      * 중간 상태가 새어 나가고, 같은 key 공간을 쓰는 목록이 중복 키로 죽는다.
      *
-     * 논리적 오늘에 배정된 행만 담는다. 순서는 active 블록(중요도 high→low) 뒤에
+     * 날짜 없는 상위 할 일과 그 하위 할 일만 담는다. 순서는 active 블록(중요도 high→low) 뒤에
      * done 블록. 각 [Todo.subtasks]는 이미 채워져 방출된다.
      */
     fun observeHomeTasks(): Flow<List<Todo>>
@@ -48,8 +48,8 @@ internal interface TodoRepository {
 
     /**
      * 항상 [TaskStatus.ACTIVE] + **고정 importance 코드 3(LOW)** — 지정 UI가 없다(컬럼은 공동
-     * 스키마라 유지, AI/서버 기입 값과 구분). 생성 UUID를 돌려주는 이유는 추가 직후 편집 시트 직행
-     * 때문.
+     * 스키마라 유지, AI/서버 기입 값과 구분). 생성 UUID를 돌려주는 이유는 호출자가 그 행을 가리켜야
+     * 해서다(`task_created`의 id, 홈 방출 대기, 하위 상태 쓰기).
      */
     suspend fun add(
         title: String,
@@ -83,4 +83,7 @@ internal interface TodoRepository {
 
     /** soft delete — 하드 DELETE는 모바일 계약 금지. */
     suspend fun delete(id: String)
+
+    /** 논리적 오늘에 놓인 상위 할 일(활성·완료 포함, 보관·삭제 제외)이 있는가. */
+    suspend fun hasTodayTodos(): Boolean
 }

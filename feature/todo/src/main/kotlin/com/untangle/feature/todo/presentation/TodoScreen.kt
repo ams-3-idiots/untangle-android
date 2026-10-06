@@ -84,7 +84,7 @@ internal fun TodoScreen(
         ) { (home, mode) ->
             when (home) {
                 is TodoHomeUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
-                // 로딩과 오늘 0개 빈 상태는 뷰 모드와 무관하게 기존 본문을 그린다.
+                // 로딩과 할 일 0개 빈 상태는 뷰 모드와 무관하게 기존 본문을 그린다.
                 is TodoHomeUiState.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
                 is TodoHomeUiState.Success -> if (mode == HomeViewMode.LIST) {
                     TodoListBody(
@@ -107,8 +107,8 @@ internal fun TodoScreen(
 
     if (state.isAddSheetVisible) {
         AddTodoSheet(
-            onSubmit = { title, minutes, memo, remindAt ->
-                onIntent(TodoContract.Intent.SubmitNewTodo(title, minutes, memo, remindAt))
+            onSubmit = { title, minutes, memo ->
+                onIntent(TodoContract.Intent.SubmitNewTodo(title, minutes, memo))
             },
             onDismiss = { onIntent(TodoContract.Intent.CloseAddSheet) },
         )
@@ -210,7 +210,7 @@ private fun TodoCardBody(
 }
 
 /**
- * 전부 완료. 기존 [TodoEmptyBody]와 문구가 다르다 — 그쪽은 오늘 배정분이 0개일 때이고 그 조건에
+ * 전부 완료. 기존 [TodoEmptyBody]와 문구가 다르다 — 그쪽은 할 일이 0개일 때이고 그 조건에
  * 챗 자동 오픈이 걸려 있다. 여기서는 걸지 않는다.
  */
 @Composable

@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.data.repository
 
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.utcNowIsoMillis
@@ -39,11 +40,11 @@ internal class TodoRepositoryImpl internal constructor(
     ) : this(dao, userPreferences, Clock.systemDefaultZone())
 
     /**
-     * **알려진 한계**: 날짜는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채
-     * 자정을 넘기면 다음 진입(구독 재생성)에야 반영된다. 살아 있는 시계를 흘리는 복잡도가 이득보다 커 허용.
+     * **알려진 한계**: 오늘 0시는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채 자정을
+     * 넘기면 어제 완료한 할 일이 다음 진입(구독 재생성)까지 남는다. 살아 있는 시계를 흘리는 복잡도가 이득보다 커 허용.
      */
     override fun observeHomeTasks(): Flow<List<Todo>> =
-        dao.observeHome(logicalTodayKey(clock)).map { rows ->
+        dao.observeHome(logicalToday(clock).atStartOfDay(clock.zone).toInstant().toUtcIsoMillis()).map { rows ->
             val (parents, children) = rows.partition { it.parentId == null }
             val byParent = children.groupBy(TaskEntity::parentId)
             parents.map { parent ->
@@ -96,9 +97,8 @@ internal class TodoRepositoryImpl internal constructor(
                 parentId = parentId,
                 // 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다 — 샘플 아래 행은 부모를 따른다.
                 isSample = parentId?.let { dao.getTask(it)?.isSample } ?: false,
-                // 하위작업도 오늘로 찍는다 — 홈 쿼리는 부모만 필터하지만, 배정 축이 빈 행
-                // (planned_for = NULL)을 남기지 않기 위해서다.
-                plannedFor = logicalTodayKey(),
+                // TODO(#532): 하위 할 일의 날짜 규칙이 정해지면 바꾼다. 지금은 논리적 오늘이다.
+                plannedFor = if (parentId == null) null else logicalTodayKey(),
                 // UUID PK엔 삽입 순서가 없어 sort_order가 대신한다 — insert 전에 형제 gap 슬롯을 선점.
                 sortOrder = dao.nextSortOrder(parentId),
                 createdAt = now,
@@ -155,4 +155,7 @@ internal class TodoRepositoryImpl internal constructor(
         val now = utcNowIsoMillis()
         dao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
     }
+
+    override suspend fun hasTodayTodos(): Boolean =
+        dao.getTasksPlannedFor(logicalTodayKey(clock)).isNotEmpty()
 }

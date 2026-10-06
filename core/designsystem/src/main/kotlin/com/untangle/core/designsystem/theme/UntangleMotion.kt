@@ -17,8 +17,6 @@ data class UntangleMotion(
     val durationFast: Int = 180,
     /** 화면 하나가 다른 화면으로 바뀌는 정도 — 백스택 push/pop, 게이트 교체. */
     val durationMedium: Int = 250,
-    /** 값이 서서히 차오르는 정도 — 진행률 같은 상태 변화. */
-    val durationSlow: Int = 320,
     val easing: Easing = FastOutSlowInEasing,
 ) {
     /** 호출부가 `tween(...)`을 직접 쓰면 이징을 빠뜨려 화면마다 감속 곡선이 갈린다. */

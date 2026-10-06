@@ -13,7 +13,7 @@
 |---|---|---|---|
 | `durationFast` | 180ms | 다이얼로그 등장 | 기존 `UntangleExpandVisibility` 접힘 180ms 승계 — 그 래퍼는 삭제돼 `TodoCard`가 `AnimatedVisibility`로 인라인하며, 펼침만 200ms tween이고 접힘은 애니메이션하지 않는다 |
 | `durationMedium` | 250ms | **화면 전환**, 게이트 교체(스플래시→로그인→홈), 회고 덮기 | Material shared-axis 권장 대역(200~400ms)의 짧은 쪽 — ADHD 사용자 대상이라 대기감을 최소화 |
-| `durationSlow` | 320ms | 진행률 칸 채움 | 기존 `TodayProgressSegments` 320ms 승계 |
+| `durationSlow` | 320ms | 진행률 칸 채움 | 기존 `TodayProgressSegments` 320ms 승계. 소비처가 없어 토큰 삭제(2026-10-06) |
 | `easing` | `FastOutSlowIn` | 위 전부 | 기존 `UntangleExpandVisibility` 승계(지금은 그 래퍼 대신 `TodoCard`의 인라인 `AnimatedVisibility`가 같은 이징을 쓴다) |
 
 **화면 전환 형태**: Material **shared-axis X**(수평 슬라이드) — 앞으로 갈 때 새 화면이 오른쪽에서 들어오고 기존 화면은 왼쪽으로 **1/4만** 밀리며(패럴럭스) 페이드, 뒤로 갈 때 정확한 역방향. **버튼 뒤로가기와 스와이프 뒤로가기가 같은 모양**이 되도록 예측형 뒤로가기에도 같은 스펙을 씁니다.

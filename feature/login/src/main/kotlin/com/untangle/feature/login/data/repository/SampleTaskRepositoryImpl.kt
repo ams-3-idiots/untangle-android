@@ -52,7 +52,8 @@ internal class SampleTaskRepositoryImpl internal constructor(
                         memo = task.memo?.let { context.getString(it.res) },
                         importance = IMPORTANCE_LOW,
                         estimatedMinutes = task.estimatedMinutes,
-                        plannedFor = today,
+                        // 할 일 탭은 planned_for 가 없는 상위 행을 읽고, 하위 행은 날짜를 보지 않고 부모 id로 묶는다.
+                        plannedFor = if (task.parentId == null) null else today,
                         parentId = task.parentId,
                         sortOrder = taskDao.nextSortOrder(task.parentId),
                         createdAt = now,
