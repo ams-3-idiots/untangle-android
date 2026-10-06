@@ -14,6 +14,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.IOException
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
@@ -100,7 +101,11 @@ internal object DataStoreModule {
     /**
      * 핸들러가 없으면 손상된 파일은 설치가 사라질 때까지 **모든** 읽기·쓰기에서 [CorruptionException]을
      * 던지고, 앱 데이터 삭제 말고는 회복 경로가 없다.
+     * 파싱 도중 스트림이 던진 I/O 에러도 손상으로 오므로 그때는 비우지 않고 다시 던진다.
      */
-    private fun replaceCorruptedStore() =
-        ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
+    internal fun replaceCorruptedStore() =
+        ReplaceFileCorruptionHandler<Preferences> { e ->
+            if (e.cause?.cause is IOException) throw e
+            emptyPreferences()
+        }
 }

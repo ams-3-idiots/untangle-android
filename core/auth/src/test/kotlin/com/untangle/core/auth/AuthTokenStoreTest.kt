@@ -1,8 +1,12 @@
 package com.untangle.core.auth
 
+import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.PreferencesSerializer
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.datastore.user.UserPreferencesDataSource
@@ -15,6 +19,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
+import okio.Buffer
+import okio.BufferedSource
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -32,6 +41,8 @@ class AuthTokenStoreTest {
         val USER_ID_KEY = stringPreferencesKey("userId")
 
         val TOKENS = AuthTokens(accessToken = "access-1", refreshToken = "refresh-1", userId = "user-1")
+
+        val CORRUPT_BYTES = ByteArray(32) { 0xFF.toByte() }
     }
 
     @get:Rule
@@ -127,7 +138,7 @@ class AuthTokenStoreTest {
     @Test
     fun `손상된 파일은 빈 값으로 교체되어 세션 없음이 되고 이후 쓰기가 된다`() = runTest {
         val corrupt = File(tempFolder.root, "corrupt.preferences_pb")
-        corrupt.writeBytes(ByteArray(32) { 0xFF.toByte() })
+        corrupt.writeBytes(CORRUPT_BYTES)
         val corruptScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         try {
             val corruptStore = AuthTokenStore(authDataStore(legacyWithoutSession(), corruptScope) { corrupt })
@@ -139,6 +150,24 @@ class AuthTokenStoreTest {
         } finally {
             corruptScope.cancel()
         }
+    }
+
+    @Test
+    fun `진짜 손상 바이트에서 온 손상은 빈 값으로 교체된다`() = runTest {
+        val corruption = corruptionFrom(Buffer().write(CORRUPT_BYTES))
+
+        assertThat(corruption.cause?.cause).isNull()
+        assertThat(authCorruptionHandler().handleCorruption(corruption)).isEqualTo(emptyPreferences())
+    }
+
+    @Test
+    fun `파싱 도중 스트림이 던진 I-O 에러에서 온 손상은 비우지 않고 다시 던진다`() = runTest {
+        val ioError = IOException("disk read failed")
+        val corruption = corruptionFrom(failingAfterPrefixOf(validBytes(), ioError))
+
+        assertThat(corruption.cause?.cause).isSameInstanceAs(ioError)
+        val thrown = runCatching { authCorruptionHandler().handleCorruption(corruption) }.exceptionOrNull()
+        assertThat(thrown).isSameInstanceAs(corruption)
     }
 
     @Test
@@ -167,6 +196,31 @@ class AuthTokenStoreTest {
 
         assertThat(store.session.first()).isEqualTo(TOKENS)
     }
+
+    private suspend fun validBytes(): ByteArray {
+        val sink = Buffer()
+        PreferencesSerializer.writeTo(preferencesOf(ACCESS_KEY to "a".repeat(64)), sink)
+        return sink.readByteArray()
+    }
+
+    private fun failingAfterPrefixOf(bytes: ByteArray, error: IOException): BufferedSource =
+        object : Source {
+            private var served = false
+
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                if (served) throw error
+                served = true
+                sink.write(bytes, 0, bytes.size / 2)
+                return (bytes.size / 2).toLong()
+            }
+
+            override fun timeout() = Timeout.NONE
+
+            override fun close() = Unit
+        }.buffer()
+
+    private suspend fun corruptionFrom(source: BufferedSource): CorruptionException =
+        runCatching { PreferencesSerializer.readFrom(source) }.exceptionOrNull() as CorruptionException
 
     private fun legacyWithoutSession(): UserPreferencesDataSource = mockk {
         coEvery { legacySession() } returns null
