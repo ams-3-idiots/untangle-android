@@ -54,8 +54,10 @@ internal class ScheduleRowSpec(
     val glyphEndInset: Dp,
     /** 알림 메뉴 오른쪽 끝에서 줄 오른쪽 끝까지. */
     val menuEndInset: Dp,
-    /** 줄 바닥에서 알림 메뉴 위쪽까지. */
+    /** 줄과 알림 메뉴 사이. */
     val menuGap: Dp,
+    /** DropdownMenu는 위로 뒤집을 때 y 오프셋을 반전하지 않아, 위로 띄울 표면은 부호를 직접 뒤집는다. */
+    val isMenuAbove: Boolean,
 ) {
     val endPadding: Dp = slotEndPadding(glyphEndInset)
 }
@@ -66,9 +68,9 @@ private fun slotEndPadding(glyphEndInset: Dp): Dp = glyphEndInset - (TrailingSlo
 internal val DateSheetRowSpec = ScheduleRowSpec(
     height = RowHeight,
     glyphEndInset = RowPaddingH,
-    // 메뉴 오른쪽 끝이 글리프 슬롯 오른쪽 끝에 선다.
-    menuEndInset = slotEndPadding(RowPaddingH),
-    menuGap = 0.dp,
+    menuEndInset = 0.dp,
+    menuGap = 8.dp,
+    isMenuAbove = true,
 )
 
 /** Figma M-2~M-5 `1745:43652`. */
@@ -77,6 +79,7 @@ internal val EditSheetRowSpec = ScheduleRowSpec(
     glyphEndInset = 16.dp,
     menuEndInset = 0.dp,
     menuGap = 4.dp,
+    isMenuAbove = false,
 )
 
 private val MenuWidth = 240.dp
@@ -304,7 +307,7 @@ private fun ReminderMenu(
         // 앵커는 오른쪽 글리프 슬롯이다.
         offset = DpOffset(
             x = -(MenuWidth - TrailingSlotSize) + spec.endPadding - spec.menuEndInset,
-            y = (spec.height - TrailingSlotSize) / 2 + spec.menuGap,
+            y = ((spec.height - TrailingSlotSize) / 2 + spec.menuGap) * if (spec.isMenuAbove) -1f else 1f,
         ),
         shape = UntangleTheme.shapes.card,
         containerColor = colors.background.basic,
