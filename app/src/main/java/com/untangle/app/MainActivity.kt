@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -96,6 +97,7 @@ import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 import untangle.ai.kr.R
 
 @AndroidEntryPoint
@@ -276,7 +278,7 @@ private fun UntangleApp(
         snackbarHostState.showSnackbar(
             message = message,
             actionLabel = actionLabel,
-            duration = SnackbarDuration.Short,
+            duration = SnackbarDuration.Indefinite,
         ) == SnackbarResult.ActionPerformed
     }
 
@@ -329,7 +331,22 @@ private fun UntangleApp(
                 modifier = Modifier
                     .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
                     .padding(start = dimens.space4, end = dimens.space4, bottom = dimens.space3),
-                snackbar = { UntangleSnackbar(it) },
+                snackbar = { data ->
+                    // Short(4초)·Long(10초) 밖의 길이라 Indefinite로 띄우고 여기서 닫는다 — 줄을 선 동안이 아니라 뜬 뒤부터 잰다.
+                    val accessibilityManager = LocalAccessibilityManager.current
+                    LaunchedEffect(data) {
+                        delay(
+                            accessibilityManager?.calculateRecommendedTimeoutMillis(
+                                SNACKBAR_DURATION_MILLIS,
+                                containsIcons = true,
+                                containsText = true,
+                                containsControls = data.visuals.actionLabel != null,
+                            ) ?: SNACKBAR_DURATION_MILLIS,
+                        )
+                        data.dismiss()
+                    }
+                    UntangleSnackbar(data)
+                },
             )
         },
     ) { padding ->
@@ -463,3 +480,5 @@ private const val CHAT_SHEET_TEST_TAG = "chat_sheet"
 
 /** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
+
+private const val SNACKBAR_DURATION_MILLIS = 3_000L
