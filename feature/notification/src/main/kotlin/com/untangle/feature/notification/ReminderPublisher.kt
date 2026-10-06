@@ -1,12 +1,20 @@
 package com.untangle.feature.notification
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.common.time.atWallClock
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,6 +28,7 @@ internal class ReminderPublisher(
     private val notifier: ReminderNotifier,
     private val analytics: AnalyticsHelper,
     private val scope: CoroutineScope,
+    private val clock: Clock = Clock.systemDefaultZone(),
 ) {
 
     @Inject
@@ -42,8 +51,9 @@ internal class ReminderPublisher(
         val row = taskDao.getTask(taskId) ?: return
         if (!row.isRemindable()) return
         val remindAt = row.remindAt ?: return
-        if (Instant.parse(remindAt).toEpochMilli() != scheduledAtMillis) return
-        if (notifier.notify(row.id, row.title, Instant.parse(remindAt), row.isSample)) {
+        val remindInstant = Instant.parse(remindAt)
+        if (remindInstant.toEpochMilli() != scheduledAtMillis) return
+        if (notifier.notify(row.id, row.title, remindInstant, startOf(row, remindInstant), row.isSample)) {
             analytics.logReminderShown(row.id, row.isSample, delaySecondsSince(remindAt), remindAt)
         } else {
             analytics.logEvent("reminder_blocked", mapOf(
@@ -63,6 +73,16 @@ internal class ReminderPublisher(
                 onDone()
             }
         }
+    }
+
+    /** 시각이 없거나 깨졌거나 간격이 0..1440분 밖이면 null — 본문은 시작 시각이 없는 것과 같고 게시는 막지 않는다. */
+    private fun startOf(row: TaskEntity, remindAt: Instant): ReminderStart? {
+        val date = row.plannedFor?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+        val time = row.plannedTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: return null
+        val at = date.atWallClock(time, clock.zone)
+        val lead = Duration.between(remindAt.truncatedTo(ChronoUnit.MINUTES), at).toMinutes()
+        if (lead !in 0..MINUTES_PER_DAY.toLong()) return null
+        return ReminderStart(at, lead.toInt(), isTomorrow = date == logicalToday(clock).plusDays(1))
     }
 
     /** 깨진 값 하나가 이미 게시된 알림의 계측을 크래시로 바꾸지 않게 한다. 이른 게시는 0. */

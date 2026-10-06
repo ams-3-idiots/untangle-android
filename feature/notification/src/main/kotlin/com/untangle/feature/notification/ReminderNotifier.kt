@@ -14,6 +14,9 @@ import javax.inject.Inject
 
 private const val CHANNEL_ID = "task_reminder"
 
+private const val MINUTES_PER_HOUR = 60
+internal const val MINUTES_PER_DAY = 1440
+
 /**
  * 이 모듈은 `app`을 의존할 수 없어 여는 Activity를 클래스가 아니라 FQCN 문자열로 가리킨다 —
  * Activity를 리네임하면 이 문자열을 함께 고쳐야 한다(`:baselineprofile`도 같은 이유로 `:app`의
@@ -21,9 +24,18 @@ private const val CHANNEL_ID = "task_reminder"
  */
 private const val MAIN_ACTIVITY = "com.untangle.app.MainActivity"
 
+/** 본문이 말하는 시작 시각 — 탭 URI의 `reservation_id`와 계측은 `remindAt` 축이라 섞지 않는다. */
+internal data class ReminderStart(val at: Instant, val leadMinutes: Int, val isTomorrow: Boolean)
+
 /** 구현은 하나뿐이고, 이 seam 이 사는 이유는 유닛 테스트가 플랫폼 알림을 대역으로 바꿔 끼우는 것이다. */
 internal interface ReminderNotifier {
-    fun notify(taskId: String, title: String, remindAt: Instant, isSample: Boolean): Boolean
+    fun notify(
+        taskId: String,
+        title: String,
+        remindAt: Instant,
+        start: ReminderStart?,
+        isSample: Boolean,
+    ): Boolean
 }
 
 internal class SystemReminderNotifier @Inject constructor(
@@ -32,7 +44,13 @@ internal class SystemReminderNotifier @Inject constructor(
 
     private val manager = NotificationManagerCompat.from(context)
 
-    override fun notify(taskId: String, title: String, remindAt: Instant, isSample: Boolean): Boolean {
+    override fun notify(
+        taskId: String,
+        title: String,
+        remindAt: Instant,
+        start: ReminderStart?,
+        isSample: Boolean,
+    ): Boolean {
         // 채널 생성은 멱등이라 게시 직전에 부른다 — 별도 초기화 지점을 두면 그 호출 순서가 계약이 된다.
         manager.createNotificationChannel(
             NotificationChannel(
@@ -55,14 +73,34 @@ internal class SystemReminderNotifier @Inject constructor(
             .setContentTitle(title)
             // 본문의 시각은 **정한 시각**이다 — 시스템이 우측에 찍는 것은 게시 시각이라, 비정확
             // 알람이 몇 분 늦게 울리면 두 값이 갈린다.
-            .setContentText(
-                context.getString(R.string.notification_reminder_body, clockLabel(remindAt)),
-            )
+            .setContentText(body(remindAt, start))
             .setContentIntent(openIntent(taskId, id, remindAt, isSample))
             .setAutoCancel(true)
             .build()
         manager.notify(id, notification)
         return true
+    }
+
+    private fun body(remindAt: Instant, start: ReminderStart?): String {
+        if (start == null) return context.getString(R.string.notification_reminder_body, clockLabel(remindAt))
+        val startLabel = clockLabel(start.at).let {
+            if (start.isTomorrow) context.getString(R.string.notification_reminder_time_tomorrow, it) else it
+        }
+        if (start.leadMinutes == 0) return context.getString(R.string.notification_reminder_body, startLabel)
+        return context.getString(R.string.notification_reminder_body_ahead, leadLabel(start.leadMinutes), startLabel)
+    }
+
+    /** `feature:plan`의 알림 행 문구와 같은 분기 — 그 모듈을 의존할 수 없어 문자열만 이 모듈에 둔다. */
+    private fun leadLabel(minutes: Int): String = when {
+        minutes == MINUTES_PER_DAY -> context.getString(R.string.notification_reminder_lead_day)
+        minutes % MINUTES_PER_HOUR == 0 ->
+            context.getString(R.string.notification_reminder_lead_hours, minutes / MINUTES_PER_HOUR)
+        minutes < MINUTES_PER_HOUR -> context.getString(R.string.notification_reminder_lead_minutes, minutes)
+        else -> context.getString(
+            R.string.notification_reminder_lead_hours_minutes,
+            minutes / MINUTES_PER_HOUR,
+            minutes % MINUTES_PER_HOUR,
+        )
     }
 
     /** 12시간 표기는 기기의 24시간 설정을 따르지 않는다 — 앱 안의 알림 칩과 같은 표기여야 한다. */
