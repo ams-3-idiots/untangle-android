@@ -1,13 +1,21 @@
 package com.untangle.feature.plan.domain.model
 
 import java.time.Instant
+import java.time.LocalTime
 
-internal data class PlacedPlanTask(val isReminderDropped: Boolean)
+/** `*Before`는 쓰기 직전 같은 트랜잭션에서 읽은 값이다. 날짜는 놓기가 바꾸지 않아 담지 않는다. */
+internal data class PlacedPlanTask(
+    val isReminderDropped: Boolean,
+    val startTimeBefore: LocalTime? = null,
+    val estimatedMinutesBefore: Int? = null,
+    val remindAtBefore: Instant? = null,
+    val droppedAtBefore: String? = null,
+)
 
 internal sealed interface ReminderMove {
     data object Shift : ReminderMove
 
-    /** 지난 시각 검사 없이 그대로 쓴다(null = 알림 삭제). */
+    /** null이면 알림을 지운다. 지난 시각이면 null로 쓰고 `isReminderDropped`로 알리되, 행의 값과 같으면 지났어도 둔다. */
     data class Set(val remindAt: Instant?) : ReminderMove
 }
 

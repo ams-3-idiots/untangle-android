@@ -135,6 +135,8 @@ internal interface PlanContract {
 
         data class ResizeTask(val taskId: String, val startTime: LocalTime, val minutes: Int) : Intent
 
+        data class UndoDrop(val dropId: Long) : Intent
+
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
         data object OpenSettings : Intent
@@ -243,6 +245,17 @@ internal interface PlanContract {
         data object DiscardPromptClosed : Event
     }
 
+    sealed interface UndoMessage {
+        data class Placed(val title: String, val startTime: LocalTime) : UndoMessage
+
+        data class Moved(val startTime: LocalTime) : UndoMessage
+
+        data object ToAnytime : UndoMessage
+
+        /** [edge]는 위쪽 점이면 새 시작 시각, 아래쪽 점이면 새 끝 시각이다. */
+        data class Resized(val minutesDelta: Int, val edge: LocalTime, val fromTop: Boolean) : UndoMessage
+    }
+
     sealed interface SideEffect : BaseContract.SideEffect {
         data class ShowMessage(val message: UiText) : SideEffect
 
@@ -252,6 +265,13 @@ internal interface PlanContract {
         data class OpenTodoFromReminder(val id: String) : SideEffect
         data class DropFailed(val taskId: String) : SideEffect
         data class ResizeFailed(val taskId: String) : SideEffect
+
+        /** [Intent.UndoDrop]은 [dropId]가 아직 마지막 놓기일 때만 되돌리고 아니면 무시된다. */
+        data class ShowUndo(val dropId: Long, val message: UndoMessage) : SideEffect
+
+        data object DismissUndo : SideEffect
+
+        data object UndoFailed : SideEffect
     }
 }
 

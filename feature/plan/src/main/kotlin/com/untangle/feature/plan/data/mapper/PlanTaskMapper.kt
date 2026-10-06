@@ -78,6 +78,6 @@ private fun TaskEntity.toPlanSubtask(): PlanSubtask = PlanSubtask(
     completedAt = completedAt.toInstantOrNull(),
 )
 
-private fun String?.toLocalTimeOrNull(): LocalTime? = this?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+internal fun String?.toLocalTimeOrNull(): LocalTime? = this?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
 
 internal fun String?.toInstantOrNull(): Instant? = this?.let { runCatching { Instant.parse(it) }.getOrNull() }

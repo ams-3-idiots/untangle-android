@@ -9,6 +9,7 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.plan.data.mapper.toInstantOrNull
+import com.untangle.feature.plan.data.mapper.toLocalTimeOrNull
 import com.untangle.feature.plan.data.mapper.toPlanTaskDetail
 import com.untangle.feature.plan.data.mapper.toPlanTasks
 import com.untangle.feature.plan.domain.model.AddedPlanTask
@@ -116,12 +117,17 @@ internal class PlanRepositoryImpl internal constructor(
         val start = startTime?.truncatedTo(ChronoUnit.MINUTES)
         return transactionRunner.run {
             val row = taskDao.getTask(id) ?: return@run null
+            val droppedAtBefore = taskDao.getDroppedAt(id)
             taskDao.setPlannedDateTime(id, day.toString(), start?.toPlannedTimeKey(), now)
             val isReminderDropped = when (reminder) {
                 ReminderMove.Shift -> shiftReminder(row, day, start, now)
                 is ReminderMove.Set -> {
-                    taskDao.setRemindAt(id, reminder.remindAt?.toUtcIsoMillis(), now)
-                    false
+                    val remindAt = reminder.remindAt
+                    // setSchedule과 같은 규칙 — 행의 값과 같으면 손대지 않은 알림이라 지났어도 둔다.
+                    val isPast = remindAt != null && remindAt.isBefore(clock.instant()) &&
+                        remindAt != row.remindAt.toInstantOrNull()
+                    taskDao.setRemindAt(id, remindAt?.takeUnless { isPast }?.toUtcIsoMillis(), now)
+                    isPast
                 }
             }
             if (estimatedMinutes is EstimatedMinutesWrite.Set && estimatedMinutes.minutes != row.estimatedMinutes) {
@@ -135,7 +141,13 @@ internal class PlanRepositoryImpl internal constructor(
                     if (value != null) taskDao.setDroppedAt(id, value) else taskDao.clearDroppedAt(id)
                 }
             }
-            PlacedPlanTask(isReminderDropped)
+            PlacedPlanTask(
+                isReminderDropped = isReminderDropped,
+                startTimeBefore = row.plannedTime.toLocalTimeOrNull(),
+                estimatedMinutesBefore = row.estimatedMinutes,
+                remindAtBefore = row.remindAt.toInstantOrNull(),
+                droppedAtBefore = droppedAtBefore,
+            )
         }
     }
 

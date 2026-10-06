@@ -1,6 +1,7 @@
 package com.untangle.core.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,7 @@ fun UntangleSnackbar(
         modifier = modifier
             .shadow(dimens.popElevation, shape, ambientColor = shadowColor, spotColor = shadowColor)
             .background(colors.background.basic, shape)
+            .border(dimens.hairline, colors.line.normal, shape)
             .heightIn(min = SnackbarMinHeight)
             .padding(start = dimens.space5, end = dimens.space4)
             .semantics(mergeDescendants = true) {},
