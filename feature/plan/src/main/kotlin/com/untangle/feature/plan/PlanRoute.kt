@@ -67,6 +67,7 @@ fun PlanRoute(
                     if (drag.placedStartMinute != null && drag.lifted?.block?.taskId == effect.taskId) drag.clear()
                     if (drag.placedResize != null) drag.clearResize(effect.taskId)
                 }
+                is PlanContract.SideEffect.ShowUndo -> Unit
             }
         }
     }
