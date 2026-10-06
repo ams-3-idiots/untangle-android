@@ -1,4 +1,4 @@
-# :feature:sync — 서버 동기화 (화면 없는 피처)
+# :sync — 서버 동기화
 
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기는 이 모듈의 역할과 함정만 적는다.
 
@@ -22,7 +22,7 @@
 
 ## 여기 두지 않는 것
 - **공통 성공 래퍼·결과 CallAdapter.** `core:network` 는 전송 요소(구성된 `Retrofit`·인터셉터·`checkResponse`·에러 계약)만 준다.
-- **에러 본문 파싱의 core 승격.** 409 의 `code` 를 읽는 것은 이 피처의 계약이다.
+- **에러 본문 파싱의 core 승격.** 409 의 `code` 를 읽는 것은 이 모듈의 계약이다.
 - **토큰 문자열.** `core:auth` 에서 읽는 것은 계정 식별자와 인증 상태뿐이고, `Authorization` 헤더와 401 재시도는 `core:network` 인터셉터가 맡는다.
 - **도메인 모델 경유.** `TaskEntity`·`FocusRecordEntity` 컬럼만 읽고 쓴다. 피처의 도메인 모델을 거치면 동기화가 그 피처의 화면 코드 변경에 끌려간다.
 
@@ -50,5 +50,5 @@
 - 업로드가 성공해도 `tasks.focused_seconds` 를 건드리지 않는다. 누적은 구간을 저장할 때 이미 한 번 더했다.
 
 ## 의존성
-- plugins: `untangle.android.library`, `untangle.android.hilt`, `kotlin.serialization`. **`untangle.android.feature` 는 쓰지 않는다** — 화면·Route·NavKey 가 없어 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.
-- 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore`. 금지: 다른 feature · app.
+- plugins: `untangle.android.library`, `untangle.android.hilt`, `kotlin.serialization`. **`untangle.android.feature` 는 쓰지 않는다** — 피처가 아니라서 화면·Route·NavKey 가 없고, 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.
+- 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore`. 금지: feature · app. 다른 core 를 더하려면 계약 매트릭스를 먼저 고친다. 이 모듈은 core 가 아니라 core 사이 엣지 금지 규칙의 대상이 아니다.
