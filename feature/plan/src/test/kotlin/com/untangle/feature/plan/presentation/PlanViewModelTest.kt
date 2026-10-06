@@ -10,9 +10,11 @@ import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.RelativeDay
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
@@ -46,6 +48,7 @@ class PlanViewModelTest {
     private var today = DAY
     private val tasksByDay = mutableMapOf<LocalDate, MutableStateFlow<List<PlanTask>>>()
     private val datesWithTasks = MutableStateFlow<Set<LocalDate>>(emptySet())
+    private val collapsedFlow = MutableStateFlow(false)
 
     @Before
     fun setUp() {
@@ -53,6 +56,8 @@ class PlanViewModelTest {
         every { repository.today() } answers { today }
         every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
         every { repository.observeDaysWithTasks(any(), any()) } returns datesWithTasks
+        every { repository.observeAnytimeCollapsed() } returns collapsedFlow
+        coEvery { repository.setAnytimeCollapsed(any()) } just Runs
     }
 
     @After
@@ -849,6 +854,127 @@ class PlanViewModelTest {
             ),
         )
     }
+
+    @Test
+    fun `언제든지 줄은 고른 날에 배정되고 시작 시각이 없는 할 일만 저장소가 낸 순서대로 담는다`() {
+        val viewModel = viewModel(
+            task("b", order = 2),
+            task("timed", start = "09:00"),
+            task("prev", plannedFor = DAY.minusDays(1)),
+            task("a", order = 1),
+        )
+
+        assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("b", "a").inOrder()
+    }
+
+    @Test
+    fun `담을 할 일이 없으면 언제든지 줄은 null이다`() {
+        val viewModel = viewModel(task("timed", start = "09:00"), task("prev", plannedFor = DAY.minusDays(1)))
+
+        assertThat(viewModel.state.anytime).isNull()
+        assertThat(viewModel().state.anytime).isNull()
+    }
+
+    @Test
+    fun `남은 할 일이 하나 이하면 토글이 없고 저장값이 접힘이어도 접히지 않는다`() {
+        collapsedFlow.value = true
+        val viewModel = viewModel(task("a"))
+
+        assertThat(viewModel.anytimeRow.showsToggle).isFalse()
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+
+        dayFlow(DAY).value = listOf(task("a", isDone = true))
+
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(0)
+        assertThat(viewModel.anytimeRow.showsToggle).isFalse()
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+    }
+
+    @Test
+    fun `남은 할 일이 둘 이상이면 접힘이 저장값을 따른다`() {
+        val viewModel = viewModel(task("a"), task("b"))
+
+        assertThat(viewModel.anytimeRow.showsToggle).isTrue()
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+
+        collapsedFlow.value = true
+
+        assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
+
+        collapsedFlow.value = false
+
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+    }
+
+    @Test
+    fun `남은 수는 완료한 할 일을 세지 않는다`() {
+        val viewModel = viewModel(task("a"), task("b"), task("c", isDone = true))
+
+        assertThat(viewModel.anytimeRow.tasks).hasSize(3)
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(2)
+        assertThat(viewModel.anytimeRow.showsToggle).isTrue()
+    }
+
+    @Test
+    fun `완료한 할 일만 있는 날도 줄이 있고 남은 수는 0이며 토글이 없다`() {
+        val viewModel = viewModel(task("a", isDone = true), task("b", isDone = true))
+
+        assertThat(viewModel.anytimeRow.tasks).hasSize(2)
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(0)
+        assertThat(viewModel.anytimeRow.showsToggle).isFalse()
+    }
+
+    @Test
+    fun `날짜를 바꿔도 접힘 저장값이 유지된다`() {
+        collapsedFlow.value = true
+        val viewModel = viewModel(task("a"), task("b"))
+        val tuesday = DAY.plusDays(1)
+        dayFlow(tuesday).value = listOf(task("c", plannedFor = tuesday), task("d", plannedFor = tuesday))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.day).isEqualTo(tuesday)
+        assertThat(viewModel.state.anytimeCollapsed).isTrue()
+        assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("c", "d")
+        assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
+        coVerify(exactly = 0) { repository.setAnytimeCollapsed(any()) }
+    }
+
+    @Test
+    fun `ToggleAnytime은 저장값의 반대를 쓰고 스토어가 방출하기 전까지 state를 바꾸지 않는다`() {
+        val viewModel = viewModel(task("a"), task("b"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
+
+        coVerify(exactly = 1) { repository.setAnytimeCollapsed(true) }
+        assertThat(viewModel.state.anytimeCollapsed).isFalse()
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+
+        collapsedFlow.value = true
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
+
+        coVerify(exactly = 1) { repository.setAnytimeCollapsed(false) }
+        assertThat(viewModel.state.anytimeCollapsed).isTrue()
+    }
+
+    @Test
+    fun `시작 시각 없는 할 일을 체크하면 그 행만 쓰고 source plan으로 계측하며 남은 수가 준다`() {
+        val viewModel = viewModel(task("timed", start = "09:00"), task("a"), task("b"))
+        coEvery { repository.setDone("a", DAY, true) } answers {
+            dayFlow(DAY).value = listOf(task("timed", start = "09:00"), task("a", isDone = true), task("b"))
+            true
+        }
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone(viewModel.anytimeRow.tasks.first().id))
+
+        coVerify(exactly = 1) { repository.setDone(any(), any(), any()) }
+        val event = statusChangedEvent()
+        assertThat(event).containsEntry("task_id", "a")
+        assertThat(event).containsEntry("source", "plan")
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(1)
+    }
+
+    private val PlanViewModel.anytimeRow get() = checkNotNull(state.anytime)
 
     private fun stubAdd(result: AddedPlanTask = AddedPlanTask("new", isReminderRejected = false)) {
         coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } returns result

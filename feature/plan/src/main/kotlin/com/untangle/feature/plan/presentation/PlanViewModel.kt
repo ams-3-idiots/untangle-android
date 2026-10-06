@@ -54,6 +54,11 @@ internal class PlanViewModel @Inject constructor(
                 }
                 .collect { dispatch(it) }
         }
+        viewModelScope.launch {
+            planRepository.observeAnytimeCollapsed().collect {
+                dispatch(PlanContract.Event.AnytimeCollapsedLoaded(it))
+            }
+        }
     }
 
     override fun handleIntent(intent: PlanContract.Intent) {
@@ -67,6 +72,7 @@ internal class PlanViewModel @Inject constructor(
             PlanContract.Intent.CloseAdd -> dispatch(PlanContract.Event.AddClosed)
             is PlanContract.Intent.ChangeAddMinutes -> dispatch(PlanContract.Event.AddMinutesChanged(intent.minutes))
             is PlanContract.Intent.SubmitAdd -> submitAdd(intent.title, intent.memo)
+            PlanContract.Intent.ToggleAnytime -> toggleAnytime()
         }
     }
 
@@ -80,6 +86,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.AddOpened -> state.copy(add = event.add)
             PlanContract.Event.AddClosed -> state.copy(add = null)
             is PlanContract.Event.AddMinutesChanged -> state.copy(add = state.add?.copy(estimatedMinutes = event.minutes))
+            is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
         }
 
     private fun selectDay(day: LocalDate) {
@@ -109,6 +116,15 @@ internal class PlanViewModel @Inject constructor(
                 .onFailure {
                     setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
                 }
+        }
+    }
+
+    // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 줄은 그대로 남는다.
+    private fun toggleAnytime() {
+        val collapsed = !currentState.anytimeCollapsed
+        viewModelScope.launch {
+            runCatchingCancellable { planRepository.setAnytimeCollapsed(collapsed) }
+                .onFailure { crashReporter.recordException(it) }
         }
     }
 
