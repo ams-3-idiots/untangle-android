@@ -2,11 +2,11 @@ package com.untangle.core.auth.di
 
 import android.content.Context
 import androidx.datastore.preferences.preferencesDataStoreFile
-import com.untangle.core.auth.AUTH_FILE_NAME
 import com.untangle.core.auth.AuthTokenRefresher
-import com.untangle.core.auth.AuthTokenStore
 import com.untangle.core.auth.TokenMemoryCache
-import com.untangle.core.auth.authDataStore
+import com.untangle.core.auth.local.AUTH_FILE_NAME
+import com.untangle.core.auth.local.AuthTokenStore
+import com.untangle.core.auth.local.authDataStore
 import com.untangle.core.auth.remote.AuthService
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.authenticator.TokenRefresher

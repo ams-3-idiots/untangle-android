@@ -1,7 +1,8 @@
-package com.untangle.core.auth
+package com.untangle.core.auth.local
 
 import androidx.datastore.core.DataMigration
 import androidx.datastore.preferences.core.Preferences
+import com.untangle.core.auth.AuthTokens
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import java.io.IOException
 

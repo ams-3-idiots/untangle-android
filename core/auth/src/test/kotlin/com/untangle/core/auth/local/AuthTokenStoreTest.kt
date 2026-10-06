@@ -1,4 +1,4 @@
-package com.untangle.core.auth
+package com.untangle.core.auth.local
 
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStore
@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.auth.AuthTokens
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import io.mockk.coEvery
 import io.mockk.mockk
