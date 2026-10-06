@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.presentation.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 private val SubtaskMetaColor = Color(0xFF8C8CA0)
 
 private val BarWidth = 4.dp
+private val SelectedBorderWidth = 1.5.dp
 private val ContentStart = 18.dp
 private val ContentEnd = 10.dp
 private val ContentTop = 8.dp
@@ -54,25 +56,30 @@ internal fun TimelineBlockCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     dragModifier: Modifier = Modifier,
+    isSelected: Boolean = false,
 ) {
     val colors = UntangleTheme.colors
+    val shape = UntangleTheme.shapes.md
     val rowModifier = Modifier
         .fillMaxSize()
         .padding(start = ContentStart, end = ContentEnd)
 
     Box(
         modifier = modifier
-            .clip(UntangleTheme.shapes.md)
+            .clip(shape)
             .clickable(onClick = onClick)
             .then(dragModifier)
+            .then(if (isSelected) Modifier.border(SelectedBorderWidth, colors.staticBlack, shape) else Modifier)
             .background(colors.background.darkgray),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .width(BarWidth)
-                .background(colors.label.alternative),
-        )
+        if (!isSelected) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(BarWidth)
+                    .background(colors.label.alternative),
+            )
+        }
         Row(
             modifier = if (block.showsSubtaskMeta) {
                 rowModifier.padding(top = ContentTop)

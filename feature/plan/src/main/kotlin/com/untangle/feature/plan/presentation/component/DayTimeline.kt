@@ -2,6 +2,7 @@ package com.untangle.feature.plan.presentation.component
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -43,6 +45,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -54,8 +58,10 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.util.COLUMN_GAP_DP
 import com.untangle.feature.plan.presentation.util.HOUR_HEIGHT_DP
 import com.untangle.feature.plan.presentation.util.MINUTES_PER_DAY
+import com.untangle.feature.plan.presentation.util.ResizeEdge
 import com.untangle.feature.plan.presentation.util.blockHeightDp
 import com.untangle.feature.plan.presentation.util.blockTopDp
+import com.untangle.feature.plan.presentation.util.hasBottomHandle
 import com.untangle.feature.plan.presentation.util.minutesToDp
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import java.time.LocalDate
@@ -99,7 +105,7 @@ internal fun DayTimeline(
     drag: BlockDragState,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(state.day, state.tasks, state.pendingStarts) { state.blocks }
+    val blocks = remember(state.day, state.tasks, state.pendingStarts, state.pendingResizes) { state.blocks }
     val now = rememberNow()
     val nowDate = now.toLocalDate()
     val nowMinute = state.nowMinute(now)
@@ -128,7 +134,13 @@ internal fun DayTimeline(
                     .collect { currentOnIntent(PlanContract.Intent.SaveScroll(day, scrollState.value)) }
             }
 
-            DisposableEffect(Unit) { onDispose { drag.clear() } }
+            DisposableEffect(Unit) {
+                onDispose {
+                    drag.clear()
+                    drag.clearResize()
+                    drag.clearSelection()
+                }
+            }
 
             DisposableEffect(scrollState) {
                 drag.timelineScroll = scrollState
@@ -141,6 +153,19 @@ internal fun DayTimeline(
                 val taskId = drag.lifted?.block?.taskId ?: return@LaunchedEffect
                 val startTime = state.tasks.firstOrNull { it.id == taskId }?.startTime
                 if (startTime == null || startTime.hour * 60 + startTime.minute == placed) drag.clear()
+            }
+
+            // 길이를 놓은 블록은 State가 같은 시작·길이를 그릴 때까지 놓은 값으로 둔다. 쓰기 실패는 PlanRoute가 지운다.
+            LaunchedEffect(blocks, drag.placedResize) {
+                val placed = drag.placedResize ?: return@LaunchedEffect
+                val taskId = drag.resizing?.block?.taskId ?: return@LaunchedEffect
+                val block = blocks.firstOrNull { it.taskId == taskId }
+                if (block == null || (block.startMinute == placed.startMinute && block.blockMinutes == placed.minutes)) drag.clearResize()
+            }
+
+            LaunchedEffect(blocks, drag.selectedTaskId) {
+                val selected = drag.selectedTaskId ?: return@LaunchedEffect
+                if (blocks.none { it.taskId == selected && it.isSelectable }) drag.clearSelection()
             }
 
             // 한 번의 scroll { } 안에서 돌려 isScrollInProgress가 띠에 머무는 동안 계속 true이고, SaveScroll은 끝날 때 한 번만 나간다.
@@ -189,6 +214,7 @@ internal fun DayTimeline(
                     drag = drag,
                     onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
                     onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
+                    onResizeTask = { taskId, startTime, minutes -> onIntent(PlanContract.Intent.ResizeTask(taskId, startTime, minutes)) },
                     onOpenTask = onOpenTask,
                 )
             }
@@ -229,12 +255,15 @@ private fun DayTimelineBody(
     drag: BlockDragState,
     onToggleDone: (String) -> Unit,
     onDropTask: (taskId: String, startTime: LocalTime?) -> Unit,
+    onResizeTask: (taskId: String, startTime: LocalTime, minutes: Int) -> Unit,
     onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 블록의 clickable이 up을 소비하므로 이 탭은 블록 밖을 눌렀을 때만 선택을 푼다.
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .pointerInput(drag) { detectTapGestures(onTap = { drag.clearSelection() }) }
             .padding(horizontal = UntangleTheme.dimens.space6, vertical = TimelineVerticalPadding)
             .height(TimelineHeight),
     ) {
@@ -242,41 +271,95 @@ private fun DayTimelineBody(
 
         BoxWithConstraints(modifier = Modifier.padding(start = BlockAreaStart).fillMaxSize()) {
             DropZone(drag)
-            for (block in blocks) {
+            // 선택한 블록은 조절 점이 이웃 블록 위에 놓이도록 마지막에 그린다.
+            val selectedId = drag.selectedTaskId
+            val ordered = remember(blocks, selectedId) { blocks.sortedBy { it.taskId == selectedId } }
+            for (block in ordered) {
                 key(block.taskId) {
-                    val gap = COLUMN_GAP_DP.dp
-                    val width = (maxWidth - gap * (block.columnCount - 1)) / block.columnCount
-                    val shown = drag.placedBlock(block)
-                    TimelineBlockCard(
-                        block = shown,
-                        onToggleDone = { onToggleDone(block.taskId) },
-                        onClick = { onOpenTask(block.taskId) },
-                        modifier = Modifier
-                            .offset(x = (width + gap) * shown.column, y = shown.topDp.dp)
-                            .size(width, shown.heightDp.dp)
-                            .graphicsLayer {
-                                val lifted = drag.lifted
-                                alpha = if (drag.placedStartMinute == null && lifted?.block?.taskId == block.taskId) {
-                                    DRAG_SOURCE_ALPHA
-                                } else {
-                                    1f
-                                }
-                            },
-                        dragModifier = if (block.isDraggable) {
-                            Modifier.blockDragGesture(
-                                block = block,
-                                drag = drag,
-                                onDrop = { startTime -> onDropTask(block.taskId, startTime) },
-                            )
-                        } else {
-                            Modifier
-                        },
+                    BlockItem(
+                        block = block,
+                        areaWidth = maxWidth,
+                        drag = drag,
+                        onToggleDone = onToggleDone,
+                        onDropTask = onDropTask,
+                        onResizeTask = onResizeTask,
+                        onOpenTask = onOpenTask,
                     )
                 }
             }
         }
 
+        ResizeTimeLabels(drag)
+
         if (nowMinute != null) NowLine(nowMinute)
+    }
+}
+
+@Composable
+private fun BlockItem(
+    block: PlanContract.TimelineBlock,
+    areaWidth: Dp,
+    drag: BlockDragState,
+    onToggleDone: (String) -> Unit,
+    onDropTask: (taskId: String, startTime: LocalTime?) -> Unit,
+    onResizeTask: (taskId: String, startTime: LocalTime, minutes: Int) -> Unit,
+    onOpenTask: (String) -> Unit,
+) {
+    val gap = COLUMN_GAP_DP.dp
+    val width = (areaWidth - gap * (block.columnCount - 1)) / block.columnCount
+    val resized by remember(block.taskId) { derivedStateOf { drag.resizedFor(block.taskId) } }
+    val shown = drag.placedBlock(block).let { placed -> resized?.let { placed.drawn(it.startMinute, it.minutes) } ?: placed }
+    val isLifted = drag.placedStartMinute == null && drag.lifted?.block?.taskId == block.taskId
+    val isSelected = drag.selectedTaskId == block.taskId && block.isSelectable && !isLifted
+    val left = (width + gap) * shown.column
+
+    TimelineBlockCard(
+        block = shown,
+        onToggleDone = { onToggleDone(block.taskId) },
+        onClick = { onOpenTask(block.taskId) },
+        modifier = Modifier
+            .offset(x = left, y = shown.topDp.dp)
+            .size(width, shown.heightDp.dp)
+            .graphicsLayer { alpha = if (isLifted) DRAG_SOURCE_ALPHA else 1f }
+            .then(if (isSelected) Modifier.raisedShadow(UntangleTheme.shapes.md, SELECTED_SHADOW_ALPHA) else Modifier),
+        dragModifier = when {
+            block.isDraggable -> Modifier.blockDragGesture(
+                block = block,
+                drag = drag,
+                onDrop = { startTime -> onDropTask(block.taskId, startTime) },
+                onSelect = { drag.select(block.taskId) },
+            )
+            block.isSelectable && block.isDone -> Modifier.blockSelectGesture { drag.select(block.taskId) }
+            else -> Modifier
+        },
+        isSelected = isSelected,
+    )
+
+    // 점은 블록 밖으로 튀어나오므로 카드의 clip 밖에서 블록 영역의 자식으로 그린다.
+    if (!isSelected) return
+    val half = ResizeHandleTouchSize / 2
+    val inward = minOf(ResizeHandleMaxInward, shown.heightDp.dp / 2)
+    val onResize = { startMinute: Int, minutes: Int -> onResizeTask(block.taskId, timeOf(startMinute), minutes) }
+    ResizeHandle(
+        block = shown,
+        edge = ResizeEdge.Top,
+        inward = inward,
+        drag = drag,
+        onResize = onResize,
+        modifier = Modifier.offset(
+            x = left + width - ResizeHandleInset - half,
+            y = shown.topDp.dp - (ResizeHandleTouchSize - inward),
+        ),
+    )
+    if (hasBottomHandle(shown.startMinute, shown.blockMinutes)) {
+        ResizeHandle(
+            block = shown,
+            edge = ResizeEdge.Bottom,
+            inward = inward,
+            drag = drag,
+            onResize = onResize,
+            modifier = Modifier.offset(x = left + ResizeHandleInset - half, y = (shown.topDp + shown.heightDp).dp - inward),
+        )
     }
 }
 
@@ -287,12 +370,36 @@ private fun BlockDragState.placedBlock(block: PlanContract.TimelineBlock): PlanC
 }
 
 // 들리거나 놓인 블록도 타임라인처럼 자정에서 잘라 그린다. 넘는 부분은 다음 날 조각이 된다.
-internal fun PlanContract.TimelineBlock.drawnAt(startMinute: Int): PlanContract.TimelineBlock {
+internal fun PlanContract.TimelineBlock.drawnAt(startMinute: Int): PlanContract.TimelineBlock = drawn(startMinute, blockMinutes)
+
+internal fun PlanContract.TimelineBlock.drawn(startMinute: Int, blockMinutes: Int): PlanContract.TimelineBlock {
     val heightDp = blockHeightDp(min(startMinute + blockMinutes, MINUTES_PER_DAY) - startMinute)
     return copy(
+        startMinute = startMinute,
+        blockMinutes = blockMinutes,
         topDp = blockTopDp(startMinute),
         heightDp = heightDp,
         showsSubtaskMeta = subtaskCount > 0 && showsSubtaskMeta(heightDp),
+    )
+}
+
+@Composable
+private fun ResizeTimeLabels(drag: BlockDragState) {
+    val resized by remember(drag) {
+        derivedStateOf { if (drag.placedResize == null) drag.resized() else null }
+    }
+    val current = resized ?: return
+    // 오버레이는 타임라인 뷰포트 왼쪽에서 재므로, 좌우 패딩이 있는 바디 좌표로 옮긴다.
+    val labelStart = LabelStart - UntangleTheme.dimens.space6
+    val top = blockTopDp(current.startMinute)
+    val bottom = top + blockHeightDp(min(current.endMinute, MINUTES_PER_DAY) - current.startMinute)
+    DragTimeLabel(
+        text = clockLabel(timeOf(current.startMinute)),
+        modifier = Modifier.centeredVerticallyAt { IntOffset(labelStart.roundToPx(), top.dp.roundToPx()) },
+    )
+    DragTimeLabel(
+        text = clockLabel(timeOf(current.endMinute)),
+        modifier = Modifier.centeredVerticallyAt { IntOffset(labelStart.roundToPx(), bottom.dp.roundToPx()) },
     )
 }
 
@@ -442,6 +549,7 @@ private fun TimelinePreviewFrame(
                 drag = drag,
                 onToggleDone = {},
                 onDropTask = { _, _ -> },
+                onResizeTask = { _, _, _ -> },
                 onOpenTask = {},
             )
         }

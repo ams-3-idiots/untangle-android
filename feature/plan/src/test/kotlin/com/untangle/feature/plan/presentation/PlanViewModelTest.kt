@@ -312,15 +312,17 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `일반 할 일과 샘플 할 일은 옮길 수 있고 블록 길이는 예상 시간이다`() {
+    fun `일반 할 일과 샘플 할 일은 선택하고 옮길 수 있고 블록 길이는 예상 시간이다`() {
         val viewModel = viewModel(
             task("a", start = "10:05", estimated = 50, order = 1),
             task("b", start = "14:00", isSample = true, order = 2),
         )
 
+        assertThat(viewModel.block("a").isSelectable).isTrue()
         assertThat(viewModel.block("a").isDraggable).isTrue()
         assertThat(viewModel.block("a").startMinute).isEqualTo(605)
         assertThat(viewModel.block("a").blockMinutes).isEqualTo(50)
+        assertThat(viewModel.block("b").isSelectable).isTrue()
         assertThat(viewModel.block("b").isDraggable).isTrue()
     }
 
@@ -336,16 +338,18 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `완료한 할 일은 옮길 수 없다`() {
+    fun `완료한 할 일은 선택할 수 있지만 옮길 수 없다`() {
         val viewModel = viewModel(task("a", start = "10:00", isDone = true))
 
+        assertThat(viewModel.block("a").isSelectable).isTrue()
         assertThat(viewModel.block("a").isDraggable).isFalse()
     }
 
     @Test
-    fun `전날에서 자정을 넘겨 이어진 조각은 옮길 수 없고 길이는 자르기 전 값이다`() {
+    fun `전날에서 자정을 넘겨 이어진 조각은 선택도 옮기기도 안 되고 길이는 자르기 전 값이다`() {
         val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = DAY.minusDays(1)))
 
+        assertThat(viewModel.block("a").isSelectable).isFalse()
         assertThat(viewModel.block("a").isDraggable).isFalse()
         assertThat(viewModel.block("a").startMinute).isEqualTo(0)
         assertThat(viewModel.block("a").blockMinutes).isEqualTo(120)
@@ -491,6 +495,67 @@ class PlanViewModelTest {
         coVerify(exactly = 1) {
             repository.placeTask("a", yesterday, LocalTime.of(22, 0), any(), any(), any())
         }
+    }
+
+    @Test
+    fun `아래쪽 점을 놓으면 새 길이로 쓰고 알림은 옮기고 놓은 시각은 건드리지 않는다`() {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 90))
+
+        coVerify(exactly = 1) {
+            repository.placeTask(
+                "a",
+                DAY,
+                LocalTime.of(10, 0),
+                EstimatedMinutesWrite.Set(90),
+                ReminderMove.Shift,
+                DroppedAtWrite.Keep,
+            )
+        }
+    }
+
+    @Test
+    fun `위쪽 점을 놓으면 바뀐 시작 시각과 새 길이로 쓴다`() {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(9, 30), 90))
+
+        coVerify(exactly = 1) {
+            repository.placeTask(
+                "a",
+                DAY,
+                LocalTime.of(9, 30),
+                EstimatedMinutesWrite.Set(90),
+                ReminderMove.Shift,
+                DroppedAtWrite.Keep,
+            )
+        }
+    }
+
+    @Test
+    fun `길이 조절은 그 행의 plannedFor로 쓴다`() {
+        val yesterday = DAY.minusDays(1)
+        val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = yesterday))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(23, 0), 90))
+
+        coVerify(exactly = 1) {
+            repository.placeTask("a", yesterday, LocalTime.of(23, 0), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `모르는 id는 길이를 조절해도 쓰지 않는다`() {
+        val viewModel = viewModel(task("a", start = "10:00"))
+
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("ghost", LocalTime.of(10, 0), 90))
+
+        coVerify(exactly = 0) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
+        assertThat(viewModel.state.pendingResizes).isEmpty()
     }
 
     @Test
@@ -763,6 +828,211 @@ class PlanViewModelTest {
         assertThat(viewModel.state.pendingStarts).isEmpty()
         assertThat(viewModel.block("a").column).isEqualTo(2)
         assertThat(viewModel.blocks.map { it.columnCount }).containsExactly(3, 3, 3)
+    }
+
+    @Test
+    fun `길이를 조절하면 쓰기 전에 블록이 새 시작과 길이로 그려진다`() {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        holdWrite()
+
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(9, 30), 90))
+
+        assertThat(viewModel.block("a").startMinute).isEqualTo(570)
+        assertThat(viewModel.block("a").blockMinutes).isEqualTo(90)
+        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(heightOf(90))
+        assertThat(viewModel.state.pendingResizes)
+            .containsExactly("a", PlanContract.PendingResize(LocalTime.of(9, 30), 90))
+    }
+
+    @Test
+    fun `아래쪽 점을 놓은 뒤 옛 길이를 실은 방출이 와도 새 길이를 유지하고 새 길이가 방출되면 대기 값이 빈다`() {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 90))
+
+        dayFlow(DAY).value = listOf(task("a", start = "10:00", estimated = 60), task("b", start = "12:00"))
+
+        assertThat(viewModel.state.pendingResizes)
+            .containsExactly("a", PlanContract.PendingResize(LocalTime.of(10, 0), 90))
+        assertThat(viewModel.block("a").blockMinutes).isEqualTo(90)
+
+        dayFlow(DAY).value = listOf(task("a", start = "10:00", estimated = 90), task("b", start = "12:00"))
+
+        assertThat(viewModel.state.pendingResizes).isEmpty()
+        assertThat(viewModel.block("a").blockMinutes).isEqualTo(90)
+    }
+
+    @Test
+    fun `겹친 블록 셋 중 0번 칸 블록의 길이를 아래쪽 점으로 바꿔도 0번 칸에 남고 방출 뒤에도 같다`() {
+        val viewModel = viewModel(
+            task("a", start = "10:00", order = 0),
+            task("x", start = "10:00", order = 1),
+            task("y", start = "10:00", order = 2),
+        )
+        holdWrite()
+
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 90))
+
+        assertThat(viewModel.block("a").column).isEqualTo(0)
+        assertThat(viewModel.block("x").column).isEqualTo(1)
+        assertThat(viewModel.block("y").column).isEqualTo(2)
+
+        dayFlow(DAY).value = listOf(
+            task("a", start = "10:00", estimated = 90, order = 0),
+            task("x", start = "10:00", order = 1),
+            task("y", start = "10:00", order = 2),
+        )
+
+        assertThat(viewModel.state.pendingResizes).isEmpty()
+        assertThat(viewModel.block("a").column).isEqualTo(0)
+        assertThat(viewModel.blocks.map { it.columnCount }).containsExactly(3, 3, 3)
+    }
+
+    @Test
+    fun `겹친 블록 셋 중 0번 칸 블록의 길이를 위쪽 점으로 바꿔도 0번 칸에 남고 방출 뒤에도 같다`() {
+        val viewModel = viewModel(
+            task("a", start = "10:00", order = 0),
+            task("x", start = "10:00", order = 1),
+            task("y", start = "10:00", order = 2),
+        )
+        holdWrite()
+
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(9, 30), 90))
+
+        assertThat(viewModel.block("a").column).isEqualTo(0)
+        assertThat(viewModel.block("x").column).isEqualTo(1)
+        assertThat(viewModel.block("y").column).isEqualTo(2)
+
+        dayFlow(DAY).value = listOf(
+            task("a", start = "09:30", estimated = 90, order = 0),
+            task("x", start = "10:00", order = 1),
+            task("y", start = "10:00", order = 2),
+        )
+
+        assertThat(viewModel.state.pendingResizes).isEmpty()
+        assertThat(viewModel.block("a").column).isEqualTo(0)
+        assertThat(viewModel.blocks.map { it.columnCount }).containsExactly(3, 3, 3)
+    }
+
+    @Test
+    fun `길이 조절 쓰기가 실패하면 기록하고 옛 길이로 돌아가고 돌아가는 사이드 이펙트를 낸다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        val write = holdWrite()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(9, 30), 90))
+            assertThat(viewModel.block("a").blockMinutes).isEqualTo(90)
+
+            write.completeExceptionally(IllegalStateException("disk"))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.ResizeFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        // await()가 던질 때 예외를 복제하므로 인스턴스가 아니라 타입으로 맞춘다.
+        verify(exactly = 1) { crashReporter.recordException(ofType<IllegalStateException>()) }
+        assertThat(viewModel.state.pendingResizes).isEmpty()
+        assertThat(viewModel.block("a").startMinute).isEqualTo(600)
+        assertThat(viewModel.block("a").blockMinutes).isEqualTo(60)
+    }
+
+    @Test
+    fun `길이를 조절할 행이 없으면 기록 없이 옛 길이로 돌아가고 돌아가는 사이드 이펙트를 낸다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        val write = holdWrite()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 90))
+            assertThat(viewModel.block("a").blockMinutes).isEqualTo(90)
+
+            write.complete(null)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.ResizeFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+        assertThat(viewModel.state.pendingResizes).isEmpty()
+        assertThat(viewModel.block("a").blockMinutes).isEqualTo(60)
+    }
+
+    @Test
+    fun `길이 조절 취소는 돌아가는 사이드 이펙트도 기록도 내지 않는다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } throws CancellationException("cancelled")
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 90))
+
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `같은 할 일을 다시 조절한 뒤 앞선 조절이 실패해도 뒤의 대기 값을 지킨다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        val firstWrite = holdWrite()
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 90))
+            holdWrite()
+            viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 120))
+
+            firstWrite.completeExceptionally(IllegalStateException("disk"))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.ResizeFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.state.pendingResizes)
+            .containsExactly("a", PlanContract.PendingResize(LocalTime.of(10, 0), 120))
+        assertThat(viewModel.block("a").blockMinutes).isEqualTo(120)
+    }
+
+    @Test
+    fun `조절 대기 중인 할 일이 방출에서 사라지면 대기 값이 빈다`() {
+        val viewModel = viewModel(task("a", start = "10:00"), task("b", start = "09:00"))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 90))
+
+        dayFlow(DAY).value = listOf(task("b", start = "09:00"))
+
+        assertThat(viewModel.state.pendingResizes).isEmpty()
+        assertThat(viewModel.blocks.map { it.taskId }).containsExactly("b")
+    }
+
+    @Test
+    fun `날짜가 바뀌면 조절 대기 값을 비운다`() {
+        val viewModel = viewModel(task("a", start = "10:00"))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 90))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+
+        assertThat(viewModel.state.day).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.state.pendingResizes).isEmpty()
+    }
+
+    @Test
+    fun `조절 대기 중인 할 일을 놓으면 조절 대기 값이 지워져 놓은 자리를 덮지 않는다`() {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 90))
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+
+        assertThat(viewModel.state.pendingResizes).isEmpty()
+        assertThat(viewModel.block("a").startMinute).isEqualTo(900)
+    }
+
+    @Test
+    fun `놓기 대기 중인 할 일의 길이를 조절하면 놓기 대기 값이 지워져 조절이 끝난 뒤 옛 놓기 자리로 돌아가지 않는다`() {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(14, 0), 120))
+
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.block("a").startMinute).isEqualTo(840)
     }
 
     @Test
