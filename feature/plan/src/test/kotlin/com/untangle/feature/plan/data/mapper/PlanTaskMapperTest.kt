@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.data.mapper
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
 import java.time.Instant
 import java.time.LocalDate
@@ -17,7 +18,7 @@ class PlanTaskMapperTest {
             task("s2", parentId = "p", estimatedMinutes = 20),
             task("s3", parentId = "p"),
             task("alone"),
-        ).toPlanTasks()
+        ).toRows().toPlanTasks()
 
         assertThat(tasks.associate { it.id to it.subtaskMinutesSum }).containsExactly("p", 30, "alone", 0)
         assertThat(tasks.single { it.id == "p" }.estimatedMinutes).isEqualTo(25)
@@ -30,7 +31,7 @@ class PlanTaskMapperTest {
             task("s1", parentId = "p", status = "done"),
             task("s2", parentId = "p"),
             task("s3", parentId = "p", status = "done"),
-        ).toPlanTasks()
+        ).toRows().toPlanTasks()
 
         assertThat(tasks.single().subtaskCount).isEqualTo(3)
         assertThat(tasks.single().completedSubtaskCount).isEqualTo(2)
@@ -38,7 +39,7 @@ class PlanTaskMapperTest {
 
     @Test
     fun `하위가 없으면 둘 다 0이고 완료 상태는 상위 행에서 읽는다`() {
-        val tasks = listOf(task("a", status = "done"), task("b")).toPlanTasks()
+        val tasks = listOf(task("a", status = "done"), task("b")).toRows().toPlanTasks()
 
         assertThat(tasks.map { it.subtaskCount to it.completedSubtaskCount }).containsExactly(0 to 0, 0 to 0)
         assertThat(tasks.associate { it.id to it.isDone }).containsExactly("a", true, "b", false)
@@ -51,7 +52,7 @@ class PlanTaskMapperTest {
             task("none"),
             task("broken", plannedTime = "아침"),
             task("due", dueTime = "09:30"),
-        ).toPlanTasks()
+        ).toRows().toPlanTasks()
 
         assertThat(tasks.associate { it.id to it.startTime })
             .containsExactly("ok", LocalTime.of(9, 30), "none", null, "broken", null, "due", null)
@@ -67,7 +68,7 @@ class PlanTaskMapperTest {
             task("D", sortOrder = 1),
             task("B", remindAt = "2026-10-05T09:00:00.000Z"),
             task("E", status = "done", completedAt = "2026-10-05T08:00:00.000Z"),
-        ).toPlanTasks()
+        ).toRows().toPlanTasks()
 
         assertThat(tasks.map { it.id }).containsExactly("B", "A", "C", "D", "F", "E", "G").inOrder()
     }
@@ -77,7 +78,7 @@ class PlanTaskMapperTest {
         val tasks = listOf(
             task("b", title = "둘째", plannedFor = "2026-10-04", estimatedMinutes = null, isSample = true, createdAt = "2026-10-01T00:00:02.000Z"),
             task("a", title = "첫째", plannedFor = "2026-10-05", estimatedMinutes = 25, createdAt = "2026-10-01T00:00:01.000Z"),
-        ).toPlanTasks()
+        ).toRows().toPlanTasks()
 
         val byId = tasks.associateBy { it.id }
         assertThat(byId.keys).containsExactly("a", "b")
@@ -92,6 +93,18 @@ class PlanTaskMapperTest {
     }
 
     @Test
+    fun `끌어 놓은 시각은 상위 행의 값을 옮기고 없으면 null이다`() {
+        val tasks = listOf(
+            PlanDayRow(task("dropped"), droppedAt = "2026-10-05T01:00:00.000Z"),
+            PlanDayRow(task("never"), droppedAt = null),
+            PlanDayRow(task("sOfDropped", parentId = "dropped"), droppedAt = "2026-10-05T02:00:00.000Z"),
+        ).toPlanTasks()
+
+        assertThat(tasks.associate { it.id to it.droppedAt })
+            .containsExactly("dropped", "2026-10-05T01:00:00.000Z", "never", null)
+    }
+
+    @Test
     fun `planned_for가 없거나 깨진 상위 행은 건너뛰고 나머지는 남긴다`() {
         val tasks = listOf(
             task("broken", plannedFor = "내일"),
@@ -99,7 +112,7 @@ class PlanTaskMapperTest {
             task("missing", plannedFor = null),
             task("ok"),
             task("sOfOk", parentId = "ok"),
-        ).toPlanTasks()
+        ).toRows().toPlanTasks()
 
         assertThat(tasks.map { it.id }).containsExactly("ok")
         assertThat(tasks.single().subtaskCount).isEqualTo(1)
@@ -155,6 +168,8 @@ class PlanTaskMapperTest {
         assertThat(task("broken", remindAt = "곧").toPlanTaskDetail(emptyList())!!.remindAt).isNull()
         assertThat(task("broken", plannedTime = "아침").toPlanTaskDetail(emptyList())!!.startTime).isNull()
     }
+
+    private fun List<TaskEntity>.toRows() = map { PlanDayRow(it, droppedAt = null) }
 
     private fun task(
         id: String,

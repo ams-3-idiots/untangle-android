@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.untangle.core.common.time.toPlannedTimeKey
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.dao.FocusRecordDao
@@ -16,6 +17,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import javax.inject.Singleton
 
 @Module
@@ -67,7 +71,15 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
-    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+    .addMigrations(
+        MIGRATION_6_7,
+        MIGRATION_7_8,
+        MIGRATION_8_9,
+        MIGRATION_9_10,
+        MIGRATION_10_11,
+        MIGRATION_11_12,
+        MIGRATION_12_13,
+    )
     .build()
 
 private val MIGRATION_6_7 = object : Migration(6, 7) {
@@ -150,6 +162,41 @@ private val MIGRATION_11_12 = object : Migration(11, 12) {
             "UPDATE tasks SET status = 'active', completed_at = NULL, " +
                 "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
                 "WHERE parent_id IS NULL AND status = 'archived' AND deleted_at IS NULL",
+        )
+        db.moveRemindersToPlannedDateTime()
+    }
+}
+
+private val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `task_drop_state` (`task_id` TEXT NOT NULL, " +
+                "`dropped_at` TEXT NOT NULL, PRIMARY KEY(`task_id`), " +
+                "FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+    }
+}
+
+private fun SupportSQLiteDatabase.moveRemindersToPlannedDateTime() {
+    // status로 가르지 않는다: 시작 시각 없이 알림만 남은 행을 두지 않는다. remind_at은 그대로라 완료·지난 알림이 다시 울리지 않는다.
+    val reminders = query(
+        "SELECT id, remind_at FROM tasks " +
+            "WHERE parent_id IS NULL AND deleted_at IS NULL AND remind_at IS NOT NULL",
+    ).use { cursor ->
+        buildList { while (cursor.moveToNext()) add(cursor.getString(0) to cursor.getString(1)) }
+    }
+    for ((id, remindAt) in reminders) {
+        // 못 읽는 값은 건너뛴다: 알림 예약(feature:notification)도 같은 Instant.parse로 못 읽어 울리지 않고, 던지면 DB가 열리지 않는다.
+        val local = runCatching { Instant.parse(remindAt).atZone(ZoneId.systemDefault()) }.getOrNull() ?: continue
+        execSQL(
+            "UPDATE tasks SET planned_for = ?, planned_time = ?, " +
+                "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+            arrayOf(
+                local.toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE),
+                local.toLocalTime().toPlannedTimeKey(),
+                id,
+            ),
         )
     }
 }

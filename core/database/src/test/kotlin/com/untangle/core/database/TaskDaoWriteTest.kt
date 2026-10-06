@@ -257,6 +257,25 @@ internal class TaskDaoWriteTest : TaskDaoTestBase() {
     }
 
     @Test
+    fun setEstimatedMinutes_stampsEditedAtAndUpdatedAt_andKeepsTheRest() = runTest {
+        seed(task(id = "m", title = "keep me", memo = "keep memo", estimatedMinutes = 30, remindAt = T0, editedAt = E0))
+
+        dao.setEstimatedMinutes("m", estimatedMinutes = 90, editedAt = E1, updatedAt = T1)
+
+        val written = requireNotNull(dao.getTask("m"))
+        assertThat(written.estimatedMinutes).isEqualTo(90)
+        assertThat(written.editedAt).isEqualTo(E1)
+        assertThat(written.updatedAt).isEqualTo(T1)
+        assertThat(written.title).isEqualTo("keep me")
+        assertThat(written.memo).isEqualTo("keep memo")
+        assertThat(written.remindAt).isEqualTo(T0)
+
+        dao.setEstimatedMinutes("m", estimatedMinutes = null, editedAt = T1, updatedAt = T1)
+
+        assertThat(requireNotNull(dao.getTask("m")).estimatedMinutes).isNull()
+    }
+
+    @Test
     fun addFocusedSeconds_addsToTheExistingTotal_ratherThanOverwritingIt() = runTest {
         seed(
             task(id = "f", focusedSeconds = 300, editedAt = E0, updatedAt = T0, sortOrder = 1024),

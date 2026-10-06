@@ -1,8 +1,12 @@
 package com.untangle.feature.plan.domain.repository
 
 import com.untangle.feature.plan.domain.model.AddedPlanTask
+import com.untangle.feature.plan.domain.model.DroppedAtWrite
+import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.ReminderMove
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -27,6 +31,16 @@ internal interface PlanRepository {
         estimatedMinutes: Int?,
         remindAt: Instant?,
     ): AddedPlanTask
+
+    /** 행이 없으면 아무것도 쓰지 않고 null이다. */
+    suspend fun placeTask(
+        id: String,
+        day: LocalDate,
+        startTime: LocalTime?,
+        estimatedMinutes: EstimatedMinutesWrite,
+        reminder: ReminderMove,
+        dropped: DroppedAtWrite,
+    ): PlacedPlanTask?
 
     fun observeAnytimeCollapsed(): Flow<Boolean>
 

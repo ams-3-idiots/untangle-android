@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.data.mapper
 
+import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
@@ -22,15 +23,17 @@ private val doneOrder = compareBy<TaskEntity, Instant?>(nullsLast(reverseOrder()
     .thenBy { it.sortOrder }
     .thenBy { it.id }
 
-internal fun List<TaskEntity>.toPlanTasks(): List<PlanTask> {
-    val subtasksByParent = filter { it.parentId != null }.groupBy { it.parentId }
-    val (done, notDone) = filter { it.parentId == null }.partition { it.status == STATUS_DONE }
-    return (notDone.sortedWith(activeOrder) + done.sortedWith(doneOrder)).mapNotNull { parent ->
-        parent.toPlanTask(subtasksByParent[parent.id].orEmpty())
+internal fun List<PlanDayRow>.toPlanTasks(): List<PlanTask> {
+    val subtasksByParent = map { it.task }.filter { it.parentId != null }.groupBy { it.parentId }
+    val (done, notDone) = filter { it.task.parentId == null }.partition { it.task.status == STATUS_DONE }
+    val ordered = notDone.sortedWith(compareBy<PlanDayRow, TaskEntity>(activeOrder) { it.task }) +
+        done.sortedWith(compareBy<PlanDayRow, TaskEntity>(doneOrder) { it.task })
+    return ordered.mapNotNull { (parent, droppedAt) ->
+        parent.toPlanTask(subtasksByParent[parent.id].orEmpty(), droppedAt)
     }
 }
 
-private fun TaskEntity.toPlanTask(subtasks: List<TaskEntity>): PlanTask? {
+private fun TaskEntity.toPlanTask(subtasks: List<TaskEntity>, droppedAt: String?): PlanTask? {
     val plannedDay = plannedFor?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
     return PlanTask(
         id = id,
@@ -41,6 +44,7 @@ private fun TaskEntity.toPlanTask(subtasks: List<TaskEntity>): PlanTask? {
         subtaskMinutesSum = subtasks.sumOf { it.estimatedMinutes ?: 0 },
         isSample = isSample,
         createdAt = createdAt,
+        droppedAt = droppedAt,
         isDone = status == STATUS_DONE,
         subtaskCount = subtasks.size,
         completedSubtaskCount = subtasks.count { it.status == STATUS_DONE },

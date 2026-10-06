@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.data.repository
 
+import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toPlannedTimeKey
 import com.untangle.core.common.time.toUtcIsoMillis
@@ -11,13 +12,19 @@ import com.untangle.feature.plan.data.mapper.toInstantOrNull
 import com.untangle.feature.plan.data.mapper.toPlanTaskDetail
 import com.untangle.feature.plan.data.mapper.toPlanTasks
 import com.untangle.feature.plan.domain.model.AddedPlanTask
+import com.untangle.feature.plan.domain.model.DroppedAtWrite
+import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -95,6 +102,63 @@ internal class PlanRepositoryImpl internal constructor(
             taskDao.setPlannedDateTime(id, day.toString(), startTime?.toPlannedTimeKey(), now)
         }
         return AddedPlanTask(id, isReminderRejected)
+    }
+
+    override suspend fun placeTask(
+        id: String,
+        day: LocalDate,
+        startTime: LocalTime?,
+        estimatedMinutes: EstimatedMinutesWrite,
+        reminder: ReminderMove,
+        dropped: DroppedAtWrite,
+    ): PlacedPlanTask? {
+        val now = nowStamp()
+        val start = startTime?.truncatedTo(ChronoUnit.MINUTES)
+        return transactionRunner.run {
+            val row = taskDao.getTask(id) ?: return@run null
+            taskDao.setPlannedDateTime(id, day.toString(), start?.toPlannedTimeKey(), now)
+            val isReminderDropped = when (reminder) {
+                ReminderMove.Shift -> shiftReminder(row, day, start, now)
+                is ReminderMove.Set -> {
+                    taskDao.setRemindAt(id, reminder.remindAt?.toUtcIsoMillis(), now)
+                    false
+                }
+            }
+            if (estimatedMinutes is EstimatedMinutesWrite.Set && estimatedMinutes.minutes != row.estimatedMinutes) {
+                taskDao.setEstimatedMinutes(id, estimatedMinutes.minutes, editedAt = now, updatedAt = now)
+            }
+            when (dropped) {
+                DroppedAtWrite.Stamp -> taskDao.setDroppedAt(id, now)
+                DroppedAtWrite.Keep -> Unit
+                is DroppedAtWrite.Set -> {
+                    val value = dropped.droppedAt
+                    if (value != null) taskDao.setDroppedAt(id, value) else taskDao.clearDroppedAt(id)
+                }
+            }
+            PlacedPlanTask(isReminderDropped)
+        }
+    }
+
+    private suspend fun shiftReminder(
+        row: TaskEntity,
+        day: LocalDate,
+        startTime: LocalTime?,
+        now: String,
+    ): Boolean {
+        val oldStart = row.startInstant() ?: return false
+        val newStart = startTime?.let { day.atWallClock(it, clock.zone) } ?: return false
+        val remindAt = row.remindAt.toInstantOrNull() ?: return false
+        if (oldStart == newStart) return false
+        val moved = remindAt.plus(Duration.between(oldStart, newStart))
+        val isPast = moved.isBefore(clock.instant())
+        taskDao.setRemindAt(row.id, moved.takeUnless { isPast }?.toUtcIsoMillis(), now)
+        return isPast
+    }
+
+    private fun TaskEntity.startInstant(): Instant? {
+        val date = plannedFor?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+        val time = plannedTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: return null
+        return date.atWallClock(time, clock.zone)
     }
 
     override fun observeAnytimeCollapsed(): Flow<Boolean> = userPreferences.planAnytimeCollapsed
