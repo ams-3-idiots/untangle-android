@@ -36,7 +36,7 @@ import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
-import java.time.LocalTime
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodoViewModelTest {
@@ -55,6 +55,8 @@ class TodoViewModelTest {
             subtask(id = "s2", isDone = false, parentId = "p1", estimatedMinutes = 5),
         ),
     )
+
+    private val remindedAt = Instant.parse("2026-10-06T03:00:00Z")
 
     @Before
     fun setUp() {
@@ -303,18 +305,48 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `거부된 알림 수정은 편집 필드에 없고 함께 저장한 메모만 기록한다`() = runTest {
-        coEvery { todoRepository.setRemindAt(any(), any()) } returns false
+    fun `알림 없이 연 할 일은 알림을 켜도 초안에 알림이 생기지 않고 저장해도 쓰지 않는다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-        vm.handleIntent(TodoContract.Intent.DraftReminderChanged(LocalTime.NOON))
-        vm.handleIntent(TodoContract.Intent.DraftMemoChanged("메모"))
-        analytics.events.clear()
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderToggled(true))
+
+        assertThat(vm.uiState.value.edit!!.hasSavedReminder).isFalse()
+        assertThat(vm.uiState.value.edit!!.draft.remindAt).isNull()
 
         vm.handleIntent(TodoContract.Intent.SaveEdit)
 
-        assertThat(analytics.single("task_edited")["fields"]).isEqualTo("memo")
-        assertThat(analytics.ofType("reminder_set")).isEmpty()
+        coVerify(exactly = 0) { todoRepository.setRemindAt(any(), any()) }
+    }
+
+    @Test
+    fun `알림이 걸린 할 일은 알림을 끄고 저장하면 알림을 지운다`() = runTest {
+        val vm = viewModel(flowOf(listOf(parent.copy(remindAt = remindedAt))))
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderToggled(false))
+
+        assertThat(vm.uiState.value.edit!!.draft.remindAt).isNull()
+
+        vm.handleIntent(TodoContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { todoRepository.setRemindAt("p1", null) }
+        assertThat(analytics.ofType("reminder_cancelled")).hasSize(1)
+    }
+
+    @Test
+    fun `알림을 껐다 다시 켜면 연 시점의 알림으로 돌아가고 저장해도 쓰지 않는다`() = runTest {
+        val vm = viewModel(flowOf(listOf(parent.copy(remindAt = remindedAt))))
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderToggled(false))
+        vm.handleIntent(TodoContract.Intent.DraftReminderToggled(true))
+
+        assertThat(vm.uiState.value.edit!!.draft.remindAt).isEqualTo(remindedAt)
+
+        vm.handleIntent(TodoContract.Intent.SaveEdit)
+
+        coVerify(exactly = 0) { todoRepository.setRemindAt(any(), any()) }
     }
 
     @Test

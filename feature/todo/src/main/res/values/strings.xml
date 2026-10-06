@@ -56,7 +56,6 @@
     <string name="todo_cancel">취소</string>
 
     <!-- 스낵바 -->
-    <string name="todo_snackbar_reminder_past">이미 지난 시각이라 알림을 저장하지 않았어요</string>
 
     <!-- 피드백 요청 시트 — 닫기 버튼은 todo_edit_cd_close 재사용. -->
     <string name="todo_feedback_title">쓰면서 불편한 점 없으셨나요?</string>
