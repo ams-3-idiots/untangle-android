@@ -53,7 +53,7 @@ import kotlinx.coroutines.flow.filter
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
 private val GridLineColor = Color(0xFFECECF1)
 private val HourLabelColor = Color(0xFFA3A3B5)
-private val NowLineColor = Color(0xFFF0506E)
+internal val NowLineColor = Color(0xFFF0506E)
 
 private val GridLineStart = 58.dp
 private val BlockAreaStart = 64.dp
