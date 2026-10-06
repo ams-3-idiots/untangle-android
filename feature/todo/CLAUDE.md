@@ -3,7 +3,7 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈에만 있는 제약을 적는다.
 
 ## 역할
-- 오늘 할 일 **홈**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat(오버레이)·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고(채팅 항목이 연다), 본문은 하단 바를 피하는 여백을 따로 두지 않는다(app Scaffold padding과 `consumeWindowInsets`가 맡는다).
+- 날짜 없는 할 일의 **홈**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat(오버레이)·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고(채팅 항목이 연다), 본문은 하단 바를 피하는 여백을 따로 두지 않는다(app Scaffold padding과 `consumeWindowInsets`가 맡는다).
 - **할 일 데이터의 정본은 Room이고 서버 sync가 없다.** 원격은 피드백 전송(`POST report`) 한 경로뿐이라 `core:network`를 그 경로에만 쓴다.
 
 ## 여기 두는 것
@@ -47,7 +47,7 @@
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
 - **`ChatAutoOpenGate`는 `@Singleton` = 프로세스당 1회 가드.** ViewModel 로컬 플래그로는 부족하다 — `TodoViewModel`은 Nav3 엔트리에 묶여 설정에 다녀오는 것만으로 폐기되고, 그러면 방금 닫은 챗이 되돌아온다. 영구 저장도 하지 않는다(하루가 바뀌면 다시 띄워야 한다). 홈 자동 오픈은 다른 조건을 모두 통과한 뒤 마지막에 소비하고, 외부 Home/Add/OpenTodo 요청은 요청한 표면을 Chat이 덮지 않도록 먼저 소비한다. 읽고 쓰는 곳이 인텐트 처리(메인 스레드)뿐이라 동기화하지 않는다.
 - Todo의 Add/Edit 시트는 동시에 열리지 않는다. 외부 Add는 Edit을, 외부 OpenTodo는 Add를 대체하며 외부 Home은 둘을 닫는다. 대상이 목록에 없는 외부 OpenTodo는 Home처럼 전부 닫는다. 세 요청 모두 메뉴와 피드백 시트도 닫아 요청한 표면을 가리지 않게 한다.
-- **하루가 바뀌어도 앱은 할 일 행을 고쳐 쓰지 않는다** — 지난 날의 미완료는 그 `planned_for`에 active로 남고 홈은 오늘 행만 읽는다. 앱은 할 일을 `archived`로 바꾸지 않는다.
+- **하루가 바뀌어도 앱은 할 일 행을 고쳐 쓰지 않는다** — 지난 날의 미완료는 그 `planned_for`에 active로 남아 계획 탭의 그 날짜에 보인다(홈은 날짜 없는 행만 읽는다). 앱은 할 일을 `archived`로 바꾸지 않는다.
 - 시트 편집은 **초안 커밋**이다: `EditSheetUiState`가 `origin`(연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). Room 재방출은 초안을 덮지 않는다. `feature:plan`이 이 시트·휠 팝업·`SaveTodoEditUseCase`의 사본(`EditTaskSheet`·`EditTaskWheelPopups`·`SavePlanEditUseCase`)을 갖는다 — 시트 화면이나 저장 의미를 바꾸면 사본도 함께 고친다.
 - `ModalBottomSheet`은 자체 window다 — 시트 **바깥**에서 읽은 `LocalFocusManager`/`LocalSoftwareKeyboardController`는 메인 window를 가리켜 무동작이고, 스낵바는 시트에 가려 보이지 않는다(그래서 시트 안 삭제는 실행취소 없이 다이얼로그 확인).
 
@@ -56,10 +56,11 @@
 
 `TodoRepositoryImpl`이 지는 저장 계약: UUID id 생성 · UTC ISO-8601 밀리초 시각 스탬프(core:common `utcNowIsoMillis`) · `nextSortOrder` gap 슬롯 · soft delete · 쓰기 시 `planned_for`(논리적 오늘) 스탬프. **논리적 오늘은 저장·조회 키라 이 구현이 계산한다** — 날짜 인자를 받는 seam이 없고, 테스트만 내부 생성자로 `Clock`을 주입한다. `setRemindAt`은 지난 시각이면 쓰지 않고 `false`를 돌려준다. `Todo.isSample`은 읽기 전용 표식이고 `add`가 하위 작업에 부모 행의 값을 물려준다 — 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다.
 
-**홈 관찰(read)**: `observeHomeTasks()`가 `planned_for = 논리적 오늘`인 부모(active·done)와 그 하위작업을 **DAO 한 방출**로 받아 부모/자식으로 나눠 `Todo.subtasks`에 붙인 스트림 하나를 낸다.
+**홈 관찰(read)**: `observeHomeTasks()`가 날짜 없는(`planned_for` null) 부모(active·done)와 그 하위작업을 **DAO 한 방출**로 받아 부모/자식으로 나눠 `Todo.subtasks`에 붙인 스트림 하나를 낸다.
 - **반드시 한 Flow여야 한다** — 부모 active/done이나 하위작업을 따로 관찰해 합치면 status 전이 때 한 행이 양쪽에 동시에 존재하는 중간 상태가 새고, id를 key로 그리는 `LazyColumn`이 중복 key로 죽는다.
-- 날짜는 구독 시점에 고정된다 — **앱을 켜 둔 채 자정을 넘기면 다음 구독에야 반영**된다(살아 있는 시계를 흘리는 복잡도가 이득보다 커서 허용).
-- 하위작업은 **날짜 무필터**다 — 오늘 부모의 자식이면 실린다(done 자식이 빠지면 n/m이 틀어진다).
+- 날짜가 있는 부모는 오늘이어도 읽지 않는다(계획 탭 몫). 완료한 부모는 기기 시간대 오늘 0시 이후 `completed_at`만 읽는다 — 그 0시를 UTC ISO 밀리초로 바꿔 `observeHome(doneSince)`에 넘기고, 상한은 두지 않는다.
+- 0시는 구독 시점에 고정된다 — **앱을 켜 둔 채 자정을 넘기면 어제 완료한 할 일이 다음 구독까지 남는다**(살아 있는 시계를 흘리는 복잡도가 이득보다 커서 허용).
+- 하위작업은 **부모 상태·날짜 무필터**다 — 읽는 부모의 자식이면 status·날짜와 관계없이 실린다(done 자식이 빠지면 n/m이 틀어진다. 하위작업 쓰기(`add`)는 오늘을 찍어 날짜 없는 부모와 날짜가 다르다).
 - **active/done 구분·개수·화면 정렬은 presentation `List<Todo>.toUiState`가 한다.**
 
 **정렬 축은 두 층이다.** 완료 블록 뒤·중요도(높음→낮음)·`sort_order`는 **DAO `CASE`** 가 소유하고, 활성 행의 **알림 시각** 축과 완료 행의 `completed_at` 내림차순(값 없는 행은 맨 아래)은 **`toUiState`** 가 덧입힌다. 알림 축을 SQL로 내리지 않는 이유: `remind_at`은 서버가 보낸 문자열 그대로 저장돼 문자열 순서가 시간순을 보장하지 않는다. 완료 비교자 `recentlyCompletedFirst`는 `feature:timer`와 `feature:plan`(수정 시트)도 자기 모듈에서 같은 기준으로 복제한다 — 화면들이 갈리면 같은 할 일이 화면마다 다른 순서로 보인다.

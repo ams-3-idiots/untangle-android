@@ -22,6 +22,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 class TodoRepositoryImplTest {
@@ -30,8 +31,8 @@ class TodoRepositoryImplTest {
     private val userPreferences = mockk<UserPreferencesDataSource>(relaxed = true)
     private val dayStart = LocalDateTime.of(2026, 9, 9, 0, 0)
 
-    private fun repositoryAt(nowLocal: LocalDateTime) =
-        TodoRepositoryImpl(dao, userPreferences, Clock.fixed(nowLocal.toInstant(ZoneOffset.UTC), ZoneOffset.UTC))
+    private fun repositoryAt(nowLocal: LocalDateTime, zone: ZoneId = ZoneOffset.UTC) =
+        TodoRepositoryImpl(dao, userPreferences, Clock.fixed(nowLocal.atZone(zone).toInstant(), zone))
 
     private val repository = repositoryAt(dayStart)
 
@@ -320,7 +321,7 @@ class TodoRepositoryImplTest {
 
     @Test
     fun observeHomeTasks_mapsBothStatusBlocksToDomain_withEmptySubtasks() = runTest {
-        every { dao.observeHome(today) } returns flowOf(
+        every { dao.observeHome(any()) } returns flowOf(
             listOf(
                 taskEntity(id = "a", title = "활성", status = "active"),
                 taskEntity(id = "d", title = "완료", status = "done"),
@@ -339,7 +340,7 @@ class TodoRepositoryImplTest {
 
     @Test
     fun observeHomeTasks_attachesChildRowsFromTheSameEmissionToTheirParents() = runTest {
-        every { dao.observeHome(today) } returns flowOf(
+        every { dao.observeHome(any()) } returns flowOf(
             listOf(
                 taskEntity(id = "p1", status = "active"),
                 taskEntity(id = "s1", parentId = "p1", status = "done"),
@@ -356,12 +357,22 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun observeHomeTasks_queriesTheLogicalToday_atTheLastMinute() = runTest {
-        // 딱 이 키로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
-        every { dao.observeHome("2026-01-31") } returns flowOf(emptyList())
+    fun observeHomeTasks_asksForCompletionsSinceTodaysMidnight_atTheLastMinute() = runTest {
+        // 딱 이 값으로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
+        every { dao.observeHome("2026-01-31T00:00:00.000Z") } returns flowOf(emptyList())
 
         repositoryAt(LocalDateTime.of(2026, 1, 31, 23, 59)).observeHomeTasks().first()
 
-        verify(exactly = 1) { dao.observeHome("2026-01-31") }
+        verify(exactly = 1) { dao.observeHome("2026-01-31T00:00:00.000Z") }
+    }
+
+    @Test
+    fun observeHomeTasks_lowerBoundIsTheDeviceZonesMidnight_notUtcs() = runTest {
+        // 서울 09-09 03:00은 UTC로 09-08 18:00이다. UTC 날짜로 자정을 잡으면 09-08T00:00Z가 되어 스텁과 어긋난다.
+        every { dao.observeHome("2026-09-08T15:00:00.000Z") } returns flowOf(emptyList())
+
+        repositoryAt(LocalDateTime.of(2026, 9, 9, 3, 0), ZoneId.of("Asia/Seoul")).observeHomeTasks().first()
+
+        verify(exactly = 1) { dao.observeHome("2026-09-08T15:00:00.000Z") }
     }
 }
