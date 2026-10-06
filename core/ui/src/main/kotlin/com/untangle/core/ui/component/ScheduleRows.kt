@@ -92,7 +92,7 @@ fun ScheduleRow(
     label: String,
     value: String,
     labelColor: Color,
-    valueColor: Color,
+    valueColor: Color = SecondaryColor,
     modifier: Modifier = Modifier,
     spec: ScheduleRowSpec = DateSheetRowSpec,
     trailing: @Composable () -> Unit,
@@ -122,7 +122,7 @@ fun ScheduleRow(
 @Composable
 fun ScheduleTrailingGlyph(
     icon: ImageVector,
-    tint: Color,
+    tint: Color = SecondaryColor,
     contentDescription: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
