@@ -1367,6 +1367,71 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `알림으로 다른 주 할 일을 열면 수정 시트가 열리고 고른 날짜가 그 날짜로 옮겨진다`() {
+        val nextWeek = DAY.plusDays(7)
+        val viewModel = editViewModel(parent.copy(id = "r1", plannedFor = nextWeek))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("r1"))
+
+        assertThat(viewModel.uiState.value.edit?.origin?.id).isEqualTo("r1")
+        assertThat(viewModel.state.selectedDay).isEqualTo(nextWeek)
+        assertThat(viewModel.state.day).isEqualTo(nextWeek)
+    }
+
+    @Test
+    fun `알림으로 연 할 일이 읽히지 않으면 입력과 수정 시트를 모두 닫고 할 일 탭으로 넘긴다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = editViewModel()
+        coEvery { repository.getTaskDetail("gone") } returns null
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("gone"))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.OpenTodoFromReminder("gone"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.uiState.value.add).isNull()
+        assertThat(viewModel.uiState.value.edit).isNull()
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+    }
+
+    @Test
+    fun `입력 시트가 열린 채 알림이 오면 입력 시트가 닫히고 수정 시트가 열린다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("p1"))
+
+        assertThat(viewModel.uiState.value.add).isNull()
+        assertThat(viewModel.uiState.value.edit?.origin?.id).isEqualTo("p1")
+    }
+
+    @Test
+    fun `알림으로 열어도 열람 계측 둘이 블록을 눌러 열 때와 같이 나간다`() {
+        val viewModel = editViewModel(parent.copy(id = "r1", isSample = true, plannedFor = DAY.plusDays(1)))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("r1"))
+
+        val expected = mapOf("task_id" to "r1", "is_sample" to true, "is_split" to true, "source" to "plan")
+        assertThat(single("task_detail_viewed")).containsExactlyEntriesIn(expected)
+        assertThat(single("todo_edit_opened")).containsExactlyEntriesIn(expected)
+    }
+
+    @Test
+    fun `알림이 같은 id로 다시 오면 다시 읽지 않고 편집 중인 초안을 지킨다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("p1"))
+
+        assertThat(viewModel.draft().title).isEqualTo("고친 제목")
+        coVerify(exactly = 1) { repository.getTaskDetail("p1") }
+        assertThat(eventsOf("task_detail_viewed")).hasSize(1)
+    }
+
+    @Test
     fun `같은 id로 다시 열면 다시 읽지 않고 편집 중인 초안을 지킨다`() {
         val viewModel = editViewModel()
         viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))

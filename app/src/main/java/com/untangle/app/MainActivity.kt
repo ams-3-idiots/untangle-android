@@ -246,7 +246,7 @@ private fun UntangleApp(
         val uri = encoded.toUri()
         val reminderTodoId = taskIdFromReminderUri(uri)
         if (reminderTodoId != null) {
-            navigator.requestOpenTodo(reminderTodoId)
+            navigator.requestOpenPlanTodo(reminderTodoId)
         } else {
             when (val widgetEntry = widgetEntryFrom(uri)) {
                 null -> Unit
@@ -292,6 +292,7 @@ private fun UntangleApp(
             !navigator.state.pendingDismissTodoSheets,
     )
     val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
+    val pendingPlanTodoId = rememberUpdatedState(navigator.state.pendingPlanTodoId)
     val pendingAddTodo = rememberUpdatedState(navigator.state.pendingAddTodo)
     val pendingDismissTodoSheets = rememberUpdatedState(navigator.state.pendingDismissTodoSheets)
 
@@ -373,6 +374,9 @@ private fun UntangleApp(
                     planEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
+                        pendingTodoId = pendingPlanTodoId,
+                        onPendingTodoConsumed = navigator::consumePendingPlanTodo,
+                        onOpenTodoFromReminder = navigator::requestOpenTodo,
                     )
                 },
             )

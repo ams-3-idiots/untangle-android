@@ -5,6 +5,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +27,9 @@ import com.untangle.core.navigation.PlanRoute as PlanNavKey
 fun PlanRoute(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
+    pendingTodoId: String?,
+    onPendingTodoConsumed: () -> Unit,
+    onOpenTodoFromReminder: (String) -> Unit,
 ) {
     val activity = checkNotNull(LocalActivity.current as? ComponentActivity)
     // 탭 전환이 이 entry를 pop하므로 entry 범위 owner면 탭 왕복마다 VM이 새로 만들어진다 — Activity 범위로 둔다.
@@ -55,11 +59,18 @@ fun PlanRoute(
                 // 엔트리가 떠나도(타이머 push) 안내가 남게 한다 — 뒤따르는 Navigate도 스낵바에 밀리지 않는다.
                 is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
                 is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
+                is PlanContract.SideEffect.OpenTodoFromReminder -> onOpenTodoFromReminder(effect.id)
                 // 놓기 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
                 is PlanContract.SideEffect.DropFailed ->
                     if (drag.placedStartMinute != null && drag.lifted?.block?.taskId == effect.taskId) drag.clear()
             }
         }
+    }
+
+    LaunchedEffect(pendingTodoId) {
+        val id = pendingTodoId ?: return@LaunchedEffect
+        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder(id))
+        onPendingTodoConsumed()
     }
 
     PlanScreen(
@@ -69,9 +80,21 @@ fun PlanRoute(
     )
 }
 
+/** @param pendingTodoId 값이 아니라 [State]로 받는다 — 이유는 `todoEntry`의 `homeUncovered`와 같다. */
 fun EntryProviderScope<NavKey>.planEntry(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
+    pendingTodoId: State<String?>,
+    onPendingTodoConsumed: () -> Unit,
+    onOpenTodoFromReminder: (String) -> Unit,
 ) {
-    entry<PlanNavKey> { PlanRoute(onNavigate = onNavigate, onShowSnackbar = onShowSnackbar) }
+    entry<PlanNavKey> {
+        PlanRoute(
+            onNavigate = onNavigate,
+            onShowSnackbar = onShowSnackbar,
+            pendingTodoId = pendingTodoId.value,
+            onPendingTodoConsumed = onPendingTodoConsumed,
+            onOpenTodoFromReminder = onOpenTodoFromReminder,
+        )
+    }
 }

@@ -46,6 +46,7 @@ class NavigatorTest {
             backStack = NavBackStack<NavKey>(TodoRoute),
             chatOverlayState = mutableStateOf(null),
             pendingTodoState = mutableStateOf(null),
+            pendingPlanTodoState = mutableStateOf(null),
             pendingAddTodoState = mutableStateOf(false),
             pendingDismissTodoSheetsState = mutableStateOf(false),
         ),
@@ -227,6 +228,77 @@ class NavigatorTest {
 
         assertThat(navigator.state.backStack).containsExactly(TodoRoute)
         assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
+    }
+
+    @Test
+    fun requestOpenPlanTodo_fromChatAndSettings_landsOnPlanTabWithIdAndClosesChat() {
+        val navigator = navigator()
+        navigator.navigate(ChatRoute("chat-task"))
+        navigator.navigate(SettingsRoute)
+
+        navigator.requestOpenPlanTodo("a")
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.pendingPlanTodoId).isEqualTo("a")
+        assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun requestOpenPlanTodo_raisesTheTodoSheetDismissSignal() {
+        val navigator = navigator()
+
+        navigator.requestOpenPlanTodo("a")
+
+        assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
+    }
+
+    @Test
+    fun requestOpenPlanTodo_whenOnPlan_keepsSingleEntry() {
+        val navigator = navigatorOnPlan()
+
+        navigator.requestOpenPlanTodo("a")
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.pendingPlanTodoId).isEqualTo("a")
+    }
+
+    @Test
+    fun consumePendingPlanTodo_clearsId_andItDoesNotRevive() {
+        val navigator = navigator()
+        navigator.requestOpenPlanTodo("a")
+
+        navigator.consumePendingPlanTodo()
+        navigator.consumePendingPlanTodo()
+
+        assertThat(navigator.state.pendingPlanTodoId).isNull()
+    }
+
+    @Test
+    fun requestOpenPlanTodo_clearsThePendingTodoId() {
+        val navigator = navigator()
+        navigator.requestOpenTodo("old")
+
+        navigator.requestOpenPlanTodo("new")
+
+        assertThat(navigator.state.pendingTodoId).isNull()
+        assertThat(navigator.state.pendingPlanTodoId).isEqualTo("new")
+    }
+
+    @Test
+    fun laterExternalRequests_clearThePlanTodoId() {
+        val navigator = navigator()
+
+        navigator.requestOpenPlanTodo("a")
+        navigator.requestOpenTodo("b")
+        assertThat(navigator.state.pendingPlanTodoId).isNull()
+
+        navigator.requestOpenPlanTodo("a")
+        navigator.requestHome()
+        assertThat(navigator.state.pendingPlanTodoId).isNull()
+
+        navigator.requestOpenPlanTodo("a")
+        navigator.requestAddTodo()
+        assertThat(navigator.state.pendingPlanTodoId).isNull()
     }
 
     private fun navigatorOnPlan() = navigator().also { it.navigate(PlanRoute) }
