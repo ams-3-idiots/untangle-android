@@ -45,16 +45,23 @@ internal interface PlanContract {
         val anytimeCollapsed: Boolean = false,
         // 놓은 직후 쓰기 결과가 DB 방출로 오기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
         val pendingStarts: Map<String, LocalTime?> = emptyMap(),
+        val pendingResizes: Map<String, PendingResize> = emptyMap(),
     ) : BaseContract.State {
         // 목록 위치는 그대로 둔다 — 줄 순서 키에 시작 시각이 없어 방출 뒤에도 같은 순서다.
         private val shownTasks: List<PlanTask>
-            get() = if (pendingStarts.isEmpty()) {
+            get() = if (pendingStarts.isEmpty() && pendingResizes.isEmpty()) {
                 tasks
             } else {
-                tasks.map { if (it.id in pendingStarts) it.copy(startTime = pendingStarts[it.id]) else it }
+                tasks.map { task ->
+                    val dropped = if (task.id in pendingStarts) task.copy(startTime = pendingStarts[task.id]) else task
+                    pendingResizes[task.id]
+                        ?.let { dropped.copy(startTime = it.startTime, estimatedMinutes = it.minutes) }
+                        ?: dropped
+                }
             }
 
         // 시각을 받은 대기 항목은 곧 droppedAt이 가장 늦게 찍히므로, 미리 칸 배정 순서의 맨 뒤에 세워 방출 때 칸이 바뀌지 않게 한다.
+        // 길이 조절은 놓은 시각을 바꾸지 않으므로 pendingResizes는 이 순서에 넣지 않는다.
         val blocks: List<TimelineBlock>
             get() = placeBlocks(day, shownTasks, compareBy<PlanTask> { pendingStarts[it.id] != null }.then(dropOrder))
                 .map { it.toTimelineBlock(day) }
@@ -86,6 +93,8 @@ internal interface PlanContract {
 
     data class SavedScroll(val day: LocalDate, val px: Int)
 
+    data class PendingResize(val startTime: LocalTime, val minutes: Int)
+
     data class WeekDay(
         val date: LocalDate,
         val isToday: Boolean,
@@ -110,6 +119,8 @@ internal interface PlanContract {
         val startMinute: Int,
         // 자정에서 자르기 전 길이다(heightDp는 자른 길이).
         val blockMinutes: Int,
+        // 전날에서 이어 그린 조각만 false다 — 선택과 길이 조절은 완료한 블록도 된다.
+        val isSelectable: Boolean,
         val isDraggable: Boolean,
     )
 
@@ -121,6 +132,8 @@ internal interface PlanContract {
         data class ToggleDone(val taskId: String) : Intent
 
         data class DropTask(val taskId: String, val startTime: LocalTime?) : Intent
+
+        data class ResizeTask(val taskId: String, val startTime: LocalTime, val minutes: Int) : Intent
 
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
@@ -215,6 +228,10 @@ internal interface PlanContract {
 
         data class DropReverted(val taskId: String, val startTime: LocalTime?) : Event
 
+        data class TaskResized(val taskId: String, val resize: PendingResize) : Event
+
+        data class ResizeReverted(val taskId: String, val resize: PendingResize) : Event
+
         data class EditOpened(val edit: PlanEditUiState) : Event
 
         data object EditClosed : Event
@@ -234,11 +251,13 @@ internal interface PlanContract {
         /** 계획 탭이 읽지 못한 할 일(날짜 없음·삭제·보관)이다 — 할 일 탭이 홈 목록에서 다시 찾는다. */
         data class OpenTodoFromReminder(val id: String) : SideEffect
         data class DropFailed(val taskId: String) : SideEffect
+        data class ResizeFailed(val taskId: String) : SideEffect
     }
 }
 
 private fun BlockPlacement.toTimelineBlock(day: LocalDate): PlanContract.TimelineBlock {
     val heightDp = blockHeightDp(endMinute - startMinute)
+    val isSelectable = task.plannedFor == day
     return PlanContract.TimelineBlock(
         taskId = task.id,
         title = task.title,
@@ -252,7 +271,8 @@ private fun BlockPlacement.toTimelineBlock(day: LocalDate): PlanContract.Timelin
         showsSubtaskMeta = task.subtaskCount > 0 && showsSubtaskMeta(heightDp),
         startMinute = startMinute,
         blockMinutes = blockMinutes(task.estimatedMinutes, task.subtaskMinutesSum),
-        isDraggable = task.plannedFor == day && !task.isDone,
+        isSelectable = isSelectable,
+        isDraggable = isSelectable && !task.isDone,
     )
 }
 

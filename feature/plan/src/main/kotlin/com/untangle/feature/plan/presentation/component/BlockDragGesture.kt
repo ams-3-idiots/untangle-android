@@ -21,7 +21,7 @@ import java.time.LocalTime
 import kotlin.coroutines.cancellation.CancellationException
 
 // 좌표를 State에 담으면 스크롤 프레임마다 재구성되므로 살아 있는 LayoutCoordinates만 쥔다.
-private class CardCoordinates {
+internal class CardCoordinates {
     var value: LayoutCoordinates? = null
 }
 
@@ -33,10 +33,12 @@ internal fun Modifier.blockDragGesture(
     drag: BlockDragState,
     onDrop: (LocalTime?) -> Unit,
     fromAnytime: Boolean = false,
+    onSelect: (() -> Unit)? = null,
 ): Modifier {
     val density = LocalDensity.current
     val currentBlock by rememberUpdatedState(block)
     val currentOnDrop by rememberUpdatedState(onDrop)
+    val currentOnSelect by rememberUpdatedState(onSelect)
     val card = remember { CardCoordinates() }
 
     return this
@@ -48,7 +50,7 @@ internal fun Modifier.blockDragGesture(
                 val coordinates = card.value ?: return@awaitEachGesture
                 val scroll = drag.timelineScroll ?: return@awaitEachGesture
                 // 다른 손가락이 끄는 중이면 그 상태를 덮지 않는다.
-                if (drag.lifted != null && drag.placedStartMinute == null) return@awaitEachGesture
+                if (drag.isGesturing) return@awaitEachGesture
                 val blockRoot = coordinates.positionInRoot()
                 // 줄 카드의 블록은 시작 분이 0이라, 들 때 한 번 같은 화면 높이의 타임라인 시작 분으로 바꾼다. 그 뒤로는 타임라인 블록과 같은 상대 공식을 쓴다.
                 val lifted = if (fromAnytime) {
@@ -91,7 +93,11 @@ internal fun Modifier.blockDragGesture(
                                     drag.dropResizePending = true
                                     currentOnDrop(null)
                                 }
-                                null -> drag.clear()
+                                null -> {
+                                    val selects = !cancelled && drag.releasedWithoutMove(viewConfiguration.touchSlop)
+                                    drag.clear()
+                                    if (selects) currentOnSelect?.invoke()
+                                }
                             }
                             break
                         }
@@ -103,4 +109,29 @@ internal fun Modifier.blockDragGesture(
                 }
             }
         }
+}
+
+// 인정 뒤에는 blockDragGesture처럼 Initial pass에서 소비해 체크박스·clickable이 그 손뗌을 받지 않게 한다.
+@Composable
+internal fun Modifier.blockSelectGesture(onSelect: () -> Unit): Modifier {
+    val currentOnSelect by rememberUpdatedState(onSelect)
+
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial)
+                    .changes
+                    .firstOrNull { it.id == press.id } ?: break
+                val cancelled = change.isConsumed
+                change.consume()
+                if (!change.pressed) {
+                    val moved = (change.position - press.position).getDistance() > viewConfiguration.touchSlop
+                    if (!cancelled && !moved) currentOnSelect()
+                    break
+                }
+            }
+        }
+    }
 }
