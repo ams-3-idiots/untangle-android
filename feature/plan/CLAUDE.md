@@ -50,7 +50,7 @@
 - 쪼개기는 `ChatRoute`(`is_sample`이면 `splitIntro = true`, `source`는 `detail_split`·`detail_split_more`), 작업 시작은 `TimerRoute`를 `SideEffect.Navigate`로 낸다.
 
 ## 블록 끌기
-- 끄는 상태 `BlockDragState`(`presentation/component`)는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥐는 화면 상태다. ViewModel에는 놓을 때만 `Intent.DropTask(taskId, startTime)`가 가고 `dropTask`가 `placeTask`를 `Keep`·`Shift`·`Stamp`로 부른다. 같은 분에 놓아도 쓰기를 건너뛰지 않는다 — `droppedAt`이 찍혀야 칸 순서가 바뀐다.
+- 끄는 상태 `BlockDragState`(`presentation/component`)는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥐는 화면 상태다. ViewModel에는 놓을 때만 `Intent.DropTask(taskId, startTime)`가 가고 `dropTask`가 `placeTask`를 `Keep`·`Shift`·`Stamp`로 부른다. 끈 거리가 touchSlop 이내이거나 손가락이 타임라인 밖에서 떼면 놓기가 아니라 취소다(쓰지 않음). 놓기로 인정된 뒤에는 같은 분이어도 쓰기를 건너뛰지 않는다 — `droppedAt`이 찍혀야 칸 순서가 바뀐다. 알림이 지난 시각이라 지워져도(`isReminderDropped`) 여기서는 안내하지 않는다(#565).
 - 놓은 자리 표시(`placedStartMinute`)는 반영될 때까지 남는다 — 먼저 지우면 블록이 원래 자리로 튄다. `DayTimeline`이 `observeDay` 재방출로 그 할 일의 시작 분이 놓은 분과 같아지거나 할 일이 사라지면 지우고, 날짜가 바뀌거나 `DayTimeline`이 사라질 때 `DisposableEffect`가 지운다. 쓰기 실패와 행 없음은 `SideEffect.DropFailed`로 오고 `PlanRoute`가 안내 없이 지운다.
 - 제스처 `blockDragGesture`는 길게 누르기를 인정한 뒤 `PointerEventPass.Initial`에서 이벤트를 소비한다. 이유는 `BlockDragGesture.kt` 상단 주석에 있다.
 - 들린 블록과 시각 라벨은 타임라인 안이 아니라 `PlanScreen` 최상위의 `BlockDragOverlay`에 그린다.
