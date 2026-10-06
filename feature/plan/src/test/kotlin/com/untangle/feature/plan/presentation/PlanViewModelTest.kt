@@ -958,6 +958,28 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `접힘 쓰기가 실패하면 크래시 리포트만 남기고 state는 그대로다`() {
+        val failure = IllegalStateException("disk")
+        coEvery { repository.setAnytimeCollapsed(any()) } throws failure
+        val viewModel = viewModel(task("a"), task("b"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
+
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+        assertThat(viewModel.state.anytimeCollapsed).isFalse()
+    }
+
+    @Test
+    fun `접힘 쓰기 취소는 크래시 리포트로 남기지 않는다`() {
+        coEvery { repository.setAnytimeCollapsed(any()) } throws CancellationException("cancelled")
+        val viewModel = viewModel(task("a"), task("b"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
+
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+    }
+
+    @Test
     fun `시작 시각 없는 할 일을 체크하면 그 행만 쓰고 source plan으로 계측하며 남은 수가 준다`() {
         val viewModel = viewModel(task("timed", start = "09:00"), task("a"), task("b"))
         coEvery { repository.setDone("a", DAY, true) } answers {

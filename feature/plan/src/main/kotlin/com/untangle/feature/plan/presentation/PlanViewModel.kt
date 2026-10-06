@@ -119,7 +119,7 @@ internal class PlanViewModel @Inject constructor(
         }
     }
 
-    // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 줄은 그대로 남는다.
+    // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 접힘 상태는 그대로 남는다.
     private fun toggleAnytime() {
         val collapsed = !currentState.anytimeCollapsed
         viewModelScope.launch {

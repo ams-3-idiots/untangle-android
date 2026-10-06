@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -53,12 +54,15 @@ internal fun PlanScreen(
                 .background(colors.line.normal),
         )
         val anytime = remember(state.day, state.tasks, state.anytimeCollapsed) { state.anytime }
-        anytime?.let {
-            AnytimeRow(
-                anytime = it,
-                onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
-                onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
-            )
+        // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
+        if (anytime != null) {
+            key(state.day) {
+                AnytimeRow(
+                    anytime = anytime,
+                    onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
+                    onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                )
+            }
         }
         DayTimeline(
             state = state,

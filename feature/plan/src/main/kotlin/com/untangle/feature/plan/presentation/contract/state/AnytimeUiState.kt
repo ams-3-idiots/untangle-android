@@ -5,7 +5,6 @@ import java.time.LocalDate
 
 private const val MIN_REMAINING_FOR_TOGGLE = 2
 
-/** 접힘은 남은 할 일이 둘 이상일 때만 적용된다. 저장값은 그대로 두고 표시에서만 무시한다. */
 internal data class AnytimeUiState(
     val tasks: List<PlanTask>,
     val remainingCount: Int,
@@ -13,7 +12,6 @@ internal data class AnytimeUiState(
     val isCollapsed: Boolean,
 )
 
-/** [day]에 배정된 시작 시각 없는 상위 할 일만 담는다. 하나도 없으면 null. */
 internal fun anytimeUiState(
     day: LocalDate,
     tasks: List<PlanTask>,

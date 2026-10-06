@@ -140,7 +140,6 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
-    /** 계획 탭 "언제든지" 줄의 접힘. 날짜와 무관한 값 하나라 홈 카드 키와 달리 무효가 되지 않으므로 [clear]가 지운다. */
     val planAnytimeCollapsed: Flow<Boolean> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[PLAN_ANYTIME_COLLAPSED] ?: false }
         .distinctUntilChanged()
