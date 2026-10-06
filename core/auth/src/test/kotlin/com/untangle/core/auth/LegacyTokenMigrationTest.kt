@@ -153,6 +153,18 @@ class LegacyTokenMigrationTest {
     }
 
     @Test
+    fun `새 파일에 세션이 있으면 옛 파일 읽기가 IOException이어도 세션이 나오고 옛 키는 남는다`() = runTest {
+        seedNew(OLD)
+        seedOld(OLD)
+        flakyOldStore.failReads = true
+
+        val opened = open()
+
+        assertThat(opened.store.session.first()).isEqualTo(OLD)
+        assertThat(oldPrefs()[ACCESS_KEY]).isEqualTo(OLD.accessToken)
+    }
+
+    @Test
     fun `옛 파일 읽기 에러가 풀리면 같은 store의 다음 수집이 옛 토큰을 옮긴다`() = runTest {
         seedOld(OLD)
         flakyOldStore.failReads = true
