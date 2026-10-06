@@ -27,7 +27,6 @@ private class CardCoordinates {
 
 // detectDragGesturesAfterLongPress는 Main pass에서 소비해, 자식인 체크박스가 길게 누른 뒤 뗀 up을 탭으로 받아 완료가 토글된다.
 // 인정 뒤에는 Initial pass에서 소비해 체크박스·clickable·부모 스크롤이 모두 소비된 이벤트를 보게 한다.
-// 언제든지 줄의 카드(fromAnytime)는 들 때 한 번 같은 자리에 그린 블록의 시작 분을 구해 싣고, 그 뒤로는 타임라인 블록과 같은 상대 공식을 쓴다.
 @Composable
 internal fun Modifier.blockDragGesture(
     block: TimelineBlock,
@@ -51,6 +50,7 @@ internal fun Modifier.blockDragGesture(
                 // 다른 손가락이 끄는 중이면 그 상태를 덮지 않는다.
                 if (drag.lifted != null && drag.placedStartMinute == null) return@awaitEachGesture
                 val blockRoot = coordinates.positionInRoot()
+                // 줄 카드의 블록은 시작 분이 0이라, 들 때 한 번 같은 화면 높이의 타임라인 시작 분으로 바꾼다. 그 뒤로는 타임라인 블록과 같은 상대 공식을 쓴다.
                 val lifted = if (fromAnytime) {
                     val topInContentDp = (blockRoot.y - drag.viewport.top + scroll.value) / density.density - TimelineVerticalPadding.value
                     currentBlock.copy(startMinute = startMinuteAt(topInContentDp))

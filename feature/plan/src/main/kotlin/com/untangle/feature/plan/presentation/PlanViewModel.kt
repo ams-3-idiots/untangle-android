@@ -204,6 +204,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
             is PlanContract.Event.TaskDropped ->
                 state.copy(pendingStarts = state.pendingStarts + (event.taskId to event.startTime))
+            // 대기 값이 그 놓기의 값일 때만 지워, 같은 할 일을 다른 시각으로 다시 놓았으면 뒤의 놓기를 남긴다.
             is PlanContract.Event.DropReverted ->
                 if (state.pendingStarts.containsKey(event.taskId) && state.pendingStarts[event.taskId] == event.startTime) {
                     state.copy(pendingStarts = state.pendingStarts - event.taskId)
@@ -390,7 +391,6 @@ internal class PlanViewModel @Inject constructor(
         }
     }
 
-    // 같은 할 일을 다시 놓았으면 대기 값이 달라 뒤의 놓기를 지우지 않는다.
     private fun revertDrop(taskId: String, startTime: LocalTime?) {
         dispatch(PlanContract.Event.DropReverted(taskId, startTime))
         setSideEffect(PlanContract.SideEffect.DropFailed(taskId))

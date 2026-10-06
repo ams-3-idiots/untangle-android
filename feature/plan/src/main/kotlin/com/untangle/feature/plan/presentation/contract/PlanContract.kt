@@ -43,7 +43,7 @@ internal interface PlanContract {
         // addSheetKey와 같은 이유로 수정 시트의 하위 할 일 입력·삭제 확인이 다음 열림에 되살아나지 않게 한다.
         val editSheetKey: Long = System.nanoTime(),
         val anytimeCollapsed: Boolean = false,
-        // 놓은 직후 쓰기가 방출되기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
+        // 놓은 직후 쓰기 결과가 DB 방출로 오기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
         val pendingStarts: Map<String, LocalTime?> = emptyMap(),
     ) : BaseContract.State {
         // 목록 위치는 그대로 둔다 — 줄 순서 키에 시작 시각이 없어 방출 뒤에도 같은 순서다.
@@ -54,7 +54,7 @@ internal interface PlanContract {
                 tasks.map { if (it.id in pendingStarts) it.copy(startTime = pendingStarts[it.id]) else it }
             }
 
-        // 시각을 받은 대기 항목은 곧 droppedAt이 가장 늦게 찍히므로, 미리 마지막 칸에 세워 방출 때 칸이 바뀌지 않게 한다.
+        // 시각을 받은 대기 항목은 곧 droppedAt이 가장 늦게 찍히므로, 미리 칸 배정 순서의 맨 뒤에 세워 방출 때 칸이 바뀌지 않게 한다.
         val blocks: List<TimelineBlock>
             get() = placeBlocks(day, shownTasks, compareBy<PlanTask> { pendingStarts[it.id] != null }.then(dropOrder))
                 .map { it.toTimelineBlock(day) }

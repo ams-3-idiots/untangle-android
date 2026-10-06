@@ -151,7 +151,7 @@ internal fun DayTimeline(
                 onDispose { drag.timelineScroll = null }
             }
 
-            // 화면은 observeDay 재방출로 갱신되므로 반영 전에 지우면 블록이 원래 자리로 튄다(쓰기 실패는 PlanRoute가 지운다).
+            // 놓은 블록은 방출이 같은 시각을 실을 때까지 놓은 자리에 둔다. 언제든지 줄에서 온 카드는 방출 전 시각이 null이라 곧바로 지우고 pendingStarts가 그린다(쓰기 실패는 PlanRoute가 지운다).
             LaunchedEffect(state.tasks, drag.placedStartMinute) {
                 val placed = drag.placedStartMinute ?: return@LaunchedEffect
                 val taskId = drag.lifted?.block?.taskId ?: return@LaunchedEffect
