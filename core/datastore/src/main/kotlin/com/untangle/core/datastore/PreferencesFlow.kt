@@ -13,8 +13,8 @@ import java.io.IOException
  * 각 호출부의 `map`이 결정) 수집이 재개돼 이후 쓰기가 여전히 관찰자에게 닿는다.
  *
  * `Flow.catch`는 금지 — 대체값을 흘린 뒤 flow를 **완료**시킨다. 한 번의 일시적 읽기 실패가 남은
- * 프로세스 동안 스토어를 잠가, 세션을 관찰하는 인증 게이트가 로그아웃 `clear()`를 영영 보지 못한다
- * (로그아웃이 아무 에러 없이 무음으로 실패한다).
+ * 프로세스 동안 스토어를 잠가, 관찰자가 이후의 쓰기(앱 초기화의 마커 지우기 등)를 영영 보지 못한다
+ * (아무 에러 없이 무음으로 실패한다).
  */
 internal fun DataStore<Preferences>.dataOrEmpty(): Flow<Preferences> = data
     .retryWhen { throwable, _ ->

@@ -12,10 +12,10 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.untangle.core.common.legal.LegalLinks
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.settings.R
+import com.untangle.feature.settings.presentation.LegalLinks
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
 import com.untangle.feature.settings.presentation.component.SettingsToggleRow
 

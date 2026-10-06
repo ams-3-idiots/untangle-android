@@ -4,9 +4,9 @@ import androidx.compose.ui.text.TextLinkStyles
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.common.legal.LegalLinks
 import com.untangle.feature.login.domain.repository.LoginRepository
 import com.untangle.feature.login.domain.usecase.SeedSampleTasksUseCase
+import com.untangle.feature.login.presentation.LegalLinks
 import com.untangle.feature.login.presentation.component.legalConsentText
 import io.mockk.coVerify
 import io.mockk.every

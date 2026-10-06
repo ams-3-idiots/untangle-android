@@ -1,14 +1,20 @@
 package com.untangle.core.network.interceptor
 
-import com.untangle.core.network.AUTH_SKIP_HEADER
-import com.untangle.core.network.TokenProvider
+import com.untangle.core.network.di.TokenProvider
 import okhttp3.Interceptor
 import okhttp3.Response
 
 /**
+ * 재귀 방지 sentinel — `core:auth`가 auth 엔드포인트(익명 발급/갱신) 요청에만 붙인다. 이 헤더가
+ * 달린 401은 refresh를 건너뛴다(refresh 실패를 또 refresh하면 무한 재귀 + refresh가 쥔 mutex
+ * 재진입 = 데드락). wire 직전 [AuthSkipStripInterceptor]가 제거한다.
+ */
+const val AUTH_SKIP_HEADER = "X-Untangle-Auth-Skip"
+
+/**
  * sentinel은 여기서 **읽기만** 한다 — `RetryAndFollowUpInterceptor` 위에서 지우면
- * [TokenAuthenticator]가 검사하는 요청에서 사라져 재귀 가드가 발화하지 못한다. 제거는 그보다
- * 아래인 [AuthSkipStripInterceptor] 몫이다.
+ * [com.untangle.core.network.authenticator.TokenAuthenticator]가 검사하는 요청에서 사라져 재귀
+ * 가드가 발화하지 못한다. 제거는 그보다 아래인 [AuthSkipStripInterceptor] 몫이다.
  */
 internal class AuthInterceptor(
     private val tokenProvider: TokenProvider,

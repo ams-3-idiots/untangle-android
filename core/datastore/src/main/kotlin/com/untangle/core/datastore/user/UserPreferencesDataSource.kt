@@ -10,66 +10,30 @@ import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.core.datastore.di.UserDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다 — 세션 토큰과 피드백 요청 마커는
- * 세션이 사라질 때(강제 로그아웃·앱 초기화) 늘 함께 사라지므로, 나눠 두면 한쪽만 지우는 경로가 언제든 생길 수 있다. 기기 설정
- * (`untangle_settings`)은 계정보다 오래 살아서 여전히 다른 파일이다.
- *
- * Revisit 마커는 feature:todo 전용이지만 같은 계정 수명을 공유해 여기 둔다.
+ * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다 — 피드백 요청 마커·홈 카드 뷰·동기화 기록.
+ * 기기 설정(`untangle_settings`)은 계정보다 오래 살아서 다른 파일이다.
  */
 @Singleton
 class UserPreferencesDataSource @Inject constructor(
     @UserDataStore private val dataStore: DataStore<Preferences>,
 ) {
 
-    /**
-     * 읽기 [IOException]은 `null`(=세션 소실)로 강등되고, 관찰은 계속돼 [clear]가 인증 게이트에 닿는다.
-     *
-     * [distinctUntilChanged]는 필수다 — 이 스토어엔 Revisit·피드백 키가 함께 살아서, 그것들을
-     * 쓸 때마다 토큰이 그대로인 방출이 한 번 더 온다. 없으면 세션 관찰자가 무관한 쓰기마다 깨어난다.
-     */
-    val session: Flow<StoredSession?> = dataStore.dataOrEmpty()
-        .map { prefs ->
-            val accessToken = prefs[ACCESS_TOKEN].orEmpty()
-            val refreshToken = prefs[REFRESH_TOKEN].orEmpty()
-            if (accessToken.isBlank() || refreshToken.isBlank()) {
-                null
-            } else {
-                StoredSession(
-                    accessToken = accessToken,
-                    refreshToken = refreshToken,
-                    userId = prefs[USER_ID],
-                )
-            }
-        }
-        .distinctUntilChanged()
+    // TODO(#548): 옛 토큰 API·키는 core:auth 마이그레이션 전용 — 마이그레이션과 함께 지운다.
+    /** 읽기 [IOException]을 빈 값으로 접지 않고 던진다 — 접으면 마이그레이션이 옮길 토큰이 없다고 판정한다. */
+    suspend fun legacySession(): StoredSession? = dataStore.data.first().toStoredSession()
 
-    suspend fun updateSession(session: StoredSession) {
+    suspend fun clearLegacySession() {
         dataStore.edit { prefs ->
-            prefs[ACCESS_TOKEN] = session.accessToken
-            prefs[REFRESH_TOKEN] = session.refreshToken
-            // Preferences는 null을 담지 못한다 — 부재는 키 제거로 표현한다.
-            val userId = session.userId
-            if (userId != null) prefs[USER_ID] = userId else prefs.remove(USER_ID)
-        }
-    }
-
-    /**
-     * Revisit 화면을 마지막으로 보여준 논리적 날짜(`'YYYY-MM-DD'`). 키 없음/읽기
-     * [IOException] → `null`, 즉 조용히 건너뛰는 쪽이 아니라 **표시하는 쪽**으로 degrade 한다.
-     */
-    val lastRevisitDay: Flow<String?> = dataStore.dataOrEmpty()
-        .map { prefs -> prefs[LAST_REVISIT_DAY] }
-        .distinctUntilChanged()
-
-    suspend fun setLastRevisitDay(day: String) {
-        dataStore.edit { prefs ->
-            prefs[LAST_REVISIT_DAY] = day
+            prefs.remove(ACCESS_TOKEN)
+            prefs.remove(REFRESH_TOKEN)
+            prefs.remove(USER_ID)
         }
     }
 
@@ -99,7 +63,7 @@ class UserPreferencesDataSource @Inject constructor(
      * 홈 카드 뷰의 덮어쓰기 값. 여섯이 한 묶음인 이유는 다섯의 유효 여부를 [StoredHomeCardState.queueDay]
      * 하나가 결정해, 따로 읽으면 날짜 없이 id만 본 판정이 생기기 때문이다.
      *
-     * 계정 초기화([clear])에서 지우지 않는다 — 가리키는 `tasks` 행이 함께 사라지므로 남은 id 는
+     * 앱 초기화가 지우지 않는다 — 가리키는 `tasks` 행이 함께 사라지므로 남은 id 는
      * 읽는 쪽의 유효성 판정에서 걸러지고, 날짜 키도 하루 뒤면 무효가 된다.
      */
     val homeCardState: Flow<StoredHomeCardState> = dataStore.dataOrEmpty()
@@ -156,9 +120,21 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
+    val planAnytimeCollapsed: Flow<Boolean> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[PLAN_ANYTIME_COLLAPSED] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setPlanAnytimeCollapsed(collapsed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[PLAN_ANYTIME_COLLAPSED] = collapsed
+        }
+    }
+
     /**
      * 서버 동기화에 마지막으로 성공한 계정; null = 이 기기에서 아직 성공한 적 없음. 실행을 시작할
      * 때 현재 계정과 비교해 다르면 동기화 상태를 비운다.
+     *
+     * 앱 초기화가 지우지 않는다 — 초기화가 절반만 끝나 Room 행이 남았을 때 계정 불일치를 알아볼 근거다.
      */
     val lastSyncedAccountId: Flow<String?> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[LAST_SYNCED_ACCOUNT_ID] }
@@ -177,26 +153,24 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
-    /**
-     * 계정 수명을 공유하는 키를 한 번의 `edit`으로 비운다 — 토큰과 나머지 계정 키가 갈린 중간
-     * 상태가 관찰자에게 방출되지 않는다.
-     *
-     * **[LAST_REVISIT_DAY]는 지우지 않는다.** 그것이 뜻하는 것은 "이 기기에서 오늘 회고를 이미
-     * 보여줬다"이고, 회고가 되짚는 할 일(Room)은 강제 로그아웃을 살아남는다 — 마커만 지우면 강제 로그아웃
-     * 후 재로그인마다 같은 아침 회고가 다시 재생된다(실측). 계정 삭제는 할 일까지 지우므로 남은
-     * 마커가 무해하다(되짚을 기록이 없어 판정이 어차피 Skip이다).
-     *
-     * **[LAST_SYNCED_ACCOUNT_ID]도 지우지 않는다.** 이 값이 답하는 질문은 "기기에 남은 동기화
-     * 상태가 누구 것인가"이고, 그것을 물어야 하는 경우가 바로 초기화가 절반만 끝나 Room 행이
-     * 남은 때다. 여기서 함께 지우면 그 상황에서 계정 불일치를 알아볼 근거가 사라진다.
-     */
-    suspend fun clear() {
+    suspend fun clearFeedbackPrompt() {
         dataStore.edit { prefs ->
-            prefs.remove(ACCESS_TOKEN)
-            prefs.remove(REFRESH_TOKEN)
-            prefs.remove(USER_ID)
             prefs.remove(FEEDBACK_PROMPT_DAY)
             prefs.remove(FEEDBACK_PROMPT_CLOSED)
+        }
+    }
+
+    suspend fun clearPlanAnytimeCollapsed() {
+        dataStore.edit { prefs -> prefs.remove(PLAN_ANYTIME_COLLAPSED) }
+    }
+
+    private fun Preferences.toStoredSession(): StoredSession? {
+        val accessToken = this[ACCESS_TOKEN].orEmpty()
+        val refreshToken = this[REFRESH_TOKEN].orEmpty()
+        return if (accessToken.isBlank() || refreshToken.isBlank()) {
+            null
+        } else {
+            StoredSession(accessToken = accessToken, refreshToken = refreshToken, userId = this[USER_ID])
         }
     }
 
@@ -204,7 +178,6 @@ class UserPreferencesDataSource @Inject constructor(
         val ACCESS_TOKEN = stringPreferencesKey("accessToken")
         val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
         val USER_ID = stringPreferencesKey("userId")
-        val LAST_REVISIT_DAY = stringPreferencesKey("lastRevisitDay")
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
         val HOME_NOW_TASK_ID = stringPreferencesKey("homeNowTaskId")
@@ -213,6 +186,7 @@ class UserPreferencesDataSource @Inject constructor(
         val HOME_QUEUE_DAY = stringPreferencesKey("homeQueueDay")
         val HOME_VIEW_MODE = stringPreferencesKey("homeViewMode")
         val HOME_SENT_BACK_COUNTS = stringPreferencesKey("homeSentBackCounts")
+        val PLAN_ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
         val LAST_SYNCED_ACCOUNT_ID = stringPreferencesKey("lastSyncedAccountId")
         val LAST_SYNC_SUCCESS_AT = stringPreferencesKey("lastSyncSuccessAt")
     }

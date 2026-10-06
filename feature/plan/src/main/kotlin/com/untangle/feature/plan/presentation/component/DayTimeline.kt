@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.presentation.component
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,19 +17,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -36,7 +38,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanTask
-import com.untangle.feature.plan.presentation.PlanContract
+import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.util.COLUMN_GAP_DP
 import com.untangle.feature.plan.presentation.util.HOUR_HEIGHT_DP
 import com.untangle.feature.plan.presentation.util.MINUTES_PER_DAY
@@ -46,6 +48,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlin.math.max
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
 private val GridLineColor = Color(0xFFECECF1)
@@ -66,47 +69,62 @@ private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 internal fun DayTimeline(
     state: PlanContract.State,
     onIntent: (PlanContract.Intent) -> Unit,
+    onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val blocks = remember(state.day, state.tasks) { state.blocks }
     val now = rememberNow()
     val nowDate = now.toLocalDate()
-    val nowMinute = if (nowDate == state.day) now.hour * 60 + now.minute else null
+    val nowMinute = state.nowMinute(now)
     val density = LocalDensity.current
     val currentOnIntent by rememberUpdatedState(onIntent)
 
-    // 화면을 켠 채 자정을 넘기면 RESUMED가 다시 오지 않으므로, 날짜가 바뀐 순간 하루를 다시 읽게 한다.
+    // 화면을 켠 채 자정을 넘기면 RESUMED가 다시 오지 않으므로, 날짜가 바뀐 순간 논리적 오늘을 다시 읽게 한다.
     LaunchedEffect(nowDate) {
-        if (nowDate != state.day) currentOnIntent(PlanContract.Intent.Resumed)
+        if (nowDate != state.today) currentOnIntent(PlanContract.Intent.Resumed)
     }
 
     BoxWithConstraints(modifier = modifier) {
         val viewportPx = constraints.maxHeight
-        // ScrollState.maxValue는 레이아웃 전에 Int.MAX_VALUE라 클램프 상한을 직접 계산한다.
-        val initialScroll = state.savedScrollPx ?: nowMinute?.let { minute ->
-            val nowY = with(density) { (TimelineVerticalPadding + minutesToDp(minute).dp).roundToPx() }
-            val contentPx = with(density) { (TimelineVerticalPadding * 2 + TimelineHeight).roundToPx() }
-            (nowY - viewportPx / 3).coerceIn(0, max(0, contentPx - viewportPx))
-        } ?: 0
-        val scrollState = rememberScrollState(initialScroll)
+        // 날짜가 바뀌면 ScrollState를 새로 만들어 새 날의 초기 위치에서 시작한다.
+        key(state.day) {
+            val day = state.day
+            val initialScroll = state.restoredScrollPx
+                ?: density.scrollPxFor(state.scrollTarget(now), viewportPx)
+            // 설정 화면으로 나가는 전환 중에는 하단 바가 사라져 뷰포트가 커지고 값이 낮아진 maxValue로 깎인다.
+            // 그래서 떠날 때 값(onDispose·rememberSaveable)을 쓰지 않고, 스크롤이 멈출 때마다 저장한 값만 복원한다.
+            val scrollState = remember { ScrollState(initialScroll) }
 
-        DisposableEffect(scrollState) {
-            onDispose { currentOnIntent(PlanContract.Intent.SaveScroll(scrollState.value)) }
-        }
+            LaunchedEffect(scrollState) {
+                snapshotFlow { scrollState.isScrollInProgress }
+                    .filter { !it }
+                    .collect { currentOnIntent(PlanContract.Intent.SaveScroll(day, scrollState.value)) }
+            }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(UntangleTheme.colors.background.basic)
-                .verticalScroll(scrollState),
-        ) {
-            DayTimelineBody(
-                blocks = blocks,
-                nowMinute = nowMinute,
-                onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(UntangleTheme.colors.background.basic)
+                    .verticalScroll(scrollState),
+            ) {
+                DayTimelineBody(
+                    blocks = blocks,
+                    nowMinute = nowMinute,
+                    onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                    onOpenTask = onOpenTask,
+                )
+            }
         }
     }
+}
+
+// ScrollState.maxValue는 레이아웃 전에 Int.MAX_VALUE라 클램프 상한을 직접 계산한다.
+// 목표 분의 선은 뷰포트 위에서 viewportFraction 지점에 오되, 0이어도 위 패딩만큼은 내려와 첫 시각 라벨이 잘리지 않는다.
+private fun Density.scrollPxFor(target: PlanContract.ScrollTarget, viewportPx: Int): Int {
+    val lineY = (TimelineVerticalPadding + minutesToDp(target.minute).dp).roundToPx()
+    val lineInViewport = max((viewportPx * target.viewportFraction).toInt(), TimelineVerticalPadding.roundToPx())
+    val contentPx = (TimelineVerticalPadding * 2 + TimelineHeight).roundToPx()
+    return (lineY - lineInViewport).coerceIn(0, max(0, contentPx - viewportPx))
 }
 
 @Composable
@@ -131,6 +149,7 @@ private fun DayTimelineBody(
     blocks: List<PlanContract.TimelineBlock>,
     nowMinute: Int?,
     onToggleDone: (String) -> Unit,
+    onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -149,6 +168,7 @@ private fun DayTimelineBody(
                     TimelineBlockCard(
                         block = block,
                         onToggleDone = { onToggleDone(block.taskId) },
+                        onClick = { onOpenTask(block.taskId) },
                         modifier = Modifier
                             .offset(x = (width + gap) * block.column, y = block.topDp.dp)
                             .size(width, block.heightDp.dp),
@@ -252,7 +272,7 @@ private fun TimelinePreviewFrame(
     day: LocalDate = PreviewDay,
     nowMinute: Int? = null,
 ) {
-    val blocks = remember(day, tasks) { PlanContract.State(day = day, tasks = tasks).blocks }
+    val blocks = remember(day, tasks) { PlanContract.State(today = day, tasks = tasks).blocks }
     val fromPx = with(LocalDensity.current) { (fromHour * HOUR_HEIGHT_DP).dp.roundToPx() }
     UntangleTheme {
         Box(
@@ -261,7 +281,7 @@ private fun TimelinePreviewFrame(
                 .background(UntangleTheme.colors.background.basic)
                 .verticalScroll(rememberScrollState(fromPx), enabled = false),
         ) {
-            DayTimelineBody(blocks = blocks, nowMinute = nowMinute, onToggleDone = {})
+            DayTimelineBody(blocks = blocks, nowMinute = nowMinute, onToggleDone = {}, onOpenTask = {})
         }
     }
 }

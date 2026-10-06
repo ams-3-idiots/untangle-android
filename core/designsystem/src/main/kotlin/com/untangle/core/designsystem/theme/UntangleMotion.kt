@@ -13,7 +13,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
  */
 @Immutable
 data class UntangleMotion(
-    /** 한 요소가 나타났다 사라지는 정도 — 다이얼로그 등장, 접힘. */
+    /** 한 요소가 나타났다 사라지는 정도 — 다이얼로그 등장. */
     val durationFast: Int = 180,
     /** 화면 하나가 다른 화면으로 바뀌는 정도 — 백스택 push/pop, 게이트 교체. */
     val durationMedium: Int = 250,

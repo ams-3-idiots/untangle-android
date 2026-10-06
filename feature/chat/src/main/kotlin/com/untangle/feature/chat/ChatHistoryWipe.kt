@@ -1,8 +1,9 @@
 package com.untangle.feature.chat
 
 import android.util.Log
+import com.untangle.core.auth.AuthState
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.result.runCatchingCancellable
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.chat.data.local.ChatDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,22 +16,22 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 판정은 전이가 아니라 상태다 — prefs clear 직후 죽어도 다음 콜드 스타트의 첫 방출이 마저 비운다.
+ * 판정은 전이가 아니라 상태다 — 세션이 지워진 직후 죽어도 다음 실행의 하이드레이션 뒤 마저 비운다.
  * 남기면 다음 계정의 첫 턴이 사라진 `server_session_id`로 404를 받는다.
  */
 @Singleton
 class ChatHistoryWipe internal constructor(
-    private val prefs: UserPreferencesDataSource,
+    private val tokenManager: TokenManager,
     private val db: ChatDatabase,
     private val scope: CoroutineScope,
 ) {
 
     @Inject
     internal constructor(
-        prefs: UserPreferencesDataSource,
+        tokenManager: TokenManager,
         db: ChatDatabase,
     ) : this(
-        prefs = prefs,
+        tokenManager = tokenManager,
         db = db,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
@@ -40,7 +41,7 @@ class ChatHistoryWipe internal constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
-            prefs.session.filter { it == null }.collect { wipe() }
+            tokenManager.authState.filter { it == AuthState.Unauthenticated }.collect { wipe() }
         }
     }
 

@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.data.repository
 
-import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toUtcIsoMillis
@@ -18,7 +17,6 @@ import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Instant
@@ -53,9 +51,6 @@ internal class TodoRepositoryImpl internal constructor(
                 parent.toDomain().copy(subtasks = byParent[parent.id].orEmpty().map(TaskEntity::toSubtask))
             }
         }
-
-    override fun observeArchived(): Flow<List<Todo>> =
-        dao.observeArchived().map { rows -> rows.map(TaskEntity::toDomain) }
 
     /**
      * 날짜 키를 여기서 찍는다 — `domain/`은 `core:common`을 의존하지 않으므로 논리적 오늘을
@@ -155,41 +150,8 @@ internal class TodoRepositoryImpl internal constructor(
         return if (cascaded) dao.parentIdOf(id) else null
     }
 
-    override suspend fun restore(id: String): Boolean =
-        dao.restore(id, plannedFor = logicalTodayKey(clock), updatedAt = utcNowIsoMillis()) == 1
-
     override suspend fun delete(id: String) {
         val now = utcNowIsoMillis()
         dao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
     }
-
-    override suspend fun lastDayTodos(): List<Todo> {
-        val lastDay = dao.lastRecordDay(logicalTodayKey(clock)) ?: return emptyList()
-        return dao.getTasksPlannedFor(lastDay).map(TaskEntity::toDomain)
-    }
-
-    override suspend fun archiveStaleActive(): List<Todo> {
-        val today = logicalTodayKey(clock)
-        // 일괄 UPDATE는 어떤 행이 바뀌었는지 남기지 않고 DB엔 상태 이력도 없어, 보관 직전에 읽어 둔다.
-        val archived = runCatchingCancellable { staleActive(today) }.getOrDefault(emptyList())
-        dao.archiveStaleActive(today = today, updatedAt = utcNowIsoMillis())
-        return archived
-    }
-
-    private suspend fun staleActive(today: String): List<Todo> {
-        val parents = dao.getStaleActive(today)
-        if (parents.isEmpty()) return emptyList()
-        // 부모별 쿼리 N+1 — 하루 한 번 도는 경로라 비용을 허용한다.
-        return parents.map { parent ->
-            val subtasks = dao.observeSubtasks(parent.id).first().map(TaskEntity::toSubtask)
-            parent.toDomain().copy(subtasks = subtasks)
-        }
-    }
-
-    /** 1회 스냅샷으로 읽는다 — 계속 구독하면 [markRevisitShownToday]의 기록이 되먹임돼 회고 화면이 스스로 닫힌다. */
-    override suspend fun wasRevisitShownToday(): Boolean =
-        userPreferences.lastRevisitDay.first() == logicalTodayKey(clock)
-
-    override suspend fun markRevisitShownToday() =
-        userPreferences.setLastRevisitDay(logicalTodayKey(clock))
 }

@@ -65,15 +65,16 @@ interface TaskDao {
     )
     fun observePlanDay(day: String): Flow<List<TaskEntity>>
 
-    /** 날짜 무관 — 보관함은 전체 기간을 담는다(홈 스트림과 달리 `planned_for` 필터가 없다). */
+    /** 완료만 있는 날도 점이라 status 조건은 [observeHome] 의 부모 조건과 같다. */
     @Query(
         """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'archived' AND deleted_at IS NULL
-        ORDER BY sort_order
+        SELECT DISTINCT planned_for FROM tasks
+        WHERE parent_id IS NULL AND status IN ('active', 'done') AND deleted_at IS NULL
+          AND planned_for BETWEEN :from AND :to
+        ORDER BY planned_for
         """,
     )
-    fun observeArchived(): Flow<List<TaskEntity>>
+    fun observeDaysWithParents(from: String, to: String): Flow<List<String>>
 
     @Query(
         """
@@ -106,16 +107,6 @@ interface TaskDao {
         """,
     )
     fun observeActiveParents(day: String): Flow<List<TaskEntity>>
-
-
-    @Query(
-        """
-        SELECT MAX(planned_for) FROM tasks
-        WHERE parent_id IS NULL AND planned_for < :today
-          AND status != 'archived' AND deleted_at IS NULL
-        """,
-    )
-    suspend fun lastRecordDay(today: String): String?
 
     @Query(
         """
@@ -284,29 +275,6 @@ interface TaskDao {
     suspend fun addFocusedSeconds(id: String, seconds: Int, updatedAt: String)
 
     /**
-     * 보관함 되돌리기. `planned_for`를 함께 재스탬프해야 한다 — 상태만 뒤집으면 지난 배정일에
-     * 묶인 채 활성이 되어 날짜별 조회에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
-     * `completed_at` 도 함께 비운다 — 완료가 아닌 행에 완료 시각이 남으면 두 값이 어긋난다.
-     * 시작 시각도 비운다 — 날짜가 바뀌면 서버가 시각을 지우므로 기기도 같은 결과여야 한다.
-     */
-    @Transaction
-    suspend fun restore(id: String, plannedFor: String, updatedAt: String): Int {
-        val changed = reopenArchived(id, updatedAt)
-        if (changed == 1) setPlannedDateTime(id, plannedFor, null, updatedAt)
-        return changed
-    }
-
-    /** [restore]만 부른다 — 날짜·시각은 [setPlannedDateTime]이 쓴다. */
-    @Query(
-        """
-        UPDATE tasks
-        SET status = 'active', completed_at = NULL, updated_at = :updatedAt
-        WHERE id = :id AND status = 'archived' AND deleted_at IS NULL AND parent_id IS NULL
-        """,
-    )
-    suspend fun reopenArchived(id: String, updatedAt: String): Int
-
-    /**
      * 사용자·AI가 `planned_for`·`planned_time`을 바꾸는 유일한 길(세 칸을 한 문장으로 쓴다).
      * 시각은 `HH:mm` 문자열로 받는다. 날짜 없이 시각만 받으면 거절한다.
      */
@@ -315,7 +283,7 @@ interface TaskDao {
         writePlannedDateTime(id, plannedFor, plannedTime, updatedAt)
     }
 
-    /** [setPlannedDateTime]만 부른다. `planned_for`를 쓰는 SET 절은 이것 하나다. */
+    /** [setPlannedDateTime]만 부른다. DAO 안에서 `planned_for`를 쓰는 SET 절은 이것 하나다(11→12 알림 이관은 마이그레이션 SQL). */
     @Query(
         """
         UPDATE tasks SET planned_for = :plannedFor, planned_time = :plannedTime, updated_at = :updatedAt
@@ -323,33 +291,6 @@ interface TaskDao {
         """,
     )
     suspend fun writePlannedDateTime(id: String, plannedFor: String?, plannedTime: String?, updatedAt: String)
-
-    /**
-     * 일괄 UPDATE는 행 신원을 남기지 않으므로, 리셋된 행을 알아야 하면 실행 **전에** 여기서 읽는다.
-     *
-     * **이 WHERE 절과 [archiveStaleActive]의 WHERE 절은 한 술어를 두 번 쓴 것이라 항상 같아야
-     * 한다.** 한쪽만 바뀌면 보고는 됐는데 보관 안 된 행(또는 그 반대)이 생기고, 그 어긋남은 데이터로만
-     * 드러나지 호출부에서 실패로 나타나지 않는다. `ORDER BY`는 이 읽기만의 것이다.
-     */
-    @Query(
-        """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'active'
-          AND planned_for < :today AND deleted_at IS NULL
-        ORDER BY sort_order
-        """,
-    )
-    suspend fun getStaleActive(today: String): List<TaskEntity>
-
-    /** [getStaleActive]와 같은 행을 고른다 — 두 WHERE 절은 함께 고쳐라. */
-    @Query(
-        """
-        UPDATE tasks SET status = 'archived', updated_at = :updatedAt
-        WHERE parent_id IS NULL AND status = 'active'
-          AND planned_for < :today AND deleted_at IS NULL
-        """,
-    )
-    suspend fun archiveStaleActive(today: String, updatedAt: String)
 
     /**
      * 알림 시각을 정하는 것은 사용자 콘텐츠 편집이 아니므로 `edited_at`(AI locked 판별 마커)을
