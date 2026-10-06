@@ -58,13 +58,13 @@ internal interface TodoRepository {
      * 날짜·시작 시각·알림을 한 번에 쓴다(`null`은 해제). `edited_at`은 건드리지 않는다.
      * `day`가 `null`이면 `startTime`도 `null`이어야 한다 — 날짜 없는 시각은 `TaskDao`가 거절한다.
      *
-     * @return 저장 여부. 저장된 값과 다른 지난 알림은 알림만 저장하지 않고 `false`(날짜·시작 시각은 쓴다).
+     * @return 알림까지 저장했는가. 저장된 값과 다른 지난 알림은 null로 써서 해제하고 `false`(날짜·시작 시각은 쓴다).
      */
     suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean
 
     /**
      * soft delete — 하드 DELETE는 모바일 계약 금지. 부모와 자식을 같은 시각으로 지우고 그 삭제 시각을
-     * 돌려준다. [restore]가 그 시각으로 이 삭제가 지운 행만 되살린다.
+     * 돌려준다.
      */
     suspend fun delete(id: String): String
 

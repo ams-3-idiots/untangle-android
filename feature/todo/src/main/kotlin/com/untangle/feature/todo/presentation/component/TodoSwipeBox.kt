@@ -70,7 +70,7 @@ internal fun TodoSwipeBox(
     val currentOnOpen by rememberUpdatedState(onOpen)
     val currentOnClose by rememberUpdatedState(onClose)
 
-    // settledValue는 애니메이션이 끝나야 바뀌어 낡을 수 있으므로 목표와 비교해 건너뛰지 않는다.
+    // settledValue는 애니메이션이 끝나야 갱신돼 낡을 수 있다 — 목표와 같아 보여도 건너뛰지 않고 항상 animateTo한다.
     LaunchedEffect(state, open) {
         state.animateTo(if (open) SwipeValue.Open else SwipeValue.Closed, snapSpec)
     }

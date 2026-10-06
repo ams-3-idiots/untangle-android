@@ -162,7 +162,6 @@ private fun TodoListBody(
 ) {
     val dimens = UntangleTheme.dimens
     val swipeOpen = swipeOpenId != null
-    // 카드·버튼의 누르기는 자기가 소비하므로 여기 닿는 누르기는 목록의 빈 곳이다.
     LaunchedEffect(listState, swipeOpen) {
         if (!swipeOpen) return@LaunchedEffect
         snapshotFlow { listState.isScrollInProgress }.first { it }
@@ -172,6 +171,7 @@ private fun TodoListBody(
         state = listState,
         modifier = modifier
             .testTag(TODAY_LIST_TEST_TAG)
+            // 카드·버튼의 누르기는 자기가 소비하므로 여기 닿는 누르기는 목록의 빈 곳이다.
             .pointerInput(swipeOpen) {
                 if (swipeOpen) detectTapGestures { onIntent(TodoContract.Intent.CloseSwipe) }
             },

@@ -57,7 +57,6 @@
     <string name="todo_delete">삭제</string>
     <string name="todo_cancel">취소</string>
 
-    <!-- 스낵바 — 옮김 문구는 요일 약자 뒤 조사가 받침(목·금)을 따라 갈린다. -->
     <string name="todo_snackbar_moved_ro">%1$d월 %2$d일(%3$s)로 옮겼어요</string>
     <string name="todo_snackbar_moved_euro">%1$d월 %2$d일(%3$s)으로 옮겼어요</string>
     <string name="todo_snackbar_moved_reminder_skipped">%1$s · 이미 지난 시각이라 알림은 저장하지 않았어요</string>

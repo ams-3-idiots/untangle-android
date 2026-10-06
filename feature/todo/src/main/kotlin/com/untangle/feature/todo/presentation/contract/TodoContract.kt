@@ -127,7 +127,6 @@ internal interface TodoContract {
 
         data class Undo(val actionId: Long) : Intent
 
-        /** 실행 취소 없이 스낵바가 닫혔다. */
         data class UndoClosed(val actionId: Long) : Intent
     }
 
