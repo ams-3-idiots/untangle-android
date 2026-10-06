@@ -48,7 +48,7 @@
 - **`ChatAutoOpenGate`는 `@Singleton` = 프로세스당 1회 가드.** ViewModel 로컬 플래그로는 부족하다 — `TodoViewModel`은 Nav3 엔트리에 묶여 설정에 다녀오는 것만으로 폐기되고, 그러면 방금 닫은 챗이 되돌아온다. 영구 저장도 하지 않는다(하루가 바뀌면 다시 띄워야 한다). 홈 자동 오픈은 다른 조건을 모두 통과한 뒤 마지막에 소비하고, 외부 Home/Add/OpenTodo 요청은 요청한 표면을 Chat이 덮지 않도록 먼저 소비한다. 읽고 쓰는 곳이 인텐트 처리(메인 스레드)뿐이라 동기화하지 않는다.
 - Todo의 Add/Edit 시트는 동시에 열리지 않는다. 외부 Add는 Edit을, 외부 OpenTodo는 Add를 대체하며 외부 Home은 둘을 닫는다. 대상이 목록에 없는 외부 OpenTodo는 Home처럼 전부 닫는다. 세 요청 모두 메뉴와 피드백 시트도 닫아 요청한 표면을 가리지 않게 한다.
 - **하루가 바뀌어도 앱은 할 일 행을 고쳐 쓰지 않는다** — 지난 날의 미완료는 그 `planned_for`에 active로 남고 홈은 오늘 행만 읽는다. 앱은 할 일을 `archived`로 바꾸지 않는다.
-- 시트 편집은 **초안 커밋**이다: `EditSheetUiState`가 `origin`(연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). Room 재방출은 초안을 덮지 않는다. `feature:plan`이 이 시트·휠 팝업·`SaveTodoEditUseCase`의 사본(`EditTaskSheet`·`EditTaskWheelPopups`·`SavePlanEditUseCase`)을 갖는다 — 시트 화면이나 저장 의미를 바꾸면 사본도 함께 고친다.
+- 시트 편집은 **초안 커밋**이다: `EditSheetUiState`가 `origin`(연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). Room 재방출은 초안을 덮지 않는다. `feature:plan`이 `SaveTodoEditUseCase`의 사본(`SavePlanEditUseCase`)을 갖는다 — 저장 의미를 바꾸면 사본도 함께 고친다. 계획 탭 수정 시트(`EditTaskSheet`)는 속성 카드를 뺀 나머지가 이 시트의 사본이다 — 헤더·제목·하위 할 일·메모·삭제·작업 시작을 바꾸면 그쪽도 함께 고친다.
 - `ModalBottomSheet`은 자체 window다 — 시트 **바깥**에서 읽은 `LocalFocusManager`/`LocalSoftwareKeyboardController`는 메인 window를 가리켜 무동작이고, 스낵바는 시트에 가려 보이지 않는다(그래서 시트 안 삭제는 실행취소 없이 다이얼로그 확인).
 
 ## 데이터 흐름
