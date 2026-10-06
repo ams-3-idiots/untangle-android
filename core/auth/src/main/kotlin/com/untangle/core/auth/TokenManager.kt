@@ -75,8 +75,6 @@ class TokenManager internal constructor(
         // 첫 방출 = 콜드스타트 하이드레이션, 이후 방출 = persist·forgetSession의 쓰기.
         scope.launch {
             store.session
-                // 읽기 에러 동안 방출 없이 다시 읽어 Loading에 머문다. `catch`는 관찰을 끝내 에러가
-                // 풀려도 하이드레이션이 오지 않고, 값을 내면 세션 없음으로 판정돼 쓰지 않는다.
                 .retryWhen { cause, _ ->
                     (cause is IOException).also { if (it) delay(READ_RETRY_DELAY_MS) }
                 }
@@ -109,8 +107,7 @@ class TokenManager internal constructor(
      * [persist]는 mutex를 잡지 않으므로 락 안에서 불러도 재진입이 아니다.
      */
     suspend fun ensureGuestSession(): Result<Boolean> = mutex.withLock {
-        // 커밋 전에 실패하면 아무것도 남지 않아 다음 호출이 그대로 재시도한다. 토큰 파일의 읽기
-        // 에러는 세션 없음이 아니라 실패다 — 세션 유무를 모르는 채로 발급하지 않는다.
+        // 커밋 전에 실패하면 아무것도 남지 않아 다음 호출이 그대로 재시도한다.
         runCatchingCancellable {
             if (hasSession()) return@runCatchingCancellable false
             val dto = remote.guest(GuestRequestDto(deviceInfo = DEVICE_INFO))

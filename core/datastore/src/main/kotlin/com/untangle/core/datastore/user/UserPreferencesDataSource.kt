@@ -19,19 +19,14 @@ import javax.inject.Singleton
 /**
  * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다 — 피드백 요청 마커·홈 카드 뷰·동기화 기록.
  * 기기 설정(`untangle_settings`)은 계정보다 오래 살아서 다른 파일이다.
- * 세션 토큰은 `core:auth`의 `untangle_auth`에 있다.
  */
 @Singleton
 class UserPreferencesDataSource @Inject constructor(
     @UserDataStore private val dataStore: DataStore<Preferences>,
 ) {
 
-    // TODO(#548): legacySession·clearLegacySession·StoredSession·toStoredSession·토큰 키 상수는 core:auth
-    //  마이그레이션 전용이다 — 마이그레이션과 함께 지운다.
-    /**
-     * `dataOrEmpty`를 지나지 않아 읽기 [IOException]을 그대로 던진다 — 빈 값으로 접으면 마이그레이션이
-     * 옮길 토큰이 없다고 판정한다.
-     */
+    // TODO(#548): 옛 토큰 API·키는 core:auth 마이그레이션 전용 — 마이그레이션과 함께 지운다.
+    /** 읽기 [IOException]을 빈 값으로 접지 않고 던진다 — 접으면 마이그레이션이 옮길 토큰이 없다고 판정한다. */
     suspend fun legacySession(): StoredSession? = dataStore.data.first().toStoredSession()
 
     suspend fun clearLegacySession() {
@@ -129,9 +124,7 @@ class UserPreferencesDataSource @Inject constructor(
      * 서버 동기화에 마지막으로 성공한 계정; null = 이 기기에서 아직 성공한 적 없음. 실행을 시작할
      * 때 현재 계정과 비교해 다르면 동기화 상태를 비운다.
      *
-     * **앱 초기화가 지우지 않는다.** 이 값이 답하는 질문은 "기기에 남은 동기화 상태가 누구 것인가"이고,
-     * 그것을 물어야 하는 경우가 바로 초기화가 절반만 끝나 Room 행이 남은 때다. 함께 지우면 그 상황에서
-     * 계정 불일치를 알아볼 근거가 사라진다.
+     * 앱 초기화가 지우지 않는다 — 초기화가 절반만 끝나 Room 행이 남았을 때 계정 불일치를 알아볼 근거다.
      */
     val lastSyncedAccountId: Flow<String?> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[LAST_SYNCED_ACCOUNT_ID] }

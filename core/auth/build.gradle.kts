@@ -16,7 +16,7 @@ dependencies {
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
 
-    // TODO(#548): 옛 계정 파일의 토큰을 untangle_auth로 옮기는 마이그레이션만 쓴다 — 마이그레이션과 함께 지운다.
+    // TODO(#548): 옛 토큰 마이그레이션 전용 — 마이그레이션과 함께 지운다.
     implementation(projects.core.datastore)
 
     implementation(libs.androidx.datastore.preferences)

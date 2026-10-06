@@ -499,7 +499,6 @@ class TokenManagerTest {
 
     @Test
     fun `읽기 에러 동안 refresh는 세션을 비우지 않는다`() = runTest {
-        // 하이드레이션이 못 끝나 캐시가 비어도 그것은 세션 없음이 아니다 — 비우면 파일에 남은 세션을 잃는다.
         every { store.session } returns flow { throw IOException("store unreadable") }
         val manager = tokenManager()
 

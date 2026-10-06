@@ -172,7 +172,6 @@ class AuthTokenStoreTest {
 
     @Test
     fun `파일 이름은 설치된 기기에 쓰인 문자열이다`() {
-        // untangle_session은 계정 파일의 정리 마이그레이션이 지우는 이름이라 쓰지 않는다.
         assertThat(AUTH_FILE_NAME).isEqualTo("untangle_auth")
     }
 

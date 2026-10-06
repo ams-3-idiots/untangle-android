@@ -15,7 +15,6 @@ import okio.buffer
 import org.junit.Test
 import java.io.IOException
 
-/** 예외는 조립하지 않고 DataStore가 파일을 읽는 [PreferencesSerializer] 경로에서 실제로 만든다. */
 class DataStoreModuleTest {
 
     @Test
