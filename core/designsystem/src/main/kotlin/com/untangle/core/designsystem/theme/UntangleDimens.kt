@@ -30,7 +30,6 @@ data class UntangleDimens(
     val avatar: Dp = 24.dp,
     val handleWidth: Dp = 48.dp,
     val handleHeight: Dp = 6.dp,
-    val progressTrack: Dp = 8.dp,
 ) {
     companion object {
         const val PRESS_SCALE_CONTROL = 0.95f
