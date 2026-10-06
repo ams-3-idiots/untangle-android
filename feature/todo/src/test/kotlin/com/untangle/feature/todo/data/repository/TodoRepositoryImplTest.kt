@@ -4,7 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import io.mockk.coEvery
@@ -28,11 +27,10 @@ import java.time.ZoneOffset
 class TodoRepositoryImplTest {
 
     private val dao = mockk<TaskDao>(relaxUnitFun = true)
-    private val userPreferences = mockk<UserPreferencesDataSource>(relaxed = true)
     private val dayStart = LocalDateTime.of(2026, 9, 9, 0, 0)
 
     private fun repositoryAt(nowLocal: LocalDateTime, zone: ZoneId = ZoneOffset.UTC) =
-        TodoRepositoryImpl(dao, userPreferences, Clock.fixed(nowLocal.atZone(zone).toInstant(), zone))
+        TodoRepositoryImpl(dao, Clock.fixed(nowLocal.atZone(zone).toInstant(), zone))
 
     private val repository = repositoryAt(dayStart)
 
