@@ -8,7 +8,7 @@ paths:
 
 **Robolectric:** Room DAO 테스트(`core:database`, 10개)와 Context 의존 피처 테스트(총 16개)에 쓴다 — 순수 JVM 유닛 테스트로 못 돌리는 경우만 `@Config`/`RobolectricTestRunner`.
 
-**MockWebServer:** service·RemoteDataSource 레벨 통합 테스트에만 쓴다(2개뿐 — `core:network`의 `AuthChainTest`, `feature:sync`의 `TaskSyncRemoteDataSourceTest`). 서비스 계약 검증 목적 밖으로 늘려 잡지 않는다.
+**MockWebServer:** service·RemoteDataSource 레벨 통합 테스트에만 쓴다(2개뿐 — `core:network`의 `AuthChainTest`, `:sync`의 `TaskSyncRemoteDataSourceTest`). 서비스 계약 검증 목적 밖으로 늘려 잡지 않는다.
 
 **테스트 위치:** 어느 층에 테스트를 두는가(`*ViewModelTest.kt` + data 층, `*ContractTest.kt`·`presentation/component/**Test.kt` 금지)는 `.claude/rules/code.md`가 정본이다.
 

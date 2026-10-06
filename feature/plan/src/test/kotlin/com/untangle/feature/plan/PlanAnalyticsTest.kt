@@ -165,6 +165,7 @@ class PlanAnalyticsTest {
         isDone = false,
         remindAt = null,
         plannedFor = LocalDate.of(2026, 10, 5),
+        startTime = null,
         focusedSeconds = 0,
         isSample = false,
         subtasks = subtasks,

@@ -221,10 +221,18 @@ internal class PlanRepositoryImpl internal constructor(
         return id
     }
 
-    override suspend fun setRemindAt(id: String, remindAt: Instant?): Boolean {
-        if (remindAt != null && remindAt.isBefore(clock.instant())) return false
-        taskDao.setRemindAt(id, remindAt?.toUtcIsoMillis(), nowStamp())
-        return true
+    override suspend fun setSchedule(id: String, day: LocalDate, startTime: LocalTime?, remindAt: Instant?): Boolean {
+        val now = nowStamp()
+        val remindAtKey = remindAt?.toUtcIsoMillis()
+        return transactionRunner.run {
+            // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
+            // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
+            val isRejected = remindAt != null && remindAt.isBefore(clock.instant()) &&
+                remindAt != taskDao.getTask(id)?.remindAt.toInstantOrNull()
+            taskDao.setPlannedDateTime(id, day.toString(), startTime?.toPlannedTimeKey(), now)
+            taskDao.setRemindAt(id, remindAtKey.takeUnless { isRejected }, now)
+            !isRejected
+        }
     }
 
     override suspend fun delete(id: String) {

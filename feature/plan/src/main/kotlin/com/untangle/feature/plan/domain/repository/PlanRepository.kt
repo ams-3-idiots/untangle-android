@@ -59,8 +59,8 @@ internal interface PlanRepository {
     /** @return 새 하위 행의 id, 부모가 없으면 null. */
     suspend fun addSubtask(parentId: String, title: String): String?
 
-    /** @return false면 [remindAt]이 지난 시각이라 아무것도 쓰지 않았다. */
-    suspend fun setRemindAt(id: String, remindAt: Instant?): Boolean
+    /** @return false면 [remindAt]이 지난 시각이라 알림을 null로 썼다(기존 알림도 지워진다). */
+    suspend fun setSchedule(id: String, day: LocalDate, startTime: LocalTime?, remindAt: Instant?): Boolean
 
     suspend fun delete(id: String)
 }

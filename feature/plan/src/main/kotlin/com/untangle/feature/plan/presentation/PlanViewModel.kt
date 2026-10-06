@@ -29,7 +29,10 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
 import com.untangle.feature.plan.presentation.util.weekOf
+import com.untangle.feature.plan.presentation.util.withReminderBefore
+import com.untangle.feature.plan.presentation.util.withSchedule
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
@@ -97,7 +100,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ChangeAddMinutes -> dispatch(PlanContract.Event.AddMinutesChanged(intent.minutes))
             is PlanContract.Intent.SubmitAdd -> submitAdd(intent.title, intent.memo)
             is PlanContract.Intent.ConfirmAddSchedule ->
-                dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime))
+                dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime, intent.remindBeforeMinutes))
             PlanContract.Intent.ToggleAnytime -> toggleAnytime()
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
 
@@ -110,8 +113,11 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.DraftMinutesChanged ->
                 updateDraft { it.copy(estimatedMinutes = intent.minutes) }
 
-            is PlanContract.Intent.DraftReminderChanged ->
-                updateDraft { draft -> draft.copy(remindAt = intent.at?.let { at -> draft.plannedFor.atWallClock(at) }) }
+            is PlanContract.Intent.DraftScheduleChanged ->
+                updateDraft { it.withSchedule(intent.day, intent.startTime, intent.remindBeforeMinutes) }
+
+            is PlanContract.Intent.DraftReminderBeforeChanged ->
+                updateDraft { it.withReminderBefore(intent.minutes) }
 
             PlanContract.Intent.DraftToggleDone ->
                 updateDraft { it.copy(isDone = !it.isDone) }
@@ -187,7 +193,13 @@ internal class PlanViewModel @Inject constructor(
             PlanContract.Event.AddClosed -> state.copy(add = null)
             is PlanContract.Event.AddMinutesChanged -> state.copy(add = state.add?.copy(estimatedMinutes = event.minutes))
             is PlanContract.Event.AddScheduleChanged ->
-                state.copy(add = state.add?.copy(day = event.day, startTime = event.startTime))
+                state.copy(
+                    add = state.add?.copy(
+                        day = event.day,
+                        startTime = event.startTime,
+                        remindBeforeMinutes = event.remindBeforeMinutes,
+                    ),
+                )
             is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
             is PlanContract.Event.EditOpened -> state.copy(edit = event.edit)
             PlanContract.Event.EditClosed -> state.copy(edit = null)
@@ -275,15 +287,15 @@ internal class PlanViewModel @Inject constructor(
             saved = saved,
             elapsedMs = edit.openedAt.elapsedNow().inWholeMilliseconds,
         )
+        // 거절돼도 기록한다 — 거절은 열 때 있던 알림까지 지운다.
+        analyticsHelper.logPlanReminderChanged(
+            taskId = origin.id,
+            isSample = origin.isSample,
+            before = origin.remindAt,
+            after = saved.remindAt,
+        )
         if (result.isReminderRejected) {
             setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_reminder_past)))
-        } else {
-            analyticsHelper.logPlanReminderChanged(
-                taskId = origin.id,
-                isSample = origin.isSample,
-                before = origin.remindAt,
-                after = saved.remindAt,
-            )
         }
         return true
     }
@@ -380,10 +392,13 @@ internal class PlanViewModel @Inject constructor(
         val add = currentState.add ?: return
         if (title.isBlank() || addInFlight) return
         addInFlight = true
+        val remindAt = add.startTime?.let { start ->
+            add.remindBeforeMinutes?.let { add.day.atWallClock(start).minus(Duration.ofMinutes(it.toLong())) }
+        }
         viewModelScope.launch {
             try {
                 runCatchingCancellable {
-                    planRepository.addTask(title, memo, add.day, add.startTime, add.estimatedMinutes, remindAt = null)
+                    planRepository.addTask(title, memo, add.day, add.startTime, add.estimatedMinutes, remindAt)
                 }
                     .onSuccess { added ->
                         analyticsHelper.logPlanTaskCreated(
@@ -397,6 +412,8 @@ internal class PlanViewModel @Inject constructor(
                         dispatch(PlanContract.Event.AddClosed)
                         if (added.isReminderRejected) {
                             setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_reminder_past)))
+                        } else {
+                            analyticsHelper.logPlanReminderChanged(added.id, isSample = false, before = null, after = remindAt)
                         }
                     }
                     .onFailure {

@@ -557,22 +557,52 @@ class PlanRepositoryImplTest {
     }
 
     @Test
-    fun `지난 알림 시각은 false를 돌려주고 쓰지 않는다`() = runTest {
-        val accepted = repository.setRemindAt("a", Instant.parse("2026-10-05T02:59:59Z"))
+    fun `일정 저장은 날짜와 시각과 알림을 한 트랜잭션에서 같은 now로 쓴다`() = runTest {
+        coEvery { dao.setRemindAt(any(), any(), any()) } coAnswers {
+            callsInTransaction["setRemindAt"] = inTransaction
+        }
 
-        assertThat(accepted).isFalse()
-        coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
+        val accepted = repository.setSchedule("a", DAY.plusDays(1), LocalTime.of(9, 30), Instant.parse("2026-10-06T00:00:00Z"))
+
+        assertThat(accepted).isTrue()
+        assertThat(callsInTransaction).containsAtLeast("setPlannedDateTime", true, "setRemindAt", true)
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-06", "09:30", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-06T00:00:00.000Z", NOW_ISO) }
     }
 
     @Test
-    fun `알림 시각은 UTC 밀리초 문자열로 쓰고 비우면 null을 쓴다`() = runTest {
+    fun `일정 저장은 시각이 없으면 planned_time을, 알림이 없으면 remind_at을 null로 쓴다`() = runTest {
         coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
 
-        assertThat(repository.setRemindAt("a", Instant.parse("2026-10-05T04:00:00Z"))).isTrue()
-        assertThat(repository.setRemindAt("a", null)).isTrue()
+        assertThat(repository.setSchedule("a", DAY, null, null)).isTrue()
 
-        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T04:00:00.000Z", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", null, NOW_ISO) }
         coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
+        coVerify(exactly = 0) { dao.getTask(any()) }
+    }
+
+    @Test
+    fun `저장된 값과 다른 지난 알림은 날짜와 시각만 쓰고 알림은 null로 쓰며 false를 돌려준다`() = runTest {
+        coEvery { dao.getTask("a") } returns row("a", remindAt = "2026-10-05T05:00:00.000Z")
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        val accepted = repository.setSchedule("a", DAY, LocalTime.NOON, Instant.parse("2026-10-05T02:59:59Z"))
+
+        assertThat(accepted).isFalse()
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", "12:00", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
+    }
+
+    @Test
+    fun `저장된 값과 같은 지난 알림은 그대로 쓰고 true를 돌려준다`() = runTest {
+        coEvery { dao.getTask("a") } returns row("a", remindAt = "2026-10-05T02:59:59.000Z")
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        val accepted = repository.setSchedule("a", DAY.plusDays(1), null, Instant.parse("2026-10-05T02:59:59Z"))
+
+        assertThat(accepted).isTrue()
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-06", null, NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T02:59:59.000Z", NOW_ISO) }
     }
 
     @Test

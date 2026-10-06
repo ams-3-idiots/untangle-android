@@ -87,7 +87,9 @@ internal fun PlanScreen(
             PlanAddSheet(
                 add = add,
                 onMinutesChange = { onIntent(PlanContract.Intent.ChangeAddMinutes(it)) },
-                onScheduleConfirm = { day, time -> onIntent(PlanContract.Intent.ConfirmAddSchedule(day, time)) },
+                onScheduleConfirm = { day, time, remindBeforeMinutes ->
+                    onIntent(PlanContract.Intent.ConfirmAddSchedule(day, time, remindBeforeMinutes))
+                },
                 onSubmit = { title, memo -> onIntent(PlanContract.Intent.SubmitAdd(title, memo)) },
                 onDismiss = { onIntent(PlanContract.Intent.CloseAdd) },
             )
@@ -98,6 +100,7 @@ internal fun PlanScreen(
         key(state.editSheetKey) {
             EditTaskSheet(
                 draft = it.draft,
+                today = state.today,
                 isDiscardDialogVisible = it.isDiscardDialogVisible,
                 isDirty = it.isDirty,
                 onIntent = onIntent,

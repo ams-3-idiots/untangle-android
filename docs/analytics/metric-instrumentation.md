@@ -30,8 +30,8 @@
 - 새 부모·하위 작업의 `task_created`는 저장 트랜잭션이 실제로 삽입한 행만 기록한다. 기존 부모를 다시 쪼개거나 같은 카드를 다시 저장해도 새 생성으로 세지 않는다. 분석 분모는 사용자·논리 날짜·`task_id`별로 중복 제거한다.
 - 계획 탭 입력 시트가 만든 `task_created`만 `is_today`(저장 시점 논리적 오늘 기준)와 `has_start_time`을 싣는다. 할 일 탭·채팅 경로에는 두 키가 없고, 키가 없는 것은 `false`가 아니다.
 - 저장 전 `chat_card_edited`는 현재 편집 표면인 쪼개기 카드(`card_type=split`)에서 변경된 필드마다 한 건씩 보낸다. 단순 편집 시트 열기·무변경 저장은 제외한다.
-- `task_edited.fields`는 실제 저장된 결과와 편집 시작값을 비교한다. 바뀐 값이 없으면 수정 이벤트를 보내지 않는다. `is_split`은 수정 전 하위 작업 유무여서 마지막 하위 작업을 삭제한 경우도 분석할 수 있다.
-- 계획 탭의 수정 시트(`feature:plan` `PlanViewModel`)도 `task_detail_viewed`·`todo_edit_opened`·`task_edited`·`task_status_changed`(시트의 부모·하위 토글 포함)를 할 일 탭과 같은 이름·키로 보내며 `source=plan`을 싣는다. 할 일 탭은 이 넷의 `source`가 비어 있다. `reminder_set`·`reminder_updated`·`reminder_cancelled`와 시트에서 더한 하위 할 일의 `task_created`(`source=manual`)는 할 일 탭과 같은 값이라 출처로 가를 수 없다. 입력 시트로 만든 할 일의 `task_created`는 `source=plan`이다.
+- `task_edited.fields`는 실제 저장된 결과와 편집 시작값을 비교한다. 바뀐 값이 없으면 수정 이벤트를 보내지 않는다. 어휘에 날짜·시작 시각이 없어서, 계획 탭 수정 시트에서 그 둘만 바꾼 저장도 이벤트를 보내지 않는다. `is_split`은 수정 전 하위 작업 유무여서 마지막 하위 작업을 삭제한 경우도 분석할 수 있다.
+- 계획 탭의 수정 시트(`feature:plan` `PlanViewModel`)도 `task_detail_viewed`·`todo_edit_opened`·`task_edited`·`task_status_changed`(시트의 부모·하위 토글 포함)를 할 일 탭과 같은 이름·키로 보내며 `source=plan`을 싣는다. 할 일 탭은 이 넷의 `source`가 비어 있다. `reminder_set`·`reminder_updated`·`reminder_cancelled`와 시트에서 더한 하위 할 일의 `task_created`(`source=manual`)는 할 일 탭과 같은 값이라 출처로 가를 수 없다. 입력 시트로 만든 할 일의 `task_created`는 `source=plan`이고, 알림을 걸고 만들었으면 `reminder_set`도 같은 값으로 나간다.
 - `feedback_sent`는 전송 성공이며 시도 횟수가 아니다. `text_length`는 입력 공백을 정리한 사용자 본문 길이를 전송 상한 2,000자로 제한한 값이며, 본문 없이 유형만 보낸 경우 서버 폴백 코드를 길이로 세지 않고 0을 보낸다. 권한 결과 이벤트도 실제 시스템 요청 콜백만 뜻하고 앱 실행 때의 속성 갱신은 결과 이벤트를 만들지 않는다.
 - `notif_permission`은 API 33+의 런타임 권한이다. API 28~32의 시스템 알림 차단/개별 채널 차단은 이 속성의 `n_a`와 별개로 기존 `reminder_blocked`에서 관측한다.
 - 활성화·세션·W1/W2·리텐션은 수집한 원시 이벤트로 분석 도구에서 계산한다. 앱이 `activation`이나 North Star 집계 이벤트를 별도로 발화하지 않는다. GA4 기본 세션 경계와 `ga_session_id`를 사용하며 AI `session_id`와 혼동하지 않는다.

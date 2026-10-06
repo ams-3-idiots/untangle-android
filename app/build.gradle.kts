@@ -110,9 +110,8 @@ dependencies {
     // 프로세스 시작 시 위젯 갱신 관찰을 켠다 — 여기서도 app 은 시작점만 부른다.
     implementation(projects.feature.widget)
 
-    // 서버 동기화. 시작 신호를 부르는 배선은 후속이고, 지금은 이 엣지가 모듈을 앱 빌드에 들인다 —
-    // 없으면 R8 축과 Hilt 집계가 이 모듈의 `@Serializable`·`@Module` 을 한 번도 보지 못한다.
-    implementation(projects.feature.sync)
+    // 프로세스 시작 시 서버 동기화 신호를 켠다. `:sync` 는 피처가 아닌 별도 층이고 app 만 의존한다.
+    implementation(projects.sync)
 
     // 루트 전용 — 인증 상태(core:auth), 알림 권한 요청 횟수와 설치 유입 마커(core:datastore)를 읽는다(계약 §2 예외).
     implementation(projects.core.auth)

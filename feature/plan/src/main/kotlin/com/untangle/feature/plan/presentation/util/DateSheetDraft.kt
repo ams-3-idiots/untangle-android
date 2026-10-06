@@ -3,8 +3,11 @@ package com.untangle.feature.plan.presentation.util
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import java.time.DayOfWeek
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 internal data class DateSheetDraft(
@@ -24,6 +27,9 @@ internal data class DateSheetDraft(
 
     fun clearStartTime(): DateSheetDraft = copy(startTime = null, remindBeforeMinutes = null)
 
+    fun setRemindBefore(minutes: Int?): DateSheetDraft =
+        if (startTime == null) this else copy(remindBeforeMinutes = minutes)
+
     companion object {
         val Saver: Saver<DateSheetDraft, Any> = listSaver<DateSheetDraft, Any?>(
             save = { listOf(it.day?.toEpochDay(), it.startTime?.toSecondOfDay(), it.remindBeforeMinutes) },
@@ -39,3 +45,22 @@ internal data class DateSheetDraft(
 }
 
 internal fun nextWeekStart(today: LocalDate): LocalDate = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY))
+
+internal enum class ReminderOption(val minutesBefore: Int?) {
+    NONE(null),
+    ON_TIME(0),
+    BEFORE_5(5),
+    BEFORE_30(30),
+    BEFORE_60(60),
+    DAY_BEFORE(1440),
+    CUSTOM(null),
+}
+
+internal fun reminderOptionOf(minutesBefore: Int?): ReminderOption? = when {
+    minutesBefore == null -> ReminderOption.NONE
+    minutesBefore !in 0..1440 -> null
+    else -> ReminderOption.entries.firstOrNull { it.minutesBefore == minutesBefore } ?: ReminderOption.CUSTOM
+}
+
+internal fun minutesBefore(startAt: Instant, remindAt: Instant): Int =
+    Duration.between(remindAt.truncatedTo(ChronoUnit.MINUTES), startAt).toMinutes().toInt()
