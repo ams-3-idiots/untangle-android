@@ -876,7 +876,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `남은 할 일이 하나 이하면 토글이 없고 저장값이 접힘이어도 접히지 않는다`() {
+    fun `카드가 하나면 완료 여부와 관계없이 토글이 없고 저장값이 접힘이어도 접히지 않는다`() {
         collapsedFlow.value = true
         val viewModel = viewModel(task("a"))
 
@@ -891,7 +891,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `남은 할 일이 둘 이상이면 접힘이 저장값을 따른다`() {
+    fun `카드가 둘 이상이면 접힘이 저장값을 따른다`() {
         val viewModel = viewModel(task("a"), task("b"))
 
         assertThat(viewModel.anytimeRow.showsToggle).isTrue()
@@ -916,12 +916,24 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `완료한 할 일만 있는 날도 줄이 있고 남은 수는 0이며 토글이 없다`() {
+    fun `완료한 할 일만 있는 날도 줄이 있고 남은 수는 0이며 접을 수 있다`() {
+        collapsedFlow.value = true
         val viewModel = viewModel(task("a", isDone = true), task("b", isDone = true))
 
         assertThat(viewModel.anytimeRow.tasks).hasSize(2)
         assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(0)
-        assertThat(viewModel.anytimeRow.showsToggle).isFalse()
+        assertThat(viewModel.anytimeRow.showsToggle).isTrue()
+        assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
+    }
+
+    @Test
+    fun `넷 중 셋을 완료해 남은 할 일이 하나여도 토글이 남아 접을 수 있다`() {
+        collapsedFlow.value = true
+        val viewModel = viewModel(task("a"), task("b", isDone = true), task("c", isDone = true), task("d", isDone = true))
+
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(1)
+        assertThat(viewModel.anytimeRow.showsToggle).isTrue()
+        assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
     }
 
     @Test
