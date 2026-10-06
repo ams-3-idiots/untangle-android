@@ -42,6 +42,11 @@ internal class BlockDragState {
 
     var timelineScroll: ScrollState? = null
 
+    // 놓은 뒤 처음 바뀐 언제든지 줄 높이만 타임라인 스크롤로 갚는다. 쓰기가 같은 프레임에 방출까지 마칠 수 있어 대기 값으로는 놓기를 가리지 못한다.
+    // 같은 측정 패스에서 줄이 적고 타임라인이 읽는 값이라 재구성을 일으키지 않게 상태로 두지 않는다.
+    var dropResizePending: Boolean = false
+    var timelineShiftPx: Int = 0
+
     var anytimeArea: Rect by mutableStateOf(Rect.Zero)
 
     fun start(
@@ -56,6 +61,7 @@ internal class BlockDragState {
         lifted = Lifted(block, blockRoot, blockSize, fingerRoot, scroll, scroll.value, density, fromAnytime)
         placedStartMinute = null
         this.fingerRoot = fingerRoot
+        dropResizePending = false
     }
 
     fun moveTo(fingerRoot: Offset) {

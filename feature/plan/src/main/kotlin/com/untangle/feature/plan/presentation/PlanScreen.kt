@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.presentation.component.AnytimeRow
@@ -25,6 +26,10 @@ import com.untangle.feature.plan.presentation.component.WeekStrip
 import com.untangle.feature.plan.presentation.contract.PlanContract
 
 private val SectionGap = 11.dp
+
+private class AnytimeHeightAnchor {
+    var height: Int? = null
+}
 
 @Composable
 internal fun PlanScreen(
@@ -62,6 +67,7 @@ internal fun PlanScreen(
             val anytime = remember(state.day, state.tasks, state.anytimeCollapsed, state.pendingStarts) { state.anytime }
             // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
             key(state.day) {
+                val anchor = remember { AnytimeHeightAnchor() }
                 AnytimeRow(
                     anytime = anytime,
                     drag = drag,
@@ -69,6 +75,17 @@ internal fun PlanScreen(
                     onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
                     onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
                     onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
+                    // 바뀌는 내용의 부모라 자식의 현재 높이를 본다. 놓기 직후의 변화만 넘겨 첫 진입·접기·날짜 전환은 거른다.
+                    modifier = Modifier.layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val previous = anchor.height
+                        if (previous != null && placeable.height != previous && drag.dropResizePending) {
+                            drag.timelineShiftPx += placeable.height - previous
+                            drag.dropResizePending = false
+                        }
+                        anchor.height = placeable.height
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    },
                 )
             }
             DayTimeline(

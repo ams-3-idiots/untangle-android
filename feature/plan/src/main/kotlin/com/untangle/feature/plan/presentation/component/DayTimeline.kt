@@ -26,6 +26,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,7 +121,6 @@ internal fun DayTimeline(
             // 설정 화면으로 나가는 전환 중에는 하단 바가 사라져 뷰포트가 커지고 값이 낮아진 maxValue로 깎인다.
             // 그래서 떠날 때 값(onDispose·rememberSaveable)을 쓰지 않고, 스크롤이 멈출 때마다 저장한 값만 복원한다.
             val scrollState = remember { ScrollState(initialScroll) }
-            val anchor = remember { ViewportAnchor() }
 
             LaunchedEffect(scrollState) {
                 snapshotFlow { scrollState.isScrollInProgress }
@@ -167,18 +167,19 @@ internal fun DayTimeline(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(UntangleTheme.colors.background.basic)
-                    // 놓기로 줄 높이가 바뀌어 뷰포트 높이가 달라지면 같은 만큼 스크롤해 내용의 화면 위치를 지킨다(화면 y = top - scroll + 오프셋).
-                    // verticalScroll보다 먼저 측정되므로 같은 프레임에, maxValue 클램프보다 앞서 반영된다. 첫 진입·접기·화면 전환의 높이 변화는 pendingStarts가 그대로라 건드리지 않는다.
+                    // 줄 높이가 바뀐 만큼(drag.timelineShiftPx) 배치 전에 스크롤해 같은 프레임에 내용의 화면 위치를 지킨다(화면 y = top - scroll + 오프셋).
+                    // 목표는 측정 전 값으로 잡아야 측정이 새 maxValue로 깎은 값과 겹치지 않고, 측정 뒤에 맞춰야 줄이 늘 때 늘어난 maxValue를 쓴다.
                     // ponytail: 레이아웃 중에는 SaveScroll을 보내지 않아 놓은 뒤 스크롤 없이 탭을 떠나면 복원 위치가 줄 높이 변화만큼 다르다.
+                    // 스크롤 값은 관찰하지 않고 읽어, 스크롤할 때마다 이 노드가 다시 측정되지 않게 한다.
                     .layout { measurable, constraints ->
-                        val height = constraints.maxHeight
-                        val previousHeight = anchor.height
-                        if (previousHeight != null && height != previousHeight && state.pendingStarts != anchor.pendingStarts) {
-                            scrollState.dispatchRawDelta((previousHeight - height).toFloat())
-                        }
-                        anchor.height = height
-                        anchor.pendingStarts = state.pendingStarts
+                        val shift = drag.timelineShiftPx
+                        drag.timelineShiftPx = 0
+                        val before = Snapshot.withoutReadObservation { scrollState.value }
                         val placeable = measurable.measure(constraints)
+                        if (shift != 0) {
+                            val after = Snapshot.withoutReadObservation { scrollState.value }
+                            scrollState.dispatchRawDelta((before + shift - after).toFloat())
+                        }
                         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                     }
                     .verticalScroll(scrollState),
@@ -194,11 +195,6 @@ internal fun DayTimeline(
             }
         }
     }
-}
-
-private class ViewportAnchor {
-    var height: Int? = null
-    var pendingStarts: Map<String, LocalTime?> = emptyMap()
 }
 
 // ScrollState.maxValue는 레이아웃 전에 Int.MAX_VALUE라 클램프 상한을 직접 계산한다.

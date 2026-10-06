@@ -53,7 +53,7 @@
 - 놓은 자리 표시(`placedStartMinute`)는 `DayTimeline`의 정리 effect가 방출 값(`state.tasks`)에서 그 할 일의 `startTime`이 null이거나 놓은 분과 같을 때 지운다. 카드를 놓은 직후는 `startTime`이 아직 null이라 곧바로 지워지고 `pendingStarts`가 그린다.
 - 제스처 `blockDragGesture`는 길게 누르기를 인정한 뒤 `PointerEventPass.Initial`에서 소비한다. 이유는 `BlockDragGesture.kt` 상단 주석에 있다. 줄 카드는 `fromAnytime = true`로 재사용해, 들 때 한 번 카드 위치를 타임라인 내용 좌표로 환산해(`startMinuteAt`) 같은 자리에 그린 블록의 시작 분을 정하고 그 뒤는 블록 옮기기와 같은 상대 공식을 쓴다.
 - `BlockDragOverlay`는 손가락이 타임라인·줄·바깥 중 어디 있는지로 들린 모양(블록 또는 줄 카드)과 시각 라벨(타임라인에서만)을 정한다. 들린 블록·점선 영역·놓은 자리 표시는 `TimelineBlock.drawnAt`이 자정에서 자른다.
-- 놓기로 언제든지 줄 높이가 바뀌면 `DayTimeline`이 같은 프레임에 그 차이만큼 스크롤해 타임라인 내용의 화면 위치를 지킨다. 스크롤 Box에서 `verticalScroll` 앞의 `Modifier.layout`이 뷰포트 높이와 `pendingStarts`가 둘 다 바뀐 측정에서만 `dispatchRawDelta`를 부르므로, 첫 진입·접기·화면 전환은 보정하지 않는다. 보정 뒤 `SaveScroll`은 다음 스크롤이 멈출 때 나간다.
+- 놓기로 언제든지 줄 높이가 바뀌면 줄(`PlanScreen`의 `AnytimeRow` 레이아웃)이 놓기 직후(`BlockDragState.dropResizePending`) 처음 바뀐 높이만 변화량으로 `timelineShiftPx`에 적고, `DayTimeline`의 `Modifier.layout`이 같은 측정 패스에서 `verticalScroll` 측정 뒤 그만큼 `dispatchRawDelta`로 스크롤해 타임라인 내용의 화면 위치를 지킨다. 쓰기가 같은 프레임에 방출까지 마칠 수 있어 `pendingStarts`로는 놓기를 가리지 못한다. 첫 진입·접기·날짜 전환은 보정하지 않는다. 보정 뒤 `SaveScroll`은 다음 스크롤이 멈출 때 나간다.
 
 ## 계측
 - 체크 성공 시 `task_status_changed`를 `source="plan"`으로 보낸다.
