@@ -284,6 +284,7 @@ internal fun ReminderRow(
                         onChange(it)
                     },
                     onDismissRequest = { wheelOpen = false },
+                    minuteStep = 1,
                 )
             }
         }

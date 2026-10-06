@@ -24,12 +24,8 @@ import kotlin.math.abs
 
 private val DURATION_COLUMN_WIDTH = 108.dp
 
-private const val MINUTE_STEP = 5
-
-private val MINUTE_OPTIONS: List<Int> = (0 until 60 step MINUTE_STEP).toList()
-
 /**
- * 시간(0..[maxHours])·분(5분 단위) 두 열의 소요시간 앵커 팝업. 합계가 0이면 [zeroAsNull]이 `null`과 0을 가른다.
+ * 시간(0..[maxHours])·분([minuteStep]분 단위) 두 열의 길이 앵커 팝업. 합계가 0이면 [zeroAsNull]이 `null`과 0을 가른다.
  *
  * `DropdownMenu` 안에서 고정 크기로 감싼다 — 메뉴 `Column`의 intrinsic 측정을 `LazyColumn`이
  * 지원하지 않고, 무제한 높이 측정이 휠의 `BoxWithConstraints`를 폴백시킨다.
@@ -43,11 +39,14 @@ fun DurationWheelPopup(
     zeroAsNull: Boolean,
     onSelect: (Int?) -> Unit,
     onDismissRequest: () -> Unit,
+    minuteStep: Int = 5,
 ) {
+    require(minuteStep > 0 && 60 % minuteStep == 0) { "minuteStep must divide 60: $minuteStep" }
     val hourOptions = remember(maxHours) { (0..maxHours).toList() }
+    val minuteOptions = remember(minuteStep) { (0 until 60 step minuteStep).toList() }
     val total = minutes ?: 0
     val selectedHour = (total / 60).coerceIn(0, maxHours)
-    val selectedMinute = MINUTE_OPTIONS.minBy { abs(it - total % 60) }
+    val selectedMinute = minuteOptions.minBy { abs(it - total % 60) }
 
     fun emit(hour: Int, minute: Int) {
         val sum = hour * 60 + minute
@@ -82,7 +81,7 @@ fun DurationWheelPopup(
                 )
                 WheelColumn(
                     width = DURATION_COLUMN_WIDTH,
-                    items = MINUTE_OPTIONS,
+                    items = minuteOptions,
                     selected = selectedMinute,
                     onSelect = { emit(selectedHour, it) },
                     label = { stringResource(R.string.ui_wheel_minutes, it) },
@@ -112,7 +111,7 @@ private fun DurationWheelPopupPreview() {
                 )
                 WheelColumn(
                     width = DURATION_COLUMN_WIDTH,
-                    items = MINUTE_OPTIONS,
+                    items = (0 until 60 step 5).toList(),
                     selected = 30,
                     onSelect = {},
                     label = { stringResource(R.string.ui_wheel_minutes, it) },
