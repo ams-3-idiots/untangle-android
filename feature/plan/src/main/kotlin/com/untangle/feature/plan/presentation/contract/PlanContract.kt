@@ -10,15 +10,18 @@ import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
 import com.untangle.feature.plan.presentation.contract.state.anytimeUiState
 import com.untangle.feature.plan.presentation.util.BlockPlacement
+import com.untangle.feature.plan.presentation.util.MINUTES_PER_DAY
 import com.untangle.feature.plan.presentation.util.blockHeightDp
 import com.untangle.feature.plan.presentation.util.blockMinutes
 import com.untangle.feature.plan.presentation.util.blockTopDp
+import com.untangle.feature.plan.presentation.util.dropOrder
 import com.untangle.feature.plan.presentation.util.placeBlocks
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import com.untangle.feature.plan.presentation.util.weekOf
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlin.math.min
 
 private const val NOW_LINE_VIEWPORT_FRACTION = 1f / 3f
 private const val DEFAULT_SCROLL_MINUTE = 9 * 60
@@ -40,10 +43,23 @@ internal interface PlanContract {
         // addSheetKey와 같은 이유로 수정 시트의 하위 할 일 입력·삭제 확인이 다음 열림에 되살아나지 않게 한다.
         val editSheetKey: Long = System.nanoTime(),
         val anytimeCollapsed: Boolean = false,
+        // 놓은 직후 쓰기가 방출되기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
+        val pendingStarts: Map<String, LocalTime?> = emptyMap(),
     ) : BaseContract.State {
-        val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock(day) }
+        // 목록 위치는 그대로 둔다 — 줄 순서 키에 시작 시각이 없어 방출 뒤에도 같은 순서다.
+        private val shownTasks: List<PlanTask>
+            get() = if (pendingStarts.isEmpty()) {
+                tasks
+            } else {
+                tasks.map { if (it.id in pendingStarts) it.copy(startTime = pendingStarts[it.id]) else it }
+            }
 
-        val anytime: AnytimeUiState? get() = anytimeUiState(day, tasks, anytimeCollapsed)
+        // 시각을 받은 대기 항목은 곧 droppedAt이 가장 늦게 찍히므로, 미리 마지막 칸에 세워 방출 때 칸이 바뀌지 않게 한다.
+        val blocks: List<TimelineBlock>
+            get() = placeBlocks(day, shownTasks, compareBy<PlanTask> { pendingStarts[it.id] != null }.then(dropOrder))
+                .map { it.toTimelineBlock(day) }
+
+        val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, anytimeCollapsed)
 
         val weekDays: List<WeekDay>
             get() = weekOf(today).map { date ->
@@ -104,7 +120,7 @@ internal interface PlanContract {
 
         data class ToggleDone(val taskId: String) : Intent
 
-        data class DropTask(val taskId: String, val startTime: LocalTime) : Intent
+        data class DropTask(val taskId: String, val startTime: LocalTime?) : Intent
 
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
@@ -193,6 +209,10 @@ internal interface PlanContract {
         ) : Event
         data class AnytimeCollapsedLoaded(val collapsed: Boolean) : Event
 
+        data class TaskDropped(val taskId: String, val startTime: LocalTime?) : Event
+
+        data class DropReverted(val taskId: String) : Event
+
         data class EditOpened(val edit: PlanEditUiState) : Event
 
         data object EditClosed : Event
@@ -230,4 +250,10 @@ private fun BlockPlacement.toTimelineBlock(day: LocalDate): PlanContract.Timelin
         blockMinutes = blockMinutes(task.estimatedMinutes, task.subtaskMinutesSum),
         isDraggable = task.plannedFor == day && !task.isDone,
     )
+}
+
+internal fun PlanTask.toLiftedBlock(): PlanContract.TimelineBlock {
+    val minutes = min(blockMinutes(estimatedMinutes, subtaskMinutesSum), MINUTES_PER_DAY)
+    return BlockPlacement(this, startMinute = 0, endMinute = minutes, column = 0, columnCount = 1)
+        .toTimelineBlock(plannedFor)
 }
