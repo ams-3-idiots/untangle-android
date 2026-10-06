@@ -32,7 +32,10 @@ import kotlin.math.roundToInt
 // Figma 그림자 0 10 24 rgba(26,26,36,0.22)의 알파다. 오프셋·블러는 popElevation으로 근사한다.
 private const val LIFTED_SHADOW_ALPHA = 0.22f
 
-private val LabelStart = 10.dp
+// Figma Shadow/Raised(y 8, blur 20, #1A1A24 18%)의 알파다. 선택된 블록이 쓴다.
+internal const val SELECTED_SHADOW_ALPHA = 0.18f
+
+internal val LabelStart = 10.dp
 
 @Composable
 internal fun BlockDragOverlay(
@@ -150,19 +153,23 @@ private fun BlockLayer(
 }
 
 @Composable
-private fun Modifier.liftedShadow(shape: Shape): Modifier {
-    val shadowColor = UntangleTheme.colors.label.strong.copy(alpha = LIFTED_SHADOW_ALPHA)
+private fun Modifier.liftedShadow(shape: Shape): Modifier =
+    raisedShadow(shape, LIFTED_SHADOW_ALPHA).clearAndSetSemantics {}
+
+@Composable
+internal fun Modifier.raisedShadow(shape: Shape, alpha: Float): Modifier {
+    val shadowColor = UntangleTheme.colors.label.strong.copy(alpha = alpha)
     return shadow(
         elevation = UntangleTheme.dimens.popElevation,
         shape = shape,
         ambientColor = shadowColor,
         spotColor = shadowColor,
-    ).clearAndSetSemantics {}
+    )
 }
 
 // Figma Label/Drag time과 달리 배경을 두지 않는다 — 뒤의 블록이 보이게 하는 사용자 결정이다.
 @Composable
-private fun DragTimeLabel(
+internal fun DragTimeLabel(
     text: String,
     modifier: Modifier = Modifier,
 ) {
@@ -175,9 +182,9 @@ private fun DragTimeLabel(
 }
 
 // 자정을 넘는 끝은 다음 날 시각으로 접힌다(24:00은 "오전 12:00"). 라벨은 자정에서 자른 카드 아래에 붙는다.
-private fun timeOf(minute: Int): LocalTime = LocalTime.MIDNIGHT.plusMinutes(minute.toLong())
+internal fun timeOf(minute: Int): LocalTime = LocalTime.MIDNIGHT.plusMinutes(minute.toLong())
 
-private fun Modifier.centeredVerticallyAt(position: Density.() -> IntOffset): Modifier = layout { measurable, constraints ->
+internal fun Modifier.centeredVerticallyAt(position: Density.() -> IntOffset): Modifier = layout { measurable, constraints ->
     val placeable = measurable.measure(constraints)
     layout(placeable.width, placeable.height) {
         val at = position()
