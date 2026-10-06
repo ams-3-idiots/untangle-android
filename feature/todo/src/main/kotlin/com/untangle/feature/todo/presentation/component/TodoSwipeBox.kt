@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +23,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -69,16 +70,23 @@ internal fun TodoSwipeBox(
     val currentOnOpen by rememberUpdatedState(onOpen)
     val currentOnClose by rememberUpdatedState(onClose)
 
+    // settledValue는 애니메이션이 끝나야 바뀌어 낡을 수 있으므로 목표와 비교해 건너뛰지 않는다.
     LaunchedEffect(state, open) {
-        val target = if (open) SwipeValue.Open else SwipeValue.Closed
-        if (state.settledValue != target) state.animateTo(target, snapSpec)
+        state.animateTo(if (open) SwipeValue.Open else SwipeValue.Closed, snapSpec)
     }
-    // currentValue는 애니메이션 도중 중간 지점에서 먼저 바뀌므로 자리가 잡힌 뒤에만 알린다.
-    LaunchedEffect(state) {
-        snapshotFlow { state.settledValue }.collect { settled ->
-            when (settled) {
-                SwipeValue.Open -> if (!currentOpen) currentOnOpen()
-                SwipeValue.Closed -> if (currentOpen) currentOnClose()
+    // settledValue는 같은 자리에 다시 놓이면 바뀌지 않아 알림 신호로 쓸 수 없다. 끌기가 놓인 뒤 자리가 잡히는
+    // 순간에 호스트의 open과 대조한다. 호스트가 시킨 animateTo는 여기를 지나지 않으므로 알림이 되돌아오지 않는다.
+    val settleFling = AnchoredDraggableDefaults.flingBehavior(state, animationSpec = snapSpec)
+    val flingBehavior = remember(state, settleFling) {
+        object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+                val leftover = with(settleFling) { performFling(initialVelocity) }
+                when (state.anchors.closestAnchor(state.requireOffset())) {
+                    SwipeValue.Open -> if (!currentOpen) currentOnOpen()
+                    SwipeValue.Closed -> if (currentOpen) currentOnClose()
+                    null -> Unit
+                }
+                return leftover
             }
         }
     }
@@ -111,7 +119,7 @@ internal fun TodoSwipeBox(
                 .anchoredDraggable(
                     state = state,
                     orientation = Orientation.Horizontal,
-                    flingBehavior = AnchoredDraggableDefaults.flingBehavior(state, animationSpec = snapSpec),
+                    flingBehavior = flingBehavior,
                 ),
         ) {
             content()
