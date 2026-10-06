@@ -925,7 +925,7 @@ class PlanViewModelTest {
 
             write.completeExceptionally(IllegalStateException("disk"))
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.ResizeFailed("a"))
             cancelAndIgnoreRemainingEvents()
         }
         // await()가 던질 때 예외를 복제하므로 인스턴스가 아니라 타입으로 맞춘다.
@@ -946,7 +946,7 @@ class PlanViewModelTest {
 
             write.complete(null)
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.ResizeFailed("a"))
             cancelAndIgnoreRemainingEvents()
         }
         verify(exactly = 0) { crashReporter.recordException(any()) }
@@ -979,7 +979,7 @@ class PlanViewModelTest {
 
             firstWrite.completeExceptionally(IllegalStateException("disk"))
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.ResizeFailed("a"))
             cancelAndIgnoreRemainingEvents()
         }
         assertThat(viewModel.state.pendingResizes)

@@ -421,6 +421,7 @@ internal class PlanViewModel @Inject constructor(
             EstimatedMinutesWrite.Keep,
             if (startTime == null) DroppedAtWrite.Keep else DroppedAtWrite.Stamp,
             revert = PlanContract.Event.DropReverted(task.id, startTime),
+            failed = PlanContract.SideEffect.DropFailed(task.id),
         )
     }
 
@@ -434,6 +435,7 @@ internal class PlanViewModel @Inject constructor(
             EstimatedMinutesWrite.Set(minutes),
             DroppedAtWrite.Keep,
             revert = PlanContract.Event.ResizeReverted(task.id, resize),
+            failed = PlanContract.SideEffect.ResizeFailed(task.id),
         )
     }
 
@@ -443,22 +445,23 @@ internal class PlanViewModel @Inject constructor(
         minutes: EstimatedMinutesWrite,
         droppedAt: DroppedAtWrite,
         revert: PlanContract.Event,
+        failed: PlanContract.SideEffect,
     ) {
         viewModelScope.launch {
             runCatchingCancellable {
                 planRepository.placeTask(task.id, task.plannedFor, startTime, minutes, ReminderMove.Shift, droppedAt)
             }
-                .onSuccess { placed -> if (placed == null) revertPlacement(task.id, revert) }
+                .onSuccess { placed -> if (placed == null) revertPlacement(revert, failed) }
                 .onFailure {
                     crashReporter.recordException(it)
-                    revertPlacement(task.id, revert)
+                    revertPlacement(revert, failed)
                 }
         }
     }
 
-    private fun revertPlacement(taskId: String, revert: PlanContract.Event) {
+    private fun revertPlacement(revert: PlanContract.Event, failed: PlanContract.SideEffect) {
         dispatch(revert)
-        setSideEffect(PlanContract.SideEffect.DropFailed(taskId))
+        setSideEffect(failed)
     }
 
     // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 접힘 상태는 그대로 남는다.
