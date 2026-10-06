@@ -30,13 +30,13 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -66,7 +66,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterNotNull
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
 private val GridLineColor = Color(0xFFECECF1)
@@ -121,27 +120,12 @@ internal fun DayTimeline(
             // 설정 화면으로 나가는 전환 중에는 하단 바가 사라져 뷰포트가 커지고 값이 낮아진 maxValue로 깎인다.
             // 그래서 떠날 때 값(onDispose·rememberSaveable)을 쓰지 않고, 스크롤이 멈출 때마다 저장한 값만 복원한다.
             val scrollState = remember { ScrollState(initialScroll) }
+            val anchor = remember { ViewportAnchor() }
 
             LaunchedEffect(scrollState) {
                 snapshotFlow { scrollState.isScrollInProgress }
                     .filter { !it }
                     .collect { currentOnIntent(PlanContract.Intent.SaveScroll(day, scrollState.value)) }
-            }
-
-            // 언제든지 줄 높이가 바뀌어 뷰포트 위가 움직이면 같은 만큼 스크롤해 내용의 화면 위치를 지킨다(화면 y = top - scroll + 오프셋).
-            // 플링을 끊지 않도록 dispatchRawDelta를 쓰고, isScrollInProgress가 안 바뀌므로 저장을 직접 보낸다.
-            LaunchedEffect(scrollState) {
-                var previousTop: Float? = null
-                snapshotFlow { drag.viewport.takeIf { it != Rect.Zero }?.top }
-                    .filterNotNull()
-                    .collect { top ->
-                        val previous = previousTop
-                        previousTop = top
-                        if (previous != null && top != previous) {
-                            scrollState.dispatchRawDelta(top - previous)
-                            currentOnIntent(PlanContract.Intent.SaveScroll(day, scrollState.value))
-                        }
-                    }
             }
 
             DisposableEffect(Unit) { onDispose { drag.clear() } }
@@ -183,6 +167,20 @@ internal fun DayTimeline(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(UntangleTheme.colors.background.basic)
+                    // 놓기로 줄 높이가 바뀌어 뷰포트 높이가 달라지면 같은 만큼 스크롤해 내용의 화면 위치를 지킨다(화면 y = top - scroll + 오프셋).
+                    // verticalScroll보다 먼저 측정되므로 같은 프레임에, maxValue 클램프보다 앞서 반영된다. 첫 진입·접기·화면 전환의 높이 변화는 pendingStarts가 그대로라 건드리지 않는다.
+                    // ponytail: 레이아웃 중에는 SaveScroll을 보내지 않아 놓은 뒤 스크롤 없이 탭을 떠나면 복원 위치가 줄 높이 변화만큼 다르다.
+                    .layout { measurable, constraints ->
+                        val height = constraints.maxHeight
+                        val previousHeight = anchor.height
+                        if (previousHeight != null && height != previousHeight && state.pendingStarts != anchor.pendingStarts) {
+                            scrollState.dispatchRawDelta((previousHeight - height).toFloat())
+                        }
+                        anchor.height = height
+                        anchor.pendingStarts = state.pendingStarts
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    }
                     .verticalScroll(scrollState),
             ) {
                 DayTimelineBody(
@@ -196,6 +194,11 @@ internal fun DayTimeline(
             }
         }
     }
+}
+
+private class ViewportAnchor {
+    var height: Int? = null
+    var pendingStarts: Map<String, LocalTime?> = emptyMap()
 }
 
 // ScrollState.maxValue는 레이아웃 전에 Int.MAX_VALUE라 클램프 상한을 직접 계산한다.
