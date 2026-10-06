@@ -150,7 +150,7 @@ private val MIGRATION_11_12 = object : Migration(11, 12) {
     override fun migrate(db: SupportSQLiteDatabase) {
         // 옛 due_* 는 옮기지 않는다: 옛 AI 경로가 사용자의 의도 없이 채운 값이다.
         db.execSQL("ALTER TABLE tasks ADD COLUMN planned_time TEXT")
-        // 보관 복원보다 먼저 돈다: 날짜가 오늘인 보관 행을 `status = 'active'` 조건으로 대상에서 뺀다.
+        // 보관 복원보다 먼저 돈다: 보관했던 행은 옮기지 않는다.
         db.moveTodayTasksToUndated()
         // updated_at 을 올려야 서버로 올라간다 — 미전송 판정이 synced_updated_at != updated_at 이다.
         db.execSQL(
@@ -162,7 +162,7 @@ private val MIGRATION_11_12 = object : Migration(11, 12) {
     }
 }
 
-// 알림 있는 행은 옮기지 않는다: moveRemindersToPlannedDateTime이 알림의 날짜·시각을 준다. 둘이 겹치면 날짜 없이 시각만 남은 행이 생긴다.
+// 알림 있는 행은 옮기지 않는다: moveRemindersToPlannedDateTime이 알림의 날짜·시각을 주고, 그것이 읽지 못해 건너뛴 행은 원래 날짜에 남는다.
 private fun SupportSQLiteDatabase.moveTodayTasksToUndated() {
     execSQL(
         "UPDATE tasks SET planned_for = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
