@@ -57,10 +57,9 @@ private fun DragLayer(
     lifted: BlockDragState.Lifted,
     origin: () -> Offset,
 ) {
-    val card = remember(lifted) { lifted.block.unclipped() }
-    val blockMinutes = card.blockMinutes
-    val heightDp = card.heightDp
     val startMinute by remember { derivedStateOf { drag.startMinute() } }
+    val card = remember(lifted, startMinute) { lifted.block.drawnAt(startMinute) }
+    val heightDp = card.heightDp
     val shadowColor = UntangleTheme.colors.label.strong.copy(alpha = LIFTED_SHADOW_ALPHA)
     val widthDp = with(LocalDensity.current) { lifted.blockSize.width.toDp() }
 
@@ -91,7 +90,7 @@ private fun DragLayer(
         },
     )
     DragTimeLabel(
-        text = clockLabel(timeOf(startMinute + blockMinutes)),
+        text = clockLabel(timeOf(startMinute + card.blockMinutes)),
         modifier = Modifier.centeredVerticallyAt {
             IntOffset(labelLeft().roundToInt(), (blockTopLeft().y + heightDp.dp.toPx()).roundToInt())
         },
@@ -112,7 +111,7 @@ private fun DragTimeLabel(
     )
 }
 
-// 1440분(24:00)은 자정으로 접혀 "오전 12:00"으로 표기된다.
+// 자정을 넘는 끝은 다음 날 시각으로 접힌다(24:00은 "오전 12:00"). 라벨은 자정에서 자른 카드 아래에 붙는다.
 private fun timeOf(minute: Int): LocalTime = LocalTime.MIDNIGHT.plusMinutes(minute.toLong())
 
 private fun Modifier.centeredVerticallyAt(position: Density.() -> IntOffset): Modifier = layout { measurable, constraints ->

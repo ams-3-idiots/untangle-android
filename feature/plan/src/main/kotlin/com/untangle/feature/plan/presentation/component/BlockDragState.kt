@@ -62,7 +62,7 @@ internal class BlockDragState {
 
     fun startMinute(): Int {
         val lifted = checkNotNull(lifted)
-        return dropStartMinute(lifted.block.startMinute, lifted.block.blockMinutes, draggedPx() / lifted.density.density)
+        return dropStartMinute(lifted.block.startMinute, draggedPx() / lifted.density.density)
     }
 
     fun dropMinute(touchSlopPx: Float): Int? =

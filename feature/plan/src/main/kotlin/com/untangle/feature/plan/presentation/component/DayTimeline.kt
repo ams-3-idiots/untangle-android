@@ -60,6 +60,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -266,13 +267,17 @@ private fun DayTimelineBody(
 private fun BlockDragState.placedBlock(block: PlanContract.TimelineBlock): PlanContract.TimelineBlock {
     val placed = placedStartMinute ?: return block
     if (lifted?.block?.taskId != block.taskId) return block
-    return block.unclipped().copy(topDp = blockTopDp(placed))
+    return block.drawnAt(placed)
 }
 
-// 들리거나 놓인 블록은 자정에서 자르지 않은 길이로 그린다.
-internal fun PlanContract.TimelineBlock.unclipped(): PlanContract.TimelineBlock {
-    val heightDp = blockHeightDp(blockMinutes)
-    return copy(heightDp = heightDp, showsSubtaskMeta = subtaskCount > 0 && showsSubtaskMeta(heightDp))
+// 들리거나 놓인 블록도 타임라인처럼 자정에서 잘라 그린다. 넘는 부분은 다음 날 조각이 된다.
+internal fun PlanContract.TimelineBlock.drawnAt(startMinute: Int): PlanContract.TimelineBlock {
+    val heightDp = blockHeightDp(min(startMinute + blockMinutes, MINUTES_PER_DAY) - startMinute)
+    return copy(
+        topDp = blockTopDp(startMinute),
+        heightDp = heightDp,
+        showsSubtaskMeta = subtaskCount > 0 && showsSubtaskMeta(heightDp),
+    )
 }
 
 // 손가락 위치는 매 프레임 바뀌므로 맞춰진 분만 derivedStateOf로 읽는다.
@@ -297,7 +302,7 @@ private fun DropZone(drag: BlockDragState) {
         modifier = Modifier
             .offset(y = blockTopDp(minute).dp)
             .fillMaxWidth()
-            .height(blockHeightDp(lifted.block.blockMinutes).dp)
+            .height(lifted.block.drawnAt(minute).heightDp.dp)
             .drawBehind {
                 val dash = DropZoneDash.toPx()
                 drawOutline(
