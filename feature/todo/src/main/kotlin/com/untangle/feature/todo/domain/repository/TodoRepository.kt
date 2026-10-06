@@ -50,6 +50,9 @@ internal interface TodoRepository {
      * 항상 [TaskStatus.ACTIVE] + **고정 importance 코드 3(LOW)** — 지정 UI가 없다(컬럼은 공동
      * 스키마라 유지, AI/서버 기입 값과 구분). 생성 UUID를 돌려주는 이유는 추가 직후 편집 시트 직행
      * 때문.
+     *
+     * 상위 할 일은 `planned_for`·`planned_time`·`remind_at`이 모두 null이다. 하위([parentId] 있음)는
+     * `planned_for`가 오늘이다 — #532 논의 사항 1이 정할 때까지 유지.
      */
     suspend fun add(
         title: String,

@@ -65,7 +65,9 @@ class TodoRepositoryImplTest {
         assertThat(entity.sortOrder).isEqualTo(2048L)
         assertThat(entity.createdAt).isEqualTo(entity.updatedAt)
         assertThat(isoMillis.matches(entity.createdAt)).isTrue()
-        assertThat(entity.plannedFor).isEqualTo(logicalTodayKey())
+        assertThat(entity.plannedFor).isNull()
+        assertThat(entity.plannedTime).isNull()
+        assertThat(entity.remindAt).isNull()
         assertThat(entity.editedAt).isNull()
         assertThat(entity.deletedAt).isNull()
         assertThat(uuidShape.matches(entity.id)).isTrue()
@@ -97,6 +99,7 @@ class TodoRepositoryImplTest {
         assertThat(entitySlot.captured.status).isEqualTo("active")
         // 홈 쿼리는 부모만 필터해 동작엔 영향이 없지만, 축이 비어 있는 행(planned_for = NULL)을 남기지 않는다.
         assertThat(entitySlot.captured.plannedFor).isEqualTo(logicalTodayKey())
+        assertThat(entitySlot.captured.plannedTime).isNull()
         coVerify(exactly = 1) { dao.nextSortOrder("parent-1") }
     }
 
