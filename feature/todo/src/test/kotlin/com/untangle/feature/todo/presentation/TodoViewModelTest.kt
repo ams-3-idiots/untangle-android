@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -884,6 +885,38 @@ class TodoViewModelTest {
             yield()
 
             assertThat(vm.uiState.value.undoActionId).isNull()
+        }
+    }
+
+    @Test
+    fun `되돌린 할 일이 끝내 돌아오지 않아도 상한이 지나면 챗 자동 열기를 다시 허용한다`() = runTest {
+        val home = MutableStateFlow(listOf(parent))
+        val vm = viewModel(home)
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
+            val actionId = awaitUndo().actionId
+            home.value = emptyList()
+            yield()
+
+            vm.handleIntent(TodoContract.Intent.Undo(actionId))
+            advanceTimeBy(TodoViewModel.UNDO_REAPPEAR_TIMEOUT_MS + 1)
+
+            assertThat(vm.uiState.value.undoActionId).isNull()
+        }
+    }
+
+    @Test
+    fun `닫히는 삭제 버튼을 다시 눌러도 앞 삭제의 실행 취소를 지킨다`() = runTest {
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
+            val actionId = awaitUndo().actionId
+            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
+
+            expectNoEvents()
+            coVerify(exactly = 1) { todoRepository.delete("p1") }
+            vm.handleIntent(TodoContract.Intent.Undo(actionId))
+            coVerify(exactly = 1) { todoRepository.restore("p1", deletedAt) }
         }
     }
 
