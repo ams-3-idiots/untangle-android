@@ -101,6 +101,9 @@ internal interface TodoRepository {
      */
     suspend fun lastDayTodos(): List<Todo>
 
+    /** 논리적 오늘에 놓인 상위 할 일(활성·완료 포함, 보관·삭제 제외)이 있는가. */
+    suspend fun hasTodayTodos(): Boolean
+
     /**
      * 지난 날짜 배정분 중 아직 활성인 할 일 일괄 보관 — 오늘 배정분 불변.
      *

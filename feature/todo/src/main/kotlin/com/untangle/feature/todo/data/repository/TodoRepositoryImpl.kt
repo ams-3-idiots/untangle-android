@@ -168,6 +168,9 @@ internal class TodoRepositoryImpl internal constructor(
         return dao.getTasksPlannedFor(lastDay).map(TaskEntity::toDomain)
     }
 
+    override suspend fun hasTodayTodos(): Boolean =
+        dao.getTasksPlannedFor(logicalTodayKey(clock)).isNotEmpty()
+
     override suspend fun archiveStaleActive(): List<Todo> {
         val today = logicalTodayKey(clock)
         // 일괄 UPDATE는 어떤 행이 바뀌었는지 남기지 않고 DB엔 상태 이력도 없어, 보관 직전에 읽어 둔다.
