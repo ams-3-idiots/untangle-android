@@ -55,7 +55,7 @@
 - 제스처 `blockDragGesture`는 길게 누르기를 인정한 뒤 `PointerEventPass.Initial`에서 이벤트를 소비한다. 이유는 `BlockDragGesture.kt` 상단 주석에 있다.
 - 들린 블록과 시각 라벨은 타임라인 안이 아니라 `PlanScreen` 최상위의 `BlockDragOverlay`에 그린다.
 - 들 수 있는 블록은 `TimelineBlock.isDraggable`로 정한다 — 그 날짜에 계획된(`plannedFor == day`) 미완료 할 일이고, 전날에서 이어진 조각은 제외다. `PlanViewModelTest`가 잠근다.
-- `dropStartMinute`는 15분 단위로 맞춘 뒤 끝이 24:00을 넘지 않게 자르므로 끝을 24:00에 맞춘 시작은 15의 배수가 아닐 수 있다. `BlockDropTest`가 잠근다(테스트 범위 예외는 `.claude/rules/code.md`).
+- `dropStartMinute`는 시작을 15분 단위로 맞춰 00:00~23:45 안에 두고 끝은 막지 않는다. 자정을 넘는 끝은 다음 날 조각으로 그려지고, 들린 블록·점선 영역·놓은 자리 표시는 `TimelineBlock.drawnAt`이 그 날 타임라인처럼 자정에서 자른다. `BlockDropTest`가 잠근다(테스트 범위 예외는 `.claude/rules/code.md`).
 
 ## 계측
 - 체크 성공 시 `task_status_changed`를 `source="plan"`으로 보낸다(`PlanAnalytics.kt`).
