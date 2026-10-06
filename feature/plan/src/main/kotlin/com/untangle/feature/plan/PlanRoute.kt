@@ -1,5 +1,6 @@
 package com.untangle.feature.plan
 
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
@@ -19,8 +20,11 @@ import com.untangle.core.ui.component.resolve
 import com.untangle.feature.plan.presentation.PlanScreen
 import com.untangle.feature.plan.presentation.PlanViewModel
 import com.untangle.feature.plan.presentation.component.BlockDragState
+import com.untangle.feature.plan.presentation.component.clockLabel
 import com.untangle.feature.plan.presentation.contract.PlanContract
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import com.untangle.core.navigation.PlanRoute as PlanNavKey
 
 @Composable
@@ -54,6 +58,7 @@ fun PlanRoute(
     val drag = remember { BlockDragState() }
 
     LaunchedEffect(viewModel) {
+        var undoJob: Job? = null
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 // 엔트리가 떠나도(타이머 push) 안내가 남게 한다 — 뒤따르는 Navigate도 스낵바에 밀리지 않는다.
@@ -67,7 +72,18 @@ fun PlanRoute(
                     if (drag.placedStartMinute != null && drag.lifted?.block?.taskId == effect.taskId) drag.clear()
                     if (drag.placedResize != null) drag.clearResize(effect.taskId)
                 }
-                is PlanContract.SideEffect.ShowUndo -> Unit
+                // 앞 스낵바는 그 코루틴의 취소로 닫히므로 새 안내가 바로 대신한다.
+                is PlanContract.SideEffect.ShowUndo -> {
+                    undoJob?.cancel()
+                    undoJob = activity.lifecycleScope.launch {
+                        if (onShowSnackbar(effect.message.resolve(context), context.getString(R.string.plan_snackbar_undo))) {
+                            if (effect.message is PlanContract.UndoMessage.Placed || effect.message is PlanContract.UndoMessage.ToAnytime) {
+                                drag.dropResizePending = true
+                            }
+                            viewModel.handleIntent(PlanContract.Intent.UndoDrop(effect.dropId))
+                        }
+                    }
+                }
             }
         }
     }
@@ -102,4 +118,32 @@ fun EntryProviderScope<NavKey>.planEntry(
             onOpenTodoFromReminder = onOpenTodoFromReminder,
         )
     }
+}
+
+private fun PlanContract.UndoMessage.resolve(context: Context): String = when (this) {
+    is PlanContract.UndoMessage.Placed -> context.getString(
+        if (title.endsWithBatchim()) R.string.plan_snackbar_placed_batchim else R.string.plan_snackbar_placed,
+        title,
+        context.clockLabel(startTime),
+    )
+    is PlanContract.UndoMessage.Moved -> context.getString(
+        if (startTime.minute == 0) R.string.plan_snackbar_moved else R.string.plan_snackbar_moved_minute,
+        context.clockLabel(startTime),
+    )
+    PlanContract.UndoMessage.ToAnytime -> context.getString(R.string.plan_snackbar_moved_anytime)
+    is PlanContract.UndoMessage.Resized -> context.getString(
+        when {
+            fromTop && minutesDelta > 0 -> R.string.plan_snackbar_lengthened_from
+            fromTop -> R.string.plan_snackbar_shortened_from
+            minutesDelta > 0 -> R.string.plan_snackbar_lengthened_until
+            else -> R.string.plan_snackbar_shortened_until
+        },
+        abs(minutesDelta),
+        context.clockLabel(edge),
+    )
+}
+
+private fun String.endsWithBatchim(): Boolean {
+    val last = lastOrNull() ?: return false
+    return last in '가'..'힣' && (last - '가') % 28 != 0
 }

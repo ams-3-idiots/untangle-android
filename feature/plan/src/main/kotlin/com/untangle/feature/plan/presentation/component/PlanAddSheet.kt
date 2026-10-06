@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.presentation.component
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyRow
@@ -265,11 +266,14 @@ private fun dayChipLabel(add: PlanAddUiState): String {
 }
 
 @Composable
-internal fun clockLabel(time: LocalTime): String = stringResource(
-    if (isAfternoon(time)) R.string.plan_time_pm else R.string.plan_time_am,
-    clockHour12(time),
-    time.minute,
-)
+internal fun clockLabel(time: LocalTime): String =
+    stringResource(clockLabelRes(time), clockHour12(time), time.minute)
+
+internal fun Context.clockLabel(time: LocalTime): String =
+    getString(clockLabelRes(time), clockHour12(time), time.minute)
+
+private fun clockLabelRes(time: LocalTime): Int =
+    if (isAfternoon(time)) R.string.plan_time_pm else R.string.plan_time_am
 
 private val PreviewDay: LocalDate = LocalDate.of(2026, 9, 29)
 
