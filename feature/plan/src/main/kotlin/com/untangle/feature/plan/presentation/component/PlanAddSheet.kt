@@ -60,7 +60,7 @@ import kotlinx.coroutines.flow.first
 internal fun PlanAddSheet(
     add: PlanAddUiState,
     onMinutesChange: (Int?) -> Unit,
-    onScheduleConfirm: (LocalDate, LocalTime?) -> Unit,
+    onScheduleConfirm: (LocalDate, LocalTime?, Int?) -> Unit,
     onSubmit: (title: String, memo: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -137,10 +137,10 @@ internal fun PlanAddSheet(
             DateSheet(
                 day = add.day,
                 startTime = add.startTime,
-                remindBeforeMinutes = null,
+                remindBeforeMinutes = add.remindBeforeMinutes,
                 today = add.today,
-                onConfirm = { day, time ->
-                    onScheduleConfirm(day, time)
+                onConfirm = { day, time, remindBeforeMinutes ->
+                    onScheduleConfirm(day, time, remindBeforeMinutes)
                     closeDateSheet()
                 },
                 onDismiss = closeDateSheet,

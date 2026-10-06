@@ -80,7 +80,9 @@ internal fun PlanScreen(
             PlanAddSheet(
                 add = add,
                 onMinutesChange = { onIntent(PlanContract.Intent.ChangeAddMinutes(it)) },
-                onScheduleConfirm = { day, time -> onIntent(PlanContract.Intent.ConfirmAddSchedule(day, time)) },
+                onScheduleConfirm = { day, time, remindBeforeMinutes ->
+                    onIntent(PlanContract.Intent.ConfirmAddSchedule(day, time, remindBeforeMinutes))
+                },
                 onSubmit = { title, memo -> onIntent(PlanContract.Intent.SubmitAdd(title, memo)) },
                 onDismiss = { onIntent(PlanContract.Intent.CloseAdd) },
             )

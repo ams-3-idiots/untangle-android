@@ -751,7 +751,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
         viewModel.handleIntent(PlanContract.Intent.ChangeAddMinutes(45))
 
-        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(2), LocalTime.of(14, 30)))
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(2), LocalTime.of(14, 30), null))
 
         assertThat(viewModel.uiState.value.add)
             .isEqualTo(PlanAddUiState(day = DAY.plusDays(2), today = DAY, startTime = LocalTime.of(14, 30), estimatedMinutes = 45))
@@ -761,9 +761,9 @@ class PlanViewModelTest {
     fun `시작 시각 없이 확정하면 이전에 고른 시작 시각이 비워진다`() {
         val viewModel = viewModel()
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
-        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY, LocalTime.of(9, 0)))
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY, LocalTime.of(9, 0), null))
 
-        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), null))
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), null, null))
 
         assertThat(viewModel.uiState.value.add?.day).isEqualTo(DAY.plusDays(1))
         assertThat(viewModel.uiState.value.add?.startTime).isNull()
@@ -774,7 +774,7 @@ class PlanViewModelTest {
         val viewModel = viewModel()
         stubAdd()
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
-        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(2), LocalTime.of(14, 30)))
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(2), LocalTime.of(14, 30), null))
 
         viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
 
@@ -792,7 +792,7 @@ class PlanViewModelTest {
 
         times.forEach { time ->
             viewModel.handleIntent(PlanContract.Intent.OpenAdd)
-            viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), time))
+            viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), time, null))
             viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
         }
 
@@ -802,10 +802,82 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `시작 시각과 알림 간격을 확정하면 그 간격만큼 앞선 시각으로 저장하고 reminder_set을 남긴다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), LocalTime.of(14, 30), 30))
+        val expected = DAY.plusDays(1).atTime(14, 0).atZone(ZoneId.systemDefault()).toInstant()
+        assertThat(viewModel.uiState.value.add?.remindBeforeMinutes).isEqualTo(30)
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 1) { repository.addTask("제목", null, DAY.plusDays(1), LocalTime.of(14, 30), 15, expected) }
+        assertThat(single("reminder_set")).containsEntry("scheduled_at_ms", expected.toEpochMilli())
+        assertThat(single("reminder_set")).containsEntry("task_id", "new")
+    }
+
+    @Test
+    fun `간격 0분이면 시작 시각 그대로 저장한다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY, LocalTime.of(1, 0), 0))
+        val expected = DAY.atTime(1, 0).atZone(ZoneId.systemDefault()).toInstant()
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 1) { repository.addTask("제목", null, DAY, LocalTime.of(1, 0), 15, expected) }
+    }
+
+    @Test
+    fun `자정 직후 시작에 간격을 빼면 전날 시각으로 저장한다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), LocalTime.of(0, 10), 30))
+        val expected = DAY.atTime(23, 40).atZone(ZoneId.systemDefault()).toInstant()
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 1) { repository.addTask("제목", null, DAY.plusDays(1), LocalTime.of(0, 10), 15, expected) }
+    }
+
+    @Test
+    fun `알림을 저장소가 거절하면 스낵바만 띄우고 reminder_set은 남기지 않는다`() = runTest {
+        val viewModel = viewModel()
+        stubAdd(AddedPlanTask("new", isReminderRejected = true))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY, LocalTime.of(9, 0), 5))
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+            assertThat(awaitItem())
+                .isEqualTo(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_reminder_past)))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(eventsOf("reminder_set")).isEmpty()
+    }
+
+    @Test
+    fun `시작 시각이 없으면 간격이 있어도 알림 없이 저장하고 reminder_set은 남기지 않는다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY, null, 30))
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 1) { repository.addTask("제목", null, DAY, null, 15, null) }
+        assertThat(eventsOf("reminder_set")).isEmpty()
+    }
+
+    @Test
     fun `시트가 닫혀 있을 때의 일정 확정은 무시된다`() {
         val viewModel = viewModel()
 
-        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), LocalTime.of(9, 0)))
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), LocalTime.of(9, 0), null))
 
         assertThat(viewModel.uiState.value.add).isNull()
     }

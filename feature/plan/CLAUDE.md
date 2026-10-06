@@ -22,10 +22,10 @@
 - `PlanTask.startTime`은 매퍼가 `planned_time`을 읽어 채운다.
 
 ## 입력 시트
-- 입력 시트의 열림 상태와 날짜·시작 시각·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 제목·메모 초안이 사라지는 것이 의도라 State로 올리지 않는다.
+- 입력 시트의 열림 상태와 날짜·시작 시각·알림 간격·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 제목·메모 초안이 사라지는 것이 의도라 State로 올리지 않는다.
 - 저장 결과 문구(`ShowMessage`)는 시트를 닫은 뒤에 낸다 — 시트는 별도 window라 먼저 내면 app의 스낵바가 그 뒤에 깔린다.
-- 날짜 칩은 입력 시트를 닫지 않고 그 위에 별도 `ModalBottomSheet` 창인 `DateSheet`를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥐고, 초안(`DateSheetDraft`, `presentation/util/`, `DateSheetDraft.Saver`)과 표시 월은 날짜 시트 안 `rememberSaveable`이 쥔다. 확정(✓·빠른 선택)만 `onScheduleConfirm` → `Intent.ConfirmAddSchedule(day, startTime)`으로 `State.add`에 반영되고, ✕·시트 밖은 아무것도 바꾸지 않는다.
-- `DateSheet`는 `LocalDate`·`LocalTime`·`Int?`만 주고받는다 — 할 일 탭이 둘째 소비자가 되면 `core:ui`로 올릴 수 있어야 해서 이 모듈의 State 타입을 시그니처에 올리지 않는다. 알림 줄은 표시 전용이라 입력 시트는 알림 간격으로 `null`을 넘긴다. 초안 규칙은 ViewModel 밖에 있어 `DateSheetDraftTest`가 잠근다.
+- 날짜 칩은 입력 시트를 닫지 않고 그 위에 별도 `ModalBottomSheet` 창인 `DateSheet`를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥐고, 초안(`DateSheetDraft`, `presentation/util/`, `DateSheetDraft.Saver`)과 표시 월은 날짜 시트 안 `rememberSaveable`이 쥔다. 확정(✓·빠른 선택)만 `onScheduleConfirm` → `Intent.ConfirmAddSchedule(day, startTime, remindBeforeMinutes)`로 `State.add`에 반영되고, ✕·시트 밖은 아무것도 바꾸지 않는다.
+- `DateSheet`는 `LocalDate`·`LocalTime`·`Int?`만 주고받는다 — 할 일 탭이 둘째 소비자가 되면 `core:ui`로 올릴 수 있어야 해서 이 모듈의 State 타입을 시그니처에 올리지 않는다. 알림 줄이 고른 간격은 확정과 함께 `onConfirm`으로 나가 `State.add.remindBeforeMinutes`에 담기고, `submitAdd`가 시작 시각과 간격이 모두 있을 때만 `remindAt`(그 날 시작 시각 − 간격, 자정을 넘으면 전날)으로 바꿔 `addTask`에 넘긴다. 저장소가 거절하지 않았을 때만 `reminder_set`을 남긴다. 초안 규칙은 ViewModel 밖에 있어 `DateSheetDraftTest`가 잠근다.
 - 두 시트는 각자 창이라 키보드·포커스를 각자 안에서 다룬다. 날짜 시트가 닫히면 `pendingTitleFocus`가 입력 시트 창의 `isWindowFocused`를 기다린 뒤 제목 포커스와 키보드를 되돌린다.
 - 날짜 원·숫자(`DayNumber`)·요일 라벨(`labelRes`)은 이번 주 줄과 달력이 `DayCircle.kt` 하나를 함께 쓰고, 시각 라벨은 `clockLabel` 하나다. 같은 것을 이 모듈에 다시 만들지 않는다.
 - 헤더 ⋯·+ 버튼은 `core:designsystem`의 `UntangleHeaderActionButton`, 칩은 `core:ui`의 `AttributeChip`·`MemoToggleChip`·`EstimatePickerChip`이다. 같은 버튼·칩을 이 모듈에 다시 만들지 않는다.

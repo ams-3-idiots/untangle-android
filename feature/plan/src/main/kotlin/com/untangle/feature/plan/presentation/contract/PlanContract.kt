@@ -111,7 +111,11 @@ internal interface PlanContract {
 
         data class SubmitAdd(val title: String, val memo: String?) : Intent
 
-        data class ConfirmAddSchedule(val day: LocalDate, val startTime: LocalTime?) : Intent
+        data class ConfirmAddSchedule(
+            val day: LocalDate,
+            val startTime: LocalTime?,
+            val remindBeforeMinutes: Int?,
+        ) : Intent
         data object ToggleAnytime : Intent
 
         data class OpenTask(val id: String) : Intent
@@ -169,7 +173,11 @@ internal interface PlanContract {
 
         data class AddMinutesChanged(val minutes: Int?) : Event
 
-        data class AddScheduleChanged(val day: LocalDate, val startTime: LocalTime?) : Event
+        data class AddScheduleChanged(
+            val day: LocalDate,
+            val startTime: LocalTime?,
+            val remindBeforeMinutes: Int?,
+        ) : Event
         data class AnytimeCollapsedLoaded(val collapsed: Boolean) : Event
 
         data class EditOpened(val edit: PlanEditUiState) : Event

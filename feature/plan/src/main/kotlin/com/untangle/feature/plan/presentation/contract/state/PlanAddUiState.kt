@@ -10,6 +10,7 @@ internal data class PlanAddUiState(
     val day: LocalDate,
     val today: LocalDate,
     val startTime: LocalTime? = null,
+    val remindBeforeMinutes: Int? = null,
     val estimatedMinutes: Int? = 15,
 ) {
     val relativeDay: RelativeDay? get() = relativeDay(day, today)

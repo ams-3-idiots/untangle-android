@@ -77,7 +77,7 @@ internal fun DateSheet(
     startTime: LocalTime?,
     remindBeforeMinutes: Int?,
     today: LocalDate,
-    onConfirm: (LocalDate, LocalTime?) -> Unit,
+    onConfirm: (LocalDate, LocalTime?, Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -98,7 +98,7 @@ internal fun DateSheet(
 
     fun confirm(result: DateSheetDraft) {
         val confirmedDay = result.day ?: return
-        slideOutThen { onConfirm(confirmedDay, result.startTime) }
+        slideOutThen { onConfirm(confirmedDay, result.startTime, result.remindBeforeMinutes) }
     }
 
     ModalBottomSheet(
