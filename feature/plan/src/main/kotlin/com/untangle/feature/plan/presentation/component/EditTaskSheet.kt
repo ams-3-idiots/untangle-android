@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
@@ -68,7 +67,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.untangle.core.common.time.defaultReminderTime
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCheckbox
@@ -78,18 +76,19 @@ import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.component.UntangleTextField
-import com.untangle.core.designsystem.component.UntangleToggle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
+import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.ClockWheelPopup
+import com.untangle.core.ui.component.DurationWheelPopup
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.presentation.contract.PlanContract
+import com.untangle.feature.plan.presentation.util.reminderInterval
 import java.time.Instant
-import java.time.LocalTime
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 private val CardMargin = 16.dp
@@ -115,8 +114,9 @@ private val StartTimerButtonHeight = 44.dp
 
 private val StartTimerButtonPaddingH = 22.dp
 
-/** 정본 742:12310 — 시각 줄은 알림 줄 라벨보다 안으로 들어간다. */
-private val ReminderTimeIndent = 40.dp
+private val ScheduleGroupPaddingV = 5.dp
+
+private const val ESTIMATE_MAX_HOURS = 12
 
 /** 좌하단 삭제 버튼이 이 여백 위에 떠 있다 — 좁히면 마지막 줄과 겹친다. */
 private val MemoBottomSpace = 200.dp
@@ -147,6 +147,7 @@ private val ScrollResidueGuard = object : NestedScrollConnection {
 @Composable
 internal fun EditTaskSheet(
     draft: PlanTaskDetail,
+    today: LocalDate,
     isDiscardDialogVisible: Boolean,
     isDirty: Boolean,
     onIntent: (PlanContract.Intent) -> Unit,
@@ -190,6 +191,7 @@ internal fun EditTaskSheet(
             focusManager.clearFocus(force = true)
         }
         var confirmDelete by rememberSaveable(draft.id) { mutableStateOf(false) }
+        var dateSheetOpen by rememberSaveable(draft.id) { mutableStateOf(false) }
 
         // 높이는 열릴 때 잰 가용 높이로 얼린다 — `fillMaxHeight(fraction)`은 키보드 애니메이션 매
         // 프레임 재측정돼 시트 드래그 앵커가 제스처 도중 재산정된다. 얼린 값은 줄지 않게 최대값으로
@@ -238,10 +240,13 @@ internal fun EditTaskSheet(
                                 onDone = dismissKeyboard,
                             )
                             AttributesCard(
-                                minutes = draft.estimatedMinutes,
-                                focusedSeconds = draft.focusedSeconds,
-                                remindAt = draft.remindAt?.toWallClockTime(),
+                                draft = draft,
+                                today = today,
                                 onIntent = onIntent,
+                                onDateClick = {
+                                    dismissKeyboard()
+                                    dateSheetOpen = true
+                                },
                                 onBeforeOpen = dismissKeyboard,
                             )
                             SubtaskCard(
@@ -267,6 +272,20 @@ internal fun EditTaskSheet(
                     StartTimerButton(
                         onClick = { onIntent(PlanContract.Intent.StartFocusTimer) },
                         modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                }
+
+                if (dateSheetOpen) {
+                    DateSheet(
+                        day = draft.plannedFor,
+                        startTime = draft.startTime,
+                        remindBeforeMinutes = draft.reminderInterval(),
+                        today = today,
+                        onConfirm = { day, time, remindBeforeMinutes ->
+                            onIntent(PlanContract.Intent.DraftScheduleChanged(day, time, remindBeforeMinutes))
+                            dateSheetOpen = false
+                        },
+                        onDismiss = { dateSheetOpen = false },
                     )
                 }
 
@@ -412,50 +431,53 @@ private fun TitleCard(
     }
 }
 
-/** Figma `Card/Attributes` `734:12256` — 알림이 꺼져 있으면 시각 줄이 카드에서 빠진다. */
+/** Figma M-2~M-5 `1745:43652`. */
 @Composable
 private fun AttributesCard(
-    minutes: Int?,
-    focusedSeconds: Int,
-    remindAt: LocalTime?,
+    draft: PlanTaskDetail,
+    today: LocalDate,
     onIntent: (PlanContract.Intent) -> Unit,
+    onDateClick: () -> Unit,
     onBeforeOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
+    val interval = draft.reminderInterval()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic),
     ) {
-        AttributeRow(label = stringResource(R.string.plan_edit_estimate_label)) {
-            Box {
-                var wheelOpen by remember { mutableStateOf(false) }
-                EstimatePill(
-                    minutes = minutes,
-                    onClick = {
-                        onBeforeOpen()
-                        wheelOpen = !wheelOpen
-                    },
-                )
-                if (wheelOpen) {
-                    // 스크롤이 멎을 때마다 닫으면 값을 고르는 도중에 사라진다 — 확정은 값 반영뿐이고,
-                    // 닫는 것은 바깥 탭이나 뒤로가기다.
-                    EstimateWheelPopup(
-                        minutes = minutes,
-                        onSelect = { onIntent(PlanContract.Intent.DraftMinutesChanged(it)) },
-                        onDismissRequest = { wheelOpen = false },
-                    )
-                }
+        Column(modifier = Modifier.padding(vertical = ScheduleGroupPaddingV)) {
+            ScheduleRow(
+                label = stringResource(R.string.plan_date),
+                value = dayLabel(draft.plannedFor, today),
+                labelColor = colors.label.strong,
+                valueColor = SecondaryColor,
+                spec = EditSheetRowSpec,
+                modifier = Modifier.pressScaleClickable(
+                    onClick = onDateClick,
+                    pressedScale = UntangleDimens.PRESS_SCALE_CARD,
+                ),
+            ) {
+                ScheduleTrailingGlyph(icon = UntangleIcons.ArrowRight, tint = SecondaryColor)
             }
-        }
-
-        // 누적이 없으면 행을 그리지 않는다 — 값 없는 행은 읽는 사람에게 아무것도 알려주지 않는다.
-        focusLabel(focusedSeconds)?.let { focused ->
-            AttributeRow(label = stringResource(R.string.plan_edit_focused_label)) {
-                UntangleBadge(text = focused)
+            StartTimeRow(
+                startTime = draft.startTime,
+                spec = EditSheetRowSpec,
+                onBeforeOpen = onBeforeOpen,
+            ) { time ->
+                onIntent(PlanContract.Intent.DraftScheduleChanged(draft.plannedFor, time, interval))
             }
+            ReminderRow(
+                startTime = draft.startTime,
+                minutesBefore = interval,
+                actualTime = draft.remindAt?.toWallClockTime(),
+                onChange = { onIntent(PlanContract.Intent.DraftReminderBeforeChanged(it)) },
+                spec = EditSheetRowSpec,
+                onBeforeOpen = onBeforeOpen,
+            )
         }
 
         Box(
@@ -465,18 +487,35 @@ private fun AttributesCard(
                 .background(colors.line.light),
         )
 
-        AttributeRow(label = stringResource(R.string.plan_reminder)) {
-            UntangleToggle(
-                checked = remindAt != null,
-                onCheckedChange = { on ->
-                    val at = if (on) defaultReminderTime() else null
-                    onIntent(PlanContract.Intent.DraftReminderChanged(at))
-                },
-            )
+        AttributeRow(label = stringResource(R.string.plan_edit_estimate_label)) {
+            Box {
+                var wheelOpen by remember { mutableStateOf(false) }
+                EstimatePill(
+                    minutes = draft.estimatedMinutes,
+                    onClick = {
+                        onBeforeOpen()
+                        wheelOpen = !wheelOpen
+                    },
+                )
+                if (wheelOpen) {
+                    // 스크롤이 멎을 때마다 닫으면 값을 고르는 도중에 사라진다 — 확정은 값 반영뿐이고,
+                    // 닫는 것은 바깥 탭이나 뒤로가기다.
+                    DurationWheelPopup(
+                        minutes = draft.estimatedMinutes,
+                        maxHours = ESTIMATE_MAX_HOURS,
+                        zeroAsNull = true,
+                        onSelect = { onIntent(PlanContract.Intent.DraftMinutesChanged(it)) },
+                        onDismissRequest = { wheelOpen = false },
+                    )
+                }
+            }
         }
 
-        if (remindAt != null) {
-            ReminderTimeRow(remindAt = remindAt, onIntent = onIntent, onBeforeOpen = onBeforeOpen)
+        // 누적이 없으면 행을 그리지 않는다 — 값 없는 행은 읽는 사람에게 아무것도 알려주지 않는다.
+        focusLabel(draft.focusedSeconds)?.let { focused ->
+            AttributeRow(label = stringResource(R.string.plan_edit_focused_label)) {
+                UntangleBadge(text = focused)
+            }
         }
     }
 }
@@ -504,51 +543,6 @@ private fun AttributeRow(
             modifier = Modifier.weight(1f),
         )
         trailing()
-    }
-}
-
-@Composable
-private fun ReminderTimeRow(
-    remindAt: LocalTime,
-    onIntent: (PlanContract.Intent) -> Unit,
-    onBeforeOpen: () -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = ReminderTimeIndent,
-                end = UntangleTheme.dimens.space4,
-                top = UntangleTheme.dimens.space1,
-                bottom = UntangleTheme.dimens.space3,
-            ),
-    ) {
-        Text(
-            text = stringResource(R.string.plan_edit_reminder_time_label),
-            style = UntangleTheme.typography.body1.copy(fontSize = 15.sp),
-            color = colors.label.neutral,
-            modifier = Modifier.weight(1f),
-        )
-        Box {
-            var wheelOpen by remember { mutableStateOf(false) }
-            AttributePill(
-                icon = UntangleIcons.Alarm,
-                label = clockLabel(remindAt),
-                onClick = {
-                    onBeforeOpen()
-                    wheelOpen = !wheelOpen
-                },
-            )
-            if (wheelOpen) {
-                ClockWheelPopup(
-                    time = remindAt,
-                    onSelect = { onIntent(PlanContract.Intent.DraftReminderChanged(it)) },
-                    onDismissRequest = { wheelOpen = false },
-                )
-            }
-        }
     }
 }
 

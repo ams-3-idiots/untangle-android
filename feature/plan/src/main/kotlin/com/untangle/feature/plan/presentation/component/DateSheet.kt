@@ -35,25 +35,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.untangle.core.common.time.defaultReminderTime
+import com.untangle.core.common.time.atWallClock
+import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.ClockWheelPopup
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.util.DateSheetDraft
 import com.untangle.feature.plan.presentation.util.nextWeekStart
+import com.untangle.feature.plan.presentation.util.reminderOptionOf
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.temporal.TemporalAdjusters
 import kotlinx.coroutines.launch
-
-// 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값(Gray500)이다.
-private val SecondaryColor = Color(0xFF8C8CA0)
 
 private val HeaderButtonSize = 44.dp
 private val HeaderGlyphSize = 20.dp
@@ -64,16 +63,11 @@ private val HandleTopPadding = 8.dp
 private val HandleWidth = 36.dp
 private val HandleHeight = 5.dp
 
-private val RowHeight = 52.dp
-private val RowPaddingH = 20.dp
 private val WeekdayHeaderHeight = 16.dp
 private val WeekRowHeight = 40.dp
 private val MonthArrowSize = 20.dp
 private val MonthArrowHitSize = 36.dp
-private val TrailingGlyphSize = 16.dp
-private val TrailingSlotSize = 32.dp
 
-private const val MINUTE_STEP = 5
 private const val DAYS_PER_WEEK = 7
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,7 +77,7 @@ internal fun DateSheet(
     startTime: LocalTime?,
     remindBeforeMinutes: Int?,
     today: LocalDate,
-    onConfirm: (LocalDate, LocalTime?) -> Unit,
+    onConfirm: (LocalDate, LocalTime?, Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -93,7 +87,6 @@ internal fun DateSheet(
         mutableStateOf(DateSheetDraft(day, startTime, remindBeforeMinutes))
     }
     var monthIndex by rememberSaveable { mutableIntStateOf((day ?: today).monthIndex()) }
-    var wheelOpen by remember { mutableStateOf(false) }
 
     // 결과를 먼저 알리면 호출자가 이 시트를 걷어내 내려가는 애니메이션 없이 사라진다.
     fun slideOutThen(action: () -> Unit) {
@@ -105,7 +98,7 @@ internal fun DateSheet(
 
     fun confirm(result: DateSheetDraft) {
         val confirmedDay = result.day ?: return
-        slideOutThen { onConfirm(confirmedDay, result.startTime) }
+        slideOutThen { onConfirm(confirmedDay, result.startTime, result.remindBeforeMinutes) }
     }
 
     ModalBottomSheet(
@@ -121,7 +114,6 @@ internal fun DateSheet(
             draft = draft,
             month = monthOf(monthIndex),
             today = today,
-            wheelOpen = wheelOpen,
             onClose = { slideOutThen(onDismiss) },
             onConfirm = { confirm(draft) },
             onQuickPick = { date ->
@@ -132,17 +124,8 @@ internal fun DateSheet(
             onPickDay = { draft = draft.pick(it, today) },
             onPrevMonth = { monthIndex-- },
             onNextMonth = { monthIndex++ },
-            onTimeClick = {
-                // 휠을 연 순간 시간 줄에 값이 보여야 해서 시각이 없으면 먼저 채운다. 시계는 이 클릭에서만 읽는다.
-                if (draft.startTime == null) draft = draft.setStartTime(defaultWheelTime())
-                wheelOpen = true
-            },
-            onWheelSelect = { draft = draft.setStartTime(it) },
-            onWheelDismiss = { wheelOpen = false },
-            onClearTime = {
-                draft = draft.clearStartTime()
-                wheelOpen = false
-            },
+            onStartTimeChange = { time -> draft = time?.let(draft::setStartTime) ?: draft.clearStartTime() },
+            onRemindChange = { draft = draft.setRemindBefore(it) },
         )
     }
 }
@@ -152,17 +135,14 @@ private fun DateSheetContent(
     draft: DateSheetDraft,
     month: YearMonth,
     today: LocalDate,
-    wheelOpen: Boolean,
     onClose: () -> Unit,
     onConfirm: () -> Unit,
     onQuickPick: (LocalDate) -> Unit,
     onPickDay: (LocalDate) -> Unit,
     onPrevMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onTimeClick: () -> Unit,
-    onWheelSelect: (LocalTime) -> Unit,
-    onWheelDismiss: () -> Unit,
-    onClearTime: () -> Unit,
+    onStartTimeChange: (LocalTime?) -> Unit,
+    onRemindChange: (Int?) -> Unit,
 ) {
     val dimens = UntangleTheme.dimens
 
@@ -187,11 +167,10 @@ private fun DateSheetContent(
             )
             TimeCard(
                 startTime = draft.startTime,
-                wheelOpen = wheelOpen,
-                onTimeClick = onTimeClick,
-                onWheelSelect = onWheelSelect,
-                onWheelDismiss = onWheelDismiss,
-                onClear = onClearTime,
+                remindBeforeMinutes = draft.remindBeforeMinutes,
+                day = draft.day,
+                onStartTimeChange = onStartTimeChange,
+                onRemindChange = onRemindChange,
             )
         }
     }
@@ -236,7 +215,7 @@ private fun DateSheetHeader(
             onClick = onClose,
         )
         Text(
-            text = stringResource(R.string.plan_date_sheet_title),
+            text = stringResource(R.string.plan_date),
             style = UntangleTheme.typography.title3,
             color = colors.label.strong,
             textAlign = TextAlign.Center,
@@ -432,111 +411,27 @@ private fun MonthArrow(
 @Composable
 private fun TimeCard(
     startTime: LocalTime?,
-    wheelOpen: Boolean,
-    onTimeClick: () -> Unit,
-    onWheelSelect: (LocalTime) -> Unit,
-    onWheelDismiss: () -> Unit,
-    onClear: () -> Unit,
+    remindBeforeMinutes: Int?,
+    day: LocalDate?,
+    onStartTimeChange: (LocalTime?) -> Unit,
+    onRemindChange: (Int?) -> Unit,
 ) {
-    val colors = UntangleTheme.colors
-    val none = stringResource(R.string.plan_date_sheet_none)
+    val actualRemindTime = if (day != null && startTime != null && remindBeforeMinutes != null &&
+        reminderOptionOf(remindBeforeMinutes) == null
+    ) {
+        day.atWallClock(startTime).minus(Duration.ofMinutes(remindBeforeMinutes.toLong())).toWallClockTime()
+    } else {
+        null
+    }
 
     SheetCard {
-        AttributeRow(
-            label = stringResource(R.string.plan_date_sheet_time),
-            value = startTime?.let { clockLabel(it) } ?: none,
-            labelColor = colors.label.strong,
-            valueColor = SecondaryColor,
-            modifier = Modifier.pressScaleClickable(onClick = onTimeClick, pressedScale = UntangleDimens.PRESS_SCALE_CARD),
-        ) {
-            // 휠은 DropdownMenu라 이 Box가 앵커다.
-            Box {
-                if (startTime == null) {
-                    TrailingGlyph(icon = UntangleIcons.ArrowRight, tint = SecondaryColor)
-                } else {
-                    TrailingGlyph(
-                        icon = UntangleIcons.X,
-                        tint = colors.priorityHigh.strong,
-                        contentDescription = stringResource(R.string.plan_date_sheet_cd_clear_time),
-                        onClick = onClear,
-                    )
-                    if (wheelOpen) {
-                        ClockWheelPopup(
-                            time = startTime,
-                            onSelect = onWheelSelect,
-                            onDismissRequest = onWheelDismiss,
-                            minuteStep = MINUTE_STEP,
-                        )
-                    }
-                }
-            }
-        }
+        StartTimeRow(startTime = startTime, onChange = onStartTimeChange)
         RowDivider()
-        val remindDim = startTime == null
-        AttributeRow(
-            label = stringResource(R.string.plan_reminder),
-            value = none,
-            labelColor = if (remindDim) colors.label.assistive else colors.label.strong,
-            valueColor = if (remindDim) colors.label.assistive else SecondaryColor,
-        ) {
-            TrailingGlyph(
-                icon = UntangleIcons.ArrowRight,
-                tint = if (remindDim) colors.label.assistive else SecondaryColor,
-            )
-        }
-    }
-}
-
-@Composable
-private fun AttributeRow(
-    label: String,
-    value: String,
-    labelColor: Color,
-    valueColor: Color,
-    modifier: Modifier = Modifier,
-    trailing: @Composable () -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .height(RowHeight)
-            // 오른쪽 슬롯이 아이콘보다 넓어 그 여유만큼 끝 여백을 줄여 아이콘 끝을 RowPaddingH에 맞춘다.
-            .padding(start = RowPaddingH, end = RowPaddingH - (TrailingSlotSize - TrailingGlyphSize) / 2),
-    ) {
-        Text(
-            text = label,
-            style = UntangleTheme.typography.body2,
-            color = labelColor,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = value,
-            style = UntangleTheme.typography.body4,
-            color = valueColor,
-        )
-        trailing()
-    }
-}
-
-@Composable
-private fun TrailingGlyph(
-    icon: ImageVector,
-    tint: Color,
-    contentDescription: String? = null,
-    onClick: (() -> Unit)? = null,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(TrailingSlotSize)
-            .then(if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(TrailingGlyphSize),
+        ReminderRow(
+            startTime = startTime,
+            minutesBefore = remindBeforeMinutes,
+            actualTime = actualRemindTime,
+            onChange = onRemindChange,
         )
     }
 }
@@ -554,11 +449,6 @@ private fun weeksOf(month: YearMonth): List<List<LocalDate>> {
         .toList()
 }
 
-private fun defaultWheelTime(): LocalTime {
-    val time = defaultReminderTime()
-    return time.withMinute(time.minute / MINUTE_STEP * MINUTE_STEP)
-}
-
 private val PreviewToday: LocalDate = LocalDate.of(2026, 9, 29)
 
 @Composable
@@ -569,17 +459,14 @@ private fun DateSheetPreviewContent(draft: DateSheetDraft) {
                 draft = draft,
                 month = YearMonth.from(draft.day ?: PreviewToday),
                 today = PreviewToday,
-                wheelOpen = false,
                 onClose = {},
                 onConfirm = {},
                 onQuickPick = {},
                 onPickDay = {},
                 onPrevMonth = {},
                 onNextMonth = {},
-                onTimeClick = {},
-                onWheelSelect = {},
-                onWheelDismiss = {},
-                onClearTime = {},
+                onStartTimeChange = {},
+                onRemindChange = {},
             )
         }
     }

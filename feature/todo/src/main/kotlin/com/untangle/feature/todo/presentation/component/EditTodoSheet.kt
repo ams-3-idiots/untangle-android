@@ -83,6 +83,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.ClockWheelPopup
+import com.untangle.core.ui.component.DurationWheelPopup
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
@@ -443,8 +444,10 @@ private fun AttributesCard(
                 if (wheelOpen) {
                     // 스크롤이 멎을 때마다 닫으면 값을 고르는 도중에 사라진다 — 확정은 값 반영뿐이고,
                     // 닫는 것은 바깥 탭이나 뒤로가기다.
-                    EstimateWheelPopup(
+                    DurationWheelPopup(
                         minutes = minutes,
+                        maxHours = 12,
+                        zeroAsNull = true,
                         onSelect = { onIntent(TodoContract.Intent.DraftMinutesChanged(it)) },
                         onDismissRequest = { wheelOpen = false },
                     )
