@@ -24,7 +24,7 @@
 | 옛 세션 토큰 세 키 | `core:auth`(`LegacyTokenMigration`의 `clearLegacySession()`) | `core:auth`(`legacySession()`) — 마이그레이션 전용이고 마이그레이션과 함께 사라진다. 현재 토큰은 `core:auth`의 `untangle_auth`에 있어 이 모듈이 모른다 |
 | `feedbackPrompt*` | `feature:todo`, `feature:settings`(앱 초기화의 `clearFeedbackPrompt()` — 지우기만) | `feature:todo` |
 | `home*`(`StoredHomeCardState` 여섯 키) | `feature:todo` | `feature:todo` — 여섯이 한 묶음이라 Flow 하나로 읽는다. `queueDay`가 나머지 다섯의 유효 여부를 정하므로 따로 읽지 않는다. `homeSentBackCounts`는 행동 id → 횟수 맵을 피처가 정한 형식(JSON)으로 직렬화한 문자열이고, 이 모듈은 그 안을 해석하지 않는다. **앱 초기화가 지우지 않는다**: 가리키는 `tasks` 행이 함께 사라져 남은 id는 읽는 쪽 판정에서 걸러지고 날짜 키도 하루 뒤면 무효다 |
-| `lastSyncedAccountId`·`lastSyncSuccessAt` | `feature:sync`(`markTaskSyncSuccess`) | `feature:sync`(`lastSyncedAccountId`만 — 실행 시작 때 현재 계정과 비교). **앱 초기화가 지우지 않는다**: 초기화가 절반만 끝나 Room 행이 남은 때 계정 불일치를 알아볼 근거다 |
+| `lastSyncedAccountId`·`lastSyncSuccessAt` | `:sync`(`markTaskSyncSuccess`) | `:sync`(`lastSyncedAccountId`만 — 실행 시작 때 현재 계정과 비교). **앱 초기화가 지우지 않는다**: 초기화가 절반만 끝나 Room 행이 남은 때 계정 불일치를 알아볼 근거다 |
 | `planAnytimeCollapsed` | `feature:plan`, `feature:settings`(앱 초기화의 `clearPlanAnytimeCollapsed()` — 지우기만) | `feature:plan` |
 | `sessionRecordingEnabled` | `feature:settings` | `core:analytics`(`feature:settings`의 `PrefsSessionRecordingPreference` 바인딩 경유) |
 | `notificationPermissionRequestCount` | `:app`, `feature:settings` | 같음 — 진입점을 구분하지 않는 하나의 카운터 |

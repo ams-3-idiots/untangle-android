@@ -38,7 +38,7 @@ internal interface TodoContract {
             get() = (home as? TodoHomeUiState.Success)?.items.orEmpty()
 
         /**
-         * 카드 뷰가 그리는 지금·다음. 로딩과 오늘 0개 빈 상태에서는 null 이다 — 그 둘은 뷰 모드와
+         * 카드 뷰가 그리는 지금·다음. 로딩과 할 일 0개 빈 상태에서는 null 이다 — 그 둘은 뷰 모드와
          * 무관하게 기존 본문을 그린다.
          */
         val card: HomeCardUiState?
@@ -102,7 +102,6 @@ internal interface TodoContract {
             val title: String,
             val estimatedMinutes: Int?,
             val memo: String?,
-            val remindAt: LocalTime?,
         ) : Intent
 
         data object OpenMenu : Intent

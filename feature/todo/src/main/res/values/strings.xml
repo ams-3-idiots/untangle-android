@@ -13,6 +13,7 @@
 
     <!-- 추가 시트 -->
     <string name="todo_add_sheet_title_placeholder">" 해야 할 일이 무엇인가요?"</string>
+    <string name="todo_add_sheet_cd_submit">추가</string>
 
     <!-- 상세/편집 시트 -->
     <string name="todo_edit_sheet_title">할 일 수정</string>
@@ -37,7 +38,6 @@
     <!-- 두 시트가 함께 쓴다 — 추가 시트에서는 플레이스홀더, 수정 시트에서는 섹션 라벨이다. -->
     <string name="todo_memo_label">메모</string>
 
-    <!-- 알림 — 추가 시트 칩과 수정 시트 행 라벨이 같은 말이라 한 키다. -->
     <string name="todo_reminder_label">알림</string>
     <!-- 알림 시각 표기의 정본 — reminderLabel()이 오전/오후 분기로 이 둘 중 하나를 고른다. -->
     <string name="todo_reminder_time_am">오전 %1$d:%2$02d</string>

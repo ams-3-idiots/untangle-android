@@ -6,7 +6,7 @@ import com.untangle.feature.chat.ChatHistoryWipe
 import com.untangle.feature.login.OnboardingCompletion
 import com.untangle.feature.notification.TaskReminders
 import com.untangle.feature.widget.TodayTasksWidgetUpdates
-import com.untangle.feature.sync.TaskSync
+import com.untangle.sync.TaskSync
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
