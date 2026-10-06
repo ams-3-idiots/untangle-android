@@ -9,10 +9,12 @@ import com.untangle.core.database.di.buildUntangleDatabase
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertThrows
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.TimeZone
 
 /**
  * 두 번째 테스트가 핵심이다 — 포괄적 `fallbackToDestructiveMigration` 이면 Room 이 던지는 대신
@@ -26,8 +28,18 @@ class DatabaseMigrationPolicyTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    private lateinit var originalTimeZone: TimeZone
+
+    // 알림 이관은 기기 시간대로 날짜·시각을 가른다 — 고정하지 않으면 기대값이 실행 환경을 탄다.
+    @Before
+    fun pinTimeZone() {
+        originalTimeZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul"))
+    }
+
     @After
     fun tearDown() {
+        TimeZone.setDefault(originalTimeZone)
         context.deleteDatabase(DB_NAME)
     }
 
@@ -308,6 +320,106 @@ class DatabaseMigrationPolicyTest {
         assertThat(pendingIds).containsExactly("revived")
     }
 
+    @Test
+    fun `the version 12 migration moves a reminder on an undated task to that day at the reminder time`() {
+        seedVersion11ReminderDatabase()
+
+        val moved = migrateAndReadPlannedRows().getValue("undated")
+
+        assertThat(moved.plannedFor).isEqualTo("2026-10-05")
+        assertThat(moved.plannedTime).isEqualTo("15:00")
+    }
+
+    @Test
+    fun `the version 12 migration overwrites the day of a task planned for another day with the reminder's day`() {
+        seedVersion11ReminderDatabase()
+
+        val moved = migrateAndReadPlannedRows().getValue("other-day")
+
+        assertThat(moved.plannedFor).isEqualTo("2026-10-05")
+        assertThat(moved.plannedTime).isEqualTo("01:00")
+    }
+
+    @Test
+    fun `the version 12 migration drops the seconds of a reminder`() {
+        seedVersion11ReminderDatabase()
+
+        val moved = migrateAndReadPlannedRows().getValue("with-seconds")
+
+        assertThat(moved.plannedTime).isEqualTo("15:00")
+    }
+
+    @Test
+    fun `the version 12 migration moves reminders of done, archived and past tasks too`() {
+        seedVersion11ReminderDatabase()
+
+        val rows = migrateAndReadPlannedRows()
+
+        assertThat(rows.getValue("done-past").let { it.plannedFor to it.plannedTime })
+            .isEqualTo("2026-06-01" to "09:30")
+        assertThat(rows.getValue("archived-past").let { it.plannedFor to it.plannedTime })
+            .isEqualTo("2026-06-01" to "08:30")
+    }
+
+    @Test
+    fun `the version 12 migration leaves deleted, child and reminderless rows as they were`() {
+        seedVersion11ReminderDatabase()
+
+        val rows = migrateAndReadPlannedRows()
+
+        listOf("deleted", "child", "no-reminder").forEach { id ->
+            val seed = REMINDER_SEEDS.getValue(id)
+            assertThat(rows.getValue(id))
+                .isEqualTo(PlannedRow(seed.plannedFor, null, seed.remindAt, SEEDED_AT))
+        }
+    }
+
+    @Test
+    fun `the version 12 migration queues exactly the moved reminders for upload`() = runTest {
+        seedVersion11ReminderDatabase()
+        val database = buildUntangleDatabase(context, DB_NAME)
+
+        val (rows, pendingIds) = try {
+            Pair(
+                database.openHelper.writableDatabase.query(PLANNED_ROWS_SQL).use { it.toPlannedRows() },
+                database.taskDao().getPendingSync(limit = -1).map { it.id },
+            )
+        } finally {
+            database.close()
+        }
+
+        assertThat(pendingIds).containsExactlyElementsIn(MOVED_REMINDER_IDS)
+        MOVED_REMINDER_IDS.forEach { id -> assertThat(rows.getValue(id).updatedAt).isGreaterThan(SEEDED_AT) }
+    }
+
+    @Test
+    fun `the version 12 migration never leaves a planned_time without a planned_for`() {
+        seedVersion11ReminderDatabase()
+
+        val rows = migrateAndReadPlannedRows()
+
+        assertThat(rows.filterValues { it.plannedTime != null && it.plannedFor == null }).isEmpty()
+    }
+
+    @Test
+    fun `the version 12 migration keeps remind_at as it was on every row`() {
+        seedVersion11ReminderDatabase()
+
+        val rows = migrateAndReadPlannedRows()
+
+        assertThat(rows.mapValues { it.value.remindAt })
+            .isEqualTo(REMINDER_SEEDS.mapValues { it.value.remindAt })
+    }
+
+    @Test
+    fun `the version 12 migration skips an unreadable remind_at without failing the upgrade`() {
+        seedVersion11ReminderDatabase()
+
+        val unreadable = migrateAndReadPlannedRows().getValue("unreadable")
+
+        assertThat(unreadable).isEqualTo(PlannedRow("2026-06-01", null, "not-a-timestamp", SEEDED_AT))
+    }
+
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
         val file = context.getDatabasePath(DB_NAME)
@@ -445,12 +557,12 @@ class DatabaseMigrationPolicyTest {
                         '$SEEDED_AT', '$DELETED_AT', '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT',
                         '$EDITED_AT'),
                        ('active-parent', 'an active parent', NULL, 'active', 3072, '$SEEDED_AT', '$SEEDED_AT', NULL,
-                        NULL, '$PLANNED_FOR', '$REMIND_AT', '$EDITED_AT'),
+                        NULL, '$PLANNED_FOR', NULL, '$EDITED_AT'),
                        ('archived-child', 'an archived subtask', 'active-parent', 'archived', 1024, '$SEEDED_AT',
                         '$SEEDED_AT', NULL, '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT',
                         '$EDITED_AT'),
                        ('done-parent', 'a done parent', NULL, 'done', 4096, '$SEEDED_AT', '$SEEDED_AT', NULL,
-                        '$COMPLETED_AT', '$PLANNED_FOR', '$REMIND_AT', '$EDITED_AT'),
+                        '$COMPLETED_AT', '$PLANNED_FOR', NULL, '$EDITED_AT'),
                        ('revived-child', 'a done subtask of the revived parent', 'revived', 'done', 1024,
                         '$SEEDED_AT', '$SEEDED_AT', NULL, '$COMPLETED_AT', '$PLANNED_FOR', NULL, NULL)
                 """,
@@ -461,6 +573,36 @@ class DatabaseMigrationPolicyTest {
                     INSERT INTO task_sync_state (task_id, measurement_status, synced_updated_at)
                     VALUES ('$id', 'INSUFFICIENT_DATA', '$SEEDED_AT')
                     """,
+                )
+            }
+            db.version = 11
+        }
+    }
+
+    private fun seedVersion11ReminderDatabase() {
+        val file = context.getDatabasePath(DB_NAME)
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            VERSION_11_DDL.forEach(db::execSQL)
+            REMINDER_SEEDS.entries.forEachIndexed { index, (id, seed) ->
+                db.execSQL(
+                    """
+                    INSERT INTO tasks
+                        (id, title, parent_id, status, sort_order, created_at, updated_at, deleted_at,
+                         planned_for, remind_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    arrayOf<Any?>(
+                        id, "task $id", seed.parentId, seed.status, 1024L * (index + 1), SEEDED_AT, SEEDED_AT,
+                        seed.deletedAt, seed.plannedFor, seed.remindAt,
+                    ),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO task_sync_state (task_id, measurement_status, synced_updated_at)
+                    VALUES (?, 'INSUFFICIENT_DATA', ?)
+                    """,
+                    arrayOf(id, SEEDED_AT),
                 )
             }
             db.version = 11
@@ -478,6 +620,16 @@ class DatabaseMigrationPolicyTest {
         val database = buildUntangleDatabase(context, DB_NAME)
         return try {
             database.openHelper.writableDatabase.query(TASK_ROWS_SQL).use { it.toTaskRows() }
+        } finally {
+            database.close()
+        }
+    }
+
+    // `TASK_ROWS_SQL` 은 version 11 읽기에도 쓰여 `planned_time` 을 더할 수 없다.
+    private fun migrateAndReadPlannedRows(): Map<String, PlannedRow> {
+        val database = buildUntangleDatabase(context, DB_NAME)
+        return try {
+            database.openHelper.writableDatabase.query(PLANNED_ROWS_SQL).use { it.toPlannedRows() }
         } finally {
             database.close()
         }
@@ -503,6 +655,28 @@ class DatabaseMigrationPolicyTest {
             listOf("revived", "archived-deleted", "active-parent", "archived-child", "done-parent", "revived-child")
         const val TASK_ROWS_SQL =
             "SELECT id, status, completed_at, updated_at, planned_for, remind_at, edited_at FROM tasks"
+        const val PLANNED_ROWS_SQL = "SELECT id, planned_for, planned_time, remind_at, updated_at FROM tasks"
+
+        val REMINDER_SEEDS = linkedMapOf(
+            "undated" to ReminderSeed(plannedFor = null, remindAt = "2026-10-05T06:00:00.000Z"),
+            "other-day" to ReminderSeed(plannedFor = "2026-10-04", remindAt = "2026-10-04T16:00:00.000Z"),
+            "with-seconds" to ReminderSeed(plannedFor = null, remindAt = "2026-10-05T06:00:30.000Z"),
+            "done-past" to ReminderSeed(
+                plannedFor = "2026-06-01",
+                remindAt = "2026-06-01T00:30:00.000Z",
+                status = "done",
+            ),
+            "archived-past" to ReminderSeed(
+                plannedFor = null,
+                remindAt = "2026-05-31T23:30:00.000Z",
+                status = "archived",
+            ),
+            "deleted" to ReminderSeed(plannedFor = null, remindAt = "2026-10-05T06:00:00.000Z", deletedAt = DELETED_AT),
+            "child" to ReminderSeed(plannedFor = null, remindAt = "2026-10-05T06:00:00.000Z", parentId = "undated"),
+            "no-reminder" to ReminderSeed(plannedFor = "2026-06-01", remindAt = null),
+            "unreadable" to ReminderSeed(plannedFor = "2026-06-01", remindAt = "not-a-timestamp"),
+        )
+        val MOVED_REMINDER_IDS = listOf("undated", "other-day", "with-seconds", "done-past", "archived-past")
 
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
@@ -602,6 +776,35 @@ private data class TaskRow(
     val remindAt: String?,
     val editedAt: String?,
 )
+
+private data class ReminderSeed(
+    val plannedFor: String?,
+    val remindAt: String?,
+    val status: String = "active",
+    val parentId: String? = null,
+    val deletedAt: String? = null,
+)
+
+private data class PlannedRow(
+    val plannedFor: String?,
+    val plannedTime: String?,
+    val remindAt: String?,
+    val updatedAt: String,
+)
+
+private fun Cursor.toPlannedRows(): Map<String, PlannedRow> = buildMap {
+    while (moveToNext()) {
+        put(
+            getString(0),
+            PlannedRow(
+                plannedFor = getString(1),
+                plannedTime = getString(2),
+                remindAt = getString(3),
+                updatedAt = getString(4),
+            ),
+        )
+    }
+}
 
 private fun Cursor.toTaskRows(): Map<String, TaskRow> = buildMap {
     while (moveToNext()) {

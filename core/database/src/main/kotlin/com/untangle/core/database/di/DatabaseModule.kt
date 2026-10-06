@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.untangle.core.common.time.toPlannedTimeKey
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.dao.FocusRecordDao
@@ -16,6 +17,9 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import javax.inject.Singleton
 
 @Module
@@ -150,6 +154,30 @@ private val MIGRATION_11_12 = object : Migration(11, 12) {
             "UPDATE tasks SET status = 'active', completed_at = NULL, " +
                 "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
                 "WHERE parent_id IS NULL AND status = 'archived' AND deleted_at IS NULL",
+        )
+        db.moveRemindersToPlannedDateTime()
+    }
+}
+
+// 못 읽는 값은 건너뛴다: 알림 예약도 건너뛰어 울리지 않으니 옮길 것이 없고, 던지면 DB가 열리지 않는다.
+// 상태로 가르지 않는다: 완료·지난 알림은 예약이 보지 않아 옮겨도 다시 울리지 않는다.
+private fun SupportSQLiteDatabase.moveRemindersToPlannedDateTime() {
+    val reminders = query(
+        "SELECT id, remind_at FROM tasks " +
+            "WHERE parent_id IS NULL AND deleted_at IS NULL AND remind_at IS NOT NULL",
+    ).use { cursor ->
+        buildList { while (cursor.moveToNext()) add(cursor.getString(0) to cursor.getString(1)) }
+    }
+    for ((id, remindAt) in reminders) {
+        val local = runCatching { Instant.parse(remindAt).atZone(ZoneId.systemDefault()) }.getOrNull() ?: continue
+        execSQL(
+            "UPDATE tasks SET planned_for = ?, planned_time = ?, " +
+                "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+            arrayOf(
+                local.toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE),
+                local.toLocalTime().toPlannedTimeKey(),
+                id,
+            ),
         )
     }
 }
