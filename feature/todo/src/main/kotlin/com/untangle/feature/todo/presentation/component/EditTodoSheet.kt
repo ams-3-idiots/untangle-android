@@ -82,6 +82,7 @@ import com.untangle.core.designsystem.component.UntangleToggle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.ClockWheelPopup
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
@@ -542,7 +543,7 @@ private fun ReminderTimeRow(
                 },
             )
             if (wheelOpen) {
-                ReminderWheelPopup(
+                ClockWheelPopup(
                     time = remindAt,
                     onSelect = { onIntent(TodoContract.Intent.DraftReminderChanged(it)) },
                     onDismissRequest = { wheelOpen = false },

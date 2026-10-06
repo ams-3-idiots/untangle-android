@@ -15,6 +15,7 @@ import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import com.untangle.feature.plan.presentation.util.weekOf
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 private const val NOW_LINE_VIEWPORT_FRACTION = 1f / 3f
 private const val DEFAULT_SCROLL_MINUTE = 9 * 60
@@ -29,6 +30,9 @@ internal interface PlanContract {
         val datesWithTasks: Set<LocalDate> = emptySet(),
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
+        // 프로세스마다 달라 입력 시트의 rememberSaveable 키를 가른다 — add는 프로세스 데스 뒤 null로 시작하는데
+        // 시트 상태만 복원되면 죽기 전 초안과 열린 날짜 시트가 다음 열림에 되살아난다.
+        val addSheetKey: Long = System.nanoTime(),
         val anytimeCollapsed: Boolean = false,
     ) : BaseContract.State {
         val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
@@ -102,6 +106,7 @@ internal interface PlanContract {
 
         data class SubmitAdd(val title: String, val memo: String?) : Intent
 
+        data class ConfirmAddSchedule(val day: LocalDate, val startTime: LocalTime?) : Intent
         data object ToggleAnytime : Intent
     }
 
@@ -122,6 +127,7 @@ internal interface PlanContract {
 
         data class AddMinutesChanged(val minutes: Int?) : Event
 
+        data class AddScheduleChanged(val day: LocalDate, val startTime: LocalTime?) : Event
         data class AnytimeCollapsedLoaded(val collapsed: Boolean) : Event
     }
 

@@ -32,4 +32,14 @@
     <string name="plan_snackbar_check_failed">완료를 저장하지 못했어요</string>
     <string name="plan_snackbar_add_failed">할 일을 추가하지 못했어요</string>
     <string name="plan_snackbar_reminder_past">이미 지난 시각이라 알림을 저장하지 않았어요</string>
+    <string name="plan_date_sheet_title">날짜</string>
+    <string name="plan_date_sheet_next_week">다음 주</string>
+    <string name="plan_date_sheet_time">시간</string>
+    <string name="plan_date_sheet_remind">알림</string>
+    <string name="plan_date_sheet_none">없음</string>
+    <string name="plan_date_sheet_cd_close">닫기</string>
+    <string name="plan_date_sheet_cd_confirm">확인</string>
+    <string name="plan_date_sheet_cd_prev_month">이전 달</string>
+    <string name="plan_date_sheet_cd_next_month">다음 달</string>
+    <string name="plan_date_sheet_cd_clear_time">시작 시각 지우기</string>
 </resources>
