@@ -98,6 +98,10 @@ internal class PlanViewModel @Inject constructor(
                 dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime, intent.remindBeforeMinutes))
             PlanContract.Intent.ToggleAnytime -> toggleAnytime()
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
+            is PlanContract.Intent.OpenFromReminder -> {
+                dispatch(PlanContract.Event.AddClosed)
+                openTask(intent.id, fromReminder = true)
+            }
 
             is PlanContract.Intent.DraftTitleChanged ->
                 updateDraft { it.copy(title = intent.title) }
@@ -209,12 +213,20 @@ internal class PlanViewModel @Inject constructor(
         requestedDay.value = day
     }
 
-    private fun openTask(id: String) {
+    private fun openTask(id: String, fromReminder: Boolean = false) {
         openJob?.cancel()
         // 이미 열린 블록을 다시 누르면 다시 읽지 않는다 — 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
         if (currentState.edit?.origin?.id == id) return
         openJob = viewModelScope.launch {
-            val task = planRepository.getTaskDetail(id) ?: return@launch
+            val task = planRepository.getTaskDetail(id)
+            if (task == null) {
+                if (fromReminder) {
+                    dispatch(PlanContract.Event.EditClosed)
+                    setSideEffect(PlanContract.SideEffect.OpenTodoFromReminder(id))
+                }
+                return@launch
+            }
+            if (fromReminder) selectDay(task.plannedFor)
             dispatch(PlanContract.Event.EditOpened(PlanEditUiState(origin = task, draft = task)))
             val isSplit = task.subtasks.isNotEmpty()
             analyticsHelper.logPlanTaskDetailViewed(taskId = task.id, isSample = task.isSample, isSplit = isSplit)
