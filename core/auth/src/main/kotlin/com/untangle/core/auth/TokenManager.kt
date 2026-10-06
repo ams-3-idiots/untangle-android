@@ -1,10 +1,10 @@
 package com.untangle.core.auth
 
+import android.os.Build
 import com.untangle.core.auth.local.AuthTokenStore
 import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
-import com.untangle.core.common.device.DEVICE_INFO
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.error.HttpResponseException
 import kotlinx.coroutines.CoroutineScope
@@ -219,3 +219,6 @@ class TokenManager internal constructor(
     }
 
 }
+
+// feature:login dev `TestLoginImpl`과 같은 포맷이어야 서버 세션 목록에서 한 기기로 읽힌다.
+private val DEVICE_INFO = "Android ${Build.VERSION.RELEASE} / ${Build.MODEL}"
