@@ -9,7 +9,7 @@
 ## 여기 두는 것 — 수명 경계 = 파일 경계
 | 파일 | qualifier | 수명 | 담는 것 | 초기화 |
 | --- | --- | --- | --- | --- |
-| `untangle_user` | `@UserDataStore` | 계정 | 피드백 요청 마커·홈 카드 뷰의 덮어쓰기 값(`StoredHomeCardState`)·동기화 기록 | 앱 초기화가 `clearFeedbackPrompt()`로 마커 두 키만 지운다. 홈 카드·동기화 키는 아무도 지우지 않는다. 옛 토큰 세 키는 `core:auth` 마이그레이션이 `clearLegacySession()`으로 지운다 |
+| `untangle_user` | `@UserDataStore` | 계정 | 피드백 요청 마커·홈 카드 뷰의 덮어쓰기 값(`StoredHomeCardState`)·계획 탭 언제든지 줄 접힘(`planAnytimeCollapsed`)·동기화 기록 | 앱 초기화가 `clearFeedbackPrompt()`로 마커 두 키를, `clearPlanAnytimeCollapsed()`로 접힘 값을 지운다. 홈 카드·동기화 키는 아무도 지우지 않는다. 옛 토큰 세 키는 `core:auth` 마이그레이션이 `clearLegacySession()`으로 지운다 |
 | `untangle_settings` | `@SettingsDataStore` | 기기 | 세션 리플레이 수집 여부·알림 권한 요청 횟수·리마인더 토글 | **없음**(어느 경로도 지우지 않는다) |
 | `untangle_install` | `@InstallDataStore` | 설치 | 유입 경로 캡처 마커·온보딩 완료 판정 마커 | **없음** |
 
@@ -25,6 +25,7 @@
 | `feedbackPrompt*` | `feature:todo`, `feature:settings`(앱 초기화의 `clearFeedbackPrompt()` — 지우기만) | `feature:todo` |
 | `home*`(`StoredHomeCardState` 여섯 키) | `feature:todo` | `feature:todo` — 여섯이 한 묶음이라 Flow 하나로 읽는다. `queueDay`가 나머지 다섯의 유효 여부를 정하므로 따로 읽지 않는다. `homeSentBackCounts`는 행동 id → 횟수 맵을 피처가 정한 형식(JSON)으로 직렬화한 문자열이고, 이 모듈은 그 안을 해석하지 않는다. **앱 초기화가 지우지 않는다**: 가리키는 `tasks` 행이 함께 사라져 남은 id는 읽는 쪽 판정에서 걸러지고 날짜 키도 하루 뒤면 무효다 |
 | `lastSyncedAccountId`·`lastSyncSuccessAt` | `feature:sync`(`markTaskSyncSuccess`) | `feature:sync`(`lastSyncedAccountId`만 — 실행 시작 때 현재 계정과 비교). **앱 초기화가 지우지 않는다**: 초기화가 절반만 끝나 Room 행이 남은 때 계정 불일치를 알아볼 근거다 |
+| `planAnytimeCollapsed` | `feature:plan`, `feature:settings`(앱 초기화의 `clearPlanAnytimeCollapsed()` — 지우기만) | `feature:plan` |
 | `sessionRecordingEnabled` | `feature:settings` | `core:analytics`(`feature:settings`의 `PrefsSessionRecordingPreference` 바인딩 경유) |
 | `notificationPermissionRequestCount` | `:app`, `feature:settings` | 같음 — 진입점을 구분하지 않는 하나의 카운터 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |

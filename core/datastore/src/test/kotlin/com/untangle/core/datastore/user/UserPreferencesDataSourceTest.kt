@@ -37,6 +37,7 @@ class UserPreferencesDataSourceTest {
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
         val HOME_NOW_TASK_ID = stringPreferencesKey("homeNowTaskId")
         val HOME_SENT_BACK_COUNTS = stringPreferencesKey("homeSentBackCounts")
+        val PLAN_ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
 
         val SESSION = StoredSession(
             accessToken = "access-1",
@@ -85,6 +86,18 @@ class UserPreferencesDataSourceTest {
         source.setFeedbackPromptClosed()
 
         assertThat(source.feedbackPromptClosed.first()).isTrue()
+    }
+
+    @Test
+    fun planAnytimeCollapsed_roundTripsUnderItsWireKey() = runTest {
+        assertThat(source.planAnytimeCollapsed.first()).isFalse()
+
+        source.setPlanAnytimeCollapsed(true)
+        assertThat(source.planAnytimeCollapsed.first()).isTrue()
+        assertThat(dataStore.data.first()[PLAN_ANYTIME_COLLAPSED]).isTrue()
+
+        source.setPlanAnytimeCollapsed(false)
+        assertThat(source.planAnytimeCollapsed.first()).isFalse()
     }
 
     @Test
@@ -147,6 +160,17 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[HOME_NOW_TASK_ID]).isEqualTo("a")
         assertThat(source.lastSyncedAccountId.first()).isEqualTo("user-1")
         assertThat(source.lastSyncSuccessAt.first()).isEqualTo("2026-10-05T00:00:00.000Z")
+    }
+
+    @Test
+    fun clearPlanAnytimeCollapsed_removesOnlyThatKey() = runTest {
+        source.setPlanAnytimeCollapsed(true)
+        source.setFeedbackPromptDay("2026-08-05")
+
+        source.clearPlanAnytimeCollapsed()
+
+        assertThat(dataStore.data.first()[PLAN_ANYTIME_COLLAPSED]).isNull()
+        assertThat(source.feedbackPromptDay.first()).isEqualTo("2026-08-05")
     }
 
     /** 뒷 카드 탭은 지금·다음과 횟수를 한 edit 으로, 완료·고르기는 횟수를 모른 채 쓴다. */

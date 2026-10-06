@@ -120,6 +120,16 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
+    val planAnytimeCollapsed: Flow<Boolean> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[PLAN_ANYTIME_COLLAPSED] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setPlanAnytimeCollapsed(collapsed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[PLAN_ANYTIME_COLLAPSED] = collapsed
+        }
+    }
+
     /**
      * 서버 동기화에 마지막으로 성공한 계정; null = 이 기기에서 아직 성공한 적 없음. 실행을 시작할
      * 때 현재 계정과 비교해 다르면 동기화 상태를 비운다.
@@ -150,6 +160,10 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
+    suspend fun clearPlanAnytimeCollapsed() {
+        dataStore.edit { prefs -> prefs.remove(PLAN_ANYTIME_COLLAPSED) }
+    }
+
     private fun Preferences.toStoredSession(): StoredSession? {
         val accessToken = this[ACCESS_TOKEN].orEmpty()
         val refreshToken = this[REFRESH_TOKEN].orEmpty()
@@ -172,6 +186,7 @@ class UserPreferencesDataSource @Inject constructor(
         val HOME_QUEUE_DAY = stringPreferencesKey("homeQueueDay")
         val HOME_VIEW_MODE = stringPreferencesKey("homeViewMode")
         val HOME_SENT_BACK_COUNTS = stringPreferencesKey("homeSentBackCounts")
+        val PLAN_ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
         val LAST_SYNCED_ACCOUNT_ID = stringPreferencesKey("lastSyncedAccountId")
         val LAST_SYNC_SUCCESS_AT = stringPreferencesKey("lastSyncSuccessAt")
     }

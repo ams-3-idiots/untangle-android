@@ -14,17 +14,21 @@
 - 문자열 키 접두는 `plan_`.
 
 ## 데이터
-- ViewModel은 `domain/repository/PlanRepository` 인터페이스만 본다. 구현 `PlanRepositoryImpl`(`data/repository`)이 하루 목록은 `TaskDao.observePlanDay` 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮기고, `data/di/PlanRepositoryModule`이 바인딩한다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`가 한다.
+- ViewModel은 `domain/repository/PlanRepository` 인터페이스만 본다. 구현 `PlanRepositoryImpl`(`data/repository`)이 하루 목록은 `TaskDao.observePlanDay` 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮기고, `data/di/PlanRepositoryModule`이 바인딩한다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`와 `anytimeUiState`가 한다. 스트림은 `created_at` 순이라 `toPlanTasks()`가 상위 할 일을 할 일 탭 순서로 정렬한다 — 정본은 `TaskDao.observeHome`·`TodoHomeUiState.toUiState`이고 feature 간 의존 금지라 복제했으니 한쪽을 바꾸면 같이 바꾼다.
 - 날짜 줄의 점은 하루 목록과 다른 스트림이다. `observeDaysWithTasks`(`TaskDao.observeDaysWithParents`)가 이번 주 7일 가운데 상위 할 일(active·done, 완료만 있어도)이 있는 날짜만 낸다. 일주일치 행을 하루 목록 조회로 읽지 않는다.
 - 화면을 그리려고 정하는 값은 domain에 두지 않는다. `PlanTask`는 블록 길이를 모르고 `estimatedMinutes`와 `subtaskMinutesSum`만 싣는다. 이 계산은 `presentation/util`에 모으고 파일을 역할로 나눈다: 블록 길이 `BlockMinutes.kt`(`blockMinutes`), 겹침 칸 배치 `BlockPlacement.kt`(`placeBlocks`), 분↔dp 좌표 `TimelineGeometry.kt`. 컴포저블(`PlanHeader`·`WeekStrip`·`DayTimeline`)은 `presentation/component`에 둔다.
 - 체크는 `transitionStatusOfPlannedParent`로 쓴다. `status`·`completed_at`·`updated_at`만 바꾸고 `edited_at`은 그대로다. 날짜 인자는 화면의 `day`가 아니라 그 할 일의 `plannedFor`다 — 전날 행에 `day`를 넘기면 WHERE에 걸리지 않아 체크가 무시된다.
 - 생성은 `PlanRepository.addTask` 한 번이다. `TransactionRunner` 안에서 `nextSortOrder`·`upsert`(`plannedFor`·`plannedTime`은 null로 넣는다) 뒤 `TaskDao.setPlannedDateTime`으로 날짜·시각을 쓴다 — 날짜·시각을 쓰는 길이 둘이 되면 한쪽이 날짜만 바꿔 옛 시각이 새 날짜와 함께 서버로 간다. 지난 `remindAt`은 null로 쓰고 `AddedPlanTask.isReminderRejected`로 거절을 돌려주며 할 일은 만든다(할 일 탭의 `setRemindAt` 검사와 별개다).
-- `PlanTask.startTime`은 `tasks`에 시작 시각 칸이 생기기 전까지 매퍼가 늘 null을 넣는다. 그동안 실제 화면에는 블록이 보이지 않는다.
+- `PlanTask.startTime`은 매퍼가 `planned_time`을 읽어 채운다.
 
 ## 입력 시트
 - 열림 상태와 날짜·시작 시각·소요시간 초안은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 제목·메모 초안이 사라지는 것이 의도라 State로 올리지 않는다.
 - 저장 결과 문구(`ShowMessage`)는 시트를 닫은 뒤에 낸다 — 시트는 별도 window라 먼저 내면 app의 스낵바가 그 뒤에 깔린다.
 - 헤더 ⋯·+ 버튼은 `core:designsystem`의 `UntangleHeaderActionButton`, 칩은 `core:ui`의 `AttributeChip`·`MemoToggleChip`·`EstimatePickerChip`이다. 같은 버튼·칩을 이 모듈에 다시 만들지 않는다.
+
+## 언제든지 줄
+- 고른 날(`day`)에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`).
+- 접힘 값은 `selectedDay`와 달리 기기에 저장한다. 날짜와 무관한 boolean 하나이고 `PlanRepository.observeAnytimeCollapsed`가 `core:datastore`의 `UserPreferencesDataSource`(`untangle_user`)를 감싼다.
 
 ## 계측
 - 체크 성공 시 `task_status_changed`를 `source="plan"`으로 보낸다(`PlanAnalytics.kt`).
@@ -33,8 +37,8 @@
 ## Route·화면 상태
 - 고른 날짜는 Activity 범위 ViewModel 메모리에만 두고 기기에 저장하지 않는다(제품 결정). 앱을 새로 시작하면 다시 오늘이다.
 - 초기 스크롤은 레이아웃 전에 계산해 `ScrollState`의 초기값으로 준다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다.
-- 배치·날짜 줄·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
+- 배치·날짜 줄·언제든지 줄(`anytime`)·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
 
 ## 의존성
-- `core:database`는 `TaskDao`를 읽고 쓰고 `TransactionRunner`로 쓰기를 묶으려고 선언한다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity`)뿐이다.
+- `core:database`는 `TaskDao`를 읽고 쓰고 `TransactionRunner`로 쓰기를 묶으려고 선언한다. `core:datastore`는 언제든지 줄의 접힘 값 하나를 읽고 쓰려고 선언한다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity`)뿐이다.
 - 금지: 다른 `feature:*`, `app`.
