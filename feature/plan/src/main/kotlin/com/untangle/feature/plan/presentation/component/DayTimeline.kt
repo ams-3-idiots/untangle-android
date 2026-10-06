@@ -30,6 +30,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawOutline
@@ -65,6 +66,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
 private val GridLineColor = Color(0xFFECECF1)
@@ -86,8 +88,8 @@ private val EdgeScrollBand = 48.dp
 private const val EDGE_DWELL_MS = 300L
 private val EdgeScrollSpeed = 320.dp
 internal const val DRAG_SOURCE_ALPHA = 0.3f
-private val DropZoneStrokeWidth = 1.dp
-private val DropZoneDash = 4.dp
+internal val DropZoneStrokeWidth = 1.dp
+internal val DropZoneDash = 4.dp
 
 @Composable
 internal fun DayTimeline(
@@ -124,6 +126,22 @@ internal fun DayTimeline(
                 snapshotFlow { scrollState.isScrollInProgress }
                     .filter { !it }
                     .collect { currentOnIntent(PlanContract.Intent.SaveScroll(day, scrollState.value)) }
+            }
+
+            // 언제든지 줄 높이가 바뀌어 뷰포트 위가 움직이면 같은 만큼 스크롤해 내용의 화면 위치를 지킨다(화면 y = top - scroll + 오프셋).
+            // 플링을 끊지 않도록 dispatchRawDelta를 쓰고, isScrollInProgress가 안 바뀌므로 저장을 직접 보낸다.
+            LaunchedEffect(scrollState) {
+                var previousTop: Float? = null
+                snapshotFlow { drag.viewport.takeIf { it != Rect.Zero }?.top }
+                    .filterNotNull()
+                    .collect { top ->
+                        val previous = previousTop
+                        previousTop = top
+                        if (previous != null && top != previous) {
+                            scrollState.dispatchRawDelta(top - previous)
+                            currentOnIntent(PlanContract.Intent.SaveScroll(day, scrollState.value))
+                        }
+                    }
             }
 
             DisposableEffect(Unit) { onDispose { drag.clear() } }

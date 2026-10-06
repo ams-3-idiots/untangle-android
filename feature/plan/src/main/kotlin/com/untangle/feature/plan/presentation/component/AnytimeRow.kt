@@ -62,8 +62,6 @@ private val CardContentEnd = 10.dp
 private val CardCheckboxSize = 20.dp
 private val DropZoneInsetX = 12.dp
 private val DropZoneInsetY = 2.dp
-private val DropZoneStrokeWidth = 1.dp
-private val DropZoneDash = 4.dp
 
 internal val AnytimeCardHeight = 34.dp
 internal val AnytimeCardShape = RoundedCornerShape(8.dp)
