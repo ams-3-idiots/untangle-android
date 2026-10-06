@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.presentation.component.AnytimeRow
+import com.untangle.feature.plan.presentation.component.BlockDragOverlay
+import com.untangle.feature.plan.presentation.component.BlockDragState
 import com.untangle.feature.plan.presentation.component.DayTimeline
 import com.untangle.feature.plan.presentation.component.EditTaskSheet
 import com.untangle.feature.plan.presentation.component.PlanAddSheet
@@ -29,50 +31,55 @@ internal fun PlanScreen(
     state: PlanContract.State,
     onIntent: (PlanContract.Intent) -> Unit,
     modifier: Modifier = Modifier,
+    drag: BlockDragState = remember { BlockDragState() },
 ) {
     val colors = UntangleTheme.colors
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background.gray)
-            .statusBarsPadding(),
-    ) {
-        PlanHeader(
-            selectedDay = state.selectedDay,
-            onOpenSettings = { onIntent(PlanContract.Intent.OpenSettings) },
-            onOpenAdd = { onIntent(PlanContract.Intent.OpenAdd) },
-        )
-        WeekStrip(
-            days = state.weekDays,
-            onSelectDay = { onIntent(PlanContract.Intent.SelectDay(it)) },
-            modifier = Modifier.padding(top = SectionGap),
-        )
-        Box(
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .padding(top = SectionGap)
-                .fillMaxWidth()
-                .height(UntangleTheme.dimens.hairline)
-                .background(colors.line.normal),
-        )
-        val anytime = remember(state.day, state.tasks, state.anytimeCollapsed) { state.anytime }
-        // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
-        if (anytime != null) {
-            key(state.day) {
-                AnytimeRow(
-                    anytime = anytime,
-                    onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
-                    onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
-                    onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
-                )
+                .fillMaxSize()
+                .background(colors.background.gray)
+                .statusBarsPadding(),
+        ) {
+            PlanHeader(
+                selectedDay = state.selectedDay,
+                onOpenSettings = { onIntent(PlanContract.Intent.OpenSettings) },
+                onOpenAdd = { onIntent(PlanContract.Intent.OpenAdd) },
+            )
+            WeekStrip(
+                days = state.weekDays,
+                onSelectDay = { onIntent(PlanContract.Intent.SelectDay(it)) },
+                modifier = Modifier.padding(top = SectionGap),
+            )
+            Box(
+                modifier = Modifier
+                    .padding(top = SectionGap)
+                    .fillMaxWidth()
+                    .height(UntangleTheme.dimens.hairline)
+                    .background(colors.line.normal),
+            )
+            val anytime = remember(state.day, state.tasks, state.anytimeCollapsed) { state.anytime }
+            // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
+            if (anytime != null) {
+                key(state.day) {
+                    AnytimeRow(
+                        anytime = anytime,
+                        onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
+                        onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                        onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
+                    )
+                }
             }
+            DayTimeline(
+                state = state,
+                onIntent = onIntent,
+                onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
+                drag = drag,
+                modifier = Modifier.weight(1f),
+            )
         }
-        DayTimeline(
-            state = state,
-            onIntent = onIntent,
-            onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
-            modifier = Modifier.weight(1f),
-        )
+        BlockDragOverlay(drag)
     }
 
     state.add?.let { add ->

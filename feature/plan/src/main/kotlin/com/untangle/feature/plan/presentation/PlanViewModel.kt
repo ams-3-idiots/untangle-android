@@ -11,8 +11,11 @@ import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.feature.plan.R
+import com.untangle.feature.plan.domain.model.DroppedAtWrite
+import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
 import com.untangle.feature.plan.logPlanReminderChanged
@@ -31,6 +34,7 @@ import com.untangle.feature.plan.presentation.util.withSchedule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Duration
 import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -88,6 +92,7 @@ internal class PlanViewModel @Inject constructor(
             PlanContract.Intent.Resumed -> dispatch(PlanContract.Event.TodayRefreshed(planRepository.today()))
             is PlanContract.Intent.SelectDay -> selectDay(intent.day)
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
+            is PlanContract.Intent.DropTask -> dropTask(intent.taskId, intent.startTime)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
             PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.Navigate(SettingsRoute))
             PlanContract.Intent.OpenAdd -> openAdd()
@@ -344,6 +349,29 @@ internal class PlanViewModel @Inject constructor(
                 }
                 .onFailure {
                     setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
+                }
+        }
+    }
+
+    private fun dropTask(taskId: String, startTime: LocalTime) {
+        val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
+        viewModelScope.launch {
+            runCatchingCancellable {
+                planRepository.placeTask(
+                    task.id,
+                    task.plannedFor,
+                    startTime,
+                    EstimatedMinutesWrite.Keep,
+                    ReminderMove.Shift,
+                    DroppedAtWrite.Stamp,
+                )
+            }
+                .onSuccess { placed ->
+                    if (placed == null) setSideEffect(PlanContract.SideEffect.DropFailed(task.id))
+                }
+                .onFailure {
+                    crashReporter.recordException(it)
+                    setSideEffect(PlanContract.SideEffect.DropFailed(task.id))
                 }
         }
     }

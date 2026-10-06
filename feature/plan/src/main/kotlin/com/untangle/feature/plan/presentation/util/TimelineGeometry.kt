@@ -7,6 +7,8 @@ internal const val META_MIN_HEIGHT_DP = 45f
 
 internal fun minutesToDp(minutes: Int): Float = minutes * HOUR_HEIGHT_DP / 60f
 
+internal fun dpToMinutes(dp: Float): Float = dp * 60f / HOUR_HEIGHT_DP
+
 internal fun blockTopDp(startMinute: Int): Float = minutesToDp(startMinute) + BLOCK_INSET_DP
 
 internal fun blockHeightDp(lengthMinutes: Int): Float =

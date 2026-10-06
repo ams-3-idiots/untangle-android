@@ -16,7 +16,7 @@
 ## 데이터
 - ViewModel은 `domain/repository/PlanRepository` 인터페이스만 본다. 구현 `PlanRepositoryImpl`(`data/repository`)이 하루 목록은 `TaskDao.observePlanDay`(`PlanDayRow`) 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮기며(상위 행의 `droppedAt`을 `PlanTask.droppedAt`에 싣는다), `data/di/PlanRepositoryModule`이 바인딩한다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`와 `anytimeUiState`가 한다. 스트림은 `created_at` 순이라 `toPlanTasks()`가 상위 할 일을 할 일 탭 순서로 정렬한다 — 정본은 `TaskDao.observeHome`·`TodoHomeUiState.toUiState`이고 feature 간 의존 금지라 복제했으니 한쪽을 바꾸면 같이 바꾼다.
 - 날짜 줄의 점은 하루 목록과 다른 스트림이다. `observeDaysWithTasks`(`TaskDao.observeDaysWithParents`)가 이번 주 7일 가운데 상위 할 일(active·done, 완료만 있어도)이 있는 날짜만 낸다. 일주일치 행을 하루 목록 조회로 읽지 않는다.
-- 화면을 그리려고 정하는 값은 domain에 두지 않는다. `PlanTask`는 블록 길이를 모르고 `estimatedMinutes`와 `subtaskMinutesSum`만 싣는다. 이 계산은 `presentation/util`에 모으고 파일을 역할로 나눈다: 블록 길이 `BlockMinutes.kt`(`blockMinutes`), 겹침 칸 배치 `BlockPlacement.kt`(`placeBlocks`), 분↔dp 좌표 `TimelineGeometry.kt`. 컴포저블(`PlanHeader`·`WeekStrip`·`DayTimeline`)은 `presentation/component`에 둔다.
+- 화면을 그리려고 정하는 값은 domain에 두지 않는다. `PlanTask`는 블록 길이를 모르고 `estimatedMinutes`와 `subtaskMinutesSum`만 싣는다. 이 계산은 `presentation/util`에 모으고 파일을 역할로 나눈다: 블록 길이 `BlockMinutes.kt`(`blockMinutes`), 겹침 칸 배치 `BlockPlacement.kt`(`placeBlocks`), 분↔dp 좌표 `TimelineGeometry.kt`, 놓을 시작 분 `BlockDrop.kt`(`dropStartMinute`). 컴포저블(`PlanHeader`·`WeekStrip`·`DayTimeline`)은 `presentation/component`에 둔다.
 - `placeBlocks`의 기본 칸 순서는 `droppedAt ?: createdAt`, `id`다. 끌어 놓은 적 없는 행(`droppedAt`이 null)은 만든 시각으로 선다. 언제든지 줄은 `droppedAt`을 쓰지 않는다.
 - 체크는 `transitionStatusOfPlannedParent`로 쓴다. `status`·`completed_at`·`updated_at`만 바꾸고 `edited_at`은 그대로다. 날짜 인자는 화면의 `day`가 아니라 그 할 일의 `plannedFor`다 — 전날 행에 `day`를 넘기면 WHERE에 걸리지 않아 체크가 무시된다.
 - 생성은 `PlanRepository.addTask` 한 번이다. `TransactionRunner` 안에서 `nextSortOrder`·`upsert`(`plannedFor`·`plannedTime`은 null로 넣는다) 뒤 `TaskDao.setPlannedDateTime`으로 날짜·시각을 쓴다 — 날짜·시각을 쓰는 길이 둘이 되면 한쪽이 날짜만 바꿔 옛 시각이 새 날짜와 함께 서버로 간다. 지난 `remindAt`은 null로 쓰고 `AddedPlanTask.isReminderRejected`로 거절을 돌려주며 할 일은 만든다(할 일 탭의 `setRemindAt` 검사와 별개다).
@@ -48,6 +48,13 @@
 - 저장·삭제는 `NonCancellable`로 끝까지 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고, 쪼개기·작업 시작의 이동은 쓰기가 끝난 뒤에 낸다 — 열린 `ModalBottomSheet`는 자체 window라 챗 오버레이 위를 덮고, 챗은 진입 때 제목을 한 번만 읽는다. 저장 직전 재확인에서 할 일이 사라졌으면(null) 이동하지 않는다.
 - ViewModel은 Activity 범위라 엔트리가 pop돼도 `state.edit`이 남는다. `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보내고 회전(`isChangingConfigurations`)에서는 보내지 않는다 — 안 닫으면 알림·위젯 탭이 엔트리를 pop한 뒤 이 탭을 다시 열 때 낡은 시트가 뜬다.
 - 쪼개기는 `ChatRoute`(`is_sample`이면 `splitIntro = true`, `source`는 `detail_split`·`detail_split_more`), 작업 시작은 `TimerRoute`를 `SideEffect.Navigate`로 낸다.
+
+## 블록 끌기
+- 끄는 상태 `BlockDragState`(`presentation/component`)는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥐는 화면 상태다. ViewModel에는 놓을 때만 `Intent.DropTask`가 가고, 쓰기 실패와 행 없음은 `SideEffect.DropFailed(taskId)`로 돌아와 `PlanRoute`가 그 할 일의 놓은 상태만 지운다.
+- 놓은 자리 표시(`placedStartMinute`)는 `observeDay` 재방출로 그 할 일의 시작 분이 놓은 분과 같아지거나 할 일이 사라질 때까지 남는다 — 먼저 지우면 블록이 원래 자리로 튄다. 날짜가 바뀌거나 `DayTimeline`이 사라지면 `DisposableEffect`가 지운다.
+- 제스처 `blockDragGesture`는 길게 누르기를 인정한 뒤 `PointerEventPass.Initial`에서 소비한다. 이유는 `BlockDragGesture.kt` 상단 주석에 있다.
+- 들린 블록과 시각 라벨은 `PlanScreen` 최상위의 `BlockDragOverlay`에 그리고, 들린 블록·점선 영역·놓은 자리 표시는 `TimelineBlock.drawnAt`이 자정에서 자른다.
+- `BlockDropTest`는 `.claude/rules/code.md`의 테스트 범위 예외다.
 
 ## 계측
 - 체크 성공 시 `task_status_changed`를 `source="plan"`으로 보낸다(`PlanAnalytics.kt`).
