@@ -30,7 +30,7 @@
 - **챗 자동 오픈 허용 신호** — 여는 조건 판정과 프로세스당 1회 가드는 `feature:todo`가 쥐고, app은 "지금 띄워도 되는 상황인가"(`homeUncovered`)만 알려준다. app만 아는 사실 셋: ① 챗 오버레이가 이미 열려 있는가(방금 띄운 챗을 인자 없는 자동 오픈이 갈아치우는 경합 방지) ② 외부 Add·시트 닫기 요청이 대기 중인가(`pendingAddTodo`·`pendingDismissTodoSheets` — 요청한 표면을 챗이 덮지 않게) ③ 할 일 탭이 맨 위인가(`topKey == TodoRoute`) — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈되므로, 잠그지 않으면 계획 탭 위에서 빈 홈의 챗 자동 오픈과 피드백 시트가 뜬다. 값이 아니라 `State`로 넘긴다 — `NavDisplay`가 엔트리를 백스택 내용으로만 `remember`해서 `entry { }`가 캡처한 값은 갱신되지 않는다.
 - **스낵바 단일 호스팅** — `UntangleApp()`이 `SnackbarHostState` 하나를 소유하고 투명 `Scaffold` 슬롯에 건다. 피처는 직접 호스팅하지 않고 `onShowSnackbar` 콜백을 hoist 받는다(할 일·계획 탭 모두). 스낵바 모양은 designsystem `UntangleSnackbar`(Figma `Etc/Dialogue`) 하나가 정한다. **문서화된 예외**: Chat 오버레이 시트는 별도 window라 앱 호스트가 시트 뒤에 깔려 도달하지 못해 시트가 자기 스낵바를 호스팅한다.
 - `di/JankStatsModule` — 리스너는 매 프레임을 `core:ui`의 `JankReporter`(집계 버킷)로 위임한다(per-frame 로깅 없음). `MainActivity`가 onResume/onPause 토글 + onStop flush, `UntangleApp()`이 백스택 top·오버레이에 `TrackPageJank` 태깅.
-- `ScreenTransitions.kt` — 전환 3종을 한 파일에 모은다(목적지별 오버라이드를 두면 같은 back이 화면마다 다르게 보인다). 템포 값은 `UntangleTheme.motion` 토큰에서 오고 `ContentTransform` 조립만 여기 있다 — `core:designsystem`은 Nav3를 모른다.
+- `ui/ScreenTransitions.kt` — 전환 3종을 한 파일에 모은다(목적지별 오버라이드를 두면 같은 back이 화면마다 다르게 보인다). 템포 값은 `UntangleTheme.motion` 토큰에서 오고 `ContentTransform` 조립만 여기 있다 — `core:designsystem`은 Nav3를 모른다.
 - 앱 매니페스트·아이콘·테마 리소스, google-services 플러그인 적용.
 - **Meta SDK(`facebook-core`) 링크와 그 매니페스트 구성**(값별 근거는 `src/main`·`src/dev` 매니페스트 주석에 있다):
   - **격리 모듈이 없는 것이 결정**이다 — SDK가 자기 `FacebookInitProvider`로 초기화하고 구성은 매니페스트 meta-data로 읽어 **우리 코드가 참조할 심볼이 0개**다. `import com.facebook.`이 저장소 전역 **0건**인 것이 이 배치의 불변식이다 — 깨지는 순간 캡슐화할 대상이 생기므로 모듈 판단을 다시 해야 한다. 같은 이유로 `UntangleApplication`에 초기화 호출을 두지 않는다.
