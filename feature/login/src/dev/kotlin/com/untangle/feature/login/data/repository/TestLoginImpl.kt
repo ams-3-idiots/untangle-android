@@ -1,8 +1,8 @@
 package com.untangle.feature.login.data.repository
 
+import android.os.Build
 import android.util.Log
 import com.untangle.core.auth.AuthTokens
-import com.untangle.core.common.device.DEVICE_INFO
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.checkResponse
 import com.untangle.feature.login.BuildConfig
@@ -52,3 +52,6 @@ internal class TestLoginImpl @Inject constructor(
 }
 
 private const val AUTH_LOG_TAG = "UntangleAuth"
+
+// core:auth `TokenManager`와 같은 포맷이어야 서버 세션 목록에서 한 기기로 읽힌다.
+private val DEVICE_INFO = "Android ${Build.VERSION.RELEASE} / ${Build.MODEL}"
