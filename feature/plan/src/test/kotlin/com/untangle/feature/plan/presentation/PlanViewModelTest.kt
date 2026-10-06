@@ -4,6 +4,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.navigation.SettingsRoute
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.repository.PlanRepository
@@ -16,10 +17,12 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -42,12 +45,14 @@ class PlanViewModelTest {
 
     private var today = DAY
     private val tasksByDay = mutableMapOf<LocalDate, MutableStateFlow<List<PlanTask>>>()
+    private val datesWithTasks = MutableStateFlow<Set<LocalDate>>(emptySet())
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { repository.today() } answers { today }
         every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
+        every { repository.observeDaysWithTasks(any(), any()) } returns datesWithTasks
     }
 
     @After
@@ -61,6 +66,12 @@ class PlanViewModelTest {
         dayFlow(day).value = tasks.toList()
         return PlanViewModel(repository, analytics, crashReporter)
     }
+
+    private fun holdDay(day: LocalDate) = MutableSharedFlow<List<PlanTask>>(extraBufferCapacity = 1).also {
+        every { repository.observeDay(day) } returns it
+    }
+
+    private val PlanViewModel.state get() = uiState.value
 
     private val PlanViewModel.blocks get() = uiState.value.blocks
 
@@ -206,8 +217,7 @@ class PlanViewModelTest {
         assertThat(viewModel.block("late").topDp).isWithin(TOLERANCE).of(1380 * 52f / 60f + 2f)
         assertThat(viewModel.block("late").heightDp).isWithin(TOLERANCE).of(52f - 4f)
 
-        today = DAY.plusDays(1)
-        viewModel.handleIntent(PlanContract.Intent.Resumed)
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
 
         assertThat(viewModel.uiState.value.day).isEqualTo(DAY.plusDays(1))
         assertThat(viewModel.block("late").topDp).isWithin(TOLERANCE).of(2f)
@@ -351,29 +361,189 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `같은 날로 돌아오면 다시 구독하지 않는다`() {
+    fun `OpenSettings는 설정 화면으로 이동하는 사이드 이펙트를 낸다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenSettings)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(SettingsRoute))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `Resumed를 반복해도 같은 날을 다시 구독하지 않는다`() {
         val viewModel = viewModel(task("a"))
 
         viewModel.handleIntent(PlanContract.Intent.Resumed)
         viewModel.handleIntent(PlanContract.Intent.Resumed)
 
         verify(exactly = 1) { repository.observeDay(DAY) }
-        assertThat(viewModel.uiState.value.tasks.map { it.id }).containsExactly("a")
+        assertThat(viewModel.state.tasks.map { it.id }).containsExactly("a")
     }
 
     @Test
-    fun `날짜가 바뀐 채 돌아오면 새 날짜를 구독해 day와 할 일이 한 번에 바뀐다`() {
+    fun `자정 뒤 Resumed는 today만 바꾸고 고른 날짜와 할 일은 그대로이며 새 날을 구독하지 않는다`() {
         val viewModel = viewModel(task("a"))
         val tomorrow = DAY.plusDays(1)
-        dayFlow(tomorrow).value = listOf(task("b", plannedFor = tomorrow))
 
         today = tomorrow
         viewModel.handleIntent(PlanContract.Intent.Resumed)
         viewModel.handleIntent(PlanContract.Intent.Resumed)
 
-        verify(exactly = 1) { repository.observeDay(tomorrow) }
-        assertThat(viewModel.uiState.value.day).isEqualTo(tomorrow)
-        assertThat(viewModel.uiState.value.tasks.map { it.id }).containsExactly("b")
+        assertThat(viewModel.state.today).isEqualTo(tomorrow)
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        assertThat(viewModel.state.day).isEqualTo(DAY)
+        assertThat(viewModel.state.tasks.map { it.id }).containsExactly("a")
+        verify(exactly = 0) { repository.observeDay(tomorrow) }
+        verify(exactly = 1) { repository.observeDay(DAY) }
+    }
+
+    @Test
+    fun `다른 날을 고른 뒤 Resumed가 와도 고른 날짜는 오늘로 돌아가지 않는다`() {
+        val viewModel = viewModel(task("a"))
+        val other = DAY.plusDays(2)
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(other))
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(other)
+        assertThat(viewModel.state.day).isEqualTo(other)
+        verify(exactly = 1) { repository.observeDay(DAY) }
+    }
+
+    @Test
+    fun `날짜 줄은 수요일이면 그 주 월요일부터 일요일이고 어제까지가 지난 날이다`() {
+        today = LocalDate.of(2026, 10, 7)
+        val viewModel = viewModel(day = today)
+
+        val week = viewModel.state.weekDays
+
+        assertThat(week.map { it.date }).containsExactlyElementsIn(weekFrom(LocalDate.of(2026, 10, 5))).inOrder()
+        assertThat(week.filter { it.isToday }.map { it.date }).containsExactly(today)
+        assertThat(week.filter { it.isPast }.map { it.date }).containsExactly(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 6))
+        assertThat(week.filter { it.isSelected }.map { it.date }).containsExactly(today)
+        verify(exactly = 1) { repository.observeDaysWithTasks(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 11)) }
+    }
+
+    @Test
+    fun `일요일은 그 주의 마지막 칸이다`() {
+        today = LocalDate.of(2026, 10, 4)
+        val viewModel = viewModel(day = today)
+
+        assertThat(viewModel.state.weekDays.map { it.date })
+            .containsExactlyElementsIn(weekFrom(LocalDate.of(2026, 9, 28)))
+            .inOrder()
+        assertThat(viewModel.state.weekDays.last().isToday).isTrue()
+    }
+
+    @Test
+    fun `월요일은 그 주의 첫 칸이다`() {
+        val viewModel = viewModel()
+
+        assertThat(viewModel.state.weekDays.map { it.date }).containsExactlyElementsIn(weekFrom(DAY)).inOrder()
+        assertThat(viewModel.state.weekDays.first().isToday).isTrue()
+    }
+
+    @Test
+    fun `일요일에서 월요일로 넘어간 뒤 Resumed는 주를 바꾸고 고른 날짜는 그대로이며 새 주 범위로 다시 구독한다`() {
+        val sunday = LocalDate.of(2026, 10, 4)
+        val monday = LocalDate.of(2026, 10, 5)
+        today = sunday
+        val viewModel = viewModel(day = sunday)
+
+        today = monday
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+
+        assertThat(viewModel.state.weekDays.first().date).isEqualTo(monday)
+        assertThat(viewModel.state.selectedDay).isEqualTo(sunday)
+        assertThat(viewModel.state.weekDays.none { it.isSelected }).isTrue()
+        verify(exactly = 1) { repository.observeDaysWithTasks(LocalDate.of(2026, 9, 28), sunday) }
+        verify(exactly = 1) { repository.observeDaysWithTasks(monday, LocalDate.of(2026, 10, 11)) }
+    }
+
+    @Test
+    fun `같은 주 안에서 자정을 넘기면 점을 다시 구독하지 않는다`() {
+        val viewModel = viewModel()
+
+        today = DAY.plusDays(1)
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+
+        verify(exactly = 1) { repository.observeDaysWithTasks(any(), any()) }
+    }
+
+    @Test
+    fun `방출된 날짜에는 점이 있고 고른 날은 점이 없다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+
+        datesWithTasks.value = setOf(DAY, tuesday)
+
+        assertThat(viewModel.state.weekDays.filter { it.hasDot }.map { it.date }).containsExactly(tuesday)
+    }
+
+    @Test
+    fun `날짜를 누르면 점이 즉시 옮겨간다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        holdDay(tuesday)
+        datesWithTasks.value = setOf(DAY, tuesday)
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.weekDays.filter { it.hasDot }.map { it.date }).containsExactly(DAY)
+    }
+
+    @Test
+    fun `완료한 할 일만 있는 날도 점이 있다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        dayFlow(tuesday).value = listOf(task("done", plannedFor = tuesday, isDone = true))
+        datesWithTasks.value = setOf(tuesday)
+
+        assertThat(viewModel.state.weekDays.single { it.date == tuesday }.hasDot).isTrue()
+    }
+
+    @Test
+    fun `날짜를 누르면 selectedDay는 즉시 바뀌고 day와 할 일은 새 날의 방출이 와야 함께 바뀐다`() {
+        val viewModel = viewModel(task("a"))
+        val tuesday = DAY.plusDays(1)
+        val gate = holdDay(tuesday)
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(tuesday)
+        assertThat(viewModel.state.day).isEqualTo(DAY)
+        assertThat(viewModel.state.tasks.map { it.id }).containsExactly("a")
+
+        gate.tryEmit(listOf(task("b", plannedFor = tuesday)))
+
+        assertThat(viewModel.state.day).isEqualTo(tuesday)
+        assertThat(viewModel.state.tasks.map { it.id }).containsExactly("b")
+    }
+
+    @Test
+    fun `지난 날을 누르면 그날 완료한 할 일도 할 일에 담긴다`() {
+        val viewModel = viewModel()
+        val yesterday = DAY.minusDays(1)
+        dayFlow(yesterday).value = listOf(task("a", plannedFor = yesterday, isDone = true))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(yesterday))
+
+        assertThat(viewModel.state.day).isEqualTo(yesterday)
+        assertThat(viewModel.state.tasks.map { it.id to it.isDone }).containsExactly("a" to true)
+    }
+
+    @Test
+    fun `같은 날을 다시 누르면 무시하고 저장한 스크롤도 지우지 않는다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(DAY, 480))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+
+        assertThat(viewModel.state.restoredScrollPx).isEqualTo(480)
+        verify(exactly = 1) { repository.observeDay(DAY) }
     }
 
     @Test
@@ -386,13 +556,79 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `스크롤 위치는 저장하기 전에는 null이고 저장하면 State에 남는다`() {
+    fun `스크롤 위치는 저장하기 전에는 null이고 저장하면 복원값이 된다`() {
         val viewModel = viewModel()
-        assertThat(viewModel.uiState.value.savedScrollPx).isNull()
+        assertThat(viewModel.state.restoredScrollPx).isNull()
 
-        viewModel.handleIntent(PlanContract.Intent.SaveScroll(480))
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(DAY, 480))
 
-        assertThat(viewModel.uiState.value.savedScrollPx).isEqualTo(480)
+        assertThat(viewModel.state.restoredScrollPx).isEqualTo(480)
+    }
+
+    @Test
+    fun `다른 날을 골랐다가 돌아오면 저장한 스크롤 대신 스크롤 목표에서 시작한다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(DAY, 480))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+
+        assertThat(viewModel.state.restoredScrollPx).isNull()
+    }
+
+    @Test
+    fun `저장한 스크롤의 날짜가 day와 다르면 복원하지 않는다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        val gate = holdDay(tuesday)
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(tuesday, 300))
+
+        assertThat(viewModel.state.restoredScrollPx).isNull()
+
+        gate.tryEmit(emptyList())
+
+        assertThat(viewModel.state.restoredScrollPx).isEqualTo(300)
+    }
+
+    @Test
+    fun `오늘의 스크롤 목표는 지금 분과 뷰포트의 3분의 1이고 지금 선이 그려진다`() {
+        val viewModel = viewModel()
+        val now = LocalDateTime.of(DAY, LocalTime.of(10, 20))
+
+        val target = viewModel.state.scrollTarget(now)
+
+        assertThat(target.minute).isEqualTo(620)
+        assertThat(target.viewportFraction).isWithin(TOLERANCE).of(1f / 3f)
+        assertThat(viewModel.state.nowMinute(now)).isEqualTo(620)
+    }
+
+    @Test
+    fun `다른 날의 스크롤 목표는 첫 블록의 시작 분이 맨 위이고 지금 선은 없다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        dayFlow(tuesday).value = listOf(
+            task("late", start = "14:00", plannedFor = tuesday, order = 2),
+            task("early", start = "09:30", plannedFor = tuesday, order = 1),
+        )
+        val now = LocalDateTime.of(DAY, LocalTime.of(10, 20))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.scrollTarget(now)).isEqualTo(PlanContract.ScrollTarget(570, 0f))
+        assertThat(viewModel.state.nowMinute(now)).isNull()
+    }
+
+    @Test
+    fun `블록이 없는 날의 스크롤 목표는 오전 9시가 맨 위다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        val now = LocalDateTime.of(DAY, LocalTime.of(10, 20))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.scrollTarget(now)).isEqualTo(PlanContract.ScrollTarget(540, 0f))
     }
 
     @Test
@@ -414,6 +650,18 @@ class PlanViewModelTest {
 
         assertThat(viewModel.uiState.value.add?.day).isEqualTo(DAY)
         assertThat(viewModel.uiState.value.add?.today).isEqualTo(DAY.plusDays(1))
+    }
+
+    @Test
+    fun `날짜 줄에서 고른 날짜로 열린다 그날의 방출이 오기 전이어도 그렇다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        holdDay(tuesday)
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        assertThat(viewModel.uiState.value.add?.day).isEqualTo(tuesday)
     }
 
     @Test
@@ -676,6 +924,8 @@ class PlanViewModelTest {
         verify(exactly = 1) { analytics.logEvent("task_status_changed", capture(params)) }
         return params.captured
     }
+
+    private fun weekFrom(monday: LocalDate) = (0L..6L).map { monday.plusDays(it) }
 
     private fun heightOf(minutes: Int) = minutes * 52f / 60f - 4f
 

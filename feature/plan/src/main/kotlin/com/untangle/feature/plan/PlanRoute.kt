@@ -20,6 +20,7 @@ import com.untangle.core.navigation.PlanRoute as PlanNavKey
 
 @Composable
 fun PlanRoute(
+    onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     val activity = checkNotNull(LocalActivity.current as? ComponentActivity)
@@ -43,6 +44,7 @@ fun PlanRoute(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is PlanContract.SideEffect.ShowMessage -> onShowSnackbar(effect.message.resolve(context), null)
+                is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
             }
         }
     }
@@ -54,7 +56,8 @@ fun PlanRoute(
 }
 
 fun EntryProviderScope<NavKey>.planEntry(
+    onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
-    entry<PlanNavKey> { PlanRoute(onShowSnackbar = onShowSnackbar) }
+    entry<PlanNavKey> { PlanRoute(onNavigate = onNavigate, onShowSnackbar = onShowSnackbar) }
 }

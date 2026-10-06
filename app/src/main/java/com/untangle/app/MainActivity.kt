@@ -370,7 +370,10 @@ private fun UntangleApp(
                     privacyEntry(onBack = navigator::goBack)
                     notificationSettingsEntry(onBack = navigator::goBack)
                     timerEntry(onBack = navigator::goBack)
-                    planEntry(onShowSnackbar = onShowSnackbar)
+                    planEntry(
+                        onNavigate = navigator::navigate,
+                        onShowSnackbar = onShowSnackbar,
+                    )
                 },
             )
         }

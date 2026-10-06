@@ -6,15 +6,19 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.ui.uiText
+import com.untangle.core.navigation.SettingsRoute
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.logPlanTaskCreated
 import com.untangle.feature.plan.logPlanTaskStatusChanged
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
+import com.untangle.feature.plan.presentation.util.weekOf
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -26,10 +30,10 @@ internal class PlanViewModel @Inject constructor(
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
 ) : BaseViewModel<PlanContract.State, PlanContract.Intent, PlanContract.Event, PlanContract.SideEffect>(
-    PlanContract.State(day = planRepository.today()),
+    PlanContract.State(today = planRepository.today()),
 ) {
 
-    private val requestedDay = MutableStateFlow(currentState.day)
+    private val requestedDay = MutableStateFlow(currentState.selectedDay)
     private var addInFlight = false
 
     init {
@@ -40,13 +44,25 @@ internal class PlanViewModel @Inject constructor(
                 }
                 .collect { dispatch(it) }
         }
+        viewModelScope.launch {
+            uiState
+                .map { weekOf(it.today) }
+                .distinctUntilChanged()
+                .flatMapLatest { week ->
+                    planRepository.observeDaysWithTasks(week.first(), week.last())
+                        .map { dates -> PlanContract.Event.DatesWithTasksLoaded(dates) }
+                }
+                .collect { dispatch(it) }
+        }
     }
 
     override fun handleIntent(intent: PlanContract.Intent) {
         when (intent) {
-            PlanContract.Intent.Resumed -> requestedDay.value = planRepository.today()
+            PlanContract.Intent.Resumed -> dispatch(PlanContract.Event.TodayRefreshed(planRepository.today()))
+            is PlanContract.Intent.SelectDay -> selectDay(intent.day)
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
-            is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.px))
+            is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
+            PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.Navigate(SettingsRoute))
             PlanContract.Intent.OpenAdd -> openAdd()
             PlanContract.Intent.CloseAdd -> dispatch(PlanContract.Event.AddClosed)
             is PlanContract.Intent.ChangeAddMinutes -> dispatch(PlanContract.Event.AddMinutesChanged(intent.minutes))
@@ -59,13 +75,22 @@ internal class PlanViewModel @Inject constructor(
     override fun reduce(state: PlanContract.State, event: PlanContract.Event): PlanContract.State =
         when (event) {
             is PlanContract.Event.DayLoaded -> state.copy(day = event.day, tasks = event.tasks)
-            is PlanContract.Event.ScrollSaved -> state.copy(savedScrollPx = event.px)
+            is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
+            is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
+            is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
+            is PlanContract.Event.ScrollSaved -> state.copy(savedScroll = PlanContract.SavedScroll(event.day, event.px))
             is PlanContract.Event.AddOpened -> state.copy(add = event.add)
             PlanContract.Event.AddClosed -> state.copy(add = null)
             is PlanContract.Event.AddMinutesChanged -> state.copy(add = state.add?.copy(estimatedMinutes = event.minutes))
             is PlanContract.Event.AddScheduleChanged ->
                 state.copy(add = state.add?.copy(day = event.day, startTime = event.startTime))
         }
+
+    private fun selectDay(day: LocalDate) {
+        if (day == currentState.selectedDay) return
+        dispatch(PlanContract.Event.DaySelected(day))
+        requestedDay.value = day
+    }
 
     private fun toggleDone(taskId: String) {
         // 스냅샷은 쓰기 전에 뜬다. Room 재방출이 먼저 도착하면 완료된 행에서 읽어 from이 뒤집힌다.
@@ -93,7 +118,7 @@ internal class PlanViewModel @Inject constructor(
 
     private fun openAdd() {
         if (currentState.add != null) return
-        dispatch(PlanContract.Event.AddOpened(PlanAddUiState(day = currentState.day, today = planRepository.today())))
+        dispatch(PlanContract.Event.AddOpened(PlanAddUiState(day = currentState.selectedDay, today = planRepository.today())))
     }
 
     private fun submitAdd(title: String, memo: String?) {
