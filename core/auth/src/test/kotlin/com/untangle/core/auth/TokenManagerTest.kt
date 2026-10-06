@@ -187,8 +187,6 @@ class TokenManagerTest {
 
     @Test
     fun `forgetSession - 영속 사본을 먼저 비운다`() = runTest {
-        // 뒤집히면 store.clear()가 던져도 캐시는 이미 비어 로그아웃이 성공한 것처럼 보이고,
-        // 파일에 남은 토큰을 다음 콜드스타트가 되살린다.
         persisted.value = storedSession(refreshToken = OLD_REFRESH)
         val manager = tokenManager()
         var cacheAtPersistClear: String? = null
@@ -226,8 +224,6 @@ class TokenManagerTest {
 
     @Test
     fun `refresh - 세션이 없으면 저장소를 건드리지 않는다`() = runTest {
-        // 미인증 요청의 401(로그인 교환 자체 등)도 여기 닿는다 — 지울 세션이 없는데 저장소를
-        // 비우면 로그인 실패가 기존 상태를 파괴한다.
         val manager = tokenManager()
 
         assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
@@ -373,11 +369,10 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `외부 clear는 스냅샷과 계측 신원을 함께 비운다`() = runTest {
+    fun `파일 방출이 null이면 스냅샷과 계측 신원을 함께 비운다`() = runTest {
         persisted.value = storedSession(userId = USER_ID)
         val manager = tokenManager()
 
-        // 저장소 쪽에서 세션이 사라지는 경로 — 방출이 null이 되는 것이 전부다.
         persisted.value = null
 
         assertThat(cache.token()).isNull()

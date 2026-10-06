@@ -25,10 +25,6 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * 같은 파일에 DataStore를 다시 열려면 이전 스코프를 취소하고 그 Job을 join해야 한다 —
- * 아니면 "multiple DataStores active for the same file"로 실패한다([Opened.close]).
- */
 class LegacyTokenMigrationTest {
 
     private companion object {
@@ -182,6 +178,10 @@ class LegacyTokenMigrationTest {
         assertThat(second.store.session.first()).isNull()
     }
 
+    /**
+     * 같은 파일에 DataStore를 다시 열려면 이전 스코프를 취소하고 그 Job을 join해야 한다 —
+     * 아니면 "multiple DataStores active for the same file"로 실패한다.
+     */
     private inner class Opened {
         private val job = newJob()
         val store = AuthTokenStore(
@@ -246,7 +246,6 @@ class LegacyTokenMigrationTest {
     private suspend fun AuthTokenStore.firstFailure(): Throwable? =
         runCatching { session.first() }.exceptionOrNull()
 
-    /** 실 파일은 원할 때 실패하지 않아 옛 계정 파일 앞에서 읽기·쓰기를 `IOException`으로 실패시킨다. */
     private class FlakyDataStore(private val delegate: DataStore<Preferences>) : DataStore<Preferences> {
         @Volatile var failReads = false
         @Volatile var failWrites = false

@@ -19,29 +19,21 @@ import javax.inject.Singleton
 /**
  * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다 — 피드백 요청 마커·홈 카드 뷰·동기화 기록.
  * 기기 설정(`untangle_settings`)은 계정보다 오래 살아서 다른 파일이다.
- *
- * 세션 토큰은 `core:auth`의 `untangle_auth`로 옮겨졌다. 이 파일에는 `core:auth` 마이그레이션이 지울 옛 토큰
- * 키만 남아 있어 [legacySession]·[clearLegacySession]만 닿는다. 피드백 마커는 앱 초기화가 [clearFeedbackPrompt]로
- * 지운다.
+ * 세션 토큰은 `core:auth`의 `untangle_auth`에 있다.
  */
 @Singleton
 class UserPreferencesDataSource @Inject constructor(
     @UserDataStore private val dataStore: DataStore<Preferences>,
 ) {
 
-    // TODO(#548): 아래 둘은 core:auth 마이그레이션 전용이다 — 마이그레이션과 함께 지운다.
+    // TODO(#548): legacySession·clearLegacySession·StoredSession·toStoredSession·토큰 키 상수는 core:auth
+    //  마이그레이션 전용이다 — 마이그레이션과 함께 지운다.
     /**
-     * 옛 계정 파일에 남은 세션을 한 번 읽는다.
-     * `dataOrEmpty`를 지나지 않아 읽기 [IOException]을 그대로 던진다: 빈 값으로 접으면 마이그레이션이
-     * 옮길 토큰이 없다고 판정하고, 그 사이 새 계정이 발급된 뒤 다음 실행이 옛 토큰을 버려 계정을 영구히
-     * 잃는다.
+     * `dataOrEmpty`를 지나지 않아 읽기 [IOException]을 그대로 던진다 — 빈 값으로 접으면 마이그레이션이
+     * 옮길 토큰이 없다고 판정한다.
      */
     suspend fun legacySession(): StoredSession? = dataStore.data.first().toStoredSession()
 
-    /**
-     * 토큰 세 키만 한 번의 `edit`으로 지운다.
-     * 피드백 마커·홈 카드·동기화 키는 계정 파일에 남는다.
-     */
     suspend fun clearLegacySession() {
         dataStore.edit { prefs ->
             prefs.remove(ACCESS_TOKEN)
@@ -158,7 +150,6 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
-    /** 앱 초기화가 쓴다 — 마커 두 키만 지우고 홈 카드·동기화 키는 남긴다. */
     suspend fun clearFeedbackPrompt() {
         dataStore.edit { prefs ->
             prefs.remove(FEEDBACK_PROMPT_DAY)

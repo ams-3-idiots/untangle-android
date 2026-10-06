@@ -17,7 +17,7 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-/** 계정 수명을 공유하는 키(피드백 마커·홈 카드·동기화 기록). 세션 토큰은 `core:auth`의 `untangle_auth`에 있다. */
+/** 계정 수명을 공유하는 키(피드백 마커·홈 카드·동기화 기록). */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class UserDataStore
