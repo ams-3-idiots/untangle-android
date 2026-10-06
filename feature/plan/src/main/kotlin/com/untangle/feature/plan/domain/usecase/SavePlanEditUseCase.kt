@@ -25,12 +25,13 @@ internal class SavePlanEditUseCase @Inject constructor(
         val remindAt = if (draft.remindAt != origin.remindAt) draft.remindAt else current.remindAt
         // commitFields 뒤여야 한다 — 완료 전이는 옮기기 전의 planned_for를 조건으로 쓴다.
         val isReminderRejected = commitSchedule(current, day, startTime, remindAt)
+        // 돌려줄 때는 다시 읽은 값이 아니라 초안 값이다 — 손대지 않은 칸은 origin과 같아, 다른 경로가 바꾼 알림이 계측에서 사용자 편집으로 잡히지 않는다.
         return SavedPlanEdit(
             task = fields.copy(
                 subtasks = subtasks,
-                plannedFor = day,
-                startTime = startTime,
-                remindAt = if (isReminderRejected) null else remindAt,
+                plannedFor = draft.plannedFor,
+                startTime = draft.startTime,
+                remindAt = if (isReminderRejected) null else draft.remindAt,
             ),
             isReminderRejected = isReminderRejected,
         )

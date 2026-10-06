@@ -1637,6 +1637,17 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `시트가 열린 사이 다른 경로가 바꾼 알림은 손대지 않았으면 쓰지도 돌려주지도 않는다`() = kotlinx.coroutines.test.runTest {
+        val origin = detail("r1", startTime = LocalTime.of(10, 0)).copy(remindAt = instant(DAY, 9, 30))
+        coEvery { repository.getTaskDetail("r1") } returns origin.copy(remindAt = instant(DAY, 9, 0))
+
+        val saved = SavePlanEditUseCase(repository)(origin, origin.copy(title = "새 제목"))
+
+        assertThat(saved?.task?.remindAt).isEqualTo(origin.remindAt)
+        coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `다른 날 할 일의 상태를 시트에서 바꾸면 그 할 일의 샘플과 쪼갬 값과 source plan으로 기록한다`() {
         val viewModel = editViewModel(parent.copy(id = "o1", isSample = true, plannedFor = DAY.plusDays(1)))
         viewModel.handleIntent(PlanContract.Intent.OpenTask("o1"))
