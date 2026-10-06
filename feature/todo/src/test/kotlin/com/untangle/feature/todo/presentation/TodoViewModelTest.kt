@@ -394,8 +394,18 @@ class TodoViewModelTest {
             estimatedMinutes = 30,
             subtasks = listOf(subtask(id = "s1", parentId = "p1")),
         )
-        val vm = viewModel(flowOf(listOf(lastStepParent)))
-        coEvery { todoRepository.setStatus("s1", TaskStatus.DONE) } returns "p1"
+        val home = MutableStateFlow(listOf(lastStepParent))
+        coEvery { todoRepository.setStatus("s1", TaskStatus.DONE) } coAnswers {
+            home.value = listOf(
+                lastStepParent.copy(
+                    status = TaskStatus.DONE,
+                    subtasks = lastStepParent.subtasks.map { it.copy(isDone = true) },
+                ),
+            )
+            yield()
+            "p1"
+        }
+        val vm = viewModel(home)
 
         vm.handleIntent(TodoContract.Intent.ToggleSubtask(lastStepParent.subtasks.single()))
         advanceUntilIdle()
