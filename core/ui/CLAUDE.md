@@ -21,7 +21,7 @@
 
 ## 여기 두지 않는 것
 - stateless 아톰·테마 → `core:designsystem`.
-- 한 피처만 쓰는 컴포넌트 → 그 피처 `presentation/`(예: 소요시간 휠 팝업·알림 칩은 feature:todo 소유).
+- 한 피처만 쓰는 컴포넌트 → 그 피처 `presentation/`(예: 소요시간 휠 팝업은 feature:todo 소유).
 - 도메인 enum ↔ 색/문구 매핑 → 그 enum을 소유한 피처. designsystem이 순수 색 슬롯(`priorityHigh/Medium/Low`)만 노출하는 것과 짝이다.
 - ViewModel·도메인 규칙·데이터 접근 → `core:common` / 피처 `domain`·`data`.
 
