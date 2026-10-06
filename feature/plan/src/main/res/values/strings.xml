@@ -33,6 +33,7 @@
     <string name="plan_snackbar_add_failed">할 일을 추가하지 못했어요</string>
     <string name="plan_snackbar_reminder_past">이미 지난 시각이라 알림을 저장하지 않았어요</string>
     <string name="plan_snackbar_undo">실행 취소</string>
+    <string name="plan_snackbar_undo_failed">되돌리지 못했어요</string>
     <string name="plan_snackbar_placed_batchim">%1$s을 %2$s에 넣었어요</string>
     <string name="plan_snackbar_placed">%1$s를 %2$s에 넣었어요</string>
     <string name="plan_snackbar_moved">%1$s로 옮겼어요</string>

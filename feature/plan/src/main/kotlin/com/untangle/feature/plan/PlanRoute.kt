@@ -59,32 +59,37 @@ fun PlanRoute(
 
     LaunchedEffect(viewModel) {
         var undoJob: Job? = null
-        viewModel.sideEffect.collect { effect ->
-            when (effect) {
-                // 엔트리가 떠나도(타이머 push) 안내가 남게 한다 — 뒤따르는 Navigate도 스낵바에 밀리지 않는다.
-                is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
-                is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
-                is PlanContract.SideEffect.OpenTodoFromReminder -> onOpenTodoFromReminder(effect.id)
-                // 놓기·길이 조절 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
-                // 되돌림이 언제든지 줄 높이를 되돌리므로 그 변화도 타임라인 스크롤로 갚는다.
-                is PlanContract.SideEffect.DropFailed -> {
-                    drag.dropResizePending = true
-                    if (drag.placedStartMinute != null && drag.lifted?.block?.taskId == effect.taskId) drag.clear()
-                    if (drag.placedResize != null) drag.clearResize(effect.taskId)
-                }
-                // 앞 스낵바는 그 코루틴의 취소로 닫히므로 새 안내가 바로 대신한다.
-                is PlanContract.SideEffect.ShowUndo -> {
-                    undoJob?.cancel()
-                    undoJob = activity.lifecycleScope.launch {
-                        if (onShowSnackbar(effect.message.resolve(context), context.getString(R.string.plan_snackbar_undo))) {
-                            if (effect.message is PlanContract.UndoMessage.Placed || effect.message is PlanContract.UndoMessage.ToAnytime) {
-                                drag.dropResizePending = true
+        // 탭을 떠나면 앞 스낵바를 닫는다 — 남으면 돌아온 뒤 새 안내를 막고, 실행 취소가 옛 drag에 쓴다.
+        try {
+            viewModel.sideEffect.collect { effect ->
+                when (effect) {
+                    // 엔트리가 떠나도(타이머 push) 안내가 남게 한다 — 뒤따르는 Navigate도 스낵바에 밀리지 않는다.
+                    is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
+                    is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
+                    is PlanContract.SideEffect.OpenTodoFromReminder -> onOpenTodoFromReminder(effect.id)
+                    // 놓기·길이 조절 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
+                    // 되돌림이 언제든지 줄 높이를 되돌리므로 그 변화도 타임라인 스크롤로 갚는다.
+                    is PlanContract.SideEffect.DropFailed -> {
+                        drag.dropResizePending = true
+                        if (drag.placedStartMinute != null && drag.lifted?.block?.taskId == effect.taskId) drag.clear()
+                        if (drag.placedResize != null) drag.clearResize(effect.taskId)
+                    }
+                    // 호스트가 스낵바를 줄 세우므로 앞 undoJob을 취소해 닫아야 새 안내가 바로 뜬다.
+                    is PlanContract.SideEffect.ShowUndo -> {
+                        undoJob?.cancel()
+                        undoJob = activity.lifecycleScope.launch {
+                            if (onShowSnackbar(effect.message.resolve(context), context.getString(R.string.plan_snackbar_undo))) {
+                                if (effect.message is PlanContract.UndoMessage.Placed || effect.message is PlanContract.UndoMessage.ToAnytime) {
+                                    drag.dropResizePending = true
+                                }
+                                viewModel.handleIntent(PlanContract.Intent.UndoDrop(effect.dropId))
                             }
-                            viewModel.handleIntent(PlanContract.Intent.UndoDrop(effect.dropId))
                         }
                     }
                 }
             }
+        } finally {
+            undoJob?.cancel()
         }
     }
 

@@ -887,7 +887,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `되돌리기 쓰기가 실패하면 크래시 리포트만 남기고 효과는 없다`() = runTest {
+    fun `되돌리기 쓰기가 실패하면 크래시 리포트를 남기고 되돌리지 못했다고 알린다`() = runTest {
         val viewModel = viewModel(task("a", start = "10:05"))
         val failure = IllegalStateException("disk")
         coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returnsMany
@@ -899,8 +899,9 @@ class PlanViewModelTest {
 
             viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
 
+            assertThat(awaitItem())
+                .isEqualTo(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_undo_failed)))
             expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
         }
         verify(exactly = 1) { crashReporter.recordException(failure) }
     }

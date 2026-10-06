@@ -505,7 +505,10 @@ internal class PlanViewModel @Inject constructor(
                         ReminderMove.Set(before.remindAtBefore),
                         DroppedAtWrite.Set(before.droppedAtBefore),
                     )
-                }.onFailure { crashReporter.recordException(it) }
+                }.onFailure {
+                    crashReporter.recordException(it)
+                    setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_undo_failed)))
+                }
             }
         }
     }

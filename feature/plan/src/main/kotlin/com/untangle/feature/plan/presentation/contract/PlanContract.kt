@@ -265,7 +265,7 @@ internal interface PlanContract {
         data class OpenTodoFromReminder(val id: String) : SideEffect
         data class DropFailed(val taskId: String) : SideEffect
 
-        /** [dropId]를 [Intent.UndoDrop]에 되돌려 보내야 마지막 놓기만 되돌아간다. */
+        /** [Intent.UndoDrop]은 [dropId]가 아직 마지막 놓기일 때만 되돌리고 아니면 무시된다. */
         data class ShowUndo(val dropId: Long, val message: UndoMessage) : SideEffect
     }
 }
