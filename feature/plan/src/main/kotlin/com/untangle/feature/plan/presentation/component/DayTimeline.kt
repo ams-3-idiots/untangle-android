@@ -52,6 +52,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.clockLabel
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.presentation.contract.PlanContract

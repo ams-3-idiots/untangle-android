@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.clockLabel
 import java.time.LocalTime
 import kotlin.math.roundToInt
 

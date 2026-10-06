@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.presentation.component
+package com.untangle.core.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -34,11 +34,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.ClockWheelPopup
-import com.untangle.core.ui.component.DurationWheelPopup
-import com.untangle.feature.plan.R
-import com.untangle.feature.plan.presentation.util.ReminderOption
-import com.untangle.feature.plan.presentation.util.reminderOptionOf
+import com.untangle.core.ui.R
 import java.time.LocalTime
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값(Gray500)이다.
@@ -49,7 +45,7 @@ internal val RowPaddingH = 20.dp
 private val TrailingGlyphSize = 16.dp
 private val TrailingSlotSize = 32.dp
 
-internal class ScheduleRowSpec(
+class ScheduleRowSpec internal constructor(
     val height: Dp,
     val glyphEndInset: Dp,
     /** 알림 메뉴 오른쪽 끝에서 줄 오른쪽 끝까지. */
@@ -74,7 +70,7 @@ internal val DateSheetRowSpec = ScheduleRowSpec(
 )
 
 /** Figma M-2~M-5 `1745:43652`. */
-internal val EditSheetRowSpec = ScheduleRowSpec(
+val EditSheetRowSpec = ScheduleRowSpec(
     height = 41.dp,
     glyphEndInset = 16.dp,
     menuEndInset = 0.dp,
@@ -92,7 +88,7 @@ private const val MINUTES_PER_HOUR = 60
 private const val REMINDER_WHEEL_MAX_HOURS = 23
 
 @Composable
-internal fun ScheduleRow(
+fun ScheduleRow(
     label: String,
     value: String,
     labelColor: Color,
@@ -124,7 +120,7 @@ internal fun ScheduleRow(
 }
 
 @Composable
-internal fun ScheduleTrailingGlyph(
+fun ScheduleTrailingGlyph(
     icon: ImageVector,
     tint: Color,
     contentDescription: String? = null,
@@ -146,7 +142,7 @@ internal fun ScheduleTrailingGlyph(
 }
 
 @Composable
-internal fun StartTimeRow(
+fun StartTimeRow(
     startTime: LocalTime?,
     spec: ScheduleRowSpec = DateSheetRowSpec,
     onBeforeOpen: () -> Unit = {},
@@ -156,8 +152,8 @@ internal fun StartTimeRow(
     var wheelOpen by remember { mutableStateOf(false) }
 
     ScheduleRow(
-        label = stringResource(R.string.plan_time),
-        value = startTime?.let { clockLabel(it) } ?: stringResource(R.string.plan_none),
+        label = stringResource(R.string.ui_schedule_time),
+        value = startTime?.let { clockLabel(it) } ?: stringResource(R.string.ui_none),
         labelColor = colors.label.strong,
         valueColor = SecondaryColor,
         spec = spec,
@@ -179,7 +175,7 @@ internal fun StartTimeRow(
                 ScheduleTrailingGlyph(
                     icon = UntangleIcons.X,
                     tint = colors.priorityHigh.strong,
-                    contentDescription = stringResource(R.string.plan_cd_clear_time),
+                    contentDescription = stringResource(R.string.ui_schedule_cd_clear_time),
                     onClick = {
                         onChange(null)
                         wheelOpen = false
@@ -200,7 +196,7 @@ internal fun StartTimeRow(
 
 /** [actualTime]은 [minutesBefore]를 메뉴 간격으로 말할 수 없을 때(범위 밖 간격, 시작 시각 없는 옛 알림)만 쓰인다. */
 @Composable
-internal fun ReminderRow(
+fun ReminderRow(
     startTime: LocalTime?,
     minutesBefore: Int?,
     actualTime: LocalTime?,
@@ -221,11 +217,11 @@ internal fun ReminderRow(
     val dim = startTime == null && !hasValue
 
     ScheduleRow(
-        label = stringResource(R.string.plan_reminder),
+        label = stringResource(R.string.ui_schedule_reminder),
         value = when {
             interval != null -> reminderLabel(interval)
             actualTime != null -> clockLabel(actualTime)
-            else -> stringResource(R.string.plan_none)
+            else -> stringResource(R.string.ui_none)
         },
         labelColor = if (dim) colors.label.assistive else colors.label.strong,
         valueColor = if (dim) colors.label.assistive else SecondaryColor,
@@ -248,7 +244,7 @@ internal fun ReminderRow(
                 ScheduleTrailingGlyph(
                     icon = UntangleIcons.X,
                     tint = colors.priorityHigh.strong,
-                    contentDescription = stringResource(R.string.plan_cd_clear_reminder),
+                    contentDescription = stringResource(R.string.ui_schedule_cd_clear_reminder),
                     onClick = { onChange(null) },
                 )
             } else {
@@ -353,20 +349,20 @@ private fun ReminderMenu(
 private fun menuLabel(option: ReminderOption): String {
     val minutes = option.minutesBefore
     return when {
-        option == ReminderOption.NONE -> stringResource(R.string.plan_none)
-        minutes == null -> stringResource(R.string.plan_reminder_custom)
+        option == ReminderOption.NONE -> stringResource(R.string.ui_none)
+        minutes == null -> stringResource(R.string.ui_reminder_custom)
         else -> reminderLabel(minutes)
     }
 }
 
 @Composable
 private fun reminderLabel(minutes: Int): String = when {
-    minutes == 0 -> stringResource(R.string.plan_reminder_on_time)
-    minutes == ReminderOption.DAY_BEFORE.minutesBefore -> stringResource(R.string.plan_reminder_day_before)
-    minutes % MINUTES_PER_HOUR == 0 -> stringResource(R.string.plan_reminder_hours_before, minutes / MINUTES_PER_HOUR)
-    minutes < MINUTES_PER_HOUR -> stringResource(R.string.plan_reminder_minutes_before, minutes)
+    minutes == 0 -> stringResource(R.string.ui_reminder_on_time)
+    minutes == ReminderOption.DAY_BEFORE.minutesBefore -> stringResource(R.string.ui_reminder_day_before)
+    minutes % MINUTES_PER_HOUR == 0 -> stringResource(R.string.ui_reminder_hours_before, minutes / MINUTES_PER_HOUR)
+    minutes < MINUTES_PER_HOUR -> stringResource(R.string.ui_reminder_minutes_before, minutes)
     else -> stringResource(
-        R.string.plan_reminder_hours_minutes_before,
+        R.string.ui_reminder_hours_minutes_before,
         minutes / MINUTES_PER_HOUR,
         minutes % MINUTES_PER_HOUR,
     )

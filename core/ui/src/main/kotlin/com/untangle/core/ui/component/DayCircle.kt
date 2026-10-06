@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.presentation.component
+package com.untangle.core.ui.component
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.feature.plan.R
+import com.untangle.core.ui.R
 import java.time.DayOfWeek
 
 private val DayCircleSize = 36.dp
@@ -51,7 +51,7 @@ internal fun DayCircle(
 }
 
 @Composable
-internal fun DayNumber(
+fun DayNumber(
     day: Int,
     selected: Boolean,
     isToday: Boolean,
@@ -82,12 +82,12 @@ internal fun DayNumber(
 }
 
 @StringRes
-internal fun DayOfWeek.labelRes(): Int = when (this) {
-    DayOfWeek.MONDAY -> R.string.plan_week_day_mon
-    DayOfWeek.TUESDAY -> R.string.plan_week_day_tue
-    DayOfWeek.WEDNESDAY -> R.string.plan_week_day_wed
-    DayOfWeek.THURSDAY -> R.string.plan_week_day_thu
-    DayOfWeek.FRIDAY -> R.string.plan_week_day_fri
-    DayOfWeek.SATURDAY -> R.string.plan_week_day_sat
-    DayOfWeek.SUNDAY -> R.string.plan_week_day_sun
+fun DayOfWeek.labelRes(): Int = when (this) {
+    DayOfWeek.MONDAY -> R.string.ui_week_day_mon
+    DayOfWeek.TUESDAY -> R.string.ui_week_day_tue
+    DayOfWeek.WEDNESDAY -> R.string.ui_week_day_wed
+    DayOfWeek.THURSDAY -> R.string.ui_week_day_thu
+    DayOfWeek.FRIDAY -> R.string.ui_week_day_fri
+    DayOfWeek.SATURDAY -> R.string.ui_week_day_sat
+    DayOfWeek.SUNDAY -> R.string.ui_week_day_sun
 }

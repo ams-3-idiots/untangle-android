@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.presentation.component
+package com.untangle.core.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -42,10 +42,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.feature.plan.R
-import com.untangle.feature.plan.presentation.util.DateSheetDraft
-import com.untangle.feature.plan.presentation.util.nextWeekStart
-import com.untangle.feature.plan.presentation.util.reminderOptionOf
+import com.untangle.core.ui.R
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
@@ -72,7 +69,7 @@ private const val DAYS_PER_WEEK = 7
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DateSheet(
+fun DateSheet(
     day: LocalDate?,
     startTime: LocalTime?,
     remindBeforeMinutes: Int?,
@@ -208,14 +205,14 @@ private fun DateSheetHeader(
     ) {
         HeaderCircleButton(
             icon = UntangleIcons.X,
-            contentDescription = stringResource(R.string.plan_cd_close),
+            contentDescription = stringResource(R.string.ui_date_sheet_cd_close),
             background = colors.background.basic,
             tint = colors.label.strong,
             enabled = true,
             onClick = onClose,
         )
         Text(
-            text = stringResource(R.string.plan_date),
+            text = stringResource(R.string.ui_date_sheet_title),
             style = UntangleTheme.typography.title3,
             color = colors.label.strong,
             textAlign = TextAlign.Center,
@@ -223,7 +220,7 @@ private fun DateSheetHeader(
         )
         HeaderCircleButton(
             icon = UntangleIcons.Check,
-            contentDescription = stringResource(R.string.plan_date_sheet_cd_confirm),
+            contentDescription = stringResource(R.string.ui_date_sheet_cd_confirm),
             background = if (canConfirm) colors.primary.normal else colors.label.assistive,
             tint = colors.staticWhite,
             enabled = canConfirm,
@@ -284,9 +281,9 @@ private fun QuickPickCard(
     onPick: (LocalDate) -> Unit,
 ) {
     val options = listOf(
-        stringResource(R.string.plan_day_today) to today,
-        stringResource(R.string.plan_add_day_tomorrow) to today.plusDays(1),
-        stringResource(R.string.plan_date_sheet_next_week) to nextWeekStart(today),
+        stringResource(R.string.ui_date_sheet_today) to today,
+        stringResource(R.string.ui_date_sheet_tomorrow) to today.plusDays(1),
+        stringResource(R.string.ui_date_sheet_next_week) to nextWeekStart(today),
     )
     SheetCard {
         options.forEachIndexed { index, (label, date) ->
@@ -337,19 +334,19 @@ private fun CalendarCard(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.space2),
             ) {
                 Text(
-                    text = stringResource(R.string.plan_header_year_month, month.year, month.monthValue),
+                    text = stringResource(R.string.ui_date_sheet_year_month, month.year, month.monthValue),
                     style = UntangleTheme.typography.subtitle1,
                     color = UntangleTheme.colors.label.strong,
                     modifier = Modifier.weight(1f),
                 )
                 MonthArrow(
                     icon = UntangleIcons.ArrowLeft,
-                    contentDescription = stringResource(R.string.plan_date_sheet_cd_prev_month),
+                    contentDescription = stringResource(R.string.ui_date_sheet_cd_prev_month),
                     onClick = onPrevMonth,
                 )
                 MonthArrow(
                     icon = UntangleIcons.ArrowRight,
-                    contentDescription = stringResource(R.string.plan_date_sheet_cd_next_month),
+                    contentDescription = stringResource(R.string.ui_date_sheet_cd_next_month),
                     onClick = onNextMonth,
                 )
             }
@@ -374,7 +371,7 @@ private fun CalendarCard(
                             isPast = date.isBefore(today),
                             enabled = draft.isSelectable(date, today),
                             description = stringResource(
-                                R.string.plan_week_cd_day,
+                                R.string.ui_date_sheet_cd_day,
                                 date.monthValue,
                                 date.dayOfMonth,
                                 stringResource(date.dayOfWeek.labelRes()),

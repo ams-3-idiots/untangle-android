@@ -80,7 +80,13 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.DateSheet
 import com.untangle.core.ui.component.DurationWheelPopup
+import com.untangle.core.ui.component.EditSheetRowSpec
+import com.untangle.core.ui.component.ReminderRow
+import com.untangle.core.ui.component.ScheduleRow
+import com.untangle.core.ui.component.ScheduleTrailingGlyph
+import com.untangle.core.ui.component.StartTimeRow
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanSubtask
@@ -92,6 +98,9 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 private val CardMargin = 16.dp
+
+// 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값(Gray500)이다.
+private val SecondaryColor = Color(0xFF8C8CA0)
 
 /** 정본 733:12338 기준 시트 높이 / 화면 높이. */
 private const val SHEET_HEIGHT_RATIO = 0.95f

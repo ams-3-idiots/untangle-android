@@ -116,6 +116,13 @@ fun clockHour12(time: LocalTime): Int = (time.hour % 12).let { if (it == 0) 12 e
 fun isAfternoon(time: LocalTime): Boolean = time.hour >= 12
 
 @Composable
+fun clockLabel(time: LocalTime): String = stringResource(
+    if (isAfternoon(time)) R.string.ui_time_pm else R.string.ui_time_am,
+    clockHour12(time),
+    time.minute,
+)
+
+@Composable
 internal fun <T> WheelColumn(
     width: Dp,
     items: List<T>,

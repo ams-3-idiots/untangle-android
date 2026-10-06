@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.presentation.util
+package com.untangle.core.ui.component
 
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
@@ -62,5 +62,5 @@ internal fun reminderOptionOf(minutesBefore: Int?): ReminderOption? = when {
     else -> ReminderOption.entries.firstOrNull { it.minutesBefore == minutesBefore } ?: ReminderOption.CUSTOM
 }
 
-internal fun minutesBefore(startAt: Instant, remindAt: Instant): Int =
+fun minutesBefore(startAt: Instant, remindAt: Instant): Int =
     Duration.between(remindAt.truncatedTo(ChronoUnit.MINUTES), startAt).toMinutes().toInt()

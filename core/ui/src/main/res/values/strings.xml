@@ -2,9 +2,10 @@
     <!-- AttributeDropdownMenu — 현재 선택된 항목의 trailing ✓. -->
     <string name="ui_dropdown_cd_selected">선택됨</string>
 
-    <!-- EstimatePickerChip — 미설정 상태의 chip 라벨 + 값 해제 옵션. -->
+    <!-- EstimatePickerChip — 미설정 상태의 chip 라벨. -->
     <string name="ui_estimate_chip_label">걸리는 시간</string>
-    <string name="ui_estimate_option_none">없음</string>
+
+    <string name="ui_none">없음</string>
 
     <string name="ui_memo_label">메모</string>
 
@@ -24,6 +25,39 @@
     <!-- 소요시간 휠 두 열 — 숫자와 단위를 띄운다, 열 안에서 두 조각이 각각 정렬돼야 읽힌다. -->
     <string name="ui_wheel_hours">%1$d 시간</string>
     <string name="ui_wheel_minutes">%1$d 분</string>
+
+    <string name="ui_time_am">오전 %1$d:%2$02d</string>
+    <string name="ui_time_pm">오후 %1$d:%2$02d</string>
+
+    <string name="ui_week_day_mon">월</string>
+    <string name="ui_week_day_tue">화</string>
+    <string name="ui_week_day_wed">수</string>
+    <string name="ui_week_day_thu">목</string>
+    <string name="ui_week_day_fri">금</string>
+    <string name="ui_week_day_sat">토</string>
+    <string name="ui_week_day_sun">일</string>
+
+    <string name="ui_date_sheet_title">날짜</string>
+    <string name="ui_date_sheet_cd_close">닫기</string>
+    <string name="ui_date_sheet_cd_confirm">확인</string>
+    <string name="ui_date_sheet_today">오늘</string>
+    <string name="ui_date_sheet_tomorrow">내일</string>
+    <string name="ui_date_sheet_next_week">다음 주</string>
+    <string name="ui_date_sheet_year_month">%1$d년 %2$d월</string>
+    <string name="ui_date_sheet_cd_prev_month">이전 달</string>
+    <string name="ui_date_sheet_cd_next_month">다음 달</string>
+    <string name="ui_date_sheet_cd_day">%1$d월 %2$d일 %3$s요일</string>
+
+    <string name="ui_schedule_time">시간</string>
+    <string name="ui_schedule_reminder">알림</string>
+    <string name="ui_schedule_cd_clear_time">시작 시각 지우기</string>
+    <string name="ui_schedule_cd_clear_reminder">알림 지우기</string>
+    <string name="ui_reminder_on_time">정각에</string>
+    <string name="ui_reminder_minutes_before">%1$d분 일찍</string>
+    <string name="ui_reminder_hours_before">%1$d시간 일찍</string>
+    <string name="ui_reminder_hours_minutes_before">%1$d시간 %2$d분 일찍</string>
+    <string name="ui_reminder_day_before">하루 일찍</string>
+    <string name="ui_reminder_custom">사용자 설정</string>
 
     <string name="ui_input_bar_cd_add">추가</string>
     <string name="ui_input_bar_cd_send">보내기</string>
