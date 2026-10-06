@@ -315,6 +315,7 @@ class TodoViewModelTest {
 
         vm.handleIntent(TodoContract.Intent.DraftReminderToggled(true))
 
+        assertThat(vm.uiState.value.edit!!.hasSavedReminder).isFalse()
         assertThat(vm.uiState.value.edit!!.draft.remindAt).isNull()
 
         vm.handleIntent(TodoContract.Intent.SaveEdit)
@@ -334,6 +335,7 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.SaveEdit)
 
         coVerify(exactly = 1) { todoRepository.setRemindAt("p1", null) }
+        assertThat(analytics.ofType("reminder_cancelled")).hasSize(1)
     }
 
     @Test

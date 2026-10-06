@@ -16,4 +16,6 @@ internal data class EditSheetUiState(
 ) {
 
     val isDirty: Boolean get() = draft != origin
+
+    val hasSavedReminder: Boolean get() = origin.remindAt != null
 }

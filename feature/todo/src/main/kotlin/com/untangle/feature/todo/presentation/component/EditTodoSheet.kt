@@ -414,7 +414,7 @@ private fun TitleCard(
     }
 }
 
-/** Figma `Card/Attributes` `734:12256` — 알림 없이 연 할 일은 알림 줄이 없고(M-1), 꺼진 초안은 시각 줄이 빠진다. */
+/** Figma `Card/Attributes` `734:12256` — 알림 줄은 알림을 건 채 연 할 일에만 그린다(M-1). */
 @Composable
 private fun AttributesCard(
     minutes: Int?,

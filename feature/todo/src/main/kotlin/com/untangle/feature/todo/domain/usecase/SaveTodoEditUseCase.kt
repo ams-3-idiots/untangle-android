@@ -22,7 +22,7 @@ internal class SaveTodoEditUseCase @Inject constructor(
         return fields.copy(subtasks = subtasks, remindAt = commitReminder(initial, draft))
     }
 
-    /** 날짜 없는 할 일은 새 알림을 걸 수 없다(계획 탭 화면 4-1 R4) — 초안에 새 값이 와도 끄는 쓰기만 한다. */
+    /** 날짜 없는 할 일은 새 알림을 걸 수 없다(계획 탭 화면 4-1 R4) — 초안의 새 값은 버리고 끄기만 쓴다. */
     private suspend fun commitReminder(initial: Todo, draft: Todo): Instant? {
         if (initial.remindAt == null || draft.remindAt != null) return initial.remindAt
         repository.setRemindAt(initial.id, null)

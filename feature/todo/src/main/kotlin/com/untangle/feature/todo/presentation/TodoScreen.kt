@@ -139,7 +139,7 @@ internal fun TodoScreen(
             draft = edit.draft,
             isDiscardDialogVisible = edit.isDiscardDialogVisible,
             isDirty = edit.isDirty,
-            hasSavedReminder = edit.origin.remindAt != null,
+            hasSavedReminder = edit.hasSavedReminder,
             onIntent = onIntent,
         )
     }
