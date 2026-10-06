@@ -229,7 +229,7 @@ private fun DateSheetHeader(
     ) {
         HeaderCircleButton(
             icon = UntangleIcons.X,
-            contentDescription = stringResource(R.string.plan_date_sheet_cd_close),
+            contentDescription = stringResource(R.string.plan_cd_close),
             background = colors.background.basic,
             tint = colors.label.strong,
             enabled = true,
@@ -474,7 +474,7 @@ private fun TimeCard(
         RowDivider()
         val remindDim = startTime == null
         AttributeRow(
-            label = stringResource(R.string.plan_date_sheet_remind),
+            label = stringResource(R.string.plan_reminder),
             value = none,
             labelColor = if (remindDim) colors.label.assistive else colors.label.strong,
             valueColor = if (remindDim) colors.label.assistive else SecondaryColor,

@@ -10,7 +10,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수·모션)와 **
 | --- | --- |
 | `theme/` | `UntangleTheme` + CompositionLocal 5종(colors·typography·shapes·dimens·motion) |
 | `icon/UntangleIcons` | Figma "[Design] UX-UI" [Icon] 시트를 매핑한 아이콘 |
-| `component/` | stateless 아톰 · `TangleFace`(브랜드 마스코트) · `PressScale`·`UntangleExpandVisibility` 유틸 |
+| `component/` | stateless 아톰 · `TangleFace`(브랜드 마스코트) · `pressScaleClickable` 유틸 |
 
 - **`UntangleTheme`은 토큰을 CompositionLocal로 직행 제공하고 `MaterialTheme`는 bare wrapper다** — 브랜드 토큰이 M3 슬롯을 거치지 않으므로 M3-native 위젯(`ModalBottomSheet` 등)을 쓸 땐 containerColor·scrimColor 등을 호출부가 토큰으로 **명시**해야 한다(안 주면 M3 기본 보라가 샌다).
 - **모션 토큰**(`UntangleMotion`): 값을 직접 쓰지 말고 `motion.spec(...)`을 쓴다 — 이징을 함께 내주므로 호출부가 감속 곡선을 빠뜨릴 수 없다. 화면 전환 조립(Nav3 `ContentTransform`)은 app 소유(`ScreenTransitions.kt`)이고 designsystem은 Nav3를 모른다.
@@ -22,7 +22,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수·모션)와 **
 ### 함정
 - `UntangleTextField`의 값은 `String`이 아니라 **`TextFieldValue`**다 — `String` 오버로드는 IME 조합 범위를 들고 있지 않아 한글을 조합하는 중에 개행이 들어가면 조합 중이던 글자가 다음 줄에 한 번 더 커밋된다(실측). 조합 범위는 호출부가 든다.
 - 같은 필드의 shape은 `clip`이 아니라 **배경에만** 건다 — 클립은 콘텐츠까지 잘라, 패딩 없는 플레인 필드에서 `pill`(50%)이 글자 좌우와 캐럿을 깎는다(실측).
-- **`UntangleDialog`는 디자인 정본이 없다** — Figma "[Design] UX-UI"에 title/body/buttons 다이얼로그가 없어 앱이 임의 설계한 임시안이다(Etc/Dialogue는 토스트 pill → `UntangleDialogueChip`).
+- **`UntangleDialog`는 디자인 정본이 없다** — Figma "[Design] UX-UI"에 title/body/buttons 다이얼로그가 없어 앱이 임의 설계한 임시안이다(Etc/Dialogue는 토스트 pill이라 다이얼로그가 아니다).
 
 ## 여기 두지 않는 것
 - stateful·도메인을 그리는 컴포넌트 → `core:ui`
@@ -37,6 +37,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수·모션)와 **
 ## 관례
 - 모든 컴포넌트는 stateless + slot API, Preview 동반.
 - 색·치수 하드코딩 금지 → 테마 토큰 경유.
+- **가장 추상화된 계층이라 한 컴포넌트만 쓰는 값은 올리지 않는다** — 한 컴포넌트 전용 치수·상수·유틸은 그 컴포넌트 파일의 private로 둔다(`UntangleCard`의 `ACCENT_STRIPE_WIDTH`, `UntangleBottomSheet`의 `SHEET_HANDLE_WIDTH/HEIGHT`). `UntangleDimens`에는 둘 이상이 쓰는 값만 둔다(`PRESS_SCALE_CARD`는 `UntangleCard`와 `feature:plan`의 `DateSheet`가 쓴다). 호출처가 없는 아톰은 두지 않고 지운다.
 - **의도적 light-only** — 다크 스킴 파라미터가 없다. 다크 모드는 토큰 계층 재설계가 선행돼야 하는 별도 결정.
 - 디자이너 확인 대기 값(shapes 근사 스냅·색 시맨틱 단계·모션 값)은 `docs/design/designer-token-mapping-confirmation.md`에 등재돼 있다 — 그 슬롯을 바꿀 땐 먼저 대조.
 
