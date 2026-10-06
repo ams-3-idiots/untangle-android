@@ -14,7 +14,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - **[더 쪼개기]는 카드를 교체하지 않는다** — 답은 새 카드로 뒤에 붙고, 누르는 순간 그 카드가 `superseded`로 잠긴다. AI 응답 중이면 전송이 무시되므로 잠그지도 않는다. 요청이 실패하면 잠긴 카드만 남고 다시 요청하는 것이 회복 경로다.
 - 할 일을 쓰는 write는 전부 `launchWrite`를 거친다(한 번에 하나 — 근거는 `writeInFlight` 주석).
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `dump#{n}` · `split#{parentId}#{n}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼(`chat_pointer.turn_seq`)에 살아 프로세스 데스 뒤에도 0부터 다시 세지 않는다.
-- 카드 초안 편집 `ChatTaskEditSheet`는 **순수 UI**라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. `feature:todo`의 같은 화면의 복제라 휠 팝업 2종도 private이고 `core:ui` `ClockWheelPopup`을 쓰지 않는다. 쏟아내기 카드는 수정 표면이 없다.
+- 카드 초안 편집 `ChatTaskEditSheet`는 **순수 UI**라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. `feature:todo`의 같은 화면의 복제라 휠 팝업 2종도 private이고 `core:ui`의 휠 팝업을 쓰지 않는다. 쏟아내기 카드는 수정 표면이 없다.
 
 ## 대화 기록 보관
 - 정본은 **피처 소유 Room**(`ChatDatabase`, `untangle_chat.db`). 화면은 `observeConversation(limit)` 구독이 준 창(`SessionHistoryUiState`)만 읽고, ViewModel은 저장소에 쓰기만 한다.
