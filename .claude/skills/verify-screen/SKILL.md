@@ -146,3 +146,18 @@ PY
 
 - 다시 설치하기 전에 사용자에게 알리고, 그 세션의 설치를 멈춰 달라고 요청한다.
 - `input tap`을 묶어 보낼 때, 레이아웃을 바꿀 수 있는 조작(칩 글자가 길어지는 확정, 시트 열림·닫힘, 키보드 오르내림) 뒤의 좌표는 이전 캡처로 잡지 않는다. 그 조작에서 묶음을 끊고 새 캡처로 좌표를 다시 잡는다(#537: 칩이 두 줄로 넘어간 뒤 묶어 보낸 탭이 메모 칩과 시트 밖을 눌러 입력 시트가 닫혔다).
+
+<!-- learn-eval 2026-10-06 -->
+## 알림을 확인하고 캡처할 때
+
+- 알림을 기다릴 때는 백그라운드 Bash에서 until 루프를 돌린다. 알림 문구는 캡처하지 않아도 `dumpsys`로 읽을 수 있다.
+  ```bash
+  until "$ADB" -s <시리얼> shell 'dumpsys notification --noredact 2>/dev/null' | grep -A30 "pkg=untangle.ai.kr.dev" | grep -q "<기대 문구>"; do sleep 10; done
+  "$ADB" -s <시리얼> shell 'dumpsys notification --noredact 2>/dev/null' | grep -A30 "pkg=untangle.ai.kr.dev" | grep -E "android.title|android.text"
+  ```
+- 알림이 오지 않으면 먼저 예약을 확인한다. 그 시각의 `TaskAlarmReceiver` 알람이 없다면 할 일이 아직 만들어지지 않았거나 알림이 거절된 것이다. 정확 알람 권한이 없어 `window=+1h`가 붙으므로, 몇 분 늦게 오는 것은 결함이 아니다(`feature/notification/CLAUDE.md`).
+  ```bash
+  "$ADB" -s <시리얼> shell dumpsys alarm | grep -A3 'untangle.ai.kr.dev/com.untangle.feature.notification.TaskAlarmReceiver' | grep origWhen
+  ```
+- 캡처는 `cmd statusbar expand-notifications`로 알림창을 연 뒤 찍고, 다 찍으면 `cmd statusbar collapse`로 닫는다. 알림창에는 다른 앱의 알림과 계정 이메일도 보이므로, PR에는 `sips`로 우리 알림 카드만 잘라 올린다.
+- '전' APK는 base 워크트리를 새로 빌드하지 않아도 된다. 바뀐 경로를 건드리지 않고 막 머지된 다른 issue 워크트리의 APK(`/Users/beom/wt/*/app/build/outputs/apk/dev/debug/`)가 있으면 그것을 `install -r -d`로 설치한다. 설치하기 전에 Room 버전이 같은지 확인한다.

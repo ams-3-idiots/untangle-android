@@ -8,7 +8,7 @@
 - 화면 계측(`screen_view plan`)은 app이 목적지 단위로 하고 이 모듈은 보내지 않는다.
 
 ## 여기 두는 것
-- **public은 `planEntry(onNavigate, onShowSnackbar)` 하나**, 나머지는 전부 `internal`. 스낵바 호스트와 화면 이동(`onNavigate(NavKey)`)은 app이 소유하므로 피처에 두지 않고 콜백으로 받는다.
+- **public은 `planEntry(onNavigate, onShowSnackbar, pendingTodoId, onPendingTodoConsumed, onOpenTodoFromReminder)` 하나**, 나머지는 전부 `internal`. 스낵바 호스트와 화면 이동(`onNavigate(NavKey)`)은 app이 소유하므로 피처에 두지 않고 콜백으로 받는다. `pendingTodoId`는 `todoEntry`처럼 `State<String?>`로 받는다.
 - **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "설정" 하나이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(`feature ↛ feature`) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다.
 - **`PlanViewModel`은 `LocalActivity`를 owner로 받아 Activity 범위로 만든다** — 탭 전환이 `PlanRoute` 엔트리를 pop하므로 엔트리 범위 owner면 탭을 오갈 때마다 ViewModel이 새로 만들어져 화면 상태가 사라진다. 엔트리 범위로 되돌리지 않는다.
 
@@ -28,7 +28,7 @@
 - 저장 결과 문구(`ShowMessage`)는 시트를 닫은 뒤에 낸다 — 시트는 별도 window라 먼저 내면 app의 스낵바가 그 뒤에 깔린다.
 - 날짜 칩은 입력 시트를 닫지 않고 그 위에 별도 `ModalBottomSheet` 창인 `DateSheet`를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥐고, 초안(`DateSheetDraft`)과 표시 월은 날짜 시트 안 `rememberSaveable`이 쥔다. 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule(day, startTime, remindBeforeMinutes)`로 `State.add`에 반영되고, ✕·시트 밖은 아무것도 바꾸지 않는다.
 - `DateSheet`는 `LocalDate`·`LocalTime`·`Int?`만 주고받는다 — 할 일 탭이 둘째 소비자가 되면 `core:ui`로 올릴 수 있어야 해서 이 모듈의 State 타입을 시그니처에 올리지 않는다. 알림 줄이 고른 간격은 확정과 함께 `onConfirm`으로 나가 `State.add.remindBeforeMinutes`에 담기고, `submitAdd`가 시작 시각과 간격이 모두 있을 때만 `remindAt`(그 날 시작 시각 − 간격, 자정을 넘으면 전날)으로 바꿔 `addTask`에 넘긴다. 저장소가 거절하지 않았을 때만 `reminder_set`을 남긴다.
-- 두 시트는 각자 창이라 키보드·포커스를 각자 안에서 다룬다. 날짜 시트가 닫히면 `pendingTitleFocus`가 입력 시트 창이 포커스를 되찾길 기다려 제목 포커스와 키보드를 되돌린다.
+- 두 시트는 각자 창이라 키보드·포커스를 각자 안에서 다룬다.
 - 날짜 원·숫자·요일 라벨은 이번 주 줄과 달력이 `DayCircle.kt` 하나를, 시각 라벨은 `clockLabel` 하나를 쓴다. 헤더 ⋯·+ 버튼은 `core:designsystem`의 `UntangleHeaderActionButton`, 칩은 `core:ui`의 `AttributeChip`·`MemoToggleChip`·`EstimatePickerChip`이다. 다시 만들지 않는다.
 
 ## 언제든지 줄
@@ -43,7 +43,8 @@
 - `PlanRepository.getTaskDetail(id)`는 타임라인에 그려지는 부모만 돌려준다 — 지워짐·보관·하위 행·깨진 `planned_for`면 null이고 그러면 시트를 열지 않는다. `setSchedule`은 날짜·시작 시각·알림을 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다. 새 알림이 지난 시각이면 알림만 null로 쓰고 false를 돌려준다(저장된 값과 같은 지난 알림은 그대로 둔다). 삭제는 soft delete다.
 - 일정 초안 규칙은 `presentation/util/EditSchedule.kt`이고 `PlanViewModelTest`가 잠근다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜나 시작 시각을 바꾸면 알림이 같은 간격으로 따라가고(`withSchedule`) 시작 시각을 지우면 알림도 지워진다. 시작 시각 없이 걸린 알림은 끄기만 되고 새로 걸 수 없으며(`withReminderBefore`), 시작 시각을 새로 정해도 남는다. 날짜 시트는 이 알림을 보여 주지 않아서, 거기서 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다). `withSchedule`은 날짜 시트가 넘긴 간격을 **옮기기 전** 간격과 비교한다 — 옮긴 뒤 간격과 비교하면 그 알림이 시작 시각을 얻는 순간 지워진다.
 - 저장·삭제는 `NonCancellable`로 끝까지 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고, 쪼개기·작업 시작의 이동은 쓰기가 끝난 뒤에 낸다 — 열린 `ModalBottomSheet`는 자체 window라 챗 오버레이 위를 덮고, 챗은 진입 때 제목을 한 번만 읽는다.
-- ViewModel은 Activity 범위라 엔트리가 pop돼도 `state.edit`이 남는다. `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보내고 회전(`isChangingConfigurations`)에서는 보내지 않는다 — 안 닫으면 알림·위젯 탭이 엔트리를 pop한 뒤 이 탭을 다시 열 때 낡은 시트가 뜬다.
+- ViewModel은 Activity 범위라 엔트리가 pop돼도 `state.edit`이 남는다. `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보내고 회전(`isChangingConfigurations`)에서는 보내지 않는다 — 안 닫으면 엔트리가 pop된 뒤 이 탭을 다시 열 때 낡은 시트가 뜬다.
+- 알림 진입은 `pendingTodoId` → `Intent.OpenFromReminder(id)`다. `getTaskDetail`이 null이면 `SideEffect.OpenTodoFromReminder(id)`로 할 일 탭에 넘긴다(할 일 탭 알림 토글로 건 날짜 없는 할 일 등). 날짜 줄은 이번 주에 고정이라 이번 주 밖 날짜로 옮기면 날짜 줄에 선택 칸이 없다.
 - 쪼개기는 `ChatRoute`(`is_sample`이면 `splitIntro = true`, `source`는 `detail_split`·`detail_split_more`), 작업 시작은 `TimerRoute`를 `SideEffect.Navigate`로 낸다.
 
 ## 블록 끌기
@@ -51,7 +52,7 @@
 - `drop(touchSlopPx): DropTarget?`(`BlockDrop.kt`)가 놓을 곳을 정한다. 줄에서 든 카드(`Lifted.fromAnytime`)를 줄에 놓거나 움직이지 않고 떼면 아무 일도 없다.
 - `State.pendingStarts: Map<String, LocalTime?>`는 놓았지만 아직 방출되지 않은 시작 시각이다(null은 줄에 놓은 것). 파생값 `blocks`·`anytime`이 반영하고, 시각을 받은 항목은 칸 순서 맨 뒤에 세워 방출 때 칸이 바뀌지 않게 한다(쓰기가 `droppedAt`을 가장 늦게 찍는다). `DayLoaded`는 방출 값이 대기 값과 같거나 할 일이 사라지면 항목을 지우고 날이 바뀌면 비운다. 쓰기 실패와 행 없음은 `DropReverted(taskId, startTime)`가 그 놓기의 값일 때만 항목을 빼고 `SideEffect.DropFailed(taskId)`를 내며, `PlanRoute`가 그 할 일의 놓은 상태만 지운다.
 - 놓은 자리 표시(`placedStartMinute`)는 `DayTimeline`의 정리 effect가 방출 값(`state.tasks`)에서 그 할 일의 `startTime`이 null이거나 놓은 분과 같을 때 지운다. 카드를 놓은 직후는 `startTime`이 아직 null이라 곧바로 지워지고 `pendingStarts`가 그린다.
-- 제스처 `blockDragGesture`는 길게 누르기를 인정한 뒤 `PointerEventPass.Initial`에서 소비한다. 이유는 `BlockDragGesture.kt` 상단 주석에 있다. 줄 카드는 `fromAnytime = true`로 재사용해, 들 때 한 번 카드 위치를 타임라인 내용 좌표로 환산해(`startMinuteAt`) 같은 자리에 그린 블록의 시작 분을 정하고 그 뒤는 블록 옮기기와 같은 상대 공식을 쓴다.
+- 제스처 `blockDragGesture`는 길게 누르기를 인정한 뒤 `PointerEventPass.Initial`에서 소비한다. 줄 카드는 `fromAnytime = true`로 재사용해, 들 때 한 번 카드 위치를 타임라인 내용 좌표로 환산해(`startMinuteAt`) 같은 자리에 그린 블록의 시작 분을 정하고 그 뒤는 블록 옮기기와 같은 상대 공식을 쓴다.
 - `BlockDragOverlay`는 손가락이 타임라인·줄·바깥 중 어디 있는지로 들린 모양(블록 또는 줄 카드)과 시각 라벨(타임라인에서만)을 정한다. 들린 블록·점선 영역·놓은 자리 표시는 `TimelineBlock.drawnAt`이 자정에서 자른다.
 - 놓기로 언제든지 줄 높이가 바뀌면 줄(`PlanScreen`의 `AnytimeRow` 레이아웃)이 놓기 직후(`BlockDragState.dropResizePending`) 처음 바뀐 높이만 변화량으로 `timelineShiftPx`에 적고, `DayTimeline`의 `Modifier.layout`이 같은 측정 패스에서 `verticalScroll` 측정 뒤 그만큼 `dispatchRawDelta`로 스크롤해 타임라인 내용의 화면 위치를 지킨다. 쓰기가 같은 프레임에 방출까지 마칠 수 있어 `pendingStarts`로는 놓기를 가리지 못한다. 첫 진입·접기·날짜 전환은 보정하지 않지만, 높이가 안 바뀐 놓기 뒤에는 표시가 다음 높이 변화나 `start()`까지 남아 그 변화도 보정한다. 보정 뒤 `SaveScroll`은 다음 스크롤이 멈출 때 나간다.
 
