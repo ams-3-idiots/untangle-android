@@ -59,17 +59,17 @@ internal fun PlanScreen(
                     .height(UntangleTheme.dimens.hairline)
                     .background(colors.line.normal),
             )
-            val anytime = remember(state.day, state.tasks, state.anytimeCollapsed) { state.anytime }
+            val anytime = remember(state.day, state.tasks, state.anytimeCollapsed, state.pendingStarts) { state.anytime }
             // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
-            if (anytime != null) {
-                key(state.day) {
-                    AnytimeRow(
-                        anytime = anytime,
-                        onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
-                        onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
-                        onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
-                    )
-                }
+            key(state.day) {
+                AnytimeRow(
+                    anytime = anytime,
+                    drag = drag,
+                    onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
+                    onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                    onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
+                    onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
+                )
             }
             DayTimeline(
                 state = state,
