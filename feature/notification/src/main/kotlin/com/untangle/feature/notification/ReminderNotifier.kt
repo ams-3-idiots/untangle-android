@@ -25,7 +25,6 @@ internal const val MINUTES_PER_DAY = 1440
  */
 private const val MAIN_ACTIVITY = "com.untangle.app.MainActivity"
 
-/** 본문이 말하는 시작 시각 — 탭 URI의 `reservation_id`와 계측은 `remindAt` 축이라 섞지 않는다. */
 internal data class ReminderStart(val time: LocalTime, val leadMinutes: Int, val isTomorrow: Boolean)
 
 /** 구현은 하나뿐이고, 이 seam 이 사는 이유는 유닛 테스트가 플랫폼 알림을 대역으로 바꿔 끼우는 것이다. */
@@ -91,7 +90,7 @@ internal class SystemReminderNotifier @Inject constructor(
         return context.getString(R.string.notification_reminder_body_ahead, leadLabel(start.leadMinutes), startLabel)
     }
 
-    /** `feature:plan`의 알림 행 문구와 같은 분기 — 그 모듈을 의존할 수 없어 문자열만 이 모듈에 둔다. */
+    /** `feature:plan`의 `reminderLabel`을 의존 없이 복제한 분기와 문자열이다 — 한쪽을 고치면 다른 쪽도 고친다. */
     private fun leadLabel(minutes: Int): String = when {
         minutes == MINUTES_PER_DAY -> context.getString(R.string.notification_reminder_lead_day)
         minutes % MINUTES_PER_HOUR == 0 ->

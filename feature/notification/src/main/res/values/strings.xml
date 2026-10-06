@@ -4,7 +4,6 @@
     <!-- 제목 자리에 할 일 제목이 오므로 본문은 행동 권유와 시작 시각(없으면 알림 시각)이다. 실패감 금지 원칙상 긍정형을 유지한다. -->
     <string name="notification_reminder_body">지금 시작 | %1$s</string>
 
-    <!-- 간격 문구는 feature:plan 알림 행과 같은 분기다. -->
     <string name="notification_reminder_body_ahead">%1$s 뒤 시작 · %2$s</string>
     <string name="notification_reminder_time_tomorrow">내일 %1$s</string>
     <string name="notification_reminder_lead_minutes">%1$d분</string>

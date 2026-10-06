@@ -75,7 +75,6 @@ internal class ReminderPublisher(
         }
     }
 
-    /** 시각이 없거나 깨졌거나 간격이 0..1440분 밖이면 null — 본문은 시작 시각이 없는 것과 같고 게시는 막지 않는다. */
     private fun startOf(row: TaskEntity, remindAt: Instant): ReminderStart? {
         val date = row.plannedFor?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
         val time = row.plannedTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: return null
