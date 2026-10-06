@@ -62,9 +62,11 @@ internal fun ResizeHandle(
                     val first = awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
                         ?: return@awaitEachGesture
                     val coordinates = handle.value ?: return@awaitEachGesture
-                    if (!drag.startResize(currentBlock, edge, coordinates.localToRoot(first.position), density)) {
+                    // 누른 자리에서 재야 slop만큼 점이 손가락보다 뒤처지지 않는다.
+                    if (!drag.startResize(currentBlock, edge, coordinates.localToRoot(down.position), density)) {
                         return@awaitEachGesture
                     }
+                    drag.moveTo(coordinates.localToRoot(first.position))
                     try {
                         val completed = verticalDrag(first.id) { change ->
                             change.consume()
