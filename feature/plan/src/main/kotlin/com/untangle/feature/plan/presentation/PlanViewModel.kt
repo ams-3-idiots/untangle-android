@@ -26,6 +26,8 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
 import com.untangle.feature.plan.presentation.util.weekOf
+import com.untangle.feature.plan.presentation.util.withReminderBefore
+import com.untangle.feature.plan.presentation.util.withSchedule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Duration
 import java.time.LocalDate
@@ -106,8 +108,11 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.DraftMinutesChanged ->
                 updateDraft { it.copy(estimatedMinutes = intent.minutes) }
 
-            is PlanContract.Intent.DraftReminderChanged ->
-                updateDraft { draft -> draft.copy(remindAt = intent.at?.let { at -> draft.plannedFor.atWallClock(at) }) }
+            is PlanContract.Intent.DraftScheduleChanged ->
+                updateDraft { it.withSchedule(intent.day, intent.startTime, intent.remindBeforeMinutes) }
+
+            is PlanContract.Intent.DraftReminderBeforeChanged ->
+                updateDraft { it.withReminderBefore(intent.minutes) }
 
             PlanContract.Intent.DraftToggleDone ->
                 updateDraft { it.copy(isDone = !it.isDone) }

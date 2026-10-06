@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.defaultReminderTime
@@ -48,6 +49,37 @@ internal val RowPaddingH = 20.dp
 private val TrailingGlyphSize = 16.dp
 private val TrailingSlotSize = 32.dp
 
+internal class ScheduleRowSpec(
+    val height: Dp,
+    /** 오른쪽 글리프 끝에서 줄 오른쪽 끝까지. */
+    val glyphEndInset: Dp,
+    /** 알림 메뉴 오른쪽 끝에서 줄 오른쪽 끝까지. */
+    val menuEndInset: Dp,
+    /** 줄 바닥에서 알림 메뉴 위쪽까지. */
+    val menuGap: Dp,
+) {
+    val endPadding: Dp = slotEndPadding(glyphEndInset)
+}
+
+// 오른쪽 슬롯이 글리프보다 넓어 그 여유만큼 끝 여백을 줄여야 글리프 끝이 glyphEndInset에 선다.
+private fun slotEndPadding(glyphEndInset: Dp): Dp = glyphEndInset - (TrailingSlotSize - TrailingGlyphSize) / 2
+
+internal val DateSheetRowSpec = ScheduleRowSpec(
+    height = RowHeight,
+    glyphEndInset = RowPaddingH,
+    // 메뉴 오른쪽 끝이 글리프 슬롯 오른쪽 끝에 선다.
+    menuEndInset = slotEndPadding(RowPaddingH),
+    menuGap = 0.dp,
+)
+
+/** Figma M-2~M-5 `1745:43652`. */
+internal val EditSheetRowSpec = ScheduleRowSpec(
+    height = 41.dp,
+    glyphEndInset = 16.dp,
+    menuEndInset = 0.dp,
+    menuGap = 4.dp,
+)
+
 private val MenuWidth = 240.dp
 private val MenuItemPaddingH = 12.dp
 private val MenuCheckSize = 20.dp
@@ -64,15 +96,15 @@ internal fun ScheduleRow(
     labelColor: Color,
     valueColor: Color,
     modifier: Modifier = Modifier,
+    spec: ScheduleRowSpec = DateSheetRowSpec,
     trailing: @Composable () -> Unit,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .height(RowHeight)
-            // 오른쪽 슬롯이 아이콘보다 넓어 그 여유만큼 끝 여백을 줄여 아이콘 끝을 RowPaddingH에 맞춘다.
-            .padding(start = RowPaddingH, end = RowPaddingH - (TrailingSlotSize - TrailingGlyphSize) / 2),
+            .height(spec.height)
+            .padding(start = RowPaddingH, end = spec.endPadding),
     ) {
         Text(
             text = label,
@@ -114,6 +146,8 @@ internal fun ScheduleTrailingGlyph(
 @Composable
 internal fun StartTimeRow(
     startTime: LocalTime?,
+    spec: ScheduleRowSpec = DateSheetRowSpec,
+    onBeforeOpen: () -> Unit = {},
     onChange: (LocalTime?) -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -124,8 +158,10 @@ internal fun StartTimeRow(
         value = startTime?.let { clockLabel(it) } ?: stringResource(R.string.plan_none),
         labelColor = colors.label.strong,
         valueColor = SecondaryColor,
+        spec = spec,
         modifier = Modifier.pressScaleClickable(
             onClick = {
+                onBeforeOpen()
                 // 휠을 연 순간 시간 줄에 값이 보여야 해서 시각이 없으면 먼저 채운다. 시계는 이 클릭에서만 읽는다.
                 if (startTime == null) onChange(defaultWheelTime())
                 wheelOpen = true
@@ -167,6 +203,8 @@ internal fun ReminderRow(
     minutesBefore: Int?,
     actualTime: LocalTime?,
     onChange: (Int?) -> Unit,
+    spec: ScheduleRowSpec = DateSheetRowSpec,
+    onBeforeOpen: () -> Unit = {},
 ) {
     val colors = UntangleTheme.colors
     // 휠 열림을 간격이 CUSTOM인지에서 파생하면 휠에서 30분에 멈추는 순간 팝업이 닫힌다.
@@ -189,8 +227,15 @@ internal fun ReminderRow(
         },
         labelColor = if (dim) colors.label.assistive else colors.label.strong,
         valueColor = if (dim) colors.label.assistive else SecondaryColor,
+        spec = spec,
         modifier = if (startTime != null) {
-            Modifier.pressScaleClickable(onClick = { menuOpen = true }, pressedScale = UntangleDimens.PRESS_SCALE_CARD)
+            Modifier.pressScaleClickable(
+                onClick = {
+                    onBeforeOpen()
+                    menuOpen = true
+                },
+                pressedScale = UntangleDimens.PRESS_SCALE_CARD,
+            )
         } else {
             Modifier
         },
@@ -212,6 +257,7 @@ internal fun ReminderRow(
             }
             ReminderMenu(
                 expanded = menuOpen,
+                spec = spec,
                 selected = if (interval == null && actualTime != null) null else option,
                 onSelect = { picked ->
                     menuOpen = false
@@ -245,6 +291,7 @@ internal fun ReminderRow(
 @Composable
 private fun ReminderMenu(
     expanded: Boolean,
+    spec: ScheduleRowSpec,
     selected: ReminderOption?,
     onSelect: (ReminderOption) -> Unit,
     onDismiss: () -> Unit,
@@ -255,8 +302,11 @@ private fun ReminderMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.width(MenuWidth),
-        // 앵커는 줄 오른쪽 글리프 슬롯이고, 메뉴는 오른쪽 끝을 슬롯에 맞춰 줄 아래에서 시작한다.
-        offset = DpOffset(x = -(MenuWidth - TrailingSlotSize), y = (RowHeight - TrailingSlotSize) / 2),
+        // 앵커는 오른쪽 글리프 슬롯이다. 메뉴 오른쪽 끝은 줄 끝에서 menuEndInset, 위쪽은 줄 바닥에서 menuGap 아래에 둔다.
+        offset = DpOffset(
+            x = -(MenuWidth - TrailingSlotSize) + spec.endPadding - spec.menuEndInset,
+            y = (spec.height - TrailingSlotSize) / 2 + spec.menuGap,
+        ),
         shape = UntangleTheme.shapes.card,
         containerColor = colors.background.basic,
         tonalElevation = 0.dp,

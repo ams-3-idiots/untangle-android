@@ -93,6 +93,7 @@ internal fun PlanScreen(
         key(state.editSheetKey) {
             EditTaskSheet(
                 draft = it.draft,
+                today = state.today,
                 isDiscardDialogVisible = it.isDiscardDialogVisible,
                 isDirty = it.isDirty,
                 onIntent = onIntent,

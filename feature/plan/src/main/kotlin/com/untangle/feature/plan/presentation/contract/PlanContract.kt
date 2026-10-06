@@ -126,7 +126,13 @@ internal interface PlanContract {
 
         data class DraftMinutesChanged(val minutes: Int?) : Intent
 
-        data class DraftReminderChanged(val at: LocalTime?) : Intent
+        data class DraftScheduleChanged(
+            val day: LocalDate,
+            val startTime: LocalTime?,
+            val remindBeforeMinutes: Int?,
+        ) : Intent
+
+        data class DraftReminderBeforeChanged(val minutes: Int?) : Intent
 
         data object DraftToggleDone : Intent
 

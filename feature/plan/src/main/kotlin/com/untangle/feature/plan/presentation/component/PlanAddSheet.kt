@@ -51,6 +51,7 @@ import com.untangle.core.ui.component.isAfternoon
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.RelativeDay
+import com.untangle.feature.plan.presentation.util.relativeDay
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.flow.first
@@ -249,13 +250,16 @@ private fun PlanAddSheetContent(
 }
 
 @Composable
+internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (relativeDay(day, today)) {
+    RelativeDay.YESTERDAY -> stringResource(R.string.plan_add_day_yesterday)
+    RelativeDay.TODAY -> stringResource(R.string.plan_day_today)
+    RelativeDay.TOMORROW -> stringResource(R.string.plan_add_day_tomorrow)
+    null -> stringResource(R.string.plan_add_day_month_day, day.monthValue, day.dayOfMonth)
+}
+
+@Composable
 private fun dayChipLabel(add: PlanAddUiState): String {
-    val day = when (add.relativeDay) {
-        RelativeDay.YESTERDAY -> stringResource(R.string.plan_add_day_yesterday)
-        RelativeDay.TODAY -> stringResource(R.string.plan_day_today)
-        RelativeDay.TOMORROW -> stringResource(R.string.plan_add_day_tomorrow)
-        null -> stringResource(R.string.plan_add_day_month_day, add.day.monthValue, add.day.dayOfMonth)
-    }
+    val day = dayLabel(add.day, add.today)
     val time = add.startTime ?: return day
     return stringResource(R.string.plan_add_day_with_time, day, clockLabel(time))
 }

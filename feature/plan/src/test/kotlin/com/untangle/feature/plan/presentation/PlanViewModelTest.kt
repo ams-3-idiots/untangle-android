@@ -19,9 +19,11 @@ import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
 import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.RelativeDay
+import com.untangle.feature.plan.presentation.util.relativeDay
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -710,7 +712,7 @@ class PlanViewModelTest {
             val viewModel = viewModel()
             today = DAY.minusDays(offset)
             viewModel.handleIntent(PlanContract.Intent.OpenAdd)
-            viewModel.uiState.value.add?.relativeDay
+            viewModel.uiState.value.add?.let { relativeDay(it.day, it.today) }
         }
 
         assertThat(chips)
@@ -1299,7 +1301,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
         viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
         viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
-        viewModel.handleIntent(PlanContract.Intent.DraftReminderChanged(LocalTime.NOON))
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY.plusDays(1), LocalTime.NOON, null))
         viewModel.handleIntent(PlanContract.Intent.DraftToggleSubtask("s1"))
         viewModel.handleIntent(PlanContract.Intent.DraftUpdateSubtaskTitle("s2", "고친 단계"))
         viewModel.handleIntent(PlanContract.Intent.DraftAddSubtask("새 단계"))
@@ -1352,32 +1354,47 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `전날과 내일 할 일의 알림은 그 할 일의 plannedFor 날짜 위의 시각으로 저장한다`() {
+    fun `알림 간격을 정하면 그 할 일의 plannedFor 날짜 위의 시작 시각에서 앞선 시각으로 저장한다`() {
         listOf(DAY.minusDays(1), DAY.plusDays(1)).forEach { planned ->
-            val id = "r$planned"
-            val viewModel = editViewModel(detail(id, plannedFor = planned))
-            listOf(LocalTime.of(15, 0), LocalTime.of(2, 0)).forEach { time ->
-                val expected = planned.atTime(time).atZone(ZoneId.systemDefault()).toInstant()
+            listOf(LocalTime.of(15, 0), LocalTime.of(2, 0)).forEach { start ->
+                val id = "r$planned$start"
+                val viewModel = editViewModel(detail(id, plannedFor = planned, startTime = start))
+                val expected = instant(planned, start.hour, start.minute)
                 viewModel.handleIntent(PlanContract.Intent.OpenTask(id))
-                viewModel.handleIntent(PlanContract.Intent.DraftReminderChanged(time))
+                viewModel.handleIntent(PlanContract.Intent.DraftReminderBeforeChanged(0))
                 assertThat(viewModel.draft().remindAt).isEqualTo(expected)
 
                 viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
-                coVerify(exactly = 1) { repository.setSchedule(id, planned, null, expected) }
+                coVerify(exactly = 1) { repository.setSchedule(id, planned, start, expected) }
             }
         }
     }
 
     @Test
-    fun `알림을 정하면 reminder_set을 출처 없이 보내고 지우면 reminder_cancelled를 보낸다`() {
-        val viewModel = editViewModel(detail("r1", remindAt = null))
-        val expected = DAY.atTime(15, 0).atZone(ZoneId.systemDefault()).toInstant()
+    fun `자정 직후 시작에 30분 일찍이면 전날 23시 40분에 저장한다`() {
+        val viewModel = editViewModel(detail("r1", startTime = LocalTime.of(0, 10)))
         viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
-        viewModel.handleIntent(PlanContract.Intent.DraftReminderChanged(LocalTime.of(15, 0)))
+        viewModel.handleIntent(PlanContract.Intent.DraftReminderBeforeChanged(30))
 
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
+        coVerify(exactly = 1) {
+            repository.setSchedule("r1", DAY, LocalTime.of(0, 10), instant(DAY.minusDays(1), 23, 40))
+        }
+    }
+
+    @Test
+    fun `알림 간격을 정하면 reminder_set을 출처 없이 보내고 지우면 reminder_cancelled를 보낸다`() {
+        val start = LocalTime.of(10, 0)
+        val viewModel = editViewModel(detail("r1", startTime = start))
+        val expected = instant(DAY, 9, 30)
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftReminderBeforeChanged(30))
+
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setSchedule("r1", DAY, start, expected) }
         assertThat(single("reminder_set")).containsExactly(
             "task_id", "r1",
             "is_sample", false,
@@ -1387,21 +1404,169 @@ class PlanViewModelTest {
             "previous_scheduled_at_ms", null,
         )
 
-        val withReminder = editViewModel(detail("r2", remindAt = expected))
+        val withReminder = editViewModel(detail("r2", startTime = start, remindAt = expected))
         withReminder.handleIntent(PlanContract.Intent.OpenTask("r2"))
-        withReminder.handleIntent(PlanContract.Intent.DraftReminderChanged(null))
+        withReminder.handleIntent(PlanContract.Intent.DraftReminderBeforeChanged(null))
         withReminder.handleIntent(PlanContract.Intent.SaveEdit)
 
-        coVerify(exactly = 1) { repository.setSchedule("r2", DAY, null, null) }
+        coVerify(exactly = 1) { repository.setSchedule("r2", DAY, start, null) }
         assertThat(single("reminder_cancelled")["task_id"]).isEqualTo("r2")
     }
 
     @Test
-    fun `지난 시각의 알림은 스낵바만 띄우고 함께 저장한 메모만 기록한다`() = kotlinx.coroutines.test.runTest {
+    fun `시간을 지우면 알림도 함께 지워지고 reminder_cancelled를 보낸다`() {
+        val start = LocalTime.of(10, 0)
+        val viewModel = editViewModel(detail("r1", startTime = start, remindAt = instant(DAY, 9, 30)))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY, null, 30))
+        assertThat(viewModel.draft().remindAt).isNull()
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setSchedule("r1", DAY, null, null) }
+        assertThat(single("reminder_cancelled")["task_id"]).isEqualTo("r1")
+    }
+
+    @Test
+    fun `시작 시각을 옮기면 알림이 같은 간격으로 따라가고 초도 보존한다`() {
+        val viewModel = editViewModel(detail("r1", startTime = LocalTime.of(14, 0), remindAt = instant(DAY, 13, 30, 30)))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY, LocalTime.of(16, 0), 30))
+        assertThat(viewModel.draft().remindAt).isEqualTo(instant(DAY, 15, 30, 30))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) {
+            repository.setSchedule("r1", DAY, LocalTime.of(16, 0), instant(DAY, 15, 30, 30))
+        }
+        assertThat(single("reminder_updated")["scheduled_at_ms"]).isEqualTo(instant(DAY, 15, 30, 30).toEpochMilli())
+    }
+
+    @Test
+    fun `날짜를 하루 옮기면 알림도 하루 뒤로 간다`() {
+        val viewModel = editViewModel(detail("r1", startTime = LocalTime.of(14, 0), remindAt = instant(DAY, 13, 30, 30)))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY.plusDays(1), LocalTime.of(14, 0), 30))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) {
+            repository.setSchedule("r1", DAY.plusDays(1), LocalTime.of(14, 0), instant(DAY.plusDays(1), 13, 30, 30))
+        }
+    }
+
+    @Test
+    fun `날짜 시트에서 다른 간격이나 없음을 고르면 옮긴 일정 위에서 그 값으로 다시 계산한다`() {
+        val start = LocalTime.of(14, 0)
+        val viewModel = editViewModel(detail("r1", startTime = start, remindAt = instant(DAY, 13, 30, 30)))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY.plusDays(1), start, 5))
+        assertThat(viewModel.draft().remindAt).isEqualTo(instant(DAY.plusDays(1), 13, 55))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY.plusDays(1), start, null))
+        assertThat(viewModel.draft().remindAt).isNull()
+    }
+
+    @Test
+    fun `시작 시각 없는 할 일에는 알림 간격을 새로 걸 수 없다`() {
+        val viewModel = editViewModel(detail("r1"))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftReminderBeforeChanged(30))
+        viewModel.handleIntent(PlanContract.Intent.DraftMemoChanged("메모"))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        assertThat(viewModel.uiState.value.edit).isNull()
+        coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
+        assertThat(eventsOf("reminder_set")).isEmpty()
+    }
+
+    @Test
+    fun `시작 시각 없이 걸린 알림은 null을 보내면 지워진다`() {
+        val viewModel = editViewModel(detail("w1", remindAt = instant(DAY, 9, 30)))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("w1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftReminderBeforeChanged(null))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setSchedule("w1", DAY, null, null) }
+        assertThat(single("reminder_cancelled")["task_id"]).isEqualTo("w1")
+    }
+
+    @Test
+    fun `시작 시각 없이 걸린 알림은 날짜를 바꿔도 날짜 시트를 그대로 확인해도 시작 시각을 새로 정해도 남는다`() {
+        val wallClock = instant(DAY, 9, 30)
+        val viewModel = editViewModel(detail("w1", remindAt = wallClock))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("w1"))
+
+        // 날짜 시트에는 간격 null이 들어갔다가 null로 돌아온다.
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY, null, null))
+        assertThat(viewModel.draft().remindAt).isEqualTo(wallClock)
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY.plusDays(1), null, null))
+        assertThat(viewModel.draft().remindAt).isEqualTo(wallClock)
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY.plusDays(1), LocalTime.of(10, 0), null))
+        assertThat(viewModel.draft().remindAt).isEqualTo(wallClock)
+
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setSchedule("w1", DAY.plusDays(1), LocalTime.of(10, 0), wallClock) }
+    }
+
+    @Test
+    fun `일정이 그대로면 setSchedule을 부르지 않는다`() {
+        val start = LocalTime.of(14, 0)
+        val viewModel = editViewModel(detail("r1", startTime = start, remindAt = instant(DAY, 13, 30, 30)))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY.plusDays(1), LocalTime.of(16, 0), 30))
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY, start, 30))
+        viewModel.handleIntent(PlanContract.Intent.DraftMemoChanged("메모"))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.updateDetails("r1", "r1", "메모", null) }
+        coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
+        assertThat(eventsOf("reminder_updated")).isEmpty()
+    }
+
+    @Test
+    fun `완료 토글과 날짜 변경을 함께 저장하면 완료를 옮기기 전의 날짜로 먼저 쓴다`() {
         val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY.plusDays(1), null, null))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerifyOrder {
+            repository.setDone("p1", DAY, true)
+            repository.setSchedule("p1", DAY.plusDays(1), null, null)
+        }
+    }
+
+    @Test
+    fun `다시 읽은 행이 origin과 다르면 바뀐 칸만 초안 값으로 쓰고 나머지는 다시 읽은 값으로 쓴다`() {
+        val origin = detail("r1")
+        val reread = origin.copy(startTime = LocalTime.of(10, 0))
+        val viewModel = editViewModel(origin)
+        coEvery { repository.getTaskDetail("r1") } returnsMany listOf(origin, reread)
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(DAY.plusDays(1), null, null))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setSchedule("r1", DAY.plusDays(1), LocalTime.of(10, 0), null) }
+    }
+
+    @Test
+    fun `지난 시각의 알림은 스낵바만 띄우고 저장한 알림은 비며 함께 저장한 메모만 기록한다`() = kotlinx.coroutines.test.runTest {
+        val stored = parent.copy(startTime = LocalTime.of(10, 0))
+        val viewModel = editViewModel(stored)
         coEvery { repository.setSchedule(any(), any(), any(), any()) } returns false
         viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
-        viewModel.handleIntent(PlanContract.Intent.DraftReminderChanged(LocalTime.NOON))
+        viewModel.handleIntent(PlanContract.Intent.DraftReminderBeforeChanged(30))
         viewModel.handleIntent(PlanContract.Intent.DraftMemoChanged("메모"))
         events.clear()
 
@@ -1415,6 +1580,19 @@ class PlanViewModelTest {
 
         assertThat(single("task_edited")["fields"]).isEqualTo("memo")
         assertThat(events.map { it.first }).containsExactly("task_edited")
+    }
+
+    @Test
+    fun `간격으로 건 알림이 지난 시각이면 저장 결과의 알림은 null이고 거절로 표시된다`() = kotlinx.coroutines.test.runTest {
+        val stored = detail("r1", startTime = LocalTime.of(10, 0))
+        coEvery { repository.getTaskDetail("r1") } returns stored
+        coEvery { repository.setSchedule(any(), any(), any(), any()) } returns false
+        val draft = stored.copy(remindAt = instant(DAY, 9, 30))
+
+        val saved = SavePlanEditUseCase(repository)(stored, draft)
+
+        assertThat(saved?.isReminderRejected).isTrue()
+        assertThat(saved?.task?.remindAt).isNull()
     }
 
     @Test
@@ -1781,6 +1959,9 @@ class PlanViewModelTest {
         isSample = isSample,
         subtasks = subtasks,
     )
+
+    private fun instant(day: LocalDate, hour: Int, minute: Int, second: Int = 0): Instant =
+        day.atTime(hour, minute, second).atZone(ZoneId.systemDefault()).toInstant()
 
     private fun subtask(id: String, isDone: Boolean, estimated: Int?) =
         PlanSubtask(id = id, title = id, isDone = isDone, estimatedMinutes = estimated)
