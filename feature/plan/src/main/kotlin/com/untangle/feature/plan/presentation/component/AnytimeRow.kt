@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.presentation.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +57,7 @@ internal fun AnytimeRow(
     anytime: AnytimeUiState,
     onToggleCollapsed: () -> Unit,
     onToggleDone: (String) -> Unit,
+    onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
@@ -95,7 +97,11 @@ internal fun AnytimeRow(
                 ) {
                     anytime.tasks.forEach { task ->
                         key(task.id) {
-                            AnytimeCard(task = task, onToggleDone = { onToggleDone(task.id) })
+                            AnytimeCard(
+                                task = task,
+                                onToggleDone = { onToggleDone(task.id) },
+                                onClick = { onOpenTask(task.id) },
+                            )
                         }
                     }
                 }
@@ -138,7 +144,7 @@ private fun CollapseToggle(isCollapsed: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AnytimeCard(task: PlanTask, onToggleDone: () -> Unit) {
+private fun AnytimeCard(task: PlanTask, onToggleDone: () -> Unit, onClick: () -> Unit) {
     val colors = UntangleTheme.colors
 
     Row(
@@ -147,6 +153,7 @@ private fun AnytimeCard(task: PlanTask, onToggleDone: () -> Unit) {
             .fillMaxWidth()
             .height(CardHeight)
             .clip(CardShape)
+            .clickable(onClick = onClick)
             .background(colors.background.darkgray),
     ) {
         Box(

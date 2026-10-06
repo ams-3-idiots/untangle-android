@@ -63,6 +63,7 @@ internal fun PlanScreen(
                     anytime = anytime,
                     onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
                     onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                    onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
                 )
             }
         }
