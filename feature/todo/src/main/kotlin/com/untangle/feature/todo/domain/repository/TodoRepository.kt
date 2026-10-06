@@ -56,6 +56,7 @@ internal interface TodoRepository {
 
     /**
      * 날짜·시작 시각·알림을 한 번에 쓴다(`null`은 해제). `edited_at`은 건드리지 않는다.
+     * `day`가 `null`이면 `startTime`도 `null`이어야 한다 — 날짜 없는 시각은 `TaskDao`가 거절한다.
      *
      * @return 저장 여부. 저장된 값과 다른 지난 알림은 알림만 저장하지 않고 `false`(날짜·시작 시각은 쓴다).
      */
