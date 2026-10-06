@@ -88,11 +88,13 @@ internal fun PlanScreen(
     }
 
     state.edit?.let {
-        EditTaskSheet(
-            draft = it.draft,
-            isDiscardDialogVisible = it.isDiscardDialogVisible,
-            isDirty = it.isDirty,
-            onIntent = onIntent,
-        )
+        key(state.editSheetKey) {
+            EditTaskSheet(
+                draft = it.draft,
+                isDiscardDialogVisible = it.isDiscardDialogVisible,
+                isDirty = it.isDirty,
+                onIntent = onIntent,
+            )
+        }
     }
 }
