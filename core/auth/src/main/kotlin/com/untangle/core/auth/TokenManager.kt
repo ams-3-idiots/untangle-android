@@ -22,10 +22,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val READ_RETRY_DELAY_MS = 500L
+private const val WRITE_RETRY_DELAY_MS = 5_000L
 
 /**
  * 토큰 수명주기의 **유일한 소유자**이자 토큰 변이의 **유일한 지점**(메모리 스냅샷 → 토큰 파일 순).
@@ -63,6 +65,10 @@ class TokenManager internal constructor(
 
     private val scope = scope
     private val started = AtomicBoolean(false)
+
+    // 아직 파일에 쓰지 못한 세션 — 파일에 남은 옛 refresh 토큰은 서버가 이미 폐기해, 다음 콜드스타트의
+    // 갱신이 재사용으로 거절된다. 비교는 참조 동등이다(같은 값의 새 커밋도 다른 커밋).
+    private val pending = AtomicReference<AuthTokens?>(null)
 
     /**
      * 콜드스타트 하이드레이션을 시작한다 — **컴포지션 루트가 부른다**(`MainActivityViewModel.init`).
@@ -138,6 +144,9 @@ class TokenManager internal constructor(
      * 토큰을 발급받은 쪽(로그인 교환·debug 지름길)이 부르는 유일한 커밋 지점. **메모리 먼저,
      * 그다음 토큰 파일** — 로그인 직후 나가는 요청이 낡은 토큰을 읽으면 안 된다.
      *
+     * 파일 쓰기가 `IOException`으로 실패해도 던지지 않고 백그라운드에서 재시도한다 — 호출자는 저장
+     * 공간을 고칠 수 없고, 갱신 경로에서 던지면 회전된 새 토큰을 쥔 요청이 실패한다.
+     *
      * @throws IllegalArgumentException 토큰이 비었을 때. 빈 토큰을 세션으로 커밋하면 게이트는
      *   인증됐다고 판단하는데 모든 요청이 401을 받는다.
      */
@@ -148,7 +157,27 @@ class TokenManager internal constructor(
         // 부재는 "모른다"이지 "없다"가 아니다 — 서버가 필드를 빠뜨린 응답 하나에 계측 신원이 사라진다.
         val session = tokens.copy(userId = tokens.userId ?: cache.userId())
         cache.set(session)
-        store.write(session)
+        pending.set(session)
+        try {
+            // cache.set이 게이트를 뒤집어 호출자 스코프가 걷혀도 쓰기가 재시도 없이 끊기지 않게 한다.
+            // onlyIf: pending.set과 큐 진입 사이에 낀 forgetSession의 clear를 이 세션이 덮지 않는다.
+            withContext(NonCancellable) { store.write(session) { pending.get() === session } }
+            pending.compareAndSet(session, null)
+        } catch (e: IOException) {
+            retryWrite(session)
+        }
+    }
+
+    private fun retryWrite(session: AuthTokens) {
+        scope.launch {
+            while (pending.get() === session) {
+                delay(WRITE_RETRY_DELAY_MS)
+                try {
+                    store.write(session) { pending.get() === session }
+                    pending.compareAndSet(session, null)
+                } catch (e: IOException) {}
+            }
+        }
     }
 
     /**
@@ -163,6 +192,8 @@ class TokenManager internal constructor(
      * 취소 가능한 자리면 자기가 유발한 전환에 자신이 잘린다.
      */
     suspend fun forgetSession() = withContext(NonCancellable) {
+        // 대기 중인 재시도가 비워진 파일에 옛 세션을 되살리지 못하도록 clear보다 먼저 무효화한다.
+        pending.set(null)
         store.clear()
         cache.set(null)
     }

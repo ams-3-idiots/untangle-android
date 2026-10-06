@@ -55,10 +55,17 @@ class TokenManagerTest {
     /** 시작 상태는 이 값을 세팅해서 만든다 — 콜드스타트 = 하이드레이션 첫 방출. */
     private val persisted = MutableStateFlow<AuthTokens?>(null)
 
+    /** true인 동안 `write`가 저장 공간 부족처럼 `IOException`을 던진다. */
+    private var diskFull = false
+
     @Before
     fun setUp() {
         every { store.session } returns persisted
-        coEvery { store.write(any()) } answers { persisted.value = firstArg() }
+        // onlyIf는 실제 DataStore처럼 쓰기 안에서 평가한다 — 재시도가 clear·새 커밋을 못 덮는 것이 그 위치에 달렸다.
+        coEvery { store.write(any(), any()) } answers {
+            if (diskFull) throw IOException("disk full")
+            if (secondArg<() -> Boolean>()()) persisted.value = firstArg()
+        }
         coEvery { store.clear() } answers { persisted.value = null }
     }
 
@@ -236,7 +243,7 @@ class TokenManagerTest {
     fun `persist - 영속 사본보다 인메모리 스냅샷을 먼저 쓴다`() = runTest {
         val manager = tokenManager()
         var memoryAtPersist: String? = null
-        coEvery { store.write(any()) } answers {
+        coEvery { store.write(any(), any()) } answers {
             memoryAtPersist = cache.token()
             persisted.value = firstArg()
         }
@@ -255,7 +262,7 @@ class TokenManagerTest {
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java)
         assertThat(cache.token()).isNull()
-        coVerify(exactly = 0) { store.write(any()) }
+        coVerify(exactly = 0) { store.write(any(), any()) }
     }
 
     @Test
@@ -266,7 +273,85 @@ class TokenManagerTest {
 
         assertThat(thrown).isInstanceOf(IllegalArgumentException::class.java)
         assertThat(cache.token()).isNull()
-        coVerify(exactly = 0) { store.write(any()) }
+        coVerify(exactly = 0) { store.write(any(), any()) }
+    }
+
+    @Test
+    fun `refresh - 회전 뒤 쓰기가 실패해도 새 토큰을 돌려주고 재시도로 파일에 남긴다`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        coEvery { remote.refresh(any()) } returns tokens()
+        diskFull = true
+
+        // 던지면 회전된 새 토큰을 쥔 요청이 실패한다 — 서버는 옛 refresh 토큰을 이미 폐기했다.
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isEqualTo(NEW_ACCESS)
+
+        assertThat(cache.refreshToken()).isEqualTo(NEW_REFRESH)
+        assertThat(persisted.value?.refreshToken).isEqualTo(OLD_REFRESH)
+
+        diskFull = false
+        advanceTimeBy(WRITE_RETRY_MS)
+        runCurrent()
+
+        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH))
+    }
+
+    @Test
+    fun `persist - 쓰기가 실패해 재시도가 대기 중일 때 forgetSession하면 옛 세션이 되살아나지 않는다`() = runTest {
+        val manager = tokenManager()
+        diskFull = true
+        manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH))
+
+        manager.forgetSession()
+        diskFull = false
+        advanceTimeBy(WRITE_RETRY_MS)
+        runCurrent()
+
+        // 지연 뒤의 재시도가 비워진 파일에 로그아웃한 세션을 다시 쓰면 다음 콜드스타트가 그 세션을 되살린다.
+        assertThat(persisted.value).isNull()
+        assertThat(cache.token()).isNull()
+    }
+
+    @Test
+    fun `persist - 앞선 쓰기가 실패했어도 뒤 커밋이 성공하면 옛 재시도가 덮어쓰지 않는다`() = runTest {
+        val manager = tokenManager()
+        val older = AuthTokens("access-older", "refresh-older")
+        val newer = AuthTokens(NEW_ACCESS, NEW_REFRESH)
+        diskFull = true
+        manager.persist(older)
+        diskFull = false
+        manager.persist(newer)
+
+        advanceTimeBy(WRITE_RETRY_MS)
+        runCurrent()
+
+        assertThat(persisted.value).isEqualTo(newer)
+        assertThat(cache.token()).isEqualTo(NEW_ACCESS)
+    }
+
+    @Test
+    fun `persist - 호출 스코프가 걷혀도 실패한 쓰기를 재시도한다`() = runTest {
+        // cache.set이 인증 게이트를 뒤집어 로그인 스코프가 걷히는 상황 — 취소가 IOException catch를
+        // 지나치면 재시도 없이 파일엔 옛 세션이 남는다.
+        val manager = tokenManager()
+        val job = Job()
+        var failed = false
+        coEvery { store.write(any(), any()) } coAnswers {
+            if (!failed) {
+                failed = true
+                job.cancel()
+                currentCoroutineContext().ensureActive()
+                throw IOException("disk full")
+            }
+            if (secondArg<() -> Boolean>()()) persisted.value = firstArg()
+        }
+
+        CoroutineScope(UnconfinedTestDispatcher(testScheduler) + job)
+            .launch { manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH)) }
+        advanceTimeBy(WRITE_RETRY_MS)
+        runCurrent()
+
+        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH))
     }
 
     @Test
@@ -545,7 +630,7 @@ class TokenManagerTest {
         assertThat(failed.exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(cache.refreshToken()).isNull()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
-        coVerify(exactly = 0) { store.write(any()) }
+        coVerify(exactly = 0) { store.write(any(), any()) }
 
         coEvery { remote.guest(any()) } returns tokens()
         assertThat(manager.ensureGuestSession().getOrNull()).isTrue()
@@ -561,7 +646,7 @@ class TokenManagerTest {
         assertThat(manager.ensureGuestSession().isFailure).isTrue()
 
         assertThat(cache.token()).isNull()
-        coVerify(exactly = 0) { store.write(any()) }
+        coVerify(exactly = 0) { store.write(any(), any()) }
     }
 
     @Test
@@ -586,7 +671,7 @@ class TokenManagerTest {
 
     private fun persistedSession(): AuthTokens {
         val written = slot<AuthTokens>()
-        coVerify { store.write(capture(written)) }
+        coVerify { store.write(capture(written), any()) }
         return written.captured
     }
 
@@ -619,6 +704,7 @@ class TokenManagerTest {
     private companion object {
         const val OVERLAP_TIMEOUT_SEC = 5L
         const val READ_RETRY_MS = 500L
+        const val WRITE_RETRY_MS = 5_000L
 
         const val STALE_ACCESS = "access-stale"
         const val NEW_ACCESS = "access-new"
