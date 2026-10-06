@@ -6,6 +6,7 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
+import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.ReminderMove
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -262,7 +263,12 @@ class PlanRepositoryImplTest {
     fun `놓기는 한 트랜잭션 안에서 날짜 시각 알림 소요시간 끌어 놓은 시각을 같은 now로 쓴다`() = runTest {
         givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z", estimatedMinutes = 30))
 
-        val placed = place(LocalTime.of(15, 0), day = DAY.plusDays(1), minutes = 45, dropped = DroppedAtWrite.Stamp)
+        val placed = place(
+            LocalTime.of(15, 0),
+            day = DAY.plusDays(1),
+            minutes = EstimatedMinutesWrite.Set(45),
+            dropped = DroppedAtWrite.Stamp,
+        )
 
         assertThat(placed!!.isReminderDropped).isFalse()
         coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-06", "15:00", NOW_ISO) }
@@ -354,7 +360,7 @@ class PlanRepositoryImplTest {
     fun `시작 시각이 그대로면 지난 알림이어도 건드리지 않고 길이만 쓴다`() = runTest {
         givenPlaced(row("a", plannedTime = "11:00", remindAt = "2026-10-05T01:30:00.000Z", estimatedMinutes = 60))
 
-        val placed = place(LocalTime.of(11, 0), minutes = 90)
+        val placed = place(LocalTime.of(11, 0), minutes = EstimatedMinutesWrite.Set(90))
 
         assertThat(placed!!.isReminderDropped).isFalse()
         coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
@@ -393,7 +399,17 @@ class PlanRepositoryImplTest {
     fun `소요시간이 행의 값과 같으면 쓰지 않는다`() = runTest {
         for (stored in listOf(60, null)) {
             givenPlaced(row("a", estimatedMinutes = stored))
-            place(LocalTime.of(9, 0), minutes = stored)
+            place(LocalTime.of(9, 0), minutes = EstimatedMinutesWrite.Set(stored))
+        }
+
+        coVerify(exactly = 0) { dao.setEstimatedMinutes(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `소요시간은 Keep이면 행의 값과 상관없이 쓰지 않는다`() = runTest {
+        for (stored in listOf(60, null)) {
+            givenPlaced(row("a", estimatedMinutes = stored))
+            place(LocalTime.of(9, 0), minutes = EstimatedMinutesWrite.Keep)
         }
 
         coVerify(exactly = 0) { dao.setEstimatedMinutes(any(), any(), any(), any()) }
@@ -402,9 +418,9 @@ class PlanRepositoryImplTest {
     @Test
     fun `소요시간이 행의 값과 다르면 편집 시각과 수정 시각에 now를 쓴다`() = runTest {
         givenPlaced(row("a", estimatedMinutes = null))
-        place(LocalTime.of(9, 0), minutes = 45)
+        place(LocalTime.of(9, 0), minutes = EstimatedMinutesWrite.Set(45))
         givenPlaced(row("a", estimatedMinutes = 45))
-        place(LocalTime.of(9, 0), minutes = null)
+        place(LocalTime.of(9, 0), minutes = EstimatedMinutesWrite.Set(null))
 
         coVerify(exactly = 1) { dao.setEstimatedMinutes("a", 45, NOW_ISO, NOW_ISO) }
         coVerify(exactly = 1) { dao.setEstimatedMinutes("a", null, NOW_ISO, NOW_ISO) }
@@ -621,7 +637,7 @@ class PlanRepositoryImplTest {
     private suspend fun place(
         start: LocalTime?,
         day: LocalDate = DAY,
-        minutes: Int? = null,
+        minutes: EstimatedMinutesWrite = EstimatedMinutesWrite.Keep,
         reminder: ReminderMove = ReminderMove.Shift,
         dropped: DroppedAtWrite = DroppedAtWrite.Keep,
         id: String = "a",

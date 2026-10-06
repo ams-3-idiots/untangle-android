@@ -23,7 +23,8 @@
 - `PlanTask.startTime`은 매퍼가 `planned_time`을 읽어 채운다.
 - 놓기는 `PlanRepository.placeTask` 한 번이다. `TransactionRunner` 안에서 `getTask`로 행을 다시 읽고(없으면 아무것도 쓰지 않고 null) 날짜·시작 시각(`setPlannedDateTime`)·`remind_at`·소요시간·끌어 놓은 시각을 같은 `now`로 쓴다 — 나눠 쓰면 두 쓰기 사이에 동기화가 돌아 중간 값이 서버로 올라가고, 끌어 놓은 시각을 따로 쓰면 하루 목록이 두 번 방출한다.
 - 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 시작 시각이 움직인 만큼 옮기고(시작 시각이나 `remind_at`이 없으면 쓰지 않는다) 옮긴 시각이 지났으면 지우며 `PlacedPlanTask.isReminderDropped`로 알린다. `Set`은 계산도 지난 시각 검사도 없이 받은 값을 그대로 쓴다(실행 취소용).
-- 끌어 놓은 시각은 `DroppedAtWrite` 세 갈래다: `Stamp`는 `now`를 적고, `Keep`은 건드리지 않고, `Set`은 받은 값을 적거나 null이면 지운다. 소요시간은 행의 값과 다를 때만 `setEstimatedMinutes`로 쓰고 `edited_at`을 찍는다 — 옮기기만 하는 놓기는 `edited_at`을 건드리지 않는다.
+- 끌어 놓은 시각은 `DroppedAtWrite` 세 갈래다: `Stamp`는 `now`를 적고, `Keep`은 건드리지 않고, `Set`은 받은 값을 적거나 null이면 지운다.
+- 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 `setEstimatedMinutes`를 부르지 않는다 — 끌고 있는 사이 동기화가 바꾼 값을 호출자가 들고 있던 옛 값이 덮지 않게 한다. `Set`은 트랜잭션 안에서 다시 읽은 행의 값과 다를 때만 쓰고 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`이라 `edited_at`을 건드리지 않는다.
 
 ## 입력 시트
 - 입력 시트의 열림 상태와 날짜·시작 시각·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 제목·메모 초안이 사라지는 것이 의도라 State로 올리지 않는다.

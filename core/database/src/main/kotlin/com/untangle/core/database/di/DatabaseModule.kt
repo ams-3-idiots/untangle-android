@@ -169,7 +169,6 @@ private val MIGRATION_11_12 = object : Migration(11, 12) {
 
 private val MIGRATION_12_13 = object : Migration(12, 13) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        // 기존 행에 값을 넣지 않는다 — 행이 없으면 칸 순서는 만든 시각이다.
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `task_drop_state` (`task_id` TEXT NOT NULL, " +
                 "`dropped_at` TEXT NOT NULL, PRIMARY KEY(`task_id`), " +

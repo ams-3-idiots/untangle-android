@@ -632,7 +632,6 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
-    /** version 12 스키마 — `task_drop_state`가 아직 없다. */
     private fun seedVersion12Database() {
         val file = context.getDatabasePath(DB_NAME)
         file.parentFile?.mkdirs()

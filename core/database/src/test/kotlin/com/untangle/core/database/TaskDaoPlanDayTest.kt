@@ -141,7 +141,7 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
         seed(task(id = "t"))
         dao.setDroppedAt("t", T1)
 
-        // 동기화가 `tasks`에 쓰는 유일한 길 — 행을 지웠다 다시 넣으면 CASCADE 로 값이 사라진다.
+        // 동기화가 쓰는 upsert가 REPLACE(삭제 후 삽입)였다면 CASCADE로 값이 사라진다.
         dao.upsert(task(id = "t", title = "from server", updatedAt = E1))
 
         val row = dao.observePlanDay(DAY).first().single()
@@ -163,7 +163,6 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
                 dao.setDroppedAt("t", T1)
             }
 
-            // 중간 상태(옮겨졌으나 값이 없는)가 먼저 나오면 두 쓰기가 한 트랜잭션이 아니다.
             val moved = awaitItem().single()
             assertThat(moved.task.plannedTime).isEqualTo("09:00")
             assertThat(moved.droppedAt).isEqualTo(T1)

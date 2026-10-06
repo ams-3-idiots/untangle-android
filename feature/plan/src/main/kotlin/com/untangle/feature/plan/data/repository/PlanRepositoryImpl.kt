@@ -13,6 +13,7 @@ import com.untangle.feature.plan.data.mapper.toPlanTaskDetail
 import com.untangle.feature.plan.data.mapper.toPlanTasks
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
+import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
@@ -107,12 +108,11 @@ internal class PlanRepositoryImpl internal constructor(
         id: String,
         day: LocalDate,
         startTime: LocalTime?,
-        estimatedMinutes: Int?,
+        estimatedMinutes: EstimatedMinutesWrite,
         reminder: ReminderMove,
         dropped: DroppedAtWrite,
     ): PlacedPlanTask? {
         val now = nowStamp()
-        // 저장하는 HH:mm과 알림 이동량이 같은 분 단위 시각을 보게 한다.
         val start = startTime?.truncatedTo(ChronoUnit.MINUTES)
         return transactionRunner.run {
             val row = taskDao.getTask(id) ?: return@run null
@@ -124,8 +124,8 @@ internal class PlanRepositoryImpl internal constructor(
                     false
                 }
             }
-            if (estimatedMinutes != row.estimatedMinutes) {
-                taskDao.setEstimatedMinutes(id, estimatedMinutes, editedAt = now, updatedAt = now)
+            if (estimatedMinutes is EstimatedMinutesWrite.Set && estimatedMinutes.minutes != row.estimatedMinutes) {
+                taskDao.setEstimatedMinutes(id, estimatedMinutes.minutes, editedAt = now, updatedAt = now)
             }
             when (dropped) {
                 DroppedAtWrite.Stamp -> taskDao.setDroppedAt(id, now)
@@ -139,7 +139,6 @@ internal class PlanRepositoryImpl internal constructor(
         }
     }
 
-    /** @return 옮긴 알림이 지난 시각이라 지웠으면 true. */
     private suspend fun shiftReminder(
         row: TaskEntity,
         day: LocalDate,

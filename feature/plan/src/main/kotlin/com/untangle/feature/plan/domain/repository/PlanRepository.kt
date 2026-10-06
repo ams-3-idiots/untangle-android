@@ -2,6 +2,7 @@ package com.untangle.feature.plan.domain.repository
 
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
+import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
@@ -31,12 +32,12 @@ internal interface PlanRepository {
         remindAt: Instant?,
     ): AddedPlanTask
 
-    /** 순수 옮기기는 [estimatedMinutes]에 행의 원래 값(null 포함)을 넘긴다. 행이 없으면 아무것도 쓰지 않고 null이다. */
+    /** 행이 없으면 아무것도 쓰지 않고 null이다. */
     suspend fun placeTask(
         id: String,
         day: LocalDate,
         startTime: LocalTime?,
-        estimatedMinutes: Int?,
+        estimatedMinutes: EstimatedMinutesWrite,
         reminder: ReminderMove,
         dropped: DroppedAtWrite,
     ): PlacedPlanTask?

@@ -296,10 +296,7 @@ interface TaskDao {
     @Query("UPDATE tasks SET remind_at = :remindAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun setRemindAt(id: String, remindAt: String?, updatedAt: String)
 
-    /**
-     * 소요시간은 사용자 콘텐츠라 [updateDetails]처럼 `edited_at`을 찍는다([setRemindAt]과 다르다).
-     * 호출자는 값이 바뀔 때만 부른다.
-     */
+    /** 값이 그대로일 때 부르면 `edited_at`이 찍힌다. 호출자는 바뀔 때만 부른다. */
     @Query(
         """
         UPDATE tasks SET estimated_minutes = :estimatedMinutes, edited_at = :editedAt, updated_at = :updatedAt
@@ -308,10 +305,7 @@ interface TaskDao {
     )
     suspend fun setEstimatedMinutes(id: String, estimatedMinutes: Int?, editedAt: String, updatedAt: String)
 
-    /**
-     * 서버로 보내지 않는 기기 전용 값이라 `tasks.updated_at`을 올리지 않는다. `ON CONFLICT DO UPDATE`는
-     * minSdk 28 기기의 SQLite 가 지원하지 않아 `INSERT OR REPLACE`로 쓴다.
-     */
+    /** `ON CONFLICT DO UPDATE`는 minSdk 28 SQLite가 지원하지 않아 `INSERT OR REPLACE`로 쓴다. */
     @Query("INSERT OR REPLACE INTO task_drop_state (task_id, dropped_at) VALUES (:id, :droppedAt)")
     suspend fun setDroppedAt(id: String, droppedAt: String)
 
@@ -387,8 +381,7 @@ interface TaskDao {
     suspend fun getTaskIncludingDeleted(id: String): TaskEntity?
 
     /**
-     * `tasks` 행의 하드 DELETE 금지 — 유일한 예외는 [deleteAll]. 기기 전용 `task_drop_state` 행은
-     * [clearDroppedAt]이 지운다.
+     * `tasks` 행의 하드 DELETE 금지 — 유일한 예외는 [deleteAll].
      *
      * 부모와 자식을 한 문장으로 지우는 것은 화면에서 보이지 않는 것과 기기에서 지워진 것을 같게
      * 두기 위해서다 — 홈 쿼리가 부모를 통해 자식을 고르므로 부모만 지워도 화면에서는 사라지지만,
