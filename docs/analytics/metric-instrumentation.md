@@ -13,6 +13,7 @@
 | 저장 전 카드의 무엇을 고치는가 | 챗 카드 편집 | `chat_card_edited(card_type,field)` |
 | 저장 후 계획을 어떻게 조정하는가 | Todo 편집 저장 성공 | `task_edited(task_id,fields,is_split,memo_length,elapsed_ms)` · `todo_edit_opened(task_id,is_split)` |
 | 메모와 수동 하위 작업을 쓰는가 | 저장 성공으로 확정된 행 | `task_created`에 `parent_id` · `memo_length`; 수동 추가 하위 행도 실제 id로 생성 이벤트 발화 |
+| 계획 탭의 입력 시트로 만드는가 | PlanViewModel 저장 성공 | `task_created(source=plan,is_today,has_start_time)` |
 | 피드백·문의·정책 링크를 쓰는가 | 각 피처 VM | `feedback_sent(source,type,text_length)` · `settings_contact_tapped` · `login_link_tapped(which)` |
 | 알림을 허용하고 설정하는가 | 권한 콜백 · 사용자 토글 저장 | `notification_permission_result(granted,source)` · `notification_toggle_changed(enabled)` |
 | 시스템에서 권한을 바꿨는가 | 앱 포그라운드 복귀 | 사용자 속성 `notif_permission=granted/denied/n_a` 갱신 |
@@ -27,6 +28,7 @@
 - `session_id`는 해당 응답을 낸 실제 서버 AI 세션이다. `turn_index`는 서버 응답에 ordinal이 없어 클라이언트의 전송 순번을 보존한다(챗 로컬 대화 기준). 실패도 번호를 소비하고 내부 재시도는 같은 번호를 쓰므로 서버 저장 턴 순번과 동일하다고 가정하지 않는다. 서버의 정확한 턴 단위 조인에는 서버 계약 확인이 필요하며, 구버전 저장 메시지의 모르는 값은 생략한다.
 - 온보딩 채팅은 없다. `onboarding_chat_entered`·`onboarding_pick`은 새 버전에서 전송되지 않는다(폐기). `onboarding_completed`는 사용자가 **자기 할 일을 처음 만든 순간**이며 `feature:login`의 `OnboardingCompletion`이 보낸다. 다른 이벤트의 `onboarding` 파라미터는 늘 `false`인 상수이고, GA4 First value·Engaged의 `onboarding = false` 필터가 읽으므로 값을 유지한다.
 - 새 부모·하위 작업의 `task_created`는 저장 트랜잭션이 실제로 삽입한 행만 기록한다. 기존 부모를 다시 쪼개거나 같은 카드를 다시 저장해도 새 생성으로 세지 않는다. 분석 분모는 사용자·논리 날짜·`task_id`별로 중복 제거한다.
+- 계획 탭 입력 시트가 만든 `task_created`만 `is_today`(저장 시점 논리적 오늘 기준)와 `has_start_time`을 싣는다. 할 일 탭·채팅 경로에는 두 키가 없고, 키가 없는 것은 `false`가 아니다.
 - 저장 전 `chat_card_edited`는 현재 편집 표면인 쪼개기 카드(`card_type=split`)에서 변경된 필드마다 한 건씩 보낸다. 단순 편집 시트 열기·무변경 저장은 제외한다.
 - `task_edited.fields`는 실제 저장된 결과와 편집 시작값을 비교한다. 바뀐 값이 없으면 수정 이벤트를 보내지 않는다. `is_split`은 수정 전 하위 작업 유무여서 마지막 하위 작업을 삭제한 경우도 분석할 수 있다.
 - `feedback_sent`는 전송 성공이며 시도 횟수가 아니다. `text_length`는 입력 공백을 정리한 사용자 본문 길이를 전송 상한 2,000자로 제한한 값이며, 본문 없이 유형만 보낸 경우 서버 폴백 코드를 길이로 세지 않고 0을 보낸다. 권한 결과 이벤트도 실제 시스템 요청 콜백만 뜻하고 앱 실행 때의 속성 갱신은 결과 이벤트를 만들지 않는다.

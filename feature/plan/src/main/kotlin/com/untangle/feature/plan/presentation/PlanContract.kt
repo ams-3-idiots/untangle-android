@@ -1,23 +1,69 @@
 package com.untangle.feature.plan.presentation
 
+import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.BlockPlacement
 import com.untangle.feature.plan.presentation.util.blockHeightDp
 import com.untangle.feature.plan.presentation.util.blockTopDp
 import com.untangle.feature.plan.presentation.util.placeBlocks
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
+import com.untangle.feature.plan.presentation.util.weekOf
 import java.time.LocalDate
+import java.time.LocalDateTime
+
+private const val NOW_LINE_VIEWPORT_FRACTION = 1f / 3f
+private const val DEFAULT_SCROLL_MINUTE = 9 * 60
 
 internal interface PlanContract {
+    // selectedDay는 누르는 즉시 바뀌고, day는 tasks가 속한 날이라 DB 방출이 올 때 tasks와 함께 바뀐다.
     data class State(
-        val day: LocalDate,
+        val today: LocalDate,
+        val selectedDay: LocalDate = today,
+        val day: LocalDate = today,
         val tasks: List<PlanTask> = emptyList(),
-        val savedScrollPx: Int? = null,
+        val datesWithTasks: Set<LocalDate> = emptySet(),
+        val savedScroll: SavedScroll? = null,
+        val add: PlanAddUiState? = null,
     ) : BaseContract.State {
         val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
+
+        val weekDays: List<WeekDay>
+            get() = weekOf(today).map { date ->
+                WeekDay(
+                    date = date,
+                    isToday = date == today,
+                    isPast = date < today,
+                    isSelected = date == selectedDay,
+                    hasDot = date in datesWithTasks && date != selectedDay,
+                )
+            }
+
+        val restoredScrollPx: Int? get() = savedScroll?.takeIf { it.day == day }?.px
+
+        fun nowMinute(now: LocalDateTime): Int? =
+            if (now.toLocalDate() == day) now.hour * 60 + now.minute else null
+
+        fun scrollTarget(now: LocalDateTime): ScrollTarget {
+            nowMinute(now)?.let { return ScrollTarget(it, NOW_LINE_VIEWPORT_FRACTION) }
+            val firstStart = placeBlocks(day, tasks).firstOrNull()?.startMinute ?: DEFAULT_SCROLL_MINUTE
+            return ScrollTarget(firstStart, 0f)
+        }
     }
+
+    data class SavedScroll(val day: LocalDate, val px: Int)
+
+    data class WeekDay(
+        val date: LocalDate,
+        val isToday: Boolean,
+        val isPast: Boolean,
+        val isSelected: Boolean,
+        val hasDot: Boolean,
+    )
+
+    data class ScrollTarget(val minute: Int, val viewportFraction: Float)
 
     data class TimelineBlock(
         val taskId: String,
@@ -35,19 +81,45 @@ internal interface PlanContract {
     sealed interface Intent : BaseContract.Intent {
         data object Resumed : Intent
 
+        data class SelectDay(val day: LocalDate) : Intent
+
         data class ToggleDone(val taskId: String) : Intent
 
-        data class SaveScroll(val px: Int) : Intent
+        data class SaveScroll(val day: LocalDate, val px: Int) : Intent
+
+        data object OpenSettings : Intent
+
+        data object OpenAdd : Intent
+
+        data object CloseAdd : Intent
+
+        data class ChangeAddMinutes(val minutes: Int?) : Intent
+
+        data class SubmitAdd(val title: String, val memo: String?) : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
         data class DayLoaded(val day: LocalDate, val tasks: List<PlanTask>) : Event
 
-        data class ScrollSaved(val px: Int) : Event
+        data class DaySelected(val day: LocalDate) : Event
+
+        data class TodayRefreshed(val today: LocalDate) : Event
+
+        data class DatesWithTasksLoaded(val dates: Set<LocalDate>) : Event
+
+        data class ScrollSaved(val day: LocalDate, val px: Int) : Event
+
+        data class AddOpened(val add: PlanAddUiState) : Event
+
+        data object AddClosed : Event
+
+        data class AddMinutesChanged(val minutes: Int?) : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
         data class ShowMessage(val message: UiText) : SideEffect
+
+        data class Navigate(val key: NavKey) : SideEffect
     }
 }
 

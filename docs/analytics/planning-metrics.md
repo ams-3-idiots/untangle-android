@@ -67,6 +67,7 @@
 | widget_add_opened | 위젯의 + 탭으로 앱 진입 | remaining_count |
 | task_status_changed | 위젯 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=widget |
 | task_status_changed | 계획 탭 블록 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=plan. size_at_creation은 `estimated_minutes` 원본이고 화면용 블록 길이가 아니다 |
+| task_created | 계획 탭 입력 시트의 저장이 성공한 뒤 | 기존 파라미터 + source=plan, is_today, has_start_time |
 
 - 예상 시간 저장 필드는 estimatedMinutes(분), 기존 생성 이벤트 파라미터는 size_at_creation이다. 새 시작 이벤트의 estimated_minutes는 **작업 예상**, planned_seconds는 **해당 타이머 목표**다.
 - 휴식은 집중 이벤트에서 제외한다. 시작 이벤트는 실제 기록 길이와 무관하게 세션이 시작되면 남긴다.
@@ -81,6 +82,7 @@
 - 위젯 경로의 task_status_changed는 하위 작업 수·완료한 하위 작업 수·쪼갬 여부와 부모 id를 **비워서** 보낸다. 위젯은 하위 작업을 읽지 않아 그 값을 모르고, 0을 실으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
 - 위젯 경로의 task_created는 따로 두지 않는다. 실제 생성은 앱의 추가 시트에서 일어나 기존 이벤트가 그대로 남고, 위젯 경유 여부는 widget_add_opened와의 조인으로 센다. 진입과 생성을 한 이벤트로 합치면 +를 누르고도 아무것도 적지 않고 닫은 경우가 사라지는데, 그 이탈이야말로 위젯의 +가 쓸모 있는지를 가르는 값이다.
 - 위젯의 행 탭은 reminder_opened를 남기지 않는다. 화면 동작이 같아도 두 진입은 서로 다른 지표의 분자다.
+- 계획 탭 생성의 is_today는 고른 날이 **저장 시점**의 논리적 오늘인지이고 시트를 연 때의 오늘이 아니다. has_start_time은 시작 시각을 정해 저장했는지다. 두 키는 이 경로에만 실리며 할 일 탭·채팅 경로의 task_created에는 없다 — **키가 없는 것은 false가 아니다**. 계획 탭 생성만 보려면 source=plan으로 거르고, 생성 수는 같은 이벤트라 다른 경로와 한 컬럼에서 합산된다.
 - 위젯 갱신은 계측하지 않는다. 갱신 횟수는 사용자의 행동이 아니라 데이터가 바뀐 횟수다.
 
 ## 수집 한계와 GA 설정

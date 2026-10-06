@@ -60,6 +60,17 @@ interface TaskDao {
     )
     fun observePlanDay(day: String): Flow<List<TaskEntity>>
 
+    /** 완료만 있는 날도 점이라 status 조건은 [observeHome] 의 부모 조건과 같다. */
+    @Query(
+        """
+        SELECT DISTINCT planned_for FROM tasks
+        WHERE parent_id IS NULL AND status IN ('active', 'done') AND deleted_at IS NULL
+          AND planned_for BETWEEN :from AND :to
+        ORDER BY planned_for
+        """,
+    )
+    fun observeDaysWithParents(from: String, to: String): Flow<List<String>>
+
     @Query(
         """
         SELECT * FROM tasks
