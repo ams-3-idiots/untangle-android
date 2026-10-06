@@ -77,6 +77,9 @@ import com.untangle.core.ui.jank.LocalJankReporter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.app.ui.SplashScreen
+import com.untangle.app.ui.popTransition
+import com.untangle.app.ui.predictivePopTransition
+import com.untangle.app.ui.pushTransition
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.notification.isSampleFromReminderUri
