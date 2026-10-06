@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.plan.presentation.component.AnytimeRow
 import com.untangle.feature.plan.presentation.component.DayTimeline
 import com.untangle.feature.plan.presentation.component.PlanAddSheet
 import com.untangle.feature.plan.presentation.component.PlanHeader
@@ -50,6 +52,14 @@ internal fun PlanScreen(
                 .height(UntangleTheme.dimens.hairline)
                 .background(colors.line.normal),
         )
+        val anytime = remember(state.day, state.tasks, state.anytimeCollapsed) { state.anytime }
+        anytime?.let {
+            AnytimeRow(
+                anytime = it,
+                onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
+                onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+            )
+        }
         DayTimeline(
             state = state,
             onIntent = onIntent,
