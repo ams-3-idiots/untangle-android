@@ -9,9 +9,9 @@
 | 엔드포인트 | `POST auth/guest` · `POST auth/refresh` — 둘 다 **토큰 수명주기**다. 익명 발급엔 교환할 자격 증명이 없어 로그인 프로토콜이 아니고, 호출 조건(저장된 세션이 있으면 금지 · single-flight)이 토큰 캐시와 원자적이어야 해 그 mutex를 쥔 쪽만 지킬 수 있다 |
 | 토큰 파일 | 세션 토큰 세 키(`accessToken`·`refreshToken`·`userId`)는 이 모듈의 `untangle_auth` 파일에 산다. 마이그레이션 경로를 빼면 토큰 문자열을 읽고 쓰는 곳이 여기뿐이다 |
 | public | `TokenManager`(구체 클래스) · `AuthTokens` · `AuthState` |
-| internal | `TokenMemoryCache`(=`TokenProvider` 구현) · `AuthTokenRefresher` · `AuthTokenStore`(토큰 파일) · `authDataStore()` · `LegacyTokenMigration` · `remote/` · `di/AuthModule.kt`(`AuthTokenStoreModule` 포함) |
+| internal | `TokenMemoryCache`(=`TokenProvider` 구현) · `AuthTokenRefresher` · `local/`(`AuthTokenStore` · `authDataStore()` · `LegacyTokenMigration`) · `remote/` · `di/AuthModule.kt`(`AuthTokenStoreModule` 포함) |
 
-패키지는 평면이다 — api/impl로 가르지 않는다(구현 하나 · buildType 변형 0).
+토큰 파일의 DataStore와 키는 `local/`이 소유한다 — `TokenManager`는 `AuthTokenStore`만 쓰고, 파일을 여는 곳은 `AuthTokenStoreModule`뿐이다. 그 밖에는 api/impl로 가르지 않는다(구현 하나 · buildType 변형 0).
 
 ## 여기 두지 않는 것
 - **로그인 프로토콜** — 화면·자격 증명 교환·`auth/login`은 `feature:login`. 교환 결과를 `persist(AuthTokens)`로 넘겨받을 뿐이다.
