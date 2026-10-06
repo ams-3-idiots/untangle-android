@@ -36,9 +36,8 @@ import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 
 // 목업 실측의 1회성 미세 치수 — UntangleDimens 슬롯에 대응하지 않는다.
-private val HeaderHeight = 90.dp
+private val HeaderHeight = 66.dp
 private val HeaderActionsTop = 10.dp
-private val HeaderProgressTop = 66.dp
 
 /** 타이틀 28sp — 타이포그래피 토큰에 28 슬롯이 없어 title1 의 글자 크기만 키운다. */
 private val HeaderTitleFontSize = 28.sp
@@ -59,10 +58,7 @@ private val ViewTogglePadding = 3.dp
 private val ViewToggleIconSize = 20.dp
 private val ViewToggleSelectedElevation = 1.dp
 
-/**
- * 진행률 칸은 액션 줄 밖에 둬서 버튼 폭만큼 잘리지 않고 전폭을 쓴다.
- * 뷰 토글은 Figma 헤더 프레임에 없지만 유지한다(사용자 결정).
- */
+/** 뷰 토글은 Figma 헤더 프레임에 없지만 유지한다(사용자 결정). */
 @Composable
 internal fun HomeHeader(
     state: TodoContract.State,
@@ -113,15 +109,6 @@ internal fun HomeHeader(
                     onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
                 )
             }
-        }
-
-        // 할 일 0개면 칸 자체를 그리지 않는다.
-        if (home is TodoHomeUiState.Success) {
-            TodayProgressSegments(
-                total = home.totalCount,
-                completed = home.completedCount,
-                modifier = Modifier.padding(start = dimens.space6, top = HeaderProgressTop, end = dimens.space6),
-            )
         }
     }
 }
