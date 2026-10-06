@@ -282,15 +282,15 @@ internal class PlanViewModel @Inject constructor(
             saved = saved,
             elapsedMs = edit.openedAt.elapsedNow().inWholeMilliseconds,
         )
+        // 거절돼도 기록한다 — 거절은 열 때 있던 알림까지 지운다.
+        analyticsHelper.logPlanReminderChanged(
+            taskId = origin.id,
+            isSample = origin.isSample,
+            before = origin.remindAt,
+            after = saved.remindAt,
+        )
         if (result.isReminderRejected) {
             setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_reminder_past)))
-        } else {
-            analyticsHelper.logPlanReminderChanged(
-                taskId = origin.id,
-                isSample = origin.isSample,
-                before = origin.remindAt,
-                after = saved.remindAt,
-            )
         }
         return true
     }

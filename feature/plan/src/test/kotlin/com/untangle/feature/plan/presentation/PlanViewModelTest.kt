@@ -1610,6 +1610,20 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `열 때 있던 알림이 거절로 지워지면 reminder_cancelled를 보낸다`() {
+        val stored = parent.copy(startTime = LocalTime.of(10, 0), remindAt = instant(DAY, 9, 30))
+        val viewModel = editViewModel(stored)
+        coEvery { repository.setSchedule(any(), any(), any(), any()) } returns false
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftReminderBeforeChanged(10))
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        assertThat(single("reminder_cancelled")["task_id"]).isEqualTo("p1")
+    }
+
+    @Test
     fun `간격으로 건 알림이 지난 시각이면 저장 결과의 알림은 null이고 거절로 표시된다`() = kotlinx.coroutines.test.runTest {
         val stored = detail("r1", startTime = LocalTime.of(10, 0))
         coEvery { repository.getTaskDetail("r1") } returns stored
