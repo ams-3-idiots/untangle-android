@@ -90,7 +90,8 @@ internal fun PlanScreen(
     }
 
     state.edit?.let {
-        key(state.editSheetKey) {
+        // 알림 탭은 열린 시트를 닫지 않고 다른 할 일로 바꾸므로 id로도 시트를 새로 만든다 — 키 없는 remember 필드가 이전 할 일의 글자를 남긴다.
+        key(state.editSheetKey, it.origin.id) {
             EditTaskSheet(
                 draft = it.draft,
                 today = state.today,
