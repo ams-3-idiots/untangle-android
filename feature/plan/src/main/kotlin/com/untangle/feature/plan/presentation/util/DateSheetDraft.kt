@@ -14,7 +14,7 @@ internal data class DateSheetDraft(
 ) {
     val canConfirm: Boolean get() = day != null
 
-    // 지난 날은 처음 연 값으로만 day가 된다 — 그 날로 열린 초안은 확정할 수 있고, 벗어나면 돌아갈 수 없다.
+    // 이번 주 줄에서 지난 날을 고른 채 입력 시트를 열면 초안이 그 날로 열린다 — 그 날은 유지할 수 있고, 벗어나면 돌아갈 수 없다.
     fun isSelectable(date: LocalDate, today: LocalDate): Boolean = !date.isBefore(today) || date == day
 
     fun pick(date: LocalDate, today: LocalDate): DateSheetDraft =

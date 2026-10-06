@@ -12,7 +12,7 @@
 | --- | --- |
 | `component/` 공유 컴포넌트 (`UntangleInputBar`·`UntangleCheckRow`·`UntangleScreenHeader`·`UntangleReportSheet`·상태 뷰 2종(빈·로딩)+`StatusColumn`·`AttributePicker`(`AttributeChip` 칩 바탕·`MemoToggleChip`·`EstimatePickerChip` 포함)) | 값 전부 hoisted, 문구·아이콘·콜백은 호출부가 넘긴다. 저장·포커스 타이밍 같은 **정책은 컴포넌트가 갖지 않는다**(계약 세부는 각 파일 KDoc). |
 | `estimateLabel(minutes)` (`AttributePicker.kt`) | 분 → 라벨 변환의 **앱 전체 단일 구현**. 소비처(todo·chat)는 이 함수를 호출할 뿐 자체 포맷을 두지 않는다 — 벌이 갈리면 홈 카드와 시트 칩이 같은 값을 다르게 표기한다. 문구가 리소스라 `@Composable`이다. |
-| `ClockWheelPopup(time, onSelect, onDismissRequest, minuteStep)` · `clockHour12`·`isAfternoon` (`ClockWheelPopup.kt`) | 오전/오후·시·분 시각 휠 팝업. todo(알림, 1분 눈금)와 plan(시작 시각, 5분 눈금)이 `minuteStep`만 달리해 쓴다. `minuteStep`은 60의 약수여야 하고, 눈금에 없는 분은 가장 가까운 눈금으로 표시할 뿐 값은 휠을 돌릴 때만 나간다. 문구는 `ui_wheel_*`다. |
+| `ClockWheelPopup(time, onSelect, onDismissRequest, minuteStep)` · `clockHour12`·`isAfternoon` (`ClockWheelPopup.kt`) | 오전/오후·시·분 시각 휠 팝업. todo(알림, 1분 눈금)와 plan(시작 시각, 5분 눈금)이 `minuteStep`만 달리해 쓴다. 눈금 처리와 `onSelect` 시점은 KDoc. 문구는 `ui_wheel_*`다. |
 | `component/UiTextExtensions.kt` | `core:common`이 compose-free라 ViewModel·Repository가 만든 문구는 해석되지 않은 `UiText`로 올라오고, 푸는 일은 이 층이 한다(`asString()`=컴포지션 / `resolve(context)`=코루틴). |
 | `AnalyticsExtensions.kt` | `LocalAnalyticsHelper`·`LocalSessionRecorder`는 **fallback 없음**(미제공 시 `error`). `TrackScreenViewEvent`가 GA4와 세션 리플레이를 **한 자리에서** 몬다 — 같은 화면이 두 이름을 가지면 나중에 둘을 조인할 수 없다. 기본값·이벤트 이름은 `AnalyticsExtensionsTest`가 잠근다. |
 | `JankStatsExtensions.kt` + `jank/` 패키지 | 집계형 수집기(`JankReporter`·`LocalJankReporter` + `src/debug`=logcat / `src/release`=no-op `@Binds` sink). 이 모듈이 `untangle.android.hilt`를 적용하는 이유다. |

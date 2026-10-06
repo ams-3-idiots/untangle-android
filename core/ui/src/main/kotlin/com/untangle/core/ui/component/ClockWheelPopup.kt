@@ -38,6 +38,7 @@ private val HOUR_OPTIONS: List<Int> = (1..12).toList()
  * `DropdownMenu` 안에서 고정 크기로 감싼다 — 무제한 높이 측정이 휠의 `BoxWithConstraints`를
  * 폴백시키고, `LazyColumn`은 intrinsic 측정을 지원하지 않는다.
  * 눈금 밖의 [time] 분은 가장 가까운 눈금으로 붙인다 — 휠은 목록에 없는 값이면 첫 항목으로 튄다.
+ * [onSelect]는 휠을 돌려 멈췄을 때만 부르므로, 붙인 눈금은 돌리기 전까지 값으로 나가지 않는다.
  */
 @Composable
 fun ClockWheelPopup(

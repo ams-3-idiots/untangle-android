@@ -25,9 +25,9 @@
 - 입력 시트의 열림 상태와 날짜·시작 시각·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 제목·메모 초안이 사라지는 것이 의도라 State로 올리지 않는다.
 - 저장 결과 문구(`ShowMessage`)는 시트를 닫은 뒤에 낸다 — 시트는 별도 window라 먼저 내면 app의 스낵바가 그 뒤에 깔린다.
 - 날짜 칩은 입력 시트를 닫지 않고 그 위에 별도 `ModalBottomSheet` 창인 `DateSheet`를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥐고, 초안(`DateSheetDraft`, `presentation/util/`, `DateSheetDraft.Saver`)과 표시 월은 날짜 시트 안 `rememberSaveable`이 쥔다. 확정(✓·빠른 선택)만 `onScheduleConfirm` → `Intent.ConfirmAddSchedule(day, startTime)`으로 `State.add`에 반영되고, ✕·시트 밖은 아무것도 바꾸지 않는다.
-- `DateSheet`는 `LocalDate`·`LocalTime`·`Int?`만 주고받는다 — 할 일 탭이 둘째 소비자가 되면 `core:ui`로 올릴 수 있어야 해서 이 모듈의 State 타입을 시그니처에 올리지 않는다. 지난 날은 고를 수 없고 지난 날짜로 열린 초안의 그 날만 예외다. 시간 줄 ✕는 시작 시각과 알림 간격을 함께 지운다(`clearStartTime`). 알림 줄은 표시 전용이라 입력 시트는 알림 간격으로 `null`을 넘긴다. 초안 판정은 ViewModel 밖에 있어 `DateSheetDraftTest`가 잠근다.
-- 두 시트는 각자 창이라 키보드·포커스를 각자 안에서 다룬다. 날짜 시트가 닫히면 `pendingTitleFocus`가 입력 시트 창의 `isWindowFocused`를 기다린 뒤 제목 포커스와 키보드를 되돌린다 — 창이 포커스를 되찾기 전에 요청하면 키보드가 이 창에 붙지 않는다.
-- 시작 시각 휠은 `core:ui`의 `ClockWheelPopup`(5분 눈금)이다. 날짜 원과 숫자(`DayNumber`)·요일 라벨(`labelRes`)은 이번 주 줄과 달력이 `DayCircle.kt` 하나를 함께 쓰고, `clockLabel`(날짜 칩과 시간 줄이 함께 쓰는 시각 라벨)은 `PlanAddSheet.kt`에 있다.
+- `DateSheet`는 `LocalDate`·`LocalTime`·`Int?`만 주고받는다 — 할 일 탭이 둘째 소비자가 되면 `core:ui`로 올릴 수 있어야 해서 이 모듈의 State 타입을 시그니처에 올리지 않는다. 알림 줄은 표시 전용이라 입력 시트는 알림 간격으로 `null`을 넘긴다. 초안 규칙은 ViewModel 밖에 있어 `DateSheetDraftTest`가 잠근다.
+- 두 시트는 각자 창이라 키보드·포커스를 각자 안에서 다룬다. 날짜 시트가 닫히면 `pendingTitleFocus`가 입력 시트 창의 `isWindowFocused`를 기다린 뒤 제목 포커스와 키보드를 되돌린다.
+- 날짜 원·숫자(`DayNumber`)·요일 라벨(`labelRes`)은 이번 주 줄과 달력이 `DayCircle.kt` 하나를 함께 쓰고, 시각 라벨은 `clockLabel` 하나다. 같은 것을 이 모듈에 다시 만들지 않는다.
 - 헤더 ⋯·+ 버튼은 `core:designsystem`의 `UntangleHeaderActionButton`, 칩은 `core:ui`의 `AttributeChip`·`MemoToggleChip`·`EstimatePickerChip`이다. 같은 버튼·칩을 이 모듈에 다시 만들지 않는다.
 
 ## 계측

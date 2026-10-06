@@ -58,7 +58,7 @@ private val SecondaryColor = Color(0xFF8C8CA0)
 private val HeaderButtonSize = 44.dp
 private val HeaderGlyphSize = 20.dp
 
-// 그래버(위에서 8, 높이 5)와 그 아래 여백을 합쳐 헤더 원 위쪽 24dp를 채운다.
+// 핸들 영역이 헤더 원 위쪽 여백을 겸한다.
 private val HandleAreaHeight = 24.dp
 private val HandleTopPadding = 8.dp
 private val HandleWidth = 36.dp
@@ -449,7 +449,7 @@ private fun TimeCard(
             valueColor = SecondaryColor,
             modifier = Modifier.pressScaleClickable(onClick = onTimeClick, pressedScale = UntangleDimens.PRESS_SCALE_CARD),
         ) {
-            // 휠은 DropdownMenu라 이 앵커 Box 기준으로 열리고, 아래 공간이 모자라면 위로 뒤집힌다.
+            // 휠은 DropdownMenu라 이 Box가 앵커다.
             Box {
                 if (startTime == null) {
                     TrailingGlyph(icon = UntangleIcons.ArrowRight, tint = SecondaryColor)
@@ -501,7 +501,7 @@ private fun AttributeRow(
         modifier = modifier
             .fillMaxWidth()
             .height(RowHeight)
-            // 오른쪽 슬롯이 아이콘보다 넓어 그 여유만큼 끝 여백을 줄여 아이콘 위치를 20dp에 맞춘다.
+            // 오른쪽 슬롯이 아이콘보다 넓어 그 여유만큼 끝 여백을 줄여 아이콘 끝을 RowPaddingH에 맞춘다.
             .padding(start = RowPaddingH, end = RowPaddingH - (TrailingSlotSize - TrailingGlyphSize) / 2),
     ) {
         Text(

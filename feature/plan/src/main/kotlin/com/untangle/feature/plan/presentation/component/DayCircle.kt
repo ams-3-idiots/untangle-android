@@ -26,7 +26,6 @@ private val DayCircleSize = 36.dp
 // 타이포그래피 토큰에 17 슬롯이 없어 subtitle2(행간 21)의 글자 크기만 키운다.
 private val DayNumberFontSize = 17.sp
 
-/** 호출자가 [modifier]로 칸 크기를 주면 그 칸 전체가 누르는 영역이고, 주지 않으면 36dp 원이 영역이다. */
 @Composable
 internal fun DayCircle(
     day: Int,
