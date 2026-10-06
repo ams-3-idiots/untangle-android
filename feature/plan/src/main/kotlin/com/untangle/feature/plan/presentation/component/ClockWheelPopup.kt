@@ -1,4 +1,4 @@
-package com.untangle.core.ui.component
+package com.untangle.feature.plan.presentation.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -17,19 +16,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.designsystem.component.UntangleWheelItemHeight
-import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.R
+import com.untangle.core.ui.component.WHEEL_POPUP_HEIGHT
+import com.untangle.core.ui.component.WHEEL_POPUP_PADDING
+import com.untangle.core.ui.component.WheelColumn
+import com.untangle.core.ui.component.clockHour12
+import com.untangle.core.ui.component.isAfternoon
+import com.untangle.feature.plan.R
 import java.time.LocalTime
 import kotlin.math.abs
 
 private val WHEEL_COLUMN_WIDTH = 80.dp
-internal val WHEEL_POPUP_HEIGHT = 224.dp
-internal val WHEEL_POPUP_PADDING = 20.dp
 
 private val HOUR_OPTIONS: List<Int> = (1..12).toList()
 
@@ -42,7 +42,7 @@ private val HOUR_OPTIONS: List<Int> = (1..12).toList()
  * [onSelect]는 휠을 돌려 멈췄을 때만 부르므로, 붙인 눈금은 돌리기 전까지 값으로 나가지 않는다.
  */
 @Composable
-fun ClockWheelPopup(
+internal fun ClockWheelPopup(
     time: LocalTime,
     onSelect: (LocalTime) -> Unit,
     onDismissRequest: () -> Unit,
@@ -89,52 +89,24 @@ fun ClockWheelPopup(
                     items = listOf(false, true),
                     selected = isPm,
                     onSelect = { emit(it, selectedHour, selectedMinute) },
-                    label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
+                    label = { stringResource(if (it) R.string.plan_wheel_meridiem_pm else R.string.plan_wheel_meridiem_am) },
                 )
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
                     items = HOUR_OPTIONS,
                     selected = selectedHour,
                     onSelect = { emit(isPm, it, selectedMinute) },
-                    label = { stringResource(R.string.ui_wheel_hour_number, it) },
+                    label = { stringResource(R.string.plan_wheel_hour_number, it) },
                 )
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
                     items = minuteOptions,
                     selected = selectedMinute,
                     onSelect = { emit(isPm, selectedHour, it) },
-                    label = { stringResource(R.string.ui_wheel_minute_two_digit, it) },
+                    label = { stringResource(R.string.plan_wheel_minute_two_digit, it) },
                 )
             }
         }
-    }
-}
-
-/** 12시간제 시 숫자 — 0시·12시가 둘 다 "12시"라 나머지 연산만으로는 나오지 않는다. */
-fun clockHour12(time: LocalTime): Int = (time.hour % 12).let { if (it == 0) 12 else it }
-
-fun isAfternoon(time: LocalTime): Boolean = time.hour >= 12
-
-@Composable
-internal fun <T> WheelColumn(
-    width: Dp,
-    items: List<T>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    label: @Composable (T) -> String,
-) {
-    UntangleWheelPicker(
-        items = items,
-        selected = selected,
-        onSelect = onSelect,
-        modifier = Modifier.width(width).height(WHEEL_POPUP_HEIGHT),
-        showHighlight = false,
-    ) { item, isSelected ->
-        Text(
-            text = label(item),
-            style = if (isSelected) UntangleTheme.typography.subtitle1 else UntangleTheme.typography.body2,
-            color = if (isSelected) UntangleTheme.colors.label.strong else UntangleTheme.colors.label.alternative,
-        )
     }
 }
 
@@ -154,21 +126,21 @@ private fun ClockWheelPopupPreview() {
                     items = listOf(false, true),
                     selected = true,
                     onSelect = {},
-                    label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
+                    label = { stringResource(if (it) R.string.plan_wheel_meridiem_pm else R.string.plan_wheel_meridiem_am) },
                 )
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
                     items = HOUR_OPTIONS,
                     selected = 7,
                     onSelect = {},
-                    label = { stringResource(R.string.ui_wheel_hour_number, it) },
+                    label = { stringResource(R.string.plan_wheel_hour_number, it) },
                 )
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
                     items = (0 until 60 step 5).toList(),
                     selected = 0,
                     onSelect = {},
-                    label = { stringResource(R.string.ui_wheel_minute_two_digit, it) },
+                    label = { stringResource(R.string.plan_wheel_minute_two_digit, it) },
                 )
             }
         }
