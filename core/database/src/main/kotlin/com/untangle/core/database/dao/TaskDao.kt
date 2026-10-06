@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -47,18 +48,19 @@ interface TaskDao {
      */
     @Query(
         """
-        SELECT * FROM tasks
-        WHERE deleted_at IS NULL
-          AND ((parent_id IS NULL AND status IN ('active', 'done')
-                AND planned_for IN (:day, date(:day, '-1 day')))
-            OR parent_id IN (SELECT id FROM tasks
-                             WHERE parent_id IS NULL AND status IN ('active', 'done')
-                               AND planned_for IN (:day, date(:day, '-1 day'))
-                               AND deleted_at IS NULL))
-        ORDER BY created_at, id
+        SELECT tasks.*, d.dropped_at FROM tasks
+        LEFT JOIN task_drop_state d ON d.task_id = tasks.id
+        WHERE tasks.deleted_at IS NULL
+          AND ((tasks.parent_id IS NULL AND tasks.status IN ('active', 'done')
+                AND tasks.planned_for IN (:day, date(:day, '-1 day')))
+            OR tasks.parent_id IN (SELECT id FROM tasks
+                                   WHERE parent_id IS NULL AND status IN ('active', 'done')
+                                     AND planned_for IN (:day, date(:day, '-1 day'))
+                                     AND deleted_at IS NULL))
+        ORDER BY tasks.created_at, tasks.id
         """,
     )
-    fun observePlanDay(day: String): Flow<List<TaskEntity>>
+    fun observePlanDay(day: String): Flow<List<PlanDayRow>>
 
     /** 완료만 있는 날도 점이라 status 조건은 [observeHome] 의 부모 조건과 같다. */
     @Query(
@@ -294,6 +296,22 @@ interface TaskDao {
     @Query("UPDATE tasks SET remind_at = :remindAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun setRemindAt(id: String, remindAt: String?, updatedAt: String)
 
+    /** 값이 그대로일 때 부르면 `edited_at`이 찍힌다. 호출자는 바뀔 때만 부른다. */
+    @Query(
+        """
+        UPDATE tasks SET estimated_minutes = :estimatedMinutes, edited_at = :editedAt, updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun setEstimatedMinutes(id: String, estimatedMinutes: Int?, editedAt: String, updatedAt: String)
+
+    /** `ON CONFLICT DO UPDATE`는 minSdk 28 SQLite가 지원하지 않아 `INSERT OR REPLACE`로 쓴다. */
+    @Query("INSERT OR REPLACE INTO task_drop_state (task_id, dropped_at) VALUES (:id, :droppedAt)")
+    suspend fun setDroppedAt(id: String, droppedAt: String)
+
+    @Query("DELETE FROM task_drop_state WHERE task_id = :id")
+    suspend fun clearDroppedAt(id: String)
+
     /**
      * soft delete 불변식(`deleted_at IS NULL` 가드)의 문서화 예외 — 삭제된 행의 알람을 취소하려면
      * 그 행이 결과에 실려 와야 한다.
@@ -363,7 +381,7 @@ interface TaskDao {
     suspend fun getTaskIncludingDeleted(id: String): TaskEntity?
 
     /**
-     * 하드 DELETE 금지 — 유일한 예외는 [deleteAll].
+     * `tasks` 행의 하드 DELETE 금지 — 유일한 예외는 [deleteAll].
      *
      * 부모와 자식을 한 문장으로 지우는 것은 화면에서 보이지 않는 것과 기기에서 지워진 것을 같게
      * 두기 위해서다 — 홈 쿼리가 부모를 통해 자식을 고르므로 부모만 지워도 화면에서는 사라지지만,

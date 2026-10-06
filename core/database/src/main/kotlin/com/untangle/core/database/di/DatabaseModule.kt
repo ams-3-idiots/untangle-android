@@ -71,7 +71,15 @@ internal fun buildUntangleDatabase(
     name,
 )
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
-    .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+    .addMigrations(
+        MIGRATION_6_7,
+        MIGRATION_7_8,
+        MIGRATION_8_9,
+        MIGRATION_9_10,
+        MIGRATION_10_11,
+        MIGRATION_11_12,
+        MIGRATION_12_13,
+    )
     .build()
 
 private val MIGRATION_6_7 = object : Migration(6, 7) {
@@ -156,6 +164,17 @@ private val MIGRATION_11_12 = object : Migration(11, 12) {
                 "WHERE parent_id IS NULL AND status = 'archived' AND deleted_at IS NULL",
         )
         db.moveRemindersToPlannedDateTime()
+    }
+}
+
+private val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `task_drop_state` (`task_id` TEXT NOT NULL, " +
+                "`dropped_at` TEXT NOT NULL, PRIMARY KEY(`task_id`), " +
+                "FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
     }
 }
 
