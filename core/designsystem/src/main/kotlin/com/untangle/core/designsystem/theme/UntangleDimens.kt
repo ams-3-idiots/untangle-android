@@ -21,7 +21,6 @@ data class UntangleDimens(
     val hairline: Dp = 1.dp,
     val cardElevation: Dp = 2.dp,
     val popElevation: Dp = 12.dp,
-    val sheetElevation: Dp = 16.dp,
     val checkCircle: Dp = 28.dp,
     val fabSize: Dp = 64.dp,
     val sendButton: Dp = 48.dp,

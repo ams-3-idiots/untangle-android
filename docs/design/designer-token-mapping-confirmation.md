@@ -113,7 +113,7 @@ claude.ai/design 목업(`Tangle Prototype.dc.html`, `data-screen-label="4. 오�
 | `md` | 12 → 12 (불변) | 확정 | Extra 12와 일치 |
 | `lg` | 16 → **15** | 근사 스냅 — **확인 대기** | 스케일에 16 없음 → Basic 15 채택 |
 | `card` | 24 → **20** | **실측** | 컴포넌트 시트 카드류 r20 |
-| `xl` | 24 → **20** | card 연동 | 별도 실측 없음 — card와 동치 유지 |
+| `xl` | 24 → **20** | card 연동 | 별도 실측 없음 — card와 동치 유지. 소비처가 없어 토큰 삭제(2026-10-06) |
 | `sheet` | 32 → **30** (top-only 유지) | 근사 스냅 — **확인 대기** | 스케일에 32 없음 → Basic 30 채택 |
 | `pill` | percent 50 (불변) | 확정 | 완전 라운드 관례 |
 | `dimens.progressTrack` | 6 → **8** | **실측** — **토큰 삭제됨**(소비처 0) | Etc/Progress 트랙 높이 8 — 이 값을 쓰던 `UntangleProgressBar`와 함께 지웠다 |
