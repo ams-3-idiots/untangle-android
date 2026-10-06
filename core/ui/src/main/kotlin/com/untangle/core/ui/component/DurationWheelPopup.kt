@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.presentation.component
+package com.untangle.core.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -18,43 +18,40 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleWheelItemHeight
-import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.feature.todo.R
+import com.untangle.core.ui.R
+import kotlin.math.abs
 
-private val WHEEL_COLUMN_WIDTH = 108.dp
-private val WHEEL_POPUP_HEIGHT = 224.dp
-private val WHEEL_POPUP_PADDING = 20.dp
+private val DURATION_COLUMN_WIDTH = 108.dp
 
-private const val MAX_HOURS = 12
-private val HOUR_OPTIONS: List<Int> = (0..MAX_HOURS).toList()
 private const val MINUTE_STEP = 5
 
-/** 5분 단위 — 시간 열이 따로 있으니 60분 이상은 여기 없다. */
 private val MINUTE_OPTIONS: List<Int> = (0 until 60 step MINUTE_STEP).toList()
 
 /**
- * 소요시간 Pill 앵커 팝업 — 시간·분 두 열의 휠. 둘 다 0이면 미설정(`null`)이다. 정본 736:12362.
+ * 시간(0..[maxHours])·분(5분 단위) 두 열의 소요시간 앵커 팝업. 합계가 0이면 [zeroAsNull]이 `null`과 0을 가른다.
  *
- * 휠을 고정 크기로 감싸는 것이 `DropdownMenu`를 쓰기 위한 조건이다 — 메뉴 내부 `Column`이
- * 강제하는 `.width(IntrinsicSize.Max)`와 `.verticalScroll(...)`이 그대로 내려가면 `LazyColumn`이
- * intrinsic 측정을 지원하지 않아 크래시하고, 무제한 높이 측정이 휠의 `BoxWithConstraints`를 220dp
- * 기본값으로 폴백시킨다. 고정 크기가 그 두 질의를 끊는다.
+ * `DropdownMenu` 안에서 고정 크기로 감싼다 — 메뉴 `Column`의 intrinsic 측정을 `LazyColumn`이
+ * 지원하지 않고, 무제한 높이 측정이 휠의 `BoxWithConstraints`를 폴백시킨다.
+ * 눈금 밖의 [minutes] 분은 가장 가까운 눈금으로 붙인다 — 휠은 목록에 없는 값이면 첫 항목으로 튄다.
+ * [onSelect]는 휠을 돌려 멈췄을 때만 부르므로, 붙인 눈금은 돌리기 전까지 값으로 나가지 않는다.
  */
 @Composable
-internal fun EstimateWheelPopup(
+fun DurationWheelPopup(
     minutes: Int?,
+    maxHours: Int,
+    zeroAsNull: Boolean,
     onSelect: (Int?) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
+    val hourOptions = remember(maxHours) { (0..maxHours).toList() }
     val total = minutes ?: 0
-    val selectedHour = (total / 60).coerceIn(0, MAX_HOURS)
-    // 눈금 밖의 값(AI가 채운 분)이 와도 휠이 첫 항목으로 튀지 않도록 가장 가까운 칸에 붙인다.
-    val selectedMinute = MINUTE_OPTIONS.minBy { kotlin.math.abs(it - total % 60) }
+    val selectedHour = (total / 60).coerceIn(0, maxHours)
+    val selectedMinute = MINUTE_OPTIONS.minBy { abs(it - total % 60) }
 
     fun emit(hour: Int, minute: Int) {
         val sum = hour * 60 + minute
-        onSelect(sum.takeIf { it > 0 })
+        onSelect(if (sum == 0 && zeroAsNull) null else sum)
     }
 
     DropdownMenu(
@@ -77,66 +74,48 @@ internal fun EstimateWheelPopup(
             )
             Row(modifier = Modifier.padding(horizontal = WHEEL_POPUP_PADDING)) {
                 WheelColumn(
-                    items = HOUR_OPTIONS,
+                    width = DURATION_COLUMN_WIDTH,
+                    items = hourOptions,
                     selected = selectedHour,
                     onSelect = { emit(it, selectedMinute) },
-                    label = { stringResource(R.string.todo_wheel_hours, it) },
+                    label = { stringResource(R.string.ui_wheel_hours, it) },
                 )
                 WheelColumn(
+                    width = DURATION_COLUMN_WIDTH,
                     items = MINUTE_OPTIONS,
                     selected = selectedMinute,
                     onSelect = { emit(selectedHour, it) },
-                    label = { stringResource(R.string.todo_wheel_minutes, it) },
+                    label = { stringResource(R.string.ui_wheel_minutes, it) },
                 )
             }
         }
     }
 }
 
-@Composable
-private fun WheelColumn(
-    items: List<Int>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    label: @Composable (Int) -> String,
-) {
-    UntangleWheelPicker(
-        items = items,
-        selected = selected,
-        onSelect = onSelect,
-        modifier = Modifier.width(WHEEL_COLUMN_WIDTH).height(WHEEL_POPUP_HEIGHT),
-        showHighlight = false,
-    ) { item, isSelected ->
-        Text(
-            text = label(item),
-            style = if (isSelected) UntangleTheme.typography.subtitle1 else UntangleTheme.typography.body2,
-            color = if (isSelected) UntangleTheme.colors.label.strong else UntangleTheme.colors.label.alternative,
-        )
-    }
-}
-
 @Preview(showBackground = true)
 @Composable
-private fun EstimateWheelPopupPreview() {
+private fun DurationWheelPopupPreview() {
     UntangleTheme {
         Surface(
-            modifier = Modifier.width(WHEEL_COLUMN_WIDTH * 2).height(WHEEL_POPUP_HEIGHT),
+            modifier = Modifier.width(DURATION_COLUMN_WIDTH * 2).height(WHEEL_POPUP_HEIGHT),
             shape = UntangleTheme.shapes.card,
             color = UntangleTheme.colors.background.basic,
             shadowElevation = UntangleTheme.dimens.popElevation,
         ) {
             Row {
                 WheelColumn(
-                    items = HOUR_OPTIONS,
+                    width = DURATION_COLUMN_WIDTH,
+                    items = (0..12).toList(),
                     selected = 1,
                     onSelect = {},
-                    label = { stringResource(R.string.todo_wheel_hours, it) },
+                    label = { stringResource(R.string.ui_wheel_hours, it) },
                 )
                 WheelColumn(
+                    width = DURATION_COLUMN_WIDTH,
                     items = MINUTE_OPTIONS,
                     selected = 30,
                     onSelect = {},
-                    label = { stringResource(R.string.todo_wheel_minutes, it) },
+                    label = { stringResource(R.string.ui_wheel_minutes, it) },
                 )
             }
         }

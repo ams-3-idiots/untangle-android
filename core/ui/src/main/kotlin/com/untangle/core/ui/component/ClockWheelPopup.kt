@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.designsystem.component.UntangleWheelItemHeight
@@ -27,8 +28,8 @@ import java.time.LocalTime
 import kotlin.math.abs
 
 private val WHEEL_COLUMN_WIDTH = 80.dp
-private val WHEEL_POPUP_HEIGHT = 224.dp
-private val WHEEL_POPUP_PADDING = 20.dp
+internal val WHEEL_POPUP_HEIGHT = 224.dp
+internal val WHEEL_POPUP_PADDING = 20.dp
 
 private val HOUR_OPTIONS: List<Int> = (1..12).toList()
 
@@ -84,18 +85,21 @@ fun ClockWheelPopup(
             )
             Row(modifier = Modifier.padding(horizontal = WHEEL_POPUP_PADDING)) {
                 WheelColumn(
+                    width = WHEEL_COLUMN_WIDTH,
                     items = listOf(false, true),
                     selected = isPm,
                     onSelect = { emit(it, selectedHour, selectedMinute) },
                     label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
                 )
                 WheelColumn(
+                    width = WHEEL_COLUMN_WIDTH,
                     items = HOUR_OPTIONS,
                     selected = selectedHour,
                     onSelect = { emit(isPm, it, selectedMinute) },
                     label = { stringResource(R.string.ui_wheel_hour_number, it) },
                 )
                 WheelColumn(
+                    width = WHEEL_COLUMN_WIDTH,
                     items = minuteOptions,
                     selected = selectedMinute,
                     onSelect = { emit(isPm, selectedHour, it) },
@@ -112,7 +116,8 @@ fun clockHour12(time: LocalTime): Int = (time.hour % 12).let { if (it == 0) 12 e
 fun isAfternoon(time: LocalTime): Boolean = time.hour >= 12
 
 @Composable
-private fun <T> WheelColumn(
+internal fun <T> WheelColumn(
+    width: Dp,
     items: List<T>,
     selected: T,
     onSelect: (T) -> Unit,
@@ -122,7 +127,7 @@ private fun <T> WheelColumn(
         items = items,
         selected = selected,
         onSelect = onSelect,
-        modifier = Modifier.width(WHEEL_COLUMN_WIDTH).height(WHEEL_POPUP_HEIGHT),
+        modifier = Modifier.width(width).height(WHEEL_POPUP_HEIGHT),
         showHighlight = false,
     ) { item, isSelected ->
         Text(
@@ -145,18 +150,21 @@ private fun ClockWheelPopupPreview() {
         ) {
             Row(modifier = Modifier.padding(horizontal = WHEEL_POPUP_PADDING)) {
                 WheelColumn(
+                    width = WHEEL_COLUMN_WIDTH,
                     items = listOf(false, true),
                     selected = true,
                     onSelect = {},
                     label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
                 )
                 WheelColumn(
+                    width = WHEEL_COLUMN_WIDTH,
                     items = HOUR_OPTIONS,
                     selected = 7,
                     onSelect = {},
                     label = { stringResource(R.string.ui_wheel_hour_number, it) },
                 )
                 WheelColumn(
+                    width = WHEEL_COLUMN_WIDTH,
                     items = (0 until 60 step 5).toList(),
                     selected = 0,
                     onSelect = {},

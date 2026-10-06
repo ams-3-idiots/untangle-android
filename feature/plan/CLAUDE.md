@@ -36,7 +36,7 @@
 
 ## 수정 시트
 - 블록이나 언제든지 카드를 누르면 `Intent.OpenTask(id)`이고, `PlanViewModel`이 `state.edit: PlanEditUiState?`로 시트를 쥐고 `PlanScreen`이 `EditTaskSheet`를 그린다. 열린 id를 화면이 따로 들지 않는다.
-- **`EditTaskSheet.kt`·`EditTaskWheelPopups.kt`는 `feature:todo`의 `EditTodoSheet`와 `EstimateWheelPopup`의 의도된 사본이다**(`feature ↛ feature`라 공유하지 않는다). 알림 시각 휠은 할 일 탭과 같은 `core:ui`의 `ClockWheelPopup`이고 라벨은 `clockLabel`이다. 할 일 탭 시트(Figma `733:12338`)가 바뀌면 이 사본도 함께 고친다. 문자열 접두는 `plan_edit_*`·`plan_wheel_*`이고, ViewModel이 쓰는 `plan_snackbar_reminder_past`가 따로 있다.
+- **`EditTaskSheet.kt`는 `feature:todo`의 `EditTodoSheet`의 의도된 사본이다**(`feature ↛ feature`라 공유하지 않는다). `EditTaskWheelPopups.kt`는 옛 todo 소요시간 휠의 사본이고, 같은 일은 이제 `core:ui`의 `DurationWheelPopup`이 한다. 알림 시각 휠은 할 일 탭과 같은 `core:ui`의 `ClockWheelPopup`이고 라벨은 `clockLabel`이다. 할 일 탭 시트(Figma `733:12338`)가 바뀌면 이 사본도 함께 고친다. 문자열 접두는 `plan_edit_*`·`plan_wheel_*`이고, ViewModel이 쓰는 `plan_snackbar_reminder_past`가 따로 있다.
 - `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 셋이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일의 `planned_for`는 부모의 날짜다(할 일 탭은 논리적 오늘).
 - `PlanRepository.getTaskDetail(id)`는 타임라인에 그려지는 부모만 돌려준다 — 지워짐·보관·하위 행·깨진 `planned_for`면 null이고 그러면 시트를 열지 않는다. `setRemindAt`은 지난 시각이면 아무것도 쓰지 않고 false를 돌려준다. 삭제는 soft delete다.
 - 알림 시각은 `draft.plannedFor.atWallClock(t)`다. 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다.
