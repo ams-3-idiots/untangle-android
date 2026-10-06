@@ -1,5 +1,6 @@
 package com.untangle.feature.todo
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -9,11 +10,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import com.untangle.core.ui.component.labelRes
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import com.untangle.core.navigation.TodoRoute as TodoNavKey
 
 @Composable
@@ -39,7 +44,13 @@ fun TodoRoute(
 
     // 홈 상태를 키에 함께 넣는 이유: 진입 직후엔 로딩이라 한 번은 그냥 흘러가고, 첫 Room 방출로
     // "할 일 0개"가 확정된 순간 다시 물어야 한다.
-    LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading, state.home is TodoHomeUiState.Empty) {
+    // 실행 취소 스낵바가 닫히면(undoActionId가 비면) 같은 조건을 다시 본다 — 스낵바가 떠 있는 동안은 ViewModel이 열지 않는다.
+    LaunchedEffect(
+        homeUncovered,
+        state.home is TodoHomeUiState.Loading,
+        state.home is TodoHomeUiState.Empty,
+        state.undoActionId == null,
+    ) {
         if (homeUncovered) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 
@@ -71,12 +82,35 @@ fun TodoRoute(
     }
 
     LaunchedEffect(viewModel) {
+        var undoJob: Job? = null
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
                 // 안내가 커밋 결과라 시트가 아니라 홈 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
+                // 띄우는 동안 수집이 막히지 않게 자식으로 띄운다.
                 is TodoContract.SideEffect.ShowMessage ->
-                    onShowSnackbar(effect.message.resolve(context), null)
+                    launch { onShowSnackbar(effect.message.resolve(context), null) }
+                // 호스트가 스낵바를 줄 세우므로 앞 undoJob을 취소해 닫아야 새 안내가 바로 뜬다. 취소돼도 finally가
+                // 닫힘을 ViewModel에 알린다.
+                is TodoContract.SideEffect.ShowUndo -> {
+                    undoJob?.cancel()
+                    val text = effect.message.resolve(context)
+                    val undoLabel = context.getString(R.string.todo_snackbar_undo)
+                    undoJob = launch {
+                        var undone = false
+                        try {
+                            undone = onShowSnackbar(text, undoLabel)
+                        } finally {
+                            viewModel.handleIntent(
+                                if (undone) {
+                                    TodoContract.Intent.Undo(effect.actionId)
+                                } else {
+                                    TodoContract.Intent.UndoClosed(effect.actionId)
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -85,6 +119,19 @@ fun TodoRoute(
         state = state,
         onIntent = viewModel::handleIntent,
     )
+}
+
+private fun TodoContract.UndoMessage.resolve(context: Context): String = when (this) {
+    TodoContract.UndoMessage.Deleted -> context.getString(R.string.todo_snackbar_deleted)
+    is TodoContract.UndoMessage.Moved -> {
+        // 받침 ㄱ으로 끝나는 요일(목·금) 뒤에는 "으로"가 붙는다.
+        val movedRes = when (day.dayOfWeek) {
+            DayOfWeek.THURSDAY, DayOfWeek.FRIDAY -> R.string.todo_snackbar_moved_euro
+            else -> R.string.todo_snackbar_moved_ro
+        }
+        val moved = context.getString(movedRes, day.monthValue, day.dayOfMonth, context.getString(day.dayOfWeek.labelRes()))
+        if (isReminderRejected) context.getString(R.string.todo_snackbar_moved_reminder_skipped, moved) else moved
+    }
 }
 
 /**
