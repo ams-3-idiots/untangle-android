@@ -5,6 +5,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.database.di.buildUntangleDatabase
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -14,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 import java.util.TimeZone
 
 /**
@@ -419,6 +421,106 @@ class DatabaseMigrationPolicyTest {
         assertThat(unreadable).isEqualTo(PlannedRow("2026-06-01", null, "not-a-timestamp", SEEDED_AT))
     }
 
+    @Test
+    fun `the version 12 migration moves today's active parents without a time or reminder to undated, samples included`() {
+        seedVersion11TodayDatabase()
+
+        val rows = migrateAndReadTodayRows()
+
+        MOVED_TODAY_IDS.forEach { id ->
+            assertThat(rows.getValue(id).plannedFor).isNull()
+            assertThat(rows.getValue(id).updatedAt).isGreaterThan(SEEDED_AT)
+        }
+    }
+
+    @Test
+    fun `the version 12 migration leaves today's done, deleted and child rows and other days' rows as they were`() {
+        val seeds = seedVersion11TodayDatabase()
+
+        val rows = migrateAndReadTodayRows()
+
+        listOf("today-done", "yesterday", "today-deleted", "today-child").forEach { id ->
+            assertThat(rows.getValue(id)).isEqualTo(seeds.getValue(id).toRow(id))
+        }
+    }
+
+    @Test
+    fun `the version 12 migration keeps today on a task it revives from the archive`() {
+        val seeds = seedVersion11TodayDatabase()
+
+        val revived = migrateAndReadTodayRows().getValue("today-archived")
+
+        assertThat(revived.status).isEqualTo("active")
+        assertThat(revived.plannedFor).isEqualTo(seeds.getValue("today-archived").plannedFor)
+    }
+
+    @Test
+    fun `the version 12 migration keeps today on a task with a reminder and gives it the reminder's time`() {
+        val seeds = seedVersion11TodayDatabase()
+
+        val moved = migrateAndReadTodayRows().getValue("remind-today")
+
+        assertThat(moved.plannedFor).isEqualTo(seeds.getValue("remind-today").plannedFor)
+        assertThat(moved.plannedTime).isEqualTo("15:00")
+    }
+
+    @Test
+    fun `the version 12 migration gives a today task whose reminder is on another day the reminder's day and time`() {
+        val tomorrow = logicalToday().plusDays(1).toString()
+        seedVersion11TodayDatabase()
+
+        val moved = migrateAndReadTodayRows().getValue("remind-other-day")
+
+        assertThat(moved.plannedFor).isEqualTo(tomorrow)
+        assertThat(moved.plannedTime).isEqualTo("15:00")
+    }
+
+    @Test
+    fun `the version 12 migration keeps today and no time on a task whose remind_at it cannot read`() {
+        val seeds = seedVersion11TodayDatabase()
+
+        val unreadable = migrateAndReadTodayRows().getValue("remind-unreadable")
+
+        assertThat(unreadable).isEqualTo(seeds.getValue("remind-unreadable").toRow("remind-unreadable"))
+    }
+
+    @Test
+    fun `the version 12 migration never leaves a planned_time without a planned_for when it moves today's tasks`() {
+        seedVersion11TodayDatabase()
+
+        val rows = migrateAndReadTodayRows()
+
+        assertThat(rows.filterValues { it.plannedTime != null && it.plannedFor == null }).isEmpty()
+    }
+
+    @Test
+    fun `the version 12 migration queues the moved, reminded and revived today tasks for upload but not a sample`() = runTest {
+        seedVersion11TodayDatabase()
+        val database = buildUntangleDatabase(context, DB_NAME)
+
+        val pendingIds = try {
+            database.taskDao().getPendingSync(limit = -1).map { it.id }
+        } finally {
+            database.close()
+        }
+
+        assertThat(pendingIds)
+            .containsExactly("today-plain", "remind-today", "remind-other-day", "today-archived")
+    }
+
+    @Test
+    fun `the version 12 migration changes only planned_for and updated_at on a moved today task`() {
+        val seeds = seedVersion11TodayDatabase()
+
+        val rows = migrateAndReadTodayRows()
+
+        MOVED_TODAY_IDS.forEach { id ->
+            val seed = seeds.getValue(id)
+            assertThat(rows.getValue(id).copy(plannedFor = seed.plannedFor, updatedAt = SEEDED_AT))
+                .isEqualTo(seed.toRow(id))
+        }
+    }
+
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
         val file = context.getDatabasePath(DB_NAME)
@@ -608,6 +710,80 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
+    private fun seedVersion11TodayDatabase(): Map<String, TodaySeed> {
+        val seeds = todaySeeds(logicalToday())
+        val file = context.getDatabasePath(DB_NAME)
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            VERSION_11_DDL.forEach(db::execSQL)
+            seeds.entries.forEachIndexed { index, (id, seed) ->
+                val row = seed.toRow(id)
+                db.execSQL(
+                    """
+                    INSERT INTO tasks
+                        (id, title, memo, parent_id, status, sort_order, created_at, updated_at, deleted_at,
+                         completed_at, planned_for, remind_at, edited_at, is_sample)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    arrayOf<Any?>(
+                        id, row.title, row.memo, seed.parentId, row.status, 1024L * (index + 1), SEEDED_AT,
+                        row.updatedAt, seed.deletedAt, row.completedAt, row.plannedFor, row.remindAt, row.editedAt,
+                        row.isSample,
+                    ),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO task_sync_state (task_id, measurement_status, synced_updated_at)
+                    VALUES (?, 'INSUFFICIENT_DATA', ?)
+                    """,
+                    arrayOf(id, SEEDED_AT),
+                )
+            }
+            db.version = 11
+        }
+        return seeds
+    }
+
+    // `remind_at` 의 06:00Z 는 Asia/Seoul 15:00 이라 같은 날짜에 떨어진다.
+    private fun todaySeeds(today: LocalDate): Map<String, TodaySeed> {
+        val todayKey = today.toString()
+        return linkedMapOf(
+            "today-plain" to TodaySeed(plannedFor = todayKey),
+            "today-sample" to TodaySeed(plannedFor = todayKey, isSample = true),
+            "today-done" to TodaySeed(plannedFor = todayKey, status = "done", completedAt = COMPLETED_AT),
+            "yesterday" to TodaySeed(plannedFor = today.minusDays(1).toString()),
+            "today-archived" to TodaySeed(plannedFor = todayKey, status = "archived", completedAt = COMPLETED_AT),
+            "today-deleted" to TodaySeed(plannedFor = todayKey, deletedAt = DELETED_AT),
+            "today-child" to TodaySeed(plannedFor = todayKey, parentId = "today-plain"),
+            "remind-today" to TodaySeed(plannedFor = todayKey, remindAt = "${todayKey}T06:00:00.000Z"),
+            "remind-other-day" to
+                TodaySeed(plannedFor = todayKey, remindAt = "${today.plusDays(1)}T06:00:00.000Z"),
+            "remind-unreadable" to TodaySeed(plannedFor = todayKey, remindAt = "not-a-timestamp"),
+        )
+    }
+
+    private fun TodaySeed.toRow(id: String) = TodayRow(
+        title = "task $id",
+        memo = "memo of $id",
+        status = status,
+        plannedFor = plannedFor,
+        plannedTime = null,
+        remindAt = remindAt,
+        editedAt = EDITED_AT,
+        completedAt = completedAt,
+        isSample = if (isSample) 1 else 0,
+        updatedAt = SEEDED_AT,
+    )
+
+    private fun migrateAndReadTodayRows(): Map<String, TodayRow> {
+        val database = buildUntangleDatabase(context, DB_NAME)
+        return try {
+            database.openHelper.writableDatabase.query(TODAY_ROWS_SQL).use { it.toTodayRows() }
+        } finally {
+            database.close()
+        }
+    }
+
     private fun readSeededTasks(): Map<String, TaskRow> =
         SQLiteDatabase.openDatabase(
             context.getDatabasePath(DB_NAME).path,
@@ -676,6 +852,10 @@ class DatabaseMigrationPolicyTest {
             "unreadable" to ReminderSeed(plannedFor = "2026-06-01", remindAt = "not-a-timestamp"),
         )
         val MOVED_REMINDER_IDS = listOf("undated", "other-day", "with-seconds", "done-past", "archived-past")
+        val MOVED_TODAY_IDS = listOf("today-plain", "today-sample")
+        const val TODAY_ROWS_SQL =
+            "SELECT id, title, memo, status, planned_for, planned_time, remind_at, edited_at, completed_at, " +
+                "is_sample, updated_at FROM tasks"
 
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
@@ -790,6 +970,49 @@ private data class PlannedRow(
     val remindAt: String?,
     val updatedAt: String,
 )
+
+private data class TodaySeed(
+    val plannedFor: String,
+    val status: String = "active",
+    val remindAt: String? = null,
+    val parentId: String? = null,
+    val deletedAt: String? = null,
+    val isSample: Boolean = false,
+    val completedAt: String? = null,
+)
+
+private data class TodayRow(
+    val title: String,
+    val memo: String?,
+    val status: String,
+    val plannedFor: String?,
+    val plannedTime: String?,
+    val remindAt: String?,
+    val editedAt: String?,
+    val completedAt: String?,
+    val isSample: Int,
+    val updatedAt: String,
+)
+
+private fun Cursor.toTodayRows(): Map<String, TodayRow> = buildMap {
+    while (moveToNext()) {
+        put(
+            getString(0),
+            TodayRow(
+                title = getString(1),
+                memo = getString(2),
+                status = getString(3),
+                plannedFor = getString(4),
+                plannedTime = getString(5),
+                remindAt = getString(6),
+                editedAt = getString(7),
+                completedAt = getString(8),
+                isSample = getInt(9),
+                updatedAt = getString(10),
+            ),
+        )
+    }
+}
 
 private fun Cursor.toPlannedRows(): Map<String, PlannedRow> = buildMap {
     while (moveToNext()) {
