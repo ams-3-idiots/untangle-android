@@ -53,6 +53,7 @@ internal fun TimelineBlockCard(
     onToggleDone: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    dragModifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
     val rowModifier = Modifier
@@ -63,6 +64,7 @@ internal fun TimelineBlockCard(
         modifier = modifier
             .clip(UntangleTheme.shapes.md)
             .clickable(onClick = onClick)
+            .then(dragModifier)
             .background(colors.background.darkgray),
     ) {
         Box(

@@ -1,0 +1,83 @@
+package com.untangle.feature.plan.presentation.component
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import com.untangle.feature.plan.presentation.contract.PlanContract.TimelineBlock
+import kotlin.coroutines.cancellation.CancellationException
+
+// 좌표를 State에 담으면 스크롤 프레임마다 재구성되므로 살아 있는 LayoutCoordinates만 쥔다.
+private class CardCoordinates {
+    var value: LayoutCoordinates? = null
+}
+
+// detectDragGesturesAfterLongPress는 Main pass에서 소비해, 자식인 체크박스가 길게 누른 뒤 뗀 up을 탭으로 받아 완료가 토글된다.
+// 인정 뒤에는 Initial pass에서 소비해 체크박스·clickable·부모 스크롤이 모두 소비된 이벤트를 보게 한다.
+@Composable
+internal fun Modifier.blockDragGesture(
+    block: TimelineBlock,
+    drag: BlockDragState,
+    scroll: ScrollState,
+    onDrop: (Int) -> Unit,
+): Modifier {
+    val density = LocalDensity.current
+    val currentBlock by rememberUpdatedState(block)
+    val currentOnDrop by rememberUpdatedState(onDrop)
+    val card = remember { CardCoordinates() }
+
+    return this
+        .onPlaced { card.value = it }
+        .pointerInput(block.taskId, density) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                val coordinates = card.value ?: return@awaitEachGesture
+                drag.start(
+                    block = currentBlock,
+                    blockRoot = coordinates.positionInRoot(),
+                    blockSize = coordinates.size,
+                    fingerRoot = coordinates.localToRoot(press.position),
+                    scroll = scroll,
+                    density = density,
+                )
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent(PointerEventPass.Initial)
+                            .changes
+                            .firstOrNull { it.id == press.id }
+                        if (change == null) {
+                            drag.clear()
+                            break
+                        }
+                        change.consume()
+                        if (!change.pressed) {
+                            val minute = drag.dropMinute(viewConfiguration.touchSlop)
+                            if (minute == null) {
+                                drag.clear()
+                            } else {
+                                drag.place(minute)
+                                currentOnDrop(minute)
+                            }
+                            break
+                        }
+                        drag.moveTo(coordinates.localToRoot(change.position))
+                    }
+                } catch (e: CancellationException) {
+                    drag.clear()
+                    throw e
+                }
+            }
+        }
+}
