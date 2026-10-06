@@ -1,10 +1,13 @@
 package com.untangle.feature.settings.data.repository
 
 import android.util.Log
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.TaskDao
+import com.untangle.core.datastore.user.StoredSession
+import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.settings.data.remote.datasource.AccountRemoteDataSource
@@ -18,16 +21,23 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -42,7 +52,13 @@ class AccountRepositoryImplTest {
     private val taskDao: TaskDao = mockk(relaxed = true)
     private val focusRecordDao: FocusRecordDao = mockk(relaxed = true)
     private val tokenManager: TokenManager = mockk(relaxed = true)
-    private val repo = AccountRepositoryImpl(remote, taskDao, focusRecordDao, tokenManager)
+    private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
+    private val repo = AccountRepositoryImpl(remote, taskDao, focusRecordDao, tokenManager, userPreferences)
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private var storeScope: CoroutineScope? = null
 
     /**
      * 실패 분기는 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 — 모듈 전체의
@@ -57,10 +73,11 @@ class AccountRepositoryImplTest {
     @After
     fun unstubAndroidLog() {
         unmockkStatic(Log::class)
+        storeScope?.cancel()
     }
 
     @Test
-    fun `deleteAccount returns true and wipes tasks then the session, in that order`() = runTest {
+    fun `deleteAccount returns true and wipes tasks, the feedback prompt, then the session, in that order`() = runTest {
         coEvery { remote.deleteAccount() } just Runs
 
         assertThat(repo.deleteAccount()).isTrue()
@@ -68,8 +85,30 @@ class AccountRepositoryImplTest {
         // prefs를 직접 비우면 인메모리 토큰이 남아 삭제된 계정의 Bearer가 계속 붙는다.
         coVerifyOrder {
             taskDao.deleteAll()
+            userPreferences.clearFeedbackPrompt()
             tokenManager.forgetSession()
         }
+    }
+
+    @Test
+    fun `deleteAccount empties both feedback prompt keys while leaving the stored session to the token manager`() = runTest {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob()).also { storeScope = it }
+        val store = UserPreferencesDataSource(
+            PreferenceDataStoreFactory.create(scope = scope) { File(tempFolder.root, "user.preferences_pb") },
+        )
+        val session = StoredSession(accessToken = "access-1", refreshToken = "refresh-1", userId = "user-1")
+        store.updateSession(session)
+        store.setFeedbackPromptDay("2026-10-05")
+        store.setFeedbackPromptClosed()
+        coEvery { remote.deleteAccount() } just Runs
+
+        assertThat(
+            AccountRepositoryImpl(remote, taskDao, focusRecordDao, tokenManager, store).deleteAccount(),
+        ).isTrue()
+
+        assertThat(store.feedbackPromptDay.first()).isNull()
+        assertThat(store.feedbackPromptClosed.first()).isFalse()
+        assertThat(store.session.first()).isEqualTo(session)
     }
 
     @Test
@@ -148,6 +187,7 @@ class AccountRepositoryImplTest {
 
     private fun assertLocalDataUntouched() {
         coVerify(exactly = 0) { taskDao.deleteAll() }
+        coVerify(exactly = 0) { userPreferences.clearFeedbackPrompt() }
         coVerify(exactly = 0) { tokenManager.forgetSession() }
     }
 

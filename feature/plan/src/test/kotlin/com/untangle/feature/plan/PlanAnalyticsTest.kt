@@ -112,7 +112,7 @@ class PlanAnalyticsTest {
     }
 
     @Test
-    fun `source plan은 네 이벤트에만 붙고 task_created와 알림 이벤트에는 붙지 않는다`() {
+    fun `source plan은 네 이벤트에만 붙고 하위 할 일 task_created와 알림 이벤트에는 붙지 않는다`() {
         val origin = detail()
         analytics.logPlanTaskDetailViewed("task", isSample = false, isSplit = false)
         analytics.logPlanTodoEditOpened("task", isSample = false, isSplit = false)
@@ -125,7 +125,7 @@ class PlanAnalyticsTest {
             subtaskCount = 0,
             completedSubtasks = 0,
         )
-        analytics.logPlanTaskCreated(
+        analytics.logPlanSubtaskCreated(
             taskId = "child",
             parentId = "task",
             isSample = false,

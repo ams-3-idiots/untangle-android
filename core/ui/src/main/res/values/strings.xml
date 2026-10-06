@@ -6,6 +6,8 @@
     <string name="ui_estimate_chip_label">걸리는 시간</string>
     <string name="ui_estimate_option_none">없음</string>
 
+    <string name="ui_memo_label">메모</string>
+
     <!--
       예상 시간 표기의 정본 — estimateLabel()이 h/r 분기로 이 넷 중 하나를 고른다.
       90 → "1.5시간" · 120 → "2시간" · 75 → "1시간 15분" · 45 → "45분".

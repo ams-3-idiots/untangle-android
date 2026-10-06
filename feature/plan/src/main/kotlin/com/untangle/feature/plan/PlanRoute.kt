@@ -29,14 +29,16 @@ fun PlanRoute(
     // 탭 전환이 이 entry를 pop하므로 entry 범위 owner면 탭 왕복마다 VM이 새로 만들어진다 — Activity 범위로 둔다.
     val viewModel = hiltViewModel<PlanViewModel>(viewModelStoreOwner = activity)
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-
     // Activity 범위 VM의 초안은 엔트리가 pop돼도 남아 다음에 이 탭을 열 때 낡은 시트로 뜬다 — 회전은 초안을 지켜야 하므로 제외한다.
     DisposableEffect(viewModel) {
         onDispose {
-            if (!activity.isChangingConfigurations) viewModel.handleIntent(PlanContract.Intent.CloseEdit)
+            if (!activity.isChangingConfigurations) {
+                viewModel.handleIntent(PlanContract.Intent.CloseAdd)
+                viewModel.handleIntent(PlanContract.Intent.CloseEdit)
+            }
         }
     }
+    val context = LocalContext.current
 
     LifecycleResumeEffect(viewModel) {
         viewModel.handleIntent(PlanContract.Intent.Resumed)

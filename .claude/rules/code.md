@@ -7,7 +7,7 @@ paths:
 
 **빌드 검증:** `.kt`/`.kts`를 수정한 턴은 종료 전 `gradle-build-check` 스킬로 빌드를 검증한다(`:app:assembleDevDebug`·`:app:assembleProdRelease` green 불변 — 개발 축과 스토어 축[R8]이 갈려 한쪽만으로는 못 잡는다).
 
-**테스트 범위 규율:** 피처의 유닛 테스트는 `*ViewModelTest.kt`와 data 층(repository · datasource · mapper)에 둔다. **`*ContractTest.kt`와 `presentation/component/**Test.kt`는 만들지 않는다** — State 파생 값과 컴포저블에 딸린 순수 함수를 각자 따로 세우면 테스트 파일이 화면 구조를 따라 늘어나고, 같은 판정을 ViewModel 테스트와 두 벌로 들게 된다. 그 판정이 정말 잠겨야 하면 그것을 쓰는 ViewModel 테스트에 케이스를 더한다(2026-09-17 사용자 지시).
+**테스트 범위 규율:** 피처의 유닛 테스트는 `*ViewModelTest.kt`와 data 층(repository · datasource · mapper)에 둔다. **`*ContractTest.kt`와 `presentation/component/**Test.kt`는 만들지 않는다** — State 파생 값과 컴포저블에 딸린 순수 함수를 각자 따로 세우면 테스트 파일이 화면 구조를 따라 늘어나고, 같은 판정을 ViewModel 테스트와 두 벌로 들게 된다. 그 판정이 정말 잠겨야 하면 그것을 쓰는 ViewModel 테스트에 케이스를 더한다(2026-09-17 사용자 지시). 예외: ViewModel이 모르는 초안을 시트가 스스로 들고 확정할 때만 결과를 돌려주는 컴포넌트는, 그 초안 클래스를 `presentation/util/`에 두고 같은 경로의 테스트로 잠근다(`DateSheetDraftTest`, 2026-10-06 사용자 승인).
 
 **주석 규율:** 코드 주석은 **현재형 제약·근거만** 남긴다 — 변경 서사("옛 X 대신", "#N에서 바뀜")·코드가 이미 말하는 what 중복 금지, 이슈 번호는 TODO에만(처리된 TODO는 통삭제). internal 심볼의 서술형 KDoc은 **삭제가 기본**(유지는 "코드만으로 복원 불가 + 다음 편집자가 실수할 사실"일 때만 1~2줄). 정본 3층: 검증 가능한 불변식=**테스트** > 모듈 수준 제약=**모듈 CLAUDE.md** > 라인 국소 제약=**그 자리 주석**(2026-07-24, #173).
 

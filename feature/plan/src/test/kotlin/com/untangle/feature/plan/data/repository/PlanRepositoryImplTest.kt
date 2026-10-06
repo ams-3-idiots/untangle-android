@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.data.repository
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import io.mockk.coEvery
@@ -14,11 +15,13 @@ import io.mockk.verify
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import org.junit.Before
 import org.junit.Test
 
 private val DAY = LocalDate.of(2026, 10, 5)
@@ -27,8 +30,35 @@ private const val NOW_ISO = "2026-10-05T03:00:00.000Z"
 class PlanRepositoryImplTest {
 
     private val dao: TaskDao = mockk()
+    private val transactions: TransactionRunner = mockk()
     private val clock = Clock.fixed(Instant.parse("2026-10-05T03:00:00Z"), ZoneId.of("Asia/Seoul"))
-    private val repository = PlanRepositoryImpl(dao, clock)
+    private val repository = PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), clock)
+
+    private var inTransaction = false
+    private val callsInTransaction = mutableMapOf<String, Boolean>()
+    private val upserted = mutableListOf<TaskEntity>()
+
+    @Before
+    fun setUp() {
+        coEvery { transactions.run<Any?>(any()) } coAnswers {
+            inTransaction = true
+            try {
+                firstArg<suspend () -> Any?>().invoke()
+            } finally {
+                inTransaction = false
+            }
+        }
+        coEvery { dao.upsert(capture(upserted)) } coAnswers {
+            callsInTransaction["upsert"] = inTransaction
+        }
+        coEvery { dao.nextSortOrder(null) } coAnswers {
+            callsInTransaction["nextSortOrder"] = inTransaction
+            2048L
+        }
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } coAnswers {
+            callsInTransaction["setPlannedDateTime"] = inTransaction
+        }
+    }
 
     @Test
     fun `오늘은 시계가 가리키는 날짜다`() {
@@ -45,6 +75,24 @@ class PlanRepositoryImplTest {
         assertThat(tasks.single().estimatedMinutes).isNull()
         verify(exactly = 1) { dao.observePlanDay("2026-10-05") }
         confirmVerified(dao)
+    }
+
+    @Test
+    fun `날짜 줄의 점은 범위 양끝 날짜 키로 조회해 날짜 집합으로 돌려준다`() = runTest {
+        every { dao.observeDaysWithParents("2026-10-05", "2026-10-11") } returns flowOf(listOf("2026-10-05", "2026-10-07"))
+
+        val days = repository.observeDaysWithTasks(DAY, DAY.plusDays(6)).first()
+
+        assertThat(days).containsExactly(DAY, DAY.plusDays(2))
+        verify(exactly = 1) { dao.observeDaysWithParents("2026-10-05", "2026-10-11") }
+        confirmVerified(dao)
+    }
+
+    @Test
+    fun `날짜로 읽을 수 없는 문자열은 점에서 버린다`() = runTest {
+        every { dao.observeDaysWithParents(any(), any()) } returns flowOf(listOf("2026-10-05", "garbage", ""))
+
+        assertThat(repository.observeDaysWithTasks(DAY, DAY.plusDays(6)).first()).containsExactly(DAY)
     }
 
     @Test
@@ -117,6 +165,60 @@ class PlanRepositoryImplTest {
         val error = runCatching { repository.setDone("a", DAY, isDone = true) }.exceptionOrNull()
 
         assertThat(error).isInstanceOf(IllegalStateException::class.java)
+    }
+
+    @Test
+    fun `새 할 일은 한 트랜잭션 안에서 행을 넣고 날짜와 시각은 setPlannedDateTime으로 쓴다`() = runTest {
+        val remindAt = Instant.parse("2026-10-05T05:00:00Z")
+
+        val added = repository.addTask("제목", "메모", DAY.minusDays(4), LocalTime.of(14, 0), 30, remindAt)
+
+        val entity = upserted.single()
+        assertThat(added.id).isEqualTo(entity.id)
+        assertThat(added.isReminderRejected).isFalse()
+        assertThat(entity.title).isEqualTo("제목")
+        assertThat(entity.memo).isEqualTo("메모")
+        assertThat(entity.plannedFor).isNull()
+        assertThat(entity.plannedTime).isNull()
+        assertThat(entity.estimatedMinutes).isEqualTo(30)
+        assertThat(entity.remindAt).isEqualTo("2026-10-05T05:00:00.000Z")
+        assertThat(entity.importance).isEqualTo(3)
+        assertThat(entity.sortOrder).isEqualTo(2048L)
+        assertThat(entity.createdAt).isEqualTo(NOW_ISO)
+        assertThat(entity.updatedAt).isEqualTo(NOW_ISO)
+        coVerify(exactly = 1) { dao.setPlannedDateTime(entity.id, "2026-10-01", "14:00", NOW_ISO) }
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
+        assertThat(callsInTransaction)
+            .containsExactly("nextSortOrder", true, "upsert", true, "setPlannedDateTime", true)
+            .inOrder()
+    }
+
+    @Test
+    fun `시작 시각이 없으면 날짜만 쓴다`() = runTest {
+        repository.addTask("제목", null, DAY, startTime = null, estimatedMinutes = null, remindAt = null)
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime(upserted.single().id, "2026-10-05", null, NOW_ISO) }
+        assertThat(upserted.single().remindAt).isNull()
+        assertThat(upserted.single().estimatedMinutes).isNull()
+    }
+
+    @Test
+    fun `지난 알림은 싣지 않고 거절을 돌려주지만 할 일은 만든다`() = runTest {
+        val added = repository.addTask("제목", null, DAY, null, null, remindAt = Instant.parse("2026-10-05T02:59:59Z"))
+
+        assertThat(added.isReminderRejected).isTrue()
+        assertThat(upserted.single().remindAt).isNull()
+        assertThat(added.id).isEqualTo(upserted.single().id)
+        coVerify(exactly = 1) { dao.setPlannedDateTime(added.id, "2026-10-05", null, NOW_ISO) }
+    }
+
+    @Test
+    fun `제목과 메모의 앞뒤 공백을 걷고 공백뿐인 메모는 비운다`() = runTest {
+        repository.addTask("  제목  ", "  메모  ", DAY, null, null, null)
+        repository.addTask("제목", "   ", DAY, null, null, null)
+
+        assertThat(upserted.map { it.title }).containsExactly("제목", "제목")
+        assertThat(upserted.map { it.memo }).containsExactly("메모", null).inOrder()
     }
 
     @Test

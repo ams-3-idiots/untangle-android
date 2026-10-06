@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.datastore.user.StoredSession
-import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.auth.AuthState
+import com.untangle.core.auth.TokenManager
 import com.untangle.feature.chat.data.local.ChatConversationDao
 import com.untangle.feature.chat.data.local.ChatDatabase
 import com.untangle.feature.chat.data.local.ChatPointerEntity
@@ -51,13 +51,13 @@ class ChatHistoryWipeTest {
     }
 
     @Test
-    fun `세션이 있으면 포인터와 메시지가 남는다`() = runTest {
+    fun `Loading이면 포인터와 메시지가 남는다`() = runTest {
         seed()
-        val prefs: UserPreferencesDataSource = mockk {
-            every { session } returns MutableStateFlow(StoredSession("access", "refresh"))
+        val tokenManager: TokenManager = mockk {
+            every { authState } returns MutableStateFlow<AuthState>(AuthState.Loading)
         }
 
-        ChatHistoryWipe(prefs, db, backgroundScope).start()
+        ChatHistoryWipe(tokenManager, db, backgroundScope).start()
         runCurrent()
 
         assertThat(dao.observePointer(KIND).first()).isNotNull()
@@ -65,16 +65,27 @@ class ChatHistoryWipeTest {
     }
 
     @Test
-    fun `세션이 null로 바뀌면 포인터와 메시지가 비워진다`() = runTest {
+    fun `Authenticated면 포인터와 메시지가 남는다`() = runTest {
         seed()
-        val session = MutableStateFlow<StoredSession?>(StoredSession("access", "refresh"))
-        val prefs: UserPreferencesDataSource = mockk {
-            every { this@mockk.session } returns session
+        val tokenManager: TokenManager = mockk {
+            every { authState } returns MutableStateFlow<AuthState>(AuthState.Authenticated)
         }
-        ChatHistoryWipe(prefs, db, backgroundScope).start()
+
+        ChatHistoryWipe(tokenManager, db, backgroundScope).start()
         runCurrent()
 
-        session.value = null
+        assertThat(dao.observePointer(KIND).first()).isNotNull()
+        assertThat(dao.observeNewest("A", limit = 10).first()).isNotEmpty()
+    }
+
+    @Test
+    fun `처음부터 Unauthenticated면 포인터와 메시지가 비워진다`() = runTest {
+        seed()
+        val tokenManager: TokenManager = mockk {
+            every { authState } returns MutableStateFlow<AuthState>(AuthState.Unauthenticated)
+        }
+
+        ChatHistoryWipe(tokenManager, db, backgroundScope).start()
         runCurrent()
 
         assertThat(dao.observePointer(KIND).first()).isNull()
