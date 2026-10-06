@@ -14,6 +14,7 @@ import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlanSubtask
+import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
@@ -93,6 +94,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.SelectDay -> selectDay(intent.day)
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
             is PlanContract.Intent.DropTask -> dropTask(intent.taskId, intent.startTime)
+            is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
             PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.Navigate(SettingsRoute))
             PlanContract.Intent.OpenAdd -> openAdd()
@@ -189,7 +191,12 @@ internal class PlanViewModel @Inject constructor(
     override fun reduce(state: PlanContract.State, event: PlanContract.Event): PlanContract.State =
         when (event) {
             is PlanContract.Event.DayLoaded ->
-                state.copy(day = event.day, tasks = event.tasks, pendingStarts = state.stillPending(event))
+                state.copy(
+                    day = event.day,
+                    tasks = event.tasks,
+                    pendingStarts = state.stillPending(event),
+                    pendingResizes = state.stillResizing(event),
+                )
             is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
             is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
@@ -206,12 +213,24 @@ internal class PlanViewModel @Inject constructor(
                     ),
                 )
             is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
+            // 오래 남은 조절 대기 값이 뒤따른 놓기를 덮지 않게 같은 할 일의 것을 함께 지운다.
             is PlanContract.Event.TaskDropped ->
-                state.copy(pendingStarts = state.pendingStarts + (event.taskId to event.startTime))
+                state.copy(
+                    pendingStarts = state.pendingStarts + (event.taskId to event.startTime),
+                    pendingResizes = state.pendingResizes - event.taskId,
+                )
             // 대기 값이 그 놓기의 값일 때만 지워, 같은 할 일을 다른 시각으로 다시 놓았으면 뒤의 놓기를 남긴다.
             is PlanContract.Event.DropReverted ->
                 if (state.pendingStarts.containsKey(event.taskId) && state.pendingStarts[event.taskId] == event.startTime) {
                     state.copy(pendingStarts = state.pendingStarts - event.taskId)
+                } else {
+                    state
+                }
+            is PlanContract.Event.TaskResized ->
+                state.copy(pendingResizes = state.pendingResizes + (event.taskId to event.resize))
+            is PlanContract.Event.ResizeReverted ->
+                if (state.pendingResizes[event.taskId] == event.resize) {
+                    state.copy(pendingResizes = state.pendingResizes - event.taskId)
                 } else {
                     state
                 }
@@ -226,6 +245,15 @@ internal class PlanViewModel @Inject constructor(
         if (event.day != day) return emptyMap()
         val emitted = event.tasks.associateBy { it.id }
         return pendingStarts.filter { (id, start) -> emitted[id]?.let { it.startTime != start } == true }
+    }
+
+    // 아래쪽 점은 시작이 그대로라 시작만 비교하면 새 길이가 방출되기 전에 대기 값이 지워진다 — 둘 다 같아야 뺀다.
+    private fun PlanContract.State.stillResizing(event: PlanContract.Event.DayLoaded): Map<String, PlanContract.PendingResize> {
+        if (event.day != day) return emptyMap()
+        val emitted = event.tasks.associateBy { it.id }
+        return pendingResizes.filter { (id, resize) ->
+            emitted[id]?.let { it.startTime != resize.startTime || it.estimatedMinutes != resize.minutes } == true
+        }
     }
 
     private fun selectDay(day: LocalDate) {
@@ -384,27 +412,49 @@ internal class PlanViewModel @Inject constructor(
     private fun dropTask(taskId: String, startTime: LocalTime?) {
         val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
         dispatch(PlanContract.Event.TaskDropped(task.id, startTime))
+        writePlacement(
+            task,
+            startTime,
+            EstimatedMinutesWrite.Keep,
+            if (startTime == null) DroppedAtWrite.Keep else DroppedAtWrite.Stamp,
+            revert = PlanContract.Event.DropReverted(task.id, startTime),
+        )
+    }
+
+    private fun resizeTask(taskId: String, startTime: LocalTime, minutes: Int) {
+        val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
+        val resize = PlanContract.PendingResize(startTime, minutes)
+        dispatch(PlanContract.Event.TaskResized(task.id, resize))
+        writePlacement(
+            task,
+            startTime,
+            EstimatedMinutesWrite.Set(minutes),
+            DroppedAtWrite.Keep,
+            revert = PlanContract.Event.ResizeReverted(task.id, resize),
+        )
+    }
+
+    private fun writePlacement(
+        task: PlanTask,
+        startTime: LocalTime?,
+        minutes: EstimatedMinutesWrite,
+        droppedAt: DroppedAtWrite,
+        revert: PlanContract.Event,
+    ) {
         viewModelScope.launch {
             runCatchingCancellable {
-                planRepository.placeTask(
-                    task.id,
-                    task.plannedFor,
-                    startTime,
-                    EstimatedMinutesWrite.Keep,
-                    ReminderMove.Shift,
-                    if (startTime == null) DroppedAtWrite.Keep else DroppedAtWrite.Stamp,
-                )
+                planRepository.placeTask(task.id, task.plannedFor, startTime, minutes, ReminderMove.Shift, droppedAt)
             }
-                .onSuccess { placed -> if (placed == null) revertDrop(task.id, startTime) }
+                .onSuccess { placed -> if (placed == null) revertPlacement(task.id, revert) }
                 .onFailure {
                     crashReporter.recordException(it)
-                    revertDrop(task.id, startTime)
+                    revertPlacement(task.id, revert)
                 }
         }
     }
 
-    private fun revertDrop(taskId: String, startTime: LocalTime?) {
-        dispatch(PlanContract.Event.DropReverted(taskId, startTime))
+    private fun revertPlacement(taskId: String, revert: PlanContract.Event) {
+        dispatch(revert)
         setSideEffect(PlanContract.SideEffect.DropFailed(taskId))
     }
 
