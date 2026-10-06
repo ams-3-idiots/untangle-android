@@ -717,7 +717,8 @@ class PlanViewModelTest {
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 0)))
             viewModel.handleIntent(PlanContract.Intent.DropTask("b", LocalTime.of(13, 0)))
-            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
+            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).dropId).isEqualTo(1)
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DismissUndo)
             assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).dropId).isEqualTo(2)
             cancelAndIgnoreRemainingEvents()
         }
@@ -730,6 +731,61 @@ class PlanViewModelTest {
 
         coVerify(exactly = 1) { repository.placeTask("b", DAY, any(), EstimatedMinutesWrite.Set(null), any(), any()) }
         coVerify(exactly = 3) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `새 놓기가 저장 중이어도 앞 놓기의 되돌리기는 쓰지 않고 안내를 닫는다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:00"), task("b", start = "12:00"))
+        val second = CompletableDeferred<PlacedPlanTask?>()
+        var calls = 0
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } coAnswers {
+            if (++calls == 1) placedBefore(start = "10:00") else second.await()
+        }
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 0)))
+            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).dropId).isEqualTo(1)
+
+            viewModel.handleIntent(PlanContract.Intent.DropTask("b", LocalTime.of(13, 0)))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DismissUndo)
+            viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+
+            coVerify(exactly = 2) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
+            second.complete(placedBefore(start = "12:00"))
+            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).dropId).isEqualTo(2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `두 놓기의 저장 완료 순서가 뒤집혀도 마지막 놓기만 실행 취소 효과를 내고 되돌릴 수 있다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:00"), task("b", start = "12:00"))
+        val first = CompletableDeferred<PlacedPlanTask?>()
+        val second = CompletableDeferred<PlacedPlanTask?>()
+        coEvery { repository.placeTask("a", any(), any(), any(), any(), any()) } coAnswers { first.await() }
+        coEvery { repository.placeTask("b", any(), any(), any(), any(), any()) } coAnswers { second.await() }
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 0)))
+            viewModel.handleIntent(PlanContract.Intent.DropTask("b", LocalTime.of(13, 0)))
+
+            second.complete(placedBefore(start = "12:00"))
+            assertThat(awaitItem())
+                .isEqualTo(PlanContract.SideEffect.ShowUndo(2, PlanContract.UndoMessage.Moved(LocalTime.of(13, 0))))
+            first.complete(placedBefore(start = "10:00"))
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+
+        coVerify(exactly = 2) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
+
+        viewModel.handleIntent(PlanContract.Intent.UndoDrop(2))
+
+        coVerify(exactly = 1) {
+            repository.placeTask("b", DAY, LocalTime.of(12, 0), EstimatedMinutesWrite.Set(null), any(), any())
+        }
     }
 
     @Test
@@ -899,11 +955,28 @@ class PlanViewModelTest {
 
             viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
 
-            assertThat(awaitItem())
-                .isEqualTo(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_undo_failed)))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.UndoFailed)
             expectNoEvents()
         }
         verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `되돌리기 쓰기가 null이면 크래시 기록 없이 되돌리지 못했다고 알린다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:05"))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returnsMany
+            listOf(placedBefore(start = "10:05"), null)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
+
+            viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.UndoFailed)
+            expectNoEvents()
+        }
+        verify(exactly = 0) { crashReporter.recordException(any()) }
     }
 
     @Test
@@ -929,14 +1002,21 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `수정 시트 저장 뒤 온 되돌리기는 쓰지 않는다`() {
+    fun `수정 시트 저장은 실행 취소 안내를 닫고 뒤따른 되돌리기는 쓰지 않는다`() = runTest {
         val viewModel = editViewModel(detail("a", startTime = LocalTime.of(10, 5), estimated = 60))
         dayFlow(DAY).value = listOf(task("a", start = "10:05"))
         stubPlace(placedBefore(start = "10:05", estimated = 60))
-        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
-        viewModel.handleIntent(PlanContract.Intent.OpenTask("a"))
-        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
-        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("a"))
+            viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+            viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DismissUndo)
+            cancelAndIgnoreRemainingEvents()
+        }
 
         viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
 

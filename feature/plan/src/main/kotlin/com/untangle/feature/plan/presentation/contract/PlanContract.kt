@@ -268,6 +268,10 @@ internal interface PlanContract {
 
         /** [Intent.UndoDrop]은 [dropId]가 아직 마지막 놓기일 때만 되돌리고 아니면 무시된다. */
         data class ShowUndo(val dropId: Long, val message: UndoMessage) : SideEffect
+
+        data object DismissUndo : SideEffect
+
+        data object UndoFailed : SideEffect
     }
 }
 

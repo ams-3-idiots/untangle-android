@@ -85,6 +85,9 @@ fun PlanRoute(
                             }
                         }
                     }
+                    is PlanContract.SideEffect.DismissUndo -> undoJob?.cancel()
+                    is PlanContract.SideEffect.UndoFailed ->
+                        activity.lifecycleScope.launch { onShowSnackbar(context.getString(R.string.plan_snackbar_undo_failed), null) }
                     // 길이 조절은 줄 높이를 바꾸지 않으므로 보정을 켜지 않는다 — 켜면 소비되지 않고 남아 무관한 높이 변화를 갚는다.
                     is PlanContract.SideEffect.ResizeFailed -> if (drag.placedResize != null) drag.clearResize(effect.taskId)
                 }

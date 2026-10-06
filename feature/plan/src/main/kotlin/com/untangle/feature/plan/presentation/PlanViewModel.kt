@@ -321,7 +321,7 @@ internal class PlanViewModel @Inject constructor(
     /** 할 일이 그새 사라져 쓰지 못했으면 false. */
     private suspend fun commitEdit(edit: PlanEditUiState): Boolean {
         // 시트에서 저장한 값을 실행 취소가 놓기 전 값으로 덮지 않게 한다.
-        lastDrop = null
+        invalidateUndo()
         // 순차 쓰기를 NonCancellable로 끝내 VM이 지워져도 반쯤 남기지 않는다.
         val result = withContext(NonCancellable) { savePlanEditUseCase(edit.origin, edit.draft) } ?: return false
         val saved = result.task
@@ -468,17 +468,20 @@ internal class PlanViewModel @Inject constructor(
         failed: PlanContract.SideEffect,
         message: (PlacedPlanTask) -> PlanContract.UndoMessage,
     ) {
+        val dropId = ++dropSeq
+        invalidateUndo()
         viewModelScope.launch {
             runCatchingCancellable {
                 planRepository.placeTask(task.id, task.plannedFor, startTime, minutes, ReminderMove.Shift, droppedAt)
             }
                 .onSuccess { placed ->
-                    if (placed == null) {
-                        revertPlacement(revert, failed)
-                    } else {
-                        val dropId = ++dropSeq
-                        lastDrop = LastDrop(dropId, task.id, task.plannedFor, placed)
-                        setSideEffect(PlanContract.SideEffect.ShowUndo(dropId, message(placed)))
+                    when {
+                        placed == null -> revertPlacement(revert, failed)
+                        // 저장 완료 순서가 뒤집혀도 마지막 의도의 놓기만 되돌릴 기록으로 남긴다.
+                        dropId == dropSeq -> {
+                            lastDrop = LastDrop(dropId, task.id, task.plannedFor, placed)
+                            setSideEffect(PlanContract.SideEffect.ShowUndo(dropId, message(placed)))
+                        }
                     }
                 }
                 .onFailure {
@@ -508,12 +511,20 @@ internal class PlanViewModel @Inject constructor(
                         ReminderMove.Set(before.remindAtBefore),
                         DroppedAtWrite.Set(before.droppedAtBefore),
                     )
-                }.onFailure {
-                    crashReporter.recordException(it)
-                    setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_undo_failed)))
                 }
+                    .onSuccess { if (it == null) setSideEffect(PlanContract.SideEffect.UndoFailed) }
+                    .onFailure {
+                        crashReporter.recordException(it)
+                        setSideEffect(PlanContract.SideEffect.UndoFailed)
+                    }
             }
         }
+    }
+
+    private fun invalidateUndo() {
+        if (lastDrop == null) return
+        lastDrop = null
+        setSideEffect(PlanContract.SideEffect.DismissUndo)
     }
 
     // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 접힘 상태는 그대로 남는다.
