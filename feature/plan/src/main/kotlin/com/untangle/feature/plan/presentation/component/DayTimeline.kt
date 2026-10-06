@@ -335,23 +335,30 @@ private fun BlockItem(
         isSelected = isSelected,
     )
 
+    // 점은 블록 밖으로 튀어나오므로 카드의 clip 밖에서 블록 영역의 자식으로 그린다.
     if (!isSelected) return
     val half = ResizeHandleTouchSize / 2
+    val inward = minOf(ResizeHandleMaxInward, shown.heightDp.dp / 2)
     val onResize = { startMinute: Int, minutes: Int -> onResizeTask(block.taskId, timeOf(startMinute), minutes) }
     ResizeHandle(
         block = shown,
         edge = ResizeEdge.Top,
+        inward = inward,
         drag = drag,
         onResize = onResize,
-        modifier = Modifier.offset(x = left + width - ResizeHandleInset - half, y = shown.topDp.dp - half),
+        modifier = Modifier.offset(
+            x = left + width - ResizeHandleInset - half,
+            y = shown.topDp.dp - (ResizeHandleTouchSize - inward),
+        ),
     )
     if (hasBottomHandle(shown.startMinute, shown.blockMinutes)) {
         ResizeHandle(
             block = shown,
             edge = ResizeEdge.Bottom,
+            inward = inward,
             drag = drag,
             onResize = onResize,
-            modifier = Modifier.offset(x = left + ResizeHandleInset - half, y = (shown.topDp + shown.heightDp).dp - half),
+            modifier = Modifier.offset(x = left + ResizeHandleInset - half, y = (shown.topDp + shown.heightDp).dp - inward),
         )
     }
 }

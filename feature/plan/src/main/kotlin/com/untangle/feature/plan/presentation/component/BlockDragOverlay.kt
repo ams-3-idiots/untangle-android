@@ -32,7 +32,7 @@ import kotlin.math.roundToInt
 // Figma 그림자 0 10 24 rgba(26,26,36,0.22)의 알파다. 오프셋·블러는 popElevation으로 근사한다.
 private const val LIFTED_SHADOW_ALPHA = 0.22f
 
-// Figma Shadow/Raised(y 8, blur 20, #1A1A24 18%)의 알파다. 선택된 블록이 쓴다.
+// Figma Shadow/Raised(y 8, blur 20, #1A1A24 18%)의 알파다.
 internal const val SELECTED_SHADOW_ALPHA = 0.18f
 
 internal val LabelStart = 10.dp

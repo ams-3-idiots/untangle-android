@@ -160,7 +160,8 @@ internal class BlockDragState {
 
     fun releasedWithoutMove(touchSlopPx: Float): Boolean {
         val lifted = lifted ?: return false
-        return !lifted.fromAnytime && viewport.contains(fingerRoot) && abs(draggedPx()) <= touchSlopPx
+        val moved = Offset(fingerRoot.x - lifted.startFinger.x, draggedPx()).getDistance()
+        return !lifted.fromAnytime && viewport.contains(fingerRoot) && moved <= touchSlopPx
     }
 
     fun edge(bandPx: Float): Int = when {
@@ -177,6 +178,5 @@ internal class BlockDragState {
     fun clear() {
         lifted = null
         placedStartMinute = null
-        fingerRoot = Offset.Zero
     }
 }
