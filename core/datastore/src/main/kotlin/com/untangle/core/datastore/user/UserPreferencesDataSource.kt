@@ -16,7 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다 — 피드백 요청 마커·계획 탭 접힘·동기화 기록.
+ * 계정 수명을 공유하는 키를 **한 파일**(`untangle_user`)에 모은다.
  * 기기 설정(`untangle_settings`)은 계정보다 오래 살아서 다른 파일이다.
  */
 @Singleton

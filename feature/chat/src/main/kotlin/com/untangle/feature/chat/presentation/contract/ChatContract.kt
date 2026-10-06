@@ -71,7 +71,7 @@ internal interface ChatContract {
 
         data object TapSplitChip : Intent
 
-        /** 홈 카드 [쪼개기] 진입 — 제목을 읽어 `{제목} 쪼개줘` 턴을 보낸다. */
+        /** 수정 시트 [쪼개기] 진입 — 제목을 읽어 `{제목} 쪼개줘` 턴을 보낸다. */
         data class EnterSplitTarget(val itemId: String) : Intent
 
         data object EnterSplitIntro : Intent
