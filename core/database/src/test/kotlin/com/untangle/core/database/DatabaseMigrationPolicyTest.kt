@@ -419,6 +419,30 @@ class DatabaseMigrationPolicyTest {
         assertThat(unreadable).isEqualTo(PlannedRow("2026-06-01", null, "not-a-timestamp", SEEDED_AT))
     }
 
+    @Test
+    fun `a shipped version 12 database keeps its rows and gains an empty task_drop_state`() {
+        seedVersion12Database()
+        val before = readSeededTasks()
+
+        val database = buildUntangleDatabase(context, DB_NAME)
+        val (after, dropStateRows) = try {
+            val db = database.openHelper.writableDatabase
+            Pair(
+                db.query(TASK_ROWS_SQL).use { it.toTaskRows() },
+                db.query("SELECT COUNT(*) FROM task_drop_state").use { cursor ->
+                    cursor.moveToFirst()
+                    cursor.getInt(0)
+                },
+            )
+        } finally {
+            database.close()
+        }
+
+        assertThat(before.keys).containsExactly("parent", "done-parent", "child", "deleted")
+        assertThat(after).isEqualTo(before)
+        assertThat(dropStateRows).isEqualTo(0)
+    }
+
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
         val file = context.getDatabasePath(DB_NAME)
@@ -608,6 +632,30 @@ class DatabaseMigrationPolicyTest {
         }
     }
 
+    private fun seedVersion12Database() {
+        val file = context.getDatabasePath(DB_NAME)
+        file.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            VERSION_12_DDL.forEach(db::execSQL)
+            db.execSQL(
+                """
+                INSERT INTO tasks
+                    (id, title, parent_id, status, sort_order, created_at, updated_at, deleted_at,
+                     completed_at, planned_for, planned_time, remind_at, edited_at)
+                VALUES ('parent', 'an active parent', NULL, 'active', 1024, '$SEEDED_AT', '$SEEDED_AT', NULL,
+                        NULL, '$PLANNED_FOR', '09:00', '$REMIND_AT', '$EDITED_AT'),
+                       ('done-parent', 'a done parent', NULL, 'done', 2048, '$SEEDED_AT', '$SEEDED_AT', NULL,
+                        '$COMPLETED_AT', '$PLANNED_FOR', NULL, NULL, NULL),
+                       ('child', 'a subtask', 'parent', 'active', 1024, '$SEEDED_AT', '$SEEDED_AT', NULL,
+                        NULL, '$PLANNED_FOR', NULL, NULL, NULL),
+                       ('deleted', 'a deleted task', NULL, 'active', 3072, '$SEEDED_AT', '$DELETED_AT', '$DELETED_AT',
+                        NULL, NULL, NULL, NULL, NULL)
+                """,
+            )
+            db.version = 12
+        }
+    }
+
     private fun readSeededTasks(): Map<String, TaskRow> =
         SQLiteDatabase.openDatabase(
             context.getDatabasePath(DB_NAME).path,
@@ -680,7 +728,7 @@ class DatabaseMigrationPolicyTest {
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 13
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 14
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
@@ -751,6 +799,32 @@ class DatabaseMigrationPolicyTest {
                 "`remind_at` TEXT, `focused_seconds` INTEGER NOT NULL DEFAULT 0, " +
                 "`completed_at` TEXT, `is_sample` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`), " +
                 "FOREIGN KEY(`parent_id`) REFERENCES `tasks`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id` ON `tasks` (`parent_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_status` ON `tasks` (`status`)",
+            "CREATE INDEX IF NOT EXISTS `index_tasks_planned_for` ON `tasks` (`planned_for`)",
+            "CREATE TABLE IF NOT EXISTS `focus_records` (`id` TEXT NOT NULL, " +
+                "`task_id` TEXT NOT NULL, `root_task_id` TEXT NOT NULL, " +
+                "`started_at` TEXT NOT NULL, `ended_at` TEXT NOT NULL, " +
+                "`seconds` INTEGER NOT NULL, `mode` TEXT NOT NULL, " +
+                "`session_id` TEXT NOT NULL, `created_at` TEXT NOT NULL, " +
+                "PRIMARY KEY(`id`))",
+            "CREATE INDEX IF NOT EXISTS `index_focus_records_task_id` ON `focus_records` (`task_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_focus_records_root_task_id` ON `focus_records` (`root_task_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_focus_records_started_at` ON `focus_records` (`started_at`)",
+        ) + TASK_SYNC_STATE_DDL + FOCUS_RECORD_UPLOAD_STATE_DDL
+
+        // `schemas/com.untangle.core.database.UntangleDatabase/12.json` 의 createSql 그대로.
+        val VERSION_12_DDL = listOf(
+            "CREATE TABLE IF NOT EXISTS `tasks` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`memo` TEXT, `importance` INTEGER, `estimated_minutes` INTEGER, `due_date` TEXT, " +
+                "`due_time` TEXT, `reminder_minutes_before` INTEGER, `planned_for` TEXT, " +
+                "`source_excerpt` TEXT, `status` TEXT NOT NULL DEFAULT 'active', `parent_id` TEXT, " +
+                "`sort_order` INTEGER NOT NULL, `source_session_id` TEXT, `edited_at` TEXT, " +
+                "`created_at` TEXT NOT NULL, `updated_at` TEXT NOT NULL, `deleted_at` TEXT, " +
+                "`remind_at` TEXT, `focused_seconds` INTEGER NOT NULL DEFAULT 0, " +
+                "`completed_at` TEXT, `is_sample` INTEGER NOT NULL DEFAULT 0, `planned_time` TEXT, " +
+                "PRIMARY KEY(`id`), FOREIGN KEY(`parent_id`) REFERENCES `tasks`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE NO ACTION )",
             "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id` ON `tasks` (`parent_id`)",
             "CREATE INDEX IF NOT EXISTS `index_tasks_status` ON `tasks` (`status`)",
             "CREATE INDEX IF NOT EXISTS `index_tasks_planned_for` ON `tasks` (`planned_for`)",

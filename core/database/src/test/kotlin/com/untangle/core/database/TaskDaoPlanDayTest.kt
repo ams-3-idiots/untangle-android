@@ -1,5 +1,7 @@
 package com.untangle.core.database
 
+import androidx.room.withTransaction
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -36,7 +38,7 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
             task(id = "prevDeleted", plannedFor = DAY_BEFORE, deletedAt = T1),
         )
 
-        assertThat(dao.observePlanDay(DAY).first().map { it.id })
+        assertThat(dao.observePlanDay(DAY).first().map { it.task.id })
             .containsExactly("prev", "doneToday", "tieA", "tieB")
             .inOrder()
     }
@@ -59,7 +61,7 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
             task(id = "cDeletedParent", parentId = "deletedP"),
         )
 
-        val ids = dao.observePlanDay(DAY).first().map { it.id }
+        val ids = dao.observePlanDay(DAY).first().map { it.task.id }
 
         assertThat(ids).hasSize(ids.toSet().size)
         assertThat(ids).containsExactly("p", "prevP", "cActive", "cDone", "cOtherDay", "cPrev")
@@ -76,9 +78,9 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
             task(id = "leapPrev", plannedFor = "2028-02-28"),
         )
 
-        assertThat(dao.observePlanDay("2026-03-01").first().map { it.id }).containsExactly("feb28")
-        assertThat(dao.observePlanDay("2026-01-01").first().map { it.id }).containsExactly("dec31")
-        assertThat(dao.observePlanDay("2028-03-01").first().map { it.id }).containsExactly("leap")
+        assertThat(dao.observePlanDay("2026-03-01").first().map { it.task.id }).containsExactly("feb28")
+        assertThat(dao.observePlanDay("2026-01-01").first().map { it.task.id }).containsExactly("dec31")
+        assertThat(dao.observePlanDay("2028-03-01").first().map { it.task.id }).containsExactly("leap")
     }
 
     @Test
@@ -87,14 +89,85 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
             task(id = "p", createdAt = "2026-06-01T01:00:00.000Z"),
             task(id = "c", parentId = "p", createdAt = "2026-06-01T02:00:00.000Z"),
         )
-        assertThat(dao.observePlanDay(DAY).first().map { it.id })
+        assertThat(dao.observePlanDay(DAY).first().map { it.task.id })
             .containsExactly("p", "c").inOrder()
 
         dao.setStatus("p", status = "done", completedAt = T1, updatedAt = T1)
 
         val rows = dao.observePlanDay(DAY).first()
-        assertThat(rows.map { it.id }).containsExactly("p", "c").inOrder()
-        assertThat(rows.first { it.id == "p" }.status).isEqualTo("done")
+        assertThat(rows.map { it.task.id }).containsExactly("p", "c").inOrder()
+        assertThat(rows.first { it.task.id == "p" }.task.status).isEqualTo("done")
+    }
+
+    @Test
+    fun observePlanDay_carriesTheDropStampOnlyOnRowsThatHaveOne() = runTest {
+        seed(task(id = "dropped"), task(id = "never"))
+        dao.setDroppedAt("dropped", T1)
+
+        val stamps = dao.observePlanDay(DAY).first().associate { it.task.id to it.droppedAt }
+
+        assertThat(stamps).containsExactly("dropped", T1, "never", null)
+    }
+
+    @Test
+    fun observePlanDay_carriesEachParentAndChildItsOwnDropStamp() = runTest {
+        seed(
+            task(id = "p"),
+            task(id = "c", parentId = "p"),
+            task(id = "c2", parentId = "p"),
+        )
+        dao.setDroppedAt("p", T1)
+        dao.setDroppedAt("c", E1)
+
+        val stamps = dao.observePlanDay(DAY).first().associate { it.task.id to it.droppedAt }
+
+        assertThat(stamps).containsExactly("p", T1, "c", E1, "c2", null)
+    }
+
+    @Test
+    fun setDroppedAt_overwritesThePreviousStampAndClearDroppedAtRemovesIt() = runTest {
+        seed(task(id = "t"))
+
+        dao.setDroppedAt("t", T1)
+        dao.setDroppedAt("t", E1)
+        assertThat(dao.observePlanDay(DAY).first().single().droppedAt).isEqualTo(E1)
+
+        dao.clearDroppedAt("t")
+        assertThat(dao.observePlanDay(DAY).first().single().droppedAt).isNull()
+    }
+
+    @Test
+    fun observePlanDay_keepsTheDropStampWhenSyncUpsertsTheTaskRow() = runTest {
+        seed(task(id = "t"))
+        dao.setDroppedAt("t", T1)
+
+        // 동기화가 쓰는 upsert가 REPLACE(삭제 후 삽입)였다면 CASCADE로 값이 사라진다.
+        dao.upsert(task(id = "t", title = "from server", updatedAt = E1))
+
+        val row = dao.observePlanDay(DAY).first().single()
+        assertThat(row.task.title).isEqualTo("from server")
+        assertThat(row.droppedAt).isEqualTo(T1)
+    }
+
+    @Test
+    fun observePlanDay_emitsOnceMoreWhenAMoveAndItsDropStampAreWrittenInOneTransaction() = runTest {
+        seed(task(id = "t", plannedFor = DAY_BEFORE))
+
+        dao.observePlanDay(DAY).test {
+            val initial = awaitItem().single()
+            assertThat(initial.task.plannedTime).isNull()
+            assertThat(initial.droppedAt).isNull()
+
+            db.withTransaction {
+                dao.setPlannedDateTime("t", DAY, "09:00", T1)
+                dao.setDroppedAt("t", T1)
+            }
+
+            val moved = awaitItem().single()
+            assertThat(moved.task.plannedTime).isEqualTo("09:00")
+            assertThat(moved.droppedAt).isEqualTo(T1)
+            expectNoEvents()
+        }
     }
 
     @Test
