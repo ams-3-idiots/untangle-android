@@ -11,10 +11,10 @@
 
 | 토큰 | 값 | 쓰이는 곳 | 근거 |
 |---|---|---|---|
-| `durationFast` | 180ms | 다이얼로그 등장, 접힘 | 기존 `UntangleExpandVisibility` 접힘 180ms 승계 |
+| `durationFast` | 180ms | 다이얼로그 등장 | 기존 `UntangleExpandVisibility` 접힘 180ms 승계 — 그 래퍼는 삭제돼 `TodoCard`가 `AnimatedVisibility`로 인라인하며, 펼침만 200ms tween이고 접힘은 애니메이션하지 않는다 |
 | `durationMedium` | 250ms | **화면 전환**, 게이트 교체(스플래시→로그인→홈), 회고 덮기 | Material shared-axis 권장 대역(200~400ms)의 짧은 쪽 — ADHD 사용자 대상이라 대기감을 최소화 |
 | `durationSlow` | 320ms | 진행률 칸 채움 | 기존 `TodayProgressSegments` 320ms 승계 |
-| `easing` | `FastOutSlowIn` | 위 전부 | 기존 `UntangleExpandVisibility` 승계 |
+| `easing` | `FastOutSlowIn` | 위 전부 | 기존 `UntangleExpandVisibility` 승계(지금은 그 래퍼 대신 `TodoCard`의 인라인 `AnimatedVisibility`가 같은 이징을 쓴다) |
 
 **화면 전환 형태**: Material **shared-axis X**(수평 슬라이드) — 앞으로 갈 때 새 화면이 오른쪽에서 들어오고 기존 화면은 왼쪽으로 **1/4만** 밀리며(패럴럭스) 페이드, 뒤로 갈 때 정확한 역방향. **버튼 뒤로가기와 스와이프 뒤로가기가 같은 모양**이 되도록 예측형 뒤로가기에도 같은 스펙을 씁니다.
 
@@ -86,7 +86,7 @@ claude.ai/design 목업(`Tangle Prototype.dc.html`, `data-screen-label="4. 오�
 | 2 | 중요도 낮음(Low) 체크 링 색 | 카드2 회색 `#B2B2C0`(= `label.alternative`) | `#96` 결정대로 **Low = Green500**(`priorityLow.strong`) | 편차 — 확인 필요 |
 | 3 | 체크 링 굵기 | 2px | **1px**(`dimens.hairline` — #97 Q3 사용자 확정) | 현행 유지 — 재확인 요청 |
 | 4 | 타이포 3건 | 타이틀 22/700 · 날짜 줄 13/500 · 하위 행 라벨 13/500 | 각각 `title1`(24 SemiBold) · `body3`(14 Medium) · `body3` | 최근접 스냅 — 확인 필요 |
-| 5 | 진행률 칸 높이 | 6px | 홈 전용 **로컬 상수 6dp**(`dimens.progressTrack`=8은 **불변**) | 토큰 미변경 — 슬롯화 여부 확인 |
+| 5 | 진행률 칸 높이 | 6px | 홈 전용 **로컬 상수 6dp**(`dimens.progressTrack`=8은 **불변**) | 토큰 미변경 — 슬롯화 여부 확인. **이후 `dimens.progressTrack` 토큰은 소비처 0으로 삭제됨** |
 | 6 | 헤더 요약 줄 | "N개 완료 · M개 남음" | **미구현**(사용자 결정 — 진행률 칸이 단독 전달) | 미채택 — 의도 확인 |
 | 7 | 예상 시간 "약" 접두 | 카드2 "약 1시간" | "1시간"(접두 미구현) | 프로토타입 문구로 판단 — 확인 필요 |
 
@@ -98,7 +98,7 @@ claude.ai/design 목업(`Tangle Prototype.dc.html`, `data-screen-label="4. 오�
 | 2 | 목업 카드2의 체크 링이 **회색 `#B2B2C0`**(= `label.alternative` = Gray400)입니다 — 이게 **"중요도 미지정" 상태**를 뜻하나요, 아니면 **낮음(Low)이 회색**이어야 하나요? 현행 코드는 `#96` 결정(Priority/Low = Green 계열)대로 **Low = Green500**이고, 스키마상 **미지정은 LOW로 폴백**합니다(미지정 전용 색이 없음). |
 | 3 | 체크 링 굵기가 목업에선 **2px**인데 현행은 **1px**입니다(`dimens.hairline` — 위 #97 Q3에서 24×24·1px로 확정한 값). 1px 유지가 맞나요? |
 | 4 | 목업 폰트가 토큰 사다리의 중간값이라 **최근접 토큰으로 스냅**했습니다: 타이틀 **22/700 → `title1`(24 SemiBold)**, 날짜 줄 **13/500 → `body3`(14 Medium)**, 하위 행 라벨 **13/500 → `body3`**. 새 슬롯이 필요한 값인가요, 스냅으로 충분한가요? |
-| 5 | 홈 진행률 칸 높이가 목업 **6px**인데 `dimens.progressTrack`은 **8**입니다(#97 Etc/Progress 실측). 이번에 카드 진행률 바가 제거되면서 홈에 `progressTrack` 소비처가 남지 않아 **토큰은 그대로 두고 홈 전용 6dp 로컬 상수**를 썼습니다 — 별도 슬롯이 필요한가요, 8로 통일할까요? |
+| 5 | 홈 진행률 칸 높이가 목업 **6px**인데 `dimens.progressTrack`은 **8**입니다(#97 Etc/Progress 실측). 이번에 카드 진행률 바가 제거되면서 홈에 `progressTrack` 소비처가 남지 않아 **토큰은 그대로 두고 홈 전용 6dp 로컬 상수**를 썼습니다 — 별도 슬롯이 필요한가요, 8로 통일할까요? (이후 `progressTrack` 토큰은 `UntangleProgressBar`와 함께 소비처 0으로 삭제돼 홈 6dp 로컬 상수만 남았습니다.) |
 | 6 | 목업 헤더의 요약 줄 **"N개 완료 · M개 남음"** 은 사용자 결정으로 뺐습니다(진행률 칸이 같은 정보를 단독 전달) — 의도상 반드시 필요한 줄인가요? |
 | 7 | 카드2의 **"약 1시간"** 에서 **"약" 접두**는 프로토타입 문구로 보고 미구현했습니다("1시간"으로 표기) — 실제 카피에 필요한가요? |
 
@@ -116,7 +116,7 @@ claude.ai/design 목업(`Tangle Prototype.dc.html`, `data-screen-label="4. 오�
 | `xl` | 24 → **20** | card 연동 | 별도 실측 없음 — card와 동치 유지 |
 | `sheet` | 32 → **30** (top-only 유지) | 근사 스냅 — **확인 대기** | 스케일에 32 없음 → Basic 30 채택 |
 | `pill` | percent 50 (불변) | 확정 | 완전 라운드 관례 |
-| `dimens.progressTrack` | 6 → **8** | **실측** | Etc/Progress 트랙 높이 8 |
+| `dimens.progressTrack` | 6 → **8** | **실측** — **토큰 삭제됨**(소비처 0) | Etc/Progress 트랙 높이 8 — 이 값을 쓰던 `UntangleProgressBar`와 함께 지웠다 |
 
 ### 디자이너 확인 필요 (#97 신규 질문)
 
