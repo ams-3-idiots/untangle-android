@@ -428,6 +428,7 @@ internal class PlanViewModel @Inject constructor(
             EstimatedMinutesWrite.Keep,
             if (startTime == null) DroppedAtWrite.Keep else DroppedAtWrite.Stamp,
             revert = PlanContract.Event.DropReverted(task.id, startTime),
+            failed = PlanContract.SideEffect.DropFailed(task.id),
         ) { placed ->
             when {
                 startTime == null -> PlanContract.UndoMessage.ToAnytime
@@ -447,6 +448,7 @@ internal class PlanViewModel @Inject constructor(
             EstimatedMinutesWrite.Set(minutes),
             DroppedAtWrite.Keep,
             revert = PlanContract.Event.ResizeReverted(task.id, resize),
+            failed = PlanContract.SideEffect.ResizeFailed(task.id),
         ) { placed ->
             val fromTop = startTime != placed.startTimeBefore
             PlanContract.UndoMessage.Resized(
@@ -463,6 +465,7 @@ internal class PlanViewModel @Inject constructor(
         minutes: EstimatedMinutesWrite,
         droppedAt: DroppedAtWrite,
         revert: PlanContract.Event,
+        failed: PlanContract.SideEffect,
         message: (PlacedPlanTask) -> PlanContract.UndoMessage,
     ) {
         viewModelScope.launch {
@@ -471,7 +474,7 @@ internal class PlanViewModel @Inject constructor(
             }
                 .onSuccess { placed ->
                     if (placed == null) {
-                        revertPlacement(task.id, revert)
+                        revertPlacement(revert, failed)
                     } else {
                         val dropId = ++dropSeq
                         lastDrop = LastDrop(dropId, task.id, task.plannedFor, placed)
@@ -480,14 +483,14 @@ internal class PlanViewModel @Inject constructor(
                 }
                 .onFailure {
                     crashReporter.recordException(it)
-                    revertPlacement(task.id, revert)
+                    revertPlacement(revert, failed)
                 }
         }
     }
 
-    private fun revertPlacement(taskId: String, revert: PlanContract.Event) {
+    private fun revertPlacement(revert: PlanContract.Event, failed: PlanContract.SideEffect) {
         dispatch(revert)
-        setSideEffect(PlanContract.SideEffect.DropFailed(taskId))
+        setSideEffect(failed)
     }
 
     private fun undoDrop(dropId: Long) {

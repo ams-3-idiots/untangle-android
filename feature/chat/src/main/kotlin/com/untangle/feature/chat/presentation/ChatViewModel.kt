@@ -290,7 +290,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 홈 카드 [쪼개기] — 세션 유무는 [onSendTurn]이 처리한다. 진입 준비를 **기다린 뒤** 얹는다: 포인터와 첫
+     * 수정 시트 [쪼개기] — 세션 유무는 [onSendTurn]이 처리한다. 진입 준비를 **기다린 뒤** 얹는다: 포인터와 첫
      * 창이 서기 전엔 발화를 쓸 대화가 없다.
      */
     private fun onEnterSplitTarget(itemId: String) {

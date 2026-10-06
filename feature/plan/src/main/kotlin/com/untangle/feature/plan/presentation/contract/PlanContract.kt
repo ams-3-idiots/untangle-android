@@ -264,6 +264,7 @@ internal interface PlanContract {
         /** 계획 탭이 읽지 못한 할 일(날짜 없음·삭제·보관)이다 — 할 일 탭이 홈 목록에서 다시 찾는다. */
         data class OpenTodoFromReminder(val id: String) : SideEffect
         data class DropFailed(val taskId: String) : SideEffect
+        data class ResizeFailed(val taskId: String) : SideEffect
 
         /** [Intent.UndoDrop]은 [dropId]가 아직 마지막 놓기일 때만 되돌리고 아니면 무시된다. */
         data class ShowUndo(val dropId: Long, val message: UndoMessage) : SideEffect
