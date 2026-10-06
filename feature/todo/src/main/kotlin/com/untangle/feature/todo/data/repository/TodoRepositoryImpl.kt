@@ -154,4 +154,7 @@ internal class TodoRepositoryImpl internal constructor(
         val now = utcNowIsoMillis()
         dao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
     }
+
+    override suspend fun hasTodayTodos(): Boolean =
+        dao.getTasksPlannedFor(logicalTodayKey(clock)).isNotEmpty()
 }

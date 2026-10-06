@@ -19,8 +19,6 @@ internal sealed interface TodoHomeUiState {
 
         val items: List<Todo> = active + done
 
-        val completedCount: Int get() = done.size
-
         val totalCount: Int get() = items.size
 
         /**

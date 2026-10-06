@@ -375,4 +375,19 @@ class TodoRepositoryImplTest {
 
         verify(exactly = 1) { dao.observeHome("2026-09-08T15:00:00.000Z") }
     }
+
+    @Test
+    fun hasTodayTodos_rowsPlannedForToday_returnsTrue() = runTest {
+        // 딱 오늘 키로만 스텁했다 — 기준일이 틀리면 다른 날의 행이 오늘 할 일로 읽힌다.
+        coEvery { dao.getTasksPlannedFor(today) } returns listOf(taskEntity(id = "r1", status = "done"))
+
+        assertThat(repository.hasTodayTodos()).isTrue()
+    }
+
+    @Test
+    fun hasTodayTodos_noRowsPlannedForToday_returnsFalse() = runTest {
+        coEvery { dao.getTasksPlannedFor(today) } returns emptyList()
+
+        assertThat(repository.hasTodayTodos()).isFalse()
+    }
 }
