@@ -1,10 +1,8 @@
 package com.untangle.feature.plan.presentation.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,7 +31,6 @@ import kotlin.math.roundToInt
 private const val LIFTED_SHADOW_ALPHA = 0.22f
 
 private val LabelStart = 10.dp
-private val LabelPadding = 2.dp
 
 @Composable
 internal fun BlockDragOverlay(
@@ -101,7 +98,7 @@ private fun DragLayer(
     )
 }
 
-// Figma Label/Drag time. 배경이 아래 시간 눈금 글자를 가린다.
+// Figma Label/Drag time과 달리 배경을 두지 않는다 — 뒤의 블록이 보이게 하는 사용자 결정이다.
 @Composable
 private fun DragTimeLabel(
     text: String,
@@ -111,9 +108,7 @@ private fun DragTimeLabel(
         text = text,
         style = UntangleTheme.typography.caption1,
         color = NowLineColor,
-        modifier = modifier
-            .background(UntangleTheme.colors.background.basic)
-            .padding(LabelPadding),
+        modifier = modifier,
     )
 }
 
