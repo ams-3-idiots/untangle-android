@@ -25,8 +25,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
+
+private val ACCENT_STRIPE_WIDTH = 3.dp
 
 /**
  * Figma [Component] Card `110:901`. 핸들러가 하나라도 있으면 press-shrink와 함께 클릭
@@ -48,7 +51,6 @@ fun UntangleCard(
     ),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val stripeWidth = UntangleTheme.dimens.accentStripe
     val pressable = onClick != null || onLongClick != null
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -84,7 +86,7 @@ fun UntangleCard(
                         drawRect(
                             color = leftAccentColor,
                             topLeft = Offset.Zero,
-                            size = Size(stripeWidth.toPx(), size.height),
+                            size = Size(ACCENT_STRIPE_WIDTH.toPx(), size.height),
                         )
                     }
                 } else {

@@ -58,6 +58,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 - `!!` 금지 — `?:`·`requireNotNull()`/`checkNotNull()`로 대체한다. 저장·전송 값 enum(`TaskStatus`·`HttpResponseStatus` 등)을 상수·숫자로 접자는 제안이 보이면 지적한다.
 - DI는 Hilt 생성자 주입만이다. Koin 등 새 DI 프레임워크가 보이면 지적한다.
 - MVI 상태 변이는 `reduce` 한 곳뿐이다(`dispatch(event)` 경로 하나). `BaseViewModel` 화면에서 `uiState`를 직접 갱신하는 헬퍼나 `stateIn`으로 만든 별도 `StateFlow`가 보이면 지적한다 — 화면 상태는 `BaseViewModel`의 `MutableStateFlow`+`reduce` 하나다.
+- 시트의 열림을 ViewModel 메모리 State가 쥐고 초안을 시트 안 `rememberSaveable`이 쥐는데 시트가 프로세스마다 다른 State 값으로 `key()`되어 있지 않으면 지적한다 — 프로세스 데스 뒤 다음 열림에 죽기 전 초안이 되살아난다.
 - 피처 Retrofit 인터페이스는 `<Feature>Service`(`*Api` 금지), Repository를 받는 파라미터·필드는 타입 이름 그대로 쓴다(`taskRepository` 등, `repo` 축약 금지).
 - 유닛 테스트는 JUnit4 + Truth `assertThat` + MockK가 표준이다. 직접 만든 fake·kotlin.test·JUnit5가 새로 보이면 이유를 묻는다.
 

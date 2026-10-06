@@ -8,6 +8,7 @@ android {
 
 dependencies {
     implementation(projects.core.database)
+    implementation(projects.core.datastore)
 
     implementation(libs.androidx.activity.compose)
 

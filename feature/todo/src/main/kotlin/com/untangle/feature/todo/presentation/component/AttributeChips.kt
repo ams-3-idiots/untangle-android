@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.AttributeChip
+import com.untangle.core.ui.component.ClockWheelPopup
+import com.untangle.core.ui.component.clockHour12
+import com.untangle.core.ui.component.isAfternoon
 import com.untangle.feature.todo.R
 import java.time.LocalTime
 
@@ -74,7 +77,7 @@ internal fun ReminderTimeChip(
             textStyle = UntangleTheme.typography.label1,
         )
         if (open) {
-            ReminderWheelPopup(
+            ClockWheelPopup(
                 time = time,
                 onSelect = onSelect,
                 onDismissRequest = { open = false },
@@ -82,11 +85,6 @@ internal fun ReminderTimeChip(
         }
     }
 }
-
-/** 12시간제 시 숫자 — 0시·12시가 둘 다 "12시"라 나머지 연산만으로는 나오지 않는다. */
-internal fun clockHour12(time: LocalTime): Int = (time.hour % 12).let { if (it == 0) 12 else it }
-
-internal fun isAfternoon(time: LocalTime): Boolean = time.hour >= 12
 
 /** 알림 시각 표기의 정본 — 소비처는 이 함수를 부를 뿐 자체 포맷을 두지 않는다. */
 @Composable

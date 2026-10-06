@@ -1,10 +1,14 @@
-package com.untangle.feature.plan.presentation
+package com.untangle.feature.plan.presentation.contract
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.presentation.contract.state.AnytimeUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
+import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
+import com.untangle.feature.plan.presentation.contract.state.anytimeUiState
 import com.untangle.feature.plan.presentation.util.BlockPlacement
 import com.untangle.feature.plan.presentation.util.blockHeightDp
 import com.untangle.feature.plan.presentation.util.blockTopDp
@@ -13,6 +17,7 @@ import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import com.untangle.feature.plan.presentation.util.weekOf
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 
 private const val NOW_LINE_VIEWPORT_FRACTION = 1f / 3f
 private const val DEFAULT_SCROLL_MINUTE = 9 * 60
@@ -27,8 +32,17 @@ internal interface PlanContract {
         val datesWithTasks: Set<LocalDate> = emptySet(),
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
+        val edit: PlanEditUiState? = null,
+        // 프로세스마다 달라 입력 시트의 rememberSaveable 키를 가른다 — add는 프로세스 데스 뒤 null로 시작하는데
+        // 시트 상태만 복원되면 죽기 전 초안과 열린 날짜 시트가 다음 열림에 되살아난다.
+        val addSheetKey: Long = System.nanoTime(),
+        // addSheetKey와 같은 이유로 수정 시트의 하위 할 일 입력·삭제 확인이 다음 열림에 되살아나지 않게 한다.
+        val editSheetKey: Long = System.nanoTime(),
+        val anytimeCollapsed: Boolean = false,
     ) : BaseContract.State {
         val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
+
+        val anytime: AnytimeUiState? get() = anytimeUiState(day, tasks, anytimeCollapsed)
 
         val weekDays: List<WeekDay>
             get() = weekOf(today).map { date ->
@@ -96,6 +110,46 @@ internal interface PlanContract {
         data class ChangeAddMinutes(val minutes: Int?) : Intent
 
         data class SubmitAdd(val title: String, val memo: String?) : Intent
+
+        data class ConfirmAddSchedule(val day: LocalDate, val startTime: LocalTime?) : Intent
+        data object ToggleAnytime : Intent
+
+        data class OpenTask(val id: String) : Intent
+
+        data class DraftTitleChanged(val title: String) : Intent
+
+        data class DraftMemoChanged(val memo: String) : Intent
+
+        data class DraftMinutesChanged(val minutes: Int?) : Intent
+
+        data class DraftReminderChanged(val at: LocalTime?) : Intent
+
+        data object DraftToggleDone : Intent
+
+        data class DraftAddSubtask(val title: String) : Intent
+
+        data class DraftUpdateSubtaskTitle(val id: String, val title: String) : Intent
+
+        data class DraftToggleSubtask(val id: String) : Intent
+
+        data class DraftDeleteSubtask(val id: String) : Intent
+
+        data object SaveEdit : Intent
+
+        data object RequestCloseEdit : Intent
+
+        /** 확인 없이 닫는다 — 되돌릴 값이 있는지 묻는 경로는 [RequestCloseEdit]다. */
+        data object CloseEdit : Intent
+
+        data object ConfirmDiscard : Intent
+
+        data object DismissDiscardPrompt : Intent
+
+        data object SplitTask : Intent
+
+        data object StartFocusTimer : Intent
+
+        data object DeleteFromEdit : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -114,6 +168,19 @@ internal interface PlanContract {
         data object AddClosed : Event
 
         data class AddMinutesChanged(val minutes: Int?) : Event
+
+        data class AddScheduleChanged(val day: LocalDate, val startTime: LocalTime?) : Event
+        data class AnytimeCollapsedLoaded(val collapsed: Boolean) : Event
+
+        data class EditOpened(val edit: PlanEditUiState) : Event
+
+        data object EditClosed : Event
+
+        data class DraftChanged(val draft: PlanTaskDetail) : Event
+
+        data object DiscardPromptOpened : Event
+
+        data object DiscardPromptClosed : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {

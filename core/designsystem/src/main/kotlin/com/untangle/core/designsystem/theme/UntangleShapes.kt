@@ -13,7 +13,6 @@ data class UntangleShapes(
     val md: CornerBasedShape = RoundedCornerShape(12.dp),
     val lg: CornerBasedShape = RoundedCornerShape(15.dp),
     val card: CornerBasedShape = RoundedCornerShape(20.dp),
-    val xl: CornerBasedShape = RoundedCornerShape(20.dp),
     val sheet: CornerBasedShape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
     val pill: CornerBasedShape = RoundedCornerShape(percent = 50),
 )

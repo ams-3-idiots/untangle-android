@@ -1,7 +1,12 @@
 package com.untangle.feature.todo.presentation.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +40,6 @@ import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
-import com.untangle.core.designsystem.component.UntangleExpandVisibility
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -148,7 +152,11 @@ private fun ActiveWithSubtasksCard(
         CardMetaRow(minutes = remaining, progress = progress, remindAt = todo.remindAt)
 
         if (onToggleSubtask != null && pendingSubtasks.isNotEmpty()) {
-            UntangleExpandVisibility(visible = expanded, animateCollapse = false) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)),
+                exit = ExitTransition.None,
+            ) {
                 Column {
                     Spacer(Modifier.height(dimens.space3))
                     SubtaskDivider()

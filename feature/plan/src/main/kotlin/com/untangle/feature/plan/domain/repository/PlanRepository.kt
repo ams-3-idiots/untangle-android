@@ -2,6 +2,7 @@ package com.untangle.feature.plan.domain.repository
 
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -11,6 +12,7 @@ internal interface PlanRepository {
 
     fun today(): LocalDate
 
+    /** 상위 할 일은 할 일 탭 순서(활성 → 완료)로 낸다. 언제든지 줄이 이 순서를 그대로 쓴다. */
     fun observeDay(day: LocalDate): Flow<List<PlanTask>>
 
     fun observeDaysWithTasks(from: LocalDate, to: LocalDate): Flow<Set<LocalDate>>
@@ -25,4 +27,26 @@ internal interface PlanRepository {
         estimatedMinutes: Int?,
         remindAt: Instant?,
     ): AddedPlanTask
+
+    fun observeAnytimeCollapsed(): Flow<Boolean>
+
+    suspend fun setAnytimeCollapsed(collapsed: Boolean)
+
+    /** 타임라인에 그려지는 부모 행(active·done)만 돌려준다 — 지워졌거나 보관된 행, 하위 행은 null이다. */
+    suspend fun getTaskDetail(id: String): PlanTaskDetail?
+
+    suspend fun updateDetails(id: String, title: String, memo: String?, estimatedMinutes: Int?)
+
+    suspend fun updateSubtaskTitle(id: String, title: String)
+
+    /** 완료로 쓰면 그 부모의 살아 있는 하위가 모두 done일 때 부모도 done이 된다. */
+    suspend fun setSubtaskDone(id: String, isDone: Boolean)
+
+    /** @return 새 하위 행의 id, 부모가 없으면 null. */
+    suspend fun addSubtask(parentId: String, title: String): String?
+
+    /** @return false면 [remindAt]이 지난 시각이라 아무것도 쓰지 않았다. */
+    suspend fun setRemindAt(id: String, remindAt: Instant?): Boolean
+
+    suspend fun delete(id: String)
 }

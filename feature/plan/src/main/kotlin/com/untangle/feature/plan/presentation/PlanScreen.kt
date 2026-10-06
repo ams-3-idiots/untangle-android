@@ -9,13 +9,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.plan.presentation.component.AnytimeRow
 import com.untangle.feature.plan.presentation.component.DayTimeline
+import com.untangle.feature.plan.presentation.component.EditTaskSheet
 import com.untangle.feature.plan.presentation.component.PlanAddSheet
 import com.untangle.feature.plan.presentation.component.PlanHeader
 import com.untangle.feature.plan.presentation.component.WeekStrip
+import com.untangle.feature.plan.presentation.contract.PlanContract
 
 private val SectionGap = 11.dp
 
@@ -50,19 +55,46 @@ internal fun PlanScreen(
                 .height(UntangleTheme.dimens.hairline)
                 .background(colors.line.normal),
         )
+        val anytime = remember(state.day, state.tasks, state.anytimeCollapsed) { state.anytime }
+        // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
+        if (anytime != null) {
+            key(state.day) {
+                AnytimeRow(
+                    anytime = anytime,
+                    onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
+                    onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                    onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
+                )
+            }
+        }
         DayTimeline(
             state = state,
             onIntent = onIntent,
+            onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
             modifier = Modifier.weight(1f),
         )
     }
 
     state.add?.let { add ->
-        PlanAddSheet(
-            add = add,
-            onMinutesChange = { onIntent(PlanContract.Intent.ChangeAddMinutes(it)) },
-            onSubmit = { title, memo -> onIntent(PlanContract.Intent.SubmitAdd(title, memo)) },
-            onDismiss = { onIntent(PlanContract.Intent.CloseAdd) },
-        )
+        key(state.addSheetKey) {
+            PlanAddSheet(
+                add = add,
+                onMinutesChange = { onIntent(PlanContract.Intent.ChangeAddMinutes(it)) },
+                onScheduleConfirm = { day, time -> onIntent(PlanContract.Intent.ConfirmAddSchedule(day, time)) },
+                onSubmit = { title, memo -> onIntent(PlanContract.Intent.SubmitAdd(title, memo)) },
+                onDismiss = { onIntent(PlanContract.Intent.CloseAdd) },
+            )
+        }
+    }
+
+    state.edit?.let {
+        key(state.editSheetKey) {
+            EditTaskSheet(
+                draft = it.draft,
+                isDiscardDialogVisible = it.isDiscardDialogVisible,
+                isDirty = it.isDirty,
+                onIntent = onIntent,
+            )
+        }
     }
 }

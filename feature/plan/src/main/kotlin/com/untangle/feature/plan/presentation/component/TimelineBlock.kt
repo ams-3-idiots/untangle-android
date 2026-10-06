@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.presentation.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,15 +24,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
-import com.untangle.feature.plan.presentation.PlanContract
+import com.untangle.feature.plan.presentation.contract.PlanContract
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
 private val SubtaskMetaColor = Color(0xFF8C8CA0)
@@ -48,6 +51,7 @@ private val MetaTopGap = 2.dp
 internal fun TimelineBlockCard(
     block: PlanContract.TimelineBlock,
     onToggleDone: () -> Unit,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
@@ -58,6 +62,7 @@ internal fun TimelineBlockCard(
     Box(
         modifier = modifier
             .clip(UntangleTheme.shapes.md)
+            .clickable(onClick = onClick)
             .background(colors.background.darkgray),
     ) {
         Box(
@@ -88,7 +93,7 @@ internal fun TimelineBlockCard(
 }
 
 @Composable
-private fun BlockCheckbox(checked: Boolean, onToggle: () -> Unit) {
+internal fun BlockCheckbox(checked: Boolean, onToggle: () -> Unit, size: Dp = CheckboxSize) {
     val haptic = LocalHapticFeedback.current
     UntangleCheckbox(
         checked = checked,
@@ -96,17 +101,21 @@ private fun BlockCheckbox(checked: Boolean, onToggle: () -> Unit) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onToggle()
         },
-        size = CheckboxSize,
+        size = size,
         color = UntangleTheme.colors.label.assistive,
     )
 }
 
 @Composable
-private fun BlockTitle(title: String, isDone: Boolean) {
+internal fun BlockTitle(
+    title: String,
+    isDone: Boolean,
+    style: TextStyle = UntangleTheme.typography.subtitle1.copy(fontSize = 15.sp, lineHeight = 21.sp),
+) {
     val colors = UntangleTheme.colors
     Text(
         text = title,
-        style = UntangleTheme.typography.subtitle1.copy(fontSize = 15.sp, lineHeight = 21.sp),
+        style = style,
         color = if (isDone) colors.label.assistive else colors.label.strong,
         textDecoration = if (isDone) TextDecoration.LineThrough else null,
         maxLines = 1,

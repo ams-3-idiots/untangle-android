@@ -17,6 +17,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
+private val SHEET_HANDLE_WIDTH = 48.dp
+private val SHEET_HANDLE_HEIGHT = 6.dp
+
 /**
  * 기본 [sheetState]가 `skipPartiallyExpanded = true`인 이유: 화면 절반보다 긴 시트가 부분
  * 확장 지점에 멈추면 아래 콘텐츠가 잘린 채 열린다. 부분 detent가 필요한 호출부만 자기 상태를 넘긴다.
@@ -58,6 +61,6 @@ private fun UntangleSheetHandle() {
             .padding(vertical = 10.dp)
             .clip(UntangleTheme.shapes.pill)
             .background(UntangleTheme.colors.label.assistive)
-            .size(width = UntangleTheme.dimens.handleWidth, height = UntangleTheme.dimens.handleHeight),
+            .size(width = SHEET_HANDLE_WIDTH, height = SHEET_HANDLE_HEIGHT),
     )
 }
