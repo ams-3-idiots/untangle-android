@@ -60,9 +60,11 @@ fun PlanRoute(
                 is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
                 is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
                 is PlanContract.SideEffect.OpenTodoFromReminder -> onOpenTodoFromReminder(effect.id)
-                // 놓기 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
-                is PlanContract.SideEffect.DropFailed ->
+                // 놓기·길이 조절 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
+                is PlanContract.SideEffect.DropFailed -> {
                     if (drag.placedStartMinute != null && drag.lifted?.block?.taskId == effect.taskId) drag.clear()
+                    if (drag.placedResize != null) drag.clearResize(effect.taskId)
+                }
             }
         }
     }
