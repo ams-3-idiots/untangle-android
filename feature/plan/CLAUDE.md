@@ -39,12 +39,12 @@
 ## 수정 시트
 - 블록이나 언제든지 카드를 누르면 `Intent.OpenTask(id)`이고, `PlanViewModel`이 `state.edit: PlanEditUiState?`로 시트를 쥐고 `PlanScreen`이 `EditTaskSheet`를 그린다.
 - `EditTaskSheet.kt`는 속성 카드를 뺀 나머지가 `feature:todo`의 `EditTodoSheet`의 의도된 사본이다(`feature ↛ feature`). 할 일 탭 시트(Figma `733:12338`)의 그 부분이 바뀌면 이 사본도 함께 고친다. 속성 카드는 Figma M-2~M-5(`1745:43652`)이고 소요시간은 `core:ui`의 `DurationWheelPopup`이다. 일정 세 줄은 날짜 시트와 같은 컴포저블(`ScheduleRows.kt`)이며 줄 높이·알림 메뉴 위치만 `ScheduleRowSpec`이 가른다. 날짜 줄은 수정 시트 위에 `DateSheet`를 띄우고 열림은 `dateSheetOpen`(`rememberSaveable(draft.id)`)이 쥔다.
-- `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 넷이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일의 `planned_for`는 부모의 날짜다(할 일 탭은 논리적 오늘). 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다.
+- `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 넷이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일의 `planned_for`는 부모의 날짜다(할 일 탭은 논리적 오늘). 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다(할 일 탭은 알림 끄기뿐).
 - `PlanRepository.getTaskDetail(id)`는 타임라인에 그려지는 부모만 돌려준다 — 지워짐·보관·하위 행·깨진 `planned_for`면 null이고 그러면 시트를 열지 않는다. `setSchedule`은 날짜·시작 시각·알림을 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다. 새 알림이 지난 시각이면 알림만 null로 쓰고 false를 돌려준다(저장된 값과 같은 지난 알림은 그대로 둔다). 삭제는 soft delete다.
 - 일정 초안 규칙은 `presentation/util/EditSchedule.kt`이고 `PlanViewModelTest`가 잠근다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜나 시작 시각을 바꾸면 알림이 같은 간격으로 따라가고(`withSchedule`) 시작 시각을 지우면 알림도 지워진다. 시작 시각 없이 걸린 알림은 끄기만 되고 새로 걸 수 없으며(`withReminderBefore`), 시작 시각을 새로 정해도 남는다. 날짜 시트는 이 알림을 보여 주지 않아서, 거기서 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다). `withSchedule`은 날짜 시트가 넘긴 간격을 **옮기기 전** 간격과 비교한다 — 옮긴 뒤 간격과 비교하면 그 알림이 시작 시각을 얻는 순간 지워진다.
 - 저장·삭제는 `NonCancellable`로 끝까지 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고, 쪼개기·작업 시작의 이동은 쓰기가 끝난 뒤에 낸다 — 열린 `ModalBottomSheet`는 자체 window라 챗 오버레이 위를 덮고, 챗은 진입 때 제목을 한 번만 읽는다.
 - ViewModel은 Activity 범위라 엔트리가 pop돼도 `state.edit`이 남는다. `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보내고 회전(`isChangingConfigurations`)에서는 보내지 않는다 — 안 닫으면 엔트리가 pop된 뒤 이 탭을 다시 열 때 낡은 시트가 뜬다.
-- 알림 진입은 `pendingTodoId` → `Intent.OpenFromReminder(id)`다. `getTaskDetail`이 null이면 `SideEffect.OpenTodoFromReminder(id)`로 할 일 탭에 넘긴다(할 일 탭 알림 토글로 건 날짜 없는 할 일 등). 날짜 줄은 이번 주에 고정이라 이번 주 밖 날짜로 옮기면 날짜 줄에 선택 칸이 없다.
+- 알림 진입은 `pendingTodoId` → `Intent.OpenFromReminder(id)`다. `getTaskDetail`이 null이면 `SideEffect.OpenTodoFromReminder(id)`로 할 일 탭에 넘긴다(날짜 없는 할 일 등). 날짜 줄은 이번 주에 고정이라 이번 주 밖 날짜로 옮기면 날짜 줄에 선택 칸이 없다.
 - 쪼개기는 `ChatRoute`(`is_sample`이면 `splitIntro = true`, `source`는 `detail_split`·`detail_split_more`), 작업 시작은 `TimerRoute`를 `SideEffect.Navigate`로 낸다.
 
 ## 블록 끌기
