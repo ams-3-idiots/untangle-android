@@ -44,6 +44,8 @@ internal fun Modifier.blockDragGesture(
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
                 val coordinates = card.value ?: return@awaitEachGesture
+                // 다른 손가락이 끄는 중이면 그 상태를 덮지 않는다.
+                if (drag.lifted != null && drag.placedStartMinute == null) return@awaitEachGesture
                 drag.start(
                     block = currentBlock,
                     blockRoot = coordinates.positionInRoot(),
@@ -61,9 +63,11 @@ internal fun Modifier.blockDragGesture(
                             drag.clear()
                             break
                         }
+                        // OS가 취소한 터치는 이미 소비된 up으로 와서, 놓기가 아니라 원래 자리로 돌린다.
+                        val cancelled = change.isConsumed
                         change.consume()
                         if (!change.pressed) {
-                            val minute = drag.dropMinute(viewConfiguration.touchSlop)
+                            val minute = if (cancelled) null else drag.dropMinute(viewConfiguration.touchSlop)
                             if (minute == null) {
                                 drag.clear()
                             } else {

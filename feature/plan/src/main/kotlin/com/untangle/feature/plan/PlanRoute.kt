@@ -55,8 +55,8 @@ fun PlanRoute(
                 // 엔트리가 떠나도(타이머 push) 안내가 남게 한다 — 뒤따르는 Navigate도 스낵바에 밀리지 않는다.
                 is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
                 is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
-                // 놓기 쓰기가 실패하면 말없이 원래 자리로 돌린다.
-                is PlanContract.SideEffect.DropFailed -> drag.clear()
+                // 놓기 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 새로 끌기 시작했으면 그 상태는 둔다.
+                is PlanContract.SideEffect.DropFailed -> if (drag.placedStartMinute != null) drag.clear()
             }
         }
     }

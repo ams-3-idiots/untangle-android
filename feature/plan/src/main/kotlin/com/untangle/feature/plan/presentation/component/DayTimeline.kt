@@ -270,7 +270,7 @@ private fun BlockDragState.placedBlock(block: PlanContract.TimelineBlock): PlanC
     return block.copy(
         topDp = blockTopDp(placed),
         heightDp = heightDp,
-        showsSubtaskMeta = showsSubtaskMeta(heightDp),
+        showsSubtaskMeta = block.subtaskCount > 0 && showsSubtaskMeta(heightDp),
     )
 }
 
