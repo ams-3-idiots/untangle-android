@@ -362,6 +362,16 @@ class PlanRepositoryImplTest {
     }
 
     @Test
+    fun `분 아래 단위만 다른 시작 시각은 그대로인 시작으로 보고 알림을 옮기지 않는다`() = runTest {
+        givenPlaced(row("a", plannedTime = "11:00", remindAt = "2026-10-05T01:30:00.000Z"))
+
+        place(LocalTime.of(11, 0, 20))
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", "11:00", NOW_ISO) }
+        coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
+    }
+
+    @Test
     fun `행의 날짜나 시작 시각이나 알림을 읽을 수 없으면 알림을 옮기지 않는다`() = runTest {
         val broken = listOf(
             row("a", plannedFor = null, plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"),

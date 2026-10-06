@@ -23,6 +23,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -111,11 +112,13 @@ internal class PlanRepositoryImpl internal constructor(
         dropped: DroppedAtWrite,
     ): PlacedPlanTask? {
         val now = nowStamp()
+        // 저장하는 HH:mm과 알림 이동량이 같은 분 단위 시각을 보게 한다.
+        val start = startTime?.truncatedTo(ChronoUnit.MINUTES)
         return transactionRunner.run {
             val row = taskDao.getTask(id) ?: return@run null
-            taskDao.setPlannedDateTime(id, day.toString(), startTime?.toPlannedTimeKey(), now)
+            taskDao.setPlannedDateTime(id, day.toString(), start?.toPlannedTimeKey(), now)
             val isReminderDropped = when (reminder) {
-                ReminderMove.Shift -> shiftReminder(row, day, startTime, now)
+                ReminderMove.Shift -> shiftReminder(row, day, start, now)
                 is ReminderMove.Set -> {
                     taskDao.setRemindAt(id, reminder.remindAt?.toUtcIsoMillis(), now)
                     false
