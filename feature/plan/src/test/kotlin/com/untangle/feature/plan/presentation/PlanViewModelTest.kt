@@ -481,7 +481,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `놓아도 그 행의 plannedFor는 바뀌지 않는다`() {
+    fun `놓기는 그 행의 plannedFor로 쓴다`() {
         val yesterday = DAY.minusDays(1)
         val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = yesterday))
         coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)

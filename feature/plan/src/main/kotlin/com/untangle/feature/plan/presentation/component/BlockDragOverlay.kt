@@ -26,15 +26,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.feature.plan.presentation.util.blockHeightDp
-import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
-// Figma 그림자 0 10 24 rgba(26,26,36,0.22)를 고도로 근사한 색 알파다.
+// Figma 그림자 0 10 24 rgba(26,26,36,0.22)의 알파다. 오프셋·블러는 popElevation으로 근사한다.
 private const val LIFTED_SHADOW_ALPHA = 0.22f
 
-// 화면 왼쪽에서 10dp — 타임라인 왼쪽 패딩보다 앞이라 시간 눈금 글자를 덮는다.
 private val LabelStart = 10.dp
 private val LabelPadding = 2.dp
 
@@ -63,14 +60,9 @@ private fun DragLayer(
     lifted: BlockDragState.Lifted,
     origin: () -> Offset,
 ) {
-    val blockMinutes = lifted.block.blockMinutes
-    val heightDp = blockHeightDp(blockMinutes)
-    val card = remember(lifted) {
-        lifted.block.copy(
-            heightDp = heightDp,
-            showsSubtaskMeta = lifted.block.subtaskCount > 0 && showsSubtaskMeta(heightDp),
-        )
-    }
+    val card = remember(lifted) { lifted.block.unclipped() }
+    val blockMinutes = card.blockMinutes
+    val heightDp = card.heightDp
     val startMinute by remember { derivedStateOf { drag.startMinute() } }
     val shadowColor = UntangleTheme.colors.label.strong.copy(alpha = LIFTED_SHADOW_ALPHA)
     val widthDp = with(LocalDensity.current) { lifted.blockSize.width.toDp() }
@@ -125,7 +117,7 @@ private fun DragTimeLabel(
     )
 }
 
-// 1440분(24:00)은 자정으로 접혀 0시 표기가 된다.
+// 1440분(24:00)은 자정으로 접혀 "오전 12:00"으로 표기된다.
 private fun timeOf(minute: Int): LocalTime = LocalTime.MIDNIGHT.plusMinutes(minute.toLong())
 
 private fun Modifier.centeredVerticallyAt(position: Density.() -> IntOffset): Modifier = layout { measurable, constraints ->

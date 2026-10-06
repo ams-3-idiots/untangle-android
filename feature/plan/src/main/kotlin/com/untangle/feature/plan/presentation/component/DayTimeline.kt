@@ -80,7 +80,7 @@ private val TimelineVerticalPadding = 16.dp
 private val TimelineHeight = minutesToDp(MINUTES_PER_DAY).dp
 private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 
-// 끄는 블록의 자동 스크롤과 옮길 자리 점선은 Figma에 없는 값이라 실기기에서 조정한다.
+// 끄는 블록의 자동 스크롤과 옮길 자리 점선은 Figma에 없는 값이다.
 private val EdgeScrollBand = 48.dp
 private const val EDGE_DWELL_MS = 300L
 private val EdgeScrollSpeed = 320.dp
@@ -266,12 +266,13 @@ private fun DayTimelineBody(
 private fun BlockDragState.placedBlock(block: PlanContract.TimelineBlock): PlanContract.TimelineBlock {
     val placed = placedStartMinute ?: return block
     if (lifted?.block?.taskId != block.taskId) return block
-    val heightDp = blockHeightDp(block.blockMinutes)
-    return block.copy(
-        topDp = blockTopDp(placed),
-        heightDp = heightDp,
-        showsSubtaskMeta = block.subtaskCount > 0 && showsSubtaskMeta(heightDp),
-    )
+    return block.unclipped().copy(topDp = blockTopDp(placed))
+}
+
+// 들리거나 놓인 블록은 자정에서 자르지 않은 길이로 그린다.
+internal fun PlanContract.TimelineBlock.unclipped(): PlanContract.TimelineBlock {
+    val heightDp = blockHeightDp(blockMinutes)
+    return copy(heightDp = heightDp, showsSubtaskMeta = subtaskCount > 0 && showsSubtaskMeta(heightDp))
 }
 
 // 손가락 위치는 매 프레임 바뀌므로 맞춰진 분만 derivedStateOf로 읽는다.

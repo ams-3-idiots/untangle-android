@@ -6,7 +6,7 @@ import org.junit.Test
 class BlockDropTest {
 
     @Test
-    fun `끌지 않으면 시작이 15분 단위로 맞춰진다`() {
+    fun `끈 거리가 0이어도 시작을 15분 단위로 맞춘다`() {
         assertThat(dropStartMinute(startMinute = 605, lengthMinutes = 50, draggedDp = 0f)).isEqualTo(600)
     }
 
@@ -32,7 +32,7 @@ class BlockDropTest {
     }
 
     @Test
-    fun `23시 30분 시작 60분 블록은 끌지 않아도 끝이 24시를 넘지 않게 23시로 당겨진다`() {
+    fun `23시 30분 시작 60분 블록은 끈 거리가 0이어도 끝이 24시를 넘지 않게 23시로 당겨진다`() {
         assertThat(dropStartMinute(startMinute = 1410, lengthMinutes = 60, draggedDp = 0f)).isEqualTo(1380)
     }
 

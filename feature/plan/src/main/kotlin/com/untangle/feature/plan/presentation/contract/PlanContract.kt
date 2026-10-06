@@ -91,8 +91,8 @@ internal interface PlanContract {
         val column: Int,
         val columnCount: Int,
         val showsSubtaskMeta: Boolean,
-        // blockMinutes는 자정에서 자르기 전 길이다 — 끌어 옮길 때 하루 안에 두는 범위를 startMinute와 이 값으로 잡는다.
         val startMinute: Int,
+        // 자정에서 자르기 전 길이다(heightDp는 자른 길이).
         val blockMinutes: Int,
         val isDraggable: Boolean,
     )
@@ -209,7 +209,6 @@ internal interface PlanContract {
 
         data class Navigate(val key: NavKey) : SideEffect
 
-        // 메시지 없이 원래 자리로 돌아간다.
         data object DropFailed : SideEffect
     }
 }

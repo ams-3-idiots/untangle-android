@@ -25,11 +25,10 @@ internal class BlockDragState {
         val density: Density,
     )
 
-    // 끄는 중과 놓은 뒤 모두 값이 있다 — 놓은 뒤에도 쓰기가 반영될 때까지 블록을 놓은 자리에 그린다.
+    // 끄는 중과 놓은 뒤(placedStartMinute != null) 모두 값이 있다.
     var lifted: Lifted? by mutableStateOf(null)
         private set
 
-    // null이면 끄는 중, 값이면 놓았다.
     var placedStartMinute: Int? by mutableStateOf(null)
         private set
 
@@ -55,7 +54,7 @@ internal class BlockDragState {
         this.fingerRoot = fingerRoot
     }
 
-    // 스크롤한 만큼도 끈 거리에 든다 — 손가락이 가만히 있어도 띠 자동 스크롤로 블록이 따라간다.
+    // 스크롤한 만큼도 끈 거리에 든다 — 손가락이 가만히 있어도 띠 자동 스크롤로 놓을 자리가 따라 움직인다.
     fun draggedPx(): Float {
         val lifted = checkNotNull(lifted)
         return (fingerRoot.y - lifted.startFinger.y) + (lifted.scroll.value - lifted.startScroll)
