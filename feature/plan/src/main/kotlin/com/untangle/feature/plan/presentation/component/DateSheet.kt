@@ -1,6 +1,5 @@
 package com.untangle.feature.plan.presentation.component
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -558,17 +557,6 @@ private fun weeksOf(month: YearMonth): List<List<LocalDate>> {
 private fun defaultWheelTime(): LocalTime {
     val time = defaultReminderTime()
     return time.withMinute(time.minute / MINUTE_STEP * MINUTE_STEP)
-}
-
-@StringRes
-private fun DayOfWeek.labelRes(): Int = when (this) {
-    DayOfWeek.MONDAY -> R.string.plan_week_day_mon
-    DayOfWeek.TUESDAY -> R.string.plan_week_day_tue
-    DayOfWeek.WEDNESDAY -> R.string.plan_week_day_wed
-    DayOfWeek.THURSDAY -> R.string.plan_week_day_thu
-    DayOfWeek.FRIDAY -> R.string.plan_week_day_fri
-    DayOfWeek.SATURDAY -> R.string.plan_week_day_sat
-    DayOfWeek.SUNDAY -> R.string.plan_week_day_sun
 }
 
 private val PreviewToday: LocalDate = LocalDate.of(2026, 9, 29)

@@ -1,6 +1,5 @@
 package com.untangle.feature.plan.presentation.component
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,24 +23,18 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.PlanContract
-import java.time.DayOfWeek
 import java.time.LocalDate
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값(Gray500)이다.
 private val WeekdayLabelColor = Color(0xFF8C8CA0)
 
 private val WeekdayToCircleGap = 6.dp
-private val DayCircleSize = 36.dp
 private val DotSize = 4.dp
 private val DotTopInCircle = 30.5.dp
-
-// 타이포그래피 토큰에 17 슬롯이 없어 subtitle2(행간 21)의 글자 크기만 키운다.
-private val DayNumberFontSize = 17.sp
 
 @Composable
 internal fun WeekStrip(
@@ -73,12 +66,6 @@ private fun WeekCell(
         stringResource(R.string.plan_add_day_today).takeIf { day.isToday },
         stringResource(R.string.plan_week_cd_has_tasks).takeIf { day.hasDot },
     ).joinToString(", ")
-    val numberColor = when {
-        day.isSelected -> colors.staticWhite
-        day.isToday -> colors.primary.strong
-        day.isPast -> colors.label.alternative
-        else -> colors.label.strong
-    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -97,17 +84,12 @@ private fun WeekCell(
             color = WeekdayLabelColor,
         )
         Spacer(modifier = Modifier.height(WeekdayToCircleGap))
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(DayCircleSize)
-                .background(if (day.isSelected) colors.staticBlack else Color.Transparent, CircleShape),
+        DayNumber(
+            day = day.date.dayOfMonth,
+            selected = day.isSelected,
+            isToday = day.isToday,
+            isPast = day.isPast,
         ) {
-            Text(
-                text = day.date.dayOfMonth.toString(),
-                style = UntangleTheme.typography.subtitle2.copy(fontSize = DayNumberFontSize),
-                color = numberColor,
-            )
             if (day.hasDot) {
                 Box(
                     modifier = Modifier
@@ -119,17 +101,6 @@ private fun WeekCell(
             }
         }
     }
-}
-
-@StringRes
-private fun DayOfWeek.labelRes(): Int = when (this) {
-    DayOfWeek.MONDAY -> R.string.plan_week_day_mon
-    DayOfWeek.TUESDAY -> R.string.plan_week_day_tue
-    DayOfWeek.WEDNESDAY -> R.string.plan_week_day_wed
-    DayOfWeek.THURSDAY -> R.string.plan_week_day_thu
-    DayOfWeek.FRIDAY -> R.string.plan_week_day_fri
-    DayOfWeek.SATURDAY -> R.string.plan_week_day_sat
-    DayOfWeek.SUNDAY -> R.string.plan_week_day_sun
 }
 
 private val PreviewToday: LocalDate = LocalDate.of(2026, 10, 1)
