@@ -2,12 +2,15 @@ package com.untangle.feature.todo.data.repository
 
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.core.common.time.toPlannedTimeKey
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.utcNowIsoMillis
+import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.todo.data.mapper.toCode
 import com.untangle.feature.todo.data.mapper.toDomain
+import com.untangle.feature.todo.data.mapper.toInstantOrNull
 import com.untangle.feature.todo.data.mapper.toSubtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -16,6 +19,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
 
@@ -24,6 +29,7 @@ private const val IMPORTANCE_LOW = 3
 
 internal class TodoRepositoryImpl internal constructor(
     private val dao: TaskDao,
+    private val transactionRunner: TransactionRunner,
     private val clock: Clock,
 ) : TodoRepository {
 
@@ -31,7 +37,8 @@ internal class TodoRepositoryImpl internal constructor(
     @Inject
     constructor(
         dao: TaskDao,
-    ) : this(dao, Clock.systemDefaultZone())
+        transactionRunner: TransactionRunner,
+    ) : this(dao, transactionRunner, Clock.systemDefaultZone())
 
     /**
      * **알려진 한계**: 오늘 0시는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채 자정을
@@ -104,6 +111,19 @@ internal class TodoRepositoryImpl internal constructor(
         return true
     }
 
+    override suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean {
+        val now = utcNowIsoMillis()
+        return transactionRunner.run {
+            // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
+            // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
+            val isRejected = remindAt != null && remindAt.isBefore(clock.instant()) &&
+                remindAt != dao.getTask(id)?.remindAt.toInstantOrNull()
+            dao.setPlannedDateTime(id, day?.toString(), startTime?.toPlannedTimeKey(), now)
+            dao.setRemindAt(id, remindAt?.toUtcIsoMillis().takeUnless { isRejected }, now)
+            !isRejected
+        }
+    }
+
     override suspend fun setStatus(id: String, status: TaskStatus): String? {
         val now = utcNowIsoMillis()
         // 상태 전이는 콘텐츠 편집이 아니다 — updated_at만 갱신(edited_at 불변).
@@ -119,9 +139,14 @@ internal class TodoRepositoryImpl internal constructor(
         return if (cascaded) dao.parentIdOf(id) else null
     }
 
-    override suspend fun delete(id: String) {
+    override suspend fun delete(id: String): String {
         val now = utcNowIsoMillis()
         dao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
+        return now
+    }
+
+    override suspend fun restore(id: String, deletedAt: String) {
+        dao.restoreSoftDeleted(id, deletedAt = deletedAt, updatedAt = utcNowIsoMillis())
     }
 
     override suspend fun hasTodayTodos(): Boolean =
