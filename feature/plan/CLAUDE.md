@@ -8,7 +8,7 @@
 - 화면 계측(`screen_view plan`)은 app이 목적지 단위로 하고 이 모듈은 보내지 않는다.
 
 ## 여기 두는 것
-- **public은 `planEntry(onNavigate, onShowSnackbar, pendingTodoId, onPendingTodoConsumed, onOpenTodoFromReminder)` 하나**, 나머지는 전부 `internal`. 스낵바 호스트와 화면 이동(`onNavigate(NavKey)`)은 app이 소유하므로 피처에 두지 않고 콜백으로 받는다. `pendingTodoId`는 값이 아니라 `State<String?>`로 받는다(이유는 `todoEntry`와 같다).
+- **public은 `planEntry(onNavigate, onShowSnackbar, pendingTodoId, onPendingTodoConsumed, onOpenTodoFromReminder)` 하나**, 나머지는 전부 `internal`. 스낵바 호스트와 화면 이동(`onNavigate(NavKey)`)은 app이 소유하므로 피처에 두지 않고 콜백으로 받는다. `pendingTodoId`는 `todoEntry`처럼 `State<String?>`로 받는다.
 - **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "설정" 하나(`OpenSettings` → `Navigate(SettingsRoute)`)이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(`feature ↛ feature`) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다.
 - **`PlanViewModel`은 `LocalActivity`를 owner로 받아 Activity 범위로 만든다** — 탭 전환이 `PlanRoute` 엔트리를 pop하므로 엔트리 범위 owner면 탭을 오갈 때마다 ViewModel이 새로 만들어져 화면 상태가 사라진다. 엔트리 범위로 되돌리지 않는다.
 - 문자열 키 접두는 `plan_`.
@@ -16,7 +16,7 @@
 ## 데이터
 - ViewModel은 `domain/repository/PlanRepository` 인터페이스만 본다. 구현 `PlanRepositoryImpl`(`data/repository`)이 하루 목록은 `TaskDao.observePlanDay`(`PlanDayRow`) 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮기며(상위 행의 `droppedAt`을 `PlanTask.droppedAt`에 싣는다), `data/di/PlanRepositoryModule`이 바인딩한다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`와 `anytimeUiState`가 한다. 스트림은 `created_at` 순이라 `toPlanTasks()`가 상위 할 일을 할 일 탭 순서로 정렬한다 — 정본은 `TaskDao.observeHome`·`TodoHomeUiState.toUiState`이고 feature 간 의존 금지라 복제했으니 한쪽을 바꾸면 같이 바꾼다.
 - 날짜 줄의 점은 하루 목록과 다른 스트림이다. `observeDaysWithTasks`(`TaskDao.observeDaysWithParents`)가 이번 주 7일 가운데 상위 할 일(active·done, 완료만 있어도)이 있는 날짜만 낸다. 일주일치 행을 하루 목록 조회로 읽지 않는다.
-- 화면을 그리려고 정하는 값은 domain에 두지 않는다. `PlanTask`는 블록 길이를 모르고 `estimatedMinutes`와 `subtaskMinutesSum`만 싣는다. 이 계산은 `presentation/util`(`blockMinutes`·`placeBlocks`·`TimelineGeometry`)에 모으고 컴포저블은 `presentation/component`에 둔다.
+- 화면을 그리려고 정하는 값은 domain에 두지 않는다. `PlanTask`는 블록 길이를 모르고 `estimatedMinutes`와 `subtaskMinutesSum`만 싣는다. 이 계산은 `presentation/util`(`blockMinutes`·`placeBlocks`·`TimelineGeometry`·`dropStartMinute`)에 모으고 컴포저블은 `presentation/component`에 둔다.
 - `placeBlocks`의 기본 칸 순서는 `droppedAt ?: createdAt`, `id`다. 언제든지 줄은 `droppedAt`을 쓰지 않는다.
 - 체크는 `transitionStatusOfPlannedParent`로 쓴다. `status`·`completed_at`·`updated_at`만 바꾸고 `edited_at`은 그대로다. 날짜 인자는 화면의 `day`가 아니라 그 할 일의 `plannedFor`다 — 전날 행에 `day`를 넘기면 WHERE에 걸리지 않아 체크가 무시된다.
 - 생성은 `PlanRepository.addTask` 한 번이다. `TransactionRunner` 안에서 `nextSortOrder`·`upsert`(`plannedFor`·`plannedTime`은 null로 넣는다) 뒤 `TaskDao.setPlannedDateTime`으로 날짜·시각을 쓴다 — 날짜·시각을 쓰는 길이 둘이 되면 한쪽이 날짜만 바꿔 옛 시각이 새 날짜와 함께 서버로 간다. 지난 `remindAt`은 null로 쓰고 `AddedPlanTask.isReminderRejected`로 거절을 돌려주며 할 일은 만든다(할 일 탭의 `setRemindAt` 검사와 별개다).
@@ -39,19 +39,25 @@
 
 ## 수정 시트
 - 블록이나 언제든지 카드를 누르면 `Intent.OpenTask(id)`이고, `PlanViewModel`이 `state.edit: PlanEditUiState?`로 시트를 쥐고 `PlanScreen`이 `EditTaskSheet`를 그린다. 열린 id를 화면이 따로 들지 않는다.
-- `EditTaskSheet.kt`는 속성 카드를 뺀 나머지(헤더·제목·하위 할 일·메모·삭제·작업 시작)가 `feature:todo`의 `EditTodoSheet`의 의도된 사본이다(`feature ↛ feature`라 공유하지 않는다). 할 일 탭 시트(Figma `733:12338`)의 그 부분이 바뀌면 이 사본도 함께 고친다. 속성 카드는 Figma M-2~M-5(`1745:43652`)다: 날짜·시간·알림 줄, 구분선, 예상 소요시간(`core:ui`의 `DurationWheelPopup`), 실제 집중 시간 순이다. 일정 세 줄은 날짜 시트의 줄과 같은 컴포저블이다(`ScheduleRows.kt`의 `ScheduleRow`·`StartTimeRow`·`ReminderRow`). 높이와 알림 메뉴 위치는 표면마다 달라 `ScheduleRowSpec`(`DateSheetRowSpec`·`EditSheetRowSpec`)이 정한다. 날짜 줄을 누르면 수정 시트 위에 `DateSheet`가 뜨고 열림은 `dateSheetOpen`(`rememberSaveable(draft.id)`)이 쥔다. 날짜 글자는 입력 시트의 칩과 같은 `dayLabel`이다.
+- `EditTaskSheet.kt`는 속성 카드를 뺀 나머지(헤더·제목·하위 할 일·메모·삭제·작업 시작)가 `feature:todo`의 `EditTodoSheet`의 의도된 사본이다(`feature ↛ feature`라 공유하지 않는다). 할 일 탭 시트(Figma `733:12338`)의 그 부분이 바뀌면 이 사본도 함께 고친다. 속성 카드는 Figma M-2~M-5(`1745:43652`)다: 날짜·시간·알림 줄, 구분선, 예상 소요시간(`core:ui`의 `DurationWheelPopup`), 실제 집중 시간 순이다. 일정 세 줄은 날짜 시트의 줄과 같은 컴포저블이다(`ScheduleRows.kt`의 `ScheduleRow`·`StartTimeRow`·`ReminderRow`). 높이와 알림 메뉴 위치는 표면마다 달라 `ScheduleRowSpec`(`DateSheetRowSpec`·`EditSheetRowSpec`)이 정한다. 날짜 줄을 누르면 수정 시트 위에 `DateSheet`가 뜨고 열림은 `dateSheetOpen`(`rememberSaveable(draft.id)`)이 쥔다.
 - `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 넷이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일의 `planned_for`는 부모의 날짜다(할 일 탭은 논리적 오늘). 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다.
 - `PlanRepository.getTaskDetail(id)`는 타임라인에 그려지는 부모만 돌려준다 — 지워짐·보관·하위 행·깨진 `planned_for`면 null이고 그러면 시트를 열지 않는다. `setSchedule`은 날짜·시작 시각·알림을 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다. 새 알림이 지난 시각이면 알림만 null로 쓰고 false를 돌려준다(저장된 값과 같은 지난 알림은 그대로 둔다). 삭제는 soft delete다.
 - 일정 초안 규칙은 `presentation/util/EditSchedule.kt`이고 `PlanViewModelTest`가 잠근다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜나 시작 시각을 바꾸면 알림이 같은 간격으로 따라가고(`withSchedule`) 시작 시각을 지우면 알림도 지워진다. 시작 시각 없이 걸린 알림은 끄기만 되고 새로 걸 수 없으며(`withReminderBefore`), 시작 시각을 새로 정해도 남는다. 날짜 시트는 이 알림을 보여 주지 않아서, 거기서 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다). `withSchedule`은 날짜 시트가 넘긴 간격을 **옮기기 전** 간격과 비교한다 — 옮긴 뒤 간격과 비교하면 그 알림이 시작 시각을 얻는 순간 지워진다.
 - 저장·삭제는 `NonCancellable`로 끝까지 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고, 쪼개기·작업 시작의 이동은 쓰기가 끝난 뒤에 낸다 — 열린 `ModalBottomSheet`는 자체 window라 챗 오버레이 위를 덮고, 챗은 진입 때 제목을 한 번만 읽는다. 저장 직전 재확인에서 할 일이 사라졌으면(null) 이동하지 않는다.
-- ViewModel은 Activity 범위라 엔트리가 pop돼도 `state.edit`이 남는다. `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보내고 회전(`isChangingConfigurations`)에서는 보내지 않는다 — 안 닫으면 위젯 탭이나 탭 전환이 엔트리를 pop한 뒤 이 탭을 다시 열 때 낡은 시트가 뜬다.
-- 알림 진입은 app이 세운 `pendingTodoId`를 `PlanRoute`가 `Intent.OpenFromReminder(id)`로 보내고 소비 신호를 올리는 길이다. ViewModel은 입력 시트를 닫고 `getTaskDetail`로 읽어, 있으면 `selectDay(plannedFor)` 뒤 수정 시트를 열고, null이면(날짜 없음·지워짐·보관 — 할 일 탭의 알림 토글로 건 날짜 없는 할 일 포함) 수정 시트를 닫고 `SideEffect.OpenTodoFromReminder(id)`로 할 일 탭에 넘긴다. 날짜 줄은 이번 주에 고정이라 이번 주 밖 날짜로 옮기면 헤더·타임라인만 그 날짜가 되고 날짜 줄에는 선택 칸이 없다.
+- ViewModel은 Activity 범위라 엔트리가 pop돼도 `state.edit`이 남는다. `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보내고 회전(`isChangingConfigurations`)에서는 보내지 않는다 — 안 닫으면 엔트리가 pop된 뒤 이 탭을 다시 열 때 낡은 시트가 뜬다.
+- 알림 진입은 `pendingTodoId` → `Intent.OpenFromReminder(id)`다. `getTaskDetail`이 null이면 `SideEffect.OpenTodoFromReminder(id)`로 할 일 탭에 넘긴다(할 일 탭 알림 토글로 건 날짜 없는 할 일 등). 날짜 줄은 이번 주에 고정이라 이번 주 밖 날짜로 옮기면 날짜 줄에 선택 칸이 없다.
 - 쪼개기는 `ChatRoute`(`is_sample`이면 `splitIntro = true`, `source`는 `detail_split`·`detail_split_more`), 작업 시작은 `TimerRoute`를 `SideEffect.Navigate`로 낸다.
+
+## 블록 끌기
+- 끄는 상태 `BlockDragState`(`presentation/component`)는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥐는 화면 상태다. ViewModel에는 놓을 때만 `Intent.DropTask`가 가고, 쓰기 실패와 행 없음은 `SideEffect.DropFailed(taskId)`로 돌아와 `PlanRoute`가 그 할 일의 놓은 상태만 지운다.
+- 놓은 자리 표시(`placedStartMinute`)는 `observeDay` 재방출로 그 할 일의 시작 분이 놓은 분과 같아지거나 할 일이 사라질 때까지 남는다 — 먼저 지우면 블록이 원래 자리로 튄다. 날짜가 바뀌거나 `DayTimeline`이 사라지면 `DisposableEffect`가 지운다.
+- 제스처 `blockDragGesture`는 길게 누르기를 인정한 뒤 `PointerEventPass.Initial`에서 소비한다.
+- 들린 블록과 시각 라벨은 `PlanScreen` 최상위의 `BlockDragOverlay`에 그리고, 들린 블록·점선 영역·놓은 자리 표시는 `TimelineBlock.drawnAt`이 자정에서 자른다.
 
 ## 계측
 - 체크 성공 시 `task_status_changed`를 `source="plan"`으로 보낸다(`PlanAnalytics.kt`).
 - 생성 성공 시 `task_created`를 `source="plan"`·`is_today`·`has_start_time`으로 보낸다. 두 키는 이 경로에만 실리고, `is_today`는 시트를 연 때가 아니라 저장 시점의 논리적 오늘과 비교한다.
-- 수정 시트의 `task_detail_viewed`·`todo_edit_opened`·`task_edited`·`task_status_changed`(시트의 부모·하위 토글)도 `source="plan"`을 싣는다. 할 일 탭은 이 넷의 `source`가 비어 있다. `reminder_set`·`reminder_updated`·`reminder_cancelled`와 시트에서 더한 하위 할 일의 `task_created`(`source="manual"`, `logPlanSubtaskCreated`)는 할 일 탭과 같은 값이라 출처를 가를 수 없다. `is_sample`·`is_split` 같은 값은 id로 읽은 그 할 일에서 얻는다.
+- 수정 시트의 `task_detail_viewed`·`todo_edit_opened`·`task_edited`·`task_status_changed`(시트의 부모·하위 토글)도 `source="plan"`을 싣는다. 할 일 탭은 이 넷의 `source`가 비어 있다. `reminder_set`·`reminder_updated`·`reminder_cancelled`와 시트에서 더한 하위 할 일의 `task_created`(`source="manual"`, `logPlanSubtaskCreated`)는 할 일 탭과 같은 값이라 출처를 가를 수 없다.
 - 호출은 `PlanViewModel`이 쓰기를 부른 자리에서만 한다.
 
 ## Route·화면 상태

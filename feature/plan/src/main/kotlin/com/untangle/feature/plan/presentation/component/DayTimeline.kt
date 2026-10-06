@@ -17,16 +17,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -42,18 +52,24 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.util.COLUMN_GAP_DP
 import com.untangle.feature.plan.presentation.util.HOUR_HEIGHT_DP
 import com.untangle.feature.plan.presentation.util.MINUTES_PER_DAY
+import com.untangle.feature.plan.presentation.util.blockHeightDp
+import com.untangle.feature.plan.presentation.util.blockTopDp
 import com.untangle.feature.plan.presentation.util.minutesToDp
+import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
 private val GridLineColor = Color(0xFFECECF1)
 private val HourLabelColor = Color(0xFFA3A3B5)
-private val NowLineColor = Color(0xFFF0506E)
+internal val NowLineColor = Color(0xFFF0506E)
 
 private val GridLineStart = 58.dp
 private val BlockAreaStart = 64.dp
@@ -65,11 +81,20 @@ private val TimelineVerticalPadding = 16.dp
 private val TimelineHeight = minutesToDp(MINUTES_PER_DAY).dp
 private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 
+// 끄는 블록의 자동 스크롤과 옮길 자리 점선은 Figma에 없는 값이다.
+private val EdgeScrollBand = 48.dp
+private const val EDGE_DWELL_MS = 300L
+private val EdgeScrollSpeed = 320.dp
+private const val DRAG_SOURCE_ALPHA = 0.3f
+private val DropZoneStrokeWidth = 1.dp
+private val DropZoneDash = 4.dp
+
 @Composable
 internal fun DayTimeline(
     state: PlanContract.State,
     onIntent: (PlanContract.Intent) -> Unit,
     onOpenTask: (String) -> Unit,
+    drag: BlockDragState,
     modifier: Modifier = Modifier,
 ) {
     val blocks = remember(state.day, state.tasks) { state.blocks }
@@ -84,7 +109,7 @@ internal fun DayTimeline(
         if (nowDate != state.today) currentOnIntent(PlanContract.Intent.Resumed)
     }
 
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier.onGloballyPositioned { drag.viewport = it.boundsInRoot() }) {
         val viewportPx = constraints.maxHeight
         // 날짜가 바뀌면 ScrollState를 새로 만들어 새 날의 초기 위치에서 시작한다.
         key(state.day) {
@@ -101,6 +126,36 @@ internal fun DayTimeline(
                     .collect { currentOnIntent(PlanContract.Intent.SaveScroll(day, scrollState.value)) }
             }
 
+            DisposableEffect(Unit) { onDispose { drag.clear() } }
+
+            // 화면은 observeDay 재방출로 갱신되므로 반영 전에 지우면 블록이 원래 자리로 튄다(쓰기 실패는 PlanRoute가 지운다).
+            LaunchedEffect(state.tasks, drag.placedStartMinute) {
+                val placed = drag.placedStartMinute ?: return@LaunchedEffect
+                val taskId = drag.lifted?.block?.taskId ?: return@LaunchedEffect
+                val startTime = state.tasks.firstOrNull { it.id == taskId }?.startTime
+                if (startTime == null || startTime.hour * 60 + startTime.minute == placed) drag.clear()
+            }
+
+            // 한 번의 scroll { } 안에서 돌려 isScrollInProgress가 띠에 머무는 동안 계속 true이고, SaveScroll은 끝날 때 한 번만 나간다.
+            LaunchedEffect(scrollState, density) {
+                val bandPx = with(density) { EdgeScrollBand.toPx() }
+                val pxPerSecond = with(density) { EdgeScrollSpeed.toPx() }
+                snapshotFlow { drag.edge(bandPx) }
+                    .distinctUntilChanged()
+                    .collectLatest { dir ->
+                        if (dir == 0) return@collectLatest
+                        delay(EDGE_DWELL_MS)
+                        scrollState.scroll {
+                            var last = withFrameNanos { it }
+                            while (true) {
+                                val now = withFrameNanos { it }
+                                scrollBy(dir * pxPerSecond * (now - last) / 1_000_000_000f)
+                                last = now
+                            }
+                        }
+                    }
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -110,7 +165,12 @@ internal fun DayTimeline(
                 DayTimelineBody(
                     blocks = blocks,
                     nowMinute = nowMinute,
+                    drag = drag,
+                    scrollState = scrollState,
                     onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                    onDropTask = { taskId, minute ->
+                        onIntent(PlanContract.Intent.DropTask(taskId, LocalTime.of(minute / 60, minute % 60)))
+                    },
                     onOpenTask = onOpenTask,
                 )
             }
@@ -148,7 +208,10 @@ private fun rememberNow(): LocalDateTime {
 private fun DayTimelineBody(
     blocks: List<PlanContract.TimelineBlock>,
     nowMinute: Int?,
+    drag: BlockDragState,
+    scrollState: ScrollState,
     onToggleDone: (String) -> Unit,
+    onDropTask: (taskId: String, startMinute: Int) -> Unit,
     onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -161,17 +224,37 @@ private fun DayTimelineBody(
         for (hour in 0..HOURS_PER_DAY) HourMark(hour)
 
         BoxWithConstraints(modifier = Modifier.padding(start = BlockAreaStart).fillMaxSize()) {
+            DropZone(drag)
             for (block in blocks) {
                 key(block.taskId) {
                     val gap = COLUMN_GAP_DP.dp
                     val width = (maxWidth - gap * (block.columnCount - 1)) / block.columnCount
+                    val shown = drag.placedBlock(block)
                     TimelineBlockCard(
-                        block = block,
+                        block = shown,
                         onToggleDone = { onToggleDone(block.taskId) },
                         onClick = { onOpenTask(block.taskId) },
                         modifier = Modifier
-                            .offset(x = (width + gap) * block.column, y = block.topDp.dp)
-                            .size(width, block.heightDp.dp),
+                            .offset(x = (width + gap) * shown.column, y = shown.topDp.dp)
+                            .size(width, shown.heightDp.dp)
+                            .graphicsLayer {
+                                val lifted = drag.lifted
+                                alpha = if (drag.placedStartMinute == null && lifted?.block?.taskId == block.taskId) {
+                                    DRAG_SOURCE_ALPHA
+                                } else {
+                                    1f
+                                }
+                            },
+                        dragModifier = if (block.isDraggable) {
+                            Modifier.blockDragGesture(
+                                block = block,
+                                drag = drag,
+                                scroll = scrollState,
+                                onDrop = { minute -> onDropTask(block.taskId, minute) },
+                            )
+                        } else {
+                            Modifier
+                        },
                     )
                 }
             }
@@ -179,6 +262,59 @@ private fun DayTimelineBody(
 
         if (nowMinute != null) NowLine(nowMinute)
     }
+}
+
+private fun BlockDragState.placedBlock(block: PlanContract.TimelineBlock): PlanContract.TimelineBlock {
+    val placed = placedStartMinute ?: return block
+    if (lifted?.block?.taskId != block.taskId) return block
+    return block.drawnAt(placed)
+}
+
+// 들리거나 놓인 블록도 타임라인처럼 자정에서 잘라 그린다. 넘는 부분은 다음 날 조각이 된다.
+internal fun PlanContract.TimelineBlock.drawnAt(startMinute: Int): PlanContract.TimelineBlock {
+    val heightDp = blockHeightDp(min(startMinute + blockMinutes, MINUTES_PER_DAY) - startMinute)
+    return copy(
+        topDp = blockTopDp(startMinute),
+        heightDp = heightDp,
+        showsSubtaskMeta = subtaskCount > 0 && showsSubtaskMeta(heightDp),
+    )
+}
+
+// 손가락 위치는 매 프레임 바뀌므로 맞춰진 분만 derivedStateOf로 읽는다.
+@Composable
+private fun DropZone(drag: BlockDragState) {
+    val startMinute by remember(drag) {
+        derivedStateOf {
+            if (drag.lifted == null || drag.placedStartMinute != null || !drag.viewport.contains(drag.fingerRoot)) {
+                null
+            } else {
+                drag.startMinute()
+            }
+        }
+    }
+    val lifted = drag.lifted
+    val minute = startMinute
+    if (lifted == null || minute == null) return
+
+    val color = UntangleTheme.colors.label.alternative
+    val shape = UntangleTheme.shapes.md
+    Box(
+        modifier = Modifier
+            .offset(y = blockTopDp(minute).dp)
+            .fillMaxWidth()
+            .height(lifted.block.drawnAt(minute).heightDp.dp)
+            .drawBehind {
+                val dash = DropZoneDash.toPx()
+                drawOutline(
+                    outline = shape.createOutline(size, layoutDirection, this),
+                    color = color,
+                    style = Stroke(
+                        width = DropZoneStrokeWidth.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)),
+                    ),
+                )
+            },
+    )
 }
 
 @Composable
@@ -275,14 +411,24 @@ private fun TimelinePreviewFrame(
 ) {
     val blocks = remember(day, tasks) { PlanContract.State(today = day, tasks = tasks).blocks }
     val fromPx = with(LocalDensity.current) { (fromHour * HOUR_HEIGHT_DP).dp.roundToPx() }
+    val scrollState = rememberScrollState(fromPx)
+    val drag = remember { BlockDragState() }
     UntangleTheme {
         Box(
             modifier = Modifier
                 .height((hours * HOUR_HEIGHT_DP).dp + TimelineVerticalPadding * 2)
                 .background(UntangleTheme.colors.background.basic)
-                .verticalScroll(rememberScrollState(fromPx), enabled = false),
+                .verticalScroll(scrollState, enabled = false),
         ) {
-            DayTimelineBody(blocks = blocks, nowMinute = nowMinute, onToggleDone = {}, onOpenTask = {})
+            DayTimelineBody(
+                blocks = blocks,
+                nowMinute = nowMinute,
+                drag = drag,
+                scrollState = scrollState,
+                onToggleDone = {},
+                onDropTask = { _, _ -> },
+                onOpenTask = {},
+            )
         }
     }
 }

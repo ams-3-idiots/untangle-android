@@ -7,6 +7,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -17,6 +18,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.plan.presentation.PlanScreen
 import com.untangle.feature.plan.presentation.PlanViewModel
+import com.untangle.feature.plan.presentation.component.BlockDragState
 import com.untangle.feature.plan.presentation.contract.PlanContract
 import kotlinx.coroutines.launch
 import com.untangle.core.navigation.PlanRoute as PlanNavKey
@@ -49,6 +51,8 @@ fun PlanRoute(
         onPauseOrDispose {}
     }
 
+    val drag = remember { BlockDragState() }
+
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
@@ -56,6 +60,9 @@ fun PlanRoute(
                 is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
                 is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
                 is PlanContract.SideEffect.OpenTodoFromReminder -> onOpenTodoFromReminder(effect.id)
+                // 놓기 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
+                is PlanContract.SideEffect.DropFailed ->
+                    if (drag.placedStartMinute != null && drag.lifted?.block?.taskId == effect.taskId) drag.clear()
             }
         }
     }
@@ -69,6 +76,7 @@ fun PlanRoute(
     PlanScreen(
         state = state,
         onIntent = viewModel::handleIntent,
+        drag = drag,
     )
 }
 

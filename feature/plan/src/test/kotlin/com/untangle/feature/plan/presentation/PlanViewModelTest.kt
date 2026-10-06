@@ -11,9 +11,13 @@ import com.untangle.core.navigation.SettingsRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.AddedPlanTask
+import com.untangle.feature.plan.domain.model.DroppedAtWrite
+import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
 import com.untangle.feature.plan.presentation.contract.PlanContract
@@ -308,6 +312,46 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `일반 할 일과 샘플 할 일은 옮길 수 있고 블록 길이는 예상 시간이다`() {
+        val viewModel = viewModel(
+            task("a", start = "10:05", estimated = 50, order = 1),
+            task("b", start = "14:00", isSample = true, order = 2),
+        )
+
+        assertThat(viewModel.block("a").isDraggable).isTrue()
+        assertThat(viewModel.block("a").startMinute).isEqualTo(605)
+        assertThat(viewModel.block("a").blockMinutes).isEqualTo(50)
+        assertThat(viewModel.block("b").isDraggable).isTrue()
+    }
+
+    @Test
+    fun `지난 날의 할 일도 옮길 수 있다`() {
+        val viewModel = viewModel()
+        val yesterday = DAY.minusDays(1)
+        dayFlow(yesterday).value = listOf(task("a", start = "10:00", plannedFor = yesterday))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(yesterday))
+
+        assertThat(viewModel.block("a").isDraggable).isTrue()
+    }
+
+    @Test
+    fun `완료한 할 일은 옮길 수 없다`() {
+        val viewModel = viewModel(task("a", start = "10:00", isDone = true))
+
+        assertThat(viewModel.block("a").isDraggable).isFalse()
+    }
+
+    @Test
+    fun `전날에서 자정을 넘겨 이어진 조각은 옮길 수 없고 길이는 자르기 전 값이다`() {
+        val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = DAY.minusDays(1)))
+
+        assertThat(viewModel.block("a").isDraggable).isFalse()
+        assertThat(viewModel.block("a").startMinute).isEqualTo(0)
+        assertThat(viewModel.block("a").blockMinutes).isEqualTo(120)
+    }
+
+    @Test
     fun `체크하면 쓰기 뒤 계측 맵 전체가 todo와 같은 키로 나가고 from은 쓰기 전 상태다`() {
         val item = task("a", subtasks = 3, completedSubtasks = 1, estimated = 25, isSample = true)
         val viewModel = viewModel(item)
@@ -415,6 +459,103 @@ class PlanViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `놓으면 새 시각으로 쓰고 예상 시간은 두고 알림은 옮기고 놓은 시각을 찍는다`() {
+        val viewModel = viewModel(task("a", start = "10:05"))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
+
+        coVerify(exactly = 1) {
+            repository.placeTask(
+                "a",
+                DAY,
+                LocalTime.of(11, 15),
+                EstimatedMinutesWrite.Keep,
+                ReminderMove.Shift,
+                DroppedAtWrite.Stamp,
+            )
+        }
+    }
+
+    @Test
+    fun `놓기는 그 행의 plannedFor로 쓴다`() {
+        val yesterday = DAY.minusDays(1)
+        val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = yesterday))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(22, 0)))
+
+        coVerify(exactly = 1) {
+            repository.placeTask("a", yesterday, LocalTime.of(22, 0), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `알림이 지난 시각이라 지워져도 안내하지 않는다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:05"))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(true)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
+
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `놓기 쓰기가 실패하면 기록하고 말없이 돌아가는 사이드 이펙트를 낸다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:05"))
+        val failure = IllegalStateException("disk")
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } throws failure
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `놓을 행이 없으면 기록 없이 돌아가는 사이드 이펙트를 낸다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:05"))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns null
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `놓기 취소는 돌아가는 사이드 이펙트도 기록도 내지 않는다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:05"))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } throws CancellationException("cancelled")
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
+
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `모르는 id는 놓아도 쓰지 않는다`() {
+        val viewModel = viewModel(task("a", start = "10:05"))
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("ghost", LocalTime.of(11, 15)))
+
+        coVerify(exactly = 0) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

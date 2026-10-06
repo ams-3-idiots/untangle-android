@@ -11,6 +11,7 @@ import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
 import com.untangle.feature.plan.presentation.contract.state.anytimeUiState
 import com.untangle.feature.plan.presentation.util.BlockPlacement
 import com.untangle.feature.plan.presentation.util.blockHeightDp
+import com.untangle.feature.plan.presentation.util.blockMinutes
 import com.untangle.feature.plan.presentation.util.blockTopDp
 import com.untangle.feature.plan.presentation.util.placeBlocks
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
@@ -40,7 +41,7 @@ internal interface PlanContract {
         val editSheetKey: Long = System.nanoTime(),
         val anytimeCollapsed: Boolean = false,
     ) : BaseContract.State {
-        val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
+        val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock(day) }
 
         val anytime: AnytimeUiState? get() = anytimeUiState(day, tasks, anytimeCollapsed)
 
@@ -90,6 +91,10 @@ internal interface PlanContract {
         val column: Int,
         val columnCount: Int,
         val showsSubtaskMeta: Boolean,
+        val startMinute: Int,
+        // 자정에서 자르기 전 길이다(heightDp는 자른 길이).
+        val blockMinutes: Int,
+        val isDraggable: Boolean,
     )
 
     sealed interface Intent : BaseContract.Intent {
@@ -98,6 +103,8 @@ internal interface PlanContract {
         data class SelectDay(val day: LocalDate) : Intent
 
         data class ToggleDone(val taskId: String) : Intent
+
+        data class DropTask(val taskId: String, val startTime: LocalTime) : Intent
 
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
@@ -206,10 +213,11 @@ internal interface PlanContract {
 
         /** 계획 탭이 읽지 못한 할 일(날짜 없음·삭제·보관)이다 — 할 일 탭이 홈 목록에서 다시 찾는다. */
         data class OpenTodoFromReminder(val id: String) : SideEffect
+        data class DropFailed(val taskId: String) : SideEffect
     }
 }
 
-private fun BlockPlacement.toTimelineBlock(): PlanContract.TimelineBlock {
+private fun BlockPlacement.toTimelineBlock(day: LocalDate): PlanContract.TimelineBlock {
     val heightDp = blockHeightDp(endMinute - startMinute)
     return PlanContract.TimelineBlock(
         taskId = task.id,
@@ -222,5 +230,8 @@ private fun BlockPlacement.toTimelineBlock(): PlanContract.TimelineBlock {
         column = column,
         columnCount = columnCount,
         showsSubtaskMeta = task.subtaskCount > 0 && showsSubtaskMeta(heightDp),
+        startMinute = startMinute,
+        blockMinutes = blockMinutes(task.estimatedMinutes, task.subtaskMinutesSum),
+        isDraggable = task.plannedFor == day && !task.isDone,
     )
 }
