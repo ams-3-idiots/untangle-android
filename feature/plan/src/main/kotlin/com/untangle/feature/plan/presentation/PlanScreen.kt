@@ -75,7 +75,7 @@ internal fun PlanScreen(
                     onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
                     onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
                     onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
-                    // 바뀌는 내용의 부모라 자식의 현재 높이를 본다. 놓기 직후의 변화만 넘겨 첫 진입·접기·날짜 전환은 거른다.
+                    // 바뀌는 내용의 부모라 자식의 현재 높이를 본다. 놓기 직후의 변화만 넘기고, Column이 weight 없는 줄을 타임라인보다 먼저 측정해 같은 패스에서 갚힌다.
                     modifier = Modifier.layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
                         val previous = anchor.height

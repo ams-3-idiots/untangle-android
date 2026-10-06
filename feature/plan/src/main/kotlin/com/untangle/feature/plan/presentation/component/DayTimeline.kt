@@ -170,15 +170,14 @@ internal fun DayTimeline(
                     // 줄 높이가 바뀐 만큼(drag.timelineShiftPx) 배치 전에 스크롤해 같은 프레임에 내용의 화면 위치를 지킨다(화면 y = top - scroll + 오프셋).
                     // 목표는 측정 전 값으로 잡아야 측정이 새 maxValue로 깎은 값과 겹치지 않고, 측정 뒤에 맞춰야 줄이 늘 때 늘어난 maxValue를 쓴다.
                     // ponytail: 레이아웃 중에는 SaveScroll을 보내지 않아 놓은 뒤 스크롤 없이 탭을 떠나면 복원 위치가 줄 높이 변화만큼 다르다.
-                    // 스크롤 값은 관찰하지 않고 읽어, 스크롤할 때마다 이 노드가 다시 측정되지 않게 한다.
+                    // 스크롤 값은 관찰하지 않고 읽고 써서, 스크롤할 때마다 이 노드가 다시 측정되지 않게 한다.
                     .layout { measurable, constraints ->
                         val shift = drag.timelineShiftPx
                         drag.timelineShiftPx = 0
                         val before = Snapshot.withoutReadObservation { scrollState.value }
                         val placeable = measurable.measure(constraints)
                         if (shift != 0) {
-                            val after = Snapshot.withoutReadObservation { scrollState.value }
-                            scrollState.dispatchRawDelta((before + shift - after).toFloat())
+                            Snapshot.withoutReadObservation { scrollState.dispatchRawDelta((before + shift - scrollState.value).toFloat()) }
                         }
                         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                     }
