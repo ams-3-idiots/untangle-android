@@ -237,6 +237,33 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `겹친 A와 B 옆에 가장 먼저 만든 C를 나중에 끌어 놓으면 C가 오른쪽 끝 칸이고 A와 B의 칸은 그대로다`() {
+        val viewModel = viewModel(
+            task("a", start = "10:00", estimated = 60, order = 1),
+            task("b", start = "10:00", estimated = 60, order = 2),
+            task("c", start = "10:00", estimated = 60, order = 0, droppedAt = "2026-10-05T01:00:00.000Z"),
+        )
+
+        assertThat(viewModel.block("a").column).isEqualTo(0)
+        assertThat(viewModel.block("b").column).isEqualTo(1)
+        assertThat(viewModel.block("c").column).isEqualTo(2)
+        assertThat(viewModel.blocks.map { it.columnCount }).containsExactly(3, 3, 3)
+    }
+
+    @Test
+    fun `끌어 놓은 시각이 없는 할 일끼리는 만든 시각 순으로 칸을 채운다`() {
+        val viewModel = viewModel(
+            task("a", start = "10:00", estimated = 60, order = 1),
+            task("b", start = "10:00", estimated = 60, order = 2),
+            task("c", start = "10:00", estimated = 60, order = 0),
+        )
+
+        assertThat(viewModel.block("c").column).isEqualTo(0)
+        assertThat(viewModel.block("a").column).isEqualTo(1)
+        assertThat(viewModel.block("b").column).isEqualTo(2)
+    }
+
+    @Test
     fun `23시에 시작한 120분 할 일은 그날은 자정까지 다음 날은 자정부터 한 시간으로 두 조각이다`() {
         val late = task("late", start = "23:00", estimated = 120)
         val viewModel = viewModel(late)
@@ -1732,6 +1759,7 @@ class PlanViewModelTest {
         estimated: Int? = 60,
         subtaskMinutes: Int = 0,
         isSample: Boolean = false,
+        droppedAt: String? = null,
     ) = PlanTask(
         id = id,
         title = id,
@@ -1741,6 +1769,7 @@ class PlanViewModelTest {
         subtaskMinutesSum = subtaskMinutes,
         isSample = isSample,
         createdAt = "2026-10-01T00:00:0$order.000Z",
+        droppedAt = droppedAt,
         isDone = isDone,
         subtaskCount = subtasks,
         completedSubtaskCount = completedSubtasks,

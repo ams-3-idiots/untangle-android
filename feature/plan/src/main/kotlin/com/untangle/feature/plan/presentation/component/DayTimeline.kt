@@ -259,6 +259,7 @@ private fun previewTask(
     subtaskMinutesSum = 0,
     isSample = false,
     createdAt = "2026-01-14T00:00:00.000Z",
+    droppedAt = null,
     isDone = isDone,
     subtaskCount = subtaskCount,
     completedSubtaskCount = completedSubtaskCount,
