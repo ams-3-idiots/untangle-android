@@ -38,7 +38,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanTask
-import com.untangle.feature.plan.presentation.PlanContract
+import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.util.COLUMN_GAP_DP
 import com.untangle.feature.plan.presentation.util.HOUR_HEIGHT_DP
 import com.untangle.feature.plan.presentation.util.MINUTES_PER_DAY
@@ -69,6 +69,7 @@ private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 internal fun DayTimeline(
     state: PlanContract.State,
     onIntent: (PlanContract.Intent) -> Unit,
+    onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val blocks = remember(state.day, state.tasks) { state.blocks }
@@ -110,6 +111,7 @@ internal fun DayTimeline(
                     blocks = blocks,
                     nowMinute = nowMinute,
                     onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                    onOpenTask = onOpenTask,
                 )
             }
         }
@@ -147,6 +149,7 @@ private fun DayTimelineBody(
     blocks: List<PlanContract.TimelineBlock>,
     nowMinute: Int?,
     onToggleDone: (String) -> Unit,
+    onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -165,6 +168,7 @@ private fun DayTimelineBody(
                     TimelineBlockCard(
                         block = block,
                         onToggleDone = { onToggleDone(block.taskId) },
+                        onClick = { onOpenTask(block.taskId) },
                         modifier = Modifier
                             .offset(x = (width + gap) * block.column, y = block.topDp.dp)
                             .size(width, block.heightDp.dp),
@@ -277,7 +281,7 @@ private fun TimelinePreviewFrame(
                 .background(UntangleTheme.colors.background.basic)
                 .verticalScroll(rememberScrollState(fromPx), enabled = false),
         ) {
-            DayTimelineBody(blocks = blocks, nowMinute = nowMinute, onToggleDone = {})
+            DayTimelineBody(blocks = blocks, nowMinute = nowMinute, onToggleDone = {}, onOpenTask = {})
         }
     }
 }

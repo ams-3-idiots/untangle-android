@@ -10,12 +10,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.component.resolve
-import com.untangle.feature.plan.presentation.PlanContract
 import com.untangle.feature.plan.presentation.PlanScreen
 import com.untangle.feature.plan.presentation.PlanViewModel
+import com.untangle.feature.plan.presentation.contract.PlanContract
+import kotlinx.coroutines.launch
 import com.untangle.core.navigation.PlanRoute as PlanNavKey
 
 @Composable
@@ -30,7 +32,10 @@ fun PlanRoute(
     // Activity 범위 VM의 초안은 엔트리가 pop돼도 남아 다음에 이 탭을 열 때 낡은 시트로 뜬다 — 회전은 초안을 지켜야 하므로 제외한다.
     DisposableEffect(viewModel) {
         onDispose {
-            if (!activity.isChangingConfigurations) viewModel.handleIntent(PlanContract.Intent.CloseAdd)
+            if (!activity.isChangingConfigurations) {
+                viewModel.handleIntent(PlanContract.Intent.CloseAdd)
+                viewModel.handleIntent(PlanContract.Intent.CloseEdit)
+            }
         }
     }
     val context = LocalContext.current
@@ -43,7 +48,8 @@ fun PlanRoute(
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                is PlanContract.SideEffect.ShowMessage -> onShowSnackbar(effect.message.resolve(context), null)
+                // 엔트리가 떠나도(타이머 push) 안내가 남게 한다 — 뒤따르는 Navigate도 스낵바에 밀리지 않는다.
+                is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
                 is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
             }
         }

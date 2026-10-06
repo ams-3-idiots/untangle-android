@@ -16,9 +16,11 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.presentation.component.AnytimeRow
 import com.untangle.feature.plan.presentation.component.DayTimeline
+import com.untangle.feature.plan.presentation.component.EditTaskSheet
 import com.untangle.feature.plan.presentation.component.PlanAddSheet
 import com.untangle.feature.plan.presentation.component.PlanHeader
 import com.untangle.feature.plan.presentation.component.WeekStrip
+import com.untangle.feature.plan.presentation.contract.PlanContract
 
 private val SectionGap = 11.dp
 
@@ -61,12 +63,14 @@ internal fun PlanScreen(
                     anytime = anytime,
                     onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
                     onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                    onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
                 )
             }
         }
         DayTimeline(
             state = state,
             onIntent = onIntent,
+            onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
             modifier = Modifier.weight(1f),
         )
     }
@@ -79,6 +83,17 @@ internal fun PlanScreen(
                 onScheduleConfirm = { day, time -> onIntent(PlanContract.Intent.ConfirmAddSchedule(day, time)) },
                 onSubmit = { title, memo -> onIntent(PlanContract.Intent.SubmitAdd(title, memo)) },
                 onDismiss = { onIntent(PlanContract.Intent.CloseAdd) },
+            )
+        }
+    }
+
+    state.edit?.let {
+        key(state.editSheetKey) {
+            EditTaskSheet(
+                draft = it.draft,
+                isDiscardDialogVisible = it.isDiscardDialogVisible,
+                isDirty = it.isDirty,
+                onIntent = onIntent,
             )
         }
     }

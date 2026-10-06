@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
-import com.untangle.feature.plan.presentation.PlanContract
+import com.untangle.feature.plan.presentation.contract.PlanContract
 import java.time.LocalDate
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값(Gray500)이다.

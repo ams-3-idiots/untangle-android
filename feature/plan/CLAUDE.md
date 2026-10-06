@@ -4,7 +4,7 @@
 
 ## 역할
 - 하단 바의 **계획 탭 화면**. `PlanRoute`(`core:navigation`)는 `TodoRoute` 위에 push되는 백스택 목적지이고, 하단 바와 탭 전환 배선은 app 소관이다(`app/CLAUDE.md`).
-- `app → feature:plan` — **다른 feature 모듈을 모른다.** 다른 피처 화면으로는 NavKey로만 나가고, 할 일 데이터는 `core:database`를 직접 읽는다. 도메인 모델은 이 모듈이 소유하며 `feature:todo`의 타입에 기대지 않는다.
+- `app → feature:plan` — **다른 feature 모듈을 모른다.** 다른 피처 화면으로는 NavKey로만 나가고(쪼개기는 `ChatRoute`, 작업 시작은 `TimerRoute`), 할 일 데이터는 `core:database`를 직접 읽는다. 도메인 모델은 이 모듈이 소유하며 `feature:todo`의 타입에 기대지 않는다.
 - 화면 계측(`screen_view plan`)은 app이 목적지 단위로 하고 이 모듈은 보내지 않는다.
 
 ## 여기 두는 것
@@ -34,9 +34,21 @@
 - 고른 날(`day`)에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`).
 - 접힘 값은 `selectedDay`와 달리 기기에 저장한다. 날짜와 무관한 boolean 하나이고 `PlanRepository.observeAnytimeCollapsed`가 `core:datastore`의 `UserPreferencesDataSource`(`untangle_user`)를 감싼다.
 
+## 수정 시트
+- 블록이나 언제든지 카드를 누르면 `Intent.OpenTask(id)`이고, `PlanViewModel`이 `state.edit: PlanEditUiState?`로 시트를 쥐고 `PlanScreen`이 `EditTaskSheet`를 그린다. 열린 id를 화면이 따로 들지 않는다.
+- **`EditTaskSheet.kt`·`EditTaskWheelPopups.kt`는 `feature:todo`의 `EditTodoSheet`와 `EstimateWheelPopup`의 의도된 사본이다**(`feature ↛ feature`라 공유하지 않는다). 알림 시각 휠은 할 일 탭과 같은 `core:ui`의 `ClockWheelPopup`이고 라벨은 `clockLabel`이다. 할 일 탭 시트(Figma `733:12338`)가 바뀌면 이 사본도 함께 고친다. 문자열 접두는 `plan_edit_*`·`plan_wheel_*`이고, ViewModel이 쓰는 `plan_snackbar_reminder_past`가 따로 있다.
+- `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 셋이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일의 `planned_for`는 부모의 날짜다(할 일 탭은 논리적 오늘).
+- `PlanRepository.getTaskDetail(id)`는 타임라인에 그려지는 부모만 돌려준다 — 지워짐·보관·하위 행·깨진 `planned_for`면 null이고 그러면 시트를 열지 않는다. `setRemindAt`은 지난 시각이면 아무것도 쓰지 않고 false를 돌려준다. 삭제는 soft delete다.
+- 알림 시각은 `draft.plannedFor.atWallClock(t)`다. 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다.
+- 저장·삭제는 `NonCancellable`로 끝까지 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고, 쪼개기·작업 시작의 이동은 쓰기가 끝난 뒤에 낸다 — 열린 `ModalBottomSheet`는 자체 window라 챗 오버레이 위를 덮고, 챗은 진입 때 제목을 한 번만 읽는다. 저장 직전 재확인에서 할 일이 사라졌으면(null) 이동하지 않는다.
+- ViewModel은 Activity 범위라 엔트리가 pop돼도 `state.edit`이 남는다. `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보내고 회전(`isChangingConfigurations`)에서는 보내지 않는다 — 안 닫으면 알림·위젯 탭이 엔트리를 pop한 뒤 이 탭을 다시 열 때 낡은 시트가 뜬다.
+- 쪼개기는 `ChatRoute`(`is_sample`이면 `splitIntro = true`, `source`는 `detail_split`·`detail_split_more`), 작업 시작은 `TimerRoute`를 `SideEffect.Navigate`로 낸다.
+
 ## 계측
 - 체크 성공 시 `task_status_changed`를 `source="plan"`으로 보낸다(`PlanAnalytics.kt`).
 - 생성 성공 시 `task_created`를 `source="plan"`·`is_today`·`has_start_time`으로 보낸다. 두 키는 이 경로에만 실리고, `is_today`는 시트를 연 때가 아니라 저장 시점의 논리적 오늘과 비교한다.
+- 수정 시트의 `task_detail_viewed`·`todo_edit_opened`·`task_edited`·`task_status_changed`(시트의 부모·하위 토글)도 `source="plan"`을 싣는다. 할 일 탭은 이 넷의 `source`가 비어 있다. `reminder_set`·`reminder_updated`·`reminder_cancelled`와 시트에서 더한 하위 할 일의 `task_created`(`source="manual"`, `logPlanSubtaskCreated`)는 할 일 탭과 같은 값이라 출처를 가를 수 없다. `is_sample`·`is_split` 같은 값은 id로 읽은 그 할 일에서 얻는다.
+- 호출은 `PlanViewModel`이 쓰기를 부른 자리에서만 한다.
 
 ## Route·화면 상태
 - 고른 날짜는 Activity 범위 ViewModel 메모리에만 두고 기기에 저장하지 않는다(제품 결정). 앱을 새로 시작하면 다시 오늘이다.
