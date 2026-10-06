@@ -1,4 +1,4 @@
-// 피처가 아니라 `untangle.android.feature`를 쓰지 않는다 — 그 플러그인이 붙이는 Compose·
+// 피처가 아니라서 `untangle.android.feature`를 쓰지 않는다 — 그 플러그인이 붙이는 Compose·
 // Nav3·core:ui·designsystem·navigation이 전부 미사용 의존이 된다.
 plugins {
     id("untangle.android.library")
