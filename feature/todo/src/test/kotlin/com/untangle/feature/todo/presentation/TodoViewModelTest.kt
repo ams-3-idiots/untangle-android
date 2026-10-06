@@ -4,7 +4,6 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.feature.todo.RecordingAnalyticsHelper
-import com.untangle.feature.todo.domain.model.HomeCardState
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
@@ -73,7 +72,6 @@ class TodoViewModelTest {
         feedbackRepository: FeedbackRepository = mockk(relaxed = true),
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
-        every { todoRepository.observeHomeCardState() } returns flowOf(HomeCardState.Derived)
         return TodoViewModel(
             addTodoUseCase = addTodo,
             toggleTodoUseCase = ToggleTodoUseCase(todoRepository),
@@ -153,7 +151,6 @@ class TodoViewModelTest {
             "is_split", true,
             "subtask_count", 2,
             "completed_subtasks", 1,
-            "source", null,
         )
         assertThat(events.single { it["task_id"] == "s1" }).containsExactly(
             "task_id", "s1",
@@ -165,7 +162,6 @@ class TodoViewModelTest {
             "is_split", false,
             "subtask_count", 0,
             "completed_subtasks", 0,
-            "source", null,
         )
     }
 
@@ -389,6 +385,37 @@ class TodoViewModelTest {
         }
 
         assertThat(analytics.ofType("task_status_changed")).isEmpty()
+    }
+
+    @Test
+    fun `마지막 하위를 완료해 부모까지 완료되면 부모의 완료 이벤트도 전이 전 값으로 찍는다`() = runTest {
+        val lastStepParent = todo(
+            id = "p1",
+            estimatedMinutes = 30,
+            subtasks = listOf(subtask(id = "s1", parentId = "p1")),
+        )
+        val home = MutableStateFlow(listOf(lastStepParent))
+        coEvery { todoRepository.setStatus("s1", TaskStatus.DONE) } coAnswers {
+            home.value = listOf(
+                lastStepParent.copy(
+                    status = TaskStatus.DONE,
+                    subtasks = lastStepParent.subtasks.map { it.copy(isDone = true) },
+                ),
+            )
+            yield()
+            "p1"
+        }
+        val vm = viewModel(home)
+
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask(lastStepParent.subtasks.single()))
+        advanceUntilIdle()
+
+        val events = analytics.ofType("task_status_changed")
+        assertThat(events.map { it["task_id"] }).containsExactly("s1", "p1")
+        val parentEvent = events.first { it["task_id"] == "p1" }
+        assertThat(parentEvent["from"]).isEqualTo("active")
+        assertThat(parentEvent["to"]).isEqualTo("done")
+        assertThat(parentEvent["subtask_count"]).isEqualTo(1)
     }
 
     @Test
@@ -628,7 +655,6 @@ class TodoViewModelTest {
             "visible_count", 2,
             "active_count", 1,
             "subtask_visible_count", 1,
-            "view", "list",
         )
 
         home.emit(emptyList())

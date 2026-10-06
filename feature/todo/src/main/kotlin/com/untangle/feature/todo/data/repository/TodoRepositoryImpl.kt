@@ -6,13 +6,9 @@ import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.todo.data.mapper.toCode
 import com.untangle.feature.todo.data.mapper.toDomain
 import com.untangle.feature.todo.data.mapper.toSubtask
-import com.untangle.feature.todo.domain.model.HomeCardState
-import com.untangle.feature.todo.domain.model.HomeViewMode
-import com.untangle.feature.todo.domain.model.NextOrigin
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
@@ -28,7 +24,6 @@ private const val IMPORTANCE_LOW = 3
 
 internal class TodoRepositoryImpl internal constructor(
     private val dao: TaskDao,
-    private val userPreferences: UserPreferencesDataSource,
     private val clock: Clock,
 ) : TodoRepository {
 
@@ -36,8 +31,7 @@ internal class TodoRepositoryImpl internal constructor(
     @Inject
     constructor(
         dao: TaskDao,
-        userPreferences: UserPreferencesDataSource,
-    ) : this(dao, userPreferences, Clock.systemDefaultZone())
+    ) : this(dao, Clock.systemDefaultZone())
 
     /**
      * **알려진 한계**: 오늘 0시는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채 자정을
@@ -51,32 +45,6 @@ internal class TodoRepositoryImpl internal constructor(
                 parent.toDomain().copy(subtasks = byParent[parent.id].orEmpty().map(TaskEntity::toSubtask))
             }
         }
-
-    /**
-     * 날짜 키를 여기서 찍는다 — `domain/`은 `core:common`을 의존하지 않으므로 논리적 오늘을
-     * 아는 자리가 이 구현이다. [observeHomeTasks]와 같은 한계를 갖는다(구독 시점 1회 계산).
-     */
-    override fun observeHomeCardState(): Flow<HomeCardState> =
-        userPreferences.homeCardState.map { stored -> stored.toDomain(logicalTodayKey(clock)) }
-
-    override suspend fun setNowNext(
-        nowActionId: String?,
-        nextActionId: String?,
-        nextOrigin: NextOrigin?,
-        sentBackCounts: Map<String, Int>?,
-    ) = userPreferences.setHomeNowNext(
-        nowTaskId = nowActionId,
-        nextTaskId = nextActionId,
-        nextOrigin = nextOrigin?.toCode(),
-        day = logicalTodayKey(clock),
-        sentBackCounts = sentBackCounts?.toCode(),
-    )
-
-    override suspend fun setSentBackCounts(sentBackCounts: Map<String, Int>) =
-        userPreferences.setHomeSentBackCounts(sentBackCounts.toCode())
-
-    override suspend fun setViewMode(mode: HomeViewMode) =
-        userPreferences.setHomeViewMode(mode.toCode(), logicalTodayKey(clock))
 
     override suspend fun add(
         title: String,

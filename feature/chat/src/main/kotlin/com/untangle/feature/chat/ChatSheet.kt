@@ -63,7 +63,7 @@ fun ChatSheet(
     LaunchedEffect(Unit) {
         if (!initialized) {
             initialized = true
-            // 홈 카드 [쪼개기]는 이어가던 대화 위에 `{제목} 쪼개줘` 턴 하나를 얹는다 — 진입 자체는
+            // 수정 시트 [쪼개기]는 이어가던 대화 위에 `{제목} 쪼개줘` 턴 하나를 얹는다 — 진입 자체는
             // 인자 없는 열기와 같다(복원·진입 조회).
             viewModel.handleIntent(ChatContract.Intent.Enter)
             if (itemId != null) {
