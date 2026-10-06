@@ -677,6 +677,56 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `같은 할 일을 다시 놓은 뒤 앞선 놓기가 실패해도 뒤의 놓은 자리를 지킨다`() = runTest {
+        val viewModel = viewModel(task("a"))
+        val firstWrite = holdWrite()
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+            holdWrite()
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(16, 0)))
+
+            firstWrite.completeExceptionally(IllegalStateException("disk"))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.state.pendingStarts).containsExactly("a", LocalTime.of(16, 0))
+        assertThat(viewModel.block("a").startMinute).isEqualTo(960)
+        assertThat(viewModel.anytimeRow.tasks).isEmpty()
+    }
+
+    @Test
+    fun `줄에 다시 놓은 뒤 앞선 시각 놓기가 실패해도 줄에 놓은 자리를 지킨다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:00"))
+        val firstWrite = holdWrite()
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+            holdWrite()
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", null))
+
+            firstWrite.complete(null)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed("a"))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.state.pendingStarts).containsExactly("a", null)
+        assertThat(viewModel.blocks).isEmpty()
+        assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `대기 중인 할 일이 방출에서 사라지면 대기 값이 빈다`() {
+        val viewModel = viewModel(task("a"), task("b", start = "09:00"))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+
+        dayFlow(DAY).value = listOf(task("b", start = "09:00"))
+
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.blocks.map { it.taskId }).containsExactly("b")
+    }
+
+    @Test
     fun `날짜가 바뀌면 대기 값을 비운다`() {
         val viewModel = viewModel(task("a"))
         holdWrite()

@@ -211,7 +211,7 @@ internal interface PlanContract {
 
         data class TaskDropped(val taskId: String, val startTime: LocalTime?) : Event
 
-        data class DropReverted(val taskId: String) : Event
+        data class DropReverted(val taskId: String, val startTime: LocalTime?) : Event
 
         data class EditOpened(val edit: PlanEditUiState) : Event
 

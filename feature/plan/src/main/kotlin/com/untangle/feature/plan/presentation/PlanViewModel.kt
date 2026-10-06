@@ -204,7 +204,12 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
             is PlanContract.Event.TaskDropped ->
                 state.copy(pendingStarts = state.pendingStarts + (event.taskId to event.startTime))
-            is PlanContract.Event.DropReverted -> state.copy(pendingStarts = state.pendingStarts - event.taskId)
+            is PlanContract.Event.DropReverted ->
+                if (state.pendingStarts.containsKey(event.taskId) && state.pendingStarts[event.taskId] == event.startTime) {
+                    state.copy(pendingStarts = state.pendingStarts - event.taskId)
+                } else {
+                    state
+                }
             is PlanContract.Event.EditOpened -> state.copy(edit = event.edit)
             PlanContract.Event.EditClosed -> state.copy(edit = null)
             is PlanContract.Event.DraftChanged -> state.copy(edit = state.edit?.copy(draft = event.draft))
@@ -377,16 +382,17 @@ internal class PlanViewModel @Inject constructor(
                     if (startTime == null) DroppedAtWrite.Keep else DroppedAtWrite.Stamp,
                 )
             }
-                .onSuccess { placed -> if (placed == null) revertDrop(task.id) }
+                .onSuccess { placed -> if (placed == null) revertDrop(task.id, startTime) }
                 .onFailure {
                     crashReporter.recordException(it)
-                    revertDrop(task.id)
+                    revertDrop(task.id, startTime)
                 }
         }
     }
 
-    private fun revertDrop(taskId: String) {
-        dispatch(PlanContract.Event.DropReverted(taskId))
+    // 같은 할 일을 다시 놓았으면 대기 값이 달라 뒤의 놓기를 지우지 않는다.
+    private fun revertDrop(taskId: String, startTime: LocalTime?) {
+        dispatch(PlanContract.Event.DropReverted(taskId, startTime))
         setSideEffect(PlanContract.SideEffect.DropFailed(taskId))
     }
 
