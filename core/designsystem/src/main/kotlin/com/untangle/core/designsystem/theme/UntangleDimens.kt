@@ -19,18 +19,13 @@ data class UntangleDimens(
     val gutter: Dp = 20.dp,
     /** `colors.border`와 짝. */
     val hairline: Dp = 1.dp,
-    val accentStripe: Dp = 3.dp,
     val cardElevation: Dp = 2.dp,
     val popElevation: Dp = 12.dp,
-    val sheetElevation: Dp = 16.dp,
     val checkCircle: Dp = 28.dp,
     val fabSize: Dp = 64.dp,
     val sendButton: Dp = 48.dp,
     val iconTile: Dp = 48.dp,
     val avatar: Dp = 24.dp,
-    val handleWidth: Dp = 48.dp,
-    val handleHeight: Dp = 6.dp,
-    val progressTrack: Dp = 8.dp,
 ) {
     companion object {
         const val PRESS_SCALE_CONTROL = 0.95f

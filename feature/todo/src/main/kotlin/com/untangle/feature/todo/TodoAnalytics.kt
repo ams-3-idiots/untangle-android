@@ -37,7 +37,6 @@ private const val PARAM_TO = "to"
 private const val PARAM_IS_SPLIT = "is_split"
 private const val PARAM_SUBTASK_COUNT = "subtask_count"
 private const val PARAM_COMPLETED_SUBTASKS = "completed_subtasks"
-private const val PARAM_RESET_DATE = "reset_date"
 private const val PARAM_VISIBLE_COUNT = "visible_count"
 private const val PARAM_ACTIVE_COUNT = "active_count"
 private const val PARAM_SUBTASK_VISIBLE_COUNT = "subtask_visible_count"
@@ -53,7 +52,7 @@ private const val SOURCE_MANUAL = "manual"
  * 피처가 보내는 값만 있다. 목록 뷰의 체크는 출처를 싣지 않는다(한 완료가 두 값으로 나가면 코호트가
  * 겹친다).
  */
-internal enum class TaskStatusSource { CARD, ARCHIVE_RESTORE }
+internal enum class TaskStatusSource { CARD }
 
 /** 고른 행이 세트였는지 단독이었는지. 단독은 부모 id 를 싣지 않는다. */
 internal enum class PickedKind { SET, SINGLE }
@@ -140,10 +139,8 @@ internal fun AnalyticsHelper.logHomeFeedbackSent(textLength: Int) = logEvent(
  *
  * @param sizeAtCreation `tasks.estimated_minutes` 원본 — 하위 완료로 줄어드는 "남은 시간"이 아니다.
  *   진행에 따라 변하는 값을 크기로 쓰면 "작은 할 일이 완료된다"는 역인과가 데이터에 박힌다.
- * @param subtaskCount `null` = **모른다**(0 아님). 하위를 붙이지 않는 스트림(보관함)의 행에 0을
+ * @param subtaskCount `null` = **모른다**(0 아님). 화면의 목록에서 못 찾은 행에 0을
  *   적으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
- * @param resetDate 하루 리셋으로 인한 전이일 때의 논리 날짜 — 사용자가 직접 보관한 것과
- *   미뤄져서 보관된 것을 가르는 유일한 표식.
  */
 internal fun AnalyticsHelper.logTaskStatusChanged(
     taskId: String,
@@ -154,7 +151,6 @@ internal fun AnalyticsHelper.logTaskStatusChanged(
     sizeAtCreation: Int?,
     subtaskCount: Int?,
     completedSubtasks: Int?,
-    resetDate: String? = null,
     source: TaskStatusSource? = null,
 ) = logEvent(
     type = EVENT_TASK_STATUS_CHANGED,
@@ -168,7 +164,6 @@ internal fun AnalyticsHelper.logTaskStatusChanged(
         PARAM_IS_SPLIT to subtaskCount?.let { it > 0 },
         PARAM_SUBTASK_COUNT to subtaskCount,
         PARAM_COMPLETED_SUBTASKS to completedSubtasks,
-        PARAM_RESET_DATE to resetDate,
         PARAM_SOURCE to source?.toAnalyticsValue(),
     ),
 )
@@ -289,7 +284,6 @@ private fun HomeViewMode.toAnalyticsValue(): String = when (this) {
 
 private fun TaskStatusSource.toAnalyticsValue(): String = when (this) {
     TaskStatusSource.CARD -> "card"
-    TaskStatusSource.ARCHIVE_RESTORE -> "archive_restore"
 }
 
 private fun PickedKind.toAnalyticsValue(): String = when (this) {

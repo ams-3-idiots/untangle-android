@@ -1,25 +1,50 @@
 package com.untangle.feature.plan.presentation
 
+import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.common.ui.uiText
+import com.untangle.core.navigation.ChatRoute
+import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.TimerRoute
+import com.untangle.feature.plan.R
+import com.untangle.feature.plan.domain.model.AddedPlanTask
+import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.repository.PlanRepository
+import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
+import com.untangle.feature.plan.presentation.contract.PlanContract
+import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
+import com.untangle.feature.plan.presentation.util.RelativeDay
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
 import kotlin.coroutines.cancellation.CancellationException
@@ -30,17 +55,32 @@ private const val TOLERANCE = 0.001f
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlanViewModelTest {
 
-    private val repository: PlanRepository = mockk()
+    private val repository: PlanRepository = mockk(relaxUnitFun = true)
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
+
+    private val events = mutableListOf<Pair<String, Map<String, Any?>>>()
 
     private var today = DAY
     private val tasksByDay = mutableMapOf<LocalDate, MutableStateFlow<List<PlanTask>>>()
+    private val datesWithTasks = MutableStateFlow<Set<LocalDate>>(emptySet())
+    private val collapsedFlow = MutableStateFlow(false)
+
+    private val parent = detail(
+        id = "p1",
+        estimated = 45,
+        subtasks = listOf(subtask("s1", isDone = true, estimated = 10), subtask("s2", isDone = false, estimated = 5)),
+    )
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { repository.today() } answers { today }
         every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
+        every { repository.observeDaysWithTasks(any(), any()) } returns datesWithTasks
+        every { repository.observeAnytimeCollapsed() } returns collapsedFlow
+        coEvery { repository.setAnytimeCollapsed(any()) } just Runs
+        every { analytics.logEvent(any(), any()) } answers { events += firstArg<String>() to secondArg<Map<String, Any?>>() }
     }
 
     @After
@@ -52,8 +92,14 @@ class PlanViewModelTest {
 
     private fun viewModel(vararg tasks: PlanTask, day: LocalDate = DAY): PlanViewModel {
         dayFlow(day).value = tasks.toList()
-        return PlanViewModel(repository, analytics)
+        return PlanViewModel(repository, SavePlanEditUseCase(repository), analytics, crashReporter)
     }
+
+    private fun holdDay(day: LocalDate) = MutableSharedFlow<List<PlanTask>>(extraBufferCapacity = 1).also {
+        every { repository.observeDay(day) } returns it
+    }
+
+    private val PlanViewModel.state get() = uiState.value
 
     private val PlanViewModel.blocks get() = uiState.value.blocks
 
@@ -199,8 +245,7 @@ class PlanViewModelTest {
         assertThat(viewModel.block("late").topDp).isWithin(TOLERANCE).of(1380 * 52f / 60f + 2f)
         assertThat(viewModel.block("late").heightDp).isWithin(TOLERANCE).of(52f - 4f)
 
-        today = DAY.plusDays(1)
-        viewModel.handleIntent(PlanContract.Intent.Resumed)
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
 
         assertThat(viewModel.uiState.value.day).isEqualTo(DAY.plusDays(1))
         assertThat(viewModel.block("late").topDp).isWithin(TOLERANCE).of(2f)
@@ -272,7 +317,6 @@ class PlanViewModelTest {
         assertThat(event["size_at_creation"]).isNull()
         assertThat(event["is_split"]).isEqualTo(false)
         assertThat(event["subtask_count"]).isEqualTo(0)
-        assertThat(event).doesNotContainKey("reset_date")
     }
 
     @Test
@@ -345,29 +389,189 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `같은 날로 돌아오면 다시 구독하지 않는다`() {
+    fun `OpenSettings는 설정 화면으로 이동하는 사이드 이펙트를 낸다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenSettings)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(SettingsRoute))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `Resumed를 반복해도 같은 날을 다시 구독하지 않는다`() {
         val viewModel = viewModel(task("a"))
 
         viewModel.handleIntent(PlanContract.Intent.Resumed)
         viewModel.handleIntent(PlanContract.Intent.Resumed)
 
         verify(exactly = 1) { repository.observeDay(DAY) }
-        assertThat(viewModel.uiState.value.tasks.map { it.id }).containsExactly("a")
+        assertThat(viewModel.state.tasks.map { it.id }).containsExactly("a")
     }
 
     @Test
-    fun `날짜가 바뀐 채 돌아오면 새 날짜를 구독해 day와 할 일이 한 번에 바뀐다`() {
+    fun `자정 뒤 Resumed는 today만 바꾸고 고른 날짜와 할 일은 그대로이며 새 날을 구독하지 않는다`() {
         val viewModel = viewModel(task("a"))
         val tomorrow = DAY.plusDays(1)
-        dayFlow(tomorrow).value = listOf(task("b", plannedFor = tomorrow))
 
         today = tomorrow
         viewModel.handleIntent(PlanContract.Intent.Resumed)
         viewModel.handleIntent(PlanContract.Intent.Resumed)
 
-        verify(exactly = 1) { repository.observeDay(tomorrow) }
-        assertThat(viewModel.uiState.value.day).isEqualTo(tomorrow)
-        assertThat(viewModel.uiState.value.tasks.map { it.id }).containsExactly("b")
+        assertThat(viewModel.state.today).isEqualTo(tomorrow)
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        assertThat(viewModel.state.day).isEqualTo(DAY)
+        assertThat(viewModel.state.tasks.map { it.id }).containsExactly("a")
+        verify(exactly = 0) { repository.observeDay(tomorrow) }
+        verify(exactly = 1) { repository.observeDay(DAY) }
+    }
+
+    @Test
+    fun `다른 날을 고른 뒤 Resumed가 와도 고른 날짜는 오늘로 돌아가지 않는다`() {
+        val viewModel = viewModel(task("a"))
+        val other = DAY.plusDays(2)
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(other))
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(other)
+        assertThat(viewModel.state.day).isEqualTo(other)
+        verify(exactly = 1) { repository.observeDay(DAY) }
+    }
+
+    @Test
+    fun `날짜 줄은 수요일이면 그 주 월요일부터 일요일이고 어제까지가 지난 날이다`() {
+        today = LocalDate.of(2026, 10, 7)
+        val viewModel = viewModel(day = today)
+
+        val week = viewModel.state.weekDays
+
+        assertThat(week.map { it.date }).containsExactlyElementsIn(weekFrom(LocalDate.of(2026, 10, 5))).inOrder()
+        assertThat(week.filter { it.isToday }.map { it.date }).containsExactly(today)
+        assertThat(week.filter { it.isPast }.map { it.date }).containsExactly(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 6))
+        assertThat(week.filter { it.isSelected }.map { it.date }).containsExactly(today)
+        verify(exactly = 1) { repository.observeDaysWithTasks(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 11)) }
+    }
+
+    @Test
+    fun `일요일은 그 주의 마지막 칸이다`() {
+        today = LocalDate.of(2026, 10, 4)
+        val viewModel = viewModel(day = today)
+
+        assertThat(viewModel.state.weekDays.map { it.date })
+            .containsExactlyElementsIn(weekFrom(LocalDate.of(2026, 9, 28)))
+            .inOrder()
+        assertThat(viewModel.state.weekDays.last().isToday).isTrue()
+    }
+
+    @Test
+    fun `월요일은 그 주의 첫 칸이다`() {
+        val viewModel = viewModel()
+
+        assertThat(viewModel.state.weekDays.map { it.date }).containsExactlyElementsIn(weekFrom(DAY)).inOrder()
+        assertThat(viewModel.state.weekDays.first().isToday).isTrue()
+    }
+
+    @Test
+    fun `일요일에서 월요일로 넘어간 뒤 Resumed는 주를 바꾸고 고른 날짜는 그대로이며 새 주 범위로 다시 구독한다`() {
+        val sunday = LocalDate.of(2026, 10, 4)
+        val monday = LocalDate.of(2026, 10, 5)
+        today = sunday
+        val viewModel = viewModel(day = sunday)
+
+        today = monday
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+
+        assertThat(viewModel.state.weekDays.first().date).isEqualTo(monday)
+        assertThat(viewModel.state.selectedDay).isEqualTo(sunday)
+        assertThat(viewModel.state.weekDays.none { it.isSelected }).isTrue()
+        verify(exactly = 1) { repository.observeDaysWithTasks(LocalDate.of(2026, 9, 28), sunday) }
+        verify(exactly = 1) { repository.observeDaysWithTasks(monday, LocalDate.of(2026, 10, 11)) }
+    }
+
+    @Test
+    fun `같은 주 안에서 자정을 넘기면 점을 다시 구독하지 않는다`() {
+        val viewModel = viewModel()
+
+        today = DAY.plusDays(1)
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+
+        verify(exactly = 1) { repository.observeDaysWithTasks(any(), any()) }
+    }
+
+    @Test
+    fun `방출된 날짜에는 점이 있고 고른 날은 점이 없다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+
+        datesWithTasks.value = setOf(DAY, tuesday)
+
+        assertThat(viewModel.state.weekDays.filter { it.hasDot }.map { it.date }).containsExactly(tuesday)
+    }
+
+    @Test
+    fun `날짜를 누르면 점이 즉시 옮겨간다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        holdDay(tuesday)
+        datesWithTasks.value = setOf(DAY, tuesday)
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.weekDays.filter { it.hasDot }.map { it.date }).containsExactly(DAY)
+    }
+
+    @Test
+    fun `완료한 할 일만 있는 날도 점이 있다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        dayFlow(tuesday).value = listOf(task("done", plannedFor = tuesday, isDone = true))
+        datesWithTasks.value = setOf(tuesday)
+
+        assertThat(viewModel.state.weekDays.single { it.date == tuesday }.hasDot).isTrue()
+    }
+
+    @Test
+    fun `날짜를 누르면 selectedDay는 즉시 바뀌고 day와 할 일은 새 날의 방출이 와야 함께 바뀐다`() {
+        val viewModel = viewModel(task("a"))
+        val tuesday = DAY.plusDays(1)
+        val gate = holdDay(tuesday)
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(tuesday)
+        assertThat(viewModel.state.day).isEqualTo(DAY)
+        assertThat(viewModel.state.tasks.map { it.id }).containsExactly("a")
+
+        gate.tryEmit(listOf(task("b", plannedFor = tuesday)))
+
+        assertThat(viewModel.state.day).isEqualTo(tuesday)
+        assertThat(viewModel.state.tasks.map { it.id }).containsExactly("b")
+    }
+
+    @Test
+    fun `지난 날을 누르면 그날 완료한 할 일도 할 일에 담긴다`() {
+        val viewModel = viewModel()
+        val yesterday = DAY.minusDays(1)
+        dayFlow(yesterday).value = listOf(task("a", plannedFor = yesterday, isDone = true))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(yesterday))
+
+        assertThat(viewModel.state.day).isEqualTo(yesterday)
+        assertThat(viewModel.state.tasks.map { it.id to it.isDone }).containsExactly("a" to true)
+    }
+
+    @Test
+    fun `같은 날을 다시 누르면 무시하고 저장한 스크롤도 지우지 않는다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(DAY, 480))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+
+        assertThat(viewModel.state.restoredScrollPx).isEqualTo(480)
+        verify(exactly = 1) { repository.observeDay(DAY) }
     }
 
     @Test
@@ -380,20 +584,1140 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `스크롤 위치는 저장하기 전에는 null이고 저장하면 State에 남는다`() {
+    fun `스크롤 위치는 저장하기 전에는 null이고 저장하면 복원값이 된다`() {
         val viewModel = viewModel()
-        assertThat(viewModel.uiState.value.savedScrollPx).isNull()
+        assertThat(viewModel.state.restoredScrollPx).isNull()
 
-        viewModel.handleIntent(PlanContract.Intent.SaveScroll(480))
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(DAY, 480))
 
-        assertThat(viewModel.uiState.value.savedScrollPx).isEqualTo(480)
+        assertThat(viewModel.state.restoredScrollPx).isEqualTo(480)
     }
+
+    @Test
+    fun `다른 날을 골랐다가 돌아오면 저장한 스크롤 대신 스크롤 목표에서 시작한다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(DAY, 480))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+
+        assertThat(viewModel.state.restoredScrollPx).isNull()
+    }
+
+    @Test
+    fun `저장한 스크롤의 날짜가 day와 다르면 복원하지 않는다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        val gate = holdDay(tuesday)
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(tuesday, 300))
+
+        assertThat(viewModel.state.restoredScrollPx).isNull()
+
+        gate.tryEmit(emptyList())
+
+        assertThat(viewModel.state.restoredScrollPx).isEqualTo(300)
+    }
+
+    @Test
+    fun `오늘의 스크롤 목표는 지금 분과 뷰포트의 3분의 1이고 지금 선이 그려진다`() {
+        val viewModel = viewModel()
+        val now = LocalDateTime.of(DAY, LocalTime.of(10, 20))
+
+        val target = viewModel.state.scrollTarget(now)
+
+        assertThat(target.minute).isEqualTo(620)
+        assertThat(target.viewportFraction).isWithin(TOLERANCE).of(1f / 3f)
+        assertThat(viewModel.state.nowMinute(now)).isEqualTo(620)
+    }
+
+    @Test
+    fun `다른 날의 스크롤 목표는 첫 블록의 시작 분이 맨 위이고 지금 선은 없다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        dayFlow(tuesday).value = listOf(
+            task("late", start = "14:00", plannedFor = tuesday, order = 2),
+            task("early", start = "09:30", plannedFor = tuesday, order = 1),
+        )
+        val now = LocalDateTime.of(DAY, LocalTime.of(10, 20))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.scrollTarget(now)).isEqualTo(PlanContract.ScrollTarget(570, 0f))
+        assertThat(viewModel.state.nowMinute(now)).isNull()
+    }
+
+    @Test
+    fun `블록이 없는 날의 스크롤 목표는 오전 9시가 맨 위다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        val now = LocalDateTime.of(DAY, LocalTime.of(10, 20))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.scrollTarget(now)).isEqualTo(PlanContract.ScrollTarget(540, 0f))
+    }
+
+    @Test
+    fun `+ 는 보고 있는 날짜로 열리고 시작 시각은 비고 소요시간은 15분이다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        assertThat(viewModel.uiState.value.add)
+            .isEqualTo(PlanAddUiState(day = DAY, today = DAY, startTime = null, estimatedMinutes = 15))
+    }
+
+    @Test
+    fun `지난 날을 보고 있어도 그 날짜로 열린다`() {
+        val viewModel = viewModel()
+        today = DAY.plusDays(1)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        assertThat(viewModel.uiState.value.add?.day).isEqualTo(DAY)
+        assertThat(viewModel.uiState.value.add?.today).isEqualTo(DAY.plusDays(1))
+    }
+
+    @Test
+    fun `날짜 줄에서 고른 날짜로 열린다 그날의 방출이 오기 전이어도 그렇다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        holdDay(tuesday)
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        assertThat(viewModel.uiState.value.add?.day).isEqualTo(tuesday)
+    }
+
+    @Test
+    fun `열려 있을 때 다시 열어도 고른 소요시간이 남는다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ChangeAddMinutes(45))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        assertThat(viewModel.uiState.value.add?.estimatedMinutes).isEqualTo(45)
+    }
+
+    @Test
+    fun `칩은 전날 당일 다음 날이면 어제 오늘 내일이고 그 밖의 날은 월일이다`() {
+        val chips = (-2L..2L).map { offset ->
+            today = DAY
+            val viewModel = viewModel()
+            today = DAY.minusDays(offset)
+            viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+            viewModel.uiState.value.add?.relativeDay
+        }
+
+        assertThat(chips)
+            .containsExactly(null, RelativeDay.YESTERDAY, RelativeDay.TODAY, RelativeDay.TOMORROW, null)
+            .inOrder()
+    }
+
+    @Test
+    fun `보내면 날짜 시작 시각 소요시간 알림을 쓰기 한 번으로 저장한다`() = runTest {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", "메모"))
+
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        coVerify(exactly = 1) { repository.addTask("제목", "메모", DAY, null, 15, null) }
+    }
+
+    @Test
+    fun `소요시간을 바꾸면 그 값으로 저장한다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ChangeAddMinutes(45))
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 1) { repository.addTask("제목", null, DAY, null, 45, null) }
+    }
+
+    @Test
+    fun `일정을 확정하면 날짜와 시작 시각이 바뀌고 소요시간은 그대로다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ChangeAddMinutes(45))
+
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(2), LocalTime.of(14, 30)))
+
+        assertThat(viewModel.uiState.value.add)
+            .isEqualTo(PlanAddUiState(day = DAY.plusDays(2), today = DAY, startTime = LocalTime.of(14, 30), estimatedMinutes = 45))
+    }
+
+    @Test
+    fun `시작 시각 없이 확정하면 이전에 고른 시작 시각이 비워진다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY, LocalTime.of(9, 0)))
+
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), null))
+
+        assertThat(viewModel.uiState.value.add?.day).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.uiState.value.add?.startTime).isNull()
+    }
+
+    @Test
+    fun `확정한 일정으로 보내면 그 날짜와 시작 시각으로 저장하고 has_start_time이 true다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(2), LocalTime.of(14, 30)))
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 1) { repository.addTask("제목", null, DAY.plusDays(2), LocalTime.of(14, 30), 15, null) }
+        verify(exactly = 1) {
+            analytics.logEvent("task_created", match { it["has_start_time"] == true && it["is_today"] == false })
+        }
+    }
+
+    @Test
+    fun `0시와 23시 59분도 확정한 날짜의 시각으로 저장한다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        val times = listOf(LocalTime.MIDNIGHT, LocalTime.of(23, 59))
+
+        times.forEach { time ->
+            viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+            viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), time))
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+        }
+
+        times.forEach { time ->
+            coVerify(exactly = 1) { repository.addTask("제목", null, DAY.plusDays(1), time, 15, null) }
+        }
+    }
+
+    @Test
+    fun `시트가 닫혀 있을 때의 일정 확정은 무시된다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY.plusDays(1), LocalTime.of(9, 0)))
+
+        assertThat(viewModel.uiState.value.add).isNull()
+    }
+
+    @Test
+    fun `오늘이 아닌 날짜로 보내도 저장이 끝나면 시트가 닫히고 다시 열 수 있다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        today = DAY.plusDays(1)
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        assertThat(viewModel.uiState.value.add).isNull()
+        verify(exactly = 1) { analytics.logEvent("task_created", match { it["is_today"] == false }) }
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        assertThat(viewModel.uiState.value.add?.day).isEqualTo(DAY)
+    }
+
+    @Test
+    fun `제목이 공백뿐이면 저장하지 않는다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("   ", "메모"))
+
+        coVerify(exactly = 0) { repository.addTask(any(), any(), any(), any(), any(), any()) }
+        assertThat(viewModel.uiState.value.add).isNotNull()
+    }
+
+    @Test
+    fun `저장 중 다시 보내도 한 번만 쓴다`() {
+        val viewModel = viewModel()
+        val gate = CompletableDeferred<Unit>()
+        coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } coAnswers {
+            gate.await()
+            AddedPlanTask("new", isReminderRejected = false)
+        }
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+        gate.complete(Unit)
+
+        coVerify(exactly = 1) { repository.addTask(any(), any(), any(), any(), any(), any()) }
+        assertThat(viewModel.uiState.value.add).isNull()
+    }
+
+    @Test
+    fun `저장이 실패하면 시트가 닫히고 메시지를 내며 계측하지 않는다`() = runTest {
+        val viewModel = viewModel()
+        val failure = IllegalStateException("disk")
+        coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } throws failure
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.uiState.value.add).isNull()
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `지난 알림으로 거절되면 시트가 닫히고 알림 문구를 낸다`() = runTest {
+        val viewModel = viewModel()
+        stubAdd(AddedPlanTask("new", isReminderRejected = true))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.uiState.value.add).isNull()
+    }
+
+    @Test
+    fun `저장이 끝난 뒤 다시 열어 보내면 한 번 더 쓴다`() {
+        val viewModel = viewModel()
+        stubAdd()
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 2) { repository.addTask(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `저장이 취소되면 실패 메시지도 계측도 없고 시트가 남는다`() = runTest {
+        val viewModel = viewModel()
+        coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } throws CancellationException("cancelled")
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+            expectNoEvents()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.uiState.value.add).isNotNull()
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `저장 성공 뒤 task_created를 source plan과 is_today has_start_time으로 보낸다`() {
+        val viewModel = viewModel()
+        stubAdd(AddedPlanTask("new", isReminderRejected = false))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("  제목 ", " 메모입니다 "))
+
+        val params = slot<Map<String, Any?>>()
+        verify(exactly = 1) { analytics.logEvent("task_created", capture(params)) }
+        assertThat(params.captured).containsExactlyEntriesIn(
+            mapOf(
+                "task_id" to "new",
+                "is_sample" to false,
+                "parent_id" to null,
+                "onboarding" to false,
+                "source" to "plan",
+                "size_at_creation" to 15,
+                "title_length" to 2,
+                "memo_length" to 5,
+                "is_today" to true,
+                "has_start_time" to false,
+            ),
+        )
+    }
+
+    @Test
+    fun `언제든지 줄은 고른 날에 배정되고 시작 시각이 없는 할 일만 저장소가 낸 순서대로 담는다`() {
+        val viewModel = viewModel(
+            task("b", order = 2),
+            task("timed", start = "09:00"),
+            task("prev", plannedFor = DAY.minusDays(1)),
+            task("a", order = 1),
+        )
+
+        assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("b", "a").inOrder()
+    }
+
+    @Test
+    fun `담을 할 일이 없으면 언제든지 줄은 null이다`() {
+        val viewModel = viewModel(task("timed", start = "09:00"), task("prev", plannedFor = DAY.minusDays(1)))
+
+        assertThat(viewModel.state.anytime).isNull()
+        assertThat(viewModel().state.anytime).isNull()
+    }
+
+    @Test
+    fun `카드가 하나면 완료 여부와 관계없이 토글이 없고 저장값이 접힘이어도 접히지 않는다`() {
+        collapsedFlow.value = true
+        val viewModel = viewModel(task("a"))
+
+        assertThat(viewModel.anytimeRow.showsToggle).isFalse()
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+
+        dayFlow(DAY).value = listOf(task("a", isDone = true))
+
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(0)
+        assertThat(viewModel.anytimeRow.showsToggle).isFalse()
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+    }
+
+    @Test
+    fun `카드가 둘 이상이면 접힘이 저장값을 따른다`() {
+        val viewModel = viewModel(task("a"), task("b"))
+
+        assertThat(viewModel.anytimeRow.showsToggle).isTrue()
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+
+        collapsedFlow.value = true
+
+        assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
+
+        collapsedFlow.value = false
+
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+    }
+
+    @Test
+    fun `남은 수는 완료한 할 일을 세지 않는다`() {
+        val viewModel = viewModel(task("a"), task("b"), task("c", isDone = true))
+
+        assertThat(viewModel.anytimeRow.tasks).hasSize(3)
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(2)
+        assertThat(viewModel.anytimeRow.showsToggle).isTrue()
+    }
+
+    @Test
+    fun `완료한 할 일만 있는 날도 줄이 있고 남은 수는 0이며 접을 수 있다`() {
+        collapsedFlow.value = true
+        val viewModel = viewModel(task("a", isDone = true), task("b", isDone = true))
+
+        assertThat(viewModel.anytimeRow.tasks).hasSize(2)
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(0)
+        assertThat(viewModel.anytimeRow.showsToggle).isTrue()
+        assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
+    }
+
+    @Test
+    fun `넷 중 셋을 완료해 남은 할 일이 하나여도 토글이 남아 접을 수 있다`() {
+        collapsedFlow.value = true
+        val viewModel = viewModel(task("a"), task("b", isDone = true), task("c", isDone = true), task("d", isDone = true))
+
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(1)
+        assertThat(viewModel.anytimeRow.showsToggle).isTrue()
+        assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
+    }
+
+    @Test
+    fun `날짜를 바꿔도 접힘 저장값이 유지된다`() {
+        collapsedFlow.value = true
+        val viewModel = viewModel(task("a"), task("b"))
+        val tuesday = DAY.plusDays(1)
+        dayFlow(tuesday).value = listOf(task("c", plannedFor = tuesday), task("d", plannedFor = tuesday))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.day).isEqualTo(tuesday)
+        assertThat(viewModel.state.anytimeCollapsed).isTrue()
+        assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("c", "d")
+        assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
+        coVerify(exactly = 0) { repository.setAnytimeCollapsed(any()) }
+    }
+
+    @Test
+    fun `ToggleAnytime은 저장값의 반대를 쓰고 스토어가 방출하기 전까지 state를 바꾸지 않는다`() {
+        val viewModel = viewModel(task("a"), task("b"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
+
+        coVerify(exactly = 1) { repository.setAnytimeCollapsed(true) }
+        assertThat(viewModel.state.anytimeCollapsed).isFalse()
+        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+
+        collapsedFlow.value = true
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
+
+        coVerify(exactly = 1) { repository.setAnytimeCollapsed(false) }
+        assertThat(viewModel.state.anytimeCollapsed).isTrue()
+    }
+
+    @Test
+    fun `접힘 쓰기가 실패하면 크래시 리포트만 남기고 state는 그대로다`() {
+        val failure = IllegalStateException("disk")
+        coEvery { repository.setAnytimeCollapsed(any()) } throws failure
+        val viewModel = viewModel(task("a"), task("b"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
+
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+        assertThat(viewModel.state.anytimeCollapsed).isFalse()
+    }
+
+    @Test
+    fun `접힘 쓰기 취소는 크래시 리포트로 남기지 않는다`() {
+        coEvery { repository.setAnytimeCollapsed(any()) } throws CancellationException("cancelled")
+        val viewModel = viewModel(task("a"), task("b"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
+
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `시작 시각 없는 할 일을 체크하면 그 행만 쓰고 source plan으로 계측하며 남은 수가 준다`() {
+        val viewModel = viewModel(task("timed", start = "09:00"), task("a"), task("b"))
+        coEvery { repository.setDone("a", DAY, true) } answers {
+            dayFlow(DAY).value = listOf(task("timed", start = "09:00"), task("a", isDone = true), task("b"))
+            true
+        }
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone(viewModel.anytimeRow.tasks.first().id))
+
+        coVerify(exactly = 1) { repository.setDone(any(), any(), any()) }
+        val event = statusChangedEvent()
+        assertThat(event).containsEntry("task_id", "a")
+        assertThat(event).containsEntry("source", "plan")
+        assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(1)
+    }
+
+    private val PlanViewModel.anytimeRow get() = checkNotNull(state.anytime)
+
+    private fun stubAdd(result: AddedPlanTask = AddedPlanTask("new", isReminderRejected = false)) {
+        coEvery { repository.addTask(any(), any(), any(), any(), any(), any()) } returns result
+    }
+
+    @Test
+    fun `다른 날 할 일을 열면 열람 계측 둘이 읽은 할 일의 샘플과 쪼갬 여부와 source plan을 싣는다`() {
+        val viewModel = editViewModel(parent.copy(id = "o1", isSample = true, plannedFor = DAY.minusDays(1)))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("o1"))
+
+        val expected = mapOf("task_id" to "o1", "is_sample" to true, "is_split" to true, "source" to "plan")
+        assertThat(single("task_detail_viewed")).containsExactlyEntriesIn(expected)
+        assertThat(single("todo_edit_opened")).containsExactlyEntriesIn(expected)
+    }
+
+    @Test
+    fun `지워졌거나 보관된 할 일은 시트를 열지도 계측하지도 않는다`() {
+        val viewModel = editViewModel()
+        coEvery { repository.getTaskDetail("gone") } returns null
+
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("gone"))
+
+        assertThat(viewModel.uiState.value.edit).isNull()
+        assertThat(events).isEmpty()
+    }
+
+    @Test
+    fun `같은 id로 다시 열면 다시 읽지 않고 편집 중인 초안을 지킨다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+
+        assertThat(viewModel.draft().title).isEqualTo("고친 제목")
+        coVerify(exactly = 1) { repository.getTaskDetail("p1") }
+        assertThat(eventsOf("task_detail_viewed")).hasSize(1)
+    }
+
+    @Test
+    fun `다른 할 일을 읽는 중에 원래 할 일로 돌아오면 늦게 온 결과가 초안을 덮지 않는다`() {
+        val slowRead = CompletableDeferred<PlanTaskDetail?>()
+        val viewModel = editViewModel()
+        coEvery { repository.getTaskDetail("p2") } coAnswers { slowRead.await() }
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p2"))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        slowRead.complete(detail("p2"))
+
+        assertThat(viewModel.draft().title).isEqualTo("고친 제목")
+    }
+
+    @Test
+    fun `다른 할 일을 읽는 중에 시트를 닫으면 늦게 온 결과가 시트를 다시 열지 않는다`() {
+        val slowRead = CompletableDeferred<PlanTaskDetail?>()
+        val viewModel = editViewModel()
+        coEvery { repository.getTaskDetail("p2") } coAnswers { slowRead.await() }
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p2"))
+        viewModel.handleIntent(PlanContract.Intent.ConfirmDiscard)
+        slowRead.complete(detail("p2"))
+
+        assertThat(viewModel.uiState.value.edit).isNull()
+        assertThat(eventsOf("task_detail_viewed").map { it["task_id"] }).containsExactly("p1")
+    }
+
+    @Test
+    fun `시트가 열린 동안 하루 목록이 다시 와도 시트와 초안은 그대로다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+
+        dayFlow(DAY).value = listOf(task("a"))
+
+        assertThat(viewModel.draft().title).isEqualTo("고친 제목")
+        assertThat(viewModel.uiState.value.tasks.map { it.id }).containsExactly("a")
+    }
+
+    @Test
+    fun `바뀐 것만 쓰고 수정 계측은 바뀐 필드와 source plan을 싣는다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftMemoChanged("  준비물  "))
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.updateDetails("p1", "p1", "준비물", 45) }
+        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+        coVerify(exactly = 0) { repository.addSubtask(any(), any()) }
+        val edit = single("task_edited")
+        assertThat(edit["fields"]).isEqualTo("memo")
+        assertThat(edit["memo_length"]).isEqualTo("준비물".length)
+        assertThat(edit["is_split"]).isEqualTo(true)
+        assertThat(edit["source"]).isEqualTo("plan")
+        assertThat(edit["elapsed_ms"] as Long).isAtLeast(0L)
+        assertThat(edit.values).doesNotContain("준비물")
+        assertThat(events.map { it.first }).containsExactly("task_edited")
+        assertThat(viewModel.uiState.value.edit).isNull()
+    }
+
+    @Test
+    fun `손대지 않았거나 원래 값으로 되돌린 초안은 쓰지도 계측하지도 않는다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleSubtask("s2"))
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleSubtask("s2"))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.getTaskDetail(any()) }
+        assertThat(events).isEmpty()
+        assertThat(viewModel.uiState.value.edit).isNull()
+    }
+
+    @Test
+    fun `열린 동안 지워진 할 일은 어떤 쓰기도 부르지 않고 계측과 안내도 없다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = editViewModel()
+        coEvery { repository.getTaskDetail("p1") } returnsMany listOf(parent, null)
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+        viewModel.handleIntent(PlanContract.Intent.DraftReminderChanged(LocalTime.NOON))
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleSubtask("s1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftUpdateSubtaskTitle("s2", "고친 단계"))
+        viewModel.handleIntent(PlanContract.Intent.DraftAddSubtask("새 단계"))
+        viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask("s2"))
+        events.clear()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+            expectNoEvents()
+        }
+
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+        coVerify(exactly = 0) { repository.addSubtask(any(), any()) }
+        coVerify(exactly = 0) { repository.setSubtaskDone(any(), any()) }
+        coVerify(exactly = 0) { repository.updateSubtaskTitle(any(), any()) }
+        coVerify(exactly = 0) { repository.delete(any()) }
+        assertThat(events).isEmpty()
+        assertThat(viewModel.uiState.value.edit).isNull()
+    }
+
+    @Test
+    fun `부모 완료는 저장 직전에 다시 읽은 행의 plannedFor로 쓴다`() {
+        val viewModel = editViewModel()
+        val moved = parent.copy(plannedFor = DAY.plusDays(1))
+        coEvery { repository.getTaskDetail("p1") } returnsMany listOf(parent, moved)
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setDone("p1", DAY.plusDays(1), true) }
+        coVerify(exactly = 0) { repository.setDone(any(), DAY, any()) }
+    }
+
+    @Test
+    fun `완료 쓰기가 바뀐 행이 없으면 상태 변경과 수정 계측을 보내지 않는다`() {
+        val viewModel = editViewModel()
+        coEvery { repository.setDone(any(), any(), any()) } returns false
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setDone("p1", DAY, true) }
+        assertThat(events).isEmpty()
+    }
+
+    @Test
+    fun `전날과 내일 할 일의 알림은 그 할 일의 plannedFor 날짜 위의 시각으로 저장한다`() {
+        listOf(DAY.minusDays(1), DAY.plusDays(1)).forEach { planned ->
+            val id = "r$planned"
+            val viewModel = editViewModel(detail(id, plannedFor = planned))
+            listOf(LocalTime.of(15, 0), LocalTime.of(2, 0)).forEach { time ->
+                val expected = planned.atTime(time).atZone(ZoneId.systemDefault()).toInstant()
+                viewModel.handleIntent(PlanContract.Intent.OpenTask(id))
+                viewModel.handleIntent(PlanContract.Intent.DraftReminderChanged(time))
+                assertThat(viewModel.draft().remindAt).isEqualTo(expected)
+
+                viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+                coVerify(exactly = 1) { repository.setRemindAt(id, expected) }
+            }
+        }
+    }
+
+    @Test
+    fun `알림을 정하면 reminder_set을 출처 없이 보내고 지우면 reminder_cancelled를 보낸다`() {
+        val viewModel = editViewModel(detail("r1", remindAt = null))
+        val expected = DAY.atTime(15, 0).atZone(ZoneId.systemDefault()).toInstant()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftReminderChanged(LocalTime.of(15, 0)))
+
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        assertThat(single("reminder_set")).containsExactly(
+            "task_id", "r1",
+            "is_sample", false,
+            "reservation_id", "r1:${expected.toEpochMilli()}",
+            "previous_reservation_id", null,
+            "scheduled_at_ms", expected.toEpochMilli(),
+            "previous_scheduled_at_ms", null,
+        )
+
+        val withReminder = editViewModel(detail("r2", remindAt = expected))
+        withReminder.handleIntent(PlanContract.Intent.OpenTask("r2"))
+        withReminder.handleIntent(PlanContract.Intent.DraftReminderChanged(null))
+        withReminder.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setRemindAt("r2", null) }
+        assertThat(single("reminder_cancelled")["task_id"]).isEqualTo("r2")
+    }
+
+    @Test
+    fun `지난 시각의 알림은 스낵바만 띄우고 함께 저장한 메모만 기록한다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = editViewModel()
+        coEvery { repository.setRemindAt(any(), any()) } returns false
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftReminderChanged(LocalTime.NOON))
+        viewModel.handleIntent(PlanContract.Intent.DraftMemoChanged("메모"))
+        events.clear()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+            assertThat(awaitItem())
+                .isEqualTo(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_reminder_past)))
+            expectNoEvents()
+        }
+
+        assertThat(single("task_edited")["fields"]).isEqualTo("memo")
+        assertThat(events.map { it.first }).containsExactly("task_edited")
+    }
+
+    @Test
+    fun `다른 날 할 일의 상태를 시트에서 바꾸면 그 할 일의 샘플과 쪼갬 값과 source plan으로 기록한다`() {
+        val viewModel = editViewModel(parent.copy(id = "o1", isSample = true, plannedFor = DAY.plusDays(1)))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("o1"))
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setDone("o1", DAY.plusDays(1), true) }
+        val params = single("task_status_changed")
+        assertThat(params["task_id"]).isEqualTo("o1")
+        assertThat(params["is_sample"]).isEqualTo(true)
+        assertThat(params["is_split"]).isEqualTo(true)
+        assertThat(params["subtask_count"]).isEqualTo(2)
+        assertThat(params["source"]).isEqualTo("plan")
+    }
+
+    @Test
+    fun `시트 저장은 부모와 기존 하위의 완료 변경을 전이 전 값으로 찍는다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleSubtask("s1"))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        val statusEvents = eventsOf("task_status_changed")
+        assertThat(statusEvents).hasSize(2)
+        assertThat(statusEvents.single { it["task_id"] == "p1" }).containsExactly(
+            "task_id", "p1",
+            "is_sample", false,
+            "parent_id", null,
+            "from", "active",
+            "to", "done",
+            "size_at_creation", 45,
+            "is_split", true,
+            "subtask_count", 2,
+            "completed_subtasks", 1,
+            "source", "plan",
+        )
+        assertThat(statusEvents.single { it["task_id"] == "s1" }).containsExactly(
+            "task_id", "s1",
+            "is_sample", false,
+            "parent_id", "p1",
+            "from", "done",
+            "to", "active",
+            "size_at_creation", 10,
+            "is_split", false,
+            "subtask_count", 0,
+            "completed_subtasks", 0,
+            "source", "plan",
+        )
+    }
+
+    @Test
+    fun `새 하위 할 일은 실제 저장 id로 생성과 완료를 기록한다`() {
+        coEvery { repository.addSubtask("p1", "새 단계") } returns "persisted-child"
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.DraftAddSubtask("  새 단계  "))
+        val temporaryId = viewModel.draft().subtasks.last().id
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleSubtask(temporaryId))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        assertThat(single("task_created")).containsExactly(
+            "task_id", "persisted-child",
+            "is_sample", false,
+            "parent_id", "p1",
+            "onboarding", false,
+            "source", "manual",
+            "size_at_creation", null,
+            "title_length", "새 단계".length,
+            "memo_length", 0,
+        )
+        val status = single("task_status_changed")
+        assertThat(status["task_id"]).isEqualTo("persisted-child")
+        assertThat(status["parent_id"]).isEqualTo("p1")
+        assertThat(status["to"]).isEqualTo("done")
+        assertThat(status["source"]).isEqualTo("plan")
+        assertThat(single("task_edited")["fields"]).isEqualTo("subtask_added")
+        assertThat(events.flatMap { it.second.values }).doesNotContain(temporaryId)
+        coVerify(exactly = 1) { repository.addSubtask("p1", "새 단계") }
+        coVerify(exactly = 1) { repository.setSubtaskDone("persisted-child", true) }
+    }
+
+    @Test
+    fun `새 하위 행 삽입과 완료 쓰기가 끝나기 전에는 저장 계측이 없다`() {
+        val doneWritten = CompletableDeferred<Unit>()
+        coEvery { repository.addSubtask("p1", "단계") } returns "persisted"
+        val viewModel = editViewModel()
+        coEvery { repository.setSubtaskDone("persisted", true) } coAnswers { doneWritten.await() }
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftAddSubtask("단계"))
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleSubtask(viewModel.draft().subtasks.last().id))
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+        assertThat(events).isEmpty()
+        doneWritten.complete(Unit)
+
+        assertThat(single("task_created")["task_id"]).isEqualTo("persisted")
+        assertThat(single("task_status_changed")["task_id"]).isEqualTo("persisted")
+        assertThat(single("task_edited")["fields"]).isEqualTo("subtask_added")
+    }
+
+    @Test
+    fun `후속 쓰기가 실패하면 생성 완료 편집 성공 계측을 남기지 않는다`() {
+        coEvery { repository.addSubtask("p1", "단계") } returns "persisted"
+
+        assertThrows(IllegalStateException::class.java) {
+            kotlinx.coroutines.test.runTest {
+                val viewModel = editViewModel()
+                coEvery { repository.setSubtaskDone("persisted", true) } throws IllegalStateException("write failed")
+                viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+                viewModel.handleIntent(PlanContract.Intent.DraftAddSubtask("단계"))
+                viewModel.handleIntent(PlanContract.Intent.DraftToggleSubtask(viewModel.draft().subtasks.last().id))
+                events.clear()
+                viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+                advanceUntilIdle()
+            }
+        }
+
+        assertThat(events).isEmpty()
+    }
+
+    @Test
+    fun `초안에서 추가 뒤 지운 하위 행과 공백 제목은 수정으로 세지 않는다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftAddSubtask("단계"))
+        viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask(viewModel.draft().subtasks.last().id))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("  "))
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 2) { repository.getTaskDetail("p1") }
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        assertThat(events).isEmpty()
+    }
+
+    @Test
+    fun `VM이 지워져도 저장의 순차 쓰기를 끝낸다`() {
+        val titleWritten = CompletableDeferred<Unit>()
+        val viewModel = editViewModel()
+        coEvery { repository.updateDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleSubtask("s2"))
+
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+        viewModel.viewModelScope.cancel()
+        titleWritten.complete(Unit)
+
+        coVerify(exactly = 1) { repository.setSubtaskDone("s2", true) }
+    }
+
+    @Test
+    fun `삭제는 시트를 닫고 다시 읽어 있을 때만 지운다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DeleteFromEdit)
+
+        assertThat(viewModel.uiState.value.edit).isNull()
+        coVerify(exactly = 1) { repository.delete("p1") }
+
+        coEvery { repository.getTaskDetail("p1") } returnsMany listOf(parent, null)
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DeleteFromEdit)
+
+        coVerify(exactly = 1) { repository.delete("p1") }
+    }
+
+    @Test
+    fun `VM이 지워져도 삭제 쓰기를 끝낸다`() {
+        val deleteGate = CompletableDeferred<Unit>()
+        var deleted = false
+        val viewModel = editViewModel()
+        coEvery { repository.delete("p1") } coAnswers {
+            deleteGate.await()
+            deleted = true
+        }
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DeleteFromEdit)
+        viewModel.viewModelScope.cancel()
+        deleteGate.complete(Unit)
+
+        assertThat(deleted).isTrue()
+    }
+
+    @Test
+    fun `쪼개기는 초안의 하위 유무로 출처를 나눠 챗 키로 이동한다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = editViewModel()
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+            viewModel.handleIntent(PlanContract.Intent.SplitTask)
+            assertThat(awaitItem()).isEqualTo(
+                PlanContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split_more")),
+            )
+            assertThat(viewModel.uiState.value.edit).isNull()
+
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+            viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask("s1"))
+            viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask("s2"))
+            viewModel.handleIntent(PlanContract.Intent.SplitTask)
+            assertThat(awaitItem()).isEqualTo(
+                PlanContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split")),
+            )
+        }
+    }
+
+    @Test
+    fun `설명용 할 일의 쪼개기는 id 없이 splitIntro로 챗 키를 만든다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = editViewModel(parent.copy(isSample = true))
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+            viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask("s1"))
+            viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask("s2"))
+            viewModel.handleIntent(PlanContract.Intent.SplitTask)
+
+            assertThat(awaitItem()).isEqualTo(
+                PlanContract.SideEffect.Navigate(ChatRoute(splitIntro = true, source = "detail_split")),
+            )
+        }
+    }
+
+    @Test
+    fun `쪼개기는 저장이 끝난 뒤에야 이동하고 시트는 바로 닫힌다`() = kotlinx.coroutines.test.runTest {
+        val titleWritten = CompletableDeferred<Unit>()
+        val viewModel = editViewModel()
+        coEvery { repository.updateDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+            viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+            viewModel.handleIntent(PlanContract.Intent.SplitTask)
+
+            assertThat(viewModel.uiState.value.edit).isNull()
+            expectNoEvents()
+
+            titleWritten.complete(Unit)
+            assertThat(awaitItem()).isEqualTo(
+                PlanContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split_more")),
+            )
+        }
+        coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }
+    }
+
+    @Test
+    fun `작업 시작은 저장이 끝난 뒤에야 타이머 키로 이동하고 시트는 바로 닫힌다`() = kotlinx.coroutines.test.runTest {
+        val titleWritten = CompletableDeferred<Unit>()
+        val viewModel = editViewModel()
+        coEvery { repository.updateDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+            viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+            viewModel.handleIntent(PlanContract.Intent.StartFocusTimer)
+
+            assertThat(viewModel.uiState.value.edit).isNull()
+            expectNoEvents()
+
+            titleWritten.complete(Unit)
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(TimerRoute(taskId = "p1")))
+        }
+        coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }
+    }
+
+    @Test
+    fun `저장 직전 재확인에서 지워진 할 일은 쓰지도 이동하지도 않는다`() = kotlinx.coroutines.test.runTest {
+        val viewModel = editViewModel()
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+            viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+            coEvery { repository.getTaskDetail("p1") } returns null
+            viewModel.handleIntent(PlanContract.Intent.StartFocusTimer)
+
+            assertThat(viewModel.uiState.value.edit).isNull()
+            expectNoEvents()
+        }
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `CloseEdit은 바뀐 초안도 확인 없이 닫고 쓰기도 계측도 하지 않는다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+        events.clear()
+
+        viewModel.handleIntent(PlanContract.Intent.CloseEdit)
+
+        assertThat(viewModel.uiState.value.edit).isNull()
+        coVerify(exactly = 1) { repository.getTaskDetail(any()) }
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        assertThat(events).isEmpty()
+    }
+
+    @Test
+    fun `바뀐 초안을 닫으려 하면 확인을 먼저 묻고 취소하면 시트가 남고 버리면 닫힌다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+
+        viewModel.handleIntent(PlanContract.Intent.RequestCloseEdit)
+        assertThat(checkNotNull(viewModel.uiState.value.edit).isDiscardDialogVisible).isTrue()
+
+        viewModel.handleIntent(PlanContract.Intent.DismissDiscardPrompt)
+        assertThat(checkNotNull(viewModel.uiState.value.edit).isDiscardDialogVisible).isFalse()
+
+        viewModel.handleIntent(PlanContract.Intent.RequestCloseEdit)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmDiscard)
+        assertThat(viewModel.uiState.value.edit).isNull()
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `바뀌지 않은 시트는 확인 없이 닫힌다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+
+        viewModel.handleIntent(PlanContract.Intent.RequestCloseEdit)
+
+        assertThat(viewModel.uiState.value.edit).isNull()
+    }
+
+    private fun editViewModel(stored: PlanTaskDetail = parent): PlanViewModel {
+        coEvery { repository.getTaskDetail(stored.id) } returns stored
+        coEvery { repository.setDone(any(), any(), any()) } returns true
+        coEvery { repository.setRemindAt(any(), any()) } returns true
+        return viewModel()
+    }
+
+    private fun PlanViewModel.draft(): PlanTaskDetail = checkNotNull(uiState.value.edit).draft
+
+    private fun eventsOf(type: String) = events.filter { it.first == type }.map { it.second }
+
+    private fun single(type: String) = eventsOf(type).single()
+
+    private fun detail(
+        id: String,
+        plannedFor: LocalDate = DAY,
+        isSample: Boolean = false,
+        estimated: Int? = null,
+        remindAt: Instant? = null,
+        subtasks: List<PlanSubtask> = emptyList(),
+    ) = PlanTaskDetail(
+        id = id,
+        title = id,
+        memo = null,
+        estimatedMinutes = estimated,
+        isDone = false,
+        remindAt = remindAt,
+        plannedFor = plannedFor,
+        focusedSeconds = 0,
+        isSample = isSample,
+        subtasks = subtasks,
+    )
+
+    private fun subtask(id: String, isDone: Boolean, estimated: Int?) =
+        PlanSubtask(id = id, title = id, isDone = isDone, estimatedMinutes = estimated)
 
     private fun statusChangedEvent(): Map<String, Any?> {
         val params = slot<Map<String, Any?>>()
         verify(exactly = 1) { analytics.logEvent("task_status_changed", capture(params)) }
         return params.captured
     }
+
+    private fun weekFrom(monday: LocalDate) = (0L..6L).map { monday.plusDays(it) }
 
     private fun heightOf(minutes: Int) = minutes * 52f / 60f - 4f
 

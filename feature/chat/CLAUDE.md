@@ -14,7 +14,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - **[더 쪼개기]는 카드를 교체하지 않는다** — 답은 새 카드로 뒤에 붙고, 누르는 순간 그 카드가 `superseded`로 잠긴다. AI 응답 중이면 전송이 무시되므로 잠그지도 않는다. 요청이 실패하면 잠긴 카드만 남고 다시 요청하는 것이 회복 경로다.
 - 할 일을 쓰는 write는 전부 `launchWrite`를 거친다(한 번에 하나 — 근거는 `writeInFlight` 주석).
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `dump#{n}` · `split#{parentId}#{n}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼(`chat_pointer.turn_seq`)에 살아 프로세스 데스 뒤에도 0부터 다시 세지 않는다.
-- 카드 초안 편집 `ChatTaskEditSheet`는 **순수 UI**라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. `feature:todo`의 같은 화면(휠 팝업 2종 포함)의 복제이고, 세 번째 소비처가 생기면 `core:ui` 승격 후보다. 쏟아내기 카드는 수정 표면이 없다.
+- 카드 초안 편집 `ChatTaskEditSheet`는 **순수 UI**라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. `feature:todo`의 같은 화면의 복제라 휠 팝업 2종도 private이고 `core:ui` `ClockWheelPopup`을 쓰지 않는다. 쏟아내기 카드는 수정 표면이 없다.
 
 ## 대화 기록 보관
 - 정본은 **피처 소유 Room**(`ChatDatabase`, `untangle_chat.db`). 화면은 `observeConversation(limit)` 구독이 준 창(`SessionHistoryUiState`)만 읽고, ViewModel은 저장소에 쓰기만 한다.
@@ -22,7 +22,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - **전사에 보이는 것은 전부 저장한다**(카드의 체크/편집/저장 상태·시스템 라인 포함). 저장하지 않는 것은 live 마커(`Typing`, `activeSegment`)뿐이다. payload는 `MessageUiState`의 JSON이고 **각 서브타입의 `@SerialName`이 저장 계약**이다(기본 판별자가 클래스 전체 이름이라 리네임·패키지 이동이 저장 행을 깨뜨린다). 그래서 **히스토리에 실리는 카피는 리소스가 아니라 코드 상수**(`contract/constants/PresetMessages.kt`)이고, 은퇴시킬 때는 리터럴이 아니라 strings.xml 키를 지운다.
 - 되돌리기 확인은 새 `conversation_id`를 만들어 포인터를 옮기고 옛 대화 행은 남긴다 — 새 대화의 `turn#n`이 옛 id와 겹치므로 👍·신고 표시를 함께 비운다.
 - `chat_pointer.kind`는 PK이고 chat이 읽고 쓰는 값은 `1` 하나다 — 다른 값의 행은 읽지도 지우지도 않는다.
-- **세션 소실(계정 삭제·강제 로그아웃)이 이 DB를 비우는 신호이고 판정은 이 피처가 한다.** `ChatHistoryWipe.start()`가 `UserPreferencesDataSource.session`이 null이면 `clearAllTables()`한다 — 전이가 아니라 **상태** 판정이라 비우기 전에 프로세스가 죽어도 다음 콜드 스타트가 마저 비운다. `tasks`는 강제 로그아웃에서 남는다.
+- **세션 소실(계정 삭제·강제 로그아웃)이 이 DB를 비우는 신호이고 판정은 이 피처가 한다.** `ChatHistoryWipe.start()`가 `TokenManager.authState`가 `Unauthenticated`이면 `clearAllTables()`한다(`Loading`은 거른다) — 전이가 아니라 **상태** 판정이라 비우기 전에 프로세스가 죽어도 다음 실행의 하이드레이션(Activity 진입의 `TokenManager.start()`) 뒤 마저 비운다. `tasks`는 강제 로그아웃에서 남는다.
 - **구독 중인 대화의 포인터가 사라지면 VM은 구독을 놓고 State를 새로 만든다**(`Event.ConversationCleared`) — wipe를 넘어 산 VM이 옛 `conversationId`를 쥐면 다음 진입이 대화를 다시 열지 않고 발화가 포인터 없는 행에 쌓여 화면에 뜨지 않는다.
 - 이 DB는 chat만 읽고 쓰며 `tasks`와 조인하지 않는다 — 다른 피처가 필요로 하는 순간 `core:database`로 올린다. 스키마는 `feature/chat/schemas/`로 export하고 `core:database`와 같은 마이그레이션 정책을 따른다.
 
@@ -51,7 +51,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 ## 여기 두는 것
 - **public은 둘뿐**: `ChatSheet` · `ChatHistoryWipe`(app은 `onCreate`에서 `start()`만 부르고 언제 비울지는 모른다). 나머지 전부 `internal`.
 - `domain/` — `model/` · `repository/`(인터페이스). `usecase/`는 두지 않는다 — ViewModel이 Repository를 직접 주입받는다.
-  - `TaskStatus`는 todo의 enum과 브리지 없이 따로 두고 **저장 표현**(소문자 `'active'|'done'|'archived'`, `data/mapper/TaskMapper.kt`)만 맞춘다. 중요도는 chat이 읽지도 쓰지도 않아 enum이 없다.
+  - `TaskStatus`는 todo의 enum과 브리지 없이 따로 두고 **저장 표현**(소문자 `'active'|'done'|'archived'`, `data/mapper/TaskMapper.kt`)만 맞춘다.
 - `data/repository/` — `ChatRepositoryImpl`이 core:database `TaskDao`(할 일 SSOT) · 피처 소유 `ChatConversationDao` · `ChatRemoteDataSource`를 조합한다. **시각 스탬프·ACL·에러 번역이 이 경계에서 종료**된다. 신고는 형제 `ReportRepositoryImpl`.
   - `applyTurn`은 한 트랜잭션이고 실제로 새로 삽입한 행의 메타데이터를 반환한다(신규 판정은 `TaskDao.insertIfAbsent` 성공 — soft-delete 복구·중복은 신규가 아니다). **`sent`가 기준선**이다 — 응답에 없는 항목은 손대지 않고(서버는 빼는 방식으로 삭제를 표현하지 않는다), 대기 중 사용자가 지운 항목은 되살리지 않으며, 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다(D8: 제목·메모·소요 시간·알림 축별, 근거는 그 자리 주석). **반영 경로는 `TaskDao.updateSnapshot` 하나**이고 시간만 따로 저장하는 경로는 두지 않는다.
   - `CrashReporter` non-fatal은 원격 호출의 예상 못한 residual 실패만 보고한다(분류는 그 자리 주석).
@@ -62,7 +62,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - 알림 예약 — `feature:notification`이 `TaskDao.observeRemindable()`을 구독해 `remind_at` 변경에 스스로 재동기화한다.
 
 ## 의존성
-- convention 주입(`core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`) 외 명시 선언: `core:database`(`TaskDao` 직접 소비) · `core:network`(+`retrofit-core`·`kotlinx-serialization-json`) · `core:datastore`(`ChatHistoryWipe`의 세션 관찰 — 읽기 전용).
+- convention 주입(`core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`) 외 명시 선언: `core:database`(`TaskDao` 직접 소비) · `core:network`(+`retrofit-core`·`kotlinx-serialization-json`) · `core:auth`(`ChatHistoryWipe`의 `authState` 관찰).
 
 ## 관례
 - chat은 leaf라 **dismiss를 발화하지 않는다**(저장 = 대화 지속, 닫기 = 시트의 스와이프/스크림/백프레스). `SideEffect`는 `ReportDone`·`ShowMessage` 둘이고 둘 다 시트를 유지한다.

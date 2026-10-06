@@ -7,11 +7,9 @@
 |---|---|
 | `base/` | `BaseContract`(State·Intent·ReducerEvent·SideEffect 마커) + `BaseViewModel` |
 | `time/Timestamps.kt` | DB `tasks` 시각 컬럼용 UTC ISO-8601 밀리초 포맷(`utcNowIsoMillis`·`Instant.toUtcIsoMillis`) |
-| `time/LogicalDay.kt` | 하루 경계 = 자정(기기 시간대의 달력 날짜). **로컬 벽시계 축**(`planned_for`·`due_date`와 같은 축, UTC 스탬프와 다름). 알림을 켤 때 채우는 기본 시각 `defaultReminderTime`(다음 정각, 23시대는 23:59)와 할 일 시작 시각의 저장·전송 키 `LocalTime.toPlannedTimeKey`(`HH:mm`, 초 이하 버림 — 서버가 초를 422로 거절한다)도 여기 둔다 |
+| `time/LogicalDay.kt` | 하루 경계 = 자정(기기 시간대의 달력 날짜). **로컬 벽시계 축**(`planned_for`·`due_date`와 같은 축, UTC 스탬프와 다름). 알림을 켤 때 채우는 기본 시각 `defaultReminderTime`(다음 정각, 23시대는 23:59)와 할 일 시작 시각의 저장·전송 키 `LocalTime.toPlannedTimeKey`(`HH:mm`, 초 이하 버림 — 서버가 초를 422로 거절한다)도 여기 둔다. 날짜와 벽시계 시각 → 실제 시각은 `LocalDate.atWallClock(time, zone)` 하나이고(0시~23시 59분 모두 그 날짜 위), `atLogicalToday`가 이것에 위임한다 |
 | `ui/UiText.kt` | 문구를 **해석하지 않고** 나르는 seam(`Res`/`Raw`·`uiText()`). `Raw`는 리소스가 없는 서버 문장 전용 |
 | `result/RunCatchingCancellable.kt` | suspend 블록용 `runCatching` — 취소를 실패로 접지 않는다 |
-| `legal/LegalLinks.kt` | 약관·처리방침·문의 URL(양 플랫폼 + 스토어 콘솔 공용) |
-| `device/DeviceInfo.kt` | 서버 세션에 붙는 기기 설명 문자열 |
 
 국소 제약과 근거는 각 파일 KDoc에 있다(여기 옮겨 적지 않는다). 포맷·경계 불변식은 `src/test`의 `TimestampsTest`·`LogicalDayTest`·`UiTextTest`·`BaseViewModelTest`가 고정한다.
 
@@ -23,6 +21,7 @@
 
 ## 여기 두지 않는 것
 - 도메인 타입 — **예외 없이 피처 `domain/` 소유**(값 enum도 마찬가지, 계약 §1.5).
+- 일부 모듈만 쓰는 상수(법적 문서 URL `LegalLinks`·기기 설명 `DEVICE_INFO`) — 소비 모듈이 각자 선언하고, 맞춰야 할 사본은 그 자리 주석이 가리킨다.
 - Compose·테마·컴포넌트 → `core:designsystem`/`core:ui`. 데이터 접근·DB·네트워크 → 피처 `data/`·`core:database`·`core:network`. 화면 전용 상태/인텐트 → 그 피처 `presentation/`.
 - **`res/`** — 이 모듈은 리소스를 정의하지도 해석하지도 않는다(compose-free). `UiText.Res`가 나르는 id는 전부 소유 모듈(피처·core:ui/designsystem)의 것이고, 해석은 `core:ui`의 `asString()`/`resolve()`다.
 

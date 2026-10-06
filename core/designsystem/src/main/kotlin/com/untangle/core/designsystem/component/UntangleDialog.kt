@@ -30,7 +30,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 
 /**
  * **디자인 정본 부재** — "[Design] UX-UI" Figma에 title/body/buttons 다이얼로그 컴포넌트가 없어
- * (Etc/Dialogue는 토스트 pill → [UntangleDialogueChip]) 이 표면은 앱이 임의 설계한 임시안이다.
+ * (Etc/Dialogue는 토스트 pill) 이 표면은 앱이 임의 설계한 임시안이다.
  * 디자이너 다이얼로그 도착 시 재정합(`docs/design/designer-token-mapping-confirmation.md`).
  *
  * @param dismissOnOutside `false`면 바깥 탭·뒤로가기를 무시한다 — 두 선택지가 서로 다른 결과를

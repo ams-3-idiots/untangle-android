@@ -109,8 +109,6 @@ internal interface TodoContract {
 
         data object CloseMenu : Intent
 
-        data object OpenArchive : Intent
-
         data object OpenSettings : Intent
 
         data object ConsiderAutoOpenChat : Intent

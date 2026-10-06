@@ -36,6 +36,7 @@ import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EstimatePickerChip
+import com.untangle.core.ui.component.MemoToggleChip
 import com.untangle.feature.todo.R
 import java.time.LocalTime
 import kotlinx.coroutines.flow.first
@@ -60,7 +61,7 @@ internal fun AddTodoSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val titleFocus = remember { FocusRequester() }
     val memoFocus = remember { FocusRequester() }
-    // 칩 탭만 세우는 1회성 요청 — memoVisible 키의 LaunchedEffect였다면 프로세스 데스 복원 때도
+    // 칩 탭만 세우는 1회성 요청 — memoVisible 키의 LaunchedEffect였다면 구성 변경 복원 때도
     // 발화해 아래 제목 포커스와 경합한다.
     var pendingMemoFocus by remember { mutableStateOf(false) }
 

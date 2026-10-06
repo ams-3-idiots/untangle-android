@@ -1,0 +1,207 @@
+package com.untangle.feature.plan.presentation.contract
+
+import androidx.navigation3.runtime.NavKey
+import com.untangle.core.common.base.BaseContract
+import com.untangle.core.common.ui.UiText
+import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.presentation.contract.state.AnytimeUiState
+import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
+import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
+import com.untangle.feature.plan.presentation.contract.state.anytimeUiState
+import com.untangle.feature.plan.presentation.util.BlockPlacement
+import com.untangle.feature.plan.presentation.util.blockHeightDp
+import com.untangle.feature.plan.presentation.util.blockTopDp
+import com.untangle.feature.plan.presentation.util.placeBlocks
+import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
+import com.untangle.feature.plan.presentation.util.weekOf
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+private const val NOW_LINE_VIEWPORT_FRACTION = 1f / 3f
+private const val DEFAULT_SCROLL_MINUTE = 9 * 60
+
+internal interface PlanContract {
+    // selectedDay는 누르는 즉시 바뀌고, day는 tasks가 속한 날이라 DB 방출이 올 때 tasks와 함께 바뀐다.
+    data class State(
+        val today: LocalDate,
+        val selectedDay: LocalDate = today,
+        val day: LocalDate = today,
+        val tasks: List<PlanTask> = emptyList(),
+        val datesWithTasks: Set<LocalDate> = emptySet(),
+        val savedScroll: SavedScroll? = null,
+        val add: PlanAddUiState? = null,
+        val edit: PlanEditUiState? = null,
+        // 프로세스마다 달라 입력 시트의 rememberSaveable 키를 가른다 — add는 프로세스 데스 뒤 null로 시작하는데
+        // 시트 상태만 복원되면 죽기 전 초안과 열린 날짜 시트가 다음 열림에 되살아난다.
+        val addSheetKey: Long = System.nanoTime(),
+        // addSheetKey와 같은 이유로 수정 시트의 하위 할 일 입력·삭제 확인이 다음 열림에 되살아나지 않게 한다.
+        val editSheetKey: Long = System.nanoTime(),
+        val anytimeCollapsed: Boolean = false,
+    ) : BaseContract.State {
+        val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
+
+        val anytime: AnytimeUiState? get() = anytimeUiState(day, tasks, anytimeCollapsed)
+
+        val weekDays: List<WeekDay>
+            get() = weekOf(today).map { date ->
+                WeekDay(
+                    date = date,
+                    isToday = date == today,
+                    isPast = date < today,
+                    isSelected = date == selectedDay,
+                    hasDot = date in datesWithTasks && date != selectedDay,
+                )
+            }
+
+        val restoredScrollPx: Int? get() = savedScroll?.takeIf { it.day == day }?.px
+
+        fun nowMinute(now: LocalDateTime): Int? =
+            if (now.toLocalDate() == day) now.hour * 60 + now.minute else null
+
+        fun scrollTarget(now: LocalDateTime): ScrollTarget {
+            nowMinute(now)?.let { return ScrollTarget(it, NOW_LINE_VIEWPORT_FRACTION) }
+            val firstStart = placeBlocks(day, tasks).firstOrNull()?.startMinute ?: DEFAULT_SCROLL_MINUTE
+            return ScrollTarget(firstStart, 0f)
+        }
+    }
+
+    data class SavedScroll(val day: LocalDate, val px: Int)
+
+    data class WeekDay(
+        val date: LocalDate,
+        val isToday: Boolean,
+        val isPast: Boolean,
+        val isSelected: Boolean,
+        val hasDot: Boolean,
+    )
+
+    data class ScrollTarget(val minute: Int, val viewportFraction: Float)
+
+    data class TimelineBlock(
+        val taskId: String,
+        val title: String,
+        val isDone: Boolean,
+        val subtaskCount: Int,
+        val completedSubtaskCount: Int,
+        val topDp: Float,
+        val heightDp: Float,
+        val column: Int,
+        val columnCount: Int,
+        val showsSubtaskMeta: Boolean,
+    )
+
+    sealed interface Intent : BaseContract.Intent {
+        data object Resumed : Intent
+
+        data class SelectDay(val day: LocalDate) : Intent
+
+        data class ToggleDone(val taskId: String) : Intent
+
+        data class SaveScroll(val day: LocalDate, val px: Int) : Intent
+
+        data object OpenSettings : Intent
+
+        data object OpenAdd : Intent
+
+        data object CloseAdd : Intent
+
+        data class ChangeAddMinutes(val minutes: Int?) : Intent
+
+        data class SubmitAdd(val title: String, val memo: String?) : Intent
+
+        data class ConfirmAddSchedule(val day: LocalDate, val startTime: LocalTime?) : Intent
+        data object ToggleAnytime : Intent
+
+        data class OpenTask(val id: String) : Intent
+
+        data class DraftTitleChanged(val title: String) : Intent
+
+        data class DraftMemoChanged(val memo: String) : Intent
+
+        data class DraftMinutesChanged(val minutes: Int?) : Intent
+
+        data class DraftReminderChanged(val at: LocalTime?) : Intent
+
+        data object DraftToggleDone : Intent
+
+        data class DraftAddSubtask(val title: String) : Intent
+
+        data class DraftUpdateSubtaskTitle(val id: String, val title: String) : Intent
+
+        data class DraftToggleSubtask(val id: String) : Intent
+
+        data class DraftDeleteSubtask(val id: String) : Intent
+
+        data object SaveEdit : Intent
+
+        data object RequestCloseEdit : Intent
+
+        /** 확인 없이 닫는다 — 되돌릴 값이 있는지 묻는 경로는 [RequestCloseEdit]다. */
+        data object CloseEdit : Intent
+
+        data object ConfirmDiscard : Intent
+
+        data object DismissDiscardPrompt : Intent
+
+        data object SplitTask : Intent
+
+        data object StartFocusTimer : Intent
+
+        data object DeleteFromEdit : Intent
+    }
+
+    sealed interface Event : BaseContract.ReducerEvent {
+        data class DayLoaded(val day: LocalDate, val tasks: List<PlanTask>) : Event
+
+        data class DaySelected(val day: LocalDate) : Event
+
+        data class TodayRefreshed(val today: LocalDate) : Event
+
+        data class DatesWithTasksLoaded(val dates: Set<LocalDate>) : Event
+
+        data class ScrollSaved(val day: LocalDate, val px: Int) : Event
+
+        data class AddOpened(val add: PlanAddUiState) : Event
+
+        data object AddClosed : Event
+
+        data class AddMinutesChanged(val minutes: Int?) : Event
+
+        data class AddScheduleChanged(val day: LocalDate, val startTime: LocalTime?) : Event
+        data class AnytimeCollapsedLoaded(val collapsed: Boolean) : Event
+
+        data class EditOpened(val edit: PlanEditUiState) : Event
+
+        data object EditClosed : Event
+
+        data class DraftChanged(val draft: PlanTaskDetail) : Event
+
+        data object DiscardPromptOpened : Event
+
+        data object DiscardPromptClosed : Event
+    }
+
+    sealed interface SideEffect : BaseContract.SideEffect {
+        data class ShowMessage(val message: UiText) : SideEffect
+
+        data class Navigate(val key: NavKey) : SideEffect
+    }
+}
+
+private fun BlockPlacement.toTimelineBlock(): PlanContract.TimelineBlock {
+    val heightDp = blockHeightDp(endMinute - startMinute)
+    return PlanContract.TimelineBlock(
+        taskId = task.id,
+        title = task.title,
+        isDone = task.isDone,
+        subtaskCount = task.subtaskCount,
+        completedSubtaskCount = task.completedSubtaskCount,
+        topDp = blockTopDp(startMinute),
+        heightDp = heightDp,
+        column = column,
+        columnCount = columnCount,
+        showsSubtaskMeta = task.subtaskCount > 0 && showsSubtaskMeta(heightDp),
+    )
+}

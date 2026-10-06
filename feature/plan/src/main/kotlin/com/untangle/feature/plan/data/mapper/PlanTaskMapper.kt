@@ -1,14 +1,31 @@
 package com.untangle.feature.plan.data.mapper
 
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 
+private const val STATUS_ACTIVE = "active"
 private const val STATUS_DONE = "done"
+private const val NO_IMPORTANCE_RANK = 4
+
+// 순서 정본은 TaskDao.observeHome과 TodoHomeUiState.toUiState다. 한쪽이 바뀌면 같이 바꾼다.
+private val activeOrder = compareBy<TaskEntity, Instant?>(nullsLast()) { it.remindAt.toInstantOrNull() }
+    .thenBy { it.importance ?: NO_IMPORTANCE_RANK }
+    .thenBy { it.sortOrder }
+    .thenBy { it.id }
+
+private val doneOrder = compareBy<TaskEntity, Instant?>(nullsLast(reverseOrder())) { it.completedAt.toInstantOrNull() }
+    .thenBy { it.sortOrder }
+    .thenBy { it.id }
 
 internal fun List<TaskEntity>.toPlanTasks(): List<PlanTask> {
     val subtasksByParent = filter { it.parentId != null }.groupBy { it.parentId }
-    return filter { it.parentId == null }.mapNotNull { parent ->
+    val (done, notDone) = filter { it.parentId == null }.partition { it.status == STATUS_DONE }
+    return (notDone.sortedWith(activeOrder) + done.sortedWith(doneOrder)).mapNotNull { parent ->
         parent.toPlanTask(subtasksByParent[parent.id].orEmpty())
     }
 }
@@ -19,8 +36,7 @@ private fun TaskEntity.toPlanTask(subtasks: List<TaskEntity>): PlanTask? {
         id = id,
         title = title,
         plannedFor = plannedDay,
-        // tasks에 시작 시각 칸이 없어 항상 null이다.
-        startTime = null,
+        startTime = plannedTime?.let { runCatching { LocalTime.parse(it) }.getOrNull() },
         estimatedMinutes = estimatedMinutes,
         subtaskMinutesSum = subtasks.sumOf { it.estimatedMinutes ?: 0 },
         isSample = isSample,
@@ -30,3 +46,31 @@ private fun TaskEntity.toPlanTask(subtasks: List<TaskEntity>): PlanTask? {
         completedSubtaskCount = subtasks.count { it.status == STATUS_DONE },
     )
 }
+
+internal fun TaskEntity.toPlanTaskDetail(subtasks: List<TaskEntity>): PlanTaskDetail? {
+    if (parentId != null || (status != STATUS_ACTIVE && status != STATUS_DONE)) return null
+    val plannedDay = plannedFor?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+    return PlanTaskDetail(
+        id = id,
+        title = title,
+        memo = memo,
+        estimatedMinutes = estimatedMinutes,
+        isDone = status == STATUS_DONE,
+        remindAt = remindAt.toInstantOrNull(),
+        plannedFor = plannedDay,
+        focusedSeconds = focusedSeconds,
+        isSample = isSample,
+        subtasks = subtasks.map { it.toPlanSubtask() },
+    )
+}
+
+private fun TaskEntity.toPlanSubtask(): PlanSubtask = PlanSubtask(
+    id = id,
+    title = title,
+    isDone = status == STATUS_DONE,
+    estimatedMinutes = estimatedMinutes,
+    focusedSeconds = focusedSeconds,
+    completedAt = completedAt.toInstantOrNull(),
+)
+
+private fun String?.toInstantOrNull(): Instant? = this?.let { runCatching { Instant.parse(it) }.getOrNull() }

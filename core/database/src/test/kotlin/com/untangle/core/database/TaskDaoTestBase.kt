@@ -47,7 +47,6 @@ internal abstract class TaskDaoTestBase {
         const val TODAY = "2026-06-10"
         const val DAY_PREV = "2026-06-09"
         const val DAY_OLD = "2026-06-05"
-        const val DAY_OLDEST = "2026-06-02"
         const val DAY_FUTURE = "2026-06-11"
 
         // `observeHome` 의 done 하한 — 테스트는 UTC 기준이라 [TODAY] 의 0시가 곧 하한이다.
