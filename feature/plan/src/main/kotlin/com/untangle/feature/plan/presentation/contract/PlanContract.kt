@@ -33,6 +33,9 @@ internal interface PlanContract {
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
         val edit: PlanEditUiState? = null,
+        // 프로세스마다 달라 입력 시트의 rememberSaveable 키를 가른다 — add는 프로세스 데스 뒤 null로 시작하는데
+        // 시트 상태만 복원되면 죽기 전 초안과 열린 날짜 시트가 다음 열림에 되살아난다.
+        val addSheetKey: Long = System.nanoTime(),
         val anytimeCollapsed: Boolean = false,
     ) : BaseContract.State {
         val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
@@ -106,6 +109,7 @@ internal interface PlanContract {
 
         data class SubmitAdd(val title: String, val memo: String?) : Intent
 
+        data class ConfirmAddSchedule(val day: LocalDate, val startTime: LocalTime?) : Intent
         data object ToggleAnytime : Intent
 
         data class OpenTask(val id: String) : Intent
@@ -163,6 +167,7 @@ internal interface PlanContract {
 
         data class AddMinutesChanged(val minutes: Int?) : Event
 
+        data class AddScheduleChanged(val day: LocalDate, val startTime: LocalTime?) : Event
         data class AnytimeCollapsedLoaded(val collapsed: Boolean) : Event
 
         data class EditOpened(val edit: PlanEditUiState) : Event

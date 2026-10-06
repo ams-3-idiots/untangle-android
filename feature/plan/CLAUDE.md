@@ -22,8 +22,12 @@
 - `PlanTask.startTime`은 매퍼가 `planned_time`을 읽어 채운다.
 
 ## 입력 시트
-- 열림 상태와 날짜·시작 시각·소요시간 초안은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 제목·메모 초안이 사라지는 것이 의도라 State로 올리지 않는다.
+- 입력 시트의 열림 상태와 날짜·시작 시각·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 제목·메모 초안이 사라지는 것이 의도라 State로 올리지 않는다.
 - 저장 결과 문구(`ShowMessage`)는 시트를 닫은 뒤에 낸다 — 시트는 별도 window라 먼저 내면 app의 스낵바가 그 뒤에 깔린다.
+- 날짜 칩은 입력 시트를 닫지 않고 그 위에 별도 `ModalBottomSheet` 창인 `DateSheet`를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥐고, 초안(`DateSheetDraft`, `presentation/util/`, `DateSheetDraft.Saver`)과 표시 월은 날짜 시트 안 `rememberSaveable`이 쥔다. 확정(✓·빠른 선택)만 `onScheduleConfirm` → `Intent.ConfirmAddSchedule(day, startTime)`으로 `State.add`에 반영되고, ✕·시트 밖은 아무것도 바꾸지 않는다.
+- `DateSheet`는 `LocalDate`·`LocalTime`·`Int?`만 주고받는다 — 할 일 탭이 둘째 소비자가 되면 `core:ui`로 올릴 수 있어야 해서 이 모듈의 State 타입을 시그니처에 올리지 않는다. 알림 줄은 표시 전용이라 입력 시트는 알림 간격으로 `null`을 넘긴다. 초안 규칙은 ViewModel 밖에 있어 `DateSheetDraftTest`가 잠근다.
+- 두 시트는 각자 창이라 키보드·포커스를 각자 안에서 다룬다. 날짜 시트가 닫히면 `pendingTitleFocus`가 입력 시트 창의 `isWindowFocused`를 기다린 뒤 제목 포커스와 키보드를 되돌린다.
+- 날짜 원·숫자(`DayNumber`)·요일 라벨(`labelRes`)은 이번 주 줄과 달력이 `DayCircle.kt` 하나를 함께 쓰고, 시각 라벨은 `clockLabel` 하나다. 같은 것을 이 모듈에 다시 만들지 않는다.
 - 헤더 ⋯·+ 버튼은 `core:designsystem`의 `UntangleHeaderActionButton`, 칩은 `core:ui`의 `AttributeChip`·`MemoToggleChip`·`EstimatePickerChip`이다. 같은 버튼·칩을 이 모듈에 다시 만들지 않는다.
 
 ## 언제든지 줄
@@ -32,7 +36,7 @@
 
 ## 수정 시트
 - 블록이나 언제든지 카드를 누르면 `Intent.OpenTask(id)`이고, `PlanViewModel`이 `state.edit: PlanEditUiState?`로 시트를 쥐고 `PlanScreen`이 `EditTaskSheet`를 그린다. 열린 id를 화면이 따로 들지 않는다.
-- **`EditTaskSheet.kt`·`EditTaskWheelPopups.kt`는 `feature:todo`의 `EditTodoSheet`와 휠 팝업(`EstimateWheelPopup`·`ReminderWheelPopup`)의 의도된 사본이다**(`feature ↛ feature`라 공유하지 않는다). 할 일 탭 시트(Figma `733:12338`)가 바뀌면 이 사본도 함께 고친다. 문자열 접두는 `plan_edit_*`·`plan_wheel_*`이고, ViewModel이 쓰는 `plan_snackbar_reminder_past`가 따로 있다.
+- **`EditTaskSheet.kt`·`EditTaskWheelPopups.kt`는 `feature:todo`의 `EditTodoSheet`와 `EstimateWheelPopup`의 의도된 사본이다**(`feature ↛ feature`라 공유하지 않는다). 알림 시각 휠은 할 일 탭과 같은 `core:ui`의 `ClockWheelPopup`이고 라벨은 `clockLabel`이다. 할 일 탭 시트(Figma `733:12338`)가 바뀌면 이 사본도 함께 고친다. 문자열 접두는 `plan_edit_*`·`plan_wheel_*`이고, ViewModel이 쓰는 `plan_snackbar_reminder_past`가 따로 있다.
 - `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 셋이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일의 `planned_for`는 부모의 날짜다(할 일 탭은 논리적 오늘).
 - `PlanRepository.getTaskDetail(id)`는 타임라인에 그려지는 부모만 돌려준다 — 지워짐·보관·하위 행·깨진 `planned_for`면 null이고 그러면 시트를 열지 않는다. `setRemindAt`은 지난 시각이면 아무것도 쓰지 않고 false를 돌려준다. 삭제는 soft delete다.
 - 알림 시각은 `draft.plannedFor.atWallClock(t)`다. 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다.

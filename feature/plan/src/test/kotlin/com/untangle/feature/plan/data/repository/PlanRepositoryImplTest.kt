@@ -17,6 +17,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -200,6 +201,27 @@ class PlanRepositoryImplTest {
         coVerify(exactly = 1) { dao.setPlannedDateTime(upserted.single().id, "2026-10-05", null, NOW_ISO) }
         assertThat(upserted.single().remindAt).isNull()
         assertThat(upserted.single().estimatedMinutes).isNull()
+    }
+
+    @Test
+    fun `0시부터 23시 59분까지 모든 시작 시각을 고른 날의 HH mm으로 쓴다`() = runTest {
+        val day = DAY.plusDays(3)
+
+        for (minuteOfDay in 0 until 24 * 60) {
+            repository.addTask("제목", null, day, LocalTime.of(minuteOfDay / 60, minuteOfDay % 60), null, null)
+        }
+
+        val expected = (0 until 24 * 60).map { "%02d:%02d".format(Locale.ROOT, it / 60, it % 60) }
+        val written = mutableListOf<String?>()
+        coVerify(exactly = 24 * 60) { dao.setPlannedDateTime(any(), "2026-10-08", captureNullable(written), NOW_ISO) }
+        assertThat(written).containsExactlyElementsIn(expected).inOrder()
+    }
+
+    @Test
+    fun `새벽 2시에도 오늘은 달력상 그날이다`() {
+        val dawn = Clock.fixed(Instant.parse("2026-10-04T17:00:00Z"), ZoneId.of("Asia/Seoul"))
+
+        assertThat(PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), dawn).today()).isEqualTo(DAY)
     }
 
     @Test

@@ -32,9 +32,18 @@
     <string name="plan_snackbar_check_failed">완료를 저장하지 못했어요</string>
     <string name="plan_snackbar_add_failed">할 일을 추가하지 못했어요</string>
     <string name="plan_snackbar_reminder_past">이미 지난 시각이라 알림을 저장하지 않았어요</string>
+    <string name="plan_date_sheet_title">날짜</string>
+    <string name="plan_date_sheet_next_week">다음 주</string>
+    <string name="plan_date_sheet_time">시간</string>
+    <string name="plan_reminder">알림</string>
+    <string name="plan_date_sheet_none">없음</string>
+    <string name="plan_cd_close">닫기</string>
+    <string name="plan_date_sheet_cd_confirm">확인</string>
+    <string name="plan_date_sheet_cd_prev_month">이전 달</string>
+    <string name="plan_date_sheet_cd_next_month">다음 달</string>
+    <string name="plan_date_sheet_cd_clear_time">시작 시각 지우기</string>
 
     <string name="plan_edit_title">할 일 수정</string>
-    <string name="plan_edit_cd_close">닫기</string>
     <string name="plan_edit_cd_save">저장</string>
     <string name="plan_edit_estimate_label">예상 소요시간</string>
     <string name="plan_edit_focused_label">실제 집중 시간</string>
@@ -51,7 +60,6 @@
     <string name="plan_edit_delete_dialog_title">할 일을 삭제할까요?</string>
     <string name="plan_edit_delete_dialog_body">삭제한 할 일은 되돌릴 수 없어요.</string>
     <string name="plan_edit_start_timer">작업 시작</string>
-    <string name="plan_edit_reminder_label">알림</string>
     <string name="plan_edit_focus_minutes">%1$d분</string>
     <string name="plan_edit_focus_hours">%1$d시간 %2$02d분</string>
     <string name="plan_edit_subtask_edit">수정</string>
@@ -61,8 +69,4 @@
     <!-- 소요시간 휠 두 열 — 숫자와 단위를 띄운다, 열 안에서 두 조각이 각각 정렬돼야 읽힌다. -->
     <string name="plan_wheel_hours">%1$d 시간</string>
     <string name="plan_wheel_minutes">%1$d 분</string>
-    <string name="plan_wheel_meridiem_am">오전</string>
-    <string name="plan_wheel_meridiem_pm">오후</string>
-    <string name="plan_wheel_hour_number">%1$d</string>
-    <string name="plan_wheel_minute_two_digit">%1$02d</string>
 </resources>

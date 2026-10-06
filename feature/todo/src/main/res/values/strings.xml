@@ -53,11 +53,6 @@
     <!-- 소요시간 휠 두 열 — 숫자와 단위를 띄운다, 열 안에서 두 조각이 각각 정렬돼야 읽힌다. -->
     <string name="todo_wheel_hours">%1$d 시간</string>
     <string name="todo_wheel_minutes">%1$d 분</string>
-    <!-- 알림 휠 세 열 — 오전/오후·시(단위 없이 숫자만)·분(두 자리 0채움). -->
-    <string name="todo_wheel_meridiem_am">오전</string>
-    <string name="todo_wheel_meridiem_pm">오후</string>
-    <string name="todo_wheel_hour_number">%1$d</string>
-    <string name="todo_wheel_minute_two_digit">%1$02d</string>
 
     <!-- 공용 액션 -->
     <string name="todo_edit">수정</string>

@@ -16,9 +16,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.untangle.core.common.legal.LegalLinks
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.R
+import com.untangle.feature.login.presentation.LegalLinks
 
 /**
  * 연령 문구는 약관의 만 14세 하한(개인정보 보호법 제22조의2)을 앱 안에서 알리는 유일한 표면이며,

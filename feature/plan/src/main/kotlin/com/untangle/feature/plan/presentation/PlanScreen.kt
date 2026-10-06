@@ -76,12 +76,15 @@ internal fun PlanScreen(
     }
 
     state.add?.let { add ->
-        PlanAddSheet(
-            add = add,
-            onMinutesChange = { onIntent(PlanContract.Intent.ChangeAddMinutes(it)) },
-            onSubmit = { title, memo -> onIntent(PlanContract.Intent.SubmitAdd(title, memo)) },
-            onDismiss = { onIntent(PlanContract.Intent.CloseAdd) },
-        )
+        key(state.addSheetKey) {
+            PlanAddSheet(
+                add = add,
+                onMinutesChange = { onIntent(PlanContract.Intent.ChangeAddMinutes(it)) },
+                onScheduleConfirm = { day, time -> onIntent(PlanContract.Intent.ConfirmAddSchedule(day, time)) },
+                onSubmit = { title, memo -> onIntent(PlanContract.Intent.SubmitAdd(title, memo)) },
+                onDismiss = { onIntent(PlanContract.Intent.CloseAdd) },
+            )
+        }
     }
 
     state.edit?.let {

@@ -82,6 +82,7 @@ import com.untangle.core.designsystem.component.UntangleToggle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.ClockWheelPopup
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanSubtask
@@ -321,7 +322,7 @@ private fun EditSheetHeader(
     ) {
         HeaderCircleButton(
             icon = UntangleIcons.X,
-            contentDescription = stringResource(R.string.plan_edit_cd_close),
+            contentDescription = stringResource(R.string.plan_cd_close),
             background = colors.background.basic,
             tint = colors.label.strong,
             onClick = onClose,
@@ -464,7 +465,7 @@ private fun AttributesCard(
                 .background(colors.line.light),
         )
 
-        AttributeRow(label = stringResource(R.string.plan_edit_reminder_label)) {
+        AttributeRow(label = stringResource(R.string.plan_reminder)) {
             UntangleToggle(
                 checked = remindAt != null,
                 onCheckedChange = { on ->
@@ -534,14 +535,14 @@ private fun ReminderTimeRow(
             var wheelOpen by remember { mutableStateOf(false) }
             AttributePill(
                 icon = UntangleIcons.Alarm,
-                label = reminderLabel(remindAt),
+                label = clockLabel(remindAt),
                 onClick = {
                     onBeforeOpen()
                     wheelOpen = !wheelOpen
                 },
             )
             if (wheelOpen) {
-                ReminderWheelPopup(
+                ClockWheelPopup(
                     time = remindAt,
                     onSelect = { onIntent(PlanContract.Intent.DraftReminderChanged(it)) },
                     onDismissRequest = { wheelOpen = false },

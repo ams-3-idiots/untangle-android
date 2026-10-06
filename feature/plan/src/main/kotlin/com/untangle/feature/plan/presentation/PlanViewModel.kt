@@ -91,6 +91,8 @@ internal class PlanViewModel @Inject constructor(
             PlanContract.Intent.CloseAdd -> dispatch(PlanContract.Event.AddClosed)
             is PlanContract.Intent.ChangeAddMinutes -> dispatch(PlanContract.Event.AddMinutesChanged(intent.minutes))
             is PlanContract.Intent.SubmitAdd -> submitAdd(intent.title, intent.memo)
+            is PlanContract.Intent.ConfirmAddSchedule ->
+                dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime))
             PlanContract.Intent.ToggleAnytime -> toggleAnytime()
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
 
@@ -179,6 +181,8 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.AddOpened -> state.copy(add = event.add)
             PlanContract.Event.AddClosed -> state.copy(add = null)
             is PlanContract.Event.AddMinutesChanged -> state.copy(add = state.add?.copy(estimatedMinutes = event.minutes))
+            is PlanContract.Event.AddScheduleChanged ->
+                state.copy(add = state.add?.copy(day = event.day, startTime = event.startTime))
             is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
             is PlanContract.Event.EditOpened -> state.copy(edit = event.edit)
             PlanContract.Event.EditClosed -> state.copy(edit = null)
