@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -58,12 +59,14 @@ internal fun PlanScreen(
     }
 
     state.add?.let { add ->
-        PlanAddSheet(
-            add = add,
-            onMinutesChange = { onIntent(PlanContract.Intent.ChangeAddMinutes(it)) },
-            onScheduleConfirm = { day, time -> onIntent(PlanContract.Intent.ConfirmAddSchedule(day, time)) },
-            onSubmit = { title, memo -> onIntent(PlanContract.Intent.SubmitAdd(title, memo)) },
-            onDismiss = { onIntent(PlanContract.Intent.CloseAdd) },
-        )
+        key(state.addSheetKey) {
+            PlanAddSheet(
+                add = add,
+                onMinutesChange = { onIntent(PlanContract.Intent.ChangeAddMinutes(it)) },
+                onScheduleConfirm = { day, time -> onIntent(PlanContract.Intent.ConfirmAddSchedule(day, time)) },
+                onSubmit = { title, memo -> onIntent(PlanContract.Intent.SubmitAdd(title, memo)) },
+                onDismiss = { onIntent(PlanContract.Intent.CloseAdd) },
+            )
+        }
     }
 }

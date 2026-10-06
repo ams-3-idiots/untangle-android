@@ -28,6 +28,9 @@ internal interface PlanContract {
         val datesWithTasks: Set<LocalDate> = emptySet(),
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
+        // 프로세스마다 달라 입력 시트의 rememberSaveable 키를 가른다 — add는 프로세스 데스 뒤 null로 시작하는데
+        // 시트 상태만 복원되면 죽기 전 초안과 열린 날짜 시트가 다음 열림에 되살아난다.
+        val addSheetKey: Long = System.nanoTime(),
     ) : BaseContract.State {
         val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
 
