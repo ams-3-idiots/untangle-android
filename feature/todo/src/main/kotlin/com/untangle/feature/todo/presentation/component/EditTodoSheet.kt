@@ -68,7 +68,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.untangle.core.common.time.defaultReminderTime
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCheckbox
@@ -82,7 +81,6 @@ import com.untangle.core.designsystem.component.UntangleToggle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.ClockWheelPopup
 import com.untangle.core.ui.component.DurationWheelPopup
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
@@ -151,6 +149,7 @@ internal fun EditTodoSheet(
     draft: Todo,
     isDiscardDialogVisible: Boolean,
     isDirty: Boolean,
+    hasSavedReminder: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -243,6 +242,7 @@ internal fun EditTodoSheet(
                                 minutes = draft.estimatedMinutes,
                                 focusedSeconds = draft.focusedSeconds,
                                 remindAt = draft.remindAt?.toWallClockTime(),
+                                hasSavedReminder = hasSavedReminder,
                                 onIntent = onIntent,
                                 onBeforeOpen = dismissKeyboard,
                             )
@@ -414,12 +414,13 @@ private fun TitleCard(
     }
 }
 
-/** Figma `Card/Attributes` `734:12256` — 알림이 꺼져 있으면 시각 줄이 카드에서 빠진다. */
+/** Figma `Card/Attributes` `734:12256` — 알림 없이 연 할 일은 알림 줄이 없고(M-1), 꺼진 초안은 시각 줄이 빠진다. */
 @Composable
 private fun AttributesCard(
     minutes: Int?,
     focusedSeconds: Int,
     remindAt: LocalTime?,
+    hasSavedReminder: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
     onBeforeOpen: () -> Unit,
 ) {
@@ -462,25 +463,24 @@ private fun AttributesCard(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(dimens.hairline)
-                .background(colors.line.light),
-        )
-
-        AttributeRow(label = stringResource(R.string.todo_reminder_label)) {
-            UntangleToggle(
-                checked = remindAt != null,
-                onCheckedChange = { on ->
-                    val at = if (on) defaultReminderTime() else null
-                    onIntent(TodoContract.Intent.DraftReminderChanged(at))
-                },
+        if (hasSavedReminder) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(dimens.hairline)
+                    .background(colors.line.light),
             )
-        }
 
-        if (remindAt != null) {
-            ReminderTimeRow(remindAt = remindAt, onIntent = onIntent, onBeforeOpen = onBeforeOpen)
+            AttributeRow(label = stringResource(R.string.todo_reminder_label)) {
+                UntangleToggle(
+                    checked = remindAt != null,
+                    onCheckedChange = { on -> onIntent(TodoContract.Intent.DraftReminderToggled(on)) },
+                )
+            }
+
+            if (remindAt != null) {
+                ReminderTimeRow(remindAt = remindAt)
+            }
         }
     }
 }
@@ -512,11 +512,7 @@ private fun AttributeRow(
 }
 
 @Composable
-private fun ReminderTimeRow(
-    remindAt: LocalTime,
-    onIntent: (TodoContract.Intent) -> Unit,
-    onBeforeOpen: () -> Unit,
-) {
+private fun ReminderTimeRow(remindAt: LocalTime) {
     val colors = UntangleTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -535,24 +531,7 @@ private fun ReminderTimeRow(
             color = colors.label.neutral,
             modifier = Modifier.weight(1f),
         )
-        Box {
-            var wheelOpen by remember { mutableStateOf(false) }
-            AttributePill(
-                icon = UntangleIcons.Alarm,
-                label = reminderLabel(remindAt),
-                onClick = {
-                    onBeforeOpen()
-                    wheelOpen = !wheelOpen
-                },
-            )
-            if (wheelOpen) {
-                ClockWheelPopup(
-                    time = remindAt,
-                    onSelect = { onIntent(TodoContract.Intent.DraftReminderChanged(it)) },
-                    onDismissRequest = { wheelOpen = false },
-                )
-            }
-        }
+        AttributePill(icon = UntangleIcons.Alarm, label = reminderLabel(remindAt), onClick = null)
     }
 }
 
@@ -573,7 +552,7 @@ private fun EstimatePill(
 private fun AttributePill(
     icon: ImageVector,
     label: String?,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
@@ -581,7 +560,7 @@ private fun AttributePill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
-            .pressScaleClickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier)
             .clip(UntangleTheme.shapes.pill)
             .background(colors.background.darkgray)
             .padding(horizontal = dimens.space3, vertical = dimens.space2),

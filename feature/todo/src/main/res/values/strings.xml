@@ -56,7 +56,6 @@
     <string name="todo_cancel">취소</string>
 
     <!-- 스낵바 -->
-    <string name="todo_snackbar_reminder_past">이미 지난 시각이라 알림을 저장하지 않았어요</string>
     <string name="todo_snackbar_complete_failed">완료를 저장하지 못했어요</string>
     <string name="todo_card_now_label">지금</string>
     <string name="todo_card_next_label">다음</string>

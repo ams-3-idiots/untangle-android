@@ -4,7 +4,6 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
-import com.untangle.core.common.time.atLogicalToday
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
@@ -268,8 +267,11 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.DraftMinutesChanged ->
                 updateDraft { it.copy(estimatedMinutes = intent.minutes) }
 
-            is TodoContract.Intent.DraftReminderChanged ->
-                updateDraft { it.copy(remindAt = intent.at?.atLogicalToday()) }
+            // 날짜 없는 할 일은 새 알림을 걸 수 없어(계획 탭 화면 4-1 R4) 켜기는 연 시점의 알림으로 되돌릴 뿐이다.
+            is TodoContract.Intent.DraftReminderToggled -> {
+                val opened = currentState.edit?.origin?.remindAt
+                updateDraft { it.copy(remindAt = opened.takeIf { intent.on }) }
+            }
 
             // 시트 안의 완료 토글은 지연 커밋([completionJobs])을 타지 않는다 — 초안이라 쓰기가 없다.
             TodoContract.Intent.DraftToggleDone ->
@@ -394,8 +396,7 @@ internal class TodoViewModel @Inject constructor(
         dispatch(TodoContract.Event.EditClosed)
         if (edit != null) {
             viewModelScope.launch {
-                val result = saveTodoEditUseCase(edit.origin, edit.draft)
-                val saved = result.todo
+                val saved = saveTodoEditUseCase(edit.origin, edit.draft)
                 val existingIds = edit.origin.subtasks.mapTo(mutableSetOf()) { it.id }
                 saved.subtasks.filter { it.id !in existingIds }.forEach { row ->
                     analyticsHelper.logTaskCreated(
@@ -425,16 +426,12 @@ internal class TodoViewModel @Inject constructor(
                     saved = saved,
                     elapsedMs = edit.openedAt.elapsedNow().inWholeMilliseconds,
                 )
-                if (result.isReminderRejected) {
-                    notifyReminderRejected()
-                } else {
-                    analyticsHelper.logReminderChanged(
-                        taskId = edit.origin.id,
-                        isSample = edit.origin.isSample,
-                        before = edit.origin.remindAt,
-                        after = saved.remindAt,
-                    )
-                }
+                analyticsHelper.logReminderChanged(
+                    taskId = edit.origin.id,
+                    isSample = edit.origin.isSample,
+                    before = edit.origin.remindAt,
+                    after = saved.remindAt,
+                )
             }
         }
         return edit?.origin?.id
@@ -474,14 +471,6 @@ internal class TodoViewModel @Inject constructor(
     }
 
     private fun statusOf(isDone: Boolean) = if (isDone) TaskStatus.DONE else TaskStatus.ACTIVE
-
-    /**
-     * 거부는 아무것도 쓰지 않아 저장된 시각이 곧 이전 값이다 — 되돌릴 초안은 시트와 함께 이미 사라졌다.
-     * 안내를 띄우는 자리는 `TodoRoute`가 정한다.
-     */
-    private fun notifyReminderRejected() {
-        setSideEffect(TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_reminder_past)))
-    }
 
     private fun onToggleDone(todo: Todo) {
         if (todo.status != TaskStatus.ACTIVE) {

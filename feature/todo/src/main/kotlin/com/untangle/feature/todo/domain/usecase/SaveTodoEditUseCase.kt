@@ -4,6 +4,7 @@ import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
+import java.time.Instant
 import javax.inject.Inject
 
 /**
@@ -15,23 +16,17 @@ import javax.inject.Inject
 internal class SaveTodoEditUseCase @Inject constructor(
     private val repository: TodoRepository,
 ) {
-    suspend operator fun invoke(initial: Todo, draft: Todo): SavedTodoEdit {
+    suspend operator fun invoke(initial: Todo, draft: Todo): Todo {
         val fields = commitFields(initial, draft)
         val subtasks = commitSubtasks(initial, draft)
-        val isReminderRejected = commitReminder(initial, draft)
-        return SavedTodoEdit(
-            todo = fields.copy(
-                subtasks = subtasks,
-                remindAt = if (isReminderRejected) initial.remindAt else draft.remindAt,
-            ),
-            isReminderRejected = isReminderRejected,
-        )
+        return fields.copy(subtasks = subtasks, remindAt = commitReminder(initial, draft))
     }
 
-    private suspend fun commitReminder(initial: Todo, draft: Todo): Boolean {
-        // 손대지 않은 알림을 다시 쓰면 지난 알림이 걸린 할 일의 제목만 고쳐도 거부 안내가 뜬다.
-        if (draft.remindAt == initial.remindAt) return false
-        return !repository.setRemindAt(initial.id, draft.remindAt)
+    /** 날짜 없는 할 일은 새 알림을 걸 수 없다(계획 탭 화면 4-1 R4) — 초안에 새 값이 와도 끄는 쓰기만 한다. */
+    private suspend fun commitReminder(initial: Todo, draft: Todo): Instant? {
+        if (initial.remindAt == null || draft.remindAt != null) return initial.remindAt
+        repository.setRemindAt(initial.id, null)
+        return null
     }
 
     private suspend fun commitFields(initial: Todo, draft: Todo): Todo {
@@ -99,5 +94,3 @@ internal class SaveTodoEditUseCase @Inject constructor(
     /** 비교는 양쪽 다 이 형태로 한다 — 한쪽만 정규화하면 메모 없는 할 일이 저장할 때마다 쓰인다. */
     private fun String?.normalizedMemo(): String? = this?.trim()?.takeIf(String::isNotEmpty)
 }
-
-internal data class SavedTodoEdit(val todo: Todo, val isReminderRejected: Boolean)
