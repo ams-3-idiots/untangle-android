@@ -3,6 +3,7 @@ package com.untangle.feature.plan.presentation.util
 import androidx.compose.runtime.saveable.SaverScope
 import com.google.common.truth.Truth.assertThat
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Test
@@ -88,9 +89,76 @@ class DateSheetDraftTest {
             DateSheetDraft(day = TODAY, startTime = START, remindBeforeMinutes = 10),
             DateSheetDraft(day = TODAY.minusDays(3), startTime = LocalTime.of(23, 59), remindBeforeMinutes = 0),
             DateSheetDraft(day = TODAY, startTime = LocalTime.MIDNIGHT, remindBeforeMinutes = null),
+            DateSheetDraft(day = TODAY, startTime = START, remindBeforeMinutes = 30),
             DateSheetDraft(day = null, startTime = null, remindBeforeMinutes = null),
         )
 
         drafts.forEach { assertThat(roundTrip(it)).isEqualTo(it) }
+    }
+
+    @Test
+    fun `알림 간격은 null과 0과 정해진 값은 각 항목이고 그 밖의 하루 안 간격은 직접 입력이다`() {
+        assertThat(reminderOptionOf(null)).isEqualTo(ReminderOption.NONE)
+        assertThat(reminderOptionOf(0)).isEqualTo(ReminderOption.ON_TIME)
+        assertThat(reminderOptionOf(5)).isEqualTo(ReminderOption.BEFORE_5)
+        assertThat(reminderOptionOf(30)).isEqualTo(ReminderOption.BEFORE_30)
+        assertThat(reminderOptionOf(60)).isEqualTo(ReminderOption.BEFORE_60)
+        assertThat(reminderOptionOf(1440)).isEqualTo(ReminderOption.DAY_BEFORE)
+        listOf(1, 45, 90, 1435).forEach { assertThat(reminderOptionOf(it)).isEqualTo(ReminderOption.CUSTOM) }
+    }
+
+    @Test
+    fun `음수와 하루를 넘는 알림 간격은 어느 항목도 아니다`() {
+        listOf(-1, 1441, 2880).forEach { assertThat(reminderOptionOf(it)).isNull() }
+    }
+
+    @Test
+    fun `알림 시각은 초를 버린 뒤 시작 시각과의 분 차이로 되돌린다`() {
+        val startAt = Instant.parse("2026-10-06T15:00:00Z")
+
+        assertThat(minutesBefore(startAt, Instant.parse("2026-10-06T15:00:30Z"))).isEqualTo(0)
+        assertThat(minutesBefore(startAt, Instant.parse("2026-10-06T14:30:00Z"))).isEqualTo(30)
+        assertThat(minutesBefore(startAt, Instant.parse("2026-10-06T14:59:30Z"))).isEqualTo(1)
+        assertThat(minutesBefore(startAt, Instant.parse("2026-10-06T15:10:00Z"))).isEqualTo(-10)
+        assertThat(minutesBefore(startAt, Instant.parse("2026-10-05T14:59:00Z"))).isEqualTo(1441)
+
+        assertThat(reminderOptionOf(minutesBefore(startAt, Instant.parse("2026-10-06T15:00:30Z")))).isEqualTo(ReminderOption.ON_TIME)
+        assertThat(reminderOptionOf(minutesBefore(startAt, Instant.parse("2026-10-06T14:30:00Z")))).isEqualTo(ReminderOption.BEFORE_30)
+        assertThat(reminderOptionOf(minutesBefore(startAt, Instant.parse("2026-10-06T14:59:30Z")))).isEqualTo(ReminderOption.CUSTOM)
+        assertThat(reminderOptionOf(minutesBefore(startAt, Instant.parse("2026-10-06T15:10:00Z")))).isNull()
+        assertThat(reminderOptionOf(minutesBefore(startAt, Instant.parse("2026-10-05T14:59:00Z")))).isNull()
+    }
+
+    @Test
+    fun `시작 시각이 없으면 알림 간격을 골라도 초안이 바뀌지 않는다`() {
+        val draft = DateSheetDraft(day = TODAY, startTime = null, remindBeforeMinutes = null)
+
+        assertThat(draft.setRemindBefore(30)).isEqualTo(draft)
+    }
+
+    @Test
+    fun `알림이 없을 때 시작 시각을 정해도 알림 간격은 null로 남는다`() {
+        val draft = DateSheetDraft(day = TODAY, startTime = null, remindBeforeMinutes = null)
+
+        assertThat(draft.setStartTime(START).remindBeforeMinutes).isNull()
+    }
+
+    @Test
+    fun `알림 간격을 고른 뒤 시작 시각을 바꿔도 간격이 남는다`() {
+        val draft = DateSheetDraft(day = TODAY, startTime = START, remindBeforeMinutes = null)
+            .setRemindBefore(30)
+            .setStartTime(LocalTime.of(9, 0))
+
+        assertThat(draft.remindBeforeMinutes).isEqualTo(30)
+        assertThat(draft.startTime).isEqualTo(LocalTime.of(9, 0))
+    }
+
+    @Test
+    fun `알림을 끄면 시작 시각은 남고 이어서 시작 시각을 바꿔도 알림은 꺼져 있다`() {
+        val off = DateSheetDraft(day = TODAY, startTime = START, remindBeforeMinutes = 30).setRemindBefore(null)
+
+        assertThat(off.startTime).isEqualTo(START)
+        assertThat(off.remindBeforeMinutes).isNull()
+        assertThat(off.setStartTime(LocalTime.of(9, 0)).remindBeforeMinutes).isNull()
     }
 }
