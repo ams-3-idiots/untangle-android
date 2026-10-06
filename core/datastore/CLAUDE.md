@@ -14,7 +14,7 @@
 | `untangle_install` | `@InstallDataStore` | 설치 | 유입 경로 캡처 마커·온보딩 완료 판정 마커 | **없음** |
 
 - 파일을 나눠 두는 값은 계정 키를 지우는 쓰기가 계정보다 오래 사는 설정·설치 파일에 닿지 않는다는 것이다. 새 키는 수명이 같은 파일에 넣고, 수명이 다르면 파일·qualifier를 새로 만든다.
-- 새 스토어에는 `ReplaceFileCorruptionHandler`(→`emptyPreferences`)를 **반드시** 단다 — 없으면 손상된 파일이 읽기·쓰기 양쪽에서 영구히 던져 앱 데이터 삭제 말고는 회복 경로가 없다.
+- 새 스토어에는 `replaceCorruptedStore()`를 **반드시** 단다 — 없으면 손상된 파일이 읽기·쓰기 양쪽에서 영구히 던져 앱 데이터 삭제 말고는 회복 경로가 없다. 맨 `ReplaceFileCorruptionHandler { emptyPreferences() }`는 쓰지 않는다: 파싱 도중의 I/O 에러도 손상으로 와서 멀쩡한 파일을 비운다.
 - 각 키의 기본값·강등 규칙·그 근거는 해당 DataSource의 KDoc에 있다(값을 바꾸기 전에 읽을 것).
 - **폐기 키 — 이름 재사용 금지:** `untangle_user`의 `onboardingChatDone`·`onboardingChatDoneDay`·`lastRevisitDay`는 코드에서 지웠지만 이미 설치된 기기에 값이 남아 있다(마이그레이션 없음). 같은 이름을 다른 뜻으로 쓰면 옛 값이 새 값으로 읽힌다.
 
