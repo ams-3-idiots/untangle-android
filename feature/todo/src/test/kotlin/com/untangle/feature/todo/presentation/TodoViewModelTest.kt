@@ -10,7 +10,6 @@ import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
-import com.untangle.feature.todo.domain.usecase.AddedTodo
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
@@ -89,11 +88,11 @@ class TodoViewModelTest {
 
     @Test
     fun `홈에서 추가하면 반환된 id로 task_created가 manual로 한 번 나간다`() = runTest {
-        coEvery { addTodo(any(), any(), any(), any()) } returns AddedTodo(id = "new-id", isReminderRejected = false)
+        coEvery { addTodo(any(), any(), any()) } returns "new-id"
         val vm = viewModel()
 
         vm.handleIntent(
-            TodoContract.Intent.SubmitNewTodo(title = "  우유 사기 ", estimatedMinutes = 25, memo = "  준비물  ", remindAt = null),
+            TodoContract.Intent.SubmitNewTodo(title = "  우유 사기 ", estimatedMinutes = 25, memo = "  준비물  "),
         )
 
         val params = analytics.single("task_created")
@@ -107,26 +106,17 @@ class TodoViewModelTest {
         assertThat(params["onboarding"]).isEqualTo(false)
         assertThat(params.values).doesNotContain("우유 사기")
         assertThat(params.values).doesNotContain("준비물")
+        assertThat(analytics.events.map { it.first }).containsNoneOf("reminder_set", "reminder_updated", "reminder_cancelled")
     }
 
     @Test
     fun `새 할 일은 Room 방출에 나타난 뒤 추가 시트를 닫는다`() = runTest {
         val home = MutableStateFlow(listOf(parent))
-        coEvery { addTodo(any(), any(), any(), any()) } returns AddedTodo(
-            id = "new-id",
-            isReminderRejected = false,
-        )
+        coEvery { addTodo(any(), any(), any()) } returns "new-id"
         val vm = viewModel(home)
         vm.handleIntent(TodoContract.Intent.OpenAddSheet)
 
-        vm.handleIntent(
-            TodoContract.Intent.SubmitNewTodo(
-                title = "우유 사기",
-                estimatedMinutes = 15,
-                memo = null,
-                remindAt = null,
-            ),
-        )
+        vm.handleIntent(TodoContract.Intent.SubmitNewTodo(title = "우유 사기", estimatedMinutes = 15, memo = null))
 
         assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
 
@@ -135,6 +125,10 @@ class TodoViewModelTest {
 
         assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
         assertThat(vm.uiState.value.items.map(Todo::id)).contains("new-id")
+
+        vm.handleIntent(TodoContract.Intent.SubmitNewTodo(title = "빨래", estimatedMinutes = null, memo = null))
+
+        coVerify(exactly = 2) { addTodo(any(), any(), any()) }
     }
 
     @Test

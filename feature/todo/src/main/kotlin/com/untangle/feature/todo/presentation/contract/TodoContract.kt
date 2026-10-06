@@ -102,7 +102,6 @@ internal interface TodoContract {
             val title: String,
             val estimatedMinutes: Int?,
             val memo: String?,
-            val remindAt: LocalTime?,
         ) : Intent
 
         data object OpenMenu : Intent
