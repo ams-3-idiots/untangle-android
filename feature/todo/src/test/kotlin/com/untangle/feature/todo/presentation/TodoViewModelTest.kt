@@ -434,7 +434,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `오늘 할 일을 조회하는 사이 할 일 탭이 채워지면 챗을 자동으로 열지 않는다`() = runTest {
+    fun `오늘 할 일을 조회하는 사이 할 일 탭이 채워지면 챗을 열지 않고 게이트도 남긴다`() = runTest {
         val home = MutableStateFlow(emptyList<Todo>())
         val lookup = CompletableDeferred<Boolean>()
         coEvery { todoRepository.hasTodayTodos() } coAnswers { lookup.await() }
@@ -443,8 +443,11 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
             home.value = listOf(parent)
             lookup.complete(false)
-
             expectNoEvents()
+
+            home.value = emptyList()
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
         }
     }
 
