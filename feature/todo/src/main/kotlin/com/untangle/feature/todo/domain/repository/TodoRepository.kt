@@ -1,9 +1,6 @@
 package com.untangle.feature.todo.domain.repository
 
 import com.untangle.feature.todo.domain.model.TaskStatus
-import com.untangle.feature.todo.domain.model.HomeCardState
-import com.untangle.feature.todo.domain.model.HomeViewMode
-import com.untangle.feature.todo.domain.model.NextOrigin
 import com.untangle.feature.todo.domain.model.Todo
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
@@ -19,32 +16,6 @@ internal interface TodoRepository {
      * done 블록. 각 [Todo.subtasks]는 이미 채워져 방출된다.
      */
     fun observeHomeTasks(): Flow<List<Todo>>
-
-    /**
-     * 사용자가 카드 뷰에서 바꾼 지금·다음과 뷰 모드. [observeHomeTasks]와 다른 저장소에 있어 화면이
-     * 두 스트림을 합친다 — 할 일 행과 수명이 다르고(하루 경계로 버린다) 공동 DDL을 건드리지 않는다.
-     *
-     * 하루가 지난 값은 여기서 이미 걸러져 [HomeCardState.Derived]로 온다.
-     */
-    fun observeHomeCardState(): Flow<HomeCardState>
-
-    /**
-     * 완료·교환·고르기가 지금·다음을 한 번에 쓴다. 뷰 모드는 건드리지 않는다.
-     *
-     * @param sentBackCounts 교환만 넘긴다 — 맞바꿈과 그 행동의 횟수 +1 이 한 번의 쓰기여야 둘이 갈린
-     *   방출이 없다. null 이면 횟수 맵을 그대로 둔다.
-     */
-    suspend fun setNowNext(
-        nowActionId: String?,
-        nextActionId: String?,
-        nextOrigin: NextOrigin?,
-        sentBackCounts: Map<String, Int>? = null,
-    )
-
-    /** 재협상 시트의 답이 그 행동의 횟수를 0 으로 돌릴 때 쓴다. 지금·다음은 건드리지 않는다. */
-    suspend fun setSentBackCounts(sentBackCounts: Map<String, Int>)
-
-    suspend fun setViewMode(mode: HomeViewMode)
 
     /**
      * 항상 [TaskStatus.ACTIVE] + **고정 importance 코드 3(LOW)** — 지정 UI가 없다(컬럼은 공동
