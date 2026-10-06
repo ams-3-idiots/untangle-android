@@ -77,7 +77,7 @@ private val HourLabelWidth = 56.dp
 private val HourLabelHeight = 14.dp
 private val NowLineThickness = 2.dp
 private val NowDotSize = 8.dp
-private val TimelineVerticalPadding = 16.dp
+internal val TimelineVerticalPadding = 16.dp
 private val TimelineHeight = minutesToDp(MINUTES_PER_DAY).dp
 private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 
@@ -85,7 +85,7 @@ private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 private val EdgeScrollBand = 48.dp
 private const val EDGE_DWELL_MS = 300L
 private val EdgeScrollSpeed = 320.dp
-private const val DRAG_SOURCE_ALPHA = 0.3f
+internal const val DRAG_SOURCE_ALPHA = 0.3f
 private val DropZoneStrokeWidth = 1.dp
 private val DropZoneDash = 4.dp
 
@@ -97,7 +97,7 @@ internal fun DayTimeline(
     drag: BlockDragState,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(state.day, state.tasks) { state.blocks }
+    val blocks = remember(state.day, state.tasks, state.pendingStarts) { state.blocks }
     val now = rememberNow()
     val nowDate = now.toLocalDate()
     val nowMinute = state.nowMinute(now)
@@ -127,6 +127,11 @@ internal fun DayTimeline(
             }
 
             DisposableEffect(Unit) { onDispose { drag.clear() } }
+
+            DisposableEffect(scrollState) {
+                drag.timelineScroll = scrollState
+                onDispose { drag.timelineScroll = null }
+            }
 
             // 화면은 observeDay 재방출로 갱신되므로 반영 전에 지우면 블록이 원래 자리로 튄다(쓰기 실패는 PlanRoute가 지운다).
             LaunchedEffect(state.tasks, drag.placedStartMinute) {
@@ -166,11 +171,8 @@ internal fun DayTimeline(
                     blocks = blocks,
                     nowMinute = nowMinute,
                     drag = drag,
-                    scrollState = scrollState,
                     onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
-                    onDropTask = { taskId, minute ->
-                        onIntent(PlanContract.Intent.DropTask(taskId, LocalTime.of(minute / 60, minute % 60)))
-                    },
+                    onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
                     onOpenTask = onOpenTask,
                 )
             }
@@ -209,9 +211,8 @@ private fun DayTimelineBody(
     blocks: List<PlanContract.TimelineBlock>,
     nowMinute: Int?,
     drag: BlockDragState,
-    scrollState: ScrollState,
     onToggleDone: (String) -> Unit,
-    onDropTask: (taskId: String, startMinute: Int) -> Unit,
+    onDropTask: (taskId: String, startTime: LocalTime?) -> Unit,
     onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -249,8 +250,7 @@ private fun DayTimelineBody(
                             Modifier.blockDragGesture(
                                 block = block,
                                 drag = drag,
-                                scroll = scrollState,
-                                onDrop = { minute -> onDropTask(block.taskId, minute) },
+                                onDrop = { startTime -> onDropTask(block.taskId, startTime) },
                             )
                         } else {
                             Modifier
@@ -424,7 +424,6 @@ private fun TimelinePreviewFrame(
                 blocks = blocks,
                 nowMinute = nowMinute,
                 drag = drag,
-                scrollState = scrollState,
                 onToggleDone = {},
                 onDropTask = { _, _ -> },
                 onOpenTask = {},

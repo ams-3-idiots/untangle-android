@@ -10,7 +10,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import com.untangle.feature.plan.presentation.contract.PlanContract.TimelineBlock
+import com.untangle.feature.plan.presentation.util.DropTarget
 import com.untangle.feature.plan.presentation.util.dropStartMinute
+import com.untangle.feature.plan.presentation.util.dropTarget
 import kotlin.math.abs
 
 @Stable
@@ -23,6 +25,7 @@ internal class BlockDragState {
         val scroll: ScrollState,
         val startScroll: Int,
         val density: Density,
+        val fromAnytime: Boolean = false,
     )
 
     // 끄는 중과 놓은 뒤(placedStartMinute != null) 모두 값이 있다.
@@ -37,6 +40,10 @@ internal class BlockDragState {
 
     var viewport: Rect by mutableStateOf(Rect.Zero)
 
+    var timelineScroll: ScrollState? = null
+
+    var anytimeArea: Rect by mutableStateOf(Rect.Zero)
+
     fun start(
         block: TimelineBlock,
         blockRoot: Offset,
@@ -44,8 +51,9 @@ internal class BlockDragState {
         fingerRoot: Offset,
         scroll: ScrollState,
         density: Density,
+        fromAnytime: Boolean = false,
     ) {
-        lifted = Lifted(block, blockRoot, blockSize, fingerRoot, scroll, scroll.value, density)
+        lifted = Lifted(block, blockRoot, blockSize, fingerRoot, scroll, scroll.value, density, fromAnytime)
         placedStartMinute = null
         this.fingerRoot = fingerRoot
     }
@@ -65,8 +73,10 @@ internal class BlockDragState {
         return dropStartMinute(lifted.block.startMinute, draggedPx() / lifted.density.density)
     }
 
-    fun dropMinute(touchSlopPx: Float): Int? =
-        if (!viewport.contains(fingerRoot) || abs(draggedPx()) <= touchSlopPx) null else startMinute()
+    fun drop(touchSlopPx: Float): DropTarget? {
+        val lifted = lifted ?: return null
+        return dropTarget(fingerRoot, viewport, anytimeArea, lifted.fromAnytime, abs(draggedPx()) > touchSlopPx, ::startMinute)
+    }
 
     fun edge(bandPx: Float): Int = when {
         lifted == null || placedStartMinute != null || !viewport.contains(fingerRoot) -> 0
