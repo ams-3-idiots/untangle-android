@@ -114,6 +114,15 @@ class AuthTokenStoreTest {
     }
 
     @Test
+    fun `onlyIf가 false면 쓰지 않아 읽은 세션이 그대로다`() = runTest {
+        store.write(TOKENS)
+
+        store.write(TOKENS.copy(accessToken = "access-2", refreshToken = "refresh-2")) { false }
+
+        assertThat(store.session.first()).isEqualTo(TOKENS)
+    }
+
+    @Test
     fun `clear 뒤에는 세션이 없고 토큰 키가 하나도 남지 않는다`() = runTest {
         store.write(TOKENS)
 
