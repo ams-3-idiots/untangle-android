@@ -239,10 +239,14 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.ConsiderAutoOpenChat -> {
-                // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
-                val state = currentState
-                if (state.home is TodoHomeUiState.Empty && chatAutoOpenGate.tryConsume()) {
-                    setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+                if (currentState.home !is TodoHomeUiState.Empty) return
+                viewModelScope.launch {
+                    if (todoRepository.hasTodayTodos()) return@launch
+                    // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
+                    // 조회가 도는 사이 홈이 채워졌을 수 있어 홈을 다시 본다.
+                    if (currentState.home is TodoHomeUiState.Empty && chatAutoOpenGate.tryConsume()) {
+                        setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+                    }
                 }
             }
 

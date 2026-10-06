@@ -392,12 +392,64 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `빈 홈은 챗을 auto_empty 출처로 자동 연다`() = runTest {
+    fun `빈 할 일 탭에 오늘 할 일도 없으면 챗을 auto_empty 출처로 자동 연다`() = runTest {
+        coEvery { todoRepository.hasTodayTodos() } returns false
         val vm = viewModel(home = flowOf(emptyList()))
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
             assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
         }
+    }
+
+    @Test
+    fun `오늘 할 일이 있으면 빈 할 일 탭에서도 챗을 자동으로 열지 않는다`() = runTest {
+        coEvery { todoRepository.hasTodayTodos() } returns true
+        val vm = viewModel(home = flowOf(emptyList()))
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `오늘 할 일이 있어 열지 않은 판정은 게이트를 소비하지 않아 다음 판정이 연다`() = runTest {
+        coEvery { todoRepository.hasTodayTodos() } returnsMany listOf(true, false)
+        val vm = viewModel(home = flowOf(emptyList()))
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            expectNoEvents()
+
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+        }
+    }
+
+    @Test
+    fun `오늘 할 일을 조회하는 사이 할 일 탭이 채워지면 챗을 열지 않고 게이트도 남긴다`() = runTest {
+        val home = MutableStateFlow(emptyList<Todo>())
+        val lookup = CompletableDeferred<Boolean>()
+        coEvery { todoRepository.hasTodayTodos() } coAnswers { lookup.await() }
+        val vm = viewModel(home = home)
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            home.value = listOf(parent)
+            lookup.complete(false)
+            expectNoEvents()
+
+            home.value = emptyList()
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+        }
+    }
+
+    @Test
+    fun `할 일 탭을 처음 읽는 중에는 오늘 할 일을 묻지 않는다`() = runTest {
+        val vm = viewModel(home = MutableSharedFlow<List<Todo>>())
+
+        vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+
+        coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
     }
 
     @Test
