@@ -204,7 +204,7 @@ private fun isAfternoon(time: LocalTime): Boolean = time.hour >= 12
 
 @Composable
 internal fun reminderLabel(time: LocalTime): String = stringResource(
-    if (isAfternoon(time)) R.string.plan_edit_reminder_time_pm else R.string.plan_edit_reminder_time_am,
+    if (isAfternoon(time)) R.string.plan_time_pm else R.string.plan_time_am,
     clockHour12(time),
     time.minute,
 )

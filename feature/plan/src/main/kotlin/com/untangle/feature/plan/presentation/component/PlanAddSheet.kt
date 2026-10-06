@@ -146,7 +146,7 @@ private fun PlanAddSheetContent(
             UntangleTextField(
                 value = memo,
                 onValueChange = onMemoChange,
-                placeholder = stringResource(R.string.plan_add_sheet_memo_placeholder),
+                placeholder = stringResource(R.string.plan_memo),
                 textStyle = UntangleTheme.typography.body4.copy(
                     fontSize = 15.sp,
                     color = colors.label.neutral,
@@ -209,7 +209,7 @@ private fun dayChipLabel(add: PlanAddUiState): String {
     val time = add.startTime ?: return day
     val hour = if (time.hour % 12 == 0) 12 else time.hour % 12
     val clock = stringResource(
-        if (time.hour < 12) R.string.plan_add_time_am else R.string.plan_add_time_pm,
+        if (time.hour < 12) R.string.plan_time_am else R.string.plan_time_pm,
         hour,
         time.minute,
     )

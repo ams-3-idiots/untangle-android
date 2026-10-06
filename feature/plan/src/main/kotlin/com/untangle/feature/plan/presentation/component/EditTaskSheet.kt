@@ -939,7 +939,7 @@ private fun MemoCard(
             ),
     ) {
         Text(
-            text = stringResource(R.string.plan_edit_memo_label),
+            text = stringResource(R.string.plan_memo),
             style = UntangleTheme.typography.caption1.copy(fontSize = 13.sp),
             color = colors.label.alternative,
         )
