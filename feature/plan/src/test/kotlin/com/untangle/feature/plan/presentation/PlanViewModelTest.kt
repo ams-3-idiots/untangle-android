@@ -1024,6 +1024,18 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `놓기 대기 중인 할 일의 길이를 조절하면 놓기 대기 값이 지워져 조절이 끝난 뒤 옛 놓기 자리로 돌아가지 않는다`() {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
+        holdWrite()
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(14, 0), 120))
+
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.block("a").startMinute).isEqualTo(840)
+    }
+
+    @Test
     fun `OpenSettings는 설정 화면으로 이동하는 사이드 이펙트를 낸다`() = kotlinx.coroutines.test.runTest {
         val viewModel = viewModel(task("a"))
 

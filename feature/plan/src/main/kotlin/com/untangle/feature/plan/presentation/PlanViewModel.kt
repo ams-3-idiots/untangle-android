@@ -213,7 +213,7 @@ internal class PlanViewModel @Inject constructor(
                     ),
                 )
             is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
-            // 오래 남은 조절 대기 값이 뒤따른 놓기를 덮지 않게 같은 할 일의 것을 함께 지운다.
+            // 놓기와 조절은 같은 할 일의 앞선 대기 값을 서로 지운다 — 남은 값이 뒤따른 쓰기를 덮지 않게.
             is PlanContract.Event.TaskDropped ->
                 state.copy(
                     pendingStarts = state.pendingStarts + (event.taskId to event.startTime),
@@ -227,7 +227,10 @@ internal class PlanViewModel @Inject constructor(
                     state
                 }
             is PlanContract.Event.TaskResized ->
-                state.copy(pendingResizes = state.pendingResizes + (event.taskId to event.resize))
+                state.copy(
+                    pendingStarts = state.pendingStarts - event.taskId,
+                    pendingResizes = state.pendingResizes + (event.taskId to event.resize),
+                )
             is PlanContract.Event.ResizeReverted ->
                 if (state.pendingResizes[event.taskId] == event.resize) {
                     state.copy(pendingResizes = state.pendingResizes - event.taskId)
