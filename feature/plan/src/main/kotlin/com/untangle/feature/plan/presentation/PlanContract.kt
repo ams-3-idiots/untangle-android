@@ -4,7 +4,9 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.presentation.contract.state.AnytimeUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
+import com.untangle.feature.plan.presentation.contract.state.anytimeUiState
 import com.untangle.feature.plan.presentation.util.BlockPlacement
 import com.untangle.feature.plan.presentation.util.blockHeightDp
 import com.untangle.feature.plan.presentation.util.blockTopDp
@@ -27,8 +29,11 @@ internal interface PlanContract {
         val datesWithTasks: Set<LocalDate> = emptySet(),
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
+        val anytimeCollapsed: Boolean = false,
     ) : BaseContract.State {
         val blocks: List<TimelineBlock> get() = placeBlocks(day, tasks).map { it.toTimelineBlock() }
+
+        val anytime: AnytimeUiState? get() = anytimeUiState(day, tasks, anytimeCollapsed)
 
         val weekDays: List<WeekDay>
             get() = weekOf(today).map { date ->
@@ -96,6 +101,8 @@ internal interface PlanContract {
         data class ChangeAddMinutes(val minutes: Int?) : Intent
 
         data class SubmitAdd(val title: String, val memo: String?) : Intent
+
+        data object ToggleAnytime : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -114,6 +121,8 @@ internal interface PlanContract {
         data object AddClosed : Event
 
         data class AddMinutesChanged(val minutes: Int?) : Event
+
+        data class AnytimeCollapsedLoaded(val collapsed: Boolean) : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {

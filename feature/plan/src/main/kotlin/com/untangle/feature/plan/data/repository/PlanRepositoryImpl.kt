@@ -6,6 +6,7 @@ import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.plan.data.mapper.toPlanTasks
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
@@ -28,12 +29,16 @@ private const val IMPORTANCE_LOW = 3
 internal class PlanRepositoryImpl internal constructor(
     private val taskDao: TaskDao,
     private val transactionRunner: TransactionRunner,
+    private val userPreferences: UserPreferencesDataSource,
     private val clock: Clock,
 ) : PlanRepository {
 
     @Inject
-    constructor(taskDao: TaskDao, transactionRunner: TransactionRunner) :
-        this(taskDao, transactionRunner, Clock.systemDefaultZone())
+    constructor(
+        taskDao: TaskDao,
+        transactionRunner: TransactionRunner,
+        userPreferences: UserPreferencesDataSource,
+    ) : this(taskDao, transactionRunner, userPreferences, Clock.systemDefaultZone())
 
     override fun today(): LocalDate = logicalToday(clock)
 
@@ -88,4 +93,9 @@ internal class PlanRepositoryImpl internal constructor(
         }
         return AddedPlanTask(id, isReminderRejected)
     }
+
+    override fun observeAnytimeCollapsed(): Flow<Boolean> = userPreferences.planAnytimeCollapsed
+
+    override suspend fun setAnytimeCollapsed(collapsed: Boolean) =
+        userPreferences.setPlanAnytimeCollapsed(collapsed)
 }
