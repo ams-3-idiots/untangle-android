@@ -129,7 +129,8 @@ internal fun AnytimeRow(
                     contentAlignment = Alignment.CenterStart,
                     modifier = Modifier
                         .weight(1f)
-                        .height(SummaryHeight),
+                        .height(SummaryHeight)
+                        .pressScaleClickable(onClick = onToggleCollapsed),
                 ) {
                     Text(
                         text = stringResource(R.string.plan_anytime_summary, anytime.remainingCount),
