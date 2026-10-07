@@ -285,8 +285,9 @@ private fun UntangleApp(
     }
 
     val topKey = navigator.state.backStack.lastOrNull()
-    // 선택 모드에선 할 일 탭의 동작 막대가 하단 바를 대신한다. 회전하면 Route가 다시 알리므로 저장하지 않는다.
-    var todoSelecting by remember { mutableStateOf(false) }
+    // 선택 모드에선 할 일 탭의 동작 막대가 하단 바를 대신한다. Route는 첫 프레임 뒤에야 알리므로, 회전해도
+    // 선택이 남는 첫 프레임에 두 막대가 겹치지 않게 저장한다.
+    var todoSelecting by rememberSaveable { mutableStateOf(false) }
     val showBottomBar = topKey in TOP_LEVEL_NAV_ITEMS.keys && !(topKey == TodoRoute && todoSelecting)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
