@@ -39,8 +39,7 @@ class ShapeTokenHygieneTest {
 
         val offenders = usages.filterNot { usage ->
             usage.path == SHAPE_TOKEN_FILE ||
-                isTimerResetGlyph(usage) ||
-                usage.path.startsWith(WIDGET_MODULE_PREFIX)
+                isTimerResetGlyph(usage)
         }
         val report = offenders.joinToString("\n") { usage ->
             "${usage.path}:${usage.lineNumber}: ${usage.line}"
@@ -66,6 +65,28 @@ class ShapeTokenHygieneTest {
         assertThat(usages.single().lineNumber).isEqualTo(1)
         assertThat(usages.single().expression)
             .isEqualTo("RoundedCornerShape(topStart=6.dp,)")
+    }
+
+    @Test
+    fun `위젯 바깥 모서리는 Rounding 25를 사용한다`() {
+        val root = repoRoot()
+        val widgetContent = File(root, WIDGET_CONTENT_FILE).readText()
+        val widgetSources = File(root, WIDGET_SOURCE_ROOT).walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .toList()
+
+        assertThat(widgetCornerRadiusDeclaration.findAll(widgetContent).toList()).hasSize(1)
+        assertThat(widgetCornerRadiusUsage.findAll(widgetContent).toList()).hasSize(1)
+        assertThat(widgetSources).isNotEmpty()
+
+        val numericCornerRadii = widgetSources.flatMap { file ->
+            widgetNumericCornerRadius.findAll(file.readText()).map { match ->
+                "${file.relativeTo(root).invariantSeparatorsPath}: ${match.value}"
+            }.toList()
+        }
+        assertWithMessage("위젯 표면도 숫자 리터럴 대신 검증된 반경 상수나 아이콘 기하를 사용해야 한다.")
+            .that(numericCornerRadii)
+            .isEmpty()
     }
 
     private fun findUsages(path: String, content: String): List<Usage> {
@@ -100,6 +121,12 @@ class ShapeTokenHygieneTest {
             "core/designsystem/src/main/kotlin/com/untangle/core/designsystem/theme/UntangleShapes.kt"
         const val TIMER_RESET_GLYPH_FILE =
             "feature/timer/src/main/kotlin/com/untangle/feature/timer/presentation/component/TimerControls.kt"
-        const val WIDGET_MODULE_PREFIX = "feature/widget/"
+        const val WIDGET_CONTENT_FILE =
+            "feature/widget/src/main/kotlin/com/untangle/feature/widget/presentation/WidgetContent.kt"
+        const val WIDGET_SOURCE_ROOT = "feature/widget/src/main"
+        val widgetCornerRadiusDeclaration =
+            Regex("""(?m)^private val WIDGET_CORNER_RADIUS = 25\.dp$""")
+        val widgetCornerRadiusUsage = Regex("""\.cornerRadius\(WIDGET_CORNER_RADIUS\)""")
+        val widgetNumericCornerRadius = Regex("""\.cornerRadius\(\s*\d+(?:\.\d+)?\.dp\s*\)""")
     }
 }
