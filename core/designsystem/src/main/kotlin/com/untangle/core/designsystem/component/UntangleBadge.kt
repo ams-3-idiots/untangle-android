@@ -18,14 +18,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/** 정합 정본: Figma [Component] Chip — Chip(Btn)/Level `82:932`. */
 @Composable
 fun UntangleBadge(
     text: String,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
-    backgroundColor: Color = UntangleTheme.colors.primary.lighter,
-    contentColor: Color = UntangleTheme.colors.primary.dark,
+    backgroundColor: Color = UntangleTheme.colors.background.lightViolet,
+    contentColor: Color = UntangleTheme.colors.primary.strong,
     textStyle: TextStyle = UntangleTheme.typography.caption2,
 ) {
     Row(
