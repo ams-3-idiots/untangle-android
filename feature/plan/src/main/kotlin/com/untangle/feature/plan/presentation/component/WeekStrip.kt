@@ -41,7 +41,6 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 
-private val DotSize = 4.dp
 private val DotTopInCircle = 30.5.dp
 
 @Composable
@@ -128,7 +127,7 @@ private fun WeekCell(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .offset(y = DotTopInCircle)
-                        .size(DotSize)
+                        .size(UntangleTheme.dimens.space1)
                         .background(colors.label.alternative, CircleShape),
                 )
             }

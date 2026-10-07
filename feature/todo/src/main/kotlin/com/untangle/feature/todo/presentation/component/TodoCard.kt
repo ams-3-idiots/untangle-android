@@ -40,6 +40,8 @@ import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
+import com.untangle.core.designsystem.component.UntangleCheckboxSize
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -51,15 +53,7 @@ import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import java.time.Instant
 
-private val CardCheckSize = 24.dp
-
-private val MetaIconSize = 16.dp
-
-private val ChevronSize = 22.dp
-
 private val DotSize = 3.dp
-
-private val SubtaskCheckSize = 18.dp
 
 /**
  * @param completingIds 체크됐지만 아직 커밋 전인 행 id — 들어 있으면 **제자리에서** 완료 룩으로만
@@ -265,7 +259,7 @@ private fun CardCheck(
         UntangleCheckbox(
             checked = selected,
             onToggle = null,
-            size = CardCheckSize,
+            size = UntangleCheckboxSize.medium,
             color = if (selected) UntangleTheme.colors.label.strong else null,
         )
         return
@@ -278,7 +272,7 @@ private fun CardCheck(
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onToggle()
         },
-        size = CardCheckSize,
+        size = UntangleCheckboxSize.medium,
     )
 }
 
@@ -336,7 +330,7 @@ private fun MetaLabel(icon: ImageVector, text: String, textColor: Color) {
             imageVector = icon,
             contentDescription = null,
             tint = colors.label.secondary,
-            modifier = Modifier.size(MetaIconSize),
+            modifier = Modifier.size(UntangleIconSize.small),
         )
         Text(
             text = text,
@@ -371,7 +365,7 @@ private fun ExpandChevron(expanded: Boolean, onToggle: () -> Unit) {
         tint = UntangleTheme.colors.label.neutral,
         modifier = Modifier
             .pressScaleClickable(onClick = onToggle)
-            .size(ChevronSize)
+            .size(UntangleIconSize.large)
             .rotate(rotation),
     )
 }
@@ -404,7 +398,7 @@ internal fun SubtaskRow(
         text = subtask.title,
         checked = done,
         onToggle = onToggle,
-        checkSize = SubtaskCheckSize,
+        checkSize = UntangleCheckboxSize.medium,
         textStyle = if (done) {
             typography.body3.copy(color = colors.label.neutral, textDecoration = TextDecoration.LineThrough)
         } else {
