@@ -28,7 +28,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
@@ -85,7 +84,7 @@ internal fun DumpCardView(
                         ) {
                             Text(
                                 text = item.title,
-                                style = UntangleTheme.typography.body3,
+                                style = UntangleTheme.typography.body1,
                                 color = colors.label.normal,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -97,7 +96,7 @@ internal fun DumpCardView(
                                 today = today,
                             )
                             if (dateLine != null) {
-                                val dateStyle = UntangleTheme.typography.caption1.copy(fontSize = 13.sp)
+                                val dateStyle = UntangleTheme.typography.caption1
                                 // 한 줄에 다 들어가지 않으면 시각을 통째로 둘째 줄로 내린다.
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     dateLine.toList().filterNotNull().forEach {

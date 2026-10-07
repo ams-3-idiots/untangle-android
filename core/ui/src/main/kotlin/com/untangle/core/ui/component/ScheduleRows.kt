@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -34,6 +35,7 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.designsystem.theme.UntangleTypography
 import com.untangle.core.ui.R
 import java.time.LocalTime
 
@@ -44,6 +46,7 @@ private val TrailingSlotSize = 32.dp
 
 class ScheduleRowSpec internal constructor(
     internal val height: Dp,
+    internal val labelStyle: (UntangleTypography) -> TextStyle,
     internal val glyphEndInset: Dp,
     /** 알림 메뉴 오른쪽 끝에서 줄 오른쪽 끝까지. */
     internal val menuEndInset: Dp,
@@ -60,6 +63,7 @@ private fun slotEndPadding(glyphEndInset: Dp): Dp = glyphEndInset - (TrailingSlo
 
 internal val DateSheetRowSpec = ScheduleRowSpec(
     height = RowHeight,
+    labelStyle = { it.body2 },
     glyphEndInset = RowPaddingH,
     menuEndInset = 0.dp,
     menuGap = 8.dp,
@@ -69,6 +73,7 @@ internal val DateSheetRowSpec = ScheduleRowSpec(
 /** Figma M-2~M-5 `1745:43652`. */
 val EditSheetRowSpec = ScheduleRowSpec(
     height = 41.dp,
+    labelStyle = { it.body1 },
     glyphEndInset = 16.dp,
     menuEndInset = 0.dp,
     menuGap = 4.dp,
@@ -103,7 +108,7 @@ fun ScheduleRow(
     ) {
         Text(
             text = label,
-            style = UntangleTheme.typography.body2,
+            style = spec.labelStyle(UntangleTheme.typography),
             color = labelColor,
             modifier = Modifier.weight(1f),
         )

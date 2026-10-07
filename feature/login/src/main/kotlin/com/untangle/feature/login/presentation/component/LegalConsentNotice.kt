@@ -15,7 +15,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.R
 import com.untangle.feature.login.presentation.LegalLinks
@@ -56,8 +55,7 @@ internal fun LegalConsentNotice(
             onPrivacyClick = onPrivacyClick,
             openUri = uriHandler::openUri,
         ),
-        // 가장 작은 토큰(caption1 12sp)보다 낮춰 CTA보다 눈에 덜 띄게 한다.
-        style = UntangleTheme.typography.caption1.copy(fontSize = 10.sp, lineHeight = 14.sp),
+        style = UntangleTheme.typography.caption1,
         color = colors.label.assistive,
         textAlign = TextAlign.Center,
         modifier = modifier,

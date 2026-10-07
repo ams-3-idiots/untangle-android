@@ -242,7 +242,7 @@ private fun CardTitleRow(
         leading()
         Text(
             text = title,
-            style = UntangleTheme.typography.subtitle1,
+            style = UntangleTheme.typography.title3,
             color = titleColor,
             textDecoration = if (strikethrough) TextDecoration.LineThrough else null,
             modifier = Modifier.weight(1f),
@@ -347,7 +347,7 @@ private fun MetaLabel(icon: ImageVector, text: String, textColor: Color) {
         )
         Text(
             text = text,
-            style = UntangleTheme.typography.caption1,
+            style = UntangleTheme.typography.body4,
             color = textColor,
         )
     }

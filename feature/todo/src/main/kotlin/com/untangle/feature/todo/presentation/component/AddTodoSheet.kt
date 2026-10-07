@@ -31,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
@@ -117,7 +116,6 @@ internal fun AddTodoSheet(
                     onValueChange = { memoDraft = it },
                     placeholder = stringResource(R.string.todo_memo_label),
                     textStyle = UntangleTheme.typography.body4.copy(
-                        fontSize = 15.sp,
                         color = colors.label.neutral,
                     ),
                     backgroundColor = Color.Transparent,

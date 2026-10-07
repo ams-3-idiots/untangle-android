@@ -29,7 +29,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -115,7 +114,7 @@ internal fun BlockCheckbox(checked: Boolean, onToggle: () -> Unit, size: Dp = Ch
 internal fun BlockTitle(
     title: String,
     isDone: Boolean,
-    style: TextStyle = UntangleTheme.typography.subtitle1.copy(fontSize = 15.sp, lineHeight = 21.sp),
+    style: TextStyle = UntangleTheme.typography.body3,
 ) {
     val colors = UntangleTheme.colors
     Text(
