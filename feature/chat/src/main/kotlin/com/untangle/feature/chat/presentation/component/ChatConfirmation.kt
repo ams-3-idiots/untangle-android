@@ -60,7 +60,7 @@ internal fun DumpCardView(
         shape = UntangleTheme.shapes.sm,
         contentPadding = PaddingValues(UntangleTheme.dimens.space4),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
+        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
             card.items.forEach { item ->
                 key(item.id) {
                     Row(
