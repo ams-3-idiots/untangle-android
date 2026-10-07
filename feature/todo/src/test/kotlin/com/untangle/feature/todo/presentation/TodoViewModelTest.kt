@@ -1253,6 +1253,21 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `고른 행이 모두 빠지면 한 번에 옮기기 시트가 닫힌다`() = runTest {
+        val home = MutableStateFlow(listOf(parent, todo(id = "p2")))
+        val vm = viewModel(home)
+        vm.select("p1")
+        vm.handleIntent(TodoContract.Intent.OpenSelectionDateSheet)
+        assertThat(vm.uiState.value.isSelectionDateSheetVisible).isTrue()
+
+        home.value = listOf(todo(id = "p2"))
+        yield()
+
+        assertThat(vm.uiState.value.selectedIds).isEmpty()
+        assertThat(vm.uiState.value.isSelectionDateSheetVisible).isFalse()
+    }
+
+    @Test
     fun `외부 수정·추가·닫기 요청은 쓰기 없이 선택 모드를 끝낸다`() = runTest {
         val vm = viewModel()
         fun selectWithDateSheet() {

@@ -344,7 +344,6 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.ConfirmDateSheet -> {
                 val state = currentState
-                // 시트를 닫으면 사라지는 값이라 닫기 전에 읽는다.
                 val isBatch = state.isSelectionDateSheetVisible
                 val targets = if (isBatch) {
                     state.items.filter { it.id in state.selectedIds.orEmpty() }
@@ -409,7 +408,6 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.DeleteSelected -> {
                 val ids = currentState.selectedIds?.toList().orEmpty()
                 if (ids.isEmpty()) return
-                // 끝낸 뒤에 쓴다 — 실행 취소 스낵바가 돌아온 하단 바 위에 뜨게.
                 dispatch(TodoContract.Event.SelectionEnded)
                 startDelete(ids) { todoRepository.deleteAll(ids) }
             }
@@ -852,7 +850,6 @@ internal class TodoViewModel @Inject constructor(
             state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null
     }
 
-    /** `OpenDateSheet`·`SwipeDelete`는 TalkBack 사용자 지정 동작이 보내므로 화면 쪽 가림만으로는 막히지 않는다. */
     private fun TodoContract.Intent.isIgnoredInSelection(): Boolean = when (this) {
         is TodoContract.Intent.ToggleDone,
         is TodoContract.Intent.EditTodo,
@@ -865,12 +862,15 @@ internal class TodoViewModel @Inject constructor(
         else -> false
     }
 
-    /** 선택은 그려진 행 안에만 둔다(숨긴 완료 할 일이 모르게 지워지지 않게). 그릴 행이 없으면 모드를 끝낸다. */
     private fun TodoContract.State.pruneSelection(): TodoContract.State {
         val selected = selectedIds ?: return this
         val visibleIds = visibleItems.mapTo(mutableSetOf()) { it.id }
         if (visibleIds.isEmpty()) return copy(selectedIds = null, isSelectionDateSheetVisible = false)
-        return copy(selectedIds = selected.filterTo(mutableSetOf()) { it in visibleIds })
+        val pruned = selected.filterTo(mutableSetOf()) { it in visibleIds }
+        return copy(
+            selectedIds = pruned,
+            isSelectionDateSheetVisible = isSelectionDateSheetVisible && pruned.isNotEmpty(),
+        )
     }
 
     private fun TodoContract.State.isChatAutoOpenable(): Boolean =
