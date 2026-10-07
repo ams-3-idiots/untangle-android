@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 
 @Immutable
 data class UntangleShapes(
+    val xxs: CornerBasedShape = RoundedCornerShape(4.dp),
     val xs: CornerBasedShape = RoundedCornerShape(5.dp),
     val sm: CornerBasedShape = RoundedCornerShape(10.dp),
     val md: CornerBasedShape = RoundedCornerShape(12.dp),
