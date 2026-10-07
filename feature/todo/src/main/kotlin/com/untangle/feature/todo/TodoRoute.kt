@@ -112,6 +112,8 @@ fun TodoRoute(
                         }
                     }
                 }
+                // 취소돼도 finally가 UndoClosed를 보내지만 undoActionId가 이미 비어 무시된다.
+                TodoContract.SideEffect.DismissUndo -> undoJob?.cancel()
             }
         }
     }
@@ -123,14 +125,24 @@ fun TodoRoute(
 }
 
 private fun TodoContract.UndoMessage.resolve(context: Context): String = when (this) {
-    is TodoContract.UndoMessage.Deleted -> context.getString(R.string.todo_snackbar_deleted)
-    is TodoContract.UndoMessage.Moved -> {
-        // 받침이 ㄹ이 아닌 요일(목·금) 뒤에는 "으로", 나머지(ㄹ 받침인 월·일 포함)는 "로"가 붙는다.
-        val movedRes = when (day.dayOfWeek) {
-            DayOfWeek.THURSDAY, DayOfWeek.FRIDAY -> R.string.todo_snackbar_moved_euro
-            else -> R.string.todo_snackbar_moved_ro
+    is TodoContract.UndoMessage.Deleted ->
+        if (count > 1) {
+            context.getString(R.string.todo_snackbar_deleted_count, count)
+        } else {
+            context.getString(R.string.todo_snackbar_deleted)
         }
-        val moved = context.getString(movedRes, day.monthValue, day.dayOfMonth, context.getString(day.dayOfWeek.labelRes()))
+    is TodoContract.UndoMessage.Moved -> {
+        val moved = if (count > 1) {
+            // 날짜가 늘 '일'로 끝나 "로"가 붙는다.
+            context.getString(R.string.todo_snackbar_moved_count, count, day.monthValue, day.dayOfMonth)
+        } else {
+            // 받침이 ㄹ이 아닌 요일(목·금) 뒤에는 "으로", 나머지(ㄹ 받침인 월·일 포함)는 "로"가 붙는다.
+            val movedRes = when (day.dayOfWeek) {
+                DayOfWeek.THURSDAY, DayOfWeek.FRIDAY -> R.string.todo_snackbar_moved_euro
+                else -> R.string.todo_snackbar_moved_ro
+            }
+            context.getString(movedRes, day.monthValue, day.dayOfMonth, context.getString(day.dayOfWeek.labelRes()))
+        }
         if (isReminderRejected) context.getString(R.string.todo_snackbar_moved_reminder_skipped, moved) else moved
     }
 }

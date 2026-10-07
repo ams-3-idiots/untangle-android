@@ -76,6 +76,7 @@ internal class TodoViewModel @Inject constructor(
     }
 
     override fun handleIntent(intent: TodoContract.Intent) {
+        if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
             TodoContract.Intent.Enter -> viewModelScope.launch {
                 val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
@@ -107,6 +108,8 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.OpenFromReminder -> {
                 cancelFeedbackCheck()
                 chatAutoOpenGate.tryConsume()
+                // launch 앞에서 끝낸다 — 뒤의 EditTodo가 선택 모드 가드에 걸리지 않게.
+                dispatch(TodoContract.Event.SelectionEnded)
                 viewModelScope.launch {
                     val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
                     if (loaded.items.any { it.id == intent.id }) {
@@ -327,9 +330,17 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.DateSheetClosed)
 
             is TodoContract.Intent.ConfirmDateSheet -> {
-                val todo = currentState.items.firstOrNull { it.id == currentState.dateSheetTodoId }
+                val state = currentState
+                // 시트를 닫으면 사라지는 값이라 닫기 전에 읽는다.
+                val isBatch = state.isSelectionDateSheetVisible
+                val targets = if (isBatch) {
+                    state.items.filter { it.id in state.selectedIds.orEmpty() }
+                } else {
+                    listOfNotNull(state.items.firstOrNull { it.id == state.dateSheetTodoId })
+                }
                 dispatch(TodoContract.Event.DateSheetClosed)
-                moveToDay(listOfNotNull(todo), intent.day, intent.startTime, intent.remindBeforeMinutes)
+                if (isBatch && targets.isNotEmpty()) dispatch(TodoContract.Event.SelectionEnded)
+                moveToDay(targets, intent.day, intent.startTime, intent.remindBeforeMinutes)
             }
 
             is TodoContract.Intent.SwipeDelete -> {
@@ -350,6 +361,51 @@ internal class TodoViewModel @Inject constructor(
                     lastAction = null
                     dispatch(TodoContract.Event.UndoActionChanged(null))
                 }
+
+            TodoContract.Intent.StartSelection -> {
+                lastAction = null
+                dispatch(TodoContract.Event.SelectionStarted)
+                setSideEffect(TodoContract.SideEffect.DismissUndo)
+            }
+
+            TodoContract.Intent.EndSelection ->
+                dispatch(TodoContract.Event.SelectionEnded)
+
+            is TodoContract.Intent.ToggleSelected -> {
+                val selected = currentState.selectedIds ?: return
+                if (currentState.items.none { it.id == intent.id }) return
+                dispatch(
+                    TodoContract.Event.SelectionChanged(
+                        if (intent.id in selected) selected - intent.id else selected + intent.id,
+                    ),
+                )
+            }
+
+            TodoContract.Intent.ToggleSelectAll -> {
+                val selected = currentState.selectedIds ?: return
+                val visible = currentState.items.map { it.id }.toSet()
+                dispatch(
+                    TodoContract.Event.SelectionChanged(
+                        if (selected.containsAll(visible)) emptySet() else visible,
+                    ),
+                )
+            }
+
+            TodoContract.Intent.OpenSelectionDateSheet ->
+                if (!currentState.selectedIds.isNullOrEmpty()) {
+                    dispatch(TodoContract.Event.SelectionDateSheetOpened)
+                }
+
+            TodoContract.Intent.DeleteSelected -> {
+                val ids = currentState.selectedIds?.toList().orEmpty()
+                if (ids.isEmpty()) return
+                // 끝낸 뒤에 쓴다 — 실행 취소 스낵바가 돌아온 하단 바 위에 뜨게.
+                dispatch(TodoContract.Event.SelectionEnded)
+                startAction { actionId ->
+                    LastAction.Deleted(actionId, ids, todoRepository.deleteAll(ids)) to
+                        TodoContract.UndoMessage.Deleted(count = ids.size)
+                }
+            }
         }
     }
 
@@ -644,6 +700,10 @@ internal class TodoViewModel @Inject constructor(
                     edit = state.edit?.takeIf { edit -> event.todos.any { it.id == edit.origin.id } },
                     swipeOpenId = state.swipeOpenId?.takeIf { id -> event.todos.any { it.id == id } },
                     dateSheetTodoId = state.dateSheetTodoId?.takeIf { id -> event.todos.any { it.id == id } },
+                    // 목록이 비면 고를 것이 없어 선택 모드를 끝내고, 아니면 사라진 id만 뺀다.
+                    selectedIds = state.selectedIds?.takeIf { event.todos.isNotEmpty() }
+                        ?.filterTo(mutableSetOf()) { id -> event.todos.any { it.id == id } },
+                    isSelectionDateSheetVisible = state.isSelectionDateSheetVisible && event.todos.isNotEmpty(),
                 )
             }
 
@@ -660,6 +720,8 @@ internal class TodoViewModel @Inject constructor(
                 feedbackStage = null,
                 swipeOpenId = null,
                 dateSheetTodoId = null,
+                selectedIds = null,
+                isSelectionDateSheetVisible = false,
             )
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetVisible = false)
             TodoContract.Event.SheetsDismissed -> state.copy(
@@ -669,6 +731,8 @@ internal class TodoViewModel @Inject constructor(
                 feedbackStage = null,
                 swipeOpenId = null,
                 dateSheetTodoId = null,
+                selectedIds = null,
+                isSelectionDateSheetVisible = false,
             )
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
@@ -713,9 +777,25 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Event.SwipeClosed -> state.copy(swipeOpenId = null)
 
             is TodoContract.Event.DateSheetOpened -> state.copy(dateSheetTodoId = event.id, swipeOpenId = null)
-            TodoContract.Event.DateSheetClosed -> state.copy(dateSheetTodoId = null)
+            TodoContract.Event.DateSheetClosed -> state.copy(dateSheetTodoId = null, isSelectionDateSheetVisible = false)
 
             is TodoContract.Event.UndoActionChanged -> state.copy(undoActionId = event.actionId)
+
+            TodoContract.Event.SelectionStarted -> state.copy(
+                selectedIds = emptySet(),
+                isMenuVisible = false,
+                swipeOpenId = null,
+                undoActionId = null,
+            ).updateSuccess { success ->
+                val withSubtasks = success.active.filter { it.subtasks.isNotEmpty() }.map { it.id }
+                success.copy(collapsedIds = success.collapsedIds + withSubtasks)
+            }
+
+            TodoContract.Event.SelectionEnded -> state.copy(selectedIds = null, isSelectionDateSheetVisible = false)
+
+            is TodoContract.Event.SelectionChanged -> state.copy(selectedIds = event.ids)
+
+            TodoContract.Event.SelectionDateSheetOpened -> state.copy(isSelectionDateSheetVisible = true)
         }
 
     /**
@@ -743,7 +823,20 @@ internal class TodoViewModel @Inject constructor(
     private fun isFeedbackSurfaceIdle(): Boolean {
         val state = currentState
         return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
-            state.edit == null && state.dateSheetTodoId == null
+            state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null
+    }
+
+    /** `OpenDateSheet`·`SwipeDelete`는 TalkBack 사용자 지정 동작이 보내므로 화면 쪽 가림만으로는 막히지 않는다. */
+    private fun TodoContract.Intent.isIgnoredInSelection(): Boolean = when (this) {
+        is TodoContract.Intent.ToggleDone,
+        is TodoContract.Intent.EditTodo,
+        is TodoContract.Intent.ToggleExpand,
+        is TodoContract.Intent.ToggleSubtask,
+        is TodoContract.Intent.OpenSwipe,
+        is TodoContract.Intent.OpenDateSheet,
+        is TodoContract.Intent.SwipeDelete,
+        -> true
+        else -> false
     }
 
     private fun TodoContract.State.isChatAutoOpenable(): Boolean =

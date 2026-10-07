@@ -15,6 +15,8 @@ import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
+import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
 import io.mockk.coEvery
@@ -72,6 +74,7 @@ class TodoViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { todoRepository.setSchedules(any(), any(), any()) } returns emptySet()
         coEvery { todoRepository.delete(any()) } returns deletedAt
+        coEvery { todoRepository.deleteAll(any()) } returns deletedAt
     }
 
     @After
@@ -973,5 +976,318 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.OpenSwipe("p1"))
         vm.handleIntent(TodoContract.Intent.OpenAddSheet)
         assertThat(vm.uiState.value.swipeOpenId).isNull()
+    }
+
+    private suspend fun ReceiveTurbine<TodoContract.SideEffect>.awaitDismissUndo() {
+        assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.DismissUndo)
+    }
+
+    private fun TodoViewModel.select(vararg ids: String) {
+        handleIntent(TodoContract.Intent.StartSelection)
+        ids.forEach { handleIntent(TodoContract.Intent.ToggleSelected(it)) }
+    }
+
+    private fun TodoViewModel.collapsedIds(): Set<String> =
+        (uiState.value.home as TodoHomeUiState.Success).collapsedIds
+
+    @Test
+    fun `선택 모드에 들어가면 메뉴와 밀기를 닫고 펼친 카드를 접으며, 끝나도 다시 펴지 않는다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(parent, todo(id = "p2"))))
+        vm.handleIntent(TodoContract.Intent.OpenMenu)
+        vm.handleIntent(TodoContract.Intent.OpenSwipe("p2"))
+
+        vm.handleIntent(TodoContract.Intent.StartSelection)
+
+        assertThat(vm.uiState.value.selectedIds).isEmpty()
+        assertThat(vm.uiState.value.isMenuVisible).isFalse()
+        assertThat(vm.uiState.value.swipeOpenId).isNull()
+        assertThat(vm.collapsedIds()).containsExactly("p1")
+
+        vm.handleIntent(TodoContract.Intent.EndSelection)
+
+        assertThat(vm.uiState.value.selectedIds).isNull()
+        assertThat(vm.collapsedIds()).containsExactly("p1")
+    }
+
+    @Test
+    fun `선택 모드에 들어가면 실행 취소 스낵바를 닫고 앞 동작은 되돌릴 수 없다`() = runTest {
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
+            val actionId = awaitUndo().actionId
+
+            vm.handleIntent(TodoContract.Intent.StartSelection)
+            awaitDismissUndo()
+            vm.handleIntent(TodoContract.Intent.Undo(actionId))
+
+            assertThat(vm.uiState.value.undoActionId).isNull()
+            coVerify(exactly = 0) { todoRepository.restoreAll(any(), any()) }
+        }
+    }
+
+    @Test
+    fun `선택 모드 중에는 완료·수정·펼치기·하위 체크·밀기·단건 날짜·밀어서 삭제를 처리하지 않는다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.StartSelection)
+
+        vm.handleIntent(TodoContract.Intent.ToggleDone(parent))
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+        vm.handleIntent(TodoContract.Intent.ToggleExpand("p1"))
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask(parent.subtasks.last()))
+        vm.handleIntent(TodoContract.Intent.OpenSwipe("p1"))
+        vm.handleIntent(TodoContract.Intent.OpenDateSheet("p1"))
+        vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
+        advanceTimeBy(TodoViewModel.COMPLETION_HOLD_MS + 1)
+
+        val state = vm.uiState.value
+        assertThat((state.home as TodoHomeUiState.Success).completingIds).isEmpty()
+        assertThat(state.edit).isNull()
+        assertThat(state.swipeOpenId).isNull()
+        assertThat(state.dateSheetTodoId).isNull()
+        assertThat(vm.collapsedIds()).containsExactly("p1")
+        assertThat(analytics.events).isEmpty()
+        coVerify(exactly = 0) { todoRepository.delete(any()) }
+    }
+
+    @Test
+    fun `선택 모드에서 카드를 누르면 선택이 켜지고 꺼진다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(parent, todo(id = "p2"))))
+        vm.handleIntent(TodoContract.Intent.ToggleSelected("p1"))
+        assertThat(vm.uiState.value.selectedIds).isNull()
+
+        vm.select("p1", "p2")
+        assertThat(vm.uiState.value.selectedIds).containsExactly("p1", "p2")
+
+        vm.handleIntent(TodoContract.Intent.ToggleSelected("p1"))
+        vm.handleIntent(TodoContract.Intent.ToggleSelected("missing"))
+        assertThat(vm.uiState.value.selectedIds).containsExactly("p2")
+    }
+
+    @Test
+    fun `모두 선택은 보이는 카드를 모두 고르고, 모두 골라져 있으면 모두 해제한다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(parent, todo(id = "p2"), todo(id = "d1", status = TaskStatus.DONE))))
+        vm.select("p1")
+
+        vm.handleIntent(TodoContract.Intent.ToggleSelectAll)
+        assertThat(vm.uiState.value.selectedIds).containsExactly("p1", "p2", "d1")
+
+        vm.handleIntent(TodoContract.Intent.ToggleSelectAll)
+        assertThat(vm.uiState.value.selectedIds).isEmpty()
+    }
+
+    @Test
+    fun `목록에서 빠진 할 일은 선택에서도 빠진다`() = runTest {
+        val home = MutableStateFlow(listOf(parent, todo(id = "p2"), todo(id = "p3")))
+        val vm = viewModel(home)
+        vm.select("p1", "p2")
+
+        home.value = listOf(todo(id = "p2"), todo(id = "p3"))
+        yield()
+
+        assertThat(vm.uiState.value.selectedIds).containsExactly("p2")
+    }
+
+    @Test
+    fun `선택 중 목록이 비면 선택 모드와 한 번에 옮기기 시트가 닫힌다`() = runTest {
+        val home = MutableStateFlow(listOf(parent))
+        val vm = viewModel(home)
+        vm.select("p1")
+        vm.handleIntent(TodoContract.Intent.OpenSelectionDateSheet)
+        assertThat(vm.uiState.value.isSelectionDateSheetVisible).isTrue()
+
+        home.value = emptyList()
+        yield()
+
+        assertThat(vm.uiState.value.selectedIds).isNull()
+        assertThat(vm.uiState.value.isSelectionDateSheetVisible).isFalse()
+    }
+
+    @Test
+    fun `외부 수정·추가·닫기 요청은 쓰기 없이 선택 모드를 끝낸다`() = runTest {
+        val vm = viewModel()
+        fun selectWithDateSheet() {
+            vm.select("p1")
+            vm.handleIntent(TodoContract.Intent.OpenSelectionDateSheet)
+        }
+        fun assertSelectionEnded() {
+            assertThat(vm.uiState.value.selectedIds).isNull()
+            assertThat(vm.uiState.value.isSelectionDateSheetVisible).isFalse()
+        }
+
+        selectWithDateSheet()
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+        assertSelectionEnded()
+        vm.handleIntent(TodoContract.Intent.DismissSheets)
+
+        selectWithDateSheet()
+        vm.handleIntent(TodoContract.Intent.DismissSheets)
+        assertSelectionEnded()
+
+        selectWithDateSheet()
+        vm.handleIntent(TodoContract.Intent.OpenFromReminder("p1"))
+        assertSelectionEnded()
+        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
+
+        coVerify(exactly = 0) { todoRepository.setSchedules(any(), any(), any()) }
+        coVerify(exactly = 0) { todoRepository.delete(any()) }
+        coVerify(exactly = 0) { todoRepository.deleteAll(any()) }
+    }
+
+    @Test
+    fun `고른 것이 없으면 한 번에 옮기기 시트와 지우기는 아무것도 하지 않는다`() = runTest {
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.StartSelection)
+            awaitDismissUndo()
+
+            vm.handleIntent(TodoContract.Intent.OpenSelectionDateSheet)
+            vm.handleIntent(TodoContract.Intent.DeleteSelected)
+
+            assertThat(vm.uiState.value.isSelectionDateSheetVisible).isFalse()
+            assertThat(vm.uiState.value.selectedIds).isEmpty()
+            coVerify(exactly = 0) { todoRepository.deleteAll(any()) }
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `한 번에 옮기기는 고른 할 일을 쓰기 한 번에 옮기고 선택 모드를 끝낸 뒤 실행 취소를 띄운다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(parent, todo(id = "p2"), todo(id = "p3"))))
+        var selectedAtWrite: Set<String>? = setOf("unset")
+        coEvery { todoRepository.setSchedules(any(), any(), any()) } coAnswers {
+            selectedAtWrite = vm.uiState.value.selectedIds
+            emptySet()
+        }
+        vm.sideEffect.test {
+            vm.select("p1", "p3")
+            awaitDismissUndo()
+            vm.handleIntent(TodoContract.Intent.OpenSelectionDateSheet)
+            assertThat(vm.uiState.value.isSelectionDateSheetVisible).isTrue()
+
+            vm.handleIntent(TodoContract.Intent.ConfirmDateSheet(day, start, 10))
+
+            val remindAt = day.atWallClock(start).minus(Duration.ofMinutes(10))
+            coVerify(exactly = 1) { todoRepository.setSchedules(any(), any(), any()) }
+            coVerify { todoRepository.setSchedules(day, start, mapOf("p1" to remindAt, "p3" to remindAt)) }
+            assertThat(selectedAtWrite).isNull()
+            assertThat(vm.uiState.value.selectedIds).isNull()
+            assertThat(vm.uiState.value.isSelectionDateSheetVisible).isFalse()
+            assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Moved(day, isReminderRejected = false, count = 2))
+        }
+    }
+
+    @Test
+    fun `한 번에 옮기기는 시작 시각이 없으면 할 일마다 지금 알림을, 있으면 같은 알림 시각을 넘긴다`() = runTest {
+        val other = Instant.parse("2026-10-06T05:00:00Z")
+        val vm = viewModel(home = flowOf(listOf(parent.copy(remindAt = remindedAt), todo(id = "p2", remindAt = other))))
+
+        vm.select("p1", "p2")
+        vm.handleIntent(TodoContract.Intent.OpenSelectionDateSheet)
+        vm.handleIntent(TodoContract.Intent.ConfirmDateSheet(day, null, 10))
+        coVerify(exactly = 1) { todoRepository.setSchedules(day, null, mapOf("p1" to remindedAt, "p2" to other)) }
+
+        vm.select("p1", "p2")
+        vm.handleIntent(TodoContract.Intent.OpenSelectionDateSheet)
+        vm.handleIntent(TodoContract.Intent.ConfirmDateSheet(day, start, 10))
+        val remindAt = day.atWallClock(start).minus(Duration.ofMinutes(10))
+        coVerify(exactly = 1) { todoRepository.setSchedules(day, start, mapOf("p1" to remindAt, "p2" to remindAt)) }
+    }
+
+    @Test
+    fun `한 번에 지우기는 고른 할 일을 쓰기 한 번에 지우고 선택 모드를 끝낸 뒤 실행 취소를 띄운다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(parent, todo(id = "p2"), todo(id = "p3"))))
+        var selectedAtWrite: Set<String>? = setOf("unset")
+        coEvery { todoRepository.deleteAll(any()) } coAnswers {
+            selectedAtWrite = vm.uiState.value.selectedIds
+            deletedAt
+        }
+        vm.sideEffect.test {
+            vm.select("p1", "p3")
+            awaitDismissUndo()
+
+            vm.handleIntent(TodoContract.Intent.DeleteSelected)
+
+            coVerify(exactly = 1) { todoRepository.deleteAll(listOf("p1", "p3")) }
+            coVerify(exactly = 0) { todoRepository.delete(any()) }
+            assertThat(selectedAtWrite).isNull()
+            assertThat(vm.uiState.value.selectedIds).isNull()
+            assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Deleted(count = 2))
+        }
+    }
+
+    @Test
+    fun `하나만 골라 옮기거나 지우면 개수 1로 알려 단건 문구가 나간다`() = runTest {
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.select("p1")
+            awaitDismissUndo()
+            vm.handleIntent(TodoContract.Intent.OpenSelectionDateSheet)
+            vm.handleIntent(TodoContract.Intent.ConfirmDateSheet(day, null, null))
+            assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Moved(day, isReminderRejected = false, count = 1))
+
+            vm.select("p1")
+            awaitDismissUndo()
+            vm.handleIntent(TodoContract.Intent.DeleteSelected)
+            assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Deleted(count = 1))
+        }
+    }
+
+    @Test
+    fun `한 번에 옮기기·지우기 되돌리기는 고른 할 일 전부를 쓰기 한 번에 되돌린다`() = runTest {
+        val other = Instant.parse("2026-10-06T05:00:00Z")
+        val vm = viewModel(home = flowOf(listOf(parent.copy(remindAt = remindedAt), todo(id = "p2", remindAt = other))))
+        vm.sideEffect.test {
+            vm.select("p1", "p2")
+            awaitDismissUndo()
+            vm.handleIntent(TodoContract.Intent.OpenSelectionDateSheet)
+            vm.handleIntent(TodoContract.Intent.ConfirmDateSheet(day, start, null))
+            vm.handleIntent(TodoContract.Intent.Undo(awaitUndo().actionId))
+
+            coVerify(exactly = 1) { todoRepository.setSchedules(null, null, mapOf("p1" to remindedAt, "p2" to other)) }
+            coVerify(exactly = 2) { todoRepository.setSchedules(any(), any(), any()) }
+
+            vm.select("p1", "p2")
+            awaitDismissUndo()
+            vm.handleIntent(TodoContract.Intent.DeleteSelected)
+            vm.handleIntent(TodoContract.Intent.Undo(awaitUndo().actionId))
+
+            coVerify(exactly = 1) { todoRepository.restoreAll(listOf("p1", "p2"), deletedAt) }
+        }
+    }
+
+    @Test
+    fun `모두 지워 목록이 비어도 실행 취소 스낵바 동안 챗을 자동으로 열지 않는다`() = runTest {
+        val home = MutableStateFlow(listOf(parent, todo(id = "p2")))
+        coEvery { todoRepository.hasTodayTodos() } returns false
+        val vm = viewModel(home)
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.StartSelection)
+            awaitDismissUndo()
+            vm.handleIntent(TodoContract.Intent.ToggleSelectAll)
+            vm.handleIntent(TodoContract.Intent.DeleteSelected)
+            awaitUndo()
+            home.value = emptyList()
+            yield()
+
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+
+            expectNoEvents()
+            coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
+        }
+    }
+
+    @Test
+    fun `선택 모드 중에는 피드백 시트를 띄우지 않는다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+        vm.handleIntent(TodoContract.Intent.StartSelection)
+
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+        assertThat(vm.uiState.value.feedbackStage).isNull()
+
+        vm.handleIntent(TodoContract.Intent.EndSelection)
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+        assertThat(vm.uiState.value.feedbackStage).isEqualTo(FeedbackStageUiState.Ask)
     }
 }
