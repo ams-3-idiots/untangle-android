@@ -41,7 +41,6 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 
-private val WeekdayToCircleGap = 6.dp
 private val DotSize = 4.dp
 private val DotTopInCircle = 30.5.dp
 
@@ -76,7 +75,7 @@ internal fun WeekStrip(
         modifier = modifier.fillMaxWidth(),
     ) { page ->
         // 가장자리 여백은 페이지 안쪽에 둬야 옆 주가 화면 끝에서 밀려 들어온다.
-        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = UntangleTheme.dimens.space6)) {
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = UntangleTheme.dimens.space1)) {
             for (day in state.weekDaysOf(mondayOfWeekPage(page))) {
                 WeekCell(
                     day = day,
@@ -118,7 +117,7 @@ private fun WeekCell(
             style = UntangleTheme.typography.caption1,
             color = colors.label.secondary,
         )
-        Spacer(modifier = Modifier.height(WeekdayToCircleGap))
+        Spacer(modifier = Modifier.height(UntangleTheme.dimens.space2))
         DayNumber(
             day = day.date.dayOfMonth,
             selected = day.isSelected,

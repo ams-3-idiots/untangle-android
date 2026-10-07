@@ -35,8 +35,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import java.time.LocalDate
 
-private val ActionButtonTop = 10.dp
-
 // UntangleHeaderActionButton의 한 변과 같아야 한다 — 메뉴 오프셋 계산에 쓴다.
 private val ActionButtonSize = 44.dp
 private val MenuWidth = 200.dp
@@ -81,7 +79,7 @@ internal fun PlanHeader(
             horizontalArrangement = Arrangement.spacedBy(dimens.space2),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = ActionButtonTop, end = dimens.gutter),
+                .padding(top = dimens.space2, end = dimens.space5),
         ) {
             // 드롭다운은 이 Box를 앵커로 삼으므로 트리거 버튼과 같은 Box 안에 둔다.
             Box {

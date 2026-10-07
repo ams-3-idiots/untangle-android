@@ -14,7 +14,14 @@ class BlockDropTest {
 
     @Test
     fun `한 시간 높이만큼 아래로 끌면 60분 뒤로 옮긴다`() {
-        assertThat(dropStartMinute(startMinute = 605, draggedDp = HOUR_HEIGHT_DP)).isEqualTo(660)
+        assertThat(dropStartMinute(startMinute = 605, draggedDp = 96f)).isEqualTo(660)
+    }
+
+    @Test
+    fun `96dp 축에서 15분 칸은 24dp이고 반 칸에서 다음 칸으로 맞춘다`() {
+        assertThat(dropStartMinute(startMinute = 600, draggedDp = 11.9f)).isEqualTo(600)
+        assertThat(dropStartMinute(startMinute = 600, draggedDp = 12f)).isEqualTo(615)
+        assertThat(dropStartMinute(startMinute = 600, draggedDp = 24f)).isEqualTo(615)
     }
 
     @Test

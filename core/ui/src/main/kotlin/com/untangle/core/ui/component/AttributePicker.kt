@@ -32,11 +32,6 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 
-/**
- * 칩이 좁은 기기에서도 한 줄에 남는 치수.
- */
-private val CHIP_PADDING_H = 10.dp
-private val CHIP_PADDING_V = 8.dp
 private val CHIP_GLYPH_SIZE = 18.dp
 
 class PickerOption<T>(
@@ -77,7 +72,7 @@ fun AttributeChip(
                     Modifier
                 },
             )
-            .padding(horizontal = CHIP_PADDING_H, vertical = CHIP_PADDING_V),
+            .padding(horizontal = UntangleTheme.dimens.space3, vertical = UntangleTheme.dimens.space3),
     ) {
         Icon(
             imageVector = icon,

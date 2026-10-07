@@ -207,7 +207,7 @@ private fun TodoListBody(
         contentPadding = PaddingValues(
             start = dimens.gutter,
             end = dimens.gutter,
-            top = dimens.space2,
+            top = dimens.space1,
             bottom = dimens.space5,
         ),
     ) {

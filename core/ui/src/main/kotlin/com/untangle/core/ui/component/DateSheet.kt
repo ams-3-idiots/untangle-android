@@ -55,8 +55,6 @@ private val HeaderButtonSize = 44.dp
 private val HeaderGlyphSize = 20.dp
 
 // 핸들 영역이 헤더 원 위쪽 여백을 겸한다.
-private val HandleAreaHeight = 24.dp
-private val HandleTopPadding = 8.dp
 private val HandleWidth = 36.dp
 private val HandleHeight = 5.dp
 
@@ -177,11 +175,11 @@ private fun DateSheetContent(
 private fun DateSheetHandle() {
     Box(
         contentAlignment = Alignment.TopCenter,
-        modifier = Modifier.height(HandleAreaHeight),
+        modifier = Modifier.height(UntangleTheme.dimens.space7),
     ) {
         Box(
             modifier = Modifier
-                .padding(top = HandleTopPadding)
+                .padding(top = UntangleTheme.dimens.space2)
                 .size(width = HandleWidth, height = HandleHeight)
                 .clip(UntangleTheme.shapes.pill)
                 .background(UntangleTheme.colors.label.assistive),

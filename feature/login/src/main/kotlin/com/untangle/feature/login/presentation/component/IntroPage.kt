@@ -69,7 +69,7 @@ internal fun IntroPage(page: IntroPage, isPlaying: Boolean) {
 @Composable
 internal fun PageDots(pagerState: PagerState) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(DOT_SIZE),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(INTRO_PAGES.size) { index ->

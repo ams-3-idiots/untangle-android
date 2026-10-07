@@ -53,17 +53,11 @@ import java.time.Instant
 
 private val CardCheckSize = 24.dp
 
-private val CardContentIndent = CardCheckSize + 12.dp
-
 private val MetaIconSize = 16.dp
 
 private val ChevronSize = 22.dp
 
-private val ChevronTouchPadding = 4.dp
-
 private val DotSize = 3.dp
-
-private val SubtaskRowVerticalPadding = 10.dp
 
 private val SubtaskCheckSize = 18.dp
 
@@ -90,7 +84,6 @@ internal fun TodoCard(
     val completing = todo.id in completingIds
     val hasSubtasks = active && todo.subtasks.isNotEmpty()
     val pendingSubtasks = if (hasSubtasks) todo.subtasks.filter { !it.isDone } else emptyList()
-    val subtaskListOpen = hasSubtasks && expanded && onToggleSubtask != null && pendingSubtasks.isNotEmpty()
 
     UntangleCard(
         modifier = modifier.fillMaxWidth(),
@@ -104,8 +97,8 @@ internal fun TodoCard(
         contentPadding = PaddingValues(
             start = dimens.space4,
             end = dimens.space4,
-            top = dimens.space4,
-            bottom = if (subtaskListOpen) dimens.space2 else dimens.space4,
+            top = dimens.space2,
+            bottom = dimens.space2,
         ),
     ) {
         when {
@@ -237,7 +230,7 @@ private fun CardTitleRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
     ) {
         leading()
         Text(
@@ -304,7 +297,7 @@ private fun CardMemoLine(memo: String?) {
         color = UntangleTheme.colors.label.neutral,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = CardContentIndent),
+        modifier = Modifier.padding(start = UntangleTheme.dimens.space8),
     )
 }
 
@@ -321,7 +314,7 @@ private fun CardMetaRow(minutes: Int?, progress: SubtaskProgress?, remindAt: Ins
 
     Spacer(Modifier.height(UntangleTheme.dimens.space2))
     Row(
-        modifier = Modifier.padding(start = CardContentIndent),
+        modifier = Modifier.padding(start = UntangleTheme.dimens.space8),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
     ) {
@@ -337,7 +330,7 @@ private fun MetaLabel(icon: ImageVector, text: String, textColor: Color) {
     val colors = UntangleTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
     ) {
         Icon(
             imageVector = icon,
@@ -378,7 +371,6 @@ private fun ExpandChevron(expanded: Boolean, onToggle: () -> Unit) {
         tint = UntangleTheme.colors.label.neutral,
         modifier = Modifier
             .pressScaleClickable(onClick = onToggle)
-            .padding(ChevronTouchPadding)
             .size(ChevronSize)
             .rotate(rotation),
     )
@@ -388,7 +380,7 @@ private fun ExpandChevron(expanded: Boolean, onToggle: () -> Unit) {
 private fun SubtaskDivider() {
     Box(
         modifier = Modifier
-            .padding(start = CardContentIndent)
+            .padding(start = UntangleTheme.dimens.space8)
             .fillMaxWidth()
             .height(UntangleTheme.dimens.hairline)
             .background(UntangleTheme.colors.label.disable),
@@ -419,9 +411,9 @@ internal fun SubtaskRow(
             typography.body3.copy(color = colors.label.normal)
         },
         modifier = modifier.padding(
-            start = CardContentIndent,
-            top = SubtaskRowVerticalPadding,
-            bottom = SubtaskRowVerticalPadding,
+            start = UntangleTheme.dimens.space8,
+            top = UntangleTheme.dimens.space3,
+            bottom = UntangleTheme.dimens.space3,
         ),
     )
 }

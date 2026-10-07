@@ -14,6 +14,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.presentation.contract.PlanContract.TimelineBlock
 import com.untangle.feature.plan.presentation.util.DropTarget
 import com.untangle.feature.plan.presentation.util.startMinuteAt
@@ -36,6 +37,7 @@ internal fun Modifier.blockDragGesture(
     onSelect: (() -> Unit)? = null,
 ): Modifier {
     val density = LocalDensity.current
+    val timelineVerticalPadding = UntangleTheme.dimens.space4
     val currentBlock by rememberUpdatedState(block)
     val currentOnDrop by rememberUpdatedState(onDrop)
     val currentOnSelect by rememberUpdatedState(onSelect)
@@ -43,7 +45,7 @@ internal fun Modifier.blockDragGesture(
 
     return this
         .onPlaced { card.value = it }
-        .pointerInput(block.taskId, density) {
+        .pointerInput(block.taskId, density, timelineVerticalPadding) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
@@ -54,7 +56,7 @@ internal fun Modifier.blockDragGesture(
                 val blockRoot = coordinates.positionInRoot()
                 // 줄 카드의 블록은 시작 분이 0이라, 들 때 한 번 같은 화면 높이의 타임라인 시작 분으로 바꾼다. 그 뒤로는 타임라인 블록과 같은 상대 공식을 쓴다.
                 val lifted = if (fromAnytime) {
-                    val topInContentDp = (blockRoot.y - drag.viewport.top + scroll.value) / density.density - TimelineVerticalPadding.value
+                    val topInContentDp = (blockRoot.y - drag.viewport.top + scroll.value) / density.density - timelineVerticalPadding.value
                     currentBlock.copy(startMinute = startMinuteAt(topInContentDp))
                 } else {
                     currentBlock

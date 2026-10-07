@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
@@ -32,7 +31,12 @@ internal fun ChatInputStrip(
         maxLines = 4,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+            .padding(
+                start = UntangleTheme.dimens.gutter,
+                end = UntangleTheme.dimens.gutter,
+                top = UntangleTheme.dimens.space3,
+                bottom = UntangleTheme.dimens.space5,
+            ),
     )
 }
 
@@ -47,13 +51,11 @@ internal fun SplitOptionsPanel(
     onSelect: (String) -> Unit,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = UntangleTheme.dimens.gutter)
-            // 위 여백은 아래보다 넓다 — 첫 pill이 방금 온 질문 버블에 바싹 붙으면 답을 고르기 전에
-            // 무엇을 묻는지가 먼저 읽히지 않는다.
-            .padding(top = UntangleTheme.dimens.space5, bottom = 8.dp),
+            .padding(top = UntangleTheme.dimens.space1, bottom = UntangleTheme.dimens.space2),
     ) {
         options.forEach { option ->
             ChoicePill(label = option, onClick = { onSelect(option) })

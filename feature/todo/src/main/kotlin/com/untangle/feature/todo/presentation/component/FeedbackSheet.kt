@@ -123,7 +123,7 @@ private fun ThanksScene(onDismiss: () -> Unit) {
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.lg)
             .background(colors.background.lightViolet)
-            .padding(horizontal = UntangleTheme.dimens.space4, vertical = 14.dp),
+            .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space3),
     ) {
         Text(
             text = stringResource(R.string.todo_feedback_done_route),

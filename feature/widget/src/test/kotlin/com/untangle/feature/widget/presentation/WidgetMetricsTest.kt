@@ -8,7 +8,6 @@ import java.io.File
 import java.time.Instant
 import org.junit.Test
 
-/** 시안 크기 — 배치와 줄 수 계산이 이 두 크기에서 시안과 같은 화면을 내야 한다. */
 private val COMPACT_SPEC_SIZE = 168.dp to 276.dp
 private val WIDE_SPEC_SIZE = 344.dp to 276.dp
 
@@ -30,15 +29,41 @@ class WidgetMetricsTest {
     }
 
     @Test
-    fun fittingRowCount_isFive_atBothSpecSizes() {
+    fun fittingRowCount_isFour_atBothSpecSizes() {
         // 시안의 목록: 시각이 있는 행 셋과 없는 행 둘.
         val rows = tasks(withTime = 3, withoutTime = 2)
 
         listOf(COMPACT_SPEC_SIZE, WIDE_SPEC_SIZE).forEach { (width, height) ->
             val metrics = metrics(widgetLayoutFor(width))
 
-            assertThat(metrics.fittingRowCount(metrics.listHeight(height), rows)).isEqualTo(5)
+            assertThat(metrics.fittingRowCount(metrics.listHeight(height), rows)).isEqualTo(4)
         }
+    }
+
+    @Test
+    fun fittingRowCount_atSpecSizes_accountsForTimeLinesAndSeparators() {
+        val compact = metrics(WidgetLayout.Compact)
+        val wide = metrics(WidgetLayout.Wide)
+        val timed = tasks(withTime = 10, withoutTime = 0)
+        val untimed = tasks(withTime = 0, withoutTime = 10)
+
+        assertThat(compact.fittingRowCount(compact.listHeight(COMPACT_SPEC_SIZE.second), timed))
+            .isEqualTo(3)
+        assertThat(compact.fittingRowCount(compact.listHeight(COMPACT_SPEC_SIZE.second), untimed))
+            .isEqualTo(6)
+        assertThat(wide.fittingRowCount(wide.listHeight(WIDE_SPEC_SIZE.second), timed))
+            .isEqualTo(4)
+        assertThat(wide.fittingRowCount(wide.listHeight(WIDE_SPEC_SIZE.second), untimed))
+            .isEqualTo(4)
+    }
+
+    @Test
+    fun fittingRowCount_compactLargeFont_keepsSpacingOutsideFontScaling() {
+        val metrics = metrics(WidgetLayout.Compact, fontScale = 1.5f)
+        val rows = tasks(withTime = 6, withoutTime = 0)
+
+        assertThat(metrics.fittingRowCount(211.5.dp, rows)).isEqualTo(3)
+        assertThat(metrics.fittingRowCount(210.5.dp, rows)).isEqualTo(2)
     }
 
     @Test

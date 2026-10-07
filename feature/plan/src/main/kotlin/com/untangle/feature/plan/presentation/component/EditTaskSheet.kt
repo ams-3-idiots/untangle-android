@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -97,12 +98,11 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-private val CardMargin = 16.dp
-
 /** 정본 733:12338 기준 시트 높이 / 화면 높이. */
 private const val SHEET_HEIGHT_RATIO = 0.95f
 
-private val CardPaddingH = 20.dp
+private val CardPaddingH: Dp
+    @Composable get() = UntangleTheme.dimens.space5
 
 private val CircleButtonSize = 44.dp
 
@@ -118,14 +118,10 @@ private val SplitGlyphSize = 16.dp
 
 private val StartTimerButtonHeight = 44.dp
 
-private val StartTimerButtonPaddingH = 22.dp
-
-private val ScheduleGroupPaddingV = 5.dp
-
 private const val ESTIMATE_MAX_HOURS = 12
 
-/** 좌하단 삭제 버튼이 이 여백 위에 떠 있다 — 좁히면 마지막 줄과 겹친다. */
-private val MemoBottomSpace = 200.dp
+private val MemoBottomSpace = 64.dp
+private val FloatingButtonClearance = 136.dp
 
 /**
  * `verticalScroll`은 소비하지 못한 잔여 delta를 부모(`ModalBottomSheet`)로 넘기는 게 기본이라, 콘텐츠
@@ -237,7 +233,12 @@ internal fun EditTaskSheet(
                             verticalArrangement = Arrangement.spacedBy(dimens.space3),
                             modifier = Modifier
                                 .pointerInput(Unit) { detectTapGestures { dismissKeyboard() } }
-                                .padding(start = CardMargin, end = CardMargin, top = dimens.space2),
+                                .padding(
+                                    start = dimens.space4,
+                                    end = dimens.space4,
+                                    top = dimens.space2,
+                                    bottom = FloatingButtonClearance,
+                                ),
                         ) {
                             TitleCard(
                                 title = draft.title,
@@ -455,7 +456,7 @@ private fun AttributesCard(
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic),
     ) {
-        Column(modifier = Modifier.padding(vertical = ScheduleGroupPaddingV)) {
+        Column(modifier = Modifier.padding(vertical = dimens.space1)) {
             ScheduleRow(
                 label = stringResource(R.string.plan_date),
                 value = dayLabel(draft.plannedFor, today),
@@ -492,7 +493,11 @@ private fun AttributesCard(
                 .background(colors.line.light),
         )
 
-        AttributeRow(label = stringResource(R.string.plan_edit_estimate_label)) {
+        val focused = focusLabel(draft.focusedSeconds)
+        AttributeRow(
+            label = stringResource(R.string.plan_edit_estimate_label),
+            bottomPadding = if (focused != null) dimens.space1 else dimens.space3,
+        ) {
             Box {
                 var wheelOpen by remember { mutableStateOf(false) }
                 EstimatePill(
@@ -517,8 +522,8 @@ private fun AttributesCard(
         }
 
         // 누적이 없으면 행을 그리지 않는다 — 값 없는 행은 읽는 사람에게 아무것도 알려주지 않는다.
-        focusLabel(draft.focusedSeconds)?.let { focused ->
-            AttributeRow(label = stringResource(R.string.plan_edit_focused_label)) {
+        focused?.let {
+            AttributeRow(label = stringResource(R.string.plan_edit_focused_label), topPadding = 0.dp) {
                 UntangleBadge(text = focused)
             }
         }
@@ -528,6 +533,8 @@ private fun AttributesCard(
 @Composable
 private fun AttributeRow(
     label: String,
+    topPadding: Dp = UntangleTheme.dimens.space3,
+    bottomPadding: Dp = UntangleTheme.dimens.space3,
     trailing: @Composable () -> Unit,
 ) {
     Row(
@@ -537,8 +544,8 @@ private fun AttributeRow(
             .padding(
                 start = CardPaddingH,
                 end = UntangleTheme.dimens.space4,
-                top = UntangleTheme.dimens.space3,
-                bottom = UntangleTheme.dimens.space3,
+                top = topPadding,
+                bottom = bottomPadding,
             ),
     ) {
         Text(
@@ -574,7 +581,7 @@ private fun AttributePill(
     val dimens = UntangleTheme.dimens
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(dimens.space1),
         modifier = Modifier
             .pressScaleClickable(onClick = onClick)
             .clip(UntangleTheme.shapes.pill)
@@ -612,7 +619,7 @@ private fun SubtaskCard(
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic)
-            .padding(vertical = 6.dp),
+            .padding(vertical = UntangleTheme.dimens.space1),
     ) {
         SubtaskHeaderRow(
             doneCount = completed.size,
@@ -681,7 +688,7 @@ private fun SplitButton(
             .pressScaleClickable(onClick = onClick)
             .clip(UntangleTheme.shapes.md)
             .background(colors.primary.lighter)
-            .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+            .padding(horizontal = UntangleTheme.dimens.space2, vertical = UntangleTheme.dimens.space1),
     ) {
         Icon(
             imageVector = UntangleIcons.Scissors,
@@ -720,7 +727,7 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = CardPaddingH, vertical = 10.dp),
+            .padding(horizontal = CardPaddingH, vertical = UntangleTheme.dimens.space2),
     ) {
         Icon(
             imageVector = UntangleIcons.Plus,
@@ -791,7 +798,7 @@ private fun SubtaskRow(
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = CardPaddingH, vertical = 9.dp),
+            .padding(horizontal = CardPaddingH, vertical = UntangleTheme.dimens.space2),
     ) {
         UntangleCheckbox(
             checked = subtask.isDone,
@@ -926,7 +933,7 @@ private fun MemoCard(
     val colors = UntangleTheme.colors
     var field by remember { mutableStateOf(TextFieldValue(memo)) }
     Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = Modifier
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.card)
@@ -934,7 +941,7 @@ private fun MemoCard(
             .padding(
                 start = CardPaddingH,
                 end = CardPaddingH,
-                top = 14.dp,
+                top = UntangleTheme.dimens.space4,
                 bottom = MemoBottomSpace,
             ),
     ) {
@@ -970,7 +977,7 @@ private fun DeleteButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .padding(start = 30.dp, bottom = dimens.space5)
+            .padding(start = dimens.space7, bottom = dimens.space5)
             .pressScaleClickable(onClick = onClick)
             .size(CircleButtonSize)
             .shadow(dimens.cardElevation, CircleShape)
@@ -998,13 +1005,13 @@ private fun StartTimerButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .padding(end = 30.dp, bottom = dimens.space5)
+            .padding(end = dimens.space7, bottom = dimens.space5)
             .pressScaleClickable(onClick = onClick)
             .height(StartTimerButtonHeight)
             .shadow(dimens.cardElevation, shape)
             .background(colors.background.basic, shape)
             .border(dimens.hairline, colors.label.disable, shape)
-            .padding(horizontal = StartTimerButtonPaddingH),
+            .padding(horizontal = dimens.space5),
     ) {
         Text(
             text = stringResource(R.string.plan_edit_start_timer),
