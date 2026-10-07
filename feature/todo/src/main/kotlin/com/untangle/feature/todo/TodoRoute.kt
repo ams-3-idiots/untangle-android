@@ -44,8 +44,8 @@ fun TodoRoute(
     val context = LocalContext.current
     val undoLabel = stringResource(R.string.todo_snackbar_undo)
 
-    // 상태 흐름을 직접 수집한다 — 재구성 뒤에 알리면 동작 막대가 나타나는 프레임과 하단 바가 사라지는 프레임이
-    // 한 프레임 어긋난다. 떠날 때 false로 되돌려야 남은 값이 다른 탭의 하단 바를 숨기지 않는다.
+    // uiState를 직접 수집한다 — 재구성 뒤에 알리면 동작 막대가 나타나는 프레임과 하단 바가 사라지는 프레임이 어긋난다.
+    // 떠날 때 false로 되돌려야 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않는다.
     val currentOnSelectionModeChange by rememberUpdatedState(onSelectionModeChange)
     LaunchedEffect(viewModel) {
         viewModel.uiState

@@ -48,8 +48,7 @@ enum class UntangleCheckboxShape { Circle, Box }
  *
  * [onToggle]이 null이면 클릭과 "완료됨/미완료" 낭독을 붙이지 않는 장식 표시다. 누름과 상태 낭독은 부모가 맡는다.
  *
- * [color]는 채움과 테두리를 함께 덮어쓴다 — 미완료 테두리도 같은 색이 되므로,
- * 빈 원을 기본 테두리로 두려면 checked일 때만 넘긴다.
+ * [color]는 채움과 테두리를 함께 덮어쓴다 — 미완료 테두리도 같은 색이 된다.
  *
  * 터치 영역은 [size]가 48dp 미만이어도 Compose의 포인터 hit test가 `minimumTouchTargetSize`(48dp)까지
  * 레이아웃 변화 없이 넓혀 잡는다. 형제의 직접 hit과 클립된 조상의 경계는 그 확장을 끊는다.

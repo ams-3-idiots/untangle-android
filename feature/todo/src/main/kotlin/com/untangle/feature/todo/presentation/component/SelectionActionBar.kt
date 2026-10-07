@@ -9,7 +9,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.contract.TodoContract
 
-/** 선택 중 앱의 하단 탭 바가 사라지고 그 자리에 서는 동작 막대. */
 @Composable
 internal fun SelectionActionBar(
     enabled: Boolean,

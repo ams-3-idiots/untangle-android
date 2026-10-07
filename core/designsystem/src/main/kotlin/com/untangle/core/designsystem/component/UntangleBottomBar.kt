@@ -77,7 +77,6 @@ fun RowScope.UntangleBottomBarTangleItem(
 ) {
     val dimens = UntangleTheme.dimens
     BottomBarItem(
-        // 오버레이를 여는 버튼이라 선택되지 않는다.
         selected = false,
         onClick = onClick,
         label = label,
@@ -101,10 +100,7 @@ fun RowScope.UntangleBottomBarTangleItem(
     )
 }
 
-/**
- * [UntangleBottomBar]의 동작 항목. 탭이 아니라 누르면 동작을 일으키는 버튼이라 선택되지 않는다.
- * [color]는 활성일 때의 아이콘·글자 색이고, 비활성이면 disable 색으로 그린다.
- */
+/** [UntangleBottomBar]의 동작 항목. 탭이 아니라 버튼이라 선택 상태가 없다. */
 @Composable
 fun RowScope.UntangleBottomBarActionItem(
     label: String,
@@ -119,7 +115,7 @@ fun RowScope.UntangleBottomBarActionItem(
         onClick = onClick,
         label = label,
         icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleTheme.dimens.space6)) },
-        // Tab 역할과 "선택되지 않음" 낭독을 지운다. 비활성이면 onClick 없이 disabled만 남긴다.
+        // Tab 역할과 "선택되지 않음" 낭독을 지운다.
         modifier = modifier.clearAndSetSemantics {
             role = Role.Button
             contentDescription = label

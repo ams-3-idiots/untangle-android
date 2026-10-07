@@ -70,7 +70,7 @@ private val SubtaskCheckSize = 18.dp
 /**
  * @param completingIds 체크됐지만 아직 커밋 전인 행 id — 들어 있으면 **제자리에서** 완료 룩으로만
  *   바뀌고, 이동은 그 뒤 Room 방출이 한다. 하위 행이 이 카드 안에서 렌더되므로 부모·하위를 한 세트로 받는다.
- * @param selected null이면 선택 모드가 아니다. 아니면 완료 체크 자리에 장식 선택 표시를 그리고, 누르기는 [onCardClick]이 받는다.
+ * @param selected null이면 선택 모드가 아니다. 아니면 완료 체크 자리에 장식 선택 표시를 그린다.
  */
 @Composable
 internal fun TodoCard(
@@ -268,7 +268,7 @@ private fun CardCheck(
     onToggle: (() -> Unit)?,
 ) {
     if (selected != null) {
-        // 고르지 않은 원은 기본 테두리여야 해서 고를 때만 색을 넘긴다 — 색을 넘기면 테두리도 같은 색이 된다.
+        // 고르지 않은 원은 기본 테두리여야 해서 고를 때만 색을 넘긴다.
         UntangleCheckbox(
             checked = selected,
             onToggle = null,

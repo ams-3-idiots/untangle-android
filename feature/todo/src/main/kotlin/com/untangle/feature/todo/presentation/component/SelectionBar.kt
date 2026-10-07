@@ -25,7 +25,6 @@ import com.untangle.feature.todo.presentation.contract.TodoContract
 private val SelectAllHeight = 36.dp
 private val SelectAllHorizontalPadding = 14.dp
 
-/** 선택 모드의 헤더 — 선택 막대 줄(✕ · 개수 · 모두 선택) 아래에 제목이 ⋯·+ 없이 남는다. */
 @Composable
 internal fun SelectionHeader(
     count: Int,
@@ -75,7 +74,6 @@ internal fun SelectionHeader(
                 )
             }
         }
-        // 제목 줄은 HomeHeader와 같은 높이·위치라, 목록은 막대 줄 높이만큼만 내려간다.
         HomeTitle(modifier = Modifier.height(HeaderHeight).padding(start = dimens.space6, top = dimens.space3))
     }
 }
