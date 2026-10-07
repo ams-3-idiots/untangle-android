@@ -69,4 +69,4 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - chat은 leaf라 **dismiss를 발화하지 않는다**(저장 = 대화 지속, 닫기 = 시트의 스와이프/스크림/백프레스). `SideEffect`는 `ReportDone`·`ShowMessage` 둘이고 둘 다 시트를 유지한다.
 - `ChatSheet`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`(진입 준비)을 기다린 뒤 얹는다 — 그 전엔 쓸 대화가 없다.
 - **날짜 축**: chat이 만드는 모든 행은 **논리적 오늘**(`logicalTodayKey()`)에 배정된다 — 요청에 싣는 목록(`sessionTasks`)이 그 축을 읽고, 할 일 탭은 날짜 없는 행만 읽어 이 행들을 그리지 않는다. 카드의 `plannedFor`는 저장 날짜를 바꾸지 않고 요청(`toRequestDto`)에도 실리지 않는다.
-- 유닛 테스트는 data 계층·`ChatHistoryWipeTest`·날짜 줄 표기 함수(`PlannedDateLineTest`)뿐이고 화면 테스트는 두지 않는다.
+- 유닛 테스트는 data 계층과 `ChatHistoryWipeTest`뿐이고 presentation 테스트는 두지 않는다.
