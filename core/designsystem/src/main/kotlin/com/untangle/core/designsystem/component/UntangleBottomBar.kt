@@ -14,10 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.tooling.preview.Preview
@@ -99,6 +101,35 @@ fun RowScope.UntangleBottomBarTangleItem(
     )
 }
 
+/**
+ * [UntangleBottomBar]의 동작 항목. 탭이 아니라 누르면 동작을 일으키는 버튼이라 선택되지 않는다.
+ * [color]는 활성일 때의 아이콘·글자 색이고, 비활성이면 disable 색으로 그린다.
+ */
+@Composable
+fun RowScope.UntangleBottomBarActionItem(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color = UntangleTheme.colors.label.strong,
+) {
+    BottomBarItem(
+        selected = false,
+        onClick = onClick,
+        label = label,
+        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleTheme.dimens.space6)) },
+        // Tab 역할과 "선택되지 않음" 낭독을 지운다. 비활성이면 onClick 없이 disabled만 남긴다.
+        modifier = modifier.clearAndSetSemantics {
+            role = Role.Button
+            contentDescription = label
+            if (enabled) onClick { onClick(); true } else disabled()
+        },
+        enabled = enabled,
+        color = color,
+    )
+}
+
 @Composable
 private fun RowScope.BottomBarItem(
     selected: Boolean,
@@ -106,6 +137,8 @@ private fun RowScope.BottomBarItem(
     label: String,
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color = UntangleTheme.colors.label.strong,
 ) {
     val colors = UntangleTheme.colors
     NavigationBarItem(
@@ -113,12 +146,15 @@ private fun RowScope.BottomBarItem(
         onClick = onClick,
         icon = icon,
         modifier = modifier,
+        enabled = enabled,
         label = { Text(label, style = UntangleTheme.typography.caption1) },
         colors = NavigationBarItemDefaults.colors(
             selectedIconColor = colors.label.strong,
             selectedTextColor = colors.label.strong,
-            unselectedIconColor = colors.label.strong,
-            unselectedTextColor = colors.label.strong,
+            unselectedIconColor = color,
+            unselectedTextColor = color,
+            disabledIconColor = colors.label.disable,
+            disabledTextColor = colors.label.disable,
             indicatorColor = colors.line.normal,
         ),
     )
