@@ -244,7 +244,7 @@ internal fun AnytimeCard(
         ) {
             BlockCheckbox(checked = isDone, onToggle = onToggleDone, size = CardCheckboxSize)
             Box(modifier = Modifier.weight(1f)) {
-                BlockTitle(title = title, isDone = isDone, style = UntangleTheme.typography.body3)
+                BlockTitle(title = title, isDone = isDone, style = UntangleTheme.typography.caption1)
             }
         }
     }

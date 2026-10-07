@@ -5,18 +5,18 @@ import org.junit.Test
 
 class BlockResizeTest {
 
-    private val halfHour = 52f
+    private val halfHour = 56f
 
     @Test
-    fun `104dp 아래로 끌면 시작을 유지하고 길이가 한 시간 늘어난다`() {
-        val resized = resizeBlock(ResizeEdge.Bottom, startMinute = 600, blockMinutes = 60, draggedDp = 104f)
+    fun `112dp 아래로 끌면 시작을 유지하고 길이가 한 시간 늘어난다`() {
+        val resized = resizeBlock(ResizeEdge.Bottom, startMinute = 600, blockMinutes = 60, draggedDp = 112f)
 
         assertThat(resized).isEqualTo(ResizedBlock(startMinute = 600, endMinute = 720))
     }
 
     @Test
-    fun `104dp 위로 끌면 끝을 유지하고 시작이 한 시간 앞당겨진다`() {
-        val resized = resizeBlock(ResizeEdge.Top, startMinute = 600, blockMinutes = 60, draggedDp = -104f)
+    fun `112dp 위로 끌면 끝을 유지하고 시작이 한 시간 앞당겨진다`() {
+        val resized = resizeBlock(ResizeEdge.Top, startMinute = 600, blockMinutes = 60, draggedDp = -112f)
 
         assertThat(resized).isEqualTo(ResizedBlock(startMinute = 540, endMinute = 660))
     }

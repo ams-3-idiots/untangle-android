@@ -1,6 +1,6 @@
 package com.untangle.feature.plan.presentation.util
 
-internal const val HOUR_HEIGHT_DP = 104f
+internal const val HOUR_HEIGHT_DP = 112f
 internal const val BLOCK_INSET_DP = 2f
 internal const val COLUMN_GAP_DP = 4f
 internal const val META_MIN_HEIGHT_DP = 50f

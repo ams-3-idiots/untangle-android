@@ -6,11 +6,12 @@ import org.junit.Test
 class TimelineGeometryTest {
 
     @Test
-    fun `한 시간은 104dp이고 하루는 2496dp다`() {
-        assertThat(minutesToDp(60)).isEqualTo(104f)
-        assertThat(minutesToDp(1440)).isEqualTo(2496f)
-        assertThat(dpToMinutes(52f)).isEqualTo(30f)
-        assertThat(dpToMinutes(104f)).isEqualTo(60f)
+    fun `한 시간은 112dp이고 하루는 2688dp다`() {
+        assertThat(minutesToDp(60)).isEqualTo(112f)
+        assertThat(minutesToDp(15)).isEqualTo(28f)
+        assertThat(minutesToDp(1440)).isEqualTo(2688f)
+        assertThat(dpToMinutes(56f)).isEqualTo(30f)
+        assertThat(dpToMinutes(112f)).isEqualTo(60f)
     }
 
     @Test
@@ -26,8 +27,8 @@ class TimelineGeometryTest {
         val start = 600
         val length = 15
 
-        assertThat(blockTopDp(start)).isEqualTo(1042f)
-        assertThat(blockHeightDp(length)).isEqualTo(22f)
+        assertThat(blockTopDp(start)).isEqualTo(1122f)
+        assertThat(blockHeightDp(length)).isEqualTo(24f)
         assertThat(blockTopDp(start + length) - blockTopDp(start) - blockHeightDp(length)).isEqualTo(4f)
         assertThat(blockHeightDp(0)).isEqualTo(0f)
     }
@@ -35,10 +36,9 @@ class TimelineGeometryTest {
     @Test
     fun `메타 최소 높이 50dp는 인셋을 뺀 블록 높이로 판단한다`() {
         assertThat(showsSubtaskMeta(blockHeightDp(26))).isFalse()
+        assertThat(showsSubtaskMeta(blockHeightDp(15))).isFalse()
         assertThat(showsSubtaskMeta(blockHeightDp(28))).isFalse()
-        assertThat(showsSubtaskMeta(blockHeightDp(30))).isFalse()
-        assertThat(showsSubtaskMeta(blockHeightDp(31))).isFalse()
-        assertThat(showsSubtaskMeta(blockHeightDp(32))).isTrue()
+        assertThat(showsSubtaskMeta(blockHeightDp(29))).isTrue()
         assertThat(showsSubtaskMeta(49f)).isFalse()
         assertThat(showsSubtaskMeta(50f)).isTrue()
     }
