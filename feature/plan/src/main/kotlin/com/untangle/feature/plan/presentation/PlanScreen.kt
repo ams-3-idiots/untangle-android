@@ -41,7 +41,6 @@ internal fun PlanScreen(
     drag: BlockDragState = remember { BlockDragState() },
 ) {
     val colors = UntangleTheme.colors
-    // 블록을 끌거나 길이를 조절하는 동안 날짜 줄이 넘어가지 않는다.
     val weekScrollEnabled by remember(drag) { derivedStateOf { !drag.isGesturing } }
 
     Box(modifier = modifier.fillMaxSize()) {

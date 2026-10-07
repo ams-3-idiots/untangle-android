@@ -39,7 +39,6 @@ import com.untangle.feature.plan.presentation.util.WEEK_PAGE_COUNT
 import com.untangle.feature.plan.presentation.util.mondayOfWeekPage
 import com.untangle.feature.plan.presentation.util.weekPageOf
 import java.time.LocalDate
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 
@@ -67,10 +66,10 @@ internal fun WeekStrip(
         if (pagerState.currentPage != weekPage) pagerState.animateScrollToPage(weekPage)
     }
     // rememberPagerState가 프로세스 데스 뒤 옛 페이지를 복원하는데 ViewModel은 오늘로 다시 시작하므로, 첫 방출은 보내지 않는다.
+    // 같은 페이지라도 멈출 때마다 보낸다. 따라가던 넘김을 손가락이 끊어 옛 주로 되돌아와도 고른 날이 그 주로 맞춰진다.
     LaunchedEffect(pagerState) {
         snapshotFlow { if (pagerState.isScrollInProgress) null else pagerState.settledPage }
             .filterNotNull()
-            .distinctUntilChanged()
             .drop(1)
             .collect { currentOnShowWeek(mondayOfWeekPage(it)) }
     }

@@ -64,7 +64,7 @@
 ## Route·화면 상태
 - 고른 날짜는 Activity 범위 ViewModel 메모리에만 두고 기기에 저장하지 않는다(제품 결정).
 - 초기 스크롤은 레이아웃 전에 계산해 `ScrollState`의 초기값으로 준다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다.
-- 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생하고 페이저가 그 주를 따라간다. 페이지 번호는 1970-01-05에서 센 주 수(`weekPageOf`·`mondayOfWeekPage`, `util/WeekOf.kt`)라 오늘에 기대지 않는다. 멈춘 페이지는 `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다: 고른 날과 같은 주면 무시, 이번 주면 `today`, 아니면 그 주 월요일. 첫 방출은 버린다 — `rememberPagerState`가 프로세스 데스 뒤 옛 페이지를 복원하는데 ViewModel은 오늘로 다시 시작한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다.
+- 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생하고 페이저가 그 주를 따라간다. 페이지 번호는 1970-01-05에서 센 주 수(`weekPageOf`·`mondayOfWeekPage`, `util/WeekOf.kt`)라 오늘에 기대지 않는다. 멈출 때마다(같은 페이지여도) `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다: 고른 날과 같은 주면 무시, 이번 주면 `today`, 아니면 그 주 월요일. 첫 방출은 버린다 — `rememberPagerState`가 프로세스 데스 뒤 옛 페이지를 복원하는데 ViewModel은 오늘로 다시 시작한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다.
 - 배치·언제든지 줄(`anytime`)·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
 
 ## 의존성
