@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -42,7 +42,7 @@ internal fun PlanScreen(
 ) {
     val colors = UntangleTheme.colors
     // 블록을 끌거나 길이를 조절하는 동안 날짜 줄이 넘어가지 않는다.
-    val weekScrollEnabled by remember { derivedStateOf { !drag.isGesturing } }
+    val weekScrollEnabled by remember(drag) { derivedStateOf { !drag.isGesturing } }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(

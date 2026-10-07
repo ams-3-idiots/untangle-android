@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,8 +60,9 @@ internal fun WeekStrip(
 ) {
     val weekPage = weekPageOf(state.selectedDay)
     val pagerState = rememberPagerState(initialPage = weekPage) { WEEK_PAGE_COUNT }
+    val currentOnShowWeek by rememberUpdatedState(onShowWeek)
 
-    // 고른 날이 정본이다 — 알림 진입·연월 누르기로 바뀐 주는 애니메이션으로 따라가고, 스와이프로 멈춘 주는 되돌려 보낸다.
+    // 알림 진입·연월 누르기로 고른 날의 주가 바뀌면 페이저가 따라간다. 스와이프로 멈춘 주는 아래에서 ShowWeek로 올라가 고른 날이 이미 그 주이므로 움직이지 않는다.
     LaunchedEffect(pagerState, weekPage) {
         if (pagerState.currentPage != weekPage) pagerState.animateScrollToPage(weekPage)
     }
@@ -69,7 +72,7 @@ internal fun WeekStrip(
             .filterNotNull()
             .distinctUntilChanged()
             .drop(1)
-            .collect { onShowWeek(mondayOfWeekPage(it)) }
+            .collect { currentOnShowWeek(mondayOfWeekPage(it)) }
     }
 
     HorizontalPager(
