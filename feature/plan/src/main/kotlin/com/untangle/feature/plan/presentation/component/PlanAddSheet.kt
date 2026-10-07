@@ -36,7 +36,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
@@ -193,7 +192,6 @@ private fun PlanAddSheetContent(
                 onValueChange = onMemoChange,
                 placeholder = stringResource(R.string.plan_memo),
                 textStyle = UntangleTheme.typography.body4.copy(
-                    fontSize = 15.sp,
                     color = colors.label.neutral,
                 ),
                 backgroundColor = Color.Transparent,

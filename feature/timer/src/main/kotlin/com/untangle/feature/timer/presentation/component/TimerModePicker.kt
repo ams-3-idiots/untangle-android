@@ -67,7 +67,7 @@ private fun RowScope.TimerModeItem(
     ) {
         Text(
             text = label,
-            style = UntangleTheme.typography.subtitle2,
+            style = if (selected) UntangleTheme.typography.subtitle2 else UntangleTheme.typography.label1,
             color = if (selected) {
                 UntangleTheme.colors.label.strong
             } else {

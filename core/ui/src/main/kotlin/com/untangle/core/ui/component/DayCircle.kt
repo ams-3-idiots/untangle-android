@@ -15,16 +15,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 import java.time.DayOfWeek
 
 private val DayCircleSize = 36.dp
-
-// 타이포그래피 토큰에 17 슬롯이 없어 subtitle2(행간 21)의 글자 크기만 키운다.
-private val DayNumberFontSize = 17.sp
 
 @Composable
 internal fun DayCircle(
@@ -75,7 +71,7 @@ fun DayNumber(
     ) {
         Text(
             text = day.toString(),
-            style = UntangleTheme.typography.subtitle2.copy(fontSize = DayNumberFontSize),
+            style = UntangleTheme.typography.body1,
             color = numberColor,
         )
         overlay()

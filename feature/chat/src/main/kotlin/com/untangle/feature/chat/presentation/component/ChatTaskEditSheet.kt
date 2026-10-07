@@ -56,7 +56,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.common.time.atLogicalToday
 import com.untangle.core.common.time.defaultReminderTime
@@ -434,7 +433,7 @@ private fun ReminderTimeRow(
     ) {
         Text(
             text = stringResource(R.string.chat_edit_reminder_time_label),
-            style = UntangleTheme.typography.body1.copy(fontSize = 15.sp),
+            style = UntangleTheme.typography.body3,
             color = colors.label.neutral,
             modifier = Modifier.weight(1f),
         )
@@ -486,7 +485,7 @@ private fun AttributePill(
         if (label != null) {
             Text(
                 text = label,
-                style = UntangleTheme.typography.body3.copy(fontSize = 15.sp),
+                style = UntangleTheme.typography.body3,
                 color = colors.label.normal,
             )
         }
@@ -555,7 +554,7 @@ private fun SubtaskHeaderRow(
         if (totalCount > 0) {
             Text(
                 text = "$doneCount / $totalCount",
-                style = UntangleTheme.typography.caption2.copy(fontSize = 13.sp),
+                style = UntangleTheme.typography.caption2,
                 color = colors.label.alternative,
             )
         }
@@ -709,7 +708,7 @@ private fun MemoCard(
     ) {
         Text(
             text = stringResource(R.string.chat_edit_memo_label),
-            style = UntangleTheme.typography.caption1.copy(fontSize = 13.sp),
+            style = UntangleTheme.typography.caption1,
             color = colors.label.alternative,
         )
         UntangleTextField(

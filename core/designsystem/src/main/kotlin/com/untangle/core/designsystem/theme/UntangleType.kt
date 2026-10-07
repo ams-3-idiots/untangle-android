@@ -113,15 +113,14 @@ val UntangleDefaultTypography: UntangleTypography = UntangleTypography(
         fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.em,
         lineHeightStyle = trim,
     ),
-    // button1/2는 lineHeight 100% — 단일행 전제(줄바꿈하면 줄이 겹친다).
     button1 = TextStyle(
         fontFamily = Pretendard, fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp, lineHeight = 16.sp, letterSpacing = 0.em,
+        fontSize = 16.sp, lineHeight = 22.4.sp, letterSpacing = 0.em,
         lineHeightStyle = trim,
     ),
     button2 = TextStyle(
         fontFamily = Pretendard, fontWeight = FontWeight.Medium,
-        fontSize = 16.sp, lineHeight = 16.sp, letterSpacing = 0.em,
+        fontSize = 16.sp, lineHeight = 22.4.sp, letterSpacing = 0.em,
         lineHeightStyle = trim,
     ),
     label1 = TextStyle(

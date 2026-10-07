@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleHeaderActionButton
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
@@ -39,9 +38,6 @@ import java.time.LocalDate
 private val ActionButtonSize = 44.dp
 private val MenuWidth = 200.dp
 private val MenuIconSize = 20.dp
-
-// 타이포그래피 토큰에 28 슬롯이 없어 title1의 글자 크기만 키운다.
-private val TitleFontSize = 28.sp
 
 @Composable
 internal fun PlanHeader(
@@ -60,7 +56,7 @@ internal fun PlanHeader(
         Column(modifier = Modifier.padding(start = dimens.space6, top = dimens.space3)) {
             Text(
                 text = stringResource(R.string.plan_title),
-                style = UntangleTheme.typography.title1.copy(fontSize = TitleFontSize),
+                style = UntangleTheme.typography.title1,
                 color = colors.label.strong,
             )
             Text(

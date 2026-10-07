@@ -68,7 +68,7 @@ internal fun SelectionHeader(
             ) {
                 Text(
                     text = stringResource(R.string.todo_selection_select_all),
-                    style = UntangleTheme.typography.subtitle2,
+                    style = UntangleTheme.typography.body3,
                     color = colors.label.strong,
                 )
             }

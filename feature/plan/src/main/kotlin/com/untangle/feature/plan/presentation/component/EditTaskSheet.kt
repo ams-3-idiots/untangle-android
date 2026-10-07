@@ -67,7 +67,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCheckbox
@@ -597,7 +596,7 @@ private fun AttributePill(
         if (label != null) {
             Text(
                 text = label,
-                style = UntangleTheme.typography.body3.copy(fontSize = 15.sp),
+                style = UntangleTheme.typography.body3,
                 color = colors.label.normal,
             )
         }
@@ -667,7 +666,7 @@ private fun SubtaskHeaderRow(
         if (totalCount > 0) {
             Text(
                 text = "$doneCount / $totalCount",
-                style = UntangleTheme.typography.caption2.copy(fontSize = 13.sp),
+                style = UntangleTheme.typography.caption2,
                 color = colors.label.alternative,
             )
         }
@@ -947,7 +946,7 @@ private fun MemoCard(
     ) {
         Text(
             text = stringResource(R.string.plan_memo),
-            style = UntangleTheme.typography.caption1.copy(fontSize = 13.sp),
+            style = UntangleTheme.typography.caption1,
             color = colors.label.alternative,
         )
         UntangleTextField(

@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleHeaderActionButton
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -30,9 +29,6 @@ import com.untangle.feature.todo.presentation.contract.TodoContract
 
 // 목업 실측의 1회성 미세 치수 — UntangleDimens 슬롯에 대응하지 않는다.
 internal val HeaderHeight = 66.dp
-
-/** 타이틀 28sp — 타이포그래피 토큰에 28 슬롯이 없어 title1 의 글자 크기만 키운다. */
-private val HeaderTitleFontSize = 28.sp
 
 /** [UntangleHeaderActionButton]의 한 변(44dp)과 같아야 한다 — 메뉴 오프셋 계산에 쓴다. */
 private val HeaderButtonSize = 44.dp
@@ -92,7 +88,7 @@ internal fun HomeHeader(
 internal fun HomeTitle(modifier: Modifier = Modifier) {
     Text(
         text = stringResource(R.string.todo_home_title),
-        style = UntangleTheme.typography.title1.copy(fontSize = HeaderTitleFontSize),
+        style = UntangleTheme.typography.title1,
         color = UntangleTheme.colors.label.strong,
         modifier = modifier,
     )

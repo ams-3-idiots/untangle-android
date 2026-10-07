@@ -26,7 +26,7 @@ fun UntangleBadge(
     leadingIcon: ImageVector? = null,
     backgroundColor: Color = UntangleTheme.colors.background.lightViolet,
     contentColor: Color = UntangleTheme.colors.primary.strong,
-    textStyle: TextStyle = UntangleTheme.typography.caption2,
+    textStyle: TextStyle = UntangleTheme.typography.caption1,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,

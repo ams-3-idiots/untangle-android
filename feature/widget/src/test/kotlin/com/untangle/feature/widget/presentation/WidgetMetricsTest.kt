@@ -29,14 +29,15 @@ class WidgetMetricsTest {
     }
 
     @Test
-    fun fittingRowCount_isFour_atBothSpecSizes() {
+    fun fittingRowCount_usesTheTypographyHeight_atBothSpecSizes() {
         // 시안의 목록: 시각이 있는 행 셋과 없는 행 둘.
         val rows = tasks(withTime = 3, withoutTime = 2)
 
-        listOf(COMPACT_SPEC_SIZE, WIDE_SPEC_SIZE).forEach { (width, height) ->
+        listOf(COMPACT_SPEC_SIZE to 3, WIDE_SPEC_SIZE to 4).forEach { (size, expected) ->
+            val (width, height) = size
             val metrics = metrics(widgetLayoutFor(width))
 
-            assertThat(metrics.fittingRowCount(metrics.listHeight(height), rows)).isEqualTo(4)
+            assertThat(metrics.fittingRowCount(metrics.listHeight(height), rows)).isEqualTo(expected)
         }
     }
 
@@ -50,7 +51,7 @@ class WidgetMetricsTest {
         assertThat(compact.fittingRowCount(compact.listHeight(COMPACT_SPEC_SIZE.second), timed))
             .isEqualTo(3)
         assertThat(compact.fittingRowCount(compact.listHeight(COMPACT_SPEC_SIZE.second), untimed))
-            .isEqualTo(6)
+            .isEqualTo(5)
         assertThat(wide.fittingRowCount(wide.listHeight(WIDE_SPEC_SIZE.second), timed))
             .isEqualTo(4)
         assertThat(wide.fittingRowCount(wide.listHeight(WIDE_SPEC_SIZE.second), untimed))
@@ -62,8 +63,8 @@ class WidgetMetricsTest {
         val metrics = metrics(WidgetLayout.Compact, fontScale = 1.5f)
         val rows = tasks(withTime = 6, withoutTime = 0)
 
-        assertThat(metrics.fittingRowCount(211.5.dp, rows)).isEqualTo(3)
-        assertThat(metrics.fittingRowCount(210.5.dp, rows)).isEqualTo(2)
+        assertThat(metrics.fittingRowCount(247.5.dp, rows)).isEqualTo(3)
+        assertThat(metrics.fittingRowCount(246.5.dp, rows)).isEqualTo(2)
     }
 
     @Test

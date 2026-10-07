@@ -61,7 +61,7 @@ internal fun LazyListScope.homeItems(
                         visibilityThreshold = IntOffset.VisibilityThreshold,
                     ),
                 )
-                .padding(bottom = UntangleTheme.dimens.space3)
+                .padding(bottom = UntangleTheme.dimens.space2)
                 .testTag(TODO_ITEM_TEST_TAG),
         ) {
             TodoCard(
