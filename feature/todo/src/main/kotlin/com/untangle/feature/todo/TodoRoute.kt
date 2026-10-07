@@ -2,9 +2,11 @@ package com.untangle.feature.todo
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -18,6 +20,8 @@ import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import com.untangle.core.navigation.TodoRoute as TodoNavKey
@@ -33,11 +37,23 @@ fun TodoRoute(
     onPendingAddTodoConsumed: () -> Unit,
     pendingDismissTodoSheets: Boolean,
     onPendingDismissTodoSheetsConsumed: () -> Unit,
+    onSelectionModeChange: (Boolean) -> Unit,
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val undoLabel = stringResource(R.string.todo_snackbar_undo)
+
+    // 상태 흐름을 직접 수집한다 — 재구성 뒤에 알리면 동작 막대가 나타나는 프레임과 하단 바가 사라지는 프레임이
+    // 한 프레임 어긋난다. 떠날 때 false로 되돌려야 남은 값이 다른 탭의 하단 바를 숨기지 않는다.
+    val currentOnSelectionModeChange by rememberUpdatedState(onSelectionModeChange)
+    LaunchedEffect(viewModel) {
+        viewModel.uiState
+            .map { it.selectedIds != null }
+            .distinctUntilChanged()
+            .collect { currentOnSelectionModeChange(it) }
+    }
+    DisposableEffect(Unit) { onDispose { currentOnSelectionModeChange(false) } }
 
     // 진입마다 여기서 보낸다 — ViewModel은 백스택 엔트리와 함께 살아남아 init으로는 재진입을 못 본다.
     LaunchedEffect(Unit) {
@@ -164,6 +180,7 @@ fun EntryProviderScope<NavKey>.todoEntry(
     onPendingAddTodoConsumed: () -> Unit,
     pendingDismissTodoSheets: State<Boolean>,
     onPendingDismissTodoSheetsConsumed: () -> Unit,
+    onSelectionModeChange: (Boolean) -> Unit,
 ) {
     entry<TodoNavKey> {
         TodoRoute(
@@ -176,6 +193,7 @@ fun EntryProviderScope<NavKey>.todoEntry(
             onPendingAddTodoConsumed = onPendingAddTodoConsumed,
             pendingDismissTodoSheets = pendingDismissTodoSheets.value,
             onPendingDismissTodoSheetsConsumed = onPendingDismissTodoSheetsConsumed,
+            onSelectionModeChange = onSelectionModeChange,
         )
     }
 }

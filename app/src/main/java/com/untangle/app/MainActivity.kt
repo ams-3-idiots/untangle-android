@@ -32,9 +32,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -283,7 +285,9 @@ private fun UntangleApp(
     }
 
     val topKey = navigator.state.backStack.lastOrNull()
-    val showBottomBar = topKey in TOP_LEVEL_NAV_ITEMS.keys
+    // 선택 모드에선 할 일 탭의 동작 막대가 하단 바를 대신한다. 회전하면 Route가 다시 알리므로 저장하지 않는다.
+    var todoSelecting by remember { mutableStateOf(false) }
+    val showBottomBar = topKey in TOP_LEVEL_NAV_ITEMS.keys && !(topKey == TodoRoute && todoSelecting)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
@@ -381,6 +385,7 @@ private fun UntangleApp(
                         onPendingAddTodoConsumed = navigator::consumePendingAddTodo,
                         pendingDismissTodoSheets = pendingDismissTodoSheets,
                         onPendingDismissTodoSheetsConsumed = navigator::consumePendingDismissTodoSheets,
+                        onSelectionModeChange = { todoSelecting = it },
                     )
                     settingsEntry(
                         onBack = navigator::goBack,
