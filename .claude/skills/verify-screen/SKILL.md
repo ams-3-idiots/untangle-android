@@ -49,7 +49,7 @@ bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라�
   1. 하단 바의 **채팅 항목 탭** → 빈 컨텍스트 Chat (`ChatRoute(source = "fab")`)
   2. todo 행 **long-press** → 옵션 시트 → **"할 일 쪼개기"** 탭 → 해당 todo 컨텍스트 Chat (`SheetSplit`)
 - long-press는 `input swipe x y x y 800`(같은 좌표로 800ms)로 시뮬레이션. 시트/오버레이 닫기는 `input keyevent 4`(back) 또는 시트 밖 탭.
-- 좌표 찾기: **먼저 스크린샷을 찍어 Read로 보고 좌표를 추정**하라. Compose 트리는 testTag/`testTagsAsResourceId`가 없어(이 프로젝트엔 미사용) `uiautomator dump`에 제대로 안 잡힌다.
+- 좌표 찾기: **먼저 스크린샷을 찍어 Read로 보고 좌표를 추정**하라. Compose 트리는 testTag/`testTagsAsResourceId`가 없어(이 프로젝트엔 미사용) `uiautomator dump`에 resource-id가 없다. 텍스트·버튼·스크롤 컨테이너의 `bounds`는 잡히므로 배치 디버깅에는 쓴다("고쳤는데 화면이 그대로일 때").
 
 ## 5. 스크린샷 캡처 → 비교
 
@@ -161,3 +161,20 @@ PY
   ```
 - 캡처는 `cmd statusbar expand-notifications`로 알림창을 연 뒤 찍고, 다 찍으면 `cmd statusbar collapse`로 닫는다. 알림창에는 다른 앱의 알림과 계정 이메일도 보이므로, PR에는 `sips`로 우리 알림 카드만 잘라 올린다.
 - '전' APK는 base 워크트리를 새로 빌드하지 않아도 된다. 바뀐 경로를 건드리지 않고 막 머지된 다른 issue 워크트리의 APK(`/Users/beom/wt/*/app/build/outputs/apk/dev/debug/`)가 있으면 그것을 `install -r -d`로 설치한다. 설치하기 전에 Room 버전이 같은지 확인한다.
+
+<!-- learn-eval 2026-10-07 -->
+## 고쳤는데 화면이 그대로일 때
+
+배치를 고쳤는데 실기기 화면이 전과 같으면, 코드를 더 고치기 전에 원인을 둘로 가른다. 하나는 설치된 APK에 수정이 없는 경우이고, 다른 하나는 수정은 들어갔지만 다른 노드가 크기를 틀리게 잡는 경우다.
+
+```bash
+# 1) 수정이 설치본까지 갔는가: 컴파일된 클래스 → APK 시각 → 기기 설치 시각
+javap -c -p <모듈>/build/intermediates/runtime_library_classes_dir/devDebug/bundleLibRuntimeToDirDevDebug/<패키지 경로>/<파일>Kt.class | grep -c '<새로 부른 API>'
+ls -l app/build/outputs/apk/dev/debug/app-dev-debug.apk
+"$ADB" shell dumpsys package untangle.ai.kr.dev | grep lastUpdateTime
+# 2) 어느 노드의 크기가 틀렸는가: Compose 노드도 bounds가 잡힌다
+"$ADB" shell uiautomator dump /sdcard/ui.xml >/dev/null
+"$ADB" shell cat /sdcard/ui.xml | tr '>' '\n' | grep -oE '(text="[^"]*"|scrollable="true")[^/]*bounds="[^"]*"'
+```
+
+실측(2026-10-07): 인트로 Pager의 좌우 여백을 Column padding에서 `contentPadding`으로 옮겼는데도 여전히 잘렸다. dump를 보니 스크롤 노드가 `[63,…][1017,…]`이었다. `HorizontalPager`는 Column 안처럼 최소 폭이 0이면 장 폭으로 줄어들어 가운데 정렬된다(`PagerMeasure`의 `constrainWidth(currentMainAxisOffset)`). 그래서 `contentPadding`을 줄 때는 `Modifier.fillMaxWidth()`를 함께 준다.
