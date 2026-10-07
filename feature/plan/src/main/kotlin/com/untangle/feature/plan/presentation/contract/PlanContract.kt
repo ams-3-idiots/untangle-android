@@ -73,7 +73,6 @@ internal interface PlanContract {
                 WeekDay(
                     date = date,
                     isToday = date == today,
-                    isPast = date < today,
                     isSelected = date == selectedDay,
                     hasDot = date in datesWithTasks && date != selectedDay,
                 )
@@ -98,7 +97,6 @@ internal interface PlanContract {
     data class WeekDay(
         val date: LocalDate,
         val isToday: Boolean,
-        val isPast: Boolean,
         val isSelected: Boolean,
         val hasDot: Boolean,
     )

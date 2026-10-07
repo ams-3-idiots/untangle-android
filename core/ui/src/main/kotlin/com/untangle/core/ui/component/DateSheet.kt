@@ -368,7 +368,7 @@ private fun CalendarCard(
                             day = date.dayOfMonth,
                             selected = date == draft.day,
                             isToday = date == today,
-                            isPast = date.isBefore(today),
+                            isOutsideMonth = YearMonth.from(date) != month,
                             enabled = draft.isSelectable(date, today),
                             description = stringResource(
                                 R.string.ui_date_sheet_cd_day,

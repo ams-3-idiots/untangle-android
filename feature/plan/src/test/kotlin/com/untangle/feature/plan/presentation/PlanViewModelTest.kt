@@ -1490,7 +1490,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `날짜 줄은 수요일이면 그 주 월요일부터 일요일이고 어제까지가 지난 날이다`() {
+    fun `날짜 줄은 수요일이면 그 주 월요일부터 일요일이다`() {
         today = LocalDate.of(2026, 10, 7)
         val viewModel = viewModel(day = today)
 
@@ -1498,7 +1498,6 @@ class PlanViewModelTest {
 
         assertThat(week.map { it.date }).containsExactlyElementsIn(weekFrom(LocalDate.of(2026, 10, 5))).inOrder()
         assertThat(week.filter { it.isToday }.map { it.date }).containsExactly(today)
-        assertThat(week.filter { it.isPast }.map { it.date }).containsExactly(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 6))
         assertThat(week.filter { it.isSelected }.map { it.date }).containsExactly(today)
         verify(exactly = 1) { repository.observeDaysWithTasks(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 11)) }
     }
