@@ -14,13 +14,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 import java.time.DayOfWeek
-
-private val DayCircleSize = 36.dp
 
 @Composable
 internal fun DayCircle(
@@ -66,7 +63,7 @@ fun DayNumber(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(DayCircleSize)
+            .size(UntangleTheme.dimens.space9)
             .background(if (selected) colors.commonBlack else Color.Transparent, CircleShape),
     ) {
         Text(

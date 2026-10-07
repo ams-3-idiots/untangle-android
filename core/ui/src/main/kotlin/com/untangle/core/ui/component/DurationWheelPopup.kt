@@ -23,7 +23,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 import kotlin.math.abs
 
-private val DURATION_COLUMN_WIDTH = 108.dp
+private val DURATION_COLUMN_WIDTH = 104.dp
 
 /**
  * 시간(0..[maxHours])·분([minuteStep]분 단위) 두 열의 길이 앵커 팝업. 합계가 0이면 [zeroAsNull]이 `null`과 0을 가른다.

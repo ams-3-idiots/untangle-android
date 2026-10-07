@@ -88,7 +88,7 @@ fun UntangleChip(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = iconTint ?: spec.foreground,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(UntangleIconSize.medium),
             )
         }
         Text(

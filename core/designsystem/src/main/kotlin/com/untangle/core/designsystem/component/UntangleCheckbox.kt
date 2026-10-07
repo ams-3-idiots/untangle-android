@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,9 +43,27 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 /** Figma "[Component] Btn" `79:305` — Btn/Checkbox_r `110:658` · Btn/Checkbox_b `110:876`. */
 enum class UntangleCheckboxShape { Circle, Box }
 
+object UntangleCheckboxSize {
+    val small: Dp
+        @Composable
+        @ReadOnlyComposable
+        get() = UntangleTheme.dimens.space5
+
+    val medium: Dp
+        @Composable
+        @ReadOnlyComposable
+        get() = UntangleTheme.dimens.space6
+
+    val large: Dp
+        @Composable
+        @ReadOnlyComposable
+        get() = UntangleTheme.dimens.space7
+}
+
+private val BoxCheckboxSize = 22.dp
+
 /**
- * [size] 기본값은 `dimens.checkCircle`(28dp)이지만 디자인의 Box는 22dp라 Box 호출부는
- * 크기를 직접 넘겨야 한다.
+ * [size] 기본값은 [UntangleCheckboxSize.large]이며 Box의 22dp 크기는 호출부가 직접 넘긴다.
  *
  * [onToggle]이 null이면 클릭과 "완료됨/미완료" 낭독을 붙이지 않는 장식 표시다. 누름과 상태 낭독은 부모가 맡는다.
  *
@@ -58,7 +77,7 @@ fun UntangleCheckbox(
     checked: Boolean,
     onToggle: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    size: Dp = UntangleTheme.dimens.checkCircle,
+    size: Dp = UntangleCheckboxSize.large,
     color: Color? = null,
     shape: UntangleCheckboxShape = UntangleCheckboxShape.Circle,
 ) {
@@ -161,13 +180,13 @@ private fun UntangleCheckboxPreview() {
                 UntangleCheckbox(
                     checked = false,
                     onToggle = {},
-                    size = 22.dp,
+                    size = BoxCheckboxSize,
                     shape = UntangleCheckboxShape.Box,
                 )
                 UntangleCheckbox(
                     checked = true,
                     onToggle = {},
-                    size = 22.dp,
+                    size = BoxCheckboxSize,
                     shape = UntangleCheckboxShape.Box,
                 )
             }

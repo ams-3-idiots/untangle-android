@@ -38,11 +38,11 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
-private val WHEEL_ITEM_HEIGHT = 32.dp
 private val WHEEL_DEFAULT_HEIGHT = 220.dp
 
 /** 기본 항목 높이 — 부모가 하이라이트 띠를 그릴 때 쓴다. [itemHeight]를 넘긴 호출부는 그 값이 답이다. */
-val UntangleWheelItemHeight: Dp get() = WHEEL_ITEM_HEIGHT
+val UntangleWheelItemHeight: Dp
+    @Composable get() = UntangleTheme.dimens.space9
 
 /**
  * iOS 기본 휠과 같은 단일 열 피커. Figma [Window] Wheel `732:514`.
@@ -55,7 +55,7 @@ fun <T> UntangleWheelPicker(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     showHighlight: Boolean = true,
-    itemHeight: Dp = WHEEL_ITEM_HEIGHT,
+    itemHeight: Dp = UntangleTheme.dimens.space9,
     fadeColor: Color = UntangleTheme.colors.background.basic,
     itemContent: @Composable (item: T, isSelected: Boolean) -> Unit,
 ) {

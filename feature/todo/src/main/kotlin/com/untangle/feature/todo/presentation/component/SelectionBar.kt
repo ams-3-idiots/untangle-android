@@ -13,16 +13,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleHeaderActionButton
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.contract.TodoContract
-
-// Figma K-2 실측 — UntangleDimens 슬롯에 대응하지 않는다.
-private val SelectAllHeight = 36.dp
 
 @Composable
 internal fun SelectionHeader(
@@ -63,7 +59,7 @@ internal fun SelectionHeader(
                         spotColor = colors.label.strong,
                     )
                     .background(colors.background.basic, pill)
-                    .heightIn(min = SelectAllHeight)
+                    .heightIn(min = dimens.space9)
                     .padding(horizontal = dimens.space3),
             ) {
                 Text(

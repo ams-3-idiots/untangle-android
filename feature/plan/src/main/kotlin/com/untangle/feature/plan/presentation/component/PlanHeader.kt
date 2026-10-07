@@ -28,6 +28,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleHeaderActionButton
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -36,8 +37,7 @@ import java.time.LocalDate
 
 // UntangleHeaderActionButton의 한 변과 같아야 한다 — 메뉴 오프셋 계산에 쓴다.
 private val ActionButtonSize = 44.dp
-private val MenuWidth = 200.dp
-private val MenuIconSize = 20.dp
+private val MenuWidth = 240.dp
 
 @Composable
 internal fun PlanHeader(
@@ -141,7 +141,7 @@ private fun HeaderMenu(
                     imageVector = UntangleIcons.Setting,
                     contentDescription = null,
                     tint = colors.label.normal,
-                    modifier = Modifier.size(MenuIconSize),
+                    modifier = Modifier.size(UntangleIconSize.medium),
                 )
             },
             contentPadding = itemPadding,

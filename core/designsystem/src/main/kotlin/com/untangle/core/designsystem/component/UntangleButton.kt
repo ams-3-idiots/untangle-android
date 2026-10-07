@@ -32,6 +32,8 @@ enum class UntangleButtonRole { Primary, Secondary, Assistive }
 
 enum class UntangleButtonSize { Large, Medium, Small }
 
+private val ButtonLeadingIconSize = 18.dp
+
 @Composable
 fun UntangleButton(
     text: String,
@@ -74,7 +76,7 @@ fun UntangleButton(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = colorSpec.foreground,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(ButtonLeadingIconSize),
             )
         }
         Text(
@@ -151,9 +153,9 @@ private fun spec(
 private data class ButtonSizeSpec(val height: Dp, val horizontalPadding: Dp, val textStyle: TextStyle)
 
 private fun UntangleButtonSize.spec(d: UntangleDimens, t: UntangleTypography): ButtonSizeSpec = when (this) {
-    UntangleButtonSize.Large -> ButtonSizeSpec(height = 56.dp, horizontalPadding = d.space6, textStyle = t.button1)
-    UntangleButtonSize.Medium -> ButtonSizeSpec(height = 48.dp, horizontalPadding = d.space5, textStyle = t.button2)
-    UntangleButtonSize.Small -> ButtonSizeSpec(height = 40.dp, horizontalPadding = d.space4, textStyle = t.subtitle2)
+    UntangleButtonSize.Large -> ButtonSizeSpec(height = d.space14, horizontalPadding = d.space6, textStyle = t.button1)
+    UntangleButtonSize.Medium -> ButtonSizeSpec(height = d.space12, horizontalPadding = d.space5, textStyle = t.button2)
+    UntangleButtonSize.Small -> ButtonSizeSpec(height = d.space10, horizontalPadding = d.space4, textStyle = t.subtitle2)
 }
 
 @Preview(showBackground = true)

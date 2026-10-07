@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -60,14 +60,13 @@ internal fun DumpCardView(
         shape = UntangleTheme.shapes.sm,
         contentPadding = PaddingValues(UntangleTheme.dimens.space4),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
+        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
             card.items.forEach { item ->
                 key(item.id) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .rowToggleClickable(enabled = !card.saved, onClick = { onToggle(item.id) })
-                            .heightIn(min = RowMinTouchTarget)
                             .padding(vertical = UntangleTheme.dimens.space2),
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
@@ -75,7 +74,7 @@ internal fun DumpCardView(
                         UntangleCheckbox(
                             checked = item.id in card.checked,
                             onToggle = { if (!card.saved) onToggle(item.id) },
-                            size = 22.dp,
+                            size = DumpCheckboxSize,
                             shape = UntangleCheckboxShape.Box,
                         )
                         Column(
@@ -198,18 +197,17 @@ private fun SubtaskRow(subtask: SubtaskUiState) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = RowMinTouchTarget)
             .padding(vertical = UntangleTheme.dimens.space2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
     ) {
         Box(
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(UntangleTheme.dimens.space5),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(4.dp)
+                    .size(SubtaskBulletSize)
                     .clip(CircleShape)
                     .background(UntangleTheme.colors.label.alternative),
             )
@@ -225,8 +223,9 @@ private fun SubtaskRow(subtask: SubtaskUiState) {
 
 /* ===== Shared card controls ===== */
 
-/** 탭 가능한 카드 행의 최소 높이 — 체크 24 + 세로 패딩 12 = 36dp라 손끝 크기에 못 미친다. */
-private val RowMinTouchTarget = 44.dp
+private val DumpCheckboxSize = 22.dp
+
+private val SubtaskBulletSize = 5.dp
 
 /**
  * 행 전체 = 토글. ripple 대신 무표시 — 상태 변화는 체크 글리프가 말한다.
@@ -260,7 +259,7 @@ private fun RowEditButton(onEdit: () -> Unit) {
         contentDescription = stringResource(R.string.chat_card_cd_edit),
         tint = UntangleTheme.colors.label.alternative,
         modifier = Modifier
-            .size(20.dp)
+            .size(UntangleIconSize.medium)
             .pressScaleClickable(onClick = onEdit),
     )
 }
@@ -305,7 +304,7 @@ private fun CardRetryButton(text: String, onClick: () -> Unit) {
             imageVector = UntangleIcons.Refresh,
             contentDescription = null,
             tint = colors.label.alternative,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(UntangleIconSize.small),
         )
         Text(text = text, style = UntangleTheme.typography.caption2, color = colors.label.alternative)
     }

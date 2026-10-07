@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleCheckboxSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -45,22 +46,18 @@ import com.untangle.feature.plan.presentation.contract.state.AnytimeUiState
 import com.untangle.feature.plan.presentation.contract.toLiftedBlock
 import java.time.LocalTime
 
-private val LeadWidth = 56.dp
 private val LeadHeight = 34.dp
-private val ToggleSize = 28.dp
 private val ArrowSize = 14.dp
 private val ArrowOverlap = (-6).dp
 private val CardListMaxHeight = 148.dp
 private val SummaryHeight = 29.dp
-private val CardBarWidth = 4.dp
-private val CardCheckboxSize = 20.dp
 
 internal val AnytimeCardHeight = 34.dp
 internal val AnytimeCardEnd: Dp
     @Composable get() = UntangleTheme.dimens.gutter
 
 internal val AnytimeCardStart: Dp
-    @Composable get() = UntangleTheme.dimens.gutter + LeadWidth + UntangleTheme.dimens.space2
+    @Composable get() = UntangleTheme.dimens.gutter + UntangleTheme.dimens.space14 + UntangleTheme.dimens.space2
 
 @Composable
 internal fun AnytimeRow(
@@ -117,7 +114,7 @@ internal fun AnytimeRow(
             if (anytime.showsToggle) {
                 CollapseToggle(isCollapsed = anytime.isCollapsed, onClick = onToggleCollapsed)
             } else {
-                Spacer(Modifier.size(LeadWidth, LeadHeight))
+                Spacer(Modifier.size(UntangleTheme.dimens.space14, LeadHeight))
             }
             if (anytime.isCollapsed) {
                 Box(
@@ -192,14 +189,14 @@ private fun CollapseToggle(isCollapsed: Boolean, onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(LeadWidth, LeadHeight)
+            .size(UntangleTheme.dimens.space14, LeadHeight)
             .pressScaleClickable(onClick = onClick)
             .semantics { contentDescription = description },
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(ArrowOverlap, Alignment.CenterVertically),
-            modifier = Modifier.size(ToggleSize),
+            modifier = Modifier.size(UntangleTheme.dimens.space7),
         ) {
             Icon(imageVector = upper, contentDescription = null, tint = tint, modifier = Modifier.size(ArrowSize))
             Icon(imageVector = lower, contentDescription = null, tint = tint, modifier = Modifier.size(ArrowSize))
@@ -231,7 +228,7 @@ internal fun AnytimeCard(
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(CardBarWidth)
+                .width(UntangleTheme.dimens.space1)
                 .background(colors.label.alternative),
         )
         Row(
@@ -241,7 +238,7 @@ internal fun AnytimeCard(
                 .weight(1f)
                 .padding(horizontal = UntangleTheme.dimens.space3),
         ) {
-            BlockCheckbox(checked = isDone, onToggle = onToggleDone, size = CardCheckboxSize)
+            BlockCheckbox(checked = isDone, onToggle = onToggleDone, size = UntangleCheckboxSize.small)
             Box(modifier = Modifier.weight(1f)) {
                 BlockTitle(title = title, isDone = isDone, style = UntangleTheme.typography.caption1)
             }

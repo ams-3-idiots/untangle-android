@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleIconCircle
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
@@ -53,16 +56,9 @@ import java.time.temporal.TemporalAdjusters
 import kotlinx.coroutines.launch
 
 private val HeaderButtonSize = 44.dp
-private val HeaderGlyphSize = 20.dp
 
 // 핸들 영역이 헤더 원 위쪽 여백을 겸한다.
-private val HandleWidth = 36.dp
 private val HandleHeight = 5.dp
-
-private val WeekdayHeaderHeight = 16.dp
-private val WeekRowHeight = 40.dp
-private val MonthArrowSize = 20.dp
-private val MonthArrowHitSize = 36.dp
 
 private const val DAYS_PER_WEEK = 7
 
@@ -184,7 +180,7 @@ private fun DateSheetHandle() {
         Box(
             modifier = Modifier
                 .padding(top = UntangleTheme.dimens.space2)
-                .size(width = HandleWidth, height = HandleHeight)
+                .size(width = UntangleTheme.dimens.space9, height = HandleHeight)
                 .clip(UntangleTheme.shapes.pill)
                 .background(UntangleTheme.colors.label.assistive),
         )
@@ -249,7 +245,7 @@ private fun HeaderCircleButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(HeaderGlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
     }
 }
@@ -271,7 +267,7 @@ private fun RowDivider() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = RowPaddingH)
+            .padding(horizontal = UntangleTheme.dimens.space5)
             .height(UntangleTheme.dimens.hairline)
             .background(UntangleTheme.colors.line.light),
     )
@@ -295,8 +291,8 @@ private fun QuickPickCard(
                 modifier = Modifier
                     .pressScaleClickable(onClick = { onPick(date) }, pressedScale = UntangleDimens.PRESS_SCALE_CARD)
                     .fillMaxWidth()
-                    .height(RowHeight)
-                    .padding(horizontal = RowPaddingH),
+                    .height(UntangleTheme.dimens.space13)
+                    .padding(horizontal = UntangleTheme.dimens.space5),
             ) {
                 Text(
                     text = label,
@@ -333,7 +329,10 @@ private fun CalendarCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = dimens.space2),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(dimens.space5)
+                    .padding(horizontal = dimens.space2),
             ) {
                 Text(
                     text = stringResource(R.string.ui_date_sheet_year_month, month.year, month.monthValue),
@@ -346,13 +345,14 @@ private fun CalendarCard(
                     contentDescription = stringResource(R.string.ui_date_sheet_cd_prev_month),
                     onClick = onPrevMonth,
                 )
+                Spacer(modifier = Modifier.width(dimens.space7))
                 MonthArrow(
                     icon = UntangleIcons.ArrowRight,
                     contentDescription = stringResource(R.string.ui_date_sheet_cd_next_month),
                     onClick = onNextMonth,
                 )
             }
-            Row(modifier = Modifier.fillMaxWidth().height(WeekdayHeaderHeight)) {
+            Row(modifier = Modifier.fillMaxWidth().height(dimens.space4)) {
                 for (weekday in weeks.first()) {
                     Text(
                         text = stringResource(weekday.dayOfWeek.labelRes()),
@@ -364,7 +364,7 @@ private fun CalendarCard(
                 }
             }
             for (week in weeks) {
-                Row(modifier = Modifier.fillMaxWidth().height(WeekRowHeight)) {
+                Row(modifier = Modifier.fillMaxWidth().height(dimens.space10)) {
                     for (date in week) {
                         DayCircle(
                             day = date.dayOfMonth,
@@ -394,17 +394,14 @@ private fun MonthArrow(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier.size(MonthArrowHitSize).pressScaleClickable(onClick = onClick),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = UntangleTheme.colors.label.secondary,
-            modifier = Modifier.size(MonthArrowSize),
-        )
-    }
+    Icon(
+        imageVector = icon,
+        contentDescription = contentDescription,
+        tint = UntangleTheme.colors.label.secondary,
+        modifier = Modifier
+            .size(UntangleIconSize.medium)
+            .pressScaleClickable(onClick = onClick),
+    )
 }
 
 @Composable

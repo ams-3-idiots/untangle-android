@@ -99,7 +99,7 @@ fun ChatSheet(
                 .fillMaxWidth()
                 .padding(horizontal = UntangleTheme.dimens.gutter)
                 .padding(
-                    bottom = INPUT_BAR_HEIGHT + UntangleTheme.dimens.space3 +
+                    bottom = UntangleTheme.dimens.space14 + UntangleTheme.dimens.space3 +
                         UntangleTheme.dimens.space5 + UntangleTheme.dimens.space2,
                 ),
         )
@@ -117,16 +117,14 @@ private fun ChatHandle() {
     ) {
         Box(
             modifier = Modifier
-                .size(width = HANDLE_WIDTH, height = HANDLE_HEIGHT)
+                .size(width = UntangleTheme.dimens.space12, height = HANDLE_HEIGHT)
                 .clip(UntangleTheme.shapes.pill)
                 .background(UntangleTheme.colors.label.assistive),
         )
     }
 }
 
-private val HANDLE_WIDTH = 48.dp
 private val HANDLE_HEIGHT = 6.dp
-private val INPUT_BAR_HEIGHT = 56.dp
 
 private const val SCREEN_CHAT = "chat"
 

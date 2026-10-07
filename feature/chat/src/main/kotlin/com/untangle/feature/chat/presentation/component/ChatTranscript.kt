@@ -183,7 +183,7 @@ internal fun ChoicePill(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = UntangleTheme.dimens.space14)
             .clip(shape)
             .background(if (pressed) colors.background.lightViolet else colors.background.basic)
             .border(
@@ -212,7 +212,7 @@ private fun TangleAvatar() {
     TangleFace(
         eyesUp = false,
         modifier = Modifier.clip(CircleShape),
-        size = 40.dp,
+        size = UntangleTheme.dimens.space10,
     )
 }
 
@@ -224,7 +224,7 @@ internal fun AiRow(showAvatar: Boolean = true, content: @Composable () -> Unit) 
         verticalAlignment = Alignment.Top,
     ) {
         // 아바타를 뺄 때도 자리는 남긴다 — 묶인 버블의 좌측 정렬이 첫 버블과 어긋나면 안 된다.
-        if (showAvatar) TangleAvatar() else Box(Modifier.size(40.dp))
+        if (showAvatar) TangleAvatar() else Box(Modifier.size(UntangleTheme.dimens.space10))
         content()
     }
 }
@@ -235,7 +235,7 @@ internal fun AiAttachmentRow(content: @Composable () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
     ) {
-        Box(Modifier.size(40.dp))
+        Box(Modifier.size(UntangleTheme.dimens.space10))
         Box(Modifier.weight(1f)) { content() }
     }
 }

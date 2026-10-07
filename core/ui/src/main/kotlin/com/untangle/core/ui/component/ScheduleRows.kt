@@ -15,6 +15,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.defaultReminderTime
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
@@ -39,10 +41,7 @@ import com.untangle.core.designsystem.theme.UntangleTypography
 import com.untangle.core.ui.R
 import java.time.LocalTime
 
-internal val RowHeight = 52.dp
-internal val RowPaddingH = UntangleDimens().space5
-private val TrailingGlyphSize = 16.dp
-private val TrailingSlotSize = 32.dp
+private val EditSheetRowHeight = 41.dp
 
 class ScheduleRowSpec internal constructor(
     internal val height: Dp,
@@ -54,35 +53,40 @@ class ScheduleRowSpec internal constructor(
     internal val menuGap: Dp,
     /** DropdownMenu는 위로 뒤집을 때 y 오프셋을 반전하지 않아, 위로 띄울 표면은 부호를 직접 뒤집는다. */
     internal val isMenuAbove: Boolean,
-) {
-    internal val endPadding: Dp = slotEndPadding(glyphEndInset)
-}
-
-// 오른쪽 슬롯이 글리프보다 넓어 그 여유만큼 끝 여백을 줄여야 글리프 끝이 glyphEndInset에 선다.
-private fun slotEndPadding(glyphEndInset: Dp): Dp = glyphEndInset - (TrailingSlotSize - TrailingGlyphSize) / 2
-
-internal val DateSheetRowSpec = ScheduleRowSpec(
-    height = RowHeight,
-    labelStyle = { it.body2 },
-    glyphEndInset = RowPaddingH,
-    menuEndInset = 0.dp,
-    menuGap = UntangleDimens().space2,
-    isMenuAbove = true,
 )
+
+// 글리프 슬롯의 좌우 여유를 빼야 글리프 끝이 glyphEndInset에 맞는다.
+private val ScheduleRowSpec.endPadding: Dp
+    @Composable
+    @ReadOnlyComposable
+    get() = glyphEndInset - (UntangleTheme.dimens.space8 - UntangleIconSize.small) / 2
+
+internal val DateSheetRowSpec: ScheduleRowSpec
+    @Composable
+    @ReadOnlyComposable
+    get() = ScheduleRowSpec(
+        height = UntangleTheme.dimens.space13,
+        labelStyle = { it.body2 },
+        glyphEndInset = UntangleTheme.dimens.space5,
+        menuEndInset = 0.dp,
+        menuGap = UntangleTheme.dimens.space2,
+        isMenuAbove = true,
+    )
 
 /** Figma M-2~M-5 `1745:43652`. */
-val EditSheetRowSpec = ScheduleRowSpec(
-    height = 41.dp,
-    labelStyle = { it.body1 },
-    glyphEndInset = UntangleDimens().space4,
-    menuEndInset = 0.dp,
-    menuGap = UntangleDimens().space2,
-    isMenuAbove = false,
-)
+val EditSheetRowSpec: ScheduleRowSpec
+    @Composable
+    @ReadOnlyComposable
+    get() = ScheduleRowSpec(
+        height = EditSheetRowHeight,
+        labelStyle = { it.body1 },
+        glyphEndInset = UntangleTheme.dimens.space4,
+        menuEndInset = 0.dp,
+        menuGap = UntangleTheme.dimens.space2,
+        isMenuAbove = false,
+    )
 
 private val MenuWidth = 240.dp
-private val MenuCheckSize = 20.dp
-private val MenuArrowSize = 16.dp
 
 private const val MINUTE_STEP = 5
 private const val MINUTES_PER_HOUR = 60
@@ -103,7 +107,7 @@ fun ScheduleRow(
         modifier = modifier
             .fillMaxWidth()
             .height(spec.height)
-            .padding(start = RowPaddingH, end = spec.endPadding),
+            .padding(start = UntangleTheme.dimens.space5, end = spec.endPadding),
     ) {
         Text(
             text = label,
@@ -130,14 +134,14 @@ fun ScheduleTrailingGlyph(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(TrailingSlotSize)
+            .size(UntangleTheme.dimens.space8)
             .then(if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = tint,
-            modifier = Modifier.size(TrailingGlyphSize),
+            modifier = Modifier.size(UntangleIconSize.small),
         )
     }
 }
@@ -304,8 +308,9 @@ private fun ReminderMenu(
         modifier = Modifier.width(MenuWidth),
         // 앵커는 오른쪽 글리프 슬롯이다.
         offset = DpOffset(
-            x = -(MenuWidth - TrailingSlotSize) + spec.endPadding - spec.menuEndInset,
-            y = ((spec.height - TrailingSlotSize) / 2 + spec.menuGap) * if (spec.isMenuAbove) -1f else 1f,
+            x = -(MenuWidth - UntangleTheme.dimens.space8) + spec.endPadding - spec.menuEndInset,
+            y = ((spec.height - UntangleTheme.dimens.space8) / 2 + spec.menuGap) *
+                if (spec.isMenuAbove) -1f else 1f,
         ),
         shape = UntangleTheme.shapes.card,
         containerColor = colors.background.basic,
@@ -326,13 +331,13 @@ private fun ReminderMenu(
                                 imageVector = UntangleIcons.Check,
                                 contentDescription = null,
                                 tint = colors.primary.strong,
-                                modifier = Modifier.size(MenuCheckSize),
+                                modifier = Modifier.size(UntangleIconSize.medium),
                             )
                             option == ReminderOption.CUSTOM -> Icon(
                                 imageVector = UntangleIcons.ArrowRight,
                                 contentDescription = null,
                                 tint = colors.label.secondary,
-                                modifier = Modifier.size(MenuArrowSize),
+                                modifier = Modifier.size(UntangleIconSize.small),
                             )
                         }
                     }

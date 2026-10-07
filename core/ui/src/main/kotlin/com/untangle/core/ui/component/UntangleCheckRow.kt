@@ -14,8 +14,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCheckbox
+import com.untangle.core.designsystem.component.UntangleCheckboxSize
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /** Figma Btn/Checkbox_r `110:658`. */
@@ -25,7 +25,7 @@ fun UntangleCheckRow(
     checked: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    checkSize: Dp = UntangleTheme.dimens.checkCircle,
+    checkSize: Dp = UntangleCheckboxSize.large,
     textStyle: TextStyle = UntangleTheme.typography.subtitle2,
     enabled: Boolean = true,
     trailing: (@Composable RowScope.() -> Unit)? = null,
@@ -60,7 +60,7 @@ private fun UntangleCheckRowPreview() {
             text = "보고서 초안 마무리하기",
             checked = false,
             onToggle = {},
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(UntangleTheme.dimens.space4),
         )
     }
 }
@@ -77,7 +77,7 @@ private fun UntangleCheckRowDonePreview() {
                 color = UntangleTheme.colors.label.neutral,
                 textDecoration = TextDecoration.LineThrough,
             ),
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(UntangleTheme.dimens.space4),
         )
     }
 }
@@ -97,7 +97,7 @@ private fun UntangleCheckRowTrailingPreview() {
                     color = UntangleTheme.colors.label.neutral,
                 )
             },
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(UntangleTheme.dimens.space4),
         )
     }
 }

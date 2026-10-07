@@ -79,7 +79,6 @@ private val BlockAreaStart = 64.dp
 private val HourLabelWidth = 56.dp
 private val HourLabelHeight = 14.dp
 private val NowLineThickness = 2.dp
-private val NowDotSize = 8.dp
 private val TimelineHeight = minutesToDp(MINUTES_PER_DAY).dp
 private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 
@@ -472,11 +471,12 @@ private fun hourLabel(hour: Int): String {
 
 @Composable
 private fun NowLine(nowMinute: Int) {
+    val nowDotSize = UntangleTheme.dimens.space2
     Box(
         modifier = Modifier
-            .offset(y = minutesToDp(nowMinute).dp - NowDotSize / 2)
+            .offset(y = minutesToDp(nowMinute).dp - nowDotSize / 2)
             .fillMaxWidth()
-            .height(NowDotSize),
+            .height(nowDotSize),
     ) {
         Box(
             modifier = Modifier
@@ -488,8 +488,8 @@ private fun NowLine(nowMinute: Int) {
         )
         Box(
             modifier = Modifier
-                .padding(start = GridLineStart - NowDotSize / 2)
-                .size(NowDotSize)
+                .padding(start = GridLineStart - nowDotSize / 2)
+                .size(nowDotSize)
                 .background(UntangleTheme.colors.redVivid, CircleShape),
         )
     }

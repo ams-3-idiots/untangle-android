@@ -30,13 +30,14 @@ private const val FRAME_MILLIS = CYCLE_MILLIS / 4
 private const val DOT_COUNT = 3
 
 private val DotRise = 3.dp
+private val DotSize = 5.dp
 
 /** Figma [Component] Etc — Etc/Loading `112:963`(rest·dot1·dot2·dot3 4프레임). */
 @Composable
 fun UntangleLoadingDots(
     modifier: Modifier = Modifier,
     color: Color = UntangleTheme.colors.label.assistive,
-    dotSize: Dp = 5.dp,
+    dotSize: Dp = DotSize,
 ) {
     val transition = rememberInfiniteTransition(label = "loadingDots")
     val risePx = with(LocalDensity.current) { DotRise.toPx() }

@@ -36,7 +36,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.contract.PlanContract
 
-private val BarWidth = 4.dp
 private val SelectedBorderWidth = 1.5.dp
 private val CheckboxSize = 18.dp
 private val MetaIconSize = 14.dp
@@ -68,7 +67,7 @@ internal fun TimelineBlockCard(
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(BarWidth)
+                    .width(UntangleTheme.dimens.space1)
                     .background(colors.label.alternative),
             )
         }

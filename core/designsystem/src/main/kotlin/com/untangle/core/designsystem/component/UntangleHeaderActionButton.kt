@@ -19,7 +19,6 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 private val HeaderActionButtonSize = 44.dp
-private val HeaderActionButtonIconSize = 24.dp
 
 /** [UntangleIconButton]과 달리 글리프가 버튼의 절반이 아니라 24dp이고 그림자가 있다. 그림자는 Figma의 `0 6 24 rgba(26,26,36,0.1)`을 [Modifier.shadow] 고도로 근사한 값이다. */
 @Composable
@@ -47,7 +46,7 @@ fun UntangleHeaderActionButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = colors.label.strong,
-            modifier = Modifier.size(HeaderActionButtonIconSize),
+            modifier = Modifier.size(UntangleIconSize.large),
         )
     }
 }

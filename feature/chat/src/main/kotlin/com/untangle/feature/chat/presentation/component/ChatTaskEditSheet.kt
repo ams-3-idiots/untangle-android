@@ -64,9 +64,9 @@ import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
 import com.untangle.core.designsystem.component.UntangleIconCircle
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.UntangleToggle
-import com.untangle.core.designsystem.component.UntangleWheelItemHeight
 import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
@@ -86,13 +86,6 @@ private const val SHEET_HEIGHT_RATIO = 0.95f
 private val CircleButtonSize = 44.dp
 
 private val SubtaskCheckSize = 22.dp
-
-private val GlyphSize = 20.dp
-
-/** 정본 799:14424 — 시각 줄은 알림 줄 라벨보다 안으로 들어간다. */
-private val ReminderTimeIndent = 40.dp
-
-private val MemoBottomSpace = 64.dp
 
 /**
  * 「할 일 수정」 시트(Figma `798:14393`) — 쪼개기 결과 카드의 **저장 전 초안**을 고친다. Room·서버에
@@ -279,7 +272,7 @@ private fun HeaderCircleButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(GlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
     }
 }
@@ -425,7 +418,7 @@ private fun ReminderTimeRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = ReminderTimeIndent,
+                start = UntangleTheme.dimens.space10,
                 end = UntangleTheme.dimens.space4,
                 top = UntangleTheme.dimens.space1,
                 bottom = UntangleTheme.dimens.space3,
@@ -480,7 +473,7 @@ private fun AttributePill(
             imageVector = icon,
             contentDescription = null,
             tint = colors.label.neutral,
-            modifier = Modifier.size(GlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
         if (label != null) {
             Text(
@@ -586,7 +579,7 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
             imageVector = UntangleIcons.Plus,
             contentDescription = null,
             tint = colors.label.assistive,
-            modifier = Modifier.size(GlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
         BasicTextField(
             value = draft,
@@ -703,7 +696,7 @@ private fun MemoCard(
                 start = UntangleTheme.dimens.space5,
                 end = UntangleTheme.dimens.space5,
                 top = UntangleTheme.dimens.space4,
-                bottom = MemoBottomSpace,
+                bottom = UntangleTheme.dimens.space16,
             ),
     ) {
         Text(
@@ -736,9 +729,11 @@ private fun FieldDivider() {
 
 /* ===== 휠 팝업 — feature ↛ feature라 feature:todo의 같은 형상을 여기서 다시 세운다 ===== */
 
-private val WheelPopupHeight = 224.dp
-private val EstimateColumnWidth = 108.dp
-private val ReminderColumnWidth = 80.dp
+private val WheelPopupHeight = 252.dp
+private val EstimateColumnWidth = 104.dp
+private val ReminderMeridiemColumnWidth = 88.dp
+private val ReminderHourColumnWidth = 76.dp
+private val ReminderMinuteColumnWidth = 88.dp
 
 private const val MAX_HOURS = 12
 private val EstimateHourOptions: List<Int> = (0..MAX_HOURS).toList()
@@ -815,7 +810,7 @@ private fun ReminderWheelPopup(
             items = listOf(false, true),
             selected = isPm,
             onSelect = { emit(it, selectedHour, selectedMinute) },
-            width = ReminderColumnWidth,
+            width = ReminderMeridiemColumnWidth,
             label = {
                 stringResource(
                     if (it) R.string.chat_wheel_meridiem_pm else R.string.chat_wheel_meridiem_am,
@@ -826,14 +821,14 @@ private fun ReminderWheelPopup(
             items = ClockHourOptions,
             selected = selectedHour,
             onSelect = { emit(isPm, it, selectedMinute) },
-            width = ReminderColumnWidth,
+            width = ReminderHourColumnWidth,
             label = { stringResource(R.string.chat_wheel_hour_number, it) },
         )
         WheelColumn(
             items = ClockMinuteOptions,
             selected = selectedMinute,
             onSelect = { emit(isPm, selectedHour, it) },
-            width = ReminderColumnWidth,
+            width = ReminderMinuteColumnWidth,
             label = { stringResource(R.string.chat_wheel_minute_two_digit, it) },
         )
     }
@@ -861,7 +856,7 @@ private fun WheelPopup(
                     .matchParentSize()
                     .wrapContentHeight()
                     .padding(horizontal = UntangleTheme.dimens.space2)
-                    .height(UntangleWheelItemHeight)
+                    .height(UntangleTheme.dimens.space9)
                     .clip(UntangleTheme.shapes.md)
                     .background(UntangleTheme.colors.background.gray),
             )
@@ -884,6 +879,7 @@ private fun <T> WheelColumn(
         onSelect = onSelect,
         modifier = Modifier.width(width).height(WheelPopupHeight),
         showHighlight = false,
+        itemHeight = UntangleTheme.dimens.space9,
     ) { item, isSelected ->
         Text(
             text = label(item),

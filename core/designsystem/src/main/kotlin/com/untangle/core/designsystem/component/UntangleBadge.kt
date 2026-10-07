@@ -19,6 +19,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
+private val BadgeHeight = 22.dp
+
 @Composable
 fun UntangleBadge(
     text: String,
@@ -34,7 +36,7 @@ fun UntangleBadge(
         modifier = modifier
             .clip(UntangleTheme.shapes.pill)
             .background(backgroundColor)
-            .height(22.dp)
+            .height(BadgeHeight)
             .padding(horizontal = UntangleTheme.dimens.space2),
     ) {
         if (leadingIcon != null) {
@@ -42,7 +44,7 @@ fun UntangleBadge(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(12.dp),
+                modifier = Modifier.size(UntangleTheme.dimens.space3),
             )
         }
         Text(

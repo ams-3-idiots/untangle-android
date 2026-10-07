@@ -20,7 +20,7 @@ import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-private val MascotSize = 96.dp
+private val MascotSize = 100.dp
 private val IconCircleSize = 72.dp
 
 @Composable

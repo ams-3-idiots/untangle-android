@@ -24,7 +24,9 @@ import com.untangle.core.ui.R
 import java.time.LocalTime
 import kotlin.math.abs
 
-private val WHEEL_COLUMN_WIDTH = 80.dp
+private val MERIDIEM_COLUMN_WIDTH = 88.dp
+private val HOUR_COLUMN_WIDTH = 76.dp
+private val MINUTE_COLUMN_WIDTH = 88.dp
 
 private val HOUR_OPTIONS: List<Int> = (1..12).toList()
 
@@ -80,21 +82,21 @@ internal fun ClockWheelPopup(
             )
             Row(modifier = Modifier.padding(horizontal = UntangleTheme.dimens.space3)) {
                 WheelColumn(
-                    width = WHEEL_COLUMN_WIDTH,
+                    width = MERIDIEM_COLUMN_WIDTH,
                     items = listOf(false, true),
                     selected = isPm,
                     onSelect = { emit(it, selectedHour, selectedMinute) },
                     label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
                 )
                 WheelColumn(
-                    width = WHEEL_COLUMN_WIDTH,
+                    width = HOUR_COLUMN_WIDTH,
                     items = HOUR_OPTIONS,
                     selected = selectedHour,
                     onSelect = { emit(isPm, it, selectedMinute) },
                     label = { stringResource(R.string.ui_wheel_hour_number, it) },
                 )
                 WheelColumn(
-                    width = WHEEL_COLUMN_WIDTH,
+                    width = MINUTE_COLUMN_WIDTH,
                     items = minuteOptions,
                     selected = selectedMinute,
                     onSelect = { emit(isPm, selectedHour, it) },
@@ -110,28 +112,30 @@ internal fun ClockWheelPopup(
 private fun ClockWheelPopupPreview() {
     UntangleTheme {
         Surface(
-            modifier = Modifier.width(WHEEL_COLUMN_WIDTH * 3 + UntangleTheme.dimens.space3 * 2).height(WHEEL_POPUP_HEIGHT),
+            modifier = Modifier
+                .width(MERIDIEM_COLUMN_WIDTH + HOUR_COLUMN_WIDTH + MINUTE_COLUMN_WIDTH + UntangleTheme.dimens.space3 * 2)
+                .height(WHEEL_POPUP_HEIGHT),
             shape = UntangleTheme.shapes.card,
             color = UntangleTheme.colors.background.basic,
             shadowElevation = UntangleTheme.dimens.popElevation,
         ) {
             Row(modifier = Modifier.padding(horizontal = UntangleTheme.dimens.space3)) {
                 WheelColumn(
-                    width = WHEEL_COLUMN_WIDTH,
+                    width = MERIDIEM_COLUMN_WIDTH,
                     items = listOf(false, true),
                     selected = true,
                     onSelect = {},
                     label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
                 )
                 WheelColumn(
-                    width = WHEEL_COLUMN_WIDTH,
+                    width = HOUR_COLUMN_WIDTH,
                     items = HOUR_OPTIONS,
                     selected = 7,
                     onSelect = {},
                     label = { stringResource(R.string.ui_wheel_hour_number, it) },
                 )
                 WheelColumn(
-                    width = WHEEL_COLUMN_WIDTH,
+                    width = MINUTE_COLUMN_WIDTH,
                     items = (0 until 60 step 5).toList(),
                     selected = 0,
                     onSelect = {},

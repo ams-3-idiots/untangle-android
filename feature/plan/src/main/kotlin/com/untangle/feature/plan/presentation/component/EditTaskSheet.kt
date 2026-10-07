@@ -70,11 +70,13 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCheckbox
+import com.untangle.core.designsystem.component.UntangleCheckboxSize
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleIconCircle
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
@@ -105,21 +107,12 @@ private val CardPaddingH: Dp
 
 private val CircleButtonSize = 44.dp
 
-private val TitleCheckSize = 24.dp
-
 private val SubtaskCheckSize = 22.dp
-
-private val GlyphSize = 20.dp
-
-private val RowMenuButtonSize = 28.dp
-
-private val SplitGlyphSize = 16.dp
 
 private val StartTimerButtonHeight = 44.dp
 
 private const val ESTIMATE_MAX_HOURS = 12
 
-private val MemoBottomSpace = 64.dp
 private val FloatingButtonClearance = 136.dp
 
 /**
@@ -387,7 +380,7 @@ private fun HeaderCircleButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(GlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
     }
 }
@@ -414,7 +407,7 @@ private fun TitleCard(
         UntangleCheckbox(
             checked = isDone,
             onToggle = { onIntent(PlanContract.Intent.DraftToggleDone) },
-            size = TitleCheckSize,
+            size = UntangleCheckboxSize.medium,
         )
         UntangleTextField(
             value = field,
@@ -607,7 +600,7 @@ private fun AttributePill(
             imageVector = icon,
             contentDescription = null,
             tint = colors.label.neutral,
-            modifier = Modifier.size(GlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
         if (label != null) {
             Text(
@@ -709,7 +702,7 @@ private fun SplitButton(
             imageVector = UntangleIcons.Scissors,
             contentDescription = null,
             tint = colors.primary.strong,
-            modifier = Modifier.size(SplitGlyphSize),
+            modifier = Modifier.size(UntangleIconSize.small),
         )
         Text(
             text = if (hasSubtasks) {
@@ -748,7 +741,7 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
             imageVector = UntangleIcons.Plus,
             contentDescription = null,
             tint = colors.label.assistive,
-            modifier = Modifier.size(GlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
         BasicTextField(
             value = draft,
@@ -885,7 +878,7 @@ private fun SubtaskRowMenu(
             },
             contentDescription = stringResource(R.string.plan_edit_subtask_cd_options),
             style = UntangleIconButtonStyle.Plain,
-            size = RowMenuButtonSize,
+            size = UntangleTheme.dimens.space7,
         )
         DropdownMenu(
             expanded = menuOpen,
@@ -907,7 +900,7 @@ private fun SubtaskRowMenu(
                         imageVector = UntangleIcons.Pen,
                         contentDescription = null,
                         tint = colors.label.neutral,
-                        modifier = Modifier.size(GlyphSize),
+                        modifier = Modifier.size(UntangleIconSize.medium),
                     )
                 },
                 onClick = {
@@ -928,7 +921,7 @@ private fun SubtaskRowMenu(
                         imageVector = UntangleIcons.Trash,
                         contentDescription = null,
                         tint = colors.priorityHigh.strong,
-                        modifier = Modifier.size(GlyphSize),
+                        modifier = Modifier.size(UntangleIconSize.medium),
                     )
                 },
                 onClick = {
@@ -957,7 +950,7 @@ private fun MemoCard(
                 start = CardPaddingH,
                 end = CardPaddingH,
                 top = UntangleTheme.dimens.space4,
-                bottom = MemoBottomSpace,
+                bottom = UntangleTheme.dimens.space16,
             ),
     ) {
         Text(
@@ -1003,7 +996,7 @@ private fun DeleteButton(
             imageVector = UntangleIcons.Trash,
             contentDescription = stringResource(R.string.plan_edit_delete),
             tint = colors.priorityHigh.strong,
-            modifier = Modifier.size(GlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
     }
 }

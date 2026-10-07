@@ -22,7 +22,7 @@ fun UntangleIconCircle(
     modifier: Modifier = Modifier,
     backgroundColor: Color = UntangleTheme.colors.background.lightViolet,
     contentColor: Color = UntangleTheme.colors.primary.normal,
-    size: Dp = UntangleTheme.dimens.iconTile,
+    size: Dp = UntangleTheme.dimens.space12,
     content: @Composable () -> Unit,
 ) {
     Box(

@@ -14,7 +14,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 import java.time.LocalTime
 
-internal val WHEEL_POPUP_HEIGHT = 224.dp
+internal val WHEEL_POPUP_HEIGHT = 252.dp
 
 /** 12시간제 시 숫자 — 0시·12시가 둘 다 "12시"라 나머지 연산만으로는 나오지 않는다. */
 fun clockHour12(time: LocalTime): Int = (time.hour % 12).let { if (it == 0) 12 else it }

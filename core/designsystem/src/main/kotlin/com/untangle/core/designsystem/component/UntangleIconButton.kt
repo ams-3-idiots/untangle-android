@@ -23,6 +23,8 @@ import com.untangle.core.designsystem.theme.UntangleColors
 import com.untangle.core.designsystem.theme.UntangleShapes
 import com.untangle.core.designsystem.theme.UntangleTheme
 
+private val BoxIconButtonSize = 44.dp
+
 enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain }
 
 /**
@@ -39,7 +41,7 @@ fun UntangleIconButton(
     contentDescription: String? = null,
     style: UntangleIconButtonStyle = UntangleIconButtonStyle.Neutral,
     shape: UntangleIconButtonShape = UntangleIconButtonShape.Circle,
-    size: Dp = 40.dp,
+    size: Dp = UntangleTheme.dimens.space10,
     enabled: Boolean = true,
 ) {
     val (styleBackground, foreground) = style.spec(UntangleTheme.colors, enabled)
@@ -70,7 +72,7 @@ private data class IconButtonGeometry(val clip: Shape, val size: Dp)
 private fun UntangleIconButtonShape.geometry(shapes: UntangleShapes, requestedSize: Dp): IconButtonGeometry =
     when (this) {
         UntangleIconButtonShape.Circle -> IconButtonGeometry(CircleShape, requestedSize)
-        UntangleIconButtonShape.Box -> IconButtonGeometry(shapes.sm, 44.dp)
+        UntangleIconButtonShape.Box -> IconButtonGeometry(shapes.sm, BoxIconButtonSize)
     }
 
 private fun UntangleIconButtonStyle.spec(c: UntangleColors, enabled: Boolean): Pair<Color, Color> = when (this) {
@@ -102,14 +104,14 @@ private fun UntangleIconButtonPreview() {
                 onClick = {},
                 contentDescription = "AI 코플래너 열기",
                 style = UntangleIconButtonStyle.Solid,
-                size = UntangleTheme.dimens.fabSize,
+                size = UntangleTheme.dimens.space16,
             )
             UntangleIconButton(
                 icon = UntangleIcons.Send,
                 onClick = {},
                 contentDescription = "보내기",
                 style = UntangleIconButtonStyle.Deep,
-                size = UntangleTheme.dimens.sendButton,
+                size = UntangleTheme.dimens.space12,
             )
             UntangleIconButton(
                 icon = UntangleIcons.Plus,
