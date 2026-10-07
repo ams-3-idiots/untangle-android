@@ -41,6 +41,12 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수·모션)와 **
 
 `label.secondary`는 계획 탭·날짜 시트·일정 줄·타이머·할 일 카드의 Gray500 보조 글자와 아이콘을 공유한다. 할 일 카드의 알림 시각 **글자**는 `label.neutral`이다. 고른 날의 원과 선택한 블록 테두리는 `commonBlack`을 쓰며 `staticBlack`과 혼용하지 않는다. `UntangleBadge`의 기본 `backgroundColor`는 `background.lightViolet`, `contentColor`는 `primary.strong`이다.
 
+### Figma 글자 스타일 ↔ Pretendard
+
+Figma의 SF Pro 스타일(Body·Label·Caption·Button2)은 같은 크기·굵기·행간의 Pretendard 스타일로 그린다. SF Pro 글꼴 자체를 Android에 넣지 않는다. `button1`·`button2`의 행간은 140%(16sp / 22.4sp)다.
+
+디자인 시스템 밖에서는 `fontSize`를 덮어쓰지 않는다. 스타일에 없는 크기는 같은 굵기에서 그보다 작은 가장 가까운 스타일 크기로 내리고, 최소 크기는 12sp다(13→12, 15→14, 17→16, 10→12). 맞출 스타일이 없으면 Figma 스타일을 먼저 더한다. 타이머 시간 숫자의 48sp / 58sp 행간은 예외다. Glance 위젯은 Compose 테마 밖의 로컬 스타일과 별도 크기 스냅 규칙을 쓴다(`feature/widget/CLAUDE.md`).
+
 ### 함정
 - `UntangleTextField`의 값은 `String`이 아니라 **`TextFieldValue`**다 — `String` 오버로드는 IME 조합 범위를 들고 있지 않아 한글을 조합하는 중에 개행이 들어가면 조합 중이던 글자가 다음 줄에 한 번 더 커밋된다(실측). 조합 범위는 호출부가 든다.
 - 같은 필드의 shape은 `clip`이 아니라 **배경에만** 건다 — 클립은 콘텐츠까지 잘라, 패딩 없는 플레인 필드에서 `pill`(50%)이 글자 좌우와 캐럿을 깎는다(실측).

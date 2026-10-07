@@ -35,6 +35,7 @@
 ## 색과 자산
 - 색의 정본은 `core:designsystem`이고 이 모듈은 Glance 색 공급자로 감싸기만 한다. 값을 다시 적지 않는다. 기기 배경에서 뽑은 동적 색을 쓰지 않는다.
 - 테마를 컴포지션에서 읽지 않는다 — Glance는 `UntangleTheme`의 CompositionLocal 밖에서 그려진다.
+- 글자 스타일은 이 모듈의 `WidgetTypography`가 소유한다. 크기는 12·14·16sp이고, 스타일 밖 값은 가장 가까운 크기로 맞추되 가운데 값은 올린다. Glance 1.2.0은 굵기 400·500·700만 제공하므로 넓은 배치의 빈 상태 제목은 SemiBold 600이 아닌 Medium 500이다. 글자 크기를 바꾸면 `WidgetMetrics`의 글자 높이도 `RemoteViews` 실측으로 맞춘다.
 - `core:designsystem`에 **드로어블로 있는 자산만** 가져다 쓴다. Compose 컴포넌트로만 있는 것(체크박스·탱글 얼굴)은 이 모듈의 벡터 드로어블로 다시 만든다.
 - 단색 글리프는 색을 드로어블에 박지 않고 틴트로 밖에서 입힌다. **그라데이션은 틴트가 닿지 않아 예외**이며, 그 값은 `TangleFace`와 같아야 하므로 한쪽을 고치면 다른 쪽도 고친다.
 - 위젯 정보 XML에 `previewImage`·`previewLayout`을 두지 않는다. Android 12 이상의 런처는 위젯 자체를 그려 미리보기를 만들고, 정적 사본은 화면이 바뀔 때 낡는다.
