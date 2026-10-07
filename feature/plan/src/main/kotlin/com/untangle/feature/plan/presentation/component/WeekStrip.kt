@@ -116,7 +116,7 @@ private fun WeekCell(
             style = UntangleTheme.typography.caption1,
             color = colors.label.secondary,
         )
-        Spacer(modifier = Modifier.height(UntangleTheme.dimens.space2))
+        Spacer(modifier = Modifier.height(UntangleTheme.dimens.space1))
         DayNumber(
             day = day.date.dayOfMonth,
             selected = day.isSelected,

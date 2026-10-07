@@ -2,13 +2,14 @@ package com.untangle.feature.plan.presentation.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -35,7 +36,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import java.time.LocalDate
 
-// UntangleHeaderActionButton의 한 변과 같아야 한다 — 메뉴 오프셋 계산에 쓴다.
+// UntangleHeaderActionButton의 한 변과 같아야 한다 — 연월 줄의 최소 높이와 메뉴 오프셋 계산에 쓴다.
 private val ActionButtonSize = 44.dp
 private val MenuWidth = 240.dp
 
@@ -53,23 +54,18 @@ internal fun PlanHeader(
     var menuExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(start = dimens.space6, top = dimens.space3)) {
-            Text(
-                text = stringResource(R.string.plan_title),
-                style = UntangleTheme.typography.title1,
-                color = colors.label.strong,
-            )
-            Text(
-                text = stringResource(R.string.plan_header_year_month, selectedDay.year, selectedDay.monthValue),
-                style = UntangleTheme.typography.body4,
-                color = colors.label.strong,
-                modifier = Modifier
-                    .padding(top = dimens.space1)
-                    .pressScaleClickable(onClick = onYearMonthClick)
-                    // 연월 글자는 그대로 읽히고 동작 안내만 얹는다. pressScaleClickable은 클릭 라벨을 받지 않는다.
-                    .semantics { onClick(label = goTodayLabel, action = null) },
-            )
-        }
+        Text(
+            text = stringResource(R.string.plan_header_year_month, selectedDay.year, selectedDay.monthValue),
+            style = UntangleTheme.typography.title1,
+            color = colors.label.strong,
+            modifier = Modifier
+                .padding(start = dimens.space6, top = dimens.space2)
+                .pressScaleClickable(onClick = onYearMonthClick)
+                // 연월 글자는 그대로 읽히고 동작 안내만 얹는다. pressScaleClickable은 클릭 라벨을 받지 않는다.
+                .semantics { onClick(label = goTodayLabel, action = null) }
+                .heightIn(min = ActionButtonSize)
+                .wrapContentHeight(Alignment.CenterVertically),
+        )
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(dimens.space2),
