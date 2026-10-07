@@ -23,9 +23,6 @@ import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 /**
  * 완료 자리로의 하단 이동은 지연 커밋의 결실이라 명시 스프링 `placementSpec`으로 애니메이트한다 —
  * `animateItem` 기본 tween은 눈에 잘 안 띈다.
- *
- * [doneHidden]이면 완료한 할 일을 그리지 않는다. 체크 지연 중인 행은 아직 active라, 지연이 끝나 done으로
- * 옮겨 가는 순간 사라진다.
  */
 internal fun LazyListScope.homeItems(
     home: TodoHomeUiState.Success,
@@ -33,6 +30,7 @@ internal fun LazyListScope.homeItems(
     doneHidden: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
+    // 체크 지연 중인 행은 아직 active라 숨김 중에도 보인다 — 커밋 재방출로 done이 되면 사라진다.
     items(items = if (doneHidden) home.active else home.items, key = { it.id }) { todo ->
         val active = todo.status == TaskStatus.ACTIVE
         val isSwipeOpen = swipeOpenId == todo.id

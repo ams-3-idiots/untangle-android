@@ -519,7 +519,7 @@ internal class TodoViewModel @Inject constructor(
 
     private fun statusOf(isDone: Boolean) = if (isDone) TaskStatus.DONE else TaskStatus.ACTIVE
 
-    // 반영은 스토어 관찰이 한다 — 쓰기가 실패하면 목록은 그대로다.
+    // 상태는 스토어 관찰(DoneHiddenLoaded)로만 바뀐다 — 낙관적 갱신 없음.
     private fun toggleDoneHidden() {
         val hidden = !currentState.isDoneHidden
         viewModelScope.launch {
