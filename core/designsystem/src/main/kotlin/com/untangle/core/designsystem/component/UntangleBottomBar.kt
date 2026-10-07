@@ -60,7 +60,7 @@ fun RowScope.UntangleBottomBarItem(
         selected = selected,
         onClick = onClick,
         label = label,
-        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleTheme.dimens.space6)) },
+        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleIconSize.large)) },
         modifier = modifier,
     )
 }
@@ -114,7 +114,7 @@ fun RowScope.UntangleBottomBarActionItem(
         selected = false,
         onClick = onClick,
         label = label,
-        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleTheme.dimens.space6)) },
+        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleIconSize.large)) },
         // Tab 역할과 "선택되지 않음" 낭독을 지운다.
         modifier = modifier.clearAndSetSemantics {
             role = Role.Button

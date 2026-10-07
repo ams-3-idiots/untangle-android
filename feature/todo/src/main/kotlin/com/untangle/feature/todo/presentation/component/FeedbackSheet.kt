@@ -30,6 +30,8 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.repository.FeedbackRepository.Companion.MAX_INPUT_LENGTH
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 
+private val FeedbackInputMinHeight = 120.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FeedbackSheet(
@@ -83,7 +85,7 @@ private fun AskScene(
         singleLine = false,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 120.dp),
+            .heightIn(min = FeedbackInputMinHeight),
     )
     Text(
         text = stringResource(R.string.todo_feedback_notice),
