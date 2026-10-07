@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,20 +23,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
+import com.untangle.feature.chat.presentation.util.plannedDateLine
+import java.time.LocalDate
 
 /**
  * dumped 턴이 새로 만든 항목 카드(Figma T1~T3) — 저장 전까지 기기에 없다. 저장하면 잠기고
@@ -49,6 +53,8 @@ internal fun DumpCardView(
     onSave: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
+    val context = LocalContext.current
+    val today = remember { LocalDate.now() }
     val checkedCount = card.items.count { it.id in card.checked }
     UntangleCard(
         modifier = Modifier.fillMaxWidth(),
@@ -64,7 +70,7 @@ internal fun DumpCardView(
                             .rowToggleClickable(enabled = !card.saved, onClick = { onToggle(item.id) })
                             .heightIn(min = RowMinTouchTarget)
                             .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         UntangleCheckbox(
@@ -73,22 +79,32 @@ internal fun DumpCardView(
                             size = 22.dp,
                             shape = UntangleCheckboxShape.Box,
                         )
-                        Text(
-                            text = item.title,
-                            style = UntangleTheme.typography.body3,
-                            color = colors.label.normal,
+                        Column(
                             modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        item.estimatedMinutes?.let { minutes ->
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             Text(
-                                text = estimateLabel(minutes),
+                                text = item.title,
                                 style = UntangleTheme.typography.body3,
-                                color = colors.label.neutral,
-                                maxLines = 1,
-                                softWrap = false,
+                                color = colors.label.normal,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            val dateLine = context.plannedDateLine(
+                                plannedFor = item.plannedFor,
+                                plannedTime = item.plannedTime,
+                                estimatedMinutes = item.estimatedMinutes,
+                                today = today,
+                            )
+                            if (dateLine != null) {
+                                val dateStyle = UntangleTheme.typography.caption1.copy(fontSize = 13.sp)
+                                // 한 줄에 다 들어가지 않으면 시각을 통째로 둘째 줄로 내린다.
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    dateLine.toList().filterNotNull().forEach {
+                                        Text(text = it, style = dateStyle, color = colors.label.neutral)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
