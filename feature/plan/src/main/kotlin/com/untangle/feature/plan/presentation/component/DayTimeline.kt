@@ -80,7 +80,6 @@ private val HourLabelWidth = 56.dp
 private val HourLabelHeight = 14.dp
 private val NowLineThickness = 2.dp
 private val NowDotSize = 8.dp
-internal val TimelineVerticalPadding = 16.dp
 private val TimelineHeight = minutesToDp(MINUTES_PER_DAY).dp
 private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 
@@ -105,6 +104,7 @@ internal fun DayTimeline(
     val nowDate = now.toLocalDate()
     val nowMinute = state.nowMinute(now)
     val density = LocalDensity.current
+    val timelineVerticalPadding = UntangleTheme.dimens.space4
     val currentOnIntent by rememberUpdatedState(onIntent)
 
     // 화면을 켠 채 자정을 넘기면 RESUMED가 다시 오지 않으므로, 날짜가 바뀐 순간 논리적 오늘을 다시 읽게 한다.
@@ -118,7 +118,7 @@ internal fun DayTimeline(
         key(state.day) {
             val day = state.day
             val initialScroll = state.restoredScrollPx
-                ?: density.scrollPxFor(state.scrollTarget(now), viewportPx)
+                ?: density.scrollPxFor(state.scrollTarget(now), viewportPx, timelineVerticalPadding)
             // 설정 화면으로 나가는 전환 중에는 하단 바가 사라져 뷰포트가 커지고 값이 낮아진 maxValue로 깎인다.
             // 그래서 떠날 때 값(onDispose·rememberSaveable)을 쓰지 않고, 스크롤이 멈출 때마다 저장한 값만 복원한다.
             val scrollState = remember { ScrollState(initialScroll) }
@@ -219,10 +219,10 @@ internal fun DayTimeline(
 
 // ScrollState.maxValue는 레이아웃 전에 Int.MAX_VALUE라 클램프 상한을 직접 계산한다.
 // 목표 분의 선은 뷰포트 위에서 viewportFraction 지점에 오되, 0이어도 위 패딩만큼은 내려와 첫 시각 라벨이 잘리지 않는다.
-private fun Density.scrollPxFor(target: PlanContract.ScrollTarget, viewportPx: Int): Int {
-    val lineY = (TimelineVerticalPadding + minutesToDp(target.minute).dp).roundToPx()
-    val lineInViewport = max((viewportPx * target.viewportFraction).toInt(), TimelineVerticalPadding.roundToPx())
-    val contentPx = (TimelineVerticalPadding * 2 + TimelineHeight).roundToPx()
+private fun Density.scrollPxFor(target: PlanContract.ScrollTarget, viewportPx: Int, verticalPadding: Dp): Int {
+    val lineY = (verticalPadding + minutesToDp(target.minute).dp).roundToPx()
+    val lineInViewport = max((viewportPx * target.viewportFraction).toInt(), verticalPadding.roundToPx())
+    val contentPx = (verticalPadding * 2 + TimelineHeight).roundToPx()
     return (lineY - lineInViewport).coerceIn(0, max(0, contentPx - viewportPx))
 }
 
@@ -259,7 +259,7 @@ private fun DayTimelineBody(
         modifier = modifier
             .fillMaxWidth()
             .pointerInput(drag) { detectTapGestures(onTap = { drag.clearSelection() }) }
-            .padding(horizontal = UntangleTheme.dimens.space6, vertical = TimelineVerticalPadding)
+            .padding(horizontal = UntangleTheme.dimens.gutter, vertical = UntangleTheme.dimens.space4)
             .height(TimelineHeight),
     ) {
         for (hour in 0..HOURS_PER_DAY) HourMark(hour)
@@ -385,7 +385,7 @@ private fun ResizeTimeLabels(drag: BlockDragState) {
     }
     val current = resized ?: return
     // 오버레이는 타임라인 뷰포트 왼쪽에서 재므로, 좌우 패딩이 있는 바디 좌표로 옮긴다.
-    val labelStart = LabelStart - UntangleTheme.dimens.space6
+    val labelStart = UntangleTheme.dimens.space2 - UntangleTheme.dimens.gutter
     val top = blockTopDp(current.startMinute)
     val bottom = top + blockHeightDp(min(current.endMinute, MINUTES_PER_DAY) - current.startMinute)
     DragTimeLabel(
@@ -534,7 +534,7 @@ private fun TimelinePreviewFrame(
     UntangleTheme {
         Box(
             modifier = Modifier
-                .height((hours * HOUR_HEIGHT_DP).dp + TimelineVerticalPadding * 2)
+                .height((hours * HOUR_HEIGHT_DP).dp + UntangleTheme.dimens.space4 * 2)
                 .background(UntangleTheme.colors.background.basic)
                 .verticalScroll(scrollState, enabled = false),
         ) {

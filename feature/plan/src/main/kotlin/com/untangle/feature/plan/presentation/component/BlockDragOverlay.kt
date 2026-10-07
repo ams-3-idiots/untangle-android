@@ -36,8 +36,6 @@ private const val LIFTED_SHADOW_ALPHA = 0.22f
 // Figma Shadow/Raised(y 8, blur 20, #1A1A24 18%)의 알파다.
 internal const val SELECTED_SHADOW_ALPHA = 0.18f
 
-internal val LabelStart = 10.dp
-
 @Composable
 internal fun BlockDragOverlay(
     drag: BlockDragState,
@@ -138,7 +136,8 @@ private fun BlockLayer(
     )
 
     if (!showsTimeLabels) return
-    val labelLeft: Density.() -> Float = { drag.viewport.left - origin().x + LabelStart.toPx() }
+    val labelStart = UntangleTheme.dimens.space2
+    val labelLeft: Density.() -> Float = { drag.viewport.left - origin().x + labelStart.toPx() }
     DragTimeLabel(
         text = clockLabel(timeOf(startMinute)),
         modifier = Modifier.centeredVerticallyAt {

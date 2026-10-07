@@ -20,14 +20,10 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.timer.R
 import com.untangle.feature.timer.domain.model.TimerMode
 
-private val TOP_BAR_GUTTER = 20.dp
-private val TOP_BAR_TOP = 16.dp
 private val CLOSE_BUTTON_SIZE = 44.dp
 private val CLOSE_ICON_SIZE = 20.dp
 private val COMPLETE_CHIP_WIDTH = 64.dp
 private val COMPLETE_CHIP_HEIGHT = 40.dp
-
-internal val TIMER_TOP_BAR_HEIGHT = TOP_BAR_TOP + CLOSE_BUTTON_SIZE
 
 @Composable
 internal fun TimerTopBar(
@@ -42,7 +38,11 @@ internal fun TimerTopBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = TOP_BAR_GUTTER, end = TOP_BAR_GUTTER, top = TOP_BAR_TOP),
+            .padding(
+                start = UntangleTheme.dimens.space5,
+                end = UntangleTheme.dimens.space5,
+                top = UntangleTheme.dimens.space4,
+            ),
     ) {
         UntangleIconCircle(
             modifier = Modifier.pressScaleClickable(onClick = onClose),

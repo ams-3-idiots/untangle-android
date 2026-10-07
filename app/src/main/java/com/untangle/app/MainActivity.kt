@@ -418,6 +418,7 @@ private fun UntangleApp(
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_SHEET_TEST_TAG),
             contentPadding = PaddingValues(0.dp),
+            showDragHandle = false,
         ) {
             TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
             ChatSheet(

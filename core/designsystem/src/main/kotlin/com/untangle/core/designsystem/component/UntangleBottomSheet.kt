@@ -33,7 +33,11 @@ fun UntangleBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    contentPadding: PaddingValues = PaddingValues(start = 22.dp, end = 22.dp, bottom = 30.dp),
+    contentPadding: PaddingValues = PaddingValues(
+        start = UntangleTheme.dimens.space5,
+        end = UntangleTheme.dimens.space5,
+        bottom = UntangleTheme.dimens.space7,
+    ),
     showDragHandle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -58,7 +62,7 @@ fun UntangleBottomSheet(
 private fun UntangleSheetHandle() {
     Box(
         modifier = Modifier
-            .padding(vertical = 10.dp)
+            .padding(vertical = UntangleTheme.dimens.space3)
             .clip(UntangleTheme.shapes.pill)
             .background(UntangleTheme.colors.label.assistive)
             .size(width = SHEET_HANDLE_WIDTH, height = SHEET_HANDLE_HEIGHT),

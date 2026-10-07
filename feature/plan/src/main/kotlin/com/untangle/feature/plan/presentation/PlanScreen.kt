@@ -15,7 +15,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.presentation.component.AnytimeRow
 import com.untangle.feature.plan.presentation.component.BlockDragOverlay
@@ -26,8 +25,6 @@ import com.untangle.feature.plan.presentation.component.PlanAddSheet
 import com.untangle.feature.plan.presentation.component.PlanHeader
 import com.untangle.feature.plan.presentation.component.WeekStrip
 import com.untangle.feature.plan.presentation.contract.PlanContract
-
-private val SectionGap = 11.dp
 
 private class AnytimeHeightAnchor {
     var height: Int? = null
@@ -61,11 +58,11 @@ internal fun PlanScreen(
                 onSelectDay = { onIntent(PlanContract.Intent.SelectDay(it)) },
                 onShowWeek = { onIntent(PlanContract.Intent.ShowWeek(it)) },
                 userScrollEnabled = weekScrollEnabled,
-                modifier = Modifier.padding(top = SectionGap),
+                modifier = Modifier.padding(top = UntangleTheme.dimens.space2),
             )
             Box(
                 modifier = Modifier
-                    .padding(top = SectionGap)
+                    .padding(top = UntangleTheme.dimens.space2)
                     .fillMaxWidth()
                     .height(UntangleTheme.dimens.hairline)
                     .background(colors.line.normal),

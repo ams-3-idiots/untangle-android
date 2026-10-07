@@ -16,7 +16,7 @@ data class UntangleDimens(
     val space6: Dp = 24.dp,
     val space7: Dp = 28.dp,
     val space8: Dp = 32.dp,
-    val gutter: Dp = 20.dp,
+    val gutter: Dp = 24.dp,
     /** `colors.border`와 짝. */
     val hairline: Dp = 1.dp,
     val cardElevation: Dp = 2.dp,

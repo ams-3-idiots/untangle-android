@@ -49,7 +49,8 @@ internal fun TimerMinuteWheel(
             selected = minutes,
             onSelect = onSelect,
             // 피커 높이가 보이는 칸 수를 정한다 — 바깥 자리 높이를 그대로 주면 다섯 칸이 깨진다.
-            modifier = Modifier.fillMaxWidth().height(WHEEL_PICKER_HEIGHT),
+            modifier = Modifier.fillMaxWidth().height(WHEEL_PICKER_HEIGHT)
+                .offset(x = -UntangleTheme.dimens.space3),
             showHighlight = false,
             itemHeight = WHEEL_ITEM_HEIGHT,
             // 페이드를 끈다 — 링 안에서 열리므로 가장자리를 덮으면 링 테두리가 끊겨 보인다.

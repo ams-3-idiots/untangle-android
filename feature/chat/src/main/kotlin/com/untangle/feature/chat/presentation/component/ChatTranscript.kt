@@ -204,7 +204,7 @@ internal fun ChoicePill(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = UntangleTheme.dimens.gutter, vertical = 18.dp),
+            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space4),
     ) {
         Text(
             text = label,
@@ -227,7 +227,7 @@ private fun TangleAvatar() {
 internal fun AiRow(showAvatar: Boolean = true, content: @Composable () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         verticalAlignment = Alignment.Top,
     ) {
         // 아바타를 뺄 때도 자리는 남긴다 — 묶인 버블의 좌측 정렬이 첫 버블과 어긋나면 안 된다.
@@ -240,9 +240,8 @@ internal fun AiRow(showAvatar: Boolean = true, content: @Composable () -> Unit) 
 internal fun AiAttachmentRow(content: @Composable () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
     ) {
-        // 아바타 40dp + Row spacing 8dp = AI 버블과 같은 좌측 들여쓰기(아바타 폭이 바뀌면 동반 수정).
         Box(Modifier.size(40.dp))
         Box(Modifier.weight(1f)) { content() }
     }
@@ -256,7 +255,7 @@ private fun AiBubble(text: String) {
             .widthIn(max = BubbleMaxWidth)
             .clip(AiBubbleShape)
             .background(colors.background.basic)
-            .padding(12.dp),
+            .padding(UntangleTheme.dimens.space3),
     ) {
         Text(text = text, style = UntangleTheme.typography.body4, color = colors.label.neutral)
     }
@@ -320,7 +319,7 @@ internal fun UserMessage(text: String) {
                 .widthIn(max = BubbleMaxWidth)
                 .clip(UserBubbleShape)
                 .background(colors.primary.normal)
-                .padding(12.dp),
+                .padding(UntangleTheme.dimens.space3),
         ) {
             Text(text = text, style = UntangleTheme.typography.body4, color = colors.staticWhite)
         }
@@ -335,7 +334,12 @@ internal fun TypingIndicator() {
             modifier = Modifier
                 .clip(AiBubbleShape)
                 .background(colors.background.basic)
-                .padding(horizontal = 14.dp, vertical = 16.dp),
+                .padding(
+                    start = UntangleTheme.dimens.space3,
+                    end = UntangleTheme.dimens.space3,
+                    top = UntangleTheme.dimens.space4,
+                    bottom = UntangleTheme.dimens.space5,
+                ),
         ) {
             UntangleLoadingDots()
         }

@@ -30,7 +30,6 @@ import com.untangle.feature.todo.presentation.contract.TodoContract
 
 // 목업 실측의 1회성 미세 치수 — UntangleDimens 슬롯에 대응하지 않는다.
 internal val HeaderHeight = 66.dp
-internal val HeaderActionsTop = 10.dp
 
 /** 타이틀 28sp — 타이포그래피 토큰에 28 슬롯이 없어 title1 의 글자 크기만 키운다. */
 private val HeaderTitleFontSize = 28.sp
@@ -51,7 +50,7 @@ internal fun HomeHeader(
 
     Box(modifier = Modifier.fillMaxWidth().height(HeaderHeight)) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(end = dimens.gutter),
+            modifier = Modifier.fillMaxWidth().padding(end = dimens.space5),
             verticalAlignment = Alignment.Top,
         ) {
             HomeTitle(
@@ -61,7 +60,7 @@ internal fun HomeHeader(
             )
 
             Row(
-                modifier = Modifier.padding(top = HeaderActionsTop),
+                modifier = Modifier.padding(top = dimens.space2),
                 horizontalArrangement = Arrangement.spacedBy(dimens.space2),
             ) {
                 // 드롭다운은 이 Box를 앵커로 삼는다 — 트리거 버튼과 같은 Box 안에 있어야 버튼 아래로 붙는다.

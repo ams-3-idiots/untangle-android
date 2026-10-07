@@ -46,29 +46,23 @@ import com.untangle.feature.plan.presentation.contract.state.AnytimeUiState
 import com.untangle.feature.plan.presentation.contract.toLiftedBlock
 import java.time.LocalTime
 
-private val RowHorizontalPadding = 24.dp
-private val RowVerticalPadding = 4.dp
 private val LeadWidth = 56.dp
 private val LeadHeight = 34.dp
 private val ToggleSize = 28.dp
 private val ArrowSize = 14.dp
 private val ArrowOverlap = (-6).dp
-private val CardGap = 4.dp
 private val CardListMaxHeight = 148.dp
 private val SummaryHeight = 29.dp
 private val CardBarWidth = 4.dp
-private val CardContentStart = 10.dp
-private val CardContentEnd = 10.dp
 private val CardCheckboxSize = 20.dp
-private val DropZoneInsetX = 12.dp
-private val DropZoneInsetY = 2.dp
 
 internal val AnytimeCardHeight = 34.dp
 internal val AnytimeCardShape = RoundedCornerShape(8.dp)
-internal val AnytimeCardEnd = RowHorizontalPadding
+internal val AnytimeCardEnd: Dp
+    @Composable get() = UntangleTheme.dimens.gutter
 
 internal val AnytimeCardStart: Dp
-    @Composable get() = RowHorizontalPadding + LeadWidth + UntangleTheme.dimens.space2
+    @Composable get() = UntangleTheme.dimens.gutter + LeadWidth + UntangleTheme.dimens.space2
 
 @Composable
 internal fun AnytimeRow(
@@ -85,6 +79,8 @@ internal fun AnytimeRow(
     val dropZoneFill = colors.background.lightViolet
     val dropZoneStroke = colors.primary.light
     val hairline = UntangleTheme.dimens.hairline
+    val dropZoneInsetX = UntangleTheme.dimens.space3
+    val dropZoneInsetY = UntangleTheme.dimens.space1
 
     Column(
         modifier = modifier
@@ -94,10 +90,10 @@ internal fun AnytimeRow(
                 if (drag.lifted?.fromAnytime == false && drag.placedStartMinute == null) {
                     val dash = DropZoneDash.toPx()
                     inset(
-                        left = DropZoneInsetX.toPx(),
-                        top = DropZoneInsetY.toPx(),
-                        right = DropZoneInsetX.toPx(),
-                        bottom = DropZoneInsetY.toPx() + hairline.toPx(),
+                        left = dropZoneInsetX.toPx(),
+                        top = dropZoneInsetY.toPx(),
+                        right = dropZoneInsetX.toPx(),
+                        bottom = dropZoneInsetY.toPx() + hairline.toPx(),
                     ) {
                         val outline = dropZoneShape.createOutline(size, layoutDirection, this)
                         drawOutline(outline = outline, color = dropZoneFill)
@@ -115,7 +111,7 @@ internal fun AnytimeRow(
     ) {
         Row(
             modifier = Modifier
-                .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding),
+                .padding(horizontal = UntangleTheme.dimens.gutter, vertical = UntangleTheme.dimens.space1),
             horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
             verticalAlignment = Alignment.Top,
         ) {
@@ -140,7 +136,7 @@ internal fun AnytimeRow(
                 }
             } else {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(CardGap),
+                    verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(max = CardListMaxHeight)
@@ -244,7 +240,7 @@ internal fun AnytimeCard(
             horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
             modifier = Modifier
                 .weight(1f)
-                .padding(start = CardContentStart, end = CardContentEnd),
+                .padding(horizontal = UntangleTheme.dimens.space3),
         ) {
             BlockCheckbox(checked = isDone, onToggle = onToggleDone, size = CardCheckboxSize)
             Box(modifier = Modifier.weight(1f)) {
