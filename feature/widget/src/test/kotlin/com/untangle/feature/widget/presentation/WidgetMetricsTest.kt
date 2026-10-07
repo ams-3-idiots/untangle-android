@@ -30,14 +30,15 @@ class WidgetMetricsTest {
     }
 
     @Test
-    fun fittingRowCount_isFive_atBothSpecSizes() {
+    fun fittingRowCount_usesTheTypographyHeight_atBothSpecSizes() {
         // 시안의 목록: 시각이 있는 행 셋과 없는 행 둘.
         val rows = tasks(withTime = 3, withoutTime = 2)
 
-        listOf(COMPACT_SPEC_SIZE, WIDE_SPEC_SIZE).forEach { (width, height) ->
+        listOf(COMPACT_SPEC_SIZE to 4, WIDE_SPEC_SIZE to 5).forEach { (size, expected) ->
+            val (width, height) = size
             val metrics = metrics(widgetLayoutFor(width))
 
-            assertThat(metrics.fittingRowCount(metrics.listHeight(height), rows)).isEqualTo(5)
+            assertThat(metrics.fittingRowCount(metrics.listHeight(height), rows)).isEqualTo(expected)
         }
     }
 

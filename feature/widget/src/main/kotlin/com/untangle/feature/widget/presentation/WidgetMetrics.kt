@@ -29,8 +29,6 @@ internal fun widgetLayoutFor(width: Dp): WidgetLayout =
 internal enum class EmptyListContent { IllustrationAndText, Text, TitleOnly }
 
 /**
- * 한 배치의 세로 치수. 276dp 안에 다섯 줄이 잘리지 않게 그리는 값은 이 자리 하나가 소유한다.
- *
  * 화면을 그리는 값과 **줄 수를 세는 값이 같은 자리에서 나온다** — 갈리면 계산은 다섯 줄이라 하고
  * 화면은 네 줄을 그린다.
  *
@@ -88,12 +86,12 @@ internal class WidgetMetrics private constructor(
                 emptyIllustration = 52.dp,
                 emptyIllustrationGap = 10.dp,
                 headerControl = 28.dp,
-                headerText = 21.dp,
+                headerText = 24.dp,
                 rowControl = 22.dp,
-                rowTextWithTime = 40.dp,
-                rowTextTitleOnly = 21.dp,
+                rowTextWithTime = 46.dp,
+                rowTextTitleOnly = 24.dp,
                 rowPadding = 0.dp,
-                emptyTitle = 37.dp,
+                emptyTitle = 40.dp,
                 emptyMessage = 0.dp,
                 fontScale = fontScale,
             )
@@ -112,7 +110,7 @@ internal class WidgetMetrics private constructor(
                 rowTextTitleOnly = 24.dp,
                 rowPadding = 12.dp,
                 emptyTitle = 24.dp,
-                emptyMessage = 39.dp,
+                emptyMessage = 44.dp,
                 fontScale = fontScale,
             )
         }
