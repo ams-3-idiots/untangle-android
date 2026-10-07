@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -36,9 +35,6 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.contract.PlanContract
-
-// 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
-private val SubtaskMetaColor = Color(0xFF8C8CA0)
 
 private val BarWidth = 4.dp
 private val SelectedBorderWidth = 1.5.dp
@@ -69,7 +65,7 @@ internal fun TimelineBlockCard(
             .clip(shape)
             .clickable(onClick = onClick)
             .then(dragModifier)
-            .then(if (isSelected) Modifier.border(SelectedBorderWidth, colors.staticBlack, shape) else Modifier)
+            .then(if (isSelected) Modifier.border(SelectedBorderWidth, colors.commonBlack, shape) else Modifier)
             .background(colors.background.darkgray),
     ) {
         if (!isSelected) {
@@ -141,13 +137,13 @@ private fun SubtaskMeta(completed: Int, total: Int) {
         Icon(
             imageVector = UntangleIcons.Link,
             contentDescription = null,
-            tint = SubtaskMetaColor,
+            tint = UntangleTheme.colors.label.secondary,
             modifier = Modifier.size(MetaIconSize),
         )
         Text(
             text = stringResource(R.string.plan_block_subtask_progress, completed, total),
             style = UntangleTheme.typography.caption2,
-            color = SubtaskMetaColor,
+            color = UntangleTheme.colors.label.secondary,
         )
     }
 }

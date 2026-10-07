@@ -33,7 +33,7 @@ internal fun TimerModePicker(
     Row(
         modifier = modifier
             .size(width = PICKER_WIDTH, height = PICKER_HEIGHT)
-            .background(UntangleTheme.colors.background.darkgray, UntangleTheme.shapes.pill)
+            .background(UntangleTheme.colors.background.basic, UntangleTheme.shapes.pill)
             .padding(PICKER_PADDING),
     ) {
         TimerModeItem(
@@ -61,7 +61,7 @@ private fun RowScope.TimerModeItem(
             .weight(1f)
             .fillMaxHeight()
             .background(
-                color = if (selected) UntangleTheme.colors.background.basic else Color.Transparent,
+                color = if (selected) UntangleTheme.colors.background.darkgray else Color.Transparent,
                 shape = UntangleTheme.shapes.pill,
             )
             .pressScaleClickable(onClick = onClick),
@@ -72,7 +72,7 @@ private fun RowScope.TimerModeItem(
             color = if (selected) {
                 UntangleTheme.colors.label.strong
             } else {
-                UntangleTheme.colors.label.alternative
+                UntangleTheme.colors.label.secondary
             },
         )
     }

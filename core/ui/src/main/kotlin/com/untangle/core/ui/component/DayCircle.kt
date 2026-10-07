@@ -71,7 +71,7 @@ fun DayNumber(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(DayCircleSize)
-            .background(if (selected) colors.staticBlack else Color.Transparent, CircleShape),
+            .background(if (selected) colors.commonBlack else Color.Transparent, CircleShape),
     ) {
         Text(
             text = day.toString(),

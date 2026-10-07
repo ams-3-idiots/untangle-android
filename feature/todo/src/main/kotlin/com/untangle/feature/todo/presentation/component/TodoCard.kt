@@ -311,10 +311,11 @@ private fun CardMemoLine(memo: String?) {
 /** 순서는 소요시간 · 하위작업 · 알림 시각 고정이고, 값이 있는 조각만(구분점도 그에 맞춰) 그린다. */
 @Composable
 private fun CardMetaRow(minutes: Int?, progress: SubtaskProgress?, remindAt: Instant?) {
+    val colors = UntangleTheme.colors
     val pieces = listOfNotNull(
-        minutes?.let { UntangleIcons.Time to estimateLabel(it) },
-        progress?.let { UntangleIcons.Link to "${it.done}/${it.total}" },
-        remindAt?.let { UntangleIcons.Alarm to reminderLabel(it.toWallClockTime()) },
+        minutes?.let { Triple(UntangleIcons.Time, estimateLabel(it), colors.label.secondary) },
+        progress?.let { Triple(UntangleIcons.Link, "${it.done}/${it.total}", colors.label.secondary) },
+        remindAt?.let { Triple(UntangleIcons.Alarm, reminderLabel(it.toWallClockTime()), colors.label.neutral) },
     )
     if (pieces.isEmpty()) return
 
@@ -324,15 +325,15 @@ private fun CardMetaRow(minutes: Int?, progress: SubtaskProgress?, remindAt: Ins
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
     ) {
-        pieces.forEachIndexed { index, (icon, text) ->
+        pieces.forEachIndexed { index, (icon, text, textColor) ->
             if (index > 0) Dot()
-            MetaLabel(icon = icon, text = text)
+            MetaLabel(icon = icon, text = text, textColor = textColor)
         }
     }
 }
 
 @Composable
-private fun MetaLabel(icon: ImageVector, text: String) {
+private fun MetaLabel(icon: ImageVector, text: String, textColor: Color) {
     val colors = UntangleTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -341,13 +342,13 @@ private fun MetaLabel(icon: ImageVector, text: String) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = colors.label.neutral,
+            tint = colors.label.secondary,
             modifier = Modifier.size(MetaIconSize),
         )
         Text(
             text = text,
             style = UntangleTheme.typography.caption1,
-            color = colors.label.neutral,
+            color = textColor,
         )
     }
 }
@@ -424,4 +425,3 @@ internal fun SubtaskRow(
         ),
     )
 }
-

@@ -21,7 +21,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -41,9 +40,6 @@ import com.untangle.feature.plan.presentation.util.weekPageOf
 import java.time.LocalDate
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
-
-// 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값(Gray500)이다.
-private val WeekdayLabelColor = Color(0xFF8C8CA0)
 
 private val WeekdayToCircleGap = 6.dp
 private val DotSize = 4.dp
@@ -120,7 +116,7 @@ private fun WeekCell(
         Text(
             text = weekday,
             style = UntangleTheme.typography.caption1,
-            color = WeekdayLabelColor,
+            color = colors.label.secondary,
         )
         Spacer(modifier = Modifier.height(WeekdayToCircleGap))
         DayNumber(

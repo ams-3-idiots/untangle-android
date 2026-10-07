@@ -145,7 +145,7 @@ private fun ColumnScope.SessionContent(
                     readySubtitle(state.durationMinutes)
                 },
                 style = UntangleTheme.typography.caption2,
-                color = UntangleTheme.colors.label.neutral,
+                color = UntangleTheme.colors.label.secondary,
                 textAlign = TextAlign.Center,
             )
         }

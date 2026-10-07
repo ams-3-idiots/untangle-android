@@ -305,7 +305,7 @@ private fun QuickPickCard(
                 Text(
                     text = stringResource(date.dayOfWeek.labelRes()),
                     style = UntangleTheme.typography.body4,
-                    color = SecondaryColor,
+                    color = UntangleTheme.colors.label.secondary,
                 )
             }
         }
@@ -355,7 +355,7 @@ private fun CalendarCard(
                     Text(
                         text = stringResource(weekday.dayOfWeek.labelRes()),
                         style = UntangleTheme.typography.caption1,
-                        color = SecondaryColor,
+                        color = UntangleTheme.colors.label.secondary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),
                     )
@@ -399,7 +399,7 @@ private fun MonthArrow(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = SecondaryColor,
+            tint = UntangleTheme.colors.label.secondary,
             modifier = Modifier.size(MonthArrowSize),
         )
     }

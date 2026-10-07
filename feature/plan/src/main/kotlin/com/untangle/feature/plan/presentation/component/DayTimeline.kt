@@ -32,7 +32,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -74,11 +73,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-
-// 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값이다.
-private val GridLineColor = Color(0xFFECECF1)
-private val HourLabelColor = Color(0xFFA3A3B5)
-internal val NowLineColor = Color(0xFFF0506E)
 
 private val GridLineStart = 58.dp
 private val BlockAreaStart = 64.dp
@@ -450,12 +444,12 @@ private fun HourMark(hour: Int) {
             .padding(start = GridLineStart)
             .fillMaxWidth()
             .height(UntangleTheme.dimens.hairline)
-            .background(GridLineColor),
+            .background(UntangleTheme.colors.line.grid),
     )
     Text(
         text = hourLabel(hour),
         style = UntangleTheme.typography.caption2,
-        color = HourLabelColor,
+        color = UntangleTheme.colors.label.time,
         modifier = Modifier
             .offset(y = y - HourLabelHeight / 2)
             .width(HourLabelWidth)
@@ -488,13 +482,13 @@ private fun NowLine(nowMinute: Int) {
                 .padding(start = GridLineStart)
                 .fillMaxWidth()
                 .height(NowLineThickness)
-                .background(NowLineColor),
+                .background(UntangleTheme.colors.redVivid),
         )
         Box(
             modifier = Modifier
                 .padding(start = GridLineStart - NowDotSize / 2)
                 .size(NowDotSize)
-                .background(NowLineColor, CircleShape),
+                .background(UntangleTheme.colors.redVivid, CircleShape),
         )
     }
 }

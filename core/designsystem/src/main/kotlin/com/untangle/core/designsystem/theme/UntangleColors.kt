@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 data class UntangleColors(
     val staticWhite: Color,
     val staticBlack: Color,
+    val commonBlack: Color,
     val label: LabelColors,
     val line: LineColors,
     val background: BackgroundColors,
@@ -26,6 +27,8 @@ data class LabelColors(
     val strong: Color,
     val normal: Color,
     val neutral: Color,
+    val secondary: Color,
+    val time: Color,
     val alternative: Color,
     val assistive: Color,
     val disable: Color,
@@ -33,6 +36,7 @@ data class LabelColors(
 
 @Immutable
 data class LineColors(
+    val grid: Color,
     val normal: Color,
     val light: Color,
     val lighter: Color,
@@ -70,12 +74,17 @@ data class PriorityColors(
 private object UntanglePalette {
     val Common0 = Color(0xFFFFFFFF)
     val Common100 = Color(0xFF121212)
+    val CommonBlack = Color(0xFF000000)
 
     val Gray50 = Color(0xFFF9F9FB)
+    val Gray90 = Color(0xFFF2F2F5)
     val Gray100 = Color(0xFFF1F1F5)
+    val Gray150 = Color(0xFFECECF1)
     val Gray200 = Color(0xFFE4E4E9)
+    val Gray250 = Color(0xFFDADAE0)
     val Gray300 = Color(0xFFD0D0DA)
     val Gray400 = Color(0xFFB2B2C0)
+    val Gray450 = Color(0xFFA3A3B5)
     val Gray500 = Color(0xFF8C8CA0)
     val Gray600 = Color(0xFF6A6A7D)
     val Gray700 = Color(0xFF4C4C5A)
@@ -142,15 +151,19 @@ private object UntanglePalette {
 val UntangleLightColors: UntangleColors = UntangleColors(
     staticWhite = UntanglePalette.Common0,
     staticBlack = UntanglePalette.Common100,
+    commonBlack = UntanglePalette.CommonBlack,
     label = LabelColors(
         strong = UntanglePalette.Gray900,
         normal = UntanglePalette.Gray800,
         neutral = UntanglePalette.Gray600,
+        secondary = UntanglePalette.Gray500,
+        time = UntanglePalette.Gray450,
         alternative = UntanglePalette.Gray400,
         assistive = UntanglePalette.Gray300,
         disable = UntanglePalette.Gray200,
     ),
     line = LineColors(
+        grid = UntanglePalette.Gray150,
         normal = UntanglePalette.Gray200,
         light = UntanglePalette.Gray100,
         lighter = UntanglePalette.Gray50,

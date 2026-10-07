@@ -14,10 +14,32 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수·모션)와 **
 
 - **`UntangleTheme`은 토큰을 CompositionLocal로 직행 제공하고 `MaterialTheme`는 bare wrapper다** — 브랜드 토큰이 M3 슬롯을 거치지 않으므로 M3-native 위젯(`ModalBottomSheet` 등)을 쓸 땐 containerColor·scrimColor 등을 호출부가 토큰으로 **명시**해야 한다(안 주면 M3 기본 보라가 샌다).
 - **모션 토큰**(`UntangleMotion`): 값을 직접 쓰지 말고 `motion.spec(...)`을 쓴다 — 이징을 함께 내주므로 호출부가 감속 곡선을 빠뜨릴 수 없다. 화면 전환 조립(Nav3 `ContentTransform`)은 app 소유(`ScreenTransitions.kt`)이고 designsystem은 Nav3를 모른다.
-- **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플)은 순수 색 슬롯이라 도메인을 모른다. `redVivid`(Figma `Red/Vivid`)도 같다 — 어디에 쓰는지는 호출부가 정한다(지금은 `feature:todo`의 밀기 삭제 버튼과 선택 동작 막대의 삭제 항목).
+- **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플)은 순수 색 슬롯이라 도메인을 모른다. `redVivid`(Figma `Red/Vivid`)도 같다 — 어디에 쓰는지는 호출부가 정한다(`feature:todo`의 삭제 동작과 `feature:plan`의 지금 시각 표시·드래그 시각 라벨).
 - `UntangleIcons` getter KDoc의 Figma node id는 재export 시 대조 앵커다 — 아이콘을 갈아끼울 때 함께 갱신한다.
 - **`UntangleBottomBar`는 라우트를 모른다** — 슬롯 API(`UntangleBottomBar { UntangleBottomBarItem …; UntangleBottomBarTangleItem; UntangleBottomBarActionItem }`)라 어떤 항목을 어떤 순서로 둘지와 이동은 호출부가 정한다 — 탭 바는 app(`navigation/TopLevelNavItem`, `MainActivity`), 선택 모드의 동작 막대는 `feature:todo`. `UntangleBottomBarActionItem`은 탭이 아니라 누르면 동작하는 버튼이라 선택 상태가 없다.
 - `TangleFace`는 정사각을 채운다. 원형이 필요하면 **호출부에서 클립**한다(designsystem은 shape를 강제하지 않는다).
+
+### Figma 변수 ↔ 팔레트·색 슬롯
+
+팔레트는 Figma 변수를 미러링하는 private 값이고, 호출부는 `UntangleTheme.colors`의 의미 슬롯을 쓴다. 호출처 없는 팔레트 값에는 슬롯을 만들지 않는다.
+
+| Figma 변수 | 팔레트 | 값 | 색 슬롯 |
+| --- | --- | --- | --- |
+| Gray Scale/90 | `Gray90` | `#f2f2f5` | 없음 |
+| Gray Scale/100 | `Gray100` | `#f1f1f5` | `background.darkgray` |
+| Gray Scale/150 | `Gray150` | `#ececf1` | `line.grid` |
+| Gray Scale/250 | `Gray250` | `#dadae0` | 없음 |
+| Gray Scale/450 | `Gray450` | `#a3a3b5` | `label.time` |
+| Gray Scale/500 | `Gray500` | `#8c8ca0` | `label.secondary` |
+| Gray Scale/600 | `Gray600` | `#6a6a7d` | `label.neutral` |
+| Common/0 | `Common0` | `#ffffff` | `staticWhite`・`background.basic` |
+| Common/100 | `Common100` | `#121212` | `staticBlack` |
+| Common/Black | `CommonBlack` | `#000000` | `commonBlack` |
+| Red/Vivid | `RedVivid` | `#f0506e` | `redVivid` |
+| Violet/50 | `Violet50` | `#f4f2ff` | `background.lightViolet` |
+| Violet/500 | `Violet500` | `#7c5cfc` | `primary.strong` |
+
+`label.secondary`는 계획 탭·날짜 시트·일정 줄·타이머·할 일 카드의 Gray500 보조 글자와 아이콘을 공유한다. 할 일 카드의 알림 시각 **글자**는 `label.neutral`이다. 고른 날의 원과 선택한 블록 테두리는 `commonBlack`을 쓰며 `staticBlack`과 혼용하지 않는다. `UntangleBadge`의 기본 `backgroundColor`는 `background.lightViolet`, `contentColor`는 `primary.strong`이다.
 
 ### 함정
 - `UntangleTextField`의 값은 `String`이 아니라 **`TextFieldValue`**다 — `String` 오버로드는 IME 조합 범위를 들고 있지 않아 한글을 조합하는 중에 개행이 들어가면 조합 중이던 글자가 다음 줄에 한 번 더 커밋된다(실측). 조합 범위는 호출부가 든다.
