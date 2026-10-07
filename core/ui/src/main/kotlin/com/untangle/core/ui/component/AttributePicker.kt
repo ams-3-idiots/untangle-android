@@ -27,12 +27,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
-
-private val CHIP_GLYPH_SIZE = 18.dp
 
 class PickerOption<T>(
     val value: T,
@@ -78,7 +77,7 @@ fun AttributeChip(
             imageVector = icon,
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(CHIP_GLYPH_SIZE),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
         Text(text = label, color = contentColor, style = textStyle)
     }
@@ -113,7 +112,7 @@ fun <T> AttributeDropdownMenu(
                         imageVector = option.icon,
                         contentDescription = null,
                         tint = option.iconTint ?: colors.label.neutral,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(UntangleIconSize.medium),
                     )
                 },
                 trailingIcon = {
@@ -122,7 +121,7 @@ fun <T> AttributeDropdownMenu(
                             imageVector = UntangleIcons.Check,
                             contentDescription = selectedCd,
                             tint = colors.label.neutral,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(UntangleIconSize.medium),
                         )
                     }
                 },
@@ -228,14 +227,14 @@ val ESTIMATE_PRESETS: List<Int> = listOf(5, 10, 15, 30, 45, 60, 90, 120)
 private fun AttributePickerChipsPreview() {
     UntangleTheme {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+            modifier = Modifier.padding(UntangleTheme.dimens.space4),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
                 EstimatePickerChip(minutes = null, reflectValue = true, onSelect = {})
                 EstimatePickerChip(minutes = 30, reflectValue = true, onSelect = {})
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
                 MemoToggleChip(hasMemo = false, onClick = {})
                 MemoToggleChip(hasMemo = true, onClick = {})
             }
