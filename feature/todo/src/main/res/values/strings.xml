@@ -3,6 +3,7 @@
     <string name="todo_home_title">할 일</string>
     <string name="todo_home_cd_add">할 일 추가</string>
     <string name="todo_home_cd_menu">메뉴</string>
+    <string name="todo_menu_select_tasks">작업 선택</string>
     <string name="todo_menu_settings">설정</string>
     <string name="todo_empty_title">아직 할 일이 없어요</string>
     <string name="todo_empty_description">머릿속에 떠오르는 할 일들을 탱글이에게 편하게 쏟아내보세요</string>
@@ -12,6 +13,11 @@
     <string name="todo_card_cd_expand_subtasks">하위 작업 펼치기</string>
     <string name="todo_card_cd_move_date">날짜</string>
     <string name="todo_card_action_move_date">날짜 옮기기</string>
+    <string name="todo_card_cd_selected">선택됨</string>
+    <string name="todo_card_cd_unselected">선택 안 됨</string>
+
+    <string name="todo_selection_count">%1$d개 선택됨</string>
+    <string name="todo_selection_select_all">모두 선택</string>
 
     <!-- 추가 시트 -->
     <string name="todo_add_sheet_title_placeholder">" 해야 할 일이 무엇인가요?"</string>

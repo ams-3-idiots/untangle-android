@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
@@ -27,10 +28,14 @@ import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 internal fun LazyListScope.homeItems(
     home: TodoHomeUiState.Success,
     swipeOpenId: String?,
+    selectedIds: Set<String>?,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     items(items = home.items, key = { it.id }) { todo ->
         val active = todo.status == TaskStatus.ACTIVE
+        val selected = selectedIds?.let { todo.id in it }
+        val selectedCd = stringResource(R.string.todo_card_cd_selected)
+        val unselectedCd = stringResource(R.string.todo_card_cd_unselected)
         val isSwipeOpen = swipeOpenId == todo.id
         val moveDateAction = CustomAccessibilityAction(stringResource(R.string.todo_card_action_move_date)) {
             onIntent(TodoContract.Intent.OpenDateSheet(todo.id))
@@ -46,6 +51,7 @@ internal fun LazyListScope.homeItems(
             onClose = { onIntent(TodoContract.Intent.CloseSwipe) },
             onMoveDate = { onIntent(TodoContract.Intent.OpenDateSheet(todo.id)) },
             onDelete = { onIntent(TodoContract.Intent.SwipeDelete(todo.id)) },
+            enabled = selected == null,
             modifier = Modifier
                 .animateItem(
                     placementSpec = spring(
@@ -64,22 +70,33 @@ internal fun LazyListScope.homeItems(
                 // 보여 주는 유일한 자리다.
                 onCardClick = {
                     onIntent(
-                        if (isSwipeOpen) TodoContract.Intent.CloseSwipe else TodoContract.Intent.EditTodo(todo.id),
+                        when {
+                            selected != null -> TodoContract.Intent.ToggleSelected(todo.id)
+                            isSwipeOpen -> TodoContract.Intent.CloseSwipe
+                            else -> TodoContract.Intent.EditTodo(todo.id)
+                        },
                     )
                 },
+                selected = selected,
                 expanded = todo.id !in home.collapsedIds,
-                onToggleExpand = if (active) {
+                onToggleExpand = if (active && selected == null) {
                     { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) }
                 } else {
                     null
                 },
-                onToggleSubtask = if (active) {
+                onToggleSubtask = if (active && selected == null) {
                     { subtask -> onIntent(TodoContract.Intent.ToggleSubtask(subtask)) }
                 } else {
                     null
                 },
                 // 카드의 클릭 노드와 같은 노드여야 TalkBack이 동작을 읽는다.
-                modifier = Modifier.semantics { customActions = listOf(moveDateAction, deleteAction) },
+                modifier = Modifier.semantics {
+                    if (selected == null) {
+                        customActions = listOf(moveDateAction, deleteAction)
+                    } else {
+                        stateDescription = if (selected) selectedCd else unselectedCd
+                    }
+                },
             )
         }
     }

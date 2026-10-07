@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.presentation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.updateTransition
@@ -35,6 +36,8 @@ import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
+import com.untangle.feature.todo.presentation.component.SelectionActionBar
+import com.untangle.feature.todo.presentation.component.SelectionHeader
 import com.untangle.feature.todo.presentation.component.homeItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
@@ -58,6 +61,9 @@ internal fun TodoScreen(
 
     val listState = rememberLazyListState()
     TrackScrollJank(scrollableState = listState, stateName = "todo:list")
+    val selectedIds = state.selectedIds
+
+    BackHandler(enabled = selectedIds != null) { onIntent(TodoContract.Intent.EndSelection) }
 
     Column(
         modifier = modifier
@@ -65,10 +71,14 @@ internal fun TodoScreen(
             .background(colors.background.gray)
             .statusBarsPadding(),
     ) {
-        HomeHeader(
-            state = state,
-            onIntent = onIntent,
-        )
+        if (selectedIds != null) {
+            SelectionHeader(count = selectedIds.size, onIntent = onIntent)
+        } else {
+            HomeHeader(
+                state = state,
+                onIntent = onIntent,
+            )
+        }
 
         // contentKey = 변형 종류다 — 같은 Success 안에서 데이터만 바뀌어도(체크 토글 등)
         // 본문이 통째로 교차 페이드되지 않는다.
@@ -86,11 +96,16 @@ internal fun TodoScreen(
                 is TodoHomeUiState.Success -> TodoListBody(
                     home = home,
                     swipeOpenId = state.swipeOpenId,
+                    selectedIds = selectedIds,
                     onIntent = onIntent,
                     listState = listState,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
+
+        if (selectedIds != null) {
+            SelectionActionBar(enabled = selectedIds.isNotEmpty(), onIntent = onIntent)
         }
     }
 
@@ -121,13 +136,13 @@ internal fun TodoScreen(
         )
     }
 
-    state.dateSheetTodoId?.let { todoId ->
+    if (state.dateSheetTodoId != null || state.isSelectionDateSheetVisible) {
         key(state.dateSheetKey) {
             DateSheet(
                 day = null,
                 startTime = null,
                 remindBeforeMinutes = null,
-                today = remember(todoId) { logicalToday() },
+                today = remember { logicalToday() },
                 onConfirm = { day, startTime, remindBeforeMinutes ->
                     onIntent(TodoContract.Intent.ConfirmDateSheet(day, startTime, remindBeforeMinutes))
                 },
@@ -157,6 +172,7 @@ private fun TodoEmptyBody(modifier: Modifier = Modifier) {
 private fun TodoListBody(
     home: TodoHomeUiState.Success,
     swipeOpenId: String?,
+    selectedIds: Set<String>?,
     onIntent: (TodoContract.Intent) -> Unit,
     listState: LazyListState,
     modifier: Modifier = Modifier,
@@ -193,6 +209,6 @@ private fun TodoListBody(
             bottom = dimens.space5,
         ),
     ) {
-        homeItems(home = home, swipeOpenId = swipeOpenId, onIntent = onIntent)
+        homeItems(home = home, swipeOpenId = swipeOpenId, selectedIds = selectedIds, onIntent = onIntent)
     }
 }

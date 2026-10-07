@@ -52,6 +52,7 @@ internal fun TodoSwipeBox(
     onMoveDate: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -119,6 +120,7 @@ internal fun TodoSwipeBox(
                 .anchoredDraggable(
                     state = state,
                     orientation = Orientation.Horizontal,
+                    enabled = enabled,
                     flingBehavior = flingBehavior,
                 ),
         ) {
