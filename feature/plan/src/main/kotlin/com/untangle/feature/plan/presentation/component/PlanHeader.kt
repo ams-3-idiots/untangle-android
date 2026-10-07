@@ -22,11 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleHeaderActionButton
+import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
@@ -45,12 +48,14 @@ private val TitleFontSize = 28.sp
 @Composable
 internal fun PlanHeader(
     selectedDay: LocalDate,
+    onYearMonthClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
+    val goTodayLabel = stringResource(R.string.plan_header_cd_go_today)
     var menuExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxWidth()) {
@@ -64,7 +69,11 @@ internal fun PlanHeader(
                 text = stringResource(R.string.plan_header_year_month, selectedDay.year, selectedDay.monthValue),
                 style = UntangleTheme.typography.body4,
                 color = colors.label.strong,
-                modifier = Modifier.padding(top = dimens.space1),
+                modifier = Modifier
+                    .padding(top = dimens.space1)
+                    .pressScaleClickable(onClick = onYearMonthClick)
+                    // 연월 글자는 그대로 읽히고 동작 안내만 얹는다. pressScaleClickable은 클릭 라벨을 받지 않는다.
+                    .semantics { onClick(label = goTodayLabel, action = null) },
             )
         }
 
@@ -151,6 +160,11 @@ private fun HeaderMenu(
 @Composable
 private fun PlanHeaderPreview() {
     UntangleTheme {
-        PlanHeader(selectedDay = LocalDate.of(2026, 10, 1), onOpenSettings = {}, onOpenAdd = {})
+        PlanHeader(
+            selectedDay = LocalDate.of(2026, 10, 1),
+            onYearMonthClick = {},
+            onOpenSettings = {},
+            onOpenAdd = {},
+        )
     }
 }
