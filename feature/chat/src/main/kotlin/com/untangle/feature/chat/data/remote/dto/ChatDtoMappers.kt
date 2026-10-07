@@ -6,6 +6,8 @@ import com.untangle.feature.chat.domain.model.ChatResponseType
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
+import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
+import com.untangle.feature.chat.domain.model.toPlannedTimeOrNull
 import java.util.UUID
 
 /**
@@ -53,6 +55,8 @@ private fun TaskDto.toTask(changes: MutableMap<String, ChangeType>): Task? {
         description = description.orEmpty(),
         remindAt = remindAt,
         estimatedMinutes = estimatedMinutes,
+        plannedFor = plannedFor?.takeIf { it.toPlannedDateOrNull() != null },
+        plannedTime = plannedTime?.takeIf { it.toPlannedTimeOrNull() != null },
         subtasks = subtasks.orEmpty().mapNotNull { it.toSubtask(changes) },
     )
 }
