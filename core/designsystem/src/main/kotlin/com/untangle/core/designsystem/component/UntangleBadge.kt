@@ -3,6 +3,7 @@ package com.untangle.core.designsystem.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -33,7 +34,8 @@ fun UntangleBadge(
         modifier = modifier
             .clip(UntangleTheme.shapes.xs)
             .background(backgroundColor)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .height(22.dp)
+            .padding(horizontal = UntangleTheme.dimens.space2),
     ) {
         if (leadingIcon != null) {
             Icon(

@@ -65,6 +65,7 @@ Figma의 SF Pro 스타일(Body·Label·Caption·Button2)은 같은 크기·굵�
 ## 관례
 - 모든 컴포넌트는 stateless + slot API, Preview 동반.
 - 색·치수 하드코딩 금지 → 테마 토큰 경유.
+- 간격은 `space1`~`space8`(4·8·12·16·20·24·28·32), 화면 좌우는 `gutter`(24)를 쓴다. 토큰 밖 간격은 작은 쪽 토큰으로 내리고, 0보다 크고 4보다 작은 간격은 4로 둔다. 0과 32보다 큰 화면 배치 값, 크기에서 계산한 위치·터치 영역·끌기 기하는 예외다. 화면 좌우가 20인 자리는 `space5`로 명시한다.
 - **가장 추상화된 계층이라 한 컴포넌트만 쓰는 값은 올리지 않는다** — 한 컴포넌트 전용 치수·상수·유틸은 그 컴포넌트 파일의 private로 둔다(`UntangleCard`의 `ACCENT_STRIPE_WIDTH`, `UntangleBottomSheet`의 `SHEET_HANDLE_WIDTH/HEIGHT`). `UntangleDimens`에는 둘 이상이 쓰는 값만 둔다(`PRESS_SCALE_CARD`는 `UntangleCard`·`core:ui`의 `DateSheet`와 일정 줄·`feature:plan` 수정 시트가 쓴다). 호출처가 없는 아톰은 두지 않고 지운다.
 - **의도적 light-only** — 다크 스킴 파라미터가 없다. 다크 모드는 토큰 계층 재설계가 선행돼야 하는 별도 결정.
 - 디자이너 확인 대기 값(shapes 근사 스냅·색 시맨틱 단계·모션 값)은 `docs/design/designer-token-mapping-confirmation.md`에 등재돼 있다 — 그 슬롯을 바꿀 땐 먼저 대조.

@@ -165,7 +165,7 @@ private fun WidgetEmptyList(layout: WidgetLayout, metrics: WidgetMetrics, listHe
                     style = WidgetTypography.wideEmptyTitle,
                 )
                 if (content != EmptyListContent.TitleOnly) {
-                    Spacer(GlanceModifier.height(4.dp))
+                    Spacer(GlanceModifier.height(WIDGET_SPACE1))
                     Text(
                         text = context.getString(R.string.widget_empty_message),
                         maxLines = 2,
@@ -194,7 +194,7 @@ private fun WidgetHeader(layout: WidgetLayout, remainingCount: Int) {
             style = WidgetTypography.header,
         )
         if (remainingCount > 0) {
-            Spacer(GlanceModifier.width(if (compact) 4.dp else 5.dp))
+            Spacer(GlanceModifier.width(WIDGET_SPACE1))
             Text(
                 text = remainingCount.toString(),
                 style = if (compact) WidgetTypography.compactCount else WidgetTypography.wideCount,
@@ -255,13 +255,14 @@ private fun WidgetTaskRow(
         WidgetLayout.Compact -> CompactTaskRow(
             task = task,
             remainingCount = remainingCount,
+            textGap = metrics.rowTextGap,
             bottomGap = if (last) 0.dp else metrics.rowSeparator,
             checkFrame = checkFrame,
             onCheck = onCheck,
         )
 
         WidgetLayout.Wide -> Column(modifier = GlanceModifier.fillMaxWidth()) {
-            WideTaskRow(task, remainingCount, checkFrame, onCheck)
+            WideTaskRow(task, remainingCount, metrics.rowVerticalPadding, checkFrame, onCheck)
             if (!last) {
                 Spacer(
                     GlanceModifier
@@ -279,6 +280,7 @@ private fun CompactTaskRow(
     task: WidgetTask,
     remainingCount: Int,
     bottomGap: Dp,
+    textGap: Dp,
     checkFrame: Int?,
     onCheck: () -> Unit,
 ) {
@@ -289,7 +291,7 @@ private fun CompactTaskRow(
             checkFrame = checkFrame,
             onClick = onCheck,
         )
-        Spacer(GlanceModifier.width(10.dp))
+        Spacer(GlanceModifier.width(WIDGET_SPACE3))
         Column(
             modifier = GlanceModifier
                 .defaultWeight()
@@ -298,7 +300,7 @@ private fun CompactTaskRow(
             TaskTitle(task.title)
             // 시각이 없는 행은 그 자리를 비우고 제목만 그린다 — 대체 문구를 넣지 않는다.
             task.remindAt?.let { at ->
-                Spacer(GlanceModifier.height(1.dp))
+                Spacer(GlanceModifier.height(textGap))
                 TaskTime(at = at)
             }
         }
@@ -309,11 +311,12 @@ private fun CompactTaskRow(
 private fun WideTaskRow(
     task: WidgetTask,
     remainingCount: Int,
+    verticalPadding: Dp,
     checkFrame: Int?,
     onCheck: () -> Unit,
 ) {
     Row(
-        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = verticalPadding),
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
         WidgetCheckbox(
@@ -322,7 +325,7 @@ private fun WideTaskRow(
             checkFrame = checkFrame,
             onClick = onCheck,
         )
-        Spacer(GlanceModifier.width(12.dp))
+        Spacer(GlanceModifier.width(WIDGET_SPACE3))
         Box(
             modifier = GlanceModifier
                 .defaultWeight()
@@ -331,7 +334,7 @@ private fun WideTaskRow(
             TaskTitle(task.title)
         }
         task.remindAt?.let { at ->
-            Spacer(GlanceModifier.width(12.dp))
+            Spacer(GlanceModifier.width(WIDGET_SPACE3))
             TaskTime(at = at)
         }
     }

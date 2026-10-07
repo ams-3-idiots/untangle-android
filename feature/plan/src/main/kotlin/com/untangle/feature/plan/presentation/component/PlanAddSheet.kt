@@ -268,7 +268,7 @@ private val PreviewDay: LocalDate = LocalDate.of(2026, 9, 29)
 @Composable
 private fun PlanAddSheetEmptyPreview() {
     UntangleTheme {
-        Column(modifier = Modifier.padding(horizontal = 22.dp)) {
+        Column(modifier = Modifier.padding(horizontal = UntangleTheme.dimens.space5)) {
             PlanAddSheetContent(
                 add = PlanAddUiState(day = PreviewDay, today = PreviewDay),
                 title = TextFieldValue(),
@@ -291,7 +291,7 @@ private fun PlanAddSheetEmptyPreview() {
 @Composable
 private fun PlanAddSheetFilledPreview() {
     UntangleTheme {
-        Column(modifier = Modifier.padding(horizontal = 22.dp)) {
+        Column(modifier = Modifier.padding(horizontal = UntangleTheme.dimens.space5)) {
             PlanAddSheetContent(
                 add = PlanAddUiState(
                     day = PreviewDay,

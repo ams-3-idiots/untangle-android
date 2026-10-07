@@ -40,7 +40,7 @@ import com.untangle.core.ui.R
 import java.time.LocalTime
 
 internal val RowHeight = 52.dp
-internal val RowPaddingH = 20.dp
+internal val RowPaddingH = UntangleDimens().space5
 private val TrailingGlyphSize = 16.dp
 private val TrailingSlotSize = 32.dp
 
@@ -66,7 +66,7 @@ internal val DateSheetRowSpec = ScheduleRowSpec(
     labelStyle = { it.body2 },
     glyphEndInset = RowPaddingH,
     menuEndInset = 0.dp,
-    menuGap = 8.dp,
+    menuGap = UntangleDimens().space2,
     isMenuAbove = true,
 )
 
@@ -74,14 +74,13 @@ internal val DateSheetRowSpec = ScheduleRowSpec(
 val EditSheetRowSpec = ScheduleRowSpec(
     height = 41.dp,
     labelStyle = { it.body1 },
-    glyphEndInset = 16.dp,
+    glyphEndInset = UntangleDimens().space4,
     menuEndInset = 0.dp,
-    menuGap = 4.dp,
+    menuGap = UntangleDimens().space2,
     isMenuAbove = false,
 )
 
 private val MenuWidth = 240.dp
-private val MenuItemPaddingH = 12.dp
 private val MenuCheckSize = 20.dp
 private val MenuArrowSize = 16.dp
 
@@ -282,6 +281,7 @@ fun ReminderRow(
                     },
                     onDismissRequest = { wheelOpen = false },
                     minuteStep = 1,
+                    horizontalPadding = UntangleTheme.dimens.space3,
                 )
             }
         }
@@ -338,8 +338,8 @@ private fun ReminderMenu(
                     }
                 },
                 // 메뉴 좌우 안쪽 여백 8dp를 항목 바깥에 두어 눌림 영역을 224dp로 맞춘다.
-                modifier = Modifier.padding(horizontal = 8.dp),
-                contentPadding = PaddingValues(horizontal = MenuItemPaddingH),
+                modifier = Modifier.padding(horizontal = UntangleTheme.dimens.space2),
+                contentPadding = PaddingValues(horizontal = UntangleTheme.dimens.space3),
                 onClick = { onSelect(option) },
             )
         }

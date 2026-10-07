@@ -23,7 +23,6 @@ import com.untangle.feature.todo.presentation.contract.TodoContract
 
 // Figma K-2 실측 — UntangleDimens 슬롯에 대응하지 않는다.
 private val SelectAllHeight = 36.dp
-private val SelectAllHorizontalPadding = 14.dp
 
 @Composable
 internal fun SelectionHeader(
@@ -39,7 +38,7 @@ internal fun SelectionHeader(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = dimens.space6, end = dimens.space6, top = HeaderActionsTop),
+                .padding(start = dimens.space6, end = dimens.space7, top = dimens.space2),
         ) {
             UntangleHeaderActionButton(
                 icon = UntangleIcons.X,
@@ -65,7 +64,7 @@ internal fun SelectionHeader(
                     )
                     .background(colors.background.basic, pill)
                     .heightIn(min = SelectAllHeight)
-                    .padding(horizontal = SelectAllHorizontalPadding),
+                    .padding(horizontal = dimens.space3),
             ) {
                 Text(
                     text = stringResource(R.string.todo_selection_select_all),

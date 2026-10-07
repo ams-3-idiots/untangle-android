@@ -73,12 +73,12 @@ internal fun ClockWheelPopup(
                 modifier = Modifier
                     .matchParentSize()
                     .wrapContentHeight()
-                    .padding(horizontal = WHEEL_POPUP_PADDING / 2)
+                    .padding(horizontal = UntangleTheme.dimens.space2)
                     .height(UntangleWheelItemHeight)
                     .clip(UntangleTheme.shapes.pill)
                     .background(UntangleTheme.colors.background.gray),
             )
-            Row(modifier = Modifier.padding(horizontal = WHEEL_POPUP_PADDING)) {
+            Row(modifier = Modifier.padding(horizontal = UntangleTheme.dimens.space3)) {
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
                     items = listOf(false, true),
@@ -110,12 +110,12 @@ internal fun ClockWheelPopup(
 private fun ClockWheelPopupPreview() {
     UntangleTheme {
         Surface(
-            modifier = Modifier.width(WHEEL_COLUMN_WIDTH * 3 + WHEEL_POPUP_PADDING * 2).height(WHEEL_POPUP_HEIGHT),
+            modifier = Modifier.width(WHEEL_COLUMN_WIDTH * 3 + UntangleTheme.dimens.space3 * 2).height(WHEEL_POPUP_HEIGHT),
             shape = UntangleTheme.shapes.card,
             color = UntangleTheme.colors.background.basic,
             shadowElevation = UntangleTheme.dimens.popElevation,
         ) {
-            Row(modifier = Modifier.padding(horizontal = WHEEL_POPUP_PADDING)) {
+            Row(modifier = Modifier.padding(horizontal = UntangleTheme.dimens.space3)) {
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
                     items = listOf(false, true),

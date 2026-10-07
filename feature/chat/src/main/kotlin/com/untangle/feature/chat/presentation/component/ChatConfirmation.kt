@@ -58,7 +58,7 @@ internal fun DumpCardView(
     UntangleCard(
         modifier = Modifier.fillMaxWidth(),
         shape = UntangleTheme.shapes.sm,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(UntangleTheme.dimens.space4),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
             card.items.forEach { item ->
@@ -68,9 +68,9 @@ internal fun DumpCardView(
                             .fillMaxWidth()
                             .rowToggleClickable(enabled = !card.saved, onClick = { onToggle(item.id) })
                             .heightIn(min = RowMinTouchTarget)
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = UntangleTheme.dimens.space2),
                         verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
                     ) {
                         UntangleCheckbox(
                             checked = item.id in card.checked,
@@ -80,7 +80,7 @@ internal fun DumpCardView(
                         )
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
                         ) {
                             Text(
                                 text = item.title,
@@ -98,7 +98,7 @@ internal fun DumpCardView(
                             if (dateLine != null) {
                                 val dateStyle = UntangleTheme.typography.caption1
                                 // 한 줄에 다 들어가지 않으면 시각을 통째로 둘째 줄로 내린다.
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
                                     dateLine.toList().filterNotNull().forEach {
                                         Text(text = it, style = dateStyle, color = colors.label.neutral)
                                     }
@@ -118,7 +118,7 @@ internal fun DumpCardView(
             onClick = onSave,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = UntangleTheme.dimens.space2),
+                .padding(top = UntangleTheme.dimens.space5),
             enabled = !card.saved && checkedCount > 0,
         )
     }
@@ -141,7 +141,7 @@ internal fun SplitCardView(
     UntangleCard(
         modifier = Modifier.fillMaxWidth(),
         shape = UntangleTheme.shapes.sm,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(UntangleTheme.dimens.space4),
     ) {
         Row(
             modifier = Modifier
@@ -174,7 +174,7 @@ internal fun SplitCardView(
                 .fillMaxWidth()
                 .padding(top = UntangleTheme.dimens.space3),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         ) {
             CardSaveButton(
                 text = if (card.saved) {
@@ -199,7 +199,7 @@ private fun SubtaskRow(subtask: SubtaskUiState) {
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = RowMinTouchTarget)
-            .padding(vertical = 8.dp),
+            .padding(vertical = UntangleTheme.dimens.space2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
     ) {
@@ -283,7 +283,7 @@ private fun CardSaveButton(
             .clip(UntangleTheme.shapes.sm)
             .background(if (enabled) colors.primary.normal else colors.background.darkgray)
             .pressScaleClickable(onClick = onClick, enabled = enabled)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space2),
     ) {
         Text(
             text = text,
@@ -298,7 +298,7 @@ private fun CardRetryButton(text: String, onClick: () -> Unit) {
     val colors = UntangleTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = Modifier.pressScaleClickable(onClick = onClick),
     ) {
         Icon(

@@ -105,7 +105,7 @@ fun UntangleInputBar(
                     color = UntangleTheme.colors.primary.light,
                     shape = UntangleTheme.shapes.pill,
                 )
-                .padding(end = 8.dp),
+                .padding(end = UntangleTheme.dimens.space2),
         ) {
             UntangleTextField(
                 value = field,

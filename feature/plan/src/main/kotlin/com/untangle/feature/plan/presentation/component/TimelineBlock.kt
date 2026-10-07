@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -37,12 +38,8 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 
 private val BarWidth = 4.dp
 private val SelectedBorderWidth = 1.5.dp
-private val ContentStart = 18.dp
-private val ContentEnd = 10.dp
-private val ContentTop = 8.dp
 private val CheckboxSize = 18.dp
 private val MetaIconSize = 14.dp
-private val MetaTopGap = 2.dp
 
 @Composable
 internal fun TimelineBlockCard(
@@ -57,7 +54,7 @@ internal fun TimelineBlockCard(
     val shape = UntangleTheme.shapes.md
     val rowModifier = Modifier
         .fillMaxSize()
-        .padding(start = ContentStart, end = ContentEnd)
+        .padding(start = UntangleTheme.dimens.space5, end = UntangleTheme.dimens.space3)
 
     Box(
         modifier = modifier
@@ -77,7 +74,7 @@ internal fun TimelineBlockCard(
         }
         Row(
             modifier = if (block.showsSubtaskMeta) {
-                rowModifier.padding(top = ContentTop)
+                rowModifier.padding(top = UntangleTheme.dimens.space2)
             } else {
                 rowModifier.wrapContentHeight(Alignment.CenterVertically, unbounded = true)
             },
@@ -88,7 +85,7 @@ internal fun TimelineBlockCard(
             Column(modifier = Modifier.weight(1f)) {
                 BlockTitle(title = block.title, isDone = block.isDone)
                 if (block.showsSubtaskMeta) {
-                    Spacer(Modifier.height(MetaTopGap))
+                    Spacer(Modifier.height(UntangleTheme.dimens.space1))
                     SubtaskMeta(completed = block.completedSubtaskCount, total = block.subtaskCount)
                 }
             }
@@ -114,7 +111,7 @@ internal fun BlockCheckbox(checked: Boolean, onToggle: () -> Unit, size: Dp = Ch
 internal fun BlockTitle(
     title: String,
     isDone: Boolean,
-    style: TextStyle = UntangleTheme.typography.body3,
+    style: TextStyle = UntangleTheme.typography.subtitle2.copy(lineHeight = 18.sp),
 ) {
     val colors = UntangleTheme.colors
     Text(

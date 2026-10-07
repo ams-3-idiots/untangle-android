@@ -34,10 +34,14 @@ class WidgetRemoteViewsRenderingTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
-    fun compact_remoteViewsShowsFourUnclippedRows() = render(width = 168, expectedCount = 4)
+    fun compact_remoteViewsShowsThreeUnclippedRows() = render(width = 168, expectedCount = 3)
 
     @Test
-    fun wide_remoteViewsShowsFiveUnclippedRows() = render(width = 344, expectedCount = 5)
+    fun wide_remoteViewsShowsFourUnclippedRows() = render(width = 344, expectedCount = 4)
+
+    @Test
+    fun compact_untimedRemoteViewsHasUnclippedRows() =
+        render(width = 168, expectedCount = 5, timedCount = 0, taskCount = 6)
 
     @Test
     fun compact_emptyRemoteViewsHasUnclippedText() = render(width = 168, expectedCount = 0, empty = true)
@@ -45,12 +49,18 @@ class WidgetRemoteViewsRenderingTest {
     @Test
     fun wide_emptyRemoteViewsHasUnclippedText() = render(width = 344, expectedCount = 0, empty = true)
 
-    private fun render(width: Int, expectedCount: Int, empty: Boolean = false) = runBlocking {
-        val tasks = (if (empty) emptyList() else (1..5).toList()).map { index ->
+    private fun render(
+        width: Int,
+        expectedCount: Int,
+        empty: Boolean = false,
+        timedCount: Int = 3,
+        taskCount: Int = 5,
+    ) = runBlocking {
+        val tasks = (if (empty) emptyList() else (1..taskCount).toList()).map { index ->
             WidgetTask(
                 id = "render-$index",
                 title = "할 일 $index",
-                remindAt = if (index <= 3) Instant.parse("2026-10-07T05:00:00Z") else null,
+                remindAt = if (index <= timedCount) Instant.parse("2026-10-07T05:00:00Z") else null,
                 plannedFor = "2026-10-07",
             )
         }
@@ -91,7 +101,8 @@ class WidgetRemoteViewsRenderingTest {
             assertThat(bounds.bottom).isAtMost(276)
             println("render width=$width text=${text.text} bounds=$bounds height=${text.height} lines=${textLayout.lineCount} lineBottom=${textLayout.getLineBottom(textLayout.lineCount - 1)}")
         }
-        val output = File("build/reports/widget-render-$width${if (empty) "-empty" else ""}.png")
+        val suffix = if (empty) "-empty" else if (timedCount == 0) "-untimed" else ""
+        val output = File("build/reports/widget-render-$width$suffix.png")
         requireNotNull(output.parentFile).mkdirs()
         val bitmap = Bitmap.createBitmap(width, 276, Bitmap.Config.ARGB_8888)
         view.draw(Canvas(bitmap))

@@ -28,8 +28,7 @@ fun UntangleScreenHeader(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                // 8 + (48 − 24) / 2 = 20 — 글리프 좌변이 화면 gutter와 맞는다(버튼 크기와 연동된 값).
-                start = dimens.space2,
+                start = dimens.space3,
                 end = dimens.gutter,
                 top = dimens.space3,
                 bottom = dimens.space3,

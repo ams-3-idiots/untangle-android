@@ -87,7 +87,12 @@ internal fun AddTodoSheet(
     UntangleBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 32.dp, bottom = 30.dp),
+        contentPadding = PaddingValues(
+            start = dimens.space6,
+            end = dimens.space6,
+            top = dimens.space8,
+            bottom = dimens.space7,
+        ),
         showDragHandle = false,
     ) {
         Column(modifier = Modifier.imePadding()) {
@@ -110,7 +115,7 @@ internal fun AddTodoSheet(
 
             // 메모는 Enter = 줄바꿈 — 제목과 달리 IME Done 액션을 주지 않는다.
             if (memoVisible) {
-                Spacer(Modifier.height(dimens.space2))
+                Spacer(Modifier.height(dimens.space1))
                 UntangleTextField(
                     value = memoDraft,
                     onValueChange = { memoDraft = it },
@@ -125,7 +130,7 @@ internal fun AddTodoSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Spacer(Modifier.height(dimens.space3))
+            Spacer(Modifier.height(if (memoVisible) dimens.space2 else dimens.space5))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,

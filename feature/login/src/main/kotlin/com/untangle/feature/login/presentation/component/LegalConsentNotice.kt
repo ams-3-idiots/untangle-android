@@ -14,7 +14,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.login.R
 import com.untangle.feature.login.presentation.LegalLinks
@@ -112,7 +111,7 @@ private fun LegalConsentNoticePreview() {
         LegalConsentNotice(
             onTermsClick = {},
             onPrivacyClick = {},
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(UntangleTheme.dimens.space5),
         )
     }
 }
