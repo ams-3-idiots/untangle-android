@@ -74,7 +74,7 @@ internal fun HomeHeader(
                         contentDescription = stringResource(R.string.todo_home_cd_menu),
                         onClick = { onIntent(TodoContract.Intent.OpenMenu) },
                     )
-                    HeaderMenu(expanded = state.isMenuVisible, onIntent = onIntent)
+                    HeaderMenu(expanded = state.isMenuVisible, isDoneHidden = state.isDoneHidden, onIntent = onIntent)
                 }
 
                 UntangleHeaderActionButton(
@@ -90,6 +90,7 @@ internal fun HomeHeader(
 @Composable
 internal fun HeaderMenu(
     expanded: Boolean,
+    isDoneHidden: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -118,6 +119,27 @@ internal fun HeaderMenu(
         containerColor = colors.background.basic,
         tonalElevation = 0.dp,
     ) {
+        DropdownMenuItem(
+            text = {
+                Text(
+                    text = stringResource(
+                        if (isDoneHidden) R.string.todo_menu_show_done else R.string.todo_menu_hide_done,
+                    ),
+                    style = typography.body1,
+                    color = colors.label.strong,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = UntangleIcons.Checkboard,
+                    contentDescription = null,
+                    tint = colors.label.normal,
+                    modifier = Modifier.size(MenuIconSize),
+                )
+            },
+            contentPadding = itemPadding,
+            onClick = { onIntent(TodoContract.Intent.ToggleDoneHidden) },
+        )
         DropdownMenuItem(
             text = {
                 Text(

@@ -68,6 +68,16 @@ class UserPreferencesDataSource @Inject constructor(
         }
     }
 
+    val todoDoneHidden: Flow<Boolean> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[TODO_DONE_HIDDEN] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setTodoDoneHidden(hidden: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[TODO_DONE_HIDDEN] = hidden
+        }
+    }
+
     /**
      * 서버 동기화에 마지막으로 성공한 계정; null = 이 기기에서 아직 성공한 적 없음. 실행을 시작할
      * 때 현재 계정과 비교해 다르면 동기화 상태를 비운다.
@@ -102,6 +112,10 @@ class UserPreferencesDataSource @Inject constructor(
         dataStore.edit { prefs -> prefs.remove(PLAN_ANYTIME_COLLAPSED) }
     }
 
+    suspend fun clearTodoDoneHidden() {
+        dataStore.edit { prefs -> prefs.remove(TODO_DONE_HIDDEN) }
+    }
+
     private fun Preferences.toStoredSession(): StoredSession? {
         val accessToken = this[ACCESS_TOKEN].orEmpty()
         val refreshToken = this[REFRESH_TOKEN].orEmpty()
@@ -119,6 +133,7 @@ class UserPreferencesDataSource @Inject constructor(
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
         val PLAN_ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
+        val TODO_DONE_HIDDEN = booleanPreferencesKey("todoDoneHidden")
         val LAST_SYNCED_ACCOUNT_ID = stringPreferencesKey("lastSyncedAccountId")
         val LAST_SYNC_SUCCESS_AT = stringPreferencesKey("lastSyncSuccessAt")
     }
