@@ -6,12 +6,12 @@ import org.junit.Test
 class TimelineGeometryTest {
 
     @Test
-    fun `한 시간은 112dp이고 하루는 2688dp다`() {
-        assertThat(minutesToDp(60)).isEqualTo(112f)
-        assertThat(minutesToDp(15)).isEqualTo(28f)
-        assertThat(minutesToDp(1440)).isEqualTo(2688f)
-        assertThat(dpToMinutes(56f)).isEqualTo(30f)
-        assertThat(dpToMinutes(112f)).isEqualTo(60f)
+    fun `한 시간은 96dp이고 하루는 2304dp다`() {
+        assertThat(minutesToDp(60)).isEqualTo(96f)
+        assertThat(minutesToDp(15)).isEqualTo(24f)
+        assertThat(minutesToDp(1440)).isEqualTo(2304f)
+        assertThat(dpToMinutes(48f)).isEqualTo(30f)
+        assertThat(dpToMinutes(96f)).isEqualTo(60f)
     }
 
     @Test
@@ -23,13 +23,13 @@ class TimelineGeometryTest {
     }
 
     @Test
-    fun `연속한 블록은 격자선 안쪽 2dp와 사이 4dp를 유지한다`() {
+    fun `연속한 블록은 격자선 안쪽 1dp와 사이 2dp를 유지한다`() {
         val start = 600
         val length = 15
 
-        assertThat(blockTopDp(start)).isEqualTo(1122f)
-        assertThat(blockHeightDp(length)).isEqualTo(24f)
-        assertThat(blockTopDp(start + length) - blockTopDp(start) - blockHeightDp(length)).isEqualTo(4f)
+        assertThat(blockTopDp(start)).isEqualTo(961f)
+        assertThat(blockHeightDp(length)).isEqualTo(22f)
+        assertThat(blockTopDp(start + length) - blockTopDp(start) - blockHeightDp(length)).isEqualTo(2f)
         assertThat(blockHeightDp(0)).isEqualTo(0f)
     }
 
@@ -37,8 +37,8 @@ class TimelineGeometryTest {
     fun `메타 최소 높이 50dp는 인셋을 뺀 블록 높이로 판단한다`() {
         assertThat(showsSubtaskMeta(blockHeightDp(26))).isFalse()
         assertThat(showsSubtaskMeta(blockHeightDp(15))).isFalse()
-        assertThat(showsSubtaskMeta(blockHeightDp(28))).isFalse()
-        assertThat(showsSubtaskMeta(blockHeightDp(29))).isTrue()
+        assertThat(showsSubtaskMeta(blockHeightDp(32))).isFalse()
+        assertThat(showsSubtaskMeta(blockHeightDp(33))).isTrue()
         assertThat(showsSubtaskMeta(49f)).isFalse()
         assertThat(showsSubtaskMeta(50f)).isTrue()
     }

@@ -122,15 +122,15 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `01시 시작 블록은 112dp 격자선에서 2dp 안쪽에 그려진다`() {
+    fun `01시 시작 블록은 96dp 격자선에서 1dp 안쪽에 그려진다`() {
         val viewModel = viewModel(task("a", start = "01:00", estimated = 60))
 
-        assertThat(viewModel.block("a").topDp).isWithin(TOLERANCE).of(114f)
-        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(108f)
+        assertThat(viewModel.block("a").topDp).isWithin(TOLERANCE).of(97f)
+        assertThat(viewModel.block("a").heightDp).isWithin(TOLERANCE).of(94f)
     }
 
     @Test
-    fun `15분 블록은 높이 22dp이고 바로 뒤에 시작하는 블록과 4dp 떨어져 같은 칸이다`() {
+    fun `15분 블록은 높이 22dp이고 바로 뒤에 시작하는 블록과 2dp 떨어져 같은 칸이다`() {
         val viewModel = viewModel(
             task("a", start = "09:00", estimated = 15, order = 1),
             task("b", start = "09:15", estimated = 15, order = 2),
@@ -138,8 +138,8 @@ class PlanViewModelTest {
         val a = viewModel.block("a")
         val b = viewModel.block("b")
 
-        assertThat(a.heightDp).isWithin(TOLERANCE).of(24f)
-        assertThat(b.topDp - (a.topDp + a.heightDp)).isWithin(TOLERANCE).of(4f)
+        assertThat(a.heightDp).isWithin(TOLERANCE).of(22f)
+        assertThat(b.topDp - (a.topDp + a.heightDp)).isWithin(TOLERANCE).of(2f)
         assertThat(listOf(a.column, b.column)).containsExactly(0, 0)
         assertThat(listOf(a.columnCount, b.columnCount)).containsExactly(1, 1)
     }
@@ -277,21 +277,21 @@ class PlanViewModelTest {
         val viewModel = viewModel(late)
         dayFlow(DAY.plusDays(1)).value = listOf(late)
 
-        assertThat(viewModel.block("late").topDp).isWithin(TOLERANCE).of(2578f)
-        assertThat(viewModel.block("late").heightDp).isWithin(TOLERANCE).of(108f)
+        assertThat(viewModel.block("late").topDp).isWithin(TOLERANCE).of(2209f)
+        assertThat(viewModel.block("late").heightDp).isWithin(TOLERANCE).of(94f)
 
         viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
 
         assertThat(viewModel.uiState.value.day).isEqualTo(DAY.plusDays(1))
-        assertThat(viewModel.block("late").topDp).isWithin(TOLERANCE).of(2f)
-        assertThat(viewModel.block("late").heightDp).isWithin(TOLERANCE).of(108f)
+        assertThat(viewModel.block("late").topDp).isWithin(TOLERANCE).of(1f)
+        assertThat(viewModel.block("late").heightDp).isWithin(TOLERANCE).of(94f)
     }
 
     @Test
     fun `하위 할 일 메타는 블록 높이가 50dp 이상이고 하위가 있을 때만 보인다`() {
         val viewModel = viewModel(
-            task("short", start = "01:00", estimated = 28, subtasks = 2, order = 1),
-            task("fits", start = "03:00", estimated = 29, subtasks = 2, order = 2),
+            task("short", start = "01:00", estimated = 32, subtasks = 2, order = 1),
+            task("fits", start = "03:00", estimated = 33, subtasks = 2, order = 2),
             task("noSubtasks", start = "05:00", estimated = 180, subtasks = 0, order = 3),
         )
 
@@ -3235,7 +3235,7 @@ class PlanViewModelTest {
 
     private fun weekFrom(monday: LocalDate) = (0L..6L).map { monday.plusDays(it) }
 
-    private fun heightOf(minutes: Int) = minutes * 112f / 60f - 4f
+    private fun heightOf(minutes: Int) = minutes * 96f / 60f - 2f
 
     private fun task(
         id: String,
