@@ -921,6 +921,24 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `삭제 쓰기가 끝나기 전에 같은 할 일을 다시 지워도 한 번만 지운다`() = runTest {
+        val firstWrite = CompletableDeferred<String>()
+        coEvery { todoRepository.delete("p1") } coAnswers { firstWrite.await() }
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
+            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
+            firstWrite.complete(deletedAt)
+            val actionId = awaitUndo().actionId
+
+            expectNoEvents()
+            coVerify(exactly = 1) { todoRepository.delete("p1") }
+            vm.handleIntent(TodoContract.Intent.Undo(actionId))
+            coVerify(exactly = 1) { todoRepository.restore("p1", deletedAt) }
+        }
+    }
+
+    @Test
     fun `실행 취소 없이 스낵바가 닫히면 챗 자동 열기 조건을 다시 본다`() = runTest {
         val home = MutableStateFlow(listOf(parent))
         coEvery { todoRepository.hasTodayTodos() } returns false

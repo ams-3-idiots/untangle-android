@@ -67,6 +67,7 @@ internal class TodoViewModel @Inject constructor(
     private var addTodoInFlight = false
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
+    private val deletesInFlight = mutableSetOf<String>()
 
     init {
         todoRepository.observeHomeTasks()
@@ -334,11 +335,16 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.SwipeDelete -> {
                 dispatch(TodoContract.Event.SwipeClosed)
-                // 닫히는 버튼을 한 번 더 누르면 지울 행이 없는 삭제가 앞 삭제의 실행 취소를 밀어낸다.
-                if ((lastAction as? LastAction.Deleted)?.todoId == intent.id) return
+                // 닫히는 버튼을 한 번 더 누르면 지울 행이 없는 삭제가 앞 삭제의 실행 취소를 밀어낸다 — 앞 쓰기가 끝나기 전에도 막는다.
+                if (intent.id in deletesInFlight || (lastAction as? LastAction.Deleted)?.todoId == intent.id) return
+                deletesInFlight += intent.id
                 startAction { actionId ->
-                    LastAction.Deleted(actionId, intent.id, todoRepository.delete(intent.id)) to
-                        TodoContract.UndoMessage.Deleted
+                    val deletedAt = try {
+                        todoRepository.delete(intent.id)
+                    } finally {
+                        deletesInFlight -= intent.id
+                    }
+                    LastAction.Deleted(actionId, intent.id, deletedAt) to TodoContract.UndoMessage.Deleted
                 }
             }
 
