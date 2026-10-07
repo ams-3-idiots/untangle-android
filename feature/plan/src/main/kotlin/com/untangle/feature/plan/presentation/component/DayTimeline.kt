@@ -88,8 +88,9 @@ private val EdgeScrollBand = 48.dp
 private const val EDGE_DWELL_MS = 300L
 private val EdgeScrollSpeed = 320.dp
 internal const val DRAG_SOURCE_ALPHA = 0.3f
-internal val DropZoneStrokeWidth = 1.dp
-internal val DropZoneDash = 4.dp
+internal val DropZoneStrokeWidth = 1.5.dp
+internal val DropZoneDash = 6.dp
+internal val DropZoneGap = 4.dp
 
 @Composable
 internal fun DayTimeline(
@@ -316,7 +317,7 @@ private fun BlockItem(
             .offset(x = left, y = shown.topDp.dp)
             .size(width, shown.heightDp.dp)
             .graphicsLayer { alpha = if (isLifted) DRAG_SOURCE_ALPHA else 1f }
-            .then(if (isSelected) Modifier.raisedShadow(UntangleTheme.shapes.md, SELECTED_SHADOW_ALPHA) else Modifier),
+            .then(if (isSelected) Modifier.raisedShadow(UntangleTheme.shapes.xxs, SELECTED_SHADOW_ALPHA) else Modifier),
         dragModifier = when {
             block.isDraggable -> Modifier.blockDragGesture(
                 block = block,
@@ -415,7 +416,7 @@ private fun DropZone(drag: BlockDragState) {
     if (lifted == null || minute == null) return
 
     val color = UntangleTheme.colors.label.alternative
-    val shape = UntangleTheme.shapes.md
+    val shape = UntangleTheme.shapes.xxs
     Box(
         modifier = Modifier
             .offset(y = blockTopDp(minute).dp)
@@ -423,12 +424,13 @@ private fun DropZone(drag: BlockDragState) {
             .height(lifted.block.drawnAt(minute).heightDp.dp)
             .drawBehind {
                 val dash = DropZoneDash.toPx()
+                val gap = DropZoneGap.toPx()
                 drawOutline(
                     outline = shape.createOutline(size, layoutDirection, this),
                     color = color,
                     style = Stroke(
                         width = DropZoneStrokeWidth.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, gap)),
                     ),
                 )
             },

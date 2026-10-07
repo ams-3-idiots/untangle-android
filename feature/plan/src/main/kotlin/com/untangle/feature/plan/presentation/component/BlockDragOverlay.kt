@@ -106,7 +106,7 @@ private fun AnytimeCardLayer(
                 )
             }
             .width(widthDp)
-            .liftedShadow(AnytimeCardShape),
+            .liftedShadow(UntangleTheme.shapes.xxs),
     )
 }
 
@@ -132,7 +132,7 @@ private fun BlockLayer(
         modifier = Modifier
             .offset { blockTopLeft().round() }
             .size(widthDp, heightDp.dp)
-            .liftedShadow(UntangleTheme.shapes.md),
+            .liftedShadow(UntangleTheme.shapes.xxs),
     )
 
     if (!showsTimeLabels) return

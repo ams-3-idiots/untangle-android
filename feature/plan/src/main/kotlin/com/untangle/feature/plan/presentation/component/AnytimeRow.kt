@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -57,7 +56,6 @@ private val CardBarWidth = 4.dp
 private val CardCheckboxSize = 20.dp
 
 internal val AnytimeCardHeight = 34.dp
-internal val AnytimeCardShape = RoundedCornerShape(8.dp)
 internal val AnytimeCardEnd: Dp
     @Composable get() = UntangleTheme.dimens.gutter
 
@@ -75,7 +73,7 @@ internal fun AnytimeRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
-    val dropZoneShape = UntangleTheme.shapes.md
+    val dropZoneShape = UntangleTheme.shapes.xxs
     val dropZoneFill = colors.background.lightViolet
     val dropZoneStroke = colors.primary.light
     val hairline = UntangleTheme.dimens.hairline
@@ -89,6 +87,7 @@ internal fun AnytimeRow(
             .drawBehind {
                 if (drag.lifted?.fromAnytime == false && drag.placedStartMinute == null) {
                     val dash = DropZoneDash.toPx()
+                    val gap = DropZoneGap.toPx()
                     inset(
                         left = dropZoneInsetX.toPx(),
                         top = dropZoneInsetY.toPx(),
@@ -102,7 +101,7 @@ internal fun AnytimeRow(
                             color = dropZoneStroke,
                             style = Stroke(
                                 width = DropZoneStrokeWidth.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash)),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, gap)),
                             ),
                         )
                     }
@@ -224,7 +223,7 @@ internal fun AnytimeCard(
         modifier = modifier
             .fillMaxWidth()
             .height(AnytimeCardHeight)
-            .clip(AnytimeCardShape)
+            .clip(UntangleTheme.shapes.xxs)
             .clickable(onClick = onClick)
             .then(dragModifier)
             .background(colors.background.darkgray),
