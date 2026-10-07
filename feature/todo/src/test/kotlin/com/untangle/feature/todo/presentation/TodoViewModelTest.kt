@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.feature.todo.RecordingAnalyticsHelper
@@ -21,6 +22,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,6 +53,7 @@ class TodoViewModelTest {
     private val addTodo: AddTodoUseCase = mockk()
     private val saveTodoEdit = SaveTodoEditUseCase(todoRepository)
     private val analytics = RecordingAnalyticsHelper()
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
 
     private val parent = todo(
         id = "p1",
@@ -81,10 +84,12 @@ class TodoViewModelTest {
 
     private fun viewModel(
         home: Flow<List<Todo>> = flowOf(listOf(parent)),
+        doneHidden: Flow<Boolean> = flowOf(false),
         checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
         feedbackRepository: FeedbackRepository = mockk(relaxed = true),
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
+        every { todoRepository.observeDoneHidden() } returns doneHidden
         return TodoViewModel(
             addTodoUseCase = addTodo,
             toggleTodoUseCase = ToggleTodoUseCase(todoRepository),
@@ -94,6 +99,7 @@ class TodoViewModelTest {
             feedbackRepository = feedbackRepository,
             chatAutoOpenGate = ChatAutoOpenGate(),
             analyticsHelper = analytics,
+            crashReporter = crashReporter,
         )
     }
 
@@ -705,6 +711,75 @@ class TodoViewModelTest {
 
         vm.handleIntent(TodoContract.Intent.Enter)
         assertThat(analytics.ofType("task_list_viewed")).hasSize(2)
+    }
+
+    @Test
+    fun `저장된 숨김 값이 상태에 반영되고 바뀌면 따라간다`() = runTest {
+        val stored = MutableStateFlow(false)
+        val vm = viewModel(doneHidden = stored)
+        assertThat(vm.uiState.value.isDoneHidden).isFalse()
+
+        stored.value = true
+        assertThat(vm.uiState.value.isDoneHidden).isTrue()
+
+        stored.value = false
+        assertThat(vm.uiState.value.isDoneHidden).isFalse()
+    }
+
+    @Test
+    fun `숨김 전환은 현재 값의 반대를 저장하고 메뉴를 닫는다`() = runTest {
+        val stored = MutableStateFlow(false)
+        val vm = viewModel(doneHidden = stored)
+        vm.handleIntent(TodoContract.Intent.OpenMenu)
+        assertThat(vm.uiState.value.isMenuVisible).isTrue()
+
+        vm.handleIntent(TodoContract.Intent.ToggleDoneHidden)
+
+        coVerify(exactly = 1) { todoRepository.setDoneHidden(true) }
+        assertThat(vm.uiState.value.isMenuVisible).isFalse()
+
+        stored.value = true
+        vm.handleIntent(TodoContract.Intent.ToggleDoneHidden)
+
+        coVerify(exactly = 1) { todoRepository.setDoneHidden(false) }
+    }
+
+    @Test
+    fun `숨김 저장이 실패하면 상태는 그대로 두고 크래시 리포터에 남긴다`() = runTest {
+        val failure = IllegalStateException("disk full")
+        coEvery { todoRepository.setDoneHidden(any()) } throws failure
+        val vm = viewModel()
+
+        vm.handleIntent(TodoContract.Intent.ToggleDoneHidden)
+
+        assertThat(vm.uiState.value.isDoneHidden).isFalse()
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `완료한 할 일을 숨겨도 task_list_viewed의 visible_count는 저장된 수 전부다`() = runTest {
+        val vm = viewModel(
+            home = flowOf(listOf(parent, todo(id = "d1", status = TaskStatus.DONE))),
+            doneHidden = flowOf(true),
+        )
+
+        vm.handleIntent(TodoContract.Intent.Enter)
+
+        assertThat(analytics.single("task_list_viewed")["visible_count"]).isEqualTo(2)
+    }
+
+    @Test
+    fun `완료한 할 일만 남은 목록을 숨겨도 챗을 자동으로 열지 않는다`() = runTest {
+        val vm = viewModel(
+            home = flowOf(listOf(todo(id = "d1", status = TaskStatus.DONE))),
+            doneHidden = flowOf(true),
+        )
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+
+            expectNoEvents()
+        }
+        coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
     }
 
     private suspend fun ReceiveTurbine<TodoContract.SideEffect>.awaitUndo(): TodoContract.SideEffect.ShowUndo =
