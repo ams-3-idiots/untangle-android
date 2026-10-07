@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -39,6 +41,8 @@ internal fun PlanScreen(
     drag: BlockDragState = remember { BlockDragState() },
 ) {
     val colors = UntangleTheme.colors
+    // 블록을 끌거나 길이를 조절하는 동안 날짜 줄이 넘어가지 않는다.
+    val weekScrollEnabled by remember { derivedStateOf { !drag.isGesturing } }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -49,12 +53,15 @@ internal fun PlanScreen(
         ) {
             PlanHeader(
                 selectedDay = state.selectedDay,
+                onYearMonthClick = { onIntent(PlanContract.Intent.SelectDay(state.today)) },
                 onOpenSettings = { onIntent(PlanContract.Intent.OpenSettings) },
                 onOpenAdd = { onIntent(PlanContract.Intent.OpenAdd) },
             )
             WeekStrip(
-                days = state.weekDays,
+                state = state,
                 onSelectDay = { onIntent(PlanContract.Intent.SelectDay(it)) },
+                onShowWeek = { onIntent(PlanContract.Intent.ShowWeek(it)) },
+                userScrollEnabled = weekScrollEnabled,
                 modifier = Modifier.padding(top = SectionGap),
             )
             Box(

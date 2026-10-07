@@ -10,9 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,7 +33,13 @@ import com.untangle.core.ui.component.DayNumber
 import com.untangle.core.ui.component.labelRes
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.contract.PlanContract
+import com.untangle.feature.plan.presentation.util.WEEK_PAGE_COUNT
+import com.untangle.feature.plan.presentation.util.mondayOfWeekPage
+import com.untangle.feature.plan.presentation.util.weekPageOf
 import java.time.LocalDate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 
 // 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값(Gray500)이다.
 private val WeekdayLabelColor = Color(0xFF8C8CA0)
@@ -40,17 +50,42 @@ private val DotTopInCircle = 30.5.dp
 
 @Composable
 internal fun WeekStrip(
-    days: List<PlanContract.WeekDay>,
+    state: PlanContract.State,
     onSelectDay: (LocalDate) -> Unit,
+    onShowWeek: (LocalDate) -> Unit,
+    userScrollEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier = modifier.fillMaxWidth().padding(horizontal = UntangleTheme.dimens.space6)) {
-        for (day in days) {
-            WeekCell(
-                day = day,
-                onClick = { onSelectDay(day.date) },
-                modifier = Modifier.weight(1f),
-            )
+    val weekPage = weekPageOf(state.selectedDay)
+    val pagerState = rememberPagerState(initialPage = weekPage) { WEEK_PAGE_COUNT }
+
+    // 고른 날이 정본이다 — 알림 진입·연월 누르기로 바뀐 주는 애니메이션으로 따라가고, 스와이프로 멈춘 주는 되돌려 보낸다.
+    LaunchedEffect(pagerState, weekPage) {
+        if (pagerState.currentPage != weekPage) pagerState.animateScrollToPage(weekPage)
+    }
+    // rememberPagerState가 프로세스 데스 뒤 옛 페이지를 복원하는데 ViewModel은 오늘로 다시 시작하므로, 첫 방출은 보내지 않는다.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { if (pagerState.isScrollInProgress) null else pagerState.settledPage }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { onShowWeek(mondayOfWeekPage(it)) }
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        userScrollEnabled = userScrollEnabled,
+        modifier = modifier.fillMaxWidth(),
+    ) { page ->
+        // 가장자리 여백은 페이지 안쪽에 둬야 옆 주가 화면 끝에서 밀려 들어온다.
+        Row(modifier = Modifier.fillMaxWidth().padding(horizontal = UntangleTheme.dimens.space6)) {
+            for (day in state.weekDaysOf(mondayOfWeekPage(page))) {
+                WeekCell(
+                    day = day,
+                    onClick = { onSelectDay(day.date) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
@@ -115,7 +150,7 @@ private fun WeekStripPreviewFrame(selectedDay: LocalDate) {
         datesWithTasks = setOf(PreviewToday.minusDays(2), PreviewToday, PreviewToday.plusDays(2)),
     )
     UntangleTheme {
-        WeekStrip(days = state.weekDays, onSelectDay = {})
+        WeekStrip(state = state, onSelectDay = {}, onShowWeek = {}, userScrollEnabled = true)
     }
 }
 
