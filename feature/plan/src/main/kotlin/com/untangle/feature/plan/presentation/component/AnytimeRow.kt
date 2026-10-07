@@ -47,7 +47,7 @@ import com.untangle.feature.plan.presentation.contract.toLiftedBlock
 import java.time.LocalTime
 
 private val RowHorizontalPadding = 24.dp
-private val RowVerticalPadding = 8.dp
+private val RowVerticalPadding = 4.dp
 private val LeadWidth = 56.dp
 private val LeadHeight = 34.dp
 private val ToggleSize = 28.dp

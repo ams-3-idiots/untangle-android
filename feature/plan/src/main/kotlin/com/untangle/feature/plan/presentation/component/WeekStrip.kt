@@ -127,7 +127,6 @@ private fun WeekCell(
             day = day.date.dayOfMonth,
             selected = day.isSelected,
             isToday = day.isToday,
-            isPast = day.isPast,
         ) {
             if (day.hasDot) {
                 Box(

@@ -1492,7 +1492,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `날짜 줄은 수요일이면 그 주 월요일부터 일요일이고 어제까지가 지난 날이다`() {
+    fun `날짜 줄은 수요일이면 그 주 월요일부터 일요일이다`() {
         today = LocalDate.of(2026, 10, 7)
         val viewModel = viewModel(day = today)
 
@@ -1500,7 +1500,6 @@ class PlanViewModelTest {
 
         assertThat(week.map { it.date }).containsExactlyElementsIn(weekFrom(LocalDate.of(2026, 10, 5))).inOrder()
         assertThat(week.filter { it.isToday }.map { it.date }).containsExactly(today)
-        assertThat(week.filter { it.isPast }.map { it.date }).containsExactly(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 6))
         assertThat(week.filter { it.isSelected }.map { it.date }).containsExactly(today)
         verify(exactly = 1) { repository.observeDaysWithTasks(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 10, 18)) }
     }
@@ -1536,7 +1535,6 @@ class PlanViewModelTest {
         assertThat(viewModel.state.selectedDay).isEqualTo(sunday)
         assertThat(viewModel.visibleWeek.map { it.date }).containsExactlyElementsIn(weekFrom(LocalDate.of(2026, 9, 28))).inOrder()
         assertThat(viewModel.visibleWeek.single { it.isSelected }.date).isEqualTo(sunday)
-        assertThat(viewModel.visibleWeek.all { it.isPast }).isTrue()
         verify(exactly = 1) { repository.observeDaysWithTasks(any(), any()) }
     }
 
@@ -1635,7 +1633,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `옆 주의 날짜 줄에도 점과 지난 날 표시가 있다`() {
+    fun `옆 주의 날짜 줄에도 점이 있다`() {
         today = LocalDate.of(2026, 10, 7)
         val viewModel = viewModel(day = today)
         val lastThursday = LocalDate.of(2026, 10, 1)
@@ -1646,9 +1644,8 @@ class PlanViewModelTest {
         val nextWeek = viewModel.state.weekDaysOf(LocalDate.of(2026, 10, 12))
 
         assertThat(lastWeek.filter { it.hasDot }.map { it.date }).containsExactly(lastThursday)
-        assertThat(lastWeek.all { it.isPast }).isTrue()
         assertThat(nextWeek.filter { it.hasDot }.map { it.date }).containsExactly(nextTuesday)
-        assertThat(nextWeek.none { it.isPast || it.isToday || it.isSelected }).isTrue()
+        assertThat(nextWeek.none { it.isToday || it.isSelected }).isTrue()
     }
 
     @Test
@@ -2382,7 +2379,6 @@ class PlanViewModelTest {
 
         assertThat(viewModel.visibleWeek.first().date).isEqualTo(DAY.minusWeeks(1))
         assertThat(viewModel.visibleWeek.single { it.isSelected }.date).isEqualTo(lastFriday)
-        assertThat(viewModel.visibleWeek.all { it.isPast }).isTrue()
     }
 
     @Test
