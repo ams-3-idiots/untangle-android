@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -96,13 +97,13 @@ internal fun DumpCardView(
                                 today = today,
                             )
                             if (dateLine != null) {
-                                Text(
-                                    text = dateLine,
-                                    style = UntangleTheme.typography.caption1.copy(fontSize = 13.sp),
-                                    color = colors.label.neutral,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                val dateStyle = UntangleTheme.typography.caption1.copy(fontSize = 13.sp)
+                                // 한 줄에 다 들어가지 않으면 시각을 통째로 둘째 줄로 내린다.
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    dateLine.toList().filterNotNull().forEach {
+                                        Text(text = it, style = dateStyle, color = colors.label.neutral)
+                                    }
+                                }
                             }
                         }
                     }

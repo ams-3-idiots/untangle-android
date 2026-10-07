@@ -15,7 +15,7 @@ internal fun Context.plannedDateLine(
     plannedTime: String?,
     estimatedMinutes: Int?,
     today: LocalDate,
-): String? {
+): Pair<String, String?>? {
     val date = plannedFor.toPlannedDateOrNull() ?: return null
     val weekday = getString(date.dayOfWeek.labelRes())
     val dateText = if (date.year == today.year) {
@@ -23,7 +23,7 @@ internal fun Context.plannedDateLine(
     } else {
         getString(R.string.chat_card_date_year_month_day, date.year, date.monthValue, date.dayOfMonth, weekday)
     }
-    val start = plannedTime.toPlannedTimeOrNull() ?: return dateText
+    val start = plannedTime.toPlannedTimeOrNull() ?: return dateText to null
     val end = estimatedMinutes?.takeIf { it > 0 }?.let { start.plusMinutes(it.toLong()) }
     val timeText = when {
         end == null -> clockLabel(start)
@@ -34,5 +34,5 @@ internal fun Context.plannedDateLine(
         )
         else -> getString(R.string.chat_card_time_range, clockLabel(start), clockLabel(end))
     }
-    return getString(R.string.chat_card_date_with_time, dateText, timeText)
+    return dateText to timeText
 }
