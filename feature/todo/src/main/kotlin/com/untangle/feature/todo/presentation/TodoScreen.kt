@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -166,6 +167,16 @@ private fun TodoListBody(
         if (!swipeOpen) return@LaunchedEffect
         snapshotFlow { listState.isScrollInProgress }.first { it }
         onIntent(TodoContract.Intent.CloseSwipe)
+    }
+    // LazyColumn은 보이던 첫 카드를 붙잡아 그 위에 들어온 카드를 화면 밖에 둔다 — 맨 위를 보던 중
+    // 되돌린 할 일이 맨 위로 돌아오면 보이게 한다. 효과로 미루면 이미 측정이 끝나 늦으므로 컴포지션에서 요청한다.
+    val firstId = home.items.firstOrNull()?.id
+    val shownFirst = remember { arrayOf(firstId) }
+    if (shownFirst[0] != firstId) {
+        shownFirst[0] = firstId
+        Snapshot.withoutReadObservation {
+            if (!listState.canScrollBackward) listState.requestScrollToItem(0)
+        }
     }
     LazyColumn(
         state = listState,
