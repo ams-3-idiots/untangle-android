@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
@@ -36,6 +37,7 @@ fun TodoRoute(
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val undoLabel = stringResource(R.string.todo_snackbar_undo)
 
     // 진입마다 여기서 보낸다 — ViewModel은 백스택 엔트리와 함께 살아남아 init으로는 재진입을 못 본다.
     LaunchedEffect(Unit) {
@@ -95,7 +97,6 @@ fun TodoRoute(
                 is TodoContract.SideEffect.ShowUndo -> {
                     undoJob?.cancel()
                     val text = effect.message.resolve(context)
-                    val undoLabel = context.getString(R.string.todo_snackbar_undo)
                     undoJob = launch {
                         var undone = false
                         try {
