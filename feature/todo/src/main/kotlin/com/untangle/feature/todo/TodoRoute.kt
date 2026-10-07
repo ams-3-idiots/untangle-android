@@ -123,7 +123,7 @@ fun TodoRoute(
 }
 
 private fun TodoContract.UndoMessage.resolve(context: Context): String = when (this) {
-    TodoContract.UndoMessage.Deleted -> context.getString(R.string.todo_snackbar_deleted)
+    is TodoContract.UndoMessage.Deleted -> context.getString(R.string.todo_snackbar_deleted)
     is TodoContract.UndoMessage.Moved -> {
         // 받침이 ㄹ이 아닌 요일(목·금) 뒤에는 "으로", 나머지(ㄹ 받침인 월·일 포함)는 "로"가 붙는다.
         val movedRes = when (day.dayOfWeek) {

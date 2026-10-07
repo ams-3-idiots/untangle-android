@@ -329,16 +329,16 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.ConfirmDateSheet -> {
                 val todo = currentState.items.firstOrNull { it.id == currentState.dateSheetTodoId }
                 dispatch(TodoContract.Event.DateSheetClosed)
-                todo?.let { moveToDay(it, intent.day, intent.startTime, intent.remindBeforeMinutes) }
+                moveToDay(listOfNotNull(todo), intent.day, intent.startTime, intent.remindBeforeMinutes)
             }
 
             is TodoContract.Intent.SwipeDelete -> {
                 dispatch(TodoContract.Event.SwipeClosed)
                 // 닫히는 버튼을 한 번 더 누르면 지울 행이 없는 삭제가 앞 삭제의 실행 취소를 밀어낸다.
-                if ((lastAction as? LastAction.Deleted)?.todoId == intent.id) return
+                if ((lastAction as? LastAction.Deleted)?.todoIds?.contains(intent.id) == true) return
                 startAction { actionId ->
-                    LastAction.Deleted(actionId, intent.id, todoRepository.delete(intent.id)) to
-                        TodoContract.UndoMessage.Deleted
+                    LastAction.Deleted(actionId, listOf(intent.id), todoRepository.delete(intent.id)) to
+                        TodoContract.UndoMessage.Deleted(count = 1)
                 }
             }
 
@@ -353,19 +353,25 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
-    private fun moveToDay(todo: Todo, day: LocalDate, startTime: LocalTime?, remindBeforeMinutes: Int?) {
-        val remindAt = if (startTime == null) {
-            // 시작 시각이 없으면 알림 시각의 기준이 없어 지금 알림을 그대로 둔다.
-            todo.remindAt
-        } else {
-            remindBeforeMinutes?.let { day.atWallClock(startTime).minus(Duration.ofMinutes(it.toLong())) }
+    private fun moveToDay(todos: List<Todo>, day: LocalDate, startTime: LocalTime?, remindBeforeMinutes: Int?) {
+        if (todos.isEmpty()) return
+        val remindAts = todos.associate { todo ->
+            todo.id to if (startTime == null) {
+                // 시작 시각이 없으면 알림 시각의 기준이 없어 지금 알림을 그대로 둔다.
+                todo.remindAt
+            } else {
+                remindBeforeMinutes?.let { day.atWallClock(startTime).minus(Duration.ofMinutes(it.toLong())) }
+            }
         }
         startAction { actionId ->
-            val saved = todoRepository.setSchedule(todo.id, day, startTime, remindAt)
-            val remindAtAfter = remindAt.takeIf { saved }
-            analyticsHelper.logReminderChanged(todo.id, todo.isSample, before = todo.remindAt, after = remindAtAfter)
-            LastAction.Moved(actionId, todo.id, todo.isSample, todo.remindAt, remindAtAfter) to
-                TodoContract.UndoMessage.Moved(day, isReminderRejected = !saved)
+            val rejected = todoRepository.setSchedules(day, startTime, remindAts)
+            val moved = todos.map { todo ->
+                val remindAtAfter = remindAts.getValue(todo.id).takeIf { todo.id !in rejected }
+                analyticsHelper.logReminderChanged(todo.id, todo.isSample, before = todo.remindAt, after = remindAtAfter)
+                MovedTodo(todo.id, todo.isSample, todo.remindAt, remindAtAfter)
+            }
+            LastAction.Moved(actionId, moved) to
+                TodoContract.UndoMessage.Moved(day, isReminderRejected = rejected.isNotEmpty(), count = todos.size)
         }
     }
 
@@ -392,20 +398,27 @@ internal class TodoViewModel @Inject constructor(
             withContext(NonCancellable) {
                 when (action) {
                     is LastAction.Moved -> {
-                        val saved = todoRepository.setSchedule(action.todoId, null, null, action.remindAtBefore)
-                        analyticsHelper.logReminderChanged(
-                            action.todoId,
-                            action.isSample,
-                            before = action.remindAtAfter,
-                            after = action.remindAtBefore.takeIf { saved },
+                        val rejected = todoRepository.setSchedules(
+                            null,
+                            null,
+                            action.todos.associate { it.todoId to it.remindAtBefore },
                         )
+                        action.todos.forEach { moved ->
+                            analyticsHelper.logReminderChanged(
+                                moved.todoId,
+                                moved.isSample,
+                                before = moved.remindAtAfter,
+                                after = moved.remindAtBefore.takeIf { moved.todoId !in rejected },
+                            )
+                        }
                     }
-                    is LastAction.Deleted -> todoRepository.restore(action.todoId, action.deletedAt)
+                    is LastAction.Deleted -> todoRepository.restoreAll(action.todoIds, action.deletedAt)
                 }
             }
-            // 되돌린 행이 홈 방출에 다시 보인 뒤에 비운다 — 먼저 비우면 아직 빈 홈이 챗을 연다.
+            // 되돌린 행이 하나라도 홈 방출에 다시 보인 뒤에 비운다 — 먼저 비우면 아직 빈 홈이 챗을 연다.
+            // 일괄 되살리기는 한 트랜잭션이라 방출 하나에 모두 실린다.
             withTimeoutOrNull(UNDO_REAPPEAR_TIMEOUT_MS) {
-                uiState.first { state -> state.items.any { it.id == action.todoId } }
+                uiState.first { state -> state.items.any { it.id in action.todoIds } }
             }
             if (currentState.undoActionId == actionId) dispatch(TodoContract.Event.UndoActionChanged(null))
         }
@@ -763,20 +776,23 @@ internal class TodoViewModel @Inject constructor(
 
 private sealed interface LastAction {
     val id: Long
-    val todoId: String
+    val todoIds: List<String>
 
-    /** [remindAtAfter]는 쓰기가 실제로 남긴 알림이다 — 지난 시각이라 거절되면 null(알림이 해제된다). */
-    data class Moved(
-        override val id: Long,
-        override val todoId: String,
-        val isSample: Boolean,
-        val remindAtBefore: Instant?,
-        val remindAtAfter: Instant?,
-    ) : LastAction
+    data class Moved(override val id: Long, val todos: List<MovedTodo>) : LastAction {
+        override val todoIds: List<String> = todos.map { it.todoId }
+    }
 
     data class Deleted(
         override val id: Long,
-        override val todoId: String,
+        override val todoIds: List<String>,
         val deletedAt: String,
     ) : LastAction
 }
+
+/** [remindAtAfter]는 쓰기가 실제로 남긴 알림이다 — 지난 시각이라 거절되면 null(알림이 해제된다). */
+private data class MovedTodo(
+    val todoId: String,
+    val isSample: Boolean,
+    val remindAtBefore: Instant?,
+    val remindAtAfter: Instant?,
+)

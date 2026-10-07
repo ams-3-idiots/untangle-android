@@ -180,9 +180,9 @@ internal interface TodoContract {
 
     sealed interface UndoMessage {
 
-        data class Moved(val day: LocalDate, val isReminderRejected: Boolean) : UndoMessage
+        data class Moved(val day: LocalDate, val isReminderRejected: Boolean, val count: Int) : UndoMessage
 
-        data object Deleted : UndoMessage
+        data class Deleted(val count: Int) : UndoMessage
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {

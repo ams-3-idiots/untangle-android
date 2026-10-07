@@ -111,19 +111,6 @@ internal class TodoRepositoryImpl internal constructor(
         return true
     }
 
-    override suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean {
-        val now = utcNowIsoMillis()
-        return transactionRunner.run {
-            // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
-            // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
-            val isRejected = remindAt != null && remindAt.isBefore(clock.instant()) &&
-                remindAt != dao.getTask(id)?.remindAt.toInstantOrNull()
-            dao.setPlannedDateTime(id, day?.toString(), startTime?.toPlannedTimeKey(), now)
-            dao.setRemindAt(id, remindAt?.toUtcIsoMillis().takeUnless { isRejected }, now)
-            !isRejected
-        }
-    }
-
     override suspend fun setSchedules(
         day: LocalDate?,
         startTime: LocalTime?,
@@ -165,10 +152,6 @@ internal class TodoRepositoryImpl internal constructor(
         val now = utcNowIsoMillis()
         dao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
         return now
-    }
-
-    override suspend fun restore(id: String, deletedAt: String) {
-        dao.restoreSoftDeleted(id, deletedAt = deletedAt, updatedAt = utcNowIsoMillis())
     }
 
     override suspend fun deleteAll(ids: List<String>): String {

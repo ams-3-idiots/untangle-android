@@ -70,7 +70,7 @@ class TodoViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        coEvery { todoRepository.setSchedule(any(), any(), any(), any()) } returns true
+        coEvery { todoRepository.setSchedules(any(), any(), any()) } returns emptySet()
         coEvery { todoRepository.delete(any()) } returns deletedAt
     }
 
@@ -726,10 +726,10 @@ class TodoViewModelTest {
             vm.confirmDateSheet("p1", startTime = start, remindBeforeMinutes = 10)
 
             val remindAt = day.atWallClock(start).minus(Duration.ofMinutes(10))
-            coVerify(exactly = 1) { todoRepository.setSchedule(any(), any(), any(), any()) }
-            coVerify { todoRepository.setSchedule("p1", day, start, remindAt) }
+            coVerify(exactly = 1) { todoRepository.setSchedules(any(), any(), any()) }
+            coVerify { todoRepository.setSchedules(day, start, mapOf("p1" to remindAt)) }
             assertThat(vm.uiState.value.dateSheetTodoId).isNull()
-            assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Moved(day, isReminderRejected = false))
+            assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Moved(day, isReminderRejected = false, count = 1))
         }
     }
 
@@ -739,7 +739,7 @@ class TodoViewModelTest {
 
         vm.confirmDateSheet("p1", startTime = null, remindBeforeMinutes = 10)
 
-        coVerify(exactly = 1) { todoRepository.setSchedule("p1", day, null, remindedAt) }
+        coVerify(exactly = 1) { todoRepository.setSchedules(day, null, mapOf("p1" to remindedAt)) }
     }
 
     @Test
@@ -748,17 +748,17 @@ class TodoViewModelTest {
 
         vm.confirmDateSheet("p1", startTime = start, remindBeforeMinutes = null)
 
-        coVerify(exactly = 1) { todoRepository.setSchedule("p1", day, start, null) }
+        coVerify(exactly = 1) { todoRepository.setSchedules(day, start, mapOf("p1" to null)) }
     }
 
     @Test
     fun `알림이 거절되면 지난 알림 문구를 단다`() = runTest {
-        coEvery { todoRepository.setSchedule(any(), any(), any(), any()) } returns false
+        coEvery { todoRepository.setSchedules(any(), any(), any()) } answers { thirdArg<Map<String, Instant?>>().keys }
         val vm = viewModel()
         vm.sideEffect.test {
             vm.confirmDateSheet("p1", startTime = start, remindBeforeMinutes = 10)
 
-            assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Moved(day, isReminderRejected = true))
+            assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Moved(day, isReminderRejected = true, count = 1))
         }
     }
 
@@ -772,7 +772,7 @@ class TodoViewModelTest {
             coVerify(exactly = 1) { todoRepository.delete("p1") }
             assertThat(vm.uiState.value.swipeOpenId).isNull()
             assertThat(vm.uiState.value.edit).isNull()
-            assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Deleted)
+            assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Deleted(count = 1))
         }
     }
 
@@ -786,8 +786,8 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.Undo(actionId))
             vm.handleIntent(TodoContract.Intent.Undo(actionId))
 
-            coVerify(exactly = 1) { todoRepository.setSchedule("p1", null, null, remindedAt) }
-            coVerify(exactly = 2) { todoRepository.setSchedule(any(), any(), any(), any()) }
+            coVerify(exactly = 1) { todoRepository.setSchedules(null, null, mapOf("p1" to remindedAt)) }
+            coVerify(exactly = 2) { todoRepository.setSchedules(any(), any(), any()) }
             assertThat(vm.uiState.value.undoActionId).isNull()
         }
     }
@@ -802,7 +802,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.Undo(actionId))
             vm.handleIntent(TodoContract.Intent.Undo(actionId))
 
-            coVerify(exactly = 1) { todoRepository.restore("p1", deletedAt) }
+            coVerify(exactly = 1) { todoRepository.restoreAll(listOf("p1"), deletedAt) }
         }
     }
 
@@ -817,12 +817,12 @@ class TodoViewModelTest {
 
             vm.handleIntent(TodoContract.Intent.Undo(moved))
 
-            coVerify(exactly = 1) { todoRepository.setSchedule(any(), any(), any(), any()) }
-            coVerify(exactly = 0) { todoRepository.restore(any(), any()) }
+            coVerify(exactly = 1) { todoRepository.setSchedules(any(), any(), any()) }
+            coVerify(exactly = 0) { todoRepository.restoreAll(any(), any()) }
 
             vm.handleIntent(TodoContract.Intent.Undo(deleted))
 
-            coVerify(exactly = 1) { todoRepository.restore("p2", deletedAt) }
+            coVerify(exactly = 1) { todoRepository.restoreAll(listOf("p2"), deletedAt) }
         }
     }
 
@@ -841,7 +841,7 @@ class TodoViewModelTest {
 
             expectNoEvents()
             vm.handleIntent(TodoContract.Intent.Undo(second - 1))
-            coVerify(exactly = 0) { todoRepository.restore(any(), any()) }
+            coVerify(exactly = 0) { todoRepository.restoreAll(any(), any()) }
             assertThat(vm.uiState.value.undoActionId).isEqualTo(second)
         }
     }
@@ -916,7 +916,7 @@ class TodoViewModelTest {
             expectNoEvents()
             coVerify(exactly = 1) { todoRepository.delete("p1") }
             vm.handleIntent(TodoContract.Intent.Undo(actionId))
-            coVerify(exactly = 1) { todoRepository.restore("p1", deletedAt) }
+            coVerify(exactly = 1) { todoRepository.restoreAll(listOf("p1"), deletedAt) }
         }
     }
 
