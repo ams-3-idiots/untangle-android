@@ -36,6 +36,7 @@ class UserPreferencesDataSourceTest {
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
         val PLAN_ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
+        val TODO_DONE_HIDDEN = booleanPreferencesKey("todoDoneHidden")
 
         val SESSION = StoredSession(
             accessToken = "access-1",
@@ -99,6 +100,18 @@ class UserPreferencesDataSourceTest {
     }
 
     @Test
+    fun todoDoneHidden_roundTripsUnderItsWireKey() = runTest {
+        assertThat(source.todoDoneHidden.first()).isFalse()
+
+        source.setTodoDoneHidden(true)
+        assertThat(source.todoDoneHidden.first()).isTrue()
+        assertThat(dataStore.data.first()[TODO_DONE_HIDDEN]).isTrue()
+
+        source.setTodoDoneHidden(false)
+        assertThat(source.todoDoneHidden.first()).isFalse()
+    }
+
+    @Test
     fun legacySession_readsTheRawTokenKeys() = runTest {
         dataStore.edit {
             it[ACCESS_TOKEN] = "access-1"
@@ -145,6 +158,7 @@ class UserPreferencesDataSourceTest {
         source.setFeedbackPromptDay("2026-08-05")
         source.setFeedbackPromptClosed()
         source.setPlanAnytimeCollapsed(true)
+        source.setTodoDoneHidden(true)
         source.markTaskSyncSuccess(accountId = "user-1", at = "2026-10-05T00:00:00.000Z")
 
         source.clearLegacySession()
@@ -156,6 +170,7 @@ class UserPreferencesDataSourceTest {
         assertThat(prefs[FEEDBACK_PROMPT_DAY]).isEqualTo("2026-08-05")
         assertThat(prefs[FEEDBACK_PROMPT_CLOSED]).isTrue()
         assertThat(prefs[PLAN_ANYTIME_COLLAPSED]).isTrue()
+        assertThat(prefs[TODO_DONE_HIDDEN]).isTrue()
         assertThat(source.lastSyncedAccountId.first()).isEqualTo("user-1")
         assertThat(source.lastSyncSuccessAt.first()).isEqualTo("2026-10-05T00:00:00.000Z")
     }
@@ -168,6 +183,17 @@ class UserPreferencesDataSourceTest {
         source.clearPlanAnytimeCollapsed()
 
         assertThat(dataStore.data.first()[PLAN_ANYTIME_COLLAPSED]).isNull()
+        assertThat(source.feedbackPromptDay.first()).isEqualTo("2026-08-05")
+    }
+
+    @Test
+    fun clearTodoDoneHidden_removesOnlyThatKey() = runTest {
+        source.setTodoDoneHidden(true)
+        source.setFeedbackPromptDay("2026-08-05")
+
+        source.clearTodoDoneHidden()
+
+        assertThat(dataStore.data.first()[TODO_DONE_HIDDEN]).isNull()
         assertThat(source.feedbackPromptDay.first()).isEqualTo("2026-08-05")
     }
 

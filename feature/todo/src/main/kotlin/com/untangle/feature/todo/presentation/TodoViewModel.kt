@@ -1,8 +1,10 @@
 package com.untangle.feature.todo.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatRoute
@@ -59,6 +61,7 @@ internal class TodoViewModel @Inject constructor(
     private val feedbackRepository: FeedbackRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
     private val analyticsHelper: AnalyticsHelper,
+    private val crashReporter: CrashReporter,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
     /** plain map으로 충분한 이유: 모든 접근이 메인 디스패처(인텐트 처리 + [viewModelScope] 재개)다. */
@@ -72,6 +75,10 @@ internal class TodoViewModel @Inject constructor(
     init {
         todoRepository.observeHomeTasks()
             .map(TodoContract.Event::HomeLoaded)
+            .onEach(::dispatch)
+            .launchIn(viewModelScope)
+        todoRepository.observeDoneHidden()
+            .map(TodoContract.Event::DoneHiddenLoaded)
             .onEach(::dispatch)
             .launchIn(viewModelScope)
     }
@@ -164,6 +171,11 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.CloseMenu ->
                 dispatch(TodoContract.Event.MenuClosed)
+
+            TodoContract.Intent.ToggleDoneHidden -> {
+                dispatch(TodoContract.Event.MenuClosed)
+                toggleDoneHidden()
+            }
 
             TodoContract.Intent.OpenSettings -> {
                 dispatch(TodoContract.Event.MenuClosed)
@@ -507,6 +519,15 @@ internal class TodoViewModel @Inject constructor(
 
     private fun statusOf(isDone: Boolean) = if (isDone) TaskStatus.DONE else TaskStatus.ACTIVE
 
+    // 상태는 스토어 관찰(DoneHiddenLoaded)로만 바뀐다 — 낙관적 갱신 없음.
+    private fun toggleDoneHidden() {
+        val hidden = !currentState.isDoneHidden
+        viewModelScope.launch {
+            runCatchingCancellable { todoRepository.setDoneHidden(hidden) }
+                .onFailure { crashReporter.recordException(it) }
+        }
+    }
+
     private fun onToggleDone(todo: Todo) {
         if (todo.status != TaskStatus.ACTIVE) {
             viewModelScope.launch {
@@ -666,6 +687,8 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
+
+            is TodoContract.Event.DoneHiddenLoaded -> state.copy(isDoneHidden = event.hidden)
 
             is TodoContract.Event.ExpandToggled -> state.updateSuccess {
                 it.copy(
