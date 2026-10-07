@@ -83,7 +83,7 @@ private val NowDotSize = 8.dp
 private val TimelineHeight = minutesToDp(MINUTES_PER_DAY).dp
 private const val HOURS_PER_DAY = MINUTES_PER_DAY / 60
 
-// 끄는 블록의 자동 스크롤과 옮길 자리 점선은 Figma에 없는 값이다.
+// 끄는 블록의 자동 스크롤만 Figma에 없는 동작 값이다.
 private val EdgeScrollBand = 48.dp
 private const val EDGE_DWELL_MS = 300L
 private val EdgeScrollSpeed = 320.dp
