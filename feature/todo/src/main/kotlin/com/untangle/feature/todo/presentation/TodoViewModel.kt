@@ -1,8 +1,10 @@
 package com.untangle.feature.todo.presentation
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatRoute
@@ -59,6 +61,7 @@ internal class TodoViewModel @Inject constructor(
     private val feedbackRepository: FeedbackRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
     private val analyticsHelper: AnalyticsHelper,
+    private val crashReporter: CrashReporter,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
     /** plain map으로 충분한 이유: 모든 접근이 메인 디스패처(인텐트 처리 + [viewModelScope] 재개)다. */
@@ -67,10 +70,15 @@ internal class TodoViewModel @Inject constructor(
     private var addTodoInFlight = false
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
+    private val deletesInFlight = mutableSetOf<String>()
 
     init {
         todoRepository.observeHomeTasks()
             .map(TodoContract.Event::HomeLoaded)
+            .onEach(::dispatch)
+            .launchIn(viewModelScope)
+        todoRepository.observeDoneHidden()
+            .map(TodoContract.Event::DoneHiddenLoaded)
             .onEach(::dispatch)
             .launchIn(viewModelScope)
     }
@@ -166,6 +174,11 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.CloseMenu ->
                 dispatch(TodoContract.Event.MenuClosed)
+
+            TodoContract.Intent.ToggleDoneHidden -> {
+                dispatch(TodoContract.Event.MenuClosed)
+                toggleDoneHidden()
+            }
 
             TodoContract.Intent.OpenSettings -> {
                 dispatch(TodoContract.Event.MenuClosed)
@@ -345,12 +358,9 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.SwipeDelete -> {
                 dispatch(TodoContract.Event.SwipeClosed)
-                // 닫히는 버튼을 한 번 더 누르면 지울 행이 없는 삭제가 앞 삭제의 실행 취소를 밀어낸다.
-                if ((lastAction as? LastAction.Deleted)?.todoIds?.contains(intent.id) == true) return
-                startAction { actionId ->
-                    LastAction.Deleted(actionId, listOf(intent.id), todoRepository.delete(intent.id)) to
-                        TodoContract.UndoMessage.Deleted(count = 1)
-                }
+                // 닫히는 버튼을 한 번 더 누르면 지울 행이 없는 삭제가 앞 삭제의 실행 취소를 밀어낸다 — 앞 쓰기가 끝나기 전에도 막는다.
+                if (intent.id in deletesInFlight || (lastAction as? LastAction.Deleted)?.todoIds?.contains(intent.id) == true) return
+                startDelete(listOf(intent.id)) { todoRepository.delete(intent.id) }
             }
 
             is TodoContract.Intent.Undo ->
@@ -373,7 +383,7 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.ToggleSelected -> {
                 val selected = currentState.selectedIds ?: return
-                if (currentState.items.none { it.id == intent.id }) return
+                if (currentState.visibleItems.none { it.id == intent.id }) return
                 dispatch(
                     TodoContract.Event.SelectionChanged(
                         if (intent.id in selected) selected - intent.id else selected + intent.id,
@@ -383,7 +393,7 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.ToggleSelectAll -> {
                 val selected = currentState.selectedIds ?: return
-                val visible = currentState.items.map { it.id }.toSet()
+                val visible = currentState.visibleItems.map { it.id }.toSet()
                 dispatch(
                     TodoContract.Event.SelectionChanged(
                         if (selected.containsAll(visible)) emptySet() else visible,
@@ -401,10 +411,7 @@ internal class TodoViewModel @Inject constructor(
                 if (ids.isEmpty()) return
                 // 끝낸 뒤에 쓴다 — 실행 취소 스낵바가 돌아온 하단 바 위에 뜨게.
                 dispatch(TodoContract.Event.SelectionEnded)
-                startAction { actionId ->
-                    LastAction.Deleted(actionId, ids, todoRepository.deleteAll(ids)) to
-                        TodoContract.UndoMessage.Deleted(count = ids.size)
-                }
+                startDelete(ids) { todoRepository.deleteAll(ids) }
             }
         }
     }
@@ -444,6 +451,18 @@ internal class TodoViewModel @Inject constructor(
             if (currentState.undoActionId != actionId) return@launch
             lastAction = action
             setSideEffect(TodoContract.SideEffect.ShowUndo(actionId, message))
+        }
+    }
+
+    private fun startDelete(ids: List<String>, write: suspend () -> String) {
+        deletesInFlight += ids
+        startAction { actionId ->
+            val deletedAt = try {
+                write()
+            } finally {
+                deletesInFlight -= ids.toSet()
+            }
+            LastAction.Deleted(actionId, ids, deletedAt) to TodoContract.UndoMessage.Deleted(count = ids.size)
         }
     }
 
@@ -569,6 +588,15 @@ internal class TodoViewModel @Inject constructor(
     }
 
     private fun statusOf(isDone: Boolean) = if (isDone) TaskStatus.DONE else TaskStatus.ACTIVE
+
+    // 상태는 스토어 관찰(DoneHiddenLoaded)로만 바뀐다 — 낙관적 갱신 없음.
+    private fun toggleDoneHidden() {
+        val hidden = !currentState.isDoneHidden
+        viewModelScope.launch {
+            runCatchingCancellable { todoRepository.setDoneHidden(hidden) }
+                .onFailure { crashReporter.recordException(it) }
+        }
+    }
 
     private fun onToggleDone(todo: Todo) {
         if (todo.status != TaskStatus.ACTIVE) {
@@ -700,11 +728,7 @@ internal class TodoViewModel @Inject constructor(
                     edit = state.edit?.takeIf { edit -> event.todos.any { it.id == edit.origin.id } },
                     swipeOpenId = state.swipeOpenId?.takeIf { id -> event.todos.any { it.id == id } },
                     dateSheetTodoId = state.dateSheetTodoId?.takeIf { id -> event.todos.any { it.id == id } },
-                    // 목록이 비면 고를 것이 없어 선택 모드를 끝내고, 아니면 사라진 id만 뺀다.
-                    selectedIds = state.selectedIds?.takeIf { event.todos.isNotEmpty() }
-                        ?.filterTo(mutableSetOf()) { id -> event.todos.any { it.id == id } },
-                    isSelectionDateSheetVisible = state.isSelectionDateSheetVisible && event.todos.isNotEmpty(),
-                )
+                ).pruneSelection()
             }
 
             is TodoContract.Event.CompletionStarted ->
@@ -737,6 +761,8 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
+
+            is TodoContract.Event.DoneHiddenLoaded -> state.copy(isDoneHidden = event.hidden).pruneSelection()
 
             is TodoContract.Event.ExpandToggled -> state.updateSuccess {
                 it.copy(
@@ -837,6 +863,14 @@ internal class TodoViewModel @Inject constructor(
         is TodoContract.Intent.SwipeDelete,
         -> true
         else -> false
+    }
+
+    /** 선택은 그려진 행 안에만 둔다(숨긴 완료 할 일이 모르게 지워지지 않게). 그릴 행이 없으면 모드를 끝낸다. */
+    private fun TodoContract.State.pruneSelection(): TodoContract.State {
+        val selected = selectedIds ?: return this
+        val visibleIds = visibleItems.mapTo(mutableSetOf()) { it.id }
+        if (visibleIds.isEmpty()) return copy(selectedIds = null, isSelectionDateSheetVisible = false)
+        return copy(selectedIds = selected.filterTo(mutableSetOf()) { it in visibleIds })
     }
 
     private fun TodoContract.State.isChatAutoOpenable(): Boolean =

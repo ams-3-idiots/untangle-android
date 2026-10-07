@@ -17,6 +17,7 @@ internal interface TodoContract {
         val home: TodoHomeUiState = TodoHomeUiState.Loading,
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
+        val isDoneHidden: Boolean = false,
         val edit: EditSheetUiState? = null,
         val feedbackStage: FeedbackStageUiState? = null,
         val swipeOpenId: String? = null,
@@ -32,6 +33,9 @@ internal interface TodoContract {
 
         val items: List<Todo>
             get() = (home as? TodoHomeUiState.Success)?.items.orEmpty()
+
+        val visibleItems: List<Todo>
+            get() = (home as? TodoHomeUiState.Success)?.visibleItems(isDoneHidden).orEmpty()
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -59,6 +63,8 @@ internal interface TodoContract {
         data object OpenMenu : Intent
 
         data object CloseMenu : Intent
+
+        data object ToggleDoneHidden : Intent
 
         data object OpenSettings : Intent
 
@@ -158,6 +164,8 @@ internal interface TodoContract {
         data object MenuOpened : Event
 
         data object MenuClosed : Event
+
+        data class DoneHiddenLoaded(val hidden: Boolean) : Event
 
         data class ExpandToggled(val id: String) : Event
 

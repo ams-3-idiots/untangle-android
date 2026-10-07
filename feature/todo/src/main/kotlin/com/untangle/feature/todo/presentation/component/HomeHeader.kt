@@ -27,7 +27,6 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.contract.TodoContract
-import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 
 // 목업 실측의 1회성 미세 치수 — UntangleDimens 슬롯에 대응하지 않는다.
 internal val HeaderHeight = 66.dp
@@ -74,7 +73,8 @@ internal fun HomeHeader(
                     )
                     HeaderMenu(
                         expanded = state.isMenuVisible,
-                        selectable = state.home is TodoHomeUiState.Success,
+                        selectable = state.visibleItems.isNotEmpty(),
+                        isDoneHidden = state.isDoneHidden,
                         onIntent = onIntent,
                     )
                 }
@@ -103,6 +103,7 @@ internal fun HomeTitle(modifier: Modifier = Modifier) {
 internal fun HeaderMenu(
     expanded: Boolean,
     selectable: Boolean,
+    isDoneHidden: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -137,6 +138,12 @@ internal fun HeaderMenu(
                 onClick = { onIntent(TodoContract.Intent.StartSelection) },
             )
         }
+        HeaderMenuItem(
+            label = stringResource(if (isDoneHidden) R.string.todo_menu_show_done else R.string.todo_menu_hide_done),
+            icon = UntangleIcons.Checkboard,
+            contentPadding = itemPadding,
+            onClick = { onIntent(TodoContract.Intent.ToggleDoneHidden) },
+        )
         HeaderMenuItem(
             label = stringResource(R.string.todo_menu_settings),
             icon = UntangleIcons.Setting,

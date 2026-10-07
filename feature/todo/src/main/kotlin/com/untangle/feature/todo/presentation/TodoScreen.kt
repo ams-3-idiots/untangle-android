@@ -97,6 +97,7 @@ internal fun TodoScreen(
                     home = home,
                     swipeOpenId = state.swipeOpenId,
                     selectedIds = selectedIds,
+                    doneHidden = state.isDoneHidden,
                     onIntent = onIntent,
                     listState = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -173,6 +174,7 @@ private fun TodoListBody(
     home: TodoHomeUiState.Success,
     swipeOpenId: String?,
     selectedIds: Set<String>?,
+    doneHidden: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
     listState: LazyListState,
     modifier: Modifier = Modifier,
@@ -209,6 +211,12 @@ private fun TodoListBody(
             bottom = dimens.space5,
         ),
     ) {
-        homeItems(home = home, swipeOpenId = swipeOpenId, selectedIds = selectedIds, onIntent = onIntent)
+        homeItems(
+            home = home,
+            swipeOpenId = swipeOpenId,
+            selectedIds = selectedIds,
+            doneHidden = doneHidden,
+            onIntent = onIntent,
+        )
     }
 }

@@ -77,4 +77,8 @@ internal interface TodoRepository {
 
     /** 논리적 오늘에 놓인 상위 할 일(활성·완료 포함, 보관·삭제 제외)이 있는가. */
     suspend fun hasTodayTodos(): Boolean
+
+    fun observeDoneHidden(): Flow<Boolean>
+
+    suspend fun setDoneHidden(hidden: Boolean)
 }

@@ -22,7 +22,7 @@
 | `TodoAnalytics.kt`(루트) | 이 슬라이스 이벤트의 이름·파라미터 키·wire 값 단일 출처. enum `.name`을 싣지 않고 `when`으로 명시 변환 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게 |
 | `presentation/` | `TodoScreen`·`TodoViewModel` · `contract/TodoContract`(State/Intent/SideEffect 통합, 전이는 `Event`+`reduce`) · `contract/state/` · `component/`(화면 전용 `internal` 컴포저블) · `ChatAutoOpenGate` |
 | `domain/` | `model/`(서브패키지 없이 평탄) · `usecase/` · `repository/`(인터페이스 `TodoRepository`·`FeedbackRepository`) |
-| `data/repository/` | 구현 `TodoRepositoryImpl`(core:database `TaskDao`·`TransactionRunner` 주입)·`FeedbackRepositoryImpl` |
+| `data/repository/` | 구현 `TodoRepositoryImpl`(`TaskDao`·`TransactionRunner`·`UserPreferencesDataSource` 주입)·`FeedbackRepositoryImpl` |
 | `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL |
 | `data/remote/` | 피드백 전송 한 경로 |
 
@@ -35,15 +35,15 @@
 
 ## 의존성
 - feature convention 주입: `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`.
-- 명시 선언: `core:database`(SSOT) · `core:datastore`(피드백 마커·설치 시드일 읽기) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`).
+- 명시 선언: `core:database`(SSOT) · `core:datastore`(피드백 마커·설치 시드일 읽기 · 완료한 할 일 숨김 읽기·쓰기) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`).
 - 금지: 다른 `feature:*`, `app`.
 
 ## 관례·함정
 - ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 `SideEffect.Navigate(...)` → Route가 `onNavigate`로 hoist(피처는 백스택·오버레이 개폐를 모른다). 스낵바(`ShowMessage`·`ShowUndo`)는 Route가 수집기 안 자식 `launch`로 띄운다 — 직접 기다리면 뒤 효과가 스낵바가 닫힐 때까지 밀린다.
 - **챗 자동 오픈은 홈이 `Empty`로 보이는 것만으로는 부족하다.** 홈은 날짜 없는 할 일만 읽어서 오늘 할 일을 계획 탭에만 둔 사용자도 `Empty`다 — `TodoRepository.hasTodayTodos()`도 false일 때만 연다. 실행 취소 스낵바가 떠 있거나 곧 뜰 동안(`undoActionId != null`)에도 열지 않는다(챗 시트가 스낵바를 덮는다). 조회가 도는 사이 상황이 바뀔 수 있어, 조회 뒤 같은 조건을 다시 보고 그 뒤 마지막에 `ChatAutoOpenGate`를 소비한다.
 - **밀기는 `TodoSwipeBox`(`AnchoredDraggable`, 닫힘·열림 두 자리)를 `homeItems`가 상위 카드마다 씌운다.** 열린 카드는 `State.swipeOpenId` 하나이고 다른 카드를 밀거나 목록 빈 곳을 누르거나 스크롤하면 닫힌다. TalkBack은 밀지 못하므로 날짜 옮기기·삭제도 카드 `semantics`의 `CustomAccessibilityAction`으로 둔다. 날짜 버튼은 `State.dateSheetTodoId`를 세워 `TodoScreen`이 `core:ui`의 `DateSheet(null, null, null, …)`를 열게 한다 — 선택 모드의 일괄 옮기기는 `isSelectionDateSheetVisible`로 같은 시트를 연다. 날짜 시트가 열렸거나 선택 중이면 피드백 시트는 띄우지 않는다.
-- **옮기기·지우기는 바로 저장하고, 실행 취소는 바로 전 값을 다시 쓰는 새 저장이다.** 마지막 동작 하나만 들고(`LastAction`은 id 목록을 든다 — 옮기기는 날짜·시각 null과 행마다 이전 `remindAt`, 지우기는 `delete`·`deleteAll`이 돌려준 삭제 시각). 삭제가 마지막인 할 일의 `SwipeDelete`는 무시한다(닫히는 버튼을 다시 눌러도 앞 삭제의 실행 취소가 남는다). `undoActionId`는 쓰기 **전에** 세우고(쓰기 뒤 Room 방출이 스낵바보다 먼저 빈 홈을 만든다) 되돌린 행 중 하나라도 홈에 다시 보인 뒤에 비운다 — 기다림은 `UNDO_REAPPEAR_TIMEOUT_MS`까지다. Route는 앞 실행 취소 스낵바를 띄운 코루틴(`undoJob`)을 취소해 닫고(`SideEffect.DismissUndo`도 같다) 새로 띄우며 그 `finally`가 `Undo`/`UndoClosed`를 보낸다 — app의 스낵바 호스트는 줄을 세우므로 취소해야 새 스낵바가 바로 뜬다.
-- **선택 모드는 `State.selectedIds`(null = 아님)다.** app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알린다 — 고른 개수·동작은 넘기지 않고, Route가 `onDispose`에서 false로 되돌려 남은 true가 다른 탭의 하단 바를 숨기지 않게 한다. 시작은 하위 작업을 펼친 카드를 접고(끝나도 다시 펴지 않는다) `lastAction`을 비우며 떠 있는 실행 취소 스낵바를 `DismissUndo`로 닫는다. 선택 중 카드 누르기는 `ToggleSelected`이고 완료·수정·펼치기·하위 작업·밀기·날짜·삭제 의도는 `handleIntent`가 버린다 — 날짜·삭제는 TalkBack 사용자 지정 동작도 보내므로 화면 쪽 가림만으로는 막히지 않는다. 동작 막대(`SelectionActionBar`)는 app이 거둔 하단 바 자리에 서고, 일괄 옮기기·지우기는 선택 모드를 **먼저** 끝낸 뒤 써서 실행 취소 스낵바가 돌아온 하단 바 위에 뜬다. 외부 진입(`OpenFromReminder`·추가 시트·`SheetsDismissed`)과 빈 목록도 선택을 끝낸다 — 계획 탭이 위에 쌓였다 돌아올 때 선택이 남지 않게.
+- **옮기기·지우기는 바로 저장하고, 실행 취소는 바로 전 값을 다시 쓰는 새 저장이다.** 마지막 동작 하나만 들고(`LastAction`은 id 목록을 든다 — 옮기기는 날짜·시각 null과 행마다 이전 `remindAt`, 지우기는 `delete`·`deleteAll`이 돌려준 삭제 시각). 삭제가 마지막이거나 쓰는 중인 할 일의 `SwipeDelete`는 무시한다(닫히는 버튼을 다시 눌러도 앞 삭제의 실행 취소가 남는다). `undoActionId`는 쓰기 **전에** 세우고(쓰기 뒤 Room 방출이 스낵바보다 먼저 빈 홈을 만든다) 되돌린 행 중 하나라도 홈에 다시 보인 뒤에 비운다 — 기다림은 `UNDO_REAPPEAR_TIMEOUT_MS`까지다. Route는 앞 실행 취소 스낵바를 띄운 코루틴(`undoJob`)을 취소해 닫고(`SideEffect.DismissUndo`도 같다) 새로 띄우며 그 `finally`가 `Undo`/`UndoClosed`를 보낸다 — app의 스낵바 호스트는 줄을 세우므로 취소해야 새 스낵바가 바로 뜬다.
+- **선택 모드는 `State.selectedIds`(null = 아님)다.** app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알린다 — 고른 개수·동작은 넘기지 않고, Route가 `onDispose`에서 false로 되돌려 남은 true가 다른 탭의 하단 바를 숨기지 않게 한다. **고르는 대상은 목록이 그리는 행(`State.visibleItems`)뿐이다** — 숨긴 완료 할 일이 모두 선택·일괄 지우기에 딸려 가지 않게 `pruneSelection`이 홈 방출·숨김 변경마다 선택을 줄이고, 그릴 행이 없으면 모드를 끝낸다. 시작은 하위 작업을 펼친 카드를 접고 `lastAction`을 비우며 떠 있는 실행 취소 스낵바를 `DismissUndo`로 닫는다. 완료·수정·펼치기·하위 작업·밀기·날짜·삭제 의도는 `handleIntent`가 버린다 — 날짜·삭제는 TalkBack 사용자 지정 동작도 보내므로 화면 쪽 가림만으로는 막히지 않는다. 일괄 옮기기·지우기는 선택 모드를 **먼저** 끝낸 뒤 써서 실행 취소 스낵바가 돌아온 하단 바 위에 뜬다. 외부 진입(`OpenFromReminder`·추가 시트·`SheetsDismissed`)도 선택을 끝낸다 — 계획 탭이 위에 쌓였다 돌아올 때 선택이 남지 않게.
 - **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, 홈 스냅샷에 없으면 false다.
 - **하루 계산은 core:common 한 곳** — 날짜가 필요하면 `LocalDate.now()`가 아니라 `logicalToday()`/`logicalTodayKey()`를 쓴다. 따로 계산하면 `planned_for` 축과 화면 날짜가 갈라질 수 있다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
@@ -55,16 +55,16 @@
 ## 데이터 흐름
 **Write**: Intent → `TodoViewModel` → (규칙 있으면 UseCase / 얇은 write는 `TodoRepository` 직접) → `TodoRepositoryImpl` → `TaskDao` → Room. 화면 갱신은 리턴값이 아니라 **DAO Flow 재방출**로 돈다.
 
-`TodoRepositoryImpl`이 지는 저장 계약: UUID id 생성 · UTC ISO-8601 밀리초 시각 스탬프(core:common `utcNowIsoMillis`) · `nextSortOrder` gap 슬롯 · soft delete(`delete`·`deleteAll`이 삭제 시각을 돌려주고 `restoreAll(ids, deletedAt)`은 그 시각으로 지운 행만 `TaskDao.restoreSoftDeleted`로 되살린다 — 여러 행은 한 트랜잭션·한 시각) · `add`의 날짜 스탬프(상위 할 일은 `planned_for`·`planned_time`·`remind_at`이 모두 null, 하위 작업은 `planned_for`에 논리적 오늘 — 하위 작업의 날짜 규칙은 아직 정해지지 않았다). **논리적 오늘은 저장·조회 키라 이 구현이 계산한다** — 날짜 인자를 받는 seam이 없다. `setRemindAt`은 지난 시각이면 쓰지 않고 `false`를 돌려준다(지금 호출은 끄기 `null`뿐이다). `setSchedules(day, startTime, remindAts)`는 한 트랜잭션에서 행마다 `setPlannedDateTime`과 `setRemindAt`을 같은 now로 쓴다 — 나눠 쓰면 어긋난 조합이 서버로 올라간다. 알림을 거절한 행(저장된 값과 다른 지난 시각)은 id 집합으로 돌려준다. `Todo.isSample`은 읽기 전용 표식이고 `add`가 하위 작업에 부모 행의 값을 물려준다 — 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다.
+`TodoRepositoryImpl`이 지는 저장 계약: UUID id 생성 · UTC ISO-8601 밀리초 시각 스탬프(core:common `utcNowIsoMillis`) · `nextSortOrder` gap 슬롯 · soft delete · `add`의 날짜 스탬프(상위 할 일은 `planned_for`·`planned_time`·`remind_at`이 모두 null, 하위 작업은 `planned_for`에 논리적 오늘 — 하위 작업의 날짜 규칙은 아직 정해지지 않았다). **논리적 오늘은 저장·조회 키라 이 구현이 계산한다** — 날짜 인자를 받는 seam이 없다. `setSchedules(day, startTime, remindAts)`는 한 트랜잭션에서 행마다 `setPlannedDateTime`과 `setRemindAt`을 같은 now로 쓴다 — 나눠 쓰면 어긋난 조합이 서버로 올라간다. `Todo.isSample`은 읽기 전용 표식이고 `add`가 하위 작업에 부모 행의 값을 물려준다 — 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다.
 
 **홈 관찰(read)**: `observeHomeTasks()`가 날짜 없는(`planned_for` null) 부모(active·done)와 그 하위작업을 **DAO 한 방출**로 받아 부모/자식으로 나눠 `Todo.subtasks`에 붙인 스트림 하나를 낸다.
 - **반드시 한 Flow여야 한다** — 부모 active/done이나 하위작업을 따로 관찰해 합치면 status 전이 때 한 행이 양쪽에 동시에 존재하는 중간 상태가 새고, id를 key로 그리는 `LazyColumn`이 중복 key로 죽는다.
 - 홈 목록은 날짜가 있는 부모를 오늘이어도 읽지 않는다(계획 탭 몫). 완료한 부모는 기기 시간대 오늘 0시 이후 `completed_at`만 읽는다 — 그 0시를 UTC ISO 밀리초로 바꿔 `observeHome(doneSince)`에 넘기고, 상한은 두지 않는다.
-- 0시는 구독 시점에 고정된다 — **앱을 켜 둔 채 자정을 넘기면 어제 완료한 할 일이 다음 구독까지 남는다**(살아 있는 시계를 흘리는 복잡도가 이득보다 커서 허용).
+- 0시는 구독 시점에 고정된다 — **앱을 켜 둔 채 자정을 넘기면 어제 완료한 할 일이 다음 구독까지 남는다**.
 - 하위작업은 **부모 상태·날짜 무필터**다 — 읽는 부모의 자식이면 status·날짜와 관계없이 실린다(done 자식이 빠지면 n/m이 틀어진다).
-- **active/done 구분·개수·화면 정렬은 presentation `List<Todo>.toUiState`가 한다.**
+- **active/done 구분·개수·화면 정렬은 presentation `List<Todo>.toUiState`가 한다.** 완료한 할 일 숨김(`State.isDoneHidden` ← `observeDoneHidden()`)은 `Success.visibleItems`가 `done`을 빼는 것이고 `homeItems`와 선택 대상이 함께 쓴다 — `visible_count`·`Empty` 판정·챗 자동 오픈은 저장된 할 일 기준이라 숨겨도 그대로다.
 
-**정렬 축은 두 층이다.** 완료 블록 뒤·중요도(높음→낮음)·`sort_order`는 **DAO `CASE`** 가 소유하고, 활성 행의 **알림 시각** 축과 완료 행의 `completed_at` 내림차순(값 없는 행은 맨 아래)은 **`toUiState`** 가 덧입힌다. 알림 축을 SQL로 내리지 않는 이유: `remind_at`은 서버가 보낸 문자열 그대로 저장돼 문자열 순서가 시간순을 보장하지 않는다. 완료 비교자 `recentlyCompletedFirst`는 `feature:timer`와 `feature:plan`(수정 시트)도 자기 모듈에서 같은 기준으로 복제한다 — 화면들이 갈리면 같은 할 일이 화면마다 다른 순서로 보인다.
+**정렬 축은 두 층이다.** 완료 블록 뒤·중요도(높음→낮음)·`sort_order`는 **DAO `CASE`** 가 소유하고, 활성 행의 **알림 시각** 축과 완료 행의 `completed_at` 내림차순(값 없는 행은 맨 아래)은 **`toUiState`** 가 덧입힌다. 알림 축을 SQL로 내리지 않는 이유: `remind_at`은 서버가 보낸 문자열 그대로 저장돼 문자열 순서가 시간순을 보장하지 않는다. 완료 비교자 `recentlyCompletedFirst`는 `feature:timer`와 `feature:plan`(수정 시트)도 자기 모듈에서 같은 기준으로 복제한다.
 
 **상태 ACL**: `status`는 소문자 `'active'|'done'|'archived'`. 이 피처 소유 `TaskStatus`와의 왕복은 `TaskMapper`의 explicit `when`. 앱이 `archived`를 쓰지는 않지만 서버와 다른 기기가 계속 보내므로 값과 매핑은 남는다. **저장 표현이 계약이고 enum 이름은 아니다** — chat이 자기 enum으로 같은 컬럼을 읽고 쓰므로, 두 피처의 매퍼가 같은 문자열을 가리켜야 맞는다.
 

@@ -29,9 +29,11 @@ internal fun LazyListScope.homeItems(
     home: TodoHomeUiState.Success,
     swipeOpenId: String?,
     selectedIds: Set<String>?,
+    doneHidden: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
-    items(items = home.items, key = { it.id }) { todo ->
+    // 체크 지연 중인 행은 아직 active라 숨김 중에도 보인다 — 커밋 재방출로 done이 되면 사라진다.
+    items(items = home.visibleItems(doneHidden), key = { it.id }) { todo ->
         val active = todo.status == TaskStatus.ACTIVE
         val selected = selectedIds?.let { todo.id in it }
         val selectedCd = stringResource(R.string.todo_card_cd_selected)
