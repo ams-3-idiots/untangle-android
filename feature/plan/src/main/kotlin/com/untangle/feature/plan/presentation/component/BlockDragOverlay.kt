@@ -177,7 +177,7 @@ internal fun DragTimeLabel(
     Text(
         text = text,
         style = UntangleTheme.typography.caption1,
-        color = NowLineColor,
+        color = UntangleTheme.colors.redVivid,
         modifier = modifier,
     )
 }

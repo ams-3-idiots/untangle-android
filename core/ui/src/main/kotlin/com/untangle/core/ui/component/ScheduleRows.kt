@@ -37,9 +37,6 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 import java.time.LocalTime
 
-// 팔레트에 대응하는 시맨틱 슬롯이 없는 Figma 값(Gray500)이다.
-internal val SecondaryColor = Color(0xFF8C8CA0)
-
 internal val RowHeight = 52.dp
 internal val RowPaddingH = 20.dp
 private val TrailingGlyphSize = 16.dp
@@ -93,7 +90,7 @@ fun ScheduleRow(
     value: String,
     labelColor: Color,
     modifier: Modifier = Modifier,
-    valueColor: Color = SecondaryColor,
+    valueColor: Color = UntangleTheme.colors.label.secondary,
     spec: ScheduleRowSpec = DateSheetRowSpec,
     trailing: @Composable () -> Unit,
 ) {
@@ -122,7 +119,7 @@ fun ScheduleRow(
 @Composable
 fun ScheduleTrailingGlyph(
     icon: ImageVector,
-    tint: Color = SecondaryColor,
+    tint: Color = UntangleTheme.colors.label.secondary,
     contentDescription: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
@@ -169,7 +166,7 @@ fun StartTimeRow(
         // 휠은 DropdownMenu라 이 Box가 앵커다.
         Box {
             if (startTime == null) {
-                ScheduleTrailingGlyph(icon = UntangleIcons.ArrowRight, tint = SecondaryColor)
+                ScheduleTrailingGlyph(icon = UntangleIcons.ArrowRight, tint = colors.label.secondary)
             } else {
                 ScheduleTrailingGlyph(
                     icon = UntangleIcons.X,
@@ -223,7 +220,7 @@ fun ReminderRow(
             else -> stringResource(R.string.ui_none)
         },
         labelColor = if (dim) colors.label.assistive else colors.label.strong,
-        valueColor = if (dim) colors.label.assistive else SecondaryColor,
+        valueColor = if (dim) colors.label.assistive else colors.label.secondary,
         spec = spec,
         modifier = if (startTime != null) {
             Modifier.pressScaleClickable(
@@ -249,7 +246,7 @@ fun ReminderRow(
             } else {
                 ScheduleTrailingGlyph(
                     icon = UntangleIcons.ArrowRight,
-                    tint = if (dim) colors.label.assistive else SecondaryColor,
+                    tint = if (dim) colors.label.assistive else colors.label.secondary,
                 )
             }
             ReminderMenu(
@@ -329,7 +326,7 @@ private fun ReminderMenu(
                             option == ReminderOption.CUSTOM -> Icon(
                                 imageVector = UntangleIcons.ArrowRight,
                                 contentDescription = null,
-                                tint = SecondaryColor,
+                                tint = colors.label.secondary,
                                 modifier = Modifier.size(MenuArrowSize),
                             )
                         }

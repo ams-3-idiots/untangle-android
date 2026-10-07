@@ -68,13 +68,13 @@ internal fun TimerRingCenter(
                 Icon(
                     imageVector = UntangleIcons.Alarm,
                     contentDescription = null,
-                    tint = UntangleTheme.colors.label.neutral,
+                    tint = UntangleTheme.colors.label.secondary,
                     modifier = Modifier.size(ENDS_AT_ICON_SIZE),
                 )
                 Text(
                     text = endsAtLabel,
                     style = UntangleTheme.typography.label1,
-                    color = UntangleTheme.colors.label.neutral,
+                    color = UntangleTheme.colors.label.secondary,
                 )
             }
         }
@@ -83,7 +83,7 @@ internal fun TimerRingCenter(
             Text(
                 text = pausedLabel,
                 style = UntangleTheme.typography.caption1,
-                color = UntangleTheme.colors.label.neutral,
+                color = UntangleTheme.colors.label.secondary,
             )
         }
     }
