@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -17,19 +16,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.designsystem.component.UntangleWheelItemHeight
-import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 import java.time.LocalTime
 import kotlin.math.abs
 
 private val WHEEL_COLUMN_WIDTH = 80.dp
-internal val WHEEL_POPUP_HEIGHT = 224.dp
-internal val WHEEL_POPUP_PADDING = 20.dp
 
 private val HOUR_OPTIONS: List<Int> = (1..12).toList()
 
@@ -42,7 +37,7 @@ private val HOUR_OPTIONS: List<Int> = (1..12).toList()
  * [onSelect]는 휠을 돌려 멈췄을 때만 부르므로, 붙인 눈금은 돌리기 전까지 값으로 나가지 않는다.
  */
 @Composable
-fun ClockWheelPopup(
+internal fun ClockWheelPopup(
     time: LocalTime,
     onSelect: (LocalTime) -> Unit,
     onDismissRequest: () -> Unit,
@@ -107,41 +102,6 @@ fun ClockWheelPopup(
                 )
             }
         }
-    }
-}
-
-/** 12시간제 시 숫자 — 0시·12시가 둘 다 "12시"라 나머지 연산만으로는 나오지 않는다. */
-fun clockHour12(time: LocalTime): Int = (time.hour % 12).let { if (it == 0) 12 else it }
-
-fun isAfternoon(time: LocalTime): Boolean = time.hour >= 12
-
-@Composable
-fun clockLabel(time: LocalTime): String = stringResource(
-    if (isAfternoon(time)) R.string.ui_time_pm else R.string.ui_time_am,
-    clockHour12(time),
-    time.minute,
-)
-
-@Composable
-internal fun <T> WheelColumn(
-    width: Dp,
-    items: List<T>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    label: @Composable (T) -> String,
-) {
-    UntangleWheelPicker(
-        items = items,
-        selected = selected,
-        onSelect = onSelect,
-        modifier = Modifier.width(width).height(WHEEL_POPUP_HEIGHT),
-        showHighlight = false,
-    ) { item, isSelected ->
-        Text(
-            text = label(item),
-            style = if (isSelected) UntangleTheme.typography.subtitle1 else UntangleTheme.typography.body2,
-            color = if (isSelected) UntangleTheme.colors.label.strong else UntangleTheme.colors.label.alternative,
-        )
     }
 }
 

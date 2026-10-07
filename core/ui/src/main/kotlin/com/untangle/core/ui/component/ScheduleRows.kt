@@ -92,8 +92,8 @@ fun ScheduleRow(
     label: String,
     value: String,
     labelColor: Color,
-    valueColor: Color = SecondaryColor,
     modifier: Modifier = Modifier,
+    valueColor: Color = SecondaryColor,
     spec: ScheduleRowSpec = DateSheetRowSpec,
     trailing: @Composable () -> Unit,
 ) {
@@ -155,7 +155,6 @@ fun StartTimeRow(
         label = stringResource(R.string.ui_schedule_time),
         value = startTime?.let { clockLabel(it) } ?: stringResource(R.string.ui_none),
         labelColor = colors.label.strong,
-        valueColor = SecondaryColor,
         spec = spec,
         modifier = Modifier.pressScaleClickable(
             onClick = {

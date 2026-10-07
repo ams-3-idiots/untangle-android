@@ -137,6 +137,21 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
     }
 
     @Test
+    fun getDroppedAt_readsTheStampAndIsNullWithoutOne() = runTest {
+        seed(task(id = "t"))
+        assertThat(dao.getDroppedAt("t")).isNull()
+
+        dao.setDroppedAt("t", T1)
+        assertThat(dao.getDroppedAt("t")).isEqualTo(T1)
+
+        dao.setDroppedAt("t", E1)
+        assertThat(dao.getDroppedAt("t")).isEqualTo(E1)
+
+        dao.clearDroppedAt("t")
+        assertThat(dao.getDroppedAt("t")).isNull()
+    }
+
+    @Test
     fun observePlanDay_keepsTheDropStampWhenSyncUpsertsTheTaskRow() = runTest {
         seed(task(id = "t"))
         dao.setDroppedAt("t", T1)
