@@ -26,10 +26,16 @@ internal interface TodoContract {
         val dateSheetKey: Long = System.nanoTime(),
         /** 실행 취소 스낵바가 떠 있거나 곧 뜰 동작 — 이 동안 빈 홈이 챗을 자동으로 열지 않는다. */
         val undoActionId: Long? = null,
+        /** `null` = 선택 모드 아님, 빈 집합 = 선택 모드에서 고른 것 없음. */
+        val selectedIds: Set<String>? = null,
+        val isSelectionDateSheetVisible: Boolean = false,
     ) : BaseContract.State {
 
         val items: List<Todo>
             get() = (home as? TodoHomeUiState.Success)?.items.orEmpty()
+
+        val visibleItems: List<Todo>
+            get() = (home as? TodoHomeUiState.Success)?.visibleItems(isDoneHidden).orEmpty()
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -131,6 +137,18 @@ internal interface TodoContract {
         data class Undo(val actionId: Long) : Intent
 
         data class UndoClosed(val actionId: Long) : Intent
+
+        data object StartSelection : Intent
+
+        data object EndSelection : Intent
+
+        data class ToggleSelected(val id: String) : Intent
+
+        data object ToggleSelectAll : Intent
+
+        data object OpenSelectionDateSheet : Intent
+
+        data object DeleteSelected : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -181,13 +199,21 @@ internal interface TodoContract {
         data object DateSheetClosed : Event
 
         data class UndoActionChanged(val actionId: Long?) : Event
+
+        data object SelectionStarted : Event
+
+        data object SelectionEnded : Event
+
+        data class SelectionChanged(val ids: Set<String>) : Event
+
+        data object SelectionDateSheetOpened : Event
     }
 
     sealed interface UndoMessage {
 
-        data class Moved(val day: LocalDate, val isReminderRejected: Boolean) : UndoMessage
+        data class Moved(val day: LocalDate, val isReminderRejected: Boolean, val count: Int) : UndoMessage
 
-        data object Deleted : UndoMessage
+        data class Deleted(val count: Int) : UndoMessage
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
@@ -198,5 +224,8 @@ internal interface TodoContract {
         data class ShowMessage(val message: UiText) : SideEffect
 
         data class ShowUndo(val actionId: Long, val message: UndoMessage) : SideEffect
+
+        /** 되돌릴 수 없게 된 동작의 실행 취소 버튼이 스낵바에 남지 않게 닫는다. */
+        data object DismissUndo : SideEffect
     }
 }

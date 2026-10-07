@@ -340,89 +340,6 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun setSchedule_writesDateTimeAndRemindAtInOneTransactionWithTheSameStamp() = runTest {
-        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
-        val writtenInTransaction = mutableListOf<Boolean>()
-        val dateStamp = slot<String>()
-        val remindStamp = slot<String>()
-        coEvery { dao.setPlannedDateTime(any(), any(), any(), capture(dateStamp)) } coAnswers {
-            writtenInTransaction += inTransaction
-        }
-        coEvery { dao.setRemindAt(any(), any(), capture(remindStamp)) } coAnswers {
-            writtenInTransaction += inTransaction
-        }
-
-        val saved = repository.setSchedule(
-            "id1",
-            LocalDate.of(2026, 9, 10),
-            LocalTime.of(9, 30),
-            Instant.parse("2026-09-10T00:00:00Z"),
-        )
-
-        assertThat(saved).isTrue()
-        coVerify(exactly = 1) { dao.setPlannedDateTime("id1", "2026-09-10", "09:30", any()) }
-        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-10T00:00:00.000Z", any()) }
-        assertThat(writtenInTransaction).containsExactly(true, true)
-        assertThat(dateStamp.captured).isEqualTo(remindStamp.captured)
-        assertThat(isoMillis.matches(dateStamp.captured)).isTrue()
-    }
-
-    @Test
-    fun setSchedule_nullDayStartTimeAndRemindAt_clearEveryColumn() = runTest {
-        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
-
-        val saved = repository.setSchedule("id1", day = null, startTime = null, remindAt = null)
-
-        assertThat(saved).isTrue()
-        coVerify(exactly = 1) { dao.setPlannedDateTime("id1", null, null, any()) }
-        coVerify(exactly = 1) { dao.setRemindAt("id1", null, any()) }
-        coVerify(exactly = 0) { dao.getTask(any()) }
-    }
-
-    @Test
-    fun setSchedule_pastRemindAtDifferentFromStored_writesNullAndReturnsFalse() = runTest {
-        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
-        coEvery { dao.getTask("id1") } returns taskEntity(id = "id1", remindAt = "2026-09-09T12:00:00.000Z")
-        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
-
-        val saved = repository.setSchedule(
-            "id1",
-            LocalDate.of(2026, 9, 9),
-            LocalTime.NOON,
-            Instant.parse("2026-09-09T09:00:00Z"),
-        )
-
-        assertThat(saved).isFalse()
-        coVerify(exactly = 1) { dao.setPlannedDateTime("id1", "2026-09-09", "12:00", any()) }
-        coVerify(exactly = 1) { dao.setRemindAt("id1", null, any()) }
-    }
-
-    @Test
-    fun setSchedule_pastRemindAtSameAsStored_keepsItAndReturnsTrue() = runTest {
-        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
-        // 저장된 값이 밀리초 표기가 아니어도 같은 시각이면 손대지 않은 알림이다.
-        coEvery { dao.getTask("id1") } returns taskEntity(id = "id1", remindAt = "2026-09-09T09:00:00Z")
-        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
-
-        val saved = repository.setSchedule("id1", LocalDate.of(2026, 9, 10), null, Instant.parse("2026-09-09T09:00:00Z"))
-
-        assertThat(saved).isTrue()
-        coVerify(exactly = 1) { dao.setPlannedDateTime("id1", "2026-09-10", null, any()) }
-        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-09T09:00:00.000Z", any()) }
-    }
-
-    @Test
-    fun setSchedule_neverStampsEditedAt() = runTest {
-        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
-
-        repository.setSchedule("id1", LocalDate.of(2026, 9, 10), LocalTime.NOON, null)
-
-        coVerify(exactly = 0) { dao.updateDetails(any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.updateTitle(any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.setEstimatedMinutes(any(), any(), any(), any()) }
-    }
-
-    @Test
     fun delete_returnsTheStampItPassedToTheDao() = runTest {
         val deletedSlot = slot<String>()
         coEvery { dao.softDeleteWithSubtasks(any(), capture(deletedSlot), any()) } returns Unit
@@ -433,14 +350,151 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun restore_passesTheGivenDeletedAtAndStampsUpdatedAtNow() = runTest {
-        val updatedSlot = slot<String>()
-        coEvery { dao.restoreSoftDeleted(any(), any(), capture(updatedSlot)) } returns Unit
+    fun setSchedules_writesEveryRowInOneTransactionWithTheSameStamp() = runTest {
+        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
+        val writtenInTransaction = mutableListOf<Boolean>()
+        val stamps = mutableListOf<String>()
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), capture(stamps)) } coAnswers {
+            writtenInTransaction += inTransaction
+        }
+        coEvery { dao.setRemindAt(any(), any(), capture(stamps)) } coAnswers {
+            writtenInTransaction += inTransaction
+        }
 
-        repository.restore("id1", deletedAt = "2026-09-09T08:00:00.000Z")
+        val rejected = repository.setSchedules(
+            LocalDate.of(2026, 9, 10),
+            LocalTime.of(9, 30),
+            mapOf("id1" to Instant.parse("2026-09-10T00:00:00Z"), "id2" to null),
+        )
+
+        assertThat(rejected).isEmpty()
+        coVerify(exactly = 1) { dao.setPlannedDateTime("id1", "2026-09-10", "09:30", any()) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("id2", "2026-09-10", "09:30", any()) }
+        assertThat(writtenInTransaction).containsExactly(true, true, true, true)
+        assertThat(stamps.toSet()).hasSize(1)
+        assertThat(isoMillis.matches(stamps.first())).isTrue()
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
+    }
+
+    @Test
+    fun setSchedules_writesEachRowsOwnRemindAt() = runTest {
+        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        repository.setSchedules(
+            LocalDate.of(2026, 9, 10),
+            null,
+            mapOf(
+                "id1" to Instant.parse("2026-09-10T00:00:00Z"),
+                "id2" to Instant.parse("2026-09-11T01:30:00Z"),
+                "id3" to null,
+            ),
+        )
+
+        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-10T00:00:00.000Z", any()) }
+        coVerify(exactly = 1) { dao.setRemindAt("id2", "2026-09-11T01:30:00.000Z", any()) }
+        coVerify(exactly = 1) { dao.setRemindAt("id3", null, any()) }
+    }
+
+    @Test
+    fun setSchedules_nullDayStartTimeAndRemindAt_clearEveryColumn() = runTest {
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        val rejected = repository.setSchedules(day = null, startTime = null, remindAts = mapOf("id1" to null, "id2" to null))
+
+        assertThat(rejected).isEmpty()
+        coVerify(exactly = 1) { dao.setPlannedDateTime("id1", null, null, any()) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("id2", null, null, any()) }
+        coVerify(exactly = 1) { dao.setRemindAt("id1", null, any()) }
+        coVerify(exactly = 1) { dao.setRemindAt("id2", null, any()) }
+        coVerify(exactly = 0) { dao.getTask(any()) }
+    }
+
+    @Test
+    fun setSchedules_pastRemindAtDifferentFromStored_writesNullAndReturnsTheId() = runTest {
+        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
+        coEvery { dao.getTask("id1") } returns taskEntity(id = "id1", remindAt = "2026-09-09T12:00:00.000Z")
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        val rejected = repository.setSchedules(
+            LocalDate.of(2026, 9, 9),
+            LocalTime.NOON,
+            mapOf("id1" to Instant.parse("2026-09-09T09:00:00Z"), "id2" to Instant.parse("2026-09-09T11:00:00Z")),
+        )
+
+        assertThat(rejected).containsExactly("id1")
+        coVerify(exactly = 1) { dao.setPlannedDateTime("id1", "2026-09-09", "12:00", any()) }
+        coVerify(exactly = 1) { dao.setRemindAt("id1", null, any()) }
+        coVerify(exactly = 1) { dao.setRemindAt("id2", "2026-09-09T11:00:00.000Z", any()) }
+    }
+
+    @Test
+    fun setSchedules_pastRemindAtSameAsStored_keepsIt() = runTest {
+        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
+        // 저장된 값이 밀리초 표기가 아니어도 같은 시각이면 손대지 않은 알림이다.
+        coEvery { dao.getTask("id1") } returns taskEntity(id = "id1", remindAt = "2026-09-09T09:00:00Z")
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        val rejected = repository.setSchedules(
+            LocalDate.of(2026, 9, 10),
+            null,
+            mapOf("id1" to Instant.parse("2026-09-09T09:00:00Z")),
+        )
+
+        assertThat(rejected).isEmpty()
+        coVerify(exactly = 1) { dao.setPlannedDateTime("id1", "2026-09-10", null, any()) }
+        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-09T09:00:00.000Z", any()) }
+    }
+
+    @Test
+    fun setSchedules_neverStampsEditedAt() = runTest {
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        repository.setSchedules(LocalDate.of(2026, 9, 10), LocalTime.NOON, mapOf("id1" to null, "id2" to null))
+
+        coVerify(exactly = 0) { dao.updateDetails(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateTitle(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.setEstimatedMinutes(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun deleteAll_softDeletesEveryRowWithSubtasksInOneTransactionWithOneStamp() = runTest {
+        val writtenInTransaction = mutableListOf<Boolean>()
+        val deletedStamps = mutableListOf<String>()
+        val updatedStamps = mutableListOf<String>()
+        coEvery {
+            dao.softDeleteWithSubtasks(any(), capture(deletedStamps), capture(updatedStamps))
+        } coAnswers {
+            writtenInTransaction += inTransaction
+        }
+
+        val deletedAt = repository.deleteAll(listOf("id1", "id2"))
+
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("id1", any(), any()) }
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("id2", any(), any()) }
+        assertThat(writtenInTransaction).containsExactly(true, true)
+        assertThat(deletedStamps.toSet()).containsExactly(deletedAt)
+        assertThat(updatedStamps.toSet()).containsExactly(deletedAt)
+        assertThat(isoMillis.matches(deletedAt)).isTrue()
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
+    }
+
+    @Test
+    fun restoreAll_restoresEveryRowWithTheGivenDeletedAtInOneTransaction() = runTest {
+        val writtenInTransaction = mutableListOf<Boolean>()
+        val updatedStamps = mutableListOf<String>()
+        coEvery { dao.restoreSoftDeleted(any(), any(), capture(updatedStamps)) } coAnswers {
+            writtenInTransaction += inTransaction
+        }
+
+        repository.restoreAll(listOf("id1", "id2"), deletedAt = "2026-09-09T08:00:00.000Z")
 
         coVerify(exactly = 1) { dao.restoreSoftDeleted("id1", "2026-09-09T08:00:00.000Z", any()) }
-        assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
+        coVerify(exactly = 1) { dao.restoreSoftDeleted("id2", "2026-09-09T08:00:00.000Z", any()) }
+        assertThat(writtenInTransaction).containsExactly(true, true)
+        assertThat(updatedStamps.toSet()).hasSize(1)
+        assertThat(isoMillis.matches(updatedStamps.first())).isTrue()
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
     }
 
     @Test

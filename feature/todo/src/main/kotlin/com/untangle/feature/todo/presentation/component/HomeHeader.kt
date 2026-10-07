@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -28,8 +29,8 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.contract.TodoContract
 
 // 목업 실측의 1회성 미세 치수 — UntangleDimens 슬롯에 대응하지 않는다.
-private val HeaderHeight = 66.dp
-private val HeaderActionsTop = 10.dp
+internal val HeaderHeight = 66.dp
+internal val HeaderActionsTop = 10.dp
 
 /** 타이틀 28sp — 타이포그래피 토큰에 28 슬롯이 없어 title1 의 글자 크기만 키운다. */
 private val HeaderTitleFontSize = 28.sp
@@ -46,7 +47,6 @@ internal fun HomeHeader(
     state: TodoContract.State,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
-    val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
 
     Box(modifier = Modifier.fillMaxWidth().height(HeaderHeight)) {
@@ -54,10 +54,7 @@ internal fun HomeHeader(
             modifier = Modifier.fillMaxWidth().padding(end = dimens.gutter),
             verticalAlignment = Alignment.Top,
         ) {
-            Text(
-                text = stringResource(R.string.todo_home_title),
-                style = UntangleTheme.typography.title1.copy(fontSize = HeaderTitleFontSize),
-                color = colors.label.strong,
+            HomeTitle(
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = dimens.space6, top = dimens.space3),
@@ -74,7 +71,12 @@ internal fun HomeHeader(
                         contentDescription = stringResource(R.string.todo_home_cd_menu),
                         onClick = { onIntent(TodoContract.Intent.OpenMenu) },
                     )
-                    HeaderMenu(expanded = state.isMenuVisible, isDoneHidden = state.isDoneHidden, onIntent = onIntent)
+                    HeaderMenu(
+                        expanded = state.isMenuVisible,
+                        selectable = state.visibleItems.isNotEmpty(),
+                        isDoneHidden = state.isDoneHidden,
+                        onIntent = onIntent,
+                    )
                 }
 
                 UntangleHeaderActionButton(
@@ -88,14 +90,23 @@ internal fun HomeHeader(
 }
 
 @Composable
+internal fun HomeTitle(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.todo_home_title),
+        style = UntangleTheme.typography.title1.copy(fontSize = HeaderTitleFontSize),
+        color = UntangleTheme.colors.label.strong,
+        modifier = modifier,
+    )
+}
+
+@Composable
 internal fun HeaderMenu(
     expanded: Boolean,
+    selectable: Boolean,
     isDoneHidden: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    val typography = UntangleTheme.typography
-
     val dimens = UntangleTheme.dimens
     // 좌우 여백만 디자인 값으로 좁힌다 — 항목 높이는 DropdownMenuItem의 minHeight가 잡는다.
     val defaultItemPadding = MenuDefaults.DropdownMenuItemContentPadding
@@ -119,45 +130,54 @@ internal fun HeaderMenu(
         containerColor = colors.background.basic,
         tonalElevation = 0.dp,
     ) {
-        DropdownMenuItem(
-            text = {
-                Text(
-                    text = stringResource(
-                        if (isDoneHidden) R.string.todo_menu_show_done else R.string.todo_menu_hide_done,
-                    ),
-                    style = typography.body1,
-                    color = colors.label.strong,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = UntangleIcons.Checkboard,
-                    contentDescription = null,
-                    tint = colors.label.normal,
-                    modifier = Modifier.size(MenuIconSize),
-                )
-            },
+        if (selectable) {
+            HeaderMenuItem(
+                label = stringResource(R.string.todo_menu_select_tasks),
+                icon = UntangleIcons.Check,
+                contentPadding = itemPadding,
+                onClick = { onIntent(TodoContract.Intent.StartSelection) },
+            )
+        }
+        HeaderMenuItem(
+            label = stringResource(if (isDoneHidden) R.string.todo_menu_show_done else R.string.todo_menu_hide_done),
+            icon = UntangleIcons.Checkboard,
             contentPadding = itemPadding,
             onClick = { onIntent(TodoContract.Intent.ToggleDoneHidden) },
         )
-        DropdownMenuItem(
-            text = {
-                Text(
-                    text = stringResource(R.string.todo_menu_settings),
-                    style = typography.body1,
-                    color = colors.label.strong,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = UntangleIcons.Setting,
-                    contentDescription = null,
-                    tint = colors.label.normal,
-                    modifier = Modifier.size(MenuIconSize),
-                )
-            },
+        HeaderMenuItem(
+            label = stringResource(R.string.todo_menu_settings),
+            icon = UntangleIcons.Setting,
             contentPadding = itemPadding,
             onClick = { onIntent(TodoContract.Intent.OpenSettings) },
         )
     }
+}
+
+@Composable
+private fun HeaderMenuItem(
+    label: String,
+    icon: ImageVector,
+    contentPadding: PaddingValues,
+    onClick: () -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = label,
+                style = UntangleTheme.typography.body1,
+                color = colors.label.strong,
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.label.normal,
+                modifier = Modifier.size(MenuIconSize),
+            )
+        },
+        contentPadding = contentPadding,
+        onClick = onClick,
+    )
 }

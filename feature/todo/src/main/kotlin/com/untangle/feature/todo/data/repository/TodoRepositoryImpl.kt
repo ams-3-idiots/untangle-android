@@ -114,16 +114,25 @@ internal class TodoRepositoryImpl internal constructor(
         return true
     }
 
-    override suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean {
+    override suspend fun setSchedules(
+        day: LocalDate?,
+        startTime: LocalTime?,
+        remindAts: Map<String, Instant?>,
+    ): Set<String> {
         val now = utcNowIsoMillis()
         return transactionRunner.run {
-            // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
-            // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
-            val isRejected = remindAt != null && remindAt.isBefore(clock.instant()) &&
-                remindAt != dao.getTask(id)?.remindAt.toInstantOrNull()
-            dao.setPlannedDateTime(id, day?.toString(), startTime?.toPlannedTimeKey(), now)
-            dao.setRemindAt(id, remindAt?.toUtcIsoMillis().takeUnless { isRejected }, now)
-            !isRejected
+            val nowInstant = clock.instant()
+            val dayKey = day?.toString()
+            val startKey = startTime?.toPlannedTimeKey()
+            remindAts.mapNotNullTo(mutableSetOf()) { (id, remindAt) ->
+                // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
+                // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
+                val isRejected = remindAt != null && remindAt.isBefore(nowInstant) &&
+                    remindAt != dao.getTask(id)?.remindAt.toInstantOrNull()
+                dao.setPlannedDateTime(id, dayKey, startKey, now)
+                dao.setRemindAt(id, remindAt?.toUtcIsoMillis().takeUnless { isRejected }, now)
+                id.takeIf { isRejected }
+            }
         }
     }
 
@@ -148,8 +157,15 @@ internal class TodoRepositoryImpl internal constructor(
         return now
     }
 
-    override suspend fun restore(id: String, deletedAt: String) {
-        dao.restoreSoftDeleted(id, deletedAt = deletedAt, updatedAt = utcNowIsoMillis())
+    override suspend fun deleteAll(ids: List<String>): String {
+        val now = utcNowIsoMillis()
+        transactionRunner.run { ids.forEach { dao.softDeleteWithSubtasks(it, deletedAt = now, updatedAt = now) } }
+        return now
+    }
+
+    override suspend fun restoreAll(ids: List<String>, deletedAt: String) {
+        val now = utcNowIsoMillis()
+        transactionRunner.run { ids.forEach { dao.restoreSoftDeleted(it, deletedAt = deletedAt, updatedAt = now) } }
     }
 
     override suspend fun hasTodayTodos(): Boolean =

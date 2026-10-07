@@ -84,6 +84,7 @@ internal class TodoViewModel @Inject constructor(
     }
 
     override fun handleIntent(intent: TodoContract.Intent) {
+        if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
             TodoContract.Intent.Enter -> viewModelScope.launch {
                 val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
@@ -115,6 +116,8 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.OpenFromReminder -> {
                 cancelFeedbackCheck()
                 chatAutoOpenGate.tryConsume()
+                // launch 앞에서 끝낸다 — 뒤의 EditTodo가 선택 모드 가드에 걸리지 않게.
+                dispatch(TodoContract.Event.SelectionEnded)
                 viewModelScope.launch {
                     val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
                     if (loaded.items.any { it.id == intent.id }) {
@@ -340,24 +343,23 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.DateSheetClosed)
 
             is TodoContract.Intent.ConfirmDateSheet -> {
-                val todo = currentState.items.firstOrNull { it.id == currentState.dateSheetTodoId }
+                val state = currentState
+                val isBatch = state.isSelectionDateSheetVisible
+                val targets = if (isBatch) {
+                    state.items.filter { it.id in state.selectedIds.orEmpty() }
+                } else {
+                    listOfNotNull(state.items.firstOrNull { it.id == state.dateSheetTodoId })
+                }
                 dispatch(TodoContract.Event.DateSheetClosed)
-                todo?.let { moveToDay(it, intent.day, intent.startTime, intent.remindBeforeMinutes) }
+                if (isBatch && targets.isNotEmpty()) dispatch(TodoContract.Event.SelectionEnded)
+                moveToDay(targets, intent.day, intent.startTime, intent.remindBeforeMinutes)
             }
 
             is TodoContract.Intent.SwipeDelete -> {
                 dispatch(TodoContract.Event.SwipeClosed)
                 // 닫히는 버튼을 한 번 더 누르면 지울 행이 없는 삭제가 앞 삭제의 실행 취소를 밀어낸다 — 앞 쓰기가 끝나기 전에도 막는다.
-                if (intent.id in deletesInFlight || (lastAction as? LastAction.Deleted)?.todoId == intent.id) return
-                deletesInFlight += intent.id
-                startAction { actionId ->
-                    val deletedAt = try {
-                        todoRepository.delete(intent.id)
-                    } finally {
-                        deletesInFlight -= intent.id
-                    }
-                    LastAction.Deleted(actionId, intent.id, deletedAt) to TodoContract.UndoMessage.Deleted
-                }
+                if (intent.id in deletesInFlight || (lastAction as? LastAction.Deleted)?.todoIds?.contains(intent.id) == true) return
+                startDelete(listOf(intent.id)) { todoRepository.delete(intent.id) }
             }
 
             is TodoContract.Intent.Undo ->
@@ -368,22 +370,69 @@ internal class TodoViewModel @Inject constructor(
                     lastAction = null
                     dispatch(TodoContract.Event.UndoActionChanged(null))
                 }
+
+            TodoContract.Intent.StartSelection -> {
+                lastAction = null
+                dispatch(TodoContract.Event.SelectionStarted)
+                setSideEffect(TodoContract.SideEffect.DismissUndo)
+            }
+
+            TodoContract.Intent.EndSelection ->
+                dispatch(TodoContract.Event.SelectionEnded)
+
+            is TodoContract.Intent.ToggleSelected -> {
+                val selected = currentState.selectedIds ?: return
+                if (currentState.visibleItems.none { it.id == intent.id }) return
+                dispatch(
+                    TodoContract.Event.SelectionChanged(
+                        if (intent.id in selected) selected - intent.id else selected + intent.id,
+                    ),
+                )
+            }
+
+            TodoContract.Intent.ToggleSelectAll -> {
+                val selected = currentState.selectedIds ?: return
+                val visible = currentState.visibleItems.map { it.id }.toSet()
+                dispatch(
+                    TodoContract.Event.SelectionChanged(
+                        if (selected.containsAll(visible)) emptySet() else visible,
+                    ),
+                )
+            }
+
+            TodoContract.Intent.OpenSelectionDateSheet ->
+                if (!currentState.selectedIds.isNullOrEmpty()) {
+                    dispatch(TodoContract.Event.SelectionDateSheetOpened)
+                }
+
+            TodoContract.Intent.DeleteSelected -> {
+                val ids = currentState.selectedIds?.toList().orEmpty()
+                if (ids.isEmpty()) return
+                dispatch(TodoContract.Event.SelectionEnded)
+                startDelete(ids) { todoRepository.deleteAll(ids) }
+            }
         }
     }
 
-    private fun moveToDay(todo: Todo, day: LocalDate, startTime: LocalTime?, remindBeforeMinutes: Int?) {
-        val remindAt = if (startTime == null) {
-            // 시작 시각이 없으면 알림 시각의 기준이 없어 지금 알림을 그대로 둔다.
-            todo.remindAt
-        } else {
-            remindBeforeMinutes?.let { day.atWallClock(startTime).minus(Duration.ofMinutes(it.toLong())) }
+    private fun moveToDay(todos: List<Todo>, day: LocalDate, startTime: LocalTime?, remindBeforeMinutes: Int?) {
+        if (todos.isEmpty()) return
+        val remindAts = todos.associate { todo ->
+            todo.id to if (startTime == null) {
+                // 시작 시각이 없으면 알림 시각의 기준이 없어 지금 알림을 그대로 둔다.
+                todo.remindAt
+            } else {
+                remindBeforeMinutes?.let { day.atWallClock(startTime).minus(Duration.ofMinutes(it.toLong())) }
+            }
         }
         startAction { actionId ->
-            val saved = todoRepository.setSchedule(todo.id, day, startTime, remindAt)
-            val remindAtAfter = remindAt.takeIf { saved }
-            analyticsHelper.logReminderChanged(todo.id, todo.isSample, before = todo.remindAt, after = remindAtAfter)
-            LastAction.Moved(actionId, todo.id, todo.isSample, todo.remindAt, remindAtAfter) to
-                TodoContract.UndoMessage.Moved(day, isReminderRejected = !saved)
+            val rejected = todoRepository.setSchedules(day, startTime, remindAts)
+            val moved = todos.map { todo ->
+                val remindAtAfter = remindAts.getValue(todo.id).takeIf { todo.id !in rejected }
+                analyticsHelper.logReminderChanged(todo.id, todo.isSample, before = todo.remindAt, after = remindAtAfter)
+                MovedTodo(todo.id, todo.isSample, todo.remindAt, remindAtAfter)
+            }
+            LastAction.Moved(actionId, moved) to
+                TodoContract.UndoMessage.Moved(day, isReminderRejected = rejected.isNotEmpty(), count = todos.size)
         }
     }
 
@@ -403,6 +452,18 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
+    private fun startDelete(ids: List<String>, write: suspend () -> String) {
+        deletesInFlight += ids
+        startAction { actionId ->
+            val deletedAt = try {
+                write()
+            } finally {
+                deletesInFlight -= ids.toSet()
+            }
+            LastAction.Deleted(actionId, ids, deletedAt) to TodoContract.UndoMessage.Deleted(count = ids.size)
+        }
+    }
+
     private fun undo(actionId: Long) {
         val action = lastAction?.takeIf { it.id == actionId } ?: return
         lastAction = null
@@ -410,20 +471,27 @@ internal class TodoViewModel @Inject constructor(
             withContext(NonCancellable) {
                 when (action) {
                     is LastAction.Moved -> {
-                        val saved = todoRepository.setSchedule(action.todoId, null, null, action.remindAtBefore)
-                        analyticsHelper.logReminderChanged(
-                            action.todoId,
-                            action.isSample,
-                            before = action.remindAtAfter,
-                            after = action.remindAtBefore.takeIf { saved },
+                        val rejected = todoRepository.setSchedules(
+                            null,
+                            null,
+                            action.todos.associate { it.todoId to it.remindAtBefore },
                         )
+                        action.todos.forEach { moved ->
+                            analyticsHelper.logReminderChanged(
+                                moved.todoId,
+                                moved.isSample,
+                                before = moved.remindAtAfter,
+                                after = moved.remindAtBefore.takeIf { moved.todoId !in rejected },
+                            )
+                        }
                     }
-                    is LastAction.Deleted -> todoRepository.restore(action.todoId, action.deletedAt)
+                    is LastAction.Deleted -> todoRepository.restoreAll(action.todoIds, action.deletedAt)
                 }
             }
-            // 되돌린 행이 홈 방출에 다시 보인 뒤에 비운다 — 먼저 비우면 아직 빈 홈이 챗을 연다.
+            // 되돌린 행이 하나라도 홈 방출에 다시 보인 뒤에 비운다 — 먼저 비우면 아직 빈 홈이 챗을 연다.
+            // 일괄 되살리기는 한 트랜잭션이라 방출 하나에 모두 실린다.
             withTimeoutOrNull(UNDO_REAPPEAR_TIMEOUT_MS) {
-                uiState.first { state -> state.items.any { it.id == action.todoId } }
+                uiState.first { state -> state.items.any { it.id in action.todoIds } }
             }
             if (currentState.undoActionId == actionId) dispatch(TodoContract.Event.UndoActionChanged(null))
         }
@@ -658,7 +726,7 @@ internal class TodoViewModel @Inject constructor(
                     edit = state.edit?.takeIf { edit -> event.todos.any { it.id == edit.origin.id } },
                     swipeOpenId = state.swipeOpenId?.takeIf { id -> event.todos.any { it.id == id } },
                     dateSheetTodoId = state.dateSheetTodoId?.takeIf { id -> event.todos.any { it.id == id } },
-                )
+                ).pruneSelection()
             }
 
             is TodoContract.Event.CompletionStarted ->
@@ -674,6 +742,8 @@ internal class TodoViewModel @Inject constructor(
                 feedbackStage = null,
                 swipeOpenId = null,
                 dateSheetTodoId = null,
+                selectedIds = null,
+                isSelectionDateSheetVisible = false,
             )
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetVisible = false)
             TodoContract.Event.SheetsDismissed -> state.copy(
@@ -683,12 +753,14 @@ internal class TodoViewModel @Inject constructor(
                 feedbackStage = null,
                 swipeOpenId = null,
                 dateSheetTodoId = null,
+                selectedIds = null,
+                isSelectionDateSheetVisible = false,
             )
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
 
-            is TodoContract.Event.DoneHiddenLoaded -> state.copy(isDoneHidden = event.hidden)
+            is TodoContract.Event.DoneHiddenLoaded -> state.copy(isDoneHidden = event.hidden).pruneSelection()
 
             is TodoContract.Event.ExpandToggled -> state.updateSuccess {
                 it.copy(
@@ -729,9 +801,25 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Event.SwipeClosed -> state.copy(swipeOpenId = null)
 
             is TodoContract.Event.DateSheetOpened -> state.copy(dateSheetTodoId = event.id, swipeOpenId = null)
-            TodoContract.Event.DateSheetClosed -> state.copy(dateSheetTodoId = null)
+            TodoContract.Event.DateSheetClosed -> state.copy(dateSheetTodoId = null, isSelectionDateSheetVisible = false)
 
             is TodoContract.Event.UndoActionChanged -> state.copy(undoActionId = event.actionId)
+
+            TodoContract.Event.SelectionStarted -> state.copy(
+                selectedIds = emptySet(),
+                isMenuVisible = false,
+                swipeOpenId = null,
+                undoActionId = null,
+            ).updateSuccess { success ->
+                val withSubtasks = success.active.filter { it.subtasks.isNotEmpty() }.map { it.id }
+                success.copy(collapsedIds = success.collapsedIds + withSubtasks)
+            }
+
+            TodoContract.Event.SelectionEnded -> state.copy(selectedIds = null, isSelectionDateSheetVisible = false)
+
+            is TodoContract.Event.SelectionChanged -> state.copy(selectedIds = event.ids)
+
+            TodoContract.Event.SelectionDateSheetOpened -> state.copy(isSelectionDateSheetVisible = true)
         }
 
     /**
@@ -759,7 +847,30 @@ internal class TodoViewModel @Inject constructor(
     private fun isFeedbackSurfaceIdle(): Boolean {
         val state = currentState
         return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
-            state.edit == null && state.dateSheetTodoId == null
+            state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null
+    }
+
+    private fun TodoContract.Intent.isIgnoredInSelection(): Boolean = when (this) {
+        is TodoContract.Intent.ToggleDone,
+        is TodoContract.Intent.EditTodo,
+        is TodoContract.Intent.ToggleExpand,
+        is TodoContract.Intent.ToggleSubtask,
+        is TodoContract.Intent.OpenSwipe,
+        is TodoContract.Intent.OpenDateSheet,
+        is TodoContract.Intent.SwipeDelete,
+        -> true
+        else -> false
+    }
+
+    private fun TodoContract.State.pruneSelection(): TodoContract.State {
+        val selected = selectedIds ?: return this
+        val visibleIds = visibleItems.mapTo(mutableSetOf()) { it.id }
+        if (visibleIds.isEmpty()) return copy(selectedIds = null, isSelectionDateSheetVisible = false)
+        val pruned = selected.filterTo(mutableSetOf()) { it in visibleIds }
+        return copy(
+            selectedIds = pruned,
+            isSelectionDateSheetVisible = isSelectionDateSheetVisible && pruned.isNotEmpty(),
+        )
     }
 
     private fun TodoContract.State.isChatAutoOpenable(): Boolean =
@@ -792,20 +903,23 @@ internal class TodoViewModel @Inject constructor(
 
 private sealed interface LastAction {
     val id: Long
-    val todoId: String
+    val todoIds: List<String>
 
-    /** [remindAtAfter]는 쓰기가 실제로 남긴 알림이다 — 지난 시각이라 거절되면 null(알림이 해제된다). */
-    data class Moved(
-        override val id: Long,
-        override val todoId: String,
-        val isSample: Boolean,
-        val remindAtBefore: Instant?,
-        val remindAtAfter: Instant?,
-    ) : LastAction
+    data class Moved(override val id: Long, val todos: List<MovedTodo>) : LastAction {
+        override val todoIds: List<String> = todos.map { it.todoId }
+    }
 
     data class Deleted(
         override val id: Long,
-        override val todoId: String,
+        override val todoIds: List<String>,
         val deletedAt: String,
     ) : LastAction
 }
+
+/** [remindAtAfter]는 쓰기가 실제로 남긴 알림이다 — 지난 시각이라 거절되면 null(알림이 해제된다). */
+private data class MovedTodo(
+    val todoId: String,
+    val isSample: Boolean,
+    val remindAtBefore: Instant?,
+    val remindAtAfter: Instant?,
+)

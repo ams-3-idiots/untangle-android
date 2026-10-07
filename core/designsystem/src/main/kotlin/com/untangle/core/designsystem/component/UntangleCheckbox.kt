@@ -46,8 +46,9 @@ enum class UntangleCheckboxShape { Circle, Box }
  * [size] 기본값은 `dimens.checkCircle`(28dp)이지만 디자인의 Box는 22dp라 Box 호출부는
  * 크기를 직접 넘겨야 한다.
  *
- * [color]는 현재 실호출부가 없다(preview만) — 우선순위 틴트가 아톰 변경 없이 복귀할 수
- * 있도록 남긴 시임.
+ * [onToggle]이 null이면 클릭과 "완료됨/미완료" 낭독을 붙이지 않는 장식 표시다. 누름과 상태 낭독은 부모가 맡는다.
+ *
+ * [color]는 채움과 테두리를 함께 덮어쓴다 — 미완료 테두리도 같은 색이 된다.
  *
  * 터치 영역은 [size]가 48dp 미만이어도 Compose의 포인터 hit test가 `minimumTouchTargetSize`(48dp)까지
  * 레이아웃 변화 없이 넓혀 잡는다. 형제의 직접 hit과 클립된 조상의 경계는 그 확장을 끊는다.
@@ -55,7 +56,7 @@ enum class UntangleCheckboxShape { Circle, Box }
 @Composable
 fun UntangleCheckbox(
     checked: Boolean,
-    onToggle: () -> Unit,
+    onToggle: (() -> Unit)?,
     modifier: Modifier = Modifier,
     size: Dp = UntangleTheme.dimens.checkCircle,
     color: Color? = null,
@@ -82,8 +83,15 @@ fun UntangleCheckbox(
         modifier = modifier
             .size(size)
             .clip(spec.container)
-            .pressScaleClickable(onClick = onToggle, role = Role.Checkbox)
-            .semantics { contentDescription = if (checked) checkedCd else uncheckedCd }
+            .then(
+                if (onToggle != null) {
+                    Modifier
+                        .pressScaleClickable(onClick = onToggle, role = Role.Checkbox)
+                        .semantics { contentDescription = if (checked) checkedCd else uncheckedCd }
+                } else {
+                    Modifier
+                },
+            )
             .background(animatedFill, spec.container)
             .border(spec.ringWidth, animatedBorder, spec.container),
     ) {

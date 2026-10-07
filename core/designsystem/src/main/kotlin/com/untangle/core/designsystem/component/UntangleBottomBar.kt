@@ -14,10 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.tooling.preview.Preview
@@ -75,7 +77,6 @@ fun RowScope.UntangleBottomBarTangleItem(
 ) {
     val dimens = UntangleTheme.dimens
     BottomBarItem(
-        // 오버레이를 여는 버튼이라 선택되지 않는다.
         selected = false,
         onClick = onClick,
         label = label,
@@ -99,6 +100,32 @@ fun RowScope.UntangleBottomBarTangleItem(
     )
 }
 
+/** [UntangleBottomBar]의 동작 항목. 탭이 아니라 버튼이라 선택 상태가 없다. */
+@Composable
+fun RowScope.UntangleBottomBarActionItem(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color = UntangleTheme.colors.label.strong,
+) {
+    BottomBarItem(
+        selected = false,
+        onClick = onClick,
+        label = label,
+        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleTheme.dimens.space6)) },
+        // Tab 역할과 "선택되지 않음" 낭독을 지운다.
+        modifier = modifier.clearAndSetSemantics {
+            role = Role.Button
+            contentDescription = label
+            if (enabled) onClick { onClick(); true } else disabled()
+        },
+        enabled = enabled,
+        color = color,
+    )
+}
+
 @Composable
 private fun RowScope.BottomBarItem(
     selected: Boolean,
@@ -106,6 +133,8 @@ private fun RowScope.BottomBarItem(
     label: String,
     icon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    color: Color = UntangleTheme.colors.label.strong,
 ) {
     val colors = UntangleTheme.colors
     NavigationBarItem(
@@ -113,12 +142,15 @@ private fun RowScope.BottomBarItem(
         onClick = onClick,
         icon = icon,
         modifier = modifier,
+        enabled = enabled,
         label = { Text(label, style = UntangleTheme.typography.caption1) },
         colors = NavigationBarItemDefaults.colors(
             selectedIconColor = colors.label.strong,
             selectedTextColor = colors.label.strong,
-            unselectedIconColor = colors.label.strong,
-            unselectedTextColor = colors.label.strong,
+            unselectedIconColor = color,
+            unselectedTextColor = color,
+            disabledIconColor = colors.label.disable,
+            disabledTextColor = colors.label.disable,
             indicatorColor = colors.line.normal,
         ),
     )

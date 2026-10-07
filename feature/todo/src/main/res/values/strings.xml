@@ -3,6 +3,7 @@
     <string name="todo_home_title">할 일</string>
     <string name="todo_home_cd_add">할 일 추가</string>
     <string name="todo_home_cd_menu">메뉴</string>
+    <string name="todo_menu_select_tasks">작업 선택</string>
     <string name="todo_menu_settings">설정</string>
     <string name="todo_menu_hide_done">완료한 할 일 숨기기</string>
     <string name="todo_menu_show_done">완료한 할 일 보기</string>
@@ -14,6 +15,11 @@
     <string name="todo_card_cd_expand_subtasks">하위 작업 펼치기</string>
     <string name="todo_card_cd_move_date">날짜</string>
     <string name="todo_card_action_move_date">날짜 옮기기</string>
+    <string name="todo_card_cd_selected">선택됨</string>
+    <string name="todo_card_cd_unselected">선택 안 됨</string>
+
+    <string name="todo_selection_count">%1$d개 선택됨</string>
+    <string name="todo_selection_select_all">모두 선택</string>
 
     <!-- 추가 시트 -->
     <string name="todo_add_sheet_title_placeholder">" 해야 할 일이 무엇인가요?"</string>
@@ -61,8 +67,10 @@
 
     <string name="todo_snackbar_moved_ro">%1$d월 %2$d일(%3$s)로 옮겼어요</string>
     <string name="todo_snackbar_moved_euro">%1$d월 %2$d일(%3$s)으로 옮겼어요</string>
+    <string name="todo_snackbar_moved_count">할 일 %1$d개를 %2$d월 %3$d일로 옮겼어요</string>
     <string name="todo_snackbar_moved_reminder_skipped">%1$s · 이미 지난 시각이라 알림은 저장하지 않았어요</string>
     <string name="todo_snackbar_deleted">할 일을 삭제했어요</string>
+    <string name="todo_snackbar_deleted_count">할 일 %1$d개를 삭제했어요</string>
     <string name="todo_snackbar_undo">실행 취소</string>
 
     <!-- 피드백 요청 시트 — 닫기 버튼은 todo_edit_cd_close 재사용. -->

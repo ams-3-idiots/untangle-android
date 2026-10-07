@@ -2,9 +2,11 @@ package com.untangle.feature.todo
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -18,6 +20,8 @@ import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import com.untangle.core.navigation.TodoRoute as TodoNavKey
@@ -33,11 +37,23 @@ fun TodoRoute(
     onPendingAddTodoConsumed: () -> Unit,
     pendingDismissTodoSheets: Boolean,
     onPendingDismissTodoSheetsConsumed: () -> Unit,
+    onSelectionModeChange: (Boolean) -> Unit,
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val undoLabel = stringResource(R.string.todo_snackbar_undo)
+
+    // uiState를 직접 수집한다 — 재구성 뒤에 알리면 동작 막대가 나타나는 프레임과 하단 바가 사라지는 프레임이 어긋난다.
+    // 떠날 때 false로 되돌려야 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않는다.
+    val currentOnSelectionModeChange by rememberUpdatedState(onSelectionModeChange)
+    LaunchedEffect(viewModel) {
+        viewModel.uiState
+            .map { it.selectedIds != null }
+            .distinctUntilChanged()
+            .collect { currentOnSelectionModeChange(it) }
+    }
+    DisposableEffect(Unit) { onDispose { currentOnSelectionModeChange(false) } }
 
     // 진입마다 여기서 보낸다 — ViewModel은 백스택 엔트리와 함께 살아남아 init으로는 재진입을 못 본다.
     LaunchedEffect(Unit) {
@@ -112,6 +128,8 @@ fun TodoRoute(
                         }
                     }
                 }
+                // 취소돼도 finally가 UndoClosed를 보내지만 undoActionId가 이미 비어 무시된다.
+                TodoContract.SideEffect.DismissUndo -> undoJob?.cancel()
             }
         }
     }
@@ -123,14 +141,24 @@ fun TodoRoute(
 }
 
 private fun TodoContract.UndoMessage.resolve(context: Context): String = when (this) {
-    TodoContract.UndoMessage.Deleted -> context.getString(R.string.todo_snackbar_deleted)
-    is TodoContract.UndoMessage.Moved -> {
-        // 받침이 ㄹ이 아닌 요일(목·금) 뒤에는 "으로", 나머지(ㄹ 받침인 월·일 포함)는 "로"가 붙는다.
-        val movedRes = when (day.dayOfWeek) {
-            DayOfWeek.THURSDAY, DayOfWeek.FRIDAY -> R.string.todo_snackbar_moved_euro
-            else -> R.string.todo_snackbar_moved_ro
+    is TodoContract.UndoMessage.Deleted ->
+        if (count > 1) {
+            context.getString(R.string.todo_snackbar_deleted_count, count)
+        } else {
+            context.getString(R.string.todo_snackbar_deleted)
         }
-        val moved = context.getString(movedRes, day.monthValue, day.dayOfMonth, context.getString(day.dayOfWeek.labelRes()))
+    is TodoContract.UndoMessage.Moved -> {
+        val moved = if (count > 1) {
+            // 날짜가 늘 '일'로 끝나 "로"가 붙는다.
+            context.getString(R.string.todo_snackbar_moved_count, count, day.monthValue, day.dayOfMonth)
+        } else {
+            // 받침이 ㄹ이 아닌 요일(목·금) 뒤에는 "으로", 나머지(ㄹ 받침인 월·일 포함)는 "로"가 붙는다.
+            val movedRes = when (day.dayOfWeek) {
+                DayOfWeek.THURSDAY, DayOfWeek.FRIDAY -> R.string.todo_snackbar_moved_euro
+                else -> R.string.todo_snackbar_moved_ro
+            }
+            context.getString(movedRes, day.monthValue, day.dayOfMonth, context.getString(day.dayOfWeek.labelRes()))
+        }
         if (isReminderRejected) context.getString(R.string.todo_snackbar_moved_reminder_skipped, moved) else moved
     }
 }
@@ -152,6 +180,7 @@ fun EntryProviderScope<NavKey>.todoEntry(
     onPendingAddTodoConsumed: () -> Unit,
     pendingDismissTodoSheets: State<Boolean>,
     onPendingDismissTodoSheetsConsumed: () -> Unit,
+    onSelectionModeChange: (Boolean) -> Unit,
 ) {
     entry<TodoNavKey> {
         TodoRoute(
@@ -164,6 +193,7 @@ fun EntryProviderScope<NavKey>.todoEntry(
             onPendingAddTodoConsumed = onPendingAddTodoConsumed,
             pendingDismissTodoSheets = pendingDismissTodoSheets.value,
             onPendingDismissTodoSheetsConsumed = onPendingDismissTodoSheetsConsumed,
+            onSelectionModeChange = onSelectionModeChange,
         )
     }
 }

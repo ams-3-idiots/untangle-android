@@ -55,12 +55,13 @@ internal interface TodoRepository {
     suspend fun setStatus(id: String, status: TaskStatus): String?
 
     /**
-     * 날짜·시작 시각·알림을 한 번에 쓴다(`null`은 해제). `edited_at`은 건드리지 않는다.
-     * `day`가 `null`이면 `startTime`도 `null`이어야 한다 — 날짜 없는 시각은 `TaskDao`가 거절한다.
+     * 여러 행에 같은 날짜·시작 시각을, 알림은 행마다([remindAts] 키가 대상 id, `null`은 해제) 한 트랜잭션·한 시각으로
+     * 쓴다. `edited_at`은 건드리지 않는다. `day`가 `null`이면 `startTime`도 `null`이어야 한다 — 날짜 없는 시각은
+     * `TaskDao`가 거절한다.
      *
-     * @return 알림까지 저장했는가. 저장된 값과 다른 지난 알림은 null로 써서 해제하고 `false`(날짜·시작 시각은 쓴다).
+     * @return 알림을 거절한 id 집합. 저장된 값과 다른 지난 알림은 null로 써서 해제한다(날짜·시작 시각은 쓴다).
      */
-    suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean
+    suspend fun setSchedules(day: LocalDate?, startTime: LocalTime?, remindAts: Map<String, Instant?>): Set<String>
 
     /**
      * soft delete — 하드 DELETE는 모바일 계약 금지. 부모와 자식을 같은 시각으로 지우고 그 삭제 시각을
@@ -68,8 +69,11 @@ internal interface TodoRepository {
      */
     suspend fun delete(id: String): String
 
-    /** [delete]가 돌려준 [deletedAt]으로 지운 행만 되살린다. */
-    suspend fun restore(id: String, deletedAt: String)
+    /** [delete]를 한 트랜잭션·한 시각으로 여러 행에 쓰고 그 삭제 시각을 돌려준다. */
+    suspend fun deleteAll(ids: List<String>): String
+
+    /** [delete]·[deleteAll]이 돌려준 [deletedAt]으로 지운 행만 되살린다. */
+    suspend fun restoreAll(ids: List<String>, deletedAt: String)
 
     /** 논리적 오늘에 놓인 상위 할 일(활성·완료 포함, 보관·삭제 제외)이 있는가. */
     suspend fun hasTodayTodos(): Boolean

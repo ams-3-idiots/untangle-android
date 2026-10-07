@@ -70,6 +70,7 @@ private val SubtaskCheckSize = 18.dp
 /**
  * @param completingIds 체크됐지만 아직 커밋 전인 행 id — 들어 있으면 **제자리에서** 완료 룩으로만
  *   바뀌고, 이동은 그 뒤 Room 방출이 한다. 하위 행이 이 카드 안에서 렌더되므로 부모·하위를 한 세트로 받는다.
+ * @param selected null이면 선택 모드가 아니다. 아니면 완료 체크 자리에 장식 선택 표시를 그린다.
  */
 @Composable
 internal fun TodoCard(
@@ -82,6 +83,7 @@ internal fun TodoCard(
     onToggleExpand: (() -> Unit)? = null,
     onToggleSubtask: ((Subtask) -> Unit)? = null,
     completingIds: Set<String> = emptySet(),
+    selected: Boolean? = null,
 ) {
     val dimens = UntangleTheme.dimens
     val active = todo.status == TaskStatus.ACTIVE
@@ -94,6 +96,11 @@ internal fun TodoCard(
         modifier = modifier.fillMaxWidth(),
         onClick = onCardClick,
         onLongClick = onLongPress,
+        backgroundColor = if (selected == true) {
+            UntangleTheme.colors.line.normal
+        } else {
+            UntangleTheme.colors.background.basic
+        },
         contentPadding = PaddingValues(
             start = dimens.space4,
             end = dimens.space4,
@@ -102,7 +109,7 @@ internal fun TodoCard(
         ),
     ) {
         when {
-            !active -> CompletedCard(todo = todo, onToggle = onToggle)
+            !active -> CompletedCard(todo = todo, selected = selected, onToggle = onToggle)
 
             hasSubtasks -> ActiveWithSubtasksCard(
                 todo = todo,
@@ -110,12 +117,13 @@ internal fun TodoCard(
                 expanded = expanded,
                 completing = completing,
                 completingIds = completingIds,
+                selected = selected,
                 onToggle = onToggle,
                 onToggleExpand = onToggleExpand,
                 onToggleSubtask = onToggleSubtask,
             )
 
-            else -> ActiveSimpleCard(todo = todo, completing = completing, onToggle = onToggle)
+            else -> ActiveSimpleCard(todo = todo, completing = completing, selected = selected, onToggle = onToggle)
         }
     }
 }
@@ -127,6 +135,7 @@ private fun ActiveWithSubtasksCard(
     expanded: Boolean,
     completing: Boolean,
     completingIds: Set<String>,
+    selected: Boolean?,
     onToggle: (() -> Unit)?,
     onToggleExpand: (() -> Unit)?,
     onToggleSubtask: ((Subtask) -> Unit)?,
@@ -141,7 +150,7 @@ private fun ActiveWithSubtasksCard(
             title = todo.title,
             titleColor = completingTitleColor(completing),
             strikethrough = completing,
-            leading = { CardCheck(checked = completing, onToggle = onToggle) },
+            leading = { CardCheck(checked = completing, selected = selected, onToggle = onToggle) },
             trailing = onToggleExpand?.let { toggle ->
                 { ExpandChevron(expanded = expanded, onToggle = toggle) }
             },
@@ -182,6 +191,7 @@ private fun ActiveWithSubtasksCard(
 private fun ActiveSimpleCard(
     todo: Todo,
     completing: Boolean,
+    selected: Boolean?,
     onToggle: (() -> Unit)?,
 ) {
     Column {
@@ -189,7 +199,7 @@ private fun ActiveSimpleCard(
             title = todo.title,
             titleColor = completingTitleColor(completing),
             strikethrough = completing,
-            leading = { CardCheck(checked = completing, onToggle = onToggle) },
+            leading = { CardCheck(checked = completing, selected = selected, onToggle = onToggle) },
             trailing = null,
         )
 
@@ -202,6 +212,7 @@ private fun ActiveSimpleCard(
 @Composable
 private fun CompletedCard(
     todo: Todo,
+    selected: Boolean?,
     onToggle: (() -> Unit)?,
 ) {
     val colors = UntangleTheme.colors
@@ -211,7 +222,7 @@ private fun CompletedCard(
         title = todo.title,
         titleColor = colors.label.neutral,
         strikethrough = true,
-        leading = { CardCheck(checked = true, onToggle = onToggle) },
+        leading = { CardCheck(checked = true, selected = selected, onToggle = onToggle) },
         trailing = focusBadge?.let { badge -> { UntangleBadge(text = badge) } },
     )
 }
@@ -253,8 +264,19 @@ private fun completingTitleColor(completing: Boolean): Color {
 @Composable
 private fun CardCheck(
     checked: Boolean,
+    selected: Boolean?,
     onToggle: (() -> Unit)?,
 ) {
+    if (selected != null) {
+        // 고르지 않은 원은 기본 테두리여야 해서 고를 때만 색을 넘긴다.
+        UntangleCheckbox(
+            checked = selected,
+            onToggle = null,
+            size = CardCheckSize,
+            color = if (selected) UntangleTheme.colors.label.strong else null,
+        )
+        return
+    }
     if (onToggle == null) return
     val haptic = LocalHapticFeedback.current
     UntangleCheckbox(
