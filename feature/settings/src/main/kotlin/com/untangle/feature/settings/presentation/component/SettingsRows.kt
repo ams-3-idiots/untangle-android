@@ -21,13 +21,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.UntangleToggle
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 private val ROW_HEIGHT = 60.dp
-private val ROW_DIVIDER_INSET = 52.dp
 
 /** 흰 카드 안에 [rows]를 세로로 쌓고 사이마다 [SettingsDivider]를 끼운다. */
 @Composable
@@ -50,7 +50,7 @@ internal fun SettingsGroup(
 private fun SettingsDivider() {
     Spacer(
         modifier = Modifier
-            .padding(start = ROW_DIVIDER_INSET)
+            .padding(start = UntangleTheme.dimens.space13)
             .fillMaxWidth()
             .height(UntangleTheme.dimens.hairline)
             .background(UntangleTheme.colors.background.darkgray),
@@ -80,7 +80,7 @@ private fun SettingsRow(
             imageVector = icon,
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(dimens.space5),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
         Spacer(Modifier.width(dimens.space3))
         Text(
@@ -99,7 +99,7 @@ private fun SettingsChevron() {
         imageVector = UntangleIcons.ArrowRight,
         contentDescription = null,
         tint = UntangleTheme.colors.label.assistive,
-        modifier = Modifier.size(UntangleTheme.dimens.space5),
+        modifier = Modifier.size(UntangleIconSize.medium),
     )
 }
 
@@ -158,7 +158,7 @@ internal fun SettingsToggleRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = colors.label.neutral,
-                modifier = Modifier.size(dimens.avatar),
+                modifier = Modifier.size(UntangleIconSize.large),
             )
             Spacer(Modifier.width(dimens.space3))
             Column(modifier = Modifier.weight(1f)) {

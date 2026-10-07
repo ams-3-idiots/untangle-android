@@ -267,7 +267,7 @@ internal fun ChatScreen(
                     .padding(start = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space3),
                 contentDescription = stringResource(R.string.chat_sheet_cd_refresh),
                 style = UntangleIconButtonStyle.Plain,
-                size = UNDO_BUTTON_SIZE,
+                size = UntangleTheme.dimens.space12,
                 enabled = !state.loading,
             )
         }
@@ -313,9 +313,6 @@ internal fun ChatScreen(
 }
 
 private const val SHEET_HEIGHT_FRACTION = 0.9f
-
-/** 되돌리기 오버레이 버튼(Figma Btn/Undo 44 프레임 · 24 글리프 — 아톰은 글리프를 절반으로 잡는다). */
-private val UNDO_BUTTON_SIZE = 44.dp
 
 /** AI 고지를 이미 보여줬는가 — 프로세스 스코프라 시트를 새로 열어도 초기화되지 않는다. */
 private var aiDisclosureConsumed = false
