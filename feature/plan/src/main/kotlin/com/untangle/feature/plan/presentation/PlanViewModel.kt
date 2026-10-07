@@ -77,10 +77,10 @@ internal class PlanViewModel @Inject constructor(
         }
         viewModelScope.launch {
             uiState
-                .map { weekOf(it.today) }
+                .map { weekOf(it.selectedDay).first() }
                 .distinctUntilChanged()
-                .flatMapLatest { week ->
-                    planRepository.observeDaysWithTasks(week.first(), week.last())
+                .flatMapLatest { monday ->
+                    planRepository.observeDaysWithTasks(monday.minusWeeks(1), monday.plusDays(13))
                         .map { dates -> PlanContract.Event.DatesWithTasksLoaded(dates) }
                 }
                 .collect { dispatch(it) }
@@ -96,6 +96,7 @@ internal class PlanViewModel @Inject constructor(
         when (intent) {
             PlanContract.Intent.Resumed -> dispatch(PlanContract.Event.TodayRefreshed(planRepository.today()))
             is PlanContract.Intent.SelectDay -> selectDay(intent.day)
+            is PlanContract.Intent.ShowWeek -> showWeek(intent.monday)
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
             is PlanContract.Intent.DropTask -> dropTask(intent.taskId, intent.startTime)
             is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
@@ -268,6 +269,12 @@ internal class PlanViewModel @Inject constructor(
         if (day == currentState.selectedDay) return
         dispatch(PlanContract.Event.DaySelected(day))
         requestedDay.value = day
+    }
+
+    // 페이저가 상태를 따라가 멈춘 경우의 에코는 이미 그 주를 고른 상태라 건너뛴다.
+    private fun showWeek(monday: LocalDate) {
+        if (weekOf(currentState.selectedDay).first() == monday) return
+        selectDay(if (monday == weekOf(currentState.today).first()) currentState.today else monday)
     }
 
     private fun openTask(id: String, fromReminder: Boolean = false) {

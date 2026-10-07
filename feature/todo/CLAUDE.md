@@ -22,7 +22,7 @@
 | `TodoAnalytics.kt`(루트) | 이 슬라이스 이벤트(`task_created`·`task_status_changed`·`task_list_viewed`·`task_detail_viewed`·`reminder_*`)의 이름·파라미터 키·wire 값 단일 출처. enum `.name`을 싣지 않고 `when`으로 명시 변환 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게 |
 | `presentation/` | `TodoScreen`·`TodoViewModel` · `contract/TodoContract`(State/Intent/SideEffect 통합, 전이는 `Event`+`reduce`) · `contract/state/`(`TodoHomeUiState`·`EditSheetUiState`·`FeedbackStageUiState`) · `component/`(화면 전용 `internal` 컴포저블) · `ChatAutoOpenGate` |
 | `domain/` | `model/`(서브패키지 없이 평탄) · `usecase/` · `repository/`(인터페이스 `TodoRepository`·`FeedbackRepository`) |
-| `data/repository/` | 구현 `TodoRepositoryImpl`(core:database `TaskDao`·`TransactionRunner` 주입)·`FeedbackRepositoryImpl` |
+| `data/repository/` | 구현 `TodoRepositoryImpl`(`TaskDao`·`TransactionRunner`·`UserPreferencesDataSource` 주입)·`FeedbackRepositoryImpl` |
 | `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL |
 | `data/remote/` | 피드백 전송 한 경로(`ReportRequest`·`ReportService`·`ReportRemoteDataSource`) |
 | `data/di/` | `TodoRepositoryModule`(Repository `@Binds` 전부) · `ReportServiceModule` |
@@ -37,7 +37,7 @@
 
 ## 의존성
 - feature convention 주입: `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`.
-- 명시 선언: `core:database`(SSOT) · `core:datastore`(피드백 마커·설치 시드일 읽기) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송).
+- 명시 선언: `core:database`(SSOT) · `core:datastore`(피드백 마커·설치 시드일 읽기 · 완료한 할 일 숨김 읽기·쓰기) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송).
 - 금지: 다른 `feature:*`, `app`.
 
 ## 관례·함정
@@ -48,33 +48,32 @@
 - **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, 홈 스냅샷에 없으면 false다.
 - **하루 계산은 core:common 한 곳** — 날짜가 필요하면 `LocalDate.now()`가 아니라 `logicalToday()`/`logicalTodayKey()`를 쓴다. 따로 계산하면 `planned_for` 축과 화면 날짜가 갈라질 수 있다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
-- **`ChatAutoOpenGate`는 `@Singleton` = 프로세스당 1회 가드.** ViewModel 로컬 플래그로는 부족하다 — `TodoViewModel`은 Nav3 엔트리에 묶여 설정에 다녀오는 것만으로 폐기되고, 그러면 방금 닫은 챗이 되돌아온다. 영구 저장도 하지 않는다(하루가 바뀌면 다시 띄워야 한다). 홈 자동 오픈은 다른 조건을 모두 통과한 뒤 마지막에 소비하고, 외부 Home/Add/OpenTodo 요청은 요청한 표면을 Chat이 덮지 않도록 먼저 소비한다. 읽고 쓰는 곳이 인텐트 처리(메인 스레드)뿐이라 동기화하지 않는다.
-- Add/Edit 시트는 동시에 열리지 않는다. 외부 Add·OpenTodo·Home 요청이 열린 시트·메뉴·피드백 시트를 대체하거나 닫는 규칙은 `TodoViewModelTest`가 잠근다.
-- **하루가 바뀌어도 앱은 할 일 행을 고쳐 쓰지 않는다** — 지난 날의 미완료는 그 `planned_for`에 active로 남아 계획 탭의 그 날짜에 보인다(홈은 날짜 없는 행만 읽는다). 앱은 할 일을 `archived`로 바꾸지 않는다.
+- **`ChatAutoOpenGate`는 `@Singleton` = 프로세스당 1회 가드.** ViewModel 로컬 플래그로는 부족하다 — `TodoViewModel`은 Nav3 엔트리에 묶여 설정에 다녀오는 것만으로 폐기되고, 그러면 방금 닫은 챗이 되돌아온다. 영구 저장도 하지 않는다(하루가 바뀌면 다시 띄워야 한다). 홈 자동 오픈은 다른 조건을 모두 통과한 뒤 마지막에 소비하고, 외부 Home/Add/OpenTodo 요청은 요청한 표면을 Chat이 덮지 않도록 먼저 소비한다.- Add/Edit 시트는 동시에 열리지 않는다. 외부 Add·OpenTodo·Home 요청이 열린 시트·메뉴·피드백 시트를 대체하거나 닫는 규칙은 `TodoViewModelTest`가 잠근다.
+- **하루가 바뀌어도 앱은 할 일 행을 고쳐 쓰지 않는다** — 지난 날의 미완료는 그 `planned_for`에 active로 남아 계획 탭의 그 날짜에 보인다. 앱은 할 일을 `archived`로 바꾸지 않는다.
 - 시트 편집은 **초안 커밋**이다: `EditSheetUiState`가 `origin`(연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). Room 재방출은 초안을 덮지 않는다. `feature:plan`이 `SaveTodoEditUseCase`의 사본(`SavePlanEditUseCase`)을 갖는다 — 알림 말고 저장 의미를 바꾸면 사본도 함께 고친다. **알림은 사본과 갈린다**: 날짜 없는 할 일에는 새 알림을 걸지 못하므로(계획 탭 화면 4-1 R4) 초안의 알림은 연 시점 값과 null 둘뿐이고, `SaveTodoEditUseCase`는 끄는 쓰기만 한다. 계획 탭 수정 시트(`EditTaskSheet`)는 속성 카드를 뺀 나머지가 이 시트의 사본이다 — 헤더·제목·하위 할 일·메모·삭제·작업 시작을 바꾸면 그쪽도 함께 고친다.
 - `ModalBottomSheet`은 자체 window다 — 시트 **바깥**에서 읽은 `LocalFocusManager`/`LocalSoftwareKeyboardController`는 메인 window를 가리켜 무동작이고, 스낵바는 시트에 가려 보이지 않는다(그래서 시트 안 삭제는 실행취소 없이 다이얼로그 확인).
 
 ## 데이터 흐름
 **Write**: Intent → `TodoViewModel` → (규칙 있으면 UseCase / 얇은 write는 `TodoRepository` 직접) → `TodoRepositoryImpl` → `TaskDao` → Room. 화면 갱신은 리턴값이 아니라 **DAO Flow 재방출**로 돈다.
 
-`TodoRepositoryImpl`이 지는 저장 계약: UUID id 생성 · UTC ISO-8601 밀리초 시각 스탬프(core:common `utcNowIsoMillis`) · `nextSortOrder` gap 슬롯 · soft delete(`delete`가 삭제 시각을 돌려주고 `restore(id, deletedAt)`은 그 시각으로 지운 행만 `TaskDao.restoreSoftDeleted`로 되살린다) · `add`의 날짜 스탬프(상위 할 일은 `planned_for`·`planned_time`·`remind_at`이 모두 null, 하위 작업은 `planned_for`에 논리적 오늘 — 하위 작업의 날짜 규칙은 아직 정해지지 않았다). **논리적 오늘은 저장·조회 키라 이 구현이 계산한다** — 날짜 인자를 받는 seam이 없다. `setRemindAt`은 지난 시각이면 쓰지 않고 `false`를 돌려준다(지금 호출은 끄기 `null`뿐이다). `setSchedule(id, day, startTime, remindAt)`는 한 트랜잭션에서 `setPlannedDateTime`과 `setRemindAt`을 같은 now로 쓴다 — 나눠 쓰면 어긋난 조합이 서버로 올라간다. 저장된 값과 다른 지난 알림은 null로 쓰고 `false`를 돌려주며(날짜·시각은 쓴다), `edited_at`은 찍지 않는다. `day`가 null이면 `startTime`도 null이어야 한다. `Todo.isSample`은 읽기 전용 표식이고 `add`가 하위 작업에 부모 행의 값을 물려준다 — 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다.
+`TodoRepositoryImpl`이 지는 저장 계약: UUID id 생성 · UTC ISO-8601 밀리초 시각 스탬프(core:common `utcNowIsoMillis`) · `nextSortOrder` gap 슬롯 · soft delete(`delete`가 삭제 시각을 돌려주고 `restore(id, deletedAt)`은 그 시각으로 지운 행만 `TaskDao.restoreSoftDeleted`로 되살린다) · `add`의 날짜 스탬프(상위 할 일은 `planned_for`·`planned_time`·`remind_at`이 모두 null, 하위 작업은 `planned_for`에 논리적 오늘 — 하위 작업의 날짜 규칙은 아직 정해지지 않았다). **논리적 오늘은 저장·조회 키라 이 구현이 계산한다** — 날짜 인자를 받는 seam이 없다. `setRemindAt`은 지난 시각이면 쓰지 않고 `false`를 돌려준다. `setSchedule(id, day, startTime, remindAt)`는 한 트랜잭션에서 `setPlannedDateTime`과 `setRemindAt`을 같은 now로 쓴다 — 나눠 쓰면 어긋난 조합이 서버로 올라간다. 저장된 값과 다른 지난 알림은 null로 쓰고 `false`를 돌려주며(날짜·시각은 쓴다), `edited_at`은 찍지 않는다. `day`가 null이면 `startTime`도 null이어야 한다. `Todo.isSample`은 읽기 전용 표식이고 `add`가 하위 작업에 부모 행의 값을 물려준다 — 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다.
 
 **홈 관찰(read)**: `observeHomeTasks()`가 날짜 없는(`planned_for` null) 부모(active·done)와 그 하위작업을 **DAO 한 방출**로 받아 부모/자식으로 나눠 `Todo.subtasks`에 붙인 스트림 하나를 낸다.
 - **반드시 한 Flow여야 한다** — 부모 active/done이나 하위작업을 따로 관찰해 합치면 status 전이 때 한 행이 양쪽에 동시에 존재하는 중간 상태가 새고, id를 key로 그리는 `LazyColumn`이 중복 key로 죽는다.
 - 홈 목록은 날짜가 있는 부모를 오늘이어도 읽지 않는다(계획 탭 몫). 완료한 부모는 기기 시간대 오늘 0시 이후 `completed_at`만 읽는다 — 그 0시를 UTC ISO 밀리초로 바꿔 `observeHome(doneSince)`에 넘기고, 상한은 두지 않는다.
-- 0시는 구독 시점에 고정된다 — **앱을 켜 둔 채 자정을 넘기면 어제 완료한 할 일이 다음 구독까지 남는다**(살아 있는 시계를 흘리는 복잡도가 이득보다 커서 허용).
+- 0시는 구독 시점에 고정된다 — **앱을 켜 둔 채 자정을 넘기면 어제 완료한 할 일이 다음 구독까지 남는다**.
 - 하위작업은 **부모 상태·날짜 무필터**다 — 읽는 부모의 자식이면 status·날짜와 관계없이 실린다(done 자식이 빠지면 n/m이 틀어진다).
-- **active/done 구분·개수·화면 정렬은 presentation `List<Todo>.toUiState`가 한다.**
+- **active/done 구분·개수·화면 정렬은 presentation `List<Todo>.toUiState`가 한다.** 완료한 할 일 숨김(`State.isDoneHidden` ← `observeDoneHidden()`)은 `homeItems`가 그릴 때만 `done`을 뺀다 — `visible_count`·`Empty` 판정·챗 자동 오픈은 저장된 할 일 기준이라 숨겨도 그대로다.
 
-**정렬 축은 두 층이다.** 완료 블록 뒤·중요도(높음→낮음)·`sort_order`는 **DAO `CASE`** 가 소유하고, 활성 행의 **알림 시각** 축과 완료 행의 `completed_at` 내림차순(값 없는 행은 맨 아래)은 **`toUiState`** 가 덧입힌다. 알림 축을 SQL로 내리지 않는 이유: `remind_at`은 서버가 보낸 문자열 그대로 저장돼 문자열 순서가 시간순을 보장하지 않는다. 완료 비교자 `recentlyCompletedFirst`는 `feature:timer`와 `feature:plan`(수정 시트)도 자기 모듈에서 같은 기준으로 복제한다 — 화면들이 갈리면 같은 할 일이 화면마다 다른 순서로 보인다.
+**정렬 축은 두 층이다.** 완료 블록 뒤·중요도(높음→낮음)·`sort_order`는 **DAO `CASE`** 가 소유하고, 활성 행의 **알림 시각** 축과 완료 행의 `completed_at` 내림차순(값 없는 행은 맨 아래)은 **`toUiState`** 가 덧입힌다. 알림 축을 SQL로 내리지 않는 이유: `remind_at`은 서버가 보낸 문자열 그대로 저장돼 문자열 순서가 시간순을 보장하지 않는다. 완료 비교자 `recentlyCompletedFirst`는 `feature:timer`와 `feature:plan`(수정 시트)도 자기 모듈에서 같은 기준으로 복제한다.
 
-**상태 ACL**: `status`는 소문자 `'active'|'done'|'archived'`. 이 피처 소유 `TaskStatus`와의 왕복은 `TaskMapper`의 explicit `when`. 앱이 `archived`를 쓰지는 않지만 서버와 다른 기기가 계속 보내므로 값과 매핑은 남는다. **저장 표현이 계약이고 enum 이름은 아니다** — chat이 자기 enum으로 같은 컬럼을 읽고 쓰므로, 두 피처의 매퍼가 같은 문자열을 가리켜야 맞는다(enum을 공유해서가 아니라 `tasks` 스키마를 공유해서다).
+**상태 ACL**: `status`는 소문자 `'active'|'done'|'archived'`. 이 피처 소유 `TaskStatus`와의 왕복은 `TaskMapper`의 explicit `when`. 앱이 `archived`를 쓰지는 않지만 서버와 다른 기기가 계속 보내므로 값과 매핑은 남는다. **저장 표현이 계약이고 enum 이름은 아니다** — chat이 자기 enum으로 같은 컬럼을 읽고 쓰므로, 두 피처의 매퍼가 같은 문자열을 가리켜야 맞는다.
 
 **importance**: 도메인이 모델링하지 않는다. 앱이 쓰는 값은 `TodoRepositoryImpl.add`의 정수 상수(LOW) insert 하나뿐이고, `updateDetails`/`updateTitle`은 컬럼을 건드리지 않는다 — AI·서버가 채운 값을 부분 업데이트가 덮지 않게 하려는 것이다.
 
 **예상 시간 표시**: 홈 카드 `🕐`는 **남은 시간**(완료 하위의 예상 시간을 뺀 잔여, 0 clamp), 수정 시트 칩은 **총량**(편집 대상 필드라 잔여를 넣으면 편집이 총량을 깎아 저장한다).
 
 ## 관련 모듈
-`:core:database`(SSOT) · `:core:datastore`(피드백 마커) · `:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`는 plan과 공유한다) · `:core:navigation`(`ChatRoute`·`TimerRoute`·`SettingsRoute`) · `:app`(`todoEntry`를 start destination으로 조립).
+`:core:database`(SSOT) · `:core:datastore`(피드백 마커·완료한 할 일 숨김) · `:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`는 plan과 공유한다) · `:core:navigation`(`ChatRoute`·`TimerRoute`·`SettingsRoute`) · `:app`(`todoEntry`를 start destination으로 조립).
 
 알림 계측 지표의 계산 계약과 한계: `docs/analytics/planning-metrics.md`.

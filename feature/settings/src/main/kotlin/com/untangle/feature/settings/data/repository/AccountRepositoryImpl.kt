@@ -67,6 +67,8 @@ internal class AccountRepositoryImpl @Inject constructor(
             .onFailure { Log.w(TAG, "feedback prompt wipe failed — account is already deleted", it) }
         runCatching { userPreferences.clearPlanAnytimeCollapsed() }
             .onFailure { Log.w(TAG, "plan collapse wipe failed — account is already deleted", it) }
+        runCatching { userPreferences.clearTodoDoneHidden() }
+            .onFailure { Log.w(TAG, "todo done-hidden wipe failed — account is already deleted", it) }
         // 폐기는 하지 않는다 — 서버 세션이 계정과 함께 이미 사라졌다.
         runCatching { tokenManager.forgetSession() }
             .onFailure { Log.w(TAG, "session forget failed — account is already deleted", it) }

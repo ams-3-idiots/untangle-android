@@ -68,8 +68,8 @@ internal interface PlanContract {
 
         val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, anytimeCollapsed)
 
-        val weekDays: List<WeekDay>
-            get() = weekOf(today).map { date ->
+        fun weekDaysOf(day: LocalDate): List<WeekDay> =
+            weekOf(day).map { date ->
                 WeekDay(
                     date = date,
                     isToday = date == today,
@@ -126,6 +126,8 @@ internal interface PlanContract {
         data object Resumed : Intent
 
         data class SelectDay(val day: LocalDate) : Intent
+
+        data class ShowWeek(val monday: LocalDate) : Intent
 
         data class ToggleDone(val taskId: String) : Intent
 

@@ -109,6 +109,8 @@ class PlanViewModelTest {
 
     private val PlanViewModel.blocks get() = uiState.value.blocks
 
+    private val PlanViewModel.visibleWeek get() = state.weekDaysOf(state.selectedDay)
+
     private fun PlanViewModel.block(id: String) = blocks.single { it.taskId == id }
 
     @Test
@@ -1494,12 +1496,12 @@ class PlanViewModelTest {
         today = LocalDate.of(2026, 10, 7)
         val viewModel = viewModel(day = today)
 
-        val week = viewModel.state.weekDays
+        val week = viewModel.visibleWeek
 
         assertThat(week.map { it.date }).containsExactlyElementsIn(weekFrom(LocalDate.of(2026, 10, 5))).inOrder()
         assertThat(week.filter { it.isToday }.map { it.date }).containsExactly(today)
         assertThat(week.filter { it.isSelected }.map { it.date }).containsExactly(today)
-        verify(exactly = 1) { repository.observeDaysWithTasks(LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 11)) }
+        verify(exactly = 1) { repository.observeDaysWithTasks(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 10, 18)) }
     }
 
     @Test
@@ -1507,44 +1509,32 @@ class PlanViewModelTest {
         today = LocalDate.of(2026, 10, 4)
         val viewModel = viewModel(day = today)
 
-        assertThat(viewModel.state.weekDays.map { it.date })
+        assertThat(viewModel.visibleWeek.map { it.date })
             .containsExactlyElementsIn(weekFrom(LocalDate.of(2026, 9, 28)))
             .inOrder()
-        assertThat(viewModel.state.weekDays.last().isToday).isTrue()
+        assertThat(viewModel.visibleWeek.last().isToday).isTrue()
     }
 
     @Test
     fun `월요일은 그 주의 첫 칸이다`() {
         val viewModel = viewModel()
 
-        assertThat(viewModel.state.weekDays.map { it.date }).containsExactlyElementsIn(weekFrom(DAY)).inOrder()
-        assertThat(viewModel.state.weekDays.first().isToday).isTrue()
+        assertThat(viewModel.visibleWeek.map { it.date }).containsExactlyElementsIn(weekFrom(DAY)).inOrder()
+        assertThat(viewModel.visibleWeek.first().isToday).isTrue()
     }
 
     @Test
-    fun `일요일에서 월요일로 넘어간 뒤 Resumed는 주를 바꾸고 고른 날짜는 그대로이며 새 주 범위로 다시 구독한다`() {
+    fun `일요일을 고른 채 자정을 넘겨 Resumed가 와도 그 주의 날짜 줄이 그대로이고 점을 다시 구독하지 않는다`() {
         val sunday = LocalDate.of(2026, 10, 4)
-        val monday = LocalDate.of(2026, 10, 5)
         today = sunday
         val viewModel = viewModel(day = sunday)
 
-        today = monday
+        today = sunday.plusDays(1)
         viewModel.handleIntent(PlanContract.Intent.Resumed)
 
-        assertThat(viewModel.state.weekDays.first().date).isEqualTo(monday)
         assertThat(viewModel.state.selectedDay).isEqualTo(sunday)
-        assertThat(viewModel.state.weekDays.none { it.isSelected }).isTrue()
-        verify(exactly = 1) { repository.observeDaysWithTasks(LocalDate.of(2026, 9, 28), sunday) }
-        verify(exactly = 1) { repository.observeDaysWithTasks(monday, LocalDate.of(2026, 10, 11)) }
-    }
-
-    @Test
-    fun `같은 주 안에서 자정을 넘기면 점을 다시 구독하지 않는다`() {
-        val viewModel = viewModel()
-
-        today = DAY.plusDays(1)
-        viewModel.handleIntent(PlanContract.Intent.Resumed)
-
+        assertThat(viewModel.visibleWeek.map { it.date }).containsExactlyElementsIn(weekFrom(LocalDate.of(2026, 9, 28))).inOrder()
+        assertThat(viewModel.visibleWeek.single { it.isSelected }.date).isEqualTo(sunday)
         verify(exactly = 1) { repository.observeDaysWithTasks(any(), any()) }
     }
 
@@ -1555,7 +1545,7 @@ class PlanViewModelTest {
 
         datesWithTasks.value = setOf(DAY, tuesday)
 
-        assertThat(viewModel.state.weekDays.filter { it.hasDot }.map { it.date }).containsExactly(tuesday)
+        assertThat(viewModel.visibleWeek.filter { it.hasDot }.map { it.date }).containsExactly(tuesday)
     }
 
     @Test
@@ -1567,7 +1557,7 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
 
-        assertThat(viewModel.state.weekDays.filter { it.hasDot }.map { it.date }).containsExactly(DAY)
+        assertThat(viewModel.visibleWeek.filter { it.hasDot }.map { it.date }).containsExactly(DAY)
     }
 
     @Test
@@ -1577,7 +1567,126 @@ class PlanViewModelTest {
         dayFlow(tuesday).value = listOf(task("done", plannedFor = tuesday, isDone = true))
         datesWithTasks.value = setOf(tuesday)
 
-        assertThat(viewModel.state.weekDays.single { it.date == tuesday }.hasDot).isTrue()
+        assertThat(viewModel.visibleWeek.single { it.date == tuesday }.hasDot).isTrue()
+    }
+
+    @Test
+    fun `날짜 줄을 다음 주로 넘겨 멈추면 그 주 월요일을 고르고 그날을 읽는다`() {
+        val viewModel = viewModel()
+        val nextMonday = DAY.plusWeeks(1)
+        dayFlow(nextMonday).value = listOf(task("n", plannedFor = nextMonday))
+
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(nextMonday))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(nextMonday)
+        assertThat(viewModel.state.day).isEqualTo(nextMonday)
+        assertThat(viewModel.state.tasks.map { it.id }).containsExactly("n")
+        verify(exactly = 1) { repository.observeDay(nextMonday) }
+    }
+
+    @Test
+    fun `날짜 줄을 지난 주로 넘겨 멈추면 그 주 월요일을 고른다`() {
+        val viewModel = viewModel()
+        val lastMonday = DAY.minusWeeks(1)
+
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(lastMonday))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(lastMonday)
+        verify(exactly = 1) { repository.observeDay(lastMonday) }
+    }
+
+    @Test
+    fun `날짜 줄을 이번 주로 되돌려 멈추면 월요일이 아니라 오늘을 고른다`() {
+        today = LocalDate.of(2026, 10, 7)
+        val viewModel = viewModel(day = today)
+        val thisMonday = LocalDate.of(2026, 10, 5)
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(thisMonday.plusWeeks(1)))
+
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(thisMonday))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(today)
+        assertThat(viewModel.state.day).isEqualTo(today)
+    }
+
+    @Test
+    fun `날짜 줄이 고른 날과 같은 주에서 멈추면 아무것도 바뀌지 않는다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(DAY))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(tuesday)
+        verify(exactly = 1) { repository.observeDay(DAY) }
+        verify(exactly = 1) { repository.observeDay(tuesday) }
+    }
+
+    @Test
+    fun `날짜 줄을 넘기면 점을 새 주의 앞뒤 한 주로 다시 구독한다`() {
+        val viewModel = viewModel()
+        verify(exactly = 1) { repository.observeDaysWithTasks(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 10, 18)) }
+
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(DAY.plusWeeks(1)))
+
+        verify(exactly = 1) { repository.observeDaysWithTasks(DAY, LocalDate.of(2026, 10, 25)) }
+        verify(exactly = 2) { repository.observeDaysWithTasks(any(), any()) }
+    }
+
+    @Test
+    fun `옆 주의 날짜 줄에도 점이 있다`() {
+        today = LocalDate.of(2026, 10, 7)
+        val viewModel = viewModel(day = today)
+        val lastThursday = LocalDate.of(2026, 10, 1)
+        val nextTuesday = LocalDate.of(2026, 10, 13)
+        datesWithTasks.value = setOf(lastThursday, nextTuesday)
+
+        val lastWeek = viewModel.state.weekDaysOf(LocalDate.of(2026, 9, 28))
+        val nextWeek = viewModel.state.weekDaysOf(LocalDate.of(2026, 10, 12))
+
+        assertThat(lastWeek.filter { it.hasDot }.map { it.date }).containsExactly(lastThursday)
+        assertThat(nextWeek.filter { it.hasDot }.map { it.date }).containsExactly(nextTuesday)
+        assertThat(nextWeek.none { it.isToday || it.isSelected }).isTrue()
+    }
+
+    @Test
+    fun `다른 주를 보다가 오늘을 고르면 이번 주의 오늘로 돌아온다`() {
+        today = LocalDate.of(2026, 10, 7)
+        val viewModel = viewModel(day = today)
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(LocalDate.of(2026, 10, 12)))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(viewModel.state.today))
+
+        assertThat(viewModel.visibleWeek.first().date).isEqualTo(LocalDate.of(2026, 10, 5))
+        assertThat(viewModel.visibleWeek.single { it.isSelected }.isToday).isTrue()
+        assertThat(viewModel.state.day).isEqualTo(today)
+    }
+
+    @Test
+    fun `지난 주 날을 골라도 입력 시트가 그 날짜로 열린다`() {
+        val viewModel = viewModel()
+        val lastWednesday = DAY.minusDays(5)
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(DAY.minusWeeks(1)))
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(lastWednesday))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        assertThat(viewModel.state.add?.day).isEqualTo(lastWednesday)
+    }
+
+    @Test
+    fun `지난 주 날을 골라도 그날의 할 일을 놓기로 옮길 수 있다`() {
+        val viewModel = viewModel()
+        val lastWednesday = DAY.minusDays(5)
+        dayFlow(lastWednesday).value = listOf(task("a", start = "10:05", plannedFor = lastWednesday))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(DAY.minusWeeks(1)))
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(lastWednesday))
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
+
+        coVerify(exactly = 1) {
+            repository.placeTask("a", lastWednesday, LocalTime.of(11, 15), any(), any(), any())
+        }
     }
 
     @Test
@@ -2257,6 +2366,19 @@ class PlanViewModelTest {
         assertThat(viewModel.uiState.value.edit?.origin?.id).isEqualTo("r1")
         assertThat(viewModel.state.selectedDay).isEqualTo(nextWeek)
         assertThat(viewModel.state.day).isEqualTo(nextWeek)
+        assertThat(viewModel.visibleWeek.first().date).isEqualTo(nextWeek)
+        assertThat(viewModel.visibleWeek.single { it.isSelected }.date).isEqualTo(nextWeek)
+    }
+
+    @Test
+    fun `알림으로 지난 주 할 일을 열면 날짜 줄이 그 주로 옮겨진다`() {
+        val lastFriday = DAY.minusDays(3)
+        val viewModel = editViewModel(parent.copy(id = "r1", plannedFor = lastFriday))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("r1"))
+
+        assertThat(viewModel.visibleWeek.first().date).isEqualTo(DAY.minusWeeks(1))
+        assertThat(viewModel.visibleWeek.single { it.isSelected }.date).isEqualTo(lastFriday)
     }
 
     @Test

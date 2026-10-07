@@ -89,6 +89,7 @@ class AccountRepositoryImplTest {
             taskDao.deleteAll()
             userPreferences.clearFeedbackPrompt()
             userPreferences.clearPlanAnytimeCollapsed()
+            userPreferences.clearTodoDoneHidden()
             tokenManager.forgetSession()
         }
     }
@@ -195,6 +196,7 @@ class AccountRepositoryImplTest {
         coVerify(exactly = 0) { taskDao.deleteAll() }
         coVerify(exactly = 0) { userPreferences.clearFeedbackPrompt() }
         coVerify(exactly = 0) { userPreferences.clearPlanAnytimeCollapsed() }
+        coVerify(exactly = 0) { userPreferences.clearTodoDoneHidden() }
         coVerify(exactly = 0) { tokenManager.forgetSession() }
     }
 
