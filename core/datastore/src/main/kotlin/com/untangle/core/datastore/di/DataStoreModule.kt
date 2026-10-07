@@ -14,10 +14,11 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.IOException
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-/** 세션 토큰 + 피드백 요청 마커 — 계정 수명을 공유하는 키는 전부 이 파일이다. */
+/** 계정 수명을 공유하는 키 파일. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class UserDataStore
@@ -33,7 +34,7 @@ internal annotation class SettingsDataStore
 internal annotation class InstallDataStore
 
 /**
- * **수명 경계 = 파일 경계** — 로그아웃이 계정 파일을 통째로 비우면서 설정·설치 파일은 건드리지 않는다.
+ * **수명 경계 = 파일 경계** — 계정 키를 지우는 쓰기가 계정보다 오래 사는 설정·설치 파일에 닿지 않는다.
  * 세 파일 전부 손상 핸들러를 단다(아래 [replaceCorruptedStore]).
  */
 @Module
@@ -100,7 +101,11 @@ internal object DataStoreModule {
     /**
      * 핸들러가 없으면 손상된 파일은 설치가 사라질 때까지 **모든** 읽기·쓰기에서 [CorruptionException]을
      * 던지고, 앱 데이터 삭제 말고는 회복 경로가 없다.
+     * 파싱 도중 스트림이 던진 I/O 에러도 손상으로 오므로 그때는 비우지 않고 다시 던진다.
      */
-    private fun replaceCorruptedStore() =
-        ReplaceFileCorruptionHandler<Preferences> { emptyPreferences() }
+    internal fun replaceCorruptedStore() =
+        ReplaceFileCorruptionHandler<Preferences> { e ->
+            if (e.cause?.cause is IOException) throw e
+            emptyPreferences()
+        }
 }

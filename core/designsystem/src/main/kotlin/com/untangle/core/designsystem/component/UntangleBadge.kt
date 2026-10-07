@@ -3,6 +3,7 @@ package com.untangle.core.designsystem.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -18,30 +19,32 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-/** 정합 정본: Figma [Component] Chip — Chip(Btn)/Level `82:932`. */
+private val BadgeHeight = 22.dp
+
 @Composable
 fun UntangleBadge(
     text: String,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
-    backgroundColor: Color = UntangleTheme.colors.primary.lighter,
-    contentColor: Color = UntangleTheme.colors.primary.dark,
-    textStyle: TextStyle = UntangleTheme.typography.caption2,
+    backgroundColor: Color = UntangleTheme.colors.background.lightViolet,
+    contentColor: Color = UntangleTheme.colors.primary.strong,
+    textStyle: TextStyle = UntangleTheme.typography.caption1,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = modifier
-            .clip(UntangleTheme.shapes.xs)
+            .clip(UntangleTheme.shapes.pill)
             .background(backgroundColor)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .height(BadgeHeight)
+            .padding(horizontal = UntangleTheme.dimens.space2),
     ) {
         if (leadingIcon != null) {
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(12.dp),
+                modifier = Modifier.size(UntangleTheme.dimens.space3),
             )
         }
         Text(

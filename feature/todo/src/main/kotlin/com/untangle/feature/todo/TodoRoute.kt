@@ -1,19 +1,29 @@
 package com.untangle.feature.todo
 
+import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import com.untangle.core.ui.component.labelRes
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import com.untangle.core.navigation.TodoRoute as TodoNavKey
 
 @Composable
@@ -27,10 +37,23 @@ fun TodoRoute(
     onPendingAddTodoConsumed: () -> Unit,
     pendingDismissTodoSheets: Boolean,
     onPendingDismissTodoSheetsConsumed: () -> Unit,
+    onSelectionModeChange: (Boolean) -> Unit,
 ) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val undoLabel = stringResource(R.string.todo_snackbar_undo)
+
+    // uiState를 직접 수집한다 — 재구성 뒤에 알리면 동작 막대가 나타나는 프레임과 하단 바가 사라지는 프레임이 어긋난다.
+    // 떠날 때 false로 되돌려야 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않는다.
+    val currentOnSelectionModeChange by rememberUpdatedState(onSelectionModeChange)
+    LaunchedEffect(viewModel) {
+        viewModel.uiState
+            .map { it.selectedIds != null }
+            .distinctUntilChanged()
+            .collect { currentOnSelectionModeChange(it) }
+    }
+    DisposableEffect(Unit) { onDispose { currentOnSelectionModeChange(false) } }
 
     // 진입마다 여기서 보낸다 — ViewModel은 백스택 엔트리와 함께 살아남아 init으로는 재진입을 못 본다.
     LaunchedEffect(Unit) {
@@ -38,8 +61,14 @@ fun TodoRoute(
     }
 
     // 홈 상태를 키에 함께 넣는 이유: 진입 직후엔 로딩이라 한 번은 그냥 흘러가고, 첫 Room 방출로
-    // "오늘 0개"가 확정된 순간 다시 물어야 한다.
-    LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading, state.home is TodoHomeUiState.Empty) {
+    // "할 일 0개"가 확정된 순간 다시 물어야 한다.
+    // 실행 취소 스낵바가 닫히면(undoActionId가 비면) 같은 조건을 다시 본다 — 스낵바가 떠 있는 동안은 ViewModel이 열지 않는다.
+    LaunchedEffect(
+        homeUncovered,
+        state.home is TodoHomeUiState.Loading,
+        state.home is TodoHomeUiState.Empty,
+        state.undoActionId == null,
+    ) {
         if (homeUncovered) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 
@@ -71,12 +100,36 @@ fun TodoRoute(
     }
 
     LaunchedEffect(viewModel) {
+        var undoJob: Job? = null
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
                 // 안내가 커밋 결과라 시트가 아니라 홈 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
+                // 띄우는 동안 수집이 막히지 않게 자식으로 띄운다.
                 is TodoContract.SideEffect.ShowMessage ->
-                    onShowSnackbar(effect.message.resolve(context), null)
+                    launch { onShowSnackbar(effect.message.resolve(context), null) }
+                // 호스트가 스낵바를 줄 세우므로 앞 undoJob을 취소해 닫아야 새 안내가 바로 뜬다. 취소돼도 finally가
+                // 닫힘을 ViewModel에 알린다.
+                is TodoContract.SideEffect.ShowUndo -> {
+                    undoJob?.cancel()
+                    val text = effect.message.resolve(context)
+                    undoJob = launch {
+                        var undone = false
+                        try {
+                            undone = onShowSnackbar(text, undoLabel)
+                        } finally {
+                            viewModel.handleIntent(
+                                if (undone) {
+                                    TodoContract.Intent.Undo(effect.actionId)
+                                } else {
+                                    TodoContract.Intent.UndoClosed(effect.actionId)
+                                },
+                            )
+                        }
+                    }
+                }
+                // 취소돼도 finally가 UndoClosed를 보내지만 undoActionId가 이미 비어 무시된다.
+                TodoContract.SideEffect.DismissUndo -> undoJob?.cancel()
             }
         }
     }
@@ -87,10 +140,33 @@ fun TodoRoute(
     )
 }
 
+private fun TodoContract.UndoMessage.resolve(context: Context): String = when (this) {
+    is TodoContract.UndoMessage.Deleted ->
+        if (count > 1) {
+            context.getString(R.string.todo_snackbar_deleted_count, count)
+        } else {
+            context.getString(R.string.todo_snackbar_deleted)
+        }
+    is TodoContract.UndoMessage.Moved -> {
+        val moved = if (count > 1) {
+            // 날짜가 늘 '일'로 끝나 "로"가 붙는다.
+            context.getString(R.string.todo_snackbar_moved_count, count, day.monthValue, day.dayOfMonth)
+        } else {
+            // 받침이 ㄹ이 아닌 요일(목·금) 뒤에는 "으로", 나머지(ㄹ 받침인 월·일 포함)는 "로"가 붙는다.
+            val movedRes = when (day.dayOfWeek) {
+                DayOfWeek.THURSDAY, DayOfWeek.FRIDAY -> R.string.todo_snackbar_moved_euro
+                else -> R.string.todo_snackbar_moved_ro
+            }
+            context.getString(movedRes, day.monthValue, day.dayOfMonth, context.getString(day.dayOfWeek.labelRes()))
+        }
+        if (isReminderRejected) context.getString(R.string.todo_snackbar_moved_reminder_skipped, moved) else moved
+    }
+}
+
 /**
- * @param homeUncovered 회고·챗 오버레이가 홈을 덮고 있지 않다. **값이 아니라 [State]로 받는다** — Nav3의 `NavDisplay`는 엔트리를
+ * @param homeUncovered 챗 오버레이·다른 탭이 홈을 덮고 있지 않다. **값이 아니라 [State]로 받는다** — Nav3의 `NavDisplay`는 엔트리를
  * 백스택 내용으로만 `remember`하므로(1.1.3 `rememberDecoratedNavEntries`), 아래 `entry { }` 람다가
- * **값**을 캡처하면 백스택이 바뀌기 전까지 갱신되지 않는다. 회고가 화면을 덮은 첫 컴포지션의
+ * **값**을 캡처하면 백스택이 바뀌기 전까지 갱신되지 않는다. 홈이 덮인 첫 컴포지션의
  * `false`가 그대로 굳어 자동 오픈이 영영 막히므로, 스냅샷 상태로 건네 컴포즈 시점에 읽는다
  * (값이 바뀌면 이 엔트리만 재구성된다).
  */
@@ -104,6 +180,7 @@ fun EntryProviderScope<NavKey>.todoEntry(
     onPendingAddTodoConsumed: () -> Unit,
     pendingDismissTodoSheets: State<Boolean>,
     onPendingDismissTodoSheetsConsumed: () -> Unit,
+    onSelectionModeChange: (Boolean) -> Unit,
 ) {
     entry<TodoNavKey> {
         TodoRoute(
@@ -116,6 +193,7 @@ fun EntryProviderScope<NavKey>.todoEntry(
             onPendingAddTodoConsumed = onPendingAddTodoConsumed,
             pendingDismissTodoSheets = pendingDismissTodoSheets.value,
             onPendingDismissTodoSheetsConsumed = onPendingDismissTodoSheetsConsumed,
+            onSelectionModeChange = onSelectionModeChange,
         )
     }
 }

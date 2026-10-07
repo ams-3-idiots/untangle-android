@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -43,12 +42,6 @@ import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
-
-// 10.dp = `shapes.sm`의 per-corner 적용 — 테마에 비대칭 shape 토큰 슬롯이 없어서지 ad-hoc radius가 아니다.
-private val AiBubbleShape: Shape =
-    RoundedCornerShape(topStart = 0.dp, topEnd = 10.dp, bottomEnd = 10.dp, bottomStart = 10.dp)
-private val UserBubbleShape: Shape =
-    RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomEnd = 0.dp, bottomStart = 10.dp)
 
 internal val BubbleMaxWidth = 267.dp
 
@@ -190,7 +183,7 @@ internal fun ChoicePill(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = UntangleTheme.dimens.space14)
             .clip(shape)
             .background(if (pressed) colors.background.lightViolet else colors.background.basic)
             .border(
@@ -204,7 +197,7 @@ internal fun ChoicePill(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = UntangleTheme.dimens.gutter, vertical = 18.dp),
+            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space4),
     ) {
         Text(
             text = label,
@@ -219,7 +212,7 @@ private fun TangleAvatar() {
     TangleFace(
         eyesUp = false,
         modifier = Modifier.clip(CircleShape),
-        size = 40.dp,
+        size = UntangleTheme.dimens.space10,
     )
 }
 
@@ -227,11 +220,11 @@ private fun TangleAvatar() {
 internal fun AiRow(showAvatar: Boolean = true, content: @Composable () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         verticalAlignment = Alignment.Top,
     ) {
         // 아바타를 뺄 때도 자리는 남긴다 — 묶인 버블의 좌측 정렬이 첫 버블과 어긋나면 안 된다.
-        if (showAvatar) TangleAvatar() else Box(Modifier.size(40.dp))
+        if (showAvatar) TangleAvatar() else Box(Modifier.size(UntangleTheme.dimens.space10))
         content()
     }
 }
@@ -240,10 +233,9 @@ internal fun AiRow(showAvatar: Boolean = true, content: @Composable () -> Unit) 
 internal fun AiAttachmentRow(content: @Composable () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
     ) {
-        // 아바타 40dp + Row spacing 8dp = AI 버블과 같은 좌측 들여쓰기(아바타 폭이 바뀌면 동반 수정).
-        Box(Modifier.size(40.dp))
+        Box(Modifier.size(UntangleTheme.dimens.space10))
         Box(Modifier.weight(1f)) { content() }
     }
 }
@@ -251,12 +243,13 @@ internal fun AiAttachmentRow(content: @Composable () -> Unit) {
 @Composable
 private fun AiBubble(text: String) {
     val colors = UntangleTheme.colors
+    val shape = UntangleTheme.shapes.sm.copy(topStart = CornerSize(0.dp))
     Box(
         modifier = Modifier
             .widthIn(max = BubbleMaxWidth)
-            .clip(AiBubbleShape)
+            .clip(shape)
             .background(colors.background.basic)
-            .padding(12.dp),
+            .padding(UntangleTheme.dimens.space3),
     ) {
         Text(text = text, style = UntangleTheme.typography.body4, color = colors.label.neutral)
     }
@@ -311,6 +304,7 @@ private fun FeedbackRow(
 @Composable
 internal fun UserMessage(text: String) {
     val colors = UntangleTheme.colors
+    val shape = UntangleTheme.shapes.sm.copy(bottomEnd = CornerSize(0.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
@@ -318,9 +312,9 @@ internal fun UserMessage(text: String) {
         Box(
             modifier = Modifier
                 .widthIn(max = BubbleMaxWidth)
-                .clip(UserBubbleShape)
+                .clip(shape)
                 .background(colors.primary.normal)
-                .padding(12.dp),
+                .padding(UntangleTheme.dimens.space3),
         ) {
             Text(text = text, style = UntangleTheme.typography.body4, color = colors.staticWhite)
         }
@@ -330,12 +324,18 @@ internal fun UserMessage(text: String) {
 @Composable
 internal fun TypingIndicator() {
     val colors = UntangleTheme.colors
+    val shape = UntangleTheme.shapes.sm.copy(topStart = CornerSize(0.dp))
     AiRow {
         Box(
             modifier = Modifier
-                .clip(AiBubbleShape)
+                .clip(shape)
                 .background(colors.background.basic)
-                .padding(horizontal = 14.dp, vertical = 16.dp),
+                .padding(
+                    start = UntangleTheme.dimens.space3,
+                    end = UntangleTheme.dimens.space3,
+                    top = UntangleTheme.dimens.space4,
+                    bottom = UntangleTheme.dimens.space5,
+                ),
         ) {
             UntangleLoadingDots()
         }

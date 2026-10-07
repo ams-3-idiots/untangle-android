@@ -3,53 +3,39 @@ package com.untangle.feature.todo.presentation.contract
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
-import com.untangle.feature.todo.domain.model.HomeCardState
-import com.untangle.feature.todo.domain.model.HomeViewMode
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
-import com.untangle.feature.todo.presentation.contract.state.HomeCardUiState
-import com.untangle.feature.todo.presentation.contract.state.PickCandidateUiState
-import com.untangle.feature.todo.presentation.contract.state.PickSheetUiState
-import com.untangle.feature.todo.presentation.contract.state.RenegotiateSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
-import com.untangle.feature.todo.presentation.contract.state.pickCandidates
-import com.untangle.feature.todo.presentation.contract.state.toCardUiState
+import java.time.LocalDate
 import java.time.LocalTime
 
 internal interface TodoContract {
 
     data class State(
         val home: TodoHomeUiState = TodoHomeUiState.Loading,
-        /** 사용자가 바꾼 지금·다음과 뷰 모드. 쓰는 쪽이 직전 값을 알아야 해서 파생이 아니라 값으로 든다. */
-        val cardState: HomeCardState = HomeCardState.Derived,
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
+        val isDoneHidden: Boolean = false,
         val edit: EditSheetUiState? = null,
-        /** null = 다음 작업 고르기 시트가 닫혀 있다. */
-        val pick: PickSheetUiState? = null,
-        /** null = 재협상 시트가 닫혀 있다. 같은 행동을 그날 세 번 뒤로 보낸 그 탭에서 한 번 열린다. */
-        val renegotiate: RenegotiateSheetUiState? = null,
         val feedbackStage: FeedbackStageUiState? = null,
+        val swipeOpenId: String? = null,
+        val dateSheetTodoId: String? = null,
+        // 프로세스마다 달라 날짜 시트의 rememberSaveable 키를 가른다 — 프로세스 데스 전 초안이 다음 열림에 되살아나지 않게.
+        val dateSheetKey: Long = System.nanoTime(),
+        /** 실행 취소 스낵바가 떠 있거나 곧 뜰 동작 — 이 동안 빈 홈이 챗을 자동으로 열지 않는다. */
+        val undoActionId: Long? = null,
+        /** `null` = 선택 모드 아님, 빈 집합 = 선택 모드에서 고른 것 없음. */
+        val selectedIds: Set<String>? = null,
+        val isSelectionDateSheetVisible: Boolean = false,
     ) : BaseContract.State {
 
         val items: List<Todo>
             get() = (home as? TodoHomeUiState.Success)?.items.orEmpty()
 
-        /**
-         * 카드 뷰가 그리는 지금·다음. 로딩과 오늘 0개 빈 상태에서는 null 이다 — 그 둘은 뷰 모드와
-         * 무관하게 기존 본문을 그린다.
-         */
-        val card: HomeCardUiState?
-            get() = (home as? TodoHomeUiState.Success)?.toCardUiState(cardState)
-
-        /**
-         * 다음 작업 고르기 시트의 후보. 시트가 닫혀 있어도 계산된다 — 하단 '다음 작업 고르기' 버튼이
-         * 후보가 없을 때 비활성으로 그려야 해서다.
-         */
-        val pickCandidates: List<PickCandidateUiState>
-            get() = (home as? TodoHomeUiState.Success)?.pickCandidates(card?.now?.id).orEmpty()
+        val visibleItems: List<Todo>
+            get() = (home as? TodoHomeUiState.Success)?.visibleItems(isDoneHidden).orEmpty()
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -57,36 +43,6 @@ internal interface TodoContract {
         data object Enter : Intent
 
         data class ToggleDone(val todo: Todo) : Intent
-
-        /** 카드 뷰의 완료 버튼 — 목록 뷰의 체크 원과 달리 유예 없이 바로 커밋한다. */
-        data object CompleteNow : Intent
-
-        /** 뒷 카드 탭 — 지금과 다음을 맞바꾼다. `tasks`에는 쓰지 않는다. */
-        data object SwapNowNext : Intent
-
-        data object OpenPickSheet : Intent
-
-        data object ClosePickSheet : Intent
-
-        /**
-         * 시트의 후보 행 탭. 하위 작업이 남은 부모면 그 세트를 펼치고, 단독 행이면 그것을 고른 것으로
-         * 둔다 — 한 손짓이 행의 모양에 따라 두 뜻을 갖는 것이 아니라, 행이 무엇인지에 따라 결과가
-         * 정해진다.
-         */
-        data class SelectPickRow(val parentId: String) : Intent
-
-        /** 시트의 '다음으로' — 다음 자리 하나만 덮어쓴다. */
-        data class PickNext(val actionId: String) : Intent
-
-        /** 재협상 시트의 두 답. 어느 쪽이든 그 행동의 횟수를 0 으로 돌린다. */
-        data class AnswerRenegotiation(val choice: RenegotiationChoice) : Intent
-
-        /** 바깥 탭·스와이프로 닫음. '뒤로 보내기'와 같이 아무것도 되돌리지 않고 횟수만 0 으로 돌린다. */
-        data object CloseRenegotiation : Intent
-
-        /** 헤더 토글이 쓴다 — 뷰 모드를 바꾸는 자리는 이것 하나다. */
-        data class SetViewMode(val mode: HomeViewMode) : Intent
-
 
         data class EditTodo(val id: String) : Intent
 
@@ -102,18 +58,15 @@ internal interface TodoContract {
             val title: String,
             val estimatedMinutes: Int?,
             val memo: String?,
-            val remindAt: LocalTime?,
         ) : Intent
 
         data object OpenMenu : Intent
 
         data object CloseMenu : Intent
 
-        data object OpenArchive : Intent
+        data object ToggleDoneHidden : Intent
 
         data object OpenSettings : Intent
-
-        data object OpenChatFab : Intent
 
         data object ConsiderAutoOpenChat : Intent
 
@@ -131,7 +84,7 @@ internal interface TodoContract {
 
         data class DraftMinutesChanged(val minutes: Int?) : Intent
 
-        data class DraftReminderChanged(val at: LocalTime?) : Intent
+        data class DraftReminderToggled(val on: Boolean) : Intent
 
         data object DraftToggleDone : Intent
 
@@ -163,12 +116,44 @@ internal interface TodoContract {
         data class SendFeedback(val text: String) : Intent
 
         data object CloseFeedbackSheet : Intent
+
+        data class OpenSwipe(val id: String) : Intent
+
+        data object CloseSwipe : Intent
+
+        data class OpenDateSheet(val id: String) : Intent
+
+        data object CloseDateSheet : Intent
+
+        data class ConfirmDateSheet(
+            val day: LocalDate,
+            val startTime: LocalTime?,
+            val remindBeforeMinutes: Int?,
+        ) : Intent
+
+        /** 확인 창 없이 지운다 — 수정 시트의 삭제는 [DeleteFromEdit]다. */
+        data class SwipeDelete(val id: String) : Intent
+
+        data class Undo(val actionId: Long) : Intent
+
+        data class UndoClosed(val actionId: Long) : Intent
+
+        data object StartSelection : Intent
+
+        data object EndSelection : Intent
+
+        data class ToggleSelected(val id: String) : Intent
+
+        data object ToggleSelectAll : Intent
+
+        data object OpenSelectionDateSheet : Intent
+
+        data object DeleteSelected : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
 
-        /** 홈 스트림과 덮어쓰기 스트림이 합쳐진 한 방출. 둘을 따로 받으면 한 프레임이 어긋난다. */
-        data class HomeLoaded(val todos: List<Todo>, val cardState: HomeCardState) : Event
+        data class HomeLoaded(val todos: List<Todo>) : Event
 
         data object AddSheetOpened : Event
 
@@ -180,22 +165,13 @@ internal interface TodoContract {
 
         data object MenuClosed : Event
 
-        data object PickSheetOpened : Event
-
-        data object PickSheetClosed : Event
-
-        /** 세트를 펼치거나 단독을 고른다. 둘 중 하나만 값이 남는다. */
-        data class PickRowSelected(val setId: String?, val singleId: String?) : Event
-
-        data class RenegotiationOpened(val sheet: RenegotiateSheetUiState) : Event
-
-        data object RenegotiationClosed : Event
+        data class DoneHiddenLoaded(val hidden: Boolean) : Event
 
         data class ExpandToggled(val id: String) : Event
 
         /**
          * "커밋 완료" 이벤트는 일부러 없다 — 커밋은 [HomeLoaded]의 교집합 프룬으로만 관찰한다. 별도
-         * settle 이벤트를 두면 카드를 옮기는 방출 1프레임 전에 마크가 풀려 체크가 깜빡인다.
+         * settle 이벤트를 두면 목록이 바뀌는 방출 1프레임 전에 마크가 풀려 체크가 깜빡인다.
          */
         data class CompletionStarted(val id: String) : Event
 
@@ -213,6 +189,31 @@ internal interface TodoContract {
 
         /** `null` = 시트 닫힘. */
         data class FeedbackStageChanged(val stage: FeedbackStageUiState?) : Event
+
+        data class SwipeOpened(val id: String) : Event
+
+        data object SwipeClosed : Event
+
+        data class DateSheetOpened(val id: String) : Event
+
+        data object DateSheetClosed : Event
+
+        data class UndoActionChanged(val actionId: Long?) : Event
+
+        data object SelectionStarted : Event
+
+        data object SelectionEnded : Event
+
+        data class SelectionChanged(val ids: Set<String>) : Event
+
+        data object SelectionDateSheetOpened : Event
+    }
+
+    sealed interface UndoMessage {
+
+        data class Moved(val day: LocalDate, val isReminderRejected: Boolean, val count: Int) : UndoMessage
+
+        data class Deleted(val count: Int) : UndoMessage
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
@@ -221,12 +222,10 @@ internal interface TodoContract {
 
         /** [message]는 해석 전 [UiText] — ViewModel은 리소스를 읽지 못한다. */
         data class ShowMessage(val message: UiText) : SideEffect
+
+        data class ShowUndo(val actionId: Long, val message: UndoMessage) : SideEffect
+
+        /** 되돌릴 수 없게 된 동작의 실행 취소 버튼이 스낵바에 남지 않게 닫는다. */
+        data object DismissUndo : SideEffect
     }
 }
-
-/** 뷰 모드를 바꾸는 자리는 둘이지만 값은 하나다 — 이 구분은 어디서 바꿨는지를 재는 데만 쓴다. */
-/**
- * 재협상 시트의 출구는 쪼개기 하나다 — 시트의 물음이 "시작하기 힘든가"이므로 그 답이 쪼개기다.
- * '이번 주는 놓을까' 같은 보관 출구는 두지 않는다.
- */
-internal enum class RenegotiationChoice { SPLIT, KEEP }

@@ -8,4 +8,6 @@ android {
 
 dependencies {
     api(libs.androidx.compose.material.iconsExtended)
+    testImplementation(libs.junit)
+    testImplementation(libs.truth)
 }

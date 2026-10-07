@@ -6,11 +6,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,13 +30,15 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
+import com.untangle.feature.chat.presentation.util.plannedDateLine
+import java.time.LocalDate
 
 /**
  * dumped 턴이 새로 만든 항목 카드(Figma T1~T3) — 저장 전까지 기기에 없다. 저장하면 잠기고
@@ -49,46 +52,57 @@ internal fun DumpCardView(
     onSave: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
+    val context = LocalContext.current
+    val today = remember { LocalDate.now() }
     val checkedCount = card.items.count { it.id in card.checked }
     UntangleCard(
         modifier = Modifier.fillMaxWidth(),
         shape = UntangleTheme.shapes.sm,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(UntangleTheme.dimens.space4),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
+        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
             card.items.forEach { item ->
                 key(item.id) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .rowToggleClickable(enabled = !card.saved, onClick = { onToggle(item.id) })
-                            .heightIn(min = RowMinTouchTarget)
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(vertical = UntangleTheme.dimens.space2),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
                     ) {
                         UntangleCheckbox(
                             checked = item.id in card.checked,
                             onToggle = { if (!card.saved) onToggle(item.id) },
-                            size = 22.dp,
+                            size = DumpCheckboxSize,
                             shape = UntangleCheckboxShape.Box,
                         )
-                        Text(
-                            text = item.title,
-                            style = UntangleTheme.typography.body3,
-                            color = colors.label.normal,
+                        Column(
                             modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        item.estimatedMinutes?.let { minutes ->
+                            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+                        ) {
                             Text(
-                                text = estimateLabel(minutes),
-                                style = UntangleTheme.typography.body3,
-                                color = colors.label.neutral,
-                                maxLines = 1,
-                                softWrap = false,
+                                text = item.title,
+                                style = UntangleTheme.typography.body1,
+                                color = colors.label.normal,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            val dateLine = context.plannedDateLine(
+                                plannedFor = item.plannedFor,
+                                plannedTime = item.plannedTime,
+                                estimatedMinutes = item.estimatedMinutes,
+                                today = today,
+                            )
+                            if (dateLine != null) {
+                                val dateStyle = UntangleTheme.typography.caption1
+                                // 한 줄에 다 들어가지 않으면 시각을 통째로 둘째 줄로 내린다.
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
+                                    dateLine.toList().filterNotNull().forEach {
+                                        Text(text = it, style = dateStyle, color = colors.label.neutral)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -103,7 +117,7 @@ internal fun DumpCardView(
             onClick = onSave,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = UntangleTheme.dimens.space2),
+                .padding(top = UntangleTheme.dimens.space5),
             enabled = !card.saved && checkedCount > 0,
         )
     }
@@ -126,7 +140,7 @@ internal fun SplitCardView(
     UntangleCard(
         modifier = Modifier.fillMaxWidth(),
         shape = UntangleTheme.shapes.sm,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(UntangleTheme.dimens.space4),
     ) {
         Row(
             modifier = Modifier
@@ -159,7 +173,7 @@ internal fun SplitCardView(
                 .fillMaxWidth()
                 .padding(top = UntangleTheme.dimens.space3),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         ) {
             CardSaveButton(
                 text = if (card.saved) {
@@ -183,18 +197,17 @@ private fun SubtaskRow(subtask: SubtaskUiState) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = RowMinTouchTarget)
-            .padding(vertical = 8.dp),
+            .padding(vertical = UntangleTheme.dimens.space2),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
     ) {
         Box(
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(UntangleTheme.dimens.space5),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(4.dp)
+                    .size(SubtaskBulletSize)
                     .clip(CircleShape)
                     .background(UntangleTheme.colors.label.alternative),
             )
@@ -210,12 +223,12 @@ private fun SubtaskRow(subtask: SubtaskUiState) {
 
 /* ===== Shared card controls ===== */
 
-/** 탭 가능한 카드 행의 최소 높이 — 체크 24 + 세로 패딩 12 = 36dp라 손끝 크기에 못 미친다. */
-private val RowMinTouchTarget = 44.dp
+private val DumpCheckboxSize = 22.dp
+
+private val SubtaskBulletSize = 5.dp
 
 /**
- * 행 전체 = 토글. `pressScale`은 raw pointerInput이라 TalkBack이 활성화할 수 없어 쓰지 않는다
- * (클릭 시맨틱이 붙는 `clickable`). ripple 대신 무표시 — 상태 변화는 체크 글리프가 말한다.
+ * 행 전체 = 토글. ripple 대신 무표시 — 상태 변화는 체크 글리프가 말한다.
  */
 @Composable
 private fun Modifier.rowToggleClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
@@ -246,7 +259,7 @@ private fun RowEditButton(onEdit: () -> Unit) {
         contentDescription = stringResource(R.string.chat_card_cd_edit),
         tint = UntangleTheme.colors.label.alternative,
         modifier = Modifier
-            .size(20.dp)
+            .size(UntangleIconSize.medium)
             .pressScaleClickable(onClick = onEdit),
     )
 }
@@ -269,7 +282,7 @@ private fun CardSaveButton(
             .clip(UntangleTheme.shapes.sm)
             .background(if (enabled) colors.primary.normal else colors.background.darkgray)
             .pressScaleClickable(onClick = onClick, enabled = enabled)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space2),
     ) {
         Text(
             text = text,
@@ -284,14 +297,14 @@ private fun CardRetryButton(text: String, onClick: () -> Unit) {
     val colors = UntangleTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = Modifier.pressScaleClickable(onClick = onClick),
     ) {
         Icon(
             imageVector = UntangleIcons.Refresh,
             contentDescription = null,
             tint = colors.label.alternative,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(UntangleIconSize.small),
         )
         Text(text = text, style = UntangleTheme.typography.caption2, color = colors.label.alternative)
     }

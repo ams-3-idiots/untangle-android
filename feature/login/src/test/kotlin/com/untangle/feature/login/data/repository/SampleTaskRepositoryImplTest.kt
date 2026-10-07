@@ -28,7 +28,7 @@ class SampleTaskRepositoryImplTest {
         every { getString(any()) } returns "문구"
     }
 
-    // 서울 19:00 — 논리적 하루 경계(04:00)와 멀어 날짜가 흔들리지 않는다.
+    // 서울 19:00 — 논리적 하루 경계(자정)와 멀어 날짜가 흔들리지 않는다.
     private val clock = Clock.fixed(Instant.parse("2026-09-30T10:00:00Z"), ZoneId.of("Asia/Seoul"))
     private val repository = SampleTaskRepositoryImpl(taskDao, transactions, install, context, clock)
 
@@ -68,13 +68,13 @@ class SampleTaskRepositoryImplTest {
     }
 
     @Test
-    fun `넘긴 목록을 설명용 표식과 저장 시점의 날짜·시각으로 넣는다`() = runTest {
+    fun `넘긴 목록을 설명용 표식과 저장 시각으로 넣고 상위 행은 날짜 없이 하위 행은 오늘로 심는다`() = runTest {
         repository.insertSampleTasks(tasks)
 
         assertThat(inserted.map { it.id }).containsExactly("sample-split", "sample-split-1", "sample-widget").inOrder()
         assertThat(inserted.all { it.isSample }).isTrue()
         assertThat(inserted.all { it.remindAt == null && it.reminderMinutesBefore == null }).isTrue()
-        assertThat(inserted.map { it.plannedFor }.toSet()).containsExactly(TODAY)
+        assertThat(inserted.map { it.plannedFor }).containsExactly(null, TODAY, null).inOrder()
         assertThat(inserted.map { it.createdAt }.toSet()).containsExactly(NOW)
         assertThat(inserted.map { it.updatedAt }.toSet()).containsExactly(NOW)
         assertThat(inserted.map { it.parentId }).containsExactly(null, "sample-split", null).inOrder()

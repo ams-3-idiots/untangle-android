@@ -58,6 +58,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 - `!!` 금지 — `?:`·`requireNotNull()`/`checkNotNull()`로 대체한다. 저장·전송 값 enum(`TaskStatus`·`HttpResponseStatus` 등)을 상수·숫자로 접자는 제안이 보이면 지적한다.
 - DI는 Hilt 생성자 주입만이다. Koin 등 새 DI 프레임워크가 보이면 지적한다.
 - MVI 상태 변이는 `reduce` 한 곳뿐이다(`dispatch(event)` 경로 하나). `BaseViewModel` 화면에서 `uiState`를 직접 갱신하는 헬퍼나 `stateIn`으로 만든 별도 `StateFlow`가 보이면 지적한다 — 화면 상태는 `BaseViewModel`의 `MutableStateFlow`+`reduce` 하나다.
+- 시트의 열림을 ViewModel 메모리 State가 쥐고 초안을 시트 안 `rememberSaveable`이 쥐는데 시트가 프로세스마다 다른 State 값으로 `key()`되어 있지 않으면 지적한다 — 프로세스 데스 뒤 다음 열림에 죽기 전 초안이 되살아난다.
 - 피처 Retrofit 인터페이스는 `<Feature>Service`(`*Api` 금지), Repository를 받는 파라미터·필드는 타입 이름 그대로 쓴다(`taskRepository` 등, `repo` 축약 금지).
 - 유닛 테스트는 JUnit4 + Truth `assertThat` + MockK가 표준이다. 직접 만든 fake·kotlin.test·JUnit5가 새로 보이면 이유를 묻는다.
 
@@ -71,7 +72,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 ### 문자열 리소스
 
 - 사용자에게 보이는 카피는 그 모듈 `res/values/strings.xml`에 둔다. 코드에 리터럴로 적으면 지적한다.
-- 키는 `<모듈접두>_<표면>_<역할>`, 접근성 라벨은 `_cd_`. 접두: `todo_` · `chat_` · `settings_` · `login_` · `notification_` · `timer_` · `widget_` · `ui_` · `ds_` · `app_`.
+- 키는 `<모듈접두>_<표면>_<역할>`, 접근성 라벨은 `_cd_`. 접두: `todo_` · `chat_` · `plan_` · `settings_` · `login_` · `notification_` · `timer_` · `widget_` · `ui_` · `ds_` · `app_`.
 - 새 키를 추가하기 전에 **같은 모듈 파일에 같은 값이 이미 있는지** 확인한다 — 모듈 내 값 중복은 `:app`의 `StringResourceHygieneTest`가 실패로 잡는다.
 - 모듈을 넘나드는 동일 값은 **의도된 허용**이다. 합치라고 요구하지 않는다.
 - 값이 같아도 뜻이 다르면 합치지 않는다(예: 신고 고지는 chat만 대화 내용을 함께 보내므로 settings와 별개 키다).
@@ -102,6 +103,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 ### PR 범위와 문서 동조
 
 - 하나의 PR은 **하나의 issue만** 닫는다. 여러 sub-issue가 한 diff에 섞이면 지적한다. 선행 issue가 있으면 그 브랜치를 base로 쌓는다(stacked PR).
+- PR 본문의 `## 완료 판정` 표는 닫는 issue의 `## 완료 판정` 항목을 빠짐없이 담고 항목마다 결과(✅·❌·⏸)와 근거를 적는다. 표가 없거나 항목이 빠졌거나, ✅인데 diff가 그 동작을 담지 않으면 지적한다.
 - 모듈 분리 · 소유권 이관 · 리네임을 담은 PR은 영향받는 모듈 `CLAUDE.md`의 소비처 서술("누가 이걸 쓰는가")과 "여기 두는 것" 인벤토리를 함께 갱신한다. 못 갱신했으면 그 사실이 PR 본문에 적혀 있어야 한다.
 - 모듈 `CLAUDE.md`는 **현재형 제약만** 담는다. diff가 모듈 `CLAUDE.md`에 이슈 번호 · 날짜 · "옛 X 대신" · "이번에 ~를 했다" 류의 **변경 서사를 추가**하면 지적한다 — 고칠 방법은 그 사실이 적힌 기존 문장을 현재 상태로 덮어쓰는 것이다. 파일별 인벤토리, 테스트가 이미 잠근 동작의 산문 재서술도 같은 지적 대상이다.
 - 모듈 `CLAUDE.md`에 새 결정 근거가 들어왔는데 같은 PR에 `docs/decisions/changelog.md` 행이 없으면 지적한다. 결정 이력의 자리는 changelog 하나다.

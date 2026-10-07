@@ -2,6 +2,7 @@ package com.untangle.feature.timer.presentation
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -47,13 +50,7 @@ import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalTime
 
-private val ScreenGutter = 24.dp
-/** Figma는 17dp — 모드 선택 버튼 바로 아래라 그 값으로는 제목이 붙어 보인다. */
-private val TitleGap = 32.dp
-private val SubtitleGap = 2.dp
-private val RingGap = 16.dp
-private val ControlsGap = 30.dp
-private val SubtaskGap = 34.dp
+private val ControlsHeight = 72.dp
 private val PillButtonWidth = 160.dp
 private val PillButtonHeight = 56.dp
 private val BreakButtonBorder = 1.5.dp
@@ -123,9 +120,9 @@ private fun ColumnScope.SessionContent(
         modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
-            .padding(horizontal = ScreenGutter),
+            .padding(horizontal = UntangleTheme.dimens.gutter),
     ) {
-        Spacer(Modifier.height(TitleGap))
+        Spacer(Modifier.height(UntangleTheme.dimens.space8))
         Text(
             text = if (state.phase == TimerPhase.BREAK) {
                 stringResource(R.string.timer_break_title)
@@ -136,21 +133,22 @@ private fun ColumnScope.SessionContent(
             color = UntangleTheme.colors.label.strong,
             textAlign = TextAlign.Center,
         )
-        if (state.phase == TimerPhase.READY) {
-            Spacer(Modifier.height(SubtitleGap))
-            Text(
-                text = if (state.mode == TimerMode.STOPWATCH) {
-                    stringResource(R.string.timer_stopwatch_ready_subtitle)
-                } else {
-                    readySubtitle(state.durationMinutes)
-                },
-                style = UntangleTheme.typography.caption2,
-                color = UntangleTheme.colors.label.neutral,
-                textAlign = TextAlign.Center,
-            )
-        }
+        Spacer(Modifier.height(UntangleTheme.dimens.space1))
+        Text(
+            text = if (state.mode == TimerMode.STOPWATCH) {
+                stringResource(R.string.timer_stopwatch_ready_subtitle)
+            } else {
+                readySubtitle(state.durationMinutes)
+            },
+            style = UntangleTheme.typography.caption2,
+            color = UntangleTheme.colors.label.secondary,
+            textAlign = TextAlign.Center,
+            minLines = 1,
+            maxLines = 1,
+            modifier = if (state.phase == TimerPhase.READY) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+        )
 
-        Spacer(Modifier.height(RingGap))
+        Spacer(Modifier.height(UntangleTheme.dimens.space4))
         TimerRing(progress = state.elapsedFraction, color = ringColor(state.phase)) {
             if (wheelOpen) {
                 TimerMinuteWheel(
@@ -178,75 +176,79 @@ private fun ColumnScope.SessionContent(
             }
         }
 
-        Spacer(Modifier.height(ControlsGap))
-        when (state.phase) {
-            TimerPhase.READY -> TimerActionButton(
-                text = stringResource(
-                    if (wheelOpen) R.string.timer_done_button else R.string.timer_start_button,
-                ),
-                onClick = {
-                    if (wheelOpen) {
-                        wheelRequested = false
-                    } else {
-                        onIntent(TimerContract.Intent.Start)
-                    }
-                },
-                background = UntangleTheme.colors.primary.strong,
-                contentColor = UntangleTheme.colors.staticWhite,
-                textStyle = UntangleTheme.typography.button1,
-                shape = UntangleTheme.shapes.pill,
-                modifier = Modifier.size(width = PillButtonWidth, height = PillButtonHeight),
-            )
-
-            TimerPhase.RUNNING, TimerPhase.PAUSED -> {
-                val paused = state.phase == TimerPhase.PAUSED
-                var confirmingReset by remember { mutableStateOf(false) }
-                TimerControls(
-                    paused = paused,
-                    onToggle = {
-                        onIntent(
-                            if (paused) TimerContract.Intent.Resume else TimerContract.Intent.Pause,
-                        )
-                    },
-                    // 흐른 시간이 얼마든 묻는다 — 1분 미만이라 남지 않는다는 사실도 눌러 보기 전에 알려야 한다.
-                    onReset = { confirmingReset = true },
-                    toggleLabel = stringResource(
-                        if (paused) R.string.timer_resume_button else R.string.timer_stop_button,
+        Spacer(Modifier.height(UntangleTheme.dimens.space5))
+        Box(
+            modifier = Modifier.fillMaxWidth().height(ControlsHeight),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (state.phase) {
+                TimerPhase.READY -> TimerActionButton(
+                    text = stringResource(
+                        if (wheelOpen) R.string.timer_done_button else R.string.timer_start_button,
                     ),
-                    resetLabel = stringResource(R.string.timer_reset_button),
+                    onClick = {
+                        if (wheelOpen) {
+                            wheelRequested = false
+                        } else {
+                            onIntent(TimerContract.Intent.Start)
+                        }
+                    },
+                    background = UntangleTheme.colors.primary.strong,
+                    contentColor = UntangleTheme.colors.staticWhite,
+                    textStyle = UntangleTheme.typography.button1,
+                    shape = UntangleTheme.shapes.pill,
+                    modifier = Modifier.size(width = PillButtonWidth, height = PillButtonHeight),
                 )
-                if (confirmingReset) {
-                    UntangleDialog(
-                        title = stringResource(R.string.timer_reset_dialog_title),
-                        onConfirm = {
-                            confirmingReset = false
-                            onIntent(TimerContract.Intent.BackToReady)
+
+                TimerPhase.RUNNING, TimerPhase.PAUSED -> {
+                    val paused = state.phase == TimerPhase.PAUSED
+                    var confirmingReset by remember { mutableStateOf(false) }
+                    TimerControls(
+                        paused = paused,
+                        onToggle = {
+                            onIntent(
+                                if (paused) TimerContract.Intent.Resume else TimerContract.Intent.Pause,
+                            )
                         },
-                        onDismissRequest = { confirmingReset = false },
-                        text = stringResource(R.string.timer_reset_dialog_body),
-                        confirmLabel = stringResource(R.string.timer_reset_button),
-                        dismissLabel = stringResource(R.string.timer_dialog_keep_button),
+                        // 흐른 시간이 얼마든 묻는다 — 1분 미만이라 남지 않는다는 사실도 눌러 보기 전에 알려야 한다.
+                        onReset = { confirmingReset = true },
+                        toggleLabel = stringResource(
+                            if (paused) R.string.timer_resume_button else R.string.timer_stop_button,
+                        ),
+                        resetLabel = stringResource(R.string.timer_reset_button),
                     )
+                    if (confirmingReset) {
+                        UntangleDialog(
+                            title = stringResource(R.string.timer_reset_dialog_title),
+                            onConfirm = {
+                                confirmingReset = false
+                                onIntent(TimerContract.Intent.BackToReady)
+                            },
+                            onDismissRequest = { confirmingReset = false },
+                            text = stringResource(R.string.timer_reset_dialog_body),
+                            confirmLabel = stringResource(R.string.timer_reset_button),
+                            dismissLabel = stringResource(R.string.timer_dialog_keep_button),
+                        )
+                    }
                 }
+
+                TimerPhase.BREAK -> TimerActionButton(
+                    text = stringResource(R.string.timer_break_end_button),
+                    onClick = { onIntent(TimerContract.Intent.BackToReady) },
+                    background = UntangleTheme.colors.background.basic,
+                    contentColor = UntangleTheme.colors.label.normal,
+                    textStyle = UntangleTheme.typography.button1,
+                    shape = UntangleTheme.shapes.pill,
+                    border = BorderStroke(BreakButtonBorder, UntangleTheme.colors.label.assistive),
+                    modifier = Modifier.size(width = PillButtonWidth, height = PillButtonHeight),
+                )
+
+                TimerPhase.FINISHED -> Unit
             }
-
-            TimerPhase.BREAK -> TimerActionButton(
-                text = stringResource(R.string.timer_break_end_button),
-                onClick = { onIntent(TimerContract.Intent.BackToReady) },
-                background = UntangleTheme.colors.background.basic,
-                contentColor = UntangleTheme.colors.label.normal,
-                textStyle = UntangleTheme.typography.button1,
-                shape = UntangleTheme.shapes.pill,
-                border = BorderStroke(BreakButtonBorder, UntangleTheme.colors.label.assistive),
-                modifier = Modifier.size(width = PillButtonWidth, height = PillButtonHeight),
-            )
-
-            // 완료는 링도 하위 작업도 없는 다른 구성이라 이 함수로 오지 않는다.
-            TimerPhase.FINISHED -> Unit
         }
 
         if (state.isSubtasksVisible) {
-            Spacer(Modifier.height(SubtaskGap))
+            Spacer(Modifier.height(UntangleTheme.dimens.space7))
             TimerSubtaskList(
                 header = stringResource(R.string.timer_subtask_header),
                 count = stringResource(

@@ -44,6 +44,14 @@ class Navigator(val state: NavigationState) {
         replacePendingExternalEntry(todoId = id)
     }
 
+    fun requestOpenPlanTodo(id: String) {
+        dismissChat()
+        navigate(state.startKey)
+        navigate(PlanRoute)
+        // 계획 탭 위에서는 할 일 탭 VM이 이 요청을 못 보므로, 홈으로 돌아왔을 때 낡은 시트가 남지 않게 닫기도 함께 세운다.
+        replacePendingExternalEntry(planTodoId = id, dismissTodoSheets = true)
+    }
+
     fun requestHome() {
         dismissChat()
         navigate(state.startKey)
@@ -52,6 +60,10 @@ class Navigator(val state: NavigationState) {
 
     fun consumePendingTodo() {
         state.pendingTodoId = null
+    }
+
+    fun consumePendingPlanTodo() {
+        state.pendingPlanTodoId = null
     }
 
     fun requestAddTodo() {
@@ -74,10 +86,12 @@ class Navigator(val state: NavigationState) {
 
     private fun replacePendingExternalEntry(
         todoId: String? = null,
+        planTodoId: String? = null,
         addTodo: Boolean = false,
         dismissTodoSheets: Boolean = false,
     ) {
         state.pendingTodoId = todoId
+        state.pendingPlanTodoId = planTodoId
         state.pendingAddTodo = addTodo
         state.pendingDismissTodoSheets = dismissTodoSheets
     }

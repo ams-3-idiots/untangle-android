@@ -39,7 +39,7 @@
 
 역할 분담은 **내용(무엇을)은 서버, 행동(어떻게)은 클라이언트**다. 둘을 잇는 키는 같은 `task_id`(기기 행 id = 서버 id), `userId`(GA4 `app_user_id`와 같은 값), 챗은 `session_id`인데 지금 클라이언트 이벤트에는 `session_id`가 없어 챗 조인이 끊겨 있다(§5 P0). 주제 × 완료율 자체는 서버 단독으로 나온다. 주제를 GA4의 행동 축(생성 경로·쪼갬 여부·알림·화면)과 교차하고 싶을 때만 서버가 **고정 어휘 주제 라벨**(`chore`·`work`·`study`·`health`·`admin`·`social`·`other`)을 내려주고 클라이언트가 `task_created.topic`으로 싣는다(P2, 선택) — 원문은 서버에만 남고 GA4엔 라벨만 간다.
 
-전제가 하나 있다. 동기화 계약에 상태의 현재값만이 아니라 **전이 시각**과 `planned_for` · `parent_id` · 생성 경로(`source`)가 들어가야 "당일 완료율"(04:00 경계)과 "쪼갠 할 일 완료율"을 서버에서 클라이언트와 같은 정의로 계산할 수 있다. 현재값만 올리면 "언제 끝냈나"를 잃는다.
+전제가 하나 있다. 동기화 계약에 상태의 현재값만이 아니라 **전이 시각**과 `planned_for` · `parent_id` · 생성 경로(`source`)가 들어가야 "당일 완료율"(자정 경계)과 "쪼갠 할 일 완료율"을 서버에서 클라이언트와 같은 정의로 계산할 수 있다. 현재값만 올리면 "언제 끝냈나"를 잃는다.
 
 ## 1. 제품 정의 — 나머지 지표가 매달리는 축
 
@@ -49,7 +49,7 @@
 ⓪ 들어온다 → ① 적는다 → ② 브레인 덤프(AI가 후보를 뽑는다) → ③ 쪼갠다(시작 가능한 크기로) → ④ 체크한다 → ⑤ 돌아온다 → (다음 날) ① 다시 적는다
 ```
 
-정본 §0.1의 4단계를 여섯 단계로 편 것이다 — 적는 일과 AI가 후보를 뽑는 일(브레인 덤프)을 가르고, 하루 단위 되돌아옴을 더했다. 한 바퀴에 하루가 걸리므로 리텐션과 활성의 단위도 "일"(04:00 경계)이다.
+정본 §0.1의 4단계를 여섯 단계로 편 것이다 — 적는 일과 AI가 후보를 뽑는 일(브레인 덤프)을 가르고, 하루 단위 되돌아옴을 더했다. 한 바퀴에 하루가 걸리므로 리텐션과 활성의 단위도 "일"(자정 경계)이다.
 
 ### 1.2 활성화 — 할 일을 계획하고 다시 들어온 순간
 
@@ -100,12 +100,12 @@ North Star가 보려는 것은 **사용자가 시간이 지날수록 계획 완�
 
 ```
 계획 완료율(사용자 u, 논리적 하루 d)
-  = 하루 종료(다음 날 04:00) 시점에 done인 최상위 할 일 수
-  / 그날 planned_for = d 인 최상위 할 일 수   (그날 생성 + "나중에"에서 그날로 복원한 것)
+  = 하루 종료(자정) 시점에 done인 최상위 할 일 수
+  / 그날 planned_for = d 인 최상위 할 일 수   (그날 생성한 것)
 ```
 
 - 하위 단계는 분모에 넣지 않는다 — 부모가 done인지가 "끝냈다"의 단위다. 하위 진행률은 서브지표다.
-- 완료 여부는 하루 종료 전 **마지막 전이**로 판정한다(횟수가 아니다). 완료 취소는 반영하고, 다음 날 Revisit이 "나중에"로 옮긴 것은 전날 판정에 영향이 없다.
+- 완료 여부는 하루 종료 전 **마지막 전이**로 판정한다(횟수가 아니다). 완료 취소는 반영한다.
 - 계획이 0인 날은 그 사용자의 관찰에서 뺀다(0%로 넣지 않는다).
 - 온보딩에서 만든 할 일도 그날 계획이므로 분모에 든다(First value와 달리 `onboarding` 필터를 걸지 않는다).
 
@@ -135,7 +135,7 @@ North Star가 보려는 것은 **사용자가 시간이 지날수록 계획 완�
 
 활성화(계획 후 재진입)는 W1 값이 생기기 위한 최소 조건이고(계획이 있어야 완료율이 있다), Habit(7일 내 루프 완주 3일)과 Belief(30일 내 10일)는 이 궤적 위의 두 점이다 — Belief에 닿은 사용자는 W2 값을 가진다. 그래서 활성화율이 낮으면 North Star는 분모부터 비어 있다.
 
-정본은 서버(동기화된 상태·`planned_for`·전이 시각)이고, 서버가 붙기 전까지는 BigQuery의 `task_created` + `task_status_changed` + Revisit 복원 전이로 같은 식을 계산한다. 두 값이 갈리면 §6의 규칙대로 서버를 정본으로 읽는다.
+정본은 서버(동기화된 상태·`planned_for`·전이 시각)이고, 서버가 붙기 전까지는 BigQuery의 `task_created` + `task_status_changed`로 같은 식을 계산한다. 두 값이 갈리면 §6의 규칙대로 서버를 정본으로 읽는다.
 
 ### 1.5 습관 루프 ↔ 지표
 
@@ -145,8 +145,8 @@ North Star가 보려는 것은 **사용자가 시간이 지날수록 계획 완�
 |---|---|---|---|
 | 1. 아침 계획 | 아침 집 → 계획 생성 → 오늘의 계획이 있다 | 아침(04~10시) 계획 생성 사용자-일 비율 | ✅ 시각은 이벤트 타임스탬프 |
 | 2-1. 낮 체크 | 직장·학교 → 확인 후 체크 → 마무리했다는 확인 | 낮(10~18시) done 전이가 있는 사용자-일 비율 · DAU당 세션 2회 · 첫 단계 체크율 | ✅ |
-| 2-2. 재계획 | 계획을 못 지켰을 때 → 계획 수정 → "잘못돼도 수정하면 된다" | **재계획률** = 미완료가 생긴 사용자-일 중 같은 날 또는 다음 날 예상시간 수정 · 나중에 이동 · 복원 · 재쪼개기 중 1건 이상인 비율 | 🆕 `task_edited` + ✅ archived/복원 전이 + ✅ `chat_split_more_tapped` |
-| 3. 저녁 회고 | 저녁 책상 → 3분 회고 → 지킬 확률 상승, 내 잘못이 아니라는 깨달음 | **제품에 저녁 회고 표면이 없다** — 현재 대응물은 다음 날 아침 Revisit(§1-A) | ❌ 표면 없음(백로그). 만들면 회고 완료율이 이 칸 |
+| 2-2. 재계획 | 계획을 못 지켰을 때 → 계획 수정 → "잘못돼도 수정하면 된다" | **재계획률** = 미완료가 생긴 사용자-일 중 같은 날 또는 다음 날 예상시간 수정 · 나중에 이동 · 복원 · 재쪼개기 중 1건 이상인 비율 | 🆕 `task_edited` + ✅ `chat_split_more_tapped`. 나중에 이동·복원은 회고·보관함 제거(2026-10-05)로 측정 불가 |
+| 3. 저녁 회고 | 저녁 책상 → 3분 회고 → 지킬 확률 상승, 내 잘못이 아니라는 깨달음 | **제품에 저녁 회고 표면이 없다** — 대응물이던 다음 날 아침 Revisit도 없다 | ❌ 표면 없음(백로그). 만들면 회고 완료율이 이 칸 |
 
 재계획률과 실패 다음 날 복귀율이 §1.3의 "자기 신뢰" 대리 지표다. 둘 다 미완료가 **생긴** 사용자-일만 분모로 삼는다 — 실패가 없으면 조정할 것도 없다.
 
@@ -156,7 +156,7 @@ GA4 콘솔의 "활성 사용자"는 SDK 기준(포그라운드 1초 이상 = `us
 
 | 지표 | 우리 계산식 | 왜 보나 | 초기 기준(데이터 보고 조정) | 보는 곳 | 주기 |
 |---|---|---|---|---|---|
-| Opened DAU | 하루(04:00 경계)에 `task_list_viewed` 1건 이상인 고유 사용자 | 앱을 열어 홈까지 온 사람 | — | BigQuery | 일 |
+| Opened DAU | 하루(자정 경계)에 `task_list_viewed` 1건 이상인 고유 사용자 | 앱을 열어 홈까지 온 사람 | — | BigQuery | 일 |
 | **Engaged DAU** | 하루에 활성 이벤트 1건 이상: `task_created(onboarding=false)` · `task_status_changed(to=done)` · `chat_turn_sent(onboarding=false)` · `focus_session_started` | "열기만"과 "쓰기"를 가른다 | Opened 대비 60%+ | BigQuery | 일 |
 | MAU | 최근 30일 engaged 1건 이상 고유 사용자 | 분모 | — | BigQuery | 주 |
 | 스티키니스 | engaged DAU(일 평균) / engaged MAU × 100 — **채널(`entry_source`)별로 가른다** | 한 달에 한 번이라도 쓴 사람 중 오늘도 쓴 비율 = 습관성. 가장 많이 오는 채널이 어디이고 그들이 누구인지(§9.2) | 20%면 습관 앱 범주, 50%+는 메신저급. 우리 목표 **25%**(할 일 앱은 매일 열 이유가 있다) | BigQuery | 주 |
@@ -176,7 +176,7 @@ GA4 콘솔의 "활성 사용자"는 SDK 기준(포그라운드 1초 이상 = `us
 | 물음 | 보는 지표 | 판정 |
 |---|---|---|
 | 가치를 느끼기 전에 나가나 | 로그인 화면 이탈률 · 온보딩 완료율 · **활성화율** · 24h 제거율 | 온보딩 완료는 높은데 활성화(계획 후 재진입)가 낮으면 온보딩이 "다시 올 이유"를 못 만든 것. 로그인 이탈이 높으면 스토어 기대와 첫 화면이 어긋난 것 |
-| 습관이 되나 | D7 리텐션 · 스티키니스 · DAU당 세션 2회 | 셋 중 둘이 기준 밑이면 재방문 장치(Revisit·알림)를 먼저 본다 |
+| 습관이 되나 | D7 리텐션 · 스티키니스 · DAU당 세션 2회 | 셋 중 둘이 기준 밑이면 재방문 장치(알림)를 먼저 본다 |
 | 어떤 채널이 남는 사용자를 데려오나 | 채널별 CPA(활성화 기준) · 채널별 D7 | 설치 CPA가 아니라 **활성화 CPA**로 비교한다 — 싸게 깔리고 바로 지워지는 채널이 걸러진다 |
 | 고쳤을 때 나아졌나 | 같은 지표를 `app_version`으로 나눠 릴리즈 전후 2주 비교 | 버전 측정기준은 GA4 기본 제공. 효과 주장은 그 버전으로 **처음 설치한** 코호트로 한다 — 업데이트 사용자는 이미 습관이 있어 섞으면 효과가 희석된다 |
 
@@ -192,7 +192,7 @@ GA4 콘솔의 "활성 사용자"는 SDK 기준(포그라운드 1초 이상 = `us
 | 2. 어떤 가치를 기대하고 오나 | ❌ → 설문 1문항이 유일. 대리: 온보딩 선택지 분포(🆕 `onboarding_pick`)와 첫 발화 길이 | 기대는 스토어 문구가 만든다. 스토어 문구와 온보딩 첫 질문이 같은 약속을 하면 완료율이 오른다 | 온보딩 완료율 85%+, 로그인 화면 이탈 15% 이하 | 로그인→온보딩 완료 퍼널 통과율 / `onboarding_pick` 분포 | 주 · GA4 Funnel exploration |
 | 3. 오래 있는 사람은 무엇을 하나 · 특징·진입 | 📱 사용자별 화면 engagement time ✅ + 🎥 긴 세션 리플레이 → 어느 화면에서 시간을 쓰는지 | 오래 있는 사람은 chat에서 오래 있고(정리) home에서는 짧다. home에서 긴 사람은 헤매는 것 | chat 체류가 총 체류의 50%+면 의도된 사용. home 90초+에 이벤트 0인 세션이 10%+면 UI 문제 | 상위 20% 체류 사용자의 화면별 체류 비중 / 그들의 entry_source · 첫 3일 task_created 수 | 월 · BigQuery(user_engagement × firebase_screen) + Clarity 세션 길이 정렬 |
 | 4. 가장 자주 쓰는 기능 | 📱 ✅ `task_created.source` · `task_status_changed` · `focus_session_started` · `reminder_set`, 🆕 `task_edited` · `chat_chip_tapped` → 기능별 사용자 비율 | 수동 추가 > 쏟아내기 > 쪼개기 > 알림 > 타이머 순이고, 쪼개기 사용자의 완료율이 가장 높다 | 쪼개기 주간 사용률 30%+ | 기능별 주간 사용자 비율(사용자 수 기준, 이벤트 수 아님) / 기능별 사용자의 완료율 | 주 · BigQuery |
-| 5. 예상 플로우대로 쓰나 · 예상 플로우는 | 📱 퍼널. 예상 플로우 = 홈 → 챗(FAB/자동 오픈) → 발화 → 카드 저장 → 홈 체크. 🆕 `chat_opened{source}` · `chat_closed`가 없어 "챗을 열고 아무것도 안 함"을 지금은 못 센다 | 챗을 열고 발화 없이 닫는 비율이 높다(무엇을 적어야 할지 모름) | 챗 열기→발화 70%+, 발화→저장 60%+ | 홈→챗→발화→저장→완료 퍼널 통과율 / source별(FAB·자동 오픈·Revisit·상세 쪼개기) 통과율 | 주 · GA4 Funnel exploration(닫힌 퍼널) |
+| 5. 예상 플로우대로 쓰나 · 예상 플로우는 | 📱 퍼널. 예상 플로우 = 홈 → 챗(FAB/자동 오픈) → 발화 → 카드 저장 → 홈 체크. 🆕 `chat_opened{source}` · `chat_closed`가 없어 "챗을 열고 아무것도 안 함"을 지금은 못 센다 | 챗을 열고 발화 없이 닫는 비율이 높다(무엇을 적어야 할지 모름) | 챗 열기→발화 70%+, 발화→저장 60%+ | 홈→챗→발화→저장→완료 퍼널 통과율 / source별(FAB·자동 오픈·상세 쪼개기) 통과율 | 주 · GA4 Funnel exploration(닫힌 퍼널) |
 | 6. 활성화는 무엇으로 | §1.2 — 할 일을 계획하고 다시 들어온 순간 | | | | |
 | 7. 채팅에서 어떤 주제 | 🖥 서버(발화 원문 + 동기화된 할 일 전체) → 주제 분포, 주제별 저장률·완료율. 클라이언트는 `text_length`뿐 | 집안일·행정 같은 "작지만 미루던 일"이 다수이고 그 주제가 완료율도 높다 | 상위 3주제가 70%면 온보딩 선택지·프롬프트를 그 주제로 조율 | 주제 분포(서버 분류) / 주제별 `chat_card_saved`율 · 완료율(서버 단독) | 월 · 서버 DB(행동 축과 교차할 때만 BigQuery `topic` 조인) |
 | 8. 어떤 타이밍에 이탈 | 📱 이탈 = 7일 무활성. 마지막 활성일의 마지막 화면·마지막 이벤트 분포 → 어디서 멈췄나 | 이탈은 온보딩 직후(D1)와 미완료 할 일이 쌓인 뒤(D3~5)에 몰린다 | D1 이탈 50% 이하 | 이탈 사용자의 마지막 이벤트 분포 / 마지막 세션의 `active_count`(task_list_viewed) | 월 · BigQuery |
@@ -280,7 +280,7 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 
 | 이벤트 / 속성 | 파라미터 | 답하는 질문 | 심는 곳 |
 |---|---|---|---|
-| `chat_opened` | `source`: fab · auto_empty · revisit · detail_split · detail_split_more · reminder | 3.1-5 · 3.2-11 · 3.3-2 | Navigator `chatOverlay` 진입(진입 컨텍스트를 아는 쪽) |
+| `chat_opened` | `source`: fab · auto_empty · detail_split · detail_split_more · reminder | 3.1-5 · 3.2-11 · 3.3-2 | Navigator `chatOverlay` 진입(진입 컨텍스트를 아는 쪽) |
 | `chat_closed` | `turns` · `cards_saved` · `elapsed_ms` | 3.1-5 · 3.6 | ChatSheet dispose |
 | `chat_chip_tapped` | `chip`: dump · split | 3.6-2 | ChatViewModel `TapDumpChip`/`TapSplitChip` |
 | `chat_turn_received` | `type`: chat · question · tasks · unknown, `task_count` · `turn_index` · `onboarding` | 3.2-7 | `TurnReceived`(chat · onboarding 양쪽) |
@@ -293,8 +293,8 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 
 | 이벤트 / 속성 | 파라미터 | 답하는 질문 | 심는 곳 |
 |---|---|---|---|
-| `task_edited` | `task_id` · `fields`("title,memo,subtask_deleted" 식 고정 어휘 나열) · `is_split` · `memo_length` | 3.4 쪼갠 하위작업 수정·삭제 · 메모 · 재계획률(§1.5) | TodoViewModel `SaveEdit` |
-| todo `task_created`에 `parent_id` · `memo_length` | 수동 하위 추가가 지금 미기록 | 3.4 하위작업·메모 | TodoViewModel `SubmitNewTodo` · 편집 저장 시 새 하위 행 |
+| `task_edited` | `task_id` · `fields`("title,memo,subtask_deleted" 식 고정 어휘 나열) · `is_split` · `memo_length` | 3.4 쪼갠 하위작업 수정·삭제 · 메모 · 재계획률(§1.5) | TodoViewModel `SaveEdit` · PlanViewModel `SaveEdit`(`source=plan`) |
+| todo `task_created`에 `parent_id` · `memo_length` | 수동 하위 추가가 지금 미기록 | 3.4 하위작업·메모 | TodoViewModel `SubmitNewTodo` · 편집 저장 시 새 하위 행(할 일 탭·계획 탭 모두) |
 | `feedback_sent` | `source` · `type` · `text_length` | 3.5 | TodoViewModel `SendFeedback` · SettingsViewModel |
 | `settings_contact_tapped` · `notification_toggle_changed` | `enabled` | 3.5 | SettingsViewModel |
 | user property `notif_permission` | granted · denied · n_a — 앱 시작마다 시스템 값 | 3.4 · 3.5 | MainActivityViewModel |
@@ -463,7 +463,7 @@ flowchart TB
 | 제품 4문(활성화·core loop·느끼길 바라는 것·중요 지표) | NS·NS 보조지표·⓪ 활성화율 | — | §1.1~1.4가 답. 트리의 뿌리다 |
 | 사용자 11문 | 4 자주 쓰는 기능(잎) · 5 플로우(② 챗 퍼널) · 10 왜 체크 안 하나(④ 분해 축) | 로그인(1·2) · 홈(5·10) · Chat(7) · 사용자 단위(3·4·8·9·11) · §1.2(6) | — |
 | 온보딩 11문 | ⓪ 온보딩 완료 · 온보딩 당일 첫 단계 체크(④) | 온보딩 챗(2~8·10·11) · 로그인(1·9) | 9 "어떤 앱으로 인식되나"는 리뷰·피드백 본문뿐 |
-| 재방문 1문 | ⑤ 알림 재방문 | Revisit·알림(1) | — |
+| 재방문 1문 | ⑤ 알림 재방문 | 재방문·알림(1) | — |
 | 오늘 할 일 9묶음 | ① 수동 추가 · ④ 알림 3단 · 첫 단계 체크 | 홈 · 추가/편집 시트 | wheel 개선 항목은 전후 비교만 |
 | 설정 3문 | — | 설정 | — |
 | Chat 8묶음 | ② saved/offered · 칩 비율 · ③ AI 품질 | Chat | — |
@@ -537,7 +537,7 @@ flowchart LR
   H --> Q5["기본 추가와 챗 추가 중 무엇을 쓰나"]
   Q5 --> M9["task_created.source 사용자 비율 · 완료율 ✅ →①②"]
   H --> Q6["챗을 어떻게 여나 · 예상 플로우대로 쓰나"]
-  Q6 --> M10["chat_opened source: FAB·자동·Revisit·상세 🆕 →②"]
+  Q6 --> M10["chat_opened source: FAB·자동·상세 🆕 →②"]
   classDef q fill:#fff3cd,stroke:#b8860b,color:#000
   classDef m fill:#eef,stroke:#557,color:#000
   class Q1,Q2,Q3,Q4,Q5,Q6 q
@@ -590,11 +590,11 @@ flowchart LR
   class M1,M2,M3,M4,M5,M6,M7,M10,M11 m
 ```
 
-### 8.6 Revisit · 알림
+### 8.6 재방문 · 알림
 
 ```mermaid
 flowchart LR
-  R["🔁 Revisit · 알림"]
+  R["🔁 재방문 · 알림"]
   R --> Q1["재방문을 언제 떠올리나"]
   Q1 --> M1["세션 시작 시각대 분포 ✅ →⑤"]
   Q1 --> M2["reminder_opened로 시작한 세션 비율 ✅"]

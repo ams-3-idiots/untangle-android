@@ -1,30 +1,36 @@
 package com.untangle.core.auth
 
+import android.os.Build
+import com.untangle.core.auth.local.AuthTokenStore
 import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
-import com.untangle.core.common.device.DEVICE_INFO
 import com.untangle.core.common.result.runCatchingCancellable
-import com.untangle.core.datastore.user.StoredSession
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.error.HttpResponseException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private const val READ_RETRY_DELAY_MS = 500L
+private const val WRITE_RETRY_DELAY_MS = 5_000L
+
 /**
- * 토큰 수명주기의 **유일한 소유자**이자 토큰 변이의 **유일한 지점**(메모리 스냅샷 → 저장 사본 순).
+ * 토큰 수명주기의 **유일한 소유자**이자 토큰 변이의 **유일한 지점**(메모리 스냅샷 → 토큰 파일 순).
  * 정본: core/auth/CLAUDE.md.
  *
  * 구현이 하나뿐이고 buildType 변형도 없어 인터페이스를 두지 않는다 — core:analytics의 api/impl
@@ -36,7 +42,7 @@ import javax.inject.Singleton
 @Singleton
 class TokenManager internal constructor(
     private val cache: TokenMemoryCache,
-    private val prefs: UserPreferencesDataSource,
+    private val store: AuthTokenStore,
     private val remote: AuthRemoteDataSource,
     /** 테스트가 수집 시점을 제어하려고 뚫은 seam — 바인딩은 없고 Dagger는 아래 생성자로만 들어온다. */
     scope: CoroutineScope,
@@ -46,11 +52,11 @@ class TokenManager internal constructor(
     @Inject
     internal constructor(
         cache: TokenMemoryCache,
-        prefs: UserPreferencesDataSource,
+        store: AuthTokenStore,
         remote: AuthRemoteDataSource,
     ) : this(
         cache = cache,
-        prefs = prefs,
+        store = store,
         remote = remote,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
@@ -59,6 +65,10 @@ class TokenManager internal constructor(
 
     private val scope = scope
     private val started = AtomicBoolean(false)
+
+    // 아직 파일에 쓰지 못한 세션 — 파일에 남은 옛 refresh 토큰은 서버가 이미 폐기해, 다음 콜드스타트의
+    // 갱신이 재사용으로 거절된다. 비교는 참조 동등이다(같은 값의 새 커밋도 다른 커밋).
+    private val pending = AtomicReference<AuthTokens?>(null)
 
     /**
      * 콜드스타트 하이드레이션을 시작한다 — **컴포지션 루트가 부른다**(`MainActivityViewModel.init`).
@@ -69,9 +79,13 @@ class TokenManager internal constructor(
      */
     fun start() {
         if (!started.compareAndSet(false, true)) return
-        // 첫 방출 = 콜드스타트 하이드레이션, 이후 방출 = 외부 clear(설정 로그아웃 등).
+        // 첫 방출 = 콜드스타트 하이드레이션, 이후 방출 = persist·forgetSession의 쓰기.
         scope.launch {
-            prefs.session.collect { stored -> cache.set(stored?.toTokens()) }
+            store.session
+                .retryWhen { cause, _ ->
+                    (cause is IOException).also { if (it) delay(READ_RETRY_DELAY_MS) }
+                }
+                .collect { tokens -> cache.set(tokens) }
         }
     }
 
@@ -100,8 +114,7 @@ class TokenManager internal constructor(
      * [persist]는 mutex를 잡지 않으므로 락 안에서 불러도 재진입이 아니다.
      */
     suspend fun ensureGuestSession(): Result<Boolean> = mutex.withLock {
-        // 커밋 전에 실패하면 아무것도 남지 않아 다음 호출이 그대로 재시도한다. 저장 사본 읽기가
-        // 던져도 여기서 실패로 접힌다 — 세션 유무를 모르는 채로 발급하지 않는다.
+        // 커밋 전에 실패하면 아무것도 남지 않아 다음 호출이 그대로 재시도한다.
         runCatchingCancellable {
             if (hasSession()) return@runCatchingCancellable false
             val dto = remote.guest(GuestRequestDto(deviceInfo = DEVICE_INFO))
@@ -116,17 +129,23 @@ class TokenManager internal constructor(
     /**
      * **캐시가 비었다고 세션이 없는 것이 아니다** — [start]의 하이드레이션이 첫 방출을 내기 전에는
      * 이미 로그인한 사용자도 스냅샷이 비어 있다. 그 창에서 발급하면 그 사용자는 조용히 새 계정이
-     * 되어 서버에 쌓인 이전 대화에 닿지 못하므로, 캐시가 비면 **저장 사본까지** 확인한다.
+     * 되어 서버에 쌓인 이전 대화에 닿지 못하므로, 캐시가 비면 **토큰 파일까지** 확인한다.
      *
-     * 캐시를 먼저 보는 것은 순서가 아니라 정확성이다 — 방금 커밋한 세션은 저장 사본의 방출보다
+     * 캐시를 먼저 보는 것은 순서가 아니라 정확성이다 — 방금 커밋한 세션은 파일의 방출보다
      * 스냅샷에 먼저 선다.
+     *
+     * 파일 읽기에 [start]의 재시도를 걸지 않는다 — [mutex]를 쥔 채 기다리면 같은 락을 잡는
+     * [refreshBlocking]의 `runBlocking`(OkHttp 스레드)까지 막힌다.
      */
     private suspend fun hasSession(): Boolean =
-        cache.refreshToken() != null || prefs.session.first() != null
+        cache.refreshToken() != null || store.session.first() != null
 
     /**
      * 토큰을 발급받은 쪽(로그인 교환·debug 지름길)이 부르는 유일한 커밋 지점. **메모리 먼저,
-     * 그다음 저장 사본** — 로그인 직후 나가는 요청이 낡은 토큰을 읽으면 안 된다.
+     * 그다음 토큰 파일** — 로그인 직후 나가는 요청이 낡은 토큰을 읽으면 안 된다.
+     *
+     * 파일 쓰기가 `IOException`으로 실패해도 던지지 않고 백그라운드에서 재시도한다 — 호출자는 저장
+     * 공간을 고칠 수 없고, 갱신 경로에서 던지면 회전된 새 토큰을 쥔 요청이 실패한다.
      *
      * @throws IllegalArgumentException 토큰이 비었을 때. 빈 토큰을 세션으로 커밋하면 게이트는
      *   인증됐다고 판단하는데 모든 요청이 401을 받는다.
@@ -135,21 +154,37 @@ class TokenManager internal constructor(
         require(tokens.accessToken.isNotBlank() && tokens.refreshToken.isNotBlank()) {
             "empty token"
         }
-        val session = StoredSession(
-            accessToken = tokens.accessToken,
-            refreshToken = tokens.refreshToken,
-            // 부재는 "모른다"이지 "없다"가 아니다 — 서버가 필드를 빠뜨린 응답 하나에 계측 신원이 사라진다.
-            userId = tokens.userId ?: cache.userId(),
-        )
-        cache.set(session.toTokens())
-        prefs.updateSession(session)
+        // 부재는 "모른다"이지 "없다"가 아니다 — 서버가 필드를 빠뜨린 응답 하나에 계측 신원이 사라진다.
+        val session = tokens.copy(userId = tokens.userId ?: cache.userId())
+        cache.set(session)
+        pending.set(session)
+        try {
+            // cache.set이 게이트를 뒤집어 호출자 스코프가 걷혀도 쓰기가 재시도 없이 끊기지 않게 한다.
+            // onlyIf: pending.set과 큐 진입 사이에 낀 forgetSession의 clear를 이 세션이 덮지 않는다.
+            withContext(NonCancellable) { store.write(session) { pending.get() === session } }
+            pending.compareAndSet(session, null)
+        } catch (e: IOException) {
+            retryWrite(session)
+        }
+    }
+
+    private fun retryWrite(session: AuthTokens) {
+        scope.launch {
+            while (pending.get() === session) {
+                delay(WRITE_RETRY_DELAY_MS)
+                try {
+                    store.write(session) { pending.get() === session }
+                    pending.compareAndSet(session, null)
+                } catch (e: IOException) {}
+            }
+        }
     }
 
     /**
      * 서버 세션을 폐기하지 **않고** 로컬만 비운다 — 계정 삭제처럼 폐기할 세션이 서버에 이미 없는
-     * 경우다. 캐시를 직접 비우지 않고 이 지점을 지나야 인메모리 스냅샷과 영속 사본이 갈리지 않는다.
+     * 경우다. 캐시를 직접 비우지 않고 이 지점을 지나야 인메모리 스냅샷과 토큰 파일이 갈리지 않는다.
      *
-     * **영속 사본이 먼저다**(커밋의 역순): 뒤집으면 `prefs.clear()`가 던져도 캐시는 이미 비어 게이트가
+     * **토큰 파일이 먼저다**(커밋의 역순): 뒤집으면 `store.clear()`가 던져도 캐시는 이미 비어 게이트가
      * 로그인 화면으로 넘어가 **로그아웃이 성공한 것처럼 보이는데**, 파일엔 토큰이 남아 다음 콜드스타트가
      * 그 세션을 되살린다. 이 순서라면 실패가 인증 상태로 드러난다.
      *
@@ -157,7 +192,9 @@ class TokenManager internal constructor(
      * 취소 가능한 자리면 자기가 유발한 전환에 자신이 잘린다.
      */
     suspend fun forgetSession() = withContext(NonCancellable) {
-        prefs.clear()
+        // 대기 중인 재시도가 비워진 파일에 옛 세션을 되살리지 못하도록 clear보다 먼저 무효화한다.
+        pending.set(null)
+        store.clear()
         cache.set(null)
     }
 
@@ -202,8 +239,7 @@ class TokenManager internal constructor(
         this is HttpResponseException && (rawCode == 401 || rawCode == 403)
 
     /**
-     * 갱신이 거절됐을 때의 강제 로그아웃 — 계정 수명을 공유하는 키가 통째로 사라진다(재발급 =
-     * 새 계정 = 서버 기록 단절).
+     * 갱신이 거절됐을 때의 강제 로그아웃 — 토큰이 사라진다(재발급 = 새 계정 = 서버 기록 단절).
      *
      * **세션이 애초에 없었으면 아무것도 지우지 않는다.** 미인증 요청도 401을 받고, 그 401이 여기까지
      * 오면(예: 로그인 교환 자체의 401) 지울 세션은 없는데 계정 상태만 날아간다.
@@ -215,8 +251,5 @@ class TokenManager internal constructor(
 
 }
 
-private fun StoredSession.toTokens() = AuthTokens(
-    accessToken = accessToken,
-    refreshToken = refreshToken,
-    userId = userId,
-)
+// feature:login dev `TestLoginImpl`과 같은 포맷이어야 서버 세션 목록에서 한 기기로 읽힌다.
+private val DEVICE_INFO = "Android ${Build.VERSION.RELEASE} / ${Build.MODEL}"

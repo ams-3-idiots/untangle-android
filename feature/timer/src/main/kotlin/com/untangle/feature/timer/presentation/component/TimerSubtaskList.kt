@@ -60,7 +60,7 @@ internal fun TimerSubtaskList(
             Text(
                 text = count,
                 style = UntangleTheme.typography.caption1,
-                color = UntangleTheme.colors.label.neutral,
+                color = UntangleTheme.colors.label.secondary,
             )
         }
         Spacer(modifier = Modifier.height(UntangleTheme.dimens.space2))

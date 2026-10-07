@@ -76,7 +76,7 @@ internal fun TimerControls(
             Box(
                 modifier = Modifier
                     .size(RESET_GLYPH_SIZE)
-                    .background(colors.label.neutral, RoundedCornerShape(RESET_GLYPH_CORNER)),
+                    .background(colors.label.secondary, RoundedCornerShape(RESET_GLYPH_CORNER)),
             )
         }
 

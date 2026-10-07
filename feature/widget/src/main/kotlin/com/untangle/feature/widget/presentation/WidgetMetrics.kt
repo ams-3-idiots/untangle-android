@@ -4,6 +4,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.untangle.feature.widget.domain.model.WidgetTask
 
+internal val WIDGET_SPACE1 = 4.dp
+internal val WIDGET_SPACE2 = 8.dp
+internal val WIDGET_SPACE3 = 12.dp
+internal val WIDGET_SPACE4 = 16.dp
+
 /**
  * 목록이 그릴 수 있는 줄 수의 상한. Glance 컨테이너 하나가 담는 자식 수가 열로 묶여 있어서다 —
  * 넘긴 자식은 **조용히 사라진다**(빌드도 런타임도 알려주지 않고 화면에서만 줄이 빈다). 그래서
@@ -29,8 +34,6 @@ internal fun widgetLayoutFor(width: Dp): WidgetLayout =
 internal enum class EmptyListContent { IllustrationAndText, Text, TitleOnly }
 
 /**
- * 한 배치의 세로 치수. 276dp 안에 다섯 줄이 잘리지 않게 그리는 값은 이 자리 하나가 소유한다.
- *
  * 화면을 그리는 값과 **줄 수를 세는 값이 같은 자리에서 나온다** — 갈리면 계산은 다섯 줄이라 하고
  * 화면은 네 줄을 그린다.
  *
@@ -50,7 +53,8 @@ internal class WidgetMetrics private constructor(
     private val rowControl: Dp,
     private val rowTextWithTime: Dp,
     private val rowTextTitleOnly: Dp,
-    private val rowPadding: Dp,
+    val rowVerticalPadding: Dp,
+    val rowTextGap: Dp,
     private val emptyTitle: Dp,
     /** 제목 아래 안내 한 줄과 그 사이 여백. [WidgetLayout.Compact] 는 안내가 없어 0 이다. */
     private val emptyMessage: Dp,
@@ -60,7 +64,11 @@ internal class WidgetMetrics private constructor(
     val headerHeight: Dp get() = maxOf(headerControl, headerText * fontScale)
 
     fun rowHeight(hasTime: Boolean): Dp =
-        maxOf(rowControl, (if (hasTime) rowTextWithTime else rowTextTitleOnly) * fontScale) + rowPadding
+        maxOf(
+            rowControl,
+            (if (hasTime) rowTextWithTime else rowTextTitleOnly) * fontScale +
+                (if (hasTime) rowTextGap else 0.dp),
+        ) + rowVerticalPadding * 2
 
     /** 목록이 쓸 수 있는 높이. 헤더와 위아래 여백을 뺀 나머지다. */
     fun listHeight(widgetHeight: Dp): Dp = widgetHeight - padding * 2 - headerHeight - headerGap
@@ -82,37 +90,39 @@ internal class WidgetMetrics private constructor(
     internal companion object {
         fun of(layout: WidgetLayout, fontScale: Float): WidgetMetrics = when (layout) {
             WidgetLayout.Compact -> WidgetMetrics(
-                padding = 16.dp,
-                headerGap = 12.dp,
-                rowSeparator = 10.dp,
+                padding = WIDGET_SPACE4,
+                headerGap = WIDGET_SPACE3,
+                rowSeparator = WIDGET_SPACE3,
                 emptyIllustration = 52.dp,
-                emptyIllustrationGap = 10.dp,
+                emptyIllustrationGap = WIDGET_SPACE3,
                 headerControl = 28.dp,
-                headerText = 21.dp,
+                headerText = 25.dp,
                 rowControl = 22.dp,
-                rowTextWithTime = 40.dp,
-                rowTextTitleOnly = 21.dp,
-                rowPadding = 0.dp,
-                emptyTitle = 37.dp,
+                rowTextWithTime = 47.dp,
+                rowTextTitleOnly = 25.dp,
+                rowVerticalPadding = 0.dp,
+                rowTextGap = WIDGET_SPACE1,
+                emptyTitle = 40.dp,
                 emptyMessage = 0.dp,
                 fontScale = fontScale,
             )
 
             WidgetLayout.Wide -> WidgetMetrics(
-                padding = 16.dp,
-                headerGap = 12.dp,
+                padding = WIDGET_SPACE4,
+                headerGap = WIDGET_SPACE3,
                 rowSeparator = 1.dp,
                 emptyIllustration = 60.dp,
-                emptyIllustrationGap = 14.dp,
+                emptyIllustrationGap = WIDGET_SPACE4,
                 headerControl = 32.dp,
-                headerText = 24.dp,
+                headerText = 25.dp,
                 rowControl = 26.dp,
                 // 넓은 배치는 제목과 시각이 한 줄에 서므로 시각이 있어도 글자 높이가 같다.
-                rowTextWithTime = 24.dp,
-                rowTextTitleOnly = 24.dp,
-                rowPadding = 12.dp,
+                rowTextWithTime = 25.dp,
+                rowTextTitleOnly = 25.dp,
+                rowVerticalPadding = WIDGET_SPACE2,
+                rowTextGap = 0.dp,
                 emptyTitle = 24.dp,
-                emptyMessage = 39.dp,
+                emptyMessage = 44.dp,
                 fontScale = fontScale,
             )
         }

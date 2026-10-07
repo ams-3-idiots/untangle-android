@@ -1,14 +1,21 @@
 package com.untangle.core.auth.di
 
+import android.content.Context
+import androidx.datastore.preferences.preferencesDataStoreFile
 import com.untangle.core.auth.AuthTokenRefresher
 import com.untangle.core.auth.TokenMemoryCache
+import com.untangle.core.auth.local.AUTH_FILE_NAME
+import com.untangle.core.auth.local.AuthTokenStore
+import com.untangle.core.auth.local.authDataStore
 import com.untangle.core.auth.remote.AuthService
-import com.untangle.core.network.TokenProvider
-import com.untangle.core.network.TokenRefresher
+import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.network.authenticator.TokenRefresher
+import com.untangle.core.network.di.TokenProvider
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import retrofit2.Retrofit
 import javax.inject.Singleton
@@ -38,4 +45,19 @@ internal object AuthServiceModule {
     @Provides
     @Singleton
     fun providesAuthService(retrofit: Retrofit): AuthService = retrofit.create(AuthService::class.java)
+}
+
+/** `DataStore<Preferences>`를 그래프에 올리지 않는다 — 올리면 어느 모듈이든 토큰 파일을 주입받는다. */
+@Module
+@InstallIn(SingletonComponent::class)
+internal object AuthTokenStoreModule {
+
+    @Provides
+    @Singleton
+    fun providesAuthTokenStore(
+        @ApplicationContext context: Context,
+        legacy: UserPreferencesDataSource,
+    ): AuthTokenStore = AuthTokenStore(
+        authDataStore(legacy) { context.preferencesDataStoreFile(AUTH_FILE_NAME) },
+    )
 }

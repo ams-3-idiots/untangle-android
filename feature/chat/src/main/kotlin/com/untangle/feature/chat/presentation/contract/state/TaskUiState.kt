@@ -14,6 +14,8 @@ internal data class TaskUiState(
     val description: String = "",
     val estimatedMinutes: Int? = null,
     val remindAt: String? = null,
+    val plannedFor: String? = null,
+    val plannedTime: String? = null,
 )
 
 internal fun Task.toUiState(): TaskUiState = TaskUiState(
@@ -22,6 +24,8 @@ internal fun Task.toUiState(): TaskUiState = TaskUiState(
     description = description,
     estimatedMinutes = estimatedMinutes,
     remindAt = remindAt,
+    plannedFor = plannedFor,
+    plannedTime = plannedTime,
 )
 
 internal fun TaskUiState.toTask(): Task = Task(
@@ -30,4 +34,6 @@ internal fun TaskUiState.toTask(): Task = Task(
     description = description,
     remindAt = remindAt,
     estimatedMinutes = estimatedMinutes,
+    plannedFor = plannedFor,
+    plannedTime = plannedTime,
 )

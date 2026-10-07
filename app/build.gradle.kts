@@ -35,8 +35,8 @@ android {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
         // 버전 규칙의 정본은 .claude/skills/android-release/SKILL.md 다. 값은 그 스킬의 scripts/bump.sh 로만 올린다.
-        versionCode = 14 // release 13 + 1
-        versionName = "2.2.7" // iOS 마케팅 버전과 정렬
+        versionCode = 15 // release 14 + 1
+        versionName = "2.2.8" // iOS 마케팅 버전과 정렬
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -102,6 +102,7 @@ dependencies {
     implementation(projects.feature.todo)
     implementation(projects.feature.settings)
     implementation(projects.feature.timer)
+    implementation(projects.feature.plan)
 
     // 프로세스 시작 시 알림 재동기화 관찰을 켠다 — app 은 시작점만 부르고 Room 을 읽지 않는다.
     implementation(projects.feature.notification)
@@ -109,9 +110,8 @@ dependencies {
     // 프로세스 시작 시 위젯 갱신 관찰을 켠다 — 여기서도 app 은 시작점만 부른다.
     implementation(projects.feature.widget)
 
-    // 서버 동기화. 시작 신호를 부르는 배선은 후속이고, 지금은 이 엣지가 모듈을 앱 빌드에 들인다 —
-    // 없으면 R8 축과 Hilt 집계가 이 모듈의 `@Serializable`·`@Module` 을 한 번도 보지 못한다.
-    implementation(projects.feature.sync)
+    // 프로세스 시작 시 서버 동기화 신호를 켠다. `:sync` 는 피처가 아닌 별도 층이고 app 만 의존한다.
+    implementation(projects.sync)
 
     // 루트 전용 — 인증 상태(core:auth), 알림 권한 요청 횟수와 설치 유입 마커(core:datastore)를 읽는다(계약 §2 예외).
     implementation(projects.core.auth)

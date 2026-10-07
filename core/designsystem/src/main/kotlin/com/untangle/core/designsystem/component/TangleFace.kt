@@ -22,6 +22,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 
 /** Etc/Tangle 원본 68×68 그리드 — 아래 드로잉 좌표가 전부 이 변 기준으로 스케일된다. */
 private const val TANGLE_BASE = 68f
+private val TangleFaceDefaultSize = 68.dp
 
 /**
  * Figma Etc/Tangle `112:572`(Eye=Up `112:571` / Eye=Down `112:573`).
@@ -31,7 +32,7 @@ private const val TANGLE_BASE = 68f
 fun TangleFace(
     eyesUp: Boolean,
     modifier: Modifier = Modifier,
-    size: Dp = 68.dp,
+    size: Dp = TangleFaceDefaultSize,
 ) {
     val colors = UntangleTheme.colors
     val glowStops = arrayOf(
@@ -87,15 +88,15 @@ private fun TangleFacePreview() {
 @Composable
 private fun TangleFaceFabPreview() {
     UntangleTheme {
-        val fabSize = UntangleTheme.dimens.fabSize
+        val previewSize = UntangleTheme.dimens.space16
         Box(
             modifier = Modifier
                 .padding(16.dp)
-                .size(fabSize)
+                .size(previewSize)
                 .clip(CircleShape)
-                .pressScale(pressedScale = UntangleDimens.PRESS_SCALE_CONTROL, onClick = {}),
+                .pressScaleClickable(onClick = {}, pressedScale = UntangleDimens.PRESS_SCALE_CONTROL),
         ) {
-            TangleFace(eyesUp = true, size = fabSize)
+            TangleFace(eyesUp = true, size = previewSize)
         }
     }
 }

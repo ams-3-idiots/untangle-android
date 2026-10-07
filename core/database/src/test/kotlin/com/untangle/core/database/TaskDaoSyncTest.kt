@@ -128,6 +128,23 @@ internal class TaskDaoSyncTest : TaskDaoTestBase() {
         assertThat(syncStateDao.get("t")).isNull()
     }
 
+    @Test
+    fun deleteAll_takesDropStateRowsWithIt() = runTest {
+        seed(task(id = "t", sortOrder = 1024))
+        dao.setDroppedAt("t", T1)
+        assertThat(dropStateRowCount()).isEqualTo(1)
+
+        dao.deleteAll()
+
+        assertThat(dropStateRowCount()).isEqualTo(0)
+    }
+
+    private fun dropStateRowCount(): Int =
+        db.query("SELECT COUNT(*) FROM task_drop_state", null).use { cursor ->
+            cursor.moveToFirst()
+            cursor.getInt(0)
+        }
+
     private fun syncState(
         taskId: String,
         syncedUpdatedAt: String?,

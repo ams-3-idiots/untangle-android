@@ -91,6 +91,10 @@ object UntangleIcons {
     val Checkboard: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_checkboard)
 
+    /** Figma Icon/Calendar `1518:681`. */
+    val Calendar: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_calendar)
+
     /** Figma Icon/Box `82:2341`. */
     val Box: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_box)

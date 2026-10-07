@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 data object TodoRoute : NavKey
 
 @Serializable
-data object ArchiveRoute : NavKey
+data object PlanRoute : NavKey
 
 /**
  * 백스택 목적지가 아니라 **오버레이 키** — app 라우터가 가로채 자기 ModalBottomSheet로 연다.

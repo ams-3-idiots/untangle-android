@@ -3,9 +3,11 @@ package com.untangle.feature.chat
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -18,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -32,8 +35,6 @@ import com.untangle.feature.chat.presentation.contract.ChatContract
 /**
  * 스낵바를 시트가 직접 호스팅한다 — 챗은 자체 window(`ModalBottomSheet`)라 app window의 스낵바는
  * 시트 **뒤에** 그려져 보이지 않는다.
- *
- * @param onDismiss chat은 이걸 내부에서 발화하지 않는다(저장=대화 지속, 닫기=스와이프/스크림).
  */
 @Composable
 fun ChatSheet(
@@ -63,7 +64,7 @@ fun ChatSheet(
     LaunchedEffect(Unit) {
         if (!initialized) {
             initialized = true
-            // 홈 카드 [쪼개기]는 이어가던 대화 위에 `{제목} 쪼개줘` 턴 하나를 얹는다 — 진입 자체는
+            // 수정 시트 [쪼개기]는 이어가던 대화 위에 `{제목} 쪼개줘` 턴 하나를 얹는다 — 진입 자체는
             // 인자 없는 열기와 같다(복원·진입 조회).
             viewModel.handleIntent(ChatContract.Intent.Enter)
             if (itemId != null) {
@@ -89,6 +90,7 @@ fun ChatSheet(
         ChatScreen(
             state = state,
             onIntent = viewModel::handleIntent,
+            handle = { ChatHandle() },
         )
         SnackbarHost(
             hostState = snackbarHostState,
@@ -96,13 +98,33 @@ fun ChatSheet(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = UntangleTheme.dimens.gutter)
-                .padding(bottom = INPUT_STRIP_HEIGHT + 8.dp),
+                .padding(
+                    bottom = UntangleTheme.dimens.space14 + UntangleTheme.dimens.space3 +
+                        UntangleTheme.dimens.space5 + UntangleTheme.dimens.space2,
+                ),
         )
     }
 }
 
-/** `ChatInputStrip`의 실측 높이(입력바 56 + 상하 패딩) — 스트립 패딩이 바뀌면 동반 수정. */
-private val INPUT_STRIP_HEIGHT = 78.dp
+@Composable
+private fun ChatHandle() {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(UntangleTheme.colors.background.basic)
+            .padding(vertical = UntangleTheme.dimens.space3),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = UntangleTheme.dimens.space12, height = HANDLE_HEIGHT)
+                .clip(UntangleTheme.shapes.pill)
+                .background(UntangleTheme.colors.label.assistive),
+        )
+    }
+}
+
+private val HANDLE_HEIGHT = 6.dp
 
 private const val SCREEN_CHAT = "chat"
 

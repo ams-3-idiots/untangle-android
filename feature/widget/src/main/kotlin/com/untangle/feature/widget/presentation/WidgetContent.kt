@@ -3,9 +3,7 @@ package com.untangle.feature.widget.presentation
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -28,10 +26,7 @@ import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.layout.wrapContentHeight
-import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
-import androidx.glance.text.TextAlign
-import androidx.glance.text.TextStyle
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.R as DesignSystemR
 import com.untangle.feature.widget.R
@@ -41,7 +36,7 @@ import com.untangle.feature.widget.widgetHomeUri
 import com.untangle.feature.widget.widgetTaskUri
 import java.time.Instant
 
-private val WIDGET_CORNER_RADIUS = 28.dp
+private val WIDGET_CORNER_RADIUS = 25.dp
 
 @Composable
 internal fun TodayTasksWidgetContent(
@@ -158,12 +153,7 @@ private fun WidgetEmptyList(layout: WidgetLayout, metrics: WidgetMetrics, listHe
         if (compact) {
             Text(
                 text = context.getString(R.string.widget_empty_title_compact),
-                style = TextStyle(
-                    color = WidgetColors.secondary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                ),
+                style = WidgetTypography.compactEmptyTitle,
             )
         } else {
             Column(
@@ -172,23 +162,14 @@ private fun WidgetEmptyList(layout: WidgetLayout, metrics: WidgetMetrics, listHe
             ) {
                 Text(
                     text = context.getString(R.string.widget_empty_title),
-                    style = TextStyle(
-                        color = WidgetColors.title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    ),
+                    style = WidgetTypography.wideEmptyTitle,
                 )
                 if (content != EmptyListContent.TitleOnly) {
-                    Spacer(GlanceModifier.height(4.dp))
+                    Spacer(GlanceModifier.height(WIDGET_SPACE1))
                     Text(
                         text = context.getString(R.string.widget_empty_message),
                         maxLines = 2,
-                        style = TextStyle(
-                            color = WidgetColors.secondary,
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center,
-                        ),
+                        style = WidgetTypography.emptyMessage,
                     )
                 }
             }
@@ -210,20 +191,13 @@ private fun WidgetHeader(layout: WidgetLayout, remainingCount: Int) {
     ) {
         Text(
             text = context.getString(R.string.widget_header_title),
-            style = TextStyle(
-                color = WidgetColors.accent,
-                fontSize = if (compact) 15.sp else 17.sp,
-                fontWeight = FontWeight.Medium,
-            ),
+            style = WidgetTypography.header,
         )
         if (remainingCount > 0) {
-            Spacer(GlanceModifier.width(if (compact) 4.dp else 5.dp))
+            Spacer(GlanceModifier.width(WIDGET_SPACE1))
             Text(
                 text = remainingCount.toString(),
-                style = TextStyle(
-                    color = WidgetColors.secondary,
-                    fontSize = if (compact) 12.sp else 13.sp,
-                ),
+                style = if (compact) WidgetTypography.compactCount else WidgetTypography.wideCount,
             )
         }
         Spacer(GlanceModifier.defaultWeight())
@@ -281,13 +255,14 @@ private fun WidgetTaskRow(
         WidgetLayout.Compact -> CompactTaskRow(
             task = task,
             remainingCount = remainingCount,
+            textGap = metrics.rowTextGap,
             bottomGap = if (last) 0.dp else metrics.rowSeparator,
             checkFrame = checkFrame,
             onCheck = onCheck,
         )
 
         WidgetLayout.Wide -> Column(modifier = GlanceModifier.fillMaxWidth()) {
-            WideTaskRow(task, remainingCount, checkFrame, onCheck)
+            WideTaskRow(task, remainingCount, metrics.rowVerticalPadding, checkFrame, onCheck)
             if (!last) {
                 Spacer(
                     GlanceModifier
@@ -305,6 +280,7 @@ private fun CompactTaskRow(
     task: WidgetTask,
     remainingCount: Int,
     bottomGap: Dp,
+    textGap: Dp,
     checkFrame: Int?,
     onCheck: () -> Unit,
 ) {
@@ -315,17 +291,17 @@ private fun CompactTaskRow(
             checkFrame = checkFrame,
             onClick = onCheck,
         )
-        Spacer(GlanceModifier.width(10.dp))
+        Spacer(GlanceModifier.width(WIDGET_SPACE3))
         Column(
             modifier = GlanceModifier
                 .defaultWeight()
                 .clickable(openApp(widgetTaskUri(task.id, task.plannedFor, task.isSample, remainingCount))),
         ) {
-            TaskTitle(task.title, fontSize = 15.sp)
+            TaskTitle(task.title)
             // 시각이 없는 행은 그 자리를 비우고 제목만 그린다 — 대체 문구를 넣지 않는다.
             task.remindAt?.let { at ->
-                Spacer(GlanceModifier.height(1.dp))
-                TaskTime(at = at, fontSize = 13.sp)
+                Spacer(GlanceModifier.height(textGap))
+                TaskTime(at = at)
             }
         }
     }
@@ -335,11 +311,12 @@ private fun CompactTaskRow(
 private fun WideTaskRow(
     task: WidgetTask,
     remainingCount: Int,
+    verticalPadding: Dp,
     checkFrame: Int?,
     onCheck: () -> Unit,
 ) {
     Row(
-        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 6.dp),
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = verticalPadding),
         verticalAlignment = Alignment.Vertical.CenterVertically,
     ) {
         WidgetCheckbox(
@@ -348,41 +325,37 @@ private fun WideTaskRow(
             checkFrame = checkFrame,
             onClick = onCheck,
         )
-        Spacer(GlanceModifier.width(12.dp))
+        Spacer(GlanceModifier.width(WIDGET_SPACE3))
         Box(
             modifier = GlanceModifier
                 .defaultWeight()
                 .clickable(openApp(widgetTaskUri(task.id, task.plannedFor, task.isSample, remainingCount))),
         ) {
-            TaskTitle(task.title, fontSize = 17.sp)
+            TaskTitle(task.title)
         }
         task.remindAt?.let { at ->
-            Spacer(GlanceModifier.width(12.dp))
-            TaskTime(at = at, fontSize = 14.sp)
+            Spacer(GlanceModifier.width(WIDGET_SPACE3))
+            TaskTime(at = at)
         }
     }
 }
 
 @Composable
-private fun TaskTitle(title: String, fontSize: TextUnit) {
+private fun TaskTitle(title: String) {
     Text(
         text = title,
         maxLines = 1,
-        style = TextStyle(
-            color = WidgetColors.title,
-            fontSize = fontSize,
-            fontWeight = FontWeight.Medium,
-        ),
+        style = WidgetTypography.taskTitle,
     )
 }
 
 /** 행에 싣는 시각은 사용자가 정한 알림 시각이다 — 위젯의 읽기 계약에 마감 축도 기한 상태도 없다. */
 @Composable
-private fun TaskTime(at: Instant, fontSize: TextUnit) {
+private fun TaskTime(at: Instant) {
     Text(
         text = LocalContext.current.widgetTimeLabel(at),
         maxLines = 1,
-        style = TextStyle(color = WidgetColors.secondary, fontSize = fontSize),
+        style = WidgetTypography.taskTime,
     )
 }
 

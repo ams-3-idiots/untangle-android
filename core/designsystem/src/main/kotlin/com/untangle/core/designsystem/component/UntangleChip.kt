@@ -81,14 +81,14 @@ fun UntangleChip(
                     Modifier
                 },
             )
-            .padding(horizontal = UntangleTheme.dimens.space3, vertical = 10.dp),
+            .padding(horizontal = UntangleTheme.dimens.space3, vertical = UntangleTheme.dimens.space2),
     ) {
         if (leadingIcon != null) {
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
                 tint = iconTint ?: spec.foreground,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(UntangleIconSize.medium),
             )
         }
         Text(

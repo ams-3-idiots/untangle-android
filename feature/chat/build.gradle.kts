@@ -26,7 +26,7 @@ dependencies {
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
 
-    implementation(projects.core.datastore)
+    implementation(projects.core.auth)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)
@@ -35,4 +35,6 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.junit)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

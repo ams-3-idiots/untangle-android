@@ -69,10 +69,12 @@ import kotlinx.coroutines.flow.filter
 internal fun ChatScreen(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
+    handle: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val messages = state.messages
+    val disclosureFloatOffset = UntangleTheme.dimens.space2
     // 「할 일 수정」 시트가 열린 쪼개기 카드 — 시트는 순수 UI라 상태를 ViewModel로 올릴 것이 없고,
     // 편집은 한 번에 하나라 화면이 id 하나만 든다.
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -149,6 +151,7 @@ internal fun ChatScreen(
                 .background(UntangleTheme.colors.background.gray)
                 .imePadding(),
         ) {
+            handle()
             // 아래 고정 리스트다(`reverseLayout`) — 대화의 끝이 뷰포트 바닥에 못 박혀, 키보드가
             // 오르내려 높이가 바뀌어도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로
             // 공급**해야 시간 순서가 위→아래로 읽힌다: index 0 = 대화의 끝(꼬리 액션).
@@ -158,16 +161,15 @@ internal fun ChatScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .padding(top = UntangleTheme.dimens.space8)
                     .nestedScroll(rememberTranscriptDragGuard(listState)),
-                // 위 여백은 첫 AI 턴의 탱글이가 시트 핸들에 붙어 보이지 않게 띄운다 — 되돌리기
-                // 아이콘은 오버레이라 자리를 만들어 주지 않는다. 뒤집혀도 이 값은 화면 기준이다.
                 // 아래 여백만 AI 고지가 떠 있는 동안 그 한 줄을 비켜 준다 — 아래 고정 리스트라
                 // 대화의 끝이 바닥에 붙어 있어, 비켜 주지 않으면 라벨이 마지막 항목 위에 겹친다.
                 contentPadding = PaddingValues(
                     start = UntangleTheme.dimens.gutter,
                     end = UntangleTheme.dimens.gutter,
-                    top = UntangleTheme.dimens.gutter,
-                    bottom = if (disclosureVisible) 8.dp + DISCLOSURE_FLOAT_OFFSET else 8.dp,
+                    bottom = UntangleTheme.dimens.space2 +
+                        if (disclosureVisible) disclosureFloatOffset else 0.dp,
                 ),
                 // 한 턴 안(연속 AI 버블·버블→카드)은 8dp로 붙고, 턴이 바뀌는 자리만 위 여백을 더해
                 // 24dp가 된다 — LazyColumn 간격은 균일해서 차이는 항목 패딩이 만든다.
@@ -247,7 +249,7 @@ internal fun ChatScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .offset(y = -DISCLOSURE_FLOAT_OFFSET)
+                            .offset(y = -disclosureFloatOffset)
                             .fillMaxWidth()
                             .padding(horizontal = UntangleTheme.dimens.gutter),
                     )
@@ -262,10 +264,10 @@ internal fun ChatScreen(
                 onClick = { onIntent(ChatContract.Intent.RequestRestart) },
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = UntangleTheme.dimens.gutter, top = UntangleTheme.dimens.space3),
+                    .padding(start = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space3),
                 contentDescription = stringResource(R.string.chat_sheet_cd_refresh),
                 style = UntangleIconButtonStyle.Plain,
-                size = UNDO_BUTTON_SIZE,
+                size = UntangleTheme.dimens.space12,
                 enabled = !state.loading,
             )
         }
@@ -311,12 +313,6 @@ internal fun ChatScreen(
 }
 
 private const val SHEET_HEIGHT_FRACTION = 0.9f
-
-/** 되돌리기 오버레이 버튼(Figma Btn/Undo 44 프레임 · 24 글리프 — 아톰은 글리프를 절반으로 잡는다). */
-private val UNDO_BUTTON_SIZE = 44.dp
-
-/** AI 고지가 입력바 위로 떠오르는 양 — 라벨 한 줄 + 입력바 상단 패딩. */
-private val DISCLOSURE_FLOAT_OFFSET = 20.dp
 
 /** AI 고지를 이미 보여줬는가 — 프로세스 스코프라 시트를 새로 열어도 초기화되지 않는다. */
 private var aiDisclosureConsumed = false
@@ -369,7 +365,7 @@ internal fun resolveSheetContentHeight(measured: Dp, base: Dp): Dp =
     (measured - base * (1f - SHEET_HEIGHT_FRACTION)).coerceAtLeast(0.dp)
 
 /**
- * `LazyColumn`은 소비 못 한 잔여 delta를 부모(앱 소유 `ModalBottomSheet`)로 넘기는 게 기본이라,
+ * `LazyColumn`은 소비 못 한 잔여 delta를 부모 `ModalBottomSheet`로 넘기는 게 기본이라,
  * 대화 중간에서 아래로 끌다 리스트가 맨 위에 닿는 순간 시트가 닫히고 리스트 끝에선 잔여 delta에
  * 시트가 떨렸다. 판정은 **제스처 시작 시점**에 한 번, 드래그+플링이 끝나는 지점에서 해제한다.
  *

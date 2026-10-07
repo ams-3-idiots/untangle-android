@@ -40,6 +40,8 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 
+private val REPORT_DETAIL_MIN_HEIGHT = 120.dp
+
 /** 제출 후에도 스스로 닫지 않는다 — 가시성은 호출부 소관. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,7 +139,7 @@ private fun ReportSheetContent(
             placeholder = stringResource(R.string.ui_report_sheet_detail_placeholder),
             shape = UntangleTheme.shapes.lg,
             singleLine = false,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = REPORT_DETAIL_MIN_HEIGHT),
         )
         Spacer(Modifier.height(dimens.space3))
 
@@ -169,7 +171,7 @@ private fun ReportSheetContent(
 @Composable
 private fun UntangleReportSheetPreview() {
     UntangleTheme {
-        Column(modifier = Modifier.padding(22.dp)) {
+        Column(modifier = Modifier.padding(UntangleTheme.dimens.gutter)) {
             ReportSheetContent(
                 title = "응답 신고하기",
                 typeOptions = listOf("유해하거나 안전하지 않음", "정확하지 않음", "도움이 되지 않음", "기타"),

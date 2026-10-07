@@ -1,7 +1,12 @@
 package com.untangle.feature.todo.presentation.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +40,8 @@ import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
-import com.untangle.core.designsystem.component.UntangleExpandVisibility
+import com.untangle.core.designsystem.component.UntangleCheckboxSize
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -47,25 +53,12 @@ import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import java.time.Instant
 
-private val CardCheckSize = 24.dp
-
-private val CardContentIndent = CardCheckSize + 12.dp
-
-private val MetaIconSize = 16.dp
-
-private val ChevronSize = 22.dp
-
-private val ChevronTouchPadding = 4.dp
-
 private val DotSize = 3.dp
-
-private val SubtaskRowVerticalPadding = 10.dp
-
-private val SubtaskCheckSize = 18.dp
 
 /**
  * @param completingIds 체크됐지만 아직 커밋 전인 행 id — 들어 있으면 **제자리에서** 완료 룩으로만
  *   바뀌고, 이동은 그 뒤 Room 방출이 한다. 하위 행이 이 카드 안에서 렌더되므로 부모·하위를 한 세트로 받는다.
+ * @param selected null이면 선택 모드가 아니다. 아니면 완료 체크 자리에 장식 선택 표시를 그린다.
  */
 @Composable
 internal fun TodoCard(
@@ -78,27 +71,32 @@ internal fun TodoCard(
     onToggleExpand: (() -> Unit)? = null,
     onToggleSubtask: ((Subtask) -> Unit)? = null,
     completingIds: Set<String> = emptySet(),
+    selected: Boolean? = null,
 ) {
     val dimens = UntangleTheme.dimens
     val active = todo.status == TaskStatus.ACTIVE
     val completing = todo.id in completingIds
     val hasSubtasks = active && todo.subtasks.isNotEmpty()
     val pendingSubtasks = if (hasSubtasks) todo.subtasks.filter { !it.isDone } else emptyList()
-    val subtaskListOpen = hasSubtasks && expanded && onToggleSubtask != null && pendingSubtasks.isNotEmpty()
 
     UntangleCard(
         modifier = modifier.fillMaxWidth(),
         onClick = onCardClick,
         onLongClick = onLongPress,
+        backgroundColor = if (selected == true) {
+            UntangleTheme.colors.line.normal
+        } else {
+            UntangleTheme.colors.background.basic
+        },
         contentPadding = PaddingValues(
             start = dimens.space4,
             end = dimens.space4,
-            top = dimens.space4,
-            bottom = if (subtaskListOpen) dimens.space2 else dimens.space4,
+            top = dimens.space2,
+            bottom = dimens.space2,
         ),
     ) {
         when {
-            !active -> CompletedCard(todo = todo, onToggle = onToggle)
+            !active -> CompletedCard(todo = todo, selected = selected, onToggle = onToggle)
 
             hasSubtasks -> ActiveWithSubtasksCard(
                 todo = todo,
@@ -106,12 +104,13 @@ internal fun TodoCard(
                 expanded = expanded,
                 completing = completing,
                 completingIds = completingIds,
+                selected = selected,
                 onToggle = onToggle,
                 onToggleExpand = onToggleExpand,
                 onToggleSubtask = onToggleSubtask,
             )
 
-            else -> ActiveSimpleCard(todo = todo, completing = completing, onToggle = onToggle)
+            else -> ActiveSimpleCard(todo = todo, completing = completing, selected = selected, onToggle = onToggle)
         }
     }
 }
@@ -123,6 +122,7 @@ private fun ActiveWithSubtasksCard(
     expanded: Boolean,
     completing: Boolean,
     completingIds: Set<String>,
+    selected: Boolean?,
     onToggle: (() -> Unit)?,
     onToggleExpand: (() -> Unit)?,
     onToggleSubtask: ((Subtask) -> Unit)?,
@@ -137,7 +137,7 @@ private fun ActiveWithSubtasksCard(
             title = todo.title,
             titleColor = completingTitleColor(completing),
             strikethrough = completing,
-            leading = { CardCheck(checked = completing, onToggle = onToggle) },
+            leading = { CardCheck(checked = completing, selected = selected, onToggle = onToggle) },
             trailing = onToggleExpand?.let { toggle ->
                 { ExpandChevron(expanded = expanded, onToggle = toggle) }
             },
@@ -148,7 +148,11 @@ private fun ActiveWithSubtasksCard(
         CardMetaRow(minutes = remaining, progress = progress, remindAt = todo.remindAt)
 
         if (onToggleSubtask != null && pendingSubtasks.isNotEmpty()) {
-            UntangleExpandVisibility(visible = expanded, animateCollapse = false) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)),
+                exit = ExitTransition.None,
+            ) {
                 Column {
                     Spacer(Modifier.height(dimens.space3))
                     SubtaskDivider()
@@ -174,6 +178,7 @@ private fun ActiveWithSubtasksCard(
 private fun ActiveSimpleCard(
     todo: Todo,
     completing: Boolean,
+    selected: Boolean?,
     onToggle: (() -> Unit)?,
 ) {
     Column {
@@ -181,7 +186,7 @@ private fun ActiveSimpleCard(
             title = todo.title,
             titleColor = completingTitleColor(completing),
             strikethrough = completing,
-            leading = { CardCheck(checked = completing, onToggle = onToggle) },
+            leading = { CardCheck(checked = completing, selected = selected, onToggle = onToggle) },
             trailing = null,
         )
 
@@ -194,40 +199,18 @@ private fun ActiveSimpleCard(
 @Composable
 private fun CompletedCard(
     todo: Todo,
+    selected: Boolean?,
     onToggle: (() -> Unit)?,
 ) {
     val colors = UntangleTheme.colors
-    val archived = todo.status == TaskStatus.ARCHIVED
-    // 보관 행의 trailing은 복원 아이콘이 쓰고 있고, 누적이 없는 행에는 실을 값이 없다.
-    val focusBadge = if (archived) null else focusLabel(todo.focusedSeconds)
+    val focusBadge = focusLabel(todo.focusedSeconds)
 
     CardTitleRow(
         title = todo.title,
         titleColor = colors.label.neutral,
-        strikethrough = !archived,
-        leading = if (!archived) {
-            { CardCheck(checked = true, onToggle = onToggle) }
-        } else {
-            null
-        },
-        trailing = when {
-            archived -> {
-                {
-                    Icon(
-                        imageVector = UntangleIcons.Refresh,
-                        contentDescription = stringResource(R.string.todo_card_cd_restore),
-                        tint = colors.label.neutral,
-                        modifier = Modifier.size(CardCheckSize),
-                    )
-                }
-            }
-
-            focusBadge != null -> {
-                { UntangleBadge(text = focusBadge) }
-            }
-
-            else -> null
-        },
+        strikethrough = true,
+        leading = { CardCheck(checked = true, selected = selected, onToggle = onToggle) },
+        trailing = focusBadge?.let { badge -> { UntangleBadge(text = badge) } },
     )
 }
 
@@ -235,18 +218,18 @@ private fun CompletedCard(
 private fun CardTitleRow(
     title: String,
     titleColor: Color,
-    leading: @Composable (() -> Unit)?,
+    leading: @Composable () -> Unit,
     trailing: @Composable (() -> Unit)?,
     strikethrough: Boolean = false,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
     ) {
-        leading?.invoke()
+        leading()
         Text(
             text = title,
-            style = UntangleTheme.typography.subtitle1,
+            style = UntangleTheme.typography.title3,
             color = titleColor,
             textDecoration = if (strikethrough) TextDecoration.LineThrough else null,
             modifier = Modifier.weight(1f),
@@ -268,8 +251,19 @@ private fun completingTitleColor(completing: Boolean): Color {
 @Composable
 private fun CardCheck(
     checked: Boolean,
+    selected: Boolean?,
     onToggle: (() -> Unit)?,
 ) {
+    if (selected != null) {
+        // 고르지 않은 원은 기본 테두리여야 해서 고를 때만 색을 넘긴다.
+        UntangleCheckbox(
+            checked = selected,
+            onToggle = null,
+            size = UntangleCheckboxSize.medium,
+            color = if (selected) UntangleTheme.colors.label.strong else null,
+        )
+        return
+    }
     if (onToggle == null) return
     val haptic = LocalHapticFeedback.current
     UntangleCheckbox(
@@ -278,7 +272,7 @@ private fun CardCheck(
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onToggle()
         },
-        size = CardCheckSize,
+        size = UntangleCheckboxSize.medium,
     )
 }
 
@@ -297,50 +291,51 @@ private fun CardMemoLine(memo: String?) {
         color = UntangleTheme.colors.label.neutral,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = CardContentIndent),
+        modifier = Modifier.padding(start = UntangleTheme.dimens.space8),
     )
 }
 
 /** 순서는 소요시간 · 하위작업 · 알림 시각 고정이고, 값이 있는 조각만(구분점도 그에 맞춰) 그린다. */
 @Composable
 private fun CardMetaRow(minutes: Int?, progress: SubtaskProgress?, remindAt: Instant?) {
+    val colors = UntangleTheme.colors
     val pieces = listOfNotNull(
-        minutes?.let { UntangleIcons.Time to estimateLabel(it) },
-        progress?.let { UntangleIcons.Link to "${it.done}/${it.total}" },
-        remindAt?.let { UntangleIcons.Alarm to reminderLabel(it.toWallClockTime()) },
+        minutes?.let { Triple(UntangleIcons.Time, estimateLabel(it), colors.label.secondary) },
+        progress?.let { Triple(UntangleIcons.Link, "${it.done}/${it.total}", colors.label.secondary) },
+        remindAt?.let { Triple(UntangleIcons.Alarm, reminderLabel(it.toWallClockTime()), colors.label.neutral) },
     )
     if (pieces.isEmpty()) return
 
     Spacer(Modifier.height(UntangleTheme.dimens.space2))
     Row(
-        modifier = Modifier.padding(start = CardContentIndent),
+        modifier = Modifier.padding(start = UntangleTheme.dimens.space8),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
     ) {
-        pieces.forEachIndexed { index, (icon, text) ->
+        pieces.forEachIndexed { index, (icon, text, textColor) ->
             if (index > 0) Dot()
-            MetaLabel(icon = icon, text = text)
+            MetaLabel(icon = icon, text = text, textColor = textColor)
         }
     }
 }
 
 @Composable
-private fun MetaLabel(icon: ImageVector, text: String) {
+private fun MetaLabel(icon: ImageVector, text: String, textColor: Color) {
     val colors = UntangleTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = colors.label.neutral,
-            modifier = Modifier.size(MetaIconSize),
+            tint = colors.label.secondary,
+            modifier = Modifier.size(UntangleIconSize.small),
         )
         Text(
             text = text,
-            style = UntangleTheme.typography.caption1,
-            color = colors.label.neutral,
+            style = UntangleTheme.typography.body4,
+            color = textColor,
         )
     }
 }
@@ -370,8 +365,7 @@ private fun ExpandChevron(expanded: Boolean, onToggle: () -> Unit) {
         tint = UntangleTheme.colors.label.neutral,
         modifier = Modifier
             .pressScaleClickable(onClick = onToggle)
-            .padding(ChevronTouchPadding)
-            .size(ChevronSize)
+            .size(UntangleIconSize.large)
             .rotate(rotation),
     )
 }
@@ -380,7 +374,7 @@ private fun ExpandChevron(expanded: Boolean, onToggle: () -> Unit) {
 private fun SubtaskDivider() {
     Box(
         modifier = Modifier
-            .padding(start = CardContentIndent)
+            .padding(start = UntangleTheme.dimens.space8)
             .fillMaxWidth()
             .height(UntangleTheme.dimens.hairline)
             .background(UntangleTheme.colors.label.disable),
@@ -404,17 +398,16 @@ internal fun SubtaskRow(
         text = subtask.title,
         checked = done,
         onToggle = onToggle,
-        checkSize = SubtaskCheckSize,
+        checkSize = UntangleCheckboxSize.medium,
         textStyle = if (done) {
             typography.body3.copy(color = colors.label.neutral, textDecoration = TextDecoration.LineThrough)
         } else {
             typography.body3.copy(color = colors.label.normal)
         },
         modifier = modifier.padding(
-            start = CardContentIndent,
-            top = SubtaskRowVerticalPadding,
-            bottom = SubtaskRowVerticalPadding,
+            start = UntangleTheme.dimens.space8,
+            top = UntangleTheme.dimens.space3,
+            bottom = UntangleTheme.dimens.space3,
         ),
     )
 }
-

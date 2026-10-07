@@ -27,17 +27,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
-
-/**
- * 칩이 좁은 기기에서도 한 줄에 남는 치수.
- */
-private val CHIP_PADDING_H = 10.dp
-private val CHIP_PADDING_V = 8.dp
-private val CHIP_GLYPH_SIZE = 18.dp
 
 class PickerOption<T>(
     val value: T,
@@ -50,12 +44,13 @@ class PickerOption<T>(
  * 정합 정본: Figma [Component] Btn/Time `182:12050`.
  * `UntangleChip` 아톰이 아니라 토큰 조합인 이유는 아톰의 고정 style enum이 상태별 채움을
  * 표현하지 못하기 때문이다(아톰 API 변경 없이는).
+ * [onClick]이 null이면 누를 수 없는 표시 칩이라 클릭 시맨틱도 눌림 효과도 걸지 않는다.
  */
 @Composable
-private fun AttributeChip(
+fun AttributeChip(
     label: String,
     icon: ImageVector,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     background: Color,
     contentColor: Color,
     textStyle: TextStyle,
@@ -66,7 +61,7 @@ private fun AttributeChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = modifier
-            .pressScaleClickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier)
             .clip(UntangleTheme.shapes.pill)
             .background(background)
             .then(
@@ -76,13 +71,13 @@ private fun AttributeChip(
                     Modifier
                 },
             )
-            .padding(horizontal = CHIP_PADDING_H, vertical = CHIP_PADDING_V),
+            .padding(horizontal = UntangleTheme.dimens.space3, vertical = UntangleTheme.dimens.space3),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(CHIP_GLYPH_SIZE),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
         Text(text = label, color = contentColor, style = textStyle)
     }
@@ -117,7 +112,7 @@ fun <T> AttributeDropdownMenu(
                         imageVector = option.icon,
                         contentDescription = null,
                         tint = option.iconTint ?: colors.label.neutral,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(UntangleIconSize.medium),
                     )
                 },
                 trailingIcon = {
@@ -126,7 +121,7 @@ fun <T> AttributeDropdownMenu(
                             imageVector = UntangleIcons.Check,
                             contentDescription = selectedCd,
                             tint = colors.label.neutral,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(UntangleIconSize.medium),
                         )
                     }
                 },
@@ -171,11 +166,43 @@ fun EstimatePickerChip(
         }
         AttributeDropdownMenu(
             expanded = open,
-            options = listOf(PickerOption<Int?>(null, stringResource(R.string.ui_estimate_option_none), clock)) +
+            options = listOf(PickerOption<Int?>(null, stringResource(R.string.ui_none), clock)) +
                 ESTIMATE_PRESETS.map { m -> PickerOption<Int?>(m, estimateLabel(m), clock) },
             selected = minutes,
             onSelect = onSelect,
             onDismiss = { open = false },
+        )
+    }
+}
+
+/** 정합 정본: Figma [Component] Btn/Memo `196:16119`. */
+@Composable
+fun MemoToggleChip(
+    hasMemo: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    if (hasMemo) {
+        AttributeChip(
+            label = stringResource(R.string.ui_memo_label),
+            icon = UntangleIcons.Memo,
+            onClick = onClick,
+            modifier = modifier,
+            background = colors.background.gray,
+            contentColor = colors.label.neutral,
+            textStyle = UntangleTheme.typography.label1,
+        )
+    } else {
+        AttributeChip(
+            label = stringResource(R.string.ui_memo_label),
+            icon = UntangleIcons.Memo,
+            onClick = onClick,
+            modifier = modifier,
+            background = colors.background.basic,
+            contentColor = colors.label.alternative,
+            textStyle = UntangleTheme.typography.label2,
+            borderColor = colors.line.light,
         )
     }
 }
@@ -200,12 +227,16 @@ val ESTIMATE_PRESETS: List<Int> = listOf(5, 10, 15, 30, 45, 60, 90, 120)
 private fun AttributePickerChipsPreview() {
     UntangleTheme {
         Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+            modifier = Modifier.padding(UntangleTheme.dimens.space4),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
                 EstimatePickerChip(minutes = null, reflectValue = true, onSelect = {})
                 EstimatePickerChip(minutes = 30, reflectValue = true, onSelect = {})
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
+                MemoToggleChip(hasMemo = false, onClick = {})
+                MemoToggleChip(hasMemo = true, onClick = {})
             }
         }
     }

@@ -17,6 +17,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
+private val SHEET_HANDLE_HEIGHT = 6.dp
+
 /**
  * 기본 [sheetState]가 `skipPartiallyExpanded = true`인 이유: 화면 절반보다 긴 시트가 부분
  * 확장 지점에 멈추면 아래 콘텐츠가 잘린 채 열린다. 부분 detent가 필요한 호출부만 자기 상태를 넘긴다.
@@ -30,7 +32,11 @@ fun UntangleBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    contentPadding: PaddingValues = PaddingValues(start = 22.dp, end = 22.dp, bottom = 30.dp),
+    contentPadding: PaddingValues = PaddingValues(
+        start = UntangleTheme.dimens.space5,
+        end = UntangleTheme.dimens.space5,
+        bottom = UntangleTheme.dimens.space7,
+    ),
     showDragHandle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -55,9 +61,9 @@ fun UntangleBottomSheet(
 private fun UntangleSheetHandle() {
     Box(
         modifier = Modifier
-            .padding(vertical = 10.dp)
+            .padding(vertical = UntangleTheme.dimens.space3)
             .clip(UntangleTheme.shapes.pill)
             .background(UntangleTheme.colors.label.assistive)
-            .size(width = UntangleTheme.dimens.handleWidth, height = UntangleTheme.dimens.handleHeight),
+            .size(width = UntangleTheme.dimens.space12, height = SHEET_HANDLE_HEIGHT),
     )
 }

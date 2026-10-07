@@ -22,12 +22,13 @@ class NavigationState internal constructor(
     val backStack: NavBackStack<NavKey>,
     private val chatOverlayState: MutableState<ChatRoute?>,
     private val pendingTodoState: MutableState<String?>,
+    private val pendingPlanTodoState: MutableState<String?>,
     private val pendingAddTodoState: MutableState<Boolean>,
     private val pendingDismissTodoSheetsState: MutableState<Boolean>,
 ) {
     /**
      * `null`이 두 겹이다 — **바깥**(`chatOverlay == null`)은 닫힘, **안쪽**
-     * (`chatOverlay.itemId == null`)은 빈 대화로 **열림**(FAB 진입).
+     * (`chatOverlay.itemId == null`)은 빈 대화로 **열림**.
      */
     var chatOverlay: ChatRoute?
         get() = chatOverlayState.value
@@ -39,6 +40,12 @@ class NavigationState internal constructor(
         get() = pendingTodoState.value
         internal set(value) {
             pendingTodoState.value = value
+        }
+
+    var pendingPlanTodoId: String?
+        get() = pendingPlanTodoState.value
+        internal set(value) {
+            pendingPlanTodoState.value = value
         }
 
     /** 밖에서(위젯) 들어온 "추가 시트를 열어라" 신호. 홈 진입점이 한 번 소비하고 비운다. */
@@ -64,6 +71,7 @@ fun rememberNavigationState(): NavigationState {
     val backStack = rememberNavBackStack(TodoRoute)
     val chatOverlay = rememberSaveable(saver = ChatOverlaySaver) { mutableStateOf<ChatRoute?>(null) }
     val pendingTodoId = rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingPlanTodoId = rememberSaveable { mutableStateOf<String?>(null) }
     val pendingAddTodo = rememberSaveable { mutableStateOf(false) }
     val pendingDismissTodoSheets = rememberSaveable { mutableStateOf(false) }
     return remember(backStack) {
@@ -71,6 +79,7 @@ fun rememberNavigationState(): NavigationState {
             backStack = backStack,
             chatOverlayState = chatOverlay,
             pendingTodoState = pendingTodoId,
+            pendingPlanTodoState = pendingPlanTodoId,
             pendingAddTodoState = pendingAddTodo,
             pendingDismissTodoSheetsState = pendingDismissTodoSheets,
         )

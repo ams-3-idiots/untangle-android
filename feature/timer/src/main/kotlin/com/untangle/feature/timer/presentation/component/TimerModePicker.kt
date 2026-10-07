@@ -22,7 +22,6 @@ import com.untangle.feature.timer.domain.model.TimerMode
 
 private val PICKER_WIDTH = 158.dp
 private val PICKER_HEIGHT = 44.dp
-private val PICKER_PADDING = 4.dp
 
 @Composable
 internal fun TimerModePicker(
@@ -33,8 +32,8 @@ internal fun TimerModePicker(
     Row(
         modifier = modifier
             .size(width = PICKER_WIDTH, height = PICKER_HEIGHT)
-            .background(UntangleTheme.colors.background.darkgray, UntangleTheme.shapes.pill)
-            .padding(PICKER_PADDING),
+            .background(UntangleTheme.colors.background.basic, UntangleTheme.shapes.pill)
+            .padding(UntangleTheme.dimens.space1),
     ) {
         TimerModeItem(
             label = stringResource(R.string.timer_mode_pomodoro),
@@ -61,18 +60,18 @@ private fun RowScope.TimerModeItem(
             .weight(1f)
             .fillMaxHeight()
             .background(
-                color = if (selected) UntangleTheme.colors.background.basic else Color.Transparent,
+                color = if (selected) UntangleTheme.colors.background.darkgray else Color.Transparent,
                 shape = UntangleTheme.shapes.pill,
             )
             .pressScaleClickable(onClick = onClick),
     ) {
         Text(
             text = label,
-            style = UntangleTheme.typography.subtitle2,
+            style = if (selected) UntangleTheme.typography.subtitle2 else UntangleTheme.typography.label1,
             color = if (selected) {
                 UntangleTheme.colors.label.strong
             } else {
-                UntangleTheme.colors.label.alternative
+                UntangleTheme.colors.label.secondary
             },
         )
     }

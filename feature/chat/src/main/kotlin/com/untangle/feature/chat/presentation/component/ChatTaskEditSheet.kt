@@ -56,17 +56,17 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.common.time.atLogicalToday
+import com.untangle.core.common.time.defaultReminderTime
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
 import com.untangle.core.designsystem.component.UntangleIconCircle
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.component.UntangleToggle
-import com.untangle.core.designsystem.component.UntangleWheelItemHeight
 import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
@@ -77,28 +77,15 @@ import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import java.time.Instant
 import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlinx.coroutines.launch
-
-private val CardMargin = 16.dp
 
 /** 정본 799:14410 기준 시트 높이 / 화면 높이. */
 private const val SHEET_HEIGHT_RATIO = 0.95f
 
-private val CardPaddingH = 20.dp
-
 private val CircleButtonSize = 44.dp
 
 private val SubtaskCheckSize = 22.dp
-
-private val GlyphSize = 20.dp
-
-/** 정본 799:14424 — 시각 줄은 알림 줄 라벨보다 안으로 들어간다. */
-private val ReminderTimeIndent = 40.dp
-
-/** 정본 799:14456 — 메모 필드 아래 여백(스크롤 끝에서 마지막 줄이 바닥에 붙지 않게). */
-private val MemoBottomSpace = 60.dp
 
 /**
  * 「할 일 수정」 시트(Figma `798:14393`) — 쪼개기 결과 카드의 **저장 전 초안**을 고친다. Room·서버에
@@ -190,7 +177,7 @@ internal fun ChatTaskEditSheet(
                     verticalArrangement = Arrangement.spacedBy(dimens.space3),
                     modifier = Modifier
                         .pointerInput(Unit) { detectTapGestures { dismissKeyboard() } }
-                        .padding(start = CardMargin, end = CardMargin, top = dimens.space2),
+                        .padding(start = dimens.space4, end = dimens.space4, top = dimens.space2),
                 ) {
                     TitleCard(title = title, onChange = { title = it }, onDone = dismissKeyboard)
                     AttributesCard(
@@ -237,8 +224,8 @@ private fun EditSheetHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = CardPaddingH,
-                end = CardPaddingH,
+                start = UntangleTheme.dimens.space5,
+                end = UntangleTheme.dimens.space5,
                 top = UntangleTheme.dimens.space6,
                 bottom = UntangleTheme.dimens.space4,
             ),
@@ -285,7 +272,7 @@ private fun HeaderCircleButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(GlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
     }
 }
@@ -305,7 +292,7 @@ private fun TitleCard(
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic)
-            .padding(CardPaddingH),
+            .padding(UntangleTheme.dimens.space5),
     ) {
         UntangleTextField(
             value = title,
@@ -377,12 +364,8 @@ private fun AttributesCard(
         AttributeRow(label = stringResource(R.string.chat_edit_reminder_label)) {
             UntangleToggle(
                 checked = remindAt != null,
-                // 켤 때 다음 정각에서 시작한다 — 정본이 기본값을 정하지 않았고, 지난 시각을 실으면
-                // 켜자마자 못 쓰는 값이 된다.
                 onCheckedChange = { on ->
-                    onReminderChange(
-                        if (on) LocalTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1) else null,
-                    )
+                    onReminderChange(if (on) defaultReminderTime() else null)
                 },
             )
         }
@@ -407,7 +390,7 @@ private fun AttributeRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = CardPaddingH,
+                start = UntangleTheme.dimens.space5,
                 end = UntangleTheme.dimens.space4,
                 top = UntangleTheme.dimens.space3,
                 bottom = UntangleTheme.dimens.space3,
@@ -435,7 +418,7 @@ private fun ReminderTimeRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = ReminderTimeIndent,
+                start = UntangleTheme.dimens.space10,
                 end = UntangleTheme.dimens.space4,
                 top = UntangleTheme.dimens.space1,
                 bottom = UntangleTheme.dimens.space3,
@@ -443,7 +426,7 @@ private fun ReminderTimeRow(
     ) {
         Text(
             text = stringResource(R.string.chat_edit_reminder_time_label),
-            style = UntangleTheme.typography.body1.copy(fontSize = 15.sp),
+            style = UntangleTheme.typography.body3,
             color = colors.label.neutral,
             modifier = Modifier.weight(1f),
         )
@@ -479,7 +462,7 @@ private fun AttributePill(
     val dimens = UntangleTheme.dimens
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(dimens.space1),
         modifier = Modifier
             .pressScaleClickable(onClick = onClick)
             .clip(UntangleTheme.shapes.pill)
@@ -490,12 +473,12 @@ private fun AttributePill(
             imageVector = icon,
             contentDescription = null,
             tint = colors.label.neutral,
-            modifier = Modifier.size(GlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
         if (label != null) {
             Text(
                 text = label,
-                style = UntangleTheme.typography.body3.copy(fontSize = 15.sp),
+                style = UntangleTheme.typography.body3,
                 color = colors.label.normal,
             )
         }
@@ -515,7 +498,7 @@ private fun SubtaskCard(
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic)
-            .padding(vertical = 6.dp),
+            .padding(vertical = UntangleTheme.dimens.space1),
     ) {
         SubtaskHeaderRow(doneCount = steps.count { it.isDone }, totalCount = steps.size)
         AddSubtaskRow(
@@ -553,7 +536,7 @@ private fun SubtaskHeaderRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = CardPaddingH, vertical = UntangleTheme.dimens.space2),
+            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space2),
     ) {
         Text(
             text = stringResource(R.string.chat_edit_subtask_section),
@@ -564,7 +547,7 @@ private fun SubtaskHeaderRow(
         if (totalCount > 0) {
             Text(
                 text = "$doneCount / $totalCount",
-                style = UntangleTheme.typography.caption2.copy(fontSize = 13.sp),
+                style = UntangleTheme.typography.caption2,
                 color = colors.label.alternative,
             )
         }
@@ -590,13 +573,13 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = CardPaddingH, vertical = 10.dp),
+            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space2),
     ) {
         Icon(
             imageVector = UntangleIcons.Plus,
             contentDescription = null,
             tint = colors.label.assistive,
-            modifier = Modifier.size(GlyphSize),
+            modifier = Modifier.size(UntangleIconSize.medium),
         )
         BasicTextField(
             value = draft,
@@ -647,7 +630,7 @@ private fun SubtaskDraftRow(
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = CardPaddingH, vertical = 9.dp),
+            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space2),
     ) {
         UntangleCheckbox(
             checked = step.isDone,
@@ -704,21 +687,21 @@ private fun MemoCard(
 ) {
     val colors = UntangleTheme.colors
     Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = Modifier
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic)
             .padding(
-                start = CardPaddingH,
-                end = CardPaddingH,
-                top = 14.dp,
-                bottom = MemoBottomSpace,
+                start = UntangleTheme.dimens.space5,
+                end = UntangleTheme.dimens.space5,
+                top = UntangleTheme.dimens.space4,
+                bottom = UntangleTheme.dimens.space16,
             ),
     ) {
         Text(
             text = stringResource(R.string.chat_edit_memo_label),
-            style = UntangleTheme.typography.caption1.copy(fontSize = 13.sp),
+            style = UntangleTheme.typography.caption1,
             color = colors.label.alternative,
         )
         UntangleTextField(
@@ -746,10 +729,11 @@ private fun FieldDivider() {
 
 /* ===== 휠 팝업 — feature ↛ feature라 feature:todo의 같은 형상을 여기서 다시 세운다 ===== */
 
-private val WheelPopupHeight = 224.dp
-private val WheelPopupPadding = 20.dp
-private val EstimateColumnWidth = 108.dp
-private val ReminderColumnWidth = 80.dp
+private val WheelPopupHeight = 252.dp
+private val EstimateColumnWidth = 104.dp
+private val ReminderMeridiemColumnWidth = 88.dp
+private val ReminderHourColumnWidth = 76.dp
+private val ReminderMinuteColumnWidth = 88.dp
 
 private const val MAX_HOURS = 12
 private val EstimateHourOptions: List<Int> = (0..MAX_HOURS).toList()
@@ -780,7 +764,7 @@ private fun EstimateWheelPopup(
 
     fun emit(hour: Int, minute: Int) = onSelect((hour * 60 + minute).takeIf { it > 0 })
 
-    WheelPopup(onDismissRequest = onDismissRequest) {
+    WheelPopup(onDismissRequest = onDismissRequest, horizontalPadding = UntangleTheme.dimens.space4) {
         WheelColumn(
             items = EstimateHourOptions,
             selected = selectedHour,
@@ -821,12 +805,12 @@ private fun ReminderWheelPopup(
         onSelect(LocalTime.of(hour24, minute))
     }
 
-    WheelPopup(onDismissRequest = onDismissRequest) {
+    WheelPopup(onDismissRequest = onDismissRequest, horizontalPadding = UntangleTheme.dimens.space3) {
         WheelColumn(
             items = listOf(false, true),
             selected = isPm,
             onSelect = { emit(it, selectedHour, selectedMinute) },
-            width = ReminderColumnWidth,
+            width = ReminderMeridiemColumnWidth,
             label = {
                 stringResource(
                     if (it) R.string.chat_wheel_meridiem_pm else R.string.chat_wheel_meridiem_am,
@@ -837,14 +821,14 @@ private fun ReminderWheelPopup(
             items = ClockHourOptions,
             selected = selectedHour,
             onSelect = { emit(isPm, it, selectedMinute) },
-            width = ReminderColumnWidth,
+            width = ReminderHourColumnWidth,
             label = { stringResource(R.string.chat_wheel_hour_number, it) },
         )
         WheelColumn(
             items = ClockMinuteOptions,
             selected = selectedMinute,
             onSelect = { emit(isPm, selectedHour, it) },
-            width = ReminderColumnWidth,
+            width = ReminderMinuteColumnWidth,
             label = { stringResource(R.string.chat_wheel_minute_two_digit, it) },
         )
     }
@@ -853,6 +837,7 @@ private fun ReminderWheelPopup(
 @Composable
 private fun WheelPopup(
     onDismissRequest: () -> Unit,
+    horizontalPadding: Dp,
     columns: @Composable () -> Unit,
 ) {
     DropdownMenu(
@@ -870,12 +855,12 @@ private fun WheelPopup(
                 modifier = Modifier
                     .matchParentSize()
                     .wrapContentHeight()
-                    .padding(horizontal = WheelPopupPadding / 2)
-                    .height(UntangleWheelItemHeight)
-                    .clip(UntangleTheme.shapes.pill)
+                    .padding(horizontal = UntangleTheme.dimens.space2)
+                    .height(UntangleTheme.dimens.space9)
+                    .clip(UntangleTheme.shapes.md)
                     .background(UntangleTheme.colors.background.gray),
             )
-            Row(modifier = Modifier.padding(horizontal = WheelPopupPadding)) { columns() }
+            Row(modifier = Modifier.padding(horizontal = horizontalPadding)) { columns() }
         }
     }
 }
@@ -894,6 +879,7 @@ private fun <T> WheelColumn(
         onSelect = onSelect,
         modifier = Modifier.width(width).height(WheelPopupHeight),
         showHighlight = false,
+        itemHeight = UntangleTheme.dimens.space9,
     ) { item, isSelected ->
         Text(
             text = label(item),

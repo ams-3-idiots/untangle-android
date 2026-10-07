@@ -11,13 +11,17 @@ paths:
 
 **코루틴·Flow:** 부수효과는 `viewModelScope.launch`. Repository의 `Flow`는 `init`에서 구독한다:
 ```kotlin
-combine(todoRepository.observeHomeTasks(), todoRepository.observeHomeCardState(), TodoContract.Event::HomeLoaded)
+todoRepository.observeHomeTasks()
+    .map(TodoContract.Event::HomeLoaded)
     .onEach(::dispatch)
     .launchIn(viewModelScope)
 ```
 `BaseViewModel` 화면에서는 `stateIn`으로 별도 `StateFlow`를 만들지 않는다 — 화면 상태는 `MutableStateFlow`+`reduce` 하나뿐이다(MVI 밖인 `MainActivityViewModel`은 `stateIn`을 쓴다).
 
 **표시용 분할·계측:** 화면용 분할·정렬·개수(active/done 등)는 domain이 아니라 presentation `UiState`에서 만든다. analytics는 ViewModel이 intent를 처리하며 usecase를 호출하는 시점에 찍는다 — 하위 층의 쓰기 성공 시점이 아니다.
+
+<!-- learn-eval 2026-10-06 -->
+**시트 초안과 프로세스 데스:** 시트의 열림을 ViewModel 메모리 State가 쥐고(SavedStateHandle 아님) 초안을 시트 안 `rememberSaveable`이 쥐면, 프로세스 데스 뒤 State는 닫힌 채 시작하지만 저장된 초안은 남아 있다가 다음에 시트를 열 때 그 자리에 되살아난다. 시트를 `key(state.<프로세스마다 다른 값>)`로 감싸 저장 키를 가른다. State 기본값을 `System.nanoTime()`으로 두면 구성 변경 때는 같은 ViewModel이 남아 값이 유지되고, 프로세스가 바뀌면 달라진다(#537 `PlanContract.State.addSheetKey`).
 
 **레이어 위치:** Repository(인터페이스=`domain/repository`, 구현=`data/repository/`) · UseCase(`domain/usecase`, thin pass-through) · RemoteDataSource(`data/remote/datasource`, service 호출+`checkResponse` 언랩만) — "어디에 두는가"는 `module-dependency-contract`·`api-dto-code-gen` 스킬이 정본이다.
 

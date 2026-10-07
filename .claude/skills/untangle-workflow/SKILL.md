@@ -30,6 +30,8 @@ ECC(affaan-m/ECC@e482e579)에서 번안한 에이전트로 계획·구현·리�
 | 문서 | `doc-updater` | 구현을 모두 마친 뒤 최종 리뷰 전에 한 번. 구현 보고의 "필요한 문서 변경"을 프롬프트로 넘긴다 | 모듈 `CLAUDE.md`·`docs/decisions/changelog.md`. 메인이 확인해 문서 커밋으로 나눈다 |
 | 최종 리뷰 | `kotlin-reviewer` · `silent-failure-hunter` · `comment-analyzer` 병렬 | PR 전 한 번 | 확신도 80 이상 지적만 심각도순으로 합쳐 반영 |
 
+**구현 재개:** `implementer` 보고를 받으면 디스패치 파일 목록과 디스크(`git status --short`)를 대조한다. 바뀌지 않은 파일·태스크가 있는데 "미결정"에 막힌 것이 아니면, 새로 디스패치하지 않고 같은 에이전트에 SendMessage로 남은 항목을 짚는다 — "`A.kt`·`B.kt`가 아직 바뀌지 않았다. 이어서 구현하고, 막힌 것이 있으면 무엇이 막는지 적어라." 재개는 두 번까지이고, 그래도 남으면 사용자에게 보고한다(2026-10-05).
+
 ## 커밋
 
 substantive 작업의 커밋은 **작업 단위별로 쪼갠다**(배선·모듈별·문서 등 독립 단위마다 커밋) — 한 번에 몰아 커밋하지 않는다. 리뷰·되돌리기·이력 추적이 쉬워진다(2026-07-13, #122).
@@ -43,12 +45,23 @@ substantive 작업의 커밋은 **작업 단위별로 쪼갠다**(배선·모듈
 
 ## PR
 
-하나의 PR은 **하나의 issue만** 닫는다 — 여러 sub-issue를 한 브랜치에 몰지 않는다. 리뷰 단위가 그 issue의 완료 판정과 1:1이라야 무엇을 검증하는 PR인지 흔들리지 않고, 되돌릴 때도 issue 단위로 끊긴다. 선행 issue가 있으면 그 브랜치를 base로 삼아 쌓는다(stacked PR — 앞이 머지되면 base가 자동으로 main이 된다). 문서·변경 이력 갱신은 그 변경을 낳은 issue의 PR에 함께 싣는다(2026-09-09, #312·#313). 머지로 issue가 닫히면 이 저장소의 일은 끝난다 — Linear는 `Fixes TEA-`로, Untangle-Project는 닫힌 issue를 보고 각자 상태를 바꾸므로 세션이 따로 갱신하지 않는다(2026-09-28 사용자 지시).
+하나의 PR은 **하나의 issue만** 닫는다 — 여러 sub-issue를 한 브랜치에 몰지 않는다. 리뷰 단위가 그 issue의 완료 판정과 1:1이라야 무엇을 검증하는 PR인지 흔들리지 않고, 되돌릴 때도 issue 단위로 끊긴다. 선행 issue가 있으면 그 브랜치를 base로 삼아 쌓는다(stacked PR). 문서·변경 이력 갱신은 그 변경을 낳은 issue의 PR에 함께 싣는다(2026-09-09, #312·#313). 머지로 issue가 닫히면 이 저장소의 일은 끝난다 — Linear는 `Fixes TEA-`로, Untangle-Project는 닫힌 issue를 보고 각자 상태를 바꾸므로 세션이 따로 갱신하지 않는다(2026-09-28 사용자 지시).
+
+**PR을 올리기 전에 issue의 `## 완료 판정`을 항목마다 판정한다** — 항목 문구를 그대로 옮긴 표(`| 완료 판정 | 결과 | 근거 |`)를 사용자에게 먼저 보이고, 같은 표를 PR 본문 `## 완료 판정` 절에 싣는다. 결과는 ✅(충족)·❌(미충족)·⏸(이 PR 밖, 사유 필수) 셋이고, 근거는 테스트 이름·빌드 명령·실기기 확인·캡처처럼 다시 확인할 수 있는 것을 적는다. ❌가 남으면 PR을 올리지 않고 사용자에게 묻는다(2026-10-05 사용자 지시).
 
 **사용자에게 보이는 화면을 바꾼 PR은 캡처를 반드시 싣는다** — 표면이 새로 생겼으면 **생긴 것만**, 이미 있던 것을 고쳤으면 **전후를 나란히** 놓고 무엇이 달라졌는지 한 줄로 적는다. 글로만 적으면 리뷰어가 무엇이 달라졌는지 앱을 켜 봐야 알고, 머지 뒤에는 그 시점의 화면을 되살릴 방법이 없다. 비공개 저장소라 캡처는 **보관 브랜치에 올려 같은 저장소 raw URL로 임베드**한다(`git hash-object -w` → `mktree` → `commit-tree` → `refs/heads/assets/<이름>` push, 워크트리 무관). GitHub는 자기 도메인 URL을 camo로 치환하지 않아 로그인 사용자에게 그대로 보인다 — 외부 호스트는 camo가 대신 가져가며 비공개 콘텐츠에 닿지 못한다(2026-09-16 #405, 2026-09-17 사용자 지시).
 
 <!-- learn-eval 2026-09-28 -->
-캡처 세부: URL은 `https://github.com/<owner>/<repo>/raw/<커밋SHA>/<파일>` 형태다(비인증 `raw.githubusercontent.com`은 404이고, 웹 드래그 `user-attachments`는 CLI 경로가 없다). 보관 브랜치는 `assets/<이슈>-screens`처럼 머지 대상과 구분되게 짓는다(`git update-ref refs/heads/assets/<이름>` → push). 본문에는 `<img width="240">`로 폭을 줄여 표에 나란히 둔다. 캡처는 PR 전 실기기 확인 때 함께 찍는다.
+캡처 세부: URL은 `https://github.com/<owner>/<repo>/raw/<커밋SHA>/<파일>` 형태다(비인증 `raw.githubusercontent.com`은 404이고, 웹 드래그 `user-attachments`는 CLI 경로가 없다). 보관 브랜치는 `assets/<이슈>-screens`처럼 머지 대상과 구분되게 짓는다(`git update-ref refs/heads/assets/<이름>` → push). 본문에는 `<img width="240">`로 폭을 줄여 표에 나란히 둔다. 캡처는 PR 전 실기기 확인 때 함께 찍는다. 이미 있던 표면의 '전' 캡처와 픽셀 비교는 `verify-screen`의 "이미 있던 화면의 전후를 비교할 때"를 따른다.
+
+<!-- learn-eval 2026-10-06 -->
+이미 올린 캡처 한 장만 바꿀 때도 새 커밋의 부모를 보관 브랜치 끝으로 둔다(`git commit-tree <트리> -p assets/<이름>`). 트리는 `git ls-tree assets/<이름>` 출력에서 그 파일 줄의 blob만 `git hash-object -w <새 캡처>` 값으로 바꿔 `git mktree`로 만든다. 부모 없이 ref를 옮기면 옛 커밋이 어느 ref에서도 닿지 않아, 그 SHA를 쓰는 PR 본문의 다른 캡처가 저장소 정리 뒤 깨질 수 있다. 본문에서는 바꾼 장의 URL만 새 SHA로 고친다(#538).
+
+<!-- learn-eval 2026-10-06 -->
+`docs/decisions/changelog.md`는 PR마다 표 맨 위에 행을 더하므로, 병렬 PR이 먼저 머지되면 매번 같은 자리에서 충돌한다. main을 병합한 뒤 충돌 마커 세 줄만 지워 두 행을 모두 남기고, 행 내용은 고치지 않는다. 해결 커밋을 푸시한 직후에 `gh pr merge`가 "Base branch was modified"로 실패할 수 있다. 이때는 `git ls-remote origin main`으로 main이 실제로 움직였는지 확인한다. 그대로라면 GitHub가 mergeability를 다시 계산하는 중이므로, `gh pr view <번호> --json mergeable`이 `MERGEABLE`이 될 때까지 백그라운드 until 루프로 기다린 뒤 다시 머지한다. 푸시 직후의 `CONFLICTING`도 이전 head를 기준으로 계산한 낡은 값일 수 있다. `gh pr view <번호> --json headRefOid`가 푸시한 SHA와 같고 로컬 `git merge-tree --write-tree HEAD origin/main`에 충돌이 없으면 같은 방법으로 기다린다(#557).
+
+<!-- learn-eval 2026-10-06 -->
+같은 base에 쌓인 PR 여럿은 base PR을 먼저 머지한 뒤, 위 PR마다 `gh pr edit <번호> --base main` → 그 브랜치에 `origin/main` 병합 → 빌드·테스트 → push → `gh pr merge`를 한 PR씩 차례로 한다. 앞 PR이 머지될 때마다 main이 바뀌므로 병합과 검증은 각 PR의 머지 직전에 다시 한다. base 브랜치는 위 PR을 모두 옮긴 뒤 지운다 — CLI로 먼저 지우면 GitHub이 위 PR을 main으로 옮기지 않고 CLOSED로 만든다(#386→#390). 이미 닫혔으면 같은 SHA로 브랜치를 다시 push → `gh pr reopen` → `--base main`. 양쪽이 같은 자리에 함수·테스트를 더해 충돌 덩어리가 엇갈리면 마커를 손으로 풀지 않는다: `git checkout --ours <파일>`로 브랜치 쪽을 둔 뒤 main 쪽 변경만 `git diff $(git merge-base HEAD origin/main) origin/main -- <파일> | git apply --recount -C2`로 얹는다(#568의 `DatabaseModule`·`DatabaseMigrationPolicyTest`).
 
 ## Codex 리뷰 게이트
 

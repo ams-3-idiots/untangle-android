@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,19 +43,41 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 /** Figma "[Component] Btn" `79:305` — Btn/Checkbox_r `110:658` · Btn/Checkbox_b `110:876`. */
 enum class UntangleCheckboxShape { Circle, Box }
 
+object UntangleCheckboxSize {
+    val small: Dp
+        @Composable
+        @ReadOnlyComposable
+        get() = UntangleTheme.dimens.space5
+
+    val medium: Dp
+        @Composable
+        @ReadOnlyComposable
+        get() = UntangleTheme.dimens.space6
+
+    val large: Dp
+        @Composable
+        @ReadOnlyComposable
+        get() = UntangleTheme.dimens.space7
+}
+
+private val BoxCheckboxSize = 22.dp
+
 /**
- * [size] 기본값은 `dimens.checkCircle`(28dp)이지만 디자인의 Box는 22dp라 Box 호출부는
- * 크기를 직접 넘겨야 한다.
+ * [size] 기본값은 [UntangleCheckboxSize.large]이며 Box의 22dp 크기는 호출부가 직접 넘긴다.
  *
- * [color]는 현재 실호출부가 없다(preview만) — 우선순위 틴트가 아톰 변경 없이 복귀할 수
- * 있도록 남긴 시임.
+ * [onToggle]이 null이면 클릭과 "완료됨/미완료" 낭독을 붙이지 않는 장식 표시다. 누름과 상태 낭독은 부모가 맡는다.
+ *
+ * [color]는 채움과 테두리를 함께 덮어쓴다 — 미완료 테두리도 같은 색이 된다.
+ *
+ * 터치 영역은 [size]가 48dp 미만이어도 Compose의 포인터 hit test가 `minimumTouchTargetSize`(48dp)까지
+ * 레이아웃 변화 없이 넓혀 잡는다. 형제의 직접 hit과 클립된 조상의 경계는 그 확장을 끊는다.
  */
 @Composable
 fun UntangleCheckbox(
     checked: Boolean,
-    onToggle: () -> Unit,
+    onToggle: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    size: Dp = UntangleTheme.dimens.checkCircle,
+    size: Dp = UntangleCheckboxSize.large,
     color: Color? = null,
     shape: UntangleCheckboxShape = UntangleCheckboxShape.Circle,
 ) {
@@ -79,8 +102,15 @@ fun UntangleCheckbox(
         modifier = modifier
             .size(size)
             .clip(spec.container)
-            .pressScaleClickable(onClick = onToggle, role = Role.Checkbox)
-            .semantics { contentDescription = if (checked) checkedCd else uncheckedCd }
+            .then(
+                if (onToggle != null) {
+                    Modifier
+                        .pressScaleClickable(onClick = onToggle, role = Role.Checkbox)
+                        .semantics { contentDescription = if (checked) checkedCd else uncheckedCd }
+                } else {
+                    Modifier
+                },
+            )
             .background(animatedFill, spec.container)
             .border(spec.ringWidth, animatedBorder, spec.container),
     ) {
@@ -150,13 +180,13 @@ private fun UntangleCheckboxPreview() {
                 UntangleCheckbox(
                     checked = false,
                     onToggle = {},
-                    size = 22.dp,
+                    size = BoxCheckboxSize,
                     shape = UntangleCheckboxShape.Box,
                 )
                 UntangleCheckbox(
                     checked = true,
                     onToggle = {},
-                    size = 22.dp,
+                    size = BoxCheckboxSize,
                     shape = UntangleCheckboxShape.Box,
                 )
             }

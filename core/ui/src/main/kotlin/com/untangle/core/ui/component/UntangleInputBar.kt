@@ -24,7 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleTextField
@@ -88,7 +87,7 @@ fun UntangleInputBar(
                 onClick = onLeadingClick,
                 contentDescription = stringResource(R.string.ui_input_bar_cd_add),
                 style = UntangleIconButtonStyle.Neutral,
-                size = UntangleTheme.dimens.sendButton,
+                size = UntangleTheme.dimens.space12,
                 enabled = enabled,
             )
         }
@@ -97,7 +96,7 @@ fun UntangleInputBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 56.dp)
+                .heightIn(min = UntangleTheme.dimens.space14)
                 .clip(UntangleTheme.shapes.pill)
                 .background(UntangleTheme.colors.background.basic)
                 .border(
@@ -105,7 +104,7 @@ fun UntangleInputBar(
                     color = UntangleTheme.colors.primary.light,
                     shape = UntangleTheme.shapes.pill,
                 )
-                .padding(end = 8.dp),
+                .padding(end = UntangleTheme.dimens.space2),
         ) {
             UntangleTextField(
                 value = field,
@@ -126,14 +125,12 @@ fun UntangleInputBar(
                 focusRequester = focusRequester,
             )
 
-            // pill 안에 들어가야 해서 공유 토큰(48 dimens.sendButton)이 아닌 40dp — 토큰을
-            // 바꾸면 다른 소비처가 함께 줄어든다.
             UntangleIconButton(
                 icon = UntangleIcons.Send,
                 onClick = submit,
                 contentDescription = stringResource(R.string.ui_input_bar_cd_send),
                 style = UntangleIconButtonStyle.Solid,
-                size = 40.dp,
+                size = UntangleTheme.dimens.space10,
                 enabled = enabled && field.text.isNotBlank(),
             )
         }
@@ -148,7 +145,7 @@ private fun UntangleInputBarEmptyPreview() {
             onSend = {},
             placeholder = "할 일을 빠르게 적어보세요",
             onLeadingClick = {},
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(UntangleTheme.dimens.space4),
         )
     }
 }
@@ -162,7 +159,7 @@ private fun UntangleInputBarTypingPreview() {
             value = "병원 예약하기",
             onValueChange = {},
             placeholder = "해야 할 일이 무엇인가요?",
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(UntangleTheme.dimens.space4),
         )
     }
 }
@@ -178,7 +175,7 @@ private fun UntangleInputBarControlledPreview() {
             onValueChange = { draft = it },
             placeholder = "할 일을 빠르게 적어보세요",
             onLeadingClick = {},
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(UntangleTheme.dimens.space4),
         )
     }
 }

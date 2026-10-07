@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 private val RING_DIAMETER = 290.dp
-private val RING_STROKE = 8.dp
+private val RING_STROKE = 14.dp
 private const val TWELVE_O_CLOCK = -90f
 private const val FULL_TURN = 360f
 

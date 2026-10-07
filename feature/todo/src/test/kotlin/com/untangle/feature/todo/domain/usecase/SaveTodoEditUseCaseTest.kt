@@ -18,7 +18,10 @@ import java.time.Instant
 /** 연 시점의 값과의 diff만 쓴다 — 되쓰기는 손대지 않은 필드의 스탬프를 흔들고 남의 쓰기를 되돌린다. */
 class SaveTodoEditUseCaseTest {
 
-    private val repository = mockk<TodoRepository>(relaxUnitFun = true).also { coEvery { it.setStatus(any(), any()) } returns null }
+    private val repository = mockk<TodoRepository>(relaxUnitFun = true).also {
+        coEvery { it.setStatus(any(), any()) } returns null
+        coEvery { it.delete(any()) } returns "2026-09-09T00:00:00.000Z"
+    }
 
     private val useCase = SaveTodoEditUseCase(repository = repository)
 
@@ -33,9 +36,9 @@ class SaveTodoEditUseCaseTest {
             draft = initial.copy(title = "새 제목", memo = "  메모  ", estimatedMinutes = 30),
         )
 
-        assertThat(result.todo.title).isEqualTo("새 제목")
-        assertThat(result.todo.memo).isEqualTo("메모")
-        assertThat(result.todo.estimatedMinutes).isEqualTo(30)
+        assertThat(result.title).isEqualTo("새 제목")
+        assertThat(result.memo).isEqualTo("메모")
+        assertThat(result.estimatedMinutes).isEqualTo(30)
 
         coVerify(exactly = 1) {
             repository.updateDetails(id = "t1", title = "새 제목", memo = "메모", estimatedMinutes = 30)
@@ -48,7 +51,7 @@ class SaveTodoEditUseCaseTest {
 
         val result = useCase(initial = initial, draft = initial.copy(title = "   ", memo = "메모"))
 
-        assertThat(result.todo.title).isEqualTo("원래 제목")
+        assertThat(result.title).isEqualTo("원래 제목")
 
         coVerify(exactly = 1) {
             repository.updateDetails(id = "t1", title = "원래 제목", memo = "메모", estimatedMinutes = null)
@@ -80,7 +83,7 @@ class SaveTodoEditUseCaseTest {
             ),
         )
 
-        assertThat(result.todo.subtasks).containsExactly(
+        assertThat(result.subtasks).containsExactly(
             subtask(id = "s-new", parentId = "t1", title = "1단계"),
         )
 
@@ -105,7 +108,7 @@ class SaveTodoEditUseCaseTest {
             ),
         )
 
-        assertThat(result.todo.subtasks).containsExactly(
+        assertThat(result.subtasks).containsExactly(
             subtask(id = "s-new", parentId = "t1", title = "1단계", isDone = true),
         )
 
@@ -129,7 +132,7 @@ class SaveTodoEditUseCaseTest {
             ),
         )
 
-        assertThat(result.todo).isEqualTo(initial)
+        assertThat(result).isEqualTo(initial)
 
         coVerify(exactly = 0) { repository.add(any(), any(), any(), any()) }
     }
@@ -213,7 +216,7 @@ class SaveTodoEditUseCaseTest {
 
         val result = useCase(initial = origin, draft = origin)
 
-        assertThat(result.todo).isEqualTo(origin)
+        assertThat(result).isEqualTo(origin)
         verify { repository wasNot Called }
     }
 
@@ -232,8 +235,8 @@ class SaveTodoEditUseCaseTest {
 
         val result = useCase(initial = initial, draft = initial.copy(status = TaskStatus.DONE))
 
-        assertThat(result.todo.memo).isEqualTo("  메모  ")
-        assertThat(result.todo.status).isEqualTo(TaskStatus.DONE)
+        assertThat(result.memo).isEqualTo("  메모  ")
+        assertThat(result.status).isEqualTo(TaskStatus.DONE)
         coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
         coVerify(exactly = 1) { repository.setStatus("t1", TaskStatus.DONE) }
     }
@@ -244,15 +247,15 @@ class SaveTodoEditUseCaseTest {
 
         val result = useCase(initial = initial, draft = initial)
 
-        assertThat(result.todo).isEqualTo(initial)
+        assertThat(result).isEqualTo(initial)
         verify { repository wasNot Called }
     }
 
     @Test
     fun invoke_unchangedReminder_isNotRewritten() = runTest {
-        val rejected = useCase(initial = withReminder, draft = withReminder.copy(title = "고친 제목"))
+        val result = useCase(initial = withReminder, draft = withReminder.copy(title = "고친 제목"))
 
-        assertThat(rejected.isReminderRejected).isFalse()
+        assertThat(result.remindAt).isEqualTo(withReminder.remindAt)
         coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
     }
 
@@ -260,21 +263,33 @@ class SaveTodoEditUseCaseTest {
     fun invoke_clearedReminder_writesNull() = runTest {
         coEvery { repository.setRemindAt("t1", null) } returns true
 
-        val rejected = useCase(initial = withReminder, draft = withReminder.copy(remindAt = null))
+        val result = useCase(initial = withReminder, draft = withReminder.copy(remindAt = null))
 
-        assertThat(rejected.isReminderRejected).isFalse()
-        assertThat(rejected.todo.remindAt).isNull()
+        assertThat(result.remindAt).isNull()
         coVerify(exactly = 1) { repository.setRemindAt("t1", null) }
     }
 
     @Test
-    fun invoke_pastReminder_isRejected_andLeavesTheStoredTimeAlone() = runTest {
-        coEvery { repository.setRemindAt("t1", Instant.parse("2026-09-09T09:00:00Z")) } returns false
+    fun invoke_changedReminder_isNeverWritten() = runTest {
+        val result = useCase(
+            initial = withReminder,
+            draft = withReminder.copy(remindAt = Instant.parse("2026-09-09T21:00:00Z")),
+        )
 
-        val rejected = useCase(initial = withReminder, draft = withReminder.copy(remindAt = Instant.parse("2026-09-09T09:00:00Z")))
+        assertThat(result.remindAt).isEqualTo(withReminder.remindAt)
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+    }
 
-        assertThat(rejected.isReminderRejected).isTrue()
-        assertThat(rejected.todo.remindAt).isEqualTo(withReminder.remindAt)
-        coVerify(exactly = 1) { repository.setRemindAt("t1", Instant.parse("2026-09-09T09:00:00Z")) }
+    @Test
+    fun invoke_newReminderOnTodoWithoutOne_isNeverWritten() = runTest {
+        val initial = todo(id = "t1")
+
+        val result = useCase(
+            initial = initial,
+            draft = initial.copy(remindAt = Instant.parse("2026-09-09T21:00:00Z")),
+        )
+
+        assertThat(result.remindAt).isNull()
+        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
     }
 }

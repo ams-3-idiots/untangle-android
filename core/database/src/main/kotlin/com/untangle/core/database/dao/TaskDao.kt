@@ -6,26 +6,36 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.flow.Flow
 
-/** 새 읽기 쿼리에도 `deleted_at IS NULL` 가드가 필수다(soft delete 불변식) — 예외는 [observeRemindable]. */
+/**
+ * 새 읽기 쿼리에도 `deleted_at IS NULL` 가드가 필수다(soft delete 불변식). 지워진 행을 일부러 읽는 예외는
+ * [nextSortOrder]·[parentIdOf]·[observeRemindable]·[getCreatedAtStamps]·[getPendingSync]·[getAllIds]·
+ * [getTaskIncludingDeleted]뿐이고, 각자의 이유는 그 KDoc에 있다.
+ */
 @Dao
 interface TaskDao {
 
     /**
-     * 홈은 이 한 스트림으로 읽는다 — 부모 active/done 이나 자식을 따로 관찰해 합치면 중간 상태가 방출된다.
-     * 자식에는 status·날짜 필터가 없다: done 자식이 빠지면 n/m 이 틀어지고, [restore]는 부모만 재스탬프한다.
+     * 할 일 탭은 이 한 스트림으로 읽는다 — 부모 active/done 이나 자식을 따로 관찰해 합치면 중간 상태가 방출된다.
+     * 부모는 날짜 없는 행만이고, done 은 [doneSince](`completed_at` 과 같은 UTC ISO 밀리초라 문자열 비교가 곧
+     * 시간 비교) 이후 완료한 것만이다. 상한을 두지 않아 구독 중 자정을 넘긴 뒤 완료한 행도 그 자리에 남는다.
+     * `completed_at` 이 빈 done 은 비교가 거짓이라 빠진다.
+     * 자식에는 status·날짜 필터가 없다: done 자식이 빠지면 n/m 이 틀어지고, 자식의 `planned_for` 는 부모와 다를 수 있다.
      * 바깥 부모 조건과 서브쿼리의 부모 조건은 항상 같아야 한다.
      */
     @Query(
         """
         SELECT * FROM tasks
         WHERE deleted_at IS NULL
-          AND ((parent_id IS NULL AND status IN ('active', 'done') AND planned_for = :day)
+          AND ((parent_id IS NULL AND planned_for IS NULL
+                AND (status = 'active' OR (status = 'done' AND completed_at >= :doneSince)))
             OR parent_id IN (SELECT id FROM tasks
-                             WHERE parent_id IS NULL AND status IN ('active', 'done')
-                               AND planned_for = :day AND deleted_at IS NULL))
+                             WHERE parent_id IS NULL AND planned_for IS NULL
+                               AND (status = 'active' OR (status = 'done' AND completed_at >= :doneSince))
+                               AND deleted_at IS NULL))
         ORDER BY parent_id IS NOT NULL,
                  CASE WHEN parent_id IS NULL AND status = 'done' THEN 1 ELSE 0 END,
                  CASE WHEN parent_id IS NOT NULL OR status = 'done' THEN 0
@@ -34,17 +44,39 @@ interface TaskDao {
                  sort_order
         """,
     )
-    fun observeHome(day: String): Flow<List<TaskEntity>>
+    fun observeHome(doneSince: String): Flow<List<TaskEntity>>
 
-    /** 날짜 무관 — 보관함은 전체 기간을 담는다(홈 스트림과 달리 `planned_for` 필터가 없다). */
+    /**
+     * [observeHome]과 같은 한 스트림 구조로 [day] 와, 자정을 넘는 블록용 전날에 배정된 행을 읽는다.
+     * 바깥 부모 조건과 서브쿼리의 부모 조건은 항상 같아야 하고, 자식에는 status·날짜 필터가 없다.
+     * 전날 행이 자정을 넘어 [day] 로 이어지는지는 이 쿼리가 가르지 않고 소비자(placeBlocks)가 거른다.
+     */
     @Query(
         """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'archived' AND deleted_at IS NULL
-        ORDER BY sort_order
+        SELECT tasks.*, d.dropped_at FROM tasks
+        LEFT JOIN task_drop_state d ON d.task_id = tasks.id
+        WHERE tasks.deleted_at IS NULL
+          AND ((tasks.parent_id IS NULL AND tasks.status IN ('active', 'done')
+                AND tasks.planned_for IN (:day, date(:day, '-1 day')))
+            OR tasks.parent_id IN (SELECT id FROM tasks
+                                   WHERE parent_id IS NULL AND status IN ('active', 'done')
+                                     AND planned_for IN (:day, date(:day, '-1 day'))
+                                     AND deleted_at IS NULL))
+        ORDER BY tasks.created_at, tasks.id
         """,
     )
-    fun observeArchived(): Flow<List<TaskEntity>>
+    fun observePlanDay(day: String): Flow<List<PlanDayRow>>
+
+    /** 완료만 있는 날도 점이라 status 조건은 [observeHome] 의 부모 조건과 같다. */
+    @Query(
+        """
+        SELECT DISTINCT planned_for FROM tasks
+        WHERE parent_id IS NULL AND status IN ('active', 'done') AND deleted_at IS NULL
+          AND planned_for BETWEEN :from AND :to
+        ORDER BY planned_for
+        """,
+    )
+    fun observeDaysWithParents(from: String, to: String): Flow<List<String>>
 
     @Query(
         """
@@ -77,16 +109,6 @@ interface TaskDao {
         """,
     )
     fun observeActiveParents(day: String): Flow<List<TaskEntity>>
-
-
-    @Query(
-        """
-        SELECT MAX(planned_for) FROM tasks
-        WHERE parent_id IS NULL AND planned_for < :today
-          AND status != 'archived' AND deleted_at IS NULL
-        """,
-    )
-    suspend fun lastRecordDay(today: String): String?
 
     @Query(
         """
@@ -238,6 +260,10 @@ interface TaskDao {
     )
     suspend fun completeParentIfSubtasksDone(subtaskId: String, completedAt: String, updatedAt: String): Int
 
+    /**
+     * soft delete 가드의 예외다 — [completeParentIfSubtasksDone]의 서브쿼리와 같은 행을 골라야 한다. 한쪽에만
+     * 가드를 걸면 부모는 완료됐는데 그 부모 id가 null로 나온다.
+     */
     @Query("SELECT parent_id FROM tasks WHERE id = :id")
     suspend fun parentIdOf(id: String): String?
 
@@ -251,45 +277,22 @@ interface TaskDao {
     suspend fun addFocusedSeconds(id: String, seconds: Int, updatedAt: String)
 
     /**
-     * 보관함 되돌리기. `planned_for`를 함께 재스탬프해야 한다 — 상태만 뒤집으면 지난 배정일에
-     * 묶인 채 활성이 되어 홈(날짜 정확 일치)에도 보관함(더 이상 archived 아님)에도 없는 미아가 된다.
-     * `completed_at` 도 함께 비운다 — 완료가 아닌 행에 완료 시각이 남으면 두 값이 어긋난다.
+     * 사용자·AI가 `planned_for`·`planned_time`을 바꾸는 유일한 길(세 칸을 한 문장으로 쓴다).
+     * 시각은 `HH:mm` 문자열로 받는다. 날짜 없이 시각만 받으면 거절한다.
      */
-    @Query(
-        """
-        UPDATE tasks
-        SET status = 'active', planned_for = :plannedFor, completed_at = NULL, updated_at = :updatedAt
-        WHERE id = :id AND status = 'archived' AND deleted_at IS NULL AND parent_id IS NULL
-        """,
-    )
-    suspend fun restore(id: String, plannedFor: String, updatedAt: String): Int
+    suspend fun setPlannedDateTime(id: String, plannedFor: String?, plannedTime: String?, updatedAt: String) {
+        require(plannedFor != null || plannedTime == null) { "planned_time needs planned_for" }
+        writePlannedDateTime(id, plannedFor, plannedTime, updatedAt)
+    }
 
-    /**
-     * 일괄 UPDATE는 행 신원을 남기지 않으므로, 리셋된 행을 알아야 하면 실행 **전에** 여기서 읽는다.
-     *
-     * **이 WHERE 절과 [archiveStaleActive]의 WHERE 절은 한 술어를 두 번 쓴 것이라 항상 같아야
-     * 한다.** 한쪽만 바뀌면 보고는 됐는데 보관 안 된 행(또는 그 반대)이 생기고, 그 어긋남은 데이터로만
-     * 드러나지 호출부에서 실패로 나타나지 않는다. `ORDER BY`는 이 읽기만의 것이다.
-     */
+    /** [setPlannedDateTime]만 부른다. DAO 안에서 `planned_for`를 쓰는 SET 절은 이것 하나다(11→12 알림·오늘 할 일 이관은 마이그레이션 SQL). */
     @Query(
         """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'active'
-          AND planned_for < :today AND deleted_at IS NULL
-        ORDER BY sort_order
+        UPDATE tasks SET planned_for = :plannedFor, planned_time = :plannedTime, updated_at = :updatedAt
+        WHERE id = :id
         """,
     )
-    suspend fun getStaleActive(today: String): List<TaskEntity>
-
-    /** [getStaleActive]와 같은 행을 고른다 — 두 WHERE 절은 함께 고쳐라. */
-    @Query(
-        """
-        UPDATE tasks SET status = 'archived', updated_at = :updatedAt
-        WHERE parent_id IS NULL AND status = 'active'
-          AND planned_for < :today AND deleted_at IS NULL
-        """,
-    )
-    suspend fun archiveStaleActive(today: String, updatedAt: String)
+    suspend fun writePlannedDateTime(id: String, plannedFor: String?, plannedTime: String?, updatedAt: String)
 
     /**
      * 알림 시각을 정하는 것은 사용자 콘텐츠 편집이 아니므로 `edited_at`(AI locked 판별 마커)을
@@ -297,6 +300,25 @@ interface TaskDao {
      */
     @Query("UPDATE tasks SET remind_at = :remindAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun setRemindAt(id: String, remindAt: String?, updatedAt: String)
+
+    /** 값이 그대로일 때 부르면 `edited_at`이 찍힌다. 호출자는 바뀔 때만 부른다. */
+    @Query(
+        """
+        UPDATE tasks SET estimated_minutes = :estimatedMinutes, edited_at = :editedAt, updated_at = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun setEstimatedMinutes(id: String, estimatedMinutes: Int?, editedAt: String, updatedAt: String)
+
+    /** `ON CONFLICT DO UPDATE`는 minSdk 28 SQLite가 지원하지 않아 `INSERT OR REPLACE`로 쓴다. */
+    @Query("INSERT OR REPLACE INTO task_drop_state (task_id, dropped_at) VALUES (:id, :droppedAt)")
+    suspend fun setDroppedAt(id: String, droppedAt: String)
+
+    @Query("DELETE FROM task_drop_state WHERE task_id = :id")
+    suspend fun clearDroppedAt(id: String)
+
+    @Query("SELECT dropped_at FROM task_drop_state WHERE task_id = :id")
+    suspend fun getDroppedAt(id: String): String?
 
     /**
      * soft delete 불변식(`deleted_at IS NULL` 가드)의 문서화 예외 — 삭제된 행의 알람을 취소하려면
@@ -367,7 +389,7 @@ interface TaskDao {
     suspend fun getTaskIncludingDeleted(id: String): TaskEntity?
 
     /**
-     * 하드 DELETE 금지 — 유일한 예외는 [deleteAll].
+     * `tasks` 행의 하드 DELETE 금지 — 유일한 예외는 [deleteAll].
      *
      * 부모와 자식을 한 문장으로 지우는 것은 화면에서 보이지 않는 것과 기기에서 지워진 것을 같게
      * 두기 위해서다 — 홈 쿼리가 부모를 통해 자식을 고르므로 부모만 지워도 화면에서는 사라지지만,
@@ -384,6 +406,18 @@ interface TaskDao {
         """,
     )
     suspend fun softDeleteWithSubtasks(id: String, deletedAt: String, updatedAt: String)
+
+    /**
+     * [softDeleteWithSubtasks]를 되돌린다 — `deleted_at`이 [deletedAt]과 같은 행만 되살리므로 그 삭제보다
+     * 먼저 따로 지운 자식은 지운 채 남는다. `edited_at`은 건드리지 않는다.
+     */
+    @Query(
+        """
+        UPDATE tasks SET deleted_at = NULL, updated_at = :updatedAt
+        WHERE (id = :id OR parent_id = :id) AND deleted_at = :deletedAt
+        """,
+    )
+    suspend fun restoreSoftDeleted(id: String, deletedAt: String, updatedAt: String)
 
     /**
      * 계정 삭제 wipe 전용 — soft delete의 유일한 문서화 예외다. 서버 계정이 사라지면 tombstone을
