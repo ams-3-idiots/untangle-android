@@ -121,7 +121,7 @@ private fun ThanksScene(onDismiss: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(UntangleTheme.shapes.lg)
+            .clip(UntangleTheme.shapes.md)
             .background(colors.background.lightViolet)
             .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space3),
     ) {

@@ -862,7 +862,7 @@ private fun WheelPopup(
                     .wrapContentHeight()
                     .padding(horizontal = UntangleTheme.dimens.space2)
                     .height(UntangleWheelItemHeight)
-                    .clip(UntangleTheme.shapes.pill)
+                    .clip(UntangleTheme.shapes.md)
                     .background(UntangleTheme.colors.background.gray),
             )
             Row(modifier = Modifier.padding(horizontal = horizontalPadding)) { columns() }

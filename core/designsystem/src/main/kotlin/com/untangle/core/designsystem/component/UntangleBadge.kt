@@ -32,7 +32,7 @@ fun UntangleBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = modifier
-            .clip(UntangleTheme.shapes.xs)
+            .clip(UntangleTheme.shapes.pill)
             .background(backgroundColor)
             .height(22.dp)
             .padding(horizontal = UntangleTheme.dimens.space2),

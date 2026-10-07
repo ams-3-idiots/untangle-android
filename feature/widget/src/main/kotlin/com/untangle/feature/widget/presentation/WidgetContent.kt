@@ -36,7 +36,7 @@ import com.untangle.feature.widget.widgetHomeUri
 import com.untangle.feature.widget.widgetTaskUri
 import java.time.Instant
 
-private val WIDGET_CORNER_RADIUS = 28.dp
+private val WIDGET_CORNER_RADIUS = 25.dp
 
 @Composable
 internal fun TodayTasksWidgetContent(

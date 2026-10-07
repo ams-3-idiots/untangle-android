@@ -51,7 +51,7 @@ internal fun TimelineBlockCard(
     isSelected: Boolean = false,
 ) {
     val colors = UntangleTheme.colors
-    val shape = UntangleTheme.shapes.md
+    val shape = UntangleTheme.shapes.xxs
     val rowModifier = Modifier
         .fillMaxSize()
         .padding(start = UntangleTheme.dimens.space5, end = UntangleTheme.dimens.space3)
