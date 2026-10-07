@@ -124,6 +124,28 @@ internal class TodoRepositoryImpl internal constructor(
         }
     }
 
+    override suspend fun setSchedules(
+        day: LocalDate?,
+        startTime: LocalTime?,
+        remindAts: Map<String, Instant?>,
+    ): Set<String> {
+        val now = utcNowIsoMillis()
+        return transactionRunner.run {
+            val nowInstant = clock.instant()
+            val dayKey = day?.toString()
+            val startKey = startTime?.toPlannedTimeKey()
+            remindAts.mapNotNullTo(mutableSetOf()) { (id, remindAt) ->
+                // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
+                // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
+                val isRejected = remindAt != null && remindAt.isBefore(nowInstant) &&
+                    remindAt != dao.getTask(id)?.remindAt.toInstantOrNull()
+                dao.setPlannedDateTime(id, dayKey, startKey, now)
+                dao.setRemindAt(id, remindAt?.toUtcIsoMillis().takeUnless { isRejected }, now)
+                id.takeIf { isRejected }
+            }
+        }
+    }
+
     override suspend fun setStatus(id: String, status: TaskStatus): String? {
         val now = utcNowIsoMillis()
         // 상태 전이는 콘텐츠 편집이 아니다 — updated_at만 갱신(edited_at 불변).
@@ -147,6 +169,17 @@ internal class TodoRepositoryImpl internal constructor(
 
     override suspend fun restore(id: String, deletedAt: String) {
         dao.restoreSoftDeleted(id, deletedAt = deletedAt, updatedAt = utcNowIsoMillis())
+    }
+
+    override suspend fun deleteAll(ids: List<String>): String {
+        val now = utcNowIsoMillis()
+        transactionRunner.run { ids.forEach { dao.softDeleteWithSubtasks(it, deletedAt = now, updatedAt = now) } }
+        return now
+    }
+
+    override suspend fun restoreAll(ids: List<String>, deletedAt: String) {
+        val now = utcNowIsoMillis()
+        transactionRunner.run { ids.forEach { dao.restoreSoftDeleted(it, deletedAt = deletedAt, updatedAt = now) } }
     }
 
     override suspend fun hasTodayTodos(): Boolean =
