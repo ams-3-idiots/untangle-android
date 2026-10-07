@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -43,12 +42,6 @@ import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
-
-// 10.dp = `shapes.sm`의 per-corner 적용 — 테마에 비대칭 shape 토큰 슬롯이 없어서지 ad-hoc radius가 아니다.
-private val AiBubbleShape: Shape =
-    RoundedCornerShape(topStart = 0.dp, topEnd = 10.dp, bottomEnd = 10.dp, bottomStart = 10.dp)
-private val UserBubbleShape: Shape =
-    RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomEnd = 0.dp, bottomStart = 10.dp)
 
 internal val BubbleMaxWidth = 267.dp
 
@@ -250,10 +243,11 @@ internal fun AiAttachmentRow(content: @Composable () -> Unit) {
 @Composable
 private fun AiBubble(text: String) {
     val colors = UntangleTheme.colors
+    val shape = UntangleTheme.shapes.sm.copy(topStart = CornerSize(0.dp))
     Box(
         modifier = Modifier
             .widthIn(max = BubbleMaxWidth)
-            .clip(AiBubbleShape)
+            .clip(shape)
             .background(colors.background.basic)
             .padding(UntangleTheme.dimens.space3),
     ) {
@@ -310,6 +304,7 @@ private fun FeedbackRow(
 @Composable
 internal fun UserMessage(text: String) {
     val colors = UntangleTheme.colors
+    val shape = UntangleTheme.shapes.sm.copy(bottomEnd = CornerSize(0.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
@@ -317,7 +312,7 @@ internal fun UserMessage(text: String) {
         Box(
             modifier = Modifier
                 .widthIn(max = BubbleMaxWidth)
-                .clip(UserBubbleShape)
+                .clip(shape)
                 .background(colors.primary.normal)
                 .padding(UntangleTheme.dimens.space3),
         ) {
@@ -329,10 +324,11 @@ internal fun UserMessage(text: String) {
 @Composable
 internal fun TypingIndicator() {
     val colors = UntangleTheme.colors
+    val shape = UntangleTheme.shapes.sm.copy(topStart = CornerSize(0.dp))
     AiRow {
         Box(
             modifier = Modifier
-                .clip(AiBubbleShape)
+                .clip(shape)
                 .background(colors.background.basic)
                 .padding(
                     start = UntangleTheme.dimens.space3,

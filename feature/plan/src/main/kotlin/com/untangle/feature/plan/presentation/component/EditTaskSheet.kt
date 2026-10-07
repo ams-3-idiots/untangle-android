@@ -516,7 +516,7 @@ private fun AttributesCard(
         // 누적이 없으면 행을 그리지 않는다 — 값 없는 행은 읽는 사람에게 아무것도 알려주지 않는다.
         focused?.let {
             AttributeRow(label = stringResource(R.string.plan_edit_focused_label), topPadding = 0.dp) {
-                UntangleBadge(text = focused)
+                FocusedTimePill(text = focused)
             }
         }
     }
@@ -560,6 +560,22 @@ private fun EstimatePill(
         icon = UntangleIcons.Time,
         label = minutes?.let { estimateLabel(it) },
         onClick = onClick,
+    )
+}
+
+@Composable
+private fun FocusedTimePill(text: String) {
+    Text(
+        text = text,
+        style = UntangleTheme.typography.body3,
+        color = UntangleTheme.colors.primary.strong,
+        modifier = Modifier
+            .clip(UntangleTheme.shapes.pill)
+            .background(UntangleTheme.colors.background.lightViolet)
+            .padding(
+                horizontal = UntangleTheme.dimens.space3,
+                vertical = UntangleTheme.dimens.space2,
+            ),
     )
 }
 

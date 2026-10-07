@@ -47,6 +47,22 @@ Figma의 SF Pro 스타일(Body·Label·Caption·Button2)은 같은 크기·굵�
 
 디자인 시스템 밖에서는 `fontSize`를 덮어쓰지 않는다. 스타일에 없는 크기는 같은 굵기에서 그보다 작은 가장 가까운 스타일 크기로 내리고, 최소 크기는 12sp다(13→12, 15→14, 17→16, 10→12). 맞출 스타일이 없으면 Figma 스타일을 먼저 더한다. 타이머 시간 숫자의 48sp / 58sp 행간은 예외다. Glance 위젯은 Compose 테마 밖의 로컬 스타일과 별도 크기 스냅 규칙을 쓴다(`feature/widget/CLAUDE.md`).
 
+### Figma Rounding 변수 ↔ shape 토큰
+
+| Figma 변수 | `UntangleShapes` | 모양 |
+| --- | --- | --- |
+| Rounding/4 | `xxs` | 모든 모서리 4dp |
+| Rounding/5 | `xs` | 모든 모서리 5dp |
+| Rounding/10 | `sm` | 모든 모서리 10dp |
+| Rounding/12 | `md` | 모든 모서리 12dp |
+| Rounding/15 | `lg` | 모든 모서리 15dp |
+| Rounding/20 | `card` | 모든 모서리 20dp |
+| Rounding/30 | `sheet` | 위쪽 모서리만 30dp |
+
+`pill`은 고정 반경 변수가 아닌 50% 원형 토큰이다. Rounding/0은 비대칭 모양에서 기존 토큰의 특정 모서리만 0으로 바꾸어 쓰고, 호출처가 없는 Rounding/35·40은 토큰을 두지 않는다. Rounding/25는 Compose 테마를 읽을 수 없는 Glance 위젯이 모듈 내 상수로 쓴다.
+
+- **designsystem 밖 화면 표면의 모서리는 `UntangleTheme.shapes` 토큰만 쓴다.** 한 모서리만 다른 모양은 토큰을 `copy`해 파생한다. 예외는 아이콘 내부 기하와 Compose 테마를 쓸 수 없는 Glance 위젯이며, 위젯 모서리도 Figma Rounding 변수 값을 쓴다.
+
 ### 함정
 - `UntangleTextField`의 값은 `String`이 아니라 **`TextFieldValue`**다 — `String` 오버로드는 IME 조합 범위를 들고 있지 않아 한글을 조합하는 중에 개행이 들어가면 조합 중이던 글자가 다음 줄에 한 번 더 커밋된다(실측). 조합 범위는 호출부가 든다.
 - 같은 필드의 shape은 `clip`이 아니라 **배경에만** 건다 — 클립은 콘텐츠까지 잘라, 패딩 없는 플레인 필드에서 `pill`(50%)이 글자 좌우와 캐럿을 깎는다(실측).
