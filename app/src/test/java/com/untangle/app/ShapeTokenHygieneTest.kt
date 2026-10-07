@@ -25,16 +25,10 @@ class ShapeTokenHygieneTest {
         assertThat(sources).isNotEmpty()
 
         val usages = sources.flatMap { file ->
-            file.readLines().flatMapIndexed { index, line ->
-                roundedCornerShapeCall.findAll(line).map { match ->
-                    Usage(
-                        path = file.relativeTo(root).invariantSeparatorsPath,
-                        lineNumber = index + 1,
-                        line = line.trim(),
-                        expression = match.value.filterNot(Char::isWhitespace),
-                    )
-                }.toList()
-            }
+            findUsages(
+                path = file.relativeTo(root).invariantSeparatorsPath,
+                content = file.readText(),
+            )
         }
 
         // 토큰 선언까지 탐색하지 못한 잘못된 루트나 정규식은 vacuous green으로 통과시키지 않는다.
@@ -55,6 +49,36 @@ class ShapeTokenHygieneTest {
         assertWithMessage(
             "일반 화면 표면은 UntangleTheme.shapes 토큰을 사용해야 한다.\n$report",
         ).that(offenders).isEmpty()
+    }
+
+    @Test
+    fun `여러 줄 RoundedCornerShape 호출도 찾는다`() {
+        val usages = findUsages(
+            path = "feature/example/src/main/Example.kt",
+            content = """
+                val shape = RoundedCornerShape(
+                    topStart = 6.dp,
+                )
+            """.trimIndent(),
+        )
+
+        assertThat(usages).hasSize(1)
+        assertThat(usages.single().lineNumber).isEqualTo(1)
+        assertThat(usages.single().expression)
+            .isEqualTo("RoundedCornerShape(topStart=6.dp,)")
+    }
+
+    private fun findUsages(path: String, content: String): List<Usage> {
+        val lines = content.lines()
+        return roundedCornerShapeCall.findAll(content).map { match ->
+            val lineNumber = content.take(match.range.first).count { it == '\n' } + 1
+            Usage(
+                path = path,
+                lineNumber = lineNumber,
+                line = lines[lineNumber - 1].trim(),
+                expression = match.value.filterNot(Char::isWhitespace),
+            )
+        }.toList()
     }
 
     private fun isTimerResetGlyph(usage: Usage): Boolean =
