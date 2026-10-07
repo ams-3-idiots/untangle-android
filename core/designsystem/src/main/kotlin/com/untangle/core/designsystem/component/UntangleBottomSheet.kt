@@ -17,7 +17,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-private val SHEET_HANDLE_WIDTH = 48.dp
 private val SHEET_HANDLE_HEIGHT = 6.dp
 
 /**
@@ -65,6 +64,6 @@ private fun UntangleSheetHandle() {
             .padding(vertical = UntangleTheme.dimens.space3)
             .clip(UntangleTheme.shapes.pill)
             .background(UntangleTheme.colors.label.assistive)
-            .size(width = SHEET_HANDLE_WIDTH, height = SHEET_HANDLE_HEIGHT),
+            .size(width = UntangleTheme.dimens.space12, height = SHEET_HANDLE_HEIGHT),
     )
 }
