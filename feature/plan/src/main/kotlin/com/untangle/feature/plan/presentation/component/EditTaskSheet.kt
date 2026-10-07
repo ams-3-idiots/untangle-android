@@ -80,7 +80,13 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.DateSheet
 import com.untangle.core.ui.component.DurationWheelPopup
+import com.untangle.core.ui.component.EditSheetRowSpec
+import com.untangle.core.ui.component.ReminderRow
+import com.untangle.core.ui.component.ScheduleRow
+import com.untangle.core.ui.component.ScheduleTrailingGlyph
+import com.untangle.core.ui.component.StartTimeRow
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanSubtask
@@ -454,14 +460,13 @@ private fun AttributesCard(
                 label = stringResource(R.string.plan_date),
                 value = dayLabel(draft.plannedFor, today),
                 labelColor = colors.label.strong,
-                valueColor = SecondaryColor,
                 spec = EditSheetRowSpec,
                 modifier = Modifier.pressScaleClickable(
                     onClick = onDateClick,
                     pressedScale = UntangleDimens.PRESS_SCALE_CARD,
                 ),
             ) {
-                ScheduleTrailingGlyph(icon = UntangleIcons.ArrowRight, tint = SecondaryColor)
+                ScheduleTrailingGlyph(icon = UntangleIcons.ArrowRight)
             }
             StartTimeRow(
                 startTime = draft.startTime,

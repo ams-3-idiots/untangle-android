@@ -25,6 +25,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.DayNumber
+import com.untangle.core.ui.component.labelRes
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.contract.PlanContract
 import java.time.LocalDate

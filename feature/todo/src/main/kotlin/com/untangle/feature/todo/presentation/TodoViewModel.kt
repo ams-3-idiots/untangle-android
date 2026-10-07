@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.SettingsRoute
@@ -32,12 +33,19 @@ import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
 
@@ -57,6 +65,9 @@ internal class TodoViewModel @Inject constructor(
     private val completionJobs = mutableMapOf<String, Job>()
     private var feedbackCheckJob: Job? = null
     private var addTodoInFlight = false
+    private var actionSeq = 0L
+    private var lastAction: LastAction? = null
+    private val deletesInFlight = mutableSetOf<String>()
 
     init {
         todoRepository.observeHomeTasks()
@@ -160,12 +171,12 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.ConsiderAutoOpenChat -> {
-                if (currentState.home !is TodoHomeUiState.Empty) return
+                if (!currentState.isChatAutoOpenable()) return
                 viewModelScope.launch {
                     if (todoRepository.hasTodayTodos()) return@launch
                     // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
-                    // 조회가 도는 사이 홈이 채워졌을 수 있어 홈을 다시 본다.
-                    if (currentState.home is TodoHomeUiState.Empty && chatAutoOpenGate.tryConsume()) {
+                    // 조회가 도는 사이 홈이 채워졌거나 실행 취소 스낵바가 떴을 수 있어 다시 본다.
+                    if (currentState.isChatAutoOpenable() && chatAutoOpenGate.tryConsume()) {
                         setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
                     }
                 }
@@ -301,6 +312,108 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.EditClosed)
                 id?.let { viewModelScope.launch { todoRepository.delete(it) } }
             }
+
+            is TodoContract.Intent.OpenSwipe ->
+                dispatch(TodoContract.Event.SwipeOpened(intent.id))
+
+            TodoContract.Intent.CloseSwipe ->
+                dispatch(TodoContract.Event.SwipeClosed)
+
+            is TodoContract.Intent.OpenDateSheet -> {
+                cancelFeedbackCheck()
+                dispatch(TodoContract.Event.DateSheetOpened(intent.id))
+            }
+
+            TodoContract.Intent.CloseDateSheet ->
+                dispatch(TodoContract.Event.DateSheetClosed)
+
+            is TodoContract.Intent.ConfirmDateSheet -> {
+                val todo = currentState.items.firstOrNull { it.id == currentState.dateSheetTodoId }
+                dispatch(TodoContract.Event.DateSheetClosed)
+                todo?.let { moveToDay(it, intent.day, intent.startTime, intent.remindBeforeMinutes) }
+            }
+
+            is TodoContract.Intent.SwipeDelete -> {
+                dispatch(TodoContract.Event.SwipeClosed)
+                // 닫히는 버튼을 한 번 더 누르면 지울 행이 없는 삭제가 앞 삭제의 실행 취소를 밀어낸다 — 앞 쓰기가 끝나기 전에도 막는다.
+                if (intent.id in deletesInFlight || (lastAction as? LastAction.Deleted)?.todoId == intent.id) return
+                deletesInFlight += intent.id
+                startAction { actionId ->
+                    val deletedAt = try {
+                        todoRepository.delete(intent.id)
+                    } finally {
+                        deletesInFlight -= intent.id
+                    }
+                    LastAction.Deleted(actionId, intent.id, deletedAt) to TodoContract.UndoMessage.Deleted
+                }
+            }
+
+            is TodoContract.Intent.Undo ->
+                undo(intent.actionId)
+
+            is TodoContract.Intent.UndoClosed ->
+                if (currentState.undoActionId == intent.actionId) {
+                    lastAction = null
+                    dispatch(TodoContract.Event.UndoActionChanged(null))
+                }
+        }
+    }
+
+    private fun moveToDay(todo: Todo, day: LocalDate, startTime: LocalTime?, remindBeforeMinutes: Int?) {
+        val remindAt = if (startTime == null) {
+            // 시작 시각이 없으면 알림 시각의 기준이 없어 지금 알림을 그대로 둔다.
+            todo.remindAt
+        } else {
+            remindBeforeMinutes?.let { day.atWallClock(startTime).minus(Duration.ofMinutes(it.toLong())) }
+        }
+        startAction { actionId ->
+            val saved = todoRepository.setSchedule(todo.id, day, startTime, remindAt)
+            val remindAtAfter = remindAt.takeIf { saved }
+            analyticsHelper.logReminderChanged(todo.id, todo.isSample, before = todo.remindAt, after = remindAtAfter)
+            LastAction.Moved(actionId, todo.id, todo.isSample, todo.remindAt, remindAtAfter) to
+                TodoContract.UndoMessage.Moved(day, isReminderRejected = !saved)
+        }
+    }
+
+    /**
+     * [undoActionId][TodoContract.State.undoActionId]를 쓰기 **전에** 세운다 — 쓰기 뒤 Room 방출이 먼저 오면 빈 홈이
+     * 스낵바보다 먼저 챗을 연다.
+     */
+    private fun startAction(write: suspend (actionId: Long) -> Pair<LastAction, TodoContract.UndoMessage>) {
+        val actionId = ++actionSeq
+        lastAction = null
+        dispatch(TodoContract.Event.UndoActionChanged(actionId))
+        viewModelScope.launch {
+            val (action, message) = withContext(NonCancellable) { write(actionId) }
+            if (currentState.undoActionId != actionId) return@launch
+            lastAction = action
+            setSideEffect(TodoContract.SideEffect.ShowUndo(actionId, message))
+        }
+    }
+
+    private fun undo(actionId: Long) {
+        val action = lastAction?.takeIf { it.id == actionId } ?: return
+        lastAction = null
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                when (action) {
+                    is LastAction.Moved -> {
+                        val saved = todoRepository.setSchedule(action.todoId, null, null, action.remindAtBefore)
+                        analyticsHelper.logReminderChanged(
+                            action.todoId,
+                            action.isSample,
+                            before = action.remindAtAfter,
+                            after = action.remindAtBefore.takeIf { saved },
+                        )
+                    }
+                    is LastAction.Deleted -> todoRepository.restore(action.todoId, action.deletedAt)
+                }
+            }
+            // 되돌린 행이 홈 방출에 다시 보인 뒤에 비운다 — 먼저 비우면 아직 빈 홈이 챗을 연다.
+            withTimeoutOrNull(UNDO_REAPPEAR_TIMEOUT_MS) {
+                uiState.first { state -> state.items.any { it.id == action.todoId } }
+            }
+            if (currentState.undoActionId == actionId) dispatch(TodoContract.Event.UndoActionChanged(null))
         }
     }
 
@@ -522,6 +635,8 @@ internal class TodoViewModel @Inject constructor(
                     // 대상이 목록에서 사라지면(삭제/보관) 시트도 접는다. 완료 행도 찾는 범위다 — 활성만 보면 시트 안에서
                     // 완료한 할 일이 시트를 스스로 닫는다. 스냅샷·초안은 갱신하지 않는다 — 재방출이 편집 중인 값을 덮는다.
                     edit = state.edit?.takeIf { edit -> event.todos.any { it.id == edit.origin.id } },
+                    swipeOpenId = state.swipeOpenId?.takeIf { id -> event.todos.any { it.id == id } },
+                    dateSheetTodoId = state.dateSheetTodoId?.takeIf { id -> event.todos.any { it.id == id } },
                 )
             }
 
@@ -536,6 +651,8 @@ internal class TodoViewModel @Inject constructor(
                 isMenuVisible = false,
                 edit = null,
                 feedbackStage = null,
+                swipeOpenId = null,
+                dateSheetTodoId = null,
             )
             TodoContract.Event.AddSheetClosed -> state.copy(isAddSheetVisible = false)
             TodoContract.Event.SheetsDismissed -> state.copy(
@@ -543,6 +660,8 @@ internal class TodoViewModel @Inject constructor(
                 isMenuVisible = false,
                 edit = null,
                 feedbackStage = null,
+                swipeOpenId = null,
+                dateSheetTodoId = null,
             )
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
@@ -565,6 +684,8 @@ internal class TodoViewModel @Inject constructor(
                     isMenuVisible = false,
                     edit = origin?.let { EditSheetUiState(origin = it, draft = it) },
                     feedbackStage = null,
+                    swipeOpenId = null,
+                    dateSheetTodoId = null,
                 )
             }
 
@@ -580,6 +701,14 @@ internal class TodoViewModel @Inject constructor(
                 state.copy(edit = state.edit?.copy(isDiscardDialogVisible = false))
 
             is TodoContract.Event.FeedbackStageChanged -> state.copy(feedbackStage = event.stage)
+
+            is TodoContract.Event.SwipeOpened -> state.copy(swipeOpenId = event.id)
+            TodoContract.Event.SwipeClosed -> state.copy(swipeOpenId = null)
+
+            is TodoContract.Event.DateSheetOpened -> state.copy(dateSheetTodoId = event.id, swipeOpenId = null)
+            TodoContract.Event.DateSheetClosed -> state.copy(dateSheetTodoId = null)
+
+            is TodoContract.Event.UndoActionChanged -> state.copy(undoActionId = event.actionId)
         }
 
     /**
@@ -607,8 +736,11 @@ internal class TodoViewModel @Inject constructor(
     private fun isFeedbackSurfaceIdle(): Boolean {
         val state = currentState
         return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
-            state.edit == null
+            state.edit == null && state.dateSheetTodoId == null
     }
+
+    private fun TodoContract.State.isChatAutoOpenable(): Boolean =
+        home is TodoHomeUiState.Empty && undoActionId == null
 
     private fun TodoContract.State.updateSuccess(
         transform: (TodoHomeUiState.Success) -> TodoHomeUiState.Success,
@@ -629,5 +761,28 @@ internal class TodoViewModel @Inject constructor(
     internal companion object {
         /** 레퍼런스 녹화 실측(체크 채움 ~0.2s + 유지 ~0.3s)을 반올림한 값. */
         const val COMPLETION_HOLD_MS = 200L
+
+        /** 되돌린 행이 홈에 돌아오길 기다리는 상한 — 동기화가 먼저 지웠으면 끝내 돌아오지 않는다. */
+        const val UNDO_REAPPEAR_TIMEOUT_MS = 2_000L
     }
+}
+
+private sealed interface LastAction {
+    val id: Long
+    val todoId: String
+
+    /** [remindAtAfter]는 쓰기가 실제로 남긴 알림이다 — 지난 시각이라 거절되면 null(알림이 해제된다). */
+    data class Moved(
+        override val id: Long,
+        override val todoId: String,
+        val isSample: Boolean,
+        val remindAtBefore: Instant?,
+        val remindAtAfter: Instant?,
+    ) : LastAction
+
+    data class Deleted(
+        override val id: Long,
+        override val todoId: String,
+        val deletedAt: String,
+    ) : LastAction
 }

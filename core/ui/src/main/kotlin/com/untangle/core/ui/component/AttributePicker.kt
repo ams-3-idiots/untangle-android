@@ -172,7 +172,7 @@ fun EstimatePickerChip(
         }
         AttributeDropdownMenu(
             expanded = open,
-            options = listOf(PickerOption<Int?>(null, stringResource(R.string.ui_estimate_option_none), clock)) +
+            options = listOf(PickerOption<Int?>(null, stringResource(R.string.ui_none), clock)) +
                 ESTIMATE_PRESETS.map { m -> PickerOption<Int?>(m, estimateLabel(m), clock) },
             selected = minutes,
             onSelect = onSelect,

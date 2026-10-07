@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.presentation.util
+package com.untangle.core.ui.component
 
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
@@ -17,7 +17,7 @@ internal data class DateSheetDraft(
 ) {
     val canConfirm: Boolean get() = day != null
 
-    // 이번 주 줄에서 지난 날을 고른 채 입력 시트를 열면 초안이 그 날로 열린다 — 그 날은 유지할 수 있고, 벗어나면 돌아갈 수 없다.
+    // 호출자가 지난 날로 열면 초안의 day가 지난 날이다 — 그 날은 유지할 수 있고, 벗어나면 돌아갈 수 없다.
     fun isSelectable(date: LocalDate, today: LocalDate): Boolean = !date.isBefore(today) || date == day
 
     fun pick(date: LocalDate, today: LocalDate): DateSheetDraft =
@@ -62,5 +62,5 @@ internal fun reminderOptionOf(minutesBefore: Int?): ReminderOption? = when {
     else -> ReminderOption.entries.firstOrNull { it.minutesBefore == minutesBefore } ?: ReminderOption.CUSTOM
 }
 
-internal fun minutesBefore(startAt: Instant, remindAt: Instant): Int =
+fun minutesBefore(startAt: Instant, remindAt: Instant): Int =
     Duration.between(remindAt.truncatedTo(ChronoUnit.MINUTES), startAt).toMinutes().toInt()

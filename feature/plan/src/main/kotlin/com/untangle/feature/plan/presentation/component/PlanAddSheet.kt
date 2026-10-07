@@ -1,6 +1,5 @@
 package com.untangle.feature.plan.presentation.component
 
-import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.LazyRow
@@ -45,10 +44,10 @@ import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.AttributeChip
+import com.untangle.core.ui.component.DateSheet
 import com.untangle.core.ui.component.EstimatePickerChip
 import com.untangle.core.ui.component.MemoToggleChip
-import com.untangle.core.ui.component.clockHour12
-import com.untangle.core.ui.component.isAfternoon
+import com.untangle.core.ui.component.clockLabel
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.RelativeDay
@@ -264,16 +263,6 @@ private fun dayChipLabel(add: PlanAddUiState): String {
     val time = add.startTime ?: return day
     return stringResource(R.string.plan_add_day_with_time, day, clockLabel(time))
 }
-
-@Composable
-internal fun clockLabel(time: LocalTime): String =
-    stringResource(clockLabelRes(time), clockHour12(time), time.minute)
-
-internal fun Context.clockLabel(time: LocalTime): String =
-    getString(clockLabelRes(time), clockHour12(time), time.minute)
-
-private fun clockLabelRes(time: LocalTime): Int =
-    if (isAfternoon(time)) R.string.plan_time_pm else R.string.plan_time_am
 
 private val PreviewDay: LocalDate = LocalDate.of(2026, 9, 29)
 

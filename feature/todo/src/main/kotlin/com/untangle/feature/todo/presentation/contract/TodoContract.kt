@@ -8,6 +8,8 @@ import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import java.time.LocalDate
+import java.time.LocalTime
 
 internal interface TodoContract {
 
@@ -17,6 +19,12 @@ internal interface TodoContract {
         val isMenuVisible: Boolean = false,
         val edit: EditSheetUiState? = null,
         val feedbackStage: FeedbackStageUiState? = null,
+        val swipeOpenId: String? = null,
+        val dateSheetTodoId: String? = null,
+        // 프로세스마다 달라 날짜 시트의 rememberSaveable 키를 가른다 — 프로세스 데스 전 초안이 다음 열림에 되살아나지 않게.
+        val dateSheetKey: Long = System.nanoTime(),
+        /** 실행 취소 스낵바가 떠 있거나 곧 뜰 동작 — 이 동안 빈 홈이 챗을 자동으로 열지 않는다. */
+        val undoActionId: Long? = null,
     ) : BaseContract.State {
 
         val items: List<Todo>
@@ -99,6 +107,27 @@ internal interface TodoContract {
         data class SendFeedback(val text: String) : Intent
 
         data object CloseFeedbackSheet : Intent
+
+        data class OpenSwipe(val id: String) : Intent
+
+        data object CloseSwipe : Intent
+
+        data class OpenDateSheet(val id: String) : Intent
+
+        data object CloseDateSheet : Intent
+
+        data class ConfirmDateSheet(
+            val day: LocalDate,
+            val startTime: LocalTime?,
+            val remindBeforeMinutes: Int?,
+        ) : Intent
+
+        /** 확인 창 없이 지운다 — 수정 시트의 삭제는 [DeleteFromEdit]다. */
+        data class SwipeDelete(val id: String) : Intent
+
+        data class Undo(val actionId: Long) : Intent
+
+        data class UndoClosed(val actionId: Long) : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -137,6 +166,23 @@ internal interface TodoContract {
 
         /** `null` = 시트 닫힘. */
         data class FeedbackStageChanged(val stage: FeedbackStageUiState?) : Event
+
+        data class SwipeOpened(val id: String) : Event
+
+        data object SwipeClosed : Event
+
+        data class DateSheetOpened(val id: String) : Event
+
+        data object DateSheetClosed : Event
+
+        data class UndoActionChanged(val actionId: Long?) : Event
+    }
+
+    sealed interface UndoMessage {
+
+        data class Moved(val day: LocalDate, val isReminderRejected: Boolean) : UndoMessage
+
+        data object Deleted : UndoMessage
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
@@ -145,5 +191,7 @@ internal interface TodoContract {
 
         /** [message]는 해석 전 [UiText] — ViewModel은 리소스를 읽지 못한다. */
         data class ShowMessage(val message: UiText) : SideEffect
+
+        data class ShowUndo(val actionId: Long, val message: UndoMessage) : SideEffect
     }
 }

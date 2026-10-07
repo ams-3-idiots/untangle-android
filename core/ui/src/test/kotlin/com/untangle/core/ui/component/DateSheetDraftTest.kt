@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.presentation.util
+package com.untangle.core.ui.component
 
 import androidx.compose.runtime.saveable.SaverScope
 import com.google.common.truth.Truth.assertThat

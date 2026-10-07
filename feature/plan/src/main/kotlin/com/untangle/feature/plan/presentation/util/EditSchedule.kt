@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.presentation.util
 
 import com.untangle.core.common.time.atWallClock
+import com.untangle.core.ui.component.minutesBefore
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import java.time.Duration
 import java.time.LocalDate

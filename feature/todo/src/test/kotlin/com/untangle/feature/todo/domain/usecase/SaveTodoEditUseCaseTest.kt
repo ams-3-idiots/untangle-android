@@ -18,7 +18,10 @@ import java.time.Instant
 /** 연 시점의 값과의 diff만 쓴다 — 되쓰기는 손대지 않은 필드의 스탬프를 흔들고 남의 쓰기를 되돌린다. */
 class SaveTodoEditUseCaseTest {
 
-    private val repository = mockk<TodoRepository>(relaxUnitFun = true).also { coEvery { it.setStatus(any(), any()) } returns null }
+    private val repository = mockk<TodoRepository>(relaxUnitFun = true).also {
+        coEvery { it.setStatus(any(), any()) } returns null
+        coEvery { it.delete(any()) } returns "2026-09-09T00:00:00.000Z"
+    }
 
     private val useCase = SaveTodoEditUseCase(repository = repository)
 

@@ -408,6 +408,18 @@ interface TaskDao {
     suspend fun softDeleteWithSubtasks(id: String, deletedAt: String, updatedAt: String)
 
     /**
+     * [softDeleteWithSubtasks]를 되돌린다 — `deleted_at`이 [deletedAt]과 같은 행만 되살리므로 그 삭제보다
+     * 먼저 따로 지운 자식은 지운 채 남는다. `edited_at`은 건드리지 않는다.
+     */
+    @Query(
+        """
+        UPDATE tasks SET deleted_at = NULL, updated_at = :updatedAt
+        WHERE (id = :id OR parent_id = :id) AND deleted_at = :deletedAt
+        """,
+    )
+    suspend fun restoreSoftDeleted(id: String, deletedAt: String, updatedAt: String)
+
+    /**
      * 계정 삭제 wipe 전용 — soft delete의 유일한 문서화 예외다. 서버 계정이 사라지면 tombstone을
      * 대조할 대상이 없고, 지워달라고 한 제목을 기기에 남기지 않는다. 행 단위 삭제는 [softDeleteWithSubtasks].
      */

@@ -39,7 +39,7 @@ internal fun TaskEntity.toSubtask(): Subtask = Subtask(
     completedAt = completedAt.toInstantOrNull(),
 )
 
-private fun String?.toInstantOrNull(): Instant? =
+internal fun String?.toInstantOrNull(): Instant? =
     this?.let { stamp -> runCatchingCancellable { Instant.parse(stamp) }.getOrNull() }
 
 internal fun TaskStatus.toCode(): String = when (this) {

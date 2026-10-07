@@ -10,6 +10,8 @@
     <!-- 홈 카드 -->
     <string name="todo_card_cd_collapse_subtasks">하위 작업 접기</string>
     <string name="todo_card_cd_expand_subtasks">하위 작업 펼치기</string>
+    <string name="todo_card_cd_move_date">날짜</string>
+    <string name="todo_card_action_move_date">날짜 옮기기</string>
 
     <!-- 추가 시트 -->
     <string name="todo_add_sheet_title_placeholder">" 해야 할 일이 무엇인가요?"</string>
@@ -55,7 +57,11 @@
     <string name="todo_delete">삭제</string>
     <string name="todo_cancel">취소</string>
 
-    <!-- 스낵바 -->
+    <string name="todo_snackbar_moved_ro">%1$d월 %2$d일(%3$s)로 옮겼어요</string>
+    <string name="todo_snackbar_moved_euro">%1$d월 %2$d일(%3$s)으로 옮겼어요</string>
+    <string name="todo_snackbar_moved_reminder_skipped">%1$s · 이미 지난 시각이라 알림은 저장하지 않았어요</string>
+    <string name="todo_snackbar_deleted">할 일을 삭제했어요</string>
+    <string name="todo_snackbar_undo">실행 취소</string>
 
     <!-- 피드백 요청 시트 — 닫기 버튼은 todo_edit_cd_close 재사용. -->
     <string name="todo_feedback_title">쓰면서 불편한 점 없으셨나요?</string>

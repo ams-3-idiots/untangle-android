@@ -16,6 +16,7 @@ data class UntangleColors(
     val priorityHigh: PriorityColors,
     val priorityMedium: PriorityColors,
     val priorityLow: PriorityColors,
+    val redVivid: Color,
     val border: Color,
     val scrim: Color,
 )
@@ -113,6 +114,7 @@ private object UntanglePalette {
     val Red700 = Color(0xFF8C393B)
     val Red800 = Color(0xFF6A2C2D)
     val Red900 = Color(0xFF481F20)
+    val RedVivid = Color(0xFFF0506E)
 
     val Yellow50 = Color(0xFFF8EFDF)
     val Yellow100 = Color(0xFFF0DFC0)
@@ -189,6 +191,7 @@ val UntangleLightColors: UntangleColors = UntangleColors(
         normal = UntanglePalette.Green300,
         strong = UntanglePalette.Green500,
     ),
+    redVivid = UntanglePalette.RedVivid,
     border = UntanglePalette.Gray300.copy(alpha = 0.3f),
     scrim = UntanglePalette.Gray900.copy(alpha = 0.3f),
 )

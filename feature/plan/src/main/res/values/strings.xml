@@ -3,13 +3,6 @@
     <string name="plan_header_year_month">%1$d년 %2$d월</string>
     <string name="plan_header_cd_menu">메뉴</string>
     <string name="plan_header_menu_settings">설정</string>
-    <string name="plan_week_day_mon">월</string>
-    <string name="plan_week_day_tue">화</string>
-    <string name="plan_week_day_wed">수</string>
-    <string name="plan_week_day_thu">목</string>
-    <string name="plan_week_day_fri">금</string>
-    <string name="plan_week_day_sat">토</string>
-    <string name="plan_week_day_sun">일</string>
     <string name="plan_week_cd_day">%1$d월 %2$d일 %3$s요일</string>
     <string name="plan_week_cd_has_tasks">할 일 있음</string>
     <string name="plan_hour_am">오전 %1$d시</string>
@@ -26,8 +19,6 @@
     <string name="plan_day_today">오늘</string>
     <string name="plan_add_day_tomorrow">내일</string>
     <string name="plan_add_day_month_day">%1$d월 %2$d일</string>
-    <string name="plan_time_am">오전 %1$d:%2$02d</string>
-    <string name="plan_time_pm">오후 %1$d:%2$02d</string>
     <string name="plan_add_day_with_time">%1$s %2$s</string>
     <string name="plan_snackbar_check_failed">완료를 저장하지 못했어요</string>
     <string name="plan_snackbar_add_failed">할 일을 추가하지 못했어요</string>
@@ -44,27 +35,7 @@
     <string name="plan_snackbar_lengthened_from">%1$d분 늘렸어요 · %2$s부터</string>
     <string name="plan_snackbar_shortened_from">%1$d분 줄였어요 · %2$s부터</string>
     <string name="plan_date">날짜</string>
-    <string name="plan_date_sheet_next_week">다음 주</string>
-    <string name="plan_time">시간</string>
-    <string name="plan_reminder">알림</string>
-    <string name="plan_none">없음</string>
-    <string name="plan_reminder_on_time">정각에</string>
-    <string name="plan_reminder_minutes_before">%1$d분 일찍</string>
-    <string name="plan_reminder_hours_before">%1$d시간 일찍</string>
-    <string name="plan_reminder_hours_minutes_before">%1$d시간 %2$d분 일찍</string>
-    <string name="plan_reminder_day_before">하루 일찍</string>
-    <string name="plan_reminder_custom">사용자 설정</string>
     <string name="plan_cd_close">닫기</string>
-    <string name="plan_date_sheet_cd_confirm">확인</string>
-    <string name="plan_date_sheet_cd_prev_month">이전 달</string>
-    <string name="plan_date_sheet_cd_next_month">다음 달</string>
-    <string name="plan_cd_clear_time">시작 시각 지우기</string>
-    <string name="plan_cd_clear_reminder">알림 지우기</string>
-
-    <string name="plan_wheel_meridiem_am">오전</string>
-    <string name="plan_wheel_meridiem_pm">오후</string>
-    <string name="plan_wheel_hour_number">%1$d</string>
-    <string name="plan_wheel_minute_two_digit">%1$02d</string>
 
     <string name="plan_edit_title">할 일 수정</string>
     <string name="plan_edit_cd_save">저장</string>

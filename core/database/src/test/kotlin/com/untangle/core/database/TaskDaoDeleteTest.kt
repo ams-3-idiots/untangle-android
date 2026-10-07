@@ -8,6 +8,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private const val RESTORED_AT = "2026-06-02T09:00:00.000Z"
+
 /**
  * soft delete 불변식과 그 읽기 예외([TaskDao.observeRemindable]), 부모·자식 동시 삭제, 유일한 하드 삭제
  * [TaskDao.deleteAll].
@@ -121,6 +123,48 @@ internal class TaskDaoDeleteTest : TaskDaoTestBase() {
         assertThat(rawColumn("c", "deleted_at")).isEqualTo(T0)
         assertThat(rawColumn("c", "updated_at")).isEqualTo(T0)
         assertThat(rawColumn("p", "deleted_at")).isEqualTo(T1)
+    }
+
+    @Test
+    fun restoreSoftDeleted_revivesOnlyTheRowsThatDeletionStamped() = runTest {
+        seed(
+            task(id = "p", sortOrder = 1024),
+            task(id = "c1", parentId = "p", sortOrder = 1024),
+            task(id = "c2", parentId = "p", sortOrder = 2048, deletedAt = T0, updatedAt = T0),
+            task(id = "other", sortOrder = 2048, deletedAt = T0, updatedAt = T0),
+        )
+        dao.softDeleteWithSubtasks("p", deletedAt = T1, updatedAt = T1)
+
+        dao.restoreSoftDeleted("p", deletedAt = T1, updatedAt = RESTORED_AT)
+
+        assertThat(rawColumn("p", "deleted_at")).isNull()
+        assertThat(rawColumn("c1", "deleted_at")).isNull()
+        assertThat(rawColumn("c2", "deleted_at")).isEqualTo(T0)
+        assertThat(rawColumn("c2", "updated_at")).isEqualTo(T0)
+        assertThat(rawColumn("other", "deleted_at")).isEqualTo(T0)
+    }
+
+    @Test
+    fun restoreSoftDeleted_stampsUpdatedAtAndLeavesEditedAt() = runTest {
+        seed(task(id = "x", editedAt = T0, sortOrder = 1024))
+        dao.softDeleteWithSubtasks("x", deletedAt = T1, updatedAt = T1)
+
+        dao.restoreSoftDeleted("x", deletedAt = T1, updatedAt = RESTORED_AT)
+
+        assertThat(rawColumn("x", "edited_at")).isEqualTo(T0)
+        assertThat(rawColumn("x", "updated_at")).isEqualTo(RESTORED_AT)
+        assertThat(dao.getTask("x")).isNotNull()
+    }
+
+    @Test
+    fun restoreSoftDeleted_ignoresAStampFromAnotherDeletion() = runTest {
+        seed(task(id = "x", sortOrder = 1024))
+        dao.softDeleteWithSubtasks("x", deletedAt = T1, updatedAt = T1)
+
+        dao.restoreSoftDeleted("x", deletedAt = T0, updatedAt = RESTORED_AT)
+
+        assertThat(rawColumn("x", "deleted_at")).isEqualTo(T1)
+        assertThat(rawColumn("x", "updated_at")).isEqualTo(T1)
     }
 
     /**

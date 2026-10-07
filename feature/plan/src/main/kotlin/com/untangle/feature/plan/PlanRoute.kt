@@ -10,17 +10,18 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import com.untangle.core.ui.component.clockLabel
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.plan.presentation.PlanScreen
 import com.untangle.feature.plan.presentation.PlanViewModel
 import com.untangle.feature.plan.presentation.component.BlockDragState
-import com.untangle.feature.plan.presentation.component.clockLabel
 import com.untangle.feature.plan.presentation.contract.PlanContract
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -49,6 +50,8 @@ fun PlanRoute(
         }
     }
     val context = LocalContext.current
+    val undoLabel = stringResource(R.string.plan_snackbar_undo)
+    val undoFailedText = stringResource(R.string.plan_snackbar_undo_failed)
 
     LifecycleResumeEffect(viewModel) {
         viewModel.handleIntent(PlanContract.Intent.Resumed)
@@ -77,7 +80,7 @@ fun PlanRoute(
                     is PlanContract.SideEffect.ShowUndo -> {
                         undoJob?.cancel()
                         undoJob = activity.lifecycleScope.launch {
-                            if (onShowSnackbar(effect.message.resolve(context), context.getString(R.string.plan_snackbar_undo))) {
+                            if (onShowSnackbar(effect.message.resolve(context), undoLabel)) {
                                 if (effect.message is PlanContract.UndoMessage.Placed || effect.message is PlanContract.UndoMessage.ToAnytime) {
                                     drag.dropResizePending = true
                                 }
@@ -87,7 +90,7 @@ fun PlanRoute(
                     }
                     is PlanContract.SideEffect.DismissUndo -> undoJob?.cancel()
                     is PlanContract.SideEffect.UndoFailed ->
-                        activity.lifecycleScope.launch { onShowSnackbar(context.getString(R.string.plan_snackbar_undo_failed), null) }
+                        activity.lifecycleScope.launch { onShowSnackbar(undoFailedText, null) }
                     // 길이 조절은 줄 높이를 바꾸지 않으므로 보정을 켜지 않는다 — 켜면 소비되지 않고 남아 무관한 높이 변화를 갚는다.
                     is PlanContract.SideEffect.ResizeFailed -> if (drag.placedResize != null) drag.clearResize(effect.taskId)
                 }

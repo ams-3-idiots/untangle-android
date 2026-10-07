@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.presentation.component
+package com.untangle.core.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -20,12 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.designsystem.component.UntangleWheelItemHeight
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.WHEEL_POPUP_HEIGHT
-import com.untangle.core.ui.component.WHEEL_POPUP_PADDING
-import com.untangle.core.ui.component.WheelColumn
-import com.untangle.core.ui.component.clockHour12
-import com.untangle.core.ui.component.isAfternoon
-import com.untangle.feature.plan.R
+import com.untangle.core.ui.R
 import java.time.LocalTime
 import kotlin.math.abs
 
@@ -89,21 +84,21 @@ internal fun ClockWheelPopup(
                     items = listOf(false, true),
                     selected = isPm,
                     onSelect = { emit(it, selectedHour, selectedMinute) },
-                    label = { stringResource(if (it) R.string.plan_wheel_meridiem_pm else R.string.plan_wheel_meridiem_am) },
+                    label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
                 )
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
                     items = HOUR_OPTIONS,
                     selected = selectedHour,
                     onSelect = { emit(isPm, it, selectedMinute) },
-                    label = { stringResource(R.string.plan_wheel_hour_number, it) },
+                    label = { stringResource(R.string.ui_wheel_hour_number, it) },
                 )
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
                     items = minuteOptions,
                     selected = selectedMinute,
                     onSelect = { emit(isPm, selectedHour, it) },
-                    label = { stringResource(R.string.plan_wheel_minute_two_digit, it) },
+                    label = { stringResource(R.string.ui_wheel_minute_two_digit, it) },
                 )
             }
         }
@@ -126,21 +121,21 @@ private fun ClockWheelPopupPreview() {
                     items = listOf(false, true),
                     selected = true,
                     onSelect = {},
-                    label = { stringResource(if (it) R.string.plan_wheel_meridiem_pm else R.string.plan_wheel_meridiem_am) },
+                    label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
                 )
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
                     items = HOUR_OPTIONS,
                     selected = 7,
                     onSelect = {},
-                    label = { stringResource(R.string.plan_wheel_hour_number, it) },
+                    label = { stringResource(R.string.ui_wheel_hour_number, it) },
                 )
                 WheelColumn(
                     width = WHEEL_COLUMN_WIDTH,
                     items = (0 until 60 step 5).toList(),
                     selected = 0,
                     onSelect = {},
-                    label = { stringResource(R.string.plan_wheel_minute_two_digit, it) },
+                    label = { stringResource(R.string.ui_wheel_minute_two_digit, it) },
                 )
             }
         }
