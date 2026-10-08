@@ -107,7 +107,7 @@ class ChatRepositoryImplTest {
                 1L
             }
         }
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
         val parent = Task(
             id = "parent", title = "split parent", description = "server memo", estimatedMinutes = 25,
             subtasks = listOf(Subtask("child", "first step")),
@@ -131,7 +131,7 @@ class ChatRepositoryImplTest {
         coEvery { dao.getTask("parent") } returns taskEntity("parent", memo = "existing memo")
         coEvery { dao.getTask("child") } returns null
         coEvery { dao.insertIfAbsent(any()) } returns 1L
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
 
         val created = repo.applyTurn(
             "session", sent = emptyList(), received = listOf(Task("parent", "parent title", subtasks = listOf(Subtask("child", "step")))),
@@ -157,7 +157,7 @@ class ChatRepositoryImplTest {
         )).isEmpty()
 
         coVerify(exactly = 0) { dao.getTask("child") }
-        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -447,8 +447,8 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `applyTurn updates an existing active task through updateSnapshot, never insert`() = runTest {
-        coEvery { dao.getTask("t1") } returns taskEntity("t1", title = "옛 제목", memo = "옛 메모", sortOrder = 99L)
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.getTask("t1") } returns taskEntity("t1", title = "옛 제목", memo = "옛 메모")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
 
         repo.applyTurn(
             sessionId = "s1",
@@ -456,7 +456,7 @@ class ChatRepositoryImplTest {
             received = listOf(sessionTask("t1", title = "새 제목", description = "새 메모")),
         )
 
-        coVerify(exactly = 1) { dao.updateSnapshot("t1", "새 제목", "새 메모", any(), any(), 1024L, any()) }
+        coVerify(exactly = 1) { dao.updateSnapshot("t1", "새 제목", "새 메모", any(), any(), any()) }
         coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
     }
 
@@ -504,7 +504,7 @@ class ChatRepositoryImplTest {
             taskEntity("t1", plannedFor = "2099-01-01").copy(plannedTime = "08:00")
         coEvery { dao.getTask("t2") } returns
             taskEntity("t2", plannedFor = "2099-01-01").copy(plannedTime = "08:00")
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
         coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
 
         repo.applyTurn(
@@ -524,7 +524,7 @@ class ChatRepositoryImplTest {
     fun `applyTurn keeps an existing task's date and time when the card has no date`() = runTest {
         coEvery { dao.getTask("t1") } returns
             taskEntity("t1", plannedFor = "2099-01-01").copy(plannedTime = "08:00")
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
 
         repo.applyTurn(
             sessionId = "s1",
@@ -538,7 +538,7 @@ class ChatRepositoryImplTest {
     @Test
     fun `applyTurn deletes nothing the response left out`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1")
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
         coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } just Runs
         stubEmptySnapshot()
 
@@ -558,7 +558,7 @@ class ChatRepositoryImplTest {
     @Test
     fun `applyTurn keeps a title the user edited while waiting and still takes the new memo`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1", title = "사용자가 고친 제목", memo = "보낸 메모")
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
 
         repo.applyTurn(
             sessionId = "s1",
@@ -566,7 +566,7 @@ class ChatRepositoryImplTest {
             received = listOf(sessionTask("t1", title = "AI 제목", description = "AI 메모")),
         )
 
-        coVerify(exactly = 1) { dao.updateSnapshot("t1", "사용자가 고친 제목", "AI 메모", any(), any(), any(), any()) }
+        coVerify(exactly = 1) { dao.updateSnapshot("t1", "사용자가 고친 제목", "AI 메모", any(), any(), any()) }
     }
 
     @Test
@@ -593,7 +593,7 @@ class ChatRepositoryImplTest {
             received = listOf(sessionTask("t1", title = "AI 제목")),
         )
 
-        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
@@ -638,7 +638,7 @@ class ChatRepositoryImplTest {
 
         // strict mock이라 블록이 새 나가면 스텁 없는 호출에서 먼저 깨진다 — 아래는 그 확인의 명시.
         coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
-        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
     }
 
@@ -661,7 +661,7 @@ class ChatRepositoryImplTest {
         coEvery { dao.getTask("b") } returns null
         val inserted = mutableListOf<TaskEntity>()
         coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
 
         repo.applyTurn(
             sessionId = "s1",
@@ -677,7 +677,7 @@ class ChatRepositoryImplTest {
         )
 
         // 고친 제목은 사용자 값이, 손대지 않은 메모는 카드 값이 이긴다.
-        coVerify(exactly = 1) { dao.updateSnapshot("p", "할 일 화면에서 고친 제목", "카드 메모", any(), any(), any(), any()) }
+        coVerify(exactly = 1) { dao.updateSnapshot("p", "할 일 화면에서 고친 제목", "카드 메모", any(), any(), any()) }
         // 기준선에 없는 하위 단계는 "대기 중 지운 항목"으로 걸러지지 않는다.
         assertThat(inserted.map { it.id }).containsExactly("a", "b").inOrder()
         assertThat(inserted.map { it.parentId }).containsExactly("p", "p")
@@ -690,7 +690,7 @@ class ChatRepositoryImplTest {
 
     /** 병합 결과 중 두 축만 대조한다 — 제목·메모·정렬은 위 테스트들의 관심사다. */
     private fun verifyPlanWritten(id: String, estimatedMinutes: Int?, remindAt: String?) = coVerify(exactly = 1) {
-        dao.updateSnapshot(id, any(), any(), estimatedMinutes, remindAt, any(), any())
+        dao.updateSnapshot(id, any(), any(), estimatedMinutes, remindAt, any())
     }
 
     @Test
@@ -727,7 +727,7 @@ class ChatRepositoryImplTest {
         // t1은 30분으로, t2는 소요 시간 없이 보냈다. 대기 중 둘 다 45분으로 고쳤는데 응답은 30분이다.
         coEvery { dao.getTask("t1") } returns taskEntity("t1", estimatedMinutes = 45, remindAt = remindSent)
         coEvery { dao.getTask("t2") } returns taskEntity("t2", estimatedMinutes = 45)
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
 
         repo.applyTurn(
             sessionId = "s1",
@@ -751,7 +751,7 @@ class ChatRepositoryImplTest {
         // t1은 보낸 그대로다. t2는 이 턴에 보내지 않은 기존 행이라 지킬 편집을 가려낼 기준선이 없다.
         coEvery { dao.getTask("t1") } returns taskEntity("t1", estimatedMinutes = 30, remindAt = remindSent)
         coEvery { dao.getTask("t2") } returns taskEntity("t2", estimatedMinutes = 45)
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
 
         repo.applyTurn(
             sessionId = "s1",
@@ -772,7 +772,7 @@ class ChatRepositoryImplTest {
         coEvery { dao.getTask("p") } returns taskEntity("p")
         coEvery { dao.getTask("a") } returns
             taskEntity("a", parentId = "p", estimatedMinutes = 15, remindAt = remindSent)
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
 
         repo.applyTurn(
             sessionId = "s1",

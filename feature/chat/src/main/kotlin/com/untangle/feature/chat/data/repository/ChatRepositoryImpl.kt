@@ -159,7 +159,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                         sentPlan != null && existing.remindAt != sentPlan.remindAt -> existing.remindAt
                         else -> plan.remindAt
                     }
-                    dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemindAt, sortOrder, now)
+                    dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemindAt, now)
                     if (plan != null && cardDate != null) dao.setPlannedDateTime(id, cardDate, plan.plannedTime, now)
                 }
             }
