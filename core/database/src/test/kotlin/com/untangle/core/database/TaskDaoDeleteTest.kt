@@ -126,6 +126,62 @@ internal class TaskDaoDeleteTest : TaskDaoTestBase() {
     }
 
     @Test
+    fun softDeleteActiveSubtasks_stampsDeletedAndUpdatedOnActiveSubtasks() = runTest {
+        seed(
+            task(id = "p", sortOrder = 1024),
+            task(id = "c1", parentId = "p", sortOrder = 1024),
+            task(id = "c2", parentId = "p", sortOrder = 2048),
+            task(id = "c3", parentId = "p", sortOrder = 3072),
+        )
+
+        dao.softDeleteActiveSubtasks(listOf("c1", "c2"), deletedAt = T1, updatedAt = T1)
+
+        assertThat(rawColumn("c1", "deleted_at")).isEqualTo(T1)
+        assertThat(rawColumn("c1", "updated_at")).isEqualTo(T1)
+        assertThat(rawColumn("c2", "deleted_at")).isEqualTo(T1)
+        assertThat(rawColumn("c3", "deleted_at")).isNull()
+        assertThat(rawColumn("p", "deleted_at")).isNull()
+    }
+
+    @Test
+    fun softDeleteActiveSubtasks_leavesDoneDeletedAndTopLevelRowsUntouched() = runTest {
+        seed(
+            task(id = "p", sortOrder = 1024),
+            task(id = "doneChild", parentId = "p", status = "done", completedAt = T0, sortOrder = 1024),
+            task(id = "goneChild", parentId = "p", sortOrder = 2048, deletedAt = T0, updatedAt = T0),
+        )
+
+        dao.softDeleteActiveSubtasks(listOf("p", "doneChild", "goneChild"), deletedAt = T1, updatedAt = T1)
+
+        assertThat(rawColumn("p", "deleted_at")).isNull()
+        assertThat(rawColumn("doneChild", "deleted_at")).isNull()
+        assertThat(rawColumn("goneChild", "deleted_at")).isEqualTo(T0)
+        assertThat(rawColumn("goneChild", "updated_at")).isEqualTo(T0)
+    }
+
+    @Test
+    fun softDeleteActiveSubtasks_keepsSubtasksOfAnInactiveOrDeletedParent() = runTest {
+        seed(
+            task(id = "doneParent", status = "done", completedAt = T0, sortOrder = 1024),
+            task(id = "doneParentChild", parentId = "doneParent", sortOrder = 1024),
+            task(id = "archivedParent", status = "archived", sortOrder = 2048),
+            task(id = "archivedParentChild", parentId = "archivedParent", sortOrder = 1024),
+            task(id = "goneParent", sortOrder = 3072, deletedAt = T0, updatedAt = T0),
+            task(id = "goneParentChild", parentId = "goneParent", sortOrder = 1024),
+        )
+
+        dao.softDeleteActiveSubtasks(
+            listOf("doneParentChild", "archivedParentChild", "goneParentChild"),
+            deletedAt = T1,
+            updatedAt = T1,
+        )
+
+        assertThat(rawColumn("doneParentChild", "deleted_at")).isNull()
+        assertThat(rawColumn("archivedParentChild", "deleted_at")).isNull()
+        assertThat(rawColumn("goneParentChild", "deleted_at")).isNull()
+    }
+
+    @Test
     fun restoreSoftDeleted_revivesOnlyTheRowsThatDeletionStamped() = runTest {
         seed(
             task(id = "p", sortOrder = 1024),

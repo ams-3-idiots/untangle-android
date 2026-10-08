@@ -280,6 +280,7 @@ internal fun ChatScreen(
             ChatTaskEditSheet(
                 parent = card.parent,
                 subtasks = card.subtasks,
+                canDeleteExistingSubtasks = card.baseline == null || card.baselineSubtasks != null,
                 onConfirm = { parent, subtasks ->
                     onIntent(ChatContract.Intent.EditSplitCard(id, parent, subtasks))
                     editingCardId = null
