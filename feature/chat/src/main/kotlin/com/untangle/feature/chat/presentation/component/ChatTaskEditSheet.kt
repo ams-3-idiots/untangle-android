@@ -4,11 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -43,9 +44,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -55,14 +60,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.untangle.core.common.time.atLogicalToday
 import com.untangle.core.common.time.defaultReminderTime
-import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
+import com.untangle.core.designsystem.component.UntangleDialog
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.UntangleTextField
@@ -75,7 +83,8 @@ import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
-import java.time.Instant
+import com.untangle.feature.chat.presentation.util.applyTo
+import com.untangle.feature.chat.presentation.util.toEditDraft
 import java.time.LocalTime
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -87,18 +96,35 @@ private val CircleButtonSize = 44.dp
 
 private val SubtaskCheckSize = 22.dp
 
+/** 스크롤 영역이 쓰지 못한 잔여 delta·fling을 삼켜 시트가 오르내리지 않게 한다. 스와이프로 닫는 경로는 헤더 드래그에 남는다. */
+private val ScrollResidueGuard = object : NestedScrollConnection {
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset = available
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available
+}
+
 /**
  * 「할 일 수정」 시트(Figma `798:14393`) — 쪼개기 결과 카드의 **저장 전 초안**을 고친다. Room·서버에
  * 닿지 않으므로 값은 전부 로컬이고 ✓(확정)만이 [onConfirm]으로 되돌려 준다.
  *
  * 셸이 `UntangleBottomSheet`이 아닌 이유: 회색 바닥 + 드래그 핸들 없는 84dp 헤더라 그 아톰의
- * 스펙(흰 바닥·핸들)과 겹치는 부분이 없다.
+ * 스펙(흰 바닥·핸들)과 겹치는 부분이 없다. 셸(높이 동결·폐기 확인)과 하위 작업 행 메뉴는
+ * `feature:plan`의 `EditTaskSheet` 사본이라 한쪽을 고치면 다른 쪽도 맞춘다(`feature ↛ feature`).
+ *
+ * @param isNewParent 부모가 아직 기기에 없는 카드인지 — 저장이 카드에서 빠진 기존 하위 작업을 지우지
+ * 않으므로 기존 부모의 하위 작업은 지우는 메뉴를 보이지 않는다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatTaskEditSheet(
     parent: TaskUiState,
     subtasks: List<SubtaskUiState>,
+    isNewParent: Boolean,
     onConfirm: (TaskUiState, List<SubtaskUiState>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -107,11 +133,13 @@ internal fun ChatTaskEditSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
-    var title by remember(parent.id) { mutableStateOf(TextFieldValue(parent.title)) }
-    var memo by remember(parent.id) { mutableStateOf(TextFieldValue(parent.description)) }
-    var minutes by remember(parent.id) { mutableStateOf(parent.estimatedMinutes) }
-    var remindAt by remember(parent.id) { mutableStateOf(parent.remindAt.toReminderTime()) }
-    var steps by remember(parent.id) { mutableStateOf(subtasks) }
+    val origin = remember(parent.id) { parent.toEditDraft(subtasks) }
+    var draft by remember(parent.id) { mutableStateOf(origin) }
+    val isDirty = draft != origin
+    var discardVisible by remember { mutableStateOf(false) }
+    val undeletableIds = remember(origin, isNewParent) {
+        if (isNewParent) emptySet<String>() else origin.subtasks.map { it.id }.toSet()
+    }
 
     // 인텐트를 먼저 보내면 카드가 갱신되며 컴포저블이 걷어져 시트가 애니메이션 없이 없어진다 —
     // 내려가는 애니메이션이 끝난 뒤에 알린다.
@@ -122,8 +150,19 @@ internal fun ChatTaskEditSheet(
         }
     }
 
+    fun confirm() {
+        val confirmed = draft.copy(title = draft.title.trim())
+        slideOutThen { onConfirm(confirmed.applyTo(parent), confirmed.subtasks) }
+    }
+
+    // 스와이프 dismiss는 시트를 끝까지 내린 뒤에야 onDismissRequest를 부른다 — 되돌릴 값이 있어
+    // 닫히지 않고 확인만 뜨는 경로에서 시트를 다시 올린다.
+    LaunchedEffect(discardVisible) {
+        if (discardVisible) sheetState.show()
+    }
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (isDirty) discardVisible = true else onDismiss() },
         sheetState = sheetState,
         shape = UntangleTheme.shapes.sheet,
         containerColor = colors.background.gray,
@@ -141,75 +180,78 @@ internal fun ChatTaskEditSheet(
             focusManager.clearFocus(force = true)
         }
 
-        // 높이를 화면 비율로 묶는다 — `fillMaxSize()`면 시트가 가용 최대 높이까지 확장돼
-        // 상태바 밑까지 꽉 차고, 스크림 띠도 상단 라운드도 보이지 않는다.
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(SHEET_HEIGHT_RATIO)
-                .imePadding(),
-        ) {
-            EditSheetHeader(
-                onClose = { slideOutThen(onDismiss) },
-                onConfirm = {
-                    slideOutThen {
-                        onConfirm(
-                            parent.copy(
-                                title = title.text.trim(),
-                                description = memo.text,
-                                estimatedMinutes = minutes,
-                                remindAt = remindAt.toRemindStamp(),
-                            ),
-                            steps,
-                        )
-                    }
-                },
-            )
-            Column(
+        // 높이는 열릴 때 잰 가용 높이로 얼린다 — 비율 높이는 키보드 애니메이션 매 프레임 재측정돼 시트
+        // 드래그 앵커가 제스처 도중 재산정된다. 갱신은 effect로 미룬다(`BoxWithConstraints`는 측정 중
+        // 상태를 쓸 수 없다). 가용 높이를 다 쓰지 않고 비율로 묶어야 스크림 띠와 상단 라운드가 남는다.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            var availableHeight by remember { mutableStateOf(maxHeight) }
+            LaunchedEffect(maxHeight) { availableHeight = maxOf(availableHeight, maxHeight) }
+
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
+                    .fillMaxWidth()
+                    .height(availableHeight * SHEET_HEIGHT_RATIO)
+                    .imePadding(),
             ) {
-                // 빈 여백 탭 → 키보드 내림(메모는 Enter가 줄바꿈이라 이게 유일한 dismiss 경로).
-                // 스크롤 Column이 아니라 안쪽 래퍼에 다는 이유: 스크롤 드래그와 탭 감지가 같은
-                // 노드에서 경합하지 않게.
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(dimens.space3),
-                    modifier = Modifier
-                        .pointerInput(Unit) { detectTapGestures { dismissKeyboard() } }
-                        .padding(start = dimens.space4, end = dimens.space4, top = dimens.space2),
-                ) {
-                    TitleCard(title = title, onChange = { title = it }, onDone = dismissKeyboard)
-                    AttributesCard(
-                        minutes = minutes,
-                        remindAt = remindAt,
-                        onMinutesChange = { minutes = it },
-                        onReminderChange = { remindAt = it },
-                        onBeforeOpen = dismissKeyboard,
+                Column(modifier = Modifier.fillMaxSize()) {
+                    EditSheetHeader(
+                        onClose = { if (isDirty) discardVisible = true else slideOutThen(onDismiss) },
+                        onConfirm = ::confirm,
                     )
-                    SubtaskCard(
-                        steps = steps,
-                        onChange = { steps = it },
-                        onDone = dismissKeyboard,
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .nestedScroll(ScrollResidueGuard)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        // 빈 여백 탭 → 키보드 내림(메모는 Enter가 줄바꿈이라 이게 유일한 dismiss 경로).
+                        // 스크롤 Column이 아니라 안쪽 래퍼에 다는 이유: 스크롤 드래그와 탭 감지가 같은
+                        // 노드에서 경합하지 않게.
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(dimens.space3),
+                            modifier = Modifier
+                                .pointerInput(Unit) { detectTapGestures { dismissKeyboard() } }
+                                .padding(start = dimens.space4, end = dimens.space4, top = dimens.space2),
+                        ) {
+                            TitleCard(
+                                title = draft.title,
+                                onChange = { draft = draft.copy(title = it) },
+                                onDone = dismissKeyboard,
+                            )
+                            AttributesCard(
+                                minutes = draft.minutes,
+                                remindAt = draft.remindAt?.toWallClockTime(),
+                                onMinutesChange = { draft = draft.copy(minutes = it) },
+                                onReminderChange = { draft = draft.copy(remindAt = it?.atLogicalToday()) },
+                                onBeforeOpen = dismissKeyboard,
+                            )
+                            SubtaskCard(
+                                steps = draft.subtasks,
+                                undeletableIds = undeletableIds,
+                                onChange = { draft = draft.copy(subtasks = it) },
+                                onBeforeMenuOpen = dismissKeyboard,
+                            )
+                            MemoCard(memo = draft.memo, onChange = { draft = draft.copy(memo = it) })
+                        }
+                    }
+                }
+
+                // 두 버튼이 서로 다른 결과를 남기므로 바깥 탭으로는 닫지 않는다.
+                if (discardVisible) {
+                    UntangleDialog(
+                        title = stringResource(R.string.chat_edit_save_prompt_title),
+                        text = stringResource(R.string.chat_edit_save_prompt_body),
+                        confirmLabel = stringResource(R.string.chat_edit_cd_confirm),
+                        dismissLabel = stringResource(R.string.chat_edit_discard),
+                        dismissOnOutside = false,
+                        onConfirm = ::confirm,
+                        onDismissRequest = { slideOutThen(onDismiss) },
                     )
-                    MemoCard(memo = memo, onChange = { memo = it })
                 }
             }
         }
     }
 }
-
-/* ===== 시각 변환 — 카드는 서버 ISO 문자열을, 시트는 벽시계 시각을 든다 ===== */
-
-/**
- * 카드가 실어 온 서버 시각을 시트가 그리는 값으로. **파싱 실패는 알림 꺼짐**이다 — 서버 값이 어떤
- * 모양이든 화면이 깨지지 않아야 하고, 못 읽은 시각을 지어내 보여 주는 것보다 끄는 쪽이 정직하다.
- */
-private fun String?.toReminderTime(): LocalTime? = this
-    ?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    ?.toWallClockTime()
-
-private fun LocalTime?.toRemindStamp(): String? = this?.atLogicalToday()?.toUtcIsoMillis()
 
 /* ===== 헤더 ===== */
 
@@ -281,11 +323,13 @@ private fun HeaderCircleButton(
 
 @Composable
 private fun TitleCard(
-    title: TextFieldValue,
-    onChange: (TextFieldValue) -> Unit,
+    title: String,
+    onChange: (String) -> Unit,
     onDone: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
+    // 조합 범위는 필드를 소유한 이 카드가 든다 — 초안을 고치는 곳이 여기뿐이라 되받지 않는다.
+    var field by remember { mutableStateOf(TextFieldValue(title)) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -295,18 +339,13 @@ private fun TitleCard(
             .padding(UntangleTheme.dimens.space5),
     ) {
         UntangleTextField(
-            value = title,
+            value = field,
             // 물리 키보드 Enter·여러 줄 붙여넣기는 IME Done 경로를 지나지 않아 여기서 개행을 접는다.
             // 접을 게 없으면 값을 그대로 흘린다 — 텍스트를 건드리면 조합이 끊긴다.
             onValueChange = { value ->
                 val folded = value.text.replace("\n", " ")
-                onChange(
-                    if (folded == value.text) {
-                        value
-                    } else {
-                        value.copy(text = folded, selection = TextRange(folded.length))
-                    },
-                )
+                field = if (folded == value.text) value else value.copy(text = folded, selection = TextRange(folded.length))
+                onChange(field.text)
             },
             textStyle = UntangleTheme.typography.title3.copy(color = colors.label.strong),
             backgroundColor = Color.Transparent,
@@ -489,8 +528,9 @@ private fun AttributePill(
 @Composable
 private fun SubtaskCard(
     steps: List<SubtaskUiState>,
+    undeletableIds: Set<String>,
     onChange: (List<SubtaskUiState>) -> Unit,
-    onDone: () -> Unit,
+    onBeforeMenuOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
     Column(
@@ -519,7 +559,9 @@ private fun SubtaskCard(
                     onRename = { title ->
                         onChange(steps.map { if (it.id == step.id) it.copy(title = title) else it })
                     },
-                    onDone = onDone,
+                    canDelete = step.id !in undeletableIds,
+                    onDelete = { onChange(steps.filterNot { it.id == step.id }) },
+                    onBeforeMenuOpen = onBeforeMenuOpen,
                 )
             }
         }
@@ -609,16 +651,23 @@ private fun SubtaskDraftRow(
     step: SubtaskUiState,
     onToggle: () -> Unit,
     onRename: (String) -> Unit,
-    onDone: () -> Unit,
+    canDelete: Boolean,
+    onDelete: () -> Unit,
+    onBeforeMenuOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
     val typography = UntangleTheme.typography
+    val focusManager = LocalFocusManager.current
 
     // `null` = 읽기 모드. String이 아니라 [TextFieldValue]를 드는 이유: String 필드는 포커스를
     // 받을 때 selection이 0이라 커서가 텍스트 맨 앞에 붙는다.
     var editing by remember { mutableStateOf<TextFieldValue?>(null) }
     var hadFocus by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
+
+    fun startEditing() {
+        editing = TextFieldValue(step.title, TextRange(step.title.length))
+    }
 
     val isEditing = editing != null
     LaunchedEffect(isEditing) {
@@ -654,7 +703,7 @@ private fun SubtaskDraftRow(
                 textStyle = typography.body3.copy(color = colors.label.normal),
                 cursorBrush = SolidColor(colors.primary.normal),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onDone() }),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focusRequester)
@@ -670,22 +719,102 @@ private fun SubtaskDraftRow(
                 color = if (step.isDone) colors.label.alternative else colors.label.normal,
                 modifier = Modifier
                     .weight(1f)
-                    .pressScaleClickable(
-                        onClick = {
-                            editing = TextFieldValue(step.title, TextRange(step.title.length))
-                        },
-                    ),
+                    .pressScaleClickable(onClick = { startEditing() }),
             )
+        }
+
+        SubtaskRowMenu(
+            canDelete = canDelete,
+            onEdit = { startEditing() },
+            onDelete = onDelete,
+            onBeforeOpen = onBeforeMenuOpen,
+        )
+    }
+}
+
+@Composable
+private fun SubtaskRowMenu(
+    canDelete: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onBeforeOpen: () -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    val typography = UntangleTheme.typography
+    Box {
+        var menuOpen by remember { mutableStateOf(false) }
+        UntangleIconButton(
+            icon = UntangleIcons.MeatballHorizontal,
+            onClick = {
+                onBeforeOpen()
+                menuOpen = true
+            },
+            contentDescription = stringResource(R.string.chat_edit_subtask_cd_options),
+            style = UntangleIconButtonStyle.Plain,
+            size = UntangleTheme.dimens.space7,
+        )
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            shape = UntangleTheme.shapes.card,
+            containerColor = colors.background.basic,
+            tonalElevation = 0.dp,
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.chat_action_edit),
+                        style = typography.body1,
+                        color = colors.label.strong,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = UntangleIcons.Pen,
+                        contentDescription = null,
+                        tint = colors.label.neutral,
+                        modifier = Modifier.size(UntangleIconSize.medium),
+                    )
+                },
+                onClick = {
+                    menuOpen = false
+                    onEdit()
+                },
+            )
+            if (canDelete) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.chat_edit_delete),
+                            style = typography.body1,
+                            color = colors.priorityHigh.strong,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = UntangleIcons.Trash,
+                            contentDescription = null,
+                            tint = colors.priorityHigh.strong,
+                            modifier = Modifier.size(UntangleIconSize.medium),
+                        )
+                    },
+                    onClick = {
+                        menuOpen = false
+                        onDelete()
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun MemoCard(
-    memo: TextFieldValue,
-    onChange: (TextFieldValue) -> Unit,
+    memo: String,
+    onChange: (String) -> Unit,
 ) {
     val colors = UntangleTheme.colors
+    var field by remember { mutableStateOf(TextFieldValue(memo)) }
     Column(
         verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
         modifier = Modifier
@@ -705,8 +834,11 @@ private fun MemoCard(
             color = colors.label.alternative,
         )
         UntangleTextField(
-            value = memo,
-            onValueChange = onChange,
+            value = field,
+            onValueChange = {
+                field = it
+                onChange(it.text)
+            },
             placeholder = stringResource(R.string.chat_edit_memo_placeholder),
             textStyle = UntangleTheme.typography.body4.copy(color = colors.label.normal),
             backgroundColor = Color.Transparent,

@@ -265,7 +265,7 @@ private fun FieldDivider() {
 private fun RowEditButton(onEdit: () -> Unit) {
     Icon(
         imageVector = UntangleIcons.Pen,
-        contentDescription = stringResource(R.string.chat_card_cd_edit),
+        contentDescription = stringResource(R.string.chat_action_edit),
         tint = UntangleTheme.colors.label.alternative,
         modifier = Modifier
             .size(UntangleIconSize.medium)

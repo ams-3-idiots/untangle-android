@@ -2,7 +2,7 @@
     <!-- Play·App Store 생성형 AI 정책(C3)이 요구하는 고지 — 문구를 바꾸면 정책 대응이 깨진다. -->
     <string name="chat_ai_disclosure">Untangle은 AI이며 실수할 수 있습니다</string>
 
-    <string name="chat_card_cd_edit">수정</string>
+    <string name="chat_action_edit">수정</string>
     <!-- 고른 개수가 실린 dumped 카드 저장 라벨. 0개면 `chat_dump_card_save_empty`로 폴백한다. -->
     <string name="chat_cta_save_count">%1$d가지 저장하기</string>
     <string name="chat_cta_split_more">더 쪼개기</string>
@@ -24,16 +24,21 @@
     <string name="chat_restart_dialog_confirm">다시 시작</string>
     <!--
       「할 일 수정」 시트(`ChatTaskEditSheet`) — 저장 전 카드 초안만 고치므로 문구도 이 모듈 소유다.
-      같은 값이 feature:todo에도 있으나 모듈별 소유가 규칙이라 합치지 않는다.
+      같은 값이 feature:plan에도 있으나 모듈별 소유가 규칙이라 합치지 않는다.
     -->
     <string name="chat_edit_sheet_title">할 일 수정</string>
     <string name="chat_edit_cd_close">닫기</string>
     <string name="chat_edit_cd_confirm">저장</string>
+    <string name="chat_edit_save_prompt_title">수정한 내용을 저장할까요?</string>
+    <string name="chat_edit_save_prompt_body">저장하지 않으면 변경한 내용이 사라져요.</string>
+    <string name="chat_edit_discard">저장 안 함</string>
     <string name="chat_edit_estimate_label">소요시간</string>
     <string name="chat_edit_reminder_label">알림</string>
     <string name="chat_edit_reminder_time_label">시각</string>
     <string name="chat_edit_subtask_section">하위 작업</string>
     <string name="chat_edit_subtask_add_placeholder">하위 작업 추가하기</string>
+    <string name="chat_edit_subtask_cd_options">하위 작업 옵션</string>
+    <string name="chat_edit_delete">삭제</string>
     <string name="chat_edit_memo_label">메모</string>
     <string name="chat_edit_memo_placeholder">여기에 메모를 작성하세요</string>
     <!-- 알림 시각 표기 — 12시간제라 오전/오후를 키로 가른다. -->
