@@ -196,8 +196,9 @@ internal fun ChatTaskEditSheet(
         }
 
         // 높이는 열릴 때 잰 가용 높이로 얼린다 — 비율 높이는 키보드 애니메이션 매 프레임 재측정돼 시트
-        // 드래그 앵커가 제스처 도중 재산정된다. 갱신은 effect로 미룬다(`BoxWithConstraints`는 측정 중
-        // 상태를 쓸 수 없다). 가용 높이를 다 쓰지 않고 비율로 묶어야 스크림 띠와 상단 라운드가 남는다.
+        // 드래그 앵커가 제스처 도중 재산정된다. 얼린 값은 줄지 않게 최대값으로 수렴시키되, 갱신은
+        // effect로 미룬다(`BoxWithConstraints`는 측정 중 상태를 쓸 수 없다). 가용 높이를 다 쓰지 않고
+        // 비율로 묶어야 스크림 띠와 상단 라운드가 남는다.
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             var availableHeight by remember { mutableStateOf(maxHeight) }
             LaunchedEffect(maxHeight) { availableHeight = maxOf(availableHeight, maxHeight) }
