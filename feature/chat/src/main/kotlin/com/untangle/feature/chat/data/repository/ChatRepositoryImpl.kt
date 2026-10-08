@@ -107,6 +107,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         ): Boolean {
             val existing = dao.getTask(id)
             val cardDate = plan?.plannedFor
+            val planMinutes = plan?.estimatedMinutes ?: DATED_DEFAULT_ESTIMATE_MINUTES.takeIf { cardDate != null }
             when {
                 // 대기 중 사용자가 지운 항목 — 서버는 아직 모른다. 되살리지 않는다.
                 existing == null && sentTitle != null -> return false
@@ -115,7 +116,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                         id = id,
                         title = title,
                         memo = description?.ifBlank { null },
-                        estimatedMinutes = plan?.estimatedMinutes,
+                        estimatedMinutes = planMinutes,
                         remindAt = plan?.remindAt,
                         plannedFor = cardDate ?: today,
                         plannedTime = plan?.plannedTime.takeIf { cardDate != null },
@@ -152,7 +153,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                         plan == null -> existing.estimatedMinutes
                         sentPlan != null && existing.estimatedMinutes != sentPlan.estimatedMinutes ->
                             existing.estimatedMinutes
-                        else -> plan.estimatedMinutes
+                        else -> planMinutes
                     }
                     val mergedRemindAt = when {
                         plan == null -> existing.remindAt
@@ -342,6 +343,9 @@ internal class ChatRepositoryImpl @Inject constructor(
     private companion object {
         /** Sibling gap between consecutive committed cards — the schema-wide 1024 gap. */
         const val SORT_ORDER_GAP = 1024L
+
+        // feature:plan `blockMinutes`의 기본값(DEFAULT_BLOCK_MINUTES)과 같은 값이다 — 한쪽을 바꾸면 다른 쪽도 맞춘다.
+        const val DATED_DEFAULT_ESTIMATE_MINUTES = 60
 
         const val MAX_RETRIES = 2
 

@@ -499,6 +499,22 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `applyTurn stores a one-hour estimate only when the card has a date but no estimate`() = runTest {
+        assertThat(insertPlanned(plannedFor = "2099-01-02", plannedTime = null).estimatedMinutes).isEqualTo(60)
+        assertThat(insertPlanned(plannedFor = null, plannedTime = null).estimatedMinutes).isNull()
+
+        coEvery { dao.getTask("t1") } returns taskEntity("t1")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(Task(id = "t1", title = "task-t1")),
+            received = listOf(Task(id = "t1", title = "task-t1", plannedFor = "2099-01-02")),
+        )
+        verifyPlanWritten("t1", estimatedMinutes = 60, remindAt = null)
+    }
+
+    @Test
     fun `applyTurn overwrites an existing task's date and time as a pair when the card has a date`() = runTest {
         coEvery { dao.getTask("t1") } returns
             taskEntity("t1", plannedFor = "2099-01-01").copy(plannedTime = "08:00")
