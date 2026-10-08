@@ -460,6 +460,98 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
     }
 
+    // ---- 카드의 날짜·시각 ------------------------------------------------------------------
+
+    private suspend fun insertPlanned(plannedFor: String?, plannedTime: String?): TaskEntity {
+        val inserted = mutableListOf<TaskEntity>()
+        coEvery { dao.getTask(any()) } returns null
+        coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = emptyList(),
+            received = listOf(Task(id = "n1", title = "task-n1", plannedFor = plannedFor, plannedTime = plannedTime)),
+        )
+
+        return inserted.single()
+    }
+
+    @Test
+    fun `applyTurn stores the card's date and time on a new task`() = runTest {
+        val row = insertPlanned(plannedFor = "2099-01-02", plannedTime = "09:30")
+
+        assertThat(row.plannedFor).isEqualTo("2099-01-02")
+        assertThat(row.plannedTime).isEqualTo("09:30")
+    }
+
+    @Test
+    fun `applyTurn stores a past card date as it is`() = runTest {
+        val row = insertPlanned(plannedFor = "2020-01-02", plannedTime = "09:30")
+
+        assertThat(row.plannedFor).isEqualTo("2020-01-02")
+        assertThat(row.plannedTime).isEqualTo("09:30")
+    }
+
+    @Test
+    fun `applyTurn files a new task with a time but no date under today without the time`() = runTest {
+        val row = insertPlanned(plannedFor = null, plannedTime = "09:30")
+
+        assertThat(row.plannedFor).isEqualTo(logicalTodayKey())
+        assertThat(row.plannedTime).isNull()
+    }
+
+    @Test
+    fun `applyTurn overwrites an existing task's date and time as a pair when the card has a date`() = runTest {
+        coEvery { dao.getTask("t1") } returns
+            taskEntity("t1", plannedFor = "2099-01-01").copy(plannedTime = "08:00")
+        coEvery { dao.getTask("t2") } returns
+            taskEntity("t2", plannedFor = "2099-01-01").copy(plannedTime = "08:00")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = emptyList(),
+            received = listOf(
+                Task(id = "t1", title = "task-t1", plannedFor = "2099-01-02", plannedTime = "09:30"),
+                Task(id = "t2", title = "task-t2", plannedFor = "2099-01-02"),
+            ),
+        )
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime("t1", "2099-01-02", "09:30", any()) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("t2", "2099-01-02", null, any()) }
+    }
+
+    @Test
+    fun `applyTurn keeps an existing task's date and time when the card has no date`() = runTest {
+        coEvery { dao.getTask("t1") } returns
+            taskEntity("t1", plannedFor = "2099-01-01").copy(plannedTime = "08:00")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = emptyList(),
+            received = listOf(Task(id = "t1", title = "task-t1", plannedTime = "09:30")),
+        )
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `applyTurn does not rewrite an existing task whose date and time already match the card`() = runTest {
+        coEvery { dao.getTask("t1") } returns
+            taskEntity("t1", plannedFor = "2099-01-02").copy(plannedTime = "09:30")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = emptyList(),
+            received = listOf(Task(id = "t1", title = "task-t1", plannedFor = "2099-01-02", plannedTime = "09:30")),
+        )
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
+    }
+
     @Test
     fun `applyTurn deletes nothing the response left out`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1")
